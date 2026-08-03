@@ -1,0 +1,107 @@
+/*
+ * Meridian design tokens — transcribed from design_handoff_meridian_terminal/DESIGN.md.
+ * This file is the single point of truth for colour, type, geometry and motion.
+ * Components should never hard-code a hex value or a duration.
+ */
+
+:root {
+	/* ---- Surfaces ------------------------------------------------------- */
+	--desk: #0c0c0b; /* page background behind the app frame */
+	--panel: #151513; /* app frame, drawers, tab bodies */
+	--raised: #1e1e1b; /* inputs, search field, stat tiles, segmented tracks */
+	--hairline: #2e2e29; /* 1px frame outline */
+
+	/* ---- Accent --------------------------------------------------------- */
+	--accent: #4fd6e8;
+	--accent-text: #9fe9f4; /* text on accent tints */
+
+	/* ---- Price direction -------------------------------------------------
+	 * Semantic only: never use the accent for up/down data, and never use
+	 * these for anything that isn't a price move. */
+	--up: oklch(0.76 0.15 158);
+	--down: oklch(0.65 0.2 25);
+
+	/* ---- Ink -------------------------------------------------------------
+	 * One colour at varying alpha. Raw channels are exposed so components can
+	 * mix an arbitrary step with rgb(var(--ink) / 0.37); the named steps below
+	 * cover everything the design actually uses. */
+	--ink: 240 237 230;
+	--accent-rgb: 79 214 232;
+
+	--ink-body: rgb(var(--ink) / 1); /* body text */
+	--ink-value: rgb(var(--ink) / 0.8); /* table values */
+	--ink-secondary: rgb(var(--ink) / 0.7);
+	--ink-tertiary: rgb(var(--ink) / 0.55);
+	--ink-label: rgb(var(--ink) / 0.5);
+	--ink-caption: rgb(var(--ink) / 0.45);
+	--ink-caption-dim: rgb(var(--ink) / 0.42);
+
+	--ink-border: rgb(var(--ink) / 0.24);
+	--ink-border-soft: rgb(var(--ink) / 0.2);
+	--ink-border-faint: rgb(var(--ink) / 0.16);
+	--ink-rule: rgb(var(--ink) / 0.14);
+	--ink-rule-soft: rgb(var(--ink) / 0.12);
+	--ink-rule-faint: rgb(var(--ink) / 0.09);
+
+	--ink-hover: rgb(var(--ink) / 0.1); /* ghost button / nav hover wash */
+
+	/* ---- Accent tints ---------------------------------------------------- */
+	--accent-hover: rgb(var(--accent-rgb) / 0.09); /* list row hover */
+	--accent-selected: rgb(var(--accent-rgb) / 0.12); /* selected row */
+	--accent-chip: rgb(var(--accent-rgb) / 0.14); /* chip fill, active nav */
+	--accent-chip-active: rgb(var(--accent-rgb) / 0.18); /* active filter chip */
+	--accent-segment: rgb(var(--accent-rgb) / 0.22); /* active segment */
+
+	/* Header wash — shared by The read, Market map and Screener headers. */
+	--header-wash: linear-gradient(
+		90deg,
+		rgb(var(--accent-rgb) / 0.09),
+		rgb(var(--accent-rgb) / 0.01) 62%,
+		rgb(var(--accent-rgb) / 0)
+	);
+
+	/* ---- Type ------------------------------------------------------------ */
+	--font-display: 'Newsreader Variable', Newsreader, Georgia, serif;
+	--font-ui: 'Onest Variable', Onest, system-ui, sans-serif;
+
+	--text-auth-headline: 40px;
+	--text-price: 32px;
+	--text-auth-title: 29px;
+	--text-page-title: 28px;
+	--text-read: 25px;
+	--text-symbol: 23px;
+	--text-hero-stat: 19px;
+	--text-body: 15px;
+	--text-control: 14px;
+	--text-ui: 12.5px; /* UI default */
+	--text-row: 11.5px; /* dense table rows */
+	--text-label: 10px;
+	--text-micro: 9.5px; /* micro caps */
+
+	/* ---- Geometry -------------------------------------------------------- */
+	--r-pill: 4px;
+	--r-tile-heat: 5px;
+	--r-chip: 6px;
+	--r-control: 8px;
+	--r-field: 9px;
+	--r-tile: 10px;
+	--r-frame: 14px;
+
+	--frame-shadow: 0 0 0 1px var(--hairline), 0 16px 40px rgb(0 0 0 / 0.55);
+
+	/* ---- Layout ---------------------------------------------------------- */
+	--frame-w: 1660px;
+	--frame-h: 1010px;
+	--topbar-h: 46px;
+	--rail-w: 232px;
+	--right-rail-w: 300px;
+
+	/* ---- Motion ----------------------------------------------------------
+	 * Nothing bounces. Entrances use the ease below; loops are linear. */
+	--ease: cubic-bezier(0.2, 0, 0, 1);
+	--dur-hover: 120ms;
+	--dur-view: 220ms;
+	--dur-tick: 380ms;
+	--dur-meter: 420ms;
+	--dur-loop: 1400ms;
+}

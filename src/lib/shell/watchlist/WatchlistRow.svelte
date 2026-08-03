@@ -1,0 +1,180 @@
+<script lang="ts">
+	import X from 'phosphor-svelte/lib/X';
+	import type { Quote } from '$lib/data/types';
+	import { num, pct, direction, rangePosition } from '$lib/domain/format';
+
+	interface Props {
+		quote: Quote;
+		selected: boolean;
+		/** Callback props replace createEventDispatcher in Svelte 5. */
+		onselect: (symbol: string) => void;
+		onremove: (symbol: string) => void;
+	}
+
+	let { quote, selected, onselect, onremove }: Props = $props();
+
+	const dir = $derived(direction(quote.pct));
+	// Where today's price sits in the 52-week range, for the marker dot.
+	const dayPos = $derived(rangePosition(quote.px, quote.lo, quote.hi));
+</script>
+
+<div class="row" class:selected>
+	<!-- The row is one button so it's keyboard-reachable; the remove control is
+	     a sibling positioned over the reserved 14px column, because nesting a
+	     button inside a button is invalid HTML. -->
+	<button class="hit" onclick={() => onselect(quote.symbol)}>
+		<span class="grid">
+			<span class="ident">
+				<span class="symbol">{quote.symbol}</span>
+				<span class="name">{quote.name}</span>
+			</span>
+			<span class="last">{num(quote.px)}</span>
+			<span class="pct" data-dir={dir}>{pct(quote.pct)}</span>
+			<span></span>
+		</span>
+
+		<span class="track">
+			<span class="marker" data-dir={dir} style:left="{dayPos}%"></span>
+		</span>
+	</button>
+
+	<button
+		class="remove"
+		aria-label="Remove {quote.symbol} from watchlist"
+		onclick={() => onremove(quote.symbol)}
+	>
+		<X size={11} />
+	</button>
+</div>
+
+<style>
+	.row {
+		position: relative;
+		border-bottom: 1px solid var(--ink-rule-faint);
+		border-left: 2px solid transparent;
+		transition: background var(--dur-hover) var(--ease);
+	}
+
+	.row:hover {
+		background: var(--accent-hover);
+	}
+
+	.row.selected {
+		border-left-color: var(--accent);
+		background: var(--accent-selected);
+	}
+
+	.hit {
+		display: block;
+		width: 100%;
+		padding: 6px 10px;
+		text-align: left;
+	}
+
+	.grid {
+		display: grid;
+		grid-template-columns: 1fr 62px 52px 14px;
+		gap: 0 6px;
+		align-items: center;
+	}
+
+	.ident {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		min-width: 0;
+	}
+
+	.symbol {
+		font-size: var(--text-ui);
+		font-weight: 600;
+		letter-spacing: 0.01em;
+	}
+
+	.name {
+		font-size: var(--text-micro);
+		color: var(--ink-caption-dim);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.last {
+		font-size: 12px;
+		text-align: right;
+	}
+
+	.pct {
+		font-size: var(--text-row);
+		text-align: right;
+	}
+
+	[data-dir='up'] {
+		color: var(--up);
+	}
+
+	[data-dir='down'] {
+		color: var(--down);
+	}
+
+	.track {
+		display: block;
+		position: relative;
+		margin-top: 5px;
+		height: 3px;
+		border-radius: 2px;
+		background: rgb(var(--ink) / 0.13);
+	}
+
+	.marker {
+		position: absolute;
+		display: block;
+		top: -1px;
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
+		transform: translateX(-50%);
+	}
+
+	.marker[data-dir='up'] {
+		background: var(--up);
+	}
+
+	.marker[data-dir='down'] {
+		background: var(--down);
+	}
+
+	.remove {
+		position: absolute;
+		/* The row grid centres every column against the tallest cell — the
+		 * two-line ident block — so the × has to match that centre, not the
+		 * top of the row. */
+		top: 6px;
+		height: 28px;
+		right: 10px;
+		display: grid;
+		place-items: center;
+		opacity: 0.3;
+		transition: opacity var(--dur-hover) var(--ease);
+	}
+
+	.remove:hover {
+		opacity: 1;
+	}
+
+	/* 1280–1599: the rail narrows, so the company name goes and the row
+	   collapses to a single line. The remove control re-centres with it. */
+	@media (max-width: 1599px) and (min-width: 1280px) {
+		.name {
+			display: none;
+		}
+
+		.grid {
+			grid-template-columns: 1fr 52px 46px 14px;
+		}
+
+		.remove {
+			height: 16px;
+		}
+	}
+</style>
