@@ -1,0 +1,75 @@
+<script lang="ts">
+	import { watchlist } from '$lib/state/watchlist.svelte';
+
+	function onkeydown(event: KeyboardEvent) {
+		if (event.key === 'Enter') watchlist.add(watchlist.draft);
+		if (event.key === 'Escape') watchlist.toggleAdd();
+	}
+</script>
+
+<div class="add">
+	<!-- `bind:value` two-way binds straight to the store field — the $state
+	     proxy makes this work without a change handler. -->
+	<!-- svelte-ignore a11y_autofocus -->
+	<input
+		class="field"
+		placeholder="Add symbol"
+		autofocus
+		bind:value={watchlist.draft}
+		{onkeydown}
+	/>
+
+	{#if watchlist.suggestions.length}
+		<div class="chips">
+			{#each watchlist.suggestions as symbol (symbol)}
+				<button class="chip" onclick={() => watchlist.add(symbol)}>{symbol}</button>
+			{/each}
+		</div>
+	{/if}
+</div>
+
+<style>
+	.add {
+		padding: 8px 10px;
+		border-bottom: 1px solid var(--ink-rule-soft);
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.field {
+		width: 100%;
+		height: 28px;
+		padding: 0 8px;
+		font-size: 12px;
+		background: var(--raised);
+		border: 1px solid var(--accent);
+		border-radius: var(--r-control);
+	}
+
+	.field::placeholder {
+		color: var(--ink-caption);
+	}
+
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
+	.chip {
+		font-size: 10.5px;
+		padding: 2px 6px;
+		border-radius: var(--r-pill);
+		border: 1px solid var(--ink-border-soft);
+		color: var(--ink-secondary);
+		transition:
+			border-color var(--dur-hover) var(--ease),
+			color var(--dur-hover) var(--ease);
+	}
+
+	.chip:hover {
+		border-color: var(--accent);
+		color: var(--accent-text);
+	}
+</style>

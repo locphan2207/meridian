@@ -1,0 +1,48 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { selection } from '$lib/state/selection.svelte';
+	import { viewport } from '$lib/state/viewport.svelte';
+
+	const pathname = $derived(page.url.pathname);
+
+	const items = $derived([
+		{ label: 'Terminal', href: `/terminal/${selection.symbol}`, match: '/terminal' },
+		{ label: 'Map', href: '/map', match: '/map' },
+		{ label: 'Screener', href: '/screener', match: '/screener' }
+	]);
+</script>
+
+<!-- Below 768 the top nav becomes a bottom tab bar with 44px targets. -->
+<nav class="bottom-tabs">
+	{#each items as item (item.href)}
+		<a href={item.href} class:active={pathname.startsWith(item.match)}>{item.label}</a>
+	{/each}
+	<button class:active={viewport.watchlistOpen} onclick={() => viewport.toggleWatchlist()}>
+		Watchlist
+	</button>
+</nav>
+
+<style>
+	.bottom-tabs {
+		flex: none;
+		display: flex;
+		border-top: 1px solid var(--ink-rule);
+	}
+
+	a,
+	button {
+		flex: 1;
+		min-height: 44px;
+		display: grid;
+		place-items: center;
+		font-size: var(--text-ui);
+		color: var(--ink-tertiary);
+		text-decoration: none;
+	}
+
+	a.active,
+	button.active {
+		color: var(--accent-text);
+		box-shadow: inset 0 2px 0 var(--accent);
+	}
+</style>

@@ -1,0 +1,175 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import Plus from 'phosphor-svelte/lib/Plus';
+	import { DB } from '$lib/data/mock/db';
+	import { watchlist } from '$lib/state/watchlist.svelte';
+	import { selection } from '$lib/state/selection.svelte';
+	import Logo from '$lib/ui/Logo.svelte';
+	import AddSymbolRow from './AddSymbolRow.svelte';
+	import MarketMovers from './MarketMovers.svelte';
+	import WatchlistRow from './WatchlistRow.svelte';
+
+	// Only covered names can be shown — the rail needs a price and a 52-week range.
+	const rows = $derived(watchlist.symbols.filter((s) => s in DB).map((s) => DB[s]));
+
+	const onTerminal = $derived(page.url.pathname.startsWith('/terminal'));
+
+	function onselect(symbol: string) {
+		selection.select(symbol);
+		// Picking from the rail doesn't switch views (that's the top nav's job),
+		// but on the terminal the URL has to follow the selection.
+		if (onTerminal) {
+			goto(`/terminal/${symbol}`, { replaceState: true, noScroll: true, keepFocus: true });
+		}
+	}
+
+	function onremove(symbol: string) {
+		watchlist.remove(symbol);
+	}
+</script>
+
+<aside class="rail">
+	<div class="header">
+		<span class="section-label">Watchlist · {watchlist.count}</span>
+		<button
+			class="add-toggle"
+			aria-label="Add a symbol"
+			aria-expanded={watchlist.addOpen}
+			onclick={() => watchlist.toggleAdd()}
+		>
+			<Plus size={13} />
+		</button>
+	</div>
+
+	{#if watchlist.addOpen}
+		<AddSymbolRow />
+	{/if}
+
+	<div class="columns">
+		<span>Symbol</span>
+		<span class="right">Last</span>
+		<span class="right">Chg%</span>
+		<span></span>
+	</div>
+
+	<div class="rows">
+		{#each rows as quote (quote.symbol)}
+			<WatchlistRow
+				{quote}
+				selected={quote.symbol === selection.symbol}
+				{onselect}
+				{onremove}
+			/>
+		{:else}
+			<!-- Empty state offers the first action rather than apologising. -->
+			<div class="empty">
+				<Logo size={26} wordmark={false} color="rgb(var(--ink) / 0.3)" />
+				<p class="empty-title">Nothing on the list yet.</p>
+				<p class="empty-body">Add a symbol, or take the eight most-traded names to start with.</p>
+				<button class="empty-action" onclick={() => watchlist.addTopEight()}>
+					Add the top eight
+				</button>
+			</div>
+		{/each}
+	</div>
+
+	<MarketMovers />
+</aside>
+
+<style>
+	.rail {
+		width: var(--rail-w);
+		flex: none;
+		border-right: 1px solid var(--ink-rule);
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+	}
+
+	/* 1280–1599: the rail narrows to 184px and drops the company-name line
+	   (the rule lives on WatchlistRow, which owns that element). */
+	@media (max-width: 1599px) and (min-width: 1280px) {
+		.rail {
+			width: 184px;
+		}
+
+		.columns {
+			grid-template-columns: 1fr 52px 46px 14px;
+		}
+	}
+
+	.header {
+		height: 30px;
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0 10px;
+		border-bottom: 1px solid var(--ink-rule-soft);
+	}
+
+	.add-toggle {
+		display: grid;
+		place-items: center;
+		color: var(--accent);
+	}
+
+	.columns {
+		display: grid;
+		grid-template-columns: 1fr 62px 52px 14px;
+		gap: 0 6px;
+		padding: 5px 10px;
+		font-size: var(--text-micro);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: rgb(var(--ink) / 0.38);
+		border-bottom: 1px solid var(--ink-rule-soft);
+	}
+
+	.right {
+		text-align: right;
+	}
+
+	.rows {
+		flex: 1;
+		overflow: auto;
+		min-height: 0;
+	}
+
+	.empty {
+		padding: 28px 16px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+	}
+
+	.empty-title {
+		font-family: var(--font-display);
+		font-size: var(--text-body);
+		margin: 14px 0 6px;
+	}
+
+	.empty-body {
+		font-size: 11px;
+		color: var(--ink-caption-dim);
+		line-height: 1.4;
+		margin: 0 0 14px;
+	}
+
+	.empty-action {
+		height: 30px;
+		padding: 0 12px;
+		background: var(--accent);
+		color: var(--desk);
+		border-radius: var(--r-control);
+		font-size: 12px;
+		font-weight: 500;
+		transition: background var(--dur-hover) var(--ease);
+	}
+
+	.empty-action:hover {
+		background: var(--accent-text);
+	}
+</style>

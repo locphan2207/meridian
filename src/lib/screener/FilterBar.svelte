@@ -1,0 +1,116 @@
+<script lang="ts">
+	import Chip from '$lib/ui/Chip.svelte';
+	import { SECTORS } from '$lib/data/mock/universe';
+	import { screener } from '$lib/state/screener.svelte';
+	import type { MoveFilter, SignalFilter, SizeFilter } from '$lib/domain/screenerQuery';
+
+	const MOVES: [MoveFilter, string][] = [
+		['All', 'Any move'],
+		['Up', 'Green'],
+		['Down', 'Red'],
+		['Big', 'Movers ≥1.5%']
+	];
+
+	const SIZES: [SizeFilter, string][] = [
+		['All', 'Any size'],
+		['Mega', 'Mega ≥500B'],
+		['Large', 'Large 120–500B'],
+		['Mid', 'Mid <120B']
+	];
+
+	const SIGNALS: [SignalFilter, string][] = [
+		['All', 'Any signal'],
+		['Bullish', 'Bullish'],
+		['Bearish', 'Bearish'],
+		['Neutral', 'Neutral']
+	];
+</script>
+
+<div class="filters">
+	<div class="row">
+		<span class="group-label">Sector</span>
+		<div class="chips wrap">
+			<Chip
+				label="All"
+				active={screener.sector === 'All'}
+				onclick={() => (screener.sector = 'All')}
+			/>
+			{#each SECTORS as sector (sector)}
+				<Chip
+					label={sector}
+					active={screener.sector === sector}
+					onclick={() => (screener.sector = sector)}
+				/>
+			{/each}
+		</div>
+	</div>
+
+	<div class="row">
+		<span class="group-label">Today</span>
+
+		<div class="chips">
+			{#each MOVES as [value, label] (value)}
+				<Chip {label} active={screener.move === value} onclick={() => (screener.move = value)} />
+			{/each}
+		</div>
+
+		<span class="divider"></span>
+
+		<div class="chips">
+			{#each SIZES as [value, label] (value)}
+				<Chip {label} active={screener.size === value} onclick={() => (screener.size = value)} />
+			{/each}
+		</div>
+
+		<span class="divider"></span>
+
+		<div class="chips">
+			{#each SIGNALS as [value, label] (value)}
+				<Chip {label} active={screener.signal === value} onclick={() => (screener.signal = value)} />
+			{/each}
+		</div>
+	</div>
+</div>
+
+<style>
+	.filters {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		padding: 11px 16px 12px;
+		border-bottom: 1px solid var(--ink-rule-soft);
+	}
+
+	.row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.group-label {
+		font-size: var(--text-micro);
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--ink-caption-dim);
+		width: 56px;
+		flex: none;
+	}
+
+	.chips {
+		display: flex;
+		gap: 5px;
+	}
+
+	.wrap {
+		flex-wrap: wrap;
+	}
+
+	.divider {
+		width: 1px;
+		height: 16px;
+		background: var(--ink-rule);
+		display: block;
+		margin: 0 4px;
+	}
+</style>

@@ -1,0 +1,57 @@
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	height: 100%;
+}
+
+body {
+	margin: 0;
+	background: var(--desk);
+	color: var(--ink-body);
+	font-family: var(--font-ui);
+	font-size: var(--text-ui);
+	letter-spacing: -0.008em;
+	-webkit-font-smoothing: antialiased;
+}
+
+/* Every numeral in this product is tabular — prices must not jitter as they
+ * tick. Opting in globally is safer than remembering it at 200 call sites. */
+body {
+	font-variant-numeric: tabular-nums;
+}
+
+button {
+	font: inherit;
+	color: inherit;
+	letter-spacing: inherit;
+	background: none;
+	border: none;
+	padding: 0;
+	cursor: pointer;
+}
+
+input {
+	font: inherit;
+	color: inherit;
+	letter-spacing: inherit;
+}
+
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+/* Shared utility: 10px / 0.1em / uppercase section labels. */
+.section-label {
+	font-size: var(--text-label);
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--ink-label);
+}
