@@ -5,8 +5,12 @@ views (Terminal, Market map, Screener) and a signed-out account screen. Its
 signature is **The read** — the product states an opinion in a full sentence,
 derived from seven per-symbol checks, instead of only showing numbers.
 
-All figures are simulated. The top bar says so, and that disclosure stays until
-a real market-data feed replaces `src/lib/data/mock/`.
+All figures are simulated **except the price chart**, which is a TradingView
+widget rendering live market data. The top bar's `SIMULATED DATA` chip is
+therefore no longer accurate on the Terminal view: the chart is real, the
+sentence above it is not, and they can visibly disagree. Fixing that means
+either wording the disclosure to scope itself to everything-but-the-chart, or
+replacing `src/lib/data/mock/` with a real feed so the two agree.
 
 ## Running
 
@@ -22,7 +26,8 @@ npm run build    # static SPA into build/
 SvelteKit (Svelte 5 runes) + TypeScript + Vite, built as a client-only SPA via
 `adapter-static` — everything is post-auth with no SEO surface. State is runes
 in `.svelte.ts` modules; styling is per-component `<style>` blocks over the
-tokens in `src/styles/tokens.css`. Charts are hand-rolled SVG.
+tokens in `src/styles/tokens.css`. The price chart is TradingView's embedded
+Advanced Chart widget; every other visualisation is hand-rolled SVG.
 
 ## Layout
 

@@ -9,21 +9,6 @@ export function ema(values: number[], period: number): number[] {
 	return out;
 }
 
-/**
- * Simple moving average with a widening window at the start, so the line
- * begins at the first bar rather than 19 bars in.
- */
-export function sma(values: number[], period: number): number[] {
-	const out: number[] = [];
-	for (let i = 0; i < values.length; i++) {
-		const start = Math.max(0, i - (period - 1));
-		let sum = 0;
-		for (let j = start; j <= i; j++) sum += values[j];
-		out.push(sum / (i - start + 1));
-	}
-	return out;
-}
-
 /** RSI. Returns one value per close *after* the first. */
 export function rsi(closes: number[], period = 14): number[] {
 	const gains: number[] = [];

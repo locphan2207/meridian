@@ -9,7 +9,7 @@ appears.
 QuoteHeader        symbol, price, change, stat strip, Trade / Alert
 TheRead            the signature band + ConvictionMeter
 Toolbar            range segments, drawing tools, indicator chips, OHLC readout
-chart/PriceChart   candles, MA, volume, RSI, MACD
+chart/TradingViewChart   the embedded TradingView Advanced Chart widget
 drawer/Drawer      five tabs
 ```
 
@@ -22,7 +22,7 @@ drawer/Drawer      five tabs
 | `ConvictionMeter.svelte` | Seven cells, one per check, plus for/against/flat counts. |
 | `Toolbar.svelte` | 32px control strip above the chart. |
 | `RightRail.svelte` | 300px sentiment summary + news list. Collapses into drawer tabs below 1600. |
-| `chart/` | The SVG chart. See its README. |
+| `chart/` | The embedded TradingView chart. See its README. |
 | `drawer/` | The five tabs. See its README. |
 
 ## Everything derives from two values
