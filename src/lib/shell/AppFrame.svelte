@@ -30,5 +30,8 @@
 		overflow: hidden;
 		display: flex;
 		flex-direction: column;
+		/* Full-frame overlays — the search panel and its scrim — position
+		 * against this, so they stay inside the radius rather than the viewport. */
+		position: relative;
 	}
 </style>

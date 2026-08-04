@@ -9,6 +9,7 @@
 	import StaleBanner from '$lib/shell/StaleBanner.svelte';
 	import BottomTabs from '$lib/shell/BottomTabs.svelte';
 	import WatchlistRail from '$lib/shell/watchlist/WatchlistRail.svelte';
+	import SearchOverlay from '$lib/shell/search/SearchOverlay.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 	import { feed } from '$lib/state/feed.svelte';
 
@@ -67,6 +68,13 @@
 	{#if viewport.compact}
 		<BottomTabs />
 	{/if}
+
+	<!--
+		Mounted unconditionally and last: it owns the ⌘K listener, so it has to
+		be alive whether or not the overlay is showing, and it covers the whole
+		frame when it is. Search is app chrome — the (auth) group has none.
+	-->
+	<SearchOverlay />
 </AppFrame>
 
 <style>

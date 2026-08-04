@@ -9,6 +9,7 @@ mounted in the `(app)` layout, so switching views never remounts it.
 | --- | --- |
 | `WatchlistRail.svelte` | Header, column labels, the scrolling row list, the empty state, and the movers footer. |
 | `WatchlistRow.svelte` | One symbol: name, last, change %, remove control, and a 52-week range track. |
+| `ViewingRow.svelte` | The provisional row pinned above the list when the open symbol isn't on it. |
 | `AddSymbolRow.svelte` | The field and suggestion chips revealed by the `+` button. |
 | `MarketMovers.svelte` | Two five-item columns, gainers and losers, pinned to the bottom. |
 
@@ -36,6 +37,18 @@ and the control's height drops with it.
 The design is explicit: offer the first action, don't apologise. So the empty
 rail shows the mark, one line, and an **Add the top eight** button that fills
 it — not a "no symbols" message.
+
+## Browsing never adds to the list
+
+Search, map tiles and screener rows all set the selected symbol without touching
+the watchlist. When that symbol isn't on the list, `ViewingRow` pins it to the
+top — dashed left border rather than solid, values at 78% — and a **Keep on
+watchlist** button is the only thing that commits it. The screener's `+`/`✓`
+column is the other way in, and it's an explicit act too.
+
+Dismissing falls back to the first name on the list. With an empty watchlist
+there's nothing to fall back to, so the row stays and the empty state below it
+makes the offer instead.
 
 ## Only covered names render
 

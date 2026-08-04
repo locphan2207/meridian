@@ -14,6 +14,7 @@ these; they never reimplement them.
 | `checks.ts` | The seven checks themselves — trend, momentum, MACD, consensus, options, retail, relative strength. |
 | `options.ts` | Chain generation, expected move, max pain, and ticket pricing. |
 | `screenerQuery.ts` | Universe assembly, filter predicates, sort, and the no-matches diagnosis. |
+| `search.ts` | Query parsing and grouped results for the search overlay. |
 | `chart.ts` | Bar series → SVG path strings for every chart pane. |
 | `indicators.ts` | EMA, SMA, RSI, MACD. Array maths with no geometry. |
 | `series.ts` | Deterministic OHLC bar generation, memoised by `(symbol, range)`. |
@@ -23,6 +24,13 @@ these; they never reimplement them.
 | `symbolHash.ts` | Stable per-symbol metrics for names without modelled data. |
 | `random.ts` | Seeded hash + PRNG. Everything generated derives from these. |
 | `format.ts` | Number, percentage and range formatting. |
+
+## Results describe, they don't act
+
+`search.ts` returns an `action` per row — `{ to: 'sector', sector }` — rather
+than a callback that navigates. Keeping the verb declarative is what lets the
+module stay Svelte-free: `SearchOverlay` maps an action onto state writes and a
+`goto`, so `$app/navigation` never reaches down here.
 
 ## Nothing is random
 

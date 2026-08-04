@@ -12,6 +12,7 @@ Mounted once by `src/routes/(app)/+layout.svelte`.
 | `StatusCluster.svelte` | Session clock, `SIMULATED DATA` chip, bell, avatar. |
 | `StaleBanner.svelte` | Down-coloured banner with a pulsing dot and Retry. Renders only when the feed drops. |
 | `BottomTabs.svelte` | Replaces the top nav below 768, with 44px targets. |
+| `search/` | The ⌘K overlay. See below. |
 | `watchlist/` | The 232px rail. See its own README. |
 
 ## The frame adapts, deliberately
@@ -21,11 +22,20 @@ design specifies a fixed frame, but a fixed frame on a laptop means a horizontal
 scrollbar and a cropped app. The `min()` keeps the design size as a ceiling
 while staying usable below it.
 
-## What's an affordance, not a feature
+## Search
 
-The search field in `TopBar` is styled and does nothing — the design specifies
-the control but no search behaviour. It's a `<button>` rather than an `<input>`
-so it doesn't accept focus and text it will never handle.
+`search/SearchOverlay.svelte` is mounted unconditionally by the `(app)` layout,
+not behind an `{#if}`: it owns the document-level ⌘K listener, so it has to be
+alive while it's closed. Its markup is what's conditional.
+
+The field in `TopBar` stays a `<button>`. It never accepted text and still
+doesn't — the overlay owns the real input, and the button only opens it.
+
+Running a result sets the symbol, view, tab or filters and closes. It never
+writes to the watchlist; an off-list name shows up as the rail's Viewing row
+instead. That rule is the whole reason the row exists.
+
+## What's an affordance, not a feature
 
 `StatusCluster`'s clock is a constant. The whole feed is simulated, so there is
 no live time to read; it will become real when the data does.
@@ -34,9 +44,10 @@ no live time to read; it will become real when the data does.
 
 Three things move as width drops, all handled here:
 
-- **Below 1280** — the search narrows, the session clock goes, and a hamburger
-  appears in `TopBar` that opens the watchlist as an overlay.
+- **Below 1280** — the search narrows and drops its `⌘K` chip (the hotkey still
+  works), the session clock goes, and a hamburger appears in `TopBar` that opens
+  the watchlist as an overlay.
 - **Below 768** — the top nav disappears entirely and `BottomTabs` takes over;
-  search and the bell go with it.
+  the search button and the bell go with it.
 - **Never removed** — the `SIMULATED DATA` chip. It shrinks, but disclosure
   isn't something to drop for space.
