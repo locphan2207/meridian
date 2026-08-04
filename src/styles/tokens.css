@@ -11,6 +11,12 @@
 	--raised: #1e1e1b; /* inputs, search field, stat tiles, segmented tracks */
 	--hairline: #2e2e29; /* 1px frame outline */
 
+	/* Search overlay: a lighter panel than the frame, so it reads as floating
+	 * above it rather than as another region of it. */
+	--overlay: #1a1a17;
+	--overlay-scrim: rgb(6 6 5 / 0.62);
+	--overlay-shadow: 0 0 0 1px var(--hairline), 0 24px 60px rgb(0 0 0 / 0.6);
+
 	/* ---- Accent --------------------------------------------------------- */
 	--accent: #4fd6e8;
 	--accent-text: #9fe9f4; /* text on accent tints */

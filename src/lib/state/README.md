@@ -41,6 +41,7 @@ need to reassign with a spread.
 | `watchlist.svelte.ts` | Rail membership, the add-symbol row, suggestions. |
 | `terminal.svelte.ts` | Range, active drawer tab, expiry, news index, `showGreeks`. |
 | `screener.svelte.ts` | Filters and sort. Rows and the no-matches diagnosis are `$derived`. |
+| `search.svelte.ts` | Overlay open/closed, the query, the keyboard cursor, and recents. |
 | `ticket.svelte.ts` | Option legs, max four. |
 | `auth.svelte.ts` | Account-form fields. |
 | `viewport.svelte.ts` | The design's breakpoints as reactive booleans. |
@@ -60,10 +61,18 @@ count and diagnosis all `$derived` from them. There's no outside system to
 synchronise and nothing to write back, so an effect would be wrong — it would
 run at the wrong time and could loop.
 
-Reach for `$effect` only when synchronising something outside Svelte. There is
-exactly one in the entire codebase — in
-`src/routes/(app)/terminal/[[symbol]]/+page.svelte`, reading the URL into
-`selection`.
+Reach for `$effect` only when synchronising something outside Svelte. There are
+exactly two in the codebase, and both do that:
+`src/routes/(app)/terminal/[[symbol]]/+page.svelte` reads the URL into
+`selection`, and `shell/search/SearchOverlay.svelte` scrolls the keyboard cursor
+into view. Neither computes a value.
+
+## `search.svelte.ts` clamps on read
+
+`cursor` is `$derived` from `index` rather than being the stored field, because
+the result set reshapes on every keystroke: an index that addressed row 7 a
+moment ago may now be past the end. Clamping on read means no writer has to
+remember to re-validate, and `active` can never point at a row that isn't there.
 
 ## `viewport.svelte.ts` and CSS
 

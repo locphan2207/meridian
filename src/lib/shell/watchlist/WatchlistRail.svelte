@@ -8,10 +8,15 @@
 	import Logo from '$lib/ui/Logo.svelte';
 	import AddSymbolRow from './AddSymbolRow.svelte';
 	import MarketMovers from './MarketMovers.svelte';
+	import ViewingRow from './ViewingRow.svelte';
 	import WatchlistRow from './WatchlistRow.svelte';
 
 	// Only covered names can be shown — the rail needs a price and a 52-week range.
 	const rows = $derived(watchlist.symbols.filter((s) => s in DB).map((s) => DB[s]));
+
+	// Browsing an off-list name pins it provisionally above the list rather than
+	// joining it. Uncovered names have nothing to draw, so they don't appear.
+	const viewing = $derived(watchlist.has(selection.symbol) ? undefined : DB[selection.symbol]);
 
 	const onTerminal = $derived(page.url.pathname.startsWith('/terminal'));
 
@@ -26,6 +31,18 @@
 
 	function onremove(symbol: string) {
 		watchlist.remove(symbol);
+	}
+
+	function onkeep(symbol: string) {
+		watchlist.add(symbol);
+	}
+
+	// Dismissing falls back to the first name on the list. With nothing on it
+	// there's nowhere to fall back to, so the row stays and the empty state
+	// below it makes the offer.
+	function ondismiss() {
+		const fallback = watchlist.symbols.find((s) => s in DB);
+		if (fallback) onselect(fallback);
 	}
 </script>
 
@@ -54,6 +71,10 @@
 	</div>
 
 	<div class="rows">
+		{#if viewing}
+			<ViewingRow quote={viewing} {onkeep} {ondismiss} />
+		{/if}
+
 		{#each rows as quote (quote.symbol)}
 			<WatchlistRow
 				{quote}

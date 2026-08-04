@@ -4,6 +4,7 @@
 	import List from 'phosphor-svelte/lib/List';
 	import Logo from '$lib/ui/Logo.svelte';
 	import StatusCluster from './StatusCluster.svelte';
+	import { search } from '$lib/state/search.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 
@@ -35,10 +36,12 @@
 
 	<Logo size={17} wordmarkSize={14} />
 
-	<!-- Affordance only for now; the search overlay is a later step. -->
-	<button class="search">
+	<!-- Still a button, not an input: the overlay owns the field, and this only
+	     has to open it. The chip advertises the faster way in. -->
+	<button class="search" aria-label="Search" onclick={() => search.show()}>
 		<MagnifyingGlass size={14} />
-		<span>Symbol, option, or news…</span>
+		<span class="placeholder">Symbol, option, or news…</span>
+		<span class="hotkey">⌘K</span>
 	</button>
 
 	{#if !viewport.compact}
@@ -80,6 +83,28 @@
 		color: var(--ink-caption);
 		font-size: var(--text-ui);
 		text-align: left;
+		transition: border-color var(--dur-hover) var(--ease);
+	}
+
+	.search:hover {
+		border-color: rgb(var(--accent-rgb) / 0.5);
+	}
+
+	.placeholder {
+		flex: 1;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.hotkey {
+		flex: none;
+		padding: 1px 5px;
+		border-radius: var(--r-pill);
+		background: var(--ink-hover);
+		color: var(--ink-label);
+		font-size: var(--text-micro);
+		font-variant-numeric: tabular-nums;
 	}
 
 	nav {
@@ -123,10 +148,15 @@
 		color: var(--ink-body);
 	}
 
-	/* The search field is the first thing to go when width gets tight. */
+	/* The search field is the first thing to go when width gets tight — the
+	   hint chip goes first, since ⌘K still works without it. */
 	@media (max-width: 1279px) {
 		.search {
 			width: 150px;
+		}
+
+		.hotkey {
+			display: none;
 		}
 	}
 

@@ -47,12 +47,17 @@ HTML wins. `support.js` is the prototype's own runtime and is not ported.
 ## Status
 
 All views are built: Terminal (quote, The read, chart, five drawer tabs, right
-rail), Market map, Screener and the account screen, plus the responsive
-breakpoints and the empty / no-matches / stale / error states.
+rail), Market map, Screener and the account screen, plus the search overlay, the
+watchlist's Viewing row, the responsive breakpoints and the empty / no-matches /
+stale / error states.
 
 Known gaps, all deliberate:
 
-- **Search is an affordance only.** The top-bar field opens nothing yet.
+- **Search matches headline titles, not body text.** README §5 specifies
+  "headline substring or tag prefix", so that's what `domain/search.ts` does.
+  One consequence: the Try group's own `guidance` example returns nothing —
+  the word appears in snippets and article bodies, never in a title. Widening
+  the predicate to `snippet` is a one-line change and makes the example land.
 - **Drawing tools are presentational.** The design specifies the row and marks
   the first icon active, but no behaviour.
 - **No auth.** Submitting the account form routes to the terminal; the design
