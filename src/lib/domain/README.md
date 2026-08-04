@@ -15,8 +15,8 @@ these; they never reimplement them.
 | `options.ts` | Chain generation, expected move, max pain, and ticket pricing. |
 | `screenerQuery.ts` | Universe assembly, filter predicates, sort, and the no-matches diagnosis. |
 | `search.ts` | Query parsing and grouped results for the search overlay. |
-| `chart.ts` | Bar series → SVG path strings for every chart pane. |
-| `indicators.ts` | EMA, SMA, RSI, MACD. Array maths with no geometry. |
+| `chart.ts` | Bar series → the toolbar's OHLC readout and the latest RSI / MACD. |
+| `indicators.ts` | EMA, RSI, MACD. Array maths with no geometry. |
 | `series.ts` | Deterministic OHLC bar generation, memoised by `(symbol, range)`. |
 | `sentiment.ts` | Consensus, fear/greed, crowd, positioning, social buzz. |
 | `quote.ts` | Quote-header view model and the key-statistics list. |

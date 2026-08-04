@@ -31,16 +31,6 @@ const CONFIG: Record<Range, RangeConfig> = {
 	'5Y': { n: 130, v: 0.038, drift: 0.06 }
 };
 
-export const AXIS_LABELS: Record<Range, string[]> = {
-	'1D': ['09:30', '11:00', '12:30', '14:00', '15:30'],
-	'5D': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
-	'1M': ['Jul 07', 'Jul 14', 'Jul 21', 'Jul 28', 'Aug 01'],
-	'3M': ['May', 'Jun', 'Jul', 'Aug', ''],
-	'6M': ['Feb', 'Apr', 'May', 'Jun', 'Aug'],
-	'1Y': ['Sep', 'Nov', 'Feb', 'May', 'Aug'],
-	'5Y': ['2022', '2023', '2024', '2025', '2026']
-};
-
 /**
  * Memoised by (symbol, range) — the same key the design doc names. When this
  * is replaced by a real feed, these become query keys and the Map goes away.

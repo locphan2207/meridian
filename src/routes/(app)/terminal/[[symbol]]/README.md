@@ -19,11 +19,15 @@ It's a composition layer. It derives four values and hands them to components:
 ```
 symbol    → selection.symbol
 q         → quoteView(symbol)          the header's numbers
-geometry  → chart(symbol, range)       every SVG path in the chart
+geometry  → chart(symbol, range)       the toolbar's OHLC readout
 theRead   → read(symbol, range)        sentence, conviction, seven checks
 ```
 
-…then stacks `QuoteHeader`, `TheRead`, `Toolbar`, `PriceChart` and `Drawer`,
+`geometry` no longer draws anything — the chart is a TradingView widget that
+renders from its own feed. It survives because the toolbar's OHLC readout and
+three of the seven checks still read its scalars.
+
+…then stacks `QuoteHeader`, `TheRead`, `Toolbar`, `TradingViewChart` and `Drawer`,
 with `RightRail` alongside when the viewport is ≥1600.
 
 ## The one `$effect`

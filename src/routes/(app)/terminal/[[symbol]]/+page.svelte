@@ -11,7 +11,7 @@
 	import QuoteHeader from '$lib/terminal/QuoteHeader.svelte';
 	import TheRead from '$lib/terminal/TheRead.svelte';
 	import Toolbar from '$lib/terminal/Toolbar.svelte';
-	import PriceChart from '$lib/terminal/chart/PriceChart.svelte';
+	import TradingViewChart from '$lib/terminal/chart/TradingViewChart.svelte';
 	import Drawer from '$lib/terminal/drawer/Drawer.svelte';
 	import RightRail from '$lib/terminal/RightRail.svelte';
 
@@ -36,7 +36,7 @@
 		<QuoteHeader {symbol} />
 		<TheRead read={theRead} />
 		<Toolbar {geometry} changePct={q.changePct} dir={q.dir} />
-		<PriceChart {geometry} />
+		<TradingViewChart {symbol} range={terminal.range} />
 		<Drawer {symbol} read={theRead} railCollapsed={viewport.railCollapsed} />
 	</div>
 
