@@ -102,6 +102,16 @@ Density: 5–10px padding in data rows, 9–14px in panels, 26–30px in the fou
 - **Heat tile** — cap-weighted flex box, fill `oklch(0.235→0.535 L, 0.02→0.15 C, hue 158/25)`
   by move; covered names get an inset ink hairline and a pointer.
 - **Filter chip** — 11px, radius 6; active = accent tint + accent text, idle = ink hairline.
+- **Search overlay** — 680px panel, max 704px tall, on `rgba(6,6,5,0.62)` scrim, 88px from
+  the frame top. 52px input row (16px text, accent magnifier, Clear + ESC chips), scrolling
+  grouped results, 8px-padded footer with ↑↓ / ↵ / esc legend and a live result count.
+  Groups carry a 9.5px uppercase label plus a 10.5px hint. Rows are a
+  `1fr auto` grid — lead over sub, value + change or a meta chip on the right; the
+  keyboard-selected row gets accent 0.12 with an accent 0.35 inset hairline.
+- **Viewing row** — pinned at the top of the watchlist rail when the open symbol is not on
+  the list: 2px **dashed** accent left border, accent 0.05 wash, "VIEWING" eyebrow with a
+  rule and a dismiss ×, values at 78% opacity, and a full-width "Keep on watchlist"
+  accent-outline button. Provisional by construction — nothing is added until asked.
 - **Field** — 42px, raised fill, ink 0.16 border, radius 9; label 10.5px uppercase above.
 - **Primary button** — 44px, solid accent, ink-black label, hover to accent text tint.
 
@@ -142,8 +152,17 @@ tab switch, expiry pick, news open, watchlist add/remove, screener filters and
 column sorting, option-chain expiry and leg building, and the sign-in / create-account
 toggle are all live and driven from component state.
 
-Cross-view rule: selecting a name anywhere (map tile, screener row) sets the symbol
-**and** returns to the terminal.
+Cross-view rule: selecting a name anywhere (search, map tile, screener row) sets the symbol
+**and** returns to the terminal. Selection never mutates the watchlist — an off-list symbol
+surfaces as the Viewing row instead, and only "Keep on watchlist" commits it.
+
+Search: ⌘K / ctrl-K toggles the overlay (also click the top-bar field). Empty state shows
+Recent (last three symbols opened, most recent first), Jump to (Market map, Screener,
+Today's movers) and a Try group teaching the syntax. Query parsing, in order: option
+shorthand (`nvda 185c`, `tsla 340 p` → three nearest expiries, opens the chain at that
+expiry), symbol/name prefix (cap-ranked, exact ticker first, max 6), sector prefix (loads
+the screener filtered), headline text (max 4). ↑↓ walks every group as one list, ↵ opens,
+esc dismisses and clears.
 Hover states use `style-hover` (ink 0.10 wash or accent tint); focus rings are
 2px accent at 2px offset.
 
