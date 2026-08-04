@@ -821,7 +821,65 @@
         <span style="font-size:12.5px; color:rgba(240,237,230,0.5);">Price is the subject; overview / chain / news share one tabbed drawer.</span>
       </div>
 
-      <div style="width:1660px; height:1010px; background:#151513; border-radius:14px; box-shadow:0 0 0 1px #2e2e29, 0 16px 40px rgba(0,0,0,0.55); overflow:hidden; display:flex; flex-direction:column;">
+      <div style="width:1660px; height:1010px; background:#151513; border-radius:14px; box-shadow:0 0 0 1px #2e2e29, 0 16px 40px rgba(0,0,0,0.55); overflow:hidden; display:flex; flex-direction:column; position:relative;">
+
+      <sc-if value="{{ qOpen }}" hint-placeholder-val="{{ false }}">
+        <div onClick="{{ search.close }}" style="position:absolute; inset:0; z-index:20; background:rgba(6,6,5,0.62); display:flex; justify-content:center; padding-top:88px;">
+          <div style="width:680px; max-height:704px; background:#1a1a17; border-radius:14px; box-shadow:0 0 0 1px #2e2e29, 0 24px 60px rgba(0,0,0,0.6); overflow:hidden; display:flex; flex-direction:column;">
+
+            <div style="flex:none; display:flex; align-items:center; gap:10px; padding:0 16px; height:52px; border-bottom:1px solid rgba(240,237,230,0.12);">
+              <i class="ph ph-magnifying-glass" style="font-size:17px; color:#4fd6e8;"></i>
+              <input autofocus placeholder="Symbol, strike, sector, or headline…" value="{{ search.q }}" onChange="{{ search.onInput }}" onKeyDown="{{ search.onKey }}" style="flex:1; height:100%; border:none; outline:none; background:transparent; color:#f0ede6; font-size:16px; letter-spacing:-0.01em;">
+              <sc-if value="{{ search.hasQ }}" hint-placeholder-val="{{ false }}">
+                <span onClick="{{ search.clear }}" style="font-size:11px; padding:3px 8px; border-radius:6px; background:rgba(240,237,230,0.10); color:rgba(240,237,230,0.6); cursor:pointer;" style-hover="background:rgba(240,237,230,0.18)">Clear</span>
+              </sc-if>
+              <span onClick="{{ search.close }}" style="font-size:9.5px; letter-spacing:0.06em; padding:3px 7px; border-radius:5px; border:1px solid rgba(240,237,230,0.18); color:rgba(240,237,230,0.5); cursor:pointer;">ESC</span>
+            </div>
+
+            <div style="flex:1; min-height:0; overflow:auto; padding:8px;">
+              <sc-for list="{{ search.groups }}" as="g" hint-placeholder-count="3">
+                <div style="display:flex; flex-direction:column; gap:2px; padding-bottom:6px;">
+                  <div style="display:flex; align-items:baseline; gap:8px; padding:8px 12px 4px;">
+                    <span style="font-size:9.5px; letter-spacing:0.14em; text-transform:uppercase; color:rgba(240,237,230,0.45);">{{ g.label }}</span>
+                    <span style="font-size:10.5px; color:rgba(240,237,230,0.32);">{{ g.hint }}</span>
+                  </div>
+                  <sc-for list="{{ g.items }}" as="it" hint-placeholder-count="3">
+                    <div onClick="{{ it.run }}" style="{{ it.rowStyle }}" style-hover="background:rgba(240,237,230,0.06)">
+                      <span style="{{ it.leadStyle }}">{{ it.lead }}</span>
+                      <sc-if value="{{ it.hasRight }}" hint-placeholder-val="{{ true }}">
+                        <div style="display:flex; align-items:baseline; gap:9px; justify-self:end;">
+                          <span style="font-size:12px; font-variant-numeric:tabular-nums; color:rgba(240,237,230,0.7);">{{ it.value }}</span>
+                          <span style="{{ it.rightStyle }}">{{ it.right }}</span>
+                        </div>
+                      </sc-if>
+                      <sc-if value="{{ it.hasMeta }}" hint-placeholder-val="{{ false }}">
+                        <span style="{{ it.metaStyle }}">{{ it.meta }}</span>
+                      </sc-if>
+                      <span style="{{ it.subStyle }}">{{ it.sub }}</span>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-for>
+
+              <sc-if value="{{ search.empty }}" hint-placeholder-val="{{ false }}">
+                <div style="padding:44px 20px 48px; display:flex; flex-direction:column; align-items:center; gap:11px; text-align:center;">
+                  <span style="font-size:19px; font-family:&quot;Newsreader&quot;,Georgia,serif;">{{ search.emptyLine }}</span>
+                  <span style="font-size:12px; color:rgba(240,237,230,0.5); max-width:330px; text-wrap:pretty;">Coverage is 61 large caps across 9 sectors. Try a ticker, a sector name, or a word from a headline.</span>
+                  <span onClick="{{ search.clear }}" style="font-size:11.5px; padding:5px 12px; border-radius:8px; border:1px solid #4fd6e8; color:#4fd6e8; cursor:pointer;">Start over</span>
+                </div>
+              </sc-if>
+            </div>
+
+            <div style="flex:none; display:flex; align-items:center; gap:14px; padding:8px 16px; border-top:1px solid rgba(240,237,230,0.12); background:#151513; font-size:10.5px; color:rgba(240,237,230,0.42);">
+              <span style="display:flex; align-items:center; gap:5px;"><span style="padding:1px 5px; border-radius:4px; background:rgba(240,237,230,0.10);">↑↓</span> move</span>
+              <span style="display:flex; align-items:center; gap:5px;"><span style="padding:1px 5px; border-radius:4px; background:rgba(240,237,230,0.10);">↵</span> open</span>
+              <span style="display:flex; align-items:center; gap:5px;"><span style="padding:1px 5px; border-radius:4px; background:rgba(240,237,230,0.10);">esc</span> dismiss</span>
+              <div style="flex:1;"></div>
+              <span style="font-variant-numeric:tabular-nums;">{{ search.count }} results</span>
+            </div>
+          </div>
+        </div>
+      </sc-if>
 
         <div style="height:46px; flex:none; display:flex; align-items:center; gap:16px; padding:0 14px; border-bottom:1px solid rgba(240,237,230,0.14);">
           <div style="display:flex; align-items:center; gap:8px;">
@@ -830,9 +888,10 @@
             </span>
             <span style="font-size:14px; letter-spacing:0.2em; text-transform:uppercase; font-family:&quot;Newsreader&quot;,Georgia,serif;">Meridian</span>
           </div>
-          <div style="display:flex; align-items:center; gap:7px; height:28px; padding:0 9px; background:#1e1e1b; border:1px solid rgba(240,237,230,0.16); border-radius:8px; width:220px; color:rgba(240,237,230,0.45);">
+          <div onClick="{{ openSearch }}" style="display:flex; align-items:center; gap:7px; height:28px; padding:0 9px; background:#1e1e1b; border:1px solid rgba(240,237,230,0.16); border-radius:8px; width:220px; color:rgba(240,237,230,0.45); cursor:pointer;" style-hover="border-color:rgba(79,214,232,0.5)">
             <i class="ph ph-magnifying-glass" style="font-size:14px;"></i>
-            <span style="font-size:12.5px;">Symbol, option, or news…</span>
+            <span style="font-size:12.5px; flex:1;">Symbol, option, or news…</span>
+            <span style="font-size:9.5px; font-variant-numeric:tabular-nums; padding:1px 5px; border-radius:4px; background:rgba(240,237,230,0.10); color:rgba(240,237,230,0.5);">⌘K</span>
           </div>
           <div style="display:flex; gap:2px; margin-left:4px;">
             <span onClick="{{ goTerminal }}" style="{{ navTermStyle }}" style-hover="background:rgba(240,237,230,0.10)">Terminal</span>
@@ -869,6 +928,29 @@
               <span>Symbol</span><span style="text-align:right;">Last</span><span style="text-align:right;">Chg%</span><span></span>
             </div>
             <div style="flex:1; overflow:auto; min-height:0;">
+              <sc-if value="{{ hasViewingA }}" hint-placeholder-val="{{ false }}">
+                <div style="padding:6px 10px 7px; border-bottom:1px solid rgba(240,237,230,0.09); border-left:2px dashed #4fd6e8; background:rgba(79,214,232,0.05);">
+                  <div style="display:flex; align-items:center; gap:6px; padding-bottom:4px;">
+                    <span style="font-size:8.5px; font-weight:600; letter-spacing:0.12em; text-transform:uppercase; color:#4fd6e8;">Viewing</span>
+                    <span style="flex:1; height:1px; background:rgba(79,214,232,0.25); display:block;"></span>
+                    <i class="ph ph-x" onClick="{{ viewingA.onDismiss }}" style="font-size:11px; opacity:0.35; cursor:pointer;" style-hover="opacity:1"></i>
+                  </div>
+                  <div style="display:grid; grid-template-columns:1fr 62px 52px; gap:0 6px; align-items:center; opacity:0.78;">
+                    <div style="display:flex; flex-direction:column; gap:1px; min-width:0;">
+                      <span style="font-size:12.5px; font-weight:600; letter-spacing:0.01em;">{{ viewingA.sym }}</span>
+                      <span style="font-size:9.5px; color:rgba(240,237,230,0.42); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ viewingA.name }}</span>
+                    </div>
+                    <span style="font-size:12px; text-align:right; font-variant-numeric:tabular-nums;">{{ viewingA.last }}</span>
+                    <span style="font-size:11.5px; text-align:right; font-variant-numeric:tabular-nums; color:{{ viewingA.color }};">{{ viewingA.pct }}</span>
+                  </div>
+                  <div style="margin-top:5px; height:3px; border-radius:2px; background:rgba(240,237,230,0.13); position:relative; opacity:0.78;">
+                    <span style="{{ viewingA.dayStyle }}"></span>
+                  </div>
+                  <span onClick="{{ viewingA.onAdd }}" style="display:flex; align-items:center; justify-content:center; gap:5px; margin-top:7px; height:24px; border-radius:6px; border:1px solid #4fd6e8; color:#4fd6e8; font-size:11px; font-weight:600; cursor:pointer;" style-hover="background:rgba(79,214,232,0.14)">
+                    <i class="ph ph-plus" style="font-size:11px;"></i>Keep on watchlist
+                  </span>
+                </div>
+              </sc-if>
               <sc-for list="{{ rowsA }}" as="r" hint-placeholder-count="8">
                 <div onClick="{{ r.onSelect }}" style="{{ r.rowStyle }}" style-hover="background:rgba(79,214,232,0.09)">
                   <div style="display:grid; grid-template-columns:1fr 62px 52px 14px; gap:0 6px; align-items:center;">
@@ -1662,7 +1744,8 @@ class Component extends DCLogic {
     scSector: 'All', scMove: 'All', scSize: 'All', scSignal: 'All', scSort: 'cap', scDir: -1,
     selA: 'NVDA', rangeA: '3M', tabA: 'overview', newsA: 0, expA: 'Aug 21',
     selB: 'NVDA', rangeB: '6M', tabB: 'signals', newsB: null, expB: 'Sep 18',
-    addOpen: false, draft: '', chainLegs: []
+    addOpen: false, draft: '', chainLegs: [],
+    qOpen: false, q: '', qIdx: 0, recents: ['NVDA', 'TSLA', 'XOM']
   };
 
   cache(key, build) { this._m = this._m || {}; if (!this._m[key]) this._m[key] = build(); return this._m[key]; }
@@ -2151,6 +2234,142 @@ class Component extends DCLogic {
     };
   }
 
+  onHotkey = e => {
+    if ((e.metaKey || e.ctrlKey) && (e.key || '').toLowerCase() === 'k') {
+      e.preventDefault();
+      this.setState(s => ({ qOpen: !s.qOpen, qIdx: 0, q: '' }));
+    }
+  };
+
+  componentDidMount() { document.addEventListener('keydown', this.onHotkey); }
+  componentWillUnmount() { document.removeEventListener('keydown', this.onHotkey); }
+
+  searchModel() {
+    const st = this.state;
+    const q = (st.q || '').trim(), ql = q.toLowerCase();
+    const uni = this.screenUniverse();
+    const groups = [];
+    const rowsFlat = [];
+    const add = (label, hint, items) => { if (items.length) { groups.push({ label, hint, items }); items.forEach(i => rowsFlat.push(i)); } };
+
+    const symRow = r0 => {
+      const known = !!DB[r0.sym];
+      const r = known ? Object.assign({}, r0, { pct: DB[r0.sym].pct, px: DB[r0.sym].px }) : r0;
+      const up = r.pct >= 0;
+      return {
+        kind: 'symbol', key: 's' + r.sym,
+        lead: r.sym, sub: r.name, meta: r.sector,
+        right: (up ? '+' : '−') + Math.abs(r.pct).toFixed(2) + '%',
+        rightColor: up ? UP : DOWN,
+        value: r.px.toFixed(2),
+        tag: known ? '' : 'Quote only',
+        run: () => this.setState({ selA: known ? r.sym : this.state.selA, view: 'terminal', qOpen: false, q: '' })
+      };
+    };
+
+    if (!q) {
+      const recents = (st.recents || ['NVDA', 'TSLA', 'XOM']).map(s => uni.find(u => u.sym === s)).filter(Boolean);
+      add('Recent', 'Last three you opened', recents.map(symRow));
+      add('Jump to', 'Views and tools', [
+        { kind: 'action', key: 'a1', lead: 'Market map', sub: 'All 61 names by sector', meta: 'View', run: () => this.setState({ view: 'map', qOpen: false }) },
+        { kind: 'action', key: 'a2', lead: 'Screener', sub: 'Filter the universe', meta: 'View', run: () => this.setState({ view: 'screener', qOpen: false }) },
+        { kind: 'action', key: 'a3', lead: 'Today’s movers', sub: 'Screener, sorted by change', meta: 'View', run: () => this.setState({ view: 'screener', scMove: 'Big', scSort: 'pct', scDir: -1, qOpen: false }) }
+      ]);
+      add('Try', 'Search understands more than tickers', [
+        { kind: 'hint', key: 'h1', lead: 'nvda 185c', sub: 'A strike — opens the chain at that contract', meta: 'Option' },
+        { kind: 'hint', key: 'h2', lead: 'energy', sub: 'A sector — filters the screener', meta: 'Sector' },
+        { kind: 'hint', key: 'h3', lead: 'guidance', sub: 'Words match headlines too', meta: 'News' }
+      ]);
+      return this.searchFinish(groups, rowsFlat, q);
+    }
+
+    // option shorthand: "nvda 185c" / "tsla 340 p"
+    const om = ql.match(/^([a-z.]{1,6})\s*\$?(\d+(?:\.\d+)?)\s*(c|p|call|put)?$/);
+    if (om) {
+      const hit = uni.find(u => u.sym.toLowerCase() === om[1]);
+      if (hit && DB[hit.sym]) {
+        const K = parseFloat(om[2]);
+        const side = (om[3] || 'c')[0] === 'p' ? 'P' : 'C';
+        add('Option', 'Opens the chain and stages the leg', EXPIRIES.slice(0, 3).map((e, i) => ({
+          kind: 'option', key: 'o' + i,
+          lead: hit.sym + ' ' + e.label + ' ' + K + (side === 'C' ? ' call' : ' put'),
+          sub: e.dte + ' days to expiry', meta: side === 'C' ? 'Call' : 'Put',
+          run: () => this.setState({ selA: hit.sym, view: 'terminal', tabA: 'chain', expA: e.label, qOpen: false, q: '' })
+        })));
+      }
+    }
+
+    const symHits = uni.filter(u => u.sym.toLowerCase().startsWith(ql) || u.name.toLowerCase().indexOf(ql) === 0)
+      .sort((a, b) => (a.sym.toLowerCase() === ql ? -1 : b.sym.toLowerCase() === ql ? 1 : b.cap - a.cap)).slice(0, 6);
+    add('Symbols', symHits.length === 1 ? 'One match' : symHits.length + ' matches', symHits.map(symRow));
+
+    const sectorHits = MAP.map(m => m[0]).filter(s => s.toLowerCase().indexOf(ql) === 0);
+    add('Sectors', 'Loads the screener filtered', sectorHits.map((s, i) => ({
+      kind: 'sector', key: 'x' + i, lead: s, sub: MAP.find(m => m[0] === s)[1].length + ' names', meta: 'Sector',
+      run: () => this.setState({ view: 'screener', scSector: s, qOpen: false, q: '' })
+    })));
+
+    const newsHits = [];
+    Object.keys(NEWS).forEach(sym => NEWS[sym].forEach((n, i) => {
+      if (newsHits.length < 4 && (n.title.toLowerCase().indexOf(ql) > -1 || n.tag.toLowerCase().indexOf(ql) === 0)) {
+        newsHits.push({
+          kind: 'news', key: 'n' + sym + i, lead: n.title, sub: sym + ' · ' + n.src + ' · ' + n.time, meta: n.tag,
+          right: (n.move >= 0 ? '+' : '−') + Math.abs(n.move).toFixed(1) + '%', rightColor: n.move >= 0 ? UP : DOWN,
+          run: () => this.setState({ selA: DB[sym] ? sym : this.state.selA, view: 'terminal', tabA: 'news', newsA: i, qOpen: false, q: '' })
+        });
+      }
+    }));
+    add('News', 'Headline text match', newsHits);
+
+    return this.searchFinish(groups, rowsFlat, q);
+  }
+
+  searchFinish(groups, rowsFlat, q) {
+    const cur = Math.min(this.state.qIdx || 0, Math.max(0, rowsFlat.length - 1));
+    let n = -1;
+    const out = groups.map(g => ({
+      label: g.label, hint: g.hint,
+      items: g.items.map(it => {
+        n++;
+        const on = n === cur, kind = it.kind;
+        return Object.assign({}, it, {
+          rowStyle: 'display:grid; grid-template-columns:1fr auto; align-items:center; gap:2px 14px; padding:7px 12px; border-radius:8px; cursor:' +
+            (it.run ? 'pointer' : 'default') + ';' + (on ? ' background:rgba(79,214,232,0.12); box-shadow:inset 0 0 0 1px rgba(79,214,232,0.35);' : ''),
+          leadStyle: 'font-size:' + (kind === 'news' ? '13px' : '13.5px') + '; font-weight:' + (kind === 'news' ? '400' : '600') +
+            '; letter-spacing:-0.005em; ' + (kind === 'hint' ? 'font-variant-numeric:tabular-nums; color:#9fe9f4;' : '') +
+            (kind === 'news' ? ' overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:440px;' : ''),
+          subStyle: 'font-size:11px; color:rgba(240,237,230,0.45); grid-column:1;',
+          metaStyle: 'font-size:9px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; padding:1px 6px; border-radius:4px; justify-self:end; color:rgba(240,237,230,0.6); border:1px solid rgba(240,237,230,0.16);',
+          rightStyle: 'font-size:12px; font-variant-numeric:tabular-nums; justify-self:end; color:' + (it.rightColor || 'rgba(240,237,230,0.7)') + ';',
+          hasRight: !!it.right, hasValue: !!it.value, hasMeta: !!it.meta && !it.right
+        });
+      })
+    }));
+    const active = rowsFlat[cur];
+    return {
+      groups: out, count: rowsFlat.length, empty: rowsFlat.length === 0 && !!q,
+      q, hasQ: !!q,
+      emptyLine: 'Nothing matches “' + q + '”.',
+      onKey: e => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          this.setState({ qIdx: (cur + (e.key === 'ArrowDown' ? 1 : rowsFlat.length - 1)) % Math.max(1, rowsFlat.length) });
+        } else if (e.key === 'Enter' && active && active.run) {
+          this.pushRecent(active);
+          active.run();
+        } else if (e.key === 'Escape') this.setState({ qOpen: false, q: '' });
+      },
+      onInput: e => this.setState({ q: e.target.value, qIdx: 0 }),
+      close: () => this.setState({ qOpen: false, q: '' }),
+      clear: () => this.setState({ q: '', qIdx: 0 })
+    };
+  }
+
+  pushRecent(item) {
+    if (item.kind !== 'symbol') return;
+    this.setState(s => ({ recents: [item.lead].concat((s.recents || ['NVDA', 'TSLA', 'XOM']).filter(x => x !== item.lead)).slice(0, 3) }));
+  }
+
   navStyle(active) {
     return 'font-size:12.5px; padding:5px 10px; border-radius:8px; cursor:pointer; ' +
       (active ? 'background:rgba(79,214,232,0.14); color:#9fe9f4;' : 'color:rgba(240,237,230,0.55);');
@@ -2230,6 +2449,20 @@ class Component extends DCLogic {
     });
   }
 
+  viewingRow(sym) {
+    const d = DB[sym];
+    if (!d || this.state.list.indexOf(sym) >= 0) return null;
+    const up = d.pct >= 0, range = (d.hi - d.lo) || 1;
+    const pos = clamp((d.px - d.lo) / range * 100, 3, 97);
+    return {
+      sym, name: d.name, last: fmt(d.px, 2),
+      pct: (up ? '+' : '−') + Math.abs(d.pct).toFixed(2) + '%', color: up ? UP : DOWN,
+      dayStyle: 'position:absolute; left:' + pos + '%; top:-1px; width:5px; height:5px; border-radius:50%; background:' + (up ? UP : DOWN) + '; transform:translateX(-50%); display:block;',
+      onAdd: () => this.setState(st => ({ list: st.list.concat([sym]) })),
+      onDismiss: e => { e.stopPropagation(); this.setState(st => ({ selA: st.list.filter(x => DB[x])[0] || 'NVDA' })); }
+    };
+  }
+
   newsItems(sym, which) {
     const active = which === 'A' ? this.state.newsA : this.state.newsB;
     const tagStyle = tag => {
@@ -2297,6 +2530,8 @@ class Component extends DCLogic {
       suggestions,
 
       rowsA: this.watchRows(selA, 'A'),
+      viewingA: this.viewingRow(selA),
+      hasViewingA: !!this.viewingRow(selA),
       rowsB: this.watchRows(selB, 'B'),
       gainers: sorted.slice(0, 5).map(mk),
       losers: sorted.slice(-5).reverse().map(mk),
@@ -2314,6 +2549,10 @@ class Component extends DCLogic {
       signalsA: this.signals(selA, st.rangeA),
       readA: this.readOn(selA, st.rangeA),
       heat: this.heatmap(),
+      search: this.searchModel(),
+      qOpen: st.qOpen,
+      openSearch: () => this.setState({ qOpen: true, qIdx: 0 }),
+      searchRun: it => it && it.run ? (this.pushRecent(it), it.run()) : null,
       miniBars: this.miniBars(),
 
       isSignup: st.authMode === 'signup',

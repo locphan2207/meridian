@@ -208,6 +208,39 @@ Fields: 42px, raised fill, ink 0.16 border, radius 9, 14px text.
 
 ---
 
+### 5. Search (overlay, all views)
+Opened by ⌘K / ctrl-K or clicking the top-bar field (which shows a `⌘K` hint chip).
+680px panel, max 704px tall, centred 88px from the frame top over a `rgba(6,6,5,0.62)`
+scrim; panel fill `#1A1A17`, radius 14, `0 0 0 1px #2E2E29, 0 24px 60px rgba(0,0,0,0.6)`.
+
+- **Input row** (52px) — accent magnifier, 16px borderless input, Clear chip when the
+  query is non-empty, ESC chip. Autofocused on open.
+- **Results** — scrolling, 8px padding. Each group: 9.5px `0.14em` uppercase label +
+  10.5px hint, then rows on a `1fr auto` grid (7px 12px padding, radius 8):
+  lead 13.5px/600 (13px/400 for headlines, truncated at 440px), 11px sub beneath, and on
+  the right either value + change% or a 9px uppercase meta chip. The selected row gets
+  accent 0.12 + `inset 0 0 0 1px rgba(79,214,232,0.35)`; hover is ink 0.06.
+- **Footer** — ↑↓ move / ↵ open / esc dismiss key chips, right-aligned live result count.
+- **Empty query** — *Recent* (last three symbols opened, most recent first), *Jump to*
+  (Market map · Screener · Today's movers — the last also sets `scMove: 'Big'` and sorts
+  by change), *Try* (three syntax examples, accent-coloured, non-clickable).
+- **Query parsing**, in order: option shorthand `/^([a-z.]{1,6})\s*\$?(\d+(\.\d+)?)\s*(c|p|call|put)?$/`
+  → three nearest expiries, each opening the chain at that expiry · symbol ticker-or-name
+  prefix, cap-ranked with exact ticker first, max 6 · sector name prefix → screener filtered
+  · headline substring or tag prefix, max 4.
+- **No results** — 19px Newsreader "Nothing matches "q".", a coverage note, and Start over.
+- **Keyboard** — ↑↓ wraps through all groups as one flat list, ↵ runs the selected row,
+  esc closes and clears. Only symbol results are written to Recent.
+
+### 6. Viewing row (watchlist rail)
+When the open symbol is **not** on the watchlist, a provisional row pins to the top of the
+rail: 2px **dashed** accent left border, accent 0.05 background, a "VIEWING" eyebrow
+(8.5px, `0.12em`) with a hairline rule and a dismiss ×, the usual symbol/name/last/change
+layout at 78% opacity, the day-range track, and a full-width 24px "Keep on watchlist"
+accent-outline button. Adding moves it into the list proper; dismissing falls back to the
+first watchlist symbol. Search, map tiles and screener rows never write to the watchlist
+directly — this row is the only path in from browsing.
+
 ## States
 - **Loading** — skeleton blocks, 1.4s shimmer; bar placeholders pulse at 1.6s. No spinners.
 - **Empty** — offer the first action ("Add the top eight"), not an apology.
@@ -241,6 +274,9 @@ change. Under `prefers-reduced-motion` keep the tick flash; drop shimmer, pulse 
   **and** switches to Terminal. Only names with full data are clickable.
 - **Symbol / range / tab / expiry / news selection** — all re-render The read,
   the chart, the drawer and the rails.
+- **Search** — ⌘K / ctrl-K toggles the overlay; a document-level keydown listener owns the
+  hotkey (add on mount, remove on unmount). Running a result sets the symbol/view/tab and
+  closes + clears the query. Selection never mutates the watchlist.
 - **Screener** — filters are single-select per group and combine with AND; column
   headers toggle sort (first click: descending for numbers, ascending for strings;
   repeat click flips direction). `+`/`✓` toggles watchlist membership.
@@ -254,6 +290,7 @@ change. Under `prefers-reduced-motion` keep the tick flash; drop shimmer, pulse 
 `view` ('terminal' | 'map' | 'screener') · `selA` (symbol) · `rangeA` · `tabA` ·
 `expA` (expiry) · `newsA` (index) · `list` (watchlist) · `addOpen`, `draft` ·
 screener: `scSector`, `scMove`, `scSize`, `scSignal`, `scSort`, `scDir` ·
+search: `qOpen`, `q`, `qIdx` (flat index across groups), `recents` (3 symbols) ·
 option chain: `expA`, `chainLegs` (max 4 × `{t: 'C'|'P', side: 'B'|'S', K, price}`) ·
 auth: `authMode`, `fName`, `fEmail`, `fPw`, `pwShown`, `remember` ·
 flag: `showGreeks`.
@@ -293,7 +330,8 @@ Fonts are Google Fonts: Newsreader and Onest.
 - `screenshots/` — reference captures of every screen, 1× at design size:
   `01-terminal-overview` · `02-terminal-signals` · `03-option-chain-ticket` (shows a
   172.5/185 call vertical priced in the ticket) · `04-market-map` · `05-screener` ·
-  `06-account` · `07-states` · `08-smaller-screens` · `09-motion` · `10-foundations`.
+  `06-account` · `07-states` · `08-smaller-screens` · `09-motion` · `10-foundations` ·
+  `11-search-empty` · `12-search-query` · `13-viewing-row`.
   The HTML is the source of truth where a screenshot and the spec disagree.
 - `Stock Dashboard.dc.html` — the full design, in canvas sections: `5a` states,
   `5b` smaller screens (1280 laptop + 390 phone), `5c` motion, `4a` identity,
