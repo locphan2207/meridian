@@ -1,6 +1,13 @@
 # `src/lib/domain/`
 
-Pure TypeScript. **No file here imports Svelte**, and nothing here holds state.
+Pure TypeScript, and nothing here holds state.
+
+**Two files read one:** `quote.ts` and `search.ts` import
+`state/live.svelte.ts` for live prices. Nothing here writes to it, and nothing
+here awaits — a live price is read the same way a `DB` field is, just from a
+store that ticks. The alternative, threading a price map through every call
+site, buys purity that no caller was asking for. Everything else in this
+directory imports nothing outside `domain/` and `data/`.
 
 This is where the product actually lives. Every module is a set of functions you
 can call from a test, a REPL or a future non-Svelte client. Components read from
@@ -14,7 +21,7 @@ these; they never reimplement them.
 | `checks.ts` | The seven checks themselves — trend, momentum, MACD, consensus, options, retail, relative strength. |
 | `options.ts` | Chain generation, expected move, max pain, and ticket pricing. |
 | `screenerQuery.ts` | Universe assembly, filter predicates, sort, and the no-matches diagnosis. |
-| `search.ts` | Query parsing and grouped results for the search overlay. |
+| `search.ts` | Query parsing and grouped results for the search overlay, local and remote merged. |
 | `chart.ts` | Bar series → the toolbar's OHLC readout and the latest RSI / MACD. |
 | `indicators.ts` | EMA, RSI, MACD. Array maths with no geometry. |
 | `series.ts` | Deterministic OHLC bar generation, memoised by `(symbol, range)`. |
@@ -29,8 +36,21 @@ these; they never reimplement them.
 
 `search.ts` returns an `action` per row — `{ to: 'sector', sector }` — rather
 than a callback that navigates. Keeping the verb declarative is what lets the
-module stay Svelte-free: `SearchOverlay` maps an action onto state writes and a
-`goto`, so `$app/navigation` never reaches down here.
+module stay navigation-free: `SearchOverlay` maps an action onto state writes
+and a `goto`, so `$app/navigation` never reaches down here.
+
+A row with **no** action is the same idea from the other side: the Try hints
+teach syntax, and a listing is a name the terminal has no data for. Neither can
+be run, so neither carries a verb, and the overlay renders both as text rather
+than as a button.
+
+## The network is an argument
+
+`searchModel(query, recents, remote)` takes whatever the provider has answered
+so far — listings, headlines, whether a lookup is still in flight — as its third
+argument, and never awaits. That's what keeps it total: it renders what has
+arrived by the time a keystroke re-derives it, and renders again when more
+lands. `state/lookup.svelte.ts` does the awaiting.
 
 ## Nothing is random
 

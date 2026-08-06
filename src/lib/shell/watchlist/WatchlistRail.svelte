@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import { DB } from '$lib/data/mock/db';
+	import { quoteOf, quotesOf } from '$lib/state/live.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import Logo from '$lib/ui/Logo.svelte';
@@ -12,11 +13,16 @@
 	import WatchlistRow from './WatchlistRow.svelte';
 
 	// Only covered names can be shown — the rail needs a price and a 52-week range.
-	const rows = $derived(watchlist.symbols.filter((s) => s in DB).map((s) => DB[s]));
+	// Reading through `quotesOf` is what makes these rows tick: it folds the live
+	// price over the simulated record, and touching the store here is what
+	// registers the dependency.
+	const rows = $derived(quotesOf(watchlist.symbols));
 
 	// Browsing an off-list name pins it provisionally above the list rather than
 	// joining it. Uncovered names have nothing to draw, so they don't appear.
-	const viewing = $derived(watchlist.has(selection.symbol) ? undefined : DB[selection.symbol]);
+	const viewing = $derived(
+		watchlist.has(selection.symbol) ? undefined : quoteOf(selection.symbol)
+	);
 
 	const onTerminal = $derived(page.url.pathname.startsWith('/terminal'));
 

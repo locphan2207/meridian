@@ -14,16 +14,35 @@ class FeedState {
 	/** The timestamp The read freezes at when the feed drops. */
 	asOf = $state('15:41');
 
+	/**
+	 * What Retry actually does. Registered by the live feed rather than
+	 * imported, so this module stays a leaf — `live.svelte.ts` already depends
+	 * on it, and importing back would close the cycle.
+	 */
+	#retry: (() => void) | null = null;
+
 	get stale(): boolean {
 		return this.status === 'stale';
 	}
 
-	markStale(): void {
+	onRetry(fn: () => void): void {
+		this.#retry = fn;
+	}
+
+	/** Stamps the freeze time from a real clock instead of the fixed prototype one. */
+	markStale(at: Date = new Date()): void {
+		this.asOf = at.toLocaleTimeString('en-US', {
+			hour: '2-digit',
+			minute: '2-digit',
+			hour12: false,
+			timeZone: 'America/New_York'
+		});
 		this.status = 'stale';
 	}
 
 	retry(): void {
 		this.status = 'live';
+		this.#retry?.();
 	}
 }
 

@@ -1,8 +1,21 @@
 import { DB } from '$lib/data/mock/db';
+import { company } from '$lib/state/company.svelte';
+import { quoteOf } from '$lib/state/live.svelte';
 import { clamp } from './format';
 import { hash, rng } from './random';
 
 export interface Sentiment {
+	/**
+	 * The recommendation counts came off `/stock/recommendation` rather than the
+	 * simulated record.
+	 *
+	 * Nothing else on this shape has an equivalent flag because nothing else can
+	 * currently be true: the 12-month target needs `/stock/price-target`, the
+	 * crowd figures need `/stock/social-sentiment`, and the put/call ratio needs
+	 * an options chain. The first two are premium on this vendor and the third
+	 * isn't carried at all, so those stay simulated for every symbol.
+	 */
+	coverageReal: boolean;
 	consensus: string;
 	score: number;
 	ratingCount: number;
@@ -37,7 +50,11 @@ export interface Sentiment {
 }
 
 export function sentiment(symbol: string): Sentiment {
-	const d = DB[symbol];
+	// Through the accessor: the buy/hold/sell counts are real once the ratings
+	// endpoint answers, and `upside` is measured against the *live* price. Read
+	// straight from `DB` this compared a simulated target to a simulated price
+	// while the header beside it showed the traded one.
+	const d = quoteOf(symbol) ?? DB[symbol];
 	const total = d.buy + d.hold + d.sell;
 	const score = total === 0 ? 0 : (5 * d.buy + 3 * d.hold + 1 * d.sell) / total;
 
@@ -82,6 +99,7 @@ export function sentiment(symbol: string): Sentiment {
 	const span = d.ptHi - d.ptLo || 1;
 
 	return {
+		coverageReal: company.get(symbol).ratings !== undefined,
 		consensus,
 		score,
 		ratingCount: total,

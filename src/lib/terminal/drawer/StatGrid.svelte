@@ -1,12 +1,26 @@
 <script lang="ts">
+	export interface Stat {
+		k: string;
+		v: string;
+		/**
+		 * This figure is simulated while its neighbours are not. Marks the value
+		 * rather than the block, because after the fundamentals endpoints went in
+		 * these grids became genuinely mixed — nine real rows and three that no
+		 * free-tier endpoint answers for.
+		 */
+		sim?: boolean;
+	}
+
 	interface Props {
 		title: string;
-		stats: { k: string; v: string }[];
+		stats: Stat[];
 		/** Two label/value pairs per row, as in the design's key-statistics block. */
 		columns?: number;
 	}
 
 	let { title, stats, columns = 2 }: Props = $props();
+
+	const SIM_HINT = 'Simulated — no endpoint for this figure on the current data plan.';
 </script>
 
 <div class="block">
@@ -16,7 +30,9 @@
 	<div class="grid" data-columns={columns}>
 		{#each stats as stat (stat.k)}
 			<span class="k">{stat.k}</span>
-			<span class="v">{stat.v}</span>
+			<span class="v" data-sim={stat.sim || undefined} title={stat.sim ? SIM_HINT : undefined}>
+				{stat.v}
+			</span>
 		{/each}
 	</div>
 </div>
@@ -65,5 +81,14 @@
 	.v {
 		text-align: right;
 		color: var(--ink-value);
+	}
+
+	/* Quiet enough to ignore while reading the column, legible once looked for —
+	   the same intent as the top bar's disclosure chip, at field scale. */
+	.v[data-sim] {
+		color: var(--ink-tertiary);
+		text-decoration: underline dotted rgb(var(--ink) / 0.3);
+		text-underline-offset: 3px;
+		cursor: help;
 	}
 </style>

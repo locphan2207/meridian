@@ -35,6 +35,13 @@ Running a result sets the symbol, view, tab or filters and closes. It never
 writes to the watchlist; an off-list name shows up as the rail's Viewing row
 instead. That rule is the whole reason the row exists.
 
+Two kinds of row don't run at all. A *Listing* — a name the lookup found but the
+terminal has no modelled data for — shows a real price and stops there, the same
+way an uncovered tile in the market map is drawn but not clickable. A *News* row
+off the live wire opens the publisher's page in a new tab, because the article
+body belongs to them; the simulated headlines it falls back to open the drawer
+instead. See `data/README.md` for which is showing when.
+
 ## What's an affordance, not a feature
 
 `StatusCluster`'s clock is a constant. The whole feed is simulated, so there is

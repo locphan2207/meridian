@@ -6,12 +6,19 @@
 	let { symbol }: { symbol: string } = $props();
 
 	const s = $derived(sentiment(symbol));
+
+	const SIM_HINT = 'Simulated — no endpoint for this figure on the current data plan.';
 </script>
 
 <div class="columns">
-	<!-- Coverage -->
+	<!-- Coverage — the one column that goes real, off /stock/recommendation.
+	     Crowd and Positioning below it cannot: social sentiment is premium on
+	     this vendor and it carries no options data at all. -->
 	<div class="col">
-		<span class="section-label">Coverage</span>
+		<span class="section-label">
+			Coverage
+			{#if !s.coverageReal}<span class="sim-tag" title={SIM_HINT}>sim</span>{/if}
+		</span>
 		<span class="verdict">{s.consensus}</span>
 		<span class="sub">{s.ratingCount} firms · score {s.score.toFixed(2)} / 5</span>
 
@@ -27,7 +34,7 @@
 		</div>
 
 		<div class="tile">
-			<span class="tile-label">12-month target</span>
+			<span class="tile-label">12-month target <span class="sim-tag" title={SIM_HINT}>sim</span></span>
 			<span class="tile-value">{num(s.ptAvg, 0)}</span>
 			<span class="tile-note" data-dir={s.upside >= 0 ? 'up' : 'down'}>
 				{pct(s.upside, 1)} upside · range {num(s.ptLo, 0)}–{num(s.ptHi, 0)}
@@ -37,7 +44,7 @@
 
 	<!-- Crowd -->
 	<div class="col">
-		<span class="section-label">Crowd</span>
+		<span class="section-label">Crowd <span class="sim-tag" title={SIM_HINT}>sim</span></span>
 		<FearGreedDial {s} />
 
 		<div class="split">
@@ -49,7 +56,7 @@
 
 	<!-- Positioning -->
 	<div class="col">
-		<span class="section-label">Positioning</span>
+		<span class="section-label">Positioning <span class="sim-tag" title={SIM_HINT}>sim</span></span>
 
 		<div class="tile">
 			<span class="tile-label">Put / call</span>

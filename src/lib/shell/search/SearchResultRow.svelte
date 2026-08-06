@@ -45,8 +45,19 @@
 		{@render body()}
 	</button>
 {:else}
-	<!-- The Try group teaches syntax; there is nothing to run. -->
-	<div {id} class="row {result.kind}" class:selected role="option" aria-selected={selected}>
+	<!--
+		Nothing to run: the Try group teaches syntax, and a listing is a name the
+		terminal has no modelled data for. Both are worth reading, neither is a
+		button — the same split the screener and the market map already make.
+	-->
+	<div
+		{id}
+		class="row {result.kind}"
+		class:selected
+		role="option"
+		aria-selected={selected}
+		title={result.kind === 'listing' ? 'No modelled data for this name yet' : undefined}
+	>
 		{@render body()}
 	</div>
 {/if}
@@ -64,7 +75,9 @@
 		transition: background var(--dur-hover) var(--ease);
 	}
 
-	.row:hover {
+	/* Scoped to the button: a row that doesn't run shouldn't light up as though
+	   it might. */
+	button.row:hover {
 		background: rgb(var(--ink) / 0.06);
 	}
 
@@ -92,6 +105,12 @@
 	.row.hint .lead {
 		color: var(--accent-text);
 		font-variant-numeric: tabular-nums;
+	}
+
+	/* The price on a listing row is real; the ticker is dimmed because it's the
+	   part that goes nowhere. */
+	.row.listing .lead {
+		color: var(--ink-secondary);
 	}
 
 	.sub {

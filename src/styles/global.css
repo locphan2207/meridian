@@ -55,3 +55,24 @@ input {
 	text-transform: uppercase;
 	color: var(--ink-label);
 }
+
+/*
+ * Marks one block as simulated while its neighbours are real.
+ *
+ * Global rather than per-component because the drawer's panels are now mixed
+ * at block scale — a real ratings distribution sits directly above a simulated
+ * price target — and three components need the identical mark. Carries a
+ * `title`; it is the field-scale form of the top bar's disclosure chip.
+ */
+.sim-tag {
+	display: inline-block;
+	margin-left: 6px;
+	padding: 0 4px;
+	border: 1px solid var(--ink-border-soft);
+	border-radius: var(--r-pill);
+	font-size: 8.5px;
+	letter-spacing: 0.08em;
+	color: var(--ink-tertiary);
+	vertical-align: 1px;
+	cursor: help;
+}
