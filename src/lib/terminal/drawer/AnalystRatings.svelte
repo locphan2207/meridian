@@ -3,10 +3,15 @@
 	import type { Sentiment } from '$lib/domain/sentiment';
 
 	let { s }: { s: Sentiment } = $props();
+
+	const SIM_HINT = 'Simulated — no endpoint for this figure on the current data plan.';
 </script>
 
 <div class="block">
-	<span class="section-label">Analyst ratings · {s.ratingCount} firms</span>
+	<span class="section-label">
+		Analyst ratings · {s.ratingCount} firms
+		{#if !s.coverageReal}<span class="sim-tag" title={SIM_HINT}>sim</span>{/if}
+	</span>
 
 	<div class="verdict-line">
 		<span class="verdict">{s.consensus}</span>
@@ -25,7 +30,13 @@
 		<span class="sell-text">Sell {s.sell}</span>
 	</div>
 
-	<span class="section-label target-label">12-month target</span>
+	<!-- Always simulated: price targets are `/stock/price-target`, which is
+	     premium on this vendor. The ratings bar above it may well be real, so
+	     the mark has to sit on this block rather than the panel. -->
+	<span class="section-label target-label">
+		12-month target
+		<span class="sim-tag" title={SIM_HINT}>sim</span>
+	</span>
 
 	<div class="scale">
 		<span class="track"></span>

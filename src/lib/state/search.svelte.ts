@@ -1,9 +1,14 @@
-import { DEFAULT_RECENTS, RECENTS_KEPT, searchModel } from '$lib/domain/search';
+import { DEFAULT_RECENTS, RECENTS_KEPT, searchModel, type SearchResult } from '$lib/domain/search';
+import { lookup } from './lookup.svelte';
 
 /**
  * The search overlay: whether it's open, what's typed, and where the keyboard
- * cursor sits. The results themselves are `$derived` from the query — there is
- * no outside system to synchronise, so nothing here needs an effect.
+ * cursor sits.
+ *
+ * The results are still `$derived` from the query, even though half of them now
+ * come off a network. That works because the awaiting happens in
+ * `lookup.svelte.ts` and lands as plain state: this reads the answer so far,
+ * and re-derives when a better one arrives. Nothing here needs an effect.
  */
 class SearchState {
 	open = $state(false);
@@ -13,7 +18,15 @@ class SearchState {
 	/** Symbols opened from search, most recent first. */
 	recents = $state<string[]>([...DEFAULT_RECENTS]);
 
-	model = $derived(searchModel(this.q, this.recents));
+	model = $derived(
+		searchModel(this.q, this.recents, {
+			symbols: lookup.symbols,
+			query: lookup.resolved,
+			headlines: lookup.headlines,
+			loading: lookup.loading,
+			available: lookup.available
+		})
+	);
 	count = $derived(this.model.count);
 
 	/**
@@ -21,19 +34,21 @@ class SearchState {
 	 * keystroke, so an index that was valid a moment ago may not be now.
 	 */
 	cursor = $derived(Math.min(this.index, Math.max(0, this.model.count - 1)));
-	active = $derived<ReturnType<typeof searchModel>['flat'][number] | undefined>(
-		this.model.flat[this.cursor]
-	);
+	active = $derived<SearchResult | undefined>(this.model.flat[this.cursor]);
 
 	show(): void {
 		this.open = true;
 		this.index = 0;
+		// Headlines are matched locally over a list that has to be fetched
+		// first, so the wire is pulled on open rather than on the first word.
+		lookup.warm();
 	}
 
 	close(): void {
 		this.open = false;
 		this.q = '';
 		this.index = 0;
+		lookup.reset();
 	}
 
 	toggle(): void {
@@ -44,11 +59,15 @@ class SearchState {
 	clear(): void {
 		this.q = '';
 		this.index = 0;
+		lookup.query('');
 	}
 
 	setQuery(q: string): void {
 		this.q = q;
 		this.index = 0;
+		// Told rather than watched: an $effect here would fire on any read of
+		// `q`, and the debounce belongs to the keystroke that caused it.
+		lookup.query(q);
 	}
 
 	/** ↑↓ wrap through all groups as one list. */

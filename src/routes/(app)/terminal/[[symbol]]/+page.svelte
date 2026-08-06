@@ -4,6 +4,7 @@
 	import { chart } from '$lib/domain/chart';
 	import { quoteView } from '$lib/domain/quote';
 	import { read } from '$lib/domain/theRead';
+	import { company } from '$lib/state/company.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
@@ -26,6 +27,19 @@
 	});
 
 	const symbol = $derived(selection.symbol);
+
+	// The other legitimate use: fetching for whatever is selected. `load` is
+	// idempotent and TTL-gated, so this reruns freely and the wire stays quiet.
+	//
+	// The reading position resets here too. It used to be guarded rather than
+	// reset, which was survivable when every symbol had four written items; with
+	// up to forty real ones per symbol, carrying index 30 across a switch lands
+	// you in the middle of a list you haven't seen.
+	$effect(() => {
+		company.load(symbol);
+		terminal.newsIndex = 0;
+	});
+
 	const q = $derived(quoteView(symbol));
 	const geometry = $derived(chart(symbol, terminal.range));
 	const theRead = $derived(read(symbol, terminal.range));

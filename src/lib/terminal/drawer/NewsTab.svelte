@@ -1,61 +1,92 @@
 <script lang="ts">
-	import { isDeskTag, news } from '$lib/data/mock/news';
+	import { isDeskTag } from '$lib/data/mock/news';
 	import { pct, direction } from '$lib/domain/format';
+	import { newsFeed } from '$lib/domain/news';
+	import { company } from '$lib/state/company.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
 
 	let { symbol }: { symbol: string } = $props();
 
-	const items = $derived(news(symbol));
+	const feed = $derived(newsFeed(symbol, company.get(symbol).news));
+	const items = $derived(feed.items);
 	// Guard the index: switching symbols can leave it past the end of a shorter list.
 	const active = $derived(items[terminal.newsIndex] ?? items[0]);
 </script>
 
 <div class="news">
 	<div class="list">
-		{#each items as item, i (item.title)}
-			<button
-				class="item"
-				class:selected={item === active}
-				onclick={() => (terminal.newsIndex = i)}
-			>
+		{#each items as item, i (item.id)}
+			<button class="item" class:selected={item === active} onclick={() => (terminal.newsIndex = i)}>
 				<span class="meta">
-					<span class="tag" class:desk={isDeskTag(item.tag)}>{item.tag}</span>
-					<span class="source">{item.src} · {item.time}</span>
-					<span class="move" data-dir={direction(item.move)}>{pct(item.move, 1)}</span>
+					{#if item.tag}
+						<span class="tag" class:desk={isDeskTag(item.tag)}>{item.tag}</span>
+					{/if}
+					<span class="source">{item.source} · {item.age}</span>
+					{#if item.move !== undefined}
+						<span class="move" data-dir={direction(item.move)}>{pct(item.move, 1)}</span>
+					{/if}
 				</span>
 				<span class="title">{item.title}</span>
-				<span class="snippet">{item.snippet}</span>
+				{#if item.snippet}
+					<span class="snippet">{item.snippet}</span>
+				{/if}
 			</button>
 		{/each}
 	</div>
 
-	<article class="reader">
-		<div class="meta">
-			<span class="tag" class:desk={isDeskTag(active.tag)}>{active.tag}</span>
-			<span class="source">{active.src} · {active.time}</span>
-		</div>
-
-		<h2>{active.title}</h2>
-
-		{#each active.body.split('\n\n') as paragraph, i (i)}
-			<p>{paragraph}</p>
-		{/each}
-
-		<div class="stats">
-			<div class="stat">
-				<span class="k">Move since</span>
-				<span class="v" data-dir={direction(active.move)}>{pct(active.move, 1)}</span>
+	{#if active}
+		<article class="reader">
+			<div class="meta">
+				{#if active.tag}
+					<span class="tag" class:desk={isDeskTag(active.tag)}>{active.tag}</span>
+				{/if}
+				<span class="source">{active.source} · {active.age}</span>
+				{#if !feed.real}
+					<span
+						class="sim-tag"
+						title="Simulated — written for the prototype. Add an API key to read the live wire."
+					>
+						sim
+					</span>
+				{/if}
 			</div>
-			<div class="stat">
-				<span class="k">Volume vs avg</span>
-				<span class="v">{active.rvol}</span>
-			</div>
-			<div class="stat">
-				<span class="k">Sentiment</span>
-				<span class="v">{active.senti}</span>
-			</div>
-		</div>
-	</article>
+
+			<h2>{active.title}</h2>
+
+			{#each active.body as paragraph, i (i)}
+				<p>{paragraph}</p>
+			{/each}
+
+			<!-- A real article is a summary and a link: this vendor never returns a
+			     body, so the pane offers the publisher rather than pretending to
+			     hold the full text. -->
+			{#if active.url}
+				<a class="source-link" href={active.url} target="_blank" rel="noopener noreferrer">
+					Read at {active.source} ↗
+				</a>
+			{/if}
+
+			<!-- Desk analytics exist only for the written set. Scoring a real
+			     article on move, volume and sentiment would mean inventing three
+			     numbers and printing them beside real reporting. -->
+			{#if active.move !== undefined}
+				<div class="stats">
+					<div class="stat">
+						<span class="k">Move since</span>
+						<span class="v" data-dir={direction(active.move)}>{pct(active.move, 1)}</span>
+					</div>
+					<div class="stat">
+						<span class="k">Volume vs avg</span>
+						<span class="v">{active.rvol}</span>
+					</div>
+					<div class="stat">
+						<span class="k">Sentiment</span>
+						<span class="v">{active.senti}</span>
+					</div>
+				</div>
+			{/if}
+		</article>
+	{/if}
 </div>
 
 <style>
@@ -170,6 +201,18 @@
 		color: rgb(var(--ink) / 0.72);
 		line-height: 1.5;
 		text-wrap: pretty;
+	}
+
+	.source-link {
+		align-self: flex-start;
+		margin-top: 4px;
+		font-size: var(--text-label);
+		color: var(--accent-text);
+		text-decoration: none;
+	}
+
+	.source-link:hover {
+		text-decoration: underline;
 	}
 
 	.stats {

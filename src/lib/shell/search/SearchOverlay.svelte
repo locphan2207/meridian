@@ -3,7 +3,8 @@
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 
 	import { isCovered } from '$lib/data/mock/db';
-	import { COVERAGE_NOTE, type SearchResult } from '$lib/domain/search';
+	import { type SearchResult } from '$lib/domain/search';
+	import { lookup } from '$lib/state/lookup.svelte';
 	import { search } from '$lib/state/search.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
@@ -102,6 +103,11 @@
 				terminal.newsIndex = action.index;
 				openSymbol(action.symbol);
 				break;
+			case 'article':
+				// A wire item lives on the publisher's site — the terminal has no
+				// page for it. `noopener` because the opened tab is not ours.
+				window.open(action.url, '_blank', 'noopener,noreferrer');
+				break;
 		}
 	}
 
@@ -177,7 +183,7 @@
 				{#if search.model.empty}
 					<div class="no-results">
 						<span class="no-results-line">Nothing matches “{search.q.trim()}”.</span>
-						<span class="no-results-note">{COVERAGE_NOTE}</span>
+						<span class="no-results-note">{search.model.note}</span>
 						<button class="start-over" onclick={clear}>Start over</button>
 					</div>
 				{/if}
@@ -188,6 +194,18 @@
 				<span class="key"><kbd>↵</kbd> open</span>
 				<span class="key"><kbd>esc</kbd> dismiss</span>
 				<div class="spacer"></div>
+
+				<!--
+					The local universe answers instantly and the lookup follows, so
+					this reads as "more may still arrive" rather than as a spinner
+					standing in front of results that are already on screen.
+				-->
+				{#if lookup.loading}
+					<span class="working">searching listings…</span>
+				{:else if lookup.error}
+					<span class="working failed" title={lookup.error}>listing lookup unavailable</span>
+				{/if}
+
 				<span class="count">{search.count} results</span>
 			</div>
 		</div>
@@ -382,6 +400,14 @@
 
 	.spacer {
 		flex: 1;
+	}
+
+	.working {
+		color: var(--ink-caption);
+	}
+
+	.working.failed {
+		color: var(--down);
 	}
 
 	.count {

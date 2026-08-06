@@ -12,8 +12,18 @@
 	import SearchOverlay from '$lib/shell/search/SearchOverlay.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 	import { feed } from '$lib/state/feed.svelte';
+	import { live } from '$lib/state/live.svelte';
 
 	let { children }: { children: Snippet } = $props();
+
+	// The feed belongs to the app shell, not to any view: the rail shows prices
+	// on every route, so a per-page subscription would tear the socket down and
+	// rebuild it on each navigation. Starting here means one connection for the
+	// session. No-ops when no key is configured.
+	$effect(() => {
+		void live.start();
+		return () => live.stop();
+	});
 
 	// Keying the transition on the route id is what makes a *view change*
 	// animate while symbol changes inside a view do not — the design forbids

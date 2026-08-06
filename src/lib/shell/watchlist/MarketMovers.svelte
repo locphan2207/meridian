@@ -1,8 +1,14 @@
 <script lang="ts">
-	import { movers } from '$lib/data/mock/db';
+	import { COVERED } from '$lib/data/mock/db';
+	import { quotesOf } from '$lib/state/live.svelte';
 	import { pct } from '$lib/domain/format';
 
-	const { gainers, losers } = movers(5);
+	// Ranked here rather than via `movers()` in mock/db, because the ranking has
+	// to re-sort as live prices move — reading the static DB would freeze the
+	// order at whatever the simulated moves happened to be.
+	const ranked = $derived(quotesOf(COVERED).toSorted((a, b) => b.pct - a.pct));
+	const gainers = $derived(ranked.slice(0, 5));
+	const losers = $derived(ranked.slice(-5).reverse());
 </script>
 
 <div class="movers">

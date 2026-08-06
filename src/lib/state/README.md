@@ -42,6 +42,9 @@ need to reassign with a spread.
 | `terminal.svelte.ts` | Range, active drawer tab, expiry, news index, `showGreeks`. |
 | `screener.svelte.ts` | Filters and sort. Rows and the no-matches diagnosis are `$derived`. |
 | `search.svelte.ts` | Overlay open/closed, the query, the keyboard cursor, and recents. |
+| `lookup.svelte.ts` | Search's remote half: listing lookup and the news wire, debounced and cached. |
+| `live.svelte.ts` | Live prices overlaid on the simulated records, and feed status. |
+| `company.svelte.ts` | The drawer's record: fundamentals, analyst coverage, earnings date, per-symbol news. |
 | `ticket.svelte.ts` | Option legs, max four. |
 | `auth.svelte.ts` | Account-form fields. |
 | `viewport.svelte.ts` | The design's breakpoints as reactive booleans. |
@@ -62,10 +65,40 @@ synchronise and nothing to write back, so an effect would be wrong — it would
 run at the wrong time and could loop.
 
 Reach for `$effect` only when synchronising something outside Svelte. There are
-exactly two in the codebase, and both do that:
-`src/routes/(app)/terminal/[[symbol]]/+page.svelte` reads the URL into
-`selection`, and `shell/search/SearchOverlay.svelte` scrolls the keyboard cursor
-into view. Neither computes a value.
+exactly three in the codebase, and all three do that. Two are in
+`src/routes/(app)/terminal/[[symbol]]/+page.svelte` — one reads the URL into
+`selection`, the other fetches the company record for whatever is selected and
+resets the reading position — and one is in `shell/search/SearchOverlay.svelte`,
+scrolling the keyboard cursor into view. None computes a value.
+
+## Two modules talk to the network, for opposite reasons
+
+`lookup.svelte.ts` sits behind a text input, which needs three things nothing
+else in this directory needs: a debounce, a cancellation, and a cache. Responses
+don't return in the order they were asked for, so it also tracks which query the
+results in hand actually answer, and publishes that as `resolved`.
+
+`company.svelte.ts` has the opposite problem. Nothing it fetches changes while
+you look at it — a P/E is the same figure a minute later — so it has no debounce
+and no cancellation, and instead does the one thing lookup can't afford to:
+**fetch once per symbol and keep the answer.** Five calls when a terminal opens,
+then nothing, against a 30-second price poll that has to keep spending. The TTL
+and an in-flight set are what let `load()` be called from an `$effect` that
+reruns on every render without putting anything on the wire.
+
+Its failures are quiet by design. A drawer that couldn't reach the fundamentals
+endpoint falls back to the simulated record and reads as it always did — a
+narrower fact than "the feed is down", and not worth dimming the terminal for.
+
+What it does *not* do is make anything downstream asynchronous. It settles into
+plain `$state`, `search.svelte.ts` reads that state into `searchModel`, and the
+model re-derives when a better answer lands. That's why the search box shows the
+local universe on the first keystroke and grows into it, rather than blocking on
+a spinner — and why `domain/search.ts` never awaits anything.
+
+`setQuery` calls `lookup.query()` outright instead of an `$effect` watching the
+query: the debounce belongs to the keystroke that caused it, and an effect would
+fire on any read.
 
 ## `search.svelte.ts` clamps on read
 
