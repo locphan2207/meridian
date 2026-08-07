@@ -1,0 +1,165 @@
+/**
+ * The one place an upstream request is made.
+ *
+ * Everything the sources share lives here: the browser-shaped headers these
+ * endpoints expect, a timeout (a hung socket must not hold a request handler
+ * open indefinitely), one retry for the failures that are worth retrying, and
+ * an error type that carries enough to explain itself in the UI.
+ *
+ * ## On the headers
+ *
+ * Nasdaq and Cboe serve these paths to their own front ends, and Nasdaq in
+ * particular returns an empty body to a request with no `User-Agent`. Sending
+ * a normal browser's headers is what makes the response parse rather than a
+ * disguise — we are asking for the same public JSON their own pages ask for.
+ */
+
+export class UpstreamError extends Error {
+	constructor(
+		readonly source: string,
+		readonly status: number,
+		message: string
+	) {
+		super(message);
+		this.name = 'UpstreamError';
+	}
+}
+
+const UA =
+	'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36';
+
+const DEFAULT_TIMEOUT_MS = 12_000;
+
+/** Statuses worth a second attempt: transient by nature, not a wrong request. */
+const RETRYABLE = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+interface FetchOptions {
+	source: string;
+	timeoutMs?: number;
+	/** Extra headers. `Referer` is the usual one — CNN requires it. */
+	headers?: Record<string, string>;
+	/** Response type. `text` for the RSS feeds, `json` everywhere else. */
+	accept?: 'json' | 'text';
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function once(url: string, options: FetchOptions): Promise<Response> {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+
+	try {
+		return await fetch(url, {
+			signal: controller.signal,
+			headers: {
+				'User-Agent': UA,
+				Accept:
+					options.accept === 'text'
+						? 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+						: 'application/json, text/plain, */*',
+				'Accept-Language': 'en-US,en;q=0.9',
+				...options.headers
+			}
+		});
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
+ * Fetches and parses, retrying once on a transient failure.
+ *
+ * An aborted request surfaces as a 504 rather than the raw `AbortError`,
+ * because from a caller's side a timeout *is* a gateway timeout and the DOM
+ * exception name would be meaningless in a status chip's tooltip.
+ */
+export async function upstream<T>(url: string, options: FetchOptions): Promise<T> {
+	let lastError: UpstreamError | undefined;
+
+	for (let attempt = 0; attempt < 2; attempt++) {
+		if (attempt) await sleep(400);
+
+		let res: Response;
+		try {
+			res = await once(url, options);
+		} catch (e) {
+			const aborted = e instanceof Error && e.name === 'AbortError';
+			lastError = new UpstreamError(
+				options.source,
+				aborted ? 504 : 0,
+				aborted ? `${options.source} timed out` : `${options.source} unreachable`
+			);
+			continue;
+		}
+
+		if (!res.ok) {
+			lastError = new UpstreamError(options.source, res.status, `${options.source} ${res.status}`);
+			if (RETRYABLE.has(res.status)) continue;
+			throw lastError;
+		}
+
+		if (options.accept === 'text') return (await res.text()) as T;
+
+		try {
+			return (await res.json()) as T;
+		} catch {
+			// A 200 that isn't JSON means we were served a challenge or an
+			// interstitial. Retrying is worth one attempt; it often is transient.
+			lastError = new UpstreamError(options.source, 502, `${options.source} sent a non-JSON body`);
+			continue;
+		}
+	}
+
+	throw lastError ?? new UpstreamError(options.source, 0, `${options.source} failed`);
+}
+
+/* ---- Parsing helpers ----------------------------------------------------
+ *
+ * Nasdaq returns display strings rather than numbers — `"$311.00"`,
+ * `"0.524%"`, `"4,538,789,980,000"`, `"N/A"`. Every source module needs the
+ * same coercion, and it needs to distinguish "absent" from "zero", so these
+ * return `undefined` rather than `0` for anything unparseable.
+ * --------------------------------------------------------------------- */
+
+/** `"$4,538.98"` -> `4538.98`. `"N/A"`, `""`, `null` -> `undefined`. */
+export function money(value: unknown): number | undefined {
+	if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+	if (typeof value !== 'string') return undefined;
+
+	const cleaned = value.replace(/[$,%\s,]/g, '').replace(/[()]/g, '');
+	if (!cleaned || /^(n\/?a|--|—|null)$/i.test(cleaned)) return undefined;
+
+	// Accounting negatives: "(1.23)" is -1.23.
+	const negative = /^\(.*\)$/.test(value.trim());
+	const n = Number(cleaned);
+	if (!Number.isFinite(n)) return undefined;
+	return negative ? -n : n;
+}
+
+/** Same coercion, but for values that must be positive to mean anything. */
+export function positive(value: unknown): number | undefined {
+	const n = money(value);
+	return n !== undefined && n > 0 ? n : undefined;
+}
+
+/** `"07/15/2026"` or `"Aug 10, 2026"` -> `"2026-07-15"`. */
+export function isoDate(value: unknown): string | undefined {
+	if (typeof value !== 'string') return undefined;
+	const text = value.trim();
+	if (!text || /^n\/?a$/i.test(text)) return undefined;
+
+	const slash = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+	if (slash) {
+		const [, m, d, y] = slash;
+		return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+	}
+
+	if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+
+	const parsed = Date.parse(text);
+	if (Number.isNaN(parsed)) return undefined;
+	// Formatted back through UTC parts: `Date.parse('Aug 10, 2026')` is local
+	// midnight, and `toISOString` on that renders the previous day east of UTC.
+	const d = new Date(parsed);
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
