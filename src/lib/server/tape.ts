@@ -1,0 +1,102 @@
+/**
+ * The market-wide reads: the tape, the universe, lookup and the wire.
+ *
+ * Everything here describes the market rather than one company, which is the
+ * line between this module and `market.ts`. It is also where the map and the
+ * screener stopped being a fixed list: both are now reductions of one live
+ * universe snapshot, so the breadth count and the sector averages cannot
+ * disagree — they are two views of the same rows from the same moment.
+ */
+
+import * as cnn from './sources/cnn';
+import * as nasdaq from './sources/nasdaq';
+
+export interface SectorHeat {
+	name: string;
+	/** Total market cap of the constituents, in whole currency units. */
+	cap: number;
+	/** Cap-weighted average move, in percent. */
+	pct: number;
+	names: { symbol: string; name: string; cap: number; pct: number }[];
+}
+
+export interface MarketOverview {
+	fearGreed?: cnn.FearGreed;
+	/** Nasdaq's own word for the session: "Open", "Closed", "Pre Market". */
+	status: string;
+	advancing: number;
+	declining: number;
+	sectors: SectorHeat[];
+	at: number;
+}
+
+/** The benchmark the session status and every relative figure come from. */
+export const BENCHMARK = 'SPY';
+
+/** How many names per sector the map draws. Enough to fill a column. */
+const TILES_PER_SECTOR = 12;
+
+/** The tape: sectors by weight, their moves, and the breadth behind them. */
+export async function overview(): Promise<MarketOverview> {
+	const [universeRes, fgRes, statusRes] = await Promise.allSettled([
+		nasdaq.universe(),
+		cnn.fearGreed(),
+		nasdaq.quote(BENCHMARK)
+	]);
+
+	const rows = universeRes.status === 'fulfilled' ? universeRes.value : [];
+
+	const bySector = new Map<string, nasdaq.UniverseRow[]>();
+	for (const row of rows) {
+		const list = bySector.get(row.sector);
+		if (list) list.push(row);
+		else bySector.set(row.sector, [row]);
+	}
+
+	const sectors: SectorHeat[] = [...bySector.entries()]
+		.map(([name, members]) => {
+			const ranked = [...members].sort((a, b) => b.marketCap - a.marketCap);
+			const cap = ranked.reduce((sum, r) => sum + r.marketCap, 0);
+
+			return {
+				name,
+				cap,
+				pct: cap ? ranked.reduce((sum, r) => sum + r.marketCap * r.pct, 0) / cap : 0,
+				names: ranked.slice(0, TILES_PER_SECTOR).map((r) => ({
+					symbol: r.symbol,
+					name: r.name,
+					cap: r.marketCap,
+					pct: r.pct
+				}))
+			};
+		})
+		.sort((a, b) => b.cap - a.cap);
+
+	// Breadth is counted over the whole universe rather than the drawn tiles —
+	// counting tiles would make "how many names are green" a fact about the
+	// map's own layout rather than about the market.
+	return {
+		fearGreed: fgRes.status === 'fulfilled' ? (fgRes.value ?? undefined) : undefined,
+		status: statusRes.status === 'fulfilled' ? (statusRes.value?.marketStatus ?? '') : '',
+		advancing: rows.filter((r) => r.pct > 0).length,
+		declining: rows.filter((r) => r.pct < 0).length,
+		sectors,
+		at: Date.now()
+	};
+}
+
+/** The screener's population: the largest names, each with a sector. */
+export async function screenerUniverse(limit = 250): Promise<nasdaq.UniverseRow[]> {
+	return (await nasdaq.universe()).slice(0, limit);
+}
+
+export async function search(query: string, limit?: number): Promise<nasdaq.NasdaqMatch[]> {
+	return nasdaq.search(query, limit);
+}
+
+export async function news(symbol?: string, limit?: number): Promise<nasdaq.NewsArticle[]> {
+	return nasdaq.news(symbol, limit);
+}
+
+export type { FearGreed } from './sources/cnn';
+export type { NasdaqMatch as SymbolMatch, NewsArticle, UniverseRow } from './sources/nasdaq';

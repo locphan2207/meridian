@@ -1,4 +1,4 @@
-import adapter from '@sveltejs/adapter-static';
+import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
@@ -11,10 +11,14 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 
-			// Meridian is a pure client-side SPA: everything is behind auth, the data is
-			// simulated, and there is no SEO surface. `fallback` makes every route resolve
-			// to the same shell so client-side routing owns navigation.
-			adapter: adapter({ fallback: 'index.html' })
+			// Meridian needs a server now, and it is the data that decided so.
+			// Every upstream the terminal reads — Cboe, Nasdaq, CNN — answers
+			// without an API key but *without CORS headers too*, so a browser
+			// cannot call any of them directly. `src/routes/api/` is that server:
+			// it fetches upstream, normalises, and caches, which is also the only
+			// place a shared cache can live. The app itself is still rendered
+			// entirely on the client (`ssr = false`) — this adds an API, not SSR.
+			adapter: adapter()
 		})
 	]
 });
