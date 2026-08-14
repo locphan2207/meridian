@@ -1,0 +1,523 @@
+/**
+ * The wire contract between Meridian's own API and its browser.
+ *
+ * This file is the seam. `src/routes/api/**` produces these shapes and
+ * `meridian.ts` consumes them, and neither imports the other's modules — the
+ * routes may not be imported by the client at all (they pull in `$lib/server`,
+ * which SvelteKit refuses to bundle), so a shared *type-only* module is the
+ * only place the two halves can agree.
+ *
+ * ## Why there is a server at all
+ *
+ * Every upstream the terminal reads — Cboe for options, Nasdaq for
+ * fundamentals and bars, CNN for fear & greed, Stocktwits for the crowd —
+ * answers without an API key and *without CORS headers*, and CNN refuses a
+ * request carrying an `Origin` outright. A browser cannot call any of them. So
+ * the server is not an indirection added for tidiness: it is the only way this
+ * data can be read at all. It is also the only place a cache can be shared
+ * across every open tab, which is what keeps unmetered-but-not-unlimited
+ * upstreams from being hammered.
+ *
+ * ## Two rules every shape here follows
+ *
+ * 1. **Numbers, not strings.** `marketCap` is `4572794419400`, not `"4.57T"`.
+ *    Formatting is the display layer's decision and a server that pre-formatted
+ *    would be making it for every caller. The one exception is a date, which is
+ *    `YYYY-MM-DD` because that is the only unambiguous way to put one in JSON.
+ *
+ * 2. **Absent means absent.** Every field a source might not answer for is
+ *    optional, and an optional field that is missing means "we asked and there
+ *    is none" — never zero, and never a plausible substitute. A name with no
+ *    listed options has no `positioning`; a fund has no `peTTM`. The UI's job
+ *    is to say so. This is the rule the simulated dataset broke, and the reason
+ *    it had to go: a hashed P/E is indistinguishable from a real one on screen.
+ */
+
+/* ---- Failure ------------------------------------------------------------ */
+
+/**
+ * What every route returns instead of data when something upstream broke.
+ *
+ * `error` is a sentence, because it is rendered: the status chip's tooltip and
+ * search's footer both show it verbatim. `source` names the upstream that
+ * refused rather than the route that asked, which is the difference between a
+ * user filing a useful report and an unactionable one.
+ */
+export interface ApiError {
+	error: string;
+	source?: string;
+	status?: number;
+}
+
+export function isApiError(value: unknown): value is ApiError {
+	return typeof value === 'object' && value !== null && typeof (value as ApiError).error === 'string';
+}
+
+/* ---- Snapshots ---------------------------------------------------------- */
+
+/** Which upstream answered. Surfaced because the two differ in what they carry. */
+export type SnapshotSource = 'cboe' | 'nasdaq';
+
+/**
+ * A point-in-time reading of one symbol.
+ *
+ * Cboe is preferred and Nasdaq is the fallback, which is visible in the data
+ * rather than hidden: a Nasdaq-sourced snapshot has no `iv30`, and its
+ * `open`/`high`/`low` collapse onto `px` because that endpoint carries no
+ * session range and inventing one would be worse than admitting it.
+ */
+export interface ApiSnapshot {
+	symbol: string;
+	/** Last traded price. */
+	px: number;
+	/** Day move in percent, against `prevClose`. */
+	pct: number;
+	open: number;
+	high: number;
+	low: number;
+	prevClose: number;
+	volume?: number;
+	/** 30-day implied volatility as a fraction (`0.235` is 23.5%). Cboe only. */
+	iv30?: number;
+	source: SnapshotSource;
+	/** When the upstream stamped it, epoch ms. */
+	at: number;
+}
+
+/* ---- Extended hours ----------------------------------------------------- */
+
+export type Session = 'pre' | 'post' | 'closed';
+
+/**
+ * The pre- or post-market print, when there is one.
+ *
+ * Separate from `ApiSnapshot` because it is a different fact with a different
+ * lifetime: a regular-session close stands all night, while an after-hours
+ * print is only meaningful attached to the session that produced it.
+ */
+export interface ApiExtended {
+	symbol: string;
+	session: Session;
+	px?: number;
+	/** Change against the regular-session close. */
+	change?: number;
+	pct?: number;
+	volume?: number;
+	at: number;
+}
+
+/* ---- Bars --------------------------------------------------------------- */
+
+/** The ranges the chart toolbar offers. */
+export const BAR_RANGES = ['1D', '5D', '1M', '3M', '6M', '1Y', '5Y'] as const;
+export type BarRange = (typeof BAR_RANGES)[number];
+
+/**
+ * One bar. `date` is `YYYY-MM-DD` for daily bars and an ISO instant for
+ * intraday, which is why it is a string rather than a number: the caller
+ * displays it, and the two ranges want different precision.
+ */
+export interface ApiBar {
+	date: string;
+	open: number;
+	high: number;
+	low: number;
+	close: number;
+	volume: number;
+}
+
+/* ---- The company record ------------------------------------------------- */
+
+/**
+ * Analyst coverage: where the price target and the consensus both come from.
+ *
+ * `analystCount` is the number of firms behind the *target*, which is not
+ * always the number behind the buy/hold/sell split — the two are published
+ * separately and a firm can rate without publishing a target.
+ */
+export interface ApiTargets {
+	low?: number;
+	mean?: number;
+	high?: number;
+	/** The upstream's own word: "Buy", "Hold", "Sell". */
+	consensus?: string;
+	analystCount: number;
+	buy: number;
+	hold: number;
+	sell: number;
+}
+
+export interface ApiShortInterest {
+	shares: number;
+	/** Shares short over shares outstanding, in percent. */
+	percentOfShares?: number;
+	daysToCover?: number;
+	/** `YYYY-MM-DD`. These are published fortnightly, so this is often weeks old. */
+	settlementDate: string;
+	/** Change against the previous settlement, in percent. */
+	changePct?: number;
+}
+
+/**
+ * Implied against realised volatility.
+ *
+ * `rankVsRealised` is deliberately not called "IV rank". A paid terminal ranks
+ * implied vol against its own history and no free source carries an IV time
+ * series, so this ranks it against a year of *realised* vol instead. That is a
+ * real, comparable statistic — and a different one, so it gets a different
+ * name and the UI labels it accordingly.
+ */
+export interface ApiVolatility {
+	/** Implied, 30-day, as a fraction. */
+	iv30?: number;
+	/** Realised over the last 30 sessions, annualised, as a fraction. */
+	realised30?: number;
+	/** Where `iv30` sits inside the last year of realised vol, 0–100. */
+	rankVsRealised?: number;
+	realisedYearLow?: number;
+	realisedYearHigh?: number;
+}
+
+/** Open-interest and volume ratios across every listed expiry. */
+export interface ApiPositioning {
+	putCallOI?: number;
+	putCallVolume?: number;
+	totalCallOI?: number;
+	totalPutOI?: number;
+	expiryCount?: number;
+}
+
+/** Total returns in percent over the window each field names. */
+export interface ApiReturns {
+	d5?: number;
+	m1?: number;
+	m3?: number;
+	m6?: number;
+	y1?: number;
+	/** The 5-session return minus the benchmark's over the same sessions. */
+	relative5d?: number;
+}
+
+export interface ApiEarningsDate {
+	/** `YYYY-MM-DD`. */
+	date: string;
+	/** Time of day, as the upstream words it. Often empty. */
+	hour: string;
+	epsEstimate?: number;
+	/** The fiscal period being reported, e.g. "Sep 2026". */
+	period?: string;
+}
+
+/**
+ * Everything the drawer knows about one company, in a single response.
+ *
+ * One request rather than eight: the composition happens server-side because
+ * that is where the upstreams are reachable and where the hour-long cache
+ * lives. None of this ticks — a P/E, a short-interest report and a price target
+ * are the same figures a minute later — so it is fetched once per symbol and
+ * held, leaving the request budget to the price snapshot that does move.
+ *
+ * `partial` names the upstreams that failed. It is not an error: a company with
+ * no analyst coverage and no listed options is a normal state, and the record
+ * is still worth rendering. It exists so the UI can distinguish "there is no
+ * short interest for this name" from "the short-interest source was down",
+ * which look identical in the data and mean different things to a reader.
+ */
+export interface ApiCompany {
+	symbol: string;
+	name: string;
+	sector?: string;
+	industry?: string;
+	exchange?: string;
+	assetClass?: string;
+
+	marketCap?: number;
+	sharesOutstanding?: number;
+	peTTM?: number;
+	peForward?: number;
+	epsTTM?: number;
+	epsForward?: number;
+	/**
+	 * Forward earnings growth in percent, from trailing to forward EPS.
+	 *
+	 * Computed server-side because it is the missing half of a PEG ratio: the
+	 * old code divided P/E by a constant fraction of forward P/E and called the
+	 * result PEG, which is not what PEG is. `peTTM / earningsGrowthForward` is.
+	 * Absent when either EPS is missing or trailing EPS is not positive, since
+	 * growth from a loss is not a meaningful denominator.
+	 */
+	earningsGrowthForward?: number;
+	/** Indicated annual dividend yield, already in percent. */
+	dividendYield?: number;
+	annualDividend?: number;
+	beta?: number;
+	week52Low?: number;
+	week52High?: number;
+	avgVolume?: number;
+
+	targets?: ApiTargets;
+	shortInterest?: ApiShortInterest;
+	volatility?: ApiVolatility;
+	positioning?: ApiPositioning;
+	returns?: ApiReturns;
+	earnings?: ApiEarningsDate;
+
+	/** Upstreams that failed, by name. Empty when everything answered. */
+	partial: string[];
+	at: number;
+}
+
+/* ---- The option chain --------------------------------------------------- */
+
+/**
+ * One strike, both sides.
+ *
+ * Nothing here is solved: Cboe publishes the implied volatility and the greeks
+ * it marks each contract at, so this is a reduction of real quotes rather than
+ * a model's output. Every price is optional because a strike far from the money
+ * genuinely has no two-sided market, and `iv` is absent rather than zero when
+ * the upstream could not solve one — a zero volatility is not a volatility.
+ */
+export interface ApiChainRow {
+	strike: number;
+	iv?: number;
+	callBid?: number;
+	callAsk?: number;
+	putBid?: number;
+	putAsk?: number;
+	callDelta?: number;
+	putDelta?: number;
+	gamma?: number;
+	vega?: number;
+	theta?: number;
+	callVolume: number;
+	putVolume: number;
+	callOI: number;
+	putOI: number;
+}
+
+export interface ApiExpiry {
+	/** `YYYY-MM-DD`. */
+	date: string;
+	/** Whole days until expiry. A same-day expiry is `0`. */
+	dte: number;
+}
+
+/**
+ * One expiry's chain, windowed around the money.
+ *
+ * A real chain runs to thousands of contracts — AAPL's payload is 1.6 MB — so
+ * the strike window is applied server-side. The ratios and `maxPain` are
+ * computed over the *whole* expiry before windowing, because open interest far
+ * from the money is exactly what moves them.
+ */
+export interface ApiChain {
+	symbol: string;
+	spot: number;
+	/** Every listed expiry, ascending. What the expiry chips render. */
+	expiries: ApiExpiry[];
+	/** The expiry these rows belong to. */
+	expiry: string;
+	dte: number;
+	rows: ApiChainRow[];
+	/** At-the-money implied vol for this expiry, as a fraction. */
+	atmIv?: number;
+	/** The underlying's 30-day implied vol, as a fraction. */
+	iv30?: number;
+	/** S × IV × √T for this expiry, in currency units. */
+	expectedMove?: number;
+	maxPain?: number;
+	putCallOI?: number;
+	putCallVolume?: number;
+	totalCallOI: number;
+	totalPutOI: number;
+	at: number;
+}
+
+/* ---- The tape ----------------------------------------------------------- */
+
+/**
+ * CNN's Fear & Greed index.
+ *
+ * A composite of seven market-wide inputs, which settles a question the
+ * simulated dataset left open: **fear & greed is a property of the market, not
+ * of a symbol.** The per-symbol values this replaces were never a real
+ * quantity, so it belongs on the tape and is shown as a market reading
+ * wherever a symbol's panel displays it.
+ */
+export interface ApiFearGreed {
+	/** 0–100. Below 50 is fear, above is greed. */
+	score: number;
+	/** CNN's own words: "extreme fear" … "extreme greed". */
+	rating: string;
+	at: number;
+	previousClose?: number;
+	weekAgo?: number;
+	monthAgo?: number;
+	yearAgo?: number;
+}
+
+export interface ApiSectorHeat {
+	name: string;
+	/** Total market cap of the constituents, in whole currency units. */
+	cap: number;
+	/** Cap-weighted average move, in percent. */
+	pct: number;
+	names: { symbol: string; name: string; cap: number; pct: number }[];
+}
+
+/**
+ * The market-wide read: the map, the breadth count, the session and the index.
+ *
+ * The map's sectors and the breadth count are two reductions of one universe
+ * snapshot taken at one moment, so they cannot disagree. Breadth is counted
+ * over the whole universe rather than the drawn tiles — counting tiles would
+ * make "how many names are green" a fact about the layout instead of the
+ * market.
+ */
+export interface ApiOverview {
+	fearGreed?: ApiFearGreed;
+	/** The upstream's own word for the session: "Open", "Closed", "Pre Market". */
+	status: string;
+	advancing: number;
+	declining: number;
+	sectors: ApiSectorHeat[];
+	at: number;
+}
+
+/* ---- The universe ------------------------------------------------------- */
+
+/**
+ * One row of the live universe — what the map and the screener are built from.
+ *
+ * Available in bulk for thousands of names in a single upstream read, which is
+ * what makes a live map possible. Note what is *not* here: P/E, yield and
+ * anything derived from a price series. Those are per-symbol reads, so the
+ * screener hydrates them for the rows it is actually showing (see `ApiRow`)
+ * rather than pretending to know them for five thousand names.
+ */
+export interface ApiUniverseRow {
+	symbol: string;
+	name: string;
+	px: number;
+	pct: number;
+	marketCap: number;
+	sector: string;
+	industry: string;
+	volume: number;
+}
+
+/**
+ * The per-symbol columns the screener fills in for visible rows only.
+ *
+ * Batched, because a screener page is twenty rows and twenty separate requests
+ * for them would be twenty round trips. Every field is optional for the usual
+ * reason: a fund has no P/E, a name with no options has no `ivRank`, and a
+ * recent listing has too little history for an RSI.
+ */
+export interface ApiRow {
+	symbol: string;
+	peTTM?: number;
+	dividendYield?: number;
+	beta?: number;
+	/** Daily RSI 14 — the same definition the Signals tab uses. */
+	rsi14?: number;
+	/** Implied vol ranked against a year of realised. See `ApiVolatility`. */
+	ivRank?: number;
+	/** The upstream's consensus word, e.g. "Buy". */
+	consensus?: string;
+	analystCount?: number;
+	/** 5-session return minus the benchmark's, in percent. */
+	relative5d?: number;
+}
+
+/* ---- Lookup and the wire ------------------------------------------------ */
+
+export interface ApiMatch {
+	symbol: string;
+	name: string;
+	/** Security type, e.g. "Common Stock", "ETF". */
+	type: string;
+	exchange: string;
+}
+
+export interface ApiNews {
+	id: string;
+	title: string;
+	/** Publication. */
+	source: string;
+	/** Published at, epoch ms. */
+	at: number;
+	url: string;
+	summary: string;
+	/** Tickers the upstream tagged. Often empty, so never a filter key. */
+	related: string[];
+	category?: string;
+}
+
+/* ---- The crowd ---------------------------------------------------------- */
+
+/**
+ * Retail positioning, from Stocktwits' tagged messages.
+ *
+ * This is the one place where naming the source is part of reporting the
+ * number honestly. It is not "the crowd" and it is not a survey: it is the
+ * bull/bear split of the subset of recent messages whose authors chose to tag
+ * one, which is roughly a third of them. `tagged` and `messages` are both
+ * returned so the UI can say what the split is *of* — a 90% bullish reading
+ * over ten tagged messages is a different claim from the same figure over a
+ * thousand, and a panel that showed only the percentage would conflate them.
+ */
+export interface ApiCrowd {
+	symbol: string;
+	/** Percent of tagged messages marked bullish. */
+	bullish: number;
+	/** Percent marked bearish. `bullish + bearish` is 100 when any are tagged. */
+	bearish: number;
+	/** How many of the sampled messages carried a sentiment tag. */
+	tagged: number;
+	/** How many messages were sampled. */
+	messages: number;
+	/** People following the symbol on the platform. A slow-moving audience size. */
+	watchers?: number;
+	/** Message counts per day, oldest first — the buzz series. */
+	buzz: { date: string; count: number }[];
+	/** Latest day's count against the series mean, in percent. */
+	buzzDelta?: number;
+	at: number;
+}
+
+/* ---- Where each of those lives ------------------------------------------ */
+
+const list = (symbols: string[]) => symbols.map((s) => s.toUpperCase()).join(',');
+
+/**
+ * The routes, in one object.
+ *
+ * Call sites build URLs through these rather than writing paths, so a route
+ * that moves is one edit here instead of a grep. Symbols are upper-cased on the
+ * way out because the upstreams are case-sensitive and the cache key should not
+ * treat `aapl` and `AAPL` as two symbols.
+ */
+export const API = {
+	snapshots: (symbols: string[]) => `/api/snapshots?symbols=${encodeURIComponent(list(symbols))}`,
+	extended: (symbol: string) => `/api/extended/${encodeURIComponent(symbol.toUpperCase())}`,
+	company: (symbol: string) => `/api/company/${encodeURIComponent(symbol.toUpperCase())}`,
+	bars: (symbol: string, range: BarRange) =>
+		`/api/bars/${encodeURIComponent(symbol.toUpperCase())}?range=${range}`,
+	chain: (symbol: string, expiry?: string) =>
+		`/api/chain/${encodeURIComponent(symbol.toUpperCase())}` +
+		(expiry ? `?expiry=${encodeURIComponent(expiry)}` : ''),
+	overview: () => '/api/overview',
+	universe: (limit?: number) => `/api/universe${limit ? `?limit=${limit}` : ''}`,
+	rows: (symbols: string[]) => `/api/rows?symbols=${encodeURIComponent(list(symbols))}`,
+	search: (query: string) => `/api/search?q=${encodeURIComponent(query)}`,
+	news: (symbol?: string, limit?: number) => {
+		const params = new URLSearchParams();
+		if (symbol) params.set('symbol', symbol.toUpperCase());
+		if (limit) params.set('limit', String(limit));
+		const qs = params.toString();
+		return `/api/news${qs ? `?${qs}` : ''}`;
+	},
+	crowd: (symbol: string) => `/api/crowd/${encodeURIComponent(symbol.toUpperCase())}`
+} as const;
