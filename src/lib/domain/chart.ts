@@ -1,55 +1,55 @@
-import { macd as computeMacd, rsi as computeRsi } from './indicators';
-import { series, type Range } from './series';
-import { num } from './format';
+import type { ApiBar } from '$lib/data/api';
+import { NONE, numOr } from './format';
 
 /**
- * Chart-derived readings.
+ * The toolbar's OHLC readout.
  *
- * This module used to turn a bar series into SVG path strings for the four
- * hand-rolled panes. TradingView's widget draws the chart now, so the geometry
- * is gone and what survives is the two things the page still reads off the
- * bars: the toolbar's OHLC strip, and the indicator values three of the seven
- * checks turn into verdicts.
+ * This module used to do much more: it turned a generated bar series into SVG
+ * paths for four hand-rolled panes, and it also computed the RSI and MACD that
+ * three of the seven checks read. TradingView's widget draws the chart now, and
+ * the indicators moved to `checks.ts`. What is left is the one thing the widget
+ * cannot hand back — it is an iframe, so nothing inside it is readable — which is
+ * the last bar's open, high, low and close.
  *
- * The widget cannot supply those — it's an iframe, so nothing inside it is
- * readable. That's why this module outlives the chart it was named for.
+ * ## Why the indicators left
+ *
+ * They were computed here from `series(symbol, range)`, so they followed the
+ * range chip: selecting `1D` produced a fourteen-*bar* RSI over five-minute
+ * candles and still labelled it "RSI 14". The checks now read daily bars
+ * directly and independently of what the toolbar is showing, because "RSI 14"
+ * names a fourteen-day statistic and nothing else.
+ *
+ * ## Why there is no cache here any more
+ *
+ * The old version memoised by `(symbol, range)` in an unbounded `Map` with no
+ * invalidation, which was harmless when the underlying series was a
+ * deterministic function of a seed and fatal once it is real: the readout would
+ * freeze at whatever the first render saw and never tick again. Caching belongs
+ * to the store that owns the fetch, and `state/bars.svelte.ts` has it with a TTL.
  */
 export interface ChartReadout {
-	/** Last bar's OHLC, formatted for the toolbar readout. */
 	o: string;
 	h: string;
 	l: string;
 	c: string;
-	/** Latest RSI 14. `undefined` when the series is too short to seed it. */
-	rsiNow: number | undefined;
-	/** Latest MACD 12/26/9. */
-	macdNow: number;
 }
 
 /**
- * Memoised by (symbol, range) — the same key the design doc names, and the
- * same key a query library would use when this reads a real feed.
+ * The last bar, formatted.
+ *
+ * `undefined` in, `undefined` out — bars still loading is not the same as a
+ * symbol with no history, and the toolbar renders the two differently.
  */
-const cache = new Map<string, ChartReadout>();
+export function chartReadout(bars: ApiBar[] | undefined): ChartReadout | undefined {
+	if (!bars) return undefined;
 
-export function chart(symbol: string, range: Range): ChartReadout {
-	const key = `${symbol}|${range}`;
-	const hit = cache.get(key);
-	if (hit) return hit;
-
-	const bars = series(symbol, range);
-	const closes = bars.map((b) => b.c);
 	const last = bars[bars.length - 1];
+	if (!last) return { o: NONE, h: NONE, l: NONE, c: NONE };
 
-	const readout: ChartReadout = {
-		o: num(last.o),
-		h: num(last.hi),
-		l: num(last.lo),
-		c: num(last.c),
-		rsiNow: computeRsi(closes, 14).at(-1),
-		macdNow: computeMacd(closes).macd[bars.length - 1]
+	return {
+		o: numOr(last.open),
+		h: numOr(last.high),
+		l: numOr(last.low),
+		c: numOr(last.close)
 	};
-
-	cache.set(key, readout);
-	return readout;
 }

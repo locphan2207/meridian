@@ -1,130 +1,142 @@
-import { COVERED, DB } from '$lib/data/mock/db';
-import { provider, type Snapshot } from '$lib/data/provider';
-import { configured } from '$lib/data/transport';
-import type { Quote } from '$lib/data/types';
-import { marketCap, monthDay, shareVolume, yieldPct } from '$lib/domain/format';
-import { company, nextEarnings, type CompanyRecord } from './company.svelte';
+import { untrack as peek } from 'svelte';
+
+import type { ApiSnapshot } from '$lib/data/api';
+import { provider } from '$lib/data/provider';
+import { emptyView, withCompany, withSnapshot, type SymbolView } from '$lib/data/view';
+import { company } from './company.svelte';
 import { feed } from './feed.svelte';
 
 /**
- * The live price overlay.
+ * The price feed.
  *
- * The data README predicted this swap would turn the synchronous accessors into
- * promises. For a *streaming* feed it doesn't: prints are pushed, not
- * requested, so the natural shape is a reactive store that call sites read
- * synchronously — the same shape `$derived` already expects. `DB` stays as the
- * seed for the twenty-odd fields no quote feed supplies, and this overlays the
- * four it does.
+ * Prints are pushed rather than requested, so the natural shape is a reactive
+ * store read synchronously — the same shape `$derived` already expects. Nothing
+ * here blocks a render.
  *
- * That keeps `Skeleton.svelte` and `ErrorPanel.svelte` still unused, which is
- * the honest outcome: nothing here blocks a render. A symbol whose live price
- * hasn't arrived shows its simulated one rather than a spinner, and the
- * disclosure chip carries the distinction.
+ * ## What changed, and why the coverage gate is gone
+ *
+ * This module used to overlay a live price onto a *simulated* record, and
+ * `quoteOf` returned `undefined` for any symbol missing from that hand-written
+ * dataset. Thirteen names had one. That single `undefined` was what made the
+ * map's tiles unclickable, the screener's rows inert, and search's results
+ * unopenable — the gate was never a product decision, it was the shape of a
+ * fixture leaking into the UI.
+ *
+ * There is no fixture now. Every symbol is fetched the same way, so any listed
+ * ticker is a symbol the terminal can open, and the tracked set is whatever the
+ * app currently cares about rather than a constant.
+ *
+ * ## Absent is a value
+ *
+ * A symbol that has been asked for but has not answered is `pending`. A symbol
+ * that answered with nothing for a field simply has no value there, and the UI
+ * renders a dash. What no longer happens anywhere is the third case: a number
+ * that came from a hash of the ticker string, indistinguishable on screen from
+ * a real one.
+ *
+ * That also means `Skeleton.svelte` finally has something to do — the design
+ * specified it, and until the data was real there was never a moment where
+ * anything was genuinely loading.
+ *
+ * ## The methods here are commands, and must read like it
+ *
+ * `start`, `stop`, `track`, `untrack`, `prime` and `refresh` are all called from
+ * inside an `$effect` — the shell starts the feed in one, the terminal page adds
+ * its open symbol in another. That makes one rule load-bearing: **a command must
+ * not make its caller depend on the feed's own internals.**
+ *
+ * Getting this wrong is not a subtle inefficiency, it is an infinite loop, and
+ * this module shipped one. `#tracked` was `$state`, and `refresh()` opened by
+ * reading it and then reading and writing `status`:
+ *
+ * ```
+ * if (!this.#tracked.length) {
+ *   if (this.status === 'connecting') this.status = 'polling';   // read, then write
+ * ```
+ *
+ * The shell's `$effect(() => { live.start(); return () => live.stop(); })` runs
+ * that synchronously, so the effect subscribed to `status` and then wrote it —
+ * self-invalidating on the very first paint. Svelte re-ran the effect, whose
+ * teardown called `stop()` (writing `status` again), whose body called `start()`
+ * again, until `effect_update_depth_exceeded` fired and Svelte abandoned the
+ * flush. Every route did this on load; the layout's "deliberately reads nothing
+ * reactive" comment described the intent, not the behaviour.
+ *
+ * So: state that exists to be *rendered* stays `$state` and is read normally,
+ * while state read to decide **what this class should do next** is either a
+ * plain field (`#tracked`, `#running`, `#poll`) or read through `peek` — the
+ * `untrack` import, aliased because this class has its own `untrack` method and
+ * a bare call inside it would read as recursion.
  */
 
 export type FeedStatus =
-	/** No key configured — everything is simulated, as before. */
-	| 'off'
+	| 'idle'
 	| 'connecting'
-	/** Websocket open; prints arriving live. */
+	/** Websocket open; prints arriving live. Needs a Finnhub key. */
 	| 'streaming'
 	/** No stream available; refreshing on an interval instead. */
 	| 'polling'
 	| 'error';
 
-export interface LivePrice {
-	px: number;
-	pct: number;
-	open: number;
-	high: number;
-	low: number;
-	prevClose: number;
-	at: number;
-}
-
-/** Snapshot refresh cadence when there's no stream. 13 symbols ≈ 26 calls/min. */
-const POLL_MS = 30_000;
-
 /**
- * Ceiling on a single `prime` — one wave, so it never sleeps between batches
- * and a search result set can't spend the minute's REST budget on its own.
+ * Snapshot cadence when there is no stream.
+ *
+ * Faster than the 30s this used to run at, because the constraint that set that
+ * number is gone: the old feed spent a metered 60-calls-a-minute budget from
+ * the browser, while this is one request to our own origin that answers from a
+ * server-side cache. The upstreams are shielded by that cache, not by this
+ * interval.
  */
-const PRIME_MAX = 4;
+const POLL_MS = 20_000;
+
+/** Ceiling on one `prime` wave, so a search result set can't fan out unbounded. */
+const PRIME_MAX = 8;
 
 /** How long a primed price stands before search will fetch it again. */
 const PRIME_TTL_MS = 60_000;
 
-const toLivePrice = (s: Snapshot): LivePrice => ({
-	px: s.px,
-	pct: s.prevClose ? ((s.px - s.prevClose) / s.prevClose) * 100 : 0,
-	open: s.open,
-	high: s.high,
-	low: s.low,
-	prevClose: s.prevClose,
-	at: s.at
-});
-
 class LiveFeed {
-	status = $state<FeedStatus>('off');
-	quotes = $state<Record<string, LivePrice>>({});
+	status = $state<FeedStatus>('idle');
+	snapshots = $state<Record<string, ApiSnapshot>>({});
 	/** Most recent print across all symbols — what "live" is asserted from. */
 	lastTickAt = $state<number | undefined>(undefined);
 	error = $state<string | undefined>(undefined);
 
+	/**
+	 * Symbols on the poll.
+	 *
+	 * Deliberately **not** `$state`. It was, justified by a comment saying it
+	 * had to be reactive so that `tracked` could be read from a `$derived` — but
+	 * nothing ever read it, and every actual read of it is `track`/`refresh`
+	 * asking itself what to fetch next. Making that reactive did nothing for the
+	 * UI and made `track()` invalidate the effect that called it, since it reads
+	 * the set to compute additions and then writes it back.
+	 *
+	 * Nothing renders the tracked set. What renders is `snapshots`, which is
+	 * `$state` and is what the rail and the quote header actually read. If a
+	 * panel ever needs to *show* which symbols are on the poll, promote this
+	 * back to `$state` and route the internal reads through `peek`.
+	 */
+	#tracked: string[] = [];
+
 	#stopStream: (() => void) | null = null;
 	#poll: ReturnType<typeof setInterval> | null = null;
-	#symbols: string[] = [];
 	#running = false;
-	/** When each off-subscription symbol was last fetched by `prime`. */
 	#primedAt = new Map<string, number>();
 
-	async start(symbols: string[] = COVERED): Promise<void> {
+	async start(symbols: string[] = []): Promise<void> {
 		if (this.#running) return;
-		if (!configured) {
-			this.status = 'off';
-			return;
-		}
 
 		this.#running = true;
-		this.#symbols = symbols;
+		this.#tracked = [...new Set(symbols.map((s) => s.toUpperCase()))];
 		this.status = 'connecting';
 
 		// The stale banner's Retry button is specified by the design but had
 		// nothing to call. Point it at a real refresh.
-		feed.onRetry(() => void this.#refresh());
+		feed.onRetry(() => void this.refresh());
 
-		await this.#refresh();
-
-		// Streaming is the goal; polling is what we settle for. `stream` is
-		// optional on the interface and returns a no-op when the transport
-		// can't carry a socket, so the status callback is what actually
-		// decides — not the presence of the method.
-		if (provider.stream) {
-			this.#stopStream = provider.stream(
-				symbols,
-				(trades) => {
-					for (const t of trades) this.#applyTrade(t.symbol, t.px, t.at);
-					this.lastTickAt = Date.now();
-				},
-				(s) => {
-					if (s === 'open') {
-						this.status = 'streaming';
-						this.#stopPolling();
-					} else {
-						// Closed or errored: keep prices moving on the REST
-						// endpoint rather than freezing at the last print.
-						// 'error' is left alone — a failing REST refresh is the
-						// more serious signal and shouldn't be painted over by
-						// the socket dropping.
-						if (this.status !== 'off' && this.status !== 'error') this.status = 'polling';
-						this.#startPolling();
-					}
-				}
-			);
-		} else {
-			this.status = 'polling';
-			this.#startPolling();
-		}
+		await this.refresh();
+		this.#openStream();
 	}
 
 	stop(): void {
@@ -132,33 +144,63 @@ class LiveFeed {
 		this.#stopStream?.();
 		this.#stopStream = null;
 		this.#stopPolling();
-		this.status = 'off';
-	}
-
-	/** The live reading for a symbol, or undefined if none has arrived. */
-	get(symbol: string): LivePrice | undefined {
-		return this.quotes[symbol];
+		this.status = 'idle';
 	}
 
 	/**
-	 * One-shot quotes for symbols the subscription doesn't cover — what search
-	 * does when a lookup turns up a name the feed isn't following.
+	 * Adds symbols to the poll.
 	 *
-	 * Priced once and then left alone: these aren't on the socket, so they don't
-	 * tick, and re-fetching them on a timer would spend the rate limit on rows
-	 * nobody is looking at any more. The TTL is what makes reopening search a
-	 * minute later fetch again rather than show a stale number.
+	 * The tracked set is dynamic now — the watchlist, the open symbol, whatever
+	 * the map last showed. Re-opening the stream on every change would tear down
+	 * a socket for one added ticker, so the stream is only rebuilt when it is
+	 * actually running and the set genuinely grew.
+	 */
+	track(symbols: string[]): void {
+		const additions = symbols
+			.map((s) => s.toUpperCase())
+			.filter((s) => s && !this.#tracked.includes(s));
+
+		if (!additions.length) return;
+
+		this.#tracked = [...this.#tracked, ...additions];
+		if (!this.#running) return;
+
+		void this.refresh();
+		this.#reopenStream();
+	}
+
+	untrack(symbols: string[]): void {
+		const drop = new Set(symbols.map((s) => s.toUpperCase()));
+		const next = this.#tracked.filter((s) => !drop.has(s));
+		if (next.length === this.#tracked.length) return;
+
+		this.#tracked = next;
+		if (this.#running) this.#reopenStream();
+	}
+
+	/** The snapshot for a symbol, or nothing if none has arrived. */
+	get(symbol: string): ApiSnapshot | undefined {
+		return this.snapshots[symbol.toUpperCase()];
+	}
+
+	/**
+	 * One-shot quotes for symbols the poll doesn't cover — what search does when
+	 * a lookup turns up a name the feed isn't following.
+	 *
+	 * Priced once and left alone: these aren't tracked, so re-fetching them on a
+	 * timer would spend requests on rows nobody is looking at any more. The TTL
+	 * is what makes reopening search a minute later fetch again rather than show
+	 * a stale number.
 	 *
 	 * Deliberately quiet about failure. `status` and the stale banner describe
 	 * the *terminal's* feed; a search row that couldn't be priced is not that,
 	 * and shouldn't dim the whole app to say so.
 	 */
 	async prime(symbols: string[]): Promise<void> {
-		if (!configured) return;
-
 		const now = Date.now();
 		const wanted = symbols
-			.filter((s) => !this.#symbols.includes(s))
+			.map((s) => s.toUpperCase())
+			.filter((s) => !this.#tracked.includes(s))
 			.filter((s) => now - (this.#primedAt.get(s) ?? 0) > PRIME_TTL_MS)
 			.slice(0, PRIME_MAX);
 
@@ -169,34 +211,42 @@ class LiveFeed {
 		for (const s of wanted) this.#primedAt.set(s, now);
 
 		try {
-			for (const s of await provider.snapshot(wanted)) {
-				this.quotes[s.symbol] = toLivePrice(s);
+			for (const snap of await provider.snapshot(wanted)) {
+				this.snapshots[snap.symbol] = snap as ApiSnapshot;
 			}
 		} catch {
-			// Released so the next keystroke can retry; the row meanwhile shows
-			// no price at all, which is the honest reading of "we don't know".
+			// Released so the next keystroke can retry. The row meanwhile shows no
+			// price at all, which is the honest reading of "we don't know".
 			for (const s of wanted) this.#primedAt.delete(s);
 		}
 	}
 
-	async #refresh(): Promise<void> {
+	/** Public because the stale banner's Retry calls it. */
+	async refresh(): Promise<void> {
+		if (!this.#tracked.length) {
+			// Nothing to ask about is not a failure. Without this an empty
+			// watchlist on first paint would raise the stale banner.
+			//
+			// `peek` because this runs synchronously inside the shell's start
+			// effect: reading `status` normally here subscribed that effect to
+			// the value the next line writes. See the module docblock.
+			if (peek(() => this.status) === 'connecting') this.status = 'polling';
+			return;
+		}
+
 		try {
-			const snaps = await provider.snapshot(this.#symbols);
+			const snaps = (await provider.snapshot(this.#tracked)) as ApiSnapshot[];
 
-			// `snapshot` settles per symbol so one bad ticker can't sink a wave,
-			// which means a wholly-failed request — a rejected key, an outage —
-			// resolves to an empty array rather than throwing. Without this the
-			// status would sit on 'connecting' forever and the stale banner
-			// would never fire.
-			if (!snaps.length && this.#symbols.length) {
-				throw new Error('no symbols returned (check the API key and its entitlements)');
-			}
+			// `snapshots` settles per symbol so one bad ticker can't sink a wave,
+			// which means a wholly-failed request resolves to an empty array
+			// rather than throwing. Without this the status would sit on
+			// 'connecting' forever and the stale banner would never fire.
+			if (!snaps.length) throw new Error('the feed returned no prices');
 
-			for (const s of snaps) this.quotes[s.symbol] = toLivePrice(s);
+			for (const snap of snaps) this.snapshots[snap.symbol] = snap;
 			this.error = undefined;
-			// Data landed, so whatever went wrong before is over — including an
-			// 'error' that would otherwise stay stuck.
-			if (this.status === 'connecting' || this.status === 'error') this.status = 'polling';
+			const status = peek(() => this.status);
+			if (status === 'connecting' || status === 'error') this.status = 'polling';
 			// A refresh that returned data clears the degraded state the whole
 			// terminal dims itself for.
 			if (feed.stale) feed.status = 'live';
@@ -204,9 +254,54 @@ class LiveFeed {
 			this.error = e instanceof Error ? e.message : String(e);
 			this.status = 'error';
 			// Values stay on screen at 45% with an "as of" stamp — the design's
-			// stale state, now driven by an actual failed request.
+			// stale state, driven by an actual failed request.
 			feed.markStale();
 		}
+	}
+
+	/**
+	 * Opens the trade stream if there is one.
+	 *
+	 * `stream` is absent unless a Finnhub key is configured, and its absence is
+	 * the normal case rather than a fault: without it prices poll, which is a
+	 * slower feed and not a simulated one. That distinction is the whole reason
+	 * the status chip says `DELAYED` instead of what it used to say.
+	 */
+	#openStream(): void {
+		if (!provider.stream) {
+			this.status = 'polling';
+			this.#startPolling();
+			return;
+		}
+
+		this.#stopStream = provider.stream(
+			this.#tracked,
+			(trades) => {
+				for (const t of trades) this.#applyTrade(t.symbol, t.px, t.at);
+				this.lastTickAt = Date.now();
+			},
+			(s) => {
+				if (s === 'open') {
+					this.status = 'streaming';
+					this.#stopPolling();
+					return;
+				}
+				// Closed or errored: keep prices moving on the REST endpoint
+				// rather than freezing at the last print. 'error' is left alone —
+				// a failing refresh is the more serious signal and shouldn't be
+				// painted over by the socket dropping.
+				const status = peek(() => this.status);
+				if (status !== 'idle' && status !== 'error') this.status = 'polling';
+				this.#startPolling();
+			}
+		);
+	}
+
+	#reopenStream(): void {
+		if (!provider.stream) return;
+		this.#stopStream?.();
+		this.#stopStream = null;
+		this.#openStream();
 	}
 
 	/**
@@ -215,10 +310,10 @@ class LiveFeed {
 	 * high/low are extended locally rather than waiting for the next refresh.
 	 */
 	#applyTrade(symbol: string, px: number, at: number): void {
-		const prev = this.quotes[symbol];
+		const prev = this.snapshots[symbol];
 		if (!prev) return;
 
-		this.quotes[symbol] = {
+		this.snapshots[symbol] = {
 			...prev,
 			px,
 			pct: prev.prevClose ? ((px - prev.prevClose) / prev.prevClose) * 100 : prev.pct,
@@ -230,7 +325,7 @@ class LiveFeed {
 
 	#startPolling(): void {
 		if (this.#poll || !this.#running) return;
-		this.#poll = setInterval(() => this.#refresh(), POLL_MS);
+		this.#poll = setInterval(() => void this.refresh(), POLL_MS);
 	}
 
 	#stopPolling(): void {
@@ -243,71 +338,37 @@ class LiveFeed {
 export const live = new LiveFeed();
 
 /**
- * Folds a fetched company record over a simulated one.
+ * Everything the screen knows about a symbol: price, company record, and the
+ * after-hours print, folded into one view.
  *
- * Pure, and field by field rather than wholesale: the vendor's metric map is
- * sparse, so a symbol can arrive with a real P/E and no dividend yield. Each
- * field falls back to the simulated value independently, and a field the
- * provider didn't answer for keeps the number that was already on screen.
- *
- * What stays simulated here is not an oversight. `ptLo/ptAvg/ptHi` need
- * `/stock/price-target`, `fg`/`bull` need `/stock/social-sentiment`, and
- * `pcr`/`iv0`/`ivr` need an options chain — premium, premium, and not carried
- * by this vendor at all. See the tier note in `data/finnhub.ts`.
+ * Never returns `undefined` for a syntactically valid ticker. The old version
+ * did, for every name outside the fixture, and that was the coverage gate. A
+ * symbol nothing has answered for yet comes back `pending` — which is a
+ * different statement from "this symbol does not exist", and the one the UI
+ * needs in order to show a skeleton rather than a dash.
  */
-export function withCompany(base: Quote, record: CompanyRecord): Quote {
-	const { profile, fundamentals: f, ratings: r } = record;
-	if (!profile && !f && !r && !record.earnings) return base;
+export function quoteOf(symbol: string): SymbolView | undefined {
+	const sym = symbol?.toUpperCase();
+	if (!sym) return undefined;
 
-	const earn = nextEarnings(record);
-	// The vendor reports both in millions; `marketCap` and `shareVolume` take
-	// that unit, which is the whole reason they exist rather than a generic
-	// compact formatter.
-	const cap = f?.marketCap ?? profile?.marketCap;
+	let view = emptyView(sym);
 
-	return {
-		...base,
-		name: profile?.name ?? base.name,
-		sector: profile?.industry || base.sector,
-		mcap: cap ? marketCap(cap) : base.mcap,
-		pe: f?.peTTM ?? base.pe,
-		fpe: f?.peForward ?? base.fpe,
-		eps: f?.epsTTM ?? base.eps,
-		div: f?.dividendYield === undefined ? base.div : yieldPct(f.dividendYield),
-		beta: f?.beta ?? base.beta,
-		lo: f?.week52Low ?? base.lo,
-		hi: f?.week52High ?? base.hi,
-		avgVol: f?.avgVolume ? shareVolume(f.avgVolume) : base.avgVol,
-		earn: earn ? monthDay(earn.date) : base.earn,
-		// Five buckets collapse to three because that is what the ratings bar
-		// draws. The strong//plain split is kept on the record for anything that
-		// wants it later.
-		buy: r ? r.strongBuy + r.buy : base.buy,
-		hold: r ? r.hold : base.hold,
-		sell: r ? r.sell + r.strongSell : base.sell
-	};
+	const snap = live.get(sym);
+	if (snap) view = withSnapshot(view, snap);
+
+	const record = company.get(sym);
+	if (record.company) view = withCompany(view, record.company);
+	if (record.extended) view = { ...view, extended: record.extended };
+
+	// Stale is a property of the price, since that is the only part whose age
+	// changes what a reader should believe. It is asserted from the feed rather
+	// than from the timestamp: a closed market is not a stale feed.
+	return { ...view, stale: feed.stale };
 }
 
-/**
- * A symbol's `Quote` with any live price and fetched company record folded in —
- * the accessor display code should use in place of a direct `DB` read.
- *
- * Price comes from the socket or the snapshot poll; the company record comes
- * from `company.svelte.ts` and only exists for symbols something has asked for.
- * Everything neither supplies is the simulated record, unchanged, which is why
- * the disclosure stays.
- */
-export function quoteOf(symbol: string): Quote | undefined {
-	const base = DB[symbol];
-	if (!base) return undefined;
-
-	const l = live.get(symbol);
-	const priced = l ? { ...base, px: l.px, pct: l.pct } : base;
-
-	return withCompany(priced, company.get(symbol));
-}
-
-/** `quoteOf` across a list, dropping uncovered names. Order is preserved. */
-export function quotesOf(symbols: string[]): Quote[] {
-	return symbols.map(quoteOf).filter((q): q is Quote => q !== undefined);
+/** `quoteOf` across a list. Order is preserved and nothing is dropped. */
+export function quotesOf(symbols: string[]): SymbolView[] {
+	return symbols
+		.map(quoteOf)
+		.filter((v): v is SymbolView => v !== undefined);
 }

@@ -66,8 +66,82 @@ export function rangePosition(px: number, lo: number, hi: number): number {
 	return clamp(((px - lo) / span) * 100, 3, 97);
 }
 
-/** What the simulated dataset writes for a field with no value. */
+/**
+ * What is written where there is no value.
+ *
+ * It means one thing only: **we asked and there is none.** A fund has no P/E, a
+ * name with no listed options has no implied volatility, a listing younger than
+ * a year has no 52-week low. It does *not* mean "still loading" — that is a
+ * skeleton, and conflating the two tells a reader either to keep waiting for
+ * something that will never arrive, or to stop waiting for something that will.
+ */
 export const NONE = '—';
+
+/* ---- Absent-safe wrappers ----------------------------------------------- */
+
+/*
+ * Every figure on screen is optional now, because every upstream is allowed to
+ * have no answer. Without these, each call site grows its own
+ * `x === undefined ? NONE : num(x)` and they drift: some check `null`, some
+ * check `NaN`, some print `0`. One wrapper per formatter keeps the absent case
+ * identical everywhere it appears.
+ */
+
+/** `num`, or a dash. Also catches `NaN`, which a division upstream can produce. */
+export function numOr(value: number | undefined | null, decimals = 2): string {
+	if (value === undefined || value === null || !Number.isFinite(value)) return NONE;
+	return num(value, decimals);
+}
+
+/** `pct`, or a dash. */
+export function pctOr(value: number | undefined | null, decimals = 2): string {
+	if (value === undefined || value === null || !Number.isFinite(value)) return NONE;
+	return pct(value, decimals);
+}
+
+/** `signed`, or a dash. */
+export function signedOr(value: number | undefined | null, decimals = 2): string {
+	if (value === undefined || value === null || !Number.isFinite(value)) return NONE;
+	return signed(value, decimals);
+}
+
+/**
+ * A volatility, from the fraction every source quotes it as to the percent
+ * every screen shows it as. `0.2346` -> `23.5%`.
+ *
+ * Its own function because the conversion is the entire bug surface: implied
+ * vol arrives as a fraction, realised vol is computed as a fraction, and both
+ * are displayed as percentages. A call site that forgets the ×100 renders
+ * `0.23%` for a 23% volatility — a plausible-looking number that is wrong.
+ */
+export function volPct(fraction: number | undefined | null, decimals = 1): string {
+	if (fraction === undefined || fraction === null || !Number.isFinite(fraction)) return NONE;
+	return `${(fraction * 100).toFixed(decimals)}%`;
+}
+
+/**
+ * A market cap or other large currency figure: `4.57T`, `273.1B`, `812.0M`.
+ *
+ * **Takes whole currency units** — `4572794419400` — which is what Meridian's
+ * own API returns. See the note on `marketCap` below: that one takes millions,
+ * the two differ by a factor of a million, and both produce plausible output.
+ */
+export function cap(units: number | undefined | null): string {
+	if (units === undefined || units === null || !Number.isFinite(units) || units <= 0) return NONE;
+	if (units >= 1e12) return `${(units / 1e12).toFixed(2)}T`;
+	if (units >= 1e9) return `${(units / 1e9).toFixed(1)}B`;
+	if (units >= 1e6) return `${(units / 1e6).toFixed(1)}M`;
+	return num(units, 0);
+}
+
+/** A share count in whole shares: `59.4M`, `1.20B`. Same unit note as `cap`. */
+export function shares(count: number | undefined | null): string {
+	if (count === undefined || count === null || !Number.isFinite(count) || count <= 0) return NONE;
+	if (count >= 1e9) return `${(count / 1e9).toFixed(2)}B`;
+	if (count >= 1e6) return `${(count / 1e6).toFixed(1)}M`;
+	if (count >= 1e3) return `${(count / 1e3).toFixed(1)}K`;
+	return num(count, 0);
+}
 
 /**
  * A market cap in the shape the rest of the app already writes it: `4.41T`,

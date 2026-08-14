@@ -1,70 +1,85 @@
 <script lang="ts">
-	import { DB } from '$lib/data/mock/db';
-	import { pct } from '$lib/domain/format';
-	import { statistics, type Stat } from '$lib/domain/quote';
-	import { sentiment } from '$lib/domain/sentiment';
-	import { company } from '$lib/state/company.svelte';
-	import { quoteOf } from '$lib/state/live.svelte';
-	import StatGrid from './StatGrid.svelte';
+	import type { SymbolView } from '$lib/data/view';
+	import { pctOr, type NONE } from '$lib/domain/format';
+	import {
+		performance as performanceOf,
+		statistics,
+		valuation as valuationOf,
+		type Stat
+	} from '$lib/domain/quote';
+	import type { Sentiment } from '$lib/domain/sentiment';
+	import type { CompanyRecord } from '$lib/state/company.svelte';
 	import AnalystRatings from './AnalystRatings.svelte';
+	import StatGrid from './StatGrid.svelte';
 
-	let { symbol }: { symbol: string } = $props();
-
-	const stats = $derived(statistics(symbol));
-	const s = $derived(sentiment(symbol));
-	const d = $derived(quoteOf(symbol) ?? DB[symbol]);
-	const f = $derived(company.get(symbol).fundamentals);
-
-	/**
-	 * A trailing return, real when the metric map carried one.
-	 *
-	 * The fallback is the old fabrication — the day move scaled by an arbitrary
-	 * factor — kept only so a keyless run still renders the block it always did.
-	 * It is marked `sim`, which is the difference between a placeholder and a
-	 * claim.
-	 */
-	function window(label: string, real: number | undefined, fallback: number): Stat {
-		return real === undefined
-			? { k: label, v: pct(fallback), sim: true }
-			: { k: label, v: pct(real) };
+	interface Props {
+		symbol: string;
+		view: SymbolView | undefined;
+		record: CompanyRecord;
+		s: Sentiment;
 	}
 
-	const performance = $derived<Stat[]>([
-		// Today is the live day move either way — it comes off the quote, not the
-		// metric map, so it is never the fabricated one.
-		{ k: 'Today', v: pct(d.pct) },
-		window('5 sessions', f?.return5D, d.pct * 1.4),
-		window('13 weeks', f?.return13W, d.pct * 3.1),
-		window('Year to date', f?.returnYTD, d.pct * 6.4),
-		window('52 weeks', f?.return52W, d.pct * 8.2),
-		// Derived from the live price against the 52-week range, so this is real
-		// exactly when the range is.
-		{ k: 'vs 52w high', v: pct((d.px / d.hi - 1) * 100), sim: f?.week52High === undefined },
-		{ k: 'vs 52w low', v: pct((d.px / d.lo - 1) * 100), sim: f?.week52Low === undefined }
+	let { view, record, s }: Props = $props();
+
+	/*
+	 * All three blocks moved into `domain/quote.ts`.
+	 *
+	 * They were assembled here, and the assembly is what made them wrong. The
+	 * performance block scaled the day's move by 1.4, 3.1, 6.4 and 8.2 and
+	 * presented the results as trailing returns over four windows; the valuation
+	 * block divided P/E by 40% of the forward P/E and called it PEG, which has no
+	 * growth term in it. Both are real computations over real inputs now, and both
+	 * belong next to the other formatting rather than in markup.
+	 */
+	const stats = $derived<Stat[]>(statistics(view, record));
+	const performance = $derived<Stat[]>(performanceOf(view));
+	const valuation = $derived<Stat[]>(valuationOf(view));
+
+	// Where the price sits against its own 52-week range — real exactly when the
+	// range is, and absent rather than computed off a fabricated bound.
+	const vsHigh = $derived(
+		view?.px !== undefined && view.company?.week52High
+			? (view.px / view.company.week52High - 1) * 100
+			: undefined
+	);
+	const vsLow = $derived(
+		view?.px !== undefined && view.company?.week52Low
+			? (view.px / view.company.week52Low - 1) * 100
+			: undefined
+	);
+
+	const range = $derived<Stat[]>([
+		{ k: 'vs 52w high', v: pctOr(vsHigh) },
+		{ k: 'vs 52w low', v: pctOr(vsLow) }
 	]);
 
-	const valuation = $derived<Stat[]>([
-		{ k: 'P/E trailing', v: d.pe.toFixed(1), sim: f?.peTTM === undefined },
-		{ k: 'P/E forward', v: d.fpe.toFixed(1), sim: f?.peForward === undefined },
-		// PEG is computed off the forward multiple, so it inherits its provenance
-		// and is simulated wherever that is.
-		{ k: 'PEG (est)', v: (d.pe / Math.max(1, d.fpe * 0.4)).toFixed(2), sim: f?.peForward === undefined },
-		{ k: 'Beta (5y)', v: d.beta.toFixed(2), sim: f?.beta === undefined }
-	]);
+	/*
+	 * Every figure on this tab is drawn from the company record — the four grids
+	 * and the ratings panel alike — so one flag covers the tab.
+	 *
+	 * `settled` is the right test rather than "is `company` undefined": it is set
+	 * once the request comes back *whatever it returned*, which is exactly the
+	 * moment an em dash stops being a lie and starts being the answer. Until
+	 * then this tab printed a full column of dashes over a record that was still
+	 * in flight — sixteen of them for a name that had thirteen real figures a
+	 * few hundred milliseconds later.
+	 */
+	const pending = $derived(!record.settled);
 </script>
 
 <div class="columns">
 	<div class="col">
-		<StatGrid title="Key statistics" {stats} />
+		<StatGrid title="Key statistics" {stats} {pending} />
 	</div>
 
 	<div class="col">
-		<AnalystRatings {s} />
+		<AnalystRatings {s} {pending} />
 	</div>
 
 	<div class="col">
-		<StatGrid title="Performance" stats={performance} columns={1} />
-		<StatGrid title="Valuation" stats={valuation} columns={1} />
+		<StatGrid title="Performance" stats={performance} columns={1} {pending} />
+		<StatGrid title="Range" stats={range} columns={1} {pending} />
+		<StatGrid title="Valuation" stats={valuation} columns={1} {pending} />
 	</div>
 </div>
 

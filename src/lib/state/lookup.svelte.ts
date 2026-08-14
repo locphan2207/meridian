@@ -1,8 +1,8 @@
 import type { Headline, SymbolMatch } from '$lib/data/provider';
 import { provider } from '$lib/data/provider';
-import { configured } from '$lib/data/transport';
 import { universeMatches } from '$lib/domain/search';
 import { live } from './live.svelte';
+import { screener } from './screener.svelte';
 
 /**
  * The remote half of search.
@@ -60,7 +60,7 @@ class LookupState {
 
 	/** Whether there is a provider to ask at all. */
 	get available(): boolean {
-		return configured && typeof provider.lookup === 'function';
+		return typeof provider.lookup === 'function';
 	}
 
 	/**
@@ -101,7 +101,7 @@ class LookupState {
 	 * before the first search can find anything in it.
 	 */
 	warm(): void {
-		if (!configured || !provider.headlines) return;
+		if (!provider.headlines) return;
 		if (this.#wire || Date.now() - this.#wireAt < HEADLINE_TTL_MS) return;
 
 		this.#wire = provider
@@ -166,7 +166,7 @@ class LookupState {
 		this.resolved = key;
 		this.error = undefined;
 		if (key === this.#latest) this.loading = false;
-		if (key) void live.prime([...universeMatches(key), ...hits.map((h) => h.symbol)]);
+		if (key) void live.prime([...universeMatches(screener.all, key), ...hits.map((h) => h.symbol)]);
 	}
 }
 

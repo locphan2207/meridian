@@ -10,20 +10,26 @@
  * ratio, and at-the-money implied vol.
  */
 
+import { UpstreamError } from './http';
 import * as cboe from './sources/cboe';
 
 export interface ChainRow {
 	strike: number;
-	iv?: number;
 	callBid?: number;
 	callAsk?: number;
 	putBid?: number;
 	putAsk?: number;
+	/** Per leg, not per strike — see the note in `api.ts` on why skew matters. */
+	callIv?: number;
+	putIv?: number;
 	callDelta?: number;
 	putDelta?: number;
-	gamma?: number;
-	vega?: number;
-	theta?: number;
+	callGamma?: number;
+	putGamma?: number;
+	callVega?: number;
+	putVega?: number;
+	callTheta?: number;
+	putTheta?: number;
 	callVolume: number;
 	putVolume: number;
 	callOI: number;
@@ -52,6 +58,29 @@ export interface ChainView {
 	at: number;
 }
 
+/**
+ * "This name has no listed options", told apart from "the feed is down".
+ *
+ * Cboe serves its chains as static files per options root, so a symbol without
+ * one — most listings, every unknown ticker — comes back `403` rather than
+ * `404`. Left alone that surfaces as an upstream failure, and the difference
+ * matters downstream: an absent chain should leave the tab saying there are no
+ * options, while a genuine outage is what raises the stale banner over the
+ * whole terminal.
+ *
+ * The interpretation lives here rather than in `sources/cboe.ts` on purpose.
+ * The source's job is to report what the upstream said; deciding that a
+ * particular status means "none" rather than "broken" is composition.
+ */
+async function noOptions(work: Promise<cboe.CboeChain | null>): Promise<cboe.CboeChain | null> {
+	try {
+		return await work;
+	} catch (e) {
+		if (e instanceof UpstreamError && (e.status === 403 || e.status === 404)) return null;
+		throw e;
+	}
+}
+
 /** Whole days between now and an expiry's close. A same-day expiry is 0. */
 function daysTo(date: string): number {
 	const target = Date.parse(`${date}T20:00:00Z`);
@@ -67,7 +96,7 @@ const STRIKE_WINDOW = 8;
 
 export async function optionChain(symbol: string, expiry?: string): Promise<ChainView | null> {
 	const sym = symbol.toUpperCase();
-	const data = await cboe.chain(sym);
+	const data = await noOptions(cboe.chain(sym));
 	if (!data || !data.expiries.length) return null;
 
 	const spot = data.quote.px;
@@ -88,28 +117,35 @@ export async function optionChain(symbol: string, expiry?: string): Promise<Chai
 
 	const rows: ChainRow[] = windowed.map((s) => ({
 		strike: s.strike,
-		// Cboe sends 0 for an IV it could not solve — a strike with no two-sided
-		// market. Zero is not a volatility, so it reads as absent.
-		iv: s.call?.iv || s.put?.iv || undefined,
 		callBid: s.call?.bid,
 		callAsk: s.call?.ask,
 		putBid: s.put?.bid,
 		putAsk: s.put?.ask,
+		// Cboe sends 0 for an IV it could not solve — a strike with no two-sided
+		// market. Zero is not a volatility, so it reads as absent.
+		callIv: s.call?.iv || undefined,
+		putIv: s.put?.iv || undefined,
 		callDelta: s.call?.delta,
 		putDelta: s.put?.delta,
-		gamma: s.call?.gamma ?? s.put?.gamma,
-		vega: s.call?.vega ?? s.put?.vega,
-		theta: s.call?.theta ?? s.put?.theta,
+		callGamma: s.call?.gamma,
+		putGamma: s.put?.gamma,
+		callVega: s.call?.vega,
+		putVega: s.put?.vega,
+		callTheta: s.call?.theta,
+		putTheta: s.put?.theta,
 		callVolume: s.call?.volume ?? 0,
 		putVolume: s.put?.volume ?? 0,
 		callOI: s.call?.oi ?? 0,
 		putOI: s.put?.oi ?? 0
 	}));
 
-	// At-the-money IV: the strike closest to spot that actually carries one.
+	// At-the-money IV: the strike closest to spot that actually carries one. Either
+	// leg will do — at the money the two are within a fraction of each other, and
+	// requiring the call side would drop a strike that only quotes puts.
 	const atmIv = [...rows]
 		.sort((a, b) => Math.abs(a.strike - spot) - Math.abs(b.strike - spot))
-		.find((r) => r.iv !== undefined)?.iv;
+		.map((r) => r.callIv ?? r.putIv)
+		.find((iv) => iv !== undefined);
 
 	const dte = daysTo(chosen.date);
 	// √T in years. A same-day expiry still has hours of life in it, so T is

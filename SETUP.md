@@ -1,232 +1,141 @@
 # Setup — external services
 
-Two outside services touch this app. They need very different things from you.
+**There is nothing you have to set up.** `npm install && npm run dev` gives you
+a fully live terminal. This file exists to say what it is talking to, what the
+one optional key buys, and what to check when something looks wrong.
 
-| Service | Account | Key | Cost | Works out of the box |
+| Service | Account | Key | Cost | Needed |
 | --- | --- | --- | --- | --- |
-| **Finnhub** — prices, lookup, news, fundamentals, analyst coverage | yes | yes | free tier, no card | no — app runs simulated until you add a key |
-| **TradingView** — the price chart | no | no | free embed | yes |
+| **Cboe** — option chains, implied vol | no | no | free | no setup |
+| **Nasdaq** — fundamentals, targets, short interest, bars, calendar, search, news, extended hours | no | no | free | no setup |
+| **CNN** — Fear & Greed | no | no | free | no setup |
+| **Stocktwits** — retail positioning | no | no | free | no setup |
+| **TradingView** — the price chart | no | no | free embed | no setup |
+| **Finnhub** — websocket price streaming | yes | yes | free tier | **optional** |
 
-Neither is required to run the app. Without them you get a fully simulated
-terminal, which is a supported state, not a broken one.
+## The one optional key
 
----
-
-## Finnhub
-
-### 1. Get a key
-
-1. Register at <https://finnhub.io/register> — free tier, no card.
-2. Copy the API key from the dashboard.
-
-### 2. Put it in `.env`
+Meridian's own API has no websocket. A relay is a long-lived process, not a
+request handler, so live *prints* are the single thing our server cannot provide.
+Finnhub's socket can, and `src/lib/data/finnhub.ts` is retained for that method
+and nothing else.
 
 ```bash
 cp .env.example .env
+# then set VITE_FINNHUB_KEY=...
 ```
-
-Then edit:
-
-```ini
-VITE_FINNHUB_KEY=your_key_here
-VITE_FEED_MODE=direct
-```
-
-`.env` is gitignored. Never commit it.
-
-Vite restarts the dev server when `.env` changes. If nothing seems to happen,
-restart `npm run dev` yourself.
-
-### 3. Check it works
-
-```bash
-npm run check:feed
-```
-
-This puts all nine endpoints on the wire through the app's own modules and
-asserts what comes back — including that the metric map's alias lists still
-resolve, which is the check most likely to catch a vendor rename. It prints what
-a user would see and reports the ~25 calls it spent. Without a key it tells you
-so and exits 2.
-
-You should also see it in the UI: the top-bar chip stops saying
-`SIMULATED DATA`.
-
-### What turns on
 
 | Chip reads | Means |
 | --- | --- |
-| `SIMULATED DATA` | No key, or the feed is off. Everything is `mock/`. |
-| `DELAYED PX · SIM TARGETS` | REST snapshots refreshed every 30s; the company record is fetched. |
-| `LIVE PX · SIM TARGETS` | Websocket open, prints arriving live. |
-| Red chip | Feed error — hover it, the tooltip carries the reason. |
+| `DELAYED PX` | No key, or the socket is closed. REST snapshots every 20s. |
+| `LIVE PX` | Websocket open, prints arriving. |
+| `FEED ERROR` | A refresh failed — hover the chip, the tooltip carries the reason. |
 
-Hover the chip either way — the tooltip spells out exactly what is real and what
-isn't in the current state.
+Without a key you get `DELAYED PX`, which is accurate rather than degraded:
+Cboe's quotes are delayed at source anyway. Streaming only produces prints during
+market hours (09:30–16:00 ET, weekdays); outside them it polls, which is correct
+rather than a fault.
 
-Streaming only produces prints during market hours (09:30–16:00 ET, weekdays).
-Outside them the app polls, which is the correct behaviour rather than a fault.
+> `VITE_`-prefixed variables are exposed to the browser, so this key is public to
+> anyone who loads the page. That is acceptable for a free tier with no card
+> attached. Do not put a metered key here.
 
-With a key, these become real:
+## Checking it works
 
-- **Last price and day move** — everywhere they appear: rail, movers, screener,
-  quote header, search rows.
-- **Session open / high / low / previous close** in the quote header strip.
-- **Symbol search across every US listing**, not just the 60 local names.
-- **The news wire** behind search's News group.
-- **Company fundamentals** — market cap, P/E, EPS, dividend yield, beta, the
-  52-week range, average volume, and the trailing return windows on Overview.
-- **Analyst coverage** — the buy/hold/sell distribution and the consensus
-  verdict, on both Overview and Sentiment.
-- **The next earnings date.**
-- **The News tab** — real articles for the selected symbol, each linking to its
-  publisher.
+```bash
+npm run check:api
+```
 
-### What stays simulated, and why
+This loads the app's own modules through Vite and puts every route and every
+upstream on the wire, asserting shapes rather than values — an upstream renaming
+a field is invisible to a test that supplies the field itself. It also loads the
+whole state layer, which is what catches a circular import between the runes
+stores or a module that throws while initialising. About 110 upstream requests.
 
-Not an oversight in any of these cases — each names an endpoint this vendor
-won't sell on the free tier, or doesn't carry at all:
+## What each upstream needs from you
 
-| Still simulated | Because |
-| --- | --- |
-| 12-month price target and upside | `/stock/price-target` is premium |
-| Crowd bull/bear, fear & greed, social buzz | `/stock/social-sentiment` is premium |
-| Forward P/E and PEG | estimates endpoints are premium |
-| The seven checks on Signals | `/indicator` and `/scan/*` are premium |
-| Short interest, put/call, implied vol, the whole option chain | Finnhub carries no options data on any tier |
-| The price chart's history | `/stock/candle` is premium — the chart is a TradingView embed fetching its own data |
+Nothing, but they are unofficial endpoints behind public web pages, so:
 
-Because the panels are now genuinely mixed, the disclosure is per field rather
-than one chip. Simulated values in the stat grids carry a dotted underline, and
-wholly simulated blocks carry a small `sim` tag; both have a tooltip. The top
-bar's chip narrowed from `SIM DATA` to `SIM TARGETS` to match.
+- **Browser-shaped headers matter.** Nasdaq returns an empty body to a request
+  with no `User-Agent`, and CNN answers `418` without a `Referer`. `src/lib/server/http.ts`
+  sends a normal browser's headers to every one of them. That is not a disguise —
+  we are asking for the same public JSON their own front ends ask for.
+- **No published rate limits.** Which is a reason to be *more* careful rather than
+  less: the ceiling exists, it just isn't written down. Every read goes through
+  the TTL cache in `src/lib/server/cache.ts`, so the cadence is a property of the
+  server rather than of however many browsers happen to be open. Single-flight
+  coalescing stops a cold cache from stampeding when ten tiles mount at once.
+- **They can change without notice.** That is what `npm run check:api` is for.
 
-It is only safe to remove when nothing on screen is simulated any more, which on
-this tier it never is.
-
-### Coverage: search finds more than the terminal opens
-
-Lookup reaches every US listing. The terminal is built from `mock/db.ts` and has
-full data for 13 names. Search shows the difference rather than hiding it:
-
-- **Symbols** — modelled names. Priced, and ↵ opens the terminal.
-- **Listings** — everything else. A real price and nothing more; the rows are
-  dimmed and don't run, same as uncovered tiles in the market map.
-
-That gap is now narrower than it looks. The fundamentals, profile and ratings
-endpoints are per-symbol and free, so most of what the terminal shows could be
-fetched for any listing. What couldn't is the option chain and the seven checks.
-Opening the terminal to arbitrary symbols is therefore a routing and gating
-decision now, not a data one — deliberately left alone here.
-
-### Rate limits
-
-Free tier is **60 REST calls a minute**. The app is built to stay under it:
+### Costs worth knowing
 
 | What | Cost |
 | --- | --- |
-| Snapshot refresh (polling, no stream) | 13 calls / 30s ≈ 26/min |
-| Search lookup | 1 per *settled* query — 180ms debounce, cached, and queries under 2 characters never leave the browser |
-| Pricing search rows | ≤ 4 per settled query, and no symbol re-fetched within 60s |
-| News wire | 1 per overlay open, cached 5 minutes |
-| Opening a terminal | 5, once per symbol — held 6 hours, news refreshed after 10 minutes |
+| A snapshot refresh | 1 request per symbol, cached 15–20s server-side |
+| Opening a terminal | 8 upstream reads for the company record, then held an hour |
+| The option chain | ~1.6 MB from Cboe for a liquid name — fetched server-side and cached, which is why this cannot be a browser fetch |
+| The universe (map + screener) | 1 read for ~5,800 names, cached 60s |
+| Screener columns | 5 reads per symbol, for the ~40 rows on screen, cached an hour |
+| The crowd | 3 pages of 30 messages, cached 5 minutes |
 
-The company record is the one thing here that is fetched once and kept. It can
-afford to be, because none of it ticks: a P/E is the same figure a minute later,
-so re-fetching it would spend budget the price poll needs.
+If you widen the screener's hydration window, `HYDRATE` in
+`src/lib/state/screener.svelte.ts` and `CONCURRENCY` in
+`src/lib/server/screen.ts` are the two dials.
 
-If you widen coverage past ~25 symbols, revisit `POLL_MS` and `PRIME_MAX` in
-`src/lib/state/live.svelte.ts`, and `STATIC_TTL_MS` in
-`src/lib/state/company.svelte.ts`.
+## Troubleshooting
 
-### Troubleshooting
-
-Errors carry Finnhub's own explanation into the UI — the status chip's tooltip
-and search's footer both show it.
+Upstream failures carry their own explanation into the UI — the status chip's
+tooltip and search's footer both show it.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `401: Invalid API key.` | Key wrong, or `.env` not picked up | Check `.env`, restart the dev server |
-| `401: Please use an API key.` | `VITE_FINNHUB_KEY` empty | Set it |
-| `403` | Key is valid but the endpoint isn't on your tier | Check the dashboard; the app degrades rather than breaking |
-| `429` | Over 60 calls/minute | Wait a minute; see the table above |
-| Stale banner, everything at 45% | A refresh failed outright | Hover the chip for the reason; the banner's Retry re-fetches |
-| Prices never tick, chip says `DELAYED PX` | No websocket entitlement, or market closed | Expected — it polls |
-
-### Deploying — read this before you do
-
-`VITE_FEED_MODE=direct` **ships the key to the browser.** Anyone who loads the
-page can read it. That is acceptable for a free-tier key with no card attached
-and nothing else.
-
-It is not acceptable for a metered key. The escape hatch is
-`VITE_FEED_MODE=proxy`, which points every request at `/api/feed/*` on your own
-origin so the route can attach the key server-side.
-
-**That route does not exist yet.** Switching the flag alone will break the feed.
-Using proxy mode means:
-
-1. Swapping `@sveltejs/adapter-static` for `adapter-node` (or Vercel/Netlify).
-2. Writing `src/routes/api/feed/[...path]/+server.ts` to forward to Finnhub with
-   the key attached from a *non*-`VITE_` env var.
-3. Accepting that streaming stops — a proxied websocket needs a relay process,
-   not a request handler, so the app falls back to 30s polling.
-
-No call site knows which mode is active, so nothing else changes.
-
----
+| Option chain says "No listed options" | Most listings genuinely have none; Cboe serves chains per options root | Expected. Try `AAPL`, `NVDA`, `TSLA`. |
+| Crowd panel says "No tagged messages" | Nobody is posting about that ticker | Expected for a quiet name. |
+| Screener P/E and RSI columns are dashes, then fill in | They hydrate for the rows on screen | Expected — see the note above. |
+| A stat is a dash and stays one | That upstream has no value for this listing | Expected. An ETF has no P/E; a young listing has no beta. |
+| Stale banner, everything at 45% | A snapshot refresh failed outright | Hover the chip for the reason; the banner's Retry re-fetches. |
+| Prices never tick, chip says `DELAYED PX` | No Finnhub key, or the market is closed | Expected — it polls. |
+| Chart pane is blank | `s3.tradingview.com` is blocked | Ad-blockers and strict CSPs do this. Check the console for a blocked resource. |
+| `429` from an upstream | Cache was cold and something hammered it | Wait; the TTL cache absorbs the next pass. |
 
 ## TradingView
 
-**Nothing to set up.** No account, no API key, no package to install.
+**Nothing to set up.** No account, no key, no package.
 
-`src/lib/terminal/chart/TradingViewChart.svelte` injects TradingView's free
-Advanced Chart embed — a `<script>` from `s3.tradingview.com` that renders an
-iframe. It fetches its own market data; it does not use your Finnhub key, and it
-works whether or not you have one.
-
-### What it does need
-
-- **Network access to `s3.tradingview.com`.** If the chart pane is blank, that
-  script is being blocked — ad-blockers and privacy extensions are the usual
-  cause, and a strict `Content-Security-Policy` will do it too. Check the
-  browser console for a blocked-resource error before suspecting the app.
-- **An iframe.** The chart is not our DOM, so nothing inside it can be styled,
-  read, or driven from the app. Colours are passed in as widget config
-  (`backgroundColor`, `gridColor`) to match the frame — hardcoded to the dark
-  tokens in that file. A light theme means passing `theme: 'light'` and the
-  light token values.
+`src/lib/terminal/chart/TradingViewChart.svelte` injects the free Advanced Chart
+embed — a `<script>` from `s3.tradingview.com` that renders an iframe. It fetches
+its own market data and does not use any of the sources above.
 
 ### Known gaps
 
 - **Attribution is missing.** TradingView's official snippet includes a
   `tradingview-widget-copyright` block linking back to them, and this
   implementation drops it. Their embed terms ask for it — worth confirming
-  against the current terms before this goes anywhere public.
+  against current terms before this goes anywhere public.
+- **Nothing inside it is readable.** It is an iframe, so the app cannot style it,
+  read its bars, or drive it. That is why `domain/chart.ts` exists: the toolbar's
+  OHLC readout and the indicator checks are computed from our own bars instead.
 - **Symbols are passed bare** (`NVDA`, not `NASDAQ:NVDA`), so TradingView picks
-  the exchange. That's fine for the 13 covered names. If the terminal ever opens
-  arbitrary symbols, an exchange prefix will be needed to avoid resolving to the
-  wrong listing.
+  the exchange. Now that the terminal opens arbitrary symbols, an exchange prefix
+  would be the safer choice — `ApiCompany.exchange` carries what is needed.
 - **Range changes rebuild the widget** rather than updating it. The embed has no
-  reactive API, so switching 1D→5D tears down and re-mounts. A brief flash there
-  is expected, not a bug.
+  reactive API, so switching 1D→5D tears down and re-mounts. A brief flash is
+  expected.
 
----
+## Deploying
 
-## Commands
+`npm run build` produces a Node server (`adapter-node`). It must actually run —
+the API routes are the data layer, so a static host will not do.
 
-```bash
-npm install
-npm run dev          # http://localhost:5173
-npm run check        # svelte-check — types and Svelte diagnostics
-npm run check:feed   # live endpoint check (needs a key)
-npm run build        # static build into build/
-npm run preview      # serve the build
-```
+The upstreams are called from *your* server, which means your egress IP is what
+they see. Nothing here is authenticated, so there is no secret to rotate, but the
+shared cache is per-process: several instances behind a load balancer will each
+keep their own. That is fine at small scale and is the first thing to change with
+a real cache if it isn't.
 
 ## Where the detail lives
 
-- `src/lib/data/README.md` — the provider seam, what's real in which state,
-  rate limits, and the key problem in full.
-- `src/lib/state/README.md` — how the async lookup stays out of the render path.
+- `src/lib/data/api.ts` — the wire contract, and the reasoning behind each shape.
+- `src/lib/data/README.md` — the provider seam and what each upstream fills.
+- `src/lib/state/README.md` — the runes patterns and how async stays out of the render path.
 - `README.md` — the project as a whole, and the deliberate gaps.

@@ -5,16 +5,37 @@
 	import SentimentTab from './SentimentTab.svelte';
 	import NewsTab from './NewsTab.svelte';
 	import OptionChainTab from './chain/OptionChainTab.svelte';
+	import type { SymbolView } from '$lib/data/view';
+	import type { Check } from '$lib/domain/checks';
+	import { sentiment } from '$lib/domain/sentiment';
 	import type { Read } from '$lib/domain/theRead';
+	import type { CompanyRecord } from '$lib/state/company.svelte';
+	import { crowd } from '$lib/state/crowd.svelte';
+	import { tape } from '$lib/state/tape.svelte';
 
 	interface Props {
 		symbol: string;
+		view: SymbolView | undefined;
+		record: CompanyRecord;
+		checks: Check[];
 		read: Read;
 		/** Below 1600 the right rail collapses and its panels become tabs. */
 		railCollapsed: boolean;
 	}
 
-	let { symbol, read, railCollapsed }: Props = $props();
+	let { symbol, view, record, read, railCollapsed }: Props = $props();
+
+	/*
+	 * Composed once here and passed to both tabs that need it.
+	 *
+	 * Sentiment draws on three separate reads — the company record, the crowd and
+	 * the market-wide index — and two tabs plus the right rail all want the same
+	 * assembled result. Building it per tab would run the composition three times
+	 * over identical inputs and, worse, let them drift apart.
+	 */
+	const s = $derived(
+		sentiment({ view, crowd: crowd.get(symbol), fearGreed: tape.overview?.fearGreed })
+	);
 
 	function label(tab: TabId): string {
 		return TAB_LABELS[tab];
@@ -41,15 +62,15 @@
 
 	<div class="body" role="tabpanel">
 		{#if terminal.tab === 'overview'}
-			<OverviewTab {symbol} />
+			<OverviewTab {symbol} {view} {record} {s} />
 		{:else if terminal.tab === 'signals'}
-			<SignalsTab {symbol} {read} />
+			<SignalsTab {symbol} {view} {record} {s} {read} />
 		{:else if terminal.tab === 'sentiment'}
-			<SentimentTab {symbol} />
+			<SentimentTab {s} />
 		{:else if terminal.tab === 'chain'}
-			<OptionChainTab {symbol} />
+			<OptionChainTab {symbol} {view} />
 		{:else}
-			<NewsTab {symbol} />
+			<NewsTab {symbol} {record} />
 		{/if}
 	</div>
 </div>

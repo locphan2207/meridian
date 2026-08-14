@@ -1,0 +1,41 @@
+/**
+ * `GET /api/bars/AAPL?range=3M` — historical bars, oldest first.
+ *
+ * These do not draw the chart. The chart is a TradingView embed that fetches
+ * its own history, and being an iframe, nothing inside it is readable from the
+ * app. So these feed the two things the widget cannot hand back: the toolbar's
+ * OHLC readout, and the indicator values three of the seven checks turn into
+ * verdicts.
+ *
+ * An unknown range is rejected rather than defaulted. Silently answering `3M`
+ * for a mistyped range would put a number under a label that disagrees with it,
+ * which is the failure mode this whole migration exists to remove.
+ */
+
+import { BAR_RANGES, type ApiBar, type BarRange } from '$lib/data/api';
+import { bars } from '$lib/server/market';
+import { failed, notFound, ok } from '$lib/server/respond';
+import type { RequestHandler } from './$types';
+
+export const prerender = false;
+
+const isRange = (value: string): value is BarRange =>
+	(BAR_RANGES as readonly string[]).includes(value);
+
+export const GET: RequestHandler = async ({ params, url }) => {
+	const symbol = params.symbol?.toUpperCase() ?? '';
+	if (!/^[A-Z]{1,6}([.\-][A-Z]{1,2})?$/.test(symbol)) return notFound(symbol || 'symbol');
+
+	const range = url.searchParams.get('range') ?? '3M';
+	if (!isRange(range)) return notFound(`range ${range}`);
+
+	try {
+		const rows = await bars(symbol, range);
+		// Bars from a session that has closed do not change again, so the daily
+		// ranges can be held far longer than the intraday one still filling in.
+		const cache = range === '1D' ? { maxAge: 60, swr: 300 } : { maxAge: 900, swr: 3600 };
+		return ok(rows satisfies ApiBar[], cache);
+	} catch (e) {
+		return failed(e);
+	}
+};

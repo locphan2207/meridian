@@ -10,7 +10,7 @@ Ordered by dependency. Nothing imports from a row above it.
 | Folder | What it is | Imports Svelte? |
 | --- | --- | --- |
 | `domain/` | Pure logic: the seven checks, option maths, indicators, formatting. | **No** |
-| `data/` | The provider boundary and the simulated dataset. | No |
+| `data/` | The wire contract, the view shape, and the provider that reads our own API. | No |
 | `state/` | Shared runes state, one module per concern. | Runes only |
 | `ui/` | Design-system primitives — no product knowledge. | Yes |
 | `shell/` | The persistent chrome: frame, top bar, watchlist rail. | Yes |

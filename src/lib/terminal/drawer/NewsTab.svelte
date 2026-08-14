@@ -1,13 +1,17 @@
 <script lang="ts">
-	import { isDeskTag } from '$lib/data/mock/news';
-	import { pct, direction } from '$lib/domain/format';
+	import { direction, pct } from '$lib/domain/format';
 	import { newsFeed } from '$lib/domain/news';
-	import { company } from '$lib/state/company.svelte';
+	import type { CompanyRecord } from '$lib/state/company.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
 
-	let { symbol }: { symbol: string } = $props();
+	interface Props {
+		symbol: string;
+		record: CompanyRecord;
+	}
 
-	const feed = $derived(newsFeed(symbol, company.get(symbol).news));
+	let { symbol, record }: Props = $props();
+
+	const feed = $derived(newsFeed(symbol, record.news));
 	const items = $derived(feed.items);
 	// Guard the index: switching symbols can leave it past the end of a shorter list.
 	const active = $derived(items[terminal.newsIndex] ?? items[0]);
@@ -19,7 +23,7 @@
 			<button class="item" class:selected={item === active} onclick={() => (terminal.newsIndex = i)}>
 				<span class="meta">
 					{#if item.tag}
-						<span class="tag" class:desk={isDeskTag(item.tag)}>{item.tag}</span>
+						<span class="tag">{item.tag}</span>
 					{/if}
 					<span class="source">{item.source} · {item.age}</span>
 					{#if item.move !== undefined}
@@ -38,17 +42,9 @@
 		<article class="reader">
 			<div class="meta">
 				{#if active.tag}
-					<span class="tag" class:desk={isDeskTag(active.tag)}>{active.tag}</span>
+					<span class="tag">{active.tag}</span>
 				{/if}
 				<span class="source">{active.source} · {active.age}</span>
-				{#if !feed.real}
-					<span
-						class="sim-tag"
-						title="Simulated — written for the prototype. Add an API key to read the live wire."
-					>
-						sim
-					</span>
-				{/if}
 			</div>
 
 			<h2>{active.title}</h2>
@@ -140,11 +136,6 @@
 		color: rgb(var(--ink) / 0.75);
 		background: rgb(var(--ink) / 0.12);
 		white-space: nowrap;
-	}
-
-	.tag.desk {
-		color: var(--accent-text);
-		background: var(--accent-chip-active);
 	}
 
 	.source {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { num } from '$lib/domain/format';
+	import { NONE, num, numOr, volPct } from '$lib/domain/format';
 	import { strikeLabel, type ChainData } from '$lib/domain/options';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import { ticket } from '$lib/state/ticket.svelte';
@@ -30,9 +30,19 @@
 
 	/** Open-interest bar, grown toward the strike column. */
 	function oiBar(value: number, toward: 'left' | 'right') {
-		const p = ((value / data.maxOI) * 100).toFixed(1);
+		// Real chains can have a whole expiry with no open interest at all, and a
+		// zero denominator would render every bar full rather than empty.
+		const p = data.maxOI ? ((value / data.maxOI) * 100).toFixed(1) : '0';
 		return `linear-gradient(to ${toward}, rgb(var(--ink) / 0.10) ${p}%, transparent ${p}%)`;
 	}
+
+	/*
+	 * A quote that is absent cannot be traded, so its button is disabled rather
+	 * than showing a dash you can still click. Far strikes genuinely have no
+	 * two-sided market; the simulated chain always had a price at every strike,
+	 * so the grid never had to express this.
+	 */
+	const dash = (v: number | undefined) => (v === undefined ? NONE : num(v));
 </script>
 
 <div class="grid-wrap">
@@ -54,11 +64,11 @@
 
 			<div class="row" class:atm style:grid-template-columns={columns}>
 				{#if greeks}
-					<span class="num right" class:dim={!callITM}>{(row.iv * 100).toFixed(1)}%</span>
-					<span class="num right" class:dim={!callITM}>{row.vega.toFixed(2)}</span>
-					<span class="num right" class:dim={!callITM}>{row.theta.toFixed(2)}</span>
-					<span class="num right" class:dim={!callITM}>{row.gamma.toFixed(3)}</span>
-					<span class="num right delta">{row.cdelta.toFixed(3)}</span>
+					<span class="num right" class:dim={!callITM}>{volPct(row.civ)}</span>
+					<span class="num right" class:dim={!callITM}>{numOr(row.cvega)}</span>
+					<span class="num right" class:dim={!callITM}>{numOr(row.ctheta)}</span>
+					<span class="num right" class:dim={!callITM}>{numOr(row.cgamma, 3)}</span>
+					<span class="num right delta">{numOr(row.cdelta, 3)}</span>
 				{/if}
 
 				<span class="num right" class:dim={!callITM}>{row.cvol.toLocaleString('en-US')}</span>
@@ -69,19 +79,21 @@
 				<button
 					class="num right quote bid"
 					class:picked={ticket.has('C', 'S', row.K)}
-					aria-label="Sell {strikeLabel(row.K, data.step)} call at {num(row.cbid)}"
-					onclick={() => ticket.toggle('C', 'S', row.K, row.cbid)}
+					aria-label="Sell {strikeLabel(row.K, data.step)} call at {dash(row.cbid)}"
+					disabled={row.cbid === undefined}
+					onclick={() => row.cbid !== undefined && ticket.toggle('C', 'S', row.K, row.cbid)}
 				>
-					{num(row.cbid)}
+					{dash(row.cbid)}
 				</button>
 				<button
 					class="num right quote ask"
 					class:dim={!callITM}
 					class:picked={ticket.has('C', 'B', row.K)}
-					aria-label="Buy {strikeLabel(row.K, data.step)} call at {num(row.cask)}"
-					onclick={() => ticket.toggle('C', 'B', row.K, row.cask)}
+					aria-label="Buy {strikeLabel(row.K, data.step)} call at {dash(row.cask)}"
+					disabled={row.cask === undefined}
+					onclick={() => row.cask !== undefined && ticket.toggle('C', 'B', row.K, row.cask)}
 				>
-					{num(row.cask)}
+					{dash(row.cask)}
 				</button>
 
 				<span class="strike" class:atm-strike={atm}>{strikeLabel(row.K, data.step)}</span>
@@ -89,19 +101,21 @@
 				<button
 					class="num left quote bid"
 					class:picked={ticket.has('P', 'S', row.K)}
-					aria-label="Sell {strikeLabel(row.K, data.step)} put at {num(row.pbid)}"
-					onclick={() => ticket.toggle('P', 'S', row.K, row.pbid)}
+					aria-label="Sell {strikeLabel(row.K, data.step)} put at {dash(row.pbid)}"
+					disabled={row.pbid === undefined}
+					onclick={() => row.pbid !== undefined && ticket.toggle('P', 'S', row.K, row.pbid)}
 				>
-					{num(row.pbid)}
+					{dash(row.pbid)}
 				</button>
 				<button
 					class="num left quote ask"
 					class:dim={!putITM}
 					class:picked={ticket.has('P', 'B', row.K)}
-					aria-label="Buy {strikeLabel(row.K, data.step)} put at {num(row.pask)}"
-					onclick={() => ticket.toggle('P', 'B', row.K, row.pask)}
+					aria-label="Buy {strikeLabel(row.K, data.step)} put at {dash(row.pask)}"
+					disabled={row.pask === undefined}
+					onclick={() => row.pask !== undefined && ticket.toggle('P', 'B', row.K, row.pask)}
 				>
-					{num(row.pask)}
+					{dash(row.pask)}
 				</button>
 
 				<span class="num left" class:dim={!putITM} style:background={oiBar(row.poi, 'right')}>
@@ -110,11 +124,15 @@
 				<span class="num left" class:dim={!putITM}>{row.pvol.toLocaleString('en-US')}</span>
 
 				{#if greeks}
-					<span class="num left delta">{row.pdelta.toFixed(3)}</span>
-					<span class="num left" class:dim={!putITM}>{row.gamma.toFixed(3)}</span>
-					<span class="num left" class:dim={!putITM}>{(row.theta * 0.94).toFixed(2)}</span>
-					<span class="num left" class:dim={!putITM}>{(row.vega * 0.98).toFixed(2)}</span>
-					<span class="num left" class:dim={!putITM}>{(row.iv * 100 * 1.03).toFixed(1)}%</span>
+					<!-- The put side is the put side. These four were previously the
+					     call-side values scaled by 0.94, 0.98 and 1.03 — an invented
+					     skew, which is one of the few things a chain is actually read
+					     to discover. -->
+					<span class="num left delta">{numOr(row.pdelta, 3)}</span>
+					<span class="num left" class:dim={!putITM}>{numOr(row.pgamma, 3)}</span>
+					<span class="num left" class:dim={!putITM}>{numOr(row.ptheta)}</span>
+					<span class="num left" class:dim={!putITM}>{numOr(row.pvega)}</span>
+					<span class="num left" class:dim={!putITM}>{volPct(row.piv)}</span>
 				{/if}
 			</div>
 

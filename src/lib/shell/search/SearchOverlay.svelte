@@ -2,7 +2,6 @@
 	import { goto } from '$app/navigation';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 
-	import { isCovered } from '$lib/data/mock/db';
 	import { type SearchResult } from '$lib/domain/search';
 	import { lookup } from '$lib/state/lookup.svelte';
 	import { search } from '$lib/state/search.svelte';
@@ -117,7 +116,9 @@
 	 * Names without full data can't be selected, so they leave it unchanged.
 	 */
 	function openSymbol(symbol: string) {
-		if (isCovered(symbol)) selection.select(symbol);
+		// Every listed symbol opens. This was gated on the thirteen-name fixture,
+		// so picking a real result could silently leave the previous symbol up.
+		selection.select(symbol);
 		goto(`/terminal/${selection.symbol}`);
 	}
 

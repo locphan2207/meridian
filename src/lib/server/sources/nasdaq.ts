@@ -435,13 +435,18 @@ export async function shortInterest(symbol: string): Promise<NasdaqShortInterest
 /* ---- Historical bars ---------------------------------------------------- */
 
 export interface Bar {
-	/** `YYYY-MM-DD`. */
+	/** `YYYY-MM-DD` for a daily bar, an ISO instant for an intraday one. */
 	date: string;
 	open: number;
 	high: number;
 	low: number;
 	close: number;
-	volume: number;
+	/**
+	 * Absent on intraday bars, and on a daily bar the endpoint reported no
+	 * volume for. Not zero: an untraded session and an unreported one are
+	 * different facts, and only one of them is a number.
+	 */
+	volume?: number;
 }
 
 interface HistoricalBody {
@@ -495,12 +500,209 @@ export async function bars(symbol: string, days: number): Promise<Bar[]> {
 				high: positive(r.high) ?? Math.max(open, close),
 				low: positive(r.low) ?? Math.min(open, close),
 				close,
-				volume: money(r.volume) ?? 0
+				volume: money(r.volume)
 			});
 		}
 
 		// Nasdaq returns newest first; every indicator here reads forwards.
 		return out.sort((a, b) => (a.date < b.date ? -1 : 1));
+	});
+}
+
+/**
+ * Today's session, as five-minute bars.
+ *
+ * The `1D` range is the one no daily endpoint can answer, and Nasdaq's chart
+ * feed is the only free source for it. Two things about that payload shape the
+ * code below:
+ *
+ * - It is a **price line, not a chain of bars** — one point a minute, each just
+ *   a timestamp and a last price. So the OHLC here is aggregated rather than
+ *   reported: open is the first print in the bucket, close the last, high and
+ *   low the extremes between. That is a real reduction of real prints, but it
+ *   is not the exchange's own bar, and the difference matters if anyone ever
+ *   reconciles it against one.
+ * - It carries **no volume**, which is why `Bar.volume` is optional.
+ *
+ * Five minutes rather than one because the readout and the indicators are the
+ * only consumers — the chart itself is a TradingView embed fetching its own
+ * history — and 78 bars is the resolution those need.
+ */
+const INTRADAY_BUCKET_MS = 5 * 60_000;
+const INTRADAY_TTL_MS = 60_000;
+
+interface ChartBody {
+	chart?: { x?: number; y?: number }[];
+}
+
+export async function intraday(symbol: string): Promise<Bar[]> {
+	const klass = await assetClass(symbol);
+	if (!klass) return [];
+
+	return cached(`nasdaq:intraday:${symbol}`, { ttl: INTRADAY_TTL_MS }, async () => {
+		const d = await get<ChartBody>(
+			`/quote/${encodeURIComponent(symbol)}/chart?assetclass=${klass}`,
+			'chart'
+		);
+
+		const points = (d?.chart ?? [])
+			.map((p) => ({ at: p.x, px: p.y }))
+			.filter(
+				(p): p is { at: number; px: number } =>
+					typeof p.at === 'number' &&
+					typeof p.px === 'number' &&
+					Number.isFinite(p.at) &&
+					Number.isFinite(p.px) &&
+					p.px > 0
+			)
+			.sort((a, b) => a.at - b.at);
+
+		const out: Bar[] = [];
+		let bucketStart = -1;
+
+		for (const p of points) {
+			const start = Math.floor(p.at / INTRADAY_BUCKET_MS) * INTRADAY_BUCKET_MS;
+
+			if (start !== bucketStart) {
+				out.push({
+					date: new Date(start).toISOString(),
+					open: p.px,
+					high: p.px,
+					low: p.px,
+					close: p.px
+				});
+				bucketStart = start;
+				continue;
+			}
+
+			const bar = out[out.length - 1];
+			bar.high = Math.max(bar.high, p.px);
+			bar.low = Math.min(bar.low, p.px);
+			bar.close = p.px;
+		}
+
+		return out;
+	});
+}
+
+/* ---- Extended hours ----------------------------------------------------- */
+
+/**
+ * The pre- or post-market print.
+ *
+ * `extended-trading?markettype=pre|post` is the feed behind Nasdaq's own
+ * after-hours panel. It is the only free source found for a figure the quote
+ * header was previously *inventing* — the old code rendered 12% of the day's
+ * move and labelled it "after hours", which is a number with no referent.
+ *
+ * The awkward part is that the payload is written for a table rather than a
+ * caller: the price, change and percent arrive as one display string,
+ * `"$313.25 +0.84 (+0.27%)"`, so it has to be parsed back apart. There is no
+ * structured form of it anywhere in the response.
+ *
+ * Which session to ask for is decided from the Eastern clock rather than by
+ * asking for both, because both is two requests to have one of them come back
+ * empty by definition.
+ */
+
+export type Session = 'pre' | 'post' | 'closed';
+
+export interface Extended {
+	symbol: string;
+	session: Session;
+	px?: number;
+	change?: number;
+	pct?: number;
+	volume?: number;
+	at: number;
+}
+
+const EXTENDED_TTL_MS = 60_000;
+
+interface ExtendedBody {
+	infoTable?: {
+		rows?: { consolidated?: string; volume?: string }[] | null;
+	} | null;
+}
+
+/** Minutes past midnight, Eastern. The only clock a US session is defined in. */
+function easternMinutes(now = new Date()): number {
+	const parts = new Intl.DateTimeFormat('en-US', {
+		timeZone: 'America/New_York',
+		hour: '2-digit',
+		minute: '2-digit',
+		hour12: false
+	}).formatToParts(now);
+
+	const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+	const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+	// `en-US` renders midnight as 24 in some runtimes.
+	return (hour % 24) * 60 + minute;
+}
+
+/**
+ * Which extended session is currently meaningful.
+ *
+ * Pre-market runs 04:00–09:30 ET and post-market 16:00–20:00. Between 09:30 and
+ * 16:00 the regular session is the price and there is no extended print worth
+ * showing; overnight, the evening's post-market close is still the last thing
+ * that traded, so it stays on screen rather than blanking.
+ */
+export function currentSession(now = new Date()): Session {
+	const m = easternMinutes(now);
+	if (m >= 4 * 60 && m < 9 * 60 + 30) return 'pre';
+	if (m >= 16 * 60) return 'post';
+	if (m < 4 * 60) return 'post';
+	return 'closed';
+}
+
+/** `"$313.25 +0.84 (+0.27%)"` -> the three numbers in it. */
+function parseConsolidated(text: string): { px?: number; change?: number; pct?: number } {
+	const full = /\$?\s*([\d,]+\.?\d*)\s*([+\-−][\d,]*\.?\d+)\s*\(\s*([+\-−][\d.]+)\s*%\s*\)/.exec(text);
+	const minus = (s: string) => Number(s.replace(/−/g, '-').replace(/,/g, ''));
+
+	if (full) {
+		return { px: minus(full[1]), change: minus(full[2]), pct: minus(full[3]) };
+	}
+
+	// Some names report a price with no comparison — a first print of the
+	// session. Worth returning on its own rather than discarding the whole row.
+	const priceOnly = /\$?\s*([\d,]+\.?\d*)/.exec(text);
+	return priceOnly ? { px: minus(priceOnly[1]) } : {};
+}
+
+export async function extendedHours(symbol: string): Promise<Extended | null> {
+	const klass = await assetClass(symbol);
+	if (!klass) return null;
+
+	const session = currentSession();
+	if (session === 'closed') {
+		return { symbol, session, at: Date.now() };
+	}
+
+	return cached(`nasdaq:extended:${symbol}:${session}`, { ttl: EXTENDED_TTL_MS }, async () => {
+		const d = await get<ExtendedBody>(
+			`/quote/${encodeURIComponent(symbol)}/extended-trading` +
+				`?assetclass=${klass}&markettype=${session}`,
+			'extended-trading'
+		);
+
+		const row = d?.infoTable?.rows?.[0];
+		// No row is the normal state for a name that hasn't traded outside hours.
+		// It is an absence, not a failure, so it reports a session with no price.
+		if (!row?.consolidated) return { symbol, session, at: Date.now() };
+
+		const { px, change, pct } = parseConsolidated(row.consolidated);
+
+		return {
+			symbol,
+			session,
+			px,
+			change,
+			pct,
+			volume: money(row.volume),
+			at: Date.now()
+		} satisfies Extended;
 	});
 }
 
@@ -666,16 +868,83 @@ export interface NewsArticle {
 
 const RSS = 'https://www.nasdaq.com/feed/rssoutbound';
 
-/** Strips CDATA and decodes the five XML entities that appear in these feeds. */
+/**
+ * The named entities these feeds actually carry.
+ *
+ * Publishers push curly quotes and dashes through the wire as named entities
+ * constantly, so this is deliberately wider than the five XML defines — an
+ * undecoded `&rsquo;` in a headline is just as visible as an undecoded `&quot;`.
+ */
+const ENTITIES: Record<string, string> = {
+	lt: '<',
+	gt: '>',
+	quot: '"',
+	apos: "'",
+	amp: '&',
+	nbsp: ' ',
+	lsquo: '‘',
+	rsquo: '’',
+	ldquo: '“',
+	rdquo: '”',
+	ndash: '–',
+	mdash: '—',
+	hellip: '…',
+	trade: '™',
+	reg: '®',
+	copy: '©'
+};
+
+/** One decode pass: every named and numeric entity, resolved together. */
+function decodeEntities(text: string): string {
+	return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (whole, body: string) => {
+		if (body[0] === '#') {
+			const code =
+				body[1] === 'x' || body[1] === 'X'
+					? Number.parseInt(body.slice(2), 16)
+					: Number.parseInt(body.slice(1), 10);
+			// Anything out of range is left as written rather than turned into a
+			// replacement character — the literal text is the better guess.
+			return Number.isInteger(code) && code > 0 && code <= 0x10ffff
+				? String.fromCodePoint(code)
+				: whole;
+		}
+		return ENTITIES[body.toLowerCase()] ?? whole;
+	});
+}
+
+/**
+ * Strips CDATA and HTML, and decodes entities — including doubly-encoded ones.
+ *
+ * ## Why this decodes twice
+ *
+ * Nasdaq escapes these titles **twice**: the feed literally carries
+ * `They are &amp;quot;Playing With Fire.&amp;quot;`. The previous version
+ * decoded in one pass with `&amp;` resolved last, which is the one order that
+ * cannot fix that — `&amp;quot;` does not contain the substring `&quot;`, so the
+ * quote rule missed it, and the `&amp;` rule then *produced* a `&quot;` that
+ * nothing ran over again. Readers saw `&quot;` in the headline.
+ *
+ * So entities are resolved by one map-based pass that handles named and numeric
+ * forms together, run until the text stops changing. Two passes is the real
+ * ceiling; the third is what proves it settled.
+ *
+ * The tradeoff is deliberate: text that genuinely means to display the
+ * characters `&quot;` comes out as `"`. In a news headline that is not a thing
+ * that happens, and the double-encoding demonstrably is.
+ *
+ * Tags are stripped *after* decoding, so the escaped markup that shows up in
+ * `<description>` — `&lt;p&gt;` and friends — is removed rather than printed.
+ */
 function xmlText(raw: string): string {
-	return raw
-		.replace(/^\s*<!\[CDATA\[/, '')
-		.replace(/\]\]>\s*$/, '')
-		.replace(/&lt;/g, '<')
-		.replace(/&gt;/g, '>')
-		.replace(/&quot;/g, '"')
-		.replace(/&#0?39;|&apos;/g, "'")
-		.replace(/&amp;/g, '&')
+	let text = raw.replace(/^\s*<!\[CDATA\[/, '').replace(/\]\]>\s*$/, '');
+
+	for (let pass = 0; pass < 3; pass++) {
+		const decoded = decodeEntities(text);
+		if (decoded === text) break;
+		text = decoded;
+	}
+
+	return text
 		.replace(/<[^>]+>/g, '')
 		.replace(/\s+/g, ' ')
 		.trim();

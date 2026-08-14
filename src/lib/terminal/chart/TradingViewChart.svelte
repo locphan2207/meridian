@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { Range } from '$lib/domain/series';
+	import type { BarRange } from '$lib/data/api';
 
 	interface Props {
 		symbol: string;
-		range: Range;
+		range: BarRange;
 	}
 
 	let { symbol, range }: Props = $props();
@@ -17,7 +17,7 @@
 	 * that `symbol` and `terminal.range` derive the whole view, and an iframe
 	 * with its own timeframe state would break it.
 	 */
-	const TIMEFRAME: Record<Range, { range: string; interval: string }> = {
+	const TIMEFRAME: Record<BarRange, { range: string; interval: string }> = {
 		'1D': { range: '1D', interval: '5' },
 		'5D': { range: '5D', interval: '30' },
 		'1M': { range: '1M', interval: 'D' },

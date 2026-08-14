@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SignalPill from '$lib/ui/SignalPill.svelte';
 	import { formatCap, type ScreenerName } from '$lib/domain/screenerQuery';
-	import { num, pct, direction } from '$lib/domain/format';
+	import { direction, NONE, num, numOr, pct } from '$lib/domain/format';
 	import { watchlist } from '$lib/state/watchlist.svelte';
 
 	interface Props {
@@ -15,10 +15,16 @@
 
 	const inList = $derived(watchlist.has(row.sym));
 
+	/*
+	 * Every row opens now.
+	 *
+	 * This used to be gated on `row.covered` — whether the symbol appeared in the
+	 * thirteen-name fixture — so most rows were inert and the watch button was
+	 * disabled with the tooltip "No modelled data for this name yet". There is no
+	 * modelled data any more, and no fixture to be outside of.
+	 */
 	function open() {
-		// Only names with full data are clickable — the terminal has nothing
-		// to show for the rest.
-		if (row.covered) onopen(row.sym);
+		onopen(row.sym);
 	}
 
 	function onkeydown(event: KeyboardEvent) {
@@ -50,23 +56,20 @@
 	<span class="n last">{num(row.px)}</span>
 	<span class="n" data-dir={direction(row.pct)}>{pct(row.pct)}</span>
 	<span class="n cap">{formatCap(row.cap)}</span>
-	<span class="n dim">{row.pe.toFixed(1)}</span>
-	<span class="n dim">{row.dy > 0 ? `${row.dy.toFixed(2)}%` : '—'}</span>
-	<span class="n dim">{row.rsi}</span>
-	<span class="n dim">{row.ivr}%</span>
-	<span class="cons" data-rank={row.ci}>{row.cons}</span>
+	<!-- These five hydrate per row, so each is absent until it lands. A dash is
+	     the honest reading of "not known yet" and of "this listing has none". -->
+	<span class="n dim">{numOr(row.pe, 1)}</span>
+	<span class="n dim">{row.dy ? `${row.dy.toFixed(2)}%` : NONE}</span>
+	<span class="n dim">{row.rsi === undefined ? NONE : row.rsi.toFixed(0)}</span>
+	<span class="n dim">{row.ivr === undefined ? NONE : `${row.ivr.toFixed(0)}%`}</span>
+	<span class="cons" data-rank={row.ci}>{row.cons ?? NONE}</span>
 
 	<SignalPill verdict={row.verdict} />
 
 	<button
 		class="watch"
 		class:on={inList}
-		disabled={!row.covered}
-		title={row.covered
-			? inList
-				? `Remove ${row.sym} from watchlist`
-				: `Add ${row.sym} to watchlist`
-			: 'No modelled data for this name yet'}
+		title={inList ? `Remove ${row.sym} from watchlist` : `Add ${row.sym} to watchlist`}
 		aria-label={inList ? `Remove ${row.sym} from watchlist` : `Add ${row.sym} to watchlist`}
 		onclick={toggleWatch}
 	>
@@ -74,15 +77,9 @@
 	</button>
 {/snippet}
 
-{#if row.covered}
-	<div class="row clickable" class:selected role="button" tabindex="0" onclick={open} {onkeydown}>
-		{@render cells()}
-	</div>
-{:else}
-	<div class="row" class:selected>
-		{@render cells()}
-	</div>
-{/if}
+<div class="row clickable" class:selected role="button" tabindex="0" onclick={open} {onkeydown}>
+	{@render cells()}
+</div>
 
 <style>
 	.row {

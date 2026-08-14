@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Chip from '$lib/ui/Chip.svelte';
-	import { SECTORS } from '$lib/data/mock/universe';
 	import { screener } from '$lib/state/screener.svelte';
 	import type { MoveFilter, SignalFilter, SizeFilter } from '$lib/domain/screenerQuery';
 
@@ -30,12 +29,15 @@
 	<div class="row">
 		<span class="group-label">Sector</span>
 		<div class="chips wrap">
-			<Chip
-				label="All"
-				active={screener.sector === 'All'}
-				onclick={() => (screener.sector = 'All')}
-			/>
-			{#each SECTORS as sector (sector)}
+			<!--
+				No hard-coded "All" chip here: `sectorsOf` already prepends it and
+				sorts it first, so one was rendered next to the other and the row
+				opened with two identical chips, the second of which was the live
+				one. The other three groups below are literal lists in this file
+				because their options are fixed; the sectors are whatever the
+				universe actually contains.
+			-->
+			{#each screener.sectors as sector (sector)}
 				<Chip
 					label={sector}
 					active={screener.sector === sector}

@@ -9,10 +9,27 @@
  */
 export type FeedStatus = 'live' | 'stale' | 'error';
 
+/** `HH:MM` in the only timezone a US session is defined in. */
+function easternClock(at: Date = new Date()): string {
+	return at.toLocaleTimeString('en-US', {
+		hour: '2-digit',
+		minute: '2-digit',
+		hour12: false,
+		timeZone: 'America/New_York'
+	});
+}
+
 class FeedState {
 	status = $state<FeedStatus>('live');
-	/** The timestamp The read freezes at when the feed drops. */
-	asOf = $state('15:41');
+	/**
+	 * The timestamp The read freezes at when the feed drops.
+	 *
+	 * Seeded from the real clock. It used to be the literal string `15:41` —
+	 * the time showing in the design prototype's screenshots — which meant a
+	 * terminal that dropped its feed before the first failure stamped an "as of"
+	 * that was simply a number from a mockup.
+	 */
+	asOf = $state(easternClock());
 
 	/**
 	 * What Retry actually does. Registered by the live feed rather than
@@ -31,12 +48,7 @@ class FeedState {
 
 	/** Stamps the freeze time from a real clock instead of the fixed prototype one. */
 	markStale(at: Date = new Date()): void {
-		this.asOf = at.toLocaleTimeString('en-US', {
-			hour: '2-digit',
-			minute: '2-digit',
-			hour12: false,
-			timeZone: 'America/New_York'
-		});
+		this.asOf = easternClock(at);
 		this.status = 'stale';
 	}
 

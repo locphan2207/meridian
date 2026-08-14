@@ -1,7 +1,8 @@
 # `src/`
 
 Everything that ships. Meridian is a client-only SvelteKit SPA — there is no
-server, no SEO surface, and all market data is simulated in the browser.
+SEO surface — but it does have an API, because the upstreams it reads send no
+CORS headers and cannot be called from a browser.
 
 ## Layout
 
@@ -43,8 +44,12 @@ maths, the screener query — testable without a component harness.
   value can be computed from other state, it is.
 - **Scoped styles.** Every component owns its CSS in a `<style>` block. Svelte
   scopes it automatically; `:global()` is rare and always deliberate.
-- **Simulated data is disclosed.** The `SIMULATED DATA` chip in the top bar
-  stays until a real feed replaces `lib/data/mock/`.
+- **Absent means absent.** A figure no upstream answered for renders as an em
+  dash, never as a zero or a plausible substitute. "Still loading" is a skeleton
+  and is a different state from "there is none".
+- **Provenance is disclosed.** The top bar's chip reports how current the data is
+  (`DELAYED PX`, `LIVE PX`, `FEED ERROR`) rather than whether it is real. Nothing
+  on screen is simulated.
 
 The design source of truth is `design_handoff_meridian_terminal/` at the repo
 root. Where a screenshot and `DESIGN.md` disagree, the prototype HTML wins.

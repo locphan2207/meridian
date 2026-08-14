@@ -57,22 +57,15 @@ input {
 }
 
 /*
- * Marks one block as simulated while its neighbours are real.
+ * `.sim-tag` lived here — a pill reading "sim" that marked one block as
+ * simulated while its neighbours were real, back when the drawer's panels were
+ * genuinely mixed.
  *
- * Global rather than per-component because the drawer's panels are now mixed
- * at block scale — a real ratings distribution sits directly above a simulated
- * price target — and three components need the identical mark. Carries a
- * `title`; it is the field-scale form of the top bar's disclosure chip.
+ * Nothing is simulated now, so the mark had no true instance left: its last
+ * user was `{#if !feed.real}` in the News tab, over a flag that was assigned
+ * `true` at every construction site. A mark that can never be set still makes a
+ * claim by existing — it implies its absence was checked and means something.
+ * Provenance is disclosed where it is now actually variable: the top bar's
+ * `DELAYED PX` / `LIVE PX` chip, and `StatGrid`'s dotted underline for figures
+ * that are real but not current.
  */
-.sim-tag {
-	display: inline-block;
-	margin-left: 6px;
-	padding: 0 4px;
-	border: 1px solid var(--ink-border-soft);
-	border-radius: var(--r-pill);
-	font-size: 8.5px;
-	letter-spacing: 0.08em;
-	color: var(--ink-tertiary);
-	vertical-align: 1px;
-	cursor: help;
-}

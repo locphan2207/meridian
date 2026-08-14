@@ -1,17 +1,29 @@
 <script lang="ts">
-	import { EXPIRIES, type ChainData } from '$lib/domain/options';
+	import type { ChainData } from '$lib/domain/options';
 	import { terminal } from '$lib/state/terminal.svelte';
 
 	let { data }: { data: ChainData } = $props();
+
+	/*
+	 * The chips are the chain's own expiries.
+	 *
+	 * They used to be six hard-coded labels — `Aug 07` through `Jan 15 '27` —
+	 * frozen in the source, so they aged out of correctness the week after they
+	 * were written and matched no real contract. Now the list arrives with the
+	 * chain and the selection stores an ISO date, which is what re-requesting a
+	 * different expiry needs.
+	 */
+	const expiries = $derived(data.expiries);
+	const selected = $derived(terminal.expiry ?? data.expiry);
 </script>
 
 <div class="strip">
 	<div class="expiries">
-		{#each EXPIRIES as expiry (expiry.label)}
+		{#each expiries as expiry (expiry.date)}
 			<button
 				class="expiry"
-				class:active={terminal.expiry === expiry.label}
-				onclick={() => (terminal.expiry = expiry.label)}
+				class:active={selected === expiry.date}
+				onclick={() => (terminal.expiry = expiry.date)}
 			>
 				<span class="label">{expiry.label}</span>
 				<span class="dte">{expiry.dte}d</span>
@@ -30,7 +42,7 @@
 		<div class="stat">
 			<span class="k">Implied vol</span>
 			<span class="v">{data.iv}</span>
-			<span class="note">rank {data.ivRank}</span>
+			<span class="note">at the money</span>
 		</div>
 		<div class="stat">
 			<span class="k">Put / call OI</span>
