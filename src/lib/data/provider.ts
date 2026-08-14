@@ -1,20 +1,41 @@
+import type {
+	ApiBar,
+	ApiChain,
+	ApiCompany,
+	ApiCrowd,
+	ApiExtended,
+	ApiOverview,
+	ApiRow,
+	ApiUniverseRow,
+	BarRange
+} from './api';
+
 /**
  * The provider seam the data README has been describing.
  *
  * Everything above this file speaks in these shapes and never names a vendor.
- * Swapping Finnhub for Alpaca or Polygon means writing one more module that
- * satisfies `MarketDataProvider` and changing the export at the bottom.
+ * Swapping one feed for another means writing one more module that satisfies
+ * `MarketDataProvider` and changing the export at the bottom.
  *
- * Scope was originally price only. It is now price *plus the company record* —
- * fundamentals, analyst coverage, the earnings date and per-symbol news — which
- * is the set the vendor's free tier actually answers for. What it still does
- * not cover is deliberate rather than pending: price targets, social sentiment,
- * options chains and historical candles are all premium on this vendor, so
- * those fields stay simulated and this interface does not pretend otherwise.
+ * Scope grew twice. It was price only, then price plus the company record, and
+ * it is now the whole terminal: the option chain, price targets, short
+ * interest, implied volatility, the crowd, the tape, the universe and the bars
+ * behind the indicator checks. That last expansion is why the default provider
+ * changed. Those fields were not simulated because the work was outstanding —
+ * they were simulated because the vendor behind this interface sells every one
+ * of them, and the free tier answers 403. They are real now because Meridian
+ * serves them from its own API instead, over upstreams that charge nothing.
  *
- * Every field on `Fundamentals` is optional. That is not defensive habit — the
- * vendor's metric map is genuinely sparse and its keys vary by symbol, so a
- * caller has to be able to tell "we asked and there is none" from "zero".
+ * The methods split accordingly. The block ending at `earnings` is the original
+ * vendor surface, which `finnhub.ts` still implements; the block after it is
+ * everything that vendor could not answer. `finnhub.ts` is retained for one
+ * reason — its websocket, the only live tick stream here, which a request
+ * handler cannot replace.
+ *
+ * Every field on every record is optional, and that is not defensive habit. The
+ * upstreams are genuinely sparse and disagree about what they carry, so a
+ * caller has to be able to tell "we asked and there is none" from "zero". A
+ * fund has no P/E; a name with no listed options has no implied volatility.
  */
 
 /** A point-in-time reading. Enough to seed a symbol and compute its day move. */
@@ -230,6 +251,83 @@ export interface MarketDataProvider {
 	 * which is the honest state between a report and the next announcement.
 	 */
 	earnings?(symbol: string, signal?: AbortSignal): Promise<EarningsEvent[]>;
+
+	/* ---- The rest of the terminal --------------------------------------- */
+
+	/**
+	 * Everything below here was simulated for as long as the only provider was
+	 * a vendor that sells it. Meridian's own API answers all of it from free,
+	 * keyless upstreams, so these are the methods that turned the terminal real.
+	 *
+	 * They are optional for the same reason the block above is: a provider that
+	 * cannot answer should say so by not implementing, and the caller degrades.
+	 * `finnhub.ts` implements none of them — it is kept only for its websocket,
+	 * which is the one thing our own server cannot do.
+	 *
+	 * All shapes come from `api.ts`, which is the wire contract our routes
+	 * satisfy. A future vendor adapter would map its own payloads into them.
+	 */
+
+	/**
+	 * The whole company record in one call — fundamentals, coverage, short
+	 * interest, volatility, options positioning, trailing returns, earnings.
+	 *
+	 * Deliberately one method rather than the four above it. The composition is
+	 * eight upstream reads and belongs where those are reachable and cached, so
+	 * the browser asks once and the server does the fanning out.
+	 */
+	company?(symbol: string, signal?: AbortSignal): Promise<ApiCompany | null>;
+
+	/**
+	 * Historical bars, oldest first. Daily for `1M` and longer; intraday for
+	 * `1D`. These feed the toolbar readout and the indicator checks — not the
+	 * chart itself, which is a TradingView embed fetching its own history.
+	 */
+	bars?(symbol: string, range: BarRange, signal?: AbortSignal): Promise<ApiBar[]>;
+
+	/** One expiry of the option chain, windowed around the money. */
+	chain?(symbol: string, expiry?: string, signal?: AbortSignal): Promise<ApiChain | null>;
+
+	/** The market-wide read: sectors, breadth, session status, fear & greed. */
+	overview?(signal?: AbortSignal): Promise<ApiOverview | null>;
+
+	/** The live universe the map and the screener reduce. */
+	universe?(limit?: number, signal?: AbortSignal): Promise<ApiUniverseRow[]>;
+
+	/**
+	 * Per-symbol screener columns for a batch of rows. Called for the rows on
+	 * screen rather than the whole universe, because these are per-symbol reads.
+	 */
+	rows?(symbols: string[], signal?: AbortSignal): Promise<ApiRow[]>;
+
+	/** Retail positioning and message volume. See `ApiCrowd` on what it is not. */
+	crowd?(symbol: string, signal?: AbortSignal): Promise<ApiCrowd | null>;
+
+	/** The pre- or post-market print, when the session has one. */
+	extended?(symbol: string, signal?: AbortSignal): Promise<ApiExtended | null>;
 }
 
-export { finnhub as provider } from './finnhub';
+export type {
+	ApiBar,
+	ApiChain,
+	ApiChainRow,
+	ApiCompany,
+	ApiCrowd,
+	ApiExtended,
+	ApiExpiry,
+	ApiFearGreed,
+	ApiMatch,
+	ApiNews,
+	ApiOverview,
+	ApiPositioning,
+	ApiReturns,
+	ApiRow,
+	ApiSectorHeat,
+	ApiShortInterest,
+	ApiTargets,
+	ApiUniverseRow,
+	ApiVolatility,
+	BarRange
+} from './api';
+
+export { meridian as provider } from './meridian';
