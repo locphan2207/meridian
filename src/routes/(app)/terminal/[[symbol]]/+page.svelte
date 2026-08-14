@@ -108,15 +108,50 @@
 	);
 
 	const theRead = $derived(read(checks, view));
+
+	/*
+	 * Whether the checks are still waiting on their inputs.
+	 *
+	 * Computed here, once, and passed to both consumers rather than worked out
+	 * again inside each. The condition is "any of the three reads `checksFor`
+	 * draws on is still out", and two copies of that would be two things to keep
+	 * in step — the same drift that put different P/E figures on the screener and
+	 * the drawer at the same instant.
+	 *
+	 * It matters because `checksFor` returns `ABSENT` for a missing input, which
+	 * is a real verdict for a thinly-covered name and indistinguishable from one
+	 * that simply has not loaded. The read's *sentence* already handled that
+	 * ("has nothing to read yet"); the meter beside it did not, and printed a
+	 * confident `0%` with `0 for 0 against 0 flat`.
+	 *
+	 * Pure reads — `pending`/`settled` never start a request, so this is safe in
+	 * a `$derived`. The effect above owns the loading.
+	 */
+	const readPending = $derived(
+		bars.dailyPending(symbol) || !record.settled || !crowd.settled(symbol)
+	);
 </script>
 
 <div class="terminal">
 	<div class="centre">
 		<QuoteHeader {symbol} {view} quote={q} companyPending={!record.settled} />
-		<TheRead read={theRead} />
-		<Toolbar {geometry} changePct={q.changePct} dir={q.dir} />
+		<TheRead read={theRead} pending={readPending} />
+		<Toolbar
+			{geometry}
+			changePct={q.changePct}
+			dir={q.dir}
+			pending={bars.pending(symbol, terminal.range)}
+		/>
 		<TradingViewChart {symbol} range={terminal.range} />
-		<Drawer {symbol} {view} {record} {checks} read={theRead} railCollapsed={viewport.railCollapsed} />
+		<Drawer
+			{symbol}
+			{view}
+			{record}
+			{checks}
+			read={theRead}
+			boardPending={readPending}
+			railCollapsed={viewport.railCollapsed}
+		/>
 	</div>
 
 	{#if !viewport.railCollapsed}

@@ -48,6 +48,17 @@
 	const crowdPending = $derived(!crowd.settled(symbol));
 	const tapePending = $derived(!tape.settled);
 
+	/*
+	 * News has its own flag because it has its own TTL — ten minutes against the
+	 * record's thirty — so `record.settled` can be true while the headlines are
+	 * still on the wire.
+	 *
+	 * "Latest on AAPL" over an empty column said the same thing whether the
+	 * request was in flight or the name has no coverage. It now says which.
+	 */
+	const newsPending = $derived(!record.newsSettled);
+	const newsEmpty = $derived(record.newsSettled && items.length === 0);
+
 	const summary = $derived([
 		{
 			k: 'Analyst consensus',
@@ -112,6 +123,18 @@
 	</div>
 
 	<div class="news">
+		{#if newsPending}
+			{#each Array.from({ length: 5 }, (_, i) => i) as i (i)}
+				<div class="item placeholder">
+					<Skeleton width="42%" height="9px" />
+					<Skeleton width="94%" height="11px" />
+					<Skeleton width="70%" height="11px" />
+				</div>
+			{/each}
+		{:else if newsEmpty}
+			<p class="none">No recent coverage for {symbol}.</p>
+		{/if}
+
 		{#each items as item, i (item.id)}
 			<button
 				class="item"
@@ -243,6 +266,24 @@
 	.item.selected {
 		border-left-color: var(--accent);
 		background: var(--accent-hover);
+	}
+
+	/* Shares `.item`'s box so the column doesn't reflow when headlines land, but
+	   takes no hover — there is nothing to click yet. */
+	.item.placeholder {
+		gap: 5px;
+	}
+
+	.item.placeholder:hover {
+		background: none;
+	}
+
+	/* An absence, stated. Reads as an answer rather than an error. */
+	.none {
+		margin: 0;
+		padding: 10px 12px;
+		font-size: var(--text-row);
+		color: var(--ink-tertiary);
 	}
 
 	.meta {

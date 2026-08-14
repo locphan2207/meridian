@@ -1,0 +1,719 @@
+/**
+ * Browser check — the real app, in a real engine, in the states a user hits.
+ *
+ *   npm run check:ui              every suite
+ *   npm run check:ui -- --only=pending
+ *   npm run check:ui -- --shots   write PNGs to /tmp/meridian-ui/
+ *
+ * `npm run check` typechecks, `npm run test` proves the pure functions and
+ * `npm run check:api` proves the upstreams. All four passed for a long stretch
+ * while the app threw `effect_update_depth_exceeded` on every page load, because
+ * an infinite rune loop is not a type error, not a build error and not a
+ * property of any pure function — it only exists once something renders. This is
+ * the check that would have caught it in one second.
+ *
+ * ## Why it asserts on *states* rather than pixels
+ *
+ * A screenshot diff would fail every time a price moves, which here is always.
+ * So the assertions are about which of the three answers a panel is giving:
+ *
+ *   pending  → a skeleton
+ *   settled and empty → an em dash, or a stated absence
+ *   failed   → an ErrorPanel
+ *
+ * Those are stable across sessions, market hours and price moves, and confusing
+ * two of them is precisely the defect class this project keeps finding. The
+ * `pending` and `error` suites manufacture the second and third states with
+ * `page.route`, because otherwise a loopback dev server settles far too quickly
+ * for the loading window to be observable at all.
+ *
+ * ## Noise that is not ours
+ *
+ * The TradingView embed 403s against its own support portal and cannot reach
+ * `contentWindow` under a sandboxed profile. Both are external and neither is a
+ * defect here, so `ours()` filters them and everything else counts.
+ */
+
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const require = createRequire(import.meta.url);
+
+/*
+ * playwright-core is deliberately not a dependency of this project.
+ *
+ * It is a 200MB-adjacent browser harness that no build, test or deploy path
+ * needs, and pinning it into package.json would make every `npm ci` — including
+ * the container that only ever runs `vite build` — pay for it. The driver asks
+ * for it at runtime and prints the one-line install if it is missing.
+ */
+let chromium;
+{
+	// Resolved against a list rather than one path: the module legitimately lives
+	// outside this project, so `require` from here would never see it.
+	const roots = [
+		import.meta.url,
+		process.env.PLAYWRIGHT_ROOT && `file://${process.env.PLAYWRIGHT_ROOT}/`,
+		'file:///tmp/',
+		`file://${process.env.HOME}/`
+	].filter(Boolean);
+
+	for (const root of roots) {
+		try {
+			({ chromium } = createRequire(root)('playwright-core'));
+			break;
+		} catch {
+			/* try the next root */
+		}
+	}
+
+	if (!chromium) {
+		console.error(
+			'playwright-core not found.\n' +
+				'It is intentionally not a project dependency — a browser harness that no\n' +
+				'build, test or deploy path needs should not be in every `npm ci`.\n\n' +
+				'  cd /tmp && npm init -y >/dev/null && npm install playwright-core\n'
+		);
+		process.exit(2);
+	}
+}
+
+const CHROME =
+	process.env.CHROME_PATH ??
+	'/home/codespace/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome';
+
+const PORT = Number(process.env.UI_PORT ?? 5199);
+const BASE = `http://localhost:${PORT}`;
+const SHOT_DIR = '/tmp/meridian-ui';
+
+const argv = process.argv.slice(2);
+const only = argv.find((a) => a.startsWith('--only='))?.slice('--only='.length);
+const shots = argv.includes('--shots');
+
+/* ---- Reporting -------------------------------------------------------- */
+
+let failures = 0;
+let checks = 0;
+
+function check(label, cond, detail) {
+	checks += 1;
+	if (cond) {
+		console.log(`  \x1b[32mok\x1b[0m   ${label}`);
+	} else {
+		failures += 1;
+		const extra = detail === undefined ? '' : ` — ${JSON.stringify(detail)?.slice(0, 300)}`;
+		console.log(`  \x1b[31mFAIL\x1b[0m ${label}${extra}`);
+	}
+}
+
+const section = (name) => console.log(`\n\x1b[1m${name}\x1b[0m`);
+
+/**
+ * Whether a console message or failed response is this app's fault.
+ *
+ * The widget is an iframe from a third party: it logs its own warnings, fetches
+ * its own support endpoints and is cross-origin by construction. Counting any of
+ * that would mean this check never goes green and therefore never gets run.
+ */
+const ours = (text) =>
+	!/tradingview|support[./]|incidentsmodel|contentWindow|SecurityError|Failed to load resource/i.test(
+		text
+	);
+
+/* ---- Dev server ------------------------------------------------------- */
+
+async function alive() {
+	try {
+		const r = await fetch(BASE, { signal: AbortSignal.timeout(1000) });
+		return r.ok || r.status < 500;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Starts a dev server unless one is already up on the port.
+ *
+ * Detached and in its own process group so that killing it later takes the Vite
+ * child with it — a bare `spawn().kill()` leaves the actual server orphaned
+ * holding the port, and the next run then silently tests the *previous* build.
+ */
+async function serve() {
+	if (await alive()) {
+		console.log(`  reusing dev server on ${BASE}`);
+		return null;
+	}
+
+	const proc = spawn('npm', ['run', 'dev', '--', '--port', String(PORT), '--strictPort'], {
+		cwd: new URL('..', import.meta.url).pathname,
+		detached: true,
+		stdio: 'ignore'
+	});
+
+	for (let i = 0; i < 60; i += 1) {
+		await sleep(500);
+		if (await alive()) {
+			console.log(`  started dev server on ${BASE}`);
+			return proc;
+		}
+	}
+	throw new Error(`dev server did not come up on ${BASE}`);
+}
+
+/* ---- Page instrumentation --------------------------------------------- */
+
+/**
+ * Attaches the four recorders every suite reads.
+ *
+ * `apiCounts` is per-endpoint rather than a total because the failure it exists
+ * to catch is a refetch storm — an effect that reads the state it writes will
+ * request `/api/company` eighty times while the totals for every other endpoint
+ * stay at one, and only a per-endpoint breakdown makes that visible.
+ */
+function instrument(page) {
+	const log = { errors: [], warnings: [], failed: [], apiCounts: new Map() };
+
+	page.on('pageerror', (e) => log.errors.push(String(e.message ?? e)));
+
+	page.on('console', (m) => {
+		const type = m.type();
+		if (type !== 'error' && type !== 'warning') return;
+		const text = m.text();
+		if (!ours(text)) return;
+		(type === 'error' ? log.errors : log.warnings).push(text);
+	});
+
+	page.on('response', (r) => {
+		const url = r.url();
+		const status = r.status();
+		if (status < 400 || !ours(url)) return;
+
+		/*
+		 * `/api/chain` answers 404 for a symbol with no listed options, and that
+		 * is the design rather than a fault — the route's docblock says so, and
+		 * `data/meridian.ts` turns a 404 into `null` precisely so the tab can
+		 * report an absence instead of an error. Most listings have no options,
+		 * so counting it would make this check red on ordinary names.
+		 */
+		if (status === 404 && /\/api\/chain\//.test(url)) return;
+
+		log.failed.push(`${status} ${url}`);
+	});
+
+	page.on('request', (r) => {
+		const { pathname } = new URL(r.url());
+		if (!pathname.startsWith('/api/')) return;
+		// Collapse to the endpoint: /api/company/AAPL and /api/company/NVDA are
+		// one endpoint asked twice, which is normal; eighty is not.
+		const endpoint = pathname.split('/').slice(0, 3).join('/');
+		log.apiCounts.set(endpoint, (log.apiCounts.get(endpoint) ?? 0) + 1);
+	});
+
+	return log;
+}
+
+/** Reports the recorders as assertions, so a clean page is a green line. */
+function assertClean(log, where, { maxPerEndpoint = 12 } = {}) {
+	check(`${where}: no uncaught page errors`, log.errors.length === 0, log.errors.slice(0, 3));
+	check(`${where}: no console warnings`, log.warnings.length === 0, log.warnings.slice(0, 3));
+	check(`${where}: no failed requests`, log.failed.length === 0, log.failed.slice(0, 5));
+
+	const storms = [...log.apiCounts].filter(([, n]) => n > maxPerEndpoint);
+	check(`${where}: no refetch storm`, storms.length === 0, Object.fromEntries(storms));
+}
+
+const shot = async (page, name) => {
+	if (!shots) return;
+	mkdirSync(SHOT_DIR, { recursive: true });
+	await page.screenshot({ path: `${SHOT_DIR}/${name}.png` });
+};
+
+/** Counts shimmer placeholders currently on screen. */
+const skeletons = (page) => page.locator('.skeleton').count();
+
+/**
+ * Navigates and waits for the app to have painted something.
+ *
+ * Every suite needs this and none of them should express it as a sleep: the
+ * first navigation of a run pays for Vite compiling the module graph, which is
+ * seconds and varies by machine, so a fixed wait either measures the compiler or
+ * pads every later view to match the slowest one. Any non-empty body means the
+ * shell is up — true on `(app)` routes and the `(auth)` ones alike.
+ */
+async function open(page, path) {
+	await page.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded' });
+	await page.waitForFunction(() => (document.body?.innerText?.trim().length ?? 0) > 0, {
+		timeout: 45000
+	});
+}
+
+/** Counts em dashes in a region — the "we asked and there is none" answer. */
+async function dashes(page, selector) {
+	const text = await page
+		.locator(selector)
+		.first()
+		.innerText()
+		.catch(() => '');
+	return (text.match(/—/g) ?? []).length;
+}
+
+/* ---- Suites ------------------------------------------------------------ */
+
+const VIEWS = [
+	['terminal', '/terminal/AAPL'],
+	['map', '/map'],
+	['screener', '/screener'],
+	['signin', '/signin']
+];
+
+/**
+ * Every view, at desk width, with nothing interfered with.
+ *
+ * The baseline that would have caught the infinite loop: it needs no assertion
+ * of its own, because an effect cycle surfaces as a `pageerror` and the recorder
+ * already fails on those.
+ */
+async function suiteBaseline(browser) {
+	section('Baseline · 1660×1010');
+
+	for (const [name, path] of VIEWS) {
+		const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+		const log = instrument(page);
+
+		await open(page, path);
+		// Long enough for the effects to settle and any storm to become obvious.
+		await sleep(3500);
+
+		assertClean(log, name);
+		await shot(page, `baseline-${name}`);
+		await page.close();
+	}
+}
+
+/**
+ * The loading window, held open long enough to look at.
+ *
+ * Every `/api/*` is delayed, then the page is inspected *during* the delay. The
+ * assertion is that panels show skeletons and not a field of em dashes: a dash
+ * is a settled answer, and printing it over an in-flight request tells the
+ * reader to stop waiting for a number that is about to arrive.
+ */
+async function suitePending(browser) {
+	section('Pending · /api/* delayed 9s');
+
+	const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+	const log = instrument(page);
+
+	// Long enough to click through all five drawer tabs before anything lands.
+	// A shorter hold makes the later tabs race the first response and the suite
+	// then passes for the wrong reason.
+	await page.route('**/api/**', async (r) => {
+		await sleep(9000);
+		await r.continue();
+	});
+
+	// The drawer's tablist is rendered unconditionally by the shell, so it is up
+	// well before any of the delayed reads it is waiting on — which makes it the
+	// anchor that separates "still compiling" from "loading".
+	await open(page, '/terminal/AAPL');
+	await page.locator('[role="tablist"]').first().waitFor({ timeout: 45000 });
+
+	const during = await skeletons(page);
+	check('terminal draws skeletons while loading', during > 0, { skeletons: during });
+	await shot(page, 'pending-terminal');
+
+	/*
+	 * Each region gets the same test: if anything in it is showing an em dash
+	 * while nothing in it is showing a placeholder, that region is telling the
+	 * reader a settled "there is none" about a request still on the wire.
+	 *
+	 * Written as `skeletons > 0 || dashes === 0` rather than as a skeleton count,
+	 * because a region that legitimately renders no dashes at all needs no
+	 * placeholder and should not be forced to grow one.
+	 */
+	const region = async (label, locator) => {
+		if (!(await locator.count())) {
+			check(`${label}: present`, false, 'no element matched');
+			return;
+		}
+		const text = await locator.innerText().catch(() => '');
+		const d = (text.match(/—/g) ?? []).length;
+		const n = await locator.locator('.skeleton').count();
+		check(`${label}: not dash-only while loading`, n > 0 || d === 0, { dashes: d, skeletons: n });
+	};
+
+	/*
+	 * Both rails are `<aside class="rail">`, so a selector alone picks the
+	 * watchlist twice and silently reports it as the right rail. They are told
+	 * apart by content instead: the right rail is the one headed "Sentiment ·".
+	 */
+	await region('toolbar', page.locator('.toolbar').first());
+	await region(
+		'watchlist rail',
+		page.locator('aside.rail').filter({ hasText: /Watchlist/ }).first()
+	);
+	await region(
+		'right rail',
+		page.locator('aside.rail').filter({ hasText: /Sentiment ·/ }).first()
+	);
+
+	// Every drawer tab, since each is a separate set of panels and four of the
+	// five had no pending handling at all before this pass.
+	for (const tab of ['Overview', 'Signals', 'Sentiment', 'News']) {
+		const button = page.getByRole('tab', { name: new RegExp(`^${tab}`, 'i') }).first();
+		if (!(await button.count())) {
+			check(`drawer tab ${tab}: present`, false, 'tab not found');
+			continue;
+		}
+		await button.click();
+		await sleep(250);
+		await region(`drawer · ${tab}`, page.locator('[role="tabpanel"]').first());
+		await shot(page, `pending-tab-${tab.toLowerCase()}`);
+	}
+
+	// Once everything lands the placeholders must go. One that never resolves is
+	// worse than a dash, because it never stops promising something is coming.
+	await sleep(12000);
+	const after = await skeletons(page);
+	check('skeletons clear once settled', after === 0, { remaining: after });
+	await shot(page, 'pending-settled');
+
+	assertClean(log, 'pending', { maxPerEndpoint: 20 });
+	await page.close();
+}
+
+/**
+ * Failure, forced.
+ *
+ * `ErrorPanel` and `StaleBanner` were wired for a long time without any failure
+ * ever being provoked, which means neither had been seen rendering. Both carry a
+ * retry, and a retry that does not actually refetch is a worse bug than no retry
+ * at all — so this counts requests across the click rather than trusting that
+ * the handler is connected.
+ */
+async function suiteError(browser) {
+	section('Errors · /api/* failing');
+
+	for (const [name, path] of VIEWS.slice(0, 3)) {
+		const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+		const log = instrument(page);
+
+		await page.route('**/api/**', (r) => r.abort('failed'));
+		await open(page, path);
+		await sleep(4000);
+
+		// A dead network must not surface as a stack trace in the console.
+		check(`${name}: failure does not throw`, log.errors.length === 0, log.errors.slice(0, 3));
+
+		/*
+		 * Named states, not "the word error appears somewhere".
+		 *
+		 * The loose version of this check passed on the `FEED ERROR` chip alone,
+		 * which meant it would have gone green for a page whose panels had all
+		 * silently rendered em dashes — the exact failure it exists to catch.
+		 */
+		const banner = await page.locator('[role="status"]').count();
+		const alerts = await page.locator('[role="alert"]').count();
+
+		if (name === 'terminal') {
+			// The shell-level degradation: banner up, values dimmed, chip flipped.
+			check('terminal: stale banner appears', banner > 0, { banner });
+		} else {
+			// A view whose whole content failed owes the reader a panel saying so.
+			check(`${name}: renders an ErrorPanel`, alerts > 0, { alerts });
+		}
+
+		/*
+		 * A failure is a settled answer, so nothing may still be shimmering.
+		 *
+		 * The quote header held its skeleton indefinitely here: `SymbolView.pending`
+		 * started true and was only cleared by a *successful* snapshot, so a
+		 * symbol whose request failed shimmered under a banner that had already
+		 * said the feed was down. That is the worst of the three states — it
+		 * neither shows a value nor admits there is none.
+		 */
+		const stuck = await skeletons(page);
+		check(`${name}: no placeholder survives the failure`, stuck === 0, { skeletons: stuck });
+
+		await shot(page, `error-${name}`);
+		await page.close();
+	}
+
+	/* The status chip, which is the one always-visible signal. */
+	{
+		const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+		await page.route('**/api/**', (r) => r.abort('failed'));
+		await open(page, '/terminal/AAPL');
+		await sleep(4000);
+
+		const chip = await page.locator('[data-feed]').first().innerText().catch(() => '');
+		check('status chip reads FEED ERROR', /FEED ERROR/i.test(chip), { chip });
+		await page.close();
+	}
+
+	/* A partial failure must cost one panel, not the page. */
+	{
+		const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+		const log = instrument(page);
+
+		// Only the chain fails; everything else answers normally.
+		await page.route('**/api/chain/**', (r) => r.abort('failed'));
+		await open(page, '/terminal/AAPL');
+		await sleep(3000);
+
+		const chainTab = page.getByRole('tab', { name: /option chain/i }).first();
+		if (await chainTab.count()) {
+			await chainTab.click();
+			await sleep(3000);
+		}
+
+		check('partial failure does not throw', log.errors.length === 0, log.errors.slice(0, 3));
+		// The quote header is fed by a different read and must be unaffected.
+		const header = await page.locator('h1, .symbol').first().innerText().catch(() => '');
+		check('partial failure leaves the rest of the page up', header.length > 0, { header });
+		await shot(page, 'error-partial-chain');
+		await page.close();
+	}
+
+	/* Retry, end to end. */
+	const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+	let fail = true;
+	let calls = 0;
+	await page.route('**/api/**', async (r) => {
+		calls += 1;
+		if (fail) return r.abort('failed');
+		return r.continue();
+	});
+
+	await open(page, '/terminal/AAPL');
+	await sleep(4000);
+
+	const retry = page.getByRole('button', { name: /retry|try again/i }).first();
+	if (await retry.count()) {
+		fail = false;
+		const before = calls;
+		await retry.click();
+		await sleep(2500);
+		check('retry actually refetches', calls > before, { before, after: calls });
+		await shot(page, 'error-after-retry');
+	} else {
+		check('a retry control is offered on failure', false, 'no retry button found');
+	}
+	await page.close();
+}
+
+/**
+ * The three widths nobody has opened.
+ *
+ * 1600 collapses the right rail into drawer tabs and 767 turns the terminal into
+ * one scrolling column. Both are real layout forks with their own components
+ * mounted, so each is its own chance for an unmounted-panel error — and a
+ * horizontal scrollbar at any of them is a layout defect by itself.
+ */
+async function suiteResponsive(browser) {
+	section('Responsive');
+
+	for (const width of [1440, 1100, 700]) {
+		const page = await browser.newPage({ viewport: { width, height: 900 } });
+		const log = instrument(page);
+
+		await open(page, '/terminal/AAPL');
+		await sleep(3000);
+
+		assertClean(log, `${width}px`);
+
+		// Nothing may overflow sideways: the page scrolls down, never across.
+		const overflow = await page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+		);
+		check(`${width}px: no horizontal overflow`, overflow <= 1, { overflow });
+		await shot(page, `responsive-${width}`);
+		await page.close();
+	}
+}
+
+/**
+ * The interactions, driven rather than assumed.
+ *
+ * Everything here is reachable only by doing something — opening the search
+ * overlay, adding a symbol, clicking a map tile — which is why none of it had
+ * ever been exercised. A component that renders correctly on load can still be
+ * wired to nothing.
+ */
+async function suiteInteractions(browser) {
+	section('Interactions');
+
+	const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+	const log = instrument(page);
+	await open(page, '/terminal/AAPL');
+	await sleep(2500);
+
+	/* Search: open, type, keyboard-select, navigate, close. */
+	await page.keyboard.press('ControlOrMeta+k');
+	await sleep(400);
+	const box = page.locator('input').first();
+	check('⌘K opens search', await box.isVisible().catch(() => false));
+
+	await box.fill('NVDA');
+	await sleep(1800);
+	const results = await page.locator('[id^="search-result-"]').count();
+	check('search returns results', results > 0, { results });
+
+	await page.keyboard.press('ArrowDown');
+	await sleep(200);
+	await page.keyboard.press('Enter');
+	await sleep(2500);
+	check('Enter opens the picked symbol', /\/terminal\//.test(page.url()), { url: page.url() });
+
+	// A query that cannot match anything must say so rather than hang or blank.
+	await page.keyboard.press('ControlOrMeta+k');
+	await sleep(400);
+	await page.locator('input').first().fill('ZZZQQXNOTREAL');
+	await sleep(2200);
+	const emptyText = await page.locator('body').innerText();
+	check('empty search states the absence', /no |nothing|found/i.test(emptyText));
+
+	await page.keyboard.press('Escape');
+	await sleep(400);
+	const closed = await page.locator('[id^="search-result-"]').count();
+	check('Escape closes search', closed === 0, { rows: closed });
+
+	/* Watchlist: add and remove round-trip. */
+	const before = await page.locator('aside.rail button[aria-label^="Remove"]').count();
+	if (before > 0) {
+		await page.locator('aside.rail button[aria-label^="Remove"]').first().click();
+		await sleep(600);
+		const after = await page.locator('aside.rail button[aria-label^="Remove"]').count();
+		check('watchlist remove drops a row', after === before - 1, { before, after });
+	} else {
+		check('watchlist has rows to remove', false, 'no remove controls found');
+	}
+
+	assertClean(log, 'interactions', { maxPerEndpoint: 40 });
+	await shot(page, 'interactions');
+	await page.close();
+
+	/* A map tile opens that symbol in the terminal. */
+	const map = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+	await open(map, '/map');
+	await sleep(4000);
+	// Tiles carry their percentage as a second span when they are wide enough, so
+	// matching on text alone misses exactly the large ones. The class is stable.
+	const tile = map.locator('button.tile').first();
+	if (await tile.count()) {
+		await tile.click();
+		await sleep(2000);
+		check('map tile opens the terminal', /\/terminal\//.test(map.url()), { url: map.url() });
+	} else {
+		check('map renders clickable tiles', false, 'no tile matched');
+	}
+	await map.close();
+}
+
+/**
+ * The parts of the interface a keyboard has to be able to reach.
+ *
+ * `role="tablist"` and friends are promises about behaviour, not decoration:
+ * declaring them without the matching key handling describes a widget the markup
+ * has not built, which is worse for a screen-reader user than plain buttons.
+ */
+async function suiteA11y(browser) {
+	section('Keyboard & accessibility');
+
+	const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+	await open(page, '/terminal/AAPL');
+	await sleep(3000);
+
+	/* Roving tabindex: exactly one tab in the tab order. */
+	const tabbable = await page.locator('[role="tab"][tabindex="0"]').count();
+	const tabs = await page.locator('[role="tab"]').count();
+	check('tablist uses a roving tabindex', tabbable === 1 && tabs > 1, { tabbable, tabs });
+
+	/* Arrow keys move the selection. */
+	const first = page.locator('[role="tab"]').first();
+	await first.focus();
+	const startLabel = await first.innerText();
+	await page.keyboard.press('ArrowRight');
+	await sleep(400);
+	const focused = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+	check('ArrowRight moves between tabs', focused !== '' && focused !== startLabel.trim(), {
+		from: startLabel.trim(),
+		to: focused
+	});
+
+	const selected = await page.locator('[role="tab"][aria-selected="true"]').count();
+	check('exactly one tab is selected', selected === 1, { selected });
+
+	/* The panel must be named by its tab. */
+	const labelled = await page
+		.locator('[role="tabpanel"]')
+		.first()
+		.getAttribute('aria-labelledby')
+		.catch(() => null);
+	check('tabpanel is labelled by its tab', !!labelled, { labelled });
+
+	/*
+	 * An `svg[role="img"]` is a promise that there is an image worth describing,
+	 * so each one must either carry a name or be hidden as decoration. Both are
+	 * correct answers; having neither is what leaves a screen reader announcing
+	 * an unlabelled graphic.
+	 */
+	const svgs = await page.locator('svg[role="img"]').count();
+	const ok = await page.locator('svg[role="img"][aria-label], svg[role="img"][aria-hidden]').count();
+	check('every img-role SVG is named or hidden', svgs === ok, { svgs, resolved: ok });
+
+	/* Icon-only controls need accessible names. */
+	const unnamed = await page.evaluate(() =>
+		[...document.querySelectorAll('button')].filter(
+			(b) =>
+				!b.textContent?.trim() &&
+				!b.getAttribute('aria-label') &&
+				!b.getAttribute('title') &&
+				b.offsetParent !== null
+		).length
+	);
+	check('no unnamed icon-only buttons', unnamed === 0, { unnamed });
+
+	await page.close();
+}
+
+/* ---- Run --------------------------------------------------------------- */
+
+const SUITES = {
+	baseline: suiteBaseline,
+	pending: suitePending,
+	error: suiteError,
+	responsive: suiteResponsive,
+	interactions: suiteInteractions,
+	a11y: suiteA11y
+};
+
+const server = await serve();
+const browser = await chromium.launch({
+	executablePath: CHROME,
+	args: ['--no-sandbox', '--disable-dev-shm-usage']
+});
+
+try {
+	for (const [name, run] of Object.entries(SUITES)) {
+		if (only && only !== name) continue;
+		await run(browser);
+	}
+} finally {
+	await browser.close();
+	// Kill the group, not the npm wrapper — see `serve`.
+	if (server?.pid) {
+		try {
+			process.kill(-server.pid);
+		} catch {
+			/* already gone */
+		}
+	}
+}
+
+const verdict = failures === 0 ? '\x1b[32m' : '\x1b[31m';
+console.log(`\n${verdict}${checks - failures}/${checks} checks passed\x1b[0m`);
+if (shots) console.log(`screenshots in ${SHOT_DIR}`);
+process.exit(failures === 0 ? 0 : 1);

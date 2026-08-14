@@ -1,9 +1,34 @@
 <script lang="ts">
 	import { monthDay, NONE, numOr, pctOr } from '$lib/domain/format';
 	import type { Sentiment } from '$lib/domain/sentiment';
+	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import FearGreedDial from './FearGreedDial.svelte';
 
-	let { s }: { s: Sentiment } = $props();
+	interface Props {
+		s: Sentiment;
+		/**
+		 * The three reads behind this tab, each tracked separately.
+		 *
+		 * They are independent and settle at different times — the record is one
+		 * request, the crowd another, the fear/greed index is market-wide and
+		 * arrives with the tape — so one flag for the tab would hold two columns
+		 * dark waiting on a third.
+		 *
+		 * Without them every "no coverage" / "no tagged messages" / "no listed
+		 * options" line below rendered during the load, which is this tab
+		 * confidently reporting three absences it has not yet checked.
+		 */
+		companyPending?: boolean;
+		crowdPending?: boolean;
+		tapePending?: boolean;
+	}
+
+	let {
+		s,
+		companyPending = false,
+		crowdPending = false,
+		tapePending = false
+	}: Props = $props();
 
 	/*
 	 * All four `sim` tags that used to hang off these columns are gone.
@@ -29,7 +54,16 @@
 	<div class="col">
 		<span class="section-label">Coverage</span>
 
-		{#if covered}
+		{#if companyPending}
+			<Skeleton width="58%" height="26px" />
+			<Skeleton width="72%" height="10px" />
+			<Skeleton width="100%" height="6px" radius="3px" />
+			<div class="counts">
+				<Skeleton width="46px" height="10px" />
+				<Skeleton width="52px" height="10px" />
+				<Skeleton width="46px" height="10px" />
+			</div>
+		{:else if covered}
 			<span class="verdict">{s.consensus ?? NONE}</span>
 			<span class="sub">{s.ratingCount} firms · score {numOr(s.score)} / 5</span>
 
@@ -49,13 +83,18 @@
 
 		<div class="tile">
 			<span class="tile-label">12-month target</span>
-			<span class="tile-value">{numOr(s.ptAvg, 0)}</span>
-			{#if s.upside !== undefined}
-				<span class="tile-note" data-dir={s.upside >= 0 ? 'up' : 'down'}>
-					{pctOr(s.upside, 1)} upside · range {numOr(s.ptLo, 0)}–{numOr(s.ptHi, 0)}
-				</span>
+			{#if companyPending}
+				<Skeleton width="84px" height="20px" />
+				<Skeleton width="90%" height="9px" />
 			{:else}
-				<span class="tile-note">No published target</span>
+				<span class="tile-value">{numOr(s.ptAvg, 0)}</span>
+				{#if s.upside !== undefined}
+					<span class="tile-note" data-dir={s.upside >= 0 ? 'up' : 'down'}>
+						{pctOr(s.upside, 1)} upside · range {numOr(s.ptLo, 0)}–{numOr(s.ptHi, 0)}
+					</span>
+				{:else}
+					<span class="tile-note">No published target</span>
+				{/if}
 			{/if}
 		</div>
 	</div>
@@ -64,12 +103,15 @@
 	     symbol's. Labelled so the two are not read as one reading. -->
 	<div class="col">
 		<span class="section-label">Crowd</span>
-		<FearGreedDial {s} />
+		<FearGreedDial {s} pending={tapePending} />
 		<span class="sub centred dim">
 			Fear &amp; greed is market-wide{s.fgAt ? ` · ${monthDay(new Date(s.fgAt).toISOString().slice(0, 10))}` : ''}
 		</span>
 
-		{#if hasCrowd}
+		{#if crowdPending}
+			<Skeleton width="100%" height="22px" radius="var(--r-pill)" />
+			<span class="centred"><Skeleton width="66%" height="9px" /></span>
+		{:else if hasCrowd}
 			<div class="split">
 				<span class="bull" style:width="{s.bull}%">{s.bull?.toFixed(0)}% bull</span>
 				<span class="bear" style:width="{s.bear}%">{s.bear?.toFixed(0)}% bear</span>
@@ -90,28 +132,46 @@
 
 		<div class="tile">
 			<span class="tile-label">Put / call</span>
-			<span class="tile-value" data-dir={s.pcr === undefined ? undefined : s.pcr > 1 ? 'down' : 'up'}>
-				{numOr(s.pcr)}
-			</span>
-			<span class="tile-note">{s.pcrNote ?? 'No listed options'}</span>
+			{#if companyPending}
+				<Skeleton width="62px" height="20px" />
+				<Skeleton width="72%" height="9px" />
+			{:else}
+				<span
+					class="tile-value"
+					data-dir={s.pcr === undefined ? undefined : s.pcr > 1 ? 'down' : 'up'}
+				>
+					{numOr(s.pcr)}
+				</span>
+				<span class="tile-note">{s.pcrNote ?? 'No listed options'}</span>
+			{/if}
 		</div>
 
 		<div class="tile">
 			<span class="tile-label">Short interest</span>
-			<span class="tile-value">{s.shortInterest ?? NONE}</span>
-			<!-- Fortnightly reports, so the settlement date is the disclosure that
-			     matters: this figure is legitimately weeks behind the price. -->
-			<span class="tile-note">
-				{s.shortAsOf ? `as of ${monthDay(s.shortAsOf)}` : (s.shortNote ?? 'Not reported')}
-			</span>
+			{#if companyPending}
+				<Skeleton width="62px" height="20px" />
+				<Skeleton width="60%" height="9px" />
+			{:else}
+				<span class="tile-value">{s.shortInterest ?? NONE}</span>
+				<!-- Fortnightly reports, so the settlement date is the disclosure that
+				     matters: this figure is legitimately weeks behind the price. -->
+				<span class="tile-note">
+					{s.shortAsOf ? `as of ${monthDay(s.shortAsOf)}` : (s.shortNote ?? 'Not reported')}
+				</span>
+			{/if}
 		</div>
 
 		<div class="tile">
 			<span class="tile-label">Implied vol · 30d</span>
-			<span class="tile-value">{s.iv30 ?? NONE}</span>
-			<span class="tile-note">
-				{s.ivRank === undefined ? 'No listed options' : `${s.ivRank.toFixed(0)}% vs realised`}
-			</span>
+			{#if companyPending}
+				<Skeleton width="62px" height="20px" />
+				<Skeleton width="76%" height="9px" />
+			{:else}
+				<span class="tile-value">{s.iv30 ?? NONE}</span>
+				<span class="tile-note">
+					{s.ivRank === undefined ? 'No listed options' : `${s.ivRank.toFixed(0)}% vs realised`}
+				</span>
+			{/if}
 		</div>
 	</div>
 </div>

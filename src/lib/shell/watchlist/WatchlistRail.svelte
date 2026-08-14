@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Plus from 'phosphor-svelte/lib/Plus';
-	import { quoteOf, quotesOf } from '$lib/state/live.svelte';
+	import { live, quoteOf, quotesOf } from '$lib/state/live.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import Logo from '$lib/ui/Logo.svelte';
@@ -79,13 +79,14 @@
 
 	<div class="rows">
 		{#if viewing}
-			<ViewingRow quote={viewing} {onkeep} {ondismiss} />
+			<ViewingRow quote={viewing} pending={live.pending(viewing.symbol)} {onkeep} {ondismiss} />
 		{/if}
 
 		{#each rows as quote (quote.symbol)}
 			<WatchlistRow
 				{quote}
 				selected={quote.symbol === selection.symbol}
+				pending={live.pending(quote.symbol)}
 				{onselect}
 				{onremove}
 			/>

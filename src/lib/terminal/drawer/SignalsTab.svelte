@@ -5,6 +5,8 @@
 	import type { Sentiment } from '$lib/domain/sentiment';
 	import type { Read } from '$lib/domain/theRead';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
+	import { crowd } from '$lib/state/crowd.svelte';
+	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import SignalPill from '$lib/ui/SignalPill.svelte';
 	import StatGrid from './StatGrid.svelte';
 
@@ -14,12 +16,33 @@
 		record: CompanyRecord;
 		s: Sentiment;
 		read: Read;
+		/**
+		 * The checks are still waiting on their inputs.
+		 *
+		 * This board is the one place where a loading state and a real answer were
+		 * indistinguishable in the output. Every check legitimately returns
+		 * `ABSENT` when its input is missing — a name with no options has no
+		 * positioning check, and that is a true reading worth showing. But a
+		 * symbol whose reads are still in flight has *all* its inputs missing, so
+		 * it produced the identical board: seven ABSENT pills and "No data for
+		 * this name", a confident verdict on a question nobody had finished
+		 * asking, replaced about a second later by five real verdicts.
+		 *
+		 * Passed in rather than derived here so this board and the conviction
+		 * meter above it are answering from the same flag.
+		 */
+		boardPending: boolean;
 	}
 
-	let { view, record, s, read }: Props = $props();
+	let { symbol, view, record, s, read, boardPending }: Props = $props();
 
 	const stats = $derived(statistics(view, record));
 	const hasTarget = $derived(s.ptAvg !== undefined);
+
+	// The buzz histogram and the target scale are fed by one read each, so they
+	// are gated on that read rather than on the board's three.
+	const crowdPending = $derived(!crowd.settled(symbol));
+	const targetPending = $derived(!record.settled);
 </script>
 
 <div class="columns">
@@ -29,9 +52,18 @@
 			{#each read.checks as check (check.name)}
 				<div class="signal">
 					<span class="name">{check.name}</span>
-					<SignalPill verdict={check.verdict} />
-					<span class="detail">{check.detail}</span>
-					<span class="value">{check.value}</span>
+					{#if boardPending}
+						<!-- The check's *name* is known before its inputs are — the board
+						     always runs the same seven — so the labels stay and only the
+						     verdict and the figure are withheld. -->
+						<Skeleton width="52px" height="14px" radius="var(--r-pill)" />
+						<span class="detail"><Skeleton width="76%" height="9px" /></span>
+						<span class="value loading"><Skeleton width="40px" height="9px" /></span>
+					{:else}
+						<SignalPill verdict={check.verdict} />
+						<span class="detail">{check.detail}</span>
+						<span class="value">{check.value}</span>
+					{/if}
 				</div>
 			{/each}
 		</div>
@@ -45,7 +77,16 @@
 		     rather than asserting a fortnight. -->
 		<span class="section-label">Social buzz{s.buzzWindow ? ` · ${s.buzzWindow}` : ''}</span>
 
-		{#if s.buzz.length}
+		{#if crowdPending}
+			<!-- Bars pulse rather than shimmer; a row of them reads as a histogram
+			     waiting rather than as a histogram of zeros. -->
+			<div class="buzz">
+				{#each Array.from({ length: 14 }, (_, i) => i) as i (i)}
+					<Skeleton width="100%" height="{28 + ((i * 37) % 55)}%" radius="2px" variant="bar" />
+				{/each}
+			</div>
+			<div class="buzz-legend"><span>oldest</span><span></span><span>now</span></div>
+		{:else if s.buzz.length}
 			<div class="buzz">
 				{#each s.buzz as bar, i (i)}
 					<span class="bar" class:recent={bar.recent} style:height="{bar.height}%"></span>
@@ -61,7 +102,14 @@
 		{/if}
 
 		<span class="section-label target-label">12-month target</span>
-		{#if hasTarget}
+		{#if targetPending}
+			<Skeleton width="100%" height="16px" />
+			<div class="scale-legend">
+				<Skeleton width="32px" height="9px" />
+				<Skeleton width="110px" height="9px" />
+				<Skeleton width="32px" height="9px" />
+			</div>
+		{:else if hasTarget}
 			<div class="scale">
 				<span class="track"></span>
 				{#if s.avgPct !== undefined}<span class="avg" style:left="{s.avgPct}%"></span>{/if}
@@ -80,7 +128,12 @@
 	</div>
 
 	<div class="col">
-		<StatGrid title="Key statistics" stats={stats.slice(0, 10)} columns={1} />
+		<StatGrid
+			title="Key statistics"
+			stats={stats.slice(0, 10)}
+			columns={1}
+			pending={!record.settled}
+		/>
 	</div>
 </div>
 
@@ -132,6 +185,14 @@
 		font-size: 10.5px;
 		text-align: right;
 		color: var(--ink-secondary);
+	}
+
+	/* `text-align` does not move a block child; push it to the right edge the
+	   figure would have occupied. */
+	.value.loading {
+		display: flex;
+		justify-content: flex-end;
+		align-items: center;
 	}
 
 	.buzz {

@@ -3,16 +3,28 @@
 	import type { SymbolView } from '$lib/data/view';
 	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
 	import { rangeMarker } from '$lib/domain/quote';
+	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	interface Props {
 		quote: SymbolView;
 		selected: boolean;
+		/**
+		 * No snapshot has come back for this row yet.
+		 *
+		 * A cold rail is the app's first impression, and it used to make the worst
+		 * possible one: eight rows of `— —`, which in this app means "we asked and
+		 * there is no price", held for as long as the first wave took and then
+		 * replaced by eight live quotes. The symbol and the name are known from the
+		 * list itself and stay put; only the two figures the feed owes are
+		 * withheld.
+		 */
+		pending?: boolean;
 		/** Callback props replace createEventDispatcher in Svelte 5. */
 		onselect: (symbol: string) => void;
 		onremove: (symbol: string) => void;
 	}
 
-	let { quote, selected, onselect, onremove }: Props = $props();
+	let { quote, selected, pending = false, onselect, onremove }: Props = $props();
 
 	const dir = $derived(quote.pct === undefined ? undefined : direction(quote.pct));
 	/*
@@ -35,8 +47,13 @@
 				<span class="symbol">{quote.symbol}</span>
 				<span class="name">{quote.name ?? ''}</span>
 			</span>
-			<span class="last">{numOr(quote.px)}</span>
-			<span class="pct" data-dir={dir}>{pctOr(quote.pct)}</span>
+			{#if pending}
+				<span class="last loading"><Skeleton width="42px" height="9px" /></span>
+				<span class="pct loading"><Skeleton width="34px" height="9px" /></span>
+			{:else}
+				<span class="last">{numOr(quote.px)}</span>
+				<span class="pct" data-dir={dir}>{pctOr(quote.pct)}</span>
+			{/if}
 			<span></span>
 		</span>
 
@@ -116,6 +133,15 @@
 	.pct {
 		font-size: var(--text-row);
 		text-align: right;
+	}
+
+	/* `text-align` does nothing to a block child, so the placeholders are pushed
+	   to the right edge the digits they stand in for would have sat against. */
+	.last.loading,
+	.pct.loading {
+		display: flex;
+		justify-content: flex-end;
+		align-items: center;
 	}
 
 	[data-dir='up'] {

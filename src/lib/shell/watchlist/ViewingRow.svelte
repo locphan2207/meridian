@@ -4,14 +4,23 @@
 	import type { SymbolView } from '$lib/data/view';
 	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
 	import { rangeMarker } from '$lib/domain/quote';
+	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	interface Props {
 		quote: SymbolView;
+		/**
+		 * No snapshot for this symbol yet — see `WatchlistRow`.
+		 *
+		 * This row is pending more often than any other in the rail: it exists
+		 * precisely when someone has just navigated to an off-list name, so its
+		 * first paint is always ahead of that name's first snapshot.
+		 */
+		pending?: boolean;
 		onkeep: (symbol: string) => void;
 		ondismiss: () => void;
 	}
 
-	let { quote, onkeep, ondismiss }: Props = $props();
+	let { quote, pending = false, onkeep, ondismiss }: Props = $props();
 
 	const dir = $derived(quote.pct === undefined ? undefined : direction(quote.pct));
 	const dayPos = $derived(rangeMarker(quote));
@@ -37,8 +46,13 @@
 				<span class="symbol">{quote.symbol}</span>
 				<span class="name">{quote.name ?? ''}</span>
 			</span>
-			<span class="last">{numOr(quote.px)}</span>
-			<span class="pct" data-dir={dir}>{pctOr(quote.pct)}</span>
+			{#if pending}
+				<span class="last loading"><Skeleton width="42px" height="9px" /></span>
+				<span class="pct loading"><Skeleton width="34px" height="9px" /></span>
+			{:else}
+				<span class="last">{numOr(quote.px)}</span>
+				<span class="pct" data-dir={dir}>{pctOr(quote.pct)}</span>
+			{/if}
 		</div>
 
 		<span class="track">
@@ -136,6 +150,15 @@
 		font-size: var(--text-row);
 		text-align: right;
 		font-variant-numeric: tabular-nums;
+	}
+
+	/* `text-align` does nothing to a block child — push the placeholders to the
+	   right edge the digits would have sat against. */
+	.last.loading,
+	.pct.loading {
+		display: flex;
+		justify-content: flex-end;
+		align-items: center;
 	}
 
 	[data-dir='up'] {

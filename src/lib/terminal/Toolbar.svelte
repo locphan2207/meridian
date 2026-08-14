@@ -3,15 +3,26 @@
 	import { terminal } from '$lib/state/terminal.svelte';
 	import type { ChartReadout } from '$lib/domain/chart';
 	import { NONE } from '$lib/domain/format';
+	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	interface Props {
 		/** Absent while the bars for this range are still in flight. */
 		geometry: ChartReadout | undefined;
 		changePct: string;
 		dir?: 'up' | 'down';
+		/**
+		 * The bars behind the readout have not come back yet.
+		 *
+		 * `geometry` alone cannot say this. It is `undefined` both while the bars
+		 * are in flight and when the range genuinely returned none, and those want
+		 * opposite marks — so this row printed `O — H — L — C —` through every
+		 * load and every range change, four settled-looking answers to a question
+		 * still on the wire.
+		 */
+		pending?: boolean;
 	}
 
-	let { geometry, changePct, dir }: Props = $props();
+	let { geometry, changePct, dir, pending = false }: Props = $props();
 
 	// The range chips used to come from `domain/series.ts`, which generated the
 	// bars as well as naming the ranges. The generator is gone; the range list is
@@ -47,11 +58,20 @@
 	<div class="spacer"></div>
 
 	<div class="ohlc">
-		<span>O {readout.o}</span>
-		<span>H {readout.h}</span>
-		<span>L {readout.l}</span>
-		<span>C {readout.c}</span>
-		<span data-dir={dir}>{changePct}</span>
+		{#if pending}
+			<!-- The letters stay: which four figures are coming is known even while
+			     the figures are not. Only the values are withheld. -->
+			{#each ['O', 'H', 'L', 'C'] as letter (letter)}
+				<span class="loading">{letter} <Skeleton width="34px" height="9px" /></span>
+			{/each}
+			<span class="loading"><Skeleton width="40px" height="9px" /></span>
+		{:else}
+			<span>O {readout.o}</span>
+			<span>H {readout.h}</span>
+			<span>L {readout.l}</span>
+			<span>C {readout.c}</span>
+			<span data-dir={dir}>{changePct}</span>
+		{/if}
 	</div>
 </div>
 
@@ -103,6 +123,14 @@
 		font-size: 10.5px;
 		color: var(--ink-caption);
 		white-space: nowrap;
+	}
+
+	/* Keeps the placeholder inline with its letter and on the same baseline the
+	   digits use, so the row doesn't change height when the bars land. */
+	.ohlc .loading {
+		display: flex;
+		align-items: center;
+		gap: 4px;
 	}
 
 	[data-dir='up'] {
