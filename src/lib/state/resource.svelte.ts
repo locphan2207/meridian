@@ -23,6 +23,8 @@
  * wait for something that is never coming.
  */
 
+import { untrack as peek } from 'svelte';
+
 interface Entry<T> {
 	value?: T;
 	/** When the last attempt settled — success or failure. */
@@ -47,7 +49,25 @@ export interface ResourceOptions {
 
 export class Resource<T> {
 	#entries = $state<Record<string, Entry<T>>>({});
-	#inFlight = new Set<string>();
+	/**
+	 * Keys with a request out.
+	 *
+	 * `$state`, and it has to be: `pending()` is read from `$derived` to choose
+	 * between a skeleton and an em dash, and this was a plain `Set` — so the
+	 * value it returned could never change *as far as a component was concerned*.
+	 * Nothing invalidated on `add`, and by the time anything did invalidate (the
+	 * entry landing in `#entries`) the key had already been deleted from here and
+	 * `settled` was true. `pending()` was therefore false at every moment a
+	 * component ever observed it, which is why the toolbar printed
+	 * `O — H — L — C —` through every load despite being wired to it.
+	 *
+	 * The reads inside `load` go through `peek` for the reason the module
+	 * docblock in `live.svelte.ts` gives at length: `load` is called from
+	 * `$effect`s, and an effect that subscribes to the value its own call writes
+	 * is the `effect_update_depth_exceeded` loop this codebase has already paid
+	 * for once.
+	 */
+	#inFlight = $state<Record<string, true>>({});
 	#controllers = new Map<string, AbortController>();
 
 	error = $state<string | null>(null);
@@ -64,7 +84,7 @@ export class Resource<T> {
 
 	/** True while the first (or a refreshing) request for this key is out. */
 	pending(key: string): boolean {
-		return this.#inFlight.has(key) && !this.#entries[key]?.settled;
+		return this.#inFlight[key] === true && !this.#entries[key]?.settled;
 	}
 
 	/** True once a request for this key has settled, whatever it returned. */
@@ -81,14 +101,18 @@ export class Resource<T> {
 	load(key: string): void {
 		if (!key) return;
 
-		const entry = this.#entries[key];
-		const fresh = entry?.settled && Date.now() - entry.at < this.options.ttl;
-		const cacheable = this.options.cacheEmpty !== false || entry?.value !== undefined;
+		// Every read here decides what this method does next; none of it is
+		// rendered. Wrapped in `peek` so calling `load` from an `$effect` does not
+		// subscribe that effect to the state this call is about to write.
+		const blocked = peek(() => {
+			const entry = this.#entries[key];
+			const fresh = entry?.settled && Date.now() - entry.at < this.options.ttl;
+			const cacheable = this.options.cacheEmpty !== false || entry?.value !== undefined;
+			return (fresh && cacheable) || this.#inFlight[key] === true;
+		});
+		if (blocked) return;
 
-		if (fresh && cacheable) return;
-		if (this.#inFlight.has(key)) return;
-
-		this.#inFlight.add(key);
+		this.#inFlight[key] = true;
 
 		const controller = new AbortController();
 		this.#controllers.set(key, controller);
@@ -106,7 +130,7 @@ export class Resource<T> {
 	cancel(key: string): void {
 		this.#controllers.get(key)?.abort();
 		this.#controllers.delete(key);
-		this.#inFlight.delete(key);
+		delete this.#inFlight[key];
 	}
 
 	async #run(key: string, controller: AbortController): Promise<void> {
@@ -128,7 +152,7 @@ export class Resource<T> {
 			};
 			this.error = e instanceof Error ? e.message : String(e);
 		} finally {
-			this.#inFlight.delete(key);
+			delete this.#inFlight[key];
 			this.#controllers.delete(key);
 		}
 	}

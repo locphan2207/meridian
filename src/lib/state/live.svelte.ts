@@ -98,6 +98,21 @@ const PRIME_TTL_MS = 60_000;
 class LiveFeed {
 	status = $state<FeedStatus>('idle');
 	snapshots = $state<Record<string, ApiSnapshot>>({});
+	/**
+	 * Symbols a request has come back for, whatever it came back with.
+	 *
+	 * `snapshots[sym] === undefined` cannot tell "still asking" from "asked, and
+	 * this ticker has no price" — and those want opposite treatments: a skeleton
+	 * for the first, an em dash for the second. Every watchlist row was showing
+	 * the dash for both, so a cold rail told the reader that eight names had no
+	 * price a moment before all eight prices arrived.
+	 *
+	 * `$state` rather than a plain field because this one *is* rendered — it
+	 * decides skeleton-or-dash. That is the line the module docblock draws: state
+	 * read to decide what the class does next stays plain, state the screen
+	 * reflects is reactive. Nothing here reads it for control flow.
+	 */
+	answered = $state<Record<string, true>>({});
 	/** Most recent print across all symbols — what "live" is asserted from. */
 	lastTickAt = $state<number | undefined>(undefined);
 	error = $state<string | undefined>(undefined);
@@ -184,6 +199,21 @@ class LiveFeed {
 	}
 
 	/**
+	 * No price yet, and no request has come back to say there isn't one.
+	 *
+	 * The caller draws a skeleton for this and an em dash otherwise. Note it goes
+	 * false once a request settles even if that request produced nothing: a
+	 * ticker the feed has no price for is a settled answer, and a placeholder
+	 * that shimmers forever is worse than a dash, because it never stops
+	 * promising something is coming.
+	 */
+	pending(symbol: string): boolean {
+		const sym = symbol?.toUpperCase();
+		if (!sym) return false;
+		return this.snapshots[sym] === undefined && this.answered[sym] !== true;
+	}
+
+	/**
 	 * One-shot quotes for symbols the poll doesn't cover — what search does when
 	 * a lookup turns up a name the feed isn't following.
 	 *
@@ -218,6 +248,11 @@ class LiveFeed {
 			// Released so the next keystroke can retry. The row meanwhile shows no
 			// price at all, which is the honest reading of "we don't know".
 			for (const s of wanted) this.#primedAt.delete(s);
+		} finally {
+			// Answered either way: the question came back. A name the upstream
+			// priced and a name it didn't are both settled, and a search row that
+			// shimmers indefinitely is the failure mode this flag exists to stop.
+			for (const s of wanted) this.answered[s] = true;
 		}
 	}
 
@@ -234,8 +269,13 @@ class LiveFeed {
 			return;
 		}
 
+		// Captured before the await: `track()` can extend the set mid-flight, and
+		// marking those as answered would claim a reply to a question this request
+		// never carried.
+		const asked = this.#tracked;
+
 		try {
-			const snaps = (await provider.snapshot(this.#tracked)) as ApiSnapshot[];
+			const snaps = (await provider.snapshot(asked)) as ApiSnapshot[];
 
 			// `snapshots` settles per symbol so one bad ticker can't sink a wave,
 			// which means a wholly-failed request resolves to an empty array
@@ -256,6 +296,12 @@ class LiveFeed {
 			// Values stay on screen at 45% with an "as of" stamp — the design's
 			// stale state, driven by an actual failed request.
 			feed.markStale();
+		} finally {
+			// See `prime`: a failed wave is still an answer as far as the skeleton
+			// is concerned. Rows fall back to a dash under the stale banner, which
+			// is the state that says "the feed is down" — a shimmer would say
+			// "any moment now" while nothing is coming.
+			for (const s of asked) this.answered[s] = true;
 		}
 	}
 
@@ -360,10 +406,24 @@ export function quoteOf(symbol: string): SymbolView | undefined {
 	if (record.company) view = withCompany(view, record.company);
 	if (record.extended) view = { ...view, extended: record.extended };
 
-	// Stale is a property of the price, since that is the only part whose age
-	// changes what a reader should believe. It is asserted from the feed rather
-	// than from the timestamp: a closed market is not a stale feed.
-	return { ...view, stale: feed.stale };
+	/*
+	 * `pending` is asserted from the feed, not from whether a price turned up.
+	 *
+	 * `emptyView` starts it true and only `withSnapshot` cleared it, so a symbol
+	 * whose request *failed* kept it true forever — and the quote header, which
+	 * draws a skeleton for exactly this flag, shimmered indefinitely under a
+	 * stale banner that had already announced the feed was down. A placeholder
+	 * that never resolves is the worst of the three states: it neither shows a
+	 * value nor admits there isn't one, and it never stops promising.
+	 *
+	 * `live.pending` goes false the moment a request settles, whatever it
+	 * returned, which is what the flag is documented to mean in `view.ts`.
+	 *
+	 * Stale is a property of the price, since that is the only part whose age
+	 * changes what a reader should believe. It is asserted from the feed rather
+	 * than from the timestamp: a closed market is not a stale feed.
+	 */
+	return { ...view, pending: live.pending(sym), stale: feed.stale };
 }
 
 /** `quoteOf` across a list. Order is preserved and nothing is dropped. */

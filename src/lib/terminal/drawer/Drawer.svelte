@@ -19,11 +19,19 @@
 		record: CompanyRecord;
 		checks: Check[];
 		read: Read;
+		/**
+		 * The checks are still waiting on their inputs.
+		 *
+		 * Computed on the terminal page and passed down rather than worked out
+		 * here, so the signal board and the conviction meter cannot disagree about
+		 * whether the same seven checks have loaded.
+		 */
+		boardPending: boolean;
 		/** Below 1600 the right rail collapses and its panels become tabs. */
 		railCollapsed: boolean;
 	}
 
-	let { symbol, view, record, read, railCollapsed }: Props = $props();
+	let { symbol, view, record, read, boardPending, railCollapsed }: Props = $props();
 
 	/*
 	 * Composed once here and passed to both tabs that need it.
@@ -40,17 +48,63 @@
 	function label(tab: TabId): string {
 		return TAB_LABELS[tab];
 	}
+
+	/*
+	 * The keyboard half of the tab pattern, which the roles here were promising
+	 * and not delivering.
+	 *
+	 * `role="tablist"` is a contract: it tells a screen reader this is one
+	 * control containing N tabs, and assistive tech then expects the arrow keys
+	 * to move between them and expects exactly one of them to be in the tab
+	 * order. Neither was true — every tab was separately tabbable, and the arrows
+	 * did nothing — so the roles were describing a widget the markup had not
+	 * built. Announcing "tab 3 of 5" for something that behaves like five
+	 * unrelated buttons is worse than plain buttons would have been.
+	 *
+	 * Roving tabindex is the other half: Tab enters the tablist once and leaves
+	 * it, rather than walking five stops before reaching the panel's content.
+	 */
+	let tabButtons = $state<Record<string, HTMLButtonElement | null>>({});
+
+	function onTabKeydown(event: KeyboardEvent, index: number) {
+		const last = TABS.length - 1;
+
+		const next =
+			event.key === 'ArrowRight'
+				? (index + 1) % TABS.length
+				: event.key === 'ArrowLeft'
+					? (index + last) % TABS.length
+					: event.key === 'Home'
+						? 0
+						: event.key === 'End'
+							? last
+							: -1;
+
+		if (next < 0) return;
+
+		event.preventDefault();
+		const tab = TABS[next];
+		terminal.selectTab(tab);
+		// Selection follows focus, so the newly selected tab has to take it —
+		// otherwise focus is left on a tab that is no longer the selected one.
+		tabButtons[tab]?.focus();
+	}
 </script>
 
 <div class="drawer">
-	<div class="tabbar" role="tablist">
-		{#each TABS as tab (tab)}
+	<div class="tabbar" role="tablist" aria-label="Drawer panels">
+		{#each TABS as tab, i (tab)}
 			<button
+				bind:this={tabButtons[tab]}
 				class="tab"
 				class:active={terminal.tab === tab}
+				id="drawer-tab-{tab}"
 				role="tab"
 				aria-selected={terminal.tab === tab}
+				aria-controls="drawer-panel"
+				tabindex={terminal.tab === tab ? 0 : -1}
 				onclick={() => terminal.selectTab(tab)}
+				onkeydown={(e) => onTabKeydown(e, i)}
 			>
 				{label(tab)}
 			</button>
@@ -60,13 +114,21 @@
 		<span class="hint">{TAB_HINTS[terminal.tab]}{railCollapsed ? '' : ` for ${symbol}`}</span>
 	</div>
 
-	<div class="body" role="tabpanel">
+	<div class="body" id="drawer-panel" role="tabpanel" aria-labelledby="drawer-tab-{terminal.tab}">
 		{#if terminal.tab === 'overview'}
 			<OverviewTab {symbol} {view} {record} {s} />
 		{:else if terminal.tab === 'signals'}
-			<SignalsTab {symbol} {view} {record} {s} {read} />
+			<SignalsTab {symbol} {view} {record} {s} {read} {boardPending} />
 		{:else if terminal.tab === 'sentiment'}
-			<SentimentTab {s} />
+			<!-- Three independent reads, so three flags: holding the whole tab on
+			     the slowest of them would blank two columns that had already
+			     answered. Mirrors how the right rail gates its summary rows. -->
+			<SentimentTab
+				{s}
+				companyPending={!record.settled}
+				crowdPending={!crowd.settled(symbol)}
+				tapePending={!tape.settled}
+			/>
 		{:else if terminal.tab === 'chain'}
 			<OptionChainTab {symbol} {view} />
 		{:else}

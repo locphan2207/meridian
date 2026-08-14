@@ -1,8 +1,23 @@
 <script lang="ts">
 	import { NONE } from '$lib/domain/format';
 	import type { Sentiment } from '$lib/domain/sentiment';
+	import Skeleton from '$lib/ui/Skeleton.svelte';
 
-	let { s }: { s: Sentiment } = $props();
+	interface Props {
+		s: Sentiment;
+		/**
+		 * The tape carrying the index has not answered yet.
+		 *
+		 * The dial already refuses to draw a needle without a score, and that is
+		 * right — 50 would assert neutrality, which is a reading rather than the
+		 * absence of one. But the readout beneath it printed `—` under the label
+		 * the whole time, so an empty gauge over a dash said "there is no fear and
+		 * greed index today" during the second before it arrived.
+		 */
+		pending?: boolean;
+	}
+
+	let { s, pending = false }: Props = $props();
 
 	// Semicircular gauge: r=54 sweeping 180°, so the arc length is π·r.
 	const R = 54;
@@ -26,9 +41,11 @@
 	<svg
 		viewBox="0 0 132 76"
 		role="img"
-		aria-label={score === undefined
-			? 'Fear and greed — not available'
-			: `Fear and greed ${score} — ${s.fgLabel}`}
+		aria-label={pending
+			? 'Fear and greed — loading'
+			: score === undefined
+				? 'Fear and greed — not available'
+				: `Fear and greed ${score} — ${s.fgLabel}`}
 	>
 		<path
 			d="M12 62 A{R} {R} 0 0 1 120 62"
@@ -62,8 +79,13 @@
 	</svg>
 
 	<div class="readout">
-		<span class="score" data-tone={s.fgTone}>{score ?? NONE}</span>
-		<span class="label">{s.fgLabel}</span>
+		{#if pending}
+			<Skeleton width="46px" height="24px" />
+			<span class="label"><Skeleton width="62px" height="8px" /></span>
+		{:else}
+			<span class="score" data-tone={s.fgTone}>{score ?? NONE}</span>
+			<span class="label">{s.fgLabel}</span>
+		{/if}
 	</div>
 </div>
 

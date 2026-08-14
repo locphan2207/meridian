@@ -3,6 +3,7 @@
 	import { newsFeed } from '$lib/domain/news';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
+	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	interface Props {
 		symbol: string;
@@ -15,10 +16,38 @@
 	const items = $derived(feed.items);
 	// Guard the index: switching symbols can leave it past the end of a shorter list.
 	const active = $derived(items[terminal.newsIndex] ?? items[0]);
+
+	/*
+	 * News settles on its own clock, ten minutes against the record's thirty, so
+	 * it is tracked by its own flag rather than the record's `settled`.
+	 *
+	 * Both of the states below were previously drawn the same way — as an empty
+	 * list. A reader could not tell a name whose wire had not answered yet from
+	 * one with no coverage at all, and the first of those resolves into a full
+	 * list a moment later while the second never does. `newsSettled` is what
+	 * separates them.
+	 */
+	const pending = $derived(!record.newsSettled);
+	const empty = $derived(record.newsSettled && items.length === 0);
 </script>
 
 <div class="news">
 	<div class="list">
+		{#if pending}
+			<!-- Six, because that is roughly what fills the pane at this height: the
+			     placeholder should suggest the shape of the answer, not a count. -->
+			{#each Array.from({ length: 6 }, (_, i) => i) as i (i)}
+				<div class="item placeholder">
+					<Skeleton width="38%" height="9px" />
+					<Skeleton width="92%" height="11px" />
+					<Skeleton width="64%" height="11px" />
+				</div>
+			{/each}
+		{:else if empty}
+			<!-- An absence, stated. The wire answered; it had nothing for this name. -->
+			<p class="none">No recent coverage for {symbol}.</p>
+		{/if}
+
 		{#each items as item, i (item.id)}
 			<button class="item" class:selected={item === active} onclick={() => (terminal.newsIndex = i)}>
 				<span class="meta">
@@ -118,6 +147,24 @@
 	.item.selected {
 		border-left-color: var(--accent);
 		background: var(--accent-hover);
+	}
+
+	/* Shares `.item`'s box so the list doesn't reflow when the real headlines
+	   replace it, but takes no hover — there is nothing here to click yet. */
+	.item.placeholder {
+		gap: 5px;
+	}
+
+	.item.placeholder:hover {
+		background: none;
+	}
+
+	/* An absence, stated. Reads as an answer rather than an error. */
+	.none {
+		margin: 0;
+		padding: 12px;
+		font-size: var(--text-row);
+		color: var(--ink-tertiary);
 	}
 
 	.meta {
