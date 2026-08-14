@@ -22,14 +22,11 @@ these; they never reimplement them.
 | `options.ts` | Chain generation, expected move, max pain, and ticket pricing. |
 | `screenerQuery.ts` | Universe assembly, filter predicates, sort, and the no-matches diagnosis. |
 | `search.ts` | Query parsing and grouped results for the search overlay, local and remote merged. |
-| `chart.ts` | Bar series → the toolbar's OHLC readout and the latest RSI / MACD. |
+| `chart.ts` | The last bar → the toolbar's OHLC readout. |
 | `indicators.ts` | EMA, RSI, MACD. Array maths with no geometry. |
-| `series.ts` | Deterministic OHLC bar generation, memoised by `(symbol, range)`. |
 | `sentiment.ts` | Consensus, fear/greed, crowd, positioning, social buzz. |
 | `quote.ts` | Quote-header view model and the key-statistics list. |
 | `heat.ts` | Market-map colour scale, sector grouping, headline sentence. |
-| `symbolHash.ts` | Stable per-symbol metrics for names without modelled data. |
-| `random.ts` | Seeded hash + PRNG. Everything generated derives from these. |
 | `format.ts` | Number, percentage and range formatting. |
 
 ## Results describe, they don't act
@@ -52,21 +49,37 @@ argument, and never awaits. That's what keeps it total: it renders what has
 arrived by the time a keystroke re-derives it, and renders again when more
 lands. `state/lookup.svelte.ts` does the awaiting.
 
-## Nothing is random
+## Nothing is generated
 
-`Math.random()` appears nowhere. Every generated value is seeded from a hash of
-its own key, so NVDA's 3M chart is identical on every render and across reloads.
-A market that reshuffled on each keystroke would read as broken.
+`series.ts`, `random.ts` and `symbolHash.ts` are gone, and their absence is the
+point of this directory now.
 
-Two hashes exist deliberately: `random.ts` (FNV-1a) seeds the generators, while
-`symbolHash.ts` uses a different function for screener metrics. They're separate
-so changing one can't silently shift the other.
+`series.ts` produced a **seeded random walk** rescaled to end on a hand-written
+price, and `chart.ts` computed the RSI and MACD that three of the seven checks
+turned into verdicts — so The read stated opinions derived from a pseudo-random
+number generator. `symbolHash.ts` derived a P/E, a yield, an RSI and an analyst
+consensus from a hash of the ticker string, which is what let the screener show
+those columns for sixty names at once: they cost nothing because they meant
+nothing.
 
-## Memoisation
+Real bars come from `state/bars.svelte.ts` and real fundamentals from
+`state/company.svelte.ts`. Everything here takes them as arguments.
 
-`series()` and `chart()` cache in a module-level `Map`, keyed exactly as the
-design doc specifies — `(symbol, range)`. When a real feed replaces the mock
-data, those keys become query keys and the Maps go away.
+## Everything is a pure function of its arguments
+
+Which was not true before: several modules reached into the state layer and the
+fixture behind it, so they could not be tested without it. Now `quoteView(view)`,
+`checksFor({...})`, `read(checks, view)`, `chainView(api)`, `heatGroups(overview)`
+and `toRow(row, detail)` are all pure — the components read the stores and pass
+what they got.
+
+## Memoisation moved
+
+`series()` and `chart()` cached in unbounded module-level `Map`s with no
+invalidation. That was harmless while their input was a deterministic function of
+a seed, and would be a bug now: the readout would freeze at whatever the first
+render saw. Caching belongs to the store that owns the fetch, and
+`state/bars.svelte.ts` has it with a TTL.
 
 ## Where to start reading
 
@@ -77,7 +90,16 @@ conviction meter and the signal board at once.
 
 ## Honest limits
 
-`options.ts` is a caricature of Black-Scholes — a bell curve around moneyness,
-not a real solver. It's enough to make the surface behave (smile, decay, a delta
-ramp) and it is not a pricing model. Single legs and verticals are computed
-exactly; every other combination reports `—` rather than guessing.
+`options.ts` no longer models anything: Cboe publishes the greeks and the implied
+volatility it marks each contract at, so the module only reshapes a real chain
+into the grid's mirrored layout. What survives from the old file is the ticket
+payoff maths, which was always real arithmetic applied to invented leg prices.
+
+The remaining approximation is named rather than hidden: implied vol is ranked
+against a year of *realised* vol, because no free source carries an implied-vol
+time series. That is a real, comparable statistic and a different one, so the UI
+labels it as what it is.
+
+The ticket still declines to guess. Single legs and verticals are computed
+exactly; every other combination reports `—`, because the design is explicit that
+refusing to state a number beats stating a wrong one.

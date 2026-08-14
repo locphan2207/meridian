@@ -2,7 +2,6 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Plus from 'phosphor-svelte/lib/Plus';
-	import { DB } from '$lib/data/mock/db';
 	import { quoteOf, quotesOf } from '$lib/state/live.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
 	import { selection } from '$lib/state/selection.svelte';
@@ -12,10 +11,10 @@
 	import ViewingRow from './ViewingRow.svelte';
 	import WatchlistRow from './WatchlistRow.svelte';
 
-	// Only covered names can be shown — the rail needs a price and a 52-week range.
 	// Reading through `quotesOf` is what makes these rows tick: it folds the live
-	// price over the simulated record, and touching the store here is what
-	// registers the dependency.
+	// price and the company record into one view, and touching the store here is
+	// what registers the dependency. Every listed symbol qualifies now — the rail
+	// used to be limited to names present in the fixture.
 	const rows = $derived(quotesOf(watchlist.symbols));
 
 	// Browsing an off-list name pins it provisionally above the list rather than
@@ -47,7 +46,9 @@
 	// there's nowhere to fall back to, so the row stays and the empty state
 	// below it makes the offer.
 	function ondismiss() {
-		const fallback = watchlist.symbols.find((s) => s in DB);
+		// Any listed symbol is openable, so the first on the list is the fallback —
+		// this used to search for the first one present in the fixture.
+		const [fallback] = watchlist.symbols;
 		if (fallback) onselect(fallback);
 	}
 </script>

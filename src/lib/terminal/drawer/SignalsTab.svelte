@@ -1,15 +1,25 @@
 <script lang="ts">
+	import type { SymbolView } from '$lib/data/view';
+	import { NONE, numOr, pctOr } from '$lib/domain/format';
+	import { statistics } from '$lib/domain/quote';
+	import type { Sentiment } from '$lib/domain/sentiment';
+	import type { Read } from '$lib/domain/theRead';
+	import type { CompanyRecord } from '$lib/state/company.svelte';
 	import SignalPill from '$lib/ui/SignalPill.svelte';
 	import StatGrid from './StatGrid.svelte';
-	import { statistics } from '$lib/domain/quote';
-	import { sentiment } from '$lib/domain/sentiment';
-	import { num, pct } from '$lib/domain/format';
-	import type { Read } from '$lib/domain/theRead';
 
-	let { symbol, read }: { symbol: string; read: Read } = $props();
+	interface Props {
+		symbol: string;
+		view: SymbolView | undefined;
+		record: CompanyRecord;
+		s: Sentiment;
+		read: Read;
+	}
 
-	const s = $derived(sentiment(symbol));
-	const stats = $derived(statistics(symbol));
+	let { view, record, s, read }: Props = $props();
+
+	const stats = $derived(statistics(view, record));
+	const hasTarget = $derived(s.ptAvg !== undefined);
 </script>
 
 <div class="columns">
@@ -28,29 +38,45 @@
 	</div>
 
 	<div class="col">
-		<span class="section-label">Social buzz · 14d</span>
-		<div class="buzz">
-			{#each s.buzz as bar, i (i)}
-				<span class="bar" class:recent={bar.recent} style:height="{bar.height}%"></span>
-			{/each}
-		</div>
-		<div class="buzz-legend">
-			<span>Jul 20</span>
-			<span>{s.buzzPeak}</span>
-			<span>Aug 2</span>
-		</div>
+		<!-- Hours, not days. The label used to read "14d" over a seeded random
+		     series with a fabricated "peak Jul 2x" caption. The real source pages
+		     thirty messages at a time, so an active name covers a few hours of
+		     chatter — `buzzWindow` states whatever window was actually sampled
+		     rather than asserting a fortnight. -->
+		<span class="section-label">Social buzz{s.buzzWindow ? ` · ${s.buzzWindow}` : ''}</span>
+
+		{#if s.buzz.length}
+			<div class="buzz">
+				{#each s.buzz as bar, i (i)}
+					<span class="bar" class:recent={bar.recent} style:height="{bar.height}%"></span>
+				{/each}
+			</div>
+			<div class="buzz-legend">
+				<span>oldest</span>
+				<span>{s.buzzDelta ?? ''}</span>
+				<span>now</span>
+			</div>
+		{:else}
+			<p class="none">No messages sampled for this name.</p>
+		{/if}
 
 		<span class="section-label target-label">12-month target</span>
-		<div class="scale">
-			<span class="track"></span>
-			<span class="avg" style:left="{s.avgPct}%"></span>
-			<span class="now" style:left="{s.nowPct}%"></span>
-		</div>
-		<div class="scale-legend">
-			<span>{num(s.ptLo, 0)}</span>
-			<span class="avg-text">avg {num(s.ptAvg, 0)} · {pct(s.upside, 1)} upside</span>
-			<span>{num(s.ptHi, 0)}</span>
-		</div>
+		{#if hasTarget}
+			<div class="scale">
+				<span class="track"></span>
+				{#if s.avgPct !== undefined}<span class="avg" style:left="{s.avgPct}%"></span>{/if}
+				{#if s.nowPct !== undefined}<span class="now" style:left="{s.nowPct}%"></span>{/if}
+			</div>
+			<div class="scale-legend">
+				<span>{numOr(s.ptLo, 0)}</span>
+				<span class="avg-text">
+					avg {numOr(s.ptAvg, 0)}{s.upside === undefined ? '' : ` · ${pctOr(s.upside, 1)} upside`}
+				</span>
+				<span>{numOr(s.ptHi, 0)}</span>
+			</div>
+		{:else}
+			<p class="none">No published price target.</p>
+		{/if}
 	</div>
 
 	<div class="col">
@@ -188,5 +214,12 @@
 			border-left: none;
 			border-top: 1px solid var(--ink-rule-soft);
 		}
+	}
+
+	/* An absence, stated. Reads as an answer rather than an error. */
+	.none {
+		margin: 0;
+		font-size: var(--text-row);
+		color: var(--ink-tertiary);
 	}
 </style>

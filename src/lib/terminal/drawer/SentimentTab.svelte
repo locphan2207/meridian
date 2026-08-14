@@ -1,79 +1,117 @@
 <script lang="ts">
+	import { monthDay, NONE, numOr, pctOr } from '$lib/domain/format';
+	import type { Sentiment } from '$lib/domain/sentiment';
 	import FearGreedDial from './FearGreedDial.svelte';
-	import { sentiment } from '$lib/domain/sentiment';
-	import { num, pct } from '$lib/domain/format';
 
-	let { symbol }: { symbol: string } = $props();
+	let { s }: { s: Sentiment } = $props();
 
-	const s = $derived(sentiment(symbol));
-
-	const SIM_HINT = 'Simulated — no endpoint for this figure on the current data plan.';
+	/*
+	 * All four `sim` tags that used to hang off these columns are gone.
+	 *
+	 * They were accurate: coverage went real when the recommendation endpoint
+	 * answered, and the target, crowd and positioning columns could not, because
+	 * the old vendor sold price targets and social sentiment and carried no
+	 * options data at any price. Nasdaq publishes targets and short interest,
+	 * Cboe publishes the chain, CNN the index and Stocktwits the crowd — none of
+	 * them charging.
+	 *
+	 * What replaces the tags is the distinction real data actually has: a figure
+	 * can be genuinely **absent**. A listing with no sell-side coverage has no
+	 * consensus; one with no options has no put/call; a name nobody discusses has
+	 * no crowd split. Each column says so where that happens.
+	 */
+	const covered = $derived(s.ratingCount !== undefined && s.ratingCount > 0);
+	const hasCrowd = $derived(s.bull !== undefined && s.bear !== undefined);
 </script>
 
 <div class="columns">
-	<!-- Coverage — the one column that goes real, off /stock/recommendation.
-	     Crowd and Positioning below it cannot: social sentiment is premium on
-	     this vendor and it carries no options data at all. -->
+	<!-- Coverage -->
 	<div class="col">
-		<span class="section-label">
-			Coverage
-			{#if !s.coverageReal}<span class="sim-tag" title={SIM_HINT}>sim</span>{/if}
-		</span>
-		<span class="verdict">{s.consensus}</span>
-		<span class="sub">{s.ratingCount} firms · score {s.score.toFixed(2)} / 5</span>
+		<span class="section-label">Coverage</span>
 
-		<div class="bar">
-			<span class="seg buy" style:width="{s.buyPct}%"></span>
-			<span class="seg hold" style:width="{s.holdPct}%"></span>
-			<span class="seg sell" style:width="{s.sellPct}%"></span>
-		</div>
-		<div class="counts">
-			<span class="up-text">Buy {s.buy}</span>
-			<span class="dim">Hold {s.hold}</span>
-			<span class="down-text">Sell {s.sell}</span>
-		</div>
+		{#if covered}
+			<span class="verdict">{s.consensus ?? NONE}</span>
+			<span class="sub">{s.ratingCount} firms · score {numOr(s.score)} / 5</span>
+
+			<div class="bar">
+				<span class="seg buy" style:width="{s.buyPct}%"></span>
+				<span class="seg hold" style:width="{s.holdPct}%"></span>
+				<span class="seg sell" style:width="{s.sellPct}%"></span>
+			</div>
+			<div class="counts">
+				<span class="up-text">Buy {s.buy ?? 0}</span>
+				<span class="dim">Hold {s.hold ?? 0}</span>
+				<span class="down-text">Sell {s.sell ?? 0}</span>
+			</div>
+		{:else}
+			<p class="none">No analyst coverage for this listing.</p>
+		{/if}
 
 		<div class="tile">
-			<span class="tile-label">12-month target <span class="sim-tag" title={SIM_HINT}>sim</span></span>
-			<span class="tile-value">{num(s.ptAvg, 0)}</span>
-			<span class="tile-note" data-dir={s.upside >= 0 ? 'up' : 'down'}>
-				{pct(s.upside, 1)} upside · range {num(s.ptLo, 0)}–{num(s.ptHi, 0)}
-			</span>
+			<span class="tile-label">12-month target</span>
+			<span class="tile-value">{numOr(s.ptAvg, 0)}</span>
+			{#if s.upside !== undefined}
+				<span class="tile-note" data-dir={s.upside >= 0 ? 'up' : 'down'}>
+					{pctOr(s.upside, 1)} upside · range {numOr(s.ptLo, 0)}–{numOr(s.ptHi, 0)}
+				</span>
+			{:else}
+				<span class="tile-note">No published target</span>
+			{/if}
 		</div>
 	</div>
 
-	<!-- Crowd -->
+	<!-- Crowd. The dial is a market-wide index; the split below it is this
+	     symbol's. Labelled so the two are not read as one reading. -->
 	<div class="col">
-		<span class="section-label">Crowd <span class="sim-tag" title={SIM_HINT}>sim</span></span>
+		<span class="section-label">Crowd</span>
 		<FearGreedDial {s} />
+		<span class="sub centred dim">
+			Fear &amp; greed is market-wide{s.fgAt ? ` · ${monthDay(new Date(s.fgAt).toISOString().slice(0, 10))}` : ''}
+		</span>
 
-		<div class="split">
-			<span class="bull" style:width="{s.bull}%">{s.bull}% bull</span>
-			<span class="bear" style:width="{s.bear}%">{s.bear}% bear</span>
-		</div>
-		<span class="sub centred">{s.votes} votes · buzz {s.buzzDelta} over 14d</span>
+		{#if hasCrowd}
+			<div class="split">
+				<span class="bull" style:width="{s.bull}%">{s.bull?.toFixed(0)}% bull</span>
+				<span class="bear" style:width="{s.bear}%">{s.bear?.toFixed(0)}% bear</span>
+			</div>
+			<!-- What the split is *of*. 90% bullish over nine tagged messages and
+			     over nine hundred are different claims. -->
+			<span class="sub centred">
+				{s.crowdTagged} tagged of {s.crowdSampled} sampled{s.buzzWindow ? ` · ${s.buzzWindow}` : ''}
+			</span>
+		{:else}
+			<p class="none">No tagged messages for this name.</p>
+		{/if}
 	</div>
 
 	<!-- Positioning -->
 	<div class="col">
-		<span class="section-label">Positioning <span class="sim-tag" title={SIM_HINT}>sim</span></span>
+		<span class="section-label">Positioning</span>
 
 		<div class="tile">
 			<span class="tile-label">Put / call</span>
-			<span class="tile-value" data-dir={s.pcr > 1 ? 'down' : 'up'}>{s.pcr.toFixed(2)}</span>
-			<span class="tile-note">{s.pcrNote}</span>
+			<span class="tile-value" data-dir={s.pcr === undefined ? undefined : s.pcr > 1 ? 'down' : 'up'}>
+				{numOr(s.pcr)}
+			</span>
+			<span class="tile-note">{s.pcrNote ?? 'No listed options'}</span>
 		</div>
 
 		<div class="tile">
 			<span class="tile-label">Short interest</span>
-			<span class="tile-value">{s.shortInterest}</span>
-			<span class="tile-note">{s.shortNote}</span>
+			<span class="tile-value">{s.shortInterest ?? NONE}</span>
+			<!-- Fortnightly reports, so the settlement date is the disclosure that
+			     matters: this figure is legitimately weeks behind the price. -->
+			<span class="tile-note">
+				{s.shortAsOf ? `as of ${monthDay(s.shortAsOf)}` : (s.shortNote ?? 'Not reported')}
+			</span>
 		</div>
 
 		<div class="tile">
-			<span class="tile-label">Social buzz · 14d</span>
-			<span class="tile-value up-text">{s.buzzDelta}</span>
-			<span class="tile-note">{s.buzzPeak}</span>
+			<span class="tile-label">Implied vol · 30d</span>
+			<span class="tile-value">{s.iv30 ?? NONE}</span>
+			<span class="tile-note">
+				{s.ivRank === undefined ? 'No listed options' : `${s.ivRank.toFixed(0)}% vs realised`}
+			</span>
 		</div>
 	</div>
 </div>
@@ -225,5 +263,12 @@
 			border-left: none;
 			border-top: 1px solid var(--ink-rule-soft);
 		}
+	}
+
+	/* An absence, stated. Reads as an answer rather than an error. */
+	.none {
+		margin: 0;
+		font-size: var(--text-row);
+		color: var(--ink-tertiary);
 	}
 </style>

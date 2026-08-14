@@ -9,7 +9,7 @@ Mounted once by `src/routes/(app)/+layout.svelte`.
 | --- | --- |
 | `AppFrame.svelte` | The 1660×1010 frame: radius 14, hairline outline, drop shadow, centred on the desk background. |
 | `TopBar.svelte` | 46px bar — logo, search affordance, view nav, status cluster. |
-| `StatusCluster.svelte` | Session clock, `SIMULATED DATA` chip, bell, avatar. |
+| `StatusCluster.svelte` | Session status and clock, the feed provenance chip, bell, avatar. |
 | `StaleBanner.svelte` | Down-coloured banner with a pulsing dot and Retry. Renders only when the feed drops. |
 | `BottomTabs.svelte` | Replaces the top nav below 768, with 44px targets. |
 | `search/` | The ⌘K overlay. See below. |
@@ -39,12 +39,13 @@ Two kinds of row don't run at all. A *Listing* — a name the lookup found but t
 terminal has no modelled data for — shows a real price and stops there, the same
 way an uncovered tile in the market map is drawn but not clickable. A *News* row
 off the live wire opens the publisher's page in a new tab, because the article
-body belongs to them; the simulated headlines it falls back to open the drawer
+body belongs to them, and a summary is all the wire carries
 instead. See `data/README.md` for which is showing when.
 
 ## What's an affordance, not a feature
 
-`StatusCluster`'s clock is a constant. The whole feed is simulated, so there is
+`StatusCluster`'s clock reads the real Eastern time and its session word comes
+from the tape. It used to be the constant `'Open · 15:41 ET'`, because there was
 no live time to read; it will become real when the data does.
 
 ## Responsive chrome
@@ -56,5 +57,5 @@ Three things move as width drops, all handled here:
   the watchlist as an overlay.
 - **Below 768** — the top nav disappears entirely and `BottomTabs` takes over;
   the search button and the bell go with it.
-- **Never removed** — the `SIMULATED DATA` chip. It shrinks, but disclosure
+- **Never removed** — the provenance chip. It reports delay rather than
   isn't something to drop for space.

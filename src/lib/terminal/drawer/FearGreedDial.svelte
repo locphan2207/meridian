@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { NONE } from '$lib/domain/format';
 	import type { Sentiment } from '$lib/domain/sentiment';
 
 	let { s }: { s: Sentiment } = $props();
@@ -6,13 +7,29 @@
 	// Semicircular gauge: r=54 sweeping 180°, so the arc length is π·r.
 	const R = 54;
 	const ARC = Math.PI * R;
-	const dash = $derived(`${((ARC * s.fg) / 100).toFixed(1)} ${ARC.toFixed(1)}`);
+
+	/*
+	 * The index is market-wide and may not have arrived. A dial has no honest
+	 * resting position — pointing the needle at 50 would assert neutrality, which
+	 * is a reading rather than the absence of one — so the arc and needle are
+	 * simply not drawn until there is a score.
+	 */
+	const score = $derived(s.fg);
+	const dash = $derived(
+		score === undefined ? undefined : `${((ARC * score) / 100).toFixed(1)} ${ARC.toFixed(1)}`
+	);
 	// -90° puts the needle at the left end; 1.8° per point covers the sweep.
-	const needle = $derived(`rotate(${-90 + s.fg * 1.8} 66 62)`);
+	const needle = $derived(score === undefined ? undefined : `rotate(${-90 + score * 1.8} 66 62)`);
 </script>
 
 <div class="dial">
-	<svg viewBox="0 0 132 76" role="img" aria-label="Fear and greed {s.fg} — {s.fgLabel}">
+	<svg
+		viewBox="0 0 132 76"
+		role="img"
+		aria-label={score === undefined
+			? 'Fear and greed — not available'
+			: `Fear and greed ${score} — ${s.fgLabel}`}
+	>
 		<path
 			d="M12 62 A{R} {R} 0 0 1 120 62"
 			fill="none"
@@ -20,30 +37,32 @@
 			stroke-width="8"
 			stroke-linecap="round"
 		/>
-		<path
-			d="M12 62 A{R} {R} 0 0 1 120 62"
-			fill="none"
-			stroke="currentColor"
-			stroke-width="8"
-			stroke-linecap="round"
-			stroke-dasharray={dash}
-			class="arc"
-			data-tone={s.fgTone}
-		/>
-		<line
-			x1="66"
-			y1="62"
-			x2="66"
-			y2="20"
-			stroke="var(--ink-body)"
-			stroke-width="2"
-			transform={needle}
-		/>
-		<circle cx="66" cy="62" r="3.5" fill="var(--ink-body)" />
+		{#if dash && needle}
+			<path
+				d="M12 62 A{R} {R} 0 0 1 120 62"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="8"
+				stroke-linecap="round"
+				stroke-dasharray={dash}
+				class="arc"
+				data-tone={s.fgTone}
+			/>
+			<line
+				x1="66"
+				y1="62"
+				x2="66"
+				y2="20"
+				stroke="var(--ink-body)"
+				stroke-width="2"
+				transform={needle}
+			/>
+			<circle cx="66" cy="62" r="3.5" fill="var(--ink-body)" />
+		{/if}
 	</svg>
 
 	<div class="readout">
-		<span class="score" data-tone={s.fgTone}>{s.fg}</span>
+		<span class="score" data-tone={s.fgTone}>{score ?? NONE}</span>
 		<span class="label">{s.fgLabel}</span>
 	</div>
 </div>

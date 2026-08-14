@@ -1,13 +1,55 @@
-import { DB } from '$lib/data/mock/db';
-import { company, nextEarnings } from '$lib/state/company.svelte';
-import { live, quoteOf } from '$lib/state/live.svelte';
-import { num, signed, pct as fmtPct, direction } from './format';
+import type { ApiExtended } from '$lib/data/api';
+import { peg, type SymbolView } from '$lib/data/view';
+import type { CompanyRecord } from '$lib/state/company.svelte';
+import { nextEarnings } from '$lib/state/company.svelte';
+import {
+	cap,
+	direction,
+	monthDay,
+	NONE,
+	num,
+	numOr,
+	pct as fmtPct,
+	pctOr,
+	shares,
+	signedOr,
+	volPct
+} from './format';
 
-/** A label/value pair for the stat grids, and whether the value is simulated. */
+/**
+ * The quote header and the key-statistics grid, formatted.
+ *
+ * Pure: everything comes in as arguments so this stays unit-testable and the
+ * caller owns the fetching. That matters more than it used to — this module used
+ * to reach into the state layer *and* into the simulated dataset behind it, so
+ * there was no way to test it without the fixture.
+ */
+
+/**
+ * A label/value pair for the stat grids.
+ *
+ * The `sim` flag this used to carry is gone. It marked a value as simulated with
+ * a dotted underline, which was necessary while the grid was genuinely mixed —
+ * nine rows real, three invented whatever you did. Every row has a real source
+ * now, so the flag has nothing left to mark and a mark that is never set is
+ * worse than no mark: it implies the absence of one is a claim.
+ *
+ * `note` replaces it with the disclosure that is actually true of real data —
+ * how old a figure is. Short interest is published fortnightly and can be three
+ * weeks stale, which is a fact about the number rather than a defect in it.
+ */
 export interface Stat {
 	k: string;
 	v: string;
-	sim?: boolean;
+	note?: string;
+}
+
+export interface AfterHours {
+	session: 'pre' | 'post';
+	last: string;
+	change: string;
+	changePct: string;
+	dir: 'up' | 'down';
 }
 
 export interface QuoteView {
@@ -17,74 +59,187 @@ export interface QuoteView {
 	last: string;
 	change: string;
 	changePct: string;
-	dir: 'up' | 'down';
-	afterHours: string;
-	/** The four-column stat strip beside the price. */
-	strip: { k: string; v: string }[];
+	/** Absent when no price has arrived — there is no direction to colour yet. */
+	dir?: 'up' | 'down';
+	/**
+	 * The extended-hours line, or nothing.
+	 *
+	 * Absent mid-session and absent for a name that did not trade outside hours.
+	 * The version this replaced rendered `signed(change * 0.12)` — twelve percent
+	 * of the day's move, labelled "after hours". That figure had no referent at
+	 * all; it was not a price anything traded at.
+	 */
+	afterHours?: AfterHours;
+	/** The stat strip beside the price. */
+	strip: StripCell[];
 }
 
-export function quoteView(symbol: string): QuoteView {
-	const d = quoteOf(symbol) ?? DB[symbol];
-	const change = (d.px * d.pct) / 100;
+/**
+ * A strip cell, tagged with the read it came from.
+ *
+ * The strip mixes two requests that land at different times — the price
+ * snapshot and the composed company record — and the header cannot tell "this
+ * is still loading" from "there is none" without knowing which. Tagging happens
+ * here because this is where the two are interleaved; recovering it in the
+ * component would mean matching on labels.
+ */
+export type StripCell = { k: string; v: string; from: 'snapshot' | 'company' };
 
-	// Open/High/Low/Prev were fabricated off the last price because nothing
-	// supplied them. The snapshot does, so prefer it and keep the fabrication
-	// only as the fallback for a symbol the feed hasn't answered for.
-	const l = live.get(symbol);
+export function quoteView(view: SymbolView | undefined): QuoteView {
+	const symbol = view?.symbol ?? '';
+	const c = view?.company;
 
 	return {
 		symbol,
-		name: d.name,
-		sector: d.sector,
-		last: num(d.px),
-		change: signed(change),
-		changePct: fmtPct(d.pct),
-		dir: direction(d.pct),
-		afterHours: signed(change * 0.12),
+		// The symbol is its own best label until the company record lands. It is
+		// not a placeholder for a name — it *is* the name, shorter.
+		name: view?.name ?? symbol,
+		sector: view?.sector ?? view?.industry ?? NONE,
+		last: numOr(view?.px),
+		change: signedOr(view?.change),
+		changePct: pctOr(view?.pct),
+		dir: view?.pct === undefined ? undefined : direction(view.pct),
+		afterHours: afterHoursOf(view?.extended),
 		strip: [
-			{ k: 'Open', v: num(l ? l.open : d.px - change * 0.7) },
-			{ k: 'High', v: num(l ? l.high : d.px * 1.008) },
-			{ k: 'Low', v: num(l ? l.low : d.px * 0.989) },
-			{ k: 'Prev', v: num(l ? l.prevClose : d.px - change) },
-			{ k: 'Vol', v: d.avgVol },
-			{ k: 'Mkt cap', v: d.mcap },
-			{ k: '52w', v: `${num(d.lo, 0)} – ${num(d.hi, 0)}` },
-			{ k: 'Earnings', v: d.earn }
+			// Open/high/low/prev were fabricated off the last price because nothing
+			// supplied them (`px * 1.008` for the high, and so on). The snapshot
+			// supplies all four, so the fabrications are gone rather than demoted
+			// to fallbacks: a session with no reported range shows a dash.
+			{ k: 'Open', v: numOr(view?.open), from: 'snapshot' },
+			{ k: 'High', v: numOr(view?.high), from: 'snapshot' },
+			{ k: 'Low', v: numOr(view?.low), from: 'snapshot' },
+			{ k: 'Prev', v: numOr(view?.prevClose), from: 'snapshot' },
+			// The session's own volume, where this used to show *average* volume
+			// under a label reading "Vol".
+			{ k: 'Vol', v: shares(view?.volume), from: 'snapshot' },
+			{ k: 'Mkt cap', v: cap(c?.marketCap), from: 'company' },
+			{ k: '52w', v: rangeLabel(c?.week52Low, c?.week52High), from: 'company' },
+			{ k: 'Earnings', v: c?.earnings ? monthDay(c.earnings.date) : NONE, from: 'company' }
 		]
 	};
+}
+
+function afterHoursOf(extended: ApiExtended | undefined): AfterHours | undefined {
+	if (!extended || extended.session === 'closed' || extended.px === undefined) return undefined;
+
+	return {
+		session: extended.session,
+		last: numOr(extended.px),
+		change: signedOr(extended.change),
+		changePct: pctOr(extended.pct),
+		dir: direction(extended.pct ?? extended.change ?? 0)
+	};
+}
+
+function rangeLabel(lo: number | undefined, hi: number | undefined): string {
+	if (lo === undefined || hi === undefined) return NONE;
+	return `${num(lo, 0)} – ${num(hi, 0)}`;
 }
 
 /**
  * The key-statistics grid, used by Overview and Signals.
  *
- * Read through the accessor rather than `DB`, so the rows the fundamentals
- * endpoint answers for are the fetched ones. `sim` is set per row against the
- * record that produced it, which is the only way this grid can be honest now
- * that it is genuinely mixed: nine of the twelve go real when the record lands,
- * and short interest and implied vol never do.
+ * All twelve rows have a real source now. Three of them did not before, and
+ * their absence was structural rather than pending: forward P/E needed an
+ * estimates product, and short interest and implied volatility needed endpoints
+ * the old vendor either charged for or did not carry at all. Nasdaq publishes
+ * the first two and Cboe the third, both without a key, which is what closed the
+ * gap the previous comment here described as permanent.
  */
-export function statistics(symbol: string): Stat[] {
-	const d = quoteOf(symbol) ?? DB[symbol];
-	const record = company.get(symbol);
-	const f = record.fundamentals;
-	const absent = (v: number | undefined) => v === undefined;
+export function statistics(view: SymbolView | undefined, record?: CompanyRecord): Stat[] {
+	const c = view?.company;
+	const si = c?.shortInterest;
+	const earnings = record ? nextEarnings(record) : c?.earnings;
 
 	return [
-		{ k: 'Market cap', v: d.mcap, sim: !(f?.marketCap ?? record.profile?.marketCap) },
-		{ k: 'P/E trailing', v: d.pe.toFixed(1), sim: absent(f?.peTTM) },
-		// Forward multiples are an estimates product, and estimates are premium
-		// on this vendor — so this row is simulated for every symbol today.
-		{ k: 'P/E forward', v: d.fpe.toFixed(1), sim: absent(f?.peForward) },
-		{ k: 'EPS (ttm)', v: num(d.eps), sim: absent(f?.epsTTM) },
-		{ k: 'Dividend yield', v: d.div, sim: absent(f?.dividendYield) },
-		{ k: 'Beta (5y)', v: d.beta.toFixed(2), sim: absent(f?.beta) },
-		{ k: '52-week low', v: num(d.lo), sim: absent(f?.week52Low) },
-		{ k: '52-week high', v: num(d.hi), sim: absent(f?.week52High) },
-		{ k: 'Avg volume', v: d.avgVol, sim: absent(f?.avgVolume) },
-		// No free-tier endpoint for either, and no options data on this vendor at
-		// all — these two stay simulated whatever the key.
-		{ k: 'Short interest', v: d.si, sim: true },
-		{ k: 'Implied vol', v: `${(d.iv0 * 100).toFixed(1)}%`, sim: true },
-		{ k: 'Next earnings', v: d.earn, sim: !nextEarnings(record) }
+		{ k: 'Market cap', v: cap(c?.marketCap) },
+		{ k: 'P/E trailing', v: numOr(c?.peTTM, 1) },
+		{ k: 'P/E forward', v: numOr(c?.peForward, 1) },
+		{ k: 'EPS (ttm)', v: numOr(c?.epsTTM) },
+		{ k: 'Dividend yield', v: c?.dividendYield ? `${c.dividendYield.toFixed(2)}%` : NONE },
+		{ k: 'Beta (5y)', v: numOr(c?.beta) },
+		{ k: '52-week low', v: numOr(c?.week52Low) },
+		{ k: '52-week high', v: numOr(c?.week52High) },
+		{ k: 'Avg volume', v: shares(c?.avgVolume) },
+		{
+			k: 'Short interest',
+			v: si?.percentOfShares === undefined ? NONE : `${si.percentOfShares.toFixed(2)}%`,
+			// Genuine provenance rather than a simulation warning: these reports
+			// are published fortnightly, so the figure is legitimately weeks old
+			// and a reader comparing it to today's price should know that.
+			note: si ? `as of ${monthDay(si.settlementDate)}` : undefined
+		},
+		{
+			k: 'Implied vol',
+			v: volPct(c?.volatility?.iv30),
+			note: c?.volatility?.iv30 === undefined ? undefined : '30-day, delayed'
+		},
+		{
+			k: 'Next earnings',
+			v: earnings ? monthDay(earnings.date) : NONE,
+			note: earnings?.period
+		}
 	];
 }
+
+/**
+ * The Overview tab's valuation block.
+ *
+ * PEG is the row worth explaining. It used to be `pe / (forwardPe * 0.4)`, which
+ * contains no growth term and so was not a PEG ratio — it was the P/E scaled by
+ * a constant. `peg()` in `view.ts` divides trailing P/E by forward earnings
+ * growth, and returns nothing when growth is absent or non-positive, because PEG
+ * measured against shrinking earnings reads as "cheap" and means the opposite.
+ */
+export function valuation(view: SymbolView | undefined): Stat[] {
+	const c = view?.company;
+
+	return [
+		{ k: 'P/E trailing', v: numOr(c?.peTTM, 1) },
+		{ k: 'P/E forward', v: numOr(c?.peForward, 1) },
+		{ k: 'PEG (fwd growth)', v: numOr(view ? peg(view) : undefined, 2) },
+		{ k: 'Beta (5y)', v: numOr(c?.beta) }
+	];
+}
+
+/**
+ * The Overview tab's performance block.
+ *
+ * These were `d.pct` multiplied by 1.4, 3.1, 6.4 and 8.2 — the day's move scaled
+ * by four constants, presented as trailing returns over four windows. The real
+ * record carries 5-day, 1-, 3-, 6-month and 1-year returns.
+ *
+ * Note the relabelling: the old block claimed a **YTD** figure, and there is no
+ * year-to-date return in the record. Rather than label `y1` as YTD — a different
+ * window that happens to be a similar length — the row says what it is.
+ */
+export function performance(view: SymbolView | undefined): Stat[] {
+	const r = view?.company?.returns;
+
+	return [
+		{ k: 'Today', v: pctOr(view?.pct) },
+		{ k: '5 sessions', v: pctOr(r?.d5) },
+		{ k: '1 month', v: pctOr(r?.m1) },
+		{ k: '3 months', v: pctOr(r?.m3) },
+		{ k: '6 months', v: pctOr(r?.m6) },
+		{ k: '1 year', v: pctOr(r?.y1) },
+		{
+			k: 'vs S&P (5d)',
+			v: pctOr(r?.relative5d),
+			note: r?.relative5d === undefined ? undefined : 'excess return'
+		}
+	];
+}
+
+/** Where the last price sits in its 52-week range, as a percentage for a track. */
+export function rangeMarker(view: SymbolView | undefined): number | undefined {
+	const lo = view?.company?.week52Low;
+	const hi = view?.company?.week52High;
+	if (view?.px === undefined || lo === undefined || hi === undefined || hi <= lo) return undefined;
+	// Clamped to 3–97 so the marker dot never clips off either end of its track.
+	return Math.min(97, Math.max(3, ((view.px - lo) / (hi - lo)) * 100));
+}
+
+/** Kept for the header's percentage, which wants an unsigned string. */
+export const changePctLabel = (pct: number | undefined): string =>
+	pct === undefined ? NONE : fmtPct(pct);

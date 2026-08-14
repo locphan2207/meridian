@@ -1,12 +1,21 @@
 <script lang="ts">
-	import { COVERED } from '$lib/data/mock/db';
-	import { quotesOf } from '$lib/state/live.svelte';
-	import { pct } from '$lib/domain/format';
+	import { pctOr } from '$lib/domain/format';
+	import { tape } from '$lib/state/tape.svelte';
 
-	// Ranked here rather than via `movers()` in mock/db, because the ranking has
-	// to re-sort as live prices move — reading the static DB would freeze the
-	// order at whatever the simulated moves happened to be.
-	const ranked = $derived(quotesOf(COVERED).toSorted((a, b) => b.pct - a.pct));
+	/*
+	 * The real movers, from the real universe.
+	 *
+	 * This used to rank `quotesOf(COVERED)` — the thirteen names in the fixture —
+	 * and call the result "Market movers". It was the biggest mover *of thirteen
+	 * hand-picked symbols*, which is not a fact about the market.
+	 *
+	 * The tape carries a universe snapshot of several thousand listings taken at
+	 * one moment, so the ranking is now over the market. Sector constituents are
+	 * flattened because a mover is a mover regardless of which column it sits in
+	 * on the map.
+	 */
+	const names = $derived(tape.overview?.sectors.flatMap((sector) => sector.names) ?? []);
+	const ranked = $derived(names.toSorted((a, b) => b.pct - a.pct));
 	const gainers = $derived(ranked.slice(0, 5));
 	const losers = $derived(ranked.slice(-5).reverse());
 </script>
@@ -17,20 +26,20 @@
 	<div class="cols">
 		<div class="col">
 			<span class="col-label" data-dir="up">GAINERS</span>
-			{#each gainers as quote (quote.symbol)}
+			{#each gainers as row (row.symbol)}
 				<div class="line">
-					<span>{quote.symbol}</span>
-					<span data-dir="up">{pct(quote.pct)}</span>
+					<span>{row.symbol}</span>
+					<span data-dir="up">{pctOr(row.pct)}</span>
 				</div>
 			{/each}
 		</div>
 
 		<div class="col">
 			<span class="col-label" data-dir="down">LOSERS</span>
-			{#each losers as quote (quote.symbol)}
+			{#each losers as row (row.symbol)}
 				<div class="line">
-					<span>{quote.symbol}</span>
-					<span data-dir="down">{pct(quote.pct)}</span>
+					<span>{row.symbol}</span>
+					<span data-dir="down">{pctOr(row.pct)}</span>
 				</div>
 			{/each}
 		</div>

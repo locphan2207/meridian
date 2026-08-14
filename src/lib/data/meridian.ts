@@ -1,0 +1,191 @@
+/**
+ * The provider that reads Meridian's own API.
+ *
+ * Every method here is one `fetch` against a route on this origin, and the
+ * routes do the work: reaching Cboe, Nasdaq, CNN and Stocktwits, composing
+ * their answers, and caching the result for every tab at once.
+ *
+ * ## Why the browser cannot skip the middle
+ *
+ * None of those upstreams sends CORS headers, and CNN answers `418` to any
+ * request carrying an `Origin` at all. So this is not indirection for its own
+ * sake — a `fetch` from the page to `cdn.cboe.com` fails, and no amount of
+ * client code fixes that. The server is the only place this data is reachable,
+ * which is also, conveniently, the only place a cache can be shared.
+ *
+ * ## No key, which is the whole point
+ *
+ * The provider this replaces needed one, and without it the entire terminal
+ * fell back to a simulated dataset. Every upstream behind these routes is free
+ * and unauthenticated, so the default state of the app is now real data rather
+ * than invented data. There is nothing to configure and nothing to leak.
+ *
+ * The one thing it cannot do is stream. A websocket relay is a process, not a
+ * request handler, so live prints still come from Finnhub when a key happens to
+ * be present — see `stream` at the bottom. Without one the feed polls, which is
+ * a slower feed rather than a fake one.
+ */
+
+import {
+	API,
+	isApiError,
+	type ApiBar,
+	type ApiChain,
+	type ApiCompany,
+	type ApiCrowd,
+	type ApiExtended,
+	type ApiMatch,
+	type ApiNews,
+	type ApiOverview,
+	type ApiRow,
+	type ApiSnapshot,
+	type ApiUniverseRow,
+	type BarRange
+} from './api';
+import { finnhub } from './finnhub';
+import type { Headline, MarketDataProvider, Snapshot, SymbolMatch } from './provider';
+import { streamingConfigured } from './transport';
+
+/**
+ * One `fetch`, with the two behaviours every call site depends on.
+ *
+ * **Error sentences survive.** The routes answer a failure as
+ * `{ error: "..." }` carrying the upstream's own words, and those are rendered
+ * — in the status chip's tooltip and search's footer. Flattening them to
+ * "request failed" would throw away the only part a reader can act on.
+ *
+ * **Aborts are not failures.** Search supersedes its own request on every
+ * keystroke. If those surfaced as errors the footer would flicker red while
+ * someone types, so an abort rethrows as-is and callers check for it.
+ */
+async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+	const response = await fetch(path, { signal });
+
+	if (!response.ok) {
+		// A 404 is "no such symbol", which several callers turn into `null`
+		// rather than an error. It still throws here so there is one place that
+		// decides, and `notFoundError` is how they recognise it.
+		const body = await response.json().catch(() => null);
+		const message = isApiError(body) ? body.error : `${response.status} ${response.statusText}`;
+		throw new NotOk(message, response.status);
+	}
+
+	return (await response.json()) as T;
+}
+
+/** An error that knows the status behind it, so `404` can be told from `502`. */
+export class NotOk extends Error {
+	constructor(
+		message: string,
+		readonly status: number
+	) {
+		super(message);
+		this.name = 'NotOk';
+	}
+}
+
+export const isAbort = (e: unknown): boolean =>
+	e instanceof DOMException ? e.name === 'AbortError' : (e as Error)?.name === 'AbortError';
+
+/**
+ * `null` for a 404, rethrow anything else.
+ *
+ * The distinction matters more than it looks: a symbol with no listed options
+ * and a feed that is down both leave the option chain empty, and only one of
+ * them should raise the stale banner.
+ */
+async function orNull<T>(work: Promise<T>): Promise<T | null> {
+	try {
+		return await work;
+	} catch (e) {
+		if (e instanceof NotOk && e.status === 404) return null;
+		throw e;
+	}
+}
+
+export const meridian: MarketDataProvider = {
+	name: 'meridian',
+
+	/* ---- Price ---------------------------------------------------------- */
+
+	async snapshot(symbols: string[]): Promise<Snapshot[]> {
+		if (!symbols.length) return [];
+		return await get<ApiSnapshot[]>(API.snapshots(symbols));
+	},
+
+	async extended(symbol: string, signal?: AbortSignal): Promise<ApiExtended | null> {
+		return orNull(get<ApiExtended>(API.extended(symbol), signal));
+	},
+
+	async bars(symbol: string, range: BarRange, signal?: AbortSignal): Promise<ApiBar[]> {
+		return await get<ApiBar[]>(API.bars(symbol, range), signal);
+	},
+
+	/* ---- The company ---------------------------------------------------- */
+
+	async company(symbol: string, signal?: AbortSignal): Promise<ApiCompany | null> {
+		return orNull(get<ApiCompany>(API.company(symbol), signal));
+	},
+
+	async chain(symbol: string, expiry?: string, signal?: AbortSignal): Promise<ApiChain | null> {
+		return orNull(get<ApiChain>(API.chain(symbol, expiry), signal));
+	},
+
+	async crowd(symbol: string, signal?: AbortSignal): Promise<ApiCrowd | null> {
+		return orNull(get<ApiCrowd>(API.crowd(symbol), signal));
+	},
+
+	/* ---- The market ----------------------------------------------------- */
+
+	async overview(signal?: AbortSignal): Promise<ApiOverview | null> {
+		return orNull(get<ApiOverview>(API.overview(), signal));
+	},
+
+	async universe(limit?: number, signal?: AbortSignal): Promise<ApiUniverseRow[]> {
+		return await get<ApiUniverseRow[]>(API.universe(limit), signal);
+	},
+
+	async rows(symbols: string[], signal?: AbortSignal): Promise<ApiRow[]> {
+		if (!symbols.length) return [];
+		return await get<ApiRow[]>(API.rows(symbols), signal);
+	},
+
+	/* ---- Lookup and the wire -------------------------------------------- */
+
+	async lookup(query: string, signal?: AbortSignal): Promise<SymbolMatch[]> {
+		const matches = await get<ApiMatch[]>(API.search(query), signal);
+		return matches.map((m) => ({ symbol: m.symbol, name: m.name, type: m.type }));
+	},
+
+	async headlines(signal?: AbortSignal): Promise<Headline[]> {
+		return toHeadlines(await get<ApiNews[]>(API.news(undefined, 40), signal));
+	},
+
+	async companyNews(symbol: string, signal?: AbortSignal): Promise<Headline[]> {
+		return toHeadlines(await get<ApiNews[]>(API.news(symbol, 40), signal));
+	},
+
+	/*
+	 * Live prints, when there is a key for them.
+	 *
+	 * Delegated rather than reimplemented: `finnhub.ts` is kept for this one
+	 * method and nothing else. Left `undefined` without a key so callers take
+	 * the polling path — `live.svelte.ts` checks for its absence rather than
+	 * calling and catching.
+	 */
+	stream: streamingConfigured ? finnhub.stream?.bind(finnhub) : undefined
+};
+
+/** `ApiNews` is already the shape `Headline` describes, minus the name. */
+function toHeadlines(articles: ApiNews[]): Headline[] {
+	return articles.map((a) => ({
+		id: a.id,
+		title: a.title,
+		source: a.source,
+		at: a.at,
+		url: a.url,
+		summary: a.summary,
+		related: a.related,
+		category: a.category
+	}));
+}

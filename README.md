@@ -1,24 +1,33 @@
 # Meridian
 
-A simulated equities terminal: a persistent watchlist rail plus three workspace
-views (Terminal, Market map, Screener) and a signed-out account screen. Its
-signature is **The read** — the product states an opinion in a full sentence,
-derived from seven per-symbol checks, instead of only showing numbers.
+An equities terminal: a persistent watchlist rail plus three workspace views
+(Terminal, Market map, Screener) and a signed-out account screen. Its signature
+is **The read** — the product states an opinion in a full sentence, derived from
+seven per-symbol checks, instead of only showing numbers.
 
-Some figures are simulated. What isn't: the price chart (a TradingView widget),
-and — once `VITE_FINNHUB_KEY` is set — last price and day move, the listings
-search resolves against, the news wire, and most of the terminal's drawer:
-fundamentals, analyst coverage, the next earnings date and per-symbol news.
+**Nothing on screen is simulated, and there is no API key to get.** Every figure
+comes from a public source that charges nothing and asks for no account:
 
-What stays modelled is a shorter and more specific list than it was: price
-targets, crowd sentiment, short interest, the option chain, the seven checks and
-The read. Each of those names an endpoint this vendor charges for or doesn't
-carry, rather than work left undone — [SETUP.md](SETUP.md) has the table.
+| Source | What it fills |
+| --- | --- |
+| **Cboe** delayed quotes | The option chain — every listed contract with its real bid/ask, implied volatility, greeks and open interest — plus 30-day implied vol |
+| **Nasdaq** | Fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the earnings calendar, extended-hours prints, listing search, the news wire, and a ~5,800-name universe |
+| **CNN** | The Fear & Greed index |
+| **Stocktwits** | Retail positioning and message volume |
+| **TradingView** | The price chart (an embedded widget fetching its own history) |
 
-Because the panels are now mixed, the disclosure is per field: simulated values
-carry a dotted underline, simulated blocks a `sim` tag, and the top bar's chip
-narrows to match rather than disappearing. `src/lib/data/README.md` is the full
-account of what is real in which state.
+A Finnhub key is the one optional extra, and it buys exactly one thing:
+websocket streaming, so prices tick rather than poll. Without it the feed
+refreshes every 20 seconds — a slower feed, not a fake one.
+
+## Why there is a server
+
+None of those upstreams sends CORS headers, and CNN rejects any request carrying
+an `Origin` outright. A browser cannot call them. So `src/routes/api/` is not an
+indirection added for tidiness — it is the only way this data is reachable, and
+it is also the only place a cache can be shared across every open tab. The app
+itself is still rendered entirely on the client (`ssr = false`); this is an API,
+not SSR.
 
 ## Running
 
@@ -26,21 +35,23 @@ account of what is real in which state.
 npm install
 npm run dev         # http://localhost:5173
 npm run check       # svelte-check
-npm run check:feed  # put the live endpoints on the wire (needs a key)
+npm run test        # unit tests over src/lib/domain/
+npm run check:api   # put every route and upstream on the wire
+npm run build       # node server + client bundle
 ```
 
-Runs fully simulated with no configuration. To turn on live prices, symbol
-lookup, news and the drawer's fundamentals and analyst coverage, see
-[SETUP.md](SETUP.md) — one free key, no card.
+`test` covers the pure layer — the seven checks, The read, the statistics, the
+screener query and the formatters. It needs no network and runs in about a
+second. `check:api` is the complement: it spends ~110 real upstream requests to
+assert the *shapes* every route returns, and SSR-loads every state and domain
+module, which is what catches a circular import or an init-time throw.
 
-```bash
-npm run build    # static SPA into build/
-```
+No configuration. See [SETUP.md](SETUP.md) for the optional streaming key and
+the notes on each upstream.
 
 ## Stack
 
-SvelteKit (Svelte 5 runes) + TypeScript + Vite, built as a client-only SPA via
-`adapter-static` — everything is post-auth with no SEO surface. State is runes
+SvelteKit (Svelte 5 runes) + TypeScript + Vite on `adapter-node`. State is runes
 in `.svelte.ts` modules; styling is per-component `<style>` blocks over the
 tokens in `src/styles/tokens.css`. The price chart is TradingView's embedded
 Advanced Chart widget; every other visualisation is hand-rolled SVG.
@@ -50,13 +61,119 @@ Advanced Chart widget; every other visualisation is hand-rolled SVG.
 | Path | Holds |
 | --- | --- |
 | `src/styles/tokens.css` | Every colour, type step, radius and duration. Components never hard-code these. |
-| `src/routes/(app)/` | Routes inside the 1660×1010 frame. The group's `+layout.svelte` owns the top bar and the persistent watchlist rail. |
+| `src/routes/api/` | The eleven endpoints the browser reads. Thin — parse, compose, cache. |
+| `src/routes/(app)/` | Routes inside the 1660×1010 frame. The group's `+layout.svelte` owns the top bar, the watchlist rail, and starting the feed. |
 | `src/routes/(auth)/` | The standalone 1120×700 account screen — different chrome, so a separate group. |
-| `src/lib/shell/` | App frame, top bar, watchlist rail. |
-| `src/lib/ui/` | Design-system primitives. |
+| `src/lib/server/` | Upstream adapters, the shared cache, and the composition that turns eight reads into one company record. Never imported by the client. |
+| `src/lib/data/` | The wire contract (`api.ts`), the client-side view shape (`view.ts`), the provider seam, and the provider that reads our own API. |
 | `src/lib/state/` | Shared runes state, one module per concern. |
-| `src/lib/data/` | Shared types, the provider seam and its Finnhub implementation, plus the simulated `mock/` dataset. |
-| `src/lib/domain/` | Pure TypeScript — the seven checks, The read, option math, search, formatting. Unit-testable on its own. |
+| `src/lib/domain/` | Pure TypeScript — the seven checks, The read, option reshaping, indicators, statistics, search, formatting. Unit-testable on its own. |
+| `src/lib/shell/`, `terminal/`, `map/`, `screener/`, `ui/` | Components. |
+
+## Two rules the data layer keeps
+
+**Absent means absent.** Every optional field that is missing means "we asked and
+there is none" — never zero, never a plausible substitute. A fund has no P/E, a
+name with no listed options has no implied volatility, a listing younger than a
+year has no 52-week low. Those render as an em dash.
+
+**"Loading" and "none" are different answers.** One means ask again, the other
+means stop asking. Pending reads draw a skeleton; settled-but-empty draws the
+dash. Conflating them tells a reader either to keep waiting for something that
+will never arrive, or to stop waiting for something that will.
+
+Both rules exist because the dataset this replaced broke them. It had a value for
+every field of every symbol, because for names outside a thirteen-entry fixture
+the figures were derived from a hash of the ticker string — indistinguishable on
+screen from a real P/E.
+
+## What that changed
+
+The migration removed more than a data source. Things that were wrong and are now
+right, in rough order of how much they mattered:
+
+- **The seven checks read real prices.** Three of them — trend, RSI and MACD —
+  were computed from a *seeded random walk*, and The read turned those verdicts
+  into a confident English sentence. The terminal was stating opinions derived
+  from a pseudo-random number generator.
+- **A check can now say "no data".** Every input is optional, so `ABSENT` is a
+  first-class verdict, excluded from the evidence rather than counted as neutral.
+  Conviction divides by the checks that answered, and the sentence names how many
+  did when some did not.
+- **RSI means fourteen days.** It followed the chart's range chip, so selecting
+  `1D` produced a fourteen-*bar* RSI over five-minute candles under the same
+  label. The checks read daily bars now, whatever the toolbar shows.
+- **Trend and MACD are two checks again.** Both keyed off the MACD histogram, so
+  they could never disagree — one check counted twice, inflating conviction.
+- **The option chain is real contracts.** Prices came from what the code called
+  "a caricature of Black–Scholes", with a fake volatility smile, ramped deltas
+  and seeded open interest. The put-side greeks were the call-side values times
+  0.94, 0.98 and 1.03 — an invented skew, which is one of the few things a chain
+  is read to discover.
+- **The map and screener can update at all.** Both were module-level constants
+  evaluated once at import. The map's day moves were also a *second, independent*
+  set of hand-written numbers, so TSLA could render green in the watchlist and red
+  on the map simultaneously.
+- **Any listed symbol opens.** Five separate gates keyed off a thirteen-name
+  fixture: map tiles were inert `div`s, screener rows no-oped, `/terminal/NFLX`
+  silently kept the previous symbol, search results wouldn't run, and the
+  watchlist refused real tickers.
+- **Fear & greed is market-wide.** Every symbol had its own score, which was never
+  a real quantity — CNN publishes one composite for the whole tape.
+- **PEG is a PEG ratio.** It was `P/E ÷ (forward P/E × 0.4)`, which contains no
+  growth term at all.
+- **After hours is a real print.** It was 12% of the day's move.
+- **Market movers rank the market.** They ranked the same thirteen names.
+- **The skeletons and error panels do something.** `Skeleton.svelte` and
+  `ErrorPanel.svelte` matched the design spec and were dead code, because nothing
+  was ever genuinely loading or failing.
+
+## Disclosure
+
+The design handoff asks for a simulated-data disclosure "until real data is
+wired". It is wired, so the top bar's chip no longer says `SIMULATED DATA` — it
+reports **provenance** instead: `DELAYED PX` while polling, `LIVE PX` on a
+stream, `FEED ERROR` when a refresh fails. Hovering names the sources.
+
+Per-field marks moved the same way. The dotted underline that meant "this figure
+is simulated" now means "this figure is real but not current" — a short-interest
+report is published fortnightly and carries its settlement date; implied vol is
+delayed. The `sim` pill that marked a whole block is gone rather than unused: a
+mark that can never be set still makes a claim by existing.
+
+## Known gaps, all deliberate
+
+- **Social buzz is hours, not days.** The design draws fourteen bars of daily
+  chatter. Stocktwits pages thirty messages at a time, so an actively discussed
+  name burns through that in a few hours and a fortnight of history would cost
+  hundreds of requests. The series is hourly and the panel labels the window it
+  actually sampled rather than asserting one it did not.
+- **The crowd is a sample, and says so.** It is the bull/bear split of the third
+  or so of recent messages whose authors tagged one — not a survey. The panel
+  reports `tagged of sampled`, because 90% bullish over nine messages and over
+  nine hundred are different claims.
+- **"IV rank" is ranked against realised vol.** No free source carries an
+  implied-vol time series, so implied vol is placed inside a year of *realised*
+  vol. That is a real, comparable statistic and a different one, so it is labelled
+  as what it is rather than borrowing the usual name.
+- **Intraday bars are aggregated, not exchange bars.** The `1D` feed is a
+  one-minute price line with no volume, so its OHLC is reduced from real prints
+  rather than reported. `ApiBar.volume` is absent there rather than zero.
+- **Screener columns hydrate per page.** P/E, yield, RSI, IV and consensus are
+  five upstream reads *each*, so they load for the ~40 rows on screen rather than
+  for 5,800 names. Sorting by one of those columns therefore orders only the rows
+  that have it, and the sentence above the table says so — "Sorted by P/E across
+  the 40 that have one loaded" — because rows without a value sort to the bottom
+  and a truncated ranking otherwise looks like a complete one.
+- **Search matches headline titles, not body text.** The design specifies
+  "headline substring or tag prefix", so that is what `domain/search.ts` does.
+- **Drawing tools are presentational.** The design specifies the row and marks the
+  first icon active, but no behaviour.
+- **No auth.** Submitting the account form routes to the terminal; the design
+  states there is no live brokerage connection.
+- **TradingView attribution is missing.** Their embed terms ask for a
+  `tradingview-widget-copyright` block and this implementation drops it. Worth
+  confirming against current terms before this goes anywhere public.
 
 ## Design source of truth
 
@@ -64,47 +181,3 @@ Advanced Chart widget; every other visualisation is hand-rolled SVG.
 and reference screenshots. Fidelity is high — colours, type, spacing and
 interactions are final. Where a screenshot and the spec disagree, the prototype
 HTML wins. `support.js` is the prototype's own runtime and is not ported.
-
-## Status
-
-All views are built: Terminal (quote, The read, chart, five drawer tabs, right
-rail), Market map, Screener and the account screen, plus the search overlay, the
-watchlist's Viewing row, the responsive breakpoints and the empty / no-matches /
-stale / error states.
-
-Known gaps, all deliberate:
-
-- **Search matches headline titles, not body text.** README §5 specifies
-  "headline substring or tag prefix", so that's what `domain/search.ts` does.
-  One consequence: against the *simulated* headlines the Try group's own
-  `guidance` example returns nothing — the word appears in snippets and article
-  bodies, never in a title. Widening the predicate to `snippet` is a one-line
-  change and makes the example land. With a key set, the live wire is searched
-  instead and the example lands or not depending on the day's news.
-- **Search finds more than the terminal can open.** Lookup reaches every US
-  listing; the terminal is built from `mock/db.ts` and opens 13 names. Search
-  says so — those rows are grouped under *Listings*, priced, and not clickable,
-  the same rule the map and screener apply. This gap is now smaller than it
-  reads: the fundamentals, profile and ratings endpoints are per-symbol and
-  free, so most of the terminal *could* be built for any listing. The option
-  chain and the seven checks still couldn't, so opening it up is a routing and
-  gating decision rather than a data one, and is left to be made deliberately.
-- **Drawing tools are presentational.** The design specifies the row and marks
-  the first icon active, but no behaviour.
-- **No auth.** Submitting the account form routes to the terminal; the design
-  states there is no live brokerage connection.
-- **Loading skeletons are unused.** `Skeleton.svelte` and `ErrorPanel.svelte`
-  exist and match the spec, but nothing blocks a render: a symbol whose live
-  price hasn't arrived shows its simulated one, and search shows the local
-  universe while the lookup is still out. The failure mode that does exist is a
-  dropped feed, and the design already specified that one — `StaleBanner` plus
-  the 45% dim.
-- **The provider seam is `data/provider.ts`.** Vendor-neutral: snapshots,
-  trades, listing lookup, headlines, company profile, fundamentals, ratings and
-  earnings. `finnhub.ts` is the one implementation and nothing above that file
-  names a vendor. It also carries the tier note — which endpoints this vendor
-  won't sell on the free tier, and therefore which fields can never stop being
-  simulated without changing plan or vendor.
-- **The universe is 60 names, not 61.** `DESIGN.md` says 61 in prose, but `MAP`
-  holds 60 and the design's own screener screenshot says "60 names". Counts are
-  derived from the data rather than hard-coded.

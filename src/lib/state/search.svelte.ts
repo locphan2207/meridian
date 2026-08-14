@@ -1,5 +1,6 @@
 import { DEFAULT_RECENTS, RECENTS_KEPT, searchModel, type SearchResult } from '$lib/domain/search';
 import { lookup } from './lookup.svelte';
+import { screener } from './screener.svelte';
 
 /**
  * The search overlay: whether it's open, what's typed, and where the keyboard
@@ -19,13 +20,21 @@ class SearchState {
 	recents = $state<string[]>([...DEFAULT_RECENTS]);
 
 	model = $derived(
-		searchModel(this.q, this.recents, {
-			symbols: lookup.symbols,
-			query: lookup.resolved,
-			headlines: lookup.headlines,
-			loading: lookup.loading,
-			available: lookup.available
-		})
+		searchModel(
+			this.q,
+			this.recents,
+			{
+				symbols: lookup.symbols,
+				query: lookup.resolved,
+				headlines: lookup.headlines,
+				loading: lookup.loading,
+				available: lookup.available
+			},
+			// The same rows the map and screener reduce, so a ticker found here is
+			// the same row with the same price as the one found there. A pure read:
+			// the universe is loaded by the shell and the screener page.
+			screener.all
+		)
 	);
 	count = $derived(this.model.count);
 

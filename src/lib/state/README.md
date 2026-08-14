@@ -43,7 +43,7 @@ need to reassign with a spread.
 | `screener.svelte.ts` | Filters and sort. Rows and the no-matches diagnosis are `$derived`. |
 | `search.svelte.ts` | Overlay open/closed, the query, the keyboard cursor, and recents. |
 | `lookup.svelte.ts` | Search's remote half: listing lookup and the news wire, debounced and cached. |
-| `live.svelte.ts` | Live prices overlaid on the simulated records, and feed status. |
+| `live.svelte.ts` | The price feed, the tracked symbol set, `quoteOf`, and feed status. |
 | `company.svelte.ts` | The drawer's record: fundamentals, analyst coverage, earnings date, per-symbol news. |
 | `ticket.svelte.ts` | Option legs, max four. |
 | `auth.svelte.ts` | Account-form fields. |
@@ -87,7 +87,7 @@ and an in-flight set are what let `load()` be called from an `$effect` that
 reruns on every render without putting anything on the wire.
 
 Its failures are quiet by design. A drawer that couldn't reach the fundamentals
-endpoint falls back to the simulated record and reads as it always did — a
+endpoint leaves those fields absent, and the grid renders dashes rather than a
 narrower fact than "the feed is down", and not worth dimming the terminal for.
 
 What it does *not* do is make anything downstream asynchronous. It settles into

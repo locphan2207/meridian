@@ -1,14 +1,23 @@
 <script lang="ts">
+	import Skeleton from '$lib/ui/Skeleton.svelte';
+
 	export interface Stat {
 		k: string;
 		v: string;
 		/**
-		 * This figure is simulated while its neighbours are not. Marks the value
-		 * rather than the block, because after the fundamentals endpoints went in
-		 * these grids became genuinely mixed — nine real rows and three that no
-		 * free-tier endpoint answers for.
+		 * Provenance for figures that are real but not current.
+		 *
+		 * This replaced a `sim` flag that marked a value as simulated with a dotted
+		 * underline. That mark was necessary while these grids were genuinely mixed
+		 * — nine real rows beside three no endpoint would answer for — and it is
+		 * meaningless now that every row has a real source: a mark that is never
+		 * set implies its absence is a claim.
+		 *
+		 * What is still worth disclosing is age. Short interest is published
+		 * fortnightly and can be three weeks old; implied vol is delayed. Those are
+		 * facts about the number rather than defects in it, so the note says which.
 		 */
-		sim?: boolean;
+		note?: string;
 	}
 
 	interface Props {
@@ -16,11 +25,20 @@
 		stats: Stat[];
 		/** Two label/value pairs per row, as in the design's key-statistics block. */
 		columns?: number;
+		/**
+		 * The read these values come from has not settled yet.
+		 *
+		 * Every figure in every one of these grids is drawn from the company
+		 * record, so while that request is out the whole column is unknown — and
+		 * an em dash is the wrong way to say so. The dash means "we asked and
+		 * there is none", which is a settled answer; printing it during a load
+		 * tells a reader to stop waiting for a number that is about to arrive.
+		 * The labels stay, because those are known either way.
+		 */
+		pending?: boolean;
 	}
 
-	let { title, stats, columns = 2 }: Props = $props();
-
-	const SIM_HINT = 'Simulated — no endpoint for this figure on the current data plan.';
+	let { title, stats, columns = 2, pending = false }: Props = $props();
 </script>
 
 <div class="block">
@@ -30,9 +48,13 @@
 	<div class="grid" data-columns={columns}>
 		{#each stats as stat (stat.k)}
 			<span class="k">{stat.k}</span>
-			<span class="v" data-sim={stat.sim || undefined} title={stat.sim ? SIM_HINT : undefined}>
-				{stat.v}
-			</span>
+			{#if pending}
+				<span class="v loading"><Skeleton width="48px" height="10px" /></span>
+			{:else}
+				<span class="v" data-noted={stat.note ? true : undefined} title={stat.note}>
+					{stat.v}
+				</span>
+			{/if}
 		{/each}
 	</div>
 </div>
@@ -83,10 +105,20 @@
 		color: var(--ink-value);
 	}
 
-	/* Quiet enough to ignore while reading the column, legible once looked for —
-	   the same intent as the top bar's disclosure chip, at field scale. */
-	.v[data-sim] {
-		color: var(--ink-tertiary);
+	/* The skeleton is a block, so it needs pushing to the right edge the digits
+	   it stands in for would have sat against. */
+	.v.loading {
+		display: flex;
+		justify-content: flex-end;
+		align-items: center;
+	}
+
+	/* A figure that is real but not current — a fortnightly short-interest report,
+	   a delayed implied vol. Quiet enough to ignore while reading the column,
+	   legible once looked for. The treatment is inherited from the simulated-value
+	   mark this replaced, because the reading is the same: trust it, with a
+	   caveat you can hover for. */
+	.v[data-noted] {
 		text-decoration: underline dotted rgb(var(--ink) / 0.3);
 		text-underline-offset: 3px;
 		cursor: help;

@@ -106,8 +106,15 @@ export async function snapshots(symbols: string[]): Promise<Snapshot[]> {
 
 export type Bar = nasdaq.Bar;
 
-/** Calendar days to request for each range the toolbar offers. */
+/**
+ * Calendar days to request for each range the toolbar offers.
+ *
+ * Days rather than bars, because the endpoint takes a date window: weekends and
+ * holidays are simply absent from it, so a year of bars means asking for 400
+ * days and receiving about 252.
+ */
 const RANGE_DAYS: Record<string, number> = {
+	'5D': 12,
 	'1M': 45,
 	'3M': 120,
 	'6M': 220,
@@ -115,8 +122,18 @@ const RANGE_DAYS: Record<string, number> = {
 	'5Y': 1900
 };
 
+/**
+ * Bars for a range, oldest first.
+ *
+ * `1D` is served by a different upstream than everything else — the daily
+ * historical endpoint has no notion of today-so-far — so it forks here rather
+ * than at the route. See `nasdaq.intraday` for what that costs: aggregated
+ * OHLC, and no volume.
+ */
 export async function bars(symbol: string, range: string): Promise<Bar[]> {
-	return nasdaq.bars(symbol.toUpperCase(), RANGE_DAYS[range] ?? RANGE_DAYS['3M']);
+	const sym = symbol.toUpperCase();
+	if (range === '1D') return nasdaq.intraday(sym);
+	return nasdaq.bars(sym, RANGE_DAYS[range] ?? RANGE_DAYS['3M']);
 }
 
 /* ---- The earnings index ------------------------------------------------- */

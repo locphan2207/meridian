@@ -1,9 +1,48 @@
 <script lang="ts">
-	import { quoteView } from '$lib/domain/quote';
+	import type { QuoteView } from '$lib/domain/quote';
+	import type { SymbolView } from '$lib/data/view';
+	import Skeleton from '$lib/ui/Skeleton.svelte';
 
-	let { symbol }: { symbol: string } = $props();
+	interface Props {
+		symbol: string;
+		view: SymbolView | undefined;
+		quote: QuoteView;
+		/**
+		 * The company record has not settled.
+		 *
+		 * Separate from the view's own `pending`, because the strip is fed by two
+		 * requests that land at different times: the snapshot brings the session
+		 * range, the company record brings market cap, the 52-week range and the
+		 * earnings date. Each cell says which it wants (`StripCell.from`) so a
+		 * settled half is never held back by an unsettled one.
+		 */
+		companyPending?: boolean;
+	}
 
-	const q = $derived(quoteView(symbol));
+	// Formatted upstream by the page rather than derived here, so the header has
+	// no opinion about where its numbers come from and stays testable as markup.
+	let { view, quote: q, companyPending = false }: Props = $props();
+
+	/*
+	 * The after-hours line only exists when there is an after-hours print.
+	 *
+	 * It used to render unconditionally, showing `signed(change * 0.12)` — twelve
+	 * percent of the day's move. That was not a price anything traded at; it was a
+	 * constant times another number, displayed in the position where a reader
+	 * expects a real last sale. Mid-session, and for any name that did not trade
+	 * outside hours, the correct thing to draw is nothing.
+	 */
+	const after = $derived(q.afterHours);
+
+	/*
+	 * This flag was computed here and never referenced — the header printed a
+	 * dash for a price that had not arrived, which reads as "this symbol has no
+	 * last sale" rather than "wait a moment". Wired to the skeletons below now.
+	 */
+	const pending = $derived(view?.pending === true && view?.px === undefined);
+
+	const cellPending = (from: 'snapshot' | 'company'): boolean =>
+		from === 'company' ? companyPending : pending;
 </script>
 
 <header class="quote">
@@ -15,9 +54,19 @@
 		</div>
 
 		<div class="price-line">
-			<span class="last">{q.last}</span>
-			<span class="change" data-dir={q.dir}>{q.change} ({q.changePct})</span>
-			<span class="after-hours">After hours {q.afterHours}</span>
+			{#if pending}
+				<Skeleton width="128px" height="30px" radius="3px" />
+				<Skeleton width="104px" height="13px" />
+			{:else}
+				<span class="last">{q.last}</span>
+				<span class="change" data-dir={q.dir}>{q.change} ({q.changePct})</span>
+			{/if}
+			{#if after}
+				<span class="after-hours" data-dir={after.dir}>
+					{after.session === 'pre' ? 'Pre-market' : 'After hours'}
+					{after.last} ({after.changePct})
+				</span>
+			{/if}
 		</div>
 	</div>
 
@@ -25,7 +74,11 @@
 		{#each q.strip as stat (stat.k)}
 			<div class="stat">
 				<span class="k">{stat.k}</span>
-				<span class="v">{stat.v}</span>
+				{#if cellPending(stat.from)}
+					<Skeleton width="42px" height="10px" />
+				{:else}
+					<span class="v">{stat.v}</span>
+				{/if}
 			</div>
 		{/each}
 	</div>

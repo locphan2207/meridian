@@ -6,10 +6,37 @@
 	import NoMatches from '$lib/screener/NoMatches.svelte';
 	import { screener } from '$lib/state/screener.svelte';
 	import { selection } from '$lib/state/selection.svelte';
+	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
+	import Skeleton from '$lib/ui/Skeleton.svelte';
 
-	const sentence = $derived(
-		`${screener.count} ${screener.count === 1 ? 'name matches' : 'names match'} your filters.`
-	);
+	/*
+	 * Fetching happens here, in an effect, and reading happens in the deriveds
+	 * below. `load` pulls the universe once and then hydrates the per-symbol
+	 * columns for the rows currently at the top of the result set, so changing a
+	 * filter fetches detail for whatever the filter surfaced.
+	 */
+	$effect(() => {
+		screener.load();
+	});
+
+	/*
+	 * The second clause only appears when the active sort is over a column that
+	 * hydrates per row and some rows are still without a value — see
+	 * `screener.partialSort`. It is the difference between "these are the
+	 * cheapest names that match" and "these are the cheapest of the forty we
+	 * have a P/E for", which the table cannot show on its own: rows with no
+	 * value sort to the bottom and a truncated ranking looks like a whole one.
+	 */
+	const sentence = $derived.by(() => {
+		if (screener.loading && !screener.count) return 'Reading the tape…';
+
+		const matched = `${screener.count} ${screener.count === 1 ? 'name matches' : 'names match'} your filters.`;
+		const partial = screener.partialSort;
+
+		return partial
+			? `${matched} Sorted by ${partial.label} across the ${partial.loaded} that have one loaded.`
+			: matched;
+	});
 
 	// Cross-view rule: picking a name here sets the symbol *and* returns to
 	// the terminal.
@@ -27,14 +54,25 @@
 
 <FilterBar />
 
-{#if screener.count === 0}
+{#if screener.error && !screener.count}
+	<ErrorPanel title="The universe is unavailable" detail={screener.error} onretry={() => screener.load(true)} />
+{:else if screener.loading && !screener.count}
+	<!-- Skeleton rows, per the design's loading state. Nothing was ever loading
+	     when the universe was a module-level constant. -->
+	<div class="loading">
+		{#each Array(12) as _, i (i)}
+			<Skeleton height="34px" />
+		{/each}
+	</div>
+{:else if screener.count === 0}
 	<NoMatches />
 {:else}
 	<ScreenerTable {onopen} />
 {/if}
 
 <div class="footnote">
-	Click a column head to sort · click a row to load it in the terminal · + adds to the watchlist
+	Click a column head to sort · click a row to load it in the terminal · + adds to the watchlist ·
+	P/E, yield, RSI, IV and consensus load for the rows on screen
 </div>
 
 <style>
@@ -59,5 +97,12 @@
 		border-top: 1px solid var(--ink-rule-soft);
 		font-size: 10.5px;
 		color: var(--ink-caption-dim);
+	}
+
+	.loading {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		padding: 0 16px;
 	}
 </style>

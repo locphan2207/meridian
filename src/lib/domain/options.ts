@@ -1,15 +1,34 @@
-import { DB } from '$lib/data/mock/db';
-import { clamp, num } from './format';
-import { hash, rng } from './random';
+import type { ApiChain, ApiChainRow } from '$lib/data/api';
+import { NONE, num, numOr, volPct } from './format';
 
-export const EXPIRIES = [
-	{ label: 'Aug 07', dte: 5 },
-	{ label: 'Aug 14', dte: 12 },
-	{ label: 'Aug 21', dte: 19 },
-	{ label: 'Sep 18', dte: 47 },
-	{ label: 'Oct 16', dte: 75 },
-	{ label: "Jan 15 '27", dte: 166 }
-] as const;
+/**
+ * The option chain, as the grid and the ticket read it.
+ *
+ * ## What this file used to be
+ *
+ * Everything below the ticket section was a simulation, and an elaborate one.
+ * `EXPIRIES` was six hard-coded date labels that never advanced. Strikes were
+ * spaced by a rule of thumb around a fixture price. Implied volatility was a
+ * fake smile, `iv0 * (1 + |moneyness| * 2.2)`. Prices came from what the code
+ * itself called "a caricature of Black–Scholes". Delta was a linear ramp, the
+ * other greeks were closed-form approximations of nothing in particular, and
+ * volume and open interest were a seeded RNG with a liquidity taper. The whole
+ * surface was then cached per `(symbol, expiry)` in an unbounded map, so it
+ * never moved again.
+ *
+ * None of that survives. Cboe publishes the chain its own quote pages are built
+ * from — every listed contract, with the bid, ask, implied volatility, greeks
+ * and open interest it marks them at — free and without a key. So nothing here
+ * is solved or modelled: this module only *reshapes* a real chain into the
+ * mirrored layout the grid draws.
+ *
+ * ## What survives, and why
+ *
+ * The ticket section below. That was always real mathematics — a vertical's max
+ * gain genuinely is the width minus the debit — it was simply being applied to
+ * invented leg prices. Given real ones it is correct as written, which is why it
+ * is untouched.
+ */
 
 export type OptionType = 'C' | 'P';
 export type Side = 'B' | 'S';
@@ -21,33 +40,56 @@ export interface Leg {
 	price: number;
 }
 
+/**
+ * One strike, both sides.
+ *
+ * Every price and greek is optional, and that is a property of real chains
+ * rather than defensiveness: a strike far from the money has no two-sided
+ * market, and Cboe reports an implied volatility of zero where it could not
+ * solve one — which is not a volatility, so it arrives as absent.
+ */
 export interface ChainRow {
 	K: number;
-	iv: number;
-	cbid: number;
-	cask: number;
-	pbid: number;
-	pask: number;
-	cdelta: number;
-	pdelta: number;
-	gamma: number;
-	vega: number;
-	theta: number;
+	cbid?: number;
+	cask?: number;
+	pbid?: number;
+	pask?: number;
+	/** Per leg. The put side is never derived from the call side — see `api.ts`. */
+	civ?: number;
+	piv?: number;
+	cdelta?: number;
+	pdelta?: number;
+	cgamma?: number;
+	pgamma?: number;
+	cvega?: number;
+	pvega?: number;
+	ctheta?: number;
+	ptheta?: number;
 	cvol: number;
 	pvol: number;
 	coi: number;
 	poi: number;
 }
 
+export interface ExpiryChip {
+	/** `YYYY-MM-DD` — what selecting this chip stores and re-requests. */
+	date: string;
+	/** `Aug 21`, for the chip face. */
+	label: string;
+	dte: number;
+}
+
 export interface ChainData {
 	rows: ChainRow[];
+	/** The largest open interest on screen, for scaling the OI bars. */
 	maxOI: number;
 	/** Spot. */
 	S: number;
 	step: number;
 	dte: number;
+	expiry: string;
+	expiries: ExpiryChip[];
 	iv: string;
-	ivRank: string;
 	/** Expected move: S × IV × √T. */
 	em: string;
 	emPct: string;
@@ -59,108 +101,107 @@ export interface ChainData {
 	spotIndex: number;
 }
 
-/** Strike spacing widens with the underlying, as real chains do. */
-function strikeStep(spot: number): number {
-	return spot > 500 ? 10 : spot > 250 ? 5 : spot > 100 ? 2.5 : 1;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** `2026-08-21` -> `Aug 21`. Split rather than parsed, to avoid a UTC day shift. */
+function chipLabel(date: string): string {
+	const [, m, d] = date.split('-').map(Number);
+	if (!m || !d) return date;
+	return `${MONTHS[m - 1]} ${String(d).padStart(2, '0')}`;
+}
+
+/**
+ * The gap between adjacent listed strikes.
+ *
+ * Measured from the chain rather than guessed from the spot price, which is what
+ * the old `strikeStep` did. Real chains list at intervals the exchange chose,
+ * and they are not a function of price alone — weeklies on a liquid name are
+ * often finer than the rule of thumb predicted. The minimum observed gap is the
+ * honest answer, and it is only used to decide decimal places.
+ */
+function stepOf(rows: ChainRow[]): number {
+	if (rows.length < 2) return 1;
+	let min = Infinity;
+	for (let i = 1; i < rows.length; i++) {
+		const gap = rows[i].K - rows[i - 1].K;
+		if (gap > 0) min = Math.min(min, gap);
+	}
+	return Number.isFinite(min) ? min : 1;
 }
 
 /** Strikes print with the precision their spacing implies. */
 export function strikeLabel(K: number, step: number): string {
-	return num(K, step < 1 ? 0 : step === 2.5 ? 1 : 0);
+	return num(K, step < 1 ? 2 : step < 2.5 ? 1 : step === 2.5 ? 1 : 0);
 }
 
-const cache = new Map<string, ChainData>();
+const toRow = (r: ApiChainRow): ChainRow => ({
+	K: r.strike,
+	cbid: r.callBid,
+	cask: r.callAsk,
+	pbid: r.putBid,
+	pask: r.putAsk,
+	civ: r.callIv,
+	piv: r.putIv,
+	cdelta: r.callDelta,
+	pdelta: r.putDelta,
+	cgamma: r.callGamma,
+	pgamma: r.putGamma,
+	cvega: r.callVega,
+	pvega: r.putVega,
+	ctheta: r.callTheta,
+	ptheta: r.putTheta,
+	cvol: r.callVolume,
+	pvol: r.putVolume,
+	coi: r.callOI,
+	poi: r.putOI
+});
 
-export function chain(symbol: string, expiryLabel: string): ChainData {
-	const key = `${symbol}|${expiryLabel}`;
-	const hit = cache.get(key);
-	if (hit) return hit;
+/**
+ * Reshape a fetched chain for the grid.
+ *
+ * `undefined` in, `undefined` out. The caller distinguishes three states that
+ * used to be one: still loading, no listed options for this name, and a chain in
+ * hand. The simulated version could only ever be the third.
+ */
+export function chainView(api: ApiChain | undefined): ChainData | undefined {
+	if (!api) return undefined;
 
-	const d = DB[symbol];
-	const S = d.px;
-	const expiry = EXPIRIES.find((e) => e.label === expiryLabel) ?? EXPIRIES[2];
-	const T = expiry.dte / 365;
-	const r = rng(hash(symbol + expiryLabel));
-	const step = strikeStep(S);
-	const atm = Math.round(S / step) * step;
+	const rows = api.rows.map(toRow);
+	const step = stepOf(rows);
+	const maxOI = rows.reduce((max, r) => Math.max(max, r.coi, r.poi), 0);
 
-	const rows: ChainRow[] = [];
-	for (let i = -5; i <= 5; i++) {
-		const K = atm + i * step;
-		// Moneyness, then a lognormal-ish sigma and a bell curve around it.
-		// This is a caricature of Black-Scholes, not the real thing — enough to
-		// make the surface behave (smile, decay, delta ramp) without a solver.
-		const m = (S - K) / S;
-		const iv = d.iv0 * (1 + Math.abs(m) * 2.2) + (m < 0 ? 0.012 : 0.024);
-		const sigma = Math.max(0.02, iv * Math.sqrt(T));
-		const bell = Math.exp(-Math.pow(m / sigma, 2) / 2);
-		const timeValue = S * sigma * 0.4 * Math.max(0.04, bell);
-
-		const callPrice = Math.max(S - K, 0) + timeValue;
-		const putPrice = Math.max(K - S, 0) + timeValue;
-		const spread = Math.max(0.02, callPrice * 0.012 + 0.03);
-		// Liquidity thins as you move away from the money.
-		const near = Math.max(0.12, 1 - Math.abs(i) / 6);
-
-		rows.push({
-			K,
-			iv,
-			cbid: Math.max(0.01, callPrice - spread),
-			cask: callPrice + spread,
-			pbid: Math.max(0.01, putPrice - spread),
-			pask: putPrice + spread,
-			cdelta: clamp(0.5 + (m / sigma) * 0.42, 0.015, 0.985),
-			pdelta: clamp(0.5 + (m / sigma) * 0.42, 0.015, 0.985) - 1,
-			gamma: ((0.4 * bell) / (S * sigma)) * 10,
-			vega: S * 0.01 * bell * Math.sqrt(T) * 1.6,
-			theta: -(timeValue / Math.max(3, expiry.dte)) * 1.15,
-			cvol: Math.round((900 + r() * 5200) * near),
-			pvol: Math.round((700 + r() * 4400) * near),
-			coi: Math.round((3800 + r() * 26000) * near),
-			poi: Math.round((3200 + r() * 23000) * near)
-		});
+	// The dashed rule sits after the last strike at or below spot. `-1` when spot
+	// is below every listed strike, which the grid reads as "before the first row".
+	let spotIndex = -1;
+	for (let i = 0; i < rows.length; i++) {
+		if (rows[i].K <= api.spot) spotIndex = i;
 	}
 
-	const maxOI = Math.max(...rows.map((x) => Math.max(x.coi, x.poi)));
+	const em = api.expectedMove;
 
-	// Max pain: the strike where total payout to option holders is smallest.
-	const maxPain = rows
-		.map((x) => ({
-			K: x.K,
-			pay: rows.reduce(
-				(sum, y) => sum + Math.max(x.K - y.K, 0) * y.coi + Math.max(y.K - x.K, 0) * y.poi,
-				0
-			)
-		}))
-		.sort((a, b) => a.pay - b.pay)[0].K;
-
-	const em = S * d.iv0 * Math.sqrt(T);
-	const pcr = rows.reduce((s, x) => s + x.poi, 0) / rows.reduce((s, x) => s + x.coi, 0);
-
-	let spotIndex = -1;
-	rows.forEach((row, i) => {
-		if (row.K <= S) spotIndex = i;
-	});
-
-	const data: ChainData = {
+	return {
 		rows,
 		maxOI,
-		S,
+		S: api.spot,
 		step,
-		dte: expiry.dte,
-		spotIndex,
-		iv: `${(d.iv0 * 100).toFixed(1)}%`,
-		ivRank: `${d.ivr}%`,
-		em: `±${num(em)}`,
-		emPct: `±${((em / S) * 100).toFixed(1)}%`,
-		emLo: num(S - em),
-		emHi: num(S + em),
-		pcr: pcr.toFixed(2),
-		maxPain: strikeLabel(maxPain, step)
+		dte: api.dte,
+		expiry: api.expiry,
+		expiries: api.expiries.map((e) => ({
+			date: e.date,
+			label: chipLabel(e.date),
+			dte: e.dte
+		})),
+		// At-the-money for this expiry where there is one, else the underlying's
+		// 30-day figure — a different quantity, so it is only a fallback.
+		iv: volPct(api.atmIv ?? api.iv30),
+		em: em === undefined ? NONE : num(em),
+		emPct: em === undefined || !api.spot ? NONE : `${((em / api.spot) * 100).toFixed(1)}%`,
+		emLo: em === undefined ? NONE : num(api.spot - em),
+		emHi: em === undefined ? NONE : num(api.spot + em),
+		pcr: numOr(api.putCallOI),
+		maxPain: api.maxPain === undefined ? NONE : num(api.maxPain, 0),
+		spotIndex
 	};
-
-	cache.set(key, data);
-	return data;
 }
 
 /* -------------------------------------------------------------------------

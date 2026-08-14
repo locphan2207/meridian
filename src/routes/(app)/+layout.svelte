@@ -13,16 +13,45 @@
 	import { viewport } from '$lib/state/viewport.svelte';
 	import { feed } from '$lib/state/feed.svelte';
 	import { live } from '$lib/state/live.svelte';
+	import { tape } from '$lib/state/tape.svelte';
+	import { universe } from '$lib/state/universe.svelte';
+	import { watchlist } from '$lib/state/watchlist.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
 	// The feed belongs to the app shell, not to any view: the rail shows prices
 	// on every route, so a per-page subscription would tear the socket down and
 	// rebuild it on each navigation. Starting here means one connection for the
-	// session. No-ops when no key is configured.
+	// session.
+	//
+	// Deliberately reads nothing reactive. An earlier version passed
+	// `watchlist.symbols` here, which made the rail's membership a dependency of
+	// this effect — so adding one symbol tore the feed down and rebuilt it. The
+	// tracked set is grown by the `track` effect below instead.
 	$effect(() => {
 		void live.start();
 		return () => live.stop();
+	});
+
+	// The tape — sectors, breadth, session status, fear & greed — is one reading
+	// for the whole market, wanted by the top bar on every route and by the map
+	// on one. Started here so it is polled once rather than per consumer.
+	$effect(() => {
+		tape.start();
+		return () => tape.stop();
+	});
+
+	// The universe backs the map, the screener, search and the rail's add-symbol
+	// suggestions, so the shell loads it rather than whichever view happens to be
+	// open. Idempotent and TTL-gated.
+	$effect(() => {
+		universe.load();
+	});
+
+	// The rail's membership changes as symbols are added and removed, and those
+	// symbols need prices. `track` only ever adds, so this is cheap to rerun.
+	$effect(() => {
+		live.track(watchlist.symbols);
 	});
 
 	// Keying the transition on the route id is what makes a *view change*

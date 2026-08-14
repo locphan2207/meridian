@@ -1,19 +1,20 @@
 <script lang="ts">
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import X from 'phosphor-svelte/lib/X';
-	import type { Quote } from '$lib/data/types';
-	import { direction, num, pct, rangePosition } from '$lib/domain/format';
+	import type { SymbolView } from '$lib/data/view';
+	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
+	import { rangeMarker } from '$lib/domain/quote';
 
 	interface Props {
-		quote: Quote;
+		quote: SymbolView;
 		onkeep: (symbol: string) => void;
 		ondismiss: () => void;
 	}
 
 	let { quote, onkeep, ondismiss }: Props = $props();
 
-	const dir = $derived(direction(quote.pct));
-	const dayPos = $derived(rangePosition(quote.px, quote.lo, quote.hi));
+	const dir = $derived(quote.pct === undefined ? undefined : direction(quote.pct));
+	const dayPos = $derived(rangeMarker(quote));
 </script>
 
 <!--
@@ -34,14 +35,16 @@
 		<div class="grid">
 			<span class="ident">
 				<span class="symbol">{quote.symbol}</span>
-				<span class="name">{quote.name}</span>
+				<span class="name">{quote.name ?? ''}</span>
 			</span>
-			<span class="last">{num(quote.px)}</span>
-			<span class="pct" data-dir={dir}>{pct(quote.pct)}</span>
+			<span class="last">{numOr(quote.px)}</span>
+			<span class="pct" data-dir={dir}>{pctOr(quote.pct)}</span>
 		</div>
 
 		<span class="track">
-			<span class="marker" data-dir={dir} style:left="{dayPos}%"></span>
+			{#if dayPos !== undefined}
+				<span class="marker" data-dir={dir} style:left="{dayPos}%"></span>
+			{/if}
 		</span>
 	</div>
 

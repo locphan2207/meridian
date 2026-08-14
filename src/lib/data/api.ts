@@ -116,6 +116,10 @@ export type BarRange = (typeof BAR_RANGES)[number];
  * One bar. `date` is `YYYY-MM-DD` for daily bars and an ISO instant for
  * intraday, which is why it is a string rather than a number: the caller
  * displays it, and the two ranges want different precision.
+ *
+ * `volume` is optional because the intraday feed is a price line — it carries
+ * no per-bar volume at all. Writing a zero there would be indistinguishable
+ * from a genuinely untraded minute, so an intraday bar simply has none.
  */
 export interface ApiBar {
 	date: string;
@@ -123,7 +127,7 @@ export interface ApiBar {
 	high: number;
 	low: number;
 	close: number;
-	volume: number;
+	volume?: number;
 }
 
 /* ---- The company record ------------------------------------------------- */
@@ -280,16 +284,34 @@ export interface ApiCompany {
  */
 export interface ApiChainRow {
 	strike: number;
-	iv?: number;
+
 	callBid?: number;
 	callAsk?: number;
 	putBid?: number;
 	putAsk?: number;
+
+	/*
+	 * Greeks and implied vol are carried **per leg**, not per strike.
+	 *
+	 * Gamma and vega are equal for a call and a put at the same strike by
+	 * put-call parity, so collapsing them looks harmless — but theta is not, and
+	 * implied vol is routinely not: skew is precisely the difference between the
+	 * two, and it is one of the things a chain is read for. An earlier version of
+	 * this shape carried one set and the grid rendered the put side as
+	 * `theta * 0.94` and `iv * 1.03`, which invented a skew rather than reporting
+	 * one. The upstream publishes both sides; this carries both sides.
+	 */
+	callIv?: number;
+	putIv?: number;
 	callDelta?: number;
 	putDelta?: number;
-	gamma?: number;
-	vega?: number;
-	theta?: number;
+	callGamma?: number;
+	putGamma?: number;
+	callVega?: number;
+	putVega?: number;
+	callTheta?: number;
+	putTheta?: number;
+
 	callVolume: number;
 	putVolume: number;
 	callOI: number;
@@ -404,7 +426,8 @@ export interface ApiUniverseRow {
 	marketCap: number;
 	sector: string;
 	industry: string;
-	volume: number;
+	/** Absent for a name the screener feed reported no volume for — not zero. */
+	volume?: number;
 }
 
 /**
@@ -470,20 +493,40 @@ export interface ApiNews {
  */
 export interface ApiCrowd {
 	symbol: string;
-	/** Percent of tagged messages marked bullish. */
-	bullish: number;
-	/** Percent marked bearish. `bullish + bearish` is 100 when any are tagged. */
-	bearish: number;
+	/**
+	 * Percent of tagged messages marked bullish, and its complement.
+	 *
+	 * Both absent when `tagged` is 0 — a name nobody has tagged has no split,
+	 * and 50/50 would be a fabrication that reads as genuine ambivalence.
+	 */
+	bullish?: number;
+	bearish?: number;
 	/** How many of the sampled messages carried a sentiment tag. */
 	tagged: number;
 	/** How many messages were sampled. */
 	messages: number;
 	/** People following the symbol on the platform. A slow-moving audience size. */
 	watchers?: number;
-	/** Message counts per day, oldest first — the buzz series. */
+	/**
+	 * Message counts per hour, oldest first — the buzz series.
+	 *
+	 * Hours, not days, and that is a limit of the source rather than a choice.
+	 * The stream pages 30 messages at a time and an active name burns through
+	 * that in a few hours, so the days of history the panel was designed around
+	 * would cost hundreds of requests to reconstruct. What is cheap and real is
+	 * the last several hours at hourly resolution, so that is what this is, and
+	 * `spanHours` exists so the panel can label itself with the window it
+	 * actually got instead of a fixed claim about fourteen days.
+	 *
+	 * A zero count inside the window is a real observation — the sample is
+	 * complete over its own span — but the series never extends past the oldest
+	 * message sampled, because absence of data is not absence of chatter.
+	 */
 	buzz: { date: string; count: number }[];
-	/** Latest day's count against the series mean, in percent. */
+	/** The most recent bucket against the mean of the rest, in percent. */
 	buzzDelta?: number;
+	/** Hours between the oldest and newest message sampled. */
+	spanHours?: number;
 	at: number;
 }
 

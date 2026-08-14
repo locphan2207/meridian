@@ -1,15 +1,27 @@
 <script lang="ts">
-	import { RANGES } from '$lib/domain/series';
+	import { BAR_RANGES } from '$lib/data/api';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import type { ChartReadout } from '$lib/domain/chart';
+	import { NONE } from '$lib/domain/format';
 
 	interface Props {
-		geometry: ChartReadout;
+		/** Absent while the bars for this range are still in flight. */
+		geometry: ChartReadout | undefined;
 		changePct: string;
-		dir: 'up' | 'down';
+		dir?: 'up' | 'down';
 	}
 
 	let { geometry, changePct, dir }: Props = $props();
+
+	// The range chips used to come from `domain/series.ts`, which generated the
+	// bars as well as naming the ranges. The generator is gone; the range list is
+	// part of the wire contract now, because the server has to answer for each.
+	const RANGES = BAR_RANGES;
+
+	// A dash rather than a stale number while bars are loading. The readout is
+	// four figures with no label of their own, so showing the previous symbol's
+	// would be indistinguishable from showing this one's.
+	const readout = $derived(geometry ?? { o: NONE, h: NONE, l: NONE, c: NONE });
 
 	// The design's drawing-tool row and indicator chips lived here while the
 	// chart was hand-rolled SVG and neither could do anything. TradingView owns
@@ -35,10 +47,10 @@
 	<div class="spacer"></div>
 
 	<div class="ohlc">
-		<span>O {geometry.o}</span>
-		<span>H {geometry.h}</span>
-		<span>L {geometry.l}</span>
-		<span>C {geometry.c}</span>
+		<span>O {readout.o}</span>
+		<span>H {readout.h}</span>
+		<span>L {readout.l}</span>
+		<span>C {readout.c}</span>
 		<span data-dir={dir}>{changePct}</span>
 	</div>
 </div>

@@ -21,22 +21,24 @@
 	{/if}
 {/snippet}
 
-{#if tile.covered}
-	<button
-		class="tile covered"
-		style:flex-grow={Math.max(tile.share, 0.05)}
-		style:background={fill}
-		onclick={() => onopen(tile.sym)}
-		title="{tile.sym} · {pct(tile.pct)} — open in terminal"
-	>
-		{@render body()}
-	</button>
-{:else}
-	<!-- Not covered by the terminal, so not clickable and no hairline. -->
-	<div class="tile" style:flex-grow={Math.max(tile.share, 0.05)} style:background={fill}>
-		{@render body()}
-	</div>
-{/if}
+<!--
+	Every tile opens now.
+
+	This used to fork on `tile.covered` — whether the symbol appeared in the
+	thirteen-name fixture — so five sixths of the map rendered as inert `div`s
+	with no hairline. That was never a product decision; it was the shape of a
+	fixture showing through. Any listed symbol is fetched the same way, so the
+	distinction has nothing left to express.
+-->
+<button
+	class="tile covered"
+	style:flex-grow={Math.max(tile.share, 0.05)}
+	style:background={fill}
+	onclick={() => onopen(tile.sym)}
+	title="{tile.name || tile.sym} · {pct(tile.pct)} — open in terminal"
+>
+	{@render body()}
+</button>
 
 <style>
 	.tile {

@@ -1,54 +1,96 @@
 <script lang="ts">
-	import { num, pct } from '$lib/domain/format';
+	import { NONE, numOr, pctOr } from '$lib/domain/format';
 	import type { Sentiment } from '$lib/domain/sentiment';
+	import Skeleton from '$lib/ui/Skeleton.svelte';
 
-	let { s }: { s: Sentiment } = $props();
+	interface Props {
+		s: Sentiment;
+		/**
+		 * The company record is still out.
+		 *
+		 * Load-bearing here in a way it is not in a stat grid: the fallback below
+		 * is a *sentence* — "No analyst coverage for this listing." — and an
+		 * un-arrived record is indistinguishable from an uncovered one in `s`.
+		 * Without this the panel spent the whole load asserting something false
+		 * about names that turn out to have thirty analysts on them.
+		 */
+		pending?: boolean;
+	}
 
-	const SIM_HINT = 'Simulated — no endpoint for this figure on the current data plan.';
+	let { s, pending = false }: Props = $props();
+
+	/*
+	 * Both `sim` tags that used to live here are gone.
+	 *
+	 * One sat on the ratings bar, set whenever the recommendation counts had not
+	 * been fetched; the other sat permanently on the 12-month target, because
+	 * price targets were a premium endpoint on the old vendor and so were invented
+	 * for every symbol on every tier. Nasdaq publishes both without a key.
+	 *
+	 * What replaces them is the distinction that is actually true of real data:
+	 * a name can have **no analyst coverage at all**, which is ordinary for an
+	 * ETF or a recent listing. That is an absence to state, not a simulation to
+	 * apologise for.
+	 */
+	const covered = $derived(s.ratingCount !== undefined && s.ratingCount > 0);
+	const hasTarget = $derived(s.ptAvg !== undefined);
 </script>
 
 <div class="block">
 	<span class="section-label">
-		Analyst ratings · {s.ratingCount} firms
-		{#if !s.coverageReal}<span class="sim-tag" title={SIM_HINT}>sim</span>{/if}
+		Analyst ratings{covered && !pending ? ` · ${s.ratingCount} firms` : ''}
 	</span>
 
-	<div class="verdict-line">
-		<span class="verdict">{s.consensus}</span>
-		<span class="score">score {s.score.toFixed(2)} / 5</span>
-	</div>
+	{#if pending}
+		<div class="verdict-line"><Skeleton width="86px" height="20px" /></div>
+		<Skeleton width="100%" height="6px" radius="3px" variant="bar" />
+		<Skeleton width="132px" height="10px" />
+	{:else if covered}
+		<div class="verdict-line">
+			<span class="verdict">{s.consensus ?? NONE}</span>
+			<span class="score">score {numOr(s.score)} / 5</span>
+		</div>
 
-	<div class="bar">
-		<span class="seg buy" style:width="{s.buyPct}%"></span>
-		<span class="seg hold" style:width="{s.holdPct}%"></span>
-		<span class="seg sell" style:width="{s.sellPct}%"></span>
-	</div>
+		<div class="bar">
+			<span class="seg buy" style:width="{s.buyPct}%"></span>
+			<span class="seg hold" style:width="{s.holdPct}%"></span>
+			<span class="seg sell" style:width="{s.sellPct}%"></span>
+		</div>
 
-	<div class="counts">
-		<span class="buy-text">Buy {s.buy}</span>
-		<span class="hold-text">Hold {s.hold}</span>
-		<span class="sell-text">Sell {s.sell}</span>
-	</div>
+		<div class="counts">
+			<span class="buy-text">Buy {s.buy ?? 0}</span>
+			<span class="hold-text">Hold {s.hold ?? 0}</span>
+			<span class="sell-text">Sell {s.sell ?? 0}</span>
+		</div>
+	{:else}
+		<!-- Not a failure and not a placeholder: plenty of listings are simply not
+		     covered by sell-side analysts. Saying so is the whole answer. -->
+		<p class="none">No analyst coverage for this listing.</p>
+	{/if}
 
-	<!-- Always simulated: price targets are `/stock/price-target`, which is
-	     premium on this vendor. The ratings bar above it may well be real, so
-	     the mark has to sit on this block rather than the panel. -->
-	<span class="section-label target-label">
-		12-month target
-		<span class="sim-tag" title={SIM_HINT}>sim</span>
-	</span>
+	<span class="section-label target-label">12-month target</span>
 
-	<div class="scale">
-		<span class="track"></span>
-		<span class="avg" style:left="{s.avgPct}%"></span>
-		<span class="now" style:left="{s.nowPct}%"></span>
-	</div>
+	{#if pending}
+		<Skeleton width="100%" height="18px" radius="3px" />
+		<Skeleton width="118px" height="10px" />
+	{:else if hasTarget}
+		<div class="scale">
+			<span class="track"></span>
+			{#if s.avgPct !== undefined}<span class="avg" style:left="{s.avgPct}%"></span>{/if}
+			{#if s.nowPct !== undefined}<span class="now" style:left="{s.nowPct}%"></span>{/if}
+		</div>
 
-	<div class="scale-legend">
-		<span>{num(s.ptLo, 0)}</span>
-		<span class="avg-text">avg {num(s.ptAvg, 0)} · {pct(s.upside, 1)} upside</span>
-		<span>{num(s.ptHi, 0)}</span>
-	</div>
+		<div class="scale-legend">
+			<span>{numOr(s.ptLo, 0)}</span>
+			<span class="avg-text">
+				avg {numOr(s.ptAvg, 0)}
+				{#if s.upside !== undefined} · {pctOr(s.upside, 1)} upside{/if}
+			</span>
+			<span>{numOr(s.ptHi, 0)}</span>
+		</div>
+	{:else}
+		<p class="none">No published price target.</p>
+	{/if}
 </div>
 
 <style>
@@ -166,6 +208,14 @@
 	}
 
 	.avg-text {
+		color: var(--ink-tertiary);
+	}
+
+	/* An absence, stated. Same weight as a value so it reads as an answer rather
+	   than an error. */
+	.none {
+		margin: 0;
+		font-size: var(--text-row);
 		color: var(--ink-tertiary);
 	}
 </style>

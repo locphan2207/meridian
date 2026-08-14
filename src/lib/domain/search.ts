@@ -14,14 +14,10 @@
  * time a keystroke re-derives it, and renders again when more lands.
  */
 
-import { DB } from '$lib/data/mock/db';
-import { NEWS } from '$lib/data/mock/newsData';
-import { SECTORS, UNIVERSE } from '$lib/data/mock/universe';
 import type { Headline, SymbolMatch } from '$lib/data/provider';
 import { live } from '$lib/state/live.svelte';
 import { ago, num } from './format';
-import { EXPIRIES } from './options';
-import { SCREENER_UNIVERSE, type ScreenerName } from './screenerQuery';
+import { toRow, type ScreenerName } from './screenerQuery';
 
 export type ResultKind = 'symbol' | 'listing' | 'action' | 'option' | 'sector' | 'news' | 'hint';
 
@@ -32,7 +28,7 @@ export type SearchAction =
 	| { to: 'screener' }
 	| { to: 'movers' }
 	| { to: 'sector'; sector: string }
-	| { to: 'option'; symbol: string; expiry: string }
+	| { to: 'option'; symbol: string; expiry?: string }
 	| { to: 'news'; symbol: string; index: number }
 	| { to: 'article'; url: string };
 
@@ -98,12 +94,19 @@ const SYMBOL_LIMIT = 6;
 const LISTING_LIMIT = 6;
 const NEWS_LIMIT = 4;
 
-const UNIVERSE_SYMBOLS = new Set(SCREENER_UNIVERSE.map((row) => row.sym));
-
+/**
+ * The local universe search matches against, passed in rather than imported.
+ *
+ * It used to be a module-level constant built from a sixty-name fixture, so this
+ * whole module was implicitly coupled to it and could not be tested without it.
+ * The universe is a live snapshot of thousands of listings now, so it arrives as
+ * an argument and search re-derives when it refreshes.
+ */
 export function searchModel(
 	query: string,
 	recents: readonly string[],
-	remote: RemoteData
+	remote: RemoteData,
+	rows: readonly ScreenerName[] = []
 ): SearchModel {
 	const q = query.trim();
 	const ql = q.toLowerCase();
@@ -122,40 +125,40 @@ export function searchModel(
 		// which is also what ↵ runs by default.
 		add('Option', 'Opens the chain and stages the leg', optionResults(ql));
 
-		// The universe splits by coverage rather than by match quality. A name
-		// the terminal can't open is still worth showing — the price is real —
-		// but it belongs under a heading that says so, not mixed in with rows
-		// that ↵ will open.
-		const universe = universeRows(ql);
-		const covered = universe.filter((row) => row.covered).slice(0, SYMBOL_LIMIT);
-		const uncovered = universe.filter((row) => !row.covered);
+		/*
+		 * The split is no longer by coverage.
+		 *
+		 * It used to be: names inside the fixture went under *Symbols* and ran on
+		 * ↵, everything else went under *Listings* with a real price and no
+		 * action. That was the fixture showing through — every listed symbol has
+		 * real data and opens now.
+		 *
+		 * What the two headings mean instead is where the row came from. *Symbols*
+		 * is the universe snapshot the map and screener share, ranked by size, so
+		 * it is what someone typing a large-cap ticker wants. *Listings* is what
+		 * the remote lookup turned up beyond it — the long tail. Both open.
+		 */
+		const universe = universeRows(rows, ql);
+		const local = universe.slice(0, SYMBOL_LIMIT);
+		const seen = new Set(local.map((row) => row.sym));
 
 		add(
 			'Symbols',
-			covered.length === 1 ? 'One match' : `${covered.length} matches`,
-			covered.map(symbolResult)
+			local.length === 1 ? 'One match' : `${local.length} matches`,
+			local.map(symbolResult)
 		);
 
-		add(
-			'Listings',
-			remote.available ? 'Live quote only — nothing to open' : 'No terminal data for these',
-			[
-				...uncovered.map(symbolResult),
-				...listingResults(currentListings(ql, remote))
-			].slice(0, LISTING_LIMIT)
-		);
+		add('Listings', 'Every other US listing — ↵ opens it', [
+			...universe.slice(SYMBOL_LIMIT).map(symbolResult),
+			...listingResults(currentListings(ql, remote).filter((hit) => !seen.has(hit.symbol)))
+		].slice(0, LISTING_LIMIT));
 
-		add('Sectors', 'Loads the screener filtered', sectorResults(ql));
+		add('Sectors', 'Loads the screener filtered', sectorResults(rows, ql));
 
-		// The wire replaces the simulated headlines rather than joining them:
-		// one list of real articles and one of invented ones, interleaved under
-		// a single heading, is the exact confusion the disclosure chip exists to
-		// prevent.
-		if (remote.headlines.length) {
-			add('News', 'Live wire — opens the article', wireResults(ql, remote.headlines));
-		} else {
-			add('News', 'Headline text match', newsResults(ql));
-		}
+		// One list, always the wire. There used to be a second branch reading a
+		// hand-written set when no key was configured — no key is needed now, so
+		// the fallback would only ever hide a real result behind an invented one.
+		add('News', 'Live wire — opens the article', wireResults(ql, remote.headlines));
 	}
 
 	const flat = groups.flatMap((g) => g.items);
@@ -164,17 +167,23 @@ export function searchModel(
 		flat,
 		count: flat.length,
 		empty: flat.length === 0 && q !== '' && !remote.loading,
-		note: coverageNote(remote.available)
+		note: coverageNote(rows.length)
 	};
 }
 
-/** Counts come from the data — see the universe note in the root README. */
-function coverageNote(remoteAvailable: boolean): string {
-	const base = `Coverage is ${SCREENER_UNIVERSE.length} large caps across ${SECTORS.length} sectors`;
-	return remoteAvailable
-		? `${base}, and the feed resolves any US listing beyond them. ` +
-				'Try a ticker, a company name, a sector, or a word from a headline.'
-		: `${base}. Try a ticker, a sector name, or a word from a headline.`;
+/**
+ * The footer note.
+ *
+ * It used to state a coverage gap — so many large caps modelled, everything else
+ * lookup-only — because that gap was the most important thing to tell someone
+ * typing. There is no gap now: every listing resolves and every result opens, so
+ * the note says what search understands instead of what it cannot reach.
+ */
+function coverageNote(universeSize: number): string {
+	const scope = universeSize
+		? `${universeSize.toLocaleString('en-US')} names on the tape, plus any US listing beyond them`
+		: 'every US listing';
+	return `Searching ${scope}. Try a ticker, a company name, a sector, or a word from a headline.`;
 }
 
 /* -------------------------------------------------------------------------
@@ -182,10 +191,19 @@ function coverageNote(remoteAvailable: boolean): string {
  * ---------------------------------------------------------------------- */
 
 function recentResults(recents: readonly string[]): SearchResult[] {
-	return recents
-		.map((symbol) => SCREENER_UNIVERSE.find((row) => row.sym === symbol))
-		.filter((row) => row !== undefined)
-		.map(symbolResult);
+	// Built from the symbol alone. Looking each one up in the universe — which is
+	// what this did — meant a recently opened name dropped off the list whenever
+	// it fell outside the snapshot's window.
+	return recents.map((symbol) => ({
+		key: `s:${symbol}`,
+		kind: 'symbol' as const,
+		lead: symbol,
+		sub: live.get(symbol) ? '' : 'Recently opened',
+		meta: '',
+		value: priceLabel(symbol),
+		change: live.get(symbol)?.pct,
+		action: { to: 'symbol' as const, symbol }
+	}));
 }
 
 function jumpTo(): SearchResult[] {
@@ -194,7 +212,7 @@ function jumpTo(): SearchResult[] {
 			key: 'j:map',
 			kind: 'action',
 			lead: 'Market map',
-			sub: `All ${SCREENER_UNIVERSE.length} names by sector`,
+			sub: 'The whole tape by sector',
 			meta: 'View',
 			action: { to: 'map' }
 		},
@@ -253,33 +271,47 @@ function optionResults(ql: string): SearchResult[] {
 	if (!match) return [];
 
 	const [, ticker, strike, side] = match;
-	const hit = SCREENER_UNIVERSE.find((row) => row.sym.toLowerCase() === ticker);
-	// Only a fully modelled name has a chain to open.
-	if (!hit || !(hit.sym in DB)) return [];
+	// Any listing can be asked for a chain; whether it has one is the chain
+	// tab's answer to give, not a reason to withhold the shorthand.
+	const sym = ticker.toUpperCase();
 
 	const put = (side ?? 'c').startsWith('p');
 	const K = parseFloat(strike);
 
-	return EXPIRIES.slice(0, 3).map((expiry) => ({
-		key: `o:${expiry.label}`,
-		kind: 'option' as const,
-		lead: `${hit.sym} ${expiry.label} ${K} ${put ? 'put' : 'call'}`,
-		sub: `${expiry.dte} days to expiry`,
-		meta: put ? 'Put' : 'Call',
-		action: { to: 'option' as const, symbol: hit.sym, expiry: expiry.label }
-	}));
+	/*
+	 * One result, at the nearest expiry — not a row per expiry.
+	 *
+	 * This used to list three, taken from a frozen array of six date labels that
+	 * never advanced. Real expiries are per-symbol and change weekly, and search
+	 * is synchronous: it re-derives from whatever has settled and cannot await a
+	 * chain to find out which dates exist. So the shorthand resolves to the
+	 * strike and side, opens the tab, and lets the chain name its own expiries —
+	 * `expiry` is left undefined, which the store reads as "the nearest".
+	 */
+	return [
+		{
+			key: `o:${sym}:${K}:${put ? 'p' : 'c'}`,
+			kind: 'option' as const,
+			lead: `${sym} ${K} ${put ? 'put' : 'call'}`,
+			sub: 'Opens the option chain at the nearest expiry',
+			meta: put ? 'Put' : 'Call',
+			action: { to: 'option' as const, symbol: sym }
+		}
+	];
 }
 
-function universeRows(ql: string): ScreenerName[] {
-	return SCREENER_UNIVERSE.filter(
-		(row) => row.sym.toLowerCase().startsWith(ql) || row.name.toLowerCase().startsWith(ql)
-	).toSorted((a, b) => {
+function universeRows(rows: readonly ScreenerName[], ql: string): ScreenerName[] {
+	return rows
+		.filter(
+			(row) => row.sym.toLowerCase().startsWith(ql) || row.name.toLowerCase().startsWith(ql)
+		)
+		.toSorted((a, b) => {
 		// An exact ticker always leads; otherwise the biggest name wins.
-		const aExact = a.sym.toLowerCase() === ql;
-		const bExact = b.sym.toLowerCase() === ql;
-		if (aExact !== bExact) return aExact ? -1 : 1;
-		return b.cap - a.cap;
-	});
+			const aExact = a.sym.toLowerCase() === ql;
+			const bExact = b.sym.toLowerCase() === ql;
+			if (aExact !== bExact) return aExact ? -1 : 1;
+			return b.cap - a.cap;
+		});
 }
 
 /**
@@ -287,34 +319,33 @@ function universeRows(ql: string): ScreenerName[] {
  * quotes before the rows render. Exported rather than recomputed there so the
  * two can't disagree about what "matches" means.
  */
-export function universeMatches(ql: string): string[] {
-	const rows = universeRows(ql.trim().toLowerCase());
-	return [
-		...rows.filter((r) => r.covered).slice(0, SYMBOL_LIMIT),
-		...rows.filter((r) => !r.covered).slice(0, LISTING_LIMIT)
-	].map((row) => row.sym);
+export function universeMatches(rows: readonly ScreenerName[], ql: string): string[] {
+	return universeRows(rows, ql.trim().toLowerCase())
+		.slice(0, SYMBOL_LIMIT + LISTING_LIMIT)
+		.map((row) => row.sym);
+}
+
+/** A live quote if one has arrived, else the universe snapshot's own price. */
+function priceLabel(symbol: string, fallback?: number): string {
+	const px = live.get(symbol)?.px ?? fallback;
+	return px === undefined ? '' : num(px);
 }
 
 function symbolResult(row: ScreenerName): SearchResult {
-	// Price precedence: a real quote, then the modelled record, then the coarse
-	// daily move the universe tuple carries. Reading `DB` first — as this did —
-	// is a value that will never tick.
+	// A live quote first, then the price from the universe snapshot. There is no
+	// third fallback any more — the fixture that used to sit between them held a
+	// price that could never tick.
 	const l = live.get(row.sym);
-	const modelled = DB[row.sym];
-	const px = l?.px ?? modelled?.px ?? row.px;
-	const pct = l?.pct ?? modelled?.pct ?? row.pct;
 
 	return {
 		key: `s:${row.sym}`,
-		kind: row.covered ? 'symbol' : 'listing',
+		kind: 'symbol',
 		lead: row.sym,
 		sub: row.name,
 		meta: row.sector,
-		value: num(px),
-		change: pct,
-		// Only a modelled name has a terminal to open, which is the same rule
-		// the map and the screener apply to the same names.
-		action: row.covered ? { to: 'symbol', symbol: row.sym } : undefined
+		value: num(l?.px ?? row.px),
+		change: l?.pct ?? row.pct,
+		action: { to: 'symbol', symbol: row.sym }
 	};
 }
 
@@ -337,10 +368,15 @@ function currentListings(ql: string, remote: RemoteData): SymbolMatch[] {
 	return remote.symbols;
 }
 
-/** Listings off the provider that the local universe has never heard of. */
+/**
+ * Listings off the remote lookup.
+ *
+ * De-duplication against the local universe happens at the call site now, which
+ * has the rows to compare against — this used to filter against a module-level
+ * set built from the fixture.
+ */
 function listingResults(matches: SymbolMatch[]): SearchResult[] {
 	return matches
-		.filter((match) => !UNIVERSE_SYMBOLS.has(match.symbol))
 		.map((match) => {
 			const l = live.get(match.symbol);
 
@@ -353,23 +389,41 @@ function listingResults(matches: SymbolMatch[]): SearchResult[] {
 				// row has a real price to show in the same slot.
 				meta: l ? undefined : match.type || 'Listing',
 				value: l ? num(l.px) : undefined,
-				change: l?.pct
+				change: l?.pct,
+				// These open now. A listing off the lookup used to carry no action —
+				// a real price and nothing to do with it — because the terminal was
+				// built from a fixture that had never heard of it.
+				action: { to: 'symbol' as const, symbol: match.symbol }
 			};
 		});
 }
 
-function sectorResults(ql: string): SearchResult[] {
-	return SECTORS.filter((sector) => sector.toLowerCase().startsWith(ql)).map((sector) => ({
+/**
+ * Sectors, counted from the live universe.
+ *
+ * Both the list and the counts used to come from the fixture's nine hard-coded
+ * sector names. The tape names its own sectors and there are twelve of them, so
+ * hard-coding the list meant a real sector could be un-searchable.
+ */
+function sectorResults(rows: readonly ScreenerName[], ql: string): SearchResult[] {
+	const counts = new Map<string, number>();
+	for (const row of rows) {
+		if (!row.sector) continue;
+		counts.set(row.sector, (counts.get(row.sector) ?? 0) + 1);
+	}
+
+	return [...counts.entries()]
+		.filter(([sector]) => sector.toLowerCase().startsWith(ql))
+		.map(([sector, size]) => ({
 		key: `x:${sector}`,
 		kind: 'sector' as const,
 		lead: sector,
-		sub: `${sectorSize(sector)} names`,
+		sub: `${size} names`,
 		meta: 'Sector',
 		action: { to: 'sector' as const, sector }
 	}));
 }
 
-const sectorSize = (sector: string) => UNIVERSE.find(([name]) => name === sector)?.[1].length ?? 0;
 
 /**
  * The live wire. Matches the headline, the publication, or a ticker the vendor
@@ -394,8 +448,8 @@ function wireResults(ql: string, headlines: Headline[]): SearchResult[] {
 			lead: item.title,
 			sub: `${item.source} · ${ago(item.at)}`,
 			meta: item.related[0] ?? 'Wire',
-			// Opens the publisher's page: the article body is theirs, and the
-			// terminal's news tab reads from the simulated set, not this one.
+			// Opens the publisher's page — the article body is theirs, and a
+			// summary is all the wire carries.
 			action: { to: 'article', url: item.url }
 		});
 	}
@@ -403,27 +457,3 @@ function wireResults(ql: string, headlines: Headline[]): SearchResult[] {
 	return out;
 }
 
-/** Hand-written coverage only: generated items restate the fundamentals. */
-function newsResults(ql: string): SearchResult[] {
-	const out: SearchResult[] = [];
-
-	for (const symbol of Object.keys(NEWS)) {
-		for (const [index, item] of NEWS[symbol].entries()) {
-			if (out.length >= NEWS_LIMIT) return out;
-			if (!item.title.toLowerCase().includes(ql) && !item.tag.toLowerCase().startsWith(ql)) {
-				continue;
-			}
-			out.push({
-				key: `n:${symbol}:${index}`,
-				kind: 'news',
-				lead: item.title,
-				sub: `${symbol} · ${item.src} · ${item.time}`,
-				meta: item.tag,
-				change: item.move,
-				action: { to: 'news', symbol, index }
-			});
-		}
-	}
-
-	return out;
-}

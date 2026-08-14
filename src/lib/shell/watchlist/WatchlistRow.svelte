@@ -1,10 +1,11 @@
 <script lang="ts">
 	import X from 'phosphor-svelte/lib/X';
-	import type { Quote } from '$lib/data/types';
-	import { num, pct, direction, rangePosition } from '$lib/domain/format';
+	import type { SymbolView } from '$lib/data/view';
+	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
+	import { rangeMarker } from '$lib/domain/quote';
 
 	interface Props {
-		quote: Quote;
+		quote: SymbolView;
 		selected: boolean;
 		/** Callback props replace createEventDispatcher in Svelte 5. */
 		onselect: (symbol: string) => void;
@@ -13,9 +14,15 @@
 
 	let { quote, selected, onselect, onremove }: Props = $props();
 
-	const dir = $derived(direction(quote.pct));
-	// Where today's price sits in the 52-week range, for the marker dot.
-	const dayPos = $derived(rangePosition(quote.px, quote.lo, quote.hi));
+	const dir = $derived(quote.pct === undefined ? undefined : direction(quote.pct));
+	/*
+	 * Where today's price sits in the 52-week range, for the marker dot.
+	 *
+	 * Absent until the company record lands, because the range comes from there
+	 * while the price comes from the snapshot. The marker is hidden rather than
+	 * parked at one end: a dot at 0% is a claim that the stock is at its low.
+	 */
+	const dayPos = $derived(rangeMarker(quote));
 </script>
 
 <div class="row" class:selected>
@@ -26,15 +33,17 @@
 		<span class="grid">
 			<span class="ident">
 				<span class="symbol">{quote.symbol}</span>
-				<span class="name">{quote.name}</span>
+				<span class="name">{quote.name ?? ''}</span>
 			</span>
-			<span class="last">{num(quote.px)}</span>
-			<span class="pct" data-dir={dir}>{pct(quote.pct)}</span>
+			<span class="last">{numOr(quote.px)}</span>
+			<span class="pct" data-dir={dir}>{pctOr(quote.pct)}</span>
 			<span></span>
 		</span>
 
 		<span class="track">
-			<span class="marker" data-dir={dir} style:left="{dayPos}%"></span>
+			{#if dayPos !== undefined}
+				<span class="marker" data-dir={dir} style:left="{dayPos}%"></span>
+			{/if}
 		</span>
 	</button>
 

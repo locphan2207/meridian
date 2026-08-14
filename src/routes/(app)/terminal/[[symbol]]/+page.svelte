@@ -1,11 +1,16 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { isCovered } from '$lib/data/mock/db';
-	import { chart } from '$lib/domain/chart';
+	import { chartReadout } from '$lib/domain/chart';
+	import { checksFor } from '$lib/domain/checks';
 	import { quoteView } from '$lib/domain/quote';
 	import { read } from '$lib/domain/theRead';
+	import { bars } from '$lib/state/bars.svelte';
+	import { chain } from '$lib/state/chain.svelte';
 	import { company } from '$lib/state/company.svelte';
+	import { crowd } from '$lib/state/crowd.svelte';
+	import { live, quoteOf } from '$lib/state/live.svelte';
 	import { selection } from '$lib/state/selection.svelte';
+	import { tape } from '$lib/state/tape.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 
@@ -16,46 +21,106 @@
 	import Drawer from '$lib/terminal/drawer/Drawer.svelte';
 	import RightRail from '$lib/terminal/RightRail.svelte';
 
-	// A legitimate use of $effect: syncing an outside system (the URL) into
-	// local state. Do NOT reach for $effect to compute values from other
-	// state — that's what $derived is for.
+	/*
+	 * Syncing an outside system (the URL) into local state — a legitimate use of
+	 * `$effect`. Do NOT reach for it to compute values from other state; that is
+	 * what `$derived` is for.
+	 *
+	 * The coverage check that used to guard this is gone. It read
+	 * `isCovered(symbol)` against a thirteen-name fixture, so navigating to
+	 * `/terminal/NFLX` silently kept whatever was already open — the URL said one
+	 * thing and the screen showed another. Every listed symbol is fetched the
+	 * same way now, so any ticker is one the terminal can open.
+	 */
 	$effect(() => {
 		const symbol = page.params.symbol?.toUpperCase();
-		if (symbol && isCovered(symbol) && symbol !== selection.symbol) {
-			selection.select(symbol);
-		}
+		if (symbol && symbol !== selection.symbol) selection.select(symbol);
 	});
 
 	const symbol = $derived(selection.symbol);
 
-	// The other legitimate use: fetching for whatever is selected. `load` is
-	// idempotent and TTL-gated, so this reruns freely and the wire stays quiet.
-	//
-	// The reading position resets here too. It used to be guarded rather than
-	// reset, which was survivable when every symbol had four written items; with
-	// up to forty real ones per symbol, carrying index 30 across a switch lands
-	// you in the middle of a list you haven't seen.
+	/*
+	 * The page is where fetching is kicked off, and the only place it is.
+	 *
+	 * Every one of these is idempotent and TTL-gated, so this effect reruns
+	 * freely and the wire stays quiet. Reading a store is pure — the loads live
+	 * here precisely so that no `$derived` below ever triggers a request while
+	 * Svelte is computing it.
+	 */
 	$effect(() => {
+		if (!symbol) return;
+
+		// The open symbol joins the price poll for as long as it is open. The
+		// rail's own symbols are tracked by the shell.
+		live.track([symbol]);
+
 		company.load(symbol);
-		terminal.newsIndex = 0;
+		company.focus(symbol);
+		crowd.load(symbol);
+		bars.load(symbol, terminal.range);
+		chain.load(symbol, terminal.expiry);
+
+		// Fear & greed is market-wide, and the drawer shows it. Cheap to ask for
+		// here because the store is reference-counted and the shell already
+		// started it.
+		tape.load();
+
+		/*
+		 * The per-symbol view positions — the news index and the chosen expiry —
+		 * used to be reset here. They are reset in `selection.select()` now, and
+		 * both halves of that move matter:
+		 *
+		 * This effect reruns on `terminal.range` and `terminal.expiry` too, so
+		 * resetting `newsIndex` here meant changing the chart range scrolled the
+		 * news list back to the top. And `terminal.expiry` is *read* three lines
+		 * up by `chain.load` — writing it here would both self-invalidate the
+		 * effect and wipe the expiry the user had just clicked.
+		 *
+		 * `selection.select()` is the one place every symbol change goes through
+		 * — the rail, the map, the screener, search and this route's URL sync all
+		 * call it — which makes it the only place the reset is both complete and
+		 * triggered by nothing else.
+		 */
+
+		return () => company.blur();
 	});
 
-	const q = $derived(quoteView(symbol));
-	const geometry = $derived(chart(symbol, terminal.range));
-	const theRead = $derived(read(symbol, terminal.range));
+	const view = $derived(quoteOf(symbol));
+	const record = $derived(company.get(symbol));
+
+	const q = $derived(quoteView(view));
+	const geometry = $derived(chartReadout(bars.get(symbol, terminal.range)));
+
+	/*
+	 * The checks read *daily* bars regardless of the toolbar's range — "RSI 14"
+	 * means fourteen days, and computing it over five-minute candles would be a
+	 * different statistic under the same label.
+	 */
+	const checks = $derived(
+		checksFor({
+			view,
+			daily: bars.daily(symbol),
+			positioning: view?.company?.positioning,
+			volatility: view?.company?.volatility,
+			targets: view?.company?.targets,
+			crowd: crowd.get(symbol)
+		})
+	);
+
+	const theRead = $derived(read(checks, view));
 </script>
 
 <div class="terminal">
 	<div class="centre">
-		<QuoteHeader {symbol} />
+		<QuoteHeader {symbol} {view} quote={q} companyPending={!record.settled} />
 		<TheRead read={theRead} />
 		<Toolbar {geometry} changePct={q.changePct} dir={q.dir} />
 		<TradingViewChart {symbol} range={terminal.range} />
-		<Drawer {symbol} read={theRead} railCollapsed={viewport.railCollapsed} />
+		<Drawer {symbol} {view} {record} {checks} read={theRead} railCollapsed={viewport.railCollapsed} />
 	</div>
 
 	{#if !viewport.railCollapsed}
-		<RightRail {symbol} />
+		<RightRail {symbol} {view} {record} />
 	{/if}
 </div>
 

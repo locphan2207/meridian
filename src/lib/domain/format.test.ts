@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+	NONE,
+	ago,
+	cap,
+	marketCap,
+	monthDay,
+	numOr,
+	pctOr,
+	rangePosition,
+	shareVolume,
+	shares,
+	signedOr,
+	volPct,
+	yieldPct
+} from './format';
+
+/**
+ * These cover the formatting decisions that are *load-bearing* rather than
+ * cosmetic — the ones where a wrong answer is a plausible-looking number
+ * instead of an obviously broken one.
+ */
+
+describe('absent-safe wrappers', () => {
+	it('renders absence as a dash rather than a zero', () => {
+		expect(numOr(undefined)).toBe(NONE);
+		expect(numOr(null)).toBe(NONE);
+		expect(pctOr(undefined)).toBe(NONE);
+		expect(signedOr(undefined)).toBe(NONE);
+	});
+
+	it('treats NaN as absent, since a division upstream can produce one', () => {
+		expect(numOr(0 / 0)).toBe(NONE);
+		expect(numOr(Infinity)).toBe(NONE);
+	});
+
+	/*
+	 * The distinction the whole data layer is built on. A zero is a *reading* —
+	 * a stock that did not move is a fact — and must never collapse into the
+	 * dash that means "we asked and there is none".
+	 */
+	it('keeps zero as a value, not an absence', () => {
+		expect(numOr(0)).toBe('0.00');
+		// Signed, per `pct`: an unmoved stock reads "+0.00%", not a dash.
+		expect(pctOr(0)).toBe('+0.00%');
+		expect(signedOr(0)).toBe('+0.00');
+	});
+
+	/*
+	 * A typographic minus (U+2212), not a hyphen. It aligns with the digits in
+	 * the tabular figures the tables are set in, which a hyphen does not.
+	 */
+	it('signs negatives with a real minus sign', () => {
+		expect(pctOr(-2.36)).toBe('−2.36%');
+		expect(signedOr(-4.28)).toBe('−4.28');
+		expect(pctOr(2.36)).toBe('+2.36%');
+	});
+});
+
+describe('cap and marketCap take different units', () => {
+	/*
+	 * The million-fold trap. `cap` takes whole units (what Meridian's API
+	 * returns) and `marketCap` takes millions (the legacy vendor unit). Both
+	 * produce a plausible `4.57T`-shaped string from the wrong input, so the
+	 * only thing that catches a mix-up is a test that states both.
+	 */
+	it('agrees on the same company through different units', () => {
+		const wholeUnits = 4_572_794_419_400;
+		expect(cap(wholeUnits)).toBe('4.57T');
+		expect(marketCap(wholeUnits / 1e6)).toBe('4.57T');
+	});
+
+	it('scales each band', () => {
+		expect(cap(2_730_000_000)).toBe('2.7B');
+		expect(cap(812_000_000)).toBe('812.0M');
+		expect(marketCap(273_100)).toBe('273.1B');
+		expect(shareVolume(182.4)).toBe('182.4M');
+	});
+
+	it('reads a non-positive or missing cap as absent', () => {
+		expect(cap(0)).toBe(NONE);
+		expect(cap(-1)).toBe(NONE);
+		expect(cap(undefined)).toBe(NONE);
+	});
+});
+
+describe('shares', () => {
+	it('scales whole share counts', () => {
+		expect(shares(1_200_000_000)).toBe('1.20B');
+		expect(shares(59_400_000)).toBe('59.4M');
+		expect(shares(4_300)).toBe('4.3K');
+	});
+});
+
+describe('volPct', () => {
+	/*
+	 * Implied vol arrives as a fraction everywhere and is displayed as a percent
+	 * everywhere. A call site that forgets the ×100 renders `0.23%` for a 23%
+	 * volatility, which looks like an unusually calm stock rather than a bug.
+	 */
+	it('converts a fraction to a percent', () => {
+		expect(volPct(0.2346)).toBe('23.5%');
+		expect(volPct(1.053)).toBe('105.3%');
+	});
+
+	it('keeps a genuine zero and rejects absence', () => {
+		expect(volPct(0)).toBe('0.0%');
+		expect(volPct(undefined)).toBe(NONE);
+	});
+});
+
+describe('yieldPct', () => {
+	it('reads a non-paying company as a dash rather than 0%', () => {
+		expect(yieldPct(0)).toBe(NONE);
+		expect(yieldPct(undefined)).toBe(NONE);
+		expect(yieldPct(0.44)).toBe('0.44%');
+	});
+});
+
+describe('monthDay', () => {
+	/*
+	 * Split rather than parsed on purpose: `new Date('2026-08-27')` is midnight
+	 * UTC, so formatting it in any western timezone renders the 26th. This test
+	 * is the reason the implementation may not "simplify" to a Date.
+	 */
+	it('does not shift the day in a western timezone', () => {
+		expect(monthDay('2026-08-27')).toBe('Aug 27');
+		expect(monthDay('2026-01-01')).toBe('Jan 01');
+		expect(monthDay('2026-12-31')).toBe('Dec 31');
+	});
+
+	it('rejects a malformed date rather than guessing', () => {
+		expect(monthDay('')).toBe(NONE);
+		expect(monthDay('2026-13-01')).toBe(NONE);
+	});
+});
+
+describe('rangePosition', () => {
+	it('places a price inside its own range', () => {
+		expect(rangePosition(150, 100, 200)).toBeCloseTo(50);
+	});
+
+	/*
+	 * Clamped to 3–97 rather than 0–100, so the marker dot never clips off
+	 * either end of its track. A price sitting exactly on its 52-week low is
+	 * therefore 3, not 0 — the deliberate cost of keeping the dot visible.
+	 */
+	it('holds the marker inside its track at and beyond both ends', () => {
+		expect(rangePosition(100, 100, 200)).toBe(3);
+		expect(rangePosition(200, 100, 200)).toBe(97);
+		expect(rangePosition(50, 100, 200)).toBe(3);
+		expect(rangePosition(250, 100, 200)).toBe(97);
+	});
+
+	it('survives a degenerate range without dividing by zero', () => {
+		expect(Number.isFinite(rangePosition(100, 100, 100))).toBe(true);
+	});
+});
+
+describe('ago', () => {
+	const now = Date.parse('2026-08-14T15:00:00Z');
+
+	it('describes recent instants in the units a reader expects', () => {
+		expect(ago(now - 30_000, now)).toMatch(/now|s/i);
+		expect(ago(now - 5 * 60_000, now)).toMatch(/5m/);
+		expect(ago(now - 3 * 3_600_000, now)).toMatch(/3h/);
+	});
+});
