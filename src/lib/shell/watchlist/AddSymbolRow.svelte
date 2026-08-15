@@ -10,10 +10,20 @@
 <div class="add">
 	<!-- `bind:value` two-way binds straight to the store field — the $state
 	     proxy makes this work without a change handler. -->
+	<!--
+		The placeholder is not the label. It is the only thing naming this field
+		visually, and a placeholder disappears the moment anything is typed and is
+		announced inconsistently across screen readers — so the one control on the
+		rail that takes free text was the one with no reliable name. The visible
+		placeholder stays as the affordance; the aria-label is what makes it
+		addressable, and it says what the field does rather than repeating the
+		two words already on screen.
+	-->
 	<!-- svelte-ignore a11y_autofocus -->
 	<input
 		class="field"
 		placeholder="Add symbol"
+		aria-label="Add a symbol to the watchlist"
 		autofocus
 		bind:value={watchlist.draft}
 		{onkeydown}

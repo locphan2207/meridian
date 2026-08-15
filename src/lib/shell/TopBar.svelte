@@ -160,8 +160,24 @@
 		}
 	}
 
+	/*
+	 * Below 768 the field collapses to its magnifier rather than disappearing.
+	 *
+	 * It used to be `display: none`, which took search off the product entirely
+	 * on a phone: the placeholder and the ⌘K chip are the parts that need room,
+	 * but the hotkey they advertise is not reachable without a keyboard, so
+	 * hiding the whole control left no way in. The button keeps its 36px target
+	 * and its label; only the words go.
+	 */
 	@media (max-width: 767px) {
 		.search {
+			width: 36px;
+			height: 36px;
+			justify-content: center;
+			padding: 0;
+		}
+
+		.placeholder {
 			display: none;
 		}
 	}

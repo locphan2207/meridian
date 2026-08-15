@@ -8,6 +8,7 @@
  * disagree — they are two views of the same rows from the same moment.
  */
 
+import { UNIVERSE_SIZE } from '$lib/data/api';
 import * as cnn from './sources/cnn';
 import * as nasdaq from './sources/nasdaq';
 
@@ -86,7 +87,7 @@ export async function overview(): Promise<MarketOverview> {
 }
 
 /** The screener's population: the largest names, each with a sector. */
-export async function screenerUniverse(limit = 250): Promise<nasdaq.UniverseRow[]> {
+export async function screenerUniverse(limit = UNIVERSE_SIZE): Promise<nasdaq.UniverseRow[]> {
 	return (await nasdaq.universe()).slice(0, limit);
 }
 

@@ -19,7 +19,7 @@ these; they never reimplement them.
 | --- | --- |
 | `theRead.ts` | The signature: seven verdicts in, one English sentence out, plus conviction. |
 | `checks.ts` | The seven checks themselves — trend, momentum, MACD, consensus, options, retail, relative strength. |
-| `options.ts` | Chain generation, expected move, max pain, and ticket pricing. |
+| `options.ts` | Chain reshaping for the grid: strike step, expected move, max pain, spot rule. |
 | `screenerQuery.ts` | Universe assembly, filter predicates, sort, and the no-matches diagnosis. |
 | `search.ts` | Query parsing and grouped results for the search overlay, local and remote merged. |
 | `chart.ts` | The last bar → the toolbar's OHLC readout. |
@@ -92,14 +92,9 @@ conviction meter and the signal board at once.
 
 `options.ts` no longer models anything: Cboe publishes the greeks and the implied
 volatility it marks each contract at, so the module only reshapes a real chain
-into the grid's mirrored layout. What survives from the old file is the ticket
-payoff maths, which was always real arithmetic applied to invented leg prices.
+into the grid's mirrored layout.
 
 The remaining approximation is named rather than hidden: implied vol is ranked
 against a year of *realised* vol, because no free source carries an implied-vol
 time series. That is a real, comparable statistic and a different one, so the UI
 labels it as what it is.
-
-The ticket still declines to guess. Single legs and verticals are computed
-exactly; every other combination reports `—`, because the design is explicit that
-refusing to state a number beats stating a wrong one.

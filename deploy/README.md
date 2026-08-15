@@ -1,0 +1,127 @@
+# `deploy/`
+
+Putting Meridian on Google Cloud Run. **No application code changes** — the
+adapter already produces a Node server that reads `PORT`, which is exactly what
+Cloud Run injects.
+
+```bash
+gcloud auth login
+./deploy/bootstrap.sh      # once per project
+./deploy/release.sh        # build, deploy, verify
+./deploy/warm.sh           # keep the cache warm during market hours
+```
+
+Everything is idempotent. A run that fails halfway can simply be repeated.
+
+## What you have to do yourself
+
+Two things, both because they need a human with a payment method:
+
+```bash
+gcloud projects create meridian-prod --name="Meridian"
+gcloud billing accounts list
+gcloud billing projects link meridian-prod --billing-account=<ACCOUNT_ID>
+```
+
+`bootstrap.sh` checks for both and prints these if either is missing. Change the
+project name in `config.sh`, or pass it per-invocation:
+
+```bash
+PROJECT_ID=meridian-staging ./deploy/release.sh
+```
+
+## The files
+
+| File | Holds |
+| --- | --- |
+| `config.sh` | Project, region, and the derived names. Sourced by the rest; not run directly. |
+| `bootstrap.sh` | APIs, image registry, service account. Once per project. |
+| `build.yaml` | One Cloud Build step. Separate from the root `cloudbuild.yaml` because `gcloud builds submit --tag` cannot pass `--build-arg`. |
+| `release.sh` | Build the current commit, deploy it, verify it. |
+| `warm.sh` | Two scheduler jobs against `/api/overview` and `/api/universe`. |
+
+The root `Dockerfile`, `.dockerignore` and `cloudbuild.yaml` are the other half:
+the image, what stays out of it, and the push-to-main pipeline.
+
+## Why each deploy flag
+
+`release.sh` passes eleven flags. Two of them are the entire reason this phase
+exists.
+
+| Flag | Why |
+| --- | --- |
+| `--no-cpu-throttling` | **The critical one.** Cloud Run throttles CPU to near zero between requests by default. `cache.ts`'s stale-while-revalidate path fires `void run(key, load)` and returns immediately — under throttling that refresh freezes *after the response is sent*, and the cache degrades into a stale-value dispenser. Silently: no error, no log line. |
+| `--min-instances=1` | Keeps one warm process, so the cache survives idle. Without it the first visitor after a quiet spell pays the full universe fetch. |
+| `--max-instances=4` | The cache is per-process, so instance count is a direct multiplier on requests to Cboe, Nasdaq, CNN and Stocktwits — none of which publish a rate limit. This bounds the multiplier. |
+| `--concurrency=80` | One instance serves many tabs, which is what keeps instance count, and therefore upstream load, low. |
+| `--memory=1Gi` | The cache holds up to 2000 entries and one of them is a parsed ~5,800-name universe. The 512 MiB default is too tight. |
+| `PROTOCOL_HEADER` | TLS terminates at Google's edge, so the container sees plain HTTP. Without this `adapter-node` believes the origin is `http://` — harmless today, and the reason `Secure` cookies would mysteriously fail the moment auth lands. |
+| `ADDRESS_HEADER` | Without it `event.getClientAddress()` returns Google's proxy rather than the visitor, and any rate limit built on it buckets the whole internet into one key. |
+
+## The one experiment worth running
+
+The claim behind `--no-cpu-throttling` is testable, and it should be tested,
+because that flag is the largest line on the monthly bill. Deploy a throttled
+probe, send it no traffic, and read the staleness straight off the payload —
+every shape in `data/api.ts` carries an `at` timestamp, so this needs no
+instrumentation:
+
+```bash
+source deploy/config.sh
+
+gcloud run deploy meridian-probe \
+  --image="${IMAGE}:$(git rev-parse --short HEAD)" \
+  --region="$REGION" --service-account="$SA" \
+  --allow-unauthenticated --min-instances=1 --max-instances=1 \
+  --cpu-throttling
+
+P=$(gcloud run services describe meridian-probe --region="$REGION" --format='value(status.url)')
+
+# /api/universe caches for 60s. Prime it, go quiet, then ask how old the
+# answer actually is.
+curl -s "$P/api/universe" >/dev/null
+sleep 180
+curl -s "$P/api/universe" | jq '(now*1000 - .at)/1000 | floor'
+
+gcloud run services delete meridian-probe --region="$REGION" --quiet
+```
+
+Compare against `./deploy/release.sh --verify`, which prints the same figure for
+the real service. If the probe is not meaningfully staler, the flag is not
+buying anything and should come off.
+
+## Rolling back
+
+Revisions are immutable and they stay, so this is always available:
+
+```bash
+gcloud run revisions list --service=meridian-web --region=us-central1
+gcloud run services update-traffic meridian-web \
+  --region=us-central1 --to-revisions=meridian-web-00003-abc=100
+```
+
+Worth rehearsing once while nothing is wrong. Most of this product's failure
+modes originate outside it, so being able to route back to yesterday's revision
+and watch it fail *identically* is how you establish that an upstream broke and
+you didn't.
+
+## Traps
+
+Each of these fails quietly rather than loudly.
+
+- **Setting `VITE_FINNHUB_KEY` as a Cloud Run environment variable does
+  nothing.** `VITE_`-prefixed values are inlined into the client bundle at build
+  time and read from the environment nowhere else. It is a `--build-arg`, and
+  it is public to anyone who loads the page — see `.env.example`. Pass it as an
+  env var to `release.sh` and the script forwards it to the build.
+- **Docker does not read `.gitignore`.** Without the `.env` lines in
+  `.dockerignore`, a local environment file is copied into the published image.
+- **Copying only `build/` into the runtime image produces a container that
+  starts and then throws.** `adapter-node` externalises anything in
+  `dependencies`, so production `node_modules` and `package.json` have to come
+  too. That is why the `Dockerfile` has three stages.
+- **`check:api` must never run in CI.** It spends ~110 real upstream requests;
+  concurrent builds turn that into a rate limit you inflicted on yourself. It
+  belongs in a nightly job.
+- **The region is close to permanent.** Firestore's location cannot be changed
+  after the database is created in the next phase.

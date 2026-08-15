@@ -2,7 +2,6 @@
 	import { NONE, num, numOr, volPct } from '$lib/domain/format';
 	import { strikeLabel, type ChainData } from '$lib/domain/options';
 	import { terminal } from '$lib/state/terminal.svelte';
-	import { ticket } from '$lib/state/ticket.svelte';
 
 	let { data, symbol }: { data: ChainData; symbol: string } = $props();
 
@@ -37,10 +36,9 @@
 	}
 
 	/*
-	 * A quote that is absent cannot be traded, so its button is disabled rather
-	 * than showing a dash you can still click. Far strikes genuinely have no
-	 * two-sided market; the simulated chain always had a price at every strike,
-	 * so the grid never had to express this.
+	 * Far strikes genuinely have no two-sided market, so a missing quote prints a
+	 * dash rather than a zero. The simulated chain always had a price at every
+	 * strike, so the grid never had to express this.
 	 */
 	const dash = (v: number | undefined) => (v === undefined ? NONE : num(v));
 </script>
@@ -76,47 +74,13 @@
 					{row.coi.toLocaleString('en-US')}
 				</span>
 
-				<button
-					class="num right quote bid"
-					class:picked={ticket.has('C', 'S', row.K)}
-					aria-label="Sell {strikeLabel(row.K, data.step)} call at {dash(row.cbid)}"
-					disabled={row.cbid === undefined}
-					onclick={() => row.cbid !== undefined && ticket.toggle('C', 'S', row.K, row.cbid)}
-				>
-					{dash(row.cbid)}
-				</button>
-				<button
-					class="num right quote ask"
-					class:dim={!callITM}
-					class:picked={ticket.has('C', 'B', row.K)}
-					aria-label="Buy {strikeLabel(row.K, data.step)} call at {dash(row.cask)}"
-					disabled={row.cask === undefined}
-					onclick={() => row.cask !== undefined && ticket.toggle('C', 'B', row.K, row.cask)}
-				>
-					{dash(row.cask)}
-				</button>
+				<span class="num right bid">{dash(row.cbid)}</span>
+				<span class="num right" class:dim={!callITM}>{dash(row.cask)}</span>
 
 				<span class="strike" class:atm-strike={atm}>{strikeLabel(row.K, data.step)}</span>
 
-				<button
-					class="num left quote bid"
-					class:picked={ticket.has('P', 'S', row.K)}
-					aria-label="Sell {strikeLabel(row.K, data.step)} put at {dash(row.pbid)}"
-					disabled={row.pbid === undefined}
-					onclick={() => row.pbid !== undefined && ticket.toggle('P', 'S', row.K, row.pbid)}
-				>
-					{dash(row.pbid)}
-				</button>
-				<button
-					class="num left quote ask"
-					class:dim={!putITM}
-					class:picked={ticket.has('P', 'B', row.K)}
-					aria-label="Buy {strikeLabel(row.K, data.step)} put at {dash(row.pask)}"
-					disabled={row.pask === undefined}
-					onclick={() => row.pask !== undefined && ticket.toggle('P', 'B', row.K, row.pask)}
-				>
-					{dash(row.pask)}
-				</button>
+				<span class="num left bid">{dash(row.pbid)}</span>
+				<span class="num left" class:dim={!putITM}>{dash(row.pask)}</span>
 
 				<span class="num left" class:dim={!putITM} style:background={oiBar(row.poi, 'right')}>
 					{row.poi.toLocaleString('en-US')}
@@ -219,31 +183,10 @@
 		color: #8ae6f2;
 	}
 
-	.quote {
-		cursor: pointer;
-		height: 100%;
-		width: 100%;
-		font-size: 10.5px;
-		padding: 0 6px;
-		transition: background var(--dur-hover) var(--ease);
-	}
-
-	.quote.bid {
+	/* The bid side keeps its up-colour: it's the conventional way to tell the two
+	   halves of the market apart at a glance. */
+	.bid {
 		color: var(--up);
-	}
-
-	.quote:hover {
-		background: rgb(var(--ink) / 0.06);
-	}
-
-	/* Buy legs take the accent, sell legs the down colour. */
-	.quote.ask.picked {
-		background: rgb(var(--accent-rgb) / 0.28);
-		color: var(--ink-body);
-	}
-
-	.quote.bid.picked {
-		background: oklch(0.65 0.2 25 / 0.22);
 	}
 
 	.strike {

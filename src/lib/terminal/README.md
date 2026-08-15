@@ -6,7 +6,7 @@ appears.
 ## Composition, top to bottom
 
 ```
-QuoteHeader        symbol, price, change, stat strip, Trade / Alert
+QuoteHeader        symbol, price, change, stat strip, Alert
 TheRead            the signature band + ConvictionMeter
 Toolbar            range segments, drawing tools, indicator chips, OHLC readout
 chart/TradingViewChart   the embedded TradingView Advanced Chart widget

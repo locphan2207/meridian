@@ -123,7 +123,7 @@ export function searchModel(
 	} else {
 		// Order matters: the most specific reading of the query wins the top slot,
 		// which is also what ↵ runs by default.
-		add('Option', 'Opens the chain and stages the leg', optionResults(ql));
+		add('Option', 'Opens the chain at that contract', optionResults(ql));
 
 		/*
 		 * The split is no longer by coverage.

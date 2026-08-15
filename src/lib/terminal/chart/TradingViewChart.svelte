@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { BarRange } from '$lib/data/api';
+	import { viewport } from '$lib/state/viewport.svelte';
 
 	interface Props {
 		symbol: string;
@@ -67,10 +68,14 @@
 			// Meridian's toolbar owns the range, so the widget's top toolbar would
 			// duplicate it — and an in-widget symbol change would desync
 			// `selection.symbol` from every other panel on the page. The side
-			// toolbar stays: it's the drawing tools, and nothing above the chart
-			// offers them any more.
+			// toolbar stays where there is room: it's the drawing tools, and
+			// nothing above the chart offers them any more.
 			hide_top_toolbar: true,
-			hide_side_toolbar: false,
+			// Below 768 it goes. It is a fixed ~56px rail of drawing tools, which
+			// is a sixth of a 390px screen spent on pointer-precision work that a
+			// phone is the worst place to do — and it was taking that sixth out of
+			// the candles, the one thing the pane is for.
+			hide_side_toolbar: viewport.compact,
 			allow_symbol_change: false,
 			hide_legend: false,
 			details: false,

@@ -21,7 +21,22 @@
 	<header>
 		<!-- h2: the editorial panel's headline is the page's h1. -->
 		<h2>{title}</h2>
-		<p class="disclaimer">Simulated data · no live brokerage connection.</p>
+		<!--
+			This read "Simulated data · no live brokerage connection." Half of it
+			stopped being true: every figure in the app now comes from Cboe, Nasdaq,
+			CNN and Stocktwits, and the status chip a route away says so in as many
+			words — "no API key, nothing simulated". A disclaimer that understates
+			what the product does is still a false disclaimer, and this is the one
+			screen whose entire purpose is to be taken at face value.
+
+			The second half is untouched because it is still exactly true: there is
+			no auth here and no brokerage behind it. The delay is disclosed rather
+			than glossed — the price feed polls unless a streaming key is present,
+			which is what the `DELAYED PX` chip reports.
+		-->
+		<p class="disclaimer">
+			Real market data, delayed · no brokerage connection.
+		</p>
 	</header>
 
 	{#if isSignup}

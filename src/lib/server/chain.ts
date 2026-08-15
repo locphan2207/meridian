@@ -1,5 +1,5 @@
 /**
- * The option chain, as the grid and the ticket read it.
+ * The option chain, as the grid reads it.
  *
  * Everything here is measured off real listed contracts. The version this
  * replaced computed a caricature of Black–Scholes to invent a surface; nothing
@@ -102,7 +102,7 @@ export async function optionChain(symbol: string, expiry?: string): Promise<Chai
 	const spot = data.quote.px;
 
 	// Contracts linger in the payload on the day they settle; an expiry already
-	// past is not something a ticket can be built on.
+	// past is not a market anyone is looking at.
 	const today = new Date().toISOString().slice(0, 10);
 	const live = data.expiries.filter((e) => e.date >= today);
 	const usable = live.length ? live : data.expiries;

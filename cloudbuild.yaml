@@ -1,0 +1,65 @@
+# Push to main → checked, built, and deployed as a candidate revision carrying
+# no traffic. Promotion is a separate, deliberate act (`deploy/release.sh
+# --promote`), because the failure modes worth catching here are upstream ones
+# that only appear against real sources.
+#
+# `check:api` is absent on purpose. It spends ~110 real upstream requests
+# against four sources with no published rate limit; running it per-build, in
+# parallel, is a rate limit you inflict on yourself. It runs nightly instead.
+
+steps:
+  - id: install
+    name: node:22-slim
+    entrypoint: npm
+    args: ['ci']
+
+  - id: check
+    name: node:22-slim
+    entrypoint: npm
+    args: ['run', 'check']
+
+  - id: test
+    name: node:22-slim
+    entrypoint: npm
+    args: ['run', 'test']
+
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - '--build-arg'
+      - 'VITE_FINNHUB_KEY=${_FINNHUB_KEY}'
+      - '-t'
+      - '${_IMAGE}:${SHORT_SHA}'
+      - '.'
+
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args: ['push', '${_IMAGE}:${SHORT_SHA}']
+
+  # Deployed, reachable at its own tagged URL, routed nothing. Exercise it
+  # against live upstreams before anyone lands on it.
+  - id: deploy-candidate
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - '${_SERVICE}'
+      - '--image=${_IMAGE}:${SHORT_SHA}'
+      - '--region=${_REGION}'
+      - '--no-traffic'
+      - '--tag=candidate'
+
+substitutions:
+  _REGION: us-central1
+  _SERVICE: meridian-web
+  _IMAGE: us-central1-docker.pkg.dev/${PROJECT_ID}/meridian/meridian-web
+  # Set on the trigger, not here. Public by design — see `.env.example`.
+  _FINNHUB_KEY: ''
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: E2_HIGHCPU_8
+
+timeout: 1200s

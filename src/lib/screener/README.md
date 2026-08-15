@@ -49,3 +49,22 @@ numbers, ascending for strings. `aria-label` carries the current sort state,
 rather than `aria-sort` — this is a CSS grid, not a `<table>`, and `aria-sort`
 on a `<button>` is not a supported combination. A real `<table>` would be more
 correct semantically and is the natural upgrade if this table grows.
+
+## Narrow widths
+
+The table keeps four columns below 768 — name, last, move, and the watch toggle
+— and hides the other eight. Twelve fixed columns come to 966px, which on a
+390px screen ran the header off the right edge with nothing to scroll it: only
+`.rows` scrolls, so the labels sat above the wrong cells and everything from
+Mkt cap rightwards was unreachable. The template lives in both `ScreenerTable`
+(the header) and `ScreenerRow` (the cells), because Svelte scopes styles per
+file; the two have to be changed together.
+
+`FilterBar`'s rows scroll sideways below 1280 instead of wrapping or spilling.
+The sector row wraps, so thirteen chips became three lines on a phone; the
+move/size/signal row does not wrap, so from about 1280 down it simply ran past
+the right edge. One row that scrolls fixes both and costs one line each.
+
+The footnote's clauses about sorting by column head and about the five
+per-row columns are marked `desk-only` and dropped below 768 — they describe
+controls the phone layout does not show.

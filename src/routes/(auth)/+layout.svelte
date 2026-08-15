@@ -1,12 +1,28 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { SECTOR_COUNT, UNIVERSE_SIZE } from '$lib/data/api';
 	import Logo from '$lib/ui/Logo.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
+	/*
+	 * The first screen a reader sees, and every figure on it was wrong.
+	 *
+	 * These were hand-typed as 60 and 9 back when the app ran on a thirteen-name
+	 * fixture and a shorter universe. Nothing referenced them, so they survived
+	 * the migration to live sources unnoticed while the universe grew to 250
+	 * names across the eleven GICS sectors — a claim understating the product by
+	 * a factor of four, on the one page whose whole job is to be believed.
+	 *
+	 * Read from the same constants the server slices the universe with, so the
+	 * next change to that number carries this copy with it rather than leaving
+	 * it to be caught by eye. The check count stays a literal: it is the shape of
+	 * the board itself — seven checks, named one by one in `domain/checks.ts` —
+	 * rather than a limit anything is configured with.
+	 */
 	const PROOF = [
-		{ n: '60', k: 'large caps' },
-		{ n: '9', k: 'sectors' },
+		{ n: String(UNIVERSE_SIZE), k: 'large caps' },
+		{ n: String(SECTOR_COUNT), k: 'sectors' },
 		{ n: '7', k: 'checks per name' }
 	];
 </script>

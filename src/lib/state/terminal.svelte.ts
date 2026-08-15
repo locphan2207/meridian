@@ -16,7 +16,7 @@ export const TAB_HINTS: Record<TabId, string> = {
 	overview: 'Fundamentals and coverage',
 	signals: 'Seven checks, refreshed each tick',
 	sentiment: 'Coverage, crowd and positioning',
-	chain: 'Click a bid to sell, an ask to buy · max four legs',
+	chain: 'Strikes, quotes and greeks by expiry',
 	news: 'Newest first'
 };
 

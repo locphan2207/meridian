@@ -581,19 +581,96 @@ async function suiteInteractions(browser) {
 	check('Escape closes search', closed === 0, { rows: closed });
 
 	/* Watchlist: add and remove round-trip. */
-	const before = await page.locator('aside.rail button[aria-label^="Remove"]').count();
+	const rows = () => page.locator('aside.rail button[aria-label^="Remove"]').count();
+
+	const before = await rows();
 	if (before > 0) {
 		await page.locator('aside.rail button[aria-label^="Remove"]').first().click();
 		await sleep(600);
-		const after = await page.locator('aside.rail button[aria-label^="Remove"]').count();
+		const after = await rows();
 		check('watchlist remove drops a row', after === before - 1, { before, after });
 	} else {
 		check('watchlist has rows to remove', false, 'no remove controls found');
 	}
 
+	// Adding is the other half and had never been driven: the rail's add row is a
+	// free-text field committed with Enter, which is its own path through the
+	// store rather than a variant of the suggestion chips beside it.
+	const addToggle = page.locator('button[aria-label="Add a symbol"]').first();
+	if (await addToggle.count()) {
+		const start = await rows();
+		await addToggle.click();
+		await sleep(400);
+		const field = page.locator('input[aria-label="Add a symbol to the watchlist"]').first();
+		await field.fill('KO');
+		await field.press('Enter');
+		await sleep(1200);
+		const after = await rows();
+		check('watchlist add appends a row', after === start + 1, { start, after });
+		// And the new row must price, rather than sitting on a dash forever.
+		await sleep(3000);
+		const ko = page.locator('aside.rail').filter({ hasText: 'KO' });
+		check('the added row prices', (await ko.count()) > 0, { found: await ko.count() });
+	} else {
+		check('watchlist offers an add control', false, 'no add toggle found');
+	}
+
 	assertClean(log, 'interactions', { maxPerEndpoint: 40 });
 	await shot(page, 'interactions');
 	await page.close();
+
+	/* The screener sorts, and says which column it sorted by. */
+	const screener = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+	const slog = instrument(screener);
+	await open(screener, '/screener');
+	await sleep(5000);
+
+	const head = screener.locator('button.th').first();
+	if (await head.count()) {
+		/*
+		 * Read the screener's own rows, not the first `.rows` on the page.
+		 *
+		 * The watchlist rail uses the same class name and comes first in the DOM,
+		 * so the obvious selector compared the rail against itself — an element
+		 * the screener's sort has no business changing — and reported the table as
+		 * broken. `.row.clickable` is the screener row specifically.
+		 */
+		const order = async () =>
+			(await screener.locator('.row.clickable').allInnerTexts()).slice(0, 12).join('|');
+
+		/*
+		 * The two *directions* are compared, not before-against-after.
+		 *
+		 * Clicking a header twice toggles ascending then descending, which lands
+		 * back on the original order whenever that column was already the active
+		 * sort — so the obvious version of this check compared a list against
+		 * itself and failed on a screener that was sorting perfectly well.
+		 */
+		await head.click();
+		await sleep(1800);
+		const ascending = await order();
+
+		await head.click();
+		await sleep(1800);
+		const descending = await order();
+
+		check('screener sort reverses on a second click', ascending !== descending, {
+			ascending: ascending.slice(0, 60),
+			descending: descending.slice(0, 60)
+		});
+		check('screener has rows to sort', ascending.length > 0, { length: ascending.length });
+
+		const label = await head.getAttribute('aria-label');
+		check('sorted column announces its direction', /sorted (ascending|descending)/i.test(label), {
+			label
+		});
+	} else {
+		check('screener renders sortable headers', false, 'no header buttons found');
+	}
+
+	assertClean(slog, 'screener', { maxPerEndpoint: 40 });
+	await shot(screener, 'interactions-screener');
+	await screener.close();
 
 	/* A map tile opens that symbol in the terminal. */
 	const map = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
@@ -664,6 +741,28 @@ async function suiteA11y(browser) {
 	const ok = await page.locator('svg[role="img"][aria-label], svg[role="img"][aria-hidden]').count();
 	check('every img-role SVG is named or hidden', svgs === ok, { svgs, resolved: ok });
 
+	/*
+	 * Text inputs, app-wide rather than only on the auth pages.
+	 *
+	 * A placeholder is not a label: it vanishes the moment anything is typed and
+	 * is announced inconsistently. The rail's add-symbol field had nothing else,
+	 * which made the one free-text control in the shell the one with no reliable
+	 * name.
+	 */
+	await page.locator('button[aria-label="Add a symbol"]').first().click();
+	await sleep(400);
+	const unlabelledInputs = await page.evaluate(() =>
+		[...document.querySelectorAll('input')].filter((el) => {
+			const id = el.getAttribute('id');
+			return (
+				!el.getAttribute('aria-label') &&
+				!(id && document.querySelector(`label[for="${id}"]`)) &&
+				!el.closest('label')
+			);
+		}).length
+	);
+	check('every input has an accessible name', unlabelledInputs === 0, { unlabelledInputs });
+
 	/* Icon-only controls need accessible names. */
 	const unnamed = await page.evaluate(() =>
 		[...document.querySelectorAll('button')].filter(
@@ -679,6 +778,145 @@ async function suiteA11y(browser) {
 	await page.close();
 }
 
+/**
+ * The pre- and post-market line, which has never been seen drawing.
+ *
+ * It only renders when the extended-hours read comes back with a session of
+ * `pre` or `post` and a price — so every test run so far, all of them inside
+ * regular hours, has exercised the branch that draws nothing. Rather than wait
+ * for a session boundary, the read is answered with a synthetic print.
+ *
+ * This is the one place the driver fabricates a payload. It is justified because
+ * the alternative is a branch that can only be checked twice a day, and because
+ * what is being tested is the rendering, not the upstream — `check:api` already
+ * proves the real endpoint's shape, and this uses that same shape.
+ */
+async function suiteExtended(browser) {
+	section('Extended hours');
+
+	for (const session of ['pre', 'post']) {
+		const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+		const log = instrument(page);
+
+		await page.route('**/api/extended/**', async (r) => {
+			const symbol = new URL(r.request().url()).pathname.split('/').pop();
+			await r.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					symbol,
+					session,
+					px: 211.42,
+					change: 1.18,
+					pct: 0.56,
+					volume: 128_400,
+					at: Date.now()
+				})
+			});
+		});
+
+		await open(page, '/terminal/AAPL');
+		await sleep(4000);
+
+		// `header.quote` specifically: the top bar is also a <header>, and matching
+		// the first one on the page tested the wrong element entirely.
+		const header = await page.locator('header.quote').first().innerText();
+		const expected = session === 'pre' ? /Pre-market/i : /After hours/i;
+		check(`${session}: the extended line draws`, expected.test(header), {
+			header: header.slice(0, 160)
+		});
+		// The synthetic print must appear as a price, not be silently dropped.
+		check(`${session}: shows the extended print`, /211\.42/.test(header), {
+			header: header.slice(0, 160)
+		});
+
+		assertClean(log, `extended ${session}`);
+		await shot(page, `extended-${session}`);
+		await page.close();
+	}
+
+	/* A closed session must draw no line at all — absence, not a zero. */
+	const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+	await page.route('**/api/extended/**', async (r) => {
+		const symbol = new URL(r.request().url()).pathname.split('/').pop();
+		await r.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ symbol, session: 'closed', at: Date.now() })
+		});
+	});
+	await open(page, '/terminal/AAPL');
+	await sleep(4000);
+	const header = await page.locator('header.quote').first().innerText();
+	check(
+		'closed session draws no extended line',
+		!/Pre-market|After hours/i.test(header),
+		{ header: header.slice(0, 160) }
+	);
+	await page.close();
+}
+
+/**
+ * The `(auth)` group, which has entirely different chrome and no shell.
+ *
+ * Never opened by any previous pass, so neither its layout nor its form had been
+ * seen rendering — and the headline figures on it turned out to be four years
+ * and one migration out of date.
+ */
+async function suiteAuth(browser) {
+	section('Auth screens');
+
+	for (const [name, path] of [
+		['signin', '/signin'],
+		['signup', '/signup']
+	]) {
+		const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+		const log = instrument(page);
+
+		await open(page, path);
+		await sleep(1500);
+
+		assertClean(log, name);
+
+		// Exactly one h1, and it belongs to the editorial panel — the form's
+		// heading is deliberately an h2 beneath it.
+		const h1 = await page.locator('h1').count();
+		check(`${name}: has a single h1`, h1 === 1, { h1 });
+
+		// Every input needs a programmatic name, not just visible text beside it.
+		const unlabelled = await page.evaluate(() =>
+			[...document.querySelectorAll('input')].filter((el) => {
+				const id = el.getAttribute('id');
+				return (
+					!el.getAttribute('aria-label') &&
+					!(id && document.querySelector(`label[for="${id}"]`)) &&
+					!el.closest('label')
+				);
+			}).length
+		);
+		check(`${name}: every input is labelled`, unlabelled === 0, { unlabelled });
+
+		// The disclaimer must not claim the data is simulated — it isn't, and the
+		// status chip in the app says so explicitly.
+		const body = await page.locator('body').innerText();
+		check(`${name}: no stale "simulated data" claim`, !/simulated/i.test(body), {
+			match: body.match(/.{0,40}simulated.{0,40}/i)?.[0]
+		});
+
+		await shot(page, `auth-${name}`);
+		await page.close();
+	}
+
+	/* Submitting lands in the terminal — the only thing the form actually does. */
+	const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+	await open(page, '/signin');
+	await sleep(1200);
+	await page.getByRole('button', { name: /^Sign in$/i }).first().click();
+	await sleep(2500);
+	check('signing in opens the terminal', /\/terminal/.test(page.url()), { url: page.url() });
+	await page.close();
+}
+
 /* ---- Run --------------------------------------------------------------- */
 
 const SUITES = {
@@ -687,6 +925,8 @@ const SUITES = {
 	error: suiteError,
 	responsive: suiteResponsive,
 	interactions: suiteInteractions,
+	extended: suiteExtended,
+	auth: suiteAuth,
 	a11y: suiteA11y
 };
 

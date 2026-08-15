@@ -115,4 +115,50 @@
 		display: block;
 		margin: 0 4px;
 	}
+
+	/*
+	 * Below 1280 each group scrolls sideways instead of wrapping or spilling.
+	 *
+	 * Two different failures, one fix. The sector row wraps, so thirteen chips
+	 * became three lines on a phone and the four groups took a third of the view
+	 * before a single result showed. The move/size/signal row does *not* wrap —
+	 * eleven chips and two dividers on one line — so from about 1280 down it
+	 * simply ran past the right edge with nothing to scroll. A row that scrolls
+	 * costs one line and keeps every filter one tap away. The scrollbar is
+	 * hidden the way the drawer's tab bar hides its own: the chips are the
+	 * affordance.
+	 */
+	@media (max-width: 1279px) {
+		.row {
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+
+		.row::-webkit-scrollbar {
+			display: none;
+		}
+
+		.chips {
+			flex: none;
+		}
+
+		.chips.wrap {
+			flex-wrap: nowrap;
+		}
+	}
+
+	@media (max-width: 767px) {
+		.filters {
+			padding: 9px 0 10px;
+			gap: 6px;
+		}
+
+		.row {
+			padding: 0 12px;
+		}
+
+		.group-label {
+			width: 44px;
+		}
+	}
 </style>

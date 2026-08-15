@@ -202,6 +202,32 @@
 			display: none;
 		}
 
+		/*
+		 * The single column scrolls as one page, so the drawer takes the height
+		 * its content needs instead of sharing what the chart left over.
+		 *
+		 * Without this the drawer was still `flex: 1` against a viewport-height
+		 * frame, and the quote block, the read, the chips and a 326px chart had
+		 * already spent it — leaving the board a ~50px window with its own inner
+		 * scrollbar. Nothing was unreachable, so no overflow check caught it, but
+		 * reading Key statistics six pixels at a time is not a layout. The tabs
+		 * keep their own scrolling at desk widths, where the frame really does
+		 * bound them; here the page is the scroller.
+		 */
+		.drawer {
+			flex: none;
+		}
+
+		.body {
+			overflow: visible;
+		}
+
+		.drawer .body > :global(*) {
+			flex: none;
+			min-height: auto;
+			overflow-y: visible;
+		}
+
 		.tabbar {
 			overflow-x: auto;
 			scrollbar-width: none;
