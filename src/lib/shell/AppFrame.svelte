@@ -4,34 +4,26 @@
 	let { children }: { children: Snippet } = $props();
 </script>
 
-<div class="desk">
-	<div class="frame">
-		{@render children()}
-	</div>
+<div class="frame">
+	{@render children()}
 </div>
 
 <style>
-	.desk {
-		min-height: 100dvh;
-		background: var(--desk);
-		display: grid;
-		place-items: center;
-	}
-
 	.frame {
-		/* Design size is 1660×1010. `min()` keeps it usable on a smaller
-		 * viewport until the real breakpoints land — see the Responsive
-		 * section of DESIGN.md. */
-		width: min(var(--frame-w), 100vw);
-		height: min(var(--frame-h), 100dvh);
+		/* The app fills the window. It used to be a 1660×1010 card centred on the
+		 * desk background with a radius, a hairline ring and a drop shadow —
+		 * which read as a border around the whole product on any display wider
+		 * than the design size, and wasted the space outside it. A terminal is
+		 * the window, so the frame is the viewport now and `--desk` survives only
+		 * as the (auth) card's backdrop. */
+		width: 100%;
+		height: 100dvh;
 		background: var(--panel);
-		border-radius: var(--r-frame);
-		box-shadow: var(--frame-shadow);
 		overflow: hidden;
 		display: flex;
 		flex-direction: column;
 		/* Full-frame overlays — the search panel and its scrim — position
-		 * against this, so they stay inside the radius rather than the viewport. */
+		 * against this rather than the viewport. */
 		position: relative;
 	}
 </style>

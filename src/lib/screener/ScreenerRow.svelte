@@ -194,4 +194,31 @@
 		opacity: 0.35;
 		cursor: default;
 	}
+
+	/*
+	 * The phone's four columns. `ScreenerTable`'s header carries the identical
+	 * template and hides the identical cells — the two live apart because the
+	 * header is one row of buttons and this is the row component, and Svelte
+	 * scopes styles per file, so the shared template is duplicated rather than
+	 * abstracted. Change one, change the other.
+	 *
+	 * `:global()` because the eleventh child is `SignalPill`'s root, which
+	 * belongs to that component's scope and would not match a bare selector
+	 * here. The row's own cells would match either way; the selector is written
+	 * once for all of them rather than split into two rules that mean the same
+	 * thing.
+	 */
+	@media (max-width: 767px) {
+		.row {
+			grid-template-columns: minmax(0, 1fr) 76px 66px 30px;
+			gap: 0 8px;
+			padding: 0 12px;
+			height: 46px;
+		}
+
+		.row > :global(:nth-child(2)),
+		.row > :global(:nth-child(n + 5):nth-child(-n + 11)) {
+			display: none;
+		}
+	}
 </style>

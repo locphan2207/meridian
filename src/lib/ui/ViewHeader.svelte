@@ -67,4 +67,30 @@
 	.spacer {
 		flex: 1;
 	}
+
+	/*
+	 * Below 768 the action drops to its own line.
+	 *
+	 * The row is `copy` + spacer + action, and the actions are unshrinkable —
+	 * the map's 190px colour ramp, the screener's Reset button. On a 390px
+	 * screen that left the sentence about ninety pixels, so a Newsreader
+	 * headline set one word per line down a third of the view. Wrapping gives
+	 * the sentence the full width and puts the legend under it, where it still
+	 * reads as part of the header.
+	 */
+	@media (max-width: 767px) {
+		.view-header {
+			flex-wrap: wrap;
+			align-items: flex-start;
+			gap: 8px;
+		}
+
+		.copy {
+			flex: 1 0 100%;
+		}
+
+		.spacer {
+			display: none;
+		}
+	}
 </style>

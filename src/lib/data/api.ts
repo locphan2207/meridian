@@ -106,6 +106,28 @@ export interface ApiExtended {
 	at: number;
 }
 
+/**
+ * How many names the screener and the map are built from.
+ *
+ * Here rather than as a default argument on the server function, because two
+ * very different callers need to agree on it: `server/tape.ts` slices the
+ * universe to this many, and the sign-in screen quotes it as a headline figure.
+ * It lived only in the server default, so the marketing copy was a hand-typed
+ * `60` that nothing checked — and it had been wrong by a factor of four since
+ * the universe grew.
+ */
+export const UNIVERSE_SIZE = 250;
+
+/**
+ * Sectors the map columns are drawn from.
+ *
+ * The eleven GICS sectors, which is what the upstream classifies into. Quoted
+ * on the sign-in screen; the map derives its own columns from whatever actually
+ * comes back, so this is a description of the scheme rather than a count the
+ * map is held to.
+ */
+export const SECTOR_COUNT = 11;
+
 /* ---- Bars --------------------------------------------------------------- */
 
 /** The ranges the chart toolbar offers. */

@@ -62,7 +62,7 @@ Advanced Chart widget; every other visualisation is hand-rolled SVG.
 | --- | --- |
 | `src/styles/tokens.css` | Every colour, type step, radius and duration. Components never hard-code these. |
 | `src/routes/api/` | The eleven endpoints the browser reads. Thin — parse, compose, cache. |
-| `src/routes/(app)/` | Routes inside the 1660×1010 frame. The group's `+layout.svelte` owns the top bar, the watchlist rail, and starting the feed. |
+| `src/routes/(app)/` | Routes inside the app frame, which fills the window. The group's `+layout.svelte` owns the top bar, the watchlist rail, and starting the feed. |
 | `src/routes/(auth)/` | The standalone 1120×700 account screen — different chrome, so a separate group. |
 | `src/lib/server/` | Upstream adapters, the shared cache, and the composition that turns eight reads into one company record. Never imported by the client. |
 | `src/lib/data/` | The wire contract (`api.ts`), the client-side view shape (`view.ts`), the provider seam, and the provider that reads our own API. |

@@ -70,9 +70,16 @@
 	<ScreenerTable {onopen} />
 {/if}
 
+<!--
+	Two of these four clauses describe columns the phone layout does not show, so
+	they are marked and dropped there rather than read as instructions for
+	controls that are not on screen. What survives is what a tap does.
+-->
 <div class="footnote">
-	Click a column head to sort · click a row to load it in the terminal · + adds to the watchlist ·
-	P/E, yield, RSI, IV and consensus load for the rows on screen
+	<span class="desk-only">Click a column head to sort · </span>click a row to load it in the terminal
+	· + adds to the watchlist<span class="desk-only">
+		· P/E, yield, RSI, IV and consensus load for the rows on screen</span
+	>
 </div>
 
 <style>
@@ -104,5 +111,20 @@
 		flex-direction: column;
 		gap: 1px;
 		padding: 0 16px;
+	}
+
+	@media (max-width: 767px) {
+		.footnote {
+			padding: 8px 12px 10px;
+		}
+
+		.desk-only {
+			display: none;
+		}
+
+		/* The sentence now starts at what was its second clause. */
+		.footnote::first-letter {
+			text-transform: uppercase;
+		}
 	}
 </style>

@@ -7,7 +7,7 @@ Mounted once by `src/routes/(app)/+layout.svelte`.
 
 | File | Role |
 | --- | --- |
-| `AppFrame.svelte` | The 1660×1010 frame: radius 14, hairline outline, drop shadow, centred on the desk background. |
+| `AppFrame.svelte` | The frame: the app, filling the window, edge to edge. |
 | `TopBar.svelte` | 46px bar — logo, search affordance, view nav, status cluster. |
 | `StatusCluster.svelte` | Session status and clock, the feed provenance chip, bell, avatar. |
 | `StaleBanner.svelte` | Down-coloured banner with a pulsing dot and Retry. Renders only when the feed drops. |
@@ -15,12 +15,17 @@ Mounted once by `src/routes/(app)/+layout.svelte`.
 | `search/` | The ⌘K overlay. See below. |
 | `watchlist/` | The 232px rail. See its own README. |
 
-## The frame adapts, deliberately
+## The frame is the window
 
-`AppFrame` uses `min(var(--frame-w), 100vw)` rather than a hard 1660px. The
-design specifies a fixed frame, but a fixed frame on a laptop means a horizontal
-scrollbar and a cropped app. The `min()` keeps the design size as a ceiling
-while staying usable below it.
+`AppFrame` is `100%` × `100dvh` with no radius, ring or shadow. It used to be
+`min(1660px, 100vw)` × `min(1010px, 100dvh)` — the design size, centred on the
+desk background — which drew a visible border around the whole product on any
+display wider or taller than the mock and left that space doing nothing. The
+design size survives as the width the views were drawn at, not as a ceiling.
+
+Nothing inside assumed the old size: every pane already sized itself from the
+frame, so widening it widens the chart, the map and the screener rather than
+leaving a gap. `--desk` is now only the (auth) card's backdrop.
 
 ## Search
 
@@ -56,6 +61,13 @@ Three things move as width drops, all handled here:
   works), the session clock goes, and a hamburger appears in `TopBar` that opens
   the watchlist as an overlay.
 - **Below 768** — the top nav disappears entirely and `BottomTabs` takes over;
-  the search button and the bell go with it.
+  the bell goes with it. The search field collapses to its magnifier rather than
+  disappearing: it used to be hidden outright, which took search off the product
+  on a phone, since the ⌘K it advertises needs a keyboard. The watchlist overlay
+  widens to 88% here — at the rail's 232px it left a sliver of terminal behind
+  the scrim and truncated the company names it exists to show.
+- **Safe areas** — `viewport-fit=cover` plus `env(safe-area-inset-bottom)` on
+  `BottomTabs`, which is the last thing in the frame and so the thing that lands
+  under a phone's home indicator.
 - **Never removed** — the provenance chip. It reports delay rather than
   isn't something to drop for space.

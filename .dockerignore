@@ -1,0 +1,26 @@
+# Docker does not read .gitignore. Everything that must stay out of the build
+# context has to be repeated here, and the environment file is the one that
+# matters: without this, a local `.env` is copied into a published image.
+.env
+.env.*
+!.env.example
+
+node_modules
+.svelte-kit
+build
+
+.git
+.github
+.DS_Store
+
+# The original prototype and its screenshots. Large, and the build reads none
+# of it.
+design_handoff_meridian_terminal
+
+# Deploy scripts run against Google Cloud, not inside the container.
+deploy
+
+*.md
+
+# `scripts/` is deliberately NOT excluded: `check:api` is the upstream contract
+# test, and the nightly job that runs it builds from this same context.

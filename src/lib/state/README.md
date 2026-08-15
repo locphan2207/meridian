@@ -45,7 +45,6 @@ need to reassign with a spread.
 | `lookup.svelte.ts` | Search's remote half: listing lookup and the news wire, debounced and cached. |
 | `live.svelte.ts` | The price feed, the tracked symbol set, `quoteOf`, and feed status. |
 | `company.svelte.ts` | The drawer's record: fundamentals, analyst coverage, earnings date, per-symbol news. |
-| `ticket.svelte.ts` | Option legs, max four. |
 | `auth.svelte.ts` | Account-form fields. |
 | `viewport.svelte.ts` | The design's breakpoints as reactive booleans. |
 | `feed.svelte.ts` | Feed health, driving the stale banner. |

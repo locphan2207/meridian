@@ -13,7 +13,7 @@ while the rail keeps its state and scroll position.
 It composes, in order:
 
 ```
-AppFrame            1660×1010, radius 14, frame shadow
+AppFrame            the window, edge to edge
   TopBar            logo, search, nav, status cluster
   StaleBanner       only when the feed drops
   workspace

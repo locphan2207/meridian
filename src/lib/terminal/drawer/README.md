@@ -11,7 +11,7 @@ The tabbed drawer below the chart. Five tabs, one visible at a time.
 | `SignalsTab.svelte` | The signal board — all seven checks — plus social buzz and the target scale. |
 | `SentimentTab.svelte` | Coverage, crowd and positioning. |
 | `NewsTab.svelte` | Headline list beside a reading pane. |
-| `chain/` | The option chain and ticket. See its README. |
+| `chain/` | The option chain. See its README. |
 | `StatGrid.svelte` | Shared label/value grid. |
 | `AnalystRatings.svelte` | Verdict, distribution bar, 12-month target scale. |
 | `FearGreedDial.svelte` | Semicircular gauge, SVG. |
@@ -19,9 +19,8 @@ The tabbed drawer below the chart. Five tabs, one visible at a time.
 ## Tabs are `{#if}`, not hidden panels
 
 Only the active tab is in the DOM. Chain rows and news bodies are the expensive
-content, and there's no state worth preserving across a tab switch — the ticket
-lives in `$lib/state/ticket.svelte.ts`, so legs survive independently of whether
-the chain is mounted.
+content, and there's no state worth preserving across a tab switch — what the
+tabs read lives in `$lib/state/`, so remounting one costs a render, not data.
 
 ## The signal board doesn't recompute anything
 
@@ -58,3 +57,14 @@ indexing past the end.
 The three-column tabs stack to one, the news reading pane drops to just the
 list, the contextual hint goes, and the tab bar scrolls horizontally rather than
 wrapping — a wrapped tab bar would change the drawer's height.
+
+The drawer also stops competing for height. At desk widths it is `flex: 1`
+inside a frame the height of the window and each tab scrolls its own body; in
+the single column the *page* scrolls, so the drawer goes `flex: none` and its
+tab takes the height its content needs (`.drawer .body > :global(*)`).
+
+Without that the drawer kept its `flex: 1` share of a viewport-height frame
+after the quote block, the read, the chips and a 326px chart had spent it —
+about fifty pixels on a phone, with the whole board scrolling inside them. It
+never tripped an overflow check, because nothing was unreachable: it was all
+there, through a slot.

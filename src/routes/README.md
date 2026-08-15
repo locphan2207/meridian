@@ -15,7 +15,7 @@ with `+` are route files with special meaning.
 ## The two route groups
 
 ```
-(app)/     the 1660×1010 terminal frame — top bar + persistent watchlist rail
+(app)/     the terminal frame, filling the window — top bar + watchlist rail
 (auth)/    the standalone 1120×700 account card — no frame, no rail
 ```
 

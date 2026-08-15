@@ -86,7 +86,6 @@
 	<div class="spacer"></div>
 
 	<div class="actions">
-		<button class="btn primary">Trade</button>
 		<button class="btn">Alert</button>
 	</div>
 </header>
@@ -213,15 +212,6 @@
 		background: rgb(var(--ink) / 0.11);
 	}
 
-	.btn.primary {
-		border-color: var(--accent);
-		color: var(--accent);
-	}
-
-	.btn.primary:hover {
-		background: var(--accent-selected);
-	}
-
 	/* 1280–1599: the stat strip folds to two rows of four. */
 	@media (max-width: 1599px) {
 		.strip {
@@ -240,6 +230,29 @@
 		.strip,
 		.actions {
 			display: none;
+		}
+
+		/*
+		 * The move stays welded to the price; the after-hours line is what wraps.
+		 *
+		 * `.price-line` is one flex row, so the narrow screen broke it at whatever
+		 * gap came first — which was between `+0.46` and `(+0.15%)`, splitting a
+		 * single reading across two lines while the after-hours print sat beside
+		 * it as though it were the day's. The break belongs before the second
+		 * price, not inside the first.
+		 */
+		.price-line {
+			flex-wrap: wrap;
+			column-gap: 8px;
+			row-gap: 2px;
+		}
+
+		.change {
+			white-space: nowrap;
+		}
+
+		.after-hours {
+			flex-basis: 100%;
 		}
 	}
 </style>

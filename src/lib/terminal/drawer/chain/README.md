@@ -4,10 +4,15 @@ The option chain — the most intricate screen in the product.
 
 | File | Role |
 | --- | --- |
-| `OptionChainTab.svelte` | Composes the three pieces below. |
+| `OptionChainTab.svelte` | Composes the two pieces below, and the loading / empty / error states. |
 | `ContextStrip.svelte` | Expiry chips plus expected move, IV & rank, put/call OI, max pain. |
 | `ChainGrid.svelte` | The mirrored strike grid. |
-| `Ticket.svelte` | The 52px pricing bar under the table. |
+
+## It reads, it doesn't trade
+
+The panel is a viewing surface. Quotes are text, not controls: there is no
+ticket, no leg selection and no order path, and none of `$lib/domain/options.ts`
+prices a position. Fetching the chain and rendering it is the whole job.
 
 ## The mirrored grid
 
@@ -41,25 +46,11 @@ Three signals layer up, and they're all information:
   first.
 - **Open-interest cells carry a gradient bar** sized by OI ÷ max OI, growing
   *toward* the strike column — so the two sides mirror.
-- **Bid cells are up-coloured** because clicking one sells; asks are neutral
-  because clicking one buys.
+- **Bid cells are up-coloured**, asks neutral, so the two halves of the market
+  separate at a glance.
 
-## Clicking builds a position
-
-Ask → buy a leg. Bid → sell one. Clicking the same cell again removes it. Four
-legs maximum; past that the oldest drops off. Buy legs highlight accent 0.28,
-sell legs down 0.22.
-
-State is in `$lib/state/ticket.svelte.ts` and survives tab switches.
-
-## The ticket declines to guess
-
-`priceTicket()` computes single legs and verticals **exactly** — net debit or
-credit, max gain, max loss, breakeven. Every other combination reports `—`.
-
-That's deliberate. A wrong max-loss figure on an options position is worse than
-no figure, and the design says so explicitly. If you add butterflies or straddles
-later, add them as exact cases rather than approximating.
+A missing quote prints `—` rather than a zero: far strikes genuinely have no
+two-sided market.
 
 ## It scrolls rather than shrinks
 

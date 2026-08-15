@@ -79,4 +79,29 @@
 		min-height: 0;
 		overflow: auto;
 	}
+
+	/*
+	 * Below 768 the table keeps four columns: the name, the last, the move, and
+	 * the watch toggle. `ScreenerRow` hides the same eight and must stay in step
+	 * with the template here — see its own note on why they are not one file.
+	 *
+	 * Twelve fixed columns come to 966px. On a 390px screen that ran the header
+	 * off the right edge with no way to scroll it (the header is `flex: none`,
+	 * only `.rows` scrolls), so the labels above the visible cells were the
+	 * wrong ones and everything from Mkt cap rightwards was unreachable. Sorting
+	 * by a hidden column still works from a wider window; the filters, which are
+	 * the phone-sized way to narrow the list, are all still here.
+	 */
+	@media (max-width: 767px) {
+		.header {
+			grid-template-columns: minmax(0, 1fr) 76px 66px 30px;
+			gap: 0 8px;
+			padding: 0 12px;
+		}
+
+		.th:nth-child(2),
+		.th:nth-child(n + 5):nth-child(-n + 11) {
+			display: none;
+		}
+	}
 </style>

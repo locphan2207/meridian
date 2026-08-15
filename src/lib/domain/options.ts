@@ -2,11 +2,11 @@ import type { ApiChain, ApiChainRow } from '$lib/data/api';
 import { NONE, num, numOr, volPct } from './format';
 
 /**
- * The option chain, as the grid and the ticket read it.
+ * The option chain, as the grid reads it.
  *
  * ## What this file used to be
  *
- * Everything below the ticket section was a simulation, and an elaborate one.
+ * Everything the grid drew was a simulation, and an elaborate one.
  * `EXPIRIES` was six hard-coded date labels that never advanced. Strikes were
  * spaced by a rule of thumb around a fixture price. Implied volatility was a
  * fake smile, `iv0 * (1 + |moneyness| * 2.2)`. Prices came from what the code
@@ -22,23 +22,9 @@ import { NONE, num, numOr, volPct } from './format';
  * is solved or modelled: this module only *reshapes* a real chain into the
  * mirrored layout the grid draws.
  *
- * ## What survives, and why
- *
- * The ticket section below. That was always real mathematics — a vertical's max
- * gain genuinely is the width minus the debit — it was simply being applied to
- * invented leg prices. Given real ones it is correct as written, which is why it
- * is untouched.
+ * The chain is a reading surface, so nothing here prices a position: the ticket
+ * that used to sit under the grid, and the payoff maths behind it, are gone.
  */
-
-export type OptionType = 'C' | 'P';
-export type Side = 'B' | 'S';
-
-export interface Leg {
-	t: OptionType;
-	side: Side;
-	K: number;
-	price: number;
-}
 
 /**
  * One strike, both sides.
@@ -202,74 +188,4 @@ export function chainView(api: ApiChain | undefined): ChainData | undefined {
 		maxPain: api.maxPain === undefined ? NONE : num(api.maxPain, 0),
 		spotIndex
 	};
-}
-
-/* -------------------------------------------------------------------------
- * Ticket pricing
- *
- * Single legs and verticals are computed exactly. Anything else shows "—":
- * the design is explicit that guessing at a number is worse than declining
- * to state one.
- * ---------------------------------------------------------------------- */
-
-export interface TicketPricing {
-	hasLegs: boolean;
-	netLabel: 'Net debit' | 'Net credit';
-	/** Per contract — options are 100 shares. */
-	net: string;
-	maxGain: string;
-	maxLoss: string;
-	breakeven: string;
-}
-
-const dollars = (v: number) => `$${num(v * 100, 0)}`;
-
-export function priceTicket(legs: Leg[]): TicketPricing {
-	const net = legs.reduce((sum, l) => sum + (l.side === 'B' ? l.price : -l.price), 0);
-	const debit = net >= 0;
-	const calls = legs.filter((l) => l.t === 'C');
-	const puts = legs.filter((l) => l.t === 'P');
-
-	// A vertical is two same-type legs on opposite sides.
-	const isVertical =
-		legs.length === 2 &&
-		(calls.length === 2 || puts.length === 2) &&
-		legs[0].side !== legs[1].side;
-	const width = isVertical ? Math.abs(legs[0].K - legs[1].K) : 0;
-	const cost = Math.abs(net);
-
-	const single = legs.length === 1;
-
-	return {
-		hasLegs: legs.length > 0,
-		netLabel: debit ? 'Net debit' : 'Net credit',
-		net: dollars(cost),
-		maxGain: single
-			? debit
-				? 'Unlimited'
-				: dollars(cost)
-			: isVertical
-				? dollars(debit ? width - cost : cost)
-				: '—',
-		maxLoss: single
-			? debit
-				? dollars(cost)
-				: 'Undefined'
-			: isVertical
-				? dollars(debit ? cost : width - cost)
-				: '—',
-		breakeven: single
-			? num(legs[0].t === 'C' ? legs[0].K + cost : legs[0].K - cost)
-			: isVertical
-				? num(
-						calls.length === 2
-							? Math.min(legs[0].K, legs[1].K) + cost
-							: Math.max(legs[0].K, legs[1].K) - cost
-					)
-				: '—'
-	};
-}
-
-export function legLabel(leg: Leg, step: number): string {
-	return `${leg.side === 'B' ? 'Buy' : 'Sell'} ${strikeLabel(leg.K, step)} ${leg.t === 'C' ? 'call' : 'put'}`;
 }

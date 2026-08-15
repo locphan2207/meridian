@@ -95,9 +95,12 @@
 
 	--frame-shadow: 0 0 0 1px var(--hairline), 0 16px 40px rgb(0 0 0 / 0.55);
 
-	/* ---- Layout ---------------------------------------------------------- */
-	--frame-w: 1660px;
-	--frame-h: 1010px;
+	/* ---- Layout ----------------------------------------------------------
+	 * `--frame-w: 1660px` / `--frame-h: 1010px` lived here — the design size the
+	 * app was drawn at, when `AppFrame` was a card of exactly that size centred
+	 * on the desk. The app fills the window now, so the numbers describe the
+	 * mock rather than anything on screen; the widths that do decide layout are
+	 * the breakpoints and the two rails below. */
 	--topbar-h: 46px;
 	--rail-w: 232px;
 	--right-rail-w: 300px;

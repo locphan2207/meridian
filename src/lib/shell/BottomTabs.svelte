@@ -27,6 +27,9 @@
 		flex: none;
 		display: flex;
 		border-top: 1px solid var(--ink-rule);
+		/* The bar is the last thing in the frame, so on a phone it is what sits
+		 * under the home indicator. The inset is 0 everywhere else. */
+		padding-bottom: env(safe-area-inset-bottom);
 	}
 
 	a,

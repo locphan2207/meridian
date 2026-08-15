@@ -154,6 +154,26 @@
 		display: flex;
 	}
 
+	/*
+	 * On a phone the overlay is the view, not a panel beside it.
+	 *
+	 * At the rail's desk width of 232px it left a 158px sliver of terminal
+	 * showing behind the scrim and truncated the company names it exists to
+	 * show ("Apple Inc. C…"). It is reached from the Watchlist tab here, where
+	 * nothing else is meant to be legible underneath.
+	 */
+	@media (max-width: 767px) {
+		.overlay {
+			right: 12%;
+		}
+
+		/* The rail is 232px by design; here the overlay's width is the one that
+		 * matters and the rail fills it. */
+		.overlay > :global(*) {
+			width: 100%;
+		}
+	}
+
 	.scrim {
 		position: absolute;
 		inset: 0;

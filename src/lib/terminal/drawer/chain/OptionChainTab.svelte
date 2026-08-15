@@ -7,7 +7,6 @@
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import ChainGrid from './ChainGrid.svelte';
 	import ContextStrip from './ContextStrip.svelte';
-	import Ticket from './Ticket.svelte';
 
 	interface Props {
 		symbol: string;
@@ -35,7 +34,6 @@
 {#if data}
 	<ContextStrip {data} />
 	<ChainGrid {data} {symbol} />
-	<Ticket {data} />
 {:else if pending}
 	<!-- The design asks for skeleton blocks rather than spinners. Until the data
 	     was real there was never a moment where anything was loading, which is
@@ -43,7 +41,6 @@
 	<div class="placeholder">
 		<Skeleton height="28px" />
 		<Skeleton height="180px" />
-		<Skeleton height="64px" />
 	</div>
 {:else if error && !settled}
 	<ErrorPanel
