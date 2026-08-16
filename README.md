@@ -41,13 +41,19 @@ npm run build       # node server + client bundle
 ```
 
 `test` covers the pure layer — the seven checks, The read, the statistics, the
-screener query and the formatters. It needs no network and runs in about a
+screener query, the formatters and the account rules — plus the whole account
+flow against in-memory drivers. It needs no network and runs in about a
 second. `check:api` is the complement: it spends ~110 real upstream requests to
 assert the *shapes* every route returns, and SSR-loads every state and domain
 module, which is what catches a circular import or an init-time throw.
 
-No configuration. See [SETUP.md](SETUP.md) for the optional streaming key and
-the notes on each upstream.
+No configuration for the market data. Accounts are the exception: with
+`IDENTITY_PLATFORM_API_KEY` and `GOOGLE_CLOUD_PROJECT` set they use Identity
+Platform and Firestore, and without them they are held in memory for
+development — the process says so at startup and refuses to run that way in
+production. See [.env.example](.env.example), [SETUP.md](SETUP.md) for the
+optional streaming key, and [CLAUDE.md](CLAUDE.md#accounts) for how the two
+drivers, the session cookie and the throttle fit together.
 
 ## Stack
 
@@ -65,6 +71,7 @@ Advanced Chart widget; every other visualisation is hand-rolled SVG.
 | `src/routes/(app)/` | Routes inside the app frame, which fills the window. The group's `+layout.svelte` owns the top bar, the watchlist rail, and starting the feed. |
 | `src/routes/(auth)/` | The standalone 1120×700 account screen — different chrome, so a separate group. |
 | `src/lib/server/` | Upstream adapters, the shared cache, and the composition that turns eight reads into one company record. Never imported by the client. |
+| `src/lib/server/accounts/` | The one part that is not a cached read of something public: sign-up, sign-in, sessions, preferences and the personal watchlist, over Identity Platform and Firestore. |
 | `src/lib/data/` | The wire contract (`api.ts`), the client-side view shape (`view.ts`), the provider seam, and the provider that reads our own API. |
 | `src/lib/state/` | Shared runes state, one module per concern. |
 | `src/lib/domain/` | Pure TypeScript — the seven checks, The read, option reshaping, indicators, statistics, search, formatting. Unit-testable on its own. |
@@ -173,8 +180,18 @@ mark that can never be set still makes a claim by existing.
   "headline substring or tag prefix", so that is what `domain/search.ts` does.
 - **Drawing tools are presentational.** The design specifies the row and marks the
   first icon active, but no behaviour.
-- **No auth.** Submitting the account form routes to the terminal; the design
-  states there is no live brokerage connection.
+- **Accounts need a Google Cloud project, or they live in memory.** With
+  `IDENTITY_PLATFORM_API_KEY` and `GOOGLE_CLOUD_PROJECT` set, sign-up and
+  sign-in go to Identity Platform and the watchlist to Firestore. Without them
+  the app still runs and accounts are held in memory — it says so on the console
+  and refuses to start that way under `NODE_ENV=production`. See
+  [CLAUDE.md](CLAUDE.md#accounts).
+- **Google and SSO sign-in are drawn but disabled.** Both need a registered
+  client with a third party, which is the one thing this repository has never
+  required of anyone running it. They render disabled with a label saying so
+  rather than as live controls that do nothing.
+- **There is still no brokerage connection**, which is the half of the account
+  screen's disclosure that stays true.
 - **TradingView attribution is missing.** Their embed terms ask for a
   `tradingview-widget-copyright` block and this implementation drops it. Worth
   confirming against current terms before this goes anywhere public.

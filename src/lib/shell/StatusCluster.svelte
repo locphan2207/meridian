@@ -1,7 +1,28 @@
 <script lang="ts">
 	import Bell from 'phosphor-svelte/lib/Bell';
+	import { goto } from '$app/navigation';
 	import { live } from '$lib/state/live.svelte';
 	import { tape } from '$lib/state/tape.svelte';
+	import { session as account } from '$lib/state/session.svelte';
+
+	/**
+	 * The avatar, which is now the account control.
+	 *
+	 * Signed out it goes to the sign-in screen; signed in it shows initials and
+	 * signs out. It stays empty while the session is still `unknown` rather than
+	 * drawing the signed-out state first — flashing the wrong identity for the
+	 * half second before `/api/me` answers is exactly what that third state
+	 * exists to prevent.
+	 */
+	const initials = $derived(account.user?.initials ?? '');
+	const accountLabel = $derived(
+		account.signedIn ? `Signed in as ${account.user?.email ?? ''} — sign out` : 'Sign in'
+	);
+
+	async function useAccount() {
+		if (account.signedIn) await account.signOut();
+		else await goto('/signin');
+	}
 
 	/**
 	 * The session, from the tape.
@@ -76,7 +97,13 @@
 		<Bell size={15} />
 	</button>
 
-	<button class="avatar" aria-label="Account"></button>
+	<button
+		class="avatar"
+		class:named={account.signedIn}
+		aria-label={accountLabel}
+		title={accountLabel}
+		onclick={useAccount}>{account.settled ? initials : ''}</button
+	>
 </div>
 
 <style>
@@ -133,13 +160,24 @@
 		color: var(--ink-body);
 	}
 
+	.avatar.named {
+		background: var(--accent);
+		color: var(--desk);
+		font-size: 10px;
+		font-weight: 600;
+		letter-spacing: 0.02em;
+	}
+
 	.avatar {
 		width: 22px;
 		height: 22px;
 		border-radius: 50%;
 		background: var(--hairline);
-		display: block;
+		/* Grid rather than block: it holds initials now, and they centre. */
+		display: grid;
+		place-items: center;
 		flex: none;
+		transition: background var(--dur-hover) var(--ease);
 	}
 
 	/* Tight widths: drop the session clock and bell, but never the

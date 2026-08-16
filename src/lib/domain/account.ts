@@ -1,0 +1,323 @@
+/**
+ * What counts as a name, an email, a password, a ticker and a preference.
+ *
+ * Pure TypeScript over plain arguments, like everything else in this folder —
+ * no `fetch`, no cookies, no SvelteKit. The account routes are thin because the
+ * judgement lives here, and it lives here because these are the parts worth
+ * testing by calling a function rather than by making a request.
+ *
+ * ## The password rule is the form's rule
+ *
+ * `AuthForm.svelte` renders "At least 10 characters, one of them not a letter"
+ * under the field. That sentence is the specification, and it is enforced in
+ * three places that must agree: this function, the hint's green state, and
+ * Identity Platform's own password policy. A server that quietly wanted a
+ * symbol as well would reject a password the form had just marked as
+ * acceptable, and the person typing it would have no way to find out why.
+ *
+ * `[^\p{L}]` rather than `[^a-zA-Z]`: the second calls every character in a
+ * non-Latin password a non-letter and waves ten letters straight through.
+ */
+
+import { BAR_RANGES, DRAWER_TABS, VIEWS } from '$lib/data/api';
+import type { ApiPrefs, ApiPrefsPatch } from '$lib/data/api';
+
+/**
+ * A rejected input, with enough on it to render.
+ *
+ * Thrown rather than returned because most of these surface two or three calls
+ * deep and every caller does the same thing with them. The route layer turns
+ * one into a 422 naming `field`; nothing else catches them.
+ *
+ * `field` is what the form marks. `code` is what a client branches on, so it
+ * never has to match against prose that might be reworded.
+ */
+export class InvalidInput extends Error {
+	code: string;
+	field: string | undefined;
+
+	constructor(message: string, code: string, field?: string) {
+		super(message);
+		this.name = 'InvalidInput';
+		this.code = code;
+		this.field = field;
+	}
+}
+
+export const MIN_PASSWORD_LENGTH = 10;
+/** Identity Platform's own ceiling. */
+export const MAX_PASSWORD_LENGTH = 4096;
+export const MAX_NAME_LENGTH = 80;
+/** The longest an address can be and still be deliverable, per RFC 5321. */
+export const MAX_EMAIL_LENGTH = 254;
+/** Every symbol on the rail is a row that polls, so the cap is a real cost. */
+export const MAX_WATCHLIST = 50;
+
+/**
+ * Deliberately not the RFC 5322 grammar, which admits quoted strings, comments
+ * and nested parentheses. This asks the only question worth asking of a typed
+ * address — local part, `@`, dotted domain — and leaves the rest to Identity
+ * Platform, which is the thing that will actually try to mail it.
+ */
+const EMAIL =
+	/^[^\s@,;:<>"'()[\]\\]{1,64}@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i;
+
+/**
+ * Letters with at most one dotted or hyphenated class suffix — `BRK.B`,
+ * `RDS-A`. The same pattern `server/respond.ts` uses for query symbols, so a
+ * ticker the rail will store is a ticker the market routes will price.
+ */
+export const SYMBOL = /^[A-Z]{1,6}([.-][A-Z]{1,2})?$/;
+
+/**
+ * C0 controls and DEL, as a scan rather than a character class: a literal
+ * control character in a regex source is invisible in every editor and diff it
+ * passes through, including the one reviewing this file.
+ */
+function hasControlCharacter(text: string): boolean {
+	for (const char of text) {
+		const code = char.codePointAt(0) ?? 0;
+		if (code < 0x20 || code === 0x7f) return true;
+	}
+	return false;
+}
+
+/**
+ * Lower-cased for matching, trimmed, and validated.
+ *
+ * Only case is folded. Gmail treats `a.b@` and `ab@` as one mailbox and most
+ * providers do not, so stripping dots would merge two accounts the rest of the
+ * world considers separate people.
+ */
+export function normaliseEmail(raw: unknown): string {
+	if (typeof raw !== 'string' || !raw.trim()) {
+		throw new InvalidInput('Enter your email address', 'email_required', 'email');
+	}
+
+	const email = raw.trim();
+	if (email.length > MAX_EMAIL_LENGTH || !EMAIL.test(email)) {
+		throw new InvalidInput('That does not look like an email address', 'email_invalid', 'email');
+	}
+
+	return email.toLowerCase();
+}
+
+export function normaliseName(raw: unknown): string {
+	if (typeof raw !== 'string') {
+		throw new InvalidInput('Enter your name', 'name_required', 'fullName');
+	}
+
+	// Collapse runs of whitespace: a name pasted out of a spreadsheet arrives
+	// with a tab in it more often than you would think. This also removes the
+	// newline that would otherwise be the interesting half of a header
+	// injection, which is why the control check below is about the rest.
+	const name = raw.replace(/\s+/g, ' ').trim();
+
+	if (!name) throw new InvalidInput('Enter your name', 'name_required', 'fullName');
+	if (name.length > MAX_NAME_LENGTH) {
+		throw new InvalidInput(
+			`Names are limited to ${MAX_NAME_LENGTH} characters`,
+			'name_too_long',
+			'fullName'
+		);
+	}
+	if (hasControlCharacter(name)) {
+		throw new InvalidInput(
+			'That name contains characters we cannot store',
+			'name_invalid',
+			'fullName'
+		);
+	}
+
+	return name;
+}
+
+/** Whether a password satisfies the rule the form states. The hint reads this. */
+export function passwordMeetsRule(password: string): boolean {
+	return password.length >= MIN_PASSWORD_LENGTH && /[^\p{L}]/u.test(password);
+}
+
+/** The same rule, as an assertion, for the server side of the same form. */
+export function assertPassword(raw: unknown, field = 'password'): string {
+	if (typeof raw !== 'string' || !raw) {
+		throw new InvalidInput('Enter a password', 'password_required', field);
+	}
+	if (raw.length > MAX_PASSWORD_LENGTH) {
+		throw new InvalidInput('That password is too long', 'password_too_long', field);
+	}
+	if (!passwordMeetsRule(raw)) {
+		throw new InvalidInput(
+			'Use at least 10 characters, one of them not a letter',
+			'password_weak',
+			field
+		);
+	}
+	return raw;
+}
+
+/**
+ * Two letters for the rail's avatar: `Ada Lovelace` -> `AL`.
+ *
+ * Derived rather than stored, so it cannot drift out of step with the name.
+ * The first character of the whole string is the fallback, which is what makes
+ * it work for a mononym, a script with no case, or an address someone typed
+ * into the name field.
+ */
+export function initialsOf(name: string | undefined, fallback = ''): string {
+	const named = (name ?? '').trim();
+	// Falling back to an address uses its *local part* only: the domain is not
+	// part of anyone's name, and `ada.lovelace@desk.com` should read `AL` rather
+	// than `AC` for "ada … com".
+	const words = named
+		? named.split(/\s+/).filter(Boolean)
+		: (fallback.trim().split('@')[0] ?? '').split(/[._-]+/).filter(Boolean);
+
+	const first = words[0];
+	if (!first) return '?';
+
+	const last = words.length > 1 ? words[words.length - 1] : undefined;
+	// `[...word]` iterates code points, so an initial outside the BMP survives
+	// instead of being cut in half.
+	const head = [...first][0] ?? '';
+	const tail = last ? ([...last][0] ?? '') : '';
+	return (head + tail).toUpperCase();
+}
+
+/** `' brk.b '` -> `'BRK.B'`. */
+export function normaliseSymbol(raw: unknown, field = 'symbol'): string {
+	const symbol = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+	if (!SYMBOL.test(symbol)) {
+		throw new InvalidInput('That is not a ticker we can store', 'symbol_invalid', field);
+	}
+	return symbol;
+}
+
+/**
+ * A whole list: deduplicated, order preserved, capped.
+ *
+ * Deduplication keeps the *first* occurrence, because the array is an ordering
+ * and the first position is the one its owner put it in. One malformed entry
+ * rejects the whole write rather than being dropped — storing the rest would
+ * leave the client believing it wrote something it did not.
+ *
+ * What this deliberately does not do is check that a symbol is listed. That
+ * answer lives upstream at Nasdaq behind a request that can time out, and a
+ * watchlist you cannot edit while a data source is down would be a worse
+ * product than one that briefly holds a ticker nobody trades.
+ */
+export function normaliseSymbols(raw: unknown, field = 'symbols'): string[] {
+	if (!Array.isArray(raw)) {
+		throw new InvalidInput('Send the list as an array of symbols', 'symbols_invalid', field);
+	}
+	if (raw.length > MAX_WATCHLIST) {
+		throw new InvalidInput(
+			`A watchlist holds up to ${MAX_WATCHLIST} symbols`,
+			'watchlist_full',
+			field
+		);
+	}
+
+	const seen = new Set<string>();
+	for (const entry of raw) seen.add(normaliseSymbol(entry, field));
+	return [...seen];
+}
+
+/* ---- Preferences -------------------------------------------------------- */
+
+/** The poll interval's bounds. The floor protects upstreams that publish none. */
+export const MIN_REFRESH_SECONDS = 10;
+export const MAX_REFRESH_SECONDS = 300;
+
+/**
+ * What a new account gets.
+ *
+ * These mirror the app's own initial state — `terminal.range` opens on `3M`,
+ * `terminal.tab` on `overview`, `showGreeks` true, the feed polling every 20
+ * seconds — so signing up changes nothing about how the terminal behaves. The
+ * settings a reader first sees are a description of what they already had.
+ */
+export const DEFAULT_PREFS: Omit<ApiPrefs, 'updatedAt'> = {
+	defaultView: 'terminal',
+	chartRange: '3M',
+	drawerTab: 'overview',
+	showGreeks: true,
+	refreshSeconds: 20
+};
+
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], field: string): T {
+	if (typeof value === 'string' && (allowed as readonly string[]).includes(value)) return value as T;
+	throw new InvalidInput(`Must be one of: ${allowed.join(', ')}`, 'pref_invalid', field);
+}
+
+function flag(value: unknown, field: string): boolean {
+	if (typeof value !== 'boolean') {
+		throw new InvalidInput('That setting is either true or false', 'pref_invalid', field);
+	}
+	return value;
+}
+
+/**
+ * Applies a patch, validating only the keys it carries.
+ *
+ * The distinction that matters is between a key that is **absent** and one that
+ * is explicitly `null`: absent means "leave it", and `null` on `defaultSymbol`
+ * means "there is none". Without the second there would be no way to unpin a
+ * symbol, since the empty string is not a value this contract admits.
+ */
+export function applyPrefsPatch(
+	current: Omit<ApiPrefs, 'updatedAt'>,
+	patch: ApiPrefsPatch
+): Omit<ApiPrefs, 'updatedAt'> {
+	const next = { ...current };
+
+	if ('defaultView' in patch) next.defaultView = oneOf(patch.defaultView, VIEWS, 'defaultView');
+	if ('chartRange' in patch) next.chartRange = oneOf(patch.chartRange, BAR_RANGES, 'chartRange');
+	if ('drawerTab' in patch) next.drawerTab = oneOf(patch.drawerTab, DRAWER_TABS, 'drawerTab');
+	if ('showGreeks' in patch) next.showGreeks = flag(patch.showGreeks, 'showGreeks');
+
+	if ('defaultSymbol' in patch) {
+		const raw = patch.defaultSymbol;
+		if (raw === null || raw === '') delete next.defaultSymbol;
+		else next.defaultSymbol = normaliseSymbol(raw, 'defaultSymbol');
+	}
+
+	if ('refreshSeconds' in patch) {
+		const seconds = patch.refreshSeconds;
+		if (
+			typeof seconds !== 'number' ||
+			!Number.isInteger(seconds) ||
+			seconds < MIN_REFRESH_SECONDS ||
+			seconds > MAX_REFRESH_SECONDS
+		) {
+			// Clamping silently would be the friendlier-looking choice and the
+			// wrong one: the screen would show 10 after someone typed 2, with no
+			// account of what became of their number.
+			throw new InvalidInput(
+				`Refresh every ${MIN_REFRESH_SECONDS}–${MAX_REFRESH_SECONDS} seconds`,
+				'pref_invalid',
+				'refreshSeconds'
+			);
+		}
+		next.refreshSeconds = seconds;
+	}
+
+	return next;
+}
+
+/**
+ * Merges an anonymous list into a stored one, in that order.
+ *
+ * Someone who curated a watchlist before creating an account should not be
+ * punished for the order of operations, so first sign-in merges rather than
+ * overwrites. Local entries lead because they are what is on screen at the
+ * moment of signing in, and having the rail reorder itself under the cursor is
+ * a worse surprise than an unexpected order further down.
+ */
+export function mergeLists(local: string[], stored: string[]): string[] {
+	const merged = new Set<string>();
+	for (const symbol of [...local, ...stored]) {
+		if (SYMBOL.test(symbol)) merged.add(symbol);
+		if (merged.size >= MAX_WATCHLIST) break;
+	}
+	return [...merged];
+}

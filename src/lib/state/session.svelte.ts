@@ -1,0 +1,170 @@
+/**
+ * Who is signed in, and the preferences that follow them.
+ *
+ * The shell reads `session.user` to decide what the avatar shows and whether
+ * the account screen is offered. Everything else in `state/` keeps working
+ * exactly as it did signed out — the terminal is public, and personalisation is
+ * the only thing an account changes.
+ *
+ * ## Three states, not two
+ *
+ * `unknown` is the state before `restore()` has answered, and it is separate
+ * from `anonymous` on purpose. The same distinction the data layer draws
+ * between "loading" and "none": showing a signed-out avatar for the half second
+ * before `/api/me` returns would flash the wrong identity at someone who is in
+ * fact signed in.
+ *
+ * ## Preferences write through, they do not block
+ *
+ * Changing the range chip mutates `terminal.range` immediately and schedules a
+ * `PATCH`. Nothing waits on the network, nothing rolls back — a preference that
+ * failed to save is worth one quiet retry on the next change and nothing more.
+ * The rail's symbols are different, and `watchlist.svelte.ts` explains why.
+ */
+
+import { PRIMARY_LIST, type ApiAccount, type ApiPrefs, type ApiUser } from '$lib/data/api';
+import * as account from '$lib/data/account';
+import { terminal } from './terminal.svelte';
+import { watchlist } from './watchlist.svelte';
+
+type Status = 'unknown' | 'anonymous' | 'signed-in';
+
+/** Long enough to collapse a burst of chip clicks, short enough to feel saved. */
+const PREFS_DEBOUNCE_MS = 750;
+
+class SessionState {
+	user = $state<ApiUser | null>(null);
+	status = $state<Status>('unknown');
+
+	/** True once `restore()` has settled, whichever way it went. */
+	settled = $derived(this.status !== 'unknown');
+	signedIn = $derived(this.status === 'signed-in');
+
+	#prefsTimer: ReturnType<typeof setTimeout> | undefined;
+
+	/**
+	 * Asks the server who this is. Called once, when the app shell mounts.
+	 *
+	 * Signed out, this is where the anonymous watchlist comes back from
+	 * `localStorage` — which is what makes a visitor's curated rail survive a
+	 * refresh without an account, and what there is to merge if they later make
+	 * one.
+	 */
+	async restore(): Promise<void> {
+		const loaded = await account.loadAccount();
+
+		if (!loaded) {
+			this.user = null;
+			this.status = 'anonymous';
+			watchlist.restoreLocal();
+			return;
+		}
+
+		this.#adopt(loaded);
+	}
+
+	/** Applies a signed-in account to the app's state. */
+	#adopt(loaded: ApiAccount): void {
+		this.user = loaded.user;
+		this.status = 'signed-in';
+
+		this.#applyPrefs(loaded.prefs);
+
+		const stored = loaded.lists.find((list) => list.id === PRIMARY_LIST)?.symbols ?? [];
+		watchlist.adopt(stored);
+	}
+
+	/**
+	 * Takes an account from a sign-in or sign-up response.
+	 *
+	 * Separate from `restore` because the merge only happens here: what is on
+	 * the rail at the moment of signing in is what an anonymous visitor
+	 * curated, and it should not be discarded by the account they just made.
+	 */
+	adoptAfterAuth(loaded: ApiAccount): void {
+		const local = watchlist.symbols.slice();
+		this.#adopt(loaded);
+		watchlist.mergeLocal(local);
+	}
+
+	#applyPrefs(prefs: ApiPrefs): void {
+		terminal.range = prefs.chartRange;
+		terminal.tab = prefs.drawerTab;
+		terminal.showGreeks = prefs.showGreeks;
+		this.#watchPrefs();
+	}
+
+	#stopWatching: (() => void) | undefined;
+
+	/**
+	 * Writes the terminal's view choices back when they change.
+	 *
+	 * An `$effect` rather than a call inside each setter, because the toolbar
+	 * assigns `terminal.range` directly and there is no method to hook. This is
+	 * the case effects are for — synchronising something outside Svelte — and it
+	 * is why `$effect.root` exists: this module has no component to own it.
+	 *
+	 * The first run is swallowed. An effect fires once on creation, and that run
+	 * would `PATCH` the preferences straight back to the server immediately after
+	 * reading them from it.
+	 */
+	#watchPrefs(): void {
+		if (this.#stopWatching) return;
+
+		let primed = false;
+		this.#stopWatching = $effect.root(() => {
+			$effect(() => {
+				// Read all three so the effect depends on all three.
+				const snapshot = [terminal.range, terminal.tab, terminal.showGreeks];
+				void snapshot;
+
+				if (!primed) {
+					primed = true;
+					return;
+				}
+				this.syncPrefs();
+			});
+		});
+	}
+
+	/**
+	 * Schedules a preferences write.
+	 *
+	 * A no-op signed out: an anonymous visitor's range chip is a session-long
+	 * choice and there is nowhere to put it.
+	 */
+	syncPrefs(): void {
+		if (!this.signedIn) return;
+
+		clearTimeout(this.#prefsTimer);
+		this.#prefsTimer = setTimeout(() => {
+			void account.patchAccount({
+				prefs: {
+					chartRange: terminal.range,
+					drawerTab: terminal.tab,
+					showGreeks: terminal.showGreeks
+				}
+			});
+		}, PREFS_DEBOUNCE_MS);
+	}
+
+	async signOut(everywhere = false): Promise<void> {
+		await account.signOut(everywhere);
+		this.user = null;
+		this.status = 'anonymous';
+		this.#stopWatching?.();
+		this.#stopWatching = undefined;
+		// The rail keeps what is on it and becomes the anonymous list, rather
+		// than emptying. Signing out is not a request to lose your watchlist.
+		watchlist.detach();
+	}
+
+	/** After `DELETE /api/me`, where keeping the list would be the wrong answer. */
+	forget(): void {
+		this.user = null;
+		this.status = 'anonymous';
+		watchlist.clearLocal();
+	}
+}
+
+export const session = new SessionState();
