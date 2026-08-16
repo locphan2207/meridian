@@ -1,0 +1,413 @@
+/**
+ * The account operations, and the one place a failure becomes a response.
+ *
+ * Routes under `src/routes/api/auth/` and `src/routes/api/me/` are four lines
+ * each: read the body, call one of these, hand back JSON. Everything
+ * interesting is here, which is what makes it testable without a request — the
+ * suite in `accounts.test.ts` calls these functions directly against the
+ * in-memory drivers.
+ *
+ * ## What a failed sign-in is allowed to say
+ *
+ * "Email or password is incorrect", for both, always — and the same shape and
+ * roughly the same latency either way. Distinguishing them turns the form into
+ * a membership oracle, and whether a given person has an account on a trading
+ * product is not public information. The identity port refuses to carry the
+ * difference at all, so no caller here can leak it by accident.
+ *
+ * Sign-up cannot keep that promise and does not pretend to: an address that is
+ * taken has to be reported as taken, or the sign-in afterwards fails
+ * mysteriously. The mitigation there is the throttle.
+ */
+
+import { json } from '@sveltejs/kit';
+import type { Cookies, RequestEvent } from '@sveltejs/kit';
+import type { ApiAccount, ApiError, ApiList, ApiProfilePatch, ApiUser } from '$lib/data/api';
+import { PRIMARY_LIST } from '$lib/data/api';
+import {
+	applyPrefsPatch,
+	assertPassword,
+	initialsOf,
+	InvalidInput,
+	normaliseEmail,
+	normaliseName,
+	normaliseSymbols
+} from '$lib/domain/account';
+import { screenerUniverse } from '$lib/server/tape';
+import { accountsConfig } from './config';
+import { accounts } from './drivers';
+import { AccountError } from './ports';
+import type { Session, StoredAccount } from './ports';
+import { clearSessionCookie, setSessionCookie } from './session';
+import {
+	forget,
+	RESET_PER_EMAIL,
+	SIGNIN_PER_EMAIL,
+	SIGNIN_PER_IP,
+	SIGNUP_PER_IP,
+	throttle,
+	Throttled
+} from './throttle';
+
+/** What a route hands the operations: the cookie jar and who is calling. */
+export interface Caller {
+	cookies: Cookies;
+	ip: string;
+}
+
+/**
+ * The caller, from a request event.
+ *
+ * `getClientAddress()` throws rather than guessing when the adapter cannot work
+ * one out, and a throttle key is not worth failing a sign-in over — so an
+ * unknown address becomes one shared bucket. That is strictly safer than the
+ * alternative of no bucket, and it is why `ADDRESS_HEADER` is set on the Cloud
+ * Run service: without it every visitor shares this one.
+ */
+export function callerOf(event: RequestEvent): Caller {
+	let ip = 'unknown';
+	try {
+		ip = event.getClientAddress();
+	} catch {
+		// Left as 'unknown'.
+	}
+	return { cookies: event.cookies, ip };
+}
+
+/* ---- Responses ---------------------------------------------------------- */
+
+/**
+ * Account data is never cacheable — not by a CDN, not by the browser's
+ * back/forward cache. The market routes spend their time choosing a TTL; this
+ * one exists to make sure there is not one.
+ */
+export function privateJson<T>(data: T, status = 200): Response {
+	return json(data, {
+		status,
+		headers: { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff' }
+	});
+}
+
+/**
+ * Every failure the account layer can produce, as one body shape.
+ *
+ * `ApiError` is what the app's `isApiError` guard already reads, extended with
+ * `field` so a form knows which input to mark and `code` so a client can branch
+ * without matching prose. An unexpected throw becomes a bare 500: a stack frame
+ * or a Firestore path tells an attacker about the system and the reader nothing.
+ */
+export function accountFailure(e: unknown): Response {
+	if (e instanceof InvalidInput) {
+		return privateJson<ApiError>({ error: e.message, status: 422, code: e.code, field: e.field }, 422);
+	}
+
+	if (e instanceof AccountError) {
+		return privateJson<ApiError>(
+			{ error: e.message, status: e.status, code: e.code, field: e.field },
+			e.status
+		);
+	}
+
+	if (e instanceof Throttled) {
+		return json(
+			{ error: e.message, status: 429, code: 'rate_limited' } satisfies ApiError,
+			{
+				status: 429,
+				headers: {
+					'Cache-Control': 'no-store, private',
+					'Retry-After': String(e.retryAfterSeconds)
+				}
+			}
+		);
+	}
+
+	console.error('[meridian] account error', e);
+	return privateJson<ApiError>({ error: 'Something went wrong — try again', status: 500 }, 500);
+}
+
+/**
+ * Reads a JSON body, refusing anything else.
+ *
+ * Requiring `application/json` on every mutation means a cross-origin attempt
+ * needs a preflight, which is the second lock behind `SameSite=Lax` and
+ * SvelteKit's own origin check. A cross-site `<form>` cannot send this header.
+ */
+export async function readBody<T>(request: Request): Promise<T> {
+	const type = request.headers.get('content-type') ?? '';
+	if (!/^application\/json\b/i.test(type)) {
+		throw new AccountError(415, 'Send a JSON body', 'unsupported_media_type');
+	}
+
+	try {
+		const parsed: unknown = await request.json();
+		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+			throw new AccountError(400, 'Request body must be a JSON object', 'malformed_json');
+		}
+		return parsed as T;
+	} catch (e) {
+		if (e instanceof AccountError) throw e;
+		throw new AccountError(400, 'Request body is not valid JSON', 'malformed_json');
+	}
+}
+
+/* ---- Shaping ------------------------------------------------------------ */
+
+function toUser(stored: StoredAccount): ApiUser {
+	const user: ApiUser = {
+		uid: stored.uid,
+		email: stored.email,
+		emailVerified: stored.emailVerified,
+		initials: initialsOf(stored.displayName, stored.email),
+		createdAt: stored.createdAt
+	};
+	if (stored.displayName) user.displayName = stored.displayName;
+	return user;
+}
+
+export function toAccount(stored: StoredAccount): ApiAccount {
+	return { user: toUser(stored), prefs: stored.prefs, lists: stored.lists };
+}
+
+/* ---- Sign-up and sign-in ------------------------------------------------ */
+
+/**
+ * The eight names a new account starts on.
+ *
+ * `watchlist.svelte.ts` opens on eight hard-coded tickers; the design asks for
+ * the eight largest names on the *live* tape instead — the same gesture the
+ * rail's empty state already offers, so a new account opens onto the market as
+ * it is rather than as it was when a constant was typed.
+ *
+ * It reads through the same cache every market route uses, so this is usually
+ * free. A failure seeds nothing: a sign-up must not fail because Nasdaq was
+ * slow, and an empty rail has an empty state that offers exactly this.
+ */
+async function seedSymbols(): Promise<string[]> {
+	try {
+		const rows = await screenerUniverse(8);
+		return rows.map((row) => row.symbol);
+	} catch {
+		return [];
+	}
+}
+
+async function establish(
+	caller: Caller,
+	credentials: Awaited<ReturnType<ReturnType<typeof accounts>['identity']['signIn']>>,
+	remember: boolean
+): Promise<void> {
+	if (!credentials) throw new AccountError(401, 'Email or password is incorrect', 'bad_credentials');
+
+	const { identity } = accounts();
+	const { sessionMs, shortSessionMs } = accountsConfig();
+	const lifetime = remember ? sessionMs : shortSessionMs;
+
+	const cookie = await identity.createSession(credentials, lifetime);
+
+	setSessionCookie(caller.cookies, {
+		value: cookie,
+		...(remember ? { maxAgeMs: lifetime } : {})
+	});
+	// The refresh token Identity Platform returned is not stored anywhere and
+	// goes out of scope here. Keeping one would mean keeping the ability to mint
+	// credentials for someone else's account.
+}
+
+export async function signUp(
+	body: { fullName?: unknown; email?: unknown; password?: unknown; remember?: unknown },
+	caller: Caller
+): Promise<ApiAccount> {
+	throttle(`signup:${caller.ip}`, SIGNUP_PER_IP);
+
+	const displayName = normaliseName(body.fullName);
+	const email = normaliseEmail(body.email);
+	const password = assertPassword(body.password);
+
+	const { identity, store } = accounts();
+	const credentials = await identity.createUser({ email, password, displayName });
+
+	const stored = await store.create({
+		uid: credentials.user.uid,
+		email,
+		displayName,
+		emailVerified: credentials.user.emailVerified,
+		createdAt: Date.now(),
+		seed: await seedSymbols()
+	});
+
+	await establish(caller, credentials, body.remember === true);
+	return toAccount(stored);
+}
+
+export async function signIn(
+	body: { email?: unknown; password?: unknown; remember?: unknown },
+	caller: Caller
+): Promise<ApiAccount> {
+	// Counted before validation, so sending junk in between does not reset the
+	// attacker's budget.
+	throttle(`signin-ip:${caller.ip}`, SIGNIN_PER_IP);
+
+	const typed = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+	if (typed) throttle(`signin-email:${typed}`, SIGNIN_PER_EMAIL);
+
+	const wrong = new AccountError(401, 'Email or password is incorrect', 'bad_credentials');
+	if (!typed || typeof body.password !== 'string' || !body.password) throw wrong;
+
+	const { identity, store } = accounts();
+	const credentials = await identity.signIn(typed, body.password);
+	if (!credentials) throw wrong;
+
+	// A correct password clears the counters — four typos then a success should
+	// not leave someone one attempt from a lockout tomorrow.
+	forget(`signin-ip:${caller.ip}`);
+	forget(`signin-email:${typed}`);
+
+	const at = Date.now();
+	// A profile can be missing here only if a sign-up failed between creating
+	// the credential and writing the document. Creating it now is the repair,
+	// and it is cheaper than an account that can authenticate and has no data.
+	const stored =
+		(await store.read(credentials.user.uid)) ??
+		(await store.create({
+			uid: credentials.user.uid,
+			email: credentials.user.email,
+			...(credentials.user.displayName ? { displayName: credentials.user.displayName } : {}),
+			emailVerified: credentials.user.emailVerified,
+			createdAt: at,
+			seed: await seedSymbols()
+		}));
+
+	await establish(caller, credentials, body.remember === true);
+	void store.touch(credentials.user.uid, at);
+
+	return toAccount(stored);
+}
+
+/**
+ * Ends the session.
+ *
+ * `everywhere` revokes every session the account has, which is the "someone
+ * else may know my password" case. The cookie is cleared either way, and
+ * cleared whether or not anything was verified — a browser holding a value the
+ * server will not accept is the worst of both states.
+ */
+export async function signOut(
+	caller: Caller,
+	session: Session | null,
+	everywhere: boolean
+): Promise<void> {
+	clearSessionCookie(caller.cookies);
+	if (everywhere && session) await accounts().identity.revokeSessions(session.uid);
+}
+
+/**
+ * Sends a reset mail, and says nothing about whether it did.
+ *
+ * The response is the same for an address with an account and one without,
+ * because this endpoint is otherwise a membership oracle that needs no password
+ * at all to query.
+ */
+export async function requestPasswordReset(
+	body: { email?: unknown },
+	caller: Caller
+): Promise<void> {
+	const typed = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+	throttle(`reset-ip:${caller.ip}`, SIGNUP_PER_IP);
+	if (!typed) return;
+	throttle(`reset-email:${typed}`, RESET_PER_EMAIL);
+
+	await accounts().identity.sendPasswordReset(typed);
+}
+
+/* ---- The account itself ------------------------------------------------- */
+
+/** The stored account for a verified session, or a 401. */
+async function require_(session: Session | null): Promise<StoredAccount> {
+	if (!session) throw new AccountError(401, 'Sign in to continue', 'unauthenticated');
+
+	const stored = await accounts().store.read(session.uid);
+	if (!stored) {
+		// A credential with no data behind it. The session is not a credential
+		// for anything, so it should not survive the request.
+		throw new AccountError(401, 'Sign in again', 'unauthenticated');
+	}
+	return stored;
+}
+
+export async function readAccount(session: Session | null): Promise<ApiAccount> {
+	const stored = await require_(session);
+	// Fire-and-forget: `lastSeenAt` drives one line on a profile screen and is
+	// not worth a round trip in front of the response.
+	void accounts().store.touch(stored.uid, Date.now());
+	return toAccount(stored);
+}
+
+export async function patchAccount(
+	session: Session | null,
+	body: ApiProfilePatch
+): Promise<ApiAccount> {
+	const stored = await require_(session);
+
+	if (!('displayName' in body) && !('prefs' in body)) {
+		throw new AccountError(400, 'Send a displayName or prefs to change', 'nothing_to_change');
+	}
+
+	const changes: { displayName?: string; prefs?: Omit<typeof stored.prefs, 'updatedAt'> } = {};
+	if ('displayName' in body) changes.displayName = normaliseName(body.displayName);
+	if (body.prefs) {
+		const { updatedAt, ...current } = stored.prefs;
+		void updatedAt;
+		changes.prefs = applyPrefsPatch(current, body.prefs);
+	}
+
+	const updated = await accounts().store.patch(stored.uid, changes, Date.now());
+	return toAccount(updated);
+}
+
+/**
+ * Replaces a list's symbols wholesale.
+ *
+ * `PUT` rather than a per-symbol patch: the payload is tiny, order is part of
+ * the value, and a whole-array write is idempotent — which is what makes the
+ * client's debounce and its retries safe by construction.
+ */
+export async function putList(
+	session: Session | null,
+	id: string,
+	body: { symbols?: unknown; name?: unknown }
+): Promise<ApiList> {
+	const stored = await require_(session);
+
+	// Phase two ships exactly one list. Accepting an arbitrary id would create
+	// documents the UI cannot show and cannot delete.
+	if (id !== PRIMARY_LIST) {
+		throw new AccountError(404, 'No such list', 'list_not_found');
+	}
+
+	const symbols = normaliseSymbols(body.symbols);
+	const name = typeof body.name === 'string' ? normaliseName(body.name) : undefined;
+
+	return accounts().store.putList(
+		stored.uid,
+		id,
+		{ symbols, ...(name ? { name } : {}) },
+		Date.now()
+	);
+}
+
+/**
+ * Deletes everything.
+ *
+ * One Firestore subtree and one Identity Platform record, in that order: if the
+ * credential went first and the subtree failed, the data would be left with
+ * nothing that could ever sign in to remove it. The cookie goes too — a browser
+ * holding a session for an account that no longer exists has no good next step.
+ */
+export async function deleteAccount(caller: Caller, session: Session | null): Promise<void> {
+	const stored = await require_(session);
+	const { identity, store } = accounts();
+
+	await store.deleteAll(stored.uid);
+	await identity.deleteUser(stored.uid);
+	clearSessionCookie(caller.cookies);
+}

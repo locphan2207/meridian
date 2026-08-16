@@ -1,0 +1,242 @@
+/**
+ * Identity Platform, driven from this server.
+ *
+ * The unusual half of the design's recommendation is not *which* identity
+ * provider but **where it is called from**. The Firebase JS SDK in the browser
+ * is the idiomatic path; this deliberately does not take it. Reasons, in order:
+ *
+ * 1. **No token is reachable from JavaScript.** The browser holds an `httpOnly`
+ *    session cookie and nothing else, so an XSS in the app cannot walk off with
+ *    a credential. The SDK keeps tokens in IndexedDB, which script can read.
+ * 2. **One wire contract.** The browser talks to `/api/*` and only `/api/*`,
+ *    which is the seam `data/api.ts` exists to protect. A second network client
+ *    with its own source of truth would route around it.
+ * 3. **We can throttle.** See the note below — this cuts both ways, and the
+ *    cost of it is `throttle.ts`.
+ *
+ * ## Two APIs, because they do different jobs
+ *
+ * - The **REST endpoints** (`identitytoolkit.googleapis.com`) are the ones that
+ *   take a password. They need the project's browser API key, which is not a
+ *   secret — it identifies the project, it does not authorise anything.
+ * - The **Admin SDK** mints and verifies session cookies, revokes, and deletes.
+ *   It authenticates with the service account the process runs as, which on
+ *   Cloud Run is the one `deploy/bootstrap.sh` creates.
+ *
+ * ## The cost of calling from the server
+ *
+ * Every attempt arrives at Identity Platform from Cloud Run's egress address,
+ * so its own per-IP abuse heuristics see one client rather than thousands. The
+ * throttle in `throttle.ts` is not belt-and-braces; it is the replacement for a
+ * defence this architecture switches off.
+ */
+
+import { AccountError } from './ports';
+import type { Identity, IdentityUser, Session } from './ports';
+import { accountsConfig } from './config';
+
+const IDENTITY_REST = 'https://identitytoolkit.googleapis.com/v1/accounts';
+
+/** Long enough to fail a hung socket, short enough not to hold a handler open. */
+const TIMEOUT_MS = 10_000;
+
+interface SignInResponse {
+	idToken: string;
+	localId: string;
+	email: string;
+	displayName?: string;
+	registered?: boolean;
+}
+
+/**
+ * Calls one REST endpoint.
+ *
+ * Google's failures arrive as `{ error: { message: 'EMAIL_EXISTS' } }`, and the
+ * mapping of those codes onto ours is the only interesting part of this file —
+ * see `translate`.
+ */
+async function rest<T>(method: string, body: Record<string, unknown>): Promise<T> {
+	const { apiKey } = accountsConfig();
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+	let response: Response;
+	try {
+		response = await fetch(`${IDENTITY_REST}:${method}?key=${encodeURIComponent(apiKey)}`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ ...body, returnSecureToken: true }),
+			signal: controller.signal
+		});
+	} catch (e) {
+		const aborted = e instanceof Error && e.name === 'AbortError';
+		throw new AccountError(
+			503,
+			aborted ? 'Sign-in timed out — try again' : 'Sign-in is unavailable — try again',
+			'identity_unreachable'
+		);
+	} finally {
+		clearTimeout(timer);
+	}
+
+	const payload = (await response.json().catch(() => ({}))) as {
+		error?: { message?: string };
+	} & T;
+
+	if (!response.ok) throw translate(payload.error?.message ?? '', response.status);
+	return payload;
+}
+
+/**
+ * Google's error strings, as ours.
+ *
+ * `INVALID_LOGIN_CREDENTIALS` is what a modern project returns for both a wrong
+ * password and an unknown address — Google closed that enumeration hole itself.
+ * Older projects still answer `EMAIL_NOT_FOUND`, so both are collapsed here
+ * rather than relying on a project-level setting we do not control.
+ */
+function translate(code: string, status: number): AccountError {
+	const head = code.split(' :')[0] ?? code;
+
+	switch (head) {
+		case 'EMAIL_EXISTS':
+			return new AccountError(409, 'That email already has an account', 'email_taken', 'email');
+		case 'INVALID_LOGIN_CREDENTIALS':
+		case 'EMAIL_NOT_FOUND':
+		case 'INVALID_PASSWORD':
+		case 'MISSING_PASSWORD':
+			return new AccountError(401, 'Email or password is incorrect', 'bad_credentials');
+		case 'USER_DISABLED':
+			return new AccountError(403, 'That account has been disabled', 'account_disabled');
+		case 'WEAK_PASSWORD':
+			// The policy configured in Identity Platform disagreed with ours. The
+			// sentence stays the form's sentence rather than Google's, because the
+			// form is what has to be satisfied.
+			return new AccountError(
+				422,
+				'Use at least 10 characters, one of them not a letter',
+				'password_weak',
+				'password'
+			);
+		case 'TOO_MANY_ATTEMPTS_TRY_LATER':
+			return new AccountError(429, 'Too many attempts — wait a moment', 'rate_limited');
+		case 'INVALID_EMAIL':
+			return new AccountError(422, 'That does not look like an email address', 'email_invalid', 'email');
+		default:
+			return new AccountError(
+				status >= 500 ? 503 : 400,
+				'Sign-in is unavailable — try again',
+				'identity_error'
+			);
+	}
+}
+
+/** The Admin SDK, initialised once, lazily — importing it costs ~300ms. */
+async function admin() {
+	const { projectId } = accountsConfig();
+	const [{ getApps, initializeApp, applicationDefault }, { getAuth }] = await Promise.all([
+		import('firebase-admin/app'),
+		import('firebase-admin/auth')
+	]);
+
+	// On Cloud Run, application-default credentials are the service account the
+	// revision runs as. Locally they are whatever `gcloud auth
+	// application-default login` left behind.
+	const app = getApps()[0] ?? initializeApp({ credential: applicationDefault(), projectId });
+	return getAuth(app);
+}
+
+function toUser(response: SignInResponse, createdAt: number, emailVerified = false): IdentityUser {
+	const user: IdentityUser = {
+		uid: response.localId,
+		email: response.email,
+		emailVerified,
+		createdAt
+	};
+	if (response.displayName) user.displayName = response.displayName;
+	return user;
+}
+
+export function gcpIdentity(): Identity {
+	return {
+		name: 'identity-platform',
+
+		async createUser({ email, password, displayName }) {
+			const created = await rest<SignInResponse>('signUp', { email, password });
+
+			// The display name is a second call because `signUp` does not take one.
+			// Failing here would leave an account that exists and cannot be named,
+			// so the update is best-effort and the name is carried locally either
+			// way — a missing display name is cosmetic; a failed sign-up is not.
+			try {
+				await rest('update', { idToken: created.idToken, displayName });
+			} catch {
+				// Deliberately swallowed. `store.create` records the name too, and
+				// that copy is the one `/api/me` reads.
+			}
+
+			return {
+				user: { ...toUser(created, Date.now()), displayName },
+				idToken: created.idToken
+			};
+		},
+
+		async signIn(email, password) {
+			try {
+				const response = await rest<SignInResponse>('signInWithPassword', { email, password });
+				return { user: toUser(response, Date.now()), idToken: response.idToken };
+			} catch (e) {
+				// `null` for anything that means "these credentials do not work",
+				// so the route cannot accidentally tell the two apart. Everything
+				// else — a timeout, a 500 from Google — must still surface.
+				if (e instanceof AccountError && e.code === 'bad_credentials') return null;
+				throw e;
+			}
+		},
+
+		async createSession(credentials, expiresInMs) {
+			const auth = await admin();
+			return auth.createSessionCookie(credentials.idToken, { expiresIn: expiresInMs });
+		},
+
+		async verifySession(cookie, checkRevoked) {
+			try {
+				const auth = await admin();
+				// Without `checkRevoked` this is a local signature check against
+				// Google's cached public certificates — no network call, cheap enough
+				// to run on every request including the price polls.
+				const claims = await auth.verifySessionCookie(cookie, checkRevoked);
+				return {
+					uid: claims.uid,
+					email: typeof claims.email === 'string' ? claims.email : '',
+					authAt: (claims.auth_time ?? 0) * 1000
+				} satisfies Session;
+			} catch {
+				// Expired, revoked, malformed, or signed by another project. All of
+				// them mean the same thing to a caller: there is no session.
+				return null;
+			}
+		},
+
+		async revokeSessions(uid) {
+			const auth = await admin();
+			await auth.revokeRefreshTokens(uid);
+		},
+
+		async sendPasswordReset(email) {
+			try {
+				await rest('sendOobCode', { requestType: 'PASSWORD_RESET', email });
+			} catch (e) {
+				// An address with no account answers `EMAIL_NOT_FOUND`, which this
+				// endpoint must not disclose. Anything else is a real fault.
+				if (e instanceof AccountError && e.code === 'bad_credentials') return;
+				throw e;
+			}
+		},
+
+		async deleteUser(uid) {
+			const auth = await admin();
+			await auth.deleteUser(uid);
+		}
+	} satisfies Identity;
+}

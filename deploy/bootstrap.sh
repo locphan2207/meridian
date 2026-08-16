@@ -65,7 +65,9 @@ gcloud services enable \
 	cloudbuild.googleapis.com \
 	cloudscheduler.googleapis.com \
 	logging.googleapis.com \
-	monitoring.googleapis.com
+	monitoring.googleapis.com \
+	firestore.googleapis.com \
+	identitytoolkit.googleapis.com
 
 # ---- 2. Image registry -------------------------------------------------------
 
@@ -98,13 +100,57 @@ else
 	info "created"
 fi
 
-# The complete permission set for this phase. The app talks to four public HTTP
-# endpoints and nothing inside Google Cloud.
-gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-	--member="serviceAccount:${SA}" \
-	--role="roles/logging.logWriter" \
-	--condition=None >/dev/null
-info "roles/logging.logWriter granted"
+# The complete permission set. `datastore.user` reads and writes documents and
+# cannot administer the database; `firebaseauth.admin` is what mints and
+# verifies session cookies and deletes an account. Neither is project-wide
+# Editor, which is the whole reason this account exists.
+for ROLE in roles/logging.logWriter roles/datastore.user roles/firebaseauth.admin; do
+	gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+		--member="serviceAccount:${SA}" \
+		--role="$ROLE" \
+		--condition=None >/dev/null
+	info "${ROLE} granted"
+done
+
+# ---- 4. Firestore and Identity Platform --------------------------------------
+
+step "Firestore"
+
+if gcloud firestore databases describe --database='(default)' >/dev/null 2>&1; then
+	info "already exists"
+else
+	# THE LOCATION IS PERMANENT. Changing it later means exporting, deleting and
+	# reimporting — which is why it is pinned to the service's own region here
+	# rather than left to a console default.
+	gcloud firestore databases create --location="$REGION"
+	info "created in ${REGION}"
+fi
+
+# Security rules stay deny-all: only the Admin SDK inside Cloud Run touches this
+# database, and the Admin SDK bypasses rules by design. Authorisation lives in
+# TypeScript next to the code it protects — see src/lib/server/accounts/.
+
+step "Identity Platform"
+info "one manual step remains, because a browser API key cannot be created here:"
+cat <<-EOF
+
+	  1. Enable Identity Platform and the Email/Password provider:
+	     https://console.cloud.google.com/customer-identity/providers?project=${PROJECT_ID}
+
+	  2. Set the password policy to match the form's promise — minimum length
+	     10, at least one non-alphabetic character. The server enforces the same
+	     rule in src/lib/domain/account.ts; a policy that disagrees rejects a
+	     password the form has just marked as acceptable.
+
+	  3. Copy the Web API key from that page and pass it to release.sh:
+	     IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh --promote
+
+	The key is not a secret. It identifies the project and authorises nothing,
+	which is why it is an environment variable rather than a Secret Manager
+	entry. Firestore and session cookies authenticate through the service
+	account above, with no key file anywhere.
+
+EOF
 
 # ---- Done --------------------------------------------------------------------
 

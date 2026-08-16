@@ -47,6 +47,20 @@ export interface ApiError {
 	error: string;
 	source?: string;
 	status?: number;
+	/**
+	 * Machine-readable reason — `email_taken`, `bad_credentials`, `rate_limited`.
+	 *
+	 * Added with the account routes. A client that branches on prose breaks the
+	 * moment a sentence is reworded, and these sentences are written to be
+	 * rendered rather than matched.
+	 */
+	code?: string;
+	/**
+	 * The input the sentence is about, when it is about one: `email`,
+	 * `password`, `symbol`. It decides which field a form marks, not what the
+	 * message says.
+	 */
+	field?: string;
 }
 
 export function isApiError(value: unknown): value is ApiError {
@@ -552,6 +566,104 @@ export interface ApiCrowd {
 	at: number;
 }
 
+/* ---- The account ---------------------------------------------------------
+ *
+ * Everything below is about *you* rather than about the market, and it is the
+ * one part of this contract that is not a cached read-through to a public
+ * upstream. Two rules the market shapes keep, restated because they matter
+ * more here: numbers not strings, and absent means absent.
+ *
+ * A third rule applies only to this half: **nothing here ever carries a
+ * credential.** No password, no hash, no token, no `refreshToken`. The session
+ * lives in an `httpOnly` cookie that JavaScript cannot read, which is the whole
+ * reason Identity Platform is driven from our server rather than from the
+ * browser — see `lib/server/accounts/`.
+ * ------------------------------------------------------------------------ */
+
+/** Which drawer tab is open. Part of the contract because prefs store it. */
+export const DRAWER_TABS = ['overview', 'signals', 'sentiment', 'chain', 'news'] as const;
+export type DrawerTab = (typeof DRAWER_TABS)[number];
+
+/** Which workspace a sign-in lands on. */
+export const VIEWS = ['terminal', 'map', 'screener'] as const;
+export type ViewId = (typeof VIEWS)[number];
+
+/** An account as its owner sees it. */
+export interface ApiUser {
+	uid: string;
+	email: string;
+	/** As typed at sign-up. Absent for an account created without one. */
+	displayName?: string;
+	/** Whether Identity Platform has seen the address confirmed. */
+	emailVerified: boolean;
+	/** Uppercase initials, one or two letters, derived from the name. */
+	initials: string;
+	createdAt: number;
+}
+
+/**
+ * The preferences that follow an account between browsers.
+ *
+ * Every field is something the terminal already lets you choose and then
+ * forgets on reload. Nothing was invented to fill a settings screen: a stored
+ * preference the UI cannot act on reads as a promise the product does not keep.
+ */
+export interface ApiPrefs {
+	defaultView: ViewId;
+	/** Symbol the terminal opens on. Absent means "whatever is first on the list". */
+	defaultSymbol?: string;
+	chartRange: BarRange;
+	drawerTab: DrawerTab;
+	showGreeks: boolean;
+	/** Seconds between polls when there is no stream. The app's own default is 20. */
+	refreshSeconds: number;
+	updatedAt: number;
+}
+
+/**
+ * One watchlist.
+ *
+ * `symbols` is an array because order is part of the value — the rail renders
+ * top to bottom in the order its owner arranged, and a client that sorted it
+ * would be overruling them. Phase two ships exactly one list, named
+ * `watchlist`; the shape already carries the id that lets there be more.
+ */
+export interface ApiList {
+	id: string;
+	name: string;
+	symbols: string[];
+	updatedAt: number;
+}
+
+/**
+ * `GET /api/me` — profile, preferences and lists in one response.
+ *
+ * One request for the same reason `/api/company` composes eight upstream reads
+ * into one: a terminal that boots with four round trips to draw its own chrome
+ * feels slower than one that boots with a single read.
+ */
+export interface ApiAccount {
+	user: ApiUser;
+	prefs: ApiPrefs;
+	lists: ApiList[];
+}
+
+/** A preferences write. Absent key means "leave it"; `null` clears a symbol. */
+export interface ApiPrefsPatch {
+	defaultView?: ViewId;
+	defaultSymbol?: string | null;
+	chartRange?: BarRange;
+	drawerTab?: DrawerTab;
+	showGreeks?: boolean;
+	refreshSeconds?: number;
+}
+
+/** `PATCH /api/me`. */
+export interface ApiProfilePatch {
+	displayName?: string;
+	prefs?: ApiPrefsPatch;
+}
+
 /* ---- Where each of those lives ------------------------------------------ */
 
 const list = (symbols: string[]) => symbols.map((s) => s.toUpperCase()).join(',');
@@ -584,5 +696,20 @@ export const API = {
 		const qs = params.toString();
 		return `/api/news${qs ? `?${qs}` : ''}`;
 	},
-	crowd: (symbol: string) => `/api/crowd/${encodeURIComponent(symbol.toUpperCase())}`
+	crowd: (symbol: string) => `/api/crowd/${encodeURIComponent(symbol.toUpperCase())}`,
+
+	/*
+	 * The account routes. Same object as the market ones, because the reason for
+	 * the object is the same — a path that moves should be one edit here — even
+	 * though these are writes and the others are reads.
+	 */
+	signup: () => '/api/auth/signup',
+	signin: () => '/api/auth/signin',
+	signout: () => '/api/auth/signout',
+	resetPassword: () => '/api/auth/reset',
+	me: () => '/api/me',
+	list: (id: string) => `/api/me/lists/${encodeURIComponent(id)}`
 } as const;
+
+/** The list every account starts with, and the only one phase two writes. */
+export const PRIMARY_LIST = 'watchlist';

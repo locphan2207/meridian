@@ -16,8 +16,21 @@
 	import { tape } from '$lib/state/tape.svelte';
 	import { universe } from '$lib/state/universe.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
+	import { session } from '$lib/state/session.svelte';
 
 	let { children }: { children: Snippet } = $props();
+
+	// Who is signed in, asked once. Everything downstream — the rail's contents,
+	// the terminal's saved range, the avatar — follows from this one read, and
+	// none of it blocks the first paint: the shell renders its defaults and the
+	// account replaces them when it lands.
+	//
+	// Signed out, this is also where an anonymous visitor's `localStorage`
+	// watchlist comes back, which is what makes the rail survive a refresh
+	// without an account.
+	$effect(() => {
+		void session.restore();
+	});
 
 	// The feed belongs to the app shell, not to any view: the rail shows prices
 	// on every route, so a per-page subscription would tear the socket down and

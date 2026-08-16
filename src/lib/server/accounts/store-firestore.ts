@@ -1,0 +1,225 @@
+/**
+ * Personal data in Firestore, reached only through this server.
+ *
+ * Every access pattern this feature has is "give me everything belonging to
+ * this one user" — no joins, no aggregates, no cross-user queries. That is a
+ * document store's exact shape, and Firestore adds three things that matter at
+ * this size: it costs effectively nothing when idle, it shares an identity
+ * model with Identity Platform, and it needs no connection pool, which a
+ * scale-to-zero service and a Postgres box famously do not enjoy together.
+ *
+ * ## Security rules are deny-all
+ *
+ * Nothing but the Admin SDK inside this process touches the database, and the
+ * Admin SDK bypasses rules by design. Authorisation therefore lives in
+ * TypeScript, next to the code it protects, rather than in a second language
+ * with a second test suite. Every method here takes a `uid` and scopes to it;
+ * there is no path in this file that can read another account's document.
+ *
+ * ## The layout
+ *
+ * ```
+ * users/{uid}                  email, displayName, emailVerified, createdAt, lastSeenAt
+ * users/{uid}/prefs/terminal   one document, merged on write
+ * users/{uid}/lists/{listId}   name, order, symbols[], updatedAt
+ * ```
+ *
+ * A watchlist's symbols are an array field rather than a subcollection: the
+ * list is ordered and read whole, so one document read reconstructs the rail
+ * exactly as its owner arranged it. Multiple lists get their own documents so
+ * that adding one does not grow the hottest document in the database.
+ *
+ * ## Concurrency
+ *
+ * Two tabs reordering the same list is last-write-wins on `updatedAt`, and that
+ * is the correct trade: a watchlist is a preference, not a ledger, and a
+ * transaction to protect it would cost more than the conflict does.
+ */
+
+import { DEFAULT_PREFS } from '$lib/domain/account';
+import { PRIMARY_LIST } from '$lib/data/api';
+import type { ApiList, ApiPrefs } from '$lib/data/api';
+import { accountsConfig } from './config';
+import type { AccountStore, StoredAccount } from './ports';
+
+const PREFS_DOC = 'terminal';
+
+type Firestore = Awaited<ReturnType<typeof db>>;
+
+/** The client, lazily, once. Same application-default credentials as auth. */
+async function db() {
+	const { projectId } = accountsConfig();
+	const [{ getApps, initializeApp, applicationDefault }, { getFirestore }] = await Promise.all([
+		import('firebase-admin/app'),
+		import('firebase-admin/firestore')
+	]);
+
+	const app = getApps()[0] ?? initializeApp({ credential: applicationDefault(), projectId });
+	return getFirestore(app);
+}
+
+const number = (value: unknown, fallback: number): number =>
+	typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+
+/**
+ * A stored preferences document, as `ApiPrefs`.
+ *
+ * Read defensively rather than cast: these documents outlive deploys, so a
+ * field added in a later version is absent in a document written by an earlier
+ * one. Falling back to the default is what makes that a non-event instead of an
+ * `undefined` reaching the terminal's range chip.
+ */
+function readPrefs(data: Record<string, unknown> | undefined, at: number): ApiPrefs {
+	const stored = (data ?? {}) as Partial<ApiPrefs>;
+	const prefs: ApiPrefs = {
+		defaultView: stored.defaultView ?? DEFAULT_PREFS.defaultView,
+		chartRange: stored.chartRange ?? DEFAULT_PREFS.chartRange,
+		drawerTab: stored.drawerTab ?? DEFAULT_PREFS.drawerTab,
+		showGreeks: typeof stored.showGreeks === 'boolean' ? stored.showGreeks : DEFAULT_PREFS.showGreeks,
+		refreshSeconds: number(stored.refreshSeconds, DEFAULT_PREFS.refreshSeconds),
+		updatedAt: number(stored.updatedAt, at)
+	};
+	if (stored.defaultSymbol) prefs.defaultSymbol = stored.defaultSymbol;
+	return prefs;
+}
+
+function readList(id: string, data: Record<string, unknown> | undefined): ApiList {
+	const stored = (data ?? {}) as Partial<ApiList> & { order?: number };
+	return {
+		id,
+		name: typeof stored.name === 'string' ? stored.name : 'Watchlist',
+		symbols: Array.isArray(stored.symbols) ? stored.symbols.filter((s) => typeof s === 'string') : [],
+		updatedAt: number(stored.updatedAt, 0)
+	};
+}
+
+async function readAll(store: Firestore, uid: string): Promise<StoredAccount | null> {
+	const user = store.collection('users').doc(uid);
+	const [profile, prefs, lists] = await Promise.all([
+		user.get(),
+		user.collection('prefs').doc(PREFS_DOC).get(),
+		user.collection('lists').orderBy('order').get()
+	]);
+
+	if (!profile.exists) return null;
+	const data = profile.data() ?? {};
+
+	const account: StoredAccount = {
+		uid,
+		email: typeof data.email === 'string' ? data.email : '',
+		emailVerified: data.emailVerified === true,
+		createdAt: number(data.createdAt, 0),
+		lastSeenAt: number(data.lastSeenAt, 0),
+		prefs: readPrefs(prefs.data(), number(data.createdAt, 0)),
+		lists: lists.docs.map((doc) => readList(doc.id, doc.data()))
+	};
+	if (typeof data.displayName === 'string' && data.displayName) account.displayName = data.displayName;
+
+	return account;
+}
+
+export function firestoreStore(): AccountStore {
+	return {
+		name: 'firestore',
+
+		async read(uid) {
+			return readAll(await db(), uid);
+		},
+
+		async create(input) {
+			const store = await db();
+			const user = store.collection('users').doc(input.uid);
+
+			// One batch: an account without a preferences document is a shape the
+			// rest of the code is entitled to assume cannot exist, and three
+			// separate writes would make that assumption depend on nothing failing
+			// in between.
+			const batch = store.batch();
+			batch.set(user, {
+				email: input.email,
+				displayName: input.displayName ?? null,
+				emailVerified: input.emailVerified,
+				createdAt: input.createdAt,
+				lastSeenAt: input.createdAt
+			});
+			batch.set(user.collection('prefs').doc(PREFS_DOC), {
+				...DEFAULT_PREFS,
+				updatedAt: input.createdAt
+			});
+			batch.set(user.collection('lists').doc(PRIMARY_LIST), {
+				name: 'Watchlist',
+				order: 0,
+				symbols: input.seed,
+				updatedAt: input.createdAt
+			});
+			await batch.commit();
+
+			return (await readAll(store, input.uid)) as StoredAccount;
+		},
+
+		async touch(uid, at) {
+			const store = await db();
+			// `update` rather than `set`, so a touch can never resurrect a profile
+			// that a concurrent delete has just removed.
+			await store.collection('users').doc(uid).update({ lastSeenAt: at }).catch(() => {});
+		},
+
+		async patch(uid, changes, at) {
+			const store = await db();
+			const user = store.collection('users').doc(uid);
+
+			const writes: Promise<unknown>[] = [];
+			if (changes.displayName !== undefined) {
+				writes.push(user.update({ displayName: changes.displayName }));
+			}
+			if (changes.prefs) {
+				// Merged rather than replaced: the caller already applied its patch
+				// onto the current values, and merging means a field this version
+				// does not know about survives a write from this version.
+				writes.push(
+					user
+						.collection('prefs')
+						.doc(PREFS_DOC)
+						.set({ ...changes.prefs, updatedAt: at }, { merge: true })
+				);
+			}
+			await Promise.all(writes);
+
+			return (await readAll(store, uid)) as StoredAccount;
+		},
+
+		async putList(uid, id, input, at) {
+			const store = await db();
+			const doc = store.collection('users').doc(uid).collection('lists').doc(id);
+
+			const existing = await doc.get();
+			const list: ApiList = {
+				id,
+				name: input.name ?? (existing.data()?.name as string | undefined) ?? 'Watchlist',
+				symbols: input.symbols,
+				updatedAt: at
+			};
+
+			await doc.set(
+				{
+					name: list.name,
+					order: number(existing.data()?.order, 0),
+					symbols: list.symbols,
+					updatedAt: at
+				},
+				{ merge: true }
+			);
+
+			return list;
+		},
+
+		async deleteAll(uid) {
+			const store = await db();
+			// `recursiveDelete` walks the subcollections, which a plain document
+			// delete does not — an orphaned `lists` subcollection under a deleted
+			// user is the classic Firestore footgun, and it means "delete my
+			// account" quietly leaving the data behind.
+			await store.recursiveDelete(store.collection('users').doc(uid));
+		}
+	} satisfies AccountStore;
+}

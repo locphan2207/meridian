@@ -33,7 +33,10 @@ maths, the screener query — testable without a component harness.
 
 - `app.html` — the HTML shell. Sets `lang`, the viewport, and
   `color-scheme: dark` so the browser paints chrome correctly before CSS loads.
-- `app.d.ts` — SvelteKit's ambient types.
+- `app.d.ts` — SvelteKit's ambient types, including `Locals.session`.
+- `hooks.server.ts` — resolves the session cookie once per request into
+  `event.locals.session`. No gate and no redirect: the terminal is public, and
+  with `ssr = false` a server-side gate could not be enforced anyway.
 
 ## Conventions
 

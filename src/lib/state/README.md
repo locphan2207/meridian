@@ -38,14 +38,15 @@ need to reassign with a spread.
 | File | Holds |
 | --- | --- |
 | `selection.svelte.ts` | The selected symbol. Deliberately not derived from the URL — see below. |
-| `watchlist.svelte.ts` | Rail membership, the add-symbol row, suggestions. |
+| `watchlist.svelte.ts` | Rail membership, the add-symbol row, suggestions, and the write-through that persists them. |
 | `terminal.svelte.ts` | Range, active drawer tab, expiry, news index, `showGreeks`. |
 | `screener.svelte.ts` | Filters and sort. Rows and the no-matches diagnosis are `$derived`. |
 | `search.svelte.ts` | Overlay open/closed, the query, the keyboard cursor, and recents. |
 | `lookup.svelte.ts` | Search's remote half: listing lookup and the news wire, debounced and cached. |
 | `live.svelte.ts` | The price feed, the tracked symbol set, `quoteOf`, and feed status. |
 | `company.svelte.ts` | The drawer's record: fundamentals, analyst coverage, earnings date, per-symbol news. |
-| `auth.svelte.ts` | Account-form fields. |
+| `auth.svelte.ts` | Account-form fields, the submit, and the failure a field renders. |
+| `session.svelte.ts` | Who is signed in, and the preference write-through. |
 | `viewport.svelte.ts` | The design's breakpoints as reactive booleans. |
 | `feed.svelte.ts` | Feed health, driving the stale banner. |
 
@@ -56,6 +57,28 @@ the route carries no symbol. So selection is state, and the terminal route syncs
 the URL *into* it on load. Navigation stays in the components that trigger it,
 which keeps `$app/navigation` out of the state layer entirely.
 
+## Persistence is a write-through, not a rewrite
+
+`watchlist.symbols` is still the render source of truth and every mutation is
+still synchronous — `add()` is `push`, and the rail updates in the same frame.
+What `session.svelte.ts` adds behind it is a debounced whole-list `PUT` when
+signed in, and `localStorage` when not.
+
+Two rules make that safe:
+
+- **The write is idempotent.** A whole-array `PUT` means a retry or an
+  overlapping write cannot produce an order nobody asked for.
+- **A failed write rolls back** to the last state the server acknowledged —
+  unless the rail has been edited since, because reverting an edit made half a
+  second ago is a worse surprise than the failed write. Preferences are allowed
+  to fail quietly; a watchlist is not, because a rail that silently disagrees
+  with the server is one you curate twice.
+
+`session.svelte.ts` has three states, not two. `unknown` — before `/api/me`
+answers — is separate from `anonymous` for the same reason the data layer
+separates "loading" from "none": drawing the signed-out avatar first would flash
+the wrong identity at someone who is in fact signed in.
+
 ## `$derived`, not `$effect`
 
 `screener.svelte.ts` is the clearest example: six `$state` fields, and rows,
@@ -64,7 +87,11 @@ synchronise and nothing to write back, so an effect would be wrong — it would
 run at the wrong time and could loop.
 
 Reach for `$effect` only when synchronising something outside Svelte. There are
-exactly three in the codebase, and all three do that. Two are in
+five in the codebase now, and all five do that. The two added with accounts are
+the shell asking who is signed in, and the `$effect.root` in
+`session.svelte.ts` that writes the terminal's view choices back when they
+change — an effect rather than a call inside each setter, because the toolbar
+assigns `terminal.range` directly and there is no method to hook. Two are in
 `src/routes/(app)/terminal/[[symbol]]/+page.svelte` — one reads the URL into
 `selection`, the other fetches the company record for whatever is selected and
 resets the reading position — and one is in `shell/search/SearchOverlay.svelte`,

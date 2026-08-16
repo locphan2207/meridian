@@ -128,6 +128,25 @@ gcloud builds submit \
 # which bounds how hard a traffic spike hits four upstreams that publish no
 # rate limit.
 
+# Refuse early rather than at boot. The container sets NODE_ENV=production, and
+# the accounts layer will not start in production on the in-memory driver — a
+# revision that accepted sign-ups and lost them at the next deploy is a failure
+# discovered by a user. Without a key the process exits on the first request and
+# Cloud Run reports a health-check failure that says nothing about why.
+if [ -z "${IDENTITY_PLATFORM_API_KEY:-}" ]; then
+	cat >&2 <<-EOF
+
+	  IDENTITY_PLATFORM_API_KEY is not set, and this revision would fail to start.
+
+	  It is the Web API key from Identity Platform (not a secret — it identifies
+	  the project and authorises nothing). bootstrap.sh prints where to find it:
+
+	    IDENTITY_PLATFORM_API_KEY=AIza... $0 $*
+
+	EOF
+	exit 1
+fi
+
 step "Deploying to Cloud Run"
 
 TRAFFIC_ARGS=(--no-traffic --tag=candidate)
@@ -146,7 +165,7 @@ gcloud run deploy "$SERVICE" \
 	--no-cpu-throttling \
 	--cpu-boost \
 	--timeout=60s \
-	--set-env-vars='^:^NODE_ENV=production:PROTOCOL_HEADER=x-forwarded-proto:ADDRESS_HEADER=x-forwarded-for:BODY_SIZE_LIMIT=1M' \
+	--set-env-vars="^:^NODE_ENV=production:PROTOCOL_HEADER=x-forwarded-proto:ADDRESS_HEADER=x-forwarded-for:BODY_SIZE_LIMIT=1M:GOOGLE_CLOUD_PROJECT=${PROJECT_ID}:IDENTITY_PLATFORM_API_KEY=${IDENTITY_PLATFORM_API_KEY:-}" \
 	"${TRAFFIC_ARGS[@]}"
 
 URL="$(service_url)"
