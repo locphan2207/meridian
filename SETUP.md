@@ -136,6 +136,7 @@ a real cache if it isn't.
 ## Where the detail lives
 
 - `src/lib/data/api.ts` — the wire contract, and the reasoning behind each shape.
-- `src/lib/data/README.md` — the provider seam and what each upstream fills.
-- `src/lib/state/README.md` — the runes patterns and how async stays out of the render path.
+- `src/lib/data/provider.ts` — the provider seam and what each upstream fills.
+- `src/lib/state/resource.svelte.ts` — the runes patterns and how async stays out of the render path.
+- `CLAUDE.md` — the architecture, the layering, and the rules that hold everywhere.
 - `README.md` — the project as a whole, and the deliberate gaps.
