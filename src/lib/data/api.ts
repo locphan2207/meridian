@@ -566,6 +566,106 @@ export interface ApiCrowd {
 	at: number;
 }
 
+/* ---- Reddit chatter ------------------------------------------------------
+ *
+ * The one part of this contract served from our own database rather than
+ * read through to an upstream, and the docblock on
+ * `lib/server/history/ports.ts` explains why that exception exists: ApeWisdom
+ * and Tradestie answer *what is happening now* and keep no archive, so a
+ * multi-week series can only be accumulated, never fetched.
+ *
+ * Two fields appear on every shape here and are not decoration:
+ *
+ * **`origin`** says whether a reading came from our store or straight from the
+ * upstream. Both are real; they differ in age, and the panel labels which it
+ * got rather than implying live.
+ *
+ * **`durable`** says whether this deployment keeps history at all. Without it
+ * an empty `series` is ambiguous between "nothing collected yet" and "this
+ * build does not collect", and those want different words on screen.
+ * ------------------------------------------------------------------------ */
+
+/** Where a chatter reading came from. Disclosed, never assumed. */
+export type ApiSocialOrigin = 'stored' | 'live';
+
+/**
+ * One name's chatter, as counted across the investing subreddits.
+ *
+ * `mentions` is volume and carries no direction — a name at the top of this
+ * list is being *talked about*, which is not the same as being liked, and the
+ * two are conflated constantly. `score` is the direction, and it is absent for
+ * most names because the source that reads tone covers one board and a few
+ * dozen tickers. **Absent must not render as neutral**: on a -1..1 scale, 0 is
+ * a reading of "the comments are balanced", which is a claim we do not have.
+ */
+export interface ApiSocialRow {
+	symbol: string;
+	mentions: number;
+	/** Reddit upvotes behind those mentions — reach, as distinct from count. */
+	upvotes: number;
+	/** Comment tone, -1..1, where a source covers the name. */
+	score?: number;
+	/** Comments the tone was read from. Travels with `score` so a panel can
+	 * say what the score is *of* — 0.5 over four comments is not 0.5 over four
+	 * hundred, the same rule `ApiCrowd` follows for its tagged split. */
+	comments?: number;
+}
+
+/** One hour of chatter across a series. */
+export interface ApiSocialPoint {
+	/** The hour, epoch ms. */
+	at: number;
+	mentions: number;
+	upvotes: number;
+	score?: number;
+}
+
+/** `GET /api/social` — the loudest names on Reddit right now. */
+export interface ApiMarketSocial {
+	/** The hour this covers, epoch ms. */
+	at: number;
+	rows: ApiSocialRow[];
+	/** Names in the full snapshot, which is more than `rows` carries. */
+	total: number;
+	origin: ApiSocialOrigin;
+	durable: boolean;
+}
+
+/** `GET /api/social/AAPL` — one name now, and its accumulated history. */
+export interface ApiSymbolSocial {
+	symbol: string;
+	at: number;
+	/**
+	 * All absent when nobody mentioned the name this hour.
+	 *
+	 * Not `0`: the snapshot counted and found none, but rendering that as a
+	 * zero reads as a statement about the name rather than about our sample.
+	 * Most listings are in this state most of the time, and it is ordinary.
+	 */
+	mentions?: number;
+	upvotes?: number;
+	score?: number;
+	comments?: number;
+	/** 1-based position in the full snapshot. */
+	rank?: number;
+	/** Hourly, oldest first. Empty when none has been collected — see `durable`. */
+	series: ApiSocialPoint[];
+	/** Latest hour against the mean of the prior ones, percent. */
+	delta?: number;
+	/**
+	 * Hours inside the series window that were never collected.
+	 *
+	 * A gap is not a quiet hour. The scheduler was paused, the deploy was
+	 * mid-revision, or the name sat below the tracking floor — none of which is
+	 * "nobody posted", so the gaps are reported rather than drawn as zeros.
+	 * (`ApiCrowd.buzz` *does* fill its gaps, correctly: its sample is complete
+	 * over its own span. This one is not, and the difference is real.)
+	 */
+	gaps: number;
+	origin: ApiSocialOrigin;
+	durable: boolean;
+}
+
 /* ---- The account ---------------------------------------------------------
  *
  * Everything below is about *you* rather than about the market, and it is the
@@ -697,6 +797,8 @@ export const API = {
 		return `/api/news${qs ? `?${qs}` : ''}`;
 	},
 	crowd: (symbol: string) => `/api/crowd/${encodeURIComponent(symbol.toUpperCase())}`,
+	socialMarket: (limit?: number) => `/api/social${limit ? `?limit=${limit}` : ''}`,
+	social: (symbol: string) => `/api/social/${encodeURIComponent(symbol.toUpperCase())}`,
 
 	/*
 	 * The account routes. Same object as the market ones, because the reason for
