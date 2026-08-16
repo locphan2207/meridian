@@ -17,6 +17,23 @@ Ordered by dependency. Nothing imports from a row above it.
 | `terminal/` `map/` `screener/` `auth/` | Feature components, one folder per view. | Yes |
 | `assets/` | Static imports. | — |
 
+`server/` sits outside this ordering entirely — see below.
+
+## `server/` is the one folder the browser never sees
+
+Everything above ships to the page. `server/` — the upstream adapters, the
+shared cache, and the composition that turns eight reads into one company
+record — runs only on the server, and SvelteKit enforces that: importing from
+`$lib/server/` into client-reachable code is a build error.
+
+It is not a row in the table because nothing in that table imports it. Traffic
+goes the other way: `server/` reads `domain/` for the statistics and indicators
+it derives — the same `rsi` the Signals tab uses, over the same closes, which is
+why the screener's RSI column and the drawer's RSI check can no longer disagree.
+
+The two sides meet at the wire contract in `data/api.ts`, and only there. See
+`server/README.md`.
+
 ## Why `domain/` has no Svelte import
 
 It's the rule that shapes the whole codebase. The genuinely interesting logic —
