@@ -8,6 +8,7 @@
 	import { chain } from '$lib/state/chain.svelte';
 	import { company } from '$lib/state/company.svelte';
 	import { crowd } from '$lib/state/crowd.svelte';
+	import { social } from '$lib/state/social.svelte';
 	import { live, quoteOf } from '$lib/state/live.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { tape } from '$lib/state/tape.svelte';
@@ -57,6 +58,7 @@
 		company.load(symbol);
 		company.focus(symbol);
 		crowd.load(symbol);
+		social.load(symbol);
 		bars.load(symbol, terminal.range);
 		chain.load(symbol, terminal.expiry);
 
