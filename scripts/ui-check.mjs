@@ -37,7 +37,13 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+
+// `fileURLToPath`, not `URL.pathname`: on Windows the latter yields `/C:/…`,
+// which is not a path anything can `cd` to.
+const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 
 const require = createRequire(import.meta.url);
 
@@ -146,11 +152,25 @@ async function serve() {
 		return null;
 	}
 
-	const proc = spawn('npm', ['run', 'dev', '--', '--port', String(PORT), '--strictPort'], {
-		cwd: new URL('..', import.meta.url).pathname,
-		detached: true,
-		stdio: 'ignore'
-	});
+	/*
+	 * Vite through Node directly, not through `npm run dev`.
+	 *
+	 * Going via npm means spawning `npm.cmd` on Windows, which Node 20+ refuses
+	 * outright (`EINVAL`) unless `shell: true` — and `shell: true` with an args
+	 * array concatenates rather than escapes them, which Node also warns about.
+	 * Skipping the wrapper avoids both and starts the same process npm would.
+	 */
+	const proc = spawn(
+		process.execPath,
+		[
+			join(ROOT_DIR, 'node_modules', 'vite', 'bin', 'vite.js'),
+			'dev',
+			'--port',
+			String(PORT),
+			'--strictPort'
+		],
+		{ cwd: ROOT_DIR, detached: process.platform !== 'win32', stdio: 'ignore' }
+	);
 
 	for (let i = 0; i < 60; i += 1) {
 		await sleep(500);
@@ -943,10 +963,16 @@ try {
 	}
 } finally {
 	await browser.close();
-	// Kill the group, not the npm wrapper — see `serve`.
+	// Kill the whole tree, not just the launcher — see `serve`. A negative pid
+	// signals a process group on POSIX and means nothing on Windows, where
+	// `taskkill /T` is the equivalent.
 	if (server?.pid) {
 		try {
-			process.kill(-server.pid);
+			if (process.platform === 'win32') {
+				spawn('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
+			} else {
+				process.kill(-server.pid);
+			}
 		} catch {
 			/* already gone */
 		}

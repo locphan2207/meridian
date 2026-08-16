@@ -29,6 +29,28 @@ routes/          pages, layouts, routing
 it, which is what makes the interesting logic — the seven checks, the option
 maths, the screener query — testable without a component harness.
 
+## The other half: the server
+
+Everything above runs in the browser. The API runs on the server, and the two
+never import across:
+
+```
+routes/api/            the eleven endpoints — parse, compose, cache
+  └── lib/server/      composition: market · chain · screen · tape
+        └── lib/server/sources/   cboe · nasdaq · cnn · stocktwits
+              └── lib/server/     http · cache
+                    └── lib/domain/   the same pure logic, shared
+```
+
+`lib/server/` is server-only and SvelteKit enforces it — importing from there
+into client-reachable code is a build error. `lib/domain/` is the floor of this
+stack too, which is deliberate: an indicator computed for a screener column and
+the same indicator checked in the drawer are the same function over the same
+closes.
+
+The only thing both halves share besides `domain/` is the wire contract in
+`lib/data/api.ts`. See `lib/server/README.md` and `routes/api/README.md`.
+
 ## Root files
 
 - `app.html` — the HTML shell. Sets `lang`, the viewport, and
@@ -54,5 +76,6 @@ maths, the screener query — testable without a component harness.
   (`DELAYED PX`, `LIVE PX`, `FEED ERROR`) rather than whether it is real. Nothing
   on screen is simulated.
 
-The design source of truth is `design_handoff_meridian_terminal/` at the repo
-root. Where a screenshot and `DESIGN.md` disagree, the prototype HTML wins.
+The design *intent* behind these conventions is in `design/README.md`. The design
+*values* are in `styles/tokens.css`, and the current look is generated from this
+app by `npm run design:snapshot` — no committed screenshot is authoritative.

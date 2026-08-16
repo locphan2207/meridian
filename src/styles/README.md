@@ -5,8 +5,9 @@ The two stylesheets loaded once, at the root layout, before anything renders.
 ## Files
 
 - **`tokens.css`** — every colour, type size, radius, spacing and duration in
-  the product, as CSS custom properties on `:root`. Transcribed directly from
-  `DESIGN.md`.
+  the product, as CSS custom properties on `:root`. Originally transcribed from
+  the design bundle; it is now the source of truth in its own right, and
+  `npm run design:snapshot` reports back what these resolve to at runtime.
 - **`global.css`** — `@import`s the tokens, then a minimal reset: box-sizing,
   body defaults, button/input normalisation, the focus ring, and the shared
   `.section-label` utility.
