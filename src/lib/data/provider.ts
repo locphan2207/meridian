@@ -6,6 +6,7 @@ import type {
 	ApiExtended,
 	ApiOverview,
 	ApiRow,
+	ApiSymbolSocial,
 	ApiUniverseRow,
 	BarRange
 } from './api';
@@ -303,6 +304,16 @@ export interface MarketDataProvider {
 	/** Retail positioning and message volume. See `ApiCrowd` on what it is not. */
 	crowd?(symbol: string, signal?: AbortSignal): Promise<ApiCrowd | null>;
 
+	/**
+	 * Reddit chatter for one name, with whatever history has been collected.
+	 *
+	 * The only method here backed by our own store rather than a read-through
+	 * to an upstream, because the sources behind it keep no archive. It never
+	 * 404s for a quiet name — an unmentioned symbol answers with the counts
+	 * absent, which is a different fact from "no such symbol".
+	 */
+	social?(symbol: string, signal?: AbortSignal): Promise<ApiSymbolSocial | null>;
+
 	/** The pre- or post-market print, when the session has one. */
 	extended?(symbol: string, signal?: AbortSignal): Promise<ApiExtended | null>;
 }
@@ -324,6 +335,9 @@ export type {
 	ApiRow,
 	ApiSectorHeat,
 	ApiShortInterest,
+	ApiSocialPoint,
+	ApiSocialRow,
+	ApiSymbolSocial,
 	ApiTargets,
 	ApiUniverseRow,
 	ApiVolatility,

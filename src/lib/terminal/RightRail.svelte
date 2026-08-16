@@ -6,6 +6,7 @@
 	import { sentiment } from '$lib/domain/sentiment';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
 	import { crowd } from '$lib/state/crowd.svelte';
+	import { social } from '$lib/state/social.svelte';
 	import { tape } from '$lib/state/tape.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
@@ -19,7 +20,16 @@
 	let { symbol, view, record }: Props = $props();
 
 	const s = $derived(
-		sentiment({ view, crowd: crowd.get(symbol), fearGreed: tape.overview?.fearGreed })
+		sentiment({
+			view,
+			crowd: crowd.get(symbol),
+			fearGreed: tape.overview?.fearGreed,
+			// The rail renders no chatter, but it reads the same resource anyway:
+			// `get()` never starts a request, so this costs nothing, and building
+			// the same object from different inputs than the drawer does is
+			// exactly the drift this shared composition exists to prevent.
+			social: social.get(symbol)
+		})
 	);
 
 	/*
