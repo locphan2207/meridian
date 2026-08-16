@@ -52,8 +52,8 @@ No configuration for the market data. Accounts are the exception: with
 Platform and Firestore, and without them they are held in memory for
 development — the process says so at startup and refuses to run that way in
 production. See [.env.example](.env.example), [SETUP.md](SETUP.md) for the
-optional streaming key, and
-[`src/lib/server/accounts/`](src/lib/server/accounts/README.md) for the design.
+optional streaming key, and [CLAUDE.md](CLAUDE.md#accounts) for how the two
+drivers, the session cookie and the throttle fit together.
 
 ## Stack
 
@@ -76,6 +76,10 @@ Advanced Chart widget; every other visualisation is hand-rolled SVG.
 | `src/lib/state/` | Shared runes state, one module per concern. |
 | `src/lib/domain/` | Pure TypeScript — the seven checks, The read, option reshaping, indicators, statistics, search, formatting. Unit-testable on its own. |
 | `src/lib/shell/`, `terminal/`, `map/`, `screener/`, `ui/` | Components. |
+
+`CLAUDE.md` carries the architecture in full — the dependency direction both
+halves keep, the state conventions, and the rules every layer holds to. Per-module
+reasoning lives in docblocks beside the code.
 
 ## Two rules the data layer keeps
 
@@ -181,7 +185,7 @@ mark that can never be set still makes a claim by existing.
   sign-in go to Identity Platform and the watchlist to Firestore. Without them
   the app still runs and accounts are held in memory — it says so on the console
   and refuses to start that way under `NODE_ENV=production`. See
-  [`src/lib/server/accounts/`](src/lib/server/accounts/README.md).
+  [CLAUDE.md](CLAUDE.md#accounts).
 - **Google and SSO sign-in are drawn but disabled.** Both need a registered
   client with a third party, which is the one thing this repository has never
   required of anyone running it. They render disabled with a label saying so

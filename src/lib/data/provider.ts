@@ -11,7 +11,7 @@ import type {
 } from './api';
 
 /**
- * The provider seam the data README has been describing.
+ * The vendor-neutral provider seam.
  *
  * Everything above this file speaks in these shapes and never names a vendor.
  * Swapping one feed for another means writing one more module that satisfies
