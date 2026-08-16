@@ -175,9 +175,24 @@ mark that can never be set still makes a claim by existing.
   `tradingview-widget-copyright` block and this implementation drops it. Worth
   confirming against current terms before this goes anywhere public.
 
-## Design source of truth
+## Design
 
-`design_handoff_meridian_terminal/` holds the original prototype, `DESIGN.md`,
-and reference screenshots. Fidelity is high — colours, type, spacing and
-interactions are final. Where a screenshot and the spec disagree, the prototype
-HTML wins. `support.js` is the prototype's own runtime and is not ported.
+`design/README.md` holds the design **intent** — the rules a new screen inherits,
+the brand, the type pairing, the motion and state stances. It is deliberately
+short: it carries only what cannot be derived from something else.
+
+The **current look** is generated, not documented:
+
+```bash
+npm run design:snapshot -- --bundle    # drives the real app → design/current/ (gitignored)
+```
+
+That folder is captures of every view, a resolved token dump, and a `BUNDLE.md`
+carrying all of it as one attachable brief — it is what to hand a design tool.
+The full procedure is under "Catching a design session up" in
+`design/README.md`. It replaced a committed set of prototype screenshots that
+had drifted far enough to be actively misleading — a hand-maintained picture of a
+running product always loses to the product.
+
+`src/styles/tokens.css` is the source of truth for every colour, type step,
+radius and duration.

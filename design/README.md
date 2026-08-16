@@ -1,0 +1,342 @@
+# Meridian — design intent
+
+The reasoning behind the product's design. Not a description of what it looks
+like — that is generated on demand and lives in `current/`.
+
+```bash
+npm run design:snapshot     # captures the running app → design/current/
+```
+
+---
+
+## Catching a design session up
+
+The whole procedure. It takes about two minutes, and step 2 is the only one you
+have to think about.
+
+### One-time setup
+
+The capture script drives a real browser, which is deliberately not a project
+dependency — see `scripts/README.md`. Install it once, anywhere Node can find it:
+
+```powershell
+cd $env:USERPROFILE ; npm init -y ; npm install playwright-core
+setx CHROME_PATH "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"
+```
+
+macOS or Linux equivalent:
+
+```bash
+cd ~ && npm init -y && npm install playwright-core
+export CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+```
+
+Open a new terminal afterwards so the variable is picked up. You never do this
+again.
+
+### 1. Capture the current state
+
+```bash
+npm run design:snapshot -- --bundle
+```
+
+Roughly 90 seconds. Writes `design/current/`:
+
+| File | What it is |
+| --- | --- |
+| `BUNDLE.md` | The brief, the tokens and this intent doc, in one file |
+| `*.png` | 13 captures — every view, both account screens, laptop and phone |
+| `tokens.md` | Every token, resolved from the running app |
+| `README.md` | Manifest naming each capture |
+
+Add `--port=5173` to capture a dev server you already have open instead of
+letting it start its own. It only ever stops a server it started.
+
+### 2. Hand it over
+
+Attach **`BUNDLE.md`** plus the two to four captures nearest what you're
+changing. `BUNDLE.md` already opens with the framing — that this is a shipped
+product, that the tokens are fixed, that every figure needs three states, and
+what the constraints are — so there is nothing you need to write from scratch.
+
+Then say what you want: *"I want to add \<feature\>. Design it to fit."*
+
+Attaching all 13 captures is rarely useful. Pick the screens the feature
+touches.
+
+> **A local URL will not work.** A design session runs in the cloud and cannot
+> reach `localhost`. If you want it looking at a live app rather than captures,
+> forward the port publicly first — in VS Code: **Ports → Forward a Port →
+> 5173**, then set visibility to **Public**. Close the tunnel afterwards.
+
+### 3. When the design comes back
+
+1. Implement it.
+2. Add only the **intent** to this file — the rules the feature introduces or
+   bends. Not its pixel dimensions; those live in the component's CSS.
+3. If it supersedes something here, edit that in place. Two versions of a rule
+   in one file is how the previous bundle went stale.
+
+### What you never do
+
+**You never update this folder to match the code.** That is the loop that broke
+last time and produced screenshots of a product that no longer existed. Step 1
+regenerates the look; you only ever hand-write the reasoning.
+
+If you find yourself typing a hex value or a pixel dimension into this file, it
+belongs in `src/styles/tokens.css` or a component instead.
+
+---
+
+## Why this file is short, and generated captures are not committed
+
+This folder used to be a full design handoff: an HTML prototype, a runtime to
+drive it, fifteen screenshots and a pixel-level spec of every panel. All of it
+was accurate the day it was written, and all of it started drifting the moment
+the product shipped. By the time anyone looked again, four of the screenshots
+showed a chart, an app frame and a status chip that no longer existed, and the
+spec described a simulated data layer that had been replaced with live feeds.
+
+That drift was structural, not careless. A hand-maintained picture of a running
+product competes with the product, and the product always wins — so every build
+decision quietly turned into a documentation debt someone had to reconcile.
+
+So the split is now by **what can be regenerated**:
+
+| | Source of truth | Kept where |
+| --- | --- | --- |
+| The current look | The running app | `design/current/`, generated, gitignored |
+| Tokens | `src/styles/tokens.css` | Code. `current/tokens.md` reports what resolved |
+| Component anatomy | Each component's scoped CSS | Code, with rationale in its directory README |
+| **Design intent** | **Nothing else** | **This file** |
+| Unbuilt specs | Nothing else | `option-chain-ticket.md` |
+
+Only the bottom two rows are written by hand, because only they cannot be
+derived from something that already exists.
+
+---
+
+## What the product is
+
+An equities terminal: a persistent watchlist rail plus three workspace views
+(Terminal, Market map, Screener) and a signed-out account screen.
+
+Its signature is **The read** — the product states an opinion in a full sentence,
+derived from seven per-symbol checks, instead of only showing numbers. That is
+the whole thesis. A view that shows figures without saying what they mean is a
+dashboard, and there are enough of those; if a new surface can't say something,
+question whether it belongs here.
+
+---
+
+## The rules a new screen inherits
+
+These are the constraints that shaped everything already built. Design against
+them, or expect the build to push back.
+
+### 1. Absent means absent
+
+Every figure has **three** states, and they are three different answers:
+
+| State | Renders as |
+| --- | --- |
+| Pending — we asked, nothing back yet | A skeleton, shimmering |
+| Absent — we asked, there is none | An em dash `—` |
+| Failed — we asked, the source refused | A scoped `ErrorPanel` on that panel only |
+
+Never a zero, never a plausible substitute, never a spinner. A fund has no P/E; a
+name with no listed options has no implied volatility; a listing younger than a
+year has no 52-week low. Those are facts, and drawing them as `0.00` is a lie the
+reader cannot detect.
+
+**Design all three or the panel cannot be built.** This is the rule the original
+prototype could not express — it always had a number to show, because it invented
+them — and it is the one the implementation cares about most.
+
+### 2. Provenance is disclosed, never faked
+
+Nothing on screen is simulated. Every figure comes from a real upstream, and the
+top bar's chip reports *how current* the data is (`LIVE PX`, `DELAYED PX`,
+`FEED ERROR`, `CONNECTING`) rather than whether it is real.
+
+A feature that would need invented data needs a real source first. This is not
+negotiable: the product's entire credibility is that it does not make things up.
+
+The same honesty applies to counts. The market map draws whatever sectors the
+tape actually returns — including an unclassified column — rather than a fixed
+list, so the number of columns is a fact about the market that day and not a
+constant anyone chose.
+
+### 3. Tokens are fixed
+
+Every colour, type step, radius and duration comes from `src/styles/tokens.css`.
+No component hard-codes a hex value or a duration.
+
+A new screen that needs a new colour is usually a signal that something is wrong
+with the idea, not a reason to add a token. The palette is deliberately narrow:
+one warm near-black ground, one cyan accent, and semantic green/red **reserved
+for price direction only**. Never use the accent for up/down data, and never use
+up/down for anything that isn't a price move — the moment green means both
+"rising" and "good", the reader has to think about which.
+
+### 4. The interesting logic is pure
+
+Anything worth calling a score, a ranking or a verdict should be expressible as a
+plain function over inputs, with no framework in it — that is what makes it
+testable and readable by someone who doesn't know the UI framework. If a new
+feature's logic can only be described in terms of components, it probably isn't
+designed yet.
+
+---
+
+## Brand
+
+The mark is a **meridian**: a circle cut by a single horizontal rule. Drawn as a
+circle with an inset ring and an absolutely positioned bar at exact centre —
+stroke ≈ 7.5% of diameter. The wordmark is Newsreader, uppercase, tracked at
+`0.2em`.
+
+- Accent cyan mark on dark, ink mark on light — **never both colours in one
+  lockup**.
+- Minimum 17px mark in UI chrome; wordmark never below 14px.
+- Mark-to-wordmark gap ≈ half the mark's diameter.
+
+## Type
+
+Two faces, and the division between them is the point:
+
+- **Newsreader** — display *only*: page titles, ticker symbol, last price,
+  consensus verdict, the Fear & Greed score, The read's sentence. It is the voice
+  the product speaks in when it is saying something.
+- **Onest** — all interface text. Labels, tables, controls, everything else.
+
+The pairing carries the thesis: a serif for the opinion, a grotesque for the
+data. When a new element is display type, ask whether it is genuinely the product
+speaking — if it is just a big number, it is Onest.
+
+Two rules that hold everywhere: all numerals carry `tabular-nums`, so columns of
+figures don't shift as they tick; and negative numbers use a true minus `−`
+(U+2212), not a hyphen.
+
+## Motion
+
+Durations and easing live in tokens. What does not, and cannot, is the list of
+things that must **never** animate:
+
+- Price digits — the tick flash animates background only; digits never move or
+  resize.
+- Table rows on sort.
+- Watchlist reordering.
+- The chart on a range change.
+
+The principle underneath: motion is for changes the reader chose. Data moving on
+its own must not also move the layout, or reading a number becomes a chase.
+Nothing bounces. Under `prefers-reduced-motion`, keep the tick flash and drop
+shimmer, pulse and rise.
+
+## States
+
+Five, and each has a stance rather than just an appearance:
+
+| State | Stance |
+| --- | --- |
+| **Loading** | Skeletons, never spinners. A spinner says "wait"; a skeleton says "here is the shape of what's coming" |
+| **Empty** | Offer the first action ("Add the top eight"), not an apology |
+| **No matches** | Name the filter causing it and offer to drop *that one filter* |
+| **Stale feed** | Down-coloured banner, pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; The read keeps its last sentence with an "as of" stamp |
+| **Error** | Scope it to the panel that failed. The rest of the terminal keeps working |
+
+The last one matters most: a single dead upstream must never take the screen with
+it. Every panel degrades on its own.
+
+## Responsive
+
+The layout changes, not just the spacing:
+
+- **≥1600** — full three-column terminal.
+- **1280–1599** — right rail collapses; its panels become drawer tabs. Watchlist
+  narrows and drops the company-name line.
+- **1024–1279** — watchlist becomes an overlay from the top bar.
+- **<768** — single column, bottom tab bar, 44px minimum targets. Order: quote →
+  read → range → chart → signals → news. The option chain becomes a full-screen
+  sheet; the market map scrolls sectors vertically rather than packing columns.
+
+Mobile is real, not an afterthought — new views need that layout drawn, not
+inferred from the desktop one.
+
+---
+
+## Designing something new
+
+### Constraints worth knowing before you draw
+
+- **The chart is not ours to restyle.** It is a third-party TradingView iframe.
+  Anything that needs to draw on, read from, or restyle the price chart is
+  expensive in a way no mock reveals — say so explicitly in the brief. This is
+  the one surface in the product drawn by someone else, and it was an accepted
+  trade for pan, zoom, crosshair and live data.
+- **Per-symbol data costs requests.** The screener hydrates only the rows on
+  screen because each one costs several upstream reads. A design showing a rich
+  per-symbol figure across hundreds of rows at once isn't ambitious, it's a rate
+  limit.
+- **There is no order path.** Anything ending in placing a trade is a new product
+  surface, not a new panel.
+- **One watchlist** is currently a hard assumption throughout.
+
+### Open candidates
+
+Gaps that already exist — starting points, not a roadmap:
+
+- **The option-chain ticket** — fully designed, deliberately unbuilt. The most
+  finished idea available. See `option-chain-ticket.md`.
+- **Alerts** — the `Alert` button in the quote header is the only control in the
+  product that goes nowhere. It needs a destination or removal.
+- **The bell** — top-bar chrome with no notification surface behind it.
+- **Bringing the chart back into the design language** — the accepted cost above,
+  worth revisiting if the trade has changed.
+- **Watchlists, plural.**
+
+### Handing a new round back
+
+The mechanics are in [Catching a design session up](#catching-a-design-session-up)
+at the top of this file. The one thing worth repeating here, because it is what
+comes back wrong most often: **specify all three states from §1 for every new
+figure.** A design that names only the happy path will come back as a question
+before it can be built.
+
+---
+
+## History
+
+Design rounds that produced the product, newest first. Kept because *when* a
+decision was made is not recoverable from the code.
+
+- **2026-08-03 — Search + Viewing row.** ⌘K overlay with grouped results
+  (Recent / Jump to / Try when empty; Symbols, Options, Sectors, News once
+  typing), keyboard navigation, no-results state. The Viewing row: an off-list
+  symbol pins provisionally above the watchlist with "Keep on watchlist", so
+  browsing never mutates the list on its own.
+- **2026-08-02 — Option chain rebuild.** Context strip (expected move, IV & rank,
+  put/call OI, max pain), spot rule between straddling strikes, OI bars, and the
+  ticket that prices legs. `showGreeks` reduced to toggling greek columns only.
+- **2026-08-02 — States, responsive, motion.** The five states, the breakpoint
+  layouts, and the motion rules above.
+- **2026-08-01 — Identity.** The meridian mark and wordmark lockups; the account
+  screen with its sign-in / create-account toggle.
+
+### What shipped differently
+
+The original design was implemented in full except where noted:
+
+| Designed | Shipped | Why |
+| --- | --- | --- |
+| Hand-drawn SVG candles, MA, volume and MACD bands | TradingView embed | The drawn chart matched the spec exactly and had no pan, zoom or crosshair |
+| Toolbar with 9 drawing tools + indicator chips | Range control + OHLC readout | The widget owns drawing and indicators now |
+| App frame `1660 × 1010`, radius, ring, shadow | Fills the window, flat | The boxed frame drew a border around the product on any display bigger than the mock |
+| `SIMULATED DATA` chip | `LIVE PX` / `DELAYED PX` / `FEED ERROR` | Nothing is simulated any more, so the chip discloses currency instead |
+| 12 modelled symbols + 61 hashed names, 9 sectors | ~5,500 live listings, 250 screened, sectors drawn from the tape | Real upstreams replaced the fixture entirely |
+| Option-chain ticket, `Trade` button | Not built | The product reads; it does not trade |
+| Account proof stats `61 / 9 / 7` | `250 / 11 / 7`, read from constants | Copy that moves with the thing it describes |
+
+`1660 × 1010` survives as the width the views were *drawn* at — a reference, not
+a ceiling.

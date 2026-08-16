@@ -69,5 +69,6 @@ Three things move as width drops, all handled here:
 - **Safe areas** — `viewport-fit=cover` plus `env(safe-area-inset-bottom)` on
   `BottomTabs`, which is the last thing in the frame and so the thing that lands
   under a phone's home indicator.
-- **Never removed** — the provenance chip. It reports delay rather than
-  isn't something to drop for space.
+- **Never removed** — the provenance chip. It reports how current the data is
+  rather than whether it is real, which is a thing the reader needs at every
+  width, so it isn't something to drop for space.
