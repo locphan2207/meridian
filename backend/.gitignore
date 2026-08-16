@@ -1,0 +1,4 @@
+# The SQLite file and its write-ahead log. Accounts are real data; nothing
+# here belongs in the repository.
+data/
+node_modules

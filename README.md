@@ -69,6 +69,7 @@ Advanced Chart widget; every other visualisation is hand-rolled SVG.
 | `src/lib/state/` | Shared runes state, one module per concern. |
 | `src/lib/domain/` | Pure TypeScript — the seven checks, The read, option reshaping, indicators, statistics, search, formatting. Unit-testable on its own. |
 | `src/lib/shell/`, `terminal/`, `map/`, `screener/`, `ui/` | Components. |
+| `backend/` | A separate, dependency-free Node service holding the one thing that isn't public: accounts, settings and the personal watchlist. Its own port, its own SQLite file, its own README. |
 
 ## Two rules the data layer keeps
 
@@ -169,8 +170,13 @@ mark that can never be set still makes a claim by existing.
   "headline substring or tag prefix", so that is what `domain/search.ts` does.
 - **Drawing tools are presentational.** The design specifies the row and marks the
   first icon active, but no behaviour.
-- **No auth.** Submitting the account form routes to the terminal; the design
-  states there is no live brokerage connection.
+- **The account form is not wired to the accounts service yet.** `backend/`
+  implements sign-up, sign-in, sessions, settings and a persisted watchlist, and
+  is tested on its own; `AuthForm.svelte` still routes to the terminal without
+  calling it, and the watchlist is still an array that resets on reload. The
+  seams and the route each one maps to are listed in
+  [backend/README.md](backend/README.md). There is still no brokerage
+  connection, which is the half of the design's disclosure that stays true.
 - **TradingView attribution is missing.** Their embed terms ask for a
   `tradingview-widget-copyright` block and this implementation drops it. Worth
   confirming against current terms before this goes anywhere public.
