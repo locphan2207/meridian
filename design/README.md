@@ -107,7 +107,7 @@ So the split is now by **what can be regenerated**:
 | --- | --- | --- |
 | The current look | The running app | `design/current/`, generated, gitignored |
 | Tokens | `src/styles/tokens.css` | Code. `current/tokens.md` reports what resolved |
-| Component anatomy | Each component's scoped CSS | Code, with rationale in its directory README |
+| Component anatomy | Each component's scoped CSS | Code, with rationale in docblocks |
 | **Design intent** | **Nothing else** | **This file** |
 | Unbuilt specs | Nothing else | `option-chain-ticket.md` |
 

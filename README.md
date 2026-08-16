@@ -70,6 +70,10 @@ Advanced Chart widget; every other visualisation is hand-rolled SVG.
 | `src/lib/domain/` | Pure TypeScript — the seven checks, The read, option reshaping, indicators, statistics, search, formatting. Unit-testable on its own. |
 | `src/lib/shell/`, `terminal/`, `map/`, `screener/`, `ui/` | Components. |
 
+`CLAUDE.md` carries the architecture in full — the dependency direction both
+halves keep, the state conventions, and the rules every layer holds to. Per-module
+reasoning lives in docblocks beside the code.
+
 ## Two rules the data layer keeps
 
 **Absent means absent.** Every optional field that is missing means "we asked and
