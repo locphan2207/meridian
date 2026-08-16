@@ -1,0 +1,25 @@
+{
+	// Standalone: this service shares no build with the SvelteKit app above it,
+	// so it does not extend `../.svelte-kit/tsconfig.json` and never resolves
+	// `$lib`. The only thing the two halves share is a shape, and that shape is
+	// restated in `src/api.ts` rather than imported across the boundary.
+	"compilerOptions": {
+		"target": "es2023",
+		"lib": ["es2023"],
+		"module": "nodenext",
+		"moduleResolution": "nodenext",
+		// Node runs these files by stripping the types out, which means an import
+		// specifier has to name the file that actually exists on disk — `.ts`, not
+		// `.js`. This is the flag that stops tsc calling that an error.
+		"allowImportingTsExtensions": true,
+		"verbatimModuleSyntax": true,
+		"erasableSyntaxOnly": true,
+		"noEmit": true,
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"exactOptionalPropertyTypes": false,
+		"skipLibCheck": true,
+		"types": ["node"]
+	},
+	"include": ["src/**/*.ts", "test/**/*.ts"]
+}
