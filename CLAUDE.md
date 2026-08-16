@@ -53,9 +53,9 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              nineteen endpoints — validate, call one function, respond
-  lib/server/{market,chain,screen,tape}.ts     composition
-    lib/server/sources/{cboe,nasdaq,cnn,stocktwits}.ts
+routes/api/              twenty-two endpoints — validate, call one function, respond
+  lib/server/{market,chain,screen,tape,social}.ts   composition
+    lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie}.ts
       lib/server/{http,cache,respond}.ts
         lib/domain/      the same pure logic, shared
 
@@ -63,6 +63,11 @@ routes/api/{auth,me}/    the account half — no cache, no public upstream
   lib/server/accounts/index.ts                 the operations
     lib/server/accounts/ports.ts               identity · store, two drivers each
       lib/domain/account.ts                    the rules, pure
+
+routes/api/{social,ingest}/   the one dataset we store rather than read through
+  lib/server/social.ts                         collect · ingest · answer
+    lib/server/history/ports.ts                one store, two drivers
+      lib/domain/social.ts                     the join and the packing, pure
 ```
 
 `$lib/server/` is server-only and SvelteKit enforces it — importing it into
@@ -244,6 +249,54 @@ punish you for the order of operations.
 the gesture the rail's empty state already offers — rather than from eight
 tickers typed into a constant. If the tape read fails the list starts empty,
 because a sign-up must not fail because Nasdaq was slow.
+
+## Chatter history: the one thing we store rather than fetch
+
+Every other figure on screen is fetched, cached and thrown away, because every
+other upstream answers for the past when asked. ApeWisdom and Tradestie do not:
+they report what is happening now and keep no archive. A multi-week series can
+therefore only be **accumulated**, an hour at a time, by something that runs
+whether or not anyone is looking — which is the entire reason this app has a
+market-data database. `deploy/collect.sh` is that something.
+
+**It is not the accounts store and must not become one.** `lib/server/accounts/`
+holds one person's private data and is the only code allowed near a credential.
+`lib/server/history/` holds public, shared, identical-for-everyone counts. They
+share a Firestore project and nothing else — no types, no driver, no code path.
+That separation is what keeps "the accounts layer is the only thing that can
+read private data" a true sentence.
+
+**The memory driver is allowed in production here**, which is the opposite of
+the accounts rule and deliberate. With no database configured the panel shows
+the live snapshot and reports that it has no history. Nothing is lost, because
+nothing here was ever the user's — where a lost sign-up is a failure a *user*
+discovers. `durable: false` on the wire is how the client tells "nothing
+collected yet" from "this build does not collect".
+
+**The document shape is the whole design.** A document per ticker per hour is
+~19,000 writes a day against a free tier of 20,000. Packing the entire market
+into one document an hour is **24**. Measured: 801 tickers are 107 KiB as the
+upstream sends them and 9.7 KiB packed, against a 1 MiB ceiling. The per-name
+series exists for the other half of that budget — answering "show me NVDA's
+fortnight" out of snapshots alone is 336 reads per query — and `SERIES_FLOOR`
+keeps the number of series near eighty rather than eight hundred. `packSnapshot`
+lives in `domain/social.ts`, not in the driver, because it is a decision with a
+reason and the reason is worth testing.
+
+**Reads prefer the store, and that is the point.** With the scheduler running,
+the whole deployment touches ApeWisdom nine times an hour regardless of instance
+count or traffic. Serving reads live would multiply that against a free endpoint
+that publishes no rate limit. The cost is an hour of staleness, which is inside
+the noise of the thing being measured, and `at` and `origin` are on the wire so
+the panel labels what it got. If the newest snapshot is more than two hours old
+the cron has plainly stopped, and reads fall back to live and say so — one path
+covering a fresh clone, a first-run deployment and a 3am breakage.
+
+**Gaps stay gaps.** A missing hour is an hour we did not collect — paused
+scheduler, mid-revision deploy, a name below the floor — and none of those is
+"nobody posted". So `gaps` is reported rather than drawn as zeros. `ApiCrowd.buzz`
+*does* fill its gaps and is right to: its sample is complete over its own span.
+Ours is not, and that difference is why the two are computed differently.
 
 ## Recurring UI patterns
 
