@@ -4,8 +4,8 @@ import { ago } from './format';
 /**
  * What the News tab renders, from whichever source answered.
  *
- * The rule here is the one the data README already sets for search: **the wire
- * replaces the written set rather than joining it.** A real article and a
+ * The rule here is the one `search.ts` keeps too: **the wire replaces the
+ * written set rather than joining it.** A real article and a
  * simulated one under the same heading is precisely the confusion the
  * disclosure exists to prevent.
  *
