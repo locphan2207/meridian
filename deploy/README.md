@@ -9,6 +9,7 @@ gcloud auth login
 ./deploy/bootstrap.sh      # once per project
 ./deploy/release.sh        # build, deploy, verify
 ./deploy/warm.sh           # keep the cache warm during market hours
+./deploy/collect.sh        # collect Reddit chatter, hourly, around the clock
 ```
 
 Everything is idempotent. A run that fails halfway can simply be repeated.
@@ -63,9 +64,40 @@ PROJECT_ID=meridian-staging ./deploy/release.sh
 | `build.yaml` | One Cloud Build step. Separate from the root `cloudbuild.yaml` because `gcloud builds submit --tag` cannot pass `--build-arg`. |
 | `release.sh` | Build the current commit, deploy it, verify it. |
 | `warm.sh` | Two scheduler jobs against `/api/overview` and `/api/universe`. |
+| `collect.sh` | The hourly chatter collection, and the token it authenticates with. |
 
 The root `Dockerfile`, `.dockerignore` and `cloudbuild.yaml` are the other half:
 the image, what stays out of it, and the push-to-main pipeline.
+
+## The collection, and why it is not a warmer
+
+`warm.sh` sends traffic at public read routes and changes nothing, which is why
+it needs no authentication and no new endpoint. `collect.sh` is a different
+animal: it calls `POST /api/ingest/social`, the only write endpoint in the
+market half of the app.
+
+Three things follow from that, and each is a decision rather than a default.
+
+**It runs round the clock.** The warmers run weekdays 09:00–16:59 New York
+because that is when prices move. Reddit does not keep market hours —
+r/wallstreetbets is loudest after the close and through the weekend — so
+collecting only during the session would miss the part worth having.
+
+**It authenticates.** The service is `--allow-unauthenticated` because it serves
+a public terminal, so Cloud Run is not checking callers and the route has to.
+A shared secret in a header, compared in constant time, is the proportionate
+control for an endpoint whose worst case is a stranger making us re-fetch two
+public JSON feeds; the full reasoning, including why not OIDC validation, is in
+`src/lib/server/history/config.ts`. Unset in production, the route refuses — a
+forgotten variable fails shut.
+
+**It is idempotent, so retries are free.** The snapshot is keyed by its hour and
+the series append replaces a point at an hour it already holds. A scheduler
+retrying a request whose response was lost changes nothing, which is what makes
+`--max-retry-attempts=3` safe to set.
+
+Cloud Scheduler's first three jobs are free. The warmers use two; this is the
+third.
 
 ## Why each deploy flag
 
@@ -149,3 +181,17 @@ Each of these fails quietly rather than loudly.
   belongs in a nightly job.
 - **The region is close to permanent.** Firestore's location cannot be changed
   after the database is created in the next phase.
+- **A release run without `INGEST_TOKEN` blanks it.** `release.sh` deploys with
+  `--set-env-vars`, which replaces the whole environment, so the token
+  `collect.sh` minted has to be carried forward. The script reads it back off
+  the running service and warns when it could not — but the belt-and-braces fix
+  is to export it, and re-running `./deploy/collect.sh` repairs both sides
+  either way:
+
+  ```bash
+  export INGEST_TOKEN=$(./deploy/collect.sh --print-token)
+  ```
+
+  The symptom of getting this wrong is quiet in exactly the way this section is
+  about: the site keeps working, the panel keeps rendering, and the chatter
+  series simply stops growing while every scheduled run answers 401.

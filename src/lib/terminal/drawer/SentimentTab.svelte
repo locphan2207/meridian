@@ -21,13 +21,15 @@
 		companyPending?: boolean;
 		crowdPending?: boolean;
 		tapePending?: boolean;
+		socialPending?: boolean;
 	}
 
 	let {
 		s,
 		companyPending = false,
 		crowdPending = false,
-		tapePending = false
+		tapePending = false,
+		socialPending = false
 	}: Props = $props();
 
 	/*
@@ -47,6 +49,16 @@
 	 */
 	const covered = $derived(s.ratingCount !== undefined && s.ratingCount > 0);
 	const hasCrowd = $derived(s.bull !== undefined && s.bear !== undefined);
+
+	/*
+	 * Mentioned at all, which is a weaker claim than "has a series".
+	 *
+	 * Most listings are never mentioned, and that is the ordinary state rather
+	 * than a gap — the server holds a complete snapshot of the hour and can say
+	 * the name is verifiably not in it. So this branches on the count being
+	 * present, never on it being non-zero.
+	 */
+	const mentioned = $derived(s.reddit.mentions !== undefined);
 </script>
 
 <div class="columns">
@@ -124,6 +136,59 @@
 		{:else}
 			<p class="none">No tagged messages for this name.</p>
 		{/if}
+
+		<!-- Reddit chatter. A second, independent crowd: Stocktwits above is a
+		     bull/bear split of tagged messages, this is mention volume across the
+		     investing subreddits. Kept in one column because they answer the same
+		     question, labelled separately because they are not the same sample. -->
+		<div class="reddit">
+			<span class="section-label">Reddit</span>
+
+			{#if socialPending}
+				<Skeleton width="52%" height="18px" />
+				<Skeleton width="100%" height="28px" radius="var(--r-pill)" />
+				<Skeleton width="70%" height="9px" />
+			{:else if mentioned}
+				<div class="mention-row">
+					<span class="mention-count">{s.reddit.mentions}</span>
+					<span class="sub">
+						mention{s.reddit.mentions === 1 ? '' : 's'}{s.reddit.rank ? ` · #${s.reddit.rank}` : ''}
+					</span>
+					{#if s.reddit.delta}
+						<span class="delta">{s.reddit.delta}</span>
+					{/if}
+				</div>
+
+				{#if s.reddit.bars.length >= 2}
+					<div class="bars" aria-hidden="true">
+						{#each s.reddit.bars as bar, i (i)}
+							<span class="tick" class:recent={bar.recent} style:height="{Math.max(bar.height, 3)}%"
+							></span>
+						{/each}
+					</div>
+					{#if s.reddit.window}
+						<span class="sub">Mentions per hour · {s.reddit.window}</span>
+					{/if}
+				{/if}
+
+				<!-- Tone is absent for most names. It must never render as a centred
+				     needle: on a -1..1 scale, 0 is a reading of "balanced", not the
+				     lack of one. -->
+				{#if s.reddit.scoreLabel}
+					<span class="sub">
+						{s.reddit.scoreLabel} tone{s.reddit.comments
+							? ` · ${s.reddit.comments} comment${s.reddit.comments === 1 ? '' : 's'}`
+							: ''}
+					</span>
+				{/if}
+			{:else}
+				<p class="none">Not being discussed on Reddit this hour.</p>
+			{/if}
+
+			{#if !socialPending && s.reddit.note}
+				<span class="sub dim">{s.reddit.note}</span>
+			{/if}
+		</div>
 	</div>
 
 	<!-- Positioning -->
@@ -323,6 +388,66 @@
 			border-left: none;
 			border-top: 1px solid var(--ink-rule-soft);
 		}
+	}
+
+	/* ---- Reddit chatter ---------------------------------------------------
+	 *
+	 * Set off from the Stocktwits split above by a rule rather than a heading
+	 * alone, because the two readings sit in one column and must not be read as
+	 * one number.
+	 */
+
+	.reddit {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		padding-top: 11px;
+		margin-top: 3px;
+		border-top: 1px solid var(--ink-rule-soft);
+	}
+
+	.mention-row {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+	}
+
+	.mention-count {
+		font-family: var(--font-display);
+		font-size: var(--text-hero-stat);
+		color: var(--ink-body);
+	}
+
+	/* Neutral by design, matching the buzz legend in SignalsTab. `--up` and
+	 * `--down` are reserved for price moves; green on a rising mention count
+	 * would read as "bullish" when all it means is "louder". The sign in the
+	 * text carries the direction. */
+	.delta {
+		margin-left: auto;
+		font-size: var(--text-row);
+		font-weight: 600;
+		color: var(--ink-secondary);
+	}
+
+	/* A shape, not a scale — the bars are normalised to their own peak, so the
+	 * axis is deliberately unlabelled. Never animated: the design forbids
+	 * animating data on refresh. */
+	.bars {
+		display: flex;
+		align-items: flex-end;
+		gap: 2px;
+		height: 30px;
+	}
+
+	.tick {
+		flex: 1;
+		border-radius: 1px;
+		background: rgb(var(--accent-rgb) / 0.32);
+		min-height: 1px;
+	}
+
+	.tick.recent {
+		background: var(--accent);
 	}
 
 	/* An absence, stated. Reads as an answer rather than an error. */

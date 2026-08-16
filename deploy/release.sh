@@ -147,6 +147,27 @@ if [ -z "${IDENTITY_PLATFORM_API_KEY:-}" ]; then
 	exit 1
 fi
 
+# The ingest token is minted by `collect.sh`, not here, but `--set-env-vars`
+# below replaces the whole environment — so a deploy that does not carry it
+# forward drops it, and every scheduled collection starts answering 401. Read
+# what the running service has and pass it back in.
+#
+# Best-effort by design: if the read fails, the deploy still proceeds and
+# `./deploy/collect.sh` re-syncs both the service and the scheduler's header.
+# The collection is the thing that self-heals; the release must not block on it.
+if [ -z "${INGEST_TOKEN:-}" ]; then
+	INGEST_TOKEN="$(
+		gcloud run services describe "$SERVICE" --region="$REGION" --format=json 2>/dev/null \
+			| tr -d ' \n' \
+			| grep -o '"name":"INGEST_TOKEN","value":"[^"]*"' \
+			| head -1 \
+			| sed 's/.*"value":"//; s/"$//'
+	)" || INGEST_TOKEN=''
+fi
+
+[ -n "${INGEST_TOKEN:-}" ] \
+	|| warn "No INGEST_TOKEN carried forward. Run ./deploy/collect.sh after this to restore hourly collection."
+
 step "Deploying to Cloud Run"
 
 TRAFFIC_ARGS=(--no-traffic --tag=candidate)
@@ -165,7 +186,7 @@ gcloud run deploy "$SERVICE" \
 	--no-cpu-throttling \
 	--cpu-boost \
 	--timeout=60s \
-	--set-env-vars="^:^NODE_ENV=production:PROTOCOL_HEADER=x-forwarded-proto:ADDRESS_HEADER=x-forwarded-for:BODY_SIZE_LIMIT=1M:GOOGLE_CLOUD_PROJECT=${PROJECT_ID}:IDENTITY_PLATFORM_API_KEY=${IDENTITY_PLATFORM_API_KEY:-}" \
+	--set-env-vars="^:^NODE_ENV=production:PROTOCOL_HEADER=x-forwarded-proto:ADDRESS_HEADER=x-forwarded-for:BODY_SIZE_LIMIT=1M:GOOGLE_CLOUD_PROJECT=${PROJECT_ID}:IDENTITY_PLATFORM_API_KEY=${IDENTITY_PLATFORM_API_KEY:-}:INGEST_TOKEN=${INGEST_TOKEN:-}" \
 	"${TRAFFIC_ARGS[@]}"
 
 URL="$(service_url)"

@@ -11,6 +11,7 @@
 	import type { Read } from '$lib/domain/theRead';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
 	import { crowd } from '$lib/state/crowd.svelte';
+	import { social } from '$lib/state/social.svelte';
 	import { tape } from '$lib/state/tape.svelte';
 
 	interface Props {
@@ -36,13 +37,19 @@
 	/*
 	 * Composed once here and passed to both tabs that need it.
 	 *
-	 * Sentiment draws on three separate reads — the company record, the crowd and
-	 * the market-wide index — and two tabs plus the right rail all want the same
-	 * assembled result. Building it per tab would run the composition three times
-	 * over identical inputs and, worse, let them drift apart.
+	 * Sentiment draws on four separate reads — the company record, the crowd, the
+	 * market-wide index and the Reddit chatter — and two tabs plus the right rail
+	 * all want the same assembled result. Building it per tab would run the
+	 * composition three times over identical inputs and, worse, let them drift
+	 * apart.
 	 */
 	const s = $derived(
-		sentiment({ view, crowd: crowd.get(symbol), fearGreed: tape.overview?.fearGreed })
+		sentiment({
+			view,
+			crowd: crowd.get(symbol),
+			fearGreed: tape.overview?.fearGreed,
+			social: social.get(symbol)
+		})
 	);
 
 	function label(tab: TabId): string {
@@ -120,14 +127,15 @@
 		{:else if terminal.tab === 'signals'}
 			<SignalsTab {symbol} {view} {record} {s} {read} {boardPending} />
 		{:else if terminal.tab === 'sentiment'}
-			<!-- Three independent reads, so three flags: holding the whole tab on
-			     the slowest of them would blank two columns that had already
+			<!-- Four independent reads, so four flags: holding the whole tab on
+			     the slowest of them would blank three columns that had already
 			     answered. Mirrors how the right rail gates its summary rows. -->
 			<SentimentTab
 				{s}
 				companyPending={!record.settled}
 				crowdPending={!crowd.settled(symbol)}
 				tapePending={!tape.settled}
+				socialPending={!social.settled(symbol)}
 			/>
 		{:else if terminal.tab === 'chain'}
 			<OptionChainTab {symbol} {view} />
