@@ -1,0 +1,105 @@
+/**
+ * The browser's half of the account routes.
+ *
+ * One function per route, each a single `fetch` against this origin. Cookies
+ * ride along because they are same-origin — there is no `credentials:
+ * 'include'` here and there does not need to be, which is one of the quieter
+ * benefits of the accounts living in this app rather than in a second service
+ * on another port.
+ *
+ * ## Failures are values, not exceptions
+ *
+ * Every call returns either the shape it promises or an `ApiError`, and the
+ * caller decides. A form renders `error` under the field named by `field`; a
+ * background write logs and rolls back. Throwing would make the common case —
+ * "the write failed, put the rail back" — a `try`/`catch` in every state
+ * module.
+ *
+ * The one exception is `loadAccount`, where a 401 is not a failure at all. It
+ * is the ordinary answer for a visitor who is not signed in, and it returns
+ * `null` so nothing downstream treats "no account" as "something broke".
+ */
+
+import { API, isApiError, type ApiAccount, type ApiError, type ApiList } from './api';
+
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
+
+/**
+ * A parsed response, or an `ApiError` describing why there isn't one.
+ *
+ * Network faults become an `ApiError` too, so a caller never has to tell a
+ * refused request from a rejected one — the sentence differs, the handling
+ * does not.
+ */
+async function call<T>(url: string, init: RequestInit = {}): Promise<T | ApiError> {
+	let response: Response;
+	try {
+		response = await fetch(url, init);
+	} catch {
+		return { error: 'Could not reach the server — check your connection', code: 'offline' };
+	}
+
+	if (response.status === 204) return undefined as T;
+
+	let body: unknown;
+	try {
+		body = await response.json();
+	} catch {
+		return { error: 'The server sent an unreadable response', status: response.status };
+	}
+
+	if (!response.ok) {
+		return isApiError(body) ? body : { error: 'Something went wrong', status: response.status };
+	}
+
+	return body as T;
+}
+
+const post = <T>(url: string, body: unknown): Promise<T | ApiError> =>
+	call<T>(url, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) });
+
+export interface SignUpInput {
+	fullName: string;
+	email: string;
+	password: string;
+	remember: boolean;
+}
+
+export const signUp = (input: SignUpInput) => post<ApiAccount>(API.signup(), input);
+
+export const signIn = (input: { email: string; password: string; remember: boolean }) =>
+	post<ApiAccount>(API.signin(), input);
+
+export const signOut = (everywhere = false) => post<void>(API.signout(), { everywhere });
+
+export const requestPasswordReset = (email: string) => post<void>(API.resetPassword(), { email });
+
+/**
+ * The signed-in account, or `null` for a visitor without one.
+ *
+ * Called once when the shell mounts. A 401 is the expected answer for most
+ * visitors — the terminal is public — so it is not logged and not surfaced.
+ */
+export async function loadAccount(): Promise<ApiAccount | null> {
+	const result = await call<ApiAccount>(API.me());
+	return isApiError(result) ? null : result;
+}
+
+export const patchAccount = (patch: {
+	displayName?: string;
+	prefs?: Record<string, unknown>;
+}) =>
+	call<ApiAccount>(API.me(), {
+		method: 'PATCH',
+		headers: JSON_HEADERS,
+		body: JSON.stringify(patch)
+	});
+
+export const putList = (id: string, symbols: string[]) =>
+	call<ApiList>(API.list(id), {
+		method: 'PUT',
+		headers: JSON_HEADERS,
+		body: JSON.stringify({ symbols })
+	});
+
+export const deleteAccount = () => call<void>(API.me(), { method: 'DELETE' });

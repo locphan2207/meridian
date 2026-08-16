@@ -15,13 +15,37 @@ Everything is idempotent. A run that fails halfway can simply be repeated.
 
 ## What you have to do yourself
 
-Two things, both because they need a human with a payment method:
+Three things. Two need a human with a payment method:
 
 ```bash
 gcloud projects create meridian-prod --name="Meridian"
 gcloud billing accounts list
 gcloud billing projects link meridian-prod --billing-account=<ACCOUNT_ID>
 ```
+
+The third is Identity Platform's Email/Password provider and its Web API key,
+which cannot be created from `gcloud`. `bootstrap.sh` prints the console link
+and the password policy to set — minimum length 10 with a non-alphabetic
+character, matching what the sign-up form promises and what
+`src/lib/domain/account.ts` enforces. Then:
+
+```bash
+IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh --promote
+```
+
+`release.sh` refuses to deploy without it, because the accounts layer will not
+run in production on its in-memory driver — a revision that accepted sign-ups
+and lost them at the next deploy is a failure discovered by a user, and failing
+here is the cheaper place to notice.
+
+The key is not a secret: it identifies the project and authorises nothing, which
+is why it is an environment variable rather than a Secret Manager entry.
+Firestore and session cookies authenticate through the service account, with no
+key file anywhere.
+
+`bootstrap.sh` also creates the Firestore database **in `$REGION`, permanently** —
+that location cannot be changed later without exporting, deleting and
+reimporting.
 
 `bootstrap.sh` checks for both and prints these if either is missing. Change the
 project name in `config.sh`, or pass it per-invocation:

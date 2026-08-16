@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import Check from 'phosphor-svelte/lib/Check';
 	import Field from '$lib/ui/Field.svelte';
 	import { auth } from '$lib/state/auth.svelte';
@@ -9,11 +8,11 @@
 	const isSignup = $derived(mode === 'signup');
 	const title = $derived(isSignup ? 'Create your account' : 'Sign in to Meridian');
 	const cta = $derived(isSignup ? 'Create account' : 'Sign in');
+	const busy = $derived(auth.pending ? (isSignup ? 'Creating…' : 'Signing in…') : cta);
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
-		// No real auth — the design states there's no live brokerage connection.
-		goto('/terminal');
+		void auth.submit(mode);
 	}
 </script>
 
@@ -38,6 +37,18 @@
 			Real market data, delayed · no brokerage connection.
 		</p>
 	</header>
+
+	<!--
+		The server's sentence, rendered verbatim. `field` decides nothing about
+		the copy — it is only what marks the input — because a message written
+		next to the check that produced it says more than one assembled here
+		from a code.
+	-->
+	{#if auth.error}
+		<p class="failure" role="alert">{auth.error}</p>
+	{:else if auth.notice}
+		<p class="notice" role="status">{auth.notice}</p>
+	{/if}
 
 	{#if isSignup}
 		<Field label="Full name" placeholder="Ada Lovelace" autocomplete="name" bind:value={auth.fullName} />
@@ -83,18 +94,32 @@
 		</label>
 
 		{#if !isSignup}
-			<button type="button" class="link">Forgot password?</button>
+			<button type="button" class="link" onclick={() => auth.requestReset()} disabled={auth.pending}>
+				Forgot password?
+			</button>
 		{/if}
 	</div>
 
-	<button type="submit" class="primary">{cta}</button>
+	<button type="submit" class="primary" disabled={auth.pending}>{busy}</button>
 
 	<div class="divider"><span>or</span></div>
 
+	<!--
+		Disabled rather than live, and labelled with why.
+		
+		The design draws both, and both need a registered client with a third
+		party that this project does not have — Google in a later phase, SAML
+		behind Identity Platform's multi-tenancy tier. A control that looks
+		clickable and does nothing is a lie, and this is the one screen whose
+		entire job is to be taken at face value.
+	-->
 	<div class="providers">
-		<button type="button" class="ghost">Continue with Google</button>
-		<button type="button" class="ghost">Single sign-on</button>
+		<button type="button" class="ghost" disabled title="Not yet available">
+			Continue with Google
+		</button>
+		<button type="button" class="ghost" disabled title="Not yet available">Single sign-on</button>
 	</div>
+	<p class="providers-note">Google and SSO sign-in are not wired up yet.</p>
 
 	<p class="switch">
 		{#if isSignup}
@@ -130,6 +155,33 @@
 		margin: 0;
 		font-size: 13px;
 		color: var(--ink-label);
+	}
+
+	.failure,
+	.notice {
+		margin: 0;
+		font-size: 13px;
+		line-height: 1.45;
+		padding: 10px 12px;
+		border-radius: var(--r-field);
+		/* `--down` is the palette's negative, and a refused sign-in is exactly
+		   that. `color-mix` is what lets a semantic token be tinted without
+		   introducing a second literal for the same colour. */
+		border: 1px solid color-mix(in oklch, var(--down) 45%, transparent);
+		background: color-mix(in oklch, var(--down) 12%, transparent);
+		color: inherit;
+	}
+
+	.notice {
+		border-color: var(--ink-border);
+		background: rgb(var(--ink) / 0.05);
+		color: var(--ink-label);
+	}
+
+	.providers-note {
+		margin: -12px 0 0;
+		font-size: 11.5px;
+		color: var(--ink-caption);
 	}
 
 	.link {
@@ -199,6 +251,17 @@
 
 	.primary:hover {
 		background: var(--accent-text);
+	}
+
+	.primary:disabled,
+	.ghost:disabled,
+	.link:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+
+	.ghost:disabled:hover {
+		background: none;
 	}
 
 	.divider {

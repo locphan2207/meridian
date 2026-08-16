@@ -1,4 +1,18 @@
+import { PRIMARY_LIST } from '$lib/data/api';
+import { isApiError } from '$lib/data/api';
+import { putList } from '$lib/data/account';
+import { mergeLists } from '$lib/domain/account';
 import { screener } from './screener.svelte';
+
+/** Where an anonymous visitor's rail lives between refreshes. */
+const LOCAL_KEY = 'meridian:watchlist';
+
+/**
+ * Rapid edits collapse into one request. The number is the design's: long
+ * enough that dragging four rows is one write, short enough that closing the
+ * tab immediately after an edit almost never loses it.
+ */
+const SYNC_DEBOUNCE_MS = 750;
 
 /**
  * Shared reactive state lives in a `.svelte.ts` file — the extension is what
@@ -8,6 +22,19 @@ import { screener } from './screener.svelte';
  * symbols = $state([])`. Svelte cannot track reassignment across a module
  * boundary, so exporting a reassignable `$state` variable is a compile error.
  * Fields on an object are read through the proxy every time, so they work.
+ *
+ * ## Persistence is a write-through behind this, not a rewrite of it
+ *
+ * `symbols` stays the render source of truth and every mutation stays
+ * synchronous — `add()` is still `push`, and the rail still updates in the same
+ * frame. What changed is that each mutation also calls `#sync()`, which
+ * debounces a whole-array `PUT` to `/api/me/lists/watchlist` when signed in, or
+ * writes `localStorage` when not.
+ *
+ * A failed write **rolls the array back** to the last acknowledged state. That
+ * is the difference between this and preferences, which are allowed to fail
+ * quietly: a watchlist that silently disagrees with the server is one a reader
+ * will curate twice, and discover on another machine.
  */
 class WatchlistState {
 	symbols = $state<string[]>(['NVDA', 'AAPL', 'MSFT', 'TSLA', 'AMD', 'JPM', 'XOM', 'SPY']);
@@ -53,12 +80,16 @@ class WatchlistState {
 		// no need for the `symbols = [...symbols, s]` dance React requires.
 		this.symbols.push(s);
 		this.draft = '';
+		this.#sync();
 		return true;
 	}
 
 	remove(symbol: string): void {
 		const i = this.symbols.indexOf(symbol);
-		if (i !== -1) this.symbols.splice(i, 1);
+		if (i !== -1) {
+			this.symbols.splice(i, 1);
+			this.#sync();
+		}
 	}
 
 	/** Used by the screener's +/✓ column. */
@@ -75,7 +106,134 @@ class WatchlistState {
 	/** The empty state's one offered action: the eight largest names on the tape. */
 	addTopEight(): void {
 		const top = screener.all.slice(0, 8).map((row) => row.sym);
-		if (top.length) this.symbols = top;
+		if (top.length) {
+			this.symbols = top;
+			this.#sync();
+		}
+	}
+
+	/* ---- Persistence ----------------------------------------------------
+	 *
+	 * Everything below is the write-through. Nothing above it awaits anything,
+	 * which is the property being protected: adding a symbol is a local array
+	 * mutation and always will be.
+	 * ------------------------------------------------------------------- */
+
+	/** Where writes go. Set by `session.svelte.ts` when an account is adopted. */
+	#signedIn = false;
+	/** The last state the server acknowledged, for rolling back a failed write. */
+	#acknowledged: string[] = [];
+	#timer: ReturnType<typeof setTimeout> | undefined;
+
+	/** Replaces the rail with a signed-in account's stored list. */
+	adopt(stored: string[]): void {
+		this.#signedIn = true;
+		this.symbols = [...stored];
+		this.#acknowledged = [...stored];
+	}
+
+	/**
+	 * Folds an anonymous rail into the account just signed into.
+	 *
+	 * Called only on sign-in, never on a page load: someone who curated a list
+	 * before creating an account should not be punished for the order of
+	 * operations. If the merge changes nothing, nothing is written.
+	 */
+	mergeLocal(local: string[]): void {
+		const merged = mergeLists(local, this.symbols);
+		if (merged.length === this.symbols.length && merged.every((s, i) => s === this.symbols[i])) {
+			this.clearLocal();
+			return;
+		}
+
+		this.symbols = merged;
+		this.clearLocal();
+		this.#sync();
+	}
+
+	/** Signing out: the rail stays, and becomes the anonymous list again. */
+	detach(): void {
+		this.#signedIn = false;
+		this.#acknowledged = [];
+		this.#writeLocal();
+	}
+
+	/** Reads the anonymous rail back after a refresh. */
+	restoreLocal(): void {
+		if (typeof localStorage === 'undefined') return;
+
+		try {
+			const raw = localStorage.getItem(LOCAL_KEY);
+			if (!raw) return;
+			const parsed: unknown = JSON.parse(raw);
+			if (!Array.isArray(parsed)) return;
+			// Validated on the way in: this is the one input to the rail that a
+			// user can hand-edit, and a malformed entry would reach a URL later.
+			const symbols = mergeLists(
+				parsed.filter((s): s is string => typeof s === 'string').map((s) => s.toUpperCase()),
+				[]
+			);
+			if (symbols.length) this.symbols = symbols;
+		} catch {
+			// A corrupt or unreadable key is not worth an error state — the rail
+			// keeps its defaults, which is where an anonymous visitor starts.
+		}
+	}
+
+	clearLocal(): void {
+		if (typeof localStorage === 'undefined') return;
+		try {
+			localStorage.removeItem(LOCAL_KEY);
+		} catch {
+			// Private mode, or a full quota. Nothing here is worth failing over.
+		}
+	}
+
+	#writeLocal(): void {
+		if (typeof localStorage === 'undefined') return;
+		try {
+			localStorage.setItem(LOCAL_KEY, JSON.stringify(this.symbols));
+		} catch {
+			// As above: a rail that cannot be persisted still renders.
+		}
+	}
+
+	/**
+	 * Schedules the write.
+	 *
+	 * Signed out this is `localStorage` and immediate — there is no request to
+	 * collapse. Signed in it is a debounced whole-list `PUT`, which is
+	 * idempotent, so a retry or an overlapping write cannot produce an order
+	 * nobody asked for.
+	 */
+	#sync(): void {
+		if (!this.#signedIn) {
+			this.#writeLocal();
+			return;
+		}
+
+		clearTimeout(this.#timer);
+		this.#timer = setTimeout(() => void this.#push(), SYNC_DEBOUNCE_MS);
+	}
+
+	async #push(): Promise<void> {
+		const attempted = [...this.symbols];
+		const result = await putList(PRIMARY_LIST, attempted);
+
+		if (isApiError(result)) {
+			// Roll back to what the server last confirmed — but only if nothing
+			// has been edited since this write was sent. Reverting an edit the
+			// reader made half a second ago would be a worse surprise than the
+			// failed write itself.
+			const unchanged =
+				this.symbols.length === attempted.length &&
+				this.symbols.every((s, i) => s === attempted[i]);
+			if (unchanged) this.symbols = [...this.#acknowledged];
+			console.warn('[meridian] watchlist did not save:', result.error);
+			return;
+		}
+
+		this.#acknowledged = result.symbols;
 	}
 }
 

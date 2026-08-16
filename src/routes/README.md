@@ -12,6 +12,31 @@ with `+` are route files with special meaning.
   Paired with `adapter-static({ fallback: 'index.html' })` in `vite.config.ts`.
 - **`+page.ts`** — redirects `/` to `/terminal`.
 
+## `api/` has two halves now
+
+`api/snapshots`, `api/company`, `api/chain` and the rest are cached reads of
+public upstreams — see the root README on why they have to exist at all.
+
+`api/auth/*` and `api/me/*` are the opposite: no cache, no upstream anyone else
+can call, and a session. They are thin in the same way — read the body, call one
+operation, answer — with everything interesting in
+[`$lib/server/accounts/`](../lib/server/accounts/README.md).
+
+| Route | Does |
+| --- | --- |
+| `POST /api/auth/signup` | Create the account, seed its watchlist from the live tape, sign in. |
+| `POST /api/auth/signin` | Exchange credentials for a session cookie. |
+| `POST /api/auth/signout` | Clear it; `{ everywhere: true }` revokes every session. |
+| `POST /api/auth/reset` | Send the reset mail. Always 204 — it must not disclose whether the address exists. |
+| `GET /api/me` | Profile, preferences and lists in one read. |
+| `PATCH /api/me` | Display name, preferences, or both. |
+| `DELETE /api/me` | Everything: the Firestore subtree and the Identity Platform record. |
+| `PUT /api/me/lists/watchlist` | Replace a list's symbols wholesale. |
+
+No `GET` in this app mutates anything, which is what makes `SameSite=Lax`
+sufficient — Lax withholds the cookie from cross-site writes but permits a
+top-level `GET` navigation.
+
 ## The two route groups
 
 ```

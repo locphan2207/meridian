@@ -16,6 +16,13 @@ The seam between Meridian's own API and its browser.
 - **`transport.ts`** — what little configuration remains: the optional Finnhub
   key, for streaming only.
 - **`finnhub.ts`** — retained for one method, `stream`. See below.
+- **`account.ts`** — the browser's half of the account routes. One function per
+  route, each a single `fetch` against this origin, and every one of them returns
+  either the shape it promises or an `ApiError` rather than throwing — the
+  callers are forms and background writes, and both handle a failure as a value.
+  Cookies ride along because they are same-origin; there is no `credentials:
+  'include'` anywhere, which is one of the quieter benefits of the accounts
+  living in this app rather than in a second service on another port.
 
 ## Why the browser cannot skip the middle
 

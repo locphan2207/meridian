@@ -1,0 +1,95 @@
+/**
+ * Personal data, in this process, for development and tests.
+ *
+ * The same collection shapes the Firestore driver uses, so a test that passes
+ * here is testing the operations rather than the storage — and the two drivers
+ * are held to one set of tests in `accounts.test.ts`.
+ *
+ * Everything is deep-copied on the way out. An in-memory store that handed back
+ * live references would let a caller mutate storage by accident and would make
+ * the memory driver behave *better* than the real one, which is the wrong
+ * direction for a substitute to differ in.
+ */
+
+import { DEFAULT_PREFS } from '$lib/domain/account';
+import { PRIMARY_LIST } from '$lib/data/api';
+import type { ApiList, ApiPrefs } from '$lib/data/api';
+import type { AccountStore, StoredAccount } from './ports';
+
+const clone = <T>(value: T): T => structuredClone(value);
+
+export function memoryStore(): AccountStore {
+	const accounts = new Map<string, StoredAccount>();
+
+	const require_ = (uid: string): StoredAccount => {
+		const account = accounts.get(uid);
+		if (!account) throw new Error(`no stored account for ${uid}`);
+		return account;
+	};
+
+	return {
+		name: 'memory',
+
+		async read(uid) {
+			const account = accounts.get(uid);
+			return account ? clone(account) : null;
+		},
+
+		async create(input) {
+			const prefs: ApiPrefs = { ...DEFAULT_PREFS, updatedAt: input.createdAt };
+			const list: ApiList = {
+				id: PRIMARY_LIST,
+				name: 'Watchlist',
+				symbols: [...input.seed],
+				updatedAt: input.createdAt
+			};
+
+			const account: StoredAccount = {
+				uid: input.uid,
+				email: input.email,
+				emailVerified: input.emailVerified,
+				createdAt: input.createdAt,
+				lastSeenAt: input.createdAt,
+				prefs,
+				lists: [list]
+			};
+			if (input.displayName) account.displayName = input.displayName;
+
+			accounts.set(input.uid, account);
+			return clone(account);
+		},
+
+		async touch(uid, at) {
+			const account = accounts.get(uid);
+			if (account) account.lastSeenAt = at;
+		},
+
+		async patch(uid, changes, at) {
+			const account = require_(uid);
+			if (changes.displayName !== undefined) account.displayName = changes.displayName;
+			if (changes.prefs) account.prefs = { ...changes.prefs, updatedAt: at };
+			return clone(account);
+		},
+
+		async putList(uid, id, input, at) {
+			const account = require_(uid);
+			const existing = account.lists.find((entry) => entry.id === id);
+
+			const list: ApiList = {
+				id,
+				name: input.name ?? existing?.name ?? 'Watchlist',
+				symbols: [...input.symbols],
+				updatedAt: at
+			};
+
+			if (existing) account.lists[account.lists.indexOf(existing)] = list;
+			else account.lists.push(list);
+
+			return clone(list);
+		},
+
+		async deleteAll(uid) {
+			accounts.delete(uid);
+		}
+	} satisfies AccountStore;
+}
