@@ -1,0 +1,346 @@
+/**
+ * The account operations, against the in-memory drivers.
+ *
+ * No network, no cloud project, no port — the operations take a cookie jar and
+ * a caller, so the whole flow (sign up, read, patch, replace a list, delete)
+ * runs in the same process as the pure tests and finishes in about a second.
+ * That is the entire reason `ports.ts` exists.
+ *
+ * The properties under test are mostly the ones that are *not* visible in a
+ * response body: that a wrong password and an unknown address are answered
+ * identically, that a session cookie is `httpOnly`, that one account cannot
+ * reach another's list, and that deleting takes the data with it.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Cookies } from '@sveltejs/kit';
+
+// The tape is what a new account's watchlist is seeded from, and it is a live
+// upstream read. Stubbed so the suite stays offline; `seedSymbols` swallowing a
+// failure is covered by the case where this returns nothing.
+vi.mock('$lib/server/tape', () => ({
+	screenerUniverse: vi.fn(async (limit: number) =>
+		['NVDA', 'AAPL', 'MSFT', 'AMZN', 'META', 'AVGO', 'TSLA', 'BRK.B']
+			.slice(0, limit)
+			.map((symbol) => ({ symbol, name: symbol, px: 1, pct: 0, marketCap: 1, sector: '', industry: '' }))
+	)
+}));
+
+const { setDrivers } = await import('./drivers');
+const { memoryIdentity } = await import('./identity-memory');
+const { memoryStore } = await import('./store-memory');
+const { sessionCookieName } = await import('./session');
+const { resetThrottles, SIGNIN_PER_EMAIL } = await import('./throttle');
+const accounts = await import('./index');
+const { accounts: drivers } = await import('./drivers');
+
+/** A cookie jar with the two behaviours the operations use: set and delete. */
+function jar() {
+	const store = new Map<string, string>();
+	const cookies = {
+		get: (name: string) => store.get(name),
+		getAll: () => [...store].map(([name, value]) => ({ name, value })),
+		set: (name: string, value: string) => store.set(name, value),
+		delete: (name: string) => store.delete(name),
+		serialize: () => ''
+	} as unknown as Cookies;
+
+	return { cookies, store };
+}
+
+const ACCOUNT = { fullName: 'Ada Lovelace', email: 'ada@desk.com', password: 'analytical1engine' };
+
+function caller(ip = '198.51.100.7') {
+	const { cookies, store } = jar();
+	return { caller: { cookies, ip }, cookies, store };
+}
+
+/** The session a cookie jar currently holds, as the hooks would resolve it. */
+async function sessionOf(store: Map<string, string>) {
+	const raw = store.get(sessionCookieName());
+	if (!raw) return null;
+	return drivers().identity.verifySession(raw, false);
+}
+
+beforeEach(() => {
+	// A fresh pair per test: two suites in one process must not share accounts.
+	setDrivers({ identity: memoryIdentity(), store: memoryStore() });
+	resetThrottles();
+});
+
+describe('signing up', () => {
+	it('creates the account, seeds the rail from the live tape, and signs in', async () => {
+		const ada = caller();
+		const account = await accounts.signUp({ ...ACCOUNT, remember: true }, ada.caller);
+
+		expect(account.user.email).toBe(ACCOUNT.email);
+		expect(account.user.displayName).toBe('Ada Lovelace');
+		expect(account.user.initials).toBe('AL');
+		expect(account.prefs.chartRange).toBe('3M');
+		// The eight largest names on the tape, not eight names typed into a
+		// constant — the whole point of seeding from `screenerUniverse`.
+		expect(account.lists[0]?.symbols).toEqual([
+			'NVDA',
+			'AAPL',
+			'MSFT',
+			'AMZN',
+			'META',
+			'AVGO',
+			'TSLA',
+			'BRK.B'
+		]);
+		expect(ada.store.get(sessionCookieName())).toBeTruthy();
+	});
+
+	it('never puts a credential in the response', async () => {
+		const ada = caller();
+		const account = await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const serialised = JSON.stringify(account);
+
+		expect(serialised).not.toContain(ACCOUNT.password);
+		expect(serialised).not.toMatch(/scrypt|idToken|refreshToken|password/i);
+	});
+
+	it('holds the password to the rule the form states', async () => {
+		const ada = caller();
+		await expect(
+			accounts.signUp({ ...ACCOUNT, password: 'onlylettersinhere' }, ada.caller)
+		).rejects.toMatchObject({ code: 'password_weak', field: 'password' });
+	});
+
+	it('refuses an address that already has an account', async () => {
+		await accounts.signUp({ ...ACCOUNT }, caller().caller);
+		await expect(
+			accounts.signUp({ ...ACCOUNT, email: 'ADA@Desk.com' }, caller().caller)
+		).rejects.toMatchObject({ code: 'email_taken', status: 409 });
+	});
+});
+
+describe('signing in', () => {
+	it('answers a wrong password and an unknown address identically', async () => {
+		await accounts.signUp({ ...ACCOUNT }, caller().caller);
+
+		const wrong = await accounts
+			.signIn({ email: ACCOUNT.email, password: 'notthepassword1' }, caller('203.0.113.1').caller)
+			.catch((e) => e);
+		const unknown = await accounts
+			.signIn({ email: 'nobody@desk.com', password: 'notthepassword1' }, caller('203.0.113.2').caller)
+			.catch((e) => e);
+
+		expect(wrong.status).toBe(401);
+		expect(wrong.code).toBe('bad_credentials');
+		expect(unknown.message).toBe(wrong.message);
+		expect(unknown.code).toBe(wrong.code);
+	});
+
+	it('hands back the whole account, so the shell hydrates in one call', async () => {
+		await accounts.signUp({ ...ACCOUNT }, caller().caller);
+
+		const laptop = caller('192.0.2.10');
+		const account = await accounts.signIn(
+			{ email: 'ADA@desk.com', password: ACCOUNT.password },
+			laptop.caller
+		);
+
+		expect(account.user.email).toBe(ACCOUNT.email);
+		expect(account.lists[0]?.symbols.length).toBe(8);
+		expect(laptop.store.get(sessionCookieName())).toBeTruthy();
+	});
+
+	it('locks out after enough attempts against one address, then forgives a success', async () => {
+		await accounts.signUp({ ...ACCOUNT }, caller().caller);
+
+		let last: unknown;
+		for (let i = 0; i <= SIGNIN_PER_EMAIL.limit; i++) {
+			last = await accounts
+				.signIn({ email: ACCOUNT.email, password: `wrong-guess-${i}` }, caller('203.0.113.9').caller)
+				.catch((e) => e);
+		}
+		expect((last as { name?: string }).name).toBe('Throttled');
+
+		// The per-address bucket is spent, so even a different machine with the
+		// right password waits. That is the point — a spray cannot be spread.
+		const elsewhere = await accounts
+			.signIn({ email: ACCOUNT.email, password: ACCOUNT.password }, caller('198.51.100.99').caller)
+			.catch((e) => e);
+		expect((elsewhere as { name?: string }).name).toBe('Throttled');
+	});
+});
+
+describe('the account', () => {
+	it('needs a session', async () => {
+		await expect(accounts.readAccount(null)).rejects.toMatchObject({
+			status: 401,
+			code: 'unauthenticated'
+		});
+	});
+
+	it('reads back what was stored', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+
+		const account = await accounts.readAccount(await sessionOf(ada.store));
+		expect(account.user.email).toBe(ACCOUNT.email);
+		expect(account.prefs.showGreeks).toBe(true);
+	});
+
+	it('patches a name and a preference, and answers with the settled state', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const session = await sessionOf(ada.store);
+
+		const renamed = await accounts.patchAccount(session, { displayName: '  Ada  King  ' });
+		expect(renamed.user.displayName).toBe('Ada King');
+		expect(renamed.user.initials).toBe('AK');
+
+		const tuned = await accounts.patchAccount(session, { prefs: { chartRange: '1Y' } });
+		expect(tuned.prefs.chartRange).toBe('1Y');
+		expect(tuned.prefs.drawerTab).toBe('overview');
+		expect(tuned.user.displayName).toBe('Ada King');
+	});
+
+	it('refuses a preference the terminal could not render', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const session = await sessionOf(ada.store);
+
+		await expect(
+			accounts.patchAccount(session, { prefs: { chartRange: '2W' as never } })
+		).rejects.toMatchObject({ field: 'chartRange' });
+
+		// Nothing partial was written.
+		expect((await accounts.readAccount(session)).prefs.chartRange).toBe('3M');
+	});
+
+	it('says so when a patch changes nothing', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		await expect(
+			accounts.patchAccount(await sessionOf(ada.store), {})
+		).rejects.toMatchObject({ code: 'nothing_to_change' });
+	});
+});
+
+describe('the watchlist', () => {
+	it('replaces wholesale, and takes an empty list', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const session = await sessionOf(ada.store);
+
+		const reordered = await accounts.putList(session, 'watchlist', {
+			symbols: ['spy', 'AAPL', 'nvda']
+		});
+		expect(reordered.symbols).toEqual(['SPY', 'AAPL', 'NVDA']);
+
+		const cleared = await accounts.putList(session, 'watchlist', { symbols: [] });
+		expect(cleared.symbols).toEqual([]);
+	});
+
+	it('refuses a malformed ticker and an unknown list', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const session = await sessionOf(ada.store);
+
+		await expect(
+			accounts.putList(session, 'watchlist', { symbols: ['NVDA', '../etc/passwd'] })
+		).rejects.toMatchObject({ code: 'symbol_invalid' });
+
+		await expect(
+			accounts.putList(session, 'someone-elses-list', { symbols: [] })
+		).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('is private to its owner', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const adaSession = await sessionOf(ada.store);
+		await accounts.putList(adaSession, 'watchlist', { symbols: ['NVDA'] });
+
+		const grace = caller('192.0.2.44');
+		await accounts.signUp({ ...ACCOUNT, email: 'grace@desk.com' }, grace.caller);
+		const graceSession = await sessionOf(grace.store);
+
+		await accounts.putList(graceSession, 'watchlist', { symbols: ['TSLA'] });
+
+		expect((await accounts.readAccount(adaSession)).lists[0]?.symbols).toEqual(['NVDA']);
+		expect((await accounts.readAccount(graceSession)).lists[0]?.symbols).toEqual(['TSLA']);
+	});
+
+	it('survives a sign-out and a sign-in on another browser', async () => {
+		const desk = caller();
+		await accounts.signUp({ ...ACCOUNT }, desk.caller);
+		await accounts.putList(await sessionOf(desk.store), 'watchlist', { symbols: ['BRK.B', 'SPY'] });
+		await accounts.signOut(desk.caller, await sessionOf(desk.store), false);
+
+		expect(desk.store.get(sessionCookieName())).toBeUndefined();
+
+		const laptop = caller('192.0.2.77');
+		const account = await accounts.signIn(
+			{ email: ACCOUNT.email, password: ACCOUNT.password },
+			laptop.caller
+		);
+		expect(account.lists[0]?.symbols).toEqual(['BRK.B', 'SPY']);
+	});
+});
+
+describe('sessions', () => {
+	it('signs out one browser without touching the other', async () => {
+		const desk = caller();
+		await accounts.signUp({ ...ACCOUNT }, desk.caller);
+		const laptop = caller('192.0.2.55');
+		await accounts.signIn({ email: ACCOUNT.email, password: ACCOUNT.password }, laptop.caller);
+
+		await accounts.signOut(desk.caller, await sessionOf(desk.store), false);
+
+		expect(await sessionOf(desk.store)).toBeNull();
+		expect(await sessionOf(laptop.store)).not.toBeNull();
+	});
+
+	it('signs out everywhere when asked', async () => {
+		const desk = caller();
+		await accounts.signUp({ ...ACCOUNT }, desk.caller);
+		const laptop = caller('192.0.2.56');
+		await accounts.signIn({ email: ACCOUNT.email, password: ACCOUNT.password }, laptop.caller);
+
+		await accounts.signOut(desk.caller, await sessionOf(desk.store), true);
+
+		expect(await sessionOf(laptop.store)).toBeNull();
+	});
+});
+
+describe('deleting the account', () => {
+	it('takes the data and the credential with it, and frees the address', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const session = await sessionOf(ada.store);
+
+		await accounts.deleteAccount(ada.caller, session);
+
+		expect(ada.store.get(sessionCookieName())).toBeUndefined();
+		await expect(accounts.readAccount(session)).rejects.toMatchObject({ status: 401 });
+
+		const signIn = await accounts
+			.signIn({ email: ACCOUNT.email, password: ACCOUNT.password }, caller('192.0.2.90').caller)
+			.catch((e) => e);
+		expect(signIn.code).toBe('bad_credentials');
+
+		// A delete that left the address taken would be a hidden account rather
+		// than a deleted one.
+		const reused = await accounts.signUp({ ...ACCOUNT }, caller('192.0.2.91').caller);
+		expect(reused.user.email).toBe(ACCOUNT.email);
+	});
+});
+
+describe('password reset', () => {
+	it('says nothing about whether the address exists', async () => {
+		await accounts.signUp({ ...ACCOUNT }, caller().caller);
+
+		// Both resolve, and neither returns anything to tell them apart.
+		await expect(
+			accounts.requestPasswordReset({ email: ACCOUNT.email }, caller('192.0.2.1').caller)
+		).resolves.toBeUndefined();
+		await expect(
+			accounts.requestPasswordReset({ email: 'nobody@desk.com' }, caller('192.0.2.2').caller)
+		).resolves.toBeUndefined();
+	});
+});

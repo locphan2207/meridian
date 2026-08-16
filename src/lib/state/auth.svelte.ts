@@ -1,9 +1,22 @@
 /**
- * Account-screen form state.
+ * The account form: its fields, and what submitting one does.
  *
- * No real authentication: the design's own copy says "Simulated data · no live
- * brokerage connection". Submitting just drops you into the terminal.
+ * This module used to open with "No real authentication: submitting just drops
+ * you into the terminal." That is no longer true — the form posts to
+ * `/api/auth/*`, the server drives Identity Platform, and the session comes
+ * back as an `httpOnly` cookie this code cannot read and does not need to.
+ *
+ * What the form holds is still only what a form holds. The *session* lives in
+ * `session.svelte.ts`; this module owns the inputs, the pending flag and the
+ * failure a field renders.
  */
+
+import { goto } from '$app/navigation';
+import { isApiError } from '$lib/data/api';
+import * as account from '$lib/data/account';
+import { passwordMeetsRule } from '$lib/domain/account';
+import { session } from './session.svelte';
+
 class AuthState {
 	fullName = $state('');
 	email = $state('');
@@ -11,9 +24,25 @@ class AuthState {
 	passwordShown = $state(false);
 	remember = $state(true);
 
-	/** Signup only — the 11px rule hint under the password field. */
+	/** True while a submit is in flight. The button reads this. */
+	pending = $state(false);
+	/** The sentence to render, verbatim, from the server. */
+	error = $state('');
+	/** Which input the sentence is about — `email`, `password`, `fullName`. */
+	errorField = $state('');
+	/** Set after a password reset is requested, since nothing else changes. */
+	notice = $state('');
+
+	/**
+	 * The 11px rule hint under the password field.
+	 *
+	 * This checked `length >= 10` while the sentence beside it promised "at
+	 * least 10 characters, one of them not a letter" — so the hint turned green
+	 * on `onlylettersinhere` and the server, which enforces the real rule,
+	 * rejected it. The hint now checks what it says.
+	 */
 	get passwordHintMet(): boolean {
-		return this.password.length >= 10;
+		return passwordMeetsRule(this.password);
 	}
 
 	reset(): void {
@@ -21,6 +50,83 @@ class AuthState {
 		this.email = '';
 		this.password = '';
 		this.passwordShown = false;
+		this.clearError();
+	}
+
+	clearError(): void {
+		this.error = '';
+		this.errorField = '';
+		this.notice = '';
+	}
+
+	/**
+	 * Signs up or signs in, then lands on the terminal.
+	 *
+	 * The response carries the whole account, so the shell is hydrated before
+	 * the navigation rather than after it — no signed-out flash, and the rail
+	 * arrives already holding the right symbols.
+	 */
+	async submit(mode: 'signin' | 'signup'): Promise<void> {
+		if (this.pending) return;
+
+		this.pending = true;
+		this.clearError();
+
+		try {
+			const result =
+				mode === 'signup'
+					? await account.signUp({
+							fullName: this.fullName,
+							email: this.email,
+							password: this.password,
+							remember: this.remember
+						})
+					: await account.signIn({
+							email: this.email,
+							password: this.password,
+							remember: this.remember
+						});
+
+			if (isApiError(result)) {
+				this.error = result.error;
+				this.errorField = result.field ?? '';
+				return;
+			}
+
+			session.adoptAfterAuth(result);
+			// The password does not stay in memory a moment longer than the
+			// request that needed it.
+			this.password = '';
+			await goto('/terminal');
+		} finally {
+			this.pending = false;
+		}
+	}
+
+	/**
+	 * Asks for a reset mail.
+	 *
+	 * The notice is deliberately the same whether or not the address has an
+	 * account, because the endpoint answers the same way — see the route.
+	 */
+	async requestReset(): Promise<void> {
+		if (this.pending) return;
+
+		this.clearError();
+
+		if (!this.email.trim()) {
+			this.error = 'Enter your email address first';
+			this.errorField = 'email';
+			return;
+		}
+
+		this.pending = true;
+		try {
+			await account.requestPasswordReset(this.email);
+			this.notice = 'If that address has an account, a reset link is on its way.';
+		} finally {
+			this.pending = false;
+		}
 	}
 }
 

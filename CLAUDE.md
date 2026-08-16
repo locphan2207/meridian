@@ -10,7 +10,7 @@ API. No test harness for components; pure logic is unit-tested with Vitest.
 ```bash
 npm run dev
 npm run check          # svelte-check
-npm run test           # vitest, $lib/domain only
+npm run test           # vitest — $lib/domain, and accounts against in-memory drivers
 npm run check:api      # live upstreams — ~110 real requests, never in CI
 npm run check:ui       # renders the app in a real engine
 npm run design:snapshot
@@ -27,6 +27,13 @@ place a cache can be shared across every open tab.
 This is why `ssr = false` yet the project is not static: the pages are a
 client-side SPA, but the endpoints are live request handlers. `prerender = false`
 holds everywhere — a prerendered quote is a quote frozen at build time.
+
+**`api/auth/*` and `api/me/*` are here for the opposite reason.** Identity
+Platform and Firestore *would* answer a browser directly — the Firebase SDK is
+built for it. They go through our server anyway so the session is an `httpOnly`
+cookie no script can read, and so `/api/*` stays the only thing the page talks
+to. They are the only code in the repository that can read a credential or one
+person's private data. See `## Accounts` below.
 
 ## Layering
 
@@ -46,11 +53,16 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              the eleven endpoints — validate, call one function, respond
+routes/api/              nineteen endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape}.ts     composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits}.ts
       lib/server/{http,cache,respond}.ts
         lib/domain/      the same pure logic, shared
+
+routes/api/{auth,me}/    the account half — no cache, no public upstream
+  lib/server/accounts/index.ts                 the operations
+    lib/server/accounts/ports.ts               identity · store, two drivers each
+      lib/domain/account.ts                    the rules, pure
 ```
 
 `$lib/server/` is server-only and SvelteKit enforces it — importing it into
@@ -140,6 +152,14 @@ Effects must not depend on state they don't mean to track — an earlier version
 passed `watchlist.symbols` into the feed-start effect, so adding one symbol tore
 the feed down and rebuilt it.
 
+`session.svelte.ts` holds the one **`$effect.root`**: it writes the terminal's
+view choices back to the account when they change. An effect rather than a call
+inside each setter, because the toolbar assigns `terminal.range` directly and
+there is no method to hook; a root because a state module has no component to
+own the effect. Its first run is swallowed, since an effect fires once on
+creation and that run would `PATCH` the preferences straight back to the server
+immediately after reading them from it.
+
 **Selection is not derived from the URL.** The watchlist rail keeps showing a
 selection on `/map` and `/screener`, where the route carries no symbol. The
 terminal route syncs the URL *into* state on load, which also keeps
@@ -162,6 +182,68 @@ than the process that fetched it would serve a price the server considers
 expired. Pick a TTL from how fast the figure actually moves — fundamentals sit at
 six hours because a P/E is the same figure a minute later, which leaves the
 request budget to the snapshot, which actually moves.
+
+## Accounts
+
+Identity Platform for credentials, Firestore for personal data, both reached
+only from `lib/server/accounts/`. The browser holds a five-day `__Host-session`
+cookie and nothing else.
+
+**The cookie is verified on every request, and that is affordable** because
+`verifySessionCookie` without `checkRevoked` is a local signature check against
+Google's cached certificates — no network call. `checkRevoked` costs a round trip
+and is spent only on writes under `/api/me`. The residual is stated rather than
+hidden: a stolen cookie can read profile data until it expires or a write is
+attempted. `hooks.server.ts` resolves it once into `locals.session`; no route
+reads a cookie itself.
+
+**A failed sign-in says "Email or password is incorrect", for both, always** —
+and an unknown address still costs a full password derivation, so the two cannot
+be told apart with a stopwatch either. Whether a given person has an account on a
+trading product is not public information. The `Identity` port refuses to *carry*
+the difference: `signIn` returns `null` for no-such-user, wrong-password and
+disabled alike, so no caller can leak it by accident. `POST /api/auth/reset`
+answers 204 either way for the same reason. Sign-up cannot keep that promise and
+does not pretend to — a taken address has to be reported — and the mitigation
+there is the throttle.
+
+**Throttling is not defence in depth here.** Calling Identity Platform from our
+server means every attempt reaches Google from one egress address, so its own
+per-IP heuristics see a single client. `throttle.ts` replaces a defence this
+architecture switches off, keyed on both the address *and* the email so a
+distributed spray against one account still runs out.
+
+**Two drivers behind each port.** `gcp` is Identity Platform and Firestore;
+`memory` is an in-process implementation that a fresh clone runs on, so
+`npm run dev` and `npm test` need no credentials and no project. It is not a
+fake — passwords are scrypt-hashed, revocation revokes — but it announces itself
+at startup and **refuses to start under `NODE_ENV=production`**, because a
+deployment that looks healthy, accepts sign-ups and loses them at the next
+revision is a failure discovered by a user.
+
+**The password rule is the form's rule**, to the character: at least ten
+characters, one of them not a letter. It lives in `domain/account.ts`, the hint's
+green state reads the same function, and Identity Platform's own policy has to be
+configured to match. A server that quietly wanted more would reject a password
+the form had just marked as acceptable.
+
+**Persistence is a write-through, not a rewrite.** `watchlist.symbols` is still
+the render source of truth and `add()` is still `push` — the network write
+happens behind it, debounced, as a whole-list `PUT`. Wholesale because order is
+part of the value and a whole-array write is idempotent, so a retry cannot
+produce an order nobody asked for. A failed write rolls back to the last
+acknowledged state *unless the rail was edited since*; preferences are allowed to
+fail quietly, a watchlist is not, because one that silently disagrees with the
+server is one you curate twice.
+
+Signed out, the same path writes `localStorage`, and first sign-in **merges**
+rather than overwrites: curating a list before making an account should not
+punish you for the order of operations.
+
+**A new account seeds from the live tape** — the eight largest names, which is
+the gesture the rail's empty state already offers — rather than from eight
+tickers typed into a constant. If the tape read fails the list starts empty,
+because a sign-up must not fail because Nasdaq was slow.
 
 ## Recurring UI patterns
 
@@ -200,8 +282,15 @@ watchlist on reorder, or the chart on range change. Reduced motion is read in JS
   them consistent — the sentence must not contradict the picture above it.
 - **The chain reads, it doesn't trade.** No ticket, no leg selection, no order
   path, and nothing in `domain/options.ts` prices a position.
-- **There is no authentication.** Submitting the account form routes to
-  `/terminal`. Nothing in the app assumes a signed-in user.
+- **The terminal stays public.** Signing in adds personalisation and gates
+  nothing: with `ssr = false` a gate could only be enforced client-side and
+  would flash, and the market data behind it is public anyway. Every state
+  module works unchanged signed out.
+- **Google and SSO sign-in are drawn but disabled**, with a label saying so.
+  Both need a registered client with a third party, which is the one thing this
+  repository has never required of anyone running it. A control that looks
+  clickable and does nothing is a lie, and this is the screen whose whole job is
+  to be believed.
 - **"IV rank" is ranked against realised vol**, because no free source carries an
   implied-vol time series. Labelled as what it is rather than borrowing the name.
 - The root `README.md` has the full list under "Known gaps, all deliberate".
@@ -217,6 +306,7 @@ fetch/cache pattern the stores share.
 | Topic | File |
 | --- | --- |
 | Wire contract, every shape and why | `src/lib/data/api.ts` |
+| Accounts: sessions, drivers, what a failure may say | `src/lib/server/accounts/index.ts` |
 | Design intent, brand, motion, state stances | `design/README.md` |
 | Cloud Run deploy, and why each flag | `deploy/README.md` |
 | The four live drivers and what each catches | `scripts/README.md` |
