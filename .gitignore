@@ -5,3 +5,7 @@ node_modules
 .env
 .env.*
 !.env.example
+
+# Captures of the running app, written by "npm run design:snapshot".
+# Regenerated, never edited — committing them is how the last set went stale.
+/design/current
