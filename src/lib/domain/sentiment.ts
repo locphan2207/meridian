@@ -1,4 +1,10 @@
-import type { ApiCrowd, ApiFearGreed, ApiTargets } from '$lib/data/api';
+import type {
+	ApiCrowd,
+	ApiFearGreed,
+	ApiSocialOrigin,
+	ApiSymbolSocial,
+	ApiTargets
+} from '$lib/data/api';
 import type { SymbolView } from '$lib/data/view';
 import { clamp, NONE, numOr, pctOr, volPct } from './format';
 
@@ -72,6 +78,9 @@ export interface Sentiment {
 	/** The window the buzz series actually covers, e.g. "last 9h". */
 	buzzWindow?: string;
 
+	/* ---- Reddit chatter ---- */
+	reddit: RedditChatter;
+
 	/* ---- Positioning ---- */
 	pcr?: number;
 	pcrNote?: string;
@@ -86,6 +95,56 @@ export interface SentimentInput {
 	view: SymbolView | undefined;
 	crowd: ApiCrowd | undefined;
 	fearGreed: ApiFearGreed | undefined;
+	social: ApiSymbolSocial | undefined;
+}
+
+/**
+ * Reddit chatter, shaped for the panel.
+ *
+ * Nested rather than flattened into `Sentiment` with a prefix, which is what
+ * the neighbouring groups do — eight `reddit*` fields would be noise where one
+ * cohesive object reads as the single thing it is.
+ *
+ * The field that carries the most weight here is `note`. An empty series has
+ * three completely different causes — this build keeps no history, collection
+ * has only just started, or hours are genuinely missing — and a chart that
+ * rendered all three as flat would be lying about two of them. See
+ * `historyNote` below.
+ */
+export interface RedditChatter {
+	/** Mentions in the latest hour. Absent when the name is not in the snapshot. */
+	mentions?: number;
+	/** 1-based position across every name mentioned this hour. */
+	rank?: number;
+	/**
+	 * The latest hour against the mean of the prior ones, formatted with a sign.
+	 *
+	 * Deliberately carries no tone. `--up` and `--down` are reserved for price
+	 * moves, and colouring a *mention* delta green would say "more chatter is
+	 * bullish" — the exact conflation `ApiSocialRow` warns about, since a name
+	 * at the top of this list is being talked about rather than liked. The sign
+	 * in the text carries the direction; the colour stays out of it.
+	 */
+	delta?: string;
+	/**
+	 * Comment tone, -1..1, and its word.
+	 *
+	 * Absent for most names, and absent must never render as a centred needle:
+	 * on this scale 0 is a *reading* of "balanced", not the lack of one.
+	 */
+	score?: number;
+	scoreLabel?: string;
+	/** How many comments the tone was read from — what the score is *of*. */
+	comments?: number;
+	/** The series as bars normalised to its own peak. A shape, not a scale. */
+	bars: { height: number; recent: boolean }[];
+	/** The window the series actually covers, e.g. "last 38h". */
+	window?: string;
+	/** One sentence about the history, or absent when there is nothing to say. */
+	note?: string;
+	/** Whether this deployment collects history at all. */
+	durable: boolean;
+	origin?: ApiSocialOrigin;
 }
 
 export function sentiment(input: SentimentInput): Sentiment {
@@ -102,7 +161,8 @@ export function sentiment(input: SentimentInput): Sentiment {
 		...target,
 		...tape,
 		...positioning,
-		...crowdOf(crowd)
+		...crowdOf(crowd),
+		reddit: redditOf(input.social)
 	};
 }
 
@@ -259,6 +319,82 @@ function crowdOf(crowd: ApiCrowd | undefined) {
 		// days would not be.
 		buzzWindow: crowd.spanHours === undefined ? undefined : `last ${Math.round(crowd.spanHours)}h`
 	};
+}
+
+/* ---- Reddit chatter ----------------------------------------------------- */
+
+/** The number of trailing hours the panel draws. Matches the crowd's bar count. */
+const REDDIT_BARS = 14;
+
+function redditOf(social: ApiSymbolSocial | undefined): RedditChatter {
+	if (!social) {
+		return { bars: [], durable: false };
+	}
+
+	const series = social.series.slice(-REDDIT_BARS);
+
+	// Normalised to its own peak, which is all these bars have ever meant. The
+	// crowd's buzz bars work the same way and for the same reason.
+	const peak = series.reduce((max, p) => Math.max(max, p.mentions), 0);
+	const recentFrom = Math.max(0, series.length - 2);
+
+	const spanHours = series.length >= 2 ? (series[series.length - 1].at - series[0].at) / 3_600_000 : undefined;
+
+	return {
+		mentions: social.mentions,
+		rank: social.rank,
+		delta: social.delta === undefined ? undefined : pctOr(social.delta, 0),
+		// Tests the type, not truthiness: 0 is a real reading of "balanced".
+		score: social.score,
+		scoreLabel: social.score === undefined ? undefined : toneLabel(social.score),
+		comments: social.comments,
+		bars: series.map((p, i) => ({
+			height: peak ? Math.round((p.mentions / peak) * 100) : 0,
+			recent: i >= recentFrom
+		})),
+		window: spanHours === undefined ? undefined : `last ${Math.round(spanHours)}h`,
+		note: historyNote(social),
+		durable: social.durable,
+		origin: social.origin
+	};
+}
+
+/**
+ * The one sentence that explains an empty or holed series.
+ *
+ * Four states, and conflating any two of them would misrepresent the data:
+ *
+ * - **Not durable** — this deployment has no database, so there will never be a
+ *   series. Saying "no history yet" would imply one is coming.
+ * - **Nothing collected** — durable, but this name has never cleared the
+ *   tracking floor. Quiet, not unmonitored.
+ * - **Just started** — one hour is not a trend, and drawing a single bar as
+ *   though it were one invites reading a slope that does not exist.
+ * - **Gaps** — hours we did not collect, which is not the same as hours with no
+ *   posts. Reported rather than drawn as zeros.
+ */
+function historyNote(social: ApiSymbolSocial): string | undefined {
+	if (!social.durable) return 'This deployment keeps no chatter history.';
+	if (!social.series.length) return 'No history collected for this name yet.';
+	if (social.series.length < 2) return 'History starts here — one hour collected so far.';
+	if (social.gaps > 0) return `${social.gaps} hour${social.gaps === 1 ? '' : 's'} in this window were not collected.`;
+	return undefined;
+}
+
+/**
+ * A word for the tone score.
+ *
+ * The thresholds are wider than they look precise: the underlying score is a
+ * text-derived figure over a handful of comments, so "slightly bullish" at 0.16
+ * and "neutral" at 0.14 is a distinction the source cannot really support. The
+ * band around zero is deliberately broad for that reason.
+ */
+function toneLabel(score: number): string {
+	if (score >= 0.35) return 'Bullish';
+	if (score >= 0.15) return 'Leaning bullish';
+	if (score > -0.15) return 'Balanced';
+	if (score > -0.35) return 'Leaning bearish';
+	return 'Bearish';
 }
 
 /* ---- Positioning -------------------------------------------------------- */

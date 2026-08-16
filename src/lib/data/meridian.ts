@@ -38,6 +38,7 @@ import {
 	type ApiNews,
 	type ApiOverview,
 	type ApiRow,
+	type ApiSymbolSocial,
 	type ApiSnapshot,
 	type ApiUniverseRow,
 	type BarRange
@@ -133,6 +134,18 @@ export const meridian: MarketDataProvider = {
 
 	async crowd(symbol: string, signal?: AbortSignal): Promise<ApiCrowd | null> {
 		return orNull(get<ApiCrowd>(API.crowd(symbol), signal));
+	},
+
+	/**
+	 * Reddit chatter, from our own store.
+	 *
+	 * `orNull` still wraps it, but the 404 it guards against is a malformed
+	 * symbol rather than a quiet one: a name nobody is posting about answers
+	 * 200 with its counts absent, because we hold a complete snapshot of the
+	 * hour and can say the name is verifiably not in it.
+	 */
+	async social(symbol: string, signal?: AbortSignal): Promise<ApiSymbolSocial | null> {
+		return orNull(get<ApiSymbolSocial>(API.social(symbol), signal));
 	},
 
 	/* ---- The market ----------------------------------------------------- */
