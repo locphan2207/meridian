@@ -11,6 +11,7 @@
  */
 
 import type { ApiRow } from '$lib/data/api';
+import { billingFailure, requireFeature } from '$lib/server/billing';
 import { failed, ok, symbolList } from '$lib/server/respond';
 import { screenRows } from '$lib/server/screen';
 import type { RequestHandler } from './$types';
@@ -20,13 +21,22 @@ export const prerender = false;
 /** One screen of rows, with room to spare. `symbolList` enforces it. */
 const MAX_SYMBOLS = 40;
 
-export const GET: RequestHandler = async ({ url }) => {
+export const GET: RequestHandler = async ({ url, locals }) => {
 	const symbols = symbolList(url.searchParams.get('symbols'), MAX_SYMBOLS);
+	// An empty list is answered before the gate: it asks for nothing, costs
+	// nothing, and refusing it would make the screener's own idle state a
+	// paywall. The table itself still renders — only these columns are gated.
 	if (!symbols.length) return ok([] as ApiRow[], { maxAge: 300, swr: 3600 });
 
 	try {
+		await requireFeature(locals.session, 'screener-columns');
+	} catch (e) {
+		return billingFailure(e);
+	}
+
+	try {
 		const rows = await screenRows(symbols);
-		return ok(rows satisfies ApiRow[], { maxAge: 300, swr: 3600 });
+		return ok(rows satisfies ApiRow[], { maxAge: 300, swr: 3600, private: true });
 	} catch (e) {
 		return failed(e);
 	}

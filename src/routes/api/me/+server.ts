@@ -25,6 +25,7 @@ import {
 	readAccount,
 	readBody
 } from '$lib/server/accounts';
+import { billingFailure, stopBillingForDeletion } from '$lib/server/billing';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
@@ -46,11 +47,21 @@ export const PATCH: RequestHandler = async (event) => {
 	}
 };
 
+/**
+ * The one handler here that composes two operations, and the order is the point.
+ *
+ * Cancelling needs the Stripe customer id, which lives in the record the second
+ * call erases — and once that is gone there is nothing left that can reach the
+ * portal to stop the charges. So billing is stopped first and is allowed to fail
+ * the deletion: a card still being billed for a product whose account no longer
+ * exists is a worse outcome than a delete that has to be retried.
+ */
 export const DELETE: RequestHandler = async (event) => {
 	try {
+		await stopBillingForDeletion(event.locals.session);
 		await deleteAccount(callerOf(event), event.locals.session);
 		return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store, private' } });
 	} catch (e) {
-		return accountFailure(e);
+		return billingFailure(e);
 	}
 };

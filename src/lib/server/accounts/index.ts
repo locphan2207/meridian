@@ -33,6 +33,7 @@ import {
 	normaliseName,
 	normaliseSymbols
 } from '$lib/domain/account';
+import { entitlementsFor, subscriptionFor } from '$lib/server/billing/entitlements';
 import { screenerUniverse } from '$lib/server/tape';
 import { accountsConfig } from './config';
 import { accounts } from './drivers';
@@ -164,8 +165,25 @@ function toUser(stored: StoredAccount): ApiUser {
 	return user;
 }
 
+/**
+ * The account as its owner sees it, entitlements included.
+ *
+ * `entitlementsFor` is imported from the billing layer rather than computed here
+ * so that what `/api/me` reports and what the route layer enforces are the same
+ * table. A second copy would be a paywall that disagrees with itself.
+ */
 export function toAccount(stored: StoredAccount): ApiAccount {
-	return { user: toUser(stored), prefs: stored.prefs, lists: stored.lists };
+	const account: ApiAccount = {
+		user: toUser(stored),
+		prefs: stored.prefs,
+		lists: stored.lists,
+		entitlements: entitlementsFor(stored.subscription)
+	};
+
+	const subscription = subscriptionFor(stored.subscription);
+	if (subscription) account.subscription = subscription;
+
+	return account;
 }
 
 /* ---- Sign-up and sign-in ------------------------------------------------ */
@@ -384,7 +402,14 @@ export async function putList(
 		throw new AccountError(404, 'No such list', 'list_not_found');
 	}
 
-	const symbols = normaliseSymbols(body.symbols);
+	// The cap is the plan's, not a constant: Pro holds more. Read from the same
+	// table `/api/me` reported it from, so the number the client was told and the
+	// number enforced here are one number.
+	const symbols = normaliseSymbols(
+		body.symbols,
+		'symbols',
+		entitlementsFor(stored.subscription).watchlistSize
+	);
 	const name = typeof body.name === 'string' ? normaliseName(body.name) : undefined;
 
 	return accounts().store.putList(

@@ -71,7 +71,10 @@ class SessionState {
 		this.#applyPrefs(loaded.prefs);
 
 		const stored = loaded.lists.find((list) => list.id === PRIMARY_LIST)?.symbols ?? [];
-		watchlist.adopt(stored);
+		// The cap travels with the account: `mergeLocal` writes back what it
+		// merged, so merging a Pro rail against the free limit would delete the
+		// overflow rather than refuse it.
+		watchlist.adopt(stored, loaded.entitlements.watchlistSize);
 	}
 
 	/**

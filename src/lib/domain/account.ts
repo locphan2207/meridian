@@ -50,7 +50,13 @@ export const MAX_PASSWORD_LENGTH = 4096;
 export const MAX_NAME_LENGTH = 80;
 /** The longest an address can be and still be deliverable, per RFC 5321. */
 export const MAX_EMAIL_LENGTH = 254;
-/** Every symbol on the rail is a row that polls, so the cap is a real cost. */
+/**
+ * Every symbol on the rail is a row that polls, so the cap is a real cost.
+ *
+ * This is the **free** cap and the default every caller gets. Pro raises it —
+ * see `PRO_WATCHLIST` in `domain/billing.ts`, which derives its free figure from
+ * this one so the two cannot drift.
+ */
 export const MAX_WATCHLIST = 50;
 
 /**
@@ -205,16 +211,15 @@ export function normaliseSymbol(raw: unknown, field = 'symbol'): string {
  * watchlist you cannot edit while a data source is down would be a worse
  * product than one that briefly holds a ticker nobody trades.
  */
-export function normaliseSymbols(raw: unknown, field = 'symbols'): string[] {
+export function normaliseSymbols(raw: unknown, field = 'symbols', max = MAX_WATCHLIST): string[] {
 	if (!Array.isArray(raw)) {
 		throw new InvalidInput('Send the list as an array of symbols', 'symbols_invalid', field);
 	}
-	if (raw.length > MAX_WATCHLIST) {
-		throw new InvalidInput(
-			`A watchlist holds up to ${MAX_WATCHLIST} symbols`,
-			'watchlist_full',
-			field
-		);
+	if (raw.length > max) {
+		// The number is in the sentence rather than "your plan's limit", because a
+		// Pro account and a free one get different limits and a message that made
+		// the reader go and look it up would be a worse message.
+		throw new InvalidInput(`A watchlist holds up to ${max} symbols`, 'watchlist_full', field);
 	}
 
 	const seen = new Set<string>();
@@ -313,11 +318,11 @@ export function applyPrefsPatch(
  * moment of signing in, and having the rail reorder itself under the cursor is
  * a worse surprise than an unexpected order further down.
  */
-export function mergeLists(local: string[], stored: string[]): string[] {
+export function mergeLists(local: string[], stored: string[], max = MAX_WATCHLIST): string[] {
 	const merged = new Set<string>();
 	for (const symbol of [...local, ...stored]) {
 		if (SYMBOL.test(symbol)) merged.add(symbol);
-		if (merged.size >= MAX_WATCHLIST) break;
+		if (merged.size >= max) break;
 	}
 	return [...merged];
 }

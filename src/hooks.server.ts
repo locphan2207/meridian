@@ -28,6 +28,17 @@ import { readSessionCookie } from '$lib/server/accounts/session';
 
 const MUTATIONS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 
+/**
+ * Prefixes whose writes are worth a revocation round trip.
+ *
+ * `/api/billing` joins `/api/me` because opening a checkout or a portal session
+ * on a revoked cookie is worse than reading a profile on one: the portal is
+ * where a card is changed and a subscription is cancelled. The webhook is a
+ * `POST` under this prefix and carries no cookie at all, so it never reaches the
+ * check — its authentication is the HMAC, not a session.
+ */
+const GUARDED = ['/api/me', '/api/billing'];
+
 export const handle: Handle = async ({ event, resolve }) => {
 	const cookie = readSessionCookie(event.cookies);
 
@@ -36,7 +47,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return resolve(event);
 	}
 
-	const write = MUTATIONS.has(event.request.method) && event.url.pathname.startsWith('/api/me');
+	const write =
+		MUTATIONS.has(event.request.method) &&
+		GUARDED.some((prefix) => event.url.pathname.startsWith(prefix));
 
 	try {
 		event.locals.session = await accounts().identity.verifySession(cookie, write);

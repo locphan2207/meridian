@@ -71,6 +71,22 @@ export function memoryStore(): AccountStore {
 			return clone(account);
 		},
 
+		async readByCustomer(customerId) {
+			// A scan, which is correct at this store's size and honest about what it
+			// is: the memory driver exists so a clone runs and a suite is fast, and
+			// a secondary index maintained here would be a structure the Firestore
+			// driver gets from the database rather than from code like this.
+			for (const account of accounts.values()) {
+				if (account.subscription?.customerId === customerId) return clone(account);
+			}
+			return null;
+		},
+
+		async putSubscription(uid, subscription) {
+			const account = require_(uid);
+			account.subscription = clone(subscription);
+		},
+
 		async putList(uid, id, input, at) {
 			const account = require_(uid);
 			const existing = account.lists.find((entry) => entry.id === id);

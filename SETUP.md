@@ -12,6 +12,11 @@ one optional key buys, and what to check when something looks wrong.
 | **Stocktwits** — retail positioning | no | no | free | no setup |
 | **TradingView** — the price chart | no | no | free embed | no setup |
 | **Finnhub** — websocket price streaming | yes | yes | free tier | **optional** |
+| **Stripe** — Meridian Pro subscriptions | yes | yes | per charge | **optional** |
+
+Without Stripe keys the paid tier is off and **nothing is gated** — every feature
+is free. See [CLAUDE.md](CLAUDE.md#billing) and the `.env.example` section for
+what turns it on and what it then withholds.
 
 ## The one optional key
 
