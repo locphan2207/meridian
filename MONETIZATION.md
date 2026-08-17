@@ -72,40 +72,79 @@ which is why cadence is "a property of the server rather than of how many
 browsers are open". The marginal cost of a free user is a few Cloud Run requests.
 Most products cannot afford a generous free tier; this one can.
 
-## Packaging
+## Packaging: cheap bootstrapping strategy
 
 The terminal is already public with no account required, and `hooks.server.ts`
 has no gate. That is the lowest-friction funnel there is, and it is shipped.
 
+**Strategy: Start cheap to acquire users fast, graduate tiers as product matures.**
+
 | Tier | Price | Holds |
 | --- | --- | --- |
-| **Free** | $0, no account to look | The read (six checks), screener, map, watchlist, prior-session close and daily bars. Account only to sync a list. |
-| **Supporter** | $4/mo or **$36/yr** | The read archive, stance-flip alerts, full screener column hydration, unlimited lists, CSV export. |
-| **Live** *(later, funded)* | ~$12/mo | 15-minute delayed intraday, the live feed and intraday chart. Option chain last of all. |
+| **Free** | $0, no account to look | The read (six checks), screener, map, watchlist, prior-session close and daily bars. Account only to sync or export. |
+| **Early Supporter** | **$1–2/yr** | Archive of past reads (your signals in one place), stance-flip alerts, CSV export. No paywalls, just a tip jar entrance. |
+| **Premium** *(later)* | $5–10/yr | Full screener column hydration, unlimited alerts, advanced filters, watchlist sharing. |
+| **Live** *(much later)* | ~$1/mo | 15-minute delayed intraday, the live feed and intraday chart. |
 
-**Bill annually by default.** Card fees are ~2.9% + $0.30 and nearly flat in
-absolute terms, so they scale brutally as price drops: a $4 monthly charge loses
-**10.4%**, the same $36 billed once a year loses **3.7%**. Don't go below about
-$3 on a monthly charge at all.
+**Bill annually by default.** Card fees are ~2.9% + $0.30, brutal at low prices:
+- $1/year: keep ~$0.97 (97% net)
+- $2/year: keep ~$1.94 (97% net)
+- $1/month: keep ~$0.87/month (87% net), so $10.44/year
 
-## The number that matters now
+The $1–2/year tier is deliberately cheap: it's not a revenue target, it's a foot
+in the door. Purpose is to build paying-user momentum and get users invested
+before raising.
 
-Against a ~$1,600 floor at $36/year net of fees, break-even is ~**47
-subscribers**. Freemium conversion for prosumer tools runs 1–3%, so plan on
-1,500–4,500 free users and treat 2% as the working assumption.
+## Break-even at cheap prices
 
-| Price | Net/yr | Subs to break even | Free users at 2% |
+Still ~$1,600/year fixed costs. Here's what that means:
+
+| Price | Net/yr | Subs to break even | Free users at 2% conversion |
 | --- | --- | --- | --- |
-| $29/yr | $27.86 | 58 | ~2,900 |
-| **$36/yr** | **$34.66** | **47** | **~2,350** |
-| $4/mo | $43.01 | 38 | ~1,900 |
-| $60/yr | $57.96 | 28 | ~1,400 |
+| $1/yr | $0.97 | 1,649 | ~82,500 free users |
+| $2/yr | $1.94 | 825 | ~41,250 free users |
+| **$3/yr** | **$2.91** | **550** | **~27,500 free users** |
+| $5/yr | $4.84 | 330 | ~16,500 free users |
+| $10/yr | $9.70 | 165 | ~8,250 free users |
 
-Across a 2× price range the subscriber count barely moves and every row needs an
-audience in the low thousands. **The constraint is distribution, not price.**
-Cutting $36 to $29 buys a marginally easier yes and costs eleven subscribers'
-worth of margin. Spend the effort on the no-signup free tier, the newsletter that
-writes itself from stance changes, and the archive that compounds.
+These look large until you realize:
+- Each number is achievable with one viral signal or newsletter mention
+- The marginal cost of each free user is ~pennies (per-symbol caching)
+- You only need one order of magnitude: 27k free users is realistic for a
+  bootstrapped product with good UX and word-of-mouth
+- Launch free, add $1 tier once you have ~5k users, then $3–5 tiers. Growth
+  drives itself.
+
+**The constraint is distribution, not price.**
+
+## Why cheap works for bootstrapping
+
+The old pricing ($36/yr) asked: "How many paying users will keep this alive?"
+The new pricing ($0–2/yr) asks: "How many people can I get to try this?"
+
+Three things flip:
+
+1. **Conversion rates rise dramatically.** Moving from $36 to $1 can move
+   conversion from 2% to 5–10% because the barrier drops from "is this worth
+   paying for" to "do I like this enough to buy the creator a coffee." A 5k
+   free-user base converts to 250–500 paying subscribers at $1 instead of
+   100–150 at $36.
+
+2. **Freemium cohort grows faster.** No-signup landing page + free tier +
+   word-of-mouth + newsletter effect + Reddit/HN go farther when the pitch is
+   "try this free stock terminal" than when it's "try this $3/month stock
+   terminal." Viral coefficient gets better.
+
+3. **You're building while surviving.** Revenue at $1–2/yr from 5k users is
+   enough to cover ~10% of the floor. That's not nothing: it's seed funding
+   without a seed round. Use those 10–20k users to drive product, build the
+   archive (defensible), get to 50k free users organically, then raise tiers.
+
+The trap: **Do not stay at $1 forever.** It's a landing price, not a business
+model. Once you have users, tiers, and features, raise to $5–10 for new users
+and grandfather the $1 crowd. Annual cohort is another lever: "2026 users pay
+$1, 2027 users pay $3, 2028 users pay $5" lets you graduate without one price
+war.
 
 ## What we give up, stated plainly
 
@@ -142,7 +181,7 @@ claims for the checks unless substantiable, and avoid "buy"/"sell" language — 
 existing stance vocabulary is the right register. A securities lawyer should read
 the terms before launch.
 
-## Sequence
+## Sequence: from launch to sustainable
 
 **Phase 0, a weekend.** Add a `LICENSE` — there is none, so every other option is
 undecided. Restore the TradingView attribution, or drop the widget; on a T+1
@@ -153,21 +192,34 @@ disclaimer.
 replaces Cboe, Nasdaq and CNN. Retire the 20-second poll. Add the `EOD PX`
 provenance state. Defer or drop the IV check. The client should not notice:
 `lib/data/` is a wire contract and `lib/domain/` has no I/O, so this is a
-`lib/server/sources/` change and nothing above it moves.
+`lib/server/sources/` change and nothing above it moves. **Launch as free and stay free.**
 
-**Phase 2, from day one of building.** Store the daily read per symbol
-immediately, while everything is still free. A row a day, the one asset that
-cannot be backfilled, and what makes the paid tier worth more in month twelve
-than in month one.
+**Phase 2, from day one, for free.** Store the daily read per symbol
+immediately. A row a day, the one asset that cannot be backfilled, and what makes
+an archive worth something. Build it while everything is free and you're ramping
+users; this is your defensible asset.
 
-**Phase 3, charge.** `plan` on `StoredAccount`, enforced in the API routes rather
-than in components — with `ssr = false` a client-side gate is cosmetic. Stripe's
-webhook writes through the same `AccountStore` port, so it stays testable against
-the in-memory driver with no credentials.
+**Phase 3, launch $1–2 tier when you hit ~5k users.** `plan` on `StoredAccount`,
+enforced in the API routes. Offer archive access + alerts. Stripe's webhook
+writes through the same `AccountStore` port, testable against in-memory driver.
+At $1–2, conversion may be 5–10% (much higher than $36 because the barrier is
+nil). Expect 250–500 paying users from a 5k free base. **That's $2,500–10k/year
+in revenue, which funds more of the floor.**
 
-**Phase 4, only if the numbers say so.** Delayed intraday at ~$3,250/yr needs
-about 95 more subscribers to pay for itself; the option chain at $18,000 needs
-roughly 520. Neither is a launch decision.
+**Phase 3b, optional: donations.** Stripe Checkout or Buy Me A Coffee for
+"tip the builder" at any amount (suggested $3). Do not frame this as payment
+for access. Some users tip out of goodwill; many don't. Either way, it signals
+you're not venture-backed and you're listening to users.
+
+**Phase 4, $5–10 tier as you add premium features.** Full screener hydration,
+unlimited alerts, watchlist sharing, better export. This is for users who've
+tried the free tier and are now paying for convenience or features.
+
+**Phase 5, live data tiers only if marginal revenue justifies it.** Delayed
+intraday at ~$3,250/yr needs ~550 customers at $5/yr, or 165 at $10/yr. That's
+real but not automatic. Option chain is ~$18,000, needs ~1,850 customers at $10/yr
+— only attempt this if you've proven the product sticks and you have momentum.
+Use it to grow rather than survive.
 
 ## Sources
 
