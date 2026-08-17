@@ -74,57 +74,43 @@ which is why cadence is "a property of the server rather than of how many
 browsers are open". The marginal cost of a free user is a few Cloud Run requests.
 Most products cannot afford a generous free tier; this one can.
 
-## The simplest path: side project → side income
+## The real strategy: free until you hit the wall
 
-**Year 1: Experiment (free)**
+**Launch with no paywall, no payment processing, nothing.**
 
-Launch with no paywall at all. The terminal is already public (`hooks.server.ts`
-has no gate), so open it up:
+Everything free forever:
+- The terminal is already public (`hooks.server.ts` has no gate)
+- No Stripe, no payment buttons, no account required
+- Just deploy and use it yourself
 
-| What | Details |
-| --- | --- |
-| **Free tier** | Everything: the read, screener, map, watchlist, daily bars, search. No account needed. |
-| **Monetization** | None. Just a "support the project" link if you want donations (optional). |
-| **Infrastructure** | Use free tiers: Vercel, Firebase free (50k users included), Tiingo/Finnhub freemium for EOD data. |
-| **Expected cost** | $0–200/year (only if you exceed free tier limits). |
-| **Expected users** | 200–500 free users organically (Twitter, Reddit, word-of-mouth). |
-| **Expected revenue** | $0. Maybe $20–100 if people donate. |
+**Infrastructure costs:**
+- Vercel: free tier (~100GB/month bandwidth)
+- Firebase: free tier (50k MAU, enough for years)
+- Tiingo/Finnhub: free tier for EOD data
+- **Total: $0/month until you exceed limits**
 
-**Why this works:** You're building for yourself. Others join. No pressure to
-monetize because your cost is near zero and expectations are low.
+**Add monetization only when you hit a limit and need to pay.**
 
-**Year 2: Archive becomes valuable**
+Examples:
+- Firebase hits 50k MAU → add Firestore plan ($1–10/mo)
+- Tiingo free tier maxes out → add $20/mo paid plan
+- Vercel bandwidth exceeds free tier → add Pro ($20/mo)
 
-After 3–6 months of data, the read archive is a real asset. That's when you add
-one optional tier:
+**When you hit the wall, add payment:**
 
-| What | Details |
-| --- | --- |
-| **Free tier** | Everything, unchanged. |
-| **Support tier** | $5–20/year, access to full archive + alerts. No other features locked. |
-| **Expected outcome** | 5–50 paying supporters (1–10% of free base). |
-| **Revenue** | $25–1,000/year. |
-| **Status** | Now covers infrastructure. Becomes side income. |
+At that point (6+ months in, probably), you'll have:
+- Real user base (probably 500–2,000 free users)
+- Archive that's defensible (6+ months of data)
+- Proof that people use it
 
-**Year 3+: Passive income**
+*Then* add a simple "Support the project" tier at whatever price covers your new costs. If Firestore is $10/mo, charge $15/year and you're covered by ~2 supporters.
 
-- 1,000–2,000 free users
-- 50–300 paying supporters
-- Revenue: $250–3,000/year
-- Real supplementary income with zero ad spend
-- Archive compounds; new users want to subscribe to get 12+ months of data
-
-## What you don't need yet
-
-- Complex tiering
-- Payment processing infrastructure (use Stripe Checkout or Buy Me A Coffee)
-- Advertising
-- Venture funding
-- Break-even math
-- Multiple pricing strategies
-
-Just build something good, let it grow slowly, and if people want to support it,
-give them a way to.
+**Why this works:**
+- Zero pressure to monetize
+- No payment processing overhead
+- You're not asking strangers for money for a project you just launched
+- Revenue only exists once you're paying for real infrastructure
+- Users will pay once they see you're paying to keep it running
 
 ## What "end-of-day" means
 
@@ -154,40 +140,37 @@ Before launch, have a lawyer read your terms, disclaimer, and the "what is The
 read?" text on the marketing page. Not required day 1, but do it before taking
 money.
 
-## What to do first
+## What to build first
 
 **Step 1: Swap to T+1 data (Phase 1 in CLAUDE.md)**
 
-Replace Cboe, Nasdaq, CNN with one EOD vendor (Tiingo $10–20/mo, EODHD, Finnhub).
+Replace Cboe, Nasdaq, CNN with one free/cheap EOD vendor:
+- Tiingo (free tier: up to 20k API calls/day)
+- Finnhub (free tier: 60 calls/minute)
+- EODHD (limited free tier)
+
+Changes:
 - Add `EOD PX` status to the chip
-- Defer/drop the IV check (implied vol needs options data)
+- Defer/drop the IV check (needs options data)
 - Retire the 20-second poll
 - This is a `lib/server/sources/` change; nothing above it moves
 
-**Step 2: Launch free**
+**Step 2: Launch**
 
-Deploy with Vercel free tier. No paywall, no Stripe yet. Just the terminal, open
-to everyone.
+Deploy to Vercel free tier. No setup beyond that. Just open it up.
 
 **Step 3: Build the archive**
 
-Store the daily read per symbol immediately. This is what makes the paid tier
-valuable in year 2. A row a day, the one asset that cannot be backfilled.
+Store the daily read per symbol immediately. A row a day, the only asset that
+gets better over time and cannot be backfilled.
 
-**Step 4: After 3–6 months, add one payment option**
+**Step 4: When you hit a limit, add payment**
 
-Once you have 3–6 months of reads stored, add a "Support the project" button
-(Stripe Checkout or Buy Me A Coffee). Price at $5–20/year. This unlocks:
-- Full archive access
-- Stance-flip alerts
-- CSV export
+If Vercel bandwidth maxes, Firebase MAU exceeds 50k, or your data vendor hits
+free-tier limits, upgrade that service and add a simple payment option (Buy Me A
+Coffee, Stripe Checkout) to cover the cost.
 
-Don't gate anything else. The value is the history and the signal.
-
-**Future tiers** (only if organic traction proves it's worth the work):
-- $15–20/yr Premium: Full screener hydration, unlimited alerts, watchlist sharing
-- $1/mo Live: 15-min delayed intraday chart (only if revenue justifies $3,250/yr
-  licensing cost)
+Until then: nothing.
 
 ## Why T+1 data is your moat
 
