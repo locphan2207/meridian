@@ -1,19 +1,21 @@
 # Monetization
 
-Research, August 2026. What Meridian could charge for, what that costs, and what
-has to change first. Estimates from published list prices — not quotes, and not
-legal advice.
+Research, August 2026. A side-project/experiment approach to eventually building
+side income from Meridian without advertising spend.
 
-**The read:** go end-of-day, keep it free and public with no signup, and charge
-$36/year for the archive and alerts. At T+1 the exchange licensing disappears
-entirely, the cost floor drops to about $1,600/year, and free users cost
-essentially nothing. Six of seven checks already run licence-free; only the
-implied-vol check blocks.
+**The strategy:** Launch completely free forever. Build the archive quietly while
+users accumulate organically. After 3–6 months, when the archive is defensible,
+add one simple "Support the project" tier ($5–20/year). Expect 500–2,000 free
+users and 5–50 paying supporters by year two. At that scale, $50–1,000/year in
+side income covers infrastructure costs and becomes real supplementary revenue.
 
-> **Revised.** The first pass priced a near-real-time terminal and arrived at
-> $19–29/month against a ~$10,600 floor. That price was too high, and the fix is
-> not a smaller number — it is a smaller *floor*. Charging less against a fixed
-> cost only pushes break-even further out.
+**The business model:** End-of-day data (T+1 exempt, no licensing needed), shared
+caching (marginal cost per free user is near zero), organic growth (no ad spend),
+compounding archive (only asset that gets better over time).
+
+> **Key constraint:** No advertising budget. Growth is entirely word-of-mouth,
+> Twitter, Reddit, HN, and personal networks. This changes break-even math: aim
+> for small loyal base (50–300 paying users) instead of thousands.
 
 ## T+1 is not cheaper data. It is unlicensed data.
 
@@ -72,162 +74,137 @@ which is why cadence is "a property of the server rather than of how many
 browsers are open". The marginal cost of a free user is a few Cloud Run requests.
 Most products cannot afford a generous free tier; this one can.
 
-## Packaging: cheap bootstrapping strategy
+## The simplest path: side project → side income
 
-The terminal is already public with no account required, and `hooks.server.ts`
-has no gate. That is the lowest-friction funnel there is, and it is shipped.
+**Year 1: Experiment (free)**
 
-**Strategy: Start cheap to acquire users fast, graduate tiers as product matures.**
+Launch with no paywall at all. The terminal is already public (`hooks.server.ts`
+has no gate), so open it up:
 
-| Tier | Price | Holds |
-| --- | --- | --- |
-| **Free** | $0, no account to look | The read (six checks), screener, map, watchlist, prior-session close and daily bars. Account only to sync or export. |
-| **Early Supporter** | **$1–2/yr** | Archive of past reads (your signals in one place), stance-flip alerts, CSV export. No paywalls, just a tip jar entrance. |
-| **Premium** *(later)* | $5–10/yr | Full screener column hydration, unlimited alerts, advanced filters, watchlist sharing. |
-| **Live** *(much later)* | ~$1/mo | 15-minute delayed intraday, the live feed and intraday chart. |
+| What | Details |
+| --- | --- |
+| **Free tier** | Everything: the read, screener, map, watchlist, daily bars, search. No account needed. |
+| **Monetization** | None. Just a "support the project" link if you want donations (optional). |
+| **Infrastructure** | Use free tiers: Vercel, Firebase free (50k users included), Tiingo/Finnhub freemium for EOD data. |
+| **Expected cost** | $0–200/year (only if you exceed free tier limits). |
+| **Expected users** | 200–500 free users organically (Twitter, Reddit, word-of-mouth). |
+| **Expected revenue** | $0. Maybe $20–100 if people donate. |
 
-**Bill annually by default.** Card fees are ~2.9% + $0.30, brutal at low prices:
-- $1/year: keep ~$0.97 (97% net)
-- $2/year: keep ~$1.94 (97% net)
-- $1/month: keep ~$0.87/month (87% net), so $10.44/year
+**Why this works:** You're building for yourself. Others join. No pressure to
+monetize because your cost is near zero and expectations are low.
 
-The $1–2/year tier is deliberately cheap: it's not a revenue target, it's a foot
-in the door. Purpose is to build paying-user momentum and get users invested
-before raising.
+**Year 2: Archive becomes valuable**
 
-## Break-even at cheap prices
+After 3–6 months of data, the read archive is a real asset. That's when you add
+one optional tier:
 
-Still ~$1,600/year fixed costs. Here's what that means:
+| What | Details |
+| --- | --- |
+| **Free tier** | Everything, unchanged. |
+| **Support tier** | $5–20/year, access to full archive + alerts. No other features locked. |
+| **Expected outcome** | 5–50 paying supporters (1–10% of free base). |
+| **Revenue** | $25–1,000/year. |
+| **Status** | Now covers infrastructure. Becomes side income. |
 
-| Price | Net/yr | Subs to break even | Free users at 2% conversion |
-| --- | --- | --- | --- |
-| $1/yr | $0.97 | 1,649 | ~82,500 free users |
-| $2/yr | $1.94 | 825 | ~41,250 free users |
-| **$3/yr** | **$2.91** | **550** | **~27,500 free users** |
-| $5/yr | $4.84 | 330 | ~16,500 free users |
-| $10/yr | $9.70 | 165 | ~8,250 free users |
+**Year 3+: Passive income**
 
-These look large until you realize:
-- Each number is achievable with one viral signal or newsletter mention
-- The marginal cost of each free user is ~pennies (per-symbol caching)
-- You only need one order of magnitude: 27k free users is realistic for a
-  bootstrapped product with good UX and word-of-mouth
-- Launch free, add $1 tier once you have ~5k users, then $3–5 tiers. Growth
-  drives itself.
+- 1,000–2,000 free users
+- 50–300 paying supporters
+- Revenue: $250–3,000/year
+- Real supplementary income with zero ad spend
+- Archive compounds; new users want to subscribe to get 12+ months of data
 
-**The constraint is distribution, not price.**
+## What you don't need yet
 
-## Why cheap works for bootstrapping
+- Complex tiering
+- Payment processing infrastructure (use Stripe Checkout or Buy Me A Coffee)
+- Advertising
+- Venture funding
+- Break-even math
+- Multiple pricing strategies
 
-The old pricing ($36/yr) asked: "How many paying users will keep this alive?"
-The new pricing ($0–2/yr) asks: "How many people can I get to try this?"
+Just build something good, let it grow slowly, and if people want to support it,
+give them a way to.
 
-Three things flip:
+## What "end-of-day" means
 
-1. **Conversion rates rise dramatically.** Moving from $36 to $1 can move
-   conversion from 2% to 5–10% because the barrier drops from "is this worth
-   paying for" to "do I like this enough to buy the creator a coffee." A 5k
-   free-user base converts to 250–500 paying subscribers at $1 instead of
-   100–150 at $36.
+The price on screen is yesterday's close, not live. The status chip gains one
+state: `EOD PX` (in addition to `DELAYED PX`, `LIVE PX`, `FEED ERROR`).
 
-2. **Freemium cohort grows faster.** No-signup landing page + free tier +
-   word-of-mouth + newsletter effect + Reddit/HN go farther when the pitch is
-   "try this free stock terminal" than when it's "try this $3/month stock
-   terminal." Viral coefficient gets better.
+Consequence: the map shows prior session's moves, the screener sorts on
+yesterday's figures. Everything else unchanged: The read, the checks, the
+watchlist, the logic, the conviction count.
 
-3. **You're building while surviving.** Revenue at $1–2/yr from 5k users is
-   enough to cover ~10% of the floor. That's not nothing: it's seed funding
-   without a seed round. Use those 10–20k users to drive product, build the
-   archive (defensible), get to 50k free users organically, then raise tiers.
+**Don't hide this.** Label the cadence everywhere it appears. Users should know
+they have end-of-day data. That's the honest pitch, and it's the reason the
+paid tier exists (for live data later, if it ever does).
 
-The trap: **Do not stay at $1 forever.** It's a landing price, not a business
-model. Once you have users, tiers, and features, raise to $5–10 for new users
-and grandfather the $1 crowd. Annual cohort is another lever: "2026 users pay
-$1, 2027 users pay $3, 2028 users pay $5" lets you graduate without one price
-war.
+## Legal notes (before you launch)
 
-## What we give up, stated plainly
+The read is investment advice in substance; the shelter is the publisher's
+exclusion under *Lowe v. SEC* 472 U.S. 181 (1985) — the advice must be **general
+and impersonal** and published regularly. Seeking Alpha's 2024 outcome confirms
+this can work.
 
-The price on screen is yesterday's close. The status chip already reports
-provenance (`DELAYED PX`, `LIVE PX`, `FEED ERROR`), so it gains one more state —
-`EOD PX` or `PREV CLOSE` — and the dotted underline meaning "real but not
-current" now covers most of the surface.
+**One trap:** Personalization risks the exclusion. Sell access to the signal
+(more symbols, history, alerts, exports), not adaptation of it. An alert on a
+symbol *you* chose is fine; a recommendation weighted by *your* portfolio is not.
 
-Degrades: the map shows the prior session's moves, the screener sorts on
-yesterday's figures, the live feed and intraday chart go behind the paid tier.
-Does not degrade: The read, the conviction count, the checks, the screener logic,
-the watchlist, search.
+Before launch, have a lawyer read your terms, disclaimer, and the "what is The
+read?" text on the marketing page. Not required day 1, but do it before taking
+money.
 
-**Do not paper over this.** A terminal showing stale prices without saying so is
-exactly the failure the data migration existed to fix. Label the cadence
-everywhere it appears, and say on the marketing page that the free tier is
-end-of-day.
+## What to do first
 
-## Regulatory posture
+**Step 1: Swap to T+1 data (Phase 1 in CLAUDE.md)**
 
-Unchanged from the first pass. The read states an opinion, which is investment
-advice in substance; the shelter is the publisher's exclusion under *Lowe v.
-SEC*, 472 U.S. 181 (1985) — the advice must be **general and impersonal** and of
-regular circulation. Seeking Alpha's 2024 outcome confirms a modern quantitative
-platform can hold it.
+Replace Cboe, Nasdaq, CNN with one EOD vendor (Tiingo $10–20/mo, EODHD, Finnhub).
+- Add `EOD PX` status to the chip
+- Defer/drop the IV check (implied vol needs options data)
+- Retire the 20-second poll
+- This is a `lib/server/sources/` change; nothing above it moves
 
-**The trap:** personalization is the natural premium feature and is exactly what
-risks the exclusion. Sell *access* to the signal — more symbols, history, alerts,
-exports — not *adaptation* of it. An alert on a symbol the user chose to watch
-stays impersonal; a recommendation weighted by their portfolio does not.
+**Step 2: Launch free**
 
-Keep a disclaimer wherever a stance renders, make no performance or backtest
-claims for the checks unless substantiable, and avoid "buy"/"sell" language — the
-existing stance vocabulary is the right register. A securities lawyer should read
-the terms before launch.
+Deploy with Vercel free tier. No paywall, no Stripe yet. Just the terminal, open
+to everyone.
 
-## Sequence: from launch to sustainable
+**Step 3: Build the archive**
 
-**Phase 0, a weekend.** Add a `LICENSE` — there is none, so every other option is
-undecided. Restore the TradingView attribution, or drop the widget; on a T+1
-product an embedded live chart is the odd one out anyway. Terms, privacy,
-disclaimer.
+Store the daily read per symbol immediately. This is what makes the paid tier
+valuable in year 2. A row a day, the one asset that cannot be backfilled.
 
-**Phase 1, the swap.** One EOD-and-fundamentals vendor with a commercial licence
-replaces Cboe, Nasdaq and CNN. Retire the 20-second poll. Add the `EOD PX`
-provenance state. Defer or drop the IV check. The client should not notice:
-`lib/data/` is a wire contract and `lib/domain/` has no I/O, so this is a
-`lib/server/sources/` change and nothing above it moves. **Launch as free and stay free.**
+**Step 4: After 3–6 months, add one payment option**
 
-**Phase 2, from day one, for free.** Store the daily read per symbol
-immediately. A row a day, the one asset that cannot be backfilled, and what makes
-an archive worth something. Build it while everything is free and you're ramping
-users; this is your defensible asset.
+Once you have 3–6 months of reads stored, add a "Support the project" button
+(Stripe Checkout or Buy Me A Coffee). Price at $5–20/year. This unlocks:
+- Full archive access
+- Stance-flip alerts
+- CSV export
 
-**Phase 3, launch $1–2 tier when you hit ~5k users.** `plan` on `StoredAccount`,
-enforced in the API routes. Offer archive access + alerts. Stripe's webhook
-writes through the same `AccountStore` port, testable against in-memory driver.
-At $1–2, conversion may be 5–10% (much higher than $36 because the barrier is
-nil). Expect 250–500 paying users from a 5k free base. **That's $2,500–10k/year
-in revenue, which funds more of the floor.**
+Don't gate anything else. The value is the history and the signal.
 
-**Phase 3b, optional: donations.** Stripe Checkout or Buy Me A Coffee for
-"tip the builder" at any amount (suggested $3). Do not frame this as payment
-for access. Some users tip out of goodwill; many don't. Either way, it signals
-you're not venture-backed and you're listening to users.
+**Future tiers** (only if organic traction proves it's worth the work):
+- $15–20/yr Premium: Full screener hydration, unlimited alerts, watchlist sharing
+- $1/mo Live: 15-min delayed intraday chart (only if revenue justifies $3,250/yr
+  licensing cost)
 
-**Phase 4, $5–10 tier as you add premium features.** Full screener hydration,
-unlimited alerts, watchlist sharing, better export. This is for users who've
-tried the free tier and are now paying for convenience or features.
+## Why T+1 data is your moat
 
-**Phase 5, live data tiers only if marginal revenue justifies it.** Delayed
-intraday at ~$3,250/yr needs ~550 customers at $5/yr, or 165 at $10/yr. That's
-real but not automatic. Option chain is ~$18,000, needs ~1,850 customers at $10/yr
-— only attempt this if you've proven the product sticks and you have momentum.
-Use it to grow rather than survive.
+Most stock terminals need live data licensing (~$120k/year). Meridian doesn't.
+Data 24+ hours old is exempt from exchange licensing and OPRA fees entirely.
 
-## Sources
+This means:
+- Your floor is ~$1,600/year (vendor + cloud + database), not $10,600+
+- Free users scale with zero marginal cost (per-symbol caching)
+- You can stay free forever and survive on a small number of supporters
+- The archive compounds: day 2 you have 1 day of reads, day 365 you have 365
 
-- Stock market data licensing — what is exempt, delayed UTP and IEX display costs — [marketdata.app](https://www.marketdata.app/education/stocks/stock-market-data-licensing/)
-- OPRA fees and licensing, including the historical exemption — [marketdata.app](https://www.marketdata.app/education/options/opra-fees/)
-- Exchange licence fees and how distribution is assessed — [Databento](https://databento.com/blog/understanding-exchange-fees), [Databento](https://databento.com/blog/introduction-market-data-licensing)
-- Commercial vs personal licence, redistribution rights — [EODHD](https://eodhd.com/financial-apis/commercial-vs-personal-license-use), [EODHD terms](https://eodhd.com/financial-apis/terms-conditions)
-- Vendor pricing — [Tiingo](https://www.tiingo.com/about/pricing), [Intrinio](https://intrinio.com/pricing), [Finnhub](https://finnhub.io/pricing-startups-and-enterprise)
-- Cboe delayed quote access restrictions — [cboe.com](https://www.cboe.com/delayed_quotes/cboe)
-- *Lowe v. SEC*, 472 U.S. 181 (1985) — [Justia](https://supreme.justia.com/cases/federal/us/472/181/); applied — [Greenberg Traurig](https://www.gtlaw.com/en/insights/2024/8/no-need-for-seeking-alpha-to-seek-registration)
-- Competitor pricing — [Finviz Elite](https://www.stockbrokers.com/review/tools/finviz), [Koyfin](https://www.koyfin.com/blog/best-stock-charting-software/)
+That exemption is not a loophole. It's in OPRA's own fee schedule.
+
+## References
+
+- T+1 exemption details: [OPRA fees, marketdata.app](https://www.marketdata.app/education/options/opra-fees/)
+- Exchange fees and licensing: [Databento](https://databento.com/blog/understanding-exchange-fees)
+- Data vendors (freemium tiers): [Tiingo](https://www.tiingo.com/about/pricing), [Finnhub](https://finnhub.io/pricing-startups-and-enterprise)
+- Publisher's exclusion (*Lowe v. SEC*): [Seeking Alpha 2024 outcome](https://www.gtlaw.com/en/insights/2024/8/no-need-for-seeking-alpha-to-seek-registration)
