@@ -187,4 +187,18 @@ describe('mergeLists', () => {
 		expect(many.length).toBeGreaterThan(MAX_WATCHLIST);
 		expect(mergeLists(many, []).length).toBe(MAX_WATCHLIST);
 	});
+
+	/*
+	 * The cap is a parameter because a Pro account holds more, and the caller
+	 * *writes back* what this returns. Merging a 200-symbol rail against the free
+	 * limit would not be a refused write — it would silently delete the overflow
+	 * on the next sign-in.
+	 */
+	it('honours a raised cap instead of truncating a larger stored list', () => {
+		const letters = 'ABCDEFGHIJ';
+		const many = [...letters].flatMap((a) => [...letters].map((b) => a + b));
+
+		expect(mergeLists([], many, 100).length).toBe(100);
+		expect(mergeLists(['ZZ'], many, 100)[0]).toBe('ZZ');
+	});
 });

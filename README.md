@@ -190,6 +190,18 @@ mark that can never be set still makes a claim by existing.
   client with a third party, which is the one thing this repository has never
   required of anyone running it. They render disabled with a label saying so
   rather than as live controls that do nothing.
+- **The paid tier has no UI yet.** The backend is complete — checkout, the
+  customer portal, a signed webhook, and server-side enforcement on the four
+  gated routes — and `ApiEntitlements` is on the wire for a client to draw from.
+  What is not built is the drawing: there is no Upgrade button, and a free
+  account meets the paywall as a panel-scoped message where the data would be
+  ("The option chain is part of Meridian Pro"). That is honest and it is not
+  finished.
+- **Billing is off unless Stripe is configured, and then nothing is gated.**
+  A gate is a promise there is a way through it, and with no keys there is no
+  checkout page. Set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and
+  `STRIPE_PRICE_PRO` to turn the paid tier on. See
+  [CLAUDE.md](CLAUDE.md#billing).
 - **There is still no brokerage connection**, which is the half of the account
   screen's disclosure that stays true.
 - **TradingView attribution is missing.** Their embed terms ask for a

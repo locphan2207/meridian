@@ -14,21 +14,31 @@
  */
 
 import type { ApiSymbolSocial } from '$lib/data/api';
+import { billingFailure, requireFeature } from '$lib/server/billing';
 import { failed, notFound, ok } from '$lib/server/respond';
 import { forSymbol } from '$lib/server/social';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
 
-export const GET: RequestHandler = async ({ params }) => {
+export const GET: RequestHandler = async ({ params, locals }) => {
 	const symbol = params.symbol?.toUpperCase() ?? '';
 	if (!/^[A-Z]{1,6}([.\-][A-Z]{1,2})?$/.test(symbol)) return notFound(symbol || 'symbol');
 
+	// The accumulated series is what is gated, and it is the half of this reading
+	// that costs anything to have: `deploy/collect.sh` runs whether or not anyone
+	// is looking. The market-wide `/api/social` stays free.
+	try {
+		await requireFeature(locals.session, 'chatter-history');
+	} catch (e) {
+		return billingFailure(e);
+	}
+
 	try {
 		const reading = await forSymbol(symbol);
-		// Half the collection cadence, so a CDN cannot hold an hour's reading
+		// Half the collection cadence, so a cache cannot hold an hour's reading
 		// past the point where the next one exists.
-		return ok(reading satisfies ApiSymbolSocial, { maxAge: 1800, swr: 3600 });
+		return ok(reading satisfies ApiSymbolSocial, { maxAge: 1800, swr: 3600, private: true });
 	} catch (e) {
 		return failed(e);
 	}

@@ -53,7 +53,7 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              twenty-two endpoints — validate, call one function, respond
+routes/api/              twenty-five endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie}.ts
       lib/server/{http,cache,respond}.ts
@@ -63,6 +63,11 @@ routes/api/{auth,me}/    the account half — no cache, no public upstream
   lib/server/accounts/index.ts                 the operations
     lib/server/accounts/ports.ts               identity · store, two drivers each
       lib/domain/account.ts                    the rules, pure
+
+routes/api/billing/      the paid tier — checkout, portal, one signed webhook
+  lib/server/billing/index.ts                  the operations, and the gate
+    lib/server/billing/ports.ts                payments, two drivers
+      lib/domain/billing.ts                    plans and entitlements, pure
 
 routes/api/{social,ingest}/   the one dataset we store rather than read through
   lib/server/social.ts                         collect · ingest · answer
@@ -250,6 +255,62 @@ the gesture the rail's empty state already offers — rather than from eight
 tickers typed into a constant. If the tape read fails the list starts empty,
 because a sign-up must not fail because Nasdaq was slow.
 
+## Billing
+
+Stripe for subscriptions, driven from `lib/server/billing/` over its REST API —
+no SDK, for the reason `identity-gcp.ts` calls Identity Platform by hand. The
+browser never holds a publishable key, a client secret or a card field: Checkout
+and the Customer Portal are Stripe-hosted pages, our server asks for a URL and
+the browser follows it. `/api/*` stays the only origin the page talks to, and no
+card number is ever in scope here.
+
+**The subscription lives in the accounts store, not a store of its own.** What
+someone pays for is their private data, and "`lib/server/accounts/` is the only
+code that can read private data" is a sentence this repository keeps true. The
+billing layer drives Stripe and has no database.
+
+**There is no `plan` field.** There is a Stripe status, and `planOf` in
+`domain/billing.ts` is the only thing that turns one into access — so a lapsed
+subscription stops entitling the moment its status changes, with no second write
+to forget. `past_due` deliberately still entitles: Stripe retries a failed
+renewal for about two weeks, the usual cause is an expired card, and cutting
+someone off on the first failed attempt costs more than two weeks of service.
+`unpaid` is what it becomes when those retries are exhausted, and that does not.
+
+**The gate is in `routes/api/`, and it can only be there.** The app is
+`ssr = false`, so anything the client does with `ApiEntitlements` is
+presentation — a hidden button is a hidden button, not a locked door, and
+`/api/chain/AAPL` is one `curl` away regardless. `requireFeature` is the paywall;
+the wire's `features` list exists so the UI draws from the same table the server
+refuses from, not so it can enforce anything.
+
+**Gated responses are `private`, never `public`.** A gated route answers
+different things to different callers, so `public, max-age=120` on `/api/chain`
+would let a CDN hand one subscriber's option chain to the next free account that
+asked — a paywall defeated by a cache header. Only the *edge* cache is lost;
+`cache.ts` still holds and single-flights the upstream read.
+
+**Only a signed webhook grants access.** `success_url` is a redirect target
+anyone can visit, so reaching it proves nothing and writes nothing. The HMAC in
+`signature.ts` is the entire authentication of `POST /api/billing/webhook` — that
+route has no session, because Stripe calls it from its own servers. Stripe
+delivers unordered and at-least-once, so every write is guarded by the *event's*
+timestamp (`supersedes`); that is also what makes redelivery idempotent without a
+processed-event table.
+
+**Deleting an account cancels the subscription first, and may fail the delete.**
+The customer id lives in the record the deletion erases, and once it is gone
+nothing can reach the portal to stop the charges. It is the one ordered pair of
+operations in the private API.
+
+**With no Stripe keys configured, nothing is gated** — the opposite of the
+accounts layer's refusal, and deliberate. A gate is a promise there is a way
+through it; with no checkout page, gating would not be a paywall but a feature
+that stopped working on `git clone`. `ApiEntitlements.billable` is how the client
+tells "you could upgrade" from "this build sells nothing", the same job `durable`
+does for chatter history. The `memory` driver, which grants Pro to anyone who
+asks, refuses to start under `NODE_ENV=production`.
+
 ## Chatter history: the one thing we store rather than fetch
 
 Every other figure on screen is fetched, cached and thrown away, because every
@@ -335,10 +396,12 @@ watchlist on reorder, or the chart on range change. Reduced motion is read in JS
   them consistent — the sentence must not contradict the picture above it.
 - **The chain reads, it doesn't trade.** No ticket, no leg selection, no order
   path, and nothing in `domain/options.ts` prices a position.
-- **The terminal stays public.** Signing in adds personalisation and gates
-  nothing: with `ssr = false` a gate could only be enforced client-side and
-  would flash, and the market data behind it is public anyway. Every state
-  module works unchanged signed out.
+- **The terminal's core stays public; four features are sold.** Quotes, the
+  chart, the company record, the map, fear & greed, search and news need no
+  account and no payment. The option chain, the screener's per-symbol columns,
+  extended-hours prices and the accumulated chatter history are Meridian Pro.
+  See `## Billing` below — including why the gate is in `routes/api/` and
+  nowhere else, and why a deployment with no Stripe keys gates nothing at all.
 - **Google and SSO sign-in are drawn but disabled**, with a label saying so.
   Both need a registered client with a third party, which is the one thing this
   repository has never required of anyone running it. A control that looks
@@ -360,6 +423,8 @@ fetch/cache pattern the stores share.
 | --- | --- |
 | Wire contract, every shape and why | `src/lib/data/api.ts` |
 | Accounts: sessions, drivers, what a failure may say | `src/lib/server/accounts/index.ts` |
+| Billing: the gate, and what a webhook is allowed to do | `src/lib/server/billing/index.ts` |
+| Why the webhook's HMAC is the whole of its authentication | `src/lib/server/billing/signature.ts` |
 | Design intent, brand, motion, state stances | `design/README.md` |
 | Cloud Run deploy, and why each flag | `deploy/README.md` |
 | The four live drivers and what each catches | `scripts/README.md` |

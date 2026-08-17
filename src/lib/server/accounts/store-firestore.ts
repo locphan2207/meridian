@@ -37,10 +37,11 @@
  */
 
 import { DEFAULT_PREFS } from '$lib/domain/account';
+import { isSubscriptionStatus } from '$lib/domain/billing';
 import { PRIMARY_LIST } from '$lib/data/api';
 import type { ApiList, ApiPrefs } from '$lib/data/api';
 import { accountsConfig } from './config';
-import type { AccountStore, StoredAccount } from './ports';
+import type { AccountStore, StoredAccount, StoredSubscription } from './ports';
 
 const PREFS_DOC = 'terminal';
 
@@ -83,6 +84,39 @@ function readPrefs(data: Record<string, unknown> | undefined, at: number): ApiPr
 	return prefs;
 }
 
+/**
+ * The subscription off the user document, or `undefined`.
+ *
+ * On the user document rather than in a subcollection, for the reason the lists
+ * are *not*: there is exactly one per account and it never grows, so it costs
+ * nothing to carry and saves a second read on every `/api/me`. `stripeCustomerId`
+ * is duplicated to the top level because `readByCustomer` queries on it, and an
+ * equality filter on a top-level field is served by Firestore's automatic
+ * single-field index — a nested or subcollection field would need one declared.
+ *
+ * An unrecognised `status` reads as no subscription at all. That is the fail-
+ * closed direction: a document written by a later version, or corrupted, must
+ * cost someone their paid features until it is fixed rather than hand out the
+ * product on the strength of a string nobody validated.
+ */
+function readSubscription(data: Record<string, unknown> | undefined): StoredSubscription | undefined {
+	const stored = (data ?? {}) as Partial<StoredSubscription>;
+	if (typeof stored.customerId !== 'string' || !stored.customerId) return undefined;
+	if (!isSubscriptionStatus(stored.status)) return undefined;
+
+	const subscription: StoredSubscription = {
+		customerId: stored.customerId,
+		status: stored.status,
+		cancelAtPeriodEnd: stored.cancelAtPeriodEnd === true,
+		updatedAt: number(stored.updatedAt, 0)
+	};
+	if (typeof stored.subscriptionId === 'string') subscription.subscriptionId = stored.subscriptionId;
+	if (typeof stored.currentPeriodEnd === 'number') {
+		subscription.currentPeriodEnd = stored.currentPeriodEnd;
+	}
+	return subscription;
+}
+
 function readList(id: string, data: Record<string, unknown> | undefined): ApiList {
 	const stored = (data ?? {}) as Partial<ApiList> & { order?: number };
 	return {
@@ -114,6 +148,9 @@ async function readAll(store: Firestore, uid: string): Promise<StoredAccount | n
 		lists: lists.docs.map((doc) => readList(doc.id, doc.data()))
 	};
 	if (typeof data.displayName === 'string' && data.displayName) account.displayName = data.displayName;
+
+	const subscription = readSubscription(data.subscription as Record<string, unknown> | undefined);
+	if (subscription) account.subscription = subscription;
 
 	return account;
 }
@@ -186,6 +223,42 @@ export function firestoreStore(): AccountStore {
 			await Promise.all(writes);
 
 			return (await readAll(store, uid)) as StoredAccount;
+		},
+
+		async readByCustomer(customerId) {
+			const store = await db();
+			const found = await store
+				.collection('users')
+				.where('stripeCustomerId', '==', customerId)
+				.limit(1)
+				.get();
+
+			const doc = found.docs[0];
+			return doc ? readAll(store, doc.id) : null;
+		},
+
+		async putSubscription(uid, subscription) {
+			const store = await db();
+			// `update` rather than `set`: a webhook arriving just after someone
+			// deleted their account must not recreate a bare user document holding
+			// nothing but a subscription. It throws for a missing document, and the
+			// caller already treats an unknown customer as nothing to do.
+			await store
+				.collection('users')
+				.doc(uid)
+				.update({
+					// Duplicated to the top level so `readByCustomer` can query it —
+					// the nested copy is what `readSubscription` reads back.
+					stripeCustomerId: subscription.customerId,
+					subscription: {
+						customerId: subscription.customerId,
+						subscriptionId: subscription.subscriptionId ?? null,
+						status: subscription.status,
+						currentPeriodEnd: subscription.currentPeriodEnd ?? null,
+						cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+						updatedAt: subscription.updatedAt
+					}
+				});
 		},
 
 		async putList(uid, id, input, at) {
