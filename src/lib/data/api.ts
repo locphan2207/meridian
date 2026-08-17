@@ -735,6 +735,111 @@ export interface ApiList {
 	updatedAt: number;
 }
 
+/* ---- The paid tier -------------------------------------------------------
+ *
+ * Meridian Pro. The vocabulary lives here because it crosses the wire; the
+ * judgement — which statuses entitle, what each plan may reach — lives in
+ * `domain/billing.ts`, which reads these the same way `domain/account.ts` reads
+ * `BAR_RANGES`.
+ *
+ * **Nothing here is a credential and nothing here is an identifier Stripe would
+ * accept.** No customer id, no subscription id, no payment method, no card. The
+ * browser never talks to Stripe with anything it learned from this contract: it
+ * asks our server for a Checkout or Portal URL and follows it. That keeps the
+ * rule the account half already follows — `/api/*` is the only thing the page
+ * talks to — and it means a stolen response body buys an attacker nothing.
+ * ------------------------------------------------------------------------ */
+
+/** The two plans. Every account is `free` until Stripe says otherwise. */
+export const PLANS = ['free', 'pro'] as const;
+export type Plan = (typeof PLANS)[number];
+
+/**
+ * Stripe's subscription statuses, verbatim.
+ *
+ * Carried through to the client rather than flattened to a boolean, because the
+ * difference is something a reader needs to see: `past_due` still serves the
+ * product but wants a card updated, and a UI that only knew "pro: true" could
+ * not say so.
+ */
+export const SUBSCRIPTION_STATUSES = [
+	'incomplete',
+	'incomplete_expired',
+	'trialing',
+	'active',
+	'past_due',
+	'canceled',
+	'unpaid',
+	'paused'
+] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+/**
+ * The features a `free` account may not reach.
+ *
+ * On the wire because the client draws from the same list the server refuses
+ * from — see `ApiEntitlements`. Which features these are, and why these, is
+ * argued in `domain/billing.ts`.
+ */
+export const PRO_FEATURES = [
+	'chain',
+	'screener-columns',
+	'extended-hours',
+	'chatter-history'
+] as const;
+export type ProFeature = (typeof PRO_FEATURES)[number];
+
+/**
+ * The subscription behind a plan, as its owner sees it.
+ *
+ * Present only when one has ever been created. `cancelAtPeriodEnd` is the state
+ * that needs both fields to read correctly: a cancelled-but-not-yet-expired
+ * subscription is still `active` and still serving, and the date is when that
+ * stops.
+ */
+export interface ApiSubscription {
+	status: SubscriptionStatus;
+	/** When the current paid period ends, epoch ms. */
+	currentPeriodEnd?: number;
+	/** Set when it will not renew. Access continues until `currentPeriodEnd`. */
+	cancelAtPeriodEnd: boolean;
+}
+
+/**
+ * What this account may actually do — the same table the server enforces from.
+ *
+ * Sent rather than inferred client-side, so the UI cannot disagree with the API
+ * about what is behind the wall. A drawn control the server would refuse, or a
+ * hidden one it would have served, are both this contract's fault to prevent.
+ *
+ * It is not a security boundary and is not meant to be one: the app is
+ * `ssr = false`, so anything the client does with this is presentation. The
+ * enforcement is in `src/routes/api/`, which is the only place it can be.
+ */
+export interface ApiEntitlements {
+	plan: Plan;
+	/** Symbols one watchlist may hold. */
+	watchlistSize: number;
+	/** Every gated feature this plan may reach. Empty on `free`. */
+	features: ProFeature[];
+	/**
+	 * Whether this deployment sells anything at all.
+	 *
+	 * `false` when no payment provider is configured, which is what a fresh
+	 * clone gets — and then *nothing is gated*, because there is no purchase
+	 * that could lift a gate. The client needs to know the difference so it
+	 * shows an upgrade path only where one exists, the same way `durable` on the
+	 * chatter shapes distinguishes "not collected yet" from "this build does not
+	 * collect".
+	 */
+	billable: boolean;
+}
+
+/** `POST /api/billing/checkout` and `/portal` — a URL to send the browser to. */
+export interface ApiRedirect {
+	url: string;
+}
+
 /**
  * `GET /api/me` — profile, preferences and lists in one response.
  *
@@ -746,6 +851,10 @@ export interface ApiAccount {
 	user: ApiUser;
 	prefs: ApiPrefs;
 	lists: ApiList[];
+	/** What this account may do. Always present — a free account has one too. */
+	entitlements: ApiEntitlements;
+	/** Absent for an account that has never subscribed. */
+	subscription?: ApiSubscription;
 }
 
 /** A preferences write. Absent key means "leave it"; `null` clears a symbol. */
@@ -810,7 +919,15 @@ export const API = {
 	signout: () => '/api/auth/signout',
 	resetPassword: () => '/api/auth/reset',
 	me: () => '/api/me',
-	list: (id: string) => `/api/me/lists/${encodeURIComponent(id)}`
+	list: (id: string) => `/api/me/lists/${encodeURIComponent(id)}`,
+
+	/*
+	 * Billing. Two entries rather than three: `/api/billing/webhook` is Stripe
+	 * calling us, never us calling it, so it has no place in the object the
+	 * browser builds URLs from.
+	 */
+	checkout: () => '/api/billing/checkout',
+	billingPortal: () => '/api/billing/portal'
 } as const;
 
 /** The list every account starts with, and the only one phase two writes. */

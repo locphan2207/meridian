@@ -50,11 +50,19 @@ fi
 
 # ---- 1. APIs -----------------------------------------------------------------
 #
-# Secret Manager is deliberately absent. There are no runtime secrets in this
-# phase: the one key the app can take (VITE_FINNHUB_KEY) is inlined into the
-# client bundle at build time and is public by design, and Firestore and
-# Identity Platform will authenticate through the attached service account with
-# no key file. Enable it when an email provider appears alongside alerts.
+# Secret Manager is absent, and that is now a trade rather than a free choice.
+#
+# Most of what this app holds is not secret: VITE_FINNHUB_KEY is inlined into the
+# client bundle and public by design, IDENTITY_PLATFORM_API_KEY identifies the
+# project and authorises nothing, and Firestore and Identity Platform
+# authenticate through the attached service account with no key file.
+#
+# STRIPE_SECRET_KEY is the exception — it can move money, and it is carried as a
+# Cloud Run environment variable like the rest. That is defensible at this size
+# (the variable is readable only by someone who can already `gcloud run services
+# describe`, which is someone who could redeploy the service anyway) and it is
+# the first thing to move once Secret Manager is enabled here. The webhook secret
+# belongs with it.
 
 step "Enabling APIs"
 info "this takes a minute the first time"

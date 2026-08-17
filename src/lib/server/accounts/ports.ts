@@ -15,7 +15,7 @@
  * repository still runs.
  */
 
-import type { ApiList, ApiPrefs } from '$lib/data/api';
+import type { ApiList, ApiPrefs, SubscriptionStatus } from '$lib/data/api';
 
 /**
  * A failure with a status attached.
@@ -115,6 +115,38 @@ export interface Identity {
 	deleteUser(uid: string): Promise<void>;
 }
 
+/**
+ * A subscription, as stored.
+ *
+ * It lives here — in the accounts store, next to the watchlist — rather than in
+ * a store of its own, because what someone pays for is their private data and
+ * "the accounts layer is the only thing that can read private data" is a
+ * sentence this repository keeps true. `lib/server/billing/` drives Stripe; it
+ * has no database of its own.
+ *
+ * There is no `plan` field. The plan is derived from `status` by `planOf` in
+ * `domain/billing.ts`, so a lapsed subscription stops entitling the moment its
+ * status changes and there is no second field that something has to remember to
+ * clear.
+ *
+ * `customerId` is the join key: a webhook names a Stripe customer, not a uid, so
+ * it is what `readByCustomer` looks an account up by.
+ */
+export interface StoredSubscription {
+	customerId: string;
+	subscriptionId?: string;
+	status: SubscriptionStatus;
+	/** When the current paid period ends, epoch ms. */
+	currentPeriodEnd?: number;
+	cancelAtPeriodEnd: boolean;
+	/**
+	 * The *event's* timestamp this record was written from, epoch ms — not when
+	 * we wrote it. Stripe delivers out of order, and this is what lets a stale
+	 * event be recognised and dropped. See `supersedes` in `domain/billing.ts`.
+	 */
+	updatedAt: number;
+}
+
 /** Profile, preferences and lists, as stored. */
 export interface StoredAccount {
 	uid: string;
@@ -125,6 +157,11 @@ export interface StoredAccount {
 	lastSeenAt: number;
 	prefs: ApiPrefs;
 	lists: ApiList[];
+	/**
+	 * Absent for an account that has never reached the checkout page, which is
+	 * most of them. Absent means free — see `planOf`.
+	 */
+	subscription?: StoredSubscription;
 }
 
 export interface AccountStore {
@@ -165,6 +202,27 @@ export interface AccountStore {
 		input: { name?: string; symbols: string[] },
 		at: number
 	): Promise<ApiList>;
+
+	/**
+	 * The account a Stripe customer belongs to, or `null`.
+	 *
+	 * The one lookup in this interface that is not keyed by uid, and it exists
+	 * because a webhook has no uid to offer — Stripe knows a customer. `null` is
+	 * an ordinary answer: a customer whose account has since been deleted is a
+	 * real state, and the webhook handler treats it as nothing to do rather than
+	 * as a failure worth retrying.
+	 */
+	readByCustomer(customerId: string): Promise<StoredAccount | null>;
+
+	/**
+	 * Writes the subscription, wholesale.
+	 *
+	 * Wholesale rather than patched because a webhook carries the subscription's
+	 * complete state, and merging fields from two events delivered out of order
+	 * would produce a record that never existed at Stripe. The caller decides
+	 * whether the write should happen at all — see `supersedes`.
+	 */
+	putSubscription(uid: string, subscription: StoredSubscription): Promise<void>;
 
 	/** Deletes the profile and everything under it. */
 	deleteAll(uid: string): Promise<void>;

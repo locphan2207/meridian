@@ -195,3 +195,21 @@ Each of these fails quietly rather than loudly.
   The symptom of getting this wrong is quiet in exactly the way this section is
   about: the site keeps working, the panel keeps rendering, and the chatter
   series simply stops growing while every scheduled run answers 401.
+- **The Stripe variables have the same problem and a worse consequence.**
+  `--set-env-vars` would drop `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+  `STRIPE_PRICE_PRO` and `SITE_URL` too, and the billing layer's default with
+  nothing configured is to sell nothing and **gate nothing** — so the revision
+  comes up healthy and hands every paid feature to everybody while subscribers
+  are still being charged. `release.sh` reads all four back off the running
+  service, and refuses to deploy a partial set rather than shipping a revision
+  that will not boot. Export them to change them:
+
+  ```bash
+  export STRIPE_SECRET_KEY=sk_live_... STRIPE_WEBHOOK_SECRET=whsec_...
+  export STRIPE_PRICE_PRO=price_... SITE_URL=https://your-domain
+  ```
+
+  The webhook endpoint to register in the Stripe dashboard is
+  `<service-url>/api/billing/webhook`, subscribed to `customer.subscription.created`,
+  `.updated` and `.deleted`. Its signing secret is what `STRIPE_WEBHOOK_SECRET`
+  holds, and it is the whole of that endpoint's authentication.

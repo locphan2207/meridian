@@ -168,6 +168,65 @@ fi
 [ -n "${INGEST_TOKEN:-}" ] \
 	|| warn "No INGEST_TOKEN carried forward. Run ./deploy/collect.sh after this to restore hourly collection."
 
+# The Stripe variables have the same problem and a worse consequence.
+#
+# `--set-env-vars` replaces the whole environment, so a deploy that does not
+# carry them forward drops all three — and the billing layer's default when
+# nothing is configured is to sell nothing and **gate nothing**. That failure is
+# silent and it is expensive: the service comes up healthy, serves every paid
+# feature to everybody, and stops honouring subscriptions people are still being
+# charged for.
+#
+# So they are read back off the running service, exactly as the ingest token is.
+# Pass any of them in the environment to change them.
+carry_env() {
+	gcloud run services describe "$SERVICE" --region="$REGION" --format=json 2>/dev/null \
+		| tr -d ' \n' \
+		| grep -o "\"name\":\"$1\",\"value\":\"[^\"]*\"" \
+		| head -1 \
+		| sed 's/.*"value":"//; s/"$//'
+}
+
+for var in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO SITE_URL; do
+	[ -n "$(eval "printf '%s' \"\${$var:-}\"")" ] && continue
+	printf -v "$var" '%s' "$(carry_env "$var" || true)"
+done
+
+# All three, or none. A key with no webhook secret is a revision that can charge
+# a card and can never be told that it did, and the config layer refuses to
+# start that way — better to say so here than to fail a health check.
+STRIPE_SET=0
+[ -n "${STRIPE_SECRET_KEY:-}" ] && STRIPE_SET=$((STRIPE_SET + 1))
+[ -n "${STRIPE_WEBHOOK_SECRET:-}" ] && STRIPE_SET=$((STRIPE_SET + 1))
+[ -n "${STRIPE_PRICE_PRO:-}" ] && STRIPE_SET=$((STRIPE_SET + 1))
+
+if [ "$STRIPE_SET" -eq 3 ] && [ -z "${SITE_URL:-}" ]; then
+	cat >&2 <<-EOF
+
+	  Stripe is configured and SITE_URL is not, so this revision would refuse to
+	  start — Stripe would return paying customers to http://localhost:5173.
+
+	    SITE_URL=https://your-domain $0 $*
+
+	EOF
+	exit 1
+fi
+
+if [ "$STRIPE_SET" -eq 0 ]; then
+	info "No Stripe configuration. Meridian Pro is off and nothing is gated."
+elif [ "$STRIPE_SET" -lt 3 ]; then
+	cat >&2 <<-EOF
+
+	  Stripe is partly configured, and this revision would refuse to start.
+
+	  STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_PRO are all
+	  required together — see .env.example. Set the missing ones, or unset all
+	  three to deploy with the paid tier off.
+
+	EOF
+	exit 1
+fi
+
 step "Deploying to Cloud Run"
 
 TRAFFIC_ARGS=(--no-traffic --tag=candidate)
@@ -186,7 +245,7 @@ gcloud run deploy "$SERVICE" \
 	--no-cpu-throttling \
 	--cpu-boost \
 	--timeout=60s \
-	--set-env-vars="^:^NODE_ENV=production:PROTOCOL_HEADER=x-forwarded-proto:ADDRESS_HEADER=x-forwarded-for:BODY_SIZE_LIMIT=1M:GOOGLE_CLOUD_PROJECT=${PROJECT_ID}:IDENTITY_PLATFORM_API_KEY=${IDENTITY_PLATFORM_API_KEY:-}:INGEST_TOKEN=${INGEST_TOKEN:-}" \
+	--set-env-vars="^:^NODE_ENV=production:PROTOCOL_HEADER=x-forwarded-proto:ADDRESS_HEADER=x-forwarded-for:BODY_SIZE_LIMIT=1M:GOOGLE_CLOUD_PROJECT=${PROJECT_ID}:IDENTITY_PLATFORM_API_KEY=${IDENTITY_PLATFORM_API_KEY:-}:INGEST_TOKEN=${INGEST_TOKEN:-}:STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}:STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}:STRIPE_PRICE_PRO=${STRIPE_PRICE_PRO:-}:SITE_URL=${SITE_URL:-}" \
 	"${TRAFFIC_ARGS[@]}"
 
 URL="$(service_url)"

@@ -20,12 +20,28 @@ interface CacheSpec {
 	maxAge: number;
 	/** Seconds a stale response may still be served while revalidating. */
 	swr?: number;
+	/**
+	 * Set on anything behind the paywall.
+	 *
+	 * A gated route answers different things to different callers, so its
+	 * response must never reach a shared cache. `public` on `/api/chain` would
+	 * let a CDN take one Pro subscriber's option chain and hand it to every free
+	 * account that asked next — a paywall defeated by a cache header rather than
+	 * by an attack.
+	 *
+	 * The cost is only the *edge* cache. `lib/server/cache.ts` still holds the
+	 * upstream read and still single-flights it across every open tab, so the
+	 * request budget this project cares about is untouched; what is lost is a
+	 * CDN hop the gated routes were never entitled to.
+	 */
+	private?: boolean;
 }
 
 export function ok<T>(data: T, cache: CacheSpec): Response {
+	const scope = cache.private ? 'private' : 'public';
 	return json(data, {
 		headers: {
-			'Cache-Control': `public, max-age=${cache.maxAge}, stale-while-revalidate=${cache.swr ?? cache.maxAge}`
+			'Cache-Control': `${scope}, max-age=${cache.maxAge}, stale-while-revalidate=${cache.swr ?? cache.maxAge}`
 		}
 	});
 }
