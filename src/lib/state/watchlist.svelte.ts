@@ -1,7 +1,7 @@
 import { PRIMARY_LIST } from '$lib/data/api';
 import { isApiError } from '$lib/data/api';
 import { putList } from '$lib/data/account';
-import { mergeLists } from '$lib/domain/account';
+import { MAX_WATCHLIST, mergeLists } from '$lib/domain/account';
 import { screener } from './screener.svelte';
 
 /** Where an anonymous visitor's rail lives between refreshes. */
@@ -125,9 +125,21 @@ class WatchlistState {
 	#acknowledged: string[] = [];
 	#timer: ReturnType<typeof setTimeout> | undefined;
 
+	/**
+	 * How many symbols this account may hold, from `ApiEntitlements`.
+	 *
+	 * It matters in exactly one place — `mergeLocal`, which *writes back* what it
+	 * merged. Capping that at the free limit for a Pro account holding more would
+	 * not be a refused write, it would be a silent deletion of the overflow on
+	 * the next sign-in. The free cap is the right default because signed out is
+	 * the free plan by definition.
+	 */
+	#limit = MAX_WATCHLIST;
+
 	/** Replaces the rail with a signed-in account's stored list. */
-	adopt(stored: string[]): void {
+	adopt(stored: string[], limit = MAX_WATCHLIST): void {
 		this.#signedIn = true;
+		this.#limit = limit;
 		this.symbols = [...stored];
 		this.#acknowledged = [...stored];
 	}
@@ -140,7 +152,7 @@ class WatchlistState {
 	 * operations. If the merge changes nothing, nothing is written.
 	 */
 	mergeLocal(local: string[]): void {
-		const merged = mergeLists(local, this.symbols);
+		const merged = mergeLists(local, this.symbols, this.#limit);
 		if (merged.length === this.symbols.length && merged.every((s, i) => s === this.symbols[i])) {
 			this.clearLocal();
 			return;
@@ -154,6 +166,8 @@ class WatchlistState {
 	/** Signing out: the rail stays, and becomes the anonymous list again. */
 	detach(): void {
 		this.#signedIn = false;
+		// Back to the free cap — signed out is the free plan by definition.
+		this.#limit = MAX_WATCHLIST;
 		this.#acknowledged = [];
 		this.#writeLocal();
 	}
