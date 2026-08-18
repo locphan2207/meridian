@@ -160,6 +160,33 @@ class LiveFeed {
 	error = $state<string | undefined>(undefined);
 
 	/**
+	 * When the next automatic refresh is due, as epoch milliseconds — or nothing
+	 * when no poll is armed.
+	 *
+	 * `$state` because it is rendered: the status cluster counts down to it. That
+	 * is the same line the module docblock draws — rendered state is reactive,
+	 * state this class reads to decide what to do next is not — and **nothing
+	 * here reads it for control flow**. `#poll` remains the only answer to "is a
+	 * poll running", so a stray write to this field can make the chip wrong but
+	 * can never change what the feed does, and no effect that writes it can
+	 * subscribe itself to it.
+	 *
+	 * A deadline rather than a remaining count, because the consumer has to
+	 * survive a background tab: browsers throttle timers there, so a number that
+	 * counts itself down loses ticks and returns reading something that was never
+	 * true, while a subtraction from `Date.now()` is right no matter how many
+	 * ticks were dropped.
+	 *
+	 * Absent whenever there is no poll to wait for — no stream (nothing is
+	 * scheduled, prints arrive when they arrive), and none while idle or still
+	 * connecting. A countdown of `0s` in those states would be a promise of a
+	 * refresh that isn't coming. It deliberately stays set while `status` is
+	 * `'error'`: a failing refresh does not stop the interval, and the next
+	 * attempt is precisely what a reader watching a stale banner wants timed.
+	 */
+	nextPollAt = $state<number | undefined>(undefined);
+
+	/**
 	 * Symbols on the poll.
 	 *
 	 * Deliberately **not** `$state`. It was, justified by a comment saying it
@@ -312,6 +339,15 @@ class LiveFeed {
 
 	/** Public because the stale banner's Retry calls it. */
 	async refresh(): Promise<void> {
+		// Every refresh restarts the wait for the next one, whoever asked for it.
+		// Retry firing a request and then the interval firing a second one two
+		// seconds later is a wasted round trip, and it would also leave the
+		// countdown describing a poll that had already been overtaken. Guarded on
+		// `#poll` — the plain field, never `nextPollAt` — so a refresh with no
+		// poll behind it (a stream is open, or `track` extended the set before
+		// polling started) doesn't invent a schedule.
+		if (this.#poll) this.#armPoll();
+
 		if (!this.#tracked.length) {
 			// Nothing to ask about is not a failure. Without this an empty
 			// watchlist on first paint would raise the stale banner.
@@ -452,13 +488,38 @@ class LiveFeed {
 
 	#startPolling(): void {
 		if (this.#poll || !this.#running) return;
+		this.#armPoll();
+	}
+
+	/**
+	 * Arms — or re-arms — the interval, and stamps when it will fire.
+	 *
+	 * One function for both so the timer and the timestamp cannot drift apart.
+	 * Written separately they can: `setInterval` keeps its own schedule and does
+	 * not restart because someone called `refresh()` by hand, so a stamp written
+	 * at the top of `refresh` would have been a full period out after every
+	 * Retry. Here the clock is only ever stamped by the code that sets the timer,
+	 * against the same `POLL_MS`.
+	 *
+	 * Only the price feed's 20s poll is surfaced. `tape.svelte.ts` runs its own
+	 * 60s refresh for the universe snapshot; a second countdown next to this one
+	 * would be two numbers racing in the chrome to describe something nobody
+	 * asked about, so it is deliberately not exposed.
+	 */
+	#armPoll(): void {
+		if (!this.#running) return;
+		if (this.#poll) clearInterval(this.#poll);
 		this.#poll = setInterval(() => void this.refresh(), POLL_MS);
+		this.nextPollAt = Date.now() + POLL_MS;
 	}
 
 	#stopPolling(): void {
 		if (!this.#poll) return;
 		clearInterval(this.#poll);
 		this.#poll = null;
+		// No poll, no deadline. The countdown disappears rather than resting on a
+		// stale number — when the stream opens, the next print is not scheduled.
+		this.nextPollAt = undefined;
 	}
 }
 
