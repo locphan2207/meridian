@@ -48,6 +48,67 @@ input {
 	outline-offset: 2px;
 }
 
+/*
+ * Shared utility: the price tick flash.
+ *
+ * Four components render a last price — the quote header, both watchlist rows
+ * and the screener row — and all four must flash identically, so the treatment
+ * is one rule here rather than four scoped copies of it. `live.tick()` is the
+ * matching half: one computation of *whether* a price moved, one description of
+ * what that looks like.
+ *
+ * ## Why an animation and not a class the code takes back off
+ *
+ * The flash is transient: it has to clear itself after `--dur-tick`. Doing that
+ * in the state layer means a `setTimeout` per symbol, which means an `$effect`
+ * to own the timer's lifetime — and this repo allows `$effect` for exactly two
+ * jobs, neither of which is "undo a piece of state a moment later". A CSS
+ * animation has the timer built in: it ends on its own, it needs no cleanup,
+ * and a component that unmounts mid-flash leaves nothing behind.
+ *
+ * Retriggering it is what `{#key tick?.seq}` is for at the four call sites. A
+ * finished animation does not replay when an attribute changes value, so the
+ * sequence number rebuilds the element and the animation starts from zero. That
+ * is also why `seq` exists at all rather than just a direction: two ticks the
+ * same way running are the same `dir` and must still flash twice.
+ *
+ * ## No reduced-motion opt-out, deliberately
+ *
+ * `design/README.md` keeps the tick flash under `prefers-reduced-motion` and
+ * drops shimmer, pulse and rise. Nothing moves here — the background changes
+ * colour and the digits are not touched — so there is no vestibular cost to
+ * take away, and removing it would remove the only signal that a number just
+ * changed for a reader who has asked the interface to hold still.
+ */
+@keyframes price-tick {
+	from {
+		background-color: var(--tick-wash);
+	}
+
+	to {
+		background-color: transparent;
+	}
+}
+
+.tick-flash[data-tick] {
+	border-radius: var(--r-pill);
+	/* Layout-neutral: the negative margin gives back exactly what the padding
+	 * takes, so the wash reaches past the digits without moving one of them.
+	 * The design's first rule for this feature is that price digits never
+	 * shift, resize or reflow, and a bare `padding` here would do all three. */
+	padding: 2px 4px;
+	margin: -2px -4px;
+	animation: price-tick var(--dur-tick) var(--ease);
+}
+
+.tick-flash[data-tick='up'] {
+	--tick-wash: var(--up-wash);
+}
+
+.tick-flash[data-tick='down'] {
+	--tick-wash: var(--down-wash);
+}
+
 /* Shared utility: 10px / 0.1em / uppercase section labels. */
 .section-label {
 	font-size: var(--text-label);

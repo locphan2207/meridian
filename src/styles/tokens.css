@@ -28,6 +28,14 @@
 	--up: oklch(0.76 0.15 158);
 	--down: oklch(0.65 0.2 25);
 
+	/* The tick flash's wash — the background a price takes for `--dur-tick`
+	 * when it changes. A tint of the same two colours rather than the colours
+	 * themselves, because this is the one place they are a fill sitting behind
+	 * live digits and the digits have to stay readable. Mixed here rather than
+	 * at the call site so the pair can be tuned in one move. */
+	--up-wash: color-mix(in oklab, var(--up) 30%, transparent);
+	--down-wash: color-mix(in oklab, var(--down) 30%, transparent);
+
 	/* ---- Ink -------------------------------------------------------------
 	 * One colour at varying alpha. Raw channels are exposed so components can
 	 * mix an arbitrary step with rgb(var(--ink) / 0.37); the named steps below

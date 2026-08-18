@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { QuoteView } from '$lib/domain/quote';
 	import type { SymbolView } from '$lib/data/view';
+	import type { Tick } from '$lib/state/live.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	interface Props {
@@ -17,11 +18,21 @@
 		 * settled half is never held back by an unsettled one.
 		 */
 		companyPending?: boolean;
+		/**
+		 * The symbol's last price change, from `live.tick()`.
+		 *
+		 * A prop rather than a store read, for the same reason the numbers are
+		 * formatted upstream: this header has no opinion about where its data
+		 * comes from. It is also the only way the header and the rail cannot
+		 * flash differently — both are handed the one computation rather than
+		 * each making their own.
+		 */
+		tick?: Tick;
 	}
 
 	// Formatted upstream by the page rather than derived here, so the header has
 	// no opinion about where its numbers come from and stays testable as markup.
-	let { view, quote: q, companyPending = false }: Props = $props();
+	let { view, quote: q, companyPending = false, tick }: Props = $props();
 
 	/*
 	 * The after-hours line only exists when there is an after-hours print.
@@ -58,7 +69,13 @@
 				<Skeleton width="128px" height="30px" radius="3px" />
 				<Skeleton width="104px" height="13px" />
 			{:else}
-				<span class="last">{q.last}</span>
+				<!-- Keyed on the tick's sequence so the flash replays on every
+				     change, including two the same way running. See `.tick-flash`
+				     in `global.css` for why the animation, and not a timer, owns
+				     how long it lasts. -->
+				{#key tick?.seq}
+					<span class="last tick-flash" data-tick={tick?.dir}>{q.last}</span>
+				{/key}
 				<span class="change" data-dir={q.dir}>{q.change} ({q.changePct})</span>
 			{/if}
 			{#if after}
