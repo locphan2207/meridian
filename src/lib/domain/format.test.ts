@@ -12,6 +12,7 @@ import {
 	shareVolume,
 	shares,
 	signedOr,
+	tickDirection,
 	volPct,
 	yieldPct
 } from './format';
@@ -165,5 +166,31 @@ describe('ago', () => {
 		expect(ago(now - 30_000, now)).toMatch(/now|s/i);
 		expect(ago(now - 5 * 60_000, now)).toMatch(/5m/);
 		expect(ago(now - 3 * 3_600_000, now)).toMatch(/3h/);
+	});
+});
+
+describe('tickDirection', () => {
+	it('answers only when the price actually moved', () => {
+		expect(tickDirection(100, 100.01)).toBe('up');
+		expect(tickDirection(100, 99.99)).toBe('down');
+		expect(tickDirection(100, 100)).toBeUndefined();
+	});
+
+	it('says nothing about a symbol\'s first price', () => {
+		// Skeleton to price is not a tick. Treating it as one flashes every row
+		// on the first wave, which is the whole rail at once.
+		expect(tickDirection(undefined, 100)).toBeUndefined();
+	});
+
+	it('says nothing when a price goes away', () => {
+		expect(tickDirection(100, undefined)).toBeUndefined();
+		expect(tickDirection(undefined, undefined)).toBeUndefined();
+	});
+
+	it('reads a fall to zero as a fall, not as absence', () => {
+		// The repo's "absent means absent" rule cuts both ways: 0 is a number
+		// here, and only `undefined` means there is nothing to compare.
+		expect(tickDirection(0.01, 0)).toBe('down');
+		expect(tickDirection(0, 0.01)).toBe('up');
 	});
 });

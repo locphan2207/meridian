@@ -4,6 +4,7 @@
 	import type { SymbolView } from '$lib/data/view';
 	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
 	import { rangeMarker } from '$lib/domain/quote';
+	import type { Tick } from '$lib/state/live.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	interface Props {
@@ -16,11 +17,13 @@
 		 * first paint is always ahead of that name's first snapshot.
 		 */
 		pending?: boolean;
+		/** This row's last price change — see `WatchlistRow`. */
+		tick?: Tick;
 		onkeep: (symbol: string) => void;
 		ondismiss: () => void;
 	}
 
-	let { quote, pending = false, onkeep, ondismiss }: Props = $props();
+	let { quote, pending = false, tick, onkeep, ondismiss }: Props = $props();
 
 	const dir = $derived(quote.pct === undefined ? undefined : direction(quote.pct));
 	const dayPos = $derived(rangeMarker(quote));
@@ -50,7 +53,9 @@
 				<span class="last loading"><Skeleton width="42px" height="9px" /></span>
 				<span class="pct loading"><Skeleton width="34px" height="9px" /></span>
 			{:else}
-				<span class="last">{numOr(quote.px)}</span>
+				{#key tick?.seq}
+					<span class="last tick-flash" data-tick={tick?.dir}>{numOr(quote.px)}</span>
+				{/key}
 				<span class="pct" data-dir={dir}>{pctOr(quote.pct)}</span>
 			{/if}
 		</div>
