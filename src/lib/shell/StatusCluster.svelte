@@ -3,7 +3,19 @@
 	import { goto } from '$app/navigation';
 	import { live } from '$lib/state/live.svelte';
 	import { tape } from '$lib/state/tape.svelte';
+	import { ticker } from '$lib/state/ticker.svelte';
 	import { session as account } from '$lib/state/session.svelte';
+
+	/**
+	 * The one thing in this component that is an `$effect`, and it is category 1
+	 * — synchronising an outside system, the clock. Two values here age on their
+	 * own with nothing in the data to invalidate them, and `$derived` has no way
+	 * to notice a second passing. `ticker.watch()` returns its own teardown, so
+	 * the interval lives exactly as long as this cluster is mounted, and it is
+	 * the app's only one: see `state/ticker.svelte.ts` for why the tick is shared
+	 * rather than per-component.
+	 */
+	$effect(() => ticker.watch());
 
 	/**
 	 * The avatar, which is now the account control.
@@ -33,8 +45,18 @@
 	 * for the session ("Open", "Closed", "Pre Market"), and the clock is the
 	 * clock.
 	 */
+	/*
+	 * Reads `ticker.now` rather than calling `new Date()` bare.
+	 *
+	 * It used to be bare, which made this `$derived` depend on nothing at all:
+	 * Svelte computed it once at mount and never had a reason to recompute, so
+	 * the ET clock beside the session label froze at the moment the page loaded
+	 * and slid further from the truth the longer a terminal stayed open. A clock
+	 * that is wrong is worse than no clock, and this one sits next to the word
+	 * "Open".
+	 */
 	const clock = $derived(
-		new Date().toLocaleTimeString('en-US', {
+		new Date(ticker.now).toLocaleTimeString('en-US', {
 			hour: '2-digit',
 			minute: '2-digit',
 			hour12: false,
@@ -70,6 +92,32 @@
 					: 'CONNECTING'
 	);
 
+	/**
+	 * Seconds until the price feed's next refresh.
+	 *
+	 * Recomputed from a deadline on every tick rather than decremented, because
+	 * a background tab has its timers throttled to a fraction of their rate: a
+	 * counter would miss most of its ticks and greet the returning reader with a
+	 * number that was never true, while this subtraction is correct however many
+	 * ticks were dropped.
+	 *
+	 * `undefined` — no countdown drawn at all — exactly when `live.nextPollAt`
+	 * is absent, which is every state where no refresh is scheduled: streaming
+	 * (prints are pushed, so there is nothing to be due), idle, and connecting.
+	 * A `0s` in those states would be a promise. It keeps counting under
+	 * `'error'` and behind the stale banner, where the poll is still running and
+	 * when the next attempt lands is the one thing worth knowing.
+	 *
+	 * Only this 20s poll is surfaced. `tape.svelte.ts` refreshes the universe
+	 * snapshot on its own 60s timer; a second countdown beside this one would be
+	 * chrome competing with chrome.
+	 */
+	const untilPoll = $derived(
+		live.nextPollAt === undefined
+			? undefined
+			: Math.max(0, Math.ceil((live.nextPollAt - ticker.now) / 1000))
+	);
+
 	const SOURCES = 'Cboe, Nasdaq, CNN and Stocktwits — no API key, nothing simulated.';
 
 	const detail = $derived(
@@ -92,6 +140,17 @@
 	<!-- Provenance, not a simulation warning. See the note above on why the
 	     chip changed rather than disappearing. -->
 	<span class="simulated" data-feed={live.status} title={detail}>{label}</span>
+
+	<!-- Chrome, so it takes the accent. --up/--down are reserved for price
+	     direction and a refresh timer is not one. -->
+	{#if untilPoll !== undefined}
+		<span
+			class="countdown"
+			role="timer"
+			aria-label="Time until the next price refresh"
+			title="Next price refresh in {untilPoll}s">{untilPoll}s</span
+		>
+	{/if}
 
 	<button class="icon-btn" aria-label="Notifications">
 		<Bell size={15} />
@@ -147,6 +206,27 @@
 	.simulated[data-feed='error'] {
 		border-color: color-mix(in oklch, var(--down) 55%, transparent);
 		color: var(--down);
+	}
+
+	/* Fixed width so 10s → 9s doesn't reflow the cluster and shove the avatar
+	   sideways once every ten seconds. `ch` against the tabular figures `body`
+	   already sets, and 4ch is past the widest value this can hold — measured,
+	   every string from `0s` to `20s` lays out at the same 25.27px — so the box
+	   never resizes and the right-aligned number keeps the `s` still.
+
+	   No animation at all: no pulse, no sweep, no ring. A figure that changes
+	   once a second is already its own motion, animating a readout is what the
+	   design forbids, and an arc redrawn in one-second steps would judder rather
+	   than sweep. Nothing here to drop under `prefers-reduced-motion`, which is
+	   the cheapest way to honour it. */
+	.countdown {
+		min-width: 4ch;
+		text-align: right;
+		color: var(--accent);
+		font-size: var(--text-micro);
+		letter-spacing: 0.06em;
+		white-space: nowrap;
+		flex: none;
 	}
 
 	.icon-btn {
