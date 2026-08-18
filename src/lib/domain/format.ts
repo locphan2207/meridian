@@ -30,6 +30,30 @@ export function direction(value: number): 'up' | 'down' {
 	return value >= 0 ? 'up' : 'down';
 }
 
+/**
+ * Which way a price moved against the *print before it*, or nothing if it did
+ * not move — what the tick flash is coloured from.
+ *
+ * Deliberately not `direction()`. That one takes the day's move and always
+ * answers, because a flat day is still a day and the change reads as `+0.00%`
+ * in the up colour. This one has a third answer and needs it: a poll that comes
+ * back with the same price must produce no flash at all, and neither must the
+ * first snapshot for a symbol — going from nothing to a price is the skeleton
+ * resolving, not a tick, and flashing it would colour every row green on load.
+ *
+ * Both of those are the `undefined` case, which is why `prev` is optional
+ * rather than the caller being trusted to check. It is also why this compares
+ * against the previous price rather than `prevClose`: the day move is a
+ * different statement, already shown beside the price and already coloured.
+ */
+export function tickDirection(
+	prev: number | undefined,
+	next: number | undefined
+): 'up' | 'down' | undefined {
+	if (prev === undefined || next === undefined || next === prev) return undefined;
+	return next > prev ? 'up' : 'down';
+}
+
 export function clamp(value: number, min: number, max: number): number {
 	return Math.max(min, Math.min(max, value));
 }

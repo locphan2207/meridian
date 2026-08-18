@@ -79,7 +79,13 @@
 
 	<div class="rows">
 		{#if viewing}
-			<ViewingRow quote={viewing} pending={live.pending(viewing.symbol)} {onkeep} {ondismiss} />
+			<ViewingRow
+				quote={viewing}
+				pending={live.pending(viewing.symbol)}
+				tick={live.tick(viewing.symbol)}
+				{onkeep}
+				{ondismiss}
+			/>
 		{/if}
 
 		{#each rows as quote (quote.symbol)}
@@ -87,6 +93,7 @@
 				{quote}
 				selected={quote.symbol === selection.symbol}
 				pending={live.pending(quote.symbol)}
+				tick={live.tick(quote.symbol)}
 				{onselect}
 				{onremove}
 			/>

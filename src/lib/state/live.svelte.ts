@@ -3,6 +3,7 @@ import { untrack as peek } from 'svelte';
 import type { ApiSnapshot } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
 import { emptyView, withCompany, withSnapshot, type SymbolView } from '$lib/data/view';
+import { tickDirection } from '$lib/domain/format';
 import { company } from './company.svelte';
 import { feed } from './feed.svelte';
 
@@ -79,6 +80,21 @@ export type FeedStatus =
 	| 'error';
 
 /**
+ * One price change, as the screen needs to draw it.
+ *
+ * `seq` is a counter rather than a timestamp because its only job is to be
+ * *different from the last one*. Two upticks in a row carry the same `dir`, and
+ * a consumer keyed on `dir` alone would see no change and not replay the flash;
+ * keyed on `seq` it rebuilds the element and the CSS animation restarts. A
+ * timestamp would work too, until two prints landed inside the same
+ * millisecond.
+ */
+export interface Tick {
+	dir: 'up' | 'down';
+	seq: number;
+}
+
+/**
  * Snapshot cadence when there is no stream.
  *
  * Faster than the 30s this used to run at, because the constraint that set that
@@ -113,6 +129,32 @@ class LiveFeed {
 	 * reflects is reactive. Nothing here reads it for control flow.
 	 */
 	answered = $state<Record<string, true>>({});
+	/**
+	 * The last price change per symbol — the tick flash's single source.
+	 *
+	 * Computed here, once, rather than in each component that draws a price. The
+	 * rail, the quote header and the screener all show the same name at the same
+	 * moment, so a per-component comparison would let them disagree about
+	 * whether it just moved: three copies of "what was it before?", each
+	 * initialised whenever that component happened to mount. Same reason
+	 * `SignalsTab` renders the `Read` the page already built instead of calling
+	 * `checks()` again.
+	 *
+	 * `$state` for the same reason `answered` is: this one is rendered. Nothing
+	 * in this class reads it for control flow, and the writes below go through
+	 * `peek` regardless — see the module docblock on why a read-then-write of
+	 * reactive state inside a command is an infinite loop rather than an
+	 * inefficiency.
+	 *
+	 * Nothing clears an entry. There is nothing to clear: the flash's whole
+	 * lifetime belongs to a CSS animation that ends by itself (see
+	 * `.tick-flash` in `global.css`), so this holds a description of the last
+	 * change and not a piece of live UI state that has to be taken back. That is
+	 * what keeps the feature out of `$effect`, which this repo reserves for
+	 * synchronising an outside system and for kicking off fetches — a timer that
+	 * exists only to undo a flag is neither.
+	 */
+	ticks = $state<Record<string, Tick>>({});
 	/** Most recent print across all symbols — what "live" is asserted from. */
 	lastTickAt = $state<number | undefined>(undefined);
 	error = $state<string | undefined>(undefined);
@@ -199,6 +241,18 @@ class LiveFeed {
 	}
 
 	/**
+	 * The symbol's last price change, or nothing if it has not had one.
+	 *
+	 * Nothing for a symbol whose first snapshot has just landed, which is what
+	 * stops a cold rail flashing all eight rows green the moment the first wave
+	 * settles. A component draws it as a background and never as a digit.
+	 */
+	tick(symbol: string): Tick | undefined {
+		const sym = symbol?.toUpperCase();
+		return sym ? this.ticks[sym] : undefined;
+	}
+
+	/**
 	 * No price yet, and no request has come back to say there isn't one.
 	 *
 	 * The caller draws a skeleton for this and an em dash otherwise. Note it goes
@@ -242,7 +296,7 @@ class LiveFeed {
 
 		try {
 			for (const snap of await provider.snapshot(wanted)) {
-				this.snapshots[snap.symbol] = snap as ApiSnapshot;
+				this.#record(snap as ApiSnapshot);
 			}
 		} catch {
 			// Released so the next keystroke can retry. The row meanwhile shows no
@@ -283,7 +337,7 @@ class LiveFeed {
 			// 'connecting' forever and the stale banner would never fire.
 			if (!snaps.length) throw new Error('the feed returned no prices');
 
-			for (const snap of snaps) this.snapshots[snap.symbol] = snap;
+			for (const snap of snaps) this.#record(snap);
 			this.error = undefined;
 			const status = peek(() => this.status);
 			if (status === 'connecting' || status === 'error') this.status = 'polling';
@@ -356,17 +410,44 @@ class LiveFeed {
 	 * high/low are extended locally rather than waiting for the next refresh.
 	 */
 	#applyTrade(symbol: string, px: number, at: number): void {
-		const prev = this.snapshots[symbol];
+		const prev = peek(() => this.snapshots[symbol]);
 		if (!prev) return;
 
-		this.snapshots[symbol] = {
+		this.#record({
 			...prev,
 			px,
 			pct: prev.prevClose ? ((px - prev.prevClose) / prev.prevClose) * 100 : prev.pct,
 			high: Math.max(prev.high, px),
 			low: prev.low ? Math.min(prev.low, px) : px,
 			at
-		};
+		});
+	}
+
+	/**
+	 * The one place a snapshot lands, and therefore the one place a tick is
+	 * noticed.
+	 *
+	 * Three callers used to assign `snapshots[sym]` directly — the poll, the
+	 * one-shot `prime`, and a streamed print. Routing all three through here is
+	 * what makes "did the price change, and which way" a single computation:
+	 * whichever path a new price arrives on, it is compared against the price it
+	 * replaces and nothing else. Comparing against `prevClose` instead would
+	 * describe the day's move, which is a different statement and is already on
+	 * screen beside the price in its own colour.
+	 *
+	 * `peek` on both reads for the reason the module docblock gives at length:
+	 * these are reads that decide what this class does next, and `refresh` is
+	 * called from inside an `$effect`. Reading reactive state and then writing
+	 * it there is the self-invalidating loop this module has already shipped
+	 * once.
+	 */
+	#record(snap: ApiSnapshot): void {
+		const dir = tickDirection(peek(() => this.snapshots[snap.symbol])?.px, snap.px);
+
+		this.snapshots[snap.symbol] = snap;
+		if (!dir) return;
+
+		this.ticks[snap.symbol] = { dir, seq: (peek(() => this.ticks[snap.symbol])?.seq ?? 0) + 1 };
 	}
 
 	#startPolling(): void {

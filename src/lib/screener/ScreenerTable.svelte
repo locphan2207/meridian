@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ScreenerRow from './ScreenerRow.svelte';
+	import { live } from '$lib/state/live.svelte';
 	import { screener } from '$lib/state/screener.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import type { SortKey } from '$lib/domain/screenerQuery';
@@ -40,9 +41,27 @@
 	<span></span>
 </div>
 
+<!--
+	The tick comes from the feed rather than from this table's own numbers, which
+	is what keeps it in step with the rail: the same name flashes in both places
+	on the same print.
+
+	Worth knowing where the two clocks differ. `row.px` is the universe snapshot,
+	which `screener.load()` refreshes on its own TTL, while the flash follows the
+	price poll — so for a followed name the wash can arrive a beat before this
+	cell's digits catch up. Overlaying the live price here instead would fix the
+	beat and break something worse: the table sorts on `px` and `pct`, so a live
+	price would reorder rows under the reader, and rows moving on sort is on the
+	design's list of things that must never animate.
+-->
 <div class="rows">
 	{#each screener.rows as row (row.sym)}
-		<ScreenerRow {row} selected={row.sym === selection.symbol} {onopen} />
+		<ScreenerRow
+			{row}
+			selected={row.sym === selection.symbol}
+			tick={live.tick(row.sym)}
+			{onopen}
+		/>
 	{/each}
 </div>
 
