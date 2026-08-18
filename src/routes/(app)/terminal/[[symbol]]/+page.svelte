@@ -136,7 +136,13 @@
 
 <div class="terminal">
 	<div class="centre">
-		<QuoteHeader {symbol} {view} quote={q} companyPending={!record.settled} />
+		<QuoteHeader
+			{symbol}
+			{view}
+			quote={q}
+			companyPending={!record.settled}
+			tick={live.tick(symbol)}
+		/>
 		<TheRead read={theRead} pending={readPending} />
 		<Toolbar
 			{geometry}

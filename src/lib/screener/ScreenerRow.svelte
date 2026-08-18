@@ -2,16 +2,27 @@
 	import SignalPill from '$lib/ui/SignalPill.svelte';
 	import { formatCap, type ScreenerName } from '$lib/domain/screenerQuery';
 	import { direction, NONE, num, numOr, pct } from '$lib/domain/format';
+	import type { Tick } from '$lib/state/live.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
 
 	interface Props {
 		row: ScreenerName;
 		selected: boolean;
+		/**
+		 * This name's last price change, from `live.tick()`.
+		 *
+		 * The same value the rail and the quote header are handed. A watchlisted
+		 * name is on screen in two places at once here — this table and the rail
+		 * beside it — and reading one computation is what stops the two flashing
+		 * out of step. Absent for the great majority of rows, because the feed
+		 * only polls what the app is actually following.
+		 */
+		tick?: Tick;
 		/** Only called for covered names. */
 		onopen: (symbol: string) => void;
 	}
 
-	let { row, selected, onopen }: Props = $props();
+	let { row, selected, tick, onopen }: Props = $props();
 
 	const inList = $derived(watchlist.has(row.sym));
 
@@ -53,7 +64,9 @@
 	</div>
 
 	<span class="sector">{row.sector}</span>
-	<span class="n last">{num(row.px)}</span>
+	{#key tick?.seq}
+		<span class="n last tick-flash" data-tick={tick?.dir}>{num(row.px)}</span>
+	{/key}
 	<span class="n" data-dir={direction(row.pct)}>{pct(row.pct)}</span>
 	<span class="n cap">{formatCap(row.cap)}</span>
 	<!-- These five hydrate per row, so each is absent until it lands. A dash is

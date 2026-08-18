@@ -3,6 +3,7 @@
 	import type { SymbolView } from '$lib/data/view';
 	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
 	import { rangeMarker } from '$lib/domain/quote';
+	import type { Tick } from '$lib/state/live.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	interface Props {
@@ -19,12 +20,18 @@
 		 * withheld.
 		 */
 		pending?: boolean;
+		/**
+		 * This row's last price change, from `live.tick()` — the same value the
+		 * quote header is handed, so the rail and the terminal cannot flash a
+		 * name differently from each other.
+		 */
+		tick?: Tick;
 		/** Callback props replace createEventDispatcher in Svelte 5. */
 		onselect: (symbol: string) => void;
 		onremove: (symbol: string) => void;
 	}
 
-	let { quote, selected, pending = false, onselect, onremove }: Props = $props();
+	let { quote, selected, pending = false, tick, onselect, onremove }: Props = $props();
 
 	const dir = $derived(quote.pct === undefined ? undefined : direction(quote.pct));
 	/*
@@ -51,7 +58,11 @@
 				<span class="last loading"><Skeleton width="42px" height="9px" /></span>
 				<span class="pct loading"><Skeleton width="34px" height="9px" /></span>
 			{:else}
-				<span class="last">{numOr(quote.px)}</span>
+				<!-- Rebuilt on each tick so the flash replays; the digits are
+				     untouched, which is the design's first rule for this. -->
+				{#key tick?.seq}
+					<span class="last tick-flash" data-tick={tick?.dir}>{numOr(quote.px)}</span>
+				{/key}
 				<span class="pct" data-dir={dir}>{pctOr(quote.pct)}</span>
 			{/if}
 			<span></span>
