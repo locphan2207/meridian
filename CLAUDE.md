@@ -370,8 +370,10 @@ cleanly.
 **Conditional interactivity is two branches, not a ternary.**
 `role={covered ? 'button' : undefined}` with a matching `tabindex` ternary is a
 real accessibility bug — a focusable element with no interactive role is a
-keyboard trap. Write both branches sharing a `{#snippet}` for the contents. The
-screener rows and map tiles both do this.
+keyboard trap. Write both branches sharing a `{#snippet}` for the contents, as
+`SearchResultRow` does. Neither the screener rows nor the map tiles need it any
+more: both open every row they draw, so there is no condition left to fork on —
+which is the better fix where it is available.
 
 **One computation, two consumers.** `SignalsTab` renders the `Read` the page
 already built; it never calls `checks()` itself, so the sentence and the board
