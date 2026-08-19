@@ -1,74 +1,330 @@
 import type { ApiOverview } from '$lib/data/api';
+import { treemap, type Rect } from './treemap';
 
 /**
- * Heat scale: colour by daily move, saturating at ±3%.
+ * The market map: colour, grouping and geometry.
  *
- * Lightness and chroma both ramp with |move| so a flat name reads as almost
- * background and a big mover is unmistakable. Hue is the only thing that
- * encodes direction — 158 green, 25 red — which keeps it legible when the
- * magnitudes are similar.
+ * Everything the map is made of that isn't a DOM node lives here — the heat
+ * scale, the sector → industry → ticker tree, and the treemap layout that turns
+ * that tree into rectangles. `MarketMap.svelte` renders what these functions
+ * return and decides nothing else.
+ */
+
+/**
+ * The heat scale, saturating at ±3%.
+ *
+ * A table of forty-one steps rather than a formula, because it is a
+ * transcription: this is the ramp finviz.com/map colours its tiles with, and
+ * the map is meant to read the way that one does. It is not two linear
+ * interpolations — the red arm desaturates faster than a lerp between its
+ * endpoints would — so a formula fitted to the endpoints would be a different
+ * scale that merely started and finished in the same place.
+ *
+ * Index 20 is the neutral, and it is a *colour*, not the background: a flat
+ * name is still a name that traded, and it has to be distinguishable from the
+ * gap between two tiles. `--up` and `--down` are deliberately not used. They
+ * are semantic tokens for a single price's direction; this is a continuous
+ * scale over five hundred of them, and the two jobs want different colour.
+ */
+const HEAT_SCALE = [
+	'#f63538', '#ee373a', '#e6393b', '#df3a3d', '#d73c3f', '#ce3d41', '#c73e43',
+	'#bf4045', '#b64146', '#ae4248', '#a5424a', '#9d434b', '#94444d', '#8b444e',
+	'#824450', '#784551', '#6f4552', '#644553', '#5a4554', '#4f4554', '#414554',
+	'#3f4c53', '#3d5451', '#3b5a50', '#3a614f', '#38694f', '#366f4e', '#35764e',
+	'#347d4e', '#32844e', '#31894e', '#31904e', '#30974f', '#2f9e4f', '#2fa450',
+	'#2faa51', '#2fb152', '#2fb854', '#30be56', '#30c558', '#30cc5a'
+];
+
+/** Where the scale saturates, in percent. Also the legend's outer ticks. */
+export const HEAT_BOUND = 3;
+
+/**
+ * The step a move of `pct` colours to. Clamped, so ±20% is not off the end.
+ *
+ * Only `NaN` falls back to the neutral step — an infinity still clamps to its
+ * own end of the scale, because it at least carries a direction, and colouring
+ * it "flat" would state something about the name that is not true.
  */
 export function heatColor(pct: number): string {
-	const t = Math.min(Math.abs(pct) / 3, 1);
-	const l = 0.235 + 0.3 * t;
-	const c = 0.02 + 0.13 * t;
-	const hue = pct >= 0 ? 158 : 25;
-	return `oklch(${l.toFixed(3)} ${c.toFixed(3)} ${hue})`;
+	if (Number.isNaN(pct)) return HEAT_SCALE[20];
+	const mid = (HEAT_SCALE.length - 1) / 2;
+	const clamped = Math.max(-HEAT_BOUND, Math.min(HEAT_BOUND, pct));
+	return HEAT_SCALE[Math.round(mid + (clamped / HEAT_BOUND) * mid)];
 }
+
+/** The legend's swatches: the scale itself, sampled evenly across its domain. */
+export function heatSwatches(steps = 21): string[] {
+	return Array.from({ length: steps }, (_, i) =>
+		heatColor(-HEAT_BOUND + (i * 2 * HEAT_BOUND) / (steps - 1))
+	);
+}
+
+/* ---- The tree ----------------------------------------------------------- */
 
 export interface HeatTile {
 	sym: string;
 	name: string;
+	industry: string;
 	cap: number;
 	pct: number;
-	/** Share of the sector's cap — drives flex-grow and label visibility. */
-	share: number;
+}
+
+export interface HeatIndustry {
+	name: string;
+	/** Total cap of the tiles drawn under it — the treemap weight. */
+	cap: number;
+	/** Cap-weighted move of those tiles. */
+	pct: number;
+	tiles: HeatTile[];
 }
 
 export interface HeatSector {
 	name: string;
 	cap: number;
-	/** Cap-weighted average move for the sector. */
 	pct: number;
-	tiles: HeatTile[];
+	industries: HeatIndustry[];
+	/** How many tiles the sector holds, across its industries. */
+	count: number;
 }
+
+const capWeighted = (rows: { cap: number; pct: number }[], cap: number): number =>
+	cap ? rows.reduce((sum, r) => sum + r.cap * r.pct, 0) / cap : 0;
 
 /**
- * The map's columns, from the live tape.
+ * The map's tree, from the live tape: sector → industry → ticker.
  *
- * This used to read a hand-written constant: sixty tickers with a market cap in
- * billions and a daily move, typed into `mock/universe.ts`. Two things followed
- * from that, and both were visible on screen. The moves never changed, because
- * they were literals. And they *disagreed with the rest of the app* — the same
- * fixture had a second, independent set of day moves in `mock/db.ts`, so TSLA
- * could render green in the watchlist and red on the map at the same moment.
+ * Two things are deliberate here.
  *
- * Now the sectors, the caps and the moves are all reductions of one universe
- * snapshot taken at one instant on the server, which is what makes the map and
- * the breadth count incapable of contradicting each other.
+ * **The `limit` is global, not per sector.** The wire sends the largest names
+ * with their sectors already attached; taking the top `limit` of the whole
+ * ranking is what gives technology four times the tiles energy has, which is
+ * the market's actual shape and the shape the reference map shows. Slicing the
+ * same number from each sector instead — which is what this did — drew eleven
+ * equal columns and made a $4tn name the same size as a $60bn one two columns
+ * over.
  *
- * The `covered` flag is gone from the tile. It marked whether a symbol existed
- * in the thirteen-name fixture and therefore whether the terminal could open it;
- * every listed symbol is fetched the same way now, so every tile is clickable.
+ * **Every aggregate is over the tiles actually drawn.** A treemap's parent
+ * rectangle is the union of its children, so a sector weighted by its *full*
+ * constituent cap would be a rectangle its own tiles could not fill. The
+ * market-wide figures — breadth, and the leader and laggard in the sentence
+ * below — stay on `ApiOverview`, computed over every listing on the tape.
  */
-export function heatGroups(overview: ApiOverview | undefined): HeatSector[] {
+export function heatGroups(overview: ApiOverview | undefined, limit = Infinity): HeatSector[] {
 	if (!overview) return [];
 
-	return overview.sectors.map((sector) => ({
-		name: sector.name,
-		cap: sector.cap,
-		pct: sector.pct,
-		tiles: sector.names.map((row) => ({
-			sym: row.symbol,
-			name: row.name,
-			cap: row.cap,
-			pct: row.pct,
-			share: sector.cap ? row.cap / sector.cap : 0
-		}))
-	}));
+	const drawn = overview.sectors
+		.flatMap((sector) =>
+			sector.names.map((row) => ({
+				sector: sector.name,
+				tile: {
+					sym: row.symbol,
+					name: row.name,
+					industry: row.industry || sector.name,
+					cap: row.cap,
+					pct: row.pct
+				}
+			}))
+		)
+		.filter((entry) => entry.tile.cap > 0)
+		.sort((a, b) => b.tile.cap - a.tile.cap)
+		.slice(0, limit);
+
+	const bySector = new Map<string, Map<string, HeatTile[]>>();
+	for (const { sector, tile } of drawn) {
+		let industries = bySector.get(sector);
+		if (!industries) bySector.set(sector, (industries = new Map()));
+		const tiles = industries.get(tile.industry);
+		if (tiles) tiles.push(tile);
+		else industries.set(tile.industry, [tile]);
+	}
+
+	return [...bySector.entries()]
+		.map(([name, grouped]) => {
+			const industries = [...grouped.entries()]
+				.map(([industry, tiles]) => {
+					const cap = tiles.reduce((sum, t) => sum + t.cap, 0);
+					return { name: industry, cap, pct: capWeighted(tiles, cap), tiles };
+				})
+				.sort((a, b) => b.cap - a.cap);
+
+			const cap = industries.reduce((sum, i) => sum + i.cap, 0);
+
+			return {
+				name,
+				cap,
+				pct: capWeighted(industries, cap),
+				industries,
+				count: industries.reduce((sum, i) => sum + i.tiles.length, 0)
+			};
+		})
+		.sort((a, b) => b.cap - a.cap);
 }
 
-/** The generated headline sentence above the map. */
+/* ---- The geometry ------------------------------------------------------- */
+
+/** Header strip heights, and the smallest body a strip may leave behind. */
+const SECTOR_HEADER = 17;
+const INDUSTRY_HEADER = 12;
+const MIN_BODY = 22;
+/** The hairline of desk showing between one group and the next. */
+const GROUP_GAP = 2;
+
+export interface TileBox {
+	tile: HeatTile;
+	rect: Rect;
+	/** Absent when the tile is too small for its own ticker. */
+	label?: TileLabel;
+}
+
+export interface TileLabel {
+	/** Font size for the ticker, in px. */
+	size: number;
+	/** Font size for the move under it, or absent when there is no room for it. */
+	moveSize?: number;
+}
+
+export interface IndustryBox {
+	industry: HeatIndustry;
+	rect: Rect;
+	/** Absent when the block is too small to spend a strip on its name. */
+	header?: Rect;
+	tiles: TileBox[];
+}
+
+export interface SectorBox {
+	sector: HeatSector;
+	rect: Rect;
+	header?: Rect;
+	industries: IndustryBox[];
+}
+
+const inset = (rect: Rect, by: number): Rect => ({
+	x: rect.x + by,
+	y: rect.y + by,
+	w: Math.max(0, rect.w - by * 2),
+	h: Math.max(0, rect.h - by * 2)
+});
+
+/**
+ * Widest advance per character in the UI face, at the weight tiles set their
+ * ticker in.
+ *
+ * Measured rather than guessed: at 600 weight, `AAPL` runs 0.658em a character,
+ * `COST` 0.680, `HSBC` 0.691, `GOOGL` 0.719. An earlier 0.62 was under all of
+ * them, so a tile sized to "exactly fit" clipped the last letter — and a clipped
+ * ticker is not a smaller ticker, it is a different, real one. `MMM` and `WWW`
+ * still exceed this; they lose a hairline rather than the whole map losing a
+ * fifth of its type size.
+ *
+ * Not measured at runtime, because that would make the layout depend on a DOM
+ * and on fonts having loaded — and the layout is the part of this map that has
+ * to stay a pure function.
+ */
+const GLYPH_EM = 0.72;
+
+/** The same, for the move: digits are tabular, so they are narrower and even. */
+const DIGIT_EM = 0.63;
+
+/** The move is set smaller than the ticker, as on the reference map. */
+const MOVE_RATIO = 0.68;
+
+/** The 1px hairline of desk on each side of a tile, which is not drawable area. */
+const TILE_BORDER = 2;
+
+/** Under this the glyphs stop being letters, so no label is better than one. */
+const MIN_TICKER = 6.2;
+
+/** Two lines are only worth having if the ticker is still comfortable at it. */
+const MIN_TWO_LINE = 9;
+
+/** Nothing is set larger than this, however much room a $4tn name is given. */
+const MAX_TICKER = 30;
+
+/** How wide the move renders, in characters: "+1.45%", "−13.03%", "+104.00%". */
+const moveChars = (pct: number): number => {
+	const size = Math.abs(pct);
+	return size >= 100 ? 8 : size >= 10 ? 7 : 6;
+};
+
+/**
+ * How a tile sets its own label, or nothing if it is too small for one.
+ *
+ * Two lines are preferred and the ticker is sized to make them fit, which is the
+ * behaviour the reference map has and the reason its mid-size tiles carry a
+ * number at all: sizing the ticker to fill the tile alone and *then* asking
+ * whether a move fits under it always answers no, because a tile only tall
+ * enough for one line of that size is, by construction, not tall enough for two.
+ *
+ * Below `MIN_TWO_LINE` that trade stops paying — a 7px ticker over a 5px move is
+ * two things nobody can read instead of one they can — so the tile falls back to
+ * the ticker alone at whatever size it can hold.
+ *
+ * Both axes constrain both cases, and the move constrains the width more than
+ * the ticker does: "−13.03%" is seven characters against AMD's three. A
+ * half-read move is the one thing on this map that would be worse than no move,
+ * because "−1" and "−13" are both plausible days.
+ */
+export function tileLabel(rect: Rect, tile: { sym: string; pct: number }): TileLabel | undefined {
+	const usableW = rect.w - TILE_BORDER;
+	const usableH = rect.h - TILE_BORDER;
+
+	const tickerEm = Math.max(2, tile.sym.length) * GLYPH_EM;
+	const moveEm = moveChars(tile.pct) * DIGIT_EM * MOVE_RATIO;
+
+	// 2.0em of height covers 1.04 leading on each line plus the 1px between them.
+	const both = Math.min(usableW / Math.max(tickerEm, moveEm), usableH / 2, MAX_TICKER);
+	if (both >= MIN_TWO_LINE) return { size: both, moveSize: both * MOVE_RATIO };
+
+	const alone = Math.min(usableW / tickerEm, usableH / 1.25, MAX_TICKER);
+	return alone >= MIN_TICKER ? { size: alone } : undefined;
+}
+
+/** A header strip, if the block can spare one and still have a body worth drawing. */
+function headerOf(rect: Rect, height: number, minWidth: number): Rect | undefined {
+	if (rect.h < height + MIN_BODY || rect.w < minWidth) return undefined;
+	return { x: rect.x, y: rect.y, w: rect.w, h: height };
+}
+
+const below = (rect: Rect, header: Rect | undefined): Rect =>
+	header ? { x: rect.x, y: rect.y + header.h, w: rect.w, h: rect.h - header.h } : rect;
+
+/**
+ * The whole map, as rectangles: sectors, then industries, then tiles.
+ *
+ * Three nested treemaps rather than one flat one over five hundred tickers,
+ * because the grouping is the information. A flat map ranks the market by size;
+ * a nested one shows that the semis moved together and the banks did not, which
+ * is the reading anyone actually opens a market map for.
+ */
+export function mapLayout(sectors: HeatSector[], frame: Rect): SectorBox[] {
+	return treemap(sectors, (s) => s.cap, frame).map(({ item: sector, rect }) => {
+		const body = inset(rect, GROUP_GAP / 2);
+		const header = headerOf(body, SECTOR_HEADER, 54);
+
+		const industries = treemap(sector.industries, (i) => i.cap, below(body, header)).map(
+			({ item: industry, rect: iRect }) => {
+				const iBody = inset(iRect, GROUP_GAP / 2);
+				const iHeader = headerOf(iBody, INDUSTRY_HEADER, 44);
+
+				return {
+					industry,
+					rect: iRect,
+					header: iHeader,
+					tiles: treemap(industry.tiles, (t) => t.cap, below(iBody, iHeader)).map(
+						({ item: tile, rect: tRect }) => ({
+							tile,
+							rect: tRect,
+							label: tileLabel(tRect, tile)
+						})
+					)
+				};
+			}
+		);
+
+		return { sector, rect, header, industries };
+	});
+}
+
 /**
  * The headline sentence above the map.
  *
@@ -76,7 +332,7 @@ export function heatGroups(overview: ApiOverview | undefined): HeatSector[] {
  * The old version counted tiles, which made "how many names are green" a fact
  * about the map's own layout — change how many tiles a column draws and the
  * sentence changed with it. `advancing`/`declining` come from the same snapshot
- * the columns do, over every listing in it.
+ * the tiles do, over every listing in it.
  */
 export function mapSentence(overview: ApiOverview | undefined): string {
 	if (!overview) return 'Reading the tape…';
