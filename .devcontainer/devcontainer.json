@@ -1,0 +1,44 @@
+{
+	"name": "Meridian",
+
+	// Node 22 to match the `engines` the toolchain expects — Vite 8 and
+	// SvelteKit 2 both want 20+, and the Dockerfile builds on 22.
+	"image": "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm",
+
+	// `ci`, not `install`: the lockfile is the point of a reproducible box.
+	"postCreateCommand": "npm ci",
+
+	// Started on attach rather than on create so a rebuilt container does not
+	// leave a dev server running with nobody watching it. Ctrl-C in the
+	// terminal it opens, or `npm run dev` again, behaves as it does locally.
+	"postAttachCommand": {
+		"dev": "npm run dev"
+	},
+
+	"forwardPorts": [5173],
+	"portsAttributes": {
+		"5173": {
+			"label": "Meridian",
+			"onAutoForward": "notify",
+
+			// The whole reason this file exists: `public` drops the GitHub
+			// auth in front of the forwarded port, so the URL works for
+			// anyone you send it to rather than only for you.
+			//
+			// READ `.devcontainer/README.md` BEFORE USING THIS. A public port
+			// is a public port — no sign-in, no allowlist, and this app's
+			// `/api/*` routes proxy real upstreams on your behalf.
+			//
+			// Some organisation policies forbid public forwarding, in which
+			// case this key is ignored and the port stays private. The README
+			// has the manual command.
+			"visibility": "public"
+		}
+	},
+
+	"customizations": {
+		"vscode": {
+			"extensions": ["svelte.svelte-vscode"]
+		}
+	}
+}

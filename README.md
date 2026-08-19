@@ -47,6 +47,14 @@ second. `check:api` is the complement: it spends ~110 real upstream requests to
 assert the *shapes* every route returns, and SSR-loads every state and domain
 module, which is what catches a circular import or an init-time throw.
 
+To run it somewhere other people can open, use a Codespace:
+`.devcontainer/` installs, starts the dev server and forwards port 5173 with
+public visibility, which is a working URL and no configuration. GitHub Pages
+cannot host this app — the reason is the section above — and the caveats of a
+port with no sign-in in front of it are in
+[.devcontainer/README.md](.devcontainer/README.md). For something durable,
+[deploy/](deploy/README.md) puts it on Cloud Run.
+
 No configuration for the market data. Accounts are the exception: with
 `IDENTITY_PLATFORM_API_KEY` and `GOOGLE_CLOUD_PROJECT` set they use Identity
 Platform and Firestore, and without them they are held in memory for
