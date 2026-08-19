@@ -8,7 +8,7 @@
  * disagree — they are two views of the same rows from the same moment.
  */
 
-import { UNIVERSE_SIZE } from '$lib/data/api';
+import { MAP_NAMES, UNIVERSE_SIZE } from '$lib/data/api';
 import * as cnn from './sources/cnn';
 import * as nasdaq from './sources/nasdaq';
 
@@ -18,7 +18,7 @@ export interface SectorHeat {
 	cap: number;
 	/** Cap-weighted average move, in percent. */
 	pct: number;
-	names: { symbol: string; name: string; cap: number; pct: number }[];
+	names: { symbol: string; name: string; industry: string; cap: number; pct: number }[];
 }
 
 export interface MarketOverview {
@@ -34,8 +34,16 @@ export interface MarketOverview {
 /** The benchmark the session status and every relative figure come from. */
 export const BENCHMARK = 'SPY';
 
-/** How many names per sector the map draws. Enough to fill a column. */
-const TILES_PER_SECTOR = 12;
+/**
+ * How many names the map is sent, across every sector together.
+ *
+ * Deliberately not a per-sector cap, which is what this was. Twelve a sector
+ * gave technology and utilities the same twelve tiles, so the map drew eleven
+ * equal-weight columns and told you nothing about where the market's money
+ * actually is. The map is a treemap now: it wants the largest names on the
+ * tape, ranked once, and lets the grouping fall out of where they sit.
+ */
+const MAP_TILES = MAP_NAMES;
 
 /** The tape: sectors by weight, their moves, and the breadth behind them. */
 export async function overview(): Promise<MarketOverview> {
@@ -54,6 +62,11 @@ export async function overview(): Promise<MarketOverview> {
 		else bySector.set(row.sector, [row]);
 	}
 
+	// One ranking over the whole tape, then a membership test. `rows` arrives
+	// sorted by cap, so the map's names are its head — which is what makes the
+	// tile budget a property of the market rather than of the sector count.
+	const drawn = new Set(rows.slice(0, MAP_TILES).map((r) => r.symbol));
+
 	const sectors: SectorHeat[] = [...bySector.entries()]
 		.map(([name, members]) => {
 			const ranked = [...members].sort((a, b) => b.marketCap - a.marketCap);
@@ -61,16 +74,25 @@ export async function overview(): Promise<MarketOverview> {
 
 			return {
 				name,
+				// Cap and move stay over every constituent: they answer "which sector
+				// led today", which is not a question about how many tiles we drew.
 				cap,
 				pct: cap ? ranked.reduce((sum, r) => sum + r.marketCap * r.pct, 0) / cap : 0,
-				names: ranked.slice(0, TILES_PER_SECTOR).map((r) => ({
-					symbol: r.symbol,
-					name: r.name,
-					cap: r.marketCap,
-					pct: r.pct
-				}))
+				names: ranked
+					.filter((r) => drawn.has(r.symbol))
+					.map((r) => ({
+						symbol: r.symbol,
+						name: r.name,
+						// Blank rather than absent: the map groups by it, and an
+						// unclassified name still has to land somewhere. `heatGroups`
+						// files those under the sector's own name.
+						industry: r.industry,
+						cap: r.marketCap,
+						pct: r.pct
+					}))
 			};
 		})
+		.filter((sector) => sector.names.length)
 		.sort((a, b) => b.cap - a.cap);
 
 	// Breadth is counted over the whole universe rather than the drawn tiles —

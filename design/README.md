@@ -162,10 +162,10 @@ top bar's chip reports *how current* the data is (`LIVE PX`, `DELAYED PX`,
 A feature that would need invented data needs a real source first. This is not
 negotiable: the product's entire credibility is that it does not make things up.
 
-The same honesty applies to counts. The market map draws whatever sectors the
-tape actually returns — including an unclassified column — rather than a fixed
-list, so the number of columns is a fact about the market that day and not a
-constant anyone chose.
+The same honesty applies to counts. The market map draws whatever sectors and
+industries the tape actually returns — including an unclassified block — rather
+than a fixed list, so the shape of the map is a fact about the market that day
+and not a constant anyone chose.
 
 ### 3. Tokens are fixed
 
@@ -259,7 +259,9 @@ The layout changes, not just the spacing:
 - **1024–1279** — watchlist becomes an overlay from the top bar.
 - **<768** — single column, bottom tab bar, 44px minimum targets. Order: quote →
   read → range → chart → signals → news. The option chain becomes a full-screen
-  sheet; the market map scrolls sectors vertically rather than packing columns.
+  sheet; the market map keeps its treemap and draws **fewer names** instead —
+  five hundred tiles in a phone's width is nine pixels a side, which is neither
+  readable nor tappable, so the narrow layout falls back to the largest 120.
 
 Mobile is real, not an afterthought — new views need that layout drawn, not
 inferred from the desktop one.
