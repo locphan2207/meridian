@@ -1,79 +1,90 @@
 <script lang="ts">
-	import { heatColor, type HeatTile } from '$lib/domain/heat';
+	import { heatColor, type TileBox } from '$lib/domain/heat';
+	import type { Rect } from '$lib/domain/treemap';
 	import { pct } from '$lib/domain/format';
 
 	interface Props {
-		tile: HeatTile;
+		box: TileBox;
+		/** The industry block this tile is positioned inside. */
+		origin: Rect;
 		onopen: (symbol: string) => void;
 	}
 
-	let { tile, onopen }: Props = $props();
+	let { box, origin, onopen }: Props = $props();
 
-	// Only tiles holding more than 11% of their sector have room for a number.
-	const showPct = $derived(tile.share > 0.11);
-	const fill = $derived(heatColor(tile.pct));
+	const rect = $derived(box.rect);
+	const fill = $derived(heatColor(box.tile.pct));
 </script>
 
-{#snippet body()}
-	<span class="sym">{tile.sym}</span>
-	{#if showPct}
-		<span class="pct">{pct(tile.pct)}</span>
-	{/if}
-{/snippet}
-
 <!--
-	Every tile opens now.
+	Every tile opens, and every tile is a button.
 
 	This used to fork on `tile.covered` — whether the symbol appeared in the
-	thirteen-name fixture — so five sixths of the map rendered as inert `div`s
-	with no hairline. That was never a product decision; it was the shape of a
-	fixture showing through. Any listed symbol is fetched the same way, so the
-	distinction has nothing left to express.
+	thirteen-name fixture — so five sixths of the map rendered as inert `div`s.
+	That was never a product decision; it was the shape of a fixture showing
+	through. Any listed symbol is fetched the same way, so the distinction has
+	nothing left to express.
+
+	The label is sized by `tileLabel`, not by a media query: what a tile can hold
+	is a fact about that tile's rectangle, and on a treemap two tiles side by side
+	differ by a factor of fifty. Below ~6px the ticker is dropped rather than
+	clipped — a truncated ticker is a different, real ticker.
 -->
 <button
-	class="tile covered"
-	style:flex-grow={Math.max(tile.share, 0.05)}
+	class="tile"
+	style:left="{rect.x - origin.x}px"
+	style:top="{rect.y - origin.y}px"
+	style:width="{rect.w}px"
+	style:height="{rect.h}px"
 	style:background={fill}
-	onclick={() => onopen(tile.sym)}
-	title="{tile.name || tile.sym} · {pct(tile.pct)} — open in terminal"
+	onclick={() => onopen(box.tile.sym)}
+	title="{box.tile.name || box.tile.sym} · {box.tile.industry} · {pct(
+		box.tile.pct
+	)} — open in terminal"
+	aria-label="{box.tile.sym}, {pct(box.tile.pct)}"
 >
-	{@render body()}
+	{#if box.label}
+		<span class="sym" style:font-size="{box.label.size}px">{box.tile.sym}</span>
+		{#if box.label.moveSize}
+			<span class="pct" style:font-size="{box.label.moveSize}px">{pct(box.tile.pct)}</span>
+		{/if}
+	{/if}
 </button>
 
 <style>
 	.tile {
-		flex-basis: 0;
-		min-height: 20px;
-		border-radius: var(--r-tile-heat);
-		padding: 4px 7px;
+		position: absolute;
+		box-sizing: border-box;
+		/* The hairline between two tiles is the desk showing through, drawn as a
+		 * border rather than a gap so it cannot accumulate rounding across a row
+		 * of forty tiles and leave the last one a pixel short. */
+		border: 1px solid var(--desk);
+		padding: 0;
 		display: flex;
 		flex-direction: column;
-		align-items: flex-start;
-		/* Labels sit on the tile's vertical centre, as in the reference. */
+		align-items: center;
 		justify-content: center;
+		gap: 1px;
 		overflow: hidden;
-		text-align: left;
-	}
-
-	.covered {
-		box-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.1);
+		line-height: 1.04;
+		color: rgb(var(--ink));
 		cursor: pointer;
 	}
 
-	.covered:hover {
-		box-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.35);
+	.tile:hover,
+	.tile:focus-visible {
+		border-color: rgb(var(--ink) / 0.85);
+		outline: none;
 	}
 
 	.sym {
-		font-size: var(--text-ui);
 		font-weight: 600;
-		line-height: 1.15;
+		letter-spacing: -0.01em;
 		white-space: nowrap;
 	}
 
 	.pct {
-		font-size: 11px;
-		color: rgb(var(--ink) / 0.82);
-		line-height: 1.2;
+		color: rgb(var(--ink) / 0.88);
+		white-space: nowrap;
 	}
 </style>

@@ -142,6 +142,21 @@ export const UNIVERSE_SIZE = 250;
  */
 export const SECTOR_COUNT = 11;
 
+/**
+ * How many names the market map draws — the largest by market cap.
+ *
+ * A treemap trades count against legibility: below about three hundred the map
+ * stops showing the shape of the market, and above about seven hundred the tail
+ * is drawn at three pixels a side, which is a rectangle nobody can read or
+ * click. Five hundred is where a $9bn name is still a tile you can hit on a
+ * desk display, and it is the size of the reference map this one is drawn
+ * against.
+ *
+ * The client draws fewer on a narrow viewport — see `MarketMap.svelte` — so
+ * this is the ceiling rather than a fixed count.
+ */
+export const MAP_NAMES = 500;
+
 /* ---- Bars --------------------------------------------------------------- */
 
 /** The ranges the chart toolbar offers. */
@@ -415,13 +430,30 @@ export interface ApiFearGreed {
 	yearAgo?: number;
 }
 
+/**
+ * One sector's slice of the map.
+ *
+ * `cap` and `pct` are over **every** constituent on the tape; `names` is only
+ * the largest of them, capped at `MAP_NAMES` across all sectors together. The
+ * two answer different questions and the map uses both — the sentence above it
+ * asks which sector led, which is a fact about the sector, while the tiles ask
+ * how big Apple is next to Microsoft, which is a fact about the names drawn.
+ */
 export interface ApiSectorHeat {
 	name: string;
 	/** Total market cap of the constituents, in whole currency units. */
 	cap: number;
 	/** Cap-weighted average move, in percent. */
 	pct: number;
-	names: { symbol: string; name: string; cap: number; pct: number }[];
+	names: {
+		symbol: string;
+		name: string;
+		/** The upstream's industry, one level under the sector. Never absent —
+		 * a row the feed left blank is not carried. */
+		industry: string;
+		cap: number;
+		pct: number;
+	}[];
 }
 
 /**
