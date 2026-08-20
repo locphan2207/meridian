@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Bell from 'phosphor-svelte/lib/Bell';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { live } from '$lib/state/live.svelte';
 	import { tape } from '$lib/state/tape.svelte';
 	import { ticker } from '$lib/state/ticker.svelte';
@@ -33,7 +34,7 @@
 
 	async function useAccount() {
 		if (account.signedIn) await account.signOut();
-		else await goto('/signin');
+		else await goto(resolve('/signin'));
 	}
 
 	/**

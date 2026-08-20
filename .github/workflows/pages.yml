@@ -1,0 +1,97 @@
+# Build the client half and publish it to GitHub Pages.
+#
+# Pages serves files. It runs nothing — no Node, no request handler — so this
+# workflow deploys **half of Meridian**. Every figure the terminal draws comes
+# through `src/routes/api/`, which exists because no upstream it reads sends
+# CORS headers, and that half has to be running somewhere else before this one
+# is worth deploying. `deploy/pages/README.md` is the whole procedure, including
+# the two variables the API needs set on its side.
+#
+# The build refuses to start without `API_ORIGIN`, so a repository that enables
+# this workflow before deploying an API gets a failed run rather than a site
+# that loads and then fails in every panel.
+
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time, and let a newer commit win. `cancel-in-progress` is safe
+# here in a way it is not for a release: nothing is published until the deploy
+# job runs, so a cancelled build leaves the live site exactly as it was.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that an API origin is configured
+        if: vars.API_ORIGIN == ''
+        run: |
+          echo "::error::Set the API_ORIGIN repository variable to the origin of a running" \
+               "Meridian API — Settings → Secrets and variables → Actions → Variables." \
+               "GitHub Pages runs no server code, so the API has to be deployed separately." \
+               "See deploy/pages/README.md."
+          exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Checked and tested before anything is published. `check:api` is
+      # deliberately absent for the reason `cloudbuild.yaml` gives: it spends
+      # ~110 real requests against four upstreams with no published rate limit,
+      # and running it per-push is a rate limit you inflict on yourself.
+      - run: npm run check
+      - run: npm test
+
+      # Resolves the real Pages URL for this repository, which is the only
+      # reliable way to get the base path right: a project site is served from
+      # /<repo>/, a user site and a custom domain from the root. It needs Pages
+      # to be enabled with "GitHub Actions" as the source — see the README.
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Build
+        env:
+          # Where the browser will send /api/*, baked into the bundle. A
+          # variable rather than a secret: it is a public URL that anyone can
+          # read out of the JavaScript, and pretending otherwise would only
+          # make it harder to debug.
+          VITE_API_ORIGIN: ${{ vars.API_ORIGIN }}
+
+          # Optional, and public by design — see .env.example. With it prices
+          # stream and the chip reads LIVE PX; without it they poll every 20
+          # seconds and it reads DELAYED PX. A slower feed, not a fake one.
+          VITE_FINNHUB_KEY: ${{ vars.FINNHUB_KEY }}
+
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: npm run build:pages
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

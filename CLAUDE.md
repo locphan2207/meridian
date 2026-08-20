@@ -56,7 +56,7 @@ the screener's RSI column and the drawer's RSI check cannot disagree.
 routes/api/              twenty-five endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie}.ts
-      lib/server/{http,cache,respond}.ts
+      lib/server/{http,cache,respond,cors}.ts
         lib/domain/      the same pure logic, shared
 
 routes/api/{auth,me}/    the account half — no cache, no public upstream
@@ -359,6 +359,57 @@ scheduler, mid-revision deploy, a name below the floor — and none of those is
 *does* fill its gaps and is right to: its sample is complete over its own span.
 Ours is not, and that difference is why the two are computed differently.
 
+## Hosting: one origin, or two
+
+Everything above assumes one origin serving the pages and `src/routes/api/`
+together, which is what `deploy/` builds and what `adapter-node` produces. There
+is one supported alternative and it is a *split*, not a smaller version:
+`BUILD_TARGET=pages` emits the client alone for GitHub Pages, which serves files
+and runs nothing, so the API has to already be deployed elsewhere.
+`deploy/pages/README.md` is the procedure.
+
+**Three variables describe the split, and nothing else in the app knows about
+it.** `VITE_API_ORIGIN` is baked into the bundle and applied in `data/origin.ts`
+at the two places a request is actually made — `meridian.ts`'s `get` and
+`account.ts`'s `call` — so the path table in `data/api.ts` keeps describing
+routes rather than URLs. `ALLOWED_ORIGINS` turns on `lib/server/cors.ts`.
+`BASE_PATH` is read twice: by `vite.config.ts` to bake the base path into the
+client, and by `billing/config.ts` to build a return URL Stripe can send someone
+back to. Unset, all three are no-ops and the app is exactly what it was.
+
+**The Pages build refuses to run without an API origin.** Same rule as
+everywhere else here — reject, don't default. Defaulting to the current origin
+would produce a site that loads, draws its chrome, and then fails every panel
+against GitHub's 404 page, which is the least debuggable failure this
+architecture can produce.
+
+**`ALLOWED_ORIGINS` is what costs the cookie its `SameSite=Lax`.** A cross-site
+request never carries a Lax cookie, so sign-in would appear to succeed and never
+stick; setting the allowlist switches the cookie to `SameSite=None` and refuses
+to combine with `COOKIE_INSECURE`, because a browser silently discards a
+`SameSite=None` cookie that is not `Secure`. What replaces Lax is not nothing
+and is worth reading in `lib/server/cors.ts`: SvelteKit refuses cross-origin
+mutations in the three content types a browser sends without a preflight, and
+every route here reads `request.json()` — so the only content type that works is
+the one that gets preflighted against the allowlist first.
+
+**`Vary: Origin` is on every `/api` response while an allowlist is set**,
+including the ones that get no `Allow-Origin`. The market routes answer
+`public, max-age=…`; a CDN holding one origin's answer and handing it to another
+is either a broken app or a leak depending on which way it falls.
+
+**Links go through `resolve()` from `$app/paths`, not string literals.** A
+project site is served from `/<repo>/`, so a bare `/map` walks out of the app.
+`page.url.pathname` carries the prefix too, which is why `TopBar`'s active-tab
+`match` and `(app)/+layout.svelte`'s transition key are resolved and sliced
+rather than compared raw.
+
+**`building` short-circuits `hooks.server.ts`.** The Pages target renders its SPA
+fallback by putting one synthetic request through the real server pipeline, in a
+build process where `NODE_ENV=production` and no credentials exist — so merely
+reading the cookie *name* resolves the accounts config, which is designed to
+refuse exactly that. A build is not a deployment.
+
 ## Recurring UI patterns
 
 **CSS owns responsive sizing.** Components don't take size props that media
@@ -404,6 +455,12 @@ watchlist on reorder, or the chart on range change. Reduced motion is read in JS
   extended-hours prices and the accumulated chatter history are Meridian Pro.
   See `## Billing` below — including why the gate is in `routes/api/` and
   nowhere else, and why a deployment with no Stripe keys gates nothing at all.
+- **A GitHub Pages deployment answers `404` on every deep link.** Pages serves
+  `404.html` for any path it has no file for, which is the only reason
+  client-side routing works there at all — the right page renders under the
+  wrong status. The build copies that fallback to `index.html` so at least the
+  site root is a 200. Not fixable from here, and one of the four reasons the
+  single-origin deployment is the better one.
 - **Google and SSO sign-in are drawn but disabled**, with a label saying so.
   Both need a registered client with a third party, which is the one thing this
   repository has never required of anyone running it. A control that looks
@@ -429,5 +486,7 @@ fetch/cache pattern the stores share.
 | Why the webhook's HMAC is the whole of its authentication | `src/lib/server/billing/signature.ts` |
 | Design intent, brand, motion, state stances | `design/README.md` |
 | Cloud Run deploy, and why each flag | `deploy/README.md` |
+| GitHub Pages, and the four things it costs | `deploy/pages/README.md` |
+| Who may read `/api/*` cross-origin, and what replaces `SameSite=Lax` | `src/lib/server/cors.ts` |
 | The four live drivers and what each catches | `scripts/README.md` |
 | Running it, and what it costs | `SETUP.md` |

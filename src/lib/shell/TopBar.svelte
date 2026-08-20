@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 	import List from 'phosphor-svelte/lib/List';
 	import Logo from '$lib/ui/Logo.svelte';
@@ -10,10 +11,20 @@
 
 	// The terminal link carries the selected symbol so switching away and back
 	// returns you to the same name.
+	//
+	// `resolve` rather than a bare path because a GitHub Pages project site is
+	// served from `/<repo>/`, and `page.url.pathname` carries that prefix. The
+	// hrefs would still work without it — the browser would just leave the app —
+	// but `match` is compared against a real pathname, so both sides have to be
+	// resolved or every tab reads as inactive. See `vite.config.ts`.
 	const nav = $derived([
-		{ label: 'Terminal', href: `/terminal/${selection.symbol}`, match: '/terminal' },
-		{ label: 'Market map', href: '/map', match: '/map' },
-		{ label: 'Screener', href: '/screener', match: '/screener' }
+		{
+			label: 'Terminal',
+			href: resolve(`/terminal/${selection.symbol}`),
+			match: resolve('/terminal')
+		},
+		{ label: 'Market map', href: resolve('/map'), match: resolve('/map') },
+		{ label: 'Screener', href: resolve('/screener'), match: resolve('/screener') }
 	]);
 
 	// `page` from `$app/state` is a rune-backed object — reading `page.url`

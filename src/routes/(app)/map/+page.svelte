@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import ViewHeader from '$lib/ui/ViewHeader.svelte';
 	import MarketMap from '$lib/map/MarketMap.svelte';
 	import HeatLegend from '$lib/map/HeatLegend.svelte';
@@ -45,7 +46,7 @@
 
 	function onopen(symbol: string) {
 		selection.select(symbol);
-		goto(`/terminal/${symbol}`);
+		goto(resolve(`/terminal/${symbol}`));
 	}
 </script>
 

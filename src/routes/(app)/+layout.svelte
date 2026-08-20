@@ -3,6 +3,7 @@
 	import { fly } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
 
 	import AppFrame from '$lib/shell/AppFrame.svelte';
 	import TopBar from '$lib/shell/TopBar.svelte';
@@ -70,7 +71,13 @@
 	// Keying the transition on the route id is what makes a *view change*
 	// animate while symbol changes inside a view do not — the design forbids
 	// animating the chart on range change or rows on sort.
-	const viewKey = $derived(page.url.pathname.split('/')[1] ?? '');
+	//
+	// Sliced past the base path first. `resolve('/')` is `/` on the single-origin
+	// build and `/<repo>/` on a GitHub Pages project site; without the slice the
+	// first segment there is the repository name on every route, so every view
+	// would share a key and the transition would never fire.
+	const root = resolve('/');
+	const viewKey = $derived(page.url.pathname.slice(root.length).split('/')[0] ?? '');
 
 	// A CSS media query can't reach a JS-driven transition, so reduced motion
 	// has to be read here. Under it the view change drops the 6px rise and the

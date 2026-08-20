@@ -46,7 +46,12 @@ export interface BillingConfig {
 	webhookSecret: string;
 	/** The recurring price Checkout subscribes people to. */
 	priceId: string;
-	/** Origin Stripe returns the browser to, with no trailing slash. */
+	/**
+	 * Where Stripe returns the browser, with no trailing slash.
+	 *
+	 * An origin plus the app's base path, which are two variables because they
+	 * are two different facts — see `siteUrlOf` and `basePathOf`.
+	 */
 	siteUrl: string;
 }
 
@@ -74,6 +79,31 @@ function siteUrlOf(raw: string): string {
 		throw new Error(`SITE_URL must be http or https, not ${parsed.protocol}`);
 	}
 	return parsed.origin;
+}
+
+/**
+ * The sub-path the app is served from, appended to the origin above.
+ *
+ * A second variable rather than a path on `SITE_URL`, because they answer
+ * different questions and only one of them tolerates being pasted wrong.
+ * `SITE_URL` is normalised down to an origin precisely so that someone handing
+ * it a page URL — `https://…/terminal?checkout=done`, copied out of a browser —
+ * cannot produce `/terminal/terminal`. A base path has no such failure mode: it
+ * is `/<repo>` or it is nothing.
+ *
+ * It exists for GitHub Pages, where a project site lives at
+ * `https://<user>.github.io/<repo>/` and a return URL that forgot the middle
+ * segment lands on GitHub's 404 rather than on the terminal. It is the same
+ * `BASE_PATH` the client build reads (see `vite.config.ts`), and the two have to
+ * agree — which is why it is one variable and not two.
+ */
+function basePathOf(raw: string): string {
+	const trimmed = raw.replace(/\/+$/, '');
+	if (!trimmed) return '';
+	if (!trimmed.startsWith('/')) {
+		throw new Error(`BASE_PATH must start with a slash and not end with one — got ${raw}`);
+	}
+	return trimmed;
 }
 
 let cached: BillingConfig | undefined;
@@ -137,7 +167,10 @@ export function billingConfig(): BillingConfig {
 		priceId,
 		// Only the driving states need somewhere to return to; `off` never builds
 		// a redirect, so it must not fail to start over a variable it cannot use.
-		siteUrl: driver === 'off' ? '' : siteUrlOf(env('SITE_URL') || 'http://localhost:5173')
+		siteUrl:
+			driver === 'off'
+				? ''
+				: siteUrlOf(env('SITE_URL') || 'http://localhost:5173') + basePathOf(env('BASE_PATH'))
 	};
 
 	return cached;

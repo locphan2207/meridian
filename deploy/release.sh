@@ -187,7 +187,17 @@ carry_env() {
 		| sed 's/.*"value":"//; s/"$//'
 }
 
-for var in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO SITE_URL; do
+# ALLOWED_ORIGINS and BASE_PATH are carried for the same reason and fail the
+# same way.
+#
+# It is what lets a GitHub Pages deployment read this API at all (see
+# `deploy/pages/README.md`). Dropping it does not break the service — every
+# route keeps answering, and a curl against it looks perfect — it breaks the
+# *browser*, which stops being allowed to read any of it. The site then loads
+# its chrome and reports a failure in all seven panels, with nothing in the
+# server log to say why. BASE_PATH is the sub-path that site is served from, and
+# dropping it sends anyone returning from Stripe to a URL one segment short.
+for var in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO SITE_URL ALLOWED_ORIGINS BASE_PATH; do
 	[ -n "$(eval "printf '%s' \"\${$var:-}\"")" ] && continue
 	printf -v "$var" '%s' "$(carry_env "$var" || true)"
 done
@@ -245,7 +255,7 @@ gcloud run deploy "$SERVICE" \
 	--no-cpu-throttling \
 	--cpu-boost \
 	--timeout=60s \
-	--set-env-vars="^:^NODE_ENV=production:PROTOCOL_HEADER=x-forwarded-proto:ADDRESS_HEADER=x-forwarded-for:BODY_SIZE_LIMIT=1M:GOOGLE_CLOUD_PROJECT=${PROJECT_ID}:IDENTITY_PLATFORM_API_KEY=${IDENTITY_PLATFORM_API_KEY:-}:INGEST_TOKEN=${INGEST_TOKEN:-}:STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}:STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}:STRIPE_PRICE_PRO=${STRIPE_PRICE_PRO:-}:SITE_URL=${SITE_URL:-}" \
+	--set-env-vars="^:^NODE_ENV=production:PROTOCOL_HEADER=x-forwarded-proto:ADDRESS_HEADER=x-forwarded-for:BODY_SIZE_LIMIT=1M:GOOGLE_CLOUD_PROJECT=${PROJECT_ID}:IDENTITY_PLATFORM_API_KEY=${IDENTITY_PLATFORM_API_KEY:-}:INGEST_TOKEN=${INGEST_TOKEN:-}:STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}:STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}:STRIPE_PRICE_PRO=${STRIPE_PRICE_PRO:-}:SITE_URL=${SITE_URL:-}:ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}:BASE_PATH=${BASE_PATH:-}" \
 	"${TRAFFIC_ARGS[@]}"
 
 URL="$(service_url)"

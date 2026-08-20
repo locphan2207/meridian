@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 
 	import { type SearchResult } from '$lib/domain/search';
@@ -77,20 +78,20 @@
 				openSymbol(action.symbol);
 				break;
 			case 'map':
-				goto('/map');
+				goto(resolve('/map'));
 				break;
 			case 'screener':
-				goto('/screener');
+				goto(resolve('/screener'));
 				break;
 			case 'movers':
 				screener.move = 'Big';
 				screener.sort = 'pct';
 				screener.dir = -1;
-				goto('/screener');
+				goto(resolve('/screener'));
 				break;
 			case 'sector':
 				screener.sector = action.sector;
-				goto('/screener');
+				goto(resolve('/screener'));
 				break;
 			case 'option':
 				terminal.selectTab('chain');
@@ -119,7 +120,7 @@
 		// Every listed symbol opens. This was gated on the thirteen-name fixture,
 		// so picking a real result could silently leave the previous symbol up.
 		selection.select(symbol);
-		goto(`/terminal/${selection.symbol}`);
+		goto(resolve(`/terminal/${selection.symbol}`));
 	}
 
 	// Keeping the cursor visible is DOM state, not app state — the one thing

@@ -65,9 +65,16 @@ PROJECT_ID=meridian-staging ./deploy/release.sh
 | `release.sh` | Build the current commit, deploy it, verify it. |
 | `warm.sh` | Two scheduler jobs against `/api/overview` and `/api/universe`. |
 | `collect.sh` | The hourly chatter collection, and the token it authenticates with. |
+| `pages/README.md` | The other deployment shape: the pages on GitHub Pages, this API behind them, and the four things that costs. |
 
 The root `Dockerfile`, `.dockerignore` and `cloudbuild.yaml` are the other half:
 the image, what stays out of it, and the push-to-main pipeline.
+
+This directory deploys **one origin serving both halves** — the pages and
+`src/routes/api/` — which is what the app assumes everywhere else. The one
+alternative is [`pages/README.md`](pages/README.md): the SPA on GitHub Pages with
+this API behind it, which works and costs four things, none of them recoverable
+from the build.
 
 ## The collection, and why it is not a warmer
 
@@ -195,6 +202,12 @@ Each of these fails quietly rather than loudly.
   The symptom of getting this wrong is quiet in exactly the way this section is
   about: the site keeps working, the panel keeps rendering, and the chatter
   series simply stops growing while every scheduled run answers 401.
+- **`ALLOWED_ORIGINS` and `BASE_PATH` have the same problem.** They exist only
+  for a GitHub Pages deployment (see [`pages/README.md`](pages/README.md)) and
+  `--set-env-vars` would drop them too. `release.sh` carries them forward off
+  the running service. Dropping `ALLOWED_ORIGINS` does not break the service at
+  all — every route keeps answering and a `curl` looks perfect — it breaks the
+  *browser*, which stops being permitted to read any of it.
 - **The Stripe variables have the same problem and a worse consequence.**
   `--set-env-vars` would drop `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
   `STRIPE_PRICE_PRO` and `SITE_URL` too, and the billing layer's default with

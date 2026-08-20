@@ -1,11 +1,15 @@
 /**
  * The browser's half of the account routes.
  *
- * One function per route, each a single `fetch` against this origin. Cookies
- * ride along because they are same-origin — there is no `credentials:
- * 'include'` here and there does not need to be, which is one of the quieter
- * benefits of the accounts living in this app rather than in a second service
- * on another port.
+ * One function per route, each a single `fetch` against whichever origin serves
+ * the API. Usually that is this one, and cookies ride along under the default
+ * policy — one of the quieter benefits of the accounts living in this app
+ * rather than in a second service on another port.
+ *
+ * A GitHub Pages build is the exception, because Pages runs no server: there
+ * the API is a second origin, the cookie is cross-site, and it has to be asked
+ * for explicitly. `apiUrl` and `apiInit` in `origin.ts` hold both halves of
+ * that, so every function below is unchanged either way.
  *
  * ## Failures are values, not exceptions
  *
@@ -21,6 +25,7 @@
  */
 
 import { API, isApiError, type ApiAccount, type ApiError, type ApiList } from './api';
+import { apiInit, apiUrl } from './origin';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -34,7 +39,7 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
 async function call<T>(url: string, init: RequestInit = {}): Promise<T | ApiError> {
 	let response: Response;
 	try {
-		response = await fetch(url, init);
+		response = await fetch(apiUrl(url), apiInit(init));
 	} catch {
 		return { error: 'Could not reach the server — check your connection', code: 'offline' };
 	}

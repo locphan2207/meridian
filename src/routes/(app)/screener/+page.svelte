@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import ViewHeader from '$lib/ui/ViewHeader.svelte';
 	import FilterBar from '$lib/screener/FilterBar.svelte';
 	import ScreenerTable from '$lib/screener/ScreenerTable.svelte';
@@ -42,7 +43,7 @@
 	// the terminal.
 	function onopen(symbol: string) {
 		selection.select(symbol);
-		goto(`/terminal/${symbol}`);
+		goto(resolve(`/terminal/${symbol}`));
 	}
 </script>
 

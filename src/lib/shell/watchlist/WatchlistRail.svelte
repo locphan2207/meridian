@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import { live, quoteOf, quotesOf } from '$lib/state/live.svelte';
@@ -23,14 +24,14 @@
 		watchlist.has(selection.symbol) ? undefined : quoteOf(selection.symbol)
 	);
 
-	const onTerminal = $derived(page.url.pathname.startsWith('/terminal'));
+	const onTerminal = $derived(page.url.pathname.startsWith(resolve('/terminal')));
 
 	function onselect(symbol: string) {
 		selection.select(symbol);
 		// Picking from the rail doesn't switch views (that's the top nav's job),
 		// but on the terminal the URL has to follow the selection.
 		if (onTerminal) {
-			goto(`/terminal/${symbol}`, { replaceState: true, noScroll: true, keepFocus: true });
+			goto(resolve(`/terminal/${symbol}`), { replaceState: true, noScroll: true, keepFocus: true });
 		}
 	}
 

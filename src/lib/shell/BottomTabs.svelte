@@ -1,14 +1,22 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
 	import { selection } from '$lib/state/selection.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 
 	const pathname = $derived(page.url.pathname);
 
+	// Resolved against the base path, for the reason spelled out in `TopBar`:
+	// `match` is compared against `page.url.pathname`, which carries the prefix a
+	// GitHub Pages project site is served from.
 	const items = $derived([
-		{ label: 'Terminal', href: `/terminal/${selection.symbol}`, match: '/terminal' },
-		{ label: 'Map', href: '/map', match: '/map' },
-		{ label: 'Screener', href: '/screener', match: '/screener' }
+		{
+			label: 'Terminal',
+			href: resolve(`/terminal/${selection.symbol}`),
+			match: resolve('/terminal')
+		},
+		{ label: 'Map', href: resolve('/map'), match: resolve('/map') },
+		{ label: 'Screener', href: resolve('/screener'), match: resolve('/screener') }
 	]);
 </script>
 

@@ -26,6 +26,7 @@ const VARS = [
 	'STRIPE_WEBHOOK_SECRET',
 	'STRIPE_PRICE_PRO',
 	'SITE_URL',
+	'BASE_PATH',
 	'NODE_ENV'
 ] as const;
 
@@ -75,6 +76,31 @@ describe('driver selection', () => {
 		configureStripe();
 		process.env.SITE_URL = 'https://meridian.example.com/terminal?x=1';
 		expect(billingConfig().siteUrl).toBe('https://meridian.example.com');
+	});
+
+	/*
+	 * The sub-path a GitHub Pages project site is served from. Kept apart from
+	 * SITE_URL so that a pasted page URL still normalises away — the case above —
+	 * while a deployment at /<repo> can still be returned to.
+	 */
+	it('appends the base path, so a project site is returned to its own sub-path', () => {
+		configureStripe();
+		process.env.SITE_URL = 'https://someone.github.io';
+		process.env.BASE_PATH = '/meridian';
+		expect(billingConfig().siteUrl).toBe('https://someone.github.io/meridian');
+	});
+
+	it('tolerates a trailing slash on the base path', () => {
+		configureStripe();
+		process.env.SITE_URL = 'https://someone.github.io';
+		process.env.BASE_PATH = '/meridian/';
+		expect(billingConfig().siteUrl).toBe('https://someone.github.io/meridian');
+	});
+
+	it('refuses a base path that is not a path', () => {
+		configureStripe();
+		process.env.BASE_PATH = 'meridian';
+		expect(() => billingConfig()).toThrow(/BASE_PATH/);
 	});
 
 	/* `off` never builds a redirect, so it must not fail to start over one. */

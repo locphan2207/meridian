@@ -44,6 +44,7 @@ import {
 	type BarRange
 } from './api';
 import { finnhub } from './finnhub';
+import { apiInit, apiUrl } from './origin';
 import type { Headline, MarketDataProvider, Snapshot, SymbolMatch } from './provider';
 import { streamingConfigured } from './transport';
 
@@ -58,9 +59,14 @@ import { streamingConfigured } from './transport';
  * **Aborts are not failures.** Search supersedes its own request on every
  * keystroke. If those surfaced as errors the footer would flicker red while
  * someone types, so an abort rethrows as-is and callers check for it.
+ *
+ * `apiUrl` and `apiInit` are the one place a split deployment shows up here.
+ * On the ordinary single-origin build they are `path` and `{ signal }`
+ * unchanged; on a GitHub Pages build they address the API's own origin and opt
+ * into sending the session cookie to it. See `origin.ts`.
  */
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
-	const response = await fetch(path, { signal });
+	const response = await fetch(apiUrl(path), apiInit({ signal }));
 
 	if (!response.ok) {
 		// A 404 is "no such symbol", which several callers turn into `null`

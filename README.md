@@ -38,6 +38,7 @@ npm run check       # svelte-check
 npm run test        # unit tests over src/lib/domain/
 npm run check:api   # put every route and upstream on the wire
 npm run build       # node server + client bundle
+npm run build:pages # static client alone, for GitHub Pages — needs VITE_API_ORIGIN
 ```
 
 `test` covers the pure layer — the seven checks, The read, the statistics, the
@@ -49,11 +50,19 @@ module, which is what catches a circular import or an init-time throw.
 
 To run it somewhere other people can open, use a Codespace:
 `.devcontainer/` installs, starts the dev server and forwards port 5173 with
-public visibility, which is a working URL and no configuration. GitHub Pages
-cannot host this app — the reason is the section above — and the caveats of a
+public visibility, which is a working URL and no configuration. The caveats of a
 port with no sign-in in front of it are in
 [.devcontainer/README.md](.devcontainer/README.md). For something durable,
 [deploy/](deploy/README.md) puts it on Cloud Run.
+
+**GitHub Pages can host the pages and not the API**, for the reason in the
+section above: Pages serves files and runs nothing, and every figure on screen
+arrives through `src/routes/api/`. So it is half a deployment, and the other half
+has to be running somewhere first — `npm run build:pages` produces the static
+client, `.github/workflows/pages.yml` publishes it, and
+[deploy/pages/](deploy/pages/README.md) is the procedure and the four things it
+costs. Where being on `github.io` is not the point, the single-origin deployment
+is the better one.
 
 No configuration for the market data. Accounts are the exception: with
 `IDENTITY_PLATFORM_API_KEY` and `GOOGLE_CLOUD_PROJECT` set they use Identity
@@ -84,6 +93,8 @@ Advanced Chart widget; every other visualisation is hand-rolled SVG.
 | `src/lib/state/` | Shared runes state, one module per concern. |
 | `src/lib/domain/` | Pure TypeScript — the seven checks, The read, option reshaping, indicators, statistics, search, formatting. Unit-testable on its own. |
 | `src/lib/shell/`, `terminal/`, `map/`, `screener/`, `ui/` | Components. |
+| `deploy/` | Cloud Run: the single-origin deployment. `deploy/pages/` is the GitHub Pages half-deployment and what it costs. |
+| `.github/workflows/` | The Pages build-and-publish workflow. |
 
 `CLAUDE.md` carries the architecture in full — the dependency direction both
 halves keep, the state conventions, and the rules every layer holds to. Per-module
@@ -210,6 +221,14 @@ mark that can never be set still makes a claim by existing.
   checkout page. Set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and
   `STRIPE_PRICE_PRO` to turn the paid tier on. See
   [CLAUDE.md](CLAUDE.md#billing).
+- **A GitHub Pages deployment is half an app, and deep links answer `404`.**
+  Pages serves files and runs nothing, so the SPA goes there and
+  `src/routes/api/` has to be deployed somewhere else — two origins, a
+  cross-site session cookie, and a `404` status on every path Pages has no file
+  for, which is the fallback that makes client-side routing work at all. All
+  four costs and the procedure are in
+  [deploy/pages/README.md](deploy/pages/README.md). Single-origin is the better
+  deployment where the hostname is not the point.
 - **There is still no brokerage connection**, which is the half of the account
   screen's disclosure that stays true.
 - **TradingView attribution is missing.** Their embed terms ask for a

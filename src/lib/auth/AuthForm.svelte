@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Check from 'phosphor-svelte/lib/Check';
+	import { resolve } from '$app/paths';
 	import Field from '$lib/ui/Field.svelte';
 	import { auth } from '$lib/state/auth.svelte';
 
@@ -123,9 +124,9 @@
 
 	<p class="switch">
 		{#if isSignup}
-			Already have an account? <a href="/signin">Sign in</a>
+			Already have an account? <a href={resolve('/signin')}>Sign in</a>
 		{:else}
-			New to Meridian? <a href="/signup">Create one</a>
+			New to Meridian? <a href={resolve('/signup')}>Create one</a>
 		{/if}
 	</p>
 </form>

@@ -12,6 +12,7 @@
  */
 
 import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
 import { isApiError } from '$lib/data/api';
 import * as account from '$lib/data/account';
 import { passwordMeetsRule } from '$lib/domain/account';
@@ -97,7 +98,7 @@ class AuthState {
 			// The password does not stay in memory a moment longer than the
 			// request that needed it.
 			this.password = '';
-			await goto('/terminal');
+			await goto(resolve('/terminal'));
 		} finally {
 			this.pending = false;
 		}
