@@ -209,127 +209,131 @@
 			</div>
 		</header>
 
-		<div class="controls">
-			<span class="label">
-				Reaction history{summary.quarters ? ` · last ${countWord(summary.quarters)} quarters` : ''}
-			</span>
-			<span class="sub">Newest first</span>
-			<div class="spacer"></div>
-			<div class="segmented">
-				<button
-					class="segment"
-					class:on={terminal.earningsView === 'table'}
-					aria-pressed={terminal.earningsView === 'table'}
-					onclick={() => (terminal.earningsView = 'table')}>Table</button
-				>
-				<button
-					class="segment"
-					class:on={terminal.earningsView === 'bars'}
-					aria-pressed={terminal.earningsView === 'bars'}
-					onclick={() => (terminal.earningsView = 'bars')}>Bars</button
-				>
+		<!-- The controls and the views are gated on there being prints at all: the
+		     read above already says a name has never reported, and repeating it
+		     under a Table/Bars toggle that switches between two empty panels says
+		     it twice and offers a choice about nothing. -->
+		{#if pending || !empty}
+			<div class="controls">
+				<span class="label">
+					Reaction history{summary.quarters ? ` · last ${countWord(summary.quarters)} quarters` : ''}
+				</span>
+				<span class="sub">Newest first</span>
+				<div class="spacer"></div>
+				<div class="segmented">
+					<button
+						class="segment"
+						class:on={terminal.earningsView === 'table'}
+						aria-pressed={terminal.earningsView === 'table'}
+						onclick={() => (terminal.earningsView = 'table')}>Table</button
+					>
+					<button
+						class="segment"
+						class:on={terminal.earningsView === 'bars'}
+						aria-pressed={terminal.earningsView === 'bars'}
+						onclick={() => (terminal.earningsView = 'bars')}>Bars</button
+					>
+				</div>
 			</div>
-		</div>
 
-		{#if pending}
-			<div class="loading">
-				{#each Array(4) as _, i (i)}
-					<Skeleton width="100%" height="34px" />
-				{/each}
-			</div>
-		{:else if empty}
-			<p class="empty">{symbol} has no reported quarters on file.</p>
-		{:else if terminal.earningsView === 'table'}
-			<div class="table">
-				<div class="row head-row">
-					<span class="c-quarter">Quarter</span>
-					<span class="c-eps">EPS est / act</span>
-					<span class="c-rev">Revenue est / act</span>
-					<span class="c-result">Result</span>
-					<span class="c-guide">Guidance</span>
-					{#each WINDOWS as w (w.key)}
-						<span class="c-move" class:c-gap={w.key === 'gap'}>{w.label}</span>
+			{#if pending}
+				<div class="loading">
+					{#each Array(4) as _, i (i)}
+						<Skeleton width="100%" height="34px" />
 					{/each}
 				</div>
+			{:else if terminal.earningsView === 'table'}
+				<div class="table">
+					<div class="row head-row">
+						<span class="c-quarter">Quarter</span>
+						<span class="c-eps">EPS est / act</span>
+						<span class="c-rev">Revenue est / act</span>
+						<span class="c-result">Result</span>
+						<span class="c-guide">Guidance</span>
+						{#each WINDOWS as w (w.key)}
+							<span class="c-move" class:c-gap={w.key === 'gap'}>{w.label}</span>
+						{/each}
+					</div>
 
-				<!-- Keyed on the reported date: it is unique per row and always
-				     present, where the fiscal period is neither. -->
-				{#each summary.rows as row (row.reported)}
-					{@render tableRow(row)}
-				{/each}
-
-				<div class="row median-row">
-					<span class="c-quarter median-label">Median · {summary.quarters}Q</span>
-					<span class="c-eps dim">{medianSurprise(summary.median.epsSurprise)}</span>
-					<span class="c-rev dim">{medianSurprise(summary.median.revenueSurprise)}</span>
-					<span class="c-result"></span>
-					<span class="c-guide"></span>
-					{#each WINDOWS as w (w.key)}
-						<span
-							class="c-move {tone(summary.median.reaction[w.key])}"
-							class:c-gap={w.key === 'gap'}
-						>
-							{pctOr(summary.median.reaction[w.key], 2)}
-						</span>
-					{/each}
-				</div>
-			</div>
-		{:else}
-			<div class="bars">
-				<div class="legend">
-					<span>
-						Move vs. the largest shown (±{scale.toFixed(1)}%) · positive above the line, negative
-						below
-					</span>
-					<span class="spacer"></span>
-					<span class="key"><span class="swatch up"></span>Up</span>
-					<span class="key"><span class="swatch down"></span>Down</span>
-				</div>
-
-				<div class="cards">
+					<!-- Keyed on the reported date: it is unique per row and always
+					     present, where the fiscal period is neither. -->
 					{#each summary.rows as row (row.reported)}
-						<div class="card">
-							<div class="card-head">
-								<span class="period">{row.period || monthDay(row.reported)}</span>
-								<span class="pill {verdictTone(row.verdict)}">{row.verdict}</span>
-							</div>
-
-							<div class="columns">
-								{#each WINDOWS as w (w.key)}
-									{@const value = row.reaction[w.key]}
-									<div class="column" title="{w.label} {pctOr(value, 2)}">
-										<div class="half top">
-											{#if value !== undefined && value > 0}
-												<span class="bar-value up">{signedOr(value, 1)}</span>
-												<span
-													class="bar up"
-													style:height="{Math.max(2, (value / scale) * BAR_H)}px"
-												></span>
-											{/if}
-										</div>
-										<div class="axis"></div>
-										<div class="half bottom">
-											{#if value !== undefined && value < 0}
-												<span
-													class="bar down"
-													style:height="{Math.max(2, (Math.abs(value) / scale) * BAR_H)}px"
-												></span>
-												<span class="bar-value down">{signedOr(value, 1)}</span>
-											{/if}
-										</div>
-									</div>
-								{/each}
-							</div>
-
-							<div class="axis-labels">
-								{#each WINDOWS as w (w.key)}
-									<span>{w.label}</span>
-								{/each}
-							</div>
-						</div>
+						{@render tableRow(row)}
 					{/each}
+
+					<div class="row median-row">
+						<span class="c-quarter median-label">Median · {summary.quarters}Q</span>
+						<span class="c-eps dim">{medianSurprise(summary.median.epsSurprise)}</span>
+						<span class="c-rev dim">{medianSurprise(summary.median.revenueSurprise)}</span>
+						<span class="c-result"></span>
+						<span class="c-guide"></span>
+						{#each WINDOWS as w (w.key)}
+							<span
+								class="c-move {tone(summary.median.reaction[w.key])}"
+								class:c-gap={w.key === 'gap'}
+							>
+								{pctOr(summary.median.reaction[w.key], 2)}
+							</span>
+						{/each}
+					</div>
 				</div>
-			</div>
+			{:else}
+				<div class="bars">
+					<div class="legend">
+						<span>
+							Move vs. the largest shown (±{scale.toFixed(1)}%) · positive above the line, negative
+							below
+						</span>
+						<span class="spacer"></span>
+						<span class="key"><span class="swatch up"></span>Up</span>
+						<span class="key"><span class="swatch down"></span>Down</span>
+					</div>
+
+					<div class="cards">
+						{#each summary.rows as row (row.reported)}
+							<div class="card">
+								<div class="card-head">
+									<span class="period">{row.period || monthDay(row.reported)}</span>
+									<span class="pill {verdictTone(row.verdict)}">{row.verdict}</span>
+								</div>
+
+								<div class="columns">
+									{#each WINDOWS as w (w.key)}
+										{@const value = row.reaction[w.key]}
+										<div class="column" title="{w.label} {pctOr(value, 2)}">
+											<div class="half top">
+												{#if value !== undefined && value > 0}
+													<span class="bar-value up">{signedOr(value, 1)}</span>
+													<span
+														class="bar up"
+														style:height="{Math.max(2, (value / scale) * BAR_H)}px"
+													></span>
+												{/if}
+											</div>
+											<div class="axis"></div>
+											<div class="half bottom">
+												{#if value !== undefined && value < 0}
+													<span
+														class="bar down"
+														style:height="{Math.max(2, (Math.abs(value) / scale) * BAR_H)}px"
+													></span>
+													<span class="bar-value down">{signedOr(value, 1)}</span>
+												{/if}
+											</div>
+										</div>
+									{/each}
+								</div>
+
+								<div class="axis-labels">
+									{#each WINDOWS as w (w.key)}
+										<span>{w.label}</span>
+									{/each}
+								</div>
+							</div>
+						{/each}
+					</div>
+				</div>
+			{/if}
 		{/if}
 	</div>
 {/if}
@@ -895,13 +899,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
-	}
-
-	.empty {
-		margin: 0;
-		padding: 18px 16px;
-		font-size: var(--text-ui);
-		color: var(--ink-tertiary);
 	}
 
 	/* Below 1100 the drawer is too narrow for three header columns side by side;
