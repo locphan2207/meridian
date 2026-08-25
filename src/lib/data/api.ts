@@ -322,6 +322,69 @@ export interface ApiCompany {
 	at: number;
 }
 
+/* ---- Reported earnings -------------------------------------------------- */
+
+/**
+ * One quarter that has already been reported.
+ *
+ * `reported` is the field the whole panel turns on. Every other figure here is
+ * an accounting number, but this one is a *date on the tape*, and it is what
+ * lets the client line the print up against the daily bars and measure the four
+ * moves around it. A row without one would be a row whose reaction cannot be
+ * computed, so the server drops it rather than sending it.
+ *
+ * Three fields are optional in the strong sense this repository means: no
+ * keyless upstream publishes them at all, so they are always absent today
+ * rather than absent for this symbol. They are on the contract because the
+ * columns that would show them are on screen, and a reader of this file should
+ * be able to see why those columns are permanently em dashes:
+ *
+ * - `revenueEstimate` — Nasdaq's analyst endpoints forecast EPS only.
+ * - `guidance` — nothing free carries it in any form.
+ * - `hour` — the calendar knows `bmo`/`amc` for a *scheduled* report and
+ *   answers `time-not-supplied` for every past one.
+ *
+ * If a source for any of them ever appears, the field is already here and the
+ * column already draws it.
+ */
+export interface ApiEarningsPrint {
+	/** The fiscal quarter reported, as the upstream words it — e.g. `Jul 2026`. */
+	period: string;
+	/** The session the print landed on, `YYYY-MM-DD`. */
+	reported: string;
+	/** `bmo`, `amc`, or absent. Always absent for a reported quarter — see above. */
+	hour?: string;
+	epsEstimate?: number;
+	epsActual?: number;
+	/** Whole units of the listing's currency, never millions and never a string. */
+	revenueEstimate?: number;
+	revenueActual?: number;
+	/** The company's own outlook, in its own words. See above. */
+	guidance?: string;
+}
+
+/**
+ * The reported quarters behind the drawer's Earnings tab, newest first.
+ *
+ * **Four is the number, and the panel says four.** Nasdaq answers with exactly
+ * four quarters for every symbol, and no parameter raises it. The design this
+ * was drawn from asks for eight, and the honest response is the one the social
+ * panel already makes for its own short window: report the span actually
+ * sampled rather than draw eight slots and dash half of them. `quarters` is on
+ * the wire so the client labels what it got — "last four quarters", "Median ·
+ * 4Q" — instead of asserting a number this upstream cannot support.
+ *
+ * An empty list is an ordinary answer, not a failure: a listing that has never
+ * reported has no quarters, and a fund never will.
+ */
+export interface ApiEarningsHistory {
+	symbol: string;
+	prints: ApiEarningsPrint[];
+	/** How many quarters came back. The panel labels itself from this. */
+	quarters: number;
+	at: number;
+}
+
 /* ---- The option chain --------------------------------------------------- */
 
 /**
@@ -713,7 +776,14 @@ export interface ApiSymbolSocial {
  * ------------------------------------------------------------------------ */
 
 /** Which drawer tab is open. Part of the contract because prefs store it. */
-export const DRAWER_TABS = ['overview', 'signals', 'sentiment', 'chain', 'news'] as const;
+export const DRAWER_TABS = [
+	'overview',
+	'signals',
+	'sentiment',
+	'earnings',
+	'chain',
+	'news'
+] as const;
 export type DrawerTab = (typeof DRAWER_TABS)[number];
 
 /** Which workspace a sign-in lands on. */
@@ -921,6 +991,7 @@ export const API = {
 	snapshots: (symbols: string[]) => `/api/snapshots?symbols=${encodeURIComponent(list(symbols))}`,
 	extended: (symbol: string) => `/api/extended/${encodeURIComponent(symbol.toUpperCase())}`,
 	company: (symbol: string) => `/api/company/${encodeURIComponent(symbol.toUpperCase())}`,
+	earnings: (symbol: string) => `/api/earnings/${encodeURIComponent(symbol.toUpperCase())}`,
 	bars: (symbol: string, range: BarRange) =>
 		`/api/bars/${encodeURIComponent(symbol.toUpperCase())}?range=${range}`,
 	chain: (symbol: string, expiry?: string) =>

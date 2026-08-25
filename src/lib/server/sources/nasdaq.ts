@@ -1042,3 +1042,165 @@ export async function earningsOn(date: string): Promise<CalendarEntry[]> {
 			});
 	});
 }
+
+/* ---- Reported earnings history ------------------------------------------ */
+
+interface SurpriseBody {
+	earningsSurpriseTable?: {
+		rows?: {
+			fiscalQtrEnd?: string;
+			dateReported?: string;
+			eps?: number | string;
+			consensusForecast?: number | string;
+		}[];
+	};
+}
+
+interface FinancialsBody {
+	incomeStatementTable?: {
+		headers?: Record<string, string>;
+		rows?: ({ value1?: string } & Record<string, string | undefined>)[];
+	};
+}
+
+/** One quarter that has already been reported. */
+export interface ReportedQuarter {
+	/** Fiscal quarter end, worded as Nasdaq words it — e.g. `Jul 2026`. */
+	fiscalQuarterEnd: string;
+	/** The session the print landed on, `YYYY-MM-DD`. */
+	reported: string;
+	epsEstimate?: number;
+	epsActual?: number;
+	/** Total revenue for the quarter, in whole units of the listing's currency. */
+	revenueActual?: number;
+}
+
+const MONTH_KEYS = [
+	'jan',
+	'feb',
+	'mar',
+	'apr',
+	'may',
+	'jun',
+	'jul',
+	'aug',
+	'sep',
+	'oct',
+	'nov',
+	'dec'
+];
+
+/**
+ * `Jul 2026` and `7/31/2026` both become `2026-07`.
+ *
+ * The two endpoints below word the same fiscal quarter differently — the
+ * surprise table names the month, the income statement gives the closing date —
+ * so the join between them has to be on the month itself. The day is dropped
+ * deliberately: a quarter closing `6/27/2026` and one labelled `Jun 2026` are
+ * the same quarter, and Apple's fiscal calendar never lands on a month end.
+ */
+function fiscalKey(value: unknown): string | undefined {
+	if (typeof value !== 'string') return undefined;
+	const text = value.trim();
+
+	const named = text.match(/^([A-Za-z]{3})[a-z]*[\s/-]+(\d{4})$/);
+	if (named) {
+		const month = MONTH_KEYS.indexOf(named[1].toLowerCase());
+		return month < 0 ? undefined : `${named[2]}-${String(month + 1).padStart(2, '0')}`;
+	}
+
+	const slashed = text.match(/^(\d{1,2})\/\d{1,2}\/(\d{4})$/);
+	if (slashed) return `${slashed[2]}-${slashed[1].padStart(2, '0')}`;
+
+	return undefined;
+}
+
+/** Nasdaq denominates the income statement in thousands. */
+const THOUSANDS = 1000;
+
+/**
+ * The quarters already reported, newest first.
+ *
+ * Two reads joined on the fiscal quarter. `earnings-surprise` carries the EPS
+ * consensus, what was actually printed, and — the field nothing else here has —
+ * the *date it was reported on*, which is what lets the client line a print up
+ * against the daily bars and measure how the tape took it. `financials` carries
+ * the revenue that was printed.
+ *
+ * **Four quarters is the ceiling, and it is not a parameter.** Nasdaq answers
+ * with four rows for every symbol tried, and `limit`, `range` and `assetclass`
+ * change nothing. A year of history is what this upstream has, so a year is
+ * what the panel may claim — see `ApiEarningsHistory` on why it says so on
+ * screen rather than drawing eight slots and dashing half of them.
+ *
+ * Three fields the design asks for are absent here because no keyless upstream
+ * publishes them, and absent is what they stay:
+ *
+ * - **The revenue consensus.** Nasdaq's analyst endpoints forecast EPS only, so
+ *   revenue has an actual and no estimate to beat. `/company/{sym}/revenue`
+ *   looks like the missing half and is not: it answers with fiscal years 2003
+ *   to 2005 regardless of symbol.
+ * - **Guidance.** Nothing free carries it in any form.
+ * - **The hour.** The calendar knows `bmo`/`amc` for *scheduled* reports, but
+ *   answers `time-not-supplied` for every past date, so a reported quarter has
+ *   no session half to report. Reusing the next report's hour would be
+ *   inventing the field, so historical rows simply have none.
+ */
+export async function earningsHistory(symbol: string): Promise<ReportedQuarter[]> {
+	return cached(`nasdaq:earnings-history:${symbol}`, { ttl: STATIC_TTL_MS }, async () => {
+		const [surpriseRes, financialsRes] = await Promise.allSettled([
+			get<SurpriseBody>(`/company/${encodeURIComponent(symbol)}/earnings-surprise`, 'surprise'),
+			get<FinancialsBody>(
+				`/company/${encodeURIComponent(symbol)}/financials?frequency=2`,
+				'financials'
+			)
+		]);
+
+		const value = <T>(r: PromiseSettledResult<T | null>): T | undefined =>
+			r.status === 'fulfilled' && r.value ? r.value : undefined;
+
+		/*
+		 * Revenue by fiscal quarter.
+		 *
+		 * The income statement is a spreadsheet rather than a record: the headers
+		 * carry the quarter-end dates under `value2`…`value5` and every row
+		 * carries its figures under those same keys. So the two are zipped by
+		 * key, not by position — a statement that dropped a column would
+		 * otherwise shift every revenue figure onto the wrong quarter.
+		 */
+		const statement = value(financialsRes)?.incomeStatementTable;
+		const revenueRow = (statement?.rows ?? []).find((r) =>
+			/^total revenue$/i.test(r.value1?.trim() ?? '')
+		);
+
+		const revenue = new Map<string, number>();
+		for (const [column, header] of Object.entries(statement?.headers ?? {})) {
+			if (column === 'value1') continue;
+			const key = fiscalKey(header);
+			const amount = money(revenueRow?.[column]);
+			if (key && amount !== undefined) revenue.set(key, amount * THOUSANDS);
+		}
+
+		const rows = value(surpriseRes)?.earningsSurpriseTable?.rows ?? [];
+
+		return rows
+			.map((r): ReportedQuarter | undefined => {
+				// The reported date is the whole point of this read, so a row
+				// without one is dropped rather than carried with a gap where the
+				// anchor should be.
+				const reported = isoDate(r.dateReported);
+				if (!reported) return undefined;
+
+				const key = fiscalKey(r.fiscalQtrEnd);
+				return {
+					fiscalQuarterEnd: (r.fiscalQtrEnd ?? '').trim(),
+					reported,
+					epsEstimate: money(r.consensusForecast),
+					epsActual: money(r.eps),
+					revenueActual: key ? revenue.get(key) : undefined
+				};
+			})
+			.filter((r): r is ReportedQuarter => r !== undefined)
+			.sort((a, b) => b.reported.localeCompare(a.reported));
+	});
+}

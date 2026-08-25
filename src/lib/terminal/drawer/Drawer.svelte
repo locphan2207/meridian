@@ -3,6 +3,7 @@
 	import OverviewTab from './OverviewTab.svelte';
 	import SignalsTab from './SignalsTab.svelte';
 	import SentimentTab from './SentimentTab.svelte';
+	import EarningsTab from './EarningsTab.svelte';
 	import NewsTab from './NewsTab.svelte';
 	import OptionChainTab from './chain/OptionChainTab.svelte';
 	import type { SymbolView } from '$lib/data/view';
@@ -137,6 +138,12 @@
 				tapePending={!tape.settled}
 				socialPending={!social.settled(symbol)}
 			/>
+		{:else if terminal.tab === 'earnings'}
+			<!-- Reads its own two stores rather than taking them as props, the way
+			     the chain tab does: only this tab wants the reported quarters, and
+			     threading them through here would put a fetch the other five tabs
+			     never use on every drawer render. -->
+			<EarningsTab {symbol} {record} />
 		{:else if terminal.tab === 'chain'}
 			<OptionChainTab {symbol} {view} />
 		{:else}

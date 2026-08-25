@@ -1,0 +1,942 @@
+<script lang="ts">
+	import {
+		countWord,
+		daysUntil,
+		summarise,
+		type EarningsRow,
+		type EarningsVerdict,
+		type Reaction
+	} from '$lib/domain/earnings';
+	import { cap, monthDay, monthDayYear, NONE, numOr, pctOr, signedOr } from '$lib/domain/format';
+	import { bars } from '$lib/state/bars.svelte';
+	import type { CompanyRecord } from '$lib/state/company.svelte';
+	import { earningsHistory } from '$lib/state/earningsHistory.svelte';
+	import { terminal } from '$lib/state/terminal.svelte';
+	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
+	import Skeleton from '$lib/ui/Skeleton.svelte';
+
+	interface Props {
+		symbol: string;
+		record: CompanyRecord;
+	}
+
+	let { symbol, record }: Props = $props();
+
+	const history = $derived(earningsHistory.get(symbol));
+	const next = $derived(record.company?.earnings);
+
+	/*
+	 * One computation, several consumers — the pattern `SignalsTab` keeps.
+	 *
+	 * The table, the bar cards, the three tiles and the sentence are all
+	 * reductions of this one result, so none of them can disagree with another
+	 * about how many prints beat or which way the tape took them. Computing it
+	 * per section would be four chances for the header to claim five beats over
+	 * a table showing four.
+	 *
+	 * The reaction half is measured against the *daily* series, not the toolbar's
+	 * range, for the reason `bars.daily()` exists: these windows are counted in
+	 * sessions, and computing them over five-minute candles would put day labels
+	 * on numbers that mean minutes.
+	 *
+	 * `hour` is the company's standing reporting slot, and it decides which
+	 * session each reaction begins on. No upstream publishes the slot a *past*
+	 * print used — see `domain/earnings.ts` — so the panel discloses it in the
+	 * caption rather than letting the alignment pass as a measured fact.
+	 */
+	const summary = $derived(
+		summarise(symbol, history?.prints ?? [], bars.daily(symbol) ?? [], next?.hour)
+	);
+
+	const pending = $derived(earningsHistory.pending(symbol) && !history);
+	const empty = $derived(earningsHistory.settled(symbol) && summary.quarters === 0);
+	const failed = $derived(!history && !!earningsHistory.error);
+
+	/** Days to the next report. Absent once it is past, or with none scheduled. */
+	const away = $derived(next?.date ? daysUntil(next.date) : undefined);
+
+	const countdown = $derived(
+		away === undefined
+			? ''
+			: away === 0
+				? 'today'
+				: away === 1
+					? 'tomorrow'
+					: away > 0
+						? `in ${away} days`
+						: `${Math.abs(away)} days ago`
+	);
+
+	/** The five windows, in the order the design reads them left to right. */
+	const WINDOWS: { key: keyof Reaction; label: string }[] = [
+		{ key: 'd3Before', label: '−3d' },
+		{ key: 'd1Before', label: '−1d' },
+		{ key: 'gap', label: 'Gap' },
+		{ key: 'd1After', label: '+1d' },
+		{ key: 'w1After', label: '+1w' }
+	];
+
+	/** The height of one half of a bar card's axis, in pixels. */
+	const BAR_H = 62;
+
+	/*
+	 * The tallest bar in the Bars view, which every other bar is drawn against.
+	 *
+	 * Scaled to the largest move *shown* rather than to a fixed percentage: a
+	 * name whose biggest reaction is 1.2% and one whose biggest is 18% both fill
+	 * the card, and the legend states the scale so the two are not mistaken for
+	 * each other. A fixed axis would render the first as five invisible stubs.
+	 */
+	const scale = $derived(
+		Math.max(...summary.rows.flatMap((r) => WINDOWS.map((w) => Math.abs(r.reaction[w.key] ?? 0))), 0.01)
+	);
+
+	/** `up` / `down` / nothing — absent must not colour, and zero is not a move. */
+	function tone(value: number | undefined): '' | 'up' | 'down' {
+		if (value === undefined || value === 0) return '';
+		return value > 0 ? 'up' : 'down';
+	}
+
+	/** The pill's colour class. Only a clean beat or miss earns a direction. */
+	function verdictTone(verdict: EarningsVerdict): '' | 'up' | 'down' {
+		if (verdict === 'DOUBLE BEAT' || verdict === 'BEAT') return 'up';
+		if (verdict === 'DOUBLE MISS' || verdict === 'MISS') return 'down';
+		return '';
+	}
+
+	/** "beat +3.95%" / "missed −1.20%" — the median row's own wording. */
+	function medianSurprise(value: number | undefined): string {
+		if (value === undefined) return NONE;
+		if (value === 0) return 'in line';
+		return `${value > 0 ? 'beat' : 'missed'} ${pctOr(value, 2)}`;
+	}
+
+	function tally(t: { count: number; of: number } | undefined): string {
+		return t ? String(t.count) : NONE;
+	}
+</script>
+
+{#if failed}
+	<ErrorPanel
+		title="The earnings history is unavailable"
+		detail={earningsHistory.error ?? 'The upstream did not answer.'}
+		onretry={() => earningsHistory.load(symbol)}
+	/>
+{:else}
+	<div class="tab">
+		<header class="head">
+			<div class="next">
+				<span class="label">Next earnings</span>
+
+				{#if !record.settled}
+					<Skeleton width="120px" height="19px" />
+				{:else if next?.date}
+					<div class="when">
+						<span class="date">{monthDay(next.date)}</span>
+						{#if next.hour}
+							<span class="pill">{next.hour.toUpperCase()}</span>
+						{/if}
+						<span class="meta">
+							{next.period ?? ''}{next.period && countdown ? ' · ' : ''}{countdown}
+						</span>
+					</div>
+				{:else}
+					<!-- A company that reported last week genuinely has no next date
+					     announced, which is a real answer rather than a gap. -->
+					<span class="meta">No date announced</span>
+				{/if}
+
+				<dl class="facts">
+					<dt>Est. EPS</dt>
+					<dd>{numOr(next?.epsEstimate)}</dd>
+
+					<dt>Est. revenue</dt>
+					<dd title="No keyless upstream publishes a revenue consensus.">{NONE}</dd>
+
+					<dt>Implied move</dt>
+					<dd title="Reading one off the straddle needs the option chain, which is a paid route.">
+						{NONE}
+					</dd>
+				</dl>
+			</div>
+
+			<div class="read">
+				<span class="label accent">The earnings read</span>
+				{#if pending}
+					<Skeleton width="80%" height="24px" />
+				{:else}
+					<p class="sentence">{summary.sentence}</p>
+				{/if}
+			</div>
+
+			<div class="tiles">
+				<span class="label">
+					{summary.quarters ? `Across ${countWord(summary.quarters)} prints` : 'Across the prints'}
+				</span>
+
+				<div class="tile-row">
+					<div class="tile">
+						<span class="tile-label">EPS beat</span>
+						<span class="tile-value">
+							{tally(summary.epsBeats)}<span class="tile-of">
+								{summary.epsBeats ? ` / ${summary.epsBeats.of}` : ''}</span
+							>
+						</span>
+					</div>
+					<div class="tile">
+						<span class="tile-label">Double</span>
+						<span class="tile-value">
+							{tally(summary.doubleBeats)}<span class="tile-of">
+								{summary.doubleBeats ? ` / ${summary.doubleBeats.of}` : ''}</span
+							>
+						</span>
+					</div>
+					<div class="tile">
+						<span class="tile-label">Gap up</span>
+						<span class="tile-value">
+							{tally(summary.gapUps)}<span class="tile-of">
+								{summary.gapUps ? ` / ${summary.gapUps.of}` : ''}</span
+							>
+						</span>
+					</div>
+				</div>
+
+				<p class="note">
+					Moves are closing prices around the print, measured from the last close before it. A gap
+					is that close to the next open. Past reports carry no published session, so the windows
+					are aligned to this company's usual one.
+				</p>
+			</div>
+		</header>
+
+		<div class="controls">
+			<span class="label">
+				Reaction history{summary.quarters ? ` · last ${countWord(summary.quarters)} quarters` : ''}
+			</span>
+			<span class="sub">Newest first</span>
+			<div class="spacer"></div>
+			<div class="segmented">
+				<button
+					class="segment"
+					class:on={terminal.earningsView === 'table'}
+					aria-pressed={terminal.earningsView === 'table'}
+					onclick={() => (terminal.earningsView = 'table')}>Table</button
+				>
+				<button
+					class="segment"
+					class:on={terminal.earningsView === 'bars'}
+					aria-pressed={terminal.earningsView === 'bars'}
+					onclick={() => (terminal.earningsView = 'bars')}>Bars</button
+				>
+			</div>
+		</div>
+
+		{#if pending}
+			<div class="loading">
+				{#each Array(4) as _, i (i)}
+					<Skeleton width="100%" height="34px" />
+				{/each}
+			</div>
+		{:else if empty}
+			<p class="empty">{symbol} has no reported quarters on file.</p>
+		{:else if terminal.earningsView === 'table'}
+			<div class="table">
+				<div class="row head-row">
+					<span class="c-quarter">Quarter</span>
+					<span class="c-eps">EPS est / act</span>
+					<span class="c-rev">Revenue est / act</span>
+					<span class="c-result">Result</span>
+					<span class="c-guide">Guidance</span>
+					{#each WINDOWS as w (w.key)}
+						<span class="c-move" class:c-gap={w.key === 'gap'}>{w.label}</span>
+					{/each}
+				</div>
+
+				<!-- Keyed on the reported date: it is unique per row and always
+				     present, where the fiscal period is neither. -->
+				{#each summary.rows as row (row.reported)}
+					{@render tableRow(row)}
+				{/each}
+
+				<div class="row median-row">
+					<span class="c-quarter median-label">Median · {summary.quarters}Q</span>
+					<span class="c-eps dim">{medianSurprise(summary.median.epsSurprise)}</span>
+					<span class="c-rev dim">{medianSurprise(summary.median.revenueSurprise)}</span>
+					<span class="c-result"></span>
+					<span class="c-guide"></span>
+					{#each WINDOWS as w (w.key)}
+						<span
+							class="c-move {tone(summary.median.reaction[w.key])}"
+							class:c-gap={w.key === 'gap'}
+						>
+							{pctOr(summary.median.reaction[w.key], 2)}
+						</span>
+					{/each}
+				</div>
+			</div>
+		{:else}
+			<div class="bars">
+				<div class="legend">
+					<span>
+						Move vs. the largest shown (±{scale.toFixed(1)}%) · positive above the line, negative
+						below
+					</span>
+					<span class="spacer"></span>
+					<span class="key"><span class="swatch up"></span>Up</span>
+					<span class="key"><span class="swatch down"></span>Down</span>
+				</div>
+
+				<div class="cards">
+					{#each summary.rows as row (row.reported)}
+						<div class="card">
+							<div class="card-head">
+								<span class="period">{row.period || monthDay(row.reported)}</span>
+								<span class="pill {verdictTone(row.verdict)}">{row.verdict}</span>
+							</div>
+
+							<div class="columns">
+								{#each WINDOWS as w (w.key)}
+									{@const value = row.reaction[w.key]}
+									<div class="column" title="{w.label} {pctOr(value, 2)}">
+										<div class="half top">
+											{#if value !== undefined && value > 0}
+												<span class="bar-value up">{signedOr(value, 1)}</span>
+												<span
+													class="bar up"
+													style:height="{Math.max(2, (value / scale) * BAR_H)}px"
+												></span>
+											{/if}
+										</div>
+										<div class="axis"></div>
+										<div class="half bottom">
+											{#if value !== undefined && value < 0}
+												<span
+													class="bar down"
+													style:height="{Math.max(2, (Math.abs(value) / scale) * BAR_H)}px"
+												></span>
+												<span class="bar-value down">{signedOr(value, 1)}</span>
+											{/if}
+										</div>
+									</div>
+								{/each}
+							</div>
+
+							<div class="axis-labels">
+								{#each WINDOWS as w (w.key)}
+									<span>{w.label}</span>
+								{/each}
+							</div>
+						</div>
+					{/each}
+				</div>
+			</div>
+		{/if}
+	</div>
+{/if}
+
+{#snippet tableRow(row: EarningsRow)}
+	<div class="row body-row">
+		<span class="c-quarter quarter">
+			<span class="period">{row.period || NONE}</span>
+			<!-- The year matters: four quarters span two of them, and `Feb 20`
+			     above `Nov 19` reads as the wrong order without it. -->
+			<span class="reported">
+				{monthDayYear(row.reported)}{row.hour ? ` · ${row.hour.toUpperCase()}` : ''}
+			</span>
+		</span>
+
+		<span class="c-eps pair">
+			<span class="est">{numOr(row.epsEstimate)}</span>
+			<span class="act">{numOr(row.epsActual)}</span>
+			<span class="surprise {tone(row.epsSurprise)}">{pctOr(row.epsSurprise, 1)}</span>
+		</span>
+
+		<span class="c-rev pair">
+			<span class="est">{cap(row.revenueEstimate)}</span>
+			<span class="act">{cap(row.revenueActual)}</span>
+			<span class="surprise {tone(row.revenueSurprise)}">{pctOr(row.revenueSurprise, 1)}</span>
+		</span>
+
+		<span class="c-result">
+			<span class="pill {verdictTone(row.verdict)}">{row.verdict}</span>
+		</span>
+
+		<span class="c-guide">{row.guidance ?? NONE}</span>
+
+		{#each WINDOWS as w (w.key)}
+			<span class="c-move {tone(row.reaction[w.key])}" class:c-gap={w.key === 'gap'}>
+				{pctOr(row.reaction[w.key], 2)}
+			</span>
+		{/each}
+	</div>
+{/snippet}
+
+<style>
+	.tab {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		overflow: auto;
+	}
+
+	/* ---- Header ---------------------------------------------------------- */
+
+	.head {
+		flex: none;
+		display: flex;
+		align-items: stretch;
+		border-bottom: 1px solid var(--ink-rule-soft);
+		background: var(--header-wash);
+	}
+
+	.next {
+		flex: none;
+		width: 252px;
+		padding: 11px 16px 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		border-right: 1px solid var(--ink-rule-soft);
+	}
+
+	.label {
+		font-size: var(--text-label);
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--ink-label);
+	}
+
+	.label.accent {
+		font-size: var(--text-micro);
+		letter-spacing: 0.18em;
+		color: var(--accent);
+	}
+
+	.when {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+	}
+
+	.date {
+		font-family: var(--font-display);
+		font-size: var(--text-hero-stat);
+		font-weight: 600;
+		letter-spacing: -0.01em;
+	}
+
+	.pill {
+		font-size: var(--text-label);
+		letter-spacing: 0.06em;
+		border: 1px solid var(--ink-border-soft);
+		border-radius: var(--r-pill);
+		padding: 1px 5px;
+		color: rgb(var(--ink) / 0.6);
+		white-space: nowrap;
+	}
+
+	.meta {
+		font-size: 11px;
+		color: var(--ink-caption);
+	}
+
+	.facts {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		gap: 0 14px;
+		align-items: baseline;
+		margin: 0;
+	}
+
+	.facts dt,
+	.facts dd {
+		font-size: var(--text-row);
+		padding: 4px 0;
+		border-bottom: 1px solid var(--ink-rule-faint);
+		margin: 0;
+	}
+
+	.facts dt {
+		color: var(--ink-tertiary);
+	}
+
+	.facts dd {
+		text-align: right;
+		color: var(--ink-value);
+	}
+
+	.read {
+		flex: 1;
+		min-width: 0;
+		padding: 11px 18px 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		justify-content: center;
+	}
+
+	.sentence {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: 20px;
+		line-height: 1.18;
+		letter-spacing: -0.012em;
+		text-wrap: pretty;
+		max-width: 46ch;
+	}
+
+	.tiles {
+		flex: none;
+		width: 300px;
+		padding: 11px 16px 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		border-left: 1px solid var(--ink-rule-soft);
+	}
+
+	.tile-row {
+		display: flex;
+		gap: 8px;
+	}
+
+	.tile {
+		flex: 1;
+		background: var(--raised);
+		border-radius: var(--r-tile);
+		padding: 7px 9px;
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+
+	.tile-label {
+		font-size: var(--text-micro);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: rgb(var(--ink) / 0.4);
+	}
+
+	.tile-value {
+		font-size: var(--text-hero-stat);
+		font-weight: 600;
+		letter-spacing: -0.01em;
+	}
+
+	.tile-of {
+		font-size: 11px;
+		font-weight: 400;
+		color: var(--ink-caption-dim);
+	}
+
+	.note {
+		margin: 0;
+		font-size: var(--text-label);
+		color: var(--ink-caption-dim);
+		line-height: 1.45;
+		text-wrap: pretty;
+	}
+
+	/* ---- Controls -------------------------------------------------------- */
+
+	.controls {
+		flex: none;
+		padding: 10px 16px 6px;
+		display: flex;
+		align-items: baseline;
+		gap: 10px;
+	}
+
+	.sub {
+		font-size: var(--text-label);
+		color: var(--ink-caption-dim);
+	}
+
+	.spacer {
+		flex: 1;
+	}
+
+	.segmented {
+		display: flex;
+		gap: 1px;
+		padding: 2px;
+		background: var(--raised);
+		border-radius: var(--r-control);
+	}
+
+	.segment {
+		font-size: 10.5px;
+		padding: 3px 10px;
+		border-radius: var(--r-chip);
+		color: var(--ink-tertiary);
+		transition: color var(--dur-hover) var(--ease);
+	}
+
+	.segment:hover {
+		color: var(--ink-body);
+	}
+
+	.segment.on {
+		color: var(--accent-text);
+		background: var(--accent-segment);
+	}
+
+	/* ---- The table ------------------------------------------------------- */
+
+	.table {
+		flex: none;
+		padding: 0 16px 16px;
+	}
+
+	.row {
+		display: flex;
+		align-items: center;
+	}
+
+	.head-row {
+		padding: 0 0 5px;
+		border-bottom: 1px solid var(--ink-rule);
+	}
+
+	/*
+	 * On the cells rather than the row, and that is not a style preference: the
+	 * column rules below carry their own font-size at the same specificity and
+	 * are declared later, so a rule on `.head-row` alone loses and the headings
+	 * render at the body's type instead of the micro caps they are.
+	 */
+	.head-row span {
+		font-size: var(--text-micro);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: rgb(var(--ink) / 0.4);
+	}
+
+	.body-row {
+		padding: 9px 0;
+		border-bottom: 1px solid var(--ink-rule-faint);
+	}
+
+	.body-row:hover {
+		background: rgb(var(--accent-rgb) / 0.05);
+	}
+
+	.median-row {
+		padding: 9px 0 0;
+		font-size: var(--text-row);
+	}
+
+	.median-label {
+		font-size: var(--text-label);
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--ink-label);
+	}
+
+	/* The widths the design sets, and the reason they are here rather than on a
+	   grid: the quarter column is the only elastic one, so the move columns stay
+	   put as the drawer widens instead of stretching away from their headings. */
+	.c-quarter {
+		flex: 1;
+		min-width: 150px;
+	}
+
+	.c-eps {
+		flex: none;
+		width: 132px;
+	}
+
+	.c-rev {
+		flex: none;
+		width: 146px;
+	}
+
+	.c-result {
+		flex: none;
+		width: 108px;
+	}
+
+	.c-guide {
+		flex: none;
+		width: 96px;
+		font-size: 11px;
+		color: var(--ink-secondary);
+	}
+
+	.c-move {
+		flex: none;
+		width: 68px;
+		text-align: right;
+		font-size: var(--text-row);
+	}
+
+	.c-gap {
+		width: 76px;
+		font-weight: 500;
+	}
+
+	.body-row .c-gap {
+		font-size: 12px;
+	}
+
+	.quarter {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+
+	.period {
+		font-size: var(--text-ui);
+		font-weight: 500;
+	}
+
+	.reported {
+		font-size: var(--text-micro);
+		color: var(--ink-caption-dim);
+	}
+
+	.pair {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+	}
+
+	.est {
+		font-size: var(--text-row);
+		color: var(--ink-caption-dim);
+	}
+
+	.act {
+		font-size: var(--text-row);
+		color: var(--ink-value);
+	}
+
+	.surprise {
+		font-size: var(--text-label);
+	}
+
+	.dim {
+		color: var(--ink-caption-dim);
+	}
+
+	/* Direction is semantic and reserved — never the accent, and never applied
+	   to an absent value, which has no direction to report. */
+	.up {
+		color: var(--up);
+	}
+
+	.down {
+		color: var(--down);
+	}
+
+	/*
+	 * The verdict pill. Border and text move together, and both are set on the
+	 * same selector: splitting them let the neutral border rule, which is more
+	 * specific than a bare `.pill.up`, win over the coloured one and leave a
+	 * beat wearing a grey outline.
+	 */
+	.c-result .pill,
+	.card-head .pill {
+		font-size: 9px;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		border-color: var(--ink-border);
+		color: var(--ink-secondary);
+	}
+
+	.c-result .pill.up,
+	.card-head .pill.up {
+		border-color: var(--up);
+		color: var(--up);
+	}
+
+	.c-result .pill.down,
+	.card-head .pill.down {
+		border-color: var(--down);
+		color: var(--down);
+	}
+
+	/* ---- The bar cards --------------------------------------------------- */
+
+	.bars {
+		flex: none;
+		padding: 4px 16px 20px;
+	}
+
+	.legend {
+		display: flex;
+		align-items: baseline;
+		gap: 14px;
+		padding: 0 0 10px;
+		font-size: var(--text-micro);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: rgb(var(--ink) / 0.4);
+	}
+
+	.key {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+	}
+
+	.swatch {
+		width: 8px;
+		height: 8px;
+		border-radius: 2px;
+		display: block;
+	}
+
+	.swatch.up {
+		background: var(--up);
+	}
+
+	.swatch.down {
+		background: var(--down);
+	}
+
+	.cards {
+		display: flex;
+		gap: 14px;
+		overflow-x: auto;
+		padding-bottom: 4px;
+	}
+
+	.card {
+		flex: none;
+		width: 128px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.card-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 6px;
+	}
+
+	.card-head .pill {
+		padding: 1px 6px;
+	}
+
+	.columns {
+		display: flex;
+		gap: 5px;
+	}
+
+	.column {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+
+	.half {
+		height: 62px;
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 3px;
+	}
+
+	.half.top {
+		justify-content: flex-end;
+	}
+
+	.half.bottom {
+		justify-content: flex-start;
+	}
+
+	.axis {
+		width: 100%;
+		height: 1px;
+		background: var(--ink-border-faint);
+	}
+
+	.bar {
+		width: 70%;
+		display: block;
+	}
+
+	.bar.up {
+		background: var(--up);
+		border-radius: 2px 2px 0 0;
+	}
+
+	.bar.down {
+		background: var(--down);
+		border-radius: 0 0 2px 2px;
+	}
+
+	.bar-value {
+		font-size: 9px;
+	}
+
+	.axis-labels {
+		display: flex;
+		gap: 5px;
+		font-size: 9px;
+		color: rgb(var(--ink) / 0.4);
+	}
+
+	.axis-labels span {
+		flex: 1;
+		text-align: center;
+	}
+
+	/* ---- States ---------------------------------------------------------- */
+
+	.loading {
+		flex: none;
+		padding: 0 16px 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+
+	.empty {
+		margin: 0;
+		padding: 18px 16px;
+		font-size: var(--text-ui);
+		color: var(--ink-tertiary);
+	}
+
+	/* Below 1100 the drawer is too narrow for three header columns side by side;
+	   the read leads and the two panels sit under it. */
+	@media (max-width: 1099px) {
+		.head {
+			flex-wrap: wrap;
+		}
+
+		.read {
+			order: -1;
+			flex-basis: 100%;
+			border-bottom: 1px solid var(--ink-rule-soft);
+		}
+
+		.next {
+			border-right: 1px solid var(--ink-rule-soft);
+		}
+
+		.tiles {
+			flex: 1;
+			border-left: none;
+		}
+	}
+
+	/* The table does not reflow — it is a grid of numbers whose columns mean
+	   what their headings say — so below 768 it scrolls sideways as one piece
+	   rather than collapsing into unlabelled rows. */
+	@media (max-width: 767px) {
+		.table {
+			overflow-x: auto;
+		}
+
+		.row {
+			min-width: 900px;
+		}
+	}
+</style>

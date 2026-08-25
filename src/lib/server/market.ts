@@ -463,3 +463,62 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		at: Date.now()
 	} satisfies CompanyRecord;
 }
+
+/* ---- Reported earnings -------------------------------------------------- */
+
+/** One reported quarter, in the shape the wire carries. */
+export interface EarningsPrint {
+	period: string;
+	reported: string;
+	hour?: string;
+	epsEstimate?: number;
+	epsActual?: number;
+	revenueEstimate?: number;
+	revenueActual?: number;
+	guidance?: string;
+}
+
+export interface EarningsHistory {
+	symbol: string;
+	prints: EarningsPrint[];
+	quarters: number;
+	at: number;
+}
+
+/**
+ * The quarters a symbol has already reported, newest first.
+ *
+ * Thin, and deliberately so: the join that makes this interesting — the EPS
+ * surprise table against the income statement, on the fiscal quarter — is one
+ * vendor's business and lives in `nasdaq.earningsHistory`. What happens here is
+ * what happens for every per-symbol read: the vendor's shape becomes the wire's.
+ *
+ * `revenueEstimate`, `guidance` and `hour` are not set, and not by oversight —
+ * `ApiEarningsPrint` records which upstream would have to exist for each. They
+ * are left off the object entirely rather than written as `undefined`, because
+ * absent is the answer and a key holding `undefined` is the same answer said
+ * twice.
+ *
+ * No `partial` here, unlike `company()`. That record composes eight reads and a
+ * caller needs to know which fell over; this one either has the quarters or has
+ * none, and an empty list already says so.
+ */
+export async function earningsHistory(symbol: string): Promise<EarningsHistory> {
+	const sym = symbol.toUpperCase();
+	const quarters = await nasdaq.earningsHistory(sym);
+
+	return {
+		symbol: sym,
+		prints: quarters.map(
+			(q): EarningsPrint => ({
+				period: q.fiscalQuarterEnd,
+				reported: q.reported,
+				epsEstimate: q.epsEstimate,
+				epsActual: q.epsActual,
+				revenueActual: q.revenueActual
+			})
+		),
+		quarters: quarters.length,
+		at: Date.now()
+	};
+}

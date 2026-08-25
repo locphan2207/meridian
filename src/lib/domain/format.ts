@@ -208,3 +208,22 @@ export function monthDay(isoDate: string): string {
 	if (!y || !m || !d || m < 1 || m > 12) return NONE;
 	return `${MONTHS[m - 1]} ${String(d).padStart(2, '0')}`;
 }
+
+/**
+ * `2026-08-27` -> `Aug 27 2026`.
+ *
+ * The year-carrying sibling of `monthDay`, for the one place a date is read
+ * against other dates rather than on its own: the earnings table spans four
+ * quarters and therefore two calendar years, and `Feb 20` above `Nov 19` sorts
+ * the wrong way in a reader's head without the year to separate them. The next
+ * *scheduled* report keeps `monthDay` — it is at most a quarter out, so the
+ * year is never in question there.
+ *
+ * Split rather than parsed, for the reason `monthDay` gives: `new Date()` on a
+ * bare ISO date is midnight UTC and renders the previous day west of Greenwich.
+ */
+export function monthDayYear(isoDate: string): string {
+	const [y, m, d] = (isoDate ?? '').split('-').map(Number);
+	if (!y || !m || !d || m < 1 || m > 12) return NONE;
+	return `${MONTHS[m - 1]} ${String(d).padStart(2, '0')} ${y}`;
+}
