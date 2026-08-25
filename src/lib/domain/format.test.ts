@@ -6,6 +6,7 @@ import {
 	cap,
 	marketCap,
 	monthDay,
+	monthDayYear,
 	numOr,
 	pctOr,
 	rangePosition,
@@ -134,6 +135,23 @@ describe('monthDay', () => {
 	it('rejects a malformed date rather than guessing', () => {
 		expect(monthDay('')).toBe(NONE);
 		expect(monthDay('2026-13-01')).toBe(NONE);
+	});
+});
+
+describe('monthDayYear', () => {
+	/*
+	 * The earnings table spans four quarters and therefore two calendar years,
+	 * where `Feb 20` above `Nov 19` reads as the wrong order without the year.
+	 */
+	it('carries the year, and does not shift the day', () => {
+		expect(monthDayYear('2026-08-27')).toBe('Aug 27 2026');
+		expect(monthDayYear('2025-01-01')).toBe('Jan 01 2025');
+		expect(monthDayYear('2023-12-31')).toBe('Dec 31 2023');
+	});
+
+	it('rejects a malformed date rather than guessing', () => {
+		expect(monthDayYear('')).toBe(NONE);
+		expect(monthDayYear('2026-13-01')).toBe(NONE);
 	});
 });
 

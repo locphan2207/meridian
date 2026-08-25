@@ -8,6 +8,7 @@
 	import { chain } from '$lib/state/chain.svelte';
 	import { company } from '$lib/state/company.svelte';
 	import { crowd } from '$lib/state/crowd.svelte';
+	import { earningsHistory } from '$lib/state/earningsHistory.svelte';
 	import { social } from '$lib/state/social.svelte';
 	import { live, quoteOf } from '$lib/state/live.svelte';
 	import { selection } from '$lib/state/selection.svelte';
@@ -61,6 +62,10 @@
 		social.load(symbol);
 		bars.load(symbol, terminal.range);
 		chain.load(symbol, terminal.expiry);
+		// Six-hour TTL and two upstream reads, so it is started here with the
+		// rest rather than gated on the tab being open — the same call this
+		// effect makes for the chain, and for the same reason.
+		earningsHistory.load(symbol);
 
 		// Fear & greed is market-wide, and the drawer shows it. Cheap to ask for
 		// here because the store is reference-counted and the shell already

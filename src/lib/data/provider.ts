@@ -3,6 +3,7 @@ import type {
 	ApiChain,
 	ApiCompany,
 	ApiCrowd,
+	ApiEarningsHistory,
 	ApiExtended,
 	ApiOverview,
 	ApiRow,
@@ -280,6 +281,20 @@ export interface MarketDataProvider {
 	company?(symbol: string, signal?: AbortSignal): Promise<ApiCompany | null>;
 
 	/**
+	 * The quarters a symbol has already reported, newest first.
+	 *
+	 * Separate from `earnings` above, which is the *next* scheduled report and
+	 * belongs to the original vendor surface. This is the history behind the
+	 * drawer's Earnings tab: what was estimated, what was printed, and — the
+	 * field that makes the panel possible — the date each print landed on, which
+	 * is what lets a caller measure the move around it against `bars`.
+	 *
+	 * Empty is an ordinary answer. A listing that has never reported has no
+	 * quarters, and a fund never will.
+	 */
+	earningsHistory?(symbol: string, signal?: AbortSignal): Promise<ApiEarningsHistory | null>;
+
+	/**
 	 * Historical bars, oldest first. Daily for `1M` and longer; intraday for
 	 * `1D`. These feed the toolbar readout and the indicator checks — not the
 	 * chart itself, which is a TradingView embed fetching its own history.
@@ -324,6 +339,8 @@ export type {
 	ApiChainRow,
 	ApiCompany,
 	ApiCrowd,
+	ApiEarningsHistory,
+	ApiEarningsPrint,
 	ApiExtended,
 	ApiExpiry,
 	ApiFearGreed,
