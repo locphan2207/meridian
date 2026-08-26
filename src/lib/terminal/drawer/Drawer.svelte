@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { fly } from 'svelte/transition';
-
 	import { TABS, TAB_HINTS, TAB_LABELS, terminal, type TabId } from '$lib/state/terminal.svelte';
 	import OverviewTab from './OverviewTab.svelte';
 	import SignalsTab from './SignalsTab.svelte';
@@ -14,7 +12,6 @@
 	import type { Read } from '$lib/domain/theRead';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
 	import { crowd } from '$lib/state/crowd.svelte';
-	import { motion } from '$lib/state/motion.svelte';
 	import { social } from '$lib/state/social.svelte';
 	import { tape } from '$lib/state/tape.svelte';
 
@@ -125,57 +122,33 @@
 		<span class="hint">{TAB_HINTS[terminal.tab]}{railCollapsed ? '' : ` for ${symbol}`}</span>
 	</div>
 
-	<!--
-		A tab change is a view change, and looks like one.
-
-		Same 6px rise and fade the workspace uses when the route changes, from the
-		same numbers in `state/motion` — because it is the same event at a smaller
-		scale: the reader asked to look at something else and the thing they were
-		looking at is gone. Six panels swapping with no motion at all made the
-		drawer feel like a different mechanism from the shell above it.
-
-		`in:` only, and no `out:`. An out-transition would keep the old tab mounted
-		alongside the new one for its duration, and these panels are full-height
-		and absolutely not cheap — the chain is a grid of a few hundred rows and
-		the earnings tab holds its own fetch. The old panel goes immediately, which
-		is also what the workspace does one level up.
-
-		The `{#key}` is what makes it fire. The `{#if}` chain below already
-		destroys and recreates on every switch, so this changes nothing about
-		mounting; it gives the transition an element whose identity changes with
-		the tab.
-	-->
 	<div class="body" id="drawer-panel" role="tabpanel" aria-labelledby="drawer-tab-{terminal.tab}">
-		{#key terminal.tab}
-			<div class="panel" in:fly={motion.view}>
-				{#if terminal.tab === 'overview'}
-					<OverviewTab {symbol} {view} {record} {s} />
-				{:else if terminal.tab === 'signals'}
-					<SignalsTab {symbol} {view} {record} {s} {read} {boardPending} />
-				{:else if terminal.tab === 'sentiment'}
-					<!-- Four independent reads, so four flags: holding the whole tab on
-					     the slowest of them would blank three columns that had already
-					     answered. Mirrors how the right rail gates its summary rows. -->
-					<SentimentTab
-						{s}
-						companyPending={!record.settled}
-						crowdPending={!crowd.settled(symbol)}
-						tapePending={!tape.settled}
-						socialPending={!social.settled(symbol)}
-					/>
-				{:else if terminal.tab === 'earnings'}
-					<!-- Reads its own two stores rather than taking them as props, the way
-					     the chain tab does: only this tab wants the reported quarters, and
-					     threading them through here would put a fetch the other five tabs
-					     never use on every drawer render. -->
-					<EarningsTab {symbol} {record} />
-				{:else if terminal.tab === 'chain'}
-					<OptionChainTab {symbol} {view} />
-				{:else}
-					<NewsTab {symbol} {record} />
-				{/if}
-			</div>
-		{/key}
+		{#if terminal.tab === 'overview'}
+			<OverviewTab {symbol} {view} {record} {s} />
+		{:else if terminal.tab === 'signals'}
+			<SignalsTab {symbol} {view} {record} {s} {read} {boardPending} />
+		{:else if terminal.tab === 'sentiment'}
+			<!-- Four independent reads, so four flags: holding the whole tab on
+			     the slowest of them would blank three columns that had already
+			     answered. Mirrors how the right rail gates its summary rows. -->
+			<SentimentTab
+				{s}
+				companyPending={!record.settled}
+				crowdPending={!crowd.settled(symbol)}
+				tapePending={!tape.settled}
+				socialPending={!social.settled(symbol)}
+			/>
+		{:else if terminal.tab === 'earnings'}
+			<!-- Reads its own two stores rather than taking them as props, the way
+			     the chain tab does: only this tab wants the reported quarters, and
+			     threading them through here would put a fetch the other five tabs
+			     never use on every drawer render. -->
+			<EarningsTab {symbol} {record} />
+		{:else if terminal.tab === 'chain'}
+			<OptionChainTab {symbol} {view} />
+		{:else}
+			<NewsTab {symbol} {record} />
+		{/if}
 	</div>
 </div>
 
@@ -235,17 +208,6 @@
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
-	}
-
-	/* Transparent to layout: the tabs were direct children of `.body` and each
-	   one sizes itself against a full-height column, so this wrapper has to pass
-	   that column straight through rather than becoming a box inside it. It
-	   exists only to give the transition something to move. */
-	.panel {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
 	}
 
 	/* Below 768 the hint goes and the tabs scroll horizontally rather than
