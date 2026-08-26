@@ -1,11 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { fade, fly } from 'svelte/transition';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 
 	import { type SearchResult } from '$lib/domain/search';
 	import { lookup } from '$lib/state/lookup.svelte';
-	import { motion } from '$lib/state/motion.svelte';
 	import { search } from '$lib/state/search.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
@@ -134,40 +132,11 @@
 
 <svelte:document onkeydown={ondocumentkeydown} />
 
-<!--
-	The panel arrives; the scrim dims behind it.
-
-	This was a hard cut in both directions — ⌘K put a 680px card over the whole
-	terminal in one frame, and Esc took it away in one. The keystroke is the most
-	frequent deliberate action in the product, and the one place where a cut is
-	most expensive: the reader's eyes are on a symbol somewhere in the workspace
-	when the panel lands on top of it, and with no motion there is nothing telling
-	them the thing they were reading is behind this rather than replaced by it.
-
-	Two transitions rather than one on the backdrop, because they are describing
-	different things. The scrim is the terminal being dimmed and only its opacity
-	changes; the panel is an object arriving from somewhere and it travels. On the
-	way out both are quicker — see `state/motion` — since the reader has already
-	decided to leave.
--->
 {#if search.open}
 	<div class="backdrop">
-		<button
-			class="scrim"
-			aria-label="Close search"
-			onclick={() => search.close()}
-			in:fade={motion.scrimIn}
-			out:fade={motion.scrimOut}
-		></button>
+		<button class="scrim" aria-label="Close search" onclick={() => search.close()}></button>
 
-		<div
-			class="panel"
-			role="dialog"
-			aria-modal="true"
-			aria-label="Search"
-			in:fly={motion.overlayIn}
-			out:fly={motion.overlayOut}
-		>
+		<div class="panel" role="dialog" aria-modal="true" aria-label="Search">
 			<div class="input-row">
 				<span class="magnifier"><MagnifyingGlass size={17} /></span>
 

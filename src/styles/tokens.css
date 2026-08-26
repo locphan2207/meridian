@@ -133,14 +133,7 @@
 	 * number, so the number is a token.
 	 *
 	 * Seven checks at 50ms is 350ms, which is under a view change plus its own
-	 * duration; eleven sectors is 550ms. Both are short enough to read as one
-	 * gesture rather than as a queue. */
+	 * duration; twelve sector blocks is 550ms. Both are short enough to read as
+	 * one gesture rather than as a queue. */
 	--stagger: 50ms;
-
-	/* The brand mark drawing its own rule, and nothing else.
-	 *
-	 * Longer than every other duration here on purpose: it happens once, on the
-	 * account screen, while the reader is reading a headline rather than waiting
-	 * on a figure. Anything this slow attached to data would be a delay. */
-	--dur-draw: 560ms;
 }

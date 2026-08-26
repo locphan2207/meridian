@@ -240,16 +240,17 @@ Everything that animates has to be one of these. If a proposal is neither, the
 answer is no, and "it feels flat otherwise" is not an argument — a terminal is
 read, not watched.
 
-**1. A change the reader chose.** A route change, a drawer tab, the ⌘K panel, a
-symbol selected from the rail. The gesture is the same at every scale — fade and
-rise — because they are the same event: what you were reading is gone and this
-replaced it. A tab change that looked unlike a view change would suggest the
-drawer were a different mechanism from the shell.
+**1. A change the reader chose.** The route change, and only the route change:
+fade and rise 220ms as the workspace is replaced. It is deliberately the smaller
+of the two categories. A terminal is not a site you are being walked through, and
+a product that acknowledged every click would spend its motion budget on things
+the reader already knows they did.
 
 **2. A measurement drawn once, on arrival.** The conviction meter's cells, the
 signal board's verdicts, the fear & greed arc and needle, the map's sector
 blocks. These are the product doing the one thing it exists to do — answering —
-and the animation is the answer arriving.
+and the animation is the answer arriving. This is where the motion goes, because
+this is the only moment the product knows something the reader does not.
 
 The second one carries a condition that is easy to lose and expensive to lose:
 **it fires on arrival, never on a refresh.** Every one of these surfaces sits
@@ -267,7 +268,7 @@ never its position.
 
 ### Sets land on one beat
 
-Anything that arrives as several related results — seven checks, eleven sectors —
+Anything that arrives as several related results — seven checks, twelve sectors —
 staggers on `--stagger`, in the order the data is already in. Two renderings of
 one computation must share it: the conviction meter and the signal board are the
 same seven checks, and they land together so a reader with both on screen sees
@@ -275,22 +276,35 @@ one answer rather than two panels updating near each other. Where a set is too
 large for a per-item delay to fit in one gesture, stagger the *grouping* instead —
 the map does this by sector, which is also the thing the map is organised around.
 
-### Brand motion is one screen, and opt-in
+### Turned down, and worth staying turned down
 
-The mark may draw itself — the ring, then the rule cutting through it, which is
-the definition of the mark performed once. It does this on the account screen and
-nowhere else, and `Logo` takes a flag rather than doing it by default: the top
-bar's lockup is chrome, and chrome that redrew itself on every navigation would
-be the product fidgeting.
+Four gestures were built against rule 1, reviewed, and removed. None of them was
+wrong on its own terms — the ⌘K panel rising, the drawer's tabs sharing the view
+change, the mark drawing its own rule on the account screen. They were removed
+because together they made the product answer back, and a terminal that
+acknowledges every keystroke is a terminal competing with the figures on it.
+
+That is the standing bar for rule 1, and it is high: the route change clears it
+because a whole workspace being replaced with no motion reads as a broken frame.
+A panel, a tab and a logo do not. **A gesture has to earn rule 1 against the
+route change, not against nothing** — and a new one that cannot say why it is
+more like a view change than like a tab is a no.
+
+Two more were rejected before being built, for the second rule's reasons rather
+than the first's. A count-up on the fear & greed score: the arc is a shape and
+can be drawn, but the score is a figure, and a figure that rolls to its value is
+one you cannot read until it stops. Watchlist rows on add: an add is chosen and
+would have qualified, but sign-in merges a whole stored list at once, so every
+row would animate on restore — rule 2's condition failing in the open.
 
 ### Reduced motion
 
-CSS animations opt out with `@media (prefers-reduced-motion: reduce)`. A
-compiler-driven Svelte transition cannot — no media query reaches a `fly` —
-so those read the preference as a value, from `state/motion.svelte.ts`, which is
-also the only place the durations exist in JS. Under it the rise and the fade go
-entirely rather than shortening; a 60ms version of a movement someone asked not
-to see is still the movement.
+CSS animations opt out with `@media (prefers-reduced-motion: reduce)`, and that
+covers everything drawn on arrival. A compiler-driven Svelte transition cannot —
+no media query reaches a `fly` — so the route change reads the preference as a
+value in `(app)/+layout.svelte`. Under it the rise and the fade go entirely
+rather than shortening; a 60ms version of a movement someone asked not to see is
+still the movement.
 
 Two things are kept: the price tick flash, which moves nothing and is the only
 signal a number changed, and the map tile's hover hairline, which is a pointer
@@ -375,13 +389,14 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
-- **2026-08-26 — Motion pass.** The two permitted classes above, named. The ⌘K
-  panel and the drawer's tabs join the view change on one gesture; the fear &
-  greed dial and the map's sectors join the conviction meter on one beat, with
-  `--stagger` extracted as the token that keeps the meter and the signal board
-  answering together. The mark draws itself on the account screen. JS-side
-  durations and the reduced-motion answer move to `state/motion.svelte.ts`,
-  which also removed a `@media (prefers-reduced-motion)` rule in the app layout
+- **2026-08-26 — Motion pass.** The two permitted classes above, named — the
+  second of which the conviction meter had been obeying since it was written,
+  unwritten. Shipped against it: the fear & greed dial's sweep and swing, the
+  signal board landing on the meter's beat, and the market map assembling by
+  sector, with `--stagger` extracted as the token that keeps the meter and the
+  board answering together. Six gestures were proposed against the *first* rule
+  and all six were turned down — see above, since the reasoning is the useful
+  part. Also removed a `@media (prefers-reduced-motion)` rule in the app layout
   that had never applied to anything.
 - **2026-08-03 — Search + Viewing row.** ⌘K overlay with grouped results
   (Recent / Jump to / Try when empty; Symbols, Options, Sectors, News once
