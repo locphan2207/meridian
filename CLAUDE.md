@@ -389,11 +389,34 @@ universe snapshot.
 `+error.svelte`, because a route boundary takes down the whole view when one
 panel's upstream failed.
 
-**Animation is rare and specified.** The conviction meter animates; view changes
-fade and rise 220ms. The design forbids animating price digits, rows on sort, the
-watchlist on reorder, or the chart on range change. Reduced motion is read in JS
-(`prefersReducedMotion`) where a Svelte transition is involved, and via
-`@media` for CSS animations.
+**Animation is rare and specified**, and everything that moves is one of two
+things: a change the reader chose, or a measurement drawn once as it arrives.
+
+The first is the route change and nothing else — 220ms fade and rise as the
+workspace is replaced. The ⌘K panel, the drawer's tabs and a mark that drew
+itself were all built against this rule and all removed: individually fine,
+together they made the product acknowledge every click, and a terminal that
+answers back competes with the figures on it. The bar is a whole workspace
+vanishing, not a click.
+
+The second is where the motion actually goes — the conviction meter, the signal
+board, the fear & greed dial, the map's sector blocks — and it carries a
+condition: **on arrival, never on a refresh.** These all sit over polled
+upstreams, and the keys enforce it: a sector keyed by name and a tile keyed by
+symbol are updated rather than replaced when prices move, so a mount animation
+has nothing to replay on. A value that changes after it is drawn eases instead
+(the dial's needle), which moves colour or angle but never position.
+
+Sets of related results land on `--stagger`: the meter and the signal board are
+two renderings of one `read()` and share the beat so they cannot appear to answer
+separately. The design still forbids animating price digits, rows on sort, the
+watchlist on reorder, or the chart on range change.
+
+CSS animations opt out via `@media (prefers-reduced-motion: reduce)`, which
+covers everything drawn on arrival; the route change reads the preference in JS
+(`prefersReducedMotion`), since no media query reaches a `fly`. The tick flash
+and the map tile's hover hairline are kept under it; everything else goes.
+`design/README.md` has the full statement, including what was turned down.
 
 ## Things that are deliberate, not oversights
 
