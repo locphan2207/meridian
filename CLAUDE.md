@@ -400,16 +400,18 @@ answers back competes with the figures on it. The bar is a whole workspace
 vanishing, not a click.
 
 The second is where the motion actually goes — the conviction meter, the signal
-board, the fear & greed dial, the map's sector blocks — and it carries a
-condition: **on arrival, never on a refresh.** These all sit over polled
-upstreams, and the keys enforce it: a sector keyed by name and a tile keyed by
-symbol are updated rather than replaced when prices move, so a mount animation
-has nothing to replay on. A value that changes after it is drawn eases instead
+board, the fear & greed dial, the map's sector blocks, the Earnings tab's
+reaction bars — and it carries a condition: **on arrival, never on a refresh.**
+These all sit over polled upstreams, and the keys enforce it: a sector keyed by
+name, a tile keyed by symbol and a bar card keyed by its reported date are
+updated rather than replaced when prices move, so a mount animation has nothing
+to replay on. A value that changes after it is drawn eases instead
 (the dial's needle), which moves colour or angle but never position.
 
 Sets of related results land on `--stagger`: the meter and the signal board are
 two renderings of one `read()` and share the beat so they cannot appear to answer
-separately. The design still forbids animating price digits, rows on sort, the
+separately; the earnings bar cards land on it in chronological order, oldest to
+newest, so the strip finishes on the most recent print. The design still forbids animating price digits, rows on sort, the
 watchlist on reorder, or the chart on range change.
 
 CSS animations opt out via `@media (prefers-reduced-motion: reduce)`, which
@@ -426,6 +428,13 @@ and the map tile's hover hairline are kept under it; everything else goes.
   them consistent — the sentence must not contradict the picture above it.
 - **The chain reads, it doesn't trade.** No ticket, no leg selection, no order
   path, and nothing in `domain/options.ts` prices a position.
+- **The Earnings tab opens on Bars, and the bars run oldest to newest.** The
+  tab's question is how the tape took the print, and that is a shape before it
+  is a figure; the table is a click away and keeps the newest-first order a
+  record is read in, along with the accounting columns the cards have no room
+  for. A strip of bars is a series, though, so left to right is earlier to later
+  as it is on any chart, and the narrow-width strip opens scrolled to its right
+  hand end rather than hiding the print the reader came for.
 - **The Earnings tab measures four quarters, not the design's eight**, because
   four is what Nasdaq answers with for every symbol and no parameter raises it.
   The panel labels the span it has rather than drawing eight rows and dashing
