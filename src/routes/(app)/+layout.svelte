@@ -195,9 +195,15 @@
 		cursor: default;
 	}
 
-	@media (prefers-reduced-motion: reduce) {
-		.view-inner {
-			animation: none;
-		}
-	}
+	/*
+	 * No `@media (prefers-reduced-motion)` block here, deliberately.
+	 *
+	 * One used to sit at the bottom of this file setting `.view-inner
+	 * { animation: none }`, and it was a no-op the whole time: the view change is
+	 * a compiler-driven `fly`, not a CSS animation, so there was never an
+	 * `animation` on this element to cancel. It read as though CSS were honouring
+	 * the preference while the only thing doing so was `motion` above — which is
+	 * the kind of rule that outlives whatever it was written to guard and then
+	 * quietly vouches for nothing.
+	 */
 </style>

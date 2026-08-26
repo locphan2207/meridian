@@ -68,13 +68,23 @@
 		While loading the cells stay — the board is always seven checks, and that
 		is known before any of them answer — but they pulse rather than showing
 		the flat grey of a settled ABSENT.
+
+		The delay was `i * 50` here, which was fine while this was the only thing
+		in the product that staggered. `--stagger` is that same 50ms as a token,
+		and the signal board in the drawer now reads it too: the two are the same
+		seven checks in the same order, and they land on the same beat so a reader
+		who has both on screen sees one answer arriving rather than two.
 	-->
 	<div class="meter">
 		{#each read.meter as verdict, i (i)}
 			{#if pending}
 				<Skeleton width="100%" height="5px" radius="2px" variant="bar" />
 			{:else}
-				<span class="cell" data-verdict={verdict} style:animation-delay="{i * 50}ms"></span>
+				<span
+					class="cell"
+					data-verdict={verdict}
+					style:animation-delay="calc(var(--stagger) * {i})"
+				></span>
 			{/if}
 		{/each}
 	</div>
@@ -158,6 +168,12 @@
 		background: rgb(var(--ink) / 0.18);
 		transform-origin: left center;
 		animation: fill var(--dur-meter) var(--ease) backwards;
+		/* A verdict that changes under a cell that is already drawn — a check
+		   flipping as its input lands, on a symbol whose other six have already
+		   answered — crosses over instead of snapping. The cell does not move,
+		   only its colour changes, so this is a change of reading rather than a
+		   change of layout. */
+		transition: background-color var(--dur-view) var(--ease);
 	}
 
 	.cell[data-verdict='BULLISH'] {
@@ -180,6 +196,7 @@
 	@media (prefers-reduced-motion: reduce) {
 		.cell {
 			animation: none;
+			transition: none;
 		}
 	}
 

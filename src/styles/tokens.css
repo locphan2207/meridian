@@ -122,4 +122,18 @@
 	--dur-tick: 380ms;
 	--dur-meter: 420ms;
 	--dur-loop: 1400ms;
+
+	/* The cadence a *set* of results lands in, one after another.
+	 *
+	 * The conviction meter carried this as `i * 50` inline, which was fine while
+	 * it was the only thing that staggered. The signal board now lands on the
+	 * same beat — deliberately, because the board and the meter are two readings
+	 * of one computation and they should visibly answer in the same order — and
+	 * the market map assembles sector by sector on it. Three call sites and one
+	 * number, so the number is a token.
+	 *
+	 * Seven checks at 50ms is 350ms, which is under a view change plus its own
+	 * duration; twelve sector blocks is 550ms. Both are short enough to read as
+	 * one gesture rather than as a queue. */
+	--stagger: 50ms;
 }

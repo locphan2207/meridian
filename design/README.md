@@ -234,6 +234,82 @@ its own must not also move the layout, or reading a number becomes a chase.
 Nothing bounces. Under `prefers-reduced-motion`, keep the tick flash and drop
 shimmer, pulse and rise.
 
+### The two things that may move
+
+Everything that animates has to be one of these. If a proposal is neither, the
+answer is no, and "it feels flat otherwise" is not an argument — a terminal is
+read, not watched.
+
+**1. A change the reader chose.** The route change, and only the route change:
+fade and rise 220ms as the workspace is replaced. It is deliberately the smaller
+of the two categories. A terminal is not a site you are being walked through, and
+a product that acknowledged every click would spend its motion budget on things
+the reader already knows they did.
+
+**2. A measurement drawn once, on arrival.** The conviction meter's cells, the
+signal board's verdicts, the fear & greed arc and needle, the map's sector
+blocks. These are the product doing the one thing it exists to do — answering —
+and the animation is the answer arriving. This is where the motion goes, because
+this is the only moment the product knows something the reader does not.
+
+The second one carries a condition that is easy to lose and expensive to lose:
+**it fires on arrival, never on a refresh.** Every one of these surfaces sits
+over a polled upstream, and a gauge that re-swept itself each time the tape
+answered would be data moving on its own, which is exactly what the rule above
+forbids. In practice the keys do it: a block keyed by sector name and a tile
+keyed by symbol are updated rather than replaced when prices move, so there is
+nothing for a mount animation to replay on. A new surface that wants to be drawn
+has to say what stops it being drawn again.
+
+A value that changes *after* it has been drawn eases to the new one rather than
+snapping — the dial's needle, a conviction cell whose check flipped. That is not
+a third category; it is the same measurement, and only its colour or angle moves,
+never its position.
+
+### Sets land on one beat
+
+Anything that arrives as several related results — seven checks, twelve sectors —
+staggers on `--stagger`, in the order the data is already in. Two renderings of
+one computation must share it: the conviction meter and the signal board are the
+same seven checks, and they land together so a reader with both on screen sees
+one answer rather than two panels updating near each other. Where a set is too
+large for a per-item delay to fit in one gesture, stagger the *grouping* instead —
+the map does this by sector, which is also the thing the map is organised around.
+
+### Turned down, and worth staying turned down
+
+Four gestures were built against rule 1, reviewed, and removed. None of them was
+wrong on its own terms — the ⌘K panel rising, the drawer's tabs sharing the view
+change, the mark drawing its own rule on the account screen. They were removed
+because together they made the product answer back, and a terminal that
+acknowledges every keystroke is a terminal competing with the figures on it.
+
+That is the standing bar for rule 1, and it is high: the route change clears it
+because a whole workspace being replaced with no motion reads as a broken frame.
+A panel, a tab and a logo do not. **A gesture has to earn rule 1 against the
+route change, not against nothing** — and a new one that cannot say why it is
+more like a view change than like a tab is a no.
+
+Two more were rejected before being built, for the second rule's reasons rather
+than the first's. A count-up on the fear & greed score: the arc is a shape and
+can be drawn, but the score is a figure, and a figure that rolls to its value is
+one you cannot read until it stops. Watchlist rows on add: an add is chosen and
+would have qualified, but sign-in merges a whole stored list at once, so every
+row would animate on restore — rule 2's condition failing in the open.
+
+### Reduced motion
+
+CSS animations opt out with `@media (prefers-reduced-motion: reduce)`, and that
+covers everything drawn on arrival. A compiler-driven Svelte transition cannot —
+no media query reaches a `fly` — so the route change reads the preference as a
+value in `(app)/+layout.svelte`. Under it the rise and the fade go entirely
+rather than shortening; a 60ms version of a movement someone asked not to see is
+still the movement.
+
+Two things are kept: the price tick flash, which moves nothing and is the only
+signal a number changed, and the map tile's hover hairline, which is a pointer
+position rather than an animation.
+
 ## States
 
 Five, and each has a stance rather than just an appearance:
@@ -313,6 +389,15 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-08-26 — Motion pass.** The two permitted classes above, named — the
+  second of which the conviction meter had been obeying since it was written,
+  unwritten. Shipped against it: the fear & greed dial's sweep and swing, the
+  signal board landing on the meter's beat, and the market map assembling by
+  sector, with `--stagger` extracted as the token that keeps the meter and the
+  board answering together. Six gestures were proposed against the *first* rule
+  and all six were turned down — see above, since the reasoning is the useful
+  part. Also removed a `@media (prefers-reduced-motion)` rule in the app layout
+  that had never applied to anything.
 - **2026-08-03 — Search + Viewing row.** ⌘K overlay with grouped results
   (Recent / Jump to / Try when empty; Symbols, Options, Sectors, News once
   typing), keyboard navigation, no-results state. The Viewing row: an off-list
