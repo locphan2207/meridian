@@ -69,12 +69,27 @@
 		line-height: 1.04;
 		color: rgb(var(--ink));
 		cursor: pointer;
+		/* The hairline lighting up under the cursor was a hard switch, which on a
+		   map you sweep across reads as flicker rather than as tracking. Only the
+		   border colour moves — the tile's rectangle is the datum and must not
+		   change by a pixel on hover. */
+		transition: border-color var(--dur-hover) var(--ease);
 	}
 
 	.tile:hover,
 	.tile:focus-visible {
 		border-color: rgb(var(--ink) / 0.85);
 		outline: none;
+	}
+
+	/* The border is a pointer position, not an animation: it has to keep up with
+	   the cursor, and a reader who has asked for less motion still needs to see
+	   which of five hundred tiles they are on. Dropped to instant rather than
+	   removed. */
+	@media (prefers-reduced-motion: reduce) {
+		.tile {
+			transition: none;
+		}
 	}
 
 	.sym {

@@ -389,11 +389,28 @@ universe snapshot.
 `+error.svelte`, because a route boundary takes down the whole view when one
 panel's upstream failed.
 
-**Animation is rare and specified.** The conviction meter animates; view changes
-fade and rise 220ms. The design forbids animating price digits, rows on sort, the
-watchlist on reorder, or the chart on range change. Reduced motion is read in JS
-(`prefersReducedMotion`) where a Svelte transition is involved, and via
-`@media` for CSS animations.
+**Animation is rare and specified**, and everything that moves is one of two
+things: a change the reader chose, or a measurement drawn once as it arrives. The
+first is always the same 220ms fade-and-rise — route change, drawer tab, the ⌘K
+panel — so the gesture reads the same at every scale. The second covers the
+conviction meter, the signal board, the fear & greed dial and the map's sector
+blocks, and it comes with a condition: **on arrival, never on a refresh.** These
+all sit over polled upstreams, and the keys are what enforce it — a sector keyed
+by name and a tile keyed by symbol are updated rather than replaced when prices
+move, so a mount animation has nothing to replay on. A value that changes after
+it is drawn eases instead (the dial's needle), which moves colour or angle but
+never position.
+
+Sets of related results land on `--stagger`: the meter and the signal board are
+two renderings of one `read()` and share the beat so they cannot appear to answer
+separately. The design still forbids animating price digits, rows on sort, the
+watchlist on reorder, or the chart on range change.
+
+Reduced motion is read in JS from `state/motion.svelte.ts` where a Svelte
+transition is involved — that module is also the only place the JS-side durations
+exist, since `fly` cannot read a token — and via `@media` for CSS animations. The
+tick flash and the map tile's hover hairline are kept under it; everything else
+goes. `design/README.md` has the full statement.
 
 ## Things that are deliberate, not oversights
 

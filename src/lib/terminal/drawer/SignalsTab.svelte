@@ -48,9 +48,29 @@
 <div class="columns">
 	<div class="col">
 		<span class="section-label">Signal board</span>
+		<!--
+			The verdicts land in check order, on the conviction meter's beat.
+
+			`--stagger` is the same token the meter reads, and the row's index is
+			the same index, so the third cell filling and the third pill appearing
+			happen on the same frame. That is not decoration: the meter and this
+			board are two renderings of one `read()`, and the product's rule for
+			that pair is that they can never disagree. Landing together is that
+			agreement made visible — an answer arriving, rather than two panels
+			updating near each other.
+
+			The row keeps its own opacity throughout; only the three settled
+			children fade. The names are known before the verdicts are and stay put,
+			so nothing here moves or reflows — a figure's *arrival* is animated, its
+			position is not.
+
+			It fires per symbol rather than per poll for free: `boardPending` is
+			three symbol-scoped reads, so choosing a name recreates these elements
+			and a background refresh of an already-settled name does not.
+		-->
 		<div class="board">
-			{#each read.checks as check (check.name)}
-				<div class="signal">
+			{#each read.checks as check, i (check.name)}
+				<div class="signal" style:--i={i}>
 					<span class="name">{check.name}</span>
 					{#if boardPending}
 						<!-- The check's *name* is known before its inputs are — the board
@@ -60,9 +80,9 @@
 						<span class="detail"><Skeleton width="76%" height="9px" /></span>
 						<span class="value loading"><Skeleton width="40px" height="9px" /></span>
 					{:else}
-						<SignalPill verdict={check.verdict} />
-						<span class="detail">{check.detail}</span>
-						<span class="value">{check.value}</span>
+						<span class="verdict settled"><SignalPill verdict={check.verdict} /></span>
+						<span class="detail settled">{check.detail}</span>
+						<span class="value settled">{check.value}</span>
 					{/if}
 				</div>
 			{/each}
@@ -170,6 +190,36 @@
 		padding: 7px 0;
 		border-bottom: 1px solid var(--ink-rule-faint);
 		align-items: center;
+	}
+
+	/* Opacity only. The grid places these three the moment they exist, so there
+	   is nothing to slide in from — and a verdict that travelled to its cell
+	   would be a figure moving, which the design does not allow. */
+	.settled {
+		animation: settle var(--dur-view) var(--ease) backwards;
+		animation-delay: calc(var(--stagger) * var(--i));
+	}
+
+	@keyframes settle {
+		from {
+			opacity: 0;
+		}
+	}
+
+	/* The row is already in place and the delay is the whole mechanism, so
+	   dropping the animation is enough — there is no position to restore. */
+	@media (prefers-reduced-motion: reduce) {
+		.settled {
+			animation: none;
+		}
+	}
+
+	/* `SignalPill` sets `justify-self: start` on itself, which stops working the
+	   moment it is no longer the grid item — this span is. The rule stays on the
+	   pill as well rather than moving: the screener's rows still place it
+	   directly, and it is the grid item there. */
+	.verdict {
+		justify-self: start;
 	}
 
 	.name {

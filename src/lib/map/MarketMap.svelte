@@ -34,10 +34,33 @@
 	origin and a sector can be hovered as a whole. Everything is absolutely
 	positioned from one layout pass; no flexbox is involved and nothing reflows
 	when a price moves.
+
+	## The map assembles by sector, largest first
+
+	Five hundred tiles appearing in a single frame is the least legible way to
+	deliver a treemap: everything arrives at once and nothing tells the reader
+	where to start. Sector blocks landing one after another on `--stagger` say the
+	thing the map is actually organised around, and they say it in the order the
+	treemap already sorted them — biggest weight first — so the sequence is a fact
+	about the market rather than a flourish. Eleven sectors is ~550ms end to end.
+
+	Staggering *sectors* rather than tiles is what keeps that honest. Per-tile
+	delays would need a rank across five hundred names, and either the window
+	stretches to something nobody waits through or the steps collapse to under a
+	frame and it is a fade with extra arithmetic.
+
+	It runs once, and the keys are what guarantee it. Every block is keyed by
+	sector name and every tile by symbol, so a poll that re-prices the market
+	updates the elements that already exist rather than replacing them — the
+	animation has nothing to replay on. That matters more here than anywhere else
+	in the product: the map repaints on the tape's own schedule, and a treemap
+	that re-assembled itself every time a price moved would be exactly the
+	"data moving on its own" the design rules out.
 -->
-{#each boxes as box (box.sector.name)}
+{#each boxes as box, i (box.sector.name)}
 	<div
 		class="sector"
+		style:--i={i}
 		style:left="{box.rect.x}px"
 		style:top="{box.rect.y}px"
 		style:width="{box.rect.w}px"
@@ -94,6 +117,26 @@
 	.industry {
 		position: absolute;
 		overflow: hidden;
+	}
+
+	/* Opacity only: the block is already at its final rectangle, and a treemap
+	   whose cells slid or scaled into place would misreport the one thing its
+	   geometry means. `backwards` holds it hidden through its own delay. */
+	.sector {
+		animation: assemble var(--dur-view) var(--ease) backwards;
+		animation-delay: calc(var(--stagger) * var(--i));
+	}
+
+	@keyframes assemble {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.sector {
+			animation: none;
+		}
 	}
 
 	.sector-head,

@@ -35,7 +35,10 @@
 <div class="desk">
 	<div class="card">
 		<section class="editorial">
-			<Logo size={22} wordmarkSize={17} />
+			<!-- The one place the mark draws itself: this is where it is being
+			     introduced, and it is the only screen in the product a reader
+			     arrives at before they have seen anything else. -->
+			<Logo size={22} wordmarkSize={17} animate />
 
 			<div class="pitch">
 				<h1>A terminal that tells you what it thinks.</h1>
