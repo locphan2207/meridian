@@ -1,12 +1,13 @@
 import type { BarRange } from '$lib/data/api';
 
-export const TABS = ['overview', 'signals', 'sentiment', 'chain', 'news'] as const;
+export const TABS = ['overview', 'signals', 'sentiment', 'earnings', 'chain', 'news'] as const;
 export type TabId = (typeof TABS)[number];
 
 export const TAB_LABELS: Record<TabId, string> = {
 	overview: 'Overview',
 	signals: 'Signals',
 	sentiment: 'Sentiment',
+	earnings: 'Earnings',
 	chain: 'Option chain',
 	news: 'News'
 };
@@ -16,6 +17,10 @@ export const TAB_HINTS: Record<TabId, string> = {
 	overview: 'Fundamentals and coverage',
 	signals: 'Seven checks, refreshed each tick',
 	sentiment: 'Coverage, crowd and positioning',
+	// No count in the wording, deliberately: how many quarters the upstream
+	// carries is a property of the symbol, and a hint that said "four" would be
+	// wrong for a name that has only reported twice.
+	earnings: 'Recent prints, and how the tape took them',
 	chain: 'Strikes, quotes and greeks by expiry',
 	news: 'Newest first'
 };
@@ -38,6 +43,21 @@ class TerminalState {
 
 	/** Design tweak: hides the option chain's greek columns. */
 	showGreeks = $state(true);
+
+	/**
+	 * Which way the Earnings tab draws its history — the same reported quarters
+	 * as a table of columns, or as one bar card per print.
+	 *
+	 * A view choice rather than a per-symbol one, so it is not reset by
+	 * `resetFor()`: someone who reads reactions as bars wants the next symbol as
+	 * bars too, the same reasoning that keeps the range chip across a switch.
+	 *
+	 * Not persisted. `ApiPrefs` carries the choices that decide what the terminal
+	 * opens as, and adding a field to the account record is a change to a stored
+	 * contract — worth it for the tab you land on, not for which of two renderings
+	 * of one panel you last looked at.
+	 */
+	earningsView = $state<'table' | 'bars'>('table');
 
 	selectTab(tab: TabId): void {
 		this.tab = tab;
