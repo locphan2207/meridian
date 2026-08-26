@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { fly } from 'svelte/transition';
-	import { prefersReducedMotion } from 'svelte/motion';
 	import { page } from '$app/state';
 
 	import AppFrame from '$lib/shell/AppFrame.svelte';
@@ -10,6 +9,7 @@
 	import BottomTabs from '$lib/shell/BottomTabs.svelte';
 	import WatchlistRail from '$lib/shell/watchlist/WatchlistRail.svelte';
 	import SearchOverlay from '$lib/shell/search/SearchOverlay.svelte';
+	import { motion } from '$lib/state/motion.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 	import { feed } from '$lib/state/feed.svelte';
 	import { live } from '$lib/state/live.svelte';
@@ -72,12 +72,10 @@
 	// animating the chart on range change or rows on sort.
 	const viewKey = $derived(page.url.pathname.split('/')[1] ?? '');
 
-	// A CSS media query can't reach a JS-driven transition, so reduced motion
-	// has to be read here. Under it the view change drops the 6px rise and the
-	// fade entirely rather than just shortening.
-	const motion = $derived(
-		prefersReducedMotion.current ? { y: 0, duration: 0 } : { y: 6, duration: 220 }
-	);
+	// The numbers, and the reduced-motion answer, come from `state/motion` — the
+	// drawer's tab change is the same gesture at a smaller scale and has to move
+	// at the same speed. See that module for why a JS transition can't read the
+	// duration token directly.
 </script>
 
 <!--
@@ -95,7 +93,7 @@
 	<div class="workspace" class:stale={feed.stale}>
 		{#if viewport.watchlistOverlay}
 			{#if viewport.watchlistOpen}
-				<div class="overlay" transition:fly={{ x: -240, duration: motion.duration }}>
+				<div class="overlay" transition:fly={{ x: -240, duration: motion.view.duration }}>
 					<WatchlistRail />
 				</div>
 				<button
@@ -110,7 +108,7 @@
 
 		<main class="view">
 			{#key viewKey}
-				<div class="view-inner" in:fly={{ y: motion.y, duration: motion.duration, opacity: 0 }}>
+				<div class="view-inner" in:fly={motion.view}>
 					{@render children()}
 				</div>
 			{/key}
@@ -195,9 +193,15 @@
 		cursor: default;
 	}
 
-	@media (prefers-reduced-motion: reduce) {
-		.view-inner {
-			animation: none;
-		}
-	}
+	/*
+	 * No `@media (prefers-reduced-motion)` block here, deliberately.
+	 *
+	 * One used to sit at the bottom of this file setting `.view-inner
+	 * { animation: none }`, which was a no-op the whole time: the view change is
+	 * a compiler-driven `fly`, not a CSS animation, so there was never an
+	 * `animation` on this element to cancel. It read as though CSS were honouring
+	 * the preference while the only thing actually honouring it was the JS in
+	 * `state/motion`, which is exactly the kind of rule that survives a rewrite
+	 * of the thing it was supposed to be guarding.
+	 */
 </style>

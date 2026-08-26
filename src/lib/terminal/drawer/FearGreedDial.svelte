@@ -30,11 +30,22 @@
 	 * simply not drawn until there is a score.
 	 */
 	const score = $derived(s.fg);
-	const dash = $derived(
-		score === undefined ? undefined : `${((ARC * score) / 100).toFixed(1)} ${ARC.toFixed(1)}`
-	);
+
+	/*
+	 * A full-length dash pushed back by the unfilled remainder, rather than a
+	 * two-value `stroke-dasharray` sized to the reading.
+	 *
+	 * Both draw the identical arc. The difference is that this leaves the gauge
+	 * with exactly one number that means "how far round", so the sweep is a
+	 * transition on one property instead of an interpolation between two dash
+	 * patterns — which browsers will do, but only if both patterns have the same
+	 * number of entries, and which reads as the gap shrinking rather than the arc
+	 * growing.
+	 */
+	const offset = $derived(score === undefined ? undefined : ARC * (1 - score / 100));
+
 	// -90° puts the needle at the left end; 1.8° per point covers the sweep.
-	const needle = $derived(score === undefined ? undefined : `rotate(${-90 + score * 1.8} 66 62)`);
+	const angle = $derived(score === undefined ? undefined : -90 + score * 1.8);
 </script>
 
 <div class="dial">
@@ -54,14 +65,33 @@
 			stroke-width="8"
 			stroke-linecap="round"
 		/>
-		{#if dash && needle}
+		<!--
+			The gauge draws itself once, then eases.
+
+			Two behaviours over the same two properties, and the split is the whole
+			point. The `animation` runs when these elements are *created* — which is
+			the moment the first score arrives, since the `{#if}` below is what
+			gates them — and sweeps from an empty arc with the needle parked at the
+			left end. Every reading after that is a `transition` instead, because
+			the elements already exist and only their values change.
+
+			So the one thing that looks like an instrument coming to life happens
+			when it comes to life, and CNN's next reading slides the needle over
+			rather than replaying the whole performance at a reader who is looking
+			at something else. This is the conviction meter's rule — a measurement
+			is drawn once, on arrival — applied to the other measured object in the
+			product.
+		-->
+		{#if offset !== undefined && angle !== undefined}
 			<path
 				d="M12 62 A{R} {R} 0 0 1 120 62"
 				fill="none"
 				stroke="currentColor"
 				stroke-width="8"
 				stroke-linecap="round"
-				stroke-dasharray={dash}
+				stroke-dasharray={ARC}
+				stroke-dashoffset={offset}
+				style:--arc={ARC}
 				class="arc"
 				data-tone={s.fgTone}
 			/>
@@ -72,7 +102,8 @@
 				y2="20"
 				stroke="var(--ink-body)"
 				stroke-width="2"
-				transform={needle}
+				style:--angle="{angle}deg"
+				class="needle"
 			/>
 			<circle cx="66" cy="62" r="3.5" fill="var(--ink-body)" />
 		{/if}
@@ -101,6 +132,48 @@
 		width: 132px;
 		height: 76px;
 		display: block;
+	}
+
+	.arc {
+		/* Sweep on arrival, ease on every reading after it. `backwards` holds the
+		   empty arc for the frame between paint and the animation's first tick,
+		   so the gauge is never briefly full. */
+		animation: sweep var(--dur-meter) var(--ease) backwards;
+		transition: stroke-dashoffset var(--dur-meter) var(--ease);
+	}
+
+	@keyframes sweep {
+		from {
+			stroke-dashoffset: var(--arc);
+		}
+	}
+
+	.needle {
+		/* `view-box` rather than the default `fill-box`: the line has no fill and
+		   therefore no fill box to rotate about, so the origin has to be given in
+		   the same coordinates the gauge is drawn in — the dial's centre, 66 62. */
+		transform-box: view-box;
+		transform-origin: 66px 62px;
+		transform: rotate(var(--angle));
+		animation: swing var(--dur-meter) var(--ease) backwards;
+		transition: transform var(--dur-meter) var(--ease);
+	}
+
+	@keyframes swing {
+		from {
+			transform: rotate(-90deg);
+		}
+	}
+
+	/* The reading is the reading; only the drawing of it goes. Both elements keep
+	   their final offset and angle, since those are attributes and a transform,
+	   not something the animation was holding in place. */
+	@media (prefers-reduced-motion: reduce) {
+		.arc,
+		.needle {
+			animation: none;
+			transition: none;
+		}
 	}
 
 	.arc[data-tone='up'] {
