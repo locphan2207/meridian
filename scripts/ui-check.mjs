@@ -326,7 +326,7 @@ async function suitePending(browser) {
 	const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
 	const log = instrument(page);
 
-	// Long enough to click through all five drawer tabs before anything lands.
+	// Long enough to click through every drawer tab before anything lands.
 	// A shorter hold makes the later tabs race the first response and the suite
 	// then passes for the wrong reason.
 	await page.route('**/api/**', async (r) => {
@@ -379,9 +379,9 @@ async function suitePending(browser) {
 		page.locator('aside.rail').filter({ hasText: /Sentiment ·/ }).first()
 	);
 
-	// Every drawer tab, since each is a separate set of panels and four of the
-	// five had no pending handling at all before this pass.
-	for (const tab of ['Overview', 'Signals', 'Sentiment', 'News']) {
+	// Every drawer tab, since each is a separate set of panels and most of them
+	// had no pending handling at all before this pass.
+	for (const tab of ['Overview', 'Signals', 'Sentiment', 'Earnings', 'News']) {
 		const button = page.getByRole('tab', { name: new RegExp(`^${tab}`, 'i') }).first();
 		if (!(await button.count())) {
 			check(`drawer tab ${tab}: present`, false, 'tab not found');

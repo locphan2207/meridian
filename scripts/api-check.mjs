@@ -129,6 +129,57 @@ try {
 	const spy = await market.company('SPY');
 	check('an ETF still resolves', str(spy?.name), spy?.name);
 
+	/* ---- Reported earnings ----------------------------------------------- */
+
+	section('Earnings history');
+	const wmtEarnings = await market.earningsHistory('WMT');
+	const prints = wmtEarnings.prints;
+	check('prints returned', prints.length > 0, wmtEarnings.quarters);
+	check('quarters counts what came back', wmtEarnings.quarters === prints.length, wmtEarnings);
+
+	// Four is the ceiling this upstream carries and the panel labels itself from
+	// it. A day when Nasdaq starts answering with more is a day the tab can say
+	// eight — so this asserts the count is *reported*, not that it is four.
+	check('at most four quarters, as documented', prints.length <= 4, prints.length);
+	check(
+		'newest first',
+		prints.every((p, i) => i === 0 || prints[i - 1].reported >= p.reported),
+		prints.map((p) => p.reported)
+	);
+
+	// The reported date is the field the whole panel turns on: without it there
+	// is no anchor to measure a reaction from, and the server drops the row.
+	check(
+		'every print carries an ISO reported date',
+		prints.every((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.reported)),
+		prints.map((p) => p.reported)
+	);
+	check('eps estimate', prints.every((p) => optNum(p.epsEstimate)), prints[0]);
+	check('eps actual', prints.every((p) => optNum(p.epsActual)), prints[0]);
+	check(
+		'revenue is whole units when present',
+		prints.every((p) => p.revenueActual === undefined || p.revenueActual > 1e9),
+		prints.map((p) => p.revenueActual)
+	);
+
+	// Two documented absences. If either ever starts arriving, the column that
+	// draws it is already on screen and this is the check that says so.
+	check(
+		'no revenue consensus is published',
+		prints.every((p) => p.revenueEstimate === undefined),
+		prints.map((p) => p.revenueEstimate)
+	);
+	check(
+		'no guidance is published',
+		prints.every((p) => p.guidance === undefined),
+		prints.map((p) => p.guidance)
+	);
+
+	// An ETF has never reported. That is a 200 with nothing in it, not a 404 —
+	// the tab says so rather than raising the stale banner.
+	const spyEarnings = await market.earningsHistory('SPY');
+	check('an ETF has no reported quarters', spyEarnings.prints.length === 0, spyEarnings.quarters);
+
 	/* ---- The option chain ------------------------------------------------ */
 
 	section('Option chain');
@@ -227,7 +278,8 @@ try {
 		'lookup',
 		'watchlist',
 		'selection',
-		'terminal'
+		'terminal',
+		'earningsHistory'
 	]) {
 		try {
 			const loaded = await server.ssrLoadModule(`/src/lib/state/${mod}.svelte.ts`);
@@ -251,7 +303,8 @@ try {
 		'news',
 		'indicators',
 		'stats',
-		'format'
+		'format',
+		'earnings'
 	]) {
 		try {
 			await server.ssrLoadModule(`/src/lib/domain/${mod}.ts`);

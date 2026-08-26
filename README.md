@@ -11,7 +11,7 @@ comes from a public source that charges nothing and asks for no account:
 | Source | What it fills |
 | --- | --- |
 | **Cboe** delayed quotes | The option chain — every listed contract with its real bid/ask, implied volatility, greeks and open interest — plus 30-day implied vol |
-| **Nasdaq** | Fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the earnings calendar, extended-hours prints, listing search, the news wire, and a ~5,800-name universe |
+| **Nasdaq** | Fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the earnings calendar, the reported earnings history, extended-hours prints, listing search, the news wire, and a ~5,800-name universe |
 | **CNN** | The Fear & Greed index |
 | **Stocktwits** | Retail positioning and message volume |
 | **TradingView** | The price chart (an embedded widget fetching its own history) |
@@ -67,7 +67,7 @@ Advanced Chart widget; every other visualisation is hand-rolled SVG.
 | Path | Holds |
 | --- | --- |
 | `src/styles/tokens.css` | Every colour, type step, radius and duration. Components never hard-code these. |
-| `src/routes/api/` | The eleven endpoints the browser reads. Thin — parse, compose, cache. |
+| `src/routes/api/` | The twenty-four endpoints the browser reads. Thin — parse, compose, cache. |
 | `src/routes/(app)/` | Routes inside the app frame, which fills the window. The group's `+layout.svelte` owns the top bar, the watchlist rail, and starting the feed. |
 | `src/routes/(auth)/` | The standalone 1120×700 account screen — different chrome, so a separate group. |
 | `src/lib/server/` | Upstream adapters, the shared cache, and the composition that turns eight reads into one company record. Never imported by the client. |
@@ -176,6 +176,27 @@ mark that can never be set still makes a claim by existing.
   that have it, and the sentence above the table says so — "Sorted by P/E across
   the 40 that have one loaded" — because rows without a value sort to the bottom
   and a truncated ranking otherwise looks like a complete one.
+- **Earnings history is four quarters, and the panel says four.** The design
+  asks for eight. Nasdaq answers with four for every symbol tried and no
+  `limit`, `range` or `assetclass` raises it, so the tab labels the span it
+  actually has — "last four quarters", "Median · 4Q" — rather than drawing eight
+  slots and dashing half of them. Same call the chatter panel makes about its
+  own short window.
+- **An earnings row has no revenue consensus and no guidance.** Nasdaq's analyst
+  endpoints forecast EPS only, and nothing free carries guidance in any form, so
+  those two columns are permanently em dashes. Revenue's *actual* is real — it
+  comes off the quarterly income statement — which is why the column reads
+  `— / 177.8B` rather than being removed: half of it is a figure, and the other
+  half is a gap worth seeing. The most recent print usually has no revenue
+  either, because the income statement lands a quarter behind the surprise
+  table.
+- **The reaction windows are aligned to the company's usual reporting slot.**
+  Whether a print landed before the open or after the close decides which
+  session the reaction starts on, and no free upstream publishes that for a
+  *past* report — the calendar answers `time-not-supplied` for every date gone
+  by. So the windows use the slot the company's next scheduled report carries.
+  It is the one inference in `domain/earnings.ts`, it moves a window by one
+  session and never invents a number, and the panel's caption says so.
 - **Search matches headline titles, not body text.** The design specifies
   "headline substring or tag prefix", so that is what `domain/search.ts` does.
 - **Drawing tools are presentational.** The design specifies the row and marks the

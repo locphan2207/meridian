@@ -53,11 +53,16 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              twenty-five endpoints — validate, call one function, respond
+routes/api/              twenty-four endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie}.ts
       lib/server/{http,cache,respond}.ts
         lib/domain/      the same pure logic, shared
+
+routes/api/earnings/     the reported quarters behind the drawer's Earnings tab
+  lib/server/market.ts                         vendor shape -> wire shape
+    lib/server/sources/nasdaq.ts               surprise table joined to the income statement
+      lib/domain/earnings.ts                   the windows and the verdicts, pure
 
 routes/api/{auth,me}/    the account half — no cache, no public upstream
   lib/server/accounts/index.ts                 the operations
@@ -398,6 +403,21 @@ watchlist on reorder, or the chart on range change. Reduced motion is read in JS
   them consistent — the sentence must not contradict the picture above it.
 - **The chain reads, it doesn't trade.** No ticket, no leg selection, no order
   path, and nothing in `domain/options.ts` prices a position.
+- **The Earnings tab measures four quarters, not the design's eight**, because
+  four is what Nasdaq answers with for every symbol and no parameter raises it.
+  The panel labels the span it has rather than drawing eight rows and dashing
+  half — the same call the chatter panel makes about its own window. Its revenue
+  consensus and guidance columns are permanently absent for the same class of
+  reason: nothing keyless publishes either. The revenue *actual* is real, off the
+  quarterly income statement, joined to the surprise table on the fiscal quarter.
+- **The earnings reaction windows are cumulative from one anchor**, the last
+  close before the print could be traded — so `+1d` contains the gap and `+1w`
+  contains everything, and a row reads as one story rather than five unrelated
+  returns. Which session is the anchor depends on whether the company reported
+  before the open or after the close, and no upstream publishes that for a *past*
+  print, so the windows follow the slot the next scheduled report carries. That
+  is the one inference in `domain/earnings.ts` and the tab's caption discloses
+  it.
 - **The terminal's core stays public; four features are sold.** Quotes, the
   chart, the company record, the map, fear & greed, search and news need no
   account and no payment. The option chain, the screener's per-symbol columns,
@@ -424,6 +444,7 @@ fetch/cache pattern the stores share.
 | Topic | File |
 | --- | --- |
 | Wire contract, every shape and why | `src/lib/data/api.ts` |
+| Earnings: the five windows, the anchor, the one inference | `src/lib/domain/earnings.ts` |
 | Accounts: sessions, drivers, what a failure may say | `src/lib/server/accounts/index.ts` |
 | Billing: the gate, and what a webhook is allowed to do | `src/lib/server/billing/index.ts` |
 | Why the webhook's HMAC is the whole of its authentication | `src/lib/server/billing/signature.ts` |

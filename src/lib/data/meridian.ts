@@ -33,6 +33,7 @@ import {
 	type ApiChain,
 	type ApiCompany,
 	type ApiCrowd,
+	type ApiEarningsHistory,
 	type ApiExtended,
 	type ApiMatch,
 	type ApiNews,
@@ -130,6 +131,21 @@ export const meridian: MarketDataProvider = {
 
 	async chain(symbol: string, expiry?: string, signal?: AbortSignal): Promise<ApiChain | null> {
 		return orNull(get<ApiChain>(API.chain(symbol, expiry), signal));
+	},
+
+	/**
+	 * Reported quarters.
+	 *
+	 * `orNull` guards a malformed symbol, not a quiet one: a listing with no
+	 * reported quarters answers 200 with an empty `prints`, because "this has
+	 * never reported" is a fact the route can establish and a 404 would instead
+	 * claim the symbol does not exist.
+	 */
+	async earningsHistory(
+		symbol: string,
+		signal?: AbortSignal
+	): Promise<ApiEarningsHistory | null> {
+		return orNull(get<ApiEarningsHistory>(API.earnings(symbol), signal));
 	},
 
 	async crowd(symbol: string, signal?: AbortSignal): Promise<ApiCrowd | null> {
