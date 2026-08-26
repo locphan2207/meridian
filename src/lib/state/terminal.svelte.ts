@@ -48,6 +48,13 @@ class TerminalState {
 	 * Which way the Earnings tab draws its history — the same reported quarters
 	 * as a table of columns, or as one bar card per print.
 	 *
+	 * Bars by default. The tab's question is how the tape took the print, and
+	 * that is a shape before it is a figure: four cards left to right are a
+	 * direction you read at a glance, where the same twenty numbers in a grid
+	 * have to be compared one at a time. The table is still a click away and
+	 * still the only view that carries the accounting columns, so nothing is
+	 * lost by opening on the reading rather than on the record.
+	 *
 	 * A view choice rather than a per-symbol one, so it is not reset by
 	 * `resetFor()`: someone who reads reactions as bars wants the next symbol as
 	 * bars too, the same reasoning that keeps the range chip across a switch.
@@ -57,7 +64,7 @@ class TerminalState {
 	 * contract — worth it for the tab you land on, not for which of two renderings
 	 * of one panel you last looked at.
 	 */
-	earningsView = $state<'table' | 'bars'>('table');
+	earningsView = $state<'table' | 'bars'>('bars');
 
 	selectTab(tab: TabId): void {
 		this.tab = tab;
