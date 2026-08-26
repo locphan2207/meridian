@@ -248,9 +248,18 @@ the reader already knows they did.
 
 **2. A measurement drawn once, on arrival.** The conviction meter's cells, the
 signal board's verdicts, the fear & greed arc and needle, the map's sector
-blocks. These are the product doing the one thing it exists to do — answering —
-and the animation is the answer arriving. This is where the motion goes, because
-this is the only moment the product knows something the reader does not.
+blocks, the earnings reaction bars. These are the product doing the one thing it
+exists to do — answering — and the animation is the answer arriving. This is
+where the motion goes, because this is the only moment the product knows
+something the reader does not.
+
+The earnings bars scale out of the axis rather than fading, and that is the
+distinction rule 2 turns on: the *length* of a bar is the reading, so growing it
+draws the measurement, where fading a full-height bar in only announces that
+something appeared. The map's sector blocks fade for the mirror-image reason —
+a treemap cell is already at the rectangle its area means, and scaling it would
+misreport that area on the way. Scale what a length says; fade what a position
+says.
 
 The second one carries a condition that is easy to lose and expensive to lose:
 **it fires on arrival, never on a refresh.** Every one of these surfaces sits
@@ -268,13 +277,17 @@ never its position.
 
 ### Sets land on one beat
 
-Anything that arrives as several related results — seven checks, twelve sectors —
-staggers on `--stagger`, in the order the data is already in. Two renderings of
+Anything that arrives as several related results — seven checks, twelve sectors,
+four reported quarters — staggers on `--stagger`, in the order the data is
+already in. Two renderings of
 one computation must share it: the conviction meter and the signal board are the
 same seven checks, and they land together so a reader with both on screen sees
 one answer rather than two panels updating near each other. Where a set is too
 large for a per-item delay to fit in one gesture, stagger the *grouping* instead —
-the map does this by sector, which is also the thing the map is organised around.
+the map does this by sector, which is also the thing the map is organised around,
+and the earnings strip does it by print rather than by each of its twenty bars.
+The five windows of one quarter are a single story and land together; the
+quarters land one after another, left to right, ending on the most recent.
 
 ### Turned down, and worth staying turned down
 
