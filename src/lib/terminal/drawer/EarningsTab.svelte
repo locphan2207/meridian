@@ -80,6 +80,22 @@
 	const BAR_H = 62;
 
 	/*
+	 * The bar cards run oldest to newest; the table stays newest first.
+	 *
+	 * They are the same rows and the reversal is a rendering decision, so it is
+	 * here rather than in `summarise` — the wire and the domain both answer
+	 * newest first, which is the order a *record* is read in, and the median row
+	 * closes the table beneath it.
+	 *
+	 * A row of bars is not a record, it is a series: left to right is earlier to
+	 * later everywhere else a chart is drawn, and a series that ran backwards
+	 * would report a name improving as a name deteriorating. Ending on the right
+	 * also puts the most recent print where the eye stops, which is the one the
+	 * reader came for.
+	 */
+	const chronological = $derived(summary.rows.slice().reverse());
+
+	/*
 	 * The tallest bar in the Bars view, which every other bar is drawn against.
 	 *
 	 * Scaled to the largest move *shown* rather than to a fixed percentage: a
@@ -114,6 +130,33 @@
 	function tally(t: { count: number; of: number } | undefined): string {
 		return t ? String(t.count) : NONE;
 	}
+
+	let cards = $state<HTMLDivElement | undefined>(undefined);
+
+	/*
+	 * Opens the strip at its right-hand end, on the newest print.
+	 *
+	 * Now that the chronology runs left to right, a drawer too narrow for four
+	 * cards would open on the *oldest* quarter and hide the one the reader came
+	 * for — the scroll container's start is the left edge, and moving the newest
+	 * print to the right is only an improvement if it is still on screen.
+	 * Scroll position is DOM state rather than app state, which is the one class
+	 * of thing an effect is for here.
+	 *
+	 * It deliberately depends on `quarters` and not on `chronological`: the rows
+	 * are a fresh array on every poll of the daily bars, so tracking them would
+	 * yank the strip back to the right each time the tape answered, undoing a
+	 * reader who had scrolled left. `symbol` and the count are what change when
+	 * the *set* does — a switch, or the first prints landing under a pending
+	 * panel — which is exactly when the position is worth setting again.
+	 */
+	const quarters = $derived(summary.quarters);
+
+	$effect(() => {
+		void symbol;
+		if (terminal.earningsView !== 'bars' || !quarters) return;
+		if (cards) cards.scrollLeft = cards.scrollWidth;
+	});
 </script>
 
 {#if failed}
@@ -218,7 +261,9 @@
 				<span class="label">
 					Reaction history{summary.quarters ? ` · last ${countWord(summary.quarters)} quarters` : ''}
 				</span>
-				<span class="sub">Newest first</span>
+				<span class="sub">
+					{terminal.earningsView === 'bars' ? 'Oldest to newest' : 'Newest first'}
+				</span>
 				<div class="spacer"></div>
 				<div class="segmented">
 					<button
@@ -289,9 +334,24 @@
 						<span class="key"><span class="swatch down"></span>Down</span>
 					</div>
 
-					<div class="cards">
-						{#each summary.rows as row (row.reported)}
-							<div class="card">
+					<!--
+						Keyed on the reported date, which is what makes the growth below a
+						mount animation rather than a loop: a poll that re-prices the daily
+						series updates these cards in place — same key, same elements — so
+						there is nothing for the keyframes to replay on, and each print draws
+						itself once, when it arrives.
+
+						`--i` is the card's place in the chronology and is the whole of the
+						stagger: the quarters land oldest to newest, finishing on the print at
+						the right, which is the order the row is read in. Four cards is 150ms
+						end to end. Staggering the *cards* rather than the twenty bars is the
+						map's reasoning at a smaller size — per-bar delays would stretch one
+						gesture past a second, and the five windows of a print are one story
+						anyway.
+					-->
+					<div class="cards" bind:this={cards}>
+						{#each chronological as row, i (row.reported)}
+							<div class="card" style:--i={i}>
 								<div class="card-head">
 									<span class="period">{row.period || monthDay(row.reported)}</span>
 									<span class="pill {verdictTone(row.verdict)}">{row.verdict}</span>
@@ -860,23 +920,69 @@
 		background: var(--ink-border-faint);
 	}
 
+	/*
+	 * The bars grow out of the axis, one card after another.
+	 *
+	 * Rule 2 motion: a measurement drawn once as it arrives, which is what this
+	 * panel is — the reaction is computed here from daily bars, and the growth
+	 * is the answer landing rather than a flourish on a click. It scales rather
+	 * than fades because the length *is* the reading: a bar rising to 4% says
+	 * the size of the move, where the same bar fading in at full height says
+	 * only that something appeared.
+	 *
+	 * `transform` only, so nothing reflows and the value label above the bar
+	 * stays exactly where it was laid out — the label is a figure and figures do
+	 * not move. `transform-origin` is the axis for both directions, so up bars
+	 * grow up and down bars grow down from the same line.
+	 *
+	 * `backwards` holds the bar at zero through its delay; without it the last
+	 * card's bars would show at full height and then restart.
+	 */
 	.bar {
 		width: 70%;
 		display: block;
+		animation: grow var(--dur-meter) var(--ease) backwards;
+		animation-delay: calc(var(--stagger) * var(--i));
 	}
 
 	.bar.up {
 		background: var(--up);
 		border-radius: 2px 2px 0 0;
+		transform-origin: bottom center;
 	}
 
 	.bar.down {
 		background: var(--down);
 		border-radius: 0 0 2px 2px;
+		transform-origin: top center;
 	}
 
+	@keyframes grow {
+		from {
+			transform: scaleY(0);
+		}
+	}
+
+	/* The figure arrives with its bar, on the same beat, so the pair reads as one
+	   result. Opacity only — a number that slid into place is a number you have
+	   to wait for. */
 	.bar-value {
 		font-size: 9px;
+		animation: surface var(--dur-meter) var(--ease) backwards;
+		animation-delay: calc(var(--stagger) * var(--i));
+	}
+
+	@keyframes surface {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.bar,
+		.bar-value {
+			animation: none;
+		}
 	}
 
 	.axis-labels {
