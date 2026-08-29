@@ -53,11 +53,21 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              twenty-four endpoints — validate, call one function, respond
+routes/api/              twenty-six endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie}.ts
       lib/server/{http,cache,respond}.ts
         lib/domain/      the same pure logic, shared
+
+routes/api/macro/        the policy view — schedule, target range, releases, curve
+  lib/server/macro.ts                          four upstreams, settled independently
+    lib/server/sources/{fed,nyfed,treasury}.ts the Board, the desk, the curve
+      lib/domain/macro.ts                      sessions, tiering and the sentence, pure
+
+routes/api/ownership/    the 13F register and the Form 4s behind the Ownership tab
+  lib/server/ownership.ts                      two reads, settled independently
+    lib/server/sources/nasdaq.ts               insider trades joined to the holdings table
+      lib/domain/ownership.ts                  the classification and the sentences, pure
 
 routes/api/earnings/     the reported quarters behind the drawer's Earnings tab
   lib/server/market.ts                         vendor shape -> wire shape
@@ -115,6 +125,15 @@ an unknown ticker, a name with no listed options — and must leave the terminal
 alone. `502` is "the feed is down" and is what raises the stale banner. Failures
 answer `{ error, source, status }` in the upstream's own words, and those words
 get rendered.
+
+**One upstream is authoritative per fact, and they are not swapped.** The
+Federal Reserve publishes its own meeting calendar; Nasdaq's economic feed
+carries a `Fed Interest Rate Decision` row of its own — and the two *disagree*,
+the feed dating September 2026's decision the 17th against the Board's 15th–16th.
+So the schedule is read from `sources/fed.ts` and the figures from
+`sources/nasdaq.ts`, and neither is allowed to do the other's job. The same
+split holds wherever two sources overlap: prefer the one that *publishes* the
+fact over the one that reports it.
 
 **Degrade honestly.** Upstreams are settled, not chained. No analyst coverage, no
 listed options, no short-interest report are all normal states that must not take
@@ -450,6 +469,26 @@ and the map tile's hover hairline are kept under it; everything else goes.
   print, so the windows follow the slot the next scheduled report carries. That
   is the one inference in `domain/earnings.ts` and the tab's caption discloses
   it.
+- **The macro view shows no market-implied rate path**, which is the number a
+  reader arrives for. It comes from fed funds futures and no free keyless source
+  publishes them; a figure derived from the curve would look exactly like the
+  real thing and be invented, which rule 2 of `design/README.md` forbids
+  outright. The panel states the gap and draws the two real things it has: the
+  Committee's own median path, and the curve the market trades.
+- **It is a median path, not a dot plot.** The published dot plot is nineteen
+  participants' dots and their spread is most of what it is read for. The feed
+  carries the medians alone, so the panel draws a path and calls it one.
+- **The release calendar is a rolling window, the schedule is not.** Nasdaq
+  answers for roughly six weeks either side of today; the Board publishes the
+  current year and the next. So October's meeting has a date and no figures, and
+  the row says so with a dash rather than being hidden. The next decision day is
+  fetched explicitly even when it falls past the window, because it is the one
+  row anyone came for.
+- **Insider counters and insider rows come from different upstream tables**, and
+  they do not reconcile: Nasdaq reports eleven open-market buys in three months
+  while none appears in fifty rows of the transaction table. Both are shown, the
+  footnote says they are separate reads, and neither is quietly adjusted to
+  agree with the other.
 - **The terminal's core stays public; four features are sold.** Quotes, the
   chart, the company record, the map, fear & greed, search and news need no
   account and no payment. The option chain, the screener's per-symbol columns,
@@ -477,6 +516,8 @@ fetch/cache pattern the stores share.
 | --- | --- |
 | Wire contract, every shape and why | `src/lib/data/api.ts` |
 | Earnings: the five windows, the anchor, the one inference | `src/lib/domain/earnings.ts` |
+| Macro: which upstream is authoritative, and the release tiering | `src/lib/domain/macro.ts` |
+| Ownership: discretionary vs scheduled, and 13F staleness | `src/lib/domain/ownership.ts` |
 | Accounts: sessions, drivers, what a failure may say | `src/lib/server/accounts/index.ts` |
 | Billing: the gate, and what a webhook is allowed to do | `src/lib/server/billing/index.ts` |
 | Why the webhook's HMAC is the whole of its authentication | `src/lib/server/billing/signature.ts` |

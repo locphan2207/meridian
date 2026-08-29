@@ -1204,3 +1204,364 @@ export async function earningsHistory(symbol: string): Promise<ReportedQuarter[]
 			.sort((a, b) => b.reported.localeCompare(a.reported));
 	});
 }
+
+/* ---- The economic calendar ----------------------------------------------- */
+
+/**
+ * One scheduled release, in the feed's own words.
+ *
+ * `actual`, `consensus` and `previous` are strings and stay strings, which is
+ * the one place this module deliberately does not coerce to a number. They are
+ * published in mixed units — `0.2%`, `7.359M`, `-73.30B`, `203K`, `55.3` — and
+ * the only lossless thing to do with a set like that is carry what was printed
+ * and let it render. There is no arithmetic downstream that would need a float.
+ */
+export interface EconomicEvent {
+	/** `YYYY-MM-DD`, the day asked for. */
+	date: string;
+	/** Release time as the feed stamps it, `HH:MM`. Empty when it gives none. */
+	time: string;
+	eventName: string;
+	/** The reported figure, absent until the release lands. */
+	actual?: string;
+	/** The survey, absent for the many series nobody surveys. */
+	consensus?: string;
+	/** The prior reading. */
+	previous?: string;
+}
+
+interface EconomicRow {
+	gmt?: string;
+	country?: string;
+	eventName?: string;
+	actual?: string;
+	consensus?: string;
+	previous?: string;
+}
+
+interface EconomicBody {
+	rows?: EconomicRow[];
+}
+
+/**
+ * A cell that means nothing, as opposed to one that means zero.
+ *
+ * These rows are rendered into a page by Nasdaq's own front end, so they arrive
+ * HTML-escaped and the decoder above — written for the RSS feed — is what
+ * unescapes them. The feed then writes an absent figure three ways depending on
+ * the row: `&nbsp;`, a single space, and the empty string. Every one of them has
+ * to arrive as `undefined`, because a consensus that came back as `''` and
+ * rendered as a blank column would be indistinguishable from a survey that
+ * printed zero.
+ */
+function cellOrNone(value: string | undefined): string | undefined {
+	if (typeof value !== 'string') return undefined;
+	const text = decodeEntities(value).trim();
+	return text && !/^(n\/?a|--|—)$/i.test(text) ? text : undefined;
+}
+
+/**
+ * The US releases scheduled for one day.
+ *
+ * Filtered to the United States here rather than downstream, because the feed
+ * answers for every country it covers and a day is fifty-odd rows of which
+ * half are foreign. Nothing in this product reads a Korean industrial
+ * production print, and carrying them would triple the payload of a route
+ * whose whole job is a two-week window.
+ *
+ * **The feed answers for roughly six weeks either side of today**, and a date
+ * outside that window returns no rows rather than an error. That is a normal
+ * answer and the composition treats it as one — a meeting past the horizon
+ * keeps its date from the Fed's own calendar and simply has no figures.
+ *
+ * Twelve hours, matching the earnings calendar beside it: a scheduled release
+ * moves when the agency reschedules it, which is rare and never sudden. The
+ * *figures* on a release day are a different matter, which is why the
+ * composition holds the near days on a shorter TTL of its own.
+ */
+export async function economicEventsOn(date: string): Promise<EconomicEvent[]> {
+	return cached(`nasdaq:economic:${date}`, { ttl: 12 * 60 * 60_000 }, async () => {
+		const d = await get<EconomicBody>(`/calendar/economicevents?date=${date}`, 'economic');
+
+		return (d?.rows ?? [])
+			.filter((r) => r.country === 'United States' && (r.eventName ?? '').trim())
+			.map((r): EconomicEvent => ({
+				date,
+				time: cellOrNone(r.gmt) ?? '',
+				eventName: decodeEntities(r.eventName ?? '').trim(),
+				actual: cellOrNone(r.actual),
+				consensus: cellOrNone(r.consensus),
+				previous: cellOrNone(r.previous)
+			}));
+	});
+}
+
+/* ---- Insider transactions ------------------------------------------------ */
+
+interface CounterTable {
+	rows?: { insiderTrade?: string; months3?: string; months12?: string }[];
+}
+
+interface InsiderBody {
+	numberOfTrades?: CounterTable;
+	numberOfSharesTraded?: CounterTable;
+	transactionTable?: {
+		table?: {
+			rows?: {
+				insider?: string;
+				relation?: string;
+				lastDate?: string;
+				transactionType?: string;
+				ownType?: string;
+				sharesTraded?: string;
+				lastPrice?: string;
+				sharesHeld?: string;
+			}[];
+		};
+	};
+}
+
+/** One Form 4 line. */
+export interface InsiderRow {
+	insider: string;
+	relation: string;
+	/** `YYYY-MM-DD`. */
+	date: string;
+	/** The upstream's own word for the transaction. */
+	type: string;
+	shares: number;
+	/** Absent where there was no market price — see `insiderTrades` below. */
+	price?: number;
+	heldAfter?: number;
+	/** Held directly, as opposed to through a trust or partnership. */
+	direct: boolean;
+}
+
+/** One holder's line on the 13F register. */
+export interface HolderRow {
+	name: string;
+	/** The quarter this holder filed to, `YYYY-MM-DD`. */
+	filed: string;
+	sharesHeld: number;
+	sharesChange?: number;
+	changePct?: number;
+	/** Whole currency units, converted from the thousands the upstream reports. */
+	value?: number;
+}
+
+/** The Form 4 rows, and the counters that come with them. */
+export interface InsiderActivity {
+	summary: {
+		buys3m?: number;
+		sells3m?: number;
+		trades12m?: number;
+		sharesBought3m?: number;
+		sharesSold3m?: number;
+		sharesBought12m?: number;
+		sharesSold12m?: number;
+		sharesTraded12m?: number;
+	};
+	trades: InsiderRow[];
+}
+
+/** Reads one labelled row out of Nasdaq's little counter tables. */
+function counter(table: CounterTable | undefined, label: RegExp, span: '3m' | '12m'): number | undefined {
+	const row = table?.rows?.find((r) => label.test(r.insiderTrade ?? ''));
+	return money(span === '3m' ? row?.months3 : row?.months12);
+}
+
+/**
+ * Who has been filing Form 4s on this name.
+ *
+ * Fifty rows, which is enough to cover a year for all but the most heavily
+ * traded names and is where the upstream stops being fast.
+ *
+ * **The price is read with `positive`, and that is the important line here.**
+ * A grant of restricted stock has no market price and Nasdaq reports `$0.00`
+ * for it — as it does for a plan sale that filed without one. `money` would
+ * turn that into a real zero and the panel would print `$0.00`, which is a
+ * price, under a column that means the price it traded at. `positive` returns
+ * `undefined` instead, so it renders as an em dash and says what is true: there
+ * was no market price, because it was not a market transaction.
+ *
+ * Six hours. Form 4s are filed within two business days of a trade and land in
+ * batches; nothing here changes between one minute and the next.
+ */
+export async function insiderTrades(symbol: string): Promise<InsiderActivity | null> {
+	return cached(`nasdaq:insider:${symbol}`, { ttl: STATIC_TTL_MS }, async () => {
+		const d = await get<InsiderBody>(
+			`/company/${encodeURIComponent(symbol)}/insider-trades?limit=50&type=ALL`,
+			'insider'
+		);
+		if (!d) return null;
+
+		const trades = (d.transactionTable?.table?.rows ?? [])
+			.map((r): InsiderRow | undefined => {
+				const date = isoDate(r.lastDate);
+				const shares = money(r.sharesTraded);
+				if (!date || shares === undefined) return undefined;
+				return {
+					insider: (r.insider ?? '').trim(),
+					relation: (r.relation ?? '').trim(),
+					date,
+					type: (r.transactionType ?? '').trim(),
+					shares,
+					price: positive(r.lastPrice),
+					heldAfter: money(r.sharesHeld),
+					direct: /direct/i.test(r.ownType ?? '')
+				};
+			})
+			.filter((r): r is InsiderRow => r !== undefined);
+
+		return {
+			summary: {
+				buys3m: counter(d.numberOfTrades, /open market buys/i, '3m'),
+				sells3m: counter(d.numberOfTrades, /number of sells/i, '3m'),
+				trades12m: counter(d.numberOfTrades, /total insider trades/i, '12m'),
+				sharesBought3m: counter(d.numberOfSharesTraded, /shares bought/i, '3m'),
+				sharesSold3m: counter(d.numberOfSharesTraded, /shares sold/i, '3m'),
+				sharesBought12m: counter(d.numberOfSharesTraded, /shares bought/i, '12m'),
+				sharesSold12m: counter(d.numberOfSharesTraded, /shares sold/i, '12m'),
+				sharesTraded12m: counter(d.numberOfSharesTraded, /total shares traded/i, '12m')
+			},
+			trades
+		};
+	});
+}
+
+/* ---- Institutional holdings ---------------------------------------------- */
+
+interface PositionTable {
+	rows?: { positions?: string; holders?: string; shares?: string }[];
+}
+
+interface HoldingsBody {
+	ownershipSummary?: {
+		SharesOutstandingPCT?: { value?: string };
+		ShareoutstandingTotal?: { value?: string };
+		TotalHoldingsValue?: { value?: string };
+	};
+	activePositions?: PositionTable;
+	newSoldOutPositions?: PositionTable;
+	holdingsTransactions?: {
+		table?: {
+			rows?: {
+				ownerName?: string;
+				date?: string;
+				sharesHeld?: string;
+				sharesChange?: string;
+				sharesChangePCT?: string;
+				marketValue?: string;
+			}[];
+		};
+	};
+}
+
+export interface InstitutionalHoldings {
+	summary: {
+		institutionalPct?: number;
+		sharesOutstanding?: number;
+		value?: number;
+		holders?: number;
+		sharesHeld?: number;
+		increasedHolders?: number;
+		increasedShares?: number;
+		decreasedHolders?: number;
+		decreasedShares?: number;
+		newHolders?: number;
+		newShares?: number;
+		soldOutHolders?: number;
+		soldOutShares?: number;
+	};
+	holders: HolderRow[];
+}
+
+function position(table: PositionTable | undefined, label: RegExp) {
+	const row = table?.rows?.find((r) => label.test(r.positions ?? ''));
+	return { holders: money(row?.holders), shares: money(row?.shares) };
+}
+
+/**
+ * The 13F register.
+ *
+ * **Two unit conversions, both of which are wrong by a factor of a thousand if
+ * missed.** `TotalHoldingsValue` and the per-holder `marketValue` are reported
+ * in thousands, and `ShareoutstandingTotal` in millions. They are multiplied up
+ * here rather than at the call site, because "numbers, not strings" in
+ * `data/api.ts` means the wire carries whole units and a value that is a
+ * thousand times small looks entirely plausible on screen.
+ *
+ * **Each holder keeps its own filing date.** 13Fs are filed per institution and
+ * they are not synchronised — a name's largest holder can be reporting to
+ * December while the rest of the register has filed to June. `domain/ownership.ts`
+ * is what makes that visible; this just refuses to throw the dates away.
+ *
+ * Twelve holders: enough that the register is representative, few enough that
+ * it is one screen. Six hours, for the reason Form 4s are — a 13F is a
+ * quarterly document.
+ */
+export async function institutionalHoldings(symbol: string): Promise<InstitutionalHoldings | null> {
+	return cached(`nasdaq:holdings:${symbol}`, { ttl: STATIC_TTL_MS }, async () => {
+		const d = await get<HoldingsBody>(
+			`/company/${encodeURIComponent(symbol)}/institutional-holdings?limit=12&type=TOTAL`,
+			'holdings'
+		);
+		if (!d) return null;
+
+		const increased = position(d.activePositions, /increased/i);
+		const decreased = position(d.activePositions, /decreased/i);
+		const total = position(d.activePositions, /total institutional/i);
+		const fresh = position(d.newSoldOutPositions, /new positions/i);
+		const soldOut = position(d.newSoldOutPositions, /sold out/i);
+
+		/*
+		 * Two different multipliers, and they are not interchangeable.
+		 *
+		 * Nasdaq labels both summary figures itself: `Total Shares Outstanding
+		 * (millions)` and `Total Value of Holdings (millions)`. The *per-holder*
+		 * `marketValue` beside them is headed `Value (In 1,000s)`. Treating the
+		 * summary as thousands renders NVDA's register as $4.2B rather than
+		 * $4.2T — a number that is wrong by a factor of a thousand and looks
+		 * entirely plausible on screen, which is why the conversion happens here
+		 * against the upstream's own label rather than at a call site.
+		 */
+		const sharesMillions = money(d.ownershipSummary?.ShareoutstandingTotal?.value);
+		const valueMillions = money(d.ownershipSummary?.TotalHoldingsValue?.value);
+
+		const holders = (d.holdingsTransactions?.table?.rows ?? [])
+			.map((r): HolderRow | undefined => {
+				const filed = isoDate(r.date);
+				const sharesHeld = money(r.sharesHeld);
+				if (!filed || sharesHeld === undefined) return undefined;
+				const valueThousands = money(r.marketValue);
+				return {
+					name: (r.ownerName ?? '').trim(),
+					filed,
+					sharesHeld,
+					sharesChange: money(r.sharesChange),
+					changePct: money(r.sharesChangePCT),
+					value: valueThousands === undefined ? undefined : valueThousands * 1_000
+				};
+			})
+			.filter((r): r is HolderRow => r !== undefined);
+
+		return {
+			summary: {
+				institutionalPct: money(d.ownershipSummary?.SharesOutstandingPCT?.value),
+				sharesOutstanding: sharesMillions === undefined ? undefined : sharesMillions * 1_000_000,
+				value: valueMillions === undefined ? undefined : valueMillions * 1_000_000,
+				holders: total.holders,
+				sharesHeld: total.shares,
+				increasedHolders: increased.holders,
+				increasedShares: increased.shares,
+				decreasedHolders: decreased.holders,
+				decreasedShares: decreased.shares,
+				newHolders: fresh.holders,
+				newShares: fresh.shares,
+				soldOutHolders: soldOut.holders,
+				soldOutShares: soldOut.shares
+			},
+			holders
+		};
+	});
+}

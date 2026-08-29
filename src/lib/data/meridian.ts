@@ -35,9 +35,11 @@ import {
 	type ApiCrowd,
 	type ApiEarningsHistory,
 	type ApiExtended,
+	type ApiMacro,
 	type ApiMatch,
 	type ApiNews,
 	type ApiOverview,
+	type ApiOwnership,
 	type ApiRow,
 	type ApiSymbolSocial,
 	type ApiSnapshot,
@@ -162,6 +164,23 @@ export const meridian: MarketDataProvider = {
 	 */
 	async social(symbol: string, signal?: AbortSignal): Promise<ApiSymbolSocial | null> {
 		return orNull(get<ApiSymbolSocial>(API.social(symbol), signal));
+	},
+
+	/**
+	 * The 13F register and the Form 4s, in one read.
+	 *
+	 * `orNull` rather than a throw for the same reason `social` uses it: a
+	 * symbol nothing has filed on is a normal state, and the tab distinguishes
+	 * that from a failed upstream through `partial` rather than through an
+	 * exception.
+	 */
+	async ownership(symbol: string, signal?: AbortSignal): Promise<ApiOwnership | null> {
+		return orNull(get<ApiOwnership>(API.ownership(symbol), signal));
+	},
+
+	/** The policy view. No symbol — it is a fact about rates, not about a listing. */
+	async macro(signal?: AbortSignal): Promise<ApiMacro | null> {
+		return orNull(get<ApiMacro>(API.macro(), signal));
 	},
 
 	/* ---- The market ----------------------------------------------------- */
