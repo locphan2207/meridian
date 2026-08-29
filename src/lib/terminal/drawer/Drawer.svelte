@@ -3,6 +3,7 @@
 	import OverviewTab from './OverviewTab.svelte';
 	import SignalsTab from './SignalsTab.svelte';
 	import SentimentTab from './SentimentTab.svelte';
+	import OwnershipTab from './OwnershipTab.svelte';
 	import EarningsTab from './EarningsTab.svelte';
 	import NewsTab from './NewsTab.svelte';
 	import OptionChainTab from './chain/OptionChainTab.svelte';
@@ -138,6 +139,11 @@
 				tapePending={!tape.settled}
 				socialPending={!social.settled(symbol)}
 			/>
+		{:else if terminal.tab === 'ownership'}
+			<!-- Reads its own store, as the earnings tab does and for the same
+			     reason: one tab wants the register, and threading it through here
+			     would put a fetch the other six never use on every drawer render. -->
+			<OwnershipTab {symbol} />
 		{:else if terminal.tab === 'earnings'}
 			<!-- Reads its own two stores rather than taking them as props, the way
 			     the chain tab does: only this tab wants the reported quarters, and

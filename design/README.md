@@ -187,6 +187,41 @@ testable and readable by someone who doesn't know the UI framework. If a new
 feature's logic can only be described in terms of components, it probably isn't
 designed yet.
 
+### 5. Direction is position; colour is magnitude
+
+Green and red are reserved for price direction, and rule 3 already says so. The
+Macro and Ownership views are where that reservation started costing something,
+because both are full of things that *have* a direction and are not price moves:
+a CPI print against its survey, an institution adding to a stake, a yield rising
+— which is a bond price falling, so green would mean both at once.
+
+The answer both views use is that **direction is carried by position and colour
+is carried by magnitude**. A holder's change bar sits left or right of a centre
+rule; the accent says how far, and never which way. A release is tiered with a
+filled dot against a ring rather than with a hue. Nothing on either view is
+green or red, and neither view is worse for it.
+
+If a new panel finds itself wanting green for "good", that is the signal to find
+a positional encoding, not to widen the reservation.
+
+### 6. State the gap rather than filling it
+
+Rule 2 says a feature that would need invented data needs a real source first.
+Its corollary showed up when the Macro view was built: the number a reader
+arrives for — the market-implied odds of a cut — has no free source, and the
+plausible substitutes all *look* exactly like the real thing.
+
+So the panel says what it does not have, in the same voice it says everything
+else, and draws the real things it does have beside the space where the missing
+one would be. That is a design decision with a shape: the disclosure is body
+copy under the panel it belongs to, not a tooltip and not a footnote nobody
+reads.
+
+Two more of these ship with the same view — the projections are medians and not
+the dot plot, and the release calendar reaches six weeks where the meeting
+schedule reaches two years. Each is stated where a reader would otherwise assume
+otherwise.
+
 ---
 
 ## Brand

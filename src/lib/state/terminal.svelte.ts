@@ -1,12 +1,21 @@
 import type { BarRange } from '$lib/data/api';
 
-export const TABS = ['overview', 'signals', 'sentiment', 'earnings', 'chain', 'news'] as const;
+export const TABS = [
+	'overview',
+	'signals',
+	'sentiment',
+	'ownership',
+	'earnings',
+	'chain',
+	'news'
+] as const;
 export type TabId = (typeof TABS)[number];
 
 export const TAB_LABELS: Record<TabId, string> = {
 	overview: 'Overview',
 	signals: 'Signals',
 	sentiment: 'Sentiment',
+	ownership: 'Ownership',
 	earnings: 'Earnings',
 	chain: 'Option chain',
 	news: 'News'
@@ -17,6 +26,9 @@ export const TAB_HINTS: Record<TabId, string> = {
 	overview: 'Fundamentals and coverage',
 	signals: 'Seven checks, refreshed each tick',
 	sentiment: 'Coverage, crowd and positioning',
+	// Placed next to Sentiment because both answer "who is positioned" — one
+	// from what people say, the other from what they filed.
+	ownership: 'Who owns it, and who has been trading it',
 	// No count in the wording, deliberately: how many quarters the upstream
 	// carries is a property of the symbol, and a hint that said "four" would be
 	// wrong for a name that has only reported twice.
