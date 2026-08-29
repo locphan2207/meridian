@@ -13,6 +13,7 @@
 	const nav = $derived([
 		{ label: 'Terminal', href: `/terminal/${selection.symbol}`, match: '/terminal' },
 		{ label: 'Market map', href: '/map', match: '/map' },
+		{ label: 'Macro', href: '/macro', match: '/macro' },
 		{ label: 'Screener', href: '/screener', match: '/screener' }
 	]);
 

@@ -1,0 +1,58 @@
+import type { ApiOwnership } from '$lib/data/api';
+import { provider } from '$lib/data/provider';
+import { Resource } from './resource.svelte';
+
+/**
+ * Who owns a symbol, and who has been trading it.
+ *
+ * An hour, matching the route's own header. A Form 4 is filed within two
+ * business days of the trade and a 13F once a quarter, so nothing here moves
+ * on a tick — but filings do land through the day, which is why this is an hour
+ * rather than the six the company record gets.
+ *
+ * **Empty is a real answer and is cached like any other.** An ETF has no
+ * insiders and a recent listing has no institutional register; both settle with
+ * nothing and the tab must stop asking. It tells that from "still loading"
+ * through `pending`, which is the distinction `resource.svelte.ts` exists to
+ * keep — a skeleton means ask again, a dash means stop.
+ *
+ * Read by one tab, so it is its own store rather than four more fields on the
+ * company record every symbol loads.
+ */
+
+const TTL_MS = 60 * 60_000;
+
+const records = new Resource<ApiOwnership>(
+	(symbol, signal) => {
+		if (!provider.ownership) return Promise.resolve(null);
+		return provider.ownership(symbol, signal);
+	},
+	{ ttl: TTL_MS }
+);
+
+class OwnershipState {
+	/** What is known for this symbol right now. Never starts a request. */
+	get(symbol: string): ApiOwnership | undefined {
+		return records.get(symbol.toUpperCase());
+	}
+
+	pending(symbol: string): boolean {
+		return records.pending(symbol.toUpperCase());
+	}
+
+	/** Settled with no filings means nobody has filed on this name. */
+	settled(symbol: string): boolean {
+		return records.settled(symbol.toUpperCase());
+	}
+
+	get error(): string | null {
+		return records.error;
+	}
+
+	load(symbol: string): void {
+		if (!symbol) return;
+		records.load(symbol.toUpperCase());
+	}
+}
+
+export const ownership = new OwnershipState();

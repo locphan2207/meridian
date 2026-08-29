@@ -67,6 +67,8 @@ try {
 	const screen = await server.ssrLoadModule('/src/lib/server/screen.ts');
 	const stocktwits = await server.ssrLoadModule('/src/lib/server/sources/stocktwits.ts');
 	const nasdaq = await server.ssrLoadModule('/src/lib/server/sources/nasdaq.ts');
+	const ownershipMod = await server.ssrLoadModule('/src/lib/server/ownership.ts');
+	const macroMod = await server.ssrLoadModule('/src/lib/server/macro.ts');
 
 	/* ---- Price ---------------------------------------------------------- */
 
@@ -180,6 +182,144 @@ try {
 	const spyEarnings = await market.earningsHistory('SPY');
 	check('an ETF has no reported quarters', spyEarnings.prints.length === 0, spyEarnings.quarters);
 
+	/* ---- Ownership -------------------------------------------------------- */
+
+	section('Ownership');
+	const own = await ownershipMod.ownership('NVDA');
+	check('insider sentence', str(own?.insiderSentence), own?.insiderSentence);
+	check('institutional sentence', str(own?.institutionalSentence), own?.institutionalSentence);
+	check('trades returned', own.trades.length > 0, own.trades.length);
+	check('holders returned', own.holders.length > 0, own.holders.length);
+	check('partial is a list', Array.isArray(own?.partial), own?.partial);
+
+	check(
+		'every trade carries an ISO date and a classification',
+		own.trades.every((t) => /^\d{4}-\d{2}-\d{2}$/.test(t.date) && str(t.kind)),
+		own.trades[0]
+	);
+
+	// The rule the whole tab rests on. Nasdaq reports `$0.00` for a grant, and
+	// `positive()` in the source has to turn that into an absence — a real zero
+	// here would render as a trade that happened at no price.
+	check(
+		'a price is either absent or a real price, never zero',
+		own.trades.every((t) => t.price === undefined || t.price > 0),
+		own.trades.filter((t) => t.price === 0)
+	);
+	check(
+		'a non-market transaction carries no price',
+		own.trades.filter((t) => t.kind === 'grant').every((t) => t.price === undefined),
+		own.trades.find((t) => t.kind === 'grant')
+	);
+
+	// Whole units, not the thousands and millions the upstream reports in. A
+	// register worth four trillion that arrives as four billion looks entirely
+	// plausible on screen, which is why it is asserted rather than eyeballed.
+	check(
+		'holdings value is whole units',
+		own.institutional.value === undefined || own.institutional.value > 1e11,
+		own.institutional.value
+	);
+	check(
+		'a holder value is whole units',
+		own.holders.every((h) => h.value === undefined || h.value > 1e6),
+		own.holders[0]
+	);
+
+	// 13Fs are filed per institution, so the dates genuinely differ. The panel
+	// marks the laggards, and it can only do that if they survive the wire.
+	check(
+		'every holder carries its own filing date',
+		own.holders.every((h) => /^\d{4}-\d{2}-\d{2}$/.test(h.filed)),
+		own.holders.map((h) => h.filed)
+	);
+	check('a modal filing quarter is derived', str(own.modalFiling), own.modalFiling);
+
+	// An ETF has no insiders and no register. That is a 200 with nothing in it,
+	// not a failure — `partial` stays empty and the sentences still have a shape.
+	const spyOwn = await ownershipMod.ownership('SPY');
+	check('an ETF has no filings', spyOwn.trades.length === 0 && spyOwn.holders.length === 0, spyOwn);
+	check('and that is not a failure', spyOwn.partial.length === 0, spyOwn.partial);
+	check('and it still says something', str(spyOwn.insiderSentence), spyOwn.insiderSentence);
+
+	/* ---- Macro ------------------------------------------------------------ */
+
+	section('Macro');
+	const mac = await macroMod.macro();
+	check('a sentence', str(mac?.sentence), mac?.sentence);
+	check('today is ISO', /^\d{4}-\d{2}-\d{2}$/.test(mac?.today ?? ''), mac?.today);
+	check('partial is a list', Array.isArray(mac?.partial), mac?.partial);
+
+	// The Board publishes the current year and the next, which is the whole
+	// reason the schedule is scraped from it rather than taken from the release
+	// feed's six-week window.
+	check('the schedule reaches past this year', mac.meetings.length >= 8, mac.meetings.length);
+	check(
+		'every meeting is a pair of ISO dates',
+		mac.meetings.every(
+			(m) => /^\d{4}-\d{2}-\d{2}$/.test(m.start) && /^\d{4}-\d{2}-\d{2}$/.test(m.end)
+		),
+		mac.meetings[0]
+	);
+	check(
+		'some meetings carry projections and some do not',
+		mac.meetings.some((m) => m.projections) && mac.meetings.some((m) => !m.projections),
+		mac.meetings.filter((m) => m.projections).length
+	);
+	check('a next meeting is identified', mac.next === undefined || str(mac.next.end), mac.next);
+	check(
+		'the next meeting has not already happened',
+		mac.next === undefined || mac.next.end >= mac.today,
+		{ next: mac.next?.end, today: mac.today }
+	);
+	check('sessions is a count', optNum(mac.sessions), mac.sessions);
+
+	// The target range comes from the desk that operates it, not a constant.
+	check('a target range', optNum(mac.rates?.targetLow) && optNum(mac.rates?.targetHigh), mac.rates);
+	check(
+		'the range is a range',
+		mac.rates?.targetLow === undefined || mac.rates.targetLow < mac.rates.targetHigh,
+		mac.rates
+	);
+	check('an effective rate', optNum(mac.rates?.effr), mac.rates?.effr);
+
+	check('releases returned', mac.releases.length > 0, mac.releases.length);
+	check(
+		'a release carries no HTML escape',
+		mac.releases.every((r) => !/&(nbsp|amp|lt|gt);/.test(`${r.eventName}${r.actual ?? ''}`)),
+		mac.releases.find((r) => /&/.test(r.eventName))
+	);
+	// An unreported figure has to be absent rather than an empty string, or the
+	// panel cannot tell "no survey is published" from "the survey was blank".
+	check(
+		'an absent figure is undefined, not empty',
+		mac.releases.every(
+			(r) => ![r.actual, r.consensus, r.previous].some((v) => v !== undefined && v.trim() === '')
+		),
+		mac.releases.find((r) => r.consensus === '')
+	);
+
+	// Fetched explicitly because the decision day is usually past the feed's
+	// horizon, and it is the one row a reader came for.
+	check('the projection medians are in range', mac.projections.length > 0, mac.projections);
+	check(
+		'each projection is a percent on a labelled horizon',
+		mac.projections.every((p) => num(p.percent) && str(p.horizon)),
+		mac.projections[0]
+	);
+
+	check('a curve', (mac.curve?.latest?.points.length ?? 0) > 5, mac.curve?.latest?.points?.length);
+	check(
+		'the curve is ordered by maturity',
+		(mac.curve?.latest?.points ?? []).every((p, i, a) => i === 0 || a[i - 1].months < p.months),
+		mac.curve?.latest?.points?.map((p) => p.tenor)
+	);
+	check(
+		'a comparison curve a month back',
+		mac.curve?.comparison === undefined || mac.curve.comparison.date < mac.curve.latest.date,
+		{ latest: mac.curve?.latest?.date, comparison: mac.curve?.comparison?.date }
+	);
+
 	/* ---- The option chain ------------------------------------------------ */
 
 	section('Option chain');
@@ -279,7 +419,9 @@ try {
 		'watchlist',
 		'selection',
 		'terminal',
-		'earningsHistory'
+		'earningsHistory',
+		'ownership',
+		'macro'
 	]) {
 		try {
 			const loaded = await server.ssrLoadModule(`/src/lib/state/${mod}.svelte.ts`);
@@ -304,7 +446,9 @@ try {
 		'indicators',
 		'stats',
 		'format',
-		'earnings'
+		'earnings',
+		'ownership',
+		'macro'
 	]) {
 		try {
 			await server.ssrLoadModule(`/src/lib/domain/${mod}.ts`);

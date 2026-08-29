@@ -5,7 +5,9 @@ import type {
 	ApiCrowd,
 	ApiEarningsHistory,
 	ApiExtended,
+	ApiMacro,
 	ApiOverview,
+	ApiOwnership,
 	ApiRow,
 	ApiSymbolSocial,
 	ApiUniverseRow,
@@ -293,6 +295,24 @@ export interface MarketDataProvider {
 	 * quarters, and a fund never will.
 	 */
 	earningsHistory?(symbol: string, signal?: AbortSignal): Promise<ApiEarningsHistory | null>;
+
+	/**
+	 * Who owns the name and who has been trading it — 13F register and Form 4s.
+	 *
+	 * Optional like the rest of this block, because it is one of the reads the
+	 * original vendor could not answer for. An empty register is an ordinary
+	 * answer rather than a failure: nobody files a Form 4 on a fund.
+	 */
+	ownership?(symbol: string, signal?: AbortSignal): Promise<ApiOwnership | null>;
+
+	/**
+	 * The policy view — the FOMC calendar, the target range, the scheduled
+	 * releases and the Treasury curve.
+	 *
+	 * The one method here that takes no symbol. It is a fact about the rates
+	 * everything else is priced off, not about any one listing.
+	 */
+	macro?(signal?: AbortSignal): Promise<ApiMacro | null>;
 
 	/**
 	 * Historical bars, oldest first. Daily for `1M` and longer; intraday for

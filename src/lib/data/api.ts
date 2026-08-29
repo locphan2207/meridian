@@ -761,6 +761,246 @@ export interface ApiSymbolSocial {
 	durable: boolean;
 }
 
+/* ---- Ownership ----------------------------------------------------------- */
+
+/**
+ * One insider transaction, as the drawer's Ownership tab draws it.
+ *
+ * `price` is the field to read this shape by. It is **absent on a grant**,
+ * because a grant of restricted stock has no market price — Nasdaq reports
+ * `$0.00` and that is an absence wearing a number's clothes. The source layer
+ * coerces it with `positive()` so it never arrives as a real zero, and the
+ * panel renders an em dash. A `$0.00` under a column headed "Price" would be a
+ * figure the reader cannot tell from a trade that happened at nothing.
+ */
+export interface ApiInsiderTrade {
+	insider: string;
+	/** The insider's role in the filing's words — `Director`, `Officer`. */
+	relation: string;
+	/** `YYYY-MM-DD`. */
+	date: string;
+	/** The upstream's own word for the transaction, rendered as it came. */
+	type: string;
+	/**
+	 * What the transaction actually was.
+	 *
+	 * The distinction the whole tab turns on: `market-buy` and `market-sell` are
+	 * decisions taken at the price they printed at, where `scheduled-sell` and
+	 * `grant` happened on a timetable set months earlier. Folding those together
+	 * into one "insider selling" figure destroys the only part worth reading.
+	 */
+	kind: 'market-buy' | 'market-sell' | 'scheduled-sell' | 'grant' | 'disposal' | 'other';
+	shares: number;
+	/** Execution price. Absent where there was no market price — see above. */
+	price?: number;
+	heldAfter?: number;
+	/** Held directly, as opposed to through a trust or partnership. */
+	direct: boolean;
+}
+
+/**
+ * One institution's line on the register.
+ *
+ * `filed` is per holder and not per panel, and that is deliberate. 13Fs are
+ * filed on each institution's own schedule: a name's largest holder can be
+ * reporting to December while the rest of the register has filed to June, and a
+ * single "change" column across those rows silently compares two different
+ * quarters. The date travels with the row so the panel can mark the ones that
+ * are behind.
+ */
+export interface ApiHolder {
+	name: string;
+	/** The quarter this holder filed to, `YYYY-MM-DD`. */
+	filed: string;
+	sharesHeld: number;
+	/** Change since this holder's previous filing. Negative for a trim. */
+	sharesChange?: number;
+	changePct?: number;
+	/** Position value in whole currency units — never thousands. */
+	value?: number;
+}
+
+/** The upstream's Form 4 counters. */
+export interface ApiInsiderSummary {
+	buys3m?: number;
+	sells3m?: number;
+	trades12m?: number;
+	sharesBought3m?: number;
+	sharesSold3m?: number;
+	sharesBought12m?: number;
+	sharesSold12m?: number;
+	sharesTraded12m?: number;
+}
+
+/** The 13F aggregates. */
+export interface ApiInstitutionalSummary {
+	/** Percent of shares outstanding held by institutions. */
+	institutionalPct?: number;
+	holders?: number;
+	sharesHeld?: number;
+	/** Total reported value in whole currency units. */
+	value?: number;
+	increasedHolders?: number;
+	increasedShares?: number;
+	decreasedHolders?: number;
+	decreasedShares?: number;
+	newHolders?: number;
+	newShares?: number;
+	soldOutHolders?: number;
+	soldOutShares?: number;
+}
+
+/**
+ * Everything the Ownership tab knows about one name.
+ *
+ * Both sentences are always present — each has a shape for an empty register —
+ * so the panel never has to decide what to say when a name has no filings. An
+ * empty `trades` list with an empty `partial` is a real answer: nobody has
+ * filed a Form 4 on this symbol, which is the normal state for a fund.
+ */
+export interface ApiOwnership {
+	symbol: string;
+	insiderSentence: string;
+	insiderSummary: ApiInsiderSummary;
+	trades: ApiInsiderTrade[];
+	institutionalSentence: string;
+	institutional: ApiInstitutionalSummary;
+	holders: ApiHolder[];
+	/** The quarter most of the register filed to, `YYYY-MM-DD`. */
+	modalFiling?: string;
+	/** Shares added less shares trimmed across the register. */
+	net?: number;
+	/** Upstreams that failed, as distinct from ones that answered with nothing. */
+	partial: string[];
+	at: number;
+}
+
+/* ---- Macro --------------------------------------------------------------- */
+
+/**
+ * One FOMC meeting, from the Federal Reserve's own calendar.
+ *
+ * **The dates come from the Board and never from the release feed.** Nasdaq's
+ * economic calendar carries its own `Fed Interest Rate Decision` row and dates
+ * it a day later than the Board does — for September 2026, the 17th against the
+ * Board's 15th–16th. One of those two is the Federal Reserve saying when it
+ * meets, so the schedule is scraped from the Board's page and the feed is read
+ * only for figures.
+ */
+export interface ApiFomcMeeting {
+	/** First day, `YYYY-MM-DD`. */
+	start: string;
+	/** Last day — the day the decision lands. */
+	end: string;
+	/** Whether this meeting carries projections and a press conference. */
+	projections: boolean;
+	/** The Board's own parenthetical, e.g. `notation vote`. */
+	note?: string;
+	/** When the minutes were released. Absent for a meeting still inside the embargo. */
+	minutes?: string;
+}
+
+/**
+ * One scheduled economic release.
+ *
+ * The three figures are **strings, not numbers**, and this is the one place the
+ * wire deliberately breaks its own "numbers, not strings" rule. They are
+ * published in mixed units within a single column — `0.2%`, `7.359M`,
+ * `-73.30B`, `203K`, `55.3` — so there is no numeric type that carries them
+ * without also throwing away what they mean. Nothing downstream does arithmetic
+ * on them; they are printed.
+ *
+ * All three are optional and absent means absent: most series carry no survey
+ * at all, so `consensus` is an em dash permanently rather than pending.
+ */
+export interface ApiRelease {
+	/** `YYYY-MM-DD`. */
+	date: string;
+	/** `HH:MM` as the feed stamps it. Empty when it gives none. */
+	time: string;
+	eventName: string;
+	actual?: string;
+	consensus?: string;
+	previous?: string;
+}
+
+/**
+ * One median from the Summary of Economic Projections.
+ *
+ * A median, and labelled as one everywhere it is drawn. The published dot plot
+ * is nineteen participants' dots and the spread between them is most of what it
+ * is read for; this feed carries the middle value alone, so calling it a dot
+ * plot would promise a distribution that is not on the wire.
+ */
+export interface ApiRateProjection {
+	/** The feed's own horizon label — `Current`, `1st Yr`, `Longer`. */
+	horizon: string;
+	percent: number;
+	/** False when this is the previous round carried forward rather than a new print. */
+	reported: boolean;
+}
+
+/** One point on the Treasury par yield curve. */
+export interface ApiCurvePoint {
+	/** `1M`, `2Y`, `30Y`. */
+	tenor: string;
+	/** Months to maturity — what orders the curve, since `1M` sorts after `1Y` as text. */
+	months: number;
+	/** Par yield in percent: `4.34` is 4.34%. */
+	yield: number;
+}
+
+/** One published session of the curve. */
+export interface ApiCurveDay {
+	date: string;
+	points: ApiCurvePoint[];
+}
+
+/**
+ * Where policy is set, and where cash actually trades.
+ *
+ * The target range comes from the New York Fed's own reference-rate feed rather
+ * than from a constant, because a hard-coded policy rate is wrong within a
+ * quarter and silently wrong at that.
+ */
+export interface ApiPolicyRates {
+	targetLow?: number;
+	targetHigh?: number;
+	effr?: number;
+	sofr?: number;
+	/** The session these are effective for. They are published a day in arrears. */
+	effectiveDate?: string;
+}
+
+/**
+ * The whole macro view in one response.
+ *
+ * Four upstreams settled independently, so `partial` is the field that matters:
+ * a dead release feed leaves the schedule, the band and the curve current, and
+ * the panel scopes an error to the calendar rather than blanking the view.
+ *
+ * What is deliberately **not** here is any market-implied probability of a cut.
+ * That number comes from fed funds futures and no free keyless source publishes
+ * them; a curve-derived substitute would look exactly like the real thing and
+ * be invented. The panel states the gap and draws the Committee's own median
+ * path beside the curve the market actually trades.
+ */
+export interface ApiMacro {
+	/** The server's day, `YYYY-MM-DD`. Every countdown is relative to it. */
+	today: string;
+	sentence: string;
+	rates?: ApiPolicyRates;
+	meetings: ApiFomcMeeting[];
+	next?: ApiFomcMeeting;
+	/** Sessions until the next decision day, counting it and not counting today. */
+	sessions?: number;
+	releases: ApiRelease[];
+	projections: ApiRateProjection[];
+	curve?: { latest?: ApiCurveDay; comparison?: ApiCurveDay };
+	partial: string[];
+	at: number;
+}
+
 /* ---- The account ---------------------------------------------------------
  *
  * Everything below is about *you* rather than about the market, and it is the
@@ -1009,6 +1249,8 @@ export const API = {
 		return `/api/news${qs ? `?${qs}` : ''}`;
 	},
 	crowd: (symbol: string) => `/api/crowd/${encodeURIComponent(symbol.toUpperCase())}`,
+	ownership: (symbol: string) => `/api/ownership/${encodeURIComponent(symbol.toUpperCase())}`,
+	macro: () => '/api/macro',
 	socialMarket: (limit?: number) => `/api/social${limit ? `?limit=${limit}` : ''}`,
 	social: (symbol: string) => `/api/social/${encodeURIComponent(symbol.toUpperCase())}`,
 

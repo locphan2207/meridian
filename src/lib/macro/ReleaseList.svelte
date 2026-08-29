@@ -1,0 +1,361 @@
+<script lang="ts">
+	import type { ApiRelease } from '$lib/data/api';
+	import { NONE, monthDay } from '$lib/domain/format';
+	import { isMarketMoving, sessionsUntil, tierOf } from '$lib/domain/macro';
+	import Skeleton from '$lib/ui/Skeleton.svelte';
+
+	/**
+	 * The scheduled releases, grouped by day.
+	 *
+	 * ## Why this is filtered by default
+	 *
+	 * A day of the feed is fifty-odd US rows, of which a dozen are bill auctions
+	 * and weekly stock reports. Drawing all of them is a calendar nobody reads,
+	 * so the default view is the two tiers that move the tape — the Committee's
+	 * own events and the headline prints — and the count of what is hidden is
+	 * stated rather than the filtering being silent. `tierOf` is a named function
+	 * in `domain/macro.ts` with a test, because which releases matter is an
+	 * editorial decision and not a detail of a component.
+	 *
+	 * ## Three states, per figure and not per panel
+	 *
+	 * `consensus` is absent for most series — nobody surveys JOLTS — and that is
+	 * a permanent em dash rather than a pending one. `actual` is absent until the
+	 * release lands and then fills in. Both are the same dash and mean different
+	 * things, which is why the column headers say what they are and the panel
+	 * does not try to explain each cell.
+	 */
+	interface Props {
+		releases: ApiRelease[];
+		today: string;
+		pending: boolean;
+	}
+
+	let { releases, today, pending }: Props = $props();
+
+	let showAll = $state(false);
+
+	const tiered = $derived(releases.map((r) => ({ ...r, tier: tierOf(r.eventName) })));
+	const shown = $derived(showAll ? tiered : tiered.filter((r) => isMarketMoving(r.tier)));
+	const hidden = $derived(tiered.length - tiered.filter((r) => isMarketMoving(r.tier)).length);
+
+	/** Grouped by day, in the order the feed already sorted them. */
+	const days = $derived.by(() => {
+		const out: { date: string; rows: typeof shown }[] = [];
+		for (const r of shown) {
+			const last = out[out.length - 1];
+			if (last?.date === r.date) last.rows.push(r);
+			else out.push({ date: r.date, rows: [r] });
+		}
+		return out;
+	});
+
+	/**
+	 * The list opens on today rather than at the top.
+	 *
+	 * The window reaches three sessions back so a reader can see how the last
+	 * prints came in, but chronological order then puts history first and the
+	 * next release below the fold — the panel would open on the one part of it
+	 * nobody came for. So the scroll position is set on arrival, which is the
+	 * same move the Earnings tab makes when it opens its bar strip at the right
+	 * hand end.
+	 *
+	 * It depends on `days.length` and not on `days`: the array is rebuilt
+	 * whenever the store answers, and tracking it would yank a reader who had
+	 * scrolled back to the reported prints. The count is what changes when the
+	 * *set* does.
+	 */
+	let list = $state<HTMLDivElement | null>(null);
+	const dayCount = $derived(days.length);
+
+	$effect(() => {
+		void dayCount;
+		if (!list) return;
+		const first = list.querySelector<HTMLElement>('[data-upcoming="true"]');
+		if (!first) return;
+		// Measured against the container rather than `scrollIntoView`, which would
+		// also scroll the whole workspace to bring this panel into view — and
+		// rather than `offsetTop`, which is relative to the nearest *positioned*
+		// ancestor and this container is not one.
+		list.scrollTop += first.getBoundingClientRect().top - list.getBoundingClientRect().top;
+	});
+
+	function when(date: string): string {
+		if (date === today) return 'today';
+		if (date < today) return 'reported';
+		const n = sessionsUntil(today, date);
+		return n === 1 ? '1 session out' : `${n} sessions out`;
+	}
+</script>
+
+<section class="panel">
+	<header>
+		<span class="label">Releases</span>
+		<div class="filters">
+			<button class:active={!showAll} onclick={() => (showAll = false)}>Market-moving</button>
+			<button class:active={showAll} onclick={() => (showAll = true)}>All</button>
+		</div>
+	</header>
+
+	<div class="rows" bind:this={list}>
+		{#if pending && !releases.length}
+			{#each { length: 8 } as _, i (i)}
+				<div class="row"><Skeleton height="11px" /></div>
+			{/each}
+		{:else if !days.length}
+			<p class="empty">
+				No releases are scheduled in the window the calendar covers — roughly three sessions back
+				and a fortnight forward.
+			</p>
+		{:else}
+			{#each days as day (day.date)}
+				<!--
+					Each day is its own box, and that is what makes the sticky header
+					work. As flat siblings every header sticks to `top: 0` and they pile
+					up on each other, because a sticky element is only released when its
+					*containing block* scrolls away — with no container, that is the whole
+					list. Wrapping the day makes its own rows the container, so one header
+					pushes the last one out as it arrives.
+				-->
+				<div class="group" data-upcoming={day.date >= today}>
+					<div class="day">
+						<span class="date">{monthDay(day.date)}</span>
+						<span class="when">{when(day.date)}</span>
+					</div>
+					{#each day.rows as r, i (`${r.date}-${r.eventName}-${i}`)}
+						<div class="row" class:fed={r.tier === 'fed'}>
+							<span class="time">{r.time || NONE}</span>
+							<span class="dot" class:filled={r.tier === 'headline'} class:fed={r.tier === 'fed'}
+							></span>
+							<span class="name">{r.eventName}</span>
+							<span class="figure actual">{r.actual ?? NONE}</span>
+							<span class="figure">{r.consensus ?? NONE}</span>
+							<span class="figure prev">{r.previous ?? NONE}</span>
+						</div>
+					{/each}
+				</div>
+			{/each}
+		{/if}
+	</div>
+
+	<div class="legend">
+		<span class="note">
+			{#if !showAll && hidden > 0}
+				{hidden} secondary and routine rows hidden — auctions, weekly stock reports and
+				regional surveys.
+			{:else}
+				&nbsp;
+			{/if}
+		</span>
+		<span class="figure head">Actual</span>
+		<span class="figure head">Cons.</span>
+		<span class="figure head">Prev.</span>
+	</div>
+</section>
+
+<style>
+	.panel {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+	}
+
+	header {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 11px 16px 9px;
+	}
+
+	.label {
+		font-size: var(--text-micro);
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+		color: var(--ink-label);
+	}
+
+	.filters {
+		margin-left: auto;
+		display: flex;
+		gap: 2px;
+	}
+
+	.filters button {
+		padding: 3px 8px;
+		border-radius: var(--r-chip);
+		font-size: var(--text-label);
+		color: var(--ink-label);
+		transition:
+			background var(--dur-hover) var(--ease),
+			color var(--dur-hover) var(--ease);
+	}
+
+	.filters button:hover {
+		color: var(--ink-body);
+	}
+
+	.filters button.active {
+		background: var(--accent-chip-active);
+		color: var(--accent-text);
+	}
+
+	.rows {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		overflow-y: auto;
+	}
+
+	.day {
+		display: flex;
+		align-items: baseline;
+		gap: 9px;
+		padding: 6px 16px;
+		border-top: 1px solid var(--ink-rule-faint);
+		border-bottom: 1px solid var(--ink-rule-faint);
+		/*
+		 * Opaque, not a tint. While it is stuck, whatever is scrolling under it
+		 * reads straight through a translucent background — two days' headings
+		 * on one line.
+		 */
+		background: var(--raised);
+		position: sticky;
+		top: 0;
+		z-index: 1;
+	}
+
+	.date {
+		font-size: var(--text-label);
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: var(--ink-secondary);
+	}
+
+	.when {
+		font-size: var(--text-label);
+		color: var(--ink-caption);
+	}
+
+	.row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 6px 16px;
+		font-size: var(--text-row);
+	}
+
+	.time {
+		flex: none;
+		width: 52px;
+		color: var(--ink-label);
+	}
+
+	/*
+	 * Tier by mark, never by colour. `--up` and `--down` are reserved for price
+	 * direction and a CPI beat is not a price move, so a headline print is a
+	 * filled dot and a Committee event is a ring in the accent.
+	 */
+	.dot {
+		flex: none;
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		border: 1px solid var(--ink-border);
+	}
+
+	.dot.filled {
+		border-color: var(--accent);
+		background: var(--accent);
+	}
+
+	.dot.fed {
+		border-color: var(--accent);
+		border-width: 2px;
+	}
+
+	.name {
+		flex: 1;
+		min-width: 0;
+		font-size: var(--text-ui);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.row.fed .name {
+		color: var(--accent-text);
+	}
+
+	.figure {
+		flex: none;
+		width: 74px;
+		text-align: right;
+		color: var(--ink-tertiary);
+	}
+
+	.figure.actual {
+		color: var(--ink-body);
+	}
+
+	.figure.prev {
+		color: var(--ink-tertiary);
+	}
+
+	.legend {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 6px 16px 8px;
+		border-top: 1px solid var(--ink-rule-faint);
+	}
+
+	.note {
+		flex: 1;
+		font-size: var(--text-label);
+		color: var(--ink-caption);
+	}
+
+	.figure.head {
+		font-size: var(--text-micro);
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--ink-label);
+	}
+
+	.empty {
+		margin: 0;
+		padding: 18px 16px;
+		font-size: var(--text-ui);
+		line-height: 1.5;
+		color: var(--ink-tertiary);
+		max-width: 60ch;
+	}
+
+	/*
+	 * Stacked, the panel grows and the workspace scrolls.
+	 *
+	 * `.rows` takes `flex: 1` of a grid row that has a height to give at desk
+	 * widths. Below the breakpoint the row is auto-height, so `flex: 1` of
+	 * nothing collapses the list to zero and the header sits on the footnote.
+	 * Nested scroll areas are the wrong answer on a narrow screen anyway.
+	 */
+	@media (max-width: 1179px) {
+		.panel {
+			/* `0 1 auto` lets a flex child shrink below its content; stacked, that
+			 * is what put the header on top of the footnote. */
+			flex: none;
+			border-right: none;
+			border-bottom: 1px solid var(--ink-rule-faint);
+		}
+
+		.rows {
+			flex: none;
+			min-height: 0;
+			overflow-y: visible;
+		}
+	}
+</style>
