@@ -9,6 +9,7 @@
 	import { company } from '$lib/state/company.svelte';
 	import { crowd } from '$lib/state/crowd.svelte';
 	import { earningsHistory } from '$lib/state/earningsHistory.svelte';
+	import { ownership } from '$lib/state/ownership.svelte';
 	import { social } from '$lib/state/social.svelte';
 	import { live, quoteOf } from '$lib/state/live.svelte';
 	import { selection } from '$lib/state/selection.svelte';
@@ -66,6 +67,9 @@
 		// rest rather than gated on the tab being open — the same call this
 		// effect makes for the chain, and for the same reason.
 		earningsHistory.load(symbol);
+		// Same call, same reasoning: an hour-long TTL over two upstream reads, so
+		// it starts here rather than waiting for the tab to be opened.
+		ownership.load(symbol);
 
 		// Fear & greed is market-wide, and the drawer shows it. Cheap to ask for
 		// here because the store is reference-counted and the shell already

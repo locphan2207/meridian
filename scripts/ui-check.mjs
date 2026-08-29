@@ -285,6 +285,7 @@ const VIEWS = [
 	['terminal', '/terminal/AAPL'],
 	['map', '/map'],
 	['screener', '/screener'],
+	['macro', '/macro'],
 	['signin', '/signin']
 ];
 
@@ -716,6 +717,148 @@ async function suiteInteractions(browser) {
  * declaring them without the matching key handling describes a widget the markup
  * has not built, which is worse for a screen-reader user than plain buttons.
  */
+/**
+ * The two views added last: the policy workspace and the ownership register.
+ *
+ * Both are worth their own suite for the same reason the earnings tab was. Each
+ * introduced an `$effect` — one scrolling the release list to today, one
+ * starting the macro read — and an effect that tracks state it also writes is
+ * the `effect_update_depth_exceeded` loop this file exists to catch. Neither is
+ * a type error and neither shows up in a unit test.
+ *
+ * The assertions are about *states*, not figures. Every number here moves: the
+ * band changes eight times a year, the register is refiled quarterly, and the
+ * release rows turn over daily. What is stable is which of the three answers a
+ * panel is giving.
+ */
+async function suiteMacroOwnership(browser) {
+	section('Macro and Ownership');
+
+	const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+	const log = instrument(page);
+
+	await open(page, '/macro');
+	await sleep(4000);
+
+	const body = await page.locator('body').innerText();
+
+	// The sentence is the view's whole thesis: it states a stance rather than
+	// listing figures, and it must never be the fallback.
+	check('macro: states a policy stance', /The Committee/.test(body), body.slice(0, 160));
+	check(
+		'macro: the target range resolved',
+		/\d\.\d{2}–\d\.\d{2}%/.test(body),
+		body.slice(0, 300)
+	);
+
+	// The two disclosures this feature is built around. Both are the difference
+	// between a panel that is honest about its gaps and one that quietly fills
+	// them, so they are asserted rather than trusted to survive an edit.
+	check('macro: states the market-implied gap', /No market-implied path/.test(body));
+	/*
+	 * One of two honest captions, never neither.
+	 *
+	 * The projections come off a single day of the release feed, and one failed
+	 * day is a gap rather than a dead upstream — that is a deliberate call in
+	 * `server/macro.ts`, so an empty projection set is a state this panel has to
+	 * have a label for. Asserting only the populated caption made this suite
+	 * fail whenever that one upstream day happened to be slow.
+	 */
+	check(
+		'macro: labels its projections either way',
+		/Medians only/.test(body) || /No projection round in range/.test(body),
+		body.match(/.{0,80}(Medians|projection round).{0,40}/)?.[0]
+	);
+	check(
+		'macro: names the Board as the source of the dates',
+		/Federal\s+Reserve.s own calendar/.test(body),
+		body.match(/.{0,60}own calendar.{0,60}/)?.[0]
+	);
+
+	// The schedule reaches past the release feed's six-week horizon, which is
+	// the entire reason it is read from the Board's page.
+	const years = await page.locator('.years button').count();
+	check('macro: the schedule covers more than one year', years >= 2, years);
+
+	const nextRow = await page.locator('.row.next').count();
+	check('macro: exactly one meeting is marked next', nextRow === 1, nextRow);
+
+	assertClean(log, 'macro');
+	await shot(page, 'macro');
+	await page.close();
+
+	/* ---- The ownership tab ---------------------------------------------- */
+
+	const drawer = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+	const drawerLog = instrument(drawer);
+
+	await open(drawer, '/terminal/NVDA');
+	await sleep(2000);
+	await drawer.getByRole('tab', { name: 'Ownership' }).click();
+	await sleep(3000);
+
+	const insider = await drawer.locator('body').innerText();
+	check('ownership: the sentence resolved', /\S/.test(insider) && insider.includes('Insider'));
+
+	/*
+	 * The rule the tab is built on: a grant has no market price, the upstream
+	 * reports `$0.00` for it, and that has to render as an em dash.
+	 *
+	 * Scoped to the price cells rather than the page text. A holder that did not
+	 * move its position has a change of `+0.00%`, which is a genuine zero and a
+	 * correct thing to print — scanning the whole body caught that and called it
+	 * a price.
+	 */
+	// `:not(.header)` — the header row has a `.c-num.narrow` too, and it says "Price".
+	const prices = await drawer.locator('.table .row:not(.header) .c-num.narrow').allInnerTexts();
+	check(
+		'ownership: a missing price is a dash, never zero',
+		prices.every((t) => t.trim() === '—' || Number(t.replace(/[^0-9.]/g, '')) > 0),
+		prices.filter((t) => t.trim() !== '—' && !(Number(t.replace(/[^0-9.]/g, '')) > 0))
+	);
+	check('ownership: some prices are absent and some are real', 
+		prices.some((t) => t.trim() === '—') && prices.some((t) => t.trim() !== '—'),
+		prices.slice(0, 8)
+	);
+
+	const rows = await drawer.locator('.table .row').count();
+	check('ownership: the register drew rows', rows > 1, rows);
+
+	// The filter is the distinction the panel exists to draw.
+	await drawer.getByRole('button', { name: 'Open market only' }).click();
+	await sleep(600);
+	const filtered = await drawer.locator('.table .row').count();
+	check('ownership: the open-market filter narrows the table', filtered < rows, { rows, filtered });
+
+	await drawer.getByRole('tab', { name: 'Institutional' }).click();
+	await sleep(1500);
+	const holdings = await drawer.locator('body').innerText();
+	check('ownership: the register switches', /Institutions|No institutional/.test(holdings));
+	check(
+		'ownership: a share of the register is unsigned',
+		!/\+\d+\.\d%\s*\n?\s*[\d.]+B shares held/.test(holdings),
+		holdings.match(/.{0,30}shares held.{0,10}/)?.[0]
+	);
+
+	assertClean(drawerLog, 'ownership');
+	await shot(drawer, 'ownership');
+	await drawer.close();
+
+	/* ---- A name nothing has filed on ------------------------------------ */
+
+	const etf = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+	await open(etf, '/terminal/SPY');
+	await sleep(2000);
+	await etf.getByRole('tab', { name: 'Ownership' }).click();
+	await sleep(3000);
+
+	const empty = await etf.locator('body').innerText();
+	// Settled and empty is an answer, and it has to be stated. An ETF has no
+	// insiders; drawing a skeleton forever would tell a reader to keep waiting.
+	check('ownership: an ETF states the absence', /No insider transactions are on file/.test(empty));
+	await etf.close();
+}
+
 async function suiteA11y(browser) {
 	section('Keyboard & accessibility');
 
@@ -945,6 +1088,7 @@ const SUITES = {
 	error: suiteError,
 	responsive: suiteResponsive,
 	interactions: suiteInteractions,
+	macroOwnership: suiteMacroOwnership,
 	extended: suiteExtended,
 	auth: suiteAuth,
 	a11y: suiteA11y

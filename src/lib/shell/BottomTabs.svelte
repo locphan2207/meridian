@@ -8,6 +8,7 @@
 	const items = $derived([
 		{ label: 'Terminal', href: `/terminal/${selection.symbol}`, match: '/terminal' },
 		{ label: 'Map', href: '/map', match: '/map' },
+		{ label: 'Macro', href: '/macro', match: '/macro' },
 		{ label: 'Screener', href: '/screener', match: '/screener' }
 	]);
 </script>
@@ -35,6 +36,9 @@
 	a,
 	button {
 		flex: 1;
+		/* Five equal targets on a 390px screen is 78px each, so the label has to
+		 * be free to shrink rather than widen the bar past the viewport. */
+		min-width: 0;
 		min-height: 44px;
 		display: grid;
 		place-items: center;

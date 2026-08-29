@@ -1,7 +1,7 @@
 # Meridian
 
-An equities terminal: a persistent watchlist rail plus three workspace views
-(Terminal, Market map, Screener) and a signed-out account screen. Its signature
+An equities terminal: a persistent watchlist rail plus four workspace views
+(Terminal, Market map, Macro, Screener) and a signed-out account screen. Its signature
 is **The read** — the product states an opinion in a full sentence, derived from
 seven per-symbol checks, instead of only showing numbers.
 
@@ -13,6 +13,9 @@ comes from a public source that charges nothing and asks for no account:
 | **Cboe** delayed quotes | The option chain — every listed contract with its real bid/ask, implied volatility, greeks and open interest — plus 30-day implied vol |
 | **Nasdaq** | Fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the earnings calendar, the reported earnings history, extended-hours prints, listing search, the news wire, and a ~5,800-name universe |
 | **CNN** | The Fear & Greed index |
+| **Federal Reserve** | The FOMC meeting calendar — the current year and the next, with the meetings that carry projections marked |
+| **New York Fed** | The target range, the effective funds rate and SOFR |
+| **US Treasury** | The daily par yield curve |
 | **Stocktwits** | Retail positioning and message volume |
 | **TradingView** | The price chart (an embedded widget fetching its own history) |
 
@@ -67,7 +70,7 @@ Advanced Chart widget; every other visualisation is hand-rolled SVG.
 | Path | Holds |
 | --- | --- |
 | `src/styles/tokens.css` | Every colour, type step, radius and duration. Components never hard-code these. |
-| `src/routes/api/` | The twenty-four endpoints the browser reads. Thin — parse, compose, cache. |
+| `src/routes/api/` | The twenty-six endpoints the browser reads. Thin — parse, compose, cache. |
 | `src/routes/(app)/` | Routes inside the app frame, which fills the window. The group's `+layout.svelte` owns the top bar, the watchlist rail, and starting the feed. |
 | `src/routes/(auth)/` | The standalone 1120×700 account screen — different chrome, so a separate group. |
 | `src/lib/server/` | Upstream adapters, the shared cache, and the composition that turns eight reads into one company record. Never imported by the client. |
@@ -197,6 +200,36 @@ mark that can never be set still makes a claim by existing.
   by. So the windows use the slot the company's next scheduled report carries.
   It is the one inference in `domain/earnings.ts`, it moves a window by one
   session and never invents a number, and the panel's caption says so.
+- **There is no market-implied rate path.** It is the number a reader opens a
+  Fed panel for — "72% priced for a cut" — and it comes from fed funds futures,
+  which no free keyless source publishes. A figure derived from the Treasury
+  curve would look exactly like the real thing and be invented, so the panel
+  states the gap instead and draws the Committee's own median path beside the
+  curve the market actually trades.
+- **The projections are medians, not the dot plot.** The published plot is
+  nineteen participants' dots and the spread between them is most of what it is
+  read for; the feed carries the middle value alone. So it is drawn as a path
+  and called a median path.
+- **The release calendar covers about six weeks, the meeting schedule covers two
+  years.** Nasdaq answers for roughly three sessions back and a fortnight
+  forward — this window is a request budget, one upstream read per day — while
+  the Board publishes its calendar years ahead. So a meeting past the feed's
+  horizon has a date and no figures, and the row draws a dash rather than
+  hiding.
+- **The two upstreams disagree about when the Fed meets**, and the Board wins.
+  Nasdaq's feed carries a `Fed Interest Rate Decision` row dated the 17th of
+  September 2026; the Board's own calendar has the meeting on the 15th–16th. The
+  schedule is therefore never built from the release feed — it reads the Board's
+  page for dates and the feed for numbers, and the panel's footnote says so.
+- **The insider counters and the insider rows do not reconcile.** They are two
+  different upstream tables: Nasdaq reports eleven open-market buys in three
+  months for NVDA, and none appears in fifty rows of the transaction table. Both
+  are shown as they came and the footnote says they are separate reads, because
+  quietly adjusting one to agree with the other would invent a number.
+- **A 13F register is filed per institution, not per quarter.** NVDA's largest
+  holder reports to December while the rest of the top ten report to June, so a
+  single "change" column would compare two different quarters. The filing date
+  travels with the row and the ones that are behind are marked.
 - **Search matches headline titles, not body text.** The design specifies
   "headline substring or tag prefix", so that is what `domain/search.ts` does.
 - **Drawing tools are presentational.** The design specifies the row and marks the
