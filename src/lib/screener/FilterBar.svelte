@@ -26,7 +26,7 @@
 </script>
 
 <div class="filters">
-	<div class="row">
+	<div class="row" data-sideways>
 		<span class="group-label">Sector</span>
 		<div class="chips wrap">
 			<!--
@@ -47,7 +47,7 @@
 		</div>
 	</div>
 
-	<div class="row">
+	<div class="row" data-sideways>
 		<span class="group-label">Today</span>
 
 		<div class="chips">

@@ -391,6 +391,17 @@ at breakpoints, pass it as a `data-` attribute and match its specificity —
 `StatGrid` does this with `data-columns`. Same specificity, declared later, wins
 cleanly.
 
+**A panel is not finished until it has been drawn at 390px.** Every view scrolls
+inside itself and `AppFrame` is `overflow: hidden`, so a row of fixed-width
+columns that is half again wider than a phone does not push the document
+sideways, raise a scrollbar or clip anything — the view's own scroller quietly
+absorbs it, and the reader meets a table whose right-hand columns are off the
+edge with no sign they exist. Macro and the Ownership tab both shipped that way.
+The `phone` suite in `check:ui` is what now catches it: it fails on any element
+that scrolls sideways without `data-sideways`, at every route and every drawer
+panel. What a too-wide row should do instead — drop columns, take a second line,
+or scroll deliberately — is `design/README.md`, under Responsive.
+
 **Conditional interactivity is two branches, not a ternary.**
 `role={covered ? 'button' : undefined}` with a matching `tabindex` ternary is a
 real accessibility bug — a focusable element with no interactive role is a
