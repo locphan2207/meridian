@@ -49,8 +49,15 @@ two of them is precisely the defect class this codebase keeps finding. The
 `page.route`, because a loopback dev server otherwise settles far too quickly
 for the loading window to be observable.
 
-Eight suites: `baseline`, `pending`, `error`, `responsive`, `interactions`,
-`extended`, `auth`, `a11y`.
+Ten suites: `baseline`, `pending`, `error`, `responsive`, `phone`,
+`interactions`, `macroOwnership`, `extended`, `auth`, `a11y`.
+
+`responsive` opens one route at four widths; `phone` opens every route and every
+drawer panel at one. Both assert that nothing scrolls sideways, and they measure
+it per scroll container rather than on the document — `AppFrame` is
+`overflow: hidden` and each view scrolls inside itself, so a table running past
+the right edge of a phone never changes `document.scrollWidth`. Deliberate
+horizontal scrollers opt out with `data-sideways` in the markup.
 
 ```bash
 npm run check:ui                    # every suite

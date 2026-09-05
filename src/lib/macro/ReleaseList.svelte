@@ -358,4 +358,47 @@
 			overflow-y: visible;
 		}
 	}
+
+	/*
+	 * The phone: the release keeps its name, and Previous goes.
+	 *
+	 * `.name` is the only flexible cell in a row of fixed ones — 52px of time,
+	 * a dot, and three 74px figures — so on a 390px screen it was what absorbed
+	 * the shortfall, down to 28px of visible width. `Nonfarm Payrolls` and
+	 * `CPI m/m` were both an ellipsis, and the calendar became six columns of
+	 * numbers against nothing that said what they measured.
+	 *
+	 * Something had to leave, and Previous is it: the row's question is what
+	 * printed against what was expected, and last month's figure is the one of
+	 * the three a reader is not comparing right now. The legend drops its head
+	 * in the same breath, so no column on screen is unlabelled — the failure
+	 * this whole panel exists to avoid.
+	 */
+	@media (max-width: 767px) {
+		header,
+		.day,
+		.row,
+		.legend,
+		.empty {
+			padding-left: 12px;
+			padding-right: 12px;
+		}
+
+		.row {
+			gap: 8px;
+		}
+
+		.time {
+			width: 42px;
+		}
+
+		.figure {
+			width: 62px;
+		}
+
+		.figure.prev,
+		.legend .figure.head:last-child {
+			display: none;
+		}
+	}
 </style>

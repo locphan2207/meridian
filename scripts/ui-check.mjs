@@ -526,17 +526,84 @@ async function suiteError(browser) {
 }
 
 /**
- * The three widths nobody has opened.
+ * Every element scrolling sideways that did not ask to.
+ *
+ * `documentElement.scrollWidth` — what this check used to measure — cannot see
+ * any of them. `AppFrame` is `overflow: hidden` and each view scrolls inside
+ * itself, so the document is always exactly the viewport's width and the
+ * assertion passed at every width while the Ownership tab's register ran 78px
+ * past the right edge of a phone and the option chain's expiries had collapsed
+ * into an eighteen-row column. It was measuring the one element guaranteed not
+ * to move.
+ *
+ * The trap it missed is worth naming, because it is a CSS rule rather than a
+ * mistake: an element given `overflow-y: auto` and nothing else computes
+ * `overflow-x: auto` too — the spec forbids one axis being `visible` while the
+ * other is not. So `.centre { overflow-y: auto }`, written to make the phone's
+ * terminal one scrolling column, silently granted sideways scrolling as well,
+ * and any too-wide table inside it was absorbed instead of caught.
+ *
+ * `hidden` and `clip` are skipped: that is `text-overflow: ellipsis` doing its
+ * job, which is a truncation the layout intends and states.
+ */
+async function sideways(page) {
+	return page.evaluate(() => {
+		const out = [];
+
+		for (const el of document.querySelectorAll('body *')) {
+			if (el.scrollWidth <= el.clientWidth + 1) continue;
+
+			const { overflowX } = getComputedStyle(el);
+			if (overflowX !== 'auto' && overflowX !== 'scroll') continue;
+
+			/*
+			 * `data-sideways` is the opt-in, marked in the markup rather than
+			 * matched by class here.
+			 *
+			 * Five elements in the app mean to scroll sideways — the drawer's
+			 * tab bar, each of the screener's two filter rows, the chain's
+			 * expiry track and its option grid, and the earnings strip — and
+			 * every one of them is a deliberate decision with a comment on the
+			 * rule that makes it scroll. A class list in this file would be a
+			 * second, silent copy of that decision: `.row` alone is the
+			 * screener's filter row, the screener's result row, an ownership
+			 * filing and an FOMC meeting, so exempting the name would have
+			 * exempted three tables that must never scroll sideways.
+			 *
+			 * `closest` rather than an equality test, because the scroll can
+			 * land on a child: the chain's `.rows` is what actually overflows
+			 * inside `.grid-wrap`, and it is part of that scroller.
+			 */
+			if (el.closest('[data-sideways]')) continue;
+
+			const cls = typeof el.className === 'string' ? el.className : '';
+			out.push({
+				el: `${el.tagName.toLowerCase()}.${cls.replace(/svelte-\w+/g, '').trim()}`,
+				over: el.scrollWidth - el.clientWidth
+			});
+		}
+
+		return out;
+	});
+}
+
+/**
+ * The four widths nobody has opened.
  *
  * 1600 collapses the right rail into drawer tabs and 767 turns the terminal into
  * one scrolling column. Both are real layout forks with their own components
  * mounted, so each is its own chance for an unmounted-panel error — and a
  * horizontal scrollbar at any of them is a layout defect by itself.
+ *
+ * 390 is an iPhone. It is in the list because everything above it stayed green
+ * through a stretch when the phone layout was visibly broken: 700px is a narrow
+ * tablet, wide enough that the fixed-width registers and the chain's context
+ * strip still fitted, and the breakpoint they break at is 767.
  */
 async function suiteResponsive(browser) {
 	section('Responsive');
 
-	for (const width of [1440, 1100, 700]) {
+	for (const width of [1440, 1100, 700, 390]) {
 		const page = await browser.newPage({ viewport: { width, height: 900 } });
 		const log = instrument(page);
 
@@ -550,8 +617,90 @@ async function suiteResponsive(browser) {
 			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 		);
 		check(`${width}px: no horizontal overflow`, overflow <= 1, { overflow });
+
+		const across = await sideways(page);
+		check(`${width}px: nothing scrolls sideways`, across.length === 0, across.slice(0, 6));
+
 		await shot(page, `responsive-${width}`);
 		await page.close();
+	}
+}
+
+/**
+ * The phone, panel by panel.
+ *
+ * The responsive suite opens one route at one width and the drawer opens on
+ * Overview, so six of the seven panels were never rendered narrow — which is
+ * where the defects were. Each tab is its own layout fork below 768 and each
+ * gets its own line here.
+ *
+ * The width is 390 and the height 844, an iPhone 14, because a phone's height
+ * is load-bearing too: the terminal is one scrolling column and the drawer
+ * takes the height its content needs, so a panel that overflows its box on a
+ * short screen would go unnoticed at the 900px the widths above use.
+ */
+async function suitePhone(browser) {
+	section('Phone · 390×844');
+
+	const page = await browser.newPage({
+		viewport: { width: 390, height: 844 },
+		isMobile: true,
+		hasTouch: true,
+		deviceScaleFactor: 2
+	});
+	const log = instrument(page);
+
+	await open(page, '/terminal/AAPL');
+	await sleep(4000);
+
+	for (const tab of ['overview', 'signals', 'sentiment', 'ownership', 'earnings', 'chain', 'news']) {
+		const button = page.locator(`#drawer-tab-${tab}`);
+		if ((await button.count()) === 0) {
+			check(`phone: ${tab} tab exists`, false, {});
+			continue;
+		}
+
+		// `force`, because a tab beyond the fifth is off the end of the tab bar's
+		// own scroller until it is scrolled to — which is the bar working.
+		await button.click({ force: true });
+		await sleep(2500);
+
+		const across = await sideways(page);
+		check(`phone: ${tab} does not scroll sideways`, across.length === 0, across.slice(0, 6));
+		await shot(page, `phone-${tab}`);
+	}
+
+	assertClean(log, 'phone: terminal');
+	await page.close();
+
+	/*
+	 * The other three views, and the two overlays that only exist on a phone.
+	 *
+	 * Macro is the one that had never been drawn narrow at all — it stacks its
+	 * two-column rows at 1180 and stopped there, so its release names were down
+	 * to 28px of visible width by the time the viewport was a phone.
+	 */
+	for (const [name, path] of [
+		['map', '/map'],
+		['screener', '/screener'],
+		['macro', '/macro'],
+		['signin', '/signin']
+	]) {
+		const view = await browser.newPage({
+			viewport: { width: 390, height: 844 },
+			isMobile: true,
+			hasTouch: true
+		});
+		const viewLog = instrument(view);
+
+		await open(view, path);
+		await sleep(3500);
+
+		const across = await sideways(view);
+		check(`phone: ${name} does not scroll sideways`, across.length === 0, across.slice(0, 6));
+		assertClean(viewLog, `phone: ${name}`);
+		await shot(view, `phone-${name}`);
+		await view.close();
 	}
 }
 
@@ -1087,6 +1236,7 @@ const SUITES = {
 	pending: suitePending,
 	error: suiteError,
 	responsive: suiteResponsive,
+	phone: suitePhone,
 	interactions: suiteInteractions,
 	macroOwnership: suiteMacroOwnership,
 	extended: suiteExtended,

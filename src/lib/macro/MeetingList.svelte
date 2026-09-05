@@ -271,4 +271,54 @@
 			overflow-y: visible;
 		}
 	}
+
+	/*
+	 * The phone: the detail wraps instead of ellipsing, and Minutes goes.
+	 *
+	 * `.detail` is the row's only flexible cell against 74px of month, 60px of
+	 * days and a Minutes date, which left it around 110px — and the row it
+	 * mattered on was the next meeting, whose detail is the longest of the lot
+	 * and the one line anyone opened the view for. It read `Decision Sep 16 ·`
+	 * and stopped.
+	 *
+	 * Minutes is what leaves. A past meeting's minutes date is the most
+	 * reference-like figure on the panel, the footnote already explains why a
+	 * meeting may not have one, and it is the only cell here whose absence
+	 * costs the reader nothing they came for.
+	 *
+	 * Wrapping rather than ellipsing is then safe: `.rows` is auto-height at
+	 * this width, so a two-line detail grows the row instead of colliding with
+	 * anything.
+	 */
+	@media (max-width: 767px) {
+		header,
+		.row,
+		.footnote,
+		.empty {
+			padding-left: 12px;
+			padding-right: 12px;
+		}
+
+		.row {
+			align-items: baseline;
+		}
+
+		.month {
+			width: 62px;
+		}
+
+		.days {
+			width: 56px;
+		}
+
+		.detail {
+			overflow: visible;
+			white-space: normal;
+			text-wrap: pretty;
+		}
+
+		.minutes {
+			display: none;
+		}
+	}
 </style>

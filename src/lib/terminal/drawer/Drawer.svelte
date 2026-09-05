@@ -101,7 +101,7 @@
 </script>
 
 <div class="drawer">
-	<div class="tabbar" role="tablist" aria-label="Drawer panels">
+	<div class="tabbar" role="tablist" aria-label="Drawer panels" data-sideways>
 		{#each TABS as tab, i (tab)}
 			<button
 				bind:this={tabButtons[tab]}
