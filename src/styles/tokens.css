@@ -102,6 +102,12 @@
 	--r-tile: 10px;
 	--r-frame: 14px;
 
+	/* Fully round, whatever the element's height. `--r-pill` is a 4px rounding
+	 * despite the name — it predates anything in the product actually being one.
+	 * The bottom bar's active mark is the first shape here that has to stay a
+	 * pill at a height the component owns rather than this file. */
+	--r-round: 999px;
+
 	--frame-shadow: 0 0 0 1px var(--hairline), 0 16px 40px rgb(0 0 0 / 0.55);
 
 	/* ---- Layout ----------------------------------------------------------
