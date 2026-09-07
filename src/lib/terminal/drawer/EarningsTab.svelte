@@ -349,7 +349,7 @@
 						gesture past a second, and the five windows of a print are one story
 						anyway.
 					-->
-					<div class="cards" bind:this={cards}>
+					<div class="cards" bind:this={cards} data-sideways>
 						{#each chronological as row, i (row.reported)}
 							<div class="card" style:--i={i}>
 								<div class="card-head">

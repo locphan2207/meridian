@@ -101,7 +101,7 @@
 </script>
 
 <div class="drawer">
-	<div class="tabbar" role="tablist" aria-label="Drawer panels">
+	<div class="tabbar" role="tablist" aria-label="Drawer panels" data-sideways>
 		{#each TABS as tab, i (tab)}
 			<button
 				bind:this={tabButtons[tab]}
@@ -249,7 +249,25 @@
 			overflow-y: visible;
 		}
 
+		/*
+		 * 44px, the floor `design/README.md` states for this width and the one
+		 * control on the phone layout that was under it — 31px, set for a desk
+		 * pointer and never revisited. It does double duty here: a row of tap
+		 * targets *and* the scroller that reaches Option chain and News, so the
+		 * two tabs off the right edge are dragged for as well as tapped.
+		 *
+		 * The 13px is cheap in a way it would not be at desk width. Below 768
+		 * `.drawer` is `flex: none` inside `.centre`, so the panel takes the
+		 * height its content needs and the column scrolls past 2,800px anyway —
+		 * the bar costs scroll position, not a squeezed panel.
+		 */
+		/*
+		 * 45, not 44: `box-sizing: border-box` is global, the bar carries a 1px
+		 * bottom rule, and the tabs stretch to the content box — so 44px here
+		 * would leave the thing a thumb actually hits at 43.
+		 */
 		.tabbar {
+			height: 45px;
 			overflow-x: auto;
 			scrollbar-width: none;
 		}

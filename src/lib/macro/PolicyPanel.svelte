@@ -184,4 +184,39 @@
 		background: var(--accent-chip);
 		color: var(--accent-text);
 	}
+
+	/*
+	 * The phone: the target range and the next decision stack.
+	 *
+	 * Two `1fr` columns put a 32px serif figure and a 32px serif date in 178px
+	 * each, so `3.50-3.75%` and `Sep 15-16` both sat one character from
+	 * wrapping, and the meeting's two chips — the phone's whole answer to "does
+	 * this one carry projections" — went to one per line under a half-width
+	 * block. These are the two facts the view is opened for and they are worth
+	 * the full width each.
+	 *
+	 * `margin-top: auto` on `.rates` and `.chips` is what held the two blocks'
+	 * feet level while they were side by side. Stacked there is nothing to
+	 * level against, so it collapses to nothing and the padding below does the
+	 * spacing.
+	 */
+	@media (max-width: 767px) {
+		.panel {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.block {
+			padding: 12px 12px 13px;
+			border-right: none;
+		}
+
+		.block:not(:last-child) {
+			border-bottom: 1px solid var(--ink-rule-faint);
+		}
+
+		.rates,
+		.chips {
+			padding-top: 9px;
+		}
+	}
 </style>

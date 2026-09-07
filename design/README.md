@@ -381,14 +381,65 @@ The layout changes, not just the spacing:
 - **1280–1599** — right rail collapses; its panels become drawer tabs. Watchlist
   narrows and drops the company-name line.
 - **1024–1279** — watchlist becomes an overlay from the top bar.
-- **<768** — single column, bottom tab bar, 44px minimum targets. Order: quote →
-  read → range → chart → signals → news. The option chain becomes a full-screen
-  sheet; the market map keeps its treemap and draws **fewer names** instead —
-  five hundred tiles in a phone's width is nine pixels a side, which is neither
-  readable nor tappable, so the narrow layout falls back to the largest 120.
+- **<768** — single column, bottom bar, 44px minimum targets. Order: quote →
+  read → range → chart → signals → news. Search becomes a full-width sheet from
+  the top rather than a centred palette.
+
+  **The bottom bar is the app's top-level navigation and has to look like it.**
+  It was five 12.5px labels on a transparent surface under a hairline — the same
+  ink and the same size as the footnote every view ends with, one rule apart, so
+  it read as a second footnote. It is 58px on `--raised` now, with a Phosphor
+  icon over a 10px label, and the active mark is a `--accent-chip` pill *behind
+  the icon* — the same fill the top bar gives its active nav item at desk width,
+  rather than a second invention. The mark used to be `inset 0 2px 0`, an accent
+  rule on the bar's top edge, which underlined the content above it instead of
+  marking the tab below.
+
+  **The market map scrolls.** A treemap wants to be one glance at the whole
+  tape, and a phone cannot have that and a readable tail at the same time: five
+  hundred tiles in a phone's width is nine pixels a side, and even the largest
+  120 in a 578px box leaves the bottom of the register unlabelled. So the narrow
+  layout draws the same 120 names onto a canvas taller than the viewport
+  (`PHONE_MAP_H`, 980px) and lets the view scroll — roughly double the area
+  under every tile. The glance is what that gives up, and the sentence above the
+  map is why it is payable: it states the breadth in words before a tile is
+  drawn. The caption rides inside the scroller, after the map, because there it
+  is a note about something you have finished reading rather than a label pinned
+  over it.
+
+  The option chain was drawn here as a full-screen sheet and is not one: it is a
+  drawer tab like the other six, with its expiries on a scrolling track and its
+  grid scrolling inside its own pane. The sheet is still the better answer — a
+  chain wants the whole screen — and it is unbuilt, not rejected.
 
 Mobile is real, not an afterthought — new views need that layout drawn, not
 inferred from the desktop one.
+
+### What a dense row does when it runs out of width
+
+Three answers, and the choice between them is about what the panel is *for*, not
+about which is easiest:
+
+1. **Drop the columns that are not the question.** The screener keeps four of
+   twelve; the release calendar drops Previous, because the row asks what
+   printed against what was expected and last month's figure is not what is
+   being compared. Whatever is dropped is dropped from the header in the same
+   breath — a column of figures under no label is worse than no column.
+2. **Give the row a second line.** Both ownership registers do: who and how much
+   on the first line, the qualifying detail on the second. This is the answer
+   when every column is load-bearing and the row is a record rather than a
+   ranking.
+3. **Scroll sideways, deliberately and locally.** Only where the table genuinely
+   cannot shrink — the option grid — or where the control is a pick-one list
+   that already reads as a row, like the chain's expiries, the drawer's tabs and
+   the screener's filter chips. Each one is marked `data-sideways` in the
+   markup.
+
+That marker is what makes the rule checkable. `npm run check:ui` fails on any
+element that scrolls sideways without it, at 390px and at every panel of the
+drawer — because the app's views scroll inside themselves, so a too-wide table
+never moves `document.scrollWidth` and the old assertion could not see it.
+Macro and the Ownership tab both shipped desk-only underneath a green check.
 
 ---
 
