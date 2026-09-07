@@ -43,7 +43,7 @@
 	const dash = (v: number | undefined) => (v === undefined ? NONE : num(v));
 </script>
 
-<div class="grid-wrap">
+<div class="grid-wrap" data-sideways>
 	<div class="head" style:grid-template-columns={columns}>
 		{#each callHead as label, i (`c${i}`)}
 			<span class="th right">{label}</span>

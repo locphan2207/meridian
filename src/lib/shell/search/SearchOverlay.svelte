@@ -414,4 +414,53 @@
 	.count {
 		font-variant-numeric: tabular-nums;
 	}
+
+	/*
+	 * The phone: a sheet, not a floating palette.
+	 *
+	 * The panel is a 680px card held 88px down from the top with a 704px cap,
+	 * which on an 844px screen is a card covering almost everything, rounded on
+	 * all four corners, with a strip of dimmed terminal above and below it and
+	 * — since a phone match list is usually one or two rows — six hundred
+	 * pixels of empty panel under the results. It reads as a dialog that failed
+	 * to size itself.
+	 *
+	 * A sheet from the top instead: full width, square at the top edge, as tall
+	 * as it needs up to most of the screen. The scrim is still there and still
+	 * dismisses, so the way out is unchanged.
+	 *
+	 * The keyboard legend goes with it. `↑↓ move` and `esc dismiss` name keys a
+	 * phone does not have, and the three of them wrapped the footer onto two
+	 * lines to say so; what is left is the half that is true here — whether the
+	 * listings search is still working, and how many names matched.
+	 */
+	@media (max-width: 767px) {
+		.backdrop {
+			padding-top: 0;
+		}
+
+		.panel {
+			width: 100%;
+			max-width: 100%;
+			max-height: 100%;
+			border-radius: 0 0 var(--r-frame) var(--r-frame);
+		}
+
+		/* 16px already, which is what stops iOS zooming the page on focus. Kept
+		 * explicit here so a future trim of the desk size can't take it below. */
+		input {
+			font-size: 16px;
+		}
+
+		.footer {
+			padding: 8px 14px;
+			/* Nothing left of the legend, so the count sits where it is read. */
+			justify-content: flex-end;
+		}
+
+		.key,
+		.spacer {
+			display: none;
+		}
+	}
 </style>

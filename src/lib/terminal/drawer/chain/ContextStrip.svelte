@@ -18,7 +18,7 @@
 </script>
 
 <div class="strip">
-	<div class="expiries">
+	<div class="expiries" data-sideways>
 		{#each expiries as expiry (expiry.date)}
 			<button
 				class="expiry"
@@ -140,5 +140,73 @@
 		font-size: var(--text-label);
 		color: var(--ink-caption-dim);
 		white-space: nowrap;
+	}
+
+	/*
+	 * The phone: the strip stops being a strip.
+	 *
+	 * As one flex row it had the expiry chips on the left and four `nowrap`
+	 * stats on the right, and on a 390px screen the stats won — they cannot
+	 * shrink, so `.expiries` was squeezed to about 140px and its `flex-wrap`
+	 * did what it was asked to: one chip per line, eighteen lines tall, a
+	 * column of dates where a row of them belonged. The grid itself was pushed
+	 * so far down that the tab opened on nothing but expiries, and the stats
+	 * ran off the right edge anyway.
+	 *
+	 * Stacked, each half gets the full width and can be what it is: the dates
+	 * scroll sideways in their own track, the four readings sit in a 2x2 block
+	 * where all of them are legible at once.
+	 */
+	@media (max-width: 767px) {
+		.strip {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 10px;
+			padding: 9px 12px;
+		}
+
+		/*
+		 * A scroller, not a wrap. Eighteen expiries wrap to five rows, which
+		 * costs more of the screen than the chain below it — and this is a
+		 * pick-one control, so sideways is the direction it already reads in.
+		 * `-webkit-overflow-scrolling` is not set: iOS has done momentum by
+		 * default since 13.
+		 */
+		.expiries {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+			/* Room for the chips' focus ring, which a clipped track would cut. */
+			padding: 2px 0;
+		}
+
+		.expiries::-webkit-scrollbar {
+			display: none;
+		}
+
+		.expiry {
+			flex: none;
+			/* The chips are the tab's primary control and were 26px tall. */
+			min-height: 40px;
+			justify-content: center;
+			padding: 3px 11px;
+		}
+
+		/* It only existed to push the stats to the far end of one row. */
+		.spacer {
+			display: none;
+		}
+
+		.stats {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 9px 12px;
+		}
+
+		/* The keys are the long half — `Expected move`, `Put / call OI` — and
+		 * `nowrap` on them is what set the width the row could not afford. */
+		.k {
+			white-space: normal;
+		}
 	}
 </style>

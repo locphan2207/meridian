@@ -149,7 +149,7 @@
 				<span class="note">Form 4 filings · newest first</span>
 			</div>
 
-			<div class="table" role="table">
+			<div class="table insider" role="table">
 				<div class="row header" role="row">
 					<span class="c-name">Insider</span>
 					<span class="c-relation">Relation</span>
@@ -265,7 +265,7 @@
 				</div>
 			</div>
 
-			<div class="table" role="table">
+			<div class="table institutional" role="table">
 				<div class="row header" role="row">
 					<span class="c-name">Owner</span>
 					<span class="c-date wide">Filed</span>
@@ -680,6 +680,141 @@
 
 		.c-relation,
 		.c-num.wide {
+			display: none;
+		}
+	}
+
+	/*
+	 * The phone: both registers become two-line rows.
+	 *
+	 * Even with the two columns above already dropped, a filing row is a flex
+	 * strip of fixed widths — 92 + 78 + 168 + 96 + 70 and a name that may not
+	 * shrink past nothing — which came to 468px against a 390px screen. Nothing
+	 * clipped it, so nothing looked wrong: `.centre` is the terminal's scroller
+	 * on a phone and it simply took the extra sideways, which is the one thing
+	 * this layout is not allowed to do. The reader met a register whose Shares
+	 * column was off the right edge and whose owner names had been squeezed to
+	 * a few characters to put it there.
+	 *
+	 * So the row gets a second line instead of a wider one. Line one is who and
+	 * how much — the two things the panel is opened for; line two is the
+	 * qualifying detail. Nothing is dropped that the desk layout carries except
+	 * the change bar, which is a redrawing of the percentage beside it.
+	 *
+	 * The header row carries the identical template, so it keeps labelling the
+	 * cells rather than being hidden — `Insider / Shares` over the first line,
+	 * `Transaction / Price / Date` over the second.
+	 */
+	@media (max-width: 767px) {
+		.head {
+			flex-direction: column;
+			gap: 11px;
+			padding: 12px 12px 11px;
+		}
+
+		.segmented {
+			align-self: flex-start;
+		}
+
+		.tiles,
+		.positions {
+			gap: 8px;
+			padding: 10px 12px 11px;
+		}
+
+		.filters {
+			flex-wrap: wrap;
+			row-gap: 6px;
+			padding: 10px 12px 9px;
+		}
+
+		/* `auto` would keep it on the buttons' line and push the row wide. */
+		.note {
+			margin-left: 0;
+			flex-basis: 100%;
+		}
+
+		.row {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto auto;
+			gap: 3px 10px;
+			padding: 9px 12px;
+		}
+
+		/* Set in px for the desk strip, where the column is a fixed track. Here
+		 * it is the line's flexible cell and has to be free to ellipsis. */
+		.c-kind {
+			width: auto;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		.table.insider .c-name {
+			grid-area: 1 / 1 / 2 / 3;
+		}
+
+		.table.insider .c-num {
+			grid-area: 1 / 3;
+		}
+
+		.table.insider .c-kind {
+			grid-area: 2 / 1;
+		}
+
+		.table.insider .c-num.narrow {
+			grid-area: 2 / 2;
+		}
+
+		.table.insider .c-date {
+			grid-area: 2 / 3;
+		}
+
+		/*
+		 * Shares held comes back on the register.
+		 *
+		 * The 1000px rule above drops `.c-num.wide` for both tables, which is
+		 * right for the insider strip's Held after and wrong here: how much of
+		 * the company an institution holds is the column the register exists
+		 * for. The freed line is where it goes.
+		 */
+		.table.institutional .c-name {
+			grid-area: 1 / 1 / 2 / 3;
+		}
+
+		.table.institutional .c-num.wide {
+			display: block;
+			grid-area: 1 / 3;
+		}
+
+		/*
+		 * The rest by position, because `%` and `Value` share a class and only
+		 * their order tells them apart — and once one cell is placed that way
+		 * the others read more clearly beside it than a mix would.
+		 *
+		 * Change is the line's first cell and the only number here that is set
+		 * left; everything else keeps the right alignment `.c-num` gives it, so
+		 * the two stacks of figures each line up on their own edge.
+		 *
+		 * The bar goes with Value. It is the same change the percentage beside
+		 * it states, drawn, and a 56px track on a phone reads as neither.
+		 */
+		.table.institutional .row > :nth-child(4) {
+			grid-area: 2 / 1;
+			text-align: left;
+		}
+
+		.table.institutional .row > :nth-child(6) {
+			grid-area: 2 / 2;
+		}
+
+		.table.institutional .c-date {
+			grid-area: 2 / 3;
+		}
+
+		.table.institutional .c-bar,
+		.table.institutional .row > :nth-child(7) {
 			display: none;
 		}
 	}

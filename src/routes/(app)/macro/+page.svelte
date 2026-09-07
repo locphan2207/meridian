@@ -160,6 +160,44 @@
 	 * calendar are both full-width readable, and side by side at that width they
 	 * are two columns of ellipsis.
 	 */
+	/*
+	 * The phone: the provenance note stops being a right-hand column.
+	 *
+	 * `ViewHeader` stacks its action under the sentence below 768, and four
+	 * right-aligned `Label · source` lines under a four-line serif sentence put
+	 * the whole header at 227px — a quarter of the screen, permanently, above a
+	 * view that has a rate decision to show. It is a footnote about where the
+	 * figures came from, so it reads as one: one wrapped row, left-aligned with
+	 * everything above it, separated by the middle dots the list already uses.
+	 *
+	 * Still named rather than hidden. Which of the four upstreams answered is
+	 * the difference between a figure that is stale and a figure that is
+	 * missing, and that is not a desk-width luxury.
+	 */
+	@media (max-width: 767px) {
+		.sources {
+			/*
+			 * `flex: none` above is what makes it an unshrinkable right-hand
+			 * column at desk width, and it has to go here or the row lays itself
+			 * out at its content width — 527px of sources against a 390px
+			 * screen — and wraps nothing, because there is nothing to wrap
+			 * against. `100%` puts it on its own line under the sentence, which
+			 * is where `ViewHeader` already sends the action at this width.
+			 */
+			flex: 1 1 100%;
+			min-width: 0;
+			display: flex;
+			flex-wrap: wrap;
+			column-gap: 10px;
+			text-align: left;
+		}
+
+		.sources li:not(:last-child)::after {
+			content: ' ·';
+			color: var(--ink-rule);
+		}
+	}
+
 	@media (max-width: 1179px) {
 		.top {
 			grid-template-columns: minmax(0, 1fr);
