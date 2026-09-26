@@ -536,3 +536,7 @@ fetch/cache pattern the stores share.
 | Cloud Run deploy, and why each flag | `deploy/README.md` |
 | The four live drivers and what each catches | `scripts/README.md` |
 | Running it, and what it costs | `SETUP.md` |
+
+## Commits and PRs
+
+- Do not add `Co-Authored-By` trailers, session links, or any other Claude attribution to commit messages or pull request descriptions.
