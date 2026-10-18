@@ -26,8 +26,9 @@ browser.
 
 ## Why there is a server
 
-None of those upstreams sends CORS headers, and CNN rejects any request carrying
-an `Origin` outright. A browser cannot call them. So `src/routes/api/` is not an
+None of those upstreams sends CORS headers, and CNN answers `418` unless the
+`Referer` names one of its own pages — a web page can only send its own address
+there. A browser cannot call them. So `src/routes/api/` is not an
 indirection added for tidiness — it is the only way this data is reachable, and
 it is also the only place a cache can be shared across every open tab. The app
 itself is still rendered entirely on the client (`ssr = false`); this is an API,
