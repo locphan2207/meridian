@@ -88,26 +88,52 @@ tooltip and search's footer both show it.
 | A stat is a dash and stays one | That upstream has no value for this listing | Expected. An ETF has no P/E; a young listing has no beta. |
 | Stale banner, everything at 45% | A snapshot refresh failed outright | Hover the chip for the reason; the banner's Retry re-fetches. |
 | Prices move only every 20 seconds, chip says `DELAYED PX` | That is the feed's cadence | Expected — it polls. |
-| Chart pane is blank | `s3.tradingview.com` is blocked | Ad-blockers and strict CSPs do this. Check the console for a blocked resource. |
+| Chart says "No price history" | The bars endpoint answered with none for this listing | Expected for a brand-new listing; otherwise check `/api/bars/SYMBOL`. |
+| Chart pane is blank with `PUBLIC_TRADINGVIEW_CHART=on` | `s3.tradingview.com` is blocked | Ad-blockers and strict CSPs do this. Check the console for a blocked resource. |
 | `429` from an upstream | Cache was cold and something hammered it | Wait; the TTL cache absorbs the next pass. |
 
-## TradingView
+## The price chart
 
-**Nothing to set up.** No account, no key, no package.
+**Nothing to set up.** By default Meridian draws the chart itself
+(`src/lib/terminal/chart/PriceChart.svelte`) with Lightweight Charts, TradingView's
+Apache-2.0 charting library, from the same `/api/bars` the toolbar readout and
+the checks read. The library's licence asks for a link to TradingView, which its
+small logo in the corner provides — leave `attributionLogo` on.
 
-`src/lib/terminal/chart/TradingViewChart.svelte` injects the free Advanced Chart
-embed — a `<script>` from `s3.tradingview.com` that renders an iframe. It fetches
-its own market data and does not use any of the sources above.
+| Range | Candles | Volume |
+| --- | --- | --- |
+| `1D` | Five-minute, 09:30–16:00 ET | none — the intraday feed has none |
+| `5D` | Daily, five of them | yes |
+| `1M`–`1Y` | Daily | yes |
+| `5Y` | Weekly | yes |
 
-### Known gaps
+The last candle moves with the 20-second price.
+
+### The TradingView widget, behind a flag
+
+```bash
+PUBLIC_TRADINGVIEW_CHART=on npm run dev
+```
+
+On Cloud Run, set it on the service; `release.sh` carries it forward like the
+other variables. It is read at runtime, so switching needs a page reload and no
+rebuild. `on`, `true`, `1` and `yes` turn it on; unset, `off`, `false`, `0` and
+`no` leave it off; anything else logs a warning and draws Meridian's chart.
+
+`src/lib/terminal/chart/TradingViewChart.svelte` then injects the free Advanced
+Chart embed — a `<script>` from `s3.tradingview.com` that renders an iframe. It
+fetches its own market data, which the widget itself labels delayed, and does
+not use any of the sources above.
+
+### Known gaps in widget mode
 
 - **Attribution is missing.** TradingView's official snippet includes a
   `tradingview-widget-copyright` block linking back to them, and this
   implementation drops it. Their embed terms ask for it — worth confirming
   against current terms before this goes anywhere public.
 - **Nothing inside it is readable.** It is an iframe, so the app cannot style it,
-  read its bars, or drive it. That is why `domain/chart.ts` exists: the toolbar's
-  OHLC readout and the indicator checks are computed from our own bars instead.
+  read its bars, or drive it. The toolbar's OHLC readout and the checks still
+  come from our own bars, so in this mode they can disagree with the candles.
 - **Symbols are passed bare** (`NVDA`, not `NASDAQ:NVDA`), so TradingView picks
   the exchange. Now that the terminal opens arbitrary symbols, an exchange prefix
   would be the safer choice — `ApiCompany.exchange` carries what is needed.

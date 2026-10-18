@@ -312,9 +312,10 @@ export interface MarketDataProvider {
 	macro?(signal?: AbortSignal): Promise<ApiMacro | null>;
 
 	/**
-	 * Historical bars, oldest first. Daily for `1M` and longer; intraday for
-	 * `1D`. These feed the toolbar readout and the indicator checks — not the
-	 * chart itself, which is a TradingView embed fetching its own history.
+	 * Historical bars, oldest first. Daily for `5D` and longer; intraday for
+	 * `1D`. These feed the price chart, the toolbar readout and the indicator
+	 * checks — unless `PUBLIC_TRADINGVIEW_CHART` is on, when the chart is a
+	 * TradingView embed fetching its own history.
 	 */
 	bars?(symbol: string, range: BarRange, signal?: AbortSignal): Promise<ApiBar[]>;
 

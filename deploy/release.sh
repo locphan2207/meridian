@@ -178,7 +178,9 @@ carry_env() {
 		| sed 's/.*"value":"//; s/"$//'
 }
 
-for var in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO SITE_URL; do
+# PUBLIC_TRADINGVIEW_CHART rides along for the same reason with a milder
+# consequence: dropped, the chart quietly reverts to Meridian's own.
+for var in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO SITE_URL PUBLIC_TRADINGVIEW_CHART; do
 	[ -n "$(eval "printf '%s' \"\${$var:-}\"")" ] && continue
 	printf -v "$var" '%s' "$(carry_env "$var" || true)"
 done
@@ -236,7 +238,7 @@ gcloud run deploy "$SERVICE" \
 	--no-cpu-throttling \
 	--cpu-boost \
 	--timeout=60s \
-	--set-env-vars="^:^NODE_ENV=production:PROTOCOL_HEADER=x-forwarded-proto:ADDRESS_HEADER=x-forwarded-for:BODY_SIZE_LIMIT=1M:GOOGLE_CLOUD_PROJECT=${PROJECT_ID}:IDENTITY_PLATFORM_API_KEY=${IDENTITY_PLATFORM_API_KEY:-}:INGEST_TOKEN=${INGEST_TOKEN:-}:STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}:STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}:STRIPE_PRICE_PRO=${STRIPE_PRICE_PRO:-}:SITE_URL=${SITE_URL:-}" \
+	--set-env-vars="^:^NODE_ENV=production:PROTOCOL_HEADER=x-forwarded-proto:ADDRESS_HEADER=x-forwarded-for:BODY_SIZE_LIMIT=1M:GOOGLE_CLOUD_PROJECT=${PROJECT_ID}:IDENTITY_PLATFORM_API_KEY=${IDENTITY_PLATFORM_API_KEY:-}:INGEST_TOKEN=${INGEST_TOKEN:-}:STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}:STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}:STRIPE_PRICE_PRO=${STRIPE_PRICE_PRO:-}:SITE_URL=${SITE_URL:-}:PUBLIC_TRADINGVIEW_CHART=${PUBLIC_TRADINGVIEW_CHART:-}" \
 	"${TRAFFIC_ARGS[@]}"
 
 URL="$(service_url)"

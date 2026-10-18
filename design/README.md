@@ -447,11 +447,12 @@ Macro and the Ownership tab both shipped desk-only underneath a green check.
 
 ### Constraints worth knowing before you draw
 
-- **The chart is not ours to restyle.** It is a third-party TradingView iframe.
-  Anything that needs to draw on, read from, or restyle the price chart is
-  expensive in a way no mock reveals — say so explicitly in the brief. This is
-  the one surface in the product drawn by someone else, and it was an accepted
-  trade for pan, zoom, crosshair and live data.
+- **The chart is a canvas, not markup.** Meridian draws it with Lightweight
+  Charts from our own bars, so it takes token colours — resolved once at mount —
+  but no CSS, and anything drawn on it is the library's primitives: candles,
+  lines, histograms, markers. It has pan, zoom and a crosshair and no drawing
+  tools. The TradingView iframe it replaced is still available behind a flag,
+  and in that mode nothing on the chart is ours to restyle at all.
 - **Per-symbol data costs requests.** The screener hydrates only the rows on
   screen because each one costs several upstream reads. A design showing a rich
   per-symbol figure across hundreds of rows at once isn't ambitious, it's a rate
@@ -516,8 +517,8 @@ The original design was implemented in full except where noted:
 
 | Designed | Shipped | Why |
 | --- | --- | --- |
-| Hand-drawn SVG candles, MA, volume and MACD bands | TradingView embed | The drawn chart matched the spec exactly and had no pan, zoom or crosshair |
-| Toolbar with 9 drawing tools + indicator chips | Range control + OHLC readout | The widget owns drawing and indicators now |
+| Hand-drawn SVG candles, MA, volume and MACD bands | Lightweight Charts candles, 9-period MA and a volume pane, from our own bars (TradingView embed behind a flag) | The hand-drawn chart had no pan, zoom or crosshair. TradingView's embed had them but drew from its own delayed feed, so the chart could disagree with the figures above it |
+| Toolbar with 9 drawing tools + indicator chips | Range control + OHLC readout | Drawing tools were never built; dead controls would promise them |
 | App frame `1660 × 1010`, radius, ring, shadow | Fills the window, flat | The boxed frame drew a border around the product on any display bigger than the mock |
 | `SIMULATED DATA` chip | `LIVE PX` / `DELAYED PX` / `FEED ERROR` | Nothing is simulated any more, so the chip discloses currency instead |
 | 12 modelled symbols + 61 hashed names, 9 sectors | ~5,500 live listings, 250 screened, sectors drawn from the tape | Real upstreams replaced the fixture entirely |

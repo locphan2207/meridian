@@ -17,7 +17,7 @@ comes from a public source that charges nothing and asks for no account:
 | **New York Fed** | The target range, the effective funds rate and SOFR |
 | **US Treasury** | The daily par yield curve |
 | **Stocktwits** | Retail positioning and message volume |
-| **TradingView** | The price chart (an embedded widget fetching its own history) |
+| **TradingView** | Nothing by default — Meridian draws the price chart from Nasdaq's bars with TradingView's open-source Lightweight Charts library. `PUBLIC_TRADINGVIEW_CHART=on` swaps in their embedded widget, which fetches its own history |
 
 Prices refresh every 20 seconds — a slower feed, not a fake one. There is no
 streaming option: the Finnhub websocket that used to provide one was removed,
@@ -63,8 +63,9 @@ drivers, the session cookie and the throttle fit together.
 
 SvelteKit (Svelte 5 runes) + TypeScript + Vite on `adapter-node`. State is runes
 in `.svelte.ts` modules; styling is per-component `<style>` blocks over the
-tokens in `src/styles/tokens.css`. The price chart is TradingView's embedded
-Advanced Chart widget; every other visualisation is hand-rolled SVG.
+tokens in `src/styles/tokens.css`. The price chart is drawn on canvas by
+Lightweight Charts (TradingView's embedded widget behind a flag); every other
+visualisation is hand-rolled SVG.
 
 ## Layout
 
@@ -259,9 +260,13 @@ mark that can never be set still makes a claim by existing.
   [CLAUDE.md](CLAUDE.md#billing).
 - **There is still no brokerage connection**, which is the half of the account
   screen's disclosure that stays true.
-- **TradingView attribution is missing.** Their embed terms ask for a
-  `tradingview-widget-copyright` block and this implementation drops it. Worth
-  confirming against current terms before this goes anywhere public.
+- **The chart's short ranges are coarse.** `1D` is five-minute candles with no
+  volume, because Nasdaq's intraday feed is a price line; `5D` is five daily
+  candles, because no free source has intraday history before today.
+- **TradingView attribution is missing in widget mode.** With
+  `PUBLIC_TRADINGVIEW_CHART=on`, their embed terms ask for a
+  `tradingview-widget-copyright` block and this implementation drops it. The
+  default chart carries the attribution its library's licence asks for.
 
 ## Design
 
