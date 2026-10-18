@@ -78,7 +78,7 @@
 	 *
 	 * What replaces it is the disclosure that is *true* of this data — how
 	 * current it is. Cboe's chains and quotes are delayed, Nasdaq's are a last
-	 * sale, and without a streaming key the browser polls. None of that is a
+	 * sale, and the browser polls every 20 seconds. None of that is a
 	 * defect, and all of it changes how a reader should treat a number, which is
 	 * exactly what a status chip is for.
 	 */

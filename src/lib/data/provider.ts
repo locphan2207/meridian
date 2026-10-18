@@ -31,10 +31,9 @@ import type {
  * serves them from its own API instead, over upstreams that charge nothing.
  *
  * The methods split accordingly. The block ending at `earnings` is the original
- * vendor surface, which `finnhub.ts` still implements; the block after it is
- * everything that vendor could not answer. `finnhub.ts` is retained for one
- * reason — its websocket, the only live tick stream here, which a request
- * handler cannot replace.
+ * vendor surface, from when Finnhub sat behind this interface; the block after
+ * it is everything that vendor could not answer. Finnhub itself is gone — see
+ * `meridian.ts` for why — and Meridian's own API implements both blocks.
  *
  * Every field on every record is optional, and that is not defensive habit. The
  * upstreams are genuinely sparse and disagree about what they carry, so a
@@ -191,9 +190,9 @@ export interface MarketDataProvider {
 	/**
 	 * Subscribes to live prints. Returns an unsubscribe function.
 	 *
-	 * Optional because not every provider or transport can stream — see
-	 * `streamUrl()` in transport.ts, which returns null under a proxy. Callers
-	 * must handle its absence by polling `snapshot` instead.
+	 * Optional, and absent today: no feed Meridian can show the public streams
+	 * for free. Callers must handle its absence by polling `snapshot` instead.
+	 * Kept as the seam a licensed feed, relayed through our server, would fill.
 	 */
 	stream?(
 		symbols: string[],
@@ -265,8 +264,6 @@ export interface MarketDataProvider {
 	 *
 	 * They are optional for the same reason the block above is: a provider that
 	 * cannot answer should say so by not implementing, and the caller degrades.
-	 * `finnhub.ts` implements none of them — it is kept only for its websocket,
-	 * which is the one thing our own server cannot do.
 	 *
 	 * All shapes come from `api.ts`, which is the wire contract our routes
 	 * satisfy. A future vendor adapter would map its own payloads into them.

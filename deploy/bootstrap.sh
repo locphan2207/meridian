@@ -52,10 +52,9 @@ fi
 #
 # Secret Manager is absent, and that is now a trade rather than a free choice.
 #
-# Most of what this app holds is not secret: VITE_FINNHUB_KEY is inlined into the
-# client bundle and public by design, IDENTITY_PLATFORM_API_KEY identifies the
-# project and authorises nothing, and Firestore and Identity Platform
-# authenticate through the attached service account with no key file.
+# Most of what this app holds is not secret: IDENTITY_PLATFORM_API_KEY
+# identifies the project and authorises nothing, and Firestore and Identity
+# Platform authenticate through the attached service account with no key file.
 #
 # STRIPE_SECRET_KEY is the exception — it can move money, and it is carried as a
 # Cloud Run environment variable like the rest. That is defensible at this size

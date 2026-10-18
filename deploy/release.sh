@@ -6,10 +6,6 @@
 #   ./deploy/release.sh --candidate  deploy with no traffic, on its own URL
 #   ./deploy/release.sh --promote    route all traffic to the newest revision
 #   ./deploy/release.sh --verify     just re-run the checks against what's live
-#
-# Optional, and genuinely optional: set VITE_FINNHUB_KEY in the environment to
-# bake a streaming key into the bundle. Without one the feed polls every 20s
-# and the chip reads DELAYED PX, which is accurate rather than degraded.
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -109,16 +105,11 @@ fi
 TAG="$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d-%H%M%S)"
 
 step "Building ${IMAGE}:${TAG}"
-if [ -n "${VITE_FINNHUB_KEY:-}" ]; then
-	info "streaming key present — bundle will read LIVE PX"
-else
-	info "no streaming key — feed polls, chip reads DELAYED PX"
-fi
 
 gcloud builds submit \
 	--config=deploy/build.yaml \
 	--region="$REGION" \
-	--substitutions="_IMAGE=${IMAGE},_TAG=${TAG},_FINNHUB_KEY=${VITE_FINNHUB_KEY:-}"
+	--substitutions="_IMAGE=${IMAGE},_TAG=${TAG}"
 
 # ---- Deploy ------------------------------------------------------------------
 #

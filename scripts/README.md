@@ -1,6 +1,6 @@
 # `scripts/`
 
-Four drivers that run the real thing. None is part of `npm run build`, and that
+Three drivers that run the real thing. None is part of `npm run build`, and that
 is the point — each catches something the build cannot see, or produces something
 the build does not.
 
@@ -9,7 +9,6 @@ the build does not.
 | Script | Command | Proves / produces |
 | --- | --- | --- |
 | `api-check.mjs` | `npm run check:api` | The routes and the four upstreams still answer the way the adapters believe they do. |
-| `feed-check.mjs` | `npm run check:feed` | Finnhub's websocket adapter still matches the vendor's payloads. |
 | `ui-check.mjs` | `npm run check:ui` | The app actually renders, in a real engine, in the states a user hits. |
 | `design-snapshot.mjs` | `npm run design:snapshot` | Captures of every view plus a resolved token dump — what the product currently looks like. |
 
@@ -21,9 +20,9 @@ the two failures this project keeps hitting:
 
 **An upstream renaming a field is invisible to a stub.** A test that supplies
 its own payload agrees with itself by construction. Only a live call notices
-that `primaryData.lastSalePrice` became something else — so `check:api` and
-`check:feed` load the app's own modules through Vite, with the same `$lib`
-aliases and the same runes, and put them on the wire. They assert *shapes*,
+that `primaryData.lastSalePrice` became something else — so `check:api` loads
+the app's own modules through Vite, with the same `$lib` aliases and the same
+runes, and puts them on the wire. It asserts *shapes*,
 never values: every value here is a real market figure and will be different
 tomorrow.
 
@@ -120,6 +119,6 @@ runtime and prints a one-line install if it is missing.
 `check:api` spends ~110 real requests across four sources that publish no rate
 limit. That is why it is deliberately **absent from `cloudbuild.yaml`** and runs
 nightly instead: per-build, in parallel, it would be a rate limit you inflict on
-yourself. `check:feed` spends about a dozen of Finnhub's free 60/minute.
+yourself.
 
 Run them before a release, and after any change under `$lib/server/sources/`.

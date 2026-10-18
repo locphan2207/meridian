@@ -534,7 +534,7 @@ fetch/cache pattern the stores share.
 | Why the webhook's HMAC is the whole of its authentication | `src/lib/server/billing/signature.ts` |
 | Design intent, brand, motion, state stances | `design/README.md` |
 | Cloud Run deploy, and why each flag | `deploy/README.md` |
-| The four live drivers and what each catches | `scripts/README.md` |
+| The three live drivers and what each catches | `scripts/README.md` |
 | Running it, and what it costs | `SETUP.md` |
 
 ## Commits and PRs

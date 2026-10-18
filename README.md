@@ -19,9 +19,10 @@ comes from a public source that charges nothing and asks for no account:
 | **Stocktwits** | Retail positioning and message volume |
 | **TradingView** | The price chart (an embedded widget fetching its own history) |
 
-A Finnhub key is the one optional extra, and it buys exactly one thing:
-websocket streaming, so prices tick rather than poll. Without it the feed
-refreshes every 20 seconds — a slower feed, not a fake one.
+Prices refresh every 20 seconds — a slower feed, not a fake one. There is no
+streaming option: the Finnhub websocket that used to provide one was removed,
+because its free plan is personal-use only and its key had to ship to every
+browser.
 
 ## Why there is a server
 
@@ -55,7 +56,7 @@ No configuration for the market data. Accounts are the exception: with
 Platform and Firestore, and without them they are held in memory for
 development — the process says so at startup and refuses to run that way in
 production. See [.env.example](.env.example), [SETUP.md](SETUP.md) for the
-optional streaming key, and [CLAUDE.md](CLAUDE.md#accounts) for how the two
+external services, and [CLAUDE.md](CLAUDE.md#accounts) for how the two
 drivers, the session cookie and the throttle fit together.
 
 ## Stack
