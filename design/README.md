@@ -447,12 +447,14 @@ Macro and the Ownership tab both shipped desk-only underneath a green check.
 
 ### Constraints worth knowing before you draw
 
-- **The chart is a canvas, not markup.** Meridian draws it with Lightweight
-  Charts from our own bars, so it takes token colours — resolved once at mount —
-  but no CSS, and anything drawn on it is the library's primitives: candles,
-  lines, histograms, markers. It has pan, zoom and a crosshair and no drawing
-  tools. The TradingView iframe it replaced is still available behind a flag,
-  and in that mode nothing on the chart is ours to restyle at all.
+- **The chart is a single line, by choice.** Meridian draws closing prices in
+  plain SVG, in the same tokens and construction as the yield curve, with a
+  crosshair and a tooltip and nothing else: no candles, no volume, no zoom, no
+  drawing tools. Each of those was available from a charting library and each
+  came with a licence or a credit on the page. A design that wants one of them
+  back is asking for that trade again. The TradingView iframe is still
+  available behind a flag, and in that mode nothing on the chart is ours to
+  restyle at all.
 - **Per-symbol data costs requests.** The screener hydrates only the rows on
   screen because each one costs several upstream reads. A design showing a rich
   per-symbol figure across hundreds of rows at once isn't ambitious, it's a rate
@@ -517,7 +519,7 @@ The original design was implemented in full except where noted:
 
 | Designed | Shipped | Why |
 | --- | --- | --- |
-| Hand-drawn SVG candles, MA, volume and MACD bands | Lightweight Charts candles, 9-period MA and a volume pane, from our own bars (TradingView embed behind a flag) | The hand-drawn chart had no pan, zoom or crosshair. TradingView's embed had them but drew from its own delayed feed, so the chart could disagree with the figures above it |
+| Hand-drawn SVG candles, MA, volume and MACD bands | A hand-drawn SVG line of closes with a crosshair, from our own bars (TradingView embed behind a flag) | TradingView's embed replaced the first drawing for its pan, zoom and crosshair, but drew from its own delayed feed, so the chart could disagree with the figures above it. The line came back to our bars and to no third-party code |
 | Toolbar with 9 drawing tools + indicator chips | Range control + OHLC readout | Drawing tools were never built; dead controls would promise them |
 | App frame `1660 × 1010`, radius, ring, shadow | Fills the window, flat | The boxed frame drew a border around the product on any display bigger than the mock |
 | `SIMULATED DATA` chip | `LIVE PX` / `DELAYED PX` / `FEED ERROR` | Nothing is simulated any more, so the chip discloses currency instead |

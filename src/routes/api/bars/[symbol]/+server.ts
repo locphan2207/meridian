@@ -3,7 +3,7 @@
  *
  * These draw the price chart, and feed the toolbar's OHLC readout and the
  * indicator values three of the seven checks turn into verdicts — one series
- * behind all three, so the candles, the figures and the sentence agree. With
+ * behind all three, so the line, the figures and the sentence agree. With
  * `PUBLIC_TRADINGVIEW_CHART` on, the chart is TradingView's iframe instead and
  * only the other two read from here.
  *

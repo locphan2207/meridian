@@ -37,9 +37,9 @@
 	// The design's drawing-tool row and indicator chips lived here while the
 	// chart was hand-rolled SVG and neither could do anything. They were removed
 	// when TradingView took the chart, and stay removed now Meridian draws it
-	// again: the chart has pan, zoom and a crosshair but no drawing tools, and a
-	// row of dead controls would promise some. What's left is the range, and the
-	// readout of the last candle.
+	// again: the chart is a line with a crosshair, and a row of dead controls
+	// would promise more. What's left is the range, and the readout of the last
+	// bar.
 </script>
 
 <div class="toolbar">
