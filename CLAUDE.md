@@ -19,8 +19,9 @@ npm run design:snapshot
 ## Why there is a server at all
 
 Cboe, Nasdaq, CNN and Stocktwits all answer without a key. None sends CORS
-headers, and CNN refuses any request carrying an `Origin` outright. The browser
-therefore cannot read a single upstream, and `src/routes/api/` exists solely to
+headers, and CNN answers `418` unless the `Referer` names one of its own pages —
+a web page can only send its own address there. The browser therefore cannot
+read a single upstream, and `src/routes/api/` exists solely to
 read them on its behalf — fetch, normalise, cache, compose. It is also the only
 place a cache can be shared across every open tab.
 
