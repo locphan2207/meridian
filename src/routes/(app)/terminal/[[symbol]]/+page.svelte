@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { chartReadout } from '$lib/domain/chart';
+	import { chartReadout, withLatest } from '$lib/domain/chart';
 	import { checksFor } from '$lib/domain/checks';
 	import { quoteView } from '$lib/domain/quote';
 	import { read } from '$lib/domain/theRead';
@@ -20,7 +20,9 @@
 	import QuoteHeader from '$lib/terminal/QuoteHeader.svelte';
 	import TheRead from '$lib/terminal/TheRead.svelte';
 	import Toolbar from '$lib/terminal/Toolbar.svelte';
+	import PriceChart from '$lib/terminal/chart/PriceChart.svelte';
 	import TradingViewChart from '$lib/terminal/chart/TradingViewChart.svelte';
+	import { tradingViewChart } from '$lib/terminal/chart/source';
 	import Drawer from '$lib/terminal/drawer/Drawer.svelte';
 	import RightRail from '$lib/terminal/RightRail.svelte';
 
@@ -100,7 +102,14 @@
 	const record = $derived(company.get(symbol));
 
 	const q = $derived(quoteView(view));
-	const geometry = $derived(chartReadout(bars.get(symbol, terminal.range)));
+
+	/*
+	 * The range's bars with the 20-second price folded into the last candle.
+	 * Computed once and handed to both the chart and the toolbar's readout, so
+	 * the candle and the figures above it are the same numbers.
+	 */
+	const shown = $derived(withLatest(bars.get(symbol, terminal.range), live.get(symbol), terminal.range));
+	const geometry = $derived(chartReadout(shown));
 
 	/*
 	 * The checks read *daily* bars regardless of the toolbar's range — "RSI 14"
@@ -159,7 +168,17 @@
 			dir={q.dir}
 			pending={bars.pending(symbol, terminal.range)}
 		/>
-		<TradingViewChart {symbol} range={terminal.range} />
+		{#if tradingViewChart}
+			<TradingViewChart {symbol} range={terminal.range} />
+		{:else}
+			<PriceChart
+				{symbol}
+				range={terminal.range}
+				bars={shown}
+				settled={bars.settled(symbol, terminal.range)}
+				error={bars.error}
+			/>
+		{/if}
 		<Drawer
 			{symbol}
 			{view}

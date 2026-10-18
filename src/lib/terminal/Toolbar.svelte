@@ -35,11 +35,11 @@
 	const readout = $derived(geometry ?? { o: NONE, h: NONE, l: NONE, c: NONE });
 
 	// The design's drawing-tool row and indicator chips lived here while the
-	// chart was hand-rolled SVG and neither could do anything. TradingView owns
-	// both now — drawing via its side toolbar, indicators via its studies — so
-	// carrying presentational copies of them would be duplicating live controls
-	// with dead ones. What's left is what Meridian still owns: the range, and
-	// the readout the widget can't hand back.
+	// chart was hand-rolled SVG and neither could do anything. They were removed
+	// when TradingView took the chart, and stay removed now Meridian draws it
+	// again: the chart has pan, zoom and a crosshair but no drawing tools, and a
+	// row of dead controls would promise some. What's left is the range, and the
+	// readout of the last candle.
 </script>
 
 <div class="toolbar">
