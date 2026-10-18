@@ -453,18 +453,21 @@ and the map tile's hover hairline are kept under it; everything else goes.
 
 ## Things that are deliberate, not oversights
 
-- **Meridian draws its own chart**, with Lightweight Charts, from the same
-  `/api/bars` the toolbar's readout and the checks read — so the sentence cannot
+- **Meridian draws its own chart**: one line of closing prices in plain SVG,
+  with no charting library — nothing to license or credit. It reads the same
+  `/api/bars` as the toolbar's readout and the checks, so the sentence cannot
   contradict the picture above it. `domain/chart.ts` folds the 20-second price
-  into the last candle once, and the page hands that one result to both the
-  chart and the readout. The TradingView iframe that drew it before is kept
-  behind `PUBLIC_TRADINGVIEW_CHART=on`, read at runtime from the server's
+  into the last bar once, while Nasdaq's market status says the market is
+  open, and the page hands that one result to both the chart and the readout.
+  The TradingView iframe that drew it before is kept behind
+  `PUBLIC_TRADINGVIEW_CHART=on`, read at runtime from the server's
   environment; it draws from TradingView's own delayed feed, and in that mode
   the chart and the figures can disagree by however far behind that feed runs.
-- **The 1D chart is the regular session**, 09:30–16:00 ET. Nasdaq's intraday
-  feed runs 04:00–20:00 and writes Eastern wall-clock time as if it were UTC;
+- **The 1D chart is the regular session**, 09:30–16:00 ET, measured from the
+  previous session's close as the daily bars record it. Nasdaq's intraday feed
+  runs 04:00–20:00 and writes Eastern wall-clock time as if it were UTC;
   `sources/nasdaq.ts` converts it and drops the extended hours, which have
-  their own feed. `5D` is five daily candles — no free source has intraday
+  their own feed. `5D` is five daily closes — no free source has intraday
   history before today.
 - **The chain reads, it doesn't trade.** No ticket, no leg selection, no order
   path, and nothing in `domain/options.ts` prices a position.

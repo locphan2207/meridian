@@ -112,14 +112,9 @@ export type Bar = nasdaq.Bar;
  * Days rather than bars, because the endpoint takes a date window: weekends and
  * holidays are simply absent from it, so a year of bars means asking for 400
  * days and receiving about 252.
- *
- * Each window is wider than its label so the chart's nine-period moving average
- * has history to start from; `chartSeries` in `domain/chart.ts` trims the
- * candles back to the label. `5D` asks for a month for that reason — twelve
- * days was about eight sessions, one short of a single average point.
  */
 const RANGE_DAYS: Record<string, number> = {
-	'5D': 30,
+	'5D': 12,
 	'1M': 45,
 	'3M': 120,
 	'6M': 220,

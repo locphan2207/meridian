@@ -1,27 +1,28 @@
 import type { ApiBar, ApiSnapshot, BarRange } from '$lib/data/api';
-import { NONE, numOr } from './format';
+import { NONE, monthDay, monthDayYear, numOr } from './format';
 
 /**
- * The price chart's data, and the toolbar's OHLC readout.
+ * The price chart's geometry, and the toolbar's OHLC readout.
  *
- * Meridian draws its own chart now (`terminal/chart/PriceChart.svelte`), from
- * the same `/api/bars` the readout and the checks read, so the candles, the
- * figures above them and the sentence cannot disagree. The TradingView widget
- * that drew it before is still there behind `PUBLIC_TRADINGVIEW_CHART`, and in
- * that mode only the readout below is used — the widget is an iframe and draws
- * from its own feed.
+ * Meridian draws its own chart (`terminal/chart/PriceChart.svelte`): one line
+ * of closing prices in plain SVG, from the same `/api/bars` the readout and the
+ * checks read, so the line, the figures above it and the sentence cannot
+ * disagree. No charting library — nothing to license or credit, and the chart
+ * speaks the same tokens as every other drawing in the product. The TradingView
+ * widget that drew it before is still there behind `PUBLIC_TRADINGVIEW_CHART`,
+ * and in that mode only the readout below is used.
  *
- * Everything here is pure: bars and a snapshot in, bars out. The component
- * only maps the result onto the charting library.
+ * Everything here is pure: bars in, numbers and labels out. The component only
+ * multiplies by its width and height.
  *
  * ## The 20-second price
  *
  * Bars are cached for a minute (intraday) to fifteen (daily), but the price
  * above the chart moves every 20 seconds. `withLatest` folds the newest
- * snapshot into the last candle so the two agree, and the page runs it once
- * and hands the result to both the chart and the readout — one computation,
- * two consumers. It only ever touches the regular session: a pre-market or
- * after-hours print is not part of any candle these ranges draw.
+ * snapshot into the last bar so the two agree, and the page runs it once and
+ * hands the result to both the chart and the readout — one computation, two
+ * consumers. It only ever touches the regular session: a pre-market or
+ * after-hours print is not part of any bar these ranges draw.
  *
  * ## Why there is no cache here
  *
@@ -35,6 +36,7 @@ import { NONE, numOr } from './format';
 
 const SESSION_OPEN = 9 * 60 + 30;
 const SESSION_CLOSE = 16 * 60;
+const SESSION_MINUTES = SESSION_CLOSE - SESSION_OPEN;
 
 /** Matches the server's intraday buckets in `sources/nasdaq.ts`. */
 const INTRADAY_BUCKET_MS = 5 * 60_000;
@@ -46,7 +48,6 @@ const EASTERN = new Intl.DateTimeFormat('en-US', {
 	day: '2-digit',
 	hour: '2-digit',
 	minute: '2-digit',
-	second: '2-digit',
 	hourCycle: 'h23'
 });
 
@@ -55,8 +56,6 @@ interface Eastern {
 	date: string;
 	/** Minutes after midnight, exchange time. */
 	minutes: number;
-	/** The same wall-clock reading as if it were UTC, epoch ms. */
-	wall: number;
 }
 
 function eastern(ms: number): Eastern {
@@ -65,27 +64,13 @@ function eastern(ms: number): Eastern {
 		if (part.type !== 'literal') p[part.type] = Number(part.value);
 	}
 	const pad = (n: number) => String(n).padStart(2, '0');
-	return {
-		date: `${p.year}-${pad(p.month)}-${pad(p.day)}`,
-		minutes: p.hour * 60 + p.minute,
-		wall: Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second)
-	};
+	return { date: `${p.year}-${pad(p.month)}-${pad(p.day)}`, minutes: p.hour * 60 + p.minute };
 }
 
 const inSession = (minutes: number) => minutes >= SESSION_OPEN && minutes <= SESSION_CLOSE;
 
-/**
- * An intraday bar's time as the chart should label it: exchange wall-clock,
- * expressed as epoch seconds.
- *
- * The charting library prints every timestamp as UTC, so a 09:30 New York
- * candle would read 13:30. Shifting it by the exchange's offset *at that
- * instant* (which handles daylight saving) makes the axis read market time,
- * which is what the TradingView widget showed with `timezone: 'exchange'`.
- */
-export function exchangeSeconds(iso: string): number {
-	return Math.floor(eastern(Date.parse(iso)).wall / 1000);
-}
+const clock = (minutes: number) =>
+	`${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
 /* ---- Folding in the live price ----------------------------------------- */
 
@@ -97,27 +82,36 @@ const positive = (n: number | undefined): n is number =>
 	typeof n === 'number' && Number.isFinite(n) && n > 0;
 
 /**
- * The bars, with the newest snapshot folded into the last candle.
+ * The bars, with the newest snapshot folded into the last one.
  *
  * Returns the input untouched whenever the print does not belong on this chart:
- * no bars yet, no print, a print from outside the regular session, or one
- * older than the last candle. It never invents history — with no bars there is
- * nothing to extend, and a symbol with no history stays one.
+ * the market is not open, no bars yet, no print, a print from outside the
+ * regular session, or one older than the last bar. It never invents history —
+ * with no bars there is nothing to extend, and a symbol with no history stays
+ * one.
+ *
+ * `marketOpen` is Nasdaq's own market status, the one the top bar shows, and it
+ * is the gate rather than the clock because the clock cannot see a weekend or a
+ * holiday through the snapshot: Cboe stamps `at` with when the quote was
+ * fetched, not when it last traded, so a Sunday afternoon quote reads as
+ * mid-session — and carries Friday's after-hours price. Folded in, it drew a
+ * Sunday bar at the wrong close.
  *
  * - **`1D`** works in the server's five-minute buckets. A print inside the last
  *   bucket moves its close and stretches its range; a print in a later bucket
- *   of the same session opens a new candle at that price.
+ *   of the same session opens a new bar at that price.
  * - **Every other range** is daily. A print from the last bar's session updates
  *   it, taking the snapshot's own high and low, which cover the whole day. A
- *   print from a later session appends that day's candle, which is how today
+ *   print from a later session appends that day's bar, which is how today
  *   appears before the daily history has caught up with it.
  */
 export function withLatest(
 	bars: ApiBar[] | undefined,
 	print: LivePrint | undefined,
-	range: BarRange
+	range: BarRange,
+	marketOpen: boolean
 ): ApiBar[] | undefined {
-	if (!bars?.length || !print || !positive(print.px)) return bars;
+	if (!marketOpen || !bars?.length || !print || !positive(print.px)) return bars;
 
 	const last = bars[bars.length - 1];
 	const now = eastern(print.at);
@@ -126,7 +120,7 @@ export function withLatest(
 	if (range === '1D') {
 		const lastStart = Date.parse(last.date);
 		let bucket = Math.floor(print.at / INTRADAY_BUCKET_MS) * INTRADAY_BUCKET_MS;
-		// The closing print belongs to the 15:55 candle, not a new 16:00 one.
+		// The closing print belongs to the 15:55 bar, not a new 16:00 one.
 		if (now.minutes === SESSION_CLOSE) bucket -= INTRADAY_BUCKET_MS;
 		if (eastern(lastStart).date !== now.date || bucket < lastStart) return bars;
 
@@ -177,77 +171,12 @@ export function withLatest(
 
 /* ---- What the chart draws ---------------------------------------------- */
 
-/** One point of the moving-average line. */
-export interface AveragePoint {
-	date: string;
-	value: number;
-}
-
-export interface ChartSeries {
-	candles: ApiBar[];
-	/** The moving average, over the same span as `candles`. */
-	average: AveragePoint[];
-	/** Whether any candle carries volume. `1D` never does — its feed has none. */
-	hasVolume: boolean;
-}
-
-/** The average the TradingView widget drew: a nine-period simple MA of closes. */
-export const AVERAGE_PERIOD = 9;
-
 /**
- * Daily candles grouped into weeks, Monday to Friday.
+ * How far back each range reaches, in calendar months from the last bar.
  *
- * Five years of daily candles is about 1,250 of them, each under a pixel wide;
- * the widget drew `5Y` weekly for that reason. A week is dated by its first
- * session. Volume is summed, and stays absent if no day in the week had any.
- */
-export function weekly(bars: ApiBar[]): ApiBar[] {
-	const out: ApiBar[] = [];
-	let week = '';
-
-	for (const bar of bars) {
-		const d = new Date(`${bar.date}T00:00:00Z`);
-		const monday = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5)
-			.toISOString()
-			.slice(0, 10);
-
-		if (monday !== week) {
-			out.push({ ...bar });
-			week = monday;
-			continue;
-		}
-
-		const w = out[out.length - 1];
-		w.high = Math.max(w.high, bar.high);
-		w.low = Math.min(w.low, bar.low);
-		w.close = bar.close;
-		if (bar.volume !== undefined) w.volume = (w.volume ?? 0) + bar.volume;
-	}
-
-	return out;
-}
-
-/** Simple moving average of closes. The first `period - 1` bars have none. */
-export function movingAverage(bars: ApiBar[], period = AVERAGE_PERIOD): AveragePoint[] {
-	const out: AveragePoint[] = [];
-	let sum = 0;
-
-	for (let i = 0; i < bars.length; i++) {
-		sum += bars[i].close;
-		if (i >= period) sum -= bars[i - period].close;
-		if (i >= period - 1) out.push({ date: bars[i].date, value: sum / period });
-	}
-
-	return out;
-}
-
-/**
- * How far back each range reaches, in calendar months from the last candle.
- *
- * The server fetches more than the label says (`RANGE_DAYS` in `market.ts`) so
- * the moving average has history to start from; this is where the surplus is
- * cut back to what the toolbar promised. `5D` counts sessions rather than
- * months, and `1D` is already exactly one session.
+ * The server fetches more than the label says (`RANGE_DAYS` in `market.ts`);
+ * this is where the surplus is cut back to what the toolbar promised. `5D`
+ * counts sessions rather than months, and `1D` is already exactly one session.
  */
 const RANGE_MONTHS: Partial<Record<BarRange, number>> = {
 	'1M': 1,
@@ -259,33 +188,150 @@ const RANGE_MONTHS: Partial<Record<BarRange, number>> = {
 
 const FIVE_DAYS = 5;
 
-function since(bars: ApiBar[], range: BarRange): string | undefined {
-	const months = RANGE_MONTHS[range];
-	if (range === '5D') return bars[Math.max(0, bars.length - FIVE_DAYS)]?.date;
-	if (!months) return undefined;
+/** The bars a range's chart covers, oldest first. */
+export function chartWindow(bars: ApiBar[] | undefined, range: BarRange): ApiBar[] {
+	if (!bars?.length) return [];
+	if (range === '5D') return bars.slice(-FIVE_DAYS);
 
-	const last = new Date(`${bars[bars.length - 1].date.slice(0, 10)}T00:00:00Z`);
-	last.setUTCMonth(last.getUTCMonth() - months);
-	return last.toISOString().slice(0, 10);
+	const months = RANGE_MONTHS[range];
+	if (!months) return bars;
+
+	const from = new Date(`${bars[bars.length - 1].date.slice(0, 10)}T00:00:00Z`);
+	from.setUTCMonth(from.getUTCMonth() - months);
+	const cutoff = from.toISOString().slice(0, 10);
+	return bars.filter((b) => b.date >= cutoff);
 }
 
 /**
- * Everything the chart draws for a range, from that range's bars.
+ * Where each bar sits across the chart, from 0 at the left edge to 1 at the
+ * right.
  *
- * Expects bars that have already been through `withLatest`, so the last candle
- * is current. The average is computed over the full fetched history and then
- * trimmed with the candles, so its first visible point is a real nine-period
- * average rather than one that starts cold at the left edge.
+ * Daily ranges space sessions evenly — weekends and holidays are not drawn as
+ * flat gaps, as on any price chart. `1D` places each bar on the clock of the
+ * regular session instead, 09:30 at the left and 16:00 at the right, so a
+ * session still in progress draws as a line that stops partway across rather
+ * than one stretched to fill the width.
  */
-export function chartSeries(bars: ApiBar[] | undefined, range: BarRange): ChartSeries {
-	if (!bars?.length) return { candles: [], average: [], hasVolume: false };
+export function positions(bars: ApiBar[], range: BarRange): number[] {
+	if (range === '1D') {
+		return bars.map((b) => (eastern(Date.parse(b.date)).minutes - SESSION_OPEN) / SESSION_MINUTES);
+	}
+	if (bars.length === 1) return [0.5];
+	return bars.map((_, i) => i / (bars.length - 1));
+}
 
-	const series = range === '5Y' ? weekly(bars) : bars;
-	const from = since(series, range);
-	const candles = from ? series.filter((b) => b.date >= from) : series;
-	const average = movingAverage(series).filter((p) => !from || p.date >= from);
+/**
+ * The close of the session before the one an intraday series covers.
+ *
+ * Read from the daily bars rather than the snapshot's `prevClose`, because the
+ * snapshot's previous close moves with the snapshot: over a weekend it is
+ * Friday's close, while `1D` is still drawing Friday's session — which would
+ * measure Friday against itself.
+ */
+export function closeBefore(
+	daily: ApiBar[] | undefined,
+	intraday: ApiBar[] | undefined
+): number | undefined {
+	const first = intraday?.[0];
+	if (!first || !daily?.length) return undefined;
 
-	return { candles, average, hasVolume: candles.some((b) => b.volume !== undefined) };
+	const session = eastern(Date.parse(first.date)).date;
+	for (let i = daily.length - 1; i >= 0; i--) {
+		if (daily[i].date < session) return daily[i].close;
+	}
+	return undefined;
+}
+
+/**
+ * The level a range's move is measured from, which decides the line's colour.
+ *
+ * On `1D` that is yesterday's close, the figure every day-change on screen is
+ * measured against, and the chart draws it as a dashed reference. Everywhere
+ * else it is the first close in the window: up over three months means above
+ * where the three months began.
+ */
+export function baselineOf(
+	bars: ApiBar[],
+	range: BarRange,
+	prevClose?: number
+): number | undefined {
+	if (range === '1D' && positive(prevClose)) return prevClose;
+	return bars[0]?.close;
+}
+
+/**
+ * Round price levels for the axis, about `target` of them, inside `lo`–`hi`.
+ *
+ * Steps are 1, 2, 2.5 or 5 times a power of ten, the steps a reader can add up
+ * in their head. Returns nothing for an empty or inverted span.
+ */
+export function priceTicks(lo: number, hi: number, target = 4): number[] {
+	if (!(hi > lo) || !Number.isFinite(lo) || !Number.isFinite(hi)) return [];
+
+	const raw = (hi - lo) / target;
+	const power = 10 ** Math.floor(Math.log10(raw));
+	const step = [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= raw) ?? 10 * power;
+
+	// Rounded to the step's own precision: 19 × 0.05 is 0.9500000000000001.
+	const decimals = Math.max(0, 2 - Math.floor(Math.log10(step)));
+	const out: number[] = [];
+	for (let k = Math.ceil(lo / step); k * step <= hi + step * 1e-9; k++) {
+		out.push(Number((k * step).toFixed(decimals)));
+	}
+	return out;
+}
+
+export interface TimeTick {
+	/** 0–1 across the chart, as `positions` measures it. */
+	x: number;
+	label: string;
+}
+
+/**
+ * Date and time labels for the bottom axis.
+ *
+ * Each range labels at the boundary a reader orients by: the hour on `1D`,
+ * each session on `5D`, each week on `1M`, each month up to a year — with
+ * January carrying the year instead — and each year on `5Y`. These are
+ * candidates; the component drops any that would sit too close to the one
+ * before it at the width it actually has.
+ */
+export function timeTicks(bars: ApiBar[], range: BarRange): TimeTick[] {
+	if (range === '1D') {
+		return [10, 11, 12, 13, 14, 15].map((h) => ({
+			x: (h * 60 - SESSION_OPEN) / SESSION_MINUTES,
+			label: clock(h * 60)
+		}));
+	}
+
+	const xs = positions(bars, range);
+	const out: TimeTick[] = [];
+
+	bars.forEach((b, i) => {
+		const prev = bars[i - 1]?.date;
+		let label: string | undefined;
+
+		if (range === '5D') label = monthDay(b.date);
+		else if (range === '1M') {
+			const monday = new Date(`${b.date}T00:00:00Z`).getUTCDay() === 1;
+			if (monday) label = monthDay(b.date);
+		} else if (range === '5Y') {
+			if (prev && prev.slice(0, 4) !== b.date.slice(0, 4)) label = b.date.slice(0, 4);
+		} else if (prev && prev.slice(0, 7) !== b.date.slice(0, 7)) {
+			label = b.date.slice(5, 7) === '01' ? b.date.slice(0, 4) : monthDay(b.date).slice(0, 3);
+		}
+
+		if (label) out.push({ x: xs[i], label });
+	});
+
+	return out;
+}
+
+/** The hover readout's date: the time on `1D`, the full date otherwise. */
+export function pointLabel(bar: ApiBar, range: BarRange): string {
+	if (range !== '1D') return monthDayYear(bar.date);
+	const e = eastern(Date.parse(bar.date));
+	return `${monthDay(e.date)} · ${clock(e.minutes)} ET`;
 }
 
 /* ---- The toolbar readout ------------------------------------------------ */

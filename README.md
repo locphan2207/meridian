@@ -17,7 +17,7 @@ comes from a public source that charges nothing and asks for no account:
 | **New York Fed** | The target range, the effective funds rate and SOFR |
 | **US Treasury** | The daily par yield curve |
 | **Stocktwits** | Retail positioning and message volume |
-| **TradingView** | Nothing by default — Meridian draws the price chart from Nasdaq's bars with TradingView's open-source Lightweight Charts library. `PUBLIC_TRADINGVIEW_CHART=on` swaps in their embedded widget, which fetches its own history |
+| **TradingView** | Nothing by default — Meridian draws the price chart itself, in plain SVG, from Nasdaq's bars. `PUBLIC_TRADINGVIEW_CHART=on` swaps in their embedded widget, which fetches its own history |
 
 Prices refresh every 20 seconds — a slower feed, not a fake one. There is no
 streaming option: the Finnhub websocket that used to provide one was removed,
@@ -63,9 +63,9 @@ drivers, the session cookie and the throttle fit together.
 
 SvelteKit (Svelte 5 runes) + TypeScript + Vite on `adapter-node`. State is runes
 in `.svelte.ts` modules; styling is per-component `<style>` blocks over the
-tokens in `src/styles/tokens.css`. The price chart is drawn on canvas by
-Lightweight Charts (TradingView's embedded widget behind a flag); every other
-visualisation is hand-rolled SVG.
+tokens in `src/styles/tokens.css`. Every visualisation, the price chart
+included, is hand-rolled SVG — no charting library (TradingView's embedded
+widget can stand in for the price chart behind a flag).
 
 ## Layout
 
@@ -260,13 +260,13 @@ mark that can never be set still makes a claim by existing.
   [CLAUDE.md](CLAUDE.md#billing).
 - **There is still no brokerage connection**, which is the half of the account
   screen's disclosure that stays true.
-- **The chart's short ranges are coarse.** `1D` is five-minute candles with no
-  volume, because Nasdaq's intraday feed is a price line; `5D` is five daily
-  candles, because no free source has intraday history before today.
+- **The chart is a line, not candles.** One line of closes with a crosshair; no
+  candles, volume, zoom or indicators, each of which would have meant a
+  third-party library and a credit on the page. `5D` is five daily closes,
+  because no free source has intraday history before today.
 - **TradingView attribution is missing in widget mode.** With
   `PUBLIC_TRADINGVIEW_CHART=on`, their embed terms ask for a
-  `tradingview-widget-copyright` block and this implementation drops it. The
-  default chart carries the attribution its library's licence asks for.
+  `tradingview-widget-copyright` block and this implementation drops it.
 
 ## Design
 

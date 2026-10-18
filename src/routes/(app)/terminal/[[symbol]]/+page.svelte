@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { chartReadout, withLatest } from '$lib/domain/chart';
+	import { chartReadout, closeBefore, withLatest } from '$lib/domain/chart';
 	import { checksFor } from '$lib/domain/checks';
 	import { quoteView } from '$lib/domain/quote';
 	import { read } from '$lib/domain/theRead';
@@ -104,11 +104,15 @@
 	const q = $derived(quoteView(view));
 
 	/*
-	 * The range's bars with the 20-second price folded into the last candle.
-	 * Computed once and handed to both the chart and the toolbar's readout, so
-	 * the candle and the figures above it are the same numbers.
+	 * The range's bars with the 20-second price folded into the last bar, while
+	 * the market is open. Computed once and handed to both the chart and the
+	 * toolbar's readout, so the line and the figures above it are the same
+	 * numbers. The market status is Nasdaq's, the one the top bar shows.
 	 */
-	const shown = $derived(withLatest(bars.get(symbol, terminal.range), live.get(symbol), terminal.range));
+	const marketOpen = $derived(tape.overview?.status?.toLowerCase() === 'open');
+	const shown = $derived(
+		withLatest(bars.get(symbol, terminal.range), live.get(symbol), terminal.range, marketOpen)
+	);
 	const geometry = $derived(chartReadout(shown));
 
 	/*
@@ -175,6 +179,7 @@
 				{symbol}
 				range={terminal.range}
 				bars={shown}
+				prevClose={terminal.range === '1D' ? closeBefore(bars.daily(symbol), shown) : undefined}
 				settled={bars.settled(symbol, terminal.range)}
 				error={bars.error}
 			/>

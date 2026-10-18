@@ -95,19 +95,18 @@ tooltip and search's footer both show it.
 ## The price chart
 
 **Nothing to set up.** By default Meridian draws the chart itself
-(`src/lib/terminal/chart/PriceChart.svelte`) with Lightweight Charts, TradingView's
-Apache-2.0 charting library, from the same `/api/bars` the toolbar readout and
-the checks read. The library's licence asks for a link to TradingView, which its
-small logo in the corner provides — leave `attributionLogo` on.
+(`src/lib/terminal/chart/PriceChart.svelte`): a line of closing prices in plain
+SVG, from the same `/api/bars` the toolbar readout and the checks read. No
+charting library, so no licence notice and no credit to display.
 
-| Range | Candles | Volume |
+| Range | Points | Measured from |
 | --- | --- | --- |
-| `1D` | Five-minute, 09:30–16:00 ET | none — the intraday feed has none |
-| `5D` | Daily, five of them | yes |
-| `1M`–`1Y` | Daily | yes |
-| `5Y` | Weekly | yes |
+| `1D` | Five-minute closes, 09:30–16:00 ET | the previous session's close, drawn dashed |
+| `5D` | Five daily closes | the first of them |
+| `1M`–`5Y` | Daily closes | the first of them |
 
-The last candle moves with the 20-second price.
+The line is green or red by where it ends against that baseline. While the
+market is open, its last point moves with the 20-second price.
 
 ### The TradingView widget, behind a flag
 
@@ -133,7 +132,7 @@ not use any of the sources above.
   against current terms before this goes anywhere public.
 - **Nothing inside it is readable.** It is an iframe, so the app cannot style it,
   read its bars, or drive it. The toolbar's OHLC readout and the checks still
-  come from our own bars, so in this mode they can disagree with the candles.
+  come from our own bars, so in this mode they can disagree with the chart.
 - **Symbols are passed bare** (`NVDA`, not `NASDAQ:NVDA`), so TradingView picks
   the exchange. Now that the terminal opens arbitrary symbols, an exchange prefix
   would be the safer choice — `ApiCompany.exchange` carries what is needed.
