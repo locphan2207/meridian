@@ -8,9 +8,12 @@
  * version left open: **Fear & Greed is a property of the market, not of a
  * symbol.** The per-symbol values this replaces were never a real quantity.
  *
- * The endpoint refuses a request with an `Origin` header (it answers 418), so
- * this is server-only in a stricter sense than the CORS problem alone —
- * a browser could not call it even with permissive headers.
+ * The endpoint answers 418 unless the `Referer` names a CNN page: `edition` and
+ * `www.cnn.com` both pass, while none at all or anyone else's fails. `Origin`
+ * makes no difference either way. A browser only ever sends a page on its own
+ * origin as `Referer`, or nothing, so this is server-only in a stricter sense
+ * than the CORS problem alone — a browser could not call it even with
+ * permissive headers.
  */
 
 import { cached } from '../cache';
