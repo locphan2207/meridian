@@ -510,10 +510,10 @@ export async function bars(symbol: string, days: number): Promise<Bar[]> {
 }
 
 /**
- * Today's session, as five-minute bars.
+ * Today's regular session, 09:30–16:00 ET, as five-minute bars.
  *
  * The `1D` range is the one no daily endpoint can answer, and Nasdaq's chart
- * feed is the only free source for it. Two things about that payload shape the
+ * feed is the only free source for it. Four things about that payload shape the
  * code below:
  *
  * - It is a **price line, not a chain of bars** — one point a minute, each just
@@ -523,13 +523,58 @@ export async function bars(symbol: string, days: number): Promise<Bar[]> {
  *   is not the exchange's own bar, and the difference matters if anyone ever
  *   reconciles it against one.
  * - It carries **no volume**, which is why `Bar.volume` is optional.
+ * - **`x` is Eastern wall-clock time written as if it were UTC.** The point
+ *   Nasdaq labels `"4:00 AM ET"` arrives as `04:00Z`. Read naively, every bar
+ *   was stamped four hours early (five in winter) — invisible while nothing
+ *   drew intraday times, and obvious the moment Meridian's own chart did.
+ *   `fromEasternWall` turns it into a real instant.
+ * - It runs **04:00–20:00**, pre-market through after-hours. The `1D` chart is
+ *   the regular session, as TradingView's is by default and as every daily bar
+ *   is, so the rest is dropped. Extended-hours prices have their own feed,
+ *   `extendedHours` below.
  *
- * Five minutes rather than one because the readout and the indicators are the
- * only consumers — the chart itself is a TradingView embed fetching its own
- * history — and 78 bars is the resolution those need.
+ * Five-minute bars: 78 of them is a session, which is the resolution both the
+ * chart and the toolbar's readout need.
  */
 const INTRADAY_BUCKET_MS = 5 * 60_000;
 const INTRADAY_TTL_MS = 60_000;
+
+const SESSION_OPEN_MIN = 9 * 60 + 30;
+const SESSION_CLOSE_MIN = 16 * 60;
+
+const EASTERN_WALL = new Intl.DateTimeFormat('en-US', {
+	timeZone: 'America/New_York',
+	year: 'numeric',
+	month: '2-digit',
+	day: '2-digit',
+	hour: '2-digit',
+	minute: '2-digit',
+	second: '2-digit',
+	hourCycle: 'h23'
+});
+
+/** An instant's Eastern wall-clock reading, written as if it were UTC. */
+function easternWall(instant: number): number {
+	const p: Record<string, number> = {};
+	for (const part of EASTERN_WALL.formatToParts(new Date(instant))) {
+		if (part.type !== 'literal') p[part.type] = Number(part.value);
+	}
+	return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+}
+
+/**
+ * The real instant behind one of Nasdaq's wall-clock `x` values.
+ *
+ * Eastern is UTC−4 in summer and UTC−5 in winter; whichever offset reads back
+ * as the same wall time is the one in force on that date.
+ */
+export function fromEasternWall(x: number): number {
+	for (const hours of [4, 5]) {
+		const instant = x + hours * 3_600_000;
+		if (easternWall(instant) === x) return instant;
+	}
+	return x + 5 * 3_600_000;
+}
 
 interface ChartBody {
 	chart?: { x?: number; y?: number }[];
@@ -561,11 +606,18 @@ export async function intraday(symbol: string): Promise<Bar[]> {
 		let bucketStart = -1;
 
 		for (const p of points) {
+			// `p.at` is still wall-clock here, so the session test and the
+			// buckets are plain arithmetic on it; only the label converts.
+			// The point labelled 4:00 PM is the first after-hours print, not the
+			// closing auction — on 16 Oct 2026 NVDA's read 214.02 against an
+			// official close of 214.13, which the 3:59 point (214.125) matched.
+			const minute = Math.floor(p.at / 60_000) % 1440;
+			if (minute < SESSION_OPEN_MIN || minute >= SESSION_CLOSE_MIN) continue;
 			const start = Math.floor(p.at / INTRADAY_BUCKET_MS) * INTRADAY_BUCKET_MS;
 
 			if (start !== bucketStart) {
 				out.push({
-					date: new Date(start).toISOString(),
+					date: new Date(fromEasternWall(start)).toISOString(),
 					open: p.px,
 					high: p.px,
 					low: p.px,

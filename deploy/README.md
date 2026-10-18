@@ -165,11 +165,6 @@ you didn't.
 
 Each of these fails quietly rather than loudly.
 
-- **Setting `VITE_FINNHUB_KEY` as a Cloud Run environment variable does
-  nothing.** `VITE_`-prefixed values are inlined into the client bundle at build
-  time and read from the environment nowhere else. It is a `--build-arg`, and
-  it is public to anyone who loads the page — see `.env.example`. Pass it as an
-  env var to `release.sh` and the script forwards it to the build.
 - **Docker does not read `.gitignore`.** Without the `.env` lines in
   `.dockerignore`, a local environment file is copied into the published image.
 - **Copying only `build/` into the runtime image produces a container that

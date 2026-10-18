@@ -5,10 +5,11 @@ import { Resource } from './resource.svelte';
 /**
  * Historical bars, keyed by symbol and range.
  *
- * These do not draw the chart — TradingView's embed does that, fetching its own
- * history into an iframe nothing here can read. What these feed is the two
- * things the widget cannot hand back: the toolbar's OHLC readout, and the
- * indicator values three of the seven checks turn into verdicts.
+ * These feed three things: the price chart Meridian draws (`PriceChart.svelte`),
+ * the toolbar's OHLC readout, and the indicator values three of the seven
+ * checks turn into verdicts. With `PUBLIC_TRADINGVIEW_CHART` on, the chart is
+ * TradingView's iframe instead, fetching its own history, and only the other
+ * two read from here.
  *
  * ## Why `daily` exists alongside `get`
  *
@@ -61,6 +62,11 @@ class BarsState {
 
 	pending(symbol: string, range: BarRange): boolean {
 		return resourceFor(range).pending(key(symbol, range));
+	}
+
+	/** Whether a request for this range has come back, whatever it answered. */
+	settled(symbol: string, range: BarRange): boolean {
+		return resourceFor(range).settled(key(symbol, range));
 	}
 
 	dailyPending(symbol: string): boolean {

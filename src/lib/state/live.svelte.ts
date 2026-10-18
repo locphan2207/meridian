@@ -73,7 +73,7 @@ import { feed } from './feed.svelte';
 export type FeedStatus =
 	| 'idle'
 	| 'connecting'
-	/** Websocket open; prints arriving live. Needs a Finnhub key. */
+	/** Stream open; prints arriving live. Needs a provider with `stream` — none has one today. */
 	| 'streaming'
 	/** No stream available; refreshing on an interval instead. */
 	| 'polling'
@@ -398,8 +398,8 @@ class LiveFeed {
 	/**
 	 * Opens the trade stream if there is one.
 	 *
-	 * `stream` is absent unless a Finnhub key is configured, and its absence is
-	 * the normal case rather than a fault: without it prices poll, which is a
+	 * `stream` is absent from every provider today, and its absence is the
+	 * normal case rather than a fault: without it prices poll, which is a
 	 * slower feed and not a simulated one. That distinction is the whole reason
 	 * the status chip says `DELAYED` instead of what it used to say.
 	 */
