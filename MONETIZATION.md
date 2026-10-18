@@ -84,17 +84,42 @@ Everything free forever:
 - Just deploy and use it yourself
 
 **Infrastructure costs:**
-- Vercel: free tier (~100GB/month bandwidth)
+- Cloud Run: one always-on instance, ~$400/year (the floor table above). Not
+  free, and not optional — see "Why not a free host" below
 - Firebase: free tier (50k MAU, enough for years)
-- Tiingo/Finnhub: free tier for EOD data
-- **Total: $0/month until you exceed limits**
+- EOD data vendor: a paid plan with display rights, ~$700/year. The free tiers
+  of Tiingo and Finnhub are personal or internal use only and cannot feed a
+  public site
+- **Total: roughly $1,100/year in running costs before anyone pays**
 
 **Add monetization only when you hit a limit and need to pay.**
 
 Examples:
 - Firebase hits 50k MAU → add Firestore plan ($1–10/mo)
-- Tiingo free tier maxes out → add $20/mo paid plan
-- Vercel bandwidth exceeds free tier → add Pro ($20/mo)
+- Traffic outgrows one instance → raise `--max-instances` (each one adds
+  upstream load as well as cost; see `deploy/README.md`)
+
+### Why not a free host
+
+This used to say "deploy to Vercel free tier". That predates the server-side
+cache, and it no longer fits the app. Meridian's server has to be **one
+long-lived process**:
+
+- `server/cache.ts` holds every upstream answer in memory, coalesces identical
+  requests and refreshes stale entries in the background. That is what keeps
+  Nasdaq and Cboe, neither of which publishes a rate limit, from seeing one
+  request per visitor.
+- Serverless functions (Vercel, Netlify, AWS Lambda) start fresh and are frozen
+  after each response, so that cache barely exists and the background refresh
+  is cut off — the request stampede the cache was built to prevent.
+- The hourly chatter collector and the market-hours warmers need a scheduler
+  calling a server that is already up.
+
+Cloud Run with `--min-instances=1 --no-cpu-throttling` is that process without
+running a server yourself, and it sits in the same Google Cloud project as
+Firestore and Identity Platform, so nothing needs a key file.
+`deploy/README.md` explains each flag. A small VM or any container host that
+keeps one process running would also work; a serverless host would not.
 
 **When you hit the wall, add payment:**
 
@@ -144,10 +169,15 @@ money.
 
 **Step 1: Swap to T+1 data (Phase 1 in CLAUDE.md)**
 
-Replace Cboe, Nasdaq, CNN with one free/cheap EOD vendor:
+Replace Cboe, Nasdaq, CNN with one cheap EOD vendor:
 - Tiingo (free tier: up to 20k API calls/day)
 - Finnhub (free tier: 60 calls/minute)
 - EODHD (limited free tier)
+
+The free tiers are for building and testing only. Tiingo's says you "may not
+display or share the data with another person", and Finnhub's plans are
+"strictly for personal use", so the public site needs the vendor's paid plan
+with display rights — the ~$700/year line in the floor table.
 
 Changes:
 - Add `EOD PX` status to the chip
@@ -157,7 +187,8 @@ Changes:
 
 **Step 2: Launch**
 
-Deploy to Vercel free tier. No setup beyond that. Just open it up.
+Deploy to Cloud Run with `deploy/bootstrap.sh` and `deploy/release.sh` (see
+`deploy/README.md`). Then open it up.
 
 **Step 3: Build the archive**
 
@@ -166,9 +197,9 @@ gets better over time and cannot be backfilled.
 
 **Step 4: When you hit a limit, add payment**
 
-If Vercel bandwidth maxes, Firebase MAU exceeds 50k, or your data vendor hits
-free-tier limits, upgrade that service and add a simple payment option (Buy Me A
-Coffee, Stripe Checkout) to cover the cost.
+If traffic outgrows one Cloud Run instance, Firebase MAU exceeds 50k, or your
+data vendor's plan runs out, upgrade that service and add a simple payment
+option (Buy Me A Coffee, Stripe Checkout) to cover the cost.
 
 Until then: nothing.
 
