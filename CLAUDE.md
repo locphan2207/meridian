@@ -175,8 +175,9 @@ nothing to write back and an effect would run at the wrong time and could loop.
 `$effect` is legitimate for exactly two things, and the ~9 in the codebase are
 all one or the other:
 
-1. **Synchronising an outside system** — the URL into `selection`, re-injecting
-   the TradingView `<script>`, scrolling the search cursor into view.
+1. **Synchronising an outside system** — the URL into `selection`, feeding the
+   price chart's canvas, re-injecting the TradingView `<script>` when that flag
+   is on, scrolling the search cursor into view.
 2. **Kicking off fetches.** Pages start loads; `$derived` never does. Every
    loader is idempotent and TTL-gated (see `state/resource.svelte.ts`), so an
    effect can rerun freely without putting anything on the wire. This is why no
@@ -452,10 +453,22 @@ and the map tile's hover hairline are kept under it; everything else goes.
 
 ## Things that are deliberate, not oversights
 
-- **The chart is a TradingView iframe**, so nothing inside is readable from the
-  page. `domain/chart.ts` survives because the toolbar's OHLC readout and three
-  of the seven checks need indicator *values* the widget cannot hand back. Keep
-  them consistent — the sentence must not contradict the picture above it.
+- **Meridian draws its own chart**: one line of closing prices in plain SVG,
+  with no charting library — nothing to license or credit. It reads the same
+  `/api/bars` as the toolbar's readout and the checks, so the sentence cannot
+  contradict the picture above it. `domain/chart.ts` folds the 20-second price
+  into the last bar once, while Nasdaq's market status says the market is
+  open, and the page hands that one result to both the chart and the readout.
+  The TradingView iframe that drew it before is kept behind
+  `PUBLIC_TRADINGVIEW_CHART=on`, read at runtime from the server's
+  environment; it draws from TradingView's own delayed feed, and in that mode
+  the chart and the figures can disagree by however far behind that feed runs.
+- **The 1D chart is the regular session**, 09:30–16:00 ET, measured from the
+  previous session's close as the daily bars record it. Nasdaq's intraday feed
+  runs 04:00–20:00 and writes Eastern wall-clock time as if it were UTC;
+  `sources/nasdaq.ts` converts it and drops the extended hours, which have
+  their own feed. `5D` is five daily closes — no free source has intraday
+  history before today.
 - **The chain reads, it doesn't trade.** No ticket, no leg selection, no order
   path, and nothing in `domain/options.ts` prices a position.
 - **The Earnings tab opens on Bars, and the bars run oldest to newest.** The
@@ -534,7 +547,7 @@ fetch/cache pattern the stores share.
 | Why the webhook's HMAC is the whole of its authentication | `src/lib/server/billing/signature.ts` |
 | Design intent, brand, motion, state stances | `design/README.md` |
 | Cloud Run deploy, and why each flag | `deploy/README.md` |
-| The four live drivers and what each catches | `scripts/README.md` |
+| The three live drivers and what each catches | `scripts/README.md` |
 | Running it, and what it costs | `SETUP.md` |
 
 ## Commits and PRs

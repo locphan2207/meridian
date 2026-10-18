@@ -24,18 +24,8 @@ RUN npm ci
 
 COPY . .
 
-# `VITE_`-prefixed variables are inlined into the client bundle *here*, at
-# build time, and read from the environment nowhere else. Passing this as a
-# Cloud Run environment variable does nothing at all — by then the bundle is
-# already written. It is public to anyone who loads the page, which is why it
-# is a build argument rather than a secret; see `.env.example`.
-#
-# Empty is the right default. Without a key the feed polls every 20s and the
-# status chip reads DELAYED PX, which is accurate rather than degraded: Cboe's
-# quotes are delayed at source regardless.
-ARG VITE_FINNHUB_KEY=""
-ENV VITE_FINNHUB_KEY=$VITE_FINNHUB_KEY
-
+# No build arguments: nothing is inlined into the client bundle at build time,
+# so one image serves every configuration.
 RUN npm run build
 
 # ---- production dependencies ------------------------------------------------

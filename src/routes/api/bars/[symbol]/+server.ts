@@ -1,11 +1,11 @@
 /**
  * `GET /api/bars/AAPL?range=3M` — historical bars, oldest first.
  *
- * These do not draw the chart. The chart is a TradingView embed that fetches
- * its own history, and being an iframe, nothing inside it is readable from the
- * app. So these feed the two things the widget cannot hand back: the toolbar's
- * OHLC readout, and the indicator values three of the seven checks turn into
- * verdicts.
+ * These draw the price chart, and feed the toolbar's OHLC readout and the
+ * indicator values three of the seven checks turn into verdicts — one series
+ * behind all three, so the line, the figures and the sentence agree. With
+ * `PUBLIC_TRADINGVIEW_CHART` on, the chart is TradingView's iframe instead and
+ * only the other two read from here.
  *
  * An unknown range is rejected rather than defaulted. Silently answering `3M`
  * for a mistyped range would put a number under a label that disagrees with it,

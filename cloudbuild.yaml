@@ -27,8 +27,6 @@ steps:
     name: gcr.io/cloud-builders/docker
     args:
       - build
-      - '--build-arg'
-      - 'VITE_FINNHUB_KEY=${_FINNHUB_KEY}'
       - '-t'
       - '${_IMAGE}:${SHORT_SHA}'
       - '.'
@@ -55,8 +53,6 @@ substitutions:
   _REGION: us-central1
   _SERVICE: meridian-web
   _IMAGE: us-central1-docker.pkg.dev/${PROJECT_ID}/meridian/meridian-web
-  # Set on the trigger, not here. Public by design — see `.env.example`.
-  _FINNHUB_KEY: ''
 
 options:
   logging: CLOUD_LOGGING_ONLY

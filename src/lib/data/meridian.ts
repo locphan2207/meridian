@@ -20,10 +20,11 @@
  * and unauthenticated, so the default state of the app is now real data rather
  * than invented data. There is nothing to configure and nothing to leak.
  *
- * The one thing it cannot do is stream. A websocket relay is a process, not a
- * request handler, so live prints still come from Finnhub when a key happens to
- * be present — see `stream` at the bottom. Without one the feed polls, which is
- * a slower feed rather than a fake one.
+ * It does not stream. Prices poll every 20 seconds, which is a slower feed
+ * rather than a fake one. The live prints that used to come from Finnhub's
+ * websocket are gone: its free plan is personal-use only and its key had to
+ * ship in the bundle, so neither could survive a public deployment. A licensed
+ * feed relayed through our own server would come back as `stream` here.
  */
 
 import {
@@ -46,9 +47,7 @@ import {
 	type ApiUniverseRow,
 	type BarRange
 } from './api';
-import { finnhub } from './finnhub';
 import type { Headline, MarketDataProvider, Snapshot, SymbolMatch } from './provider';
-import { streamingConfigured } from './transport';
 
 /**
  * One `fetch`, with the two behaviours every call site depends on.
@@ -211,17 +210,12 @@ export const meridian: MarketDataProvider = {
 
 	async companyNews(symbol: string, signal?: AbortSignal): Promise<Headline[]> {
 		return toHeadlines(await get<ApiNews[]>(API.news(symbol, 40), signal));
-	},
+	}
 
 	/*
-	 * Live prints, when there is a key for them.
-	 *
-	 * Delegated rather than reimplemented: `finnhub.ts` is kept for this one
-	 * method and nothing else. Left `undefined` without a key so callers take
-	 * the polling path — `live.svelte.ts` checks for its absence rather than
-	 * calling and catching.
+	 * No `stream`. Its absence is what sends `live.svelte.ts` down the polling
+	 * path — it checks for the method rather than calling and catching.
 	 */
-	stream: streamingConfigured ? finnhub.stream?.bind(finnhub) : undefined
 };
 
 /** `ApiNews` is already the shape `Headline` describes, minus the name. */

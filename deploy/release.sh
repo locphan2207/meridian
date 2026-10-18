@@ -6,10 +6,6 @@
 #   ./deploy/release.sh --candidate  deploy with no traffic, on its own URL
 #   ./deploy/release.sh --promote    route all traffic to the newest revision
 #   ./deploy/release.sh --verify     just re-run the checks against what's live
-#
-# Optional, and genuinely optional: set VITE_FINNHUB_KEY in the environment to
-# bake a streaming key into the bundle. Without one the feed polls every 20s
-# and the chip reads DELAYED PX, which is accurate rather than degraded.
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -109,16 +105,11 @@ fi
 TAG="$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d-%H%M%S)"
 
 step "Building ${IMAGE}:${TAG}"
-if [ -n "${VITE_FINNHUB_KEY:-}" ]; then
-	info "streaming key present — bundle will read LIVE PX"
-else
-	info "no streaming key — feed polls, chip reads DELAYED PX"
-fi
 
 gcloud builds submit \
 	--config=deploy/build.yaml \
 	--region="$REGION" \
-	--substitutions="_IMAGE=${IMAGE},_TAG=${TAG},_FINNHUB_KEY=${VITE_FINNHUB_KEY:-}"
+	--substitutions="_IMAGE=${IMAGE},_TAG=${TAG}"
 
 # ---- Deploy ------------------------------------------------------------------
 #
@@ -187,7 +178,9 @@ carry_env() {
 		| sed 's/.*"value":"//; s/"$//'
 }
 
-for var in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO SITE_URL; do
+# PUBLIC_TRADINGVIEW_CHART rides along for the same reason with a milder
+# consequence: dropped, the chart quietly reverts to Meridian's own.
+for var in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO SITE_URL PUBLIC_TRADINGVIEW_CHART; do
 	[ -n "$(eval "printf '%s' \"\${$var:-}\"")" ] && continue
 	printf -v "$var" '%s' "$(carry_env "$var" || true)"
 done
@@ -245,7 +238,7 @@ gcloud run deploy "$SERVICE" \
 	--no-cpu-throttling \
 	--cpu-boost \
 	--timeout=60s \
-	--set-env-vars="^:^NODE_ENV=production:PROTOCOL_HEADER=x-forwarded-proto:ADDRESS_HEADER=x-forwarded-for:BODY_SIZE_LIMIT=1M:GOOGLE_CLOUD_PROJECT=${PROJECT_ID}:IDENTITY_PLATFORM_API_KEY=${IDENTITY_PLATFORM_API_KEY:-}:INGEST_TOKEN=${INGEST_TOKEN:-}:STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}:STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}:STRIPE_PRICE_PRO=${STRIPE_PRICE_PRO:-}:SITE_URL=${SITE_URL:-}" \
+	--set-env-vars="^:^NODE_ENV=production:PROTOCOL_HEADER=x-forwarded-proto:ADDRESS_HEADER=x-forwarded-for:BODY_SIZE_LIMIT=1M:GOOGLE_CLOUD_PROJECT=${PROJECT_ID}:IDENTITY_PLATFORM_API_KEY=${IDENTITY_PLATFORM_API_KEY:-}:INGEST_TOKEN=${INGEST_TOKEN:-}:STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}:STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}:STRIPE_PRICE_PRO=${STRIPE_PRICE_PRO:-}:SITE_URL=${SITE_URL:-}:PUBLIC_TRADINGVIEW_CHART=${PUBLIC_TRADINGVIEW_CHART:-}" \
 	"${TRAFFIC_ARGS[@]}"
 
 URL="$(service_url)"
