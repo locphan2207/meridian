@@ -1,8 +1,8 @@
 # Setup — external services
 
 **There is nothing you have to set up.** `npm install && npm run dev` gives you
-a fully live terminal. This file exists to say what it is talking to, what the
-one optional key buys, and what to check when something looks wrong.
+a fully live terminal. This file exists to say what it is talking to, how
+current the prices are, and what to check when something looks wrong.
 
 | Service | Account | Key | Cost | Needed |
 | --- | --- | --- | --- | --- |
@@ -11,39 +11,27 @@ one optional key buys, and what to check when something looks wrong.
 | **CNN** — Fear & Greed | no | no | free | no setup |
 | **Stocktwits** — retail positioning | no | no | free | no setup |
 | **TradingView** — the price chart | no | no | free embed | no setup |
-| **Finnhub** — websocket price streaming | yes | yes | free tier | **optional** |
 | **Stripe** — Meridian Pro subscriptions | yes | yes | per charge | **optional** |
 
 Without Stripe keys the paid tier is off and **nothing is gated** — every feature
 is free. See [CLAUDE.md](CLAUDE.md#billing) and the `.env.example` section for
 what turns it on and what it then withholds.
 
-## The one optional key
+## How current prices are
 
-Meridian's own API has no websocket. A relay is a long-lived process, not a
-request handler, so live *prints* are the single thing our server cannot provide.
-Finnhub's socket can, and `src/lib/data/finnhub.ts` is retained for that method
-and nothing else.
-
-```bash
-cp .env.example .env
-# then set VITE_FINNHUB_KEY=...
-```
+Prices refresh from our own `/api/snapshots` every 20 seconds. There is no
+streaming option. A Finnhub websocket used to provide one behind an optional
+key; it was removed because Finnhub's free plan is personal-use only and the key
+had to ship in the JavaScript every visitor downloads.
 
 | Chip reads | Means |
 | --- | --- |
-| `DELAYED PX` | No key, or the socket is closed. REST snapshots every 20s. |
-| `LIVE PX` | Websocket open, prints arriving. |
+| `DELAYED PX` | The normal state. REST snapshots every 20s. |
+| `LIVE PX` | A stream is open. No provider streams today, so you will not see it. |
 | `FEED ERROR` | A refresh failed — hover the chip, the tooltip carries the reason. |
 
-Without a key you get `DELAYED PX`, which is accurate rather than degraded:
-Cboe's quotes are delayed at source anyway. Streaming only produces prints during
-market hours (09:30–16:00 ET, weekdays); outside them it polls, which is correct
-rather than a fault.
-
-> `VITE_`-prefixed variables are exposed to the browser, so this key is public to
-> anyone who loads the page. That is acceptable for a free tier with no card
-> attached. Do not put a metered key here.
+`DELAYED PX` is accurate rather than degraded: Cboe's quotes are delayed at
+source anyway.
 
 ## Checking it works
 
@@ -99,7 +87,7 @@ tooltip and search's footer both show it.
 | Screener P/E and RSI columns are dashes, then fill in | They hydrate for the rows on screen | Expected — see the note above. |
 | A stat is a dash and stays one | That upstream has no value for this listing | Expected. An ETF has no P/E; a young listing has no beta. |
 | Stale banner, everything at 45% | A snapshot refresh failed outright | Hover the chip for the reason; the banner's Retry re-fetches. |
-| Prices never tick, chip says `DELAYED PX` | No Finnhub key, or the market is closed | Expected — it polls. |
+| Prices move only every 20 seconds, chip says `DELAYED PX` | That is the feed's cadence | Expected — it polls. |
 | Chart pane is blank | `s3.tradingview.com` is blocked | Ad-blockers and strict CSPs do this. Check the console for a blocked resource. |
 | `429` from an upstream | Cache was cold and something hammered it | Wait; the TTL cache absorbs the next pass. |
 

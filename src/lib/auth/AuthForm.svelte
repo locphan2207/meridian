@@ -30,8 +30,8 @@
 
 			The second half is untouched because it is still exactly true: there is
 			no auth here and no brokerage behind it. The delay is disclosed rather
-			than glossed — the price feed polls unless a streaming key is present,
-			which is what the `DELAYED PX` chip reports.
+			than glossed — the price feed polls every 20 seconds, which is what the
+			`DELAYED PX` chip reports.
 		-->
 		<p class="disclaimer">
 			Real market data, delayed · no brokerage connection.
