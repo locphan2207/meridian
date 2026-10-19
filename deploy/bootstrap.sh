@@ -42,7 +42,7 @@ fi
 gcloud config set project "$PROJECT_ID" >/dev/null 2>&1
 info "ok"
 
-if ! gcloud beta billing projects describe "$PROJECT_ID" \
+if ! gcloud billing projects describe "$PROJECT_ID" \
 	--format='value(billingEnabled)' 2>/dev/null | grep -qi true; then
 	warn "Billing does not appear to be enabled. Creating the VM will fail."
 	info "gcloud billing projects link ${PROJECT_ID} --billing-account=<ACCOUNT_ID>"
