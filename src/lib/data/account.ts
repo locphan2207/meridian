@@ -74,6 +74,9 @@ export const signOut = (everywhere = false) => post<void>(API.signout(), { every
 
 export const requestPasswordReset = (email: string) => post<void>(API.resetPassword(), { email });
 
+export const confirmPasswordReset = (code: string, password: string) =>
+	post<void>(API.confirmPasswordReset(), { code, password });
+
 /**
  * The signed-in account, or `null` for a visitor without one.
  *

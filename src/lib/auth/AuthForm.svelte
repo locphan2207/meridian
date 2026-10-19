@@ -3,16 +3,22 @@
 	import Field from '$lib/ui/Field.svelte';
 	import { auth } from '$lib/state/auth.svelte';
 
-	let { mode }: { mode: 'signin' | 'signup' } = $props();
+	/** `code` is the reset link's, and only `reset` reads it. */
+	let { mode, code = '' }: { mode: 'signin' | 'signup' | 'reset'; code?: string } = $props();
 
 	const isSignup = $derived(mode === 'signup');
-	const title = $derived(isSignup ? 'Create your account' : 'Sign in to Meridian');
-	const cta = $derived(isSignup ? 'Create account' : 'Sign in');
-	const busy = $derived(auth.pending ? (isSignup ? 'Creating…' : 'Signing in…') : cta);
+	const isReset = $derived(mode === 'reset');
+	const title = $derived(
+		isReset ? 'Choose a new password' : isSignup ? 'Create your account' : 'Sign in to Meridian'
+	);
+	const cta = $derived(isReset ? 'Set password' : isSignup ? 'Create account' : 'Sign in');
+	const working = $derived(isReset ? 'Saving…' : isSignup ? 'Creating…' : 'Signing in…');
+	const busy = $derived(auth.pending ? working : cta);
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
-		void auth.submit(mode);
+		if (mode === 'reset') void auth.confirmReset(code);
+		else void auth.submit(mode);
 	}
 </script>
 
@@ -54,19 +60,21 @@
 		<Field label="Full name" placeholder="Ada Lovelace" autocomplete="name" bind:value={auth.fullName} />
 	{/if}
 
-	<Field
-		label="Email"
-		type="email"
-		placeholder="you@desk.com"
-		autocomplete="email"
-		bind:value={auth.email}
-	/>
+	{#if !isReset}
+		<Field
+			label="Email"
+			type="email"
+			placeholder="you@desk.com"
+			autocomplete="email"
+			bind:value={auth.email}
+		/>
+	{/if}
 
 	<Field
-		label="Password"
+		label={isReset ? 'New password' : 'Password'}
 		type={auth.passwordShown ? 'text' : 'password'}
 		placeholder="••••••••••"
-		autocomplete={isSignup ? 'new-password' : 'current-password'}
+		autocomplete={isSignup || isReset ? 'new-password' : 'current-password'}
 		bind:value={auth.password}
 	>
 		{#snippet action()}
@@ -76,7 +84,7 @@
 		{/snippet}
 
 		{#snippet hint()}
-			{#if isSignup}
+			{#if isSignup || isReset}
 				<span class:met={auth.passwordHintMet}>
 					At least 10 characters, one of them not a letter.
 				</span>
@@ -84,50 +92,56 @@
 		{/snippet}
 	</Field>
 
-	<div class="row">
-		<label class="checkbox">
-			<input type="checkbox" bind:checked={auth.remember} />
-			<span class="box" aria-hidden="true">
-				{#if auth.remember}<Check size={11} weight="bold" />{/if}
-			</span>
-			Keep me signed in
-		</label>
+	{#if !isReset}
+		<div class="row">
+			<label class="checkbox">
+				<input type="checkbox" bind:checked={auth.remember} />
+				<span class="box" aria-hidden="true">
+					{#if auth.remember}<Check size={11} weight="bold" />{/if}
+				</span>
+				Keep me signed in
+			</label>
 
-		{#if !isSignup}
-			<button type="button" class="link" onclick={() => auth.requestReset()} disabled={auth.pending}>
-				Forgot password?
-			</button>
-		{/if}
-	</div>
+			{#if !isSignup}
+				<button type="button" class="link" onclick={() => auth.requestReset()} disabled={auth.pending}>
+					Forgot password?
+				</button>
+			{/if}
+		</div>
+	{/if}
 
 	<button type="submit" class="primary" disabled={auth.pending}>{busy}</button>
 
-	<div class="divider"><span>or</span></div>
+	{#if isReset}
+		<p class="switch">Remembered it? <a href="/signin">Sign in</a></p>
+	{:else}
+		<div class="divider"><span>or</span></div>
 
-	<!--
-		Disabled rather than live, and labelled with why.
+		<!--
+			Disabled rather than live, and labelled with why.
 		
-		The design draws both, and both need a registered client with a third
-		party that this project does not have — Google in a later phase, SAML
-		behind Identity Platform's multi-tenancy tier. A control that looks
-		clickable and does nothing is a lie, and this is the one screen whose
-		entire job is to be taken at face value.
-	-->
-	<div class="providers">
-		<button type="button" class="ghost" disabled title="Not yet available">
-			Continue with Google
-		</button>
-		<button type="button" class="ghost" disabled title="Not yet available">Single sign-on</button>
-	</div>
-	<p class="providers-note">Google and SSO sign-in are not wired up yet.</p>
+			The design draws both, and both need a registered client with a third
+			party that this project does not have — Google in a later phase, SAML
+			behind Identity Platform's multi-tenancy tier. A control that looks
+			clickable and does nothing is a lie, and this is the one screen whose
+			entire job is to be taken at face value.
+		-->
+		<div class="providers">
+			<button type="button" class="ghost" disabled title="Not yet available">
+				Continue with Google
+			</button>
+			<button type="button" class="ghost" disabled title="Not yet available">Single sign-on</button>
+		</div>
+		<p class="providers-note">Google and SSO sign-in are not wired up yet.</p>
 
-	<p class="switch">
-		{#if isSignup}
-			Already have an account? <a href="/signin">Sign in</a>
-		{:else}
-			New to Meridian? <a href="/signup">Create one</a>
-		{/if}
-	</p>
+		<p class="switch">
+			{#if isSignup}
+				Already have an account? <a href="/signin">Sign in</a>
+			{:else}
+				New to Meridian? <a href="/signup">Create one</a>
+			{/if}
+		</p>
+	{/if}
 </form>
 
 <style>
