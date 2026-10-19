@@ -8,7 +8,9 @@ same image Cloud Run used to.
 ```bash
 gcloud auth login
 ./deploy/bootstrap.sh                                 # once per project
-DOMAIN=meridian.example.com ./deploy/provision.sh     # once: address, firewall, the VM
+./deploy/provision.sh                                 # once: address, firewall, the VM
+# add the A record it prints, and wait until public DNS answers with that address
+DOMAIN=meridian.example.com ./deploy/provision.sh     # once: Caddy asks for the certificate
 IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh # build, deploy, verify — every release
 ./deploy/warm.sh                                      # keep the cache warm during market hours
 ./deploy/collect.sh                                   # collect Reddit chatter, hourly, around the clock
@@ -195,10 +197,33 @@ gcloud billing projects link meridian-prod --billing-account=<ACCOUNT_ID>
 ```
 
 The third is Identity Platform's Email/Password provider and its Web API key,
-which cannot be created from `gcloud`. `bootstrap.sh` prints the console link
-and the password policy to set — minimum length 10 with a non-alphabetic
-character, matching what the sign-up form promises and what
-`src/lib/domain/account.ts` enforces. The first release needs it:
+which cannot be created from `gcloud`. `bootstrap.sh` prints the console link.
+Check the console's project picker before enabling anything: it can switch back
+to the last project you used, and Identity Platform is easy to turn on in the
+wrong one.
+
+The password policy is set through the admin API, because the console has no
+screen that can say what the sign-up form promises. The form's rule is "at
+least 10 characters, one of them not a letter". Identity Platform's options are
+separate requirements (a lowercase letter, an uppercase letter, a digit, a
+symbol), and "a digit or a symbol" is none of them. So the policy enforces the
+length and `src/lib/domain/account.ts` enforces the rest:
+
+```bash
+curl -X PATCH \
+  -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  -H "x-goog-user-project: $PROJECT_ID" \
+  -H 'Content-Type: application/json' \
+  "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT_ID/config?updateMask=passwordPolicyConfig" \
+  -d '{"passwordPolicyConfig":{"passwordPolicyEnforcementState":"ENFORCE","passwordPolicyVersions":[{"customStrengthOptions":{"minPasswordLength":10}}]}}'
+```
+
+Don't add a character requirement. A policy stricter than the form rejects a
+password the form has just marked as acceptable. The cost runs the other way:
+a password reset happens on Google's hosted page, where only the policy
+applies, so a reset can set ten letters. Sign-up cannot.
+
+The first release needs the Web API key:
 
 ```bash
 IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh
@@ -357,7 +382,14 @@ Each of these fails quietly rather than loudly.
 - **Point DNS before asking for a certificate in anger.** Caddy retries a failed
   issuance with backoff, and Let's Encrypt rate-limits failed validations, so a
   VM given a domain that does not resolve to it yet will take longer to come
-  good after DNS is fixed than one given the domain afterwards.
+  good after DNS is fixed than one given the domain afterwards. That is why the
+  first `provision.sh` above runs without `DOMAIN`: it reserves the address,
+  you add the A record, and the domain goes on only once a public resolver
+  returns it, for example
+  `curl -s 'https://dns.google/resolve?name=meridian.example.com&type=A'`.
+  A local resolver can still be caching the old answer, so ask a public one.
+  On Cloudflare, set the record to "DNS only": a proxied record answers with
+  Cloudflare's addresses, and the certificate challenge never reaches the VM.
 - **A bad `SITE_URL` deploys cleanly.** The billing layer reads it on the first
   checkout, not at start, so the app comes up healthy and breaks the one page
   that takes money. `release.sh` checks the scheme before writing it.
