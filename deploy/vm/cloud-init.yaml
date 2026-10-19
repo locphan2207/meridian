@@ -90,9 +90,37 @@ write_files:
       Restart=always
       RestartSec=10
 
+  # COS downloads OS updates by itself but applies them only on a restart, so
+  # the machine restarts itself once a month: first Sunday, 03:30 New York.
+  # That is after the 02:00 clock change, between the hourly collections, and
+  # about a minute of downtime when nobody is trading. Not Persistent: a
+  # reboot missed while the VM was off is not worth making up.
+  - path: /etc/systemd/system/meridian-reboot.service
+    permissions: '0644'
+    owner: root
+    content: |
+      [Unit]
+      Description=Monthly restart to apply Container-Optimized OS updates
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/systemctl reboot
+
+  - path: /etc/systemd/system/meridian-reboot.timer
+    permissions: '0644'
+    owner: root
+    content: |
+      [Unit]
+      Description=Monthly restart to apply Container-Optimized OS updates
+
+      [Timer]
+      OnCalendar=Sun *-*-01..07 03:30:00 America/New_York
+
 runcmd:
   - systemctl daemon-reload
-  - systemctl start caddy.service meridian-watch.service
+  - systemctl start caddy.service meridian-watch.service meridian-reboot.timer
+  # On the serial console, so the next restart can be checked without SSH.
+  - systemctl list-timers meridian-reboot.timer --no-pager
   # Queued rather than waited on. Before the first release there is no image,
   # the start fails, and systemd retries it as the unit says. Waiting would
   # turn that expected failure into cloud-final.service reporting the boot
