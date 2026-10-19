@@ -83,8 +83,11 @@ Each of these is a trade, made knowingly:
   URL for free. The site needs a domain regardless: the session cookie is
   `__Host-`, which is HTTPS-only.
 - **OS updates need a reboot.** Container-Optimized OS downloads them by itself
-  and applies them when the machine restarts. `./deploy/provision.sh --restart`
-  once a month or so, at a quiet hour.
+  and applies them when the machine restarts, so the VM restarts itself on the
+  first Sunday of each month at 03:30 New York time (`meridian-reboot.timer` in
+  `vm/cloud-init.yaml`), about a minute of downtime. The serial console prints
+  the next one at every boot. `./deploy/provision.sh --restart` does the same
+  thing now.
 
 ### When to go back
 
