@@ -152,10 +152,21 @@ cat <<-EOF
 
 	  1. Enable Identity Platform and the Email/Password provider:
 	     https://console.cloud.google.com/customer-identity/providers?project=${PROJECT_ID}
+	     Check the console's project picker says ${PROJECT_ID} first: the
+	     link sets it, but the console can switch back to the last project.
 
-	  2. Set the password policy to match the form's promise — minimum length
-	     10, at least one non-alphabetic character. The server enforces the same
-	     rule in src/lib/domain/account.ts; a policy that disagrees rejects a
+	  2. Set the password policy. The console has no option for "one of them
+	     not a letter", so set the length here and leave that half to the
+	     server (src/lib/domain/account.ts):
+
+	     curl -X PATCH \\
+	       -H "Authorization: Bearer \$(gcloud auth print-access-token)" \\
+	       -H "x-goog-user-project: ${PROJECT_ID}" \\
+	       -H 'Content-Type: application/json' \\
+	       'https://identitytoolkit.googleapis.com/admin/v2/projects/${PROJECT_ID}/config?updateMask=passwordPolicyConfig' \\
+	       -d '{"passwordPolicyConfig":{"passwordPolicyEnforcementState":"ENFORCE","passwordPolicyVersions":[{"customStrengthOptions":{"minPasswordLength":10}}]}}'
+
+	     Nothing stricter: a policy that wants more than the form rejects a
 	     password the form has just marked as acceptable.
 
 	  3. Copy the Web API key from that page and pass it to the first release:
