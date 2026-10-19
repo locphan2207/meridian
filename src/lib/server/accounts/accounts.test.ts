@@ -343,4 +343,53 @@ describe('password reset', () => {
 			accounts.requestPasswordReset({ email: 'nobody@desk.com' }, caller('192.0.2.2').caller)
 		).resolves.toBeUndefined();
 	});
+
+	/** The code from the link the memory driver logs in place of a mail. */
+	async function resetCode(): Promise<string> {
+		const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+		await accounts.requestPasswordReset({ email: ACCOUNT.email }, caller('192.0.2.3').caller);
+		const line = String(log.mock.calls.at(-1)?.[0] ?? '');
+		log.mockRestore();
+		return /oobCode=([\w-]+)/.exec(line)?.[1] ?? '';
+	}
+
+	it('holds the new password to the rule the form states, and keeps the link usable', async () => {
+		await accounts.signUp({ ...ACCOUNT }, caller().caller);
+		const code = await resetCode();
+
+		await expect(
+			accounts.confirmPasswordReset({ code, password: 'onlylettersinhere' }, caller().caller)
+		).rejects.toMatchObject({ code: 'password_weak', field: 'password' });
+
+		// The refusal happened before the code was spent.
+		await expect(
+			accounts.confirmPasswordReset({ code, password: 'new-engine-2' }, caller().caller)
+		).resolves.toBeUndefined();
+	});
+
+	it('changes the password, ends the old sessions, and spends the link', async () => {
+		const before = caller();
+		await accounts.signUp({ ...ACCOUNT }, before.caller);
+		const code = await resetCode();
+
+		await accounts.confirmPasswordReset({ code, password: 'new-engine-2' }, caller().caller);
+
+		expect(await sessionOf(before.store)).toBeNull();
+		await expect(
+			accounts.signIn({ email: ACCOUNT.email, password: ACCOUNT.password }, caller().caller)
+		).rejects.toMatchObject({ status: 401 });
+		await expect(
+			accounts.signIn({ email: ACCOUNT.email, password: 'new-engine-2' }, caller().caller)
+		).resolves.toBeDefined();
+
+		await expect(
+			accounts.confirmPasswordReset({ code, password: 'another-one-3' }, caller().caller)
+		).rejects.toMatchObject({ status: 400, code: 'reset_link_invalid' });
+	});
+
+	it('refuses a link it never sent', async () => {
+		await expect(
+			accounts.confirmPasswordReset({ code: 'made-up', password: 'new-engine-2' }, caller().caller)
+		).rejects.toMatchObject({ status: 400, code: 'reset_link_invalid' });
+	});
 });

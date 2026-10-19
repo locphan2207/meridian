@@ -128,6 +128,32 @@ class AuthState {
 			this.pending = false;
 		}
 	}
+
+	/**
+	 * Sets the new password from a reset link's code, then sends the reader to
+	 * sign in with it. The notice carries over, since the sign-in page reads the
+	 * same state.
+	 */
+	async confirmReset(code: string): Promise<void> {
+		if (this.pending) return;
+
+		this.pending = true;
+		this.clearError();
+		try {
+			const result = await account.confirmPasswordReset(code, this.password);
+			if (isApiError(result)) {
+				this.error = result.error;
+				this.errorField = result.field ?? '';
+				return;
+			}
+
+			this.password = '';
+			this.notice = 'Password changed. Sign in with it.';
+			await goto('/signin');
+		} finally {
+			this.pending = false;
+		}
+	}
 }
 
 export const auth = new AuthState();

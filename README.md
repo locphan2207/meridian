@@ -73,7 +73,7 @@ widget can stand in for the price chart behind a flag).
 | Path | Holds |
 | --- | --- |
 | `src/styles/tokens.css` | Every colour, type step, radius and duration. Components never hard-code these. |
-| `src/routes/api/` | The twenty-six endpoints the browser reads. Thin — parse, compose, cache. |
+| `src/routes/api/` | The twenty-seven endpoints the browser reads. Thin — parse, compose, cache. |
 | `src/routes/(app)/` | Routes inside the app frame, which fills the window. The group's `+layout.svelte` owns the top bar, the watchlist rail, and starting the feed. |
 | `src/routes/(auth)/` | The standalone 1120×700 account screen — different chrome, so a separate group. |
 | `src/lib/server/` | Upstream adapters, the shared cache, and the composition that turns eight reads into one company record. Never imported by the client. |
