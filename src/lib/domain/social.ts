@@ -211,8 +211,11 @@ export function missingHours(points: SocialPoint[]): number {
 
 /* ---- Packing ------------------------------------------------------------ */
 
-/** A packed row: `[symbol, mentions, upvotes]`, plus tone where it exists. */
-export type PackedRow = [string, number, number] | [string, number, number, number, number];
+/** A packed row: `"symbol mentions upvotes"`, plus `score comments` where tone exists. */
+export type PackedRow = string;
+
+/** A packed point: `"at mentions upvotes"`, plus `score` where tone exists. */
+export type PackedPoint = string;
 
 export interface PackedSnapshot {
 	at: number;
@@ -220,22 +223,48 @@ export interface PackedSnapshot {
 }
 
 /**
- * Positional arrays instead of objects, which is most of the size win.
+ * Positional fields instead of objects, which is most of the size win.
  *
  * `{"symbol":"NVDA","mentions":45,"upvotes":101}` is 46 bytes of which 30 are
- * repeated keys; `["NVDA",45,101]` is 15. Across 800 names that is the
+ * repeated keys; `"NVDA 45 101"` is 13. Across 800 names that is the
  * difference between a document Firestore will refuse and one that costs a
  * single write an hour.
+ *
+ * A row is one string rather than an inner array because Firestore refuses an
+ * array that directly contains an array — "Nested arrays are not allowed" —
+ * and the memory driver, which accepts anything, hid that until the first write
+ * to a real database. No symbol contains a space, so a space separates fields.
  */
 export function packSnapshot(snapshot: SocialSnapshot): PackedSnapshot {
 	return {
 		at: hourBucket(snapshot.at),
 		rows: snapshot.rows.map((r) =>
 			r.score === undefined
-				? ([r.symbol, r.mentions, r.upvotes] satisfies PackedRow)
-				: ([r.symbol, r.mentions, r.upvotes, r.score, r.comments ?? 0] satisfies PackedRow)
+				? `${r.symbol} ${r.mentions} ${r.upvotes}`
+				: `${r.symbol} ${r.mentions} ${r.upvotes} ${r.score} ${r.comments ?? 0}`
 		)
 	};
+}
+
+/**
+ * One name's series, packed the same way for the same reasons: a fortnight of
+ * hourly points is 336 entries, and positional fields rather than three
+ * repeated keys keep a series document small enough that reading one is
+ * genuinely one cheap read.
+ */
+export function packPoints(points: SocialPoint[]): PackedPoint[] {
+	return points.map((p) =>
+		p.score === undefined
+			? `${p.at} ${p.mentions} ${p.upvotes}`
+			: `${p.at} ${p.mentions} ${p.upvotes} ${p.score}`
+	);
+}
+
+/** One packed field as a finite number, or undefined — never a coerced zero. */
+function field(token: string | undefined): number | undefined {
+	if (token === undefined || token.trim() === '') return undefined;
+	const n = Number(token);
+	return Number.isFinite(n) ? n : undefined;
 }
 
 /**
@@ -254,26 +283,42 @@ export function unpackSnapshot(packed: unknown): SocialSnapshot | null {
 
 	const out: SocialRow[] = [];
 	for (const row of rows) {
-		if (!Array.isArray(row) || row.length < 3) continue;
+		if (typeof row !== 'string') continue;
 
-		const [symbol, mentions, upvotes, score, comments] = row as unknown[];
-		if (typeof symbol !== 'string' || !symbol) continue;
-		if (typeof mentions !== 'number' || typeof upvotes !== 'number') continue;
-		if (!Number.isFinite(mentions) || !Number.isFinite(upvotes)) continue;
+		const [symbol, ...rest] = row.split(' ');
+		const [mentions, upvotes, score, comments] = rest.map(field);
+		if (!symbol || mentions === undefined || upvotes === undefined) continue;
 
 		out.push({
 			symbol,
 			mentions,
 			upvotes,
 			// A score of exactly 0 is a legitimate reading and must survive the
-			// round trip, so this tests the type rather than truthiness.
-			...(typeof score === 'number' && Number.isFinite(score)
-				? { score, comments: typeof comments === 'number' ? comments : undefined }
-				: {})
+			// round trip, so this tests for absence rather than truthiness.
+			...(score !== undefined ? { score, comments } : {})
 		});
 	}
 
 	return { at: hourBucket(at), rows: out };
+}
+
+/** The inverse of `packPoints`, as defensive as `unpackSnapshot`, in time order. */
+export function unpackPoints(packed: unknown): SocialPoint[] {
+	if (!Array.isArray(packed)) return [];
+
+	const out: SocialPoint[] = [];
+	for (const row of packed) {
+		if (typeof row !== 'string') continue;
+
+		const [at, mentions, upvotes, score] = row.split(' ').map(field);
+		if (at === undefined || mentions === undefined || upvotes === undefined) continue;
+
+		// Absence, not truthiness: a score of exactly 0 is a reading.
+		out.push({ at, mentions, upvotes, ...(score !== undefined ? { score } : {}) });
+	}
+
+	out.sort((a, b) => a.at - b.at);
+	return out;
 }
 
 /** The names worth keeping a series for. See `SERIES_FLOOR`. */
