@@ -93,11 +93,11 @@ export function firestoreHistory(): SocialHistory {
 
 		async latest() {
 			const store = await db();
-			const snap = await store
-				.collection(SNAPSHOTS)
-				.orderBy(await byId(), 'desc')
-				.limit(1)
-				.get();
+			// By `at`, not by id. The two order identically, but Firestore indexes
+			// every plain field both ways on its own, while a descending order on
+			// the document id needs a composite index created by hand — and
+			// without one this query fails and every read falls back to live.
+			const snap = await store.collection(SNAPSHOTS).orderBy('at', 'desc').limit(1).get();
 
 			const doc = snap.docs[0];
 			// Read through the domain's defensive unpacker rather than casting: a
