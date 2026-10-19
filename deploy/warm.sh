@@ -13,10 +13,10 @@
 # megabyte and about a second — because by the time a browser asks, the answer
 # is already sitting in the process it lands on.
 #
-# Known limit: a warm request reaches ONE instance. With --min-instances=1 that
-# is the whole fleet and this works exactly as intended. Above two steady
-# instances it stops covering everything, which is the point at which a shared
-# L2 cache starts being worth its cost — and not before.
+# A warm request reaches the one process there is. On the single VM that is
+# the whole fleet, so this covers everything. If Meridian ever runs on more than
+# one machine it stops doing so, which is the point at which a shared L2 cache
+# starts being worth its cost — and not before.
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -43,10 +43,8 @@ case "${1:-}" in
 		;;
 esac
 
-URL=$(gcloud run services describe "$SERVICE" --region="$REGION" \
-	--format='value(status.url)' 2>/dev/null) \
-	|| die "Service is not deployed. Run ./deploy/release.sh first."
-[ -n "$URL" ] || die "Service is not deployed. Run ./deploy/release.sh first."
+URL="$(site_url)" || true
+[ -n "$URL" ] || die "No site yet. Run ./deploy/provision.sh and ./deploy/release.sh first."
 
 # Weekdays, 09:00–16:59 New York. The time zone is given as a name rather than
 # a computed UTC window so the schedule follows the market across daylight

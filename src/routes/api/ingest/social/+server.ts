@@ -16,9 +16,9 @@
  * ## POST, and guarded
  *
  * The warmers are GETs against public read routes and need no protection
- * because they change nothing. This changes something, on a service that is
- * deliberately `--allow-unauthenticated` because it serves a public terminal.
- * So it checks the caller itself: a shared secret in `INGEST_TOKEN`, compared
+ * because they change nothing. This changes something, on a site that is
+ * deliberately open to anyone because it serves a public terminal. So it
+ * checks the caller itself: a shared secret in `INGEST_TOKEN`, compared
  * in constant time, required in production and absent-means-open only on a
  * developer's machine. The full reasoning, including why this rather than OIDC
  * validation, is in `server/history/config.ts`.

@@ -10,7 +10,7 @@ current the prices are, and what to check when something looks wrong.
 | **Nasdaq** — fundamentals, targets, short interest, bars, calendar, search, news, extended hours | no | no | free | no setup |
 | **CNN** — Fear & Greed | no | no | free | no setup |
 | **Stocktwits** — retail positioning | no | no | free | no setup |
-| **TradingView** — the price chart | no | no | free embed | no setup |
+| **TradingView** — the old chart widget, behind `PUBLIC_TRADINGVIEW_CHART` | no | no | free embed | **optional** |
 | **Stripe** — Meridian Pro subscriptions | yes | yes | per charge | **optional** |
 
 Without Stripe keys the paid tier is off and **nothing is gated** — every feature
@@ -114,8 +114,8 @@ market is open, its last point moves with the 20-second price.
 PUBLIC_TRADINGVIEW_CHART=on npm run dev
 ```
 
-On Cloud Run, set it on the service; `release.sh` carries it forward like the
-other variables. It is read at runtime, so switching needs a page reload and no
+In production, `PUBLIC_TRADINGVIEW_CHART=on ./deploy/release.sh` sets it on the
+server, and later releases keep it until you export it empty. It is read at runtime, so switching needs a page reload and no
 rebuild. `on`, `true`, `1` and `yes` turn it on; unset, `off`, `false`, `0` and
 `no` leave it off; anything else logs a warning and draws Meridian's chart.
 
@@ -143,7 +143,9 @@ not use any of the sources above.
 ## Deploying
 
 `npm run build` produces a Node server (`adapter-node`). It must actually run —
-the API routes are the data layer, so a static host will not do.
+the API routes are the data layer, so a static host will not do. Production is
+one Compute Engine VM; [deploy/README.md](deploy/README.md) has the steps, and
+why it is a VM rather than Cloud Run.
 
 The upstreams are called from *your* server, which means your egress IP is what
 they see. Nothing here is authenticated, so there is no secret to rotate, but the

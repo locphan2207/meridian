@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Shared settings. Sourced by `bootstrap.sh` and `release.sh`; not run directly.
+# Shared settings. Sourced by every script in deploy/; not run directly.
 #
 # Every value can be overridden from the environment, so CI can set PROJECT_ID
 # without editing a tracked file:
@@ -17,14 +17,78 @@ PROJECT_ID="${PROJECT_ID:-meridian-prod}"
 # right latency call: every upstream is US-hosted.
 REGION="${REGION:-us-central1}"
 
+# The site's hostname. Caddy on the VM gets an HTTPS certificate for it, which
+# needs an A record pointing at the VM's address — provision.sh prints both.
+# Once set it is kept in the VM's metadata, so later runs can leave it unset.
+DOMAIN="${DOMAIN:-}"
+
+# ---- The server -------------------------------------------------------------
+#
+# One small VM. The reasons it is a VM and not Cloud Run, and why this size, are
+# in deploy/README.md under "Why Compute Engine".
+
+ZONE="${ZONE:-${REGION}-a}"
+VM="${VM:-meridian-web}"
+MACHINE_TYPE="${MACHINE_TYPE:-e2-small}"
+ADDRESS_NAME="${ADDRESS_NAME:-meridian-web-ip}"
+NETWORK_TAG="${NETWORK_TAG:-meridian-web}"
+
 # ---- Derived ----------------------------------------------------------------
 
 REPO="${REPO:-meridian}"
 SERVICE="${SERVICE:-meridian-web}"
+# Named when the app ran on Cloud Run. Kept rather than renamed, because a new
+# account would mean re-granting every role and re-checking every binding.
 SA_NAME="${SA_NAME:-meridian-run}"
 
 SA="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/${SERVICE}"
+
+# ---- The VM's metadata ------------------------------------------------------
+#
+# Releases are metadata writes; deploy/vm/meridian-vm.sh on the VM watches for
+# them. `meridian-image` is what to run, `meridian-domain` what to serve, and
+# each environment variable is its own `env-NAME` key, so changing one never
+# touches the rest.
+
+vm_exists() {
+	gcloud compute instances describe "$VM" --zone="$ZONE" >/dev/null 2>&1
+}
+
+# One metadata value, or nothing.
+vm_meta() {
+	gcloud compute instances describe "$VM" --zone="$ZONE" \
+		--format="value(metadata.items.$1)" 2>/dev/null || true
+}
+
+# Writes values through files, so a value containing a comma, a colon or an
+# equals sign — a URL, a Stripe key — reaches the VM exactly as given.
+#
+#   vm_set_meta key1 value1 [key2 value2 …]
+vm_set_meta() {
+	local dir args=() key
+	dir="$(mktemp -d)"
+	while [ "$#" -ge 2 ]; do
+		key="$1"
+		printf '%s' "$2" >"${dir}/${key}"
+		args+=("${key}=${dir}/${key}")
+		shift 2
+	done
+	local IFS=,
+	gcloud compute instances add-metadata "$VM" --zone="$ZONE" \
+		--metadata-from-file="${args[*]}" >/dev/null
+	rm -rf "$dir"
+}
+
+site_domain() {
+	if [ -n "$DOMAIN" ]; then printf '%s' "$DOMAIN"; else vm_meta meridian-domain; fi
+}
+
+site_url() {
+	local domain
+	domain="$(site_domain)"
+	[ -n "$domain" ] && printf 'https://%s' "$domain"
+}
 
 # ---- Output helpers ---------------------------------------------------------
 

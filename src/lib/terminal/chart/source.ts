@@ -8,8 +8,8 @@ import { env } from '$env/dynamic/public';
  * TradingView embed, which draws from its own (delayed) feed into an iframe.
  *
  * Read at runtime, not inlined at build: SvelteKit serves `PUBLIC_*` variables
- * to the page from the server's environment, so switching is a Cloud Run
- * environment change and a page reload, with no rebuild.
+ * to the page from the server's environment, so switching is an environment
+ * change on the server and a page reload, with no rebuild.
  *
  * An unrecognised value is refused out loud rather than read as either answer,
  * the same rule the API applies to a mistyped range — and it falls back to our
