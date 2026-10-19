@@ -112,6 +112,16 @@ export interface Identity {
 	 */
 	sendPasswordReset(email: string): Promise<void>;
 
+	/**
+	 * Sets a new password from the code in a reset mail's link.
+	 *
+	 * The caller checks the password against the form's rule first: Identity
+	 * Platform's policy can hold a reset to the length but not to "one of them
+	 * not a letter", and its hosted page applies only the policy. A code that is
+	 * unknown, used or expired throws `reset_link_invalid`.
+	 */
+	confirmPasswordReset(code: string, password: string): Promise<void>;
+
 	deleteUser(uid: string): Promise<void>;
 }
 

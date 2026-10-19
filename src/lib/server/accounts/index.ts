@@ -337,6 +337,32 @@ export async function requestPasswordReset(
 	await accounts().identity.sendPasswordReset(typed);
 }
 
+/**
+ * Sets the new password from a reset link, held to the form's rule.
+ *
+ * This is why the reset mail links here rather than to Identity Platform's
+ * hosted page: that page applies only the project's policy, which can require
+ * ten characters but cannot say "one of them not a letter".
+ */
+export async function confirmPasswordReset(
+	body: { code?: unknown; password?: unknown },
+	caller: Caller
+): Promise<void> {
+	throttle(`reset-confirm-ip:${caller.ip}`, SIGNUP_PER_IP);
+
+	const password = assertPassword(body.password);
+	const code = typeof body.code === 'string' ? body.code.trim() : '';
+	if (!code || code.length > 512) {
+		throw new AccountError(
+			400,
+			'This reset link has expired or was already used — ask for a new one',
+			'reset_link_invalid'
+		);
+	}
+
+	await accounts().identity.confirmPasswordReset(code, password);
+}
+
 /* ---- The account itself ------------------------------------------------- */
 
 /** The stored account for a verified session, or a 401. */

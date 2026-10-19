@@ -167,7 +167,9 @@ cat <<-EOF
 	       -d '{"passwordPolicyConfig":{"passwordPolicyEnforcementState":"ENFORCE","passwordPolicyVersions":[{"customStrengthOptions":{"minPasswordLength":10}}]}}'
 
 	     Nothing stricter: a policy that wants more than the form rejects a
-	     password the form has just marked as acceptable.
+	     password the form has just marked as acceptable. Once the site has
+	     its domain, point the reset mail at its /reset page so a reset is
+	     held to the whole rule too: deploy/README.md has the command.
 
 	  3. Copy the Web API key from that page and pass it to the first release:
 	     IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh

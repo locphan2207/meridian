@@ -222,9 +222,26 @@ curl -X PATCH \
 ```
 
 Don't add a character requirement. A policy stricter than the form rejects a
-password the form has just marked as acceptable. The cost runs the other way:
-a password reset happens on Google's hosted page, where only the policy
-applies, so a reset can set ten letters. Sign-up cannot.
+password the form has just marked as acceptable.
+
+Point the reset mail at the site's own `/reset` page once the domain serves
+HTTPS. Left at its default, the mail links to Google's hosted page, where only
+the policy applies, so a reset could set ten letters. `/reset` sends the new
+password through `POST /api/auth/reset/confirm`, which holds it to the whole
+rule:
+
+```bash
+curl -X PATCH \
+  -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  -H "x-goog-user-project: $PROJECT_ID" \
+  -H 'Content-Type: application/json' \
+  "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT_ID/config?updateMask=notification.sendEmail.callbackUri" \
+  -d '{"notification":{"sendEmail":{"callbackUri":"https://meridian.example.com/reset"}}}'
+```
+
+Identity Platform adds `mode`, `oobCode`, `apiKey` and `lang` to that address;
+the page reads only `oobCode`. Undo it by setting the old value back,
+`https://$PROJECT_ID.firebaseapp.com/__/auth/action`.
 
 The first release needs the Web API key:
 
