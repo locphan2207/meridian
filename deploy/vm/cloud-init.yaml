@@ -1,0 +1,95 @@
+#cloud-config
+#
+# The whole machine setup, applied by Container-Optimized OS at every boot.
+#
+# COS keeps /etc on a stateless layer, so anything written there is gone after
+# a reboot — which is why cloud-init re-runs this document every time rather
+# than once. Persistent state lives under /var/lib/meridian: the env file, and
+# Caddy's certificates, which must survive a reboot or every restart would ask
+# Let's Encrypt for a new one.
+#
+# `provision.sh` renders this file: __MERIDIAN_VM_SH__ becomes the base64 of
+# deploy/vm/meridian-vm.sh, so the script that runs on the VM is always the one
+# in the commit you provisioned from.
+
+users:
+  # A home directory for docker-credential-gcr to write its config into. The
+  # services run as root; nothing logs in as this user.
+  - name: meridian
+    uid: 2000
+
+write_files:
+  - path: /etc/meridian/vm.sh
+    permissions: '0755'
+    owner: root
+    encoding: b64
+    content: __MERIDIAN_VM_SH__
+
+  # The SvelteKit server. Started fresh from metadata on every (re)start, which
+  # is how a release lands: release.sh writes the new image and env to metadata,
+  # meridian-watch notices and restarts this.
+  - path: /etc/systemd/system/meridian.service
+    permissions: '0644'
+    owner: root
+    content: |
+      [Unit]
+      Description=Meridian web server
+      Wants=network-online.target
+      After=network-online.target docker.service
+      Requires=docker.service
+      # Keep retrying however long it takes: a fresh VM boots before the first
+      # release has written an image to run.
+      StartLimitIntervalSec=0
+
+      [Service]
+      Environment=HOME=/home/meridian
+      # The pull happens in ExecStartPre; systemd's default 90s is tight for a
+      # first pull on a small machine.
+      TimeoutStartSec=5min
+      ExecStartPre=/bin/bash /etc/meridian/vm.sh prepare-app
+      ExecStart=/bin/bash /etc/meridian/vm.sh run-app
+      ExecStartPost=/bin/bash /etc/meridian/vm.sh report-app
+      ExecStop=-/usr/bin/docker stop -t 10 meridian
+      Restart=always
+      RestartSec=5
+
+  # HTTPS in front of the app, with a Let's Encrypt certificate Caddy obtains
+  # and renews itself.
+  - path: /etc/systemd/system/caddy.service
+    permissions: '0644'
+    owner: root
+    content: |
+      [Unit]
+      Description=Caddy, HTTPS for Meridian
+      Wants=network-online.target
+      After=network-online.target docker.service
+      Requires=docker.service
+      StartLimitIntervalSec=0
+
+      [Service]
+      ExecStartPre=/bin/bash /etc/meridian/vm.sh prepare-caddy
+      ExecStart=/bin/bash /etc/meridian/vm.sh run-caddy
+      ExecStop=-/usr/bin/docker stop -t 10 caddy
+      Restart=always
+      RestartSec=5
+
+  # Deploys without SSH: waits on the metadata server and restarts the app when
+  # its image or environment changes.
+  - path: /etc/systemd/system/meridian-watch.service
+    permissions: '0644'
+    owner: root
+    content: |
+      [Unit]
+      Description=Restart Meridian when a release changes its metadata
+      Wants=network-online.target
+      After=network-online.target
+      StartLimitIntervalSec=0
+
+      [Service]
+      ExecStart=/bin/bash /etc/meridian/vm.sh watch
+      Restart=always
+      RestartSec=10
+
+runcmd:
+  - systemctl daemon-reload
+  - systemctl start caddy.service meridian.service meridian-watch.service

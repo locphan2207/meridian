@@ -28,19 +28,15 @@
 #
 # ## The token, and why this script owns it
 #
-# `/api/ingest/social` requires a shared secret because the service is
-# deliberately --allow-unauthenticated: it serves a public terminal, so the
-# platform is not checking callers and the route has to. This script is the only
-# place that secret is minted, and it re-syncs *both* sides — the service's
-# environment and the scheduler's header — on every run.
+# `/api/ingest/social` requires a shared secret because the site is public: it
+# serves a terminal anyone can open, so nothing in front of it is checking
+# callers and the route has to. This script is the only place that secret is
+# minted, and it keeps *both* sides in step on every run — the VM's environment
+# (an `env-INGEST_TOKEN` metadata key) and the scheduler's header.
 #
-# That matters because `release.sh` deploys with --set-env-vars, which replaces
-# the whole environment. A release run without INGEST_TOKEN in its own
-# environment will drop the variable and every scheduled collection starts
-# answering 401. Re-running this script fixes it, which is why it is idempotent
-# and safe to run at any time. Export the token to avoid the gap entirely:
-#
-#   export INGEST_TOKEN=$(./deploy/collect.sh --print-token)
+# Releases leave it alone. Each environment variable is its own metadata key and
+# `release.sh` only writes the ones you pass it, so the token survives every
+# deploy. Re-running this script is still safe at any time.
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -69,28 +65,16 @@ case "${1:-}" in
 		;;
 esac
 
-service_url() {
-	gcloud run services describe "$SERVICE" --region="$REGION" \
-		--format='value(status.url)' 2>/dev/null
-}
-
-URL="$(service_url)" || true
-[ -n "$URL" ] || die "Service is not deployed. Run ./deploy/release.sh first."
+URL="$(site_url)" || true
+[ -n "$URL" ] || die "No site yet. Run ./deploy/provision.sh and ./deploy/release.sh first."
 
 # ---- The token --------------------------------------------------------------
 #
-# Read what the service already has, so re-running this does not invalidate a
-# working scheduler job. The projection walks the container's env list; if it
-# comes back empty for any reason we mint a new one and set both sides, which is
-# the self-heal. Never fatal.
+# Read what the VM already has, so re-running this does not invalidate a working
+# scheduler job. If there is none we mint one and set both sides, which is the
+# self-heal. Never fatal.
 
-current_token() {
-	gcloud run services describe "$SERVICE" --region="$REGION" --format=json 2>/dev/null \
-		| tr -d ' \n' \
-		| grep -o '"name":"INGEST_TOKEN","value":"[^"]*"' \
-		| head -1 \
-		| sed 's/.*"value":"//; s/"$//'
-}
+current_token() { vm_meta env-INGEST_TOKEN; }
 
 mint() {
 	if command -v openssl >/dev/null 2>&1; then
@@ -117,31 +101,42 @@ if [ -z "$TOKEN" ]; then
 	info "minted a new ingest token"
 fi
 
-step "Setting the ingest token on ${SERVICE}"
-# --update-env-vars merges, unlike release.sh's --set-env-vars, so this adds the
-# token without disturbing NODE_ENV or the project id.
-gcloud run services update "$SERVICE" \
-	--region="$REGION" \
-	--update-env-vars="INGEST_TOKEN=${TOKEN}" \
-	>/dev/null
-info "INGEST_TOKEN set"
+if [ "$TOKEN" != "$(current_token)" ]; then
+	step "Setting the ingest token on ${VM}"
+	# One metadata key. The VM restarts the app to pick it up, which takes a
+	# few seconds; nothing else in its environment changes.
+	vm_set_meta env-INGEST_TOKEN "$TOKEN"
+	info "INGEST_TOKEN set"
+fi
 
 # ---- Run one now, if asked --------------------------------------------------
 
 if [ "${1:-}" = "--now" ]; then
 	step "Collecting once"
-	curl -fsS -X POST "${URL}${INGEST_PATH}" -H "${HEADER}: ${TOKEN}" \
-		|| die "Collection failed. Is the revision serving traffic?"
-	printf '\n'
-	exit 0
+	# Retried for a minute, because a token written a moment ago reaches the
+	# app only once the VM has restarted it.
+	for _ in $(seq 1 12); do
+		if curl -fsS -X POST "${URL}${INGEST_PATH}" -H "${HEADER}: ${TOKEN}"; then
+			printf '\n'
+			exit 0
+		fi
+		sleep 5
+	done
+	die "Collection failed. Is the app up? ./deploy/release.sh --verify"
 fi
 
 # ---- The job ----------------------------------------------------------------
 
 step "Scheduling the hourly collection"
 
+# `create` takes the header as --headers and `update` only as --update-headers;
+# neither accepts the other's.
 verb=create
-gcloud scheduler jobs describe "$JOB" --location="$REGION" >/dev/null 2>&1 && verb=update
+headers=--headers
+if gcloud scheduler jobs describe "$JOB" --location="$REGION" >/dev/null 2>&1; then
+	verb=update
+	headers=--update-headers
+fi
 
 gcloud scheduler jobs "$verb" http "$JOB" \
 	--location="$REGION" \
@@ -149,13 +144,11 @@ gcloud scheduler jobs "$verb" http "$JOB" \
 	--time-zone=UTC \
 	--uri="${URL}${INGEST_PATH}" \
 	--http-method=POST \
-	--update-headers="${HEADER}=${TOKEN}" \
+	"${headers}=${HEADER}=${TOKEN}" \
 	--attempt-deadline=120s \
 	--max-retry-attempts=3 \
 	>/dev/null
 
 info "${verb}d ${JOB} → ${INGEST_PATH}"
 info "hourly ${SCHEDULE} UTC, retried up to 3 times"
-info ""
-info "Keep this token so a release does not blank it:"
-info "  export INGEST_TOKEN=\$(./deploy/collect.sh --print-token)"
+

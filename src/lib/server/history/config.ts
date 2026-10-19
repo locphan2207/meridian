@@ -11,9 +11,9 @@
  *
  * `/api/ingest/social` writes. Every other route in this app reads, which is
  * why `warm.sh` can point Cloud Scheduler straight at public paths and think no
- * further about it. A write endpoint on a service that is deliberately
- * `--allow-unauthenticated` — it serves a public terminal — has to check the
- * caller itself, because the platform is not checking for it.
+ * further about it. A write endpoint on a site that is deliberately open to
+ * anyone — it serves a public terminal — has to check the caller itself,
+ * because nothing in front of it is checking for it.
  *
  * Cloud Scheduler can send an OIDC token, and validating one properly means
  * fetching Google's JWKS, checking the audience, the issuer and the service

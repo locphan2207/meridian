@@ -1,11 +1,22 @@
 #!/usr/bin/env bash
 #
-# Build the current commit and deploy it to Cloud Run.
+# Build the current commit and deploy it to the VM.
 #
-#   ./deploy/release.sh              build, deploy, take traffic, verify
-#   ./deploy/release.sh --candidate  deploy with no traffic, on its own URL
-#   ./deploy/release.sh --promote    route all traffic to the newest revision
+#   ./deploy/release.sh              build, deploy, wait for it, verify
+#   ./deploy/release.sh --tag TAG    deploy an image that is already built —
+#                                    one CI pushed, or yesterday's, to roll back
 #   ./deploy/release.sh --verify     just re-run the checks against what's live
+#
+# Deploying is a metadata write. The image tag and any environment variables you
+# pass go into the VM's metadata; deploy/vm/meridian-vm.sh on the VM sees the
+# change and restarts the app on the new image. No SSH, no open port 22.
+#
+# Environment variables are carried forward automatically: each is its own
+# metadata key, and only the ones set in YOUR environment when you run this are
+# written. To change one, export it; to remove one, export it empty.
+#
+#   STRIPE_PRICE_PRO=price_... ./deploy/release.sh
+#   PUBLIC_TRADINGVIEW_CHART= ./deploy/release.sh       (removes it)
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -13,37 +24,70 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source deploy/config.sh
 
 MODE=deploy
+TAG=''
 case "${1:-}" in
-	--candidate) MODE=candidate ;;
-	--promote)   MODE=promote ;;
-	--verify)    MODE=verify ;;
-	--help|-h)   sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-	'')          ;;
-	*)           die "Unknown option: $1" ;;
+	--tag)
+		MODE=tag
+		TAG="${2:-}"
+		[ -n "$TAG" ] || die "--tag needs a tag. List them: gcloud artifacts docker tags list ${IMAGE}"
+		;;
+	--verify) MODE=verify ;;
+	--help|-h) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	'') ;;
+	*) die "Unknown option: $1" ;;
 esac
 
 require_gcloud
 gcloud config set project "$PROJECT_ID" >/dev/null 2>&1
 
-service_url() {
-	gcloud run services describe "$SERVICE" --region="$REGION" \
-		--format='value(status.url)' 2>/dev/null
-}
+vm_exists || die "No VM yet. Run: DOMAIN=your.domain ./deploy/provision.sh"
+
+URL="$(site_url)" || true
+[ -n "$URL" ] || die "The VM has no domain. Run: DOMAIN=your.domain ./deploy/provision.sh"
 
 # ---- Verify ------------------------------------------------------------------
 #
-# Six checks against the live service. Three of them are things that opening the
+# Six checks against the live site. Three of them are things that opening the
 # page in a browser would not catch.
 
 verify() {
 	local url="$1"
-	[ -n "$url" ] || die "Service is not deployed yet."
 
 	step "Verifying ${url}"
 
-	local code
-	code=$(curl -sS -o /dev/null -w '%{http_code}' "$url/" || echo 000)
-	[ "$code" = "200" ] || die "Root returned ${code}, expected 200."
+	# These checks go through DNS and the certificate, as a visitor does. Until
+	# DNS points at the VM they would be checking some other server — the old
+	# Cloud Run service, or nothing — so first make sure it is this one. Direct,
+	# not through any proxy, or the address seen would be the proxy's.
+	local vm_ip reached
+	vm_ip="$(gcloud compute instances describe "$VM" --zone="$ZONE" \
+		--format='value(networkInterfaces[0].accessConfigs[0].natIP)')"
+	reached="$(curl --noproxy '*' -sk -o /dev/null --connect-timeout 10 -w '%{remote_ip}' "$url/" 2>/dev/null || true)"
+	if [ "$reached" != "$vm_ip" ]; then
+		cat >&2 <<-EOF
+
+		  ${url} reaches ${reached:-nothing}, not this VM (${vm_ip}).
+
+		  Point DNS for $(site_domain) at ${vm_ip} — an A record, and no AAAA
+		  record pointing anywhere else — then check again:
+
+		    $0 --verify
+
+		EOF
+		exit 1
+	fi
+	info "DNS                  ${vm_ip}"
+
+	# Caddy asks Let's Encrypt for the certificate once DNS resolves here, so
+	# a first release can be a minute ahead of it.
+	local code tries=0
+	while :; do
+		code=$(curl -sS -o /dev/null -w '%{http_code}' "$url/" 2>/dev/null || echo 000)
+		[ "$code" = 200 ] && break
+		tries=$((tries + 1))
+		[ "$tries" -lt 12 ] || die "Root returned ${code}, expected 200."
+		sleep 5
+	done
 	info "root                 200"
 
 	# Cold then warm on the expensive route. The second should be dramatically
@@ -77,57 +121,64 @@ verify() {
 	fi
 
 	step "Recent errors"
-	gcloud run services logs read "$SERVICE" --region="$REGION" --limit=20 \
-		2>/dev/null | grep -iE 'error|unhandled|throw' || info "none"
+	local id
+	id="$(gcloud compute instances describe "$VM" --zone="$ZONE" --format='value(id)')"
+	gcloud logging read \
+		"resource.type=\"gce_instance\" AND resource.labels.instance_id=\"${id}\" AND (textPayload:\"error\" OR textPayload:\"unhandled\" OR textPayload:\"throw\")" \
+		--freshness=15m --limit=20 --format='value(textPayload)' 2>/dev/null \
+		| grep . || info "none"
 }
 
 if [ "$MODE" = verify ]; then
-	verify "$(service_url)"
+	verify "$URL"
 	exit 0
 fi
 
-# ---- Promote -----------------------------------------------------------------
-
-if [ "$MODE" = promote ]; then
-	step "Routing all traffic to the newest revision"
-	gcloud run services update-traffic "$SERVICE" --region="$REGION" --to-latest
-	verify "$(service_url)"
-	exit 0
-fi
-
-# ---- Build -------------------------------------------------------------------
-
-if ! git diff --quiet HEAD 2>/dev/null; then
-	warn "Working tree is dirty. The image is built from these files, but the"
-	warn "tag will name a commit that does not contain them."
-fi
-
-TAG="$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d-%H%M%S)"
-
-step "Building ${IMAGE}:${TAG}"
-
-gcloud builds submit \
-	--config=deploy/build.yaml \
-	--region="$REGION" \
-	--substitutions="_IMAGE=${IMAGE},_TAG=${TAG}"
-
-# ---- Deploy ------------------------------------------------------------------
+# ---- The environment ---------------------------------------------------------
 #
-# Every flag below is load-bearing; `deploy/README.md` says why for each. The
-# two that matter most are --no-cpu-throttling, without which the cache's
-# stale-while-revalidate path silently stops revalidating, and --max-instances,
-# which bounds how hard a traffic spike hits four upstreams that publish no
-# rate limit.
+# The variables this script manages. Each one set in the caller's environment
+# is written if it differs from the VM's; each one left unset keeps whatever the
+# VM already has. So re-exporting the same key every time restarts nothing.
+#
+# SITE_URL needs setting only to send Stripe's customers somewhere other than
+# this site: without it, the VM sets it to https://<its domain>.
+MANAGED=(
+	IDENTITY_PLATFORM_API_KEY
+	INGEST_TOKEN
+	STRIPE_SECRET_KEY
+	STRIPE_WEBHOOK_SECRET
+	STRIPE_PRICE_PRO
+	SITE_URL
+	PUBLIC_TRADINGVIEW_CHART
+)
+
+# What each variable will be after this release: `EFF_<NAME>`. Plain variables
+# rather than an associative array, because macOS still ships bash 3.2.
+effective() { eval "printf '%s' \"\${EFF_$1:-}\""; }
+
+WRITE=()
+REMOVE=()
+for var in "${MANAGED[@]}"; do
+	current="$(vm_meta "env-${var}")"
+	value="$current"
+	if eval "[ -n \"\${$var+set}\" ]"; then
+		value="$(eval "printf '%s' \"\${$var}\"")"
+		case "$value" in *$'\n'*) die "${var} contains a newline; the VM's env file cannot hold it." ;; esac
+		if [ "$value" != "$current" ]; then
+			if [ -n "$value" ]; then WRITE+=("env-${var}" "$value"); else REMOVE+=("env-${var}"); fi
+		fi
+	fi
+	printf -v "EFF_${var}" '%s' "$value"
+done
 
 # Refuse early rather than at boot. The container sets NODE_ENV=production, and
 # the accounts layer will not start in production on the in-memory driver — a
-# revision that accepted sign-ups and lost them at the next deploy is a failure
-# discovered by a user. Without a key the process exits on the first request and
-# Cloud Run reports a health-check failure that says nothing about why.
-if [ -z "${IDENTITY_PLATFORM_API_KEY:-}" ]; then
+# release that accepted sign-ups and lost them at the next deploy is a failure
+# discovered by a user. Needed once; after that the VM keeps it.
+if [ -z "$(effective IDENTITY_PLATFORM_API_KEY)" ]; then
 	cat >&2 <<-EOF
 
-	  IDENTITY_PLATFORM_API_KEY is not set, and this revision would fail to start.
+	  IDENTITY_PLATFORM_API_KEY is not set on the VM, and the app would fail to start.
 
 	  It is the Web API key from Identity Platform (not a secret — it identifies
 	  the project and authorises nothing). bootstrap.sh prints where to find it:
@@ -138,118 +189,113 @@ if [ -z "${IDENTITY_PLATFORM_API_KEY:-}" ]; then
 	exit 1
 fi
 
-# The ingest token is minted by `collect.sh`, not here, but `--set-env-vars`
-# below replaces the whole environment — so a deploy that does not carry it
-# forward drops it, and every scheduled collection starts answering 401. Read
-# what the running service has and pass it back in.
-#
-# Best-effort by design: if the read fails, the deploy still proceeds and
-# `./deploy/collect.sh` re-syncs both the service and the scheduler's header.
-# The collection is the thing that self-heals; the release must not block on it.
-if [ -z "${INGEST_TOKEN:-}" ]; then
-	INGEST_TOKEN="$(
-		gcloud run services describe "$SERVICE" --region="$REGION" --format=json 2>/dev/null \
-			| tr -d ' \n' \
-			| grep -o '"name":"INGEST_TOKEN","value":"[^"]*"' \
-			| head -1 \
-			| sed 's/.*"value":"//; s/"$//'
-	)" || INGEST_TOKEN=''
-fi
-
-[ -n "${INGEST_TOKEN:-}" ] \
-	|| warn "No INGEST_TOKEN carried forward. Run ./deploy/collect.sh after this to restore hourly collection."
-
-# The Stripe variables have the same problem and a worse consequence.
-#
-# `--set-env-vars` replaces the whole environment, so a deploy that does not
-# carry them forward drops all three — and the billing layer's default when
-# nothing is configured is to sell nothing and **gate nothing**. That failure is
-# silent and it is expensive: the service comes up healthy, serves every paid
-# feature to everybody, and stops honouring subscriptions people are still being
-# charged for.
-#
-# So they are read back off the running service, exactly as the ingest token is.
-# Pass any of them in the environment to change them.
-carry_env() {
-	gcloud run services describe "$SERVICE" --region="$REGION" --format=json 2>/dev/null \
-		| tr -d ' \n' \
-		| grep -o "\"name\":\"$1\",\"value\":\"[^\"]*\"" \
-		| head -1 \
-		| sed 's/.*"value":"//; s/"$//'
-}
-
-# PUBLIC_TRADINGVIEW_CHART rides along for the same reason with a milder
-# consequence: dropped, the chart quietly reverts to Meridian's own.
-for var in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO SITE_URL PUBLIC_TRADINGVIEW_CHART; do
-	[ -n "$(eval "printf '%s' \"\${$var:-}\"")" ] && continue
-	printf -v "$var" '%s' "$(carry_env "$var" || true)"
-done
-
-# All three, or none. A key with no webhook secret is a revision that can charge
+# All three, or none. A key with no webhook secret is a release that can charge
 # a card and can never be told that it did, and the config layer refuses to
-# start that way — better to say so here than to fail a health check.
+# start that way — better to say so here than to watch it crash-loop.
 STRIPE_SET=0
-[ -n "${STRIPE_SECRET_KEY:-}" ] && STRIPE_SET=$((STRIPE_SET + 1))
-[ -n "${STRIPE_WEBHOOK_SECRET:-}" ] && STRIPE_SET=$((STRIPE_SET + 1))
-[ -n "${STRIPE_PRICE_PRO:-}" ] && STRIPE_SET=$((STRIPE_SET + 1))
-
-if [ "$STRIPE_SET" -eq 3 ] && [ -z "${SITE_URL:-}" ]; then
-	cat >&2 <<-EOF
-
-	  Stripe is configured and SITE_URL is not, so this revision would refuse to
-	  start — Stripe would return paying customers to http://localhost:5173.
-
-	    SITE_URL=https://your-domain $0 $*
-
-	EOF
-	exit 1
-fi
+for var in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO; do
+	[ -n "$(effective "$var")" ] && STRIPE_SET=$((STRIPE_SET + 1))
+done
 
 if [ "$STRIPE_SET" -eq 0 ]; then
 	info "No Stripe configuration. Meridian Pro is off and nothing is gated."
 elif [ "$STRIPE_SET" -lt 3 ]; then
 	cat >&2 <<-EOF
 
-	  Stripe is partly configured, and this revision would refuse to start.
+	  Stripe is partly configured, and the app would refuse to start.
 
 	  STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_PRO are all
-	  required together — see .env.example. Set the missing ones, or unset all
-	  three to deploy with the paid tier off.
+	  required together — see .env.example. Set the missing ones, or export all
+	  three empty to turn the paid tier off.
 
 	EOF
 	exit 1
 fi
 
-step "Deploying to Cloud Run"
+# The billing layer reads SITE_URL on the first checkout, not at start, so a bad
+# one would deploy cleanly and break the one page that takes money.
+case "$(effective SITE_URL)" in
+	'' | http://* | https://*) ;;
+	*) die "SITE_URL must start with https:// (or http://), not: $(effective SITE_URL)" ;;
+esac
 
-TRAFFIC_ARGS=(--no-traffic --tag=candidate)
-[ "$MODE" = deploy ] && TRAFFIC_ARGS=()
+[ -n "$(effective INGEST_TOKEN)" ] \
+	|| warn "No INGEST_TOKEN on the VM. Run ./deploy/collect.sh to start hourly collection."
 
-gcloud run deploy "$SERVICE" \
-	--image="${IMAGE}:${TAG}" \
-	--region="$REGION" \
-	--service-account="$SA" \
-	--allow-unauthenticated \
-	--min-instances=1 \
-	--max-instances=4 \
-	--concurrency=80 \
-	--cpu=1 \
-	--memory=1Gi \
-	--no-cpu-throttling \
-	--cpu-boost \
-	--timeout=60s \
-	--set-env-vars="^:^NODE_ENV=production:PROTOCOL_HEADER=x-forwarded-proto:ADDRESS_HEADER=x-forwarded-for:BODY_SIZE_LIMIT=1M:GOOGLE_CLOUD_PROJECT=${PROJECT_ID}:IDENTITY_PLATFORM_API_KEY=${IDENTITY_PLATFORM_API_KEY:-}:INGEST_TOKEN=${INGEST_TOKEN:-}:STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}:STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}:STRIPE_PRICE_PRO=${STRIPE_PRICE_PRO:-}:SITE_URL=${SITE_URL:-}:PUBLIC_TRADINGVIEW_CHART=${PUBLIC_TRADINGVIEW_CHART:-}" \
-	"${TRAFFIC_ARGS[@]}"
+# ---- Build -------------------------------------------------------------------
 
-URL="$(service_url)"
+if [ "$MODE" = deploy ]; then
+	TAG="$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d-%H%M%S)"
 
-if [ "$MODE" = candidate ]; then
-	step "Candidate deployed, carrying no traffic"
-	info "exercise it at the candidate--- prefix of ${URL}"
-	info "promote with: ./deploy/release.sh --promote"
-	exit 0
+	# The VM restarts when the image *reference* changes, so a second build of
+	# the same commit under the same tag would never reach it. Uncommitted
+	# files get a tag of their own, which also keeps the commit's tag honest.
+	if ! git diff --quiet HEAD 2>/dev/null; then
+		TAG="${TAG}-dirty-$(date +%Y%m%d-%H%M%S)"
+		warn "Working tree is dirty, so this build is tagged ${TAG}."
+	fi
+
+	step "Building ${IMAGE}:${TAG}"
+	gcloud builds submit \
+		--config=deploy/build.yaml \
+		--region="$REGION" \
+		--substitutions="_IMAGE=${IMAGE},_TAG=${TAG}"
+else
+	step "Using ${IMAGE}:${TAG}"
+	gcloud artifacts docker images describe "${IMAGE}:${TAG}" >/dev/null 2>&1 \
+		|| die "No image ${IMAGE}:${TAG}. List them: gcloud artifacts docker tags list ${IMAGE}"
+	info "found"
+fi
+
+# ---- Deploy ------------------------------------------------------------------
+
+NEW_IMAGE="${IMAGE}:${TAG}"
+OLD_IMAGE="$(vm_meta meridian-image)"
+
+step "Deploying to ${VM}"
+
+if [ "$NEW_IMAGE" = "$OLD_IMAGE" ] && [ "${#WRITE[@]}" -eq 0 ] && [ "${#REMOVE[@]}" -eq 0 ]; then
+	info "already running this image with this environment — nothing restarts"
+else
+	# Removing a key is its own metadata write, so the VM restarts once for it
+	# and again for the rest. Removals are rare; a second restart is cheaper
+	# than a mechanism to avoid it.
+	if [ "${#REMOVE[@]}" -gt 0 ]; then
+		gcloud compute instances remove-metadata "$VM" --zone="$ZONE" \
+			--keys="$(IFS=,; echo "${REMOVE[*]}")" >/dev/null
+		info "removed ${REMOVE[*]}"
+	fi
+
+	RELEASE="${TAG}.$(date +%Y%m%d-%H%M%S)"
+	vm_set_meta meridian-image "$NEW_IMAGE" meridian-release "$RELEASE" ${WRITE[@]+"${WRITE[@]}"}
+	info "meridian-image = ${NEW_IMAGE}"
+	for ((i = 0; i < ${#WRITE[@]}; i += 2)); do info "${WRITE[i]} set"; done
+
+	# The VM restarts the app within seconds of the write, and reports the
+	# release once the new process answers on its own port. Until then the old
+	# release is still the one answering, which is why a 200 from the site
+	# proves nothing. Caddy answers 502 for the few seconds in between — the
+	# one cost of a single machine.
+	step "Waiting for release ${RELEASE}"
+	deadline=$((SECONDS + 300))
+	running=''
+	until [ "$running" = "$RELEASE" ]; do
+		if [ "$SECONDS" -ge "$deadline" ]; then
+			warn "Not serving ${RELEASE} after 5 minutes; the VM reports ${running:-nothing}."
+			warn "Logs: gcloud logging read 'resource.type=\"gce_instance\"' --freshness=10m"
+			[ -z "$OLD_IMAGE" ] || warn "Roll back: $0 --tag ${OLD_IMAGE##*:}"
+			die "Release failed."
+		fi
+		sleep 5
+		running="$(gcloud compute instances get-guest-attributes "$VM" --zone="$ZONE" \
+			--query-path=meridian/release --format='value(value)' 2>/dev/null || true)"
+	done
+	info "the VM is serving it"
 fi
 
 verify "$URL"
 
 step "Live at ${URL}"
+if [ -n "$OLD_IMAGE" ] && [ "$OLD_IMAGE" != "$NEW_IMAGE" ]; then
+	info "roll back with: ./deploy/release.sh --tag ${OLD_IMAGE##*:}"
+fi

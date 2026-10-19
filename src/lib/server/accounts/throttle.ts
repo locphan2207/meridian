@@ -2,9 +2,9 @@
  * The rate limit that replaces the one this architecture switches off.
  *
  * Because Identity Platform is called from our server, every attempt reaches
- * Google from Cloud Run's egress address. Its per-IP abuse heuristics see one
- * client making all of the requests in the world, which is the same as seeing
- * none. So the counting has to happen here, before the call.
+ * Google from that server's one egress address. Its per-IP abuse heuristics see
+ * one client making all of the requests in the world, which is the same as
+ * seeing none. So the counting has to happen here, before the call.
  *
  * ## Two keys per attempt
  *
@@ -16,12 +16,13 @@
  *
  * ## What this is not
  *
- * It is a `Map` in one process. Two Cloud Run instances each enforce their own
- * copy, and a revision replaces the counters. That is acceptable at
- * `max-instances=4` and it is not a secret: the honest description is "this
- * raises the cost of guessing by a factor of a few, and Identity Platform's own
- * lockout is still behind it". The fix, if the instance count ever grows, is a
- * shared store — Memorystore or a Firestore counter — not a bigger map.
+ * It is a `Map` in one process, and a release restarts the process and the
+ * counters with it. The deployment is one server, so today that is the whole
+ * story — but it is not a secret either: the honest description is "this
+ * raises the cost of guessing, and Identity Platform's own lockout is still
+ * behind it". If there are ever several servers, each would enforce its own
+ * copy, and the fix is a shared store — Memorystore or a Firestore counter —
+ * not a bigger map.
  */
 
 export interface Limit {
