@@ -63,15 +63,16 @@ licensing is the commodity half: the live ticker, the intraday chart, the chain.
 | Line | Note | Year one |
 | --- | --- | --- |
 | EOD + fundamentals vendor | Commercial licence with display rights. EODHD's tiers run €19.99–99.99/mo; comprehensive daily OHLC generally $10–50/mo. Exchange fees are $0 at T+1, so this is a vendor bill, not a licence. | ~$700 |
-| Cloud Run | Lower than before: T+1 means no 20-second poll, the largest per-user request cost. | ~$400 |
+| Hosting | One always-on Compute Engine e2-small, ~$17/mo. Flat: traffic does not move it until the machine is full. The same process on Cloud Run was ~$570/yr — `deploy/README.md`, "Why Compute Engine". | ~$200 |
 | Identity Platform + Firestore | Free below 50k MAU; watchlists are kilobytes. | ~$100 |
 | Terms, privacy, disclaimer | One-off, cheaper without a redistribution agreement to paper. | ~$400 |
-| **Floor** | Down from ~$10,600 | **~$1,600** |
+| **Floor** | Down from ~$10,600 | **~$1,400** |
 
 `server/cache.ts` is keyed per upstream read — `company:AAPL`, `screen:row:AAPL`
 — not per session. Ten thousand people watching one name is one upstream read,
 which is why cadence is "a property of the server rather than of how many
-browsers are open". The marginal cost of a free user is a few Cloud Run requests.
+browsers are open". The marginal cost of a free user is a few requests to a
+machine that is running anyway.
 Most products cannot afford a generous free tier; this one can.
 
 ## The real strategy: free until you hit the wall
@@ -84,17 +85,46 @@ Everything free forever:
 - Just deploy and use it yourself
 
 **Infrastructure costs:**
-- Vercel: free tier (~100GB/month bandwidth)
+- Compute Engine: one e2-small VM, ~$200/year (the floor table above). Not
+  free, and not optional — see "Why not a free host" below
 - Firebase: free tier (50k MAU, enough for years)
-- Tiingo/Finnhub: free tier for EOD data
-- **Total: $0/month until you exceed limits**
+- EOD data vendor: a paid plan with display rights, ~$700/year. The free tiers
+  of Tiingo and Finnhub are personal or internal use only and cannot feed a
+  public site
+- **Total: roughly $900/year in running costs before anyone pays**
 
 **Add monetization only when you hit a limit and need to pay.**
 
 Examples:
 - Firebase hits 50k MAU → add Firestore plan ($1–10/mo)
-- Tiingo free tier maxes out → add $20/mo paid plan
-- Vercel bandwidth exceeds free tier → add Pro ($20/mo)
+- Traffic outgrows one machine → a larger machine type first, which is one
+  restart. More machines only with a shared cache, because each process keeps
+  its own and multiplies upstream load (see `deploy/README.md`)
+
+### Why not a free host
+
+This used to say "deploy to Vercel free tier". That predates the server-side
+cache, and it no longer fits the app. Meridian's server has to be **one
+long-lived process**:
+
+- `server/cache.ts` holds every upstream answer in memory, coalesces identical
+  requests and refreshes stale entries in the background. That is what keeps
+  Nasdaq and Cboe, neither of which publishes a rate limit, from seeing one
+  request per visitor.
+- Serverless functions (Vercel, Netlify, AWS Lambda) start fresh and are frozen
+  after each response, so that cache barely exists and the background refresh
+  is cut off — the request stampede the cache was built to prevent.
+- The hourly chatter collector and the market-hours warmers need a scheduler
+  calling a server that is already up.
+
+One small Compute Engine VM is that process, at about $17 a month, in the same
+Google Cloud project as Firestore and Identity Platform, so nothing needs a key
+file. Cloud Run can be made into it too, with
+`--min-instances=1 --no-cpu-throttling` — which is how this first ran — but
+that bills a full vCPU for every second of the month, about $47.
+`deploy/README.md`, "Why Compute Engine", has the comparison and what the VM
+gives up for it. Any host that keeps one process running would work; a
+serverless host would not.
 
 **When you hit the wall, add payment:**
 
@@ -144,10 +174,15 @@ money.
 
 **Step 1: Swap to T+1 data (Phase 1 in CLAUDE.md)**
 
-Replace Cboe, Nasdaq, CNN with one free/cheap EOD vendor:
+Replace Cboe, Nasdaq, CNN with one cheap EOD vendor:
 - Tiingo (free tier: up to 20k API calls/day)
 - Finnhub (free tier: 60 calls/minute)
 - EODHD (limited free tier)
+
+The free tiers are for building and testing only. Tiingo's says you "may not
+display or share the data with another person", and Finnhub's plans are
+"strictly for personal use", so the public site needs the vendor's paid plan
+with display rights — the ~$700/year line in the floor table.
 
 Changes:
 - Add `EOD PX` status to the chip
@@ -157,7 +192,8 @@ Changes:
 
 **Step 2: Launch**
 
-Deploy to Vercel free tier. No setup beyond that. Just open it up.
+Deploy to one Compute Engine VM with `deploy/bootstrap.sh`, `deploy/provision.sh`
+and `deploy/release.sh` (see `deploy/README.md`). Then open it up.
 
 **Step 3: Build the archive**
 
@@ -166,9 +202,9 @@ gets better over time and cannot be backfilled.
 
 **Step 4: When you hit a limit, add payment**
 
-If Vercel bandwidth maxes, Firebase MAU exceeds 50k, or your data vendor hits
-free-tier limits, upgrade that service and add a simple payment option (Buy Me A
-Coffee, Stripe Checkout) to cover the cost.
+If traffic outgrows one machine, Firebase MAU exceeds 50k, or your
+data vendor's plan runs out, upgrade that service and add a simple payment
+option (Buy Me A Coffee, Stripe Checkout) to cover the cost.
 
 Until then: nothing.
 
@@ -178,7 +214,7 @@ Most stock terminals need live data licensing (~$120k/year). Meridian doesn't.
 Data 24+ hours old is exempt from exchange licensing and OPRA fees entirely.
 
 This means:
-- Your floor is ~$1,600/year (vendor + cloud + database), not $10,600+
+- Your floor is ~$1,400/year (vendor + cloud + database), not $10,600+
 - Free users scale with zero marginal cost (per-symbol caching)
 - You can stay free forever and survive on a small number of supporters
 - The archive compounds: day 2 you have 1 day of reads, day 365 you have 365
