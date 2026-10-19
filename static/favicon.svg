@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+	<!-- The meridian mark, the accent on the panel colour. A static file cannot
+	     read tokens.css, so the two colours are copied from it. The tile keeps the
+	     mark on dark in a light tab bar too, and the stroke is the Logo's
+	     1.5px floor at 16px. -->
+	<rect width="32" height="32" rx="7" fill="#151513" />
+	<circle cx="16" cy="16" r="10.5" fill="none" stroke="#4fd6e8" stroke-width="3" />
+	<rect x="7" y="14.5" width="18" height="3" fill="#4fd6e8" />
+</svg>
