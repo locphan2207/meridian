@@ -117,7 +117,24 @@ function readSubscription(data: Record<string, unknown> | undefined): StoredSubs
 	return subscription;
 }
 
-function readList(id: string, data: Record<string, unknown> | undefined): ApiList {
+/**
+ * The fields a preferences write sends, given the complete preferences after a
+ * patch.
+ *
+ * The write is a merge, and a merge leaves alone any field it does not mention,
+ * so a pin cleared from the object would stay in the document and come back on
+ * the next read. `prefs` is always complete, which makes an absent optional
+ * field a removal; it is written as `remove` (Firestore's `FieldValue.delete()`).
+ */
+export function prefsWrite<Remove>(
+	prefs: Omit<ApiPrefs, 'updatedAt'>,
+	at: number,
+	remove: Remove
+): Record<string, unknown> {
+	return { ...prefs, defaultSymbol: prefs.defaultSymbol ?? remove, updatedAt: at };
+}
+
+function readList(id: string,data: Record<string, unknown> | undefined): ApiList {
 	const stored = (data ?? {}) as Partial<ApiList> & { order?: number };
 	return {
 		id,
@@ -213,11 +230,12 @@ export function firestoreStore(): AccountStore {
 				// Merged rather than replaced: the caller already applied its patch
 				// onto the current values, and merging means a field this version
 				// does not know about survives a write from this version.
+				const { FieldValue } = await import('firebase-admin/firestore');
 				writes.push(
 					user
 						.collection('prefs')
 						.doc(PREFS_DOC)
-						.set({ ...changes.prefs, updatedAt: at }, { merge: true })
+						.set(prefsWrite(changes.prefs, at, FieldValue.delete()), { merge: true })
 				);
 			}
 			await Promise.all(writes);
