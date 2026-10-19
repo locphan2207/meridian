@@ -92,4 +92,9 @@ write_files:
 
 runcmd:
   - systemctl daemon-reload
-  - systemctl start caddy.service meridian.service meridian-watch.service
+  - systemctl start caddy.service meridian-watch.service
+  # Queued rather than waited on. Before the first release there is no image,
+  # the start fails, and systemd retries it as the unit says. Waiting would
+  # turn that expected failure into cloud-final.service reporting the boot
+  # failed, and on later boots hold cloud-init through the image pull.
+  - systemctl start --no-block meridian.service
