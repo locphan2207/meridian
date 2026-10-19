@@ -8,7 +8,9 @@ same image Cloud Run used to.
 ```bash
 gcloud auth login
 ./deploy/bootstrap.sh                                 # once per project
-DOMAIN=meridian.example.com ./deploy/provision.sh     # once: address, firewall, the VM
+./deploy/provision.sh                                 # once: address, firewall, the VM
+# add the A record it prints, and wait until public DNS answers with that address
+DOMAIN=meridian.example.com ./deploy/provision.sh     # once: Caddy asks for the certificate
 IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh # build, deploy, verify — every release
 ./deploy/warm.sh                                      # keep the cache warm during market hours
 ./deploy/collect.sh                                   # collect Reddit chatter, hourly, around the clock
@@ -380,7 +382,14 @@ Each of these fails quietly rather than loudly.
 - **Point DNS before asking for a certificate in anger.** Caddy retries a failed
   issuance with backoff, and Let's Encrypt rate-limits failed validations, so a
   VM given a domain that does not resolve to it yet will take longer to come
-  good after DNS is fixed than one given the domain afterwards.
+  good after DNS is fixed than one given the domain afterwards. That is why the
+  first `provision.sh` above runs without `DOMAIN`: it reserves the address,
+  you add the A record, and the domain goes on only once a public resolver
+  returns it, for example
+  `curl -s 'https://dns.google/resolve?name=meridian.example.com&type=A'`.
+  A local resolver can still be caching the old answer, so ask a public one.
+  On Cloudflare, set the record to "DNS only": a proxied record answers with
+  Cloudflare's addresses, and the certificate challenge never reaches the VM.
 - **A bad `SITE_URL` deploys cleanly.** The billing layer reads it on the first
   checkout, not at start, so the app comes up healthy and breaks the one page
   that takes money. `release.sh` checks the scheme before writing it.

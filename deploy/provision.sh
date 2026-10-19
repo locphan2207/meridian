@@ -3,7 +3,8 @@
 # Create the VM that serves Meridian, or update its setup in place. Safe to run
 # again — every step checks before it creates.
 #
-#   DOMAIN=meridian.example.com ./deploy/provision.sh   first run
+#   ./deploy/provision.sh                               first run: the address and the VM
+#   DOMAIN=meridian.example.com ./deploy/provision.sh   once DNS returns the address
 #   ./deploy/provision.sh                               re-apply deploy/vm/ changes
 #   ./deploy/provision.sh --restart                     …and reboot so they apply now
 #
@@ -147,6 +148,18 @@ if [ -n "$DOMAIN_NOW" ]; then
 	      ${DOMAIN_NOW}.   A   ${IP}
 
 	    Caddy requests the certificate once that record resolves.
+
+	EOF
+else
+	cat <<-EOF
+	    Add an A record for your domain pointing at ${IP}. Once a public
+	    resolver returns it, give the VM the domain:
+
+	      curl -s 'https://dns.google/resolve?name=your.domain&type=A'
+	      DOMAIN=your.domain $0
+
+	    Waiting for DNS first keeps Caddy's certificate request from failing
+	    and being rate-limited by Let's Encrypt.
 
 	EOF
 fi
