@@ -120,6 +120,13 @@ function translate(code: string, status: number): AccountError {
 			);
 		case 'TOO_MANY_ATTEMPTS_TRY_LATER':
 			return new AccountError(429, 'Too many attempts — wait a moment', 'rate_limited');
+		case 'INVALID_OOB_CODE':
+		case 'EXPIRED_OOB_CODE':
+			return new AccountError(
+				400,
+				'This reset link has expired or was already used — ask for a new one',
+				'reset_link_invalid'
+			);
 		case 'INVALID_EMAIL':
 			return new AccountError(422, 'That does not look like an email address', 'email_invalid', 'email');
 		default:
@@ -232,6 +239,12 @@ export function gcpIdentity(): Identity {
 				if (e instanceof AccountError && e.code === 'bad_credentials') return;
 				throw e;
 			}
+		},
+
+		async confirmPasswordReset(code, password) {
+			// Identity Platform marks the account's tokens invalid as of now, so
+			// existing sessions fail their next `checkRevoked` verification.
+			await rest('resetPassword', { oobCode: code, newPassword: password });
 		},
 
 		async deleteUser(uid) {

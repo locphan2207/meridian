@@ -54,7 +54,7 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              twenty-six endpoints — validate, call one function, respond
+routes/api/              twenty-seven endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie}.ts
       lib/server/{http,cache,respond}.ts
@@ -261,7 +261,10 @@ revision is a failure discovered by a user.
 characters, one of them not a letter. It lives in `domain/account.ts`, the hint's
 green state reads the same function, and Identity Platform's own policy has to be
 configured to match. A server that quietly wanted more would reject a password
-the form had just marked as acceptable.
+the form had just marked as acceptable. That policy can say "ten characters" but
+not "one of them not a letter", so a reset does not use Google's hosted page:
+the mail links to our `/reset`, and `POST /api/auth/reset/confirm` checks the
+whole rule before Identity Platform sees the password.
 
 **Persistence is a write-through, not a rewrite.** `watchlist.symbols` is still
 the render source of truth and `add()` is still `push` — the network write

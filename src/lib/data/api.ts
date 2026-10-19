@@ -1263,6 +1263,7 @@ export const API = {
 	signin: () => '/api/auth/signin',
 	signout: () => '/api/auth/signout',
 	resetPassword: () => '/api/auth/reset',
+	confirmPasswordReset: () => '/api/auth/reset/confirm',
 	me: () => '/api/me',
 	list: (id: string) => `/api/me/lists/${encodeURIComponent(id)}`,
 

@@ -37,6 +37,8 @@ export function memoryIdentity(now: () => number = Date.now): Identity {
 	const sessions = new Map<string, Handle>();
 	/** The one-step token a sign-in hands to `createSession`. */
 	const pending = new Map<string, { uid: string; authAt: number }>();
+	/** Reset codes, one use each, an hour long like Identity Platform's. */
+	const resets = new Map<string, { uid: string; expiresAt: number }>();
 
 	const issueIdToken = (uid: string, authAt: number): string => {
 		const token = randomBytes(24).toString('base64url');
@@ -134,11 +136,33 @@ export function memoryIdentity(now: () => number = Date.now): Identity {
 		async sendPasswordReset(email) {
 			// Resolves either way: whether an address has an account is not
 			// something this endpoint may disclose.
-			if (!byEmail.has(email)) return;
+			const record = byEmail.get(email);
+			if (!record) return;
+			const code = randomBytes(24).toString('base64url');
+			resets.set(code, { uid: record.user.uid, expiresAt: now() + 60 * 60 * 1000 });
 			console.info(
-				`[meridian] password reset requested for ${email}. ` +
+				`[meridian] password reset requested for ${email}: /reset?mode=resetPassword&oobCode=${code} ` +
 					'No mail transport is configured on the in-memory driver — Identity Platform sends this in the real one.'
 			);
+		},
+
+		async confirmPasswordReset(code, password) {
+			const reset = resets.get(code);
+			const record = reset && byUid.get(reset.uid);
+			if (!reset || !record || reset.expiresAt <= now()) {
+				throw new AccountError(
+					400,
+					'This reset link has expired or was already used — ask for a new one',
+					'reset_link_invalid'
+				);
+			}
+			resets.delete(code);
+			record.passwordHash = await hashPassword(password);
+			// A new password ends the old sessions, as Identity Platform's does.
+			record.revokedBefore = now();
+			for (const [cookie, handle] of sessions) {
+				if (handle.uid === reset.uid) sessions.delete(cookie);
+			}
 		},
 
 		async deleteUser(uid) {
