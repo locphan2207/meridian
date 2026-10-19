@@ -277,7 +277,13 @@ watch() {
 		now_app="$(app_state)"
 		if [ "$now_app" != "$last_app" ]; then
 			log 'release, domain or environment changed; restarting the app'
-			"$SYSTEMCTL" restart meridian.service
+			# A start that fails — no image before the first release, or a bad
+			# one — must not end this loop: systemd retries the app on its
+			# own, and exiting here would skip the Caddy restart below. The
+			# watcher's replacement would then record the new domain as
+			# already seen, and Caddy would keep the old one until a reboot.
+			"$SYSTEMCTL" restart meridian.service \
+				|| log 'the app did not start; systemd keeps retrying it'
 			last_app="$now_app"
 		fi
 
