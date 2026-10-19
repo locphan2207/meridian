@@ -20,12 +20,12 @@
  *   take a password. They need the project's browser API key, which is not a
  *   secret — it identifies the project, it does not authorise anything.
  * - The **Admin SDK** mints and verifies session cookies, revokes, and deletes.
- *   It authenticates with the service account the process runs as, which on
- *   Cloud Run is the one `deploy/bootstrap.sh` creates.
+ *   It authenticates with the service account the process runs as, which in
+ *   production is the VM's — the one `deploy/bootstrap.sh` creates.
  *
  * ## The cost of calling from the server
  *
- * Every attempt arrives at Identity Platform from Cloud Run's egress address,
+ * Every attempt arrives at Identity Platform from our server's egress address,
  * so its own per-IP abuse heuristics see one client rather than thousands. The
  * throttle in `throttle.ts` is not belt-and-braces; it is the replacement for a
  * defence this architecture switches off.
@@ -139,8 +139,8 @@ async function admin() {
 		import('firebase-admin/auth')
 	]);
 
-	// On Cloud Run, application-default credentials are the service account the
-	// revision runs as. Locally they are whatever `gcloud auth
+	// On the VM, application-default credentials are its service account, from
+	// the metadata server. Locally they are whatever `gcloud auth
 	// application-default login` left behind.
 	const app = getApps()[0] ?? initializeApp({ credential: applicationDefault(), projectId });
 	return getAuth(app);

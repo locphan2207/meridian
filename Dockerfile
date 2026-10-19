@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# Meridian on Cloud Run.
+# Meridian's server image. Runs on the VM that deploy/provision.sh creates.
 #
 # Three stages, and the split is not tidiness — it is the only way to satisfy
 # two facts that pull in opposite directions. `adapter-node` externalises
@@ -44,8 +44,9 @@ COPY --from=deps  /app/node_modules ./node_modules
 COPY --from=build /app/build        ./build
 COPY package.json ./
 
-# `adapter-node` binds 0.0.0.0 and reads PORT, which Cloud Run injects as 8080.
-# Nothing in the application needed changing to run here.
-EXPOSE 8080
+# `adapter-node` binds 0.0.0.0 and reads PORT, 3000 when unset. On the VM it
+# listens there inside a private Docker network and only Caddy can reach it.
+# Nothing in the application needed changing to run this way.
+EXPOSE 3000
 USER node
 CMD ["node", "build"]

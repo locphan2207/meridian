@@ -44,7 +44,7 @@ info "ok"
 
 if ! gcloud beta billing projects describe "$PROJECT_ID" \
 	--format='value(billingEnabled)' 2>/dev/null | grep -qi true; then
-	warn "Billing does not appear to be enabled. Cloud Run deploys will fail."
+	warn "Billing does not appear to be enabled. Creating the VM will fail."
 	info "gcloud billing projects link ${PROJECT_ID} --billing-account=<ACCOUNT_ID>"
 fi
 
@@ -57,17 +57,18 @@ fi
 # Platform authenticate through the attached service account with no key file.
 #
 # STRIPE_SECRET_KEY is the exception — it can move money, and it is carried as a
-# Cloud Run environment variable like the rest. That is defensible at this size
-# (the variable is readable only by someone who can already `gcloud run services
-# describe`, which is someone who could redeploy the service anyway) and it is
-# the first thing to move once Secret Manager is enabled here. The webhook secret
+# VM metadata key (`env-STRIPE_SECRET_KEY`) like the rest. That is defensible at
+# this size (the value is readable only by someone who can already
+# `gcloud compute instances describe`, which is someone who could redeploy the
+# VM anyway, and by code running on the VM, which is only ours) and it is the
+# first thing to move once Secret Manager is enabled here. The webhook secret
 # belongs with it.
 
 step "Enabling APIs"
 info "this takes a minute the first time"
 
 gcloud services enable \
-	run.googleapis.com \
+	compute.googleapis.com \
 	artifactregistry.googleapis.com \
 	cloudbuild.googleapis.com \
 	cloudscheduler.googleapis.com \
@@ -92,10 +93,11 @@ fi
 
 # ---- 3. Service account ------------------------------------------------------
 #
-# Created empty, and that is the point. Cloud Run's default is the Compute
-# Engine service account, which carries project-wide Editor — it should never
-# run a public service. Creating a dedicated one now means the Firestore and
-# Identity Platform roles land on *this* account in phase 2 instead.
+# A dedicated account, and that is the point. A VM's default is the Compute
+# Engine default service account, which carries project-wide Editor — it should
+# never run a public service. The VM runs as this one instead, with only the
+# roles below. (The name says "run" because the app ran on Cloud Run first;
+# renaming it would mean re-granting everything for no gain.)
 
 step "Service account: ${SA_NAME}"
 
@@ -103,15 +105,22 @@ if gcloud iam service-accounts describe "$SA" >/dev/null 2>&1; then
 	info "already exists"
 else
 	gcloud iam service-accounts create "$SA_NAME" \
-		--display-name="Meridian Cloud Run service"
+		--display-name="Meridian web server"
 	info "created"
 fi
 
 # The complete permission set. `datastore.user` reads and writes documents and
 # cannot administer the database; `firebaseauth.admin` is what mints and
-# verifies session cookies and deletes an account. Neither is project-wide
+# verifies session cookies and deletes an account; `artifactregistry.reader`
+# lets the VM pull the image it runs; the log and metric writers are how the
+# VM's logs and graphs reach Cloud Logging and Monitoring. None is project-wide
 # Editor, which is the whole reason this account exists.
-for ROLE in roles/logging.logWriter roles/datastore.user roles/firebaseauth.admin; do
+for ROLE in \
+	roles/logging.logWriter \
+	roles/monitoring.metricWriter \
+	roles/datastore.user \
+	roles/firebaseauth.admin \
+	roles/artifactregistry.reader; do
 	gcloud projects add-iam-policy-binding "$PROJECT_ID" \
 		--member="serviceAccount:${SA}" \
 		--role="$ROLE" \
@@ -133,7 +142,7 @@ else
 	info "created in ${REGION}"
 fi
 
-# Security rules stay deny-all: only the Admin SDK inside Cloud Run touches this
+# Security rules stay deny-all: only the Admin SDK on our server touches this
 # database, and the Admin SDK bypasses rules by design. Authorisation lives in
 # TypeScript next to the code it protects — see src/lib/server/accounts/.
 
@@ -149,8 +158,8 @@ cat <<-EOF
 	     rule in src/lib/domain/account.ts; a policy that disagrees rejects a
 	     password the form has just marked as acceptable.
 
-	  3. Copy the Web API key from that page and pass it to release.sh:
-	     IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh --promote
+	  3. Copy the Web API key from that page and pass it to the first release:
+	     IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh
 
 	The key is not a secret. It identifies the project and authorises nothing,
 	which is why it is an environment variable rather than a Secret Manager
@@ -169,6 +178,6 @@ cat <<-EOF
     Image     ${IMAGE}
     Runs as   ${SA}
 
-    Next:  ./deploy/release.sh
+    Next:  DOMAIN=your.domain ./deploy/provision.sh
 
 EOF

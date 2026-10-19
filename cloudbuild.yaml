@@ -1,7 +1,9 @@
-# Push to main → checked, built, and deployed as a candidate revision carrying
-# no traffic. Promotion is a separate, deliberate act (`deploy/release.sh
-# --promote`), because the failure modes worth catching here are upstream ones
-# that only appear against real sources.
+# Push to main → checked, tested, built and pushed to Artifact Registry as
+# `meridian-web:<short sha>`. It is not deployed. Putting it on the VM is a
+# separate, deliberate act, because the failure modes worth catching here are
+# upstream ones that only appear against real sources:
+#
+#   ./deploy/release.sh --tag <short sha>
 #
 # `check:api` is absent on purpose. It spends ~110 real upstream requests
 # against four sources with no published rate limit; running it per-build, in
@@ -35,23 +37,7 @@ steps:
     name: gcr.io/cloud-builders/docker
     args: ['push', '${_IMAGE}:${SHORT_SHA}']
 
-  # Deployed, reachable at its own tagged URL, routed nothing. Exercise it
-  # against live upstreams before anyone lands on it.
-  - id: deploy-candidate
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk
-    entrypoint: gcloud
-    args:
-      - run
-      - deploy
-      - '${_SERVICE}'
-      - '--image=${_IMAGE}:${SHORT_SHA}'
-      - '--region=${_REGION}'
-      - '--no-traffic'
-      - '--tag=candidate'
-
 substitutions:
-  _REGION: us-central1
-  _SERVICE: meridian-web
   _IMAGE: us-central1-docker.pkg.dev/${PROJECT_ID}/meridian/meridian-web
 
 options:

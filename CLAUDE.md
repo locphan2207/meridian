@@ -547,7 +547,7 @@ fetch/cache pattern the stores share.
 | Billing: the gate, and what a webhook is allowed to do | `src/lib/server/billing/index.ts` |
 | Why the webhook's HMAC is the whole of its authentication | `src/lib/server/billing/signature.ts` |
 | Design intent, brand, motion, state stances | `design/README.md` |
-| Cloud Run deploy, and why each flag | `deploy/README.md` |
+| Hosting: one Compute Engine VM, and why not Cloud Run | `deploy/README.md` |
 | The three live drivers and what each catches | `scripts/README.md` |
 | Running it, and what it costs | `SETUP.md` |
 

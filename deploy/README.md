@@ -1,22 +1,192 @@
 # `deploy/`
 
-Putting Meridian on Google Cloud Run. **No application code changes** — the
-adapter already produces a Node server that reads `PORT`, which is exactly what
-Cloud Run injects.
+Putting Meridian on one small Compute Engine VM, in the same Google Cloud project
+as Firestore and Identity Platform. **No application code changes** — the
+adapter already produces a Node server that reads `PORT`, and the VM runs the
+same image Cloud Run used to.
 
 ```bash
 gcloud auth login
-./deploy/bootstrap.sh      # once per project
-./deploy/release.sh        # build, deploy, verify
-./deploy/warm.sh           # keep the cache warm during market hours
-./deploy/collect.sh        # collect Reddit chatter, hourly, around the clock
+./deploy/bootstrap.sh                                 # once per project
+DOMAIN=meridian.example.com ./deploy/provision.sh     # once: address, firewall, the VM
+IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh # build, deploy, verify — every release
+./deploy/warm.sh                                      # keep the cache warm during market hours
+./deploy/collect.sh                                   # collect Reddit chatter, hourly, around the clock
 ```
 
 Everything is idempotent. A run that fails halfway can simply be repeated.
 
+## Why Compute Engine
+
+This app ran on Cloud Run first. It moved, and the reasons are worth keeping
+because the question will come up again.
+
+**The server has to be one long-lived process.** `server/cache.ts` holds every
+upstream answer in memory, coalesces identical requests, and refreshes stale
+entries in the background *after* the response has gone. That is what keeps
+Nasdaq and Cboe, neither of which publishes a rate limit, from seeing one
+request per visitor. The hourly collector and the market-hours warmers also need
+a server that is already up when the scheduler calls. Anything that starts a
+fresh process per request, or freezes one between requests, breaks the cache
+silently — which rules out Vercel, Netlify, Lambda, and Cloud Run in its default
+mode.
+
+**Cloud Run can be made into that process, and that is what made it expensive.**
+`--min-instances=1` kept one warm, and `--no-cpu-throttling` stopped the CPU
+freezing after each response, which was the only way the background refresh
+could run. Together they switch Cloud Run to instance-based billing: a full vCPU
+and 1 GiB charged every second of the month, whether anyone is looking or not.
+Pay-per-request is the thing that makes Cloud Run cheap, and it is exactly the
+thing this app has to turn off.
+
+| | Cloud Run, always on | Compute Engine e2-small |
+| --- | --- | --- |
+| Compute | 1 vCPU × 2.63M s × $0.000018 ≈ $47.30 | e2-small, 730 h × $0.01675 ≈ $12.23 |
+| Memory | 1 GiB × 2.63M s × $0.000002 ≈ $5.26 | included (2 GB) |
+| Free tier | − ≈ $5 | none for e2-small |
+| Disk | — | 20 GB standard ≈ $0.80 |
+| External IPv4 | — | in use, $0.005/h ≈ $3.65 |
+| **Per month** | **≈ $47** | **≈ $17** |
+| **Per year** | **≈ $570** | **≈ $200** |
+
+us-central1 on-demand list prices when this was written; the
+[pricing calculator](https://cloud.google.com/products/calculator) is the
+authority. e2-small is a shared-core type billed as half a vCPU plus 2 GB, which
+is why some third-party price lists, pricing it as two whole vCPUs, show about
+three times as much. Egress to the internet is billed the same either way. About **$370 a year** saved, on a product that earns nothing yet —
+the largest line in `MONETIZATION.md`'s floor that was ours to change.
+
+**Nothing else about the project changes.** The VM runs as the same
+`meridian-run` service account, so Firestore, Identity Platform and the image
+registry are reached with no key file, exactly as before. Same image, same
+region, same database.
+
+### What it costs us
+
+Each of these is a trade, made knowingly:
+
+- **One machine.** A VM failure or a zone outage takes the site down until the
+  machine comes back; Google live-migrates it for host maintenance, so that is
+  rare rather than routine. Cloud Run could have replaced a dead instance on its
+  own. The cache was per-process there too, so extra instances never shared it
+  — they multiplied upstream load, which is why `--max-instances` was 4.
+- **A release drops a few seconds.** The app restarts in place and Caddy answers
+  `502` until it is back up. Cloud Run swapped revisions with no gap.
+- **No candidate to look at first.** Cloud Run could deploy a revision with no
+  traffic and give it a URL; here the release is the live site. Rolling back is
+  `--tag <previous>`, and the last two images stay on the machine, so it is a
+  restart rather than a download.
+- **HTTPS is ours.** Caddy gets and renews a Let's Encrypt certificate on its
+  own, but it needs a domain pointing at the VM. Cloud Run gave a `*.run.app`
+  URL for free. The site needs a domain regardless: the session cookie is
+  `__Host-`, which is HTTPS-only.
+- **OS updates need a reboot.** Container-Optimized OS downloads them by itself
+  and applies them when the machine restarts. `./deploy/provision.sh --restart`
+  once a month or so, at a quiet hour.
+
+### When to go back
+
+If Meridian needs more than one machine. But more machines mean more upstream
+reads, since each process keeps its own cache, so the honest next step at that
+point is a shared cache (Memorystore) — and with one, Cloud Run's autoscaling
+becomes worth paying for again. The Cloud Run scripts are in git history at
+commit `0ccee10` (`git show 0ccee10:deploy/release.sh`).
+
+### Why not the free e2-micro
+
+One e2-micro is free in this region, which would leave only the address — about
+$4 a month. But its 1 GB has to hold the OS, Docker, Caddy and the Node process,
+and Cloud Run's 512 MiB default was already too small for the cache (a parsed
+~5,800-name universe among up to 2,000 entries). Worth trying with your eyes
+open, not as the default:
+
+```bash
+source deploy/config.sh
+gcloud compute instances stop "$VM" --zone="$ZONE"
+gcloud compute instances set-machine-type "$VM" --zone="$ZONE" --machine-type=e2-micro
+gcloud compute instances start "$VM" --zone="$ZONE"
+```
+
+Then watch the VM's memory in Cloud Monitoring for a trading week, and put it
+back the same way if it swaps. Set `MACHINE_TYPE` in `config.sh` to match, so
+a recreated VM gets the same size.
+
+## How the machine works
+
+```
+visitor ──HTTPS──▶ static IP ──▶ meridian-web  (e2-small, Container-Optimized OS)
+                                   ├─ caddy           :80, :443  Let's Encrypt for $DOMAIN
+                                   │    └──▶ meridian:3000       Docker network only
+                                   ├─ meridian        the app image, from Artifact Registry
+                                   └─ meridian-watch  waits on the metadata server
+Cloud Scheduler ──HTTPS──▶ the same site    (two warmers, one collector)
+```
+
+`provision.sh` hands the VM `vm/cloud-init.yaml`, which installs
+`vm/meridian-vm.sh` and three systemd units that call it. Container-Optimized OS
+re-applies that document on every boot, so the machine's setup is always
+exactly what the last `provision.sh` sent.
+
+### A release is a metadata write
+
+1. `release.sh` builds the image with Cloud Build and pushes it.
+2. It writes `meridian-image`, a fresh `meridian-release` id and any changed
+   environment variables into the VM's metadata, in one call.
+3. `meridian-watch` is holding a `wait_for_change` request open on the metadata
+   server. It wakes, sees that something the app starts from has changed, and
+   restarts `meridian.service`.
+4. That unit writes the env file, pulls the image, starts it, and — once the new
+   process answers on its own port — reports the release id as the guest
+   attribute `meridian/release`.
+5. `release.sh` waits for that id, then checks the public URL reaches *this*
+   VM and runs the checks.
+
+No SSH is involved and nothing needs a key. The id in step 4 is the point: until
+it appears, whatever answers the site is the old release, so a `200` alone
+proves nothing.
+
+### Environment variables
+
+Each one is its own metadata key, `env-NAME`, so changing one never touches the
+others. `release.sh` writes the ones you export, and only if they differ from
+what the VM has; anything you leave unset carries over. Export one empty to
+remove it.
+
+```bash
+STRIPE_PRICE_PRO=price_... ./deploy/release.sh
+PUBLIC_TRADINGVIEW_CHART= ./deploy/release.sh      # removes it
+```
+
+The VM adds the fixed ones itself: `NODE_ENV`, `PORT`, `PROTOCOL_HEADER`,
+`ADDRESS_HEADER`, `BODY_SIZE_LIMIT`, `GOOGLE_CLOUD_PROJECT`, and `SITE_URL` —
+`https://` plus the domain, unless an `env-SITE_URL` key says otherwise. That
+one is derived rather than stored, so changing the domain cannot leave Stripe
+sending customers back to the old one.
+
+Metadata is readable by anyone with `compute.instances.get` on the project and
+by processes on the VM — the same exposure Cloud Run's plain environment
+variables had. `bootstrap.sh` explains why that is defensible for the Stripe key
+for now, and what to move to Secret Manager first.
+
+### Why each piece
+
+| Piece | Why |
+| --- | --- |
+| Container-Optimized OS | Docker preinstalled, a read-only root, and updates that download themselves. Nothing to `apt-get` and nothing to drift. |
+| e2-small | 2 GB for the cache with room for Caddy and the OS. Two shared vCPUs is plenty: the work is waiting on upstreams. |
+| Caddy | HTTPS with automatic issuance and renewal, the HTTP→HTTPS redirect, HTTP/3 and compression, in four lines of config. |
+| App port unpublished | Only Caddy reaches `meridian:3000`, over the Docker network. Nothing reaches Node directly. |
+| `PROTOCOL_HEADER` | TLS terminates at Caddy, so the container sees plain HTTP. Without this `adapter-node` believes the origin is `http://` and every `Secure` cookie fails. |
+| `ADDRESS_HEADER` | Without it `event.getClientAddress()` returns Caddy rather than the visitor, and the sign-in throttle buckets the whole internet into one key. |
+| Static address | The DNS record survives the VM being recreated. |
+| `meridian-run` service account | The roles decide what the VM can do. `--scopes=cloud-platform` is only the ceiling. |
+| Shielded VM | Secure boot, vTPM and integrity monitoring. Free. |
+| Guest attributes | The VM's one way to answer back, with no extra role. |
+| `meridian-watch` | Restarts on the image, the domain and `env-*` keys — not on SSH keys or anything else `gcloud` writes to metadata. |
+
 ## What you have to do yourself
 
-Three things. Two need a human with a payment method:
+Four things. Two need a human with a payment method:
 
 ```bash
 gcloud projects create meridian-prod --name="Meridian"
@@ -28,28 +198,30 @@ The third is Identity Platform's Email/Password provider and its Web API key,
 which cannot be created from `gcloud`. `bootstrap.sh` prints the console link
 and the password policy to set — minimum length 10 with a non-alphabetic
 character, matching what the sign-up form promises and what
-`src/lib/domain/account.ts` enforces. Then:
+`src/lib/domain/account.ts` enforces. The first release needs it:
 
 ```bash
-IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh --promote
+IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh
 ```
 
 `release.sh` refuses to deploy without it, because the accounts layer will not
-run in production on its in-memory driver — a revision that accepted sign-ups
+run in production on its in-memory driver — a release that accepted sign-ups
 and lost them at the next deploy is a failure discovered by a user, and failing
-here is the cheaper place to notice.
+here is the cheaper place to notice. After that the VM keeps it.
 
-The key is not a secret: it identifies the project and authorises nothing, which
-is why it is an environment variable rather than a Secret Manager entry.
+The key is not a secret: it identifies the project and authorises nothing.
 Firestore and session cookies authenticate through the service account, with no
 key file anywhere.
+
+The fourth is DNS. `provision.sh` prints the address; add an A record for your
+domain pointing at it. Caddy asks for the certificate once that resolves, and
+`release.sh` will not verify a site that DNS sends somewhere else.
 
 `bootstrap.sh` also creates the Firestore database **in `$REGION`, permanently** —
 that location cannot be changed later without exporting, deleting and
 reimporting.
 
-`bootstrap.sh` checks for both and prints these if either is missing. Change the
-project name in `config.sh`, or pass it per-invocation:
+Change the project name in `config.sh`, or pass it per-invocation:
 
 ```bash
 PROJECT_ID=meridian-staging ./deploy/release.sh
@@ -59,15 +231,58 @@ PROJECT_ID=meridian-staging ./deploy/release.sh
 
 | File | Holds |
 | --- | --- |
-| `config.sh` | Project, region, and the derived names. Sourced by the rest; not run directly. |
-| `bootstrap.sh` | APIs, image registry, service account. Once per project. |
+| `config.sh` | Project, region, the VM's names, and the metadata helpers. Sourced by the rest; not run directly. |
+| `bootstrap.sh` | APIs, image registry, service account, Firestore. Once per project. |
+| `provision.sh` | The static address, the firewall rule and the VM. Re-run to apply changes to `vm/`. |
+| `vm/cloud-init.yaml` | The machine's setup: three systemd units. |
+| `vm/meridian-vm.sh` | What those units run, on the VM: the env file, Caddy, the watcher. |
 | `build.yaml` | One Cloud Build step. Separate from the root `cloudbuild.yaml` because `gcloud builds submit --tag` cannot pass `--build-arg`. |
-| `release.sh` | Build the current commit, deploy it, verify it. |
+| `release.sh` | Build the current commit, deploy it, verify it. `--tag` deploys one already built; `--verify` only checks. |
 | `warm.sh` | Two scheduler jobs against `/api/overview` and `/api/universe`. |
 | `collect.sh` | The hourly chatter collection, and the token it authenticates with. |
+| `import-cloud-run.sh` | One-time: copies a Cloud Run service's environment onto the VM. |
 
 The root `Dockerfile`, `.dockerignore` and `cloudbuild.yaml` are the other half:
 the image, what stays out of it, and the push-to-main pipeline.
+
+**The pipeline builds; it does not deploy.** `cloudbuild.yaml` checks, tests,
+builds and pushes `:<short sha>`, and stops. On Cloud Run it also deployed a
+no-traffic candidate, which was safe because nobody saw it. With one machine
+there is no candidate — a deploy from CI would be a deploy to production that
+nobody was watching. So releasing stays a deliberate act:
+
+```bash
+./deploy/release.sh --tag <short sha>
+```
+
+## Rolling back
+
+```bash
+gcloud artifacts docker tags list us-central1-docker.pkg.dev/meridian-prod/meridian/meridian-web
+./deploy/release.sh --tag <tag>
+```
+
+Every release prints the command that undoes it. The previous two images are
+still on the machine, so going back one or two is a restart, not a download.
+
+Worth rehearsing once while nothing is wrong. Most of this product's failure
+modes originate outside it, so being able to go back to yesterday's image and
+watch it fail *identically* is how you establish that an upstream broke and you
+didn't.
+
+## Turning on billing
+
+```bash
+STRIPE_SECRET_KEY=sk_live_... STRIPE_WEBHOOK_SECRET=whsec_... \
+STRIPE_PRICE_PRO=price_... ./deploy/release.sh
+```
+
+All three or none: `release.sh` refuses a partial set, because the billing layer
+will not start with one. The webhook endpoint to register in the Stripe
+dashboard is `https://<your domain>/api/billing/webhook`, subscribed to
+`customer.subscription.created`, `.updated` and `.deleted`. Its signing secret is
+what `STRIPE_WEBHOOK_SECRET` holds, and it is the whole of that endpoint's
+authentication.
 
 ## The collection, and why it is not a warmer
 
@@ -83,11 +298,11 @@ because that is when prices move. Reddit does not keep market hours —
 r/wallstreetbets is loudest after the close and through the weekend — so
 collecting only during the session would miss the part worth having.
 
-**It authenticates.** The service is `--allow-unauthenticated` because it serves
-a public terminal, so Cloud Run is not checking callers and the route has to.
-A shared secret in a header, compared in constant time, is the proportionate
-control for an endpoint whose worst case is a stranger making us re-fetch two
-public JSON feeds; the full reasoning, including why not OIDC validation, is in
+**It authenticates.** The site serves a public terminal, so nothing in front of
+it is checking callers and the route has to. A shared secret in a header,
+compared in constant time, is the proportionate control for an endpoint whose
+worst case is a stranger making us re-fetch two public JSON feeds; the full
+reasoning, including why not OIDC validation, is in
 `src/lib/server/history/config.ts`. Unset in production, the route refuses — a
 forgotten variable fails shut.
 
@@ -99,67 +314,26 @@ retrying a request whose response was lost changes nothing, which is what makes
 Cloud Scheduler's first three jobs are free. The warmers use two; this is the
 third.
 
-## Why each deploy flag
+## Moving a Cloud Run deployment
 
-`release.sh` passes eleven flags. Two of them are the entire reason this phase
-exists.
-
-| Flag | Why |
-| --- | --- |
-| `--no-cpu-throttling` | **The critical one.** Cloud Run throttles CPU to near zero between requests by default. `cache.ts`'s stale-while-revalidate path fires `void run(key, load)` and returns immediately — under throttling that refresh freezes *after the response is sent*, and the cache degrades into a stale-value dispenser. Silently: no error, no log line. |
-| `--min-instances=1` | Keeps one warm process, so the cache survives idle. Without it the first visitor after a quiet spell pays the full universe fetch. |
-| `--max-instances=4` | The cache is per-process, so instance count is a direct multiplier on requests to Cboe, Nasdaq, CNN and Stocktwits — none of which publish a rate limit. This bounds the multiplier. |
-| `--concurrency=80` | One instance serves many tabs, which is what keeps instance count, and therefore upstream load, low. |
-| `--memory=1Gi` | The cache holds up to 2000 entries and one of them is a parsed ~5,800-name universe. The 512 MiB default is too tight. |
-| `PROTOCOL_HEADER` | TLS terminates at Google's edge, so the container sees plain HTTP. Without this `adapter-node` believes the origin is `http://` — harmless today, and the reason `Secure` cookies would mysteriously fail the moment auth lands. |
-| `ADDRESS_HEADER` | Without it `event.getClientAddress()` returns Google's proxy rather than the visitor, and any rate limit built on it buckets the whole internet into one key. |
-
-## The one experiment worth running
-
-The claim behind `--no-cpu-throttling` is testable, and it should be tested,
-because that flag is the largest line on the monthly bill. Deploy a throttled
-probe, send it no traffic, and read the staleness straight off the payload —
-every shape in `data/api.ts` carries an `at` timestamp, so this needs no
-instrumentation:
+For a project that was deployed before the move. A fresh one skips this.
 
 ```bash
-source deploy/config.sh
-
-gcloud run deploy meridian-probe \
-  --image="${IMAGE}:$(git rev-parse --short HEAD)" \
-  --region="$REGION" --service-account="$SA" \
-  --allow-unauthenticated --min-instances=1 --max-instances=1 \
-  --cpu-throttling
-
-P=$(gcloud run services describe meridian-probe --region="$REGION" --format='value(status.url)')
-
-# /api/universe caches for 60s. Prime it, go quiet, then ask how old the
-# answer actually is.
-curl -s "$P/api/universe" >/dev/null
-sleep 180
-curl -s "$P/api/universe" | jq '(now*1000 - .at)/1000 | floor'
-
-gcloud run services delete meridian-probe --region="$REGION" --quiet
+./deploy/bootstrap.sh                              # enables Compute, grants the new role
+DOMAIN=meridian.example.com ./deploy/provision.sh
+./deploy/import-cloud-run.sh                       # copies its environment onto the VM
+./deploy/release.sh                                # deploys; stops at the DNS check
+# point the domain's A record at the VM
+./deploy/release.sh --verify
+./deploy/warm.sh && ./deploy/collect.sh            # repoints the scheduler jobs
+./deploy/import-cloud-run.sh --delete
 ```
 
-Compare against `./deploy/release.sh --verify`, which prints the same figure for
-the real service. If the probe is not meaningfully staler, the flag is not
-buying anything and should come off.
-
-## Rolling back
-
-Revisions are immutable and they stay, so this is always available:
-
-```bash
-gcloud run revisions list --service=meridian-web --region=us-central1
-gcloud run services update-traffic meridian-web \
-  --region=us-central1 --to-revisions=meridian-web-00003-abc=100
-```
-
-Worth rehearsing once while nothing is wrong. Most of this product's failure
-modes originate outside it, so being able to route back to yesterday's revision
-and watch it fail *identically* is how you establish that an upstream broke and
-you didn't.
+The import copies the ingest token, so the scheduler keeps working throughout.
+In Stripe, edit the existing webhook endpoint's URL rather than adding a new
+endpoint: an edited endpoint keeps its signing secret, a new one needs
+`STRIPE_WEBHOOK_SECRET` set again. Cloud Run keeps serving until DNS moves, so
+the switch costs no more than the time Caddy takes to get its certificate.
 
 ## Traps
 
@@ -175,36 +349,18 @@ Each of these fails quietly rather than loudly.
   concurrent builds turn that into a rate limit you inflicted on yourself. It
   belongs in a nightly job.
 - **The region is close to permanent.** Firestore's location cannot be changed
-  after the database is created in the next phase.
-- **A release run without `INGEST_TOKEN` blanks it.** `release.sh` deploys with
-  `--set-env-vars`, which replaces the whole environment, so the token
-  `collect.sh` minted has to be carried forward. The script reads it back off
-  the running service and warns when it could not — but the belt-and-braces fix
-  is to export it, and re-running `./deploy/collect.sh` repairs both sides
-  either way:
-
-  ```bash
-  export INGEST_TOKEN=$(./deploy/collect.sh --print-token)
-  ```
-
-  The symptom of getting this wrong is quiet in exactly the way this section is
-  about: the site keeps working, the panel keeps rendering, and the chatter
-  series simply stops growing while every scheduled run answers 401.
-- **The Stripe variables have the same problem and a worse consequence.**
-  `--set-env-vars` would drop `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
-  `STRIPE_PRICE_PRO` and `SITE_URL` too, and the billing layer's default with
-  nothing configured is to sell nothing and **gate nothing** — so the revision
-  comes up healthy and hands every paid feature to everybody while subscribers
-  are still being charged. `release.sh` reads all four back off the running
-  service, and refuses to deploy a partial set rather than shipping a revision
-  that will not boot. Export them to change them:
-
-  ```bash
-  export STRIPE_SECRET_KEY=sk_live_... STRIPE_WEBHOOK_SECRET=whsec_...
-  export STRIPE_PRICE_PRO=price_... SITE_URL=https://your-domain
-  ```
-
-  The webhook endpoint to register in the Stripe dashboard is
-  `<service-url>/api/billing/webhook`, subscribed to `customer.subscription.created`,
-  `.updated` and `.deleted`. Its signing secret is what `STRIPE_WEBHOOK_SECRET`
-  holds, and it is the whole of that endpoint's authentication.
+  after the database is created.
+- **Changes to `vm/` apply at the next boot.** `provision.sh` sends the new setup
+  but does not reboot unless you pass `--restart` — about a minute of downtime.
+  Releases, environment variables and the domain apply immediately; only the
+  machine's own setup waits.
+- **Point DNS before asking for a certificate in anger.** Caddy retries a failed
+  issuance with backoff, and Let's Encrypt rate-limits failed validations, so a
+  VM given a domain that does not resolve to it yet will take longer to come
+  good after DNS is fixed than one given the domain afterwards.
+- **A bad `SITE_URL` deploys cleanly.** The billing layer reads it on the first
+  checkout, not at start, so the app comes up healthy and breaks the one page
+  that takes money. `release.sh` checks the scheme before writing it.
+- **The default network allows SSH from anywhere.** `provision.sh` opens 80 and
+  443 only, but a project's `default` network ships with `default-allow-ssh`.
+  Nothing in `deploy/` uses SSH; deleting that rule closes port 22 entirely.
