@@ -109,23 +109,33 @@ verify() {
 			| jq -r '"    /api/chain/AAPL      \(.expiry) · \(.rows|length) rows · maxPain \(.maxPain)"' \
 			|| warn "chain did not parse"
 
-		# Cache freshness, read straight off the payload. Every shape in
-		# data/api.ts carries `at`, so staleness is observable from outside the
-		# process with no instrumentation at all.
+		# The screener's population, a bare array of rows — UNIVERSE_SIZE of
+		# them unless the upstream answered short.
 		curl -sS "$url/api/universe" \
-			| jq -r '"    /api/universe        answer is \((now*1000 - .at)/1000|floor)s old"' \
+			| jq -r '"    /api/universe        \(length) rows"' \
 			|| warn "universe did not parse"
+
+		# Cache freshness, read straight off the payload. The overview carries
+		# `at`, so staleness is observable from outside the process with no
+		# instrumentation at all. (The universe is an array and carries none.)
+		curl -sS "$url/api/overview" \
+			| jq -r '"    /api/overview        answer is \((now*1000 - .at)/1000|floor)s old"' \
+			|| warn "overview did not parse"
 	else
 		warn "jq not installed — skipping payload checks"
 		info "brew install jq  /  apt install jq"
 	fi
 
+	# Container-Optimized OS ships the journal as structured entries, so the
+	# text is in jsonPayload.MESSAGE and never in textPayload. The journal has
+	# the app, Caddy and the VM script, since each unit runs its container in
+	# the foreground; cos_containers repeats the first two under `message`.
 	step "Recent errors"
 	local id
 	id="$(gcloud compute instances describe "$VM" --zone="$ZONE" --format='value(id)')"
 	gcloud logging read \
-		"resource.type=\"gce_instance\" AND resource.labels.instance_id=\"${id}\" AND (textPayload:\"error\" OR textPayload:\"unhandled\" OR textPayload:\"throw\")" \
-		--freshness=15m --limit=20 --format='value(textPayload)' 2>/dev/null \
+		"resource.type=\"gce_instance\" AND resource.labels.instance_id=\"${id}\" AND (jsonPayload.MESSAGE:\"error\" OR jsonPayload.MESSAGE:\"unhandled\" OR jsonPayload.MESSAGE:\"throw\")" \
+		--freshness=15m --limit=20 --format='value(jsonPayload.MESSAGE)' 2>/dev/null \
 		| grep . || info "none"
 }
 

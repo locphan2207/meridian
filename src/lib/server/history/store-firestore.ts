@@ -16,7 +16,8 @@
  * measurement behind that: 801 tickers are 107 KiB as the upstream sends them
  * and 9.7 KiB packed, against Firestore's 1 MiB per-document ceiling, so the
  * whole tape's chatter fits in one write with two orders of magnitude to spare.
- * `packSnapshot` in `domain/social.ts` does the packing and is tested there.
+ * `packSnapshot` and `packPoints` in `domain/social.ts` do the packing and are
+ * tested there, including against the one shape Firestore refuses.
  *
  * The per-name series is the other half of the same budget. Answering "show me
  * NVDA's fortnight" out of snapshots alone would mean reading 336 documents per
@@ -44,10 +45,11 @@ import {
 	appendPoint,
 	hourBucket,
 	hourKey,
+	packPoints,
 	packSnapshot,
 	SERIES_HOURS,
+	unpackPoints,
 	unpackSnapshot,
-	type SocialPoint,
 	type SocialSnapshot
 } from '$lib/domain/social';
 import { historyConfig } from './config';
@@ -91,11 +93,11 @@ export function firestoreHistory(): SocialHistory {
 
 		async latest() {
 			const store = await db();
-			const snap = await store
-				.collection(SNAPSHOTS)
-				.orderBy(await byId(), 'desc')
-				.limit(1)
-				.get();
+			// By `at`, not by id. The two order identically, but Firestore indexes
+			// every plain field both ways on its own, while a descending order on
+			// the document id needs a composite index created by hand — and
+			// without one this query fails and every read falls back to live.
+			const snap = await store.collection(SNAPSHOTS).orderBy('at', 'desc').limit(1).get();
 
 			const doc = snap.docs[0];
 			// Read through the domain's defensive unpacker rather than casting: a
@@ -116,7 +118,7 @@ export function firestoreHistory(): SocialHistory {
 			const store = await db();
 			const doc = await store.collection(SERIES).doc(key).get();
 
-			return { symbol: key, points: readPoints(doc.data()) };
+			return { symbol: key, points: unpackPoints(doc.data()?.points) };
 		},
 
 		async putPoints(at, rows) {
@@ -133,14 +135,14 @@ export function firestoreHistory(): SocialHistory {
 
 			rows.forEach((row, i) => {
 				const points = appendPoint(
-					readPoints(existing[i].data()),
+					unpackPoints(existing[i].data()?.points),
 					{ ...row.point, at: bucket },
 					SERIES_HOURS
 				);
 				batch.set(refs[i], {
 					symbol: row.symbol.toUpperCase(),
 					updatedAt: bucket,
-					points: points.map(packPoint)
+					points: packPoints(points)
 				});
 			});
 
@@ -165,48 +167,4 @@ export function firestoreHistory(): SocialHistory {
 			return stale.size;
 		}
 	};
-}
-
-/* ---- Point encoding -----------------------------------------------------
- *
- * The same positional packing the snapshot uses, for the same reason: a
- * fortnight of hourly points is 336 entries, and `[at, mentions, upvotes]`
- * rather than three repeated keys keeps a series document small enough that
- * reading one is genuinely one cheap read.
- * --------------------------------------------------------------------- */
-
-type PackedPoint = [number, number, number] | [number, number, number, number];
-
-const packPoint = (p: SocialPoint): PackedPoint =>
-	p.score === undefined
-		? [p.at, p.mentions, p.upvotes]
-		: [p.at, p.mentions, p.upvotes, p.score];
-
-/** Defensive, and drops what it cannot read rather than coercing it. */
-function readPoints(data: unknown): SocialPoint[] {
-	if (!data || typeof data !== 'object') return [];
-
-	const rows = (data as { points?: unknown }).points;
-	if (!Array.isArray(rows)) return [];
-
-	const out: SocialPoint[] = [];
-	for (const row of rows) {
-		if (!Array.isArray(row) || row.length < 3) continue;
-
-		const [at, mentions, upvotes, score] = row as unknown[];
-		if (typeof at !== 'number' || !Number.isFinite(at)) continue;
-		if (typeof mentions !== 'number' || !Number.isFinite(mentions)) continue;
-		if (typeof upvotes !== 'number' || !Number.isFinite(upvotes)) continue;
-
-		out.push({
-			at,
-			mentions,
-			upvotes,
-			// Tests the type, not truthiness: a score of exactly 0 is a reading.
-			...(typeof score === 'number' && Number.isFinite(score) ? { score } : {})
-		});
-	}
-
-	out.sort((a, b) => a.at - b.at);
-	return out;
 }
