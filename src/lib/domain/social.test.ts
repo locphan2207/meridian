@@ -8,9 +8,11 @@ import {
 	mentionDelta,
 	mergeSocial,
 	missingHours,
+	packPoints,
 	packSnapshot,
 	rowFor,
 	trackable,
+	unpackPoints,
 	unpackSnapshot,
 	type SocialPoint,
 	type SocialRow
@@ -211,7 +213,7 @@ describe('packing', () => {
 	it('drops a malformed row rather than coercing it', () => {
 		const back = unpackSnapshot({
 			at: at(14),
-			rows: [['OK', 3, 4], ['BAD'], [42, 1, 2], ['NAN', Number.NaN, 2]]
+			rows: ['OK 3 4', 'BAD', 'SHORT 3', 'NAN NaN 2', 'EMPTY  2', ['OLD', 3, 4], 42]
 		});
 
 		expect(back?.rows.map((r) => r.symbol)).toEqual(['OK']);
@@ -221,7 +223,58 @@ describe('packing', () => {
 		expect(unpackSnapshot({ rows: [] })).toBeNull();
 		expect(unpackSnapshot(null)).toBeNull();
 	});
+
+	it('is a document Firestore will store', () => {
+		// "Nested arrays are not allowed". The memory driver accepts anything,
+		// so this is the only check that runs before a real database does.
+		expect(nestsArrays(packSnapshot(snapshot))).toBe(false);
+	});
 });
+
+describe('point packing', () => {
+	const points: SocialPoint[] = [
+		{ at: at(9), mentions: 4, upvotes: 12 },
+		{ at: at(10), mentions: 7, upvotes: 30, score: 0.25 },
+		{ at: at(11), mentions: 2, upvotes: 1, score: 0 }
+	];
+
+	it('round-trips a series, untoned points untoned and a zero score kept', () => {
+		expect(unpackPoints(packPoints(points))).toEqual(points);
+	});
+
+	it('returns points in time order whatever order they were stored in', () => {
+		const back = unpackPoints([...packPoints(points)].reverse());
+
+		expect(back.map((p) => p.at)).toEqual(points.map((p) => p.at));
+	});
+
+	it('drops a malformed point rather than coercing it', () => {
+		const back = unpackPoints([
+			`${at(9)} 4 12`,
+			`${at(10)} 4`,
+			'x 1 2',
+			`${at(11)} NaN 2`,
+			[at(12), 1, 2]
+		]);
+
+		expect(back).toEqual([{ at: at(9), mentions: 4, upvotes: 12 }]);
+	});
+
+	it('reads a missing field as no points', () => {
+		expect(unpackPoints(undefined)).toEqual([]);
+	});
+
+	it('is a document Firestore will store', () => {
+		expect(nestsArrays({ symbol: 'NVDA', points: packPoints(points) })).toBe(false);
+	});
+});
+
+/** True when an array directly contains an array, the one shape Firestore refuses. */
+function nestsArrays(value: unknown): boolean {
+	if (Array.isArray(value)) return value.some((v) => Array.isArray(v) || nestsArrays(v));
+	if (value && typeof value === 'object') return Object.values(value).some(nestsArrays);
+	return false;
+}
 
 describe('trackable', () => {
 	it('keeps only names at or above the floor', () => {
