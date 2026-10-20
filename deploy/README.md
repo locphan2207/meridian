@@ -322,6 +322,49 @@ modes originate outside it, so being able to go back to yesterday's image and
 watch it fail *identically* is how you establish that an upstream broke and you
 didn't.
 
+## The release agent
+
+Main ships itself, within the hour. A scheduled Claude Code session runs
+`./deploy/release-agent.sh` every hour; when the VM is not running main's head
+it checks that commit on a clean checkout (`npm run check`, `npm run test`),
+runs `release.sh`, and reports. If a release fails after reaching the VM, the
+agent puts the previous image back with `--tag` and says so. Exit codes are in
+the script's header.
+
+**It ships code, never settings.** Every variable `release.sh` would write is
+cleared before it runs, so the VM keeps exactly the environment it had. Change a
+setting by running `release.sh` yourself, as above.
+
+**It runs as `meridian-release`, an account that can only release.** A custom
+role (`meridianRelease`) lets it read the VM, write its metadata and read its
+guest attributes, and list the project's buckets, which `gcloud builds submit`
+does to confirm its upload bucket belongs to the project. Beside that: Cloud
+Build Editor and Service Usage Consumer on the project, Storage Admin on the
+`<project>_cloudbuild` bucket alone, Artifact Registry Reader on the image
+repository, Logs Viewer for the release's error check, and Service Account User
+on the two accounts it starts things as — `meridian-run` for the VM and the
+Compute Engine default account for the build. Reading the VM means it can read
+the VM's metadata, which holds the app's settings, so treat its key as a secret
+of that rank.
+
+```bash
+gcloud iam service-accounts keys create release-key.json \
+  --iam-account=meridian-release@$PROJECT_ID.iam.gserviceaccount.com
+```
+
+The key goes into the Claude Code environment as `MERIDIAN_RELEASE_KEY`, the
+file's contents exactly as written, and the file is deleted. Revoke it with
+`gcloud iam service-accounts keys delete`, which stops the agent at its next
+run with exit code 2.
+
+`.claude/settings.json` allows the two commands the agent runs, and only those,
+without a permission prompt, because a session nobody is watching cannot answer
+one. Run it by hand to see what it would do:
+
+```bash
+PROJECT_ID=meridian-prod ./deploy/release-agent.sh --check
+```
+
 ## Turning on billing
 
 ```bash
