@@ -160,7 +160,14 @@ remove it.
 ```bash
 STRIPE_PRICE_PRO=price_... ./deploy/release.sh
 PUBLIC_TRADINGVIEW_CHART= ./deploy/release.sh      # removes it
+CF_BEACON_TOKEN=<32 hex> ./deploy/release.sh        # Cloudflare Web Analytics
 ```
+
+`CF_BEACON_TOKEN` is the `token` from the **JS snippet** of the site in
+Cloudflare Web Analytics. Not "automatic setup": that injects the beacon at
+Cloudflare's edge, and the record here is DNS-only (see below), so no request
+ever passes the edge and the dashboard stays at zero. `release.sh` refuses a
+value that is not 32 hex characters.
 
 The VM adds the fixed ones itself: `NODE_ENV`, `PORT`, `PROTOCOL_HEADER`,
 `ADDRESS_HEADER`, `BODY_SIZE_LIMIT`, `GOOGLE_CLOUD_PROJECT`, and `SITE_URL` —

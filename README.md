@@ -160,6 +160,13 @@ mark that can never be set still makes a claim by existing.
 
 ## Known gaps, all deliberate
 
+- **One third-party script, and only where it is set.** With `CF_BEACON_TOKEN`
+  on the server, the page shell loads Cloudflare Web Analytics' beacon: no
+  cookie, page views and Web Vitals only. Without it — any clone, any dev
+  server — the page loads nothing from anyone else. The token is read at
+  runtime rather than committed so a clone's localhost traffic never lands in
+  the live site's numbers. See `src/lib/server/beacon.ts`.
+
 - **Social buzz is hours, not days.** The design draws fourteen bars of daily
   chatter. Stocktwits pages thirty messages at a time, so an actively discussed
   name burns through that in a few hours and a fortnight of history would cost

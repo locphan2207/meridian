@@ -11,6 +11,7 @@ current the prices are, and what to check when something looks wrong.
 | **CNN** — Fear & Greed | no | no | free | no setup |
 | **Stocktwits** — retail positioning | no | no | free | no setup |
 | **TradingView** — the old chart widget, behind `PUBLIC_TRADINGVIEW_CHART` | no | no | free embed | **optional** |
+| **Cloudflare Web Analytics** — page views, behind `CF_BEACON_TOKEN` | yes | site token | free | **optional**, production only |
 | **Stripe** — Meridian Pro subscriptions | yes | yes | per charge | **optional** |
 
 Without Stripe keys the paid tier is off and **nothing is gated** — every feature
@@ -90,6 +91,7 @@ tooltip and search's footer both show it.
 | Prices move only every 20 seconds, chip says `DELAYED PX` | That is the feed's cadence | Expected — it polls. |
 | Chart says "No price history" | The bars endpoint answered with none for this listing | Expected for a brand-new listing; otherwise check `/api/bars/SYMBOL`. |
 | Chart pane is blank with `PUBLIC_TRADINGVIEW_CHART=on` | `s3.tradingview.com` is blocked | Ad-blockers and strict CSPs do this. Check the console for a blocked resource. |
+| Cloudflare Web Analytics shows 0 visits | The site is set to "Automatic setup", which needs a proxied record; ours is DNS-only | Switch it to JS snippet, then `CF_BEACON_TOKEN=<its token> ./deploy/release.sh`. View source should then show `cloudflareinsights`. |
 | `429` from an upstream | Cache was cold and something hammered it | Wait; the TTL cache absorbs the next pass. |
 
 ## The price chart
