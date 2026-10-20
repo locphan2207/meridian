@@ -1,0 +1,82 @@
+/**
+ * Which session the tape's moves were measured in, and how to say so.
+ *
+ * The map and the screener are priced from Nasdaq's batch quote, and that
+ * quote follows the extended sessions: before the open and after the close its
+ * move is measured from the last regular close, not over a trading day. That is
+ * the same figure the terminal's own quote shows at those hours, so it is not
+ * wrong — but a map captioned "colour by today's move" at six in the morning is
+ * describing a day that has not started. These say what the colours are
+ * instead.
+ *
+ * The session is read from the rows the moves came from, not from a clock and
+ * not from the benchmark's quote, because it is a fact about how *those*
+ * figures were measured. A clock would be wrong on every market holiday.
+ */
+
+export type TapeSession = 'regular' | 'pre' | 'post' | 'closed';
+
+/**
+ * Nasdaq's word for a session as one of ours, or nothing for a word it has not
+ * used before.
+ *
+ * The batch quote says "Pre Market" and "Market Closed"; the per-symbol quote
+ * says "Pre-Market", "Open" and "Closed". Both vocabularies are read, and an
+ * unknown word is left unknown rather than guessed, so the caption falls back
+ * to the plain day's move it said before any of this existed.
+ */
+export function sessionOf(status: string | undefined): TapeSession | undefined {
+	const s = (status ?? '').trim().toLowerCase();
+	if (/^pre[\s-]?market$/.test(s)) return 'pre';
+	if (/^(after[\s-]?hours|post[\s-]?market)$/.test(s)) return 'post';
+	if (/^(market\s)?open$/.test(s)) return 'regular';
+	if (/^(market\s)?closed$/.test(s)) return 'closed';
+	return undefined;
+}
+
+/** True for the sessions whose moves run from the last close rather than over a day. */
+export const isExtended = (session: TapeSession | undefined): boolean =>
+	session === 'pre' || session === 'post';
+
+/**
+ * The session most of the rows were measured in.
+ *
+ * Not simply the first row's: the server caches its quote batches separately,
+ * so for a few minutes either side of the open or the close a snapshot holds
+ * batches from both sessions. The caption describes the tape, and the tape is
+ * whatever most of it says.
+ */
+export function prevailing(sessions: (TapeSession | undefined)[]): TapeSession | undefined {
+	const counts = new Map<TapeSession, number>();
+	for (const s of sessions) if (s) counts.set(s, (counts.get(s) ?? 0) + 1);
+
+	let best: TapeSession | undefined;
+	for (const [s, n] of counts) if (best === undefined || n > counts.get(best)!) best = s;
+	return best;
+}
+
+/**
+ * A short tag for a view's eyebrow, or nothing during the session itself —
+ * when a move is a day's move, which is what every caption already assumes.
+ */
+export function sessionTag(session: TapeSession | undefined): string | undefined {
+	if (session === 'pre') return 'Pre-market';
+	if (session === 'post') return 'After hours';
+	if (session === 'closed') return 'Market closed';
+	return undefined;
+}
+
+/**
+ * What the moves are, as the end of a caption that begins "colour by".
+ *
+ * Outside the session a name that has not traded since the close is drawn
+ * flat, and the caption says so: forty or fifty grey tiles at six in the
+ * morning are names nobody has traded yet, not names that traded flat.
+ */
+export function moveBasis(session: TapeSession | undefined): string {
+	if (isExtended(session)) {
+		return 'the move since the last close, flat where nothing has traded since';
+	}
+	if (session === 'closed') return "the last session's move";
+	return "today's move";
+}

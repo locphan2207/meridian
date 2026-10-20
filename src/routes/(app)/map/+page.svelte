@@ -4,6 +4,7 @@
 	import MarketMap from '$lib/map/MarketMap.svelte';
 	import HeatLegend from '$lib/map/HeatLegend.svelte';
 	import { heatGroups, mapSentence } from '$lib/domain/heat';
+	import { moveBasis, sessionTag } from '$lib/domain/session';
 	import { MAP_NAMES } from '$lib/data/api';
 	import { selection } from '$lib/state/selection.svelte';
 	import { tape } from '$lib/state/tape.svelte';
@@ -63,6 +64,15 @@
 	const advancing = $derived(overview?.advancing ?? 0);
 	const declining = $derived(overview?.declining ?? 0);
 
+	/*
+	 * What the colours measure. Before the open and after the close the tape's
+	 * moves run from the last close, so "today's move" would caption a day
+	 * that has not started — see `domain/session.ts`. Nothing changes during
+	 * the session itself, when there is no tag and the basis is the day.
+	 */
+	const tag = $derived(sessionTag(overview?.session));
+	const basis = $derived(moveBasis(overview?.session));
+
 	/**
 	 * The box the treemap actually lays out into.
 	 *
@@ -79,7 +89,7 @@
 	}
 </script>
 
-<ViewHeader eyebrow="Market map" {sentence}>
+<ViewHeader eyebrow={tag ? `Market map · ${tag}` : 'Market map'} {sentence}>
 	{#snippet action()}
 		<HeatLegend />
 	{/snippet}
@@ -101,7 +111,7 @@
 		<p class="footnote">
 			{tileCount} largest names by market cap · {sectors.length} sectors, {industryCount} industries
 			· breadth {advancing.toLocaleString('en-US')} up / {declining.toLocaleString('en-US')} down ·
-			area by market cap, colour by today's move · {viewport.compact ? 'tap' : 'click'} a tile to load
+			area by market cap, colour by {basis} · {viewport.compact ? 'tap' : 'click'} a tile to load
 			it
 		</p>
 	{/snippet}

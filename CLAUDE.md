@@ -473,6 +473,14 @@ and the map tile's hover hairline are kept under it; everything else goes.
   `sources/nasdaq.ts` converts it and drops the extended hours, which have
   their own feed. `5D` is five daily closes — no free source has intraday
   history before today.
+- **Outside the session the map and screener show the move since the last
+  close, and say so.** Nasdaq's batch quote follows the extended sessions, as
+  the terminal's own quote does, and no free source supplies the last regular
+  session's move at those hours. So the eyebrow names the session and the
+  caption says what the colours are. A name nothing has traded in since the
+  close is drawn flat: Nasdaq hands it the whole last session's move, which
+  would put Monday beside Tuesday on one map. `domain/session.ts` and
+  `parseWatchlist` in `sources/nasdaq.ts` have the measurements.
 - **The chain reads, it doesn't trade.** No ticket, no leg selection, no order
   path, and nothing in `domain/options.ts` prices a position.
 - **The Earnings tab opens on Bars, and the bars run oldest to newest.** The

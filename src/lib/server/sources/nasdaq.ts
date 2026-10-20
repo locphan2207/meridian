@@ -18,6 +18,7 @@
  * probed once and cached — see `assetClass()`.
  */
 
+import { isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
 import { cached } from '../cache';
 import { isoDate, money, positive, upstream, UpstreamError } from '../http';
 
@@ -842,6 +843,8 @@ export interface UniverseRow {
 	sector: string;
 	industry: string;
 	volume?: number;
+	/** The session `px` and `pct` were measured in — see `parseWatchlist`. */
+	session?: TapeSession;
 }
 
 interface ScreenerBody {
@@ -929,15 +932,24 @@ export interface BatchQuote {
 	/** As the caller spelled it, which for a share class is `BRK/B`. */
 	symbol: string;
 	px: number;
-	/** The day's move in percent, against the previous session's close. */
+	/**
+	 * The move in percent: over the day during the session and once it has
+	 * closed, since the last close before the open and after it.
+	 */
 	pct: number;
+	/** Absent outside the session, where Nasdaq's figure mixes two days. */
 	volume?: number;
+	session?: TapeSession;
 }
 
 interface WatchlistRow {
 	symbol?: string;
 	lastSalePrice?: string;
 	netChange?: string;
+	/** "Pre Market", "Market Closed" — this endpoint's words. */
+	marketStatus?: string;
+	/** `"Oct 20, 2026 6:09 AM ET"` once it has traded this session, `"Oct 20, 2026"` before. */
+	lastTradeTimestamp?: string;
 	percentageChange?: string;
 	volume?: string;
 }
@@ -1047,6 +1059,27 @@ export function watchlistAnswer(asked: string[], body: Envelope<WatchlistRow[]> 
  * The one zero it does read is the one Nasdaq states: a name trading exactly at
  * the previous close arrives as `netChange: "UNCH"` with the percentage left
  * blank. Two of the largest five hundred did on 19 October.
+ *
+ * ## Outside the session, one answer holds two kinds of move
+ *
+ * Before the open and after the close this endpoint follows the extended
+ * session, and what a row's move means depends on whether the name has traded
+ * in it. Checked against Cboe's closes at 06:09 ET on 20 October, twenty names
+ * of twenty:
+ *
+ * - **Traded since the close** (a time in `lastTradeTimestamp`): the move is
+ *   from the last close. GEV at $894.92 read −1.49%, from Monday's $908.44.
+ * - **Not yet** (a date alone): the price *is* the last close, and the move is
+ *   that whole session's. AEE at $104.01, Monday's close, read −1.95%, which is
+ *   Monday against Friday.
+ *
+ * About one name in ten was the second kind, so a map drawn from the answer as
+ * it stands put Monday's moves beside Tuesday's pre-market ones, unlabelled.
+ * Since the close, a name nothing has traded in has moved nothing, so that is
+ * what it reads here: flat, which is the truth of a price that is still the
+ * close. And volume is dropped outside the session altogether — Nasdaq answered
+ * NVDA's 668,175 pre-market shares and AAPL's 34.5 million from Monday in the
+ * same reply, and a column mixing two days is worse than an empty one.
  */
 export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuote[] {
 	const spelled = new Map(asked.map((s) => [s.toUpperCase().replace('/', '.'), s]));
@@ -1055,10 +1088,22 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 	for (const r of rows) {
 		const symbol = spelled.get((r.symbol ?? '').trim().toUpperCase());
 		const px = positive(r.lastSalePrice);
+		const session = sessionOf(r.marketStatus);
+		const extended = isExtended(session);
+		const tradedSince = /\d:\d\d\s*[AP]M/i.test(r.lastTradeTimestamp ?? '');
 		const unchanged = /^unch$/i.test(r.netChange?.trim() ?? '');
-		const pct = money(r.percentageChange) ?? (unchanged ? 0 : undefined);
+		const pct =
+			extended && !tradedSince
+				? 0
+				: (money(r.percentageChange) ?? (unchanged ? 0 : undefined));
 		if (!symbol || px === undefined || pct === undefined) continue;
-		out.push({ symbol, px, pct, volume: positive(r.volume) });
+		out.push({
+			symbol,
+			px,
+			pct,
+			volume: extended ? undefined : positive(r.volume),
+			session
+		});
 	}
 
 	return out;
