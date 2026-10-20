@@ -180,14 +180,20 @@
 	 * 768–1023: the bar has the logo, search, four views and the status cluster
 	 * to fit, and it did not — "Market map" broke onto two lines and the cluster
 	 * ran 62px past the right edge at 768, unseen because the frame clips rather
-	 * than scrolls. So below 1024 the icons stay off (84px the bar does not
-	 * have; the labels say the same thing), the map takes the bottom bar's one
-	 * word, and search becomes the magnifier it already is on a phone. ⌘K still
-	 * opens it.
+	 * than scrolls. So below 1024 the map takes the bottom bar's one word, and
+	 * search becomes the magnifier it already is on a phone. ⌘K still opens it.
+	 * The icons stay: they are what the bottom bar leads with below 768, so a
+	 * view keeps its picture at every width. The room they need comes out of
+	 * the items' padding and the bar's gaps rather than out of the glyphs.
 	 */
 	@media (max-width: 1023px) {
-		.nav-item :global(svg) {
-			display: none;
+		.topbar {
+			gap: 12px;
+		}
+
+		.nav-item {
+			gap: 5px;
+			padding: 5px 7px;
 		}
 
 		.long {
