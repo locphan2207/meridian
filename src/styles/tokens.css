@@ -79,19 +79,33 @@
 	--font-display: 'Newsreader Variable', Newsreader, Georgia, serif;
 	--font-ui: 'Onest Variable', Onest, system-ui, sans-serif;
 
-	--text-auth-headline: 40px;
-	--text-price: 32px;
-	--text-auth-title: 29px;
-	--text-page-title: 28px;
-	--text-read: 25px;
-	--text-symbol: 23px;
-	--text-hero-stat: 19px;
-	--text-body: 15px;
-	--text-control: 14px;
-	--text-ui: 12.5px; /* UI default */
-	--text-row: 11.5px; /* dense table rows */
-	--text-label: 10px;
-	--text-micro: 9.5px; /* micro caps */
+	/* Every step below is its pixel size at `--type-scale: 1`, which is what the
+	 * product was drawn at and what every width under 1800px renders. A wide
+	 * desk monitor raises the one factor (see the media rule at the end of this
+	 * file) and the whole ladder moves together, so no step can overtake its
+	 * neighbour. A size that is not on the ladder — a one-off display figure —
+	 * multiplies by the same factor at its call site rather than being a literal,
+	 * or it would be the one thing on a wide screen that did not grow. */
+	--type-scale: 1;
+
+	--text-auth-headline: calc(40px * var(--type-scale));
+	--text-price: calc(32px * var(--type-scale));
+	--text-auth-title: calc(29px * var(--type-scale));
+	--text-page-title: calc(28px * var(--type-scale));
+	--text-read: calc(25px * var(--type-scale));
+	--text-symbol: calc(23px * var(--type-scale));
+	--text-hero-stat: calc(19px * var(--type-scale));
+	--text-body: calc(15px * var(--type-scale));
+	--text-control: calc(14px * var(--type-scale));
+	--text-lead: calc(13px * var(--type-scale)); /* form copy, headline leads */
+	--text-ui: calc(12.5px * var(--type-scale)); /* UI default */
+	--text-figure: calc(12px * var(--type-scale)); /* figures in a row: last, change */
+	--text-row: calc(11.5px * var(--type-scale)); /* dense table rows */
+	--text-small: calc(11px * var(--type-scale)); /* chips, readouts, secondary values */
+	--text-caption: calc(10.5px * var(--type-scale)); /* column heads, captions, hints */
+	--text-label: calc(10px * var(--type-scale));
+	--text-micro: calc(9.5px * var(--type-scale)); /* micro caps */
+	--text-tag: calc(9px * var(--type-scale)); /* pills, tags, the smallest caps */
 
 	/* ---- Geometry -------------------------------------------------------- */
 	--r-pill: 4px;
@@ -142,4 +156,23 @@
 	 * duration; twelve sector blocks is 550ms. Both are short enough to read as
 	 * one gesture rather than as a queue. */
 	--stagger: 50ms;
+}
+
+/*
+ * A wide desk monitor: the type grows, the layout does not.
+ *
+ * Every width up to 1799 keeps the sizes the views were drawn at (the mock was
+ * 1660 wide). Past that the rails and the dense grids are fixed widths, so the
+ * extra room went entirely to the chart and to empty space beside the screener,
+ * and 11.5px rows read small across a desk. 1800 rather than the 1600 where the
+ * three-column terminal starts, so that no laptop takes this step — a 16-inch
+ * MacBook opens at 1728 — and the 1660 that `check:ui` and the design captures
+ * run at stays the reference size. 1.1 is the most the fixed-width rails and
+ * grids absorb without a cell clipping or a row scrolling sideways; measured at
+ * 1920 and at the 1800 edge.
+ */
+@media (min-width: 1800px) {
+	:root {
+		--type-scale: 1.1;
+	}
 }

@@ -167,14 +167,14 @@
 
 	.disclaimer {
 		margin: 0;
-		font-size: 13px;
+		font-size: var(--text-lead);
 		color: var(--ink-label);
 	}
 
 	.failure,
 	.notice {
 		margin: 0;
-		font-size: 13px;
+		font-size: var(--text-lead);
 		line-height: 1.45;
 		padding: 10px 12px;
 		border-radius: var(--r-field);
@@ -194,12 +194,12 @@
 
 	.providers-note {
 		margin: -12px 0 0;
-		font-size: 11.5px;
+		font-size: var(--text-row);
 		color: var(--ink-caption);
 	}
 
 	.link {
-		font-size: 11.5px;
+		font-size: var(--text-row);
 		color: var(--accent);
 	}
 
@@ -316,7 +316,7 @@
 
 	.switch {
 		margin: 0;
-		font-size: 13px;
+		font-size: var(--text-lead);
 		color: var(--ink-label);
 	}
 

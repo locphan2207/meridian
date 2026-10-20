@@ -170,7 +170,7 @@
 		display: flex;
 		align-items: center;
 		gap: 14px;
-		font-size: 11.5px;
+		font-size: var(--text-row);
 		color: var(--ink-label);
 	}
 
@@ -243,7 +243,7 @@
 	.avatar.named {
 		background: var(--accent);
 		color: var(--desk);
-		font-size: 10px;
+		font-size: var(--text-label);
 		font-weight: 600;
 		letter-spacing: 0.02em;
 	}

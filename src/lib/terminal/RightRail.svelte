@@ -303,7 +303,7 @@
 	}
 
 	.tag {
-		font-size: 9px;
+		font-size: var(--text-tag);
 		font-weight: 600;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;

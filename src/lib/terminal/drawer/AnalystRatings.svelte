@@ -109,7 +109,7 @@
 
 	.verdict {
 		font-family: var(--font-display);
-		font-size: 24px;
+		font-size: calc(24px * var(--type-scale));
 		color: var(--accent-text);
 	}
 

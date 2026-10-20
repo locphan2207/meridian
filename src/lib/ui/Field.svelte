@@ -67,7 +67,7 @@
 	}
 
 	label {
-		font-size: 10.5px;
+		font-size: var(--text-caption);
 		letter-spacing: 0.1em;
 		text-transform: uppercase;
 		color: var(--ink-label);
@@ -93,7 +93,7 @@
 	}
 
 	.hint {
-		font-size: 11px;
+		font-size: var(--text-small);
 		color: var(--ink-caption-dim);
 	}
 </style>

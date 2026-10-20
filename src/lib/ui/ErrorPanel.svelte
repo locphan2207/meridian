@@ -50,7 +50,7 @@
 
 	.retry {
 		margin-top: 8px;
-		font-size: 11.5px;
+		font-size: var(--text-row);
 		padding: 5px 11px;
 		border-radius: var(--r-control);
 		border: 1px solid var(--accent);

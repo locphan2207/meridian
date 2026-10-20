@@ -501,7 +501,7 @@
 	}
 
 	.meta {
-		font-size: 11px;
+		font-size: var(--text-small);
 		color: var(--ink-caption);
 	}
 
@@ -543,7 +543,7 @@
 	.sentence {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 20px;
+		font-size: calc(20px * var(--type-scale));
 		line-height: 1.18;
 		letter-spacing: -0.012em;
 		text-wrap: pretty;
@@ -589,7 +589,7 @@
 	}
 
 	.tile-of {
-		font-size: 11px;
+		font-size: var(--text-small);
 		font-weight: 400;
 		color: var(--ink-caption-dim);
 	}
@@ -630,7 +630,7 @@
 	}
 
 	.segment {
-		font-size: 10.5px;
+		font-size: var(--text-caption);
 		padding: 3px 10px;
 		border-radius: var(--r-chip);
 		color: var(--ink-tertiary);
@@ -723,7 +723,7 @@
 	.c-guide {
 		flex: none;
 		width: 96px;
-		font-size: 11px;
+		font-size: var(--text-small);
 		color: var(--ink-secondary);
 	}
 
@@ -740,7 +740,7 @@
 	}
 
 	.body-row .c-gap {
-		font-size: 12px;
+		font-size: var(--text-figure);
 	}
 
 	.quarter {
@@ -801,7 +801,7 @@
 	 */
 	.c-result .pill,
 	.card-head .pill {
-		font-size: 9px;
+		font-size: var(--text-tag);
 		font-weight: 600;
 		letter-spacing: 0.06em;
 		border-color: var(--ink-border);
@@ -967,7 +967,7 @@
 	   result. Opacity only — a number that slid into place is a number you have
 	   to wait for. */
 	.bar-value {
-		font-size: 9px;
+		font-size: var(--text-tag);
 		animation: surface var(--dur-meter) var(--ease) backwards;
 		animation-delay: calc(var(--stagger) * var(--i));
 	}
@@ -988,7 +988,7 @@
 	.axis-labels {
 		display: flex;
 		gap: 5px;
-		font-size: 9px;
+		font-size: var(--text-tag);
 		color: rgb(var(--ink) / 0.4);
 	}
 
