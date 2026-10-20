@@ -356,6 +356,19 @@ try {
 		overview.sectors[0].names.every((n) => num(n.cap) && num(n.pct)),
 		overview.sectors[0]?.names?.[0]
 	);
+	// The listing feed's own moves are a session late, and a shape check can't
+	// see that: a stale move is still a number. So the largest tile is held to
+	// the quote page's figure for the same name, which answers the current
+	// session. A shared upstream lets the two differ only by a minute of trading.
+	const largest = overview.sectors
+		.flatMap((s) => s.names)
+		.sort((x, y) => y.cap - x.cap)[0];
+	const quoted = largest && (await nasdaq.quote(largest.symbol));
+	check(
+		'the map is priced from the current session',
+		quoted && Math.abs(quoted.pct - largest.pct) < 0.5,
+		{ symbol: largest?.symbol, map: largest?.pct, quote: quoted?.pct }
+	);
 
 	section('Universe');
 	const rows = await tape.screenerUniverse(50);
