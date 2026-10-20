@@ -35,7 +35,7 @@ import { provider, type Headline } from '$lib/data/provider';
  *   it is the only price that is moving.
  *
  * That last one is also the only thing here that refreshes on a timer, and only
- * for the symbol currently on screen — see `focus`.
+ * for the symbol currently on screen, while the tab is visible — see `focus`.
  */
 
 const STATIC_TTL_MS = 30 * 60_000;
@@ -68,6 +68,8 @@ class CompanyState {
 
 	#focused: string | null = null;
 	#timer: ReturnType<typeof setInterval> | null = null;
+	/** Between `focus` and `blur`. The timer alone can't say, since hiding the tab stops it. */
+	#watching = false;
 
 	/**
 	 * What is known about a symbol right now.
@@ -111,18 +113,43 @@ class CompanyState {
 	 * static enough that a timer over it would be spending requests to re-read
 	 * numbers that cannot have changed. Called from the terminal's `$effect`, so
 	 * switching symbols moves the timer rather than adding one.
+	 *
+	 * And only while the tab is visible. Each tick is a `load()`, which also
+	 * re-reads whatever else has aged out, so a terminal left behind other tabs
+	 * kept asking for the extended print every minute, the news every ten and
+	 * the whole company record every thirty, for nobody. On return the same
+	 * TTL-gated `load()` catches up on whatever is due, and nothing else.
 	 */
 	focus(symbol: string): void {
 		this.#focused = symbol;
-		if (this.#timer) return;
+		if (this.#watching) return;
+		this.#watching = true;
+		document.addEventListener('visibilitychange', this.#onVisibility);
+		if (!document.hidden) this.#resume();
+	}
 
+	blur(): void {
+		this.#focused = null;
+		if (!this.#watching) return;
+		this.#watching = false;
+		document.removeEventListener('visibilitychange', this.#onVisibility);
+		this.#pause();
+	}
+
+	#onVisibility = (): void => {
+		if (document.hidden) return this.#pause();
+		if (this.#focused) this.load(this.#focused);
+		this.#resume();
+	};
+
+	#resume(): void {
+		if (this.#timer) return;
 		this.#timer = setInterval(() => {
 			if (this.#focused) this.load(this.#focused);
 		}, EXTENDED_TTL_MS);
 	}
 
-	blur(): void {
-		this.#focused = null;
+	#pause(): void {
 		if (!this.#timer) return;
 		clearInterval(this.#timer);
 		this.#timer = null;
