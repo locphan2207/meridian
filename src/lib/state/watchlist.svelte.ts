@@ -121,6 +121,20 @@ class WatchlistState {
 
 	/** Where writes go. Set by `session.svelte.ts` when an account is adopted. */
 	#signedIn = false;
+	/**
+	 * Whether the anonymous rail is a list someone chose, rather than the eight
+	 * defaults a visitor is handed.
+	 *
+	 * Only a chosen list is merged on sign-in. The defaults are not one, and
+	 * merging them prepends eight names nobody picked to an account's stored
+	 * list and writes the result back, on every fresh device.
+	 *
+	 * A flag rather than "the `localStorage` key exists", because the key is
+	 * only a copy: where storage throws, an anonymous edit is kept in memory
+	 * and nowhere else, and is no less chosen for it. Set by any anonymous edit
+	 * and by a list read back from storage; cleared when the anonymous list is.
+	 */
+	#curated = false;
 	/** The last state the server acknowledged, for rolling back a failed write. */
 	#acknowledged: string[] = [];
 	#timer: ReturnType<typeof setTimeout> | undefined;
@@ -142,6 +156,16 @@ class WatchlistState {
 		this.#limit = limit;
 		this.symbols = [...stored];
 		this.#acknowledged = [...stored];
+		this.#curated = false;
+	}
+
+	/**
+	 * The anonymous rail, if a visitor curated it — what `mergeLocal` is given
+	 * on sign-in. `undefined` for the untouched defaults, so there is nothing
+	 * to merge and nothing is written.
+	 */
+	curatedLocal(): string[] | undefined {
+		return this.#curated ? [...this.symbols] : undefined;
 	}
 
 	/**
@@ -163,13 +187,22 @@ class WatchlistState {
 		this.#sync();
 	}
 
-	/** Signing out: the rail stays, and becomes the anonymous list again. */
+	/**
+	 * Signing out: the rail stays on screen for this page, and becomes the
+	 * visitor's only once they edit it.
+	 *
+	 * It is not persisted and not curated. It is the account's private list,
+	 * and whoever signs in next on this browser may be someone else — merging
+	 * it would hand one account's watchlist to another. Not writing it is what
+	 * makes a reload agree: the next load starts from the defaults rather than
+	 * reading back a list that would then count as curated.
+	 */
 	detach(): void {
 		this.#signedIn = false;
 		// Back to the free cap — signed out is the free plan by definition.
 		this.#limit = MAX_WATCHLIST;
 		this.#acknowledged = [];
-		this.#writeLocal();
+		this.clearLocal();
 	}
 
 	/** Reads the anonymous rail back after a refresh. */
@@ -187,7 +220,10 @@ class WatchlistState {
 				parsed.filter((s): s is string => typeof s === 'string').map((s) => s.toUpperCase()),
 				[]
 			);
-			if (symbols.length) this.symbols = symbols;
+			if (symbols.length) {
+				this.symbols = symbols;
+				this.#curated = true;
+			}
 		} catch {
 			// A corrupt or unreadable key is not worth an error state — the rail
 			// keeps its defaults, which is where an anonymous visitor starts.
@@ -195,6 +231,7 @@ class WatchlistState {
 	}
 
 	clearLocal(): void {
+		this.#curated = false;
 		if (typeof localStorage === 'undefined') return;
 		try {
 			localStorage.removeItem(LOCAL_KEY);
@@ -222,6 +259,7 @@ class WatchlistState {
 	 */
 	#sync(): void {
 		if (!this.#signedIn) {
+			this.#curated = true;
 			this.#writeLocal();
 			return;
 		}
