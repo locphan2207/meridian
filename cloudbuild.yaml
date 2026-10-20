@@ -1,7 +1,8 @@
 # Push to main → checked, tested, built and pushed to Artifact Registry as
-# `meridian-web:<short sha>`. It is not deployed. Putting it on the VM is a
-# separate, deliberate act, because the failure modes worth catching here are
-# upstream ones that only appear against real sources:
+# `meridian-web:<short sha>`. It is not deployed from here. Putting it on the VM
+# is release.sh's job, run by hand or by the hourly release agent
+# (`deploy/release-agent.sh`), which verifies the live site against real
+# sources afterwards — the failure modes worth catching are upstream ones:
 #
 #   ./deploy/release.sh --tag <short sha>
 #
