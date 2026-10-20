@@ -188,7 +188,7 @@
 	}
 
 	.empty-body {
-		font-size: 11px;
+		font-size: var(--text-small);
 		color: var(--ink-caption-dim);
 		line-height: 1.4;
 		margin: 0 0 14px;
@@ -200,7 +200,7 @@
 		background: var(--accent);
 		color: var(--desk);
 		border-radius: var(--r-control);
-		font-size: 12px;
+		font-size: var(--text-figure);
 		font-weight: 500;
 		transition: background var(--dur-hover) var(--ease);
 	}

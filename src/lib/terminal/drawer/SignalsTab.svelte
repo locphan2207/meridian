@@ -223,7 +223,7 @@
 	}
 
 	.name {
-		font-size: 12px;
+		font-size: var(--text-figure);
 	}
 
 	.detail {
@@ -232,7 +232,7 @@
 	}
 
 	.value {
-		font-size: 10.5px;
+		font-size: var(--text-caption);
 		text-align: right;
 		color: var(--ink-secondary);
 	}

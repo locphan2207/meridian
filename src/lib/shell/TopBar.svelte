@@ -161,6 +161,14 @@
 		}
 	}
 
+	/* From 1800 the type is a tenth larger (`--type-scale`), and the field grows
+	 * with it so the placeholder still reads whole rather than ending in "…". */
+	@media (min-width: 1800px) {
+		.search {
+			width: 242px;
+		}
+	}
+
 	/*
 	 * Below 768 the field collapses to its magnifier rather than disappearing.
 	 *

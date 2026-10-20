@@ -140,7 +140,7 @@
 	}
 
 	.sector {
-		font-size: 11px;
+		font-size: var(--text-small);
 		color: var(--ink-tertiary);
 	}
 
@@ -151,23 +151,23 @@
 	}
 
 	.last {
-		font-size: 12px;
+		font-size: var(--text-figure);
 		color: var(--ink-body);
 	}
 
 	.cap {
-		font-size: 12px;
+		font-size: var(--text-figure);
 		color: var(--ink-value);
 	}
 
 	[data-dir='up'] {
 		color: var(--up);
-		font-size: 12px;
+		font-size: var(--text-figure);
 	}
 
 	[data-dir='down'] {
 		color: var(--down);
-		font-size: 12px;
+		font-size: var(--text-figure);
 	}
 
 	.cons {
@@ -189,7 +189,7 @@
 	}
 
 	.watch {
-		font-size: 13px;
+		font-size: var(--text-lead);
 		text-align: center;
 		color: var(--ink-caption-dim);
 		transition: color var(--dur-hover) var(--ease);
@@ -206,6 +206,13 @@
 	.watch:disabled {
 		opacity: 0.35;
 		cursor: default;
+	}
+
+	/* The wide-desk name column; see `ScreenerTable`. */
+	@media (min-width: 1800px) {
+		.row {
+			grid-template-columns: 180px 118px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
+		}
 	}
 
 	/*

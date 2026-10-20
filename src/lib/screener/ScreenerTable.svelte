@@ -100,6 +100,18 @@
 	}
 
 	/*
+	 * From 1800 the type steps up a tenth (`--type-scale` in tokens.css) and the
+	 * name column takes 30px of the width that otherwise sits empty beside the
+	 * grid, so a larger company name truncates no earlier than it did at 1660.
+	 * `ScreenerRow` carries the same template.
+	 */
+	@media (min-width: 1800px) {
+		.header {
+			grid-template-columns: 180px 118px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
+		}
+	}
+
+	/*
 	 * Below 768 the table keeps four columns: the name, the last, the move, and
 	 * the watch toggle. `ScreenerRow` hides the same eight and must stay in step
 	 * with the template here — see its own note on why they are not one file.

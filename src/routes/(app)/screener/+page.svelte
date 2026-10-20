@@ -84,7 +84,7 @@
 
 <style>
 	.reset {
-		font-size: 11.5px;
+		font-size: var(--text-row);
 		padding: 5px 11px;
 		border-radius: var(--r-control);
 		border: 1px solid var(--ink-border-soft);
@@ -102,7 +102,7 @@
 		flex: none;
 		padding: 9px 16px 11px;
 		border-top: 1px solid var(--ink-rule-soft);
-		font-size: 10.5px;
+		font-size: var(--text-caption);
 		color: var(--ink-caption-dim);
 	}
 

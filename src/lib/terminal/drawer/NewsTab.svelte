@@ -174,7 +174,7 @@
 	}
 
 	.tag {
-		font-size: 9px;
+		font-size: var(--text-tag);
 		font-weight: 600;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
@@ -227,7 +227,7 @@
 
 	.reader h2 {
 		margin: 0;
-		font-size: 16px;
+		font-size: calc(16px * var(--type-scale));
 		font-weight: 500;
 		line-height: 1.25;
 		text-wrap: pretty;
@@ -235,7 +235,7 @@
 
 	.reader p {
 		margin: 0;
-		font-size: 12px;
+		font-size: var(--text-figure);
 		color: rgb(var(--ink) / 0.72);
 		line-height: 1.5;
 		text-wrap: pretty;

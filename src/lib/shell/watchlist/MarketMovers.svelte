@@ -77,7 +77,7 @@
 	.line {
 		display: flex;
 		justify-content: space-between;
-		font-size: 11px;
+		font-size: var(--text-small);
 	}
 
 	[data-dir='up'] {
