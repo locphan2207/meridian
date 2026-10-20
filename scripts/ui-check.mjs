@@ -745,16 +745,39 @@ async function suiteInteractions(browser) {
 	const box = page.getByRole('combobox', { name: /^Search/ });
 	check('⌘K opens search', await box.isVisible().catch(() => false));
 
+	// Rows, then the lookup settling, both waited for with the same bound as the
+	// empty state below: the listings land after the local names and reorder the
+	// set, so a cursor placed before they arrive can be pointing at another row
+	// by the time Enter is pressed.
+	const panel = page.getByRole('dialog', { name: 'Search' });
 	await box.fill('NVDA');
-	await sleep(1800);
+	await page
+		.locator('[id^="search-result-"]')
+		.first()
+		.waitFor({ timeout: 26000 })
+		.catch(() => {});
+	await panel
+		.getByText('searching listings…')
+		.waitFor({ state: 'hidden', timeout: 26000 })
+		.catch(() => {});
 	const results = await page.locator('[id^="search-result-"]').count();
 	check('search returns results', results > 0, { results });
 
+	// The page starts on /terminal/AAPL, so "the URL is a terminal" proved
+	// nothing — it passed with Enter doing nothing at all. The row the cursor is
+	// on names the symbol, and the URL has to become that one.
 	await page.keyboard.press('ArrowDown');
 	await sleep(200);
+	const activeId = await box.getAttribute('aria-activedescendant').catch(() => null);
+	const picked = activeId
+		? (await page.locator(`[id="${activeId}"] .lead`).innerText().catch(() => '')).trim()
+		: '';
 	await page.keyboard.press('Enter');
-	await sleep(2500);
-	check('Enter opens the picked symbol', /\/terminal\//.test(page.url()), { url: page.url() });
+	const opened = await page
+		.waitForURL((url) => url.pathname === `/terminal/${picked}`, { timeout: 15000 })
+		.then(() => true)
+		.catch(() => false);
+	check('Enter opens the picked symbol', Boolean(picked) && opened, { picked, url: page.url() });
 
 	// A query that cannot match anything must say so rather than hang or blank.
 	//
@@ -766,7 +789,6 @@ async function suiteInteractions(browser) {
 	await page.keyboard.press('ControlOrMeta+k');
 	await box.waitFor({ timeout: 5000 }).catch(() => {});
 	await box.fill('ZZZQQXNOTREAL').catch(() => {});
-	const panel = page.getByRole('dialog', { name: 'Search' });
 	const settled = await panel
 		.getByText('searching listings…')
 		.waitFor({ state: 'hidden', timeout: 26000 })
