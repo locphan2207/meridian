@@ -47,7 +47,7 @@
 	.headline {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 21px;
+		font-size: calc(21px * var(--type-scale));
 		letter-spacing: -0.012em;
 	}
 
@@ -71,7 +71,7 @@
 	}
 
 	.ghost {
-		font-size: 11.5px;
+		font-size: var(--text-row);
 		padding: 5px 11px;
 		border-radius: var(--r-control);
 		border: 1px solid var(--ink-border-soft);

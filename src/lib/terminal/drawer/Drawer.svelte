@@ -178,7 +178,7 @@
 	}
 
 	.tab {
-		font-size: 12px;
+		font-size: var(--text-figure);
 		padding: 0 13px;
 		border-bottom: 2px solid transparent;
 		color: var(--ink-label);
@@ -202,7 +202,7 @@
 
 	.hint {
 		align-self: center;
-		font-size: 10.5px;
+		font-size: var(--text-caption);
 		color: rgb(var(--ink) / 0.4);
 		padding-right: 8px;
 		white-space: nowrap;

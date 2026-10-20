@@ -137,7 +137,7 @@
 	}
 
 	.last {
-		font-size: 12px;
+		font-size: var(--text-figure);
 		text-align: right;
 	}
 

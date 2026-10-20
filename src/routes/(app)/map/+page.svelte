@@ -157,7 +157,7 @@
 		margin: 0;
 		padding: 9px 16px 11px;
 		border-top: 1px solid var(--ink-rule-soft);
-		font-size: 10.5px;
+		font-size: var(--text-caption);
 		color: var(--ink-caption-dim);
 	}
 

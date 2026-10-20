@@ -89,7 +89,7 @@
 	}
 
 	.label {
-		font-size: 8.5px;
+		font-size: calc(8.5px * var(--type-scale));
 		font-weight: 600;
 		letter-spacing: 0.12em;
 		text-transform: uppercase;
@@ -146,7 +146,7 @@
 	}
 
 	.last {
-		font-size: 12px;
+		font-size: var(--text-figure);
 		text-align: right;
 		font-variant-numeric: tabular-nums;
 	}
@@ -212,7 +212,7 @@
 		border: 1px solid var(--accent);
 		border-radius: var(--r-chip);
 		color: var(--accent);
-		font-size: 11px;
+		font-size: var(--text-small);
 		font-weight: 600;
 		transition: background var(--dur-hover) var(--ease);
 	}

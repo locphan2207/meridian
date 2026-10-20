@@ -127,7 +127,7 @@
 	}
 
 	.th {
-		font-size: 9px;
+		font-size: var(--text-tag);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: rgb(var(--ink) / 0.4);
@@ -135,7 +135,7 @@
 	}
 
 	.strike-head {
-		font-size: 9px;
+		font-size: var(--text-tag);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: rgb(var(--ink) / 0.62);
@@ -160,7 +160,7 @@
 	}
 
 	.num {
-		font-size: 10.5px;
+		font-size: var(--text-caption);
 		padding: 0 6px;
 		color: rgb(var(--ink) / 0.78);
 		line-height: 24px;
@@ -190,7 +190,7 @@
 	}
 
 	.strike {
-		font-size: 12px;
+		font-size: var(--text-figure);
 		font-weight: 600;
 		text-align: center;
 	}

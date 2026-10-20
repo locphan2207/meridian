@@ -12,7 +12,7 @@
 
 <style>
 	.chip {
-		font-size: 11px;
+		font-size: var(--text-small);
 		padding: 3px 9px;
 		border-radius: var(--r-chip);
 		white-space: nowrap;

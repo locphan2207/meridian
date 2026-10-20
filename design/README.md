@@ -170,7 +170,9 @@ and not a constant anyone chose.
 ### 3. Tokens are fixed
 
 Every colour, type step, radius and duration comes from `src/styles/tokens.css`.
-No component hard-codes a hex value or a duration.
+No component hard-codes a hex value, a duration or a font size — a one-off
+display size is written `calc(Npx * var(--type-scale))`, so it still moves with
+the ladder (see Type).
 
 A new screen that needs a new colour is usually a signal that something is wrong
 with the idea, not a reason to add a token. The palette is deliberately narrow:
@@ -252,6 +254,25 @@ speaking — if it is just a big number, it is Onest.
 Two rules that hold everywhere: all numerals carry `tabular-nums`, so columns of
 figures don't shift as they tick; and negative numbers use a true minus `−`
 (U+2212), not a hyphen.
+
+**The sizes are one ladder times one factor.** Every `--text-*` step is its
+drawn pixel size multiplied by `--type-scale`, which is `1` at every width up to
+1799 and `1.1` from 1800. On a desk monitor the rails and the dense grids are
+fixed widths, so before this the extra room went to the chart and to empty space
+beside the screener while 11.5px rows read small from arm's length; now the
+words take a tenth of it. The step is at 1800 rather than at 1600, where the
+three-column terminal begins, so that no laptop takes it (a 16-inch MacBook
+opens at 1728) and 1660, the width the views were drawn at and that `check:ui`
+runs at, stays the reference. A tenth is the most the fixed-width rails and
+grids absorb with no cell clipping and no row scrolling sideways, measured at
+1800 and 1920. Widths below 1800 are unchanged to the pixel — the type and
+everything else.
+
+Only two widths grow with it, each because a whole word would otherwise have
+been cut: the screener's name column (150 → 180px, out of the empty space beside
+the grid) and the top bar's search field (220 → 242px). The map's tile labels
+are not on the ladder at all: they are sized from each tile's area, which is
+geometry rather than reading type.
 
 ## Motion
 
@@ -377,6 +398,9 @@ it. Every panel degrades on its own.
 
 The layout changes, not just the spacing:
 
+- **≥1800** — the same three columns with the type a tenth larger (see Type).
+  Rails and grids keep their widths; only the screener's name column and the
+  search field grow.
 - **≥1600** — full three-column terminal.
 - **1280–1599** — right rail collapses; its panels become drawer tabs. Watchlist
   narrows and drops the company-name line.
@@ -490,6 +514,11 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-10-20 — Wide-desk type.** A `--type-scale` factor under every
+  `--text-*` step, `1.1` from 1800px. The 80 literal font sizes left in
+  components became tokens (five new steps: tag, caption, small, figure, lead)
+  or scaled one-offs at their exact old values, so nothing below 1800 moved.
 
 - **2026-08-26 — Motion pass.** The two permitted classes above, named — the
   second of which the conviction meter had been obeying since it was written,

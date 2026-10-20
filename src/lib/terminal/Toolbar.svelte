@@ -95,7 +95,7 @@
 	}
 
 	.segment {
-		font-size: 11px;
+		font-size: var(--text-small);
 		padding: 3px 9px;
 		border-radius: 6px;
 		color: var(--ink-tertiary);
@@ -120,7 +120,7 @@
 	.ohlc {
 		display: flex;
 		gap: 10px;
-		font-size: 10.5px;
+		font-size: var(--text-caption);
 		color: var(--ink-caption);
 		white-space: nowrap;
 	}
