@@ -35,7 +35,7 @@ import { provider, type Headline } from '$lib/data/provider';
  *   it is the only price that is moving.
  *
  * That last one is also the only thing here that refreshes on a timer, and only
- * for the symbol currently on screen — see `focus`.
+ * for the symbol currently on screen, while the tab is visible — see `focus`.
  */
 
 const STATIC_TTL_MS = 30 * 60_000;
@@ -68,6 +68,8 @@ class CompanyState {
 
 	#focused: string | null = null;
 	#timer: ReturnType<typeof setInterval> | null = null;
+	/** Between `focus` and `blur`. The timer alone can't say, since hiding the tab stops it. */
+	#watching = false;
 
 	/**
 	 * What is known about a symbol right now.
@@ -86,14 +88,25 @@ class CompanyState {
 	 * Safe to call on every render — the TTLs and the in-flight set are what
 	 * make that true, and the terminal calls it from an `$effect` that reruns
 	 * whenever the selection changes.
+	 *
+	 * `forceExtended` is for `focus`'s timer alone, and for the reason
+	 * `tape.svelte.ts` forces its own: the timer *is* the cadence, so it must
+	 * not be deduped by the TTL it is pacing. It was, and it lost every other
+	 * tick — a tick stamps the print, the next lands sixty seconds later, and
+	 * sixty seconds is not *more* than the sixty-second TTL. The print meant to
+	 * refresh every minute refreshed every two. `>=` would only move the
+	 * problem: one tick running a few milliseconds late leaves the next gap a
+	 * few short, and that tick skips instead. The news and the record stay on
+	 * their own TTLs either way.
 	 */
-	load(symbol: string): void {
+	load(symbol: string, forceExtended = false): void {
 		if (!symbol) return;
 
 		const now = Date.now();
 		const wantStatic = now - (this.#staticAt.get(symbol) ?? 0) > STATIC_TTL_MS;
 		const wantNews = now - (this.#newsAt.get(symbol) ?? 0) > NEWS_TTL_MS;
-		const wantExtended = now - (this.#extendedAt.get(symbol) ?? 0) > EXTENDED_TTL_MS;
+		const wantExtended =
+			forceExtended || now - (this.#extendedAt.get(symbol) ?? 0) > EXTENDED_TTL_MS;
 
 		if (!wantStatic && !wantNews && !wantExtended) return;
 		if (this.#inFlight.has(symbol)) return;
@@ -111,18 +124,43 @@ class CompanyState {
 	 * static enough that a timer over it would be spending requests to re-read
 	 * numbers that cannot have changed. Called from the terminal's `$effect`, so
 	 * switching symbols moves the timer rather than adding one.
+	 *
+	 * And only while the tab is visible. Each tick is a `load()`, which also
+	 * re-reads whatever else has aged out, so a terminal left behind other tabs
+	 * kept asking for the extended print every minute, the news every ten and
+	 * the whole company record every thirty, for nobody. On return the same
+	 * TTL-gated `load()` catches up on whatever is due, and nothing else.
 	 */
 	focus(symbol: string): void {
 		this.#focused = symbol;
-		if (this.#timer) return;
-
-		this.#timer = setInterval(() => {
-			if (this.#focused) this.load(this.#focused);
-		}, EXTENDED_TTL_MS);
+		if (this.#watching) return;
+		this.#watching = true;
+		document.addEventListener('visibilitychange', this.#onVisibility);
+		if (!document.hidden) this.#resume();
 	}
 
 	blur(): void {
 		this.#focused = null;
+		if (!this.#watching) return;
+		this.#watching = false;
+		document.removeEventListener('visibilitychange', this.#onVisibility);
+		this.#pause();
+	}
+
+	#onVisibility = (): void => {
+		if (document.hidden) return this.#pause();
+		if (this.#focused) this.load(this.#focused);
+		this.#resume();
+	};
+
+	#resume(): void {
+		if (this.#timer) return;
+		this.#timer = setInterval(() => {
+			if (this.#focused) this.load(this.#focused, true);
+		}, EXTENDED_TTL_MS);
+	}
+
+	#pause(): void {
 		if (!this.#timer) return;
 		clearInterval(this.#timer);
 		this.#timer = null;

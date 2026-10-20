@@ -68,6 +68,22 @@ import { feed } from './feed.svelte';
  * plain field (`#tracked`, `#running`, `#poll`) or read through `peek` — the
  * `untrack` import, aliased because this class has its own `untrack` method and
  * a bare call inside it would read as recursion.
+ *
+ * ## The poll stops while the tab is hidden
+ *
+ * Our own origin answers each poll from cache, but that cache refills from
+ * Cboe on the same twenty seconds, so a rail of eight names left open behind
+ * other tabs was eight upstream reads every twenty seconds — about thirty-five
+ * thousand a day for a screen nobody was reading. Background-tab throttling,
+ * where a browser applies it, slows a timer to about once a minute — a third
+ * of the cost, still spent on nobody.
+ *
+ * So `visibilitychange` takes the interval down and puts it back, the same as
+ * `tape.svelte.ts` does for the map. Coming back refreshes at once only if a
+ * full period has passed since the last request; a glance at another tab costs
+ * nothing. The stale banner is unaffected by design: it is raised by a refresh
+ * that *failed*, never by time passing, so a paused feed cannot claim to be a
+ * broken one.
  */
 
 export type FeedStatus =
@@ -178,11 +194,12 @@ class LiveFeed {
 	 * ticks were dropped.
 	 *
 	 * Absent whenever there is no poll to wait for — no stream (nothing is
-	 * scheduled, prints arrive when they arrive), and none while idle or still
-	 * connecting. A countdown of `0s` in those states would be a promise of a
-	 * refresh that isn't coming. It deliberately stays set while `status` is
-	 * `'error'`: a failing refresh does not stop the interval, and the next
-	 * attempt is precisely what a reader watching a stale banner wants timed.
+	 * scheduled, prints arrive when they arrive), and none while idle, still
+	 * connecting or hidden. A countdown of `0s` in those states would be a
+	 * promise of a refresh that isn't coming. It deliberately stays set while
+	 * `status` is `'error'`: a failing refresh does not stop the interval, and
+	 * the next attempt is precisely what a reader watching a stale banner wants
+	 * timed.
 	 */
 	nextPollAt = $state<number | undefined>(undefined);
 
@@ -207,6 +224,8 @@ class LiveFeed {
 	#poll: ReturnType<typeof setInterval> | null = null;
 	#running = false;
 	#primedAt = new Map<string, number>();
+	/** When the last refresh went on the wire, so a return from hiding can tell whether one is due. */
+	#refreshedAt = 0;
 
 	async start(symbols: string[] = []): Promise<void> {
 		if (this.#running) return;
@@ -214,6 +233,7 @@ class LiveFeed {
 		this.#running = true;
 		this.#tracked = [...new Set(symbols.map((s) => s.toUpperCase()))];
 		this.status = 'connecting';
+		document.addEventListener('visibilitychange', this.#onVisibility);
 
 		// The stale banner's Retry button is specified by the design but had
 		// nothing to call. Point it at a real refresh.
@@ -225,11 +245,28 @@ class LiveFeed {
 
 	stop(): void {
 		this.#running = false;
+		document.removeEventListener('visibilitychange', this.#onVisibility);
 		this.#stopStream?.();
 		this.#stopStream = null;
 		this.#stopPolling();
 		this.status = 'idle';
 	}
+
+	/**
+	 * Takes the poll down while the tab is hidden and puts it back on return.
+	 * See the module docblock. A stream, when one exists, is left alone: it
+	 * sends no requests by being open, and there is no interval behind it to
+	 * pause.
+	 */
+	#onVisibility = (): void => {
+		if (document.hidden) return this.#stopPolling();
+		if (peek(() => this.status) === 'streaming') return;
+
+		// Before arming, so `refresh` finds no poll to re-arm and the interval
+		// is set exactly once.
+		if (Date.now() - this.#refreshedAt >= POLL_MS) void this.refresh();
+		this.#startPolling();
+	};
 
 	/**
 	 * Adds symbols to the poll.
@@ -347,6 +384,7 @@ class LiveFeed {
 		// poll behind it (a stream is open, or `track` extended the set before
 		// polling started) doesn't invent a schedule.
 		if (this.#poll) this.#armPoll();
+		this.#refreshedAt = Date.now();
 
 		if (!this.#tracked.length) {
 			// Nothing to ask about is not a failure. Without this an empty
@@ -486,8 +524,13 @@ class LiveFeed {
 		this.ticks[snap.symbol] = { dir, seq: (peek(() => this.ticks[snap.symbol])?.seq ?? 0) + 1 };
 	}
 
+	/**
+	 * Hidden is checked here, not only in the visibility handler, because this
+	 * is also reached from `start()` and from a stream dropping — and a tab
+	 * opened in the background must not begin polling just because it loaded.
+	 */
 	#startPolling(): void {
-		if (this.#poll || !this.#running) return;
+		if (this.#poll || !this.#running || document.hidden) return;
 		this.#armPoll();
 	}
 
