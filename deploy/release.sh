@@ -131,11 +131,18 @@ verify() {
 	# text is in jsonPayload.MESSAGE and never in textPayload. The journal has
 	# the app, Caddy and the VM script, since each unit runs its container in
 	# the foreground; cos_containers repeats the first two under `message`.
+	#
+	# It also has COS's own services, and around every release one of them
+	# asks D-Bus for ChromiumOS's session manager, which COS does not run —
+	# six lines, none of them ours, taking six of the twenty. They are left
+	# out by their text rather than by keeping only our units, because a field
+	# name this script had wrong would turn the section into a permanent
+	# "none", and that looks exactly like a healthy release.
 	step "Recent errors"
 	local id
 	id="$(gcloud compute instances describe "$VM" --zone="$ZONE" --format='value(id)')"
 	gcloud logging read \
-		"resource.type=\"gce_instance\" AND resource.labels.instance_id=\"${id}\" AND (jsonPayload.MESSAGE:\"error\" OR jsonPayload.MESSAGE:\"unhandled\" OR jsonPayload.MESSAGE:\"throw\")" \
+		"resource.type=\"gce_instance\" AND resource.labels.instance_id=\"${id}\" AND (jsonPayload.MESSAGE:\"error\" OR jsonPayload.MESSAGE:\"unhandled\" OR jsonPayload.MESSAGE:\"throw\") AND NOT jsonPayload.MESSAGE:\"org.chromium.SessionManager\"" \
 		--freshness=15m --limit=20 --format='value(jsonPayload.MESSAGE)' 2>/dev/null \
 		| grep . || info "none"
 }
