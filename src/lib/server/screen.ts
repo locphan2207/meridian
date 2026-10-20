@@ -2,7 +2,7 @@
  * The screener's per-symbol columns.
  *
  * `tape.screenerUniverse()` answers price, day move, market cap, sector and
- * volume for thousands of names in a single upstream read. Everything else the
+ * volume for hundreds of names in a handful of bulk reads. Everything else the
  * screener shows — P/E, yield, beta, RSI, implied-vol rank, analyst consensus —
  * is a *per-symbol* read, and that difference is the whole design of this
  * module.

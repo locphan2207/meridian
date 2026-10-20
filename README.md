@@ -11,7 +11,7 @@ comes from a public source that charges nothing and asks for no account:
 | Source | What it fills |
 | --- | --- |
 | **Cboe** delayed quotes | The option chain — every listed contract with its real bid/ask, implied volatility, greeks and open interest — plus 30-day implied vol |
-| **Nasdaq** | Fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the earnings calendar, the reported earnings history, extended-hours prints, listing search, the news wire, and a ~5,800-name universe |
+| **Nasdaq** | Fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the earnings calendar, the reported earnings history, extended-hours prints, listing search, the news wire, a ~5,800-name universe, and the batch quotes that price its largest names for the map and screener |
 | **CNN** | The Fear & Greed index |
 | **Federal Reserve** | The FOMC meeting calendar — the current year and the next, with the meetings that carry projections marked |
 | **New York Fed** | The target range, the effective funds rate and SOFR |
