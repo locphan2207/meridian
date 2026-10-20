@@ -9,6 +9,7 @@
  */
 
 import { MAP_NAMES, UNIVERSE_SIZE } from '$lib/data/api';
+import { prevailing, type TapeSession } from '$lib/domain/session';
 import * as cnn from './sources/cnn';
 import * as nasdaq from './sources/nasdaq';
 
@@ -25,6 +26,11 @@ export interface MarketOverview {
 	fearGreed?: cnn.FearGreed;
 	/** Nasdaq's own word for the session: "Open", "Closed", "Pre Market". */
 	status: string;
+	/**
+	 * The session the moves below were measured in, from the quotes that
+	 * priced them — which is not always `status`, a different read of SPY.
+	 */
+	session?: TapeSession;
 	advancing: number;
 	declining: number;
 	sectors: SectorHeat[];
@@ -61,7 +67,7 @@ async function priced(limit: number): Promise<nasdaq.UniverseRow[]> {
 
 	return head.flatMap((row) => {
 		const q = live.get(row.symbol);
-		return q ? [{ ...row, px: q.px, pct: q.pct, volume: q.volume }] : [];
+		return q ? [{ ...row, px: q.px, pct: q.pct, volume: q.volume, session: q.session }] : [];
 	});
 }
 
@@ -122,6 +128,7 @@ export async function overview(): Promise<MarketOverview> {
 	return {
 		fearGreed: fgRes.status === 'fulfilled' ? (fgRes.value ?? undefined) : undefined,
 		status: statusRes.status === 'fulfilled' ? (statusRes.value?.marketStatus ?? '') : '',
+		session: prevailing(rows.map((r) => r.session)),
 		advancing: rows.filter((r) => r.pct > 0).length,
 		declining: rows.filter((r) => r.pct < 0).length,
 		sectors,

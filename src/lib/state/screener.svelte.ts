@@ -14,6 +14,7 @@ import {
 	type SizeFilter,
 	type SortKey
 } from '$lib/domain/screenerQuery';
+import { prevailing } from '$lib/domain/session';
 import { universe } from './universe.svelte';
 
 const DEFAULTS: Filters = { sector: 'All', move: 'All', size: 'All', signal: 'All' };
@@ -61,6 +62,9 @@ class ScreenerState {
 	);
 
 	sectors = $derived(sectorsOf(this.all));
+
+	/** The session the rows' `px` and `pct` were measured in — see `domain/session.ts`. */
+	session = $derived(prevailing(universe.rows.map((row) => row.session)));
 
 	rows = $derived(screen(this.all, this.filters, this.sort, this.dir));
 	count = $derived(this.rows.length);
