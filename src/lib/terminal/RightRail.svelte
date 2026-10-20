@@ -108,7 +108,7 @@
 
 <aside class="rail">
 	<div class="head">
-		<span class="section-label">Sentiment · {symbol}</span>
+		<span class="section-label">Sentiment{symbol ? ` · ${symbol}` : ''}</span>
 		<button class="open-tab" onclick={openSentiment}>
 			Open tab <ArrowUpRight size={10} />
 		</button>
@@ -128,7 +128,7 @@
 	</div>
 
 	<div class="head bordered">
-		<span class="section-label">Latest on {symbol}</span>
+		<span class="section-label">Latest{symbol ? ` on ${symbol}` : ''}</span>
 		<span class="hint">Newest first</span>
 	</div>
 

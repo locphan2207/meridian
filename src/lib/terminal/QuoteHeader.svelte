@@ -59,9 +59,16 @@
 <header class="quote">
 	<div class="ident">
 		<div class="line">
-			<span class="symbol">{q.symbol}</span>
-			<span class="name">{q.name}</span>
-			<span class="sector">{q.sector}</span>
+			<!-- No symbol is the terminal waiting to learn which one to open. The
+			     sector would otherwise print a dash there, for a name nobody has
+			     asked about. -->
+			{#if q.symbol}
+				<span class="symbol">{q.symbol}</span>
+				<span class="name">{q.name}</span>
+				<span class="sector">{q.sector}</span>
+			{:else}
+				<Skeleton width="96px" height="var(--text-symbol)" radius="3px" />
+			{/if}
 		</div>
 
 		<div class="price-line">
