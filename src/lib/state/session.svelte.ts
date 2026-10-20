@@ -24,6 +24,8 @@
 
 import { PRIMARY_LIST, type ApiAccount, type ApiPrefs, type ApiUser } from '$lib/data/api';
 import * as account from '$lib/data/account';
+import { openingSymbol } from '$lib/domain/account';
+import { selection } from './selection.svelte';
 import { terminal } from './terminal.svelte';
 import { watchlist } from './watchlist.svelte';
 
@@ -60,11 +62,15 @@ class SessionState {
 			return;
 		}
 
-		this.#adopt(loaded);
+		selection.suggest(this.#adopt(loaded));
 	}
 
-	/** Applies a signed-in account to the app's state. */
-	#adopt(loaded: ApiAccount): void {
+	/**
+	 * Applies a signed-in account to the app's state, and answers with the
+	 * symbol it opens on — left to each caller, since only one of them may
+	 * override what is already open.
+	 */
+	#adopt(loaded: ApiAccount): string | undefined {
 		this.user = loaded.user;
 		this.status = 'signed-in';
 
@@ -75,6 +81,8 @@ class SessionState {
 		// merged, so merging a Pro rail against the free limit would delete the
 		// overflow rather than refuse it.
 		watchlist.adopt(stored, loaded.entitlements.watchlistSize);
+
+		return openingSymbol(loaded.prefs, stored);
 	}
 
 	/**
@@ -83,11 +91,17 @@ class SessionState {
 	 * Separate from `restore` because the merge only happens here: what is on
 	 * the rail at the moment of signing in is what an anonymous visitor
 	 * curated, and it should not be discarded by the account they just made.
+	 *
+	 * Signing in is itself the choice of where to land, so the account's
+	 * symbol replaces whatever was open rather than deferring to it. It is read
+	 * from the account's stored list, not the merged one: an anonymous rail
+	 * nobody curated is the eight defaults, and merging puts those first.
 	 */
 	adoptAfterAuth(loaded: ApiAccount): void {
 		const local = watchlist.symbols.slice();
-		this.#adopt(loaded);
+		const opening = this.#adopt(loaded);
 		watchlist.mergeLocal(local);
+		if (opening) selection.select(opening);
 	}
 
 	#applyPrefs(prefs: ApiPrefs): void {
