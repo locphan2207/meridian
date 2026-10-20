@@ -20,6 +20,7 @@ import {
 	normaliseName,
 	normaliseSymbol,
 	normaliseSymbols,
+	openingSymbol,
 	passwordMeetsRule
 } from './account';
 
@@ -200,5 +201,27 @@ describe('mergeLists', () => {
 
 		expect(mergeLists([], many, 100).length).toBe(100);
 		expect(mergeLists(['ZZ'], many, 100)[0]).toBe('ZZ');
+	});
+});
+
+describe('openingSymbol', () => {
+	it('prefers the pinned symbol over the list', () => {
+		expect(openingSymbol({ defaultSymbol: 'MSFT' }, ['AAPL', 'NVDA'])).toBe('MSFT');
+	});
+
+	it('pins a symbol the list does not hold', () => {
+		expect(openingSymbol({ defaultSymbol: 'BRK.B' }, ['AAPL'])).toBe('BRK.B');
+	});
+
+	it('falls back to the top of the list', () => {
+		expect(openingSymbol({}, ['AAPL', 'NVDA'])).toBe('AAPL');
+	});
+
+	it('has no opinion with nothing pinned and an empty list', () => {
+		expect(openingSymbol({}, [])).toBeUndefined();
+	});
+
+	it('pins a symbol even when the list is empty', () => {
+		expect(openingSymbol({ defaultSymbol: 'TSLA' }, [])).toBe('TSLA');
 	});
 });

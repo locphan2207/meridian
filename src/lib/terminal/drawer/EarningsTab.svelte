@@ -48,7 +48,8 @@
 		summarise(symbol, history?.prints ?? [], bars.daily(symbol) ?? [], next?.hour)
 	);
 
-	const pending = $derived(earningsHistory.pending(symbol) && !history);
+	// No symbol is the terminal waiting to learn which one to open: a wait, not an answer.
+	const pending = $derived(!symbol || (earningsHistory.pending(symbol) && !history));
 	const empty = $derived(earningsHistory.settled(symbol) && summary.quarters === 0);
 	const failed = $derived(!history && !!earningsHistory.error);
 

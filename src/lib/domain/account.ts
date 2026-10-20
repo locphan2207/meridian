@@ -326,3 +326,27 @@ export function mergeLists(local: string[], stored: string[], max = MAX_WATCHLIS
 	}
 	return [...merged];
 }
+
+/**
+ * The symbol a signed-in account opens the terminal on, or nothing when the
+ * account has no opinion.
+ *
+ * The whole precedence, of which this is the account's half:
+ *
+ * 1. A symbol in the URL, or one the reader picked in this page load. Neither
+ *    reaches this function — `selection.chosen` is what keeps them out of its
+ *    way.
+ * 2. `prefs.defaultSymbol`, the pinned choice `ApiPrefs` documents.
+ * 3. The first symbol on the account's watchlist.
+ * 4. Nothing — an empty list, or no account — and the terminal keeps the
+ *    symbol it already holds.
+ *
+ * `undefined` rather than a fallback ticker, so the caller cannot mistake
+ * "this account has no opinion" for "this account chose NVDA".
+ */
+export function openingSymbol(
+	prefs: Pick<ApiPrefs, 'defaultSymbol'>,
+	list: readonly string[]
+): string | undefined {
+	return prefs.defaultSymbol || list[0] || undefined;
+}
