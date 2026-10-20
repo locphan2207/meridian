@@ -496,11 +496,16 @@ export interface ApiFearGreed {
 /**
  * One sector's slice of the map.
  *
- * `cap` and `pct` are over **every** constituent on the tape; `names` is only
- * the largest of them, capped at `MAP_NAMES` across all sectors together. The
- * two answer different questions and the map uses both — the sentence above it
- * asks which sector led, which is a fact about the sector, while the tiles ask
- * how big Apple is next to Microsoft, which is a fact about the names drawn.
+ * `names` is the sector's share of the `MAP_NAMES` largest names on the tape,
+ * and `cap` and `pct` are over all of them — not over the tiles a client goes
+ * on to draw, which is fewer on a phone. The two answer different questions
+ * and the map uses both: the sentence above it asks which sector led, which
+ * must not change with the window, while the tiles ask how big Apple is next
+ * to Microsoft, which is a fact about the names drawn.
+ *
+ * Every `pct` here is from the current session. The figures used to be over
+ * every listing, and the listing feed's moves turned out to be a session late;
+ * see `universe()` in `server/sources/nasdaq.ts`.
  */
 export interface ApiSectorHeat {
 	name: string;
@@ -522,11 +527,10 @@ export interface ApiSectorHeat {
 /**
  * The market-wide read: the map, the breadth count, the session and the index.
  *
- * The map's sectors and the breadth count are two reductions of one universe
- * snapshot taken at one moment, so they cannot disagree. Breadth is counted
- * over the whole universe rather than the drawn tiles — counting tiles would
- * make "how many names are green" a fact about the layout instead of the
- * market.
+ * The map's sectors and the breadth count are two reductions of one priced
+ * snapshot, so they cannot disagree. Breadth is counted over the `MAP_NAMES`
+ * largest names rather than the drawn tiles — counting tiles would make "how
+ * many names are green" a fact about the layout instead of the market.
  */
 export interface ApiOverview {
 	fearGreed?: ApiFearGreed;
@@ -543,11 +547,14 @@ export interface ApiOverview {
 /**
  * One row of the live universe — what the map and the screener are built from.
  *
- * Available in bulk for thousands of names in a single upstream read, which is
- * what makes a live map possible. Note what is *not* here: P/E, yield and
- * anything derived from a price series. Those are per-symbol reads, so the
- * screener hydrates them for the rows it is actually showing (see `ApiRow`)
- * rather than pretending to know them for five thousand names.
+ * Two bulk reads rather than one per name, which is what makes a live map
+ * possible: the listing feed says which names, their sectors and their caps;
+ * Nasdaq's batch quote supplies `px`, `pct` and `volume`, twenty names to a
+ * request, because the listing feed's own prices are a session late. Note what
+ * is *not* here: P/E, yield and anything derived from a price series. Those are
+ * per-symbol reads, so the screener hydrates them for the rows it is actually
+ * showing (see `ApiRow`) rather than pretending to know them for five thousand
+ * names.
  */
 export interface ApiUniverseRow {
 	symbol: string;
@@ -557,7 +564,7 @@ export interface ApiUniverseRow {
 	marketCap: number;
 	sector: string;
 	industry: string;
-	/** Absent for a name the screener feed reported no volume for — not zero. */
+	/** Absent for a name the quote feed reported no volume for — not zero. */
 	volume?: number;
 }
 

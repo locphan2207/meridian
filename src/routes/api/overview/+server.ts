@@ -18,7 +18,9 @@ export const prerender = false;
 export const GET: RequestHandler = async () => {
 	try {
 		const tape = await overview();
-		return ok(tape satisfies ApiOverview, { maxAge: 60, swr: 300 });
+		// Under the batch quotes' 60s, so no edge holds a price the server has
+		// already let go of.
+		return ok(tape satisfies ApiOverview, { maxAge: 30, swr: 300 });
 	} catch (e) {
 		return failed(e);
 	}

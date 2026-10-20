@@ -18,6 +18,20 @@ import { provider } from '$lib/data/provider';
  * Both the map and the top bar want this, and polling it twice would be two
  * requests for one fact. `start()` is reference-counted so each caller can
  * start and stop independently without either turning the other off.
+ *
+ * ## Paused while nobody is looking
+ *
+ * A hidden tab does not poll. This read is not cheap on the far side: the
+ * server prices the map's five hundred names in twenty-five Nasdaq requests,
+ * and it only re-prices when asked. One tab left open behind others overnight
+ * was enough to keep that cycle running every minute — some thirty-six
+ * thousand upstream requests a day on behalf of nobody. Browsers do throttle
+ * timers in background tabs, but to about once a minute, which is this poll's
+ * own cadence, so it saved nothing here.
+ *
+ * Coming back calls the TTL-gated `load()` rather than forcing one, so a
+ * glance at another tab costs nothing and a tab left for an hour opens onto
+ * the current tape instead of the one it was hidden on.
  */
 
 const POLL_MS = 60_000;
@@ -50,15 +64,33 @@ class TapeState {
 	start(): void {
 		this.#users += 1;
 		this.load();
+		if (this.#users > 1) return;
+		document.addEventListener('visibilitychange', this.#onVisibility);
+		if (!document.hidden) this.#resume();
+	}
+
+	stop(): void {
+		this.#users = Math.max(0, this.#users - 1);
+		if (this.#users > 0) return;
+		document.removeEventListener('visibilitychange', this.#onVisibility);
+		this.#pause();
+	}
+
+	#onVisibility = (): void => {
+		if (document.hidden) return this.#pause();
+		this.load();
+		this.#resume();
+	};
+
+	#resume(): void {
 		if (this.#timer) return;
 		// Forced: the timer *is* the cadence, so it must not be deduped by the
 		// TTL it is pacing.
 		this.#timer = setInterval(() => this.load(true), POLL_MS);
 	}
 
-	stop(): void {
-		this.#users = Math.max(0, this.#users - 1);
-		if (this.#users > 0 || !this.#timer) return;
+	#pause(): void {
+		if (!this.#timer) return;
 		clearInterval(this.#timer);
 		this.#timer = null;
 	}
