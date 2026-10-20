@@ -228,7 +228,7 @@ describe('mapSentence', () => {
 		expect(mapSentence(undefined)).toBe('Reading the tape…');
 	});
 
-	it('reads breadth off the whole universe, not the drawn tiles', () => {
+	it('reads breadth off the tape, not the drawn tiles', () => {
 		expect(mapSentence(TAPE)).toContain('3,200 of 5,000 names green');
 		expect(mapSentence(TAPE)).toContain('broadly higher');
 	});

@@ -31,6 +31,9 @@ const BARS_TTL_MS = 30 * 60_000;
 const NEWS_TTL_MS = 10 * 60_000;
 const UNIVERSE_TTL_MS = 10 * 60_000;
 const UNIVERSE_SWR_MS = 60 * 60_000;
+/** Twenty-five requests price the map, so these are held twice as long as one quote. */
+const BATCH_TTL_MS = 60_000;
+const BATCH_SWR_MS = 5 * 60_000;
 const SEARCH_TTL_MS = 60 * 60_000;
 
 interface Envelope<T> {
@@ -859,8 +862,16 @@ interface ScreenerBody {
  *
  * This is what the market map and the screener are built from, and it is the
  * reason both can show a real tape rather than a fixed list: the constituents,
- * their sectors, their caps and their moves all come from the same snapshot,
- * so nothing on either screen is stitched from a different moment.
+ * their sectors and their caps all come from the same snapshot.
+ *
+ * **Its prices are not current, and nothing should draw them.** The feed is an
+ * end-of-day batch Nasdaq publishes some hours after the close, and it says
+ * so: read at 23:28 ET on Monday 19 October it answered
+ * `asof: "Last price as of Oct 16, 2026"` — Friday's close and Friday's move,
+ * a full session late. A day-old cap sizes a tile correctly; a day-old move
+ * colours it wrongly, and the map shipped doing exactly that. `px`, `pct` and
+ * `volume` are therefore replaced from `quotes()` before anything leaves the
+ * server — see `priced` in `../tape.ts`.
  *
  * `download=true` is what adds `sector` and `volume`; without it the response
  * is symbol, price, change and cap only.
@@ -903,6 +914,111 @@ export async function universe(): Promise<UniverseRow[]> {
 			return out.sort((a, b) => b.marketCap - a.marketCap);
 		}
 	);
+}
+
+/* ---- Batch quotes ------------------------------------------------------- */
+
+/**
+ * The most symbols `/quote/watchlist` answers in one request. Past this it
+ * does not refuse — it answers the first twenty and drops the rest without a
+ * word — so the limit has to be ours.
+ */
+const BATCH_SIZE = 20;
+
+export interface BatchQuote {
+	/** As the caller spelled it, which for a share class is `BRK/B`. */
+	symbol: string;
+	px: number;
+	/** The day's move in percent, against the previous session's close. */
+	pct: number;
+	volume?: number;
+}
+
+interface WatchlistRow {
+	symbol?: string;
+	lastSalePrice?: string;
+	netChange?: string;
+	percentageChange?: string;
+	volume?: string;
+}
+
+/**
+ * Current prices for many stocks, twenty to a request.
+ *
+ * The feed behind nasdaq.com's own watchlist, and the reason `universe()` can
+ * be drawn at all: it answers the session the quote page answers, where the
+ * screener feed answers the one before it. Five hundred names is twenty-five
+ * requests, sent together; measured, they land in about three seconds.
+ *
+ * Stocks only, because every caller is pricing screener rows and the screener
+ * is `/screener/stocks`. Batches are cached separately and keyed by their
+ * members, so a caller asking for a prefix of the same ranking — the
+ * screener's 250 inside the map's 500 — reads the map's batches for all but
+ * its last, partial one.
+ *
+ * A symbol Nasdaq does not recognise is dropped from its batch rather than
+ * failing it, and a batch that fails costs only its own twenty. Only when every
+ * batch fails does this throw, because that is the feed being down rather than
+ * a few names without a quote.
+ */
+export async function quotes(symbols: string[]): Promise<Map<string, BatchQuote>> {
+	const batches: string[][] = [];
+	for (let i = 0; i < symbols.length; i += BATCH_SIZE) {
+		batches.push(symbols.slice(i, i + BATCH_SIZE));
+	}
+
+	const settled = await Promise.allSettled(batches.map(batchQuotes));
+	const out = new Map<string, BatchQuote>();
+	for (const result of settled) {
+		if (result.status === 'fulfilled') for (const q of result.value) out.set(q.symbol, q);
+	}
+
+	const failure = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+	if (failure && !out.size) throw failure.reason;
+	return out;
+}
+
+function batchQuotes(symbols: string[]): Promise<BatchQuote[]> {
+	return cached(
+		`nasdaq:batch:${symbols.join(',')}`,
+		{ ttl: BATCH_TTL_MS, staleWhileRevalidate: BATCH_SWR_MS },
+		async () => {
+			const query = symbols
+				.map((s) => `symbol=${encodeURIComponent(`${s.toLowerCase()}|stocks`)}`)
+				.join('&');
+			const rows = (await get<WatchlistRow[]>(`/quote/watchlist?${query}`, 'watchlist')) ?? [];
+			return parseWatchlist(symbols, rows);
+		}
+	);
+}
+
+/**
+ * Joins a `/quote/watchlist` answer back to the symbols that were asked for.
+ *
+ * Not a lookup on the answer's own `symbol`: the endpoint takes the
+ * screener's `BRK/B` and answers `BRK.B`, and a row keyed by the second would
+ * never find the screener row it is meant to price. A row with no price or no
+ * move is skipped rather than given a zero, which would paint a flat tile for
+ * a name we simply did not hear about.
+ *
+ * The one zero it does read is the one Nasdaq states: a name trading exactly at
+ * the previous close arrives as `netChange: "UNCH"` with the percentage left
+ * blank. Two of the largest five hundred did on 19 October.
+ */
+export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuote[] {
+	const spelled = new Map(asked.map((s) => [s.toUpperCase().replace('/', '.'), s]));
+	const out: BatchQuote[] = [];
+
+	for (const r of rows) {
+		const symbol = spelled.get((r.symbol ?? '').trim().toUpperCase());
+		const px = positive(r.lastSalePrice);
+		const unchanged = /^unch$/i.test(r.netChange?.trim() ?? '');
+		const pct = money(r.percentageChange) ?? (unchanged ? 0 : undefined);
+		if (!symbol || px === undefined || pct === undefined) continue;
+		out.push({ symbol, px, pct, volume: positive(r.volume) });
+	}
+
+	return out;
 }
 
 /* ---- News --------------------------------------------------------------- */

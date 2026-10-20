@@ -107,7 +107,8 @@ const capWeighted = (rows: { cap: number; pct: number }[], cap: number): number 
  * rectangle is the union of its children, so a sector weighted by its *full*
  * constituent cap would be a rectangle its own tiles could not fill. The
  * market-wide figures — breadth, and the leader and laggard in the sentence
- * below — stay on `ApiOverview`, computed over every listing on the tape.
+ * below — stay on `ApiOverview`, computed over every name the server priced,
+ * however many of them this viewport draws.
  */
 export function heatGroups(overview: ApiOverview | undefined, limit = Infinity): HeatSector[] {
 	if (!overview) return [];
@@ -328,11 +329,11 @@ export function mapLayout(sectors: HeatSector[], frame: Rect): SectorBox[] {
 /**
  * The headline sentence above the map.
  *
- * Breadth is counted over the **whole universe** rather than the drawn tiles.
- * The old version counted tiles, which made "how many names are green" a fact
- * about the map's own layout — change how many tiles a column draws and the
- * sentence changed with it. `advancing`/`declining` come from the same snapshot
- * the tiles do, over every listing in it.
+ * Breadth is read off **the tape** rather than the drawn tiles. The old version
+ * counted tiles, which made "how many names are green" a fact about the map's
+ * own layout — change how many tiles a column draws and the sentence changed
+ * with it. `advancing`/`declining` come from the same snapshot the tiles do,
+ * over every name the server priced, which a phone draws fewer of.
  */
 export function mapSentence(overview: ApiOverview | undefined): string {
 	if (!overview) return 'Reading the tape…';

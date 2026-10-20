@@ -45,14 +45,37 @@ export const BENCHMARK = 'SPY';
  */
 const MAP_TILES = MAP_NAMES;
 
+/**
+ * The head of the universe, priced from the current session.
+ *
+ * `nasdaq.universe()` decides which names and how large; `nasdaq.quotes()`
+ * says where each trades now. The two are joined here because the first is a
+ * session late on exactly the figures the second supplies — see the note on
+ * `universe()`. A name the quote feed did not answer for is left out rather
+ * than drawn with the screener's move, which is not a stand-in for today's
+ * but a different day's.
+ */
+async function priced(limit: number): Promise<nasdaq.UniverseRow[]> {
+	const head = (await nasdaq.universe()).slice(0, limit);
+	const live = await nasdaq.quotes(head.map((r) => r.symbol));
+
+	return head.flatMap((row) => {
+		const q = live.get(row.symbol);
+		return q ? [{ ...row, px: q.px, pct: q.pct, volume: q.volume }] : [];
+	});
+}
+
 /** The tape: sectors by weight, their moves, and the breadth behind them. */
 export async function overview(): Promise<MarketOverview> {
 	const [universeRes, fgRes, statusRes] = await Promise.allSettled([
-		nasdaq.universe(),
+		priced(MAP_TILES),
 		cnn.fearGreed(),
 		nasdaq.quote(BENCHMARK)
 	]);
 
+	// One ranking over the whole tape, cut once. `priced` takes the head of a
+	// list sorted by cap, which is what makes the tile budget a property of the
+	// market rather than of the sector count.
 	const rows = universeRes.status === 'fulfilled' ? universeRes.value : [];
 
 	const bySector = new Map<string, nasdaq.UniverseRow[]>();
@@ -62,11 +85,6 @@ export async function overview(): Promise<MarketOverview> {
 		else bySector.set(row.sector, [row]);
 	}
 
-	// One ranking over the whole tape, then a membership test. `rows` arrives
-	// sorted by cap, so the map's names are its head — which is what makes the
-	// tile budget a property of the market rather than of the sector count.
-	const drawn = new Set(rows.slice(0, MAP_TILES).map((r) => r.symbol));
-
 	const sectors: SectorHeat[] = [...bySector.entries()]
 		.map(([name, members]) => {
 			const ranked = [...members].sort((a, b) => b.marketCap - a.marketCap);
@@ -74,30 +92,33 @@ export async function overview(): Promise<MarketOverview> {
 
 			return {
 				name,
-				// Cap and move stay over every constituent: they answer "which sector
-				// led today", which is not a question about how many tiles we drew.
+				// Over every name priced, not the tiles a viewport chooses to draw:
+				// "which sector led today" must not change with the window size.
+				// It used to be over every listing on the tape, which meant over
+				// the screener's moves — and those are a session old.
 				cap,
 				pct: cap ? ranked.reduce((sum, r) => sum + r.marketCap * r.pct, 0) / cap : 0,
-				names: ranked
-					.filter((r) => drawn.has(r.symbol))
-					.map((r) => ({
-						symbol: r.symbol,
-						name: r.name,
-						// Blank rather than absent: the map groups by it, and an
-						// unclassified name still has to land somewhere. `heatGroups`
-						// files those under the sector's own name.
-						industry: r.industry,
-						cap: r.marketCap,
-						pct: r.pct
-					}))
+				names: ranked.map((r) => ({
+					symbol: r.symbol,
+					name: r.name,
+					// Blank rather than absent: the map groups by it, and an
+					// unclassified name still has to land somewhere. `heatGroups`
+					// files those under the sector's own name.
+					industry: r.industry,
+					cap: r.marketCap,
+					pct: r.pct
+				}))
 			};
 		})
 		.filter((sector) => sector.names.length)
 		.sort((a, b) => b.cap - a.cap);
 
-	// Breadth is counted over the whole universe rather than the drawn tiles —
+	// Breadth is counted over the names priced rather than the drawn tiles —
 	// counting tiles would make "how many names are green" a fact about the
-	// map's own layout rather than about the market.
+	// map's own layout rather than about the market. It is the largest
+	// `MAP_NAMES` rather than every listing because a breadth count is only
+	// worth having from the current session, and pricing seven thousand names
+	// is three hundred and fifty requests.
 	return {
 		fearGreed: fgRes.status === 'fulfilled' ? (fgRes.value ?? undefined) : undefined,
 		status: statusRes.status === 'fulfilled' ? (statusRes.value?.marketStatus ?? '') : '',
@@ -108,9 +129,9 @@ export async function overview(): Promise<MarketOverview> {
 	};
 }
 
-/** The screener's population: the largest names, each with a sector. */
+/** The screener's population: the largest names, each with a sector, priced now. */
 export async function screenerUniverse(limit = UNIVERSE_SIZE): Promise<nasdaq.UniverseRow[]> {
-	return (await nasdaq.universe()).slice(0, limit);
+	return priced(limit);
 }
 
 export async function search(query: string, limit?: number): Promise<nasdaq.NasdaqMatch[]> {
