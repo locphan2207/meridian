@@ -269,7 +269,7 @@
 		background: transparent;
 		color: var(--ink-body);
 		font-family: inherit;
-		font-size: 16px;
+		font-size: calc(16px * var(--type-scale));
 		letter-spacing: -0.01em;
 	}
 
@@ -283,7 +283,7 @@
 		border-radius: var(--r-chip);
 		background: var(--ink-hover);
 		color: rgb(var(--ink) / 0.6);
-		font-size: 11px;
+		font-size: var(--text-small);
 		transition: background var(--dur-hover) var(--ease);
 	}
 
@@ -332,7 +332,7 @@
 	}
 
 	.group-hint {
-		font-size: 10.5px;
+		font-size: var(--text-caption);
 		color: rgb(var(--ink) / 0.32);
 	}
 
@@ -349,12 +349,12 @@
 
 	.no-results-line {
 		font-family: var(--font-display);
-		font-size: 19px;
+		font-size: calc(19px * var(--type-scale));
 	}
 
 	.no-results-note {
 		max-width: 330px;
-		font-size: 12px;
+		font-size: var(--text-figure);
 		color: var(--ink-label);
 		text-wrap: pretty;
 	}
@@ -364,7 +364,7 @@
 		border: 1px solid var(--accent);
 		border-radius: var(--r-control);
 		color: var(--accent);
-		font-size: 11.5px;
+		font-size: var(--text-row);
 		transition: background var(--dur-hover) var(--ease);
 	}
 
@@ -382,7 +382,7 @@
 		padding: 8px 16px;
 		border-top: 1px solid var(--ink-rule-soft);
 		background: var(--panel);
-		font-size: 10.5px;
+		font-size: var(--text-caption);
 		color: var(--ink-caption-dim);
 	}
 
@@ -449,7 +449,7 @@
 		/* 16px already, which is what stops iOS zooming the page on focus. Kept
 		 * explicit here so a future trim of the desk size can't take it below. */
 		input {
-			font-size: 16px;
+			font-size: calc(16px * var(--type-scale));
 		}
 
 		.footer {

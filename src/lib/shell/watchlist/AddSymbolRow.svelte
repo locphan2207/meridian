@@ -51,7 +51,7 @@
 		width: 100%;
 		height: 28px;
 		padding: 0 8px;
-		font-size: 12px;
+		font-size: var(--text-figure);
 		background: var(--raised);
 		border: 1px solid var(--accent);
 		border-radius: var(--r-control);
@@ -68,7 +68,7 @@
 	}
 
 	.chip {
-		font-size: 10.5px;
+		font-size: var(--text-caption);
 		padding: 2px 6px;
 		border-radius: var(--r-pill);
 		border: 1px solid var(--ink-border-soft);

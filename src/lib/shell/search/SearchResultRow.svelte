@@ -87,14 +87,14 @@
 	}
 
 	.lead {
-		font-size: 13.5px;
+		font-size: calc(13.5px * var(--type-scale));
 		font-weight: 600;
 		letter-spacing: -0.005em;
 	}
 
 	/* A headline is prose, not a label — it reads lighter and truncates. */
 	.row.news .lead {
-		font-size: 13px;
+		font-size: var(--text-lead);
 		font-weight: 400;
 		max-width: 440px;
 		white-space: nowrap;
@@ -115,7 +115,7 @@
 
 	.sub {
 		grid-column: 1;
-		font-size: 11px;
+		font-size: var(--text-small);
 		color: var(--ink-caption);
 	}
 
@@ -127,13 +127,13 @@
 	}
 
 	.value {
-		font-size: 12px;
+		font-size: var(--text-figure);
 		color: var(--ink-secondary);
 		font-variant-numeric: tabular-nums;
 	}
 
 	.change {
-		font-size: 12px;
+		font-size: var(--text-figure);
 		font-variant-numeric: tabular-nums;
 	}
 
@@ -150,7 +150,7 @@
 		padding: 1px 6px;
 		border: 1px solid var(--ink-border-faint);
 		border-radius: var(--r-pill);
-		font-size: 9px;
+		font-size: var(--text-tag);
 		font-weight: 600;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;

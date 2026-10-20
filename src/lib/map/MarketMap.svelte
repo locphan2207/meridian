@@ -177,7 +177,7 @@
 	}
 
 	.industry-head {
-		font-size: 8px;
+		font-size: calc(8px * var(--type-scale));
 		letter-spacing: 0.07em;
 		color: var(--ink-caption);
 		padding: 0 3px;

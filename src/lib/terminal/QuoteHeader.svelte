@@ -177,7 +177,7 @@
 	}
 
 	.after-hours {
-		font-size: 11px;
+		font-size: var(--text-small);
 		color: rgb(var(--ink) / 0.4);
 	}
 

@@ -264,7 +264,7 @@
 
 	.verdict {
 		font-family: var(--font-display);
-		font-size: 25px;
+		font-size: calc(25px * var(--type-scale));
 		color: var(--accent-text);
 	}
 
@@ -331,7 +331,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 10.5px;
+		font-size: var(--text-caption);
 		font-weight: 600;
 		color: var(--panel);
 	}

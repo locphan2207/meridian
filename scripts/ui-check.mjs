@@ -588,10 +588,13 @@ async function sideways(page) {
 }
 
 /**
- * The four widths nobody has opened.
+ * The five widths nobody has opened.
  *
- * 1600 collapses the right rail into drawer tabs and 767 turns the terminal into
- * one scrolling column. Both are real layout forks with their own components
+ * 1920 is the wide-desk type tier: from 1800 every `--text-*` step is a tenth
+ * larger inside rails and grids whose widths did not grow with it, so it is
+ * where a clipped cell or a row run sideways would show first. 1600 collapses
+ * the right rail into drawer tabs and 767 turns the terminal into one
+ * scrolling column. Both are real layout forks with their own components
  * mounted, so each is its own chance for an unmounted-panel error — and a
  * horizontal scrollbar at any of them is a layout defect by itself.
  *
@@ -603,7 +606,7 @@ async function sideways(page) {
 async function suiteResponsive(browser) {
 	section('Responsive');
 
-	for (const width of [1440, 1100, 700, 390]) {
+	for (const width of [1920, 1440, 1100, 700, 390]) {
 		const page = await browser.newPage({ viewport: { width, height: 900 } });
 		const log = instrument(page);
 

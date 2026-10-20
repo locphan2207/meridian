@@ -23,7 +23,7 @@
 
 <style>
 	.pill {
-		font-size: 9px;
+		font-size: var(--text-tag);
 		font-weight: 600;
 		letter-spacing: 0.06em;
 		padding: 1px 6px;

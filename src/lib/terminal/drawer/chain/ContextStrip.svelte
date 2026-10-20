@@ -98,12 +98,12 @@
 	}
 
 	.label {
-		font-size: 11px;
+		font-size: var(--text-small);
 		white-space: nowrap;
 	}
 
 	.dte {
-		font-size: 9px;
+		font-size: var(--text-tag);
 		opacity: 0.7;
 	}
 

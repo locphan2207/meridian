@@ -86,7 +86,7 @@
 	/* Right rail collapses below 1600; the sentence steps down with it. */
 	@media (max-width: 1599px) {
 		.sentence {
-			font-size: 20px;
+			font-size: calc(20px * var(--type-scale));
 		}
 	}
 
@@ -100,7 +100,7 @@
 		}
 
 		.sentence {
-			font-size: 19px;
+			font-size: calc(19px * var(--type-scale));
 		}
 	}
 </style>
