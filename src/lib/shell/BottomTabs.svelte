@@ -1,30 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import Bank from 'phosphor-svelte/lib/Bank';
-	import ChartLine from 'phosphor-svelte/lib/ChartLine';
-	import Funnel from 'phosphor-svelte/lib/Funnel';
-	import Layout from 'phosphor-svelte/lib/Layout';
-	import ListBullets from 'phosphor-svelte/lib/ListBullets';
 	import { selection } from '$lib/state/selection.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
+	import { WATCHLIST_ICON, destinations } from './destinations';
 
 	const pathname = $derived(page.url.pathname);
-
-	/*
-	 * An icon per destination, from the set the top bar already draws from.
-	 *
-	 * `Layout` rather than `SquaresFour` for the map: Phosphor's is a rectangle
-	 * split into unequal panes, which is what a treemap is, where four equal
-	 * squares would be a grid — a different picture of a different view.
-	 * `ListBullets` rather than the `List` the top bar uses for the same rail,
-	 * because a hamburger at 20px reads as "menu"; the rail is a list of names.
-	 */
-	const items = $derived([
-		{ label: 'Terminal', href: `/terminal/${selection.symbol}`, match: '/terminal', icon: ChartLine },
-		{ label: 'Map', href: '/map', match: '/map', icon: Layout },
-		{ label: 'Macro', href: '/macro', match: '/macro', icon: Bank },
-		{ label: 'Screener', href: '/screener', match: '/screener', icon: Funnel }
-	]);
+	const items = $derived(destinations(selection.symbol));
 </script>
 
 <!--
@@ -42,24 +23,29 @@
 
 	The active treatment is the top bar's, not a second invention: the same
 	`--accent-chip` fill it gives `.nav-item.active` at desk width.
+
+	The watchlist comes first because that is where it is everywhere else: the
+	left rail at desk width, and the toggle before the logo from 1024 to 1279. It
+	stays a button rather than a link — it opens over the current view instead of
+	replacing it — so with the list open both it and the view under it are marked.
 -->
 <nav class="bottom-tabs">
-	{#each items as item (item.href)}
-		{@const active = pathname.startsWith(item.match)}
-		<a href={item.href} class:active aria-current={active ? 'page' : undefined}>
-			<span class="mark"><item.icon size={20} aria-hidden="true" /></span>
-			<span class="label">{item.label}</span>
-		</a>
-	{/each}
-
 	<button
 		class:active={viewport.watchlistOpen}
 		aria-expanded={viewport.watchlistOpen}
 		onclick={() => viewport.toggleWatchlist()}
 	>
-		<span class="mark"><ListBullets size={20} aria-hidden="true" /></span>
+		<span class="mark"><WATCHLIST_ICON size={20} aria-hidden="true" /></span>
 		<span class="label">Watchlist</span>
 	</button>
+
+	{#each items as item (item.href)}
+		{@const active = pathname.startsWith(item.match)}
+		<a href={item.href} class:active aria-current={active ? 'page' : undefined}>
+			<span class="mark"><item.icon size={20} aria-hidden="true" /></span>
+			<span class="label">{item.short}</span>
+		</a>
+	{/each}
 </nav>
 
 <style>
