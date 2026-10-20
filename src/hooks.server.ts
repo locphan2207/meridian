@@ -22,9 +22,11 @@
  * attempted.
  */
 
-import type { Handle } from '@sveltejs/kit';
+import type { Handle, ResolveOptions } from '@sveltejs/kit';
+import { env } from '$env/dynamic/private';
 import { accounts } from '$lib/server/accounts/drivers';
 import { readSessionCookie } from '$lib/server/accounts/session';
+import { BEACON_MARKER, beaconTag } from '$lib/server/beacon';
 
 const MUTATIONS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 
@@ -39,12 +41,26 @@ const MUTATIONS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
  */
 const GUARDED = ['/api/me', '/api/billing'];
 
+/**
+ * The page shell's analytics beacon — see `$lib/server/beacon.ts`. Resolved on
+ * the first page served rather than at import, so the build never reads the
+ * environment, and cached after: the VM restarts the app when it changes.
+ */
+let beacon: string | undefined;
+
+const page: ResolveOptions = {
+	transformPageChunk: ({ html }) => {
+		beacon ??= beaconTag(env.CF_BEACON_TOKEN, (m) => console.warn(`[meridian] ${m}`));
+		return html.replace(BEACON_MARKER, beacon);
+	}
+};
+
 export const handle: Handle = async ({ event, resolve }) => {
 	const cookie = readSessionCookie(event.cookies);
 
 	if (!cookie) {
 		event.locals.session = null;
-		return resolve(event);
+		return resolve(event, page);
 	}
 
 	const write =
@@ -63,5 +79,5 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.session = null;
 	}
 
-	return resolve(event);
+	return resolve(event, page);
 };
