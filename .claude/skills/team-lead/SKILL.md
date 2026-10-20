@@ -1,6 +1,6 @@
 ---
 name: team-lead
-description: Run this session as Meridian's Team Lead. Delegate each task to a fresh dev session, review every PR, decide on bugs agents report, merge when asked, and archive finished sessions. For the lead session only; the user starts it with /team-lead.
+description: Run this session as Meridian's Team Lead. Delegate each task to a fresh dev session, review every PR, decide on bugs agents report, merge PRs that pass review, and archive finished sessions. For the lead session only; the user starts it with /team-lead.
 disable-model-invocation: true
 ---
 
