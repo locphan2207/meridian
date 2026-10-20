@@ -405,6 +405,10 @@ The layout changes, not just the spacing:
 - **1280–1599** — right rail collapses; its panels become drawer tabs. Watchlist
   narrows and drops the company-name line.
 - **1024–1279** — watchlist becomes an overlay from the top bar.
+- **768–1023** — the top bar keeps its four views as words alone: no icons,
+  the map as "Map", and search as its magnifier. With all of it the bar ran 62px
+  past the right edge at 768, cutting off the status cluster where nobody could
+  see it go, because the frame clips rather than scrolls.
 - **<768** — single column, bottom bar, 44px minimum targets. Order: quote →
   read → range → chart → signals → news. Search becomes a full-width sheet from
   the top rather than a centred palette.
@@ -418,6 +422,17 @@ The layout changes, not just the spacing:
   rather than a second invention. The mark used to be `inset 0 2px 0`, an accent
   rule on the bar's top edge, which underlined the content above it instead of
   marking the tab below.
+
+  **The watchlist is the bar's first tab**, because it is on the left at every
+  other width — the rail at desk width, the toggle before the logo from 1024 to
+  1279. It is still a toggle rather than a page, so while the list is open both
+  it and the view underneath are marked.
+
+  **The top bar draws the same icons** beside its labels from 1024 up, at 1.2em
+  so they move with the type, including its step up at 1800. Both bars read one
+  list, `src/lib/shell/destinations.ts`, so a view's name, icon and active rule
+  cannot differ between them; the watchlist's icon is `ListBullets` wherever it
+  is a button, where the 1024–1279 toggle used to draw a hamburger.
 
   **The market map scrolls.** A treemap wants to be one glance at the whole
   tape, and a phone cannot have that and a readable tail at the same time: five
@@ -515,6 +530,9 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-20 — Navigation.** The watchlist moved to the bottom bar's first
+  tab; the top bar took the bottom bar's icons, from one shared list; and the
+  768–1023 top bar stopped running off its right edge.
 - **2026-10-20 — Wide-desk type.** A `--type-scale` factor under every
   `--text-*` step, `1.1` from 1800px. The 80 literal font sizes left in
   components became tokens (five new steps: tag, caption, small, figure, lead)

@@ -1,21 +1,14 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
-	import List from 'phosphor-svelte/lib/List';
 	import Logo from '$lib/ui/Logo.svelte';
 	import StatusCluster from './StatusCluster.svelte';
 	import { search } from '$lib/state/search.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
+	import { WATCHLIST_ICON, destinations } from './destinations';
 
-	// The terminal link carries the selected symbol so switching away and back
-	// returns you to the same name.
-	const nav = $derived([
-		{ label: 'Terminal', href: `/terminal/${selection.symbol}`, match: '/terminal' },
-		{ label: 'Market map', href: '/map', match: '/map' },
-		{ label: 'Macro', href: '/macro', match: '/macro' },
-		{ label: 'Screener', href: '/screener', match: '/screener' }
-	]);
+	const nav = $derived(destinations(selection.symbol));
 
 	// `page` from `$app/state` is a rune-backed object — reading `page.url`
 	// inside `$derived` re-runs this on every navigation, no subscription needed.
@@ -31,7 +24,7 @@
 			aria-expanded={viewport.watchlistOpen}
 			onclick={() => viewport.toggleWatchlist()}
 		>
-			<List size={16} />
+			<WATCHLIST_ICON size={16} />
 		</button>
 	{/if}
 
@@ -48,8 +41,15 @@
 	{#if !viewport.compact}
 		<nav>
 			{#each nav as item (item.href)}
-				<a href={item.href} class="nav-item" class:active={pathname.startsWith(item.match)}>
-					{item.label}
+				<a
+					href={item.href}
+					class="nav-item"
+					class:active={pathname.startsWith(item.match)}
+					aria-label={item.label}
+				>
+					<item.icon size="1.2em" aria-hidden="true" />
+					<span class="long">{item.label}</span>
+					<span class="short">{item.short}</span>
 				</a>
 			{/each}
 		</nav>
@@ -114,8 +114,14 @@
 		margin-left: 4px;
 	}
 
+	/* The bottom bar's icons, beside the label rather than over it. Sized in em
+	 * so they track `--text-ui`, including its step up from 1800. */
 	.nav-item {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 		font-size: var(--text-ui);
+		white-space: nowrap;
 		padding: 5px 10px;
 		border-radius: var(--r-control);
 		color: var(--ink-tertiary);
@@ -149,6 +155,10 @@
 		color: var(--ink-body);
 	}
 
+	.short {
+		display: none;
+	}
+
 	/* The search field is the first thing to go when width gets tight — the
 	   hint chip goes first, since ⌘K still works without it. */
 	@media (max-width: 1279px) {
@@ -156,6 +166,40 @@
 			width: 150px;
 		}
 
+		.hotkey {
+			display: none;
+		}
+	}
+
+	/*
+	 * 768–1023: the bar has the logo, search, four views and the status cluster
+	 * to fit, and it did not — "Market map" broke onto two lines and the cluster
+	 * ran 62px past the right edge at 768, unseen because the frame clips rather
+	 * than scrolls. So below 1024 the icons stay off (84px the bar does not
+	 * have; the labels say the same thing), the map takes the bottom bar's one
+	 * word, and search becomes the magnifier it already is on a phone. ⌘K still
+	 * opens it.
+	 */
+	@media (max-width: 1023px) {
+		.nav-item :global(svg) {
+			display: none;
+		}
+
+		.long {
+			display: none;
+		}
+
+		.short {
+			display: inline;
+		}
+
+		.search {
+			width: 36px;
+			justify-content: center;
+			padding: 0;
+		}
+
+		.placeholder,
 		.hotkey {
 			display: none;
 		}
