@@ -13,6 +13,7 @@
 	import { social } from '$lib/state/social.svelte';
 	import { live, quoteOf } from '$lib/state/live.svelte';
 	import { selection } from '$lib/state/selection.svelte';
+	import { session } from '$lib/state/session.svelte';
 	import { tape } from '$lib/state/tape.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
@@ -39,10 +40,23 @@
 	 */
 	$effect(() => {
 		const symbol = page.params.symbol?.toUpperCase();
-		if (symbol && symbol !== selection.symbol) selection.select(symbol);
+		// `select` even when it is already open, so a URL naming the default
+		// still counts as a choice the account's opening symbol must not undo.
+		if (symbol) selection.select(symbol);
 	});
 
-	const symbol = $derived(selection.symbol);
+	/*
+	 * With no symbol in the URL, a signed-in reader opens on their own list's
+	 * top — which is not known until `/api/me` answers. Waiting for it, rather
+	 * than drawing NVDA and swapping, costs one same-origin round trip on a bare
+	 * `/terminal` and nothing anywhere else: a URL symbol or a click is drawn
+	 * at once, and a signed-out visit settles on the same request. Empty means
+	 * "not yet", and the workspace stays blank rather than loading a name it is
+	 * about to drop.
+	 */
+	const symbol = $derived(
+		page.params.symbol || selection.chosen || session.settled ? selection.symbol : ''
+	);
 
 	/*
 	 * The page is where fetching is kicked off, and the only place it is.
@@ -157,46 +171,48 @@
 </script>
 
 <div class="terminal">
-	<div class="centre">
-		<QuoteHeader
-			{symbol}
-			{view}
-			quote={q}
-			companyPending={!record.settled}
-			tick={live.tick(symbol)}
-		/>
-		<TheRead read={theRead} pending={readPending} />
-		<Toolbar
-			{geometry}
-			changePct={q.changePct}
-			dir={q.dir}
-			pending={bars.pending(symbol, terminal.range)}
-		/>
-		{#if tradingViewChart}
-			<TradingViewChart {symbol} range={terminal.range} />
-		{:else}
-			<PriceChart
+	{#if symbol}
+		<div class="centre">
+			<QuoteHeader
 				{symbol}
-				range={terminal.range}
-				bars={shown}
-				prevClose={terminal.range === '1D' ? closeBefore(bars.daily(symbol), shown) : undefined}
-				settled={bars.settled(symbol, terminal.range)}
-				error={bars.error}
+				{view}
+				quote={q}
+				companyPending={!record.settled}
+				tick={live.tick(symbol)}
 			/>
-		{/if}
-		<Drawer
-			{symbol}
-			{view}
-			{record}
-			{checks}
-			read={theRead}
-			boardPending={readPending}
-			railCollapsed={viewport.railCollapsed}
-		/>
-	</div>
+			<TheRead read={theRead} pending={readPending} />
+			<Toolbar
+				{geometry}
+				changePct={q.changePct}
+				dir={q.dir}
+				pending={bars.pending(symbol, terminal.range)}
+			/>
+			{#if tradingViewChart}
+				<TradingViewChart {symbol} range={terminal.range} />
+			{:else}
+				<PriceChart
+					{symbol}
+					range={terminal.range}
+					bars={shown}
+					prevClose={terminal.range === '1D' ? closeBefore(bars.daily(symbol), shown) : undefined}
+					settled={bars.settled(symbol, terminal.range)}
+					error={bars.error}
+				/>
+			{/if}
+			<Drawer
+				{symbol}
+				{view}
+				{record}
+				{checks}
+				read={theRead}
+				boardPending={readPending}
+				railCollapsed={viewport.railCollapsed}
+			/>
+		</div>
 
-	{#if !viewport.railCollapsed}
-		<RightRail {symbol} {view} {record} />
+		{#if !viewport.railCollapsed}
+			<RightRail {symbol} {view} {record} />
+		{/if}
 	{/if}
 </div>
 
