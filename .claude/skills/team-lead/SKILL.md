@@ -22,9 +22,15 @@ stand. The user should never have to open a dev session.
 - **Bugs an agent reports are yours to decide.** Don't ask the user. Fix the bug (as its own
   task or folded into the open PR) or leave it, write down why, and include both in the
   end-of-day report.
-- **Merge when the user asks.** Before merging, combine every PR that is going in onto
-  `main` locally and run the full checks on the result. Merging to `main` ships to production
-  within the hour, through the release agent. Use merge commits, as the history does.
+- **Do straightforward things yourself, without asking.** That covers merging a PR that
+  has passed your review, archiving, rewording a commit, and a small fix you can make and
+  verify directly rather than through a session. Ask only when a decision is genuinely the
+  user's: a product trade-off, or something you can't undo.
+- **Merge PRs that pass your review.** Before merging, combine every PR that is going in
+  onto `main` locally and run the full checks on the result. Merging to `main` ships to
+  production within the hour, through the release agent. Use merge commits, as the history
+  does. Merge in dependency order, and retarget a stacked PR to `main` once its base has
+  merged.
 - **Archive each task session** once its PR has merged and `get_session` says it is idle.
 - **Never touch the permanent agents:** `Dev Agent 1 🧑‍💻`, `Dev Agent 2 👩‍💻` and
   `Release Agent 👷`. Don't send them tasks, clear them or archive them.
