@@ -24,7 +24,7 @@ class ViewportState {
 		return railOverlay.current;
 	}
 
-	/** Below 768: single column with a bottom tab bar. */
+	/** Below 768: single column with a bottom tab bar for the four views. */
 	get compact() {
 		return singleColumn.current;
 	}
