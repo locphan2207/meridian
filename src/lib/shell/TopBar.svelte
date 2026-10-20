@@ -16,8 +16,9 @@
 </script>
 
 <header class="topbar">
-	<!-- 1024–1279: the rail becomes an overlay opened from here. -->
-	{#if viewport.watchlistOverlay && !viewport.compact}
+	<!-- Below 1280 the rail becomes an overlay opened from here — on a phone
+	     too, so the list stays on the left where it is at every other width. -->
+	{#if viewport.watchlistOverlay}
 		<button
 			class="rail-toggle"
 			aria-label="Open watchlist"
@@ -155,6 +156,10 @@
 		color: var(--ink-body);
 	}
 
+	.rail-toggle[aria-expanded='true'] {
+		color: var(--accent-text);
+	}
+
 	.short {
 		display: none;
 	}
@@ -232,6 +237,12 @@
 
 		.placeholder {
 			display: none;
+		}
+
+		/* The same 36px target as the magnifier beside it. */
+		.rail-toggle {
+			width: 36px;
+			height: 36px;
 		}
 	}
 </style>

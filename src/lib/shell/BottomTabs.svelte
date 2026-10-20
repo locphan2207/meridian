@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { selection } from '$lib/state/selection.svelte';
-	import { viewport } from '$lib/state/viewport.svelte';
-	import { WATCHLIST_ICON, destinations } from './destinations';
+	import { destinations } from './destinations';
 
 	const pathname = $derived(page.url.pathname);
 	const items = $derived(destinations(selection.symbol));
@@ -24,21 +23,11 @@
 	The active treatment is the top bar's, not a second invention: the same
 	`--accent-chip` fill it gives `.nav-item.active` at desk width.
 
-	The watchlist comes first because that is where it is everywhere else: the
-	left rail at desk width, and the toggle before the logo from 1024 to 1279. It
-	stays a button rather than a link — it opens over the current view instead of
-	replacing it — so with the list open both it and the view under it are marked.
+	The watchlist is not a tab. It is the toggle before the logo in the top bar,
+	as it is from 1024 to 1279: on the left, where the rail is at desk width, and
+	out of a bar whose tabs replace the view rather than open over it.
 -->
 <nav class="bottom-tabs">
-	<button
-		class:active={viewport.watchlistOpen}
-		aria-expanded={viewport.watchlistOpen}
-		onclick={() => viewport.toggleWatchlist()}
-	>
-		<span class="mark"><WATCHLIST_ICON size={20} aria-hidden="true" /></span>
-		<span class="label">Watchlist</span>
-	</button>
-
 	{#each items as item (item.href)}
 		{@const active = pathname.startsWith(item.match)}
 		<a href={item.href} class:active aria-current={active ? 'page' : undefined}>
@@ -61,10 +50,9 @@
 		padding: 6px 0 calc(5px + env(safe-area-inset-bottom));
 	}
 
-	a,
-	button {
+	a {
 		flex: 1;
-		/* Five equal targets on a 390px screen is 78px each, so the label has to
+		/* Four equal targets on a 390px screen is 97px each, so the label has to
 		 * be free to shrink rather than widen the bar past the viewport. */
 		min-width: 0;
 		/* 47px of content inside the bar's own padding, so the target clears 44
@@ -101,13 +89,11 @@
 		text-overflow: ellipsis;
 	}
 
-	a.active,
-	button.active {
+	a.active {
 		color: var(--accent-text);
 	}
 
-	a.active .mark,
-	button.active .mark {
+	a.active .mark {
 		background: var(--accent-chip);
 	}
 </style>

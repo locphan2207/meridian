@@ -20,9 +20,8 @@ import ListBullets from 'phosphor-svelte/lib/ListBullets';
  * a different view.
  *
  * The watchlist is not here. It is not a view but the rail beside every view:
- * at desk width it is always on screen, and below 1280 it is a toggle that opens
- * over whatever page is showing. Both bars draw that toggle with
- * `WATCHLIST_ICON`.
+ * at desk width it is always on screen, and below 1280 it is a toggle before the
+ * top bar's logo that opens over whatever page is showing.
  */
 export interface Destination {
 	label: string;
@@ -34,10 +33,8 @@ export interface Destination {
 }
 
 /**
- * The watchlist's one icon, wherever it is a button. `ListBullets` rather than
- * `List`: a hamburger reads as "menu", and the rail is a list of names. The top
- * bar's 1024–1279 toggle used to draw `List` while the bottom bar drew this, so
- * the same rail had two pictures depending on the window's width.
+ * The watchlist's icon. `ListBullets` rather than `List`: a hamburger reads as
+ * "menu", and the rail is a list of names.
  */
 export const WATCHLIST_ICON = ListBullets;
 
