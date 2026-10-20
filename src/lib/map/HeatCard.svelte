@@ -1,0 +1,221 @@
+<script lang="ts">
+	import {
+		cardPlacement,
+		cardWindow,
+		heatColor,
+		type HeatIndustry,
+		type HeatSector,
+		type TileBox
+	} from '$lib/domain/heat';
+	import type { Rect } from '$lib/domain/treemap';
+	import { pct } from '$lib/domain/format';
+
+	interface Props {
+		/** The tile being hovered or focused. */
+		box: TileBox;
+		industry: HeatIndustry;
+		sector: HeatSector;
+		/** The map's own box, which the card must stay inside. */
+		frame: Rect;
+	}
+
+	let { box, industry, sector, frame }: Props = $props();
+
+	/*
+	 * The card's measured size, which is the one input to its placement that
+	 * only the DOM knows: its width is a token times the type scale and its
+	 * height is however many rows this industry has. `bind:` measures after
+	 * layout and before paint, so a card that changes industry is placed for
+	 * its new height in the frame it first appears in.
+	 */
+	let w = $state(0);
+	let h = $state(0);
+
+	const rows = $derived(
+		cardWindow(
+			industry.tiles,
+			industry.tiles.findIndex((t) => t.sym === box.tile.sym)
+		)
+	);
+	const at = $derived(cardPlacement(box.rect, { w, h }, frame));
+
+	/* Flat is neither colour: "+0.00%" in green would claim a direction. */
+	const tone = (move: number) => (move > 0 ? 'up' : move < 0 ? 'down' : undefined);
+</script>
+
+<!--
+	The tile's own reading, and the group it reads against.
+
+	The precedent is finviz.com/map, whose map is legible at its tail for one
+	reason: hovering any tile lists that tile's whole industry with every move,
+	so sweeping the pointer across a run of unlabelled slivers reads them. The
+	native `title` this replaces showed one name at a time, after a delay, and
+	nothing of the names around it.
+
+	It is presentation only. `aria-hidden`, because the tile's `aria-label`
+	already carries the ticker and the move to a screen reader, and the
+	neighbours are one Tab away; `pointer-events: none`, because a card that
+	caught the pointer would stop the sweep it exists for. It appears and moves
+	with no transition — a hover is neither a change of workspace nor a
+	measurement arriving, so the motion rules give it nothing.
+-->
+<div
+	class="card"
+	class:measuring={!w}
+	style:left="{at.x}px"
+	style:top="{at.y}px"
+	bind:offsetWidth={w}
+	bind:offsetHeight={h}
+	aria-hidden="true"
+>
+	<div class="head">
+		<span class="sector">{sector.name}</span>
+		<span class="industry">
+			<span class="industry-name">{industry.name}</span>
+			<span class="move" data-tone={tone(industry.pct)}>{pct(industry.pct)}</span>
+		</span>
+	</div>
+
+	{#if rows.before}
+		<p class="more">+{rows.before} above</p>
+	{/if}
+
+	<ol class="rows">
+		{#each rows.tiles as tile (tile.sym)}
+			<li class:hovered={tile.sym === box.tile.sym}>
+				<span class="swatch" style:background={heatColor(tile.pct)}></span>
+				<span class="sym">{tile.sym}</span>
+				<span class="name">{tile.name}</span>
+				<span class="move" data-tone={tone(tile.pct)}>{pct(tile.pct)}</span>
+			</li>
+		{/each}
+	</ol>
+
+	{#if rows.after}
+		<p class="more">+{rows.after} more</p>
+	{/if}
+</div>
+
+<style>
+	.card {
+		position: absolute;
+		z-index: 1;
+		box-sizing: border-box;
+		width: calc(268px * var(--type-scale));
+		padding: 7px 0 6px;
+		background: var(--overlay);
+		box-shadow: var(--overlay-shadow);
+		border-radius: var(--r-chip);
+		pointer-events: none;
+		font-size: var(--text-row);
+		color: var(--ink-value);
+	}
+
+	/* Drawn but unseen for the one pass before its size is known, so it is
+	 * never shown at a corner it was not placed at. */
+	.measuring {
+		visibility: hidden;
+	}
+
+	/* `minmax(0, 1fr)` rather than the default `auto` column, which grows to a
+	 * long industry's full name and pushes its move off the card's edge. */
+	.head {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2px;
+		padding: 0 10px 6px;
+		margin-bottom: 3px;
+		border-bottom: 1px solid var(--ink-rule-soft);
+	}
+
+	.sector {
+		font-size: var(--text-tag);
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--ink-caption);
+	}
+
+	.industry {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		font-size: var(--text-ui);
+		font-weight: 600;
+		color: var(--ink-body);
+	}
+
+	/* Wrapped rather than truncated: it is the card's title, and the card is
+	 * placed from its measured height, so a second line costs nothing. */
+	.industry-name {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.industry .move {
+		align-self: flex-start;
+	}
+
+	.rows {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.rows li {
+		display: grid;
+		grid-template-columns: auto calc(46px * var(--type-scale)) minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 7px;
+		padding: 2px 10px;
+	}
+
+	.rows li.hovered {
+		background: var(--accent-selected);
+		color: var(--ink-body);
+	}
+
+	/* The tile's own fill, so a row can be matched back to its rectangle at a
+	 * glance; the move beside it carries the direction in words and in hue. */
+	.swatch {
+		width: 8px;
+		height: 8px;
+	}
+
+	.sym {
+		font-weight: 600;
+		color: var(--ink-body);
+		white-space: nowrap;
+	}
+
+	.name {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		color: var(--ink-tertiary);
+	}
+
+	.hovered .name {
+		color: var(--ink-secondary);
+	}
+
+	.move {
+		white-space: nowrap;
+		text-align: right;
+	}
+
+	.move[data-tone='up'] {
+		color: var(--up);
+	}
+
+	.move[data-tone='down'] {
+		color: var(--down);
+	}
+
+	.more {
+		margin: 0;
+		padding: 2px 10px;
+		font-size: var(--text-caption);
+		color: var(--ink-caption-dim);
+	}
+</style>

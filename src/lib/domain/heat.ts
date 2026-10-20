@@ -361,3 +361,111 @@ export function mapSentence(overview: ApiOverview | undefined): string {
 
 	return `The tape is ${breadth} — ${count}, ${leader.name.toLowerCase()} leads and ${laggard.name.toLowerCase()} lags.`;
 }
+
+/* ---- The hover card ----------------------------------------------------- */
+
+/**
+ * How many of an industry's names the card lists at once.
+ *
+ * Enough that most industries on the map fit whole — the card's job is to read
+ * the group the hovered tile sits in, not to be another screener — and few
+ * enough that the card stays smaller than the sector block it floats beside.
+ */
+export const CARD_ROWS = 12;
+
+/** The run of desk between the hovered tile and the card beside it, in px. */
+export const CARD_GAP = 6;
+
+export interface CardWindow {
+	/** The rows to draw, in the industry's own (map) order. */
+	tiles: HeatTile[];
+	/** Index of the first drawn row within the industry. */
+	start: number;
+	/** How many of the industry's names sit above the window, and below it. */
+	before: number;
+	after: number;
+}
+
+/**
+ * Which of an industry's names the card lists, given the one being hovered.
+ *
+ * The window starts at the top whenever the hovered name is inside the first
+ * `max`, because the top of an industry is its largest names and those are the
+ * ones that say what the group did. Past that, it is centred on the hovered
+ * name and clamped to the end — the reader is in the tail and the card should
+ * be too. Either way the hovered row is always in it; a card that described a
+ * tile without listing it would answer a different question than the one the
+ * pointer asked.
+ *
+ * A name that is not in the list (`index` of −1) gets the top of the industry.
+ */
+export function cardWindow(tiles: HeatTile[], index: number, max = CARD_ROWS): CardWindow {
+	const count = Math.max(1, Math.floor(max));
+	let start = 0;
+	if (index >= count) {
+		start = Math.min(index - Math.floor((count - 1) / 2), tiles.length - count);
+	}
+	const end = Math.min(tiles.length, start + count);
+	return { tiles: tiles.slice(start, end), start, before: start, after: tiles.length - end };
+}
+
+export interface CardSize {
+	w: number;
+	h: number;
+}
+
+const clampTo = (value: number, lo: number, hi: number): number =>
+	Math.max(lo, Math.min(value, hi));
+
+/**
+ * Where the card goes: its top-left corner, in the same coordinates as `tile`
+ * and `box`.
+ *
+ * Beside the tile and never over it — the tile is what the reader is looking
+ * at, and a card that covered it would hide the one thing it describes. Right
+ * of the tile first, flipping to the left when that would cross the box's right
+ * edge. Its top lines up with the tile's top, and flips to line its bottom up
+ * with the tile's bottom when that would cross the box's floor; whatever is
+ * left over is clamped inside the box.
+ *
+ * A tile too wide for the card to fit on either side — only the largest few
+ * names, on a narrow map — takes it below, then above. Only if none of the four
+ * sides has room does the card overlap the tile, pinned to whichever side of the
+ * box is further from it; staying inside the map outranks staying off the tile,
+ * because a card cut off by the map's edge is unreadable, where one over the
+ * corner of a large tile hides a corner.
+ */
+export function cardPlacement(
+	tile: Rect,
+	card: CardSize,
+	box: Rect,
+	gap = CARD_GAP
+): { x: number; y: number } {
+	const boxRight = box.x + box.w;
+	const boxBottom = box.y + box.h;
+
+	const right = tile.x + tile.w + gap;
+	const left = tile.x - gap - card.w;
+	const fitsRight = right + card.w <= boxRight;
+	const fitsLeft = left >= box.x;
+
+	if (fitsRight || fitsLeft) {
+		const top = tile.y + card.h <= boxBottom ? tile.y : tile.y + tile.h - card.h;
+		return { x: fitsRight ? right : left, y: clampTo(top, box.y, boxBottom - card.h) };
+	}
+
+	const startX = tile.x + card.w <= boxRight ? tile.x : tile.x + tile.w - card.w;
+	const x = clampTo(startX, box.x, boxRight - card.w);
+
+	const under = tile.y + tile.h + gap;
+	const over = tile.y - gap - card.h;
+	if (under + card.h <= boxBottom) return { x, y: under };
+	if (over >= box.y) return { x, y: over };
+
+	const roomRight = boxRight - (tile.x + tile.w);
+	const roomLeft = tile.x - box.x;
+	return {
+		x: roomRight >= roomLeft ? clampTo(boxRight - card.w, box.x, boxRight) : box.x,
+		y: clampTo(tile.y, box.y, boxBottom - card.h)
+	};
+}
