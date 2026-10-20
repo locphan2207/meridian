@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { emptyView } from '$lib/data/view';
 	import { chartReadout, closeBefore, withLatest } from '$lib/domain/chart';
 	import { checksFor } from '$lib/domain/checks';
 	import { quoteView } from '$lib/domain/quote';
@@ -51,7 +52,8 @@
 	 * than drawing NVDA and swapping, costs one same-origin round trip on a bare
 	 * `/terminal` and nothing anywhere else: a URL symbol or a click is drawn
 	 * at once, and a signed-out visit settles on the same request. Empty means
-	 * "not yet", and the workspace stays blank rather than loading a name it is
+	 * "not yet": the workspace draws its own loading state — every panel's
+	 * skeleton — and names and fetches nothing, rather than loading a name it is
 	 * about to drop.
 	 */
 	const symbol = $derived(
@@ -112,7 +114,12 @@
 		return () => company.blur();
 	});
 
-	const view = $derived(quoteOf(symbol));
+	/*
+	 * While the symbol is unknown the header is handed a view that is only
+	 * pending, which is what it draws its skeletons from. `quoteOf('')` is
+	 * `undefined`, and the header reads that as an answer: dashes, not a wait.
+	 */
+	const view = $derived(symbol ? quoteOf(symbol) : emptyView(''));
 	const record = $derived(company.get(symbol));
 
 	const q = $derived(quoteView(view));
@@ -171,48 +178,48 @@
 </script>
 
 <div class="terminal">
-	{#if symbol}
-		<div class="centre">
-			<QuoteHeader
+	<div class="centre">
+		<QuoteHeader
+			{symbol}
+			{view}
+			quote={q}
+			companyPending={!record.settled}
+			tick={live.tick(symbol)}
+		/>
+		<TheRead read={theRead} pending={readPending} />
+		<Toolbar
+			{geometry}
+			changePct={q.changePct}
+			dir={q.dir}
+			pending={!symbol || bars.pending(symbol, terminal.range)}
+		/>
+		<!-- With no symbol yet, the embed has nothing to draw; our own chart's
+		     skeleton stands in for it, at the same height. -->
+		{#if tradingViewChart && symbol}
+			<TradingViewChart {symbol} range={terminal.range} />
+		{:else}
+			<PriceChart
 				{symbol}
-				{view}
-				quote={q}
-				companyPending={!record.settled}
-				tick={live.tick(symbol)}
+				range={terminal.range}
+				bars={shown}
+				prevClose={terminal.range === '1D' ? closeBefore(bars.daily(symbol), shown) : undefined}
+				settled={bars.settled(symbol, terminal.range)}
+				error={bars.error}
 			/>
-			<TheRead read={theRead} pending={readPending} />
-			<Toolbar
-				{geometry}
-				changePct={q.changePct}
-				dir={q.dir}
-				pending={bars.pending(symbol, terminal.range)}
-			/>
-			{#if tradingViewChart}
-				<TradingViewChart {symbol} range={terminal.range} />
-			{:else}
-				<PriceChart
-					{symbol}
-					range={terminal.range}
-					bars={shown}
-					prevClose={terminal.range === '1D' ? closeBefore(bars.daily(symbol), shown) : undefined}
-					settled={bars.settled(symbol, terminal.range)}
-					error={bars.error}
-				/>
-			{/if}
-			<Drawer
-				{symbol}
-				{view}
-				{record}
-				{checks}
-				read={theRead}
-				boardPending={readPending}
-				railCollapsed={viewport.railCollapsed}
-			/>
-		</div>
-
-		{#if !viewport.railCollapsed}
-			<RightRail {symbol} {view} {record} />
 		{/if}
+		<Drawer
+			{symbol}
+			{view}
+			{record}
+			{checks}
+			read={theRead}
+			boardPending={readPending}
+			railCollapsed={viewport.railCollapsed}
+		/>
+	</div>
+
+	{#if !viewport.railCollapsed}
+		<RightRail {symbol} {view} {record} />
 	{/if}
 </div>
 

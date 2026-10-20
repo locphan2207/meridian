@@ -26,7 +26,8 @@
 	 */
 	const api = $derived(chainStore.get(symbol, terminal.expiry));
 	const data = $derived(chainView(api));
-	const pending = $derived(chainStore.pending(symbol, terminal.expiry));
+	// No symbol is the terminal waiting to learn which one to open: a wait, not an answer.
+	const pending = $derived(!symbol || chainStore.pending(symbol, terminal.expiry));
 	const settled = $derived(chainStore.settled(symbol, terminal.expiry));
 	const error = $derived(chainStore.error);
 </script>

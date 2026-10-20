@@ -43,7 +43,8 @@
 	let openMarketOnly = $state(false);
 
 	const record = $derived(ownership.get(symbol));
-	const pending = $derived(ownership.pending(symbol));
+	// No symbol is the terminal waiting to learn which one to open: a wait, not an answer.
+	const pending = $derived(!symbol || ownership.pending(symbol));
 	const settled = $derived(ownership.settled(symbol));
 
 	const trades = $derived(record?.trades ?? []);
