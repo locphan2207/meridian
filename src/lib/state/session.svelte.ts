@@ -110,12 +110,16 @@ class SessionState {
 	 * The anonymous rail is read back from `localStorage` first: arriving at the
 	 * sign-in page by its URL never mounts the shell, so `restore` never ran and
 	 * the rail in memory is the defaults rather than what the visitor curated.
+	 *
+	 * Only a curated rail is merged. A visitor who never touched it holds the
+	 * eight defaults, and merging those would prepend them to the account's
+	 * list and write that back — on every fresh device signed into.
 	 */
 	adoptAfterAuth(loaded: ApiAccount): void {
 		watchlist.restoreLocal();
-		const local = watchlist.symbols.slice();
+		const local = watchlist.curatedLocal();
 		const opening = this.#adopt(loaded);
-		watchlist.mergeLocal(local);
+		if (local) watchlist.mergeLocal(local);
 		if (opening) selection.select(opening);
 	}
 
