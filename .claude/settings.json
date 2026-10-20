@@ -3,5 +3,11 @@
     "commit": "",
     "pr": ""
   },
-  "includeCoAuthoredBy": false
+  "includeCoAuthoredBy": false,
+  "permissions": {
+    "allow": [
+      "Bash(./deploy/release-agent.sh)",
+      "Bash(./deploy/release-agent.sh --check)"
+    ]
+  }
 }
