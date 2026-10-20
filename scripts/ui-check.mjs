@@ -740,27 +740,65 @@ async function suiteInteractions(browser) {
 	/* Search: open, type, keyboard-select, navigate, close. */
 	await page.keyboard.press('ControlOrMeta+k');
 	await sleep(400);
-	const box = page.locator('input').first();
+	// The overlay's own field, not whichever input happens to come first — the
+	// rail's add field is an input too.
+	const box = page.getByRole('combobox', { name: /^Search/ });
 	check('⌘K opens search', await box.isVisible().catch(() => false));
 
+	// Rows, then the lookup settling, both waited for with the same bound as the
+	// empty state below: the listings land after the local names and reorder the
+	// set, so a cursor placed before they arrive can be pointing at another row
+	// by the time Enter is pressed.
+	const panel = page.getByRole('dialog', { name: 'Search' });
 	await box.fill('NVDA');
-	await sleep(1800);
+	await page
+		.locator('[id^="search-result-"]')
+		.first()
+		.waitFor({ timeout: 26000 })
+		.catch(() => {});
+	await panel
+		.getByText('searching listings…')
+		.waitFor({ state: 'hidden', timeout: 26000 })
+		.catch(() => {});
 	const results = await page.locator('[id^="search-result-"]').count();
 	check('search returns results', results > 0, { results });
 
+	// The page starts on /terminal/AAPL, so "the URL is a terminal" proved
+	// nothing — it passed with Enter doing nothing at all. The row the cursor is
+	// on names the symbol, and the URL has to become that one.
 	await page.keyboard.press('ArrowDown');
 	await sleep(200);
+	const activeId = await box.getAttribute('aria-activedescendant').catch(() => null);
+	const picked = activeId
+		? (await page.locator(`[id="${activeId}"] .lead`).innerText().catch(() => '')).trim()
+		: '';
 	await page.keyboard.press('Enter');
-	await sleep(2500);
-	check('Enter opens the picked symbol', /\/terminal\//.test(page.url()), { url: page.url() });
+	const opened = await page
+		.waitForURL((url) => url.pathname === `/terminal/${picked}`, { timeout: 15000 })
+		.then(() => true)
+		.catch(() => false);
+	check('Enter opens the picked symbol', Boolean(picked) && opened, { picked, url: page.url() });
 
 	// A query that cannot match anything must say so rather than hang or blank.
+	//
+	// Waited for rather than slept on: the empty state is held back while the
+	// listing lookup is in flight, which is right — "nothing matches" before the
+	// exchange has answered would be a guess. An unseen query is a live Nasdaq
+	// round trip of one to several seconds, so any fixed sleep is a coin flip.
+	// The bound is the server's own worst case, two 12s attempts.
 	await page.keyboard.press('ControlOrMeta+k');
-	await sleep(400);
-	await page.locator('input').first().fill('ZZZQQXNOTREAL');
-	await sleep(2200);
-	const emptyText = await page.locator('body').innerText();
-	check('empty search states the absence', /no |nothing|found/i.test(emptyText));
+	await box.waitFor({ timeout: 5000 }).catch(() => {});
+	await box.fill('ZZZQQXNOTREAL').catch(() => {});
+	const settled = await panel
+		.getByText('searching listings…')
+		.waitFor({ state: 'hidden', timeout: 26000 })
+		.then(() => true)
+		.catch(() => false);
+	const emptyText = await panel.innerText({ timeout: 1000 }).catch(() => '');
+	check('empty search states the absence', settled && /nothing matches/i.test(emptyText), {
+		settled,
+		text: emptyText.slice(0, 160)
+	});
 
 	await page.keyboard.press('Escape');
 	await sleep(400);
