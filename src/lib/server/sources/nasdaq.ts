@@ -19,7 +19,7 @@
  */
 
 import { cached } from '../cache';
-import { isoDate, money, positive, upstream } from '../http';
+import { isoDate, money, positive, upstream, UpstreamError } from '../http';
 
 const BASE = 'https://api.nasdaq.com/api';
 
@@ -38,7 +38,7 @@ const SEARCH_TTL_MS = 60 * 60_000;
 
 interface Envelope<T> {
 	data: T | null;
-	status?: { rCode?: number };
+	status?: { rCode?: number; bCodeMessage?: { errorMessage?: string }[] | null };
 }
 
 /** A `{ label, value }` cell, which is how Nasdaq returns nearly every field. */
@@ -957,7 +957,9 @@ interface WatchlistRow {
  * its last, partial one.
  *
  * A symbol Nasdaq does not recognise is dropped from its batch rather than
- * failing it, and a batch that fails costs only its own twenty. Only when every
+ * failing it, and a batch that fails costs only its own twenty — including one
+ * that answers but prices none of them, which is a fault reported as a success
+ * (`watchlistAnswer`). Only when every
  * batch fails does this throw, because that is the feed being down rather than
  * a few names without a quote.
  */
@@ -986,9 +988,50 @@ function batchQuotes(symbols: string[]): Promise<BatchQuote[]> {
 			const query = symbols
 				.map((s) => `symbol=${encodeURIComponent(`${s.toLowerCase()}|stocks`)}`)
 				.join('&');
-			const rows = (await get<WatchlistRow[]>(`/quote/watchlist?${query}`, 'watchlist')) ?? [];
-			return parseWatchlist(symbols, rows);
+			const url = `${BASE}/quote/watchlist?${query}`;
+
+			// One more try on an empty answer — see `watchlistAnswer`. `upstream`
+			// already retries a 5xx, but this failure arrives as a 200.
+			try {
+				return watchlistAnswer(symbols, await upstream<Envelope<WatchlistRow[]>>(url, WATCHLIST));
+			} catch (e) {
+				if (!(e instanceof UpstreamError) || e.status !== EMPTY_BATCH) throw e;
+				return watchlistAnswer(symbols, await upstream<Envelope<WatchlistRow[]>>(url, WATCHLIST));
+			}
 		}
+	);
+}
+
+const WATCHLIST = { source: 'nasdaq/watchlist' };
+
+/** The status an empty batch fails with: the feed's fault, not a missing name. */
+const EMPTY_BATCH = 502;
+
+/**
+ * A watchlist answer as quotes — or a failure, if it priced none of them.
+ *
+ * Nasdaq reports a vendor fault on this endpoint as a *success*: HTTP 200,
+ * `data: null`, and `bCodeMessage: "Error while calling vendor"`. Measured on
+ * 20 October, about one batch in a hundred. Read as an empty list, that answer
+ * was cached as the batch's prices — a minute fresh, then five more served
+ * stale — and its twenty names fell out of the screener and the map with
+ * nothing on screen to say so.
+ *
+ * So an answer that prices none of what was asked is thrown, in Nasdaq's own
+ * words. Thrown, the cache keeps the batch's last good prices and serves those
+ * instead, and a batch with no last good answer costs its own twenty rather
+ * than being remembered as having none. A batch pricing *some* of its names is
+ * an ordinary answer: one listing without a quote is a fact about that listing.
+ */
+export function watchlistAnswer(asked: string[], body: Envelope<WatchlistRow[]> | null): BatchQuote[] {
+	const quotes = parseWatchlist(asked, body?.data ?? []);
+	if (quotes.length || !asked.length) return quotes;
+
+	const said = body?.status?.bCodeMessage?.map((m) => m.errorMessage).find(Boolean);
+	throw new UpstreamError(
+		'nasdaq/watchlist',
+		EMPTY_BATCH,
+		said ? `Nasdaq: ${said}` : `Nasdaq priced none of ${asked.length} names`
 	);
 }
 
