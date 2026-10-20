@@ -219,6 +219,20 @@ function instrument(page) {
 		 */
 		if (status === 404 && /\/api\/chain\//.test(url)) return;
 
+		/*
+		 * `GET /api/me` answers 401 to a visitor who is not signed in, and every
+		 * page here opens signed out. The shell asks once on mount and
+		 * `loadAccount` in `data/account.ts` turns that 401 into `null` — "no
+		 * account", not "something broke". Only that read: a 401 from a write or
+		 * from `/api/me/lists` is still a fault.
+		 */
+		if (
+			status === 401 &&
+			r.request().method() === 'GET' &&
+			new URL(url).pathname === '/api/me'
+		)
+			return;
+
 		log.failed.push(`${status} ${url}`);
 	});
 
