@@ -68,6 +68,72 @@ describe('parseWatchlist', () => {
 	});
 });
 
+/**
+ * Rows from one live answer at 06:09 ET on 20 October 2026, before the open.
+ * Each was checked against Cboe's closes: GEV's move runs from Monday's
+ * $908.44 close; AEE has not traded, so its price is Monday's close and its
+ * move is Monday's whole session against Friday.
+ */
+describe('parseWatchlist outside the session', () => {
+	const traded = {
+		symbol: 'GEV',
+		lastSalePrice: '$894.9202',
+		netChange: '-13.52',
+		percentageChange: '-1.49%',
+		marketStatus: 'Pre Market',
+		lastTradeTimestamp: 'Oct 20, 2026 6:09 AM ET',
+		volume: '2,620,533'
+	};
+	const untraded = {
+		symbol: 'AEE',
+		lastSalePrice: '$104.01',
+		netChange: '-2.07',
+		percentageChange: '-1.95%',
+		marketStatus: 'Pre Market',
+		lastTradeTimestamp: 'Oct 20, 2026',
+		volume: '1,474,345'
+	};
+
+	it('keeps the move since the close for a name that has traded since', () => {
+		const [q] = parseWatchlist(['GEV'], [traded]);
+		expect(q).toMatchObject({ symbol: 'GEV', px: 894.9202, pct: -1.49, session: 'pre' });
+	});
+
+	it("draws a name nothing has traded in since the close as flat, not with the last session's move", () => {
+		const [q] = parseWatchlist(['AEE'], [untraded]);
+		expect(q).toMatchObject({ symbol: 'AEE', px: 104.01, pct: 0, session: 'pre' });
+	});
+
+	it('drops volume, which mixes two days outside the session', () => {
+		const quotes = parseWatchlist(['GEV', 'AEE'], [traded, untraded]);
+		expect(quotes.map((q) => q.volume)).toEqual([undefined, undefined]);
+	});
+
+	it('treats after hours the same way', () => {
+		const [q] = parseWatchlist(['AEE'], [{ ...untraded, marketStatus: 'After Hours' }]);
+		expect(q.pct).toBe(0);
+		expect(q.session).toBe('post');
+	});
+
+	it("leaves a closed market's rows as the last session's move, volume and all", () => {
+		const closed = { ...untraded, marketStatus: 'Market Closed', lastTradeTimestamp: 'Oct 19, 2026' };
+		expect(parseWatchlist(['AEE'], [closed])[0]).toMatchObject({
+			pct: -1.95,
+			volume: 1474345,
+			session: 'closed'
+		});
+	});
+
+	it('changes nothing during the session', () => {
+		const open = { ...traded, marketStatus: 'Market Open', lastTradeTimestamp: 'Oct 20, 2026 10:31 AM ET' };
+		expect(parseWatchlist(['GEV'], [open])[0]).toMatchObject({
+			pct: -1.49,
+			volume: 2620533,
+			session: 'regular'
+		});
+	});
+});
+
 describe('watchlistAnswer', () => {
 	const row = (symbol: string) => ({ symbol, lastSalePrice: '$10.00', percentageChange: '+1.00%' });
 

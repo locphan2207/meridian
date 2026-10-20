@@ -536,6 +536,12 @@ export interface ApiOverview {
 	fearGreed?: ApiFearGreed;
 	/** The upstream's own word for the session: "Open", "Closed", "Pre Market". */
 	status: string;
+	/**
+	 * The session the sectors' moves were measured in — most of their rows'.
+	 * Read from the quotes that priced them rather than from `status`, which is
+	 * SPY's. Absent when Nasdaq used a word `domain/session.ts` does not know.
+	 */
+	session?: TapeSession;
 	advancing: number;
 	declining: number;
 	sectors: ApiSectorHeat[];
@@ -564,9 +570,22 @@ export interface ApiUniverseRow {
 	marketCap: number;
 	sector: string;
 	industry: string;
-	/** Absent for a name the quote feed reported no volume for — not zero. */
+	/**
+	 * Absent for a name the quote feed reported no volume for — not zero — and
+	 * for every name outside the session, where Nasdaq's figure mixes two days.
+	 */
 	volume?: number;
+	/** The session `px` and `pct` were measured in. */
+	session?: TapeSession;
 }
+
+/**
+ * The session a move on the tape was measured in: over the day (`regular`,
+ * and `closed` once it has ended), or since the last close (`pre`, `post`).
+ * `domain/session.ts` reads it from Nasdaq and says what it means; it is spelled
+ * out here because this file imports nothing.
+ */
+export type TapeSession = 'regular' | 'pre' | 'post' | 'closed';
 
 /**
  * The per-symbol columns the screener fills in for visible rows only.

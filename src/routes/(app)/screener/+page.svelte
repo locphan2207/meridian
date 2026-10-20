@@ -4,6 +4,7 @@
 	import FilterBar from '$lib/screener/FilterBar.svelte';
 	import ScreenerTable from '$lib/screener/ScreenerTable.svelte';
 	import NoMatches from '$lib/screener/NoMatches.svelte';
+	import { moveBasis, sessionTag } from '$lib/domain/session';
 	import { screener } from '$lib/state/screener.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
@@ -38,6 +39,11 @@
 			: matched;
 	});
 
+	// Outside the session `Last` and `Chg %` run from the last close, not over
+	// a day — see `domain/session.ts`. The eyebrow says which session, and the
+	// footnote says what the column means; during the session neither changes.
+	const tag = $derived(sessionTag(screener.session));
+
 	// Cross-view rule: picking a name here sets the symbol *and* returns to
 	// the terminal.
 	function onopen(symbol: string) {
@@ -46,7 +52,7 @@
 	}
 </script>
 
-<ViewHeader eyebrow="Screener" {sentence}>
+<ViewHeader eyebrow={tag ? `Screener · ${tag}` : 'Screener'} {sentence}>
 	{#snippet action()}
 		<button class="reset" onclick={() => screener.reset()}>Reset filters</button>
 	{/snippet}
@@ -74,11 +80,18 @@
 	Two of these four clauses describe columns the phone layout does not show, so
 	they are marked and dropped there rather than read as instructions for
 	controls that are not on screen. What survives is what a tap does.
+
+	Outside the session a fifth leads, at every width, saying what `Chg %` is.
+	Since any of three clauses can now open the sentence, each is written in
+	lower case and `::first-letter` capitalises whichever one does. The
+	separators are expressions because Svelte trims the whitespace at the edge
+	of a block or an element, which ran clauses together.
 -->
 <div class="footnote">
-	<span class="desk-only">Click a column head to sort · </span>click a row to load it in the terminal
-	· + adds to the watchlist<span class="desk-only">
-		· P/E, yield, RSI, IV and consensus load for the rows on screen</span
+	{#if tag}<span>Chg % is {moveBasis(screener.session)}{' · '}</span>{/if}<span
+		class="desk-only">click a column head to sort{' · '}</span
+	>click a row to load it in the terminal · + adds to the watchlist<span class="desk-only"
+		>{' · '}P/E, yield, RSI, IV and consensus load for the rows on screen</span
 	>
 </div>
 
@@ -106,6 +119,11 @@
 		color: var(--ink-caption-dim);
 	}
 
+	/* Whichever clause opens the sentence — see the comment on the markup. */
+	.footnote::first-letter {
+		text-transform: uppercase;
+	}
+
 	.loading {
 		display: flex;
 		flex-direction: column;
@@ -120,11 +138,6 @@
 
 		.desk-only {
 			display: none;
-		}
-
-		/* The sentence now starts at what was its second clause. */
-		.footnote::first-letter {
-			text-transform: uppercase;
 		}
 	}
 </style>
