@@ -17,6 +17,7 @@
 #
 #   STRIPE_PRICE_PRO=price_... ./deploy/release.sh
 #   PUBLIC_TRADINGVIEW_CHART= ./deploy/release.sh       (removes it)
+#   CF_BEACON_TOKEN=<32 hex> ./deploy/release.sh        (Cloudflare Web Analytics)
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -32,7 +33,7 @@ case "${1:-}" in
 		[ -n "$TAG" ] || die "--tag needs a tag. List them: gcloud artifacts docker tags list ${IMAGE}"
 		;;
 	--verify) MODE=verify ;;
-	--help|-h) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	--help|-h) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	'') ;;
 	*) die "Unknown option: $1" ;;
 esac
@@ -160,6 +161,7 @@ MANAGED=(
 	STRIPE_PRICE_PRO
 	SITE_URL
 	PUBLIC_TRADINGVIEW_CHART
+	CF_BEACON_TOKEN
 )
 
 # What each variable will be after this release: `EFF_<NAME>`. Plain variables
@@ -227,6 +229,15 @@ fi
 case "$(effective SITE_URL)" in
 	'' | http://* | https://*) ;;
 	*) die "SITE_URL must start with https:// (or http://), not: $(effective SITE_URL)" ;;
+esac
+
+# The app drops a malformed analytics token with one log line on the VM, which
+# nobody reads; the dashboard would just stay at zero. Say so here instead.
+case "$(effective CF_BEACON_TOKEN)" in
+	'') ;;
+	*[!0-9a-fA-F]*) die "CF_BEACON_TOKEN must be the 32 hex characters from the Web Analytics snippet's \"token\", not: $(effective CF_BEACON_TOKEN)" ;;
+	*) [ "${#EFF_CF_BEACON_TOKEN}" -eq 32 ] \
+		|| die "CF_BEACON_TOKEN must be 32 hex characters; this one is ${#EFF_CF_BEACON_TOKEN}." ;;
 esac
 
 [ -n "$(effective INGEST_TOKEN)" ] \
