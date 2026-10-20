@@ -190,8 +190,9 @@ class SessionState {
 		this.status = 'anonymous';
 		this.#stopWatching?.();
 		this.#stopWatching = undefined;
-		// The rail keeps what is on it and becomes the anonymous list, rather
-		// than emptying. Signing out is not a request to lose your watchlist.
+		// The rail keeps what is on it rather than emptying, but only for this
+		// page: it is not stored, and is not merged into the next account
+		// signed into unless it is edited first. `watchlist.detach` says why.
 		watchlist.detach();
 	}
 

@@ -187,16 +187,22 @@ class WatchlistState {
 		this.#sync();
 	}
 
-	/** Signing out: the rail stays, and becomes the anonymous list again. */
+	/**
+	 * Signing out: the rail stays on screen for this page, and becomes the
+	 * visitor's only once they edit it.
+	 *
+	 * It is not persisted and not curated. It is the account's private list,
+	 * and whoever signs in next on this browser may be someone else — merging
+	 * it would hand one account's watchlist to another. Not writing it is what
+	 * makes a reload agree: the next load starts from the defaults rather than
+	 * reading back a list that would then count as curated.
+	 */
 	detach(): void {
 		this.#signedIn = false;
 		// Back to the free cap — signed out is the free plan by definition.
 		this.#limit = MAX_WATCHLIST;
 		this.#acknowledged = [];
-		// It is the anonymous list now, and the same one a reload would read
-		// back from storage — so it merges on the next sign-in either way.
-		this.#curated = true;
-		this.#writeLocal();
+		this.clearLocal();
 	}
 
 	/** Reads the anonymous rail back after a refresh. */
