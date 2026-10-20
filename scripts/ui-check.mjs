@@ -1236,10 +1236,50 @@ async function suiteAuth(browser) {
 		await page.close();
 	}
 
-	/* Submitting lands in the terminal — the only thing the form actually does. */
+	/*
+	 * Signing in, against a real account.
+	 *
+	 * This used to click "Sign in" on an empty form and expect the terminal,
+	 * from when the form was drawn and checked nothing. It checks credentials
+	 * now, so the account has to exist first. One fixed address rather than one
+	 * per run: sign-up is throttled to ten an hour per address, and against a
+	 * reused dev server a fresh account each run would hit that. So it signs in
+	 * first and signs up only if that fails — once per server on the memory
+	 * driver, once ever on `gcp`. A correct password clears the sign-in
+	 * counters, so the wrong-password attempt below never accumulates.
+	 */
+	const email = 'check-ui@example.com';
+	const password = 'check-ui-password-1';
+	const post = (path, body) =>
+		fetch(`${BASE}${path}`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(body)
+		});
+	if (!(await post('/api/auth/signin', { email, password, remember: false })).ok) {
+		const r = await post('/api/auth/signup', {
+			fullName: 'Check UI',
+			email,
+			password,
+			remember: false
+		});
+		check('test account can be created', r.ok, { status: r.status });
+	}
+
 	const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 	await open(page, '/signin');
 	await sleep(1200);
+	await page.getByLabel('Email').fill(email);
+	await page.getByLabel('Password').fill(`${password}x`);
+	await page.getByRole('button', { name: /^Sign in$/i }).first().click();
+	await sleep(1500);
+	const alert = await page.getByRole('alert').textContent().catch(() => null);
+	check('a wrong password stays on the form', /\/signin/.test(page.url()), { url: page.url() });
+	check('a wrong password says so, and only so', alert === 'Email or password is incorrect', {
+		alert
+	});
+
+	await page.getByLabel('Password').fill(password);
 	await page.getByRole('button', { name: /^Sign in$/i }).first().click();
 	await sleep(2500);
 	check('signing in opens the terminal', /\/terminal/.test(page.url()), { url: page.url() });
