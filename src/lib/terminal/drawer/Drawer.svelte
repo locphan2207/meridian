@@ -120,7 +120,7 @@
 		{/each}
 
 		<div class="spacer"></div>
-		<span class="hint">{TAB_HINTS[terminal.tab]}{railCollapsed ? '' : ` for ${symbol}`}</span>
+		<span class="hint">{TAB_HINTS[terminal.tab]}{railCollapsed || !symbol ? '' : ` for ${symbol}`}</span>
 	</div>
 
 	<div class="body" id="drawer-panel" role="tabpanel" aria-labelledby="drawer-tab-{terminal.tab}">

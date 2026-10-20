@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { emptyView } from '$lib/data/view';
 	import { chartReadout, closeBefore, withLatest } from '$lib/domain/chart';
 	import { checksFor } from '$lib/domain/checks';
 	import { quoteView } from '$lib/domain/quote';
@@ -13,6 +14,7 @@
 	import { social } from '$lib/state/social.svelte';
 	import { live, quoteOf } from '$lib/state/live.svelte';
 	import { selection } from '$lib/state/selection.svelte';
+	import { session } from '$lib/state/session.svelte';
 	import { tape } from '$lib/state/tape.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
@@ -39,10 +41,24 @@
 	 */
 	$effect(() => {
 		const symbol = page.params.symbol?.toUpperCase();
-		if (symbol && symbol !== selection.symbol) selection.select(symbol);
+		// `select` even when it is already open, so a URL naming the default
+		// still counts as a choice the account's opening symbol must not undo.
+		if (symbol) selection.select(symbol);
 	});
 
-	const symbol = $derived(selection.symbol);
+	/*
+	 * With no symbol in the URL, a signed-in reader opens on their own list's
+	 * top — which is not known until `/api/me` answers. Waiting for it, rather
+	 * than drawing NVDA and swapping, costs one same-origin round trip on a bare
+	 * `/terminal` and nothing anywhere else: a URL symbol or a click is drawn
+	 * at once, and a signed-out visit settles on the same request. Empty means
+	 * "not yet": the workspace draws its own loading state — every panel's
+	 * skeleton — and names and fetches nothing, rather than loading a name it is
+	 * about to drop.
+	 */
+	const symbol = $derived(
+		page.params.symbol || selection.chosen || session.settled ? selection.symbol : ''
+	);
 
 	/*
 	 * The page is where fetching is kicked off, and the only place it is.
@@ -98,7 +114,12 @@
 		return () => company.blur();
 	});
 
-	const view = $derived(quoteOf(symbol));
+	/*
+	 * While the symbol is unknown the header is handed a view that is only
+	 * pending, which is what it draws its skeletons from. `quoteOf('')` is
+	 * `undefined`, and the header reads that as an answer: dashes, not a wait.
+	 */
+	const view = $derived(symbol ? quoteOf(symbol) : emptyView(''));
 	const record = $derived(company.get(symbol));
 
 	const q = $derived(quoteView(view));
@@ -170,9 +191,11 @@
 			{geometry}
 			changePct={q.changePct}
 			dir={q.dir}
-			pending={bars.pending(symbol, terminal.range)}
+			pending={!symbol || bars.pending(symbol, terminal.range)}
 		/>
-		{#if tradingViewChart}
+		<!-- With no symbol yet, the embed has nothing to draw; our own chart's
+		     skeleton stands in for it, at the same height. -->
+		{#if tradingViewChart && symbol}
 			<TradingViewChart {symbol} range={terminal.range} />
 		{:else}
 			<PriceChart
