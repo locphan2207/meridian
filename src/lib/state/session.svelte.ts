@@ -51,9 +51,19 @@ class SessionState {
 	 * `localStorage` — which is what makes a visitor's curated rail survive a
 	 * refresh without an account, and what there is to merge if they later make
 	 * one.
+	 *
+	 * Skipped once an account is held. Signing in ends in a navigation that
+	 * mounts the shell, so this runs straight after `adoptAfterAuth` — and the
+	 * answer it fetched was the stored list, which replaced the merged rail
+	 * before the merge's debounced `PUT` went out, so the server ended up with
+	 * the stored list too and the anonymous one was gone. The sign-in response
+	 * already carried the whole account; there is nothing to ask for. Checked
+	 * again after the request, because a sign-in can land while it is in flight.
 	 */
 	async restore(): Promise<void> {
+		if (this.signedIn) return;
 		const loaded = await account.loadAccount();
+		if (this.signedIn) return;
 
 		if (!loaded) {
 			this.user = null;
@@ -96,8 +106,13 @@ class SessionState {
 	 * symbol replaces whatever was open rather than deferring to it. It is read
 	 * from the account's stored list, not the merged one: an anonymous rail
 	 * nobody curated is the eight defaults, and merging puts those first.
+	 *
+	 * The anonymous rail is read back from `localStorage` first: arriving at the
+	 * sign-in page by its URL never mounts the shell, so `restore` never ran and
+	 * the rail in memory is the defaults rather than what the visitor curated.
 	 */
 	adoptAfterAuth(loaded: ApiAccount): void {
+		watchlist.restoreLocal();
 		const local = watchlist.symbols.slice();
 		const opening = this.#adopt(loaded);
 		watchlist.mergeLocal(local);
