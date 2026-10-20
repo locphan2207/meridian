@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { fromEasternWall, parseWatchlist } from './nasdaq';
+import { UpstreamError } from '../http';
+import { fromEasternWall, parseWatchlist, watchlistAnswer } from './nasdaq';
 
 /**
  * Nasdaq's intraday chart writes Eastern wall-clock time as if it were UTC: the
@@ -64,5 +65,48 @@ describe('parseWatchlist', () => {
 
 	it('ignores a row nobody asked for', () => {
 		expect(parseWatchlist(['AAPL'], [row('MSFT', '$533.52', '+0.84%')])).toEqual([]);
+	});
+});
+
+describe('watchlistAnswer', () => {
+	const row = (symbol: string) => ({ symbol, lastSalePrice: '$10.00', percentageChange: '+1.00%' });
+
+	/** Copied from a live answer on 20 October 2026: a vendor fault, sent as a 200. */
+	const vendorFault = {
+		data: null,
+		status: { rCode: 200, bCodeMessage: [{ code: 1001, errorMessage: 'Error while calling vendor' }] }
+	};
+
+	it('passes an ordinary answer through', () => {
+		expect(watchlistAnswer(['IMO'], { data: [row('IMO')] })).toHaveLength(1);
+	});
+
+	it('accepts a batch that prices only some of its names', () => {
+		expect(watchlistAnswer(['IMO', 'CVNA'], { data: [row('IMO')] }).map((q) => q.symbol)).toEqual([
+			'IMO'
+		]);
+	});
+
+	it("throws a vendor fault in Nasdaq's own words rather than pricing nothing", () => {
+		const fault = (() => {
+			try {
+				watchlistAnswer(['IMO', 'CVNA', 'BSX'], vendorFault);
+			} catch (e) {
+				return e;
+			}
+		})();
+		expect(fault).toBeInstanceOf(UpstreamError);
+		expect((fault as UpstreamError).status).toBe(502);
+		expect((fault as UpstreamError).message).toBe('Nasdaq: Error while calling vendor');
+	});
+
+	it('throws when the rows are there but price none of the names asked for', () => {
+		expect(() => watchlistAnswer(['IMO'], { data: [row('MSFT')] })).toThrow(
+			'Nasdaq priced none of 1 names'
+		);
+	});
+
+	it('asks nothing of an empty batch', () => {
+		expect(watchlistAnswer([], { data: null })).toEqual([]);
 	});
 });
