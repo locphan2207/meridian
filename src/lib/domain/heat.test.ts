@@ -17,13 +17,13 @@ import type { Rect } from './treemap';
 const name = (
 	symbol: string,
 	industry: string,
-	cap: number,
+	weight: number,
 	pct: number
 ): ApiOverview['sectors'][number]['names'][number] => ({
 	symbol,
 	name: `${symbol} Inc`,
 	industry,
-	cap,
+	weight,
 	pct
 });
 
@@ -36,7 +36,7 @@ const TAPE: ApiOverview = {
 	sectors: [
 		{
 			name: 'Technology',
-			cap: 20e12,
+			weight: 20e12,
 			pct: 1.2,
 			names: [
 				name('AAPL', 'Consumer Electronics', 4e12, 1.5),
@@ -46,7 +46,7 @@ const TAPE: ApiOverview = {
 		},
 		{
 			name: 'Energy',
-			cap: 3e12,
+			weight: 3e12,
 			pct: -0.8,
 			names: [name('XOM', 'Oil & Gas Integrated', 5e11, -0.9), name('CVX', '', 3e11, -0.5)]
 		}
@@ -101,20 +101,20 @@ describe('heatGroups', () => {
 
 	it('weights every group by the tiles actually drawn, not the whole sector', () => {
 		const [tech] = heatGroups(TAPE);
-		expect(tech.cap).toBe(4e12 + 3e12 + 3e11);
+		expect(tech.weight).toBe(4e12 + 3e12 + 3e11);
 		expect(tech.count).toBe(3);
 
-		// Cap-weighted, so NVDA's −2.4% counts ten times AMD's +0.4%.
+		// Weighted, so NVDA's −2.4% counts ten times AMD's +0.4%.
 		const semis = tech.industries[1];
-		expect(semis.pct).toBeCloseTo((3e12 * -2.4 + 3e11 * 0.4) / semis.cap, 10);
+		expect(semis.pct).toBeCloseTo((3e12 * -2.4 + 3e11 * 0.4) / semis.weight, 10);
 	});
 
 	it('sorts sectors, industries and tiles by size', () => {
 		const groups = heatGroups(TAPE);
-		expect(groups.map((g) => g.cap)).toEqual([...groups.map((g) => g.cap)].sort((a, b) => b - a));
+		expect(groups.map((g) => g.weight)).toEqual([...groups.map((g) => g.weight)].sort((a, b) => b - a));
 		for (const group of groups) {
-			const caps = group.industries.map((i) => i.cap);
-			expect(caps).toEqual([...caps].sort((a, b) => b - a));
+			const weights = group.industries.map((i) => i.weight);
+			expect(weights).toEqual([...weights].sort((a, b) => b - a));
 		}
 	});
 
@@ -126,10 +126,10 @@ describe('heatGroups', () => {
 		expect(groups[0].count).toBe(2);
 	});
 
-	it('drops a name with no market cap, which has no area to occupy', () => {
+	it('drops a name with no weight, which has no area to occupy', () => {
 		const tape: ApiOverview = {
 			...TAPE,
-			sectors: [{ name: 'Utilities', cap: 1, pct: 0, names: [name('ZZZ', 'Utilities', 0, 3)] }]
+			sectors: [{ name: 'Utilities', weight: 1, pct: 0, names: [name('ZZZ', 'Utilities', 0, 3)] }]
 		};
 		expect(heatGroups(tape)).toEqual([]);
 	});
@@ -261,11 +261,11 @@ describe('names without a move', () => {
 		sectors: [
 			{
 				name: 'Information Technology',
-				cap: 20,
+				weight: 20,
 				pct: 1,
 				names: [
 					name('AAPL', 'Computer Manufacturing', 8, 1),
-					{ symbol: 'NVDA', name: 'NVIDIA', industry: 'Semiconductors', cap: 8 }
+					{ symbol: 'NVDA', name: 'NVIDIA', industry: 'Semiconductors', weight: 8 }
 				]
 			}
 		]
@@ -297,7 +297,7 @@ describe('cardWindow', () => {
 		sym: `T${i}`,
 		name: `Tile ${i}`,
 		industry: 'Semiconductors',
-		cap: 1000 - i,
+		weight: 1000 - i,
 		pct: 0
 	}));
 	const syms = (w: { tiles: HeatTile[] }) => w.tiles.map((t) => t.sym);

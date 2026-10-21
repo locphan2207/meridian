@@ -499,10 +499,10 @@ export interface ApiFearGreed {
  * figure, which counts Alphabet's two share classes once each at full size and
  * is therefore not what the tiles are sized by.
  *
- * **`cap` is index weight, in percent of SPY**, not dollars. It is the tile's
- * area, and per share class, so GOOGL and GOOG are each their own line rather
- * than two copies of the company. The field keeps its name because the map's
- * geometry is written against it.
+ * **`weight` is index weight, in percent of SPY.** It is the tile's area, and
+ * per share class, so GOOGL and GOOG are each their own line rather than two
+ * copies of the company. It is deliberately not called `cap`: everywhere else
+ * on the wire `cap` is dollars.
  *
  * **`pct` is the last regular session's move, at every hour** — today's during
  * the session, and the most recent completed session's before the open, after
@@ -515,7 +515,7 @@ export interface ApiSectorHeat {
 	/** A GICS sector name: "Information Technology", "Financials"… */
 	name: string;
 	/** The sector's share of the index, in percent. */
-	cap: number;
+	weight: number;
 	/** Weighted move; absent when no member has one. */
 	pct?: number;
 	names: {
@@ -526,7 +526,7 @@ export interface ApiSectorHeat {
 		 * the map files those under the sector's own name. */
 		industry: string;
 		/** Weight in the index, in percent. The tile's area. */
-		cap: number;
+		weight: number;
 		pct?: number;
 		/** The whole company's market cap, in whole currency units. */
 		marketCap?: number;

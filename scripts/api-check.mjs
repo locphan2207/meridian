@@ -354,7 +354,7 @@ try {
 	check('fear & greed is market-wide', optNum(overview.fearGreed?.score), overview.fearGreed);
 	check(
 		'sector tiles carry a weight, and a move where one is known',
-		overview.sectors[0].names.every((n) => num(n.cap) && optNum(n.pct) && optNum(n.marketCap)),
+		overview.sectors[0].names.every((n) => num(n.weight) && optNum(n.pct) && optNum(n.marketCap)),
 		overview.sectors[0]?.names?.[0]
 	);
 	check('the eleven GICS sectors', overview.sectors.length === 11, overview.sectors.map((s) => s.name));

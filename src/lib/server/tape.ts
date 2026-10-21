@@ -24,7 +24,7 @@ import * as ssga from './sources/ssga';
 export interface SectorHeat {
 	name: string;
 	/** The sector's share of the index, in percent of SPY. */
-	cap: number;
+	weight: number;
 	/** Weighted move of the members that have one; absent if none does. */
 	pct?: number;
 	names: {
@@ -32,7 +32,7 @@ export interface SectorHeat {
 		name: string;
 		industry: string;
 		/** The name's weight in the index, in percent — the tile's area. */
-		cap: number;
+		weight: number;
 		/** The last regular session's move, or absent where it is not known. */
 		pct?: number;
 		/** The whole company's market cap, as Nasdaq states it. */
@@ -232,7 +232,7 @@ export async function overview(): Promise<MarketOverview> {
 				name,
 				// Over every member, not the tiles a viewport chooses to draw:
 				// "which sector led" must not change with the window size.
-				cap: ranked.reduce((sum, r) => sum + r.weight, 0),
+				weight: ranked.reduce((sum, r) => sum + r.weight, 0),
 				pct: movedWeight
 					? moved.reduce((sum, r) => sum + r.weight * r.pct!, 0) / movedWeight
 					: undefined,
@@ -240,13 +240,13 @@ export async function overview(): Promise<MarketOverview> {
 					symbol: r.symbol,
 					name: r.name,
 					industry: r.industry,
-					cap: r.weight,
+					weight: r.weight,
 					pct: r.pct,
 					marketCap: r.marketCap
 				}))
 			};
 		})
-		.sort((a, b) => b.cap - a.cap);
+		.sort((a, b) => b.weight - a.weight);
 
 	return {
 		fearGreed: fgRes.status === 'fulfilled' ? (fgRes.value ?? undefined) : undefined,

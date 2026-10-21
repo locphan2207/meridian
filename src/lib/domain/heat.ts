@@ -66,7 +66,7 @@ export interface HeatTile {
 	name: string;
 	industry: string;
 	/** Index weight, in percent — the tile's area. See `ApiSectorHeat`. */
-	cap: number;
+	weight: number;
 	/** The last regular session's move; absent where it is not known. */
 	pct?: number;
 	/** The whole company's market cap, in whole currency units. */
@@ -75,8 +75,8 @@ export interface HeatTile {
 
 export interface HeatIndustry {
 	name: string;
-	/** Total cap of the tiles drawn under it — the treemap weight. */
-	cap: number;
+	/** Total index weight of the tiles drawn under it — the treemap's area. */
+	weight: number;
 	/** Weighted move of those tiles that have one. */
 	pct?: number;
 	tiles: HeatTile[];
@@ -84,7 +84,8 @@ export interface HeatIndustry {
 
 export interface HeatSector {
 	name: string;
-	cap: number;
+	/** Total index weight of the tiles drawn under it. */
+	weight: number;
 	pct?: number;
 	industries: HeatIndustry[];
 	/** How many tiles the sector holds, across its industries. */
@@ -92,15 +93,15 @@ export interface HeatSector {
 }
 
 /** Weighted over the rows that have a move; absent if none has. */
-function capWeighted(rows: { cap: number; pct?: number }[]): number | undefined {
-	let weight = 0;
+function weighted(rows: { weight: number; pct?: number }[]): number | undefined {
+	let total = 0;
 	let sum = 0;
 	for (const r of rows) {
 		if (r.pct === undefined) continue;
-		weight += r.cap;
-		sum += r.cap * r.pct;
+		total += r.weight;
+		sum += r.weight * r.pct;
 	}
-	return weight ? sum / weight : undefined;
+	return total ? sum / total : undefined;
 }
 
 /**
@@ -118,7 +119,7 @@ function capWeighted(rows: { cap: number; pct?: number }[]): number | undefined 
  *
  * **Every aggregate is over the tiles actually drawn.** A treemap's parent
  * rectangle is the union of its children, so a sector weighted by its *full*
- * constituent cap would be a rectangle its own tiles could not fill. The
+ * constituent weight would be a rectangle its own tiles could not fill. The
  * market-wide figures — breadth, and the leader and laggard in the sentence
  * below — stay on `ApiOverview`, computed over every name the server priced,
  * however many of them this viewport draws.
@@ -134,14 +135,14 @@ export function heatGroups(overview: ApiOverview | undefined, limit = Infinity):
 					sym: row.symbol,
 					name: row.name,
 					industry: row.industry || sector.name,
-					cap: row.cap,
+					weight: row.weight,
 					pct: row.pct,
 					marketCap: row.marketCap
 				}
 			}))
 		)
-		.filter((entry) => entry.tile.cap > 0)
-		.sort((a, b) => b.tile.cap - a.tile.cap)
+		.filter((entry) => entry.tile.weight > 0)
+		.sort((a, b) => b.tile.weight - a.tile.weight)
 		.slice(0, limit);
 
 	const bySector = new Map<string, Map<string, HeatTile[]>>();
@@ -157,22 +158,22 @@ export function heatGroups(overview: ApiOverview | undefined, limit = Infinity):
 		.map(([name, grouped]) => {
 			const industries = [...grouped.entries()]
 				.map(([industry, tiles]) => {
-					const cap = tiles.reduce((sum, t) => sum + t.cap, 0);
-					return { name: industry, cap, pct: capWeighted(tiles), tiles };
+					const weight = tiles.reduce((sum, t) => sum + t.weight, 0);
+					return { name: industry, weight, pct: weighted(tiles), tiles };
 				})
-				.sort((a, b) => b.cap - a.cap);
+				.sort((a, b) => b.weight - a.weight);
 
-			const cap = industries.reduce((sum, i) => sum + i.cap, 0);
+			const weight = industries.reduce((sum, i) => sum + i.weight, 0);
 
 			return {
 				name,
-				cap,
-				pct: capWeighted(industries),
+				weight,
+				pct: weighted(industries),
 				industries,
 				count: industries.reduce((sum, i) => sum + i.tiles.length, 0)
 			};
 		})
-		.sort((a, b) => b.cap - a.cap);
+		.sort((a, b) => b.weight - a.weight);
 }
 
 /* ---- The geometry ------------------------------------------------------- */
@@ -313,11 +314,11 @@ const below = (rect: Rect, header: Rect | undefined): Rect =>
  * is the reading anyone actually opens a market map for.
  */
 export function mapLayout(sectors: HeatSector[], frame: Rect): SectorBox[] {
-	return treemap(sectors, (s) => s.cap, frame).map(({ item: sector, rect }) => {
+	return treemap(sectors, (s) => s.weight, frame).map(({ item: sector, rect }) => {
 		const body = inset(rect, GROUP_GAP / 2);
 		const header = headerOf(body, SECTOR_HEADER, 54);
 
-		const industries = treemap(sector.industries, (i) => i.cap, below(body, header)).map(
+		const industries = treemap(sector.industries, (i) => i.weight, below(body, header)).map(
 			({ item: industry, rect: iRect }) => {
 				const iBody = inset(iRect, GROUP_GAP / 2);
 				const iHeader = headerOf(iBody, INDUSTRY_HEADER, 44);
@@ -326,7 +327,7 @@ export function mapLayout(sectors: HeatSector[], frame: Rect): SectorBox[] {
 					industry,
 					rect: iRect,
 					header: iHeader,
-					tiles: treemap(industry.tiles, (t) => t.cap, below(iBody, iHeader)).map(
+					tiles: treemap(industry.tiles, (t) => t.weight, below(iBody, iHeader)).map(
 						({ item: tile, rect: tRect }) => ({
 							tile,
 							rect: tRect,
