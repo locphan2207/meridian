@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ApiBar } from '$lib/data/api';
 import type { SymbolView } from '$lib/data/view';
 import { checksFor, type Check, type CheckInput } from './checks';
+import { coverageFacts } from './sentiment';
 
 /**
  * The seven checks are the product: The read, the conviction meter and the
@@ -145,6 +146,39 @@ describe('consensus', () => {
 			targets: { analystCount: 0, buy: 0, hold: 0, sell: 0 }
 		});
 		expect(byName(checks, 'consensus').verdict).toBe('ABSENT');
+		expect(byName(checks, 'consensus').detail).toBe('No analyst coverage');
+	});
+
+	it('is ABSENT with no counts at all', () => {
+		const checks = checksFor({ ...NOTHING, targets: undefined });
+		expect(byName(checks, 'consensus').detail).toBe('No analyst coverage');
+		// A published word with nobody counted behind it is not coverage either.
+		const word = checksFor({
+			...NOTHING,
+			targets: { analystCount: 0, buy: 0, hold: 0, sell: 0, consensus: 'Buy', mean: 50 }
+		});
+		expect(byName(word, 'consensus').detail).toBe('No analyst coverage');
+	});
+
+	// CRWV's shape: Nasdaq publishes a Buy "based on 0 analysts" over 26 rated.
+	// The Coverage panel counted the buckets and showed the Buy; the board read
+	// only analystCount and dropped the check.
+	it('reads a published word when analystCount is 0 but the buckets are not', () => {
+		const targets = { analystCount: 0, buy: 19, hold: 4, sell: 3, consensus: 'Buy', mean: 135.08 };
+		const check = byName(checksFor({ ...NOTHING, targets }), 'consensus');
+		expect(check.verdict).toBe('BULLISH');
+		expect(check.detail).toBe('26 firms · target 135');
+		expect(coverageFacts(targets)).toEqual({ firms: 26, word: 'Buy' });
+	});
+
+	// BOSC's shape: one firm, one buy, no published word. No consensus is
+	// derived from the bucket — the source folds strong-buy into buy, so a word
+	// of ours could claim a bucket it cannot express.
+	it('is ABSENT "No published consensus" for coverage with no word', () => {
+		const targets = { analystCount: 1, buy: 1, hold: 0, sell: 0, mean: 8 };
+		const check = byName(checksFor({ ...NOTHING, targets }), 'consensus');
+		expect(check.verdict).toBe('ABSENT');
+		expect(check.detail).toBe('No published consensus · 1 firm · target 8');
 	});
 });
 

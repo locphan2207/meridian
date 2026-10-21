@@ -170,17 +170,50 @@ export function sentiment(input: SentimentInput): Sentiment {
 
 /* ---- Analyst coverage --------------------------------------------------- */
 
+/**
+ * How many firms cover a name, and the consensus word the source published.
+ *
+ * The one rule for both, read by the board's Analyst consensus check and by the
+ * Coverage panel, so the two cannot disagree about whether a name is covered or
+ * what it is rated. They used to: the check read `analystCount` alone, which
+ * Nasdaq answers with 0 for some names ("Based on 0 analysts") while publishing
+ * a Buy over twenty-six bucketed ratings — so the board said "No analyst
+ * coverage" beside a panel reading "Buy · 26 firms".
+ *
+ * `firms` falls back to the bucket total for that reason. `word` falls back to
+ * nothing. It used to fall back to a word derived from our own thresholds over
+ * the buckets, which could say "Strong buy" — a bucket the upstream folds into
+ * buy before we see it, so a claim the source cannot express. With no published
+ * word there is no consensus, and the panel says so.
+ */
+export interface CoverageFacts {
+	firms: number;
+	word?: string;
+}
+
+export function coverageFacts(targets: ApiTargets | undefined): CoverageFacts {
+	const total = (targets?.buy ?? 0) + (targets?.hold ?? 0) + (targets?.sell ?? 0);
+	const firms = targets?.analystCount || total;
+	// A word with nobody counted behind it is not coverage, and printing it in
+	// the rail beside "No analyst coverage" on the tab would be two answers.
+	return { firms, word: (firms && targets?.consensus) || undefined };
+}
+
+/** `1 firm`, `26 firms`. */
+export const firmCount = (n: number) => `${n} firm${n === 1 ? '' : 's'}`;
+
 function coverageOf(targets: ApiTargets | undefined) {
 	const buy = targets?.buy;
 	const hold = targets?.hold;
 	const sell = targets?.sell;
 	const total = (buy ?? 0) + (hold ?? 0) + (sell ?? 0);
+	const { firms, word } = coverageFacts(targets);
 
 	if (!targets || !total) {
 		return {
-			consensus: undefined,
+			consensus: word,
 			score: undefined,
-			ratingCount: targets?.analystCount,
+			ratingCount: firms || undefined,
 			buy,
 			hold,
 			sell,
@@ -197,11 +230,9 @@ function coverageOf(targets: ApiTargets | undefined) {
 	const score = (5 * (buy ?? 0) + 3 * (hold ?? 0) + 1 * (sell ?? 0)) / total;
 
 	return {
-		// The upstream publishes its own consensus word; prefer it over deriving
-		// one, so the tab agrees with the source rather than with our thresholds.
-		consensus: targets.consensus ?? derivedConsensus(score),
+		consensus: word,
 		score,
-		ratingCount: targets.analystCount || total,
+		ratingCount: firms,
 		buy,
 		hold,
 		sell,
@@ -209,13 +240,6 @@ function coverageOf(targets: ApiTargets | undefined) {
 		holdPct: ((hold ?? 0) / total) * 100,
 		sellPct: ((sell ?? 0) / total) * 100
 	};
-}
-
-function derivedConsensus(score: number): string {
-	if (score >= 4.3) return 'Strong buy';
-	if (score >= 3.6) return 'Buy';
-	if (score >= 2.6) return 'Hold';
-	return 'Reduce';
 }
 
 /* ---- The 12-month target ------------------------------------------------ */
@@ -401,6 +425,22 @@ function toneLabel(score: number): string {
 
 /* ---- Positioning -------------------------------------------------------- */
 
+/**
+ * The word under a put/call ratio, wherever one is printed.
+ *
+ * One function because the Signals tab and the chain's strip used to band the
+ * same kind of ratio differently — three bands here, two there — so 0.82 read
+ * "Balanced" on one tab and "Call-skewed" on the other. The bands are the board's
+ * Options positioning check's. No ratio, no word: a note under an em dash is a
+ * reading of nothing.
+ */
+export function putCallNote(ratio: number | undefined): string | undefined {
+	if (ratio === undefined || !Number.isFinite(ratio)) return undefined;
+	if (ratio > 1) return 'Hedging heavy';
+	if (ratio < 0.75) return 'Call-skewed';
+	return 'Balanced';
+}
+
 function positioningOf(view: SymbolView | undefined) {
 	const c = view?.company;
 	const pcr = c?.positioning?.putCallOI;
@@ -409,14 +449,7 @@ function positioningOf(view: SymbolView | undefined) {
 
 	return {
 		pcr,
-		pcrNote:
-			pcr === undefined
-				? undefined
-				: pcr > 1
-					? 'Hedging heavy'
-					: pcr < 0.75
-						? 'Call-skewed'
-						: 'Balanced',
+		pcrNote: putCallNote(pcr),
 		shortInterest: shortPct === undefined ? undefined : `${shortPct.toFixed(2)}%`,
 		shortNote:
 			shortPct === undefined
@@ -435,7 +468,7 @@ function positioningOf(view: SymbolView | undefined) {
 /** The right rail's compact six-row summary. */
 export function sentimentRows(s: Sentiment): { k: string; v: string; note?: string }[] {
 	return [
-		{ k: 'Analyst consensus', v: s.consensus ?? NONE, note: s.ratingCount ? `${s.ratingCount} firms` : undefined },
+		{ k: 'Analyst consensus', v: s.consensus ?? NONE, note: s.ratingCount ? firmCount(s.ratingCount) : undefined },
 		{ k: 'Fear / greed', v: s.fg === undefined ? NONE : s.fg.toFixed(0), note: 'market-wide' },
 		{
 			k: 'Retail crowd',
