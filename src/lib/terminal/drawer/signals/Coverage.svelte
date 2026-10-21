@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { NONE, numOr, pctOr } from '$lib/domain/format';
-	import type { Sentiment } from '$lib/domain/sentiment';
+	import { numOr, pctOr } from '$lib/domain/format';
+	import { firmCount, type Sentiment } from '$lib/domain/sentiment';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	interface Props {
@@ -45,7 +45,7 @@
 
 <div class="block">
 	<span class="section-label">
-		Coverage{covered && !pending ? ` · ${s.ratingCount} firms` : ''}
+		Coverage{covered && !pending ? ` · ${firmCount(s.ratingCount ?? 0)}` : ''}
 	</span>
 
 	{#if pending}
@@ -54,7 +54,14 @@
 		<Skeleton width="132px" height="10px" />
 	{:else if covered}
 		<div class="verdict-line">
-			<span class="verdict">{s.consensus ?? NONE}</span>
+			<!-- The published word or nothing. With firms on record and no word,
+			     the buckets below are still real; a consensus is not, and one
+			     derived from them would claim what the source never said. -->
+			{#if s.consensus}
+				<span class="verdict">{s.consensus}</span>
+			{:else}
+				<span class="verdict unpublished">No published consensus</span>
+			{/if}
 			<span class="score">score {numOr(s.score)} / 5</span>
 		</div>
 
@@ -121,6 +128,12 @@
 		font-family: var(--font-display);
 		font-size: calc(24px * var(--type-scale));
 		color: var(--accent-text);
+	}
+
+	.unpublished {
+		font-family: inherit;
+		font-size: var(--text-row);
+		color: var(--ink-tertiary);
 	}
 
 	.score {
