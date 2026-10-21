@@ -198,13 +198,29 @@ describe('the drawer tab preference', () => {
 		);
 	});
 
+	/*
+	 * Sentiment was merged into Signals. A browser still on the bundle from
+	 * before that deploy keeps sending it, and rejecting it would fail the whole
+	 * write — the range and greeks in the same PATCH with it.
+	 */
+	it('takes the retired sentiment tab as Signals, alongside the rest of the write', () => {
+		const next = applyPrefsPatch(base(), { drawerTab: 'sentiment' as never, chartRange: '1Y' });
+		expect(next.drawerTab).toBe('signals');
+		expect(next.chartRange).toBe('1Y');
+	});
+
+	it('is an alias, not a default: other retired-looking ids still reject', () => {
+		for (const tab of ['Sentiment', 'sentiment ', 'positions', '']) {
+			expect(codeOf(() => applyPrefsPatch(base(), { drawerTab: tab as never }))).toBe('pref_invalid');
+		}
+	});
+
 	it('is one list, in the order the tab bar reads', () => {
 		expect([...DRAWER_TABS]).toEqual([
 			'overview',
 			'news',
-			'earnings',
 			'signals',
-			'sentiment',
+			'earnings',
 			'ownership',
 			'chain'
 		]);
@@ -215,6 +231,10 @@ describe('the drawer tab preference', () => {
 describe('prefsFromStore', () => {
 	it('keeps a stored tab the drawer draws', () => {
 		expect(prefsFromStore({ drawerTab: 'ownership' }, 0).drawerTab).toBe('ownership');
+	});
+
+	it('opens a stored sentiment tab on Signals, where its content went', () => {
+		expect(prefsFromStore({ drawerTab: 'sentiment' }, 0).drawerTab).toBe('signals');
 	});
 
 	it('falls back to the default for a value this version no longer has', () => {

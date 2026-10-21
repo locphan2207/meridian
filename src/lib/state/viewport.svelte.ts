@@ -14,7 +14,7 @@ const railOverlay = new MediaQuery('(max-width: 1279px)');
 const singleColumn = new MediaQuery('(max-width: 767px)');
 
 class ViewportState {
-	/** Below 1600: the rail goes; its panels are the Sentiment and News tabs. */
+	/** Below 1600: the rail goes; its panels are the Signals and News tabs. */
 	get railCollapsed() {
 		return rightRailCollapse.current;
 	}
