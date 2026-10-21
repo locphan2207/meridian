@@ -12,29 +12,24 @@ import { ago } from './format';
  * It also decides what a row can carry. The simulated items were written with
  * desk analytics attached — move since publication, volume versus average, a
  * sentiment call — and none of the three exists for a real article. Scoring one
- * would mean inventing a number and printing it beside a real headline, so real
- * rows simply don't have those fields and the reading pane drops the footer
- * that shows them. What a real row has instead is a link, which is the only
- * place the full text exists: this vendor returns a summary, never a body.
+ * would mean inventing a number and printing it beside a real headline, so a
+ * row has no such fields. What it has instead is a link, which is the only
+ * place the full text exists: this vendor returns a summary, never a body, and
+ * the row is that link.
  */
 
 export interface NewsRow {
 	id: string;
 	/** Chip text. Empty when there is nothing worth categorising by. */
 	tag: string;
-	source: string;
-	/** Relative age — "41m", "3d". */
-	age: string;
+	/** The publication. Absent when the wire names none. */
+	source?: string;
+	/** Relative age — "41m", "3d". Absent when the wire carries no usable time. */
+	age?: string;
 	title: string;
 	snippet: string;
-	/** Paragraphs for the reading pane. */
-	body: string[];
-	/** The publisher's article. Real rows only. */
+	/** The publisher's article. A row without one is drawn, but opens nothing. */
 	url?: string;
-	/** Simulated desk analytics. Present together, or not at all. */
-	move?: number;
-	rvol?: string;
-	senti?: string;
 }
 
 /**
@@ -76,20 +71,6 @@ function tagOf(h: Headline): string {
 	return specific.charAt(0).toUpperCase() + specific.slice(1);
 }
 
-/**
- * A summary as paragraphs.
- *
- * Vendor summaries are usually one block and occasionally carry hard breaks;
- * splitting on blank lines matches how the written items store their bodies, so
- * the reading pane doesn't need to know which kind it is showing.
- */
-function paragraphs(summary: string): string[] {
-	return summary
-		.split(/\n{2,}/)
-		.map((p) => p.trim())
-		.filter(Boolean);
-}
-
 export function newsFeed(symbol: string, wire: Headline[] | undefined, now = Date.now()): NewsFeed {
 	if (wire?.length) {
 		return {
@@ -97,12 +78,11 @@ export function newsFeed(symbol: string, wire: Headline[] | undefined, now = Dat
 				(h): NewsRow => ({
 					id: h.id,
 					tag: tagOf(h),
-					source: h.source,
-					age: ago(h.at, now),
+					source: h.source || undefined,
+					age: Number.isFinite(h.at) ? ago(h.at, now) : undefined,
 					title: h.title,
 					snippet: h.summary,
-					body: paragraphs(h.summary),
-					url: h.url
+					url: h.url || undefined
 				})
 			)
 		};

@@ -96,7 +96,8 @@
 
 		/*
 		 * The per-symbol view positions — the news index and the chosen expiry —
-		 * used to be reset here. They are reset in `selection.select()` now, and
+		 * used to be reset here. They are reset in `selection.select()` now (the
+		 * news index has since gone, with the reading pane it selected for), and
 		 * both halves of that move matter:
 		 *
 		 * This effect reruns on `terminal.range` and `terminal.expiry` too, so
