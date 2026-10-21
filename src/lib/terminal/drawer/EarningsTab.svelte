@@ -69,7 +69,9 @@
 					? 'tomorrow'
 					: away > 0
 						? `in ${away} days`
-						: `${Math.abs(away)} days ago`
+						: away === -1
+							? '1 day ago'
+							: `${Math.abs(away)} days ago`
 	);
 
 	/** The five windows, in the order the design reads them left to right. */
@@ -204,14 +206,6 @@
 			<dl class="facts">
 				<dt>Est. EPS</dt>
 				<dd>{numOr(next?.epsEstimate)}</dd>
-
-				<dt>Est. revenue</dt>
-				<dd title="No keyless upstream publishes a revenue consensus.">{NONE}</dd>
-
-				<dt>Implied move</dt>
-				<dd title="Reading one off the straddle needs the option chain, which is a paid route.">
-					{NONE}
-				</dd>
 			</dl>
 		</div>
 
@@ -266,6 +260,8 @@
 					are aligned to this company's usual one.{history?.origin === 'calendar'
 						? " Report days are read off Nasdaq's earnings calendar, because its surprise table is not answering."
 						: ''}
+					No keyless source publishes a revenue consensus, so the next print shows its EPS estimate
+					only. Each expiry's expected move is on the Option chain tab.
 				</p>
 			</div>
 		{/if}
