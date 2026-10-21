@@ -55,7 +55,7 @@
 	 * the bars do, and nobody has posted in the hours they cover. A row of
 	 * zero-height bars reads as a chart that failed to draw, so say it.
 	 */
-	const quiet = $derived(s.buzz.length > 0 && s.buzz.every((bar) => bar.height === 0));
+	const quiet = $derived(s.buzz.length >= 2 && s.buzz.every((bar) => bar.height === 0));
 
 	/*
 	 * What the sample *is*. 90% bullish over nine tagged messages and over nine
@@ -132,7 +132,11 @@
 		     whatever window was actually sampled rather than asserting one. -->
 		{#if quiet}
 			<p class="none">No messages in the last {s.buzz.length} hours.</p>
-		{:else if s.buzz.length}
+		{:else if s.buzz.length >= 2}
+			<!-- Two bars or more, as with Reddit's ticks: one bar is not a shape.
+			     A sample that fits inside the current hour (SPY, where ninety
+			     messages span minutes) drew a single full-width block; the caption
+			     says what that sample covered instead. -->
 			<div class="buzz" aria-hidden="true">
 				{#each s.buzz as bar, i (i)}
 					<span class="bar" class:recent={bar.recent} style:height="{bar.height}%"></span>

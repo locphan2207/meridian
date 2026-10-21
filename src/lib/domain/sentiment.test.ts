@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ApiChain, ApiCompany, ApiSymbolSocial, ApiTargets } from '$lib/data/api';
 import type { SymbolView } from '$lib/data/view';
 import { chainView } from './options';
-import { putCallNote, sentiment } from './sentiment';
+import { putCallBand, putCallNote, sentiment } from './sentiment';
 
 /**
  * The Reddit half of the Sentiment tab's view model.
@@ -214,6 +214,15 @@ describe('putCallNote', () => {
 		expect(putCallNote(0.82)).toBe('Balanced');
 		expect(putCallNote(1)).toBe('Balanced');
 		expect(putCallNote(1.08)).toBe('Hedging heavy');
+	});
+
+	it('bands the ratio as printed, so the note agrees with the figure above it', () => {
+		// LIN's 821-day expiry: 0.749 prints as "0.75" and must not read call-skewed.
+		expect(putCallBand(0.749)).toBe('balanced');
+		expect(putCallNote(0.749)).toBe('Balanced');
+		expect(putCallNote(0.744)).toBe('Call-skewed');
+		expect(putCallNote(1.004)).toBe('Balanced');
+		expect(putCallNote(1.006)).toBe('Hedging heavy');
 	});
 
 	it('has no word for no ratio', () => {

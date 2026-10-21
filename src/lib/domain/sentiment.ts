@@ -432,19 +432,40 @@ function toneLabel(score: number): string {
 /* ---- Positioning -------------------------------------------------------- */
 
 /**
+ * Which band a put/call ratio falls in: the one rule behind the board's Options
+ * positioning check and every word printed under a ratio.
+ *
+ * Judged on the figure as printed, to two decimals. Banding the raw ratio let
+ * LIN's 0.749 print as "0.75 · Call-skewed", a note that disagrees with the
+ * number above it; the bands are drawn on what the reader can see.
+ */
+export type PutCallBand = 'call' | 'balanced' | 'put';
+
+export function putCallBand(ratio: number | undefined): PutCallBand | undefined {
+	if (ratio === undefined || !Number.isFinite(ratio)) return undefined;
+	const shown = Math.round(ratio * 100) / 100;
+	if (shown > 1) return 'put';
+	if (shown < 0.75) return 'call';
+	return 'balanced';
+}
+
+const PUT_CALL_WORD: Record<PutCallBand, string> = {
+	call: 'Call-skewed',
+	balanced: 'Balanced',
+	put: 'Hedging heavy'
+};
+
+/**
  * The word under a put/call ratio, wherever one is printed.
  *
  * One function because the Signals tab and the chain's strip used to band the
  * same kind of ratio differently — three bands here, two there — so 0.82 read
- * "Balanced" on one tab and "Call-skewed" on the other. The bands are the board's
- * Options positioning check's. No ratio, no word: a note under an em dash is a
- * reading of nothing.
+ * "Balanced" on one tab and "Call-skewed" on the other. No ratio, no word: a
+ * note under an em dash is a reading of nothing.
  */
 export function putCallNote(ratio: number | undefined): string | undefined {
-	if (ratio === undefined || !Number.isFinite(ratio)) return undefined;
-	if (ratio > 1) return 'Hedging heavy';
-	if (ratio < 0.75) return 'Call-skewed';
-	return 'Balanced';
+	const band = putCallBand(ratio);
+	return band && PUT_CALL_WORD[band];
 }
 
 function positioningOf(view: SymbolView | undefined) {
