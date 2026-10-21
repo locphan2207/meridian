@@ -404,7 +404,9 @@ The layout changes, not just the spacing:
   Rails and grids keep their widths; only the screener's name column and the
   search field grow.
 - **≥1600** — full three-column terminal.
-- **1280–1599** — right rail collapses; its panels become drawer tabs. Watchlist
+- **1280–1599** — right rail collapses; its panels are already drawer tabs —
+  the sentiment summary is Sentiment and the headlines are News, second in the
+  bar — so it adds none and the tab order is the same at every width. Watchlist
   narrows and drops the company-name line.
 - **<1280** — watchlist becomes an overlay from a toggle before the top bar's
   logo, down to a phone.
