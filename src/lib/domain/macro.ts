@@ -214,6 +214,22 @@ export function nextMeeting(meetings: FomcMeeting[], today: string): FomcMeeting
 		.sort((a, b) => dayValue(a.end) - dayValue(b.end))[0];
 }
 
+/**
+ * The last meeting that published projections and has already decided.
+ *
+ * Only every other meeting carries a Summary of Economic Projections, so the
+ * next meeting is often one that cannot move the median path — October's, when
+ * September's round is the one in force. The path a reader sees between rounds
+ * is this meeting's, and it stays current until the next marked one decides.
+ * Absent before the first marked meeting the schedule carries.
+ */
+export function latestRound(meetings: FomcMeeting[], today: string): FomcMeeting | undefined {
+	const now = dayValue(today);
+	return meetings
+		.filter((m) => m.projections && dayValue(m.end) < now)
+		.sort((a, b) => dayValue(b.end) - dayValue(a.end))[0];
+}
+
 /** The years the schedule covers, ascending. What the year chips render. */
 export function scheduleYears(meetings: FomcMeeting[]): number[] {
 	return [...new Set(meetings.map((m) => Number(m.start.slice(0, 4))))].sort(
