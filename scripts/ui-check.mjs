@@ -439,7 +439,7 @@ async function suitePending(browser) {
 	/*
 	 * Both rails are `<aside class="rail">`, so a selector alone picks the
 	 * watchlist twice and silently reports it as the right rail. They are told
-	 * apart by content instead: the right rail is the one headed "Sentiment ·".
+	 * apart by content instead: the right rail is the one headed "Index funds".
 	 */
 	await region('toolbar', page.locator('.toolbar').first());
 	await region(
@@ -448,7 +448,7 @@ async function suitePending(browser) {
 	);
 	await region(
 		'right rail',
-		page.locator('aside.rail').filter({ hasText: /Sentiment ·/ }).first()
+		page.locator('aside.rail').filter({ hasText: /Index funds/ }).first()
 	);
 
 	// Every drawer tab, since each is a separate set of panels and most of them
@@ -467,7 +467,14 @@ async function suitePending(browser) {
 
 	// Once everything lands the placeholders must go. One that never resolves is
 	// worse than a dash, because it never stops promising something is coming.
-	await sleep(12000);
+	//
+	// Waited for rather than slept on, to a bound. Some reads depend on another:
+	// the right rail's sector fund is only known once the tape's membership has
+	// answered, and only then can its quote be asked for — two round trips, each
+	// held 9s here. A fixed sleep sized for one hop failed that row for being a
+	// second hop, not for never resolving, which is what this check is for.
+	const deadline = Date.now() + 30000;
+	while ((await skeletons(page)) > 0 && Date.now() < deadline) await sleep(500);
 	const after = await skeletons(page);
 	check('skeletons clear once settled', after === 0, { remaining: after });
 	await shot(page, 'pending-settled');
@@ -915,22 +922,6 @@ async function suiteNews(browser) {
 			});
 		}
 
-		const rail = page.locator('aside.rail').filter({ hasText: /Sentiment ·/ }).first();
-		if (label === '1660') {
-			const railLink = rail.locator('a.item').first();
-			const railHref = await railLink.getAttribute('href').catch(() => null);
-			const tabBefore = await page.locator('[role="tab"][aria-selected="true"]').getAttribute('id');
-			await page.locator('#drawer-tab-overview').click();
-			const opened = await popupFrom(page, () => railLink.click()).catch((e) => String(e));
-			check('1660: a rail headline opens its article', railHref && opened === railHref, { opened, railHref });
-			const tabAfter = await page.locator('[role="tab"][aria-selected="true"]').getAttribute('id');
-			check('1660: a rail headline leaves the drawer tab alone', tabAfter === 'drawer-tab-overview', {
-				tabBefore,
-				tabAfter
-			});
-			await page.locator('#drawer-tab-news').click();
-		}
-
 		if (mobile) {
 			const across = await sideways(page);
 			check(`${label}: news does not scroll sideways`, across.length === 0, across.slice(0, 6));
@@ -1059,6 +1050,53 @@ async function suiteInteractions(browser) {
 		check('the added row prices', (await ko.count()) > 0, { found: await ko.count() });
 	} else {
 		check('watchlist offers an add control', false, 'no add toggle found');
+	}
+
+	/*
+	 * The right rail: an index fund opens in the terminal as a watchlist row
+	 * does, the comparison speaks once its reads land, and the rates block is
+	 * the way to Macro. Collapsing the rail must leave the open name priced.
+	 */
+	const right = page.locator('aside.rail').filter({ hasText: /Index funds/ }).first();
+	const qqq = right.locator('button.fund', { hasText: 'QQQ' }).first();
+	if (await qqq.count()) {
+		await qqq.click();
+		const toFund = await page
+			.waitForURL((url) => url.pathname === '/terminal/QQQ', { timeout: 10000 })
+			.then(() => true)
+			.catch(() => false);
+		check('a rail index fund opens in the terminal', toFund, { url: page.url() });
+
+		const sentence = right.locator('p.sentence:not(.loading)');
+		const said = await sentence
+			.waitFor({ timeout: 15000 })
+			.then(() => sentence.innerText())
+			.catch(() => '');
+		check('the rail compares the open name with its market', /^QQQ /.test(said) && /S&P 500/.test(said), {
+			said
+		});
+
+		await page.setViewportSize({ width: 1599, height: 1010 });
+		await sleep(400);
+		check('the right rail is gone below 1600', (await right.count()) === 0);
+		const polled = await page
+			.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
+			.then((r) => decodeURIComponent(r.url()))
+			.catch(() => '');
+		check('collapsing the rail keeps the open name on the poll', /[=,]QQQ(,|$)/.test(polled) && !/[=,]DIA(,|$)/.test(polled), {
+			polled
+		});
+		await page.setViewportSize({ width: 1660, height: 1010 });
+		await sleep(600);
+
+		await right.locator('a.rates').click();
+		const toMacro = await page
+			.waitForURL((url) => url.pathname === '/macro', { timeout: 10000 })
+			.then(() => true)
+			.catch(() => false);
+		check('the rail rates block opens Macro', toMacro, { url: page.url() });
+	} else {
+		check('the right rail draws its index funds', false, 'no QQQ row found');
 	}
 
 	await assertClean(log, 'interactions', { maxPerEndpoint: 40 });

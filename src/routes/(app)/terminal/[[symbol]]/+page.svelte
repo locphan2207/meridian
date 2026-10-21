@@ -72,7 +72,8 @@
 		if (!symbol) return;
 
 		// The open symbol joins the price poll for as long as it is open. The
-		// rail's own symbols are tracked by the shell.
+		// watchlist's symbols are tracked by the shell, and the right rail holds
+		// its own funds while it is mounted.
 		live.track([symbol]);
 
 		company.load(symbol);
@@ -221,7 +222,7 @@
 	</div>
 
 	{#if !viewport.railCollapsed}
-		<RightRail {symbol} {view} {record} />
+		<RightRail {symbol} {view} />
 	{/if}
 </div>
 
