@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ArrowUpRight from 'phosphor-svelte/lib/ArrowUpRight';
 	import type { SymbolView } from '$lib/data/view';
-	import { direction, NONE, numOr, pct } from '$lib/domain/format';
+	import { NONE, numOr } from '$lib/domain/format';
 	import { newsFeed } from '$lib/domain/news';
 	import { sentiment } from '$lib/domain/sentiment';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
@@ -10,6 +10,7 @@
 	import { tape } from '$lib/state/tape.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import NewsItem from './NewsItem.svelte';
 
 	interface Props {
 		symbol: string;
@@ -40,6 +41,10 @@
 	 * wire — and it wrote `terminal.newsIndex` into an index space of four while
 	 * the tab held up to forty. Clicking a rail item could select a different
 	 * article than the one clicked. One feed for both fixes both faults.
+	 *
+	 * The rows are the same links the tab draws now. Clicking one used to open
+	 * the News tab on it — the third copy of a headline already on screen twice
+	 * — when what the reader wanted was the article.
 	 */
 	const items = $derived(newsFeed(symbol, record.news).items);
 
@@ -137,7 +142,7 @@
 	<div class="news">
 		{#if newsPending}
 			{#each Array.from({ length: 5 }, (_, i) => i) as i (i)}
-				<div class="item placeholder">
+				<div class="placeholder">
 					<Skeleton width="42%" height="9px" />
 					<Skeleton width="94%" height="11px" />
 					<Skeleton width="70%" height="11px" />
@@ -147,30 +152,8 @@
 			<p class="none">No recent coverage for {symbol}.</p>
 		{/if}
 
-		{#each items as item, i (item.id)}
-			<button
-				class="item"
-				class:selected={i === terminal.newsIndex && terminal.tab === 'news'}
-				onclick={() => {
-					terminal.newsIndex = i;
-					terminal.selectTab('news');
-				}}
-			>
-				<span class="meta">
-					{#if item.tag}
-						<span class="tag">{item.tag}</span>
-					{/if}
-					<span class="source">{item.source} · {item.age}</span>
-					<!-- Only present on written items; the wire carries no
-					     price-move-since-publication figure and inventing one is
-					     what this migration is removing. -->
-					{#if item.move !== undefined}
-						<span class="move" data-dir={direction(item.move)}>{pct(item.move, 1)}</span>
-					{/if}
-				</span>
-				<span class="title">{item.title}</span>
-				{#if item.snippet}<span class="snippet">{item.snippet}</span>{/if}
-			</button>
+		{#each items as item (item.id)}
+			<NewsItem {item} />
 		{/each}
 	</div>
 </aside>
@@ -259,35 +242,13 @@
 		min-height: 0;
 	}
 
-	.item {
+	/* Shares a row's box so the column doesn't reflow when headlines land. */
+	.placeholder {
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
-		width: 100%;
-		text-align: left;
+		gap: 5px;
 		padding: 8px 12px;
 		border-bottom: 1px solid var(--ink-rule-soft);
-		border-left: 2px solid transparent;
-		transition: background var(--dur-hover) var(--ease);
-	}
-
-	.item:hover {
-		background: rgb(var(--accent-rgb) / 0.07);
-	}
-
-	.item.selected {
-		border-left-color: var(--accent);
-		background: var(--accent-hover);
-	}
-
-	/* Shares `.item`'s box so the column doesn't reflow when headlines land, but
-	   takes no hover — there is nothing to click yet. */
-	.item.placeholder {
-		gap: 5px;
-	}
-
-	.item.placeholder:hover {
-		background: none;
 	}
 
 	/* An absence, stated. Reads as an answer rather than an error. */
@@ -296,54 +257,5 @@
 		padding: 10px 12px;
 		font-size: var(--text-row);
 		color: var(--ink-tertiary);
-	}
-
-	.meta {
-		display: flex;
-		align-items: center;
-		gap: 7px;
-	}
-
-	.tag {
-		font-size: var(--text-tag);
-		font-weight: 600;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		padding: 1px 5px;
-		border-radius: var(--r-pill);
-		color: rgb(var(--ink) / 0.75);
-		background: rgb(var(--ink) / 0.12);
-		white-space: nowrap;
-	}
-
-	.source {
-		font-size: var(--text-label);
-		color: var(--ink-caption-dim);
-	}
-
-	.move {
-		margin-left: auto;
-		font-size: var(--text-label);
-	}
-
-	[data-dir='up'] {
-		color: var(--up);
-	}
-
-	[data-dir='down'] {
-		color: var(--down);
-	}
-
-	.title {
-		font-size: var(--text-ui);
-		line-height: 1.3;
-		text-wrap: pretty;
-	}
-
-	.snippet {
-		font-size: var(--text-label);
-		color: var(--ink-caption-dim);
-		line-height: 1.4;
-		text-wrap: pretty;
 	}
 </style>

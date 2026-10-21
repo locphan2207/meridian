@@ -779,6 +779,170 @@ async function suitePhone(browser) {
 }
 
 /**
+ * News: the rows are the links.
+ *
+ * The tab used to be a list of buttons beside a reading pane that repeated the
+ * selected row, and the pane — the only thing holding the link — was hidden
+ * below 768, so on a phone no article could be opened. These assert the fix
+ * where it was broken: once per headline, a real link per row, reachable by
+ * keyboard, and openable at 390.
+ *
+ * Opening an article would load a publisher's page, so every host but ours is
+ * answered locally: the assertion is the popup's URL, and nothing about the run
+ * reaches a third party. The news read is passed through with one row's link,
+ * one row's source and one row's time removed, so the absent cases are drawn
+ * from the same wire as the rest rather than from a fixture.
+ */
+async function suiteNews(browser) {
+	section('News · rows are links');
+
+	const stub = async (context) => {
+		await context.route(
+			(url) => url.hostname !== 'localhost',
+			(r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>article</title>' })
+		);
+		await context.route(
+			(url) => url.pathname === '/api/news' && url.searchParams.has('symbol'),
+			async (r) => {
+				const res = await r.fetch();
+				const body = await res.json();
+				if (Array.isArray(body) && body.length >= 3) {
+					body[1].url = '';
+					body[2].source = '';
+					body[2].at = null;
+				}
+				await r.fulfill({ response: res, json: body });
+			}
+		);
+	};
+
+	const popupFrom = async (page, act) => {
+		const [popup] = await Promise.all([page.waitForEvent('popup', { timeout: 8000 }), act()]);
+		await popup.waitForLoadState('domcontentloaded').catch(() => {});
+		const url = popup.url();
+		await popup.close();
+		return url;
+	};
+
+	for (const [label, viewport, mobile] of [
+		['1660', { width: 1660, height: 1010 }, false],
+		['1440', { width: 1440, height: 900 }, false],
+		['390', { width: 390, height: 844 }, true]
+	]) {
+		const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile });
+		await stub(context);
+		const page = await context.newPage();
+		const log = instrument(page);
+
+		await open(page, '/terminal/AAPL');
+		await page.locator('#drawer-tab-news').click({ force: true });
+		const panel = page.locator('#drawer-panel');
+		await panel.locator('.item').first().waitFor({ timeout: 30000 }).catch(() => {});
+
+		const rows = await panel.locator('.item').evaluateAll((els) =>
+			els.map((el) => ({
+				tag: el.tagName,
+				href: el.getAttribute('href'),
+				target: el.getAttribute('target'),
+				rel: el.getAttribute('rel'),
+				label: el.getAttribute('aria-label'),
+				title: el.querySelector('.title')?.textContent ?? '',
+				meta: el.querySelector('.meta')?.textContent ?? '',
+				focusable: el.tabIndex >= 0
+			}))
+		);
+		check(`${label}: news rows drawn`, rows.length >= 3, { rows: rows.length });
+		check(`${label}: no reading pane`, (await panel.locator('.reader, article').count()) === 0);
+
+		const titles = rows.map((r) => r.title);
+		check(`${label}: each headline once in the tab`, new Set(titles).size === titles.length, {
+			titles: titles.length,
+			unique: new Set(titles).size
+		});
+
+		const links = rows.filter((r) => r.href);
+		check(
+			`${label}: linked rows are new-tab anchors`,
+			links.length > 0 &&
+				links.every(
+					(r) =>
+						r.tag === 'A' &&
+						r.target === '_blank' &&
+						/noopener/.test(r.rel ?? '') &&
+						/noreferrer/.test(r.rel ?? '') &&
+						/new tab/i.test(r.label ?? '') &&
+						/Read (at .+|article) ↗\s*$/.test(r.meta.trim())
+				),
+			links.slice(0, 2)
+		);
+
+		const bare = rows.filter((r) => !r.href);
+		check(
+			`${label}: a row with no URL is a plain, unfocusable div`,
+			bare.length > 0 && bare.every((r) => r.tag === 'DIV' && !r.focusable && !/Read/.test(r.meta)),
+			bare
+		);
+
+		// Row 2 had its source and time removed: it says what it has and nothing else.
+		const sparse = rows[2];
+		check(
+			`${label}: no source or age invents none`,
+			sparse && !/·/.test(sparse.meta) && /Read article ↗/.test(sparse.meta) && !/now|NaN|undefined/.test(sparse.meta),
+			sparse
+		);
+
+		const first = panel.locator('a.item').first();
+		const href = await first.getAttribute('href');
+		const clicked = await popupFrom(page, () => first.click()).catch((e) => String(e));
+		check(`${label}: clicking a row opens its article`, clicked === href, { clicked, href });
+
+		if (!mobile) {
+			// Tab from the News tab into the panel: the first stop is the first link.
+			await page.locator('#drawer-tab-news').focus();
+			let reached = false;
+			for (let i = 0; i < 6 && !reached; i++) {
+				await page.keyboard.press('Tab');
+				reached = await page.evaluate(
+					() => document.activeElement?.matches('#drawer-panel a.item') ?? false
+				);
+			}
+			check(`${label}: rows are reachable with Tab`, reached);
+			const focusedHref = await page.evaluate(() => document.activeElement?.getAttribute('href'));
+			const entered = await popupFrom(page, () => page.keyboard.press('Enter')).catch((e) => String(e));
+			check(`${label}: Enter on a focused row opens its article`, entered === focusedHref, {
+				entered,
+				focusedHref
+			});
+		}
+
+		const rail = page.locator('aside.rail').filter({ hasText: /Sentiment ·/ }).first();
+		if (label === '1660') {
+			const railLink = rail.locator('a.item').first();
+			const railHref = await railLink.getAttribute('href').catch(() => null);
+			const tabBefore = await page.locator('[role="tab"][aria-selected="true"]').getAttribute('id');
+			await page.locator('#drawer-tab-overview').click();
+			const opened = await popupFrom(page, () => railLink.click()).catch((e) => String(e));
+			check('1660: a rail headline opens its article', railHref && opened === railHref, { opened, railHref });
+			const tabAfter = await page.locator('[role="tab"][aria-selected="true"]').getAttribute('id');
+			check('1660: a rail headline leaves the drawer tab alone', tabAfter === 'drawer-tab-overview', {
+				tabBefore,
+				tabAfter
+			});
+			await page.locator('#drawer-tab-news').click();
+		}
+
+		if (mobile) {
+			const across = await sideways(page);
+			check(`${label}: news does not scroll sideways`, across.length === 0, across.slice(0, 6));
+		}
+
+		await shot(page, `news-${label}`);
+		await assertClean(log, `news ${label}`);
+		await context.close();
+	}
+}
+
+/**
  * The interactions, driven rather than assumed.
  *
  * Everything here is reachable only by doing something — opening the search
@@ -1412,6 +1576,7 @@ const SUITES = {
 	error: suiteError,
 	responsive: suiteResponsive,
 	phone: suitePhone,
+	news: suiteNews,
 	interactions: suiteInteractions,
 	macroOwnership: suiteMacroOwnership,
 	extended: suiteExtended,

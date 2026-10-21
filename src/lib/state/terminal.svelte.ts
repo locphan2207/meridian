@@ -16,7 +16,7 @@ export const TAB_LABELS: Record<TabId, string> = {
 /** Right-aligned contextual hint in the drawer's tab bar. */
 export const TAB_HINTS: Record<TabId, string> = {
 	overview: 'Fundamentals',
-	news: 'Newest first',
+	news: 'Headlines, newest first',
 	signals: 'Seven checks and the evidence behind them',
 	// No count in the wording, deliberately: how many quarters the upstream
 	// carries is a property of the symbol, and a hint that said "four" would be
@@ -42,7 +42,6 @@ class TerminalState {
 	 * anything knows which expiries this symbol lists.
 	 */
 	expiry = $state<string | undefined>(undefined);
-	newsIndex = $state(0);
 
 	/** Design tweak: hides the option chain's greek columns. */
 	showGreeks = $state(true);
@@ -103,15 +102,9 @@ class TerminalState {
 	 * `terminal.expiry ?? data.expiry` — and with the stale date held, no chip
 	 * matched and the strip drew with nothing selected. `undefined` means "the
 	 * nearest", which is what the fallback was returning anyway.
-	 *
-	 * `newsIndex` goes because with up to forty real items per symbol, carrying
-	 * index 30 across a switch lands you in the middle of a list you have not
-	 * seen. It was guarded rather than reset back when every symbol had four
-	 * hand-written items.
 	 */
 	resetFor(): void {
 		this.expiry = undefined;
-		this.newsIndex = 0;
 	}
 }
 
