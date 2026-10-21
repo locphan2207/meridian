@@ -38,8 +38,11 @@ interface FetchOptions {
 	timeoutMs?: number;
 	/** Extra headers. `Referer` is the usual one — CNN requires it. */
 	headers?: Record<string, string>;
-	/** Response type. `text` for the RSS feeds, `json` everywhere else. */
-	accept?: 'json' | 'text';
+	/**
+	 * Response type. `text` for the RSS feeds, `binary` for State Street's
+	 * spreadsheets, `json` everywhere else.
+	 */
+	accept?: 'json' | 'text' | 'binary';
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -54,9 +57,9 @@ async function once(url: string, options: FetchOptions): Promise<Response> {
 			headers: {
 				'User-Agent': UA,
 				Accept:
-					options.accept === 'text'
-						? 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
-						: 'application/json, text/plain, */*',
+					options.accept === 'json' || options.accept === undefined
+						? 'application/json, text/plain, */*'
+						: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
 				'Accept-Language': 'en-US,en;q=0.9',
 				...options.headers
 			}
@@ -99,6 +102,7 @@ export async function upstream<T>(url: string, options: FetchOptions): Promise<T
 		}
 
 		if (options.accept === 'text') return (await res.text()) as T;
+		if (options.accept === 'binary') return Buffer.from(await res.arrayBuffer()) as T;
 
 		try {
 			return (await res.json()) as T;

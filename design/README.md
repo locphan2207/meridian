@@ -162,10 +162,12 @@ top bar's chip reports *how current* the data is (`LIVE PX`, `DELAYED PX`,
 A feature that would need invented data needs a real source first. This is not
 negotiable: the product's entire credibility is that it does not make things up.
 
-The same honesty applies to counts. The market map draws whatever sectors and
-industries the tape actually returns — including an unclassified block — rather
-than a fixed list, so the shape of the map is a fact about the market that day
-and not a constant anyone chose.
+The same honesty applies to counts. The market map is the S&P 500 as State
+Street holds it that day, under the eleven GICS sectors its sector funds
+publish, with whatever industries Nasdaq files those names under — so the shape
+of the map is a fact about the index that day and not a constant anyone chose.
+A name whose move could not be established is drawn on the panel colour with an
+em dash, not on the scale's neutral, which would say it traded flat.
 
 ### 3. Tokens are fixed
 

@@ -4,10 +4,10 @@
  *   npm run check:api
  *
  * `npm run check` proves the code typechecks and `npm run build` proves it
- * ships. Neither says whether Cboe, Nasdaq, CNN and Stocktwits still answer the
- * way the adapters believe they do, and that is the one thing a stub can never
- * tell you: an upstream renaming a field is invisible to a test that supplies
- * the field itself.
+ * ships. Neither says whether Cboe, Nasdaq, CNN, Stocktwits and State Street
+ * still answer the way the adapters believe they do, and that is the one thing
+ * a stub can never tell you: an upstream renaming a field is invisible to a
+ * test that supplies the field itself.
  *
  * So this loads the app's own modules through Vite — same aliases, same runes —
  * and puts them on the wire. It asserts *shapes* rather than values, because
@@ -67,6 +67,7 @@ try {
 	const screen = await server.ssrLoadModule('/src/lib/server/screen.ts');
 	const stocktwits = await server.ssrLoadModule('/src/lib/server/sources/stocktwits.ts');
 	const nasdaq = await server.ssrLoadModule('/src/lib/server/sources/nasdaq.ts');
+	const ssga = await server.ssrLoadModule('/src/lib/server/sources/ssga.ts');
 	const ownershipMod = await server.ssrLoadModule('/src/lib/server/ownership.ts');
 	const macroMod = await server.ssrLoadModule('/src/lib/server/macro.ts');
 
@@ -352,23 +353,60 @@ try {
 	check('session status', typeof overview.status === 'string', overview.status);
 	check('fear & greed is market-wide', optNum(overview.fearGreed?.score), overview.fearGreed);
 	check(
-		'sector tiles carry a cap and a move',
-		overview.sectors[0].names.every((n) => num(n.cap) && num(n.pct)),
+		'sector tiles carry a weight, and a move where one is known',
+		overview.sectors[0].names.every((n) => num(n.cap) && optNum(n.pct) && optNum(n.marketCap)),
 		overview.sectors[0]?.names?.[0]
 	);
-	// The listing feed's own moves are a session late, and a shape check can't
-	// see that: a stale move is still a number. So the largest tile is held to
-	// the quote page's figure for the same name, which answers the current
-	// session. A shared upstream lets the two differ only by a minute of trading.
-	const largest = overview.sectors
-		.flatMap((s) => s.names)
-		.sort((x, y) => y.cap - x.cap)[0];
-	const quoted = largest && (await nasdaq.quote(largest.symbol));
+	check('the eleven GICS sectors', overview.sectors.length === 11, overview.sectors.map((s) => s.name));
+	check('almost every member has a move', overview.unpriced < 10, overview.unpriced);
 	check(
-		'the map is priced from the current session',
-		quoted && Math.abs(quoted.pct - largest.pct) < 0.5,
-		{ symbol: largest?.symbol, map: largest?.pct, quote: quoted?.pct }
+		'outside the session, the session the colours are is dated',
+		overview.session === 'regular' || /^\d{4}-\d{2}-\d{2}$/.test(overview.lastSession ?? ''),
+		{ session: overview.session, lastSession: overview.lastSession }
 	);
+
+	// A stale move is still a number, so a shape check can't catch the bug this
+	// map shipped with. A handful of tiles are held to Nasdaq's own quote page
+	// for the same name: today's move during the session, and its statement of
+	// the last session's close outside it. Five pages, not five hundred.
+	const tiles = new Map(overview.sectors.flatMap((s) => s.names.map((n) => [n.symbol, n])));
+	const regular = overview.session === 'regular';
+	for (const symbol of ['NVDA', 'AAPL', 'GOOG', 'BRK.B', 'JPM']) {
+		const tile = tiles.get(symbol);
+		const page = await nasdaq.quote(symbol);
+		const expected = regular ? page?.pct : page?.lastClose?.pct;
+		check(
+			`${symbol}'s tile is Nasdaq's own figure for the session`,
+			num(tile?.pct) && num(expected) && Math.abs(tile.pct - expected) < (regular ? 0.5 : 0.01),
+			{ map: tile?.pct, quotePage: expected, session: overview.session, closed: page?.lastClose?.date }
+		);
+	}
+
+	/* ---- The S&P 500 ------------------------------------------------------ */
+
+	section('The S&P 500');
+	const sp = await ssga.sp500();
+	check('about five hundred members', sp.members.length >= 495 && sp.members.length <= 510, sp.members.length);
+	check('holdings are dated', /^\d{4}-\d{2}-\d{2}$/.test(sp.asOf ?? ''), sp.asOf);
+	const weight = sp.members.reduce((sum, m) => sum + m.weight, 0);
+	check('the weights are the index, less its cash', weight > 98 && weight < 101, weight);
+	const sectorOf = new Map(sp.members.map((m) => [m.symbol, m.sector]));
+	check('Berkshire is a member, in Financials', sectorOf.get('BRK.B') === 'Financials', sectorOf.get('BRK.B'));
+	check(
+		'GICS, not Nasdaq: V in Financials, WMT in Staples, GOOGL in Communication Services',
+		sectorOf.get('V') === 'Financials' &&
+			sectorOf.get('WMT') === 'Consumer Staples' &&
+			sectorOf.get('GOOGL') === 'Communication Services',
+		['V', 'WMT', 'GOOGL'].map((s) => sectorOf.get(s))
+	);
+	const strangers = ['GOOGM', 'GOOGN', 'CCZ', 'TBB', 'TSM'];
+	check(
+		'no preferreds, notes or ADRs',
+		!strangers.some((s) => sectorOf.has(s)),
+		strangers.filter((s) => sectorOf.has(s))
+	);
+
+	/* ---- Universe -------------------------------------------------------- */
 
 	section('Universe');
 	const rows = await tape.screenerUniverse(50);
@@ -377,6 +415,13 @@ try {
 		'each row has price, cap and sector',
 		rows.every((r) => num(r.px) && num(r.marketCap) && str(r.sector)),
 		rows[0]
+	);
+	const screened = await tape.screenerUniverse();
+	const notEquity = ['GOOGM', 'GOOGN', 'CCZ', 'TBB', 'BRKRP'];
+	check(
+		'no preferreds, notes or ZONES among the listings',
+		!screened.some((r) => notEquity.includes(r.symbol)),
+		screened.filter((r) => notEquity.includes(r.symbol)).map((r) => r.symbol)
 	);
 
 	/* ---- Screener columns ------------------------------------------------ */

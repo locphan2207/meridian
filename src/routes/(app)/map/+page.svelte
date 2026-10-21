@@ -4,8 +4,9 @@
 	import MarketMap from '$lib/map/MarketMap.svelte';
 	import HeatLegend from '$lib/map/HeatLegend.svelte';
 	import { heatGroups, mapSentence } from '$lib/domain/heat';
-	import { moveBasis, sessionTag } from '$lib/domain/session';
-	import { MAP_NAMES } from '$lib/data/api';
+	import { closeBasis, closeTag } from '$lib/domain/session';
+	import { monthDay } from '$lib/domain/format';
+	import { MAP_UNIVERSE } from '$lib/data/api';
 	import { selection } from '$lib/state/selection.svelte';
 	import { tape } from '$lib/state/tape.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
@@ -48,30 +49,33 @@
 	/*
 	 * How many names to draw, from how much room there is to draw them in.
 	 *
-	 * Five hundred tiles across a desk display is about 40px a side at the tail —
+	 * The whole index across a desk display is about 40px a side at the tail —
 	 * readable, and clickable. The same five hundred on a phone is 9px, which is
 	 * neither. So the narrow viewport draws the largest names only; it is the
 	 * same decision the tile labels make one level down, taken before the layout
 	 * rather than after it.
 	 */
-	const limit = $derived(width < 640 ? 120 : width < 1024 ? 260 : MAP_NAMES);
+	const limit = $derived(width < 640 ? 120 : width < 1024 ? 260 : Infinity);
 
 	const sectors = $derived(heatGroups(overview, limit));
 	const tileCount = $derived(sectors.reduce((sum, s) => sum + s.count, 0));
 	const industryCount = $derived(sectors.reduce((sum, s) => sum + s.industries.length, 0));
 	const sentence = $derived(mapSentence(overview));
 
+	const members = $derived(overview?.sectors.reduce((sum, s) => sum + s.names.length, 0) ?? 0);
 	const advancing = $derived(overview?.advancing ?? 0);
 	const declining = $derived(overview?.declining ?? 0);
+	const unpriced = $derived(overview?.unpriced ?? 0);
 
 	/*
-	 * What the colours measure. Before the open and after the close the tape's
-	 * moves run from the last close, so "today's move" would caption a day
-	 * that has not started — see `domain/session.ts`. Nothing changes during
-	 * the session itself, when there is no tag and the basis is the day.
+	 * What the colours measure: the regular session's move, at every hour.
+	 * During the session that is today's and nothing is added; outside it the
+	 * eyebrow names the completed session the colours belong to — see
+	 * `domain/session.ts`.
 	 */
-	const tag = $derived(sessionTag(overview?.session));
-	const basis = $derived(moveBasis(overview?.session));
+	const tag = $derived(closeTag(overview?.session, overview?.lastSession));
+	const basis = $derived(closeBasis(overview?.session, overview?.lastSession));
+	const eyebrow = $derived(['Market map', MAP_UNIVERSE, tag].filter(Boolean).join(' · '));
 
 	/**
 	 * The box the treemap actually lays out into.
@@ -89,7 +93,7 @@
 	}
 </script>
 
-<ViewHeader eyebrow={tag ? `Market map · ${tag}` : 'Market map'} {sentence}>
+<ViewHeader {eyebrow} {sentence}>
 	{#snippet action()}
 		<HeatLegend />
 	{/snippet}
@@ -109,10 +113,14 @@
 	-->
 	{#snippet caption()}
 		<p class="footnote">
-			{tileCount} largest names by market cap · {sectors.length} sectors, {industryCount} industries
-			· breadth {advancing.toLocaleString('en-US')} up / {declining.toLocaleString('en-US')} down ·
-			area by market cap, colour by {basis} · {viewport.compact ? 'tap' : 'click'} a tile to load
-			it
+			{MAP_UNIVERSE}, {tileCount < members ? `largest ${tileCount} of ${members}` : `${members}`} names
+			· {sectors.length} sectors, {industryCount} industries · breadth {advancing.toLocaleString(
+				'en-US'
+			)} up / {declining.toLocaleString('en-US')} down{unpriced
+				? ` · ${unpriced} without a move`
+				: ''} · area by index weight, colour by {basis} · members and sectors from State Street's SPDR
+			holdings{overview?.membersAsOf ? ` of ${monthDay(overview.membersAsOf)}` : ''}, industries as
+			Nasdaq files them · {viewport.compact ? 'tap' : 'click'} a tile to load it
 		</p>
 	{/snippet}
 
@@ -130,6 +138,14 @@
 	</div>
 
 	{#if !viewport.compact}{@render caption()}{/if}
+{:else if overview?.mapError}
+	<!-- The map's own failure, in the upstream's words. The rest of the tape —
+	     the session chip, fear & greed — arrived in the same answer and is fine. -->
+	<ErrorPanel
+		title="The S&P 500 is unavailable"
+		detail={overview.mapError.error}
+		onretry={() => tape.load(true)}
+	/>
 {:else if tape.error}
 	<ErrorPanel title="The tape is unavailable" detail={tape.error} onretry={() => tape.load(true)} />
 {:else}

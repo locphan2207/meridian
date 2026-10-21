@@ -19,6 +19,7 @@ const name = (
 
 const TAPE: ApiOverview = {
 	status: 'Open',
+	unpriced: 0,
 	advancing: 3200,
 	declining: 1800,
 	at: 0,
@@ -240,5 +241,43 @@ describe('mapSentence', () => {
 
 	it('says so when the tape carries no sectors at all', () => {
 		expect(mapSentence({ ...TAPE, sectors: [] })).toBe('No sector data on the tape right now.');
+	});
+});
+
+describe('names without a move', () => {
+	const PARTIAL: ApiOverview = {
+		...TAPE,
+		unpriced: 1,
+		sectors: [
+			{
+				name: 'Information Technology',
+				cap: 20,
+				pct: 1,
+				names: [
+					name('AAPL', 'Computer Manufacturing', 8, 1),
+					{ symbol: 'NVDA', name: 'NVIDIA', industry: 'Semiconductors', cap: 8 }
+				]
+			}
+		]
+	};
+
+	it('weights a group over the tiles that have a move, not as if the rest were flat', () => {
+		const [tech] = heatGroups(PARTIAL);
+		expect(tech.pct).toBe(1);
+		expect(tech.industries.find((i) => i.name === 'Semiconductors')?.pct).toBeUndefined();
+	});
+
+	it('still draws the tile, sized by its weight', () => {
+		const [tech] = heatGroups(PARTIAL);
+		expect(tech.count).toBe(2);
+	});
+
+	it('says so when most of the index has no move', () => {
+		const most = { ...PARTIAL, unpriced: 2 };
+		expect(mapSentence(most)).toMatch(/could not be established for 2 of 2 names/);
+	});
+
+	it('gives a tile with no move room for a dash, not a figure', () => {
+		expect(tileLabel({ x: 0, y: 0, w: 60, h: 40 }, { sym: 'NVDA' })?.moveSize).toBeGreaterThan(0);
 	});
 });
