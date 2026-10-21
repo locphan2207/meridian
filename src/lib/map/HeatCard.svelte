@@ -8,7 +8,7 @@
 		type TileBox
 	} from '$lib/domain/heat';
 	import type { Rect } from '$lib/domain/treemap';
-	import { pct } from '$lib/domain/format';
+	import { pctOr } from '$lib/domain/format';
 
 	interface Props {
 		/** The tile being hovered or focused. */
@@ -39,8 +39,10 @@
 	);
 	const at = $derived(cardPlacement(box.rect, { w, h }, frame));
 
-	/* Flat is neither colour: "+0.00%" in green would claim a direction. */
-	const tone = (move: number) => (move > 0 ? 'up' : move < 0 ? 'down' : undefined);
+	/* Flat is neither colour: "+0.00%" in green would claim a direction. Nor
+	   is a move that could not be established, which reads as a dash. */
+	const tone = (move: number | undefined) =>
+		move === undefined ? undefined : move > 0 ? 'up' : move < 0 ? 'down' : undefined;
 </script>
 
 <!--
@@ -72,7 +74,7 @@
 		<span class="sector">{sector.name}</span>
 		<span class="industry">
 			<span class="industry-name">{industry.name}</span>
-			<span class="move" data-tone={tone(industry.pct)}>{pct(industry.pct)}</span>
+			<span class="move" data-tone={tone(industry.pct)}>{pctOr(industry.pct)}</span>
 		</span>
 	</div>
 
@@ -83,10 +85,10 @@
 	<ol class="rows">
 		{#each rows.tiles as tile (tile.sym)}
 			<li class:hovered={tile.sym === box.tile.sym}>
-				<span class="swatch" style:background={heatColor(tile.pct)}></span>
+				<span class="swatch" style:background={tile.pct === undefined ? 'var(--panel)' : heatColor(tile.pct)}></span>
 				<span class="sym">{tile.sym}</span>
 				<span class="name">{tile.name}</span>
-				<span class="move" data-tone={tone(tile.pct)}>{pct(tile.pct)}</span>
+				<span class="move" data-tone={tone(tile.pct)}>{pctOr(tile.pct)}</span>
 			</li>
 		{/each}
 	</ol>

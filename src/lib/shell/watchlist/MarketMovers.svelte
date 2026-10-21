@@ -1,27 +1,37 @@
 <script lang="ts">
 	import { pctOr } from '$lib/domain/format';
+	import { closeTag } from '$lib/domain/session';
+	import { MAP_UNIVERSE } from '$lib/data/api';
 	import { tape } from '$lib/state/tape.svelte';
 
 	/*
-	 * The real movers, from the real universe.
+	 * The real movers, from the map's own rows.
 	 *
 	 * This used to rank `quotesOf(COVERED)` — the thirteen names in the fixture —
 	 * and call the result "Market movers". It was the biggest mover *of thirteen
 	 * hand-picked symbols*, which is not a fact about the market.
 	 *
-	 * The tape carries a universe snapshot of several thousand listings taken at
-	 * one moment, so the ranking is now over the market. Sector constituents are
-	 * flattened because a mover is a mover regardless of which column it sits in
-	 * on the map.
+	 * It ranks the S&P 500 the map draws, by the same last-session move, so the
+	 * rail and the map cannot disagree about who led. The label says both
+	 * things: which index, and — outside the session — which session's close,
+	 * because a "gainer" at six in the morning is yesterday's. A name with no
+	 * established move is neither a gainer nor a loser and is left out.
 	 */
-	const names = $derived(tape.overview?.sectors.flatMap((sector) => sector.names) ?? []);
+	const names = $derived(
+		(tape.overview?.sectors.flatMap((sector) => sector.names) ?? []).filter(
+			(n): n is typeof n & { pct: number } => n.pct !== undefined
+		)
+	);
 	const ranked = $derived(names.toSorted((a, b) => b.pct - a.pct));
+	const tag = $derived(closeTag(tape.overview?.session, tape.overview?.lastSession));
 	const gainers = $derived(ranked.slice(0, 5));
 	const losers = $derived(ranked.slice(-5).reverse());
 </script>
 
 <div class="movers">
-	<div class="section-label heading">Market movers</div>
+	<!-- "Movers" is said by the two columns under it; the room goes to which
+	     index and which session, which are the things that could be wrong. -->
+	<div class="section-label heading">{tag ? `${MAP_UNIVERSE} · ${tag}` : `${MAP_UNIVERSE} movers`}</div>
 
 	<div class="cols">
 		<div class="col">

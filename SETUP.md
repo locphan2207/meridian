@@ -44,7 +44,7 @@ This loads the app's own modules through Vite and puts every route and every
 upstream on the wire, asserting shapes rather than values — an upstream renaming
 a field is invisible to a test that supplies the field itself. It also loads the
 whole state layer, which is what catches a circular import between the runes
-stores or a module that throws while initialising. About 110 upstream requests.
+stores or a module that throws while initialising. About 200 upstream requests.
 
 ## What each upstream needs from you
 

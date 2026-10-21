@@ -17,25 +17,26 @@ import type { Rect } from './treemap';
 const name = (
 	symbol: string,
 	industry: string,
-	cap: number,
+	weight: number,
 	pct: number
 ): ApiOverview['sectors'][number]['names'][number] => ({
 	symbol,
 	name: `${symbol} Inc`,
 	industry,
-	cap,
+	weight,
 	pct
 });
 
 const TAPE: ApiOverview = {
 	status: 'Open',
+	unpriced: 0,
 	advancing: 3200,
 	declining: 1800,
 	at: 0,
 	sectors: [
 		{
 			name: 'Technology',
-			cap: 20e12,
+			weight: 20e12,
 			pct: 1.2,
 			names: [
 				name('AAPL', 'Consumer Electronics', 4e12, 1.5),
@@ -45,7 +46,7 @@ const TAPE: ApiOverview = {
 		},
 		{
 			name: 'Energy',
-			cap: 3e12,
+			weight: 3e12,
 			pct: -0.8,
 			names: [name('XOM', 'Oil & Gas Integrated', 5e11, -0.9), name('CVX', '', 3e11, -0.5)]
 		}
@@ -100,20 +101,20 @@ describe('heatGroups', () => {
 
 	it('weights every group by the tiles actually drawn, not the whole sector', () => {
 		const [tech] = heatGroups(TAPE);
-		expect(tech.cap).toBe(4e12 + 3e12 + 3e11);
+		expect(tech.weight).toBe(4e12 + 3e12 + 3e11);
 		expect(tech.count).toBe(3);
 
-		// Cap-weighted, so NVDA's −2.4% counts ten times AMD's +0.4%.
+		// Weighted, so NVDA's −2.4% counts ten times AMD's +0.4%.
 		const semis = tech.industries[1];
-		expect(semis.pct).toBeCloseTo((3e12 * -2.4 + 3e11 * 0.4) / semis.cap, 10);
+		expect(semis.pct).toBeCloseTo((3e12 * -2.4 + 3e11 * 0.4) / semis.weight, 10);
 	});
 
 	it('sorts sectors, industries and tiles by size', () => {
 		const groups = heatGroups(TAPE);
-		expect(groups.map((g) => g.cap)).toEqual([...groups.map((g) => g.cap)].sort((a, b) => b - a));
+		expect(groups.map((g) => g.weight)).toEqual([...groups.map((g) => g.weight)].sort((a, b) => b - a));
 		for (const group of groups) {
-			const caps = group.industries.map((i) => i.cap);
-			expect(caps).toEqual([...caps].sort((a, b) => b - a));
+			const weights = group.industries.map((i) => i.weight);
+			expect(weights).toEqual([...weights].sort((a, b) => b - a));
 		}
 	});
 
@@ -125,10 +126,10 @@ describe('heatGroups', () => {
 		expect(groups[0].count).toBe(2);
 	});
 
-	it('drops a name with no market cap, which has no area to occupy', () => {
+	it('drops a name with no weight, which has no area to occupy', () => {
 		const tape: ApiOverview = {
 			...TAPE,
-			sectors: [{ name: 'Utilities', cap: 1, pct: 0, names: [name('ZZZ', 'Utilities', 0, 3)] }]
+			sectors: [{ name: 'Utilities', weight: 1, pct: 0, names: [name('ZZZ', 'Utilities', 0, 3)] }]
 		};
 		expect(heatGroups(tape)).toEqual([]);
 	});
@@ -253,12 +254,50 @@ describe('mapSentence', () => {
 	});
 });
 
+describe('names without a move', () => {
+	const PARTIAL: ApiOverview = {
+		...TAPE,
+		unpriced: 1,
+		sectors: [
+			{
+				name: 'Information Technology',
+				weight: 20,
+				pct: 1,
+				names: [
+					name('AAPL', 'Computer Manufacturing', 8, 1),
+					{ symbol: 'NVDA', name: 'NVIDIA', industry: 'Semiconductors', weight: 8 }
+				]
+			}
+		]
+	};
+
+	it('weights a group over the tiles that have a move, not as if the rest were flat', () => {
+		const [tech] = heatGroups(PARTIAL);
+		expect(tech.pct).toBe(1);
+		expect(tech.industries.find((i) => i.name === 'Semiconductors')?.pct).toBeUndefined();
+	});
+
+	it('still draws the tile, sized by its weight', () => {
+		const [tech] = heatGroups(PARTIAL);
+		expect(tech.count).toBe(2);
+	});
+
+	it('says so when most of the index has no move', () => {
+		const most = { ...PARTIAL, unpriced: 2 };
+		expect(mapSentence(most)).toMatch(/could not be established for 2 of 2 names/);
+	});
+
+	it('gives a tile with no move room for a dash, not a figure', () => {
+		expect(tileLabel({ x: 0, y: 0, w: 60, h: 40 }, { sym: 'NVDA' })?.moveSize).toBeGreaterThan(0);
+	});
+});
+
 describe('cardWindow', () => {
 	const tiles: HeatTile[] = Array.from({ length: 30 }, (_, i) => ({
 		sym: `T${i}`,
 		name: `Tile ${i}`,
 		industry: 'Semiconductors',
-		cap: 1000 - i,
+		weight: 1000 - i,
 		pct: 0
 	}));
 	const syms = (w: { tiles: HeatTile[] }) => w.tiles.map((t) => t.sym);

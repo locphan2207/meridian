@@ -1,18 +1,23 @@
 /**
  * Which session the tape's moves were measured in, and how to say so.
  *
- * The map and the screener are priced from Nasdaq's batch quote, and that
- * quote follows the extended sessions: before the open and after the close its
- * move is measured from the last regular close, not over a trading day. That is
- * the same figure the terminal's own quote shows at those hours, so it is not
- * wrong — but a map captioned "colour by today's move" at six in the morning is
- * describing a day that has not started. These say what the colours are
- * instead.
+ * The screener is priced from Nasdaq's batch quote, and that quote follows the
+ * extended sessions: before the open and after the close its move is measured
+ * from the last regular close, not over a trading day. That is the same figure
+ * the terminal's own quote shows at those hours, so it is not wrong — but a
+ * column captioned "today's move" at six in the morning is describing a day
+ * that has not started. `sessionTag` and `moveBasis` say what it is instead.
+ *
+ * The map is coloured by the last regular session at every hour, so it needs
+ * the other question answered — which close — and `closeTag` and `closeBasis`
+ * answer it.
  *
  * The session is read from the rows the moves came from, not from a clock and
  * not from the benchmark's quote, because it is a fact about how *those*
  * figures were measured. A clock would be wrong on every market holiday.
  */
+
+import { monthDay } from './format';
 
 export type TapeSession = 'regular' | 'pre' | 'post' | 'closed';
 
@@ -79,4 +84,41 @@ export function moveBasis(session: TapeSession | undefined): string {
 	}
 	if (session === 'closed') return "the last session's move";
 	return "today's move";
+}
+
+/* ---- The map: the last regular session, at every hour -------------------- */
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/**
+ * `2026-10-20` -> `Tue Oct 20`. Split rather than parsed, as `monthDay` is,
+ * and the weekday taken in UTC so it is the date's own and not the reader's.
+ */
+export function sessionDay(isoDate: string): string | undefined {
+	const [y, m, d] = isoDate.split('-').map(Number);
+	if (!y || !m || !d || m < 1 || m > 12) return undefined;
+	return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${monthDay(isoDate)}`;
+}
+
+/**
+ * The map's tag: which session its colours are, or nothing during the
+ * session, when they are today's and every caption already assumes so.
+ *
+ * The map shows the last regular session's move at every hour, so outside the
+ * session the tag names that session's close — "Tue Oct 20 close" — rather
+ * than the session the clock is in. "Pre-market" over a map coloured by
+ * yesterday would describe a figure that is not on it.
+ */
+export function closeTag(session: TapeSession | undefined, lastSession: string | undefined): string | undefined {
+	if (session === 'regular') return undefined;
+	const day = lastSession && sessionDay(lastSession);
+	if (day) return `${day} close`;
+	return session ? 'Last close' : undefined;
+}
+
+/** The map's colours, as the end of a caption that begins "colour by". */
+export function closeBasis(session: TapeSession | undefined, lastSession: string | undefined): string {
+	if (session === 'regular') return "today's move";
+	const day = lastSession && sessionDay(lastSession);
+	return day ? `the ${day} session's move` : "the last session's move";
 }

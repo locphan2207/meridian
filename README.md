@@ -11,7 +11,8 @@ comes from a public source that charges nothing and asks for no account:
 | Source | What it fills |
 | --- | --- |
 | **Cboe** delayed quotes | The option chain — every listed contract with its real bid/ask, implied volatility, greeks and open interest — plus 30-day implied vol |
-| **Nasdaq** | Fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the earnings calendar, the reported earnings history, extended-hours prints, listing search, the news wire, a ~5,800-name universe, and the batch quotes that price its largest names for the map and screener |
+| **Nasdaq** | Fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the earnings calendar, the reported earnings history, extended-hours prints, listing search, the news wire, a ~5,800-name universe for the screener, the batch quotes that price it and the map, and the map's industry labels |
+| **State Street** | The market map's population: the S&P 500's members, index weights and GICS sectors, from the daily holdings of SPY and the eleven Select Sector SPDRs |
 | **CNN** | The Fear & Greed index |
 | **Federal Reserve** | The FOMC meeting calendar — the current year and the next, with the meetings that carry projections marked |
 | **New York Fed** | The target range, the effective funds rate and SOFR |
@@ -48,7 +49,7 @@ npm run build       # node server + client bundle
 `test` covers the pure layer — the seven checks, The read, the statistics, the
 screener query, the formatters and the account rules — plus the whole account
 flow against in-memory drivers. It needs no network and runs in about a
-second. `check:api` is the complement: it spends ~110 real upstream requests to
+second. `check:api` is the complement: it spends ~200 real upstream requests to
 assert the *shapes* every route returns, and SSR-loads every state and domain
 module, which is what catches a circular import or an init-time throw.
 
@@ -183,6 +184,20 @@ mark that can never be set still makes a claim by existing.
 - **Intraday bars are aggregated, not exchange bars.** The `1D` feed is a
   one-minute price line with no volume, so its OHLC is reduced from real prints
   rather than reported. `ApiBar.volume` is absent there rather than zero.
+- **The map's industries are Nasdaq's, under State Street's GICS sectors.**
+  Sector is the Select Sector SPDR that holds the name, which is GICS. Nothing
+  keyless publishes GICS *industries*, so the level under it is Nasdaq's own
+  label for the company — a different scheme, which is how Thermo Fisher comes
+  to sit under "Industrial Machinery/Components" in Health Care. The footnote
+  names both sources rather than mapping one scheme onto the other by hand.
+- **The map's last-session move is joined, not read.** Outside the session no
+  free feed states the last regular session's move for five hundred names in
+  one request; the map joins Nasdaq's batch quote (the last close) to its
+  screener feed (the close before it) after dating the pair against one quote
+  page. A name the join cannot establish is drawn uncoloured, and the caption
+  counts them. The figures are Nasdaq's at each hour: from 20:00 ET it reports
+  the official close, which can differ by a few cents from the 4:00 PM print it
+  showed after hours (BRK.B $540.46, then $539.82, on 20 October 2026).
 - **Screener columns hydrate per page.** P/E, yield, RSI, IV and consensus are
   five upstream reads *each*, so they load for the ~40 rows on screen rather than
   for 5,800 names. Sorting by one of those columns therefore orders only the rows
