@@ -78,10 +78,10 @@ export interface SymbolMatch {
 export interface Headline {
 	id: string;
 	title: string;
-	/** Publication. */
-	source: string;
-	/** Published at, epoch ms. */
-	at: number;
+	/** Publication. Absent when the feed names none. */
+	source?: string;
+	/** Published at, epoch ms. Absent when the feed carries no usable date. */
+	at?: number;
 	/** The original article — the only place a headline can be read in full. */
 	url: string;
 	summary: string;

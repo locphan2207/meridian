@@ -437,7 +437,7 @@ function wireResults(ql: string, headlines: Headline[]): SearchResult[] {
 
 		const hit =
 			item.title.toLowerCase().includes(ql) ||
-			item.source.toLowerCase().startsWith(ql) ||
+			item.source?.toLowerCase().startsWith(ql) ||
 			item.related.includes(upper);
 		if (!hit) continue;
 
@@ -445,7 +445,7 @@ function wireResults(ql: string, headlines: Headline[]): SearchResult[] {
 			key: `h:${item.id}`,
 			kind: 'news',
 			lead: item.title,
-			sub: `${item.source} · ${ago(item.at)}`,
+			sub: [item.source, item.at === undefined ? undefined : ago(item.at)].filter(Boolean).join(' · '),
 			meta: item.related[0] ?? 'Wire',
 			// Opens the publisher's page — the article body is theirs, and a
 			// summary is all the wire carries.
