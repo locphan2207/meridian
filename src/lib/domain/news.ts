@@ -79,7 +79,7 @@ export function newsFeed(symbol: string, wire: Headline[] | undefined, now = Dat
 					id: h.id,
 					tag: tagOf(h),
 					source: h.source || undefined,
-					age: Number.isFinite(h.at) ? ago(h.at, now) : undefined,
+					age: h.at !== undefined && Number.isFinite(h.at) ? ago(h.at, now) : undefined,
 					title: h.title,
 					snippet: h.summary,
 					url: h.url || undefined

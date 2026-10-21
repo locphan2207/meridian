@@ -1310,8 +1310,10 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 export interface NewsArticle {
 	id: string;
 	title: string;
-	source: string;
-	at: number;
+	/** Absent when the item names no publisher. */
+	source?: string;
+	/** Absent when the item carries no parseable date. */
+	at?: number;
 	url: string;
 	summary: string;
 	related: string[];
@@ -1408,6 +1410,26 @@ function tag(item: string, name: string): string {
 }
 
 /**
+ * An item's description as a summary.
+ *
+ * The Motley Fool's items open with their article's "Key Points" heading, and
+ * the feed has already flattened the markup, so it arrives fused to the first
+ * sentence: "Key PointsApple continues to…". The heading is the page's, not the
+ * summary's, so it goes.
+ */
+export function summaryOf(description: string): string {
+	return description.replace(/^Key Points\s*/, '');
+}
+
+/** Newest first, with an undated item after every dated one. */
+function newestFirst(a: NewsArticle, b: NewsArticle): number {
+	if (a.at === undefined || b.at === undefined) {
+		return (a.at === undefined ? 1 : 0) - (b.at === undefined ? 1 : 0);
+	}
+	return b.at - a.at;
+}
+
+/**
  * Nasdaq's RSS wire, per symbol or market-wide.
  *
  * RSS rather than a JSON endpoint because Nasdaq's article API is gated and
@@ -1433,11 +1455,14 @@ export async function news(symbol?: string, limit = 40): Promise<NewsArticle[]> 
 			out.push({
 				id: tag(item, 'guid') || link,
 				title,
-				// `dc:creator` is the publisher — "The Motley Fool", "Zacks".
-				source: tag(item, 'dc:creator') || 'Nasdaq',
-				at: Number.isFinite(published) ? published : Date.now(),
+				// `dc:creator` is the publisher — "The Motley Fool", "Zacks". An
+				// item without one has no publisher we know of: it is not Nasdaq's
+				// own reporting, and an undated item was not published "now".
+				// Both stay absent rather than take a plausible stand-in.
+				source: tag(item, 'dc:creator') || undefined,
+				at: Number.isFinite(published) ? published : undefined,
 				url: link,
-				summary: tag(item, 'description'),
+				summary: summaryOf(tag(item, 'description')),
 				related: [
 					...new Set(
 						tag(item, 'nasdaq:tickers')
@@ -1450,7 +1475,7 @@ export async function news(symbol?: string, limit = 40): Promise<NewsArticle[]> 
 			});
 		}
 
-		return out.sort((a, b) => b.at - a.at).slice(0, limit);
+		return out.sort(newestFirst).slice(0, limit);
 	});
 }
 
