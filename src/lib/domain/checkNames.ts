@@ -1,0 +1,67 @@
+import type { Check } from './checks';
+
+/**
+ * What each check is called when there is no room for its full name.
+ *
+ * Two consumers, one table. The conviction meter labels its seven bars with
+ * `label`, and the read's sentence names the checks on each side with
+ * `spoken`. Each `spoken` phrase contains its `label`, case aside, so a reader
+ * who meets "retail sentiment is bearish" in the sentence finds a red bar
+ * marked "Retail" beside it — the sentence and the meter are two renderings of
+ * one `read()` and must be readable against each other, not just agree.
+ *
+ * `plural` is for the verb: "analysts are bullish", "trend is bullish". The
+ * sentence used to get this wrong ("trend favour it") because it had nothing
+ * to agree with.
+ *
+ * Keyed by the check's full name, which stays the hover text on the bar and the
+ * row title on the signal board. `checkNames.test.ts` pins that every check
+ * `checksFor` produces has a row here.
+ */
+export interface CheckName {
+	/** Under the meter's bar. Short enough for a seventh of the meter. */
+	label: string;
+	/** In the sentence, mid-clause: lower case except where the name is an acronym. */
+	spoken: string;
+	plural: boolean;
+}
+
+export const CHECK_NAMES: Record<string, CheckName> = {
+	'Trend · MA20': { label: 'Trend', spoken: 'trend', plural: false },
+	'Momentum · RSI 14': { label: 'RSI', spoken: 'RSI', plural: false },
+	'MACD 12/26/9': { label: 'MACD', spoken: 'MACD', plural: false },
+	'Analyst consensus': { label: 'Analysts', spoken: 'analysts', plural: true },
+	'Options positioning': {
+		label: 'Options',
+		spoken: 'options positioning',
+		plural: false
+	},
+	'Retail sentiment': {
+		label: 'Retail',
+		spoken: 'retail sentiment',
+		plural: false
+	},
+	'Relative strength': {
+		label: 'vs S&P',
+		spoken: 'the move vs S&P',
+		plural: false
+	}
+};
+
+/** A check outside the table keeps its own name rather than losing its label. */
+export function nameOf(check: Pick<Check, 'name'>): CheckName {
+	return (
+		CHECK_NAMES[check.name] ?? {
+			label: check.name,
+			spoken: check.name.toLowerCase(),
+			plural: false
+		}
+	);
+}
+
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+
+/** Small counts in words, as prose writes them: "two more", "Seven checks". */
+export function inWords(n: number): string {
+	return WORDS[n] ?? String(n);
+}
