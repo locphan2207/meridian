@@ -183,6 +183,17 @@ for price direction only**. Never use the accent for up/down data, and never use
 up/down for anything that isn't a price move — the moment green means both
 "rising" and "good", the reader has to think about which.
 
+One deliberate extension, confirmed by the owner in October 2026: green and red
+also mark a reading that is itself a call on the price's direction. That covers
+the signal board's bullish and bearish pills, the Stocktwits bull/bear split,
+the analysts' buy/hold/sell bar, an earnings beat or miss, and fear & greed.
+Green there still means "points to the price going up", never "good" in some
+other sense. A falling yield, a louder mention count and an insider sale stay
+untoned (rule 5). A figure the board already gives a verdict on is not toned a
+second time by a threshold of the panel's own. That is why the put/call figure
+and the right rail's crowd row are plain: a second colour on the same number
+could disagree with its pill.
+
 ### 4. The interesting logic is pure
 
 Anything worth calling a score, a ranking or a verdict should be expressible as a
