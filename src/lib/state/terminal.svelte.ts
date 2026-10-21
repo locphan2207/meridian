@@ -7,25 +7,23 @@ export type TabId = DrawerTab;
 export const TAB_LABELS: Record<TabId, string> = {
 	overview: 'Overview',
 	news: 'News',
-	earnings: 'Earnings',
 	signals: 'Signals',
-	sentiment: 'Sentiment',
+	earnings: 'Earnings',
 	ownership: 'Ownership',
 	chain: 'Option chain'
 };
 
 /** Right-aligned contextual hint in the drawer's tab bar. */
 export const TAB_HINTS: Record<TabId, string> = {
-	overview: 'Fundamentals and coverage',
+	overview: 'Fundamentals',
 	news: 'Newest first',
+	signals: 'Seven checks and the evidence behind them',
 	// No count in the wording, deliberately: how many quarters the upstream
 	// carries is a property of the symbol, and a hint that said "four" would be
 	// wrong for a name that has only reported twice.
 	earnings: 'Recent prints, and how the tape took them',
-	signals: 'Seven checks, refreshed each tick',
-	sentiment: 'Coverage, crowd and positioning',
-	// Placed next to Sentiment because both answer "who is positioned" — one
-	// from what people say, the other from what they filed.
+	// The other half of "who is positioned": Signals reads it from what people
+	// say and trade, this from what they filed.
 	ownership: 'Who owns it, and who has been trading it',
 	chain: 'Strikes, quotes and greeks by expiry'
 };

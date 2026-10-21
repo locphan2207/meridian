@@ -1,15 +1,13 @@
 <script lang="ts">
-	import { numOr, pctOr } from '$lib/domain/format';
 	import type { Sentiment } from '$lib/domain/sentiment';
 	import type { Read } from '$lib/domain/theRead';
-	import type { CompanyRecord } from '$lib/state/company.svelte';
-	import { crowd } from '$lib/state/crowd.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import SignalPill from '$lib/ui/SignalPill.svelte';
+	import Coverage from './signals/Coverage.svelte';
+	import Crowd from './signals/Crowd.svelte';
+	import Positioning from './signals/Positioning.svelte';
 
 	interface Props {
-		symbol: string;
-		record: CompanyRecord;
 		s: Sentiment;
 		read: Read;
 		/**
@@ -28,16 +26,24 @@
 		 * meter above it are answering from the same flag.
 		 */
 		boardPending: boolean;
+		/**
+		 * The evidence's own reads, one flag each.
+		 *
+		 * The record, the crowd, the tape and the Reddit chatter settle at
+		 * different times, so each group waits on the read it draws and on
+		 * nothing else — one flag for the tab would hold three columns dark
+		 * waiting on a fourth. Without them every "no coverage" / "no listed
+		 * options" line rendered during the load, reporting absences nobody had
+		 * checked yet.
+		 */
+		companyPending: boolean;
+		crowdPending: boolean;
+		tapePending: boolean;
+		socialPending: boolean;
 	}
 
-	let { symbol, record, s, read, boardPending }: Props = $props();
-
-	const hasTarget = $derived(s.ptAvg !== undefined);
-
-	// The buzz histogram and the target scale are fed by one read each, so they
-	// are gated on that read rather than on the board's three.
-	const crowdPending = $derived(!crowd.settled(symbol));
-	const targetPending = $derived(!record.settled);
+	let { s, read, boardPending, companyPending, crowdPending, tapePending, socialPending }: Props =
+		$props();
 </script>
 
 <div class="columns">
@@ -84,72 +90,40 @@
 		</div>
 	</div>
 
+	<!--
+		The evidence, after the verdict, in the order the board lists the checks
+		it backs: Analyst consensus, Options positioning, Retail sentiment. Each
+		figure is drawn once — the target as the scale in Coverage, the Stocktwits
+		sample as one block in Crowd.
+	-->
 	<div class="col">
-		<!-- Hours, not days. The label used to read "14d" over a seeded random
-		     series with a fabricated "peak Jul 2x" caption. The real source pages
-		     thirty messages at a time, so an active name covers a few hours of
-		     chatter — `buzzWindow` states whatever window was actually sampled
-		     rather than asserting a fortnight. -->
-		<span class="section-label">Social buzz{s.buzzWindow ? ` · ${s.buzzWindow}` : ''}</span>
+		<Coverage {s} pending={companyPending} />
+	</div>
 
-		{#if crowdPending}
-			<!-- Bars pulse rather than shimmer; a row of them reads as a histogram
-			     waiting rather than as a histogram of zeros. -->
-			<div class="buzz">
-				{#each Array.from({ length: 14 }, (_, i) => i) as i (i)}
-					<Skeleton width="100%" height="{28 + ((i * 37) % 55)}%" radius="2px" variant="bar" />
-				{/each}
-			</div>
-			<div class="buzz-legend"><span>oldest</span><span></span><span>now</span></div>
-		{:else if s.buzz.length}
-			<div class="buzz">
-				{#each s.buzz as bar, i (i)}
-					<span class="bar" class:recent={bar.recent} style:height="{bar.height}%"></span>
-				{/each}
-			</div>
-			<div class="buzz-legend">
-				<span>oldest</span>
-				<span>{s.buzzDelta ?? ''}</span>
-				<span>now</span>
-			</div>
-		{:else}
-			<p class="none">No messages sampled for this name.</p>
-		{/if}
+	<div class="col">
+		<Positioning {s} pending={companyPending} />
+	</div>
 
-		<span class="section-label target-label">12-month target</span>
-		{#if targetPending}
-			<Skeleton width="100%" height="16px" />
-			<div class="scale-legend">
-				<Skeleton width="32px" height="9px" />
-				<Skeleton width="110px" height="9px" />
-				<Skeleton width="32px" height="9px" />
-			</div>
-		{:else if hasTarget}
-			<div class="scale">
-				<span class="track"></span>
-				{#if s.avgPct !== undefined}<span class="avg" style:left="{s.avgPct}%"></span>{/if}
-				{#if s.nowPct !== undefined}<span class="now" style:left="{s.nowPct}%"></span>{/if}
-			</div>
-			<div class="scale-legend">
-				<span>{numOr(s.ptLo, 0)}</span>
-				<span class="avg-text">
-					avg {numOr(s.ptAvg, 0)}{s.upside === undefined ? '' : ` · ${pctOr(s.upside, 1)} upside`}
-				</span>
-				<span>{numOr(s.ptHi, 0)}</span>
-			</div>
-		{:else}
-			<p class="none">No published price target.</p>
-		{/if}
+	<div class="col">
+		<Crowd {s} {crowdPending} {socialPending} {tapePending} />
 	</div>
 </div>
 
 <style>
+	/*
+	 * Desk widths, 1024 and up: board | Coverage | Positioning | Crowd, one row.
+	 * The drawer is at its narrowest around 1024 itself (no rail beside it, the
+	 * watchlist an overlay) and at 1600 (both rails), roughly 1,050px either way,
+	 * which leaves each evidence group about 240px — enough for a tile, the
+	 * target scale and the 132px dial. The board takes a little more because its
+	 * rows carry a sentence each.
+	 */
 	.columns {
 		flex: 1;
 		min-height: 0;
 		overflow: auto;
 		display: grid;
-		grid-template-columns: 1.15fr 1fr;
+		grid-template-columns: minmax(0, 1.15fr) repeat(3, minmax(0, 1fr));
 	}
 
 	.col {
@@ -231,74 +205,24 @@
 		align-items: center;
 	}
 
-	.buzz {
-		display: flex;
-		align-items: flex-end;
-		gap: 3px;
-		height: 64px;
-	}
+	/*
+	 * 768–1023: two by two — the board beside Coverage, then Positioning beside
+	 * Crowd. Four columns at 768 would leave each group under 170px, which the
+	 * dial and the target legend do not fit; two keeps the reading order (left
+	 * to right, then down) the same as at desk width.
+	 */
+	@media (max-width: 1023px) and (min-width: 768px) {
+		.columns {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 
-	.bar {
-		flex: 1;
-		border-radius: 2px;
-		display: block;
-		background: rgb(var(--accent-rgb) / 0.4);
-	}
+		.col:nth-child(odd) {
+			border-left: none;
+		}
 
-	.bar.recent {
-		background: var(--accent);
-	}
-
-	.buzz-legend,
-	.scale-legend {
-		display: flex;
-		justify-content: space-between;
-		font-size: var(--text-label);
-		color: var(--ink-caption-dim);
-	}
-
-	.target-label {
-		margin-top: 8px;
-	}
-
-	.scale {
-		position: relative;
-		height: 16px;
-	}
-
-	.track {
-		position: absolute;
-		left: 0;
-		right: 0;
-		top: 7px;
-		height: 2px;
-		background: rgb(var(--ink) / 0.14);
-		display: block;
-	}
-
-	.avg {
-		position: absolute;
-		top: 0;
-		width: 2px;
-		height: 16px;
-		background: var(--accent);
-		display: block;
-	}
-
-	.now {
-		position: absolute;
-		top: 2px;
-		width: 9px;
-		height: 9px;
-		border-radius: 50%;
-		background: var(--ink-body);
-		transform: translateX(-50%);
-		display: block;
-		box-shadow: 0 0 0 3px var(--panel);
-	}
-
-	.avg-text {
-		color: var(--ink-tertiary);
+		.col:nth-child(n + 3) {
+			border-top: 1px solid var(--ink-rule-soft);
+		}
 	}
 
 	/* Below 768 the drawer's columns stack into one. */
@@ -311,12 +235,5 @@
 			border-left: none;
 			border-top: 1px solid var(--ink-rule-soft);
 		}
-	}
-
-	/* An absence, stated. Reads as an answer rather than an error. */
-	.none {
-		margin: 0;
-		font-size: var(--text-row);
-		color: var(--ink-tertiary);
 	}
 </style>

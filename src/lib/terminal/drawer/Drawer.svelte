@@ -2,7 +2,6 @@
 	import { TABS, TAB_HINTS, TAB_LABELS, terminal, type TabId } from '$lib/state/terminal.svelte';
 	import OverviewTab from './OverviewTab.svelte';
 	import SignalsTab from './SignalsTab.svelte';
-	import SentimentTab from './SentimentTab.svelte';
 	import OwnershipTab from './OwnershipTab.svelte';
 	import EarningsTab from './EarningsTab.svelte';
 	import NewsTab from './NewsTab.svelte';
@@ -32,8 +31,8 @@
 		boardPending: boolean;
 		/**
 		 * Below 1600 the right rail collapses. It adds no tabs of its own: its two
-		 * panels are the Sentiment summary and the latest headlines, and both are
-		 * already tabs here. All this changes is the hint, which drops the symbol
+		 * panels are the Sentiment summary, which Signals carries as the evidence
+		 * beside its board, and the latest headlines, which are News. All this changes is the hint, which drops the symbol
 		 * once there is no rail beside it naming one.
 		 */
 		railCollapsed: boolean;
@@ -42,12 +41,12 @@
 	let { symbol, view, record, read, boardPending, railCollapsed }: Props = $props();
 
 	/*
-	 * Composed once here and passed to both tabs that need it.
+	 * Composed here, from the same four reads the right rail composes it from.
 	 *
-	 * Sentiment draws on four separate reads — the company record, the crowd, the
-	 * market-wide index and the Reddit chatter — and two tabs plus the right rail
-	 * all want the same assembled result. Building it per tab would run the
-	 * composition three times over identical inputs and, worse, let them drift
+	 * It draws on the company record, the crowd, the market-wide index and the
+	 * Reddit chatter. Signals is the one tab that draws it now — Overview's
+	 * ratings and the Sentiment tab both moved there — and the rail's summary
+	 * builds the same object from the same inputs, so the two cannot drift
 	 * apart.
 	 */
 	const s = $derived(
@@ -130,15 +129,16 @@
 
 	<div class="body" id="drawer-panel" role="tabpanel" aria-labelledby="drawer-tab-{terminal.tab}">
 		{#if terminal.tab === 'overview'}
-			<OverviewTab {symbol} {view} {record} {s} />
+			<OverviewTab {symbol} {view} {record} />
 		{:else if terminal.tab === 'signals'}
-			<SignalsTab {symbol} {record} {s} {read} {boardPending} />
-		{:else if terminal.tab === 'sentiment'}
-			<!-- Four independent reads, so four flags: holding the whole tab on
-			     the slowest of them would blank three columns that had already
-			     answered. Mirrors how the right rail gates its summary rows. -->
-			<SentimentTab
+			<!-- The board's flag, then four independent reads for the evidence:
+			     holding the whole tab on the slowest of them would blank columns
+			     that had already answered. Mirrors how the right rail gates its
+			     summary rows. -->
+			<SignalsTab
 				{s}
+				{read}
+				{boardPending}
 				companyPending={!record.settled}
 				crowdPending={!crowd.settled(symbol)}
 				tapePending={!tape.settled}
@@ -147,12 +147,12 @@
 		{:else if terminal.tab === 'ownership'}
 			<!-- Reads its own store, as the earnings tab does and for the same
 			     reason: one tab wants the register, and threading it through here
-			     would put a fetch the other six never use on every drawer render. -->
+			     would put a fetch the other five never use on every drawer render. -->
 			<OwnershipTab {symbol} />
 		{:else if terminal.tab === 'earnings'}
 			<!-- Reads its own two stores rather than taking them as props, the way
 			     the chain tab does: only this tab wants the reported quarters, and
-			     threading them through here would put a fetch the other six tabs
+			     threading them through here would put a fetch the other five tabs
 			     never use on every drawer render. -->
 			<EarningsTab {symbol} {record} />
 		{:else if terminal.tab === 'chain'}

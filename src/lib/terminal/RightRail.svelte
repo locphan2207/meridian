@@ -101,8 +101,10 @@
 		{ k: 'Implied vol', v: s.iv30 ?? NONE, tone: 'plain' as const, pending: companyPending }
 	]);
 
+	// The rail keeps its "Sentiment" title — it is a summary of that data — but
+	// the data's tab is Signals, where it sits as the evidence under the board.
 	function openSentiment() {
-		terminal.selectTab('sentiment');
+		terminal.selectTab('signals');
 	}
 </script>
 

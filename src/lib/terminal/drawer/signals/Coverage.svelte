@@ -34,11 +34,18 @@
 	 */
 	const covered = $derived(s.ratingCount !== undefined && s.ratingCount > 0);
 	const hasTarget = $derived(s.ptAvg !== undefined);
+
+	/*
+	 * The evidence behind the board's Analyst consensus check, and the one
+	 * drawing of it. It used to be drawn three times — this panel on Overview,
+	 * a Coverage column on the Sentiment tab, and a second target scale beside
+	 * the board — and now lives only here, as Signals' Coverage group.
+	 */
 </script>
 
 <div class="block">
 	<span class="section-label">
-		Analyst ratings{covered && !pending ? ` · ${s.ratingCount} firms` : ''}
+		Coverage{covered && !pending ? ` · ${s.ratingCount} firms` : ''}
 	</span>
 
 	{#if pending}
@@ -68,6 +75,9 @@
 		<p class="none">No analyst coverage for this listing.</p>
 	{/if}
 
+	<!-- The target as a scale: the ends are the range, the bar the average,
+	     the dot the price now — upside is the gap you can see, and the legend
+	     states it as a figure. -->
 	<span class="section-label target-label">12-month target</span>
 
 	{#if pending}
