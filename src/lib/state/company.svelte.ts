@@ -1,4 +1,4 @@
-import type { ApiCompany, ApiEarningsDate, ApiExtended } from '$lib/data/api';
+import type { ApiCompany, ApiExtended } from '$lib/data/api';
 import { provider, type Headline } from '$lib/data/provider';
 
 /**
@@ -221,17 +221,3 @@ class CompanyState {
 }
 
 export const company = new CompanyState();
-
-/**
- * The next scheduled report, or nothing when none is on the calendar.
- *
- * A company that reported last week genuinely has no next date announced, and
- * saying so is correct — the dataset this replaced printed one regardless. The
- * comparison includes today, because a company reporting this afternoon is
- * still next.
- */
-export function nextEarnings(record: CompanyRecord): ApiEarningsDate | undefined {
-	const earnings = record.company?.earnings;
-	if (!earnings) return undefined;
-	return earnings.date >= new Date().toISOString().slice(0, 10) ? earnings : undefined;
-}
