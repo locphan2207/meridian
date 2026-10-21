@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Failure } from '$lib/domain/failure';
 	import type { Sentiment } from '$lib/domain/sentiment';
 	import type { Read } from '$lib/domain/theRead';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
@@ -40,10 +41,22 @@
 		crowdPending: boolean;
 		tapePending: boolean;
 		socialPending: boolean;
+		/** Why the crowd or the chatter read failed — never drawn as their absence. */
+		crowdFailure?: Failure;
+		socialFailure?: Failure;
 	}
 
-	let { s, read, boardPending, companyPending, crowdPending, tapePending, socialPending }: Props =
-		$props();
+	let {
+		s,
+		read,
+		boardPending,
+		companyPending,
+		crowdPending,
+		tapePending,
+		socialPending,
+		crowdFailure,
+		socialFailure
+	}: Props = $props();
 </script>
 
 <div class="columns">
@@ -105,7 +118,7 @@
 	</div>
 
 	<div class="col">
-		<Crowd {s} {crowdPending} {socialPending} {tapePending} />
+		<Crowd {s} {crowdPending} {socialPending} {tapePending} {crowdFailure} {socialFailure} />
 	</div>
 </div>
 
