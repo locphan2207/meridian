@@ -1078,14 +1078,29 @@ export interface ApiMacro {
  * browser — see `lib/server/accounts/`.
  * ------------------------------------------------------------------------ */
 
-/** Which drawer tab is open. Part of the contract because prefs store it. */
+/**
+ * The drawer's tabs, in the order the tab bar draws them.
+ *
+ * Part of the contract because prefs store which one is open, and the only list
+ * of them: `TABS` in `state/terminal.svelte.ts` is this array, not a copy. There
+ * used to be a copy, and it gained Ownership while this one did not — so a
+ * signed-in reader who left a stock on Ownership had every preferences write
+ * rejected as `pref_invalid`, the range and greeks choices riding in the same
+ * `PATCH` with it.
+ *
+ * Most-read first. Signals sits fourth even though it is the product's own
+ * feature, because The read's sentence is already drawn above the drawer and
+ * the tab is its detail. Ownership stays beside Sentiment, and the chain, the
+ * one Pro tab, goes last.
+ */
 export const DRAWER_TABS = [
 	'overview',
+	'news',
+	'earnings',
 	'signals',
 	'sentiment',
-	'earnings',
-	'chain',
-	'news'
+	'ownership',
+	'chain'
 ] as const;
 export type DrawerTab = (typeof DRAWER_TABS)[number];
 

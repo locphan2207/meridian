@@ -261,6 +261,42 @@ function flag(value: unknown, field: string): boolean {
 	return value;
 }
 
+const number = (value: unknown, fallback: number): number =>
+	typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+
+const knownOr = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
+	typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+
+/**
+ * A stored preferences document, as `ApiPrefs`.
+ *
+ * Read defensively rather than cast: these documents outlive deploys, so a
+ * field added in a later version is absent in a document written by an earlier
+ * one. Falling back to the default is what makes that a non-event instead of an
+ * `undefined` reaching the terminal's range chip.
+ *
+ * The enumerated fields are checked against their lists, not just for
+ * presence, for the mirror-image case: a value an earlier version wrote that
+ * this one no longer has — a drawer tab renamed or removed, a range dropped.
+ * Passed through, it would select nothing on the tab bar and be rejected by
+ * `applyPrefsPatch` on the next write, taking the rest of that write with it.
+ */
+export function prefsFromStore(data: Record<string, unknown> | undefined, at: number): ApiPrefs {
+	const stored = data ?? {};
+	const prefs: ApiPrefs = {
+		defaultView: knownOr(stored.defaultView, VIEWS, DEFAULT_PREFS.defaultView),
+		chartRange: knownOr(stored.chartRange, BAR_RANGES, DEFAULT_PREFS.chartRange),
+		drawerTab: knownOr(stored.drawerTab, DRAWER_TABS, DEFAULT_PREFS.drawerTab),
+		showGreeks: typeof stored.showGreeks === 'boolean' ? stored.showGreeks : DEFAULT_PREFS.showGreeks,
+		refreshSeconds: number(stored.refreshSeconds, DEFAULT_PREFS.refreshSeconds),
+		updatedAt: number(stored.updatedAt, at)
+	};
+	if (typeof stored.defaultSymbol === 'string' && stored.defaultSymbol) {
+		prefs.defaultSymbol = stored.defaultSymbol;
+	}
+	return prefs;
+}
+
 /**
  * Applies a patch, validating only the keys it carries.
  *
