@@ -5,6 +5,7 @@
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { ownership } from '$lib/state/ownership.svelte';
+	import { terminal } from '$lib/state/terminal.svelte';
 
 	/**
 	 * Who owns the name, and who has been trading it.
@@ -22,7 +23,9 @@
 	 * tab bar. It is a view choice rather than a per-symbol one, so it is *not*
 	 * reset when the symbol changes: someone reading the 13F register on one name
 	 * wants it on the next, the same reasoning that keeps the chart's range chip
-	 * across a switch.
+	 * across a switch. Nor does it die with the tab: the drawer unmounts tabs on
+	 * every switch, so the choice and the open-market filter live on
+	 * `TerminalState` beside `earningsView`, and are not saved to the account.
 	 *
 	 * ## Why nothing here is green or red
 	 *
@@ -38,9 +41,10 @@
 
 	let { symbol }: Props = $props();
 
-	let view = $state<'insider' | 'institutional'>('insider');
+	// Held on `terminal`, not here: the drawer unmounts this tab on every switch.
+	const view = $derived(terminal.ownershipView);
 	/** Insider view only: whether the scheduled and non-market rows are drawn. */
-	let openMarketOnly = $state(false);
+	const openMarketOnly = $derived(terminal.ownershipOpenMarketOnly);
 
 	const record = $derived(ownership.get(symbol));
 	// No symbol is the terminal waiting to learn which one to open: a wait, not an answer.
@@ -91,13 +95,13 @@
 					role="tab"
 					aria-selected={view === 'insider'}
 					class:active={view === 'insider'}
-					onclick={() => (view = 'insider')}>Insider</button
+					onclick={() => (terminal.ownershipView = 'insider')}>Insider</button
 				>
 				<button
 					role="tab"
 					aria-selected={view === 'institutional'}
 					class:active={view === 'institutional'}
-					onclick={() => (view = 'institutional')}>Institutional</button
+					onclick={() => (terminal.ownershipView = 'institutional')}>Institutional</button
 				>
 			</div>
 
@@ -141,10 +145,10 @@
 			</div>
 
 			<div class="filters">
-				<button class:active={!openMarketOnly} onclick={() => (openMarketOnly = false)}>
+				<button class:active={!openMarketOnly} onclick={() => (terminal.ownershipOpenMarketOnly = false)}>
 					All transactions
 				</button>
-				<button class:active={openMarketOnly} onclick={() => (openMarketOnly = true)}>
+				<button class:active={openMarketOnly} onclick={() => (terminal.ownershipOpenMarketOnly = true)}>
 					Open market only
 				</button>
 				<span class="note">Form 4 filings · newest first</span>
