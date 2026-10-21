@@ -4,6 +4,7 @@ import {
 	isSession,
 	macroSentence,
 	marketHolidays,
+	latestRound,
 	nextMeeting,
 	scheduleYears,
 	sessionsUntil,
@@ -108,6 +109,27 @@ describe('nextMeeting and statusOf', () => {
 
 	it('lists the years covered', () => {
 		expect(scheduleYears(MEETINGS)).toEqual([2026]);
+	});
+});
+
+describe('latestRound', () => {
+	it('is the last projections meeting behind an unmarked next one', () => {
+		// 21 October: October's meeting is next and carries no projections.
+		expect(nextMeeting(MEETINGS, '2026-10-21')?.projections).toBe(false);
+		expect(latestRound(MEETINGS, '2026-10-21')?.end).toBe('2026-09-16');
+	});
+
+	it('skips the unmarked meetings in between', () => {
+		expect(latestRound(MEETINGS, '2026-08-01')?.end).toBe('2026-06-17');
+	});
+
+	it('leaves a round to the next meeting on its own decision day', () => {
+		expect(latestRound(MEETINGS, '2026-09-16')?.end).toBe('2026-06-17');
+		expect(latestRound(MEETINGS, '2026-09-17')?.end).toBe('2026-09-16');
+	});
+
+	it('is absent before the first marked meeting', () => {
+		expect(latestRound(MEETINGS, '2026-02-01')).toBeUndefined();
 	});
 });
 

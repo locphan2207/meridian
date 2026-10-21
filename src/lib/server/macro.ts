@@ -27,6 +27,7 @@
 import {
 	dayString,
 	dayValue,
+	latestRound,
 	macroSentence,
 	nextMeeting,
 	sessionsUntil,
@@ -88,7 +89,12 @@ export interface MacroView {
 	/** Sessions until the next decision day. Absent when there is no next meeting. */
 	sessions?: number;
 	releases: EconomicEvent[];
-	/** The published SEP medians, ascending by horizon. Empty when none were in range. */
+	/**
+	 * The SEP medians in force, ascending by horizon: the latest round that has
+	 * decided, or the next one once it reports. Empty only when the schedule
+	 * carries no projections meeting before today — early January, when the
+	 * Board's page has rolled over to the new year.
+	 */
 	projections: RateProjection[];
 	curve?: { latest?: CurveDay; comparison?: CurveDay };
 	/** Which upstreams failed, so the client can scope an error rather than blank the view. */
@@ -115,7 +121,7 @@ const PROJECTION = /^interest rate projection\s*-\s*(.+)$/i;
  * read for; the feed carries the middle value alone. Calling it a dot plot would
  * promise a distribution that is not here.
  */
-function projectionsFrom(releases: EconomicEvent[]): RateProjection[] {
+export function projectionsFrom(releases: EconomicEvent[]): RateProjection[] {
 	const found = new Map<string, RateProjection>();
 
 	for (const r of releases) {
@@ -141,6 +147,9 @@ function projectionsFrom(releases: EconomicEvent[]): RateProjection[] {
 		return (ai === -1 ? HORIZONS.length : ai) - (bi === -1 ? HORIZONS.length : bi);
 	});
 }
+
+const byTime = (a: EconomicEvent, b: EconomicEvent): number =>
+	a.date.localeCompare(b.date) || a.time.localeCompare(b.time);
 
 function settled<T>(result: PromiseSettledResult<T>): T | undefined {
 	return result.status === 'fulfilled' ? result.value : undefined;
@@ -177,10 +186,10 @@ export async function macro(): Promise<MacroView> {
 	/*
 	 * The next decision day is fetched even when it falls outside the window.
 	 *
-	 * It is the day the projections are published on, and it is the one row on
-	 * the whole calendar a reader came for. The day after it is fetched too,
-	 * because the feed dates the decision one session later than the Board does
-	 * and this is the cheapest way to be right whichever of them is asked.
+	 * It is the one row on the whole calendar a reader came for. The day after
+	 * it is fetched too, because the feed dates the decision one session later
+	 * than the Board does and this is the cheapest way to be right whichever of
+	 * them is asked.
 	 */
 	const dates = new Set(windowDates(today));
 	if (next) {
@@ -188,8 +197,29 @@ export async function macro(): Promise<MacroView> {
 		dates.add(dayString(dayValue(next.end) + DAY_MS));
 	}
 
-	const days = await Promise.allSettled([...dates].sort().map((d) => economicEventsOn(d)));
+	/*
+	 * The round in force is fetched as well, and kept off the calendar.
+	 *
+	 * The medians arrive only on the day a projections meeting decides, and
+	 * only every other meeting is one. With the next meeting unmarked, the
+	 * window and the next decision day hold no projection rows at all, and the
+	 * path went blank for the six weeks between rounds — the Committee had a
+	 * path, it was simply published before the window opened. Its decision day
+	 * and the day after, for the same reason as above. These rows feed the
+	 * medians and nothing else: a release from five weeks ago does not belong
+	 * on a calendar drawn three days back.
+	 */
+	const round = latestRound(meetings, today);
+	const roundDates = round
+		? [round.end, dayString(dayValue(round.end) + DAY_MS)].filter((d) => !dates.has(d))
+		: [];
+
+	const [days, roundDays] = await Promise.all([
+		Promise.allSettled([...dates].sort().map((d) => economicEventsOn(d))),
+		Promise.allSettled(roundDates.map((d) => economicEventsOn(d)))
+	]);
 	const releases = days.flatMap((d) => settled(d) ?? []);
+	const published = roundDays.flatMap((d) => settled(d) ?? []);
 
 	// One failed day is a gap; every day failing is a dead upstream, and only
 	// the second is worth telling the client its calendar is broken.
@@ -212,10 +242,9 @@ export async function macro(): Promise<MacroView> {
 		meetings,
 		next,
 		sessions,
-		releases: releases.sort(
-			(a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)
-		),
-		projections: projectionsFrom(releases),
+		releases: releases.sort(byTime),
+		// Oldest first, so a round that reported later supersedes an earlier one.
+		projections: projectionsFrom([...published, ...releases].sort(byTime)),
 		curve,
 		partial,
 		at: Date.now()
