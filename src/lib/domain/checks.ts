@@ -2,6 +2,7 @@ import type { ApiBar, ApiCrowd, ApiPositioning, ApiTargets, ApiVolatility } from
 import type { SymbolView } from '$lib/data/view';
 import { NONE, num, pct } from './format';
 import { macd as computeMacd, rsi as computeRsi } from './indicators';
+import { coverageFacts, firmCount } from './sentiment';
 import { sma } from './stats';
 
 /**
@@ -160,25 +161,25 @@ function macdCheck(closes: number[]): Check {
  */
 function consensus(targets: ApiTargets | undefined): Check {
 	const name = 'Analyst consensus';
-	if (!targets || !targets.analystCount) return absent(name, 'No analyst coverage');
+	// The same rule the Coverage panel reads — see `coverageFacts`.
+	const { firms, word } = coverageFacts(targets);
+	if (!firms) return absent(name, 'No analyst coverage');
 
-	const word = (targets.consensus ?? '').toLowerCase();
-	const verdict: CheckVerdict = word.includes('buy')
+	const target = targets?.mean === undefined ? NONE : num(targets.mean, 0);
+	const detail = `${firmCount(firms)} · target ${target}`;
+
+	// Covered but no published word: there is no consensus to read, and the
+	// buckets are not turned into one by a threshold of ours.
+	if (!word) return absent(name, `No published consensus · ${detail}`);
+
+	const lower = word.toLowerCase();
+	const verdict: CheckVerdict = lower.includes('buy')
 		? 'BULLISH'
-		: word.includes('sell')
+		: lower.includes('sell')
 			? 'BEARISH'
-			: word
-				? 'NEUTRAL'
-				: 'ABSENT';
+			: 'NEUTRAL';
 
-	const target = targets.mean === undefined ? NONE : num(targets.mean, 0);
-
-	return {
-		name,
-		verdict,
-		detail: `${targets.analystCount} firms · target ${target}`,
-		value: targets.consensus ?? NONE
-	};
+	return { name, verdict, detail, value: word };
 }
 
 /**
