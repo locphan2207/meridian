@@ -419,6 +419,8 @@ describe('earningsDateAnswer', () => {
 			epsEstimate: 2,
 			period: 'Sep 2026'
 		});
+		// A confirmed date carries no flag at all: absent means confirmed.
+		expect(earningsDateAnswer(aapl)).not.toHaveProperty('estimated', true);
 	});
 
 	it('reads a report before the open', () => {
@@ -443,7 +445,31 @@ describe('earningsDateAnswer', () => {
 			date: '2026-12-08',
 			hour: '',
 			epsEstimate: 0.2,
-			period: undefined
+			period: undefined,
+			estimated: true
+		});
+	});
+
+	it('marks a projected date as estimated', () => {
+		const nvda = ok(
+			"NVIDIA Corporation Common Stock is estimated to report earnings on  11/18/2026. The upcoming earnings date is derived from an algorithm based on a company's historical reporting dates. Our vendor, Zacks Investment Research, might revise this date in the future, once the company announces the actual earnings date. According to Zacks Investment Research, based on  13 analysts' forecasts, the consensus EPS forecast for the quarter is $2.49.  The reported EPS for the same quarter last year was $1.24.",
+			'Earnings announcement* for NVDA: Nov 18, 2026'
+		);
+		const cost = ok(
+			"Costco Wholesale Corporation Common Stock is estimated to report earnings on  12/10/2026. The upcoming earnings date is derived from an algorithm based on a company's historical reporting dates. Our vendor, Zacks Investment Research, might revise this date in the future, once the company announces the actual earnings date. According to Zacks Investment Research, based on  10 analysts' forecasts, the consensus EPS forecast for the quarter is $4.87.  The reported EPS for the same quarter last year was $4.34.",
+			'Earnings announcement* for COST: Dec 10, 2026'
+		);
+		expect(earningsDateAnswer(nvda)).toMatchObject({
+			date: '2026-11-18',
+			hour: '',
+			epsEstimate: 2.49,
+			estimated: true
+		});
+		expect(earningsDateAnswer(cost)).toMatchObject({
+			date: '2026-12-10',
+			hour: '',
+			epsEstimate: 4.87,
+			estimated: true
 		});
 	});
 
