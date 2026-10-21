@@ -13,6 +13,7 @@ import {
 	reportedQuarters,
 	searchPlan,
 	statementQuarters,
+	summaryOf,
 	watchlistAnswer
 } from './nasdaq';
 
@@ -711,5 +712,22 @@ describe('earningsDateAnswer', () => {
 		expect(() =>
 			earningsDateAnswer(ok('Something else entirely.', 'Earnings announcement* for X: '))
 		).toThrow('Nasdaq: Something else entirely.');
+	});
+});
+
+describe('summaryOf', () => {
+	it('drops the "Key Points" heading the feed fuses to the first sentence', () => {
+		expect(summaryOf('Key PointsApple continues to generate massive free cash flow.')).toBe(
+			'Apple continues to generate massive free cash flow.'
+		);
+	});
+
+	it('leaves every other description as written', () => {
+		expect(summaryOf('The latest trading day saw Apple settle at $339.5.')).toBe(
+			'The latest trading day saw Apple settle at $339.5.'
+		);
+		expect(summaryOf('Analysts list key points for the quarter.')).toBe(
+			'Analysts list key points for the quarter.'
+		);
 	});
 });
