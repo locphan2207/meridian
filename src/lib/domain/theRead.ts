@@ -1,4 +1,5 @@
 import type { SymbolView } from '$lib/data/view';
+import { inWords, nameOf } from './checkNames';
 import type { Check, CheckVerdict } from './checks';
 
 /**
@@ -20,54 +21,73 @@ import type { Check, CheckVerdict } from './checks';
  *
  * Two consequences, both deliberate:
  *
- * - **Conviction divides by the checks that answered**, not by seven. Dividing
- *   by seven when three answered caps conviction at 43% and quietly reports
- *   uncertainty that isn't there; the opposite error — treating absence as a
- *   neutral vote — reports a balance that isn't there either.
+ * - **The stance is the net of the checks that answered.** Absence is not a
+ *   neutral vote, so a name with three bullish checks and four absent ones
+ *   reads as strongly bullish, not as a balance that isn't there.
  * - **The sentence says how much it is standing on.** Three of seven checks
  *   agreeing is a real reading and a differently-hedged one from seven of seven,
  *   and stating "on 3 of 7 checks" is the difference between an opinion and an
  *   overreach.
+ *
+ * ## The stance describes the signals, not the price
+ *
+ * It used to be a phrase about the stock — "AAPL is slipping" — on a day AAPL
+ * was up 1.3%, because the stance is the checks' net and the checks are not the
+ * day's move. So the subject is now the signals themselves, in the meter's own
+ * words: bullish, bearish, neutral. The sentence and the meter beside it are
+ * read against each other, and every check the sentence names is a labelled
+ * bar (`checkNames.ts`).
+ *
+ * There used to be a `conviction` percentage here too — |for − against| over
+ * the checks that answered. Nothing reads it any more: unsigned, it could not
+ * say which way, and "14%" taught a newcomer nothing the tally does not.
  */
 export interface Read {
 	sentence: string;
 	stance: string;
-	forCount: number;
-	againstCount: number;
-	flatCount: number;
+	bullishCount: number;
+	bearishCount: number;
+	neutralCount: number;
 	/** Checks with no input at all. Not counted as evidence in either direction. */
 	absentCount: number;
-	/** How many checks returned a verdict — the denominator for `conviction`. */
+	/** How many checks returned a verdict. */
 	answeredCount: number;
-	/** 0–100. Distance from a tie among the checks that answered. */
-	conviction: number;
 	/** One cell per check, in check order. */
 	meter: CheckVerdict[];
 	checks: Check[];
 }
 
+/** By net, bullish minus bearish. The verb is the stance's, so "are" is part of it. */
 const STANCES: Record<number, string> = {
-	3: 'strongly bid',
-	2: 'leaning higher',
-	1: 'mildly constructive',
-	0: 'finely balanced',
-	[-1]: 'slipping',
-	[-2]: 'losing its footing',
-	[-3]: 'under pressure'
+	3: 'are strongly bullish',
+	2: 'lean bullish',
+	1: 'tilt bullish',
+	0: 'are evenly split',
+	[-1]: 'tilt bearish',
+	[-2]: 'lean bearish',
+	[-3]: 'are strongly bearish'
 };
 
 function stanceFor(net: number): string {
 	return STANCES[Math.max(-3, Math.min(3, net))];
 }
 
-/** "Trend · MA20" -> "trend". Names the check the way a person would say it. */
-function shortName(check: Check): string {
-	return check.name.split(' · ')[0].replace(' 12/26/9', '').replace(' 14', '').toLowerCase();
-}
-
-/** The two loudest voices on a side, joined. */
-function voices(list: Check[]): string {
-	return list.slice(0, 2).map(shortName).join(' and ');
+/**
+ * One side, named: "trend is bullish", "MACD and retail sentiment are bearish",
+ * "trend, RSI and two more are bullish".
+ *
+ * Two names at most, in check order, and the rest counted rather than dropped —
+ * the meter shows which bars they are.
+ */
+function side(list: Check[], word: 'bullish' | 'bearish'): string {
+	const names = list.map(nameOf);
+	const spoken = names.map((n) => n.spoken);
+	const subject =
+		spoken.length <= 2
+			? spoken.join(' and ')
+			: `${spoken.slice(0, 2).join(', ')} and ${inWords(spoken.length - 2)} more`;
+	const plural = names.length > 1 || names[0].plural;
+	return `${subject} ${plural ? 'are' : 'is'} ${word}`;
 }
 
 export function read(checks: Check[], view: SymbolView | undefined): Read {
@@ -79,7 +99,16 @@ export function read(checks: Check[], view: SymbolView | undefined): Read {
 
 	const answered = bull.length + bear.length + flat.length;
 	const net = bull.length - bear.length;
-	const stance = stanceFor(net);
+
+	const counts = {
+		bullishCount: bull.length,
+		bearishCount: bear.length,
+		neutralCount: flat.length,
+		absentCount: missing.length,
+		answeredCount: answered,
+		meter: checks.map((c) => c.verdict),
+		checks
+	};
 
 	// Nothing has answered yet — a symbol whose reads are still in flight, or one
 	// so thinly covered that no check has an input. Asserting a stance here would
@@ -90,27 +119,29 @@ export function read(checks: Check[], view: SymbolView | undefined): Read {
 			sentence: symbol
 				? `${symbol} has nothing to read yet — no check has an input.`
 				: 'Nothing selected.',
-			forCount: 0,
-			againstCount: 0,
-			flatCount: 0,
-			absentCount: missing.length,
-			answeredCount: 0,
-			conviction: 0,
-			meter: checks.map((c) => c.verdict),
-			checks
+			...counts
 		};
 	}
 
-	// The clause has to work in all four shapes: contested, one-sided either way,
-	// and the case where the checks that answered all decline to take a side.
+	// Every check that answered declined to take a side. That is not a split —
+	// there is nothing on either side to split — so it gets its own stance.
+	const stance = bull.length || bear.length ? stanceFor(net) : 'are neutral';
+
+	// The winning side leads; on a tie, bullish does, as it does in the tally.
+	// A side that lists three names carries commas of its own, and a comma
+	// between the sides would then read as one more name, so they take a
+	// semicolon instead.
+	const bulls = bull.length ? side(bull, 'bullish') : undefined;
+	const bears = bear.length ? side(bear, 'bearish') : undefined;
+	const joint = bull.length > 2 || bear.length > 2 ? '; ' : ', ';
 	const clause =
-		bull.length && bear.length
-			? `${voices(bull)} favour it, ${voices(bear)} argue the other way`
-			: bull.length
-				? `${voices(bull)} lead and nothing pushes back`
-				: bear.length
-					? `${voices(bear)} weigh, with no offset`
-					: 'not one check will take a side';
+		bulls && bears
+			? (net < 0 ? [bears, bulls] : [bulls, bears]).join(joint)
+			: bulls
+				? `${bulls} and no check is bearish`
+				: bears
+					? `${bears} and no check is bullish`
+					: 'no check takes a side';
 
 	// Named only when some check had nothing to say. On a fully covered name the
 	// qualifier is noise, and the design asks for a sentence rather than a
@@ -119,14 +150,7 @@ export function read(checks: Check[], view: SymbolView | undefined): Read {
 
 	return {
 		stance,
-		sentence: `${symbol} is ${stance} — ${clause}${basis}.`,
-		forCount: bull.length,
-		againstCount: bear.length,
-		flatCount: flat.length,
-		absentCount: missing.length,
-		answeredCount: answered,
-		conviction: Math.round((Math.abs(net) / answered) * 100),
-		meter: checks.map((c) => c.verdict),
-		checks
+		sentence: `${symbol}'s signals ${stance} — ${clause}${basis}.`,
+		...counts
 	};
 }

@@ -116,7 +116,7 @@ right, in rough order of how much they mattered:
   from a pseudo-random number generator.
 - **A check can now say "no data".** Every input is optional, so `ABSENT` is a
   first-class verdict, excluded from the evidence rather than counted as neutral.
-  Conviction divides by the checks that answered, and the sentence names how many
+  The read weighs only the checks that answered, and the sentence names how many
   did when some did not.
 - **RSI means fourteen days.** It followed the chart's range chip, so selecting
   `1D` produced a fourteen-*bar* RSI over five-minute candles under the same
