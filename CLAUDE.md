@@ -72,8 +72,9 @@ routes/api/ownership/    the 13F register and the Form 4s behind the Ownership t
 
 routes/api/earnings/     the reported quarters behind the drawer's Earnings tab
   lib/server/market.ts                         vendor shape -> wire shape
-    lib/server/sources/nasdaq.ts               surprise table joined to the income statement
-      lib/domain/earnings.ts                   the windows and the verdicts, pure
+    lib/server/sources/nasdaq.ts               surprise table (or, while it is silent, the
+                                               past calendar) joined to the income statement
+      lib/domain/{earnings,reportDay}.ts       the windows and verdicts; which days to read
 
 routes/api/{auth,me}/    the account half — no cache, no public upstream
   lib/server/accounts/index.ts                 the operations
