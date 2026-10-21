@@ -175,6 +175,14 @@
 					{#if next.hour}
 						<span class="pill">{next.hour.toUpperCase()}</span>
 					{/if}
+					{#if next.estimated}
+						<span
+							class="pill"
+							title="Projected by Zacks from past report dates; not announced by the company."
+						>
+							EST.
+						</span>
+					{/if}
 					<span class="meta">
 						{next.period ?? ''}{next.period && countdown ? ' · ' : ''}{countdown}
 					</span>

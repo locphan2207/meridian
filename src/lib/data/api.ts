@@ -257,6 +257,16 @@ export interface ApiEarningsDate {
 	epsEstimate?: number;
 	/** The fiscal period being reported, e.g. "Sep 2026". */
 	period?: string;
+	/**
+	 * Zacks projected this date from the company's past reporting dates; the
+	 * company has not announced it, and it may move. Absent means confirmed.
+	 *
+	 * Disclosed rather than dropped: a projection is still the best date there
+	 * is, but it must not read as one the company set. A projected date never
+	 * carries an `hour`, so the reaction windows' slot inference does not lean
+	 * on it.
+	 */
+	estimated?: true;
 }
 
 /**
