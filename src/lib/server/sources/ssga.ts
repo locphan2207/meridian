@@ -82,6 +82,8 @@ export interface Constituent {
 	/** Percent of SPY, which is the index. */
 	weight: number;
 	sector: GicsSector;
+	/** The Select Sector SPDR that holds it — the sector as a fund a quote can be asked for. */
+	fund: SectorFund;
 }
 
 export interface Membership {
@@ -153,24 +155,24 @@ export function partition(
 	spy: Holdings,
 	sectors: Partial<Record<SectorFund, Holdings>>
 ): Membership & { unplaced: string[]; contested: string[] } {
-	const sectorOf = new Map<string, GicsSector>();
+	const fundOf = new Map<string, SectorFund>();
 	const contested: string[] = [];
 	for (const fund of Object.keys(SECTOR_FUNDS) as SectorFund[]) {
 		for (const line of sectors[fund]?.lines ?? []) {
-			if (sectorOf.has(line.ticker)) contested.push(line.ticker);
-			else sectorOf.set(line.ticker, SECTOR_FUNDS[fund]);
+			if (fundOf.has(line.ticker)) contested.push(line.ticker);
+			else fundOf.set(line.ticker, fund);
 		}
 	}
 
 	const members: Constituent[] = [];
 	const unplaced: string[] = [];
 	for (const line of spy.lines) {
-		const sector = sectorOf.get(line.ticker);
-		if (!sector) {
+		const fund = fundOf.get(line.ticker);
+		if (!fund) {
 			unplaced.push(line.ticker);
 			continue;
 		}
-		members.push({ symbol: line.ticker, name: line.name, weight: line.weight, sector });
+		members.push({ symbol: line.ticker, name: line.name, weight: line.weight, sector: SECTOR_FUNDS[fund], fund });
 	}
 
 	return { asOf: spy.asOf, members, unplaced, contested };
