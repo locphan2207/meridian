@@ -97,11 +97,6 @@
 				terminal.expiry = action.expiry;
 				openSymbol(action.symbol);
 				break;
-			case 'news':
-				terminal.selectTab('news');
-				terminal.newsIndex = action.index;
-				openSymbol(action.symbol);
-				break;
 			case 'article':
 				// A wire item lives on the publisher's site — the terminal has no
 				// page for it. `noopener` because the opened tab is not ours.
