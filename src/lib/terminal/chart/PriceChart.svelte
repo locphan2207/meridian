@@ -47,7 +47,6 @@
 
 	const gradient = $props.id();
 
-	const H = 320;
 	const TOP = 14;
 	const BOTTOM = 24;
 	const LEFT = 4;
@@ -56,7 +55,13 @@
 	/** Closer than this and the next date label is dropped. */
 	const LABEL_GAP = 52;
 
+	/*
+	 * Both measured. The height is CSS's to decide — 220px at desk widths, 240
+	 * on a phone, where the chart is the full width of a narrow column and
+	 * would otherwise be a strip — and the SVG is drawn to whatever it got.
+	 */
 	let width = $state(0);
+	let H = $state(0);
 
 	const points = $derived(chartWindow(bars, range));
 	const xs = $derived(positions(points, range));
@@ -65,7 +70,7 @@
 	const up = $derived(last !== undefined && baseline !== undefined && last.close >= baseline);
 
 	const plotW = $derived(Math.max(width - LEFT - AXIS, 1));
-	const plotBottom = H - BOTTOM;
+	const plotBottom = $derived(H - BOTTOM);
 
 	/** The price span, padded so the line never touches the top or bottom edge. */
 	const bounds = $derived.by(() => {
@@ -90,7 +95,11 @@
 			: ''
 	);
 
-	const yTicks = $derived(priceTicks(bounds.lo, bounds.hi, 4));
+	/* About one price label per 44px of plot, so the shorter chart does not
+	   stack labels into each other: four at both heights it is drawn at. */
+	const yTicks = $derived(
+		priceTicks(bounds.lo, bounds.hi, Math.max(2, Math.floor((plotBottom - TOP) / 44)))
+	);
 
 	/**
 	 * Date labels, thinned so none crowds the one before it at this width. A
@@ -141,8 +150,8 @@
 
 <div class="chart">
 	<!-- Measured here rather than on `.chart`, whose padding clientWidth counts. -->
-	<div class="plot" bind:clientWidth={width}>
-		{#if points.length && width > 0}
+	<div class="plot" bind:clientWidth={width} bind:clientHeight={H}>
+		{#if points.length && width > 0 && H > 0}
 			<svg {width} height={H} role="img" aria-label={summary}>
 				<defs>
 					<linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
@@ -235,12 +244,19 @@
 <style>
 	.chart {
 		flex: none;
-		/* The design's chart block, the same height the TradingView embed used,
-		   so switching between the two moves nothing else on the page. */
-		height: 326px;
+		/* The design's chart block, the same height as the TradingView embed at
+		   every width, so switching between the two moves nothing else on the
+		   page. The skeleton fills the same box. */
+		height: 220px;
 		padding: 6px 14px 0;
 		position: relative;
 		min-width: 0;
+	}
+
+	@media (max-width: 767px) {
+		.chart {
+			height: 240px;
+		}
 	}
 
 	.plot {

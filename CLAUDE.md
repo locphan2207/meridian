@@ -418,7 +418,10 @@ which is the better fix where it is available.
 
 **One computation, two consumers.** `SignalsTab` renders the `Read` the page
 already built; it never calls `checks()` itself, so the sentence and the board
-cannot disagree. Same principle behind the map's sector averages, its breadth
+cannot disagree. The meter's bar labels and the checks the sentence names come
+from one table, `domain/checkNames.ts`, so every check the sentence names is a
+bar a reader can find — and the stance describes the signals ("AAPL's signals
+tilt bearish"), never the price. Same principle behind the map's sector averages, its breadth
 count and the rail's movers being reductions of one set of rows — the S&P 500's
 last-session moves. The screener is a different population on purpose (see
 below), and nothing on the map is computed from it.
