@@ -35,6 +35,9 @@ stand. The user should never have to open a dev session.
   production within the hour, through the release agent. Use merge commits, as the history
   does. Merge in dependency order, and retarget a stacked PR to `main` once its base has
   merged.
+- **Use a workflow when the job fans out.** The user has opted in, for this role, to the
+  Workflow tool whenever a task asks one question in many places. See `## When to use a
+  workflow` for when, how big, and what still needs you.
 - **Archive each task session** once its PR has merged and `get_session` says it is idle.
 - **Never touch the permanent agents:** `Dev Agent 1 🧑‍💻`, `Dev Agent 2 👩‍💻` and
   `Release Agent 👷`. Don't send them tasks, clear them or archive them.
@@ -64,6 +67,34 @@ The session starts cold, so the brief has to carry everything:
 After sending a brief, check within a couple of minutes that the session is working rather
 than asking for confirmation. Arm a `send_later` safety-net check-in in case its report never
 arrives.
+
+## When to use a workflow
+
+The user opted in on 2026-10-21: invoking this skill is their go-ahead to call the Workflow
+tool when a task fits. Load the `workflow-authoring` skill before writing the script.
+
+**Use one** when the same question has to be asked in many places, and the structure
+(fan out, verify each finding, merge) matters more than any one agent:
+
+- a repo-wide audit against a CLAUDE.md rule, for example every endpoint that could report
+  an upstream failure as "none" (the false absence #45 and #46 fixed);
+- a multi-angle review of a large PR (correctness, performance, accessibility, the 390px
+  layout), with an adversarial pass that tries to disprove each finding before it reaches
+  the user;
+- a check of every route or drawer panel for one property.
+
+**Don't use one** for a single fix, or for work that ends in a commit. Code changes go to a
+dev session with its own branch and PR, as above. A workflow finds and verifies; it doesn't
+ship.
+
+**Size.** Up to 10 agents by default. Up to 25 when the job is genuinely repo-wide. Above
+that, tell the user the estimated size and ask first; one runaway run can cost more than a
+day of dev sessions.
+
+**Afterwards.** Workflow results are claims, like a dev session's report. Spot-check the
+findings that matter before acting on them. Turn the real ones into dev-session tasks,
+decide on the rest as with any reported bug, and log both. The user can watch a running
+workflow with `/workflows`; dev sessions don't show there.
 
 ## Reviewing a PR
 
