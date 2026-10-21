@@ -50,6 +50,8 @@
 	// No symbol is the terminal waiting to learn which one to open: a wait, not an answer.
 	const pending = $derived(!symbol || ownership.pending(symbol));
 	const settled = $derived(ownership.settled(symbol));
+	// This symbol's failure, not the store's last one — see `Resource.failure`.
+	const failure = $derived(ownership.failure(symbol));
 
 	const trades = $derived(record?.trades ?? []);
 	const shown = $derived(openMarketOnly ? trades.filter((t) => isDiscretionary(t.kind)) : trades);
@@ -82,11 +84,11 @@
 </script>
 
 <div class="tab">
-	{#if ownership.error && !record}
+	{#if failure && !record && !pending}
 		<ErrorPanel
 			title="Ownership is unavailable"
-			detail={ownership.error}
-			onretry={() => ownership.load(symbol)}
+			detail={failure.message}
+			onretry={() => ownership.load(symbol, true)}
 		/>
 	{:else}
 		<div class="head">

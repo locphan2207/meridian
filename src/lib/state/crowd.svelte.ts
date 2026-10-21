@@ -1,5 +1,6 @@
 import type { ApiCrowd } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
+import type { Failure } from '$lib/domain/failure';
 import { Resource } from './resource.svelte';
 
 /**
@@ -37,9 +38,14 @@ class CrowdState {
 		return crowds.settled(symbol.toUpperCase());
 	}
 
-	load(symbol: string): void {
+	/** A Stocktwits outage, as distinct from the 404 a quiet name settles with. */
+	failure(symbol: string): Failure | undefined {
+		return crowds.failure(symbol.toUpperCase());
+	}
+
+	load(symbol: string, force = false): void {
 		if (!symbol) return;
-		crowds.load(symbol.toUpperCase());
+		crowds.load(symbol.toUpperCase(), force);
 	}
 }
 

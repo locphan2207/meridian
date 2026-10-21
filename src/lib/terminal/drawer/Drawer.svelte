@@ -144,6 +144,8 @@
 				crowdPending={!crowd.settled(symbol)}
 				tapePending={!tape.settled}
 				socialPending={!social.settled(symbol)}
+				crowdFailure={crowd.failure(symbol)}
+				socialFailure={social.failure(symbol)}
 			/>
 		{:else if terminal.tab === 'ownership'}
 			<!-- Reads its own store, as the earnings tab does and for the same
