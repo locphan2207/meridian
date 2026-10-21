@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
 	import HeatTile from './HeatTile.svelte';
+	import HeatCard from './HeatCard.svelte';
 	import { mapLayout, type HeatSector } from '$lib/domain/heat';
 	import type { Rect } from '$lib/domain/treemap';
 	import { pct } from '$lib/domain/format';
@@ -22,6 +24,42 @@
 	 * nothing to synchronise and no chance of a loop between size and content.
 	 */
 	const boxes = $derived(mapLayout(sectors, frame));
+
+	/*
+	 * The hover card, for pointers that can hover.
+	 *
+	 * On a phone a tap goes straight to the terminal, and a card there would be
+	 * raised by the tap's focus and gone with the navigation. The query is read
+	 * here rather than in `state/viewport` because it is a capability of the
+	 * pointer, not a breakpoint: a touch laptop at desk width has none, a
+	 * tablet with a trackpad has one.
+	 */
+	const canHover = new MediaQuery('(hover: hover)');
+
+	/*
+	 * Only the symbol is state, set from the tile's own pointer and focus
+	 * events. The tile, its industry and its sector are looked up from the
+	 * current layout, so a poll that re-prices the market while the pointer
+	 * rests re-prices the card with it, and a resize moves the card with the
+	 * tile.
+	 */
+	let active = $state<string | undefined>();
+
+	function onhover(symbol: string, on: boolean) {
+		if (on) active = symbol;
+		else if (active === symbol) active = undefined;
+	}
+
+	const hovered = $derived.by(() => {
+		if (!active || !canHover.current) return undefined;
+		for (const sector of boxes) {
+			for (const group of sector.industries) {
+				const box = group.tiles.find((t) => t.tile.sym === active);
+				if (box) return { box, industry: group.industry, sector: sector.sector };
+			}
+		}
+		return undefined;
+	});
 </script>
 
 <!--
@@ -105,12 +143,17 @@
 				{/if}
 
 				{#each group.tiles as tile (tile.tile.sym)}
-					<HeatTile box={tile} origin={group.rect} {onopen} />
+					<HeatTile box={tile} origin={group.rect} {onopen} {onhover} />
 				{/each}
 			</div>
 		{/each}
 	</div>
 {/each}
+
+<!-- Outside the sector blocks, which clip, so it can sit over a neighbour. -->
+{#if hovered}
+	<HeatCard {...hovered} {frame} />
+{/if}
 
 <style>
 	.sector,
