@@ -17,6 +17,10 @@ stand. The user should never have to open a dev session.
   `https://github.com/locphan2207/meridian`, `source_revision` set to the branch to start
   from, and `outcome_branch` set to the branch it pushes to. A session you create treats its
   first prompt as the user's instruction and accepts your follow-up messages.
+- **Pick the model per task.** Pass `model: "claude-sonnet-5-5"` for a small fix: a known
+  cause, a change of a few lines in one or two files, no new upstream and no change to the
+  wire. Everything else gets `model: "claude-opus-5-5"`. Set it explicitly either way;
+  left out, the session inherits yours. `create_session` takes no effort setting.
 - **Agents open their own PRs, and you review every one.** Nothing reaches the user as
   "ready" until you have checked it yourself.
 - **Bugs an agent reports are yours to decide.** Don't ask the user. Fix the bug (as its own
