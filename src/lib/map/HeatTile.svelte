@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { heatColor, type TileBox } from '$lib/domain/heat';
 	import type { Rect } from '$lib/domain/treemap';
-	import { pct } from '$lib/domain/format';
+	import { pct, pctOr } from '$lib/domain/format';
 
 	interface Props {
 		box: TileBox;
@@ -13,7 +13,9 @@
 	let { box, origin, onopen }: Props = $props();
 
 	const rect = $derived(box.rect);
-	const fill = $derived(heatColor(box.tile.pct));
+	/* A name with no established move is drawn on the panel colour, not the
+	   scale's neutral: neutral says "flat", and this says nothing. */
+	const fill = $derived(box.tile.pct === undefined ? 'var(--panel)' : heatColor(box.tile.pct));
 </script>
 
 <!--
@@ -38,15 +40,15 @@
 	style:height="{rect.h}px"
 	style:background={fill}
 	onclick={() => onopen(box.tile.sym)}
-	title="{box.tile.name || box.tile.sym} · {box.tile.industry} · {pct(
+	title="{box.tile.name || box.tile.sym} · {box.tile.industry} · {pctOr(
 		box.tile.pct
 	)} — open in terminal"
-	aria-label="{box.tile.sym}, {pct(box.tile.pct)}"
+	aria-label="{box.tile.sym}, {box.tile.pct === undefined ? 'no move' : pct(box.tile.pct)}"
 >
 	{#if box.label}
 		<span class="sym" style:font-size="{box.label.size}px">{box.tile.sym}</span>
 		{#if box.label.moveSize}
-			<span class="pct" style:font-size="{box.label.moveSize}px">{pct(box.tile.pct)}</span>
+			<span class="pct" style:font-size="{box.label.moveSize}px">{pctOr(box.tile.pct)}</span>
 		{/if}
 	{/if}
 </button>

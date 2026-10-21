@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { isExtended, moveBasis, prevailing, sessionOf, sessionTag } from './session';
+import {
+	closeBasis,
+	closeTag,
+	isExtended,
+	moveBasis,
+	prevailing,
+	sessionDay,
+	sessionOf,
+	sessionTag
+} from './session';
 
 describe('sessionOf', () => {
 	it("reads the batch quote's words", () => {
@@ -65,5 +74,30 @@ describe('sessionTag and moveBasis', () => {
 	it("call a closed market's moves the last session's", () => {
 		expect(sessionTag('closed')).toBe('Market closed');
 		expect(moveBasis('closed')).toBe("the last session's move");
+	});
+});
+
+describe('the map: closeTag, closeBasis and sessionDay', () => {
+	it('names the day of a session from its date alone', () => {
+		expect(sessionDay('2026-10-20')).toBe('Tue Oct 20');
+		expect(sessionDay('2026-10-16')).toBe('Fri Oct 16');
+		expect(sessionDay('not a date')).toBeUndefined();
+	});
+
+	it('adds nothing during the session, when the colours are today', () => {
+		expect(closeTag('regular', undefined)).toBeUndefined();
+		expect(closeBasis('regular', undefined)).toBe("today's move");
+	});
+
+	it('names the completed session outside it, whatever the clock says', () => {
+		for (const session of ['pre', 'post', 'closed'] as const) {
+			expect(closeTag(session, '2026-10-20')).toBe('Tue Oct 20 close');
+			expect(closeBasis(session, '2026-10-20')).toBe("the Tue Oct 20 session's move");
+		}
+	});
+
+	it('still says it is a close when the session could not be dated', () => {
+		expect(closeTag('post', undefined)).toBe('Last close');
+		expect(closeBasis('post', undefined)).toBe("the last session's move");
 	});
 });

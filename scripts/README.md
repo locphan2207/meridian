@@ -8,7 +8,7 @@ the build does not.
 
 | Script | Command | Proves / produces |
 | --- | --- | --- |
-| `api-check.mjs` | `npm run check:api` | The routes and the four upstreams still answer the way the adapters believe they do. |
+| `api-check.mjs` | `npm run check:api` | The routes and the upstreams still answer the way the adapters believe they do — including that five of the map's tiles agree with Nasdaq's own quote page for the session they are coloured by. |
 | `ui-check.mjs` | `npm run check:ui` | The app actually renders, in a real engine, in the states a user hits. |
 | `design-snapshot.mjs` | `npm run design:snapshot` | Captures of every view plus a resolved token dump — what the product currently looks like. |
 
@@ -116,8 +116,9 @@ runtime and prints a one-line install if it is missing.
 
 ## Cost, and where they run
 
-`check:api` spends ~110 real requests across four sources that publish no rate
-limit. That is why it is deliberately **absent from `cloudbuild.yaml`** and runs
+`check:api` spends ~200 real requests across the sources, none of which publishes
+a rate limit — about forty of them are the map: State Street's twelve holdings
+files and Nasdaq's twenty-six batch quotes. That is why it is deliberately **absent from `cloudbuild.yaml`** and runs
 nightly instead: per-build, in parallel, it would be a rate limit you inflict on
 yourself.
 

@@ -18,6 +18,7 @@
  * probed once and cached — see `assetClass()`.
  */
 
+import { isCommonEquity } from '$lib/domain/equity';
 import { isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
 import { cached } from '../cache';
 import { isoDate, money, positive, upstream, UpstreamError } from '../http';
@@ -104,6 +105,30 @@ export interface NasdaqQuote {
 	/** Nasdaq's own words: "Open", "Closed", "Pre Market", "After Hours". */
 	marketStatus: string;
 	assetClass: AssetClass;
+	/**
+	 * The last completed regular session, as Nasdaq's quote page states it
+	 * outside the session — see `closeBlock` for the two forms it takes. Absent during
+	 * the session, when there is no such block.
+	 */
+	lastClose?: SessionClose;
+}
+
+/** A completed regular session's close and move, for one name. */
+export interface SessionClose {
+	/** `YYYY-MM-DD`. */
+	date: string;
+	px: number;
+	change: number;
+	pct: number;
+}
+
+interface InfoPrice {
+	lastSalePrice?: string;
+	netChange?: string;
+	percentageChange?: string;
+	volume?: string;
+	deltaIndicator?: string;
+	lastTradeTimestamp?: string;
 }
 
 interface InfoBody {
@@ -112,14 +137,63 @@ interface InfoBody {
 	exchange?: string;
 	assetClass?: string;
 	marketStatus?: string;
-	primaryData?: {
-		lastSalePrice?: string;
-		netChange?: string;
-		percentageChange?: string;
-		volume?: string;
-		deltaIndicator?: string;
-	};
+	primaryData?: InfoPrice | null;
+	/** Outside the session, the block that says how the last one closed. */
+	secondaryData?: InfoPrice | null;
 	keyStats?: { fiftyTwoWeekHighLow?: Cell };
+}
+
+const MONTH_NUMBER: Record<string, string> = {
+	Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06',
+	Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12'
+};
+
+/**
+ * The first `"Oct 20, 2026"` in a display string, as `"2026-10-20"`. Nasdaq
+ * writes a date this way in "Closed at Oct 20, 2026 4:00 PM ET" and in
+ * "Last price as of Oct 19, 2026". Parsed by hand rather than by `Date.parse`,
+ * which reads it in the server's zone.
+ */
+export function nasdaqDate(text: string | undefined): string | undefined {
+	const m = /\b([A-Z][a-z]{2}) (\d{1,2}), (\d{4})\b/.exec(text ?? '');
+	const month = m && MONTH_NUMBER[m[1]];
+	return m && month ? `${m[3]}-${month}-${m[2].padStart(2, '0')}` : undefined;
+}
+
+/**
+ * The last completed session as a quote page states it, in either of the two
+ * forms Nasdaq uses outside the session:
+ *
+ * - **After hours** the extended print is `primaryData` and the session sits
+ *   under it, `secondaryData`, stamped "Closed at Oct 20, 2026 4:00 PM ET".
+ * - **Once the market is closed** (from 20:00 ET) there is one block,
+ *   `primaryData`, stamped with the bare date "Oct 20, 2026" — and its figures
+ *   can differ from the 4:00 PM block's: BRK.B's close read $540.46 at 17:57
+ *   and $539.82 at 20:59, the official close replacing the last print.
+ *
+ * A bare date is only read as a close when the page says the market is
+ * closed. Before the open the batch quote stamps an untraded name with
+ * *today's* bare date over yesterday's price, and a date read off that would
+ * be a day wrong. During the session neither form appears.
+ */
+export function closeBlock(
+	d: Pick<InfoBody, 'primaryData' | 'secondaryData' | 'marketStatus'>
+): SessionClose | undefined {
+	const closed = sessionOf(d.marketStatus) === 'closed';
+	for (const block of [d.primaryData, d.secondaryData]) {
+		const stamp = block?.lastTradeTimestamp ?? '';
+		const bareDate = /^\s*[A-Z][a-z]{2} \d{1,2}, \d{4}\s*$/.test(stamp);
+		if (!/^\s*closed at/i.test(stamp) && !(closed && bareDate)) continue;
+		const date = nasdaqDate(stamp);
+		const px = positive(block?.lastSalePrice);
+		const unchanged = /^unch$/i.test(block?.netChange?.trim() ?? '');
+		const change = money(block?.netChange) ?? (unchanged ? 0 : undefined);
+		const pct = money(block?.percentageChange) ?? (unchanged ? 0 : undefined);
+		if (date && px !== undefined && change !== undefined && pct !== undefined) {
+			return { date, px, change, pct };
+		}
+	}
+	return undefined;
 }
 
 /** `"202.16 - 344.57"` or `"$344.57/$202.16"` -> `[low, high]`. */
@@ -164,7 +238,8 @@ export async function quote(symbol: string): Promise<NasdaqQuote | null> {
 				week52Low: low,
 				week52High: high,
 				marketStatus: d.marketStatus ?? '',
-				assetClass: klass
+				assetClass: klass,
+				lastClose: closeBlock(d)
 			} satisfies NasdaqQuote;
 		}
 	);
@@ -861,27 +936,44 @@ interface ScreenerBody {
 }
 
 /**
- * Every US listing with a sector and a market cap — one request, ~7,000 rows.
+ * One row of the screener feed as it arrives, before anything is dropped.
  *
- * This is what the market map and the screener are built from, and it is the
- * reason both can show a real tape rather than a fixed list: the constituents,
- * their sectors and their caps all come from the same snapshot.
- *
- * **Its prices are not current, and nothing should draw them.** The feed is an
- * end-of-day batch Nasdaq publishes some hours after the close, and it says
- * so: read at 23:28 ET on Monday 19 October it answered
- * `asof: "Last price as of Oct 16, 2026"` — Friday's close and Friday's move,
- * a full session late. A day-old cap sizes a tile correctly; a day-old move
- * colours it wrongly, and the map shipped doing exactly that. `px`, `pct` and
- * `volume` are therefore replaced from `quotes()` before anything leaves the
- * server — see `priced` in `../tape.ts`.
- *
- * `download=true` is what adds `sector` and `volume`; without it the response
- * is symbol, price, change and cap only.
+ * `close` and `pct` are the close and move of the session the feed was
+ * published for — see `screenerSession()` for which one that is. `sector`,
+ * `industry` and `marketCap` are absent where the feed left them blank, which
+ * it does for Berkshire's sector and Brown-Forman's cap.
  */
-export async function universe(): Promise<UniverseRow[]> {
+export interface ScreenerRow {
+	/** As the feed writes it: `BRK/B`. */
+	symbol: string;
+	name: string;
+	close: number;
+	pct?: number;
+	marketCap?: number;
+	sector?: string;
+	industry?: string;
+	volume?: number;
+}
+
+/**
+ * Every US listing in one request, ~7,000 rows — the feed under the screener,
+ * and the industry labels and company caps on the map.
+ *
+ * **Its prices are a session behind the quote page's, and nothing should draw
+ * them as current.** The feed is an end-of-day batch Nasdaq publishes some
+ * hours after the close, and says so: read at 23:28 ET on Monday 19 October it
+ * answered `asof: "Last price as of Oct 16, 2026"` — Friday's close and move. A
+ * day-old cap sizes a tile correctly; a day-old move colours it wrongly. So
+ * the screener reprices its rows from `quotes()` (see `priced` in
+ * `../tape.ts`), and the map uses `close` only as the far end of a session it
+ * has dated — see `domain/lastSession.ts`.
+ *
+ * `download=true` is what adds `sector`, `industry` and `volume`, and what
+ * drops the `asof` line; `screenerSession()` reads that separately.
+ */
+export async function screenerRows(): Promise<ScreenerRow[]> {
 	return cached(
-		'nasdaq:universe',
+		'nasdaq:screener',
 		{ ttl: UNIVERSE_TTL_MS, staleWhileRevalidate: UNIVERSE_SWR_MS },
 		async () => {
 			const d = await upstream<Envelope<ScreenerBody>>(
@@ -889,34 +981,91 @@ export async function universe(): Promise<UniverseRow[]> {
 				{ source: 'nasdaq/screener', timeoutMs: 30_000 }
 			);
 
-			const rows = d?.data?.rows ?? [];
-			const out: UniverseRow[] = [];
-
-			for (const r of rows) {
+			const out: ScreenerRow[] = [];
+			for (const r of d?.data?.rows ?? []) {
 				const symbol = (r.symbol ?? '').trim().toUpperCase();
-				const px = positive(r.lastsale);
-				const cap = positive(r.marketCap);
-				const sector = (r.sector ?? '').trim();
-
-				// No cap or no sector means it can't be sized or placed on the map.
-				// Test issues and blank-sector shells are what this drops.
-				if (!symbol || px === undefined || cap === undefined || !sector) continue;
+				const close = positive(r.lastsale);
+				if (!symbol || close === undefined) continue;
 
 				out.push({
 					symbol,
 					name: (r.name ?? '').replace(/\s+Common Stock\s*$/i, '').trim(),
-					px,
-					pct: money(r.pctchange) ?? 0,
-					marketCap: cap,
-					sector,
-					industry: (r.industry ?? '').trim(),
+					close,
+					pct: money(r.pctchange),
+					marketCap: positive(r.marketCap),
+					sector: r.sector?.trim() || undefined,
+					industry: r.industry?.trim() || undefined,
 					volume: positive(r.volume)
 				});
 			}
-
-			return out.sort((a, b) => b.marketCap - a.marketCap);
+			return out;
 		}
 	);
+}
+
+/** Which session the screener feed was published for, and one row to check it by. */
+export interface ScreenerSession {
+	/** `YYYY-MM-DD`, from `asof: "Last price as of Oct 19, 2026"`. */
+	date: string;
+	/** The feed's largest row, as this read saw it. */
+	symbol: string;
+	close: number;
+}
+
+interface ScreenerTableBody {
+	asof?: string;
+	table?: { rows?: { symbol?: string; lastsale?: string }[] | null } | null;
+}
+
+/**
+ * The screener feed's `asof` date, read from a one-row page of the same feed.
+ *
+ * `download=true` — the only form that carries sectors and industries — omits
+ * the date, and the form that carries it omits those. Rather than read both
+ * megabytes, this asks for one row of the dated form. That row comes back with
+ * it, and it is what ties the date to the download: if the two reads disagree
+ * on the row's close, they came from different publications and the date
+ * describes neither with certainty (`domain/lastSession.ts` checks).
+ */
+export async function screenerSession(): Promise<ScreenerSession | null> {
+	return cached('nasdaq:screener:asof', { ttl: UNIVERSE_TTL_MS }, async () => {
+		const d = await get<ScreenerTableBody>('/screener/stocks?tableonly=true&limit=1&offset=0', 'screener');
+		const row = d?.table?.rows?.[0];
+		const date = nasdaqDate(d?.asof);
+		const symbol = row?.symbol?.trim().toUpperCase();
+		const close = positive(row?.lastsale);
+		return date && symbol && close !== undefined ? { date, symbol, close } : null;
+	});
+}
+
+/**
+ * The screener's population: every common-equity listing with a sector and a
+ * market cap, largest first.
+ *
+ * "Common equity" is decided from the name — see `domain/equity.ts` for why,
+ * and for the thirty rows of the largest five hundred that were preferreds,
+ * notes and ZONES with a parent company's cap. A row with no sector or no cap
+ * is dropped too, because the screener can neither place nor rank it.
+ */
+export async function universe(): Promise<UniverseRow[]> {
+	return (await screenerRows())
+		.flatMap((r) =>
+			r.sector && r.marketCap !== undefined && isCommonEquity(r.name)
+				? [
+						{
+							symbol: r.symbol,
+							name: r.name,
+							px: r.close,
+							pct: r.pct ?? 0,
+							marketCap: r.marketCap,
+							sector: r.sector,
+							industry: r.industry ?? '',
+							volume: r.volume
+						}
+					]
+				: []
+		)
+		.sort((a, b) => b.marketCap - a.marketCap);
 }
 
 /* ---- Batch quotes ------------------------------------------------------- */
@@ -940,6 +1089,18 @@ export interface BatchQuote {
 	/** Absent outside the session, where Nasdaq's figure mixes two days. */
 	volume?: number;
 	session?: TapeSession;
+	/**
+	 * Outside the session, the close of the last completed regular session:
+	 * the price itself for a name nothing has traded in since, and the price
+	 * less its change for one that has. Absent during the session.
+	 */
+	lastClose?: number;
+	/**
+	 * Outside the session, for a name nothing has traded in since the close
+	 * only: that session's move, as Nasdaq states it. Where something has
+	 * traded since, the row no longer carries it.
+	 */
+	closeMove?: number;
 }
 
 interface WatchlistRow {
@@ -1051,10 +1212,11 @@ export function watchlistAnswer(asked: string[], body: Envelope<WatchlistRow[]> 
  * Joins a `/quote/watchlist` answer back to the symbols that were asked for.
  *
  * Not a lookup on the answer's own `symbol`: the endpoint takes the
- * screener's `BRK/B` and answers `BRK.B`, and a row keyed by the second would
- * never find the screener row it is meant to price. A row with no price or no
- * move is skipped rather than given a zero, which would paint a flat tile for
- * a name we simply did not hear about.
+ * screener's `BRK/B` and answers `BRK.B` — but takes `BF/B` and answers
+ * `BF/B` — so both sides are read with the dot before they are compared.
+ * Keyed as it answered, Brown-Forman was never priced at all. A row with no
+ * price or no move is skipped rather than given a zero, which would paint a
+ * flat tile for a name we simply did not hear about.
  *
  * The one zero it does read is the one Nasdaq states: a name trading exactly at
  * the previous close arrives as `netChange: "UNCH"` with the percentage left
@@ -1080,29 +1242,54 @@ export function watchlistAnswer(asked: string[], body: Envelope<WatchlistRow[]> 
  * close. And volume is dropped outside the session altogether — Nasdaq answered
  * NVDA's 668,175 pre-market shares and AAPL's 34.5 million from Monday in the
  * same reply, and a column mixing two days is worse than an empty one.
+
+ *
+ * The same two kinds say where the last close was, which the market map needs
+ * and the screener does not: `lastClose` is the price for the first kind and
+ * the price less its change for the second. Checked at 17:57 ET on 20 October
+ * against the quote page's own "Closed at" block, ten names of ten: AAPL at
+ * $338.75, −$0.75, closed at $339.50.
  */
 export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuote[] {
-	const spelled = new Map(asked.map((s) => [s.toUpperCase().replace('/', '.'), s]));
+	const key = (s: string) => s.trim().toUpperCase().replace('/', '.');
+	const spelled = new Map(asked.map((s) => [key(s), s]));
 	const out: BatchQuote[] = [];
 
 	for (const r of rows) {
-		const symbol = spelled.get((r.symbol ?? '').trim().toUpperCase());
+		const symbol = spelled.get(key(r.symbol ?? ''));
 		const px = positive(r.lastSalePrice);
 		const session = sessionOf(r.marketStatus);
 		const extended = isExtended(session);
 		const tradedSince = /\d:\d\d\s*[AP]M/i.test(r.lastTradeTimestamp ?? '');
 		const unchanged = /^unch$/i.test(r.netChange?.trim() ?? '');
-		const pct =
-			extended && !tradedSince
-				? 0
-				: (money(r.percentageChange) ?? (unchanged ? 0 : undefined));
+		const change = money(r.netChange) ?? (unchanged ? 0 : undefined);
+		// A move of a few cents on a large price arrives with the percentage
+		// left blank (CPAY, +0.02 at $408.36). The change is stated, so the
+		// percentage is that change over the price it was measured from.
+		const fromChange =
+			change !== undefined && px !== undefined && px - change > 0
+				? (change / (px - change)) * 100
+				: undefined;
+		const stated = money(r.percentageChange) ?? (unchanged ? 0 : fromChange);
+		const pct = extended && !tradedSince ? 0 : stated;
 		if (!symbol || px === undefined || pct === undefined) continue;
+
+		const outside = session !== undefined && session !== 'regular';
+		const lastClose = !outside
+			? undefined
+			: tradedSince
+				? change === undefined
+					? undefined
+					: px - change
+				: px;
 		out.push({
 			symbol,
 			px,
 			pct,
 			volume: extended ? undefined : positive(r.volume),
-			session
+			session,
+			lastClose: lastClose !== undefined && lastClose > 0 ? lastClose : undefined,
+			closeMove: outside && !tradedSince ? stated : undefined
 		});
 	}
 

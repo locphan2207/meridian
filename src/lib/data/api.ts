@@ -143,19 +143,15 @@ export const UNIVERSE_SIZE = 250;
 export const SECTOR_COUNT = 11;
 
 /**
- * How many names the market map draws — the largest by market cap.
+ * How many names the market map is built from: the S&P 500, which is 503 lines
+ * rather than 500 because a few companies are in it with two share classes.
  *
- * A treemap trades count against legibility: below about three hundred the map
- * stops showing the shape of the market, and above about seven hundred the tail
- * is drawn at three pixels a side, which is a rectangle nobody can read or
- * click. Five hundred is where a $9bn name is still a tile you can hit on a
- * desk display, and it is the size of the reference map this one is drawn
- * against.
- *
- * The client draws fewer on a narrow viewport — see `MarketMap.svelte` — so
- * this is the ceiling rather than a fixed count.
+ * Quoted on the map's caption. The count the map *draws* is whatever State
+ * Street's holdings list on the day, and the client draws fewer on a narrow
+ * viewport — see the map page — so this names the index rather than holding
+ * the map to a number.
  */
-export const MAP_NAMES = 500;
+export const MAP_UNIVERSE = 'S&P 500';
 
 /* ---- Bars --------------------------------------------------------------- */
 
@@ -494,57 +490,88 @@ export interface ApiFearGreed {
 }
 
 /**
- * One sector's slice of the map.
+ * One sector's slice of the map: a GICS sector of the S&P 500.
  *
- * `names` is the sector's share of the `MAP_NAMES` largest names on the tape,
- * and `cap` and `pct` are over all of them — not over the tiles a client goes
- * on to draw, which is fewer on a phone. The two answer different questions
- * and the map uses both: the sentence above it asks which sector led, which
- * must not change with the window, while the tiles ask how big Apple is next
- * to Microsoft, which is a fact about the names drawn.
+ * Membership, sector and weight are State Street's — the SPY holdings file and
+ * the Select Sector SPDR that holds each name (`server/sources/ssga.ts`). The
+ * industry is Nasdaq's label for the company, nested under the GICS sector it
+ * does not belong to a scheme with; and `marketCap` is Nasdaq's whole-company
+ * figure, which counts Alphabet's two share classes once each at full size and
+ * is therefore not what the tiles are sized by.
  *
- * Every `pct` here is from the current session. The figures used to be over
- * every listing, and the listing feed's moves turned out to be a session late;
- * see `universe()` in `server/sources/nasdaq.ts`.
+ * **`cap` is index weight, in percent of SPY**, not dollars. It is the tile's
+ * area, and per share class, so GOOGL and GOOG are each their own line rather
+ * than two copies of the company. The field keeps its name because the map's
+ * geometry is written against it.
+ *
+ * **`pct` is the last regular session's move, at every hour** — today's during
+ * the session, and the most recent completed session's before the open, after
+ * the close and overnight, which is what the reference map shows. It is absent
+ * for a name whose move could not be established; see
+ * `domain/lastSession.ts`. A sector's `pct` is weighted over the names that
+ * have one, and over all of them rather than the tiles a viewport draws.
  */
 export interface ApiSectorHeat {
+	/** A GICS sector name: "Information Technology", "Financials"… */
 	name: string;
-	/** Total market cap of the constituents, in whole currency units. */
+	/** The sector's share of the index, in percent. */
 	cap: number;
-	/** Cap-weighted average move, in percent. */
-	pct: number;
+	/** Weighted move; absent when no member has one. */
+	pct?: number;
 	names: {
+		/** As State Street spells it: `BRK.B`. */
 		symbol: string;
 		name: string;
-		/** The upstream's industry, one level under the sector. Never absent —
-		 * a row the feed left blank is not carried. */
+		/** Nasdaq's industry for the company. Blank where Nasdaq has none —
+		 * the map files those under the sector's own name. */
 		industry: string;
+		/** Weight in the index, in percent. The tile's area. */
 		cap: number;
-		pct: number;
+		pct?: number;
+		/** The whole company's market cap, in whole currency units. */
+		marketCap?: number;
 	}[];
 }
 
 /**
  * The market-wide read: the map, the breadth count, the session and the index.
  *
- * The map's sectors and the breadth count are two reductions of one priced
- * snapshot, so they cannot disagree. Breadth is counted over the `MAP_NAMES`
- * largest names rather than the drawn tiles — counting tiles would make "how
- * many names are green" a fact about the layout instead of the market.
+ * The map's sectors, the breadth count and the rail's movers are reductions of
+ * one set of rows — the S&P 500's last-session moves — so they cannot disagree.
+ * Breadth is counted over the whole index rather than the drawn tiles —
+ * counting tiles would make "how many names are green" a fact about the layout
+ * instead of the market.
  */
 export interface ApiOverview {
 	fearGreed?: ApiFearGreed;
 	/** The upstream's own word for the session: "Open", "Closed", "Pre Market". */
 	status: string;
 	/**
-	 * The session the sectors' moves were measured in — most of their rows'.
-	 * Read from the quotes that priced them rather than from `status`, which is
-	 * SPY's. Absent when Nasdaq used a word `domain/session.ts` does not know.
+	 * The session the tape is in — most of the map's quotes'. Read from the
+	 * quotes rather than from `status`, which is SPY's. Absent when Nasdaq used a
+	 * word `domain/session.ts` does not know.
 	 */
 	session?: TapeSession;
+	/**
+	 * Outside the regular session, the `YYYY-MM-DD` of the completed session
+	 * the map's moves describe. Absent during the session, when they are
+	 * today's, and absent if Nasdaq's quote page did not date it.
+	 */
+	lastSession?: string;
+	/** `YYYY-MM-DD` State Street's holdings — the membership — are as of. */
+	membersAsOf?: string;
+	/** Members drawn with no move because none could be established. */
+	unpriced: number;
 	advancing: number;
 	declining: number;
 	sectors: ApiSectorHeat[];
+	/**
+	 * Why the map has nothing to draw, in the failing upstream's words — State
+	 * Street's, usually. Carried here rather than as the response's status
+	 * because the session status and fear & greed in the same answer are
+	 * fine, and the shell reads those.
+	 */
+	mapError?: ApiError;
 	at: number;
 }
 

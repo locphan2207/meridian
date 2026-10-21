@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { UpstreamError } from '../http';
-import { fromEasternWall, parseWatchlist, watchlistAnswer } from './nasdaq';
+import { closeBlock, fromEasternWall, nasdaqDate, parseWatchlist, watchlistAnswer } from './nasdaq';
 
 /**
  * Nasdaq's intraday chart writes Eastern wall-clock time as if it were UTC: the
@@ -174,5 +174,135 @@ describe('watchlistAnswer', () => {
 
 	it('asks nothing of an empty batch', () => {
 		expect(watchlistAnswer([], { data: null })).toEqual([]);
+	});
+});
+
+/**
+ * What the batch quote says about the last close, outside the session. Rows
+ * from live answers on 20 October 2026; each `lastClose` was checked against
+ * the quote page's own close for the same name.
+ */
+describe('parseWatchlist and the last close', () => {
+	it('reads the close under an after-hours print as the price less its change', () => {
+		const [q] = parseWatchlist(['AAPL'], [
+			{
+				symbol: 'AAPL',
+				lastSalePrice: '$338.75',
+				netChange: '-0.75',
+				percentageChange: '-0.22%',
+				marketStatus: 'After Hours',
+				lastTradeTimestamp: 'Oct 20, 2026 5:57 PM ET'
+			}
+		]);
+		expect(q.lastClose).toBeCloseTo(339.5, 6);
+		expect(q.closeMove).toBeUndefined();
+	});
+
+	it("reads a closed market's row as the close itself, and its move as the session's", () => {
+		// 20:59 ET: every row is stamped with the bare date, at the official close.
+		const [q] = parseWatchlist(['BRK/B'], [
+			{
+				symbol: 'BRK.B',
+				lastSalePrice: '$539.82',
+				netChange: '+7.59',
+				percentageChange: '+1.43%',
+				marketStatus: 'Market Closed',
+				lastTradeTimestamp: 'Oct 20, 2026'
+			}
+		]);
+		expect(q).toMatchObject({ symbol: 'BRK/B', lastClose: 539.82, closeMove: 1.43, session: 'closed' });
+	});
+
+	it('states no last close during the session', () => {
+		const [q] = parseWatchlist(['GEV'], [
+			{
+				symbol: 'GEV',
+				lastSalePrice: '$894.92',
+				netChange: '-13.52',
+				percentageChange: '-1.49%',
+				marketStatus: 'Market Open',
+				lastTradeTimestamp: 'Oct 20, 2026 10:31 AM ET'
+			}
+		]);
+		expect(q.lastClose).toBeUndefined();
+		expect(q.closeMove).toBeUndefined();
+	});
+
+	it('finds a share class Nasdaq answers in the spelling it was asked with', () => {
+		// `BRK/B` comes back `BRK.B`, but `BF/B` comes back `BF/B`.
+		const row = { symbol: 'BF/B', lastSalePrice: '$28.10', netChange: '-0.12', percentageChange: '-0.43%' };
+		expect(parseWatchlist(['BF/B'], [row])[0].symbol).toBe('BF/B');
+	});
+
+	it('takes the percentage from the change when Nasdaq leaves it blank', () => {
+		const row = {
+			symbol: 'CPAY',
+			lastSalePrice: '$408.36',
+			netChange: '+0.02',
+			percentageChange: '',
+			marketStatus: 'After Hours',
+			lastTradeTimestamp: 'Oct 20, 2026 5:56 PM ET'
+		};
+		const [q] = parseWatchlist(['CPAY'], [row]);
+		expect(q.pct).toBeCloseTo((0.02 / 408.34) * 100, 8);
+		expect(q.lastClose).toBeCloseTo(408.34, 6);
+	});
+});
+
+describe('nasdaqDate', () => {
+	it('reads the two ways Nasdaq dates a session', () => {
+		expect(nasdaqDate('Closed at Oct 20, 2026 4:00 PM ET')).toBe('2026-10-20');
+		expect(nasdaqDate('Last price as of Oct 9, 2026')).toBe('2026-10-09');
+	});
+
+	it('answers nothing for a string with no date in it', () => {
+		expect(nasdaqDate('N/A')).toBeUndefined();
+		expect(nasdaqDate(undefined)).toBeUndefined();
+	});
+});
+
+/** NVDA's quote page on 20 October 2026, in the three states observed. */
+describe('closeBlock', () => {
+	const afterHours = {
+		marketStatus: 'After-Hours',
+		primaryData: {
+			lastSalePrice: '$221.45',
+			netChange: '+4.98',
+			percentageChange: '+2.30%',
+			lastTradeTimestamp: 'Oct 20, 2026 5:51 PM ET'
+		},
+		secondaryData: {
+			lastSalePrice: '$216.47',
+			netChange: '-0.62',
+			percentageChange: '-0.29%',
+			lastTradeTimestamp: 'Closed at Oct 20, 2026 4:00 PM ET'
+		}
+	};
+
+	it('reads the "Closed at" block under an after-hours print', () => {
+		expect(closeBlock(afterHours)).toEqual({ date: '2026-10-20', px: 216.47, change: -0.62, pct: -0.29 });
+	});
+
+	it("reads a closed market's single block, stamped with the bare date", () => {
+		const closed = {
+			marketStatus: 'Closed',
+			primaryData: {
+				lastSalePrice: '$216.47',
+				netChange: '-0.62',
+				percentageChange: '-0.29%',
+				lastTradeTimestamp: 'Oct 20, 2026'
+			},
+			secondaryData: null
+		};
+		expect(closeBlock(closed)).toEqual({ date: '2026-10-20', px: 216.47, change: -0.62, pct: -0.29 });
+	});
+
+	it('does not read a bare date as a close unless the market says it is closed', () => {
+		const early = { ...afterHours, marketStatus: 'Pre-Market', secondaryData: null };
+		expect(closeBlock({ ...early, primaryData: { ...early.primaryData, lastTradeTimestamp: 'Oct 21, 2026' } })).toBeUndefined();
+	});
+
+	it('answers nothing during the session', () => {
+		expect(closeBlock({ marketStatus: 'Open', primaryData: afterHours.primaryData, secondaryData: null })).toBeUndefined();
 	});
 });

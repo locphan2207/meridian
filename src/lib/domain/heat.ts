@@ -65,30 +65,43 @@ export interface HeatTile {
 	sym: string;
 	name: string;
 	industry: string;
+	/** Index weight, in percent — the tile's area. See `ApiSectorHeat`. */
 	cap: number;
-	pct: number;
+	/** The last regular session's move; absent where it is not known. */
+	pct?: number;
+	/** The whole company's market cap, in whole currency units. */
+	marketCap?: number;
 }
 
 export interface HeatIndustry {
 	name: string;
 	/** Total cap of the tiles drawn under it — the treemap weight. */
 	cap: number;
-	/** Cap-weighted move of those tiles. */
-	pct: number;
+	/** Weighted move of those tiles that have one. */
+	pct?: number;
 	tiles: HeatTile[];
 }
 
 export interface HeatSector {
 	name: string;
 	cap: number;
-	pct: number;
+	pct?: number;
 	industries: HeatIndustry[];
 	/** How many tiles the sector holds, across its industries. */
 	count: number;
 }
 
-const capWeighted = (rows: { cap: number; pct: number }[], cap: number): number =>
-	cap ? rows.reduce((sum, r) => sum + r.cap * r.pct, 0) / cap : 0;
+/** Weighted over the rows that have a move; absent if none has. */
+function capWeighted(rows: { cap: number; pct?: number }[]): number | undefined {
+	let weight = 0;
+	let sum = 0;
+	for (const r of rows) {
+		if (r.pct === undefined) continue;
+		weight += r.cap;
+		sum += r.cap * r.pct;
+	}
+	return weight ? sum / weight : undefined;
+}
 
 /**
  * The map's tree, from the live tape: sector → industry → ticker.
@@ -122,7 +135,8 @@ export function heatGroups(overview: ApiOverview | undefined, limit = Infinity):
 					name: row.name,
 					industry: row.industry || sector.name,
 					cap: row.cap,
-					pct: row.pct
+					pct: row.pct,
+					marketCap: row.marketCap
 				}
 			}))
 		)
@@ -144,7 +158,7 @@ export function heatGroups(overview: ApiOverview | undefined, limit = Infinity):
 			const industries = [...grouped.entries()]
 				.map(([industry, tiles]) => {
 					const cap = tiles.reduce((sum, t) => sum + t.cap, 0);
-					return { name: industry, cap, pct: capWeighted(tiles, cap), tiles };
+					return { name: industry, cap, pct: capWeighted(tiles), tiles };
 				})
 				.sort((a, b) => b.cap - a.cap);
 
@@ -153,7 +167,7 @@ export function heatGroups(overview: ApiOverview | undefined, limit = Infinity):
 			return {
 				name,
 				cap,
-				pct: capWeighted(industries, cap),
+				pct: capWeighted(industries),
 				industries,
 				count: industries.reduce((sum, i) => sum + i.tiles.length, 0)
 			};
@@ -241,8 +255,9 @@ const MIN_TWO_LINE = 9;
 /** Nothing is set larger than this, however much room a $4tn name is given. */
 const MAX_TICKER = 30;
 
-/** How wide the move renders, in characters: "+1.45%", "−13.03%", "+104.00%". */
-const moveChars = (pct: number): number => {
+/** How wide the move renders, in characters: "+1.45%", "−13.03%", "+104.00%", "—". */
+const moveChars = (pct: number | undefined): number => {
+	if (pct === undefined) return 1;
 	const size = Math.abs(pct);
 	return size >= 100 ? 8 : size >= 10 ? 7 : 6;
 };
@@ -265,7 +280,7 @@ const moveChars = (pct: number): number => {
  * half-read move is the one thing on this map that would be worse than no move,
  * because "−1" and "−13" are both plausible days.
  */
-export function tileLabel(rect: Rect, tile: { sym: string; pct: number }): TileLabel | undefined {
+export function tileLabel(rect: Rect, tile: { sym: string; pct?: number }): TileLabel | undefined {
 	const usableW = rect.w - TILE_BORDER;
 	const usableH = rect.h - TILE_BORDER;
 
@@ -329,19 +344,28 @@ export function mapLayout(sectors: HeatSector[], frame: Rect): SectorBox[] {
 /**
  * The headline sentence above the map.
  *
- * Breadth is read off **the tape** rather than the drawn tiles. The old version
+ * Breadth is read off **the index** rather than the drawn tiles. The old version
  * counted tiles, which made "how many names are green" a fact about the map's
  * own layout — change how many tiles a column draws and the sentence changed
- * with it. `advancing`/`declining` come from the same snapshot the tiles do,
- * over every name the server priced, which a phone draws fewer of.
+ * with it. `advancing`/`declining` come from the same rows the tiles do, over
+ * every member of the index, which a phone draws fewer of.
+ *
+ * Names whose move could not be established are neither green nor red, so
+ * they are not in the count; when they are most of the index the sentence says
+ * that instead, because a breadth reading over a minority is not one.
  */
 export function mapSentence(overview: ApiOverview | undefined): string {
 	if (!overview) return 'Reading the tape…';
 
-	const sectors = overview.sectors;
-	if (!sectors.length) return 'No sector data on the tape right now.';
+	const members = overview.sectors.reduce((sum, s) => sum + s.names.length, 0);
+	if (!members) return 'No sector data on the tape right now.';
+	if (overview.unpriced > members / 2) {
+		return `The last session's move could not be established for ${overview.unpriced.toLocaleString('en-US')} of ${members.toLocaleString('en-US')} names, so most of the map is uncoloured.`;
+	}
 
-	const ranked = [...sectors].sort((a, b) => b.pct - a.pct);
+	const ranked = overview.sectors
+		.filter((s): s is typeof s & { pct: number } => s.pct !== undefined)
+		.sort((a, b) => b.pct - a.pct);
 	const leader = ranked[0];
 	const laggard = ranked[ranked.length - 1];
 
