@@ -92,6 +92,8 @@ export interface SymbolSocial {
 	gaps: number;
 	origin: SocialOrigin;
 	durable: boolean;
+	/** The series was withheld by plan — see `withholdHistory`. */
+	withheld?: string;
 }
 
 /* ---- Collecting --------------------------------------------------------- */

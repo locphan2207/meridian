@@ -1,5 +1,6 @@
 import type { ApiSymbolSocial } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
+import type { Failure } from '$lib/domain/failure';
 import { Resource } from './resource.svelte';
 
 /**
@@ -39,9 +40,18 @@ class SocialState {
 		return chatter.settled(symbol.toUpperCase());
 	}
 
-	load(symbol: string): void {
+	/**
+	 * Why the reading did not answer. A failed read settles with nothing, and
+	 * nothing must not be drawn as "not being discussed" — that sentence is a
+	 * claim about the name, and an ApeWisdom outage makes no claim at all.
+	 */
+	failure(symbol: string): Failure | undefined {
+		return chatter.failure(symbol.toUpperCase());
+	}
+
+	load(symbol: string, force = false): void {
 		if (!symbol) return;
-		chatter.load(symbol.toUpperCase());
+		chatter.load(symbol.toUpperCase(), force);
 	}
 }
 

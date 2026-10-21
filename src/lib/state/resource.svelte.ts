@@ -9,7 +9,7 @@
  * more chances to forget the in-flight set, which is the part whose absence
  * fails quietly — as extra load on an upstream nobody is watching.
  *
- * ## The two rules it exists to enforce
+ * ## The rules it exists to enforce
  *
  * **Reading is pure.** `get()` never starts a request. A `$derived` that reads
  * a store must be free of side effects, or Svelte re-runs it during a flush and
@@ -21,9 +21,19 @@
  * a moment, the other means stop asking. The UI draws a skeleton for the first
  * and an em dash for the second, and getting that backwards tells a reader to
  * wait for something that is never coming.
+ *
+ * **"None" and "failed" are different answers too.** A failure settles the key
+ * — a skeleton must end — but it also records `failure(key)`, with the status
+ * the route answered. Without it a settled-and-empty key was the only shape an
+ * outage could leave, so a `502` and a `402` both rendered as the absence
+ * sentence a `404` earns. `domain/failure.ts` decides which one a panel draws.
+ * The failure is per key: a store-wide `error` let one symbol's outage paint the
+ * next symbol's panel, and let the next symbol's success erase it.
  */
 
 import { untrack as peek } from 'svelte';
+import { NotOk } from '$lib/data/meridian';
+import type { Failure } from '$lib/domain/failure';
 
 interface Entry<T> {
 	value?: T;
@@ -31,6 +41,8 @@ interface Entry<T> {
 	at: number;
 	/** True once a request has settled, whatever it returned. */
 	settled: boolean;
+	/** Why the last attempt did not answer. Cleared by the next one that does. */
+	failure?: Failure;
 }
 
 export interface ResourceOptions {
@@ -82,9 +94,14 @@ export class Resource<T> {
 		return this.#entries[key]?.value;
 	}
 
-	/** True while the first (or a refreshing) request for this key is out. */
+	/**
+	 * True while the first request for this key is out — or a retry of one that
+	 * failed, so "Try again" visibly does something rather than leaving the
+	 * error panel up until the answer lands.
+	 */
 	pending(key: string): boolean {
-		return this.#inFlight[key] === true && !this.#entries[key]?.settled;
+		const entry = this.#entries[key];
+		return this.#inFlight[key] === true && (!entry?.settled || entry.failure !== undefined);
 	}
 
 	/** True once a request for this key has settled, whatever it returned. */
@@ -92,13 +109,23 @@ export class Resource<T> {
 		return this.#entries[key]?.settled ?? false;
 	}
 
+	/** Why the last request for this key failed, or `undefined` if it did not. */
+	failure(key: string): Failure | undefined {
+		return this.#entries[key]?.failure;
+	}
+
 	/**
 	 * Fetches if the answer in hand is missing or past its TTL.
 	 *
 	 * Idempotent and cheap to call repeatedly — that is the whole contract, and
 	 * what lets a component call it from an effect that reruns on every render.
+	 *
+	 * `force` is for an error panel's "Try again", and skips the TTL alone: a
+	 * failure stamps the entry like any settled answer, so without it the retry
+	 * would be swallowed as a question already answered. A request already out
+	 * still blocks, forced or not — two would race to write the same key.
 	 */
-	load(key: string): void {
+	load(key: string, force = false): void {
 		if (!key) return;
 
 		// Every read here decides what this method does next; none of it is
@@ -108,7 +135,7 @@ export class Resource<T> {
 			const entry = this.#entries[key];
 			const fresh = entry?.settled && Date.now() - entry.at < this.options.ttl;
 			const cacheable = this.options.cacheEmpty !== false || entry?.value !== undefined;
-			return (fresh && cacheable) || this.#inFlight[key] === true;
+			return (!force && fresh && cacheable) || this.#inFlight[key] === true;
 		});
 		if (blocked) return;
 
@@ -145,12 +172,14 @@ export class Resource<T> {
 			// superseding request would be considered redundant.
 			if (isAbort(e)) return;
 
+			const message = e instanceof Error ? e.message : String(e);
 			this.#entries[key] = {
 				value: this.#entries[key]?.value,
 				at: Date.now(),
-				settled: true
+				settled: true,
+				failure: e instanceof NotOk ? { message, status: e.status } : { message }
 			};
-			this.error = e instanceof Error ? e.message : String(e);
+			this.error = message;
 		} finally {
 			delete this.#inFlight[key];
 			this.#controllers.delete(key);

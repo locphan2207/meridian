@@ -807,7 +807,14 @@ export interface ApiMarketSocial {
 	durable: boolean;
 }
 
-/** `GET /api/social/AAPL` — one name now, and its accumulated history. */
+/**
+ * `GET /api/social/AAPL` — one name now, and its accumulated history.
+ *
+ * The history is Meridian Pro; the current hour is not. A caller without it
+ * gets the same 200 with `series` empty, `gaps` 0 and `withheld` set, never a
+ * `402` for the whole reading — `/api/social` already publishes this hour's
+ * mentions for every name, so refusing them here would gate nothing.
+ */
 export interface ApiSymbolSocial {
 	symbol: string;
 	at: number;
@@ -824,7 +831,10 @@ export interface ApiSymbolSocial {
 	comments?: number;
 	/** 1-based position in the full snapshot. */
 	rank?: number;
-	/** Hourly, oldest first. Empty when none has been collected — see `durable`. */
+	/**
+	 * Hourly, oldest first. Empty when none has been collected — see `durable` —
+	 * or when it was withheld — see `withheld`.
+	 */
 	series: ApiSocialPoint[];
 	/** Latest hour against the mean of the prior ones, percent. */
 	delta?: number;
@@ -840,6 +850,13 @@ export interface ApiSymbolSocial {
 	gaps: number;
 	origin: ApiSocialOrigin;
 	durable: boolean;
+	/**
+	 * Present only when the caller's plan does not carry chatter history, and
+	 * then it is the refusal's sentence (`denialFor('chatter-history')`), which
+	 * the panel prints verbatim in place of the history. Absent means the series
+	 * is everything collected — including, legitimately, nothing.
+	 */
+	withheld?: string;
 }
 
 /* ---- Ownership ----------------------------------------------------------- */

@@ -155,4 +155,18 @@ describe('reddit chatter — the history note', () => {
 	it('singularises one missing hour', () => {
 		expect(shape(chatter({ series: series(5), gaps: 1 })).note).toMatch(/^1 hour in/);
 	});
+
+	it('says a withheld history is withheld, in the server\'s words, not that none was collected', () => {
+		const sentence = 'Chatter history is part of Meridian Pro';
+		const reddit = shape(chatter({ durable: true, mentions: 178, rank: 3, withheld: sentence }));
+		expect(reddit.note).toBe(sentence);
+		expect(reddit.mentions).toBe(178);
+		expect(reddit.rank).toBe(3);
+	});
+
+	it('lets "keeps no history" win over a withheld one — there is nothing to sell', () => {
+		expect(
+			shape(chatter({ durable: false, withheld: 'Chatter history is part of Meridian Pro' })).note
+		).toMatch(/keeps no chatter history/);
+	});
 });

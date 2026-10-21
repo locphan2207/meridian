@@ -1,5 +1,6 @@
 import type { ApiOwnership } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
+import type { Failure } from '$lib/domain/failure';
 import { Resource } from './resource.svelte';
 
 /**
@@ -45,13 +46,18 @@ class OwnershipState {
 		return records.settled(symbol.toUpperCase());
 	}
 
-	get error(): string | null {
-		return records.error;
+	/**
+	 * Why this symbol's read failed. Per symbol rather than the resource's
+	 * last error, which belonged to whichever symbol failed most recently.
+	 */
+	failure(symbol: string): Failure | undefined {
+		return records.failure(symbol.toUpperCase());
 	}
 
-	load(symbol: string): void {
+	/** `force` is the error panel's retry; see `Resource.load`. */
+	load(symbol: string, force = false): void {
 		if (!symbol) return;
-		records.load(symbol.toUpperCase());
+		records.load(symbol.toUpperCase(), force);
 	}
 }
 
