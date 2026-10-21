@@ -176,9 +176,9 @@ export function appendPoint(
 /**
  * The latest bucket against the mean of the ones before it, as a percentage.
  *
- * The same statistic `stocktwits.ts` reports for its own buzz series, computed
- * the same way for the same reason — so a panel showing both is not showing two
- * differently-defined numbers under one word. `undefined` with fewer than two
+ * The same statistic `hourlyBuzz` (`domain/buzz.ts`) reports for the Stocktwits
+ * buzz series, computed the same way for the same reason — so a panel showing
+ * both is not showing two differently-defined numbers under one word. `undefined` with fewer than two
  * points or a zero baseline, where there is no trend to state rather than a
  * trend of zero.
  */
