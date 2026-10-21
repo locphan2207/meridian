@@ -54,6 +54,8 @@
 	const pending = $derived(!symbol || (earningsHistory.pending(symbol) && !history));
 	const empty = $derived(earningsHistory.settled(symbol) && summary.quarters === 0);
 	const failed = $derived(!history && !!earningsHistory.error);
+	/** Reported quarters the calendar search could not place — see `ApiEarningsHistory`. */
+	const missing = $derived(history?.missing ?? []);
 
 	/** Days to the next report. Absent once it is past, or with none scheduled. */
 	const away = $derived(next?.date ? daysUntil(next.date) : undefined);
@@ -261,7 +263,9 @@
 				<p class="note">
 					Moves are closing prices around the print, measured from the last close before it. A gap
 					is that close to the next open. Past reports carry no published session, so the windows
-					are aligned to this company's usual one.
+					are aligned to this company's usual one.{history?.origin === 'calendar'
+						? " Report days are read off Nasdaq's earnings calendar, because its surprise table is not answering."
+						: ''}
 				</p>
 			</div>
 		{/if}
@@ -303,6 +307,16 @@
 				>
 			</div>
 		</div>
+
+		{#if missing.length}
+			<!-- A history the calendar could not complete is partial, and says
+			     which quarters it lacks: three prints with a gap is not a company
+			     with three quarters on file. -->
+			<p class="note gaps">
+				Not found on Nasdaq's earnings calendar: {missing.join(', ')}. The history below is
+				incomplete.
+			</p>
+		{/if}
 
 		{#if pending}
 			<div class="loading">
@@ -626,6 +640,11 @@
 		color: var(--ink-caption-dim);
 		line-height: 1.45;
 		text-wrap: pretty;
+	}
+
+	.gaps {
+		flex: none;
+		padding: 0 16px 6px;
 	}
 
 	/* ---- Controls -------------------------------------------------------- */

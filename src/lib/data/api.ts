@@ -388,6 +388,19 @@ export interface ApiEarningsHistory {
 	prints: ApiEarningsPrint[];
 	/** How many quarters came back. The panel labels itself from this. */
 	quarters: number;
+	/**
+	 * Which read the report dates came from: Nasdaq's surprise table, or — while
+	 * that table is silent — its day-by-day earnings calendar, searched for each
+	 * quarter. Both carry Zacks's figures; the table wins when it answers.
+	 */
+	origin: 'surprise' | 'calendar';
+	/**
+	 * Quarters the income statement shows as reported that the calendar search
+	 * could not place, worded like `period`. Absent when the history is whole.
+	 * Present, the history is partial and the panel says so — three prints with
+	 * one missing is not a company with three quarters on file.
+	 */
+	missing?: string[];
 	at: number;
 }
 

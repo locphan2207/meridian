@@ -192,16 +192,33 @@ try {
 	const prints = wmtEarnings.prints;
 	check(
 		'a company that has reported never reads as having none',
-		prints.length > 0 || (wmtFault?.status === 502 && wmtFault?.source === 'nasdaq/surprise'),
+		prints.length > 0 ||
+			(wmtFault?.status >= 500 && ['nasdaq/surprise', 'nasdaq/calendar'].includes(wmtFault?.source)),
 		wmtFault ? `${wmtFault.source} ${wmtFault.status}: ${wmtFault.message}` : wmtEarnings.quarters
 	);
 	// The upstream question itself, and it is meant to fail while the table is
-	// silent: a green suite over an Earnings tab that errors for every stock
-	// would be the check that cannot fail.
+	// silent: a green suite over a table that answers nothing would be the check
+	// that cannot fail. Asked of `origin`, because the history itself now has
+	// another way to its quarters.
 	check(
 		'the surprise table answers for WMT',
-		prints.length > 0,
-		wmtFault ? `${wmtFault.source}: ${wmtFault.message}` : wmtEarnings.quarters
+		prints.length > 0 && wmtEarnings.origin === 'surprise',
+		wmtFault ? `${wmtFault.source}: ${wmtFault.message}` : wmtEarnings.origin
+	);
+	// The product question: whichever read answered, Walmart's tab has its year
+	// back. On a day the table is silent this is the calendar search, and it is
+	// the check that failed on the code before it — a scoped 502 for every stock.
+	check(
+		"WMT's history has its four quarters, by the table or the calendar",
+		prints.length === 4 && !wmtEarnings.missing,
+		wmtFault
+			? `${wmtFault.source}: ${wmtFault.message}`
+			: { origin: wmtEarnings.origin, quarters: wmtEarnings.quarters, missing: wmtEarnings.missing }
+	);
+	check(
+		'origin names the read the dates came from',
+		wmtFault || ['surprise', 'calendar'].includes(wmtEarnings.origin),
+		wmtEarnings.origin
 	);
 	check('quarters counts what came back', wmtEarnings.quarters === prints.length, wmtEarnings);
 
