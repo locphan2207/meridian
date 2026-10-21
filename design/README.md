@@ -127,6 +127,18 @@ the whole thesis. A view that shows figures without saying what they mean is a
 dashboard, and there are enough of those; if a new surface can't say something,
 question whether it belongs here.
 
+The opinion is about the **signals, not the price**. "AAPL is slipping" on a day
+AAPL was up read as a claim about the tape, and the stance is nothing of the
+kind — it is the net of the checks. So the sentence speaks the meter's
+vocabulary ("AAPL's signals tilt bearish — MACD and retail sentiment are
+bearish, trend is bullish"), and the meter beside it is drawn to be read against
+it: every bar is named, every check the sentence names is a named bar, and the
+tally counts what the bars show. The meter is also the way in — it opens the
+Signals tab, where each check says what it found — because a verdict a newcomer
+cannot trace back to its evidence is an assertion, not a read. It carries no
+percentage: a conviction score that could not say which way, over a basis the
+reader could not see, was the one figure on the band that explained nothing.
+
 ---
 
 ## The rules a new screen inherits
@@ -185,8 +197,8 @@ up/down for anything that isn't a price move — the moment green means both
 
 One deliberate extension, confirmed by the owner in October 2026: green and red
 also mark a reading that is itself a call on the price's direction. That covers
-the signal board's bullish and bearish pills, the Stocktwits bull/bear split,
-the analysts' buy/hold/sell bar, an earnings beat or miss, and fear & greed.
+the signal board's bullish and bearish pills, the read band's bars and tally,
+the Stocktwits bull/bear split, the analysts' buy/hold/sell bar, an earnings beat or miss, and fear & greed.
 Green there still means "points to the price going up", never "good" in some
 other sense. A falling yield, a louder mention count and an insider sale stay
 untoned (rule 5). A figure the board already gives a verdict on is not toned a
@@ -546,6 +558,13 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-21 — The read band.** The meter's bars are named, the conviction
+  percentage gave way to a tally in words with "no data" counted apart from
+  neutral and drawn as an outline rather than a grey fill, and the block opens
+  the Signals tab. The sentence's stance describes the signals in the meter's
+  words instead of the price, naming checks from the same table the bars are
+  labelled from. The chart came down from the TradingView embed's height to
+  suit one line of closes.
 - **2026-10-20 — Phone watchlist.** The watchlist left the bottom bar for the
   toggle before the logo, the same control it is from 1024 to 1279.
 - **2026-10-20 — Navigation.** The watchlist moved to the bottom bar's first
