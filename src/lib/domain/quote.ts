@@ -1,4 +1,4 @@
-import type { ApiExtended } from '$lib/data/api';
+import type { ApiEarningsDate, ApiExtended } from '$lib/data/api';
 import { peg, type SymbolView } from '$lib/data/view';
 import type { CompanyRecord } from '$lib/state/company.svelte';
 import { nextEarnings } from '$lib/state/company.svelte';
@@ -114,9 +114,17 @@ export function quoteView(view: SymbolView | undefined): QuoteView {
 			{ k: 'Vol', v: shares(view?.volume), from: 'snapshot' },
 			{ k: 'Mkt cap', v: cap(c?.marketCap), from: 'company' },
 			{ k: '52w', v: rangeLabel(c?.week52Low, c?.week52High), from: 'company' },
-			{ k: 'Earnings', v: c?.earnings ? monthDay(c.earnings.date) : NONE, from: 'company' }
+			{ k: 'Earnings', v: nextDate(c?.earnings), from: 'company' }
 		]
 	};
+}
+
+const ESTIMATED = 'Projected by Zacks from past report dates; not announced by the company';
+
+/** The next report's date, marked when it is a projection rather than an announcement. */
+function nextDate(earnings: ApiEarningsDate | undefined): string {
+	if (!earnings) return NONE;
+	return earnings.estimated ? `${monthDay(earnings.date)} est.` : monthDay(earnings.date);
 }
 
 function afterHoursOf(extended: ApiExtended | undefined): AfterHours | undefined {
@@ -176,8 +184,8 @@ export function statistics(view: SymbolView | undefined, record?: CompanyRecord)
 		},
 		{
 			k: 'Next earnings',
-			v: earnings ? monthDay(earnings.date) : NONE,
-			note: earnings?.period
+			v: nextDate(earnings),
+			note: earnings?.estimated ? ESTIMATED : earnings?.period
 		}
 	];
 }

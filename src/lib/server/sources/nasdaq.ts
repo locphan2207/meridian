@@ -1445,45 +1445,103 @@ export async function news(symbol?: string, limit = 40): Promise<NewsArticle[]> 
 	});
 }
 
-/* ---- Earnings calendar -------------------------------------------------- */
+/* ---- Next earnings date ------------------------------------------------ */
 
-interface CalendarBody {
-	rows?: { symbol?: string; time?: string; epsForecast?: string; fiscalQuarterEnding?: string }[];
+interface EarningsDateBody {
+	reportText?: string | null;
+	announcement?: string | null;
 }
 
-export interface CalendarEntry {
-	symbol: string;
+/** The next scheduled report, as Zacks words it through Nasdaq. */
+export interface NextEarnings {
+	/** `YYYY-MM-DD`. */
 	date: string;
-	/** `bmo` before open, `amc` after close, or empty. */
+	/** `bmo` before open, `amc` after close, or empty when none is given. */
 	hour: string;
 	epsEstimate?: number;
+	/** The fiscal quarter being reported, e.g. `Sep 2026`. */
 	period?: string;
+	/** Projected by Zacks from past report dates; absent when the date is confirmed. */
+	estimated?: true;
+}
+
+/** The status a silent or unreadable answer fails with: the feed's fault, not the company's. */
+const UNREADABLE_DATE = 502;
+
+/**
+ * One symbol's next report, or `null` when it has none announced.
+ *
+ * `/analyst/{sym}/earnings-date` is the page Nasdaq publishes the date on, and
+ * it answers for one name in one read. It replaced a scan of the day-by-day
+ * calendar (`/calendar/earnings?date=`) — the same Zacks record, field for
+ * field, but ~67 reads to learn one name's date, a window that runs out about
+ * seven weeks ahead, and no way to tell "not on any day we read" from "a day's
+ * read failed". This endpoint says which it is: see `earningsDateAnswer`.
+ *
+ * Funds report nothing and are not asked — the endpoint answers them "Symbol
+ * not exists.", which for a stock is a failure rather than an absence.
+ */
+export async function earningsDate(symbol: string): Promise<NextEarnings | null> {
+	const klass = await assetClass(symbol);
+	if (klass !== 'stocks') return null;
+
+	return cached(`nasdaq:earnings-date:${symbol}`, { ttl: STATIC_TTL_MS }, async () =>
+		earningsDateAnswer(
+			// The envelope rather than `get`: when the page is silent, its status
+			// message is the only account of why.
+			await upstream<Envelope<EarningsDateBody>>(
+				`${BASE}/analyst/${encodeURIComponent(symbol)}/earnings-date`,
+				{ source: 'nasdaq/earnings-date' }
+			)
+		)
+	);
 }
 
 /**
- * Who reports on a given day.
+ * The parse behind `earningsDate`, pure so it can be tested against recorded
+ * answers.
  *
- * Scanned forward from today by `../market.ts` to find one symbol's next date —
- * there is no per-symbol endpoint for it, and a day of the calendar is cached
- * once and answers for every symbol that asks.
+ * The page is prose, not fields — `"…is expected* to report earnings on
+ * 11/02/2026 after market close. The report will be for the fiscal Quarter
+ * ending Sep 2026. … the consensus EPS forecast for the quarter is $2."` — with
+ * the date repeated in `announcement` as `"…for AAPL: Nov 02, 2026"`. A date
+ * Zacks has only projected from past reports reads "is estimated to report"
+ * where a confirmed one reads "is expected* to report". The projection carries
+ * no hour and no quarter, so those are absent rather than guessed, and it is
+ * marked `estimated` so it is never drawn as though the company had set it.
+ *
+ * Three answers, kept apart:
+ * - a date: the next report.
+ * - `"…hasn't provided us with the upcoming earnings report date."`: `null`,
+ *   the real "no date announced" of a company that has just reported.
+ * - anything else — `data: null`, a status message, prose with no date in it —
+ *   is thrown as a 502 in Nasdaq's words. An answer we cannot read is not an
+ *   answer that there is no date.
  */
-export async function earningsOn(date: string): Promise<CalendarEntry[]> {
-	return cached(`nasdaq:calendar:${date}`, { ttl: 12 * 60 * 60_000 }, async () => {
-		const d = await get<CalendarBody>(`/calendar/earnings?date=${date}`, 'calendar');
+export function earningsDateAnswer(body: Envelope<EarningsDateBody> | null): NextEarnings | null {
+	const text = body?.data?.reportText?.replace(/\s+/g, ' ').trim() ?? '';
+	const announced = body?.data?.announcement?.match(/:\s*([A-Z][a-z]{2} \d{1,2}, \d{4})\s*$/)?.[1];
+	const date =
+		isoDate(announced) ?? isoDate(text.match(/report earnings on (\d{1,2}\/\d{1,2}\/\d{4})/)?.[1]);
 
-		return (d?.rows ?? [])
-			.filter((r) => r.symbol)
-			.map((r): CalendarEntry => {
-				const time = (r.time ?? '').toLowerCase();
-				return {
-					symbol: (r.symbol ?? '').trim().toUpperCase(),
-					date,
-					hour: time.includes('pre-market') ? 'bmo' : time.includes('after-hours') ? 'amc' : '',
-					epsEstimate: money(r.epsForecast),
-					period: r.fiscalQuarterEnding
-				};
-			});
-	});
+	if (date) {
+		return {
+			date,
+			hour: /after market close/i.test(text) ? 'amc' : /before market open/i.test(text) ? 'bmo' : '',
+			epsEstimate: money(text.match(/EPS forecast for the quarter is (\S+?)\.?(?:\s|$)/)?.[1]),
+			period: text.match(/fiscal Quarter ending ([A-Z][a-z]{2} \d{4})/)?.[1],
+			estimated: /is estimated to report/i.test(text) || undefined
+		};
+	}
+
+	if (/hasn't provided us with the upcoming earnings report date/i.test(text)) return null;
+
+	const said = body?.status?.bCodeMessage?.map((m) => m.errorMessage).find(Boolean);
+	throw new UpstreamError(
+		'nasdaq/earnings-date',
+		UNREADABLE_DATE,
+		said ? `Nasdaq: ${said}` : text ? `Nasdaq: ${text}` : 'Nasdaq sent no earnings date'
+	);
 }
 
 /* ---- Reported earnings history ------------------------------------------ */

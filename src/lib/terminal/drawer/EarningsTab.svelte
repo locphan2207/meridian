@@ -24,6 +24,8 @@
 
 	const history = $derived(earningsHistory.get(symbol));
 	const next = $derived(record.company?.earnings);
+	/** The date's own read failed — distinct from a company with none announced. */
+	const dateFailed = $derived(!!record.company?.partial.includes('earnings-date'));
 
 	/*
 	 * One computation, several consumers — the pattern `SignalsTab` keeps.
@@ -160,50 +162,61 @@
 	});
 </script>
 
-{#if failed}
-	<ErrorPanel
-		title="The earnings history is unavailable"
-		detail={earningsHistory.error ?? 'The upstream did not answer.'}
-		onretry={() => earningsHistory.load(symbol)}
-	/>
-{:else}
-	<div class="tab">
-		<header class="head">
-			<div class="next">
-				<span class="label">Next earnings</span>
+<div class="tab">
+	<header class="head">
+		<div class="next">
+			<span class="label">Next earnings</span>
 
-				{#if !record.settled}
-					<Skeleton width="120px" height="19px" />
-				{:else if next?.date}
-					<div class="when">
-						<span class="date">{monthDay(next.date)}</span>
-						{#if next.hour}
-							<span class="pill">{next.hour.toUpperCase()}</span>
-						{/if}
-						<span class="meta">
-							{next.period ?? ''}{next.period && countdown ? ' · ' : ''}{countdown}
+			{#if !record.settled}
+				<Skeleton width="120px" height="19px" />
+			{:else if next?.date}
+				<div class="when">
+					<span class="date">{monthDay(next.date)}</span>
+					{#if next.hour}
+						<span class="pill">{next.hour.toUpperCase()}</span>
+					{/if}
+					{#if next.estimated}
+						<span
+							class="pill"
+							title="Projected by Zacks from past report dates; not announced by the company."
+						>
+							EST.
 						</span>
-					</div>
-				{:else}
-					<!-- A company that reported last week genuinely has no next date
-					     announced, which is a real answer rather than a gap. -->
-					<span class="meta">No date announced</span>
-				{/if}
+					{/if}
+					<span class="meta">
+						{next.period ?? ''}{next.period && countdown ? ' · ' : ''}{countdown}
+					</span>
+				</div>
+			{:else if dateFailed}
+				<!-- The read failed, which is not the same as no date: saying
+				     "No date announced" here would be the false absence. -->
+				<span class="meta unavailable" title="Nasdaq's earnings-date page did not answer.">
+					Date unavailable · Nasdaq did not answer
+				</span>
+			{:else}
+				<!-- A company that reported last week genuinely has no next date
+				     announced, which is a real answer rather than a gap. -->
+				<span class="meta">No date announced</span>
+			{/if}
 
-				<dl class="facts">
-					<dt>Est. EPS</dt>
-					<dd>{numOr(next?.epsEstimate)}</dd>
+			<dl class="facts">
+				<dt>Est. EPS</dt>
+				<dd>{numOr(next?.epsEstimate)}</dd>
 
-					<dt>Est. revenue</dt>
-					<dd title="No keyless upstream publishes a revenue consensus.">{NONE}</dd>
+				<dt>Est. revenue</dt>
+				<dd title="No keyless upstream publishes a revenue consensus.">{NONE}</dd>
 
-					<dt>Implied move</dt>
-					<dd title="Reading one off the straddle needs the option chain, which is a paid route.">
-						{NONE}
-					</dd>
-				</dl>
-			</div>
+				<dt>Implied move</dt>
+				<dd title="Reading one off the straddle needs the option chain, which is a paid route.">
+					{NONE}
+				</dd>
+			</dl>
+		</div>
 
+		<!-- The read and the tiles are reductions of the history. Without it they
+		     would say the company has never reported, so a failed read drops
+		     them rather than drawing that false absence; the date stays. -->
+		{#if !failed}
 			<div class="read">
 				<span class="label accent">The earnings read</span>
 				{#if pending}
@@ -251,153 +264,161 @@
 					are aligned to this company's usual one.
 				</p>
 			</div>
-		</header>
+		{/if}
+	</header>
 
-		<!-- The controls and the views are gated on there being prints at all: the
-		     read above already says a name has never reported, and repeating it
-		     under a Table/Bars toggle that switches between two empty panels says
-		     it twice and offers a choice about nothing. -->
-		{#if pending || !empty}
-			<div class="controls">
-				<span class="label">
-					Reaction history{summary.quarters ? ` · last ${countWord(summary.quarters)} quarters` : ''}
-				</span>
-				<span class="sub">
-					{terminal.earningsView === 'bars' ? 'Oldest to newest' : 'Newest first'}
-				</span>
-				<div class="spacer"></div>
-				<div class="segmented">
-					<button
-						class="segment"
-						class:on={terminal.earningsView === 'table'}
-						aria-pressed={terminal.earningsView === 'table'}
-						onclick={() => (terminal.earningsView = 'table')}>Table</button
-					>
-					<button
-						class="segment"
-						class:on={terminal.earningsView === 'bars'}
-						aria-pressed={terminal.earningsView === 'bars'}
-						onclick={() => (terminal.earningsView = 'bars')}>Bars</button
-					>
+	<!-- The controls and the views are gated on there being prints at all: the
+	     read above already says a name has never reported, and repeating it
+	     under a Table/Bars toggle that switches between two empty panels says
+	     it twice and offers a choice about nothing. A failed history is scoped
+	     to the history: the next date above is a separate read off the company
+	     record, and it answers on its own. -->
+	{#if failed}
+		<ErrorPanel
+			title="The earnings history is unavailable"
+			detail={earningsHistory.error ?? 'The upstream did not answer.'}
+			onretry={() => earningsHistory.load(symbol)}
+		/>
+	{:else if pending || !empty}
+		<div class="controls">
+			<span class="label">
+				Reaction history{summary.quarters ? ` · last ${countWord(summary.quarters)} quarters` : ''}
+			</span>
+			<span class="sub">
+				{terminal.earningsView === 'bars' ? 'Oldest to newest' : 'Newest first'}
+			</span>
+			<div class="spacer"></div>
+			<div class="segmented">
+				<button
+					class="segment"
+					class:on={terminal.earningsView === 'table'}
+					aria-pressed={terminal.earningsView === 'table'}
+					onclick={() => (terminal.earningsView = 'table')}>Table</button
+				>
+				<button
+					class="segment"
+					class:on={terminal.earningsView === 'bars'}
+					aria-pressed={terminal.earningsView === 'bars'}
+					onclick={() => (terminal.earningsView = 'bars')}>Bars</button
+				>
+			</div>
+		</div>
+
+		{#if pending}
+			<div class="loading">
+				{#each Array(4) as _, i (i)}
+					<Skeleton width="100%" height="34px" />
+				{/each}
+			</div>
+		{:else if terminal.earningsView === 'table'}
+			<div class="table">
+				<div class="row head-row">
+					<span class="c-quarter">Quarter</span>
+					<span class="c-eps">EPS est / act</span>
+					<span class="c-rev">Revenue est / act</span>
+					<span class="c-result">Result</span>
+					<span class="c-guide">Guidance</span>
+					{#each WINDOWS as w (w.key)}
+						<span class="c-move" class:c-gap={w.key === 'gap'}>{w.label}</span>
+					{/each}
+				</div>
+
+				<!-- Keyed on the reported date: it is unique per row and always
+				     present, where the fiscal period is neither. -->
+				{#each summary.rows as row (row.reported)}
+					{@render tableRow(row)}
+				{/each}
+
+				<div class="row median-row">
+					<span class="c-quarter median-label">Median · {summary.quarters}Q</span>
+					<span class="c-eps dim">{medianSurprise(summary.median.epsSurprise)}</span>
+					<span class="c-rev dim">{medianSurprise(summary.median.revenueSurprise)}</span>
+					<span class="c-result"></span>
+					<span class="c-guide"></span>
+					{#each WINDOWS as w (w.key)}
+						<span
+							class="c-move {tone(summary.median.reaction[w.key])}"
+							class:c-gap={w.key === 'gap'}
+						>
+							{pctOr(summary.median.reaction[w.key], 2)}
+						</span>
+					{/each}
 				</div>
 			</div>
-
-			{#if pending}
-				<div class="loading">
-					{#each Array(4) as _, i (i)}
-						<Skeleton width="100%" height="34px" />
-					{/each}
+		{:else}
+			<div class="bars">
+				<div class="legend">
+					<span>
+						Move vs. the largest shown (±{scale.toFixed(1)}%) · positive above the line, negative
+						below
+					</span>
+					<span class="spacer"></span>
+					<span class="key"><span class="swatch up"></span>Up</span>
+					<span class="key"><span class="swatch down"></span>Down</span>
 				</div>
-			{:else if terminal.earningsView === 'table'}
-				<div class="table">
-					<div class="row head-row">
-						<span class="c-quarter">Quarter</span>
-						<span class="c-eps">EPS est / act</span>
-						<span class="c-rev">Revenue est / act</span>
-						<span class="c-result">Result</span>
-						<span class="c-guide">Guidance</span>
-						{#each WINDOWS as w (w.key)}
-							<span class="c-move" class:c-gap={w.key === 'gap'}>{w.label}</span>
-						{/each}
-					</div>
 
-					<!-- Keyed on the reported date: it is unique per row and always
-					     present, where the fiscal period is neither. -->
-					{#each summary.rows as row (row.reported)}
-						{@render tableRow(row)}
-					{/each}
+				<!--
+					Keyed on the reported date, which is what makes the growth below a
+					mount animation rather than a loop: a poll that re-prices the daily
+					series updates these cards in place — same key, same elements — so
+					there is nothing for the keyframes to replay on, and each print draws
+					itself once, when it arrives.
 
-					<div class="row median-row">
-						<span class="c-quarter median-label">Median · {summary.quarters}Q</span>
-						<span class="c-eps dim">{medianSurprise(summary.median.epsSurprise)}</span>
-						<span class="c-rev dim">{medianSurprise(summary.median.revenueSurprise)}</span>
-						<span class="c-result"></span>
-						<span class="c-guide"></span>
-						{#each WINDOWS as w (w.key)}
-							<span
-								class="c-move {tone(summary.median.reaction[w.key])}"
-								class:c-gap={w.key === 'gap'}
-							>
-								{pctOr(summary.median.reaction[w.key], 2)}
-							</span>
-						{/each}
-					</div>
-				</div>
-			{:else}
-				<div class="bars">
-					<div class="legend">
-						<span>
-							Move vs. the largest shown (±{scale.toFixed(1)}%) · positive above the line, negative
-							below
-						</span>
-						<span class="spacer"></span>
-						<span class="key"><span class="swatch up"></span>Up</span>
-						<span class="key"><span class="swatch down"></span>Down</span>
-					</div>
-
-					<!--
-						Keyed on the reported date, which is what makes the growth below a
-						mount animation rather than a loop: a poll that re-prices the daily
-						series updates these cards in place — same key, same elements — so
-						there is nothing for the keyframes to replay on, and each print draws
-						itself once, when it arrives.
-
-						`--i` is the card's place in the chronology and is the whole of the
-						stagger: the quarters land oldest to newest, finishing on the print at
-						the right, which is the order the row is read in. Four cards is 150ms
-						end to end. Staggering the *cards* rather than the twenty bars is the
-						map's reasoning at a smaller size — per-bar delays would stretch one
-						gesture past a second, and the five windows of a print are one story
-						anyway.
-					-->
-					<div class="cards" bind:this={cards} data-sideways>
-						{#each chronological as row, i (row.reported)}
-							<div class="card" style:--i={i}>
-								<div class="card-head">
-									<span class="period">{row.period || monthDay(row.reported)}</span>
-									<span class="pill {verdictTone(row.verdict)}">{row.verdict}</span>
-								</div>
-
-								<div class="columns">
-									{#each WINDOWS as w (w.key)}
-										{@const value = row.reaction[w.key]}
-										<div class="column" title="{w.label} {pctOr(value, 2)}">
-											<div class="half top">
-												{#if value !== undefined && value > 0}
-													<span class="bar-value up">{signedOr(value, 1)}</span>
-													<span
-														class="bar up"
-														style:height="{Math.max(2, (value / scale) * BAR_H)}px"
-													></span>
-												{/if}
-											</div>
-											<div class="axis"></div>
-											<div class="half bottom">
-												{#if value !== undefined && value < 0}
-													<span
-														class="bar down"
-														style:height="{Math.max(2, (Math.abs(value) / scale) * BAR_H)}px"
-													></span>
-													<span class="bar-value down">{signedOr(value, 1)}</span>
-												{/if}
-											</div>
-										</div>
-									{/each}
-								</div>
-
-								<div class="axis-labels">
-									{#each WINDOWS as w (w.key)}
-										<span>{w.label}</span>
-									{/each}
-								</div>
+					`--i` is the card's place in the chronology and is the whole of the
+					stagger: the quarters land oldest to newest, finishing on the print at
+					the right, which is the order the row is read in. Four cards is 150ms
+					end to end. Staggering the *cards* rather than the twenty bars is the
+					map's reasoning at a smaller size — per-bar delays would stretch one
+					gesture past a second, and the five windows of a print are one story
+					anyway.
+				-->
+				<div class="cards" bind:this={cards} data-sideways>
+					{#each chronological as row, i (row.reported)}
+						<div class="card" style:--i={i}>
+							<div class="card-head">
+								<span class="period">{row.period || monthDay(row.reported)}</span>
+								<span class="pill {verdictTone(row.verdict)}">{row.verdict}</span>
 							</div>
-						{/each}
-					</div>
+
+							<div class="columns">
+								{#each WINDOWS as w (w.key)}
+									{@const value = row.reaction[w.key]}
+									<div class="column" title="{w.label} {pctOr(value, 2)}">
+										<div class="half top">
+											{#if value !== undefined && value > 0}
+												<span class="bar-value up">{signedOr(value, 1)}</span>
+												<span
+													class="bar up"
+													style:height="{Math.max(2, (value / scale) * BAR_H)}px"
+												></span>
+											{/if}
+										</div>
+										<div class="axis"></div>
+										<div class="half bottom">
+											{#if value !== undefined && value < 0}
+												<span
+													class="bar down"
+													style:height="{Math.max(2, (Math.abs(value) / scale) * BAR_H)}px"
+												></span>
+												<span class="bar-value down">{signedOr(value, 1)}</span>
+											{/if}
+										</div>
+									</div>
+								{/each}
+							</div>
+
+							<div class="axis-labels">
+								{#each WINDOWS as w (w.key)}
+									<span>{w.label}</span>
+								{/each}
+							</div>
+						</div>
+					{/each}
 				</div>
-			{/if}
+			</div>
 		{/if}
-	</div>
-{/if}
+	{/if}
+</div>
 
 {#snippet tableRow(row: EarningsRow)}
 	<div class="row body-row">
@@ -504,6 +525,10 @@
 	.meta {
 		font-size: var(--text-small);
 		color: var(--ink-caption);
+	}
+
+	.meta.unavailable {
+		color: var(--ink-secondary);
 	}
 
 	.facts {

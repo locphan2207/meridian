@@ -127,10 +127,52 @@ try {
 	check('relative strength', optNum(aapl?.returns?.relative5d), aapl?.returns?.relative5d);
 	check('partial is a list', Array.isArray(aapl?.partial), aapl?.partial);
 
+	// Three of the largest names, read cold. Their reports fall at different
+	// points of the cycle, so at any date at least one has a next report on the
+	// books — and on a first read, not just once a scan has warmed up. Before
+	// the date was read per symbol, every record built while the calendar scan
+	// was cold held "No date announced" for its hour, AAPL and WMT included.
+	const big = [aapl, await market.company('MSFT'), await market.company('WMT')];
+	const dated = big.filter((c) => c?.earnings);
+	check(
+		'a large name with a report coming reads its next date',
+		dated.length > 0,
+		big.map((c) => `${c?.symbol}: ${c?.earnings?.date ?? c?.partial}`)
+	);
+	check(
+		'next dates are ISO, today or later, with a known hour',
+		dated.every(
+			(c) =>
+				/^\d{4}-\d{2}-\d{2}$/.test(c.earnings.date) &&
+				c.earnings.date >= new Date().toISOString().slice(0, 10) &&
+				['', 'bmo', 'amc'].includes(c.earnings.hour)
+		),
+		dated.map((c) => c.earnings)
+	);
+	// The upstream question on its own, meant to stay red while the page fails:
+	// the record then reports `earnings-date` in `partial` and the tab says the
+	// date could not be read, which is not the same as having none.
+	let datePageFault;
+	try {
+		await nasdaq.earningsDate('AAPL');
+	} catch (e) {
+		datePageFault = e;
+	}
+	check(
+		"Nasdaq's earnings-date page answers for AAPL",
+		!datePageFault,
+		datePageFault && `${datePageFault.source}: ${datePageFault.message}`
+	);
+
 	// An ETF has no fundamentals worth the name. It must still resolve rather
 	// than throwing, and must report absence rather than zeros.
 	const spy = await market.company('SPY');
 	check('an ETF still resolves', str(spy?.name), spy?.name);
+	check(
+		'an ETF has no next earnings date, and that is not a failure',
+		spy?.earnings === undefined && !spy?.partial.includes('earnings-date'),
+		[spy?.earnings, spy?.partial]
+	);
 
 	/* ---- Reported earnings ----------------------------------------------- */
 
