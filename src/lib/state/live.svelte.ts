@@ -231,7 +231,12 @@ class LiveFeed {
 		if (this.#running) return;
 
 		this.#running = true;
-		this.#tracked = [...new Set(symbols.map((s) => s.toUpperCase()))];
+		// Merged into, not replaced. Child effects run before the shell's, so the
+		// terminal page's `track([symbol])` for a name opened straight from its
+		// URL lands before this — and replacing the set dropped it. A symbol not
+		// on the watchlist then never joined the poll, and its header waited on
+		// a price no request would ever bring.
+		this.#tracked = [...new Set([...this.#tracked, ...symbols.map((s) => s.toUpperCase())])];
 		this.status = 'connecting';
 		document.addEventListener('visibilitychange', this.#onVisibility);
 
