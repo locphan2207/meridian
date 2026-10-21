@@ -1561,6 +1561,9 @@ function fiscalKey(value: unknown): string | undefined {
 /** Nasdaq denominates the income statement in thousands. */
 const THOUSANDS = 1000;
 
+/** The status a silent surprise table fails with: the feed's fault, not the company's. */
+const MISSING_SURPRISE = 502;
+
 /**
  * The quarters already reported, newest first.
  *
@@ -1592,60 +1595,106 @@ const THOUSANDS = 1000;
 export async function earningsHistory(symbol: string): Promise<ReportedQuarter[]> {
 	return cached(`nasdaq:earnings-history:${symbol}`, { ttl: STATIC_TTL_MS }, async () => {
 		const [surpriseRes, financialsRes] = await Promise.allSettled([
-			get<SurpriseBody>(`/company/${encodeURIComponent(symbol)}/earnings-surprise`, 'surprise'),
+			// The envelope rather than `get`, because when this table is silent its
+			// status message is the only account of why — see `reportedQuarters`.
+			upstream<Envelope<SurpriseBody>>(
+				`${BASE}/company/${encodeURIComponent(symbol)}/earnings-surprise`,
+				{ source: 'nasdaq/surprise' }
+			),
 			get<FinancialsBody>(
 				`/company/${encodeURIComponent(symbol)}/financials?frequency=2`,
 				'financials'
 			)
 		]);
 
-		const value = <T>(r: PromiseSettledResult<T | null>): T | undefined =>
-			r.status === 'fulfilled' && r.value ? r.value : undefined;
+		// The surprise table is the read; without it there is no history, and a
+		// failure keeps its status rather than passing for a name with none.
+		if (surpriseRes.status === 'rejected') throw surpriseRes.reason;
 
-		/*
-		 * Revenue by fiscal quarter.
-		 *
-		 * The income statement is a spreadsheet rather than a record: the headers
-		 * carry the quarter-end dates under `value2`…`value5` and every row
-		 * carries its figures under those same keys. So the two are zipped by
-		 * key, not by position — a statement that dropped a column would
-		 * otherwise shift every revenue figure onto the wrong quarter.
-		 */
-		const statement = value(financialsRes)?.incomeStatementTable;
-		const revenueRow = (statement?.rows ?? []).find((r) =>
-			/^total revenue$/i.test(r.value1?.trim() ?? '')
-		);
-
-		const revenue = new Map<string, number>();
-		for (const [column, header] of Object.entries(statement?.headers ?? {})) {
-			if (column === 'value1') continue;
-			const key = fiscalKey(header);
-			const amount = money(revenueRow?.[column]);
-			if (key && amount !== undefined) revenue.set(key, amount * THOUSANDS);
-		}
-
-		const rows = value(surpriseRes)?.earningsSurpriseTable?.rows ?? [];
-
-		return rows
-			.map((r): ReportedQuarter | undefined => {
-				// The reported date is the whole point of this read, so a row
-				// without one is dropped rather than carried with a gap where the
-				// anchor should be.
-				const reported = isoDate(r.dateReported);
-				if (!reported) return undefined;
-
-				const key = fiscalKey(r.fiscalQtrEnd);
-				return {
-					fiscalQuarterEnd: (r.fiscalQtrEnd ?? '').trim(),
-					reported,
-					epsEstimate: money(r.consensusForecast),
-					epsActual: money(r.eps),
-					revenueActual: key ? revenue.get(key) : undefined
-				};
-			})
-			.filter((r): r is ReportedQuarter => r !== undefined)
-			.sort((a, b) => b.reported.localeCompare(a.reported));
+		const statement =
+			financialsRes.status === 'fulfilled'
+				? (financialsRes.value?.incomeStatementTable ?? undefined)
+				: undefined;
+		return reportedQuarters(surpriseRes.value, statement);
 	});
+}
+
+/**
+ * The join behind `earningsHistory`, pure so it can be tested against recorded
+ * answers — or a failure, when the surprise table is silent about a company
+ * that has plainly reported.
+ *
+ * Nasdaq answers a missing table as a *success*: HTTP 200, `data: null` and
+ * `bCodeMessage: "No record found."` — which is also its honest answer for a
+ * fund that never reports. On 21 October 2026 it sent that answer for every
+ * stock tried — Walmart, Apple, Microsoft, Nvidia, JPMorgan, Coca-Cola — and
+ * its own earnings page renders the same call as an error. Read as an empty list, it told the tab
+ * that Walmart had never reported a quarter.
+ *
+ * So the two are told apart by the other read. An income statement with
+ * quarterly revenue in it is a company that has reported, and a surprise table
+ * with nothing to say about it is the feed's fault — thrown, in Nasdaq's own
+ * words, so the tab draws a scoped error and the cache holds nothing. A fund
+ * has no quarterly statement either (`"Our data provider is not providing us
+ * with Quarterly data for SPY"`), and stays the ordinary empty answer.
+ */
+export function reportedQuarters(
+	surprise: Envelope<SurpriseBody> | null,
+	statement: FinancialsBody['incomeStatementTable'] | undefined
+): ReportedQuarter[] {
+	/*
+	 * Revenue by fiscal quarter.
+	 *
+	 * The income statement is a spreadsheet rather than a record: the headers
+	 * carry the quarter-end dates under `value2`…`value5` and every row
+	 * carries its figures under those same keys. So the two are zipped by
+	 * key, not by position — a statement that dropped a column would
+	 * otherwise shift every revenue figure onto the wrong quarter.
+	 */
+	const revenueRow = (statement?.rows ?? []).find((r) =>
+		/^total revenue$/i.test(r.value1?.trim() ?? '')
+	);
+
+	const revenue = new Map<string, number>();
+	for (const [column, header] of Object.entries(statement?.headers ?? {})) {
+		if (column === 'value1') continue;
+		const key = fiscalKey(header);
+		const amount = money(revenueRow?.[column]);
+		if (key && amount !== undefined) revenue.set(key, amount * THOUSANDS);
+	}
+
+	const rows = surprise?.data?.earningsSurpriseTable?.rows ?? [];
+
+	if (!rows.length && revenue.size) {
+		const said = surprise?.status?.bCodeMessage?.map((m) => m.errorMessage).find(Boolean);
+		throw new UpstreamError(
+			'nasdaq/surprise',
+			MISSING_SURPRISE,
+			said
+				? `Nasdaq: ${said}`
+				: `Nasdaq has no surprise table for ${revenue.size} reported quarters`
+		);
+	}
+
+	return rows
+		.map((r): ReportedQuarter | undefined => {
+			// The reported date is the whole point of this read, so a row
+			// without one is dropped rather than carried with a gap where the
+			// anchor should be.
+			const reported = isoDate(r.dateReported);
+			if (!reported) return undefined;
+
+			const key = fiscalKey(r.fiscalQtrEnd);
+			return {
+				fiscalQuarterEnd: (r.fiscalQtrEnd ?? '').trim(),
+				reported,
+				epsEstimate: money(r.consensusForecast),
+				epsActual: money(r.eps),
+				revenueActual: key ? revenue.get(key) : undefined
+			};
+		})
+		.filter((r): r is ReportedQuarter => r !== undefined)
+		.sort((a, b) => b.reported.localeCompare(a.reported));
 }
 
 /* ---- The economic calendar ----------------------------------------------- */

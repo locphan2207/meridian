@@ -135,9 +135,32 @@ try {
 	/* ---- Reported earnings ----------------------------------------------- */
 
 	section('Earnings history');
-	const wmtEarnings = await market.earningsHistory('WMT');
+	// Walmart has reported every quarter for decades, so an empty answer for it
+	// is never the truth. Either the prints come back, or the read fails in the
+	// upstream's own words — the tab then draws a scoped error rather than
+	// telling the reader the company has never reported, which is what it did
+	// when Nasdaq's surprise table went silent in October 2026.
+	let wmtEarnings = { prints: [], quarters: 0 };
+	let wmtFault;
+	try {
+		wmtEarnings = await market.earningsHistory('WMT');
+	} catch (e) {
+		wmtFault = e;
+	}
 	const prints = wmtEarnings.prints;
-	check('prints returned', prints.length > 0, wmtEarnings.quarters);
+	check(
+		'a company that has reported never reads as having none',
+		prints.length > 0 || (wmtFault?.status === 502 && wmtFault?.source === 'nasdaq/surprise'),
+		wmtFault ? `${wmtFault.source} ${wmtFault.status}: ${wmtFault.message}` : wmtEarnings.quarters
+	);
+	// The upstream question itself, and it is meant to fail while the table is
+	// silent: a green suite over an Earnings tab that errors for every stock
+	// would be the check that cannot fail.
+	check(
+		'the surprise table answers for WMT',
+		prints.length > 0,
+		wmtFault ? `${wmtFault.source}: ${wmtFault.message}` : wmtEarnings.quarters
+	);
 	check('quarters counts what came back', wmtEarnings.quarters === prints.length, wmtEarnings);
 
 	// Four is the ceiling this upstream carries and the panel labels itself from
@@ -300,9 +323,15 @@ try {
 		mac.releases.find((r) => r.consensus === '')
 	);
 
-	// Fetched explicitly because the decision day is usually past the feed's
-	// horizon, and it is the one row a reader came for.
-	check('the projection medians are in range', mac.projections.length > 0, mac.projections);
+	// Between rounds the next meeting may carry no projections, and the window
+	// none either — the medians in force were published at the last marked
+	// meeting and are fetched from that day. Outside early January, when the
+	// Board's page has no marked meeting behind today, there is always a path.
+	check(
+		'the medians in force are drawn',
+		mac.projections.length > 0 || !mac.meetings.some((m) => m.projections && m.end < mac.today),
+		{ projections: mac.projections, partial: mac.partial }
+	);
 	check(
 		'each projection is a percent on a labelled horizon',
 		mac.projections.every((p) => num(p.percent) && str(p.horizon)),

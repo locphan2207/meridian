@@ -193,7 +193,14 @@ async function serve() {
  * stay at one, and only a per-endpoint breakdown makes that visible.
  */
 function instrument(page) {
-	const log = { errors: [], warnings: [], failed: [], apiCounts: new Map() };
+	const log = {
+		errors: [],
+		warnings: [],
+		failed: [],
+		outages: [],
+		pending: [],
+		apiCounts: new Map()
+	};
 
 	page.on('pageerror', (e) => log.errors.push(String(e.message ?? e)));
 
@@ -233,6 +240,38 @@ function instrument(page) {
 		)
 			return;
 
+		/*
+		 * A 502 from our own `/api/*` that carries the documented failure body —
+		 * `{ error, source, status }`, in the upstream's own words — is an
+		 * upstream outage reported honestly, which is what `respond.failed` is
+		 * for and what CLAUDE.md asks of every route. This suite renders the
+		 * app; whether Nasdaq or Cboe are answering is `check:api`'s question,
+		 * and red here on a day an upstream is down says nothing about the
+		 * page. So it is noted rather than failed, and the note is printed so
+		 * the outage stays on screen.
+		 *
+		 * Still a failure: any 500, which is a bug in our own code; any other
+		 * 4xx; and a 502 without that body — plain text, a gateway's HTML page,
+		 * JSON missing `error` or `source` — because nothing of ours sent it.
+		 * The body is read asynchronously, and `assertClean` waits for it.
+		 */
+		const path = new URL(url).pathname;
+		if (status === 502 && path.startsWith('/api/')) {
+			log.pending.push(
+				r
+					.json()
+					.then((body) => {
+						if (typeof body?.error === 'string' && typeof body?.source === 'string') {
+							log.outages.push(`502 ${path} (${body.source}: ${body.error})`);
+						} else {
+							log.failed.push(`${status} ${url}`);
+						}
+					})
+					.catch(() => log.failed.push(`${status} ${url}`))
+			);
+			return;
+		}
+
 		log.failed.push(`${status} ${url}`);
 	});
 
@@ -249,7 +288,11 @@ function instrument(page) {
 }
 
 /** Reports the recorders as assertions, so a clean page is a green line. */
-function assertClean(log, where, { maxPerEndpoint = 12 } = {}) {
+async function assertClean(log, where, { maxPerEndpoint = 12 } = {}) {
+	await Promise.all(log.pending);
+	for (const outage of new Set(log.outages)) {
+		console.log(`  \x1b[33mnote\x1b[0m upstream outage: ${outage}`);
+	}
 	check(`${where}: no uncaught page errors`, log.errors.length === 0, log.errors.slice(0, 3));
 	check(`${where}: no console warnings`, log.warnings.length === 0, log.warnings.slice(0, 3));
 	check(`${where}: no failed requests`, log.failed.length === 0, log.failed.slice(0, 5));
@@ -321,7 +364,7 @@ async function suiteBaseline(browser) {
 		// Long enough for the effects to settle and any storm to become obvious.
 		await sleep(3500);
 
-		assertClean(log, name);
+		await assertClean(log, name);
 		await shot(page, `baseline-${name}`);
 		await page.close();
 	}
@@ -415,7 +458,7 @@ async function suitePending(browser) {
 	check('skeletons clear once settled', after === 0, { remaining: after });
 	await shot(page, 'pending-settled');
 
-	assertClean(log, 'pending', { maxPerEndpoint: 20 });
+	await assertClean(log, 'pending', { maxPerEndpoint: 20 });
 	await page.close();
 }
 
@@ -627,7 +670,7 @@ async function suiteResponsive(browser) {
 		await open(page, '/terminal/AAPL');
 		await sleep(3000);
 
-		assertClean(log, `${width}px`);
+		await assertClean(log, `${width}px`);
 
 		// Nothing may overflow sideways: the page scrolls down, never across.
 		const overflow = await page.evaluate(
@@ -687,7 +730,7 @@ async function suitePhone(browser) {
 		await shot(page, `phone-${tab}`);
 	}
 
-	assertClean(log, 'phone: terminal');
+	await assertClean(log, 'phone: terminal');
 	await page.close();
 
 	/*
@@ -715,7 +758,7 @@ async function suitePhone(browser) {
 
 		const across = await sideways(view);
 		check(`phone: ${name} does not scroll sideways`, across.length === 0, across.slice(0, 6));
-		assertClean(viewLog, `phone: ${name}`);
+		await assertClean(viewLog, `phone: ${name}`);
 		await shot(view, `phone-${name}`);
 		await view.close();
 	}
@@ -840,7 +883,7 @@ async function suiteInteractions(browser) {
 		check('watchlist offers an add control', false, 'no add toggle found');
 	}
 
-	assertClean(log, 'interactions', { maxPerEndpoint: 40 });
+	await assertClean(log, 'interactions', { maxPerEndpoint: 40 });
 	await shot(page, 'interactions');
 	await page.close();
 
@@ -893,7 +936,7 @@ async function suiteInteractions(browser) {
 		check('screener renders sortable headers', false, 'no header buttons found');
 	}
 
-	assertClean(slog, 'screener', { maxPerEndpoint: 40 });
+	await assertClean(slog, 'screener', { maxPerEndpoint: 40 });
 	await shot(screener, 'interactions-screener');
 	await screener.close();
 
@@ -987,7 +1030,7 @@ async function suiteMacroOwnership(browser) {
 	const nextRow = await page.locator('.row.next').count();
 	check('macro: exactly one meeting is marked next', nextRow === 1, nextRow);
 
-	assertClean(log, 'macro');
+	await assertClean(log, 'macro');
 	await shot(page, 'macro');
 	await page.close();
 
@@ -1044,7 +1087,7 @@ async function suiteMacroOwnership(browser) {
 		holdings.match(/.{0,30}shares held.{0,10}/)?.[0]
 	);
 
-	assertClean(drawerLog, 'ownership');
+	await assertClean(drawerLog, 'ownership');
 	await shot(drawer, 'ownership');
 	await drawer.close();
 
@@ -1197,7 +1240,7 @@ async function suiteExtended(browser) {
 			header: header.slice(0, 160)
 		});
 
-		assertClean(log, `extended ${session}`);
+		await assertClean(log, `extended ${session}`);
 		await shot(page, `extended-${session}`);
 		await page.close();
 	}
@@ -1243,7 +1286,7 @@ async function suiteAuth(browser) {
 		await open(page, path);
 		await sleep(1500);
 
-		assertClean(log, name);
+		await assertClean(log, name);
 
 		// Exactly one h1, and it belongs to the editorial panel — the form's
 		// heading is deliberately an h2 beneath it.
