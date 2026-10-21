@@ -83,21 +83,16 @@
 	$effect(() => () => live.release(OWNER));
 
 	/*
-	 * Kicking off fetches. Both loads are idempotent and TTL-gated.
-	 *
-	 * The sparklines wait for the tape. Each is two reads — the session and the
-	 * daily closes its baseline comes from — so four funds are eight requests,
-	 * and this effect runs before the page's own: on a cold load they took the
-	 * browser's six connections ahead of the open name's quote and record.
-	 * The tape is what dates the lines anyway. Reading its stamp also re-asks
-	 * on each tape poll, so the lines follow the session the way the map does —
-	 * once a minute per fund at most, which is the `1D` bars' own TTL.
+	 * Kicking off fetches. Both loads are idempotent and TTL-gated. Reading the
+	 * tape's stamp re-asks for the sparklines on each tape poll, so they follow
+	 * the session the way the map does — once a minute per fund at most, which
+	 * is the `1D` bars' own TTL. They are not held back for the tape: that
+	 * would make each line a second round trip behind it.
 	 */
 	$effect(() => {
-		macro.load();
-		if (!tape.settled) return;
 		void tape.overview?.at;
 		for (const f of INDEX_FUNDS) bars.load(f.symbol, '1D');
+		macro.load();
 	});
 
 	/* ---- Index funds ---- */
