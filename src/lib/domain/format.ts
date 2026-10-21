@@ -82,12 +82,15 @@ export function ago(at: number, now: number = Date.now()): string {
 }
 
 /**
- * A length of time, in the largest unit that keeps it short: "9h", "5d",
- * "13mo", "3y". For the window a sample covers, which runs from a few hours
- * for a name people are posting about to years for one they are not —
- * "last 25677h" is a number nobody reads as three years.
+ * A length of time, in the largest unit that keeps it short: "20m", "9h",
+ * "5d", "13mo", "3y". For the window a sample covers, which runs from minutes
+ * for the busiest names — ninety messages on SPY span about twenty — to years
+ * for one nobody posts about. "last 25677h" is a number nobody reads as three
+ * years, and "last 0h" is not a window at all.
  */
 export function duration(hours: number): string {
+	const minutes = Math.round(hours * 60);
+	if (minutes < 60) return `${Math.max(1, minutes)}m`;
 	if (hours < 48) return `${Math.round(hours)}h`;
 	const days = hours / 24;
 	if (days < 60) return `${Math.round(days)}d`;
