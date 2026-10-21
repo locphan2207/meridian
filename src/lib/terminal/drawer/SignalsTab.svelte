@@ -1,18 +1,14 @@
 <script lang="ts">
-	import type { SymbolView } from '$lib/data/view';
-	import { NONE, numOr, pctOr } from '$lib/domain/format';
-	import { statistics } from '$lib/domain/quote';
+	import { numOr, pctOr } from '$lib/domain/format';
 	import type { Sentiment } from '$lib/domain/sentiment';
 	import type { Read } from '$lib/domain/theRead';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
 	import { crowd } from '$lib/state/crowd.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import SignalPill from '$lib/ui/SignalPill.svelte';
-	import StatGrid from './StatGrid.svelte';
 
 	interface Props {
 		symbol: string;
-		view: SymbolView | undefined;
 		record: CompanyRecord;
 		s: Sentiment;
 		read: Read;
@@ -34,9 +30,8 @@
 		boardPending: boolean;
 	}
 
-	let { symbol, view, record, s, read, boardPending }: Props = $props();
+	let { symbol, record, s, read, boardPending }: Props = $props();
 
-	const stats = $derived(statistics(view, record));
 	const hasTarget = $derived(s.ptAvg !== undefined);
 
 	// The buzz histogram and the target scale are fed by one read each, so they
@@ -146,15 +141,6 @@
 			<p class="none">No published price target.</p>
 		{/if}
 	</div>
-
-	<div class="col">
-		<StatGrid
-			title="Key statistics"
-			stats={stats.slice(0, 10)}
-			columns={1}
-			pending={!record.settled}
-		/>
-	</div>
 </div>
 
 <style>
@@ -163,7 +149,7 @@
 		min-height: 0;
 		overflow: auto;
 		display: grid;
-		grid-template-columns: 1.15fr 1fr 0.95fr;
+		grid-template-columns: 1.15fr 1fr;
 	}
 
 	.col {
