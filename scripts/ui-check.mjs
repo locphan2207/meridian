@@ -453,7 +453,7 @@ async function suitePending(browser) {
 
 	// Every drawer tab, since each is a separate set of panels and most of them
 	// had no pending handling at all before this pass.
-	for (const tab of ['Overview', 'News', 'Earnings', 'Signals', 'Sentiment']) {
+	for (const tab of ['Overview', 'News', 'Signals', 'Earnings']) {
 		const button = page.getByRole('tab', { name: new RegExp(`^${tab}`, 'i') }).first();
 		if (!(await button.count())) {
 			check(`drawer tab ${tab}: present`, false, 'tab not found');

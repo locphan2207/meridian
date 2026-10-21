@@ -9,7 +9,9 @@ import type { SymbolView } from '$lib/data/view';
 import { clamp, NONE, numOr, pctOr, volPct } from './format';
 
 /**
- * The Sentiment tab: coverage, targets, the crowd, positioning and the tape.
+ * The evidence under the Signals tab's board: coverage, targets, the crowd,
+ * positioning and the tape. Named for the data, not for a tab — Sentiment was
+ * a tab of its own before it was merged into Signals.
  *
  * Every figure here was simulated, and the previous version of this file
  * documented that as permanent: price targets needed a premium endpoint, crowd

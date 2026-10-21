@@ -20,7 +20,7 @@
  */
 
 import { BAR_RANGES, DRAWER_TABS, VIEWS } from '$lib/data/api';
-import type { ApiPrefs, ApiPrefsPatch } from '$lib/data/api';
+import type { ApiPrefs, ApiPrefsPatch, DrawerTab } from '$lib/data/api';
 
 /**
  * A rejected input, with enough on it to render.
@@ -268,6 +268,24 @@ const knownOr = <T extends string>(value: unknown, allowed: readonly T[], fallba
 	typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
 
 /**
+ * Drawer tabs that no longer exist, and the tab their content moved to.
+ *
+ * Sentiment was merged into Signals, so a document that stored it should open
+ * Signals rather than fall back to Overview — that is where its figures went.
+ * The patch path needs the same mapping for a different reader: a browser
+ * still running the bundle from before the deploy sends `'sentiment'`, and
+ * rejecting it would fail that whole `PATCH` as `pref_invalid`, the range and
+ * greeks riding in it lost too — the bug `DRAWER_TABS` describes.
+ *
+ * An alias, not a default. Only the ids listed here are rewritten; anything
+ * else unknown still falls back on read and still rejects on write.
+ */
+const LEGACY_DRAWER_TABS: ReadonlyMap<string, DrawerTab> = new Map([['sentiment', 'signals']]);
+
+const drawerTabAlias = (value: unknown): unknown =>
+	typeof value === 'string' ? (LEGACY_DRAWER_TABS.get(value) ?? value) : value;
+
+/**
  * A stored preferences document, as `ApiPrefs`.
  *
  * Read defensively rather than cast: these documents outlive deploys, so a
@@ -286,7 +304,7 @@ export function prefsFromStore(data: Record<string, unknown> | undefined, at: nu
 	const prefs: ApiPrefs = {
 		defaultView: knownOr(stored.defaultView, VIEWS, DEFAULT_PREFS.defaultView),
 		chartRange: knownOr(stored.chartRange, BAR_RANGES, DEFAULT_PREFS.chartRange),
-		drawerTab: knownOr(stored.drawerTab, DRAWER_TABS, DEFAULT_PREFS.drawerTab),
+		drawerTab: knownOr(drawerTabAlias(stored.drawerTab), DRAWER_TABS, DEFAULT_PREFS.drawerTab),
 		showGreeks: typeof stored.showGreeks === 'boolean' ? stored.showGreeks : DEFAULT_PREFS.showGreeks,
 		refreshSeconds: number(stored.refreshSeconds, DEFAULT_PREFS.refreshSeconds),
 		updatedAt: number(stored.updatedAt, at)
@@ -313,7 +331,9 @@ export function applyPrefsPatch(
 
 	if ('defaultView' in patch) next.defaultView = oneOf(patch.defaultView, VIEWS, 'defaultView');
 	if ('chartRange' in patch) next.chartRange = oneOf(patch.chartRange, BAR_RANGES, 'chartRange');
-	if ('drawerTab' in patch) next.drawerTab = oneOf(patch.drawerTab, DRAWER_TABS, 'drawerTab');
+	if ('drawerTab' in patch) {
+		next.drawerTab = oneOf(drawerTabAlias(patch.drawerTab), DRAWER_TABS, 'drawerTab');
+	}
 	if ('showGreeks' in patch) next.showGreeks = flag(patch.showGreeks, 'showGreeks');
 
 	if ('defaultSymbol' in patch) {

@@ -1101,17 +1101,20 @@ export interface ApiMacro {
  * rejected as `pref_invalid`, the range and greeks choices riding in the same
  * `PATCH` with it.
  *
- * Most-read first. Signals sits fourth even though it is the product's own
- * feature, because The read's sentence is already drawn above the drawer and
- * the tab is its detail. Ownership stays beside Sentiment, and the chain, the
- * one Pro tab, goes last.
+ * Most-read first. Signals is third, straight after the headlines: it is the
+ * product's own feature and now carries its evidence too — the seven checks,
+ * then the coverage, positioning and crowd they were read from — so it is the
+ * detail of The read's sentence above the drawer rather than a side panel.
+ * Earnings follows it, Ownership after that, and the chain, the one Pro tab,
+ * goes last. Sentiment was a tab of its own until its figures moved under the
+ * board; `prefsFromStore` and `applyPrefsPatch` still accept its id as an
+ * alias for Signals (see `LEGACY_DRAWER_TABS` in `domain/account.ts`).
  */
 export const DRAWER_TABS = [
 	'overview',
 	'news',
-	'earnings',
 	'signals',
-	'sentiment',
+	'earnings',
 	'ownership',
 	'chain'
 ] as const;
