@@ -220,6 +220,19 @@ class LiveFeed {
 	 */
 	#tracked: string[] = [];
 
+	/**
+	 * Symbols a component has on the poll for as long as it is mounted, by
+	 * owner — see `hold`. Plain for the same reason `#tracked` is.
+	 *
+	 * Kept apart from `#base`, which is everything `track()` asked for, so that
+	 * letting go of a hold can only drop what no one else wants: `untrack`
+	 * removes a symbol whoever added it, and the right rail releasing SPY must
+	 * not take SPY off the poll while SPY is the open symbol or on the list.
+	 */
+	#held = new Map<string, string[]>();
+	/** What `track()` asked for. `#tracked` is this joined with every hold. */
+	#base: string[] = [];
+
 	#stopStream: (() => void) | null = null;
 	#poll: ReturnType<typeof setInterval> | null = null;
 	#running = false;
@@ -236,7 +249,8 @@ class LiveFeed {
 		// URL lands before this — and replacing the set dropped it. A symbol not
 		// on the watchlist then never joined the poll, and its header waited on
 		// a price no request would ever bring.
-		this.#tracked = [...new Set([...this.#tracked, ...symbols.map((s) => s.toUpperCase())])];
+		this.#base = [...new Set([...this.#base, ...symbols.map((s) => s.toUpperCase())])];
+		this.#tracked = this.#union();
 		this.status = 'connecting';
 		document.addEventListener('visibilitychange', this.#onVisibility);
 
@@ -274,34 +288,78 @@ class LiveFeed {
 	};
 
 	/**
-	 * Adds symbols to the poll.
-	 *
-	 * The tracked set is dynamic now — the watchlist, the open symbol, whatever
-	 * the map last showed. Re-opening the stream on every change would tear down
-	 * a socket for one added ticker, so the stream is only rebuilt when it is
-	 * actually running and the set genuinely grew.
+	 * Adds symbols to the poll, for the life of the app — the watchlist and the
+	 * open symbol. A component's own symbols go through `hold` instead.
 	 */
 	track(symbols: string[]): void {
 		const additions = symbols
 			.map((s) => s.toUpperCase())
-			.filter((s) => s && !this.#tracked.includes(s));
+			.filter((s) => s && !this.#base.includes(s));
 
 		if (!additions.length) return;
 
-		this.#tracked = [...this.#tracked, ...additions];
-		if (!this.#running) return;
-
-		void this.refresh();
-		this.#reopenStream();
+		this.#base = [...this.#base, ...additions];
+		this.#settle();
 	}
 
 	untrack(symbols: string[]): void {
 		const drop = new Set(symbols.map((s) => s.toUpperCase()));
-		const next = this.#tracked.filter((s) => !drop.has(s));
-		if (next.length === this.#tracked.length) return;
+		const next = this.#base.filter((s) => !drop.has(s));
+		if (next.length === this.#base.length) return;
+
+		this.#base = next;
+		this.#settle();
+	}
+
+	/**
+	 * Puts `owner`'s symbols on the poll, replacing whatever it held before.
+	 *
+	 * For a component whose symbols belong to it rather than to the app — the
+	 * right rail's index funds and the open name's sector fund — and which has
+	 * to take them off again when it unmounts. `untrack` cannot do that safely:
+	 * it removes a symbol whoever added it, so a rail untracking SPY on its way
+	 * out would also stop pricing SPY as the open symbol or a watchlist row.
+	 * `release` drops only what nothing else asked for.
+	 *
+	 * Calling it again with a different set is the update: the rail's sector
+	 * fund changes with the open symbol, and the fund it no longer needs leaves
+	 * the poll unless something else holds it.
+	 */
+	hold(owner: string, symbols: string[]): void {
+		this.#held.set(owner, [...new Set(symbols.map((s) => s.toUpperCase()).filter(Boolean))]);
+		this.#settle();
+	}
+
+	/** Lets go of everything `owner` held. See `hold`. */
+	release(owner: string): void {
+		if (!this.#held.delete(owner)) return;
+		this.#settle();
+	}
+
+	#union(): string[] {
+		return [...new Set([...this.#base, ...[...this.#held.values()].flat()])];
+	}
+
+	/**
+	 * Recomputes the poll after any of the three edits above.
+	 *
+	 * The tracked set is dynamic now — the watchlist, the open symbol, the
+	 * rail's funds. Re-opening the stream on every change would tear down a
+	 * socket for one added ticker, so it is only rebuilt when it is running and
+	 * the set actually changed, and a refresh goes out only when it grew.
+	 */
+	#settle(): void {
+		const before = this.#tracked;
+		const next = this.#union();
+		const grew = next.some((s) => !before.includes(s));
+		const shrank = before.some((s) => !next.includes(s));
+		if (!grew && !shrank) return;
 
 		this.#tracked = next;
-		if (this.#running) this.#reopenStream();
+		if (!this.#running) return;
+
+		if (grew) void this.refresh();
+		this.#reopenStream();
 	}
 
 	/** The snapshot for a symbol, or nothing if none has arrived. */

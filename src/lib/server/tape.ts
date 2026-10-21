@@ -23,6 +23,8 @@ import * as ssga from './sources/ssga';
 
 export interface SectorHeat {
 	name: string;
+	/** The Select Sector SPDR holding the sector: `XLK`, `XLF`… */
+	fund: string;
 	/** The sector's share of the index, in percent of SPY. */
 	weight: number;
 	/** Weighted move of the members that have one; absent if none does. */
@@ -94,6 +96,7 @@ interface MapRow {
 	symbol: string;
 	name: string;
 	sector: string;
+	fund: string;
 	industry: string;
 	weight: number;
 	pct?: number;
@@ -176,6 +179,7 @@ async function sp500(): Promise<{
 			symbol: m.symbol,
 			name: screened?.name || m.name,
 			sector: m.sector,
+			fund: m.fund,
 			// Blank rather than absent: the map groups by it, and an unclassified
 			// name still has to land somewhere. `heatGroups` files those under
 			// the sector's own name.
@@ -230,6 +234,9 @@ export async function overview(): Promise<MarketOverview> {
 
 			return {
 				name,
+				// One fund per sector by construction: `partition` named each
+				// member's sector after the fund that holds it.
+				fund: ranked[0].fund,
 				// Over every member, not the tiles a viewport chooses to draw:
 				// "which sector led" must not change with the window size.
 				weight: ranked.reduce((sum, r) => sum + r.weight, 0),
