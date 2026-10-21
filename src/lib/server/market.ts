@@ -136,88 +136,8 @@ export async function bars(symbol: string, range: string): Promise<Bar[]> {
 	return nasdaq.bars(sym, RANGE_DAYS[range] ?? RANGE_DAYS['3M']);
 }
 
-/* ---- The earnings index ------------------------------------------------- */
-
-/**
- * Next scheduled report per symbol, built by walking the calendar forward.
- *
- * There is no per-symbol endpoint for this — only "who reports on day X" — so
- * finding one symbol's date means scanning. Absurd per symbol; cheap exactly
- * once. The scan is shared by every symbol that asks and held for twelve hours,
- * so it costs ~70 requests a day in total rather than per name.
- *
- * The horizon is a quarter, because that is the reporting cycle. A company that
- * reported last week genuinely has no next date announced, and saying so is
- * correct — the dataset this replaced printed one regardless.
- */
-const EARNINGS_HORIZON_DAYS = 95;
-const SCAN_CONCURRENCY = 6;
-
-export interface EarningsDate {
-	date: string;
-	hour: string;
-	epsEstimate?: number;
-	period?: string;
-}
-
-async function buildEarningsIndex(): Promise<Record<string, EarningsDate>> {
-	const days: string[] = [];
-	for (let i = 0; i < EARNINGS_HORIZON_DAYS; i++) {
-		const d = new Date(Date.now() + i * 864e5);
-		// Weekends never carry a report; skipping them is a third fewer requests.
-		if (d.getUTCDay() === 0 || d.getUTCDay() === 6) continue;
-		days.push(d.toISOString().slice(0, 10));
-	}
-
-	const index: Record<string, EarningsDate> = {};
-
-	for (let i = 0; i < days.length; i += SCAN_CONCURRENCY) {
-		const results = await Promise.allSettled(
-			days.slice(i, i + SCAN_CONCURRENCY).map((d) => nasdaq.earningsOn(d))
-		);
-
-		for (const r of results) {
-			if (r.status !== 'fulfilled') continue;
-			for (const entry of r.value) {
-				// Ascending scan, so the first sighting of a symbol is its next
-				// report; later ones are the quarter after that.
-				if (!index[entry.symbol]) {
-					index[entry.symbol] = {
-						date: entry.date,
-						hour: entry.hour,
-						epsEstimate: entry.epsEstimate,
-						period: entry.period
-					};
-				}
-			}
-		}
-	}
-
-	return index;
-}
-
-export function earningsIndex(): Promise<Record<string, EarningsDate>> {
-	return cached(
-		'earnings:index',
-		{ ttl: 12 * 60 * 60_000, staleWhileRevalidate: 12 * 60 * 60_000 },
-		buildEarningsIndex
-	);
-}
-
-/**
- * The index if it is ready, nothing if it is still being built.
- *
- * A company record must not wait on seventy requests for one date. The scan is
- * kicked off and raced against a short timer: whoever asks while it is cold
- * gets a record without an earnings date, and the next asker gets it filled in.
- */
-async function earningsSoon(): Promise<Record<string, EarningsDate>> {
-	const ready = await Promise.race([
-		earningsIndex().catch(() => ({}) as Record<string, EarningsDate>),
-		new Promise<null>((r) => setTimeout(() => r(null), 2500))
-	]);
-	return ready ?? {};
-}
+/** The next scheduled report. Read per symbol — see `nasdaq.earningsDate`. */
+export type EarningsDate = nasdaq.NextEarnings;
 
 /* ---- The company record ------------------------------------------------- */
 
@@ -313,9 +233,26 @@ export interface CompanyRecord {
 export async function company(symbol: string): Promise<CompanyRecord | null> {
 	const sym = symbol.toUpperCase();
 
-	return cached(`company:${sym}`, { ttl: 60 * 60_000, staleWhileRevalidate: 60 * 60_000 }, () =>
-		buildCompany(sym)
-	);
+	/*
+	 * The next earnings date is read beside the record rather than inside it.
+	 * Composed in, a read that failed or had not landed was held for the
+	 * record's hour as though the company had no date — which is how AAPL and
+	 * WMT came to read "No date announced". Out here it keeps its own cache, a
+	 * failure is retried on the next request, and `partial` says it failed.
+	 */
+	const [record, next] = await Promise.allSettled([
+		cached(`company:${sym}`, { ttl: 60 * 60_000, staleWhileRevalidate: 60 * 60_000 }, () =>
+			buildCompany(sym)
+		),
+		nasdaq.earningsDate(sym)
+	]);
+
+	if (record.status === 'rejected') throw record.reason;
+	if (!record.value) return null;
+
+	return next.status === 'fulfilled'
+		? { ...record.value, earnings: next.value ?? undefined }
+		: { ...record.value, partial: [...record.value.partial, 'earnings-date'] };
 }
 
 const SOURCE_NAMES = [
@@ -407,8 +344,6 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	// figure into the percentage the grid actually shows.
 	const sharesOutstanding = marketCap && px ? marketCap / px : undefined;
 
-	const calendar = await earningsSoon();
-
 	return {
 		symbol: sym,
 		name: quote?.name || sym,
@@ -457,7 +392,6 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		volatility,
 		positioning: chainData ? positioningOf(chainData) : undefined,
 		returns: trailing,
-		earnings: calendar[sym],
 
 		partial,
 		at: Date.now()

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { UpstreamError } from '../http';
 import {
 	closeBlock,
+	earningsDateAnswer,
 	fromEasternWall,
 	nasdaqDate,
 	parseWatchlist,
@@ -394,5 +395,100 @@ describe('reportedQuarters', () => {
 
 	it('answers a fund, which has no quarterly statement either, with nothing', () => {
 		expect(reportedQuarters(noRecord, undefined)).toEqual([]);
+	});
+});
+
+/**
+ * `/analyst/{sym}/earnings-date` as it answered on 21 October 2026. Prose, not
+ * fields, so the parse is pinned against the wording the page actually uses.
+ */
+describe('earningsDateAnswer', () => {
+	const ok = (reportText: string | null, announcement: string | null) => ({
+		data: { reportText, announcement },
+		status: { rCode: 200, bCodeMessage: null }
+	});
+
+	it('reads a confirmed date, its hour, quarter and estimate', () => {
+		const aapl = ok(
+			"Apple Inc. Common Stock is expected* to report earnings on  11/02/2026 after market close.  The report will be for the fiscal Quarter ending Sep 2026.  According to Zacks Investment Research, based on  8 analysts'  forecasts, the consensus EPS forecast for the quarter is $2.  The reported EPS for the same quarter last year was $1.85.",
+			'Earnings announcement* for AAPL: Nov 02, 2026'
+		);
+		expect(earningsDateAnswer(aapl)).toEqual({
+			date: '2026-11-02',
+			hour: 'amc',
+			epsEstimate: 2,
+			period: 'Sep 2026'
+		});
+	});
+
+	it('reads a report before the open', () => {
+		const wmt = ok(
+			"Walmart Inc. Common Stock is expected* to report earnings on  11/19/2026 before market open.  The report will be for the fiscal Quarter ending Oct 2026.  According to Zacks Investment Research, based on  12 analysts'  forecasts, the consensus EPS forecast for the quarter is $0.63.  The reported EPS for the same quarter last year was $0.62.",
+			'Earnings announcement* for WMT: Nov 19, 2026'
+		);
+		expect(earningsDateAnswer(wmt)).toEqual({
+			date: '2026-11-19',
+			hour: 'bmo',
+			epsEstimate: 0.63,
+			period: 'Oct 2026'
+		});
+	});
+
+	it('leaves the hour and quarter absent on a projected date', () => {
+		const gme = ok(
+			"GameStop Corporation Common Stock is estimated to report earnings on  12/08/2026. The upcoming earnings date is derived from an algorithm based on a company's historical reporting dates. Our vendor, Zacks Investment Research, might revise this date in the future, once the company announces the actual earnings date. According to Zacks Investment Research, based on  1 analysts' forecasts, the consensus EPS forecast for the quarter is $0.2.  The reported EPS for the same quarter last year was $0.24.",
+			'Earnings announcement* for GME: Dec 8, 2026'
+		);
+		expect(earningsDateAnswer(gme)).toEqual({
+			date: '2026-12-08',
+			hour: '',
+			epsEstimate: 0.2,
+			period: undefined
+		});
+	});
+
+	it('answers none for a company that has just reported', () => {
+		const jpm = ok(
+			"Our vendor, Zacks Investment Research, hasn't provided us with the upcoming earnings report date.",
+			'Earnings announcement* for JPM: '
+		);
+		expect(earningsDateAnswer(jpm)).toBeNull();
+	});
+
+	it('throws a silent answer in Nasdaq’s words rather than reading it as no date', () => {
+		const silent = {
+			data: null,
+			status: {
+				rCode: 200,
+				bCodeMessage: [{ errorMessage: 'No record found.' }]
+			}
+		};
+		expect(() => earningsDateAnswer(silent)).toThrow(UpstreamError);
+		expect(() => earningsDateAnswer(silent)).toThrow('Nasdaq: No record found.');
+		expect(() => earningsDateAnswer(null)).toThrow('Nasdaq sent no earnings date');
+	});
+
+	it('throws for a stock the page claims not to know', () => {
+		const unknown = {
+			data: { reportText: null, announcement: null },
+			status: {
+				rCode: 400,
+				bCodeMessage: [{ errorMessage: 'Symbol not exists.' }]
+			}
+		};
+		try {
+			earningsDateAnswer(unknown);
+			expect.unreachable();
+		} catch (e) {
+			expect(e).toBeInstanceOf(UpstreamError);
+			expect((e as UpstreamError).status).toBe(502);
+			expect((e as UpstreamError).message).toBe('Nasdaq: Symbol not exists.');
+		}
+	});
+
+	it('throws prose with no date in it', () => {
+		expect(() =>
+			earningsDateAnswer(ok('Something else entirely.', 'Earnings announcement* for X: '))
+		).toThrow('Nasdaq: Something else entirely.');
 	});
 });
