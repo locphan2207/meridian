@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { UpstreamError } from '../http';
-import { closeBlock, fromEasternWall, nasdaqDate, parseWatchlist, watchlistAnswer } from './nasdaq';
+import {
+	closeBlock,
+	fromEasternWall,
+	nasdaqDate,
+	parseWatchlist,
+	reportedQuarters,
+	watchlistAnswer
+} from './nasdaq';
 
 /**
  * Nasdaq's intraday chart writes Eastern wall-clock time as if it were UTC: the
@@ -304,5 +311,88 @@ describe('closeBlock', () => {
 
 	it('answers nothing during the session', () => {
 		expect(closeBlock({ marketStatus: 'Open', primaryData: afterHours.primaryData, secondaryData: null })).toBeUndefined();
+	});
+});
+
+/**
+ * The earnings join, against answers recorded on 21 October 2026.
+ *
+ * `noRecord` is what `/company/{sym}/earnings-surprise` sent that day for every
+ * stock tried — WMT, AAPL, MSFT, NVDA, JPM, KO — and for SPY. `walmart` is the
+ * head of Walmart's quarterly income statement from the same day, trimmed to
+ * the row the join reads. The populated surprise rows are the shape the parser
+ * was written against; no live answer carried one that day.
+ */
+describe('reportedQuarters', () => {
+	const noRecord = {
+		data: null,
+		status: { rCode: 200, bCodeMessage: [{ code: 1002, errorMessage: 'No record found.' }] }
+	};
+
+	const walmart = {
+		headers: {
+			value1: 'Quarterly Ending:',
+			value2: '7/31/2026',
+			value3: '4/30/2026',
+			value4: '1/31/2026',
+			value5: '10/31/2025'
+		},
+		rows: [
+			{
+				value1: 'Total Revenue',
+				value2: '$187,937,000',
+				value3: '$177,751,000',
+				value4: '$190,656,000',
+				value5: '$179,496,000'
+			}
+		]
+	};
+
+	const surprise = {
+		data: {
+			earningsSurpriseTable: {
+				rows: [
+					{ fiscalQtrEnd: 'Apr 2026', dateReported: '5/14/2026', eps: 0.61, consensusForecast: 0.58 },
+					{ fiscalQtrEnd: 'Jul 2026', dateReported: '8/20/2026', eps: 0.68, consensusForecast: '0.66' }
+				]
+			}
+		}
+	};
+
+	it('joins revenue to the print on the fiscal month, newest first', () => {
+		expect(reportedQuarters(surprise, walmart)).toEqual([
+			{
+				fiscalQuarterEnd: 'Jul 2026',
+				reported: '2026-08-20',
+				epsEstimate: 0.66,
+				epsActual: 0.68,
+				revenueActual: 187_937_000_000
+			},
+			{
+				fiscalQuarterEnd: 'Apr 2026',
+				reported: '2026-05-14',
+				epsEstimate: 0.58,
+				epsActual: 0.61,
+				revenueActual: 177_751_000_000
+			}
+		]);
+	});
+
+	it("throws a silent surprise table in Nasdaq's words when the company has reported", () => {
+		const fault = (() => {
+			try {
+				reportedQuarters(noRecord, walmart);
+			} catch (e) {
+				return e;
+			}
+		})();
+		expect(fault).toBeInstanceOf(UpstreamError);
+		expect((fault as UpstreamError).status).toBe(502);
+		expect((fault as UpstreamError).source).toBe('nasdaq/surprise');
+		expect((fault as UpstreamError).message).toBe('Nasdaq: No record found.');
+	});
+
+	it('answers a fund, which has no quarterly statement either, with nothing', () => {
+		expect(reportedQuarters(noRecord, undefined)).toEqual([]);
 	});
 });

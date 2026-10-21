@@ -500,8 +500,10 @@ export interface EarningsHistory {
  * twice.
  *
  * No `partial` here, unlike `company()`. That record composes eight reads and a
- * caller needs to know which fell over; this one either has the quarters or has
- * none, and an empty list already says so.
+ * caller needs to know which fell over; this one has the quarters, has none —
+ * an empty list says so — or failed, and a failure is thrown with its status.
+ * `nasdaq.reportedQuarters` is where a silent surprise table is told apart
+ * from a company that has never reported.
  */
 export async function earningsHistory(symbol: string): Promise<EarningsHistory> {
 	const sym = symbol.toUpperCase();
