@@ -4,7 +4,7 @@
 	import {
 		performance as performanceOf,
 		statistics,
-		valuation as valuationOf,
+		type QuoteView,
 		type Stat
 	} from '$lib/domain/quote';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
@@ -14,23 +14,29 @@
 		symbol: string;
 		view: SymbolView | undefined;
 		record: CompanyRecord;
+		quote: QuoteView;
 	}
 
-	let { view, record }: Props = $props();
+	let { view, record, quote }: Props = $props();
 
 	/*
-	 * All three blocks moved into `domain/quote.ts`.
+	 * The blocks are built in `domain/quote.ts`.
 	 *
 	 * They were assembled here, and the assembly is what made them wrong. The
 	 * performance block scaled the day's move by 1.4, 3.1, 6.4 and 8.2 and
-	 * presented the results as trailing returns over four windows; the valuation
+	 * presented the results as trailing returns over four windows; a valuation
 	 * block divided P/E by 40% of the forward P/E and called it PEG, which has no
 	 * growth term in it. Both are real computations over real inputs now, and both
 	 * belong next to the other formatting rather than in markup.
+	 *
+	 * No figure appears twice on this tab. The valuation block is gone — three
+	 * of its four rows were already in Key statistics, and the fourth, PEG, is
+	 * there now. Nor does the tab repeat another one: short interest and implied
+	 * vol are Signals → Positioning's, the next report date is the Earnings
+	 * tab's and the header strip's.
 	 */
-	const stats = $derived<Stat[]>(statistics(view, record));
+	const stats = $derived<Stat[]>(statistics(view));
 	const performance = $derived<Stat[]>(performanceOf(view));
-	const valuation = $derived<Stat[]>(valuationOf(view));
 
 	// Where the price sits against its own 52-week range — real exactly when the
 	// range is, and absent rather than computed off a fabricated bound.
@@ -67,13 +73,19 @@
 
 <div class="columns">
 	<div class="col">
+		<!-- Phone only. Below 768 the header hides its stat strip, and these are
+		     the strip's own cells, so the day's range has a home at every width
+		     without being formatted twice. They come from the price snapshot
+		     rather than the company record, so they wait on that. -->
+		<div class="session">
+			<StatGrid title="Session" stats={quote.session} pending={quote.pricePending} />
+		</div>
 		<StatGrid title="Key statistics" {stats} {pending} />
 	</div>
 
 	<div class="col">
 		<StatGrid title="Performance" stats={performance} columns={1} {pending} />
 		<StatGrid title="Range" stats={range} columns={1} {pending} />
-		<StatGrid title="Valuation" stats={valuation} columns={1} {pending} />
 	</div>
 </div>
 
@@ -84,7 +96,10 @@
 		overflow: auto;
 		display: grid;
 		/* Key statistics is a two-up grid and the right-hand blocks are one
-		   column each, so the left takes the larger share. */
+		   column each, so the left takes the larger share. Height is set by
+		   rows, not by this split: the right column's nine (Performance and
+		   Range) are the taller side, 298px against a 309px pane at 1440×900,
+		   so the tab fits there without scrolling. */
 		grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 	}
 
@@ -100,10 +115,19 @@
 		border-left: 1px solid var(--ink-rule-soft);
 	}
 
+	/* At 768 and up the header's strip shows these figures. */
+	.session {
+		display: none;
+	}
+
 	/* Below 768 the drawer's columns stack into one. */
 	@media (max-width: 767px) {
 		.columns {
 			grid-template-columns: 1fr;
+		}
+
+		.session {
+			display: contents;
 		}
 
 		.col + .col {
