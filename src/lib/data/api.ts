@@ -674,10 +674,10 @@ export interface ApiMatch {
 export interface ApiNews {
 	id: string;
 	title: string;
-	/** Publication. */
-	source: string;
-	/** Published at, epoch ms. */
-	at: number;
+	/** Publication. Absent when the feed names none — never a stand-in. */
+	source?: string;
+	/** Published at, epoch ms. Absent when the feed carries no usable date. */
+	at?: number;
 	url: string;
 	summary: string;
 	/** Tickers the upstream tagged. Often empty, so never a filter key. */
