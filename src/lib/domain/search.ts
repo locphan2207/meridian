@@ -29,7 +29,6 @@ export type SearchAction =
 	| { to: 'movers' }
 	| { to: 'sector'; sector: string }
 	| { to: 'option'; symbol: string; expiry?: string }
-	| { to: 'news'; symbol: string; index: number }
 	| { to: 'article'; url: string };
 
 export interface SearchResult {
