@@ -126,12 +126,19 @@
 		border-bottom: 1px solid var(--ink-rule);
 	}
 
+	/* One line whatever the column's width: with the greeks shown, a 1fr column
+	 * at 1600 is 55px, and "Open int" at the wide-screen type step needs a few
+	 * pixels of its padding — wrapping instead ran it out of the 22px header.
+	 * `min-width: 0` so the label spills into that padding rather than widening
+	 * its column, which the rows below, each its own grid, would not follow. */
 	.th {
+		min-width: 0;
 		font-size: var(--text-tag);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: rgb(var(--ink) / 0.4);
 		padding: 0 6px;
+		white-space: nowrap;
 	}
 
 	.strike-head {
