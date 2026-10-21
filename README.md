@@ -11,7 +11,7 @@ comes from a public source that charges nothing and asks for no account:
 | Source | What it fills |
 | --- | --- |
 | **Cboe** delayed quotes | The option chain — every listed contract with its real bid/ask, implied volatility, greeks and open interest — plus 30-day implied vol |
-| **Nasdaq** | Fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the earnings calendar, the reported earnings history, extended-hours prints, listing search, the news wire, a ~5,800-name universe for the screener, the batch quotes that price it and the map, and the map's industry labels |
+| **Nasdaq** | Fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the next earnings date, the reported earnings history, extended-hours prints, listing search, the news wire, a ~5,800-name universe for the screener, the batch quotes that price it and the map, and the map's industry labels |
 | **State Street** | The market map's population: the S&P 500's members, index weights and GICS sectors, from the daily holdings of SPY and the eleven Select Sector SPDRs |
 | **CNN** | The Fear & Greed index |
 | **Federal Reserve** | The FOMC meeting calendar — the current year and the next, with the meetings that carry projections marked |
