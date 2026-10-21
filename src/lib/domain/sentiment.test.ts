@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ApiSymbolSocial } from '$lib/data/api';
-import { sentiment } from './sentiment';
+import type { ApiChain, ApiCompany, ApiSymbolSocial, ApiTargets } from '$lib/data/api';
+import type { SymbolView } from '$lib/data/view';
+import { chainView } from './options';
+import { putCallNote, sentiment } from './sentiment';
 
 /**
  * The Reddit half of the Sentiment tab's view model.
@@ -154,5 +156,90 @@ describe('reddit chatter — the history note', () => {
 
 	it('singularises one missing hour', () => {
 		expect(shape(chatter({ series: series(5), gaps: 1 })).note).toMatch(/^1 hour in/);
+	});
+});
+
+/* ---- One rule per figure ------------------------------------------------ */
+
+const withCompany = (company: Partial<ApiCompany>) =>
+	sentiment({
+		view: { symbol: 'X', company } as SymbolView,
+		crowd: undefined,
+		fearGreed: undefined,
+		social: undefined
+	});
+
+const covered = (targets: ApiTargets) => withCompany({ targets });
+
+describe('coverage — the board and the panel read one rule', () => {
+	it("counts the buckets when analystCount is 0, and keeps the published word (CRWV)", () => {
+		const s = covered({ analystCount: 0, buy: 19, hold: 4, sell: 3, consensus: 'Buy' });
+		expect(s.ratingCount).toBe(26);
+		expect(s.consensus).toBe('Buy');
+	});
+
+	it('derives no word from the buckets (BOSC)', () => {
+		const s = covered({ analystCount: 1, buy: 1, hold: 0, sell: 0 });
+		expect(s.ratingCount).toBe(1);
+		// Not "Strong buy": the upstream has no such bucket to report.
+		expect(s.consensus).toBeUndefined();
+		expect(s.score).toBe(5);
+	});
+
+	it('is uncovered with no counts at all', () => {
+		const s = covered({ analystCount: 0, buy: 0, hold: 0, sell: 0, mean: 50 });
+		expect(s.ratingCount).toBeUndefined();
+		expect(s.consensus).toBeUndefined();
+	});
+});
+
+describe('putCallNote', () => {
+	it('bands on the check\'s thresholds', () => {
+		expect(putCallNote(0.5)).toBe('Call-skewed');
+		expect(putCallNote(0.75)).toBe('Balanced');
+		expect(putCallNote(0.82)).toBe('Balanced');
+		expect(putCallNote(1)).toBe('Balanced');
+		expect(putCallNote(1.08)).toBe('Hedging heavy');
+	});
+
+	it('has no word for no ratio', () => {
+		expect(putCallNote(undefined)).toBeUndefined();
+		expect(putCallNote(Number.NaN)).toBeUndefined();
+	});
+
+	it('is the note Signals prints', () => {
+		expect(withCompany({ positioning: { putCallOI: 0.82 } as ApiCompany['positioning'] }).pcrNote).toBe(
+			'Balanced'
+		);
+	});
+});
+
+describe('the chain strip', () => {
+	const chain = (over: Partial<ApiChain> = {}): ApiChain => ({
+		symbol: 'AAPL',
+		spot: 100,
+		expiries: [{ date: '2026-11-20', dte: 30 }],
+		expiry: '2026-11-20',
+		dte: 30,
+		rows: [],
+		totalCallOI: 0,
+		totalPutOI: 0,
+		at: 0,
+		...over
+	});
+
+	it('prints ATM IV for this expiry', () => {
+		expect(chainView(chain({ atmIv: 0.25, iv30: 0.3 }))?.iv).toBe('25.0%');
+	});
+
+	it('is a dash without ATM IV, never the 30-day figure', () => {
+		expect(chainView(chain({ iv30: 0.3 }))?.iv).toBe('—');
+	});
+
+	it('bands put/call as Signals does, and has no note under a dash', () => {
+		expect(chainView(chain({ putCallOI: 0.82 }))?.pcrNote).toBe('Balanced');
+		const none = chainView(chain());
+		expect(none?.pcr).toBe('—');
+		expect(none?.pcrNote).toBeUndefined();
 	});
 });

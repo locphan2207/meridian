@@ -40,14 +40,14 @@
 			<span class="note">{data.emLo} – {data.emHi}</span>
 		</div>
 		<div class="stat">
-			<span class="k">Implied vol</span>
+			<span class="k">IV · ATM, this expiry</span>
 			<span class="v">{data.iv}</span>
-			<span class="note">at the money</span>
 		</div>
 		<div class="stat">
-			<span class="k">Put / call OI</span>
+			<!-- This expiry's open interest; Signals' tile is every expiry's. -->
+			<span class="k">Put / call OI · this expiry</span>
 			<span class="v">{data.pcr}</span>
-			<span class="note">{Number(data.pcr) > 1 ? 'Put-heavy' : 'Call-skewed'}</span>
+			{#if data.pcrNote}<span class="note">{data.pcrNote}</span>{/if}
 		</div>
 		<div class="stat">
 			<span class="k">Max pain</span>

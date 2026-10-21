@@ -1,5 +1,6 @@
 import type { ApiChain, ApiChainRow } from '$lib/data/api';
 import { NONE, num, numOr, volPct } from './format';
+import { putCallNote } from './sentiment';
 
 /**
  * The option chain, as the grid reads it.
@@ -75,13 +76,17 @@ export interface ChainData {
 	dte: number;
 	expiry: string;
 	expiries: ExpiryChip[];
+	/** At-the-money implied vol for this expiry. An em dash without one. */
 	iv: string;
 	/** Expected move: S × IV × √T. */
 	em: string;
 	emPct: string;
 	emLo: string;
 	emHi: string;
+	/** Put/call on open interest, this expiry only. */
 	pcr: string;
+	/** The same word Signals prints under its ratio. Absent with no ratio. */
+	pcrNote?: string;
 	maxPain: string;
 	/** Index of the last strike at or below spot — the dashed rule goes after it. */
 	spotIndex: number;
@@ -177,14 +182,16 @@ export function chainView(api: ApiChain | undefined): ChainData | undefined {
 			label: chipLabel(e.date),
 			dte: e.dte
 		})),
-		// At-the-money for this expiry where there is one, else the underlying's
-		// 30-day figure — a different quantity, so it is only a fallback.
-		iv: volPct(api.atmIv ?? api.iv30),
+		// At-the-money for this expiry, or a dash. It used to fall back to the
+		// underlying's 30-day figure under the same "at the money" label — a
+		// different quantity passed off as this one.
+		iv: volPct(api.atmIv),
 		em: em === undefined ? NONE : num(em),
 		emPct: em === undefined || !api.spot ? NONE : `${((em / api.spot) * 100).toFixed(1)}%`,
 		emLo: em === undefined ? NONE : num(api.spot - em),
 		emHi: em === undefined ? NONE : num(api.spot + em),
 		pcr: numOr(api.putCallOI),
+		pcrNote: putCallNote(api.putCallOI),
 		maxPain: api.maxPain === undefined ? NONE : num(api.maxPain, 0),
 		spotIndex
 	};

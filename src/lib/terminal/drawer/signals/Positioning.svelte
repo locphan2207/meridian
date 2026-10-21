@@ -17,14 +17,16 @@
 <span class="section-label">Positioning</span>
 
 <div class="tile">
-	<span class="tile-label">Put / call</span>
+	<!-- Every listed expiry: the company record's ratio. The chain's strip
+	     carries the selected expiry's, and says so. -->
+	<span class="tile-label">Put / call OI · all expiries</span>
 	{#if pending}
 		<Skeleton width="62px" height="20px" />
 		<Skeleton width="72%" height="9px" />
 	{:else}
-		<span class="tile-value" data-dir={s.pcr === undefined ? undefined : s.pcr > 1 ? 'down' : 'up'}>
-			{numOr(s.pcr)}
-		</span>
+		<!-- No tone. The board's Options positioning pill is the verdict on this
+		     number, and --up / --down are for price moves. -->
+		<span class="tile-value">{numOr(s.pcr)}</span>
 		<span class="tile-note">{s.pcrNote ?? 'No listed options'}</span>
 	{/if}
 </div>
@@ -82,13 +84,5 @@
 	.tile-note {
 		font-size: var(--text-label);
 		color: var(--ink-caption-dim);
-	}
-
-	[data-dir='up'] {
-		color: var(--up);
-	}
-
-	[data-dir='down'] {
-		color: var(--down);
 	}
 </style>
