@@ -21,8 +21,10 @@ import {
 	normaliseSymbol,
 	normaliseSymbols,
 	openingSymbol,
-	passwordMeetsRule
+	passwordMeetsRule,
+	prefsFromStore
 } from './account';
+import { DRAWER_TABS } from '$lib/data/api';
 
 const codeOf = (fn: () => unknown): string => {
 	try {
@@ -166,6 +168,64 @@ describe('applyPrefsPatch', () => {
 		} catch (e) {
 			expect((e as { field?: string }).field).toBe('drawerTab');
 		}
+	});
+});
+
+describe('the drawer tab preference', () => {
+	const base = () => ({ ...DEFAULT_PREFS });
+
+	/*
+	 * The regression: the drawer drew seven tabs from one list while this
+	 * validator checked a second list of six, so leaving a stock on Ownership
+	 * made every preferences write a 400 — and the range and greeks riding in
+	 * the same PATCH were lost with it.
+	 */
+	it('accepts ownership, alongside the rest of the same write', () => {
+		const next = applyPrefsPatch(base(), { drawerTab: 'ownership', chartRange: '1Y' });
+		expect(next.drawerTab).toBe('ownership');
+		expect(next.chartRange).toBe('1Y');
+	});
+
+	it('accepts every tab the drawer draws', () => {
+		for (const tab of DRAWER_TABS) {
+			expect(applyPrefsPatch(base(), { drawerTab: tab }).drawerTab).toBe(tab);
+		}
+	});
+
+	it('still rejects a tab that does not exist', () => {
+		expect(codeOf(() => applyPrefsPatch(base(), { drawerTab: 'positions' as never }))).toBe(
+			'pref_invalid'
+		);
+	});
+
+	it('is one list, in the order the tab bar reads', () => {
+		expect([...DRAWER_TABS]).toEqual([
+			'overview',
+			'news',
+			'earnings',
+			'signals',
+			'sentiment',
+			'ownership',
+			'chain'
+		]);
+		expect(DRAWER_TABS[0]).toBe(DEFAULT_PREFS.drawerTab);
+	});
+});
+
+describe('prefsFromStore', () => {
+	it('keeps a stored tab the drawer draws', () => {
+		expect(prefsFromStore({ drawerTab: 'ownership' }, 0).drawerTab).toBe('ownership');
+	});
+
+	it('falls back to the default for a value this version no longer has', () => {
+		const prefs = prefsFromStore({ drawerTab: 'positions', chartRange: '2W', defaultView: 'x' }, 0);
+		expect(prefs.drawerTab).toBe(DEFAULT_PREFS.drawerTab);
+		expect(prefs.chartRange).toBe(DEFAULT_PREFS.chartRange);
+		expect(prefs.defaultView).toBe(DEFAULT_PREFS.defaultView);
+	});
+
+	it('fills an empty document with the defaults', () => {
+		expect(prefsFromStore(undefined, 7)).toEqual({ ...DEFAULT_PREFS, updatedAt: 7 });
 	});
 });
 

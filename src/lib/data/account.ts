@@ -20,7 +20,14 @@
  * `null` so nothing downstream treats "no account" as "something broke".
  */
 
-import { API, isApiError, type ApiAccount, type ApiError, type ApiList } from './api';
+import {
+	API,
+	isApiError,
+	type ApiAccount,
+	type ApiError,
+	type ApiList,
+	type ApiProfilePatch
+} from './api';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -88,10 +95,13 @@ export async function loadAccount(): Promise<ApiAccount | null> {
 	return isApiError(result) ? null : result;
 }
 
-export const patchAccount = (patch: {
-	displayName?: string;
-	prefs?: Record<string, unknown>;
-}) =>
+/*
+ * Typed as the wire's patch rather than a loose record, so a value the server's
+ * validator will refuse is a compile error here. As `Record<string, unknown>`
+ * it let the drawer send `drawerTab: 'ownership'` for as long as the two tab
+ * lists disagreed, and nothing but a 400 nobody read noticed.
+ */
+export const patchAccount = (patch: ApiProfilePatch) =>
 	call<ApiAccount>(API.me(), {
 		method: 'PATCH',
 		headers: JSON_HEADERS,
