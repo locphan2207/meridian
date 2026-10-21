@@ -7,14 +7,14 @@ import { MediaQuery } from 'svelte/reactivity';
  * `.current` inside a $derived re-runs on resize with no listener bookkeeping.
  * Layout that CSS can handle stays in CSS — this is only for the cases where a
  * component genuinely has to render *different markup*, like collapsing the
- * right rail into drawer tabs.
+ * right rail away, whose panels the drawer already carries as tabs.
  */
 const rightRailCollapse = new MediaQuery('(max-width: 1599px)');
 const railOverlay = new MediaQuery('(max-width: 1279px)');
 const singleColumn = new MediaQuery('(max-width: 767px)');
 
 class ViewportState {
-	/** Below 1600: right rail folds into the drawer's tabs. */
+	/** Below 1600: the rail goes; its panels are the Sentiment and News tabs. */
 	get railCollapsed() {
 		return rightRailCollapse.current;
 	}
