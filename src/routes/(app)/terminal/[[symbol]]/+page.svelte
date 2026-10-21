@@ -212,6 +212,7 @@
 			{symbol}
 			{view}
 			{record}
+			quote={q}
 			{checks}
 			read={theRead}
 			boardPending={readPending}

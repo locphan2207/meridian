@@ -50,7 +50,7 @@
 	 * dash for a price that had not arrived, which reads as "this symbol has no
 	 * last sale" rather than "wait a moment". Wired to the skeletons below now.
 	 */
-	const pending = $derived(view?.pending === true && view?.px === undefined);
+	const pending = $derived(q.pricePending);
 
 	const cellPending = (from: 'snapshot' | 'company'): boolean =>
 		from === 'company' ? companyPending : pending;
@@ -244,7 +244,9 @@
 		}
 	}
 
-	/* Below 768 only the quote itself survives; stats live in the drawer. */
+	/* Below 768 only the quote itself survives. The strip's session cells are
+	   Overview's Session block there; market cap and the 52-week range are in
+	   Key statistics, and the earnings date is on the Earnings tab. */
 	@media (max-width: 767px) {
 		.quote {
 			flex-wrap: wrap;

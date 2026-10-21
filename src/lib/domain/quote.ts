@@ -1,7 +1,5 @@
 import type { ApiEarningsDate, ApiExtended } from '$lib/data/api';
 import { peg, type SymbolView } from '$lib/data/view';
-import type { CompanyRecord } from '$lib/state/company.svelte';
-import { nextEarnings } from '$lib/state/company.svelte';
 import {
 	cap,
 	direction,
@@ -12,8 +10,7 @@ import {
 	pct as fmtPct,
 	pctOr,
 	shares,
-	signedOr,
-	volPct
+	signedOr
 } from './format';
 
 /**
@@ -70,8 +67,23 @@ export interface QuoteView {
 	 * all; it was not a price anything traded at.
 	 */
 	afterHours?: AfterHours;
+	/**
+	 * No price has arrived for this symbol yet.
+	 *
+	 * The header's price and the session cells both wait on the snapshot, and
+	 * both read this one flag rather than each working the condition out.
+	 */
+	pricePending: boolean;
 	/** The stat strip beside the price. */
 	strip: StripCell[];
+	/**
+	 * The strip's session cells — open, high, low, previous close, volume.
+	 *
+	 * The same objects as the head of `strip`, not a second formatting of them.
+	 * Below 768 the header hides its strip, and Overview draws these as its
+	 * Session block, so the phone still has the day's range somewhere.
+	 */
+	session: StripCell[];
 }
 
 /**
@@ -89,6 +101,20 @@ export function quoteView(view: SymbolView | undefined): QuoteView {
 	const symbol = view?.symbol ?? '';
 	const c = view?.company;
 
+	const session: StripCell[] = [
+		// Open/high/low/prev were fabricated off the last price because nothing
+		// supplied them (`px * 1.008` for the high, and so on). The snapshot
+		// supplies all four, so the fabrications are gone rather than demoted
+		// to fallbacks: a session with no reported range shows a dash.
+		{ k: 'Open', v: numOr(view?.open), from: 'snapshot' },
+		{ k: 'High', v: numOr(view?.high), from: 'snapshot' },
+		{ k: 'Low', v: numOr(view?.low), from: 'snapshot' },
+		{ k: 'Prev', v: numOr(view?.prevClose), from: 'snapshot' },
+		// The session's own volume, where this used to show *average* volume
+		// under a label reading "Vol".
+		{ k: 'Vol', v: shares(view?.volume), from: 'snapshot' }
+	];
+
 	return {
 		symbol,
 		// The symbol is its own best label until the company record lands. It is
@@ -100,26 +126,16 @@ export function quoteView(view: SymbolView | undefined): QuoteView {
 		changePct: pctOr(view?.pct),
 		dir: view?.pct === undefined ? undefined : direction(view.pct),
 		afterHours: afterHoursOf(view?.extended),
+		pricePending: view?.pending === true && view?.px === undefined,
 		strip: [
-			// Open/high/low/prev were fabricated off the last price because nothing
-			// supplied them (`px * 1.008` for the high, and so on). The snapshot
-			// supplies all four, so the fabrications are gone rather than demoted
-			// to fallbacks: a session with no reported range shows a dash.
-			{ k: 'Open', v: numOr(view?.open), from: 'snapshot' },
-			{ k: 'High', v: numOr(view?.high), from: 'snapshot' },
-			{ k: 'Low', v: numOr(view?.low), from: 'snapshot' },
-			{ k: 'Prev', v: numOr(view?.prevClose), from: 'snapshot' },
-			// The session's own volume, where this used to show *average* volume
-			// under a label reading "Vol".
-			{ k: 'Vol', v: shares(view?.volume), from: 'snapshot' },
+			...session,
 			{ k: 'Mkt cap', v: cap(c?.marketCap), from: 'company' },
 			{ k: '52w', v: rangeLabel(c?.week52Low, c?.week52High), from: 'company' },
 			{ k: 'Earnings', v: nextDate(c?.earnings), from: 'company' }
-		]
+		],
+		session
 	};
 }
-
-const ESTIMATED = 'Projected by Zacks from past report dates; not announced by the company';
 
 /** The next report's date, marked when it is a projection rather than an announcement. */
 function nextDate(earnings: ApiEarningsDate | undefined): string {
@@ -145,68 +161,38 @@ function rangeLabel(lo: number | undefined, hi: number | undefined): string {
 }
 
 /**
- * The key-statistics grid, used by Overview and Signals.
+ * Overview's key-statistics grid: size, valuation, income and range.
  *
- * All twelve rows have a real source now. Three of them did not before, and
- * their absence was structural rather than pending: forward P/E needed an
- * estimates product, and short interest and implied volatility needed endpoints
- * the old vendor either charged for or did not carry at all. Nasdaq publishes
- * the first two and Cboe the third, both without a key, which is what closed the
- * gap the previous comment here described as permanent.
+ * Every row is one no other block on the tab repeats. Valuation was a block of
+ * its own, and three of its four rows were already here; PEG, the one that was
+ * not, moved in beside the P/E it divides. Short interest and implied vol went
+ * to Signals → Positioning, which draws them with their as-of date and their
+ * rank, and the next report date to the header strip and the Earnings tab, which
+ * carry it at every width.
+ *
+ * Market cap and the 52-week bounds are on the header strip too — at desk
+ * width. Below 768 that strip is hidden and this grid is their only home.
  */
-export function statistics(view: SymbolView | undefined, record?: CompanyRecord): Stat[] {
+export function statistics(view: SymbolView | undefined): Stat[] {
 	const c = view?.company;
-	const si = c?.shortInterest;
-	const earnings = record ? nextEarnings(record) : c?.earnings;
 
 	return [
 		{ k: 'Market cap', v: cap(c?.marketCap) },
 		{ k: 'P/E trailing', v: numOr(c?.peTTM, 1) },
 		{ k: 'P/E forward', v: numOr(c?.peForward, 1) },
+		// It used to be `pe / (forwardPe * 0.4)`, which contains no growth term
+		// and so was not a PEG ratio — it was the P/E scaled by a constant.
+		// `peg()` in `view.ts` divides trailing P/E by forward earnings growth,
+		// and returns nothing when growth is absent or non-positive, because PEG
+		// measured against shrinking earnings reads as "cheap" and means the
+		// opposite.
+		{ k: 'PEG (fwd growth)', v: numOr(view ? peg(view) : undefined, 2) },
 		{ k: 'EPS (ttm)', v: numOr(c?.epsTTM) },
 		{ k: 'Dividend yield', v: c?.dividendYield ? `${c.dividendYield.toFixed(2)}%` : NONE },
 		{ k: 'Beta (5y)', v: numOr(c?.beta) },
 		{ k: '52-week low', v: numOr(c?.week52Low) },
 		{ k: '52-week high', v: numOr(c?.week52High) },
-		{ k: 'Avg volume', v: shares(c?.avgVolume) },
-		{
-			k: 'Short interest',
-			v: si?.percentOfShares === undefined ? NONE : `${si.percentOfShares.toFixed(2)}%`,
-			// Genuine provenance rather than a simulation warning: these reports
-			// are published fortnightly, so the figure is legitimately weeks old
-			// and a reader comparing it to today's price should know that.
-			note: si ? `as of ${monthDay(si.settlementDate)}` : undefined
-		},
-		{
-			k: 'Implied vol',
-			v: volPct(c?.volatility?.iv30),
-			note: c?.volatility?.iv30 === undefined ? undefined : '30-day, delayed'
-		},
-		{
-			k: 'Next earnings',
-			v: nextDate(earnings),
-			note: earnings?.estimated ? ESTIMATED : earnings?.period
-		}
-	];
-}
-
-/**
- * The Overview tab's valuation block.
- *
- * PEG is the row worth explaining. It used to be `pe / (forwardPe * 0.4)`, which
- * contains no growth term and so was not a PEG ratio — it was the P/E scaled by
- * a constant. `peg()` in `view.ts` divides trailing P/E by forward earnings
- * growth, and returns nothing when growth is absent or non-positive, because PEG
- * measured against shrinking earnings reads as "cheap" and means the opposite.
- */
-export function valuation(view: SymbolView | undefined): Stat[] {
-	const c = view?.company;
-
-	return [
-		{ k: 'P/E trailing', v: numOr(c?.peTTM, 1) },
-		{ k: 'P/E forward', v: numOr(c?.peForward, 1) },
-		{ k: 'PEG (fwd growth)', v: numOr(view ? peg(view) : undefined, 2) },
-		{ k: 'Beta (5y)', v: numOr(c?.beta) }
+		{ k: 'Avg volume', v: shares(c?.avgVolume) }
 	];
 }
 

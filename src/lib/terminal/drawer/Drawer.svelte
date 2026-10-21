@@ -8,6 +8,7 @@
 	import OptionChainTab from './chain/OptionChainTab.svelte';
 	import type { SymbolView } from '$lib/data/view';
 	import type { Check } from '$lib/domain/checks';
+	import type { QuoteView } from '$lib/domain/quote';
 	import { sentiment } from '$lib/domain/sentiment';
 	import type { Read } from '$lib/domain/theRead';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
@@ -19,6 +20,12 @@
 		symbol: string;
 		view: SymbolView | undefined;
 		record: CompanyRecord;
+		/**
+		 * The header's formatted quote, handed on so Overview's phone-only
+		 * Session block draws the strip's own cells rather than formatting the
+		 * same five figures a second time.
+		 */
+		quote: QuoteView;
 		checks: Check[];
 		read: Read;
 		/**
@@ -39,7 +46,7 @@
 		railCollapsed: boolean;
 	}
 
-	let { symbol, view, record, read, boardPending, railCollapsed }: Props = $props();
+	let { symbol, view, record, quote, read, boardPending, railCollapsed }: Props = $props();
 
 	/*
 	 * Composed here, from the same four reads the right rail composes it from.
@@ -130,7 +137,7 @@
 
 	<div class="body" id="drawer-panel" role="tabpanel" aria-labelledby="drawer-tab-{terminal.tab}">
 		{#if terminal.tab === 'overview'}
-			<OverviewTab {symbol} {view} {record} />
+			<OverviewTab {symbol} {view} {record} {quote} />
 		{:else if terminal.tab === 'signals'}
 			<!-- The board's flag, then four independent reads for the evidence:
 			     holding the whole tab on the slowest of them would blank columns
