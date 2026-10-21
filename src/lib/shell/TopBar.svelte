@@ -116,7 +116,7 @@
 	}
 
 	/* The bottom bar's icons, beside the label rather than over it. Sized in em
-	 * so they track `--text-ui`, including its step up from 1800. */
+	 * so they track `--text-ui`, including its step up from 1600. */
 	.nav-item {
 		display: flex;
 		align-items: center;
@@ -216,9 +216,9 @@
 		}
 	}
 
-	/* From 1800 the type is a tenth larger (`--type-scale`), and the field grows
+	/* From 1600 the type is a tenth larger (`--type-scale`), and the field grows
 	 * with it so the placeholder still reads whole rather than ending in "…". */
-	@media (min-width: 1800px) {
+	@media (min-width: 1600px) {
 		.search {
 			width: 242px;
 		}

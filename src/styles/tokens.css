@@ -80,7 +80,7 @@
 	--font-ui: 'Onest Variable', Onest, system-ui, sans-serif;
 
 	/* Every step below is its pixel size at `--type-scale: 1`, which is what the
-	 * product was drawn at and what every width under 1800px renders. A wide
+	 * product was drawn at and what every width under 1600px renders. A wide
 	 * desk monitor raises the one factor (see the media rule at the end of this
 	 * file) and the whole ladder moves together, so no step can overtake its
 	 * neighbour. A size that is not on the ladder — a one-off display figure —
@@ -159,19 +159,21 @@
 }
 
 /*
- * A wide desk monitor: the type grows, the layout does not.
+ * A big screen: the type grows, the layout does not.
  *
- * Every width up to 1799 keeps the sizes the views were drawn at (the mock was
- * 1660 wide). Past that the rails and the dense grids are fixed widths, so the
- * extra room went entirely to the chart and to empty space beside the screener,
- * and 11.5px rows read small across a desk. 1800 rather than the 1600 where the
- * three-column terminal starts, so that no laptop takes this step — a 16-inch
- * MacBook opens at 1728 — and the 1660 that `check:ui` and the design captures
- * run at stays the reference size. 1.1 is the most the fixed-width rails and
- * grids absorb without a cell clipping or a row scrolling sideways; measured at
- * 1920 and at the 1800 edge.
+ * Every width up to 1599 keeps the sizes the views were drawn at. From 1600 the
+ * rails and the dense grids are fixed widths, so the extra room went entirely
+ * to the chart and to empty space beside the screener, and 11.5px rows read
+ * small at arm's length. The step is the layout breakpoint: the type grows where
+ * the terminal becomes three columns and the watchlist is its full 232px, which
+ * absorbs a tenth more; the 184px watchlist below 1600 does not, so 1280–1599
+ * stays at 1. That puts 15- and 16-inch laptops (a 16-inch MacBook opens at
+ * 1728) on the larger type, deliberately, and the 1660 that `check:ui` and the
+ * design captures run at renders it too. 1.1 is the most the fixed-width rails
+ * and grids absorb without a cell clipping or a row scrolling sideways;
+ * measured at the 1600 edge, 1728 and 1920.
  */
-@media (min-width: 1800px) {
+@media (min-width: 1600px) {
 	:root {
 		--type-scale: 1.1;
 	}
