@@ -26,10 +26,13 @@
  * the panel can label the window it got rather than assert one it didn't.
  *
  * Nothing here is inferred beyond the sample. Gaps *inside* the window are real
- * zeros — no one posted that hour, and we have every message in the span — but
- * the series never extends past the oldest message seen.
+ * zeros — no one posted that hour, and we have every message in the span — and
+ * so is every hour from the newest message up to the read, since the stream is
+ * newest first. The series never extends past the oldest message seen. The
+ * bucketing is `hourlyBuzz` in `domain/buzz.ts`.
  */
 
+import { hourlyBuzz } from '$lib/domain/buzz';
 import { cached } from '../cache';
 import { upstream } from '../http';
 
@@ -44,8 +47,6 @@ const PAGES = 3;
 
 /** The most recent hourly buckets to return. Matches the panel's bar count. */
 const BUCKETS = 14;
-
-const HOUR_MS = 60 * 60_000;
 
 interface Message {
 	id?: number;
@@ -115,43 +116,9 @@ export async function crowd(symbol: string): Promise<Crowd | null> {
 
 		const stamps = collected
 			.map((m) => Date.parse(m.created_at ?? ''))
-			.filter((t) => Number.isFinite(t))
-			.sort((a, b) => a - b);
+			.filter((t) => Number.isFinite(t));
 
-		const counts = new Map<number, number>();
-		for (const t of stamps) {
-			const bucket = Math.floor(t / HOUR_MS) * HOUR_MS;
-			counts.set(bucket, (counts.get(bucket) ?? 0) + 1);
-		}
-
-		const buzz: { date: string; count: number }[] = [];
-		if (stamps.length) {
-			const oldest = Math.floor(stamps[0] / HOUR_MS) * HOUR_MS;
-			const newest = Math.floor(stamps[stamps.length - 1] / HOUR_MS) * HOUR_MS;
-
-			// Walk every hour in the window rather than only the ones with
-			// messages: a quiet hour inside a complete sample is a zero worth
-			// drawing, and skipping it would compress the timeline misleadingly.
-			for (let t = oldest; t <= newest; t += HOUR_MS) {
-				buzz.push({ date: new Date(t).toISOString(), count: counts.get(t) ?? 0 });
-			}
-		}
-
-		const recent = buzz.slice(-BUCKETS);
-
-		// The latest bucket against the mean of the ones before it. Undefined
-		// with fewer than two buckets, where there is no trend to state — and
-		// the latest bucket is excluded from its own baseline.
-		let buzzDelta: number | undefined;
-		if (recent.length >= 2) {
-			const prior = recent.slice(0, -1);
-			const mean = prior.reduce((sum, b) => sum + b.count, 0) / prior.length;
-			if (mean > 0) buzzDelta = ((recent[recent.length - 1].count - mean) / mean) * 100;
-		}
-
-		const spanHours = stamps.length
-			? (stamps[stamps.length - 1] - stamps[0]) / HOUR_MS
-			: undefined;
+		const { buzz, buzzDelta, spanHours } = hourlyBuzz(stamps, Date.now(), BUCKETS);
 
 		return {
 			symbol: sym,
@@ -160,7 +127,7 @@ export async function crowd(symbol: string): Promise<Crowd | null> {
 			tagged,
 			messages: collected.length,
 			watchers,
-			buzz: recent,
+			buzz,
 			buzzDelta,
 			spanHours,
 			at: Date.now()

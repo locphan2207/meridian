@@ -31,6 +31,22 @@
 	const sampled = $derived(hasSplit || s.buzz.length > 0);
 
 	/*
+	 * The narrowest share that still carries its own label inside the bar —
+	 * "59% bear" needs about a quarter of the narrowest column. A thinner
+	 * segment is drawn without one, and the label beside it already implies
+	 * it; a 0% side is not drawn at all. Without this, MINT's 100% bull drew a
+	 * zero-width "0% bear" whose text spilled past the pill and was clipped.
+	 */
+	const LABEL_MIN = 25;
+
+	/*
+	 * Every hour in the histogram empty: the sample reaches back further than
+	 * the bars do, and nobody has posted in the hours they cover. A row of
+	 * zero-height bars reads as a chart that failed to draw, so say it.
+	 */
+	const quiet = $derived(s.buzz.length > 0 && s.buzz.every((bar) => bar.height === 0));
+
+	/*
 	 * What the sample *is*. 90% bullish over nine tagged messages and over nine
 	 * hundred are different claims, so the counts travel with the split; the
 	 * window says how much time those messages cover; the delta is the newest
@@ -82,8 +98,16 @@
 	{:else if sampled}
 		{#if hasSplit}
 			<div class="split">
-				<span class="bull" style:width="{s.bull}%">{s.bull?.toFixed(0)}% bull</span>
-				<span class="bear" style:width="{s.bear}%">{s.bear?.toFixed(0)}% bear</span>
+				{#if s.bull}
+					<span class="bull" style:width="{s.bull}%">
+						{#if s.bull >= LABEL_MIN}{s.bull.toFixed(0)}% bull{/if}
+					</span>
+				{/if}
+				{#if s.bear}
+					<span class="bear" style:width="{s.bear}%">
+						{#if s.bear >= LABEL_MIN}{s.bear.toFixed(0)}% bear{/if}
+					</span>
+				{/if}
 			</div>
 		{:else}
 			<p class="none">None of the sampled messages was tagged bull or bear.</p>
@@ -92,13 +116,18 @@
 		<!-- Hours, not days. The real source pages thirty messages at a time,
 		     so an active name covers a few hours of chatter — the caption states
 		     whatever window was actually sampled rather than asserting one. -->
-		{#if s.buzz.length}
+		{#if quiet}
+			<p class="none">No messages in the last {s.buzz.length} hours.</p>
+		{:else if s.buzz.length}
 			<div class="buzz" aria-hidden="true">
 				{#each s.buzz as bar, i (i)}
 					<span class="bar" class:recent={bar.recent} style:height="{bar.height}%"></span>
 				{/each}
 			</div>
-			<div class="axis"><span>oldest</span><span>now</span></div>
+			<!-- An hour per bar, ending at the hour of the read. The left end is
+			     the first bar rather than "oldest": the sample can reach back
+			     further than the bars do. -->
+			<div class="axis"><span>{s.buzz.length}h ago</span><span>now</span></div>
 		{/if}
 
 		{#if caption}
@@ -220,6 +249,8 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		white-space: nowrap;
+		overflow: hidden;
 		font-size: var(--text-caption);
 		font-weight: 600;
 		color: var(--panel);

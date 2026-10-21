@@ -82,6 +82,21 @@ export function ago(at: number, now: number = Date.now()): string {
 }
 
 /**
+ * A length of time, in the largest unit that keeps it short: "9h", "5d",
+ * "13mo", "3y". For the window a sample covers, which runs from a few hours
+ * for a name people are posting about to years for one they are not —
+ * "last 25677h" is a number nobody reads as three years.
+ */
+export function duration(hours: number): string {
+	if (hours < 48) return `${Math.round(hours)}h`;
+	const days = hours / 24;
+	if (days < 60) return `${Math.round(days)}d`;
+	const months = days / (365.25 / 12);
+	if (months < 24) return `${Math.round(months)}mo`;
+	return `${Math.round(months / 12)}y`;
+}
+
+/**
  * Where the last price sits inside the 52-week range, as a percentage.
  * Clamped to 3–97 so the marker dot never clips off either end of its track.
  */

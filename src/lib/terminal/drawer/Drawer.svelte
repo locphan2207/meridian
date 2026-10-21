@@ -32,8 +32,9 @@
 		/**
 		 * Below 1600 the right rail collapses. It adds no tabs of its own: its two
 		 * panels are the Sentiment summary, which Signals carries as the evidence
-		 * beside its board, and the latest headlines, which are News. All this changes is the hint, which drops the symbol
-		 * once there is no rail beside it naming one.
+		 * beside its board, and the latest headlines, which are News. All this
+		 * changes is the hint, which drops the symbol once there is no rail beside
+		 * it naming one.
 		 */
 		railCollapsed: boolean;
 	}
