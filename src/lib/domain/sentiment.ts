@@ -6,7 +6,7 @@ import type {
 	ApiTargets
 } from '$lib/data/api';
 import type { SymbolView } from '$lib/data/view';
-import { clamp, NONE, numOr, pctOr, volPct } from './format';
+import { clamp, duration, NONE, numOr, pctOr, volPct } from './format';
 
 /**
  * The evidence under the Signals tab's board: coverage, targets, the crowd,
@@ -319,7 +319,7 @@ function crowdOf(crowd: ApiCrowd | undefined) {
 		// name burns through that in hours and days of history would cost hundreds
 		// of requests. Saying "last 9h" is accurate; drawing 14 bars captioned as
 		// days would not be.
-		buzzWindow: crowd.spanHours === undefined ? undefined : `last ${Math.round(crowd.spanHours)}h`
+		buzzWindow: crowd.spanHours === undefined ? undefined : `last ${duration(crowd.spanHours)}`
 	};
 }
 
@@ -354,7 +354,7 @@ function redditOf(social: ApiSymbolSocial | undefined): RedditChatter {
 			height: peak ? Math.round((p.mentions / peak) * 100) : 0,
 			recent: i >= recentFrom
 		})),
-		window: spanHours === undefined ? undefined : `last ${Math.round(spanHours)}h`,
+		window: spanHours === undefined ? undefined : `last ${duration(spanHours)}`,
 		note: historyNote(social),
 		durable: social.durable,
 		origin: social.origin

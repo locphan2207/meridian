@@ -726,13 +726,18 @@ export interface ApiCrowd {
 	 * actually got instead of a fixed claim about fourteen days.
 	 *
 	 * A zero count inside the window is a real observation — the sample is
-	 * complete over its own span — but the series never extends past the oldest
-	 * message sampled, because absence of data is not absence of chatter.
+	 * complete over its own span, which runs from the oldest message sampled to
+	 * the read, so the last bucket is the hour the stream was read in — but the
+	 * series never extends past the oldest message sampled, because absence of
+	 * data is not absence of chatter. See `domain/buzz.ts`.
 	 */
 	buzz: { date: string; count: number }[];
-	/** The most recent bucket against the mean of the rest, in percent. */
+	/**
+	 * The most recent bucket against the mean of the rest, in percent. Absent
+	 * when nothing was posted in the hours before it.
+	 */
 	buzzDelta?: number;
-	/** Hours between the oldest and newest message sampled. */
+	/** Hours from the oldest message sampled to the read. */
 	spanHours?: number;
 	at: number;
 }

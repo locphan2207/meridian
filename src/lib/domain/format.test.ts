@@ -4,6 +4,7 @@ import {
 	NONE,
 	ago,
 	cap,
+	duration,
 	marketCap,
 	monthDay,
 	monthDayYear,
@@ -210,5 +211,19 @@ describe('tickDirection', () => {
 		// here, and only `undefined` means there is nothing to compare.
 		expect(tickDirection(0.01, 0)).toBe('down');
 		expect(tickDirection(0, 0.01)).toBe('up');
+	});
+});
+
+describe('duration', () => {
+	it('keeps hours while they are short enough to read', () => {
+		expect(duration(9.4)).toBe('9h');
+		expect(duration(47)).toBe('47h');
+	});
+
+	it('moves to days, months and years as the window grows', () => {
+		expect(duration(48)).toBe('2d');
+		expect(duration(24 * 59)).toBe('59d');
+		expect(duration(9317)).toBe('13mo');
+		expect(duration(25677)).toBe('3y');
 	});
 });
