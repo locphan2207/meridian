@@ -24,6 +24,8 @@
 
 	const history = $derived(earningsHistory.get(symbol));
 	const next = $derived(record.company?.earnings);
+	/** The date's own read failed — distinct from a company with none announced. */
+	const dateFailed = $derived(!!record.company?.partial.includes('earnings-date'));
 
 	/*
 	 * One computation, several consumers — the pattern `SignalsTab` keeps.
@@ -184,6 +186,12 @@
 							{next.period ?? ''}{next.period && countdown ? ' · ' : ''}{countdown}
 						</span>
 					</div>
+				{:else if dateFailed}
+					<!-- The read failed, which is not the same as no date: saying
+					     "No date announced" here would be the false absence. -->
+					<span class="meta unavailable" title="Nasdaq's earnings-date page did not answer.">
+						Date unavailable · Nasdaq did not answer
+					</span>
 				{:else}
 					<!-- A company that reported last week genuinely has no next date
 					     announced, which is a real answer rather than a gap. -->
@@ -504,6 +512,10 @@
 	.meta {
 		font-size: var(--text-small);
 		color: var(--ink-caption);
+	}
+
+	.meta.unavailable {
+		color: var(--ink-secondary);
 	}
 
 	.facts {
