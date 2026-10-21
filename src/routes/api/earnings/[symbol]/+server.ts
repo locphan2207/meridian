@@ -2,9 +2,10 @@
  * `GET /api/earnings/AAPL` — the quarters this symbol has already reported.
  *
  * Distinct from the next-report date, which rides on `/api/company` because it
- * comes from the calendar scan and every drawer wants it. This is the history
- * behind the Earnings tab, it is two more upstream reads, and only one tab asks
- * for it — so it is its own route rather than four more fields on a record
+ * comes from its own page and every drawer wants it. This is the history
+ * behind the Earnings tab, it is two more upstream reads — more, cold, while
+ * the surprise table is silent and the calendar is searched instead (see
+ * `nasdaq.earningsHistory`) — and only one tab asks for it — so it is its own route rather than four more fields on a record
  * every symbol loads.
  *
  * An empty `prints` list is a 200, not a 404. A symbol that has never reported
@@ -13,7 +14,8 @@
  * claim the *symbol* is unknown, which is a different and wrong answer.
  *
  * Six hours, because a reported quarter is a settled fact and the only thing
- * that changes this answer is the next print landing.
+ * that changes this answer is the next print landing. A partial answer — one
+ * with `missing` — is held five minutes.
  */
 
 import type { ApiEarningsHistory } from '$lib/data/api';
@@ -29,7 +31,11 @@ export const GET: RequestHandler = async ({ params }) => {
 
 	try {
 		const history = await earningsHistory(symbol);
-		return ok(history satisfies ApiEarningsHistory, { maxAge: 21600, swr: 43200 });
+		// A history with a quarter missing may be missing it behind a failed
+		// read, so the edge holds it minutes rather than the six hours a whole
+		// one earns.
+		const ttl = history.missing ? { maxAge: 300, swr: 0 } : { maxAge: 21600, swr: 43200 };
+		return ok(history satisfies ApiEarningsHistory, ttl);
 	} catch (e) {
 		return failed(e);
 	}

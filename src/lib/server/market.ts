@@ -416,6 +416,8 @@ export interface EarningsHistory {
 	symbol: string;
 	prints: EarningsPrint[];
 	quarters: number;
+	origin: nasdaq.HistoryOrigin;
+	missing?: string[];
 	at: number;
 }
 
@@ -436,12 +438,14 @@ export interface EarningsHistory {
  * No `partial` here, unlike `company()`. That record composes eight reads and a
  * caller needs to know which fell over; this one has the quarters, has none —
  * an empty list says so — or failed, and a failure is thrown with its status.
- * `nasdaq.reportedQuarters` is where a silent surprise table is told apart
- * from a company that has never reported.
+ * The one in-between state is a history rebuilt from the calendar that could
+ * not place every quarter, and `missing` names those quarters so a short
+ * history is never passed off as a whole one. `nasdaq.historyPlan` is where a
+ * silent surprise table is told apart from a company that has never reported.
  */
 export async function earningsHistory(symbol: string): Promise<EarningsHistory> {
 	const sym = symbol.toUpperCase();
-	const quarters = await nasdaq.earningsHistory(sym);
+	const { quarters, origin, missing } = await nasdaq.earningsHistory(sym);
 
 	return {
 		symbol: sym,
@@ -455,6 +459,8 @@ export async function earningsHistory(symbol: string): Promise<EarningsHistory> 
 			})
 		),
 		quarters: quarters.length,
+		origin,
+		...(missing.length ? { missing } : {}),
 		at: Date.now()
 	};
 }
