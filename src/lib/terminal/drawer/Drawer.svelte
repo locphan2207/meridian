@@ -30,7 +30,12 @@
 		 * whether the same seven checks have loaded.
 		 */
 		boardPending: boolean;
-		/** Below 1600 the right rail collapses and its panels become tabs. */
+		/**
+		 * Below 1600 the right rail collapses. It adds no tabs of its own: its two
+		 * panels are the Sentiment summary and the latest headlines, and both are
+		 * already tabs here. All this changes is the hint, which drops the symbol
+		 * once there is no rail beside it naming one.
+		 */
 		railCollapsed: boolean;
 	}
 
@@ -147,7 +152,7 @@
 		{:else if terminal.tab === 'earnings'}
 			<!-- Reads its own two stores rather than taking them as props, the way
 			     the chain tab does: only this tab wants the reported quarters, and
-			     threading them through here would put a fetch the other five tabs
+			     threading them through here would put a fetch the other six tabs
 			     never use on every drawer render. -->
 			<EarningsTab {symbol} {record} />
 		{:else if terminal.tab === 'chain'}
@@ -253,8 +258,9 @@
 		 * 44px, the floor `design/README.md` states for this width and the one
 		 * control on the phone layout that was under it — 31px, set for a desk
 		 * pointer and never revisited. It does double duty here: a row of tap
-		 * targets *and* the scroller that reaches Option chain and News, so the
-		 * two tabs off the right edge are dragged for as well as tapped.
+		 * targets *and* the scroller that reaches the last of them, so the tabs
+		 * off the right edge — Option chain is always one — are dragged for as
+		 * well as tapped.
 		 *
 		 * The 13px is cheap in a way it would not be at desk width. Below 768
 		 * `.drawer` is `flex: none` inside `.centre`, so the panel takes the
