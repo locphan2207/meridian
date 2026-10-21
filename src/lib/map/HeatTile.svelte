@@ -8,9 +8,19 @@
 		/** The industry block this tile is positioned inside. */
 		origin: Rect;
 		onopen: (symbol: string) => void;
+		/** The pointer or keyboard focus arrived on this tile, or left it. */
+		onhover: (symbol: string, on: boolean) => void;
 	}
 
-	let { box, origin, onopen }: Props = $props();
+	let { box, origin, onopen, onhover }: Props = $props();
+
+	/*
+	 * A touch has no hover, and a tap that briefly raised the card would only
+	 * flash it on the way to the terminal. Pen and mouse both count.
+	 */
+	const enter = (event: PointerEvent) => {
+		if (event.pointerType !== 'touch') onhover(box.tile.sym, true);
+	};
 
 	const rect = $derived(box.rect);
 	/* A name with no established move is drawn on the panel colour, not the
@@ -31,6 +41,11 @@
 	is a fact about that tile's rectangle, and on a treemap two tiles side by side
 	differ by a factor of fifty. Below ~6px the ticker is dropped rather than
 	clipped — a truncated ticker is a different, real ticker.
+
+	No `title`: the map's hover card replaces it, and lists the tile's whole
+	industry where the native tooltip showed one name after a delay. The
+	`aria-label` stays, and is what a screen reader hears; the card is drawn for
+	the eye only.
 -->
 <button
 	class="tile"
@@ -40,9 +55,10 @@
 	style:height="{rect.h}px"
 	style:background={fill}
 	onclick={() => onopen(box.tile.sym)}
-	title="{box.tile.name || box.tile.sym} · {box.tile.industry} · {pctOr(
-		box.tile.pct
-	)} — open in terminal"
+	onpointerenter={enter}
+	onpointerleave={() => onhover(box.tile.sym, false)}
+	onfocus={() => onhover(box.tile.sym, true)}
+	onblur={() => onhover(box.tile.sym, false)}
 	aria-label="{box.tile.sym}, {box.tile.pct === undefined ? 'no move' : pct(box.tile.pct)}"
 >
 	{#if box.label}

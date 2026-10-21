@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ApiOverview } from '$lib/data/api';
-import { HEAT_BOUND, heatColor, heatGroups, mapLayout, mapSentence, tileLabel } from './heat';
+import {
+	HEAT_BOUND,
+	cardPlacement,
+	cardWindow,
+	heatColor,
+	heatGroups,
+	mapLayout,
+	mapSentence,
+	tileLabel,
+	type HeatTile
+} from './heat';
 import type { Rect } from './treemap';
 
 const name = (
@@ -279,5 +289,110 @@ describe('names without a move', () => {
 
 	it('gives a tile with no move room for a dash, not a figure', () => {
 		expect(tileLabel({ x: 0, y: 0, w: 60, h: 40 }, { sym: 'NVDA' })?.moveSize).toBeGreaterThan(0);
+	});
+});
+
+describe('cardWindow', () => {
+	const tiles: HeatTile[] = Array.from({ length: 30 }, (_, i) => ({
+		sym: `T${i}`,
+		name: `Tile ${i}`,
+		industry: 'Semiconductors',
+		cap: 1000 - i,
+		pct: 0
+	}));
+	const syms = (w: { tiles: HeatTile[] }) => w.tiles.map((t) => t.sym);
+
+	it('lists a short industry whole, with nothing hidden', () => {
+		const w = cardWindow(tiles.slice(0, 5), 3);
+		expect(syms(w)).toEqual(['T0', 'T1', 'T2', 'T3', 'T4']);
+		expect(w).toMatchObject({ start: 0, before: 0, after: 0 });
+	});
+
+	it('starts at the top while the hovered name is among the first twelve', () => {
+		const w = cardWindow(tiles, 11);
+		expect(w.tiles).toHaveLength(12);
+		expect(w).toMatchObject({ start: 0, before: 0, after: 18 });
+		expect(syms(w)).toContain('T11');
+	});
+
+	it('centres on a name in the tail', () => {
+		const w = cardWindow(tiles, 18);
+		expect(w.tiles).toHaveLength(12);
+		expect(w.start).toBe(13);
+		expect(syms(w)).toContain('T18');
+		expect(w.before + w.tiles.length + w.after).toBe(30);
+	});
+
+	it('clamps to the end of the industry rather than drawing a short window', () => {
+		const w = cardWindow(tiles, 29);
+		expect(w.tiles).toHaveLength(12);
+		expect(w).toMatchObject({ start: 18, before: 18, after: 0 });
+		expect(syms(w).at(-1)).toBe('T29');
+	});
+
+	it('always contains the hovered name', () => {
+		for (let i = 0; i < tiles.length; i++) {
+			expect(syms(cardWindow(tiles, i))).toContain(`T${i}`);
+		}
+	});
+
+	it('falls back to the top for a name it cannot find', () => {
+		expect(cardWindow(tiles, -1)).toMatchObject({ start: 0, after: 18 });
+	});
+});
+
+describe('cardPlacement', () => {
+	const box: Rect = { x: 0, y: 0, w: 1000, h: 600 };
+	const card = { w: 200, h: 150 };
+	const overlaps = (a: Rect, b: Rect) =>
+		a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+	const inside = (p: { x: number; y: number }) =>
+		p.x >= box.x && p.y >= box.y && p.x + card.w <= box.x + box.w && p.y + card.h <= box.y + box.h;
+
+	it('sits right of the tile, tops aligned, a gap away', () => {
+		expect(cardPlacement({ x: 100, y: 50, w: 40, h: 30 }, card, box, 6)).toEqual({ x: 146, y: 50 });
+	});
+
+	it('flips to the left at the right edge', () => {
+		const tile = { x: 900, y: 50, w: 40, h: 30 };
+		expect(cardPlacement(tile, card, box, 6)).toEqual({ x: 694, y: 50 });
+	});
+
+	it('flips to bottom-aligned at the floor', () => {
+		const tile = { x: 100, y: 520, w: 40, h: 60 };
+		expect(cardPlacement(tile, card, box, 6)).toEqual({ x: 146, y: 430 });
+	});
+
+	it('clamps inside the box when bottom-aligning would cross the top', () => {
+		const short = { x: 0, y: 0, w: 1000, h: 120 };
+		const p = cardPlacement({ x: 10, y: 10, w: 20, h: 20 }, { w: 200, h: 110 }, short, 6);
+		expect(p).toEqual({ x: 36, y: 10 });
+	});
+
+	it('goes below a tile too wide to sit beside', () => {
+		const tile = { x: 50, y: 40, w: 900, h: 200 };
+		expect(cardPlacement(tile, card, box, 6)).toEqual({ x: 50, y: 246 });
+	});
+
+	it('goes above a wide tile at the floor', () => {
+		const tile = { x: 50, y: 400, w: 900, h: 200 };
+		expect(cardPlacement(tile, card, box, 6)).toEqual({ x: 50, y: 244 });
+	});
+
+	it('never covers the tile and never leaves the box, across the whole map', () => {
+		for (let x = 0; x <= 960; x += 40) {
+			for (let y = 0; y <= 570; y += 30) {
+				const tile = { x, y, w: 40, h: 30 };
+				const p = cardPlacement(tile, card, box);
+				expect(inside(p)).toBe(true);
+				expect(overlaps(tile, { ...p, ...card })).toBe(false);
+			}
+		}
+	});
+
+	it('stays inside the box when nothing fits without covering the tile', () => {
+		const tile = { x: 100, y: 50, w: 850, h: 500 };
+		const p = cardPlacement(tile, card, box, 6);
+		expect(inside(p)).toBe(true);
 	});
 });
