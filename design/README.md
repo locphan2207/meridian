@@ -270,20 +270,27 @@ figures don't shift as they tick; and negative numbers use a true minus `−`
 
 **The sizes are one ladder times one factor.** Every `--text-*` step is its
 drawn pixel size multiplied by `--type-scale`, which is `1` at every width up to
-1799 and `1.1` from 1800. On a desk monitor the rails and the dense grids are
+1599 and `1.1` from 1600. On a big screen the rails and the dense grids are
 fixed widths, so before this the extra room went to the chart and to empty space
 beside the screener while 11.5px rows read small from arm's length; now the
-words take a tenth of it. The step is at 1800 rather than at 1600, where the
-three-column terminal begins, so that no laptop takes it (a 16-inch MacBook
-opens at 1728) and 1660, the width the views were drawn at and that `check:ui`
-runs at, stays the reference. A tenth is the most the fixed-width rails and
-grids absorb with no cell clipping and no row scrolling sideways, measured at
-1800 and 1920. Widths below 1800 are unchanged to the pixel — the type and
-everything else.
+words take a tenth of it. The step is the layout breakpoint: the type grows
+where the terminal becomes three columns, because that is where the watchlist
+is its full 232px, and the 232px rail is what absorbs a tenth more — the 184px
+rail from 1280 to 1599 does not, so those widths stay at `1`. That puts 15- and
+16-inch laptops on the larger type (a 16-inch MacBook opens at 1728), which is
+the point: they are screens people read from arm's length too. It also means
+1660, the width the views were drawn at and that `check:ui` and the design
+captures run at, renders at `1.1`; the drawn sizes are the ladder at `1`, which
+is every width below 1600. A tenth is the most the fixed-width rails and grids
+absorb with no cell clipping and no row scrolling sideways, measured at the
+1600 edge, at 1728 and at 1920. Widths below 1600 are unchanged to the pixel —
+the type and everything else.
 
-Only two widths grow with it, each because a whole word would otherwise have
-been cut: the screener's name column (150 → 180px, out of the empty space beside
-the grid) and the top bar's search field (220 → 242px). The map's tile labels
+Only four widths grow with it, each because a whole word would otherwise have
+been cut or wrapped: the screener's name column (150 → 180px, out of the empty
+space beside the grid), the top bar's search field (220 → 242px), and the
+Ownership tab's two date columns, which are `calc(Npx * var(--type-scale))`
+because a date is the one cell in that register that must stay on one line. The map's tile labels
 are not on the ladder at all: they are sized from each tile's area, which is
 geometry rather than reading type.
 
@@ -411,10 +418,9 @@ it. Every panel degrades on its own.
 
 The layout changes, not just the spacing:
 
-- **≥1800** — the same three columns with the type a tenth larger (see Type).
-  Rails and grids keep their widths; only the screener's name column and the
-  search field grow.
-- **≥1600** — full three-column terminal.
+- **≥1600** — full three-column terminal, with the type a tenth larger (see
+  Type). Rails and grids keep their widths; only the screener's name column,
+  the search field and the Ownership tab's dates grow.
 - **1280–1599** — right rail collapses; its panels are already drawer tabs —
   the sentiment summary is the evidence on Signals and the headlines are News,
   second in the bar — so it adds none and the tab order is the same at every
@@ -445,7 +451,7 @@ The layout changes, not just the spacing:
   opens over it, so the tabs are the four views alone.
 
   **The top bar draws the same icons** beside its labels from 1024 up, at 1.2em
-  so they move with the type, including its step up at 1800. Both bars read one
+  so they move with the type, including its step up at 1600. Both bars read one
   list, `src/lib/shell/destinations.ts`, so a view's name, icon and active rule
   cannot differ between them; the watchlist's toggle draws `ListBullets`, where
   it used to draw a hamburger.
@@ -546,6 +552,11 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-21 — Type step at 1600.** The `1.1` step moved down from 1800 to
+  the three-column breakpoint, so 15- and 16-inch laptops take it and 1660 now
+  renders at `1.1`. Measured at 1600 and 1728: the option chain's `Open int`
+  header kept to one line, and the Ownership dates (which had been wrapping at
+  1920 too) took the scale.
 - **2026-10-20 — Phone watchlist.** The watchlist left the bottom bar for the
   toggle before the logo, the same control it is from 1024 to 1279.
 - **2026-10-20 — Navigation.** The watchlist moved to the bottom bar's first
