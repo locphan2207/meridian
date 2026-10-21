@@ -96,12 +96,17 @@ export class Resource<T> {
 
 	/**
 	 * True while the first request for this key is out — or a retry of one that
-	 * failed, so "Try again" visibly does something rather than leaving the
-	 * error panel up until the answer lands.
+	 * failed with nothing in hand, so "Try again" visibly does something rather
+	 * than leaving the error panel up until the answer lands.
+	 *
+	 * Only with nothing in hand: a key that holds a value and whose last refresh
+	 * failed is still drawing that value, and its next background refresh must
+	 * not flash a skeleton over it — `bars.pending()` feeds the toolbar straight.
 	 */
 	pending(key: string): boolean {
 		const entry = this.#entries[key];
-		return this.#inFlight[key] === true && (!entry?.settled || entry.failure !== undefined);
+		if (this.#inFlight[key] !== true) return false;
+		return !entry?.settled || (entry.failure !== undefined && entry.value === undefined);
 	}
 
 	/** True once a request for this key has settled, whatever it returned. */
