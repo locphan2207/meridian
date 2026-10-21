@@ -90,16 +90,20 @@
 			tone: s.fgTone,
 			pending: tapePending
 		},
+		// Neither row takes green or red. Both were toned as though they were
+		// price moves — "41% bull" was green whatever the split, and put/call
+		// went red above 1 — and `--up`/`--down` mean price direction only. The
+		// verdicts on these figures are the board's, on Signals.
 		{
 			k: 'Retail crowd',
 			v: s.bull === undefined ? NONE : `${s.bull.toFixed(0)}% bull`,
-			tone: 'up' as const,
+			tone: 'plain' as const,
 			pending: crowdPending
 		},
 		{
-			k: 'Put / call',
+			k: 'Put / call OI',
 			v: s.pcr === undefined ? NONE : `${numOr(s.pcr)} · ${s.pcrNote}`,
-			tone: s.pcr === undefined ? ('plain' as const) : s.pcr > 1 ? ('down' as const) : ('up' as const),
+			tone: 'plain' as const,
 			pending: companyPending
 		},
 		{ k: 'Short interest', v: s.shortInterest ?? NONE, tone: 'plain' as const, pending: companyPending },

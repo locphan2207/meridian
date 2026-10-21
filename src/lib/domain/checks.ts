@@ -2,7 +2,7 @@ import type { ApiBar, ApiCrowd, ApiPositioning, ApiTargets, ApiVolatility } from
 import type { SymbolView } from '$lib/data/view';
 import { NONE, num, pct } from './format';
 import { macd as computeMacd, rsi as computeRsi } from './indicators';
-import { coverageFacts, firmCount } from './sentiment';
+import { coverageFacts, firmCount, putCallBand } from './sentiment';
 import { sma } from './stats';
 
 /**
@@ -202,9 +202,12 @@ function positioningCheck(
 	const rank = volatility?.rankVsRealised;
 	const rankNote = rank === undefined ? '' : ` · IV ${rank.toFixed(0)}% vs realised`;
 
+	// The bands every printed put/call note uses — see `putCallBand`.
+	const band = putCallBand(ratio);
+
 	return {
 		name,
-		verdict: ratio > 1 ? 'BEARISH' : ratio < 0.75 ? 'BULLISH' : 'NEUTRAL',
+		verdict: band === 'put' ? 'BEARISH' : band === 'call' ? 'BULLISH' : 'NEUTRAL',
 		detail: `Put/call ${ratio.toFixed(2)} on open interest${rankNote}`,
 		value: ratio.toFixed(2)
 	};

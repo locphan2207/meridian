@@ -215,6 +215,12 @@ describe('tickDirection', () => {
 });
 
 describe('duration', () => {
+	it('gives a window under an hour in minutes, never "0h"', () => {
+		expect(duration(0.33)).toBe('20m');
+		expect(duration(0)).toBe('1m');
+		expect(duration(0.995)).toBe('1h');
+	});
+
 	it('keeps hours while they are short enough to read', () => {
 		expect(duration(9.4)).toBe('9h');
 		expect(duration(47)).toBe('47h');

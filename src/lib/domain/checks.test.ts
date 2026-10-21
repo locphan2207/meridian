@@ -208,3 +208,16 @@ describe('relative strength', () => {
 		expect(byName(checksFor({ ...NOTHING, view }), 'relative').verdict).toBe('ABSENT');
 	});
 });
+
+describe('options positioning', () => {
+	const verdictAt = (putCallOI: number) =>
+		byName(checksFor({ ...NOTHING, positioning: { putCallOI } as CheckInput['positioning'] }), 'positioning')
+			.verdict;
+
+	it('bands on the same rule as every printed put/call note', () => {
+		expect(verdictAt(0.6)).toBe('BULLISH');
+		expect(verdictAt(0.749)).toBe('NEUTRAL');
+		expect(verdictAt(1.004)).toBe('NEUTRAL');
+		expect(verdictAt(1.2)).toBe('BEARISH');
+	});
+});
