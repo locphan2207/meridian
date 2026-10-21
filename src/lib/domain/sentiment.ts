@@ -374,9 +374,15 @@ function redditOf(social: ApiSymbolSocial | undefined): RedditChatter {
  *   though it were one invites reading a slope that does not exist.
  * - **Gaps** — hours we did not collect, which is not the same as hours with no
  *   posts. Reported rather than drawn as zeros.
+ *
+ * And one that is not about collection at all: **withheld** — the history
+ * exists and this reader's plan does not carry it. The server's own sentence,
+ * verbatim, so the panel and the paywall cannot word it differently. It yields
+ * to "not durable", because a deployment that keeps no history has none to sell.
  */
 function historyNote(social: ApiSymbolSocial): string | undefined {
 	if (!social.durable) return 'This deployment keeps no chatter history.';
+	if (social.withheld) return social.withheld;
 	if (!social.series.length) return 'No history collected for this name yet.';
 	if (social.series.length < 2) return 'History starts here — one hour collected so far.';
 	if (social.gaps > 0) return `${social.gaps} hour${social.gaps === 1 ? '' : 's'} in this window were not collected.`;

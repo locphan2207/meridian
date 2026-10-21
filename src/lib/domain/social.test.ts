@@ -14,6 +14,7 @@ import {
 	trackable,
 	unpackPoints,
 	unpackSnapshot,
+	withholdHistory,
 	type SocialPoint,
 	type SocialRow
 } from './social';
@@ -313,5 +314,47 @@ describe('rowFor', () => {
 describe('HOUR_MS', () => {
 	it('is an hour', () => {
 		expect(HOUR_MS).toBe(3_600_000);
+	});
+});
+
+describe('withholdHistory', () => {
+	const reading = {
+		symbol: 'SPY',
+		at: at(14),
+		mentions: 178,
+		upvotes: 900,
+		rank: 3,
+		series: [point(12, 120), point(14, 178)],
+		delta: 48,
+		gaps: 1
+	};
+	const sentence = 'Chatter history is part of Meridian Pro';
+
+	it('keeps the current hour — mentions, rank and delta are not what is sold', () => {
+		const out = withholdHistory(reading, sentence);
+		expect(out.mentions).toBe(178);
+		expect(out.rank).toBe(3);
+		expect(out.delta).toBe(48);
+	});
+
+	it('takes out the series and the gaps that describe it', () => {
+		const out = withholdHistory(reading, sentence);
+		expect(out.series).toEqual([]);
+		expect(out.gaps).toBe(0);
+	});
+
+	it('says why, so an empty series cannot read as "nothing collected"', () => {
+		expect(withholdHistory(reading, sentence).withheld).toBe(sentence);
+	});
+
+	it('leaves an unmentioned name unmentioned rather than zeroed', () => {
+		const quiet = { symbol: 'AEHL', at: at(14), series: [], gaps: 0 };
+		const out = withholdHistory(quiet, sentence);
+		expect('mentions' in out).toBe(false);
+	});
+
+	it('does not touch the reading it was given', () => {
+		withholdHistory(reading, sentence);
+		expect(reading.series).toHaveLength(2);
 	});
 });

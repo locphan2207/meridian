@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { outcome, type Failure } from '$lib/domain/failure';
 	import { monthDay } from '$lib/domain/format';
 	import type { Sentiment } from '$lib/domain/sentiment';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
@@ -14,9 +15,19 @@
 		crowdPending: boolean;
 		socialPending: boolean;
 		tapePending: boolean;
+		/**
+		 * Why a read failed, per read. A failed read settles with nothing, and
+		 * nothing is exactly what "no messages sampled" and "not being
+		 * discussed" are drawn from — so without these an ApeWisdom outage told
+		 * readers that SPY, third on Reddit that morning, was not being
+		 * discussed. See `domain/failure.ts` for the order.
+		 */
+		crowdFailure?: Failure;
+		socialFailure?: Failure;
 	}
 
-	let { s, crowdPending, socialPending, tapePending }: Props = $props();
+	let { s, crowdPending, socialPending, tapePending, crowdFailure, socialFailure }: Props =
+		$props();
 
 	/*
 	 * The evidence behind the board's Retail sentiment check, and the two
@@ -76,6 +87,9 @@
 	 * present, never on it being non-zero.
 	 */
 	const mentioned = $derived(s.reddit.mentions !== undefined);
+
+	const stocktwits = $derived(outcome(sampled, crowdPending, crowdFailure));
+	const reddit = $derived(outcome(mentioned, socialPending, socialFailure));
 </script>
 
 <span class="section-label">Crowd</span>
@@ -85,7 +99,7 @@
 <div class="block">
 	<span class="block-label">Stocktwits</span>
 
-	{#if crowdPending}
+	{#if stocktwits === 'pending'}
 		<Skeleton width="100%" height="22px" radius="var(--r-pill)" />
 		<!-- Bars pulse rather than shimmer; a row of them reads as a histogram
 		     waiting rather than as a histogram of zeros. -->
@@ -95,7 +109,7 @@
 			{/each}
 		</div>
 		<Skeleton width="80%" height="9px" />
-	{:else if sampled}
+	{:else if stocktwits === 'data'}
 		{#if hasSplit}
 			<div class="split">
 				{#if s.bull}
@@ -133,6 +147,11 @@
 		{#if caption}
 			<span class="sub">{caption}</span>
 		{/if}
+	{:else if crowdFailure && stocktwits === 'refused'}
+		<p class="none">{crowdFailure.message}</p>
+	{:else if crowdFailure && stocktwits === 'failed'}
+		<!-- The upstream's own words. A failure is not an empty sample. -->
+		<p class="none">Stocktwits unavailable · {crowdFailure.message}</p>
 	{:else}
 		<p class="none">No messages sampled for this name.</p>
 	{/if}
@@ -145,11 +164,11 @@
 <div class="block ruled">
 	<span class="block-label">Reddit</span>
 
-	{#if socialPending}
+	{#if reddit === 'pending'}
 		<Skeleton width="52%" height="18px" />
 		<Skeleton width="100%" height="28px" radius="var(--r-pill)" />
 		<Skeleton width="70%" height="9px" />
-	{:else if mentioned}
+	{:else if reddit === 'data'}
 		<div class="mention-row">
 			<span class="mention-count">{s.reddit.mentions}</span>
 			<span class="sub">
@@ -181,11 +200,19 @@
 					: ''}
 			</span>
 		{/if}
+	{:else if socialFailure && reddit === 'refused'}
+		<!-- The server's sentence, verbatim: it names what is behind the wall. -->
+		<p class="none">{socialFailure.message}</p>
+	{:else if socialFailure && reddit === 'failed'}
+		<!-- In the upstream's own words. "Not being discussed" is a claim about
+		     the name, and a failed read makes no claim about it at all. -->
+		<p class="none">Reddit chatter unavailable · {socialFailure.message}</p>
 	{:else}
+		<!-- Only an answered read with no mentions in it. -->
 		<p class="none">Not being discussed on Reddit this hour.</p>
 	{/if}
 
-	{#if !socialPending && s.reddit.note}
+	{#if reddit !== 'pending' && s.reddit.note}
 		<span class="sub dim">{s.reddit.note}</span>
 	{/if}
 </div>

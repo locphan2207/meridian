@@ -53,7 +53,10 @@
 	// No symbol is the terminal waiting to learn which one to open: a wait, not an answer.
 	const pending = $derived(!symbol || (earningsHistory.pending(symbol) && !history));
 	const empty = $derived(earningsHistory.settled(symbol) && summary.quarters === 0);
-	const failed = $derived(!history && !!earningsHistory.error);
+	// This symbol's failure, not the store's last one: a store-wide error let one
+	// name's outage paint the next name's tab, and the next name's answer erase it.
+	const failure = $derived(earningsHistory.failure(symbol));
+	const failed = $derived(!history && !pending && !!failure);
 	/** Reported quarters the calendar search could not place — see `ApiEarningsHistory`. */
 	const missing = $derived(history?.missing ?? []);
 
@@ -280,8 +283,8 @@
 	{#if failed}
 		<ErrorPanel
 			title="The earnings history is unavailable"
-			detail={earningsHistory.error ?? 'The upstream did not answer.'}
-			onretry={() => earningsHistory.load(symbol)}
+			detail={failure?.message ?? 'The upstream did not answer.'}
+			onretry={() => earningsHistory.load(symbol, true)}
 		/>
 	{:else if pending || !empty}
 		<div class="controls">

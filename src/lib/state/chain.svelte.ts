@@ -1,5 +1,6 @@
 import type { ApiChain } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
+import type { Failure } from '$lib/domain/failure';
 import { Resource } from './resource.svelte';
 
 /**
@@ -18,6 +19,9 @@ import { Resource } from './resource.svelte';
  * no chain*. A symbol still in flight is `pending`. The tab should say "no
  * listed options" for the first and draw a skeleton for the second; drawing an
  * empty grid for both was the old behaviour and it read as a bug either way.
+ *
+ * A third settles empty too and must not say "no listed options": a read that
+ * *failed* — Cboe down, or a `402` from the paywall. `failure()` carries it.
  */
 
 const TTL_MS = 2 * 60_000;
@@ -44,13 +48,18 @@ class ChainState {
 		return chains.settled(key(symbol, expiry));
 	}
 
-	get error(): string | null {
-		return chains.error;
+	/**
+	 * Why this chain did not answer — a feed outage or, with its status, a
+	 * paywall refusal. Absent for a real "no options", which is not a failure.
+	 */
+	failure(symbol: string, expiry?: string): Failure | undefined {
+		return chains.failure(key(symbol, expiry));
 	}
 
-	load(symbol: string, expiry?: string): void {
+	/** `force` is the error panel's retry; see `Resource.load`. */
+	load(symbol: string, expiry?: string, force = false): void {
 		if (!symbol) return;
-		chains.load(key(symbol, expiry));
+		chains.load(key(symbol, expiry), force);
 	}
 }
 
