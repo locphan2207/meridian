@@ -4,7 +4,7 @@
 	import HeatCard from './HeatCard.svelte';
 	import { mapLayout, type HeatSector } from '$lib/domain/heat';
 	import type { Rect } from '$lib/domain/treemap';
-	import { pct } from '$lib/domain/format';
+	import { pctOr } from '$lib/domain/format';
 
 	interface Props {
 		sectors: HeatSector[];
@@ -111,9 +111,9 @@
 				style:top="{box.header.y - box.rect.y}px"
 				style:width="{box.header.w}px"
 				style:height="{box.header.h}px"
-				title="{box.sector.name} · {box.sector.count} names drawn · {pct(
+				title="{box.sector.name} · {box.sector.count} names drawn · {pctOr(
 					box.sector.pct
-				)} cap-weighted"
+				)} by index weight"
 			>
 				<span>{box.sector.name}</span>
 			</div>
@@ -134,9 +134,9 @@
 						style:top="{group.header.y - group.rect.y}px"
 						style:width="{group.header.w}px"
 						style:height="{group.header.h}px"
-						title="{group.industry.name} · {group.industry.tiles.length} names · {pct(
+						title="{group.industry.name} · {group.industry.tiles.length} names · {pctOr(
 							group.industry.pct
-						)} cap-weighted"
+						)} by index weight"
 					>
 						<span>{group.industry.name}</span>
 					</div>

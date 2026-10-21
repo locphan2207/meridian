@@ -2,54 +2,73 @@
  * The market-wide reads: the tape, the universe, lookup and the wire.
  *
  * Everything here describes the market rather than one company, which is the
- * line between this module and `market.ts`. It is also where the map and the
- * screener stopped being a fixed list: both are now reductions of one live
- * universe snapshot, so the breadth count and the sector averages cannot
- * disagree — they are two views of the same rows from the same moment.
+ * line between this module and `market.ts`.
+ *
+ * The map and the screener are two different populations now, deliberately.
+ * The map is the S&P 500 as finviz.com/map draws it — State Street's holdings
+ * for membership, weight and GICS sector, coloured by the last regular
+ * session's move. The screener is every common-equity listing Nasdaq carries,
+ * priced from the current session, with Nasdaq's own sectors. Breadth, the
+ * sector averages and the rail's movers are all reductions of the map's rows,
+ * so those three cannot disagree with the map or with each other.
  */
 
-import { MAP_NAMES, UNIVERSE_SIZE } from '$lib/data/api';
-import { prevailing, type TapeSession } from '$lib/domain/session';
+import { UNIVERSE_SIZE, type ApiError } from '$lib/data/api';
+import { lastSessionMove, screenerBasis, type ScreenerBasis } from '$lib/domain/lastSession';
+import { prevailing, sessionOf, type TapeSession } from '$lib/domain/session';
+import { UpstreamError } from './http';
 import * as cnn from './sources/cnn';
 import * as nasdaq from './sources/nasdaq';
+import * as ssga from './sources/ssga';
 
 export interface SectorHeat {
 	name: string;
-	/** Total market cap of the constituents, in whole currency units. */
-	cap: number;
-	/** Cap-weighted average move, in percent. */
-	pct: number;
-	names: { symbol: string; name: string; industry: string; cap: number; pct: number }[];
+	/** The sector's share of the index, in percent of SPY. */
+	weight: number;
+	/** Weighted move of the members that have one; absent if none does. */
+	pct?: number;
+	names: {
+		symbol: string;
+		name: string;
+		industry: string;
+		/** The name's weight in the index, in percent — the tile's area. */
+		weight: number;
+		/** The last regular session's move, or absent where it is not known. */
+		pct?: number;
+		/** The whole company's market cap, as Nasdaq states it. */
+		marketCap?: number;
+	}[];
 }
 
 export interface MarketOverview {
 	fearGreed?: cnn.FearGreed;
 	/** Nasdaq's own word for the session: "Open", "Closed", "Pre Market". */
 	status: string;
-	/**
-	 * The session the moves below were measured in, from the quotes that
-	 * priced them — which is not always `status`, a different read of SPY.
-	 */
+	/** The session the tape is in, from the quotes that priced it. */
 	session?: TapeSession;
+	/**
+	 * Outside the regular session, the date of the completed session whose
+	 * moves colour the map. Absent during the session, and absent if no quote
+	 * page dated it.
+	 */
+	lastSession?: string;
+	/** The date State Street's holdings are as of. */
+	membersAsOf?: string;
+	/** Members drawn without a move, because none could be established. */
+	unpriced: number;
 	advancing: number;
 	declining: number;
 	sectors: SectorHeat[];
+	/** Why the map has no sectors, in the failing upstream's words. */
+	mapError?: ApiError;
 	at: number;
 }
 
 /** The benchmark the session status and every relative figure come from. */
 export const BENCHMARK = 'SPY';
 
-/**
- * How many names the map is sent, across every sector together.
- *
- * Deliberately not a per-sector cap, which is what this was. Twelve a sector
- * gave technology and utilities the same twelve tiles, so the map drew eleven
- * equal-weight columns and told you nothing about where the market's money
- * actually is. The map is a treemap now: it wants the largest names on the
- * tape, ranked once, and lets the grouping fall out of where they sit.
- */
-const MAP_TILES = MAP_NAMES;
+/** State Street writes a share class `BRK.B`; Nasdaq's screener and batch quote `BRK/B`. */
+const nasdaqSpelling = (symbol: string) => symbol.replace('.', '/');
 
 /**
  * The head of the universe, priced from the current session.
@@ -57,7 +76,7 @@ const MAP_TILES = MAP_NAMES;
  * `nasdaq.universe()` decides which names and how large; `nasdaq.quotes()`
  * says where each trades now. The two are joined here because the first is a
  * session late on exactly the figures the second supplies — see the note on
- * `universe()`. A name the quote feed did not answer for is left out rather
+ * `screenerRows()`. A name the quote feed did not answer for is left out rather
  * than drawn with the screener's move, which is not a stand-in for today's
  * but a different day's.
  */
@@ -71,20 +90,132 @@ async function priced(limit: number): Promise<nasdaq.UniverseRow[]> {
 	});
 }
 
+interface MapRow {
+	symbol: string;
+	name: string;
+	sector: string;
+	industry: string;
+	weight: number;
+	pct?: number;
+	marketCap?: number;
+}
+
+interface SessionDating {
+	basis?: ScreenerBasis;
+	/** The last completed session, from the quote page that anchored the join. */
+	date?: string;
+}
+
+/**
+ * Dates the screener snapshot against the last completed session.
+ *
+ * Two small reads: the screener's dated one-row page, and the quote page of
+ * the name on that row, whose "Closed at" block is Nasdaq's own statement of
+ * the last session. During the session there is no such block, nothing is
+ * dated, and nothing needs to be — the batch quote's move is the day's.
+ */
+async function dating(screener: nasdaq.ScreenerRow[]): Promise<SessionDating> {
+	const dated = await nasdaq.screenerSession();
+	if (!dated) return {};
+	const quote = await nasdaq.quote(dated.symbol);
+	const close = quote?.lastClose;
+	if (!close) return {};
+
+	const downloaded = screener.find((r) => r.symbol === dated.symbol)?.close;
+	return {
+		basis: screenerBasis(
+			{ date: close.date, symbol: dated.symbol, close: close.px, change: close.change },
+			{ ...dated, downloaded }
+		),
+		date: close.date
+	};
+}
+
+/**
+ * The S&P 500, each member with its sector, industry, weight and the move the
+ * map colours it by.
+ *
+ * Membership is the one read that has to succeed; it is State Street's or
+ * nothing, because a map of some other population labelled "S&P 500" is the
+ * thing this replaced. Everything after it is settled independently: without
+ * the screener a name has no industry and no company cap, without the batch
+ * quote the map can still be coloured outside the session from the screener
+ * alone when it is on the last session, and a name whose move cannot be
+ * established is drawn without one.
+ */
+async function sp500(): Promise<{
+	rows: MapRow[];
+	session?: TapeSession;
+	lastSession?: string;
+	asOf?: string;
+}> {
+	const membership = await ssga.sp500();
+	const symbols = membership.members.map((m) => nasdaqSpelling(m.symbol));
+
+	const [screenRes, quotesRes] = await Promise.allSettled([
+		nasdaq.screenerRows(),
+		nasdaq.quotes(symbols)
+	]);
+	const screener = screenRes.status === 'fulfilled' ? screenRes.value : [];
+	const quotes = quotesRes.status === 'fulfilled' ? quotesRes.value : new Map();
+	const session = prevailing([...quotes.values()].map((q) => q.session));
+
+	// A failed dating is the uncertain case, not a failed map: names nothing has
+	// traded in since the close still carry their own session's move.
+	const { basis, date }: SessionDating =
+		session === 'regular' ? {} : await dating(screener).catch(() => ({}));
+
+	const bySymbol = new Map(screener.map((r) => [r.symbol, r]));
+
+	const rows = membership.members.map((m): MapRow => {
+		const spelled = nasdaqSpelling(m.symbol);
+		const screened = bySymbol.get(spelled);
+		const quoted = quotes.get(spelled);
+
+		return {
+			symbol: m.symbol,
+			name: screened?.name || m.name,
+			sector: m.sector,
+			// Blank rather than absent: the map groups by it, and an unclassified
+			// name still has to land somewhere. `heatGroups` files those under
+			// the sector's own name.
+			industry: screened?.industry ?? '',
+			weight: m.weight,
+			pct:
+				quoted?.session === 'regular' ? quoted.pct : lastSessionMove(basis, quoted, screened),
+			marketCap: screened?.marketCap
+		};
+	});
+
+	return {
+		rows,
+		session,
+		lastSession: session === 'regular' ? undefined : date,
+		asOf: membership.asOf
+	};
+}
+
+/** A failure as the wire states it, in the upstream's own words. */
+function asApiError(e: unknown): ApiError {
+	if (e instanceof UpstreamError) {
+		return { error: e.message, source: e.source, status: e.status >= 500 || e.status === 0 ? 502 : e.status };
+	}
+	return { error: e instanceof Error ? e.message : String(e), status: 502 };
+}
+
 /** The tape: sectors by weight, their moves, and the breadth behind them. */
 export async function overview(): Promise<MarketOverview> {
-	const [universeRes, fgRes, statusRes] = await Promise.allSettled([
-		priced(MAP_TILES),
+	const [mapRes, fgRes, statusRes] = await Promise.allSettled([
+		sp500(),
 		cnn.fearGreed(),
 		nasdaq.quote(BENCHMARK)
 	]);
 
-	// One ranking over the whole tape, cut once. `priced` takes the head of a
-	// list sorted by cap, which is what makes the tile budget a property of the
-	// market rather than of the sector count.
-	const rows = universeRes.status === 'fulfilled' ? universeRes.value : [];
+	const map = mapRes.status === 'fulfilled' ? mapRes.value : undefined;
+	const rows = map?.rows ?? [];
+	const status = statusRes.status === 'fulfilled' ? (statusRes.value?.marketStatus ?? '') : '';
 
-	const bySector = new Map<string, nasdaq.UniverseRow[]>();
+	const bySector = new Map<string, MapRow[]>();
 	for (const row of rows) {
 		const list = bySector.get(row.sector);
 		if (list) list.push(row);
@@ -93,45 +224,43 @@ export async function overview(): Promise<MarketOverview> {
 
 	const sectors: SectorHeat[] = [...bySector.entries()]
 		.map(([name, members]) => {
-			const ranked = [...members].sort((a, b) => b.marketCap - a.marketCap);
-			const cap = ranked.reduce((sum, r) => sum + r.marketCap, 0);
+			const ranked = [...members].sort((a, b) => b.weight - a.weight);
+			const moved = ranked.filter((r) => r.pct !== undefined);
+			const movedWeight = moved.reduce((sum, r) => sum + r.weight, 0);
 
 			return {
 				name,
-				// Over every name priced, not the tiles a viewport chooses to draw:
-				// "which sector led today" must not change with the window size.
-				// It used to be over every listing on the tape, which meant over
-				// the screener's moves — and those are a session old.
-				cap,
-				pct: cap ? ranked.reduce((sum, r) => sum + r.marketCap * r.pct, 0) / cap : 0,
+				// Over every member, not the tiles a viewport chooses to draw:
+				// "which sector led" must not change with the window size.
+				weight: ranked.reduce((sum, r) => sum + r.weight, 0),
+				pct: movedWeight
+					? moved.reduce((sum, r) => sum + r.weight * r.pct!, 0) / movedWeight
+					: undefined,
 				names: ranked.map((r) => ({
 					symbol: r.symbol,
 					name: r.name,
-					// Blank rather than absent: the map groups by it, and an
-					// unclassified name still has to land somewhere. `heatGroups`
-					// files those under the sector's own name.
 					industry: r.industry,
-					cap: r.marketCap,
-					pct: r.pct
+					weight: r.weight,
+					pct: r.pct,
+					marketCap: r.marketCap
 				}))
 			};
 		})
-		.filter((sector) => sector.names.length)
-		.sort((a, b) => b.cap - a.cap);
+		.sort((a, b) => b.weight - a.weight);
 
-	// Breadth is counted over the names priced rather than the drawn tiles —
-	// counting tiles would make "how many names are green" a fact about the
-	// map's own layout rather than about the market. It is the largest
-	// `MAP_NAMES` rather than every listing because a breadth count is only
-	// worth having from the current session, and pricing seven thousand names
-	// is three hundred and fifty requests.
 	return {
 		fearGreed: fgRes.status === 'fulfilled' ? (fgRes.value ?? undefined) : undefined,
-		status: statusRes.status === 'fulfilled' ? (statusRes.value?.marketStatus ?? '') : '',
-		session: prevailing(rows.map((r) => r.session)),
-		advancing: rows.filter((r) => r.pct > 0).length,
-		declining: rows.filter((r) => r.pct < 0).length,
+		status,
+		session: map?.session ?? sessionOf(status),
+		lastSession: map?.lastSession,
+		membersAsOf: map?.asOf,
+		unpriced: rows.filter((r) => r.pct === undefined).length,
+		// Over the whole index rather than the drawn tiles — counting tiles
+		// would make "how many names are green" a fact about the map's layout.
+		advancing: rows.filter((r) => (r.pct ?? 0) > 0).length,
+		declining: rows.filter((r) => (r.pct ?? 0) < 0).length,
 		sectors,
+		mapError: mapRes.status === 'rejected' ? asApiError(mapRes.reason) : undefined,
 		at: Date.now()
 	};
 }

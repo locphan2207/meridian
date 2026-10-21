@@ -11,7 +11,7 @@ API. No test harness for components; pure logic is unit-tested with Vitest.
 npm run dev
 npm run check          # svelte-check
 npm run test           # vitest — $lib/domain, and accounts against in-memory drivers
-npm run check:api      # live upstreams — ~110 real requests, never in CI
+npm run check:api      # live upstreams — ~200 real requests, never in CI
 npm run check:ui       # renders the app in a real engine
 npm run design:snapshot
 ```
@@ -56,7 +56,7 @@ the screener's RSI column and the drawer's RSI check cannot disagree.
 ```
 routes/api/              twenty-seven endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
-    lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie}.ts
+    lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga}.ts
       lib/server/{http,cache,respond}.ts
         lib/domain/      the same pure logic, shared
 
@@ -417,8 +417,10 @@ which is the better fix where it is available.
 
 **One computation, two consumers.** `SignalsTab` renders the `Read` the page
 already built; it never calls `checks()` itself, so the sentence and the board
-cannot disagree. Same principle behind map and screener being reductions of one
-universe snapshot.
+cannot disagree. Same principle behind the map's sector averages, its breadth
+count and the rail's movers being reductions of one set of rows — the S&P 500's
+last-session moves. The screener is a different population on purpose (see
+below), and nothing on the map is computed from it.
 
 **Errors are panel-scoped.** `ErrorPanel` is a component, not a route-level
 `+error.svelte`, because a route boundary takes down the whole view when one
@@ -473,14 +475,26 @@ and the map tile's hover hairline are kept under it; everything else goes.
   `sources/nasdaq.ts` converts it and drops the extended hours, which have
   their own feed. `5D` is five daily closes — no free source has intraday
   history before today.
-- **Outside the session the map and screener show the move since the last
-  close, and say so.** Nasdaq's batch quote follows the extended sessions, as
-  the terminal's own quote does, and no free source supplies the last regular
-  session's move at those hours. So the eyebrow names the session and the
-  caption says what the colours are. A name nothing has traded in since the
-  close is drawn flat: Nasdaq hands it the whole last session's move, which
-  would put Monday beside Tuesday on one map. `domain/session.ts` and
-  `parseWatchlist` in `sources/nasdaq.ts` have the measurements.
+- **The map is finviz's default: the S&P 500 by GICS sector, coloured by the
+  last regular session's move at every hour.** Membership, weight and sector
+  are State Street's — SPY's daily holdings and the eleven Select Sector SPDRs,
+  which partition it exactly (`sources/ssga.ts`); the industry under each sector
+  is Nasdaq's label, which is a different scheme and is disclosed as such rather
+  than mapped. Tiles are sized by index weight, per share class, so Alphabet is
+  not counted twice. Outside the session no feed answers the last session's
+  move for five hundred names, so it is joined from two that each hold half —
+  the batch quote's last close and the screener feed's close a session earlier
+  — and the join is dated and price-checked against one quote page before
+  anything is coloured by it (`domain/lastSession.ts`). A name the join cannot
+  establish is drawn without a colour, never with a guess, and the eyebrow
+  names the close the colours belong to.
+- **The screener keeps Nasdaq's population and the current price.** Every
+  common-equity listing, with Nasdaq's sectors, priced from the batch quote —
+  so outside the session it shows the move since the last close and says so,
+  and a name nothing has traded in since the close is drawn flat
+  (`parseWatchlist` in `sources/nasdaq.ts`). Preferreds, notes, ZONES, warrants
+  and units are dropped by name, because the feed has no security-type field
+  and prices each at its parent's market cap (`domain/equity.ts`).
 - **The chain reads, it doesn't trade.** No ticket, no leg selection, no order
   path, and nothing in `domain/options.ts` prices a position.
 - **The Earnings tab opens on Bars, and the bars run oldest to newest.** The
