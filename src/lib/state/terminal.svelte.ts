@@ -69,6 +69,18 @@ class TerminalState {
 	 */
 	earningsView = $state<'table' | 'bars'>('bars');
 
+	/**
+	 * The Ownership tab's register: insider Form 4s, or the institutional 13F table.
+	 *
+	 * Held here for the reason `earningsView` is: the drawer mounts tabs with
+	 * `{#if}`, so a choice kept in the component dies when the reader leaves the
+	 * tab. Not reset by `resetFor()` and not persisted, for the same reasons.
+	 */
+	ownershipView = $state<'insider' | 'institutional'>('insider');
+
+	/** Insider register only: hide scheduled-plan and non-market rows. Same lifetime as the view. */
+	ownershipOpenMarketOnly = $state(false);
+
 	selectTab(tab: TabId): void {
 		this.tab = tab;
 	}
