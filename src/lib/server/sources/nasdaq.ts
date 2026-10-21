@@ -19,6 +19,15 @@
  */
 
 import { isCommonEquity } from '$lib/domain/equity';
+import {
+	DEFAULT_LAG,
+	daysBetween,
+	monthsApart,
+	nextQuarterEnd,
+	SEARCH_FROM,
+	SEARCH_TO,
+	searchDays
+} from '$lib/domain/reportDay';
 import { isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
 import { cached } from '../cache';
 import { isoDate, money, positive, upstream, UpstreamError } from '../http';
@@ -1592,7 +1601,7 @@ const MONTH_KEYS = [
 ];
 
 /**
- * `Jul 2026` and `7/31/2026` both become `2026-07`.
+ * `Jul 2026`, `Jul/2026`, `7/31/2026` and `2026-07-31` all become `2026-07`.
  *
  * The two endpoints below word the same fiscal quarter differently — the
  * surprise table names the month, the income statement gives the closing date —
@@ -1613,6 +1622,9 @@ function fiscalKey(value: unknown): string | undefined {
 	const slashed = text.match(/^(\d{1,2})\/\d{1,2}\/(\d{4})$/);
 	if (slashed) return `${slashed[2]}-${slashed[1].padStart(2, '0')}`;
 
+	const dashed = text.match(/^(\d{4})-(\d{2})-\d{2}$/);
+	if (dashed) return `${dashed[1]}-${dashed[2]}`;
+
 	return undefined;
 }
 
@@ -1621,6 +1633,22 @@ const THOUSANDS = 1000;
 
 /** The status a silent surprise table fails with: the feed's fault, not the company's. */
 const MISSING_SURPRISE = 502;
+
+/** Which read a history's report dates came from. */
+export type HistoryOrigin = 'surprise' | 'calendar';
+
+/** The reported quarters, and what the read could not account for. */
+export interface EarningsHistoryRead {
+	/** Newest first. */
+	quarters: ReportedQuarter[];
+	origin: HistoryOrigin;
+	/**
+	 * Quarters the income statement shows as reported whose print the calendar
+	 * search did not find — on no day it read, or on a day whose read failed.
+	 * Worded like `fiscalQuarterEnd`. Empty when the history is whole.
+	 */
+	missing: string[];
+}
 
 /**
  * The quarters already reported, newest first.
@@ -1631,11 +1659,22 @@ const MISSING_SURPRISE = 502;
  * against the daily bars and measure how the tape took it. `financials` carries
  * the revenue that was printed.
  *
+ * **When the surprise table is silent, the day-by-day calendar stands in.**
+ * Since 21 October 2026 the table answers "No record found." for every stock.
+ * The earnings calendar still answers for past days with the same Zacks
+ * record — consensus, actual, fiscal quarter — so the history is rebuilt from
+ * it: see `calendarHistory`. The table wins whenever it answers, because it
+ * names the report day outright where the calendar has to be searched for it;
+ * both carry Zacks's figures through Nasdaq, so the fallback reports the same
+ * fact from the same publisher, and `origin` on the result says which read the
+ * dates came from.
+ *
  * **Four quarters is the ceiling, and it is not a parameter.** Nasdaq answers
  * with four rows for every symbol tried, and `limit`, `range` and `assetclass`
  * change nothing. A year of history is what this upstream has, so a year is
  * what the panel may claim — see `ApiEarningsHistory` on why it says so on
- * screen rather than drawing eight slots and dashing half of them.
+ * screen rather than drawing eight slots and dashing half of them. The
+ * calendar path keeps the same four.
  *
  * Three fields the design asks for are absent here because no keyless upstream
  * publishes them, and absent is what they stay:
@@ -1649,32 +1688,125 @@ const MISSING_SURPRISE = 502;
  *   answers `time-not-supplied` for every past date, so a reported quarter has
  *   no session half to report. Reusing the next report's hour would be
  *   inventing the field, so historical rows simply have none.
+ *
+ * Not cached as a whole: each read under it is, and the join is arithmetic.
+ * That is what lets a calendar day read for one symbol serve every other, and
+ * what keeps a history with a quarter missing behind a failed read from being
+ * held for six hours as though it were the answer.
  */
-export async function earningsHistory(symbol: string): Promise<ReportedQuarter[]> {
-	return cached(`nasdaq:earnings-history:${symbol}`, { ttl: STATIC_TTL_MS }, async () => {
-		const [surpriseRes, financialsRes] = await Promise.allSettled([
-			// The envelope rather than `get`, because when this table is silent its
-			// status message is the only account of why — see `reportedQuarters`.
+export async function earningsHistory(symbol: string): Promise<EarningsHistoryRead> {
+	// Asked alongside, not after: the calendar search seeds from it, and the
+	// company record has usually read it already. Settled, so a failure only
+	// costs the seed.
+	const next = earningsDate(symbol).catch(() => null);
+
+	const [surpriseRes, financialsRes] = await Promise.allSettled([
+		// The envelope rather than `get`, because when this table is silent its
+		// status message is the only account of why — see `reportedQuarters`.
+		cached(`nasdaq:surprise:${symbol}`, { ttl: STATIC_TTL_MS }, () =>
 			upstream<Envelope<SurpriseBody>>(
 				`${BASE}/company/${encodeURIComponent(symbol)}/earnings-surprise`,
 				{ source: 'nasdaq/surprise' }
-			),
+			)
+		),
+		cached(`nasdaq:financials:${symbol}`, { ttl: STATIC_TTL_MS }, () =>
 			get<FinancialsBody>(
 				`/company/${encodeURIComponent(symbol)}/financials?frequency=2`,
 				'financials'
 			)
-		]);
+		)
+	]);
 
-		// The surprise table is the read; without it there is no history, and a
-		// failure keeps its status rather than passing for a name with none.
-		if (surpriseRes.status === 'rejected') throw surpriseRes.reason;
+	const statement =
+		financialsRes.status === 'fulfilled'
+			? (financialsRes.value?.incomeStatementTable ?? undefined)
+			: undefined;
 
-		const statement =
-			financialsRes.status === 'fulfilled'
-				? (financialsRes.value?.incomeStatementTable ?? undefined)
-				: undefined;
-		return reportedQuarters(surpriseRes.value, statement);
-	});
+	const plan = historyPlan(
+		surpriseRes.status === 'fulfilled' ? surpriseRes.value : surpriseRes.reason,
+		statement
+	);
+	if ('quarters' in plan) {
+		// A silent table and a failed statement leave nothing to tell a
+		// company that has reported from one that never has, so that is the
+		// statement's failure rather than an empty history.
+		if (!plan.quarters.length && financialsRes.status === 'rejected') throw financialsRes.reason;
+		return { quarters: plan.quarters, origin: 'surprise', missing: [] };
+	}
+
+	return calendarHistory(symbol, plan.statement, plan.cause, await next);
+}
+
+/** One quarter as the income statement records it. */
+export interface StatementQuarter {
+	/** The quarter-end date, `YYYY-MM-DD`. */
+	end: string;
+	/** Whole units of the listing's currency. */
+	revenue?: number;
+}
+
+/**
+ * The quarters on the income statement, newest first.
+ *
+ * The statement is a spreadsheet rather than a record: the headers carry the
+ * quarter-end dates under `value2`…`value5` and every row carries its figures
+ * under those same keys. So the two are zipped by key, not by position — a
+ * statement that dropped a column would otherwise shift every revenue figure
+ * onto the wrong quarter.
+ */
+export function statementQuarters(
+	statement: FinancialsBody['incomeStatementTable'] | undefined
+): StatementQuarter[] {
+	const revenueRow = (statement?.rows ?? []).find((r) =>
+		/^total revenue$/i.test(r.value1?.trim() ?? '')
+	);
+
+	const out: StatementQuarter[] = [];
+	for (const [column, header] of Object.entries(statement?.headers ?? {})) {
+		if (column === 'value1') continue;
+		const end = isoDate(header);
+		const amount = money(revenueRow?.[column]);
+		if (end && amount !== undefined) out.push({ end, revenue: amount * THOUSANDS });
+	}
+	return out.sort((a, b) => b.end.localeCompare(a.end));
+}
+
+/**
+ * The fallback decision, pure so it can be tested against recorded answers.
+ *
+ * - The surprise table has rows: they are the history (`reportedQuarters`).
+ * - It is silent, or its read failed, about a company whose income statement
+ *   shows reported quarters: the calendar is searched for them, and `cause` is
+ *   what the tab is told if that search comes back with nothing.
+ * - It is silent and there is no statement either: a fund, or a listing that
+ *   has never reported — the ordinary empty answer.
+ * - Its read failed and there is no statement to search from: the failure,
+ *   with its status.
+ */
+export function historyPlan(
+	/** The table's answer, or the error its read failed with. */
+	surprise: unknown,
+	statement: FinancialsBody['incomeStatementTable'] | undefined
+):
+	| { quarters: ReportedQuarter[] }
+	| { statement: StatementQuarter[]; cause: UpstreamError } {
+	const quarters = statementQuarters(statement);
+
+	if (surprise instanceof Error) {
+		if (!quarters.length) throw surprise;
+		const cause =
+			surprise instanceof UpstreamError
+				? surprise
+				: new UpstreamError('nasdaq/surprise', MISSING_SURPRISE, surprise.message);
+		return { statement: quarters, cause };
+	}
+
+	try {
+		return { quarters: reportedQuarters(surprise as Envelope<SurpriseBody> | null, statement) };
+	} catch (e) {
+		if (e instanceof UpstreamError && quarters.length) return { statement: quarters, cause: e };
+		throw e;
+	}
 }
 
 /**
@@ -1692,33 +1824,19 @@ export async function earningsHistory(symbol: string): Promise<ReportedQuarter[]
  * So the two are told apart by the other read. An income statement with
  * quarterly revenue in it is a company that has reported, and a surprise table
  * with nothing to say about it is the feed's fault — thrown, in Nasdaq's own
- * words, so the tab draws a scoped error and the cache holds nothing. A fund
- * has no quarterly statement either (`"Our data provider is not providing us
- * with Quarterly data for SPY"`), and stays the ordinary empty answer.
+ * words. `historyPlan` turns that throw into a calendar search; if the search
+ * finds nothing either, it is the error the tab draws. A fund has no quarterly
+ * statement either (`"Our data provider is not providing us with Quarterly
+ * data for SPY"`), and stays the ordinary empty answer.
  */
 export function reportedQuarters(
 	surprise: Envelope<SurpriseBody> | null,
 	statement: FinancialsBody['incomeStatementTable'] | undefined
 ): ReportedQuarter[] {
-	/*
-	 * Revenue by fiscal quarter.
-	 *
-	 * The income statement is a spreadsheet rather than a record: the headers
-	 * carry the quarter-end dates under `value2`…`value5` and every row
-	 * carries its figures under those same keys. So the two are zipped by
-	 * key, not by position — a statement that dropped a column would
-	 * otherwise shift every revenue figure onto the wrong quarter.
-	 */
-	const revenueRow = (statement?.rows ?? []).find((r) =>
-		/^total revenue$/i.test(r.value1?.trim() ?? '')
-	);
-
 	const revenue = new Map<string, number>();
-	for (const [column, header] of Object.entries(statement?.headers ?? {})) {
-		if (column === 'value1') continue;
-		const key = fiscalKey(header);
-		const amount = money(revenueRow?.[column]);
-		if (key && amount !== undefined) revenue.set(key, amount * THOUSANDS);
+	for (const q of statementQuarters(statement)) {
+		const key = fiscalKey(q.end);
+		if (key && q.revenue !== undefined) revenue.set(key, q.revenue);
 	}
 
 	const rows = surprise?.data?.earningsSurpriseTable?.rows ?? [];
@@ -1753,6 +1871,363 @@ export function reportedQuarters(
 		})
 		.filter((r): r is ReportedQuarter => r !== undefined)
 		.sort((a, b) => b.reported.localeCompare(a.reported));
+}
+
+/* ---- Reported earnings, from the calendar -------------------------------- */
+
+interface CalendarBody {
+	rows?:
+		| {
+				symbol?: string;
+				eps?: string;
+				epsForecast?: string;
+				fiscalQuarterEnding?: string;
+		  }[]
+		| null;
+}
+
+/** One company's line on one day of the earnings calendar. */
+export interface CalendarPrint {
+	symbol: string;
+	/** The fiscal quarter, worded as the surprise table words it — `Jun 2026`. */
+	period: string;
+	epsEstimate?: number;
+	epsActual?: number;
+}
+
+/** How many quarters the history holds — the surprise table's four. */
+const HISTORY_QUARTERS = 4;
+
+/**
+ * Days read per wave of one quarter's search.
+ *
+ * The first quarter is searched from a seed — the next report's lag, or a
+ * month — that can be a week out, so its wave is four days: a round trip is
+ * two to three seconds and the whole search waits on it, and two quarters'
+ * first waves fit the concurrency below at once. Once a quarter is
+ * found its lag is known and the print is almost always within a session of
+ * it — on the same weekday, within a week — so the rest read three days: that
+ * weekday at the lag and a week either side (see `searchDays`).
+ */
+const SEED_WAVE = 4;
+const SEARCH_WAVE = 3;
+
+/**
+ * The most calendar days one history may consider, cached or not.
+ *
+ * A name the calendar never lists would otherwise cost a full window per
+ * quarter — five quarters of ~45 weekdays. Eighty is one full miss plus room
+ * for every other quarter to be found near its lag; a quarter the budget does
+ * not reach is reported missing, not searched for at any cost.
+ */
+const DAY_BUDGET = 80;
+
+/**
+ * Calendar reads in flight at once, across every history being built.
+ *
+ * A day takes Nasdaq two to three seconds to answer, so the search is paced
+ * by round trips, not by bytes. Nine is the widest wave one history asks for —
+ * three quarters of three days once the lag is known, or two first waves of
+ * four — so a history is never queued behind itself, and several drawers
+ * opening together still put no more than nine requests on a free endpoint.
+ */
+const CALENDAR_CONCURRENCY = 9;
+
+/**
+ * A past day's calendar is immutable — the prints on it have happened — so it
+ * is held for a week and serves every symbol that reported that day. Today's
+ * is still filling and is held for half an hour.
+ */
+const PAST_DAY_TTL_MS = 7 * 24 * 60 * 60_000;
+const TODAY_TTL_MS = 30 * 60_000;
+
+let calendarSlots = CALENDAR_CONCURRENCY;
+const calendarQueue: (() => void)[] = [];
+
+async function calendarSlot<T>(work: () => Promise<T>): Promise<T> {
+	if (calendarSlots > 0) calendarSlots--;
+	else await new Promise<void>((resolve) => calendarQueue.push(resolve));
+	try {
+		return await work();
+	} finally {
+		const next = calendarQueue.shift();
+		if (next) next();
+		else calendarSlots++;
+	}
+}
+
+/** Today, Eastern — the calendar's own day. */
+function easternToday(): string {
+	return new Date(easternWall(Date.now())).toISOString().slice(0, 10);
+}
+
+/** Every company on one day of the earnings calendar. */
+async function calendarDay(date: string, today: string): Promise<CalendarPrint[]> {
+	return cached(
+		`nasdaq:earnings-calendar:${date}`,
+		{ ttl: date < today ? PAST_DAY_TTL_MS : TODAY_TTL_MS },
+		() =>
+			calendarSlot(async () =>
+				calendarPrints(await get<CalendarBody>(`/calendar/earnings?date=${date}`, 'calendar'))
+			)
+	);
+}
+
+/**
+ * One calendar day's rows, reduced to what the history reads.
+ *
+ * A day lists up to a few hundred companies; the market cap, name, surprise
+ * and estimate count are dropped, so the cache holds only what the search and
+ * the history read — and with past days held a week, a busy server can hold a
+ * year's worth of them. `Jun/2026` is reworded `Jun 2026` so a history read from here
+ * labels its quarters exactly as one read from the surprise table does.
+ */
+export function calendarPrints(body: CalendarBody | null): CalendarPrint[] {
+	return (body?.rows ?? []).flatMap((r) => {
+		const symbol = r.symbol?.trim().toUpperCase();
+		const period = r.fiscalQuarterEnding?.trim().replace(/[/-]+/, ' ');
+		if (!symbol || !period || !fiscalKey(period)) return [];
+		return [{ symbol, period, epsEstimate: money(r.epsForecast), epsActual: money(r.eps) }];
+	});
+}
+
+/**
+ * The line on one day that is this company reporting this quarter, if any.
+ *
+ * Matched on the fiscal month with a month's tolerance (see `monthsApart`), so
+ * a company that happens to be listed in the window for some other quarter is
+ * not taken for this one.
+ */
+export function printFor(
+	prints: CalendarPrint[],
+	symbol: string,
+	quarterEnd: string
+): CalendarPrint | undefined {
+	const key = fiscalKey(quarterEnd);
+	return prints.find((p) => {
+		if (p.symbol !== symbol) return false;
+		const apart = monthsApart(fiscalKey(p.period), key);
+		return apart !== undefined && apart <= 1;
+	});
+}
+
+/** What one quarter's search came back with. */
+type Search =
+	| { found: { day: string; print: CalendarPrint }; failure?: undefined }
+	| { found?: undefined; failure?: UpstreamError };
+
+/**
+ * Where to look next, shared by every quarter of one history's search.
+ *
+ * Starts at the seed; the first quarter found replaces it with its own lag and
+ * weekday and shrinks the wave, and every sibling still searching picks that
+ * up on its next wave rather than fanning out from a seed now known wrong.
+ */
+interface Hint {
+	lag: number;
+	weekday?: number;
+	size: number;
+	/** Called once, when the first quarter is found. */
+	learned?: () => void;
+}
+
+/**
+ * One quarter's report day: the calendar read in waves, most likely day first
+ * by the shared hint, stopping at the first wave with a day that lists the
+ * symbol for that quarter.
+ *
+ * Every read is awaited to its own end — there is no timer racing it. A day
+ * whose read failed is not a day that listed nothing, so a quarter not found
+ * past a failed day carries the failure, and the history reports the quarter
+ * missing rather than short.
+ */
+async function searchQuarter(
+	symbol: string,
+	quarterEnd: string,
+	today: string,
+	hint: Hint,
+	budget: { left: number }
+): Promise<Search> {
+	const tried = new Set<string>();
+	let failure: UpstreamError | undefined;
+
+	while (budget.left > 0) {
+		const wave = searchDays(quarterEnd, today, hint.lag, hint.weekday)
+			.filter((d) => !tried.has(d))
+			.slice(0, Math.min(hint.size, budget.left));
+		if (!wave.length) break;
+		budget.left -= wave.length;
+		for (const d of wave) tried.add(d);
+
+		const reads = await Promise.allSettled(wave.map((d) => calendarDay(d, today)));
+		for (let j = 0; j < wave.length; j++) {
+			const read = reads[j];
+			if (read.status === 'rejected') {
+				failure ??=
+					read.reason instanceof UpstreamError
+						? read.reason
+						: new UpstreamError('nasdaq/calendar', 502, 'nasdaq/calendar failed');
+				continue;
+			}
+			const print = printFor(read.value, symbol, quarterEnd);
+			// Today's calendar lists the day's reporters before they print; a
+			// line with no actual yet is a scheduled report, not a reported one.
+			if (print && (wave[j] < today || print.epsActual !== undefined)) {
+				if (hint.weekday === undefined) {
+					hint.lag = daysBetween(quarterEnd, wave[j]) ?? hint.lag;
+					hint.weekday = new Date(`${wave[j]}T00:00:00Z`).getUTCDay();
+					hint.size = SEARCH_WAVE;
+					hint.learned?.();
+				}
+				return { found: { day: wave[j], print } };
+			}
+		}
+	}
+
+	return { failure };
+}
+
+/**
+ * Which quarters to search, and the lag to start from — pure, so the use of
+ * the next scheduled report can be tested.
+ *
+ * The statement's newest quarter may already have a successor that has
+ * reported but not yet filed (see `nextQuarterEnd`), so that quarter is
+ * searched too — unless the company's next scheduled report *is* that quarter,
+ * in which case it has not reported it and there is nothing to find. The same
+ * scheduled report seeds the lag, whichever quarter it is for: Apple reporting
+ * September's quarter on 2 November says it reports about five weeks out, and
+ * JPMorgan reporting December's on 14 January says two, which is where each
+ * one's newest print is looked for first.
+ */
+export function searchPlan(
+	statement: StatementQuarter[],
+	next: NextEarnings | null | undefined,
+	today: string
+): { projected?: string; quarters: string[]; lag: number } {
+	const quarters = statement.map((q) => q.end);
+	const successor = quarters[0] ? nextQuarterEnd(quarters[0]) : undefined;
+	if (!successor) return { quarters, lag: DEFAULT_LAG };
+
+	// The quarter the next scheduled report is for: the successor if it has
+	// not reported yet, otherwise the one after it.
+	const lagTo = (end: string | undefined) => (end && next ? daysBetween(end, next.date) : undefined);
+	const plausible = (days: number | undefined) =>
+		days !== undefined && days >= SEARCH_FROM && days <= SEARCH_TO;
+	const after = nextQuarterEnd(successor);
+	const reportsFor = [successor, after].find((end) =>
+		!next || !end
+			? false
+			: next.period
+				? (monthsApart(fiscalKey(next.period), fiscalKey(end)) ?? 99) <= 1
+				: plausible(lagTo(end)) && (end !== successor || next.date >= today)
+	);
+
+	const pending = reportsFor === successor;
+	const seeded = lagTo(reportsFor);
+	const lag = plausible(seeded) ? seeded! : DEFAULT_LAG;
+
+	const started = (daysBetween(successor, today) ?? -1) >= SEARCH_FROM;
+	return { projected: pending || !started ? undefined : successor, quarters, lag };
+}
+
+/**
+ * The history rebuilt from the day-by-day calendar, for when the surprise
+ * table is silent.
+ *
+ * Quarters are taken newest first. The newest is searched first (with the
+ * unfiled successor, when there is one), from the lag `searchPlan` seeds; the
+ * moment either is found, its lag and weekday predict the rest, which start
+ * then and search from them — as does any sibling still searching. Cold, that is one or two waves for the
+ * first quarter and one for the others; warm, every day is already cached
+ * from whichever symbol read it first.
+ *
+ * Revenue joins on the fiscal quarter as it does for the surprise table. A
+ * print the statement has no column for yet — the newest, between the release
+ * and the 10-Q — has no revenue, and absent is what it carries.
+ *
+ * Nothing found at all, with no read failing, is the calendar agreeing with
+ * the table's silence: the table's own failure is thrown. A failed read is
+ * thrown in its own words. Some found and some not is a partial history and
+ * says so in `missing`.
+ */
+async function calendarHistory(
+	symbol: string,
+	statement: StatementQuarter[],
+	cause: UpstreamError,
+	next: NextEarnings | null
+): Promise<EarningsHistoryRead> {
+	const today = easternToday();
+	const plan = searchPlan(statement, next, today);
+	const budget = { left: DAY_BUDGET };
+
+	const revenue = new Map<string, number>();
+	for (const q of statement) {
+		const key = fiscalKey(q.end);
+		if (key && q.revenue !== undefined) revenue.set(key, q.revenue);
+	}
+
+	const hint: Hint = { lag: plan.lag, size: SEED_WAVE };
+	const learned = new Promise<void>((resolve) => (hint.learned = resolve));
+	const search = (end: string) => searchQuarter(symbol, end, today, hint, budget);
+
+	// The newest filed quarter, and the unfiled successor beside it, are
+	// searched from the seed straight away…
+	let successorFound = false;
+	const successor = plan.projected
+		? search(plan.projected).then((r) => ((successorFound = !!r.found), r))
+		: undefined;
+	const first = search(plan.quarters[0]);
+
+	// …and the older ones the moment either has found the lag and weekday, or
+	// once both have given up. Three of them while the successor is unfound,
+	// which with the newest makes four; if the successor turns up later, the
+	// oldest was read for nothing and is dropped below.
+	await Promise.race([learned, Promise.all([successor, first])]);
+	const filedEnds = plan.quarters.slice(0, successorFound ? HISTORY_QUARTERS - 1 : HISTORY_QUARTERS);
+	const filed = await Promise.all([first, ...filedEnds.slice(1).map(search)]);
+	const projected = await successor;
+
+	const quarter = (end: string, { day, print }: { day: string; print: CalendarPrint }) => {
+		// The statement's month, not the calendar's: the two may word a
+		// 52/53-week quarter a month apart, and revenue is keyed on the first.
+		const key = fiscalKey(end);
+		return {
+			fiscalQuarterEnd: print.period,
+			reported: day,
+			epsEstimate: print.epsEstimate,
+			epsActual: print.epsActual,
+			revenueActual: key ? revenue.get(key) : undefined
+		} satisfies ReportedQuarter;
+	};
+
+	// The four newest slots. The successor is a guess that it has reported,
+	// so it takes a slot only when found — not finding it is the ordinary
+	// answer between quarters, not a gap in the history.
+	const slots = [
+		...(projected?.found ? [{ end: plan.projected!, result: projected }] : []),
+		...filedEnds.map((end, i) => ({ end, result: filed[i] }))
+	].slice(0, HISTORY_QUARTERS);
+
+	const found = slots.flatMap((s) => (s.result.found ? [quarter(s.end, s.result.found)] : []));
+	if (!found.length) {
+		const failure = [projected, ...filed].find((r) => r?.failure)?.failure;
+		throw failure ?? cause;
+	}
+
+	return {
+		quarters: found.sort((a, b) => b.reported.localeCompare(a.reported)),
+		origin: 'calendar',
+		missing: slots.filter((s) => !s.result.found).map((s) => statementPeriod(s.end))
+	};
+}
+
+/** `2026-03-28` → `Mar 2026`, the wording a quarter carries everywhere else. */
+function statementPeriod(end: string): string {
+	const key = fiscalKey(end) ?? '';
+	const [year, month] = key.split('-');
+	const name = MONTH_KEYS[Number(month) - 1];
+	return name ? `${name[0].toUpperCase()}${name.slice(1)} ${year}` : end;
 }
 
 /* ---- The economic calendar ----------------------------------------------- */

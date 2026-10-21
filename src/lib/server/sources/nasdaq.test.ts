@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest';
 
 import { UpstreamError } from '../http';
 import {
+	calendarPrints,
 	closeBlock,
 	earningsDateAnswer,
 	fromEasternWall,
+	historyPlan,
 	nasdaqDate,
 	parseWatchlist,
+	printFor,
 	reportedQuarters,
+	searchPlan,
+	statementQuarters,
 	watchlistAnswer
 } from './nasdaq';
 
@@ -395,6 +400,196 @@ describe('reportedQuarters', () => {
 
 	it('answers a fund, which has no quarterly statement either, with nothing', () => {
 		expect(reportedQuarters(noRecord, undefined)).toEqual([]);
+	});
+});
+
+/**
+ * `/calendar/earnings?date=` for three past days, as it answered on 21 October
+ * 2026, trimmed to a few rows each: Apple's June quarter on 30 July, Walmart's
+ * July quarter on 20 August, JPMorgan's September quarter on 13 October. Every
+ * past row says `time-not-supplied`.
+ */
+const calendar = {
+	'2026-07-30': {
+		rows: [
+			{ eps: '$1.91', surprise: '1.6', time: 'time-not-supplied', symbol: 'AAPL', name: 'Apple Inc.', marketCap: '$5,004,928,200,000', fiscalQuarterEnding: 'Jun/2026', epsForecast: '$1.88', noOfEsts: '11' },
+			{ eps: '$1.88', surprise: '2.73', time: 'time-not-supplied', symbol: 'AMZN', name: 'Amazon.com, Inc.', marketCap: '$2,830,867,890,000', fiscalQuarterEnding: 'Jun/2026', epsForecast: '$1.83', noOfEsts: '13' }
+		]
+	},
+	'2026-08-20': {
+		rows: [
+			{ eps: '$0.81', surprise: '10.96', time: 'time-not-supplied', symbol: 'WMT', name: 'Walmart Inc.', marketCap: '$941,735,670,000', fiscalQuarterEnding: 'Jul/2026', epsForecast: '$0.73', noOfEsts: '13' },
+			{ eps: '$1.01', surprise: '-43.26', time: 'time-not-supplied', symbol: 'BABA', name: 'Alibaba Group Holding Limited', marketCap: '$263,009,305,000', fiscalQuarterEnding: 'Jun/2026', epsForecast: '$1.78', noOfEsts: '2' }
+		]
+	},
+	'2026-10-13': {
+		rows: [
+			{ eps: '$5.75', surprise: '-3.2', time: 'time-not-supplied', symbol: 'JPM', name: 'J P Morgan Chase & Co', marketCap: '$886,584,840,000', fiscalQuarterEnding: 'Sep/2026', epsForecast: '$5.94', noOfEsts: '6' }
+		]
+	}
+};
+
+describe('calendarPrints', () => {
+	it('keeps the figures and words the quarter as the surprise table does', () => {
+		expect(calendarPrints(calendar['2026-07-30'])[0]).toEqual({
+			symbol: 'AAPL',
+			period: 'Jun 2026',
+			epsEstimate: 1.88,
+			epsActual: 1.91
+		});
+	});
+
+	it('answers an empty day, weekend or holiday, with nothing', () => {
+		expect(calendarPrints({ rows: null })).toEqual([]);
+		expect(calendarPrints(null)).toEqual([]);
+	});
+
+	it('leaves a print not yet made absent rather than zero', () => {
+		const [p] = calendarPrints({
+			rows: [{ symbol: 'AAPL', eps: '', epsForecast: '$1.70', fiscalQuarterEnding: 'Sep/2026' }]
+		});
+		expect(p.epsActual).toBeUndefined();
+	});
+});
+
+describe('printFor', () => {
+	const day = calendarPrints(calendar['2026-07-30']);
+
+	it("finds the company's line for the quarter the statement dates", () => {
+		// Apple's statement dates the quarter 6/27/2026; the calendar says Jun/2026.
+		expect(printFor(day, 'AAPL', '2026-06-27')?.epsActual).toBe(1.91);
+	});
+
+	it('does not take a line for another quarter', () => {
+		expect(printFor(day, 'AAPL', '2026-03-28')).toBeUndefined();
+		expect(printFor(day, 'AAPL', '2026-09-26')).toBeUndefined();
+	});
+
+	it('does not take another company', () => {
+		expect(printFor(day, 'MSFT', '2026-06-27')).toBeUndefined();
+	});
+
+	it('takes a 52/53-week quarter that closed in the first days of the next month', () => {
+		const prints = calendarPrints({
+			rows: [{ symbol: 'XYZ', eps: '$1', epsForecast: '$1', fiscalQuarterEnding: 'Dec/2025' }]
+		});
+		expect(printFor(prints, 'XYZ', '2026-01-01')).toBeDefined();
+	});
+});
+
+describe('historyPlan', () => {
+	const noRecord = {
+		data: null,
+		status: { rCode: 200, bCodeMessage: [{ code: 1002, errorMessage: 'No record found.' }] }
+	};
+	const apple = {
+		headers: { value1: 'Quarterly Ending:', value2: '6/27/2026', value3: '3/28/2026', value4: '12/27/2025', value5: '9/27/2025' },
+		rows: [
+			{ value1: 'Total Revenue', value2: '$102,466,000', value3: '$95,359,000', value4: '$124,300,000', value5: '$94,930,000' }
+		]
+	};
+
+	it('uses the surprise table whenever it answers', () => {
+		const table = {
+			data: {
+				earningsSurpriseTable: {
+					rows: [{ fiscalQtrEnd: 'Jun 2026', dateReported: '7/30/2026', eps: 1.91, consensusForecast: 1.88 }]
+				}
+			}
+		};
+		const plan = historyPlan(table, apple);
+		expect('quarters' in plan && plan.quarters[0].reported).toBe('2026-07-30');
+	});
+
+	it('falls back to the calendar when the table is silent about a company that has reported', () => {
+		const plan = historyPlan(noRecord, apple);
+		expect('statement' in plan).toBe(true);
+		if (!('statement' in plan)) return;
+		expect(plan.statement.map((q) => q.end)).toEqual([
+			'2026-06-27',
+			'2026-03-28',
+			'2025-12-27',
+			'2025-09-27'
+		]);
+		expect(plan.cause.message).toBe('Nasdaq: No record found.');
+		expect(plan.cause.status).toBe(502);
+	});
+
+	it("falls back too when the table's read failed outright", () => {
+		const down = new UpstreamError('nasdaq/surprise', 503, 'nasdaq/surprise 503');
+		const plan = historyPlan(down, apple);
+		expect('statement' in plan && plan.cause).toBe(down);
+	});
+
+	it('answers a fund, silent table and no statement, with nothing', () => {
+		expect(historyPlan(noRecord, undefined)).toEqual({ quarters: [] });
+	});
+
+	it('keeps a failed read with nothing to search from as the failure', () => {
+		const down = new UpstreamError('nasdaq/surprise', 503, 'nasdaq/surprise 503');
+		expect(() => historyPlan(down, undefined)).toThrow(down);
+	});
+});
+
+describe('statementQuarters', () => {
+	it('zips revenue to its quarter by column, newest first, in whole units', () => {
+		expect(
+			statementQuarters({
+				headers: { value1: 'Quarterly Ending:', value3: '3/31/2026', value2: '6/30/2026' },
+				rows: [{ value1: 'Total Revenue', value2: '$50,000', value3: '$40,000' }]
+			})
+		).toEqual([
+			{ end: '2026-06-30', revenue: 50_000_000 },
+			{ end: '2026-03-31', revenue: 40_000_000 }
+		]);
+	});
+});
+
+describe('searchPlan', () => {
+	const quarters = (...ends: string[]) => ends.map((end) => ({ end }));
+	const today = '2026-10-21';
+
+	it("does not look for the quarter the next report is for, and seeds the lag from it", () => {
+		// Apple: statement to June, next report 2 November for September.
+		const plan = searchPlan(
+			quarters('2026-06-27', '2026-03-28', '2025-12-27', '2025-09-27'),
+			{ date: '2026-11-02', hour: 'amc', period: 'Sep 2026' },
+			today
+		);
+		expect(plan.projected).toBeUndefined();
+		expect(plan.lag).toBe(37);
+	});
+
+	it('looks for the quarter after the statement when the company has reported it', () => {
+		// JPMorgan: statement to June, September reported 13 October, next
+		// report in January for December.
+		const plan = searchPlan(
+			quarters('2026-06-30', '2026-03-31', '2025-12-31', '2025-09-30'),
+			{ date: '2027-01-14', hour: 'bmo', period: 'Dec 2026' },
+			today
+		);
+		expect(plan.projected).toBe('2026-09-30');
+		// Fourteen days from December's close: where September is looked for first.
+		expect(plan.lag).toBe(14);
+	});
+
+	it('treats a projected date in the window as that quarter, though it names none', () => {
+		const plan = searchPlan(
+			quarters('2026-07-26'),
+			{ date: '2026-11-18', hour: '', estimated: true },
+			today
+		);
+		expect(plan.projected).toBeUndefined();
+		expect(plan.lag).toBe(24);
+	});
+
+	it('does not look for a successor whose window has not opened', () => {
+		expect(searchPlan(quarters('2026-09-30'), null, '2026-10-03').projected).toBeUndefined();
+	});
+
+	it('looks for the successor, from a month out, with no next report to go on', () => {
+		const plan = searchPlan(quarters('2026-06-30'), null, today);
+		expect(plan).toEqual({ projected: '2026-09-30', quarters: ['2026-06-30'], lag: 30 });
 	});
 });
 
