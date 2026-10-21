@@ -446,6 +446,12 @@ try {
 		overview.sectors[0]?.names?.[0]
 	);
 	check('the eleven GICS sectors', overview.sectors.length === 11, overview.sectors.map((s) => s.name));
+	check(
+		'each sector names its own Select Sector SPDR',
+		new Set(overview.sectors.map((s) => s.fund)).size === overview.sectors.length &&
+			overview.sectors.every((s) => /^XL[A-Z]{1,2}$/.test(s.fund)),
+		overview.sectors.map((s) => `${s.fund} ${s.name}`)
+	);
 	check('almost every member has a move', overview.unpriced < 10, overview.unpriced);
 	check(
 		'outside the session, the session the colours are is dated',

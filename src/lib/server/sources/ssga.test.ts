@@ -94,6 +94,17 @@ describe('partition', () => {
 		]);
 	});
 
+	it('names the fund that holds each line, so the sector can be quoted', () => {
+		const { members } = partition(spy, sectors);
+		expect(members.map((m) => [m.symbol, m.fund])).toEqual([
+			['NVDA', 'XLK'],
+			['GOOGL', 'XLC'],
+			['GOOG', 'XLC'],
+			['BRK.B', 'XLF'],
+			['NWS', 'XLC']
+		]);
+	});
+
 	it("keeps SPY's weight, which is the index's, not the sector fund's", () => {
 		const { members } = partition(spy, sectors);
 		expect(members.find((m) => m.symbol === 'BRK.B')?.weight).toBe(1.49573);

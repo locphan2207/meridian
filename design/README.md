@@ -203,8 +203,7 @@ Green there still means "points to the price going up", never "good" in some
 other sense. A falling yield, a louder mention count and an insider sale stay
 untoned (rule 5). A figure the board already gives a verdict on is not toned a
 second time by a threshold of the panel's own. That is why the put/call figure
-and the right rail's crowd row are plain: a second colour on the same number
-could disagree with its pill.
+is plain: a second colour on the same number could disagree with its pill.
 
 ### 4. The interesting logic is pure
 
@@ -268,7 +267,8 @@ stroke ≈ 7.5% of diameter. The wordmark is Newsreader, uppercase, tracked at
 Two faces, and the division between them is the point:
 
 - **Newsreader** — display *only*: page titles, ticker symbol, last price,
-  consensus verdict, the Fear & Greed score, The read's sentence. It is the voice
+  consensus verdict, the Fear & Greed score, The read's sentence, and the right
+  rail's sentence comparing the name with its market. It is the voice
   the product speaks in when it is saying something.
 - **Onest** — all interface text. Labels, tables, controls, everything else.
 
@@ -432,11 +432,16 @@ The layout changes, not just the spacing:
 
 - **≥1600** — full three-column terminal, with the type a tenth larger (see
   Type). Rails and grids keep their widths; only the screener's name column,
-  the search field and the Ownership tab's dates grow.
-- **1280–1599** — right rail collapses; its panels are already drawer tabs —
-  the sentiment summary is the evidence on Signals and the headlines are News,
-  second in the bar — so it adds none and the tab order is the same at every
-  width. Watchlist narrows and drops the company-name line.
+  the search field and the Ownership tab's dates grow. The right rail is the
+  market around the open name, which no drawer tab shows: the four index funds
+  (SPY, QQQ, DIA, IWM) with the session's line, the name's move against its
+  Select Sector SPDR and SPY with one sentence under the bars, and the 10- and
+  2-year yields with the next Fed decision, which opens Macro.
+- **1280–1599** — right rail collapses, and its contents go with it: they have
+  no other home at this width, which the owner accepted in October 2026 over a
+  rail that repeated two tabs. Fear & greed stays on Signals. The drawer gains
+  no tab and the tab order is the same at every width. Watchlist narrows and
+  drops the company-name line.
 - **<1280** — watchlist becomes an overlay from a toggle before the top bar's
   logo, down to a phone.
 - **768–1023** — the top bar keeps its four views as words alone: no icons,
@@ -564,6 +569,13 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-21 — The market rail.** The right rail stopped repeating the
+  Signals and News tabs and became the market around the open name: four index
+  funds labelled as funds, with the session's line over a dashed previous
+  close; the name's move against its Select Sector SPDR and SPY, in three bars
+  and one Newsreader sentence; the 10- and 2-year yields and the next Fed
+  decision, opening Macro. Below 1600 it has no other home, by the owner's
+  choice. Checked at 1600, 1728 and 1920 at the `1.1` step: nothing clips.
 - **2026-10-21 — Type step at 1600.** The `1.1` step moved down from 1800 to
   the three-column breakpoint, so 15- and 16-inch laptops take it and 1660 now
   renders at `1.1`. Measured at 1600 and 1728: the option chain's `Open int`

@@ -10,8 +10,8 @@ import { provider } from '$lib/data/provider';
  * of the module: **fear & greed is a property of the market, not of a symbol.**
  * The simulated dataset gave every ticker its own score, which was never a real
  * quantity — CNN publishes one composite index for the whole tape. So the
- * Signals tab and the right rail read the same number here, and it is the
- * same number the market map's headline is derived from.
+ * Signals tab reads it here, and it is the same number the market map's
+ * headline is derived from.
  *
  * ## Started once, by the shell
  *

@@ -36,6 +36,7 @@ const TAPE: ApiOverview = {
 	sectors: [
 		{
 			name: 'Technology',
+			fund: 'XLK',
 			weight: 20e12,
 			pct: 1.2,
 			names: [
@@ -46,6 +47,7 @@ const TAPE: ApiOverview = {
 		},
 		{
 			name: 'Energy',
+			fund: 'XLE',
 			weight: 3e12,
 			pct: -0.8,
 			names: [name('XOM', 'Oil & Gas Integrated', 5e11, -0.9), name('CVX', '', 3e11, -0.5)]
@@ -129,7 +131,7 @@ describe('heatGroups', () => {
 	it('drops a name with no weight, which has no area to occupy', () => {
 		const tape: ApiOverview = {
 			...TAPE,
-			sectors: [{ name: 'Utilities', weight: 1, pct: 0, names: [name('ZZZ', 'Utilities', 0, 3)] }]
+			sectors: [{ name: 'Utilities', fund: 'XLU', weight: 1, pct: 0, names: [name('ZZZ', 'Utilities', 0, 3)] }]
 		};
 		expect(heatGroups(tape)).toEqual([]);
 	});
@@ -261,6 +263,7 @@ describe('names without a move', () => {
 		sectors: [
 			{
 				name: 'Information Technology',
+				fund: 'XLK',
 				weight: 20,
 				pct: 1,
 				names: [

@@ -537,6 +537,14 @@ export interface ApiFearGreed {
 export interface ApiSectorHeat {
 	/** A GICS sector name: "Information Technology", "Financials"… */
 	name: string;
+	/**
+	 * The Select Sector SPDR that holds the sector — `XLK`, `XLF`… — as State
+	 * Street partitions SPY. On the wire so the terminal's rail can quote the
+	 * sector as a fund without a second copy of the table in client code
+	 * (`SECTOR_FUNDS` in `server/sources/ssga.ts` is the only one). Every
+	 * sector has one: membership *is* which fund holds a line.
+	 */
+	fund: string;
 	/** The sector's share of the index, in percent. */
 	weight: number;
 	/** Weighted move; absent when no member has one. */

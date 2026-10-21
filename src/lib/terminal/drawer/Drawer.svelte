@@ -37,11 +37,10 @@
 		 */
 		boardPending: boolean;
 		/**
-		 * Below 1600 the right rail collapses. It adds no tabs of its own: its two
-		 * panels are the Sentiment summary, which Signals carries as the evidence
-		 * beside its board, and the latest headlines, which are News. All this
-		 * changes is the hint, which drops the symbol once there is no rail beside
-		 * it naming one.
+		 * Below 1600 the right rail collapses. It adds no tabs of its own: the
+		 * market around the open name has no other home at that width, by the
+		 * owner's choice (design/README.md, Responsive). All this changes is the
+		 * hint, which drops the symbol once there is no rail beside it naming one.
 		 */
 		railCollapsed: boolean;
 	}
@@ -49,13 +48,12 @@
 	let { symbol, view, record, quote, read, boardPending, railCollapsed }: Props = $props();
 
 	/*
-	 * Composed here, from the same four reads the right rail composes it from.
+	 * Composed here, from four reads.
 	 *
 	 * It draws on the company record, the crowd, the market-wide index and the
 	 * Reddit chatter. Signals is the one tab that draws it now — Overview's
-	 * ratings and the Sentiment tab both moved there — and the rail's summary
-	 * builds the same object from the same inputs, so the two cannot drift
-	 * apart.
+	 * ratings, the Sentiment tab and the right rail's old summary all moved
+	 * there — so there is one place it is built.
 	 */
 	const s = $derived(
 		sentiment({
@@ -141,8 +139,7 @@
 		{:else if terminal.tab === 'signals'}
 			<!-- The board's flag, then four independent reads for the evidence:
 			     holding the whole tab on the slowest of them would blank columns
-			     that had already answered. Mirrors how the right rail gates its
-			     summary rows. -->
+			     that had already answered. -->
 			<SignalsTab
 				{s}
 				{read}
