@@ -132,7 +132,7 @@
 		{#if terminal.tab === 'overview'}
 			<OverviewTab {symbol} {view} {record} {s} />
 		{:else if terminal.tab === 'signals'}
-			<SignalsTab {symbol} {view} {record} {s} {read} {boardPending} />
+			<SignalsTab {symbol} {record} {s} {read} {boardPending} />
 		{:else if terminal.tab === 'sentiment'}
 			<!-- Four independent reads, so four flags: holding the whole tab on
 			     the slowest of them would blank three columns that had already
