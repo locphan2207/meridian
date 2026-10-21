@@ -552,14 +552,17 @@
 		color: var(--ink-tertiary);
 	}
 
+	/* Sized with the type, since a date is the one cell here that must not wrap
+	 * and its width is the text's: at 78px flat, "Sep 29 2026" took two lines
+	 * from the wide-screen type step up. The name column gives up the difference. */
 	.c-date {
 		flex: none;
-		width: 78px;
+		width: calc(78px * var(--type-scale));
 		color: var(--ink-tertiary);
 	}
 
 	.c-date.wide {
-		width: 96px;
+		width: calc(96px * var(--type-scale));
 	}
 
 	.c-date.stale {
