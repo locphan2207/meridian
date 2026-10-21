@@ -36,7 +36,7 @@
  * transaction to protect it would cost more than the conflict does.
  */
 
-import { DEFAULT_PREFS } from '$lib/domain/account';
+import { DEFAULT_PREFS, prefsFromStore } from '$lib/domain/account';
 import { isSubscriptionStatus } from '$lib/domain/billing';
 import { PRIMARY_LIST } from '$lib/data/api';
 import type { ApiList, ApiPrefs } from '$lib/data/api';
@@ -61,28 +61,6 @@ async function db() {
 
 const number = (value: unknown, fallback: number): number =>
 	typeof value === 'number' && Number.isFinite(value) ? value : fallback;
-
-/**
- * A stored preferences document, as `ApiPrefs`.
- *
- * Read defensively rather than cast: these documents outlive deploys, so a
- * field added in a later version is absent in a document written by an earlier
- * one. Falling back to the default is what makes that a non-event instead of an
- * `undefined` reaching the terminal's range chip.
- */
-function readPrefs(data: Record<string, unknown> | undefined, at: number): ApiPrefs {
-	const stored = (data ?? {}) as Partial<ApiPrefs>;
-	const prefs: ApiPrefs = {
-		defaultView: stored.defaultView ?? DEFAULT_PREFS.defaultView,
-		chartRange: stored.chartRange ?? DEFAULT_PREFS.chartRange,
-		drawerTab: stored.drawerTab ?? DEFAULT_PREFS.drawerTab,
-		showGreeks: typeof stored.showGreeks === 'boolean' ? stored.showGreeks : DEFAULT_PREFS.showGreeks,
-		refreshSeconds: number(stored.refreshSeconds, DEFAULT_PREFS.refreshSeconds),
-		updatedAt: number(stored.updatedAt, at)
-	};
-	if (stored.defaultSymbol) prefs.defaultSymbol = stored.defaultSymbol;
-	return prefs;
-}
 
 /**
  * The subscription off the user document, or `undefined`.
@@ -161,7 +139,7 @@ async function readAll(store: Firestore, uid: string): Promise<StoredAccount | n
 		emailVerified: data.emailVerified === true,
 		createdAt: number(data.createdAt, 0),
 		lastSeenAt: number(data.lastSeenAt, 0),
-		prefs: readPrefs(prefs.data(), number(data.createdAt, 0)),
+		prefs: prefsFromStore(prefs.data(), number(data.createdAt, 0)),
 		lists: lists.docs.map((doc) => readList(doc.id, doc.data()))
 	};
 	if (typeof data.displayName === 'string' && data.displayName) account.displayName = data.displayName;

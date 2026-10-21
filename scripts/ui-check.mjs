@@ -35,7 +35,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -89,6 +89,20 @@ let chromium;
 const CHROME =
 	process.env.CHROME_PATH ??
 	'/home/codespace/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome';
+
+/**
+ * The drawer's tabs, read out of the wire contract rather than restated.
+ *
+ * A second copy of this list is the bug that let the drawer draw Ownership
+ * while preferences refused it, so the suite takes the list from `api.ts` and
+ * checks the rendered bar against it, order and all.
+ */
+const DRAWER_TABS = (() => {
+	const source = readFileSync(join(ROOT_DIR, 'src/lib/data/api.ts'), 'utf8');
+	const body = source.match(/export const DRAWER_TABS = \[([^\]]*)\]/)?.[1];
+	if (!body) throw new Error('DRAWER_TABS not found in src/lib/data/api.ts');
+	return [...body.matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
+})();
 
 const PORT = Number(process.env.UI_PORT ?? 5199);
 const BASE = `http://localhost:${PORT}`;
@@ -439,7 +453,7 @@ async function suitePending(browser) {
 
 	// Every drawer tab, since each is a separate set of panels and most of them
 	// had no pending handling at all before this pass.
-	for (const tab of ['Overview', 'Signals', 'Sentiment', 'Earnings', 'News']) {
+	for (const tab of ['Overview', 'News', 'Earnings', 'Signals', 'Sentiment']) {
 		const button = page.getByRole('tab', { name: new RegExp(`^${tab}`, 'i') }).first();
 		if (!(await button.count())) {
 			check(`drawer tab ${tab}: present`, false, 'tab not found');
@@ -713,7 +727,7 @@ async function suitePhone(browser) {
 	await open(page, '/terminal/AAPL');
 	await sleep(4000);
 
-	for (const tab of ['overview', 'signals', 'sentiment', 'ownership', 'earnings', 'chain', 'news']) {
+	for (const tab of DRAWER_TABS) {
 		const button = page.locator(`#drawer-tab-${tab}`);
 		if ((await button.count()) === 0) {
 			check(`phone: ${tab} tab exists`, false, {});
@@ -1118,17 +1132,40 @@ async function suiteA11y(browser) {
 	const tabs = await page.locator('[role="tab"]').count();
 	check('tablist uses a roving tabindex', tabbable === 1 && tabs > 1, { tabbable, tabs });
 
-	/* Arrow keys move the selection. */
-	const first = page.locator('[role="tab"]').first();
-	await first.focus();
-	const startLabel = await first.innerText();
-	await page.keyboard.press('ArrowRight');
-	await sleep(400);
-	const focused = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
-	check('ArrowRight moves between tabs', focused !== '' && focused !== startLabel.trim(), {
-		from: startLabel.trim(),
-		to: focused
-	});
+	/* The bar draws the wire's list, in its order. */
+	const drawn = await page
+		.locator('[role="tablist"][aria-label="Drawer panels"] [role="tab"]')
+		.evaluateAll((tabs) => tabs.map((t) => t.id.replace('drawer-tab-', '')));
+	check('drawer tabs are DRAWER_TABS, in order', drawn.join() === DRAWER_TABS.join(), { drawn });
+
+	/*
+	 * The keys follow that order: right steps forward, left from the first wraps
+	 * to the last, End and Home jump. Each press moves focus *and* selection,
+	 * so both are read.
+	 */
+	const current = () =>
+		page.evaluate(() => ({
+			focused: document.activeElement?.id ?? '',
+			selected: document.querySelector('[role="tab"][aria-selected="true"]')?.id ?? ''
+		}));
+	const id = (tab) => `drawer-tab-${tab}`;
+	const last = DRAWER_TABS[DRAWER_TABS.length - 1];
+
+	await page.locator(`#${id(DRAWER_TABS[0])}`).click();
+	await page.locator(`#${id(DRAWER_TABS[0])}`).focus();
+	for (const [key, want] of [
+		['ArrowRight', DRAWER_TABS[1]],
+		['ArrowLeft', DRAWER_TABS[0]],
+		['ArrowLeft', last],
+		['ArrowRight', DRAWER_TABS[0]],
+		['End', last],
+		['Home', DRAWER_TABS[0]]
+	]) {
+		await page.keyboard.press(key);
+		await sleep(300);
+		const at = await current();
+		check(`${key} lands on ${want}`, at.focused === id(want) && at.selected === id(want), at);
+	}
 
 	const selected = await page.locator('[role="tab"][aria-selected="true"]').count();
 	check('exactly one tab is selected', selected === 1, { selected });
