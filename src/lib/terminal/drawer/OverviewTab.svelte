@@ -7,19 +7,16 @@
 		valuation as valuationOf,
 		type Stat
 	} from '$lib/domain/quote';
-	import type { Sentiment } from '$lib/domain/sentiment';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
-	import AnalystRatings from './AnalystRatings.svelte';
 	import StatGrid from './StatGrid.svelte';
 
 	interface Props {
 		symbol: string;
 		view: SymbolView | undefined;
 		record: CompanyRecord;
-		s: Sentiment;
 	}
 
-	let { view, record, s }: Props = $props();
+	let { view, record }: Props = $props();
 
 	/*
 	 * All three blocks moved into `domain/quote.ts`.
@@ -54,8 +51,9 @@
 	]);
 
 	/*
-	 * Every figure on this tab is drawn from the company record — the four grids
-	 * and the ratings panel alike — so one flag covers the tab.
+	 * Every figure on this tab is drawn from the company record, so one flag
+	 * covers the tab. (The analyst ratings that used to sit between these grids
+	 * are the Coverage group on Signals now, beside the check they back.)
 	 *
 	 * `settled` is the right test rather than "is `company` undefined": it is set
 	 * once the request comes back *whatever it returned*, which is exactly the
@@ -73,10 +71,6 @@
 	</div>
 
 	<div class="col">
-		<AnalystRatings {s} {pending} />
-	</div>
-
-	<div class="col">
 		<StatGrid title="Performance" stats={performance} columns={1} {pending} />
 		<StatGrid title="Range" stats={range} columns={1} {pending} />
 		<StatGrid title="Valuation" stats={valuation} columns={1} {pending} />
@@ -89,7 +83,9 @@
 		min-height: 0;
 		overflow: auto;
 		display: grid;
-		grid-template-columns: 1.15fr 1fr 0.85fr;
+		/* Key statistics is a two-up grid and the right-hand blocks are one
+		   column each, so the left takes the larger share. */
+		grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 	}
 
 	.col {
