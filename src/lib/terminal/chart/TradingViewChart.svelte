@@ -109,10 +109,16 @@
 <style>
 	.chart {
 		flex: none;
-		/* The design's chart block. With only the volume pane below price the
-		   price pane has room; raise it here if that stops being true. */
-		height: 326px;
+		/* The design's chart block, the same height as `PriceChart`'s at every
+		   width so switching between the two moves nothing else on the page. */
+		height: 220px;
 		padding: 6px 14px 0;
+	}
+
+	@media (max-width: 767px) {
+		.chart {
+			height: 240px;
+		}
 	}
 
 	.tradingview-widget-container {
