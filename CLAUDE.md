@@ -219,6 +219,22 @@ than the process that fetched it would serve a price the server considers
 expired. Pick a TTL from how fast the figure actually moves — fundamentals sit at
 six hours because a P/E is the same figure a minute later, which leaves the
 request budget to the snapshot, which actually moves.
+A price the feed itself labels closed is held five minutes, because overnight
+it cannot move. And a composition that came back missing a read that *failed*
+is held for minutes, not hours (`cached` takes a `ttl` function), so one bad
+minute upstream does not turn into an hour of `partial` records.
+
+Below both sits **one gate per upstream host** (`lib/server/gate.ts`). Every
+request goes through it. Production reaches every upstream from one address,
+and Nasdaq's CDN refuses an address that bursts and keeps refusing one that
+keeps asking. So the gate caps requests in flight (six for `api.nasdaq.com`),
+and after a Nasdaq `403` or `429` it sends nothing for a cool-down: 30s,
+doubling to five minutes while the refusals continue. Callers fail at once
+with the refusal's status and its words, and those words say whether the
+refusal was Akamai's "Access Denied" page or Nasdaq's own JSON
+(`lib/server/refusal.ts`). **A failed read is never cached as an absent one.**
+`null` from a composition means "nobody has this", so a composition whose
+reads all failed throws instead of returning it.
 
 ## Accounts
 

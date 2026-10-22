@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearCache } from './cache';
 import { resetGates, upstream, UpstreamError } from './http';
 import { describeBody } from './refusal';
+import * as nasdaq from './sources/nasdaq';
 
 /*
  * `upstream` against a fake `fetch`. The block cannot be reproduced from a
@@ -227,5 +229,35 @@ describe('upstream: a 200 that is not JSON', () => {
 		expect(err.message).toBe(
 			'nasdaq/chart sent a non-JSON body: CDN block page (Access Denied, reference #18.eb18d017.1792651428.527cbd4c)'
 		);
+	});
+});
+
+describe('nasdaq: a refusal is not cached as absence', () => {
+	it('does not hold a refused class probe as "no such listing"', async () => {
+		clearCache();
+
+		let blocked = true;
+		vi.useFakeTimers({ toFake: ['Date'] });
+		fakeFetch(() =>
+			blocked
+				? { status: 403, body: BLOCK_PAGE, type: 'text/html' }
+				: { status: 200, body: '{"data":{"symbol":"JPM"}}' }
+		);
+
+		const err = await rejection(nasdaq.assetClass('JPM'));
+		expect(err.status).toBe(403);
+
+		blocked = false;
+		vi.advanceTimersByTime(30_000);
+		await expect(nasdaq.assetClass('JPM')).resolves.toBe('stocks');
+	});
+
+	it('throws when every read behind analyst targets failed, rather than "no coverage"', async () => {
+		clearCache();
+		fakeFetch(() => ({ status: 403, body: BLOCK_PAGE, type: 'text/html' }));
+
+		const err = await rejection(nasdaq.targets('JPM'));
+		expect(err.status).toBe(403);
+		expect(err.message).toContain('CDN block page');
 	});
 });
