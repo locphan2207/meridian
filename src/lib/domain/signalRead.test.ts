@@ -155,7 +155,7 @@ describe('readFor', () => {
 				at: NOW
 			}),
 			crowd,
-			extended: { session: 'post', last: 141, change: 1, changePct: 0.7, at: NOW } as SymbolView['extended']
+			extended: { symbol: 'NVDA', session: 'post', last: 141, change: 1, changePct: 0.7, at: NOW } as unknown as SymbolView['extended']
 		};
 		expect(readFor(page, FULL).checks).toEqual(readFor(server, FULL).checks);
 	});
