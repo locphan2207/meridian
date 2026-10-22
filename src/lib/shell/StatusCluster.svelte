@@ -93,6 +93,38 @@
 	);
 
 	/**
+	 * The same disclosure in one word, for below 1024.
+	 *
+	 * The owner wants the wordmark in the top bar at every width, and at 360
+	 * there is no room for it beside "DELAYED PX". The `PX` is what goes: on a
+	 * terminal whose every figure is a price, the word that says how current
+	 * they are is the disclosure, and the noun beside it is not. Each state
+	 * keeps a word rather than a dot, because the chip is the one place the
+	 * product says how far to trust its numbers, and a colour alone says
+	 * nothing to the reader who has not learned the code:
+	 *
+	 * - `DELAYED` — polled every 20s and delayed at source, as before.
+	 * - `LIVE` — prints are pushed.
+	 * - `NO FEED` — the feed is not answering; what is on screen is the last
+	 *   that arrived, which is what `FEED ERROR` meant to a reader.
+	 * - `WAITING` — nothing has answered yet, so nothing on screen is current.
+	 *
+	 * Seven letters is the ceiling, and `check:ui` measures every one of these
+	 * in the top bar at 360 rather than the one a run happens to see. The full
+	 * label stays in the accessible name, so a screen reader hears the same
+	 * words at every width.
+	 */
+	const brief = $derived(
+		live.status === 'streaming'
+			? 'LIVE'
+			: live.status === 'error'
+				? 'NO FEED'
+				: live.status === 'polling'
+					? 'DELAYED'
+					: 'WAITING'
+	);
+
+	/**
 	 * Seconds until the price feed's next refresh.
 	 *
 	 * Recomputed from a deadline on every tick rather than decremented, because
@@ -139,7 +171,9 @@
 
 	<!-- Provenance, not a simulation warning. See the note above on why the
 	     chip changed rather than disappearing. -->
-	<span class="simulated" data-feed={live.status} title={detail}>{label}</span>
+	<span class="simulated" data-feed={live.status} title={detail}
+		><span class="full">{label}</span><span class="brief" aria-hidden="true">{brief}</span></span
+	>
 
 	<!-- Chrome, so it takes the accent. --up/--down are reserved for price
 	     direction and a refresh timer is not one. -->
@@ -272,8 +306,46 @@
 		}
 	}
 
+	.brief {
+		display: none;
+	}
+
+	/*
+	 * Below 1024 the chip says it in one word (see `brief`), so the wordmark
+	 * fits beside it. The full label is still in the chip, hidden the way a
+	 * screen reader can still reach, and the short word is `aria-hidden` so it
+	 * is not read twice.
+	 */
+	@media (max-width: 1023px) {
+		.cluster {
+			gap: 8px;
+		}
+
+		.simulated {
+			position: relative;
+			padding: 1px 5px;
+		}
+
+		.full {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		.brief {
+			display: inline;
+		}
+	}
+
 	@media (max-width: 767px) {
 		.icon-btn {
+			display: none;
+		}
+
+		.countdown {
 			display: none;
 		}
 
