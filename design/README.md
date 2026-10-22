@@ -507,10 +507,12 @@ The layout changes, not just the spacing:
   same 2px lift (see Type), so every type-driven fix the phone needed applies
   here too, and only the single column, the bottom bar and the phone's dropped
   cells stay below 768. The top bar keeps its four views with the map as "Map",
-  search as its magnifier, and the lockup as the mark alone: with the wordmark
-  and the lifted labels the bar cut the account in half at 768, and before
-  the lift it had already run 62px past the right edge with "Market map" in
-  full, unseen, because the frame clips rather than scrolls. The quote header
+  search as its magnifier, and the full lockup, mark and wordmark: the status
+  chip says its state in one word (`DELAYED`, `LIVE`, `NO FEED`, `WAITING`,
+  with the full label in its accessible name) and the bar's gap is 8px, which
+  leaves 14px spare at 768 with the chip at its widest. Before the lift the bar
+  had run 62px past the right edge with "Market map" in full, unseen, because
+  the frame clips rather than scrolls. The quote header
   is two rows — the identity and Alert, then the strip of eight across the full
   width — with the company name truncating rather than taking three lines. The
   screener keeps eight of its twelve columns (it drops Sector from 1099 down,
@@ -521,10 +523,13 @@ The layout changes, not just the spacing:
   ladder lifted 2px as it is up to 1023 (see Type), so nothing reads under
   11px, with the drawer's panels 2px over that. Order: quote →
   read → range → chart → signals → news. Search becomes a full-width sheet from
-  the top rather than a centred palette. The top bar's lockup is the mark alone:
-  with the lifted type the wordmark's 103px was what pushed the status chip,
-  the countdown and the account off a 360px screen, and the chip is the
-  provenance disclosure.
+  the top rather than a centred palette. The top bar keeps the full lockup,
+  because the site has to be named somewhere on a phone: the room for the
+  wordmark's 95px at its 14px floor comes from the chip's one-word label, the
+  8px gap and the refresh countdown, which is not drawn below 768 (the chip's
+  title still says quotes refresh every 20s). That leaves 8px spare at 360
+  with the chip at its widest. 320 is not supported, and there the avatar is
+  cut by 18px.
 
   **The read is a compact card.** At 206px it was a quarter of an iPhone 14
   and left three rows of the drawer above the bottom bar; it is 109 now, and
@@ -661,6 +666,20 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-10-22 — The wordmark is back.** The owner overruled the mark-only top
+  bar that Phone type and Tablet type had shipped below 1024: on a phone the
+  site was named nowhere on screen. The wordmark is drawn at every width at
+  14px. Below 1024 the status chip says its state in one word (`DELAYED`,
+  `LIVE`, `NO FEED`, `WAITING`; the full label stays in its accessible name),
+  the bar's gap went from 12px to 8px, the status cluster's from 10px to 8px,
+  and the chip lost a pixel of padding a side. Below 768 the refresh countdown is no longer drawn, because that was
+  still 17px short at 360. With the chip at its widest word the bar now has 8px
+  spare at 360 and 14px at 768, where it had run 59px and 23px past the edge
+  with the wordmark forced back in. `check:ui` checks the wordmark and the
+  right edge at 360, 390 and 820, with every chip word forced in turn. 1024
+  and up: unchanged to the pixel by element box and screenshot at 1024, 1440
+  and 1660, compared against the previous build on replayed answers.
 
 - **2026-10-22 — Reading first.** The owner's call for small screens: the
   drawer's content is what a phone is read for, so the room and the type go
