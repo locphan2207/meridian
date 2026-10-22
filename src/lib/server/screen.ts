@@ -74,6 +74,8 @@ const CONCURRENCY = 5;
 
 /** Held an hour: none of these columns is a ticking quantity. */
 const TTL_MS = 60 * 60_000;
+/** A row with a read that failed, asked again after this. */
+const PARTIAL_TTL_MS = 2 * 60_000;
 
 export async function screenRows(symbols: string[]): Promise<ScreenRow[]> {
 	if (!symbols.length) return [];
@@ -103,7 +105,13 @@ export async function screenRows(symbols: string[]): Promise<ScreenRow[]> {
 async function screenRow(symbol: string, bench: nasdaq.Bar[]): Promise<ScreenRow | null> {
 	const sym = symbol.toUpperCase();
 
-	return cached(`screen:row:${sym}`, { ttl: TTL_MS, staleWhileRevalidate: TTL_MS }, async () => {
+	// Whether any read behind this row failed, so the row is held for minutes
+	// rather than the hour — its columns would otherwise read as absent until
+	// then. Set by the loader before the cache reads it.
+	let failed = false;
+
+	const ttl = () => (failed ? PARTIAL_TTL_MS : TTL_MS);
+	return cached(`screen:row:${sym}`, { ttl, staleWhileRevalidate: TTL_MS }, async () => {
 		const settled = await Promise.allSettled([
 			nasdaq.valuation(sym),
 			nasdaq.summary(sym),
@@ -111,6 +119,14 @@ async function screenRow(symbol: string, bench: nasdaq.Bar[]): Promise<ScreenRow
 			nasdaq.bars(sym, HISTORY_DAYS),
 			cboe.quote(sym)
 		]);
+
+		// Nasdaq refused every read: an outage, not a name with no columns. Thrown,
+		// so it is not cached as one; `screenRows` drops the row as it would have.
+		const fromNasdaq = settled.slice(0, 4);
+		if (fromNasdaq.every((r) => r.status === 'rejected')) {
+			throw (fromNasdaq[0] as PromiseRejectedResult).reason;
+		}
+		failed = settled.some((r) => r.status === 'rejected');
 
 		const ok = <T>(r: PromiseSettledResult<T>): T | undefined =>
 			r.status === 'fulfilled' ? (r.value ?? undefined) : undefined;

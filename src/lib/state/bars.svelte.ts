@@ -1,5 +1,6 @@
 import type { ApiBar, BarRange } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
+import type { Failure } from '$lib/domain/failure';
 import { Resource } from './resource.svelte';
 
 /**
@@ -73,8 +74,12 @@ class BarsState {
 		return historical.pending(key(symbol, DAILY_RANGE));
 	}
 
-	get error(): string | null {
-		return historical.error ?? intraday.error;
+	/**
+	 * Why the last request for this range failed, if it did. Per key, so one
+	 * symbol's outage is not drawn on the next symbol's chart.
+	 */
+	failure(symbol: string, range: BarRange): Failure | undefined {
+		return resourceFor(range).failure(key(symbol, range));
 	}
 
 	/**
@@ -86,6 +91,17 @@ class BarsState {
 		if (!symbol) return;
 		resourceFor(range).load(key(symbol, range));
 		historical.load(key(symbol, DAILY_RANGE));
+	}
+
+	/**
+	 * The chart's "Try again": the range asked for again past its TTL, and the
+	 * daily window too if that failed as well. A daily window that answered is
+	 * left alone — a year of settled bars is not refetched to retry a 1D.
+	 */
+	retry(symbol: string, range: BarRange): void {
+		if (!symbol) return;
+		resourceFor(range).load(key(symbol, range), true);
+		if (historical.failure(key(symbol, DAILY_RANGE))) historical.load(key(symbol, DAILY_RANGE), true);
 	}
 }
 

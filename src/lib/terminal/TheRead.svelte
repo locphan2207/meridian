@@ -29,7 +29,13 @@
 				keeps the band's height so the sentence doesn't jump when it lands.
 			-->
 			<p class="sentence loading">
-				<Skeleton width="62%" height="21px" />
+				<span class="one-line"><Skeleton width="62%" height="21px" /></span>
+				<!-- The phone's sentence is held to two lines (see below), so its
+				     placeholder is two. -->
+				<span class="two-line">
+					<Skeleton width="88%" height="14px" />
+					<Skeleton width="54%" height="14px" />
+				</span>
 			</p>
 		{:else}
 			<p class="sentence">{read.sentence}</p>
@@ -90,17 +96,62 @@
 		}
 	}
 
-	/* Below 768 The read becomes a stacked card: sentence, then the meter
-	   full width beneath it. */
+	.one-line {
+		display: contents;
+	}
+
+	.two-line {
+		display: none;
+	}
+
+	/*
+	 * Below 768 The read becomes a compact stacked card: the eyebrow, the
+	 * sentence in two lines, then the meter's bars full width beneath it.
+	 *
+	 * On a phone the band is not what the screen is for. The drawer is — the
+	 * figures, the headlines, the evidence — and at 206px The read took a
+	 * quarter of an iPhone and left three rows of Overview above the bottom bar.
+	 * So the sentence stays, in the display face, because it is the product
+	 * speaking, but at body size, which is two lines at 360 for the sentences
+	 * the checks produce; the meter keeps every bar over its name and drops the
+	 * lines that restate it (see `ConvictionMeter`). The block is ~110px at 390, from 206.
+	 *
+	 * The sentence holds two lines' height even when it needs one, and the
+	 * loading placeholder is two lines, so the chart does not move when the
+	 * read lands or when a shorter one replaces it.
+	 */
 	@media (max-width: 767px) {
 		.read {
+			position: relative;
 			flex-direction: column;
 			align-items: stretch;
-			gap: 12px;
+			gap: 7px;
+			padding: 9px 14px 10px;
+		}
+
+		.copy {
+			gap: 4px;
 		}
 
 		.sentence {
-			font-size: calc(19px * var(--type-scale) + var(--type-lift));
+			font-size: calc(15px * var(--type-scale) + var(--type-lift));
+			min-height: 2lh;
+		}
+
+		.sentence.loading {
+			flex-direction: column;
+			align-items: flex-start;
+			justify-content: center;
+			gap: 7px;
+			min-height: 2lh;
+		}
+
+		.one-line {
+			display: none;
+		}
+
+		.two-line {
+			display: contents;
 		}
 	}
 </style>
