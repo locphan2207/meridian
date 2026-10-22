@@ -334,14 +334,17 @@
 	}
 
 	/*
-	 * A phone: each control keeps its words on one line.
+	 * Wherever the type is lifted, each control keeps its words on one line.
 	 *
 	 * On the lifted type a 360px card no longer holds "Keep me signed in" and
 	 * "Forgot password?" side by side, and each broke inside itself; the link
 	 * takes its own line instead. The two disabled providers stack, because
 	 * "Continue with Google" in half the card was two lines in a 42px button.
+	 * From 768 to 1023 the form is half of a two-column card, about 280px
+	 * wide at 768, and the same button broke the same way; so the rule is
+	 * below 1024, where the lift is, rather than below 768.
 	 */
-	@media (max-width: 767px) {
+	@media (max-width: 1023px) {
 		.row {
 			flex-wrap: wrap;
 			row-gap: 8px;
