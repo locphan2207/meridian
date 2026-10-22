@@ -206,7 +206,9 @@
 				bars={shown}
 				prevClose={terminal.range === '1D' ? closeBefore(bars.daily(symbol), shown) : undefined}
 				settled={bars.settled(symbol, terminal.range)}
-				error={bars.error}
+				pending={bars.pending(symbol, terminal.range)}
+				error={bars.failure(symbol, terminal.range)?.message}
+				onretry={() => bars.retry(symbol, terminal.range)}
 			/>
 		{/if}
 		<Drawer
