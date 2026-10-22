@@ -582,7 +582,7 @@
 	.sentence {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: calc(20px * var(--type-scale));
+		font-size: calc(20px * var(--type-scale) + var(--type-lift));
 		line-height: 1.18;
 		letter-spacing: -0.012em;
 		text-wrap: pretty;
@@ -1078,6 +1078,20 @@
 	   what their headings say — so below 768 it scrolls sideways as one piece
 	   rather than collapsing into unlabelled rows. */
 	@media (max-width: 767px) {
+		/* The label takes the line it needs, and the order note and the toggle
+		 * the next one. Squeezed onto one line with the lifted type, the label
+		 * broke over three lines at 360 and "Oldest to newest" stood as a
+		 * column of single words beside it. */
+		.controls {
+			flex-wrap: wrap;
+			row-gap: 6px;
+		}
+
+		.controls .label,
+		.controls .sub {
+			white-space: nowrap;
+		}
+
 		.table {
 			overflow-x: auto;
 		}

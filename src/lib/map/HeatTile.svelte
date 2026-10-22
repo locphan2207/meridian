@@ -47,8 +47,11 @@
 	`aria-label` stays, and is what a screen reader hears; the card is drawn for
 	the eye only.
 -->
+<!-- `data-small-type`: the labels are sized from the tile's area, not from
+     the type ladder, so the phone's 11px floor does not apply to them. -->
 <button
 	class="tile"
+	data-small-type
 	style:left="{rect.x - origin.x}px"
 	style:top="{rect.y - origin.y}px"
 	style:width="{rect.w}px"

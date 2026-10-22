@@ -47,7 +47,7 @@
 	.headline {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: calc(21px * var(--type-scale));
+		font-size: calc(21px * var(--type-scale) + var(--type-lift));
 		letter-spacing: -0.012em;
 	}
 

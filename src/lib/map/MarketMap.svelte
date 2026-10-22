@@ -107,6 +107,7 @@
 		{#if box.header}
 			<div
 				class="sector-head"
+				data-small-type
 				style:left="{box.header.x - box.rect.x}px"
 				style:top="{box.header.y - box.rect.y}px"
 				style:width="{box.header.w}px"
@@ -130,6 +131,7 @@
 				{#if group.header}
 					<div
 						class="industry-head"
+						data-small-type
 						style:left="{group.header.x - group.rect.x}px"
 						style:top="{group.header.y - group.rect.y}px"
 						style:width="{group.header.w}px"
@@ -213,8 +215,22 @@
 		text-transform: uppercase;
 	}
 
+	/*
+	 * The block headers keep their drawn size on a phone: they are written on
+	 * the scale and not on the lift, unlike every other size in the product.
+	 *
+	 * Their box is the treemap's, not the text's. The strip is a fixed height
+	 * (`SECTOR_HEADER` and `INDUSTRY_HEADER` in `domain/heat.ts`) and the width
+	 * is the sector's share of the index, so a lifted label has exactly the
+	 * room it had before. At +2px "Communication Services", "Financials",
+	 * "Consumer Discretionary" and "Materials" all ended in an ellipsis at
+	 * 390, and a sector name cut short names no sector — the header's one job.
+	 * At their own size only the narrowest block truncates, as it did before.
+	 * Like the tile labels they are geometry, and `data-small-type` in the
+	 * markup exempts them from the phone's 11px floor in `check:ui`.
+	 */
 	.sector-head {
-		font-size: var(--text-label);
+		font-size: calc(10px * var(--type-scale));
 		letter-spacing: 0.1em;
 		color: var(--ink-secondary);
 	}

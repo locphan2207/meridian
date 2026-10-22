@@ -280,9 +280,10 @@ Two rules that hold everywhere: all numerals carry `tabular-nums`, so columns of
 figures don't shift as they tick; and negative numbers use a true minus `−`
 (U+2212), not a hyphen.
 
-**The sizes are one ladder times one factor.** Every `--text-*` step is its
-drawn pixel size multiplied by `--type-scale`, which is `1` at every width up to
-1599 and `1.1` from 1600. On a big screen the rails and the dense grids are
+**The sizes are one ladder, one factor and one lift.** Every `--text-*` step is
+its drawn pixel size multiplied by `--type-scale`, plus `--type-lift`. The scale
+is `1` at every width up to 1599 and `1.1` from 1600; the lift is `0px` from 768
+up and `2px` below it. On a big screen the rails and the dense grids are
 fixed widths, so before this the extra room went to the chart and to empty space
 beside the screener while 11.5px rows read small from arm's length; now the
 words take a tenth of it. The step is the layout breakpoint: the type grows
@@ -297,6 +298,31 @@ is every width below 1600. A tenth is the most the fixed-width rails and grids
 absorb with no cell clipping and no row scrolling sideways, measured at the
 1600 edge, at 1728 and at 1920. Widths below 1600 are unchanged to the pixel —
 the type and everything else.
+
+**On a phone the ladder is lifted, not scaled.** Measured across every view and
+drawer tab at 390×844, 57% of the characters rendered under 11px and 69% under
+12px, with the median at 10.5px — against 11pt for Apple's smallest text style,
+11sp for Material's and 17pt for iOS body. A factor was the wrong tool: at ×1.2
+the display type grew with everything else and the screener's headline and the
+terminal's company name took second lines while the micro caps were still under
+12. Adding a fixed 2px to every step raises the small text by a fifth (9.5 →
+11.5) and the price by a sixteenth (32 → 34), and leaves the gap between any two
+neighbouring steps exactly as drawn. +1 left a third of the text under 11px; +3
+doubled the screener's truncated names for little more. At +2 the median is
+12.5px and under 4% of the text is below 11 — the map's tile and block labels,
+which are geometry. The bottom step is 11, body is 17, and `--text-control` is
+16, which is where iOS Safari stops zooming the page into a focused input; no
+input on a phone is under 16. One-off sizes off the ladder add the lift at their
+call site, as they multiply by the scale. 768 and up are unchanged to the pixel.
+
+That floor is checked: `check:ui`'s phone suite fails on any visible HTML text
+under 11px at 390. SVG is drawn to its own geometry and is not counted, and an
+element marked `data-small-type` in the markup is exempt, the way
+`data-sideways` exempts a deliberate scroller. The map's tiles and its sector
+and industry headers carry it — the header strips are fixed heights in
+`domain/heat.ts` and their widths are index weight, so a lifted sector name has
+the same box and is cut ("Communication Servic…"), and a cut sector name names
+nothing. Anything else that carries it says why beside it.
 
 Only four widths grow with it, each because a whole word would otherwise have
 been cut or wrapped: the screener's name column (150 → 180px, out of the empty
@@ -448,9 +474,13 @@ The layout changes, not just the spacing:
   the map as "Map", and search as its magnifier. With all of it the bar ran 62px
   past the right edge at 768, cutting off the status cluster where nobody could
   see it go, because the frame clips rather than scrolls.
-- **<768** — single column, bottom bar, 44px minimum targets. Order: quote →
+- **<768** — single column, bottom bar, 44px minimum targets, and the type
+  ladder lifted 2px (see Type), so nothing reads under 11px. Order: quote →
   read → range → chart → signals → news. Search becomes a full-width sheet from
-  the top rather than a centred palette.
+  the top rather than a centred palette. The top bar's lockup is the mark alone:
+  with the lifted type the wordmark's 103px was what pushed the status chip,
+  the countdown and the account off a 360px screen, and the chip is the
+  provenance disclosure.
 
   **The bottom bar is the app's top-level navigation and has to look like it.**
   It was five 12.5px labels on a transparent surface under a hairline — the same
@@ -568,6 +598,18 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-10-22 — Phone type.** A `--type-lift` of 2px on every step below 768,
+  added rather than multiplied, so the small text gains a fifth and the display
+  type a sixteenth. At 390 the median went from 10.5px to 12.5px and the share
+  under 11px from 57% to under 4%. What it displaced: the release calendar's
+  names take a second line (the Fed row had been an ellipsis), the top bar
+  shows the mark without the wordmark, the option grid's sideways floor grew
+  from 900 to 1100px, the quote header's company name truncates rather than
+  wraps, and the sign-in controls stack. The map's tile and block labels keep
+  their size as geometry. `check:ui` now fails on HTML text under 11px at 390,
+  with `data-small-type` as the marked exemption. 768 and up: unchanged to the
+  pixel, compared against the previous build at 768, 1024, 1440 and 1660.
 
 - **2026-10-21 — The market rail.** The right rail stopped repeating the
   Signals and News tabs and became the market around the open name: four index
