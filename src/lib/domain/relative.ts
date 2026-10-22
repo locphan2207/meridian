@@ -8,7 +8,7 @@ import { dayValue } from './macro';
  *
  * Nothing else on the terminal answers "is this name moving, or is the market
  * moving it?" — the quote header says how far it went, and the read says what
- * seven checks make of it, but neither says against what. The rail does, with
+ * eleven checks make of it, but neither says against what. The rail does, with
  * three day moves read from one feed: the name's, its sector's and the
  * market's. The sentence under the bars is built here so it can be tested.
  *

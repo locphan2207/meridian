@@ -3,7 +3,7 @@
 An equities terminal: a persistent watchlist rail plus four workspace views
 (Terminal, Market map, Macro, Screener) and a signed-out account screen. Its signature
 is **The read** — the product states an opinion in a full sentence, derived from
-seven per-symbol checks, instead of only showing numbers.
+eleven per-symbol checks, instead of only showing numbers.
 
 **Nothing on screen is simulated, and there is no API key to get.** Every figure
 comes from a public source that charges nothing and asks for no account:
@@ -46,7 +46,7 @@ npm run check:api   # put every route and upstream on the wire
 npm run build       # node server + client bundle
 ```
 
-`test` covers the pure layer — the seven checks, The read, the statistics, the
+`test` covers the pure layer — the eleven checks, The read, the statistics, the
 screener query, the formatters and the account rules — plus the whole account
 flow against in-memory drivers. It needs no network and runs in about a
 second. `check:api` is the complement: it spends ~200 real upstream requests to
@@ -81,7 +81,7 @@ widget can stand in for the price chart behind a flag).
 | `src/lib/server/accounts/` | The one part that is not a cached read of something public: sign-up, sign-in, sessions, preferences and the personal watchlist, over Identity Platform and Firestore. |
 | `src/lib/data/` | The wire contract (`api.ts`), the client-side view shape (`view.ts`), the provider seam, and the provider that reads our own API. |
 | `src/lib/state/` | Shared runes state, one module per concern. |
-| `src/lib/domain/` | Pure TypeScript — the seven checks, The read, option reshaping, indicators, statistics, search, formatting. Unit-testable on its own. |
+| `src/lib/domain/` | Pure TypeScript — the eleven checks, The read, option reshaping, indicators, statistics, search, formatting. Unit-testable on its own. |
 | `src/lib/shell/`, `terminal/`, `map/`, `screener/`, `ui/` | Components. |
 
 `CLAUDE.md` carries the architecture in full — the dependency direction both
@@ -110,8 +110,8 @@ screen from a real P/E.
 The migration removed more than a data source. Things that were wrong and are now
 right, in rough order of how much they mattered:
 
-- **The seven checks read real prices.** Three of them — trend, RSI and MACD —
-  were computed from a *seeded random walk*, and The read turned those verdicts
+- **The checks read real prices.** Three of the original seven — trend, RSI and
+  MACD — were computed from a *seeded random walk*, and The read turned those verdicts
   into a confident English sentence. The terminal was stating opinions derived
   from a pseudo-random number generator.
 - **A check can now say "no data".** Every input is optional, so `ABSENT` is a
@@ -160,6 +160,12 @@ delayed. The `sim` pill that marked a whole block is gone rather than unused: a
 mark that can never be set still makes a claim by existing.
 
 ## Known gaps, all deliberate
+
+- **The short-interest check has no reading for most NYSE listings.** Nasdaq's
+  short-interest table answered for every Nasdaq-listed name it was checked
+  against in October 2026 and for none of the NYSE ones (JPM, KO, XOM, GME…),
+  and no other keyless source publishes the fortnightly report. The check is
+  `ABSENT` there — no report, not no short — and the sentence's basis says so.
 
 - **One third-party script, and only where it is set.** With `CF_BEACON_TOKEN`
   on the server, the page shell loads Cloudflare Web Analytics' beacon: no

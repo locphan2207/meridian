@@ -392,7 +392,7 @@ console.log(`\n\x1b[1mCapturing ${SYMBOL} → ${OUT}\x1b[0m\n`);
 /* Desk width — what the product was drawn at, and where it still reads best. */
 for (const [name, path, shows, prepare] of [
 	['01-terminal-overview', `/terminal/${SYMBOL}`, 'Terminal, Overview tab'],
-	['02-terminal-signals', `/terminal/${SYMBOL}`, 'Terminal, Signals tab — the seven checks and their evidence', tab('signals')],
+	['02-terminal-signals', `/terminal/${SYMBOL}`, 'Terminal, Signals tab — the eleven checks and their evidence', tab('signals')],
 	['04-option-chain', `/terminal/${SYMBOL}`, 'Terminal, Option chain tab', tab('chain')],
 	['05-terminal-news', `/terminal/${SYMBOL}`, 'Terminal, News tab', tab('news')],
 	['06-market-map', '/map', 'Market map — sectors by weight, tiles by cap'],
