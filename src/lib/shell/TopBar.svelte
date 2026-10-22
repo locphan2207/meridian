@@ -245,6 +245,28 @@
 			display: none;
 		}
 
+		/* `flex: none`, or the bar's shortfall comes out of the target: it was
+		 * being squeezed to 16px wide whenever the cluster ran long. */
+		.search {
+			flex: none;
+		}
+
+		/*
+		 * The lockup is the mark alone on a phone.
+		 *
+		 * Toggle, lockup, magnifier, status chip, countdown and avatar are 337px
+		 * of fixed boxes with the phone's lifted type, and the wordmark is 103 of
+		 * them — so at 360 the bar ran 73px past its right edge and took the
+		 * countdown and the account with it, unseen, because the frame clips
+		 * rather than scrolls (at 360 it already clipped the avatar before the
+		 * lift). Something had to go, and the chip and the countdown are the
+		 * provenance disclosure. The mark is the brand's own minimum lockup, and
+		 * the same 17px it is at every width.
+		 */
+		.topbar :global(.wordmark) {
+			display: none;
+		}
+
 		/* The same 36px target as the magnifier beside it. */
 		.rail-toggle {
 			width: 36px;

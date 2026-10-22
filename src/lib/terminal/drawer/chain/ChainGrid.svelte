@@ -228,7 +228,13 @@
 	}
 
 	/* The chain is the one table that can't usefully shrink — below 768 it
-	   scrolls horizontally inside its own pane rather than crushing columns. */
+	   scrolls horizontally inside its own pane rather than crushing columns.
+
+	   The floor grows with the phone's type lift, 100px for each pixel of it:
+	   900 was drawn for 9px heads over 46px columns, and at 900 the lifted
+	   heads ran into each other ("GAMMADELTA") and five-digit open interest
+	   into the bid. 1100 keeps the column to the head's size where it was. It
+	   is a scroller already, so the cost is a little more scrolling. */
 	@media (max-width: 1279px) {
 		.grid-wrap {
 			overflow-x: auto;
@@ -236,11 +242,11 @@
 
 		.head,
 		.row {
-			min-width: 900px;
+			min-width: calc(900px + 100 * var(--type-lift));
 		}
 
 		.spot {
-			min-width: 900px;
+			min-width: calc(900px + 100 * var(--type-lift));
 		}
 	}
 </style>

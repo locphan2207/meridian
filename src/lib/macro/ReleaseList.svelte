@@ -373,6 +373,15 @@
 	 * the three a reader is not comparing right now. The legend drops its head
 	 * in the same breath, so no column on screen is unlabelled — the failure
 	 * this whole panel exists to avoid.
+	 *
+	 * And the name takes a second line when it needs one. With the phone's
+	 * lifted type the cell is ~160px at 390 and ~130 at 360, and "Fed Interest
+	 * Rate Decision" — the one row anyone comes to this calendar for — was an
+	 * ellipsis at both, with "FOMC Press Conference" and "Core Durable Goods
+	 * Orders" beside it. Nothing else can leave: Actual and Consensus are the
+	 * comparison and the time is when it lands. So the row is a record, not a
+	 * strip, and grows a line. Baseline alignment keeps the time and the
+	 * figures on the name's first line, and sits the dot on it too.
 	 */
 	@media (max-width: 767px) {
 		header,
@@ -386,6 +395,12 @@
 
 		.row {
 			gap: 8px;
+			align-items: baseline;
+		}
+
+		.name {
+			overflow: visible;
+			white-space: normal;
 		}
 
 		.time {

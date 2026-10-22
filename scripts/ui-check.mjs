@@ -666,6 +666,58 @@ async function sideways(page) {
 }
 
 /**
+ * Visible text in HTML that renders under the phone's floor.
+ *
+ * At 390 the type ladder carries a 2px lift (`--type-lift` in `tokens.css`),
+ * which puts its bottom step at 11px — Apple's and Material's smallest text
+ * style. Before it, 57% of the characters on a phone were smaller than that,
+ * and nothing failed: a size is a number in a stylesheet until something
+ * measures what it renders as. This measures it, per text node, so a one-off
+ * `font-size` written without the lift — or a new token that lands under the
+ * floor — fails here rather than on someone's phone.
+ *
+ * SVG text is skipped: the chart axes, the yield curve and the dial's ticks
+ * are drawn to their own geometry, as their own viewBox scales them.
+ *
+ * `data-small-type` is the exemption, marked in the markup for the reason
+ * `data-sideways` is (see `sideways()` above): a class list here would be a
+ * second, silent copy of a decision that belongs beside the rule making it.
+ * The map's tiles and its block headers carry it, because their labels are
+ * sized by the treemap rather than the ladder. Anything else that carries it
+ * has to say why in a comment where it is set.
+ */
+async function underFloor(page, floor = 11) {
+	return page.evaluate((floor) => {
+		const out = [];
+		const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			const text = node.textContent.trim();
+			const el = node.parentElement;
+			if (!text || !el || el.closest('svg, [data-small-type]')) continue;
+
+			const box = el.getBoundingClientRect();
+			// 1px is the visually-hidden pattern: read aloud, never seen.
+			if (box.width <= 1 || box.height <= 1) continue;
+
+			if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+
+			const size = parseFloat(getComputedStyle(el).fontSize);
+			if (size >= floor - 0.01) continue;
+
+			const cls = typeof el.className === 'string' ? el.className : '';
+			out.push({
+				el: `${el.tagName.toLowerCase()}.${cls.replace(/svelte-\w+/g, '').trim()}`,
+				size,
+				text: text.slice(0, 32)
+			});
+		}
+
+		return out;
+	}, floor);
+}
+
+/**
  * The six widths nobody has opened.
  *
  * 1920 and 1600 bound the big-screen type tier: from 1600 every `--text-*`
@@ -750,7 +802,23 @@ async function suitePhone(browser) {
 
 		const across = await sideways(page);
 		check(`phone: ${tab} does not scroll sideways`, across.length === 0, across.slice(0, 6));
+		const small = await underFloor(page);
+		check(`phone: ${tab} has no text under 11px`, small.length === 0, small.slice(0, 6));
 		await shot(page, `phone-${tab}`);
+	}
+
+	/* The two overlays a phone opens from the top bar. */
+	for (const [name, toggle, close] of [
+		['search', 'button[aria-label="Search"]', 'Escape'],
+		['watchlist', 'button[aria-label="Open watchlist"]', 'Escape']
+	]) {
+		await page.locator(toggle).click();
+		await sleep(800);
+		const small = await underFloor(page);
+		check(`phone: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
+		await shot(page, `phone-${name}`);
+		await page.keyboard.press(close);
+		await sleep(400);
 	}
 
 	await assertClean(log, 'phone: terminal');
@@ -767,7 +835,8 @@ async function suitePhone(browser) {
 		['map', '/map'],
 		['screener', '/screener'],
 		['macro', '/macro'],
-		['signin', '/signin']
+		['signin', '/signin'],
+		['signup', '/signup']
 	]) {
 		const view = await browser.newPage({
 			viewport: { width: 390, height: 844 },
@@ -781,6 +850,8 @@ async function suitePhone(browser) {
 
 		const across = await sideways(view);
 		check(`phone: ${name} does not scroll sideways`, across.length === 0, across.slice(0, 6));
+		const small = await underFloor(view);
+		check(`phone: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
 		await assertClean(viewLog, `phone: ${name}`);
 		await shot(view, `phone-${name}`);
 		await view.close();

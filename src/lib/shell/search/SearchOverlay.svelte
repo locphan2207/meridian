@@ -264,7 +264,7 @@
 		background: transparent;
 		color: var(--ink-body);
 		font-family: inherit;
-		font-size: calc(16px * var(--type-scale));
+		font-size: calc(16px * var(--type-scale) + var(--type-lift));
 		letter-spacing: -0.01em;
 	}
 
@@ -344,7 +344,7 @@
 
 	.no-results-line {
 		font-family: var(--font-display);
-		font-size: calc(19px * var(--type-scale));
+		font-size: calc(19px * var(--type-scale) + var(--type-lift));
 	}
 
 	.no-results-note {
@@ -441,10 +441,11 @@
 			border-radius: 0 0 var(--r-frame) var(--r-frame);
 		}
 
-		/* 16px already, which is what stops iOS zooming the page on focus. Kept
-		 * explicit here so a future trim of the desk size can't take it below. */
+		/* 18px with the phone's lift; 16 is the floor that stops iOS zooming
+		 * the page on focus. Kept explicit here so a future trim of the desk
+		 * size can't take it below. */
 		input {
-			font-size: calc(16px * var(--type-scale));
+			font-size: calc(16px * var(--type-scale) + var(--type-lift));
 		}
 
 		.footer {

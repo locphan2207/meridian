@@ -280,5 +280,33 @@
 		.after-hours {
 			flex-basis: 100%;
 		}
+
+		/*
+		 * The company name ends in an ellipsis rather than taking a second line.
+		 *
+		 * On the phone's lifted type, "Apple Inc. Common Stock" beside the symbol
+		 * and the sector chip no longer fits a 360px screen, and wrapped it puts
+		 * a two-line block between the ticker and its price. The symbol and the
+		 * sector are the identity; the name is the gloss on it, and it is the
+		 * cell that gives way.
+		 */
+		.ident,
+		.line {
+			min-width: 0;
+			max-width: 100%;
+		}
+
+		.symbol,
+		.sector {
+			flex: none;
+			white-space: nowrap;
+		}
+
+		.name {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
 	}
 </style>
