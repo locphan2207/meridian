@@ -1132,7 +1132,7 @@ export interface ApiMacro {
  * `PATCH` with it.
  *
  * Most-read first. Signals is third, straight after the headlines: it is the
- * product's own feature and now carries its evidence too — the seven checks,
+ * product's own feature and now carries its evidence too — the eleven checks,
  * then the coverage, positioning and crowd they were read from — so it is the
  * detail of The read's sentence above the drawer rather than a side panel.
  * Earnings follows it, Ownership after that, and the chain, the one Pro tab,
