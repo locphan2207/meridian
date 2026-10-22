@@ -1166,6 +1166,94 @@ async function suiteTablet(browser) {
 }
 
 /**
+ * Short viewports: the drawer is reachable, panel by panel.
+ *
+ * From 768 up the drawer takes what the quote, the read, the chips and the
+ * chart leave over, and every suite above runs at a height where that is
+ * plenty. On a phone held sideways it was nothing: the drawer got one pixel,
+ * its panel none, and the column did not scroll, so no tab could be read and
+ * no check failed, because nothing overflowed sideways and nothing was cut at
+ * the right edge. Clicking a tab made it worse: the browser scrolled the
+ * clipping frame to show the button and took the top bar off the screen, with
+ * no scroller left to bring it back.
+ *
+ * So, per tab: scroll the terminal's column as far as it goes and measure how
+ * much of the panel is on screen. Only `.centre` is scrolled, deliberately:
+ * `scrollIntoView` would also scroll the frame, which is the defect, not a way
+ * a reader can reach anything. 160px is Key statistics whole at desk type; the
+ * floor in `Drawer.svelte` gives 168. The second assertion is that no
+ * `overflow: hidden` box has been scrolled, which a reader has no way to undo.
+ *
+ * 844×390 is an iPhone sideways and 1024×600 a short laptop window. Both were
+ * broken, in different ways: no panel at all, and 102px of one.
+ */
+async function suiteShort(browser) {
+	section('Short viewports');
+
+	for (const [width, height, mobile] of [
+		[844, 390, true],
+		[1024, 600, false]
+	]) {
+		const where = `${width}×${height}`;
+		const page = await browser.newPage({
+			viewport: { width, height },
+			isMobile: mobile,
+			hasTouch: mobile
+		});
+		const log = instrument(page);
+
+		await open(page, '/terminal/AAPL');
+		await sleep(4000);
+
+		for (const tab of DRAWER_TABS) {
+			const button = page.locator(`#drawer-tab-${tab}`);
+			if ((await button.count()) === 0) {
+				check(`${where}: ${tab} tab exists`, false, {});
+				continue;
+			}
+			await button.click({ force: true });
+			await sleep(2000);
+
+			const reach = await page.evaluate(() => {
+				const centre = document.querySelector('.centre');
+				const panel = document.querySelector('#drawer-panel');
+				if (!centre || !panel) return { shown: 0 };
+				centre.scrollTop = centre.scrollHeight;
+				const c = centre.getBoundingClientRect();
+				const p = panel.getBoundingClientRect();
+				const shown = Math.min(p.bottom, c.bottom, innerHeight) - Math.max(p.top, c.top, 0);
+
+				const scrolledShut = [];
+				for (const el of document.querySelectorAll('body *')) {
+					if (el.scrollTop === 0) continue;
+					const { overflowY } = getComputedStyle(el);
+					if (overflowY !== 'hidden' && overflowY !== 'clip') continue;
+					const cls = typeof el.className === 'string' ? el.className : '';
+					scrolledShut.push(`${el.tagName.toLowerCase()}.${cls.replace(/svelte-\w+/g, '').trim()}`);
+				}
+				return { shown: Math.round(Math.max(0, shown)), scrolledShut };
+			});
+
+			check(`${where}: ${tab} panel can be scrolled to (≥160px)`, reach.shown >= 160, reach);
+			check(
+				`${where}: ${tab} leaves no clipped box scrolled`,
+				(reach.scrolledShut ?? []).length === 0,
+				reach.scrolledShut
+			);
+
+			const across = await sideways(page);
+			check(`${where}: ${tab} does not scroll sideways`, across.length === 0, across.slice(0, 6));
+			const cut = await clipped(page);
+			check(`${where}: ${tab} is not clipped at the right edge`, cut.length === 0, cut.slice(0, 6));
+			await shot(page, `short-${width}x${height}-${tab}`);
+		}
+
+		await assertClean(log, `${where}: terminal`);
+		await page.close();
+	}
+}
+
+/**
  * News: the rows are the links.
  *
  * The tab used to be a list of buttons beside a reading pane that repeated the
@@ -1995,6 +2083,7 @@ const SUITES = {
 	responsive: suiteResponsive,
 	phone: suitePhone,
 	tablet: suiteTablet,
+	short: suiteShort,
 	news: suiteNews,
 	interactions: suiteInteractions,
 	macroOwnership: suiteMacroOwnership,

@@ -588,6 +588,29 @@ The layout changes, not just the spacing:
   grid scrolling inside its own pane. The sheet is still the better answer — a
   chain wants the whole screen — and it is unbuilt, not rejected.
 
+**Short viewports: the drawer has a floor, and the column scrolls to it.**
+From 768 up the drawer is what the quote, the read, the chips and the 220px
+chart leave over, and those take 420–500px before it gets any. A phone held
+sideways (844×390, 932×430) has 344–384px for all of it, so on `main` the
+drawer got one pixel and its panel none, in a column that did not scroll: no
+tab could be read at all. A short window was the same defect by degree, with
+20px of panel at 820×600 and 102 at 1024×600. Height is load-bearing at every
+width, not only on the phone.
+
+So the terminal's column scrolls at every width, as the phone's always has,
+and from 768 up the drawer has a 200px floor: the tab bar plus 168px of panel.
+That is Overview's Key statistics heading and its five rows whole at every
+type tier (153px at desk type, 159 at the 1.1× tier, 166 with the tablet's
+lift), and it is what "a usable pane" means here. It is a floor, not a size.
+Where the leftover is already 200px or more, which is every desk size and
+1440×700, it never applies, the column has nothing to scroll, and the layout is
+unchanged to the pixel. Below that, the shortfall becomes scroll. Below 500px
+of height the floor is the whole column, so scrolling past the chart gives the
+tabs and the panel the full screen. That band is phones held sideways (320–430px
+tall), and no desk window is that short. The chart keeps its 220px. Shrinking
+it would cost the price line its four axis labels and still not make room on a
+phone, where the drawer is a scroll away either way.
+
 Mobile is real, not an afterthought — new views need that layout drawn, not
 inferred from the desktop one.
 
@@ -666,6 +689,23 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-10-22 — Short screens.** On a phone held sideways the drawer was
+  unreachable. From 768 up it took what the quote, the read and a fixed 220px
+  chart left over, and at 844×390 that was one pixel, in a column that did not
+  scroll. A tab click made it worse: the browser scrolled the clipping frame
+  to show the button and took the top bar off the screen. The terminal's column
+  now scrolls at every width. The drawer has a 200px floor from 768 up, which
+  holds Key statistics whole at every type tier, and below 500px of height the
+  floor is the whole column. Panel reach went from 0 to 312px at 844×390, 0 to
+  352 at 932×430, 20 to 168 at 820×600, 102 to 168 at 1024×600 and 152 to 168
+  at 1280×650. 1440×700, 1660×700 and 1920×700 already cleared the floor and
+  did not change. `check:ui` gained a short-viewport suite at 844×390 and
+  1024×600: per tab, the panel can be scrolled to at 160px or more and no
+  clipped box has been scrolled. It fails on the previous `main`. 1280×800,
+  1440×900, 1660×1010 and 1920×1080 are unchanged to the pixel by element box
+  and computed size. Their screenshots differ only by the same top-bar
+  antialiasing that `main` shows against itself.
 
 - **2026-10-22 — The wordmark is back.** The owner overruled the mark-only top
   bar that Phone type and Tablet type had shipped below 1024: on a phone the
