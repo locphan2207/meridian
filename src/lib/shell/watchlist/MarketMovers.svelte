@@ -4,6 +4,8 @@
 	import { MAP_UNIVERSE } from '$lib/data/api';
 	import { tape } from '$lib/state/tape.svelte';
 
+	let { onselect }: { onselect: (symbol: string) => void } = $props();
+
 	/*
 	 * The real movers, from the map's own rows.
 	 *
@@ -31,26 +33,29 @@
 <div class="movers">
 	<!-- "Movers" is said by the two columns under it; the room goes to which
 	     index and which session, which are the things that could be wrong. -->
-	<div class="section-label heading">{tag ? `${MAP_UNIVERSE} · ${tag}` : `${MAP_UNIVERSE} movers`}</div>
+	<a class="section-label heading" href="/map">
+		{tag ? `${MAP_UNIVERSE} · ${tag}` : `${MAP_UNIVERSE} movers`}
+		<span class="more" aria-hidden="true">→</span>
+	</a>
 
 	<div class="cols">
 		<div class="col">
 			<span class="col-label" data-dir="up">GAINERS</span>
 			{#each gainers as row (row.symbol)}
-				<div class="line">
+				<button class="line" onclick={() => onselect(row.symbol)}>
 					<span>{row.symbol}</span>
 					<span data-dir="up">{pctOr(row.pct)}</span>
-				</div>
+				</button>
 			{/each}
 		</div>
 
 		<div class="col">
 			<span class="col-label" data-dir="down">LOSERS</span>
 			{#each losers as row (row.symbol)}
-				<div class="line">
+				<button class="line" onclick={() => onselect(row.symbol)}>
 					<span>{row.symbol}</span>
 					<span data-dir="down">{pctOr(row.pct)}</span>
-				</div>
+				</button>
 			{/each}
 		</div>
 	</div>
@@ -63,7 +68,18 @@
 	}
 
 	.heading {
+		display: flex;
+		justify-content: space-between;
 		padding: 7px 10px 4px;
+		transition: background var(--dur-hover) var(--ease);
+	}
+
+	.heading:hover {
+		background: var(--accent-hover);
+	}
+
+	.more {
+		color: var(--accent);
 	}
 
 	.cols {
@@ -88,6 +104,12 @@
 		display: flex;
 		justify-content: space-between;
 		font-size: var(--text-small);
+		text-align: left;
+		transition: background var(--dur-hover) var(--ease);
+	}
+
+	.line:hover {
+		background: var(--accent-hover);
 	}
 
 	[data-dir='up'] {

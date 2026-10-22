@@ -25,11 +25,13 @@
 
 	const onTerminal = $derived(page.url.pathname.startsWith('/terminal'));
 
-	function onselect(symbol: string) {
+	function onselect(symbol: string, open = false) {
 		selection.select(symbol);
 		// Picking from the rail doesn't switch views (that's the top nav's job),
-		// but on the terminal the URL has to follow the selection.
-		if (onTerminal) {
+		// but on the terminal the URL has to follow the selection. A mover is the
+		// exception: it is offered as a way in, so it goes to the terminal from
+		// anywhere.
+		if (onTerminal || open) {
 			goto(`/terminal/${symbol}`, { replaceState: true, noScroll: true, keepFocus: true });
 		}
 	}
@@ -110,7 +112,7 @@
 		{/each}
 	</div>
 
-	<MarketMovers />
+	<MarketMovers onselect={(symbol) => onselect(symbol, true)} />
 </aside>
 
 <style>
