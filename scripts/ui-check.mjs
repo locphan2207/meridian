@@ -489,7 +489,13 @@ async function suitePending(browser) {
 	// answered, and only then can its quote be asked for — two round trips, each
 	// held 9s here. A fixed sleep sized for one hop failed that row for being a
 	// second hop, not for never resolving, which is what this check is for.
-	const deadline = Date.now() + 30000;
+	//
+	// The watchlist rail's signal meters are a chain of their own: the rail asks
+	// for one row's read at a time, so each row waits out the hold behind the
+	// row before it (`state/signalReads.svelte.ts`). The bound grows by one hold
+	// per row for them — still a bound, so a meter that never resolves fails.
+	const rows = await page.locator('aside.rail .rows .row').count();
+	const deadline = Date.now() + Math.max(30000, rows * 9500 + 5000);
 	while ((await skeletons(page)) > 0 && Date.now() < deadline) await sleep(500);
 	const after = await skeletons(page);
 	check('skeletons clear once settled', after === 0, { remaining: after });

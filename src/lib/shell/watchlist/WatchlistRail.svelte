@@ -31,7 +31,7 @@
 	 * add, remove and selection.
 	 *
 	 * The timer is what refreshes a list left open. It asks every minute and
-	 * the TTL decides — five minutes, or one for a read with a failed input —
+	 * the TTL decides — fifteen minutes, or one for a read with a failed input —
 	 * and it asks nothing while the tab is hidden. The rail is mounted only
 	 * where it is drawn, so an overlay that is closed asks for nothing either.
 	 */

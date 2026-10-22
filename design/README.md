@@ -730,6 +730,31 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-22 — Signals down the watchlist.** Every watchlist row draws its
+  name's read as an eleven-cell meter under the 52-week track, so a reader can
+  scan the whole list's signals without opening each name. The cells are the
+  band's, in the band's order and fills — `--up` bullish, `--down` bearish, a
+  filled neutral, an outline where a check has no input — with no labels: the
+  row is a scan, and its hover title and accessible name say the tally in the
+  band's words ("NVDA signals: 7 bullish, 2 bearish, 2 neutral", and "no
+  data" counted when there is some). No stance text: at 184px a phrase would
+  push the figures off the row. **Same answer as the band, by construction:**
+  one function, `readFor`, builds both, and the open name's row draws the
+  band's own read once its inputs are in. **Loading** is an eleven-cell
+  skeleton, never a neutral meter. A read that failed or a name nobody knows
+  leaves the line empty rather than eleven outlines, which would claim every
+  check was asked and found nothing. Rows are asked one at a time in list order,
+  the open name first, and the rail holds while the open name's own reads are
+  out. So a long list fills top-down over about two seconds a cold row,
+  and instantly once the server holds the names. **Not animated on arrival**,
+  unlike the band's meter: twenty rows landing one after another would be
+  half a minute of motion in the corner of the eye, which rule 2 does not
+  cover — the band's fill is the answer the reader is waiting for; a rail row
+  is not. A verdict that flips under a drawn cell crosses over in colour, as
+  a band cell does, and not under reduced motion. Drawn the same at every
+  width; at 390 the rail is the Watchlist overlay at 88% of the screen and the
+  eleven cells fit with room to spare.
+
 - **2026-10-22 — Eleven checks.** The owner approved four more checks, each
   reading evidence the read did not use and data the terminal already loads
   for every symbol, so none costs an upstream request: **Long trend · MA200**
