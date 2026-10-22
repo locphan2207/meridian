@@ -332,4 +332,28 @@
 	.met {
 		color: var(--up);
 	}
+
+	/*
+	 * A phone: each control keeps its words on one line.
+	 *
+	 * On the lifted type a 360px card no longer holds "Keep me signed in" and
+	 * "Forgot password?" side by side, and each broke inside itself; the link
+	 * takes its own line instead. The two disabled providers stack, because
+	 * "Continue with Google" in half the card was two lines in a 42px button.
+	 */
+	@media (max-width: 767px) {
+		.row {
+			flex-wrap: wrap;
+			row-gap: 8px;
+		}
+
+		.checkbox,
+		.link {
+			white-space: nowrap;
+		}
+
+		.providers {
+			grid-template-columns: 1fr;
+		}
+	}
 </style>
