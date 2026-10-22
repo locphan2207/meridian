@@ -112,6 +112,53 @@
 	}
 
 	/*
+	 * Below 1100 the table drops columns rather than running off the edge.
+	 * `ScreenerRow` carries the same templates and hides the same cells.
+	 *
+	 * Twelve fixed columns and their gaps come to 1,108px, and nothing answered
+	 * for the widths between the phone and 1100: at 768 `.rows` scrolled 326px
+	 * sideways, at 1000 94px and at 1024 70px, while the header — `flex: none`,
+	 * not part of that scroller — had the right-hand labels off the edge with no
+	 * way to reach them (RSI to Signal at 768, Signal alone at 1024), so the
+	 * labels over the right-hand cells were the wrong ones. The frame clips
+	 * rather than scrolls, so nothing showed it.
+	 *
+	 * What goes is what the row is not asking. Sector goes first, from 1099: it
+	 * is a filter above the table, the phone drops it too, and its 128px is all
+	 * 1024 was short of.
+	 */
+	@media (max-width: 1099px) {
+		.header {
+			grid-template-columns: 150px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
+		}
+
+		.th:nth-child(2) {
+			display: none;
+		}
+	}
+
+	/*
+	 * 768–1023 keeps eight of the twelve: the name, the last, the move, market
+	 * cap, P/E, consensus, the signal and the watch toggle.
+	 *
+	 * RSI and IV rank are two of the inputs the Signal column already reduces,
+	 * and the drawer's Signals tab shows each in full one tap away; Yield is the
+	 * least-read fundamental beside P/E. Three of the six Pro columns stay, so
+	 * the paid table still looks like itself on a tablet. The name takes what is
+	 * left, as on the phone.
+	 */
+	@media (max-width: 1023px) {
+		.header {
+			grid-template-columns: minmax(0, 1fr) 84px 74px 84px 62px 92px 86px 30px;
+		}
+
+		.th:nth-child(2),
+		.th:nth-child(n + 7):nth-child(-n + 9) {
+			display: none;
+		}
+	}
+
+	/*
 	 * Below 768 the table keeps four columns: the name, the last, the move, and
 	 * the watch toggle. `ScreenerRow` hides the same eight and must stay in step
 	 * with the template here — see its own note on why they are not one file.
