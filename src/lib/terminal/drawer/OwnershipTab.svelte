@@ -48,8 +48,9 @@
 	 * colours carry only which way. Colour is on the figures, never a label and
 	 * never a row's background, so a page of sales is a column of red numbers
 	 * rather than a red table — and on one figure a row: a holder's Change is
-	 * toned and its % is not, since the bar already draws the % in colour. And it is never the only cue: the sign, the
-	 * "Buy"/"Sell" word and the change bar's side of the centre rule all stay.
+	 * toned and its % is not, since the bar already draws the % in colour. And
+	 * it is never the only cue: the sign, the "Buy"/"Sell" word and the change
+	 * bar's side of the centre rule all stay.
 	 */
 	interface Props {
 		symbol: string;
