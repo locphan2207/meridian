@@ -26,11 +26,18 @@ interface Entry<T> {
 	value: T;
 	/** When the value was stored. */
 	at: number;
+	/** How long this value is fresh, in ms — decided when it was stored. */
+	ttl: number;
 }
 
-interface Options {
-	/** How long a value is fresh, in ms. */
-	ttl: number;
+interface Options<T> {
+	/**
+	 * How long a value is fresh, in ms. A function where that depends on the
+	 * answer: a composition that came back missing a read that *failed* is held
+	 * for minutes rather than hours, so one refused minute upstream is not an
+	 * hour of records that say so.
+	 */
+	ttl: number | ((value: T) => number);
 	/**
 	 * Serve a stale value immediately and refresh behind it, up to this age.
 	 * Omit to make callers wait for the refresh instead.
@@ -56,11 +63,11 @@ function evictIfLarge(): void {
 	}
 }
 
-function set<T>(key: string, value: T): void {
+function set<T>(key: string, value: T, ttl: number): void {
 	// Delete first so the re-insert moves the key to the tail, which is what
 	// makes the eviction above least-recently-written rather than arbitrary.
 	store.delete(key);
-	store.set(key, { value, at: Date.now() });
+	store.set(key, { value, at: Date.now(), ttl });
 	evictIfLarge();
 }
 
@@ -73,36 +80,37 @@ function set<T>(key: string, value: T): void {
  * a quote from ninety seconds ago is a normal thing to show, an error page is
  * not.
  */
-export async function cached<T>(key: string, options: Options, load: () => Promise<T>): Promise<T> {
+export async function cached<T>(key: string, options: Options<T>, load: () => Promise<T>): Promise<T> {
 	const hit = store.get(key) as Entry<T> | undefined;
 	const age = hit ? Date.now() - hit.at : Infinity;
+	const ttlOf = (value: T) => (typeof options.ttl === 'function' ? options.ttl(value) : options.ttl);
 
-	if (hit && age < options.ttl) return hit.value;
+	if (hit && age < hit.ttl) return hit.value;
 
 	const swr = options.staleWhileRevalidate ?? 0;
-	if (hit && swr > 0 && age < options.ttl + swr) {
+	if (hit && swr > 0 && age < hit.ttl + swr) {
 		// Fresh enough to serve, stale enough to replace. The refresh is
 		// deliberately not awaited, and its rejection is swallowed here rather
 		// than left to become an unhandled rejection that takes the process down.
-		void run(key, load).catch(() => {});
+		void run(key, load, ttlOf).catch(() => {});
 		return hit.value;
 	}
 
 	try {
-		return await run(key, load);
+		return await run(key, load, ttlOf);
 	} catch (e) {
 		if (hit) return hit.value;
 		throw e;
 	}
 }
 
-function run<T>(key: string, load: () => Promise<T>): Promise<T> {
+function run<T>(key: string, load: () => Promise<T>, ttlOf: (value: T) => number): Promise<T> {
 	const existing = inFlight.get(key) as Promise<T> | undefined;
 	if (existing) return existing;
 
 	const promise = load()
 		.then((value) => {
-			set(key, value);
+			set(key, value, ttlOf(value));
 			return value;
 		})
 		.finally(() => {

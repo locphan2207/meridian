@@ -1,0 +1,231 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetGates, upstream, UpstreamError } from './http';
+import { describeBody } from './refusal';
+
+/*
+ * `upstream` against a fake `fetch`. The block cannot be reproduced from a
+ * development machine — Nasdaq answers it — so the cool-down is proved here,
+ * against the body Akamai sends a refused address.
+ */
+
+const BLOCK_PAGE = `<HTML><HEAD>
+<TITLE>Access Denied</TITLE>
+</HEAD><BODY>
+<H1>Access Denied</H1>
+
+You don't have permission to access "http&#58;&#47;&#47;api&#46;nasdaq&#46;com&#47;api&#47;quote&#47;AAPL&#47;chart&#63;" on this server.<P>
+Reference&#32;&#35;18&#46;eb18d017&#46;1792651428&#46;527cbd4c
+<P>https&#58;&#47;&#47;errors&#46;edgesuite&#46;net&#47;18&#46;eb18d017&#46;1792651428&#46;527cbd4c</P>
+</BODY>
+</HTML>`;
+
+/** The page as Akamai's template renders it in a browser, entities decoded. */
+const BLOCK_PAGE_PLAIN = `<HTML><HEAD><TITLE>Access Denied</TITLE></HEAD><BODY><H1>Access Denied</H1>
+You don't have permission to access "http://api.nasdaq.com/api/quote/AAPL/chart?" on this server.<P>
+Reference #18.eb18d017.1792651428.527cbd4c
+<P>https://errors.edgesuite.net/18.eb18d017.1792651428.527cbd4c</P></BODY></HTML>`;
+
+const NASDAQ = 'https://api.nasdaq.com/api/quote/AAPL/chart?assetclass=stocks';
+
+type Reply = { status: number; body: string; type?: string } | 'hang';
+
+/** A `fetch` that answers from a script and records what it was asked. */
+function fakeFetch(reply: (url: string, n: number) => Reply) {
+	const calls: { url: string; headers: Record<string, string> }[] = [];
+	let out = 0;
+	let peak = 0;
+	const fn = vi.fn(async (url: string, init?: RequestInit) => {
+		calls.push({ url, headers: (init?.headers ?? {}) as Record<string, string> });
+		out++;
+		peak = Math.max(peak, out);
+		try {
+			await new Promise((r) => setTimeout(r, 5));
+			const r = reply(url, calls.length);
+			if (r === 'hang') throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+			return new Response(r.body, {
+				status: r.status,
+				headers: { 'content-type': r.type ?? 'application/json; charset=utf-8' }
+			});
+		} finally {
+			out--;
+		}
+	});
+	vi.stubGlobal('fetch', fn);
+	return { calls, peak: () => peak };
+}
+
+/** What a read that must fail failed with. */
+const rejection = (p: Promise<unknown>): Promise<UpstreamError> =>
+	p.then(
+		() => {
+			throw new Error('answered');
+		},
+		(e: UpstreamError) => e
+	);
+
+beforeEach(() => {
+	resetGates();
+	vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+});
+
+describe('describeBody', () => {
+	it('names the CDN block page and its reference, entity-encoded or not', () => {
+		for (const page of [BLOCK_PAGE, BLOCK_PAGE_PLAIN]) {
+			expect(describeBody('text/html', page)).toBe(
+				'CDN block page (Access Denied, reference #18.eb18d017.1792651428.527cbd4c)'
+			);
+		}
+	});
+
+	it("reads Nasdaq's own JSON envelope as Nasdaq's", () => {
+		const body = JSON.stringify({
+			data: null,
+			message: null,
+			status: { rCode: 403, bCodeMessage: [{ code: 1, errorMessage: 'Forbidden' }] }
+		});
+		expect(describeBody('application/json', body)).toBe('JSON (rCode 403: Forbidden)');
+	});
+
+	it('says what anything else was, without guessing', () => {
+		expect(describeBody('text/plain', 'nope')).toBe('text/plain body, 4 bytes');
+		expect(describeBody(null, '')).toBe('untyped body, 0 bytes');
+	});
+});
+
+describe('upstream: a refusal from Nasdaq', () => {
+	it('keeps its status and says it was the block page', async () => {
+		fakeFetch(() => ({ status: 403, body: BLOCK_PAGE, type: 'text/html' }));
+		const err = await rejection(upstream(NASDAQ, { source: 'nasdaq/chart' }));
+
+		expect(err).toBeInstanceOf(UpstreamError);
+		expect(err.status).toBe(403);
+		expect(err.source).toBe('nasdaq/chart');
+		expect(err.message).toBe(
+			'nasdaq/chart 403: CDN block page (Access Denied, reference #18.eb18d017.1792651428.527cbd4c)'
+		);
+		expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('CDN block page'));
+	});
+
+	it('is not retried, and stops every request to the host for the cool-down', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		const f = fakeFetch(() => ({ status: 403, body: BLOCK_PAGE_PLAIN, type: 'text/html' }));
+
+		await expect(upstream(NASDAQ, { source: 'nasdaq/chart' })).rejects.toThrow('403');
+		expect(f.calls).toHaveLength(1);
+
+		// Twenty more reads, of other paths on the same host: none is sent.
+		const other = (i: number) =>
+			upstream(`https://api.nasdaq.com/api/quote/S${i}/historical`, { source: 'nasdaq/historical' });
+		const errs = await Promise.all(Array.from({ length: 20 }, (_, i) => rejection(other(i))));
+		expect(f.calls).toHaveLength(1);
+		for (const e of errs) {
+			expect(e).toBeInstanceOf(UpstreamError);
+			expect(e.status).toBe(403);
+			expect(e.source).toBe('nasdaq/historical');
+			expect(e.message).toMatch(
+				/^nasdaq\/historical not sent: nasdaq\/chart 403: CDN block page .*; asking again in 30s$/
+			);
+		}
+
+		// Another host is not affected.
+		await upstream('https://cdn.cboe.com/api/global/delayed_quotes/quotes/AAPL.json', {
+			source: 'cboe'
+		}).catch(() => {});
+		expect(f.calls).toHaveLength(2);
+
+		// After the window, one request is sent again.
+		vi.advanceTimersByTime(30_000);
+		await expect(other(0)).rejects.toThrow('403');
+		expect(f.calls).toHaveLength(3);
+	});
+
+	it('on a 429 as well, which is otherwise retried', async () => {
+		const f = fakeFetch(() => ({ status: 429, body: '{"message":"Too Many Requests"}' }));
+		const err = await rejection(upstream(NASDAQ, { source: 'nasdaq/chart' }));
+		expect(err.status).toBe(429);
+		expect(err.message).toBe('nasdaq/chart 429: JSON (Too Many Requests)');
+		expect(f.calls).toHaveLength(1);
+	});
+
+	it('answers again once the host does', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		let blocked = true;
+		const f = fakeFetch(() =>
+			blocked ? { status: 403, body: BLOCK_PAGE_PLAIN, type: 'text/html' } : { status: 200, body: '{"data":1}' }
+		);
+		await upstream(NASDAQ, { source: 'nasdaq/chart' }).catch(() => {});
+
+		blocked = false;
+		vi.advanceTimersByTime(30_000);
+		await expect(upstream<{ data: number }>(NASDAQ, { source: 'nasdaq/chart' })).resolves.toEqual({
+			data: 1
+		});
+		// Probing is over: a burst goes out at the full cap again.
+		await Promise.all(Array.from({ length: 12 }, () => upstream(NASDAQ, { source: 'nasdaq/chart' })));
+		expect(f.calls).toHaveLength(14);
+		expect(f.peak()).toBe(6);
+	});
+
+	it('leaves a host that does not refuse alone: a 403 there is just a 403', async () => {
+		const f = fakeFetch(() => ({ status: 403, body: 'no', type: 'text/plain' }));
+		const cboe = 'https://cdn.cboe.com/api/global/delayed_quotes/options/AAPL.json';
+		await expect(upstream(cboe, { source: 'cboe' })).rejects.toThrow('cboe 403');
+		await expect(upstream(cboe, { source: 'cboe' })).rejects.toThrow('cboe 403');
+		expect(f.calls).toHaveLength(2);
+	});
+});
+
+describe('upstream: the concurrency cap', () => {
+	it('puts no more than six requests on Nasdaq at once, however many are asked for', async () => {
+		const f = fakeFetch(() => ({ status: 200, body: '{"data":null}' }));
+		await Promise.all(
+			Array.from({ length: 40 }, (_, i) =>
+				upstream(`https://api.nasdaq.com/api/quote/S${i}/info`, { source: 'nasdaq/info' })
+			)
+		);
+		expect(f.calls).toHaveLength(40);
+		expect(f.peak()).toBe(6);
+	});
+
+	it('caps each host on its own', async () => {
+		const f = fakeFetch(() => ({ status: 200, body: '{}' }));
+		await Promise.all([
+			...Array.from({ length: 20 }, (_, i) =>
+				upstream(`https://api.nasdaq.com/api/x/${i}`, { source: 'nasdaq' })
+			),
+			...Array.from({ length: 20 }, (_, i) =>
+				upstream(`https://cdn.cboe.com/x/${i}`, { source: 'cboe' })
+			)
+		]);
+		expect(f.peak()).toBe(6 + 8);
+	});
+
+	it("sends nasdaq.com's own Origin and Referer to its API, and to nothing else", async () => {
+		const f = fakeFetch(() => ({ status: 200, body: '{}' }));
+		await upstream(NASDAQ, { source: 'nasdaq/chart' });
+		await upstream('https://cdn.cboe.com/x', { source: 'cboe' });
+		expect(f.calls[0].headers).toMatchObject({
+			Origin: 'https://www.nasdaq.com',
+			Referer: 'https://www.nasdaq.com/'
+		});
+		expect(f.calls[0].headers['User-Agent']).toMatch(/Chrome\/156\./);
+		expect(f.calls[1].headers.Origin).toBeUndefined();
+	});
+});
+
+describe('upstream: a 200 that is not JSON', () => {
+	it('says what it was', async () => {
+		fakeFetch(() => ({ status: 200, body: BLOCK_PAGE_PLAIN, type: 'text/html' }));
+		const err = await rejection(upstream(NASDAQ, { source: 'nasdaq/chart' }));
+		expect(err.status).toBe(502);
+		expect(err.message).toBe(
+			'nasdaq/chart sent a non-JSON body: CDN block page (Access Denied, reference #18.eb18d017.1792651428.527cbd4c)'
+		);
+	});
+});
