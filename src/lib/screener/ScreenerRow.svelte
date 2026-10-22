@@ -215,6 +215,30 @@
 		}
 	}
 
+	/* Below 1100, eleven columns, and from 768 to 1023 eight. `ScreenerTable`'s
+	 * header carries the identical templates and hides the identical cells, and
+	 * says why these go. */
+	@media (max-width: 1099px) {
+		.row {
+			grid-template-columns: 150px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
+		}
+
+		.row > :global(:nth-child(2)) {
+			display: none;
+		}
+	}
+
+	@media (max-width: 1023px) {
+		.row {
+			grid-template-columns: minmax(0, 1fr) 84px 74px 84px 62px 92px 86px 30px;
+		}
+
+		.row > :global(:nth-child(2)),
+		.row > :global(:nth-child(n + 7):nth-child(-n + 9)) {
+			display: none;
+		}
+	}
+
 	/*
 	 * The phone's four columns. `ScreenerTable`'s header carries the identical
 	 * template and hides the identical cells — the two live apart because the

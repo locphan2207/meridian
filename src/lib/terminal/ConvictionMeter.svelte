@@ -219,12 +219,13 @@
 		text-align: center;
 	}
 
-	/* A slot is never narrower than its label on a phone. Seven equal slots are
-	 * 44px at 360, and "Analysts" on the lifted type is wider than that, so it
-	 * ran into "Options" beside it; the two wordiest checks take a few pixels
-	 * from the others instead, and every bar still sits over its own name.
-	 * After `.slot`, which it overrides at the same specificity. */
-	@media (max-width: 767px) {
+	/* A slot is never narrower than its label on the lifted type. Seven equal
+	 * slots are 44px at 360 and 45 in the tablet's 340px meter, and "Analysts"
+	 * lifted is wider than either, so it ran into "Options" beside it at 360,
+	 * 768 and 820; the two wordiest checks take a few pixels from the others
+	 * instead, and every bar still sits over its own name. Below 1024, where
+	 * the lift is. After `.slot`, which it overrides at the same specificity. */
+	@media (max-width: 1023px) {
 		.slot {
 			min-width: auto;
 		}

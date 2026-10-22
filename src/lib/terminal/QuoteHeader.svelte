@@ -244,52 +244,24 @@
 		}
 	}
 
-	/* Below 768 only the quote itself survives. The strip's session cells are
-	   Overview's Session block there; market cap and the 52-week range are in
-	   Key statistics, and the earnings date is on the Earnings tab. */
-	@media (max-width: 767px) {
-		.quote {
-			flex-wrap: wrap;
-			gap: 10px;
-		}
-
-		.strip,
-		.actions {
-			display: none;
-		}
-
-		/*
-		 * The move stays welded to the price; the after-hours line is what wraps.
-		 *
-		 * `.price-line` is one flex row, so the narrow screen broke it at whatever
-		 * gap came first — which was between `+0.46` and `(+0.15%)`, splitting a
-		 * single reading across two lines while the after-hours print sat beside
-		 * it as though it were the day's. The break belongs before the second
-		 * price, not inside the first.
-		 */
-		.price-line {
-			flex-wrap: wrap;
-			column-gap: 8px;
-			row-gap: 2px;
-		}
-
-		.change {
-			white-space: nowrap;
-		}
-
-		.after-hours {
-			flex-basis: 100%;
-		}
-
-		/*
-		 * The company name ends in an ellipsis rather than taking a second line.
-		 *
-		 * On the phone's lifted type, "Apple Inc. Common Stock" beside the symbol
-		 * and the sector chip no longer fits a 360px screen, and wrapped it puts
-		 * a two-line block between the ticker and its price. The symbol and the
-		 * sector are the identity; the name is the gloss on it, and it is the
-		 * cell that gives way.
-		 */
+	/*
+	 * Below 1024, where the type is lifted (`--type-lift`), every line of the
+	 * identity keeps its words whole on one line.
+	 *
+	 * The company name ends in an ellipsis rather than taking a second line. On
+	 * the lifted type, "Apple Inc. Common Stock" beside the symbol and the
+	 * sector chip no longer fits a 360px screen, and at 768 it took three lines
+	 * beside a symbol that needed one; wrapped, it puts a block between the
+	 * ticker and its price. The symbol and the sector are the identity; the name
+	 * is the gloss on it, and it is the cell that gives way.
+	 *
+	 * The move stays welded to the price, and the extended-hours print to its
+	 * own label. `.price-line` is one flex row, so a narrow line broke it at
+	 * whatever gap came first — between `+0.46` and `(+0.15%)`, splitting one
+	 * reading across two lines. The break belongs before the second price, not
+	 * inside either.
+	 */
+	@media (max-width: 1023px) {
 		.ident,
 		.line {
 			min-width: 0;
@@ -307,6 +279,77 @@
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
+		}
+
+		.price-line {
+			flex-wrap: wrap;
+			column-gap: 8px;
+			row-gap: 2px;
+		}
+
+		.change,
+		.after-hours {
+			white-space: nowrap;
+		}
+	}
+
+	/*
+	 * 768–1023: the strip takes a row of its own.
+	 *
+	 * Identity, strip and Alert were one row drawn for 1280, and on the lifted
+	 * type at 768 the identity broke over three lines, each stat label over two
+	 * ("MKT / CAP") and the Alert button ran 12px past the right edge, where the
+	 * frame clipped it unseen. So the identity and the button share the first
+	 * row, the name giving up whatever the button needs, and the strip wraps
+	 * under them at the full width as its two rows of four, each cell on one
+	 * line. Nothing is dropped: unlike the phone, this width has room for every
+	 * cell once they stop sharing a row with the price.
+	 */
+	@media (max-width: 1023px) and (min-width: 768px) {
+		.quote {
+			flex-wrap: wrap;
+			row-gap: 10px;
+		}
+
+		.ident {
+			flex: 1 1 0;
+		}
+
+		.spacer {
+			display: none;
+		}
+
+		.strip {
+			order: 1;
+			flex-basis: 100%;
+			grid-template-columns: repeat(4, max-content);
+			justify-content: space-between;
+		}
+
+		.k,
+		.v {
+			white-space: nowrap;
+		}
+	}
+
+	/* Below 768 only the quote itself survives. The strip's session cells are
+	   Overview's Session block there; market cap and the 52-week range are in
+	   Key statistics, and the earnings date is on the Earnings tab. */
+	@media (max-width: 767px) {
+		.quote {
+			flex-wrap: wrap;
+			gap: 10px;
+		}
+
+		.strip,
+		.actions {
+			display: none;
+		}
+
+		/* On the phone's width the extended-hours print takes its own line
+		 * under the price rather than waiting to run out of room. */
+		.after-hours {
+			flex-basis: 100%;
 		}
 	}
 </style>

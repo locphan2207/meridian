@@ -58,10 +58,12 @@
 	}
 
 	/* A focused input under 16px makes iOS Safari zoom the page, and the
-	 * row's figure size is 14 even with the phone's lift — so on a phone the
-	 * field takes the control size every other input uses, and the height
-	 * to hold it. */
-	@media (max-width: 767px) {
+	 * row's figure size is 14 even with the lift — so wherever the type is
+	 * lifted, a phone or a tablet, the field takes the control size every
+	 * other input uses, and the height to hold it. The overlay that holds this
+	 * row reaches up to 1279, but from 1024 the lift is 0 and so is the zoom
+	 * risk from a touch keyboard; those widths keep the desk's 12px. */
+	@media (max-width: 1023px) {
 		.field {
 			height: 36px;
 			font-size: var(--text-control);
