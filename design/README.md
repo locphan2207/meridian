@@ -583,8 +583,8 @@ The layout changes, not just the spacing:
   the owner did not want the count said, and the bars are their own heading.
   From 768 up the basis ends the tally line instead.) The link stays as the
   sign that the block opens the Signal Board, moved onto the eyebrow's empty right-hand
-  side rather than a line of its own. The sentence holds two lines' height and
-  its placeholder is two lines, so nothing below moves when the read lands; a
+  side rather than a line of its own. The sentence holds two lines' height (at every width, not
+  only here) and its placeholder is two lines, so nothing below moves when the read lands; a
   longer sentence grows the card by one line. With eleven checks most do: of
   twenty names read on 22 October 2026, one sentence was two lines at 390 and
   nineteen were three (nine and eleven with seven checks), because a side
