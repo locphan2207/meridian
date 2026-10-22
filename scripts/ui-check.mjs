@@ -978,7 +978,7 @@ async function suitePhone(browser) {
 
 	/*
 	 * The drawer is what a phone is for, so it has to start on the first
-	 * screen. On `main` before The read's compact card the tabs started at
+	 * screen. On `main` before Signal Read's compact card the tabs started at
 	 * y=635 on an iPhone 14, under a 206px band, which left three rows of
 	 * Overview above the bottom bar; compact, they start at 538 with a
 	 * two-line sentence and 558 with a three-line one. 580 is that with slack

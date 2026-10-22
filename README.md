@@ -2,7 +2,7 @@
 
 An equities terminal: a persistent watchlist rail plus four workspace views
 (Terminal, Market map, Macro, Screener) and a signed-out account screen. Its signature
-is **The read** — the product states an opinion in a full sentence, derived from
+is **Signal Read** — the product states an opinion in a full sentence, derived from
 eleven per-symbol checks, instead of only showing numbers.
 
 **Nothing on screen is simulated, and there is no API key to get.** Every figure
@@ -46,7 +46,7 @@ npm run check:api   # put every route and upstream on the wire
 npm run build       # node server + client bundle
 ```
 
-`test` covers the pure layer — the eleven checks, The read, the statistics, the
+`test` covers the pure layer — the eleven checks, Signal Read, the statistics, the
 screener query, the formatters and the account rules — plus the whole account
 flow against in-memory drivers. It needs no network and runs in about a
 second. `check:api` is the complement: it spends ~200 real upstream requests to
@@ -81,7 +81,7 @@ widget can stand in for the price chart behind a flag).
 | `src/lib/server/accounts/` | The one part that is not a cached read of something public: sign-up, sign-in, sessions, preferences and the personal watchlist, over Identity Platform and Firestore. |
 | `src/lib/data/` | The wire contract (`api.ts`), the client-side view shape (`view.ts`), the provider seam, and the provider that reads our own API. |
 | `src/lib/state/` | Shared runes state, one module per concern. |
-| `src/lib/domain/` | Pure TypeScript — the eleven checks, The read, option reshaping, indicators, statistics, search, formatting. Unit-testable on its own. |
+| `src/lib/domain/` | Pure TypeScript — the eleven checks, Signal Read, option reshaping, indicators, statistics, search, formatting. Unit-testable on its own. |
 | `src/lib/shell/`, `terminal/`, `map/`, `screener/`, `ui/` | Components. |
 
 `CLAUDE.md` carries the architecture in full — the dependency direction both
@@ -111,12 +111,12 @@ The migration removed more than a data source. Things that were wrong and are no
 right, in rough order of how much they mattered:
 
 - **The checks read real prices.** Three of the original seven — trend, RSI and
-  MACD — were computed from a *seeded random walk*, and The read turned those verdicts
+  MACD — were computed from a *seeded random walk*, and Signal Read turned those verdicts
   into a confident English sentence. The terminal was stating opinions derived
   from a pseudo-random number generator.
 - **A check can now say "no data".** Every input is optional, so `ABSENT` is a
   first-class verdict, excluded from the evidence rather than counted as neutral.
-  The read weighs only the checks that answered, and the sentence names how many
+  Signal Read weighs only the checks that answered, and the sentence names how many
   did when some did not.
 - **RSI means fourteen days.** It followed the chart's range chip, so selecting
   `1D` produced a fourteen-*bar* RSI over five-minute candles under the same

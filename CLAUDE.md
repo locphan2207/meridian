@@ -1,7 +1,7 @@
 # Meridian
 
 A market terminal: quotes, an option chain, a market map and a screener, over
-real upstreams. The signature feature is **The read** — eleven independent checks
+real upstreams. The signature feature is **Signal Read** — eleven independent checks
 on a name reduced to one English sentence with a stance and a conviction count.
 
 SvelteKit 5 (runes), TypeScript, `adapter-node`. Client-rendered SPA plus a thin
@@ -569,7 +569,7 @@ and the map tile's hover hairline are kept under it; everything else goes.
   they do not reconcile: Nasdaq reports eleven open-market buys in three months
   while none appears in fifty rows of the transaction table. Both are shown, the
   footnote says they are separate reads, and neither is quietly adjusted to
-  agree with the other. The read's insider check counts the rows, never the
+  agree with the other. Signal Read's insider check counts the rows, never the
   counters, because only the rows can tell a scheduled-plan sale from a
   decision.
 - **The terminal's core stays public; four features are sold.** Quotes, the

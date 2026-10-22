@@ -69,7 +69,7 @@
 	--accent-chip-active: rgb(var(--accent-rgb) / 0.18); /* active filter chip */
 	--accent-segment: rgb(var(--accent-rgb) / 0.22); /* active segment */
 
-	/* Header wash — shared by The read, Market map and Screener headers. */
+	/* Header wash — shared by Signal Read, Market map and Screener headers. */
 	--header-wash: linear-gradient(
 		90deg,
 		rgb(var(--accent-rgb) / 0.09),
@@ -166,6 +166,16 @@
 	--dur-meter: 420ms;
 	--dur-loop: 1400ms;
 
+	/* One conviction cell's fill-and-swell (`ConvictionMeter.svelte`).
+	 *
+	 * Shorter than `--dur-meter` because the meter is eleven cells on
+	 * `--stagger`, and the wave has to read as one gesture: the last cell
+	 * starts at 10 × 50ms and ends 280ms later, 780ms from the first — about
+	 * the 720ms the seven-check meter took at `--dur-meter`. At 280ms the crest
+	 * is on a cell for about two beats, so two or three cells are swollen at
+	 * once and the swell reads as travelling rather than as eleven blinks. */
+	--dur-wave: 280ms;
+
 	/* The cadence a *set* of results lands in, one after another.
 	 *
 	 * The conviction meter carried this as `i * 50` inline, which was fine while
@@ -251,7 +261,7 @@
  * headlines, the checks' evidence — not the band above it. So that is where the
  * type goes: `[data-reading]` is on the drawer's tabpanel and nowhere else, and
  * it lifts the panel's content to 4px over the desk (the base 2, plus 2) while
- * the tab bar, the quote header, The read and the chart stay on the base lift.
+ * the tab bar, the quote header, Signal Read and the chart stay on the base lift.
  * At 390 Overview's figures go from 13.5 to 15.5 and a headline from 14.5 to
  * 16.5.
  *

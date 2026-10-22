@@ -5,7 +5,7 @@ import type { Check, CheckVerdict } from './checks';
 import { read, stepFor } from './theRead';
 
 /**
- * The read is the product's signature: it states an opinion in a full sentence.
+ * Signal Read is the product's signature: it states an opinion in a full sentence.
  * That makes its failure mode unusually expensive — a confident sentence about
  * a name nothing is known about reads exactly like a confident sentence about a
  * name everything is known about.

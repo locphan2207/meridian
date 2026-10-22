@@ -580,7 +580,7 @@
 	}
 
 	/* The product speaking — the one place in the rail that is set in
-	   Newsreader, as The read is. */
+	   Newsreader, as Signal Read is. */
 	.sentence {
 		margin: 0;
 		padding: 9px 12px 2px;

@@ -23,8 +23,8 @@
 	 * row is a scan, the title and the accessible name carry the tally, and the
 	 * names are one click away on the band.
 	 *
-	 * Not animated on arrival. The band's meter fills because the open name's
-	 * answer arriving is the one thing the reader is waiting for; twenty rows
+	 * Not animated on arrival. The band's meter arrives as a wave because the
+	 * open name's answer is the one thing the reader is waiting for; twenty rows
 	 * landing one after another down the rail would be motion in the corner of
 	 * the eye for half a minute on a cold list. Keyed by index, so a refresh
 	 * updates each cell in place and a flipped verdict crosses over in colour,
