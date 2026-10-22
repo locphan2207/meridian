@@ -201,7 +201,7 @@
 
 	.score {
 		font-family: var(--font-display);
-		font-size: calc(25px * var(--type-scale));
+		font-size: calc(25px * var(--type-scale) + var(--type-lift));
 		font-weight: 600;
 	}
 

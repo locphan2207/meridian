@@ -79,8 +79,10 @@
 	--font-display: 'Newsreader Variable', Newsreader, Georgia, serif;
 	--font-ui: 'Onest Variable', Onest, system-ui, sans-serif;
 
-	/* Every step below is its pixel size at `--type-scale: 1`, which is what the
-	 * product was drawn at and what every width under 1600px renders. A wide
+	/* One ladder, one factor, one lift.
+	 *
+	 * Every step below is its pixel size at `--type-scale: 1`, which is what the
+	 * product was drawn at and what every width from 768 to 1599 renders. A wide
 	 * desk monitor raises the one factor (see the media rule at the end of this
 	 * file) and the whole ladder moves together, so no step can overtake its
 	 * neighbour. A size that is not on the ladder — a one-off display figure —
@@ -88,24 +90,52 @@
 	 * or it would be the one thing on a wide screen that did not grow. */
 	--type-scale: 1;
 
-	--text-auth-headline: calc(40px * var(--type-scale));
-	--text-price: calc(32px * var(--type-scale));
-	--text-auth-title: calc(29px * var(--type-scale));
-	--text-page-title: calc(28px * var(--type-scale));
-	--text-read: calc(25px * var(--type-scale));
-	--text-symbol: calc(23px * var(--type-scale));
-	--text-hero-stat: calc(19px * var(--type-scale));
-	--text-body: calc(15px * var(--type-scale));
-	--text-control: calc(14px * var(--type-scale));
-	--text-lead: calc(13px * var(--type-scale)); /* form copy, headline leads */
-	--text-ui: calc(12.5px * var(--type-scale)); /* UI default */
-	--text-figure: calc(12px * var(--type-scale)); /* figures in a row: last, change */
-	--text-row: calc(11.5px * var(--type-scale)); /* dense table rows */
-	--text-small: calc(11px * var(--type-scale)); /* chips, readouts, secondary values */
-	--text-caption: calc(10.5px * var(--type-scale)); /* column heads, captions, hints */
-	--text-label: calc(10px * var(--type-scale));
-	--text-micro: calc(9.5px * var(--type-scale)); /* micro caps */
-	--text-tag: calc(9px * var(--type-scale)); /* pills, tags, the smallest caps */
+	/* And one lift: a fixed number of pixels added to every step on a phone.
+	 *
+	 * Measured at 390×844 across every view and every drawer tab, 57% of the
+	 * characters on a phone rendered under 11px and 69% under 12px, with the
+	 * median at 10.5px and a quarter of it `--text-micro`. The reference points
+	 * are 11pt (Apple's caption 2, its smallest style), 11sp (Material's label
+	 * small) and 17pt (iOS body).
+	 *
+	 * Additive rather than a second factor, because a factor grows the display
+	 * type with the rest: at ×1.2 the screener's "N names match your filters."
+	 * and the terminal's company name went to two lines while the micro caps
+	 * were still under 12px. Two pixels on every step is a fifth more on the
+	 * smallest (9.5 → 11.5) and a sixteenth on the price (32 → 34), and the gap
+	 * between any two neighbouring steps is exactly what it was, so the ladder
+	 * keeps its order and its contrast.
+	 *
+	 * 2px because it is the step that clears the floor: +1 left the median at
+	 * 11.5 and a third of the text under 11px; +2 puts the median at 12.5, the
+	 * smallest step (`--text-tag`) at 11, body at 17 and `--text-control` at 16,
+	 * which is the size below which iOS Safari zooms the page into a focused
+	 * input; +3 doubled the screener's truncated names for little more.
+	 *
+	 * Below 768, because that is where the layout becomes the phone's single
+	 * column and nothing at 768 and up changes: the lift is `0px` there, and
+	 * every step resolves to exactly the pixel it did before. A one-off size off
+	 * the ladder adds the lift at its call site, as it multiplies by the scale. */
+	--type-lift: 0px;
+
+	--text-auth-headline: calc(40px * var(--type-scale) + var(--type-lift));
+	--text-price: calc(32px * var(--type-scale) + var(--type-lift));
+	--text-auth-title: calc(29px * var(--type-scale) + var(--type-lift));
+	--text-page-title: calc(28px * var(--type-scale) + var(--type-lift));
+	--text-read: calc(25px * var(--type-scale) + var(--type-lift));
+	--text-symbol: calc(23px * var(--type-scale) + var(--type-lift));
+	--text-hero-stat: calc(19px * var(--type-scale) + var(--type-lift));
+	--text-body: calc(15px * var(--type-scale) + var(--type-lift));
+	--text-control: calc(14px * var(--type-scale) + var(--type-lift));
+	--text-lead: calc(13px * var(--type-scale) + var(--type-lift)); /* form copy, headline leads */
+	--text-ui: calc(12.5px * var(--type-scale) + var(--type-lift)); /* UI default */
+	--text-figure: calc(12px * var(--type-scale) + var(--type-lift)); /* figures in a row: last, change */
+	--text-row: calc(11.5px * var(--type-scale) + var(--type-lift)); /* dense table rows */
+	--text-small: calc(11px * var(--type-scale) + var(--type-lift)); /* chips, readouts, secondary values */
+	--text-caption: calc(10.5px * var(--type-scale) + var(--type-lift)); /* column heads, captions, hints */
+	--text-label: calc(10px * var(--type-scale) + var(--type-lift));
+	--text-micro: calc(9.5px * var(--type-scale) + var(--type-lift)); /* micro caps */
+	--text-tag: calc(9px * var(--type-scale) + var(--type-lift)); /* pills, tags, the smallest caps */
 
 	/* ---- Geometry -------------------------------------------------------- */
 	--r-pill: 4px;
@@ -176,5 +206,12 @@
 @media (min-width: 1600px) {
 	:root {
 		--type-scale: 1.1;
+	}
+}
+
+/* A phone: the type is lifted, the scale stays `1`. See `--type-lift`. */
+@media (max-width: 767px) {
+	:root {
+		--type-lift: 2px;
 	}
 }

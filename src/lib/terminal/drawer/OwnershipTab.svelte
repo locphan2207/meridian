@@ -781,6 +781,15 @@
 			grid-area: 2 / 3;
 		}
 
+		/* The date's own track is `auto` here, so it takes the text's width
+		 * rather than the desk's fixed one: on the phone's lifted type the
+		 * 78px that holds "Sep 29 2026" at 11.5px would wrap it at 13.5. */
+		.c-date,
+		.c-date.wide {
+			width: auto;
+			white-space: nowrap;
+		}
+
 		/*
 		 * Shares held comes back on the register.
 		 *
