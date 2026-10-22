@@ -17,7 +17,8 @@ export const TAB_LABELS: Record<TabId, string> = {
 export const TAB_HINTS: Record<TabId, string> = {
 	overview: 'Fundamentals',
 	news: 'Headlines, newest first',
-	signals: 'Seven checks and the evidence behind them',
+	// No count either: the bars beside it already say how many there are.
+	signals: 'Each check and the evidence behind it',
 	// No count in the wording, deliberately: how many quarters the upstream
 	// carries is a property of the symbol, and a hint that said "four" would be
 	// wrong for a name that has only reported twice.
