@@ -550,6 +550,45 @@ try {
 	check('buzz series', Array.isArray(crowd?.buzz) && crowd.buzz.length > 0, crowd?.buzz?.length);
 	check('window is stated', optNum(crowd?.spanHours), crowd?.spanHours);
 
+	/*
+	 * The rail's read. Run on a name the sections above have already read, so
+	 * every input is in `cache.ts` and this spends nothing — and then checked
+	 * against `readFor` run by hand over the same five reads, which is the
+	 * band's own assembly: the meter the rail draws must be the band's.
+	 */
+	section("The rail's read");
+	const readMod = await server.ssrLoadModule('/src/lib/server/read.ts');
+	const signalMod = await server.ssrLoadModule('/src/lib/domain/signalRead.ts');
+	const viewMod = await server.ssrLoadModule('/src/lib/data/view.ts');
+	const verdicts = ['BULLISH', 'BEARISH', 'NEUTRAL', 'ABSENT'];
+	const rr = await readMod.signalRead('NVDA');
+	check('eleven cells', rr?.meter?.length === 11, rr?.meter);
+	check('every cell is a verdict', rr?.meter?.every((v) => verdicts.includes(v)), rr?.meter);
+	check(
+		'counts sum to the cells',
+		rr && rr.bullish + rr.bearish + rr.neutral + rr.absent === rr.meter.length,
+		rr
+	);
+	check('partial is a list', Array.isArray(rr?.partial), rr?.partial);
+	const [rec, dailyNv, crowdNv, ownNv, earnNv] = await Promise.all([
+		market.company('NVDA'),
+		market.bars('NVDA', '1Y'),
+		stocktwits.crowd('NVDA'),
+		ownershipMod.ownership('NVDA'),
+		market.earningsHistory('NVDA')
+	]);
+	const byHand = signalMod.readFor(viewMod.withCompany(viewMod.emptyView('NVDA'), rec), {
+		daily: dailyNv,
+		crowd: crowdNv ?? undefined,
+		ownership: ownNv,
+		earnings: earnNv
+	});
+	check('the meter is the band\'s', JSON.stringify(byHand.meter) === JSON.stringify(rr?.meter), {
+		band: byHand.meter,
+		rail: rr?.meter
+	});
+	check('an unknown symbol is null', (await readMod.signalRead('ZZZZQX')) === null);
+
 	/* ---- The state layer ------------------------------------------------- */
 
 	section('State layer loads');
@@ -573,7 +612,8 @@ try {
 		'terminal',
 		'earningsHistory',
 		'ownership',
-		'macro'
+		'macro',
+		'signalReads'
 	]) {
 		try {
 			const loaded = await server.ssrLoadModule(`/src/lib/state/${mod}.svelte.ts`);
@@ -600,7 +640,8 @@ try {
 		'format',
 		'earnings',
 		'ownership',
-		'macro'
+		'macro',
+		'signalRead'
 	]) {
 		try {
 			await server.ssrLoadModule(`/src/lib/domain/${mod}.ts`);
