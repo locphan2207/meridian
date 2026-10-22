@@ -47,7 +47,8 @@
 	 * the label and the faint wash say "a decision, at market" — and the new
 	 * colours carry only which way. Colour is on the figures, never a label and
 	 * never a row's background, so a page of sales is a column of red numbers
-	 * rather than a red table. And it is never the only cue: the sign, the
+	 * rather than a red table — and on one figure a row: a holder's Change is
+	 * toned and its % is not, since the bar already draws the % in colour. And it is never the only cue: the sign, the
 	 * "Buy"/"Sell" word and the change bar's side of the centre rule all stay.
 	 */
 	interface Props {
@@ -316,7 +317,6 @@
 				{:else}
 					{#each holders as h (h.name)}
 						{@const sharesDir = changeDirection(h.sharesChange)}
-						{@const pctDir = changeDirection(h.changePct)}
 						<div class="row" role="row">
 							<span class="c-name">{h.name}</span>
 							<!--
@@ -349,9 +349,7 @@
 									<span class="centre"></span>
 								</span>
 							</span>
-							<span class="c-num narrow" class:up={pctDir === 'up'} class:down={pctDir === 'down'}
-								>{pctOr(h.changePct, 2)}</span
-							>
+							<span class="c-num narrow">{pctOr(h.changePct, 2)}</span>
 							<span class="c-num narrow">{cap(h.value)}</span>
 						</div>
 					{/each}

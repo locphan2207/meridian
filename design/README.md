@@ -201,6 +201,9 @@ the signal board's bullish and bearish pills, the read band's bars and tally,
 the Stocktwits bull/bear split, the analysts' buy/hold/sell bar, an earnings beat or miss, and fear & greed.
 Green there still means "points to the price going up", never "good" in some
 other sense. A falling yield and a louder mention count stay untoned (rule 5).
+A figure the board already gives a verdict on is not toned a second time by a
+threshold of the panel's own. That is why the put/call figure is plain: a
+second colour on the same number could disagree with its pill.
 
 A second extension, the owner's call on 2026-10-22: the Ownership tab's share
 changes. An insider's purchase and an institution's addition are `--up`, a sale
@@ -208,10 +211,10 @@ changes. An insider's purchase and an institution's addition are `--up`, a sale
 position on the price rising and selling is the reverse — the same price sense,
 not "good". Grants and non-market transfers are not buys or sells and stay
 untoned; `tradeDirection` in `domain/ownership.ts` is the list. The colour goes
-on the figures only — never a label, never a row's background — and cyan keeps
-its one meaning there, an open-market decision. A figure the board already gives a verdict on is not toned a
-second time by a threshold of the panel's own. That is why the put/call figure
-is plain: a second colour on the same number could disagree with its pill.
+on the figures only — never a label, never a row's background — and on one
+figure per row: a holder's Change is toned and the % beside it is not, because
+the change bar already draws that percentage in colour. Cyan keeps its one
+meaning there, an open-market decision.
 
 ### 4. The interesting logic is pure
 
@@ -716,14 +719,17 @@ decision was made is not recoverable from the code.
   seen without reading every label. A bought or added figure is now `--up` and a
   sold or trimmed one `--down` — the insider row's Shares (open-market buy; open
   market and scheduled sells), the 3M buys and sells counters when above zero,
-  the 12M bought and sold figures, the institutional Change and % by sign, the
-  Net change tile, and the Increased/New and Decreased/Sold out share figures.
-  The change bar's fill takes the same colours in place of the accent, on the
-  same side of the centre rule. Grants, transfers, labels, Price and Held after
-  are untoned, and nothing gained a background: cyan's dot, label and wash on an
+  the 12M bought and sold figures, the institutional Change by sign, the Net
+  change tile, and the Increased/New and Decreased/Sold out share figures. The
+  change bar's fill takes the same colours in place of the accent, on the same
+  side of the centre rule. The % beside Change stays ink, so a row carries one
+  toned figure and the bar, and on a phone, where the bar is hidden, one.
+  Grants, transfers, labels, Price and Held after are untoned, and nothing gained a background: cyan's dot, label and wash on an
   open-market row are unchanged and still the only thing saying "a decision".
   Rules 3 and 5 say why. `tradeDirection` and `changeDirection` in
-  `domain/ownership.ts` decide the tones, with tests.
+  `domain/ownership.ts` decide the tones, with tests. `--down` went from
+  `oklch(0.65 0.2 25)` to `oklch(0.66 0.2 25)` app-wide, so red text clears AA
+  4.5:1 on an open-market row's cyan wash, where it had measured 4.38:1.
 
 - **2026-10-22 — Short screens.** On a phone held sideways the drawer was
   unreachable. From 768 up it took what the quote, the read and a fixed 220px
