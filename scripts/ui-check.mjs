@@ -104,6 +104,22 @@ const DRAWER_TABS = (() => {
 	return [...body.matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
 })();
 
+/**
+ * Every word the status chip can say below 1024, read from the component.
+ *
+ * The top bar's fit is measured with each of them forced into the chip, not
+ * with the one the run happens to be in: a check that only ever sees
+ * `DELAYED` would go green for a `WAITING` that pushed the avatar off a
+ * phone. Read from the source for the reason `DRAWER_TABS` is — a list here
+ * would be a second copy that could fall behind.
+ */
+const CHIP_WORDS = (() => {
+	const source = readFileSync(join(ROOT_DIR, 'src/lib/shell/StatusCluster.svelte'), 'utf8');
+	const body = source.match(/const brief = \$derived\(([^;]*)\);/)?.[1];
+	if (!body) throw new Error('brief not found in src/lib/shell/StatusCluster.svelte');
+	return [...body.matchAll(/'([A-Z][A-Z ]*)'/g)].map((m) => m[1]);
+})();
+
 const PORT = Number(process.env.UI_PORT ?? 5199);
 const BASE = `http://localhost:${PORT}`;
 const SHOT_DIR = '/tmp/meridian-ui';
@@ -725,6 +741,46 @@ async function clipped(page) {
 }
 
 /**
+ * The top bar names the site and fits, whatever the chip says.
+ *
+ * Below 1024 the wordmark was hidden by #67 and #68 to make room for the
+ * lifted type, and the owner overruled it: the site was named nowhere on a
+ * phone. Keeping it costs every spare pixel at 360, so this holds both halves
+ * of that bargain at once — the wordmark drawn at no less than the brand's
+ * 14px and not overlapped by the magnifier, and nothing in the page clipped
+ * at the right edge with each of the chip's words forced in turn. The
+ * countdown is left as the feed has it; it is drawn from 768 up whenever a
+ * poll is due, which is the usual state of a run.
+ */
+async function topBarFits(page, name) {
+	const mark = await page.evaluate(() => {
+		const word = document.querySelector('.topbar .wordmark');
+		const search = document.querySelector('.topbar .search');
+		if (!word) return { drawn: false };
+		const box = word.getBoundingClientRect();
+		return {
+			drawn: word.checkVisibility() && box.width > 0,
+			size: parseFloat(getComputedStyle(word).fontSize),
+			gap: search ? Math.round(search.getBoundingClientRect().left - box.right) : undefined
+		};
+	});
+	check(
+		`${name}: the top bar shows the wordmark at 14px or more, clear of search`,
+		mark.drawn && mark.size >= 14 && mark.gap > 0,
+		mark
+	);
+
+	for (const word of CHIP_WORDS) {
+		await page.evaluate((word) => {
+			const brief = document.querySelector('.topbar [data-feed] .brief');
+			if (brief) brief.textContent = word;
+		}, word);
+		const cut = await clipped(page);
+		check(`${name}: nothing clipped with the chip reading ${word}`, cut.length === 0, cut);
+	}
+}
+
+/**
  * Visible text in HTML that renders under the phone's floor.
  *
  * At 390 the type ladder carries a 2px lift (`--type-lift` in `tokens.css`),
@@ -935,6 +991,8 @@ async function suitePhone(browser) {
 	);
 	check('phone: the drawer\'s tabs start above y=580', tabsAt < 580, { tabsAt });
 
+	await topBarFits(page, 'phone');
+
 	await phoneTabs(page, 'phone');
 
 	// The width the drawer's reading lift is tightest at: 360 is the narrowest
@@ -960,6 +1018,23 @@ async function suitePhone(browser) {
 
 	await assertClean(log, 'phone: terminal');
 	await page.close();
+
+	/*
+	 * 360, the narrowest Android width in common use and the one the
+	 * wordmark has the least room at: 8px spare with the chip at its widest.
+	 */
+	{
+		const narrow = await browser.newPage({
+			viewport: { width: 360, height: 800 },
+			isMobile: true,
+			hasTouch: true
+		});
+		await open(narrow, '/terminal/AAPL');
+		await sleep(3500);
+		await topBarFits(narrow, 'phone 360');
+		await shot(narrow, 'phone-360-topbar');
+		await narrow.close();
+	}
 
 	/*
 	 * The other three views, and the two overlays that only exist on a phone.
@@ -1034,6 +1109,8 @@ async function suiteTablet(browser) {
 
 	await open(page, '/terminal/AAPL');
 	await sleep(4000);
+
+	await topBarFits(page, 'tablet');
 
 	for (const tab of DRAWER_TABS) {
 		const button = page.locator(`#drawer-tab-${tab}`);
