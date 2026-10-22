@@ -284,8 +284,11 @@
 		/>
 	{:else if pending || !empty}
 		<div class="controls">
+			<!-- Two pieces, so a line too narrow for both breaks between them
+			     rather than inside either: see the phone's `.controls`. -->
 			<span class="label">
-				Reaction history{summary.quarters ? ` · last ${countWord(summary.quarters)} quarters` : ''}
+				<span class="piece">Reaction history</span>
+				{#if summary.quarters}<span class="piece">· last {countWord(summary.quarters)} quarters</span>{/if}
 			</span>
 			<span class="sub">
 				{terminal.earningsView === 'bars' ? 'Oldest to newest' : 'Newest first'}
@@ -512,36 +515,24 @@
 		color: var(--accent);
 	}
 
+	/* The date never breaks, and the countdown takes a line of its own when the
+	 * three no longer fit the 252px column. "Nov 02" went to two lines with
+	 * "Sep 2026 · in 11 days" wrapping beside it — on the tablet's lifted type
+	 * first, and then at 1440 and at 390 as well, where it had been breaking
+	 * all along. One rule for every width. */
 	.when {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 8px;
+		gap: 2px 8px;
 	}
 
 	.date {
+		white-space: nowrap;
 		font-family: var(--font-display);
 		font-size: var(--text-hero-stat);
 		font-weight: 600;
 		letter-spacing: -0.01em;
-	}
-
-	/* The date never breaks, and the countdown takes a line of its own when the
-	 * three no longer fit the 252px column: on the tablet's lifted type "Nov 02"
-	 * went to two lines with "Sep 2026 · in 11 days" wrapping beside it. After
-	 * `.when` and `.date`, which it overrides.
-	 *
-	 * The phone and the desk break the same date the same way, and are left as
-	 * they are by this rule on purpose: the lift that brought it to the tablet
-	 * changed nothing outside 768–1023, and neither does its fix. */
-	@media (max-width: 1023px) and (min-width: 768px) {
-		.when {
-			flex-wrap: wrap;
-			row-gap: 2px;
-		}
-
-		.date {
-			white-space: nowrap;
-		}
 	}
 
 	.pill {
@@ -929,9 +920,13 @@
 		padding-bottom: 4px;
 	}
 
+	/* 128px holds five windows' labels and figures at the desk's size; written
+	 * in terms of the lift, as the ownership dates are, because on the
+	 * drawer's reading lift a fixed 128 ran "+1w" into the next card's "-3d"
+	 * and set "Mar 2026" on two lines. */
 	.card {
 		flex: none;
-		width: 128px;
+		width: calc(128px + 7 * var(--type-lift));
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
@@ -1106,9 +1101,16 @@
 			row-gap: 6px;
 		}
 
-		.controls .label,
-		.controls .sub {
+		.controls .sub,
+		.controls .piece {
 			white-space: nowrap;
+		}
+
+		/* At 360 on the drawer's reading lift the whole label is wider than
+		 * the line, and held to one it pushed the tab sideways; it breaks
+		 * between its two pieces instead, the span on a line of its own. */
+		.controls .label {
+			flex-basis: 100%;
 		}
 
 		.table {
