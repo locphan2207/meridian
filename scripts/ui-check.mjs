@@ -1781,12 +1781,23 @@ async function suiteMacroOwnership(browser) {
 	await open(etf, '/terminal/SPY');
 	await sleep(2000);
 	await etf.getByRole('tab', { name: 'Ownership' }).click();
-	await sleep(3000);
+	// Waits for an answer rather than a fixed 3s. Late in a full run the
+	// ownership read queues behind the Nasdaq gate's pacing and settles after
+	// three seconds; a failure panel is an answer too, and is reported as one.
+	await etf
+		.getByText(/No insider transactions are on file|Ownership is unavailable/)
+		.first()
+		.waitFor({ timeout: 30000 })
+		.catch(() => {});
 
 	const empty = await etf.locator('body').innerText();
 	// Settled and empty is an answer, and it has to be stated. An ETF has no
 	// insiders; drawing a skeleton forever would tell a reader to keep waiting.
-	check('ownership: an ETF states the absence', /No insider transactions are on file/.test(empty));
+	check(
+		'ownership: an ETF states the absence',
+		/No insider transactions are on file/.test(empty),
+		empty.match(/Ownership is unavailable.{0,120}/s)?.[0] ?? 'no answer within 30s'
+	);
 	await etf.close();
 }
 
