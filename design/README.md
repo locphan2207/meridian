@@ -634,7 +634,7 @@ decision was made is not recoverable from the code.
   `LIVE`, `NO FEED`, `WAITING`; the full label stays in its accessible name),
   the bar's gap went from 12px to 8px, the status cluster's from 10px to 8px,
   and the chip lost a pixel of padding a side. Below 768 the refresh countdown is no longer drawn, because that was
-  still 39px short at 360. With the chip at its widest word the bar now has 8px
+  still 17px short at 360. With the chip at its widest word the bar now has 8px
   spare at 360 and 14px at 768, where it had run 59px and 23px past the edge
   with the wordmark forced back in. `check:ui` checks the wordmark and the
   right edge at 360, 390 and 820, with every chip word forced in turn. 1024
