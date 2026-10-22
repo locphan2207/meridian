@@ -171,7 +171,7 @@ describe('upstream: a refusal from Nasdaq', () => {
 		// Probing is over: a burst goes out at the full cap again.
 		await Promise.all(Array.from({ length: 12 }, () => upstream(NASDAQ, { source: 'nasdaq/chart' })));
 		expect(f.calls).toHaveLength(14);
-		expect(f.peak()).toBe(6);
+		expect(f.peak()).toBe(8);
 	});
 
 	it('leaves a host that does not refuse alone: a 403 there is just a 403', async () => {
@@ -184,15 +184,28 @@ describe('upstream: a refusal from Nasdaq', () => {
 });
 
 describe('upstream: the concurrency cap', () => {
-	it('puts no more than six requests on Nasdaq at once, however many are asked for', async () => {
+	it('puts no more than eight requests on Nasdaq at once, however many are asked for', async () => {
 		const f = fakeFetch(() => ({ status: 200, body: '{"data":null}' }));
 		await Promise.all(
-			Array.from({ length: 40 }, (_, i) =>
+			Array.from({ length: 20 }, (_, i) =>
 				upstream(`https://api.nasdaq.com/api/quote/S${i}/info`, { source: 'nasdaq/info' })
 			)
 		);
-		expect(f.calls).toHaveLength(40);
-		expect(f.peak()).toBe(6);
+		expect(f.calls).toHaveLength(20);
+		expect(f.peak()).toBe(8);
+	});
+
+	it('paces Nasdaq to ten starts a second past a burst of ten', async () => {
+		const f = fakeFetch(() => ({ status: 200, body: '{}' }));
+		const started = Date.now();
+		await Promise.all(
+			Array.from({ length: 15 }, (_, i) =>
+				upstream(`https://api.nasdaq.com/api/x/${i}`, { source: 'nasdaq' })
+			)
+		);
+		expect(f.calls).toHaveLength(15);
+		// Ten at once, then five more a tenth of a second apart.
+		expect(Date.now() - started).toBeGreaterThanOrEqual(450);
 	});
 
 	it('caps each host on its own', async () => {
@@ -205,7 +218,7 @@ describe('upstream: the concurrency cap', () => {
 				upstream(`https://cdn.cboe.com/x/${i}`, { source: 'cboe' })
 			)
 		]);
-		expect(f.peak()).toBe(6 + 8);
+		expect(f.peak()).toBe(8 + 8);
 	});
 
 	it("sends nasdaq.com's own Origin and Referer to its API, and to nothing else", async () => {

@@ -13,6 +13,11 @@
  *   queue, which costs the last request in it a little latency and costs the
  *   upstream nothing.
  *
+ * - **The pace** bounds how many *start* per second, which the cap alone does
+ *   not: measured, Nasdaq answered a screener page in ~30ms a read, and six
+ *   slots then put 94 requests on it in one second. A short burst is allowed
+ *   (`burst`), past it starts are spaced evenly.
+ *
  * - **The cool-down** starts on a refusal status. Until it ends nothing new is
  *   sent; every request — new or already queued — fails at once with the status
  *   and the words of the refusal that started it. The window doubles on each
@@ -26,6 +31,10 @@
 export interface GateOptions {
 	/** How many requests may be out at once. */
 	concurrency: number;
+	/** How many may start per second, on average. Omit for no pace. */
+	ratePerSecond?: number;
+	/** How many may start back to back before the pace applies. Default 1. */
+	burst?: number;
 	/** Statuses that mean "this address is being refused". Empty: no cool-down. */
 	refusals?: readonly number[];
 	/** The first cool-down, in ms. */
@@ -33,6 +42,8 @@ export interface GateOptions {
 	/** The longest one, however many refusals in a row. */
 	maxCooldownMs?: number;
 	now?: () => number;
+	/** Waits `ms`. Injected with `now` so a test can drive both. */
+	sleep?: (ms: number) => Promise<void>;
 }
 
 /** The refusal a cool-down is serving out. */
@@ -58,6 +69,12 @@ export class Gate {
 	readonly #cooldownMs: number;
 	readonly #maxCooldownMs: number;
 	readonly #now: () => number;
+	readonly #sleep: (ms: number) => Promise<void>;
+	/** Ms between starts at the pace, and how far ahead of it a burst may run. */
+	readonly #interval: number;
+	readonly #tolerance: number;
+	/** When the next start is due at the pace (a GCRA's theoretical arrival time). */
+	#due = 0;
 
 	#active = 0;
 	#queue: { admit: () => void; reject: (e: unknown) => void }[] = [];
@@ -71,6 +88,9 @@ export class Gate {
 		this.#cooldownMs = options.cooldownMs ?? 30_000;
 		this.#maxCooldownMs = options.maxCooldownMs ?? 5 * 60_000;
 		this.#now = options.now ?? Date.now;
+		this.#sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+		this.#interval = options.ratePerSecond ? 1000 / options.ratePerSecond : 0;
+		this.#tolerance = this.#interval * (Math.max(1, options.burst ?? 1) - 1);
 	}
 
 	/** Whether `status` is one this host refuses an address with. */
@@ -111,6 +131,7 @@ export class Gate {
 		}
 
 		try {
+			await this.#pace();
 			const now = this.refusal();
 			if (now) throw new GateClosed(now);
 			return await work();
@@ -145,6 +166,20 @@ export class Gate {
 			this.#strikes = 0;
 			this.#drain();
 		}
+	}
+
+	/**
+	 * Waits for this request's turn at the pace. The turn is reserved before
+	 * waiting, synchronously, so concurrent callers are spaced rather than all
+	 * waking together.
+	 */
+	async #pace(): Promise<void> {
+		if (!this.#interval) return;
+		const now = this.#now();
+		const due = Math.max(this.#due, now);
+		this.#due = due + this.#interval;
+		const wait = due - now - this.#tolerance;
+		if (wait > 0) await this.#sleep(wait);
 	}
 
 	#limit(): number {

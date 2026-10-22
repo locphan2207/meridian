@@ -57,6 +57,44 @@ describe('Gate: the concurrency cap', () => {
 	});
 });
 
+describe('Gate: the pace', () => {
+	it('lets a burst start together, then spaces the rest evenly', async () => {
+		const slept: number[] = [];
+		const gate = new Gate({
+			concurrency: 100,
+			ratePerSecond: 10,
+			burst: 3,
+			now: clock(0).now,
+			sleep: async (ms) => void slept.push(ms)
+		});
+
+		await Promise.all(Array.from({ length: 6 }, () => gate.run(async () => {})));
+
+		// Three start at once; the next three wait for turns 100ms apart.
+		expect(slept).toEqual([100, 200, 300]);
+	});
+
+	it('recovers its burst after a quiet spell', async () => {
+		const c = clock(0);
+		const slept: number[] = [];
+		const gate = new Gate({
+			concurrency: 10,
+			ratePerSecond: 10,
+			burst: 2,
+			now: c.now,
+			sleep: async (ms) => void slept.push(ms)
+		});
+		await Promise.all([1, 2].map(() => gate.run(async () => {})));
+		expect(slept).toEqual([]);
+		await gate.run(async () => {});
+		expect(slept).toEqual([100]);
+
+		c.advance(10_000);
+		await Promise.all([1, 2].map(() => gate.run(async () => {})));
+		expect(slept).toEqual([100]);
+	});
+});
+
 describe('Gate: the cool-down', () => {
 	const options = (c: ReturnType<typeof clock>) => ({
 		concurrency: 4,
