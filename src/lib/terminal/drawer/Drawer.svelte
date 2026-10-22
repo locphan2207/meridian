@@ -237,6 +237,40 @@
 		overflow: hidden;
 	}
 
+	/*
+	 * The drawer's floor on a short viewport, from 768 up.
+	 *
+	 * The drawer is `flex: 1` and takes what the quote, the read, the chips and
+	 * the 220px chart leave over. On a short viewport that is nothing: one pixel
+	 * on a phone held sideways (844×390), 102px of panel in a 1024×600 window.
+	 * A floor turns the shortfall into scroll, because `.centre` scrolls (see
+	 * the terminal page), so the panel is always reachable at a usable height.
+	 *
+	 * 200px is the 31px tab bar, the drawer's top rule and 168px of panel. That
+	 * is Overview's Key statistics heading and all five of its rows at every
+	 * type tier: 153px at the desk's type, 159 at the 1.1× tier from 1600 and
+	 * 166 with the tablet's lift. It is a floor, not a size: wherever the
+	 * leftover is already 200px or more (1280×800, 1440×700, 1660×700, every
+	 * desk size) it never applies, and nothing moves.
+	 *
+	 * Below 500px of height the floor is the whole column. That band is phones
+	 * held sideways (320–430px tall); no desk window is that short. There 200px
+	 * would be half a 344px column, below a chart the reader has already
+	 * scrolled past. So the drawer becomes a page of its own: scroll past the
+	 * chart and the tabs and the panel fill the screen.
+	 */
+	@media (min-width: 768px) {
+		.drawer {
+			min-height: 200px;
+		}
+	}
+
+	@media (min-width: 768px) and (max-height: 499px) {
+		.drawer {
+			min-height: 100%;
+		}
+	}
+
 	/* Below 768 the hint goes and the tabs scroll horizontally rather than
 	   wrapping — a wrapped tab bar changes the drawer's height. */
 	@media (max-width: 767px) {
