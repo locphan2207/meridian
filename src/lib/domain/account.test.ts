@@ -218,8 +218,8 @@ describe('the drawer tab preference', () => {
 	it('is one list, in the order the tab bar reads', () => {
 		expect([...DRAWER_TABS]).toEqual([
 			'overview',
-			'news',
 			'signals',
+			'news',
 			'earnings',
 			'ownership',
 			'chain'
