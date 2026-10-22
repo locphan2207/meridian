@@ -254,7 +254,7 @@ export function countWord(n: number): string {
 }
 
 /**
- * One English sentence over the prints, in the voice The read uses.
+ * One English sentence over the prints, in the voice Signal Read uses.
  *
  * It states only what it counted. Every clause is guarded on having something
  * to count, because a name with one reported quarter and a name with four are

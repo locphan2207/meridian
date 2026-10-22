@@ -42,7 +42,7 @@ We are currently at the bottom of that table without a licence for any of it.
 The Cboe scrape is the sharpest exposure — the delayed-quote pages prohibit
 auto-extraction outright and Cboe blocks the IPs of parties who do it.
 
-## The read already runs on daily bars
+## Signal Read already runs on daily bars
 
 `CheckInput` in `domain/checks.ts` takes `daily: ApiBar[]`, commented "Daily
 bars. Never the toolbar's range." Trend, RSI and MACD read daily closes by
@@ -52,7 +52,7 @@ recent messages. None are intraday quantities.
 
 **Only the implied-vol check needs options data** — and it is the one already
 labelled as measuring something other than its usual name. Drop or defer it and
-The read is fully licence-free. Conviction already divides by the checks that
+Signal Read is fully licence-free. Conviction already divides by the checks that
 answered, so a six-check read is a shape the product handles natively.
 
 The differentiated asset sits entirely in the exempt tier. What needs expensive
@@ -148,7 +148,7 @@ The price on screen is yesterday's close, not live. The status chip gains one
 state: `EOD PX` (in addition to `DELAYED PX`, `LIVE PX`, `FEED ERROR`).
 
 Consequence: the map shows prior session's moves, the screener sorts on
-yesterday's figures. Everything else unchanged: The read, the checks, the
+yesterday's figures. Everything else unchanged: Signal Read, the checks, the
 watchlist, the logic, the conviction count.
 
 **Don't hide this.** Label the cadence everywhere it appears. Users should know
@@ -157,7 +157,7 @@ paid tier exists (for live data later, if it ever does).
 
 ## Legal notes (before you launch)
 
-The read is investment advice in substance; the shelter is the publisher's
+Signal Read is investment advice in substance; the shelter is the publisher's
 exclusion under *Lowe v. SEC* 472 U.S. 181 (1985) — the advice must be **general
 and impersonal** and published regularly. Seeking Alpha's 2024 outcome confirms
 this can work.

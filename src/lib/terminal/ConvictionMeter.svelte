@@ -65,7 +65,7 @@
 
 	/* The button's whole content in one phrase, since the bars say nothing to a screen reader. */
 	const summary = $derived(
-		`Signals: ${pending ? 'still loading' : tally.map((t) => t.text).join(', ')}${basis ? `, ${basis}` : ''}. See what each check found.`
+		`Signals: ${pending ? 'still loading' : tally.map((t) => t.text).join(', ')}${basis ? `, ${basis}` : ''}. Open the Signal Board.`
 	);
 
 	/*
@@ -101,7 +101,9 @@
 		The cells land on `--stagger`, the beat the signal board in the drawer
 		reads too: the two are the same eleven checks in the same order, and
 		they land together so a reader who has both on screen sees one answer
-		arriving rather than two.
+		arriving rather than two. Each cell swells as it fills and settles
+		back, so on that beat the swell runs left to right — see `@keyframes
+		fill` for why it is a wave and what keeps it from replaying.
 
 		The label is the one part that comes and goes, and only with the
 		meter's width — see `.name` below. The slot's `title` carries the full
@@ -139,11 +141,7 @@
 				{/if}
 			{/if}
 		</span>
-		<!-- Both are drawn; the meter's width shows one. Without the names the
-		     way in is to the meaning of the bars, not to checks a reader can
-		     no longer pick out by name. -->
-		<span class="more labelled">See what each check found →</span>
-		<span class="more bare">See what the meter means →</span>
+		<span class="more">Signal Board →</span>
 	</span>
 </button>
 
@@ -262,8 +260,7 @@
 	 * four names under eleven bars says nothing about the other seven. That is
 	 * every viewport below about 1513, and from 1600 to about 2195 (measured
 	 * October 2026) — 1440, 1024, 820 and every phone among them. The bars still carry their full names as hover text,
-	 * the button's label reads every count, and the link says what it leads
-	 * to instead (`.more` below).
+	 * and the button's label reads every count.
 	 *
 	 * With seven checks a slot could take its label's width below 1024, and
 	 * the two wordiest checks took a few pixels from the others; eleven would
@@ -278,27 +275,11 @@
 		text-align: center;
 	}
 
-	.more.bare {
-		display: inline;
-	}
-
-	.more.labelled {
-		display: none;
-	}
-
 	/* 47em rather than 47.3, so a meter the band widened to exactly 47.3em is
 	   not lost to sub-pixel rounding; a slot of 47em / 11 is still 4.27em. */
 	@container meter (min-width: calc(47em + 40px)) {
 		.name {
 			display: block;
-		}
-
-		.more.bare {
-			display: none;
-		}
-
-		.more.labelled {
-			display: inline;
 		}
 	}
 
@@ -309,7 +290,7 @@
 		/* Neutral: a reading that takes no side, filled. */
 		background: var(--ink-border);
 		transform-origin: left center;
-		animation: fill var(--dur-meter) var(--ease) backwards;
+		animation: fill var(--dur-wave) var(--ease) backwards;
 		/* A verdict that changes under a cell that is already drawn — a check
 		   flipping as its input lands, on a symbol whose other six have already
 		   answered — crosses over instead of snapping. The cell does not move,
@@ -335,12 +316,34 @@
 		box-shadow: inset 0 0 0 1px var(--ink-border);
 	}
 
+	/*
+	 * The wave. Each cell fills from the left and, as it does, swells to two
+	 * and a half times its height, then settles back to its row. Eleven cells
+	 * on `--stagger` put the crest a beat further right on every frame, so the
+	 * swell travels across the meter as the readings land — the answer
+	 * arriving, drawn once (motion, rule 2).
+	 *
+	 * Transform only: the cell's box stays 6px, so the swell is painted over
+	 * the slot's gaps and moves nothing — the band does not change height and
+	 * the chart under it does not shift. `left center` keeps it centred on its
+	 * row while it fills from the left. No ancestor clips: neither the slot,
+	 * the meter nor the button sets `overflow`.
+	 *
+	 * It plays when the cells mount, and they mount only when the read
+	 * settles — they live in the `{:else}` of `pending`, so a new symbol
+	 * (pending, then settled) plays it again and a quote poll, which changes a
+	 * verdict at most, does not: a flipped cell crosses colour (`transition`
+	 * above) and does not swell.
+	 */
 	@keyframes fill {
 		from {
-			transform: scaleX(0);
+			transform: scale(0, 1);
+		}
+		45% {
+			transform: scale(1, 2.5);
 		}
 		to {
-			transform: scaleX(1);
+			transform: scale(1, 1);
 		}
 	}
 
@@ -400,14 +403,14 @@
 	/*
 	 * Below 768 the meter is the bars, and their names where they fit — which
 	 * at eleven they do not on any phone — and nothing that restates them
-	 * (The read's compact card — see `TheRead.svelte`).
+	 * (Signal Read's compact card — see `TheRead.svelte`).
 	 *
 	 * - The tally goes, and the basis with it. Its job is to count "no data"
 	 *   apart from neutral, and the bars do that themselves — an absent check
 	 *   is an outline, a neutral one is filled — while the sentence states the
 	 *   basis and the button's label still reads every count.
-	 * - The link stays, as the one sign this is a way into Signals, but off a
-	 *   line of its own: it sits at the right of The read's
+	 * - The link stays, as the one sign this is a way into the Signal Board,
+	 *   but off a line of its own: it sits at the right of Signal Read's
 	 *   eyebrow, which is otherwise empty. Positioned against `.read`, which
 	 *   is `position: relative` at this width for the purpose. Still inside the
 	 *   button, so tapping it opens the tab.
