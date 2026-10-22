@@ -295,7 +295,7 @@
 	}
 
 	/* Tight widths: drop the session clock and bell, but never the
-	   SIMULATED DATA disclosure. */
+	   provenance disclosure. */
 	@media (max-width: 1279px) {
 		.cluster {
 			gap: 10px;
@@ -345,6 +345,10 @@
 			display: none;
 		}
 
+		/* The countdown is what goes on a phone so the wordmark can stay. It is
+		 * the one item in the bar that is a convenience rather than navigation,
+		 * the name or the disclosure, and the chip's title still says the
+		 * quotes refresh every 20s. */
 		.countdown {
 			display: none;
 		}
