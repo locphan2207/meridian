@@ -125,7 +125,6 @@ class SessionState {
 
 	#applyPrefs(prefs: ApiPrefs): void {
 		terminal.range = prefs.chartRange;
-		terminal.tab = prefs.drawerTab;
 		terminal.showGreeks = prefs.showGreeks;
 		this.#watchPrefs();
 	}
@@ -133,7 +132,9 @@ class SessionState {
 	#stopWatching: (() => void) | undefined;
 
 	/**
-	 * Writes the terminal's view choices back when they change.
+	 * Writes the terminal's view choices back when they change — the range and
+	 * the greeks, not the open tab: the drawer always opens on Overview, so a
+	 * tab click is nothing to remember and must not cost a `PATCH`.
 	 *
 	 * An `$effect` rather than a call inside each setter, because the toolbar
 	 * assigns `terminal.range` directly and there is no method to hook. This is
@@ -150,8 +151,8 @@ class SessionState {
 		let primed = false;
 		this.#stopWatching = $effect.root(() => {
 			$effect(() => {
-				// Read all three so the effect depends on all three.
-				const snapshot = [terminal.range, terminal.tab, terminal.showGreeks];
+				// Read both so the effect depends on both.
+				const snapshot = [terminal.range, terminal.showGreeks];
 				void snapshot;
 
 				if (!primed) {
@@ -177,7 +178,6 @@ class SessionState {
 			void account.patchAccount({
 				prefs: {
 					chartRange: terminal.range,
-					drawerTab: terminal.tab,
 					showGreeks: terminal.showGreeks
 				}
 			});

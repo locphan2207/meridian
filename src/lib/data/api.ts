@@ -1124,26 +1124,26 @@ export interface ApiMacro {
 /**
  * The drawer's tabs, in the order the tab bar draws them.
  *
- * Part of the contract because prefs store which one is open, and the only list
- * of them: `TABS` in `state/terminal.svelte.ts` is this array, not a copy. There
- * used to be a copy, and it gained Ownership while this one did not — so a
- * signed-in reader who left a stock on Ownership had every preferences write
- * rejected as `pref_invalid`, the range and greeks choices riding in the same
- * `PATCH` with it.
+ * Part of the contract because `ApiPrefs.drawerTab` still validates against it,
+ * and the only list of them: `TABS` in `state/terminal.svelte.ts` is this array,
+ * not a copy. There used to be a copy, and it gained Ownership while this one
+ * did not — so a signed-in reader who left a stock on Ownership had every
+ * preferences write rejected as `pref_invalid`, the range and greeks choices
+ * riding in the same `PATCH` with it.
  *
- * Most-read first. Signals is third, straight after the headlines: it is the
- * product's own feature and now carries its evidence too — the eleven checks,
+ * Most-read first. Signals is second, straight after the fundamentals: it is
+ * the product's own feature and carries its evidence too — the eleven checks,
  * then the coverage, positioning and crowd they were read from — so it is the
  * detail of The read's sentence above the drawer rather than a side panel.
- * Earnings follows it, Ownership after that, and the chain, the one Pro tab,
- * goes last. Sentiment was a tab of its own until its figures moved under the
+ * News follows it, then Earnings, Ownership after that, and the chain, the one
+ * Pro tab, goes last. Sentiment was a tab of its own until its figures moved under the
  * board; `prefsFromStore` and `applyPrefsPatch` still accept its id as an
  * alias for Signals (see `LEGACY_DRAWER_TABS` in `domain/account.ts`).
  */
 export const DRAWER_TABS = [
 	'overview',
-	'news',
 	'signals',
+	'news',
 	'earnings',
 	'ownership',
 	'chain'
@@ -1173,6 +1173,10 @@ export interface ApiUser {
  * Every field is something the terminal already lets you choose and then
  * forgets on reload. Nothing was invented to fill a settings screen: a stored
  * preference the UI cannot act on reads as a promise the product does not keep.
+ *
+ * `drawerTab` is the exception, and a leftover: the drawer always opens on
+ * Overview now, so nothing reads or writes it. Stored accounts carry it and the
+ * server still validates it, which is the only reason it has not been retired.
  */
 export interface ApiPrefs {
 	defaultView: ViewId;
@@ -1328,6 +1332,7 @@ export interface ApiPrefsPatch {
 	defaultView?: ViewId;
 	defaultSymbol?: string | null;
 	chartRange?: BarRange;
+	/** Unused — the drawer always opens on Overview. See `ApiPrefs`. */
 	drawerTab?: DrawerTab;
 	showGreeks?: boolean;
 	refreshSeconds?: number;
