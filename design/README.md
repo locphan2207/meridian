@@ -200,10 +200,21 @@ also mark a reading that is itself a call on the price's direction. That covers
 the signal board's bullish and bearish pills, the read band's bars and tally,
 the Stocktwits bull/bear split, the analysts' buy/hold/sell bar, an earnings beat or miss, and fear & greed.
 Green there still means "points to the price going up", never "good" in some
-other sense. A falling yield, a louder mention count and an insider sale stay
-untoned (rule 5). A figure the board already gives a verdict on is not toned a
-second time by a threshold of the panel's own. That is why the put/call figure
-is plain: a second colour on the same number could disagree with its pill.
+other sense. A falling yield and a louder mention count stay untoned (rule 5).
+A figure the board already gives a verdict on is not toned a second time by a
+threshold of the panel's own. That is why the put/call figure is plain: a
+second colour on the same number could disagree with its pill.
+
+A second extension, the owner's call on 2026-10-22: the Ownership tab's share
+changes. An insider's purchase and an institution's addition are `--up`, a sale
+(open-market or scheduled) and a trim are `--down`, because buying shares is a
+position on the price rising and selling is the reverse — the same price sense,
+not "good". Grants and non-market transfers are not buys or sells and stay
+untoned; `tradeDirection` in `domain/ownership.ts` is the list. The colour goes
+on the figures only — never a label, never a row's background — and on one
+figure per row: a holder's Change is toned and the % beside it is not, because
+the change bar already draws that percentage in colour. Cyan keeps its one
+meaning there, an open-market decision.
 
 ### 4. The interesting logic is pure
 
@@ -217,18 +228,31 @@ designed yet.
 
 Green and red are reserved for price direction, and rule 3 already says so. The
 Macro and Ownership views are where that reservation started costing something,
-because both are full of things that *have* a direction and are not price moves:
-a CPI print against its survey, an institution adding to a stake, a yield rising
-— which is a bond price falling, so green would mean both at once.
+because both are full of things that *have* a direction and are not obviously
+price moves: a CPI print against its survey, an institution adding to a stake, a
+yield rising — which is a bond price falling, so green would mean both at once.
 
-The answer both views use is that **direction is carried by position and colour
-is carried by magnitude**. A holder's change bar sits left or right of a centre
-rule; the accent says how far, and never which way. A release is tiered with a
-filled dot against a ring rather than with a hue. Nothing on either view is
-green or red, and neither view is worse for it.
+The answer Macro uses is that **direction is carried by position and colour is
+carried by magnitude**. A release is tiered with a filled dot against a ring
+rather than with a hue, and nothing on Macro is green or red. That still holds:
+a print above its survey is not a call on any one price, and a yield's two
+readings point opposite ways.
 
-If a new panel finds itself wanting green for "good", that is the signal to find
-a positional encoding, not to widen the reservation.
+Ownership started the same way and no longer is. Its change bar sat left or
+right of a centre rule with the accent for length, and its figures were ink. In
+October 2026 the owner judged the result monotone — a reader could not tell a
+page of selling from a page of buying without reading every label — and decided
+that a share bought or sold *is* a position on the price, which puts it inside
+rule 3's extension rather than outside it. So the register now tones its
+figures, and keeps the position too: the bar still sits left or right of the
+rule, the sign and the "Buy"/"Sell" word still print, and colour is never the
+only cue. What it took with it is the limit, not the principle — text only,
+never a row wash, figures not labels, and cyan left to mean "open market".
+
+If a new panel finds itself wanting green for "good", that is still the signal
+to find a positional encoding, not to widen the reservation. Ownership's
+exception rests on a buy being a bet on the price, and a panel that cannot say
+the same about its figures does not get one.
 
 ### 6. State the gap rather than filling it
 
@@ -733,6 +757,24 @@ decision was made is not recoverable from the code.
   1513–1599 and 2195 up. At 1440, 1024, 820 and 390 the bars are unnamed. The
   longer sentences cost the phone card a line more often: three lines for 19
   of 20 names at 390, from 11.
+
+- **2026-10-22 — Ownership in colour.** The owner reversed the tab's untoned
+  rule: both registers read as one grey column, and the selling could not be
+  seen without reading every label. A bought or added figure is now `--up` and a
+  sold or trimmed one `--down` — the insider row's Shares (open-market buy; open
+  market and scheduled sells), the 3M buys and sells counters when above zero,
+  the 12M bought and sold figures, the institutional Change by sign, the Net
+  change tile, and the Increased/New and Decreased/Sold out share figures. The
+  change bar's fill takes the same colours in place of the accent, on the same
+  side of the centre rule. The % beside Change stays ink, so a row carries one
+  toned figure and the bar, and on a phone, where the bar is hidden, one.
+  Grants, transfers, labels, Price and Held after are untoned, and nothing
+  gained a background: cyan's dot, label and wash on an open-market row are
+  unchanged and still the only thing saying "a decision".
+  Rules 3 and 5 say why. `tradeDirection` and `changeDirection` in
+  `domain/ownership.ts` decide the tones, with tests. `--down` went from
+  `oklch(0.65 0.2 25)` to `oklch(0.66 0.2 25)` app-wide, so red text clears AA
+  4.5:1 on an open-market row's cyan wash, where it had measured 4.38:1.
 
 - **2026-10-22 — Short screens.** On a phone held sideways the drawer was
   unreachable. From 768 up it took what the quote, the read and a fixed 220px

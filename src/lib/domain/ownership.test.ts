@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	changeDirection,
 	insiderSentence,
 	institutionalSentence,
 	isDiscretionary,
@@ -8,6 +9,7 @@ import {
 	netChange,
 	staleAgainst,
 	titleCase,
+	tradeDirection,
 	type Holder,
 	type InsiderTrade
 } from './ownership';
@@ -182,5 +184,38 @@ describe('institutionalSentence', () => {
 
 	it('has a shape for a name nothing has filed on', () => {
 		expect(institutionalSentence('X', {}, [])).toBe('No institutional holdings are on file for X.');
+	});
+});
+
+describe('tradeDirection', () => {
+	it('reads a purchase as up and both kinds of sale as down', () => {
+		expect(tradeDirection('market-buy')).toBe('up');
+		expect(tradeDirection('market-sell')).toBe('down');
+		expect(tradeDirection('scheduled-sell')).toBe('down');
+	});
+
+	it('gives grants, transfers and unknown words no direction', () => {
+		expect(tradeDirection('grant')).toBeUndefined();
+		expect(tradeDirection('disposal')).toBeUndefined();
+		expect(tradeDirection('other')).toBeUndefined();
+	});
+
+	it('follows the classification of an automatic purchase', () => {
+		expect(tradeDirection(kindOf('Automatic Buy'))).toBe('up');
+		expect(tradeDirection(kindOf('Automatic Sell'))).toBe('down');
+		expect(tradeDirection(kindOf('Acquisition (Non Open Market)'))).toBeUndefined();
+	});
+});
+
+describe('changeDirection', () => {
+	it('tones by sign', () => {
+		expect(changeDirection(1200)).toBe('up');
+		expect(changeDirection(-0.4)).toBe('down');
+	});
+
+	it('leaves flat and absent untoned', () => {
+		expect(changeDirection(0)).toBeUndefined();
+		expect(changeDirection(undefined)).toBeUndefined();
+		expect(changeDirection(Number.NaN)).toBeUndefined();
 	});
 });

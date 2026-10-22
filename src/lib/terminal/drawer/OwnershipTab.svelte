@@ -1,7 +1,13 @@
 <script lang="ts">
 	import type { ApiHolder, ApiInsiderTrade } from '$lib/data/api';
 	import { NONE, cap, monthDayYear, num, numOr, pctOr, shares } from '$lib/domain/format';
-	import { isDiscretionary, staleAgainst, titleCase } from '$lib/domain/ownership';
+	import {
+		changeDirection,
+		isDiscretionary,
+		staleAgainst,
+		titleCase,
+		tradeDirection
+	} from '$lib/domain/ownership';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { ownership } from '$lib/state/ownership.svelte';
@@ -27,13 +33,24 @@
 	 * every switch, so the choice and the open-market filter live on
 	 * `TerminalState` beside `earningsView`, and are not saved to the account.
 	 *
-	 * ## Why nothing here is green or red
+	 * ## What is green, what is red, and what stays cyan
 	 *
-	 * `--up` and `--down` are reserved for price direction, and neither a bigger
-	 * stake nor an insider sale is a price move. So magnitude is carried by the
-	 * accent against ink, and *direction* is carried by position: a holder's
-	 * change bar sits left or right of a centre rule. The moment green meant both
-	 * "rising" and "bought", a reader would have to work out which.
+	 * Buying shares is a position on the price rising and selling is the
+	 * reverse, so a figure that bought is `--up` and one that sold is `--down` —
+	 * the owner's call of 2026-10-22, the price sense design rule 3 already
+	 * extends to the board's pills. It reverses the tab's earlier rule, that
+	 * nothing here was toned: the register was monotone, and a reader could not
+	 * see the selling without reading every label. Which kinds count is
+	 * `tradeDirection`, and a grant or transfer has no direction.
+	 *
+	 * Three things hold it in check. Cyan keeps its one meaning — the filled dot,
+	 * the label and the faint wash say "a decision, at market" — and the new
+	 * colours carry only which way. Colour is on the figures, never a label and
+	 * never a row's background, so a page of sales is a column of red numbers
+	 * rather than a red table — and on one figure a row: a holder's Change is
+	 * toned and its % is not, since the bar already draws the % in colour. And
+	 * it is never the only cue: the sign, the "Buy"/"Sell" word and the change
+	 * bar's side of the centre rule all stay.
 	 */
 	interface Props {
 		symbol: string;
@@ -126,18 +143,21 @@
 			<div class="tiles">
 				<div class="tile">
 					<span class="label">Open-market buys · 3M</span>
-					<span class="value">{numOr(s?.buys3m, 0)}</span>
+					<span class="value" class:up={(s?.buys3m ?? 0) > 0}>{numOr(s?.buys3m, 0)}</span>
 					<span class="sub">{shares(s?.sharesBought3m)} shares</span>
 				</div>
 				<div class="tile">
 					<span class="label">Sells · 3M</span>
-					<span class="value">{numOr(s?.sells3m, 0)}</span>
+					<span class="value" class:down={(s?.sells3m ?? 0) > 0}>{numOr(s?.sells3m, 0)}</span>
 					<span class="sub">{shares(s?.sharesSold3m)} shares</span>
 				</div>
 				<div class="tile">
 					<span class="label">Trades · 12M</span>
 					<span class="value">{numOr(s?.trades12m, 0)}</span>
-					<span class="sub">{shares(s?.sharesBought12m)} bought / {shares(s?.sharesSold12m)} sold</span>
+					<span class="sub"
+						><span class:up={(s?.sharesBought12m ?? 0) > 0}>{shares(s?.sharesBought12m)}</span> bought /
+						<span class:down={(s?.sharesSold12m ?? 0) > 0}>{shares(s?.sharesSold12m)}</span> sold</span
+					>
 				</div>
 				<div class="tile">
 					<span class="label">Shares traded · 12M</span>
@@ -184,6 +204,7 @@
 					</p>
 				{:else}
 					{#each shown as t, i (`${t.insider}-${t.date}-${t.shares}-${i}`)}
+						{@const dir = tradeDirection(t.kind)}
 						<div class="row" class:market={isDiscretionary(t.kind)} role="row">
 							<span class="c-name">{titleCase(t.insider)}</span>
 							<span class="c-relation">{t.relation || NONE}</span>
@@ -192,7 +213,9 @@
 								<span class="dot" class:filled={isDiscretionary(t.kind)}></span>
 								{KIND_LABEL[t.kind]}
 							</span>
-							<span class="c-num">{shares(t.shares)}</span>
+							<span class="c-num" class:up={dir === 'up'} class:down={dir === 'down'}
+								>{shares(t.shares)}</span
+							>
 							<!--
 								An em dash, never `$0.00`. A grant has no market price and the
 								upstream reports zero for it; `positive()` in the source turns
@@ -213,6 +236,7 @@
 			</p>
 		{:else}
 			{@const s = record?.institutional}
+			{@const netDir = changeDirection(record?.net)}
 			<div class="tiles">
 				<div class="tile">
 					<span class="label">Institutional ownership</span>
@@ -238,7 +262,7 @@
 				</div>
 				<div class="tile">
 					<span class="label">Net change</span>
-					<span class="value">
+					<span class="value" class:up={netDir === 'up'} class:down={netDir === 'down'}>
 						{#if record?.net === undefined}
 							{NONE}
 						{:else}
@@ -253,22 +277,22 @@
 				<div class="position">
 					<span class="p-label">Increased</span>
 					<span class="p-holders">{numOr(s?.increasedHolders, 0)} holders</span>
-					<span class="p-shares">{shares(s?.increasedShares)}</span>
+					<span class="p-shares" class:up={(s?.increasedShares ?? 0) > 0}>{shares(s?.increasedShares)}</span>
 				</div>
 				<div class="position">
 					<span class="p-label">Decreased</span>
 					<span class="p-holders">{numOr(s?.decreasedHolders, 0)} holders</span>
-					<span class="p-shares">{shares(s?.decreasedShares)}</span>
+					<span class="p-shares" class:down={(s?.decreasedShares ?? 0) > 0}>{shares(s?.decreasedShares)}</span>
 				</div>
 				<div class="position">
 					<span class="p-label">New</span>
 					<span class="p-holders">{numOr(s?.newHolders, 0)} holders</span>
-					<span class="p-shares">{shares(s?.newShares)}</span>
+					<span class="p-shares" class:up={(s?.newShares ?? 0) > 0}>{shares(s?.newShares)}</span>
 				</div>
 				<div class="position">
 					<span class="p-label">Sold out</span>
 					<span class="p-holders">{numOr(s?.soldOutHolders, 0)} holders</span>
-					<span class="p-shares">{shares(s?.soldOutShares)}</span>
+					<span class="p-shares" class:down={(s?.soldOutShares ?? 0) > 0}>{shares(s?.soldOutShares)}</span>
 				</div>
 			</div>
 
@@ -293,6 +317,7 @@
 					</p>
 				{:else}
 					{#each holders as h (h.name)}
+						{@const sharesDir = changeDirection(h.sharesChange)}
 						<div class="row" role="row">
 							<span class="c-name">{h.name}</span>
 							<!--
@@ -306,7 +331,7 @@
 								{monthDayYear(h.filed)}
 							</span>
 							<span class="c-num wide">{shares(h.sharesHeld)}</span>
-							<span class="c-num">
+							<span class="c-num" class:up={sharesDir === 'up'} class:down={sharesDir === 'down'}>
 								{#if h.sharesChange === undefined}
 									{NONE}
 								{:else}
@@ -624,11 +649,12 @@
 	}
 
 	/*
-	 * Direction by position, never by colour.
+	 * Direction twice: by position and by colour.
 	 *
-	 * `--up` and `--down` are reserved for price moves, and a holder adding to a
-	 * stake is not one. The fill sits left or right of the centre rule and the
-	 * accent carries magnitude only.
+	 * The fill sits right of the centre rule for an addition and left for a
+	 * trim, and takes `--up` or `--down` with it — a mark, not a background, so
+	 * it is the one place the new colours fill rather than set text. Position
+	 * is kept so colour is never the only cue; length still carries magnitude.
 	 */
 	.c-bar {
 		flex: none;
@@ -650,12 +676,13 @@
 		right: 50%;
 		max-width: 50%;
 		border-radius: var(--r-pill);
-		background: var(--accent);
+		background: var(--down);
 	}
 
 	.fill.up {
 		right: auto;
 		left: 50%;
+		background: var(--up);
 	}
 
 	.centre {
@@ -665,6 +692,19 @@
 		bottom: -2px;
 		width: 1px;
 		background: var(--ink-border);
+	}
+
+	/*
+	 * A bought or added figure, and a sold or trimmed one. Text colour only —
+	 * declared after `.row`, `.value` and `.p-shares` so it wins at their
+	 * specificity, and never on a label or a row's background.
+	 */
+	.up {
+		color: var(--up);
+	}
+
+	.down {
+		color: var(--down);
 	}
 
 	.empty {

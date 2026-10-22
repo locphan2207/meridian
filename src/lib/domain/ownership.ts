@@ -117,6 +117,23 @@ export function isDiscretionary(kind: TradeKind): boolean {
 	return kind === 'market-buy' || kind === 'market-sell';
 }
 
+/**
+ * Which way a transaction moved the insider's stake, as the price reads it.
+ *
+ * `up` is a purchase and `down` is a sale, because buying shares is a position
+ * on the price rising and selling is the reverse — the same sense `--up` and
+ * `--down` carry everywhere else (design rule 3). A scheduled-plan sale counts:
+ * it was decided months earlier, but shares still went to market, and the
+ * cyan of an open-market row is what says whether it was a decision. A grant,
+ * a non-market transfer and an unrecognised word are none of these, so they
+ * have no direction rather than a guessed one.
+ */
+export function tradeDirection(kind: TradeKind): 'up' | 'down' | undefined {
+	if (kind === 'market-buy') return 'up';
+	if (kind === 'market-sell' || kind === 'scheduled-sell') return 'down';
+	return undefined;
+}
+
 interface Actor {
 	insider: string;
 	shares: number;
@@ -285,6 +302,17 @@ export function netChange(summary: OwnershipSummary): number | undefined {
 	const down = summary.decreasedShares;
 	if (up === undefined && down === undefined) return undefined;
 	return (up ?? 0) - (down ?? 0);
+}
+
+/**
+ * Which way a holding changed, by sign.
+ *
+ * Zero is flat and absent is unknown, and neither is a direction — a holder
+ * who reported no change is not drawn as having added.
+ */
+export function changeDirection(change: number | undefined): 'up' | 'down' | undefined {
+	if (change === undefined || change === 0 || Number.isNaN(change)) return undefined;
+	return change > 0 ? 'up' : 'down';
 }
 
 /**
