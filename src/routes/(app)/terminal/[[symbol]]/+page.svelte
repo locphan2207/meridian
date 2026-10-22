@@ -234,19 +234,28 @@
 		min-width: 0;
 	}
 
+	/*
+	 * The column scrolls at every width, not only below 768.
+	 *
+	 * Below 768 the terminal is one scrolling column in the design's stated
+	 * order: quote -> read -> range chips -> chart -> board -> news, and the
+	 * drawer takes the height its content needs.
+	 *
+	 * From 768 up the drawer shares what the quote, the read, the chips and the
+	 * chart leave over, and it has a floor (`.drawer` in `Drawer.svelte`). While
+	 * the leftover is above that floor nothing overflows, so `auto` draws no
+	 * scrollbar and the desk is laid out exactly as it was. On a short viewport
+	 * the floor wins and the column scrolls down to the drawer. Before this, the
+	 * column was `visible` inside a frame that clips: a phone held sideways gave
+	 * the drawer one pixel and its panel none, with nothing to scroll to reach
+	 * them.
+	 */
 	.centre {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
 		min-height: 0;
-	}
-
-	/* Below 768 the terminal becomes one scrolling column in the design's
-	   stated order: quote -> read -> range chips -> chart -> board -> news. */
-	@media (max-width: 767px) {
-		.centre {
-			overflow-y: auto;
-		}
+		overflow-y: auto;
 	}
 </style>
