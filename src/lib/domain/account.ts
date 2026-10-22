@@ -237,9 +237,13 @@ export const MAX_REFRESH_SECONDS = 300;
  * What a new account gets.
  *
  * These mirror the app's own initial state — `terminal.range` opens on `3M`,
- * `terminal.tab` on `overview`, `showGreeks` true, the feed polling every 20
- * seconds — so signing up changes nothing about how the terminal behaves. The
- * settings a reader first sees are a description of what they already had.
+ * `showGreeks` true, the feed polling every 20 seconds — so signing up changes
+ * nothing about how the terminal behaves. The settings a reader first sees are
+ * a description of what they already had.
+ *
+ * `drawerTab` is kept for the stored records and the validators, but nothing
+ * reads or writes it: the drawer always opens on Overview, because a refresh
+ * starts the reading over at the fundamentals.
  */
 export const DEFAULT_PREFS: Omit<ApiPrefs, 'updatedAt'> = {
 	defaultView: 'terminal',
