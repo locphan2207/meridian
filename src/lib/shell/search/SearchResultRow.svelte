@@ -87,7 +87,7 @@
 	}
 
 	.lead {
-		font-size: calc(13.5px * var(--type-scale));
+		font-size: calc(13.5px * var(--type-scale) + var(--type-lift));
 		font-weight: 600;
 		letter-spacing: -0.005em;
 	}

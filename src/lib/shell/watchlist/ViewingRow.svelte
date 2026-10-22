@@ -89,7 +89,7 @@
 	}
 
 	.label {
-		font-size: calc(8.5px * var(--type-scale));
+		font-size: calc(8.5px * var(--type-scale) + var(--type-lift));
 		font-weight: 600;
 		letter-spacing: 0.12em;
 		text-transform: uppercase;
@@ -222,6 +222,15 @@
 	}
 
 	/* 1280–1599: the rail narrows and drops the company name, as the rows do. */
+	/* The one size under the ladder's bottom step, and lifted it is still
+	 * 10.5px — under the phone's 11px floor. So on a phone it takes the bottom
+	 * step itself, which is 11 there. */
+	@media (max-width: 767px) {
+		.label {
+			font-size: var(--text-tag);
+		}
+	}
+
 	@media (max-width: 1599px) and (min-width: 1280px) {
 		.name {
 			display: none;

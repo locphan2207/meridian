@@ -126,7 +126,7 @@
 
 	.verdict {
 		font-family: var(--font-display);
-		font-size: calc(24px * var(--type-scale));
+		font-size: calc(24px * var(--type-scale) + var(--type-lift));
 		color: var(--accent-text);
 	}
 

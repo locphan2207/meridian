@@ -57,6 +57,17 @@
 		border-radius: var(--r-control);
 	}
 
+	/* A focused input under 16px makes iOS Safari zoom the page, and the
+	 * row's figure size is 14 even with the phone's lift — so on a phone the
+	 * field takes the control size every other input uses, and the height
+	 * to hold it. */
+	@media (max-width: 767px) {
+		.field {
+			height: 36px;
+			font-size: var(--text-control);
+		}
+	}
+
 	.field::placeholder {
 		color: var(--ink-caption);
 	}

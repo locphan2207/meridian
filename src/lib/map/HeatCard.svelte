@@ -166,7 +166,11 @@
 
 	.rows li {
 		display: grid;
-		grid-template-columns: auto calc(46px * var(--type-scale)) minmax(0, 1fr) auto;
+		/* The symbol column is the width of "GOOGL" at the row's size, so it
+		 * grows with the lift too, four pixels to each (46 / 11.5): the card only
+		 * draws for a pointer that hovers, but a desk window narrower than 768
+		 * is one. The name beside it is the cell that gives the room back. */
+		grid-template-columns: auto calc(46px * var(--type-scale) + 4 * var(--type-lift)) minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 7px;
 		padding: 2px 10px;

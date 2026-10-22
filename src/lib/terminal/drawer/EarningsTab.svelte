@@ -582,7 +582,7 @@
 	.sentence {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: calc(20px * var(--type-scale));
+		font-size: calc(20px * var(--type-scale) + var(--type-lift));
 		line-height: 1.18;
 		letter-spacing: -0.012em;
 		text-wrap: pretty;
