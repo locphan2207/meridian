@@ -9,7 +9,7 @@ import { putCallBand, putCallNote, sentiment } from './sentiment';
  * The Reddit half of the Sentiment tab's view model.
  *
  * The rest of `sentiment.ts` predates this file and is covered through the
- * checks and The read; what is new, and what these pin, is the chatter shaping
+ * checks and Signal Read; what is new, and what these pin, is the chatter shaping
  * — specifically the three places it would be easy to render a claim the data
  * does not support:
  *

@@ -3,7 +3,7 @@
  *
  * The design specifies a stale state precisely: a down-coloured banner with a
  * pulsing dot and Retry, values still visible at 45% opacity but no longer
- * updating, and The read holding its last sentence with an "as of HH:MM" stamp.
+ * updating, and Signal Read holding its last sentence with an "as of HH:MM" stamp.
  * Modelling it as explicit state — rather than inferring it from a failed
  * request — is what lets the whole terminal degrade together.
  */
@@ -22,7 +22,7 @@ function easternClock(at: Date = new Date()): string {
 class FeedState {
 	status = $state<FeedStatus>('live');
 	/**
-	 * The timestamp The read freezes at when the feed drops.
+	 * The timestamp Signal Read freezes at when the feed drops.
 	 *
 	 * Seeded from the real clock. It used to be the literal string `15:41` —
 	 * the time showing in the design prototype's screenshots — which meant a

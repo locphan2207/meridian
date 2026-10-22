@@ -1134,7 +1134,7 @@ export interface ApiMacro {
  * Most-read first. Signals is second, straight after the fundamentals: it is
  * the product's own feature and carries its evidence too — the eleven checks,
  * then the coverage, positioning and crowd they were read from — so it is the
- * detail of The read's sentence above the drawer rather than a side panel.
+ * detail of Signal Read's sentence above the drawer rather than a side panel.
  * News follows it, then Earnings, Ownership after that, and the chain, the one
  * Pro tab, goes last. Sentiment was a tab of its own until its figures moved under the
  * board; `prefsFromStore` and `applyPrefsPatch` still accept its id as an
