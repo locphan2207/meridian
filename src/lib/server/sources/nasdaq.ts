@@ -18,6 +18,7 @@
  * probed once and cached — see `assetClass()`.
  */
 
+import { INSIDER_ROWS } from '$lib/domain/checks';
 import { isCommonEquity } from '$lib/domain/equity';
 import {
 	DEFAULT_LAG,
@@ -2483,7 +2484,9 @@ function counter(table: CounterTable | undefined, label: RegExp, span: '3m' | '1
 export async function insiderTrades(symbol: string): Promise<InsiderActivity | null> {
 	return cached(`nasdaq:insider:${symbol}`, { ttl: STATIC_TTL_MS }, async () => {
 		const d = await get<InsiderBody>(
-			`/company/${encodeURIComponent(symbol)}/insider-trades?limit=50&type=ALL`,
+			// The insider check reads the cap to know when the rows ran out before
+			// its 90 days did — one number, so the two cannot drift.
+			`/company/${encodeURIComponent(symbol)}/insider-trades?limit=${INSIDER_ROWS}&type=ALL`,
 			'insider'
 		);
 		if (!d) return null;
