@@ -189,7 +189,13 @@
 		border-bottom: 1px solid var(--ink-rule-soft);
 	}
 
+	/* A tab's label is one line at every width, and the hint is what gives way.
+	 * With the tablet's lifted type the six tabs and the Earnings hint no longer
+	 * fit 768 side by side, and the bar shrank "Option chain" onto two lines in
+	 * a 31px bar; now the hint ends in an ellipsis instead. */
 	.tab {
+		flex: none;
+		white-space: nowrap;
 		font-size: var(--text-figure);
 		padding: 0 13px;
 		border-bottom: 2px solid transparent;
@@ -217,6 +223,9 @@
 		font-size: var(--text-caption);
 		color: rgb(var(--ink) / 0.4);
 		padding-right: 8px;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 

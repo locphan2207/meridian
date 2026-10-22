@@ -143,7 +143,7 @@
 	}
 
 	/*
-	 * The phone: the strip stops being a strip.
+	 * Below 1024 the strip stops being a strip.
 	 *
 	 * As one flex row it had the expiry chips on the left and four `nowrap`
 	 * stats on the right, and on a 390px screen the stats won — they cannot
@@ -151,18 +151,19 @@
 	 * did what it was asked to: one chip per line, eighteen lines tall, a
 	 * column of dates where a row of them belonged. The grid itself was pushed
 	 * so far down that the tab opened on nothing but expiries, and the stats
-	 * ran off the right edge anyway.
+	 * ran off the right edge anyway. A tablet met the same thing more slowly:
+	 * at 768 the chips were four to a row and six rows deep before the lift,
+	 * and two to a row and ten deep with it.
 	 *
 	 * Stacked, each half gets the full width and can be what it is: the dates
-	 * scroll sideways in their own track, the four readings sit in a 2x2 block
-	 * where all of them are legible at once.
+	 * scroll sideways in their own track, and the four readings sit under them
+	 * — in one row from 768, where they fit, and a 2x2 block on a phone.
 	 */
-	@media (max-width: 767px) {
+	@media (max-width: 1023px) {
 		.strip {
 			flex-direction: column;
 			align-items: stretch;
 			gap: 10px;
-			padding: 9px 12px;
 		}
 
 		/*
@@ -195,6 +196,12 @@
 		/* It only existed to push the stats to the far end of one row. */
 		.spacer {
 			display: none;
+		}
+	}
+
+	@media (max-width: 767px) {
+		.strip {
+			padding: 9px 12px;
 		}
 
 		.stats {
