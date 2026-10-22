@@ -6,8 +6,8 @@ export type TabId = DrawerTab;
 
 export const TAB_LABELS: Record<TabId, string> = {
 	overview: 'Overview',
-	news: 'News',
 	signals: 'Signals',
+	news: 'News',
 	earnings: 'Earnings',
 	ownership: 'Ownership',
 	chain: 'Option chain'
@@ -16,9 +16,9 @@ export const TAB_LABELS: Record<TabId, string> = {
 /** Right-aligned contextual hint in the drawer's tab bar. */
 export const TAB_HINTS: Record<TabId, string> = {
 	overview: 'Fundamentals',
-	news: 'Headlines, newest first',
 	// No count either: the bars beside it already say how many there are.
 	signals: 'Each check and the evidence behind it',
+	news: 'Headlines, newest first',
 	// No count in the wording, deliberately: how many quarters the upstream
 	// carries is a property of the symbol, and a hint that said "four" would be
 	// wrong for a name that has only reported twice.
@@ -31,6 +31,10 @@ export const TAB_HINTS: Record<TabId, string> = {
 
 class TerminalState {
 	range = $state<BarRange>('3M');
+	/**
+	 * Always `overview` on a page load, signed in or not — it is not restored
+	 * from the account. A refresh starts the reading over at the fundamentals.
+	 */
 	tab = $state<TabId>('overview');
 
 	/**
@@ -64,8 +68,8 @@ class TerminalState {
 	 *
 	 * Not persisted. `ApiPrefs` carries the choices that decide what the terminal
 	 * opens as, and adding a field to the account record is a change to a stored
-	 * contract — worth it for the tab you land on, not for which of two renderings
-	 * of one panel you last looked at.
+	 * contract — not worth it for which of two renderings of one panel you last
+	 * looked at.
 	 */
 	earningsView = $state<'table' | 'bars'>('bars');
 
