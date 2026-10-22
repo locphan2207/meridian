@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { SymbolView } from '$lib/data/view';
 import type { Check, CheckVerdict } from './checks';
-import { read } from './theRead';
+import { read, stepFor } from './theRead';
 
 /**
  * The read is the product's signature: it states an opinion in a full sentence.
@@ -22,7 +22,13 @@ const check = (name: string, verdict: CheckVerdict): Check => ({
 
 const view = { symbol: 'AAPL', pending: false, stale: false } as SymbolView;
 
-/** The seven checks' real names, in `checksFor` order, so the wording is the shipped wording. */
+/**
+ * The seven checks the read was built on until October 2026, in their order
+ * then. Most of the cases below are written against them because the stance
+ * rule promises that a fully answered seven reads exactly as it did — see
+ * "the stance scales with the checks that answered" — and the sentence's
+ * wording does not depend on how many checks there are.
+ */
 const NAMES = [
 	'Trend · MA20',
 	'Momentum · RSI 14',
@@ -34,6 +40,32 @@ const NAMES = [
 ];
 
 const seven = (...verdicts: CheckVerdict[]): Check[] => verdicts.map((v, i) => check(NAMES[i], v));
+
+/** The eleven, in `checksFor` order — `checkNames.test.ts` pins that this is it. */
+const ELEVEN = [
+	'Trend · MA20',
+	'Momentum · RSI 14',
+	'MACD 12/26/9',
+	'Relative strength',
+	'Long trend · MA200',
+	'Analyst consensus',
+	'Earnings',
+	'Options positioning',
+	'Short interest',
+	'Insider activity',
+	'Retail sentiment'
+];
+
+const eleven = (...verdicts: CheckVerdict[]): Check[] =>
+	verdicts.map((v, i) => check(ELEVEN[i], v));
+
+/** `bull` bullish, `bear` bearish, the rest of `n` neutral, then `absent` ABSENT. */
+const board = (bull: number, bear: number, n: number, absent = 0): CheckVerdict[] => [
+	...Array<CheckVerdict>(bull).fill('BULLISH'),
+	...Array<CheckVerdict>(bear).fill('BEARISH'),
+	...Array<CheckVerdict>(n - bull - bear).fill('NEUTRAL'),
+	...Array<CheckVerdict>(absent).fill('ABSENT')
+];
 
 describe('when nothing has answered', () => {
 	const result = read(seven(...Array<CheckVerdict>(7).fill('ABSENT')), view);
@@ -241,5 +273,97 @@ describe('the meter', () => {
 			'BEARISH'
 		];
 		expect(read(seven(...verdicts), view).meter).toEqual(verdicts);
+	});
+});
+
+describe('the stance scales with the checks that answered', () => {
+	/** The rule as it stood for seven checks: the net, clamped at ±3. */
+	const BEFORE: Record<number, string> = {
+		3: 'are strongly bullish',
+		2: 'lean bullish',
+		1: 'tilt bullish',
+		0: 'are evenly split',
+		[-1]: 'tilt bearish',
+		[-2]: 'lean bearish',
+		[-3]: 'are strongly bearish'
+	};
+	const before = (net: number) => BEFORE[Math.max(-3, Math.min(3, net))];
+
+	/*
+	 * The promise the rescaling was made under: every split a fully answered
+	 * seven can produce reads exactly as it did. Every one, not a sample.
+	 */
+	it('reads a fully answered seven exactly as before, for every net', () => {
+		for (let bull = 0; bull <= 7; bull++) {
+			for (let bear = 0; bull + bear <= 7; bear++) {
+				if (!bull && !bear) continue; // all neutral is its own stance
+				const result = read(seven(...board(bull, bear, 7)), view);
+				expect(result.stance, `${bull} bullish, ${bear} bearish`).toBe(before(bull - bear));
+			}
+		}
+	});
+
+	// Below seven the old rule stands too: two of two is not "strongly".
+	it('keeps the old rule when fewer than seven answered', () => {
+		for (let answered = 1; answered <= 7; answered++) {
+			for (let net = -answered; net <= answered; net++) {
+				expect(stepFor(net, answered)).toBe(Math.max(-3, Math.min(3, net)));
+			}
+		}
+		expect(read(eleven(...board(2, 0, 2, 9)), view).stance).toBe('lean bullish');
+	});
+
+	it.each([
+		// bull, bear, answered, before, after
+		[3, 0, 11, 'are strongly bullish', 'tilt bullish'],
+		[4, 0, 11, 'are strongly bullish', 'lean bullish'],
+		[5, 0, 11, 'are strongly bullish', 'are strongly bullish'],
+		[6, 2, 11, 'are strongly bullish', 'lean bullish'],
+		[7, 2, 11, 'are strongly bullish', 'are strongly bullish'],
+		[2, 0, 11, 'lean bullish', 'tilt bullish'],
+		[1, 0, 11, 'tilt bullish', 'tilt bullish'],
+		[0, 5, 11, 'are strongly bearish', 'are strongly bearish'],
+		[1, 5, 11, 'are strongly bearish', 'lean bearish'],
+		[4, 4, 11, 'are evenly split', 'are evenly split'],
+		[3, 0, 9, 'are strongly bullish', 'lean bullish'],
+		[4, 0, 9, 'are strongly bullish', 'are strongly bullish'],
+		[3, 0, 8, 'are strongly bullish', 'lean bullish']
+	] as [number, number, number, string, string][])(
+		'%i bullish, %i bearish of %i answered: %s before, %s now',
+		(bull, bear, answered, was, now) => {
+			expect(before(bull - bear)).toBe(was);
+			const result = read(eleven(...board(bull, bear, answered, 11 - answered)), view);
+			expect(result.stance).toBe(now);
+		}
+	);
+
+	// One bullish check against ten neutrals is a tilt, never a split.
+	it('never rounds a non-zero net down to evenly split', () => {
+		for (let answered = 1; answered <= 11; answered++) {
+			expect(stepFor(1, answered)).toBe(1);
+			expect(stepFor(-1, answered)).toBe(-1);
+		}
+	});
+
+	it('names the new checks in the sentence with the verb they take', () => {
+		const sentence = read(
+			eleven(
+				'NEUTRAL',
+				'NEUTRAL',
+				'NEUTRAL',
+				'NEUTRAL',
+				'BULLISH',
+				'NEUTRAL',
+				'BULLISH',
+				'NEUTRAL',
+				'BEARISH',
+				'BEARISH',
+				'NEUTRAL'
+			),
+			view
+		).sentence;
+		expect(sentence).toBe(
+			"AAPL's signals are evenly split — the 200-day trend and earnings are bullish, short interest and insiders are bearish."
+		);
 	});
 });

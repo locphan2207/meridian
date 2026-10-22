@@ -7,8 +7,8 @@ import { Resource } from './resource.svelte';
  * Historical bars, keyed by symbol and range.
  *
  * These feed three things: the price chart Meridian draws (`PriceChart.svelte`),
- * the toolbar's OHLC readout, and the indicator values three of the seven
- * checks turn into verdicts. With `PUBLIC_TRADINGVIEW_CHART` on, the chart is
+ * the toolbar's OHLC readout, and the closes five of the eleven checks turn
+ * into verdicts. With `PUBLIC_TRADINGVIEW_CHART` on, the chart is
  * TradingView's iframe instead, fetching its own history, and only the other
  * two read from here.
  *

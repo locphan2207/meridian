@@ -33,7 +33,7 @@
 		 *
 		 * Computed on the terminal page and passed down rather than worked out
 		 * here, so the signal board and the conviction meter cannot disagree about
-		 * whether the same seven checks have loaded.
+		 * whether the same eleven checks have loaded.
 		 */
 		boardPending: boolean;
 		/**

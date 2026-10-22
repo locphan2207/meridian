@@ -24,8 +24,8 @@
 				The settled sentence for an unanswered read is "X has nothing to read
 				yet — no check has an input", which is exactly right for a name too
 				thinly covered to read and wrong for one that is simply still
-				loading. Both produced it, because both reach `read()` with seven
-				ABSENT checks. The flag is what separates them, and the placeholder
+				loading. Both produced it, because both reach `read()` with every
+				check ABSENT. The flag is what separates them, and the placeholder
 				keeps the band's height so the sentence doesn't jump when it lands.
 			-->
 			<p class="sentence loading">
@@ -46,6 +46,14 @@
 </section>
 
 <style>
+	/*
+	 * The band is a container, and its font size is the sentence's. The meter
+	 * widens to show its labels only where the band can hold them *and* a
+	 * sentence column of 38em — the width the longest sentence the read can
+	 * produce needs to stay on two lines — and that rule is written in this
+	 * em (`ConvictionMeter.svelte`). Every text inside sets its own size, so
+	 * the declaration is read by the query and the sentence and by nothing else.
+	 */
 	.read {
 		flex: none;
 		display: flex;
@@ -54,6 +62,8 @@
 		padding: 13px 14px 14px;
 		border-bottom: 1px solid var(--ink-rule-soft);
 		background: var(--header-wash);
+		container: band / inline-size;
+		font-size: var(--text-read);
 	}
 
 	.copy {
@@ -74,7 +84,7 @@
 	.sentence {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: var(--text-read);
+		font-size: 1em;
 		line-height: 1.16;
 		letter-spacing: -0.012em;
 		text-wrap: pretty;
@@ -91,7 +101,7 @@
 
 	/* Right rail collapses below 1600; the sentence steps down with it. */
 	@media (max-width: 1599px) {
-		.sentence {
+		.read {
 			font-size: calc(20px * var(--type-scale) + var(--type-lift));
 		}
 	}
@@ -129,12 +139,15 @@
 			padding: 9px 14px 10px;
 		}
 
+		.read {
+			font-size: calc(15px * var(--type-scale) + var(--type-lift));
+		}
+
 		.copy {
 			gap: 4px;
 		}
 
 		.sentence {
-			font-size: calc(15px * var(--type-scale) + var(--type-lift));
 			min-height: 2lh;
 		}
 

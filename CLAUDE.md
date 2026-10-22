@@ -1,7 +1,7 @@
 # Meridian
 
 A market terminal: quotes, an option chain, a market map and a screener, over
-real upstreams. The signature feature is **The read** — seven independent checks
+real upstreams. The signature feature is **The read** — eleven independent checks
 on a name reduced to one English sentence with a stance and a conviction count.
 
 SvelteKit 5 (runes), TypeScript, `adapter-node`. Client-rendered SPA plus a thin
@@ -438,8 +438,10 @@ which is the better fix where it is available.
 already built; it never calls `checks()` itself, so the sentence and the board
 cannot disagree. The meter's bar labels and the checks the sentence names come
 from one table, `domain/checkNames.ts`, so every check the sentence names is a
-bar a reader can find — and the stance describes the signals ("AAPL's signals
-tilt bearish"), never the price. Same principle behind the map's sector averages, its breadth
+bar a reader can find — named under it where eleven names fit, and by its hover
+title where they do not, because the row of names goes whole or not at all — and
+the stance describes the signals ("AAPL's signals tilt bearish"), never the
+price. Same principle behind the map's sector averages, its breadth
 count and the rail's movers being reductions of one set of rows — the S&P 500's
 last-session moves. The screener is a different population on purpose (see
 below), and nothing on the map is computed from it.
@@ -560,7 +562,9 @@ and the map tile's hover hairline are kept under it; everything else goes.
   they do not reconcile: Nasdaq reports eleven open-market buys in three months
   while none appears in fifty rows of the transaction table. Both are shown, the
   footnote says they are separate reads, and neither is quietly adjusted to
-  agree with the other.
+  agree with the other. The read's insider check counts the rows, never the
+  counters, because only the rows can tell a scheduled-plan sale from a
+  decision.
 - **The terminal's core stays public; four features are sold.** Quotes, the
   chart, the company record, the map, fear & greed, search and news need no
   account and no payment. The option chain, the screener's per-symbol columns,

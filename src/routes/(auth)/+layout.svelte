@@ -17,7 +17,7 @@
 	 * Read from the same constants the server slices the universe with, so the
 	 * next change to that number carries this copy with it rather than leaving
 	 * it to be caught by eye. The check count stays a literal: it is the shape of
-	 * the board itself — seven checks, named one by one in `domain/checks.ts` —
+	 * the board itself — eleven checks, named one by one in `domain/checks.ts` —
 	 * rather than a limit anything is configured with.
 	 */
 	const PROOF = [
@@ -40,8 +40,8 @@
 			<div class="pitch">
 				<h1>A terminal that tells you what it thinks.</h1>
 				<p>
-					Seven checks per name, one sentence, and a market map that fits on a single screen. No
-					dashboards to assemble.
+					Eleven checks per name, one sentence, and a market map that fits on a single screen.
+					No dashboards to assemble.
 				</p>
 			</div>
 

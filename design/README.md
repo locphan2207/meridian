@@ -122,7 +122,7 @@ An equities terminal: a persistent watchlist rail plus three workspace views
 (Terminal, Market map, Screener) and a signed-out account screen.
 
 Its signature is **The read** — the product states an opinion in a full sentence,
-derived from seven per-symbol checks, instead of only showing numbers. That is
+derived from eleven per-symbol checks, instead of only showing numbers. That is
 the whole thesis. A view that shows figures without saying what they mean is a
 dashboard, and there are enough of those; if a new surface can't say something,
 question whether it belongs here.
@@ -448,11 +448,11 @@ never its position.
 
 ### Sets land on one beat
 
-Anything that arrives as several related results — seven checks, twelve sectors,
+Anything that arrives as several related results — eleven checks, twelve sectors,
 four reported quarters — staggers on `--stagger`, in the order the data is
 already in. Two renderings of
 one computation must share it: the conviction meter and the signal board are the
-same seven checks, and they land together so a reader with both on screen sees
+same eleven checks, and they land together so a reader with both on screen sees
 one answer rather than two panels updating near each other. Where a set is too
 large for a per-item delay to fit in one gesture, stagger the *grouping* instead —
 the map does this by sector, which is also the thing the map is organised around,
@@ -559,20 +559,36 @@ The layout changes, not just the spacing:
   and left three rows of the drawer above the bottom bar; it is 109 now, and
   the drawer's tabs start at y=538 rather than 635. It keeps the eyebrow, the
   sentence — in Newsreader, because it is the product speaking, at body size
-  (17px), which is two lines for the sentences the checks produce at 390 and
-  360 — and the seven bars, each over its name on the 11px floor, because every
-  check the sentence names has to be a bar a reader can find. It drops the
+  (17px) — and the eleven bars. Their names go under them only where eleven
+  fit at the 11px floor, which no phone is wide enough for, so on a phone the
+  bars are unnamed and the link reads "See what the meter means →"; each bar
+  keeps its full name as its title, and the button's label reads every count
+  (see "The meter's labels" below). It drops the
   tally, whose job of keeping "no data" apart from neutral the bars already
   do — an absent check is an outline, a neutral one filled — and which the
-  button's label still reads out, and the "on 6 of 7" basis with it, which the
+  button's label still reads out, and the "on 9 of 11" basis with it, which the
   sentence states. (The meter's "Seven checks" eyebrow is gone at every width:
-  the owner did not want the count said, and seven named bars are their own
-  heading. From 768 up the basis ends the tally line instead.) "See what each check found →"
-  stays as the sign that the block opens Signals, moved onto the eyebrow's
-  empty right-hand side rather than a line of its own. The sentence holds two
-  lines' height and its placeholder is two lines, so nothing below moves when
-  the read lands; a longer sentence — a fund with no analyst coverage states
-  its basis, and SPY's runs to three — grows the card by one line.
+  the owner did not want the count said, and the bars are their own heading.
+  From 768 up the basis ends the tally line instead.) The link stays as the
+  sign that the block opens Signals, moved onto the eyebrow's empty right-hand
+  side rather than a line of its own. The sentence holds two lines' height and
+  its placeholder is two lines, so nothing below moves when the read lands; a
+  longer sentence grows the card by one line. With eleven checks most do: of
+  twenty names read on 22 October 2026, one sentence was two lines at 390 and
+  nineteen were three (nine and eleven with seven checks), because a side
+  names more and counts more, and "the 200-day trend" is a long name.
+
+  **The meter's labels go where eleven do not fit.** Every slot is the same
+  width, because every check counts the same, so the names fit only where a
+  slot is wider than the widest of them — 4.3em of label type, the meter 47em
+  and its gaps. That is decided by a container query on the meter, not by the
+  device, and the row goes whole or not at all. The meter widens to give them
+  room only where the band can also keep 38em of sentence beside it, the width
+  at which the longest sentence the read can produce stays on two lines: in
+  practice from about 1513 to 1599, and from about 2195 up. Everywhere else —
+  1440, 1024, 820, 390 — the bars are unnamed and the link says "See what the
+  meter means →" rather than promising checks the reader can no longer pick
+  out by name.
 
   **The bottom bar is the app's top-level navigation and has to look like it.**
   It was five 12.5px labels on a transparent surface under a hairline — the same
@@ -713,6 +729,34 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-10-22 — Eleven checks.** The owner approved four more checks, each
+  reading evidence the read did not use and data the terminal already loads
+  for every symbol, so none costs an upstream request: **Long trend · MA200**
+  (the last close against its 200-day mean — the one more technical, because
+  it can disagree with the 20-day), **Earnings** (the newest print's EPS
+  surprise and the first session's move after it, bullish only when both
+  agree; the surprise alone until that session has traded; absent past 120
+  days), **Short interest** (bearish at a tenth of shares out, or a twentieth
+  up a fifth in a report; bullish on a fifth covered from under a tenth;
+  absent for a fund, where short interest is hedging) and **Insider activity**
+  (distinct insiders buying and selling on the open market over 90 days, from
+  the Form 4 rows rather than the counters, and saying so when the rows run
+  out first). Order on the meter: the price series, then the street, then
+  positioning and flows, then the crowd. **The stance scales** with the
+  checks that answered above seven, keeping the shares the steps were tuned
+  at — strong at 3/7 of the answered checks, lean at 2/7 — so a fully
+  answered seven reads exactly as before, and eleven needs a net of five for
+  "strongly" where three used to do. A failed ownership or earnings read
+  says so on its row and is never drawn as no filings or no prints. **The
+  meter's labels** go under the bars only where eleven fit at the step the
+  meter already uses, decided by a container query on the meter; the row goes
+  whole or not at all, and without it the link reads "See what the meter
+  means →". The meter widens for them only where the band also keeps 38em of
+  sentence, the width the longest possible sentence needs for two lines — about
+  1513–1599 and 2195 up. At 1440, 1024, 820 and 390 the bars are unnamed. The
+  longer sentences cost the phone card a line more often: three lines for 19
+  of 20 names at 390, from 11.
 
 - **2026-10-22 — Ownership in colour.** The owner reversed the tab's untoned
   rule: both registers read as one grey column, and the selling could not be

@@ -150,7 +150,15 @@
 			positioning: view?.company?.positioning,
 			volatility: view?.company?.volatility,
 			targets: view?.company?.targets,
-			crowd: crowd.get(symbol)
+			crowd: crowd.get(symbol),
+			// The Ownership and Earnings tabs' own records, loaded above for every
+			// symbol, so the insider and earnings checks cost no request. Each
+			// failure travels with its record so a feed that is down is never
+			// read as a name with no filings or no prints.
+			ownership: ownership.get(symbol),
+			ownershipFailure: ownership.failure(symbol),
+			earnings: earningsHistory.get(symbol),
+			earningsFailure: earningsHistory.failure(symbol)
 		})
 	);
 
@@ -160,7 +168,7 @@
 	 * Whether the checks are still waiting on their inputs.
 	 *
 	 * Computed here, once, and passed to both consumers rather than worked out
-	 * again inside each. The condition is "any of the three reads `checksFor`
+	 * again inside each. The condition is "any of the five reads `checksFor`
 	 * draws on is still out", and two copies of that would be two things to keep
 	 * in step — the same drift that put different P/E figures on the screener and
 	 * the drawer at the same instant.
@@ -175,7 +183,11 @@
 	 * a `$derived`. The effect above owns the loading.
 	 */
 	const readPending = $derived(
-		bars.dailyPending(symbol) || !record.settled || !crowd.settled(symbol)
+		bars.dailyPending(symbol) ||
+			!record.settled ||
+			!crowd.settled(symbol) ||
+			!ownership.settled(symbol) ||
+			!earningsHistory.settled(symbol)
 	);
 </script>
 
