@@ -70,6 +70,21 @@ async function get<T>(path: string, source: string): Promise<T | null> {
 	return body?.data ?? null;
 }
 
+/**
+ * Throws the first failure when every one of a composition's reads failed.
+ *
+ * The compositions below settle their reads independently and build what came
+ * back, which is right while any of them answered. When none did, building
+ * returns the shape of "nothing here" — no coverage, no figures — and `cached`
+ * would hold that for hours. Thrown instead, the failure keeps its status, and
+ * `cached` serves the last good value if it has one.
+ */
+function allFailed(results: PromiseSettledResult<unknown>[]): void {
+	if (results.length && results.every((r) => r.status === 'rejected')) {
+		throw (results[0] as PromiseRejectedResult).reason;
+	}
+}
+
 /* ---- Asset class -------------------------------------------------------- */
 
 export type AssetClass = 'stocks' | 'etf' | 'index';
@@ -83,17 +98,24 @@ export type AssetClass = 'stocks' | 'etf' | 'index';
  */
 export async function assetClass(symbol: string): Promise<AssetClass | null> {
 	return cached(`nasdaq:class:${symbol}`, { ttl: 24 * 60 * 60_000 }, async () => {
+		let failure: unknown;
 		for (const klass of ['stocks', 'etf'] as const) {
 			try {
 				const data = await get<{ symbol?: string }>(
 					`/quote/${encodeURIComponent(symbol)}/info?assetclass=${klass}`,
 					'info'
 				);
+				// The wrong class is a 200 with `data: null` — try the next.
 				if (data?.symbol) return klass;
-			} catch {
-				// A 400 here is "wrong class", not "upstream down" — try the next.
+			} catch (e) {
+				failure ??= e;
 			}
 		}
+		// A class neither read answered is not a symbol with no record. Thrown,
+		// so a refusal or an outage is not cached as "no such listing" for a day
+		// — which is what one blocked minute at a cold start used to do to every
+		// symbol it touched.
+		if (failure) throw failure;
 		return null;
 	});
 }
@@ -358,6 +380,10 @@ export async function valuation(symbol: string): Promise<NasdaqValuation | null>
 		const value = <T>(r: PromiseSettledResult<T | null>): T | undefined =>
 			r.status === 'fulfilled' && r.value ? r.value : undefined;
 
+		// Every read failing is an outage, not a name with no figures — and must
+		// not be cached as one for six hours. See `allFailed`.
+		allFailed([epsRes, forecastRes, divRes]);
+
 		const rows = value(epsRes)?.earningsPerShare ?? [];
 		const reported = rows.filter((r) => r.type === 'PreviousQuarter');
 		const upcoming = rows.find((r) => r.type === 'UpcomingQuarter');
@@ -429,6 +455,7 @@ export async function targets(symbol: string): Promise<NasdaqTargets | null> {
 			get<TargetBody>(`/analyst/${encodeURIComponent(symbol)}/targetprice`, 'targetprice'),
 			get<RatingsBody>(`/analyst/${encodeURIComponent(symbol)}/ratings`, 'ratings')
 		]);
+		allFailed([targetRes, ratingRes]);
 
 		const overview =
 			targetRes.status === 'fulfilled' ? targetRes.value?.consensusOverview : undefined;

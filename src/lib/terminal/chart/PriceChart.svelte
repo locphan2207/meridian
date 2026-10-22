@@ -21,10 +21,14 @@
 		prevClose: number | undefined;
 		/** Whether the request for these bars has come back, whatever it said. */
 		settled: boolean;
-		error: string | null;
+		/** A request out with nothing in hand — the first, or a retry after a failure. */
+		pending: boolean;
+		/** Why the last request for these bars failed, in the route's words. */
+		error: string | undefined;
+		onretry: () => void;
 	}
 
-	let { symbol, range, bars, prevClose, settled, error }: Props = $props();
+	let { symbol, range, bars, prevClose, settled, pending, error, onretry }: Props = $props();
 
 	/**
 	 * Meridian's price chart: one line of closing prices, in plain SVG.
@@ -229,10 +233,10 @@
 			{/if}
 		{:else if !points.length}
 			<div class="state">
-				{#if bars === undefined && !settled}
+				{#if bars === undefined && (!settled || pending)}
 					<Skeleton height="100%" radius="var(--r-chip)" />
 				{:else if bars === undefined && error}
-					<ErrorPanel title="The chart could not load" detail={error} />
+					<ErrorPanel title="The chart could not load" detail={error} {onretry} />
 				{:else}
 					<p class="empty">No price history for {symbol}.</p>
 				{/if}

@@ -12,7 +12,21 @@
  * particular returns an empty body to a request with no `User-Agent`. Sending
  * a normal browser's headers is what makes the response parse rather than a
  * disguise — we are asking for the same public JSON their own pages ask for.
+ * So the browser is a current one, and a request to `api.nasdaq.com` carries
+ * the `Origin` and `Referer` nasdaq.com's own pages send it.
+ *
+ * ## One gate per host
+ *
+ * Every request passes a `Gate` (`./gate.ts`) for its host: a cap on how many
+ * are out at once, and — for Nasdaq — a cool-down after a `403` or `429`,
+ * during which nothing is sent and every caller fails at once with the
+ * refusal's status and words. Production reaches every upstream from one
+ * address, and Nasdaq's CDN refuses an address that bursts and keeps refusing
+ * one that keeps asking.
  */
+
+import { Gate, GateClosed } from './gate';
+import { describeBody } from './refusal';
 
 export class UpstreamError extends Error {
 	constructor(
@@ -26,7 +40,40 @@ export class UpstreamError extends Error {
 }
 
 const UA =
-	'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36';
+	'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36';
+
+/** What nasdaq.com's own pages send with every request to its API. */
+const NASDAQ_PAGE = { Origin: 'https://www.nasdaq.com', Referer: 'https://www.nasdaq.com/' };
+
+/**
+ * Per-host admission. Nasdaq's cap is what a screener page measured against:
+ * forty rows are ~320 reads, and six out at once turns that burst into a queue
+ * a few seconds long. Its cool-down starts at thirty seconds and doubles to
+ * five minutes while the refusals continue; the blocks seen in production
+ * lasted about ten. Every other host gets the cap alone.
+ */
+const GATES: Record<string, () => Gate> = {
+	'api.nasdaq.com': () => new Gate({ concurrency: 6, refusals: [403, 429] }),
+	'www.nasdaq.com': () => new Gate({ concurrency: 4, refusals: [403, 429] })
+};
+const DEFAULT_CONCURRENCY = 8;
+
+const gates = new Map<string, Gate>();
+
+export function gateFor(url: string): Gate {
+	const host = new URL(url).host;
+	let gate = gates.get(host);
+	if (!gate) {
+		gate = GATES[host]?.() ?? new Gate({ concurrency: DEFAULT_CONCURRENCY });
+		gates.set(host, gate);
+	}
+	return gate;
+}
+
+/** Forgets every gate's state. Tests only. */
+export function resetGates(): void {
+	gates.clear();
+}
 
 const DEFAULT_TIMEOUT_MS = 12_000;
 
@@ -61,6 +108,7 @@ async function once(url: string, options: FetchOptions): Promise<Response> {
 						? 'application/json, text/plain, */*'
 						: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
 				'Accept-Language': 'en-US,en;q=0.9',
+				...(new URL(url).host === 'api.nasdaq.com' ? NASDAQ_PAGE : {}),
 				...options.headers
 			}
 		});
@@ -70,22 +118,48 @@ async function once(url: string, options: FetchOptions): Promise<Response> {
 }
 
 /**
- * Fetches and parses, retrying once on a transient failure.
+ * Fetches and parses, retrying once on a transient failure — through the
+ * host's gate, so a refusal is never retried and, during a cool-down, nothing
+ * is sent at all.
  *
  * An aborted request surfaces as a 504 rather than the raw `AbortError`,
  * because from a caller's side a timeout *is* a gateway timeout and the DOM
  * exception name would be meaningless in a status chip's tooltip.
  */
 export async function upstream<T>(url: string, options: FetchOptions): Promise<T> {
+	const gate = gateFor(url);
 	let lastError: UpstreamError | undefined;
 
 	for (let attempt = 0; attempt < 2; attempt++) {
 		if (attempt) await sleep(400);
 
-		let res: Response;
+		let read: { res: Response; body: string | Buffer };
 		try {
-			res = await once(url, options);
+			// The body is read inside the slot: a request holds its place until
+			// the host has finished sending, which is what the cap is counting.
+			read = await gate.run(async () => {
+				const res = await once(url, options);
+				if (gate.refuses(res.status)) {
+					const body = describeBody(res.headers.get('content-type'), await res.text());
+					const words = `${options.source} ${res.status}: ${body}`;
+					gate.observe(res.status, words);
+					throw new UpstreamError(options.source, res.status, words);
+				}
+				gate.observe(res.status, `${options.source} ${res.status}`);
+				if (!res.ok) return { res, body: '' };
+				return {
+					res,
+					body: options.accept === 'binary' ? Buffer.from(await res.arrayBuffer()) : await res.text()
+				};
+			});
 		} catch (e) {
+			// Not sent, because the host refused this server moments ago.
+			if (e instanceof GateClosed) throw closed(options.source, e);
+			// The refusal itself. Never retried: asking again is what prolongs it.
+			if (e instanceof UpstreamError) {
+				console.warn(`[upstream] ${e.message}${cooling(gate)}`);
+				throw e;
+			}
 			const aborted = e instanceof Error && e.name === 'AbortError';
 			lastError = new UpstreamError(
 				options.source,
@@ -95,26 +169,50 @@ export async function upstream<T>(url: string, options: FetchOptions): Promise<T
 			continue;
 		}
 
+		const { res, body } = read;
 		if (!res.ok) {
 			lastError = new UpstreamError(options.source, res.status, `${options.source} ${res.status}`);
 			if (RETRYABLE.has(res.status)) continue;
 			throw lastError;
 		}
 
-		if (options.accept === 'text') return (await res.text()) as T;
-		if (options.accept === 'binary') return Buffer.from(await res.arrayBuffer()) as T;
+		if (options.accept === 'text' || options.accept === 'binary') return body as T;
 
 		try {
-			return (await res.json()) as T;
+			return JSON.parse(body as string) as T;
 		} catch {
 			// A 200 that isn't JSON means we were served a challenge or an
 			// interstitial. Retrying is worth one attempt; it often is transient.
-			lastError = new UpstreamError(options.source, 502, `${options.source} sent a non-JSON body`);
+			lastError = new UpstreamError(
+				options.source,
+				502,
+				`${options.source} sent a non-JSON body: ` +
+					describeBody(res.headers.get('content-type'), body as string)
+			);
 			continue;
 		}
 	}
 
 	throw lastError ?? new UpstreamError(options.source, 0, `${options.source} failed`);
+}
+
+/** ` — cooling down for 30s`, when a cool-down is in force. */
+function cooling(gate: Gate): string {
+	const r = gate.refusal();
+	return r ? ` — cooling down for ${Math.ceil((r.until - Date.now()) / 1000)}s` : '';
+}
+
+/**
+ * A request the gate did not send, as the refusal that closed it: the same
+ * status, the upstream's words, and how long until it is asked again.
+ */
+function closed(source: string, e: GateClosed): UpstreamError {
+	const left = Math.max(1, Math.ceil((e.refusal.until - Date.now()) / 1000));
+	return new UpstreamError(
+		source,
+		e.refusal.status,
+		`${source} not sent: ${e.refusal.message}; asking again in ${left}s`
+	);
 }
 
 /* ---- Parsing helpers ----------------------------------------------------
