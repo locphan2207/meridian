@@ -227,8 +227,10 @@ minute upstream does not turn into an hour of `partial` records.
 Below both sits **one gate per upstream host** (`lib/server/gate.ts`). Every
 request goes through it. Production reaches every upstream from one address,
 and Nasdaq's CDN refuses an address that bursts and keeps refusing one that
-keeps asking. So the gate caps requests in flight (six for `api.nasdaq.com`),
-and after a Nasdaq `403` or `429` it sends nothing for a cool-down: 30s,
+keeps asking. So the gate caps requests in flight (eight for `api.nasdaq.com`)
+and paces how many start (ten a second, after a burst of ten), because a cap
+alone does not bound the rate when the host answers in 30ms. After a Nasdaq
+`403` or `429` it sends nothing for a cool-down: 30s,
 doubling to five minutes while the refusals continue. Callers fail at once
 with the refusal's status and its words, and those words say whether the
 refusal was Akamai's "Access Denied" page or Nasdaq's own JSON

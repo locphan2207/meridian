@@ -18,11 +18,11 @@
  * ## One gate per host
  *
  * Every request passes a `Gate` (`./gate.ts`) for its host: a cap on how many
- * are out at once, and — for Nasdaq — a cool-down after a `403` or `429`,
- * during which nothing is sent and every caller fails at once with the
- * refusal's status and words. Production reaches every upstream from one
- * address, and Nasdaq's CDN refuses an address that bursts and keeps refusing
- * one that keeps asking.
+ * are out at once and, for Nasdaq, a pace of ten starts a second and a
+ * cool-down after a `403` or `429`, during which nothing is sent and every
+ * caller fails at once with the refusal's status and words. Production reaches
+ * every upstream from one address, and Nasdaq's CDN refuses an address that
+ * bursts and keeps refusing one that keeps asking.
  */
 
 import { Gate, GateClosed } from './gate';
@@ -46,15 +46,19 @@ const UA =
 const NASDAQ_PAGE = { Origin: 'https://www.nasdaq.com', Referer: 'https://www.nasdaq.com/' };
 
 /**
- * Per-host admission. Nasdaq's cap is what a screener page measured against:
- * forty rows are ~320 reads, and six out at once turns that burst into a queue
- * a few seconds long. Its cool-down starts at thirty seconds and doubles to
- * five minutes while the refusals continue; the blocks seen in production
- * lasted about ten. Every other host gets the cap alone.
+ * Per-host admission, sized against a measured session. Unpaced, a cold
+ * screener page put ~320 reads on Nasdaq in its first minute at up to 28 a
+ * second, and the batch quote's refresh 26–39 in a single second. Ten starts a
+ * second, ten back to back, makes the page a half-minute queue and the refresh
+ * a four-second one; eight in flight leaves room for the batch reads that hang
+ * to their twelve-second timeout. The cool-down starts at thirty seconds and
+ * doubles to five minutes while the refusals continue; the blocks seen in
+ * production lasted about ten. Every other host gets a cap alone.
  */
+const NASDAQ = { concurrency: 8, ratePerSecond: 10, burst: 10, refusals: [403, 429] };
 const GATES: Record<string, () => Gate> = {
-	'api.nasdaq.com': () => new Gate({ concurrency: 6, refusals: [403, 429] }),
-	'www.nasdaq.com': () => new Gate({ concurrency: 4, refusals: [403, 429] })
+	'api.nasdaq.com': () => new Gate(NASDAQ),
+	'www.nasdaq.com': () => new Gate({ ...NASDAQ, concurrency: 4 })
 };
 const DEFAULT_CONCURRENCY = 8;
 
