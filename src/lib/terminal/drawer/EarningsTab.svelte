@@ -512,22 +512,36 @@
 		color: var(--accent);
 	}
 
-	/* The date never breaks, and the countdown takes a line of its own when the
-	 * three no longer fit the 252px column: on the tablet's lifted type "Nov 02"
-	 * went to two lines with "Sep 2026 · in 11 days" wrapping beside it. */
 	.when {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 2px 8px;
+		gap: 8px;
 	}
 
 	.date {
-		white-space: nowrap;
 		font-family: var(--font-display);
 		font-size: var(--text-hero-stat);
 		font-weight: 600;
 		letter-spacing: -0.01em;
+	}
+
+	/* The date never breaks, and the countdown takes a line of its own when the
+	 * three no longer fit the 252px column: on the tablet's lifted type "Nov 02"
+	 * went to two lines with "Sep 2026 · in 11 days" wrapping beside it. After
+	 * `.when` and `.date`, which it overrides.
+	 *
+	 * The phone and the desk break the same date the same way, and are left as
+	 * they are by this rule on purpose: the lift that brought it to the tablet
+	 * changed nothing outside 768–1023, and neither does its fix. */
+	@media (max-width: 1023px) and (min-width: 768px) {
+		.when {
+			flex-wrap: wrap;
+			row-gap: 2px;
+		}
+
+		.date {
+			white-space: nowrap;
+		}
 	}
 
 	.pill {
