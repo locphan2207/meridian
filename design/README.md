@@ -532,11 +532,13 @@ The layout changes, not just the spacing:
   sentence — in Newsreader, because it is the product speaking, at body size
   (17px), which is two lines for the sentences the checks produce at 390 and
   360 — and the seven bars, each over its name on the 11px floor, because every
-  check the sentence names has to be a bar a reader can find. It drops what
-  restates them: the "Seven checks" eyebrow and its basis (the sentence states
-  the basis), and the tally, whose job of keeping "no data" apart from neutral
-  the bars already do — an absent check is an outline, a neutral one filled —
-  and which the button's label still reads out. "See what each check found →"
+  check the sentence names has to be a bar a reader can find. It drops the
+  tally, whose job of keeping "no data" apart from neutral the bars already
+  do — an absent check is an outline, a neutral one filled — and which the
+  button's label still reads out, and the "on 6 of 7" basis with it, which the
+  sentence states. (The meter's "Seven checks" eyebrow is gone at every width:
+  the owner did not want the count said, and seven named bars are their own
+  heading. From 768 up the basis ends the tally line instead.) "See what each check found →"
   stays as the sign that the block opens Signals, moved onto the eyebrow's
   empty right-hand side rather than a line of its own. The sentence holds two
   lines' height and its placeholder is two lines, so nothing below moves when
@@ -675,8 +677,14 @@ decision was made is not recoverable from the code.
   that stopped it there applies at every width. `check:ui`'s phone suite now
   asserts the tabs start above y=580, runs every drawer tab at 360 as well, and
   checks `clipped()` on each; both touch suites check the chain's heads keep a
-  gap. 1024 and up: unchanged by element box, computed size and screenshot at
-  1024, 1440 and 1660, except the Earnings date.
+  gap. The owner also dropped the phrase "Seven checks" from the product's
+  interface at every width: the meter's eyebrow goes, its "on 6 of 7" basis
+  moves to the end of the tally, and the Signals tab's hint is "Each check and
+  the evidence behind it". At desk that makes The read's band shorter wherever
+  the meter set its height — 91 to 72px for AAPL at 1440, 108 to 92 for SPY at
+  1024. The sign-in page's "Seven checks per name" is marketing copy and
+  stays. 1024 and up: unchanged by element box, computed size and screenshot
+  at 1024, 1440 and 1660, except those two — the Earnings date and the meter.
 
 - **2026-10-22 — Tablet type.** The phone's 2px lift now covers everything
   below 1024, because Apple sets the same point sizes on iPad as on iPhone.

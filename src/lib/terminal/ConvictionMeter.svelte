@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { inWords, nameOf } from '$lib/domain/checkNames';
+	import { nameOf } from '$lib/domain/checkNames';
 	import type { Read } from '$lib/domain/theRead';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
@@ -27,11 +27,6 @@
 	 * found.
 	 */
 
-	const eyebrow = $derived.by(() => {
-		const words = inWords(read.checks.length);
-		return `${words[0].toUpperCase()}${words.slice(1)} checks`;
-	});
-
 	/*
 	 * The tally, absent apart from neutral.
 	 *
@@ -55,9 +50,12 @@
 	);
 
 	/*
-	 * "on 4 of 7", beside the eyebrow — the same basis the sentence states, so
-	 * a reader looking only at the meter still sees how much it stands on.
-	 * Shown only when something is missing; on a fully answered name it is noise.
+	 * "on 4 of 7", at the end of the tally — the same basis the sentence
+	 * states, so a reader looking only at the meter still sees how much it
+	 * stands on. Shown only when something is missing; on a fully answered name
+	 * it is noise. It sat beside a "Seven checks" eyebrow until the owner
+	 * dropped the eyebrow in October 2026: seven named bars are their own
+	 * heading, and the count was a phrase the product kept repeating.
 	 */
 	const basis = $derived(
 		!pending && read.absentCount > 0 && read.answeredCount > 0
@@ -67,7 +65,7 @@
 
 	/* The button's whole content in one phrase, since the bars say nothing to a screen reader. */
 	const summary = $derived(
-		`${eyebrow}: ${pending ? 'still loading' : tally.map((t) => t.text).join(', ')}. See what each check found.`
+		`Signals: ${pending ? 'still loading' : tally.map((t) => t.text).join(', ')}${basis ? `, ${basis}` : ''}. See what each check found.`
 	);
 
 	/*
@@ -90,11 +88,6 @@
 	from 768, full width below.
 -->
 <button type="button" class="conviction" aria-label={summary} onclick={open}>
-	<span class="top">
-		<span class="eyebrow">{eyebrow}</span>
-		{#if basis}<span class="basis">{basis}</span>{/if}
-	</span>
-
 	<!--
 		One slot per check, in check order. Keyed by index rather than verdict so
 		the cells animate in place when the symbol changes instead of being
@@ -135,6 +128,10 @@
 					{#if i}<span class="dot" aria-hidden="true">·</span>{/if}
 					<span class={t.tone}>{t.text}</span>
 				{/each}
+				{#if basis}
+					<span class="dot" aria-hidden="true">·</span>
+					<span class="basis">{basis}</span>
+				{/if}
 			{/if}
 		</span>
 		<span class="more">See what each check found →</span>
@@ -178,25 +175,6 @@
 		.conviction {
 			width: auto;
 		}
-	}
-
-	.top {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-	}
-
-	.eyebrow {
-		font-size: var(--text-micro);
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: var(--ink-caption);
-	}
-
-	.basis {
-		font-size: var(--text-micro);
-		color: var(--ink-caption-dim);
-		white-space: nowrap;
 	}
 
 	.meter {
@@ -302,6 +280,10 @@
 		color: var(--ink-caption-dim);
 	}
 
+	.basis {
+		color: var(--ink-caption-dim);
+	}
+
 	/* Bullish and bearish are calls on the price's direction (rule 3's
 	   October extension), so they take the direction tokens. */
 	.up {
@@ -326,11 +308,10 @@
 	 * Below 768 the meter is the bars and their names, and nothing that
 	 * restates them (The read's compact card — see `TheRead.svelte`).
 	 *
-	 * - "Seven checks" goes: the seven named bars are their own heading, and
-	 *   the basis beside it is in the sentence already.
-	 * - The tally goes. Its job is to count "no data" apart from neutral, and
-	 *   the bars do that themselves — an absent check is an outline, a neutral
-	 *   one is filled — while the button's label still reads every count.
+	 * - The tally goes, and the basis with it. Its job is to count "no data"
+	 *   apart from neutral, and the bars do that themselves — an absent check
+	 *   is an outline, a neutral one is filled — while the sentence states the
+	 *   basis and the button's label still reads every count.
 	 * - "See what each check found" stays, as the one sign this is a way into
 	 *   Signals, but off a line of its own: it sits at the right of The read's
 	 *   eyebrow, which is otherwise empty. Positioned against `.read`, which
@@ -340,7 +321,6 @@
 	 *   its neighbours at 360.
 	 */
 	@media (max-width: 767px) {
-		.top,
 		.counts {
 			display: none;
 		}
