@@ -50,11 +50,11 @@
 	);
 
 	/*
-	 * "on 4 of 7", at the end of the tally — the same basis the sentence
+	 * "on 8 of 11", at the end of the tally — the same basis the sentence
 	 * states, so a reader looking only at the meter still sees how much it
 	 * stands on. Shown only when something is missing; on a fully answered name
 	 * it is noise. It sat beside a "Seven checks" eyebrow until the owner
-	 * dropped the eyebrow in October 2026: seven named bars are their own
+	 * dropped the eyebrow in October 2026: the named bars are their own
 	 * heading, and the count was a phrase the product kept repeating.
 	 */
 	const basis = $derived(
@@ -84,8 +84,9 @@
 </script>
 
 <!--
-	Width is owned by CSS so the breakpoints can change it: 400 from 1280, 340
-	from 768, full width below.
+	Width is owned by CSS so the breakpoints and the band can change it: 400
+	from 1280, 340 from 768, full width below, and wide enough for the labels
+	wherever the band has room for them beside the sentence (see the styles).
 -->
 <button type="button" class="conviction" aria-label={summary} onclick={open}>
 	<!--
@@ -94,13 +95,17 @@
 		destroyed and recreated.
 
 		While loading the bars pulse rather than showing a settled state — the
-		board is always seven checks, and that is known before any of them
-		answer, which is also why the labels are drawn straight away.
+		board is always the same eleven checks, and that is known before any of
+		them answer, which is also why the labels are drawn straight away.
 
 		The cells land on `--stagger`, the beat the signal board in the drawer
-		reads too: the two are the same seven checks in the same order, and they
-		land together so a reader who has both on screen sees one answer arriving
-		rather than two.
+		reads too: the two are the same eleven checks in the same order, and
+		they land together so a reader who has both on screen sees one answer
+		arriving rather than two.
+
+		The label is the one part that comes and goes, and only with the
+		meter's width — see `.name` below. The slot's `title` carries the full
+		name either way, and the button's label reads every count.
 	-->
 	<span class="meter">
 		{#each read.checks as check, i (i)}
@@ -134,14 +139,24 @@
 				{/if}
 			{/if}
 		</span>
-		<span class="more">See what each check found →</span>
+		<!-- Both are drawn; the meter's width shows one. Without the names the
+		     way in is to the meaning of the bars, not to checks a reader can
+		     no longer pick out by name. -->
+		<span class="more labelled">See what each check found →</span>
+		<span class="more bare">See what the meter means →</span>
 	</span>
 </button>
 
 <style>
+	/*
+	 * A container, so the labels can be decided by the width the meter actually
+	 * has (`.name`). Its font size is the labels' own, and that is all it is
+	 * for: every text inside sets its own size, and the query's em is a label's.
+	 */
 	.conviction {
 		flex: none;
 		width: 400px;
+		container: meter / inline-size;
 		display: flex;
 		flex-direction: column;
 		gap: 7px;
@@ -155,6 +170,7 @@
 		background: none;
 		color: inherit;
 		font: inherit;
+		font-size: var(--text-label);
 		text-align: left;
 		cursor: pointer;
 		transition: background-color var(--dur-hover) var(--ease);
@@ -174,6 +190,46 @@
 	@media (max-width: 767px) {
 		.conviction {
 			width: auto;
+			font-size: var(--text-tag);
+		}
+	}
+
+	/*
+	 * Wide enough for the labels, where the band can spare it.
+	 *
+	 * Eleven labels need eleven slots of 4.3em — the widest, "200-day", is
+	 * 4.2em in this face — and ten 4px gaps: 47.3em of label type and 40px,
+	 * plus the 16px of padding. The band gives that only if what is left for
+	 * the sentence is still 38em of *its* type, the width at which the longest
+	 * sentence the read can produce — a five-letter symbol, two named checks
+	 * and a count a side, the basis clause — holds two lines (measured across
+	 * every verdict combination, October 2026). Hiding the labels costs a
+	 * reader a lookup; a third line of sentence pushes the chart down for
+	 * everyone.
+	 *
+	 * The query's em is the band's, which `TheRead.svelte` sets to the
+	 * sentence's size, so the threshold is 38em of sentence, 28px of gap and
+	 * 28px of padding, plus the meter's 47.3em of label and 40px — converted
+	 * at the ratio the two type steps hold in each range: a label is half the
+	 * 20px sentence up to 1599 and two fifths of `--text-read` from 1600.
+	 * Below 1024 no band is wide enough, and the rule does not apply there.
+	 * If those two steps ever change, the ratio here changes with them; the
+	 * labels themselves are still decided by `.name` below, so the cost of a
+	 * stale ratio is a meter that widened for nothing, never a collision.
+	 */
+	@media (min-width: 1024px) and (max-width: 1599px) {
+		@container band (min-width: calc(61.65em + 68px)) {
+			.conviction {
+				width: calc(var(--text-label) * 47.3 + 56px);
+			}
+		}
+	}
+
+	@media (min-width: 1600px) {
+		@container band (min-width: calc(56.92em + 68px)) {
+			.conviction {
+				width: calc(var(--text-label) * 47.3 + 56px);
+			}
 		}
 	}
 
@@ -190,22 +246,59 @@
 		gap: 5px;
 	}
 
+	/*
+	 * The labels, where eleven of them fit.
+	 *
+	 * Every slot is the same width, because every check counts the same and a
+	 * wider bar would read as a weightier one, so the labels fit only when a
+	 * slot is wider than the widest of them: 4.3em, and the meter 47.3em of
+	 * label type and its ten 4px gaps. Measured on the meter's own width
+	 * rather than on the viewport, because what decides it is the room the
+	 * band gave the meter, not the device. At the type step the meter already
+	 * uses — never smaller: the 11px floor below 768 is the reason it is that
+	 * step there.
+	 *
+	 * Where they do not fit the whole row goes, never some of it: a meter with
+	 * four names under eleven bars says nothing about the other seven. That is
+	 * every viewport below about 1513, and from 1600 to about 2195 (measured
+	 * October 2026) — 1440, 1024, 820 and every phone among them. The bars still carry their full names as hover text,
+	 * the button's label reads every count, and the link says what it leads
+	 * to instead (`.more` below).
+	 *
+	 * With seven checks a slot could take its label's width below 1024, and
+	 * the two wordiest checks took a few pixels from the others; eleven would
+	 * have pushed the row off the phone's edge, which is why the row now goes
+	 * rather than squeezes.
+	 */
 	.name {
-		font-size: var(--text-label);
+		display: none;
+		font-size: 1em;
 		color: var(--ink-label);
 		white-space: nowrap;
 		text-align: center;
 	}
 
-	/* A slot is never narrower than its label on the lifted type. Seven equal
-	 * slots are 44px at 360 and 45 in the tablet's 340px meter, and "Analysts"
-	 * lifted is wider than either, so it ran into "Options" beside it at 360,
-	 * 768 and 820; the two wordiest checks take a few pixels from the others
-	 * instead, and every bar still sits over its own name. Below 1024, where
-	 * the lift is. After `.slot`, which it overrides at the same specificity. */
-	@media (max-width: 1023px) {
-		.slot {
-			min-width: auto;
+	.more.bare {
+		display: inline;
+	}
+
+	.more.labelled {
+		display: none;
+	}
+
+	/* 47em rather than 47.3, so a meter the band widened to exactly 47.3em is
+	   not lost to sub-pixel rounding; a slot of 47em / 11 is still 4.27em. */
+	@container meter (min-width: calc(47em + 40px)) {
+		.name {
+			display: block;
+		}
+
+		.more.bare {
+			display: none;
+		}
+
+		.more.labelled {
+			display: inline;
 		}
 	}
 
@@ -305,20 +398,21 @@
 	}
 
 	/*
-	 * Below 768 the meter is the bars and their names, and nothing that
-	 * restates them (The read's compact card — see `TheRead.svelte`).
+	 * Below 768 the meter is the bars, and their names where they fit — which
+	 * at eleven they do not on any phone — and nothing that restates them
+	 * (The read's compact card — see `TheRead.svelte`).
 	 *
 	 * - The tally goes, and the basis with it. Its job is to count "no data"
 	 *   apart from neutral, and the bars do that themselves — an absent check
 	 *   is an outline, a neutral one is filled — while the sentence states the
 	 *   basis and the button's label still reads every count.
-	 * - "See what each check found" stays, as the one sign this is a way into
-	 *   Signals, but off a line of its own: it sits at the right of The read's
+	 * - The link stays, as the one sign this is a way into Signals, but off a
+	 *   line of its own: it sits at the right of The read's
 	 *   eyebrow, which is otherwise empty. Positioned against `.read`, which
 	 *   is `position: relative` at this width for the purpose. Still inside the
 	 *   button, so tapping it opens the tab.
-	 * - The names step down to the 11px floor, which "Analysts" needs to clear
-	 *   its neighbours at 360.
+	 * - The names, if a meter this wide ever had room for them, are at the
+	 *   11px floor (the container's size, set above).
 	 */
 	@media (max-width: 767px) {
 		.counts {
@@ -333,10 +427,6 @@
 			position: absolute;
 			top: 9px;
 			right: 14px;
-		}
-
-		.name {
-			font-size: var(--text-tag);
 		}
 	}
 </style>

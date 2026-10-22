@@ -1,22 +1,58 @@
-import type { ApiBar, ApiCrowd, ApiPositioning, ApiTargets, ApiVolatility } from '$lib/data/api';
+import type {
+	ApiBar,
+	ApiCrowd,
+	ApiEarningsHistory,
+	ApiOwnership,
+	ApiPositioning,
+	ApiTargets,
+	ApiVolatility
+} from '$lib/data/api';
 import type { SymbolView } from '$lib/data/view';
-import { NONE, num, pct } from './format';
+import { reactionFor, surpriseOf } from './earnings';
+import type { Failure } from './failure';
+import { NONE, monthDay, num, pct } from './format';
 import { macd as computeMacd, rsi as computeRsi } from './indicators';
+import { isDiscretionary } from './ownership';
 import { coverageFacts, firmCount, putCallBand } from './sentiment';
 import { sma } from './stats';
 
 /**
- * The seven checks.
+ * The eleven checks.
  *
  * This is the heart of the product: each reduces one part of the picture to
  * bullish / bearish / neutral, and The read is assembled from nothing but their
- * verdicts. Adding an eighth changes the sentence, the conviction meter and the
+ * verdicts. Adding a twelfth changes the sentence, the conviction meter and the
  * signal board at once — which is the point.
+ *
+ * ## Why eleven, and why these four were added (October 2026)
+ *
+ * There were seven, and four of them read the price series. Another technical
+ * would mostly have agreed with those four — and two checks that cannot
+ * disagree are one check counted twice (see `trend` below). So of the four
+ * added, one is a longer horizon on the same series (`longTrend`, which can
+ * and often does disagree with the 20-day), and three read evidence nothing
+ * else here touches: the company's own last print (`earningsCheck`), the bets
+ * against the stock (`shortInterestCheck`) and what its insiders did with
+ * their own money (`insiderCheck`). All four read data the terminal already
+ * loads for every symbol it opens, so they cost no upstream request.
+ *
+ * ## The order
+ *
+ * The order is the meter's left-to-right and the order the sentence names a
+ * side's checks in, two at most. It runs by kind of evidence: the price series
+ * (the 20-day trend, RSI, MACD, the move against the S&P, then the 200-day),
+ * the street (analysts, the last print), positioning and flows (options, short
+ * interest, insiders), then the crowd. The first three keep the places they
+ * have always had, so the sentence does not churn for a reader who knows it.
+ * The 200-day closes the price group rather than sitting beside the 20-day:
+ * when the two agree they are the weakest pair of independent witnesses on the
+ * board, and side by side they would take both of the sentence's name slots
+ * with what is nearly one finding.
  *
  * ## What these were
  *
- * All seven were simulated, and three of them egregiously so. `series.ts`
- * generated a **seeded random walk**, rescaled so its final close matched a
+ * The original seven were all simulated, and three of them egregiously so.
+ * `series.ts` generated a **seeded random walk**, rescaled so its final close matched a
  * hand-written price; `chart.ts` computed RSI and MACD from that walk; and
  * checks 1–3 turned those into verdicts. The read then turned the verdicts into
  * a confident English sentence. The terminal's signature feature was stating
@@ -60,6 +96,16 @@ export interface CheckInput {
 	volatility: ApiVolatility | undefined;
 	targets: ApiTargets | undefined;
 	crowd: ApiCrowd | undefined;
+	/** The Ownership tab's record — the Form 4 rows the insider check reads. */
+	ownership: ApiOwnership | undefined;
+	/** Why the ownership read failed, if it did. Never drawn as "no filings". */
+	ownershipFailure?: Failure;
+	/** The Earnings tab's reported quarters, newest first. */
+	earnings: ApiEarningsHistory | undefined;
+	/** Why the earnings read failed, if it did. Never drawn as "no prints". */
+	earningsFailure?: Failure;
+	/** For the windows the insider and earnings checks count back over. Tests pin it. */
+	now?: number;
 }
 
 /** The shape every check falls back to. Same name, no reading. */
@@ -70,18 +116,48 @@ const absent = (name: string, detail = 'No data for this name'): Check => ({
 	value: NONE
 });
 
+/** A read that did not answer, worded as one. The upstream's own words follow. */
+const failed = (name: string, what: string, failure: Failure | undefined): Check =>
+	absent(name, `${what} unavailable · ${failure?.message ?? 'the upstream did not answer'}`);
+
 export function checksFor(input: CheckInput): Check[] {
 	const closes = input.daily?.map((b) => b.close) ?? [];
+	const today = isoDay(input.now ?? Date.now());
 
 	return [
 		trend(closes),
 		momentum(closes),
 		macdCheck(closes),
+		relativeStrength(input.view),
+		longTrend(closes),
 		consensus(input.targets),
+		earningsCheck(input, today),
 		positioningCheck(input.positioning, input.volatility),
-		retail(input.crowd),
-		relativeStrength(input.view)
+		shortInterestCheck(input.view),
+		insiderCheck(input.ownership, input.ownershipFailure, today),
+		retail(input.crowd)
 	];
+}
+
+/* ---- Dates ------------------------------------------------------------- */
+
+/** The calendar day of an instant, `YYYY-MM-DD`, in UTC. */
+function isoDay(at: number): string {
+	return new Date(at).toISOString().slice(0, 10);
+}
+
+/**
+ * Whole days from one ISO date to a later one. Both are read as UTC midnights,
+ * so the answer is a count of calendar days whatever the reader's zone — a
+ * filing is dated, not timed.
+ */
+function daysBetween(from: string, to: string): number {
+	return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** `today` less `days`, as an ISO date. */
+function daysBefore(today: string, days: number): string {
+	return isoDay(Date.parse(`${today}T00:00:00Z`) - days * 86_400_000);
 }
 
 /**
@@ -90,7 +166,7 @@ export function checksFor(input: CheckInput): Check[] {
  * The old version keyed this off the MACD histogram, so "Trend · MA20" and
  * "MACD 12/26/9" were the same number wearing two labels and always agreed. Two
  * checks that cannot disagree are one check counted twice, which inflated
- * conviction by a seventh whenever the trend was clear.
+ * conviction by a whole check whenever the trend was clear.
  */
 function trend(closes: number[]): Check {
 	const name = 'Trend · MA20';
@@ -105,6 +181,36 @@ function trend(closes: number[]): Check {
 		name,
 		verdict: above ? 'BULLISH' : 'BEARISH',
 		detail: above ? 'Price above the 20-day mean' : 'Price below the 20-day mean',
+		value: num(mean)
+	};
+}
+
+/**
+ * Long trend — the last close against its 200-day mean, on the same `sma` as
+ * the 20-day.
+ *
+ * The one technical added in October 2026, and added because it can disagree
+ * with the four already here: a pullback inside a year-long advance is below
+ * its 20-day mean and above its 200-day, and that pair of verdicts is the
+ * reading — a dip, not a turn. The 200-day is the horizon the street itself
+ * quotes, so it is a mean a reader can look up rather than one of ours.
+ *
+ * ABSENT under two hundred closes, which is a listing younger than about ten
+ * months: a 200-day mean over less is a different statistic under its label.
+ */
+function longTrend(closes: number[]): Check {
+	const name = 'Long trend · MA200';
+	const mean = sma(closes, 200);
+	const last = closes[closes.length - 1];
+	if (mean === undefined || last === undefined) {
+		return absent(name, 'Not enough history for a 200-day mean');
+	}
+
+	const above = last >= mean;
+	return {
+		name,
+		verdict: above ? 'BULLISH' : 'BEARISH',
+		detail: above ? 'Price above the 200-day mean' : 'Price below the 200-day mean',
 		value: num(mean)
 	};
 }
@@ -129,7 +235,11 @@ function momentum(closes: number[]): Check {
 		name,
 		verdict: value > 70 ? 'BEARISH' : value < 35 ? 'BULLISH' : 'NEUTRAL',
 		detail:
-			value > 70 ? 'Overbought territory' : value < 35 ? 'Oversold territory' : 'Mid-range, no signal',
+			value > 70
+				? 'Overbought territory'
+				: value < 35
+					? 'Oversold territory'
+					: 'Mid-range, no signal',
 		value: value.toFixed(1)
 	};
 }
@@ -256,5 +366,241 @@ function relativeStrength(view: SymbolView | undefined): Check {
 		verdict: excess > 1 ? 'BULLISH' : excess < -1 ? 'BEARISH' : 'NEUTRAL',
 		detail: 'vs S&P 500 over 5 sessions',
 		value: pct(excess)
+	};
+}
+
+/**
+ * Earnings — the newest reported print, and how the tape took it.
+ *
+ * The surprise and the reaction are the Earnings tab's own figures: the same
+ * `surpriseOf`, and the same `reactionFor` over the same daily bars from the
+ * same anchor, with the same reporting slot (`hour`, the company's standing
+ * one — the one inference `domain/earnings.ts` discloses). So a bar here and
+ * the newest card on that tab cannot tell two stories.
+ *
+ * The verdict needs the print and the tape to agree: a beat the market sold
+ * on the first session is not a bullish finding, and nor is a miss it bought.
+ * Until the first session after the print has closed there is no reaction to
+ * read, so the surprise is judged alone and the detail says so.
+ *
+ * ## Why 120 days
+ *
+ * A quarter is ~91 days, so the newest print is normally under a hundred days
+ * old. The longest regular gap is the one before the annual report, whose
+ * filing deadline runs later than a quarterly one: across the eighteen
+ * reporting names this was checked against in October 2026, consecutive
+ * prints were 91 days apart at the median and 112 at the longest (Coca-Cola,
+ * October to February). 120 covers that gap and stops well short of a print
+ * two quarters back: past it, the company has missed a report or the history
+ * has not caught up with one, and either way the print on file is no longer
+ * the current story.
+ */
+export const EARNINGS_MAX_AGE_DAYS = 120;
+
+function earningsCheck(input: CheckInput, today: string): Check {
+	const name = 'Earnings';
+	const history = input.earnings;
+	// Data first, then the failure, then the absence — `domain/failure.ts`.
+	if (!history) {
+		return input.earningsFailure
+			? failed(name, 'Earnings history', input.earningsFailure)
+			: absent(name, 'No reported quarters on file');
+	}
+
+	const newest = [...history.prints].sort((a, b) => b.reported.localeCompare(a.reported))[0];
+	if (!newest) {
+		return history.missing?.length
+			? absent(name, `${history.missing[0]} is reported but could not be dated`)
+			: absent(name, 'No reported quarters on file');
+	}
+
+	// A newer quarter the calendar could not place means the newest print on
+	// file is not the newest print — reading it would be reading last quarter.
+	const unplaced = history.missing?.find(
+		(p) => (periodKey(p) ?? 0) > (periodKey(newest.period) ?? 0)
+	);
+	if (unplaced) return absent(name, `${unplaced} is reported but could not be dated`);
+
+	const age = daysBetween(newest.reported, today);
+	if (age > EARNINGS_MAX_AGE_DAYS) {
+		return absent(
+			name,
+			`Last print ${monthDay(newest.reported)}, ${age} days ago — past the current quarter`
+		);
+	}
+
+	const { epsEstimate: est, epsActual: act } = newest;
+	if (est === undefined || act === undefined) {
+		return absent(name, `No EPS consensus to judge ${newest.period} against`);
+	}
+
+	const side = Math.sign(act - est);
+	const surprise = surpriseOf(est, act);
+	const word = side > 0 ? 'Beat' : side < 0 ? 'Missed' : 'In line on';
+	const by = side && surprise !== undefined ? ` by ${Math.abs(surprise).toFixed(1)}%` : '';
+	const lead = `${word} ${newest.period} EPS${by}`;
+	const value =
+		surprise !== undefined && side
+			? pct(surprise, 1)
+			: side > 0
+				? 'Beat'
+				: side < 0
+					? 'Miss'
+					: 'In line';
+
+	const hour = input.view?.company?.earnings?.hour;
+	const d1 = reactionFor(input.daily ?? [], newest.reported, hour).d1After;
+
+	if (d1 === undefined) {
+		const why = input.daily?.length ? 'reaction not traded yet' : 'no bars to measure the reaction';
+		return {
+			name,
+			verdict: side > 0 ? 'BULLISH' : side < 0 ? 'BEARISH' : 'NEUTRAL',
+			detail: `${lead} · ${why}, surprise alone`,
+			value
+		};
+	}
+
+	return {
+		name,
+		verdict: side > 0 && d1 > 0 ? 'BULLISH' : side < 0 && d1 < 0 ? 'BEARISH' : 'NEUTRAL',
+		detail: `${lead} · ${pct(d1, 1)} on the first session`,
+		value
+	};
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** `Jun 2026` -> a sortable month number. Undefined for a wording it cannot read. */
+function periodKey(period: string): number | undefined {
+	const [mon, year] = period.trim().toLowerCase().split(/\s+/);
+	const m = MONTHS.indexOf(mon?.slice(0, 3) ?? '');
+	const y = Number(year);
+	return m < 0 || !Number.isFinite(y) ? undefined : y * 12 + m;
+}
+
+/**
+ * Short interest — the bets against the stock, from the fortnightly report.
+ *
+ * Two ways to be bearish: a large standing short (a tenth of the shares out),
+ * or a moderate one that is growing fast (a twentieth, up a fifth in a
+ * fortnight). One way to be bullish: shorts covering fast, from a level that
+ * was not already alarming — a fifth of the short gone in one report. Measured
+ * against shares outstanding, which is what the report carries; a percent of
+ * float would read higher for a closely held name.
+ *
+ * **Funds are ABSENT.** An ETF's short interest is mostly market makers and
+ * authorised participants hedging creations, and routinely runs past 10% —
+ * QQQ's did on the first day this was drawn — without anyone betting against
+ * the index. The threshold is calibrated on single stocks and means nothing
+ * there, so a fund gets no reading rather than a false bearish one.
+ *
+ * Published fortnightly and weeks behind by the time it lands, so the detail
+ * carries its settlement date.
+ */
+function shortInterestCheck(view: SymbolView | undefined): Check {
+	const name = 'Short interest';
+	const company = view?.company;
+	const si = company?.shortInterest;
+	if (!si) {
+		return company?.partial.includes('short-interest')
+			? failed(name, 'Short interest', undefined)
+			: absent(name, 'No short-interest report');
+	}
+
+	const asOf = `as of ${monthDay(si.settlementDate)}`;
+	if (company?.assetClass?.toLowerCase() === 'etf') {
+		return absent(name, `A fund's short interest is hedging, not a call · ${asOf}`);
+	}
+
+	const level = si.percentOfShares;
+	if (level === undefined)
+		return absent(name, `No share count to measure the short against · ${asOf}`);
+
+	const change = si.changePct;
+	const bearish = level >= 10 || (level >= 5 && change !== undefined && change >= 20);
+	const bullish = !bearish && change !== undefined && change <= -20 && level < 10;
+	const moved = change === undefined ? '' : ` · ${pct(change, 0)} since the prior report`;
+
+	return {
+		name,
+		verdict: bearish ? 'BEARISH' : bullish ? 'BULLISH' : 'NEUTRAL',
+		detail: `${level.toFixed(1)}% of shares short${moved} · ${asOf}`,
+		value: `${level.toFixed(1)}%`
+	};
+}
+
+/**
+ * Insider activity — open-market trades by the company's own insiders.
+ *
+ * Read from the Form 4 rows, never the upstream's counters: those cannot tell
+ * a scheduled-plan sale from a discretionary one, and they come from a
+ * different table that does not reconcile with the rows (`ApiOwnership`). Only
+ * `isDiscretionary` trades count — a 10b5-1 sale was set months before the
+ * price it printed at, and a grant is pay. Insiders are counted, not trades:
+ * one executive selling in twelve prints is one seller.
+ *
+ * Asymmetric on purpose. Insiders sell for a dozen reasons — tax, a house,
+ * diversification — and buy for one, so a single buyer is a finding where a
+ * single seller is not: two distinct sellers and no buyer before it reads
+ * bearish.
+ *
+ * ## The window is the rows', when the rows run out
+ *
+ * The feed answers with the newest `INSIDER_ROWS` filings and no more. On a
+ * busy name those can all fall inside the last few weeks, and then "90 days"
+ * would claim three months the check never saw — so the detail says how far
+ * back the rows actually reach. Fewer rows than the cap is the whole register,
+ * and the window is the full ninety days. (The source drops a row with no date
+ * or no share count, so a capped answer could arrive as forty-nine and read as
+ * whole. None has in practice; the cost would be a detail claiming ninety days.)
+ */
+export const INSIDER_ROWS = 50;
+export const INSIDER_WINDOW_DAYS = 90;
+
+function insiderCheck(
+	record: ApiOwnership | undefined,
+	failure: Failure | undefined,
+	today: string
+): Check {
+	const name = 'Insider activity';
+	if (!record) {
+		return failure
+			? failed(name, 'Insider filings', failure)
+			: absent(name, 'No insider filings on file');
+	}
+	// The record answered and its Form 4 half did not.
+	if (record.partial.includes('nasdaq/insider')) return failed(name, 'Insider filings', undefined);
+	if (!record.trades.length) return absent(name, 'No insider filings on file');
+
+	const start = daysBefore(today, INSIDER_WINDOW_DAYS);
+	const oldest = record.trades.reduce(
+		(min, t) => (t.date < min ? t.date : min),
+		record.trades[0].date
+	);
+	const capped = record.trades.length >= INSIDER_ROWS && oldest > start;
+
+	const inWindow = record.trades.filter(
+		(t) => t.date >= start && t.date <= today && isDiscretionary(t.kind)
+	);
+	const buyers = new Set(inWindow.filter((t) => t.kind === 'market-buy').map((t) => t.insider))
+		.size;
+	const sellers = new Set(inWindow.filter((t) => t.kind === 'market-sell').map((t) => t.insider))
+		.size;
+
+	const span = capped
+		? `${daysBetween(oldest, today)} days, as far back as the ${record.trades.length} filings on file go`
+		: `${INSIDER_WINDOW_DAYS} days`;
+
+	return {
+		name,
+		verdict:
+			buyers >= 1 && buyers >= sellers
+				? 'BULLISH'
+				: sellers >= 2 && !buyers
+					? 'BEARISH'
+					: 'NEUTRAL',
+		detail: `${buyers} ${buyers === 1 ? 'insider' : 'insiders'} bought, ${sellers} sold on the open market · ${span}`,
+		value: `${buyers} buy · ${sellers} sell`
 	};
 }

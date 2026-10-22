@@ -19,7 +19,7 @@
 		 * `ABSENT` when its input is missing — a name with no options has no
 		 * positioning check, and that is a true reading worth showing. But a
 		 * symbol whose reads are still in flight has *all* its inputs missing, so
-		 * it produced the identical board: seven ABSENT pills and "No data for
+		 * it produced the identical board: every pill ABSENT and "No data for
 		 * this name", a confident verdict on a question nobody had finished
 		 * asking, replaced about a second later by five real verdicts.
 		 *
@@ -88,7 +88,7 @@
 					<span class="name">{check.name}</span>
 					{#if boardPending}
 						<!-- The check's *name* is known before its inputs are — the board
-						     always runs the same seven — so the labels stay and only the
+						     always runs the same eleven — so the labels stay and only the
 						     verdict and the figure are withheld. -->
 						<Skeleton width="52px" height="14px" radius="var(--r-pill)" />
 						<span class="detail"><Skeleton width="76%" height="9px" /></span>
