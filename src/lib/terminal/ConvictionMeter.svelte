@@ -321,4 +321,42 @@
 		color: var(--accent);
 		white-space: nowrap;
 	}
+
+	/*
+	 * Below 768 the meter is the bars and their names, and nothing that
+	 * restates them (The read's compact card — see `TheRead.svelte`).
+	 *
+	 * - "Seven checks" goes: the seven named bars are their own heading, and
+	 *   the basis beside it is in the sentence already.
+	 * - The tally goes. Its job is to count "no data" apart from neutral, and
+	 *   the bars do that themselves — an absent check is an outline, a neutral
+	 *   one is filled — while the button's label still reads every count.
+	 * - "See what each check found" stays, as the one sign this is a way into
+	 *   Signals, but off a line of its own: it sits at the right of The read's
+	 *   eyebrow, which is otherwise empty. Positioned against `.read`, which
+	 *   is `position: relative` at this width for the purpose. Still inside the
+	 *   button, so tapping it opens the tab.
+	 * - The names step down to the 11px floor, which "Analysts" needs to clear
+	 *   its neighbours at 360.
+	 */
+	@media (max-width: 767px) {
+		.top,
+		.counts {
+			display: none;
+		}
+
+		.slot {
+			gap: 4px;
+		}
+
+		.foot {
+			position: absolute;
+			top: 9px;
+			right: 14px;
+		}
+
+		.name {
+			font-size: var(--text-tag);
+		}
+	}
 </style>
