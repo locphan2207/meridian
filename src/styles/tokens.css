@@ -90,7 +90,8 @@
 	 * or it would be the one thing on a wide screen that did not grow. */
 	--type-scale: 1;
 
-	/* And one lift: a fixed number of pixels added to every step on a phone.
+	/* And one lift: a fixed number of pixels added to every step on a touch
+	 * screen — a phone, a tablet, or a phone held sideways.
 	 *
 	 * Measured at 390×844 across every view and every drawer tab, 57% of the
 	 * characters on a phone rendered under 11px and 69% under 12px, with the
@@ -112,10 +113,19 @@
 	 * which is the size below which iOS Safari zooms the page into a focused
 	 * input; +3 doubled the screener's truncated names for little more.
 	 *
-	 * Below 768, because that is where the layout becomes the phone's single
-	 * column and nothing at 768 and up changes: the lift is `0px` there, and
-	 * every step resolves to exactly the pixel it did before. A one-off size off
-	 * the ladder adds the lift at its call site, as it multiplies by the scale. */
+	 * The band from 768 to 1023 — an iPad in portrait (820, 834) and a phone on
+	 * its side (844–932) — takes the same 2px, not a smaller tablet step,
+	 * because Apple sets the same point sizes on iPad as on iPhone: 11pt is the
+	 * smallest style and 17pt is body on both, so a tablet is owed the phone's
+	 * sizes. Measured at 768×1024, 820×1180, 1000×1366 and 844×390 before it,
+	 * the median was 10.5–11px, about half the characters were under 11px and
+	 * 74% under 12px; +1 still left 26–29% under 11; +2 leaves 1–6%, all of it the
+	 * map's labels, which are geometry, with the median at 12.5–13px.
+	 *
+	 * Below 1024, then, because that is every touch-sized screen, and nothing
+	 * at 1024 and up changes: the lift is `0px` there, and every step resolves
+	 * to exactly the pixel it did before. A one-off size off the ladder adds the
+	 * lift at its call site, as it multiplies by the scale. */
 	--type-lift: 0px;
 
 	--text-auth-headline: calc(40px * var(--type-scale) + var(--type-lift));
@@ -209,8 +219,9 @@
 	}
 }
 
-/* A phone: the type is lifted, the scale stays `1`. See `--type-lift`. */
-@media (max-width: 767px) {
+/* A phone or a tablet — below 768 and from 768 to 1023 alike — lifts the
+ * type, and the scale stays `1`. See `--type-lift`. */
+@media (max-width: 1023px) {
 	:root {
 		--type-lift: 2px;
 	}

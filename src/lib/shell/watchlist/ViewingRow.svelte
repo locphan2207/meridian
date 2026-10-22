@@ -222,9 +222,9 @@
 	}
 
 	/* The one size under the ladder's bottom step, and lifted it is still
-	 * 10.5px — under the phone's 11px floor. So on a phone it takes the bottom
-	 * step itself, which is 11 there. */
-	@media (max-width: 767px) {
+	 * 10.5px — under the 11px floor. So wherever the type is lifted, below
+	 * 1024, it takes the bottom step itself, which is 11 there. */
+	@media (max-width: 1023px) {
 		.label {
 			font-size: var(--text-tag);
 		}
