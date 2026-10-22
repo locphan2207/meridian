@@ -926,7 +926,7 @@
 	 * and set "Mar 2026" on two lines. */
 	.card {
 		flex: none;
-		width: calc(128px * var(--type-scale) + 7 * var(--type-lift));
+		width: calc(128px + 7 * var(--type-lift));
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
