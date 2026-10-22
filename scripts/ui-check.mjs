@@ -777,6 +777,37 @@ async function underFloor(page, floor = 11) {
 }
 
 /**
+ * The narrowest gap between two neighbouring heads of the option grid.
+ *
+ * With the greeks shown the grid is eighteen 1fr columns, and each side's
+ * heads align to the same edge, so a column only as wide as "OPEN INT" put it
+ * flush against the head beside it: "OPEN INTVOLUME" at 390 and at 820, with
+ * no rule broken and nothing clipped. This measures the text, not the cells —
+ * a `.th` spills into its padding by design — so it is the gap a reader sees.
+ */
+async function chainHeadGap(page) {
+	return page.evaluate(() => {
+		const heads = [...document.querySelectorAll('.grid-wrap .head > *')];
+		const text = (el) => {
+			const range = document.createRange();
+			range.selectNodeContents(el);
+			return range.getBoundingClientRect();
+		};
+
+		let min = Infinity;
+		let pair = '';
+		for (let i = 1; i < heads.length; i += 1) {
+			const gap = text(heads[i]).left - text(heads[i - 1]).right;
+			if (gap < min) {
+				min = gap;
+				pair = `${heads[i - 1].textContent.trim()} | ${heads[i].textContent.trim()}`;
+			}
+		}
+		return { heads: heads.length, min: Math.round(min), pair };
+	});
+}
+
+/**
  * The seven widths nobody has opened.
  *
  * 1920 and 1600 bound the big-screen type tier: from 1600 every `--text-*`
@@ -841,6 +872,34 @@ async function suiteResponsive(browser) {
  * takes the height its content needs, so a panel that overflows its box on a
  * short screen would go unnoticed at the 900px the widths above use.
  */
+/** Every drawer tab at a phone's width: the three checks, and the chain's heads. */
+async function phoneTabs(page, where) {
+	for (const tab of DRAWER_TABS) {
+		const button = page.locator(`#drawer-tab-${tab}`);
+		if ((await button.count()) === 0) {
+			check(`${where}: ${tab} tab exists`, false, {});
+			continue;
+		}
+
+		// `force`, because a tab beyond the fifth is off the end of the tab bar's
+		// own scroller until it is scrolled to — which is the bar working.
+		await button.click({ force: true });
+		await sleep(2500);
+
+		const across = await sideways(page);
+		check(`${where}: ${tab} does not scroll sideways`, across.length === 0, across.slice(0, 6));
+		const small = await underFloor(page);
+		check(`${where}: ${tab} has no text under 11px`, small.length === 0, small.slice(0, 6));
+		const cut = await clipped(page);
+		check(`${where}: ${tab} is not clipped at the right edge`, cut.length === 0, cut.slice(0, 6));
+		if (tab === 'chain') {
+			const gap = await chainHeadGap(page);
+			check(`${where}: every pair of chain heads keeps a gap`, gap.heads > 0 && gap.min >= 4, gap);
+		}
+		await shot(page, `${where.replace(' ', '-')}-${tab}`);
+	}
+}
+
 async function suitePhone(browser) {
 	section('Phone · 390×844');
 
@@ -855,24 +914,35 @@ async function suitePhone(browser) {
 	await open(page, '/terminal/AAPL');
 	await sleep(4000);
 
-	for (const tab of DRAWER_TABS) {
-		const button = page.locator(`#drawer-tab-${tab}`);
-		if ((await button.count()) === 0) {
-			check(`phone: ${tab} tab exists`, false, {});
-			continue;
-		}
+	/*
+	 * The drawer is what a phone is for, so it has to start on the first
+	 * screen. On `main` before The read's compact card the tabs started at
+	 * y=635 on an iPhone 14, under a 206px band, which left three rows of
+	 * Overview above the bottom bar; compact, they start at 538 with a
+	 * two-line sentence and 558 with a three-line one. 580 is that with slack
+	 * for a quote header a line taller — and short of what the band would
+	 * need to grow back.
+	 */
+	// Measured once the sentence has landed: a placeholder is a different
+	// height on purpose on `main`, and a check that read it would pass there.
+	await page
+		.waitForFunction(() => !document.querySelector('section.read .sentence.loading'), null, {
+			timeout: 20000
+		})
+		.catch(() => {});
+	const tabsAt = await page.evaluate(() =>
+		Math.round(document.querySelector('[role="tablist"]')?.getBoundingClientRect().top ?? Infinity)
+	);
+	check('phone: the drawer\'s tabs start above y=580', tabsAt < 580, { tabsAt });
 
-		// `force`, because a tab beyond the fifth is off the end of the tab bar's
-		// own scroller until it is scrolled to — which is the bar working.
-		await button.click({ force: true });
-		await sleep(2500);
+	await phoneTabs(page, 'phone');
 
-		const across = await sideways(page);
-		check(`phone: ${tab} does not scroll sideways`, across.length === 0, across.slice(0, 6));
-		const small = await underFloor(page);
-		check(`phone: ${tab} has no text under 11px`, small.length === 0, small.slice(0, 6));
-		await shot(page, `phone-${tab}`);
-	}
+	// The width the drawer's reading lift is tightest at: 360 is the narrowest
+	// phone still sold, and where the registers and the Earnings controls had
+	// to give way to it.
+	await page.setViewportSize({ width: 360, height: 780 });
+	await sleep(1000);
+	await phoneTabs(page, 'phone 360');
 
 	/* The two overlays a phone opens from the top bar. */
 	for (const [name, toggle, close] of [
@@ -975,6 +1045,10 @@ async function suiteTablet(browser) {
 		await button.click({ force: true });
 		await sleep(2500);
 		await all(page, tab);
+		if (tab === 'chain') {
+			const gap = await chainHeadGap(page);
+			check('tablet: every pair of chain heads keeps a gap', gap.heads > 0 && gap.min >= 4, gap);
+		}
 		await shot(page, `tablet-${tab}`);
 	}
 

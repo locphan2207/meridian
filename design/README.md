@@ -325,6 +325,27 @@ and the same 2px gets them: +1 still left 26–29% under 11, +2 leaves 1–6% �
 the map's labels, which are geometry — with the median at 12.5. One lift then
 covers every touch-sized screen, and 1024 and up are unchanged to the pixel.
 
+**Inside the drawer the lift is doubled: the reading lift.** Below 1024 the
+drawer's panels — Overview's figures, the headlines, the signal rows, the
+earnings, the registers, the chain — render at 4px over the desk, two more than
+the chrome around them. On a small screen the drawer is the thing the screen is
+for: the owner's call in October 2026 was that what a reader does on a phone is
+read the tab's content, so that is where the size goes, and the tab bar, the
+quote header, The read and the chart keep the base lift. At 390 Overview's
+figures went from 13.5 to 15.5px and a headline from 14.5 to 16.5. It is
+`[data-reading]`, on the drawer's tabpanel only, and `tokens.css` declares the
+ladder on that attribute as well as on `:root` — a custom property resolves
+where it is declared, so a lift set on a descendant would otherwise change
+nothing below it. +2 is the most 390 holds clean; +3 cut the Ownership
+registers. At 360 it needed three things to give way, each by the answers under
+Responsive: the registers' figures size to their text rather than the desk's
+tracks and an owner's name wraps rather than losing its last letters; the
+Earnings controls' label breaks between "Reaction history" and "· last four
+quarters" instead of pushing the tab sideways; the bar cards are
+`128px + 7 × lift` wide. From 768 to 1023 the same lift raised nothing at 768,
+820 or 844×390, so the band takes it too; there the drawer is a pane of fixed
+height and pays for it in rows per pane rather than page length.
+
 That floor is checked: `check:ui`'s phone and tablet suites fail on any visible
 HTML text under 11px, at 390 and at 820. SVG is drawn to its own geometry and is not counted, and an
 element marked `data-small-type` in the markup is exempt, the way
@@ -498,12 +519,29 @@ The layout changes, not just the spacing:
   truncates when the tabs need the room.
 - **<768** — single column, bottom bar, 44px minimum targets, and the type
   ladder lifted 2px as it is up to 1023 (see Type), so nothing reads under
-  11px. Order: quote →
+  11px, with the drawer's panels 2px over that. Order: quote →
   read → range → chart → signals → news. Search becomes a full-width sheet from
   the top rather than a centred palette. The top bar's lockup is the mark alone:
   with the lifted type the wordmark's 103px was what pushed the status chip,
   the countdown and the account off a 360px screen, and the chip is the
   provenance disclosure.
+
+  **The read is a compact card.** At 206px it was a quarter of an iPhone 14
+  and left three rows of the drawer above the bottom bar; it is 109 now, and
+  the drawer's tabs start at y=538 rather than 635. It keeps the eyebrow, the
+  sentence — in Newsreader, because it is the product speaking, at body size
+  (17px), which is two lines for the sentences the checks produce at 390 and
+  360 — and the seven bars, each over its name on the 11px floor, because every
+  check the sentence names has to be a bar a reader can find. It drops what
+  restates them: the "Seven checks" eyebrow and its basis (the sentence states
+  the basis), and the tally, whose job of keeping "no data" apart from neutral
+  the bars already do — an absent check is an outline, a neutral one filled —
+  and which the button's label still reads out. "See what each check found →"
+  stays as the sign that the block opens Signals, moved onto the eyebrow's
+  empty right-hand side rather than a line of its own. The sentence holds two
+  lines' height and its placeholder is two lines, so nothing below moves when
+  the read lands; a longer sentence — a fund with no analyst coverage states
+  its basis, and SPY's runs to three — grows the card by one line.
 
   **The bottom bar is the app's top-level navigation and has to look like it.**
   It was five 12.5px labels on a transparent surface under a hairline — the same
@@ -621,6 +659,24 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-10-22 — Reading first.** The owner's call for small screens: the
+  drawer's content is what a phone is read for, so the room and the type go
+  there. Below 768 The read is a compact card — eyebrow, a two-line sentence
+  at body size, the seven named bars — at 109px from 206 (226 at 360), which
+  moved the drawer's tabs from y=635 to 538 at 390×844 and from 655 to 538 at
+  360×780, and the lines of the open tab visible on first load from 3 to 7 and
+  from 0 to 5. Below 1024 the drawer's panels take a reading lift, 2px over the
+  base, scoped by `[data-reading]`; the chrome keeps the base lift. Found and
+  fixed in the panels it resized: the option grid's "Open int" and "Volume"
+  heads touched with the greeks shown (0px at 390 and 820), so its floor below
+  1024 now also holds every column at its widest head plus 8px; and the
+  Earnings "Nov 02" broke over two lines everywhere but 768–1023, so the rule
+  that stopped it there applies at every width. `check:ui`'s phone suite now
+  asserts the tabs start above y=580, runs every drawer tab at 360 as well, and
+  checks `clipped()` on each; both touch suites check the chain's heads keep a
+  gap. 1024 and up: unchanged by element box, computed size and screenshot at
+  1024, 1440 and 1660, except the Earnings date.
 
 - **2026-10-22 — Tablet type.** The phone's 2px lift now covers everything
   below 1024, because Apple sets the same point sizes on iPad as on iPhone.
