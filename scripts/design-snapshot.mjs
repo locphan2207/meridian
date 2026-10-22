@@ -18,7 +18,7 @@
  * because it *is* the product.
  *
  * `design/README.md` keeps what this cannot: the intent behind the pixels — why
- * The read exists, what absent means, which rules a new screen inherits. That is
+ * Signal Read exists, what absent means, which rules a new screen inherits. That is
  * the half a screenshot was never able to carry, and the only half worth writing
  * down by hand.
  *
@@ -464,7 +464,7 @@ writeFileSync(
 		'disagree with it. Prices differ between runs because the data is live; that',
 		'is the only thing that should differ.',
 		'',
-		'For the *intent* behind any of this — why The read exists, what an em dash',
+		'For the *intent* behind any of this — why Signal Read exists, what an em dash',
 		'means, which rules a new screen inherits — read `design/README.md`. This',
 		'folder is the look; that file is the reasoning, and it is the one a new',
 		'design round actually needs.',

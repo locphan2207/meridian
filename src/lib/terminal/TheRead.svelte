@@ -18,7 +18,7 @@
 -->
 <section class="read">
 	<div class="copy">
-		<span class="eyebrow">The read</span>
+		<span class="eyebrow">Signal Read</span>
 		{#if pending}
 			<!--
 				The settled sentence for an unanswered read is "X has nothing to read
@@ -115,11 +115,11 @@
 	}
 
 	/*
-	 * Below 768 The read becomes a compact stacked card: the eyebrow, the
+	 * Below 768 Signal Read becomes a compact stacked card: the eyebrow, the
 	 * sentence in two lines, then the meter's bars full width beneath it.
 	 *
 	 * On a phone the band is not what the screen is for. The drawer is — the
-	 * figures, the headlines, the evidence — and at 206px The read took a
+	 * figures, the headlines, the evidence — and at 206px Signal Read took a
 	 * quarter of an iPhone and left three rows of Overview above the bottom bar.
 	 * So the sentence stays, in the display face, because it is the product
 	 * speaking, but at body size, which is two lines at 360 for the sentences
