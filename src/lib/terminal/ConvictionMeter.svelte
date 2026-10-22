@@ -219,6 +219,17 @@
 		text-align: center;
 	}
 
+	/* A slot is never narrower than its label on a phone. Seven equal slots are
+	 * 44px at 360, and "Analysts" on the lifted type is wider than that, so it
+	 * ran into "Options" beside it; the two wordiest checks take a few pixels
+	 * from the others instead, and every bar still sits over its own name.
+	 * After `.slot`, which it overrides at the same specificity. */
+	@media (max-width: 767px) {
+		.slot {
+			min-width: auto;
+		}
+	}
+
 	.cell {
 		height: 6px;
 		border-radius: 2px;
