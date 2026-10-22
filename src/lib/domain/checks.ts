@@ -20,7 +20,7 @@ import { sma } from './stats';
  * The eleven checks.
  *
  * This is the heart of the product: each reduces one part of the picture to
- * bullish / bearish / neutral, and The read is assembled from nothing but their
+ * bullish / bearish / neutral, and Signal Read is assembled from nothing but their
  * verdicts. Adding a twelfth changes the sentence, the conviction meter and the
  * signal board at once — which is the point.
  *
@@ -54,7 +54,7 @@ import { sma } from './stats';
  * The original seven were all simulated, and three of them egregiously so.
  * `series.ts` generated a **seeded random walk**, rescaled so its final close matched a
  * hand-written price; `chart.ts` computed RSI and MACD from that walk; and
- * checks 1–3 turned those into verdicts. The read then turned the verdicts into
+ * checks 1–3 turned those into verdicts. Signal Read then turned the verdicts into
  * a confident English sentence. The terminal's signature feature was stating
  * opinions derived from a pseudo-random number generator.
  *

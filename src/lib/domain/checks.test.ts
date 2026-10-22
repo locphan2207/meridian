@@ -14,7 +14,7 @@ import { checksFor, INSIDER_ROWS, type Check, type CheckInput } from './checks';
 import { coverageFacts } from './sentiment';
 
 /**
- * The eleven checks are the product: The read, the conviction meter and the
+ * The eleven checks are the product: Signal Read, the conviction meter and the
  * signal board are all assembled from nothing but their verdicts. These tests
  * pin the two properties that make them trustworthy — that a check with no
  * input says so rather than guessing, and that no two checks are secretly the

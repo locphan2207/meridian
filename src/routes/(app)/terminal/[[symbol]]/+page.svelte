@@ -175,7 +175,7 @@
 	 *
 	 * It matters because `checksFor` returns `ABSENT` for a missing input, which
 	 * is a real verdict for a thinly-covered name and indistinguishable from one
-	 * that simply has not loaded. The read's *sentence* already handled that
+	 * that simply has not loaded. Signal Read's *sentence* already handled that
 	 * ("has nothing to read yet"); the meter beside it did not, and printed a
 	 * confident `0%` with `0 for 0 against 0 flat`.
 	 *
