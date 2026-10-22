@@ -241,8 +241,15 @@ export async function company(symbol: string): Promise<CompanyRecord | null> {
 	 * failure is retried on the next request, and `partial` says it failed.
 	 */
 	const [record, next] = await Promise.allSettled([
-		cached(`company:${sym}`, { ttl: 60 * 60_000, staleWhileRevalidate: 60 * 60_000 }, () =>
-			buildCompany(sym)
+		cached(
+			`company:${sym}`,
+			// A record missing a read that failed is held for minutes, not the
+			// hour: the read is asked again soon, and `partial` stops saying so.
+			{
+				ttl: (r) => (r?.partial.length ? PARTIAL_TTL_MS : 60 * 60_000),
+				staleWhileRevalidate: 60 * 60_000
+			},
+			() => buildCompany(sym)
 		),
 		nasdaq.earningsDate(sym)
 	]);
@@ -254,6 +261,9 @@ export async function company(symbol: string): Promise<CompanyRecord | null> {
 		? { ...record.value, earnings: next.value ?? undefined }
 		: { ...record.value, partial: [...record.value.partial, 'earnings-date'] };
 }
+
+/** How long a record with a failed read stands before that read is asked again. */
+const PARTIAL_TTL_MS = 2 * 60_000;
 
 const SOURCE_NAMES = [
 	'quote',
@@ -289,6 +299,14 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	const history = ok(settled[5] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
 	const bench = ok(settled[6] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
 	const chainData = ok(settled[7] as PromiseSettledResult<cboe.CboeChain | null>);
+
+	// Every identity read *failed*: that is the feed down or refusing us, not
+	// a symbol nobody has heard of, and it keeps its status rather than being
+	// held for an hour as a 404.
+	const identity = [settled[0], settled[1], settled[5]];
+	if (identity.every((r) => r.status === 'rejected')) {
+		throw (identity[0] as PromiseRejectedResult).reason;
+	}
 
 	// Nothing answered for identity: no upstream has heard of this symbol, which
 	// is a 404 rather than an empty record.
