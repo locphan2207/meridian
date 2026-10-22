@@ -724,8 +724,9 @@ decision was made is not recoverable from the code.
   change bar's fill takes the same colours in place of the accent, on the same
   side of the centre rule. The % beside Change stays ink, so a row carries one
   toned figure and the bar, and on a phone, where the bar is hidden, one.
-  Grants, transfers, labels, Price and Held after are untoned, and nothing gained a background: cyan's dot, label and wash on an
-  open-market row are unchanged and still the only thing saying "a decision".
+  Grants, transfers, labels, Price and Held after are untoned, and nothing
+  gained a background: cyan's dot, label and wash on an open-market row are
+  unchanged and still the only thing saying "a decision".
   Rules 3 and 5 say why. `tradeDirection` and `changeDirection` in
   `domain/ownership.ts` decide the tones, with tests. `--down` went from
   `oklch(0.65 0.2 25)` to `oklch(0.66 0.2 25)` app-wide, so red text clears AA
