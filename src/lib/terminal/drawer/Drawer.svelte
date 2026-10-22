@@ -133,7 +133,7 @@
 		<span class="hint">{TAB_HINTS[terminal.tab]}{railCollapsed || !symbol ? '' : ` for ${symbol}`}</span>
 	</div>
 
-	<div class="body" id="drawer-panel" role="tabpanel" aria-labelledby="drawer-tab-{terminal.tab}">
+	<div class="body" id="drawer-panel" role="tabpanel" data-reading aria-labelledby="drawer-tab-{terminal.tab}">
 		{#if terminal.tab === 'overview'}
 			<OverviewTab {symbol} {view} {record} {quote} />
 		{:else if terminal.tab === 'signals'}

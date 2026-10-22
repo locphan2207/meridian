@@ -128,25 +128,6 @@
 	 * lift at its call site, as it multiplies by the scale. */
 	--type-lift: 0px;
 
-	--text-auth-headline: calc(40px * var(--type-scale) + var(--type-lift));
-	--text-price: calc(32px * var(--type-scale) + var(--type-lift));
-	--text-auth-title: calc(29px * var(--type-scale) + var(--type-lift));
-	--text-page-title: calc(28px * var(--type-scale) + var(--type-lift));
-	--text-read: calc(25px * var(--type-scale) + var(--type-lift));
-	--text-symbol: calc(23px * var(--type-scale) + var(--type-lift));
-	--text-hero-stat: calc(19px * var(--type-scale) + var(--type-lift));
-	--text-body: calc(15px * var(--type-scale) + var(--type-lift));
-	--text-control: calc(14px * var(--type-scale) + var(--type-lift));
-	--text-lead: calc(13px * var(--type-scale) + var(--type-lift)); /* form copy, headline leads */
-	--text-ui: calc(12.5px * var(--type-scale) + var(--type-lift)); /* UI default */
-	--text-figure: calc(12px * var(--type-scale) + var(--type-lift)); /* figures in a row: last, change */
-	--text-row: calc(11.5px * var(--type-scale) + var(--type-lift)); /* dense table rows */
-	--text-small: calc(11px * var(--type-scale) + var(--type-lift)); /* chips, readouts, secondary values */
-	--text-caption: calc(10.5px * var(--type-scale) + var(--type-lift)); /* column heads, captions, hints */
-	--text-label: calc(10px * var(--type-scale) + var(--type-lift));
-	--text-micro: calc(9.5px * var(--type-scale) + var(--type-lift)); /* micro caps */
-	--text-tag: calc(9px * var(--type-scale) + var(--type-lift)); /* pills, tags, the smallest caps */
-
 	/* ---- Geometry -------------------------------------------------------- */
 	--r-pill: 4px;
 	--r-tile-heat: 5px;
@@ -199,6 +180,39 @@
 }
 
 /*
+ * The ladder, computed wherever a lift is set.
+ *
+ * A custom property is resolved where it is declared, so `--text-body` written
+ * once at `:root` holds the root's lift for the whole document: setting
+ * `--type-lift` on a descendant changes nothing beneath it. Declaring the
+ * ladder on `[data-reading]` as well is what makes the reading lift below
+ * reachable — an element carrying the attribute recomputes every step against
+ * its own lift, and wherever the lift is inherited unchanged (from 768 up) the
+ * steps come out exactly as the root's.
+ */
+:root,
+[data-reading] {
+	--text-auth-headline: calc(40px * var(--type-scale) + var(--type-lift));
+	--text-price: calc(32px * var(--type-scale) + var(--type-lift));
+	--text-auth-title: calc(29px * var(--type-scale) + var(--type-lift));
+	--text-page-title: calc(28px * var(--type-scale) + var(--type-lift));
+	--text-read: calc(25px * var(--type-scale) + var(--type-lift));
+	--text-symbol: calc(23px * var(--type-scale) + var(--type-lift));
+	--text-hero-stat: calc(19px * var(--type-scale) + var(--type-lift));
+	--text-body: calc(15px * var(--type-scale) + var(--type-lift));
+	--text-control: calc(14px * var(--type-scale) + var(--type-lift));
+	--text-lead: calc(13px * var(--type-scale) + var(--type-lift)); /* form copy, headline leads */
+	--text-ui: calc(12.5px * var(--type-scale) + var(--type-lift)); /* UI default */
+	--text-figure: calc(12px * var(--type-scale) + var(--type-lift)); /* figures in a row: last, change */
+	--text-row: calc(11.5px * var(--type-scale) + var(--type-lift)); /* dense table rows */
+	--text-small: calc(11px * var(--type-scale) + var(--type-lift)); /* chips, readouts, secondary values */
+	--text-caption: calc(10.5px * var(--type-scale) + var(--type-lift)); /* column heads, captions, hints */
+	--text-label: calc(10px * var(--type-scale) + var(--type-lift));
+	--text-micro: calc(9.5px * var(--type-scale) + var(--type-lift)); /* micro caps */
+	--text-tag: calc(9px * var(--type-scale) + var(--type-lift)); /* pills, tags, the smallest caps */
+}
+
+/*
  * A big screen: the type grows, the layout does not.
  *
  * Every width up to 1599 keeps the sizes the views were drawn at. From 1600 the
@@ -224,5 +238,32 @@
 @media (max-width: 1023px) {
 	:root {
 		--type-lift: 2px;
+	}
+}
+
+/*
+ * The reading lift: two more pixels on every step, inside the drawer's panels,
+ * on a phone or a tablet.
+ *
+ * On a small screen what a reader came for is the drawer — the figures, the
+ * headlines, the checks' evidence — not the band above it. So that is where the
+ * type goes: `[data-reading]` is on the drawer's tabpanel and nowhere else, and
+ * it lifts the panel's content to 4px over the desk (the base 2, plus 2) while
+ * the tab bar, the quote header, The read and the chart stay on the base lift.
+ * At 390 Overview's figures go from 13.5 to 15.5 and a headline from 14.5 to
+ * 16.5.
+ *
+ * +2 because it is the most 390 holds clean, with every register on one line;
+ * +3 truncated the Ownership registers. At 360 +2 needed the registers, the
+ * Earnings controls and its bar cards to give way, which they now do. From 768
+ * to 1023 the same +2 raised nothing at 768×1024, 820×1180 or 844×390, so the
+ * band takes it too and one rule covers every touch-sized screen, as the base
+ * lift does. There the drawer is a pane of fixed height beside the chart and
+ * scrolls itself, so the larger type is paid for in rows per pane rather than
+ * in page length.
+ */
+@media (max-width: 1023px) {
+	[data-reading] {
+		--type-lift: 4px;
 	}
 }

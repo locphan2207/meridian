@@ -46,6 +46,15 @@ const UNIVERSE_SWR_MS = 60 * 60_000;
 const BATCH_TTL_MS = 60_000;
 const BATCH_SWR_MS = 5 * 60_000;
 const SEARCH_TTL_MS = 60 * 60_000;
+/**
+ * A price read while the feed itself says the market is closed — overnight,
+ * weekends, holidays — cannot move until the next session opens, so it is held
+ * this long instead of a minute. Decided from the answer's own status, never
+ * the clock, for the reason `domain/session.ts` gives: a clock is wrong on
+ * every holiday. Five minutes rather than longer so the first pre-market
+ * prints at 04:00 are not held back.
+ */
+const CLOSED_TTL_MS = 5 * 60_000;
 
 interface Envelope<T> {
 	data: T | null;
@@ -70,6 +79,21 @@ async function get<T>(path: string, source: string): Promise<T | null> {
 	return body?.data ?? null;
 }
 
+/**
+ * Throws the first failure when every one of a composition's reads failed.
+ *
+ * The compositions below settle their reads independently and build what came
+ * back, which is right while any of them answered. When none did, building
+ * returns the shape of "nothing here" — no coverage, no figures — and `cached`
+ * would hold that for hours. Thrown instead, the failure keeps its status, and
+ * `cached` serves the last good value if it has one.
+ */
+function allFailed(results: PromiseSettledResult<unknown>[]): void {
+	if (results.length && results.every((r) => r.status === 'rejected')) {
+		throw (results[0] as PromiseRejectedResult).reason;
+	}
+}
+
 /* ---- Asset class -------------------------------------------------------- */
 
 export type AssetClass = 'stocks' | 'etf' | 'index';
@@ -83,17 +107,24 @@ export type AssetClass = 'stocks' | 'etf' | 'index';
  */
 export async function assetClass(symbol: string): Promise<AssetClass | null> {
 	return cached(`nasdaq:class:${symbol}`, { ttl: 24 * 60 * 60_000 }, async () => {
+		let failure: unknown;
 		for (const klass of ['stocks', 'etf'] as const) {
 			try {
 				const data = await get<{ symbol?: string }>(
 					`/quote/${encodeURIComponent(symbol)}/info?assetclass=${klass}`,
 					'info'
 				);
+				// The wrong class is a 200 with `data: null` — try the next.
 				if (data?.symbol) return klass;
-			} catch {
-				// A 400 here is "wrong class", not "upstream down" — try the next.
+			} catch (e) {
+				failure ??= e;
 			}
 		}
+		// A class neither read answered is not a symbol with no record. Thrown,
+		// so a refusal or an outage is not cached as "no such listing" for a day
+		// — which is what one blocked minute at a cold start used to do to every
+		// symbol it touched.
+		if (failure) throw failure;
 		return null;
 	});
 }
@@ -220,7 +251,10 @@ export async function quote(symbol: string): Promise<NasdaqQuote | null> {
 
 	return cached(
 		`nasdaq:quote:${symbol}`,
-		{ ttl: QUOTE_TTL_MS, staleWhileRevalidate: QUOTE_SWR_MS },
+		{
+			ttl: (q) => (q && sessionOf(q.marketStatus) === 'closed' ? CLOSED_TTL_MS : QUOTE_TTL_MS),
+			staleWhileRevalidate: QUOTE_SWR_MS
+		},
 		async () => {
 			const d = await get<InfoBody>(
 				`/quote/${encodeURIComponent(symbol)}/info?assetclass=${klass}`,
@@ -358,6 +392,10 @@ export async function valuation(symbol: string): Promise<NasdaqValuation | null>
 		const value = <T>(r: PromiseSettledResult<T | null>): T | undefined =>
 			r.status === 'fulfilled' && r.value ? r.value : undefined;
 
+		// Every read failing is an outage, not a name with no figures — and must
+		// not be cached as one for six hours. See `allFailed`.
+		allFailed([epsRes, forecastRes, divRes]);
+
 		const rows = value(epsRes)?.earningsPerShare ?? [];
 		const reported = rows.filter((r) => r.type === 'PreviousQuarter');
 		const upcoming = rows.find((r) => r.type === 'UpcomingQuarter');
@@ -429,6 +467,7 @@ export async function targets(symbol: string): Promise<NasdaqTargets | null> {
 			get<TargetBody>(`/analyst/${encodeURIComponent(symbol)}/targetprice`, 'targetprice'),
 			get<RatingsBody>(`/analyst/${encodeURIComponent(symbol)}/ratings`, 'ratings')
 		]);
+		allFailed([targetRes, ratingRes]);
 
 		const overview =
 			targetRes.status === 'fulfilled' ? targetRes.value?.consensusOverview : undefined;
@@ -1165,7 +1204,11 @@ export async function quotes(symbols: string[]): Promise<Map<string, BatchQuote>
 function batchQuotes(symbols: string[]): Promise<BatchQuote[]> {
 	return cached(
 		`nasdaq:batch:${symbols.join(',')}`,
-		{ ttl: BATCH_TTL_MS, staleWhileRevalidate: BATCH_SWR_MS },
+		{
+			ttl: (rows) =>
+				rows.length && rows.every((r) => r.session === 'closed') ? CLOSED_TTL_MS : BATCH_TTL_MS,
+			staleWhileRevalidate: BATCH_SWR_MS
+		},
 		async () => {
 			const query = symbols
 				.map((s) => `symbol=${encodeURIComponent(`${s.toLowerCase()}|stocks`)}`)

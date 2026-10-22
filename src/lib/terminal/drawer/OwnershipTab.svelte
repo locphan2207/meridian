@@ -751,7 +751,7 @@
 		.row {
 			display: grid;
 			grid-template-columns: minmax(0, 1fr) auto auto;
-			gap: 3px 10px;
+			gap: 3px 8px;
 			padding: 9px 12px;
 		}
 
@@ -783,6 +783,27 @@
 
 		.table.insider .c-date {
 			grid-area: 2 / 3;
+		}
+
+		/* The figures likewise: 96 and 70 are the desk strip's tracks, and kept
+		 * inside an `auto` track they held ~60px of blank beside "1.4K" that the
+		 * transaction's label needed. With the drawer's reading lift at 360,
+		 * "Sell · scheduled plan" was cut to "Sell · scheduled pla…" on every
+		 * row; sized to their text, the figures leave it whole, and each stack
+		 * still lines up on its grid track. */
+		.c-num,
+		.c-num.narrow {
+			width: auto;
+			white-space: nowrap;
+		}
+
+		/* And the owner wraps rather than ellipsis. The name is the record's
+		 * subject and has the line to itself less the one figure beside it;
+		 * on the reading lift "Vanguard Capital Management Llc" lost its last
+		 * letters at 390, and a second line costs less than a cut name. */
+		.c-name {
+			white-space: normal;
+			overflow-wrap: anywhere;
 		}
 
 		/* The date's own track is `auto` here, so it takes the text's width
