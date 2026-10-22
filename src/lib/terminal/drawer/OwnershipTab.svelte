@@ -554,15 +554,19 @@
 
 	/* Sized with the type, since a date is the one cell here that must not wrap
 	 * and its width is the text's: at 78px flat, "Sep 29 2026" took two lines
-	 * from the wide-screen type step up. The name column gives up the difference. */
+	 * from the wide-screen type step up. The name column gives up the difference.
+	 * The lift adds 7px for each of its pixels (78 / 11.5), 8 to the wider
+	 * cell, because from 768 to 1023 the strip is still the desk's and the date
+	 * on the lifted type wrapped as "Oct 16 / 2026"; the phone's own rule below
+	 * replaces both with `auto`. */
 	.c-date {
 		flex: none;
-		width: calc(78px * var(--type-scale));
+		width: calc(78px * var(--type-scale) + 7 * var(--type-lift));
 		color: var(--ink-tertiary);
 	}
 
 	.c-date.wide {
-		width: calc(96px * var(--type-scale));
+		width: calc(96px * var(--type-scale) + 8 * var(--type-lift));
 	}
 
 	.c-date.stale {

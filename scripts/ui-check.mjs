@@ -666,6 +666,65 @@ async function sideways(page) {
 }
 
 /**
+ * Every visible element that runs past the window's right edge outside a
+ * scroller.
+ *
+ * `sideways()` cannot see this one, because nothing scrolls: `AppFrame` is
+ * `overflow: hidden`, so a row that is too wide for the window is clipped by
+ * the frame rather than scrolled by it, and whatever is past the edge is
+ * simply gone. The screener's header shipped that way between 768 and 1100 —
+ * RSI, IV rank, Consensus and Signal off the right of a tablet with no way to
+ * reach them — and on the tablet's lifted type the quote header's Alert
+ * button went the same way. Both passed every other check.
+ *
+ * So this measures boxes, not scroll widths: anything drawn with its right
+ * edge past `innerWidth`. An element inside a scroller is skipped, because a
+ * scroller is how it is reached (and `sideways()` already holds scrollers to
+ * account), and so is anything under `data-sideways`, for the reason given
+ * there. Only the outermost offender is reported, so a clipped row reads as
+ * one line rather than as every cell in it.
+ */
+async function clipped(page) {
+	return page.evaluate(() => {
+		const edge = window.innerWidth + 1;
+		const out = [];
+
+		const past = (el) => {
+			const box = el.getBoundingClientRect();
+			return box.width >= 1 && box.height >= 1 && box.right > edge;
+		};
+
+		for (const el of document.querySelectorAll('body *')) {
+			if (!past(el) || el.closest('[data-sideways]')) continue;
+			if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+
+			let reached = false;
+			for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+				const { overflowX } = getComputedStyle(a);
+				if (overflowX === 'auto' || overflowX === 'scroll') {
+					reached = true;
+					break;
+				}
+			}
+			if (reached) continue;
+
+			// The parent is past the edge too, so it is the one reported.
+			const parent = el.parentElement;
+			if (parent && parent !== document.body && past(parent)) continue;
+
+			const cls = typeof el.className === 'string' ? el.className : '';
+			out.push({
+				el: `${el.tagName.toLowerCase()}.${cls.replace(/svelte-\w+/g, '').trim()}`,
+				over: Math.round(el.getBoundingClientRect().right - window.innerWidth),
+				text: (el.textContent ?? '').trim().slice(0, 32)
+			});
+		}
+
+		return out;
+	});
+}
+
+/**
  * Visible text in HTML that renders under the phone's floor.
  *
  * At 390 the type ladder carries a 2px lift (`--type-lift` in `tokens.css`),
@@ -718,7 +777,7 @@ async function underFloor(page, floor = 11) {
 }
 
 /**
- * The six widths nobody has opened.
+ * The seven widths nobody has opened.
  *
  * 1920 and 1600 bound the big-screen type tier: from 1600 every `--text-*`
  * step is a tenth larger inside rails and grids whose widths did not grow with
@@ -734,11 +793,17 @@ async function underFloor(page, floor = 11) {
  * through a stretch when the phone layout was visibly broken: 700px is a narrow
  * tablet, wide enough that the fixed-width registers and the chain's context
  * strip still fitted, and the breakpoint they break at is 767.
+ *
+ * 768 is the narrowest tablet, and the first width with the desk's layout and
+ * the lifted type (`--type-lift` is 2px below 1024). Nothing between 700 and
+ * 1100 was opened before it, which is how the screener's twelve columns ran
+ * off the right of every tablet unseen. Each width also checks `clipped()`,
+ * since the frame clips a too-wide row rather than scrolling it.
  */
 async function suiteResponsive(browser) {
 	section('Responsive');
 
-	for (const width of [1920, 1600, 1440, 1100, 700, 390]) {
+	for (const width of [1920, 1600, 1440, 1100, 768, 700, 390]) {
 		const page = await browser.newPage({ viewport: { width, height: 900 } });
 		const log = instrument(page);
 
@@ -755,6 +820,8 @@ async function suiteResponsive(browser) {
 
 		const across = await sideways(page);
 		check(`${width}px: nothing scrolls sideways`, across.length === 0, across.slice(0, 6));
+		const cut = await clipped(page);
+		check(`${width}px: nothing is clipped at the right edge`, cut.length === 0, cut.slice(0, 6));
 
 		await shot(page, `responsive-${width}`);
 		await page.close();
@@ -854,6 +921,95 @@ async function suitePhone(browser) {
 		check(`phone: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
 		await assertClean(viewLog, `phone: ${name}`);
 		await shot(view, `phone-${name}`);
+		await view.close();
+	}
+}
+
+/**
+ * The tablet, panel by panel.
+ *
+ * From 768 to 1023 the layout is the desk's and the type is the phone's: the
+ * 2px lift (`--type-lift`) covers every width below 1024, because Apple sets
+ * the same point sizes on iPad as on iPhone. That pairing is its own set of
+ * failures — fixed desk columns holding lifted words — and none of it was
+ * opened: the responsive suite went from 1100 to 700, so the screener's
+ * header ran off the right of every tablet, and the quote header's Alert
+ * button after it, under a green run.
+ *
+ * 820×1180 is an iPad Air in portrait, with touch, so the floor and the
+ * edge are checked where the lift is meant for. Every panel gets the three
+ * checks: nothing scrolls sideways that did not ask to, no text under 11px,
+ * and nothing clipped at the right edge by the frame.
+ */
+async function suiteTablet(browser) {
+	section('Tablet · 820×1180');
+
+	const viewport = { width: 820, height: 1180 };
+	const all = async (page, name) => {
+		const across = await sideways(page);
+		check(`tablet: ${name} does not scroll sideways`, across.length === 0, across.slice(0, 6));
+		const small = await underFloor(page, 11);
+		check(`tablet: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
+		const cut = await clipped(page);
+		check(`tablet: ${name} is not clipped at the right edge`, cut.length === 0, cut.slice(0, 6));
+	};
+
+	const page = await browser.newPage({
+		viewport,
+		isMobile: true,
+		hasTouch: true,
+		deviceScaleFactor: 2
+	});
+	const log = instrument(page);
+
+	await open(page, '/terminal/AAPL');
+	await sleep(4000);
+
+	for (const tab of DRAWER_TABS) {
+		const button = page.locator(`#drawer-tab-${tab}`);
+		if ((await button.count()) === 0) {
+			check(`tablet: ${tab} tab exists`, false, {});
+			continue;
+		}
+
+		await button.click({ force: true });
+		await sleep(2500);
+		await all(page, tab);
+		await shot(page, `tablet-${tab}`);
+	}
+
+	/* The search palette and the watchlist, which is an overlay below 1280. */
+	for (const [name, toggle] of [
+		['search', 'button[aria-label="Search"]'],
+		['watchlist', 'button[aria-label="Open watchlist"]']
+	]) {
+		await page.locator(toggle).click();
+		await sleep(800);
+		await all(page, name);
+		await shot(page, `tablet-${name}`);
+		await page.keyboard.press('Escape');
+		await sleep(400);
+	}
+
+	await assertClean(log, 'tablet: terminal');
+	await page.close();
+
+	for (const [name, path] of [
+		['map', '/map'],
+		['screener', '/screener'],
+		['macro', '/macro'],
+		['signin', '/signin'],
+		['signup', '/signup']
+	]) {
+		const view = await browser.newPage({ viewport, isMobile: true, hasTouch: true });
+		const viewLog = instrument(view);
+
+		await open(view, path);
+		await sleep(3500);
+
+		await all(view, name);
+		await assertClean(viewLog, `tablet: ${name}`);
+		await shot(view, `tablet-${name}`);
 		await view.close();
 	}
 }
@@ -1687,6 +1843,7 @@ const SUITES = {
 	error: suiteError,
 	responsive: suiteResponsive,
 	phone: suitePhone,
+	tablet: suiteTablet,
 	news: suiteNews,
 	interactions: suiteInteractions,
 	macroOwnership: suiteMacroOwnership,

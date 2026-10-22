@@ -282,8 +282,8 @@ figures don't shift as they tick; and negative numbers use a true minus `−`
 
 **The sizes are one ladder, one factor and one lift.** Every `--text-*` step is
 its drawn pixel size multiplied by `--type-scale`, plus `--type-lift`. The scale
-is `1` at every width up to 1599 and `1.1` from 1600; the lift is `0px` from 768
-up and `2px` below it. On a big screen the rails and the dense grids are
+is `1` at every width up to 1599 and `1.1` from 1600; the lift is `0px` from 1024
+up and `2px` below it — a phone, a tablet, and a phone held sideways. On a big screen the rails and the dense grids are
 fixed widths, so before this the extra room went to the chart and to empty space
 beside the screener while 11.5px rows read small from arm's length; now the
 words take a tenth of it. The step is the layout breakpoint: the type grows
@@ -312,11 +312,21 @@ doubled the screener's truncated names for little more. At +2 the median is
 12.5px and under 4% of the text is below 11 — the map's tile and block labels,
 which are geometry. The bottom step is 11, body is 17, and `--text-control` is
 16, which is where iOS Safari stops zooming the page into a focused input; no
-input on a phone is under 16. One-off sizes off the ladder add the lift at their
-call site, as they multiply by the scale. 768 and up are unchanged to the pixel.
+input below 1024 is under 16. One-off sizes off the ladder add the lift at their
+call site, as they multiply by the scale.
 
-That floor is checked: `check:ui`'s phone suite fails on any visible HTML text
-under 11px at 390. SVG is drawn to its own geometry and is not counted, and an
+**A tablet takes the phone's lift, not a step of its own.** From 768 to 1023 —
+an iPad in portrait at 820 or 834, a phone on its side at 844 to 932 — the
+layout is the desk's and the type was too: measured at 768×1024, 820×1180,
+1000×1366 and 844×390, the median was 10.5–11px, about half the characters were
+under 11px and three quarters under 12. Apple sets the same point sizes on iPad
+as on iPhone (11pt smallest, 17pt body), so a tablet is owed the phone's sizes,
+and the same 2px gets them: +1 still left 26–29% under 11, +2 leaves 1–6% —
+the map's labels, which are geometry — with the median at 12.5. One lift then
+covers every touch-sized screen, and 1024 and up are unchanged to the pixel.
+
+That floor is checked: `check:ui`'s phone and tablet suites fail on any visible
+HTML text under 11px, at 390 and at 820. SVG is drawn to its own geometry and is not counted, and an
 element marked `data-small-type` in the markup is exempt, the way
 `data-sideways` exempts a deliberate scroller. The map's tiles and its sector
 and industry headers carry it — the header strips are fixed heights in
@@ -328,7 +338,9 @@ Only four widths grow with it, each because a whole word would otherwise have
 been cut or wrapped: the screener's name column (150 → 180px, out of the empty
 space beside the grid), the top bar's search field (220 → 242px), and the
 Ownership tab's two date columns, which are `calc(Npx * var(--type-scale))`
-because a date is the one cell in that register that must stay on one line. The map's tile labels
+because a date is the one cell in that register that must stay on one line —
+and which add the lift too, seven or eight pixels for each of its pixels, so
+the tablet's desk-width register keeps them on one line as well. The map's tile labels
 are not on the ladder at all: they are sized from each tile's area, which is
 geometry rather than reading type.
 
@@ -470,12 +482,23 @@ The layout changes, not just the spacing:
   drops the company-name line.
 - **<1280** — watchlist becomes an overlay from a toggle before the top bar's
   logo, down to a phone.
-- **768–1023** — the top bar keeps its four views as words alone: no icons,
-  the map as "Map", and search as its magnifier. With all of it the bar ran 62px
-  past the right edge at 768, cutting off the status cluster where nobody could
-  see it go, because the frame clips rather than scrolls.
+- **768–1023** — the desk's layout on the phone's type: the ladder carries the
+  same 2px lift (see Type), so every type-driven fix the phone needed applies
+  here too, and only the single column, the bottom bar and the phone's dropped
+  cells stay below 768. The top bar keeps its four views with the map as "Map",
+  search as its magnifier, and the lockup as the mark alone: with the wordmark
+  and the lifted labels the bar cut the account in half at 768, and before
+  the lift it had already run 62px past the right edge with "Market map" in
+  full, unseen, because the frame clips rather than scrolls. The quote header
+  is two rows — the identity and Alert, then the strip of eight across the full
+  width — with the company name truncating rather than taking three lines. The
+  screener keeps eight of its twelve columns (it drops Sector from 1099 down,
+  and RSI, IV rank and Yield below 1024), the option chain's expiries are a
+  scrolling track over a row of four readings, and the drawer's hint is what
+  truncates when the tabs need the room.
 - **<768** — single column, bottom bar, 44px minimum targets, and the type
-  ladder lifted 2px (see Type), so nothing reads under 11px. Order: quote →
+  ladder lifted 2px as it is up to 1023 (see Type), so nothing reads under
+  11px. Order: quote →
   read → range → chart → signals → news. Search becomes a full-width sheet from
   the top rather than a centred palette. The top bar's lockup is the mark alone:
   with the lifted type the wordmark's 103px was what pushed the status chip,
@@ -598,6 +621,25 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-10-22 — Tablet type.** The phone's 2px lift now covers everything
+  below 1024, because Apple sets the same point sizes on iPad as on iPhone.
+  At 768, 820 and 844 the median went from 10.5px to 12.5px, the share under
+  11px from about 52% to 1–5% (the map's labels) and under 12px from 74% to
+  about 30%; `--text-control` is 16 there, so iPad Safari no longer zooms into
+  a focused input. The phone's type fixes that were about the type rather than
+  the single column now reach the band: the meter's slots, the watchlist's add
+  field and label, the mark-only lockup, the sign-in controls, the truncating
+  company name. New for the band: the quote header's two rows (Alert had been
+  12px past the edge at 768), the chain's expiry track, one-line drawer tabs,
+  and Ownership dates that grow with the lift. A screener bug found on the way,
+  independent of type: from 768 to 1093 its twelve columns scrolled sideways
+  and its header ran off the edge, unseen; it now drops columns instead.
+  `check:ui` gained a tablet suite at 820 and 768 in the responsive widths, and
+  a check for anything clipped past the window's edge, which the frame hides
+  from `sideways()`. 1024 and up and below 768: unchanged to the pixel by
+  element box, computed size and screenshot at 1024, 1440, 1660, 390 and 360,
+  except the screener from 1024 to 1099, which is the bug fix.
 
 - **2026-10-22 — Phone type.** A `--type-lift` of 2px on every step below 768,
   added rather than multiplied, so the small text gains a fifth and the display
