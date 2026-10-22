@@ -46,6 +46,15 @@ const UNIVERSE_SWR_MS = 60 * 60_000;
 const BATCH_TTL_MS = 60_000;
 const BATCH_SWR_MS = 5 * 60_000;
 const SEARCH_TTL_MS = 60 * 60_000;
+/**
+ * A price read while the feed itself says the market is closed — overnight,
+ * weekends, holidays — cannot move until the next session opens, so it is held
+ * this long instead of a minute. Decided from the answer's own status, never
+ * the clock, for the reason `domain/session.ts` gives: a clock is wrong on
+ * every holiday. Five minutes rather than longer so the first pre-market
+ * prints at 04:00 are not held back.
+ */
+const CLOSED_TTL_MS = 5 * 60_000;
 
 interface Envelope<T> {
 	data: T | null;
@@ -242,7 +251,10 @@ export async function quote(symbol: string): Promise<NasdaqQuote | null> {
 
 	return cached(
 		`nasdaq:quote:${symbol}`,
-		{ ttl: QUOTE_TTL_MS, staleWhileRevalidate: QUOTE_SWR_MS },
+		{
+			ttl: (q) => (q && sessionOf(q.marketStatus) === 'closed' ? CLOSED_TTL_MS : QUOTE_TTL_MS),
+			staleWhileRevalidate: QUOTE_SWR_MS
+		},
 		async () => {
 			const d = await get<InfoBody>(
 				`/quote/${encodeURIComponent(symbol)}/info?assetclass=${klass}`,
@@ -1192,7 +1204,11 @@ export async function quotes(symbols: string[]): Promise<Map<string, BatchQuote>
 function batchQuotes(symbols: string[]): Promise<BatchQuote[]> {
 	return cached(
 		`nasdaq:batch:${symbols.join(',')}`,
-		{ ttl: BATCH_TTL_MS, staleWhileRevalidate: BATCH_SWR_MS },
+		{
+			ttl: (rows) =>
+				rows.length && rows.every((r) => r.session === 'closed') ? CLOSED_TTL_MS : BATCH_TTL_MS,
+			staleWhileRevalidate: BATCH_SWR_MS
+		},
 		async () => {
 			const query = symbols
 				.map((s) => `symbol=${encodeURIComponent(`${s.toLowerCase()}|stocks`)}`)
