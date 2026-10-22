@@ -5,6 +5,7 @@
 	import { live, quoteOf, quotesOf } from '$lib/state/live.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
 	import { selection } from '$lib/state/selection.svelte';
+	import { signalReads } from '$lib/state/signalReads.svelte';
 	import Logo from '$lib/ui/Logo.svelte';
 	import AddSymbolRow from './AddSymbolRow.svelte';
 	import MarketMovers from './MarketMovers.svelte';
@@ -22,6 +23,28 @@
 	const viewing = $derived(
 		watchlist.has(selection.symbol) ? undefined : quoteOf(selection.symbol)
 	);
+
+	/*
+	 * Kicking off fetches — the second of the two jobs an effect has. The
+	 * loader is TTL-gated and queues its requests one at a time, the open name
+	 * first (`state/signalReads.svelte.ts`), so this reruns freely on every
+	 * add, remove and selection.
+	 *
+	 * The timer is what refreshes a list left open. It asks every minute and
+	 * the TTL decides — five minutes, or one for a read with a failed input —
+	 * and it asks nothing while the tab is hidden. The rail is mounted only
+	 * where it is drawn, so an overlay that is closed asks for nothing either.
+	 */
+	$effect(() => {
+		signalReads.want(watchlist.symbols, selection.symbol);
+	});
+
+	$effect(() => {
+		const timer = setInterval(() => {
+			if (!document.hidden) signalReads.want(watchlist.symbols, selection.symbol);
+		}, 60_000);
+		return () => clearInterval(timer);
+	});
 
 	const onTerminal = $derived(page.url.pathname.startsWith('/terminal'));
 
@@ -97,6 +120,9 @@
 				selected={quote.symbol === selection.symbol}
 				pending={live.pending(quote.symbol)}
 				tick={live.tick(quote.symbol)}
+				signals={signalReads.get(quote.symbol, selection.symbol)}
+				signalsPending={signalReads.pending(quote.symbol)}
+				signalsFailure={signalReads.failure(quote.symbol)?.message}
 				{onselect}
 				{onremove}
 			/>
