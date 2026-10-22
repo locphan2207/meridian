@@ -121,7 +121,7 @@ derived from something that already exists.
 An equities terminal: a persistent watchlist rail plus three workspace views
 (Terminal, Market map, Screener) and a signed-out account screen.
 
-Its signature is **The read** — the product states an opinion in a full sentence,
+Its signature is **Signal Read** — the product states an opinion in a full sentence,
 derived from eleven per-symbol checks, instead of only showing numbers. That is
 the whole thesis. A view that shows figures without saying what they mean is a
 dashboard, and there are enough of those; if a new surface can't say something,
@@ -291,7 +291,7 @@ stroke ≈ 7.5% of diameter. The wordmark is Newsreader, uppercase, tracked at
 Two faces, and the division between them is the point:
 
 - **Newsreader** — display *only*: page titles, ticker symbol, last price,
-  consensus verdict, the Fear & Greed score, The read's sentence, and the right
+  consensus verdict, the Fear & Greed score, Signal Read's sentence, and the right
   rail's sentence comparing the name with its market. It is the voice
   the product speaks in when it is saying something.
 - **Onest** — all interface text. Labels, tables, controls, everything else.
@@ -355,7 +355,7 @@ earnings, the registers, the chain — render at 4px over the desk, two more tha
 the chrome around them. On a small screen the drawer is the thing the screen is
 for: the owner's call in October 2026 was that what a reader does on a phone is
 read the tab's content, so that is where the size goes, and the tab bar, the
-quote header, The read and the chart keep the base lift. At 390 Overview's
+quote header, Signal Read and the chart keep the base lift. At 390 Overview's
 figures went from 13.5 to 15.5px and a headline from 14.5 to 16.5. It is
 `[data-reading]`, on the drawer's tabpanel only, and `tokens.css` declares the
 ladder on that attribute as well as on `:root` — a custom property resolves
@@ -441,6 +441,18 @@ keyed by symbol are updated rather than replaced when prices move, so there is
 nothing for a mount animation to replay on. A new surface that wants to be drawn
 has to say what stops it being drawn again.
 
+The conviction meter's cells do both at once, and that is its wave: each cell
+fills from the left and, as it does, swells to two and a half times its height
+and settles back. On `--stagger` the swell travels left to right across the
+eleven bars as they land, so the answer arriving is visibly one gesture —
+780ms end to end, `--dur-wave` per cell. It is drawn with `transform` alone, so
+the band never changes height and nothing below it moves. What stops it
+replaying is the same thing that stops the fill: the cells exist only once the
+read has settled, so a new symbol (pending, then settled) plays it and a quote
+poll does not — a check that flips on a poll crosses colour without swelling.
+The signal board in the drawer keeps the beat but not the swell: its pills
+are words, and a word that swelled would be a figure resizing.
+
 A value that changes *after* it has been drawn eases to the new one rather than
 snapping — the dial's needle, a conviction cell whose check flipped. That is not
 a third category; it is the same measurement, and only its colour or angle moves,
@@ -503,7 +515,7 @@ Five, and each has a stance rather than just an appearance:
 | **Loading** | Skeletons, never spinners. A spinner says "wait"; a skeleton says "here is the shape of what's coming" |
 | **Empty** | Offer the first action ("Add the top eight"), not an apology |
 | **No matches** | Name the filter causing it and offer to drop *that one filter* |
-| **Stale feed** | Down-coloured banner, pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; The read keeps its last sentence with an "as of" stamp |
+| **Stale feed** | Down-coloured banner, pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; Signal Read keeps its last sentence with an "as of" stamp |
 | **Error** | Scope it to the panel that failed. The rest of the terminal keeps working |
 
 The last one matters most: a single dead upstream must never take the screen with
@@ -555,13 +567,13 @@ The layout changes, not just the spacing:
   with the chip at its widest. 320 is not supported, and there the avatar is
   cut by 18px.
 
-  **The read is a compact card.** At 206px it was a quarter of an iPhone 14
+  **Signal Read is a compact card.** At 206px it was a quarter of an iPhone 14
   and left three rows of the drawer above the bottom bar; it is 109 now, and
   the drawer's tabs start at y=538 rather than 635. It keeps the eyebrow, the
   sentence — in Newsreader, because it is the product speaking, at body size
   (17px) — and the eleven bars. Their names go under them only where eleven
   fit at the 11px floor, which no phone is wide enough for, so on a phone the
-  bars are unnamed and the link reads "See what the meter means →"; each bar
+  bars are unnamed; each bar
   keeps its full name as its title, and the button's label reads every count
   (see "The meter's labels" below). It drops the
   tally, whose job of keeping "no data" apart from neutral the bars already
@@ -570,7 +582,7 @@ The layout changes, not just the spacing:
   sentence states. (The meter's "Seven checks" eyebrow is gone at every width:
   the owner did not want the count said, and the bars are their own heading.
   From 768 up the basis ends the tally line instead.) The link stays as the
-  sign that the block opens Signals, moved onto the eyebrow's empty right-hand
+  sign that the block opens the Signal Board, moved onto the eyebrow's empty right-hand
   side rather than a line of its own. The sentence holds two lines' height and
   its placeholder is two lines, so nothing below moves when the read lands; a
   longer sentence grows the card by one line. With eleven checks most do: of
@@ -586,9 +598,9 @@ The layout changes, not just the spacing:
   room only where the band can also keep 38em of sentence beside it, the width
   at which the longest sentence the read can produce stays on two lines: in
   practice from about 1513 to 1599, and from about 2195 up. Everywhere else —
-  1440, 1024, 820, 390 — the bars are unnamed and the link says "See what the
-  meter means →" rather than promising checks the reader can no longer pick
-  out by name.
+  1440, 1024, 820, 390 — the bars are unnamed. The link is "Signal Board →"
+  at every width, because it names where it goes rather than what the reader
+  will find there, and so it does not depend on whether the names are drawn.
 
   **The bottom bar is the app's top-level navigation and has to look like it.**
   It was five 12.5px labels on a transparent surface under a hairline — the same
@@ -749,11 +761,24 @@ decision was made is not recoverable from the code.
   and instantly once the server holds the names. **Not animated on arrival**,
   unlike the band's meter: twenty rows landing one after another would be
   half a minute of motion in the corner of the eye, which rule 2 does not
-  cover — the band's fill is the answer the reader is waiting for; a rail row
+  cover — the band's wave is the answer the reader is waiting for; a rail row
   is not. A verdict that flips under a drawn cell crosses over in colour, as
   a band cell does, and not under reduced motion. Drawn the same at every
   width; at 390 the rail is the Watchlist overlay at 88% of the screen and the
   eleven cells fit with room to spare.
+
+- **2026-10-22 — Signal Read.** The band's eyebrow was "The read", which
+  sounded editorial — a columnist's take — where "Signal Read" says what the
+  product does: it reads the signals. Code names (`read()`, `theRead.ts`,
+  `TheRead.svelte`) stay. The meter's link was two texts, "See what each check
+  found →" with the bars named and "See what the meter means →" without, and is
+  now one, **"Signal Board →"**, at every width; the drawer's tab stays
+  **Signals**, by the owner's decision. The meter's cells now arrive as a
+  **wave**: each swells to 2.5× its height as it fills and settles back, the
+  swell running left to right on `--stagger` (`--dur-wave`, 280ms a cell,
+  780ms for eleven). Transform only, so the band's height is identical before,
+  during and after; on arrival only, never on a quote poll; none under reduced
+  motion. The signal board keeps the beat and does not swell.
 
 - **2026-10-22 — Eleven checks.** The owner approved four more checks, each
   reading evidence the read did not use and data the terminal already loads

@@ -14,7 +14,7 @@
 </script>
 
 <!--
-	The header pattern The read established, reused verbatim as the headline of
+	The header pattern Signal Read established, reused verbatim as the headline of
 	Market map and Screener: accent eyebrow over one Newsreader sentence, on the
 	accent header wash.
 -->

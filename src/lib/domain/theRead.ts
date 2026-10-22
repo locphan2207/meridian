@@ -3,7 +3,7 @@ import { inWords, nameOf } from './checkNames';
 import type { Check, CheckVerdict } from './checks';
 
 /**
- * The read — the product's signature.
+ * Signal Read — the product's signature.
  *
  * Eleven checks in, one English sentence out. The rule the design sets is that
  * the terminal states an opinion rather than listing numbers, so the sentence
