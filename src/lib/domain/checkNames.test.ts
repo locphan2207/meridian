@@ -15,7 +15,9 @@ describe('the check names', () => {
 		positioning: undefined,
 		volatility: undefined,
 		targets: undefined,
-		crowd: undefined
+		crowd: undefined,
+		ownership: undefined,
+		earnings: undefined
 	});
 
 	it('has a row for every check, in order', () => {

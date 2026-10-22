@@ -5,14 +5,14 @@ import type { Check, CheckVerdict } from './checks';
 /**
  * The read — the product's signature.
  *
- * Seven checks in, one English sentence out. The rule the design sets is that
+ * Eleven checks in, one English sentence out. The rule the design sets is that
  * the terminal states an opinion rather than listing numbers, so the sentence
  * always has a stance and always names what is driving it.
  *
  * ## Why this had to change
  *
- * The sentence was always confident, because it was always built on seven
- * verdicts — and it was always built on seven because the checks read a fixture
+ * The sentence was always confident, because it was always built on every
+ * verdict — and it was always built on every one because the checks read a fixture
  * that had a value for everything. Real inputs are sparse: an ETF has no analyst
  * coverage, most listings have no options chain, a name nobody discusses has no
  * crowd reading, and a recent listing has too little history for a moving
@@ -22,12 +22,12 @@ import type { Check, CheckVerdict } from './checks';
  * Two consequences, both deliberate:
  *
  * - **The stance is the net of the checks that answered.** Absence is not a
- *   neutral vote, so a name with three bullish checks and four absent ones
+ *   neutral vote, so a name with three bullish checks and eight absent ones
  *   reads as strongly bullish, not as a balance that isn't there.
- * - **The sentence says how much it is standing on.** Three of seven checks
- *   agreeing is a real reading and a differently-hedged one from seven of seven,
- *   and stating "on 3 of 7 checks" is the difference between an opinion and an
- *   overreach.
+ * - **The sentence says how much it is standing on.** Three of eleven checks
+ *   agreeing is a real reading and a differently-hedged one from eleven of
+ *   eleven, and stating "on 3 of 11 checks" is the difference between an
+ *   opinion and an overreach.
  *
  * ## The stance describes the signals, not the price
  *
@@ -57,7 +57,7 @@ export interface Read {
 	checks: Check[];
 }
 
-/** By net, bullish minus bearish. The verb is the stance's, so "are" is part of it. */
+/** By step, from `stepFor`. The verb is the stance's, so "are" is part of it. */
 const STANCES: Record<number, string> = {
 	3: 'are strongly bullish',
 	2: 'lean bullish',
@@ -68,8 +68,41 @@ const STANCES: Record<number, string> = {
 	[-3]: 'are strongly bearish'
 };
 
-function stanceFor(net: number): string {
-	return STANCES[Math.max(-3, Math.min(3, net))];
+/**
+ * The scale the steps were tuned on: seven answered checks, where a net of one
+ * tilts, two leans and three is strong.
+ */
+export const STANCE_BASIS = 7;
+
+/**
+ * Net, rescaled to the number of checks that answered, as a step from −3 to 3.
+ *
+ * The steps were tuned when there were seven checks, and on a fixed net of ±3
+ * eleven would make "strongly" too cheap: three of eleven is 27% of the board,
+ * where three of seven was 43%. So the net is read as a share of the checks
+ * that answered and the thresholds keep the shares they had — strong at 3/7 of
+ * the answered checks, lean at 2/7, and any non-zero net at least a tilt, so a
+ * lone bullish check against ten neutrals never reads as evenly split.
+ *
+ * Only *above* seven. Below it the old rule stands unchanged: dividing by a
+ * small count would make two checks out of two "strongly bullish", and the
+ * sentence already hedges a thin read by saying what it stands on. So with
+ * seven or fewer answered every net gives exactly the stance it always has —
+ * `theRead.test.ts` pins that for every net — and with eleven, strong takes a
+ * net of five, lean four, and tilt one to three.
+ *
+ * Integer arithmetic, so seven divides itself exactly and no threshold sits on
+ * a floating-point edge.
+ */
+export function stepFor(net: number, answered: number): number {
+	if (!net) return 0;
+	const over = Math.max(STANCE_BASIS, answered);
+	const step = Math.max(1, Math.floor((Math.abs(net) * STANCE_BASIS) / over));
+	return Math.sign(net) * Math.min(3, step);
+}
+
+function stanceFor(net: number, answered: number): string {
+	return STANCES[stepFor(net, answered)];
 }
 
 /**
@@ -125,7 +158,7 @@ export function read(checks: Check[], view: SymbolView | undefined): Read {
 
 	// Every check that answered declined to take a side. That is not a split —
 	// there is nothing on either side to split — so it gets its own stance.
-	const stance = bull.length || bear.length ? stanceFor(net) : 'are neutral';
+	const stance = bull.length || bear.length ? stanceFor(net, answered) : 'are neutral';
 
 	// The winning side leads; on a tie, bullish does, as it does in the tally.
 	// A side that lists three names carries commas of its own, and a comma
