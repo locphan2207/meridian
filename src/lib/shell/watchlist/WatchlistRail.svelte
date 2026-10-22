@@ -30,9 +30,10 @@
 		// Picking from the rail doesn't switch views (that's the top nav's job),
 		// but on the terminal the URL has to follow the selection. A mover is the
 		// exception: it is offered as a way in, so it goes to the terminal from
-		// anywhere.
+		// anywhere — as a new history entry when it changes the view, so Back
+		// returns to the map or screener it was picked from.
 		if (onTerminal || open) {
-			goto(`/terminal/${symbol}`, { replaceState: true, noScroll: true, keepFocus: true });
+			goto(`/terminal/${symbol}`, { replaceState: onTerminal, noScroll: true, keepFocus: true });
 		}
 	}
 
