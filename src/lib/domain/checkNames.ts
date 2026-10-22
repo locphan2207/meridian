@@ -61,7 +61,7 @@ export function nameOf(check: Pick<Check, 'name'>): CheckName {
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 
-/** Small counts in words, as prose writes them: "two more", "Seven checks". */
+/** Small counts in words, as prose writes them: "two more". */
 export function inWords(n: number): string {
 	return WORDS[n] ?? String(n);
 }
