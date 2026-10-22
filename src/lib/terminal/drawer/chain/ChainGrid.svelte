@@ -43,7 +43,7 @@
 	const dash = (v: number | undefined) => (v === undefined ? NONE : num(v));
 </script>
 
-<div class="grid-wrap" data-sideways>
+<div class="grid-wrap" data-sideways style:--chain-columns={greeks ? 18 : 8}>
 	<div class="head" style:grid-template-columns={columns}>
 		{#each callHead as label, i (`c${i}`)}
 			<span class="th right">{label}</span>
@@ -247,6 +247,30 @@
 
 		.spot {
 			min-width: calc(900px + 100 * var(--type-lift));
+		}
+	}
+
+	/*
+	 * And no narrower than every column holding its widest head with a gap.
+	 *
+	 * With the greeks shown there are eighteen 1fr columns, and the floor above
+	 * gave each 57px at 390 and at 820 — the width of "OPEN INT" at the lifted
+	 * head size. The heads of a side align to the same edge, so the one beside
+	 * it ran into it with no gap at all ("OPEN INTVOLUME"), and the drawer's
+	 * reading lift only widened the head. So the floor is also the strike's
+	 * 74px plus each column at "OPEN INT" (5.25em of the head's size, measured
+	 * at 9, 11 and 13px) and 8px of air, which follows whatever size the heads
+	 * render at. Below 1024, where the lift is; from 1024 the old floor is
+	 * left exactly as it was.
+	 */
+	@media (max-width: 1023px) {
+		.head,
+		.row,
+		.spot {
+			min-width: max(
+				calc(900px + 100 * var(--type-lift)),
+				calc(74px + var(--chain-columns) * (5.25 * var(--text-tag) + 8px))
+			);
 		}
 	}
 </style>
