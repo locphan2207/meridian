@@ -667,8 +667,8 @@ decision was made is not recoverable from the code.
   there. Below 768 The read is a compact card — eyebrow, a two-line sentence
   at body size, the seven named bars — at 109px from 206 (226 at 360), which
   moved the drawer's tabs from y=635 to 538 at 390×844 and from 655 to 538 at
-  360×780, and the lines of the open tab visible on first load from 3 to 7 and
-  from 0 to 5. Below 1024 the drawer's panels take a reading lift, 2px over the
+  360×780, and the lines of Overview fully visible above the bottom bar on
+  first load from 3 to 6 and from 0 to 4 (News 5 to 8 and 0 to 6). Below 1024 the drawer's panels take a reading lift, 2px over the
   base, scoped by `[data-reading]`; the chrome keeps the base lift. Found and
   fixed in the panels it resized: the option grid's "Open int" and "Volume"
   heads touched with the greeks shown (0px at 390 and 820), so its floor below
