@@ -187,6 +187,16 @@
 	 * the items' padding and the bar's gaps rather than out of the glyphs.
 	 */
 	@media (max-width: 1023px) {
+		/*
+		 * The lockup keeps its wordmark at every width: the owner overruled the
+		 * mark-only bar #67 and #68 shipped below 1024, because on a phone the
+		 * site was no longer named anywhere on screen. The 95px it needs at
+		 * 14px, the brand's floor, comes out of chrome rather than out of the
+		 * navigation: this gap (12px before), a one-word status chip, and below
+		 * 768 the refresh countdown (see `StatusCluster`). With the chip at its
+		 * widest word that leaves 8px spare at 360 and 14px at 768. At 320,
+		 * which is not a supported width, the avatar is cut by 18px.
+		 */
 		.topbar {
 			gap: 8px;
 		}
