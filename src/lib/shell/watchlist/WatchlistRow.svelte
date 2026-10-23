@@ -1,10 +1,12 @@
 <script lang="ts">
 	import X from 'phosphor-svelte/lib/X';
 	import type { SymbolView } from '$lib/data/view';
+	import type { MeterRead } from '$lib/domain/signalRead';
 	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
 	import { rangeMarker } from '$lib/domain/quote';
 	import type { Tick } from '$lib/state/live.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import RowMeter from './RowMeter.svelte';
 
 	interface Props {
 		quote: SymbolView;
@@ -26,12 +28,27 @@
 		 * name differently from each other.
 		 */
 		tick?: Tick;
+		/** The name's read as a meter — see `signalReads.get`. */
+		signals?: MeterRead;
+		signalsPending?: boolean;
+		/** Why the read did not answer, in the route's words. */
+		signalsFailure?: string;
 		/** Callback props replace createEventDispatcher in Svelte 5. */
 		onselect: (symbol: string) => void;
 		onremove: (symbol: string) => void;
 	}
 
-	let { quote, selected, pending = false, tick, onselect, onremove }: Props = $props();
+	let {
+		quote,
+		selected,
+		pending = false,
+		tick,
+		signals,
+		signalsPending = false,
+		signalsFailure,
+		onselect,
+		onremove
+	}: Props = $props();
 
 	const dir = $derived(quote.pct === undefined ? undefined : direction(quote.pct));
 	/*
@@ -73,6 +90,13 @@
 				<span class="marker" data-dir={dir} style:left="{dayPos}%"></span>
 			{/if}
 		</span>
+
+		<RowMeter
+			symbol={quote.symbol}
+			read={signals}
+			pending={signalsPending}
+			failure={signalsFailure}
+		/>
 	</button>
 
 	<button

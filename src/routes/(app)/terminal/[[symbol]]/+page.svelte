@@ -2,9 +2,8 @@
 	import { page } from '$app/state';
 	import { emptyView } from '$lib/data/view';
 	import { chartReadout, closeBefore, withLatest } from '$lib/domain/chart';
-	import { checksFor } from '$lib/domain/checks';
 	import { quoteView } from '$lib/domain/quote';
-	import { read } from '$lib/domain/theRead';
+	import { readFor } from '$lib/domain/signalRead';
 	import { bars } from '$lib/state/bars.svelte';
 	import { chain } from '$lib/state/chain.svelte';
 	import { company } from '$lib/state/company.svelte';
@@ -15,6 +14,7 @@
 	import { live, quoteOf } from '$lib/state/live.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { session } from '$lib/state/session.svelte';
+	import { bandInputs, bandPending } from '$lib/state/signalReads.svelte';
 	import { tape } from '$lib/state/tape.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
@@ -142,53 +142,27 @@
 	 * The checks read *daily* bars regardless of the toolbar's range — "RSI 14"
 	 * means fourteen days, and computing it over five-minute candles would be a
 	 * different statistic under the same label.
+	 *
+	 * `readFor` is the one function both meters call: this band, and the
+	 * watchlist rail's row for every name (`domain/signalRead.ts`). The inputs
+	 * are the Ownership and Earnings tabs' own records, loaded above for every
+	 * symbol, so the insider and earnings checks cost no request; each failure
+	 * travels with its record (`bandInputs`).
 	 */
-	const checks = $derived(
-		checksFor({
-			view,
-			daily: bars.daily(symbol),
-			positioning: view?.company?.positioning,
-			volatility: view?.company?.volatility,
-			targets: view?.company?.targets,
-			crowd: crowd.get(symbol),
-			// The Ownership and Earnings tabs' own records, loaded above for every
-			// symbol, so the insider and earnings checks cost no request. Each
-			// failure travels with its record so a feed that is down is never
-			// read as a name with no filings or no prints.
-			ownership: ownership.get(symbol),
-			ownershipFailure: ownership.failure(symbol),
-			earnings: earningsHistory.get(symbol),
-			earningsFailure: earningsHistory.failure(symbol)
-		})
-	);
-
-	const theRead = $derived(read(checks, view));
+	const theRead = $derived(readFor(view, bandInputs(symbol)));
+	const checks = $derived(theRead.checks);
 
 	/*
 	 * Whether the checks are still waiting on their inputs.
 	 *
 	 * Computed here, once, and passed to both consumers rather than worked out
-	 * again inside each. The condition is "any of the five reads `checksFor`
-	 * draws on is still out", and two copies of that would be two things to keep
-	 * in step — the same drift that put different P/E figures on the screener and
-	 * the drawer at the same instant.
-	 *
-	 * It matters because `checksFor` returns `ABSENT` for a missing input, which
-	 * is a real verdict for a thinly-covered name and indistinguishable from one
-	 * that simply has not loaded. Signal Read's *sentence* already handled that
-	 * ("has nothing to read yet"); the meter beside it did not, and printed a
-	 * confident `0%` with `0 for 0 against 0 flat`.
-	 *
-	 * Pure reads — `pending`/`settled` never start a request, so this is safe in
-	 * a `$derived`. The effect above owns the loading.
+	 * again inside each — two copies of the condition would be two things to
+	 * keep in step. Without it an `ABSENT` that has not loaded yet is
+	 * indistinguishable from a thinly-covered name's, and the meter printed a
+	 * confident `0%` with `0 for 0 against 0 flat`. The condition itself is
+	 * `bandPending`, beside the inputs it watches.
 	 */
-	const readPending = $derived(
-		bars.dailyPending(symbol) ||
-			!record.settled ||
-			!crowd.settled(symbol) ||
-			!ownership.settled(symbol) ||
-			!earningsHistory.settled(symbol)
-	);
+	const readPending = $derived(bandPending(symbol));
 </script>
 
 <div class="terminal">

@@ -43,6 +43,7 @@ import {
 	type ApiOverview,
 	type ApiOwnership,
 	type ApiRow,
+	type ApiSignalRead,
 	type ApiSymbolSocial,
 	type ApiSnapshot,
 	type ApiUniverseRow,
@@ -176,6 +177,10 @@ export const meridian: MarketDataProvider = {
 	 */
 	async ownership(symbol: string, signal?: AbortSignal): Promise<ApiOwnership | null> {
 		return orNull(get<ApiOwnership>(API.ownership(symbol), signal));
+	},
+
+	async signalRead(symbol: string, signal?: AbortSignal): Promise<ApiSignalRead | null> {
+		return orNull(get<ApiSignalRead>(API.signalRead(symbol), signal));
 	},
 
 	/** The policy view. No symbol — it is a fact about rates, not about a listing. */

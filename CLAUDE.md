@@ -54,7 +54,7 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              twenty-seven endpoints — validate, call one function, respond
+routes/api/              twenty-eight endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga}.ts
       lib/server/{http,cache,respond}.ts
@@ -69,6 +69,11 @@ routes/api/ownership/    the 13F register and the Form 4s behind the Ownership t
   lib/server/ownership.ts                      two reads, settled independently
     lib/server/sources/nasdaq.ts               insider trades joined to the holdings table
       lib/domain/ownership.ts                  the classification and the sentences, pure
+
+routes/api/read/         one name's read as the meter, for each watchlist row
+  lib/server/read.ts                           the band's five reads, settled independently
+    lib/server/{market,ownership}.ts, sources/stocktwits.ts   the same cached compositions
+      lib/domain/signalRead.ts                 `readFor`, which the terminal page calls too
 
 routes/api/earnings/     the reported quarters behind the drawer's Earnings tab
   lib/server/market.ts                         vendor shape -> wire shape
@@ -441,8 +446,10 @@ from one table, `domain/checkNames.ts`, so every check the sentence names is a
 bar a reader can find — named under it where eleven names fit, and by its hover
 title where they do not, because the row of names goes whole or not at all — and
 the stance describes the signals ("AAPL's signals tilt bearish"), never the
-price. Same principle behind the map's sector averages, its breadth
-count and the rail's movers being reductions of one set of rows — the S&P 500's
+price. The watchlist rail's meters are the same read again: `readFor` in
+`domain/signalRead.ts` is the one function the page and `/api/read` both call,
+and the open name's row draws the band's own read once its inputs are in.
+Same principle behind the map's sector averages, its breadth count and the rail's movers being reductions of one set of rows — the S&P 500's
 last-session moves. The screener is a different population on purpose (see
 below), and nothing on the map is computed from it.
 
