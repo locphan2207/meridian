@@ -177,7 +177,7 @@
 	}
 
 	.arc[data-tone='up'] {
-		color: var(--verdict-bull);
+		color: var(--up);
 	}
 
 	.arc[data-tone='accent'] {
@@ -189,7 +189,7 @@
 	}
 
 	.arc[data-tone='down'] {
-		color: var(--verdict-bear);
+		color: var(--down);
 	}
 
 	.readout {
@@ -206,7 +206,7 @@
 	}
 
 	.score[data-tone='up'] {
-		color: var(--verdict-bull);
+		color: var(--up);
 	}
 
 	.score[data-tone='accent'] {
@@ -214,7 +214,7 @@
 	}
 
 	.score[data-tone='down'] {
-		color: var(--verdict-bear);
+		color: var(--down);
 	}
 
 	.label {

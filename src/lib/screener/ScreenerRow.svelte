@@ -174,12 +174,10 @@
 		font-size: var(--text-row);
 	}
 
-	/* The analysts' consensus is a verdict, so it takes the verdict colours
-	   the Signals tab's analyst bar does — never the accent, which is chrome.
-	   Hold is plain ink. */
+	/* Strong buy / Buy read as accent; Hold is plain ink; Reduce is a warning. */
 	.cons[data-rank='0'],
 	.cons[data-rank='1'] {
-		color: var(--verdict-bull);
+		color: var(--accent-text);
 	}
 
 	.cons[data-rank='2'] {
@@ -187,7 +185,7 @@
 	}
 
 	.cons[data-rank='3'] {
-		color: var(--verdict-bear);
+		color: var(--down);
 	}
 
 	.watch {
