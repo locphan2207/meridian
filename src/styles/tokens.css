@@ -226,15 +226,49 @@
 	 * `--ease`, which is an entrance curve and would put the peak early. */
 	--ease-wave: cubic-bezier(0.37, 0, 0.63, 1);
 
-	/* The meters' loading scan (`Skeleton` `variant="scan"`): a grey blink
-	 * that crosses the eleven bars on the wave's own beat and loops while the
-	 * read is out. Each bar's blink lasts four beats, as a swell does, so
-	 * three bars are lit at every crest, and the last bar's ends fourteen
-	 * beats in; four beats of rest after it, so the meter is dark for a moment
-	 * before the next pass starts at the left — eighteen beats, 1.62s. On the
-	 * beat rather than its own number, so the loading scan and the arrival
-	 * wave cannot drift apart. */
-	--dur-scan: calc(var(--stagger-wave) * 18);
+	/* The meters' loading blink (`Skeleton` `variant="scan"`): while a read is
+	 * out, each of the eleven bars blinks on its own period and from its own
+	 * offset, like a panel of indicator lights on a machine that is busy.
+	 *
+	 * Not a wave and not in step, because the checks are not read in order —
+	 * they are eleven independent reads settling whenever each one does — and
+	 * a blink that crossed the bars left to right claimed an order there is
+	 * not. The table is fixed, not generated: the same bar blinks the same way
+	 * on every load.
+	 *
+	 * - Periods run 730ms to 1870ms and no two share a factor that matters, so
+	 *   the bars drift through each other rather than locking into a rhythm;
+	 *   neighbours are never close in period (a slow bar sits by a quick one),
+	 *   so no pair reads as a run. Simulated over 20s, the eleven are lit one
+	 *   or two at a time for most of it and never more than five together,
+	 *   and that for a single frame.
+	 * - Offsets are shuffled against position, all under 0.7s, so the first
+	 *   blinks land scattered across the meter rather than sweeping it.
+	 * - Each bar is lit for about a tenth of its own period (`@keyframes blink`), so
+	 *   the quick bars flick and the slow ones hold — two kinds of blink, and
+	 *   neither a pulse. */
+	--dur-blink-0: 730ms;
+	--dur-blink-1: 1130ms;
+	--dur-blink-2: 870ms;
+	--dur-blink-3: 1610ms;
+	--dur-blink-4: 970ms;
+	--dur-blink-5: 1370ms;
+	--dur-blink-6: 790ms;
+	--dur-blink-7: 1870ms;
+	--dur-blink-8: 1010ms;
+	--dur-blink-9: 1270ms;
+	--dur-blink-10: 1490ms;
+	--delay-blink-0: 300ms;
+	--delay-blink-1: 80ms;
+	--delay-blink-2: 540ms;
+	--delay-blink-3: 200ms;
+	--delay-blink-4: 660ms;
+	--delay-blink-5: 20ms;
+	--delay-blink-6: 420ms;
+	--delay-blink-7: 140ms;
+	--delay-blink-8: 600ms;
+	--delay-blink-9: 360ms;
+	--delay-blink-10: 240ms;
 
 	/* The cadence a *set* of results lands in, one after another.
 	 *

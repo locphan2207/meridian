@@ -415,7 +415,7 @@ things that must **never** animate:
 The principle underneath: motion is for changes the reader chose. Data moving on
 its own must not also move the layout, or reading a number becomes a chase.
 Nothing bounces. Under `prefers-reduced-motion`, keep the tick flash and drop
-shimmer, pulse, scan and rise.
+shimmer, pulse, the meters' blink and rise.
 
 ### The two things that may move
 
@@ -472,17 +472,19 @@ poll does not — a check that flips on a poll crosses colour without swelling.
 The signal board in the drawer keeps the beat but not the swell: its pills
 are words, and a word that swelled would be a figure resizing.
 
-One loop is allowed, and only one: **the meters' loading scan.** While a read
-is out, each of the eleven bars blinks between two greys a `--stagger-wave` beat
-after its neighbour, so the blink crosses the meter left to right and starts
-again (`--dur-scan`, eighteen beats). It is neither class above, and it is
-allowed because it is a loading state, which the States table already permits
-— "here is the shape of what's coming", and the shape here is eleven checks
-read one after another. What bounds it: greys only and always below the
-neutral fill, so no frame of it can be read as a verdict; colour alone, on the
-settled cell's own box, so nothing moves when the read lands; it ends the
-moment the read does; on the rail only the one row on the wire scans, the
-queued rows holding still; and under reduced motion it is a still grey bar.
+One loop is allowed, and only one: **the meters' loading blink.** While a read
+is out, each of the eleven bars blinks between two greys on its own period and
+from its own offset (`--dur-blink-*`, `--delay-blink-*`, a fixed table indexed
+by position), so the meter flickers like a machine's indicator lights — never a
+wave, never in step. It is neither class above, and it is allowed because it is
+a loading state, which the States table already permits — "here is the shape of
+what's coming", and the shape here is eleven checks read independently, each
+settling when it does. What bounds it: greys only and always below the neutral
+fill, so no frame of it can be read as a verdict; colour alone, on the settled
+cell's own box, so nothing moves when the read lands; a fixed table, so nothing
+about it is generated; it ends the moment the read does; on the rail only the
+one row on the wire blinks, the queued rows holding still; and under reduced
+motion it is a still grey bar.
 
 A value that changes *after* it has been drawn eases to the new one rather than
 snapping — the dial's needle, a conviction cell whose check flipped. That is not
@@ -774,6 +776,21 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-23 — The meters blink like a busy machine.** The owner found the
+  scan "not quite" it: they pictured each bar blinking on its own time and
+  frequency, "like a loading robot". The pending bars (`Skeleton`
+  `variant="scan"`, both meters) no longer carry one blink across the meter
+  on `--stagger-wave`; each blinks on its own period from its own offset, out
+  of a fixed eleven-row table in `tokens.css` — periods 730–1870ms, mutually
+  non-harmonic and arranged so neighbours differ, offsets under 0.7s and
+  shuffled against position — so the row flickers without ever sweeping or
+  lighting in lock-step. The left-to-right scan had also claimed an order the
+  checks are not read in; they are eleven independent reads. A blink is a
+  quick step up, held, a quick step down, lit for about a tenth of its period,
+  then rest. Unchanged: the scan's two greys, below the neutral fill; the
+  settled cell's box, so the read lands with no shift; the arrival wave on
+  `--stagger-wave` at the handoff; one blinking row at a time on the rail; and
+  a still grey bar under reduced motion. `--dur-scan` is gone with the scan.
 - **2026-10-23 — Verdicts get their own colours.** The owner found the signal
   surfaces "too much red and green": the band's meter, the board's pills and
   every rail row's mini-meter wore `--up`/`--down` beside price changes in the
