@@ -198,9 +198,9 @@ think about which.
 
 **Verdicts have their own colours** (`--verdict-bull`, `--verdict-bear`,
 `--verdict-neutral`, `--verdict-absent`), since October 2026. That covers the
-signal board's bullish and bearish pills, the read band's bars and tally, the
-rail's mini-meter, the screener's pill and consensus, the Stocktwits bull/bear
-split, the analysts' buy/hold/sell bar, and fear & greed. They used to borrow
+signal board's bullish and bearish pills (and the screener's, which is the same
+component), the read band's bars and tally, the rail's mini-meter, the
+Stocktwits bull/bear split and the analysts' buy/hold/sell bar. They used to borrow
 `--up`/`--down`, on the argument that a bullish reading points to the price
 going up. The owner found the result overwhelming — with the rail's % column and
 the quote header beside them the screen was a wall of red and green — and the
@@ -214,7 +214,8 @@ is plain: a second colour on the same number could disagree with its pill.
 
 An earnings beat or miss keeps `--up`/`--down`: it sits on the Earnings tab
 beside the reaction bars, which are price moves, and is not one of the board's
-checks.
+checks. Fear & greed keeps its own tones, `--up`/`--down` among them, by the
+owner's call: it is a market-wide index rather than a check on the name.
 
 One extension, the owner's call on 2026-10-22: the Ownership tab's share
 changes. An insider's purchase and an institution's addition are `--up`, a sale
@@ -767,14 +768,14 @@ decision was made is not recoverable from the code.
   again (rule 3). Three palettes were drawn for the owner, switched by the two
   hue tokens alone — **A**, muted green and red; **B**, blue against amber;
   **C**, green and red stepped in lightness so the pair parts without hue —
-  with screenshots in `proposals/verdict-palette/`. **B** shipped: it is the
-  only one that cannot be read as a price move, and the only one that parts
-  under every common colour-vision deficiency. Moved with the meter and pills:
-  the Stocktwits split, the analysts' bar, fear & greed, and the screener's
-  pill and consensus column (whose Buy had been the accent). Kept on
-  `--up`/`--down`: every price, the Ownership tab's share changes (the owner's
-  call of 2026-10-22, a trade being a position on the price), and earnings
-  beat/miss.
+  with screenshots in `proposals/verdict-palette/`. **The owner chose A**: the
+  board keeps the meaning it always had, at well under the volume of the price
+  colours beside it. B and C are recorded there as the alternatives
+  considered. Moved with the meter and pills: the Stocktwits split and the
+  analysts' bar and counts. Kept as they were: every price, the Ownership
+  tab's share changes (the owner's call of 2026-10-22, a trade being a
+  position on the price), earnings beat/miss, fear & greed, and the
+  screener's consensus column.
 
 - **2026-10-23 — Wave v2, a smaller rail meter, no range dot.** The owner
   found the meter's wave abrupt and small. **The wave** now has its own beat,
