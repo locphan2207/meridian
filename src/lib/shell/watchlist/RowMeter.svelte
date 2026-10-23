@@ -8,11 +8,13 @@
 		read?: MeterRead;
 		/** The read is out and nothing is in hand yet. */
 		pending?: boolean;
+		/** Of the pending rows, this is the one being read — see `signalReads.reading`. */
+		reading?: boolean;
 		/** Why there is no read, when the request failed or the name is unknown. */
 		failure?: string;
 	}
 
-	let { symbol, read, pending = false, failure }: Props = $props();
+	let { symbol, read, pending = false, reading = false, failure }: Props = $props();
 
 	/*
 	 * The band's meter as a glyph, under the symbol of a watchlist row.
@@ -37,6 +39,18 @@
 	 * updates each cell in place and a flipped verdict crosses over in colour,
 	 * as a band cell does.
 	 */
+	/*
+	 * Loading, as the band loads: the eleven cells scan, a grey blink crossing
+	 * them left to right on the wave's beat (`Skeleton` `variant="scan"`) — but
+	 * only on the row actually being read. The rail asks one row at a time
+	 * (`state/signalReads.svelte.ts`), so on a cold list most pending rows are
+	 * queued, and scanning them all would be a block of identical blinking
+	 * down the rail for as long as the list takes to fill. Queued rows hold
+	 * the same cells still, in the scan's resting grey, so the one scan moves
+	 * down the list as the rows answer: it says which row is being read and
+	 * that the rest are coming. Same cells either way, so a row that takes its
+	 * turn changes tone and nothing else.
+	 */
 	const tally = $derived(read ? tallyOf(symbol, read) : undefined);
 	const slots = Array.from({ length: CHECK_COUNT }, (_, i) => i);
 </script>
@@ -50,7 +64,15 @@
 {:else if pending}
 	<span class="meter" aria-hidden="true">
 		{#each slots as i (i)}
-			<span class="slot"><Skeleton width="100%" height="100%" radius="0" variant="bar" /></span>
+			<span class="slot">
+				<Skeleton
+					width="100%"
+					height="100%"
+					radius="0"
+					variant={reading ? 'scan' : 'still'}
+					step={i}
+				/>
+			</span>
 		{/each}
 	</span>
 {:else}
