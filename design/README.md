@@ -190,22 +190,33 @@ the ladder (see Type).
 
 A new screen that needs a new colour is usually a signal that something is wrong
 with the idea, not a reason to add a token. The palette is deliberately narrow:
-one warm near-black ground, one cyan accent, and semantic green/red **reserved
-for price direction only**. Never use the accent for up/down data, and never use
-up/down for anything that isn't a price move — the moment green means both
-"rising" and "good", the reader has to think about which.
+one warm near-black ground, one cyan accent, semantic green/red **reserved for
+price direction only**, and a verdict pair of its own. Never use the accent for
+up/down data or for a verdict, and never use up/down for anything that isn't a
+price move — the moment green means both "rising" and "good", the reader has to
+think about which.
 
-One deliberate extension, confirmed by the owner in October 2026: green and red
-also mark a reading that is itself a call on the price's direction. That covers
-the signal board's bullish and bearish pills, the read band's bars and tally,
-the Stocktwits bull/bear split, the analysts' buy/hold/sell bar, an earnings beat or miss, and fear & greed.
-Green there still means "points to the price going up", never "good" in some
-other sense. A falling yield and a louder mention count stay untoned (rule 5).
-A figure the board already gives a verdict on is not toned a second time by a
-threshold of the panel's own. That is why the put/call figure is plain: a
-second colour on the same number could disagree with its pill.
+**Verdicts have their own colours** (`--verdict-bull`, `--verdict-bear`,
+`--verdict-neutral`, `--verdict-absent`), since October 2026. That covers the
+signal board's bullish and bearish pills, the read band's bars and tally, the
+rail's mini-meter, the screener's pill and consensus, the Stocktwits bull/bear
+split, the analysts' buy/hold/sell bar, and fear & greed. They used to borrow
+`--up`/`--down`, on the argument that a bullish reading points to the price
+going up. The owner found the result overwhelming — with the rail's % column and
+the quote header beside them the screen was a wall of red and green — and the
+borrowing broke the stance's own rule: the opinion is about the **signals, not
+the price**, and a bullish meter beside a falling price read as a contradiction
+when it was two different claims. So a price figure is `--up`/`--down` and a
+verdict is never either. A falling yield and a louder mention count stay
+untoned (rule 5). A figure the board already gives a verdict on is not toned a
+second time by a threshold of the panel's own. That is why the put/call figure
+is plain: a second colour on the same number could disagree with its pill.
 
-A second extension, the owner's call on 2026-10-22: the Ownership tab's share
+An earnings beat or miss keeps `--up`/`--down`: it sits on the Earnings tab
+beside the reaction bars, which are price moves, and is not one of the board's
+checks.
+
+One extension, the owner's call on 2026-10-22: the Ownership tab's share
 changes. An insider's purchase and an institution's addition are `--up`, a sale
 (open-market or scheduled) and a trim are `--down`, because buying shares is a
 position on the price rising and selling is the reverse — the same price sense,
@@ -747,6 +758,23 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-10-23 — Verdicts get their own colours.** The owner found the signal
+  surfaces "too much red and green": the band's meter, the board's pills and
+  every rail row's mini-meter wore `--up`/`--down` beside price changes in the
+  same two colours. Verdicts now take `--verdict-bull` / `--verdict-bear` /
+  `--verdict-neutral` / `--verdict-absent`, and `--up`/`--down` are price-only
+  again (rule 3). Three palettes were drawn for the owner, switched by the two
+  hue tokens alone — **A**, muted green and red; **B**, blue against amber;
+  **C**, green and red stepped in lightness so the pair parts without hue —
+  with screenshots in `proposals/verdict-palette/`. **B** shipped: it is the
+  only one that cannot be read as a price move, and the only one that parts
+  under every common colour-vision deficiency. Moved with the meter and pills:
+  the Stocktwits split, the analysts' bar, fear & greed, and the screener's
+  pill and consensus column (whose Buy had been the accent). Kept on
+  `--up`/`--down`: every price, the Ownership tab's share changes (the owner's
+  call of 2026-10-22, a trade being a position on the price), and earnings
+  beat/miss.
 
 - **2026-10-23 — Wave v2, a smaller rail meter, no range dot.** The owner
   found the meter's wave abrupt and small. **The wave** now has its own beat,

@@ -38,6 +38,34 @@
 	--up-wash: color-mix(in oklab, var(--up) 30%, transparent);
 	--down-wash: color-mix(in oklab, var(--down) 30%, transparent);
 
+	/* ---- Verdicts ---------------------------------------------------------
+	 * A check's bullish / bearish / neutral / no-data, wherever it is drawn:
+	 * the band's meter and tally, the signal board's pills, the rail's
+	 * mini-meter, the screener's pill, and the board's evidence (the
+	 * Stocktwits split, the analysts' bar, fear & greed).
+	 *
+	 * These used to borrow `--up` and `--down`. They no longer do, for two
+	 * reasons. A verdict is a claim about the signals, not the price (the
+	 * stance's own rule), so a price that fell beside a bullish meter read as
+	 * a contradiction when it is not one. And with the rail's % column and the
+	 * quote header in the same colours, the screen was a wall of red and green.
+	 *
+	 * Blue against amber: no red or green at all, so a verdict cannot be read
+	 * as a price move, and the pair parts under every common colour-vision
+	 * deficiency, where red/green is the one that collapses. Blue sits 45° of
+	 * hue and half the chroma away from the cyan accent, which stays chrome.
+	 * The two alternatives the owner was shown (design/proposals/
+	 * verdict-palette/) are switched by these two values alone:
+	 *   A muted   bull oklch(0.72 0.07 158)  bear oklch(0.67 0.085 25)
+	 *   C stepped bull oklch(0.86 0.05 158)  bear oklch(0.64 0.08 25)
+	 * Against `--panel`: bull 7.97:1, bear 8.31:1. */
+	--verdict-bull: oklch(0.74 0.1 250);
+	--verdict-bear: oklch(0.76 0.12 65);
+	/* A reading that takes no side, filled; and where a check had nothing to
+	 * read, an outline in the same ink, never a fill (rule 1). */
+	--verdict-neutral: var(--ink-border);
+	--verdict-absent: var(--ink-border);
+
 	/* ---- Ink -------------------------------------------------------------
 	 * One colour at varying alpha. Raw channels are exposed so components can
 	 * mix an arbitrary step with rgb(var(--ink) / 0.37); the named steps below
