@@ -30,6 +30,8 @@
 		/** The name's read as a meter — see `signalReads.get`. */
 		signals?: MeterRead;
 		signalsPending?: boolean;
+		/** This row's read is the one on the wire — see `signalReads.reading`. */
+		signalsReading?: boolean;
 		/** Why the read did not answer, in the route's words. */
 		signalsFailure?: string;
 		/** Callback props replace createEventDispatcher in Svelte 5. */
@@ -44,6 +46,7 @@
 		tick,
 		signals,
 		signalsPending = false,
+		signalsReading = false,
 		signalsFailure,
 		onselect,
 		onremove
@@ -80,6 +83,7 @@
 			symbol={quote.symbol}
 			read={signals}
 			pending={signalsPending}
+			reading={signalsReading}
 			failure={signalsFailure}
 		/>
 	</button>

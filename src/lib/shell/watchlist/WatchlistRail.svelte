@@ -122,6 +122,7 @@
 				tick={live.tick(quote.symbol)}
 				signals={signalReads.get(quote.symbol, selection.symbol)}
 				signalsPending={signalReads.pending(quote.symbol)}
+				signalsReading={signalReads.reading(quote.symbol)}
 				signalsFailure={signalReads.failure(quote.symbol)?.message}
 				{onselect}
 				{onremove}
