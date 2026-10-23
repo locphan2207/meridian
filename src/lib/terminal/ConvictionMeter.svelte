@@ -98,12 +98,13 @@
 		board is always the same eleven checks, and that is known before any of
 		them answer, which is also why the labels are drawn straight away.
 
-		The cells land on `--stagger`, the beat the signal board in the drawer
-		reads too: the two are the same eleven checks in the same order, and
-		they land together so a reader who has both on screen sees one answer
-		arriving rather than two. Each cell swells as it fills and settles
-		back, so on that beat the swell runs left to right — see `@keyframes
-		fill` for why it is a wave and what keeps it from replaying.
+		The cells land on `--stagger-wave`, the beat the signal board in the
+		drawer reads too: the two are the same eleven checks in the same order,
+		and they land together so a reader who has both on screen sees one
+		answer arriving rather than two. Each cell swells as it fills and
+		settles back, so on that beat the swell runs left to right — see
+		`@keyframes swell` for why it is a wave, why its crest is three bars
+		wide, and what keeps it from replaying.
 
 		The label is the one part that comes and goes, and only with the
 		meter's width — see `.name` below. The slot's `title` carries the full
@@ -118,7 +119,7 @@
 					<span
 						class="cell"
 						data-verdict={read.meter[i]}
-						style:animation-delay="calc(var(--stagger) * {i})"
+						style:animation-delay="calc(var(--stagger-wave) * {i})"
 					></span>
 				{/if}
 				<span class="name">{nameOf(check).label}</span>
@@ -290,7 +291,13 @@
 		/* Neutral: a reading that takes no side, filled. */
 		background: var(--ink-border);
 		transform-origin: left center;
-		animation: fill var(--dur-wave) var(--ease) backwards;
+		/* Two animations on two properties: the fill on `transform`, the swell
+		   on the individual `scale`, which composes with it. Each gets its own
+		   curve — the fill an entrance, the swell a symmetric sine — where one
+		   `transform` keyframe had to share one easing between both axes. */
+		animation:
+			fill var(--dur-wave) var(--ease) backwards,
+			swell var(--dur-wave) backwards;
 		/* A verdict that changes under a cell that is already drawn — a check
 		   flipping as its input lands, on a symbol whose other six have already
 		   answered — crosses over instead of snapping. The cell does not move,
@@ -317,17 +324,25 @@
 	}
 
 	/*
-	 * The wave. Each cell fills from the left and, as it does, swells to two
-	 * and a half times its height, then settles back to its row. Eleven cells
-	 * on `--stagger` put the crest a beat further right on every frame, so the
-	 * swell travels across the meter as the readings land — the answer
-	 * arriving, drawn once (motion, rule 2).
+	 * The wave. Each cell fills from the left and, as it does, swells to four
+	 * times its height — 24px over a 6px row — then settles back. Eleven
+	 * cells on `--stagger-wave` put the crest a beat further right on every
+	 * frame, so the swell travels across the meter as the readings land — the
+	 * answer arriving, drawn once (motion, rule 2).
+	 *
+	 * The crest is three bars wide because the swell lasts four beats
+	 * (`--dur-wave`) and is half a sine, eased by `--ease-wave` on each half
+	 * so the rise and the fall mirror each other: at the moment one cell
+	 * peaks, its neighbours are a quarter of a swell either side of theirs,
+	 * at half the peak's extra height, and the next pair out is at rest. The
+	 * tokens carry the arithmetic. 1.26s for eleven.
 	 *
 	 * Transform only: the cell's box stays 6px, so the swell is painted over
 	 * the slot's gaps and moves nothing — the band does not change height and
 	 * the chart under it does not shift. `left center` keeps it centred on its
-	 * row while it fills from the left. No ancestor clips: neither the slot,
-	 * the meter nor the button sets `overflow`.
+	 * row, 9px each way at the peak, which the band's padding and the gaps
+	 * around the meter hold. No ancestor clips: neither the slot, the meter,
+	 * the button nor the band sets `overflow`.
 	 *
 	 * It plays when the cells mount, and they mount only when the read
 	 * settles — they live in the `{:else}` of `pending`, so a new symbol
@@ -337,13 +352,24 @@
 	 */
 	@keyframes fill {
 		from {
-			transform: scale(0, 1);
-		}
-		45% {
-			transform: scale(1, 2.5);
+			transform: scaleX(0);
 		}
 		to {
-			transform: scale(1, 1);
+			transform: scaleX(1);
+		}
+	}
+
+	@keyframes swell {
+		from {
+			scale: 1 1;
+			animation-timing-function: var(--ease-wave);
+		}
+		50% {
+			scale: 1 4;
+			animation-timing-function: var(--ease-wave);
+		}
+		to {
+			scale: 1 1;
 		}
 	}
 

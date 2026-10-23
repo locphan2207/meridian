@@ -3,7 +3,6 @@
 	import X from 'phosphor-svelte/lib/X';
 	import type { SymbolView } from '$lib/data/view';
 	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
-	import { rangeMarker } from '$lib/domain/quote';
 	import type { Tick } from '$lib/state/live.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
@@ -26,7 +25,6 @@
 	let { quote, pending = false, tick, onkeep, ondismiss }: Props = $props();
 
 	const dir = $derived(quote.pct === undefined ? undefined : direction(quote.pct));
-	const dayPos = $derived(rangeMarker(quote));
 </script>
 
 <!--
@@ -59,12 +57,6 @@
 				<span class="pct" data-dir={dir}>{pctOr(quote.pct)}</span>
 			{/if}
 		</div>
-
-		<span class="track">
-			{#if dayPos !== undefined}
-				<span class="marker" data-dir={dir} style:left="{dayPos}%"></span>
-			{/if}
-		</span>
 	</div>
 
 	<button class="keep" onclick={() => onkeep(quote.symbol)}>
@@ -172,33 +164,6 @@
 
 	[data-dir='down'] {
 		color: var(--down);
-	}
-
-	.track {
-		display: block;
-		position: relative;
-		margin-top: 5px;
-		height: 3px;
-		border-radius: 2px;
-		background: rgb(var(--ink) / 0.13);
-	}
-
-	.marker {
-		position: absolute;
-		display: block;
-		top: -1px;
-		width: 5px;
-		height: 5px;
-		border-radius: 50%;
-		transform: translateX(-50%);
-	}
-
-	.marker[data-dir='up'] {
-		background: var(--up);
-	}
-
-	.marker[data-dir='down'] {
-		background: var(--down);
 	}
 
 	.keep {

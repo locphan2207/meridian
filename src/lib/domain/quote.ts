@@ -225,15 +225,6 @@ export function performance(view: SymbolView | undefined): Stat[] {
 	];
 }
 
-/** Where the last price sits in its 52-week range, as a percentage for a track. */
-export function rangeMarker(view: SymbolView | undefined): number | undefined {
-	const lo = view?.company?.week52Low;
-	const hi = view?.company?.week52High;
-	if (view?.px === undefined || lo === undefined || hi === undefined || hi <= lo) return undefined;
-	// Clamped to 3–97 so the marker dot never clips off either end of its track.
-	return Math.min(97, Math.max(3, ((view.px - lo) / (hi - lo)) * 100));
-}
-
 /** Kept for the header's percentage, which wants an unsigned string. */
 export const changePctLabel = (pct: number | undefined): string =>
 	pct === undefined ? NONE : fmtPct(pct);

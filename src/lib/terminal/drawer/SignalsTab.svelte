@@ -65,9 +65,9 @@
 		<!--
 			The verdicts land in check order, on the conviction meter's beat.
 
-			`--stagger` is the same token the meter reads, and the row's index is
-			the same index, so the third cell filling and the third pill appearing
-			happen on the same frame. That is not decoration: the meter and this
+			`--stagger-wave` is the same token the meter reads, and the row's
+			index is the same index, so the third cell filling and the third pill
+			appearing happen on the same frame. That is not decoration: the meter and this
 			board are two renderings of one `read()`, and the product's rule for
 			that pair is that they can never disagree. Landing together is that
 			agreement made visible — an answer arriving, rather than two panels
@@ -170,7 +170,7 @@
 	   would be a figure moving, which the design does not allow. */
 	.settled {
 		animation: settle var(--dur-view) var(--ease) backwards;
-		animation-delay: calc(var(--stagger) * var(--i));
+		animation-delay: calc(var(--stagger-wave) * var(--i));
 	}
 
 	@keyframes settle {
