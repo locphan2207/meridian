@@ -40,14 +40,14 @@
 	 * as a band cell does.
 	 */
 	/*
-	 * Loading, as the band loads: the eleven cells scan, a grey blink crossing
-	 * them left to right on the wave's beat (`Skeleton` `variant="scan"`) — but
-	 * only on the row actually being read. The rail asks one row at a time
+	 * Loading, as the band loads: the eleven cells blink in greys, each on its
+	 * own period and offset (`Skeleton` `variant="scan"`) — but only on the
+	 * row actually being read. The rail asks one row at a time
 	 * (`state/signalReads.svelte.ts`), so on a cold list most pending rows are
-	 * queued, and scanning them all would be a block of identical blinking
+	 * queued, and blinking them all would be a block of identical flicker
 	 * down the rail for as long as the list takes to fill. Queued rows hold
-	 * the same cells still, in the scan's resting grey, so the one scan moves
-	 * down the list as the rows answer: it says which row is being read and
+	 * the same cells still, in the blink's resting grey, so the one blinking
+	 * row moves down the list as the rows answer: it says which row is being read and
 	 * that the rest are coming. Same cells either way, so a row that takes its
 	 * turn changes tone and nothing else.
 	 */
