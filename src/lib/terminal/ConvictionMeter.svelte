@@ -94,9 +94,17 @@
 		the cells animate in place when the symbol changes instead of being
 		destroyed and recreated.
 
-		While loading the bars pulse rather than showing a settled state — the
+		While loading the bars scan rather than showing a settled state — the
 		board is always the same eleven checks, and that is known before any of
-		them answer, which is also why the labels are drawn straight away.
+		them answer, which is also why the labels are drawn straight away. The
+		scan is a grey blink crossing the bars left to right on the wave's own
+		beat and looping (`Skeleton` `variant="scan"`): the checks being read
+		one after another. Each scan bar is the settled cell's box, 6px at a
+		2px radius, so nothing moves when the read lands. At the handoff the
+		bars drop to an empty track and the wave fills them on the same beat
+		and in the same direction the scan travelled; the scan's greys sit
+		below the neutral fill, so that drop is the faintest change on the band
+		and never reads as a reading arriving then leaving.
 
 		The cells land on `--stagger-wave`, the beat the signal board in the
 		drawer reads too: the two are the same eleven checks in the same order,
@@ -114,7 +122,7 @@
 		{#each read.checks as check, i (i)}
 			<span class="slot" title={check.name}>
 				{#if pending}
-					<Skeleton width="100%" height="6px" radius="2px" variant="bar" />
+					<Skeleton width="100%" height="6px" radius="2px" variant="scan" step={i} />
 				{:else}
 					<span
 						class="cell"
