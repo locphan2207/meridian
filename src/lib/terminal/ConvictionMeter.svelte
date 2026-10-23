@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { dev } from '$app/environment';
+	import { page } from '$app/state';
 	import { nameOf } from '$lib/domain/checkNames';
 	import type { Read } from '$lib/domain/theRead';
 	import { terminal } from '$lib/state/terminal.svelte';
@@ -63,6 +65,14 @@
 			: undefined
 	);
 
+	/* Which loading chop to draw while the versions are explored — `?chop=a`
+	   in dev only. Temporary: the switch goes once one is chosen. */
+	const CHOPS = ['a', 'b', 'c', 'd'] as const;
+	const chop = $derived.by(() => {
+		const asked = dev ? page.url.searchParams.get('chop') : null;
+		return CHOPS.find((c) => c === asked) ?? 'b';
+	});
+
 	/* The button's whole content in one phrase, since the bars say nothing to a screen reader. */
 	const summary = $derived(
 		`Signals: ${pending ? 'still loading' : tally.map((t) => t.text).join(', ')}${basis ? `, ${basis}` : ''}. Open the Signal Board.`
@@ -94,15 +104,15 @@
 		the cells animate in place when the symbol changes instead of being
 		destroyed and recreated.
 
-		While loading the bars blink rather than showing a settled state — the
+		While loading the bars move rather than showing a settled state — the
 		board is always the same eleven checks, and that is known before any of
 		them answer, which is also why the labels are drawn straight away. Each
-		bar blinks between two greys on its own period and from its own offset
-		(`Skeleton` `variant="scan"`, the table in `tokens.css`), so the row
-		flickers like indicator lights rather than sweeping: the checks are
-		eleven independent reads, not a sequence. Each blinking bar is the
-		settled cell's box, 6px at a 2px radius, so nothing moves when the read
-		lands. At the handoff the bars drop to an empty track and the wave
+		bar rises and falls in height on its own periods, like rough water
+		(`Skeleton` `variant="chop"`, the tables in `tokens.css`; four versions
+		under exploration, `data-chop`), all of it a transform from the bar's
+		bottom edge, under the same peak the arrival swell keeps. The rail's
+		mini meter keeps the plain blink. Each moving bar is the settled cell's
+		box, 6px at a 2px radius, so nothing moves when the read lands. At the handoff the bars drop to an empty track and the wave
 		fills them left to right on its beat; the blink's greys sit below the
 		neutral fill, so that drop is the faintest change on the band and never
 		reads as a reading arriving then leaving.
@@ -123,7 +133,14 @@
 		{#each read.checks as check, i (i)}
 			<span class="slot" title={check.name}>
 				{#if pending}
-					<Skeleton width="100%" height="6px" radius="2px" variant="scan" step={i} />
+					<Skeleton
+						width="100%"
+						height="6px"
+						radius="2px"
+						variant="chop"
+						step={i}
+						{chop}
+					/>
 				{:else}
 					<span
 						class="cell"
@@ -244,6 +261,15 @@
 	.meter {
 		display: flex;
 		gap: 4px;
+		/* The loading chop's ceiling, the arrival swell's own: 4×, and 2×
+		   below 768 where the sentence sits 7px above (see the swell). */
+		--chop-peak: 4;
+	}
+
+	@media (max-width: 767px) {
+		.meter {
+			--chop-peak: 2;
+		}
 	}
 
 	.slot {
