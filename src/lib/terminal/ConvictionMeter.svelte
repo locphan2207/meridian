@@ -297,7 +297,7 @@
 		   `transform` keyframe had to share one easing between both axes. */
 		animation:
 			fill var(--dur-wave) var(--ease) backwards,
-			swell var(--dur-wave) backwards;
+			swell var(--dur-wave) var(--ease-wave) backwards;
 		/* A verdict that changes under a cell that is already drawn — a check
 		   flipping as its input lands, on a symbol whose other six have already
 		   answered — crosses over instead of snapping. The cell does not move,
@@ -359,14 +359,15 @@
 		}
 	}
 
+	/* The curve is the animation's, which applies to each half in turn — not
+	   set inside the keyframes, where a `var()` timing function is dropped and
+	   each half quietly falls back to `ease`, a fast rise and a long tail. */
 	@keyframes swell {
 		from {
 			scale: 1 1;
-			animation-timing-function: var(--ease-wave);
 		}
 		50% {
 			scale: 1 4;
-			animation-timing-function: var(--ease-wave);
 		}
 		to {
 			scale: 1 1;
