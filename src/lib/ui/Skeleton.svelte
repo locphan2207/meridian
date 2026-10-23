@@ -5,12 +5,14 @@
 		radius?: string;
 		/**
 		 * Bar placeholders pulse instead of shimmering. A `scan` is one bar of a
-		 * meter: it blinks on its `step`'s beat, so a row of them carries the
-		 * blink left to right. `still` is the same bar at rest, for a meter that
-		 * is waiting its turn rather than being read.
+		 * meter: it blinks on its `step`'s own period and offset, so a row of
+		 * them flickers independently, never in step and never as a sweep.
+		 * `still` is the same bar at rest, for a meter that is waiting its turn
+		 * rather than being read.
 		 */
 		variant?: 'block' | 'bar' | 'scan' | 'still';
-		/** A scan bar's position in its meter, from 0 — its delay in beats. */
+		/** A scan bar's position in its meter, from 0 — which row of the blink
+		 *  table (`--dur-blink-*`, `--delay-blink-*`) it takes. */
 		step?: number;
 	}
 
@@ -28,7 +30,8 @@
 	class:bar={variant === 'bar'}
 	class:meter={variant === 'scan' || variant === 'still'}
 	class:scan={variant === 'scan'}
-	style:--step={variant === 'scan' ? step : undefined}
+	style:--blink-dur={variant === 'scan' ? `var(--dur-blink-${step % 11})` : undefined}
+	style:--blink-delay={variant === 'scan' ? `var(--delay-blink-${step % 11})` : undefined}
 	style:width
 	style:height
 	style:border-radius={radius}
@@ -66,15 +69,17 @@
 	 * A meter's bars while its checks are being read.
 	 *
 	 * Not the shimmer or the pulse: either one, drawn across eleven bars at
-	 * once, is the whole meter blinking together, which says "wait". Each bar
-	 * here blinks on its own beat (`--stagger-wave`, the arrival wave's), so the
-	 * blink travels left to right and loops (`--dur-scan`) — the checks being
-	 * read one after another, the shape of the answer that is coming.
+	 * once, is the whole meter blinking together, which says "wait". Nor a
+	 * blink crossing the bars left to right, which was the first version and
+	 * claimed an order the checks are not read in. Each bar here blinks on its
+	 * own period from its own offset — a fixed table in `tokens.css`, indexed
+	 * by `step` — so the row flickers like a machine's indicator lights: busy,
+	 * irregular, eleven reads settling independently.
 	 *
 	 * Greys only, and below the neutral fill (`--ink-border`), so no moment of
 	 * the scan can be read as a verdict. The resting tone is the bar's own
-	 * background, so the delay before a bar's first blink shows the same grey
-	 * the loop returns to, and the scan never flashes as it starts. Colour
+	 * background, so the offset before a bar's first blink shows the same grey
+	 * the loop returns to, and the meter never flashes as it starts. Colour
 	 * alone: the bar keeps the box the settled cell will have, so nothing moves
 	 * when the read lands. No overlay, unlike the other two variants.
 	 */
@@ -87,19 +92,22 @@
 	}
 
 	.scan {
-		animation: scan var(--dur-scan) linear infinite;
-		animation-delay: calc(var(--stagger-wave) * var(--step));
+		animation: blink var(--blink-dur) linear infinite;
+		animation-delay: var(--blink-delay);
 	}
 
-	/* Linear, as loops are: up for two beats, down for two, rest for fourteen —
-	   2/18 and 4/18 of `--dur-scan`. */
-	@keyframes scan {
+	/* A blink, not a pulse: a quick step up, a hold, a quick step down — lit
+	   for about a tenth of the bar's period — then rest. Linear, as loops are;
+	   the edges take 2% and 4% so the step is crisp without strobing at the
+	   quickest bar's 730ms. */
+	@keyframes blink {
 		0%,
-		22.222%,
+		12%,
 		100% {
 			background-color: var(--ink-rule-faint);
 		}
-		11.111% {
+		2%,
+		8% {
 			background-color: var(--ink-border-soft);
 		}
 	}
