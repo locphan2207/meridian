@@ -191,23 +191,27 @@ the ladder (see Type).
 A new screen that needs a new colour is usually a signal that something is wrong
 with the idea, not a reason to add a token. The palette is deliberately narrow:
 one warm near-black ground, one cyan accent, semantic green/red **reserved for
-price direction only**, and a verdict pair of its own. Never use the accent for
-up/down data or for a verdict, and never use up/down for anything that isn't a
-price move — the moment green means both "rising" and "good", the reader has to
+price direction only**, and verdict tokens of their own. Never use the accent for
+up/down data or for a verdict, and never use up/down *directly* for anything that
+isn't a price move (a verdict may take their values through its own token)
+— the moment green means both "rising" and "good", the reader has to
 think about which.
 
-**Verdicts have their own colours** (`--verdict-bull`, `--verdict-bear`,
-`--verdict-neutral`, `--verdict-absent`), since October 2026. That covers the
-signal board's bullish and bearish pills (and the screener's, which is the same
-component), the read band's bars and tally, the rail's mini-meter, the
-Stocktwits bull/bear split and the analysts' buy/hold/sell bar. They used to borrow
-`--up`/`--down`, on the argument that a bullish reading points to the price
-going up. The owner found the result overwhelming — with the rail's % column and
-the quote header beside them the screen was a wall of red and green — and the
-borrowing broke the stance's own rule: the opinion is about the **signals, not
-the price**, and a bullish meter beside a falling price read as a contradiction
-when it was two different claims. So a price figure is `--up`/`--down` and a
-verdict is never either. A falling yield and a louder mention count stay
+**Verdicts have their own tokens** (`--verdict-bull`, `--verdict-bear`,
+`--verdict-bull-strong`, `--verdict-bear-strong`, `--verdict-neutral`,
+`--verdict-absent`), since October 2026, in two volumes by the owner's call. The
+**strong** pair has the price colours' values and draws the read band's main
+meter and tally and the bullish / bearish pills (the signal board's, and the
+screener's, which is the same component). The **soft** pair, a muted green and
+red, draws the rail's mini-meter and the Signals tab's evidence — the Stocktwits
+bull/bear split and the analysts' buy/hold/sell bar and counts. Neutral and
+absent have one form. Verdicts used to borrow `--up`/`--down` outright; the soft
+pair came in because, with the rail's % column and the quote header beside
+them, the screen was a wall of red and green, and the stance is about the
+**signals, not the price**. The strong pair is a token of its own so a
+component still says "verdict" and not "price": a price figure is `--up`/`--down`,
+and the verdict that happens to share the value is named for what it claims.
+A falling yield and a louder mention count stay
 untoned (rule 5). A figure the board already gives a verdict on is not toned a
 second time by a threshold of the panel's own. That is why the put/call figure
 is plain: a second colour on the same number could disagree with its pill.
@@ -803,6 +807,14 @@ decision was made is not recoverable from the code.
   is 2× with no label; reduced motion keeps both, unanimated. The label is
   `aria-hidden` and the slot keeps its native title. The rail's mini-meters
   are unchanged.
+- **2026-10-23 — The main meter and the pills go back to red and green.** The
+  owner reversed part of the verdict-palette choice below: the read band's
+  main meter and tally, and the bullish / bearish pills, return to the price
+  colours' values. The rail's mini-meter and the Signals tab's evidence keep
+  the softer pair. Done with a second token pair, `--verdict-bull-strong` /
+  `--verdict-bear-strong` (= `--up` / `--down`), so components still say
+  "verdict". The pill is one component, so the screener's pills change with
+  the board's. Neutral and absent unchanged. The owner's call.
 - **2026-10-23 — The meters blink like a busy machine.** The owner found the
   scan "not quite" it: they pictured each bar blinking on its own time and
   frequency, "like a loading robot". The pending bars (`Skeleton`
