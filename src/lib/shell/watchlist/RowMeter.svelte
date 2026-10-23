@@ -15,13 +15,20 @@
 	let { symbol, read, pending = false, failure }: Props = $props();
 
 	/*
-	 * The band's meter, one line high, under a watchlist row.
+	 * The band's meter as a glyph, under the symbol of a watchlist row.
 	 *
 	 * Eleven cells in check order with the band's fills: `--up` bullish,
 	 * `--down` bearish, a filled neutral, and an outline where a check has no
 	 * input — never a neutral, since absence is not a reading. No labels: the
 	 * row is a scan, the title and the accessible name carry the tally, and the
 	 * names are one click away on the band.
+	 *
+	 * Fixed cells rather than the row's width: 5 × 3px with 2px gaps, 75px in
+	 * all, left-aligned where the 52-week line was. Stretched across the row
+	 * it read as a second chart; at this size it is a mark beside the name, a
+	 * scan down the rail still sees which rows lean which way, and the
+	 * outline of an absent check (a 1px ring round a 3 × 1 hole) still parts
+	 * from a filled neutral in both themes.
 	 *
 	 * Not animated on arrival. The band's meter arrives as a wave because the
 	 * open name's answer is the one thing the reader is waiting for; twenty rows
@@ -43,7 +50,7 @@
 {:else if pending}
 	<span class="meter" aria-hidden="true">
 		{#each slots as i (i)}
-			<span class="slot"><Skeleton width="100%" height="4px" radius="1px" variant="bar" /></span>
+			<span class="slot"><Skeleton width="100%" height="100%" radius="0" variant="bar" /></span>
 		{/each}
 	</span>
 {:else}
@@ -55,23 +62,27 @@
 {/if}
 
 <style>
+	/* The glyph's geometry, in one place: eleven cells and ten gaps. */
 	.meter {
+		--cell-w: 5px;
+		--cell-h: 3px;
+		--cell-gap: 2px;
 		display: flex;
-		gap: 2px;
-		height: 4px;
+		gap: var(--cell-gap);
+		width: calc(var(--cell-w) * 11 + var(--cell-gap) * 10);
+		height: var(--cell-h);
 		margin-top: 5px;
 	}
 
 	.cell,
 	.slot {
-		flex: 1;
-		min-width: 0;
+		flex: none;
 		display: block;
-		height: 4px;
+		width: var(--cell-w);
+		height: var(--cell-h);
 	}
 
 	.cell {
-		border-radius: 1px;
 		background: var(--ink-border);
 		transition:
 			background-color var(--dur-view) var(--ease),

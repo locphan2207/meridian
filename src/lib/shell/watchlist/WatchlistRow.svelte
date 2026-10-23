@@ -3,7 +3,6 @@
 	import type { SymbolView } from '$lib/data/view';
 	import type { MeterRead } from '$lib/domain/signalRead';
 	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
-	import { rangeMarker } from '$lib/domain/quote';
 	import type { Tick } from '$lib/state/live.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import RowMeter from './RowMeter.svelte';
@@ -51,14 +50,6 @@
 	}: Props = $props();
 
 	const dir = $derived(quote.pct === undefined ? undefined : direction(quote.pct));
-	/*
-	 * Where today's price sits in the 52-week range, for the marker dot.
-	 *
-	 * Absent until the company record lands, because the range comes from there
-	 * while the price comes from the snapshot. The marker is hidden rather than
-	 * parked at one end: a dot at 0% is a claim that the stock is at its low.
-	 */
-	const dayPos = $derived(rangeMarker(quote));
 </script>
 
 <div class="row" class:selected>
@@ -83,12 +74,6 @@
 				<span class="pct" data-dir={dir}>{pctOr(quote.pct)}</span>
 			{/if}
 			<span></span>
-		</span>
-
-		<span class="track">
-			{#if dayPos !== undefined}
-				<span class="marker" data-dir={dir} style:left="{dayPos}%"></span>
-			{/if}
 		</span>
 
 		<RowMeter
@@ -185,33 +170,6 @@
 
 	[data-dir='down'] {
 		color: var(--down);
-	}
-
-	.track {
-		display: block;
-		position: relative;
-		margin-top: 5px;
-		height: 3px;
-		border-radius: 2px;
-		background: rgb(var(--ink) / 0.13);
-	}
-
-	.marker {
-		position: absolute;
-		display: block;
-		top: -1px;
-		width: 5px;
-		height: 5px;
-		border-radius: 50%;
-		transform: translateX(-50%);
-	}
-
-	.marker[data-dir='up'] {
-		background: var(--up);
-	}
-
-	.marker[data-dir='down'] {
-		background: var(--down);
 	}
 
 	.remove {

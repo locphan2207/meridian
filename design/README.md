@@ -442,11 +442,16 @@ nothing for a mount animation to replay on. A new surface that wants to be drawn
 has to say what stops it being drawn again.
 
 The conviction meter's cells do both at once, and that is its wave: each cell
-fills from the left and, as it does, swells to two and a half times its height
-and settles back. On `--stagger` the swell travels left to right across the
-eleven bars as they land, so the answer arriving is visibly one gesture —
-780ms end to end, `--dur-wave` per cell. It is drawn with `transform` alone, so
-the band never changes height and nothing below it moves. What stops it
+fills from the left and, as it does, swells to four times its height — 24px
+over a 6px row — and settles back. The cells start a beat apart on their own
+`--stagger-wave` (90ms), and each swell lasts four beats (`--dur-wave`,
+360ms) on a symmetric sine (`--ease-wave`), so at every crest three bars are
+up: the middle at the peak, its neighbours at exactly half its extra height,
+the rest at rest. The crest travels left to right across the eleven bars as
+they land, so the answer arriving is visibly one gesture — 1.26s end to end.
+The fill and the swell are separate animations on `transform` and `scale`, so
+each has its own curve. It is drawn with those alone, so the band never
+changes height and nothing below it moves. What stops it
 replaying is the same thing that stops the fill: the cells exist only once the
 read has settled, so a new symbol (pending, then settled) plays it and a quote
 poll does not — a check that flips on a poll crosses colour without swelling.
@@ -461,9 +466,10 @@ never its position.
 ### Sets land on one beat
 
 Anything that arrives as several related results — eleven checks, twelve sectors,
-four reported quarters — staggers on `--stagger`, in the order the data is
-already in. Two renderings of
-one computation must share it: the conviction meter and the signal board are the
+four reported quarters — staggers on a shared beat, in the order the data is
+already in: `--stagger` for the map, the median path and the earnings strip,
+`--stagger-wave` for the checks. Two renderings of
+one computation must share one: the conviction meter and the signal board are the
 same eleven checks, and they land together so a reader with both on screen sees
 one answer rather than two panels updating near each other. Where a set is too
 large for a per-item delay to fit in one gesture, stagger the *grouping* instead —
@@ -741,6 +747,25 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-10-23 — Wave v2, a smaller rail meter, no range dot.** The owner
+  found the meter's wave abrupt and small. **The wave** now has its own beat,
+  `--stagger-wave` at 90ms, rather than `--stagger`, which the map, the median
+  path and the earnings strip keep at 50ms. Each cell's swell lasts four beats
+  (`--dur-wave`, written as `calc` of the beat so the ratio cannot drift) and
+  rises and falls on a sine (`--ease-wave`), peaking at 4× (24px). Four beats
+  is what makes the crest three bars wide: when one cell peaks its neighbours
+  are a quarter of a swell from theirs, at half the extra height, and the
+  next pair is flat — measured 15 · 24 · 15px. Three beats would leave the
+  neighbours at a quarter; the old swell peaked at 45% on `--ease` and read
+  as a spike. End to end 1.26s, from 0.78s. The fill (`transform`) and the
+  swell (`scale`) are separate animations so each has its own curve. The
+  signal board moves to the same beat and still does not swell. **The rail
+  meter** is a fixed glyph, eleven 5 × 3px cells with 2px gaps, 75px, left
+  under the symbol, instead of stretching across the row. **The 52-week
+  line and its dot are gone** from both rail rows, with `rangeMarker`: only
+  the open name has its company record in the browser, so every other row
+  drew an empty line.
 
 - **2026-10-22 — Signals down the watchlist.** Every watchlist row draws its
   name's read as an eleven-cell meter under the 52-week track, so a reader can

@@ -476,9 +476,10 @@ updated rather than replaced when prices move, so a mount animation has nothing
 to replay on. A value that changes after it is drawn eases instead
 (the dial's needle), which moves colour or angle but never position.
 
-Sets of related results land on `--stagger`: the meter and the signal board are
+Sets of related results land on one beat (`--stagger`, or `--stagger-wave` for
+the checks): the meter and the signal board are
 two renderings of one `read()` and share the beat so they cannot appear to answer
-separately; the earnings bar cards land on it in chronological order, oldest to
+separately; the earnings bar cards land on `--stagger` in chronological order, oldest to
 newest, so the strip finishes on the most recent print. The design still forbids animating price digits, rows on sort, the
 watchlist on reorder, or the chart on range change.
 

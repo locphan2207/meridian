@@ -166,28 +166,48 @@
 	--dur-meter: 420ms;
 	--dur-loop: 1400ms;
 
-	/* One conviction cell's fill-and-swell (`ConvictionMeter.svelte`).
+	/* The conviction meter's wave (`ConvictionMeter.svelte`), and the signal
+	 * board's beat, which has to match it (two renderings of one `read()` land
+	 * together — `SignalsTab.svelte`).
 	 *
-	 * Shorter than `--dur-meter` because the meter is eleven cells on
-	 * `--stagger`, and the wave has to read as one gesture: the last cell
-	 * starts at 10 × 50ms and ends 280ms later, 780ms from the first — about
-	 * the 720ms the seven-check meter took at `--dur-meter`. At 280ms the crest
-	 * is on a cell for about two beats, so two or three cells are swollen at
-	 * once and the swell reads as travelling rather than as eleven blinks. */
-	--dur-wave: 280ms;
+	 * Its own beat rather than `--stagger`, because the map, the median path
+	 * and the earnings bars land on that one and none of them was asked to
+	 * slow down. Three tokens, and one relation between them that is the
+	 * whole design:
+	 *
+	 * - `--stagger-wave` is how far apart two neighbouring cells start.
+	 * - `--dur-wave` is one cell's swell, and it is *four* beats. The swell
+	 *   rises and falls as half a sine (`--ease-wave` on each half), so when
+	 *   a cell is at its crest its neighbours are one beat either side of
+	 *   theirs: a quarter of the swell away, at cos²(π/4) — exactly half the
+	 *   peak's extra height — and the cells two beats out are at the ends of
+	 *   theirs, at rest. Three bars up, the middle tallest, the rest flat, at
+	 *   every crest; between crests two cells share the top at 85% and the
+	 *   outer pair is at 15%, so the shape travels rather than steps. Three
+	 *   beats would leave the neighbours at a quarter and the crest reads as
+	 *   one bar; five would lift five. It is written as `calc` so changing
+	 *   the beat cannot break the ratio.
+	 * - End to end: the last of eleven cells starts at 10 beats and swells
+	 *   for 4, so 14 × 90ms = 1.26s, against 0.78s for the first wave (50ms
+	 *   beat, 280ms swell peaking at 45% on `--ease`, which read as abrupt).
+	 */
+	--stagger-wave: 90ms;
+	--dur-wave: calc(var(--stagger-wave) * 4);
+	/* easeInOutSine: each half of the swell is a quarter of a cosine, so the
+	 * whole swell is the sine shape the ratio above assumes. Symmetric, unlike
+	 * `--ease`, which is an entrance curve and would put the peak early. */
+	--ease-wave: cubic-bezier(0.37, 0, 0.63, 1);
 
 	/* The cadence a *set* of results lands in, one after another.
 	 *
 	 * The conviction meter carried this as `i * 50` inline, which was fine while
-	 * it was the only thing that staggered. The signal board now lands on the
-	 * same beat — deliberately, because the board and the meter are two readings
-	 * of one computation and they should visibly answer in the same order — and
-	 * the market map assembles sector by sector on it. Three call sites and one
-	 * number, so the number is a token.
+	 * it was the only thing that staggered. The market map assembles sector by
+	 * sector on it, the macro median path horizon by horizon and the earnings
+	 * strip print by print, so the number is a token. The meter and the signal
+	 * board left it for `--stagger-wave` in October 2026, when the wave slowed.
 	 *
-	 * Seven checks at 50ms is 350ms, which is under a view change plus its own
-	 * duration; twelve sector blocks is 550ms. Both are short enough to read as
-	 * one gesture rather than as a queue. */
+	 * Twelve sector blocks is 550ms — short enough to read as one gesture
+	 * rather than as a queue. */
 	--stagger: 50ms;
 }
 
