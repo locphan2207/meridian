@@ -443,7 +443,9 @@ has to say what stops it being drawn again.
 
 The conviction meter's cells do both at once, and that is its wave: each cell
 fills from the left and, as it does, swells to four times its height — 24px
-over a 6px row — and settles back. The cells start a beat apart on their own
+from a 6px row, all of it upward from the cell's floor, which does not move —
+and settles back; below 768, where the meter sits 7px under the sentence, the
+peak is twice the height so the swell stops short of the text. The cells start a beat apart on their own
 `--stagger-wave` (90ms), and each swell lasts four beats (`--dur-wave`,
 360ms) on a symmetric sine (`--ease-wave`), so at every crest three bars are
 up: the middle at the peak, its neighbours at exactly half its extra height,
@@ -778,6 +780,7 @@ decision was made is not recoverable from the code.
   says which row is being read. `signalReads.reading()` is the pure read
   that tells the two apart. Under reduced motion every bar is the still grey.
   The Motion section records why this loop is allowed and what bounds it.
+- **2026-10-23 — The wave keeps its floor.** The swell grew each cell 9px up and 9px down, because `transform-origin` was `left center`; it is now `left bottom`, so bars rise from a fixed floor like a chart's, 18px at the peak, and below 768 the peak is 2× so it stops short of the sentence.
 
 - **2026-10-23 — Wave v2, a smaller rail meter, no range dot.** The owner
   found the meter's wave abrupt and small. **The wave** now has its own beat,
