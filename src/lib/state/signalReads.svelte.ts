@@ -4,6 +4,7 @@ import { provider } from '$lib/data/provider';
 import { emptyView, withCompany } from '$lib/data/view';
 import type { Failure } from '$lib/domain/failure';
 import { meterOf, readFor, type MeterRead, type ReadInputs } from '$lib/domain/signalRead';
+import { nextRead } from '$lib/domain/readQueue';
 import type { Read } from '$lib/domain/theRead';
 import { bars } from './bars.svelte';
 import { company } from './company.svelte';
@@ -42,7 +43,9 @@ import { Resource } from './resource.svelte';
  * server's single flight and costs nothing extra.
  *
  * Rows are asked in list order, which is the order the rail draws them, so the
- * visible rows answer first on any list the rail does not have to scroll.
+ * visible rows answer first on any list the rail does not have to scroll — but
+ * the open name is picked at the moment a turn starts (`domain/readQueue.ts`),
+ * so it is first even when the rail asked before the selection landed.
  */
 
 /**
@@ -59,12 +62,14 @@ const PARTIAL_TTL_MS = 60_000;
 
 /** One composition at a time — see above. */
 let running = false;
-const waiting: (() => void)[] = [];
+/** Rows waiting their turn; which goes next is decided in `pump`, not here. */
+const waiting: { key: string; go: () => void }[] = [];
+let timer: ReturnType<typeof setTimeout> | undefined;
 /** The name the terminal has open, as the rail last said. */
 let open = '';
 /**
  * The one row whose composition is on the wire, as distinct from the rows
- * queued behind it — `reading()`. Written only by `inTurn`, never by an effect.
+ * queued behind it — `reading()`. Written only by `pump`, never by an effect.
  */
 let current = $state<string | null>(null);
 
@@ -87,18 +92,40 @@ function bandLoading(): boolean {
 
 const BAND_WAIT_MS = 250;
 
+/**
+ * Starts the next turn, if none is out. Always a tick later, never inline: on
+ * a cold load the rail asks before the terminal route has synced the URL into
+ * the selection, and the pick has to see where it landed. The hold and the
+ * pick both happen here, at the moment a row would start, so a selection that
+ * changes while rows wait still jumps ahead of them.
+ */
+function pump(delay = 0): void {
+	if (running || timer !== undefined || waiting.length === 0) return;
+	timer = setTimeout(() => {
+		timer = undefined;
+		const at = nextRead(waiting.map((w) => w.key), open);
+		// The open name's own row is exempt from the hold: it shares every read
+		// with the band through the server's single flight, so it adds nothing
+		// to the band's queue.
+		if (bandLoading() && waiting[at].key !== open) return pump(BAND_WAIT_MS);
+		const [turn] = waiting.splice(at, 1);
+		running = true;
+		current = turn.key;
+		turn.go();
+	}, delay);
+}
+
 async function inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
-	if (running) await new Promise<void>((go) => waiting.push(go));
-	running = true;
+	await new Promise<void>((go) => {
+		waiting.push({ key, go });
+		pump();
+	});
 	try {
-		while (bandLoading()) await new Promise((r) => setTimeout(r, BAND_WAIT_MS));
-		current = key;
 		return await work();
 	} finally {
 		if (current === key) current = null;
-		const next = waiting.shift();
-		if (next) next();
-		else running = false;
+		running = false;
+		pump();
 	}
 }
 
