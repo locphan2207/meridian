@@ -33,13 +33,13 @@
 	}
 
 	.pill[data-verdict='BULLISH'] {
-		color: var(--verdict-bull);
-		border-color: var(--verdict-bull);
+		color: var(--verdict-bull-strong);
+		border-color: var(--verdict-bull-strong);
 	}
 
 	.pill[data-verdict='BEARISH'] {
-		color: var(--verdict-bear);
-		border-color: var(--verdict-bear);
+		color: var(--verdict-bear-strong);
+		border-color: var(--verdict-bear-strong);
 	}
 
 	.pill[data-verdict='NEUTRAL'] {
