@@ -321,11 +321,11 @@
 	}
 
 	.cell[data-verdict='BULLISH'] {
-		background: var(--verdict-bull);
+		background: var(--verdict-bull-strong);
 	}
 
 	.cell[data-verdict='BEARISH'] {
-		background: var(--verdict-bear);
+		background: var(--verdict-bear-strong);
 	}
 
 	/* Absent is not neutral (rule 1): no reading, so no fill — an outline of
@@ -424,14 +424,14 @@
 		color: var(--ink-caption-dim);
 	}
 
-	/* The cells' colours, so a count reads as the bars it counts. Not
-	   `--up`/`--down`: a verdict is about the signals, not the price. */
+	/* The cells' colours, so a count reads as the bars it counts: the
+	   strong verdict pair, which is the price colours' values. */
 	.up {
-		color: var(--verdict-bull);
+		color: var(--verdict-bull-strong);
 	}
 
 	.down {
-		color: var(--verdict-bear);
+		color: var(--verdict-bear-strong);
 	}
 
 	.absent {
