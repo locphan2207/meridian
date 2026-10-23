@@ -429,6 +429,19 @@ of the two categories. A terminal is not a site you are being walked through, an
 a product that acknowledged every click would spend its motion budget on things
 the reader already knows they did.
 
+The one other thing in this class is a pointer's own position, which is not a
+click and is not acknowledged as one: **the conviction meter's bar under a
+mouse** rises to three times its height and carries its short name above it
+(the label `checkNames.ts` gives the meter), easing on `--dur-hover`. It answers
+a question the reader is visibly asking — which bar is this? — where eleven
+names do not fit under the bars, without the wait of a native title. It moves
+nothing: `scale` from the bar's floor, painted over the band's own padding, and
+the label is out of flow. Only on `(hover: hover) and (pointer: fine)`; never
+while the read is loading; and a bar rises only once its own arrival swell has
+ended, so the wave is never interrupted, multiplied or replayed. Below 768 it
+rises at the swell's 2× without a label, because the sentence is 7px above.
+Under reduced motion it still rises and names itself, unanimated.
+
 **2. A measurement drawn once, on arrival.** The conviction meter's cells, the
 signal board's verdicts, the fear & greed arc and needle, the map's sector
 blocks, the earnings reaction bars. These are the product doing the one thing it
@@ -776,6 +789,20 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-23 — The meter names the bar under the pointer.** The owner asked
+  that hovering the band's meter raise the bar under the cursor and show what
+  it is — "MACD", "Analysts", "RSI". With a mouse, the hovered bar now scales
+  to 3× (18px from a 6px row, under the swell's 4× peak) from its floor and
+  its `checkNames.ts` label sits 3px above it, centred, or aligned to the
+  outer edge at the meter's two ends so neither hangs off the band; measured
+  from 800 to 2560 the label stays inside the band's padding, beside the
+  sentence rather than over it. A bar rises only after its own swell has
+  ended (`animationend`): raising it under a running swell would have either
+  snapped on at the swell's last frame or multiplied with it into a 72px
+  tower. Touch is unchanged; nothing hovers while pending; below 768 the raise
+  is 2× with no label; reduced motion keeps both, unanimated. The label is
+  `aria-hidden` and the slot keeps its native title. The rail's mini-meters
+  are unchanged.
 - **2026-10-23 — The meters blink like a busy machine.** The owner found the
   scan "not quite" it: they pictured each bar blinking on its own time and
   frequency, "like a loading robot". The pending bars (`Skeleton`
