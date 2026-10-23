@@ -12,8 +12,10 @@ stand. The user should never have to open a dev session.
 
 ## Standing rules from the user
 
-- **One fresh session per task.** Start it with `create_session`, titled `Dev · <task>`,
-  tagged `dev-agent` and `lead-task`, with `source_url`
+- **One fresh session per task, several at once.** Split a request into tasks and run them
+  in parallel wherever they don't share files (see `## Running work in parallel`). Start
+  each with `create_session`, titled `Dev · <task>`, tagged `dev-agent` and `lead-task`,
+  with `source_url`
   `https://github.com/locphan2207/meridian`, `source_revision` set to the branch to start
   from, and `outcome_branch` set to the branch it pushes to. A session you create treats its
   first prompt as the user's instruction and accepts your follow-up messages.
@@ -43,6 +45,46 @@ stand. The user should never have to open a dev session.
 - **Never touch the permanent agents:** `Dev Agent 1 🧑‍💻`, `Dev Agent 2 👩‍💻` and
   `Release Agent 👷`. Don't send them tasks, clear them or archive them. The Release Agent
   no longer releases; since 2026-10-21 that is yours.
+
+## Running work in parallel
+
+The user wants work run in parallel, with several sessions at once, whenever it can be split.
+Before you brief, break the request into tasks and decide how many sessions it needs. Don't
+default to one session because the items arrived in one message.
+
+**Split into separate sessions when:**
+
+- **The items touch different files.** Each one gets its own session, branch and PR, and they
+  all run at the same time.
+- **One item is judged by eye and another is mechanical.** Animation feel, sizing and copy
+  tone are judged by eye; a removal or a rename is mechanical. The judged one is likely to
+  come back for another round, and in a shared PR the mechanical fix would wait on it.
+  Separate PRs let the finished one merge and ship.
+- **The items need different models.** Small fixes go to `claude-sonnet-5-5` and the rest to
+  `claude-opus-5-5`, as the standing rules say. One session for both pays Opus rates for the
+  small part.
+- **One item is large or risky**, such as a new endpoint or a request budget. Keep it apart
+  so a send-back doesn't hold up the small items.
+
+**Keep items together in one session when** they edit the same lines or one depends on the
+other's output. Example: the rail meter moving into the space the removed range line left,
+in the same two row files. Two sessions on the same file produce conflicting PRs. Shared
+docs, such as a History entry in `design/README.md` or a token block in `tokens.css`, are
+not a reason to serialise. Tell each session to add its own entry and to merge
+`origin/main` before opening its PR, then resolve the small conflict at merge time.
+
+**How:**
+
+1. Before creating any session, write down the split: each task, its files, its model and
+   its branch. Give each task a different `outcome_branch`.
+2. Send all the `create_session` calls in one response so they start together. Use one
+   `send_later` safety net that names every session.
+3. In each brief, list the files the other sessions own (see "Parallel sessions" below).
+4. Review each PR as it arrives, and merge in the order they pass. When a later PR is behind
+   `main`, it merges `main` in (a merge commit, never a rebase) before you run its checks.
+5. Release once, after the last PR of the batch has merged.
+
+Tell the user how you split the work, and why, when you report that sessions have started.
 
 ## Writing a brief
 
