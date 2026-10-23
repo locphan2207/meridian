@@ -19,8 +19,8 @@
 	/*
 	 * The band's meter as a glyph, under the symbol of a watchlist row.
 	 *
-	 * Eleven cells in check order with the band's fills: `--up` bullish,
-	 * `--down` bearish, a filled neutral, and an outline where a check has no
+	 * Eleven cells in check order with the band's fills: `--verdict-bull`,
+	 * `--verdict-bear`, a filled neutral, and an outline where a check has no
 	 * input — never a neutral, since absence is not a reading. No labels: the
 	 * row is a scan, the title and the accessible name carry the tally, and the
 	 * names are one click away on the band.
@@ -105,23 +105,23 @@
 	}
 
 	.cell {
-		background: var(--ink-border);
+		background: var(--verdict-neutral);
 		transition:
 			background-color var(--dur-view) var(--ease),
 			box-shadow var(--dur-view) var(--ease);
 	}
 
 	.cell[data-verdict='BULLISH'] {
-		background: var(--up);
+		background: var(--verdict-bull);
 	}
 
 	.cell[data-verdict='BEARISH'] {
-		background: var(--down);
+		background: var(--verdict-bear);
 	}
 
 	.cell[data-verdict='ABSENT'] {
 		background: transparent;
-		box-shadow: inset 0 0 0 1px var(--ink-border);
+		box-shadow: inset 0 0 0 1px var(--verdict-absent);
 	}
 
 	@media (prefers-reduced-motion: reduce) {
