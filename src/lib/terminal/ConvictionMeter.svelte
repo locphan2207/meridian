@@ -290,7 +290,10 @@
 		display: block;
 		/* Neutral: a reading that takes no side, filled. */
 		background: var(--ink-border);
-		transform-origin: left center;
+		/* `left` for the fill, `bottom` for the swell: one origin serves
+		   `transform`, `scale` and `translate` alike, so it has to suit both. The
+		   floor stays where the row rests and the swell grows upward only. */
+		transform-origin: left bottom;
 		/* Two animations on two properties: the fill on `transform`, the swell
 		   on the individual `scale`, which composes with it. Each gets its own
 		   curve — the fill an entrance, the swell a symmetric sine — where one
@@ -325,7 +328,8 @@
 
 	/*
 	 * The wave. Each cell fills from the left and, as it does, swells to four
-	 * times its height — 24px over a 6px row — then settles back. Eleven
+	 * times its height — 24px from a 6px row, all of it upward from the cell's
+	 * floor — then settles back. Eleven
 	 * cells on `--stagger-wave` put the crest a beat further right on every
 	 * frame, so the swell travels across the meter as the readings land — the
 	 * answer arriving, drawn once (motion, rule 2).
@@ -338,11 +342,15 @@
 	 * tokens carry the arithmetic. 1.26s for eleven.
 	 *
 	 * Transform only: the cell's box stays 6px, so the swell is painted over
-	 * the slot's gaps and moves nothing — the band does not change height and
-	 * the chart under it does not shift. `left center` keeps it centred on its
-	 * row, 9px each way at the peak, which the band's padding and the gaps
-	 * around the meter hold. No ancestor clips: neither the slot, the meter,
+	 * the space above it and moves nothing — the band does not change height and
+	 * the chart under it does not shift. `left bottom` pins the cell's bottom
+	 * edge, so the swell is 18px upward at the peak and none downward, like a
+	 * bar chart's bars. No ancestor clips: neither the slot, the meter,
 	 * the button nor the band sets `overflow`.
+	 *
+	 * Below 768 the meter is under the sentence with 7px between them, so the
+	 * peak there is 2× (`--swell-peak`), a 6px rise that stops short of the
+	 * text; the three-bar crest is a matter of timing and does not change.
 	 *
 	 * It plays when the cells mount, and they mount only when the read
 	 * settles — they live in the `{:else}` of `pending`, so a new symbol
@@ -367,7 +375,7 @@
 			scale: 1 1;
 		}
 		50% {
-			scale: 1 4;
+			scale: 1 var(--swell-peak, 4);
 		}
 		to {
 			scale: 1 1;
@@ -445,6 +453,13 @@
 	 *   11px floor (the container's size, set above).
 	 */
 	@media (max-width: 767px) {
+		/* The meter sits under the sentence here, 7px below its last line, and the
+		   swell grows upward over it: 4× would paint 11px of the cell over the
+		   text. 2× rises 6px and stays clear. The band is not taller for it. */
+		.cell {
+			--swell-peak: 2;
+		}
+
 		.counts {
 			display: none;
 		}
