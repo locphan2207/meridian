@@ -198,6 +198,16 @@
 	 * `--ease`, which is an entrance curve and would put the peak early. */
 	--ease-wave: cubic-bezier(0.37, 0, 0.63, 1);
 
+	/* The meters' loading scan (`Skeleton` `variant="scan"`): a grey blink
+	 * that crosses the eleven bars on the wave's own beat and loops while the
+	 * read is out. Each bar's blink lasts four beats, as a swell does, so
+	 * three bars are lit at every crest, and the last bar's ends fourteen
+	 * beats in; four beats of rest after it, so the meter is dark for a moment
+	 * before the next pass starts at the left — eighteen beats, 1.62s. On the
+	 * beat rather than its own number, so the loading scan and the arrival
+	 * wave cannot drift apart. */
+	--dur-scan: calc(var(--stagger-wave) * 18);
+
 	/* The cadence a *set* of results lands in, one after another.
 	 *
 	 * The conviction meter carried this as `i * 50` inline, which was fine while

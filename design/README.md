@@ -403,7 +403,7 @@ things that must **never** animate:
 The principle underneath: motion is for changes the reader chose. Data moving on
 its own must not also move the layout, or reading a number becomes a chase.
 Nothing bounces. Under `prefers-reduced-motion`, keep the tick flash and drop
-shimmer, pulse and rise.
+shimmer, pulse, scan and rise.
 
 ### The two things that may move
 
@@ -459,6 +459,18 @@ read has settled, so a new symbol (pending, then settled) plays it and a quote
 poll does not — a check that flips on a poll crosses colour without swelling.
 The signal board in the drawer keeps the beat but not the swell: its pills
 are words, and a word that swelled would be a figure resizing.
+
+One loop is allowed, and only one: **the meters' loading scan.** While a read
+is out, each of the eleven bars blinks between two greys a `--stagger-wave` beat
+after its neighbour, so the blink crosses the meter left to right and starts
+again (`--dur-scan`, eighteen beats). It is neither class above, and it is
+allowed because it is a loading state, which the States table already permits
+— "here is the shape of what's coming", and the shape here is eleven checks
+read one after another. What bounds it: greys only and always below the
+neutral fill, so no frame of it can be read as a verdict; colour alone, on the
+settled cell's own box, so nothing moves when the read lands; it ends the
+moment the read does; on the rail only the one row on the wire scans, the
+queued rows holding still; and under reduced motion it is a still grey bar.
 
 A value that changes *after* it has been drawn eases to the new one rather than
 snapping — the dial's needle, a conviction cell whose check flipped. That is not
@@ -750,6 +762,24 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-23 — The meters scan while they load.** The owner wanted the
+  loading meters to blink in greys, bar by bar. Both meters' pending bars are
+  now a **scan** (`Skeleton` `variant="scan"`): each blinks from
+  `--ink-rule-faint` up to `--ink-border-soft` and back over four beats of
+  `--stagger-wave`, a beat after the bar to its left, and the pass repeats
+  every eighteen beats (`--dur-scan`, 1.62s) — the same beat and crest width
+  as the arrival wave, so the scan reads as that wave's rehearsal rather than
+  a second idea. Linear, as loops are. The greys stop short of the neutral
+  fill (`--ink-border`), so the scan never looks like a reading. Colour only:
+  the band's bars stay 6px at a 2px radius and the rail's cells 5 × 3px, so
+  the read lands with no shift. **On the rail only the row on the wire
+  scans**; the rows queued behind it show the scan's resting grey, still. The
+  rail reads one row at a time, so on a cold list most pending rows are
+  waiting, and scanning all of them was a block of blinking down the rail for
+  as long as the list took to fill; one scan moving down the list instead
+  says which row is being read. `signalReads.reading()` is the pure read
+  that tells the two apart. Under reduced motion every bar is the still grey.
+  The Motion section records why this loop is allowed and what bounds it.
 - **2026-10-23 — The wave keeps its floor.** The swell grew each cell 9px up and 9px down, because `transform-origin` was `left center`; it is now `left bottom`, so bars rise from a fixed floor like a chart's, 18px at the peak, and below 768 the peak is 2× so it stops short of the sentence.
 
 - **2026-10-23 — Wave v2, a smaller rail meter, no range dot.** The owner

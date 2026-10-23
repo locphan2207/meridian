@@ -62,6 +62,11 @@ let running = false;
 const waiting: (() => void)[] = [];
 /** The name the terminal has open, as the rail last said. */
 let open = '';
+/**
+ * The one row whose composition is on the wire, as distinct from the rows
+ * queued behind it — `reading()`. Written only by `inTurn`, never by an effect.
+ */
+let current = $state<string | null>(null);
 
 /**
  * The open name's band is still loading. While it is, the queue starts
@@ -82,13 +87,15 @@ function bandLoading(): boolean {
 
 const BAND_WAIT_MS = 250;
 
-async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+async function inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
 	if (running) await new Promise<void>((go) => waiting.push(go));
 	running = true;
 	try {
 		while (bandLoading()) await new Promise((r) => setTimeout(r, BAND_WAIT_MS));
+		current = key;
 		return await work();
 	} finally {
+		if (current === key) current = null;
 		const next = waiting.shift();
 		if (next) next();
 		else running = false;
@@ -97,7 +104,7 @@ async function inTurn<T>(work: () => Promise<T>): Promise<T> {
 
 const reads = new Resource<ApiSignalRead>(
 	(symbol, signal) =>
-		inTurn(() => (provider.signalRead ? provider.signalRead(symbol, signal) : Promise.resolve(null))),
+		inTurn(symbol, () => (provider.signalRead ? provider.signalRead(symbol, signal) : Promise.resolve(null))),
 	{ ttl: TTL_MS }
 );
 
@@ -181,6 +188,19 @@ class SignalReadsState {
 
 	pending(symbol: string): boolean {
 		return reads.pending(symbol.toUpperCase());
+	}
+
+	/**
+	 * This row's read is the one on the wire now, not one waiting its turn.
+	 *
+	 * `pending` is true for every queued row, since each has asked; the queue
+	 * answers them one at a time, so this is true for at most one. The rail
+	 * scans that row's meter and holds the rest still (`RowMeter.svelte`). A
+	 * row held behind the open name's band is waiting too, and reads false.
+	 * Pure, like `pending`.
+	 */
+	reading(symbol: string): boolean {
+		return current === symbol.toUpperCase();
 	}
 
 	failure(symbol: string): Failure | undefined {
