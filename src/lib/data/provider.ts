@@ -9,6 +9,7 @@ import type {
 	ApiOverview,
 	ApiOwnership,
 	ApiRow,
+	ApiSignalRead,
 	ApiSymbolSocial,
 	ApiUniverseRow,
 	BarRange
@@ -301,6 +302,14 @@ export interface MarketDataProvider {
 	 * answer rather than a failure: nobody files a Form 4 on a fund.
 	 */
 	ownership?(symbol: string, signal?: AbortSignal): Promise<ApiOwnership | null>;
+
+	/**
+	 * One symbol's read reduced to its meter, for the watchlist rail.
+	 *
+	 * Composed on the server from the five reads the terminal loads for an open
+	 * symbol — see `ApiSignalRead`. `null` for a symbol nothing has heard of.
+	 */
+	signalRead?(symbol: string, signal?: AbortSignal): Promise<ApiSignalRead | null>;
 
 	/**
 	 * The policy view — the FOMC calendar, the target range, the scheduled

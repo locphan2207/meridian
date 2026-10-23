@@ -981,6 +981,45 @@ export interface ApiOwnership {
 	at: number;
 }
 
+/* ---- Signal reads -------------------------------------------------------- */
+
+/** One check's verdict. The same four values as `CheckVerdict` in `domain/checks.ts`. */
+export type ApiVerdict = 'BULLISH' | 'BEARISH' | 'NEUTRAL' | 'ABSENT';
+
+/**
+ * One symbol's read, reduced to the meter — what the watchlist rail draws.
+ *
+ * Computed on the server by `readFor` in `domain/signalRead.ts`, the function
+ * the terminal page builds its own read with, over the same five reads the
+ * terminal loads: the company record, a year of daily bars, the crowd, the
+ * ownership record and the earnings history. One request per row from the
+ * browser instead of five, and only the verdicts cross the wire — a year of
+ * bars and fifty Form 4 rows per name stay on the server, where `cache.ts`
+ * already holds them for every tab.
+ *
+ * `meter` is one cell per check in check order; an `ABSENT` cell is a check
+ * with no input, drawn as an outline, never as neutral. The counts are the
+ * ones `Read` carries, so the hover title and the meter cannot disagree.
+ *
+ * `partial` names the reads that *failed* — `company`, `bars`, `crowd`,
+ * `ownership`, `earnings`, or `company/<source>` and `ownership/<source>` for
+ * one of those records' own upstreams. Those checks are absent here exactly as they are on the band when
+ * the same read fails there, and the answer is held for a minute rather than
+ * five, so an outage is not remembered as a name with no data.
+ */
+export interface ApiSignalRead {
+	symbol: string;
+	meter: ApiVerdict[];
+	bullish: number;
+	bearish: number;
+	neutral: number;
+	absent: number;
+	/** The stance phrase `read()` puts in the sentence: "lean bullish", "are neutral". */
+	stance: string;
+	partial: string[];
+	at: number;
+}
+
 /* ---- Macro --------------------------------------------------------------- */
 
 /**
@@ -1379,6 +1418,7 @@ export const API = {
 	},
 	crowd: (symbol: string) => `/api/crowd/${encodeURIComponent(symbol.toUpperCase())}`,
 	ownership: (symbol: string) => `/api/ownership/${encodeURIComponent(symbol.toUpperCase())}`,
+	signalRead: (symbol: string) => `/api/read/${encodeURIComponent(symbol.toUpperCase())}`,
 	macro: () => '/api/macro',
 	socialMarket: (limit?: number) => `/api/social${limit ? `?limit=${limit}` : ''}`,
 	social: (symbol: string) => `/api/social/${encodeURIComponent(symbol.toUpperCase())}`,
