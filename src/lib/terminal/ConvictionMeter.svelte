@@ -289,7 +289,7 @@
 		border-radius: 2px;
 		display: block;
 		/* Neutral: a reading that takes no side, filled. */
-		background: var(--ink-border);
+		background: var(--verdict-neutral);
 		transform-origin: left center;
 		/* Two animations on two properties: the fill on `transform`, the swell
 		   on the individual `scale`, which composes with it. Each gets its own
@@ -309,18 +309,18 @@
 	}
 
 	.cell[data-verdict='BULLISH'] {
-		background: var(--up);
+		background: var(--verdict-bull);
 	}
 
 	.cell[data-verdict='BEARISH'] {
-		background: var(--down);
+		background: var(--verdict-bear);
 	}
 
 	/* Absent is not neutral (rule 1): no reading, so no fill — an outline of
 	   where a reading would be. */
 	.cell[data-verdict='ABSENT'] {
 		background: transparent;
-		box-shadow: inset 0 0 0 1px var(--ink-border);
+		box-shadow: inset 0 0 0 1px var(--verdict-absent);
 	}
 
 	/*
@@ -407,14 +407,14 @@
 		color: var(--ink-caption-dim);
 	}
 
-	/* Bullish and bearish are calls on the price's direction (rule 3's
-	   October extension), so they take the direction tokens. */
+	/* The cells' colours, so a count reads as the bars it counts. Not
+	   `--up`/`--down`: a verdict is about the signals, not the price. */
 	.up {
-		color: var(--up);
+		color: var(--verdict-bull);
 	}
 
 	.down {
-		color: var(--down);
+		color: var(--verdict-bear);
 	}
 
 	.absent {

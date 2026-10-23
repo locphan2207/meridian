@@ -25,7 +25,7 @@
 		<Skeleton width="72%" height="9px" />
 	{:else}
 		<!-- No tone. The board's Options positioning pill is the verdict on this
-		     number, and --up / --down are for price moves. -->
+		     number, and a second colour on it could disagree with the pill. -->
 		<span class="tile-value">{numOr(s.pcr)}</span>
 		<span class="tile-note">{s.pcrNote ?? 'No listed options'}</span>
 	{/if}

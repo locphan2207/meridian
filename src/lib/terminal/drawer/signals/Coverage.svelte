@@ -154,7 +154,7 @@
 	}
 
 	.buy {
-		background: var(--up);
+		background: var(--verdict-bull);
 	}
 
 	.hold {
@@ -162,7 +162,7 @@
 	}
 
 	.sell {
-		background: var(--down);
+		background: var(--verdict-bear);
 	}
 
 	.counts {
@@ -172,7 +172,7 @@
 	}
 
 	.buy-text {
-		color: var(--up);
+		color: var(--verdict-bull);
 	}
 
 	.hold-text {
@@ -180,7 +180,7 @@
 	}
 
 	.sell-text {
-		color: var(--down);
+		color: var(--verdict-bear);
 	}
 
 	.target-label {

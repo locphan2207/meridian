@@ -288,11 +288,11 @@
 	}
 
 	.bull {
-		background: var(--up);
+		background: var(--verdict-bull);
 	}
 
 	.bear {
-		background: var(--down);
+		background: var(--verdict-bear);
 	}
 
 	.buzz {
@@ -332,10 +332,11 @@
 		color: var(--ink-body);
 	}
 
-	/* Neutral by design, like the Stocktwits delta above. `--up` and `--down`
-	 * are reserved for price moves; green on a rising mention count would read
-	 * as "bullish" when all it means is "louder". The sign in the text carries
-	 * the direction. */
+	/* Neutral by design, like the Stocktwits delta above. A rising mention
+	 * count is not a verdict and not a price move, so it takes neither the
+	 * verdict colours nor `--up`/`--down`: toned, it would read as "bullish"
+	 * when all it means is "louder". The sign in the text carries the
+	 * direction. */
 	.delta {
 		margin-left: auto;
 		font-size: var(--text-row);
