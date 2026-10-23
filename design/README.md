@@ -191,23 +191,27 @@ the ladder (see Type).
 A new screen that needs a new colour is usually a signal that something is wrong
 with the idea, not a reason to add a token. The palette is deliberately narrow:
 one warm near-black ground, one cyan accent, semantic green/red **reserved for
-price direction only**, and a verdict pair of its own. Never use the accent for
-up/down data or for a verdict, and never use up/down for anything that isn't a
-price move — the moment green means both "rising" and "good", the reader has to
+price direction only**, and verdict tokens of their own. Never use the accent for
+up/down data or for a verdict, and never use up/down *directly* for anything that
+isn't a price move (a verdict may take their values through its own token)
+— the moment green means both "rising" and "good", the reader has to
 think about which.
 
-**Verdicts have their own colours** (`--verdict-bull`, `--verdict-bear`,
-`--verdict-neutral`, `--verdict-absent`), since October 2026. That covers the
-signal board's bullish and bearish pills (and the screener's, which is the same
-component), the read band's bars and tally, the rail's mini-meter, the
-Stocktwits bull/bear split and the analysts' buy/hold/sell bar. They used to borrow
-`--up`/`--down`, on the argument that a bullish reading points to the price
-going up. The owner found the result overwhelming — with the rail's % column and
-the quote header beside them the screen was a wall of red and green — and the
-borrowing broke the stance's own rule: the opinion is about the **signals, not
-the price**, and a bullish meter beside a falling price read as a contradiction
-when it was two different claims. So a price figure is `--up`/`--down` and a
-verdict is never either. A falling yield and a louder mention count stay
+**Verdicts have their own tokens** (`--verdict-bull`, `--verdict-bear`,
+`--verdict-bull-strong`, `--verdict-bear-strong`, `--verdict-neutral`,
+`--verdict-absent`), since October 2026, in two volumes by the owner's call. The
+**strong** pair has the price colours' values and draws the read band's main
+meter and tally and the bullish / bearish pills (the signal board's, and the
+screener's, which is the same component). The **soft** pair, a muted green and
+red, draws the rail's mini-meter and the Signals tab's evidence — the Stocktwits
+bull/bear split and the analysts' buy/hold/sell bar and counts. Neutral and
+absent have one form. Verdicts used to borrow `--up`/`--down` outright; the soft
+pair came in because, with the rail's % column and the quote header beside
+them, the screen was a wall of red and green, and the stance is about the
+**signals, not the price**. The strong pair is a token of its own so a
+component still says "verdict" and not "price": a price figure is `--up`/`--down`,
+and the verdict that happens to share the value is named for what it claims.
+A falling yield and a louder mention count stay
 untoned (rule 5). A figure the board already gives a verdict on is not toned a
 second time by a threshold of the panel's own. That is why the put/call figure
 is plain: a second colour on the same number could disagree with its pill.
@@ -428,6 +432,19 @@ fade and rise 220ms as the workspace is replaced. It is deliberately the smaller
 of the two categories. A terminal is not a site you are being walked through, and
 a product that acknowledged every click would spend its motion budget on things
 the reader already knows they did.
+
+The one other thing in this class is a pointer's own position, which is not a
+click and is not acknowledged as one: **the conviction meter's bar under a
+mouse** rises to three times its height and carries its short name above it
+(the label `checkNames.ts` gives the meter), easing on `--dur-hover`. It answers
+a question the reader is visibly asking — which bar is this? — where eleven
+names do not fit under the bars, without the wait of a native title. It moves
+nothing: `scale` from the bar's floor, painted over the band's own padding, and
+the label is out of flow. Only on `(hover: hover) and (pointer: fine)`; never
+while the read is loading; and a bar rises only once its own arrival swell has
+ended, so the wave is never interrupted, multiplied or replayed. Below 768 it
+rises at the swell's 2× without a label, because the sentence is 7px above.
+Under reduced motion it still rises and names itself, unanimated.
 
 **2. A measurement drawn once, on arrival.** The conviction meter's cells, the
 signal board's verdicts, the fear & greed arc and needle, the map's sector
@@ -776,6 +793,28 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-23 — The meter names the bar under the pointer.** The owner asked
+  that hovering the band's meter raise the bar under the cursor and show what
+  it is — "MACD", "Analysts", "RSI". With a mouse, the hovered bar now scales
+  to 3× (18px from a 6px row, under the swell's 4× peak) from its floor and
+  its `checkNames.ts` label sits 3px above it, centred, or aligned to the
+  outer edge at the meter's two ends so neither hangs off the band; measured
+  from 800 to 2560 the label stays inside the band's padding, beside the
+  sentence rather than over it. A bar rises only after its own swell has
+  ended (`animationend`): raising it under a running swell would have either
+  snapped on at the swell's last frame or multiplied with it into a 72px
+  tower. Touch is unchanged; nothing hovers while pending; below 768 the raise
+  is 2× with no label; reduced motion keeps both, unanimated. The label is
+  `aria-hidden` and the slot keeps its native title. The rail's mini-meters
+  are unchanged.
+- **2026-10-23 — The main meter and the pills go back to red and green.** The
+  owner reversed part of the verdict-palette choice below: the read band's
+  main meter and tally, and the bullish / bearish pills, return to the price
+  colours' values. The rail's mini-meter and the Signals tab's evidence keep
+  the softer pair. Done with a second token pair, `--verdict-bull-strong` /
+  `--verdict-bear-strong` (= `--up` / `--down`), so components still say
+  "verdict". The pill is one component, so the screener's pills change with
+  the board's. Neutral and absent unchanged. The owner's call.
 - **2026-10-23 — The meters blink like a busy machine.** The owner found the
   scan "not quite" it: they pictured each bar blinking on its own time and
   frequency, "like a loading robot". The pending bars (`Skeleton`

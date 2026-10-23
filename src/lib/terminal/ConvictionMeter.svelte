@@ -79,6 +79,18 @@
 	);
 
 	/*
+	 * Marks a cell whose swell has finished, so the hover raise (see `.tip`)
+	 * waits for it rather than composing with it. Written on the element, not
+	 * kept in state: the mark belongs to this mount of the cell, and a new
+	 * symbol remounts the cells (pending, then settled), which clears it with
+	 * no reset to remember. The keyframes' name is scoped by the compiler, so
+	 * only its end is matched.
+	 */
+	function landed(e: AnimationEvent & { currentTarget: HTMLElement }) {
+		if (e.animationName.endsWith('swell')) e.currentTarget.dataset.landed = '';
+	}
+
+	/*
 	 * Opens the Signals tab. Below 768 the drawer is further down the one
 	 * scrolling column, so the tab would open out of sight; the scroll takes it
 	 * there. Instant rather than smooth: the reader asked to go there, and the
@@ -128,6 +140,13 @@
 		The label is the one part that comes and goes, and only with the
 		meter's width — see `.name` below. The slot's `title` carries the full
 		name either way, and the button's label reads every count.
+
+		With a mouse, the bar under the pointer also rises and carries its
+		short name above it (`.tip`), so a reader who sees no row of names can
+		still find "MACD" without waiting on the native title. It is decorative
+		— `aria-hidden`, since the button's label already reads every count —
+		drawn only once the read has settled, and only once that cell's own
+		swell has ended; see `.tip` below.
 	-->
 	<span class="meter">
 		{#each read.checks as check, i (i)}
@@ -146,7 +165,9 @@
 						class="cell"
 						data-verdict={read.meter[i]}
 						style:animation-delay="calc(var(--stagger-wave) * {i})"
+						onanimationend={landed}
 					></span>
+					<span class="tip" aria-hidden="true">{nameOf(check).label}</span>
 				{/if}
 				<span class="name">{nameOf(check).label}</span>
 			</span>
@@ -343,15 +364,16 @@
 		   change of layout. */
 		transition:
 			background-color var(--dur-view) var(--ease),
-			box-shadow var(--dur-view) var(--ease);
+			box-shadow var(--dur-view) var(--ease),
+			scale var(--dur-hover) var(--ease);
 	}
 
 	.cell[data-verdict='BULLISH'] {
-		background: var(--verdict-bull);
+		background: var(--verdict-bull-strong);
 	}
 
 	.cell[data-verdict='BEARISH'] {
-		background: var(--verdict-bear);
+		background: var(--verdict-bear-strong);
 	}
 
 	/* Absent is not neutral (rule 1): no reading, so no fill — an outline of
@@ -417,11 +439,118 @@
 		}
 	}
 
+	/*
+	 * The bar under the pointer, raised and named.
+	 *
+	 * A change the reader chose (motion, rule 1), and the smallest one the
+	 * product makes: the bar rises to three times its height — 18px, a 12px
+	 * rise, short of the swell's 4× peak — and its short name, the meter's
+	 * own label from `checkNames.ts`, sits 3px above it. The slot is the
+	 * target rather than the 6px cell, so the name row and the gaps count as
+	 * the bar too. Same `scale` from the same `left bottom` as the swell, so
+	 * it is painted over the space above and nothing moves: the band keeps
+	 * its height and the label is out of flow. Eased on `--dur-hover`, up and
+	 * back.
+	 *
+	 * Only where there is a mouse — `(hover: hover) and (pointer: fine)`. A
+	 * tap is a press of the button, and a hover state that stuck after it
+	 * would be a raised bar nobody asked for.
+	 *
+	 * It waits for the arrival. While pending there is no cell and no label
+	 * at all. Once settled, a cell rises only after its own swell has ended
+	 * (`data-landed`, set on `animationend`): both are `scale`, and a raise
+	 * declared under a running swell would either be overridden by it and
+	 * snap on at its last frame, or, on a wrapper, multiply with it into a
+	 * 72px tower over the band. So a pointer resting on the meter as the read
+	 * lands watches the wave pass untouched and the bar under it rises the
+	 * moment its own swell is done — 360ms after it lands, at most. A new
+	 * hover never replays the swell: the animation's name does not change,
+	 * so nothing restarts it.
+	 *
+	 * The label is centred over its bar, and at the two ends aligned to the
+	 * bar's outer edge instead, so "Trend" and "Retail" stay inside the
+	 * meter rather than hanging off the band. Above the meter, from 768 up,
+	 * is the band's own padding and the slack of centring the meter against
+	 * the sentence — the sentence is beside it, never over it — and the label
+	 * stops inside that at every width the band is drawn at (measured from
+	 * 800 to 2560, October 2026). Below 768 the meter is 7px under the
+	 * sentence and there is no room for a label, so a narrow desktop window
+	 * gets the raise alone at the swell's 2× there and the title for the
+	 * name.
+	 */
+	.meter {
+		--raise: 3;
+	}
+
+	.slot {
+		position: relative;
+	}
+
+	.tip {
+		display: none;
+	}
+
+	/* `:global` for the attribute only: the compiler cannot see a mark set
+	   from script, and would prune a selector it thinks matches nothing. */
+	@media (hover: hover) and (pointer: fine) {
+		.slot:hover .cell:global([data-landed]) {
+			scale: 1 var(--raise);
+		}
+
+		.tip {
+			display: block;
+			position: absolute;
+			z-index: 1;
+			bottom: calc(100% + 6px * (var(--raise) - 1) + 3px);
+			left: 50%;
+			translate: -50% 0;
+			padding: 1px 4px;
+			border-radius: var(--r-pill);
+			background: var(--panel);
+			color: var(--ink-body);
+			font-size: 1em;
+			line-height: 1.2;
+			white-space: nowrap;
+			pointer-events: none;
+			opacity: 0;
+			transition: opacity var(--dur-hover) var(--ease);
+		}
+
+		.slot:first-child .tip {
+			left: 0;
+			translate: none;
+		}
+
+		.slot:last-child .tip {
+			left: auto;
+			right: 0;
+			translate: none;
+		}
+
+		.slot:hover .cell:global([data-landed]) + .tip {
+			opacity: 1;
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		.cell,
-		.conviction {
+		.conviction,
+		.tip {
 			animation: none;
 			transition: none;
+		}
+	}
+
+	/* Under reduced motion the raise and the label stay, since they are where
+	   the pointer is, and only their easing goes (above). There is no swell,
+	   so no `animationend` to wait for. */
+	@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
+		.slot:hover .cell {
+			scale: 1 var(--raise);
+		}
+
+		.slot:hover .cell + .tip {
+			opacity: 1;
 		}
 	}
 
@@ -450,14 +579,14 @@
 		color: var(--ink-caption-dim);
 	}
 
-	/* The cells' colours, so a count reads as the bars it counts. Not
-	   `--up`/`--down`: a verdict is about the signals, not the price. */
+	/* The cells' colours, so a count reads as the bars it counts: the
+	   strong verdict pair, which is the price colours' values. */
 	.up {
-		color: var(--verdict-bull);
+		color: var(--verdict-bull-strong);
 	}
 
 	.down {
-		color: var(--verdict-bear);
+		color: var(--verdict-bear-strong);
 	}
 
 	.absent {
@@ -493,6 +622,14 @@
 		   text. 2× rises 6px and stays clear. The band is not taller for it. */
 		.cell {
 			--swell-peak: 2;
+		}
+
+		.meter {
+			--raise: 2;
+		}
+
+		.tip {
+			display: none;
 		}
 
 		.counts {

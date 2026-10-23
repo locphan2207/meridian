@@ -19,9 +19,9 @@
 	/*
 	 * The band's meter as a glyph, under the symbol of a watchlist row.
 	 *
-	 * Eleven cells in check order with the band's fills: `--verdict-bull`,
-	 * `--verdict-bear`, a filled neutral, and an outline where a check has no
-	 * input — never a neutral, since absence is not a reading. No labels: the
+	 * Eleven cells in check order, in the soft verdict pair (the band's meter
+	 * is the strong one): `--verdict-bull`, `--verdict-bear`, a filled neutral, and an outline where a check has
+	 * no input — never a neutral, since absence is not a reading. No labels: the
 	 * row is a scan, the title and the accessible name carry the tally, and the
 	 * names are one click away on the band.
 	 *
