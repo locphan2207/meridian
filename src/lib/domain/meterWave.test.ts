@@ -64,6 +64,40 @@ describe('how near the pointer is', () => {
 	});
 });
 
+describe('the plateau', () => {
+	const core = { top: 100, bottom: 130 };
+	const zone = { top: 60, bottom: 140 };
+
+	it('holds full height that far above the bars', () => {
+		expect(nearness(84, core, zone, 16)).toBe(1);
+		expect(nearness(92, core, zone, 16)).toBe(1);
+		expect(nearness(130, core, zone, 16)).toBe(1);
+	});
+
+	it('fades from the plateau’s edge to nothing at the zone’s', () => {
+		expect(nearness(72, core, zone, 16)).toBeCloseTo(0.5);
+		expect(nearness(60, core, zone, 16)).toBe(0);
+		expect(nearness(135, core, zone, 16)).toBeCloseTo(0.5);
+	});
+
+	it('is the old reach with no plateau', () => {
+		expect(nearness(80, core, zone)).toBeCloseTo(0.5);
+		expect(nearness(80, core, zone, 0)).toBe(nearness(80, core, zone));
+	});
+
+	it('is cut at the zone’s top when it would reach past it', () => {
+		const shallow = { top: 94, bottom: 140 };
+		expect(nearness(95, core, shallow, 16)).toBe(1);
+		expect(nearness(93, core, shallow, 16)).toBe(0);
+	});
+
+	it('crosses NAME_AT inside the fade, not before the plateau ends', () => {
+		expect(nearness(84, core, zone, 16)).toBeGreaterThanOrEqual(NAME_AT);
+		expect(nearness(72, core, zone, 16)).toBeGreaterThanOrEqual(NAME_AT);
+		expect(nearness(66, core, zone, 16)).toBeLessThan(NAME_AT);
+	});
+});
+
 describe('each bar’s lift', () => {
 	it('is the crest’s three-bar shape with a quarter beyond', () => {
 		expect(Array.from({ length: 11 }, (_, i) => liftAt(i, 5, 1))).toEqual([
