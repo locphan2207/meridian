@@ -1,0 +1,354 @@
+{
+	"symbol": "NVDA",
+	"filer": "NVIDIA CORP",
+	"filings": [
+		"0001045810-26-000075"
+	],
+	"statement": {
+		"start": "2026-04-27",
+		"period": "2026-07-26",
+		"lines": {
+			"revenue": 96221000000,
+			"costOfRevenue": 24079000000,
+			"grossProfit": 72142000000,
+			"researchAndDevelopment": 7054000000,
+			"sellingGeneralAndAdministrative": 1354000000,
+			"operatingExpenses": 8408000000,
+			"operatingIncome": 63734000000,
+			"nonOperating": 7773000000,
+			"pretaxIncome": 71507000000,
+			"incomeTax": 11819000000,
+			"netIncome": 59688000000
+		},
+		"derived": [],
+		"fiscalYear": 2027,
+		"fiscalQuarter": 2,
+		"form": "10-Q",
+		"filed": "2026-08-26",
+		"accession": "0001045810-26-000075",
+		"prev": {
+			"start": "2025-04-28",
+			"period": "2025-07-27",
+			"lines": {
+				"revenue": 46743000000,
+				"costOfRevenue": 12890000000,
+				"grossProfit": 33853000000,
+				"researchAndDevelopment": 4291000000,
+				"sellingGeneralAndAdministrative": 1122000000,
+				"operatingExpenses": 5413000000,
+				"operatingIncome": 28440000000,
+				"nonOperating": 2766000000,
+				"pretaxIncome": 31206000000,
+				"incomeTax": 4784000000,
+				"netIncome": 26422000000
+			},
+			"derived": []
+		}
+	},
+	"facts": [
+		{
+			"concept": "Revenues",
+			"start": "2026-04-27",
+			"end": "2026-07-26",
+			"value": 88299000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:ComputeAndNetworkingSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-04-27",
+			"end": "2026-07-26",
+			"value": 7922000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:GraphicsSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-04-27",
+			"end": "2026-07-26",
+			"value": 62696000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:ComputeAndNetworkingSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-04-27",
+			"end": "2026-07-26",
+			"value": 3899000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:GraphicsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-04-28",
+			"end": "2025-07-27",
+			"value": 41331000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:ComputeAndNetworkingSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-04-28",
+			"end": "2025-07-27",
+			"value": 5412000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:GraphicsSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-04-28",
+			"end": "2025-07-27",
+			"value": 28363000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:ComputeAndNetworkingSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-04-28",
+			"end": "2025-07-27",
+			"value": 2242000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:GraphicsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-01-26",
+			"end": "2026-07-26",
+			"value": 162850000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:ComputeAndNetworkingSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-01-26",
+			"end": "2026-07-26",
+			"value": 14987000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:GraphicsSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-26",
+			"end": "2026-07-26",
+			"value": 116031000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:ComputeAndNetworkingSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-26",
+			"end": "2026-07-26",
+			"value": 6840000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:GraphicsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-01-27",
+			"end": "2025-07-27",
+			"value": 80920000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:ComputeAndNetworkingSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-01-27",
+			"end": "2025-07-27",
+			"value": 9885000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:GraphicsSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-27",
+			"end": "2025-07-27",
+			"value": 50417000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:ComputeAndNetworkingSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-27",
+			"end": "2025-07-27",
+			"value": 3882000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "nvda:GraphicsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-04-27",
+			"end": "2026-07-26",
+			"value": 89023000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:DataCenterMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-04-28",
+			"end": "2025-07-27",
+			"value": 41096000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:DataCenterMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-01-26",
+			"end": "2026-07-26",
+			"value": 164269000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:DataCenterMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-01-27",
+			"end": "2025-07-27",
+			"value": 80208000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:DataCenterMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-04-27",
+			"end": "2026-07-26",
+			"value": 48710000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:HyperscaleMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-04-28",
+			"end": "2025-07-27",
+			"value": 24168000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:HyperscaleMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-01-26",
+			"end": "2026-07-26",
+			"value": 91761000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:HyperscaleMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-01-27",
+			"end": "2025-07-27",
+			"value": 46428000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:HyperscaleMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-04-27",
+			"end": "2026-07-26",
+			"value": 40313000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:AICloudsIndustrialEnterpriseMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-04-28",
+			"end": "2025-07-27",
+			"value": 16928000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:AICloudsIndustrialEnterpriseMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-01-26",
+			"end": "2026-07-26",
+			"value": 72508000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:AICloudsIndustrialEnterpriseMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-01-27",
+			"end": "2025-07-27",
+			"value": 33780000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:AICloudsIndustrialEnterpriseMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-04-27",
+			"end": "2026-07-26",
+			"value": 7198000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:EdgeComputingMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-04-28",
+			"end": "2025-07-27",
+			"value": 5647000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:EdgeComputingMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-01-26",
+			"end": "2026-07-26",
+			"value": 13568000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:EdgeComputingMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-01-27",
+			"end": "2025-07-27",
+			"value": 10597000000,
+			"dims": {
+				"ProductOrServiceAxis": "nvda:EdgeComputingMember"
+			}
+		}
+	]
+}

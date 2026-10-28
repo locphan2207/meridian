@@ -1,0 +1,120 @@
+{
+	"symbol": "NFLX",
+	"filer": "Netflix, Inc.",
+	"filings": [
+		"0001065280-26-000291"
+	],
+	"statement": {
+		"start": "2026-07-01",
+		"period": "2026-09-30",
+		"lines": {
+			"revenue": 12874176000,
+			"costOfRevenue": 6079016000,
+			"researchAndDevelopment": 1033142000,
+			"sellingAndMarketing": 837051000,
+			"generalAndAdministrative": 466367000,
+			"operatingIncome": 4458600000,
+			"nonOperating": 43006000,
+			"pretaxIncome": 4316905000,
+			"incomeTax": 652978000,
+			"netIncome": 3663927000
+		},
+		"derived": [],
+		"fiscalYear": 2026,
+		"fiscalQuarter": 3,
+		"form": "10-Q",
+		"filed": "2026-10-21",
+		"accession": "0001065280-26-000291",
+		"prev": {
+			"start": "2025-07-01",
+			"period": "2025-09-30",
+			"lines": {
+				"revenue": 11510307000,
+				"costOfRevenue": 6164250000,
+				"researchAndDevelopment": 853584000,
+				"sellingAndMarketing": 786295000,
+				"generalAndAdministrative": 457931000,
+				"operatingIncome": 3248247000,
+				"nonOperating": 36457000,
+				"pretaxIncome": 3109410000,
+				"incomeTax": 562494000,
+				"netIncome": 2546916000
+			},
+			"derived": []
+		}
+	},
+	"facts": [
+		{
+			"concept": "Revenues",
+			"start": "2026-07-01",
+			"end": "2026-09-30",
+			"value": 12874176000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "nflx:ReportableSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-07-01",
+			"end": "2025-09-30",
+			"value": 11510307000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "nflx:ReportableSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-01-01",
+			"end": "2026-09-30",
+			"value": 37683871000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "nflx:ReportableSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-01-01",
+			"end": "2025-09-30",
+			"value": 33132274000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "nflx:ReportableSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-07-01",
+			"end": "2026-09-30",
+			"value": 4458600000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "nflx:ReportableSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-07-01",
+			"end": "2025-09-30",
+			"value": 3248247000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "nflx:ReportableSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-09-30",
+			"value": 12608207000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "nflx:ReportableSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-09-30",
+			"value": 10369940000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "nflx:ReportableSegmentMember"
+			}
+		}
+	]
+}

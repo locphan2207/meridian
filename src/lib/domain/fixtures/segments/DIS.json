@@ -1,0 +1,1491 @@
+{
+	"symbol": "DIS",
+	"filer": "WALT DISNEY CO/",
+	"filings": [
+		"0001744489-26-000057"
+	],
+	"statement": {
+		"start": "2026-03-29",
+		"period": "2026-06-27",
+		"lines": {
+			"revenue": 25248000000,
+			"sellingGeneralAndAdministrative": 3968000000,
+			"operatingIncome": 5555000000,
+			"pretaxIncome": 3645000000,
+			"incomeTax": 801000000,
+			"netIncome": 2638000000,
+			"netInterestIncome": -298000000
+		},
+		"derived": [],
+		"fiscalYear": 2026,
+		"fiscalQuarter": 3,
+		"form": "10-Q",
+		"filed": "2026-08-05",
+		"accession": "0001744489-26-000057",
+		"prev": {
+			"start": "2025-03-30",
+			"period": "2025-06-28",
+			"lines": {
+				"revenue": 23650000000,
+				"sellingGeneralAndAdministrative": 4141000000,
+				"operatingIncome": 4575000000,
+				"nonOperating": 0,
+				"pretaxIncome": 3211000000,
+				"incomeTax": -2732000000,
+				"netIncome": 5262000000,
+				"netInterestIncome": -324000000
+			},
+			"derived": []
+		}
+	},
+	"facts": [
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 22675000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 21214000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 68565000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 64520000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 2573000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 2436000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 7832000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 7441000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 11186000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:EntertainmentThirdPartyMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 10593000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:EntertainmentThirdPartyMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 34181000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:EntertainmentThirdPartyMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 31919000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:EntertainmentThirdPartyMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 159000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:IntersegmentEliminationsMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 111000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:IntersegmentEliminationsMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 488000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:IntersegmentEliminationsMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 339000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:IntersegmentEliminationsMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 11345000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 10704000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 34669000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 32258000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 4094000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SportsThirdPartyMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 3971000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SportsThirdPartyMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 12755000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SportsThirdPartyMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 12652000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SportsThirdPartyMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 406000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:IntersegmentEliminationsMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 337000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:IntersegmentEliminationsMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 1263000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:IntersegmentEliminationsMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 1040000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:IntersegmentEliminationsMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 4500000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 4308000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 14018000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 13692000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 9968000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 9086000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 29461000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 27390000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": -565000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:SegmentEliminationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": -448000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:SegmentEliminationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": -1751000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:SegmentEliminationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": -1379000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:SegmentEliminationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 25248000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:TotalSegmentsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 23650000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:TotalSegmentsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 76397000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:TotalSegmentsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 71961000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:TotalSegmentsMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 1680000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 1022000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 4116000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 3983000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 858000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 1037000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 1701000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 1971000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 3017000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 2516000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 8941000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 8117000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 7545000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 3142000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": -433000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember",
+				"StatementBusinessSegmentsAxis": "dis:SegmentEliminationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 10254000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 1625000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 1204000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 2829000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 3253000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdmissionMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 3253000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdmissionMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 2766000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ResortandvacationsMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 2766000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ResortandvacationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 2536000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:RetailandwholesalesalesofmerchandisefoodandbeverageMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 2536000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:RetailandwholesalesalesofmerchandisefoodandbeverageMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 170000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:LicenseMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 804000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:LicenseMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 974000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:LicenseMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 1596000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ContentSalesMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 0,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ContentSalesMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 1596000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ContentSalesMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 409000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 154000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 609000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": -132000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:SegmentEliminationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 1040000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 6765000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 2899000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": -315000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember",
+				"StatementBusinessSegmentsAxis": "dis:SegmentEliminationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 9349000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 1641000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 1148000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 2789000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 2996000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdmissionMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 2996000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdmissionMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 2373000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ResortandvacationsMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 2373000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ResortandvacationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 2397000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:RetailandwholesalesalesofmerchandisefoodandbeverageMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 2397000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:RetailandwholesalesalesofmerchandisefoodandbeverageMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 149000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:LicenseMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 726000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:LicenseMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 875000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:LicenseMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 1698000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ContentSalesMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 84000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ContentSalesMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 1782000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ContentSalesMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 451000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 177000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 594000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": -133000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:SegmentEliminationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 1089000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 22596000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 9376000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": -1319000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember",
+				"StatementBusinessSegmentsAxis": "dis:SegmentEliminationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 30653000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 5070000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 3813000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 8883000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 9646000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdmissionMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 9646000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdmissionMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 7740000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ResortandvacationsMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 7740000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ResortandvacationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 7719000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:RetailandwholesalesalesofmerchandisefoodandbeverageMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 7719000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:RetailandwholesalesalesofmerchandisefoodandbeverageMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 509000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:LicenseMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 2467000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:LicenseMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 2976000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:LicenseMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 5257000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ContentSalesMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 60000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ContentSalesMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 5317000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ContentSalesMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 1237000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 769000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 1889000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": -432000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:SegmentEliminationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 3463000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 20343000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 9036000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": -968000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember",
+				"StatementBusinessSegmentsAxis": "dis:SegmentEliminationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 28411000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:SubscriptionAndAffiliateFeesMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 5137000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 3647000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 8784000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 9002000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdmissionMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 9002000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdmissionMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 6953000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ResortandvacationsMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 6953000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ResortandvacationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 7302000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:RetailandwholesalesalesofmerchandisefoodandbeverageMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 7302000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:RetailandwholesalesalesofmerchandisefoodandbeverageMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 462000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:LicenseMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 2357000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:LicenseMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 2819000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:LicenseMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 4877000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ContentSalesMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 212000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ContentSalesMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 5089000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:ContentSalesMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 1439000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:EntertainmentSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 797000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:SportsSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 1776000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:ExperiencesSegmentMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": -411000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember",
+				"StatementBusinessSegmentsAxis": "dis:SegmentEliminationsMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 3601000000,
+			"dims": {
+				"ProductOrServiceAxis": "dis:OtherRevenueMember"
+			}
+		}
+	]
+}
