@@ -460,9 +460,9 @@ which is the better fix where it is available.
 already built; it never calls `checks()` itself, so the sentence and the board
 cannot disagree. The meter's bar labels and the checks the sentence names come
 from one table, `domain/checkNames.ts`, so every check the sentence names is a
-bar a reader can find — named under it where eleven names fit, and by its hover
-title where they do not, because the row of names goes whole or not at all — and
-the stance describes the signals ("AAPL's signals tilt bearish"), never the
+bar a reader can find — named on hover only (the slot's title, and the crest's
+own label under the pointer), with no row of names under the bars at any width,
+the owner's choice of October 2026 — and the stance describes the signals ("AAPL's signals tilt bearish"), never the
 price. The watchlist rail's meters are the same read again: `readFor` in
 `domain/signalRead.ts` is the one function the page and `/api/read` both call,
 and the open name's row draws the band's own read once its inputs are in.

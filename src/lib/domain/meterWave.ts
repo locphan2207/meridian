@@ -3,8 +3,9 @@
  *
  * With a mouse near the meter the bars rise as a wave whose crest follows the
  * pointer (`ConvictionMeter.svelte`). Which bar is the crest comes from the
- * pointer's x; how high the wave stands comes from its y — full height level
- * with the bars, nothing at the edge of the zone around them — and each bar's
+ * pointer's x; how high the wave stands comes from its y — full height on a
+ * plateau around the bars and the meter's foot, nothing at the edge of the
+ * zone around them — and each bar's
  * share of that height comes from how far it is from the crest. Here, rather
  * than in the component, so the shape is testable without a browser, and so
  * the component's move handler is three calls and some writes.
@@ -49,15 +50,21 @@ export function crestAt(x: number, first: number, last: number, count: number): 
 }
 
 /**
- * How near the pointer is, from 1 level with the bars to 0 at the zone's
- * edge, linearly on each side. Inside `core` (the bars' own row) it is 1; above
- * and below, the distance is a fraction of the room the zone leaves on that
- * side, so a zone drawn asymmetrically still fades to nothing exactly at its
- * edge. Outside the zone, and for a zone with no room on that side, 0.
+ * How near the pointer is, from 1 across the plateau to 0 at the zone's edge,
+ * linearly on each side. `core` is the span the pointer is plainly *on* — the
+ * bars down to the foot of the meter button — and `plateau` extends it upward
+ * by the pixels above the bars at which the wave still stands at full height,
+ * so the reader need not put the pointer on a 6px bar to get the whole raise.
+ * Inside that span it is 1; beyond it the distance is a fraction of the room
+ * the zone leaves on that side, so a zone drawn asymmetrically still fades to
+ * nothing exactly at its edge. A plateau that would reach past the zone's top
+ * is cut at it, and a zone with no room on a side gives 0 there. Outside the
+ * zone, 0.
  */
-export function nearness(y: number, core: Span, zone: Span): number {
-	if (y >= core.top && y <= core.bottom) return 1;
-	const [edge, from] = y < core.top ? [zone.top, core.top] : [zone.bottom, core.bottom];
+export function nearness(y: number, core: Span, zone: Span, plateau = 0): number {
+	const top = Math.min(core.top, Math.max(zone.top, core.top - plateau));
+	if (y >= top && y <= core.bottom) return 1;
+	const [edge, from] = y < top ? [zone.top, top] : [zone.bottom, core.bottom];
 	const room = Math.abs(from - edge);
 	if (room === 0) return 0;
 	return Math.max(0, 1 - Math.abs(y - from) / room);

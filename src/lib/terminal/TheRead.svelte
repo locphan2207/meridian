@@ -42,14 +42,6 @@
 </section>
 
 <style>
-	/*
-	 * The band is a container, and its font size is the sentence's. The meter
-	 * widens to show its labels only where the band can hold them *and* a
-	 * sentence column of 38em — the width the longest sentence the read can
-	 * produce needs to stay on two lines — and that rule is written in this
-	 * em (`ConvictionMeter.svelte`). Every text inside sets its own size, so
-	 * the declaration is read by the query and the sentence and by nothing else.
-	 */
 	.read {
 		flex: none;
 		display: flex;
@@ -58,7 +50,6 @@
 		padding: 13px 14px 14px;
 		border-bottom: 1px solid var(--ink-rule-soft);
 		background: var(--header-wash);
-		container: band / inline-size;
 		font-size: var(--text-read);
 	}
 
