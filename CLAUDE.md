@@ -22,7 +22,10 @@ Cboe, Nasdaq, CNN and Stocktwits all answer without a key. None sends CORS
 headers, and CNN answers `418` unless the `Referer` names one of its own pages —
 a web page can only send its own address there. The browser therefore cannot
 read a single upstream, and `src/routes/api/` exists solely to
-read them on its behalf — fetch, normalise, cache, compose. It is also the only
+read them on its behalf — fetch, normalise, cache, compose. (The SEC, read
+for the Earnings tab's Flow view, adds one more reason: it asks every client
+for a User-Agent naming who is asking, a header a browser will not let a page
+set.) It is also the only
 place a cache can be shared across every open tab.
 
 This is why `ssr = false` yet the project is not static: the pages are a
@@ -54,9 +57,9 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              twenty-eight endpoints — validate, call one function, respond
+routes/api/              twenty-nine endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
-    lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga}.ts
+    lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec}.ts
       lib/server/{http,cache,respond}.ts
         lib/domain/      the same pure logic, shared
 
@@ -80,6 +83,11 @@ routes/api/earnings/     the reported quarters behind the drawer's Earnings tab
     lib/server/sources/nasdaq.ts               surprise table (or, while it is silent, the
                                                past calendar) joined to the income statement
       lib/domain/{earnings,reportDay}.ts       the windows and verdicts; which days to read
+
+routes/api/income/       the filed income statement behind the Earnings tab's Flow view
+  lib/server/income.ts                         ticker -> filer -> facts, reduced and cached
+    lib/server/sources/sec.ts                  SEC ticker map and companyfacts, one shared gate
+      lib/domain/{incomeStatement,incomeFlow}.ts   which quarter and lines; the graph and layout
 
 routes/api/{auth,me}/    the account half — no cache, no public upstream
   lib/server/accounts/index.ts                 the operations
@@ -140,7 +148,12 @@ the feed dating September 2026's decision the 17th against the Board's 15th–16
 So the schedule is read from `sources/fed.ts` and the figures from
 `sources/nasdaq.ts`, and neither is allowed to do the other's job. The same
 split holds wherever two sources overlap: prefer the one that *publishes* the
-fact over the one that reports it.
+fact over the one that reports it. Statement lines are the same case: the
+filing is the company publishing them, so the Flow view reads EDGAR
+(`sources/sec.ts`) — Nasdaq's financials table disagrees with it on some names
+(JPM's revenue $54.8B against $57.3B filed) and carries no year-ago quarter —
+while the surprise table and the report dates stay Nasdaq's, because the
+filing carries neither.
 
 **Degrade honestly.** Upstreams are settled, not chained. No analyst coverage, no
 listed options, no short-interest report are all normal states that must not take
@@ -472,10 +485,10 @@ vanishing, not a click.
 
 The second is where the motion actually goes — the conviction meter, the
 fear & greed dial, the map's sector blocks, the Earnings tab's
-reaction bars — and it carries a condition: **on arrival, never on a refresh.**
+reaction bars and its flow's ribbons — and it carries a condition: **on arrival, never on a refresh.**
 These all sit over polled upstreams, and the keys enforce it: a sector keyed by
-name, a tile keyed by symbol and a bar card keyed by its reported date are
-updated rather than replaced when prices move, so a mount animation has nothing
+name, a tile keyed by symbol and a bar card keyed by its reported date (and a flow keyed by its
+filed period) are updated rather than replaced when prices move, so a mount animation has nothing
 to replay on. A value that changes after it is drawn eases instead
 (the dial's needle), which moves colour or angle but never position.
 
@@ -547,6 +560,17 @@ and the map tile's hover hairline are kept under it; everything else goes.
   consensus and guidance columns are permanently absent for the same class of
   reason: nothing keyless publishes either. The revenue *actual* is real, off the
   quarterly income statement, joined to the surprise table on the fiscal quarter.
+- **The Earnings tab's Flow view draws filed figures, not adjusted ones**, so
+  META's year-ago quarter keeps its 87% effective tax rate and the margin change
+  is the GAAP one, not a press release's. It is **a quarter behind until the
+  10-Q** — EDGAR has the statement when it is filed and indexed, which is the
+  next day for META and weeks later for a bank — and the caption says which
+  quarter it is when the print is newer. It carries **no one-off annotations**
+  ("includes a $10B legal charge"): those are press-release prose, and no filing
+  tags a charge as part of a line. Its shape follows whatever lines the filer
+  tags, and where they do not add up it draws nothing and says which lines
+  disagree, rather than a balancing remainder nobody filed
+  (`domain/incomeFlow.ts`).
 - **The earnings reaction windows are cumulative from one anchor**, the last
   close before the print could be traded — so `+1d` contains the gap and `+1w`
   contains everything, and a row reads as one story rather than five unrelated
@@ -604,6 +628,7 @@ fetch/cache pattern the stores share.
 | --- | --- |
 | Wire contract, every shape and why | `src/lib/data/api.ts` |
 | Earnings: the five windows, the anchor, the one inference | `src/lib/domain/earnings.ts` |
+| The Flow view: which quarter, which lines, which shape | `src/lib/domain/incomeStatement.ts`, `incomeFlow.ts` |
 | Macro: which upstream is authoritative, and the release tiering | `src/lib/domain/macro.ts` |
 | Ownership: discretionary vs scheduled, and 13F staleness | `src/lib/domain/ownership.ts` |
 | Accounts: sessions, drivers, what a failure may say | `src/lib/server/accounts/index.ts` |

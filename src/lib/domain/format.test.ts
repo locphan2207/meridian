@@ -15,6 +15,7 @@ import {
 	shares,
 	signedOr,
 	tickDirection,
+	usd,
 	volPct,
 	yieldPct
 } from './format';
@@ -231,5 +232,19 @@ describe('duration', () => {
 		expect(duration(24 * 59)).toBe('59d');
 		expect(duration(9317)).toBe('13mo');
 		expect(duration(25677)).toBe('3y');
+	});
+});
+
+describe('usd', () => {
+	it('signs a loss with a real minus rather than dashing it, unlike cap', () => {
+		expect(usd(-836_000_000)).toBe('−$836M');
+		expect(cap(-836_000_000)).toBe(NONE);
+	});
+
+	it('scales a statement line', () => {
+		expect(usd(64_601_000_000)).toBe('$64.6B');
+		expect(usd(4_572_794_419_400)).toBe('$4.57T');
+		expect(usd(13_000_000)).toBe('$13M');
+		expect(usd(undefined)).toBe(NONE);
 	});
 });
