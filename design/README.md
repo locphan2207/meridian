@@ -434,17 +434,25 @@ a product that acknowledged every click would spend its motion budget on things
 the reader already knows they did.
 
 The one other thing in this class is a pointer's own position, which is not a
-click and is not acknowledged as one: **the conviction meter's bar under a
-mouse** rises to three times its height and carries its short name above it
-(the label `checkNames.ts` gives the meter), easing on `--dur-hover`. It answers
-a question the reader is visibly asking — which bar is this? — where eleven
-names do not fit under the bars, without the wait of a native title. It moves
-nothing: `scale` from the bar's floor, painted over the band's own padding, and
-the label is out of flow. Only on `(hover: hover) and (pointer: fine)`; never
+click and is not acknowledged as one: **the conviction meter under a mouse**
+rises as a wave that follows the pointer. Anywhere within 26px above or below
+the bars, the bar in the pointer's column is the crest — up to three times its
+height — with its neighbours at half the crest's extra height and the next pair
+out at a quarter, the arrival swell's three-bar crest with a shoulder each side.
+How high the wave stands follows how near the pointer is: all of it level with
+the bars, none at the zone's edge. Every bar eases on `--dur-hover`, so the
+crest is pulled along behind a pointer drawn across the meter. The crest carries
+its short name above it (the label `checkNames.ts` gives the meter) once the
+wave is at half height. It answers a question the reader is visibly asking —
+which bar is this? — where eleven names do not fit under the bars, without the
+wait of a native title, and without asking for a 6px target. It moves nothing:
+`scale` from each bar's floor, painted over the band's own padding, the label
+out of flow, and the zone it listens in is band padding beside the sentence,
+never the text or the chart. Only on `(hover: hover) and (pointer: fine)`; never
 while the read is loading; and a bar rises only once its own arrival swell has
-ended, so the wave is never interrupted, multiplied or replayed. Below 768 it
-rises at the swell's 2× without a label, because the sentence is 7px above.
-Under reduced motion it still rises and names itself, unanimated.
+ended, so the arrival is never interrupted, multiplied or replayed. Below 768 it
+rises at the swell's 2× without a label, and its zone stops at the 7px gap under
+the sentence. Under reduced motion it still rises and names itself, unanimated.
 
 **2. A measurement drawn once, on arrival.** The conviction meter's cells, the
 signal board's verdicts, the fear & greed arc and needle, the map's sector
@@ -793,6 +801,24 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-28 — The meter's hover becomes a wave.** The owner asked that the
+  meter answer a pointer near it, not only one on a 6px bar, that the raise
+  track the pointer's height, and that the bars beside the raised one rise
+  too, like the arrival wave. The meter now listens in a zone 26px above and
+  below its bars (from 768 up, band padding beside the sentence; below 768,
+  6px up to the gap under the sentence and 10px down to the band's edge). The
+  bar in the pointer's column is the crest and its neighbours take a half and
+  a quarter of its extra height — the swell's three-bar crest with a shoulder
+  each side; the whole wave stands as high as the pointer is near, from full
+  level with the bars to flat at the zone's edge, linearly; and every bar
+  eases on `--dur-hover`, so the crest follows the pointer across. The name
+  shows for the crest once the wave is at half height and rides the bar up.
+  The arithmetic is `domain/meterWave.ts`, tested; the component writes a
+  `--lift` per slot from a `pointermove` handler, once a frame, with the
+  geometry measured once per visit. Unchanged: nothing while pending, no bar
+  rises before its own swell ends, 2× and no label below 768, touch does
+  nothing, the click still opens the Signal Board, reduced motion keeps the
+  wave unanimated, and the rail's meters do not hover.
 - **2026-10-23 — The meter names the bar under the pointer.** The owner asked
   that hovering the band's meter raise the bar under the cursor and show what
   it is — "MACD", "Analysts", "RSI". With a mouse, the hovered bar now scales
