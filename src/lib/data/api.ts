@@ -505,6 +505,75 @@ export interface ApiIncomeStatement extends ApiIncomeQuarter {
 export type ApiIncomeAbsence = 'no-filer' | 'no-facts' | 'no-quarters' | 'stale';
 
 /**
+ * One member of a breakdown the filing reports — a segment, or a product or
+ * service — for the statement's quarter.
+ */
+export interface ApiSegmentFigure {
+	/**
+	 * The member as the filing writes it, `meta:FamilyOfAppsMember`. Stable
+	 * from one quarter to the next, so it is what a node is keyed by.
+	 */
+	member: string;
+	/** The filer's own name for it, from its label linkbase, else read off the member. */
+	label: string;
+	value: number;
+	/** The same quarter a year earlier, as this filing states it. Absent when not filed. */
+	prev?: number;
+}
+
+/** A revenue source, and the products or services the filing itself nests inside it. */
+export interface ApiRevenueSegment extends ApiSegmentFigure {
+	/**
+	 * Present only when the filing breaks this segment down itself (META's
+	 * Advertising and Other inside Family of Apps) and the parts are the whole
+	 * of it. Never allocated by us.
+	 */
+	parts?: ApiSegmentFigure[];
+}
+
+/**
+ * Where revenue came from, and what each reported segment earned.
+ *
+ * `by` says which breakdown `revenue` is. `segment` is the reported business
+ * segments, which must sum to revenue within half a percent. `product` is the
+ * product and service split, drawn instead only when the reported segments
+ * are purely regions — Apple's Americas, Europe and Greater China — and the
+ * products sum to revenue; a reader comes for iPhone against Services.
+ * `operating` stays the *reported* segments' operating income either way, so
+ * for a regional filer it names regions while `revenue` names products.
+ *
+ * Read from the filing's XBRL instance, which `companyfacts` leaves out, and
+ * from the same filing as `statement`: every `prev` is the comparative column
+ * of that filing, so no figure here pairs with a year-ago figure from another
+ * document. `derived` is the fiscal Q4 case, exactly as on the statement.
+ */
+export interface ApiIncomeSegments {
+	by: 'segment' | 'product';
+	revenue: ApiRevenueSegment[];
+	/** Operating income by reported segment, when the filing gives it for every one. */
+	operating?: ApiSegmentFigure[];
+	derived: boolean;
+}
+
+/**
+ * Why there is no segment column. The first four are answers about the
+ * filing; `failed` is the read failing, and is held for minutes, not hours.
+ *
+ * - `none` — no business segment carries revenue in the filing.
+ * - `single` — one reportable segment, which is the company.
+ * - `unbalanced` — the segments do not sum to revenue within half a percent,
+ *   and an "Other" to make them would be invented.
+ * - `too-large` — the instance is over what the server will read.
+ * - `failed` — the SEC did not answer, in its own words.
+ */
+export type ApiSegmentsAbsence =
+	| { reason: 'none' }
+	| { reason: 'single' }
+	| { reason: 'unbalanced'; sum: number; revenue: number }
+	| { reason: 'too-large'; bytes: number; limit: number }
+	| { reason: 'failed'; message: string };
+
+/**
  * `GET /api/income/:symbol` — the filed income statement behind the Earnings
  * tab's Flow view.
  *
@@ -512,6 +581,12 @@ export type ApiIncomeAbsence = 'no-filer' | 'no-facts' | 'no-quarters' | 'stale'
  * for answers 200 with `absent`, because a fund or a 20-F filer is a normal
  * state that must not raise the stale banner; a malformed symbol is a 404 and
  * SEC being down a 502, as everywhere.
+ *
+ * With a statement, at most one of `segments` and `segmentsAbsent` is
+ * present. Neither means no segments were asked for: a bank, whose shape this
+ * view draws without them, or a statement the flow refuses. The segment read
+ * is settled apart from the statement, so its failure is `segmentsAbsent`
+ * rather than a failed response.
  */
 export interface ApiIncome {
 	symbol: string;
@@ -519,6 +594,8 @@ export interface ApiIncome {
 	filer?: string;
 	statement?: ApiIncomeStatement;
 	absent?: ApiIncomeAbsence;
+	segments?: ApiIncomeSegments;
+	segmentsAbsent?: ApiSegmentsAbsence;
 	at: number;
 }
 

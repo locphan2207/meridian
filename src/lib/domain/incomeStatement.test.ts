@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { incomeStatementOf, type CompanyFacts, type RawFact } from './incomeStatement';
+import { filingsOf, incomeStatementOf, type CompanyFacts, type RawFact } from './incomeStatement';
 
 /*
  * Trimmed real `companyfacts` documents, fetched from data.sec.gov on
@@ -175,5 +175,24 @@ describe('incomeStatementOf — selection rules on a hand-built filer', () => {
 	it('has no prev when nothing a year back was filed', () => {
 		const r = incomeStatementOf('TEST', doc({ NetIncomeLoss: [fact({ val: 10 })] }), NOW);
 		expect(r.statement?.prev).toBeUndefined();
+	});
+});
+
+describe('filingsOf — where a statement\'s segments are filed', () => {
+	it('a 10-Q quarter is in its own filing', () => {
+		const s = read('META').statement!;
+		expect(filingsOf(facts('META'), s)).toEqual([s.accession]);
+	});
+
+	it('a fiscal Q4 is the 10-K and the third quarter’s 10-Q, whose nine months it is less', () => {
+		const s = read('MSFT').statement!;
+		expect(s.derived.length).toBeGreaterThan(0);
+		const filings = filingsOf(facts('MSFT'), s);
+		expect(filings).toHaveLength(2);
+		expect(filings[0]).toBe(s.accession);
+		const nine = facts('MSFT').facts!['us-gaap']!['RevenueFromContractWithCustomerExcludingAssessedTax']!.units!.USD!.find(
+			(f) => f.accn === filings[1]
+		);
+		expect(nine?.form).toBe('10-Q');
 	});
 });

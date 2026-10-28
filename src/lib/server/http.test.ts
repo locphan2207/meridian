@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCache } from './cache';
-import { resetGates, upstream, UpstreamError } from './http';
+import { resetGates, TooLarge, upstream, UpstreamError } from './http';
 import { describeBody } from './refusal';
 import * as nasdaq from './sources/nasdaq';
 
@@ -272,5 +272,44 @@ describe('nasdaq: a refusal is not cached as absence', () => {
 		const err = await rejection(nasdaq.targets('JPM'));
 		expect(err.status).toBe(403);
 		expect(err.message).toContain('CDN block page');
+	});
+});
+
+describe('upstream: a body over maxBytes', () => {
+	const SEC = 'https://www.sec.gov/Archives/edgar/data/1/2/x_htm.xml';
+
+	it('reads a body under the cap, as text', async () => {
+		fakeFetch(() => ({ status: 200, body: '<xbrl/>', type: 'application/xml' }));
+		await expect(upstream<string>(SEC, { source: 'sec', accept: 'text', maxBytes: 100 })).resolves.toBe('<xbrl/>');
+	});
+
+	it('stops where a body without a declared length crosses the cap, and does not ask again', async () => {
+		const { calls } = fakeFetch(() => ({ status: 200, body: 'x'.repeat(5000), type: 'application/xml' }));
+		const e = await upstream<string>(SEC, { source: 'sec', accept: 'text', maxBytes: 1000 }).catch((e) => e);
+		expect(e).toBeInstanceOf(TooLarge);
+		expect(e).not.toBeInstanceOf(UpstreamError);
+		expect(e.limit).toBe(1000);
+		expect(e.bytes).toBeGreaterThan(1000);
+		expect(calls).toHaveLength(1);
+	});
+
+	it('refuses a declared length over the cap before reading a byte', async () => {
+		let pulled = 0;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => {
+				const body = new ReadableStream({
+					pull(c) {
+						pulled++;
+						c.enqueue(new Uint8Array(10));
+					}
+				});
+				return new Response(body, { status: 200, headers: { 'content-length': '31000000' } });
+			})
+		);
+		const e = await upstream<string>(SEC, { source: 'sec', accept: 'text', maxBytes: 20_000_000 }).catch((e) => e);
+		expect(e).toBeInstanceOf(TooLarge);
+		expect(e.bytes).toBe(31_000_000);
+		expect(pulled).toBeLessThanOrEqual(1);
 	});
 });

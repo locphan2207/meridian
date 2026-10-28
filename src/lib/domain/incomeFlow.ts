@@ -37,7 +37,14 @@
  *    net, because nothing was left to: the net loss is stated in text. A gross
  *    loss means revenue flows wholly into cost of revenue, the gross loss
  *    enters beside it, and operating expenses are drawn wholly uncovered.
- * 7. **Lines that do not add up draw nothing.** If filed gross profit is not
+ * 7. **Segments are a column before revenue**, when `incomeSegments.ts` found
+ *    a breakdown that sums to it: each segment flows into revenue, and the
+ *    products the filing nests inside one flow into it. Operating income by
+ *    segment is a callout on Operating profit, not a ribbon — the filer
+ *    allocates costs to segments in its own way, and drawing them would split
+ *    every cost node by an allocation this view cannot see. A bank never has
+ *    the column.
+ * 8. **Lines that do not add up draw nothing.** If filed gross profit is not
  *    revenue less cost of revenue, if operating expenses disagree with gross
  *    profit less operating income, if pre-tax less tax is not net income —
  *    minority interests, equity-method income and discontinued operations all
@@ -54,8 +61,9 @@
  * component maps it to the flow tokens.
  */
 
-import type { ApiIncomeLines, ApiIncomeStatement } from '$lib/data/api';
+import type { ApiIncomeLines, ApiIncomeSegments, ApiIncomeStatement } from '$lib/data/api';
 import { usd } from './format';
+import { operatingNote } from './incomeSegments';
 
 /* ---- The graph ---------------------------------------------------------- */
 
@@ -83,6 +91,19 @@ export interface FlowNode {
 	derived?: string;
 	/** Drawn on the desk; folded into the list under the chart on a phone. */
 	detail?: boolean;
+	/** In the list, a part of the node above it — a product inside a segment — and indented again. */
+	nested?: boolean;
+	/**
+	 * Figures stated beside the node rather than drawn from it: operating
+	 * income by segment, on Operating profit.
+	 */
+	callout?: FlowCallout[];
+}
+
+export interface FlowCallout {
+	label: string;
+	value: number;
+	change?: FlowNode['change'];
 }
 
 export interface FlowLink {
@@ -110,6 +131,8 @@ export type Flow = { graph: FlowGraph; refused?: undefined } | { graph?: undefin
 export const TOLERANCE = 0.015;
 /** Non-operating income below this share of revenue is not drawn as its own column. */
 export const MATERIAL = 0.005;
+/** The least gap, in px, between two columns of segments before revenue: room for the ribbons to turn. */
+const SOURCE_GAP = 80;
 /** A remainder of operating expense below this share of it is rounding, not a line. */
 const REMAINDER = 0.005;
 
@@ -225,7 +248,7 @@ const DERIVED = {
  * Every refusal is a sentence the panel renders as-is, naming the lines that
  * disagree — the reader is owed the reason there is no chart, not a blank.
  */
-export function buildGraph(statement: ApiIncomeStatement): Flow {
+export function buildGraph(statement: ApiIncomeStatement, segments?: ApiIncomeSegments): Flow {
 	const c = figures(statement.lines);
 	const p = figures(statement.prev?.lines ?? {});
 	if (c.rev === undefined || c.rev <= 0)
@@ -321,6 +344,27 @@ export function buildGraph(statement: ApiIncomeStatement): Flow {
 		return { graph: { shape: 'bank', nodes, links, notes } };
 	}
 
+	/* ---- 7. Segments, before revenue --------------------------------------- */
+
+	if (segments)
+		for (const s of segments.revenue) {
+			const id = `seg:${s.member}`;
+			add({ ...part(id, s.label, 'source', s.value, s.prev), detail: true });
+			link(id, 'revenue', s.value);
+			for (const p of s.parts ?? []) {
+				const pid = `seg:${s.member}:${p.member}`;
+				add({ ...part(pid, p.label, 'source', p.value, p.prev), detail: true, nested: true });
+				link(pid, id, p.value);
+			}
+		}
+	const callout: FlowCallout[] | undefined = segments?.operating?.map((o) => ({
+		label: o.label,
+		value: o.value,
+		...grew(o.value, o.prev)
+	}));
+	const opNote = segments ? operatingNote(segments, c.op, rev) : undefined;
+	if (opNote) notes.push(opNote);
+
 	/* ---- The operating line ---------------------------------------------- */
 
 	const op = c.op;
@@ -393,7 +437,7 @@ export function buildGraph(statement: ApiIncomeStatement): Flow {
 	});
 
 	if (op >= 0) {
-		add(kept('operating', 'Operating profit', op, p.op));
+		add({ ...kept('operating', 'Operating profit', op, p.op), ...(callout ? { callout } : {}) });
 		link(parent!, 'operating', op);
 		link(parent!, 'opex', opex);
 	} else {
@@ -401,6 +445,7 @@ export function buildGraph(statement: ApiIncomeStatement): Flow {
 		if (covered > 0) link(parent!, 'opex', covered);
 		add({
 			...deficit('opLoss', covered > 0 ? 'Operating loss' : 'Opex not covered', opex - covered),
+			...(callout ? { callout } : {}),
 			...(covered > 0
 				? { share: { value: op / rev, of: 'margin' as const }, ...points(op / rev, p.op !== undefined && prevRev ? p.op / prevRev : undefined) }
 				: {})
@@ -580,6 +625,12 @@ export function changeText(change: FlowNode['change']): string | undefined {
 	return `${sign}${whole(change.value)}${change.unit === 'points' ? 'pp' : '%'} Y/Y`;
 }
 
+/** `Family of Apps $17.1B · −31% Y/Y`: one segment's operating income, as the callout states it. */
+export function calloutText(c: FlowCallout): string {
+	const change = changeText(c.change);
+	return `${c.label} ${usd(c.value)}${change ? ` · ${change}` : ''}`;
+}
+
 /** The label as drawn: the name, with an asterisk on a computed node. */
 export function nameOf(node: FlowNode): string {
 	return node.derived ? `${node.label}*` : node.label;
@@ -615,7 +666,7 @@ export interface LayoutOptions {
 	gap?: number;
 	/** Label line height, and an average glyph width per line kind, in px. */
 	lineHeight?: number;
-	glyph?: { name: number; value: number; detail: number };
+	glyph?: { name: number; value: number; detail: number; callout?: number };
 	/** Revenue's bar length across the flow; shrunk if the labels need the room. */
 	crossLen?: number;
 	/** Down only: drop `detail` nodes (the opex breakdown) — they go in a list. */
@@ -624,7 +675,8 @@ export interface LayoutOptions {
 
 export interface LabelLine {
 	text: string;
-	kind: 'name' | 'value' | 'detail';
+	/** `callout` is a segment's operating income under Operating profit's own lines. */
+	kind: 'name' | 'value' | 'detail' | 'callout';
 }
 
 export interface PlacedLabel {
@@ -713,7 +765,8 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 	const nodeT = options.nodeT ?? (down ? 8 : 10);
 	const gap = options.gap ?? (down ? 12 : 18);
 	const lh = options.lineHeight ?? 13;
-	const glyph = options.glyph ?? { name: 6.3, value: 6, detail: 5.6 };
+	const given = options.glyph ?? { name: 6.3, value: 6, detail: 5.6 };
+	const glyph = { ...given, callout: given.callout ?? given.detail };
 
 	const keptIds = new Set(
 		graph.nodes.filter((n) => !(down && options.fold && n.detail)).map((n) => n.id)
@@ -769,7 +822,10 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 	for (const n of all) {
 		// Down, a long name takes two lines: a phone's row is three labels
 		// wide at most, and "Non-operating income" on one line is a third of it.
-		const names = down ? wrap(nameOf(n), 11) : [nameOf(n)];
+		// Across, a segment's name takes two lines past eighteen characters:
+		// its label sits left of its bar, and "Productivity and Business
+		// Processes" on one line was a third of the statement's width.
+		const names = down ? wrap(nameOf(n), 11) : n.detail && n.role === 'source' ? wrap(nameOf(n), 18) : [nameOf(n)];
 		const lines: LabelLine[] = [
 			...names.map((text) => ({ text, kind: 'name' as const })),
 			{ text: valueText(n), kind: 'value' }
@@ -779,6 +835,11 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 			const change = changeText(n.change);
 			if (share) lines.push({ text: share, kind: 'detail' });
 			if (change) lines.push({ text: change, kind: 'detail' });
+			// The figure only, and long names on two lines: the label is centred
+			// over its bar, so its width is taken from both neighbouring columns.
+			// The change is in the bar's title and in the phone's list.
+			for (const c of n.callout ?? [])
+				for (const text of wrap(`${c.label} ${usd(c.value)}`, 24)) lines.push({ text, kind: 'callout' });
 		}
 		n.lines = lines;
 		const wide = Math.max(...lines.map((l) => l.text.length * glyph[l.kind]));
@@ -974,8 +1035,29 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 	} else {
 		const startPad = Math.max(0, ...all.filter((n) => side(n) === 'start').map((n) => n.labelFlow + 10));
 		const endPad = Math.max(0, ...all.filter((n) => side(n) === 'end').map((n) => n.labelFlow + 10));
-		const step = (options.width - startPad - endPad - nodeT) / Math.max(1, cols - 1);
-		flowAt = (d) => startPad + d * step;
+		// A column of segments before revenue needs only the room its ribbons
+		// and the labels beside it take, so its gap is that and no more; the
+		// statement's own columns share what is left, and keep the width they
+		// had without a segment column. Taken evenly, two segment columns cost
+		// every gap a fifth of its width and set the cost labels into each other.
+		const span = options.width - startPad - endPad - nodeT;
+		const gaps: number[] = [];
+		for (let d = 0; d < revenue.depth; d++) {
+			const here = all.filter((n) => n.depth === d);
+			if (!here.length || !here.every((n) => n.detail && n.role === 'source')) break;
+			const beside = all.filter((n) => n.depth === d + 1 && side(n) === 'start');
+			gaps.push(Math.max(SOURCE_GAP, ...beside.map((n) => n.labelFlow + 34)));
+		}
+		const fixed = gaps.reduce((a, g) => a + g, 0);
+		const rest = cols - 1 - gaps.length;
+		let step = rest > 0 ? (span - fixed) / rest : 0;
+		if (gaps.length && step < Math.max(...gaps)) {
+			gaps.length = 0;
+			step = span / Math.max(1, cols - 1);
+		}
+		const offsets = gaps.reduce<number[]>((a, g) => [...a, a[a.length - 1] + g], [0]);
+		flowAt = (d) =>
+			startPad + (d < offsets.length ? offsets[d] : offsets[offsets.length - 1] + (d - offsets.length + 1) * step);
 		crossPad = 4;
 		size = { width: options.width, height: extent + crossPad * 2 };
 	}
@@ -1018,16 +1100,28 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 	// is measured on the placed boxes, by the same glyph estimate, rather
 	// than guessed from the width — a label only collides with one beside it.
 	if (!down) {
-		const boxes = nodes.map((n) => {
+		type Box = { id: string; x: number; y: number; w: number; h: number };
+		const boxOf = (n: PlacedNode): Box => {
 			const w = n.labelBox.lines.reduce((a, l) => Math.max(a, l.text.length * glyph[l.kind]), 0);
 			const x0 = n.labelBox.anchor === 'start' ? n.labelBox.x : n.labelBox.anchor === 'end' ? n.labelBox.x - w : n.labelBox.x - w / 2;
 			return { id: n.id, x: x0, y: n.labelBox.y - lh + 3, w, h: n.labelBox.lines.length * lh };
-		});
-		const meet = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
-			a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-		crowded =
-			boxes.some((a, i) => boxes.some((b, j) => j > i && meet(a, b))) ||
-			boxes.some((a) => nodes.some((n) => n.id !== a.id && meet(a, n)));
+		};
+		const meet = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+		const hits = (boxes: Box[]) =>
+			boxes.filter(
+				(a, i) => boxes.some((b, j) => j !== i && meet(a, b)) || nodes.some((n) => n.id !== a.id && meet(a, n))
+			);
+		// A terminal's label is centred on a tall bar; where that sets it into
+		// a neighbour's, it moves up to the bar's top, which the footprint
+		// already keeps clear — a segment column narrows the gaps enough for a
+		// cost of revenue's label to reach operating expenses' below it.
+		for (const a of hits(nodes.map(boxOf))) {
+			const n = nodes.find((m) => m.id === a.id)!;
+			if (side(byId.get(n.id)!) !== 'end') continue;
+			const top = n.y + lh - 3;
+			if (n.labelBox.y > top) n.labelBox = { ...n.labelBox, y: top };
+		}
+		crowded = hits(nodes.map(boxOf)).length > 0;
 	}
 
 	const placedLinks: PlacedLink[] = links.map((l) => {

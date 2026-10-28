@@ -29,6 +29,26 @@
  * through the gate's cool-down like Nasdaq's, keep their status and words, and
  * are never cached as an absence.
  *
+ * Three more, for the segments `companyfacts` leaves out, all from the
+ * filing's own folder on www.sec.gov and all keyed by its accession number:
+ *
+ * - **`index.json`**: the folder's listing, with each document's size. It
+ *   names the XBRL instance (`*_htm.xml`, extracted from the inline 10-Q) and
+ *   the label linkbase (`*_lab.xml`, or the schema, where a filing agent
+ *   embeds the linkbases in it).
+ * - **The instance**: 1–2 MB for most filers, 11 MB for MSFT's 10-K, 13 MB
+ *   for a bank's. Read with a cap (`INSTANCE_LIMIT`), reduced to its
+ *   segment and product facts by `server/xbrl.ts`, and only the reduction is
+ *   kept. A document over the cap is not read at all, and that is an answer —
+ *   "too large" — not a failure.
+ * - **The labels**, only when there is a column to name: the filer's own
+ *   words, `iPhone` and `Wearables, Home and Accessories`, where the member
+ *   names say `IPhone` and `WearablesHomeandAccessories`. 0.5–2 MB, read
+ *   with a cap of its own, reduced to the members asked for.
+ *
+ * A filed document never changes, so each reduction is held for a month. The
+ * raw XML never is.
+ *
  * ## What absent means here
  *
  * A ticker the map does not list, and a `companyfacts` 404 — a fund like SPY
@@ -37,14 +57,31 @@
  */
 
 import type { CompanyFacts } from '$lib/domain/incomeStatement';
+import { isSegmentBreakdown, SEGMENT_CONCEPTS, type DimFact } from '$lib/domain/incomeSegments';
 import { cached } from '../cache';
-import { upstream, UpstreamError } from '../http';
+import { TooLarge, upstream, UpstreamError } from '../http';
+import { instanceFacts, memberLabels } from '../xbrl';
 
 const TICKERS = 'https://www.sec.gov/files/company_tickers.json';
 const FACTS = (cik: number) =>
 	`https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10, '0')}.json`;
 
+const FOLDER = (cik: number, accession: string) =>
+	`https://www.sec.gov/Archives/edgar/data/${cik}/${accession.replace(/-/g, '')}`;
+
 const DAY_MS = 24 * 60 * 60_000;
+/** A filed document's reduction: it cannot change, so a month is only a memory bound. */
+const FILED_MS = 30 * DAY_MS;
+
+/**
+ * The most of an instance the server will read. Above every non-bank filer
+ * measured (MSFT's 10-K, 11 MB) and above JPM's 13 MB, so a bank-sized
+ * document is not refused for its size if a bank ever reaches here; 20 MB
+ * parses in under 100 ms and holds about 50 MB at its peak (`scripts/README.md`).
+ */
+export const INSTANCE_LIMIT = 20_000_000;
+/** The label linkbase: 0.5 MB for AAPL, 2 MB for JPM's and for a schema that embeds it. */
+export const LABELS_LIMIT = 8_000_000;
 
 /** What the fallback names: the site, and no address nobody reads. */
 export const FALLBACK_USER_AGENT = 'Meridian (https://meridianstock.app)';
@@ -129,4 +166,110 @@ export async function companyFacts(cik: number): Promise<CompanyFacts | null> {
 		if (e instanceof UpstreamError && e.status === 404) return null;
 		throw e;
 	}
+}
+
+/* ---- One filing's segments ------------------------------------------------ */
+
+interface Listed {
+	name: string;
+	/** As the listing states it; absent when it does not. */
+	size?: number;
+}
+
+/** The two documents of a filing the segment read wants. */
+export interface FilingDocuments {
+	instance?: Listed;
+	labels?: Listed;
+}
+
+type FolderIndex = { directory?: { item?: { name?: string; size?: string | number }[] } };
+
+/**
+ * Which listed documents are the instance and the label linkbase.
+ *
+ * The instance EDGAR extracts from an inline filing is `*_htm.xml`; a filing
+ * from before inline XBRL names it `ticker-yyyymmdd.xml`. Labels are
+ * `*_lab.xml`, or failing that the schema (`*.xsd`), where some filing agents
+ * put every linkbase.
+ */
+export function documentsOf(index: FolderIndex | null | undefined): FilingDocuments {
+	const items = (index?.directory?.item ?? []).filter((i): i is { name: string; size?: string | number } => !!i?.name);
+	const listed = (i: { name: string; size?: string | number }): Listed => {
+		const size = Number(i.size);
+		return { name: i.name, ...(i.size !== '' && Number.isFinite(size) && size > 0 ? { size } : {}) };
+	};
+	const find = (re: RegExp) => items.find((i) => re.test(i.name));
+	const instance = find(/_htm\.xml$/i) ?? find(/^[a-z0-9]+-\d{8}\.xml$/i);
+	const labels = find(/_lab\.xml$/i) ?? find(/\.xsd$/i);
+	return { ...(instance ? { instance: listed(instance) } : {}), ...(labels ? { labels: listed(labels) } : {}) };
+}
+
+async function documents(cik: number, accession: string): Promise<FilingDocuments> {
+	return cached(`sec:filing:${accession}`, { ttl: FILED_MS }, async () => {
+		const index = await upstream<FolderIndex>(`${FOLDER(cik, accession)}/index.json`, { source: 'sec', headers: headers() });
+		return documentsOf(index);
+	});
+}
+
+/** A filing's segment facts, or that its instance is too large to read, or that it has none. */
+export type FilingFacts =
+	| { facts: DimFact[]; tooLarge?: undefined }
+	| { facts?: undefined; tooLarge: { bytes: number; limit: number } };
+
+/**
+ * One filing's revenue and operating income, by segment and by product.
+ *
+ * A filing with no instance (a paper-era filing, or one EDGAR has not
+ * finished extracting) is a filing with no breakdowns: `facts: []`. A filing
+ * whose listed size is over the cap is not downloaded; one that lists no size
+ * and runs over it is stopped where it crosses.
+ */
+export async function filingFacts(cik: number, accession: string): Promise<FilingFacts> {
+	return cached(`sec:xbrl:${accession}`, { ttl: FILED_MS }, async () => {
+		const { instance } = await documents(cik, accession);
+		if (!instance) return { facts: [] };
+		if (instance.size && instance.size > INSTANCE_LIMIT)
+			return { tooLarge: { bytes: instance.size, limit: INSTANCE_LIMIT } };
+		try {
+			const xml = await upstream<string>(`${FOLDER(cik, accession)}/${instance.name}`, {
+				source: 'sec',
+				headers: headers(),
+				accept: 'text',
+				timeoutMs: 30_000,
+				maxBytes: INSTANCE_LIMIT
+			});
+			return { facts: instanceFacts(xml, SEGMENT_CONCEPTS, isSegmentBreakdown) };
+		} catch (e) {
+			if (e instanceof TooLarge) return { tooLarge: { bytes: e.bytes, limit: e.limit } };
+			throw e;
+		}
+	});
+}
+
+/**
+ * The filer's labels for a filing's members. An empty map when the filing
+ * lists no label document or its document is over the cap — the members are
+ * then named from their QNames, which is a worse name and not a wrong one.
+ * A failed read throws, so the caller can decide how long to hold the
+ * fallback names.
+ */
+export async function filingLabels(cik: number, accession: string, members: readonly string[]): Promise<Record<string, string>> {
+	const wanted = [...new Set(members)].sort();
+	return cached(`sec:labels:${accession}:${wanted.join(',')}`, { ttl: FILED_MS }, async () => {
+		const { labels } = await documents(cik, accession);
+		if (!labels || (labels.size && labels.size > LABELS_LIMIT)) return {};
+		try {
+			const xml = await upstream<string>(`${FOLDER(cik, accession)}/${labels.name}`, {
+				source: 'sec',
+				headers: headers(),
+				accept: 'text',
+				timeoutMs: 20_000,
+				maxBytes: LABELS_LIMIT
+			});
+			return memberLabels(xml, wanted);
+		} catch (e) {
+			if (e instanceof TooLarge) return {};
+			throw e;
+		}
+	});
 }
