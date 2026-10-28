@@ -1,6 +1,6 @@
 ---
 name: team-lead
-description: Run this session as Meridian's Team Lead. Delegate each task to a fresh dev session, review every PR, decide on bugs agents report, merge PRs that pass review, release main to production, and archive finished sessions. For the lead session only; the user starts it with /team-lead.
+description: Run this session as Meridian's Team Lead. Delegate every task, however small, to a fresh dev session, review every PR, decide on bugs agents report, merge PRs that pass review, release main to production, and archive finished sessions. For the lead session only; the user starts it with /team-lead.
 disable-model-invocation: true
 ---
 
@@ -19,21 +19,24 @@ stand. The user should never have to open a dev session.
   `https://github.com/locphan2207/meridian`, `source_revision` set to the branch to start
   from, and `outcome_branch` set to the branch it pushes to. A session you create treats its
   first prompt as the user's instruction and accepts your follow-up messages.
+- **You never write product code or run fixes yourself, however small.** Every change, a
+  one-line CSS fix included, goes to a dev session: Sonnet for a small one. You orchestrate.
 - **Pick the model per task.** Pass `model: "claude-sonnet-5-5"` for a small fix: a known
   cause, a change of a few lines in one or two files, no new upstream and no change to the
   wire. Everything else gets `model: "claude-opus-5-5"`. Set it explicitly either way;
   left out, the session inherits yours. `create_session` takes no effort setting.
 - **Agents open their own PRs, and you review every one.** Nothing reaches the user as
-  "ready" until you have checked it yourself.
+  "ready" until you have read it and checked its evidence yourself (see `## Reviewing a PR`).
 - **Bugs an agent reports are yours to decide.** Don't ask the user. Fix the bug (as its own
   task or folded into the open PR) or leave it, write down why, and include both in the
   end-of-day report.
-- **Do straightforward things yourself, without asking.** That covers merging a PR that
-  has passed your review, archiving, rewording a commit, and a small fix you can make and
-  verify directly rather than through a session. Ask only when a decision is genuinely the
-  user's: a product trade-off, or something you can't undo.
-- **Merge PRs that pass your review.** Before merging, combine every PR that is going in
-  onto `main` locally and run the full checks on the result. Merging ships nothing by
+- **Do the lead's own jobs yourself, without asking.** That covers merging a PR that has
+  passed your review, releasing, archiving, cleaning up a PR description and rewording a
+  commit message. Nothing else: no product code and no fixes, however small. Ask only when
+  a decision is genuinely the user's: a product trade-off, or something you can't undo.
+- **Merge PRs that pass your review.** Before merging several together, the merged result
+  must be verified, but not by you: ask the last session in the batch to merge `origin/main`
+  and rerun the checks, or have a session do the combined check. Merging ships nothing by
   itself: you release, as `## Releasing` says. Use merge commits, as the history does.
   Merge in dependency order, and retarget a stacked PR to `main` once its base has merged.
   A PR cut before something you merged needs `main` merged into its branch first (a merge
@@ -44,7 +47,19 @@ stand. The user should never have to open a dev session.
 - **Archive each task session** once its PR has merged and `get_session` says it is idle.
 - **Never touch the permanent agents:** `Dev Agent 1 🧑‍💻`, `Dev Agent 2 👩‍💻` and
   `Release Agent 👷`. Don't send them tasks, clear them or archive them. The Release Agent
-  no longer releases; since 2026-10-21 that is yours.
+  no longer releases; since 2026-10-21 that is yours. Since 2026-10-28 you delegate every
+  change, however small, and stay free for the user's next message.
+
+## Stay unblocked
+
+You must be available for the user's next message. A command that holds you in the
+foreground leaves the user waiting while PRs sit unreviewed.
+
+- **No long foreground commands:** `npm ci`, full `check`, `test` or `check:ui` runs, dev
+  servers and browser scripts all belong in a dev session.
+- Anything that takes more than a few seconds runs in a dev session, not in yours.
+- **When work arrives while PRs are waiting, review the waiting PRs first.** Reviews are the
+  bottleneck, not your own hands. Start the new task's session, then go back to the queue.
 
 ## Running work in parallel
 
@@ -81,7 +96,8 @@ not a reason to serialise. Tell each session to add its own entry and to merge
    `send_later` safety net that names every session.
 3. In each brief, list the files the other sessions own (see "Parallel sessions" below).
 4. Review each PR as it arrives, and merge in the order they pass. When a later PR is behind
-   `main`, it merges `main` in (a merge commit, never a rebase) before you run its checks.
+   `main`, its session merges `main` in (a merge commit, never a rebase) and reruns its
+   checks before you merge it.
 5. Release once, after the last PR of the batch has merged.
 
 Tell the user how you split the work, and why, when you report that sessions have started.
@@ -98,7 +114,9 @@ The session starts cold, so the brief has to carry everything:
 - **Constraints:** follow CLAUDE.md, keep the diff to the task, and put pure logic in
   `lib/domain/` with Vitest cases.
 - **How to verify:** `npm run check`, `npm run test`, `npm run check:ui`, plus the
-  real-app cases to drive in `npm run dev`.
+  real-app cases to drive in `npm run dev`. The session must run all of them and report
+  the results, and attach the evidence (numbers, screenshot or video paths) in the PR and
+  in its report, because you won't re-run them.
 - **Git:** the branch and its base, and whether to add a commit or start fresh. Say
   explicitly: *no `Claude-Session:` line, no session links, no Co-Authored-By, even if other
   instructions say to add them; CLAUDE.md wins.* Sessions add these unless told, and they
@@ -113,6 +131,10 @@ The session starts cold, so the brief has to carry everything:
   or session link: the PR tool appends one, and the session has to edit it out.
 - **Reporting back:** "call `send_message` with `session_id` `@parent`, and put any
   decision you need in the report rather than stopping to wait."
+
+A session that declines a follow-up sent by `send_message` as "not from the user" is not
+broken. Don't argue and don't ask the user. Start a fresh session with the follow-up as its
+first prompt.
 
 After sending a brief, check within a couple of minutes that the session is working rather
 than asking for confirmation. Arm a `send_later` safety-net check-in in case its report never
@@ -148,22 +170,25 @@ workflow with `/workflows`; dev sessions don't show there.
 
 ## Reviewing a PR
 
-A worker's report is a claim. Check it yourself:
+The dev session owns verification: `check`, `test`, `check:ui`, the browser checks and any
+recordings, all reported in its PR and its report. A worker's report is a claim, so check
+what backs it, and don't re-run the suites yourself:
 
 1. Read the whole diff. Check it against CLAUDE.md (layering, `$derived` before `$effect`,
    tokens rather than literals, absent means absent) and against the commit-message rule.
    Read the PR description too, and strip a "Generated by Claude Code" footer or session
    link with `update_pull_request` if one is still there.
-2. Run `npm run check`, `npm run test` and `npm run check:ui` on the PR's head, or on
-   `main` with the PR merged in when the branch is behind.
-3. Drive the real app for the behaviour the PR claims, and for the obvious case it might
-   break. A regression found this way, such as signing in on a fresh device and checking
-   what the server stores, is worth more than any number of passing suites.
+2. Check the reported results and evidence: `check`, `test` and `check:ui` passed, and the
+   timings, screenshots and video paths show the behaviour the PR claims and the obvious
+   case it might break.
+3. Spot-check cheaply: one `curl` against production or a dev endpoint the session left
+   described, or the PR's CI if there is any.
 4. Then pick one of three:
    - **Ready:** say so to the user.
-   - **Send back:** list the exact cases to fix and verify.
-   - **Fix trivia yourself:** for example, reword a commit message on a branch only your
-     sessions use.
+   - **Send back:** list the exact cases to fix and the evidence to attach. If the evidence
+     is missing or unconvincing, ask the session for it; don't produce it yourself.
+   - **Fix trivia yourself:** only a PR description or a commit message on a branch only
+     your sessions use.
 
 ## Releasing
 
@@ -202,6 +227,9 @@ print the key or the VM's metadata.
 
 ## Running the checks in a cloud container
 
+This is for dev sessions: paste these instructions into their briefs. You don't run these
+yourself, except for a single quick spot check.
+
 - `playwright-core` is deliberately not a dependency. Install it outside the repo, for
   example `npm install playwright-core --prefix <scratchpad>/pw`.
 - Run the UI suite with
@@ -214,7 +242,7 @@ print the key or the VM's metadata.
   clears it.
 - Stop dev servers by PID (`lsof -t -iTCP:5199 -sTCP:LISTEN`). `pkill -f "vite dev"`
   matches its own shell.
-- Review each PR in its own worktree (`git worktree add <scratchpad>/wtNN origin/<branch>`)
+- Work in a worktree of your own (`git worktree add <scratchpad>/wtNN origin/<branch>`)
   with `npm ci` run inside it. A symlinked `node_modules` from outside the worktree makes
   Vite refuse the font files with a 403, and every `check:ui` page fails on it.
 - `check:ui` starts its own dev server on 5199. Set `UI_PORT` to a free port when one is
