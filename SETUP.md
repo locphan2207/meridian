@@ -10,6 +10,7 @@ current the prices are, and what to check when something looks wrong.
 | **Nasdaq** — fundamentals, targets, short interest, bars, calendar, search, news, extended hours | no | no | free | no setup |
 | **CNN** — Fear & Greed | no | no | free | no setup |
 | **Stocktwits** — retail positioning | no | no | free | no setup |
+| **SEC EDGAR** — filed income statements, behind `SEC_USER_AGENT` | no | no | free | **recommended** in production |
 | **TradingView** — the old chart widget, behind `PUBLIC_TRADINGVIEW_CHART` | no | no | free embed | **optional** |
 | **Cloudflare Web Analytics** — page views, behind `CF_BEACON_TOKEN` | yes | site token | free | **optional**, production only |
 | **Stripe** — Meridian Pro subscriptions | yes | yes | per charge | **optional** |
@@ -61,6 +62,26 @@ Nothing, but they are unofficial endpoints behind public web pages, so:
   coalescing stops a cold cache from stampeding when ten tiles mount at once.
 - **They can change without notice.** That is what `npm run check:api` is for.
 
+### The SEC asks who you are
+
+SEC EDGAR is the one upstream with written fair-access terms: at most ten
+requests a second per client, and a `User-Agent` that names the requester and a
+way to reach them. Meridian paces every SEC request at five a second through one
+gate, and sends `SEC_USER_AGENT` as the `User-Agent`:
+
+```bash
+SEC_USER_AGENT="Meridian ops@your-domain.example" npm run dev
+SEC_USER_AGENT="Meridian ops@your-domain.example" ./deploy/release.sh
+```
+
+Unset, it sends `Meridian (https://meridianstock.app)` — the site, no address —
+and logs one warning when the server first reads the SEC. On 28 October 2026 the
+SEC answered that fallback with a 200 on both hosts (`www.sec.gov` and
+`data.sec.gov`), so a clone works without it; but the SEC can refuse an agent
+with no contact at any time, with a 403 and a ten-minute block, so a deployment
+should set its own. The Flow view then shows the SEC's refusal in its own words,
+and the rest of the terminal is unaffected.
+
 ### Costs worth knowing
 
 | What | Cost |
@@ -71,6 +92,7 @@ Nothing, but they are unofficial endpoints behind public web pages, so:
 | The universe (map + screener) | 1 read for ~5,800 names, cached 60s |
 | Screener columns | 5 reads per symbol, for the ~40 rows on screen, cached an hour |
 | The crowd | 3 pages of 30 messages, cached 5 minutes |
+| The Earnings tab's Flow view | 1 SEC read per name (70–550 KB gzipped), plus the ticker map once a day; cached 6 hours, read only while the Earnings tab is open |
 
 If you widen the screener's hydration window, `HYDRATE` in
 `src/lib/state/screener.svelte.ts` and `CONCURRENCY` in

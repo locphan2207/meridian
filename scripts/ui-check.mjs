@@ -959,6 +959,33 @@ async function phoneTabs(page, where) {
 			check(`${where}: every pair of chain heads keeps a gap`, gap.heads > 0 && gap.min >= 4, gap);
 		}
 		await shot(page, `${where.replace(' ', '-')}-${tab}`);
+
+		/*
+		 * The Earnings tab's Flow view is a panel of its own — a different
+		 * read, drawn top to bottom on a phone with its own label layout — so
+		 * it gets the same three checks rather than riding on the Bars view's.
+		 * Back to Bars after, which is the view the rest of the suite expects.
+		 */
+		if (tab === 'earnings') {
+			const flow = page.getByRole('button', { name: 'Flow', exact: true });
+			if ((await flow.count()) === 0) {
+				check(`${where}: the Earnings tab offers Flow`, false, {});
+				continue;
+			}
+			await flow.click();
+			await page
+				.waitForSelector('.flow .sankey, .flow .stated, .flow [role="alert"]', { timeout: 30000 })
+				.catch(() => {});
+			await sleep(1000);
+			const flowAcross = await sideways(page);
+			check(`${where}: earnings flow does not scroll sideways`, flowAcross.length === 0, flowAcross.slice(0, 6));
+			const flowSmall = await underFloor(page);
+			check(`${where}: earnings flow has no text under 11px`, flowSmall.length === 0, flowSmall.slice(0, 6));
+			const flowCut = await clipped(page);
+			check(`${where}: earnings flow is not clipped at the right edge`, flowCut.length === 0, flowCut.slice(0, 6));
+			await shot(page, `${where.replace(' ', '-')}-earnings-flow`);
+			await page.getByRole('button', { name: 'Bars', exact: true }).click();
+		}
 	}
 }
 
