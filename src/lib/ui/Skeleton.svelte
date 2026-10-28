@@ -83,10 +83,13 @@
 	 * by `step` — so the row flickers like a machine's indicator lights: busy,
 	 * irregular, eleven reads settling independently.
 	 *
+	 * The offsets are negative, so a bar is already part-way round its loop the
+	 * frame it mounts, at its own phase (the table's delay, read as how far in)
+	 * — the scan is under way at once rather than idle for up to 660ms first.
 	 * Greys only, and below the neutral fill (`--ink-border`), so no moment of
 	 * the scan can be read as a verdict. The resting tone is the bar's own
-	 * background, so the offset before a bar's first blink shows the same grey
-	 * the loop returns to, and the meter never flashes as it starts. Colour
+	 * background, so wherever a bar starts it shows the same grey the loop
+	 * returns to, and the meter never flashes as it starts. Colour
 	 * alone: the bar keeps the box the settled cell will have, so nothing moves
 	 * when the read lands. No overlay, unlike the other two variants.
 	 */
@@ -100,7 +103,7 @@
 
 	.scan {
 		animation: blink var(--blink-dur) linear infinite;
-		animation-delay: var(--blink-delay);
+		animation-delay: calc(var(--blink-delay) * -1);
 	}
 
 	/* A blink, not a pulse: a quick step up, a hold, a quick step down — lit
@@ -138,6 +141,10 @@
 	 * arrival swell's ceiling, set by the meter): the first wave takes up to
 	 * 0.55 of the exponent, scaled by the bar's amplitude, and the second
 	 * 0.45, so the product never crosses the peak. Greys only — the blink's.
+	 * Each wave starts a quarter of the way into its half-cycle, shifted by a
+	 * tenth of the bar's blink delay, so the bars are rising the frame they
+	 * mount (an ease from rest is flat for the first ~150ms) and still do not
+	 * start in step.
 	 *
 	 * Chosen by the owner in October 2026 from four recorded versions (a calm
 	 * swell, this chop, whitecaps, a rough surface); see `design/README.md`.
@@ -148,11 +155,11 @@
 		--h1: pow(var(--chop-peak, 4), calc(0.55 * var(--chop-amp)));
 		--h2: pow(var(--chop-peak, 4), 0.45);
 		animation:
-			blink var(--blink-dur) linear var(--blink-delay) infinite,
-			chop-scale calc(var(--blink-dur) * 0.6) var(--ease-wave) var(--blink-delay) infinite
-				alternate,
-			chop-transform var(--chop-dur) var(--ease-wave) calc(var(--blink-delay) * 0.5) infinite
-				alternate;
+			blink var(--blink-dur) linear calc(var(--blink-delay) * -1) infinite,
+			chop-scale calc(var(--blink-dur) * 0.6) var(--ease-wave)
+				calc(var(--blink-dur) * -0.15 - var(--blink-delay) * 0.1) infinite alternate,
+			chop-transform var(--chop-dur) var(--ease-wave)
+				calc(var(--chop-dur) * -0.25 - var(--blink-delay) * 0.1) infinite alternate;
 	}
 
 	@keyframes chop-scale {

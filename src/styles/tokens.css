@@ -246,8 +246,10 @@
 	 *   so no pair reads as a run. Simulated over 20s, the eleven are lit one
 	 *   or two at a time for most of it and never more than five together,
 	 *   and that for a single frame.
-	 * - Offsets are shuffled against position, all under 0.7s, so the first
-	 *   blinks land scattered across the meter rather than sweeping it.
+	 * - Offsets are shuffled against position, all under 0.7s, and applied as
+	 *   negative delays: each bar mounts that far into its loop, so the
+	 *   scan is under way at once and the first blinks land scattered across
+	 *   the meter rather than sweeping it.
 	 * - Each bar is lit for about a tenth of its own period (`@keyframes blink`), so
 	 *   the quick bars flick and the slow ones hold — two kinds of blink, and
 	 *   neither a pulse. */
@@ -289,7 +291,9 @@
 	 * - Chop periods run 530ms to 1430ms, shuffled against position and against
 	 *   the blink periods, so no bar's two layers lock and no neighbours pair.
 	 * - Amplitudes run 0.35 to 1, scattered, so some bars are restless and some
-	 *   hardly lift — the uneven part of an uneven surface. */
+	 *   hardly lift — the uneven part of an uneven surface.
+	 * - The chop starts mid-loop too, at a phase read from these two tables and
+	 *   the blink delay (see `Skeleton.svelte`), so no bar waits to begin. */
 	--dur-chop-0: 610ms;
 	--dur-chop-1: 890ms;
 	--dur-chop-2: 1190ms;
