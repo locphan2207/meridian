@@ -456,7 +456,7 @@ the sentence. Under reduced motion it still rises and names itself, unanimated.
 
 **2. A measurement drawn once, on arrival.** The conviction meter's cells, the
 fear & greed arc and needle, the map's sector
-blocks, the earnings reaction bars, the earnings flow's ribbons. These are the product doing the one thing it
+blocks, the earnings reaction bars. These are the product doing the one thing it
 exists to do — answering — and the animation is the answer arriving. This is
 where the motion goes, because this is the only moment the product knows
 something the reader does not.
@@ -861,6 +861,15 @@ decision was made is not recoverable from the code.
   rather than a blank tab. The statement is still read only while the tab is
   open. At 390 the sections stack in the tab's one scroller, and `check:ui`'s
   phone pass checks the section where it stands instead of clicking for it.
+- **2026-10-28 — The Flow view stops drawing itself.** The ribbons used to
+  open along the flow on arrival, column by column on `--stagger`. The owner
+  did not think it looked good, so the animation, its keyframes and its
+  reduced-motion override are gone, and with them the `{#key}` on symbol and
+  filed period, which existed only to make the draw run once. The flow is
+  simply there when it loads, as the bars and labels always were. Rule 2 now
+  names the conviction meter, the dial, the map's sector blocks and the
+  earnings reaction bars. The entries below that describe the draw are kept as
+  history.
 - **2026-10-28 — The Flow view gets its segments.** Phase 2 of the
   earnings-flow research: revenue by segment is a column to the left of
   Revenue, and operating income by segment a callout on Operating profit —
