@@ -1,28 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { basisDate, extendedMove } from './extendedBasis';
+import { extendedMove } from './extendedBasis';
 
 // October 2026 is EDT (UTC-4). Tue 27 Oct, 20:00 ET = 2026-10-28T00:00Z.
 const at = (iso: string) => new Date(iso);
 const AFTER_CLOSE = at('2026-10-27T22:00:00Z'); // Tue 18:00 ET
 const OVERNIGHT = at('2026-10-28T04:45:00Z'); // Wed 00:45 ET
 const PRE = at('2026-10-28T11:00:00Z'); // Wed 07:00 ET
-
-describe('basisDate', () => {
-	it('post-market, before midnight: today', () => {
-		expect(basisDate('post', AFTER_CLOSE)).toBe('2026-10-27');
-	});
-	it('post-market, after midnight: yesterday, though the Eastern date has turned', () => {
-		expect(basisDate('post', OVERNIGHT)).toBe('2026-10-27');
-	});
-	it('pre-market: the last session before today', () => {
-		expect(basisDate('pre', PRE)).toBe('2026-10-27');
-	});
-	it('rolls a weekend back to Friday', () => {
-		expect(basisDate('post', at('2026-10-31T16:00:00Z'))).toBe('2026-10-30'); // Sat noon
-		expect(basisDate('post', at('2026-11-02T06:00:00Z'))).toBe('2026-10-30'); // Mon 01:00
-		expect(basisDate('pre', at('2026-11-02T12:00:00Z'))).toBe('2026-10-30'); // Mon 07:00
-	});
-});
 
 describe('extendedMove', () => {
 	it('RIVN: measured from the 4:00 PM close, not Nasdaq\'s +3.41%', () => {
@@ -45,7 +28,6 @@ describe('extendedMove', () => {
 	});
 
 	it('a close from the wrong day is absent', () => {
-		expect(extendedMove('post', 11.8196, { date: '2026-10-26', px: 11.43 }, OVERNIGHT)).toEqual({});
 		// The cached quote straddling 16:00: yesterday's close under today's print.
 		expect(extendedMove('post', 11.9, { date: '2026-10-27', px: 11.8 }, at('2026-10-28T21:00:00Z'))).toEqual({});
 	});
@@ -60,5 +42,33 @@ describe('extendedMove', () => {
 
 	it('pre-market: from yesterday\'s regular close', () => {
 		expect(extendedMove('pre', 12.04, { date: '2026-10-27', px: 11.8 }, PRE)).toEqual({ change: 0.24, pct: 2.03 });
+	});
+
+	it('pre-market the Friday after Thanksgiving: Wednesday\'s close, the holiday between', () => {
+		const fri = at('2026-11-27T12:00:00Z'); // Fri 07:00 ET
+		expect(extendedMove('pre', 12.04, { date: '2026-11-25', px: 11.8 }, fri)).toEqual({ change: 0.24, pct: 2.03 });
+	});
+
+	it('pre-market the Tuesday after a Monday holiday: Friday\'s close', () => {
+		const tue = at('2026-09-08T11:00:00Z'); // Tue 07:00 ET, after Labor Day
+		expect(extendedMove('pre', 12.04, { date: '2026-09-04', px: 11.8 }, tue)).toEqual({ change: 0.24, pct: 2.03 });
+	});
+
+	it('pre-market on Monday: Friday\'s close', () => {
+		const mon = at('2026-11-02T12:00:00Z'); // Mon 07:00 ET
+		expect(extendedMove('pre', 12.04, { date: '2026-10-30', px: 11.8 }, mon)).toEqual({ change: 0.24, pct: 2.03 });
+	});
+
+	it('overnight post session the morning after a holiday: the close before it', () => {
+		const night = at('2026-11-27T05:30:00Z'); // Fri 00:30 ET; Thursday was Thanksgiving
+		expect(extendedMove('post', 11.9, { date: '2026-11-25', px: 11.8 }, night)).toEqual({ change: 0.1, pct: 0.85 });
+	});
+
+	it('a close dated today during pre-market is absent', () => {
+		expect(extendedMove('pre', 12.04, { date: '2026-10-28', px: 11.8 }, PRE)).toEqual({});
+	});
+
+	it('a close dated today in the small hours of the post session is absent', () => {
+		expect(extendedMove('post', 11.9, { date: '2026-10-28', px: 11.8 }, OVERNIGHT)).toEqual({});
 	});
 });

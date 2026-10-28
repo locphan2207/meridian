@@ -44,31 +44,26 @@ function easternMinutes(now: Date): number {
 	return (num('hour') % 24) * 60 + num('minute');
 }
 
-/** The calendar day before `iso`, rolled back past a weekend to the Friday. */
-function previousWeekday(iso: string, includeSelf: boolean): string {
-	const d = new Date(`${iso}T12:00:00Z`);
-	if (!includeSelf) d.setUTCDate(d.getUTCDate() - 1);
-	while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
-	return d.toISOString().slice(0, 10);
-}
-
 /**
- * The date of the regular session whose close this print follows.
+ * Whether a close dated `closeDate` is the one this print follows.
  *
- * - **Pre-market** follows the last session before today.
- * - **Post-market** follows today's session from 16:00 ET to midnight, and
- *   yesterday's from midnight to 04:00, when the Eastern date has already
- *   turned over but the evening's print is still the one on screen. A weekend
- *   rolls back to Friday.
+ * The quote page's last close is always the most recent completed session, so
+ * no calendar of sessions is needed — only which side of today it must fall on:
  *
- * A market holiday is not known here, so the day after one expects the holiday
- * itself and the real close, dated earlier, fails the match. That is a dash on
- * a rare morning rather than a wrong figure.
+ * - **Post-market from 16:00 ET to midnight** follows today's session, so the
+ *   close must be dated today. An earlier date is a cache that straddles 16:00.
+ * - **Post-market from midnight to 04:00**, when the Eastern date has already
+ *   turned over but the evening's print is still the one on screen, and
+ *   **pre-market** follow a session strictly before today. Whether that was
+ *   yesterday, Friday or the Wednesday before Thanksgiving is the quote page's
+ *   business, and weekends and holidays need no special case.
+ * - A close dated today during either of those is not the one this print
+ *   follows, and a close dated after today is not a close at all.
  */
-export function basisDate(session: ExtendedSession, now: Date): string {
+function followsPrint(session: ExtendedSession, closeDate: string, now: Date): boolean {
 	const today = easternDate(now);
-	if (session === 'pre') return previousWeekday(today, false);
-	return previousWeekday(today, easternMinutes(now) >= 16 * 60);
+	if (session === 'post' && easternMinutes(now) >= 16 * 60) return closeDate === today;
+	return closeDate < today;
 }
 
 const round = (n: number, places: number): number => {
@@ -96,6 +91,6 @@ export function extendedMove(
 	now: Date
 ): { change?: number; pct?: number } {
 	if (px === undefined || !close || !(close.px > 0)) return {};
-	if (close.date !== basisDate(session, now)) return {};
+	if (!followsPrint(session, close.date, now)) return {};
 	return { change: round(px - close.px, 4), pct: round((px / close.px - 1) * 100, 2) };
 }
