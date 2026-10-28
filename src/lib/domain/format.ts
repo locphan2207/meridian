@@ -176,6 +176,23 @@ export function cap(units: number | undefined | null): string {
 	return num(units, 0);
 }
 
+/**
+ * A statement line in whole dollars: `$64.6B`, `$836M`, `−$1.1B`.
+ *
+ * Unlike `cap`, signed and never a dash for a negative: an operating loss is a
+ * figure, and the minus is the reading. Millions are whole because a line of
+ * an income statement is not read to the hundred thousand.
+ */
+export function usd(value: number | undefined | null): string {
+	if (value === undefined || value === null || !Number.isFinite(value)) return NONE;
+	const sign = value < 0 ? MINUS : '';
+	const a = Math.abs(value);
+	if (a >= 1e12) return `${sign}$${(a / 1e12).toFixed(2)}T`;
+	if (a >= 1e9) return `${sign}$${(a / 1e9).toFixed(1)}B`;
+	if (a >= 1e6) return `${sign}$${Math.round(a / 1e6)}M`;
+	return `${sign}$${num(a, 0)}`;
+}
+
 /** A share count in whole shares: `59.4M`, `1.20B`. Same unit note as `cap`. */
 export function shares(count: number | undefined | null): string {
 	if (count === undefined || count === null || !Number.isFinite(count) || count <= 0) return NONE;
