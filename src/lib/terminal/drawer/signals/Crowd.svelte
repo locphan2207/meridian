@@ -288,11 +288,11 @@
 	}
 
 	.bull {
-		background: var(--verdict-bull);
+		background: var(--verdict-bull-strong);
 	}
 
 	.bear {
-		background: var(--verdict-bear);
+		background: var(--verdict-bear-strong);
 	}
 
 	.buzz {
