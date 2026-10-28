@@ -76,15 +76,6 @@
 	);
 	const derivedNodes = $derived(flow?.graph?.nodes.filter((n) => n.derived) ?? []);
 
-	/*
-	 * Drawn once, when a quarter arrives. The key is the symbol and the filed
-	 * period: a refresh that answers the same quarter keeps every element, so
-	 * the ribbons have nothing to replay on, and only a new quarter — or a new
-	 * name — draws again. Resizing re-lays the same keyed elements and does not
-	 * replay either.
-	 */
-	const key = $derived(statement ? `${symbol}:${statement.period}` : '');
-
 	const QUARTER: Record<number, string> = { 1: 'Q1', 2: 'Q2', 3: 'Q3', 4: 'Q4' };
 
 	/** `Sep 2026` from `2026-09-30`, in the earnings history's own wording. */
@@ -167,36 +158,34 @@
 		{#if flow?.refused}
 			<p class="stated">{flow.refused}</p>
 		{:else if placed && flow?.graph}
-			{#key key}
-				<div class="chart" class:sideways={placed.overflow} data-sideways={placed.overflow ? '' : undefined}>
-					<svg
-						class="sankey"
-						width={placed.width}
-						height={Math.ceil(placed.height)}
-						viewBox="0 0 {placed.width} {Math.ceil(placed.height)}"
-						role="img"
-						aria-label="{symbol} income statement for the quarter ended {monthDayYear(statement.period)}, drawn as a flow from revenue to net profit"
-					>
-						{#each placed.links as l (l.id)}
-							<path class="ribbon {l.tone}" style:--i={l.depth} d={l.d}>
-								<title>{nameOf(placed.nodes.find((n) => n.id === l.from)!)} → {nameOf(placed.nodes.find((n) => n.id === l.to)!)}: {usd(l.value)}</title>
-							</path>
-						{/each}
-						{#each placed.nodes as n (n.id)}
-							<rect class="bar {n.role}" x={n.x} y={n.y} width={Math.max(n.w, 1)} height={Math.max(n.h, 1)} rx="1.5">
-								<title>{nameOf(n)}: {valueText(n)}{n.derived ? ` — ${n.derived}` : ''}{n.callout
-										? ` — operating income by segment: ${n.callout.map(calloutText).join('; ')}`
-										: ''}</title>
-							</rect>
-							<text class="label" x={n.labelBox.x} y={n.labelBox.y} text-anchor={n.labelBox.anchor}>
-								{#each n.labelBox.lines as line, i (i)}
-									<tspan class={line.kind} x={n.labelBox.x} dy={i ? Math.round(13 * scale) : 0}>{line.text}</tspan>
-								{/each}
-							</text>
-						{/each}
-					</svg>
-				</div>
-			{/key}
+			<div class="chart" class:sideways={placed.overflow} data-sideways={placed.overflow ? '' : undefined}>
+				<svg
+					class="sankey"
+					width={placed.width}
+					height={Math.ceil(placed.height)}
+					viewBox="0 0 {placed.width} {Math.ceil(placed.height)}"
+					role="img"
+					aria-label="{symbol} income statement for the quarter ended {monthDayYear(statement.period)}, drawn as a flow from revenue to net profit"
+				>
+					{#each placed.links as l (l.id)}
+						<path class="ribbon {l.tone}" d={l.d}>
+							<title>{nameOf(placed.nodes.find((n) => n.id === l.from)!)} → {nameOf(placed.nodes.find((n) => n.id === l.to)!)}: {usd(l.value)}</title>
+						</path>
+					{/each}
+					{#each placed.nodes as n (n.id)}
+						<rect class="bar {n.role}" x={n.x} y={n.y} width={Math.max(n.w, 1)} height={Math.max(n.h, 1)} rx="1.5">
+							<title>{nameOf(n)}: {valueText(n)}{n.derived ? ` — ${n.derived}` : ''}{n.callout
+									? ` — operating income by segment: ${n.callout.map(calloutText).join('; ')}`
+									: ''}</title>
+						</rect>
+						<text class="label" x={n.labelBox.x} y={n.labelBox.y} text-anchor={n.labelBox.anchor}>
+							{#each n.labelBox.lines as line, i (i)}
+								<tspan class={line.kind} x={n.labelBox.x} dy={i ? Math.round(13 * scale) : 0}>{line.text}</tspan>
+							{/each}
+						</text>
+					{/each}
+				</svg>
+			</div>
 
 			{#if flow.graph.stated}
 				{@const s = flow.graph.stated}
@@ -404,41 +393,6 @@
 	.label .callout {
 		font-size: var(--text-caption);
 		fill: var(--ink-secondary);
-	}
-
-	/*
-	 * The ribbons draw along the flow, one column after the next.
-	 *
-	 * Rule 2 motion: a measurement drawn once, on arrival — the width of a
-	 * ribbon is the reading, so it is revealed along its length rather than
-	 * faded in at full width, the earnings bars' reasoning. The columns land on
-	 * `--stagger`, revenue first, so the eye follows the money down to net.
-	 * `clip-path` only: nothing reflows, and the bars and labels — figures —
-	 * are on screen from the start. What stops it replaying is the `{#key}`
-	 * above: the same quarter keeps its elements, and a re-layout moves them.
-	 */
-	.ribbon {
-		animation: draw var(--dur-meter) var(--ease) backwards;
-		animation-delay: calc(var(--stagger) * var(--i));
-	}
-
-	/* One keyframe for both orientations — opening from the ribbon's top-left
-	 * corner follows the flow whether it runs right or down — because a
-	 * different `animation-name` per orientation would restart the animation
-	 * when a resize crossed from one layout to the other. */
-	@keyframes draw {
-		from {
-			clip-path: inset(0 100% 100% 0);
-		}
-		to {
-			clip-path: inset(0 0 0 0);
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.ribbon {
-			animation: none;
-		}
 	}
 
 	/* ---- The phone's list ---------------------------------------------------- */

@@ -485,14 +485,15 @@ reader chose and never moves on a data refresh (owner's choice, October 2026). T
 itself were all built against this rule and all removed: individually fine,
 together they made the product acknowledge every click, and a terminal that
 answers back competes with the figures on it. The bar is a whole workspace
-vanishing, not a click.
+vanishing, not a click. The Earnings tab's flow built a ribbon-drawing arrival
+and lost it too, at the owner's request (October 2026): it is simply there when
+it loads.
 
 The second is where the motion actually goes — the conviction meter, the
 fear & greed dial, the map's sector blocks, the Earnings tab's
-reaction bars and its flow's ribbons — and it carries a condition: **on arrival, never on a refresh.**
+reaction bars — and it carries a condition: **on arrival, never on a refresh.**
 These all sit over polled upstreams, and the keys enforce it: a sector keyed by
-name, a tile keyed by symbol and a bar card keyed by its reported date (and a flow keyed by its
-filed period) are updated rather than replaced when prices move, so a mount animation has nothing
+name, a tile keyed by symbol and a bar card keyed by its reported date are updated rather than replaced when prices move, so a mount animation has nothing
 to replay on. A value that changes after it is drawn eases instead
 (the dial's needle), which moves colour or angle but never position.
 
