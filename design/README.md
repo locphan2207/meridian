@@ -536,6 +536,18 @@ and the earnings strip does it by print rather than by each of its twenty bars.
 The five windows of one quarter are a single story and land together; the
 quarters land one after another, left to right, ending on the most recent.
 
+### The condensed bar slides — an exception, dated
+
+**2026-10-28.** The terminal's condensed bar (Responsive, and issue #96) slides
+in and out over 220ms of height and opacity on `--ease` / `--dur-view`, rather
+than snapping as rule 1 is written. The owner chose it over Snap with both
+recorded side by side. It clears the bar the route change set, for the route
+change's reason: the bar answers a scroll the reader chose, it replaces the
+whole header above the drawer rather than acknowledging a click, and it never
+moves on a data refresh — prices and verdicts change inside it in place. Under
+`prefers-reduced-motion` it snaps. This is not a precedent for tabs, panels or
+controls; they stay under rule 1 as written.
+
 ### Turned down, and worth staying turned down
 
 Four gestures were built against rule 1, reviewed, and removed. None of them was
@@ -701,31 +713,59 @@ The layout changes, not just the spacing:
 
   The option chain was drawn here as a full-screen sheet and is not one: it is a
   drawer tab like the other six, with its expiries on a scrolling track and its
-  grid scrolling inside its own pane. The sheet is still the better answer — a
+  grid scrolling sideways inside its own pane where it is wider than the drawer. The sheet is still the better answer — a
   chain wants the whole screen — and it is unbuilt, not rejected.
 
-**Short viewports: the drawer has a floor, and the column scrolls to it.**
-From 768 up the drawer is what the quote, the read, the chips and the 220px
-chart leave over, and those take 420–500px before it gets any. A phone held
-sideways (844×390, 932×430) has 344–384px for all of it, so on `main` the
-drawer got one pixel and its panel none, in a column that did not scroll: no
-tab could be read at all. A short window was the same defect by degree, with
-20px of panel at 820×600 and 102 at 1024×600. Height is load-bearing at every
-width, not only on the phone.
+**The terminal is one scroller, and the header condenses.** The drawer's tabs
+hold most of what a reader came for, and from 768 up they used to get whatever
+the quote, the read, the chips and the 220px chart left over: 291px of panel at
+1440×780, about 37% of the screen, with every tab scrolling inside it. On a
+phone held sideways it was one pixel. So the terminal's column scrolls at every
+width, as the phone's always has, and the drawer takes the height its content
+needs at every width too, its tabs giving up their own vertical scrolling to the
+column (option D on the design canvas, issue #96).
 
-So the terminal's column scrolls at every width, as the phone's always has,
-and from 768 up the drawer has a 200px floor: the tab bar plus 168px of panel.
-That is Overview's Key statistics heading and its five rows whole at every
-type tier (153px at desk type, 159 at the 1.1× tier, 166 with the tablet's
-lift), and it is what "a usable pane" means here. It is a floor, not a size.
-Where the leftover is already 200px or more, which is every desk size and
-1440×700, it never applies, the column has nothing to scroll, and the layout is
-unchanged to the pixel. Below that, the shortfall becomes scroll. Below 500px
-of height the floor is the whole column, so scrolling past the chart gives the
-tabs and the panel the full screen. That band is phones held sideways (320–430px
-tall), and no desk window is that short. The chart keeps its 220px. Shrinking
-it would cost the price line its four axis labels and still not make room on a
-phone, where the drawer is a scroll away either way.
+Scroll down and, once the drawer's tab bar is `--condensed-h` (44px) from the
+top of the column, the quote, Signal Read and the chart fold into one 44px bar
+and the tab bar sticks under it with a shadow (`terminal/CondensedBar.svelte`,
+`.sticky` in `Drawer.svelte`). The bar carries the symbol, the price and move,
+the chart's own line at that size (`trendLine`: the same window, positions,
+baseline and colour rule), the eleven-cell meter, the stance with its tally,
+and "Back to chart", which returns the column to the top. Everything on it is
+the page's `QuoteView`, `Read` and bars, handed down, so it cannot disagree
+with the header it stands in for. At 1440×780 the panel has 659px; at 390×844,
+650.
+
+Four details carry it:
+
+- **The drawer's floor is the column less the bar.** Without it a short tab
+  (Overview, or any tab still loading) ends the column before the tab bar gets
+  to the top, and the header behaves differently per tab. At
+  `100% − --condensed-h` the column's furthest scroll is exactly the condensed
+  position whatever the tab is. This replaces the 200px floor from 768 up and
+  the whole-column floor below 500px of height: one rule now covers a desk
+  window, a short window and a phone held sideways.
+- **The bar is drawn over the chart, not in the flow.** It hangs off the top
+  edge of the sticky block, over the chart's last 44px, so showing it moves
+  nothing on the page. A bar that grew in the flow would push the panel 44px
+  down at the moment it appeared.
+- **Two thresholds.** It shows at 44px and goes only once the tab bar is 40px
+  further down, so a scroll that settles on the boundary cannot flip it.
+- **A tab chosen while condensed opens at its own top**, under the tab bar,
+  rather than returning the reader to the chart or landing them partway down
+  the new tab at the old one's offset.
+
+While collapsed the bar is `aria-hidden`, hidden and its button disabled, so
+tabbing never lands on a control nobody can see. It is a convenience: every
+figure on it is on the page above, and its button does what scrolling up does.
+
+It slides: 220ms of height and opacity on `--ease` / `--dur-view`, the one
+exception to rule 1 besides the route change (see Motion), and it snaps under
+reduced motion.
+
+The chart keeps its 220px. Shrinking it would cost the price line its four axis
+labels, and the drawer gets the screen by scrolling past it, not by squeezing
+it.
 
 Mobile is real, not an afterthought — new views need that layout drawn, not
 inferred from the desktop one.
@@ -806,6 +846,21 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-28 — The header condenses; the drawer gets the screen.** The
+  drawer's panel was what the quote, the read, the chips and the 220px chart
+  left over — 291px at 1440×780 — and Signals' eleven rows scrolled inside it.
+  The owner chose option D from the canvas (issue #96) over a draggable
+  divider (a chore on every name), the chart beside the drawer (a second
+  layout below ~1280) and a chart height per tab (the header behaving
+  differently per tab). The column is one scroller at every width, the
+  drawer takes its content's height with a floor of the column less 44px, and
+  past the chart the quote, read and chart fold into a 44px sticky bar with
+  the tab bar under it: 659px of panel at 1440×780, all eleven Signals rows
+  in view, every tab able to condense, a tab switch keeping the reader at the
+  tab bar. The tabs' own vertical scrolling goes, as it already had below 768.
+  The 200px floor and the short-viewport rule of 2026-10-22 are folded into
+  the one floor. Motion was the open question: Snap (rule 1 as written) or
+  Slide; the owner chose Slide, recorded under Motion as an exception.
 - **2026-10-28 — The meter's hover becomes a wave.** The owner asked that the
   meter answer a pointer near it, not only one on a 6px bar, that the raise
   track the pointer's height, and that the bars beside the raised one rise

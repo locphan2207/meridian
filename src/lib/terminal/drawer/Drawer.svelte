@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { TABS, TAB_HINTS, TAB_LABELS, terminal, type TabId } from '$lib/state/terminal.svelte';
 	import OverviewTab from './OverviewTab.svelte';
 	import SignalsTab from './SignalsTab.svelte';
@@ -43,9 +44,38 @@
 		 * hint, which drops the symbol once there is no rail beside it naming one.
 		 */
 		railCollapsed: boolean;
+		/**
+		 * The terminal's condensed bar, drawn in the sticky block above the tab
+		 * bar (`CondensedBar.svelte`). The page owns it, since it reads the
+		 * page's quote, read and bars; the drawer only gives it a place to sit.
+		 */
+		bar?: Snippet;
+		/** The bar is showing, and the tab bar is stuck beneath it. */
+		stuck?: boolean;
+		/** A tab was chosen from the tab bar — after it is selected. */
+		ontab?: () => void;
+		/** The drawer's root, for the page to measure where it has scrolled to. */
+		element?: HTMLElement;
 	}
 
-	let { symbol, view, record, quote, read, boardPending, railCollapsed }: Props = $props();
+	let {
+		symbol,
+		view,
+		record,
+		quote,
+		read,
+		boardPending,
+		railCollapsed,
+		bar,
+		stuck = false,
+		ontab,
+		element = $bindable()
+	}: Props = $props();
+
+	function choose(tab: TabId) {
+		terminal.selectTab(tab);
+		ontab?.();
+	}
 
 	/*
 	 * Composed here, from four reads.
@@ -103,14 +133,19 @@
 
 		event.preventDefault();
 		const tab = TABS[next];
-		terminal.selectTab(tab);
+		choose(tab);
 		// Selection follows focus, so the newly selected tab has to take it —
 		// otherwise focus is left on a tab that is no longer the selected one.
 		tabButtons[tab]?.focus();
 	}
 </script>
 
-<div class="drawer">
+<div class="drawer" bind:this={element}>
+	<!-- The bar and the tab bar stick together: the bar is drawn on this
+	     block's top edge, and the tab bar under it is what the panel's rows
+	     scroll beneath. -->
+	<div class="sticky" class:stuck>
+	{@render bar?.()}
 	<div class="tabbar" role="tablist" aria-label="Drawer panels" data-sideways>
 		{#each TABS as tab, i (tab)}
 			<button
@@ -122,7 +157,7 @@
 				aria-selected={terminal.tab === tab}
 				aria-controls="drawer-panel"
 				tabindex={terminal.tab === tab ? 0 : -1}
-				onclick={() => terminal.selectTab(tab)}
+				onclick={() => choose(tab)}
 				onkeydown={(e) => onTabKeydown(e, i)}
 			>
 				{label(tab)}
@@ -131,6 +166,7 @@
 
 		<div class="spacer"></div>
 		<span class="hint">{TAB_HINTS[terminal.tab]}{railCollapsed || !symbol ? '' : ` for ${symbol}`}</span>
+	</div>
 	</div>
 
 	<div class="body" id="drawer-panel" role="tabpanel" data-reading aria-labelledby="drawer-tab-{terminal.tab}">
@@ -171,12 +207,59 @@
 </div>
 
 <style>
+	/*
+	 * The drawer takes the height its content needs, at every width, and never
+	 * less than the column minus the condensed bar.
+	 *
+	 * `.centre` is one scroller at every width (see the terminal page), and the
+	 * quote, the read, the chips and the chart sit above the drawer in it. The
+	 * drawer used to be `flex: 1` from 768 up, sharing what those left over:
+	 * 291px of panel at 1440×780, with every tab scrolling inside it. Now the
+	 * column scrolls past the chart and the sticky block below folds the
+	 * header into the bar (`CondensedBar.svelte`), which leaves the panel the
+	 * column less the bar and the tab bar — 659px at 1440×780.
+	 *
+	 * The floor is what lets every tab get there. A short tab — Overview, or
+	 * any tab still loading — would otherwise end the column before the tab bar
+	 * reached the top, so the bar would appear on Signals and never on
+	 * Overview. At `100% − bar` the column's furthest scroll is exactly the
+	 * condensed position, whatever the tab, and a tab switch can shorten the
+	 * column without ever pulling it back to the chart.
+	 *
+	 * This replaces the old 200px floor and the short-viewport rule under it
+	 * (`min-height: 100%` below 500px tall): one floor now covers a phone held
+	 * sideways and a desk window alike.
+	 */
 	.drawer {
-		flex: 1;
+		flex: none;
 		display: flex;
 		flex-direction: column;
-		min-height: 0;
-		border-top: 1px solid var(--ink-rule-soft);
+		min-height: calc(100% - var(--condensed-h));
+	}
+
+	/*
+	 * Stuck `--condensed-h` from the top, not at it: the bar is drawn in that
+	 * space, on this block's top edge. Opaque, and above the panel, because the
+	 * panel's rows pass beneath it. The shadow is the edge they pass under,
+	 * drawn only while the bar is showing — before that the block is still in
+	 * the flow below the chart and has nothing beneath it.
+	 */
+	.sticky {
+		position: sticky;
+		top: var(--condensed-h);
+		z-index: 2;
+		background: var(--panel);
+		/* The drawer's top rule, drawn inside the block rather than as a
+		   border, so the block's top is the drawer's top (the floor above
+		   comes out to the pixel) and the bar, which hangs off the block's
+		   top edge, meets the column's top with no line of chart above it. */
+		box-shadow: inset 0 1px 0 var(--ink-rule-soft);
+	}
+
+	.sticky.stuck {
+		box-shadow:
+			inset 0 1px 0 var(--ink-rule-soft),
+			var(--stuck-shadow);
 	}
 
 	.tabbar {
@@ -199,6 +282,9 @@
 		font-size: var(--text-figure);
 		padding: 0 13px;
 		border-bottom: 2px solid transparent;
+		/* Anything that scrolls a tab into view (the band's meter opening
+		   Signals) stops with the tab under the bar, not behind it. */
+		scroll-margin-top: var(--condensed-h);
 		color: var(--ink-label);
 		transition:
 			color var(--dur-hover) var(--ease),
@@ -229,46 +315,27 @@
 		white-space: nowrap;
 	}
 
+	/*
+	 * The panel grows to its content, and the column is what scrolls.
+	 *
+	 * Each tab's root was its own scroller (`overflow: auto` inside a bounded
+	 * panel), which is right for a panel with a fixed height and wrong for one
+	 * that takes its content's: a tab scrolling inside a page that scrolls is
+	 * two scrollbars for one list. So the tabs' roots give up their height and
+	 * their vertical scroll here, as they already did below 768, and a tab
+	 * that scrolls sideways still does (`data-sideways`).
+	 */
 	.body {
-		flex: 1;
-		min-height: 0;
+		flex: 1 0 auto;
 		display: flex;
 		flex-direction: column;
-		overflow: hidden;
 	}
 
-	/*
-	 * The drawer's floor on a short viewport, from 768 up.
-	 *
-	 * The drawer is `flex: 1` and takes what the quote, the read, the chips and
-	 * the 220px chart leave over. On a short viewport that is nothing: one pixel
-	 * on a phone held sideways (844×390), 102px of panel in a 1024×600 window.
-	 * A floor turns the shortfall into scroll, because `.centre` scrolls (see
-	 * the terminal page), so the panel is always reachable at a usable height.
-	 *
-	 * 200px is the 31px tab bar, the drawer's top rule and 168px of panel. That
-	 * is Overview's Key statistics heading and all five of its rows at every
-	 * type tier: 153px at the desk's type, 159 at the 1.1× tier from 1600 and
-	 * 166 with the tablet's lift. It is a floor, not a size: wherever the
-	 * leftover is already 200px or more (1280×800, 1440×700, 1660×700, every
-	 * desk size) it never applies, and nothing moves.
-	 *
-	 * Below 500px of height the floor is the whole column. That band is phones
-	 * held sideways (320–430px tall); no desk window is that short. There 200px
-	 * would be half a 344px column, below a chart the reader has already
-	 * scrolled past. So the drawer becomes a page of its own: scroll past the
-	 * chart and the tabs and the panel fill the screen.
-	 */
-	@media (min-width: 768px) {
-		.drawer {
-			min-height: 200px;
-		}
-	}
-
-	@media (min-width: 768px) and (max-height: 499px) {
-		.drawer {
-			min-height: 100%;
-		}
+	.drawer .body > :global(*) {
+		flex: none;
+		height: auto;
+		min-height: auto;
+		overflow-y: visible;
 	}
 
 	/* Below 768 the hint goes and the tabs scroll horizontally rather than
@@ -279,32 +346,6 @@
 		}
 
 		/*
-		 * The single column scrolls as one page, so the drawer takes the height
-		 * its content needs instead of sharing what the chart left over.
-		 *
-		 * Without this the drawer was still `flex: 1` against a viewport-height
-		 * frame, and the quote block, the read, the chips and a 326px chart had
-		 * already spent it — leaving the board a ~50px window with its own inner
-		 * scrollbar. Nothing was unreachable, so no overflow check caught it, but
-		 * reading Key statistics six pixels at a time is not a layout. The tabs
-		 * keep their own scrolling at desk widths, where the frame really does
-		 * bound them; here the page is the scroller.
-		 */
-		.drawer {
-			flex: none;
-		}
-
-		.body {
-			overflow: visible;
-		}
-
-		.drawer .body > :global(*) {
-			flex: none;
-			min-height: auto;
-			overflow-y: visible;
-		}
-
-		/*
 		 * 44px, the floor `design/README.md` states for this width and the one
 		 * control on the phone layout that was under it — 31px, set for a desk
 		 * pointer and never revisited. It does double duty here: a row of tap
@@ -312,10 +353,9 @@
 		 * off the right edge — Option chain is always one — are dragged for as
 		 * well as tapped.
 		 *
-		 * The 13px is cheap in a way it would not be at desk width. Below 768
-		 * `.drawer` is `flex: none` inside `.centre`, so the panel takes the
-		 * height its content needs and the column scrolls past 2,800px anyway —
-		 * the bar costs scroll position, not a squeezed panel.
+		 * The 13px is cheap: the panel takes the height its content needs and
+		 * the column scrolls past 2,800px anyway — the bar costs scroll
+		 * position, not a squeezed panel.
 		 */
 		/*
 		 * 45, not 44: `box-sizing: border-box` is global, the bar carries a 1px

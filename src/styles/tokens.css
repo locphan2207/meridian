@@ -189,6 +189,16 @@
 	--rail-w: 232px;
 	--right-rail-w: 300px;
 
+	/* The terminal's condensed bar: the quote, Signal Read and the chart folded
+	 * into one row once the drawer's tab bar reaches the top of the column
+	 * (`terminal/CondensedBar.svelte`). 44px because it is a tap target's floor
+	 * as well as a row, and the drawer's height arithmetic reads it from here
+	 * (`Drawer.svelte`), so the two cannot drift apart. */
+	--condensed-h: 44px;
+	/* The tab bar's shadow while it is stuck under the bar: the panel's rows
+	 * slide beneath it, and the edge says so. */
+	--stuck-shadow: 0 6px 14px -6px rgb(0 0 0 / 0.7);
+
 	/* ---- Motion ----------------------------------------------------------
 	 * Nothing bounces. Entrances use the ease below; loops are linear. */
 	--ease: cubic-bezier(0.2, 0, 0, 1);

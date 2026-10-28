@@ -10,6 +10,7 @@ import {
 	positions,
 	priceTicks,
 	timeTicks,
+	trendLine,
 	withLatest,
 	type LivePrint
 } from './chart';
@@ -241,5 +242,35 @@ describe('chartReadout', () => {
 		expect(chartReadout(undefined)).toBeUndefined();
 		expect(chartReadout([])).toEqual({ o: '—', h: '—', l: '—', c: '—' });
 		expect(chartReadout([day('2026-10-16', 1234.5)])?.c).toBe('1,234.50');
+	});
+});
+
+describe('trendLine', () => {
+	it('is nothing without bars', () => {
+		expect(trendLine(undefined, '3M')).toBeUndefined();
+		expect(trendLine([], '1D', 100)).toBeUndefined();
+	});
+
+	it('spans the window evenly and colours by its first close off 1D', () => {
+		const spark = trendLine([day('2026-10-01', 10), day('2026-10-02', 12), day('2026-10-05', 11)], '1M');
+		expect(spark?.points).toEqual([
+			[0, 1],
+			[0.5, 0],
+			[1, 0.5]
+		]);
+		expect(spark?.base).toBeUndefined();
+		expect(spark?.dir).toBe('up');
+	});
+
+	it('draws yesterday\'s close as the reference on 1D, inside the box', () => {
+		const bars = [
+			{ ...day('2026-10-27', 101), date: iso('2026-10-27', '09:30') },
+			{ ...day('2026-10-27', 99), date: iso('2026-10-27', '12:45') }
+		];
+		const spark = trendLine(bars, '1D', 103);
+		expect(spark?.points.map(([x]) => x)).toEqual([0, 0.5]);
+		expect(spark?.base).toBe(0);
+		expect(spark?.points[1][1]).toBe(1);
+		expect(spark?.dir).toBe('down');
 	});
 });
