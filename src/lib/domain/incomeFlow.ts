@@ -661,6 +661,12 @@ export interface FlowLayout {
 	links: PlacedLink[];
 	/** True when the labels need more than the width, and the box must scroll. */
 	overflow: boolean;
+	/**
+	 * Across only: the columns are closer together than the widest label
+	 * between them, so neighbouring labels would collide. The caller lays the
+	 * graph out down instead — it is the width, not the device, that decides.
+	 */
+	crowded: boolean;
 }
 
 interface Work extends FlowNode {
@@ -953,6 +959,7 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 	// The flow axis.
 	let flowAt: (d: number) => number;
 	let crossPad: number;
+	let crowded = false;
 	let size: { width: number; height: number };
 	if (down) {
 		const before = Math.max(0, ...all.filter((n) => side(n) === 'before').map((n) => n.labelFlow + 4));
@@ -1007,6 +1014,22 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 		return { ...node, x, y, w, h, labelBox: label };
 	});
 
+	// Across, the columns can be too close for the labels between them; that
+	// is measured on the placed boxes, by the same glyph estimate, rather
+	// than guessed from the width — a label only collides with one beside it.
+	if (!down) {
+		const boxes = nodes.map((n) => {
+			const w = n.labelBox.lines.reduce((a, l) => Math.max(a, l.text.length * glyph[l.kind]), 0);
+			const x0 = n.labelBox.anchor === 'start' ? n.labelBox.x : n.labelBox.anchor === 'end' ? n.labelBox.x - w : n.labelBox.x - w / 2;
+			return { id: n.id, x: x0, y: n.labelBox.y - lh + 3, w, h: n.labelBox.lines.length * lh };
+		});
+		const meet = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
+			a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+		crowded =
+			boxes.some((a, i) => boxes.some((b, j) => j > i && meet(a, b))) ||
+			boxes.some((a) => nodes.some((n) => n.id !== a.id && meet(a, n)));
+	}
+
 	const placedLinks: PlacedLink[] = links.map((l) => {
 		const from = byId.get(l.from)!;
 		const to = byId.get(l.to)!;
@@ -1027,5 +1050,5 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 		return { ...l, id: `${l.from}>${l.to}`, d, tone, depth: from.depth, width: f1 - f0 };
 	});
 
-	return { orientation: options.orientation, ...size, nodes, links: placedLinks, overflow };
+	return { orientation: options.orientation, ...size, nodes, links: placedLinks, overflow, crowded };
 }

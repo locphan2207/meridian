@@ -35,27 +35,32 @@
 	const flow = $derived(statement ? buildGraph(statement) : undefined);
 
 	/*
-	 * The box decides the orientation: left to right where a column of labels
-	 * fits between columns, top to bottom on a phone. Measured rather than
-	 * media-queried because the drawer's width is not the viewport's.
+	 * The box decides the orientation: left to right where the columns have
+	 * room for the labels between them, top to bottom where they do not — a
+	 * phone, and a tablet's narrower drawer. Measured rather than
+	 * media-queried because the drawer's width is not the viewport's, and
+	 * decided by the layout itself (`crowded`) rather than by a breakpoint
+	 * that would be right for one statement's labels and wrong for another's.
 	 */
 	let width = $state(0);
 	/** The label type's real size — it lifts on a tablet and in the drawer's reading mode. */
 	let probe = $state(11);
-	const down = $derived(width > 0 && width < 600);
 	const scale = $derived(Math.max(1, probe / 11));
+	const type = $derived({
+		lineHeight: Math.round(13 * scale),
+		glyph: { name: 6.3 * scale, value: 6 * scale, detail: 5.6 * scale }
+	});
 
-	const placed = $derived(
-		flow?.graph && width > 0
-			? layout(flow.graph, {
-					orientation: down ? 'down' : 'across',
-					width: down ? width : Math.min(width, 1100),
-					fold: true,
-					lineHeight: Math.round(13 * scale),
-					glyph: { name: 6.3 * scale, value: 6 * scale, detail: 5.6 * scale }
-				})
-			: undefined
-	);
+	const placed = $derived.by(() => {
+		if (!flow?.graph || width <= 0) return undefined;
+		const across = layout(flow.graph, { orientation: 'across', width: Math.min(width, 1100), ...type });
+		if (!across.crowded) return across;
+		// The bars take a share of a wider box, so a tablet's drawer is not a
+		// phone's chart in one corner of it; the labels still set the floor.
+		const crossLen = Math.min(280, Math.max(150, width * 0.4));
+		return layout(flow.graph, { orientation: 'down', width, fold: true, crossLen, ...type });
+	});
+	const down = $derived(placed?.orientation === 'down');
 
 	/** Every node the graph has, for the list: the folded breakdown included. */
 	const listed = $derived(
@@ -117,7 +122,7 @@
 	{#if pending}
 		<div class="loading">
 			<Skeleton width="60%" height="14px" />
-			<Skeleton width="100%" height={down ? '420px' : '300px'} />
+			<Skeleton width="100%" height="320px" />
 		</div>
 	{:else if failed}
 		<ErrorPanel
@@ -150,7 +155,6 @@
 				<div class="chart" class:sideways={placed.overflow} data-sideways={placed.overflow ? '' : undefined}>
 					<svg
 						class="sankey"
-						class:down
 						width={placed.width}
 						height={Math.ceil(placed.height)}
 						viewBox="0 0 {placed.width} {Math.ceil(placed.height)}"
@@ -377,29 +381,20 @@
 	 * `--stagger`, revenue first, so the eye follows the money down to net.
 	 * `clip-path` only: nothing reflows, and the bars and labels — figures —
 	 * are on screen from the start. What stops it replaying is the `{#key}`
-	 * above: the same quarter keeps its elements.
+	 * above: the same quarter keeps its elements, and a re-layout moves them.
 	 */
 	.ribbon {
-		animation: draw-across var(--dur-meter) var(--ease) backwards;
+		animation: draw var(--dur-meter) var(--ease) backwards;
 		animation-delay: calc(var(--stagger) * var(--i));
 	}
 
-	.down .ribbon {
-		animation-name: draw-down;
-	}
-
-	@keyframes draw-across {
+	/* One keyframe for both orientations — opening from the ribbon's top-left
+	 * corner follows the flow whether it runs right or down — because a
+	 * different `animation-name` per orientation would restart the animation
+	 * when a resize crossed from one layout to the other. */
+	@keyframes draw {
 		from {
-			clip-path: inset(0 100% 0 0);
-		}
-		to {
-			clip-path: inset(0 0 0 0);
-		}
-	}
-
-	@keyframes draw-down {
-		from {
-			clip-path: inset(0 0 100% 0);
+			clip-path: inset(0 100% 100% 0);
 		}
 		to {
 			clip-path: inset(0 0 0 0);
