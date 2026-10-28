@@ -113,12 +113,30 @@ interface FetchOptions {
 	 * spreadsheets, `json` everywhere else.
 	 */
 	accept?: 'json' | 'text' | 'binary';
+	/**
+	 * The most a body may be, in bytes as decoded. A larger one is not read:
+	 * the request is aborted and `TooLarge` thrown, which is an answer about
+	 * the document rather than a failure of the host, so it is never retried.
+	 */
+	maxBytes?: number;
+}
+
+/** A body over `maxBytes`. Not an `UpstreamError`: the host answered, the answer is too big to read. */
+export class TooLarge extends Error {
+	constructor(
+		readonly source: string,
+		/** What the host declared, or what had arrived when reading stopped. */
+		readonly bytes: number,
+		readonly limit: number
+	) {
+		super(`${source} body over ${limit} bytes`);
+		this.name = 'TooLarge';
+	}
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function once(url: string, options: FetchOptions): Promise<Response> {
-	const controller = new AbortController();
+async function once(url: string, options: FetchOptions, controller: AbortController): Promise<Response> {
 	const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 
 	try {
@@ -161,7 +179,8 @@ export async function upstream<T>(url: string, options: FetchOptions): Promise<T
 			// The body is read inside the slot: a request holds its place until
 			// the host has finished sending, which is what the cap is counting.
 			read = await gate.run(async () => {
-				const res = await once(url, options);
+				const controller = new AbortController();
+				const res = await once(url, options, controller);
 				if (gate.refuses(res.status)) {
 					const body = describeBody(res.headers.get('content-type'), await res.text());
 					const words = `${options.source} ${res.status}: ${body}`;
@@ -170,6 +189,10 @@ export async function upstream<T>(url: string, options: FetchOptions): Promise<T
 				}
 				gate.observe(res.status, `${options.source} ${res.status}`);
 				if (!res.ok) return { res, body: '' };
+				if (options.maxBytes !== undefined) {
+					const body = await capped(res, options, controller);
+					return { res, body: options.accept === 'binary' ? body : body.toString('utf8') };
+				}
 				return {
 					res,
 					body: options.accept === 'binary' ? Buffer.from(await res.arrayBuffer()) : await res.text()
@@ -178,6 +201,8 @@ export async function upstream<T>(url: string, options: FetchOptions): Promise<T
 		} catch (e) {
 			// Not sent, because the host refused this server moments ago.
 			if (e instanceof GateClosed) throw closed(options.source, e);
+			// The host answered with more than the caller will read: asking again gets the same.
+			if (e instanceof TooLarge) throw e;
 			// The refusal itself. Never retried: asking again is what prolongs it.
 			if (e instanceof UpstreamError) {
 				console.warn(`[upstream] ${e.message}${cooling(gate)}`);
@@ -217,6 +242,47 @@ export async function upstream<T>(url: string, options: FetchOptions): Promise<T
 	}
 
 	throw lastError ?? new UpstreamError(options.source, 0, `${options.source} failed`);
+}
+
+/**
+ * Reads a body up to `limit` bytes, and aborts the request past it.
+ *
+ * A declared `Content-Length` over the limit stops it before a byte is read —
+ * when the body is not compressed, since otherwise that header counts the
+ * compressed bytes and the limit is on what is held in memory. Either way the
+ * count while reading is of decoded bytes, so a lying or absent header cannot
+ * get a larger body past it. The read has the request's timeout again, of
+ * its own: a body this size is most of the request's time.
+ */
+async function capped(res: Response, options: FetchOptions, controller: AbortController): Promise<Buffer> {
+	const limit = options.maxBytes!;
+	const source = options.source;
+	const declared = Number(res.headers.get('content-length'));
+	if (!res.headers.get('content-encoding') && Number.isFinite(declared) && declared > limit) {
+		controller.abort();
+		throw new TooLarge(source, declared, limit);
+	}
+	if (!res.body) return Buffer.alloc(0);
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	const reader = res.body.getReader();
+	const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+	try {
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			size += value.byteLength;
+			if (size > limit) {
+				controller.abort();
+				await reader.cancel().catch(() => {});
+				throw new TooLarge(source, size, limit);
+			}
+			chunks.push(value);
+		}
+	} finally {
+		clearTimeout(timer);
+	}
+	return Buffer.concat(chunks, size);
 }
 
 /** ` — cooling down for 30s`, when a cool-down is in force. */

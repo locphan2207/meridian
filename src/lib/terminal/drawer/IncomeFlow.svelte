@@ -3,13 +3,16 @@
 	import { monthDayYear, NONE, usd } from '$lib/domain/format';
 	import {
 		buildGraph,
+		calloutText,
 		changeText,
 		layout,
 		nameOf,
 		shareText,
 		valueText,
+		type FlowCallout,
 		type FlowNode
 	} from '$lib/domain/incomeFlow';
+	import { segmentCaption, segmentNote, shortFiler } from '$lib/domain/incomeSegments';
 	import { income } from '$lib/state/income.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
@@ -32,7 +35,12 @@
 	 * One computation, two renderings: the chart and the list under it are the
 	 * same graph, so a figure in the list cannot disagree with its ribbon.
 	 */
-	const flow = $derived(statement ? buildGraph(statement) : undefined);
+	const flow = $derived(statement ? buildGraph(statement, record?.segments) : undefined);
+
+	/* Which breakdown the column is, or why there is none — said once, in the filer's name. */
+	const filer = $derived(shortFiler(record?.filer, symbol));
+	const segmentsBy = $derived(record?.segments ? segmentCaption(record.segments, filer) : undefined);
+	const segmentsWhy = $derived(record?.segmentsAbsent ? segmentNote(record.segmentsAbsent, filer) : undefined);
 
 	/*
 	 * The box decides the orientation: left to right where the columns have
@@ -112,6 +120,11 @@
 	function detail(n: FlowNode): string {
 		return [shareText(n.share), changeText(n.change)].filter(Boolean).join(' · ') || NONE;
 	}
+
+	/** A callout as a row of the list: its operating income, and that income's change. */
+	function calloutDetail(c: FlowCallout): string {
+		return ['operating income', changeText(c.change)].filter(Boolean).join(' · ');
+	}
 </script>
 
 <div class="flow">
@@ -143,6 +156,9 @@
 				From the {statement.form} filed {monthDayYear(statement.filed)} · GAAP, as filed · Y/Y against
 				{statement.prev ? `the quarter ended ${monthDayYear(statement.prev.period)}` : 'nothing: no year-ago quarter on file'}
 			</span>
+			{#if segmentsBy && !flow?.refused}
+				<span class="source">{segmentsBy}</span>
+			{/if}
 			{#if behind}
 				<span class="behind">{behind}</span>
 			{/if}
@@ -168,7 +184,9 @@
 						{/each}
 						{#each placed.nodes as n (n.id)}
 							<rect class="bar {n.role}" x={n.x} y={n.y} width={Math.max(n.w, 1)} height={Math.max(n.h, 1)} rx="1.5">
-								<title>{nameOf(n)}: {valueText(n)}{n.derived ? ` — ${n.derived}` : ''}</title>
+								<title>{nameOf(n)}: {valueText(n)}{n.derived ? ` — ${n.derived}` : ''}{n.callout
+										? ` — operating income by segment: ${n.callout.map(calloutText).join('; ')}`
+										: ''}</title>
 							</rect>
 							<text class="label" x={n.labelBox.x} y={n.labelBox.y} text-anchor={n.labelBox.anchor}>
 								{#each n.labelBox.lines as line, i (i)}
@@ -192,16 +210,26 @@
 				     the change and the folded operating-cost breakdown are here. -->
 				<dl class="figures">
 					{#each listed as n (n.id)}
-						<div class="figure" class:sub={n.detail}>
+						<div class="figure" class:sub={n.detail} class:nested={n.nested}>
 							<dt>{nameOf(n)}</dt>
 							<dd class="value">{valueText(n)}</dd>
 							<dd class="detail">{detail(n)}</dd>
 						</div>
+						{#each n.callout ?? [] as c (c.label)}
+							<div class="figure sub">
+								<dt>{c.label}</dt>
+								<dd class="value">{usd(c.value)}</dd>
+								<dd class="detail">{calloutDetail(c)}</dd>
+							</div>
+						{/each}
 					{/each}
 				</dl>
 			{/if}
 
 			<ul class="notes">
+				{#if segmentsWhy}
+					<li>{segmentsWhy}</li>
+				{/if}
 				{#each flow.graph.notes as note (note)}
 					<li>{note}</li>
 				{/each}
@@ -372,6 +400,12 @@
 		fill: var(--ink-caption);
 	}
 
+	/* A segment's operating income, under Operating profit's own figures. */
+	.label .callout {
+		font-size: var(--text-caption);
+		fill: var(--ink-secondary);
+	}
+
 	/*
 	 * The ribbons draw along the flow, one column after the next.
 	 *
@@ -452,6 +486,12 @@
 
 	.figure.sub .detail {
 		padding-left: 12px;
+	}
+
+	/* A product inside the segment above it. */
+	.figure.nested dt,
+	.figure.nested .detail {
+		padding-left: 24px;
 	}
 
 	.notes {

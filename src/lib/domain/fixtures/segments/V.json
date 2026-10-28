@@ -1,0 +1,258 @@
+{
+	"symbol": "V",
+	"filer": "VISA INC.",
+	"filings": [
+		"0001403161-26-000079"
+	],
+	"statement": {
+		"start": "2026-01-01",
+		"period": "2026-03-31",
+		"lines": {
+			"revenue": 11230000000,
+			"generalAndAdministrative": 450000000,
+			"operatingIncome": 7234000000,
+			"nonOperating": -60000000,
+			"pretaxIncome": 7174000000,
+			"incomeTax": 1153000000,
+			"netIncome": 6021000000
+		},
+		"derived": [],
+		"fiscalYear": 2026,
+		"fiscalQuarter": 2,
+		"form": "10-Q",
+		"filed": "2026-04-29",
+		"accession": "0001403161-26-000079",
+		"prev": {
+			"start": "2025-01-01",
+			"period": "2025-03-31",
+			"lines": {
+				"revenue": 9594000000,
+				"generalAndAdministrative": 419000000,
+				"operatingIncome": 5435000000,
+				"nonOperating": 3000000,
+				"pretaxIncome": 5438000000,
+				"incomeTax": 861000000,
+				"netIncome": 4577000000
+			},
+			"derived": []
+		}
+	},
+	"facts": [
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 4981000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 4399000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-10-01",
+			"end": "2026-03-31",
+			"value": 9741000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-10-01",
+			"end": "2025-03-31",
+			"value": 8607000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 5543000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:DataProcessingRevenuesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 4701000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:DataProcessingRevenuesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-10-01",
+			"end": "2026-03-31",
+			"value": 11087000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:DataProcessingRevenuesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-10-01",
+			"end": "2025-03-31",
+			"value": 9446000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:DataProcessingRevenuesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 3631000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:InternationalTransactionRevenuesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 3291000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:InternationalTransactionRevenuesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-10-01",
+			"end": "2026-03-31",
+			"value": 7283000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:InternationalTransactionRevenuesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-10-01",
+			"end": "2025-03-31",
+			"value": 6733000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:InternationalTransactionRevenuesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 1320000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 937000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-10-01",
+			"end": "2026-03-31",
+			"value": 2534000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-10-01",
+			"end": "2025-03-31",
+			"value": 1849000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": -4245000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:ClientIncentivesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": -3734000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:ClientIncentivesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-10-01",
+			"end": "2026-03-31",
+			"value": -8514000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:ClientIncentivesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-10-01",
+			"end": "2025-03-31",
+			"value": -7531000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:ClientIncentivesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 3300000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:ValueAddedServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 2600000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:ValueAddedServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-10-01",
+			"end": "2026-03-31",
+			"value": 6500000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:ValueAddedServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-10-01",
+			"end": "2025-03-31",
+			"value": 5000000000,
+			"dims": {
+				"ProductOrServiceAxis": "v:ValueAddedServicesMember"
+			}
+		}
+	]
+}

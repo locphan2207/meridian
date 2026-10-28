@@ -1,0 +1,1213 @@
+{
+	"symbol": "MSFT",
+	"filer": "Microsoft Corporation",
+	"filings": [
+		"0001193125-26-323660",
+		"0001193125-26-191507"
+	],
+	"statement": {
+		"start": "2026-04-01",
+		"period": "2026-06-30",
+		"lines": {
+			"revenue": 90007000000,
+			"costOfRevenue": 29525000000,
+			"grossProfit": 60482000000,
+			"researchAndDevelopment": 9997000000,
+			"sellingAndMarketing": 7595000000,
+			"generalAndAdministrative": 2287000000,
+			"operatingExpenses": 19879000000,
+			"operatingIncome": 40603000000,
+			"nonOperating": 3444000000,
+			"pretaxIncome": 44047000000,
+			"incomeTax": 8281000000,
+			"netIncome": 35766000000
+		},
+		"derived": [
+			"revenue",
+			"costOfRevenue",
+			"grossProfit",
+			"researchAndDevelopment",
+			"sellingAndMarketing",
+			"generalAndAdministrative",
+			"operatingExpenses",
+			"operatingIncome",
+			"nonOperating",
+			"pretaxIncome",
+			"incomeTax",
+			"netIncome"
+		],
+		"fiscalYear": 2026,
+		"fiscalQuarter": 4,
+		"form": "10-K",
+		"filed": "2026-07-29",
+		"accession": "0001193125-26-323660",
+		"prev": {
+			"start": "2025-04-01",
+			"period": "2025-06-30",
+			"lines": {
+				"revenue": 76441000000,
+				"costOfRevenue": 24014000000,
+				"grossProfit": 52427000000,
+				"researchAndDevelopment": 8829000000,
+				"sellingAndMarketing": 7285000000,
+				"generalAndAdministrative": 1990000000,
+				"operatingExpenses": 18104000000,
+				"operatingIncome": 34323000000,
+				"nonOperating": -1707000000,
+				"pretaxIncome": 32616000000,
+				"incomeTax": 5383000000,
+				"netIncome": 27233000000
+			},
+			"derived": [
+				"revenue",
+				"costOfRevenue",
+				"grossProfit",
+				"researchAndDevelopment",
+				"sellingAndMarketing",
+				"generalAndAdministrative",
+				"operatingExpenses",
+				"operatingIncome",
+				"nonOperating",
+				"pretaxIncome",
+				"incomeTax",
+				"netIncome"
+			]
+		}
+	},
+	"facts": [
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 64696000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 63946000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 64773000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 267143000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 217778000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 180349000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 139996000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:ProductivityAndBusinessProcessesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 120810000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:ProductivityAndBusinessProcessesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 106820000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:ProductivityAndBusinessProcessesMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 83879000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:ProductivityAndBusinessProcessesMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 69773000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:ProductivityAndBusinessProcessesMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 59661000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:ProductivityAndBusinessProcessesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 137791000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:IntelligentCloudMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 106265000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:IntelligentCloudMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 87464000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:IntelligentCloudMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 56972000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:IntelligentCloudMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 44589000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:IntelligentCloudMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 37813000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:IntelligentCloudMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 54052000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:MorePersonalComputingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 54649000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:MorePersonalComputingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 50838000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:MorePersonalComputingMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 14386000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:MorePersonalComputingMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 14166000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:MorePersonalComputingMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 11959000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:MorePersonalComputingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 129425000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:ServerProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 98435000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:ServerProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 79828000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:ServerProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 101997000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:MicrosoftThreeSixFiveCommercialProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 87767000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:MicrosoftThreeSixFiveCommercialProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 76969000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:MicrosoftThreeSixFiveCommercialProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 21790000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:XBOXMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 23455000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:XBOXMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 21503000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:XBOXMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 19817000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:LinkedInCorporationMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 17812000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:LinkedInCorporationMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 16372000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:LinkedInCorporationMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 17084000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:WindowsAndDevicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 17314000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:WindowsAndDevicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 17026000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:WindowsAndDevicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 15176000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:SearchAdvertisingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 13878000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:SearchAdvertisingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 12306000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:SearchAdvertisingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 9175000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:MicrosoftThreeSixFiveConsumerProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 7404000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:MicrosoftThreeSixFiveConsumerProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 6648000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:MicrosoftThreeSixFiveConsumerProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 9006000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:DynamicsProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 7827000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:DynamicsProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 6831000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:DynamicsProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 8260000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:EnterpriseAndPartnerServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 7760000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:EnterpriseAndPartnerServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 7594000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:EnterpriseAndPartnerServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-06-30",
+			"value": 109000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:OtherProductsAndServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-06-30",
+			"value": 72000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:OtherProductsAndServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2023-07-01",
+			"end": "2024-06-30",
+			"value": 45000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:OtherProductsAndServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 15089000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 15319000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 47462000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 46810000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 67797000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 54747000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 194370000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 158473000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 35013000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:ProductivityAndBusinessProcessesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 29944000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:ProductivityAndBusinessProcessesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 102149000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:ProductivityAndBusinessProcessesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 87698000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:ProductivityAndBusinessProcessesMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 20973000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:ProductivityAndBusinessProcessesMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 17379000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:ProductivityAndBusinessProcessesMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 61979000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:ProductivityAndBusinessProcessesMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 50780000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:ProductivityAndBusinessProcessesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 34681000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:IntelligentCloudMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 26751000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:IntelligentCloudMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 98485000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:IntelligentCloudMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 76387000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:IntelligentCloudMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 13753000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:IntelligentCloudMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 11095000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:IntelligentCloudMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 41017000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:IntelligentCloudMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 32449000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:IntelligentCloudMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 13192000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:MorePersonalComputingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 13371000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:MorePersonalComputingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 41198000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:MorePersonalComputingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 41198000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:MorePersonalComputingMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 3672000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:MorePersonalComputingMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 3526000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:MorePersonalComputingMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 11638000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:MorePersonalComputingMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 10976000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "msft:MorePersonalComputingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 32592000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:ServerProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 24761000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:ServerProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 92329000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:ServerProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 70557000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:ServerProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 25593000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:MicrosoftThreeSixFiveCommercialProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 21883000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:MicrosoftThreeSixFiveCommercialProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 74083000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:MicrosoftThreeSixFiveCommercialProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 63449000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:MicrosoftThreeSixFiveCommercialProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 5341000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:GamingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 5721000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:GamingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 16807000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:GamingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 17923000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:GamingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 4832000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:LinkedInCorporationMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 4311000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:LinkedInCorporationMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 14628000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:LinkedInCorporationMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 13190000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:LinkedInCorporationMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 4041000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:WindowsAndDevicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 4144000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:WindowsAndDevicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 13071000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:WindowsAndDevicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 12985000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:WindowsAndDevicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 3808000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:SearchAdvertisingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 3504000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:SearchAdvertisingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 11317000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:SearchAdvertisingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 10287000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:SearchAdvertisingMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 2297000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:MicrosoftThreeSixFiveConsumerProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 1821000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:MicrosoftThreeSixFiveConsumerProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 6806000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:MicrosoftThreeSixFiveConsumerProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 5369000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:MicrosoftThreeSixFiveConsumerProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 2292000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:DynamicsProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 1929000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:DynamicsProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 6632000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:DynamicsProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 5691000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:DynamicsProductsAndCloudServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 2087000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:EnterpriseAndPartnerServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 1946000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:EnterpriseAndPartnerServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 6147000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:EnterpriseAndPartnerServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 5766000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:EnterpriseAndPartnerServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-03-31",
+			"value": 3000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:OtherProductsAndServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-03-31",
+			"value": 46000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:OtherProductsAndServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2026-03-31",
+			"value": 12000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:OtherProductsAndServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-07-01",
+			"end": "2025-03-31",
+			"value": 66000000,
+			"dims": {
+				"ProductOrServiceAxis": "msft:OtherProductsAndServicesMember"
+			}
+		}
+	]
+}

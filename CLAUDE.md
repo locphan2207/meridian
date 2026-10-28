@@ -85,9 +85,13 @@ routes/api/earnings/     the reported quarters behind the drawer's Earnings tab
       lib/domain/{earnings,reportDay}.ts       the windows and verdicts; which days to read
 
 routes/api/income/       the filed income statement behind the Earnings tab's Flow view
-  lib/server/income.ts                         ticker -> filer -> facts, reduced and cached
-    lib/server/sources/sec.ts                  SEC ticker map and companyfacts, one shared gate
-      lib/domain/{incomeStatement,incomeFlow}.ts   which quarter and lines; the graph and layout
+  lib/server/income.ts                         ticker -> filer -> facts, reduced and cached;
+                                               the segments settled beside it, not chained
+    lib/server/sources/sec.ts                  SEC ticker map, companyfacts, and one filing's
+                                               index, XBRL instance and labels; one shared gate
+      lib/server/xbrl.ts                       the instance and label linkbase, read without a DOM
+      lib/domain/{incomeStatement,incomeSegments,incomeFlow}.ts
+                                               which quarter and lines; which segments; the graph
 
 routes/api/{auth,me}/    the account half — no cache, no public upstream
   lib/server/accounts/index.ts                 the operations
@@ -570,7 +574,17 @@ and the map tile's hover hairline are kept under it; everything else goes.
   tags a charge as part of a line. Its shape follows whatever lines the filer
   tags, and where they do not add up it draws nothing and says which lines
   disagree, rather than a balancing remainder nobody filed
-  (`domain/incomeFlow.ts`).
+  (`domain/incomeFlow.ts`). **Revenue by segment** is a column before Revenue,
+  read from the filing's own XBRL instance because `companyfacts` carries no
+  breakdowns: the reported segments when they sum to revenue within half a
+  percent, products nested only where the filing nests them, and — the owner's
+  call for Apple-shaped filers — the product split instead when the segments
+  are only regions. Otherwise there is no column and the panel says why
+  (segments that do not sum, one segment, none); never an "Other" to balance
+  it. Segment operating income is a callout on Operating profit, not a ribbon.
+  The segment read is settled apart from the statement: its failure draws the
+  flow from revenue, says so, and is held five minutes
+  (`domain/incomeSegments.ts`). Banks are not read for segments.
 - **The earnings reaction windows are cumulative from one anchor**, the last
   close before the print could be traded — so `+1d` contains the gap and `+1w`
   contains everything, and a row reads as one story rather than five unrelated
@@ -629,6 +643,7 @@ fetch/cache pattern the stores share.
 | Wire contract, every shape and why | `src/lib/data/api.ts` |
 | Earnings: the five windows, the anchor, the one inference | `src/lib/domain/earnings.ts` |
 | The Flow view: which quarter, which lines, which shape | `src/lib/domain/incomeStatement.ts`, `incomeFlow.ts` |
+| The Flow view's segments: which breakdown, and why none | `src/lib/domain/incomeSegments.ts` |
 | Macro: which upstream is authoritative, and the release tiering | `src/lib/domain/macro.ts` |
 | Ownership: discretionary vs scheduled, and 13F staleness | `src/lib/domain/ownership.ts` |
 | Accounts: sessions, drivers, what a failure may say | `src/lib/server/accounts/index.ts` |

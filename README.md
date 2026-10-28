@@ -18,7 +18,7 @@ comes from a public source that charges nothing and asks for no account:
 | **New York Fed** | The target range, the effective funds rate and SOFR |
 | **US Treasury** | The daily par yield curve |
 | **Stocktwits** | Retail positioning and message volume |
-| **SEC EDGAR** | The Earnings tab's Flow view: the latest filed quarter's income statement and the same quarter a year earlier, from each filer's XBRL `companyfacts`. Keyless; the SEC asks for a User-Agent with a contact, set as `SEC_USER_AGENT` |
+| **SEC EDGAR** | The Earnings tab's Flow view: the latest filed quarter's income statement and the same quarter a year earlier, from each filer's XBRL `companyfacts`, and its revenue by segment from the filing's own XBRL instance and label linkbase. Keyless; the SEC asks for a User-Agent with a contact, set as `SEC_USER_AGENT` |
 | **TradingView** | Nothing by default — Meridian draws the price chart itself, in plain SVG, from Nasdaq's bars. `PUBLIC_TRADINGVIEW_CHART=on` swaps in their embedded widget, which fetches its own history |
 
 Prices refresh every 20 seconds — a slower feed, not a fake one. There is no
@@ -236,6 +236,16 @@ mark that can never be set still makes a claim by existing.
   nothing and says which lines disagree, rather than a balancing remainder. A
   fund files no 10-Q and a foreign issuer an annual 20-F; both are stated
   absences.
+- **The Flow view's segment column is drawn only when the filing's segments
+  sum to revenue.** Segments are read from the filing's XBRL instance and drawn
+  when they come within half a percent of revenue. A filer whose segments
+  include intersegment sales (DIS, UNH, CAT, KO) overshoots, and gets no column
+  and a sentence saying why, rather than an "Other" nobody filed. Products are
+  nested in a segment only where the filing nests them. A filer whose segments
+  are regions (AAPL) is drawn by product instead, with the regions' operating
+  income still in the callout. Single-segment filers (NFLX) and filers that
+  file none (V) start at revenue. Banks are drawn without the column. An
+  instance over 20 MB is not read, and the panel says that too.
 - **The reaction windows are aligned to the company's usual reporting slot.**
   Whether a print landed before the open or after the close decides which
   session the reaction starts on, and no free upstream publishes that for a

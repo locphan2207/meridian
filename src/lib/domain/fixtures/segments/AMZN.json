@@ -1,0 +1,586 @@
+{
+	"symbol": "AMZN",
+	"filer": "AMAZON COM INC",
+	"filings": [
+		"0001018724-26-000026"
+	],
+	"statement": {
+		"start": "2026-04-01",
+		"period": "2026-06-30",
+		"lines": {
+			"revenue": 200606000000,
+			"costOfRevenue": 95778000000,
+			"sellingAndMarketing": 11698000000,
+			"generalAndAdministrative": 2788000000,
+			"operatingIncome": 27461000000,
+			"nonOperating": 53396000000,
+			"pretaxIncome": 80857000000,
+			"incomeTax": 18199000000,
+			"netIncome": 62647000000
+		},
+		"derived": [],
+		"fiscalYear": 2026,
+		"fiscalQuarter": 2,
+		"form": "10-Q",
+		"filed": "2026-07-31",
+		"accession": "0001018724-26-000026",
+		"prev": {
+			"start": "2025-04-01",
+			"period": "2025-06-30",
+			"lines": {
+				"revenue": 167702000000,
+				"costOfRevenue": 80809000000,
+				"sellingAndMarketing": 11416000000,
+				"generalAndAdministrative": 2965000000,
+				"operatingIncome": 19171000000,
+				"nonOperating": 1686000000,
+				"pretaxIncome": 20857000000,
+				"incomeTax": 2678000000,
+				"netIncome": 18164000000
+			},
+			"derived": []
+		}
+	},
+	"facts": [
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 68246000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 77602000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 132216000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 148906000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 99456000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 123004000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 191153000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 233219000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 100068000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:NorthAmericaSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 116177000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:NorthAmericaSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 192955000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:NorthAmericaSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 220320000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:NorthAmericaSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 7517000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:NorthAmericaSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 9123000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:NorthAmericaSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 13358000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:NorthAmericaSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 17390000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:NorthAmericaSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 36761000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:InternationalSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 42197000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:InternationalSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 70274000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:InternationalSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 81986000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:InternationalSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 1494000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:InternationalSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 1717000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:InternationalSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 2511000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:InternationalSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 3141000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:InternationalSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 30873000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:AmazonWebServicesSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 42232000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:AmazonWebServicesSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 60140000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:AmazonWebServicesSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 79819000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:AmazonWebServicesSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 10160000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:AmazonWebServicesSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 16621000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:AmazonWebServicesSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 21707000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:AmazonWebServicesSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 30782000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "amzn:AmazonWebServicesSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 61485000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:OnlineStoresMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 70432000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:OnlineStoresMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 118892000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:OnlineStoresMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 134686000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:OnlineStoresMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 5595000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:PhysicalStoresMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 5794000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:PhysicalStoresMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 11128000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:PhysicalStoresMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 11579000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:PhysicalStoresMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 40348000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:ThirdPartySellerServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 46780000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:ThirdPartySellerServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 76860000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:ThirdPartySellerServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 88358000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:ThirdPartySellerServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 15694000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:AdvertisingServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 19809000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:AdvertisingServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 29615000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:AdvertisingServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 37052000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:AdvertisingServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 12208000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:SubscriptionServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 13730000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:SubscriptionServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 23923000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:SubscriptionServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 27157000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:SubscriptionServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 30873000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:AmazonWebServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 42232000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:AmazonWebServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 60140000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:AmazonWebServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 79819000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:AmazonWebServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 1499000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:OtherServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 1829000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:OtherServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 2811000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:OtherServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 3474000000,
+			"dims": {
+				"ProductOrServiceAxis": "amzn:OtherServicesMember"
+			}
+		}
+	]
+}

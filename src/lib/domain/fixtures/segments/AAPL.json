@@ -1,0 +1,670 @@
+{
+	"symbol": "AAPL",
+	"filer": "Apple Inc.",
+	"filings": [
+		"0000320193-26-000020"
+	],
+	"statement": {
+		"start": "2026-03-29",
+		"period": "2026-06-27",
+		"lines": {
+			"revenue": 109417000000,
+			"costOfRevenue": 54647000000,
+			"grossProfit": 54770000000,
+			"researchAndDevelopment": 11729000000,
+			"sellingAndMarketing": 5034000000,
+			"generalAndAdministrative": 2312000000,
+			"sellingGeneralAndAdministrative": 7346000000,
+			"operatingExpenses": 19075000000,
+			"operatingIncome": 35695000000,
+			"nonOperating": 572000000,
+			"pretaxIncome": 36267000000,
+			"incomeTax": 6478000000,
+			"netIncome": 29789000000
+		},
+		"derived": [],
+		"fiscalYear": 2026,
+		"fiscalQuarter": 3,
+		"form": "10-Q",
+		"filed": "2026-07-31",
+		"accession": "0000320193-26-000020",
+		"prev": {
+			"start": "2025-03-30",
+			"period": "2025-06-28",
+			"lines": {
+				"revenue": 94036000000,
+				"costOfRevenue": 50318000000,
+				"grossProfit": 43718000000,
+				"researchAndDevelopment": 8866000000,
+				"sellingAndMarketing": 4769000000,
+				"generalAndAdministrative": 1881000000,
+				"sellingGeneralAndAdministrative": 6650000000,
+				"operatingExpenses": 15516000000,
+				"operatingIncome": 28202000000,
+				"nonOperating": -171000000,
+				"pretaxIncome": 28031000000,
+				"incomeTax": 4597000000,
+				"netIncome": 23434000000
+			},
+			"derived": []
+		}
+	},
+	"facts": [
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 78678000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 66613000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 272629000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 233287000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 30739000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 27423000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 91728000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 80408000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 54252000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:IPhoneMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 44582000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:IPhoneMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 196515000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:IPhoneMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 160561000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:IPhoneMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 10352000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:MacMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 8046000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:MacMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 27137000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:MacMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 24982000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:MacMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 6191000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:IPadMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 6581000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:IPadMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 21700000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:IPadMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 21071000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:IPadMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 7883000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:WearablesHomeandAccessoriesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 7404000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:WearablesHomeandAccessoriesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 27277000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:WearablesHomeandAccessoriesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 26673000000,
+			"dims": {
+				"ProductOrServiceAxis": "aapl:WearablesHomeandAccessoriesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 45781000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:AmericasSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 29395000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:EuropeSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 18816000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:GreaterChinaSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 6554000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:JapanSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 8871000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:RestOfAsiaPacificSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 21701000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:AmericasSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 13443000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:EuropeSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 7406000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:GreaterChinaSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 3004000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:JapanSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-03-29",
+			"end": "2026-06-27",
+			"value": 4182000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:RestOfAsiaPacificSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 41198000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:AmericasSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 24014000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:EuropeSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 15369000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:GreaterChinaSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 5782000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:JapanSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 7673000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:RestOfAsiaPacificSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 16511000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:AmericasSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 10501000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:EuropeSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 5822000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:GreaterChinaSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 2872000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:JapanSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-03-30",
+			"end": "2025-06-28",
+			"value": 3243000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:RestOfAsiaPacificSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 149403000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:AmericasSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 95596000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:EuropeSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 64839000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:GreaterChinaSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 24368000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:JapanSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 30151000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:RestOfAsiaPacificSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 65027000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:AmericasSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 44285000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:EuropeSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 28387000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:GreaterChinaSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 11456000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:JapanSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-09-28",
+			"end": "2026-06-27",
+			"value": 13995000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:RestOfAsiaPacificSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 134161000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:AmericasSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 82329000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:EuropeSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 49884000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:GreaterChinaSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 22067000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:JapanSegmentMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 25254000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:RestOfAsiaPacificSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 54794000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:AmericasSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 35424000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:EuropeSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 20608000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:GreaterChinaSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 10620000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:JapanSegmentMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2024-09-29",
+			"end": "2025-06-28",
+			"value": 10813000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "aapl:RestOfAsiaPacificSegmentMember"
+			}
+		}
+	]
+}

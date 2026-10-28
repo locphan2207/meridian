@@ -1,0 +1,476 @@
+{
+	"symbol": "GOOGL",
+	"filer": "Alphabet Inc.",
+	"filings": [
+		"0001652044-26-000071"
+	],
+	"statement": {
+		"start": "2026-04-01",
+		"period": "2026-06-30",
+		"lines": {
+			"revenue": 119796000000,
+			"costOfRevenue": 45943000000,
+			"researchAndDevelopment": 18219000000,
+			"sellingAndMarketing": 8403000000,
+			"generalAndAdministrative": 6461000000,
+			"operatingIncome": 40770000000,
+			"nonOperating": 97983000000,
+			"pretaxIncome": 138753000000,
+			"incomeTax": 26560000000,
+			"netIncome": 112193000000
+		},
+		"derived": [],
+		"fiscalYear": 2026,
+		"fiscalQuarter": 2,
+		"form": "10-Q",
+		"filed": "2026-07-23",
+		"accession": "0001652044-26-000071",
+		"prev": {
+			"start": "2025-04-01",
+			"period": "2025-06-30",
+			"lines": {
+				"revenue": 96428000000,
+				"costOfRevenue": 39039000000,
+				"researchAndDevelopment": 13808000000,
+				"sellingAndMarketing": 7101000000,
+				"generalAndAdministrative": 5209000000,
+				"operatingIncome": 31271000000,
+				"nonOperating": 2662000000,
+				"pretaxIncome": 33933000000,
+				"incomeTax": 5737000000,
+				"netIncome": 28196000000
+			},
+			"derived": []
+		}
+	},
+	"facts": [
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 54190000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:GoogleSearchOtherMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 63271000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:GoogleSearchOtherMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 104892000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:GoogleSearchOtherMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 123670000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:GoogleSearchOtherMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 9796000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:YouTubeAdvertisingRevenueMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 11055000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:YouTubeAdvertisingRevenueMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 18723000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:YouTubeAdvertisingRevenueMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 20938000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:YouTubeAdvertisingRevenueMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 7354000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:GoogleNetworkMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 7303000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:GoogleNetworkMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 14610000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:GoogleNetworkMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 14274000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:GoogleNetworkMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 71340000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:GoogleAdvertisingRevenueMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 81629000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:GoogleAdvertisingRevenueMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 138225000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:GoogleAdvertisingRevenueMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 158882000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:GoogleAdvertisingRevenueMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 11203000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:SubscriptionsPlatformsAndDevicesRevenueMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 12911000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:SubscriptionsPlatformsAndDevicesRevenueMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 21582000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:SubscriptionsPlatformsAndDevicesRevenueMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 25295000000,
+			"dims": {
+				"ProductOrServiceAxis": "goog:SubscriptionsPlatformsAndDevicesRevenueMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 82543000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 94540000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 159807000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 184177000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 13624000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "goog:GoogleCloudMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 24768000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "goog:GoogleCloudMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 25884000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "goog:GoogleCloudMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 44796000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "goog:GoogleCloudMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 373000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "us-gaap:AllOtherSegmentsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 382000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "us-gaap:AllOtherSegmentsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 823000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "us-gaap:AllOtherSegmentsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 793000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "us-gaap:AllOtherSegmentsMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 33063000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 39544000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 65745000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 80133000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleServicesMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 2826000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleCloudMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 8814000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleCloudMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 5003000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleCloudMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 15412000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "goog:GoogleCloudMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": -1246000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "us-gaap:AllOtherSegmentsMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": -1799000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "us-gaap:AllOtherSegmentsMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": -2472000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "us-gaap:AllOtherSegmentsMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": -3899000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "us-gaap:AllOtherSegmentsMember"
+			}
+		}
+	]
+}

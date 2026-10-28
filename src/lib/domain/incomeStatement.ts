@@ -45,7 +45,8 @@ import type {
 	ApiIncomeAbsence,
 	ApiIncomeLine,
 	ApiIncomeLines,
-	ApiIncomeQuarter
+	ApiIncomeQuarter,
+	ApiIncomeStatement
 } from '$lib/data/api';
 
 /** One entry under `facts['us-gaap'][concept].units.USD`. */
@@ -313,4 +314,27 @@ export function incomeStatementOf(
 			...(prev ? { prev: prev.quarter } : {})
 		}
 	};
+}
+
+/**
+ * The filings a statement's figures were read from, latest first: the
+ * statement's own, and — for a fiscal Q4, which is the year less nine months —
+ * the third quarter's 10-Q that filed those nine months.
+ *
+ * What the segment read needs: a 10-K reports its segments for the year, so
+ * its fourth quarter's segments are that filing's year less the 10-Q's nine
+ * months, exactly as its lines are. Found off the anchor line, as the
+ * statement was.
+ */
+export function filingsOf(doc: CompanyFacts, statement: ApiIncomeStatement): string[] {
+	if (!statement.derived.length) return [statement.accession];
+	const nineEnd = plusDays(statement.start, -1);
+	for (const line of ANCHORS)
+		for (const concept of CONCEPTS[line]) {
+			const nine = latestFiled(
+				factsFor(doc, concept).filter((f) => isNineMonths(f) && Math.abs(days(f.end, nineEnd)) <= 3)
+			);
+			if (nine && nine.accn !== statement.accession) return [statement.accession, nine.accn];
+		}
+	return [statement.accession];
 }
