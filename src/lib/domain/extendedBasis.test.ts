@@ -71,4 +71,23 @@ describe('extendedMove', () => {
 	it('a close dated today in the small hours of the post session is absent', () => {
 		expect(extendedMove('post', 11.9, { date: '2026-10-28', px: 11.8 }, OVERNIGHT)).toEqual({});
 	});
+
+	it('Saturday evening: Friday\'s close gives the after-hours move', () => {
+		const sat = at('2026-10-31T22:00:00Z'); // Sat 18:00 ET
+		expect(extendedMove('post', 11.9, { date: '2026-10-30', px: 11.8 }, sat)).toEqual({ change: 0.1, pct: 0.85 });
+	});
+
+	it('Sunday night: Friday\'s close gives the after-hours move', () => {
+		const sun = at('2026-11-02T02:00:00Z'); // Sun 21:00 ET
+		expect(extendedMove('post', 11.9, { date: '2026-10-30', px: 11.8 }, sun)).toEqual({ change: 0.1, pct: 0.85 });
+	});
+
+	it('weekday evening with yesterday\'s close is absent (the 16:00 straddle)', () => {
+		expect(extendedMove('post', 11.9, { date: '2026-10-27', px: 11.8 }, at('2026-10-28T22:00:00Z'))).toEqual({});
+	});
+
+	it('Saturday evening with a close dated Saturday is absent', () => {
+		const sat = at('2026-10-31T22:00:00Z');
+		expect(extendedMove('post', 11.9, { date: '2026-10-31', px: 11.8 }, sat)).toEqual({});
+	});
 });
