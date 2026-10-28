@@ -132,8 +132,9 @@ AAPL was up read as a claim about the tape, and the stance is nothing of the
 kind — it is the net of the checks. So the sentence speaks the meter's
 vocabulary ("AAPL's signals tilt bearish — MACD and retail sentiment are
 bearish, trend is bullish"), and the meter beside it is drawn to be read against
-it: every bar is named, every check the sentence names is a named bar, and the
-tally counts what the bars show. The meter is also the way in — it opens the
+it: every bar is named (on hover — there is no row of names under the bars, the
+owner's choice of October 2026), every check the sentence names is a bar a
+reader can find, and the tally counts what the bars show. The meter is also the way in — it opens the
 Signals tab, where each check says what it found — because a verdict a newcomer
 cannot trace back to its evidence is an assertion, not a read. It carries no
 percentage: a conviction score that could not say which way, over a basis the
@@ -424,16 +425,17 @@ the reader already knows they did.
 
 The one other thing in this class is a pointer's own position, which is not a
 click and is not acknowledged as one: **the conviction meter under a mouse**
-rises as a wave that follows the pointer. Anywhere within 26px above or below
-the bars, the bar in the pointer's column is the crest — up to three times its
+rises as a wave that follows the pointer. Anywhere in the zone — 30px above the
+bars down to the foot of the button — the bar in the pointer's column is the crest — up to three times its
 height — with its neighbours at half the crest's extra height and the next pair
 out at a quarter, the arrival swell's three-bar crest with a shoulder each side.
-How high the wave stands follows how near the pointer is: all of it level with
-the bars, none at the zone's edge. Every bar eases on `--dur-hover`, so the
+How high the wave stands follows how near the pointer is: all of it from 16px
+above the bars and anywhere over the button (bars, tally and link), fading to
+none at the zone's edge, so the pointer need not be on a 6px bar. Every bar eases on `--dur-hover`, so the
 crest is pulled along behind a pointer drawn across the meter. The crest carries
 its short name above it (the label `checkNames.ts` gives the meter) once the
 wave is at half height. It answers a question the reader is visibly asking —
-which bar is this? — where eleven names do not fit under the bars, without the
+which bar is this? — now the only place a bar's short name is drawn, without the
 wait of a native title, and without asking for a 6px target. It moves nothing:
 `scale` from each bar's floor, painted over the band's own padding, the label
 out of flow, and the zone it listens in is band padding beside the sentence,

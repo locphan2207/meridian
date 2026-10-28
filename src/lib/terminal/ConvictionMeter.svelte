@@ -25,7 +25,11 @@
 	 * bar is named, from the same table the sentence names checks from
 	 * (`domain/checkNames.ts`), the tally is in the meter's vocabulary, and the
 	 * whole block is the way into the Signals tab, where each check says what it
-	 * found.
+	 * found. The names are learned by hovering, not read off a row: the bars
+	 * carry a `title`, and the crest of the hover wave names itself (`.tip`).
+	 * A row of names under the bars was dropped at the owner's request in
+	 * October 2026 — it fitted at only a few widths and the band was widened
+	 * to make room for it.
 	 */
 
 	/*
@@ -55,7 +59,7 @@
 	 * states, so a reader looking only at the meter still sees how much it
 	 * stands on. Shown only when something is missing; on a fully answered name
 	 * it is noise. It sat beside a "Seven checks" eyebrow until the owner
-	 * dropped the eyebrow in October 2026: the named bars are their own
+	 * dropped the eyebrow in October 2026: the bars are their own
 	 * heading, and the count was a phrase the product kept repeating.
 	 */
 	const basis = $derived(
@@ -84,7 +88,10 @@
 	/*
 	 * The hover wave: the pointer anywhere in the zone around the meter raises
 	 * the bar whose column it is in, and that bar's neighbours by a falloff, to
-	 * a height that follows how near the pointer is vertically. The arithmetic
+	 * a height that follows how near the pointer is vertically: all of it
+	 * within `PLATEAU` px above the bars and anywhere over the button (the
+	 * bars, the tally and the link under them), fading to none at the zone's
+	 * edge. The arithmetic
 	 * is `domain/meterWave.ts`; this is the plumbing, and it is kept cheap.
 	 *
 	 * An event handler, not an effect: nothing here is state. The pointer is
@@ -100,10 +107,15 @@
 	 * only under `(hover: hover) and (pointer: fine)` in any case.
 	 */
 	let zone: HTMLElement;
+	let button: HTMLElement;
 	let meter: HTMLElement;
 	let frame = 0;
 	let x = 0;
 	let y = 0;
+	/* How far above the bars the wave still stands at full height. The button
+	   is the rest of the plateau: the pointer on the meter, its tally or its
+	   link is plainly on it. */
+	const PLATEAU = 16;
 	let box: { first: number; last: number; core: Span; zone: Span } | undefined;
 	const lifts: number[] = [];
 
@@ -111,12 +123,13 @@
 		const cells = meter.children;
 		const first = cells[0].getBoundingClientRect();
 		const last = cells[cells.length - 1].getBoundingClientRect();
-		const core = meter.getBoundingClientRect();
+		const bars = meter.getBoundingClientRect();
+		const foot = button.getBoundingClientRect();
 		const outer = zone.getBoundingClientRect();
 		return {
 			first: first.left + first.width / 2,
 			last: last.left + last.width / 2,
-			core: { top: core.top, bottom: core.bottom },
+			core: { top: bars.top, bottom: foot.bottom },
 			zone: { top: outer.top, bottom: outer.bottom }
 		};
 	}
@@ -126,7 +139,7 @@
 		box ??= measure();
 		const slots = meter.children as HTMLCollectionOf<HTMLElement>;
 		const crest = crestAt(x, box.first, box.last, slots.length);
-		const near = nearness(y, box.core, box.zone);
+		const near = nearness(y, box.core, box.zone, PLATEAU);
 		write(slots, crest, near);
 	}
 
@@ -177,13 +190,13 @@
 <svelte:window onresize={forget} onscrollcapture={forget} />
 
 <!--
-	Width is owned by CSS so the breakpoints and the band can change it: 400
-	from 1280, 340 from 768, full width below, and wide enough for the labels
-	wherever the band has room for them beside the sentence (see the styles).
+	Width is owned by CSS so the breakpoints can change it: 400 from 1280, 340
+	from 768, full width below (see the styles).
 
 	The zone around the button is where the hover wave listens (see `.zone`):
 	the button plus the band's empty padding above it, so the pointer need not
-	be on a 6px bar for the meter to answer. Outside the button, so the zone
+	be on a 6px bar for the meter to answer: the wave stands at full height
+	from `PLATEAU` px above the bars down over the whole button. Outside the button, so the zone
 	hovers and does not click — a press above the meter opens nothing. The
 	button inside it is left unindented, so the zone did not rewrite every
 	line of the meter.
@@ -195,7 +208,7 @@
 	onpointermove={track}
 	onpointerleave={settle}
 >
-<button type="button" class="conviction" aria-label={summary} onclick={open}>
+<button type="button" class="conviction" bind:this={button} aria-label={summary} onclick={open}>
 	<!--
 		One slot per check, in check order. Keyed by index rather than verdict so
 		the cells animate in place when the symbol changes instead of being
@@ -203,7 +216,7 @@
 
 		While loading the bars move rather than showing a settled state — the
 		board is always the same eleven checks, and that is known before any of
-		them answer, which is also why the labels are drawn straight away. Each
+		them answer, which is also why the bars are drawn straight away. Each
 		bar rises and falls in height on its own periods, like rough water
 		(`Skeleton` `variant="chop"`, the tables in `tokens.css`), each bar
 		on its own as the blink is, all of it a transform from the bar's
@@ -222,16 +235,16 @@
 		`@keyframes swell` for why it is a wave, why its crest is three bars
 		wide, and what keeps it from replaying.
 
-		The label is the one part that comes and goes, and only with the
-		meter's width — see `.name` below. The slot's `title` carries the full
-		name either way, and the button's label reads every count.
+		There is no row of names under the bars (owner's choice, October 2026):
+		the slot's `title` carries the full name and the crest of the hover wave
+		its short one, and the button's label reads every count.
 
 		With a mouse near the meter the bars rise as a wave whose crest is
 		the bar in the pointer's column, its neighbours rising by half and a
 		quarter, the whole of it as high as the pointer is near (`.zone`,
 		`--lift`). The crest carries its short name above it (`.tip`), so a
-		reader who sees no row of names can still find "MACD" without
-		waiting on the native title. The name is decorative — `aria-hidden`,
+		reader can find "MACD" by hovering, without waiting on the native
+		title. The name is decorative — `aria-hidden`,
 		since the button's label already reads every count — and the wave is
 		drawn only once the read has settled, and on each bar only once that
 		cell's own swell has ended; see `.tip` below.
@@ -256,7 +269,6 @@
 					></span>
 					<span class="tip" aria-hidden="true">{nameOf(check).label}</span>
 				{/if}
-				<span class="name">{nameOf(check).label}</span>
 			</span>
 		{/each}
 	</span>
@@ -283,39 +295,35 @@
 
 <style>
 	/*
-	 * Where the hover wave listens: 26px either side of the bars.
+	 * Where the hover wave listens: 30px above the bars, and the button.
 	 *
-	 * That is the reach `nearness` fades the wave over — full height level
-	 * with the bars, nothing at the zone's edge — and the zone's own box is
-	 * what it measures, so the padding here is the reach. The button's -6px
-	 * margins put its box 6px outside this one's content on every side, so
-	 * the top is 26px of padding over the bars and the bottom 6px past the
-	 * tally, which already stands 20px under them. From 768 up the meter sits
-	 * beside the sentence, never under it, and the band leaves 31px or more
-	 * above the bars at every width it is drawn at (measured 800 to 2560,
-	 * October 2026), so the zone covers band padding and nothing else: not the
-	 * sentence, whose text stays selectable, and not the chart below. Padding
-	 * taken back by an equal negative margin, so the band lays the meter out
-	 * exactly where it did before the zone. A column, so the button keeps its
-	 * own width from the rules below.
+	 * `nearness` gives the wave its full height on a plateau — 16px above the
+	 * bars and everywhere over the button, tally and link included — and
+	 * fades it to nothing over the 14px more up to this box's top edge. The
+	 * zone's own box is what it measures, so the padding here is the reach.
+	 * The button's -6px margins put its box 6px outside this one's content on
+	 * every side, so the top is 30px of padding over the bars and the bottom
+	 * 6px past the tally, which already stands 20px under them. From 768 up
+	 * the meter sits beside the sentence, never under it, and the band leaves
+	 * 32px or more above the bars at every width it is drawn at (measured 768
+	 * to 2560 after the row of names was dropped, October 2026: 34.5 below
+	 * 1024, 32.2 from 1024, 40.9 from 1600), so the zone covers band padding
+	 * and nothing else: not the sentence, whose text stays selectable, and not
+	 * the chart below. Padding taken back by an equal negative margin, so the
+	 * band lays the meter out exactly where it did before the zone. A column,
+	 * so the button keeps its own width from the rules below.
 	 */
 	.zone {
 		flex: none;
 		display: flex;
 		flex-direction: column;
-		padding: 26px 0 6px;
-		margin: -26px 0 -6px;
+		padding: 30px 0 6px;
+		margin: -30px 0 -6px;
 	}
 
-	/*
-	 * A container, so the labels can be decided by the width the meter actually
-	 * has (`.name`). Its font size is the labels' own, and that is all it is
-	 * for: every text inside sets its own size, and the query's em is a label's.
-	 */
 	.conviction {
 		flex: none;
 		width: 400px;
-		container: meter / inline-size;
 		display: flex;
 		flex-direction: column;
 		gap: 7px;
@@ -338,7 +346,7 @@
 		cursor: pointer;
 	}
 
-	/* 768–1279: the sentence needs the room more than the labels need slack. */
+	/* 768–1279: the sentence needs the room. */
 	@media (max-width: 1279px) and (min-width: 768px) {
 		.conviction {
 			width: 340px;
@@ -349,45 +357,6 @@
 		.conviction {
 			width: auto;
 			font-size: var(--text-tag);
-		}
-	}
-
-	/*
-	 * Wide enough for the labels, where the band can spare it.
-	 *
-	 * Eleven labels need eleven slots of 4.3em — the widest, "200-day", is
-	 * 4.2em in this face — and ten 4px gaps: 47.3em of label type and 40px,
-	 * plus the 16px of padding. The band gives that only if what is left for
-	 * the sentence is still 38em of *its* type, the width at which the longest
-	 * sentence the read can produce — a five-letter symbol, two named checks
-	 * and a count a side, the basis clause — holds two lines (measured across
-	 * every verdict combination, October 2026). Hiding the labels costs a
-	 * reader a lookup; a third line of sentence pushes the chart down for
-	 * everyone.
-	 *
-	 * The query's em is the band's, which `TheRead.svelte` sets to the
-	 * sentence's size, so the threshold is 38em of sentence, 28px of gap and
-	 * 28px of padding, plus the meter's 47.3em of label and 40px — converted
-	 * at the ratio the two type steps hold in each range: a label is half the
-	 * 20px sentence up to 1599 and two fifths of `--text-read` from 1600.
-	 * Below 1024 no band is wide enough, and the rule does not apply there.
-	 * If those two steps ever change, the ratio here changes with them; the
-	 * labels themselves are still decided by `.name` below, so the cost of a
-	 * stale ratio is a meter that widened for nothing, never a collision.
-	 */
-	@media (min-width: 1024px) and (max-width: 1599px) {
-		@container band (min-width: calc(61.65em + 68px)) {
-			.conviction {
-				width: calc(var(--text-label) * 47.3 + 56px);
-			}
-		}
-	}
-
-	@media (min-width: 1600px) {
-		@container band (min-width: calc(56.92em + 68px)) {
-			.conviction {
-				width: calc(var(--text-label) * 47.3 + 56px);
-			}
 		}
 	}
 
@@ -408,48 +377,6 @@
 	.slot {
 		flex: 1;
 		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 5px;
-	}
-
-	/*
-	 * The labels, where eleven of them fit.
-	 *
-	 * Every slot is the same width, because every check counts the same and a
-	 * wider bar would read as a weightier one, so the labels fit only when a
-	 * slot is wider than the widest of them: 4.3em, and the meter 47.3em of
-	 * label type and its ten 4px gaps. Measured on the meter's own width
-	 * rather than on the viewport, because what decides it is the room the
-	 * band gave the meter, not the device. At the type step the meter already
-	 * uses — never smaller: the 11px floor below 768 is the reason it is that
-	 * step there.
-	 *
-	 * Where they do not fit the whole row goes, never some of it: a meter with
-	 * four names under eleven bars says nothing about the other seven. That is
-	 * every viewport below about 1513, and from 1600 to about 2195 (measured
-	 * October 2026) — 1440, 1024, 820 and every phone among them. The bars still carry their full names as hover text,
-	 * and the button's label reads every count.
-	 *
-	 * With seven checks a slot could take its label's width below 1024, and
-	 * the two wordiest checks took a few pixels from the others; eleven would
-	 * have pushed the row off the phone's edge, which is why the row now goes
-	 * rather than squeezes.
-	 */
-	.name {
-		display: none;
-		font-size: 1em;
-		color: var(--ink-label);
-		white-space: nowrap;
-		text-align: center;
-	}
-
-	/* 47em rather than 47.3, so a meter the band widened to exactly 47.3em is
-	   not lost to sub-pixel rounding; a slot of 47em / 11 is still 4.27em. */
-	@container meter (min-width: calc(47em + 40px)) {
-		.name {
-			display: block;
-		}
 	}
 
 	.cell {
@@ -561,10 +488,10 @@
 	 * short of the swell's 4× peak — with the bars either side at half the
 	 * crest's extra height and the next pair out at a quarter, the arrival
 	 * swell's three-bar crest with a shoulder each side. How much of that the
-	 * wave takes follows the pointer's height: all of it level with the bars,
-	 * none at the zone's edge 26px above or below, linearly between
-	 * (`domain/meterWave.ts`). The handler writes each slot's share as
-	 * `--lift`, and every bar eases to its new height on `--dur-hover`, so a
+	 * wave takes follows the pointer's height: all of it from 16px above the
+	 * bars down over the whole button, none at the zone's edge 30px above
+	 * (and 6px below the button), linearly between (`domain/meterWave.ts`).
+	 * The handler writes each slot's share as `--lift`, and every bar eases to its new height on `--dur-hover`, so a
 	 * pointer drawn across the meter pulls the wave along behind it and one
 	 * drawn up and down raises and lowers it. Same `scale` from the same
 	 * `left bottom` as the swell, so it is painted over the band's padding
@@ -597,7 +524,7 @@
 	 * is the band's own padding and the slack of centring the meter against
 	 * the sentence — the sentence is beside it, never over it — and the label
 	 * stops inside that at every width the band is drawn at (measured from
-	 * 800 to 2560, October 2026). Below 768 the meter is 7px under the
+	 * 768 to 2560, October 2026, after the row of names was dropped). Below 768 the meter is 7px under the
 	 * sentence and there is no room for a label, so a narrow desktop window
 	 * gets the wave alone, capped at the swell's 2×, and the title for the
 	 * name.
@@ -731,8 +658,7 @@
 	}
 
 	/*
-	 * Below 768 the meter is the bars, and their names where they fit — which
-	 * at eleven they do not on any phone — and nothing that restates them
+	 * Below 768 the meter is the bars and nothing that restates them
 	 * (Signal Read's compact card — see `TheRead.svelte`).
 	 *
 	 * - The tally goes, and the basis with it. Its job is to count "no data"
@@ -744,8 +670,8 @@
 	 *   eyebrow, which is otherwise empty. Positioned against `.read`, which
 	 *   is `position: relative` at this width for the purpose. Still inside the
 	 *   button, so tapping it opens the tab.
-	 * - The names, if a meter this wide ever had room for them, are at the
-	 *   11px floor (the container's size, set above).
+	 * - The tally and the link keep the 11px floor (the button's size, set
+	 *   above).
 	 */
 	@media (max-width: 767px) {
 		/* The meter is under the sentence here, so the zone reaches no higher
@@ -775,10 +701,6 @@
 
 		.counts {
 			display: none;
-		}
-
-		.slot {
-			gap: 4px;
 		}
 
 		.foot {
