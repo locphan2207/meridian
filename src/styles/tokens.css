@@ -275,6 +275,45 @@
 	--delay-blink-9: 360ms;
 	--delay-blink-10: 240ms;
 
+	/* The main meter's loading chop (`Skeleton` `variant="chop"`): the same
+	 * eleven bars, blinking and rising and falling in height as well, like
+	 * choppy water. The rail's mini meter keeps the blink above and reads
+	 * nothing here.
+	 *
+	 * Fixed, like the blink table, and built from it: each bar's first wave
+	 * runs on its blink period, and a second table here, non-harmonic against
+	 * it, carries the chop that rides on top. Amplitudes are exponents of the
+	 * meter's peak (`--chop-peak`, 4× from 768, 2× below, the same ceiling the
+	 * arrival swell keeps): a bar's layers multiply, and exponents that sum to
+	 * at most 1 cannot cross it.
+	 *
+	 * - Chop periods run 530ms to 1430ms, shuffled against position and against
+	 *   the blink periods, so no bar's two layers lock and no neighbours pair.
+	 * - Amplitudes run 0.35 to 1, scattered, so some bars are restless and some
+	 *   hardly lift — the uneven part of an uneven surface. */
+	--dur-chop-0: 610ms;
+	--dur-chop-1: 890ms;
+	--dur-chop-2: 1190ms;
+	--dur-chop-3: 670ms;
+	--dur-chop-4: 1430ms;
+	--dur-chop-5: 770ms;
+	--dur-chop-6: 1310ms;
+	--dur-chop-7: 950ms;
+	--dur-chop-8: 530ms;
+	--dur-chop-9: 1090ms;
+	--dur-chop-10: 830ms;
+	--amp-chop-0: 0.85;
+	--amp-chop-1: 0.45;
+	--amp-chop-2: 1;
+	--amp-chop-3: 0.6;
+	--amp-chop-4: 0.75;
+	--amp-chop-5: 0.35;
+	--amp-chop-6: 0.95;
+	--amp-chop-7: 0.55;
+	--amp-chop-8: 0.7;
+	--amp-chop-9: 0.4;
+	--amp-chop-10: 0.9;
+
 	/* The cadence a *set* of results lands in, one after another.
 	 *
 	 * The conviction meter carried this as `i * 50` inline, which was fine while
