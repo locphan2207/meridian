@@ -96,16 +96,16 @@
 		if (!statement || !latest?.period || !latest.reported) return undefined;
 		if (latest.reported <= statement.filed) return undefined;
 		if (latest.period === monthYear(statement.period)) return undefined;
-		return `The ${latest.period} quarter was reported ${monthDayYear(latest.reported)}; its 10-Q is not in the SEC’s figures yet, so this is the ${monthYear(statement.period)} quarter.`;
+		return `The ${latest.period} quarter was reported ${monthDayYear(latest.reported)}; its 10‑Q is not in the SEC’s figures yet, so this is the ${monthYear(statement.period)} quarter.`;
 	});
 
 	const ABSENT: Record<ApiIncomeAbsence, string> = {
 		'no-filer': 'The SEC lists no filer under this ticker, so there is no filed income statement to draw.',
 		'no-facts':
-			'This filer has no financial statements in the SEC’s XBRL data. A fund files holdings reports rather than a 10-Q, so there is no income statement to draw.',
+			'This filer has no financial statements in the SEC’s XBRL data. A fund files holdings reports rather than a 10‑Q, so there is no income statement to draw.',
 		'no-quarters':
-			'No US GAAP quarter on file. A foreign issuer files an annual 20-F, usually under IFRS, rather than a 10-Q, so there is no quarterly statement to draw.',
-		stale: 'This filer’s latest quarterly figures are over a year old — it no longer files 10-Qs — so there is no current quarter to draw.'
+			'No US GAAP quarter on file. A foreign issuer files an annual 20‑F, usually under IFRS, rather than a 10‑Q, so there is no quarterly statement to draw.',
+		stale: 'This filer’s latest quarterly figures are over a year old — it no longer files 10‑Qs — so there is no current quarter to draw.'
 	};
 
 	/** The list's third column: the margin or share, then the change. */
