@@ -7,12 +7,14 @@
 		 * Bar placeholders pulse instead of shimmering. A `scan` is one bar of a
 		 * meter: it blinks on its `step`'s own period and offset, so a row of
 		 * them flickers independently, never in step and never as a sweep.
-		 * `still` is the same bar at rest, for a meter that is waiting its turn
-		 * rather than being read.
+		 * `chop` is a scan that also rises and falls in height, for the band's
+		 * meter. `still` is the same bar at rest, for a meter that is waiting
+		 * its turn rather than being read.
 		 */
-		variant?: 'block' | 'bar' | 'scan' | 'still';
+		variant?: 'block' | 'bar' | 'scan' | 'still' | 'chop';
 		/** A scan bar's position in its meter, from 0 — which row of the blink
-		 *  table (`--dur-blink-*`, `--delay-blink-*`) it takes. */
+		 *  table (`--dur-blink-*`, `--delay-blink-*`) it takes, and for a `chop`
+		 *  bar the row of the chop table (`--dur-chop-*`, `--amp-chop-*`) too. */
 		step?: number;
 	}
 
@@ -23,15 +25,20 @@
 		variant = 'block',
 		step = 0
 	}: Props = $props();
+
+	const metered = $derived(variant === 'scan' || variant === 'chop');
 </script>
 
 <span
 	class="skeleton"
 	class:bar={variant === 'bar'}
-	class:meter={variant === 'scan' || variant === 'still'}
+	class:meter={metered || variant === 'still'}
 	class:scan={variant === 'scan'}
-	style:--blink-dur={variant === 'scan' ? `var(--dur-blink-${step % 11})` : undefined}
-	style:--blink-delay={variant === 'scan' ? `var(--delay-blink-${step % 11})` : undefined}
+	class:chop={variant === 'chop'}
+	style:--blink-dur={metered ? `var(--dur-blink-${step % 11})` : undefined}
+	style:--blink-delay={metered ? `var(--delay-blink-${step % 11})` : undefined}
+	style:--chop-dur={variant === 'chop' ? `var(--dur-chop-${step % 11})` : undefined}
+	style:--chop-amp={variant === 'chop' ? `var(--amp-chop-${step % 11})` : undefined}
 	style:width
 	style:height
 	style:border-radius={radius}
@@ -112,6 +119,60 @@
 		}
 	}
 
+	/*
+	 * The band's meter while its checks are being read: the blink above, with
+	 * each bar also rising and falling in height, like choppy water.
+	 *
+	 * Two waves per bar on two properties, `scale` and `transform`, which
+	 * multiply: the first on the bar's blink period (shortened, so it is not
+	 * locked to the blink), the second on the chop table's, which is
+	 * non-harmonic against it — so a bar's two swells never line up and its
+	 * height never repeats a simple rhythm. Every bar is on its own, as the
+	 * blink is: the checks are eleven independent reads, and a wave that
+	 * travelled the row would claim an order they are not read in. Each half
+	 * rises and falls on `--ease-wave` (alternate), the swell's sine.
+	 *
+	 * Transform only, from the bar's bottom edge: the 6px box never changes,
+	 * so the band does not change height and nothing moves when the read
+	 * lands. Heights are powers of `--chop-peak` (4×, 2× below 768 — the
+	 * arrival swell's ceiling, set by the meter): the first wave takes up to
+	 * 0.55 of the exponent, scaled by the bar's amplitude, and the second
+	 * 0.45, so the product never crosses the peak. Greys only — the blink's.
+	 *
+	 * Chosen by the owner in October 2026 from four recorded versions (a calm
+	 * swell, this chop, whitecaps, a rough surface); see `design/README.md`.
+	 * The rail's mini meter keeps the plain blink (`scan`).
+	 */
+	.chop {
+		transform-origin: center bottom;
+		--h1: pow(var(--chop-peak, 4), calc(0.55 * var(--chop-amp)));
+		--h2: pow(var(--chop-peak, 4), 0.45);
+		animation:
+			blink var(--blink-dur) linear var(--blink-delay) infinite,
+			chop-scale calc(var(--blink-dur) * 0.6) var(--ease-wave) var(--blink-delay) infinite
+				alternate,
+			chop-transform var(--chop-dur) var(--ease-wave) calc(var(--blink-delay) * 0.5) infinite
+				alternate;
+	}
+
+	@keyframes chop-scale {
+		from {
+			scale: 1 1;
+		}
+		to {
+			scale: 1 var(--h1);
+		}
+	}
+
+	@keyframes chop-transform {
+		from {
+			transform: scaleY(1);
+		}
+		to {
+			transform: scaleY(var(--h2));
+		}
+	}
+
 	@keyframes shimmer {
 		from {
 			transform: translateX(-100%);
@@ -134,7 +195,8 @@
 	/* Reduced motion drops shimmer and pulse; the tick flash is kept elsewhere. */
 	@media (prefers-reduced-motion: reduce) {
 		.skeleton::after,
-		.scan {
+		.scan,
+		.chop {
 			animation: none;
 		}
 	}

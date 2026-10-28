@@ -106,15 +106,15 @@
 		the cells animate in place when the symbol changes instead of being
 		destroyed and recreated.
 
-		While loading the bars blink rather than showing a settled state — the
+		While loading the bars move rather than showing a settled state — the
 		board is always the same eleven checks, and that is known before any of
 		them answer, which is also why the labels are drawn straight away. Each
-		bar blinks between two greys on its own period and from its own offset
-		(`Skeleton` `variant="scan"`, the table in `tokens.css`), so the row
-		flickers like indicator lights rather than sweeping: the checks are
-		eleven independent reads, not a sequence. Each blinking bar is the
-		settled cell's box, 6px at a 2px radius, so nothing moves when the read
-		lands. At the handoff the bars drop to an empty track and the wave
+		bar rises and falls in height on its own periods, like rough water
+		(`Skeleton` `variant="chop"`, the tables in `tokens.css`), each bar
+		on its own as the blink is, all of it a transform from the bar's
+		bottom edge, under the same peak the arrival swell keeps. The rail's
+		mini meter keeps the plain blink. Each moving bar is the settled cell's
+		box, 6px at a 2px radius, so nothing moves when the read lands. At the handoff the bars drop to an empty track and the wave
 		fills them left to right on its beat; the blink's greys sit below the
 		neutral fill, so that drop is the faintest change on the band and never
 		reads as a reading arriving then leaving.
@@ -142,7 +142,13 @@
 		{#each read.checks as check, i (i)}
 			<span class="slot" title={check.name}>
 				{#if pending}
-					<Skeleton width="100%" height="6px" radius="2px" variant="scan" step={i} />
+					<Skeleton
+						width="100%"
+						height="6px"
+						radius="2px"
+						variant="chop"
+						step={i}
+					/>
 				{:else}
 					<span
 						class="cell"
@@ -265,6 +271,15 @@
 	.meter {
 		display: flex;
 		gap: 4px;
+		/* The loading chop's ceiling, the arrival swell's own: 4×, and 2×
+		   below 768 where the sentence sits 7px above (see the swell). */
+		--chop-peak: 4;
+	}
+
+	@media (max-width: 767px) {
+		.meter {
+			--chop-peak: 2;
+		}
 	}
 
 	.slot {
