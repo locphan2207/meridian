@@ -29,6 +29,7 @@ import {
 	SEARCH_TO,
 	searchDays
 } from '$lib/domain/reportDay';
+import { extendedMove } from '$lib/domain/extendedBasis';
 import { isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
 import { cached } from '../cache';
 import { isoDate, money, positive, upstream, UpstreamError } from '../http';
@@ -780,6 +781,16 @@ export async function intraday(symbol: string): Promise<Bar[]> {
  * `"$313.25 +0.84 (+0.27%)"`, so it has to be parsed back apart. There is no
  * structured form of it anywhere in the response.
  *
+ * **Only the price is taken from that string.** Its change and percent are
+ * measured from the close *before* the session that just ended (RIVN read
+ * +3.41% beside "Market Close: $11.43" when the print was +0.17% from that
+ * day's own close). `change` and `pct` are recomputed from the last regular
+ * close on the quote page (`SessionClose`, the fact's authoritative reader) by
+ * `domain/extendedBasis`, and are absent when that close is missing or is not
+ * dated for this print's session. The quote read that supplies it is cached on
+ * its own; if it throws, the price still answers, without a move, and is held
+ * seconds rather than a minute.
+ *
  * Which session to ask for is decided from the Eastern clock rather than by
  * asking for both, because both is two requests to have one of them come back
  * empty by definition.
@@ -798,6 +809,7 @@ export interface Extended {
 }
 
 const EXTENDED_TTL_MS = 60_000;
+const EXTENDED_RETRY_MS = 5_000;
 
 interface ExtendedBody {
 	infoTable?: {
@@ -860,30 +872,49 @@ export async function extendedHours(symbol: string): Promise<Extended | null> {
 		return { symbol, session, at: Date.now() };
 	}
 
-	return cached(`nasdaq:extended:${symbol}:${session}`, { ttl: EXTENDED_TTL_MS }, async () => {
-		const d = await get<ExtendedBody>(
-			`/quote/${encodeURIComponent(symbol)}/extended-trading` +
-				`?assetclass=${klass}&markettype=${session}`,
-			'extended-trading'
-		);
+	// `retry` marks a print whose basis read *failed*, so it is held for seconds
+	// rather than a minute: a failure is not cached as an absence.
+	const held = await cached(
+		`nasdaq:extended:${symbol}:${session}`,
+		{ ttl: (h) => (h.retry ? EXTENDED_RETRY_MS : EXTENDED_TTL_MS) },
+		async () => {
+			const d = await get<ExtendedBody>(
+				`/quote/${encodeURIComponent(symbol)}/extended-trading` +
+					`?assetclass=${klass}&markettype=${session}`,
+				'extended-trading'
+			);
 
-		const row = d?.infoTable?.rows?.[0];
-		// No row is the normal state for a name that hasn't traded outside hours.
-		// It is an absence, not a failure, so it reports a session with no price.
-		if (!row?.consolidated) return { symbol, session, at: Date.now() };
+			const row = d?.infoTable?.rows?.[0];
+			// No row is the normal state for a name that hasn't traded outside hours.
+			// It is an absence, not a failure, so it reports a session with no price.
+			if (!row?.consolidated) return { print: { symbol, session, at: Date.now() } as Extended, retry: false };
 
-		const { px, change, pct } = parseConsolidated(row.consolidated);
+			// Only the price is taken from this string. Its change and percent run
+			// from the close *before* the one that just ended — see `domain/extendedBasis`.
+			const { px } = parseConsolidated(row.consolidated);
 
-		return {
-			symbol,
-			session,
-			px,
-			change,
-			pct,
-			volume: money(row.volume),
-			at: Date.now()
-		} satisfies Extended;
-	});
+			let close: SessionClose | undefined;
+			let retry = false;
+			try {
+				close = (await quote(symbol))?.lastClose;
+			} catch {
+				retry = true;
+			}
+
+			return {
+				print: {
+					symbol,
+					session,
+					px,
+					...extendedMove(session, px, close, new Date()),
+					volume: money(row.volume),
+					at: Date.now()
+				} satisfies Extended,
+				retry
+			};
+		}
+	);
+	return held.print;
 }
 
 /* ---- Search ------------------------------------------------------------- */
