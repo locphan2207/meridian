@@ -148,6 +148,10 @@
 		flex-direction: column;
 		min-width: 0;
 		min-height: 0;
+		/* Its own stacking context. The overlay and scrim come first in the DOM,
+		 * so a z-indexed child of the view (the drawer's stuck tab bar, the
+		 * meter's tip) would otherwise paint above both. */
+		isolation: isolate;
 	}
 
 	.view-inner {
