@@ -23,7 +23,7 @@ headers, and CNN answers `418` unless the `Referer` names one of its own pages �
 a web page can only send its own address there. The browser therefore cannot
 read a single upstream, and `src/routes/api/` exists solely to
 read them on its behalf — fetch, normalise, cache, compose. (The SEC, read
-for the Earnings tab's Flow view, adds one more reason: it asks every client
+for the Earnings tab's Flow section, adds one more reason: it asks every client
 for a User-Agent naming who is asking, a header a browser will not let a page
 set.) It is also the only
 place a cache can be shared across every open tab.
@@ -84,7 +84,7 @@ routes/api/earnings/     the reported quarters behind the drawer's Earnings tab
                                                past calendar) joined to the income statement
       lib/domain/{earnings,reportDay}.ts       the windows and verdicts; which days to read
 
-routes/api/income/       the filed income statement behind the Earnings tab's Flow view
+routes/api/income/       the filed income statement behind the Earnings tab's Flow section
   lib/server/income.ts                         ticker -> filer -> facts, reduced and cached;
                                                the segments settled beside it, not chained
     lib/server/sources/sec.ts                  SEC ticker map, companyfacts, and one filing's
@@ -153,7 +153,7 @@ So the schedule is read from `sources/fed.ts` and the figures from
 `sources/nasdaq.ts`, and neither is allowed to do the other's job. The same
 split holds wherever two sources overlap: prefer the one that *publishes* the
 fact over the one that reports it. Statement lines are the same case: the
-filing is the company publishing them, so the Flow view reads EDGAR
+filing is the company publishing them, so the Flow section reads EDGAR
 (`sources/sec.ts`) — Nasdaq's financials table disagrees with it on some names
 (JPM's revenue $54.8B against $57.3B filed) and carries no year-ago quarter —
 while the surprise table and the report dates stay Nasdaq's, because the
@@ -551,7 +551,12 @@ and the map tile's hover hairline are kept under it; everything else goes.
   and prices each at its parent's market cap (`domain/equity.ts`).
 - **The chain reads, it doesn't trade.** No ticket, no leg selection, no order
   path, and nothing in `domain/options.ts` prices a position.
-- **The Earnings tab opens on Bars, and the bars run oldest to newest.** The
+- **The Earnings tab is two sections, both open, and the history opens on
+  Bars, running oldest to newest.** The reaction history leads and the income
+  statement sits under it with a header of its own — not a third view behind
+  the Bars · Table toggle, where a reader had to find it — and each section
+  loads, fails and states its absence on its own, so a fund or a fresh IPO
+  with no prints still gets its statement. The
   tab's question is how the tape took the print, and that is a shape before it
   is a figure; the table is a click away and keeps the newest-first order a
   record is read in, along with the accounting columns the cards have no room
@@ -566,7 +571,7 @@ and the map tile's hover hairline are kept under it; everything else goes.
   reason: nothing keyless publishes either. The revenue *actual* is real, off the
   quarterly income statement, joined to the surprise table on the fiscal quarter.
 - **The Earnings tab's Flow view draws profit green and a loss red**, the owner's decision of October 2026 that green and red mean gain and loss rather than price alone (`design/README.md`, rule 5). Revenue and its segments keep the accent and costs stay ink; the pair is `--flow-profit` / `--flow-loss` in `tokens.css`.
-- **The Earnings tab's Flow view draws filed figures, not adjusted ones**, so
+- **The Earnings tab's Flow section draws filed figures, not adjusted ones**, so
   META's year-ago quarter keeps its 87% effective tax rate and the margin change
   is the GAAP one, not a press release's. It is **a quarter behind until the
   10-Q** — EDGAR has the statement when it is filed and indexed, which is the
@@ -644,8 +649,8 @@ fetch/cache pattern the stores share.
 | --- | --- |
 | Wire contract, every shape and why | `src/lib/data/api.ts` |
 | Earnings: the five windows, the anchor, the one inference | `src/lib/domain/earnings.ts` |
-| The Flow view: which quarter, which lines, which shape | `src/lib/domain/incomeStatement.ts`, `incomeFlow.ts` |
-| The Flow view's segments: which breakdown, and why none | `src/lib/domain/incomeSegments.ts` |
+| The Flow section: which quarter, which lines, which shape | `src/lib/domain/incomeStatement.ts`, `incomeFlow.ts` |
+| The Flow section's segments: which breakdown, and why none | `src/lib/domain/incomeSegments.ts` |
 | Macro: which upstream is authoritative, and the release tiering | `src/lib/domain/macro.ts` |
 | Ownership: discretionary vs scheduled, and 13F staleness | `src/lib/domain/ownership.ts` |
 | Accounts: sessions, drivers, what a failure may say | `src/lib/server/accounts/index.ts` |
