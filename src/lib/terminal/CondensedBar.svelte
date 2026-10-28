@@ -102,18 +102,50 @@
 		left: 0;
 		right: 0;
 		bottom: 100%;
-		height: var(--condensed-h);
 		display: flex;
 		align-items: center;
 		gap: 14px;
 		padding: 0 8px 0 14px;
 		background: var(--panel);
 		border-bottom: 1px solid var(--ink-rule-soft);
+		overflow: hidden;
+	}
+
+	/*
+	 * It slides: 220ms of height and opacity on the view's own curve, growing
+	 * up from the tab bar — the one exception to motion's rule 1 besides the
+	 * route change (design/README.md, Motion; owner's choice, October 2026).
+	 * It answers a scroll the reader chose and never moves on a data refresh,
+	 * which is the bar rule 1 sets. Visibility flips at once on the way in and
+	 * after the slide on the way out, so the collapsed bar is hidden — and its
+	 * button unreachable — only once it has finished leaving.
+	 */
+	.bar {
+		height: 0;
+		opacity: 0;
 		visibility: hidden;
+		transition:
+			height var(--dur-view) var(--ease),
+			opacity var(--dur-view) var(--ease),
+			visibility 0s linear var(--dur-view);
 	}
 
 	.bar.condensed {
+		height: var(--condensed-h);
+		opacity: 1;
 		visibility: visible;
+		transition:
+			height var(--dur-view) var(--ease),
+			opacity var(--dur-view) var(--ease),
+			visibility 0s;
+	}
+
+	/* Under reduced motion it snaps, as everything else that moves does. */
+	@media (prefers-reduced-motion: reduce) {
+		.bar,
+		.bar.condensed {
+			transition: none;
+		}
 	}
 
 	.symbol {

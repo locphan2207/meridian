@@ -460,8 +460,11 @@ panel's upstream failed.
 **Animation is rare and specified**, and everything that moves is one of two
 things: a change the reader chose, or a measurement drawn once as it arrives.
 
-The first is the route change and nothing else — 220ms fade and rise as the
-workspace is replaced. The ⌘K panel, the drawer's tabs and a mark that drew
+The first is the route change — 220ms fade and rise as the workspace is
+replaced — and one dated exception: the terminal's condensed bar slides in and
+out over the same 220ms (height and opacity on `--ease` / `--dur-view`) when
+the reader scrolls into or out of the drawer, because it answers a scroll the
+reader chose and never moves on a data refresh (owner's choice, October 2026). The ⌘K panel, the drawer's tabs and a mark that drew
 itself were all built against this rule and all removed: individually fine,
 together they made the product acknowledge every click, and a terminal that
 answers back competes with the figures on it. The bar is a whole workspace
@@ -485,7 +488,8 @@ watchlist on reorder, or the chart on range change.
 
 CSS animations opt out via `@media (prefers-reduced-motion: reduce)`, which
 covers everything drawn on arrival; the route change reads the preference in JS
-(`prefersReducedMotion`), since no media query reaches a `fly`. The tick flash
+(`prefersReducedMotion`), since no media query reaches a `fly`; the condensed
+bar snaps under it. The tick flash
 and the map tile's hover hairline are kept under it; everything else goes.
 `design/README.md` has the full statement, including what was turned down.
 
