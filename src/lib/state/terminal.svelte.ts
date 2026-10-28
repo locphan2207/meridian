@@ -53,7 +53,9 @@ class TerminalState {
 
 	/**
 	 * Which way the Earnings tab draws its history — the same reported quarters
-	 * as a table of columns, or as one bar card per print.
+	 * as a table of columns, or as one bar card per print — or `flow`, the
+	 * latest filed quarter's income statement, which is a different read (the
+	 * SEC's, not the print's) behind the same toggle.
 	 *
 	 * Bars by default. The tab's question is how the tape took the print, and
 	 * that is a shape before it is a figure: four cards left to right are a
@@ -71,7 +73,7 @@ class TerminalState {
 	 * contract — not worth it for which of two renderings of one panel you last
 	 * looked at.
 	 */
-	earningsView = $state<'table' | 'bars'>('bars');
+	earningsView = $state<'table' | 'bars' | 'flow'>('bars');
 
 	/**
 	 * The Ownership tab's register: insider Form 4s, or the institutional 13F table.

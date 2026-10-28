@@ -37,6 +37,7 @@ import {
 	type ApiCrowd,
 	type ApiEarningsHistory,
 	type ApiExtended,
+	type ApiIncome,
 	type ApiMacro,
 	type ApiMatch,
 	type ApiNews,
@@ -149,6 +150,10 @@ export const meridian: MarketDataProvider = {
 		signal?: AbortSignal
 	): Promise<ApiEarningsHistory | null> {
 		return orNull(get<ApiEarningsHistory>(API.earnings(symbol), signal));
+	},
+
+	async income(symbol: string, signal?: AbortSignal): Promise<ApiIncome | null> {
+		return orNull(get<ApiIncome>(API.income(symbol), signal));
 	},
 
 	async crowd(symbol: string, signal?: AbortSignal): Promise<ApiCrowd | null> {

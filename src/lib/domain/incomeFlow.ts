@@ -228,10 +228,10 @@ const DERIVED = {
 export function buildGraph(statement: ApiIncomeStatement): Flow {
 	const c = figures(statement.lines);
 	const p = figures(statement.prev?.lines ?? {});
-	const rev = c.rev;
-	if (rev === undefined || rev <= 0)
+	if (c.rev === undefined || c.rev <= 0)
 		return { refused: 'The filing has no revenue line SEC’s figures can read, so there is nothing to draw a flow from.' };
 
+	const rev: number = c.rev;
 	const tol = TOLERANCE * rev;
 	const off = (a: number, b: number) => Math.abs(a - b) > tol;
 	const prevRev = p.rev;
@@ -590,6 +590,17 @@ export function valueText(node: FlowNode): string {
 	return usd(node.value);
 }
 
+/** Breaks a name at spaces into lines of about `width` characters. */
+export function wrap(text: string, width: number): string[] {
+	const lines: string[] = [];
+	for (const word of text.split(' ')) {
+		const last = lines.length - 1;
+		if (last >= 0 && lines[last].length + 1 + word.length <= width) lines[last] += ` ${word}`;
+		else lines.push(word);
+	}
+	return lines;
+}
+
 /* ---- Layout --------------------------------------------------------------- */
 
 export type Orientation = 'across' | 'down';
@@ -694,7 +705,7 @@ const ORDER: Record<FlowRole, number> = { source: 0, revenue: 1, kept: 2, defici
 export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 	const down = options.orientation === 'down';
 	const nodeT = options.nodeT ?? (down ? 8 : 10);
-	const gap = options.gap ?? (down ? 10 : 18);
+	const gap = options.gap ?? (down ? 12 : 18);
 	const lh = options.lineHeight ?? 13;
 	const glyph = options.glyph ?? { name: 6.3, value: 6, detail: 5.6 };
 
@@ -750,8 +761,11 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 
 	// Labels, and how much room each takes on each axis.
 	for (const n of all) {
+		// Down, a long name takes two lines: a phone's row is three labels
+		// wide at most, and "Non-operating income" on one line is a third of it.
+		const names = down ? wrap(nameOf(n), 11) : [nameOf(n)];
 		const lines: LabelLine[] = [
-			{ text: nameOf(n), kind: 'name' },
+			...names.map((text) => ({ text, kind: 'name' as const })),
 			{ text: valueText(n), kind: 'value' }
 		];
 		if (!down) {
@@ -772,9 +786,14 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 	type Side = 'before' | 'after' | 'start' | 'end' | 'beside';
 	const side = (n: Work): Side => {
 		if (down) {
-			if (feeds(n)) return 'before'; // above the bar, out of its ribbons' way
-			if (terminal(n)) return 'after'; // under the bar
-			return 'beside'; // to its right
+			// Above the bar for the top row, where nothing arrives from above;
+			// otherwise to its right, in the band of its own row. Ribbons run
+			// between the rows and the rows are spaced (below) so that a ribbon
+			// does its sideways travel under that band, not through it — a
+			// label under a terminal's bar sat exactly where a ribbon to the
+			// next row's costs crossed.
+			if (feeds(n) && n.depth === 0) return 'before';
+			return 'beside';
 		}
 		if (feeds(n) && !joining(n)) return 'start'; // left of a source
 		if (n.id === 'revenue' && feeds(n)) return 'start';
@@ -864,29 +883,34 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 			}
 		}
 
-		// Joining sources and shortfalls: after everything else in their column.
-		// Down, they sit after the row's kept node instead, which the row order
-		// above already gave them when they have no inputs — so place them here
-		// only where nothing did.
+		// Joining sources and shortfalls: straight after the kept node of their
+		// column, ahead of its costs, which move along to make room. Below the
+		// costs, non-operating income's ribbon had to climb across the whole
+		// operating-cost fan to reach pre-tax; beside the kept node it runs
+		// level, and a shortfall sits between what was kept and what it failed
+		// to cover.
+		for (const n of all)
+			if (!n.placed && !down && n.role === 'deficit') {
+				// Across, a shortfall goes under the column instead: between gross
+				// profit and a cost of revenue that is most of revenue, it pushed
+				// that ribbon into a dive. Down, the row order above keeps it.
+				const peers = all.filter((m) => m.depth === n.depth && m.placed && m !== n);
+				const t = byId.get(n.outs[0].to)!;
+				const bottom = peers.length ? Math.max(...peers.map((m) => m.c + foot(m))) : 0;
+				n.c = Math.max(bottom + gap, t.c + t.len);
+				n.placed = true;
+			}
 		for (const n of all)
 			if (!n.placed) {
-				const t = byId.get(n.outs[0].to)!;
 				const peers = all.filter((m) => m.depth === n.depth && m.placed && m !== n);
-				if (down) {
-					// After the kept node of its row, before the costs: shift the costs along.
-					const keptPeers = peers.filter((m) => m.role === 'kept' || m.role === 'revenue');
-					const after = keptPeers.length ? Math.max(...keptPeers.map((m) => m.c + foot(m))) + gap : 0;
-					n.c = after;
-					n.placed = true;
-					let floor = n.c + foot(n) + gap;
-					for (const m of peers.filter((m) => !keptPeers.includes(m)).sort((a, b) => a.c - b.c)) {
-						m.c = Math.max(m.c, floor);
-						floor = m.c + foot(m) + gap;
-					}
-				} else {
-					const bottom = peers.length ? Math.max(...peers.map((m) => m.c + foot(m))) : 0;
-					n.c = Math.max(bottom + gap, t.c + t.len);
-					n.placed = true;
+				const keptPeers = peers.filter((m) => m.role === 'kept' || m.role === 'revenue');
+				const after = keptPeers.length ? Math.max(...keptPeers.map((m) => m.c + foot(m))) + gap : 0;
+				n.c = after + lead(n);
+				n.placed = true;
+				let floor = n.c + foot(n) + gap;
+				for (const m of peers.filter((m) => !keptPeers.includes(m)).sort((a, b) => a.c - b.c)) {
+					if (m.c < floor + lead(m)) m.c = floor + lead(m);
+					floor = m.c + foot(m) + gap;
 				}
 			}
 
@@ -932,11 +956,14 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 	let size: { width: number; height: number };
 	if (down) {
 		const before = Math.max(0, ...all.filter((n) => side(n) === 'before').map((n) => n.labelFlow + 4));
-		const below = Math.max(0, ...all.filter((n) => side(n) === 'after').map((n) => n.labelFlow + 6));
-		const step = nodeT + Math.max(below, 26) + 40;
+		const band = Math.max(0, ...all.filter((n) => side(n) === 'beside').map((n) => n.labelFlow));
+		// A ribbon's S-curve crosses most of its sideways distance around the
+		// middle of the gap, so the gap is twice the tallest label band.
+		const step = nodeT + 2 * band + 8;
+		const below = band;
 		flowAt = (d) => before + d * step;
 		crossPad = 0; // flush left: the kept stem is the left edge
-		size = { width: Math.max(options.width, extent), height: before + (cols - 1) * step + nodeT + below + 4 };
+		size = { width: overflow ? Math.ceil(extent) : options.width, height: before + (cols - 1) * step + nodeT + below + 4 };
 	} else {
 		const startPad = Math.max(0, ...all.filter((n) => side(n) === 'start').map((n) => n.labelFlow + 10));
 		const endPad = Math.max(0, ...all.filter((n) => side(n) === 'end').map((n) => n.labelFlow + 10));
@@ -958,8 +985,21 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 			if (s === 'before') label = { x, y: y - 4 - (n.lines.length - 1) * lh - 3, anchor: 'start', lines: n.lines };
 			else if (s === 'after') label = { x, y: y + h + lh, anchor: 'start', lines: n.lines };
 			else label = { x: x + w + 6, y: y + lh - 3, anchor: 'start', lines: n.lines };
-		} else if (s === 'start') label = { x: x - 8, y: y + h / 2 - (n.lines.length * lh) / 2 + lh - 3, anchor: 'end', lines: n.lines };
-		else if (s === 'end') label = { x: x + w + 8, y: y + Math.min(h, n.labelCross) / 2 - (n.lines.length * lh) / 2 + lh - 3, anchor: 'start', lines: n.lines };
+		} else if (s === 'start' || s === 'end') {
+			// Centred on the bar when the bar is the taller; otherwise from its
+			// top, so a label never reaches up into the footprint of the node
+			// above, which is what the footprint was measured to keep clear.
+			const top = y + Math.max(0, (h - n.lines.length * lh) / 2);
+			label = { x: s === 'start' ? x - 8 : x + w + 8, y: top + lh - 3, anchor: s === 'start' ? 'end' : 'start', lines: n.lines };
+		}
+		else if (s === 'after' && !joining(n))
+			// A cost with children: below the bar and to its left, under the
+			// ribbons arriving rather than across the ones fanning out.
+			label = { x: x + w, y: y + h + 4 + lh - 3, anchor: 'end', lines: n.lines };
+		else if (s === 'after' && n.role === 'source')
+			// A joining source: below the bar and to its right, under its own
+			// ribbon as it rises to its target, clear of the ones arriving below-left.
+			label = { x, y: y + h + 4 + lh - 3, anchor: 'start', lines: n.lines };
 		else if (s === 'after') label = { x: x + w / 2, y: y + h + 4 + lh - 3, anchor: 'middle', lines: n.lines };
 		else label = { x: x + w / 2, y: y - 4 - (n.lines.length - 1) * lh - 3, anchor: 'middle', lines: n.lines };
 		if (!down && label.anchor === 'middle' && n.depth === 0) label = { ...label, x, anchor: 'start' };
@@ -974,7 +1014,10 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 		const w = l.value * k;
 		const f0 = flowAt(from.depth) + nodeT;
 		const f1 = flowAt(to.depth);
-		const m = (f0 + f1) / 2;
+		// Across, the curve turns at the middle of the gap. Down, it drops
+		// straight first and turns in the lower part, under the band where
+		// the row above keeps its labels beside the bars.
+		const m = down ? f0 + 0.72 * (f1 - f0) : (f0 + f1) / 2;
 		const pt = (f: number, c: number) => toXY(f, c).map((v) => v.toFixed(1)).join(',');
 		const d =
 			`M${pt(f0, s)} C${pt(m, s)} ${pt(m, t)} ${pt(f1, t)} ` +

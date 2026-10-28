@@ -70,6 +70,23 @@
 	--verdict-neutral: var(--ink-border);
 	--verdict-absent: var(--ink-border);
 
+	/* ---- Income flow -----------------------------------------------------
+	 * The Earnings tab's Flow view. Kept versus spent is carried by *position*
+	 * — what remains runs along the top, costs peel downward — because green
+	 * for profit and red for cost would spend the price colours on something
+	 * that is not a price move (design/README.md, rule 5). So these are ink at
+	 * three weights and the accent only where revenue comes from. A shortfall
+	 * (a loss) is drawn as an outline with nearly no fill: it is money that did
+	 * not arrive, and a solid ribbon would draw it as money that did. */
+	--flow-source: rgb(var(--accent-rgb) / 0.32);
+	--flow-kept: rgb(var(--ink) / 0.24);
+	--flow-cost: rgb(var(--ink) / 0.075);
+	--flow-deficit: rgb(var(--ink) / 0.035);
+	--flow-node-source: var(--accent);
+	--flow-node-kept: rgb(var(--ink) / 0.85);
+	--flow-node-cost: rgb(var(--ink) / 0.34);
+	--flow-outline: rgb(var(--ink) / 0.5);
+
 	/* ---- Ink -------------------------------------------------------------
 	 * One colour at varying alpha. Raw channels are exposed so components can
 	 * mix an arbitrary step with rgb(var(--ink) / 0.37); the named steps below
