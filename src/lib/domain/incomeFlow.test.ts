@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ApiIncomeLines, ApiIncomeStatement } from '$lib/data/api';
-import { buildGraph, changeText, layout, shareText, wrap, type FlowGraph } from './incomeFlow';
+import { buildGraph, changeText, layout, shareText, TOLERANCE, valueText, wrap, type FlowGraph } from './incomeFlow';
 import { segmentsOf } from './incomeSegments';
 import { incomeStatementOf, type CompanyFacts } from './incomeStatement';
 
@@ -36,6 +36,31 @@ const graph = (s: ApiIncomeStatement): FlowGraph => {
 const ids = (g: FlowGraph) => g.nodes.map((n) => n.id);
 const node = (g: FlowGraph, id: string) => g.nodes.find((n) => n.id === id)!;
 const edge = (g: FlowGraph, from: string, to: string) => g.links.find((l) => l.from === from && l.to === to)?.value;
+
+/**
+ * Every figure balances, counting what a loss matches: a node's ribbons in,
+ * plus what is matched on that side, equal its figure, and so do its ribbons
+ * out. A root has no in side and the bottom line no out side.
+ */
+const unbalanced = (g: FlowGraph) => {
+	const rev = g.nodes.find((n) => n.id === 'revenue')!.value;
+	const sum = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
+	const bad: string[] = [];
+	for (const n of g.nodes) {
+		const pairs = g.nodes.filter((m) => m.matched?.loss === n.id);
+		const into =
+			sum(g.links.filter((l) => l.to === n.id).map((l) => l.value)) +
+			(n.role === 'cost' ? (n.matched?.value ?? 0) : 0) +
+			sum(pairs.filter((m) => m.role === 'cost').map((m) => m.matched!.value));
+		const out =
+			sum(g.links.filter((l) => l.from === n.id).map((l) => l.value)) +
+			(n.role === 'source' ? (n.matched?.value ?? 0) : 0) +
+			sum(pairs.filter((m) => m.role === 'source').map((m) => m.matched!.value));
+		for (const side of [into, out]) if (side > 0 && Math.abs(side - n.value) > TOLERANCE * rev) bad.push(`${n.id}: ${side} ≠ ${n.value}`);
+		if (into === 0 && out === 0 && n.value > 0) bad.push(`${n.id}: nothing reaches or leaves it`);
+	}
+	return bad;
+};
 
 describe('buildGraph — the shape follows the filing', () => {
 	it('META: gross profit derived and marked, S&M and G&A split, no pre-tax column for $13M', () => {
@@ -85,25 +110,99 @@ describe('buildGraph — the shape follows the filing', () => {
 		expect(g.notes[0]).toMatch(/A bank/);
 	});
 
-	it('RIVN: an operating loss is a shortfall inflow, and nothing flows on to net', () => {
+	it('RIVN: gross profit pays what it can of opex; the rest is the operating loss, which flows on to net', () => {
 		const g = graph(real('RIVN'));
-		const loss = node(g, 'opLoss');
-		expect(loss).toMatchObject({ role: 'deficit', label: 'Operating loss', value: 836_000_000 });
+		expect(ids(g)).toEqual(['revenue', 'cogs', 'gross', 'opex', 'operating', 'rnd', 'sga', 'taxBenefit', 'net']);
+		expect(edge(g, 'revenue', 'gross')).toBe(179_000_000);
 		expect(edge(g, 'gross', 'opex')).toBe(179_000_000);
-		expect(edge(g, 'opLoss', 'opex')).toBe(836_000_000);
-		expect(ids(g)).not.toContain('net');
-		expect(ids(g)).not.toContain('pretax');
-		expect(g.stated).toMatchObject({ label: 'Net loss', value: -833_000_000 });
+		// What gross profit did not cover is the loss beside it, not a ribbon into opex.
+		expect(node(g, 'opex').matched).toEqual({ value: 836_000_000, loss: 'operating' });
+		expect(node(g, 'operating')).toMatchObject({ role: 'loss', label: 'Operating loss', value: 836_000_000 });
+		expect(node(g, 'operating').share).toEqual({ value: -836 / 1658, of: 'margin' });
+		expect(g.links.some((l) => l.to === 'operating')).toBe(false);
+		// The loss carries on: the $1M benefit branches off, the rest is the net loss.
+		expect(edge(g, 'operating', 'net')).toBe(833_000_000);
+		expect(edge(g, 'operating', 'taxBenefit')).toBe(1_000_000);
+		expect(node(g, 'net')).toMatchObject({ role: 'loss', label: 'Net loss', value: 833_000_000 });
+		expect(valueText(node(g, 'net'))).toBe('−$833M');
+		expect(g.notes.join(' ')).toMatch(/Operating expenses \(\$1\.0B\) exceeded gross profit \(\$179M\), which covers only part of it; the uncovered \$836M, outlined in red, is the operating loss/);
+		expect(g.notes.join(' ')).toMatch(/\$833M carries on as the net loss/);
+		expect(unbalanced(g)).toEqual([]);
 	});
 
-	it('RIVN a year earlier: a gross loss — revenue wholly into cost, opex wholly uncovered', () => {
+	it('RIVN a year earlier: a gross loss, which every uncovered cost after it adds to, ends on the net loss', () => {
 		const g = graph(yearAgo('RIVN'));
 		expect(edge(g, 'revenue', 'cogs')).toBe(1_303_000_000);
-		expect(edge(g, 'grossLoss', 'cogs')).toBe(206_000_000);
-		expect(node(g, 'opLoss').label).toBe('Opex not covered');
-		expect(edge(g, 'opLoss', 'opex')).toBe(908_000_000);
-		expect(ids(g)).not.toContain('gross');
-		expect(g.stated?.value).toBe(-1_117_000_000);
+		expect(node(g, 'cogs').matched).toEqual({ value: 206_000_000, loss: 'gross' });
+		expect(node(g, 'gross')).toMatchObject({ role: 'loss', label: 'Gross loss', value: 206_000_000 });
+		// Nothing is left to cover operating expenses: wholly matched, and the loss grows by them.
+		expect(node(g, 'opex').matched).toEqual({ value: 908_000_000, loss: 'operating' });
+		expect(g.links.some((l) => l.to === 'opex')).toBe(false);
+		expect(edge(g, 'gross', 'operating')).toBe(206_000_000);
+		expect(node(g, 'operating')).toMatchObject({ role: 'loss', label: 'Operating loss', value: 1_114_000_000 });
+		// A $2M tax on a loss makes it larger.
+		expect(node(g, 'tax').matched).toEqual({ value: 2_000_000, loss: 'net' });
+		expect(edge(g, 'operating', 'net')).toBe(1_114_000_000);
+		expect(node(g, 'net')).toMatchObject({ role: 'loss', label: 'Net loss', value: 1_117_000_000 });
+		expect(ids(g)).not.toContain('opLoss');
+		expect(unbalanced(g)).toEqual([]);
+	});
+
+	it('an operating profit that non-operating costs overtake: it pays what it can, and a pre-tax loss carries on to net', () => {
+		const g = graph(statement({ revenue: 100, costOfRevenue: 40, operatingIncome: 10, nonOperating: -16, pretaxIncome: -6, incomeTax: 1, netIncome: -7 }));
+		expect(node(g, 'operating')).toMatchObject({ role: 'kept', value: 10 });
+		expect(node(g, 'nonop')).toMatchObject({ role: 'cost', label: 'Non-operating costs', value: 16, matched: { value: 6, loss: 'pretax' } });
+		expect(edge(g, 'operating', 'nonop')).toBe(10);
+		expect(node(g, 'pretax')).toMatchObject({ role: 'loss', label: 'Pre-tax loss', value: 6 });
+		expect(edge(g, 'pretax', 'net')).toBe(6);
+		expect(node(g, 'tax').matched).toEqual({ value: 1, loss: 'net' });
+		expect(node(g, 'net')).toMatchObject({ role: 'loss', label: 'Net loss', value: 7 });
+		expect(unbalanced(g)).toEqual([]);
+	});
+
+	it('a tax larger than the profit before it turns the bottom line into a net loss', () => {
+		const g = graph(statement({ revenue: 100, operatingIncome: 4, incomeTax: 10, netIncome: -6 }));
+		expect(edge(g, 'operating', 'tax')).toBe(4);
+		expect(node(g, 'tax').matched).toEqual({ value: 6, loss: 'net' });
+		expect(node(g, 'net')).toMatchObject({ role: 'loss', value: 6 });
+		expect(unbalanced(g)).toEqual([]);
+	});
+
+	it('non-operating income narrows a loss, and branches off it', () => {
+		const g = graph(statement({ revenue: 100, operatingIncome: -30, nonOperating: 10, pretaxIncome: -20, incomeTax: 0, netIncome: -20 }));
+		expect(edge(g, 'operating', 'pretax')).toBe(20);
+		expect(edge(g, 'operating', 'nonop')).toBe(10);
+		expect(node(g, 'nonop').role).toBe('source');
+		expect(node(g, 'pretax')).toMatchObject({ role: 'loss', value: 20 });
+		expect(unbalanced(g)).toEqual([]);
+	});
+
+	it('income larger than the loss cancels it, and the rest flows on to a profit', () => {
+		const g = graph(statement({ revenue: 100, operatingIncome: -30, nonOperating: 50, pretaxIncome: 20, incomeTax: 4, netIncome: 16 }));
+		expect(node(g, 'operating')).toMatchObject({ role: 'loss', value: 30 });
+		expect(node(g, 'nonop').matched).toEqual({ value: 30, loss: 'operating' });
+		expect(edge(g, 'nonop', 'pretax')).toBe(20);
+		expect(node(g, 'net')).toMatchObject({ role: 'kept', value: 16 });
+		expect(unbalanced(g)).toEqual([]);
+	});
+
+	it('a bank with a pre-tax loss carries it to the net loss', () => {
+		const g = graph(statement({ revenue: 100, noninterestExpense: 90, creditProvision: 20, pretaxIncome: -10, incomeTax: -2, netIncome: -8 }));
+		expect(g.shape).toBe('bank');
+		expect(edge(g, 'revenue', 'nie')).toBe(90);
+		expect(edge(g, 'revenue', 'provision')).toBe(10);
+		expect(node(g, 'provision').matched).toEqual({ value: 10, loss: 'pretax' });
+		expect(edge(g, 'pretax', 'net')).toBe(8);
+		expect(node(g, 'net')).toMatchObject({ role: 'loss', value: 8 });
+		expect(unbalanced(g)).toEqual([]);
+	});
+
+	it('every real filer balances, and every flow ends on its bottom line', () => {
+		for (const s of [...['META', 'NVDA', 'AMZN', 'JPM', 'RIVN', 'MSFT'].map(real), yearAgo('RIVN'), yearAgo('META')]) {
+			const g = graph(s);
+			expect(unbalanced(g), s.period).toEqual([]);
+			expect(g.links.some((l) => l.from === 'net'), s.period).toBe(false);
+		}
 	});
 
 	it('a tax benefit is an inflow into net, not a negative ribbon', () => {
@@ -120,9 +219,9 @@ describe('buildGraph — the shape follows the filing', () => {
 		expect(node(g, 'opex')).toMatchObject({ value: 70, derived: expect.stringMatching(/Revenue less operating income/) });
 	});
 
-	it('a non-operating loss is a cost of operating profit', () => {
+	it('non-operating costs are a cost of operating profit', () => {
 		const g = graph(statement({ revenue: 100, operatingIncome: 30, nonOperating: -10, pretaxIncome: 20, incomeTax: 4, netIncome: 16 }));
-		expect(node(g, 'nonop')).toMatchObject({ label: 'Non-operating loss', role: 'cost', value: 10 });
+		expect(node(g, 'nonop')).toMatchObject({ label: 'Non-operating costs', role: 'cost', value: 10 });
 		expect(edge(g, 'operating', 'pretax')).toBe(20);
 	});
 
@@ -201,7 +300,14 @@ describe('words', () => {
 });
 
 describe('layout', () => {
-	const cases = ['META', 'NVDA', 'AMZN', 'JPM', 'RIVN', 'MSFT'].map((s) => [s, graph(real(s))] as const);
+	const cases = [
+		...['META', 'NVDA', 'AMZN', 'JPM', 'RIVN', 'MSFT'].map((s) => [s, graph(real(s))] as const),
+		['RIVN a year earlier', graph(yearAgo('RIVN'))] as const,
+		[
+			'a profit turned to a loss below operating',
+			graph(statement({ revenue: 100, costOfRevenue: 40, researchAndDevelopment: 20, sellingGeneralAndAdministrative: 30, operatingIncome: 10, nonOperating: -16, pretaxIncome: -6, incomeTax: 1, netIncome: -7 }))
+		] as const
+	];
 
 	/** Two rectangles overlap. */
 	const hit = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
@@ -217,10 +323,37 @@ describe('layout', () => {
 		expect(l.nodes.every((n) => n.x >= 0 && n.x + n.w <= 1100)).toBe(true);
 	});
 
-	it.each(cases)('%s across: kept above costs in every column', (_, g) => {
+	it.each(cases)('%s across: a profit or a loss above the costs in every column', (_, g) => {
 		const l = layout(g, { orientation: 'across', width: 1100 });
-		for (const kept of l.nodes.filter((n) => n.role === 'kept'))
+		for (const kept of l.nodes.filter((n) => n.role === 'kept' || n.role === 'loss'))
 			for (const cost of l.nodes.filter((n) => n.role === 'cost' && n.depth === kept.depth)) expect(kept.y).toBeLessThan(cost.y);
+	});
+
+	it.each(cases)('%s: the bottom line is the last column, and every ribbon runs left to right', (_, g) => {
+		for (const orientation of ['across', 'down'] as const) {
+			const l = layout(g, { orientation, width: orientation === 'across' ? 1100 : 358, fold: true });
+			const net = l.nodes.find((n) => n.id === 'net')!;
+			expect(net.depth).toBe(Math.max(...l.nodes.map((n) => n.depth)));
+			const at = (id: string) => l.nodes.find((n) => n.id === id)!.depth;
+			for (const link of l.links) expect(at(link.from)).toBeLessThan(at(link.to));
+		}
+	});
+
+	it.each(cases)('%s: a matched end of a bar sits beside the loss it is, in the same column', (_, g) => {
+		const l = layout(g, { orientation: 'across', width: 1100 });
+		for (const n of l.nodes.filter((n) => n.matched)) {
+			const loss = l.nodes.find((m) => m.id === n.matched!.loss)!;
+			expect(loss.depth).toBe(n.depth);
+			expect(n.matchedBox!.y).toBe(n.y);
+			// No ribbon lands on the matched end.
+			const edge = n.role === 'cost' ? n.x : n.x + n.w;
+			for (const link of l.links.filter((k) => (n.role === 'cost' ? k.to : k.from) === n.id)) {
+				const ys = [...link.d.matchAll(/([\d.]+),([\d.]+)/g)]
+					.filter((m) => Math.abs(Number(m[1]) - edge) < 0.1)
+					.map((m) => Number(m[2]));
+				expect(Math.min(...ys)).toBeGreaterThanOrEqual(n.y + n.matchedBox!.h - 0.1);
+			}
+		}
 	});
 
 	it.each(cases)('%s down at 358px: fits without scrolling, the breakdown folded', (_, g) => {

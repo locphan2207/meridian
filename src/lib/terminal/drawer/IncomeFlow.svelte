@@ -10,7 +10,8 @@
 		shareText,
 		valueText,
 		type FlowCallout,
-		type FlowNode
+		type FlowNode,
+		type PlacedNode
 	} from '$lib/domain/incomeFlow';
 	import { segmentCaption, segmentNote, shortFiler } from '$lib/domain/incomeSegments';
 	import { income } from '$lib/state/income.svelte';
@@ -71,9 +72,9 @@
 	const down = $derived(placed?.orientation === 'down');
 
 	/** Every node the graph has, for the list: the folded breakdown included. */
-	const listed = $derived(
-		flow?.graph ? [...flow.graph.nodes, ...(flow.graph.stated ? [flow.graph.stated] : [])] : []
-	);
+	const listed = $derived(flow?.graph?.nodes ?? []);
+	/** The bottom line, which the chart's label names. */
+	const bottom = $derived(flow?.graph?.nodes.find((n) => n.id === 'net'));
 	const derivedNodes = $derived(flow?.graph?.nodes.filter((n) => n.derived) ?? []);
 
 	const QUARTER: Record<number, string> = { 1: 'Q1', 2: 'Q2', 3: 'Q3', 4: 'Q4' };
@@ -110,6 +111,16 @@
 	/** The list's third column: the margin or share, then the change. */
 	function detail(n: FlowNode): string {
 		return [shareText(n.share), changeText(n.change)].filter(Boolean).join(' · ') || NONE;
+	}
+
+	/**
+	 * The part of a bar ribbons fill: all of it, less the end a loss beside it
+	 * matches, which is drawn on its own, outlined.
+	 */
+	function covered(n: PlacedNode) {
+		const m = n.matchedBox;
+		if (!m) return { x: n.x, y: n.y, w: n.w, h: n.h };
+		return down ? { x: n.x + m.w, y: n.y, w: n.w - m.w, h: n.h } : { x: n.x, y: n.y + m.h, w: n.w, h: n.h - m.h };
 	}
 
 	/** A callout as a row of the list: its operating income, and that income's change. */
@@ -165,7 +176,7 @@
 					height={Math.ceil(placed.height)}
 					viewBox="0 0 {placed.width} {Math.ceil(placed.height)}"
 					role="img"
-					aria-label="{symbol} income statement for the quarter ended {monthDayYear(statement.period)}, drawn as a flow from revenue to net profit"
+					aria-label="{symbol} income statement for the quarter ended {monthDayYear(statement.period)}, drawn as a flow from revenue to {bottom?.role === 'loss' ? 'a net loss' : 'net profit'}"
 				>
 					{#each placed.links as l (l.id)}
 						<path class="ribbon {l.tone}" d={l.d}>
@@ -173,11 +184,22 @@
 						</path>
 					{/each}
 					{#each placed.nodes as n (n.id)}
-						<rect class="bar {n.role}" x={n.x} y={n.y} width={Math.max(n.w, 1)} height={Math.max(n.h, 1)} rx="1.5">
-							<title>{nameOf(n)}: {valueText(n)}{n.derived ? ` — ${n.derived}` : ''}{n.callout
-									? ` — operating income by segment: ${n.callout.map(calloutText).join('; ')}`
-									: ''}</title>
-						</rect>
+						{@const b = covered(n)}
+						{#if b.w > 0.5 && b.h > 0.5}
+							<rect class="bar {n.role}" x={b.x} y={b.y} width={Math.max(b.w, 1)} height={Math.max(b.h, 1)} rx="1.5">
+								<title>{nameOf(n)}: {valueText(n)}{n.derived ? ` — ${n.derived}` : ''}{n.callout
+										? ` — operating income by segment: ${n.callout.map(calloutText).join('; ')}`
+										: ''}</title>
+							</rect>
+						{/if}
+						{#if n.matchedBox && n.matched}
+							{@const m = n.matchedBox}
+							<rect class="matched" x={m.x + 0.5} y={m.y + 0.5} width={Math.max(m.w - 1, 1)} height={Math.max(m.h - 1, 1)} rx="1.5">
+								<title>{nameOf(n)}: {usd(n.matched.value)} of it {n.role === 'cost' ? 'nothing covered' : 'cancelled the loss'} — the {placed.nodes
+										.find((l) => l.id === n.matched!.loss)
+										?.label.toLowerCase()} beside it</title>
+							</rect>
+						{/if}
 						<text class="label" x={n.labelBox.x} y={n.labelBox.y} text-anchor={n.labelBox.anchor}>
 							{#each n.labelBox.lines as line, i (i)}
 								<tspan class={line.kind} x={n.labelBox.x} dy={i ? Math.round(13 * scale) : 0}>{line.text}</tspan>
@@ -186,13 +208,6 @@
 					{/each}
 				</svg>
 			</div>
-
-			{#if flow.graph.stated}
-				{@const s = flow.graph.stated}
-				<p class="net">
-					{s.label} {valueText(s)} · {detail(s)}. Nothing flows on to it: the loss above left nothing over.
-				</p>
-			{/if}
 
 			{#if down}
 				<!-- The phone's labels carry the name and the figure; the margin,
@@ -300,8 +315,7 @@
 		text-wrap: pretty;
 	}
 
-	.stated,
-	.net {
+	.stated {
 		margin: 0;
 		font-size: var(--text-small);
 		color: var(--ink-secondary);
@@ -341,11 +355,8 @@
 		fill: var(--flow-cost);
 	}
 
-	.ribbon.deficit {
-		fill: var(--flow-deficit);
-		stroke: var(--flow-outline);
-		stroke-width: 1;
-		stroke-dasharray: 3 3;
+	.ribbon.loss {
+		fill: var(--flow-lost);
 	}
 
 	.bar.revenue,
@@ -361,9 +372,15 @@
 		fill: var(--flow-node-cost);
 	}
 
-	.bar.deficit {
-		fill: none;
+	.bar.loss {
+		fill: var(--flow-node-lost);
+	}
+
+	/* The end of a bar a loss beside it matches: what nothing covered. */
+	.matched {
+		fill: var(--flow-uncovered);
 		stroke: var(--flow-outline);
+		stroke-width: 1;
 		stroke-dasharray: 2 2;
 	}
 
