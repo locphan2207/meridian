@@ -419,7 +419,7 @@ things that must **never** animate:
 The principle underneath: motion is for changes the reader chose. Data moving on
 its own must not also move the layout, or reading a number becomes a chase.
 Nothing bounces. Under `prefers-reduced-motion`, keep the tick flash and drop
-shimmer, pulse, the meters' blink and rise.
+shimmer, pulse, the meters' blink and chop, and the rise.
 
 ### The two things that may move
 
@@ -493,15 +493,21 @@ One loop is allowed, and only one: **the meters' loading blink.** While a read
 is out, each of the eleven bars blinks between two greys on its own period and
 from its own offset (`--dur-blink-*`, `--delay-blink-*`, a fixed table indexed
 by position), so the meter flickers like a machine's indicator lights — never a
-wave, never in step. It is neither class above, and it is allowed because it is
+wave, never in step. On the band's meter the blink also **chops**: each bar
+rises and falls in height on two swells of its own, one on its blink period and
+one on a second, non-harmonic table (`--dur-chop-*`, `--amp-chop-*`), so the
+row moves like choppy water with every bar out of step with the next. The chop
+is `scale` and `transform` from the bar's floor and never above the arrival
+swell's peak (4×, 2× below 768). The rail's mini-meters blink only. It is neither class above, and it is allowed because it is
 a loading state, which the States table already permits — "here is the shape of
 what's coming", and the shape here is eleven checks read independently, each
 settling when it does. What bounds it: greys only and always below the neutral
-fill, so no frame of it can be read as a verdict; colour alone, on the settled
-cell's own box, so nothing moves when the read lands; a fixed table, so nothing
+fill, so no frame of it can be read as a verdict; on the settled cell's own
+box, with the chop painted over the space above it, so nothing moves when the
+read lands; a fixed table, so nothing
 about it is generated; it ends the moment the read does; on the rail only the
 one row on the wire blinks, the queued rows holding still; and under reduced
-motion it is a still grey bar.
+motion it is a still, flat grey bar.
 
 A value that changes *after* it has been drawn eases to the new one rather than
 snapping — the dial's needle, a conviction cell whose check flipped. That is not
@@ -793,6 +799,23 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-23 — The band's loading meter chops like rough water.** The owner
+  asked for the main meter's loading bars to move in height too, at random
+  frequencies and magnitudes, "like choppy waves on the surface of rough
+  water", with the rail's mini-meter left as it was. Four versions were
+  recorded against the live app with the band held pending: a calm swell
+  rolling across the row, an independent chop, rare whitecap spikes, and a
+  rough surface with one swell under every bar's own chop. The owner chose
+  the chop, as is. Each bar of the band's meter (`Skeleton` `variant="chop"`)
+  now keeps its blink and also rises and falls on two swells that multiply,
+  one on its blink period and one on a new non-harmonic table, with a
+  per-bar amplitude (`--dur-chop-*`, `--amp-chop-*` in `tokens.css`): fixed,
+  not generated, and every bar independent, since a travelling wave would
+  claim an order the checks are not read in. Transform only from the bar's
+  floor, and never above the arrival swell's peak, 4× and 2× below 768, so
+  the band does not change height. Unchanged: the greys, the arrival wave at
+  the handoff, the hover raise once a bar has landed, the rail's blink, and a
+  still, flat bar under reduced motion.
 - **2026-10-23 — The meter names the bar under the pointer.** The owner asked
   that hovering the band's meter raise the bar under the cursor and show what
   it is — "MACD", "Analysts", "RSI". With a mouse, the hovered bar now scales

@@ -7,17 +7,15 @@
 		 * Bar placeholders pulse instead of shimmering. A `scan` is one bar of a
 		 * meter: it blinks on its `step`'s own period and offset, so a row of
 		 * them flickers independently, never in step and never as a sweep.
-		 * `still` is the same bar at rest, for a meter that is waiting its turn
-		 * rather than being read.
+		 * `chop` is a scan that also rises and falls in height, for the band's
+		 * meter. `still` is the same bar at rest, for a meter that is waiting
+		 * its turn rather than being read.
 		 */
 		variant?: 'block' | 'bar' | 'scan' | 'still' | 'chop';
 		/** A scan bar's position in its meter, from 0 — which row of the blink
 		 *  table (`--dur-blink-*`, `--delay-blink-*`) it takes, and for a `chop`
 		 *  bar the row of the chop table (`--dur-chop-*`, `--amp-chop-*`) too. */
 		step?: number;
-		/** Which of the chop versions under exploration a `chop` bar draws —
-		 *  see `design/proposals/meter-chop/`. Temporary, until one is chosen. */
-		chop?: 'a' | 'b' | 'c' | 'd';
 	}
 
 	let {
@@ -25,8 +23,7 @@
 		height = '12px',
 		radius = '4px',
 		variant = 'block',
-		step = 0,
-		chop = 'b'
+		step = 0
 	}: Props = $props();
 
 	const metered = $derived(variant === 'scan' || variant === 'chop');
@@ -38,8 +35,6 @@
 	class:meter={metered || variant === 'still'}
 	class:scan={variant === 'scan'}
 	class:chop={variant === 'chop'}
-	data-chop={variant === 'chop' ? chop : undefined}
-	style:--i={variant === 'chop' ? step % 11 : undefined}
 	style:--blink-dur={metered ? `var(--dur-blink-${step % 11})` : undefined}
 	style:--blink-delay={metered ? `var(--delay-blink-${step % 11})` : undefined}
 	style:--chop-dur={variant === 'chop' ? `var(--dur-chop-${step % 11})` : undefined}
@@ -125,69 +120,39 @@
 	}
 
 	/*
-	 * The main meter's bars while its checks are being read: the blink's
-	 * bars, moving in height as well, like water that will not settle.
+	 * The band's meter while its checks are being read: the blink above, with
+	 * each bar also rising and falling in height, like choppy water.
 	 *
-	 * Four versions while the owner chooses (`data-chop`); the one kept will
-	 * lose the others and this paragraph. Every one is transform only, from
-	 * the bar's bottom edge — the 6px box never changes, so the band does not
-	 * change height and nothing moves when the read lands — and every height
-	 * is a power of `--chop-peak` (4×, 2× below 768: the arrival swell's
-	 * ceiling, set by the meter) whose exponents sum to at most 1, so no
-	 * moment crosses it. Two layers go on two properties, `scale` and
-	 * `transform`, which multiply: that is the chop, two swells a bar that
-	 * never line up. Greys only, as the blink: the resting tone is the bar's
-	 * background and nothing is lighter than `--ink-border-soft`.
+	 * Two waves per bar on two properties, `scale` and `transform`, which
+	 * multiply: the first on the bar's blink period (shortened, so it is not
+	 * locked to the blink), the second on the chop table's, which is
+	 * non-harmonic against it — so a bar's two swells never line up and its
+	 * height never repeats a simple rhythm. Every bar is on its own, as the
+	 * blink is: the checks are eleven independent reads, and a wave that
+	 * travelled the row would claim an order they are not read in. Each half
+	 * rises and falls on `--ease-wave` (alternate), the swell's sine.
 	 *
-	 * a — swell. One slow layer, low, neighbours a fixed beat apart: a calm
-	 *     surface rolling. No blink.
-	 * b — chop. Two quick layers per bar on unrelated periods, each bar on
-	 *     its own, up to the full peak, with the blink kept on top.
-	 * c — whitecaps. A low ripple, broken by a sharp spike that lights as it
-	 *     peaks and drops back: rare crests rather than a rolling surface.
-	 * d — rough surface. One swell passing under the whole row, each bar's
-	 *     own chop riding on it: neighbours move together, loosely. No blink.
+	 * Transform only, from the bar's bottom edge: the 6px box never changes,
+	 * so the band does not change height and nothing moves when the read
+	 * lands. Heights are powers of `--chop-peak` (4×, 2× below 768 — the
+	 * arrival swell's ceiling, set by the meter): the first wave takes up to
+	 * 0.55 of the exponent, scaled by the bar's amplitude, and the second
+	 * 0.45, so the product never crosses the peak. Greys only — the blink's.
+	 *
+	 * Chosen by the owner in October 2026 from four recorded versions (a calm
+	 * swell, this chop, whitecaps, a rough surface); see `design/README.md`.
+	 * The rail's mini meter keeps the plain blink (`scan`).
 	 */
 	.chop {
 		transform-origin: center bottom;
-		--chop-p: var(--chop-peak, 4);
-	}
-
-	.chop[data-chop='a'] {
-		--chop-beat: 110ms;
-		--chop-base: 1200ms;
-		--h1: pow(var(--chop-p), calc(0.25 + 0.35 * var(--chop-amp)));
-		animation: chop-scale calc(var(--chop-base) + var(--blink-dur) * 0.5) var(--ease-wave)
-			calc(var(--i) * var(--chop-beat)) infinite alternate;
-	}
-
-	.chop[data-chop='b'] {
-		--h1: pow(var(--chop-p), calc(0.55 * var(--chop-amp)));
-		--h2: pow(var(--chop-p), 0.45);
+		--h1: pow(var(--chop-peak, 4), calc(0.55 * var(--chop-amp)));
+		--h2: pow(var(--chop-peak, 4), 0.45);
 		animation:
 			blink var(--blink-dur) linear var(--blink-delay) infinite,
 			chop-scale calc(var(--blink-dur) * 0.6) var(--ease-wave) var(--blink-delay) infinite
 				alternate,
 			chop-transform var(--chop-dur) var(--ease-wave) calc(var(--blink-delay) * 0.5) infinite
 				alternate;
-	}
-
-	.chop[data-chop='c'] {
-		--h1: pow(var(--chop-p), calc(0.88 * var(--chop-amp)));
-		--h2: pow(var(--chop-p), 0.12);
-		animation:
-			whitecap calc(var(--blink-dur) * 2) var(--ease-wave) calc(var(--blink-delay) * 2)
-				infinite,
-			chop-transform calc(var(--chop-dur) * 0.5) var(--ease-wave) 0ms infinite alternate;
-	}
-
-	.chop[data-chop='d'] {
-		--h1: pow(var(--chop-p), 0.45);
-		--h2: pow(var(--chop-p), calc(0.55 * var(--chop-amp)));
-		animation:
-			chop-scale calc(var(--dur-wave) * 4) var(--ease-wave)
-				calc(var(--i) * var(--stagger-wave) * 2) infinite alternate,
-			chop-transform var(--chop-dur) var(--ease-wave) var(--blink-delay) infinite alternate;
 	}
 
 	@keyframes chop-scale {
@@ -205,24 +170,6 @@
 		}
 		to {
 			transform: scaleY(var(--h2));
-		}
-	}
-
-	/* Most of the period at rest; a crest in the first tenth that lights as it
-	   peaks, breaks to a third, and is gone by a sixth. */
-	@keyframes whitecap {
-		0%,
-		16%,
-		100% {
-			scale: 1 1;
-			background-color: var(--ink-rule-faint);
-		}
-		5% {
-			scale: 1 var(--h1);
-			background-color: var(--ink-border-soft);
-		}
-		9% {
-			scale: 1 calc(1 + (var(--h1) - 1) * 0.35);
 		}
 	}
 
@@ -249,7 +196,7 @@
 	@media (prefers-reduced-motion: reduce) {
 		.skeleton::after,
 		.scan,
-		.chop[data-chop] {
+		.chop {
 			animation: none;
 		}
 	}

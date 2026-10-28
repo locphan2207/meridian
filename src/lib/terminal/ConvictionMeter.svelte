@@ -1,7 +1,5 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { dev } from '$app/environment';
-	import { page } from '$app/state';
 	import { nameOf } from '$lib/domain/checkNames';
 	import type { Read } from '$lib/domain/theRead';
 	import { terminal } from '$lib/state/terminal.svelte';
@@ -65,14 +63,6 @@
 			: undefined
 	);
 
-	/* Which loading chop to draw while the versions are explored — `?chop=a`
-	   in dev only. Temporary: the switch goes once one is chosen. */
-	const CHOPS = ['a', 'b', 'c', 'd'] as const;
-	const chop = $derived.by(() => {
-		const asked = dev ? page.url.searchParams.get('chop') : null;
-		return CHOPS.find((c) => c === asked) ?? 'b';
-	});
-
 	/* The button's whole content in one phrase, since the bars say nothing to a screen reader. */
 	const summary = $derived(
 		`Signals: ${pending ? 'still loading' : tally.map((t) => t.text).join(', ')}${basis ? `, ${basis}` : ''}. Open the Signal Board.`
@@ -120,8 +110,8 @@
 		board is always the same eleven checks, and that is known before any of
 		them answer, which is also why the labels are drawn straight away. Each
 		bar rises and falls in height on its own periods, like rough water
-		(`Skeleton` `variant="chop"`, the tables in `tokens.css`; four versions
-		under exploration, `data-chop`), all of it a transform from the bar's
+		(`Skeleton` `variant="chop"`, the tables in `tokens.css`), each bar
+		on its own as the blink is, all of it a transform from the bar's
 		bottom edge, under the same peak the arrival swell keeps. The rail's
 		mini meter keeps the plain blink. Each moving bar is the settled cell's
 		box, 6px at a 2px radius, so nothing moves when the read lands. At the handoff the bars drop to an empty track and the wave
@@ -158,7 +148,6 @@
 						radius="2px"
 						variant="chop"
 						step={i}
-						{chop}
 					/>
 				{:else}
 					<span
