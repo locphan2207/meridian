@@ -846,6 +846,21 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-28 — The income statement gets its own section.** The owner's
+  call: the flow was a third button on the Earnings tab's toggle (Bars ·
+  Table · Flow), so a reader had to know it was there and click for it, and a
+  name with no reported prints — a fund, a fresh IPO — drew no toggle and could
+  not reach it at all. The toggle is Bars · Table again, and the tab is two
+  sections stacked and both drawn on opening it: the reaction history with its
+  controls, then **Income statement · latest filed quarter**, "From the SEC",
+  under the same label-and-sub header row the history uses, the rule between
+  them the header's own. History first, because the tab's question is how the
+  print was received and the statement is what was printed. Each section loads,
+  fails into its own error panel and states its absence on its own: SPY,
+  which has neither prints nor a 10‑Q, reads as two short stated absences
+  rather than a blank tab. The statement is still read only while the tab is
+  open. At 390 the sections stack in the tab's one scroller, and `check:ui`'s
+  phone pass checks the section where it stands instead of clicking for it.
 - **2026-10-28 — The Flow view gets its segments.** Phase 2 of the
   earnings-flow research: revenue by segment is a column to the left of
   Revenue, and operating income by segment a callout on Operating profit —

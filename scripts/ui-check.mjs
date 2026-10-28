@@ -961,21 +961,31 @@ async function phoneTabs(page, where) {
 		await shot(page, `${where.replace(' ', '-')}-${tab}`);
 
 		/*
-		 * The Earnings tab's Flow view is a panel of its own — a different
-		 * read, drawn top to bottom on a phone with its own label layout — so
-		 * it gets the same three checks rather than riding on the Bars view's.
-		 * Back to Bars after, which is the view the rest of the suite expects.
+		 * The Earnings tab's income statement is a section of its own under
+		 * the reaction history — a different read, drawn top to bottom on a
+		 * phone with its own label layout — and it is drawn on opening the
+		 * tab, with nothing to click. So the check waits for it to settle
+		 * where it stands, scrolls it into view, and runs the same three
+		 * checks over it rather than riding on the history's.
 		 */
 		if (tab === 'earnings') {
-			const flow = page.getByRole('button', { name: 'Flow', exact: true });
-			if ((await flow.count()) === 0) {
-				check(`${where}: the Earnings tab offers Flow`, false, {});
+			const section = page.locator('section[aria-label="Income statement"]');
+			if ((await section.count()) === 0) {
+				check(`${where}: the Earnings tab draws the income statement`, false, {});
 				continue;
 			}
-			await flow.click();
+			check(
+				`${where}: the income statement needs no click`,
+				(await page.getByRole('button', { name: 'Flow', exact: true }).count()) === 0,
+				{}
+			);
 			await page
-				.waitForSelector('.flow .sankey, .flow .stated, .flow [role="alert"]', { timeout: 30000 })
+				.waitForSelector(
+					'section[aria-label="Income statement"] :is(.sankey, .stated, [role="alert"])',
+					{ timeout: 30000 }
+				)
 				.catch(() => {});
+			await section.scrollIntoViewIfNeeded();
 			await sleep(1000);
 			const flowAcross = await sideways(page);
 			check(`${where}: earnings flow does not scroll sideways`, flowAcross.length === 0, flowAcross.slice(0, 6));
@@ -984,7 +994,6 @@ async function phoneTabs(page, where) {
 			const flowCut = await clipped(page);
 			check(`${where}: earnings flow is not clipped at the right edge`, flowCut.length === 0, flowCut.slice(0, 6));
 			await shot(page, `${where.replace(' ', '-')}-earnings-flow`);
-			await page.getByRole('button', { name: 'Bars', exact: true }).click();
 		}
 	}
 }

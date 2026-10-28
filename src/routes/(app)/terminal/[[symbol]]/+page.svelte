@@ -119,8 +119,8 @@
 	});
 
 	/*
-	 * The filed statement behind the Earnings tab's Flow view, started only
-	 * while that tab is open. Unlike the history above it is a read against the
+	 * The filed statement behind the Earnings tab's income-statement section,
+	 * started only while that tab is open — the section is drawn on opening it. Unlike the history above it is a read against the
 	 * SEC — up to half a megabyte, under a published per-agent limit — and
 	 * nothing outside the tab reads it, so browsing names does not spend it.
 	 * Its own effect so a tab switch does not rerun the loads above.

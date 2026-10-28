@@ -271,61 +271,49 @@
 		{/if}
 	</header>
 
-	<!-- The controls and the views are gated on there being prints at all: the
-	     read above already says a name has never reported, and repeating it
-	     under a Table/Bars toggle that switches between two empty panels says
-	     it twice and offers a choice about nothing. A failed history is scoped
-	     to the history: the next date above is a separate read off the company
-	     record, and it answers on its own. -->
-	{#if failed}
-		<ErrorPanel
-			title="The earnings history is unavailable"
-			detail={failure?.message ?? 'The upstream did not answer.'}
-			onretry={() => earningsHistory.load(symbol, true)}
-		/>
-	{:else if pending || !empty}
+	<!--
+		Two sections, one above the other, both drawn on opening the tab: how the
+		tape took each print, then the latest filed quarter's income statement.
+		They are different reads — Nasdaq's prints, the SEC's filing — so each
+		loads, fails and states its absence under its own header, and neither
+		waits on or hides the other. A fund or a fresh IPO with no prints still
+		gets its statement; a name the SEC has nothing for still gets its
+		reactions. The history leads because the tab's question is how the
+		print was received; the statement is what was printed.
+	-->
+	<section class="section" aria-label="Reaction history">
 		<div class="controls">
 			<!-- Two pieces, so a line too narrow for both breaks between them
 			     rather than inside either: see the phone's `.controls`. -->
-			{#if terminal.earningsView === 'flow'}
-				<span class="label">
-					<span class="piece">Income statement</span>
-					<span class="piece">· latest filed quarter</span>
-				</span>
-				<span class="sub">From the SEC</span>
-			{:else}
-				<span class="label">
-					<span class="piece">Reaction history</span>
-					{#if summary.quarters}<span class="piece">· last {countWord(summary.quarters)} quarters</span>{/if}
-				</span>
+			<span class="label">
+				<span class="piece">Reaction history</span>
+				{#if summary.quarters}<span class="piece">· last {countWord(summary.quarters)} quarters</span>{/if}
+			</span>
+			<!-- The toggle is gated on there being prints at all: a Table/Bars
+			     choice between two empty panels offers a choice about nothing. -->
+			{#if !failed && (pending || !empty)}
 				<span class="sub">
 					{terminal.earningsView === 'bars' ? 'Oldest to newest' : 'Newest first'}
 				</span>
+				<div class="spacer"></div>
+				<div class="segmented">
+					<button
+						class="segment"
+						class:on={terminal.earningsView === 'table'}
+						aria-pressed={terminal.earningsView === 'table'}
+						onclick={() => (terminal.earningsView = 'table')}>Table</button
+					>
+					<button
+						class="segment"
+						class:on={terminal.earningsView === 'bars'}
+						aria-pressed={terminal.earningsView === 'bars'}
+						onclick={() => (terminal.earningsView = 'bars')}>Bars</button
+					>
+				</div>
 			{/if}
-			<div class="spacer"></div>
-			<div class="segmented">
-				<button
-					class="segment"
-					class:on={terminal.earningsView === 'table'}
-					aria-pressed={terminal.earningsView === 'table'}
-					onclick={() => (terminal.earningsView = 'table')}>Table</button
-				>
-				<button
-					class="segment"
-					class:on={terminal.earningsView === 'bars'}
-					aria-pressed={terminal.earningsView === 'bars'}
-					onclick={() => (terminal.earningsView = 'bars')}>Bars</button
-				>
-				<button
-					class="segment"
-					class:on={terminal.earningsView === 'flow'}
-					aria-pressed={terminal.earningsView === 'flow'}
-					onclick={() => (terminal.earningsView = 'flow')}>Flow</button
-				>
-			</div>
 		</div>
 
-		{#if missing.length && terminal.earningsView !== 'flow'}
+		{#if missing.length && !failed}
 			<!-- A history the calendar could not complete is partial, and says
 			     which quarters it lacks: three prints with a gap is not a company
 			     with three quarters on file. -->
@@ -335,18 +323,25 @@
 			</p>
 		{/if}
 
-		{#if terminal.earningsView === 'flow'}
-			<!-- A different read from the history above — the SEC's, not the
-			     print's — so it loads, fails and states its absence on its own.
-			     The newest print is passed in so the flow can say when the filed
-			     quarter is behind it. -->
-			<IncomeFlow {symbol} latest={history?.prints[0]} />
+		<!-- A failed history is scoped to the history: the next date above is a
+		     separate read off the company record and the statement below is the
+		     SEC's, and both answer on their own. -->
+		{#if failed}
+			<ErrorPanel
+				title="The earnings history is unavailable"
+				detail={failure?.message ?? 'The upstream did not answer.'}
+				onretry={() => earningsHistory.load(symbol, true)}
+			/>
 		{:else if pending}
 			<div class="loading">
 				{#each Array(4) as _, i (i)}
 					<Skeleton width="100%" height="34px" />
 				{/each}
 			</div>
+		{:else if empty}
+			<!-- Said once and short: the read above already says the name has
+			     never reported, and this only says what the section would hold. -->
+			<p class="stated">No reported quarters on file, so there are no reactions to measure.</p>
 		{:else if terminal.earningsView === 'table'}
 			<div class="table">
 				<div class="row head-row">
@@ -454,7 +449,21 @@
 				</div>
 			</div>
 		{/if}
-	{/if}
+	</section>
+
+	<section class="section" aria-label="Income statement">
+		<div class="controls">
+			<span class="label">
+				<span class="piece">Income statement</span>
+				<span class="piece">· latest filed quarter</span>
+			</span>
+			<span class="sub">From the SEC</span>
+		</div>
+
+		<!-- The newest print is passed in so the flow can say when the filed
+		     quarter is behind it; with no prints there is nothing to be behind. -->
+		<IncomeFlow {symbol} latest={history?.prints[0]} />
+	</section>
 </div>
 
 {#snippet tableRow(row: EarningsRow)}
@@ -675,6 +684,31 @@
 	.gaps {
 		flex: none;
 		padding: 0 16px 6px;
+	}
+
+	/* ---- Sections -------------------------------------------------------- */
+
+	/* The reaction history and the income statement, stacked and both open;
+	   the rule between them is the header's own. */
+	.section {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.section + .section {
+		border-top: 1px solid var(--ink-rule-soft);
+	}
+
+	.stated {
+		margin: 0;
+		padding: 4px 16px 18px;
+		font-size: var(--text-small);
+		color: var(--ink-secondary);
+		line-height: 1.45;
+		text-wrap: pretty;
+		max-width: 72ch;
 	}
 
 	/* ---- Controls -------------------------------------------------------- */
