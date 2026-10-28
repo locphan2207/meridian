@@ -190,12 +190,10 @@ the ladder (see Type).
 
 A new screen that needs a new colour is usually a signal that something is wrong
 with the idea, not a reason to add a token. The palette is deliberately narrow:
-one warm near-black ground, one cyan accent, semantic green/red **reserved for
-price direction only**, and verdict tokens of their own. Never use the accent for
-up/down data or for a verdict, and never use up/down *directly* for anything that
-isn't a price move (a verdict may take their values through its own token)
-— the moment green means both "rising" and "good", the reader has to
-think about which.
+one warm near-black ground, one cyan accent, semantic green/red for **gain and
+loss** (a price up or down, a profit or a loss), and verdict tokens of their own.
+Never use the accent for up/down data or for a verdict, and a verdict takes the
+green and red values through its own token rather than naming `--up`/`--down`.
 
 **Verdicts have their own tokens** (`--verdict-bull`, `--verdict-bear`,
 `--verdict-bull-strong`, `--verdict-bear-strong`, `--verdict-neutral`,
@@ -240,43 +238,26 @@ testable and readable by someone who doesn't know the UI framework. If a new
 feature's logic can only be described in terms of components, it probably isn't
 designed yet.
 
-### 5. Direction is position; colour is magnitude
+### 5. Green is gain, red is loss
 
-Green and red are reserved for price direction, and rule 3 already says so. The
-Macro and Ownership views are where that reservation started costing something,
-because both are full of things that *have* a direction and are not obviously
-price moves: a CPI print against its survey, an institution adding to a stake, a
-yield rising — which is a bond price falling, so green would mean both at once.
+Green and red mean gain and loss: a price up or down, a profit or a loss. They
+are not reserved for price. They are still reserved for *that*, though, so
+nothing is green or red because it is "good" or "bad" in a way no figure on the
+screen states, and the accent never stands in for either.
 
-The answer Macro uses is that **direction is carried by position and colour is
-carried by magnitude**. A release is tiered with a filled dot against a ring
-rather than with a hue, and nothing on Macro is green or red. That still holds:
-a print above its survey is not a call on any one price, and a yield's two
-readings point opposite ways.
+Macro is the one place that does not use them. Its figures have a direction and
+are not obviously a gain: a CPI print against its survey, a yield rising, which
+is a bond price falling. A release is tiered with a filled dot against a ring
+instead, and Macro's UI is unchanged. Ownership tones its share changes
+(`--up` for a purchase or an addition, `--down` for a sale or a trim) on the
+figures only, and keeps the bar's position and the "Buy"/"Sell" word so colour
+is never the only cue.
 
-Ownership started the same way and no longer is. Its change bar sat left or
-right of a centre rule with the accent for length, and its figures were ink. In
-October 2026 the owner judged the result monotone — a reader could not tell a
-page of selling from a page of buying without reading every label — and decided
-that a share bought or sold *is* a position on the price, which puts it inside
-rule 3's extension rather than outside it. So the register now tones its
-figures, and keeps the position too: the bar still sits left or right of the
-rule, the sign and the "Buy"/"Sell" word still print, and colour is never the
-only cue. What it took with it is the limit, not the principle — text only,
-never a row wash, figures not labels, and cyan left to mean "open market".
-
-If a new panel finds itself wanting green for "good", that is still the signal
-to find a positional encoding, not to widen the reservation. Ownership's
-exception rests on a buy being a bet on the price, and a panel that cannot say
-the same about its figures does not get one.
-
-The Earnings tab's Flow view is the second exception, and the owner's: in
-October 2026 they asked for red and blue there. Blue is money in and money
-kept, red is money spent, and a shortfall is a red outline. It stays contained
-the way Ownership's does: the pair is `--flow-in` and `--flow-out`, a blue and a
-red of their own (not `--up`/`--down`, and not the cyan accent), nothing else
-reads them, position still tells the same story, labels stay ink, and the view
-still never says "good" or "bad" in colour alone.
+The Earnings tab's Flow view is where profit and loss are drawn. Gross,
+operating, pre-tax and net profit are green when positive; a gross, operating,
+pre-tax or net loss, which is a shortfall drawn as an outline, is red. Revenue
+and its segments keep the accent and costs stay ink, so the only two colours
+that are not chrome are the two that carry the answer.
 
 ### 6. State the gap rather than filling it
 
@@ -464,7 +445,7 @@ the sentence. Under reduced motion it still rises and names itself, unanimated.
 
 **2. A measurement drawn once, on arrival.** The conviction meter's cells, the
 fear & greed arc and needle, the map's sector
-blocks, the earnings reaction bars, the earnings flow's ribbons. These are the product doing the one thing it
+blocks, the earnings reaction bars. These are the product doing the one thing it
 exists to do — answering — and the animation is the answer arriving. This is
 where the motion goes, because this is the only moment the product knows
 something the reader does not.
@@ -854,21 +835,31 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
-- **2026-10-28 — The Flow view goes red and blue (owner's exception to rule
-  5).** The owner preferred red and blue to the ink-and-accent flow, and asked
-  for it. Blue marks money in and money kept — the revenue sources and
-  segments, Revenue, Gross profit, Operating profit, Pre-tax and Net profit,
-  non-operating income and a tax benefit; red marks money spent — cost of
-  revenue, operating expenses and their breakdown, tax, and non-operating
-  losses; a shortfall stays a dashed outline with nearly no fill, in red.
-  Three palettes were drawn on META, RIVN and JPM: cobalt and crimson
-  (`oklch(0.64 0.17 262)` / `oklch(0.58 0.19 8)`), a muted steel and brick, and
-  indigo and rose. Cobalt and crimson shipped: the clearest blue against red,
-  the red a deeper hue and lightness than `--down` and the blue well clear of
-  the cyan accent. Only token values changed: `--flow-in` and `--flow-out`,
-  with the existing roles as weights of them, and the ribbons still translucent
-  fills and the nodes solid. Labels did not change; they stay ink. **Motion is
-  unchanged.**
+- **2026-10-28 — The Flow view shows profit and loss in green and red (owner's
+  decision, October 2026: green and red are no longer reserved for price; they
+  mean gain and loss, first used by the Flow view's profit and loss).** The
+  owner first asked for red and blue, then for the point to be profit and loss
+  shown clearly. Rule 5's reservation is removed rather than excepted.
+  Green marks gross, operating, pre-tax and net profit, nodes and ribbons, when
+  positive; red marks a gross, operating, pre-tax or net loss, which stays a
+  shortfall drawn as an outline with nearly no fill. Revenue and its segments
+  keep the accent, and costs stay ink, because the two colours that carry the
+  answer should be the only two that are not chrome. Three palettes were drawn
+  on META, RIVN, RIVN a year earlier and JPM: the price tokens themselves at
+  ribbon alpha; the muted verdict pair; and a pair of the flow's own with the
+  costs in a cool slate. The price tokens shipped: one green and one red for
+  gain and loss across the product. Only token values changed
+  (`--flow-profit` and `--flow-loss`); roles and labels are as they were. The
+  earlier red-and-blue palette was drawn and not shipped.
+- **2026-10-28 — The Flow view stops drawing itself.** The ribbons used to
+  open along the flow on arrival, column by column on `--stagger`. The owner
+  did not think it looked good, so the animation, its keyframes and its
+  reduced-motion override are gone, and with them the `{#key}` on symbol and
+  filed period, which existed only to make the draw run once. The flow is
+  simply there when it loads, as the bars and labels always were. Rule 2 now
+  names the conviction meter, the dial, the map's sector blocks and the
+  earnings reaction bars. The entries below that describe the draw are kept as
+  history.
 - **2026-10-28 — The Flow view gets its segments.** Phase 2 of the
   earnings-flow research: revenue by segment is a column to the left of
   Revenue, and operating income by segment a callout on Operating profit —

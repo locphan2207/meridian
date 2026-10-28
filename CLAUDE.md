@@ -165,7 +165,7 @@ the rest of the record with them.
 
 **Tokens, not literals.** No component hard-codes a colour, type size, radius or
 duration; all come from `src/styles/tokens.css` via `var(--…)`. Never use the
-accent for price direction — `--up` and `--down` are semantic and reserved, cyan
+accent for price direction — `--up` and `--down` mean gain and loss, cyan
 is chrome. `tabular-nums` is set globally on `body` so prices can't jitter.
 
 **Provenance is disclosed, never simulated.** The status chip reports how current
@@ -485,14 +485,15 @@ reader chose and never moves on a data refresh (owner's choice, October 2026). T
 itself were all built against this rule and all removed: individually fine,
 together they made the product acknowledge every click, and a terminal that
 answers back competes with the figures on it. The bar is a whole workspace
-vanishing, not a click.
+vanishing, not a click. The Earnings tab's flow built a ribbon-drawing arrival
+and lost it too, at the owner's request (October 2026): it is simply there when
+it loads.
 
 The second is where the motion actually goes — the conviction meter, the
 fear & greed dial, the map's sector blocks, the Earnings tab's
-reaction bars and its flow's ribbons — and it carries a condition: **on arrival, never on a refresh.**
+reaction bars — and it carries a condition: **on arrival, never on a refresh.**
 These all sit over polled upstreams, and the keys enforce it: a sector keyed by
-name, a tile keyed by symbol and a bar card keyed by its reported date (and a flow keyed by its
-filed period) are updated rather than replaced when prices move, so a mount animation has nothing
+name, a tile keyed by symbol and a bar card keyed by its reported date are updated rather than replaced when prices move, so a mount animation has nothing
 to replay on. A value that changes after it is drawn eases instead
 (the dial's needle), which moves colour or angle but never position.
 
@@ -564,7 +565,7 @@ and the map tile's hover hairline are kept under it; everything else goes.
   consensus and guidance columns are permanently absent for the same class of
   reason: nothing keyless publishes either. The revenue *actual* is real, off the
   quarterly income statement, joined to the surprise table on the fiscal quarter.
-- **The Earnings tab's Flow view is red and blue** — blue for money in and kept, red for money spent, a shortfall a red outline — by the owner's choice (October 2026), a dated exception to rule 5. The pair is `--flow-in` / `--flow-out` in `tokens.css`, distinct from `--up`/`--down` and the accent, and nothing else reads them.
+- **The Earnings tab's Flow view draws profit green and a loss red**, the owner's decision of October 2026 that green and red mean gain and loss rather than price alone (`design/README.md`, rule 5). Revenue and its segments keep the accent and costs stay ink; the pair is `--flow-profit` / `--flow-loss` in `tokens.css`.
 - **The Earnings tab's Flow view draws filed figures, not adjusted ones**, so
   META's year-ago quarter keeps its 87% effective tax rate and the margin change
   is the GAAP one, not a press release's. It is **a quarter behind until the
