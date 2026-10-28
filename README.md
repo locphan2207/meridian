@@ -231,7 +231,7 @@ mark that can never be set still makes a claim by existing.
   draws the previous quarter, and its caption names both. The figures are GAAP
   as filed, never adjusted, and carry no one-off annotations, which exist only
   as press-release prose. Its shape follows the lines each filer tags: a bank
-  has its own, an operating loss stops at a stated net loss, and a statement
+  has its own, a loss is drawn as red nodes carried on to a net loss at the right edge, and a statement
   whose lines do not add up — an insurer, or a large minority interest — draws
   nothing and says which lines disagree, rather than a balancing remainder. A
   fund files no 10-Q and a foreign issuer an annual 20-F; both are stated

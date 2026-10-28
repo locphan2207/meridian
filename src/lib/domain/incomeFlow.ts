@@ -1,6 +1,7 @@
 /**
  * A filed quarter drawn as a flow: revenue on the left, what was spent peeling
- * away below, what was kept running on to net profit.
+ * away below, what was kept — or lost — running on to the bottom line at the
+ * right edge.
  *
  * Two pure functions. `buildGraph` decides what the statement can honestly be
  * drawn as — which nodes exist, what flows where, and the notes that say why —
@@ -28,15 +29,16 @@
  *    of operating expense those leave is one unnamed "Other operating costs"
  *    node (AMZN tags fulfilment and technology under its own extension
  *    concepts, which `companyfacts` does not carry).
- * 4. **Non-operating income or loss, and pre-tax**, only when material — half a
- *    percent of revenue. Below that the pre-tax column is a column of one.
- * 5. **Tax**, as an outflow; a tax *benefit* is an inflow into net profit
- *    rather than a negative ribbon.
- * 6. **Losses are shortfalls.** An operating loss enters as a dashed inflow
- *    beside the costs it failed to cover, and nothing flows on to pre-tax or
- *    net, because nothing was left to: the net loss is stated in text. A gross
- *    loss means revenue flows wholly into cost of revenue, the gross loss
- *    enters beside it, and operating expenses are drawn wholly uncovered.
+ * 4. **Non-operating income or costs, and pre-tax**, only when material — half
+ *    a percent of revenue. Below that the pre-tax column is a column of one.
+ * 5. **Tax**, as an outflow; a tax *benefit* is income, an inflow into net
+ *    profit rather than a negative ribbon.
+ * 6. **Every flow ends at the bottom line, and a loss carries on to it.** The
+ *    columns are the statement's order — segments, revenue, gross, operating,
+ *    pre-tax, net — and the last one holds Net profit in green or Net loss in
+ *    red, in the same place either way. A loss is a red node at its own line
+ *    that flows on rightward: Operating loss → Pre-tax loss → Net loss, with
+ *    the lines between them as small adjustments (see below).
  * 7. **Segments are a column before revenue**, when `incomeSegments.ts` found
  *    a breakdown that sums to it: each segment flows into revenue, and the
  *    products the filing nests inside one flow into it. Operating income by
@@ -52,12 +54,52 @@
  *    much. A "balancing" remainder would be an invented line, and an invented
  *    line looks exactly like a real one (`design/README.md`, rule 2).
  *
+ * ## How a loss is drawn (owner's choice, October 2026)
+ *
+ * A flow cannot draw a loss as an outflow: RIVN's $179M of gross profit cannot
+ * send $1.0B to operating expenses. Something has to stand for the missing
+ * $836M, and there are three places to put it. As an inflow into the costs —
+ * the shape this view had first — it sits upstream of what it explains, so
+ * nothing can flow on from it to pre-tax and net without drawing the same
+ * $836M twice, once paying the costs and once carried forward, and a reader
+ * adds the two. Leaving the costs' bars taller than what reaches them, with
+ * nothing to say why, makes the difference look like an error.
+ *
+ * So the difference is drawn where it arises, as what it is. **A cost that
+ * nothing covered keeps its full bar; ribbons fill the part that was covered,
+ * and the rest is outlined in red at the end nearest the loss.** The loss is
+ * the red node beside it, in the same column, and it is exactly that much —
+ * plus any loss carried in from the column before. `matched` records the
+ * pairing, and with it counted every figure balances: a node's ribbons in,
+ * plus what is matched on that side, equal its figure and its ribbons out.
+ * From the loss, a ribbon runs on rightward to the next line's result.
+ *
+ * Between losses, the lines are adjustments:
+ *
+ * - **A cost makes the loss larger.** Nothing is left to cover it, so its
+ *   whole bar is outlined, matched to the larger loss beside it: RIVN's year-
+ *   ago operating expenses ($908M) and its gross loss ($206M) make its
+ *   operating loss ($1.1B).
+ * - **Income makes it smaller**, and branches off it: a tax benefit or
+ *   non-operating income takes its share of the loss's ribbon, and the rest
+ *   carries on, narrower, as the next loss.
+ * - **Income larger than the loss** cancels it and flows on to a profit; the
+ *   part that cancelled the loss is outlined at the end of the income's bar,
+ *   matched to the loss beside it.
+ * - **A profit that a cost overtakes** — operating profit less a larger
+ *   non-operating cost, or pre-tax profit less a larger tax — covers what it
+ *   can, and the rest is the new loss, as above.
+ *
+ * A gross loss is the same rule at the first line: revenue covers part of the
+ * cost of revenue, and the rest is the gross loss, which carries on.
+ *
  * ## Colour is profit and loss
  *
  * Green is profit and red is a loss (rule 5): a `kept` node and its ribbons
- * are green, a `deficit` is red, and revenue, its sources and the costs keep the
- * accent and ink. Position still says kept versus spent. `role` is the
- * encoding; the component maps it to the flow tokens.
+ * are green, a `loss` node and the ribbons between losses are red. Costs are
+ * a muted red — red because they are money leaving, muted so a loss still
+ * stands out from ordinary spending — and revenue and its sources keep the
+ * accent. `role` is the encoding; the component maps it to the flow tokens.
  */
 
 import type { ApiIncomeLines, ApiIncomeSegments, ApiIncomeStatement } from '$lib/data/api';
@@ -69,12 +111,12 @@ import { operatingNote } from './incomeSegments';
 /**
  * What a node is, which decides where it sits and how it is toned.
  *
- * `source` feeds revenue or a node below it (a segment, net interest income,
- * non-operating income, a tax benefit); `kept` is what remains at each stage;
- * `cost` is spent; `deficit` is a shortfall — a loss — drawn as an inflow that
- * did not come from revenue.
+ * `source` feeds revenue or a result (a segment, net interest income,
+ * non-operating income, a tax benefit), or takes a share of a loss it
+ * offsets; `kept` is a profit at one line of the statement; `loss` is a loss
+ * at one; `cost` is spent.
  */
-export type FlowRole = 'revenue' | 'source' | 'kept' | 'cost' | 'deficit';
+export type FlowRole = 'revenue' | 'source' | 'kept' | 'loss' | 'cost';
 
 export interface FlowNode {
 	id: string;
@@ -82,7 +124,7 @@ export interface FlowNode {
 	/** The magnitude drawn, always positive. A loss's sign is in its role and label. */
 	value: number;
 	role: FlowRole;
-	/** A margin (kept), a share of revenue (costs, sources) or a tax rate, as a fraction. */
+	/** A margin (kept, loss), a share of revenue (costs, sources) or a tax rate, as a fraction. */
 	share?: { value: number; of: 'margin' | 'revenue' | 'rate' };
 	/** Against the same quarter a year earlier: growth for a figure, points for a margin or rate. */
 	change?: { value: number; unit: 'growth' | 'points' };
@@ -97,6 +139,12 @@ export interface FlowNode {
 	 * income by segment, on Operating profit.
 	 */
 	callout?: FlowCallout[];
+	/**
+	 * Part of the figure no ribbon carries, because a loss in the same column
+	 * is that much: of a cost, what nothing covered; of income, what went to
+	 * cancel a loss. Drawn as that end of the bar, outlined in red.
+	 */
+	matched?: { value: number; loss: string };
 }
 
 export interface FlowCallout {
@@ -117,11 +165,6 @@ export interface FlowGraph {
 	links: FlowLink[];
 	/** Sentences for under the chart: what was computed, what is absent and why. */
 	notes: string[];
-	/**
-	 * A result the flow stops short of — the net loss after an operating loss —
-	 * stated in text because nothing flows on to it.
-	 */
-	stated?: FlowNode;
 }
 
 export type Flow = { graph: FlowGraph; refused?: undefined } | { graph?: undefined; refused: string };
@@ -241,6 +284,30 @@ const DERIVED = {
 		"Operating expenses less the lines named beside it; the filer tags the rest under its own XBRL concepts, which SEC's figures do not carry"
 } as const;
 
+/** The result so far — revenue, then each line's profit or loss — and its signed figure. */
+interface Head {
+	id: string;
+	label: string;
+	value: number;
+}
+
+/** The next line's result, before its sign decides whether it is a profit or a loss. */
+interface Next {
+	id: string;
+	profit: string;
+	loss: string;
+	/** Signed, as filed. */
+	value: number;
+	prev?: number;
+	extra?: Partial<FlowNode>;
+	/** Which is added to the graph first — kept as it was, so a layout's ties break the same way. */
+	first: 'result' | 'adds';
+}
+
+const lower = (s: string) => (s === 'R&D' || s === 'SG&A' || s === 'G&A' ? s : s.charAt(0).toLowerCase() + s.slice(1));
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const article = (s: string) => (/^[aeiou]/i.test(s) ? 'an' : 'a');
+
 /**
  * The statement as a flow, or why it cannot be one.
  *
@@ -266,14 +333,18 @@ export function buildGraph(statement: ApiIncomeStatement, segments?: ApiIncomeSe
 		if (value > 0) links.push({ from, to, value });
 	};
 
+	/** A margin and its move in points against the year-ago quarter. */
+	const margin = (cur: number, prev: number | undefined): Pick<FlowNode, 'share' | 'change'> => ({
+		share: { value: cur / rev, of: 'margin' },
+		...points(cur / rev, prev !== undefined && prevRev ? prev / prevRev : undefined)
+	});
 	/** A node for what remains, with its margin and the margin's move in points. */
 	const kept = (id: string, label: string, cur: number, prev: number | undefined): FlowNode => ({
 		id,
 		label,
 		value: cur,
 		role: 'kept',
-		share: { value: cur / rev, of: 'margin' },
-		...points(cur / rev, prev !== undefined && prevRev ? prev / prevRev : undefined)
+		...margin(cur, prev)
 	});
 	/** A node for what was spent (or a source), with its share of revenue and its growth. */
 	const part = (
@@ -291,7 +362,78 @@ export function buildGraph(statement: ApiIncomeStatement, segments?: ApiIncomeSe
 		...grew(cur, prev)
 	});
 
+	const named = (ns: FlowNode[]) => ns.map((n) => `${lower(n.label)} (${usd(n.value)})`).join(' and ');
+
+	/**
+	 * One line of the statement: from the result so far to the next, through
+	 * the costs it pays or the income it adds — rule 6 and the section above,
+	 * case by case. Returns the next result, which the line after starts from.
+	 */
+	function settle(head: Head, adds: FlowNode[], next: Next): Head {
+		const r0 = head.value;
+		const r1 = next.value;
+		const label = r1 >= 0 ? next.profit : next.loss;
+		const node: FlowNode = {
+			...(r1 >= 0 ? kept(next.id, label, r1, next.prev) : { id: next.id, label, value: -r1, role: 'loss' as const, ...margin(r1, next.prev) }),
+			...next.extra
+		};
+		if (next.first === 'result') add(node);
+		adds.forEach(add);
+		if (next.first === 'adds') add(node);
+
+		const income = adds[0]?.role === 'source';
+		const them = adds.length > 1 ? 'them' : 'it';
+		if (r0 >= 0 && income) {
+			link(head.id, next.id, r0);
+			for (const a of adds) link(a.id, next.id, a.value);
+		} else if (r0 >= 0 && r1 >= 0) {
+			link(head.id, next.id, r1);
+			for (const a of adds) link(head.id, a.id, a.value);
+		} else if (r0 >= 0) {
+			// A profit a cost overtakes: it covers what it can, in order, and the
+			// rest of each cost is the loss beside it.
+			let left = r0;
+			for (const a of adds) {
+				const covered = Math.min(a.value, left);
+				left -= covered;
+				link(head.id, a.id, covered);
+				if (a.value > covered) a.matched = { value: a.value - covered, loss: next.id };
+			}
+			notes.push(
+				`${capital(named(adds))} exceeded ${lower(head.label)} (${usd(r0)}), which covers ${r0 > 0 ? 'only part' : 'none'} of ${them}; the uncovered ${usd(-r1)}, outlined in red, is the ${lower(label)}.`
+			);
+		} else if (!income) {
+			// A loss and a cost: nothing covers the cost, and the loss grows by it.
+			link(head.id, next.id, -r0);
+			for (const a of adds) a.matched = { value: a.value, loss: next.id };
+			notes.push(
+				`${capital(named(adds))} came on top of the ${lower(head.label)}, with nothing left to cover ${them}: outlined in red, ${adds.length > 1 ? 'they add' : 'it adds'} to the loss, which carries on as ${article(label)} ${lower(label)} of ${usd(-r1)}.`
+			);
+		} else if (r1 < 0) {
+			// A loss and income that offsets part of it: the income branches off.
+			link(head.id, next.id, -r1);
+			for (const a of adds) link(head.id, a.id, a.value);
+			notes.push(
+				`${capital(named(adds))} offset part of the ${lower(head.label)}, so ${adds.length > 1 ? 'they branch' : 'it branches'} off the loss rather than joining it; ${usd(-r1)} carries on as the ${lower(label)}.`
+			);
+		} else {
+			// Income larger than the loss: it cancels the loss and the rest flows on.
+			let need = r1;
+			for (const a of adds) {
+				const on = Math.min(a.value, need);
+				need -= on;
+				link(a.id, next.id, on);
+				if (a.value > on) a.matched = { value: a.value - on, loss: head.id };
+			}
+			notes.push(
+				`${capital(named(adds))} more than offset the ${lower(head.label)} (${usd(-r0)}): that part of ${them}, outlined in red, cancels the loss, and the rest is ${lower(label)}.`
+			);
+		}
+		return { id: next.id, label, value: r1 };
+	}
+
 	add({ id: 'revenue', label: 'Revenue', value: rev, role: 'revenue', ...grew(rev, prevRev) });
+	const revenue: Head = { id: 'revenue', label: 'Revenue', value: rev };
 
 	const net = c.net;
 	if (net === undefined)
@@ -320,26 +462,22 @@ export function buildGraph(statement: ApiIncomeStatement, segments?: ApiIncomeSe
 			link('nonii', 'revenue', c.nonii);
 		}
 
-		if (pre >= 0) {
-			add({ ...kept('pretax', 'Pre-tax profit', pre, p.pre), ...(c.computed.has('pre') ? { derived: DERIVED.pre } : {}) });
-			link('revenue', 'pretax', pre);
-		}
-		add(part('nie', 'Noninterest expense', 'cost', c.nie, p.nie));
-		link('revenue', 'nie', Math.min(c.nie, rev));
-		if (c.prov !== undefined && c.prov > 0) {
-			add(part('provision', 'Credit provision', 'cost', c.prov, p.prov));
-			link('revenue', 'provision', c.prov);
-		}
-		notes.push(
+		const costs = [part('nie', 'Noninterest expense', 'cost', c.nie, p.nie)];
+		if (c.prov !== undefined && c.prov > 0) costs.push(part('provision', 'Credit provision', 'cost', c.prov, p.prov));
+		const pretax = settle(revenue, costs, {
+			id: 'pretax',
+			profit: 'Pre-tax profit',
+			loss: 'Pre-tax loss',
+			value: pre,
+			prev: p.pre,
+			extra: c.computed.has('pre') ? { derived: DERIVED.pre } : {},
+			first: 'result'
+		});
+		notes.unshift(
 			'A bank: its statement has no cost of revenue, gross profit or operating-expense split, so those nodes are absent rather than zero. Revenue is net of the interest it pays.'
 		);
-		if (pre < 0) {
-			add(deficit('shortfall', 'Pre-tax loss', -pre));
-			link('shortfall', 'nie', -pre);
-			return { graph: { shape: 'bank', nodes, links, notes, stated: statedNet() } };
-		}
-		const closed = taxAndNet('pretax', pre);
-		if (closed) return closed;
+		const refused = taxAndNet(pretax);
+		if (refused) return refused;
 		return { graph: { shape: 'bank', nodes, links, notes } };
 	}
 
@@ -375,43 +513,28 @@ export function buildGraph(statement: ApiIncomeStatement, segments?: ApiIncomeSe
 
 	/* ---- 2. Gross profit, only over a filed cost of revenue --------------- */
 
-	let parent: string | undefined = 'revenue';
+	let head = revenue;
 	let top = rev;
 	let prevTop = prevRev;
-	let grossLoss = false;
 	if (c.cogs !== undefined) {
 		const gross = c.gross!;
 		if (statementHasGross(statement.lines) && off(rev - c.cogs, gross))
 			return {
 				refused: `The lines do not add up: revenue less cost of revenue is ${usd(rev - c.cogs)}, against filed gross profit of ${usd(gross)}.`
 			};
-		add(part('cogs', 'Cost of revenue', 'cost', c.cogs, p.cogs));
-		if (gross >= 0) {
-			add({ ...kept('gross', 'Gross profit', gross, p.gross), ...(c.computed.has('gross') ? { derived: DERIVED.gross } : {}) });
-			link('revenue', 'gross', gross);
-			link('revenue', 'cogs', c.cogs);
-			parent = 'gross';
-			if (c.computed.has('gross'))
-				notes.push(
-					`Gross profit* is revenue less cost of revenue (${usd(rev)} − ${usd(c.cogs)}); the filer reports no gross-profit line. What a filer counts as cost of revenue varies, so its margin is not comparable across companies.`
-				);
-		} else {
-			grossLoss = true;
-			add({
-				id: 'grossLoss',
-				label: 'Gross loss',
-				value: -gross,
-				role: 'deficit',
-				share: { value: gross / rev, of: 'margin' },
-				...points(gross / rev, p.gross !== undefined && prevRev ? p.gross / prevRev : undefined)
-			});
-			link('revenue', 'cogs', rev);
-			link('grossLoss', 'cogs', -gross);
-			parent = undefined;
+		head = settle(revenue, [part('cogs', 'Cost of revenue', 'cost', c.cogs, p.cogs)], {
+			id: 'gross',
+			profit: 'Gross profit',
+			loss: 'Gross loss',
+			value: gross,
+			prev: p.gross,
+			extra: c.computed.has('gross') ? { derived: DERIVED.gross } : {},
+			first: 'adds'
+		});
+		if (c.computed.has('gross'))
 			notes.push(
-				`A gross loss: cost of revenue (${usd(c.cogs)}) exceeded revenue (${usd(rev)}), so revenue flows wholly into it and the ${usd(-gross)} shortfall enters beside it. None of the operating expenses were covered.`
+				`${head.label}* is revenue less cost of revenue (${usd(rev)} − ${usd(c.cogs)}); the filer reports no gross-profit line. What a filer counts as cost of revenue varies, so its margin is not comparable across companies.`
 			);
-		}
 		top = gross;
 		prevTop = p.gross;
 	} else {
@@ -430,31 +553,24 @@ export function buildGraph(statement: ApiIncomeStatement, segments?: ApiIncomeSe
 			refused: `The lines do not add up: ${c.cogs !== undefined ? 'gross profit' : 'revenue'} less operating income is ${usd(opex)}, against filed operating expenses of ${usd(statement.lines.operatingExpenses)}.`
 		};
 	const prevOpex = prevTop !== undefined && p.op !== undefined ? prevTop - p.op : undefined;
-	add({
-		...part('opex', 'Operating expenses', 'cost', opex, prevOpex),
-		...(c.computed.has('opex') ? { derived: c.cogs !== undefined ? DERIVED.opex : DERIVED.opexNoCogs } : {})
-	});
-
-	if (op >= 0) {
-		add({ ...kept('operating', 'Operating profit', op, p.op), ...(callout ? { callout } : {}) });
-		link(parent!, 'operating', op);
-		link(parent!, 'opex', opex);
-	} else {
-		const covered = parent ? Math.max(0, top) : 0;
-		if (covered > 0) link(parent!, 'opex', covered);
-		add({
-			...deficit('opLoss', covered > 0 ? 'Operating loss' : 'Opex not covered', opex - covered),
-			...(callout ? { callout } : {}),
-			...(covered > 0
-				? { share: { value: op / rev, of: 'margin' as const }, ...points(op / rev, p.op !== undefined && prevRev ? p.op / prevRev : undefined) }
-				: {})
-		});
-		link('opLoss', 'opex', opex - covered);
-		if (!grossLoss)
-			notes.push(
-				`An operating loss of ${usd(op)}: operating expenses exceeded ${c.cogs !== undefined ? 'gross profit' : 'revenue'}, so the shortfall is drawn as an inflow and nothing flows on to pre-tax or net profit.`
-			);
-	}
+	head = settle(
+		head,
+		[
+			{
+				...part('opex', 'Operating expenses', 'cost', opex, prevOpex),
+				...(c.computed.has('opex') ? { derived: c.cogs !== undefined ? DERIVED.opex : DERIVED.opexNoCogs } : {})
+			}
+		],
+		{
+			id: 'operating',
+			profit: 'Operating profit',
+			loss: 'Operating loss',
+			value: op,
+			prev: p.op,
+			extra: callout ? { callout } : {},
+			first: 'adds'
+		}
+	);
 
 	const items: [string, string, number, number | undefined][] = [];
 	if (c.rnd !== undefined) items.push(['rnd', 'R&D', c.rnd, p.rnd]);
@@ -468,17 +584,17 @@ export function buildGraph(statement: ApiIncomeStatement, segments?: ApiIncomeSe
 	} else if (c.sm !== undefined) items.push(['sm', 'Sales & marketing', c.sm, p.sm]);
 	else if (c.ga !== undefined) items.push(['ga', 'G&A', c.ga, p.ga]);
 
-	const named = items.reduce((a, i) => a + i[2], 0);
-	if (items.length && named > opex + tol) {
+	const itemized = items.reduce((a, i) => a + i[2], 0);
+	if (items.length && itemized > opex + tol) {
 		notes.push(
-			`The operating costs this filing names (${usd(named)}) come to more than its operating expenses (${usd(opex)}), so some sit elsewhere on the statement; the breakdown is left out rather than drawn wrong.`
+			`The operating costs this filing names (${usd(itemized)}) come to more than its operating expenses (${usd(opex)}), so some sit elsewhere on the statement; the breakdown is left out rather than drawn wrong.`
 		);
 	} else if (items.length) {
 		for (const [id, label, v, pv] of items) {
 			add({ ...part(id, label, 'cost', v, pv), detail: true });
 			link('opex', id, v);
 		}
-		const rest = opex - named;
+		const rest = opex - itemized;
 		if (rest > REMAINDER * opex) {
 			const prevNamed = items.every((i) => i[3] !== undefined) ? items.reduce((a, i) => a + i[3]!, 0) : undefined;
 			const prevRest = prevOpex !== undefined && prevNamed !== undefined ? prevOpex - prevNamed : undefined;
@@ -494,8 +610,6 @@ export function buildGraph(statement: ApiIncomeStatement, segments?: ApiIncomeSe
 		}
 	}
 
-	if (op < 0) return { graph: { shape: 'standard', nodes, links, notes, stated: statedNet() } };
-
 	/* ---- 4. Non-operating, and pre-tax, when material --------------------- */
 
 	const pre = c.pre;
@@ -504,89 +618,70 @@ export function buildGraph(statement: ApiIncomeStatement, segments?: ApiIncomeSe
 			refused: `The lines do not add up: operating income plus non-operating income is ${usd(op + c.nonop)}, against filed pre-tax income of ${usd(pre)}.`
 		};
 
-	let from = 'operating';
-	let fromValue = op;
 	if (pre !== undefined && c.nonop !== undefined && Math.abs(c.nonop) >= MATERIAL * rev) {
-		const derivedPre = c.computed.has('pre') ? { derived: DERIVED.pre } : {};
 		const derivedNonop = c.computed.has('nonop') ? { derived: DERIVED.nonop } : {};
-		if (c.nonop > 0) {
-			add({ ...kept('pretax', 'Pre-tax profit', pre, p.pre), ...derivedPre });
-			add({ ...part('nonop', 'Non-operating income', 'source', c.nonop, p.nonop), ...derivedNonop });
-			link('operating', 'pretax', op);
-			link('nonop', 'pretax', c.nonop);
-		} else {
-			add({ ...part('nonop', 'Non-operating loss', 'cost', -c.nonop, p.nonop !== undefined && p.nonop < 0 ? -p.nonop : undefined), ...derivedNonop });
-			if (pre <= 0) {
-				link('operating', 'nonop', op);
-				add(deficit('shortfall', 'Pre-tax loss', -pre));
-				link('shortfall', 'nonop', -pre);
-				notes.push(`Non-operating costs exceeded operating profit, leaving a pre-tax loss of ${usd(pre)}; nothing flows on to net profit.`);
-				return { graph: { shape: 'standard', nodes, links, notes, stated: statedNet() } };
-			}
-			add({ ...kept('pretax', 'Pre-tax profit', pre, p.pre), ...derivedPre });
-			link('operating', 'pretax', pre);
-			link('operating', 'nonop', -c.nonop);
-		}
-		from = 'pretax';
-		fromValue = pre;
+		const nonop: FlowNode =
+			c.nonop > 0
+				? { ...part('nonop', 'Non-operating income', 'source', c.nonop, p.nonop), ...derivedNonop }
+				: {
+						...part('nonop', 'Non-operating costs', 'cost', -c.nonop, p.nonop !== undefined && p.nonop < 0 ? -p.nonop : undefined),
+						...derivedNonop
+					};
+		head = settle(head, [nonop], {
+			id: 'pretax',
+			profit: 'Pre-tax profit',
+			loss: 'Pre-tax loss',
+			value: pre,
+			prev: p.pre,
+			extra: c.computed.has('pre') ? { derived: DERIVED.pre } : {},
+			first: c.nonop > 0 ? 'result' : 'adds'
+		});
 	}
 
-	const closed = taxAndNet(from, fromValue);
-	if (closed) return closed;
+	const refused = taxAndNet(head);
+	if (refused) return refused;
 	return { graph: { shape: 'standard', nodes, links, notes } };
 
 	/* ---- 5. Tax, and net ---------------------------------------------------- */
 
-	function taxAndNet(parentId: string, parentValue: number): Flow | undefined {
+	function taxAndNet(from: Head): Flow | undefined {
 		const tax = c.tax;
 		if (tax === undefined)
-			return { refused: 'The filing has no tax line SEC’s figures can read, so pre-tax profit cannot be followed to net.' };
-		if (off(parentValue - tax, net!))
+			return { refused: 'The filing has no tax line SEC’s figures can read, so pre-tax income cannot be followed to net.' };
+		if (off(from.value - tax, net!))
 			return {
-				refused: `The lines do not add up: ${parentId === 'operating' ? 'operating' : 'pre-tax'} profit less tax is ${usd(parentValue - tax)}, against net income of ${usd(net!)}. The gap is usually minority interests, equity-method income or discontinued operations, which this view does not read, so nothing is drawn rather than an invented line.`
+				refused: `The lines do not add up: ${from.id === 'operating' ? 'operating' : 'pre-tax'} income less tax is ${usd(from.value - tax)}, against net income of ${usd(net!)}. The gap is usually minority interests, equity-method income or discontinued operations, which this view does not read, so nothing is drawn rather than an invented line.`
 			};
 		const derivedTax = c.computed.has('tax') ? { derived: DERIVED.tax } : {};
-		const rate = c.pre !== undefined && c.pre > 0 ? tax / c.pre : parentValue > 0 ? tax / parentValue : undefined;
-		const prevRate = p.tax !== undefined && p.pre !== undefined && p.pre > 0 ? p.tax / p.pre : undefined;
-		const taxShare = rate !== undefined ? { share: { value: rate, of: 'rate' as const } } : {};
-
-		if (tax >= 0 && net! >= 0) {
-			add(kept('net', 'Net profit', net!, p.net));
-			add({ id: 'tax', label: 'Tax', value: tax, role: 'cost', ...taxShare, ...points(rate, prevRate), ...derivedTax });
-			link(parentId, 'net', net!);
-			link(parentId, 'tax', tax);
-		} else if (tax >= 0) {
-			// Tax larger than what was left: a net loss after tax. Rare, and drawn
-			// the way every other shortfall is.
-			add({ id: 'tax', label: 'Tax', value: tax, role: 'cost', ...taxShare, ...derivedTax });
-			link(parentId, 'tax', parentValue);
-			add(deficit('shortfall', 'Net loss', -net!));
-			link('shortfall', 'tax', -net!);
-			return { graph: { shape: nodes.some((n) => n.id === 'nie') ? 'bank' : 'standard', nodes, links, notes, stated: statedNet() } };
+		const next: Omit<Next, 'first'> = { id: 'net', profit: 'Net profit', loss: 'Net loss', value: net!, prev: p.net };
+		if (tax >= 0) {
+			const rate = c.pre !== undefined && c.pre > 0 ? tax / c.pre : from.value > 0 ? tax / from.value : undefined;
+			const prevRate = p.tax !== undefined && p.pre !== undefined && p.pre > 0 ? p.tax / p.pre : undefined;
+			settle(
+				from,
+				[
+					{
+						id: 'tax',
+						label: 'Tax',
+						value: tax,
+						role: 'cost',
+						...(rate !== undefined ? { share: { value: rate, of: 'rate' as const } } : {}),
+						...points(rate, prevRate),
+						...derivedTax
+					}
+				],
+				{ ...next, first: 'result' }
+			);
 		} else {
-			add({ id: 'taxBenefit', label: 'Tax benefit', value: -tax, role: 'source', share: { value: -tax / rev, of: 'revenue' }, ...derivedTax });
-			add(kept('net', 'Net profit', net!, p.net));
-			link(parentId, 'net', parentValue);
-			link('taxBenefit', 'net', -tax);
-			notes.push(`A tax benefit of ${usd(-tax)} this quarter, drawn as an inflow into net profit rather than a negative cost.`);
+			settle(
+				from,
+				[{ id: 'taxBenefit', label: 'Tax benefit', value: -tax, role: 'source', share: { value: -tax / rev, of: 'revenue' }, ...derivedTax }],
+				{ ...next, first: 'adds' }
+			);
+			if (from.value >= 0)
+				notes.push(`A tax benefit of ${usd(-tax)} this quarter, drawn as an inflow into net profit rather than a negative cost.`);
 		}
 		return undefined;
-	}
-
-	function deficit(id: string, label: string, value: number): FlowNode {
-		return { id, label, value, role: 'deficit' };
-	}
-
-	/** The net result an interrupted flow states in text. */
-	function statedNet(): FlowNode {
-		return {
-			id: 'statedNet',
-			label: net! < 0 ? 'Net loss' : 'Net profit',
-			value: net!,
-			role: 'kept',
-			share: { value: net! / rev, of: 'margin' },
-			...points(net! / rev, p.net !== undefined && prevRev ? p.net / prevRev : undefined)
-		};
 	}
 }
 
@@ -635,9 +730,9 @@ export function nameOf(node: FlowNode): string {
 	return node.derived ? `${node.label}*` : node.label;
 }
 
-/** The figure as drawn. A loss node's magnitude is drawn; a stated net keeps its sign. */
+/** The figure as drawn: a loss keeps its sign, as the statement prints it. */
 export function valueText(node: FlowNode): string {
-	return usd(node.value);
+	return usd(node.role === 'loss' ? -node.value : node.value);
 }
 
 /** Breaks a name at spaces into lines of about `width` characters. */
@@ -692,12 +787,14 @@ export interface PlacedNode extends FlowNode {
 	w: number;
 	h: number;
 	labelBox: PlacedLabel;
+	/** The end of the bar a loss beside it matches, outlined in red (`FlowNode.matched`). */
+	matchedBox?: { x: number; y: number; w: number; h: number };
 }
 
 export interface PlacedLink extends FlowLink {
 	id: string;
 	d: string;
-	tone: 'source' | 'kept' | 'cost' | 'deficit';
+	tone: 'source' | 'kept' | 'cost' | 'loss';
 	/** The column it leaves from: what an arrival is staggered by. */
 	depth: number;
 	/** Flow-axis start and end, for a reveal along the flow. */
@@ -735,7 +832,8 @@ interface Work extends FlowNode {
 	placed: boolean;
 }
 
-const ORDER: Record<FlowRole, number> = { source: 0, revenue: 1, kept: 2, deficit: 3, cost: 4 };
+/** A loss takes the place a profit would, above everything else in its column. */
+const ORDER: Record<FlowRole, number> = { loss: -1, source: 0, revenue: 1, kept: 2, cost: 4 };
 
 /**
  * Places a graph in a box.
@@ -792,20 +890,35 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 		byId.get(l.to)!.ins.push(l);
 	}
 
+	// A loss and the bars it matches share a column: the loss is that end of
+	// those bars, so each takes its column from whichever of them a ribbon reaches.
+	const partners = new Map<string, Work[]>();
+	const pair = (a: Work, b: Work) => partners.set(a.id, [...(partners.get(a.id) ?? []), b]);
+	for (const n of all) {
+		const loss = n.matched && byId.get(n.matched.loss);
+		if (loss) (pair(n, loss), pair(loss, n));
+	}
+
 	// Depth: the longest path from a root. A pure source then sits one column
 	// before the first node it feeds, so non-operating income lands beside
-	// operating profit rather than out at the revenue column.
+	// operating profit rather than out at the revenue column. A root that a
+	// match pairs takes its partner's column instead — RIVN's operating loss
+	// has no ribbon in, and is in the operating column because operating
+	// expenses are.
 	const seen = new Set<string>();
 	const depthOf = (n: Work): number => {
 		if (seen.has(n.id)) return n.depth;
 		seen.add(n.id);
-		n.depth = n.ins.length ? Math.max(...n.ins.map((l) => depthOf(byId.get(l.from)!))) + 1 : 0;
+		if (n.ins.length) n.depth = Math.max(...n.ins.map((l) => depthOf(byId.get(l.from)!))) + 1;
+		else n.depth = Math.max(0, ...(partners.get(n.id) ?? []).map(depthOf));
 		return n.depth;
 	};
 	all.forEach(depthOf);
+	const paired = (n: Work) => !n.ins.length && partners.has(n.id);
 	for (let pass = 0; pass < 3; pass++)
 		for (const n of all)
-			if (!n.ins.length && n.outs.length) n.depth = Math.min(...n.outs.map((l) => byId.get(l.to)!.depth)) - 1;
+			if (!n.ins.length && n.outs.length && !paired(n))
+				n.depth = Math.min(...n.outs.map((l) => byId.get(l.to)!.depth)) - 1;
 	const minDepth = Math.min(...all.map((n) => n.depth));
 	all.forEach((n) => (n.depth -= minDepth));
 	const cols = Math.max(...all.map((n) => n.depth)) + 1;
@@ -814,8 +927,8 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 	const interior = (n: Work) => n.ins.length > 0 && n.outs.length > 0;
 	const terminal = (n: Work) => n.outs.length === 0;
 	const feeds = (n: Work) => n.ins.length === 0;
-	/** A source or a shortfall that joins downstream of revenue. */
-	const joining = (n: Work) => feeds(n) && (n.depth >= revenue.depth || n.role === 'deficit');
+	/** A source that joins downstream of revenue. */
+	const joining = (n: Work) => feeds(n) && n.depth >= revenue.depth;
 
 	// Labels, and how much room each takes on each axis.
 	for (const n of all) {
@@ -861,10 +974,11 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 			if (feeds(n) && n.depth === 0) return 'before';
 			return 'beside';
 		}
+		if (n.role === 'loss') return terminal(n) ? 'end' : 'before'; // where a profit's would be
 		if (feeds(n) && !joining(n)) return 'start'; // left of a source
 		if (n.id === 'revenue' && feeds(n)) return 'start';
-		if (joining(n)) return 'after'; // below
 		if (terminal(n)) return 'end'; // right
+		if (joining(n)) return 'after'; // below
 		if (n.role === 'cost') return 'after'; // below a cost with children
 		return 'before'; // above
 	};
@@ -895,12 +1009,25 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 		revenue.placed = true;
 
 		const rowOrder = (n: Work) =>
-			down ? (n.role === 'kept' || n.role === 'revenue' ? 0 : feeds(n) ? 1 : 2) : 0;
+			down ? (n.role === 'kept' || n.role === 'loss' || n.role === 'revenue' ? 0 : feeds(n) ? 1 : 2) : 0;
 
-		// Forward from revenue: children start where their parent sends them.
+		/** Moves every node of a column at or past `from` along, so none starts before `floor`. */
+		const clear = (peers: Work[], from: number, floor: number) => {
+			for (const m of peers.filter((m) => m.c >= from).sort((a, b) => a.c - b.c)) {
+				if (m.c < floor + lead(m)) m.c = floor + lead(m);
+				floor = m.c + foot(m) + gap;
+			}
+		};
+
+		// Forward from revenue: children start where their parent sends them. A
+		// loss with no ribbon in heads its column, where a profit would be.
 		for (let d = revenue.depth + 1; d < cols; d++) {
-			const col = all.filter((n) => n.depth === d && n.ins.length);
+			const col = all.filter((n) => n.depth === d && (n.ins.length || (n.role === 'loss' && paired(n))));
 			for (const n of col) {
+				if (!n.ins.length) {
+					n.want = -Infinity;
+					continue;
+				}
 				const parents = n.ins
 					.map((l) => byId.get(l.from)!)
 					.filter((q) => q.placed)
@@ -919,11 +1046,24 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 				n.want = main.c + offset;
 			}
 			col.sort((a, b) => rowOrder(a) - rowOrder(b) || a.want - b.want || ORDER[a.role] - ORDER[b.role]);
+			const wants = col.map((n) => n.want).filter(Number.isFinite);
+			const top = wants.length ? Math.min(...wants) : 0;
 			let floor = -Infinity;
 			for (const n of col) {
-				n.c = Math.max(n.want, floor + lead(n));
+				n.c = Math.max(Number.isFinite(n.want) ? n.want : top, floor + lead(n));
 				n.placed = true;
 				floor = n.c + foot(n) + gap;
+			}
+			// A bar no ribbon reaches, matched to a loss in this column — operating
+			// expenses after a gross loss, a tax nothing covered — goes straight
+			// after that loss, so its outlined end is beside what it explains.
+			for (const n of all.filter((m) => m.depth === d && !m.placed && paired(m) && m.role !== 'loss')) {
+				const loss = (partners.get(n.id) ?? []).find((m) => m.placed);
+				if (!loss) continue;
+				const peers = all.filter((m) => m.depth === d && m.placed);
+				n.c = loss.c + foot(loss) + gap + lead(n);
+				n.placed = true;
+				clear(peers.filter((m) => m !== loss), loss.c + 0.5, n.c + foot(n) + gap);
 			}
 		}
 
@@ -949,35 +1089,19 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 			}
 		}
 
-		// Joining sources and shortfalls: straight after the kept node of their
+		// Joining sources: straight after the kept node (or the loss) of their
 		// column, ahead of its costs, which move along to make room. Below the
 		// costs, non-operating income's ribbon had to climb across the whole
 		// operating-cost fan to reach pre-tax; beside the kept node it runs
-		// level, and a shortfall sits between what was kept and what it failed
-		// to cover.
-		for (const n of all)
-			if (!n.placed && !down && n.role === 'deficit') {
-				// Across, a shortfall goes under the column instead: between gross
-				// profit and a cost of revenue that is most of revenue, it pushed
-				// that ribbon into a dive. Down, the row order above keeps it.
-				const peers = all.filter((m) => m.depth === n.depth && m.placed && m !== n);
-				const t = byId.get(n.outs[0].to)!;
-				const bottom = peers.length ? Math.max(...peers.map((m) => m.c + foot(m))) : 0;
-				n.c = Math.max(bottom + gap, t.c + t.len);
-				n.placed = true;
-			}
+		// level — and income that cancelled a loss sits against that loss.
 		for (const n of all)
 			if (!n.placed) {
 				const peers = all.filter((m) => m.depth === n.depth && m.placed && m !== n);
-				const keptPeers = peers.filter((m) => m.role === 'kept' || m.role === 'revenue');
+				const keptPeers = peers.filter((m) => m.role === 'kept' || m.role === 'loss' || m.role === 'revenue');
 				const after = keptPeers.length ? Math.max(...keptPeers.map((m) => m.c + foot(m))) + gap : 0;
 				n.c = after + lead(n);
 				n.placed = true;
-				let floor = n.c + foot(n) + gap;
-				for (const m of peers.filter((m) => !keptPeers.includes(m)).sort((a, b) => a.c - b.c)) {
-					if (m.c < floor + lead(m)) m.c = floor + lead(m);
-					floor = m.c + foot(m) + gap;
-				}
+				clear(peers.filter((m) => !keptPeers.includes(m)), -Infinity, n.c + foot(n) + gap);
 			}
 
 		const lo = Math.min(...all.map((n) => n.c - lead(n)));
@@ -999,17 +1123,21 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 	}
 
 	// Link ends, ordered by the far end's position so ribbons do not cross.
+	// A matched end of a bar comes first, nearest the loss that heads the
+	// column, and its ribbons start after it.
 	const k = crossLen / widest;
+	const skip = (n: Work, side: 'in' | 'out') =>
+		n.matched && (side === 'in') === (n.role === 'cost') ? n.matched.value * k : 0;
 	const ends = new Map<FlowLink, { s: number; t: number }>();
 	for (const n of all) {
-		let o = 0;
+		let o = skip(n, 'out');
 		for (const l of [...n.outs].sort((a, b) => byId.get(a.to)!.c - byId.get(b.to)!.c)) {
 			ends.set(l, { s: n.c + o, t: 0 });
 			o += l.value * k;
 		}
 	}
 	for (const n of all) {
-		let o = 0;
+		let o = skip(n, 'in');
 		for (const l of [...n.ins].sort((a, b) => byId.get(a.from)!.c - byId.get(b.from)!.c)) {
 			ends.get(l)!.t = n.c + o;
 			o += l.value * k;
@@ -1092,7 +1220,8 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 		else label = { x: x + w / 2, y: y - 4 - (n.lines.length - 1) * lh - 3, anchor: 'middle', lines: n.lines };
 		if (!down && label.anchor === 'middle' && n.depth === 0) label = { ...label, x, anchor: 'start' };
 		const { ins: _i, outs: _o, c: _c, len: _l, want: _w, lines: _li, labelCross: _lc, labelFlow: _lf, placed: _p, ...node } = n;
-		return { ...node, x, y, w, h, labelBox: label };
+		const m = n.matched ? Math.min(n.len, Math.max(1, n.matched.value * k)) : 0;
+		return { ...node, x, y, w, h, labelBox: label, ...(m ? { matchedBox: down ? { x, y, w: m, h } : { x, y, w, h: m } } : {}) };
 	});
 
 	// Across, the columns can be too close for the labels between them; that
@@ -1139,7 +1268,13 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 			`M${pt(f0, s)} C${pt(m, s)} ${pt(m, t)} ${pt(f1, t)} ` +
 			`L${pt(f1, t + w)} C${pt(m, t + w)} ${pt(m, s + w)} ${pt(f0, s + w)} Z`;
 		const tone: PlacedLink['tone'] =
-			from.role === 'deficit' ? 'deficit' : to.role === 'cost' ? 'cost' : from.role === 'source' ? 'source' : 'kept';
+			from.role === 'loss' && to.role === 'loss'
+				? 'loss'
+				: to.role === 'cost'
+					? 'cost'
+					: from.role === 'source' || to.role === 'source'
+						? 'source'
+						: 'kept';
 		return { ...l, id: `${l.from}>${l.to}`, d, tone, depth: from.depth, width: f1 - f0 };
 	});
 
