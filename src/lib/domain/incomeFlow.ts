@@ -52,13 +52,12 @@
  *    much. A "balancing" remainder would be an invented line, and an invented
  *    line looks exactly like a real one (`design/README.md`, rule 2).
  *
- * ## Colour is not direction
+ * ## Colour is profit and loss
  *
- * Green for profit and red for cost would spend `--up` and `--down` on
- * something that is not a price move (rule 5). So *position* carries kept
- * versus spent — what remains runs along the top, costs peel downward — and the
- * accent marks only where revenue comes from. `role` is that encoding; the
- * component maps it to the flow tokens.
+ * Green is profit and red is a loss (rule 5): a `kept` node and its ribbons
+ * are green, a `deficit` is red, and revenue, its sources and the costs keep the
+ * accent and ink. Position still says kept versus spent. `role` is the
+ * encoding; the component maps it to the flow tokens.
  */
 
 import type { ApiIncomeLines, ApiIncomeSegments, ApiIncomeStatement } from '$lib/data/api';

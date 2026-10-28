@@ -71,28 +71,26 @@
 	--verdict-absent: var(--ink-border);
 
 	/* ---- Income flow -----------------------------------------------------
-	 * The Earnings tab's Flow view: blue is money in and money kept, red is
-	 * money spent. Position still carries the same story (what remains runs
-	 * along the top, costs peel downward); the colour says it a second time.
-	 * OWNER'S EXCEPTION to design/README.md rule 5, October 2026: the owner chose
-	 * red and blue here. It is contained by construction. These are a blue and a
-	 * red of their own, not `--up` / `--down` (the red sits at a different hue
-	 * and lightness, and the blue is not the cyan accent), and nothing outside
-	 * the Flow view reads them, so price direction keeps its colours. Labels
-	 * stay ink on the desk; only ribbons and bars take the hues. A shortfall
-	 * (a loss) is a red outline with nearly no fill: it is money that did not
-	 * arrive, and a solid ribbon would draw it as money that did.
-	 * Two values retune the whole view; the roles below are weights of them. */
-	--flow-in: oklch(0.64 0.17 262);
-	--flow-out: oklch(0.58 0.19 8);
-	--flow-source: color-mix(in oklab, var(--flow-in) 34%, transparent);
-	--flow-kept: color-mix(in oklab, var(--flow-in) 26%, transparent);
-	--flow-cost: color-mix(in oklab, var(--flow-out) 30%, transparent);
-	--flow-deficit: color-mix(in oklab, var(--flow-out) 5%, transparent);
-	--flow-node-source: var(--flow-in);
-	--flow-node-kept: var(--flow-in);
-	--flow-node-cost: var(--flow-out);
-	--flow-outline: var(--flow-out);
+	 * The Earnings tab's Flow view: green is profit, red is a loss, and
+	 * everything else stays out of their way. Gross, operating, pre-tax and net
+	 * profit are green when positive; an operating, gross, pre-tax or net loss is
+	 * red, drawn as a shortfall: an outline with nearly no fill, because it is
+	 * money that did not arrive and a solid ribbon would draw it as money that
+	 * did. Revenue and where it comes from keep the accent, and costs stay ink,
+	 * so the two colours that matter are the only two that are not chrome.
+	 * Green and red are not reserved for price direction any more (owner's
+	 * decision, October 2026, design/README.md rule 5): they mean gain and loss,
+	 * and this is the first view to use them for a profit. Two values retune it. */
+	--flow-profit: var(--up);
+	--flow-loss: var(--down);
+	--flow-source: rgb(var(--accent-rgb) / 0.32);
+	--flow-kept: color-mix(in oklab, var(--flow-profit) 30%, transparent);
+	--flow-cost: rgb(var(--ink) / 0.1);
+	--flow-deficit: color-mix(in oklab, var(--flow-loss) 5%, transparent);
+	--flow-node-source: var(--accent);
+	--flow-node-kept: var(--flow-profit);
+	--flow-node-cost: rgb(var(--ink) / 0.4);
+	--flow-outline: var(--flow-loss);
 
 	/* ---- Ink -------------------------------------------------------------
 	 * One colour at varying alpha. Raw channels are exposed so components can
