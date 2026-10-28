@@ -70,7 +70,7 @@
 	);
 
 	/*
-	 * Marks a cell whose swell has finished, so the hover raise (see `.tip`)
+	 * Marks a cell whose swell has finished, so the hover wave (see `.tip`)
 	 * waits for it rather than composing with it. Written on the element, not
 	 * kept in state: the mark belongs to this mount of the cell, and a new
 	 * symbol remounts the cells (pending, then settled), which clears it with
@@ -538,32 +538,44 @@
 	}
 
 	/*
-	 * The bar under the pointer, raised and named.
+	 * The wave under the pointer, and the crest named.
 	 *
-	 * A change the reader chose (motion, rule 1), and the smallest one the
-	 * product makes: the bar rises to three times its height — 18px, a 12px
-	 * rise, short of the swell's 4× peak — and its short name, the meter's
-	 * own label from `checkNames.ts`, sits 3px above it. The slot is the
-	 * target rather than the 6px cell, so the name row and the gaps count as
-	 * the bar too. Same `scale` from the same `left bottom` as the swell, so
-	 * it is painted over the space above and nothing moves: the band keeps
-	 * its height and the label is out of flow. Eased on `--dur-hover`, up and
-	 * back.
+	 * A pointer's own position, which the reader chose (motion, rule 1), and
+	 * the smallest movement the product makes. With the pointer anywhere in
+	 * the zone around the meter (`.zone`), the bar in its column is the crest
+	 * and rises to as much as three times its height — 18px, a 12px rise,
+	 * short of the swell's 4× peak — with the bars either side at half the
+	 * crest's extra height and the next pair out at a quarter, the arrival
+	 * swell's three-bar crest with a shoulder each side. How much of that the
+	 * wave takes follows the pointer's height: all of it level with the bars,
+	 * none at the zone's edge 26px above or below, linearly between
+	 * (`domain/meterWave.ts`). The handler writes each slot's share as
+	 * `--lift`, and every bar eases to its new height on `--dur-hover`, so a
+	 * pointer drawn across the meter pulls the wave along behind it and one
+	 * drawn up and down raises and lowers it. Same `scale` from the same
+	 * `left bottom` as the swell, so it is painted over the band's padding
+	 * and nothing moves: the band keeps its height and the label is out of
+	 * flow.
 	 *
-	 * Only where there is a mouse — `(hover: hover) and (pointer: fine)`. A
-	 * tap is a press of the button, and a hover state that stuck after it
-	 * would be a raised bar nobody asked for.
+	 * The crest's short name, the meter's own label from `checkNames.ts`,
+	 * sits 3px above it once the wave stands at half height or more
+	 * (`NAME_AT`, `data-crest`): a name with the first pixel of the zone would
+	 * float over a bar that has not visibly risen. It rides the bar, on the
+	 * same duration, rather than waiting at the top of a full raise.
+	 *
+	 * Only where there is a mouse — `(hover: hover) and (pointer: fine)`, and
+	 * the handler ignores touch. A tap is a press of the button, and a hover
+	 * state that stuck after it would be a raised bar nobody asked for.
 	 *
 	 * It waits for the arrival. While pending there is no cell and no label
 	 * at all. Once settled, a cell rises only after its own swell has ended
 	 * (`data-landed`, set on `animationend`): both are `scale`, and a raise
 	 * declared under a running swell would either be overridden by it and
 	 * snap on at its last frame, or, on a wrapper, multiply with it into a
-	 * 72px tower over the band. So a pointer resting on the meter as the read
-	 * lands watches the wave pass untouched and the bar under it rises the
-	 * moment its own swell is done — 360ms after it lands, at most. A new
-	 * hover never replays the swell: the animation's name does not change,
-	 * so nothing restarts it.
+	 * 72px tower over the band. So a pointer resting near the meter as the
+	 * read lands watches the wave pass untouched and each bar under the hover
+	 * wave rises the moment its own swell is done. A new hover never replays
+	 * the swell: the animation's name does not change, so nothing restarts it.
 	 *
 	 * The label is centred over its bar, and at the two ends aligned to the
 	 * bar's outer edge instead, so "Trend" and "Retail" stay inside the
@@ -573,7 +585,7 @@
 	 * stops inside that at every width the band is drawn at (measured from
 	 * 800 to 2560, October 2026). Below 768 the meter is 7px under the
 	 * sentence and there is no room for a label, so a narrow desktop window
-	 * gets the raise alone at the swell's 2× there and the title for the
+	 * gets the wave alone, capped at the swell's 2×, and the title for the
 	 * name.
 	 */
 	.meter {
@@ -647,9 +659,9 @@
 		}
 	}
 
-	/* Under reduced motion the raise and the label stay, since they are where
-	   the pointer is, and only their easing goes (above). There is no swell,
-	   so no `animationend` to wait for. */
+	/* Under reduced motion the wave and the label stay, since they are where
+	   the pointer is, and only their easing goes (above): the bars step to
+	   each new height. There is no swell, so no `animationend` to wait for. */
 	@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
 		.cell {
 			scale: 1 calc(1 + (var(--raise) - 1) * var(--lift));
