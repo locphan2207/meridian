@@ -33,6 +33,12 @@ export function easternDate(now: Date): string {
 	return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+/** Whether the Eastern calendar day of `now` is a Saturday or a Sunday. */
+function easternWeekend(now: Date): boolean {
+	const day = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(now);
+	return day === 'Sat' || day === 'Sun';
+}
+
 function easternMinutes(now: Date): number {
 	const parts = new Intl.DateTimeFormat('en-US', {
 		timeZone: 'America/New_York',
@@ -50,8 +56,13 @@ function easternMinutes(now: Date): number {
  * The quote page's last close is always the most recent completed session, so
  * no calendar of sessions is needed — only which side of today it must fall on:
  *
- * - **Post-market from 16:00 ET to midnight** follows today's session, so the
- *   close must be dated today. An earlier date is a cache that straddles 16:00.
+ * - **Post-market from 16:00 ET to midnight on a weekday** follows today's
+ *   session, so the close must be dated today. An earlier date is a cache that
+ *   straddles 16:00.
+ * - **Post-market from 16:00 ET on a Saturday or Sunday** follows no session
+ *   today: `currentSession()` still reports `post` then, and the latest close is
+ *   Friday's (Thursday's after a Friday holiday), so the close must be dated
+ *   strictly before today, as in the small hours.
  * - **Post-market from midnight to 04:00**, when the Eastern date has already
  *   turned over but the evening's print is still the one on screen, and
  *   **pre-market** follow a session strictly before today. Whether that was
@@ -59,10 +70,16 @@ function easternMinutes(now: Date): number {
  *   business, and weekends and holidays need no special case.
  * - A close dated today during either of those is not the one this print
  *   follows, and a close dated after today is not a close at all.
+ *
+ * A weekday evening that is a market holiday still dashes: no session closed
+ * today, so the latest close is dated before today and is rejected as a
+ * straddle. That is acceptable, and fixing it would need a holiday calendar.
  */
 function followsPrint(session: ExtendedSession, closeDate: string, now: Date): boolean {
 	const today = easternDate(now);
-	if (session === 'post' && easternMinutes(now) >= 16 * 60) return closeDate === today;
+	if (session === 'post' && easternMinutes(now) >= 16 * 60 && !easternWeekend(now)) {
+		return closeDate === today;
+	}
 	return closeDate < today;
 }
 
