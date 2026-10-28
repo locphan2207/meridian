@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { emptyView } from '$lib/data/view';
-	import { chartReadout, closeBefore, withLatest } from '$lib/domain/chart';
+	import { chartReadout, closeBefore, trendLine, withLatest } from '$lib/domain/chart';
 	import { quoteView } from '$lib/domain/quote';
 	import { readFor } from '$lib/domain/signalRead';
 	import { bars } from '$lib/state/bars.svelte';
@@ -19,6 +19,7 @@
 	import { terminal } from '$lib/state/terminal.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 
+	import CondensedBar from '$lib/terminal/CondensedBar.svelte';
 	import QuoteHeader from '$lib/terminal/QuoteHeader.svelte';
 	import TheRead from '$lib/terminal/TheRead.svelte';
 	import Toolbar from '$lib/terminal/Toolbar.svelte';
@@ -137,6 +138,12 @@
 		withLatest(bars.get(symbol, terminal.range), live.get(symbol), terminal.range, marketOpen)
 	);
 	const geometry = $derived(chartReadout(shown));
+	/* The close `1D` is measured from and draws: the chart's, and the bar's. */
+	const prevClose = $derived(
+		terminal.range === '1D' ? closeBefore(bars.daily(symbol), shown) : undefined
+	);
+	/* The chart's line at the bar's size — the same bars, window and baseline. */
+	const trend = $derived(trendLine(shown, terminal.range, prevClose));
 
 	/*
 	 * The checks read *daily* bars regardless of the toolbar's range — "RSI 14"
@@ -163,10 +170,66 @@
 	 * `bandPending`, beside the inputs it watches.
 	 */
 	const readPending = $derived(bandPending(symbol));
+
+	/*
+	 * The condensing header.
+	 *
+	 * Once the drawer's tab bar reaches the top of the column — `--condensed-h`
+	 * below it, where the bar is drawn — the quote, the read and the chart fold
+	 * into the bar and the tab bar sticks under it (`CondensedBar.svelte`,
+	 * `.sticky` in `Drawer.svelte`). Measured on the column's own scroll event,
+	 * so there is no effect here at all: nothing is synchronised, a handler
+	 * answers the reader's scroll.
+	 *
+	 * Two thresholds. The bar shows when the drawer's top is at the bar's
+	 * height, and goes only once it is `RELEASE` further down, so a scroll that
+	 * hovers on the boundary, or a trackpad's settle, cannot flip it frame to
+	 * frame. Showing it moves nothing (the bar is drawn over the chart, not in
+	 * the flow), so the state cannot feed back into the position it reads.
+	 */
+	const RELEASE = 40;
+
+	let centre = $state<HTMLElement>();
+	let drawer = $state<HTMLElement>();
+	let condensed = $state(false);
+
+	/** How far the drawer's top is below the column's, and the bar's height. */
+	function measure(): { top: number; bar: number } | undefined {
+		if (!centre || !drawer) return undefined;
+		const bar = parseFloat(getComputedStyle(centre).getPropertyValue('--condensed-h'));
+		const top = drawer.getBoundingClientRect().top - centre.getBoundingClientRect().top;
+		return { top, bar };
+	}
+
+	function onscroll() {
+		const m = measure();
+		if (!m) return;
+		// Half a pixel of slack: the floor puts the furthest scroll exactly on
+		// the boundary, and fractional layout can land it a hair beyond.
+		condensed = condensed ? m.top <= m.bar + RELEASE : m.top <= m.bar + 0.5;
+	}
+
+	/*
+	 * A tab chosen while condensed opens at its own top, under the tab bar: the
+	 * reader stays in the drawer rather than being returned to the chart, and
+	 * does not land partway down the new tab at the old one's offset.
+	 */
+	function ontab() {
+		const m = measure();
+		if (!condensed || !m || !centre) return;
+		centre.scrollTop += m.top - m.bar;
+	}
+
+	/* Instant, as every click-driven move is: the design animates no click. */
+	function back() {
+		centre?.scrollTo({ top: 0 });
+	}
 </script>
 
+<svelte:window onresize={onscroll} />
+
 <div class="terminal">
-	<div class="centre">
+	<div class="centre" bind:this={centre} {onscroll}>
 		<QuoteHeader
 			{symbol}
 			{view}
@@ -190,7 +253,7 @@
 				{symbol}
 				range={terminal.range}
 				bars={shown}
-				prevClose={terminal.range === '1D' ? closeBefore(bars.daily(symbol), shown) : undefined}
+				{prevClose}
 				settled={bars.settled(symbol, terminal.range)}
 				pending={bars.pending(symbol, terminal.range)}
 				error={bars.failure(symbol, terminal.range)?.message}
@@ -206,7 +269,21 @@
 			read={theRead}
 			boardPending={readPending}
 			railCollapsed={viewport.railCollapsed}
-		/>
+			stuck={condensed}
+			{ontab}
+			bind:element={drawer}
+		>
+			{#snippet bar()}
+				<CondensedBar
+					quote={q}
+					read={theRead}
+					pending={readPending}
+					{trend}
+					{condensed}
+					onback={back}
+				/>
+			{/snippet}
+		</Drawer>
 	</div>
 
 	{#if !viewport.railCollapsed}
@@ -223,20 +300,16 @@
 	}
 
 	/*
-	 * The column scrolls at every width, not only below 768.
+	 * The column is one scroller at every width, desk and phone alike.
 	 *
-	 * Below 768 the terminal is one scrolling column in the design's stated
-	 * order: quote -> read -> range chips -> chart -> board -> news, and the
-	 * drawer takes the height its content needs.
-	 *
-	 * From 768 up the drawer shares what the quote, the read, the chips and the
-	 * chart leave over, and it has a floor (`.drawer` in `Drawer.svelte`). While
-	 * the leftover is above that floor nothing overflows, so `auto` draws no
-	 * scrollbar and the desk is laid out exactly as it was. On a short viewport
-	 * the floor wins and the column scrolls down to the drawer. Before this, the
-	 * column was `visible` inside a frame that clips: a phone held sideways gave
-	 * the drawer one pixel and its panel none, with nothing to scroll to reach
-	 * them.
+	 * The terminal is one column in the design's stated order — quote -> read
+	 * -> range chips -> chart -> drawer — and the drawer takes the height its
+	 * content needs, never less than the column minus the condensed bar
+	 * (`.drawer` in `Drawer.svelte`). Scrolling down reaches the drawer, the
+	 * header folds into the bar, and the panel has the screen. Before the
+	 * column scrolled, it was `visible` inside a frame that clips: a phone held
+	 * sideways gave the drawer one pixel and its panel none, with nothing to
+	 * scroll to reach them.
 	 */
 	.centre {
 		flex: 1;
