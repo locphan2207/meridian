@@ -255,9 +255,10 @@ is never the only cue.
 
 The Earnings tab's Flow view is where profit and loss are drawn. Gross,
 operating, pre-tax and net profit are green when positive; a gross, operating,
-pre-tax or net loss, which is a shortfall drawn as an outline, is red. Revenue
-and its segments keep the accent and costs stay ink, so the only two colours
-that are not chrome are the two that carry the answer.
+pre-tax or net loss is a solid red node that carries on to the bottom line at
+the right edge. Costs are a muted red — money leaving, quieter than a loss —
+and the part of a cost nothing covered is outlined in the loss's red, because
+that part *is* the loss beside it. Revenue and its segments keep the accent.
 
 ### 6. State the gap rather than filling it
 
@@ -835,6 +836,39 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-28 — The Flow view reads left to right to its bottom line, and
+  costs turn red (owner's choice, October 2026).** The owner, on RIVN: the
+  flow stopped at operating expenses, the operating loss came in as a dashed
+  inflow from the left, nothing flowed on to pre-tax or net, and the net loss
+  was a sentence under the chart — a reader could not follow it left to right
+  or find the bottom line. Now every flow ends in its last column on **Net
+  profit** in green or **Net loss** in red, labelled with its figure and
+  margin, in the same place either way, and the columns are the statement's
+  order with no ribbon running back. A loss is a solid red node that flows on:
+  Operating loss → Pre-tax loss → Net loss. The question was how a loss
+  connects to the costs that caused it while every node still balances. As an
+  inflow into the costs it sits upstream of them, so carrying it on draws the
+  same $836M twice, once paying the costs and once carried forward. So a
+  cost nothing covered keeps its full bar; ribbons fill what was covered, the
+  rest is outlined in red at the end nearest the loss, and the red node beside
+  it in the same column is exactly that much plus any loss carried in. RIVN:
+  gross profit ($179M) flows into operating expenses ($1.0B), the uncovered
+  $836M is outlined and is the operating loss above it, which flows to the net
+  loss ($833M) with the $1M tax benefit branching off. A year earlier, revenue
+  covers part of cost of revenue and the $206M gross loss carries on, growing
+  by the wholly uncovered operating expenses to a $1.1B operating loss. Costs
+  that come on top of a loss make it larger; income that offsets one branches
+  off it; income larger than a loss cancels it, the cancelling part outlined.
+  **Colour:** costs (cost of revenue, R&D, SG&A, other operating costs,
+  non-operating costs, tax) went from ink to a muted red, the loss red at
+  lower alpha (`--flow-cost`, `--flow-node-cost`), so spending reads as money
+  leaving and a loss still stands out from it; the loss ribbons are
+  `--flow-lost`. "Non-operating loss" is now "Non-operating costs", so the
+  word loss is only ever on a red node. Profitable flows are drawn exactly as
+  before apart from the cost colour: META, AAPL, JPM and every segment
+  fixture lay out node for node and ribbon for ribbon as they did. **At 390**
+  the same graph runs top to bottom with the red chain down the left edge,
+  where the kept stem runs, ending on the net loss's row.
 - **2026-10-28 — The Flow view shows profit and loss in green and red (owner's
   decision, October 2026: green and red are no longer reserved for price; they
   mean gain and loss, first used by the Flow view's profit and loss).** The

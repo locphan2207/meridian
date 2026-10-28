@@ -570,7 +570,8 @@ and the map tile's hover hairline are kept under it; everything else goes.
   consensus and guidance columns are permanently absent for the same class of
   reason: nothing keyless publishes either. The revenue *actual* is real, off the
   quarterly income statement, joined to the surprise table on the fiscal quarter.
-- **The Earnings tab's Flow view draws profit green and a loss red**, the owner's decision of October 2026 that green and red mean gain and loss rather than price alone (`design/README.md`, rule 5). Revenue and its segments keep the accent and costs stay ink; the pair is `--flow-profit` / `--flow-loss` in `tokens.css`.
+- **The Earnings tab's Flow view draws profit green and a loss red**, the owner's decision of October 2026 that green and red mean gain and loss rather than price alone (`design/README.md`, rule 5). Costs are a muted red, mixed from the loss red by alpha so a loss still stands out from spending; revenue and its segments keep the accent; the pair is `--flow-profit` / `--flow-loss` in `tokens.css`.
+- **Every flow reads left to right and ends on its bottom line** — Net profit or Net loss, in the last column either way (owner's choice, October 2026). A loss is a red node that carries on rightward (Operating loss → Pre-tax loss → Net loss); costs that nothing covered keep their full bar with the uncovered end outlined in red, and the loss beside them in the same column is that much. That pairing (`matched`) is how the figures balance without drawing a loss twice, once paying the costs and once carried forward. Income that offsets a loss branches off it. The full reasoning is the docblock of `domain/incomeFlow.ts`.
 - **The Earnings tab's Flow section draws filed figures, not adjusted ones**, so
   META's year-ago quarter keeps its 87% effective tax rate and the margin change
   is the GAAP one, not a press release's. It is **a quarter behind until the
