@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ApiIncomeLines, ApiIncomeStatement } from '$lib/data/api';
 import { buildGraph, changeText, layout, shareText, wrap, type FlowGraph } from './incomeFlow';
+import { segmentsOf } from './incomeSegments';
 import { incomeStatementOf, type CompanyFacts } from './incomeStatement';
 
 const NOW = Date.parse('2026-10-28T12:00:00Z');
@@ -252,5 +253,84 @@ describe('layout', () => {
 		const b = layout(g, { orientation: 'down', width: 358, fold: true }).links.map((l) => l.id);
 		expect(b.every((id) => a.includes(id))).toBe(true);
 		expect(new Set(a).size).toBe(a.length);
+	});
+});
+
+describe('buildGraph — the segment column', () => {
+	const fixture = (symbol: string) =>
+		JSON.parse(readFileSync(new URL(`./fixtures/segments/${symbol}.json`, import.meta.url), 'utf8'));
+	const withSegments = (symbol: string) => {
+		const f = fixture(symbol);
+		const s = segmentsOf(f.statement, f.facts).segments!;
+		return { statement: f.statement as ApiIncomeStatement, segments: s, g: buildGraph(f.statement, s).graph! };
+	};
+
+	it('META: products into their segment, segments into revenue, all sources, all folded on a phone', () => {
+		const { g } = withSegments('META');
+		const fam = 'seg:meta:FamilyOfAppsMember';
+		expect(ids(g).slice(0, 5)).toEqual([
+			'revenue',
+			fam,
+			`${fam}:us-gaap:AdvertisingMember`,
+			`${fam}:us-gaap:ServiceOtherMember`,
+			'seg:meta:RealityLabsMember'
+		]);
+		expect(edge(g, fam, 'revenue')).toBe(64_158_000_000);
+		expect(edge(g, `${fam}:us-gaap:AdvertisingMember`, fam)).toBe(63_061_000_000);
+		expect(edge(g, 'seg:meta:RealityLabsMember', 'revenue')).toBe(443_000_000);
+		const segs = g.nodes.filter((n) => n.id.startsWith('seg:'));
+		expect(segs.every((n) => n.role === 'source' && n.detail)).toBe(true);
+		expect(segs.filter((n) => n.nested).map((n) => n.label)).toEqual(['Advertising', 'Service Other']);
+		expect(node(g, fam).change).toEqual({ value: 64_158 / 50_772 - 1, unit: 'growth' });
+		expect(node(g, fam).share).toEqual({ value: 64_158 / 64_601, of: 'revenue' });
+	});
+
+	it('operating income by segment is a callout on Operating profit, not a ribbon', () => {
+		const { g } = withSegments('META');
+		expect(node(g, 'operating').callout).toEqual([
+			{ label: 'Family of Apps', value: 17_117_000_000, change: { value: 17_117 / 24_967 - 1, unit: 'growth' } },
+			{ label: 'Reality Labs', value: -4_129_000_000 }
+		]);
+		expect(g.links.some((l) => l.to === 'operating' && l.from.startsWith('seg:'))).toBe(false);
+	});
+
+	it('NVDA: the segments’ operating income against the company’s is stated', () => {
+		expect(withSegments('NVDA').g.notes.join(' ')).toMatch(/sums to \$66\.6B against \$63\.7B/);
+	});
+
+	it('the statement’s own nodes are the same with the column as without it', () => {
+		const { statement, g } = withSegments('AMZN');
+		const plain = graph(statement);
+		expect(ids(g).filter((id) => !id.startsWith('seg:'))).toEqual(ids(plain));
+		expect(g.links.filter((l) => !l.from.startsWith('seg:'))).toEqual(plain.links);
+	});
+
+	it('a bank never has the column', () => {
+		const { segments } = withSegments('META');
+		expect(ids(buildGraph(real('JPM'), segments).graph!).some((id) => id.startsWith('seg:'))).toBe(false);
+	});
+
+	it('fits across at the desk’s width for every filer with a column, the callout under Operating profit', () => {
+		for (const symbol of ['META', 'NVDA', 'AMZN', 'AAPL', 'MSFT', 'GOOGL', 'TSLA']) {
+			const placed = layout(withSegments(symbol).g, { orientation: 'across', width: 1100 });
+			expect(placed.crowded, symbol).toBe(false);
+		}
+		const placed = layout(withSegments('META').g, { orientation: 'across', width: 1100 });
+		const op = placed.nodes.find((n) => n.id === 'operating')!;
+		expect(op.labelBox.lines.filter((l) => l.kind === 'callout').map((l) => l.text)).toEqual([
+			'Family of Apps $17.1B',
+			'Reality Labs −$4.1B'
+		]);
+		// The segment columns keep to their labels; the statement's columns keep their room.
+		const x = (id: string) => placed.nodes.find((n) => n.id === id)!.x;
+		expect(x('revenue') - x('seg:meta:FamilyOfAppsMember')).toBeLessThan(x('gross') - x('revenue'));
+	});
+
+	it('down, the column folds into the list and revenue is the top row', () => {
+		const placed = layout(withSegments('META').g, { orientation: 'down', width: 358, fold: true });
+		expect(placed.nodes.some((n) => n.id.startsWith('seg:'))).toBe(false);
+		expect(placed.nodes.find((n) => n.id === 'revenue')!.depth).toBe(0);
+		expect(placed.overflow).toBe(false);
+		expect(placed.nodes.find((n) => n.id === 'operating')!.labelBox.lines.some((l) => l.kind === 'callout')).toBe(false);
 	});
 });

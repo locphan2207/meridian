@@ -270,9 +270,11 @@ try {
 	/* ---- The filed income statement (SEC) --------------------------------- */
 
 	/*
-	 * Four reads against the SEC: the ticker map once, and companyfacts for
-	 * three filers — META (the full shape), JPM (a bank) and TSM (a 20-F filer,
-	 * which must come back absent, not failed). SPY answers from the ticker
+	 * Twelve reads against the SEC: the ticker map once, and companyfacts for
+	 * four filers — META (the full shape), AAPL (products for regions), JPM
+	 * (a bank) and TSM (a 20-F filer, which must come back absent, not
+	 * failed) — plus three for each of META's and AAPL's segments: the
+	 * filing's index, its instance and its labels. SPY answers from the ticker
 	 * map and a companyfacts 404. Shapes, not values: the latest quarter moves.
 	 */
 	section('Income statement (SEC)');
@@ -294,7 +296,32 @@ try {
 	const metaFlow = st && flowMod.buildGraph(st);
 	check('META draws a flow', !!metaFlow?.graph, metaFlow?.refused);
 
+	/*
+	 * The segment read: the filing's index, its XBRL instance and its label
+	 * linkbase, three more requests for META. The rule is pinned by the
+	 * fixtures; this asks whether the documents are where the reader looks,
+	 * and whether the filer's labels still arrive.
+	 */
+	const seg = meta.segments;
+	check('META has segments, not a reason', !!seg && !meta.segmentsAbsent, meta.segmentsAbsent);
+	check('META is drawn by segment', seg?.by === 'segment', seg?.by);
+	check(
+		'its segments sum to revenue within half a percent',
+		seg && st && Math.abs(seg.revenue.reduce((a, s) => a + s.value, 0) - st.lines.revenue) <= 0.005 * st.lines.revenue,
+		seg?.revenue.map((s) => s.value)
+	);
+	check('every segment has a year-ago figure', seg?.revenue.every((s) => num(s.prev)), seg?.revenue);
+	check('Family of Apps nests its products', (seg?.revenue.find((s) => /FamilyOfApps/.test(s.member))?.parts?.length ?? 0) >= 2, seg?.revenue);
+	check('labels are the filer’s own', seg?.revenue.some((s) => s.label === 'Family of Apps'), seg?.revenue.map((s) => s.label));
+	check('operating income by segment', seg?.operating?.length === seg?.revenue.length, seg?.operating);
+	check('META draws the segment column', !!flowMod.buildGraph(st, seg).graph?.nodes.some((n) => n.id.startsWith('seg:')));
+
+	const aaplIncome = await incomeMod.incomeStatement('AAPL');
+	check('AAPL is drawn by product, its segments being regions', aaplIncome.segments?.by === 'product', aaplIncome.segments ?? aaplIncome.segmentsAbsent);
+	check('AAPL’s products are named as Apple names them', aaplIncome.segments?.revenue.some((s) => s.label === 'iPhone'), aaplIncome.segments?.revenue.map((s) => s.label));
+
 	const jpm = await incomeMod.incomeStatement('JPM');
+	check('a bank is not read for segments', !jpm.segments && !jpm.segmentsAbsent, jpm.segmentsAbsent);
 	check('JPM draws the bank shape', jpm.statement && flowMod.buildGraph(jpm.statement).graph?.shape === 'bank', jpm.statement?.lines);
 
 	const tsm = await incomeMod.incomeStatement('TSM');
@@ -678,6 +705,7 @@ try {
 		'format',
 		'earnings',
 		'incomeStatement',
+		'incomeSegments',
 		'incomeFlow',
 		'ownership',
 		'macro',
