@@ -232,6 +232,14 @@ describe('layout', () => {
 		expect(l.nodes.every((n) => n.labelBox.lines.every((line) => line.kind !== 'detail'))).toBe(true);
 	});
 
+	it.each(cases)('%s across at desk width is not crowded', (_, g) => {
+		expect(layout(g, { orientation: 'across', width: 1100 }).crowded).toBe(false);
+	});
+
+	it('across too narrow for its labels says so, and the caller lays it out down', () => {
+		expect(layout(graph(real('META')), { orientation: 'across', width: 640 }).crowded).toBe(true);
+	});
+
 	it('down: when the labels cannot fit, it says so rather than overlapping them', () => {
 		const l = layout(graph(real('JPM')), { orientation: 'down', width: 200, fold: true });
 		expect(l.overflow).toBe(true);
