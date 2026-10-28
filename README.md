@@ -18,7 +18,7 @@ comes from a public source that charges nothing and asks for no account:
 | **New York Fed** | The target range, the effective funds rate and SOFR |
 | **US Treasury** | The daily par yield curve |
 | **Stocktwits** | Retail positioning and message volume |
-| **SEC EDGAR** | The Earnings tab's Flow view: the latest filed quarter's income statement and the same quarter a year earlier, from each filer's XBRL `companyfacts`, and its revenue by segment from the filing's own XBRL instance and label linkbase. Keyless; the SEC asks for a User-Agent with a contact, set as `SEC_USER_AGENT` |
+| **SEC EDGAR** | The Earnings tab's Flow section: the latest filed quarter's income statement and the same quarter a year earlier, from each filer's XBRL `companyfacts`, and its revenue by segment from the filing's own XBRL instance and label linkbase. Keyless; the SEC asks for a User-Agent with a contact, set as `SEC_USER_AGENT` |
 | **TradingView** | Nothing by default — Meridian draws the price chart itself, in plain SVG, from Nasdaq's bars. `PUBLIC_TRADINGVIEW_CHART=on` swaps in their embedded widget, which fetches its own history |
 
 Prices refresh every 20 seconds — a slower feed, not a fake one. There is no
@@ -225,7 +225,7 @@ mark that can never be set still makes a claim by existing.
   half is a gap worth seeing. The most recent print usually has no revenue
   either, because the income statement lands a quarter behind the surprise
   table.
-- **The Flow view is the filed quarter, and can be a quarter behind the print.**
+- **The Flow section is the filed quarter, and can be a quarter behind the print.**
   EDGAR has a statement once the 10-Q is filed and indexed — the next day for
   META, weeks later for JPM — so between the print and the filing the view
   draws the previous quarter, and its caption names both. The figures are GAAP
@@ -236,7 +236,7 @@ mark that can never be set still makes a claim by existing.
   nothing and says which lines disagree, rather than a balancing remainder. A
   fund files no 10-Q and a foreign issuer an annual 20-F; both are stated
   absences.
-- **The Flow view's segment column is drawn only when the filing's segments
+- **The Flow section's segment column is drawn only when the filing's segments
   sum to revenue.** Segments are read from the filing's XBRL instance and drawn
   when they come within half a percent of revenue. A filer whose segments
   include intersegment sales (DIS, UNH, CAT, KO) overshoots, and gets no column
