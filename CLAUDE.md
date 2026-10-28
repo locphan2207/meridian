@@ -467,8 +467,8 @@ together they made the product acknowledge every click, and a terminal that
 answers back competes with the figures on it. The bar is a whole workspace
 vanishing, not a click.
 
-The second is where the motion actually goes — the conviction meter, the signal
-board, the fear & greed dial, the map's sector blocks, the Earnings tab's
+The second is where the motion actually goes — the conviction meter, the
+fear & greed dial, the map's sector blocks, the Earnings tab's
 reaction bars — and it carries a condition: **on arrival, never on a refresh.**
 These all sit over polled upstreams, and the keys enforce it: a sector keyed by
 name, a tile keyed by symbol and a bar card keyed by its reported date are
@@ -477,9 +477,9 @@ to replay on. A value that changes after it is drawn eases instead
 (the dial's needle), which moves colour or angle but never position.
 
 Sets of related results land on one beat (`--stagger`, or `--stagger-wave` for
-the checks): the meter and the signal board are
-two renderings of one `read()` and share the beat so they cannot appear to answer
-separately; the earnings bar cards land on `--stagger` in chronological order, oldest to
+the meter's checks); the signal board, the meter's other rendering of one
+`read()`, appears at once rather than replaying an arrival on every opening of
+the Signals tab; the earnings bar cards land on `--stagger` in chronological order, oldest to
 newest, so the strip finishes on the most recent print. The design still forbids animating price digits, rows on sort, the
 watchlist on reorder, or the chart on range change.
 

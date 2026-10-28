@@ -455,7 +455,7 @@ rises at the swell's 2× without a label, and its zone stops at the 7px gap unde
 the sentence. Under reduced motion it still rises and names itself, unanimated.
 
 **2. A measurement drawn once, on arrival.** The conviction meter's cells, the
-signal board's verdicts, the fear & greed arc and needle, the map's sector
+fear & greed arc and needle, the map's sector
 blocks, the earnings reaction bars. These are the product doing the one thing it
 exists to do — answering — and the animation is the answer arriving. This is
 where the motion goes, because this is the only moment the product knows
@@ -494,8 +494,9 @@ changes height and nothing below it moves. What stops it
 replaying is the same thing that stops the fill: the cells exist only once the
 read has settled, so a new symbol (pending, then settled) plays it and a quote
 poll does not — a check that flips on a poll crosses colour without swelling.
-The signal board in the drawer keeps the beat but not the swell: its pills
-are words, and a word that swelled would be a figure resizing.
+The signal board in the drawer does not animate at all: its verdicts appear at
+once when the read settles (the owner's call, October 2026 — the row-by-row
+arrival replayed on every opening of the tab and read as a delay).
 
 One loop is allowed, and only one: **the meters' loading blink.** While a read
 is out, each of the eleven bars blinks between two greys on its own period and
@@ -527,10 +528,8 @@ never its position.
 Anything that arrives as several related results — eleven checks, twelve sectors,
 four reported quarters — staggers on a shared beat, in the order the data is
 already in: `--stagger` for the map, the median path and the earnings strip,
-`--stagger-wave` for the checks. Two renderings of
-one computation must share one: the conviction meter and the signal board are the
-same eleven checks, and they land together so a reader with both on screen sees
-one answer rather than two panels updating near each other. Where a set is too
+`--stagger-wave` for the meter's checks. (The signal board used to share that
+beat with the meter; it now appears at once — see History, 2026-10-28.) Where a set is too
 large for a per-item delay to fit in one gesture, stagger the *grouping* instead —
 the map does this by sector, which is also the thing the map is organised around,
 and the earnings strip does it by print rather than by each of its twenty bars.
@@ -828,6 +827,16 @@ decision was made is not recoverable from the code.
   owner had the meter's hover wash removed: the band's background no longer
   greys behind the meter under a pointer, since the rising bars and the
   pointer cursor are the affordance; the keyboard focus ring is unchanged.
+- **2026-10-28 — The signal board stops fading in, the evidence goes loud,
+  the movers link loses its underline.** Three owner calls. The board's
+  verdicts no longer land row by row on the meter's beat when the Signals tab
+  opens: they appear at once, because the arrival replayed on every opening
+  of the tab and read as a delay; the meter's wave still shows the answer
+  landing. The Signals tab's evidence (the Stocktwits split, the analysts' bar
+  and counts) moves to the strong verdict pair, the price colours' values,
+  leaving the rail's mini-meter as the only soft surface. And the rail's
+  "S&P 500 movers →" heading drops the browser's link underline, which no
+  reset removed, as every other link in the shell already does.
 - **2026-10-23 — The band's loading meter chops like rough water.** The owner
   asked for the main meter's loading bars to move in height too, at random
   frequencies and magnitudes, "like choppy waves on the surface of rough
