@@ -165,7 +165,7 @@ the rest of the record with them.
 
 **Tokens, not literals.** No component hard-codes a colour, type size, radius or
 duration; all come from `src/styles/tokens.css` via `var(--…)`. Never use the
-accent for price direction — `--up` and `--down` are semantic and reserved, cyan
+accent for price direction — `--up` and `--down` mean gain and loss, cyan
 is chrome. `tabular-nums` is set globally on `body` so prices can't jitter.
 
 **Provenance is disclosed, never simulated.** The status chip reports how current
@@ -570,6 +570,7 @@ and the map tile's hover hairline are kept under it; everything else goes.
   consensus and guidance columns are permanently absent for the same class of
   reason: nothing keyless publishes either. The revenue *actual* is real, off the
   quarterly income statement, joined to the surprise table on the fiscal quarter.
+- **The Earnings tab's Flow view draws profit green and a loss red**, the owner's decision of October 2026 that green and red mean gain and loss rather than price alone (`design/README.md`, rule 5). Revenue and its segments keep the accent and costs stay ink; the pair is `--flow-profit` / `--flow-loss` in `tokens.css`.
 - **The Earnings tab's Flow section draws filed figures, not adjusted ones**, so
   META's year-ago quarter keeps its 87% effective tax rate and the margin change
   is the GAAP one, not a press release's. It is **a quarter behind until the

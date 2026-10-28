@@ -71,21 +71,26 @@
 	--verdict-absent: var(--ink-border);
 
 	/* ---- Income flow -----------------------------------------------------
-	 * The Earnings tab's Flow view. Kept versus spent is carried by *position*
-	 * — what remains runs along the top, costs peel downward — because green
-	 * for profit and red for cost would spend the price colours on something
-	 * that is not a price move (design/README.md, rule 5). So these are ink at
-	 * three weights and the accent only where revenue comes from. A shortfall
-	 * (a loss) is drawn as an outline with nearly no fill: it is money that did
-	 * not arrive, and a solid ribbon would draw it as money that did. */
+	 * The Earnings tab's Flow view: green is profit, red is a loss, and
+	 * everything else stays out of their way. Gross, operating, pre-tax and net
+	 * profit are green when positive; an operating, gross, pre-tax or net loss is
+	 * red, drawn as a shortfall: an outline with nearly no fill, because it is
+	 * money that did not arrive and a solid ribbon would draw it as money that
+	 * did. Revenue and where it comes from keep the accent, and costs stay ink,
+	 * so the two colours that matter are the only two that are not chrome.
+	 * Green and red are not reserved for price direction any more (owner's
+	 * decision, October 2026, design/README.md rule 5): they mean gain and loss,
+	 * and this is the first view to use them for a profit. Two values retune it. */
+	--flow-profit: var(--up);
+	--flow-loss: var(--down);
 	--flow-source: rgb(var(--accent-rgb) / 0.32);
-	--flow-kept: rgb(var(--ink) / 0.24);
-	--flow-cost: rgb(var(--ink) / 0.075);
-	--flow-deficit: rgb(var(--ink) / 0.035);
+	--flow-kept: color-mix(in oklab, var(--flow-profit) 30%, transparent);
+	--flow-cost: rgb(var(--ink) / 0.1);
+	--flow-deficit: color-mix(in oklab, var(--flow-loss) 5%, transparent);
 	--flow-node-source: var(--accent);
-	--flow-node-kept: rgb(var(--ink) / 0.85);
-	--flow-node-cost: rgb(var(--ink) / 0.34);
-	--flow-outline: rgb(var(--ink) / 0.5);
+	--flow-node-kept: var(--flow-profit);
+	--flow-node-cost: rgb(var(--ink) / 0.4);
+	--flow-outline: var(--flow-loss);
 
 	/* ---- Ink -------------------------------------------------------------
 	 * One colour at varying alpha. Raw channels are exposed so components can
