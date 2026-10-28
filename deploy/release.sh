@@ -18,6 +18,7 @@
 #   STRIPE_PRICE_PRO=price_... ./deploy/release.sh
 #   PUBLIC_TRADINGVIEW_CHART= ./deploy/release.sh       (removes it)
 #   CF_BEACON_TOKEN=<32 hex> ./deploy/release.sh        (Cloudflare Web Analytics)
+#   SEC_USER_AGENT="Meridian ops@…" ./deploy/release.sh  (SEC fair access: a contact)
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -169,6 +170,7 @@ MANAGED=(
 	SITE_URL
 	PUBLIC_TRADINGVIEW_CHART
 	CF_BEACON_TOKEN
+	SEC_USER_AGENT
 )
 
 # What each variable will be after this release: `EFF_<NAME>`. Plain variables

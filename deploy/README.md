@@ -161,7 +161,12 @@ remove it.
 STRIPE_PRICE_PRO=price_... ./deploy/release.sh
 PUBLIC_TRADINGVIEW_CHART= ./deploy/release.sh      # removes it
 CF_BEACON_TOKEN=<32 hex> ./deploy/release.sh        # Cloudflare Web Analytics
+SEC_USER_AGENT="Meridian ops@…" ./deploy/release.sh  # the SEC's fair-access contact
 ```
+
+`SEC_USER_AGENT` is the `User-Agent` the Flow view's SEC reads carry. The SEC
+asks for a contact address in it; without one the server sends the site's
+name alone and logs a warning. See SETUP.md.
 
 `CF_BEACON_TOKEN` is the `token` from the **JS snippet** of the site in
 Cloudflare Web Analytics. Not "automatic setup": that injects the beacon at

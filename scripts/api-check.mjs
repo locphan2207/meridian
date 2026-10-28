@@ -70,6 +70,8 @@ try {
 	const ssga = await server.ssrLoadModule('/src/lib/server/sources/ssga.ts');
 	const ownershipMod = await server.ssrLoadModule('/src/lib/server/ownership.ts');
 	const macroMod = await server.ssrLoadModule('/src/lib/server/macro.ts');
+	const incomeMod = await server.ssrLoadModule('/src/lib/server/income.ts');
+	const flowMod = await server.ssrLoadModule('/src/lib/domain/incomeFlow.ts');
 
 	/* ---- Price ---------------------------------------------------------- */
 
@@ -264,6 +266,41 @@ try {
 	// the tab says so rather than raising the stale banner.
 	const spyEarnings = await market.earningsHistory('SPY');
 	check('an ETF has no reported quarters', spyEarnings.prints.length === 0, spyEarnings.quarters);
+
+	/* ---- The filed income statement (SEC) --------------------------------- */
+
+	/*
+	 * Four reads against the SEC: the ticker map once, and companyfacts for
+	 * three filers — META (the full shape), JPM (a bank) and TSM (a 20-F filer,
+	 * which must come back absent, not failed). SPY answers from the ticker
+	 * map and a companyfacts 404. Shapes, not values: the latest quarter moves.
+	 */
+	section('Income statement (SEC)');
+	const iso = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+	const meta = await incomeMod.incomeStatement('META');
+	const st = meta.statement;
+	check('META has a filed statement', !!st && !meta.absent, meta.absent);
+	check('dated: start, period, filed', iso(st?.start) && iso(st?.period) && iso(st?.filed), [st?.start, st?.period, st?.filed]);
+	check('from a 10-Q or 10-K', /^10-[QK]/.test(st?.form ?? ''), st?.form);
+	check('the period is within the last half-year', st && Date.now() - Date.parse(st.period) < 200 * 86400000, st?.period);
+	check(
+		'revenue, operating income and net income are numbers',
+		num(st?.lines.revenue) && num(st?.lines.operatingIncome) && num(st?.lines.netIncome),
+		st?.lines
+	);
+	check('every line is a number or absent', Object.values(st?.lines ?? {}).every(num), st?.lines);
+	check('a year-ago quarter about a year back', st?.prev && Math.abs(Date.parse(st.period) - Date.parse(st.prev.period) - 365 * 86400000) < 15 * 86400000, st?.prev?.period);
+	check('derived is a list', Array.isArray(st?.derived), st?.derived);
+	const metaFlow = st && flowMod.buildGraph(st);
+	check('META draws a flow', !!metaFlow?.graph, metaFlow?.refused);
+
+	const jpm = await incomeMod.incomeStatement('JPM');
+	check('JPM draws the bank shape', jpm.statement && flowMod.buildGraph(jpm.statement).graph?.shape === 'bank', jpm.statement?.lines);
+
+	const tsm = await incomeMod.incomeStatement('TSM');
+	check('a 20-F filer is a stated absence, not a failure', tsm.absent === 'no-quarters' && !tsm.statement, tsm.absent);
+	const spyIncome = await incomeMod.incomeStatement('SPY');
+	check('a fund is a stated absence', spyIncome.absent === 'no-facts', spyIncome.absent);
 
 	/* ---- Ownership -------------------------------------------------------- */
 
@@ -611,6 +648,7 @@ try {
 		'selection',
 		'terminal',
 		'earningsHistory',
+		'income',
 		'ownership',
 		'macro',
 		'signalReads'
@@ -639,6 +677,8 @@ try {
 		'stats',
 		'format',
 		'earnings',
+		'incomeStatement',
+		'incomeFlow',
 		'ownership',
 		'macro',
 		'signalRead'
