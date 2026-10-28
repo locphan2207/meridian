@@ -71,25 +71,33 @@
 	--verdict-absent: var(--ink-border);
 
 	/* ---- Income flow -----------------------------------------------------
-	 * The Earnings tab's Flow view: green is profit, red is a loss, and
-	 * everything else stays out of their way. Gross, operating, pre-tax and net
-	 * profit are green when positive; an operating, gross, pre-tax or net loss is
-	 * red, drawn as a shortfall: an outline with nearly no fill, because it is
-	 * money that did not arrive and a solid ribbon would draw it as money that
-	 * did. Revenue and where it comes from keep the accent, and costs stay ink,
-	 * so the two colours that matter are the only two that are not chrome.
-	 * Green and red are not reserved for price direction any more (owner's
-	 * decision, October 2026, design/README.md rule 5): they mean gain and loss,
-	 * and this is the first view to use them for a profit. Two values retune it. */
+	 * The Earnings tab's Flow view: green is profit, red is a loss, and costs
+	 * are a muted red between them. Gross, operating, pre-tax and net profit
+	 * are green; a gross, operating, pre-tax or net loss is a solid red node,
+	 * and the ribbons that carry it on to the bottom line are red. Costs —
+	 * cost of revenue, the operating costs, non-operating costs, tax — are red
+	 * because they are money leaving, and muted, by alpha, so a loss still
+	 * stands out from ordinary spending; the part of a cost nothing covered is
+	 * outlined in the loss's red, because that part is the loss beside it.
+	 * Revenue and where it comes from keep the accent.
+	 *
+	 * Everything is mixed from the pair below with `transparent` rather than
+	 * with a surface, so a tint lands on whatever panel it is drawn over and
+	 * the pair alone retunes the view. Green and red are not reserved for
+	 * price direction (owner's decision, October 2026, design/README.md rule
+	 * 5): they mean gain and loss. Costs went from ink to muted red at the
+	 * owner's request, October 2026. */
 	--flow-profit: var(--up);
 	--flow-loss: var(--down);
 	--flow-source: rgb(var(--accent-rgb) / 0.32);
 	--flow-kept: color-mix(in oklab, var(--flow-profit) 30%, transparent);
-	--flow-cost: rgb(var(--ink) / 0.1);
-	--flow-deficit: color-mix(in oklab, var(--flow-loss) 5%, transparent);
+	--flow-lost: color-mix(in oklab, var(--flow-loss) 34%, transparent);
+	--flow-cost: color-mix(in oklab, var(--flow-loss) 16%, transparent);
+	--flow-uncovered: color-mix(in oklab, var(--flow-loss) 22%, transparent);
 	--flow-node-source: var(--accent);
 	--flow-node-kept: var(--flow-profit);
-	--flow-node-cost: rgb(var(--ink) / 0.4);
+	--flow-node-lost: var(--flow-loss);
+	--flow-node-cost: color-mix(in oklab, var(--flow-loss) 45%, transparent);
 	--flow-outline: var(--flow-loss);
 
 	/* ---- Ink -------------------------------------------------------------
