@@ -22,7 +22,8 @@
  * cool-down after a `403` or `429`, during which nothing is sent and every
  * caller fails at once with the refusal's status and words. Production reaches
  * every upstream from one address, and Nasdaq's CDN refuses an address that
- * bursts and keeps refusing one that keeps asking.
+ * bursts and keeps refusing one that keeps asking. The SEC's two hosts share
+ * one gate at five a second, half its published limit.
  */
 
 import { Gate, GateClosed } from './gate';
@@ -56,20 +57,38 @@ const NASDAQ_PAGE = { Origin: 'https://www.nasdaq.com', Referer: 'https://www.na
  * production lasted about ten. Every other host gets a cap alone.
  */
 const NASDAQ = { concurrency: 8, ratePerSecond: 10, burst: 10, refusals: [403, 429] };
+/**
+ * The SEC publishes its limit — ten requests a second per agent, across all of
+ * its hosts — and answers an agent over it with a 403 and a ten-minute block.
+ * So www.sec.gov and data.sec.gov share one gate, paced at half the limit, and
+ * the cool-down starts at a minute and doubles to the block's ten.
+ */
+const SEC = {
+	concurrency: 4,
+	ratePerSecond: 5,
+	burst: 5,
+	refusals: [403, 429],
+	cooldownMs: 60_000,
+	maxCooldownMs: 10 * 60_000
+};
 const GATES: Record<string, () => Gate> = {
 	'api.nasdaq.com': () => new Gate(NASDAQ),
-	'www.nasdaq.com': () => new Gate({ ...NASDAQ, concurrency: 4 })
+	'www.nasdaq.com': () => new Gate({ ...NASDAQ, concurrency: 4 }),
+	sec: () => new Gate(SEC)
 };
+/** Hosts that share one gate, because their owner counts them as one. */
+const SHARED: Record<string, string> = { 'www.sec.gov': 'sec', 'data.sec.gov': 'sec' };
 const DEFAULT_CONCURRENCY = 8;
 
 const gates = new Map<string, Gate>();
 
 export function gateFor(url: string): Gate {
 	const host = new URL(url).host;
-	let gate = gates.get(host);
+	const key = SHARED[host] ?? host;
+	let gate = gates.get(key);
 	if (!gate) {
-		gate = GATES[host]?.() ?? new Gate({ concurrency: DEFAULT_CONCURRENCY });
-		gates.set(host, gate);
+		gate = GATES[key]?.() ?? new Gate({ concurrency: DEFAULT_CONCURRENCY });
+		gates.set(key, gate);
 	}
 	return gate;
 }

@@ -1,0 +1,256 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { ApiIncomeLines, ApiIncomeStatement } from '$lib/data/api';
+import { buildGraph, changeText, layout, shareText, wrap, type FlowGraph } from './incomeFlow';
+import { incomeStatementOf, type CompanyFacts } from './incomeStatement';
+
+const NOW = Date.parse('2026-10-28T12:00:00Z');
+const real = (symbol: string): ApiIncomeStatement => {
+	const doc: CompanyFacts = JSON.parse(
+		readFileSync(new URL(`./fixtures/companyfacts/${symbol}.json`, import.meta.url), 'utf8')
+	);
+	return incomeStatementOf(symbol, doc, NOW).statement!;
+};
+/** The year-ago quarter of a real filer, as a statement of its own. */
+const yearAgo = (symbol: string): ApiIncomeStatement => {
+	const s = real(symbol);
+	return { ...s, ...s.prev!, prev: undefined };
+};
+const statement = (lines: ApiIncomeLines, prev?: ApiIncomeLines): ApiIncomeStatement => ({
+	start: '2026-04-01',
+	period: '2026-06-30',
+	lines,
+	derived: [],
+	form: '10-Q',
+	filed: '2026-07-30',
+	accession: 'x',
+	...(prev ? { prev: { start: '2025-04-01', period: '2025-06-30', lines: prev, derived: [] } } : {})
+});
+
+const graph = (s: ApiIncomeStatement): FlowGraph => {
+	const f = buildGraph(s);
+	if (!f.graph) throw new Error(`refused: ${f.refused}`);
+	return f.graph;
+};
+const ids = (g: FlowGraph) => g.nodes.map((n) => n.id);
+const node = (g: FlowGraph, id: string) => g.nodes.find((n) => n.id === id)!;
+const edge = (g: FlowGraph, from: string, to: string) => g.links.find((l) => l.from === from && l.to === to)?.value;
+
+describe('buildGraph — the shape follows the filing', () => {
+	it('META: gross profit derived and marked, S&M and G&A split, no pre-tax column for $13M', () => {
+		const g = graph(real('META'));
+		expect(g.shape).toBe('standard');
+		expect(ids(g)).toEqual(['revenue', 'cogs', 'gross', 'opex', 'operating', 'rnd', 'sm', 'ga', 'net', 'tax']);
+		expect(node(g, 'gross').derived).toMatch(/revenue less cost of revenue/i);
+		expect(node(g, 'gross').value).toBe(64_601_000_000 - 13_369_000_000);
+		// Nothing left unnamed: the three lines are the whole of operating expense.
+		expect(ids(g)).not.toContain('otherOpex');
+		expect(g.notes.join(' ')).toMatch(/Gross profit\* is revenue less cost of revenue/);
+	});
+
+	it('every node carries its share and its Y/Y change', () => {
+		const g = graph(real('META'));
+		expect(node(g, 'revenue').change).toEqual({ value: 64_601 / 51_242 - 1, unit: 'growth' });
+		expect(node(g, 'operating').share).toEqual({ value: 12_988 / 64_601, of: 'margin' });
+		expect(node(g, 'operating').change?.unit).toBe('points');
+		expect(node(g, 'tax').share?.of).toBe('rate');
+		expect(node(g, 'ga').change?.unit).toBe('growth');
+	});
+
+	it('NVDA: filed gross profit, SG&A as one node with a note, non-operating income joining pre-tax', () => {
+		const g = graph(real('NVDA'));
+		expect(node(g, 'gross').derived).toBeUndefined();
+		expect(ids(g)).toContain('sga');
+		expect(ids(g)).not.toContain('sm');
+		expect(g.notes.join(' ')).toMatch(/not split by any estimate/);
+		expect(node(g, 'nonop').role).toBe('source');
+		expect(edge(g, 'nonop', 'pretax')).toBe(7_773_000_000);
+		expect(edge(g, 'pretax', 'net')).toBe(59_688_000_000);
+	});
+
+	it('AMZN: what the named lines leave is one unnamed, derived remainder', () => {
+		const g = graph(real('AMZN'));
+		const other = node(g, 'otherOpex');
+		expect(other.value).toBe(104_828_000_000 - 27_461_000_000 - 11_698_000_000 - 2_788_000_000);
+		expect(other.derived).toMatch(/own XBRL concepts/);
+		expect(other.detail).toBe(true);
+	});
+
+	it('JPM: the bank shape — two sources, noninterest expense and the provision, no gross profit', () => {
+		const g = graph(real('JPM'));
+		expect(g.shape).toBe('bank');
+		expect(ids(g)).toEqual(['revenue', 'nii', 'nonii', 'pretax', 'nie', 'provision', 'net', 'tax']);
+		expect(edge(g, 'nii', 'revenue')).toBe(25_511_000_000);
+		expect(g.notes[0]).toMatch(/A bank/);
+	});
+
+	it('RIVN: an operating loss is a shortfall inflow, and nothing flows on to net', () => {
+		const g = graph(real('RIVN'));
+		const loss = node(g, 'opLoss');
+		expect(loss).toMatchObject({ role: 'deficit', label: 'Operating loss', value: 836_000_000 });
+		expect(edge(g, 'gross', 'opex')).toBe(179_000_000);
+		expect(edge(g, 'opLoss', 'opex')).toBe(836_000_000);
+		expect(ids(g)).not.toContain('net');
+		expect(ids(g)).not.toContain('pretax');
+		expect(g.stated).toMatchObject({ label: 'Net loss', value: -833_000_000 });
+	});
+
+	it('RIVN a year earlier: a gross loss — revenue wholly into cost, opex wholly uncovered', () => {
+		const g = graph(yearAgo('RIVN'));
+		expect(edge(g, 'revenue', 'cogs')).toBe(1_303_000_000);
+		expect(edge(g, 'grossLoss', 'cogs')).toBe(206_000_000);
+		expect(node(g, 'opLoss').label).toBe('Opex not covered');
+		expect(edge(g, 'opLoss', 'opex')).toBe(908_000_000);
+		expect(ids(g)).not.toContain('gross');
+		expect(g.stated?.value).toBe(-1_117_000_000);
+	});
+
+	it('a tax benefit is an inflow into net, not a negative ribbon', () => {
+		const g = graph(statement({ revenue: 100, operatingIncome: 20, incomeTax: -5, netIncome: 25 }));
+		expect(node(g, 'taxBenefit').role).toBe('source');
+		expect(edge(g, 'taxBenefit', 'net')).toBe(5);
+		expect(edge(g, 'operating', 'net')).toBe(20);
+		expect(g.links.every((l) => l.value > 0)).toBe(true);
+	});
+
+	it('no cost of revenue: no gross node, and revenue less operating income is the costs', () => {
+		const g = graph(statement({ revenue: 100, operatingIncome: 30, incomeTax: 6, netIncome: 24 }));
+		expect(ids(g)).not.toContain('gross');
+		expect(node(g, 'opex')).toMatchObject({ value: 70, derived: expect.stringMatching(/Revenue less operating income/) });
+	});
+
+	it('a non-operating loss is a cost of operating profit', () => {
+		const g = graph(statement({ revenue: 100, operatingIncome: 30, nonOperating: -10, pretaxIncome: 20, incomeTax: 4, netIncome: 16 }));
+		expect(node(g, 'nonop')).toMatchObject({ label: 'Non-operating loss', role: 'cost', value: 10 });
+		expect(edge(g, 'operating', 'pretax')).toBe(20);
+	});
+
+	it('an immaterial non-operating line folds into the column rather than drawing one', () => {
+		const g = graph(statement({ revenue: 1000, operatingIncome: 300, nonOperating: 2, pretaxIncome: 302, incomeTax: 60, netIncome: 242 }));
+		expect(ids(g)).not.toContain('pretax');
+	});
+
+	it('never splits SG&A, and draws S&M alone as itself', () => {
+		const g = graph(statement({ revenue: 100, costOfRevenue: 40, operatingIncome: 20, sellingAndMarketing: 15, researchAndDevelopment: 10, incomeTax: 4, netIncome: 16 }));
+		expect(ids(g)).toEqual(expect.arrayContaining(['rnd', 'sm', 'otherOpex']));
+		expect(ids(g)).not.toContain('ga');
+	});
+
+	it('drops a breakdown that adds up to more than operating expenses, and says so', () => {
+		const g = graph(statement({ revenue: 100, costOfRevenue: 40, operatingIncome: 20, researchAndDevelopment: 30, sellingGeneralAndAdministrative: 25, incomeTax: 4, netIncome: 16 }));
+		expect(ids(g)).not.toContain('rnd');
+		expect(g.notes.join(' ')).toMatch(/come to more than its operating expenses/);
+	});
+});
+
+describe('buildGraph — refuses rather than invents', () => {
+	const refusal = (lines: ApiIncomeLines) => buildGraph(statement(lines)).refused;
+
+	it('filed gross profit that is not revenue less cost of revenue', () => {
+		expect(refusal({ revenue: 100, costOfRevenue: 40, grossProfit: 50, operatingIncome: 10, incomeTax: 2, netIncome: 8 })).toMatch(
+			/do not add up: revenue less cost of revenue is \$60/
+		);
+	});
+
+	it('pre-tax less tax that is not net income — the minority-interest gap', () => {
+		expect(refusal({ revenue: 1000, operatingIncome: 300, incomeTax: 60, netIncome: 200 })).toMatch(/minority interests/);
+	});
+
+	it('filed operating expenses that disagree with the lines around them', () => {
+		expect(refusal({ revenue: 100, costOfRevenue: 40, operatingIncome: 20, operatingExpenses: 30, incomeTax: 4, netIncome: 16 })).toMatch(
+			/against filed operating expenses/
+		);
+	});
+
+	it('no operating-income line outside a bank — the insurer shape', () => {
+		expect(refusal({ revenue: 100, pretaxIncome: 20, incomeTax: 4, netIncome: 16 })).toMatch(/insurers, REITs/);
+	});
+
+	it('no revenue, or no net income', () => {
+		expect(refusal({ operatingIncome: 5, netIncome: 4 })).toMatch(/no revenue line/);
+		expect(refusal({ revenue: 100, operatingIncome: 5 })).toMatch(/no net-income line/);
+	});
+
+	it('a bank whose costs do not reach its pre-tax line', () => {
+		expect(refusal({ revenue: 100, noninterestExpense: 50, creditProvision: 5, pretaxIncome: 20, incomeTax: 4, netIncome: 16 })).toMatch(
+			/revenue less noninterest expense and the credit provision is \$45/
+		);
+	});
+
+	it('within tolerance is not a refusal: AMZN’s $11M equity-method gap still draws', () => {
+		expect(buildGraph(real('AMZN')).refused).toBeUndefined();
+	});
+});
+
+describe('words', () => {
+	it('shares and changes, with a real minus', () => {
+		expect(shareText({ value: 0.2011, of: 'margin' })).toBe('20% margin');
+		expect(shareText({ value: 0.2069, of: 'revenue' })).toBe('21% of revenue');
+		expect(shareText({ value: 0.24, of: 'rate' })).toBe('24% tax rate');
+		expect(changeText({ value: 0.26, unit: 'growth' })).toBe('+26% Y/Y');
+		expect(changeText({ value: -0.2, unit: 'points' })).toBe('−20pp Y/Y');
+		expect(changeText({ value: 0.001, unit: 'points' })).toBe('0pp Y/Y');
+	});
+
+	it('wraps a name at its spaces', () => {
+		expect(wrap('Non-operating income', 11)).toEqual(['Non-operating', 'income']);
+		expect(wrap('Cost of revenue', 11)).toEqual(['Cost of', 'revenue']);
+		expect(wrap('Tax', 11)).toEqual(['Tax']);
+	});
+});
+
+describe('layout', () => {
+	const cases = ['META', 'NVDA', 'AMZN', 'JPM', 'RIVN', 'MSFT'].map((s) => [s, graph(real(s))] as const);
+
+	/** Two rectangles overlap. */
+	const hit = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
+		a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+	it.each(cases)('%s across: bars never overlap, and every ribbon starts and ends on a bar', (_, g) => {
+		const l = layout(g, { orientation: 'across', width: 1100 });
+		for (const a of l.nodes) for (const b of l.nodes) if (a !== b) expect(hit(a, b)).toBe(false);
+		for (const link of l.links) {
+			expect(link.d.startsWith('M')).toBe(true);
+			expect(l.nodes.find((n) => n.id === link.from)!.depth).toBeLessThan(l.nodes.find((n) => n.id === link.to)!.depth);
+		}
+		expect(l.nodes.every((n) => n.x >= 0 && n.x + n.w <= 1100)).toBe(true);
+	});
+
+	it.each(cases)('%s across: kept above costs in every column', (_, g) => {
+		const l = layout(g, { orientation: 'across', width: 1100 });
+		for (const kept of l.nodes.filter((n) => n.role === 'kept'))
+			for (const cost of l.nodes.filter((n) => n.role === 'cost' && n.depth === kept.depth)) expect(kept.y).toBeLessThan(cost.y);
+	});
+
+	it.each(cases)('%s down at 358px: fits without scrolling, the breakdown folded', (_, g) => {
+		const l = layout(g, { orientation: 'down', width: 358, fold: true });
+		expect(l.overflow).toBe(false);
+		expect(l.width).toBe(358);
+		expect(l.nodes.some((n) => n.detail)).toBe(false);
+		for (const n of l.nodes) expect(n.x + n.w).toBeLessThanOrEqual(358.5);
+		// Down labels are the name and the figure, nothing else.
+		expect(l.nodes.every((n) => n.labelBox.lines.every((line) => line.kind !== 'detail'))).toBe(true);
+	});
+
+	it.each(cases)('%s across at desk width is not crowded', (_, g) => {
+		expect(layout(g, { orientation: 'across', width: 1100 }).crowded).toBe(false);
+	});
+
+	it('across too narrow for its labels says so, and the caller lays it out down', () => {
+		expect(layout(graph(real('META')), { orientation: 'across', width: 640 }).crowded).toBe(true);
+	});
+
+	it('down: when the labels cannot fit, it says so rather than overlapping them', () => {
+		const l = layout(graph(real('JPM')), { orientation: 'down', width: 200, fold: true });
+		expect(l.overflow).toBe(true);
+		expect(l.width).toBeGreaterThan(200);
+	});
+
+	it('ribbons are keyed by their ends, so a re-layout keeps the same elements', () => {
+		const g = graph(real('META'));
+		const a = layout(g, { orientation: 'across', width: 1100 }).links.map((l) => l.id);
+		const b = layout(g, { orientation: 'down', width: 358, fold: true }).links.map((l) => l.id);
+		expect(b.every((id) => a.includes(id))).toBe(true);
+		expect(new Set(a).size).toBe(a.length);
+	});
+});

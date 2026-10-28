@@ -4,6 +4,7 @@ import type {
 	ApiCompany,
 	ApiCrowd,
 	ApiEarningsHistory,
+	ApiIncome,
 	ApiExtended,
 	ApiMacro,
 	ApiOverview,
@@ -293,6 +294,16 @@ export interface MarketDataProvider {
 	 * quarters, and a fund never will.
 	 */
 	earningsHistory?(symbol: string, signal?: AbortSignal): Promise<ApiEarningsHistory | null>;
+
+	/**
+	 * The latest filed quarter's income statement and its year-ago quarter —
+	 * the Earnings tab's Flow view.
+	 *
+	 * From SEC EDGAR rather than the vendor that answers `earningsHistory`, so
+	 * it can be a quarter behind it: the filing lands with the 10-Q, not the
+	 * print. A name the SEC has nothing for answers with `absent`, not `null`.
+	 */
+	income?(symbol: string, signal?: AbortSignal): Promise<ApiIncome | null>;
 
 	/**
 	 * Who owns the name and who has been trading it — 13F register and Form 4s.

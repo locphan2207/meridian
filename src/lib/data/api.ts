@@ -404,6 +404,124 @@ export interface ApiEarningsHistory {
 	at: number;
 }
 
+/* ---- The filed income statement ----------------------------------------- */
+
+/**
+ * One quarter's income-statement lines, in whole US dollars, as filed.
+ *
+ * Every line is optional in the strong sense: a missing line is one the filer
+ * does not tag, never a zero. Four in ten large filers have no cost of revenue,
+ * one in ten splits sales and marketing from G&A, and a bank has no operating
+ * income line at all — so a statement here is whichever subset its filer files,
+ * and the Flow view's shape follows it rather than a template.
+ *
+ * Signs are the filing's: an operating loss is a negative `operatingIncome`, a
+ * tax benefit a negative `incomeTax`, a non-operating loss a negative
+ * `nonOperating`. The figures are GAAP as filed — not adjusted, not "excluding
+ * items" — because the filing is what this reads, and an adjusted figure is a
+ * press release's argument rather than a line.
+ *
+ * `sellingGeneralAndAdministrative` is the combined line a filer that does not
+ * split S&M from G&A files instead. A filer may tag both the split and the
+ * total; the Flow view draws the split then, and never splits a combined line
+ * by estimate.
+ */
+export interface ApiIncomeLines {
+	revenue?: number;
+	costOfRevenue?: number;
+	grossProfit?: number;
+	researchAndDevelopment?: number;
+	sellingAndMarketing?: number;
+	generalAndAdministrative?: number;
+	sellingGeneralAndAdministrative?: number;
+	/** Operating expenses *excluding* cost of revenue, where the filer totals them. */
+	operatingExpenses?: number;
+	operatingIncome?: number;
+	/** Non-operating income less expense — the whole line, never one part of it. */
+	nonOperating?: number;
+	pretaxIncome?: number;
+	incomeTax?: number;
+	/** Attributable to the parent's shareholders, the figure a print is quoted at. */
+	netIncome?: number;
+	/** The bank lines. A bank's revenue is net of the interest it pays. */
+	netInterestIncome?: number;
+	noninterestIncome?: number;
+	noninterestExpense?: number;
+	creditProvision?: number;
+}
+
+export type ApiIncomeLine = keyof ApiIncomeLines;
+
+/** One fiscal quarter: its span, its lines, and which of them were computed. */
+export interface ApiIncomeQuarter {
+	/** First and last day of the quarter, `YYYY-MM-DD`. */
+	start: string;
+	period: string;
+	lines: ApiIncomeLines;
+	/**
+	 * The lines that are arithmetic rather than a filed figure. Today that is
+	 * only a fiscal Q4, which a 10-K does not report: it is the year less the
+	 * first nine months, both filed, and every line read that way is named here
+	 * so the panel can mark it. Empty for an ordinary 10-Q quarter.
+	 */
+	derived: ApiIncomeLine[];
+}
+
+/**
+ * The latest filed quarter, with the same quarter a year earlier.
+ *
+ * **Filed, not printed.** EDGAR has the statement when the 10-Q (or 10-K) is
+ * filed, which for META is the day after the print and for JPM is weeks after
+ * it. So this can be a quarter behind the earnings history; `filed` and
+ * `period` are here so the panel says so — "Q3 reported 13 Oct; the filed
+ * figures are Q2's" — rather than presenting last quarter as this one.
+ *
+ * `prev` is absent when the filer has no comparable quarter a year back — a
+ * recent listing — and every Y/Y figure is then absent with it.
+ */
+export interface ApiIncomeStatement extends ApiIncomeQuarter {
+	/** The filing's own fiscal year and quarter, where it states them. */
+	fiscalYear?: number;
+	fiscalQuarter?: 1 | 2 | 3 | 4;
+	/** `10-Q`, `10-K`, or either's amendment. */
+	form: string;
+	filed: string;
+	accession: string;
+	prev?: ApiIncomeQuarter;
+}
+
+/**
+ * Why a name has no statement. Each is an ordinary state, not a failure:
+ *
+ * - `no-filer` — SEC's ticker map does not list the symbol.
+ * - `no-facts` — the filer exists and has no XBRL financial data at all. A fund
+ *   (SPY) files N-CSRs and N-PORTs, not a 10-Q.
+ * - `no-quarters` — facts, but no US GAAP quarter: a foreign private issuer
+ *   (TSM) files a 20-F once a year under IFRS.
+ * - `stale` — the latest quarterly figures are over a year old, so the filer
+ *   has stopped filing 10-Qs; drawing its last one as "the latest quarter"
+ *   would be the false currency this panel exists to avoid.
+ */
+export type ApiIncomeAbsence = 'no-filer' | 'no-facts' | 'no-quarters' | 'stale';
+
+/**
+ * `GET /api/income/:symbol` — the filed income statement behind the Earnings
+ * tab's Flow view.
+ *
+ * Exactly one of `statement` and `absent` is present. A name SEC has nothing
+ * for answers 200 with `absent`, because a fund or a 20-F filer is a normal
+ * state that must not raise the stale banner; a malformed symbol is a 404 and
+ * SEC being down a 502, as everywhere.
+ */
+export interface ApiIncome {
+	symbol: string;
+	/** The filer's name as SEC has it, when SEC knows the filer. */
+	filer?: string;
+	statement?: ApiIncomeStatement;
+	absent?: ApiIncomeAbsence;
+	at: number;
+}
+
 /* ---- The option chain --------------------------------------------------- */
 
 /**
@@ -1400,6 +1518,7 @@ export const API = {
 	extended: (symbol: string) => `/api/extended/${encodeURIComponent(symbol.toUpperCase())}`,
 	company: (symbol: string) => `/api/company/${encodeURIComponent(symbol.toUpperCase())}`,
 	earnings: (symbol: string) => `/api/earnings/${encodeURIComponent(symbol.toUpperCase())}`,
+	income: (symbol: string) => `/api/income/${encodeURIComponent(symbol.toUpperCase())}`,
 	bars: (symbol: string, range: BarRange) =>
 		`/api/bars/${encodeURIComponent(symbol.toUpperCase())}?range=${range}`,
 	chain: (symbol: string, expiry?: string) =>

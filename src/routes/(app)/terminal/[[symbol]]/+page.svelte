@@ -9,6 +9,7 @@
 	import { company } from '$lib/state/company.svelte';
 	import { crowd } from '$lib/state/crowd.svelte';
 	import { earningsHistory } from '$lib/state/earningsHistory.svelte';
+	import { income } from '$lib/state/income.svelte';
 	import { ownership } from '$lib/state/ownership.svelte';
 	import { social } from '$lib/state/social.svelte';
 	import { live, quoteOf } from '$lib/state/live.svelte';
@@ -115,6 +116,17 @@
 		 */
 
 		return () => company.blur();
+	});
+
+	/*
+	 * The filed statement behind the Earnings tab's Flow view, started only
+	 * while that tab is open. Unlike the history above it is a read against the
+	 * SEC — up to half a megabyte, under a published per-agent limit — and
+	 * nothing outside the tab reads it, so browsing names does not spend it.
+	 * Its own effect so a tab switch does not rerun the loads above.
+	 */
+	$effect(() => {
+		if (symbol && terminal.tab === 'earnings') income.load(symbol);
 	});
 
 	/*

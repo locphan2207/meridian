@@ -14,6 +14,7 @@
 	import { terminal } from '$lib/state/terminal.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import IncomeFlow from './IncomeFlow.svelte';
 
 	interface Props {
 		symbol: string;
@@ -286,13 +287,21 @@
 		<div class="controls">
 			<!-- Two pieces, so a line too narrow for both breaks between them
 			     rather than inside either: see the phone's `.controls`. -->
-			<span class="label">
-				<span class="piece">Reaction history</span>
-				{#if summary.quarters}<span class="piece">· last {countWord(summary.quarters)} quarters</span>{/if}
-			</span>
-			<span class="sub">
-				{terminal.earningsView === 'bars' ? 'Oldest to newest' : 'Newest first'}
-			</span>
+			{#if terminal.earningsView === 'flow'}
+				<span class="label">
+					<span class="piece">Income statement</span>
+					<span class="piece">· latest filed quarter</span>
+				</span>
+				<span class="sub">From the SEC</span>
+			{:else}
+				<span class="label">
+					<span class="piece">Reaction history</span>
+					{#if summary.quarters}<span class="piece">· last {countWord(summary.quarters)} quarters</span>{/if}
+				</span>
+				<span class="sub">
+					{terminal.earningsView === 'bars' ? 'Oldest to newest' : 'Newest first'}
+				</span>
+			{/if}
 			<div class="spacer"></div>
 			<div class="segmented">
 				<button
@@ -307,10 +316,16 @@
 					aria-pressed={terminal.earningsView === 'bars'}
 					onclick={() => (terminal.earningsView = 'bars')}>Bars</button
 				>
+				<button
+					class="segment"
+					class:on={terminal.earningsView === 'flow'}
+					aria-pressed={terminal.earningsView === 'flow'}
+					onclick={() => (terminal.earningsView = 'flow')}>Flow</button
+				>
 			</div>
 		</div>
 
-		{#if missing.length}
+		{#if missing.length && terminal.earningsView !== 'flow'}
 			<!-- A history the calendar could not complete is partial, and says
 			     which quarters it lacks: three prints with a gap is not a company
 			     with three quarters on file. -->
@@ -320,7 +335,13 @@
 			</p>
 		{/if}
 
-		{#if pending}
+		{#if terminal.earningsView === 'flow'}
+			<!-- A different read from the history above — the SEC's, not the
+			     print's — so it loads, fails and states its absence on its own.
+			     The newest print is passed in so the flow can say when the filed
+			     quarter is behind it. -->
+			<IncomeFlow {symbol} latest={history?.prints[0]} />
+		{:else if pending}
 			<div class="loading">
 				{#each Array(4) as _, i (i)}
 					<Skeleton width="100%" height="34px" />

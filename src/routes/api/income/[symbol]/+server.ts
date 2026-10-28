@@ -1,0 +1,34 @@
+/**
+ * `GET /api/income/META` — the latest filed quarter's income statement, with
+ * the same quarter a year earlier, from SEC EDGAR.
+ *
+ * A name the SEC has nothing for is a 200 with `absent`, not a 404: a fund
+ * files no 10-Q and a foreign issuer files a 20-F, and both are ordinary states
+ * the Flow view states rather than errors that raise the stale banner. A 404
+ * would claim the *symbol* is unknown, which is a different and wrong answer.
+ * A malformed symbol is the 404; the SEC down is a 502; the SEC refusing us is
+ * its own 403 or 429, in its own words.
+ *
+ * Six hours at the edge, matching the server's cache: a filed quarter changes
+ * only when the next 10-Q lands, and the SEC publishes it within minutes of
+ * filing, so six hours is the longest a new quarter waits to appear.
+ */
+
+import type { ApiIncome } from '$lib/data/api';
+import { incomeStatement } from '$lib/server/income';
+import { failed, notFound, ok } from '$lib/server/respond';
+import type { RequestHandler } from './$types';
+
+export const prerender = false;
+
+export const GET: RequestHandler = async ({ params }) => {
+	const symbol = params.symbol?.toUpperCase() ?? '';
+	if (!/^[A-Z]{1,6}([.\-][A-Z]{1,2})?$/.test(symbol)) return notFound(symbol || 'symbol');
+
+	try {
+		const income = await incomeStatement(symbol);
+		return ok(income satisfies ApiIncome, { maxAge: 21600, swr: 43200 });
+	} catch (e) {
+		return failed(e);
+	}
+};

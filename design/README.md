@@ -456,7 +456,7 @@ the sentence. Under reduced motion it still rises and names itself, unanimated.
 
 **2. A measurement drawn once, on arrival.** The conviction meter's cells, the
 fear & greed arc and needle, the map's sector
-blocks, the earnings reaction bars. These are the product doing the one thing it
+blocks, the earnings reaction bars, the earnings flow's ribbons. These are the product doing the one thing it
 exists to do — answering — and the animation is the answer arriving. This is
 where the motion goes, because this is the only moment the product knows
 something the reader does not.
@@ -846,6 +846,36 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-28 — The Earnings tab gets a Flow view.** A third view beside
+  Bars and Table: the latest filed quarter's income statement drawn as a
+  left-to-right flow from revenue, through the costs, to net profit, in plain
+  SVG from SEC EDGAR's `companyfacts` (research: the earnings-flow report and
+  its prototype). Every node carries its value, its margin or share of
+  revenue, and its change against the same quarter a year earlier. The shape
+  follows what each filer tags — gross profit only over a filed cost of
+  revenue (computed and asterisked where it is not filed, the owner's
+  default), S&M and G&A only when both are filed and SG&A otherwise, never
+  split by estimate, an unnamed "Other operating costs" for what the named
+  lines leave, a bank's own shape, a tax benefit as an inflow — and a
+  statement whose lines do not add up draws nothing and says why. Losses are
+  shortfalls: an operating loss enters as a dashed inflow beside the costs it
+  did not cover and the net loss is stated in text; a gross loss sends revenue
+  wholly into cost of revenue. **Colour stays inside rule 5** (the owner's
+  default over the research's green/red comparison): kept versus spent is
+  position — what remains along the top, costs peeling downward — with ink at
+  three weights and the accent only where revenue comes from; a shortfall is
+  an outline, not a fill. **Motion:** the ribbons draw along the flow once, on
+  arrival, column by column on `--stagger`, keyed by symbol and filed period
+  so a refresh or a resize replays nothing; under reduced motion they are
+  simply there. **At 390** the prototype's top-down drafts collided, so the
+  phone got its own pass: top to bottom, the kept stem down the left edge,
+  every label beside its bar in its own row's band with long names on two
+  lines, rows spaced so a ribbon turns below the labels rather than through
+  them, the joining source (non-operating income) placed beside the kept node
+  so its ribbon never sweeps across a cost's label, and the opex breakdown,
+  margins and Y/Y folded into a list under the chart. The caption names the
+  filing and, when the print is newer than the filing, says the view is a
+  quarter behind it.
 - **2026-10-28 — The header condenses; the drawer gets the screen.** The
   drawer's panel was what the quote, the read, the chips and the 220px chart
   left over — 291px at 1440×780 — and Signals' eleven rows scrolled inside it.
