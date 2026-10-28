@@ -1,5 +1,6 @@
 import type { ApiBar, ApiSnapshot, BarRange } from '$lib/data/api';
 import { NONE, monthDay, monthDayYear, numOr } from './format';
+import type { Spark } from './relative';
 
 /**
  * The price chart's geometry, and the toolbar's OHLC readout.
@@ -257,6 +258,41 @@ export function baselineOf(
 ): number | undefined {
 	if (range === '1D' && positive(prevClose)) return prevClose;
 	return bars[0]?.close;
+}
+
+/**
+ * The chart reduced to a trend line, for the terminal's condensed bar.
+ *
+ * The same window, the same positions and the same baseline as the chart
+ * draws, so the line in the bar is the line above it at a smaller size, and
+ * it is coloured by the same rule: up when the last close is at or above the
+ * baseline. The baseline is drawn as the reference only on `1D`, where the
+ * chart draws it too; elsewhere it is the window's first close, which the
+ * line already starts from. Nothing for a range with no bars.
+ */
+export function trendLine(
+	bars: ApiBar[] | undefined,
+	range: BarRange,
+	prevClose?: number
+): Spark | undefined {
+	const points = chartWindow(bars, range);
+	if (!points.length) return undefined;
+
+	const baseline = baselineOf(points, range, prevClose);
+	const reference = range === '1D' ? baseline : undefined;
+	const closes = points.map((b) => b.close);
+	const levels = reference === undefined ? closes : [...closes, reference];
+	const lo = Math.min(...levels);
+	const span = Math.max(...levels) - lo;
+	const y = (v: number) => (span ? 1 - (v - lo) / span : 0.5);
+
+	const xs = positions(points, range);
+	const last = closes[closes.length - 1];
+	return {
+		points: closes.map((c, i) => [xs[i], y(c)]),
+		base: reference === undefined ? undefined : y(reference),
+		dir: baseline === undefined ? undefined : last >= baseline ? 'up' : 'down'
+	};
 }
 
 /**
