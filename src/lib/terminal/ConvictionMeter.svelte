@@ -319,9 +319,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: 7px;
-		/* A button's own chrome, undone: the block reads as part of the band and
-		   takes the hover wash only as an affordance. The negative margin keeps
-		   the content on the band's edges and lets the wash bleed past them. */
+		/* A button's own chrome, undone: the block reads as part of the band.
+		   Its affordance is the pointer cursor and the bars rising under it —
+		   there is no hover wash, which the owner had removed in October 2026,
+		   since the wave already answers the pointer and a grey box behind it
+		   said the same thing twice. The padding is where the keyboard's focus
+		   ring (`:focus-visible`, global) sits clear of the bars; the negative
+		   margin keeps the content on the band's edges regardless. */
 		margin: -6px -8px;
 		padding: 6px 8px;
 		border: none;
@@ -332,11 +336,6 @@
 		font-size: var(--text-label);
 		text-align: left;
 		cursor: pointer;
-		transition: background-color var(--dur-hover) var(--ease);
-	}
-
-	.conviction:hover {
-		background: var(--ink-hover);
 	}
 
 	/* 768–1279: the sentence needs the room more than the labels need slack. */
@@ -667,7 +666,6 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.cell,
-		.conviction,
 		.tip {
 			animation: none;
 			transition: none;

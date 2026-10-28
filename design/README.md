@@ -824,7 +824,10 @@ decision was made is not recoverable from the code.
   geometry measured once per visit. Unchanged: nothing while pending, no bar
   rises before its own swell ends, 2× and no label below 768, touch does
   nothing, the click still opens the Signal Board, reduced motion keeps the
-  wave unanimated, and the rail's meters do not hover.
+  wave unanimated, and the rail's meters do not hover. In the same round the
+  owner had the meter's hover wash removed: the band's background no longer
+  greys behind the meter under a pointer, since the rising bars and the
+  pointer cursor are the affordance; the keyboard focus ring is unchanged.
 - **2026-10-23 — The band's loading meter chops like rough water.** The owner
   asked for the main meter's loading bars to move in height too, at random
   frequencies and magnitudes, "like choppy waves on the surface of rough
