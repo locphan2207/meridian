@@ -536,6 +536,18 @@ and the earnings strip does it by print rather than by each of its twenty bars.
 The five windows of one quarter are a single story and land together; the
 quarters land one after another, left to right, ending on the most recent.
 
+### The condensed bar slides — an exception, dated
+
+**2026-10-28.** The terminal's condensed bar (Responsive, and issue #96) slides
+in and out over 220ms of height and opacity on `--ease` / `--dur-view`, rather
+than snapping as rule 1 is written. The owner chose it over Snap with both
+recorded side by side. It clears the bar the route change set, for the route
+change's reason: the bar answers a scroll the reader chose, it replaces the
+whole header above the drawer rather than acknowledging a click, and it never
+moves on a data refresh — prices and verdicts change inside it in place. Under
+`prefers-reduced-motion` it snaps. This is not a precedent for tabs, panels or
+controls; they stay under rule 1 as written.
+
 ### Turned down, and worth staying turned down
 
 Four gestures were built against rule 1, reviewed, and removed. None of them was
@@ -747,9 +759,9 @@ While collapsed the bar is `aria-hidden`, hidden and its button disabled, so
 tabbing never lands on a control nobody can see. It is a convenience: every
 figure on it is on the page above, and its button does what scrolling up does.
 
-It snaps: no transition, as rule 1 is written (see Motion). A 220ms slide on
-`--ease` / `--dur-view` was prototyped and recorded for comparison and is not
-built; the owner has that choice open.
+It slides: 220ms of height and opacity on `--ease` / `--dur-view`, the one
+exception to rule 1 besides the route change (see Motion), and it snaps under
+reduced motion.
 
 The chart keeps its 220px. Shrinking it would cost the price line its four axis
 labels, and the drawer gets the screen by scrolling past it, not by squeezing
@@ -847,8 +859,8 @@ decision was made is not recoverable from the code.
   in view, every tab able to condense, a tab switch keeping the reader at the
   tab bar. The tabs' own vertical scrolling goes, as it already had below 768.
   The 200px floor and the short-viewport rule of 2026-10-22 are folded into
-  the one floor. The bar snaps; a Slide variant was recorded for the owner to
-  compare and is not built.
+  the one floor. Motion was the open question: Snap (rule 1 as written) or
+  Slide; the owner chose Slide, recorded under Motion as an exception.
 - **2026-10-28 — The meter's hover becomes a wave.** The owner asked that the
   meter answer a pointer near it, not only one on a 6px bar, that the raise
   track the pointer's height, and that the bars beside the raised one rise
