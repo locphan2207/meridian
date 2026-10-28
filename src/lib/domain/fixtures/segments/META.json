@@ -1,0 +1,272 @@
+{
+	"symbol": "META",
+	"filer": "Meta Platforms, Inc.",
+	"filings": [
+		"0001628280-26-066773"
+	],
+	"statement": {
+		"start": "2026-07-01",
+		"period": "2026-09-30",
+		"lines": {
+			"revenue": 64601000000,
+			"costOfRevenue": 13369000000,
+			"researchAndDevelopment": 20054000000,
+			"sellingAndMarketing": 3333000000,
+			"generalAndAdministrative": 14857000000,
+			"operatingIncome": 12988000000,
+			"nonOperating": 13000000,
+			"pretaxIncome": 13001000000,
+			"incomeTax": 3141000000,
+			"netIncome": 9860000000
+		},
+		"derived": [],
+		"fiscalYear": 2026,
+		"fiscalQuarter": 3,
+		"form": "10-Q",
+		"filed": "2026-10-22",
+		"accession": "0001628280-26-066773",
+		"prev": {
+			"start": "2025-07-01",
+			"period": "2025-09-30",
+			"lines": {
+				"revenue": 51242000000,
+				"costOfRevenue": 9206000000,
+				"researchAndDevelopment": 15144000000,
+				"sellingAndMarketing": 2845000000,
+				"generalAndAdministrative": 3512000000,
+				"operatingIncome": 20535000000,
+				"nonOperating": 1128000000,
+				"pretaxIncome": 21663000000,
+				"incomeTax": 18954000000,
+				"netIncome": 2709000000
+			},
+			"derived": []
+		}
+	},
+	"facts": [
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-07-01",
+			"end": "2026-09-30",
+			"value": 63061000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember",
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2025-09-30",
+			"value": 50082000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember",
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-09-30",
+			"value": 177449000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember",
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-09-30",
+			"value": 138037000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:AdvertisingMember",
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-07-01",
+			"end": "2026-09-30",
+			"value": 1097000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember",
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2025-09-30",
+			"value": 690000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember",
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-09-30",
+			"value": 2987000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember",
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-09-30",
+			"value": 1784000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceOtherMember",
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-07-01",
+			"end": "2026-09-30",
+			"value": 64158000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2025-09-30",
+			"value": 50772000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-09-30",
+			"value": 180436000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-09-30",
+			"value": 139821000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-07-01",
+			"end": "2026-09-30",
+			"value": 443000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:RealityLabsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-07-01",
+			"end": "2025-09-30",
+			"value": 470000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:RealityLabsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-09-30",
+			"value": 1276000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:RealityLabsMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-09-30",
+			"value": 1252000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:RealityLabsMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-07-01",
+			"end": "2026-09-30",
+			"value": 17117000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-07-01",
+			"end": "2025-09-30",
+			"value": 24967000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-09-30",
+			"value": 67410000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-09-30",
+			"value": 71702000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:FamilyOfAppsMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-07-01",
+			"end": "2026-09-30",
+			"value": -4129000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:RealityLabsMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-07-01",
+			"end": "2025-09-30",
+			"value": -4432000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:RealityLabsMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-09-30",
+			"value": -12775000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:RealityLabsMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-09-30",
+			"value": -13171000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "meta:RealityLabsMember"
+			}
+		}
+	]
+}

@@ -1,0 +1,506 @@
+{
+	"symbol": "UNH",
+	"filer": "UnitedHealth Group Incorporated",
+	"filings": [
+		"0000731766-26-000197"
+	],
+	"statement": {
+		"start": "2026-04-01",
+		"period": "2026-06-30",
+		"lines": {
+			"revenue": 112032000000,
+			"costOfRevenue": 13375000000,
+			"sellingGeneralAndAdministrative": 14268000000,
+			"operatingIncome": 7991000000,
+			"pretaxIncome": 6968000000,
+			"incomeTax": 1298000000,
+			"netIncome": 5484000000
+		},
+		"derived": [],
+		"fiscalYear": 2026,
+		"fiscalQuarter": 2,
+		"form": "10-Q",
+		"filed": "2026-08-10",
+		"accession": "0000731766-26-000197",
+		"prev": {
+			"start": "2025-04-01",
+			"period": "2025-06-30",
+			"lines": {
+				"revenue": 111616000000,
+				"costOfRevenue": 13019000000,
+				"sellingGeneralAndAdministrative": 13778000000,
+				"operatingIncome": 5150000000,
+				"pretaxIncome": 4082000000,
+				"incomeTax": 510000000,
+				"netIncome": 3406000000
+			},
+			"derived": []
+		}
+	},
+	"facts": [
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 13835000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 13564000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 27085000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 26600000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ProductMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 10018000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 9039000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 19797000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 18011000000,
+			"dims": {
+				"ProductOrServiceAxis": "us-gaap:ServiceMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 86017000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:UnitedhealthcareMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 23472000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumHealthMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 5402000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumInsightMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 38292000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumRxMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 65663000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "unh:TotalOptumMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 3942000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:UnitedhealthcareMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 1190000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumHealthMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 1369000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumInsightMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 1490000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumRxMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-04-01",
+			"end": "2026-06-30",
+			"value": 4049000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "unh:TotalOptumMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 86103000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:UnitedhealthcareMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 24725000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumHealthMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 5232000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumInsightMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 38459000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumRxMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 67225000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "unh:TotalOptumMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 2075000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:UnitedhealthcareMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 429000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumHealthMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 1205000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumInsightMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 1441000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumRxMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-04-01",
+			"end": "2025-06-30",
+			"value": 3075000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "unh:TotalOptumMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 172282000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:UnitedhealthcareMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 47581000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumHealthMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 10527000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumInsightMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 74028000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumRxMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 129412000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "unh:TotalOptumMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 9636000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:UnitedhealthcareMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 2331000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumHealthMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 2332000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumInsightMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 2682000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumRxMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2026-01-01",
+			"end": "2026-06-30",
+			"value": 7345000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "unh:TotalOptumMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 170720000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:UnitedhealthcareMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 49562000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumHealthMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 10259000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumInsightMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 73591000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumRxMember"
+			}
+		},
+		{
+			"concept": "Revenues",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 131110000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "unh:TotalOptumMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 7301000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:UnitedhealthcareMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 1840000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumHealthMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 2369000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumInsightMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 2759000000,
+			"dims": {
+				"ConsolidationItemsAxis": "us-gaap:OperatingSegmentsMember",
+				"StatementBusinessSegmentsAxis": "unh:OptumRxMember"
+			}
+		},
+		{
+			"concept": "OperatingIncomeLoss",
+			"start": "2025-01-01",
+			"end": "2025-06-30",
+			"value": 6968000000,
+			"dims": {
+				"StatementBusinessSegmentsAxis": "unh:TotalOptumMember"
+			}
+		}
+	]
+}
