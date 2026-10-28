@@ -846,6 +846,32 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-28 — The Flow view gets its segments.** Phase 2 of the
+  earnings-flow research: revenue by segment is a column to the left of
+  Revenue, and operating income by segment a callout on Operating profit —
+  META's Advertising and Other flow into Family of Apps, which joins Reality
+  Labs into Revenue, and Operating profit reads "Family of Apps $17.1B ·
+  Reality Labs −$4.1B". Every segment node carries its share of revenue and
+  its Y/Y. The rule is the owner's, in order: the reported segments when they
+  sum to revenue within half a percent; products nested only where the filing
+  nests them; for a filer whose segments are only regions, the product split
+  instead (AAPL: iPhone, Mac, iPad, Wearables, Services — "By product · Apple
+  reports its segments by region"), with the regions' operating income kept in
+  the callout; otherwise no column and a sentence saying why, never an "Other".
+  The callout is figures, not ribbons, because a filer allocates costs to its
+  segments in its own way and drawing them would split every cost node by an
+  allocation the view cannot see. **Colour and motion are unchanged**: the
+  segments are revenue sources, so they take the accent like any source, and
+  they draw on arrival with the rest of the flow, keyed by member so a refresh
+  replays nothing. **On the desk** the segment columns are spaced to their own
+  labels rather than taking an even share, so the statement's columns keep the
+  room they had. A segment's long name, and a long callout line, takes two
+  lines. A terminal label that would collide when centred on its tall bar sits
+  at the bar's top instead. All seven names checked fit across at 1100px.
+  **At 390** the segments do not get a column: they fold into the list under
+  the chart, indented under Revenue, with nested products indented again and
+  each segment's operating income under Operating profit — the same fold the
+  operating-cost breakdown already used.
 - **2026-10-28 — The Earnings tab gets a Flow view.** A third view beside
   Bars and Table: the latest filed quarter's income statement drawn as a
   left-to-right flow from revenue, through the costs, to net profit, in plain

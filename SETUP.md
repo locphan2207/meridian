@@ -92,7 +92,7 @@ and the rest of the terminal is unaffected.
 | The universe (map + screener) | 1 read for ~5,800 names, cached 60s |
 | Screener columns | 5 reads per symbol, for the ~40 rows on screen, cached an hour |
 | The crowd | 3 pages of 30 messages, cached 5 minutes |
-| The Earnings tab's Flow view | 1 SEC read per name (70–550 KB gzipped), plus the ticker map once a day; cached 6 hours, read only while the Earnings tab is open |
+| The Earnings tab's Flow view | 1 SEC read per name (70–550 KB gzipped), plus the ticker map once a day; cached 6 hours, read only while the Earnings tab is open. Its segments are 3 more per new filing — the folder's index (1 KB), the XBRL instance (40–340 KB gzipped) and the labels (60–140 KB) — or 5 for a fiscal Q4, which needs the third quarter's 10-Q too; each is reduced and held for a month, since a filing never changes. Banks are not read for segments |
 
 If you widen the screener's hydration window, `HYDRATE` in
 `src/lib/state/screener.svelte.ts` and `CONCURRENCY` in

@@ -20,7 +20,10 @@
  * asked for: on JPM's 13 MB instance that is one pass over the text that skips
  * everything else at the speed of a string search, where a DOM would build a
  * tree of every element to answer about a few dozen. Measured on 28 October
- * 2026 (`scripts/README.md`): JPM's instance parses in about 60 ms.
+ * 2026, downloaded through `upstream` and parsed in a fresh process: META's
+ * 1.2 MB 10-Q in 4 ms; JPM's 13 MB 10-Q in 35 ms, 48 MB of RSS at its peak;
+ * Citigroup's 19 MB 10-K, the largest instance found, in 59 ms and 69 MB —
+ * the text held twice for a moment, as the bytes read and as the string.
  *
  * What is deliberately not read: typed members (a context that carries one is
  * skipped — its member is a value, not a name, and no segment is filed that

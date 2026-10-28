@@ -75,9 +75,10 @@ const FILED_MS = 30 * DAY_MS;
 
 /**
  * The most of an instance the server will read. Above every non-bank filer
- * measured (MSFT's 10-K, 11 MB) and above JPM's 13 MB, so a bank-sized
- * document is not refused for its size if a bank ever reaches here; 20 MB
- * parses in under 100 ms and holds about 50 MB at its peak (`scripts/README.md`).
+ * measured (MSFT's 10-K, 11 MB) and above the banks' (JPM's 10-Q 13 MB,
+ * Citigroup's 10-K 19 MB, the largest found), so a document is not refused
+ * for its size if a bank ever reaches here. Citigroup's parses in 59 ms with
+ * 69 MB of RSS at the peak (`server/xbrl.ts`); the cap is what bounds that.
  */
 export const INSTANCE_LIMIT = 20_000_000;
 /** The label linkbase: 0.5 MB for AAPL, 2 MB for JPM's and for a schema that embeds it. */
