@@ -270,6 +270,14 @@ to find a positional encoding, not to widen the reservation. Ownership's
 exception rests on a buy being a bet on the price, and a panel that cannot say
 the same about its figures does not get one.
 
+The Earnings tab's Flow view is the second exception, and the owner's: in
+October 2026 they asked for red and blue there. Blue is money in and money
+kept, red is money spent, and a shortfall is a red outline. It stays contained
+the way Ownership's does: the pair is `--flow-in` and `--flow-out`, a blue and a
+red of their own (not `--up`/`--down`, and not the cyan accent), nothing else
+reads them, position still tells the same story, labels stay ink, and the view
+still never says "good" or "bad" in colour alone.
+
 ### 6. State the gap rather than filling it
 
 Rule 2 says a feature that would need invented data needs a real source first.
@@ -846,6 +854,21 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-28 — The Flow view goes red and blue (owner's exception to rule
+  5).** The owner preferred red and blue to the ink-and-accent flow, and asked
+  for it. Blue marks money in and money kept — the revenue sources and
+  segments, Revenue, Gross profit, Operating profit, Pre-tax and Net profit,
+  non-operating income and a tax benefit; red marks money spent — cost of
+  revenue, operating expenses and their breakdown, tax, and non-operating
+  losses; a shortfall stays a dashed outline with nearly no fill, in red.
+  Three palettes were drawn on META, RIVN and JPM: cobalt and crimson
+  (`oklch(0.64 0.17 262)` / `oklch(0.58 0.19 8)`), a muted steel and brick, and
+  indigo and rose. Cobalt and crimson shipped: the clearest blue against red,
+  the red a deeper hue and lightness than `--down` and the blue well clear of
+  the cyan accent. Only token values changed: `--flow-in` and `--flow-out`,
+  with the existing roles as weights of them, and the ribbons still translucent
+  fills and the nodes solid. Labels did not change; they stay ink. **Motion is
+  unchanged.**
 - **2026-10-28 — The Flow view gets its segments.** Phase 2 of the
   earnings-flow research: revenue by segment is a column to the left of
   Revenue, and operating income by segment a callout on Operating profit —

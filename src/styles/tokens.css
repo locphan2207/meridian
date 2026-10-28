@@ -71,21 +71,28 @@
 	--verdict-absent: var(--ink-border);
 
 	/* ---- Income flow -----------------------------------------------------
-	 * The Earnings tab's Flow view. Kept versus spent is carried by *position*
-	 * — what remains runs along the top, costs peel downward — because green
-	 * for profit and red for cost would spend the price colours on something
-	 * that is not a price move (design/README.md, rule 5). So these are ink at
-	 * three weights and the accent only where revenue comes from. A shortfall
-	 * (a loss) is drawn as an outline with nearly no fill: it is money that did
-	 * not arrive, and a solid ribbon would draw it as money that did. */
-	--flow-source: rgb(var(--accent-rgb) / 0.32);
-	--flow-kept: rgb(var(--ink) / 0.24);
-	--flow-cost: rgb(var(--ink) / 0.075);
-	--flow-deficit: rgb(var(--ink) / 0.035);
-	--flow-node-source: var(--accent);
-	--flow-node-kept: rgb(var(--ink) / 0.85);
-	--flow-node-cost: rgb(var(--ink) / 0.34);
-	--flow-outline: rgb(var(--ink) / 0.5);
+	 * The Earnings tab's Flow view: blue is money in and money kept, red is
+	 * money spent. Position still carries the same story (what remains runs
+	 * along the top, costs peel downward); the colour says it a second time.
+	 * OWNER'S EXCEPTION to design/README.md rule 5, October 2026: the owner chose
+	 * red and blue here. It is contained by construction. These are a blue and a
+	 * red of their own, not `--up` / `--down` (the red sits at a different hue
+	 * and lightness, and the blue is not the cyan accent), and nothing outside
+	 * the Flow view reads them, so price direction keeps its colours. Labels
+	 * stay ink on the desk; only ribbons and bars take the hues. A shortfall
+	 * (a loss) is a red outline with nearly no fill: it is money that did not
+	 * arrive, and a solid ribbon would draw it as money that did.
+	 * Two values retune the whole view; the roles below are weights of them. */
+	--flow-in: oklch(0.64 0.17 262);
+	--flow-out: oklch(0.58 0.19 8);
+	--flow-source: color-mix(in oklab, var(--flow-in) 34%, transparent);
+	--flow-kept: color-mix(in oklab, var(--flow-in) 26%, transparent);
+	--flow-cost: color-mix(in oklab, var(--flow-out) 30%, transparent);
+	--flow-deficit: color-mix(in oklab, var(--flow-out) 5%, transparent);
+	--flow-node-source: var(--flow-in);
+	--flow-node-kept: var(--flow-in);
+	--flow-node-cost: var(--flow-out);
+	--flow-outline: var(--flow-out);
 
 	/* ---- Ink -------------------------------------------------------------
 	 * One colour at varying alpha. Raw channels are exposed so components can

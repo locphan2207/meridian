@@ -564,6 +564,7 @@ and the map tile's hover hairline are kept under it; everything else goes.
   consensus and guidance columns are permanently absent for the same class of
   reason: nothing keyless publishes either. The revenue *actual* is real, off the
   quarterly income statement, joined to the surprise table on the fiscal quarter.
+- **The Earnings tab's Flow view is red and blue** — blue for money in and kept, red for money spent, a shortfall a red outline — by the owner's choice (October 2026), a dated exception to rule 5. The pair is `--flow-in` / `--flow-out` in `tokens.css`, distinct from `--up`/`--down` and the accent, and nothing else reads them.
 - **The Earnings tab's Flow view draws filed figures, not adjusted ones**, so
   META's year-ago quarter keeps its 87% effective tax rate and the margin change
   is the GAAP one, not a press release's. It is **a quarter behind until the
