@@ -851,6 +851,21 @@ decision was made is not recoverable from the code.
   gain and loss across the product. Only token values changed
   (`--flow-profit` and `--flow-loss`); roles and labels are as they were. The
   earlier red-and-blue palette was drawn and not shipped.
+- **2026-10-28 — The income statement gets its own section.** The owner's
+  call: the flow was a third button on the Earnings tab's toggle (Bars ·
+  Table · Flow), so a reader had to know it was there and click for it, and a
+  name with no reported prints — a fund, a fresh IPO — drew no toggle and could
+  not reach it at all. The toggle is Bars · Table again, and the tab is two
+  sections stacked and both drawn on opening it: the reaction history with its
+  controls, then **Income statement · latest filed quarter**, "From the SEC",
+  under the same label-and-sub header row the history uses, the rule between
+  them the header's own. History first, because the tab's question is how the
+  print was received and the statement is what was printed. Each section loads,
+  fails into its own error panel and states its absence on its own: SPY,
+  which has neither prints nor a 10‑Q, reads as two short stated absences
+  rather than a blank tab. The statement is still read only while the tab is
+  open. At 390 the sections stack in the tab's one scroller, and `check:ui`'s
+  phone pass checks the section where it stands instead of clicking for it.
 - **2026-10-28 — The Flow view stops drawing itself.** The ribbons used to
   open along the flow on arrival, column by column on `--stagger`. The owner
   did not think it looked good, so the animation, its keyframes and its
