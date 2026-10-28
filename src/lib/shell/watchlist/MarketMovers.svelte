@@ -71,6 +71,7 @@
 		display: flex;
 		justify-content: space-between;
 		padding: 7px 10px 4px;
+		text-decoration: none;
 		transition: background var(--dur-hover) var(--ease);
 	}
 
