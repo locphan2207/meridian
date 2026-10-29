@@ -29,6 +29,7 @@
  * property the market half of this app has always had.
  */
 
+import type { CompanyNews, NewsCursor, SlotPack } from '$lib/domain/newsArchive';
 import type { SocialPoint, SocialSnapshot } from '$lib/domain/social';
 
 /** One name's series, plus what the store can say about its completeness. */
@@ -83,4 +84,43 @@ export interface SocialHistory {
 	 * spend an entire day's write allowance catching up on deletions.
 	 */
 	prune(before: number): Promise<number>;
+}
+
+/* ---- News coverage ------------------------------------------------------ */
+
+/**
+ * GDELT coverage, the second thing this store keeps.
+ *
+ * The same stance as the chatter history, for a different reason: GDELT
+ * *does* keep an archive, but the only per-company way into it is a search
+ * API that allows about one request every five seconds per address. So the
+ * scheduled run reads each 15-minute file once and this port holds what it
+ * found — public, shared, identical for everyone, and never anyone's private
+ * data. Shapes and rules are in `domain/newsArchive.ts`.
+ *
+ * Every write is a merge. A driver reads what a document holds, upserts the
+ * incoming items into it by key and writes the result; it never replaces a
+ * document wholesale, so a re-run or an overlapping run cannot lose an item.
+ */
+export interface NewsHistory {
+	readonly name: string;
+	/** As `SocialHistory.durable`: whether an empty answer means "none yet" or "never kept". */
+	readonly durable: boolean;
+
+	/** The last run's cursor, or `null` before the first. */
+	cursor(): Promise<NewsCursor | null>;
+	/** Written last in a run, after everything it describes. */
+	putCursor(cursor: NewsCursor): Promise<void>;
+
+	/** Merges one slot's articles into its pack. */
+	mergeSlot(pack: SlotPack): Promise<void>;
+
+	/**
+	 * Merges each company's new items into its document — one write per
+	 * company, however many share classes it has.
+	 */
+	mergeCompanies(incoming: Omit<CompanyNews, 'expireAt'>[], now: number): Promise<void>;
+
+	/** One company's document, or `null` when nothing has been stored for it. */
+	company(companyId: string): Promise<CompanyNews | null>;
 }

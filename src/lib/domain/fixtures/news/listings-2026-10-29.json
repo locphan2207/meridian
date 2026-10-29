@@ -1,0 +1,180 @@
+[
+	{
+		"symbol": "WEN",
+		"name": "Wendy's Company (The)",
+		"cik": 30697,
+		"title": "Wendy's Co"
+	},
+	{
+		"symbol": "GEHC",
+		"name": "GE HealthCare Technologies Inc.",
+		"cik": 1932393,
+		"title": "GE HealthCare Technologies Inc."
+	},
+	{
+		"symbol": "GOOGL",
+		"name": "Alphabet Inc. Class A",
+		"cik": 1652044,
+		"title": "Alphabet Inc."
+	},
+	{
+		"symbol": "GOOG",
+		"name": "Alphabet Inc. Class C Capital Stock",
+		"cik": 1652044,
+		"title": "Alphabet Inc."
+	},
+	{
+		"symbol": "NVDA",
+		"name": "NVIDIA Corporation",
+		"cik": 1045810,
+		"title": "NVIDIA CORP"
+	},
+	{
+		"symbol": "NDAQ",
+		"name": "Nasdaq Inc.",
+		"cik": 1120193,
+		"title": "NASDAQ, INC."
+	},
+	{
+		"symbol": "NWS",
+		"name": "News Corporation Class B",
+		"cik": 1564708,
+		"title": "NEWS CORP"
+	},
+	{
+		"symbol": "NWSA",
+		"name": "News Corporation Class A",
+		"cik": 1564708,
+		"title": "NEWS CORP"
+	},
+	{
+		"symbol": "SHEL",
+		"name": "Shell PLC American Depositary Shares (each representing two (2) Ordinary Shares) ",
+		"cik": 1306965,
+		"title": "Shell plc"
+	},
+	{
+		"symbol": "PSO",
+		"name": "Pearson Plc",
+		"cik": 938323,
+		"title": "PEARSON PLC"
+	},
+	{
+		"symbol": "DG",
+		"name": "Dollar General Corporation",
+		"cik": 29534,
+		"title": "DOLLAR GENERAL CORP"
+	},
+	{
+		"symbol": "HON",
+		"name": "Honeywell International Inc.",
+		"cik": 773840,
+		"title": "HONEYWELL INTERNATIONAL INC"
+	},
+	{
+		"symbol": "CBK",
+		"name": "Commercial Bancgroup Inc.",
+		"cik": 1981546,
+		"title": "Commercial Bancgroup, Inc."
+	},
+	{
+		"symbol": "AAPL",
+		"name": "Apple Inc.",
+		"cik": 320193,
+		"title": "Apple Inc."
+	},
+	{
+		"symbol": "RVMD",
+		"name": "Revolution Medicines Inc.",
+		"cik": 1628171,
+		"title": "Revolution Medicines, Inc."
+	},
+	{
+		"symbol": "PCAR",
+		"name": "PACCAR Inc.",
+		"cik": 75362,
+		"title": "PACCAR INC"
+	},
+	{
+		"symbol": "MORN",
+		"name": "Morningstar Inc.",
+		"cik": 1289419,
+		"title": "Morningstar, Inc."
+	},
+	{
+		"symbol": "F",
+		"name": "Ford Motor Company",
+		"cik": 37996,
+		"title": "FORD MOTOR CO"
+	},
+	{
+		"symbol": "MSFT",
+		"name": "Microsoft Corporation",
+		"cik": 789019,
+		"title": "MICROSOFT CORP"
+	},
+	{
+		"symbol": "MU",
+		"name": "Micron Technology Inc.",
+		"cik": 723125,
+		"title": "MICRON TECHNOLOGY INC"
+	},
+	{
+		"symbol": "CCL",
+		"name": "Carnival Corporation Ltd. Common Shares",
+		"cik": 815097,
+		"title": "Carnival Corp Ltd."
+	},
+	{
+		"symbol": "RCL",
+		"name": "Royal Caribbean Cruises Ltd.",
+		"cik": 884887,
+		"title": "ROYAL CARIBBEAN CRUISES LTD"
+	},
+	{
+		"symbol": "NCLH",
+		"name": "Norwegian Cruise Line Holdings Ltd. Ordinary Shares",
+		"cik": 1513761,
+		"title": "Norwegian Cruise Line Holdings Ltd."
+	},
+	{
+		"symbol": "EG",
+		"name": "Everest Group Ltd.",
+		"cik": 1095073,
+		"title": "EVEREST GROUP, LTD."
+	},
+	{
+		"symbol": "DBX",
+		"name": "Dropbox Inc. Class A",
+		"cik": 1467623,
+		"title": "DROPBOX, INC."
+	},
+	{
+		"symbol": "CLS",
+		"name": "Celestica Inc.",
+		"cik": 1030894,
+		"title": "CELESTICA INC"
+	},
+	{
+		"symbol": "STX",
+		"name": "Seagate Technology Holdings PLC Ordinary Shares (Ireland)",
+		"cik": 1137789,
+		"title": "Seagate Technology Holdings plc"
+	},
+	{
+		"symbol": "TOWN",
+		"name": "TowneBank"
+	},
+	{
+		"symbol": "META",
+		"name": "Meta Platforms Inc. Class A",
+		"cik": 1326801,
+		"title": "Meta Platforms, Inc."
+	},
+	{
+		"symbol": "AMZN",
+		"name": "Amazon.com Inc.",
+		"cik": 1018724,
+		"title": "AMAZON COM INC"
+	}
+]
