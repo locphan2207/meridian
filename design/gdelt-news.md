@@ -89,16 +89,32 @@ the site's own name trimmed where a leading or trailing segment names the
 domain ("Why Celestica Stock Jumped Today | The Motley Fool"). That matters
 for tagging too: left in, "… Analysis | Morningstar" would tag Morningstar, Inc.
 
-**Late files and catch-up.** The newest listed file sometimes 404s for a few
-minutes (the lead saw `20261029051500` do so while `…044500` worked). So each
-run reads every slot from the newest back **8 slots (2 hours)** that is not
-already stored, oldest first. A 404 is skipped and retried by the next run; a
-missed run is covered by the one after. A slot is "stored" once its pack is
-written (section 5), even if it held no matching articles, so "nothing
-relevant" and "never read" stay different. A slot older than the window that
-was never stored is a **gap**: counted and reported in the ingest result, the
-same stance as the chatter history's `gaps` — never quietly treated as "no
-news". Bound per run: at most 8 files, read one at a time (one ~16 MB string in
+**Each run reads only what is newer than the last run.** The ledger holds a
+**cursor**: the last slot read. A run reads the slots after the cursor, oldest
+first, up to the newest one `lastupdate.txt` names (or the clock's, if that
+read fails), and adds what they hold. Then the cursor moves to the last slot
+it read. Three cases bound that:
+
+- **The job was down.** A run reads at most **8 slots (2 hours)**. If the
+  cursor is further behind than that, the run starts 8 slots before the newest,
+  and the slots it jumped over are recorded as **gaps**. There is no catching up
+  on a whole outage. The first run ever has no cursor and is the same case: it
+  starts from now.
+- **A file is late.** The newest listed file sometimes 404s for a few minutes
+  (the lead saw `20261029051500` do so while `…044500` worked). A 404 **stops
+  the advance there**: the cursor stays on the slot before it, and the next run
+  asks for that slot again first. It is retried, not skipped.
+- **A file never appears.** So that one missing file cannot hold the cursor
+  forever, a slot still 404ing once it is more than 8 slots behind the newest
+  is given up: it is recorded as a gap, and the cursor moves past it.
+
+A gap is fifteen minutes we did not read. It is counted and reported in the
+ingest result, the same stance as the chatter history's `gaps`, and never
+treated as "no news". A slot with no matching articles still advances the
+cursor and still writes its (empty) pack, so "nothing relevant" and "never
+read" stay different. The URL-keyed upsert (section 5) stays as the safety
+net: a retry, an overlapping run or a cursor write that was lost re-adds items
+that are already there, and that changes nothing. Bound per run: at most 8 files, read one at a time (one ~16 MB string in
 memory, never all eight), through a gate for `data.gdeltproject.org` like every
 other host.
 
@@ -291,11 +307,17 @@ day, so ~170 KB for 14 days.
 chatter history's design again.
 
 ```
-newsSlots/{YYYYMMDDHHMM}    every allow-listed article of that slot: title, url,
-                            domain, at, orgs, people, tags, tagger@version
+newsSlots/{YYYYMMDDHHMM}    every allow-listed article of that slot
 newsSymbols/{SYMBOL}        that company's tagged items for 14 days, newest first
-newsLedger/slots            which slots of the last 14 days are stored (for gaps)
+newsLedger/cursor           the last slot read, and the gaps of the last 14 days
 ```
+
+**Stored fields, per item.** In a company document: the article's **URL** (the
+publisher's link, which is what the row opens), title, publisher domain, time
+(GDELT's processing time; no publication time exists in the file), tier, and
+`tagger@version`. A slot pack holds the same fields plus GDELT's organisation
+and person lists and every company's tags, so a later tagger can re-tag the
+archive. Nothing else: no article text, no summary, no image.
 
 - The **slot pack** is the archive and what a re-tag reads. ~34 articles,
   ~20 KB with organisations, far under the 1 MiB document limit. 96 writes a day.
