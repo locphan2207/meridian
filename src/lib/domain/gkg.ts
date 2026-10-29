@@ -5,7 +5,7 @@
  * file, one file per quarter hour, named by the slot it covers:
  * `gdeltv2/20261029051500.gkg.csv.zip`. The names are deterministic, which is
  * what makes a gap recoverable — the job does not have to have seen a file
- * listed to know it should exist (`slotsToRead`).
+ * listed to know it should exist (`planRun` in `newsArchive.ts`).
  *
  * ## The columns, from the GKG 2.1 codebook
  *
@@ -25,9 +25,10 @@
  * Column 14, `V2ENHANCEDORGANIZATIONS`, is the same list with a character
  * offset per mention (`Alphabet Inc,1364`). It was checked as the way to tell a
  * headline from a body and it cannot: the offsets index GDELT's extracted body
- * text, which may or may not begin with the headline, and on the 28 October
- * files an org in the title as often had a first offset in the hundreds as at
- * zero. So the headline is read from `PAGE_TITLE` and the body's organisations
+ * text, which may or may not begin with the headline. Sampled across eight of
+ * the 28 October files, of 5,523 mentions of an organisation whose name is in
+ * the page title, 586 had an offset inside the title's length. So the
+ * headline is read from `PAGE_TITLE` and the body's organisations
  * from the de-duplicated V1 list, and "is it in the headline" is decided by
  * matching the title text itself (`domain/newsTagger.ts`).
  *
@@ -121,13 +122,20 @@ export function trimSiteName(title: string, domain: string): string {
 		return l.length >= 3 && (l.includes(root) || root.includes(l));
 	};
 
-	let parts = title.split(/\s+[|–—-]\s+/);
-	if (parts.length > 1 && names(parts[parts.length - 1])) parts = parts.slice(0, -1);
-	if (parts.length > 1 && names(parts[0])) parts = parts.slice(1);
+	let text = title.trim();
+	const seps = () => [...text.matchAll(/\s+[|–—-]\s+/g)];
 
-	// Rejoined with the separator the reader will see most often; the original
-	// one is not recoverable from the split and the words are what matter.
-	return parts.join(' - ').trim();
+	let found = seps();
+	const last = found[found.length - 1];
+	if (last?.index !== undefined && names(text.slice(last.index + last[0].length))) {
+		text = text.slice(0, last.index);
+	}
+	found = seps();
+	const first = found[0];
+	if (first?.index !== undefined && names(text.slice(0, first.index))) {
+		text = text.slice(first.index + first[0].length);
+	}
+	return text.trim();
 }
 
 const list = (field: string | undefined) =>
@@ -181,45 +189,12 @@ export function newestListed(lastupdate: string): number | undefined {
 }
 
 /**
- * How far back one run looks for slots it has not stored: two hours.
+ * How many slots one run reads at most: two hours.
  *
- * A file can 404 for some minutes after `lastupdate.txt` names it, and a
- * scheduler run can be missed outright. Re-asking for every slot in a window
- * wider than both means a late file or a skipped run is picked up by the next
- * run rather than becoming a permanent hole — and a hole older than the window
- * is still reported, as a gap, rather than silently tolerated.
+ * Wide enough that a file GDELT lists minutes before it serves it, or a
+ * missed scheduler run, is picked up by a later run rather than becoming a
+ * hole; narrow enough that a run after a long outage reads two hours, not the
+ * outage. `planRun` in `domain/newsArchive.ts` applies it, and records what
+ * falls outside it as gaps.
  */
 export const CATCH_UP_SLOTS = 8;
-
-/**
- * Which slots a run should read, oldest first.
- *
- * Every slot from `newest` back through the catch-up window that is not in
- * `stored`. Oldest first so that a run cut short by its deadline has advanced
- * the archive contiguously rather than leaving its own hole behind it.
- */
-export function slotsToRead(newest: number, stored: ReadonlySet<number>, window = CATCH_UP_SLOTS): number[] {
-	const out: number[] = [];
-	const top = slotOf(newest);
-	for (let i = window - 1; i >= 0; i--) {
-		const slot = top - i * SLOT_MS;
-		if (!stored.has(slot)) out.push(slot);
-	}
-	return out;
-}
-
-/**
- * Slots inside `[from, to]` that were never stored.
- *
- * A missing slot is fifteen minutes we did not read — the scheduler paused, a
- * deploy in progress, a file GDELT never published — and none of those is
- * "nothing was written about this company". So the count is reported rather
- * than glossed, the same stance as the chatter history's `gaps`.
- */
-export function missingSlots(stored: ReadonlySet<number>, from: number, to: number): number {
-	let missing = 0;
-	for (let slot = slotOf(from); slot <= slotOf(to); slot += SLOT_MS) {
-		if (!stored.has(slot)) missing++;
-	}
-	return missing;
-}

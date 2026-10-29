@@ -16,7 +16,9 @@
 import { historyConfig } from './config';
 import { firestoreHistory } from './store-firestore';
 import { memoryHistory } from './store-memory';
-import type { SocialHistory } from './ports';
+import { firestoreNews } from './news-firestore';
+import { memoryNews } from './news-memory';
+import type { NewsHistory, SocialHistory } from './ports';
 
 let store: SocialHistory | undefined;
 
@@ -49,4 +51,35 @@ export function socialHistory(): SocialHistory {
  */
 export function setSocialHistory(next: SocialHistory | undefined): void {
 	store = next;
+}
+
+let news: NewsHistory | undefined;
+
+/**
+ * The news coverage store, on the same driver as the chatter history.
+ *
+ * One decision for both because they are one database: a deployment that
+ * keeps chatter history keeps news coverage, and a fresh clone keeps neither.
+ * With memory, the News tab shows Nasdaq's articles only — a smaller product,
+ * not a broken one.
+ */
+export function newsHistory(): NewsHistory {
+	if (news) return news;
+
+	const config = historyConfig();
+	news = config.driver === 'firestore' ? firestoreNews() : memoryNews();
+
+	if (config.driver === 'memory') {
+		console.warn(
+			'[meridian] news coverage is in-memory: GDELT headlines reset when this process stops. ' +
+				'Set GOOGLE_CLOUD_PROJECT to keep them in Firestore.'
+		);
+	}
+
+	return news;
+}
+
+/** Test seam, as `setSocialHistory`. */
+export function setNewsHistory(next: NewsHistory | undefined): void {
+	news = next;
 }

@@ -154,6 +154,16 @@ export async function filerOf(symbol: string): Promise<Filer | null> {
 }
 
 /**
+ * Every ticker the SEC lists, with its filer — what the news tagger joins
+ * Nasdaq's listings to, so share classes become one company. The same cached
+ * map `filerOf` reads; nothing extra goes on the wire.
+ */
+export async function filers(): Promise<{ symbol: string; cik: number; title: string }[]> {
+	const map = await tickerMap();
+	return [...map].map(([symbol, f]) => ({ symbol, cik: f.cik, title: f.title }));
+}
+
+/**
  * One filer's `companyfacts`, or `null` when the SEC has none for it.
  *
  * Not cached here: the caller caches its reduction, and holding a document

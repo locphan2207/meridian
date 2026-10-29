@@ -239,6 +239,7 @@ function toHeadlines(articles: ApiNews[]): Headline[] {
 		url: a.url,
 		summary: a.summary,
 		related: a.related,
-		category: a.category
+		category: a.category,
+		...(a.origin ? { origin: a.origin } : {})
 	}));
 }

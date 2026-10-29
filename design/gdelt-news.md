@@ -1,9 +1,12 @@
 # GDELT news coverage: design
 
-Status: **proposal, awaiting the owner's approval.** Nothing here is built or
-deployed. Every number below was measured on one real day of GDELT files
-(28 October 2026, all 96 quarter-hour files, 120,123 articles), not estimated,
-unless it says otherwise.
+Status: **approved by the owner and built** (29 October 2026); the owner's
+decisions are in section 8. Not yet deployed: `deploy/collect-news.sh` is the
+one thing to run after the release. Every number below was measured on one
+real day of GDELT files (28 October 2026, all 96 quarter-hour files, 120,123
+articles), not estimated, unless it says otherwise. The figures in sections 3
+and 4 are from the proposal; section 5's budget is re-measured with the code as
+built (3,146 allow-listed articles, 1,169 tagged, 694 `about`, 466 companies).
 
 ## In plain language
 
@@ -17,7 +20,7 @@ those headlines next to Nasdaq's, newest first, each linking to the publisher.
 
 On the measured day this adds about **730 headlines a day that are clearly about
 a company, across about 320 companies** (more in the variant in section 3),
-for roughly **900 to 1,750 database writes a day** against a free allowance
+for roughly **1,700 database writes a day** against a free allowance
 of 20,000.
 
 ---
@@ -478,34 +481,32 @@ URL, title, domain, time and tags are the real ones.)
 
 ### The budget
 
-Against Firestore's free 20,000 writes and 20,000 deletes a day, measured with
-the tagger as written (rule 2 strict), counted **per company** now that
-share classes share a document:
+Against Firestore's free 20,000 writes and 20,000 deletes a day, re-measured
+on the same 96 files with the code as built (strict rule 2, the quote-page and
+person fixes of section 8), counted **per company** now that share classes
+share a document:
 
 | | writes/day |
 | --- | --- |
 | slot packs | 96 |
-| company documents, `about` + `mentions` (measured company-slot merges) | 1,549 |
-| — or `about` only | 707 |
-| ledger | 96 |
+| company documents, `about` + `mentions` (measured company-slot merges) | 1,509 |
+| ledger (cursor) | 96 |
 
 | | deletes/day |
 | --- | --- |
 | slot packs, by TTL | 96 |
-| company documents gone quiet for 14 days, by TTL | at most ~475 |
+| company documents gone quiet for 14 days, by TTL | at most ~466 |
 
 TTL deletes count against the free delete quota like any other. The company
-figure is a ceiling, not a measurement: the day's files tag 475 distinct
+figure is a ceiling, not a measurement: the day's files tag 466 distinct
 companies, and a company document can only be deleted after it was created, so
 steady-state deletes cannot exceed the rate at which new companies arrive,
-which is at most that. The real figure needs two weeks of running, and the
-ingest report will log it. Trims inside a live document are writes, already
-counted above. The tagging variant in section 3 adds about 250 `about`
-articles a day, so at most a few hundred more merges.
+which is at most that. The real figure needs two weeks of running and will
+show on Firestore's usage page. Trims inside a live document are writes,
+already counted above.
 
-So **~900–1,750 writes and at most ~570 deletes a day**, beside social's
-~2,000 writes. **Decision needed** (section 8): keep `mentions` in the company
-documents, or only in the slot packs.
+So **~1,700 writes and at most ~560 deletes a day**, beside social's ~2,000
+writes. (`mentions` are kept in the company documents — decision 2.)
 
 ## 6. Ingest and schedule
 
@@ -535,8 +536,9 @@ documents, or only in the slot packs.
 
 **`GET /api/news?symbol=X`** resolves the ticker to its company
 (`companyOf`, section 5, from the already-cached Nasdaq and SEC reads), reads
-that one `newsCompanies` document, keeps its `about` items inside the 14-day
-window, and merges them with Nasdaq's articles for the same ticker. The two are
+that one `newsCompanies` document, keeps its items inside the 14-day window —
+both tiers, the owner's decision — and merges them with Nasdaq's articles for
+the same ticker. The two are
 **settled independently**: either failing leaves the other
 on screen; both failing is the error it is today. Merged, de-duplicated by
 normalised URL and then by identical headline, newest first, capped at the
@@ -545,13 +547,15 @@ unchanged.
 
 **Wire changes** (`lib/data/api.ts`, additive, absent means absent):
 `ApiNews.origin?: 'gdelt'` (absent for Nasdaq items, so nothing existing
-changes meaning) and `ApiNews.tier?: 'about'`. A GDELT item has no summary and
-no category, so those stay absent rather than empty-looking.
+changes meaning) and `ApiNews.tier?: 'about' | 'mentions'`. A GDELT item has
+no category, which stays absent, and an empty `summary`, which the row already
+draws as no summary line.
 
 **In the News tab** a GDELT item is the same row as a Nasdaq one: the publisher
 domain as the source (`cnbc.com`), the age, the headline, the row opens the
 article. No summary line. Under the list, once, when any GDELT item is drawn:
-"Additional coverage via the GDELT Project" linking to gdeltproject.org. At
+"Further coverage collected from the GDELT Project", linking to
+gdeltproject.org. At
 390px the row keeps today's stacked layout (meta over headline) and the
 citation wraps; the `check:ui` phone suite has to pass on it.
 
@@ -559,31 +563,39 @@ citation wraps; the `check:ui` phone suite has to pass on it.
 - No database configured (memory driver, fresh clone): Nasdaq's articles only,
   no citation, nothing implies there should be more.
 - Store unreadable: Nasdaq's articles, response held at the edge for a minute
-  rather than two, logged server-side.
+  rather than two, logged server-side. No notice in the list (decision 3).
 - Nasdaq failing: GDELT items alone, same short hold.
 - Scheduler stopped: the stored items stay valid — they are dated articles, not
   a live figure — and simply age; the ingest report and the gap count are where
   it shows.
 
-## 8. Open questions for the owner
+## 8. Decisions (owner, 29 October 2026)
 
-1. **Tagging strictness.** Ship rule 2 as written (733 `about` a day, misses
-   like Dropbox and Uber), or the measured narrower relaxation described in
-   section 3 (closer to 988, with the false positives above removed)?
-2. **`mentions` in storage.** Keep `mentions` in the company documents (~1,550
-   company merges a day, ready for a later "mentioned in" view) or only in the
-   slot packs (~700 a day, re-derivable later from the packs)?
-3. **Disclosing partial results.** The list is an array today. Should the tab
-   say when the GDELT half failed or the scheduler has gaps (which needs the
-   symbol form of `/api/news` to become an object, `{ items, gdelt: { durable,
-   gaps, failed } }`), or is a shorter cache plus the server log enough for a
-   list of headlines?
-4. **The fourth scheduler job** at $0.10/month, or an hourly run (4 new files
-   per run within the same 8-slot catch-up; headlines up to ~75 minutes old)?
-5. **Sports and entertainment about listed companies.** "Manchester United:
-   Michael Carrick and Bruno Fernandes hold clear-the-air talks" (BBC) is
-   tagged MANU, and Netflix shows tag NFLX. Accept them, or add a rule?
-6. **Fourteen days** is decided (owner, 29 October). It is one named constant
-   if it ever changes.
-7. **Outlets.** Is the strict list right to start, in particular leaving out
-   the Indian business press and the press-release wires?
+1. **Tagging: strict.** Rule 2 as written — a one-word name needs GDELT's own
+   extraction to agree. GDELT's tagging is trusted; the relaxation is not
+   shipped. Misses like "Dropbox Drops the Layoffs Hammer" are the accepted
+   cost.
+2. **Mentions: stored and shown.** An article that mentions a company is that
+   company's news, so the News tab draws both tiers, newest first. `tier` stays
+   on every item for later use. Re-measured with the code as built: 1,509
+   company merges a day, so **~1,700 writes a day** with the slot packs and the
+   cursor, and at most ~560 TTL deletes (96 packs + up to 466 quiet companies).
+3. **Partial results: hidden.** `/api/news` stays an array. A failed GDELT half
+   means Nasdaq's items only, a one-minute edge cache, and a server log line.
+4. **Cadence: every 15 minutes**, the fourth Cloud Scheduler job at $0.10/month
+   accepted.
+5. **Sports and entertainment** about listed companies: accepted, no rule.
+6. **Retention: 14 days** (`NEWS_RETENTION_DAYS`).
+7. **Outlets: the strict allow-list as proposed.**
+
+Also decided: no route searches by company name or time — the News tab's
+lookup only (symbol → companyId → one document, newest first, 14 days); and
+schema B as in section 5.
+
+Found while building, and fixed rather than deferred: GDELT lists a surname as
+an organisation when a person carries it ("allison pearson" → `pearson`),
+which, with mentions shown, would have put that Guardian story on Pearson
+plc's tab — an organisation contained in a person GDELT also found is now not
+read as a company; quote pages (247wallst.com `/companies/…`, Morningstar
+`/stocks/…/analysis`) are not articles; and a name match may not start or end
+on "and", so "Stock Price, News & Analysis" is not News Corp.

@@ -14,6 +14,7 @@ DOMAIN=meridian.example.com ./deploy/provision.sh     # once: Caddy asks for the
 IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh # build, deploy, verify — every release
 ./deploy/warm.sh                                      # keep the cache warm during market hours
 ./deploy/collect.sh                                   # collect Reddit chatter, hourly, around the clock
+./deploy/collect-news.sh                              # collect GDELT news, every 15 minutes (after collect.sh)
 ```
 
 Everything is idempotent. A run that fails halfway can simply be repeated.
@@ -124,7 +125,7 @@ visitor ──HTTPS──▶ static IP ──▶ meridian-web  (e2-small, Contai
                                    │    └──▶ meridian:3000       Docker network only
                                    ├─ meridian        the app image, from Artifact Registry
                                    └─ meridian-watch  waits on the metadata server
-Cloud Scheduler ──HTTPS──▶ the same site    (two warmers, one collector)
+Cloud Scheduler ──HTTPS──▶ the same site    (two warmers, two collectors)
 ```
 
 `provision.sh` hands the VM `vm/cloud-init.yaml`, which installs
@@ -297,6 +298,7 @@ PROJECT_ID=meridian-staging ./deploy/release.sh
 | `release.sh` | Build the current commit, deploy it, verify it. `--tag` deploys one already built; `--verify` only checks. |
 | `warm.sh` | Two scheduler jobs against `/api/overview` and `/api/universe`. |
 | `collect.sh` | The hourly chatter collection, and the token it authenticates with. |
+| `collect-news.sh` | The 15-minute GDELT news collection, on the same token, and the TTL policies that expire it. |
 | `import-cloud-run.sh` | One-time: copies a Cloud Run service's environment onto the VM. |
 
 The root `Dockerfile`, `.dockerignore` and `cloudbuild.yaml` are the other half:
@@ -414,6 +416,30 @@ retrying a request whose response was lost changes nothing, which is what makes
 Cloud Scheduler's first three jobs are free. The warmers use two; this is the
 third.
 
+### The news collection
+
+`collect-news.sh` is the same kind of job for the second stored dataset:
+`POST /api/ingest/news` every fifteen minutes (five past each GDELT slot), round
+the clock, with the token `collect.sh` keeps — it reads that token and never
+mints one, so run `collect.sh` first. Each run reads the GDELT files newer than
+its cursor, at most eight; the design is `design/gdelt-news.md`.
+
+It also enables Firestore **TTL policies** on `expireAt` for `newsCompanies`
+and `newsSlots`, which is what expires stored news after fourteen days with no
+prune job of ours. That is the one thing to run once after the release that
+ships it:
+
+```bash
+./deploy/collect-news.sh          # the TTL policies and the job
+./deploy/collect-news.sh --now    # one run, and its report
+```
+
+It is idempotent like everything else here, and so is the route: every write
+is a merge keyed by article, so `--max-retry-attempts=1` is safe. It is the
+**fourth** scheduler job, so it costs $0.10 a month — accepted by the owner.
+Firestore cost: about 1,700 writes a day and at most a few hundred TTL deletes,
+inside the free tier beside the chatter history's ~2,000 writes.
+
 ## Moving a Cloud Run deployment
 
 For a project that was deployed before the move. A fresh one skips this.
@@ -425,7 +451,7 @@ DOMAIN=meridian.example.com ./deploy/provision.sh
 ./deploy/release.sh                                # deploys; stops at the DNS check
 # point the domain's A record at the VM
 ./deploy/release.sh --verify
-./deploy/warm.sh && ./deploy/collect.sh            # repoints the scheduler jobs
+./deploy/warm.sh && ./deploy/collect.sh && ./deploy/collect-news.sh   # repoints the scheduler jobs
 ./deploy/import-cloud-run.sh --delete
 ```
 

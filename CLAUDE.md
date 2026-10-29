@@ -57,9 +57,9 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              twenty-nine endpoints — validate, call one function, respond
+routes/api/              thirty endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
-    lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec}.ts
+    lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt}.ts
       lib/server/{http,cache,respond}.ts
         lib/domain/      the same pure logic, shared
 
@@ -103,10 +103,19 @@ routes/api/billing/      the paid tier — checkout, portal, one signed webhook
     lib/server/billing/ports.ts                payments, two drivers
       lib/domain/billing.ts                    plans and entitlements, pure
 
-routes/api/{social,ingest}/   the one dataset we store rather than read through
+routes/api/{social,ingest}/   the first dataset we store rather than read through
   lib/server/social.ts                         collect · ingest · answer
     lib/server/history/ports.ts                one store, two drivers
       lib/domain/social.ts                     the join and the packing, pure
+
+routes/api/{news,ingest}/     the second: GDELT coverage, beside Nasdaq's articles
+  lib/server/news.ts                           ingest by cursor · answer by company
+    lib/server/history/ports.ts                the same store, its own collections
+    lib/server/sources/{gdelt,nasdaq,sec}.ts   the 15-minute files; the name index
+      lib/server/zip.ts                        the file's one entry, inflated
+      lib/domain/{gkg,newsTagger,newsDomains,newsArchive}.ts
+                                               the row; which company; which outlet;
+                                               the documents, the merge, the cursor
 ```
 
 `$lib/server/` is server-only and SvelteKit enforces it — importing it into
@@ -381,10 +390,17 @@ tells "you could upgrade" from "this build sells nothing", the same job `durable
 does for chatter history. The `memory` driver, which grants Pro to anyone who
 asks, refuses to start under `NODE_ENV=production`.
 
-## Chatter history: the one thing we store rather than fetch
+## What we store rather than fetch: chatter history and news coverage
 
 Every other figure on screen is fetched, cached and thrown away, because every
-other upstream answers for the past when asked. ApeWisdom and Tradestie do not:
+other upstream answers for the past when asked, or answers per name as often
+as we need. Two do not, for two different reasons, and they are the only
+datasets in the public market-data store. Chatter history is below; news
+coverage follows it under its own heading.
+
+### Chatter history
+
+ApeWisdom and Tradestie do not answer for the past:
 they report what is happening now and keep no archive. A multi-week series can
 therefore only be **accumulated**, an hour at a time, by something that runs
 whether or not anyone is looking — which is the entire reason this app has a
@@ -428,6 +444,49 @@ scheduler, mid-revision deploy, a name below the floor — and none of those is
 "nobody posted". So `gaps` is reported rather than drawn as zeros. `ApiCrowd.buzz`
 *does* fill its gaps and is right to: its sample is complete over its own span.
 Ours is not, and that difference is why the two are computed differently.
+
+### News coverage from GDELT
+
+GDELT keeps an archive, but the only per-company way into it is a search API
+that allows about one request every five seconds per address — and production
+reaches every upstream from one address, so per-symbol lookups would run out
+after a handful of readers. Its raw 15-minute files have no such limit. So
+`deploy/collect-news.sh` schedules `POST /api/ingest/news` every fifteen
+minutes, and each run reads the files newer than its **cursor** (at most eight,
+two hours, if the job was down — what it jumps is recorded as gaps, never
+backfilled; a 404 stops the cursor so a late file is asked for first next run).
+The News tab then reads **one stored document per company**. The design, with a
+day of measurements, is `design/gdelt-news.md`.
+
+**Headline, link, outlet, time and tags — never article text.** GDELT's licence
+is free use with a citation and a link, which the News tab carries once under
+the list; the headline belongs to its publisher, and the row opens the
+publisher's page.
+
+**Companies, not tickers.** A company is its SEC filer — `newsCompanies/0001652044`
+is Alphabet, GOOGL and GOOG both — or `T-` and its primary ticker for the few
+listings the SEC does not carry. One document, one write per merge.
+
+**Every run adds; nothing is rewritten.** Items are keyed by a hash of the
+normalised URL and merged in a transaction, so a retry or an overlapping run
+re-adds what is already there. Fourteen days are kept (`NEWS_RETENTION_DAYS`),
+expired by Firestore's TTL on `expireAt` rather than a prune job, and filtered
+on every read because TTL can lag a day.
+
+**Strict tagging, both tiers shown** (owner's choices, October 2026). A
+one-word name is tagged only when GDELT's own entity extraction agrees; a
+company named in the body only is the `mentions` tier, and the News tab shows
+it alongside `about`, because an article that mentions a company is that
+company's news. A strict allow-list of outlets (`domain/newsDomains.ts`) keeps
+syndication networks, generated ticker pages and press-release wires out.
+
+**A failed half is not announced.** `/api/news?symbol=` settles Nasdaq's read
+and the stored read independently; either failing leaves the other, logged and
+held at the edge for a minute rather than two. No notice in the list.
+
+Same store, same driver choice and same rules as chatter history: not the
+accounts store, memory allowed in production (the tab then shows Nasdaq's
+articles only), and the same `INGEST_TOKEN`.
 
 ## Recurring UI patterns
 
@@ -654,6 +713,8 @@ fetch/cache pattern the stores share.
 | The Flow section's segments: which breakdown, and why none | `src/lib/domain/incomeSegments.ts` |
 | Macro: which upstream is authoritative, and the release tiering | `src/lib/domain/macro.ts` |
 | Ownership: discretionary vs scheduled, and 13F staleness | `src/lib/domain/ownership.ts` |
+| News coverage: why stored, the documents, the cursor | `src/lib/domain/newsArchive.ts`, `design/gdelt-news.md` |
+| Which company a headline is about, and which outlets | `src/lib/domain/newsTagger.ts`, `newsDomains.ts` |
 | Accounts: sessions, drivers, what a failure may say | `src/lib/server/accounts/index.ts` |
 | Billing: the gate, and what a webhook is allowed to do | `src/lib/server/billing/index.ts` |
 | Why the webhook's HMAC is the whole of its authentication | `src/lib/server/billing/signature.ts` |

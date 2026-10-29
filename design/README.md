@@ -838,6 +838,20 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-29 — The News tab draws GDELT coverage beside Nasdaq's wire.**
+  The owner chose a scheduled collection over live lookups (GDELT's search
+  allows a request every five seconds per address) and approved
+  `design/gdelt-news.md` before it was built. On screen it is deliberately
+  nothing new: a GDELT headline is the same row as a Nasdaq one, the
+  publisher's domain as its source (`Read at cnbc.com ↗`), no summary because
+  only the headline is ours to show, interleaved newest first. GDELT's terms
+  ask for a citation and a link wherever its data is used; the tab carries it
+  **once, under the list**, in caption type, and only when a GDELT row is
+  drawn — a per-row badge was considered and turned down, because it would
+  rank the rows by who indexed them, which a reader does not ask. Both tiers
+  are drawn (the owner: an article that mentions a company is its news), and
+  a failed half is not announced, also the owner's call. Drawn at 390 with the
+  row's stacked layout; the citation wraps.
 - **2026-10-28 — The Flow view reads left to right to its bottom line, and
   costs turn red (owner's choice, October 2026).** The owner, on RIVN: the
   flow stopped at operating expenses, the operating loss came in as a dashed

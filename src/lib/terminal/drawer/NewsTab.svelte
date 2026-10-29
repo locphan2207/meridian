@@ -11,7 +11,8 @@
 
 	let { symbol, record }: Props = $props();
 
-	const items = $derived(newsFeed(symbol, record.news).items);
+	const feed = $derived(newsFeed(symbol, record.news));
+	const items = $derived(feed.items);
 
 	/*
 	 * News settles on its own clock, ten minutes against the record's thirty, so
@@ -64,6 +65,15 @@
 	{#each items as item (item.id)}
 		<NewsItem {item} />
 	{/each}
+
+	{#if feed.cites}
+		<!-- GDELT's terms: any use cites the project and links to it. Once, under
+		     the list, rather than on every row it contributed. -->
+		<p class="cite">
+			Further coverage collected from
+			<a href="https://www.gdeltproject.org/" target="_blank" rel="noopener noreferrer">the GDELT Project</a>.
+		</p>
+	{/if}
 </div>
 
 <style>
@@ -81,6 +91,17 @@
 		gap: 5px;
 		padding: 8px 12px;
 		border-bottom: 1px solid var(--ink-rule-soft);
+	}
+
+	.cite {
+		margin: 0;
+		padding: 10px 12px 14px;
+		font-size: var(--text-caption);
+		color: var(--ink-tertiary);
+	}
+
+	.cite a {
+		color: var(--ink-secondary);
 	}
 
 	/* An absence, stated. Reads as an answer rather than an error. */

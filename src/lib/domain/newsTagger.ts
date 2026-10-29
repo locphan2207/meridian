@@ -3,60 +3,61 @@
  * organisations GDELT found in its body.
  *
  * GDELT does not know what a ticker is. It reads an article and writes the
- * organisations it recognised — `alphabet inc;google;forrester research` — and
- * everything here exists to turn that, and the page's title, into symbols
- * without inventing a connection the article does not make.
+ * organisations it recognised — `trian fund management;wendy;wendy co` — and
+ * everything here exists to turn that, and the page's title, into companies
+ * without inventing a connection the article does not make. The examples
+ * below are rows of 28 October 2026, kept in `fixtures/news/` and tested.
  *
  * ## Two tiers
  *
- * - **about** — the company is named in the headline, and GDELT agrees an
- *   organisation of that name is in the article. "Alphabet's stock sinks after
- *   shocking investors" (SiliconANGLE) is about GOOGL.
+ * - **about** — the company is named in the headline: "Wendy's Shares Jump On
+ *   $1.4 Bln Takeover Offer From Trian Group" (RTTNews) is about WEN.
  * - **mentions** — GDELT found the company in the body and the headline does
- *   not name it. An "Indian Shares Seen Tad Higher" market brief that tagged
- *   Microsoft and Google is this tier: true, and not news about either.
+ *   not name it: "Here are the major earnings after the close Wednesday"
+ *   (Seeking Alpha) mentions Ford and Microsoft.
  *
- * Both are stored, with the tier, so a later reader can choose; the News tab
- * draws only `about`.
+ * The tier is stored on every item. The News tab shows both — the owner's
+ * call: an article that mentions a company is that company's news.
  *
  * ## The matching rules, in order
  *
- * 1. **Exact, never substring.** Names are normalised — case, punctuation,
- *    diacritics, `&`, and the legal forms `Inc`, `Corp`, `Ltd`, `plc`, `The`
- *    and their kin — and then compared whole. "Amazon Labor Union" is not
- *    Amazon: normalised it is `amazon labor union`, which is no company's
- *    name, and the shorter `amazon` inside it is suppressed by rule 4.
- * 2. **An explicit ticker is an answer.** `(NASDAQ: NVDA)` and
- *    `(BKR:NASDAQ)` in a headline name the listing outright, and the exchange's
- *    name in them is then not read as Nasdaq, Inc.
- * 3. **A one-word name needs GDELT to agree.** "Pearson" or "Oracle" in a
- *    headline is tagged only when GDELT's own entity extraction found an
- *    organisation of that name in the article. A name of two words or more —
- *    "Baker Hughes", "Dollar General" — is specific enough on its own.
- * 4. **A name inside a longer name is not that name.** When GDELT found a
- *    person or an organisation in the article whose name contains the match
- *    and which is not the company — "Allison Pearson", "Amazon Labor Union" —
- *    the match is part of it and is dropped.
- * 5. **Common words need context** (`AMBIGUOUS`). "Apple", "Target", "Visa",
- *    "Shell" are words before they are companies. Alone, such a word is
- *    tagged only with GDELT's agreement *and* a headline that reads as
- *    company news — a business word, or one of the company's own products or
- *    people. A handful are never tagged from the bare word at all: "Nasdaq"
- *    in a headline is the index, not Nasdaq, Inc.
+ * Names are matched **exactly, never as substrings**: normalised (`normName`
+ * — case, punctuation, accents, `&`, and the legal forms `Inc`, `Corp`, `Ltd`,
+ * `plc`, `The` and their kin) and compared whole, longest first. "Amazon Labor
+ * Union" is `amazon labor union`, which is no company.
  *
- * ## Share classes
+ * 1. **An explicit ticker is an answer.** `(NASDAQ: NVDA)` and `(GEHC:NASDAQ)`
+ *    in a headline name the listing outright, and the exchange's name in them
+ *    is then not read as Nasdaq, Inc.
+ * 2. **A one-word name needs GDELT to agree.** "Pearson" or "Celestica" in a
+ *    headline is tagged only when GDELT's own entity extraction found that
+ *    organisation in the article. A name of two words or more — "Baker
+ *    Hughes", "Dollar General" — is specific enough alone. This is the strict
+ *    form, and the owner's choice (October 2026): it misses "Dropbox Drops the
+ *    Layoffs Hammer", whose row lists only Google, rather than admit "Nov. 5"
+ *    as NOV Inc. GDELT's extraction is trusted over our guess.
+ * 3. **A name inside someone else's name is not the company.** When GDELT
+ *    found a person or organisation whose name contains the match and is not
+ *    the company — "Allison Pearson" — the match is dropped.
+ * 4. **A one-word name in lower case is the word**: "shell companies".
+ * 5. **Common words need context** (`AMBIGUOUS`). "Apple", "Target", "Visa"
+ *    are words before they are companies. Alone, such a word is tagged only
+ *    with GDELT's agreement *and* a headline that reads as company news — a
+ *    business word, or one of the company's own products or people. Some are
+ *    never tagged from the bare word: "Nasdaq" in a headline is the index.
  *
- * A company is every listing under one SEC filer, so GOOGL and GOOG are
- * tagged together, the same as the map treats Alphabet as one company with two
- * tiles. Where the SEC map has no row, listings whose names normalise alike
- * ("Alphabet Inc. Class A", "… Class C") are grouped instead.
+ * ## Companies, not tickers
+ *
+ * A company is every listing under one SEC filer, so GOOGL and GOOG are one
+ * company with one id (`companyIdOf`) and one stored document. Where the SEC
+ * map has no row, listings whose names normalise alike are grouped instead.
  *
  * ## A port, so it can be replaced
  *
- * `NewsTagger` is the seam. These rules are one driver; a model that reads the
- * headline could be another. Every stored item records the tagger's `name` and
- * `version`, so the archive can be re-tagged when either changes rather than
- * silently mixing two judgements.
+ * `NewsTagger` is the seam. These rules are one driver; a model that reads
+ * the headline could be another. Every stored item records the tagger's
+ * `name@version`, so the archive can be re-tagged when either changes rather
+ * than silently mixing two judgements.
  */
 
 import type { GkgArticle } from './gkg';
@@ -65,6 +66,8 @@ export type NewsTier = 'about' | 'mentions';
 
 /** One company an article was tagged with. */
 export interface NewsTag {
+	/** The company's id — see `companyIdOf`. */
+	companyId: string;
 	/** Every listed share class, terminal spelling (`BRK.B`), sorted. */
 	symbols: string[];
 	tier: NewsTier;
@@ -127,7 +130,7 @@ const LEGAL = new Set([
  * Words a company's name ends with that its headlines usually leave off:
  * "Marvell Technology" is "Marvell", "Lennox International" is "Lennox". The
  * shorter form is indexed as well as the full one — and, being one word, is
- * only ever tagged with GDELT's agreement (rule 3).
+ * only ever tagged with GDELT's agreement (rule 2).
  */
 const DESCRIPTORS = new Set([
 	'technology',
@@ -398,8 +401,47 @@ export const BUSINESS = new Set([
 
 /* ---- The index ---------------------------------------------------------- */
 
-interface Company {
+/** One company: every share class under one filer. */
+export interface Company {
+	/** See `companyIdOf`. */
+	id: string;
+	/** As Nasdaq names its primary listing, without the security's description. */
+	name: string;
+	/** Terminal spelling, sorted. */
 	symbols: string[];
+}
+
+/**
+ * A company's id: the SEC's CIK, zero-padded to ten digits as EDGAR writes
+ * it (`0001652044` for Alphabet), or `T-` and the primary ticker where the SEC
+ * has no row.
+ *
+ * The CIK because it is the filer key the index already joins share classes
+ * by, so GOOGL and GOOG are one id and one stored document. The fallback is
+ * for the handful of listings the SEC does not carry — on 29 October 2026, 7
+ * of 5,716, six of them banks that report to their bank regulator instead
+ * (TowneBank, First Bank, Hingham Institution for Savings).
+ */
+export function companyIdOf(cik: number | undefined, symbols: readonly string[]): string {
+	return cik !== undefined ? String(cik).padStart(10, '0') : `T-${primaryOf(symbols)}`;
+}
+
+/**
+ * The primary listing of a group: the shortest symbol, ties broken
+ * alphabetically, compared without separators.
+ *
+ * Chosen to be stable rather than meaningful. A rule on market cap would move
+ * a `T-` id — and orphan the company's stored document — whenever two classes
+ * swapped places.
+ */
+export function primaryOf(symbols: readonly string[]): string {
+	const bare = (s: string) => s.replace(/[./-]/g, '');
+	return [...symbols].sort((a, b) => bare(a).length - bare(b).length || (bare(a) < bare(b) ? -1 : 1))[0] ?? '';
+}
+
+/** A Nasdaq name without the security it describes: `Alphabet Inc.`. */
+function displayName(name: string): string {
+	return (name.split(SECURITY)[0] ?? name).replace(/[\s,;:-]+$/, '').trim() || name.trim();
 }
 
 export interface NameIndex {
@@ -418,15 +460,15 @@ export interface NameIndex {
  * neither and is dropped: tagging both would be a guess presented twice.
  */
 export function buildNameIndex(listings: readonly Listing[], aliases: Readonly<Record<string, string>> = ALIASES): NameIndex {
-	const groups = new Map<string, { symbols: Set<string>; names: Set<string> }>();
+	const groups = new Map<string, { cik?: number; symbols: Map<string, string>; names: Set<string> }>();
 
 	for (const l of listings) {
 		const symbol = terminalSymbol(l.symbol);
 		const primary = normName(l.name);
 		if (!symbol || !primary) continue;
 		const key = l.cik !== undefined ? `cik:${l.cik}` : `name:${primary}`;
-		const g = groups.get(key) ?? { symbols: new Set(), names: new Set() };
-		g.symbols.add(symbol);
+		const g = groups.get(key) ?? { cik: l.cik, symbols: new Map(), names: new Set() };
+		g.symbols.set(symbol, l.name);
 		for (const n of [primary, l.title ? normName(l.title) : '']) {
 			if (!n) continue;
 			g.names.add(n);
@@ -441,7 +483,13 @@ export function buildNameIndex(listings: readonly Listing[], aliases: Readonly<R
 	const tickers = new Map<string, Company>();
 
 	for (const g of groups.values()) {
-		const company: Company = { symbols: [...g.symbols].sort() };
+		const symbols = [...g.symbols.keys()].sort();
+		const primary = primaryOf(symbols);
+		const company: Company = {
+			id: companyIdOf(g.cik, symbols),
+			name: displayName(g.symbols.get(primary) ?? ''),
+			symbols
+		};
 		for (const s of company.symbols) {
 			tickers.set(s, company);
 			tickers.set(s.replace(/\./g, ''), company);
@@ -465,6 +513,28 @@ export function buildNameIndex(listings: readonly Listing[], aliases: Readonly<R
 	for (const n of names.keys()) longest = Math.max(longest, n.split(' ').length);
 
 	return { names, tickers, longest };
+}
+
+/**
+ * The company a ticker belongs to, in any spelling (`BRK.B`, `BRK/B`,
+ * `BRK-B`), or `undefined` for one the index does not list — never a guess.
+ *
+ * This is the whole of the News tab's lookup: ticker → company → one stored
+ * document.
+ */
+export function companyOf(index: NameIndex, symbol: string): Company | undefined {
+	const s = terminalSymbol(symbol);
+	return index.tickers.get(s) ?? index.tickers.get(s.replace(/\./g, ''));
+}
+
+/**
+ * The company a name means, normalised exactly as a headline is — "Alphabet",
+ * "Alphabet Inc." and "Google" all reach Alphabet. No route asks this yet; it
+ * is here so one added later uses the same index rather than a second mapping.
+ */
+export function companyNamed(index: NameIndex, name: string): Company | undefined {
+	const n = normName(name);
+	return n ? index.names.get(n) : undefined;
 }
 
 /* ---- Tagging ------------------------------------------------------------ */
@@ -503,8 +573,11 @@ function nameMatches(index: NameIndex, tokens: string[]): Match[] {
 		for (let i = 0; i + n <= tokens.length; i++) {
 			if (taken.slice(i, i + n).some(Boolean)) continue;
 			// A run that starts on a legal word is the shorter run's match,
-			// found later; matching it here would claim words like "the".
+			// found later; matching it here would claim words like "the". One
+			// that starts or ends on "and" is two names, or a name and a word:
+			// "News & Analysis" is not News Corp.
 			if (LEGAL.has(tokens[i]) && n > 1) continue;
+			if (tokens[i] === 'and' || tokens[i + n - 1] === 'and') continue;
 			const name = normName(tokens.slice(i, i + n).join(' '));
 			const company = name ? index.names.get(name) : undefined;
 			if (!company) continue;
@@ -515,13 +588,23 @@ function nameMatches(index: NameIndex, tokens: string[]): Match[] {
 	return out;
 }
 
-/** The companies GDELT's organisation list names, keyed to how bare the name was. */
-function bodyCompanies(index: NameIndex, orgs: readonly string[]): Map<Company, boolean> {
+/**
+ * The companies GDELT's organisation list names, keyed to how bare the name was.
+ *
+ * An organisation whose words are all inside a person GDELT also found is
+ * that person misread: the Guardian's "Allison Pearson said to be negotiating
+ * exit from Daily Telegraph" lists `pearson` among its organisations and
+ * `allison pearson` among its people, and is not Pearson plc's news.
+ */
+function bodyCompanies(index: NameIndex, orgs: readonly string[], persons: readonly string[]): Map<Company, boolean> {
 	const out = new Map<Company, boolean>();
+	const people = persons.map(words).filter((p) => p.length > 1);
 	for (const org of orgs) {
 		const name = normName(org);
 		const company = name ? index.names.get(name) : undefined;
 		if (!company) continue;
+		const w = words(org);
+		if (people.some((p) => p.length > w.length && occurrences(p, w).length)) continue;
 		const bare = Object.hasOwn(AMBIGUOUS, name) && words(org).join(' ') === name;
 		if (bare && AMBIGUOUS[name].kind === 'never') continue;
 		// "Unambiguous" wins: one `apple inc` makes the company plainly present.
@@ -549,7 +632,7 @@ export function rulesTagger(index: NameIndex): NewsTagger {
 		tag(article) {
 			const found = new Map<Company, NewsTier>();
 
-			// Rule 2: an explicit listing, then the headline without it, so the
+			// Rule 1: an explicit listing, then the headline without it, so the
 			// exchange's name is not read as a company.
 			let title = article.title;
 			for (const m of article.title.matchAll(EXPLICIT)) {
@@ -563,19 +646,19 @@ export function rulesTagger(index: NameIndex): NewsTagger {
 			const cased = split(title, false);
 			// A headline in capitals says nothing about which words are names.
 			const shouting = title === title.toUpperCase();
-			const body = bodyCompanies(index, article.orgs);
+			const body = bodyCompanies(index, article.orgs, article.persons);
 			const others = [...article.persons, ...article.orgs].map(words).filter((w) => w.length > 1);
 
 			for (const m of nameMatches(index, tokens)) {
 				const bare = Object.hasOwn(AMBIGUOUS, m.name) && tokens.slice(m.from, m.to).join(' ') === m.name;
 
-				// Rule 5, the strict half — and a one-word name written in lower
-				// case ("shell companies", "power") is the word.
+				// Rule 5, the strict half; then rule 4, a one-word name written in
+				// lower case ("shell companies", "power") is the word.
 				if (bare && AMBIGUOUS[m.name].kind === 'never') continue;
 				const single = m.name.split(' ').length === 1;
 				if ((bare || single) && !shouting && !/^[A-Z0-9]/.test(cased[m.from] ?? '')) continue;
 
-				// Rule 4: inside a longer entity that is somebody else.
+				// Rule 3: inside a longer entity that is somebody else.
 				const inside = others.some((entity) => {
 					if (entity.length <= m.to - m.from) return false;
 					if (index.names.get(normName(entity.join(' '))) === m.company) return false;
@@ -583,7 +666,7 @@ export function rulesTagger(index: NameIndex): NewsTagger {
 				});
 				if (inside) continue;
 
-				// Rule 3: one word needs GDELT to have found the organisation.
+				// Rule 2: one word needs GDELT to have found the organisation.
 				if ((single || bare) && !body.has(m.company)) continue;
 
 				// Rule 5, the contextual half.
@@ -598,7 +681,7 @@ export function rulesTagger(index: NameIndex): NewsTagger {
 				if (!found.has(company) && !bare) found.set(company, 'mentions');
 			}
 
-			return [...found].map(([company, tier]) => ({ symbols: company.symbols, tier }));
+			return [...found].map(([company, tier]) => ({ companyId: company.id, symbols: company.symbols, tier }));
 		}
 	};
 }

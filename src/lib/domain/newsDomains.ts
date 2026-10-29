@@ -46,8 +46,8 @@
  *   the hundred. Nobody wrote them, and the drawer already has the filings.
  * - **Press-release wires.** PR Newswire, Business Wire, GlobeNewswire,
  *   PR-Inside. A release is the company's own words, not coverage of it, and
- *   the wires carry law-firm solicitations in volume — "Kaplan Fox Encourages
- *   Investors of Honeywell Aerospace" was 47 of PR-Inside's hits in a day.
+ *   the wires carry law-firm solicitations in volume, such as "Kaplan Fox
+ *   Encourages Investors of Honeywell Aerospace Inc." (PR-Inside).
  * - **Entertainment and consumer reviews.** Screen Rant, Collider, MovieWeb,
  *   TechRadar, Tom's Guide. "Netflix's New Sci-Fi Movie Brings An Alien Back"
  *   is about a film, and "I've tested the Asus ProArt … its powerful Nvidia
@@ -150,4 +150,26 @@ export function outletOf(domain: string): OutletClass | undefined {
 		if (dot < 0 || d.indexOf('.', dot + 1) < 0) return undefined;
 		d = d.slice(dot + 1);
 	}
+}
+
+/**
+ * Pages on listed outlets that are not articles.
+ *
+ * Some outlets title their quote and research pages like headlines, and
+ * GDELT indexes them: "Revolution Medicines (RVMD) Stock Price, News &
+ * Analysis" is 24/7 Wall St's page for a ticker, "PCAR - PACCAR Inc Analysis"
+ * Morningstar's, "Alphabet CDR (Cad Hedged) (GOOG-T) Stock Price and News" The
+ * Globe and Mail's, "ADT - ADT - Stock Price & News" the Motley Fool's. They
+ * are told apart by path, which is how the sites themselves file them.
+ */
+const NOT_ARTICLES: readonly RegExp[] = [
+	/^https?:\/\/(www\.)?247wallst\.com\/companies\//i,
+	/^https?:\/\/(www\.)?theglobeandmail\.com\/investing\/markets\/stocks\//i,
+	/^https?:\/\/(www\.)?fool\.com\/quote\//i,
+	/^https?:\/\/(www\.)?morningstar\.com\/stocks\/[^/]+\/[^/]+\/(analysis|quote|valuation|financials)\/?$/i
+];
+
+/** Whether a URL on a listed outlet is an article rather than a quote page. */
+export function isArticle(url: string): boolean {
+	return !NOT_ARTICLES.some((pattern) => pattern.test(url));
 }
