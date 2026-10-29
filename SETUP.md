@@ -11,6 +11,7 @@ current the prices are, and what to check when something looks wrong.
 | **CNN** — Fear & Greed | no | no | free | no setup |
 | **Stocktwits** — retail positioning | no | no | free | no setup |
 | **SEC EDGAR** — filed income statements, behind `SEC_USER_AGENT` | no | no | free | **recommended** in production |
+| **GDELT** — more news coverage, collected on a schedule | no | no | free, cite and link | **optional**: production collects it with `deploy/collect-news.sh` |
 | **TradingView** — the old chart widget, behind `PUBLIC_TRADINGVIEW_CHART` | no | no | free embed | **optional** |
 | **Cloudflare Web Analytics** — page views, behind `CF_BEACON_TOKEN` | yes | site token | free | **optional**, production only |
 | **Stripe** — Meridian Pro subscriptions | yes | yes | per charge | **optional** |
@@ -82,6 +83,24 @@ with no contact at any time, with a 403 and a ten-minute block, so a deployment
 should set its own. The Flow view then shows the SEC's refusal in its own words,
 and the rest of the terminal is unaffected.
 
+### GDELT is collected, not called
+
+The News tab's extra coverage comes from GDELT's 15-minute Global Knowledge
+Graph files, read by `POST /api/ingest/news` — never per request, because
+GDELT's search API allows about one request every five seconds per address. In
+production Cloud Scheduler calls it every fifteen minutes
+(`./deploy/collect-news.sh`, after `./deploy/collect.sh` has set the
+`INGEST_TOKEN`). On a laptop the route is open with no token set, so one run
+can be made by hand:
+
+```bash
+curl -X POST http://localhost:5173/api/ingest/news
+```
+
+That reads the last two hours of files (~4 MB each) into the in-memory store,
+which empties when the dev server stops. GDELT's terms are free use with a
+citation and a link to gdeltproject.org; the News tab carries both.
+
 ### Costs worth knowing
 
 | What | Cost |
@@ -92,6 +111,7 @@ and the rest of the terminal is unaffected.
 | The universe (map + screener) | 1 read for ~5,800 names, cached 60s |
 | Screener columns | 5 reads per symbol, for the ~40 rows on screen, cached an hour |
 | The crowd | 3 pages of 30 messages, cached 5 minutes |
+| GDELT news | Nothing per visitor: one stored document per company, cached 2 minutes. The collection reads one 3–5 MB file every 15 minutes, and writes ~1,700 Firestore documents a day |
 | The Earnings tab's Flow view | 1 SEC read per name (70–550 KB gzipped), plus the ticker map once a day; cached 6 hours, read only while the Earnings tab is open. Its segments are 3 more per new filing — the folder's index (1 KB), the XBRL instance (40–340 KB gzipped) and the labels (60–140 KB) — or 5 for a fiscal Q4, which needs the third quarter's 10-Q too; each is reduced and held for a month, since a filing never changes. Banks are not read for segments |
 
 If you widen the screener's hydration window, `HYDRATE` in

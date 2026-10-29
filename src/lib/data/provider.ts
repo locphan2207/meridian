@@ -91,6 +91,8 @@ export interface Headline {
 	related: string[];
 	/** Vendor's own category, e.g. "company", "forex". Often uninformative. */
 	category?: string;
+	/** `gdelt` for stored GDELT coverage, which the News tab cites. */
+	origin?: 'gdelt';
 }
 
 /** Who the company is. Identity and classification, no figures worth charting. */

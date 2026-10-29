@@ -874,6 +874,17 @@ export interface ApiMatch {
 	exchange: string;
 }
 
+/**
+ * A published article: Nasdaq's wire, or — for one symbol — GDELT coverage
+ * we collected and stored (`origin: 'gdelt'`).
+ *
+ * The two arrive in one list, newest first, because a reader asking "what is
+ * the news on this company" is not asking who indexed it. What differs is
+ * disclosed per item rather than hidden: a GDELT item's `source` is the
+ * publisher's domain (`cnbc.com`), its `at` is when GDELT processed it (the
+ * files carry no publication time), and it has no summary, because only the
+ * headline is ours to show. The News tab cites GDELT once when any is drawn.
+ */
 export interface ApiNews {
 	id: string;
 	title: string;
@@ -882,10 +893,19 @@ export interface ApiNews {
 	/** Published at, epoch ms. Absent when the feed carries no usable date. */
 	at?: number;
 	url: string;
+	/** Empty when the source carries none, which GDELT never does. */
 	summary: string;
 	/** Tickers the upstream tagged. Often empty, so never a filter key. */
 	related: string[];
 	category?: string;
+	/** `gdelt` for stored GDELT coverage. Absent for Nasdaq's wire. */
+	origin?: 'gdelt';
+	/**
+	 * GDELT only: `about` when the headline names the company, `mentions` when
+	 * only the article's body does. Both are drawn; the tier is kept so a
+	 * later view can tell them apart.
+	 */
+	tier?: 'about' | 'mentions';
 }
 
 /* ---- The crowd ---------------------------------------------------------- */

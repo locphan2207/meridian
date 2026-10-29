@@ -19,6 +19,7 @@ comes from a public source that charges nothing and asks for no account:
 | **US Treasury** | The daily par yield curve |
 | **Stocktwits** | Retail positioning and message volume |
 | **SEC EDGAR** | The Earnings tab's Flow section: the latest filed quarter's income statement and the same quarter a year earlier, from each filer's XBRL `companyfacts`, and its revenue by segment from the filing's own XBRL instance and label linkbase. Keyless; the SEC asks for a User-Agent with a contact, set as `SEC_USER_AGENT` |
+| **The GDELT Project** | More coverage in the News tab beside Nasdaq's wire: headlines from a strict list of business, trade and general outlets, tagged to the companies they name, collected every fifteen minutes from GDELT's Global Knowledge Graph files and kept fourteen days. Headline, link, outlet and time only — the row opens the publisher. Free for any use with a citation and a link to [gdeltproject.org](https://www.gdeltproject.org/), which the tab carries |
 | **TradingView** | Nothing by default — Meridian draws the price chart itself, in plain SVG, from Nasdaq's bars. `PUBLIC_TRADINGVIEW_CHART=on` swaps in their embedded widget, which fetches its own history |
 
 Prices refresh every 20 seconds — a slower feed, not a fake one. There is no
@@ -175,6 +176,25 @@ mark that can never be set still makes a claim by existing.
   runtime rather than committed so a clone's localhost traffic never lands in
   the live site's numbers. See `src/lib/server/beacon.ts`.
 
+- **GDELT coverage is collected, not looked up — and only from the day the
+  job first runs.** GDELT's per-company search allows about one request every
+  five seconds per address, so a scheduled job reads its 15-minute files into
+  the store instead (`deploy/collect-news.sh`), and nothing earlier than its
+  first run is ever backfilled. With no database configured, the News tab is
+  Nasdaq's wire alone.
+- **A GDELT row's time is when GDELT read the page**, not when it was
+  published: the files carry no publication time, so the row's age can run a
+  little behind the article's.
+- **GDELT tagging is strict, and its mentions are broad.** A one-word company
+  name is tagged only when GDELT's own entity extraction found it, which misses
+  some real headlines ("Dropbox Drops the Layoffs Hammer", whose row lists only
+  Google). An article that names a company only in its body is shown on that
+  company's tab too, which is the owner's call and includes passing mentions.
+  The rules are in `src/lib/domain/newsTagger.ts`; every stored item records
+  the tagger's version so the archive can be re-tagged.
+- **GDELT does not reach the paywalled wires.** No Reuters, AP, Bloomberg,
+  WSJ or FT article appeared in a day of files; they are on the allow-list for
+  the day it does.
 - **Social buzz is hours, not days.** The design draws fourteen bars of daily
   chatter. Stocktwits pages thirty messages at a time, so an actively discussed
   name burns through that in a few hours and a fortnight of history would cost

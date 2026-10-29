@@ -30,6 +30,8 @@ export interface NewsRow {
 	snippet: string;
 	/** The publisher's article. A row without one is drawn, but opens nothing. */
 	url?: string;
+	/** `gdelt` when the row came from stored GDELT coverage, which the tab cites. */
+	origin?: 'gdelt';
 }
 
 /**
@@ -42,6 +44,11 @@ export interface NewsRow {
  */
 export interface NewsFeed {
 	items: NewsRow[];
+	/**
+	 * Whether any row came from GDELT, whose terms ask for a citation and a
+	 * link wherever its data is used. The tab draws it once, under the list.
+	 */
+	cites: boolean;
 }
 
 /** Vendor categories that say nothing a reader doesn't already know. */
@@ -74,6 +81,7 @@ function tagOf(h: Headline): string {
 export function newsFeed(symbol: string, wire: Headline[] | undefined, now = Date.now()): NewsFeed {
 	if (wire?.length) {
 		return {
+			cites: wire.some((h) => h.origin === 'gdelt'),
 			items: wire.map(
 				(h): NewsRow => ({
 					id: h.id,
@@ -82,7 +90,8 @@ export function newsFeed(symbol: string, wire: Headline[] | undefined, now = Dat
 					age: h.at !== undefined && Number.isFinite(h.at) ? ago(h.at, now) : undefined,
 					title: h.title,
 					snippet: h.summary,
-					url: h.url || undefined
+					url: h.url || undefined,
+					...(h.origin ? { origin: h.origin } : {})
 				})
 			)
 		};
@@ -101,7 +110,7 @@ export function newsFeed(symbol: string, wire: Headline[] | undefined, now = Dat
 	 * no recent coverage. Both are worth saying, and neither is improved by
 	 * showing invented headlines under a real company's name.
 	 */
-	return { items: [] };
+	return { items: [], cites: false };
 }
 
 /*
