@@ -817,8 +817,13 @@ Gaps that already exist — starting points, not a roadmap:
 - **The option-chain ticket** — fully designed, deliberately unbuilt. The most
   finished idea available. See `option-chain-ticket.md`.
 - **Alerts** — the `Alert` button in the quote header is the only control in the
-  product that goes nowhere. It needs a destination or removal.
+  product that goes nowhere. **Designed, awaiting the owner's decisions:**
+  `alerts.md` gives it a destination (a popover, a sheet on a phone), with the
+  conditions, the server-side evaluator and its Nasdaq budget, and what an
+  alert must say about the price it fired on.
 - **The bell** — top-bar chrome with no notification surface behind it.
+  Designed with Alerts in `alerts.md`: the bell is their inbox, and on a phone,
+  where the bell is not drawn, the avatar carries it.
 - **Bringing the chart back into the design language** — the accepted cost above,
   worth revisiting if the trade has changed.
 - **Watchlists, plural.**
@@ -838,6 +843,16 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-29 — Alerts and the bell, designed (proposed, not built).**
+  `alerts.md`. The Alert button opens a popover on the open name (a bottom
+  sheet below 768) with the price it will be sided against stated first; the
+  bell opens an inbox and a manage list; on a phone the avatar carries both,
+  in an account sheet that also holds Sign out. Every fire states the quote's
+  own time, the feed and "delayed", and a span the evaluator could not read is
+  shown as a gap in the upstream's words, never as "nothing happened". No
+  motion: the popover, the panel and the badge appear without transition, as
+  the ⌘K panel does since its rise was removed. The owner's ten open decisions
+  are the doc's last section.
 - **2026-10-29 — A crowded Flow label moves before the flow turns down.**
   The owner, on GOOG: the Flow chart read top to bottom on a wide screen.
   Alphabet's two segment columns narrow the statement's gaps, and one pair of
