@@ -30,12 +30,16 @@ publisher named and the article one tap away.
 
 **Non-goals.**
 
-- **No backfill.** The archive starts when the job first runs. GDELT has years
-  of files, but reading them is a one-off bulk job with its own costs and no
-  reader asked for last year's headlines in a News tab.
-- **Fourteen days of retention.** A news list is read for its last few days;
-  two weeks covers a quiet name's whole recent story and keeps every per-company
-  document small (section 5).
+- **No backfill.** The archive starts when the job first runs, and the very
+  first run starts from now: it reads the same bounded catch-up window as every
+  other run (the last 8 slots, two hours, section 2), never GDELT's history.
+  GDELT has years of files, but reading them is a one-off bulk job with its own
+  costs and no reader asked for last year's headlines in a News tab.
+- **Fourteen days of retention** (`NEWS_RETENTION_DAYS`, a named constant with
+  a docblock). A news list is read for its last few days; two weeks covers a
+  quiet name's whole recent story and keeps every per-company document small.
+  Older items are dropped by a Firestore TTL policy, and reads ignore anything
+  past the window regardless (section 5).
 - **Headline, link, domain, time and tags only. Never article text.** GDELT's
   files carry no text and nothing will fetch it. Headlines belong to their
   publishers; we print them as a link to the publisher's own page, the same way
@@ -297,14 +301,27 @@ newsLedger/slots            which slots of the last 14 days are stored (for gaps
   ~20 KB with organisations, far under the 1 MiB document limit. 96 writes a day.
 - The **company document** answers a News tab read in **one document read**.
   Each run merges its new items into the documents of the companies it tagged.
-- **Idempotent, additive merge keyed by normalised URL** (scheme, `www.`,
-  tracking parameters and trailing slash removed): re-reading a slot — a
-  scheduler retry, the catch-up window — replaces an item with itself rather
-  than adding a copy. Items older than 14 days are trimmed on every write.
-- **Expiry**: slot packs older than 14 days are pruned in bounded batches each
-  run (96 deletes a day steady-state, capped so a long pause cannot spend a
-  day's budget catching up). A company document is trimmed in place; one that
-  has gone quiet for 14 days is deleted by the same bounded prune.
+- **Every run is additive, never a rewrite.** A run merges only the items from
+  the slots it read into the documents that hold them — the slot's pack and the
+  documents of the companies it tagged — as an upsert keyed by **normalised
+  URL** (scheme, `www.`, tracking parameters and trailing slash removed). Inside
+  a Firestore transaction per document: read, merge, write. Re-running a slot,
+  a scheduler retry, or two runs whose catch-up windows overlap therefore
+  replace an item with itself: nothing is duplicated, and no item already held
+  is dropped by a run that did not read its slot. Packed documents rather than
+  per-article ones, because they answer a read in one document and need no
+  composite index (below); the cost is that the merge has to be explicit, and
+  it is a pure function in `lib/domain/` with its own tests.
+- **Expiry by TTL, no prune job.** Each slot pack carries `expireAt` = its slot
+  + 14 days; each company document carries `expireAt` = its newest item + 14
+  days, pushed forward by every merge. A Firestore TTL policy on `expireAt`
+  deletes them, so a company that goes quiet for two weeks disappears with no
+  job of ours. Items past the window *inside* a live company document are
+  trimmed whenever that document is merged. TTL deletion runs up to a day or
+  so after expiry, so every read also filters out items past the window — a
+  read never depends on the deletion having happened. The memory driver has no
+  TTL and trims on write instead, with the same window. The TTL policy is one
+  `gcloud firestore fields ttls update` the owner runs once (section 6).
 
 **The write budget**, against Firestore's free 20,000 writes and 20,000 deletes
 a day:
@@ -315,9 +332,22 @@ a day:
 | company documents, `about` + `mentions` (measured company-slot updates) | 1,916 |
 | — or `about` only | 1,050 |
 | ledger | 96 |
-| deletes (packs + quiet companies) | ~100–150 |
 
-So **~1,250–2,100 writes a day**, beside social's ~2,000. Writing one document
+| | deletes/day (free: 20,000) |
+| --- | --- |
+| slot packs, by TTL | 96 |
+| company documents gone quiet for 14 days, by TTL | at most ~475 |
+
+TTL deletes count against the free delete quota like any other. The company
+figure is a ceiling, not a measurement: one day of files shows 475 distinct
+companies tagged, and a company document can only be deleted after it was
+created, so steady-state deletes cannot exceed the rate of new companies
+arriving, which is at most that. The real figure needs two weeks of running to
+measure, and the ingest report will log it. Trims inside a live document are
+writes, already counted above.
+
+So **~1,250–2,100 writes and at most ~570 deletes a day**, beside social's
+~2,000 writes. Writing one document
 per article instead would be similar in writes (~1,200–1,400) but needs a
 composite index (ticker + time) and a query per read, and re-reading the
 catch-up window costs a read per article to stay idempotent — the per-company
@@ -343,9 +373,10 @@ documents are cheaper to read and need no index. **Decision needed** (section
   readable on their own.
 - **Cost note**: Cloud Scheduler's first three jobs are free and three are in
   use (two warmers and the chatter job); a fourth is **$0.10 a month**.
-- **What the owner runs after release**: `./deploy/collect-news.sh`, then
-  `./deploy/collect-news.sh --now` to see one run's report. Nothing else: the
-  Firestore project and the token already exist.
+- **What the owner runs after release**: `./deploy/collect-news.sh` (which
+  also enables the TTL policy on `expireAt` for both collections, once), then
+  `./deploy/collect-news.sh --now` to see one run's report. The Firestore
+  project and the token already exist.
 
 ## 7. Read path and UI
 
@@ -396,7 +427,7 @@ citation wraps; the `check:ui` phone suite has to pass on it.
 5. **Sports and entertainment about listed companies.** "Manchester United:
    Michael Carrick and Bruno Fernandes hold clear-the-air talks" (BBC) is
    tagged MANU, and Netflix shows tag NFLX. Accept them, or add a rule?
-6. **Fourteen days** — confirm, or longer (the storage cost grows linearly and
-   stays far inside the free tier at 30 or 90 days)?
+6. **Fourteen days** is decided (owner, 29 October). It is one named constant
+   if it ever changes.
 7. **Outlets.** Is the strict list right to start, in particular leaving out
    the Indian business press and the press-release wires?
