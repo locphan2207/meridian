@@ -1239,16 +1239,50 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 			boxes.filter(
 				(a, i) => boxes.some((b, j) => j !== i && meet(a, b)) || nodes.some((n) => n.id !== a.id && meet(a, n))
 			);
+		const clashes = (a: Box, boxes: Box[]) =>
+			boxes.some((b) => b.id !== a.id && meet(a, b)) || nodes.some((n) => n.id !== a.id && meet(a, n));
+		const at = (id: string) => nodes.find((m) => m.id === id)!;
 		// A terminal's label is centred on a tall bar; where that sets it into
-		// a neighbour's, it moves up to the bar's top, which the footprint
-		// already keeps clear — a segment column narrows the gaps enough for a
-		// cost of revenue's label to reach operating expenses' below it.
+		// a neighbour's, it may sit anywhere along its own bar, which the
+		// footprint already keeps clear: first at the bar's top, then lower a
+		// line at a time down to its foot, taking the first place that meets
+		// nothing. A segment column narrows the gaps enough for a cost of
+		// revenue's label to reach operating expenses' — below it at META's
+		// height, beside it at GOOG's, where the foot of the bar clears it.
+		const slide = () => {
+			for (const a of hits(nodes.map(boxOf))) {
+				const n = at(a.id);
+				if (side(byId.get(n.id)!) !== 'end') continue;
+				const top = n.y + lh - 3;
+				const foot = Math.max(top, n.y + n.h - n.labelBox.lines.length * lh + lh - 3);
+				const tries = [top];
+				for (let y = top + lh; y < foot; y += lh) tries.push(y);
+				if (foot > top) tries.push(foot);
+				const boxes = nodes.map(boxOf);
+				const fits = tries.find((y) => !clashes(boxOf({ ...n, labelBox: { ...n.labelBox, y } }), boxes));
+				n.labelBox = { ...n.labelBox, y: fits ?? Math.min(n.labelBox.y, top) };
+			}
+		};
+		slide();
+		// Still meeting something, a label whose name is its widest line takes
+		// the name on two lines — "Operating expenses*" is half again wider than
+		// anything under it — and the terminals slide again. A label above its
+		// bar grows upward, so its last line stays where it was.
 		for (const a of hits(nodes.map(boxOf))) {
-			const n = nodes.find((m) => m.id === a.id)!;
-			if (side(byId.get(n.id)!) !== 'end') continue;
-			const top = n.y + lh - 3;
-			if (n.labelBox.y > top) n.labelBox = { ...n.labelBox, y: top };
+			const n = at(a.id);
+			const names = n.labelBox.lines.filter((l) => l.kind === 'name');
+			if (names.length !== 1) continue;
+			const halves = wrap(names[0].text, Math.ceil(names[0].text.length / 2));
+			const rest = n.labelBox.lines.filter((l) => l.kind !== 'name');
+			const width = (ls: LabelLine[]) => Math.max(...ls.map((l) => l.text.length * glyph[l.kind]));
+			if (halves.length !== 2 || width(halves.map((text) => ({ text, kind: 'name' }))) >= width(n.labelBox.lines)) continue;
+			const lines = [...halves.map((text) => ({ text, kind: 'name' as const })), ...rest];
+			const raise = side(byId.get(n.id)!) === 'before' ? lh : 0;
+			const labelBox = { ...n.labelBox, y: n.labelBox.y - raise, lines };
+			const b = boxOf({ ...n, labelBox });
+			if (b.y >= 0 && b.y + b.h <= size.height) n.labelBox = labelBox;
 		}
+		slide();
 		crowded = hits(nodes.map(boxOf)).length > 0;
 	}
 

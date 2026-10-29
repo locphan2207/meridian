@@ -1,0 +1,113 @@
+{
+	"symbol": "GOOG",
+	"filer": "Alphabet Inc.",
+	"statement": {
+		"start": "2026-07-01",
+		"period": "2026-09-30",
+		"lines": {
+			"revenue": 127577000000,
+			"costOfRevenue": 51419000000,
+			"researchAndDevelopment": 20640000000,
+			"sellingAndMarketing": 8804000000,
+			"generalAndAdministrative": 6138000000,
+			"operatingIncome": 40576000000,
+			"nonOperating": -8221000000,
+			"pretaxIncome": 32355000000,
+			"incomeTax": 5887000000,
+			"netIncome": 26468000000
+		},
+		"derived": [],
+		"fiscalYear": 2026,
+		"fiscalQuarter": 3,
+		"form": "10-Q",
+		"filed": "2026-10-29",
+		"accession": "0001652044-26-000084",
+		"prev": {
+			"start": "2025-07-01",
+			"period": "2025-09-30",
+			"lines": {
+				"revenue": 102346000000,
+				"costOfRevenue": 41369000000,
+				"researchAndDevelopment": 15151000000,
+				"sellingAndMarketing": 7205000000,
+				"generalAndAdministrative": 7393000000,
+				"operatingIncome": 31228000000,
+				"nonOperating": 12759000000,
+				"pretaxIncome": 43987000000,
+				"incomeTax": 9008000000,
+				"netIncome": 34979000000
+			},
+			"derived": []
+		}
+	},
+	"segments": {
+		"by": "segment",
+		"revenue": [
+			{
+				"member": "goog:GoogleServicesMember",
+				"label": "Google Services",
+				"value": 96302000000,
+				"prev": 87052000000,
+				"parts": [
+					{
+						"member": "goog:GoogleSearchOtherMember",
+						"label": "Google Search & other",
+						"value": 63350000000,
+						"prev": 56567000000
+					},
+					{
+						"member": "goog:YouTubeAdvertisingRevenueMember",
+						"label": "YouTube ads",
+						"value": 11207000000,
+						"prev": 10261000000
+					},
+					{
+						"member": "goog:GoogleNetworkMember",
+						"label": "Google Network",
+						"value": 7455000000,
+						"prev": 7354000000
+					},
+					{
+						"member": "goog:SubscriptionsPlatformsAndDevicesRevenueMember",
+						"label": "Google subscriptions, platforms, and devices",
+						"value": 14290000000,
+						"prev": 12870000000
+					}
+				]
+			},
+			{
+				"member": "goog:GoogleCloudMember",
+				"label": "Google Cloud",
+				"value": 30709000000,
+				"prev": 15157000000
+			},
+			{
+				"member": "us-gaap:AllOtherSegmentsMember",
+				"label": "Other Bets",
+				"value": 372000000,
+				"prev": 344000000
+			}
+		],
+		"operating": [
+			{
+				"member": "goog:GoogleServicesMember",
+				"label": "Google Services",
+				"value": 39157000000,
+				"prev": 33527000000
+			},
+			{
+				"member": "goog:GoogleCloudMember",
+				"label": "Google Cloud",
+				"value": 11121000000,
+				"prev": 3594000000
+			},
+			{
+				"member": "us-gaap:AllOtherSegmentsMember",
+				"label": "Other Bets",
+				"value": -2047000000,
+				"prev": -1426000000
+			}
+		],
+		"derived": false
+	}
+}
