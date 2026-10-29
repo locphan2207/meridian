@@ -1,0 +1,811 @@
+# Alerts and the bell: design
+
+Status: **proposed, not approved, not built** (29 October 2026). Nothing under
+`src/` changes with this document. The owner's open decisions are section 11,
+each with a recommendation. Mockups of every surface, in all three states, are
+the private Artifact page
+[Meridian alerts — mockups](https://claude.ai/code/artifact/ALERTS_MOCKUP_URL).
+
+Every figure below is marked as one of three kinds. **Measured** means a live
+request made while writing this (two of them, both on 29 October 2026 at 21:26
+UTC, after the close). **Counted** means read off the code at `main` as it
+stands (`1bab642`). **Modelled** means arithmetic on assumptions that are
+stated beside it, because there are no users of a feature that does not exist.
+
+## In plain language
+
+The quote header has had an `Alert` button since the first prototype, and it
+does nothing; the top bar has had a bell, and it opens nothing. This design
+gives the button a destination and the bell an inbox.
+
+You open a name, press **Alert**, and say what you want to hear about: the
+price crossing a level, the day's move passing a percentage, the company's
+earnings coming up or landing, or — on Pro — its **Signal Read changing
+side**, which is the alert only Meridian can send. Our server checks every
+alert once a minute while the market is open, whether or not your browser is,
+using one Nasdaq request for every twenty names anyone has an alert on. When
+one fires it lands in the bell, and on a phone or desktop that allowed it, as a
+notification. Every alert says **what price it fired on, at what time, from
+which feed, and that the price is delayed**, and when we could not check — Nasdaq
+refused us, the feed was down — the alert says so rather than going quiet.
+
+Alerts need an account, because something has to remember them while your
+browser is closed. Five are free; Pro holds a hundred and adds Signal Read
+alerts. Email is not in the first version: it would be the first third-party
+credential this repository needs beyond Google Cloud and Stripe, and Web Push
+does the same job without one.
+
+---
+
+## 1. Goal and non-goals
+
+**Goal.** A reader can ask Meridian to tell them when something they would
+otherwise have to keep checking has happened, and be told — with the browser
+closed — in words that say exactly what was observed, when, and from where.
+
+**Non-goals.**
+
+- **No order path.** An alert is never a stop, a limit or a "buy when". The
+  chain reads and does not trade (`design/option-chain-ticket.md`), and an
+  alert that looked like an order would be the one kind of dishonesty the
+  product is built to avoid. The alert's sentence says "traded at or above",
+  never "triggered".
+- **No extended-hours evaluation in v1.** Price conditions are checked against
+  the regular session only (section 3). Extended-hours prices are a Pro
+  feature with their own per-symbol feed, and the batch quote, outside the
+  session, prices the after-hours print (measured, section 3). That is a later
+  condition, not a silent one.
+- **No indicator conditions** (RSI crosses 70, MACD crosses signal) in v1.
+  Signal Read *is* those checks reduced to one sentence; an alert on the
+  sentence is the product's answer, and eleven alerts on its parts is a
+  charting platform's.
+- **No intraday tick-level accuracy.** We sample a last sale once a minute.
+  A move that crosses a level and comes back between two samples is not seen,
+  and the design says so in the popover rather than implying otherwise
+  (section 5).
+- **No alerts for signed-out readers.** Section 7 says why.
+
+## 2. What comparable products do
+
+From the products' own help pages as recalled, not re-verified for this
+document. **TradingView** is the reference for semantics: a condition
+(crossing, crossing up/down, greater/less than, entering a channel, moving
+up/down N% in a window) plus a *trigger* — "Only once", "Once per bar", "Once
+per bar close", "Once per minute" — and an expiry, with the count of active
+alerts capped by plan. **Robinhood** offers price and daily-%-move alerts that
+fire once and must be re-enabled, delivered by push. **Yahoo Finance** offers
+price-target and %-change alerts on a watchlisted name, push and email.
+**finviz Elite** alerts on events rather than levels — new screener matches,
+insider trades, SEC filings, news — by email, and that is what it charges for.
+**Koyfin** alerts on price, % change and fundamental thresholds, by email and
+in-app.
+
+Two things are common to all of them and are taken: **one-shot is the default
+for a level** (a level once reached has answered the question it was set to
+ask), and **the alert count is the tier lever**. One thing none of them does is
+say what they *could not* check; that is section 5, and it is the part that is
+Meridian's.
+
+## 3. Which conditions
+
+### v1
+
+| Condition | Plan | Evaluated | Fires on | Re-arms |
+| --- | --- | --- | --- | --- |
+| **Price crosses a level** (above / below) | Free | every minute, regular session | first sample at or past the level from the armed side | no — one-shot, re-arm by hand |
+| **Session move** (up / down / either, ≥ N%) | Free | every minute, regular session | first sample with \|move vs previous close\| ≥ N | yes, next session (at most once a session) |
+| **Earnings: upcoming** (N sessions before, 1–10) | Free | 07:30 ET, session days | the scheduled date entering the window | per scheduled date |
+| **Earnings: reported** | Free | 07:30 and 16:45 ET | the calendar carrying an actual EPS for the print | per print |
+| **Signal Read changes side** | Pro | 16:30 ET, once a session | the stance's sign changing on a read with no failed inputs | yes, every change |
+
+Reasons, per row:
+
+- **Price level.** The question every alert product answers first, and the
+  one the button has been promising since the prototype. The *side* is decided
+  by the server from the current price at creation (`basis`, section 8), not
+  typed: a reader sets "$190" and the alert reads "at or above $190.00" because
+  AAPL is at $187.42. A level equal to the current price is a `422`, not a
+  guess at which way they meant (reject, don't default).
+- **Session move.** The batch quote carries the move against the previous
+  close (`pct`, `BatchQuote` in `sources/nasdaq.ts`), so it costs nothing
+  beyond the price check. It re-arms each session because "tell me when NVDA
+  moves 5% on a day" is a standing question; it fires at most once a session
+  because a move wobbling on 5.0% is one event.
+- **Earnings.** Meridian already reads the next scheduled report
+  (`earningsDate`, with Zacks' `estimated` flag and the `bmo`/`amc` slot) and
+  the per-day calendar (`calendarDay`, one request answering for every name
+  that reports that day — counted). So "upcoming" and "reported" for every
+  alerted name cost **one or two requests a run, independent of how many
+  names or users** (section 4). An estimated date fires with the word
+  "estimated" in its sentence.
+- **Signal Read changes side** — the Meridian alert. It fires when the
+  stance's sign changes (bearish or evenly split → bullish, and so on) — the
+  `stepFor` step in `domain/theRead.ts` crossing zero — not when "tilt" becomes
+  "lean", which is the read breathing. It is read **once a session, at 16:30
+  ET**, because its slow inputs (daily bars, earnings, ownership) change at the
+  close and its fast ones (the quote, the crowd) would flip a marginal read
+  back and forth through the day: once-at-the-close *is* the hysteresis for
+  this condition. And **a read with any failed input is not a basis for
+  firing** (`partial` non-empty, `/api/read`'s own field): a failed ownership
+  read turns two checks absent, which can move the step by one, and an alert
+  must never fire on a change made by an outage. That evening's evaluation is
+  recorded as "not read: ownership failed" instead (section 5).
+
+### Deferred, and why
+
+| Condition | Why not v1 | What it needs |
+| --- | --- | --- |
+| Discretionary insider buy (`isDiscretionary` in `domain/ownership.ts`) | One Nasdaq read per name per day, and Form 4s land up to two business days after the trade — the alert would be a day-late digest, which is what the Ownership tab already is | A daily 17:00 ET pass; Pro. **v2 candidate, cheap.** |
+| 13F filing | Quarterly, 45 days after quarter end, and the register's own staleness rule (`staleAgainst`) says filers land over weeks. Not an event anyone waits on to the minute | Nothing; not recommended |
+| Macro release / FOMC decision (`domain/macro.ts`) | Market-wide, not per name, so it needs a different creation surface (the Macro view, not the quote header). Cheap: the Board's schedule is cached a day and the decision is at 14:00 ET | A "Notify me" on the Macro view's next-decision row. **v2 candidate.** |
+| Chatter spike | Free upstream (the hourly ingest already holds the snapshot), but "spike" needs a definition that respects `gaps` — a name returning after a missing hour is not a spike — and chatter history is Pro | A rule in `domain/social.ts` over the stored series; Pro. v2 |
+| Conviction change (tally moves by N) | Without a side change it is noise; the meter has no percentage on purpose | Not recommended |
+| Extended-hours price | Per-symbol `extendedHours` read (no batch), and `extended-hours` is already a Pro feature | v2, Pro, priced against the gate |
+| News headline about a name | GDELT plus Nasdaq produce ~730 `about` headlines a day; an alert per headline is a feed, not an alert | Not recommended |
+
+### What the batch quote says outside the session (measured)
+
+One live 20-name batch at 17:26 ET: every row `"marketStatus": "After Hours"`,
+and `lastSalePrice` is **the after-hours print** — AAPL $350.678 with
+`previousClosePrice` $347.10 (yesterday's close) and `netChange` +1.768 against
+*today's* close. A second request mixing ETFs and stocks (`spy|etf`,
+`qqq|etf`, `aapl|stocks`, `brk/b|stocks`, `zzzzq|stocks`) answered four rows:
+**mixed asset classes work in one batch**, `brk/b` comes back spelled `BRK.B`,
+and the unknown symbol is **dropped without a word** (asked five, answered
+four). Three consequences:
+
+1. Price conditions evaluate only rows whose status is the regular session.
+   Outside it, nothing is evaluated — not "condition not met", **not
+   evaluated**, and the alert's line says "Checked at the close, 16:00 ET".
+2. The evaluator must ask for ETFs as `|etf` — today's `quotes()` hard-codes
+   `|stocks` because its callers price screener rows. `assetClass()` already
+   resolves a symbol's class; the alert stores it at creation.
+3. A symbol missing from its batch is a **miss for that symbol**, not a
+   failure of the tick (section 5).
+
+## 4. Who evaluates, and when
+
+**Server-side, on a schedule, like the collectors.** An alert that needs the
+tab open is a reminder. The evaluator runs inside the app process, because that
+process holds the upstream cache, the gate and the Firestore client — the
+reasoning `/api/ingest/social` gives for being an endpoint rather than a worker.
+
+**One Cloud Scheduler job, every minute, 07:00–17:59 ET on weekdays**
+(`* 7-17 * * 1-5`, `America/New_York`), calling `POST /api/ingest/alerts` with
+the existing `INGEST_TOKEN`. The route decides what is due from the clock and
+`isSession()` / `marketHolidays()` in `domain/macro.ts`:
+
+| When (ET) | Pass |
+| --- | --- |
+| each minute 09:31–16:00, session days | price and session move |
+| 16:05 | price and move, once more, against `lastClose` — the closing print |
+| 07:30 | earnings: upcoming, and reported (before-the-open prints) |
+| 16:30 | Signal Read side (Pro) |
+| 16:45 | earnings: reported (after-the-close prints) |
+| any other minute | nothing; the route answers `{ due: [] }` in microseconds |
+
+One job rather than three because Cloud Scheduler bills per job: the fifth job
+is **$0.10 a month** (three free, four in use — two warmers, social, news).
+Every minute rather than every 20 seconds because the batch cache holds a
+batch for 60 s (`BATCH_TTL_MS`, counted) and the scheduler's floor is a minute;
+a faster evaluator would only re-read the same cached answer.
+
+**Turned down: an in-process `setInterval`.** It would work on one VM, but a
+release or the monthly reboot silently stops it until the process returns,
+nothing outside the machine records whether it ran, and there is no pause
+switch. The scheduler is the house's external clock, its logs are where a
+missed minute shows, and `deploy/collect-alerts.sh --off` is the switch.
+
+### The request budget
+
+**Measured cost of one batch:** 20 names, **8,149 bytes**, **1.52 s**; the
+mixed five-name batch 1,744 bytes in 2.54 s. So a batch is ~0.4 KB a name and
+one to three seconds.
+
+**Per tick** the evaluator prices the **union of alerted symbols**, sorted, in
+batches of 20: `ceil(U / 20)` requests, whatever the number of users or alerts
+on each name. A thousand people with an alert on NVDA is one twentieth of one
+request.
+
+The gate allows 8 in flight and 10 starts a second (counted, `http.ts`). At the
+measured ~2 s a batch, eight in flight is **~4 batches a second** in practice,
+so a tick's batches occupy the gate for `ceil(U/20) / 4` seconds of every
+minute, during which a reader's own reads queue behind them.
+
+| Distinct alerted symbols (U) | Requests / tick | Gate time / minute (modelled) | Requests / session day (391 ticks) |
+| --- | --- | --- | --- |
+| 50 | 3 | < 1 s | 1,173 |
+| 200 | 10 | ~2.5 s | 3,910 |
+| 600 | 30 | ~7.5 s | 11,730 |
+| 1,000 | 50 | ~12.5 s | 19,550 |
+| 5,300 (every common stock) | 265 | ~66 s — over the minute | — |
+
+U saturates: it is bounded by the listed universe, not by users × alerts, and
+in practice by what people watch — the 50-name free watchlist and the S&P 500
+cover most of it. **The ceiling: 30 batches a tick (600 symbols, about an
+eighth of the gate's minute).** Past it the evaluator rotates — each symbol is
+priced every `ceil(U / 600)` minutes, oldest-checked first — and every alert's
+line reads its own `checkedAt`, so a two-minute cadence is disclosed rather
+than implied to be one. At the modelled 1,000-symbol point that is every other
+minute. A Signal Read pass is separate: ~15 upstream reads per name cold
+(counted: eight for the company record, the daily bars, Stocktwits, two for
+ownership, three or four for the earnings history), most of them already in
+the cache for names someone has open; it runs **two names at a time** after
+the close so it never holds more than a quarter of the gate's slots, and 100
+names finish in about four minutes (modelled at the measured latencies).
+
+**Earnings passes cost one or two requests each** — today's `calendarDay` and,
+for "upcoming", each next-scheduled date is already on the company record the
+cache holds (`earningsDate`, one per symbol, an hour fresh) — so for U names
+the first run of the day is at most U reads and every later one is cache.
+
+**The batch cache's stale-while-revalidate is a hazard** the evaluator must
+handle: `batchQuotes` may answer a batch up to five minutes old while it
+refreshes in the background (`BATCH_SWR_MS`, counted). Firing on that would put
+a five-minute-old price under "fired at 14:32". So the evaluator reads the
+quote's own `lastTradeTimestamp` (it is in every row — measured — and today's
+`BatchQuote` drops it; section 10 adds it as `at`), records **that** as the
+time the alert fired on, and treats a row whose `at` has not advanced since the
+last tick as "nothing new", not as a new sample.
+
+### Outside the session, and during a cool-down
+
+- **Outside the session** price and move alerts are not evaluated. The first
+  tick at 09:31 ET sees the opening prints: a name that gapped through a level
+  overnight fires at the open, at the opening price, and the sentence says
+  "at the open". 09:31 rather than 09:30 so the batch has a print from the
+  session rather than the pre-market's last.
+- **During a Nasdaq cool-down** (`GateClosed`, 30 s doubling to five minutes)
+  the tick fails at once with the refusal's status and words. **A refusal is
+  not "condition not met"**: no alert is evaluated, none fires, and the tick is
+  recorded as a gap (section 5). The next tick tries again — the gate itself
+  sends the one probe, so the evaluator adds no load to a refusing host.
+- **A per-symbol miss** (a name missing from an answered batch — delisted,
+  renamed, halted) leaves that alert unevaluated for the tick. After a full
+  session of misses the alert becomes `stalled` with the reason in Nasdaq's
+  terms ("Nasdaq's quote feed did not answer for XYZ today"), written once.
+
+## 5. Honesty rules
+
+These are the product's existing rules, applied to something that speaks
+while the reader is not looking.
+
+**Every fire states its observation, its time and its feed.** The sentence is
+built in `domain/alerts.ts` from the sample, never from the condition:
+
+> **AAPL traded at or above $190.00**
+> $190.12 at 14:32 ET, 29 Oct · Nasdaq last sale, delayed
+
+> **NVDA is down 5.3% on the session** (your alert: 5% either way)
+> $171.40 at 10:07 ET · move vs. the previous close $181.00 · Nasdaq, delayed
+
+> **MSFT's signals changed side: now tilt bullish** (were evenly split)
+> Read at the close, 29 Oct, on 10 of 11 checks
+
+> **AMZN reports in 2 sessions** — Thu 30 Oct, after the close (estimated date)
+
+The time is the **quote's** timestamp, not the evaluator's clock. "Delayed" is
+the status chip's word, so the notification and the terminal disclose the same
+thing. A notification is short of room; the full line is in the inbox, and the
+notification's body is at least "$190.12 at 14:32 ET (delayed)".
+
+**A failed read never fires and never disappears.** Three records, written
+only when something changes (so they cost writes per incident, not per tick):
+
+- **Tick gaps** (`alertLedger/ticks`, section 6): when ticks start failing, the
+  first failure's time, status and words; when they recover, the end. The
+  inbox and the manage list read it: "Not checked 14:20–14:38 ET — Nasdaq
+  refused our requests (403)." Same stance as news `gaps`: a gap is minutes we
+  did not read, never "nothing happened".
+- **Late fires.** An alert that fires on the first tick after a gap says so:
+  "First price we saw past your level after Nasdaq refused us from 14:20 to
+  14:38 ET." A cross that happened *and reversed* inside the gap is not seen,
+  and nothing pretends it was.
+- **Stalled alerts** (a name unpriced for a session, a stance read failing
+  three sessions running): state `stalled`, the reason, shown in the list with
+  the first action ("Remove", or "Keep watching").
+
+**Sampling is disclosed where the alert is set.** Under the level field, in
+caption type: "Checked once a minute during the regular session against
+Nasdaq's last sale, which is delayed. A move that crosses and returns between
+checks is not seen." That is rule 6, stating the gap rather than filling it,
+in the place a reader would assume otherwise.
+
+**Re-arm and hysteresis.**
+
+- **Price level: one-shot.** It fires once and becomes `fired`; the list offers
+  "Re-arm", which re-reads the price and re-decides the side. A price wobbling
+  on the level therefore cannot fire twice, which is the whole hysteresis
+  problem solved by the common default rather than a band nobody can see. A
+  re-arming level ("every time it crosses") is deferred: it needs a visible
+  hysteresis band (e.g. re-arms once the price is 0.5% back on the armed side)
+  and it is the condition that produces notification fatigue.
+- **Session move: once a session**, re-armed by the first tick of the next.
+- **Earnings: once per scheduled date / per print.** If the date moves after
+  "upcoming" fired, the new date fires again, saying "moved from 30 Oct".
+- **Signal Read: on every side change**, which by construction happens at most
+  once a session.
+
+**Expiry.** A price level expires **90 days** after it was set (the owner may
+choose otherwise — section 11): a level from last quarter answers a question
+the reader may no longer be asking, and a hundred stale levels is the Pro
+list's failure mode. Expiry is a state (`expired`), shown, never a silent
+delete; the list keeps expired and fired alerts for 30 days and then drops
+them. Move, earnings and Signal Read alerts are standing questions and do not
+expire.
+
+**Provenance and data terms.** A push notification carrying a price is that
+price displayed off our page. It is the same Nasdaq last sale the terminal
+already shows, under the same terms question `MONETIZATION.md` raises for the
+terminal itself; this design does not change the answer, and it is noted so
+nobody believes alerts are a new redistribution channel by accident.
+
+## 6. Storage and privacy
+
+An alert says what one person watches and at what price — private data. So
+it lives in the **accounts store**, reached only through
+`lib/server/accounts/`, beside the watchlist and the subscription. It is not
+the public history store and shares nothing with it. The `memory` driver works
+on a fresh clone and **refuses to start under `NODE_ENV=production`**, as the
+accounts layer already does: an alert that was accepted and lost at the next
+release is a failure the user discovers at the worst possible moment.
+
+### Documents
+
+```
+users/{uid}/alerts/{alertId}      one alert, its state and its last fire
+users/{uid}/inbox/recent          the last 100 notifications, one document
+users/{uid}/devices/{deviceId}    one Web Push subscription
+alertLedger/ticks                 the evaluator's gaps of the last 14 days
+```
+
+`users/{uid}/alerts/{alertId}`
+
+```jsonc
+{
+  "id": "a_7f3c2e",                       // string: random, 6 bytes hex
+  "symbol": "AAPL",
+  "assetClass": "stocks",                 // "stocks" | "etf": how the batch asks for it
+  "condition": { "kind": "price", "direction": "above", "level": 190 },
+  "repeat": "once",                       // "once" | "session"
+  "state": "armed",                       // armed | fired | paused | expired | stalled
+  "basis": { "px": 187.42, "at": 1793294340000 },  // the server's price at creation
+  "createdAt": 1793294345000,
+  "expiresAt": 1801070345000,             // absent for standing conditions
+  "lastFired": {                          // absent until it fires
+    "at": 1793298720000,                  // the quote's own timestamp, epoch ms
+    "px": 190.12,
+    "source": "nasdaq/watchlist",
+    "late": { "since": 1793297600000, "status": 403 }   // absent unless after a gap
+  },
+  "pausedReason": "plan",                 // absent unless paused
+  "stalledReason": "…",                   // absent unless stalled
+  "updatedAt": 1793298721000
+}
+```
+
+`users/{uid}/inbox/recent` — packed for the reason the news documents are:
+the bell is read whole, newest first, and one document is one read.
+
+```jsonc
+{
+  "unread": 2,
+  "readUpTo": 1793290000000,
+  "items": {                              // map: notification id -> item, ≤ 100, trimmed oldest
+    "n_19ab": {
+      "alertId": "a_7f3c2e",
+      "symbol": "AAPL",
+      "title": "AAPL traded at or above $190.00",
+      "detail": "$190.12 at 14:32 ET, 29 Oct · Nasdaq last sale, delayed",
+      "at": 1793298720000
+    }
+  }
+}
+```
+
+Per item ~250 bytes, so a full inbox is ~25 KB (modelled from the news items'
+measured 252 bytes, which carry similar fields).
+
+`users/{uid}/devices/{deviceId}` — `deviceId` is the first 16 hex characters of
+the SHA-256 of the push endpoint, so re-subscribing the same browser replaces
+itself. Holds `endpoint`, `keys`, `createdAt`, `lastOkAt`. Deleted when the push
+service answers `404` or `410`, which is how a browser says the subscription is
+gone.
+
+### How the evaluator finds alerts without reading them every minute
+
+The evaluator needs "every armed alert, for every user" — a cross-user read
+that the accounts store has, today, exactly once (`readByCustomer`). Three ways
+were weighed:
+
+| | Firestore reads/day at 5,000 alerts | Turned down because |
+| --- | --- | --- |
+| Collection-group query every tick | 5,000 × 391 ≈ **1.96 M** | forty times the free 50,000 |
+| One packed registry document, read every tick | 391, plus a second write on every edit | a hot document every edit contends on, a 1 MiB ceiling, and private data from every account in one place |
+| **An in-process index**: one collection-group query at startup, then written through by every create, edit, fire and plan change | **5,000 per process start** — a few starts a week | — chosen |
+
+The index is safe because **every write to an alert passes through this one
+process**: the routes under `/api/me/alerts`, the evaluator, and the billing
+webhook that changes a plan. It writes Firestore first and the index second,
+so a crash between the two leaves the store right and the next start rebuilds
+the index from it. It costs memory — ~300 bytes an alert, 1.5 MB at 5,000 —
+and it is the same one-process assumption `cache.ts` already rests on
+(`deploy/README.md`, "When to go back"): the day there are two processes, the
+index moves to the shared cache with everything else. It needs one
+collection-group single-field index on `state`, declared by the deploy script.
+
+The inbox's unread count is held the same way, per uid, so the bell's poll
+(`GET /api/me/inbox?since=`, every 60 s while a tab is visible) is answered
+from memory and reads Firestore once per user per process start.
+
+### The Firestore budget (modelled)
+
+Assumptions, stated: **1,000 accounts with alerts, 5 alerts each (5,000), 1,000
+distinct symbols, one fire per account per session day** (generous: a level is
+one-shot, a move alert fires on volatile days only), 200 edits a day, and 300
+daily active readers with the bell open.
+
+| | reads/day | writes/day |
+| --- | --- | --- |
+| index rebuild at process start (≈1 a day, averaged) | 5,000 | — |
+| a fire: alert document + inbox document (a transaction) | 1,000 | 2,000 |
+| push devices, read with the index | ~1,500 | — |
+| inbox, first read per active user | 300 | — |
+| create / edit / delete | 200 | 200 |
+| marking read | — | 300 |
+| tick ledger (written on gap start and end only) | — | < 20 |
+| **total** | **~8,000** | **~2,500** |
+
+Against the free **50,000 reads and 20,000 writes a day**, beside chatter
+history's ~2,000 writes and news's ~1,700 (counted from their designs). The
+total stays under the free tier up to roughly **five times** the modelled
+usage; the first thing to bind is writes, and only on days when many alerts
+fire, which is a cost that scales with the feature being useful.
+
+Expired and fired alerts are dropped after 30 days by a Firestore TTL on
+`expireAt` (a field set when the alert leaves `armed`), as the news documents
+do; inbox items are trimmed inside the document on every write.
+
+### Signed out
+
+Alerts need an account, and the popover says why in one line: **"Alerts are
+checked on our server while your browser is closed, so they need an account."**
+with "Create account" and "Sign in". The alternative — keeping a signed-out
+reader's alerts in `localStorage` and checking them in the open tab — was turned
+down: it would be an alert that only works while you are looking, which is the
+thing an alert exists to replace, and it would teach a reader that Meridian's
+alerts are unreliable on the first day they closed the tab. (A watchlist can
+live in `localStorage` because it is only read while you look at it.)
+
+Deleting an account deletes its alerts, inbox and devices with the rest of the
+subtree (`deleteAll`), and unsubscribes nothing remotely — a deleted device
+record is enough, since the push service is only ever addressed by us.
+
+## 7. Delivery
+
+| Channel | Third party | Reaches a closed browser | v1 |
+| --- | --- | --- | --- |
+| **In-app — the bell** | none | no (read on return) | **yes** |
+| **Web Push** (VAPID) | none to sign up for; delivered by the browser vendor's push service | yes | **yes** |
+| Email | a provider account and a credential | yes | no — decision 3 |
+
+**The bell** is the record: every fire lands there whether or not anything
+else delivered it, and a push is a pointer to it.
+
+**Web Push needs no account with anyone.** VAPID is a key pair we generate
+once; the public half is served to the page, the private half is a VM
+environment variable minted by the deploy script, the way `collect.sh` mints
+`INGEST_TOKEN`. The browser's vendor (Google, Mozilla, Apple) runs the push
+service and charges nothing. It needs two things Meridian does not have:
+
+- **A service worker.** Push-only: a `push` and a `notificationclick` handler
+  and **no `fetch` handler**, so it can never serve a cached quote or page —
+  an SPA whose worker answered fetches would be one stale-price bug away from
+  violating rule 2. 
+- **A web app manifest**, which iOS requires (below).
+
+**Payload-less pushes.** The push carries no data; the worker, woken by it,
+fetches `GET /api/me/inbox?since=` with the session cookie and shows the newest
+item. That avoids implementing RFC 8291 payload encryption (or taking a
+dependency for it) — the VAPID JWT is one ES256 signature with
+`node:crypto`. If the fetch fails the worker still has to show a notification
+(browsers require one per push), and it shows "An alert fired — open Meridian
+to see it", which is true. Turned down: encrypted payloads. They are
+end-to-end encrypted, so the privacy gain is small; the cost is the code.
+
+**iOS and iPadOS.** Web Push works from iOS 16.4, **only for a site added to
+the Home Screen** as a web app, with a manifest, and only after a user gesture
+asks for permission. In Safari tabs it does not exist. So on an iPhone the
+bell works everywhere and a push needs "Add to Home Screen" first; the
+"Notify this device" control says exactly that on iOS rather than drawing a
+button that cannot work (the Google sign-in rule: a control that does nothing
+is a lie). Vendors report iOS push occasionally stopping until the app is
+reopened; the bell is why that is survivable.
+
+**Email, deferred.** It would be **the first third-party credential** this
+repository needs beyond Google Cloud and Stripe, and the first that sends
+mail from our domain (SPF/DKIM records, an unsubscribe link in every mail,
+bounce handling). Identity Platform sends our reset mail but cannot send
+arbitrary mail. Candidates, from their published price lists as reported in
+October 2026, not re-verified: **Resend** — free 3,000 a month, 100 a day,
+then $20 for 50,000; **Postmark** — free 100 a month, then about $15 for
+10,000, the deliverability reputation; **Amazon SES** — about $0.10 per 1,000,
+but an AWS account, which is a second cloud. At the modelled 1,000 fires a day
+the free tiers are exceeded on day one (Resend's 100/day), so email is a
+monthly cost the moment it is useful, which is a reason to make it Pro-only if
+it is built.
+
+## 8. Pricing
+
+| | Free (signed in) | Pro |
+| --- | --- | --- |
+| Active alerts | **5** | **100** |
+| Price, session move, earnings | yes | yes |
+| Signal Read changes side | — | yes |
+| Bell and Web Push | yes | yes |
+
+**Why five.** Enough for a reader to set an alert on each name they are
+actually deciding about, and to learn what an alert here says; small enough
+that the free tier's worst case is 5 × accounts, which the index and the
+budget above absorb. **Why a hundred, not unlimited**: the watchlist is 250
+on Pro, and a hundred alerts is already more than anyone reads; the cap
+bounds the index and the inbox, not revenue.
+
+**The gate** is the same table read three ways (`domain/billing.ts`):
+`entitlements()` gains `alertLimit` (5 / 100) beside `watchlistSize`, and
+`PRO_FEATURES` gains `'signal-alerts'`. `POST /api/me/alerts` calls
+`requireFeature(session, 'signal-alerts')` for a stance condition (402 with
+"Signal Read alerts are part of Meridian Pro") and refuses a create past
+`alertLimit` with `409 alert_limit` naming the limit. With no Stripe keys
+configured nothing is gated, as everywhere: `alertLimit` is Pro's.
+
+**When a subscription lapses** (status leaves `ENTITLING`, via the signed
+webhook that already writes it): Signal Read alerts and every alert past the
+first five (oldest first, by `createdAt`) become `paused` with
+`pausedReason: "plan"` — **never deleted**. They resume, as they were, when the
+subscription entitles again. The webhook already passes through the accounts
+store, so it updates the index in the same breath. This is the watchlist's
+stance taken one step further: the watchlist keeps a lapsed Pro's 250 names
+and refuses only *additions*; an alert, unlike a list, *acts*, so the overflow
+has to stop acting, but what someone set up is theirs and is kept.
+
+## 9. UI
+
+Mockups for every surface below, at desk width and 390px, in all three states:
+[Meridian alerts — mockups](https://claude.ai/code/artifact/ALERTS_MOCKUP_URL).
+
+### The Alert button's destination
+
+**A popover under the button** from 768 up; **a bottom sheet** below 768
+(the search sheet's construction). It opens on the open name, with:
+
+- **The basis**, first and plain: "AAPL $187.42 · 14:32 ET · delayed" — the
+  same `QuoteView` the header draws, so it cannot disagree with it.
+- **The condition**, as a segmented control: *Price* · *Day move* ·
+  *Earnings* · *Signal Read* (the last with a small "Pro" chip when not
+  entitled; choosing it shows the denial sentence and the upgrade link, the
+  screener columns' pattern). One field per condition:
+  - *Price*: a level, prefilled with the current price rounded to the
+    nearest 1% step; the sentence under it states the side the server will
+    pick — "Alert when AAPL trades at or above $190.00, 1.4% above the last
+    price."
+  - *Day move*: a percentage and up / down / either.
+  - *Earnings*: "when it reports" or "N sessions before" (1–10), with the next
+    date shown ("Thu 30 Oct, after the close — estimated").
+  - *Signal Read*: no field; the line states the rule: "When AAPL's signals
+    change side, read at each close. Now: tilt bearish."
+- **The disclosure** in caption type (section 5's sampling sentence).
+- **Create alert**, and under it this name's existing alerts as removable
+  rows, so the popover is also where one is undone.
+
+The button itself stays "Alert"; with armed alerts on the name it reads
+"Alert · 2" — a count in chrome, the accent's job, never a colour of its own.
+The condensed bar does **not** gain the button: every control on it is a
+convenience for something above it, and Alert is one scroll away.
+
+**States.** *Pending* (quote not yet in): the basis line is a skeleton and
+*Create* is disabled — a level cannot be sided without a price. *Absent* (no
+earnings date scheduled; a fund with no earnings): that condition's segment
+reads "No report scheduled" and cannot be chosen, rather than accepting an
+alert that can never fire. *Failed* (the create was refused): the server's
+words in the popover's footer — "Nasdaq is refusing our requests (403); try
+again in a minute", "You have 5 of 5 alerts — remove one or upgrade".
+
+### The bell's inbox
+
+From 768 up the bell opens a **panel under the top bar**, 360px wide; it is
+the inbox first and the manage list second, two tabs: **Inbox** · **Alerts
+(7)**.
+
+- **Badge**: unread count on the bell in `--accent` (chrome), never red; red
+  is loss.
+- **Inbox rows**: title on the first line in Onest — it reports what was
+  observed, which is data, not the product's opinion, so not Newsreader;
+  detail on the second in label ink, age on the right. A row opens the terminal on the name and marks it read.
+  Opening the panel marks nothing read; reading a row does.
+- **Gap notice**, as body copy at the top when the ledger has one in the last
+  session: "Alerts were not checked 14:20–14:38 ET — Nasdaq refused our
+  requests (403)." In label ink with the down-coloured dot the stale banner
+  uses, because it *is* the stale state, scoped to this panel.
+- **Footer**: "Notify this device" (Web Push permission), or its iOS
+  sentence, or "Notifications on for this browser".
+
+**Alerts tab (manage list)**: one row per alert — the condition as a sentence
+("AAPL at or above $190.00"), its state on the second line ("Armed · checked
+14:32 ET", "Fired 14:32 ET at $190.12", "Paused — Signal Read alerts are part
+of Meridian Pro", "Stalled — no quote for XYZ today", "Expires 27 Jan"), and
+Re-arm / Remove. Sorted by symbol then creation, not by state, so rows do not
+move when a state changes (no rows on sort).
+
+**States.** *Pending*: three skeleton rows of the row's shape. *Empty*: the
+first action, not an apology — "No alerts yet. Open a name and press Alert."
+with the open name as a link when there is one. *Failed*: an `ErrorPanel`
+inside the panel with the server's words; the badge shows nothing rather than
+a stale count.
+
+### At 390px
+
+The bell is **not drawn below 768** today, and the top bar has 8px spare at
+360 (counted, `design/README.md`). So on a phone the inbox moves to the
+**avatar**: a signed-in reader's avatar carries the unread count as a small
+accent dot, and a tap opens an **account sheet** — Inbox and Alerts tabs as
+above, then "Sign out" at its foot. Today the avatar signs out on one tap
+with no confirmation, so the sheet fixes that too. The sheet is full height,
+rows are 44px targets, and each row's detail line wraps rather than truncating
+(answer 2, "a second line"). Nothing scrolls sideways; `check:ui`'s phone
+suite gains the sheet and the Alert sheet as panels to measure.
+
+### Motion
+
+None new. The popover, the panel and the sheets appear and disappear without
+transition — the ⌘K panel's rise was removed for exactly this (Motion, "Turned
+down"). The badge does not pulse or count up: a figure that animates to its
+value cannot be read until it stops. A new inbox row is not animated on
+arrival either, because a poll is not a change the reader chose. Under
+reduced motion nothing changes, because nothing moves.
+
+## 10. Wire contract, endpoints, and the build
+
+### Wire (sketch, `lib/data/api.ts`, additive)
+
+```ts
+export type ApiAlertCondition =
+	| { kind: 'price'; direction: 'above' | 'below'; level: number }
+	| { kind: 'move'; direction: 'up' | 'down' | 'either'; percent: number }
+	| { kind: 'earnings'; event: 'reported' }
+	| { kind: 'earnings'; event: 'upcoming'; sessionsBefore: number }
+	| { kind: 'stance'; event: 'side' };
+
+export type AlertState = 'armed' | 'fired' | 'paused' | 'expired' | 'stalled';
+
+/** What an alert observed when it fired. `at` is the quote's time, not ours. */
+export interface ApiAlertFire {
+	at: number;
+	px?: number;
+	percent?: number;
+	stance?: string;
+	source: string;
+	/** The first sample after a gap: when the gap began and why. */
+	late?: { since: number; status: number; error: string };
+}
+
+export interface ApiAlert {
+	id: string;
+	symbol: string;
+	condition: ApiAlertCondition;
+	repeat: 'once' | 'session';
+	state: AlertState;
+	/** The server's price when the alert was armed; absent for non-price kinds. */
+	basis?: { px: number; at: number };
+	createdAt: number;
+	expiresAt?: number;
+	/** When the evaluator last read this alert's input. Absent before the first. */
+	checkedAt?: number;
+	lastFired?: ApiAlertFire;
+	/** The sentence to render for `paused` / `stalled`, in the reason's words. */
+	reason?: string;
+}
+
+/** `POST /api/me/alerts`. The server decides `direction` for a price level. */
+export interface ApiAlertDraft {
+	symbol: string;
+	condition:
+		| { kind: 'price'; level: number }
+		| Exclude<ApiAlertCondition, { kind: 'price' }>;
+}
+
+export interface ApiNotification {
+	id: string;
+	alertId: string;
+	symbol: string;
+	title: string;
+	detail: string;
+	at: number;
+	read: boolean;
+}
+
+/** A span the evaluator could not read, in the upstream's words. */
+export interface ApiAlertGap {
+	from: number;
+	to?: number;
+	source: string;
+	status: number;
+	error: string;
+}
+
+export interface ApiInbox {
+	items: ApiNotification[];
+	unread: number;
+	gaps: ApiAlertGap[];
+}
+```
+
+`ApiEntitlements` gains `alertLimit: number`; `PRO_FEATURES` gains
+`'signal-alerts'`. Absent means absent throughout: no `lastFired` is "has not
+fired", never a zero-dated fire.
+
+### Endpoints
+
+| Route | Does | Notes |
+| --- | --- | --- |
+| `GET /api/me/alerts` | the list, the limit, the gaps | `private, no-store` |
+| `POST /api/me/alerts` | create; reads the price for a level | `422` level at the price; `409 alert_limit`; `402` stance on free; `404` unknown symbol |
+| `PATCH /api/me/alerts/[id]` | `{ state: 'armed' }` re-arms; `{ state: 'paused' }` pauses | re-arm re-reads the side |
+| `DELETE /api/me/alerts/[id]` | remove | `204` |
+| `GET /api/me/inbox?since=` | the inbox, from the in-process copy | polled 60 s while visible |
+| `POST /api/me/inbox/read` | `{ upTo }` or `{ id }` | |
+| `PUT` / `DELETE /api/me/devices/[id]` | the push subscription | `checkRevoked` as every `/api/me` write |
+| `GET /api/push/key` | the VAPID public key | public, cacheable a day |
+| `POST /api/ingest/alerts` | one evaluator tick | `INGEST_TOKEN`; answers a report: due passes, symbols priced, fired, missed, gap |
+
+### The build, PR-sized
+
+| # | PR | Files | Size | Depends on |
+| --- | --- | --- | --- | --- |
+| 1 | **Rules, pure.** Condition evaluation (crossing from an armed side, session move, once-a-session), the side of a new level, expiry, lapse selection (which five stay armed), the sentences, the schedule of passes from a clock | `lib/domain/alerts.ts` + test | M | — |
+| 2 | **Wire.** The shapes above, `alertLimit`, `'signal-alerts'` and its denial | `lib/data/api.ts`, `domain/billing.ts` + test | S | — (parallel with 1) |
+| 3 | **Store and routes.** Ports, memory and Firestore drivers for alerts, inbox, devices; the in-process index; `/api/me/alerts`, `/api/me/inbox`; lapse handling in the webhook path | `lib/server/accounts/{ports,store-memory,store-firestore,index}.ts`, new `alerts.ts` there, `routes/api/me/{alerts,inbox}/` | L | 1, 2 |
+| 4 | **Evaluator.** Batch pricing of the union with `|etf`, the quote's `at` on `BatchQuote`, the rotation past 600, gaps, late fires, stalls; earnings passes; `POST /api/ingest/alerts`; `deploy/collect-alerts.sh` (job, `--on/--off/--now`, the collection-group index, the TTL) | `lib/server/alerts.ts`, `lib/server/sources/nasdaq.ts`, `routes/api/ingest/alerts/`, `deploy/` | L | 3 |
+| 5 | **The Alert popover and sheet.** | `lib/terminal/AlertPopover.svelte`, `QuoteHeader.svelte`, `lib/state/alerts.svelte.ts` | M | 2; builds against the memory driver in parallel with 4 |
+| 6 | **The bell, the account sheet, the manage list.** | `lib/shell/{StatusCluster,Inbox,AccountSheet}.svelte`, `lib/state/alerts.svelte.ts`, `scripts/` phone suite | M | 2; parallel with 5 |
+| 7 | **Web Push.** VAPID config and minting, the push-only worker, the manifest, devices, the sender after a fire | `src/service-worker.ts`, `static/manifest.webmanifest`, `lib/server/alerts.ts`, `routes/api/{push,me/devices}/`, `deploy/` | M | 4 |
+| 8 | **Signal Read alerts (Pro).** The 16:30 pass over `signalRead()`, two at a time, `partial` refusing a fire | `lib/server/alerts.ts`, `domain/alerts.ts` | S–M | 4 |
+| 9 | **Docs.** CLAUDE.md (a third "what we store" entry and a `## Alerts`), README's known gaps, `deploy/README.md`, `SETUP.md`, this file's status | docs | S | last |
+
+1 and 2 run in parallel; 5 and 6 run in parallel with 3–4 against the memory
+driver; 7 and 8 follow the evaluator. The first useful release is 1–6: alerts
+that fire into the bell.
+
+## 11. Open decisions for the owner
+
+Each with the recommendation this design is drawn to.
+
+1. **v1 condition set.** Price level, session move, earnings (upcoming and
+   reported), and Signal Read side on Pro. *Recommended as listed.* The cheap
+   v2s are insider buys (Pro) and the FOMC decision (from the Macro view).
+2. **Cadence.** Every minute in the regular session, rotating past 600
+   symbols; no extended hours. *Recommended.* The alternative — every five
+   minutes — would cut Nasdaq load by five and make "fired at 14:32" up to
+   five minutes late, which for a level alert is the product being slow.
+3. **Email.** *Recommended: not in v1.* If wanted later, Pro-only, Resend for
+   its free tier while small, and accepted as the first third-party mail
+   credential.
+4. **Free and Pro limits.** *Recommended: 5 free, 100 Pro; Signal Read alerts
+   Pro-only.* A lower free number (1–3, TradingView's habit) would make the
+   feature a sales page; a higher one costs little but takes the lever away.
+5. **Lapse.** *Recommended: pause, never delete;* the oldest five non-Signal
+   alerts stay armed.
+6. **Price-level expiry.** *Recommended: 90 days*, shown, renewable by
+   re-arming. Alternatives: none (TradingView Premium's open-ended), or 30.
+7. **Re-arming levels.** *Recommended: one-shot only in v1;* a re-arming level
+   with a visible 0.5% band later if asked for.
+8. **Phone surface.** *Recommended: the avatar carries the unread dot and opens
+   an account sheet holding the inbox and Sign out.* The alternative is
+   drawing the bell at <768, which the top bar's 8px at 360 does not have room
+   for without dropping something the owner chose to keep.
+9. **Signed-out.** *Recommended: alerts need an account,* and the popover says
+   why.
+10. **The Signal Read rule.** *Recommended: fire on a change of side only*
+    (sign of the step), read once at the close, never on a read with a failed
+    input. The alternative, any change of stance phrase, would fire on "tilt"
+    to "lean", which the read itself calls the same side.
