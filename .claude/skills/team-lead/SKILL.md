@@ -228,6 +228,26 @@ The credentials are `MERIDIAN_RELEASE_KEY`, already in the lead session's enviro
 (`./deploy/release.sh --tag <previous commit>`), never change production settings, and never
 print the key or the VM's metadata.
 
+## Signing in to the owner's Google Cloud account
+
+The owner has said it is fine to sign in to their Google Cloud account when a task needs more
+than the two service-account keys allow, such as creating a Cloud Scheduler job, enabling a
+Firestore TTL policy or changing a role. "Never change production settings" covers changes
+nobody asked for. A change the owner asked for may be made through their sign-in.
+
+- Try the keys first. `MERIDIAN_RELEASE_KEY` releases. `MERIDIAN_JOBS_KEY` (meridian-jobs:
+  Cloud Scheduler Job Runner and Viewer) can run and inspect the jobs. Sign in only when
+  both are refused.
+- Use a separate `CLOUDSDK_CONFIG` in the scratchpad and `unset CLOUDSDK_AUTH_ACCESS_TOKEN`,
+  which otherwise overrides every other credential. Run
+  `gcloud auth login --no-launch-browser`, send the owner the URL, and wait for the
+  verification code they paste back. The owner is often on a phone, so don't ask them to
+  run commands.
+- Do only what was asked, then `gcloud auth revoke` and delete that config directory in the
+  same turn. Tell the owner that you signed out.
+- Still never print a key, a token or the VM's metadata, and still release only through
+  `deploy/release-agent.sh`.
+
 ## Running the checks in a cloud container
 
 This is for dev sessions: paste these instructions into their briefs. You don't run these
