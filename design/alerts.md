@@ -4,7 +4,7 @@ Status: **proposed, not approved, not built** (29 October 2026). Nothing under
 `src/` changes with this document. The owner's open decisions are section 11,
 each with a recommendation. Mockups of every surface, in all three states, are
 the private Artifact page
-[Meridian alerts — mockups](https://claude.ai/code/artifact/ALERTS_MOCKUP_URL).
+[Meridian Alerts Mockups](https://claude.ai/artifact/2v3sm5EDswjGDrzJjEixhp) (private; the owner opens it, and shares it from its Share menu).
 
 Every figure below is marked as one of three kinds. **Measured** means a live
 request made while writing this (two of them, both on 29 October 2026 at 21:26
@@ -572,7 +572,7 @@ has to stop acting, but what someone set up is theirs and is kept.
 ## 9. UI
 
 Mockups for every surface below, at desk width and 390px, in all three states:
-[Meridian alerts — mockups](https://claude.ai/code/artifact/ALERTS_MOCKUP_URL).
+[Meridian Alerts Mockups](https://claude.ai/artifact/2v3sm5EDswjGDrzJjEixhp) (private; the owner opens it, and shares it from its Share menu).
 
 ### The Alert button's destination
 
