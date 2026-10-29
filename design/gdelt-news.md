@@ -17,7 +17,7 @@ those headlines next to Nasdaq's, newest first, each linking to the publisher.
 
 On the measured day this adds about **730 headlines a day that are clearly about
 a company, across about 320 companies** (more in the variant in section 3),
-for roughly **1,100 to 2,000 database writes a day** against a free allowance
+for roughly **900 to 1,750 database writes a day** against a free allowance
 of 20,000.
 
 ---
@@ -304,77 +304,208 @@ average; the busiest company (SK Hynix, on its results day) 12 KB of items in a
 day, so ~170 KB for 14 days.
 
 **The shape: a pack per slot, plus a rolling document per company** — the
-chatter history's design again.
+chatter history's design again, keyed by company rather than by ticker.
 
 ```
-newsSlots/{YYYYMMDDHHMM}    every allow-listed article of that slot
-newsSymbols/{SYMBOL}        that company's tagged items for 14 days, newest first
+newsCompanies/{companyId}   one company's tagged items for 14 days
+newsSlots/{YYYYMMDDHHMM}    every allow-listed article of one 15-minute slot
 newsLedger/cursor           the last slot read, and the gaps of the last 14 days
 ```
 
-**Stored fields, per item.** In a company document: the article's **URL** (the
-publisher's link, which is what the row opens), title, publisher domain, time
-(GDELT's processing time; no publication time exists in the file), tier, and
-`tagger@version`. A slot pack holds the same fields plus GDELT's organisation
-and person lists and every company's tags, so a later tagger can re-tag the
-archive. Nothing else: no article text, no summary, no image.
+### Company ids
 
-- The **slot pack** is the archive and what a re-tag reads. ~34 articles,
-  ~20 KB with organisations, far under the 1 MiB document limit. 96 writes a day.
-- The **company document** answers a News tab read in **one document read**.
-  Each run merges its new items into the documents of the companies it tagged.
+A **company**, not a ticker, is the unit, so GOOGL and GOOG share one document
+and a merge writes it once.
+
+- **`companyId` = the SEC CIK, zero-padded to 10 digits**: `0001652044` for
+  Alphabet. That is the filer key the name index already uses to join share
+  classes, so the index and the store cannot disagree about what a company is.
+- **A listing with no SEC row** falls back to **`T-{PRIMARY}`**. On the measured
+  day 7 of the 5,716 listings in Nasdaq's universe had none, all of them banks
+  that file with their bank regulator instead of the SEC — First Bank (FRBA),
+  TowneBank (TOWN), Hingham Institution for Savings (HIFS) — plus MSG
+  Knickerbockers (MSGK). Without a CIK, listings whose names normalise alike are
+  one group (section 3). **The primary ticker of a group is its shortest
+  symbol, ties broken alphabetically**, separators removed for the comparison:
+  `T-TOWN`. Chosen to be stable rather than meaningful — a rule on market cap
+  would move the id, and orphan the document, whenever two classes swapped
+  places.
+
+**The resolver** is one pure function in `lib/domain/`, built with the name
+index from the same two cached reads (Nasdaq's universe and the SEC map):
+
+- `companyOf(symbol)` → `companyId`, or `undefined` for a ticker in neither.
+  Accepts any spelling (`BRK.B`, `BRK/B`, `BRK-B`). Tested: GOOGL and GOOG
+  resolve to `0001652044`; a no-CIK listing resolves to its `T-` id; an unknown
+  ticker resolves to nothing, never to a guess.
+- **A lookup by company name** would go name index → `companyId`: the name is
+  normalised exactly as headlines are (section 3), looked up among the index's
+  names and aliases, and answers the same id — "Alphabet", "Alphabet Inc." and
+  "Google" all reach `0001652044`. No route exposes that yet; it is noted so
+  that one added later uses this path rather than a second mapping.
+
+### Item keys and URL normalisation
+
+Inside `items` — in company documents and slot packs alike — each item is
+keyed by **the first 16 hex characters of the SHA-256 of its normalised URL**.
+The full `url` stays a field on the item: the key is for merging, the URL is
+what the row opens. 64 bits makes a collision among a document's few hundred
+items vanishingly unlikely. The normalisation, in order:
+
+1. Parse the URL; anything that is not `http:` or `https:` is not stored.
+2. **Ignore the scheme**: `http://` and `https://` give the same key.
+3. **Lowercase the host, drop a leading `www.`** and a default port.
+4. **Drop the fragment** (`#…`).
+5. **Drop tracking parameters**: every `utm_*`, `mod`, and a reviewed list of
+   the others found in the files — `fbclid`, `gclid`, `msclkid`, `mc_cid`,
+   `mc_eid`, `cmpid`, `smid`, `ref`, `ref_src`, `ncid`, `taid`, `guccounter`.
+   Any other parameter is kept, sorted by name, because some sites put the
+   article id in the query.
+6. **Drop a trailing slash** from the path (not from a bare `/`). The path's
+   case is kept: paths are case-sensitive.
+7. The key is `host + path + ("?" + query, if any)`.
+
+So `https://www.businessinsider.com/google-q3-2026-earnings-ai-advancements-search-revenue-lags-2026-10?utm_source=x`
+normalises to `businessinsider.com/google-q3-2026-earnings-ai-advancements-search-revenue-lags-2026-10`
+and keys as `8fdd6c040f54dd70`.
+
+### The documents, with real items from 28 October
+
+`newsCompanies/0001652044`
+
+```jsonc
+{
+  "companyId": "0001652044",           // string: CIK, 10 digits, or "T-…"
+  "name": "Alphabet",                  // string: the company's display name, from Nasdaq
+  "symbols": ["GOOG", "GOOGL"],        // string[]: every share class, sorted
+  "updatedAt": 1793230200000,          // number: epoch ms of the last merge's slot
+  "expireAt": Timestamp("2026-11-11T23:30:00Z"),  // Firestore Timestamp (TTL needs that type):
+                                       //   newest item's `at` + 14 days
+  "items": {                           // map: item key -> item
+    "8fdd6c040f54dd70": {
+      "url": "https://www.businessinsider.com/google-q3-2026-earnings-ai-advancements-search-revenue-lags-2026-10",
+      "title": "Google Earnings: Search Revenue Miss Is a Big Red Flag",
+      "domain": "businessinsider.com",
+      "at": 1793230200000,             // number: epoch ms, GDELT's processing time
+      "tier": "about",                 // "about" | "mentions"
+      "tagger": "rules@1"              // string: name@version
+    },
+    "eebffc6b47d566da": {
+      "url": "https://247wallst.com/investing/2026/10/28/openai-is-buying-googles-ai-chips-a-hit-to-nvidias-biggest-customer-bond/",
+      "title": "OpenAI Is Buying Google's AI Chips, a Hit to Nvidia's Biggest Customer Bond",
+      "domain": "247wallst.com",
+      "at": 1793187900000,
+      "tier": "about",
+      "tagger": "rules@1"
+    }
+  }
+}
+```
+
+`newsSlots/202610281145`
+
+```jsonc
+{
+  "slot": 1793187900000,               // number: epoch ms of the slot's start
+  "key": "20261028114500",             // string: GDELT's file name for it
+  "read": 1793188800000,               // number: when the run read it
+  "rows": 1262,                        // number: articles in the file
+  "kept": 31,                          // number: articles on allowed outlets
+  "expireAt": Timestamp("2026-11-11T11:45:00Z"),  // slot + 14 days
+  "items": {                           // map: item key -> item; every allowed article,
+    "eebffc6b47d566da": {              //   tagged or not, so a later tagger can re-tag
+      "url": "https://247wallst.com/investing/2026/10/28/openai-is-buying-googles-ai-chips-a-hit-to-nvidias-biggest-customer-bond/",
+      "title": "OpenAI Is Buying Google's AI Chips, a Hit to Nvidia's Biggest Customer Bond",
+      "domain": "247wallst.com",
+      "at": 1793187900000,
+      "orgs": ["openai", "google", "nvidia"],   // string[]: GDELT's V1 organisations
+      "persons": [],                            // string[]: GDELT's V1 persons
+      "tags": [                                 // {companyId, tier}[], possibly empty
+        { "companyId": "0001652044", "tier": "about" },
+        { "companyId": "0001045810", "tier": "about" }
+      ],
+      "tagger": "rules@1"
+    }
+  }
+}
+```
+
+(`rows`, `kept` and the `orgs` shown are illustrative of the shape; the item's
+URL, title, domain, time and tags are the real ones.)
+
+`newsLedger/cursor`
+
+```jsonc
+{
+  "cursor": 1793230200000,             // number: the last slot read, epoch ms
+  "cursorKey": "20261028233000",       // string: the same, as GDELT names it
+  "updatedAt": 1793231100000,          // number: when the run that moved it finished
+  "gaps": [1793100600000],             // number[]: slots given up in the last 14 days,
+                                       //   trimmed past the window on every write
+  "tagger": "rules@1"                  // string: what the current run tags with
+}
+```
+
+### How a run writes
+
 - **Every run is additive, never a rewrite.** A run merges only the items from
-  the slots it read into the documents that hold them — the slot's pack and the
-  documents of the companies it tagged — as an upsert keyed by **normalised
-  URL** (scheme, `www.`, tracking parameters and trailing slash removed). Inside
-  a Firestore transaction per document: read, merge, write. Re-running a slot,
-  a scheduler retry, or two runs whose catch-up windows overlap therefore
-  replace an item with itself: nothing is duplicated, and no item already held
-  is dropped by a run that did not read its slot. Packed documents rather than
-  per-article ones, because they answer a read in one document and need no
-  composite index (below); the cost is that the merge has to be explicit, and
-  it is a pure function in `lib/domain/` with its own tests.
-- **Expiry by TTL, no prune job.** Each slot pack carries `expireAt` = its slot
-  + 14 days; each company document carries `expireAt` = its newest item + 14
-  days, pushed forward by every merge. A Firestore TTL policy on `expireAt`
-  deletes them, so a company that goes quiet for two weeks disappears with no
-  job of ours. Items past the window *inside* a live company document are
-  trimmed whenever that document is merged. TTL deletion runs up to a day or
-  so after expiry, so every read also filters out items past the window — a
-  read never depends on the deletion having happened. The memory driver has no
-  TTL and trims on write instead, with the same window. The TTL policy is one
-  `gcloud firestore fields ttls update` the owner runs once (section 6).
+  the slots it read into the documents that hold them: the slot's pack, and the
+  document of each company it tagged. Each is a Firestore transaction per
+  document: read, merge by item key, trim items past 14 days, write. Re-running
+  a slot, a scheduler retry, or a cursor write that was lost therefore replaces
+  an item with itself: nothing is duplicated, and no item already held is
+  dropped by a run that did not read its slot. **One write per company per
+  merge** — the run groups its new items by `companyId` before writing, so an
+  Alphabet headline is one write, not one for GOOGL and one for GOOG. The merge
+  is a pure function in `lib/domain/` with its own tests.
+- **Packed documents, not one per article,** because a News tab read is then
+  one document read and needs no composite index. One document per article
+  would be similar in writes but needs an index on (company, time), a query per
+  read, and a read per article to stay idempotent on a re-run.
+- **The ledger is written last.** If a run dies after writing items and before
+  moving the cursor, the next run reads those slots again and the upsert makes
+  that harmless.
+- **Expiry by TTL, no prune job.** `expireAt` is a Firestore Timestamp on both
+  collections: a slot's start + 14 days, and a company's newest item + 14 days,
+  pushed forward by every merge. A Firestore TTL policy on `expireAt` deletes
+  them, so a company that goes quiet for two weeks disappears with no job of
+  ours. Items past the window inside a live company document are trimmed
+  whenever that document is merged. TTL deletion can run a day or so after
+  expiry, so every read also filters out items past the window: a read never
+  depends on the deletion having happened. The memory driver has no TTL and
+  trims on write instead, with the same window. The TTL policy is enabled once
+  by the deploy script (section 6).
 
-**The write budget**, against Firestore's free 20,000 writes and 20,000 deletes
-a day:
+### The budget
+
+Against Firestore's free 20,000 writes and 20,000 deletes a day, measured with
+the tagger as written (rule 2 strict), counted **per company** now that
+share classes share a document:
 
 | | writes/day |
 | --- | --- |
 | slot packs | 96 |
-| company documents, `about` + `mentions` (measured company-slot updates) | 1,916 |
-| — or `about` only | 1,050 |
+| company documents, `about` + `mentions` (measured company-slot merges) | 1,549 |
+| — or `about` only | 707 |
 | ledger | 96 |
 
-| | deletes/day (free: 20,000) |
+| | deletes/day |
 | --- | --- |
 | slot packs, by TTL | 96 |
 | company documents gone quiet for 14 days, by TTL | at most ~475 |
 
 TTL deletes count against the free delete quota like any other. The company
-figure is a ceiling, not a measurement: one day of files shows 475 distinct
-companies tagged, and a company document can only be deleted after it was
-created, so steady-state deletes cannot exceed the rate of new companies
-arriving, which is at most that. The real figure needs two weeks of running to
-measure, and the ingest report will log it. Trims inside a live document are
-writes, already counted above.
+figure is a ceiling, not a measurement: the day's files tag 475 distinct
+companies, and a company document can only be deleted after it was created, so
+steady-state deletes cannot exceed the rate at which new companies arrive,
+which is at most that. The real figure needs two weeks of running, and the
+ingest report will log it. Trims inside a live document are writes, already
+counted above. The tagging variant in section 3 adds about 250 `about`
+articles a day, so at most a few hundred more merges.
 
-So **~1,250–2,100 writes and at most ~570 deletes a day**, beside social's
-~2,000 writes. Writing one document
-per article instead would be similar in writes (~1,200–1,400) but needs a
-composite index (ticker + time) and a query per read, and re-reading the
-catch-up window costs a read per article to stay idempotent — the per-company
-documents are cheaper to read and need no index. **Decision needed** (section
-8): keep `mentions` in the company documents, or only in the slot packs.
+So **~900–1,750 writes and at most ~570 deletes a day**, beside social's
+~2,000 writes. **Decision needed** (section 8): keep `mentions` in the company
+documents, or only in the slot packs.
 
 ## 6. Ingest and schedule
 
@@ -402,8 +533,11 @@ documents are cheaper to read and need no index. **Decision needed** (section
 
 ## 7. Read path and UI
 
-**`GET /api/news?symbol=X`** reads Nasdaq's articles and the stored GDELT
-`about` items **settled independently**: either failing leaves the other
+**`GET /api/news?symbol=X`** resolves the ticker to its company
+(`companyOf`, section 5, from the already-cached Nasdaq and SEC reads), reads
+that one `newsCompanies` document, keeps its `about` items inside the 14-day
+window, and merges them with Nasdaq's articles for the same ticker. The two are
+**settled independently**: either failing leaves the other
 on screen; both failing is the error it is today. Merged, de-duplicated by
 normalised URL and then by identical headline, newest first, capped at the
 current limit. The market-wide form (no `symbol`, which search reads) is
@@ -436,9 +570,9 @@ citation wraps; the `check:ui` phone suite has to pass on it.
 1. **Tagging strictness.** Ship rule 2 as written (733 `about` a day, misses
    like Dropbox and Uber), or the measured narrower relaxation described in
    section 3 (closer to 988, with the false positives above removed)?
-2. **`mentions` in storage.** Keep `mentions` in the company documents (~1,900
-   writes a day, ready for a later "mentioned in" view) or only in the slot
-   packs (~1,050 writes a day, re-derivable later from the packs)?
+2. **`mentions` in storage.** Keep `mentions` in the company documents (~1,550
+   company merges a day, ready for a later "mentioned in" view) or only in the
+   slot packs (~700 a day, re-derivable later from the packs)?
 3. **Disclosing partial results.** The list is an array today. Should the tab
    say when the GDELT half failed or the scheduler has gaps (which needs the
    symbol form of `/api/news` to become an object, `{ items, gdelt: { durable,
