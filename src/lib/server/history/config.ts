@@ -9,10 +9,11 @@
  *
  * ## The ingest token, and why a shared secret rather than OIDC
  *
- * `/api/ingest/social` writes. Every other route in this app reads, which is
- * why `warm.sh` can point Cloud Scheduler straight at public paths and think no
- * further about it. A write endpoint on a site that is deliberately open to
- * anyone — it serves a public terminal — has to check the caller itself,
+ * `/api/ingest/social` and `/api/ingest/news` write, on the same token. Every
+ * other route in this app reads, which is why `warm.sh` can point Cloud
+ * Scheduler straight at public paths and think no further about it. A write
+ * endpoint on a site that is deliberately open to anyone — it serves a public
+ * terminal — has to check the caller itself,
  * because nothing in front of it is checking for it.
  *
  * Cloud Scheduler can send an OIDC token, and validating one properly means

@@ -1308,7 +1308,9 @@ async function suiteShort(browser) {
  * answered locally: the assertion is the popup's URL, and nothing about the run
  * reaches a third party. The news read is passed through with one row's link,
  * one row's source and one row's time removed, so the absent cases are drawn
- * from the same wire as the rest rather than from a fixture.
+ * from the same wire as the rest rather than from a fixture — and with one
+ * row marked as stored GDELT coverage, which is what makes the tab draw
+ * GDELT's citation: once, under the list, linking to the project.
  */
 async function suiteNews(browser) {
 	section('News · rows are links');
@@ -1323,10 +1325,11 @@ async function suiteNews(browser) {
 			async (r) => {
 				const res = await r.fetch();
 				const body = await res.json();
-				if (Array.isArray(body) && body.length >= 3) {
+				if (Array.isArray(body) && body.length >= 4) {
 					body[1].url = '';
 					body[2].source = '';
 					body[2].at = null;
+					body[3].origin = 'gdelt';
 				}
 				await r.fulfill({ response: res, json: body });
 			}
@@ -1406,6 +1409,15 @@ async function suiteNews(browser) {
 			`${label}: no source or age invents none`,
 			sparse && !/·/.test(sparse.meta) && /Read article ↗/.test(sparse.meta) && !/now|NaN|undefined/.test(sparse.meta),
 			sparse
+		);
+
+		const cites = await panel.locator('.cite').evaluateAll((els) =>
+			els.map((el) => ({ text: el.textContent ?? '', href: el.querySelector('a')?.getAttribute('href') ?? '' }))
+		);
+		check(
+			`${label}: GDELT is cited once, with its link, under the list`,
+			cites.length === 1 && /GDELT/.test(cites[0].text) && cites[0].href === 'https://www.gdeltproject.org/',
+			cites
 		);
 
 		const first = panel.locator('a.item').first();
