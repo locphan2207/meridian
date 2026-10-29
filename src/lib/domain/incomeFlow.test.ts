@@ -1,7 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ApiIncomeLines, ApiIncomeStatement } from '$lib/data/api';
-import { buildGraph, changeText, layout, shareText, TOLERANCE, valueText, wrap, type FlowGraph } from './incomeFlow';
+import {
+	buildGraph,
+	changeText,
+	layout,
+	shareText,
+	TOLERANCE,
+	valueText,
+	wrap,
+	type FlowGraph,
+	type LabelLine,
+	type PlacedNode
+} from './incomeFlow';
 import { segmentsOf } from './incomeSegments';
 import { incomeStatementOf, type CompanyFacts } from './incomeStatement';
 
@@ -457,6 +468,36 @@ describe('buildGraph — the segment column', () => {
 		// The segment columns keep to their labels; the statement's columns keep their room.
 		const x = (id: string) => placed.nodes.find((n) => n.id === id)!.x;
 		expect(x('revenue') - x('seg:meta:FamilyOfAppsMember')).toBeLessThan(x('gross') - x('revenue'));
+	});
+
+	it('GOOG: a cost label crowded by its neighbour moves along its bar, and the flow stays across', () => {
+		// The record as /api/income/GOOG answered it for the 10-Q of 2026-10-29.
+		const r = JSON.parse(readFileSync(new URL('./fixtures/income/GOOG.json', import.meta.url), 'utf8'));
+		const g = buildGraph(r.statement, r.segments).graph!;
+		const glyph: Record<LabelLine['kind'], number> = { name: 6.3, value: 6, detail: 5.6, callout: 5.6 };
+		const boxOf = (n: PlacedNode) => {
+			const w = Math.max(...n.labelBox.lines.map((l) => l.text.length * glyph[l.kind]));
+			const { x, anchor } = n.labelBox;
+			const x0 = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2;
+			return { id: n.id, x: x0, y: n.labelBox.y - 10, w, h: n.labelBox.lines.length * 13 };
+		};
+		type Rect = { x: number; y: number; w: number; h: number };
+		const meet = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+		for (const width of [900, 1100]) {
+			const placed = layout(g, { orientation: 'across', width });
+			expect(placed.crowded, `${width}`).toBe(false);
+			const boxes = placed.nodes.map(boxOf);
+			for (const a of boxes) {
+				expect(boxes.filter((b) => b !== a && meet(a, b)).map((b) => b.id), `${a.id} at ${width}`).toEqual([]);
+				expect(placed.nodes.filter((n) => n.id !== a.id && meet(a, n)).map((n) => n.id), `${a.id} at ${width}`).toEqual([]);
+			}
+			// Cost of revenue's label stays on its own bar.
+			const cogs = placed.nodes.find((n) => n.id === 'cogs')!;
+			const box = boxOf(cogs);
+			expect(box.y).toBeGreaterThanOrEqual(cogs.y);
+			expect(box.y + box.h).toBeLessThanOrEqual(cogs.y + cogs.h);
+		}
+		expect(layout(g, { orientation: 'across', width: 358 }).crowded).toBe(true);
 	});
 
 	it('down, the column folds into the list and revenue is the top row', () => {
