@@ -838,6 +838,23 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-29 — A crowded Flow label moves before the flow turns down.**
+  The owner, on GOOG: the Flow chart read top to bottom on a wide screen.
+  Alphabet's two segment columns narrow the statement's gaps, and one pair of
+  labels — Cost of revenue beside its bar, Operating expenses under its own —
+  met in the 166px between the gross and operating columns, which marked the
+  whole layout crowded and sent it down. Two moves are now tried before that
+  verdict, in order, each re-measured against every label and bar. A terminal
+  label (one beside the end of its bar) may sit anywhere along its own bar:
+  the top first, as before, then a line lower at a time down to the bar's
+  foot, taking the first place that meets nothing. If anything still meets, a
+  label whose one-line name is its widest line takes the name on two lines
+  ("Operating / expenses*"), provided that stays inside the box, and the
+  terminals slide again. GOOG is across at 900 and 1100; a phone still goes
+  down, and a real overlap still sends the flow down. Live, at 700 · 900 ·
+  1100 before → after: GOOG down·down·down → down·across·across; AAPL
+  down·across·across → across at all three; MSFT down·down·across → across at
+  all three; AMZN and META unchanged (down·across·across, down·down·across).
 - **2026-10-29 — The News tab draws GDELT coverage beside Nasdaq's wire.**
   The owner chose a scheduled collection over live lookups (GDELT's search
   allows a request every five seconds per address) and approved
