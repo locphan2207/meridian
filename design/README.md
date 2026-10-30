@@ -854,7 +854,11 @@ decision was made is not recoverable from the code.
   provenance line: plain text, no images, no tracking. A new Scaling section
   answers the worry about polling. Nasdaq load is capped by distinct symbols
   and then trades freshness, with a licensed feed as the upgrade path. Email
-  is the one cost that grows with accounts.
+  is the one cost that grows with accounts. A staged Google Cloud
+  architecture (Memorystore, Cloud Run behind one NAT address, Pub/Sub,
+  Eventarc, Cloud Tasks) is priced at about $140 a month before email at 10k
+  accounts. v1 carries three seams, so moving there swaps implementations
+  rather than rules.
 - **2026-10-29 — Alerts and the bell, designed (proposed, not built).**
   `alerts.md`. The Alert button opens a popover on the open name (a bottom
   sheet below 768) with the price it will be sided against stated first; the
