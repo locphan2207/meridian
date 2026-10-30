@@ -843,6 +843,18 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-30 — Alerts by email too, and how they scale (proposed).**
+  The owner chose "email + push": on an iPhone Web Push needs Add to Home
+  Screen, so email is the one channel that reaches every phone. In
+  `alerts.md` the bell stays the record and both channels point to it. The
+  bell's footer and the account sheet gain an email line whose every state is
+  a sentence ("Confirm your address", "Stopped: the address bounced"), and
+  nothing is drawn as a toggle that cannot work. The popover gains "Email
+  me · Notify this device". The mail is the inbox row with the same
+  provenance line: plain text, no images, no tracking. A new Scaling section
+  answers the worry about polling. Nasdaq load is capped by distinct symbols
+  and then trades freshness, with a licensed feed as the upgrade path. Email
+  is the one cost that grows with accounts.
 - **2026-10-29 — Alerts and the bell, designed (proposed, not built).**
   `alerts.md`. The Alert button opens a popover on the open name (a bottom
   sheet below 768) with the price it will be sided against stated first; the
