@@ -1,14 +1,17 @@
 # Alerts and the bell: design
 
-Status: **proposed, not approved, not built** (29 October 2026). Nothing under
-`src/` changes with this document. The owner's open decisions are section 11,
-each with a recommendation. Mockups of every surface, in all three states, are
+Status: **proposed, not approved, not built** (29 October 2026; revised 30
+October for the owner's first decision, email in v1, and a Scaling section).
+Nothing under `src/` changes with this document. The owner's open decisions
+are section 12, each with a recommendation. Mockups of every surface, in all three states, are
 the private Artifact page
 [Meridian Alerts Mockups](https://claude.ai/artifact/2v3sm5EDswjGDrzJjEixhp) (private; the owner opens it, and shares it from its Share menu).
 
-Every figure below is marked as one of three kinds. **Measured** means a live
-request made while writing this (two of them, both on 29 October 2026 at 21:26
-UTC, after the close). **Counted** means read off the code at `main` as it
+Every figure below is marked as one of three kinds. **Measured** means a
+live request made while writing this (two of them, both on 29 October 2026 at
+21:26 UTC, after the close), or, for the index's memory, a Node 22 heap
+measurement. Vendor prices are quoted from the vendors' own pages, linked
+where used, as read on 30 October 2026. **Counted** means read off the code at `main` as it
 stands (`1bab642`). **Modelled** means arithmetic on assumptions that are
 stated beside it, because there are no users of a feature that does not exist.
 
@@ -24,16 +27,18 @@ earnings coming up or landing, or — on Pro — its **Signal Read changing
 side**, which is the alert only Meridian can send. Our server checks every
 alert once a minute while the market is open, whether or not your browser is,
 using one Nasdaq request for every twenty names anyone has an alert on. When
-one fires it lands in the bell, and on a phone or desktop that allowed it, as a
-notification. Every alert says **what price it fired on, at what time, from
+one fires it lands in the bell, goes to your email, and appears as a
+notification on any phone or desktop that allowed one. Every alert says **what price it fired on, at what time, from
 which feed, and that the price is delayed**, and when we could not check — Nasdaq
 refused us, the feed was down — the alert says so rather than going quiet.
 
 Alerts need an account, because something has to remember them while your
 browser is closed. Five are free; Pro holds a hundred and adds Signal Read
-alerts. Email is not in the first version: it would be the first third-party
-credential this repository needs beyond Google Cloud and Stripe, and Web Push
-does the same job without one.
+alerts. Email is in the first version because it is the one channel that
+reaches every phone. On an iPhone, Web Push works only after you add
+Meridian to your Home Screen. Email makes Resend the first third-party
+credential beyond Google Cloud and Stripe, and the one cost here that grows
+with every account.
 
 ---
 
@@ -327,7 +332,7 @@ in the place a reader would assume otherwise.
   once a session.
 
 **Expiry.** A price level expires **90 days** after it was set (the owner may
-choose otherwise — section 11): a level from last quarter answers a question
+choose otherwise — section 12): a level from last quarter answers a question
 the reader may no longer be asking, and a hundred stale levels is the Pro
 list's failure mode. Expiry is a state (`expired`), shown, never a silent
 delete; the list keeps expired and fired alerts for 30 days and then drops
@@ -356,7 +361,9 @@ release is a failure the user discovers at the worst possible moment.
 users/{uid}/alerts/{alertId}      one alert, its state and its last fire
 users/{uid}/inbox/recent          the last 100 notifications, one document
 users/{uid}/devices/{deviceId}    one Web Push subscription
+users/{uid}/outbox/{notifId}      one fire's deliveries still pending, deleted once settled
 alertLedger/ticks                 the evaluator's gaps of the last 14 days
+alertLedger/lease                 (two processes only) who evaluates — section 11
 ```
 
 `users/{uid}/alerts/{alertId}`
@@ -428,8 +435,10 @@ The index is safe because **every write to an alert passes through this one
 process**: the routes under `/api/me/alerts`, the evaluator, and the billing
 webhook that changes a plan. It writes Firestore first and the index second,
 so a crash between the two leaves the store right and the next start rebuilds
-the index from it. It costs memory — ~300 bytes an alert, 1.5 MB at 5,000 —
-and it is the same one-process assumption `cache.ts` already rests on
+the index from it. It costs memory: **540 bytes an alert, measured** (a
+Node 22 heap holding the alert objects in two maps, by id and by symbol), so
+2.6 MiB at 5,000 and 257 MiB at 500,000. It
+rests on the same one-process assumption `cache.ts` already rests on
 (`deploy/README.md`, "When to go back"): the day there are two processes, the
 index moves to the shared cache with everything else. It needs one
 collection-group single-field index on `state`, declared by the deploy script.
@@ -448,19 +457,23 @@ daily active readers with the bell open.
 | | reads/day | writes/day |
 | --- | --- | --- |
 | index rebuild at process start (≈1 a day, averaged) | 5,000 | — |
-| a fire: alert document + inbox document (a transaction) | 1,000 | 2,000 |
+| a fire: alert + inbox + outbox entry (one transaction) | 1,000 | 3,000 |
+| a fire's deliveries settle: outbox updated, then deleted | — | 1,000 (+ 1,000 deletes) |
 | push devices, read with the index | ~1,500 | — |
 | inbox, first read per active user | 300 | — |
 | create / edit / delete | 200 | 200 |
 | marking read | — | 300 |
+| channel settings, bounces, unsubscribes | — | < 50 |
 | tick ledger (written on gap start and end only) | — | < 20 |
-| **total** | **~8,000** | **~2,500** |
+| **total** | **~8,000** | **~4,500**, and ~1,000 deletes |
 
 Against the free **50,000 reads and 20,000 writes a day**, beside chatter
 history's ~2,000 writes and news's ~1,700 (counted from their designs). The
-total stays under the free tier up to roughly **five times** the modelled
-usage; the first thing to bind is writes, and only on days when many alerts
-fire, which is a cost that scales with the feature being useful.
+total stays under the free tier up to roughly **four times** the modelled
+usage. The first thing to bind is writes, and only on days when many alerts
+fire, which is a cost that grows only as the feature gets used. Per account
+that is about 8 reads, 4.5 writes and 1 delete a day, the rates section 11
+prices at 10k and 100k accounts.
 
 Expired and fired alerts are dropped after 30 days by a Firestore TTL on
 `expireAt` (a field set when the alert leaves `armed`), as the news documents
@@ -477,63 +490,241 @@ thing an alert exists to replace, and it would teach a reader that Meridian's
 alerts are unreliable on the first day they closed the tab. (A watchlist can
 live in `localStorage` because it is only read while you look at it.)
 
-Deleting an account deletes its alerts, inbox and devices with the rest of the
-subtree (`deleteAll`), and unsubscribes nothing remotely — a deleted device
-record is enough, since the push service is only ever addressed by us.
+Deleting an account deletes its alerts, inbox, outbox and devices with the
+rest of the subtree (`deleteAll`). It unsubscribes nothing remotely: a deleted
+device record is enough, since the push service is only ever addressed by us,
+and an address with no account behind it is never mailed. Resend keeps its
+own delivery logs under its retention policy. Nothing else about the account
+leaves our store.
+
+The account's email settings sit on the user document, beside the
+subscription and for the same reason: one per account, never growing, and
+read with `/api/me`: `email: { on, status: 'ok' | 'unverified' | 'bounced' |
+'complained', reason?, sentToday, sentDay }`.
 
 ## 7. Delivery
 
-| Channel | Third party | Reaches a closed browser | v1 |
-| --- | --- | --- | --- |
-| **In-app — the bell** | none | no (read on return) | **yes** |
-| **Web Push** (VAPID) | none to sign up for; delivered by the browser vendor's push service | yes | **yes** |
-| Email | a provider account and a credential | yes | no — decision 3 |
+Three channels, and **email and push are both pointers to the bell** (owner's
+decision of 30 October 2026, "email + push"). The bell is the record: every
+fire lands there first, in the same transaction that marks the alert fired,
+whether or not anything else delivers it. Email and push are sent afterwards
+from a queue (section 11), and a delivery that fails is noted on the inbox
+row and does not undo the fire.
 
-**The bell** is the record: every fire lands there whether or not anything
-else delivered it, and a push is a pointer to it.
+| Channel | Third party | Reaches a closed browser | Reaches every phone | v1 |
+| --- | --- | --- | --- | --- |
+| **In-app — the bell** | none | no (read on return) | yes, when opened | **yes** |
+| **Web Push** (VAPID) | none to sign up for; delivered by the browser vendor's push service | yes | **no**: iOS needs Add to Home Screen | **yes** |
+| **Email** (Resend) | a provider account and an API key | yes | **yes** | **yes** |
 
-**Web Push needs no account with anyone.** VAPID is a key pair we generate
-once; the public half is served to the page, the private half is a VM
-environment variable minted by the deploy script, the way `collect.sh` mints
-`INGEST_TOKEN`. The browser's vendor (Google, Mozilla, Apple) runs the push
-service and charges nothing. It needs two things Meridian does not have:
+The owner's reason for email is the iPhone. Web Push works there only after a
+reader adds Meridian to the Home Screen, which most readers will not do, so
+on iPhone email is the only channel that reaches someone with Meridian closed.
 
-- **A service worker.** Push-only: a `push` and a `notificationclick` handler
-  and **no `fetch` handler**, so it can never serve a cached quote or page —
-  an SPA whose worker answered fetches would be one stale-price bug away from
-  violating rule 2. 
+### Web Push
+
+**No account with anyone.** VAPID is a key pair we generate once. The public
+half is served to the page. The private half is a VM environment variable that
+the deploy script mints, the way `collect.sh` mints `INGEST_TOKEN`. The
+browser's vendor (Google, Mozilla, Apple) runs the push service and charges
+nothing. Push needs two things Meridian does not have yet:
+
+- **A service worker that only handles push.** It has a `push` and a
+  `notificationclick` handler and **no `fetch` handler**, so it can never serve
+  a cached quote or page. An SPA whose worker answered fetches would be one
+  stale-price bug away from breaking rule 2.
 - **A web app manifest**, which iOS requires (below).
 
-**Payload-less pushes.** The push carries no data; the worker, woken by it,
-fetches `GET /api/me/inbox?since=` with the session cookie and shows the newest
-item. That avoids implementing RFC 8291 payload encryption (or taking a
-dependency for it) — the VAPID JWT is one ES256 signature with
-`node:crypto`. If the fetch fails the worker still has to show a notification
-(browsers require one per push), and it shows "An alert fired — open Meridian
-to see it", which is true. Turned down: encrypted payloads. They are
-end-to-end encrypted, so the privacy gain is small; the cost is the code.
+**Pushes carry no payload in v1.** The push wakes the worker, and the worker
+fetches `GET /api/me/inbox?since=` with the session cookie and shows the
+newest item. That avoids implementing RFC 8291 payload encryption: the VAPID
+JWT is one ES256 signature with `node:crypto`. Browsers require a notification
+for every push, so if the fetch fails the worker shows "An alert fired. Open
+Meridian to see it." That is still true. The cost of this choice is that every
+push brings a request back to our server. Section 11 says when that stops
+being acceptable and the push starts carrying its own payload.
 
 **iOS and iPadOS.** Web Push works from iOS 16.4, **only for a site added to
 the Home Screen** as a web app, with a manifest, and only after a user gesture
-asks for permission. In Safari tabs it does not exist. So on an iPhone the
-bell works everywhere and a push needs "Add to Home Screen" first; the
-"Notify this device" control says exactly that on iOS rather than drawing a
-button that cannot work (the Google sign-in rule: a control that does nothing
-is a lie). Vendors report iOS push occasionally stopping until the app is
-reopened; the bell is why that is survivable.
+asks for permission. Safari tabs cannot receive it. On an iPhone the "Notify
+this device" control therefore says "Add Meridian to your Home Screen first"
+instead of drawing a button that cannot work (the Google sign-in rule: a
+control that does nothing is a lie). Vendors report that iOS push sometimes
+stops until the app is reopened. The bell and email make that survivable.
 
-**Email, deferred.** It would be **the first third-party credential** this
-repository needs beyond Google Cloud and Stripe, and the first that sends
-mail from our domain (SPF/DKIM records, an unsubscribe link in every mail,
-bounce handling). Identity Platform sends our reset mail but cannot send
-arbitrary mail. Candidates, from their published price lists as reported in
-October 2026, not re-verified: **Resend** — free 3,000 a month, 100 a day,
-then $20 for 50,000; **Postmark** — free 100 a month, then about $15 for
-10,000, the deliverability reputation; **Amazon SES** — about $0.10 per 1,000,
-but an AWS account, which is a second cloud. At the modelled 1,000 fires a day
-the free tiers are exceeded on day one (Resend's 100/day), so email is a
-monthly cost the moment it is useful, which is a reason to make it Pro-only if
-it is built.
+### Email
+
+**Provider: Resend.** It has a REST API and needs no SDK, the same stance as
+Stripe in `lib/server/billing/`. It has a batch endpoint, signed webhooks for
+bounces and complaints, and the cheapest paid tier at our volumes. The figures
+below are from its own pages, read on 30 October 2026:
+
+- **Pricing** ([resend.com/pricing](https://resend.com/pricing)):
+  - Free: $0, 3,000 a month, **100 a day**.
+  - Pro: $20 for 50,000 a month, or $35 for 100,000, then $0.90 per 1,000.
+    No daily limit.
+  - Scale: $90 for 100,000, $160 for 200,000 ($0.80 per 1,000 over),
+    $350 for 500,000 ($0.70), $650 for 1M ($0.65), $1,150 for 2.5M ($0.46).
+- **Rate limit** ([API introduction](https://resend.com/docs/api-reference/introduction)):
+  "10 requests per second per team" by default, across every key, answered
+  with a `429`, and raisable for trusted senders on request.
+- **Batch** ([send batch emails](https://resend.com/docs/api-reference/emails/send-batch-emails)):
+  up to **100 emails in one request**, no attachments, and an
+  `Idempotency-Key` header that holds for 24 hours. At 10 requests a second
+  that is **1,000 emails a second**, which section 11 needs.
+- **Webhooks** ([event types](https://resend.com/docs/dashboard/webhooks/event-types),
+  [verifying](https://resend.com/docs/dashboard/webhooks/verify-webhooks-requests)):
+  `email.bounced`, `email.complained`, `email.delivery_delayed`,
+  `email.suppressed`, `email.failed` and others. They are signed with Svix
+  headers (`svix-id`, `svix-timestamp`, `svix-signature`) over the raw body.
+
+The free tier's 100 a day is used up on the first busy morning, so a
+deployment that sends alert email pays Resend from the start: **$20 a month**
+up to about 2,000 accounts (section 11's model).
+
+Turned down: **Postmark** (100 a month free, about $15 for 10,000, the
+strongest deliverability reputation, dearer than Resend from 50,000 a month up),
+and **Amazon SES** (cheapest per message, but it means an AWS account, which
+is a second cloud with its own credentials and console). Either can replace
+Resend behind the same port (below) if Resend's deliverability disappoints.
+
+**A `Mailer` port with two drivers**, the accounts layer's pattern:
+
+- `resend` sends for real.
+- `memory` records what would have been sent, so `npm test` and `npm run dev`
+  need no key. In dev it also logs each mail's subject and recipient once.
+
+**With no key configured there is no email channel, and the UI says so.**
+That matches billing with no Stripe keys, not the accounts store's refusal. A
+deployment without email loses no one's data; the alert still fires into the
+bell and to push. So `RESEND_API_KEY` unset in production means:
+
+- `/api/me` reports `channels: ['bell', 'push']`.
+- The email settings read "Email alerts aren't set up on this server".
+- Nothing refuses to start.
+
+Which driver runs is decided once, from the key alone. With a key it is
+`resend`. Without one it is `memory` on a developer's machine and **no
+mailer at all** under `NODE_ENV=production`. A production process therefore
+never pretends to send mail into memory.
+
+**Credentials.** One new third-party credential, `RESEND_API_KEY`, and the
+first that sends mail as us. It brings two more values, neither of them a
+second account:
+
+- `RESEND_WEBHOOK_SECRET`, the signing secret Resend shows for our webhook
+  endpoint.
+- `EMAIL_LINK_KEY`, a key we mint ourselves (as `collect.sh` mints
+  `INGEST_TOKEN`) to sign unsubscribe links.
+
+All three are VM metadata keys, set by a new `deploy/email.sh` and left alone
+by `release.sh`, as the ingest token is.
+
+**The domain: `meridianstock.app`, from `alerts@meridianstock.app`.** Resend's
+domain page generates the DNS records, and they go on the zone once:
+
+- DKIM, a TXT record under `resend._domainkey`.
+- SPF, an MX and TXT pair on the sending subdomain Resend uses for bounces.
+- DMARC, `_dmarc` with `p=none` and a reporting address for the first month,
+  then `p=quarantine` once the reports show only Resend sending as us.
+
+Gmail and Yahoo refuse unauthenticated mail from bulk senders, so these
+records are what lets the mail arrive at all. `deploy/email.sh --check` reads
+them back with `dig`, the way `provision.sh` checks the A record.
+
+**Only a verified address is mailed.** An account's address is whatever was
+typed at sign-up. Meridian has never verified one: `emailVerified` is stored,
+and nothing sets it. An alert mail to an unverified address is mail to
+whoever owns that address, and their spam complaint lands on our domain's
+reputation. So the first time someone turns email on, Identity Platform sends
+its own verification mail (`sendOobCode` with `VERIFY_EMAIL`, the same
+service that already sends the reset mail, so Resend is not needed for it).
+Email alerts start once the address is verified, and the setting says
+"Waiting for you to confirm …@… — resend the link" until then.
+
+**What an email says.** It is the inbox row, nothing more:
+
+```
+From:    Meridian Alerts <alerts@meridianstock.app>
+Subject: AAPL traded at or above $190.00
+
+AAPL traded at or above $190.00
+$190.12 at 14:39 ET, 29 Oct · Nasdaq last sale, delayed
+
+Open AAPL in Meridian: https://meridianstock.app/terminal/AAPL
+
+You set this alert on 29 Oct. It fires once; re-arm it from the bell.
+Stop emails for this alert · Stop all alert emails · Manage alerts
+```
+
+- The **subject is the title**. The body opens with the same title and the
+  same provenance line as the push and the inbox. A late fire carries its
+  late line ("first price we saw past your level after Nasdaq refused us
+  14:20–14:38 ET").
+- It is plain text with a minimal HTML twin: no images, no **open or click
+  tracking** (both off in Resend). An alert about what someone watches is
+  private, and a tracking pixel would report when they read it.
+- It carries no figure beyond what fired. It does not add a chart, the day's
+  other prices, or an advertisement for Pro. A paywall line in a mail someone
+  asked for would make it look like marketing, which is what spam filters
+  look for.
+
+**One-click unsubscribe (RFC 8058).** Every mail carries:
+
+```
+List-Unsubscribe: <https://meridianstock.app/api/email/unsubscribe?t=…>, <mailto:unsubscribe@meridianstock.app?subject=…>
+List-Unsubscribe-Post: List-Unsubscribe=One-Click
+```
+
+- `t` is an HMAC (`EMAIL_LINK_KEY`) over the uid, the scope (`all` or one
+  alert id) and the issue date. A mail client's one-click `POST` therefore
+  needs no session, and a token cannot be forged for someone else's account.
+- The header's scope is **all alert email for the account**: one click,
+  nothing to confirm, as RFC 8058 requires.
+- The footer's "Stop emails for this alert" uses the same route with an
+  alert-scoped token, through a `GET` page with one button. Link scanners
+  follow `GET`s, so a `GET` must never act.
+- `/api/email/unsubscribe` answers `200` for a valid token whether or not it
+  changed anything. The `mailto:` is the fallback mail clients still use, and
+  it reaches no inbox, so it is a Resend inbound route or simply dropped.
+  The `POST` is what Gmail and Yahoo use.
+
+**Bounces and complaints.** `POST /api/email/webhook` verifies the Svix
+signature with the raw body (the billing webhook's stance: the signature is
+the whole of its authentication) and acts:
+
+| Event | Effect on the account |
+| --- | --- |
+| `email.bounced` (permanent) | email turned off, `emailStatus: 'bounced'` with the receiving server's words; the settings show them and offer to verify a new address |
+| `email.complained` | email turned off, `emailStatus: 'complained'`; turned back on only by its owner, explicitly |
+| `email.suppressed` | as bounced: Resend will not send to that address |
+| `email.delivery_delayed` | nothing; Resend retries |
+| `email.failed` | the inbox row notes "Email not sent" with the words |
+
+The webhook only ever turns email *off*. It is idempotent by construction,
+because turning off an off channel changes nothing, and its events need no
+ordering guard.
+
+**Channel settings**, per account and per alert:
+
+- **Account.** In the bell's footer (the account sheet on a phone):
+  - Email: on or off, with its address and status.
+  - Push: on or off for *this device*. Each device is a separate
+    subscription (`users/{uid}/devices`).
+- **New alert.** It takes the account's channels. The popover shows them as
+  two checkboxes under Create ("Email me · Notify this device"), so a reader
+  can turn one off for a noisy alert.
+- **Per alert.** `channels: { email?: false, push?: false }`, absent meaning
+  "the account's setting". An alert therefore never claims a channel the
+  account has turned off.
+- **Default.** Email is on for an account's first alert once the address is
+  verified, because the owner chose email as the channel that reaches
+  everyone. Push is off until the reader grants permission, which a browser
+  will not let us assume.
+
+**The free account's daily cap** (open decision 3): five alert emails a day.
+The fifth mail's footer says "Further alerts today go to your inbox and this
+device only." The cap resets at 00:00 ET. Push and the bell are not capped.
 
 ## 8. Pricing
 
@@ -543,6 +734,7 @@ it is built.
 | Price, session move, earnings | yes | yes |
 | Signal Read changes side | — | yes |
 | Bell and Web Push | yes | yes |
+| Email | yes, **up to 5 a day** (decision 3) | yes, uncapped |
 
 **Why five.** Enough for a reader to set an alert on each name they are
 actually deciding about, and to learn what an alert here says; small enough
@@ -595,6 +787,12 @@ Mockups for every surface below, at desk width and 390px, in all three states:
   - *Signal Read*: no field; the line states the rule: "When AAPL's signals
     change side, read at each close. Now: tilt bearish."
 - **The disclosure** in caption type (section 5's sampling sentence).
+- **Where it goes**: two checkboxes above Create, "Email me" and "Notify
+  this device", set from the account's channels (section 7). If email is not
+  available the first one is replaced by a line, never a dead checkbox.
+  The line is "Verify …@… to get email" for an unverified address,
+  "Email stopped: the address bounced" for a bounced one, and nothing at all
+  on a server with no email configured.
 - **Create alert**, and under it this name's existing alerts as removable
   rows, so the popover is also where one is undone.
 
@@ -627,8 +825,18 @@ the inbox first and the manage list second, two tabs: **Inbox** · **Alerts
   session: "Alerts were not checked 14:20–14:38 ET — Nasdaq refused our
   requests (403)." In label ink with the down-coloured dot the stale banner
   uses, because it *is* the stale state, scoped to this panel.
-- **Footer**: "Notify this device" (Web Push permission), or its iOS
-  sentence, or "Notifications on for this browser".
+- **Footer: the channels**, two lines.
+  - **Email.** "Email alerts to l…@gmail.com · On", or one of its other
+    states: "Confirm your address — resend the link", "Stopped: the address
+    bounced (550 mailbox unavailable) — use another", "Stopped after a spam
+    report — turn back on", "4 of 5 today" on a free account near its cap.
+    On a server with no key: "Email alerts aren't set up on this server."
+  - **Push.** "Notify this device", or its iOS sentence, or "Notifications on
+    for this browser".
+  Each state is a sentence, and none of them is a toggle that does nothing.
+- **An inbox row whose email failed** keeps its row and adds a third line in
+  label ink, "Email not sent: Resend answered 422 …", in the provider's
+  words. The fire stands; only the pointer to it failed.
 
 **Alerts tab (manage list)**: one row per alert — the condition as a sentence
 ("AAPL at or above $190.00"), its state on the second line ("Armed · checked
@@ -648,8 +856,9 @@ a stale count.
 The bell is **not drawn below 768** today, and the top bar has 8px spare at
 360 (counted, `design/README.md`). So on a phone the inbox moves to the
 **avatar**: a signed-in reader's avatar carries the unread count as a small
-accent dot, and a tap opens an **account sheet** — Inbox and Alerts tabs as
-above, then "Sign out" at its foot. Today the avatar signs out on one tap
+accent dot, and a tap opens an **account sheet**: Inbox and Alerts tabs as
+above, the two channel lines, then "Sign out" at its foot. On an iPhone the
+email line comes first, because there it is the channel that works. Today the avatar signs out on one tap
 with no confirmation, so the sheet fixes that too. The sheet is full height,
 rows are 44px targets, and each row's detail line wraps rather than truncating
 (answer 2, "a second line"). Nothing scrolls sideways; `check:ui`'s phone
@@ -704,6 +913,24 @@ export interface ApiAlert {
 	lastFired?: ApiAlertFire;
 	/** The sentence to render for `paused` / `stalled`, in the reason's words. */
 	reason?: string;
+	/** Per-alert opt-outs. Absent: the account's channels. */
+	channels?: { email?: false; push?: false };
+}
+
+/** The account's channels, on `/api/me`. `email` is absent with no mailer configured. */
+export interface ApiChannels {
+	email?: {
+		on: boolean;
+		address: string;
+		status: 'ok' | 'unverified' | 'bounced' | 'complained';
+		/** The receiving server's or provider's words, for `bounced`. */
+		reason?: string;
+		/** Free accounts only: today's count against the cap. */
+		sentToday?: number;
+		dailyCap?: number;
+	};
+	/** VAPID public key; absent with no keys configured. */
+	pushKey?: string;
 }
 
 /** `POST /api/me/alerts`. The server decides `direction` for a price level. */
@@ -722,6 +949,8 @@ export interface ApiNotification {
 	detail: string;
 	at: number;
 	read: boolean;
+	/** Only a channel that failed is named, in the provider's words. */
+	undelivered?: { channel: 'email' | 'push'; error: string }[];
 }
 
 /** A span the evaluator could not read, in the upstream's words. */
@@ -740,7 +969,7 @@ export interface ApiInbox {
 }
 ```
 
-`ApiEntitlements` gains `alertLimit: number`; `PRO_FEATURES` gains
+`ApiMe` gains `channels: ApiChannels`. `ApiEntitlements` gains `alertLimit: number`; `PRO_FEATURES` gains
 `'signal-alerts'`. Absent means absent throughout: no `lastFired` is "has not
 fired", never a zero-dated fire.
 
@@ -756,6 +985,10 @@ fired", never a zero-dated fire.
 | `POST /api/me/inbox/read` | `{ upTo }` or `{ id }` | |
 | `PUT` / `DELETE /api/me/devices/[id]` | the push subscription | `checkRevoked` as every `/api/me` write |
 | `GET /api/push/key` | the VAPID public key | public, cacheable a day |
+| `PATCH /api/me/channels` | `{ email: { on } }` | turning email on for an unverified address sends Identity Platform's verification mail |
+| `POST /api/me/email/verify` | resend the verification mail | throttled as `reset` is |
+| `GET` / `POST /api/email/unsubscribe?t=` | `GET`: a page with one button; `POST`: unsubscribe (RFC 8058 one-click for `scope=all`) | no session, HMAC token; `200` whether or not anything changed |
+| `POST /api/email/webhook` | Resend's events | Svix signature over the raw body is the whole authentication; only ever turns email off |
 | `POST /api/ingest/alerts` | one evaluator tick | `INGEST_TOKEN`; answers a report: due passes, symbols priced, fired, missed, gap |
 
 ### The build, PR-sized
@@ -765,47 +998,300 @@ fired", never a zero-dated fire.
 | 1 | **Rules, pure.** Condition evaluation (crossing from an armed side, session move, once-a-session), the side of a new level, expiry, lapse selection (which five stay armed), the sentences, the schedule of passes from a clock | `lib/domain/alerts.ts` + test | M | — |
 | 2 | **Wire.** The shapes above, `alertLimit`, `'signal-alerts'` and its denial | `lib/data/api.ts`, `domain/billing.ts` + test | S | — (parallel with 1) |
 | 3 | **Store and routes.** Ports, memory and Firestore drivers for alerts, inbox, devices; the in-process index; `/api/me/alerts`, `/api/me/inbox`; lapse handling in the webhook path | `lib/server/accounts/{ports,store-memory,store-firestore,index}.ts`, new `alerts.ts` there, `routes/api/me/{alerts,inbox}/` | L | 1, 2 |
-| 4 | **Evaluator.** Batch pricing of the union with `|etf`, the quote's `at` on `BatchQuote`, the rotation past 600, gaps, late fires, stalls; earnings passes; `POST /api/ingest/alerts`; `deploy/collect-alerts.sh` (job, `--on/--off/--now`, the collection-group index, the TTL) | `lib/server/alerts.ts`, `lib/server/sources/nasdaq.ts`, `routes/api/ingest/alerts/`, `deploy/` | L | 3 |
+| 4 | **Evaluator.** Batch pricing of the union with `|etf`, the quote's `at` on `BatchQuote`, the rotation past 600 and the 45 s budget, single-flight, gaps, late fires, stalls; earnings passes; the outbox and the paced send queue with backoff and `failed` (section 11), with the bell as its only channel until 7 and 8 land; `POST /api/ingest/alerts`; `deploy/collect-alerts.sh` (job with no retries, `--on/--off/--now`, the collection-group indexes, the TTL) | `lib/server/alerts.ts`, `lib/server/delivery.ts`, `lib/server/sources/nasdaq.ts`, `routes/api/ingest/alerts/`, `deploy/` | L | 3 |
 | 5 | **The Alert popover and sheet.** | `lib/terminal/AlertPopover.svelte`, `QuoteHeader.svelte`, `lib/state/alerts.svelte.ts` | M | 2; builds against the memory driver in parallel with 4 |
 | 6 | **The bell, the account sheet, the manage list.** | `lib/shell/{StatusCluster,Inbox,AccountSheet}.svelte`, `lib/state/alerts.svelte.ts`, `scripts/` phone suite | M | 2; parallel with 5 |
-| 7 | **Web Push.** VAPID config and minting, the push-only worker, the manifest, devices, the sender after a fire | `src/service-worker.ts`, `static/manifest.webmanifest`, `lib/server/alerts.ts`, `routes/api/{push,me/devices}/`, `deploy/` | M | 4 |
-| 8 | **Signal Read alerts (Pro).** The 16:30 pass over `signalRead()`, two at a time, `partial` refusing a fire | `lib/server/alerts.ts`, `domain/alerts.ts` | S–M | 4 |
-| 9 | **Docs.** CLAUDE.md (a third "what we store" entry and a `## Alerts`), README's known gaps, `deploy/README.md`, `SETUP.md`, this file's status | docs | S | last |
+| 7 | **Email.** The `Mailer` port (`resend` over REST, `memory`), batches of 100 at 8 req/s with `Idempotency-Key`, the mail's text and HTML from `domain/alerts.ts`'s sentences, the free cap, `List-Unsubscribe` and the unsubscribe route, the Svix-verified webhook, Identity Platform's verification mail, `ApiChannels`, the email lines in the popover and the bell's footer; `deploy/email.sh` (keys, `--check` for DKIM/SPF/DMARC) | `lib/server/email/{ports,resend,memory,index}.ts`, `lib/server/accounts/{identity-gcp,index}.ts`, `routes/api/email/`, `routes/api/me/channels/`, `lib/domain/alerts.ts`, `lib/shell/Inbox.svelte`, `lib/terminal/AlertPopover.svelte`, `deploy/` | L | 4 (the outbox); the UI half after 5 and 6 |
+| 8 | **Web Push.** VAPID config and minting, the push-only worker, the manifest, devices, the push sender on the outbox | `src/service-worker.ts`, `static/manifest.webmanifest`, `lib/server/delivery.ts`, `routes/api/{push,me/devices}/`, `deploy/` | M | 4; parallel with 7 |
+| 9 | **Signal Read alerts (Pro).** The 16:30 pass over `signalRead()`, two at a time, `partial` refusing a fire | `lib/server/alerts.ts`, `domain/alerts.ts` | S–M | 4 |
+| 10 | **Docs.** CLAUDE.md (a third "what we store" entry, a `## Alerts`, Resend beside Stripe as a credential), README's known gaps, `deploy/README.md`, `SETUP.md`, this file's status | docs | S | last |
 
-1 and 2 run in parallel; 5 and 6 run in parallel with 3–4 against the memory
-driver; 7 and 8 follow the evaluator. The first useful release is 1–6: alerts
-that fire into the bell.
+1 and 2 run in parallel. 5 and 6 run in parallel with 3 and 4 against the
+memory driver. 7, 8 and 9 follow the evaluator, and 7 and 8 run in parallel.
 
-## 11. Open decisions for the owner
+**The first release is 1–7: alerts that fire into the bell and by email**,
+as the owner asked. Email is in it rather than after it because email is the
+channel that reaches an iPhone with Meridian closed, so a release without it
+has no out-of-app alert for most phone readers. Web Push (8) and Signal Read
+alerts (9) are the second release, and 8 can join the first if it is ready,
+since it shares 7's queue. The DNS records and the Resend account (`deploy/email.sh`)
+need the owner's hands before the first release ships.
 
-Each with the recommendation this design is drawn to.
+## 11. Scaling
+
+The owner's worry is that polling will not scale with users. The answer
+depends on the resource, and it is worth giving head-on. **Nasdaq load scales
+with distinct symbols, not users. It hits its ceiling early (one address
+against Akamai) and then stays flat.** Email cost is the one figure that grows
+linearly with accounts. The in-process index is the main architectural
+ceiling, and it is reached by process count, not user count. Everything else
+is cheap at every size modelled.
+
+### The table
+
+Assumptions (**modelled**):
+
+- **Alerts.** Five per account on average.
+- **Fires.** One per account per session day, about 21 a month, plus about
+  four earnings mails a month. So **25 emails per account per month**. That is
+  generous, because a price level is one-shot.
+- **Distinct alerted symbols.** These grow far more slowly than accounts and
+  level off near what people actually watch. Nasdaq's common-equity universe
+  is 5,322 listings (counted, `design/gdelt-news.md`); with ETFs the realistic
+  ceiling is about 6,000.
+
+| | **1k accounts** | **10k accounts** | **100k accounts** |
+| --- | --- | --- | --- |
+| Alerts | 5,000 | 50,000 | 500,000 |
+| Distinct symbols (modelled) | ~800 | ~2,500 | ~4,500 (saturating at ~6,000) |
+| Batches a full pass needs | 40 | 125 | 225 (300 at saturation) |
+| **Nasdaq: rotation at the 30-batch ceiling** | **every 2 min** | **every 5 min** | **every 8 min (10 at saturation)** |
+| Nasdaq requests / session day | ~11,700, capped | ~11,700, capped | ~11,700, capped |
+| Index memory per process (**measured**, 540 B/alert) | 2.6 MiB | 26 MiB | 257 MiB |
+| Worst burst (10% of alerts fire at 09:31) | 500 fires | 5,000 | 50,000 |
+| Email / month (25 per account) | 25k → **$20** | 250k → **$170** | 2.5M → **$1,150** |
+| Firestore (section 6's per-account rates) | **$0** (free tier) | **~$1 / month** | **~$19 / month** |
+| Push | $0 | $0 | $0 |
+| Cloud Scheduler | $0.10 | $0.10 | $0.10 |
+| **What binds first** | nothing; 2-min rotation | **Nasdaq freshness** | Nasdaq freshness, then the index's memory and the burst |
+
+How the money rows were reached:
+
+- **Email** is from Resend's price list above:
+  - 1k accounts: Pro, $20 for 50,000.
+  - 10k accounts: Pro's $35 for 100,000, plus 150,000 × $0.90 per 1,000.
+  - 100k accounts: Scale, $1,150 for 2.5M.
+- **Firestore** is from [Firestore pricing](https://cloud.google.com/firestore/pricing)
+  for `us-central1`, the project's location (`deploy/config.sh`), read on
+  30 October 2026:
+  - $0.03 per 100,000 reads, $0.09 per 100,000 writes, $0.01 per 100,000
+    deletes.
+  - Storage $0.000205 per GiB-hour, about $0.15 a GiB-month.
+  - Free each day: 50,000 reads, 20,000 writes, 20,000 deletes and 1 GiB
+    stored.
+  - Section 6's rates come to about 8 reads, 4.5 writes and 1 delete per
+    account per day.
+  - At 100k accounts that is 800k reads ($0.225 a day over the free tier),
+    450k writes ($0.39) and 100k deletes ($0.008): about $0.62 a day, so
+    **~$19 a month**, plus about 2.7 GiB stored (~$0.26).
+
+### Nasdaq: bounded by symbols, ceilinged by one address
+
+A tick prices the union of alerted symbols, so a thousand readers on NVDA
+cost what one does. What grows is **U**, and U saturates. The evaluator never
+asks for more than **30 batches a tick**: 600 symbols, about 7.5 s of the
+gate's minute at the measured two seconds a batch and eight in flight. Past
+that it rotates, oldest-checked first. So Nasdaq sees at most **~11,700 alert
+requests a session day at every size in the table**. What degrades instead is
+**freshness**: every 2 minutes at 1k accounts, 5 at 10k, 8 to 10 at
+saturation. Each alert shows its own `checkedAt`, so a five-minute cadence is
+disclosed and never implied to be one minute.
+
+**The real ceiling is not the gate. It is one egress address against
+Akamai.** Production reaches Nasdaq from one VM, and Nasdaq's CDN refuses an
+address that asks too much, for about ten minutes at a time (`http.ts`).
+Raising the 30-batch ceiling would buy freshness by spending the same address
+the terminal's own readers depend on. A block caused by alerts would take
+quotes away from every open tab. Spreading the evaluator across more
+addresses to stay under Akamai's thresholds would be evading a rate limit,
+and this design does not propose it.
+
+**The upgrade path is a licensed feed with a streaming API.** Only the
+evaluator's *input* changes:
+
+- Today the input is a batch of last sales every minute. With a feed it is a
+  stream of trades for the alerted symbols.
+- The rules in `domain/alerts.ts` — crossing from an armed side, the session
+  move, once a session — take a price and a time either way.
+- Evaluating on every trade also removes section 5's sampling gap: a level
+  touched for one print is seen.
+
+Candidates, from their own pages on 30 October 2026:
+
+| Feed | Price | What it is | Fit |
+| --- | --- | --- | --- |
+| **Massive** (formerly Polygon.io; `polygon.io` now redirects) — [business](https://massive.com/business) | **Stocks Business $2,499/mo** ("No Exchange Fees or Approvals", streaming fair-market-value and minute aggregates); real-time trades and quotes are expansions: **Full Market $1,999/mo**, **Nasdaq Basic $1,999/mo**, **IEX $499/mo**, **Full Market Delayed $499/mo**, each plus exchange fees | business licence, streaming | **the best fit**: one vendor, priced for showing data to users |
+| Massive Stocks Advanced — [pricing](https://massive.com/pricing) | $199/mo | real-time and websockets, **individual use only** | not licensed for a product |
+| **Databento** — [pricing](https://databento.com/pricing) | Standard **$199/mo** with live data and "No license fees"; **Plus $1,750/mo** licence fees, annual, which adds "External distribution" | institutional-grade; equities live terms not itemised on the page | a strong second; needs a sales conversation |
+| **Alpaca** — [data](https://alpaca.markets/data) | Free (IEX, 30 websocket symbols) · **Algo Trader Plus $99/mo** (all US exchanges, unlimited symbols) | built for its own traders; display to third parties not addressed | not a basis for a product |
+
+A feed also answers the question `MONETIZATION.md` already raises: Meridian
+shows Nasdaq's last sale without a display licence. A licensed feed fixes
+alerts and the terminal at once, and its cost is a business decision, not
+an alerts decision. Note what does *not* need one: **Signal Read alerts run on
+daily bars**, which `MONETIZATION.md` places in the licence-exempt T+1 tier.
+The product's own alert is the one that scales for free.
+
+**Trigger for the move**: rotation above two minutes on most session days
+(about 1,200 distinct symbols, modelled at 1.5k–2k accounts), or one Nasdaq
+cool-down in a session that the tick ledger ties to the evaluator.
+
+### Ticks never overlap
+
+- **Single-flight.** The route holds the running tick as a promise. A call
+  that arrives while one runs answers `200 { skipped: 'running' }` at once and
+  is counted in the ledger. It is not queued, because a queued tick would
+  price the same minute twice.
+- **A time budget, not a timeout.** A tick stops *starting* batches at 45 s
+  and returns. The symbols it did not reach are oldest-checked, so the next
+  tick takes them first. The rotation already works this way, so a slow
+  Nasdaq minute makes the cadence longer and disclosed, never a tick that
+  runs into the next.
+- **The scheduler** is set to `--attempt-deadline=60s` and `--max-retry-attempts=0`,
+  so a slow tick is never sent twice. The next minute is the retry.
+- **Two processes later.** The single-flight becomes a lease: a Firestore
+  document `alertLedger/lease`, taken in a transaction with a 60 s expiry, or
+  `SET NX PX` once Redis exists. Only the holder evaluates.
+
+### Bursts: delivery is decoupled from evaluation
+
+Fires cluster:
+
+- at **09:31**, after an overnight gap;
+- on **earnings mornings**, when every "reported" alert for a mega-cap fires
+  in one pass;
+- on **CPI and FOMC days**, when the tape moves together.
+
+At 100k accounts a 10% open is 50,000 fires in one minute. The evaluator must
+not wait on a mail server, and a mail server must not decide whether an
+alert was recorded. So:
+
+1. **The fire is recorded first, in one transaction per account**: the alert
+   becomes `fired`, the inbox item lands, and an **outbox** entry
+   (`users/{uid}/outbox/{notificationId}`, one field per channel:
+   `pending | sent | failed`) is written. After this step the fire exists, so
+   a crash after it loses no alert, only time.
+2. **Writes are paced.** Firestore's documented ramp guidance for a database
+   is 500 operations a second, growing 50% every five minutes. Fire
+   transactions go through a queue at 400 a second, oldest fire first. The
+   50,000-fire open is therefore recorded in about **six minutes**, and each
+   record carries the quote's own time, so the inbox is late, never wrong.
+3. **A send queue drains the outbox** at each channel's rate:
+   - **Email**: Resend batches of 100 at 8 requests a second, under the 10
+     limit, so up to **800 a second**. A burst of 5,000 takes 7 s; 50,000
+     takes about a minute.
+   - **Push**: 100 a second (below). The vendors publish no hard per-sender
+     rate, and the cap is ours, for the reason the next list gives.
+4. **Retry and dead letter.**
+   - A `429` or `5xx` retries with exponential backoff (1 s, 4 s, 16 s, 1 min,
+     5 min) under the same `Idempotency-Key` (the notification id), so a
+     retried batch cannot mail twice inside Resend's 24-hour window.
+   - After five attempts, or at once on a `4xx` that is not `429`, the entry
+     is **`failed` with the provider's words**. The inbox row shows "Email not
+     sent — Resend: …". The fire itself stands.
+   - Push answers `404` or `410` delete the device and are not failures.
+   - On restart, one collection-group query for `outbox` entries still
+     `pending` refills the queue. Those are few, because entries are deleted
+     once every channel has settled.
+
+**The service-worker herd.** A payload-less push makes every woken worker
+fetch `/api/me/inbox`. 50,000 pushes would be 50,000 authenticated requests
+on one e2-small inside a few minutes. Pacing push at 100 a second turns the
+herd into 100 requests a second. Each is answered from the in-process inbox:
+a local cookie signature check and a map lookup, no Firestore. Even so, a
+50,000-push morning takes eight minutes to deliver, and that is too late for
+an alert. **Threshold:** when a burst exceeds about 5,000 pushes, pushes carry
+an encrypted payload (RFC 8291, through the MIT `web-push` library). The
+worker then shows the notification without calling us, and push can be paced
+by the vendors' tolerance instead of our VM's. v1 stays payload-less
+because at 1k accounts the herd is 500 requests.
+
+### The index: one process now, shared state at two
+
+The in-process index (section 6) is right while there is one process, and
+`deploy/README.md` says there is one until the cache needs sharing. A second
+process breaks it in two ways. Writes that land on process B are invisible
+to A's evaluator. And two evaluators would fire twice. The second is the
+lease's job (above). For the first, two paths, costed at 100k accounts
+(500,000 alerts):
+
+| | How | Cost | Turned down / chosen because |
+| --- | --- | --- | --- |
+| **Firestore snapshot listeners** | each process runs `onSnapshot` on the collection group `alerts where state == 'armed'`; the listener delivers adds and changes, and the index is kept in sync with no write-through | an initial read of every armed alert per listener start (500k reads = **$0.15**), then one read per changed document per process: ~100k changes a day × 2 processes = 200k reads ≈ **$0.06 a day**. A server listener that reconnects re-reads its whole result set (Firestore bills a fresh query after a disconnect), so a flapping connection costs $0.15 a time | **the cheaper path**, no new infrastructure; but each process still holds the whole index (257 MiB at 100k accounts), so it does not fix memory |
+| **Memorystore (Redis)** | the index lives in Redis: armed alerts in a hash per symbol, the lease as `SET NX PX`; processes hold nothing | [Memorystore pricing](https://cloud.google.com/memorystore/docs/redis/pricing), Iowa: Basic M1 (1–4 GiB) **$0.049 per GiB-hour** ≈ **$36/month for 1 GiB**; Standard (replicated, failover) M1 **$0.064** ≈ **$47/month**. A VPC path from the VM is needed | **chosen at two processes**, because `deploy/README.md` already names Memorystore as the shared cache the second process will need. The index rides along for one more key space, and memory stops being per process |
+
+**Thresholds:**
+
+- **Now (one process):** in-memory index, write-through. Memory: 26 MiB at
+  10k accounts.
+- **At a second process, for any reason:** Redis (Standard, ~$47/month),
+  because the upstream cache moves there too. If the second process comes
+  *before* the cache needs sharing, the listener path is the stopgap.
+- **At about 1M alerts (200k accounts), whatever the process count:** the
+  in-process index would be **~512 MiB per process** (measured 540 B/alert),
+  a quarter of the e2-small's 2 GB beside a ~2,000-entry cache. That alone
+  moves it to Redis.
+
+### What to build now, and what to defer
+
+| Build in v1 | Why now |
+| --- | --- |
+| Union-of-symbols batching, the 30-batch ceiling, rotation, `checkedAt` on the wire | without it the evaluator is a Nasdaq risk at the first few hundred symbols |
+| Single-flight and the 45 s time budget; scheduler with no retries | an overlapping tick would double-fire; it costs a dozen lines |
+| The outbox and a paced send queue, with backoff and `failed` | email is in v1, and a mail provider's `429` must never decide whether an alert fired |
+| Payload-less push | cheapest correct push; the herd is small at v1 size |
+| The in-process index | the cheapest index that works on one VM |
+
+| Defer | Until |
+| --- | --- |
+| Encrypted push payloads | a burst of ~5,000 pushes |
+| Redis (or listeners) and the Firestore lease | a second process |
+| A licensed streaming feed | rotation over two minutes on most days, or a cool-down caused by the evaluator |
+| Raising the Resend rate limit | sustained mail bursts over ~50,000; Resend raises it on request |
+| Firestore write pacing beyond the queue's 400/s | a burst large enough to see it, about 25k fires |
+
+## 12. Open decisions for the owner
+
+Each with the recommendation this design is drawn to. Decided already and
+not reopened: **email is in v1 alongside Web Push** (owner, 30 October 2026).
 
 1. **v1 condition set.** Price level, session move, earnings (upcoming and
    reported), and Signal Read side on Pro. *Recommended as listed.* The cheap
    v2s are insider buys (Pro) and the FOMC decision (from the Macro view).
 2. **Cadence.** Every minute in the regular session, rotating past 600
-   symbols; no extended hours. *Recommended.* The alternative — every five
-   minutes — would cut Nasdaq load by five and make "fired at 14:32" up to
-   five minutes late, which for a level alert is the product being slow.
-3. **Email.** *Recommended: not in v1.* If wanted later, Pro-only, Resend for
-   its free tier while small, and accepted as the first third-party mail
-   credential.
+   symbols; no extended hours. *Recommended.* The alternative, every five
+   minutes, would cut Nasdaq load by five and make "fired at 14:32" up to five
+   minutes late, which for a level alert is the product being slow.
+3. **Email on free accounts.** Email is the one cost that grows linearly with
+   accounts: about **$0.02 per account per month** at Resend's overage price
+   for the modelled 25 mails, and at most **$0.10** for an account that hits
+   the cap every session day (105 mails). The options:
+   - (a) **Free gets email, capped at five a day.** *Recommended.* The owner
+     chose email because it reaches every phone, and that reason is strongest
+     for exactly the free reader on an iPhone. The cap bounds the worst case
+     at a dime a month. Push and the bell are uncapped.
+   - (b) Free gets one daily digest after the close. This is cheaper, but a
+     price alert that arrives at 16:30 is not an alert.
+   - (c) Email is Pro-only. This makes the iPhone free tier bell-only, which
+     defeats the owner's reason for adding email.
 4. **Free and Pro limits.** *Recommended: 5 free, 100 Pro; Signal Read alerts
    Pro-only.* A lower free number (1–3, TradingView's habit) would make the
-   feature a sales page; a higher one costs little but takes the lever away.
-5. **Lapse.** *Recommended: pause, never delete;* the oldest five non-Signal
+   feature a sales page. A higher one costs little but takes the lever away.
+5. **Lapse.** *Recommended: pause, never delete.* The oldest five non-Signal
    alerts stay armed.
 6. **Price-level expiry.** *Recommended: 90 days*, shown, renewable by
    re-arming. Alternatives: none (TradingView Premium's open-ended), or 30.
-7. **Re-arming levels.** *Recommended: one-shot only in v1;* a re-arming level
-   with a visible 0.5% band later if asked for.
-8. **Phone surface.** *Recommended: the avatar carries the unread dot and opens
-   an account sheet holding the inbox and Sign out.* The alternative is
-   drawing the bell at <768, which the top bar's 8px at 360 does not have room
-   for without dropping something the owner chose to keep.
-9. **Signed-out.** *Recommended: alerts need an account,* and the popover says
-   why.
+7. **Re-arming levels.** *Recommended: one-shot only in v1.* A re-arming level
+   with a visible 0.5% band can come later if asked for.
+8. **Phone surface.** *Recommended: the avatar carries the unread dot and
+   opens an account sheet holding the inbox, the channel settings and Sign
+   out.* The alternative is drawing the bell below 768. The top bar has 8px
+   to spare at 360, so that would mean dropping something the owner chose to
+   keep.
+9. **Signed-out.** *Recommended: alerts need an account,* and the popover
+   says why.
 10. **The Signal Read rule.** *Recommended: fire on a change of side only*
-    (sign of the step), read once at the close, never on a read with a failed
-    input. The alternative, any change of stance phrase, would fire on "tilt"
-    to "lean", which the read itself calls the same side.
+    (the sign of the step), read once at the close, never on a read with a
+    failed input. The alternative, any change of stance phrase, would fire on
+    "tilt" becoming "lean", which the read itself calls the same side.
+11. **Email provider.** *Recommended: Resend*, at $20 a month from the first
+    busy day. Postmark is the alternative if deliverability is the first
+    complaint. Both sit behind the `Mailer` port.
+12. **The feed upgrade.** *Recommended: not now; decide at the trigger in
+    section 11* (rotation over two minutes on most days). Massive's business
+    licence plus a real-time expansion is about $4,500 a month before exchange
+    fees. That is a business decision about the terminal's licensing as much
+    as about alerts.
+13. **Index sharing at two processes.** *Recommended: Memorystore Standard
+    (~$47 a month), arriving with the shared cache.* Snapshot listeners are
+    the stopgap if a second process comes first.
