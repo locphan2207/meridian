@@ -995,10 +995,10 @@ fired", never a zero-dated fire.
 
 | # | PR | Files | Size | Depends on |
 | --- | --- | --- | --- | --- |
-| 1 | **Rules, pure.** Condition evaluation (crossing from an armed side, session move, once-a-session), the side of a new level, expiry, lapse selection (which five stay armed), the sentences, the schedule of passes from a clock | `lib/domain/alerts.ts` + test | M | — |
+| 1 | **Rules, pure.** Condition evaluation (crossing from an armed side, session move, once-a-session), the side of a new level, expiry, lapse selection (which five stay armed), the sentences, the schedule of passes from a clock; the `PriceSample` type every `PriceSource` yields | `lib/domain/alerts.ts` + test | M | — |
 | 2 | **Wire.** The shapes above, `alertLimit`, `'signal-alerts'` and its denial | `lib/data/api.ts`, `domain/billing.ts` + test | S | — (parallel with 1) |
-| 3 | **Store and routes.** Ports, memory and Firestore drivers for alerts, inbox, devices; the in-process index; `/api/me/alerts`, `/api/me/inbox`; lapse handling in the webhook path | `lib/server/accounts/{ports,store-memory,store-firestore,index}.ts`, new `alerts.ts` there, `routes/api/me/{alerts,inbox}/` | L | 1, 2 |
-| 4 | **Evaluator.** Batch pricing of the union with `|etf`, the quote's `at` on `BatchQuote`, the rotation past 600 and the 45 s budget, single-flight, gaps, late fires, stalls; earnings passes; the outbox and the paced send queue with backoff and `failed` (section 11), with the bell as its only channel until 7 and 8 land; `POST /api/ingest/alerts`; `deploy/collect-alerts.sh` (job with no retries, `--on/--off/--now`, the collection-group indexes, the TTL) | `lib/server/alerts.ts`, `lib/server/delivery.ts`, `lib/server/sources/nasdaq.ts`, `routes/api/ingest/alerts/`, `deploy/` | L | 3 |
+| 3 | **Store and routes.** Ports, memory and Firestore drivers for alerts, inbox, devices; the `AlertIndex` seam and its in-process implementation, with a contract test a Memorystore implementation must later pass; `/api/me/alerts`, `/api/me/inbox`; lapse handling in the webhook path | `lib/server/accounts/{ports,store-memory,store-firestore,index}.ts`, new `alerts.ts` there, `routes/api/me/{alerts,inbox}/` | L | 1, 2 |
+| 4 | **Evaluator.** Batch pricing of the union with `|etf`, the quote's `at` on `BatchQuote`, the rotation past 600 and the 45 s budget, single-flight, gaps, late fires, stalls; earnings passes; the `PriceSource` seam (batch quote) and the `NotificationQueue` seam (the outbox, drained in-process at each channel's rate, with backoff and `failed`; section 11), with the bell as its only channel until 7 and 8 land; `POST /api/ingest/alerts`; `deploy/collect-alerts.sh` (job with no retries, `--on/--off/--now`, the collection-group indexes, the TTL) | `lib/server/alerts.ts`, `lib/server/delivery.ts`, `lib/server/sources/nasdaq.ts`, `routes/api/ingest/alerts/`, `deploy/` | L | 3 |
 | 5 | **The Alert popover and sheet.** | `lib/terminal/AlertPopover.svelte`, `QuoteHeader.svelte`, `lib/state/alerts.svelte.ts` | M | 2; builds against the memory driver in parallel with 4 |
 | 6 | **The bell, the account sheet, the manage list.** | `lib/shell/{StatusCluster,Inbox,AccountSheet}.svelte`, `lib/state/alerts.svelte.ts`, `scripts/` phone suite | M | 2; parallel with 5 |
 | 7 | **Email.** The `Mailer` port (`resend` over REST, `memory`), batches of 100 at 8 req/s with `Idempotency-Key`, the mail's text and HTML from `domain/alerts.ts`'s sentences, the free cap, `List-Unsubscribe` and the unsubscribe route, the Svix-verified webhook, Identity Platform's verification mail, `ApiChannels`, the email lines in the popover and the bell's footer; `deploy/email.sh` (keys, `--check` for DKIM/SPF/DMARC) | `lib/server/email/{ports,resend,memory,index}.ts`, `lib/server/accounts/{identity-gcp,index}.ts`, `routes/api/email/`, `routes/api/me/channels/`, `lib/domain/alerts.ts`, `lib/shell/Inbox.svelte`, `lib/terminal/AlertPopover.svelte`, `deploy/` | L | 4 (the outbox); the UI half after 5 and 6 |
@@ -1222,6 +1222,218 @@ lease's job (above). For the first, two paths, costed at 100k accounts
   a quarter of the e2-small's 2 GB beside a ~2,000-entry cache. That alone
   moves it to Redis.
 
+### The scaled architecture on Google Cloud
+
+The owner asked what this looks like if it is designed for scale on Google
+Cloud. The lead's sketch, the lower half of
+[Meridian Alerts Mechanism](https://claude.ai/artifact/VvAFHXFtJWwQ1fUuJFNgN3),
+is the starting point. It is checked here, and corrected where it was
+wrong.
+
+**The flow does not change.** The system gets prices, checks them against
+alerts, records what fired, then delivers it. At scale each step becomes its
+own service, joined by queues, so each step can grow, fail and be replaced on
+its own.
+
+```
+Cloud Scheduler ─▶ price poller (Cloud Run, max 1 instance) ─▶ Cloud NAT, one static address ─▶ Nasdaq
+                        │                                      (stage 3: a licensed stream replaces both)
+                        ▼
+                Pub/Sub topic `prices`: one message per 20-symbol batch, each sample with its own time
+                        │  push subscription
+                        ▼
+                evaluator (Cloud Run, autoscaled) ── ZRANGEBYSCORE ─▶ Memorystore: alert index · cache · gate
+                        │  Firestore transaction: fire only if still `armed`
+                        ▼
+                Cloud Tasks `email` and `push` queues (rate = provider's) ─▶ notifier (Cloud Run) ─▶ Resend · Web Push
+
+Firestore `users/*/alerts/*` ── Eventarc ─▶ indexer (Cloud Run) ─▶ Memorystore    (plus a rebuild job)
+Web and API (Cloud Run, autoscaled) ─▶ Firestore, Memorystore (unread counts, the shared cache, the gate)
+```
+
+**What each piece is for, and what was checked:**
+
+- **Price poller.** Cloud Run with `max-instances=1` and `concurrency=1`. That
+  setting *is* the single-flight rule: a second scheduler call cannot start a
+  second tick. It keeps the 30-batch ceiling, the rotation and the 45 s
+  budget. It publishes each batch with every sample's own `lastTradeTimestamp`.
+- **Cloud NAT on one static address.** Cloud Run reaches the VPC by Direct
+  VPC egress, which Memorystore needs anyway, and leaves through the NAT
+  gateway. Every instance of every service then looks to Nasdaq like the one
+  client it is today. **The design will not spread requests over several NAT
+  addresses to stay under Nasdaq's limits.** That is evading a rate limit by
+  another name. The honest way past one address is a licensed feed (stage 3).
+- **Pub/Sub `prices`.** This is the seam that lets stage 3 swap the source.
+  Pub/Sub delivers at least once and, without ordering keys, in any order. That
+  is safe here for two reasons. A crossing is judged against the side the
+  alert was armed on, not against the previous sample. And the evaluator keeps
+  each symbol's newest sample time in Memorystore and drops an older one, the
+  "nothing new" rule from section 4.
+- **Evaluator.** Cloud Run, autoscaled, on the push subscription. For each
+  sample it asks Memorystore for the alerts that sample crosses:
+  - `above:SYM` and `below:SYM` are sorted sets scored by level. Every
+    triggered alert is `ZRANGEBYSCORE above:SYM -inf <px>` (or
+    `below:SYM <px> +inf`), O(log n + k), as the sketch says.
+  - **Session moves need two more sets the sketch left out**, `moveUp:SYM`
+    and `moveDown:SYM`, scored by threshold percent.
+  - Earnings and Signal Read alerts are not price-driven. They stay daily
+    passes that scan their own small sets.
+  - Each hit is recorded in **a Firestore transaction that fires only if the
+    alert is still `armed`**. That is what makes the evaluator idempotent
+    under redelivery, and what stops a just-deleted alert that the index has
+    not dropped yet. A second message for the same symbol a moment later
+    matches the same alert, reads `fired`, and does nothing. The duplicate
+    costs one read.
+- **Cloud Tasks**, one queue per channel. A queue's `maxDispatchesPerSecond`
+  goes up to 500 (Cloud Tasks' own default, in its
+  [queue docs](https://cloud.google.com/tasks/docs/configuring-queues)).
+  Email is set to 8 tasks a second, one Resend batch of 100 each. Push is set
+  to 100 a second. Retries use the queue's backoff. **Correction: Cloud Tasks
+  has no dead-letter queue.** Its docs say that once a task has been tried
+  `maxAttempts` times and `maxRetryDuration` has passed, "no further attempts
+  are made, and the task is deleted". So the dead-letter path is ours: the
+  notifier reads `X-CloudTasks-TaskRetryCount`, and on the last attempt it
+  writes `failed` with the provider's words to the outbox entry and returns
+  `200`. The record of a dead letter is the outbox, as in v1. (Pub/Sub has
+  real dead-letter topics, but no dispatch rate limit, and the rate limit is
+  the reason to use a queue here.)
+- **Notifier.** Cloud Run. It sends through Resend and Web Push, with the
+  notification id as the idempotency key.
+- **Index sync: Eventarc to an indexer.** Verified: Eventarc's Firestore
+  triggers take a **path pattern** with one-segment wildcards. The docs give
+  `users/{userId}` and `users/**` as examples, so `users/{uid}/alerts/{alertId}`
+  matches every alert. It is not a collection-group query, but alerts live at
+  one fixed depth, so it does not need to be. The trigger must be in the
+  database's region (`us-central1`). Two things the sketch did not say:
+  - **Events arrive at least once and unordered**, like Stripe's webhooks. So
+    the indexer applies an event only if the document's `updateTime` is newer
+    than what Memorystore holds for that alert: billing's `supersedes`, again.
+  - Seconds can pass between a write and the index catching up. That is
+    harmless in both directions. A new alert cannot fire on the price it was
+    sided against anyway. A deleted or paused one is stopped by the
+    transaction's `armed` check.
+  - A **rebuild job** (a Cloud Run job) reloads the index from one
+    collection-group query when Memorystore is new or was flushed. At 500,000
+    alerts that is 500k reads, $0.15, and a few minutes without evaluation,
+    which are recorded as a gap.
+- **Memorystore** holds the alert index, the upstream cache, the unread
+  counts and **the Nasdaq gate as a shared token bucket**, a short Lua script
+  doing what `gate.ts` does in-process. **One addition to the sketch:** the
+  gate's *cool-down* must be shared as well as its rate. A `403` seen by any
+  instance has to close the gate for all of them, or ten instances each send
+  their own probe into a block. **Standard tier, not Basic.** Basic loses
+  everything on a restart, and losing the gate's state and the index at once
+  means minutes of unevaluated alerts.
+- **Web and API.** Cloud Run. **One correction:** `deploy/README.md` left
+  Cloud Run because the cache refreshes stale entries *after* the response
+  has gone, which needs CPU between requests. With the cache in Memorystore
+  that still holds. The web tier runs with **instance-based billing** (CPU
+  always allocated) and `min-instances=2`, which is also the uptime reason
+  for stage 2. It answers the bell's unread count from Memorystore.
+- **Cloud Monitoring** alerts on:
+  - tick lag: the newest sample's age, from a log-based metric;
+  - queue depth on both Cloud Tasks queues;
+  - outbox entries marked `failed` per hour;
+  - the evaluator's rotation interval;
+  - Nasdaq cool-downs.
+
+  These are a handful of log-based metrics, too small to change the totals
+  below. They are not priced separately here.
+- **Stage 3, the stream.** A licensed feed's websocket consumer needs a
+  long-lived outbound connection, so it is an instance-billed Cloud Run
+  service with `min-instances=1`. It reconnects on every revision. It must
+  **not** publish every trade. It conflates to each symbol's latest price
+  once a second and publishes only symbols that moved, in messages of a few
+  hundred samples. That is a few GB a day of Pub/Sub, a few dollars a month.
+  The poller is retired, and the evaluator does not change.
+
+**Prices** (Google's pricing pages, `us-central1`, read on 30 October 2026):
+
+| Service | Price |
+| --- | --- |
+| [Memorystore for Redis](https://cloud.google.com/memorystore/docs/redis/pricing) | Basic M1 (1–4 GiB) $0.049 / GiB-hour; Standard M1 $0.064 / GiB-hour. So 1 GiB is **$36** Basic or **$47** Standard a month; 3 GiB Standard is $140 |
+| [Memorystore for Valkey](https://cloud.google.com/memorystore/docs/valkey/pricing) | per node: shared-core-nano (1.4 GB) $0.0318 / hour, about $23 a month, $46 with one replica; standard-small (6.5 GB) $0.1425 / hour, about $104 |
+| [Cloud Run](https://cloud.google.com/run/pricing) | instance-based: $0.000018 / vCPU-s and $0.000002 / GiB-s, so a 1 vCPU / 1 GiB instance always on is **~$52.60 a month**; free 240k vCPU-s and 450k GiB-s a month. Request-based: $0.000024 / vCPU-s active, $0.40 per million requests after 2M free; idle min-instance time $0.0000025 / vCPU-s |
+| [Cloud NAT](https://cloud.google.com/nat/pricing) | gateway $0.0014 / hour per VM instance using it (capped at 32); **$0.045 / GiB processed**; each NAT address $0.005 / hour (**$3.65 a month**, [VPC pricing](https://cloud.google.com/vpc/network-pricing)) |
+| [Pub/Sub](https://cloud.google.com/pubsub/pricing) | first 10 GiB of throughput a month free, then $40 / TiB; **a minimum of 1 KB is billed per request** |
+| [Cloud Tasks](https://cloud.google.com/tasks/docs/pricing) | first 1M billable operations a month free, then $0.40 per million (chunked at 32 KB) |
+| [Eventarc](https://cloud.google.com/eventarc/pricing) | events from Google sources **$0**; first 50,000 chargeable events a month free; the Pub/Sub transport billed at Pub/Sub rates |
+
+**Stage 2, per month** (modelled; the in-process cache is assumed to need
+about 1 GiB in Memorystore at 10k accounts and 3 GiB at 100k):
+
+| | 10k accounts | 100k accounts |
+| --- | --- | --- |
+| Memorystore for Redis, Standard | 1 GiB: $47 | 3 GiB: $140 |
+| Cloud Run web, instance-based, 1 vCPU / 1 GiB | 2 always on: ~$100 | ~4 on average: ~$205 |
+| Cloud Run poller, evaluator, notifier, indexer (request-based) | within the free tier | ~$15 |
+| Cloud NAT: gateway, one address, ~1 GiB a day of upstream traffic | ~$8 | ~$12 |
+| Firestore (section 11's table) | ~$1 | ~$19 |
+| Pub/Sub, Cloud Tasks, Eventarc | $0 (free tiers) | ~$2 |
+| Cloud Scheduler, Monitoring | ~$0.20 | ~$0.20 |
+| The e2-small VM it replaces | −$17 | −$17 |
+| **Total, excluding email** | **~$140** | **~$375** |
+| Email (Resend) | $170 | $1,150 |
+| **Total, including email** | **~$310** | **~$1,525** |
+
+(The VM's own line, about $17 a month, is saved because stage 2 retires it.)
+The sketch's "$150–250 before email" holds at 10k accounts. Its
+"Memorystore about $70 with failover" is high: Standard M1 at 1 GiB is $47, or
+$46 for a two-node Valkey nano. At 100k accounts the total is dominated by
+email at three to one. **Stage 3's feed would be the largest line by far**:
+about $4,500 a month for Massive's business plan plus a real-time expansion,
+before exchange fees.
+
+**Stages:**
+
+1. **Now, on the VM (v1).** The design in sections 1 to 10, plus three seams
+   in code, so that stage 2 replaces implementations rather than rewriting
+   the rules (build plan, PRs 1, 3 and 4):
+   - **`PriceSource`**: `sample(symbols, deadline) → PriceSample[]`, each with
+     its own `at`. v1 is the batch quote through the gate. Stage 2 publishes
+     the same samples to Pub/Sub. Stage 3 is a stream.
+   - **`AlertIndex`**: `symbols()`, `crossed(symbol, sample)`, `upsert`,
+     `remove`, `rebuild`. v1 is the in-process maps. Stage 2 is Memorystore
+     sorted sets with the same answers. A test suite runs against both.
+   - **`NotificationQueue`**: `enqueue(delivery)` and a drain. v1 is the
+     Firestore outbox drained in-process at each channel's rate. Stage 2 is
+     Cloud Tasks with the outbox kept as the record.
+
+   Two existing pieces already have the right shape and only need an
+   interface, not a rewrite: the gate, whose `Gate` class becomes a shared
+   token bucket, and the single-flight rule, which becomes a lease. The rules
+   in `domain/alerts.ts` are pure, and no stage touches them.
+2. **At about 10k accounts, or when a second instance is needed for uptime or
+   CPU, whichever comes first.** Memorystore (Standard), Cloud Run with Cloud
+   NAT and Direct VPC egress, Pub/Sub, Eventarc and the indexer, and Cloud
+   Tasks. This is `deploy/README.md`'s "When to go back": a shared cache is
+   what makes Cloud Run worth paying for again. About $140 a month before
+   email at 10k accounts.
+3. **When Nasdaq is the limit.** That is rotation over two minutes on most
+   days, or a cool-down the ledger ties to the evaluator. A licensed stream
+   publishes the same samples, and the poller is retired. Note that this
+   trigger (about 1.5k–2k accounts, modelled) can arrive *before* stage 2's.
+   Stage 3 does not need stage 2 first: a stream consumer can run on the VM,
+   behind the same `PriceSource`.
+
+**What in the sketch was wrong or missing, in one list:**
+
+1. Cloud Tasks has no dead-letter queue. A task is deleted after its last
+   attempt, so the dead-letter record is the notifier's write to the outbox.
+2. Eventarc delivers at least once and unordered. The indexer needs the
+   `updateTime` guard, or a stale event can re-arm a fired alert in the index.
+3. The Nasdaq gate's cool-down must be shared, not only its rate.
+4. Session-move alerts need their own sorted sets. Earnings and Signal Read
+   alerts are not price-driven at all.
+5. The web tier needs CPU always allocated, which is instance-based billing.
+   That was the reason the app left Cloud Run, and it still applies.
+6. Memorystore Standard at 1 GiB is $47 a month, not about $70.
+7. Stage 3's trigger can come before stage 2's. Paying for a feed does not
+   require the Cloud Run architecture.
+8. A stream consumer must conflate trades before publishing. One Pub/Sub
+   message per trade across 6,000 symbols would make Pub/Sub the expensive
+   line.
+
 ### What to build now, and what to defer
 
 | Build in v1 | Why now |
@@ -1231,11 +1443,12 @@ lease's job (above). For the first, two paths, costed at 100k accounts
 | The outbox and a paced send queue, with backoff and `failed` | email is in v1, and a mail provider's `429` must never decide whether an alert fired |
 | Payload-less push | cheapest correct push; the herd is small at v1 size |
 | The in-process index | the cheapest index that works on one VM |
+| The three seams, `PriceSource`, `AlertIndex` and `NotificationQueue`, each with one v1 implementation | stage 2 then replaces implementations without touching the rules; an interface costs little now and a rewrite costs a lot later |
 
 | Defer | Until |
 | --- | --- |
 | Encrypted push payloads | a burst of ~5,000 pushes |
-| Redis (or listeners) and the Firestore lease | a second process |
+| Stage 2 on Google Cloud: Memorystore, Cloud Run with NAT, Pub/Sub, Eventarc, Cloud Tasks | about 10k accounts, or a second instance for uptime |
 | A licensed streaming feed | rotation over two minutes on most days, or a cool-down caused by the evaluator |
 | Raising the Resend rate limit | sustained mail bursts over ~50,000; Resend raises it on request |
 | Firestore write pacing beyond the queue's 400/s | a burst large enough to see it, about 25k fires |
@@ -1292,6 +1505,10 @@ not reopened: **email is in v1 alongside Web Push** (owner, 30 October 2026).
     licence plus a real-time expansion is about $4,500 a month before exchange
     fees. That is a business decision about the terminal's licensing as much
     as about alerts.
-13. **Index sharing at two processes.** *Recommended: Memorystore Standard
-    (~$47 a month), arriving with the shared cache.* Snapshot listeners are
-    the stopgap if a second process comes first.
+13. **When to move to Google Cloud's stage 2** (section 11, "The scaled
+    architecture"). *Recommended: at about 10k accounts or when a second
+    instance is needed, about $140 a month before email at 10k.* It brings
+    Memorystore Standard, Cloud Run with one NAT address, Pub/Sub, Eventarc
+    and Cloud Tasks. Until then, v1 ships the three seams so the move swaps
+    implementations rather than rewriting the rules. Snapshot listeners are
+    the stopgap if a second process comes earlier.
