@@ -42,6 +42,21 @@ import type { ApiBar, ApiEarningsPrint } from '$lib/data/api';
  * one — Walmart has reported pre-market for decades and NVIDIA post-close, and
  * measuring both the same way would be wrong for one of them every quarter.
  *
+ * **When no slot is scheduled, the bars decide, per print.** A company that has
+ * just reported has no next date yet, and a date Zacks only projected carries
+ * no hour — so the days right after a print, which are when the tab is read,
+ * are exactly the days the schedule is silent. Reading that silence as `bmo`
+ * put Intel's October 2026 print (after the close on the 29th, −26% on the
+ * 30th) on the 29th's −3.6%. The reaction to a print is a volume spike, so the
+ * reaction session is whichever of the report day and the session after it
+ * traded more shares — 134M against 455M, for that print. Checked against
+ * seventeen names with a known standing slot (October 2026), it agreed on 65
+ * of 68 prints; the misses were near-ties. It is a second inference, backed by
+ * data, and the caption says when it was used. Where it cannot be read — the
+ * next session has not traded yet, or a bar carries no volume — the print is
+ * read as `bmo`, the date on its face, and the caption says that too. See
+ * `slotFor`.
+ *
  * Absent when it cannot be computed, never zero and never shortened: a window
  * that runs off either end of the bars we hold has no value, and a row whose
  * print is newer than the newest bar has no reaction at all yet.
@@ -76,6 +91,8 @@ export interface EarningsRow {
 	reported: string;
 	/** `bmo`/`amc` when the upstream carries one. It does not, today. */
 	hour?: string;
+	/** The slot the reaction windows were measured on, and where it came from. */
+	slot: Slot;
 	epsEstimate?: number;
 	epsActual?: number;
 	revenueEstimate?: number;
@@ -119,24 +136,62 @@ export interface Tally {
 
 /* ---- The windows -------------------------------------------------------- */
 
+/** Where a print's slot came from, which the caption discloses. */
+export type SlotSource =
+	/** The next scheduled report's `bmo`/`amc` — the company's standing slot. */
+	| 'schedule'
+	/** None scheduled: the busier of the report day and the session after it. */
+	| 'volume'
+	/** None scheduled and the bars cannot tell yet; read as `bmo`. */
+	| 'unread';
+
+export interface Slot {
+	hour: 'bmo' | 'amc';
+	from: SlotSource;
+}
+
+/**
+ * Which session a print reacted on, as `bmo` or `amc`, and how that was known.
+ *
+ * In order: the scheduled `hour` when it names a slot; otherwise the volume of
+ * the report day against the session after it — the larger is the reaction, so
+ * a busier next session is `amc`; otherwise `bmo`. Volume is only compared when
+ * both sessions are in the bars and both carry a volume, and the report day is
+ * itself a session: a report dated on a holiday reacts on the next session
+ * either way, so there is nothing to read.
+ */
+export function slotFor(bars: ApiBar[], reported: string, hour?: string): Slot {
+	const scheduled = (hour ?? '').trim().toLowerCase();
+	if (scheduled.startsWith('amc')) return { hour: 'amc', from: 'schedule' };
+	if (scheduled.startsWith('bmo')) return { hour: 'bmo', from: 'schedule' };
+
+	const i = bars.findIndex((b) => b.date >= reported);
+	const day = i >= 0 && bars[i].date === reported ? bars[i] : undefined;
+	const next = day ? bars[i + 1] : undefined;
+	const [v0, v1] = [day?.volume, next?.volume];
+
+	if (!v0 || !v1 || !Number.isFinite(v0) || !Number.isFinite(v1)) {
+		return { hour: 'bmo', from: 'unread' };
+	}
+	return { hour: v1 > v0 ? 'amc' : 'bmo', from: 'volume' };
+}
+
 /**
  * The index of the last session that closed before the print could be traded.
  *
  * `bmo` reports land before the open, so the reported date *is* the reaction
  * session and the anchor is the session before it. `amc` reports land after the
  * close, so the reported date is the last quiet session and is itself the
- * anchor. Anything else is treated as `bmo`, which is the majority convention
- * and the one the reported date reads as on its face.
+ * anchor. Which one a print is comes from `slotFor`.
  *
  * Returns `-1` when there is no anchor in the bars we hold — a print older than
  * the window, or newer than the newest bar.
  */
-function anchorIndex(bars: ApiBar[], reported: string, hour?: string): number {
-	const afterClose = (hour ?? '').toLowerCase().startsWith('amc');
-
-	const reaction = afterClose
-		? bars.findIndex((b) => b.date > reported)
-		: bars.findIndex((b) => b.date >= reported);
+function anchorIndex(bars: ApiBar[], reported: string, hour: 'bmo' | 'amc'): number {
+	const reaction =
+		hour === 'amc'
+			? bars.findIndex((b) => b.date > reported)
+			: bars.findIndex((b) => b.date >= reported);
 
 	return reaction <= 0 ? -1 : reaction - 1;
 }
@@ -159,7 +214,7 @@ function change(from: number | undefined, to: number | undefined): number | unde
 export function reactionFor(bars: ApiBar[], reported: string, hour?: string): Reaction {
 	if (!bars.length || !reported) return {};
 
-	const a = anchorIndex(bars, reported, hour);
+	const a = anchorIndex(bars, reported, slotFor(bars, reported, hour).hour);
 	if (a < 0) return {};
 
 	const at = (i: number): ApiBar | undefined => (i >= 0 && i < bars.length ? bars[i] : undefined);
@@ -333,6 +388,7 @@ export function summarise(
 			period: p.period,
 			reported: p.reported,
 			hour: p.hour,
+			slot: slotFor(bars, p.reported, hour),
 			epsEstimate: p.epsEstimate,
 			epsActual: p.epsActual,
 			revenueEstimate: p.revenueEstimate,

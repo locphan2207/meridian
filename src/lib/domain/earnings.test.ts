@@ -5,6 +5,7 @@ import {
 	daysUntil,
 	median,
 	reactionFor,
+	slotFor,
 	summarise,
 	surpriseOf,
 	verdictFor,
@@ -91,9 +92,10 @@ describe('reactionFor', () => {
 		expect(bmo.w1After).toBeCloseTo((-10 / 110) * 100, 10);
 	});
 
-	it('treats an unknown or empty hour as before the open', () => {
+	it('reads an empty hour as before the open when the bars carry no volume to tell', () => {
 		expect(reactionFor(bars, '2026-01-08', '')).toEqual(reactionFor(bars, '2026-01-08', 'bmo'));
 		expect(reactionFor(bars, '2026-01-08')).toEqual(reactionFor(bars, '2026-01-08', 'bmo'));
+		expect(slotFor(bars, '2026-01-08')).toEqual({ hour: 'bmo', from: 'unread' });
 	});
 
 	it('drops the windows that run off the end of the bars', () => {
@@ -123,6 +125,66 @@ describe('reactionFor', () => {
 
 	it('answers empty rather than throwing on no bars', () => {
 		expect(reactionFor([], '2026-01-08', 'bmo')).toEqual({});
+	});
+});
+
+/*
+ * Intel's October 2026 print, as `/api/bars/INTC?range=1Y` answered it.
+ *
+ * Reported after the close on the 29th, with no next report scheduled yet. Read
+ * as `bmo` it was the 29th's −2.7% gap and −3.6% session; the tape's answer was
+ * the 30th, on three times the volume.
+ */
+const INTC: ApiBar[] = [
+	{ date: '2026-10-26', open: 87.935, high: 92.0872, low: 86.46, close: 90.47, volume: 98744160 },
+	{ date: '2026-10-27', open: 92.465, high: 94.98, low: 91.86, close: 93.74, volume: 90523290 },
+	{ date: '2026-10-28', open: 95.085, high: 95.68, low: 93, close: 95.53, volume: 82592440 },
+	{ date: '2026-10-29', open: 92.965, high: 93.5, low: 90.838, close: 92.07, volume: 134168700 },
+	{ date: '2026-10-30', open: 68.36, high: 68.77, low: 63.2001, close: 65.76, volume: 455599400 }
+];
+
+/** The same sessions with the two volumes swapped: the shape of a report before the open. */
+const BEFORE_OPEN: ApiBar[] = INTC.map((b) =>
+	b.date === '2026-10-29'
+		? { ...b, volume: 455599400 }
+		: b.date === '2026-10-30'
+			? { ...b, volume: 134168700 }
+			: b
+);
+
+describe('slotFor', () => {
+	it('reads an after-close print off the busier next session when none is scheduled', () => {
+		expect(slotFor(INTC, '2026-10-29')).toEqual({ hour: 'amc', from: 'volume' });
+		expect(slotFor(INTC, '2026-10-29', '')).toEqual({ hour: 'amc', from: 'volume' });
+
+		const r = reactionFor(INTC, '2026-10-29');
+		expect(r.gap).toBeCloseTo(-25.75, 2);
+		expect(r.d1After).toBeCloseTo(-28.58, 2);
+		expect(r.d1Before).toBeCloseTo(((92.07 - 95.53) / 95.53) * 100, 10);
+	});
+
+	it('reads a before-open print off the busier report day', () => {
+		expect(slotFor(BEFORE_OPEN, '2026-10-29')).toEqual({ hour: 'bmo', from: 'volume' });
+
+		const r = reactionFor(BEFORE_OPEN, '2026-10-29');
+		expect(r.gap).toBeCloseTo(((92.965 - 95.53) / 95.53) * 100, 10);
+		expect(r.d1After).toBeCloseTo(((92.07 - 95.53) / 95.53) * 100, 10);
+	});
+
+	it('reads as before the open, rather than blanking the row, while the next session has not traded', () => {
+		const thursday = INTC.slice(0, 4);
+
+		expect(slotFor(thursday, '2026-10-29')).toEqual({ hour: 'bmo', from: 'unread' });
+		expect(reactionFor(thursday, '2026-10-29').gap).toBeCloseTo(
+			((92.965 - 95.53) / 95.53) * 100,
+			10
+		);
+	});
+
+	it('lets a scheduled hour win over the volume', () => {
+		expect(slotFor(INTC, '2026-10-29', 'bmo')).toEqual({ hour: 'bmo', from: 'schedule' });
+		expect(slotFor(BEFORE_OPEN, '2026-10-29', 'amc')).toEqual({ hour: 'amc', from: 'schedule' });
+		expect(reactionFor(INTC, '2026-10-29', 'bmo').gap).toBeCloseTo(-2.685, 3);
 	});
 });
 
@@ -199,6 +261,13 @@ const print = (
 ): ApiEarningsPrint => ({ period, reported, epsEstimate, epsActual });
 
 describe('summarise', () => {
+	it('carries each row\'s slot, read from volume when none is scheduled', () => {
+		const s = summarise('INTC', [print('Sep 2026', '2026-10-29')], INTC);
+
+		expect(s.rows[0].slot).toEqual({ hour: 'amc', from: 'volume' });
+		expect(s.rows[0].reaction.gap).toBeCloseTo(-25.75, 2);
+	});
+
 	const prints = [
 		print('Q4', '2026-01-10', 1, 1.1),
 		print('Q3', '2026-01-08', 1, 1.2),
