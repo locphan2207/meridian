@@ -38,6 +38,13 @@
 	--up-wash: color-mix(in oklab, var(--up) 30%, transparent);
 	--down-wash: color-mix(in oklab, var(--down) 30%, transparent);
 
+	/* The price chart's extended hours on `1D` — the pre-market and
+	 * after-hours line either side of the session. A muted ink, not a
+	 * direction: a print outside the session is context for its move, and
+	 * the session's own line keeps `--up` / `--down` (owner's choice,
+	 * 31 October 2026). Never filled. */
+	--chart-extended: var(--ink-caption);
+
 	/* ---- Verdicts ---------------------------------------------------------
 	 * A check's bullish / bearish / neutral / no-data, wherever it is drawn.
 	 * Two pairs, because the owner chose two volumes (October 2026):

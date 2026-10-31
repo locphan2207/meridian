@@ -136,6 +136,15 @@ export async function bars(symbol: string, range: string): Promise<Bar[]> {
 	return nasdaq.bars(sym, RANGE_DAYS[range] ?? RANGE_DAYS['3M']);
 }
 
+/**
+ * The `1D` day's pre-market and after-hours bars, marked by session — the
+ * chart's grey line. The same upstream read as `bars(symbol, '1D')`, so the two
+ * halves are always one day's. Meridian Pro; the route holds the gate.
+ */
+export async function extendedBars(symbol: string): Promise<Bar[]> {
+	return nasdaq.intradayExtended(symbol.toUpperCase());
+}
+
 /** The next scheduled report. Read per symbol — see `nasdaq.earningsDate`. */
 export type EarningsDate = nasdaq.NextEarnings;
 

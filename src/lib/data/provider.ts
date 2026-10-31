@@ -341,6 +341,13 @@ export interface MarketDataProvider {
 	 */
 	bars?(symbol: string, range: BarRange, signal?: AbortSignal): Promise<ApiBar[]>;
 
+	/**
+	 * The `1D` day's pre-market and after-hours bars, each marked by session —
+	 * the chart's grey line. Meridian Pro: a `402` means this account does not
+	 * carry it, and the chart then draws the regular session alone.
+	 */
+	extendedBars?(symbol: string, signal?: AbortSignal): Promise<ApiBar[]>;
+
 	/** One expiry of the option chain, windowed around the money. */
 	chain?(symbol: string, expiry?: string, signal?: AbortSignal): Promise<ApiChain | null>;
 

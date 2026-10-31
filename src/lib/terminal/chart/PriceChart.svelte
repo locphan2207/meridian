@@ -1,8 +1,11 @@
 <script lang="ts">
 	import type { ApiBar, BarRange } from '$lib/data/api';
 	import {
+		REGULAR_WINDOW,
 		baselineOf,
 		chartWindow,
+		intradayDay,
+		moveBasis,
 		pointLabel,
 		positions,
 		priceTicks,
@@ -17,6 +20,12 @@
 		range: BarRange;
 		/** The range's bars with the latest price already folded in (`withLatest`). */
 		bars: ApiBar[] | undefined;
+		/**
+		 * The `1D` day's pre-market and after-hours bars, marked by session, or
+		 * `undefined` for an account that does not carry them. Drawn grey and
+		 * unfilled either side of the session; ignored on every other range.
+		 */
+		extended?: ApiBar[];
 		/** The close before the session `1D` draws (`closeBefore`). `1D` measures from it and draws it. */
 		prevClose: number | undefined;
 		/** Whether the request for these bars has come back, whatever it said. */
@@ -28,7 +37,7 @@
 		onretry: () => void;
 	}
 
-	let { symbol, range, bars, prevClose, settled, pending, error, onretry }: Props = $props();
+	let { symbol, range, bars, extended, prevClose, settled, pending, error, onretry }: Props = $props();
 
 	/**
 	 * Meridian's price chart: one line of closing prices, in plain SVG.
@@ -43,6 +52,13 @@
 	 * baseline (`baselineOf`): yesterday's close on `1D`, the window's first
 	 * close otherwise. That is a price direction, which is what those two tokens
 	 * are reserved for.
+	 *
+	 * On `1D` the day's extended hours, where the account carries them, continue
+	 * the line in grey with no wash beneath — `--chart-extended`, a muted ink
+	 * rather than a direction, because a print outside the session is context
+	 * for the session's move, not part of it. Which of them are drawn, and how
+	 * far the axis widens for them, is `intradayDay`'s decision; a day with none
+	 * is drawn exactly as before.
 	 *
 	 * Nothing animates. The design forbids animating the chart on a range
 	 * change, and a price that moves every 20 seconds moves the end of the line
@@ -67,11 +83,21 @@
 	let width = $state(0);
 	let H = $state(0);
 
-	const points = $derived(chartWindow(bars, range));
-	const xs = $derived(positions(points, range));
+	/** `1D`'s bars split by session, and the clock it spans. Other ranges have one session. */
+	const day = $derived(range === '1D' ? intradayDay(bars, extended) : undefined);
+	const clockWindow = $derived(day?.window ?? REGULAR_WINDOW);
+
+	/** Every bar drawn, oldest first — what the hover snaps to and the axes span. */
+	const points = $derived(day ? day.bars : chartWindow(bars, range));
+	/** The regular session: the coloured line, its wash and its colour. */
+	const session = $derived(day ? day.regular : points);
+	const xs = $derived(positions(points, range, clockWindow));
 	const baseline = $derived(baselineOf(points, range, prevClose));
 	const last = $derived(points[points.length - 1]);
-	const up = $derived(last !== undefined && baseline !== undefined && last.close >= baseline);
+	const sessionLast = $derived(session[session.length - 1]);
+	const up = $derived(
+		sessionLast !== undefined && baseline !== undefined && sessionLast.close >= baseline
+	);
 
 	const plotW = $derived(Math.max(width - LEFT - AXIS, 1));
 	const plotBottom = $derived(H - BOTTOM);
@@ -90,14 +116,34 @@
 	const xAt = (f: number) => LEFT + f * plotW;
 	const yAt = (v: number) => TOP + ((bounds.hi - v) / (bounds.hi - bounds.lo)) * (plotBottom - TOP);
 
-	const line = $derived(
-		points.map((b, i) => `${i ? 'L' : 'M'}${xAt(xs[i]).toFixed(1)},${yAt(b.close).toFixed(1)}`).join('')
-	);
+	/** Where each drawn bar sits on screen, in the order `points` holds them. */
+	const coords = $derived(points.map((b, i) => [xAt(xs[i]), yAt(b.close)] as const));
+
+	const pathOf = (pts: (readonly [number, number])[]) =>
+		pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
+
+	const preCount = $derived(day?.pre.length ?? 0);
+	const sessionEnd = $derived(preCount + session.length);
+
+	const sessionPts = $derived(coords.slice(preCount, sessionEnd));
+	const line = $derived(pathOf(sessionPts));
 	const area = $derived(
-		points.length
-			? `${line}L${xAt(xs[xs.length - 1]).toFixed(1)},${plotBottom}L${xAt(xs[0]).toFixed(1)},${plotBottom}Z`
+		sessionPts.length
+			? `${line}L${sessionPts[sessionPts.length - 1][0].toFixed(1)},${plotBottom}` +
+					`L${sessionPts[0][0].toFixed(1)},${plotBottom}Z`
 			: ''
 	);
+
+	/*
+	 * The grey line. The after-hours path starts from the session's last point
+	 * so the line is continuous through 16:00; the pre-market one is only ever
+	 * drawn before the session has a bar, so there is nothing for it to join.
+	 */
+	const preLine = $derived(pathOf(coords.slice(0, preCount)));
+	const postLine = $derived(
+		pathOf(coords.slice(sessionPts.length ? sessionEnd - 1 : sessionEnd))
+	);
+	const hasPost = $derived(coords.length > sessionEnd);
 
 	/* About one price label per 44px of plot, so the shorter chart does not
 	   stack labels into each other: four at both heights it is drawn at. */
@@ -112,7 +158,7 @@
 	 */
 	const xTicks = $derived.by(() => {
 		const kept: { x: number; label: string; anchor: 'start' | 'middle' | 'end' }[] = [];
-		for (const t of timeTicks(points, range)) {
+		for (const t of timeTicks(points, range, clockWindow)) {
 			const x = xAt(t.x);
 			if (kept.length && x - kept[kept.length - 1].x < LABEL_GAP) continue;
 			const anchor = x < LEFT + 24 ? 'start' : x > LEFT + plotW - 24 ? 'end' : 'middle';
@@ -141,13 +187,18 @@
 		pointer = e.clientX - box.left + LEFT;
 	}
 
-	const change = (close: number) =>
-		baseline ? `${signed(((close - baseline) / baseline) * 100)}%` : undefined;
+	/* A bar's move from its own basis: an after-hours bar from the session's
+	   close, every other from the baseline (`moveBasis`). */
+	const change = (bar: ApiBar) => {
+		const from = day ? moveBasis(bar, day, baseline) : baseline;
+		return from ? `${signed(((bar.close - from) / from) * 100)}%` : undefined;
+	};
 
 	const summary = $derived(
 		points.length && last
 			? `${symbol}, ${range}: ${num(points[0].close)} to ${num(last.close)}` +
-					(change(last.close) ? `, ${change(last.close)}` : '')
+					(change(last) ? `, ${change(last)}` : '') +
+					(last.session === 'post' ? ' after hours' : last.session === 'pre' ? ' pre-market' : '')
 			: `${symbol} price chart`
 	);
 </script>
@@ -186,8 +237,18 @@
 					</text>
 				{/if}
 
-				<path d={area} fill="url(#{gradient})" />
-				<path d={line} class="line" class:up class:down={!up} />
+				{#if area}
+					<path d={area} fill="url(#{gradient})" />
+				{/if}
+				{#if preCount}
+					<path d={preLine} class="line extended" data-session="pre" />
+				{/if}
+				{#if line}
+					<path d={line} class="line" class:up class:down={!up} />
+				{/if}
+				{#if hasPost}
+					<path d={postLine} class="line extended" data-session="post" />
+				{/if}
 
 				{#if last && !hovered}
 					<circle
@@ -195,14 +256,23 @@
 						cy={yAt(last.close)}
 						r="3.5"
 						class="dot"
-						class:up
-						class:down={!up}
+						class:extended={last.session !== undefined}
+						class:up={last.session === undefined && up}
+						class:down={last.session === undefined && !up}
 					/>
 				{/if}
 
 				{#if hovered}
 					<line x1={hovered.x} y1={TOP} x2={hovered.x} y2={plotBottom} class="crosshair" />
-					<circle cx={hovered.x} cy={hovered.y} r="4" class="dot" class:up class:down={!up} />
+					<circle
+						cx={hovered.x}
+						cy={hovered.y}
+						r="4"
+						class="dot"
+						class:extended={hovered.bar.session !== undefined}
+						class:up={hovered.bar.session === undefined && up}
+						class:down={hovered.bar.session === undefined && !up}
+					/>
 				{/if}
 
 				<rect
@@ -220,7 +290,7 @@
 
 			{#if hovered}
 				{@const flip = hovered.x > LEFT + plotW - 150}
-				{@const move = change(hovered.bar.close)}
+				{@const move = change(hovered.bar)}
 				<div class="tip" class:flip style:--x="{hovered.x}px" aria-hidden="true">
 					<span class="tip-price">{num(hovered.bar.close)}</span>
 					{#if move}
@@ -314,6 +384,16 @@
 	.line.down,
 	.dot.down {
 		stroke: var(--down);
+	}
+
+	/* The extended hours: a muted ink, never `--up` or `--down`, and no wash. */
+	.line.extended,
+	.dot.extended {
+		stroke: var(--chart-extended);
+	}
+
+	.line.extended {
+		stroke-width: 1.5;
 	}
 
 	.dot {

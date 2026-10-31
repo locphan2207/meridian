@@ -6,7 +6,10 @@ import {
 	closeBefore,
 	chartReadout,
 	chartWindow,
+	intradayDay,
+	moveBasis,
 	pointLabel,
+	REGULAR_WINDOW,
 	positions,
 	priceTicks,
 	timeTicks,
@@ -272,5 +275,123 @@ describe('trendLine', () => {
 		expect(spark?.base).toBe(0);
 		expect(spark?.points[1][1]).toBe(1);
 		expect(spark?.dir).toBe('down');
+	});
+});
+
+/* ---- The extended hours on 1D ----------------------------------------- */
+
+const bar = (date: string, time: string, close: number, session?: 'pre' | 'post'): ApiBar => ({
+	date: iso(date, time),
+	open: close,
+	high: close,
+	low: close,
+	close,
+	...(session ? { session } : {})
+});
+
+describe('intradayDay', () => {
+	const pre = [bar('2026-10-30', '04:00:00', 12.36, 'pre'), bar('2026-10-30', '08:55:00', 12.1, 'pre')];
+	const regular = [bar('2026-10-30', '09:30:00', 11.6), bar('2026-10-30', '15:55:00', 12.16)];
+	const post = [bar('2026-10-30', '16:00:00', 12.2, 'post'), bar('2026-10-30', '19:55:00', 12.3, 'post')];
+
+	it('is the regular session alone, at 09:30–16:00, with no extended bars to draw', () => {
+		const d = intradayDay(regular, undefined);
+		expect(d.bars).toEqual(regular);
+		expect(d.pre).toEqual([]);
+		expect(d.post).toEqual([]);
+		expect(d.window).toEqual(REGULAR_WINDOW);
+		// An empty extended answer is the same day: absent means no padding.
+		expect(intradayDay(regular, []).window).toEqual({ from: 570, to: 960 });
+	});
+
+	it('runs on to 20:00 once there is an after-hours bar, and drops the pre-market after the open', () => {
+		const d = intradayDay(regular, [...pre, ...post]);
+		expect(d.bars).toEqual([...regular, ...post]);
+		expect(d.pre).toEqual([]);
+		expect(d.post).toEqual(post);
+		expect(d.window).toEqual({ from: 570, to: 1200 });
+	});
+
+	it('draws the pre-market from 04:00 before the session has a bar, partway to 16:00', () => {
+		const d = intradayDay([], pre);
+		expect(d.bars).toEqual(pre);
+		expect(d.regular).toEqual([]);
+		expect(d.window).toEqual({ from: 240, to: 960 });
+		expect(positions(d.bars, '1D', d.window)).toEqual([0, (8 * 60 + 55 - 240) / 720]);
+	});
+
+	it('keeps only the day being drawn', () => {
+		const thursday = [bar('2026-10-29', '17:00:00', 11.5, 'post')];
+		const d = intradayDay(regular, [...thursday, ...post]);
+		expect(d.post).toEqual(post);
+		// Before Monday's open, Friday's after hours is not Monday's pre-market.
+		const monday = [bar('2026-11-02', '04:10:00', 12.4, 'pre')];
+		expect(intradayDay([], [...post, ...monday]).bars).toEqual(monday);
+	});
+
+	it('is empty with nothing to draw', () => {
+		expect(intradayDay(undefined, undefined)).toEqual({
+			bars: [],
+			regular: [],
+			pre: [],
+			post: [],
+			window: REGULAR_WINDOW
+		});
+	});
+
+	it('places the session and the after hours on one clock', () => {
+		const d = intradayDay(regular, post);
+		const xs = positions(d.bars, '1D', d.window);
+		expect(xs[0]).toBe(0);
+		expect(xs[2]).toBeCloseTo((960 - 570) / 630);
+	});
+});
+
+describe('moveBasis', () => {
+	const regular = [bar('2026-10-30', '09:30:00', 11.6), bar('2026-10-30', '15:55:00', 12.16)];
+
+	it('measures an after-hours bar from the session’s close, and the rest from the previous close', () => {
+		expect(moveBasis(bar('2026-10-30', '17:00:00', 12.3, 'post'), { regular }, 11.45)).toBe(12.16);
+		expect(moveBasis(regular[1], { regular }, 11.45)).toBe(11.45);
+		expect(moveBasis(bar('2026-10-30', '07:00:00', 12, 'pre'), { regular: [] }, 11.45)).toBe(11.45);
+	});
+
+	it('falls back to the previous close when no session has traded', () => {
+		expect(moveBasis(bar('2026-10-30', '17:00:00', 12.3, 'post'), { regular: [] }, 11.45)).toBe(11.45);
+	});
+});
+
+describe('timeTicks — the extended hours', () => {
+	it('labels every second hour once the day is wider than the session', () => {
+		expect(timeTicks([], '1D', { from: 570, to: 1200 }).map((t) => t.label)).toEqual([
+			'10:00',
+			'12:00',
+			'14:00',
+			'16:00',
+			'18:00'
+		]);
+		expect(timeTicks([], '1D', { from: 240, to: 960 }).map((t) => t.label)).toEqual([
+			'06:00',
+			'08:00',
+			'10:00',
+			'12:00',
+			'14:00'
+		]);
+	});
+
+	it('puts 16:00 where the session ends', () => {
+		const tick = timeTicks([], '1D', { from: 570, to: 1200 }).find((t) => t.label === '16:00');
+		expect(tick?.x).toBeCloseTo(390 / 630);
+	});
+});
+
+describe('pointLabel — the extended hours', () => {
+	it('names the session an extended bar belongs to', () => {
+		expect(pointLabel(bar('2026-10-30', '17:05:00', 1, 'post'), '1D')).toBe(
+			'Oct 30 · 17:05 ET · After hours'
+		);
+		expect(pointLabel(bar('2026-10-30', '07:00:00', 1, 'pre'), '1D')).toBe(
+			'Oct 30 · 07:00 ET · Pre-market'
+		);
 	});
 });
