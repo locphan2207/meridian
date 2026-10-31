@@ -4,6 +4,7 @@
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import { live, quoteOf, quotesOf } from '$lib/state/live.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
+	import { viewport } from '$lib/state/viewport.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { signalReads } from '$lib/state/signalReads.svelte';
 	import Logo from '$lib/ui/Logo.svelte';
@@ -48,16 +49,17 @@
 
 	const onTerminal = $derived(page.url.pathname.startsWith('/terminal'));
 
-	function onselect(symbol: string, open = false) {
+	function onselect(symbol: string) {
 		selection.select(symbol);
-		// Picking from the rail doesn't switch views (that's the top nav's job),
-		// but on the terminal the URL has to follow the selection. A mover is the
-		// exception: it is offered as a way in, so it goes to the terminal from
-		// anywhere — as a new history entry when it changes the view, so Back
-		// returns to the map or screener it was picked from.
-		if (onTerminal || open) {
-			goto(`/terminal/${symbol}`, { replaceState: onTerminal, noScroll: true, keepFocus: true });
-		}
+		// Picking a name from the rail opens it in the terminal from any route
+		// (owner's choice, 2026-10-31; it used to only select on the map, screener
+		// and macro). Off the terminal that changes the view, so it is a new
+		// history entry and Back returns to the map or screener it was picked
+		// from; on the terminal only the symbol changes, so it replaces.
+		goto(`/terminal/${symbol}`, { replaceState: onTerminal, noScroll: true, keepFocus: true });
+		// Below 1280 the rail is an overlay over the view; leave it open and the
+		// terminal the click just asked for is hidden behind it.
+		viewport.watchlistOpen = false;
 	}
 
 	function onremove(symbol: string) {
@@ -75,7 +77,8 @@
 		// Any listed symbol is openable, so the first on the list is the fallback —
 		// this used to search for the first one present in the fixture.
 		const [fallback] = watchlist.symbols;
-		if (fallback) onselect(fallback);
+		// Dismissing is not a way in: off the terminal it only moves the selection.
+		if (fallback) onTerminal ? onselect(fallback) : selection.select(fallback);
 	}
 </script>
 
@@ -140,7 +143,7 @@
 		{/each}
 	</div>
 
-	<MarketMovers onselect={(symbol) => onselect(symbol, true)} />
+	<MarketMovers {onselect} />
 </aside>
 
 <style>
