@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { live } from '$lib/state/live.svelte';
 	import { tape } from '$lib/state/tape.svelte';
 	import { ticker } from '$lib/state/ticker.svelte';
-	import { session as account } from '$lib/state/session.svelte';
+	import AccountMenu from './AccountMenu.svelte';
 
 	/**
 	 * The one thing in this component that is an `$effect`, and it is category 1
@@ -15,25 +14,6 @@
 	 * rather than per-component.
 	 */
 	$effect(() => ticker.watch());
-
-	/**
-	 * The avatar, which is now the account control.
-	 *
-	 * Signed out it goes to the sign-in screen; signed in it shows initials and
-	 * signs out. It stays empty while the session is still `unknown` rather than
-	 * drawing the signed-out state first — flashing the wrong identity for the
-	 * half second before `/api/me` answers is exactly what that third state
-	 * exists to prevent.
-	 */
-	const initials = $derived(account.user?.initials ?? '');
-	const accountLabel = $derived(
-		account.signedIn ? `Signed in as ${account.user?.email ?? ''} — sign out` : 'Sign in'
-	);
-
-	async function useAccount() {
-		if (account.signedIn) await account.signOut();
-		else await goto('/signin');
-	}
 
 	/**
 	 * The session, from the tape.
@@ -185,13 +165,8 @@
 		>
 	{/if}
 
-	<button
-		class="avatar"
-		class:named={account.signedIn}
-		aria-label={accountLabel}
-		title={accountLabel}
-		onclick={useAccount}>{account.settled ? initials : ''}</button
-	>
+	<!-- The avatar, and the account menu it opens. -->
+	<AccountMenu />
 </div>
 
 <style>
@@ -256,26 +231,6 @@
 		letter-spacing: 0.06em;
 		white-space: nowrap;
 		flex: none;
-	}
-
-	.avatar.named {
-		background: var(--accent);
-		color: var(--desk);
-		font-size: var(--text-label);
-		font-weight: 600;
-		letter-spacing: 0.02em;
-	}
-
-	.avatar {
-		width: 22px;
-		height: 22px;
-		border-radius: 50%;
-		background: var(--hairline);
-		/* Grid rather than block: it holds initials now, and they centre. */
-		display: grid;
-		place-items: center;
-		flex: none;
-		transition: background var(--dur-hover) var(--ease);
 	}
 
 	/* Tight widths: drop the session clock, but never the
