@@ -30,6 +30,8 @@ import {
 	rollingVol,
 	trailingReturn
 } from '$lib/domain/stats';
+import { clockSession, dayMove } from '$lib/domain/dayMove';
+import { sessionOf, type TapeSession } from '$lib/domain/session';
 import { cached } from './cache';
 import { positioningOf, type Positioning } from './chain';
 import * as cboe from './sources/cboe';
@@ -40,12 +42,14 @@ import { BENCHMARK } from './tape';
 
 export interface Snapshot {
 	symbol: string;
+	/** The regular session's price: live during it, its last close outside it. */
 	px: number;
-	pct: number;
+	/** The regular session's move. Absent when that session cannot be established. */
+	pct?: number;
 	open: number;
 	high: number;
 	low: number;
-	prevClose: number;
+	prevClose?: number;
 	volume?: number;
 	/** 30-day implied volatility as a fraction. Cboe only, so options names only. */
 	iv30?: number;
@@ -54,19 +58,57 @@ export interface Snapshot {
 	at: number;
 }
 
-export async function snapshot(symbol: string): Promise<Snapshot | null> {
+/**
+ * Which session it is, by Nasdaq's own market status — the benchmark's quote,
+ * the same read the top bar's status chip shows, so one cached request answers
+ * for every symbol in a batch. Falls back to the clock only when that read
+ * fails, and the clock only ever says `regular` (see `clockSession`).
+ */
+async function marketSession(): Promise<TapeSession | undefined> {
+	const status = await nasdaq
+		.quote(BENCHMARK)
+		.then((q) => q?.marketStatus)
+		.catch(() => undefined);
+	return sessionOf(status) ?? clockSession(new Date());
+}
+
+/**
+ * One name's price, locked to the regular session (`domain/dayMove.ts`).
+ *
+ * Cboe is the live price. Outside the session it carries the after-hours or
+ * pre-market trade and a previous close that has already rolled to the session
+ * just ended, so its pair is not the day's move; the last close and the move
+ * into it are read from Nasdaq's quote page instead, which publishes them.
+ * During the session that read is skipped — Nasdaq is asked for nothing it is
+ * not needed for.
+ */
+async function snapshot(symbol: string, now: TapeSession | undefined): Promise<Snapshot | null> {
 	const sym = symbol.toUpperCase();
 
 	const fromCboe = await cboe.quote(sym).catch(() => null);
+
+	// Nasdaq's quote is read when it is the price (no Cboe root) or when it is
+	// the regular close (outside the session).
+	const fromNasdaq =
+		!fromCboe || now !== 'regular' ? await nasdaq.quote(sym).catch(() => null) : null;
+	if (!fromCboe && !fromNasdaq) return null;
+
+	// The name's own status, where it was read, over the benchmark's: either side
+	// of 16:00 the two caches can disagree by a few seconds, and this is the one
+	// the close came with.
+	const own = sessionOf(fromNasdaq?.marketStatus) ?? now;
+
 	if (fromCboe) {
+		const move = dayMove(own, fromCboe, fromNasdaq?.lastClose);
 		return {
 			symbol: sym,
-			pct: fromCboe.prevClose ? ((fromCboe.px - fromCboe.prevClose) / fromCboe.prevClose) * 100 : 0,
-			px: fromCboe.px,
+			px: move.px,
+			pct: move.pct,
+			// Cboe's range is the regular session's; it contains its own close.
 			open: fromCboe.open,
-			high: fromCboe.high,
-			low: fromCboe.low,
-			prevClose: fromCboe.prevClose,
+			high: move.closed ? Math.max(fromCboe.high, move.px) : fromCboe.high,
+			low: move.closed ? Math.min(fromCboe.low, move.px) : fromCboe.low,
+			prevClose: move.prevClose,
 			volume: fromCboe.volume,
 			iv30: fromCboe.iv30,
 			source: 'cboe',
@@ -74,29 +116,34 @@ export async function snapshot(symbol: string): Promise<Snapshot | null> {
 		};
 	}
 
-	const fromNasdaq = await nasdaq.quote(sym).catch(() => null);
-	if (!fromNasdaq) return null;
-
+	const q = fromNasdaq!;
+	// Nasdaq's quote is the price here, and in the session its own change is the
+	// day's: the previous close is the difference, as `nasdaq.quote` derives it.
+	const move = dayMove(own, { px: q.px, prevClose: q.prevClose }, q.lastClose);
 	return {
 		symbol: sym,
-		px: fromNasdaq.px,
-		pct: fromNasdaq.pct,
+		px: move.px,
+		pct: move.pct,
 		// Nasdaq's `/info` carries no session OHLC — the last sale and the change
 		// and nothing else. Rather than invent an open, these collapse to the one
-		// thing that is true: the day's range contains the last price.
-		open: fromNasdaq.px,
-		high: fromNasdaq.px,
-		low: fromNasdaq.px,
-		prevClose: fromNasdaq.prevClose ?? fromNasdaq.px,
-		volume: fromNasdaq.volume,
+		// thing that is true: the day's range contains the price.
+		open: move.px,
+		high: move.px,
+		low: move.px,
+		prevClose: move.prevClose,
+		volume: q.volume,
 		source: 'nasdaq',
 		at: Date.now()
 	};
 }
 
-/** Snapshots for many symbols, dropping the ones nothing answered for. */
+/**
+ * Snapshots for many symbols, dropping the ones nothing answered for. The
+ * session is read once for the batch, so every row is locked to the same one.
+ */
 export async function snapshots(symbols: string[]): Promise<Snapshot[]> {
-	const settled = await Promise.allSettled(symbols.map((s) => snapshot(s)));
+	const session = await marketSession();
+	const settled = await Promise.allSettled(symbols.map((s) => snapshot(s, session)));
 	return settled
 		.map((r) => (r.status === 'fulfilled' ? r.value : null))
 		.filter((s): s is Snapshot => s !== null);
