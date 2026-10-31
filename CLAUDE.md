@@ -688,11 +688,11 @@ and the map tile's hover hairline are kept under it; everything else goes.
   extended-hours prices and the accumulated chatter history are Meridian Pro.
   See `## Billing` below — including why the gate is in `routes/api/` and
   nowhere else, and why a deployment with no Stripe keys gates nothing at all.
-- **Google and SSO sign-in are drawn but disabled**, with a label saying so.
-  Both need a registered client with a third party, which is the one thing this
-  repository has never required of anyone running it. A control that looks
-  clickable and does nothing is a lie, and this is the screen whose whole job is
-  to be believed.
+- **There is no Google or SSO sign-in.** Both would need a registered client
+  with a third party, which is the one thing this repository has never required
+  of anyone running it. They were first drawn disabled with a label saying so;
+  the owner had the buttons removed in October 2026, because a control that
+  does nothing is a lie on the screen whose whole job is to be believed.
 - **"IV rank" is ranked against realised vol**, because no free source carries an
   implied-vol time series. Labelled as what it is rather than borrowing the name.
 - The root `README.md` has the full list under "Known gaps, all deliberate".
