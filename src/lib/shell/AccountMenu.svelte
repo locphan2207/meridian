@@ -7,8 +7,7 @@
 	 * The avatar, and the account menu it opens.
 	 *
 	 * Signed out it goes to the sign-in screen. Signed in it shows initials and
-	 * opens a menu: who is signed in, then the account's actions, with Sign out
-	 * last. It used to sign out on the click itself, with nothing but its
+	 * opens a menu: who is signed in, then Sign out. It used to sign out on the click itself, with nothing but its
 	 * tooltip to say so — a profile icon that ends the session the first time
 	 * anyone pokes at it to see whose it is (History, 2026-10-31).
 	 *
@@ -17,9 +16,11 @@
 	 * second before `/api/me` answers is exactly what that third state exists
 	 * to prevent.
 	 *
-	 * The actions are the ones the client already has: `session.signOut`, plain
-	 * and `everywhere`. There is no billing call on the client, so no upgrade or
-	 * portal item — an entry that did nothing would be a lie.
+	 * Sign out is the one action. There is no billing call on the client, so no
+	 * upgrade or portal item — an entry that did nothing would be a lie. Sign
+	 * out everywhere is left off on purpose: focus lands on the first item, so
+	 * Enter on the avatar and Enter again would end every session the account
+	 * has — the accidental sign-out this menu exists to prevent, made worse.
 	 *
 	 * No animation on open. The ⌘K panel's open animation was removed under
 	 * "Animation is rare and specified", and a menu is a click acknowledged.
@@ -62,9 +63,9 @@
 		}
 	}
 
-	async function signOut(everywhere: boolean) {
+	async function signOut() {
 		close(true);
-		await account.signOut(everywhere);
+		await account.signOut();
 	}
 
 	function onMenuKey(event: KeyboardEvent) {
@@ -128,10 +129,7 @@
 				<span class="email" title={account.user?.email}>{account.user?.email}</span>
 			</div>
 			<div class="rule" role="separator"></div>
-			<button class="item" role="menuitem" tabindex="-1" onclick={() => signOut(true)}
-				>Sign out of all devices</button
-			>
-			<button class="item" role="menuitem" tabindex="-1" onclick={() => signOut(false)}
+			<button class="item" role="menuitem" tabindex="-1" onclick={signOut}
 				>Sign out</button
 			>
 		</div>
