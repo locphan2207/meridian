@@ -2,7 +2,8 @@
  "head": {
   "vars": [
    "c",
-   "by"
+   "by",
+   "article"
   ]
  },
  "results": {
@@ -11,6 +12,10 @@
     "c": {
      "type": "uri",
      "value": "http://www.wikidata.org/entity/Q6690181"
+    },
+    "article": {
+     "type": "uri",
+     "value": "https://en.wikipedia.org/wiki/LoveSac"
     },
     "by": {
      "type": "literal",
