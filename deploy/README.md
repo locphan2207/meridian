@@ -422,6 +422,33 @@ retrying a request whose response was lost changes nothing, which is what makes
 Cloud Scheduler's first three jobs are free. The warmers use two; this is the
 third.
 
+### Running the collectors from a cloud session
+
+The `meridian-jobs` service account holds Cloud Scheduler Admin (create, update, pause
+and delete jobs), Cloud Datastore Index Admin (enable Firestore TTL policies), and the
+older Job Runner and Viewer roles. It has no Compute access, so it cannot read the VM's
+metadata. Two variables stand in for what the scripts would read from there:
+
+| Variable | Value |
+| --- | --- |
+| `INGEST_TOKEN` | the token in force; in a cloud session, `"$MERIDIAN_INGEST_TOKEN"` (same value as the VM's `env-INGEST_TOKEN`) |
+| `DOMAIN` | `meridianstock.app`; otherwise the scripts read `meridian-domain` from the VM |
+
+```bash
+unset CLOUDSDK_AUTH_ACCESS_TOKEN          # otherwise it overrides the activated key
+export CLOUDSDK_CONFIG="$(mktemp -d)"     # a scratch config, removed afterwards
+keyfile="$(umask 077; mktemp)"
+printf '%s' "$MERIDIAN_JOBS_KEY" >"$keyfile"
+gcloud auth activate-service-account --key-file="$keyfile"; rm -f "$keyfile"
+INGEST_TOKEN="$MERIDIAN_INGEST_TOKEN" DOMAIN=meridianstock.app \
+  PROJECT_ID=meridian-stock-dashboard ./deploy/collect-news.sh
+gcloud auth revoke --all; rm -rf "$CLOUDSDK_CONFIG"
+```
+
+With `INGEST_TOKEN` supplied, `collect.sh` treats it as already in force: it neither
+compares it with the VM nor writes it there. The release key cannot enable TTL policies
+or view Scheduler jobs.
+
 ### The news collection
 
 `collect-news.sh` is the same kind of job for the second stored dataset:
