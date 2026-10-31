@@ -617,7 +617,7 @@ The layout changes, not just the spacing:
   leaves 14px spare at 768 with the chip at its widest. Before the lift the bar
   had run 62px past the right edge with "Market map" in full, unseen, because
   the frame clips rather than scrolls. The quote header
-  is two rows — the identity and Alert, then the strip of eight across the full
+  is two rows — the identity, then the strip of eight across the full
   width — with the company name truncating rather than taking three lines. The
   screener keeps eight of its twelve columns (it drops Sector from 1099 down,
   and RSI, IV rank and Yield below 1024), the option chain's expiries are a
@@ -837,6 +837,13 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-10-31 — The Alert button and the bell removed.** The owner declined
+  the alerts design for its cost to scale (see `design/alerts.md`, which lands
+  in PR #110). The quote header's `Alert` button and the top bar's bell were
+  the two controls that went nowhere, and both came out with it: the header's
+  action slot and the spacer that pushed the button right, and the bell's
+  icon, styles and its phone-width rule. Nothing took their place.
 
 - **2026-10-29 — A crowded Flow label moves before the flow turns down.**
   The owner, on GOOG: the Flow chart read top to bottom on a wide screen.
