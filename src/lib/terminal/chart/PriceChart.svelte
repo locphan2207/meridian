@@ -8,6 +8,7 @@
 		priceTicks,
 		timeTicks
 	} from '$lib/domain/chart';
+	import { fiveDayTicks, sessionArea, sessionPath, type FiveDay } from '$lib/domain/fiveDay';
 	import { num, signed } from '$lib/domain/format';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
@@ -17,6 +18,12 @@
 		range: BarRange;
 		/** The range's bars with the latest price already folded in (`withLatest`). */
 		bars: ApiBar[] | undefined;
+		/**
+		 * `5D` as `fiveDay` assembled it: five intraday sessions, or five daily
+		 * closes with the reason. `undefined` on other ranges, and on `5D` while
+		 * any of its three reads is still out.
+		 */
+		fiveDay: FiveDay | undefined;
 		/** The close before the session `1D` draws (`closeBefore`). `1D` measures from it and draws it. */
 		prevClose: number | undefined;
 		/** Whether the request for these bars has come back, whatever it said. */
@@ -28,7 +35,7 @@
 		onretry: () => void;
 	}
 
-	let { symbol, range, bars, prevClose, settled, pending, error, onretry }: Props = $props();
+	let { symbol, range, bars, fiveDay, prevClose, settled, pending, error, onretry }: Props = $props();
 
 	/**
 	 * Meridian's price chart: one line of closing prices, in plain SVG.
@@ -47,6 +54,13 @@
 	 * Nothing animates. The design forbids animating the chart on a range
 	 * change, and a price that moves every 20 seconds moves the end of the line
 	 * in place.
+	 *
+	 * `5D` is five sessions of fifteen-minute closes when every one of them was
+	 * collected: each session has a fifth of the width, placed on its own
+	 * 09:30–16:00 clock as `1D` is, drawn as its own subpath so no line crosses
+	 * an overnight, and labelled at its start. Otherwise it is five daily
+	 * closes, with the note `fiveDay` wrote above the plot saying why — never
+	 * some sessions of one and some of the other.
 	 */
 
 	const gradient = $props.id();
@@ -67,8 +81,17 @@
 	let width = $state(0);
 	let H = $state(0);
 
-	const points = $derived(chartWindow(bars, range));
-	const xs = $derived(positions(points, range));
+	/** The intraday `5D`, when that is what is drawn. */
+	const sessions = $derived(range === '5D' && fiveDay?.kind === 'intraday' ? fiveDay : undefined);
+	/** The fallback's note, when `5D` is five daily closes. */
+	const note = $derived(range === '5D' && fiveDay?.kind === 'daily' ? fiveDay.note : undefined);
+	/** `5D` with its reads still out: a skeleton, not the daily line for a moment. */
+	const waiting = $derived(range === '5D' && bars !== undefined && fiveDay === undefined);
+
+	const points: { date: string; close: number }[] = $derived(
+		sessions ? sessions.points : waiting ? [] : chartWindow(bars, range)
+	);
+	const xs = $derived(sessions ? sessions.xs : positions(points, range));
 	const baseline = $derived(baselineOf(points, range, prevClose));
 	const last = $derived(points[points.length - 1]);
 	const up = $derived(last !== undefined && baseline !== undefined && last.close >= baseline);
@@ -91,12 +114,16 @@
 	const yAt = (v: number) => TOP + ((bounds.hi - v) / (bounds.hi - bounds.lo)) * (plotBottom - TOP);
 
 	const line = $derived(
-		points.map((b, i) => `${i ? 'L' : 'M'}${xAt(xs[i]).toFixed(1)},${yAt(b.close).toFixed(1)}`).join('')
+		sessions
+			? sessionPath(sessions, xAt, yAt)
+			: points.map((b, i) => `${i ? 'L' : 'M'}${xAt(xs[i]).toFixed(1)},${yAt(b.close).toFixed(1)}`).join('')
 	);
 	const area = $derived(
-		points.length
-			? `${line}L${xAt(xs[xs.length - 1]).toFixed(1)},${plotBottom}L${xAt(xs[0]).toFixed(1)},${plotBottom}Z`
-			: ''
+		sessions
+			? sessionArea(sessions, xAt, yAt, plotBottom)
+			: points.length
+				? `${line}L${xAt(xs[xs.length - 1]).toFixed(1)},${plotBottom}L${xAt(xs[0]).toFixed(1)},${plotBottom}Z`
+				: ''
 	);
 
 	/* About one price label per 44px of plot, so the shorter chart does not
@@ -112,7 +139,7 @@
 	 */
 	const xTicks = $derived.by(() => {
 		const kept: { x: number; label: string; anchor: 'start' | 'middle' | 'end' }[] = [];
-		for (const t of timeTicks(points, range)) {
+		for (const t of sessions ? fiveDayTicks(sessions) : timeTicks(points, range)) {
 			const x = xAt(t.x);
 			if (kept.length && x - kept[kept.length - 1].x < LABEL_GAP) continue;
 			const anchor = x < LEFT + 24 ? 'start' : x > LEFT + plotW - 24 ? 'end' : 'middle';
@@ -153,6 +180,9 @@
 </script>
 
 <div class="chart">
+	{#if note}
+		<p class="note">{note}</p>
+	{/if}
 	<!-- Measured here rather than on `.chart`, whose padding clientWidth counts. -->
 	<div class="plot" bind:clientWidth={width} bind:clientHeight={H}>
 		{#if points.length && width > 0 && H > 0}
@@ -168,6 +198,13 @@
 					<line x1={LEFT} y1={yAt(tick)} x2={LEFT + plotW} y2={yAt(tick)} class="grid" />
 					<text x={width - 6} y={yAt(tick) + 3} class="price-tick">{num(tick)}</text>
 				{/each}
+
+				{#if sessions}
+					<!-- Where each session after the first begins: the overnight the line does not cross. -->
+					{#each sessions.sessions.slice(1) as s (s.date)}
+						<line x1={xAt(s.x)} y1={TOP} x2={xAt(s.x)} y2={plotBottom} class="grid" />
+					{/each}
+				{/if}
 
 				{#each xTicks as tick (tick.label + tick.x)}
 					<text x={tick.x} y={H - 7} text-anchor={tick.anchor} class="time-tick">{tick.label}</text>
@@ -228,12 +265,12 @@
 							{move}
 						</span>
 					{/if}
-					<span class="tip-date">{pointLabel(hovered.bar, range)}</span>
+					<span class="tip-date">{pointLabel(hovered.bar, sessions ? '1D' : range)}</span>
 				</div>
 			{/if}
 		{:else if !points.length}
 			<div class="state">
-				{#if bars === undefined && (!settled || pending)}
+				{#if waiting || (bars === undefined && (!settled || pending))}
 					<Skeleton height="100%" radius="var(--r-chip)" />
 				{:else if bars === undefined && error}
 					<ErrorPanel title="The chart could not load" detail={error} {onretry} />
@@ -255,6 +292,17 @@
 		padding: 6px 14px 0;
 		position: relative;
 		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+
+	/* The fallback's reason, inside the chart's own box: the block keeps its
+	   height, and the plot below takes what is left. */
+	.note {
+		flex: none;
+		margin: 0 0 2px;
+		font-size: var(--text-label);
+		color: var(--ink-caption);
 	}
 
 	@media (max-width: 767px) {
@@ -264,7 +312,8 @@
 	}
 
 	.plot {
-		height: 100%;
+		flex: 1;
+		min-height: 0;
 		min-width: 0;
 	}
 
