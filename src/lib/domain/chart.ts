@@ -272,7 +272,7 @@ export function intradayDay(
  * the figure every day-change on screen uses.
  */
 export function moveBasis(
-	bar: ApiBar,
+	bar: Pick<ApiBar, 'session'>,
 	day: Pick<IntradayDay, 'regular'>,
 	prevClose: number | undefined,
 	sessionClose?: number
@@ -309,6 +309,8 @@ export function closeOn(
  * The server fetches more than the label says (`RANGE_DAYS` in `market.ts`);
  * this is where the surplus is cut back to what the toolbar promised. `5D`
  * counts sessions rather than months, and `1D` is already exactly one session.
+ * These are `5D`'s daily closes — its fallback, and its readout; the intraday
+ * `5D` the chart draws when five sessions were collected is `domain/fiveDay.ts`.
  */
 const RANGE_MONTHS: Partial<Record<BarRange, number>> = {
 	'1M': 1,
@@ -346,7 +348,7 @@ export function chartWindow(bars: ApiBar[] | undefined, range: BarRange): ApiBar
  * than one stretched to fill the width.
  */
 export function positions(
-	bars: ApiBar[],
+	bars: readonly Pick<ApiBar, 'date'>[],
 	range: BarRange,
 	window: DayWindow = REGULAR_WINDOW
 ): number[] {
@@ -389,7 +391,7 @@ export function closeBefore(
  * where the three months began.
  */
 export function baselineOf(
-	bars: ApiBar[],
+	bars: readonly Pick<ApiBar, 'close'>[],
 	range: BarRange,
 	prevClose?: number
 ): number | undefined {
@@ -470,7 +472,7 @@ export interface TimeTick {
  * before it at the width it actually has.
  */
 export function timeTicks(
-	bars: ApiBar[],
+	bars: readonly Pick<ApiBar, 'date'>[],
 	range: BarRange,
 	window: DayWindow = REGULAR_WINDOW
 ): TimeTick[] {
@@ -512,7 +514,7 @@ export function timeTicks(
 }
 
 /** The hover readout's date: the time on `1D`, the full date otherwise. */
-export function pointLabel(bar: ApiBar, range: BarRange): string {
+export function pointLabel(bar: Pick<ApiBar, 'date' | 'session'>, range: BarRange): string {
 	if (range !== '1D') return monthDayYear(bar.date);
 	const e = eastern(Date.parse(bar.date));
 	const at = `${monthDay(e.date)} · ${clock(e.minutes)} ET`;

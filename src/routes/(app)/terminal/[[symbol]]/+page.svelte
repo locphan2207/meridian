@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { emptyView } from '$lib/data/view';
 	import { chartReadout, closeBefore, closeOn, intradayDay, trendLine, withLatest } from '$lib/domain/chart';
+	import { fiveDay, fiveDaySpark } from '$lib/domain/fiveDay';
 	import { quoteView } from '$lib/domain/quote';
 	import { readFor } from '$lib/domain/signalRead';
 	import { bars } from '$lib/state/bars.svelte';
@@ -190,8 +191,28 @@
 	const sessionClose = $derived(
 		extendedShown?.length ? closeOn(bars.daily(symbol), shown) : undefined
 	);
+	/*
+	 * `5D`: the stored sessions, today from the `1D` read with the same fold,
+	 * and the daily bars above as the calendar and each session's close — or
+	 * five daily closes and the reason (`domain/fiveDay.ts`). The readout keeps
+	 * showing the daily bar, as it always has on this range.
+	 */
+	const five = $derived(
+		terminal.range === '5D'
+			? fiveDay({
+					history: bars.sessions(symbol),
+					historyFailed: bars.sessionsFailed(symbol),
+					today: withLatest(bars.get(symbol, '1D'), live.get(symbol), '1D', marketOpen),
+					todayFailed: bars.failed(symbol, '1D'),
+					daily: shown,
+					marketOpen
+				})
+			: undefined
+	);
 	/* The chart's line at the bar's size — the same bars, window and baseline. */
-	const trend = $derived(trendLine(shown, terminal.range, prevClose));
+	const trend = $derived(
+		five?.kind === 'intraday' ? fiveDaySpark(five) : trendLine(shown, terminal.range, prevClose)
+	);
 
 	/*
 	 * The checks read *daily* bars regardless of the toolbar's range — "RSI 14"
@@ -302,6 +323,7 @@
 				range={terminal.range}
 				bars={shown}
 				extended={extendedShown}
+				fiveDay={five}
 				{prevClose}
 				{sessionClose}
 				settled={bars.settled(symbol, terminal.range)}

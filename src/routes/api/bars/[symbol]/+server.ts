@@ -10,9 +10,15 @@
  * An unknown range is rejected rather than defaulted. Silently answering `3M`
  * for a mistyped range would put a number under a label that disagrees with it,
  * which is the failure mode this whole migration exists to remove.
+ *
+ * A symbol that answered with bars is noted in the intraday store's
+ * "recently requested" list (`noteRequested`) — the symbol and the day, no
+ * one's identity — so the scheduled collection stores `5D` sessions for names
+ * outside the index once readers open them.
  */
 
 import { BAR_RANGES, type ApiBar, type BarRange } from '$lib/data/api';
+import { noteRequested } from '$lib/server/intraday';
 import { bars } from '$lib/server/market';
 import { failed, notFound, ok } from '$lib/server/respond';
 import type { RequestHandler } from './$types';
@@ -31,6 +37,8 @@ export const GET: RequestHandler = async ({ params, url }) => {
 
 	try {
 		const rows = await bars(symbol, range);
+		// Only a real listing: a name that answered nothing is not worth a read a day.
+		if (rows.length) noteRequested(symbol);
 		// Bars from a session that has closed do not change again, so the daily
 		// ranges can be held far longer than the intraday one still filling in.
 		const cache = range === '1D' ? { maxAge: 60, swr: 300 } : { maxAge: 900, swr: 3600 };

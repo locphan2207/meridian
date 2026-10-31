@@ -57,7 +57,7 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              thirty endpoints — validate, call one function, respond
+routes/api/              thirty-four endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,commons}.ts
       lib/server/{http,cache,respond}.ts
@@ -125,6 +125,15 @@ routes/api/{news,ingest}/     the second: GDELT coverage, beside Nasdaq's articl
       lib/domain/{gkg,newsTagger,newsDomains,newsArchive}.ts
                                                the row; which company; which outlet;
                                                the documents, the merge, the cursor
+
+routes/api/{bars/[symbol]/sessions,ingest/intraday}/
+                              the third: each session's intraday closes, for 5D
+  lib/server/intraday.ts                       ingest after the close · answer by name
+                                               · note the names /api/bars was asked for
+    lib/server/history/ports.ts                the same store, its own collections
+    lib/server/sources/{nasdaq,ssga}.ts        the one-session chart read; the S&P 500
+      lib/domain/{intraday,fiveDay}.ts         clock, downsampling, the packed session,
+                                               the population; 5D assembled, or why not
 ```
 
 `$lib/server/` is server-only and SvelteKit enforces it — importing it into
@@ -403,13 +412,13 @@ tells "you could upgrade" from "this build sells nothing", the same job `durable
 does for chatter history. The `memory` driver, which grants Pro to anyone who
 asks, refuses to start under `NODE_ENV=production`.
 
-## What we store rather than fetch: chatter history and news coverage
+## What we store rather than fetch: chatter history, news coverage and intraday sessions
 
 Every other figure on screen is fetched, cached and thrown away, because every
 other upstream answers for the past when asked, or answers per name as often
-as we need. Two do not, for two different reasons, and they are the only
-datasets in the public market-data store. Chatter history is below; news
-coverage follows it under its own heading.
+as we need. Three do not, and they are the only datasets in the public
+market-data store. Chatter history is below; news coverage and intraday
+sessions follow it under their own headings.
 
 ### Chatter history
 
@@ -500,6 +509,50 @@ held at the edge for a minute rather than two. No notice in the list.
 Same store, same driver choice and same rules as chatter history: not the
 accounts store, memory allowed in production (the tab then shows Nasdaq's
 articles only), and the same `INGEST_TOKEN`.
+
+### Intraday sessions for 5D
+
+Nasdaq's chart feed — `charttype=rs`, the read `1D` makes — serves **one
+session** of minute prices and ignores every date parameter, so five sessions
+of intraday prices can only be kept as each one closes (owner's decision,
+October 2026). `deploy/collect-intraday.sh` schedules
+`POST /api/ingest/intraday` at 16:20 and 20:20 New York time on weekdays; each
+run stores the session the feed is serving once it has closed, as
+**fifteen-minute closes** — 26 a session, 14 on an early close, whose hours the
+`rs` read states. The 20:20 run reads only the names the first one missed. No
+other minute source is ever stitched in, because minute prices differ slightly
+from feed to feed; the `charting.nasdaq.com` route was declined because it
+answers only to a spoofed nasdaq.com Referer.
+
+**The population is public by construction.** The index funds the app draws,
+the S&P 500 from State Street, and up to a hundred names readers opened in the
+last week, capped at 620. That last group comes from `/api/bars` noting the
+symbol it answered — a symbol and a day, no one's identity, flushed at most
+every fifteen minutes. Never the accounts store, never a watchlist. A full run
+is ~520 Nasdaq requests at six a second, ~85 seconds, under the shared gate.
+
+**One packed document per session**, measured against one per name holding six
+sessions: 97 KB for 520 names (~190 bytes each, a tenth of the 1 MiB ceiling),
+one or two writes a day against ~1,000 reads-and-writes for the per-name shape,
+and a read is the newest six documents held ten minutes in `cache.ts` for every
+name. Expired ten calendar days after the session date by TTL on `expireAt` — about
+six to eight sessions, only what 5D needs — and filtered on read. The reasoning
+and the table are the docblock of `domain/intraday.ts`.
+
+**Gaps stay gaps.** A name whose read failed, came back empty or answered for
+another session is recorded as a gap for that session — never zeros, never
+backfilled.
+
+**5D is all five sessions or none** (`domain/fiveDay.ts`). The last four stored
+sessions, plus the newest from the `1D` read with the live fold, so `5D` and
+`1D` agree on today; each session ends on that day's daily close, so `5D` agrees
+with `1M`; the daily bars are the calendar, so a holiday is not a gap. Short of
+five — a fresh deployment, a new name, a gap, the memory driver, a store that
+did not answer — it is five daily closes with a note on the chart naming which,
+and `durable` on the wire tells "not yet" from "never". Never a mix.
+
+Same store, same driver choice and same token as the other two; memory allowed
+in production.
 
 ## Recurring UI patterns
 
@@ -596,13 +649,14 @@ and the map tile's hover hairline are kept under it; everything else goes.
   environment; it draws from TradingView's own delayed feed, and in that mode
   the chart and the figures can disagree by however far behind that feed runs.
 - **The 1D chart is the regular session, with the extended hours beside it in
-  grey** (owner's choice, 31 October 2026). The session, 09:30–16:00 ET, is
-  the coloured line with its wash, measured from the previous session's close
-  as the daily bars record it, and it is all `/api/bars?range=1D` answers —
-  the toolbar's readout and the live-price fold read it alone. Nasdaq's
-  intraday feed runs 04:00–20:00 and writes Eastern wall-clock time as if it
-  were UTC; `sources/nasdaq.ts` converts it and marks each bar outside the
-  session `pre` or `post`, served from the same read by
+  grey** (owner's choice, 31 October 2026). The session, 09:30–16:00 ET (or
+  to an early close), is the coloured line with its wash, measured from the
+  previous session's close as the daily bars record it, and it is all
+  `/api/bars?range=1D` answers — the toolbar's readout, the live-price fold
+  and the `5D` collection read it alone. Nasdaq's intraday feed runs
+  04:00–20:00 and writes Eastern wall-clock time as if it were UTC;
+  `sources/nasdaq.ts` converts it and marks each bar outside the session
+  `pre` or `post`, served from the same read and cache entry by
   `/api/bars/{symbol}/extended`. The chart draws them as an unfilled
   `--chart-extended` line: after hours whenever it exists, the axis running to
   20:00; the pre-market only before the session has a bar, so it never
@@ -610,8 +664,12 @@ and the map tile's hover hairline are kept under it; everything else goes.
   09:30–16:00 exactly (`intradayDay` in `domain/chart.ts`). The header's
   extended print is not folded onto the grey line — it is stamped when
   fetched, not when traded — and an after-hours bar's move is measured from
-  the session's official close, as that print's is. `5D` is five daily
-  closes — no free source has intraday history before today.
+  the session's official close, as that print's is. `5D` is five sessions of
+  fifteen-minute closes, collected as each session closes because the feed
+  keeps nothing older, with the newest session drawn from the `1D` read itself
+  — or, until five sessions have been collected for the name, five daily
+  closes with a note saying why (see "Intraday sessions for 5D" above). `5D`
+  draws no extended hours.
 - **The map is finviz's default: the S&P 500 by GICS sector, coloured by the
   last regular session's move at every hour.** Membership, weight and sector
   are State Street's — SPY's daily holdings and the eleven Select Sector SPDRs,
@@ -753,6 +811,7 @@ fetch/cache pattern the stores share.
 | Ownership: discretionary vs scheduled, and 13F staleness | `src/lib/domain/ownership.ts` |
 | The profile: which Wikidata statement is current, and the Noyce trap | `src/lib/domain/profile.ts` |
 | News coverage: why stored, the documents, the cursor | `src/lib/domain/newsArchive.ts`, `design/gdelt-news.md` |
+| 5D intraday: the session store, the population, the fallback | `src/lib/domain/intraday.ts`, `fiveDay.ts` |
 | Which company a headline is about, and which outlets | `src/lib/domain/newsTagger.ts`, `newsDomains.ts` |
 | Accounts: sessions, drivers, what a failure may say | `src/lib/server/accounts/index.ts` |
 | Billing: the gate, and what a webhook is allowed to do | `src/lib/server/billing/index.ts` |
