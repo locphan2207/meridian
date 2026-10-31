@@ -7,9 +7,19 @@
  * ```
  *
  * The shape and its measurements are in `domain/intraday.ts`. A `5D` read is
- * the newest six session documents, ordered by id — the date — which needs no
- * declared index, held in `cache.ts` and served to every name from there
- * (`server/intraday.ts`).
+ * the newest six session documents, held in `cache.ts` and served to every name
+ * from there (`server/intraday.ts`).
+ *
+ * That read lists the whole collection and chooses in code (`newestSessions`).
+ * It is one document a session, expired ten days after its date, so six to
+ * eight documents — reading all of them costs what reading six does. It is not
+ * `orderBy(documentId(), 'desc').limit(n)`: a descending order on `__name__`
+ * needs a composite index someone creates by hand, no file in this repository
+ * does, and without it the query fails FAILED_PRECONDITION in production while
+ * the memory driver and the tests pass. (An ascending order on the id is
+ * covered by the automatic index, but returns the oldest first, so a limit
+ * could not be applied in the query.) Expiry is filtered in code too, because
+ * TTL deletion can lag a day.
  *
  * Every write is a transaction that merges, for the reason `news-firestore.ts`
  * gives: a retry or an overlapping run reads what is there and adds to it, and
@@ -29,7 +39,7 @@ import {
 	mergeSession,
 	noteRecent,
 	packSession,
-	readableSession,
+	newestSessions,
 	unpackSession,
 	type RecentRequest
 } from '$lib/domain/intraday';
@@ -69,16 +79,13 @@ export function firestoreIntraday(): IntradayHistory {
 		durable: true,
 
 		async latest(limit) {
-			const { db, admin } = await firestore();
-			const snap = await db
-				.collection(SESSIONS)
-				.orderBy(admin.FieldPath.documentId(), 'desc')
-				.limit(limit)
-				.get();
-			const now = Date.now();
-			return snap.docs
+			const { db } = await firestore();
+			// The whole collection, unordered and unlimited. See the docblock.
+			const snap = await db.collection(SESSIONS).get();
+			const packs = snap.docs
 				.map((d) => read(d.data()))
-				.filter((p): p is NonNullable<typeof p> => p !== null && readableSession(p, now));
+				.filter((p): p is NonNullable<typeof p> => p !== null);
+			return newestSessions(packs, Date.now(), limit);
 		},
 
 		async session(date) {

@@ -388,6 +388,19 @@ export function mergeSession(prior: SessionPack | null, incoming: SessionPack): 
 /** Whether a stored session is still inside the retention window at `now`. */
 export const readableSession = (pack: SessionPack, now: number): boolean => pack.expireAt > now;
 
+/**
+ * The newest `limit` readable sessions, newest first. Both drivers call this,
+ * so the order and the expiry filter are one decision: the store hands over
+ * whatever it holds (a few documents — one a session, expired after ten days)
+ * and the choosing happens here, in code, where a test can reach it.
+ */
+export function newestSessions(packs: SessionPack[], now: number, limit: number): SessionPack[] {
+	return packs
+		.filter((p) => readableSession(p, now))
+		.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+		.slice(0, limit);
+}
+
 /* ---- The population ----------------------------------------------------- */
 
 /** The most names one run reads. With the funds and the index, ~100 places for recent names. */
