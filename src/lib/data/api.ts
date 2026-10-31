@@ -599,6 +599,90 @@ export interface ApiIncome {
 	at: number;
 }
 
+/* ---- Company profile ---------------------------------------------------- */
+
+/**
+ * Who published one fact on the profile.
+ *
+ * - `nasdaq` — the company's own description and website, as it gives them to Nasdaq.
+ * - `sec` — the business address the company files with the SEC.
+ * - `wikidata` — everything neither of those publishes: inception, founders,
+ *   chief executive, headcount, the logo's file, and a headquarters for a
+ *   listing the SEC has no address for. CC0.
+ */
+export type ApiProfileSource = 'nasdaq' | 'sec' | 'wikidata';
+
+/** The facts of `ApiProfile` that carry a source. */
+export type ApiProfileFact = 'name' | 'summary' | 'website' | 'headquarters' | 'founded' | 'founders' | 'ceo' | 'employees' | 'logo';
+
+/**
+ * The chief executive, only when Wikidata establishes the statement as the
+ * current one — see `domain/profile.ts`, and Intel, whose nine CEO
+ * statements include Robert Noyce's and establish none of them.
+ */
+export interface ApiProfileCeo {
+	name: string;
+	/** The year the statement says the term began. Absent when it gives none. */
+	since?: number;
+}
+
+/** The latest headcount Wikidata dates, and the year it is for. */
+export interface ApiProfileEmployees {
+	count: number;
+	/** `YYYY`, the year of its point in time. A figure without one is not sent. */
+	asOf: string;
+}
+
+/**
+ * The logo's file on Wikimedia Commons.
+ *
+ * The page draws `API.logo(symbol)`, never a Commons URL: `/api/*` is the only
+ * thing it talks to. `page` is the file's own page, which carries its licence,
+ * and is the link the tab puts beside the image.
+ */
+export interface ApiProfileLogo {
+	/** `Intel logo 2023.svg`. */
+	file: string;
+	page: string;
+}
+
+/**
+ * `GET /api/profile/:symbol` — the company profile at the top of Overview.
+ *
+ * Three reads settled independently (`server/profile.ts`): Nasdaq's company
+ * profile, the SEC's submissions record, and Wikidata. Every fact is
+ * optional, and absent means the source that publishes it has nothing — a
+ * fund has no founders and no CEO, and Nasdaq answers "Unsupported Asset
+ * Class" for its description. `partial` names a read that *failed*, which is
+ * a different state and is held for minutes rather than a day.
+ *
+ * `founded` is a date at the precision Wikidata gives it: `1968-07-18` to the
+ * day, `1955` to the year, never a year padded out to the first of January.
+ */
+export interface ApiProfile {
+	symbol: string;
+	/** The company's name as Nasdaq lists it. */
+	name?: string;
+	/** The company's description of itself, trailing "learn more at" pointers removed. */
+	summary?: string;
+	website?: string;
+	/** `Santa Clara, CA`; `Hsinchu, Taiwan`; a city alone where only Wikidata knows it. */
+	headquarters?: string;
+	/** `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, as precise as the source is. */
+	founded?: string;
+	founders?: string[];
+	ceo?: ApiProfileCeo;
+	employees?: ApiProfileEmployees;
+	logo?: ApiProfileLogo;
+	/** The Wikidata entity the facts came from, `Q248`, for the source link. */
+	wikidata?: string;
+	/** Which upstream each present fact came from. A fact that is absent has no entry. */
+	sources: Partial<Record<ApiProfileFact, ApiProfileSource>>;
+	/** Reads that failed: `nasdaq/profile`, `sec`, `wikidata`. Empty when all answered. */
+	partial: string[];
+	at: number;
+}
+
 /* ---- The option chain --------------------------------------------------- */
 
 /**
@@ -1616,6 +1700,9 @@ export const API = {
 	company: (symbol: string) => `/api/company/${encodeURIComponent(symbol.toUpperCase())}`,
 	earnings: (symbol: string) => `/api/earnings/${encodeURIComponent(symbol.toUpperCase())}`,
 	income: (symbol: string) => `/api/income/${encodeURIComponent(symbol.toUpperCase())}`,
+	profile: (symbol: string) => `/api/profile/${encodeURIComponent(symbol.toUpperCase())}`,
+	/** An image, not JSON: the `<img>` on the profile draws it directly. */
+	logo: (symbol: string) => `/api/logo/${encodeURIComponent(symbol.toUpperCase())}`,
 	bars: (symbol: string, range: BarRange) =>
 		`/api/bars/${encodeURIComponent(symbol.toUpperCase())}?range=${range}`,
 	chain: (symbol: string, expiry?: string) =>
