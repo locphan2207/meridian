@@ -2,11 +2,12 @@
  * The company profile on the Overview tab — which of an upstream's statements
  * is the current one, and what a date is precise to.
  *
- * Three upstreams, each authoritative for what it publishes (`server/profile.ts`
- * reads them): the company's own description and website as it gives them to
- * Nasdaq; the business address it files with the SEC; and Wikidata for what
- * neither publishes — inception, founders, chief executive, headcount and the
- * logo on Wikimedia Commons.
+ * Four upstreams, each authoritative for what it publishes (`server/profile.ts`
+ * reads them): the website the company gives Nasdaq; the business address it
+ * files with the SEC; Wikidata for what neither publishes — inception,
+ * founders, chief executive, headcount and the logo on Wikimedia Commons; and
+ * the lead of the English Wikipedia article that Wikidata entity links to,
+ * for the summary.
  *
  * ## Wikidata keeps history, and that is the trap
  *
@@ -90,6 +91,30 @@ export function entityOf(
     );
     if (ids.size === 1) return [...ids][0];
     if (ids.size > 1) return undefined;
+  }
+  return undefined;
+}
+
+const ARTICLE = /^https:\/\/en\.wikipedia\.org\/wiki\/(.+)$/;
+
+/**
+ * The title of the English Wikipedia article the entity's sitelink names, as
+ * the entity query carries it — `Apple Inc.`, from
+ * `https://en.wikipedia.org/wiki/Apple_Inc.` — or absent when it has none.
+ */
+export function articleOf(
+  results: SparqlResults | null | undefined,
+  id: string,
+): string | undefined {
+  for (const r of results?.results?.bindings ?? []) {
+    if (r.c?.value.match(ENTITY)?.[1] !== id) continue;
+    const path = r.article?.value.match(ARTICLE)?.[1];
+    if (!path) continue;
+    try {
+      return decodeURIComponent(path).replace(/_/g, " ");
+    } catch {
+      return undefined;
+    }
   }
   return undefined;
 }
@@ -384,30 +409,55 @@ export function filedPlaceOf(
   return `${city}, ${address.stateOrCountry}`;
 }
 
-/* ---- The company's own words ------------------------------------------------- */
-
-/** A sentence that only says where to read more, which a terminal has no use for. */
-const POINTER =
-  /^(learn more|for more information|more information|additional information|information about .+ (is|can be)|visit |follow |find out more)|\b(facebook|twitter|linkedin|instagram)\.com\b/i;
+/* ---- Wikipedia's lead ------------------------------------------------------- */
 
 /**
- * The description a company gives Nasdaq, tidied and nothing more: spacing
- * collapsed, the space before a full stop that Intel's has removed, and the
- * trailing sentences that only point elsewhere ("Learn more at intel.com",
- * "on Facebook at …") dropped. The rest is the company's own words and stays
- * them; absent when nothing is left.
+ * What Wikipedia's REST `page/summary/{title}` answers, as far as it is read.
+ * `type` is `standard` for an article, `disambiguation` for a list of
+ * meanings, and `no-extract` or `mainpage` for things that are neither.
  */
-export function summaryOf(text: string | null | undefined): string | undefined {
-  const clean = text
-    ?.replace(/\s+/g, " ")
-    .replace(/\s+([.,;:])/g, "$1")
-    .trim();
-  if (!clean) return undefined;
-  const sentences = clean.split(/(?<=[.!?])\s+(?=[A-Z])/);
-  while (sentences.length > 1 && POINTER.test(sentences[sentences.length - 1]))
-    sentences.pop();
-  if (sentences.length === 1 && POINTER.test(sentences[0])) return undefined;
-  return sentences.join(" ");
+export interface WikipediaSummary {
+  type?: string;
+  title?: string;
+  /** The Wikidata entity the page is the article for, `Q248`. */
+  wikibase_item?: string;
+  /** The lead's first paragraph as plain text, pronunciation parentheticals already removed. */
+  extract?: string;
+  content_urls?: { desktop?: { page?: string } };
+}
+
+export interface WikipediaLead {
+  /** The lead, as Wikipedia has it, with only its spacing collapsed. */
+  text: string;
+  /** The article's canonical title — the redirect's target, when it was one. */
+  title: string;
+  /** Its page, for the attribution line. */
+  url: string;
+}
+
+/**
+ * The summary, from the article the entity's own sitelink names — or absent.
+ *
+ * Absent when the page is not an article (a disambiguation page, Mercury
+ * being the case: "Mercury most commonly refers to: …"), when it has no
+ * extract, and when the page the title now lands on is another entity's
+ * article: a sitelink that has become a redirect into a parent company's
+ * page would otherwise put the parent's lead under the child's name. The
+ * text is not edited — Wikipedia's summary already drops the pronunciation
+ * parenthetical from the first sentence, and anything more would be
+ * rewriting a licensed text — beyond collapsing its whitespace.
+ */
+export function leadOf(
+  summary: WikipediaSummary | null | undefined,
+  entity: string,
+): WikipediaLead | undefined {
+  if (!summary || summary.type !== "standard") return undefined;
+  if (summary.wikibase_item !== entity) return undefined;
+  const text = summary.extract?.replace(/\s+/g, " ").trim();
+  const title = summary.title?.trim();
+  const url = summary.content_urls?.desktop?.page;
+  if (!text || !title || !url || !ARTICLE.test(url)) return undefined;
+  return { text, title, url };
 }
 
 /* ---- The logo's bytes -------------------------------------------------------- */

@@ -4,8 +4,10 @@ import { statementsOf } from "$lib/domain/profile";
 import { clearCache } from "./cache";
 
 /**
- * The profile is three reads settled, not chained. These pin that each fact
- * comes from the source that publishes it, that a failed read is named and
+ * The profile is four reads settled, not chained — Wikipedia's after
+ * Wikidata's, whose sitelink names the article. These pin that each fact
+ * comes from the source that publishes it, that the summary is Wikipedia's
+ * or nothing, that a failed read is named and
  * held for minutes while an empty one is an answer held for a day, and that
  * every read failing throws rather than caching a profile of nobody.
  */
@@ -15,6 +17,7 @@ const reads = {
   filer: vi.fn(),
   record: vi.fn(),
   wikidata: vi.fn(),
+  wikipedia: vi.fn(),
 };
 
 vi.mock("./sources/nasdaq", () => ({
@@ -27,6 +30,10 @@ vi.mock("./sources/sec", () => ({
 vi.mock("./sources/wikidata", () => ({
   wikidataRecord: (cik: number | undefined, s: string) =>
     reads.wikidata(cik, s),
+}));
+vi.mock("./sources/wikipedia", () => ({
+  wikipediaLead: (title: string, entity: string) =>
+    reads.wikipedia(title, entity),
 }));
 
 const { profile, ttlOf } = await import("./profile");
@@ -46,6 +53,7 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   reads.nasdaq.mockResolvedValue({
     name: "Intel Corporation",
+    // Nasdaq's answer still carries the blurb; nothing may read it.
     description: "Intel designs semiconductors. Learn more at intel.com .",
     url: "https://www.intel.com",
   });
@@ -54,16 +62,29 @@ beforeEach(() => {
     sic: "Semiconductors",
     address: { city: "SANTA CLARA", stateOrCountry: "CA" },
   });
-  reads.wikidata.mockResolvedValue({ id: "Q248", statements: intel });
+  reads.wikidata.mockResolvedValue({
+    id: "Q248",
+    article: "Intel",
+    statements: intel,
+  });
+  reads.wikipedia.mockResolvedValue(LEAD);
 });
+
+const LEAD = {
+  text: "Intel Corporation is an American multinational technology company headquartered in Santa Clara, California.",
+  title: "Intel",
+  url: "https://en.wikipedia.org/wiki/Intel",
+};
 
 describe("profile", () => {
   it("takes each fact from the source that publishes it", async () => {
     const p = await profile("intc");
     expect(reads.wikidata).toHaveBeenCalledWith(50863, "INTC");
+    expect(reads.wikipedia).toHaveBeenCalledWith("Intel", "Q248");
     expect(p).toMatchObject({
       name: "Intel Corporation",
-      summary: "Intel designs semiconductors.",
+      summary: LEAD.text,
+      article: { title: "Intel", url: "https://en.wikipedia.org/wiki/Intel" },
       website: "https://www.intel.com",
       headquarters: "Santa Clara, CA",
       founded: "1968-07-18",
@@ -73,7 +94,9 @@ describe("profile", () => {
       partial: [],
     });
     expect(p.sources).toMatchObject({
-      summary: "nasdaq",
+      name: "nasdaq",
+      website: "nasdaq",
+      summary: "wikipedia",
       headquarters: "sec",
       founded: "wikidata",
     });
@@ -106,6 +129,45 @@ describe("profile", () => {
     const empty = await profile("INTC");
     expect(empty.partial).toEqual([]);
     expect(ttlOf(empty)).toBe(24 * 60 * 60_000);
+  });
+
+  it("has no summary when the entity has no article — not Nasdaq's in its place", async () => {
+    reads.wikidata.mockResolvedValue({ id: "Q248", statements: intel });
+    const p = await profile("INTC");
+    expect(reads.wikipedia).not.toHaveBeenCalled();
+    expect(p.summary).toBeUndefined();
+    expect(p.article).toBeUndefined();
+    expect(p.sources.summary).toBeUndefined();
+    expect(p.website).toBe("https://www.intel.com");
+    expect(p.partial).toEqual([]);
+    expect(ttlOf(p)).toBe(24 * 60 * 60_000);
+  });
+
+  it("holds a disambiguation page or a missing article as an answer: absent, for a day", async () => {
+    reads.wikipedia.mockResolvedValue(null);
+    const p = await profile("INTC");
+    expect(p.summary).toBeUndefined();
+    expect(p.article).toBeUndefined();
+    expect(p.partial).toEqual([]);
+    expect(ttlOf(p)).toBe(24 * 60 * 60_000);
+  });
+
+  it("names a failed Wikipedia read, keeps the rest, and holds it for minutes", async () => {
+    reads.wikipedia.mockRejectedValue(new Error("wikipedia 429"));
+    const p = await profile("INTC");
+    expect(p.partial).toEqual(["wikipedia"]);
+    expect(p.summary).toBeUndefined();
+    expect(p.sources.summary).toBeUndefined();
+    expect(p.founded).toBe("1968-07-18");
+    expect(ttlOf(p)).toBe(5 * 60_000);
+  });
+
+  it("does not ask Wikipedia when Wikidata failed, and blames Wikidata alone", async () => {
+    reads.wikidata.mockRejectedValue(new Error("wikidata 429"));
+    const p = await profile("INTC");
+    expect(reads.wikipedia).not.toHaveBeenCalled();
+    expect(p.partial).toEqual(["wikidata"]);
+    expect(p.summary).toBeUndefined();
   });
 
   it("answers a fund with its facts absent, not an error", async () => {

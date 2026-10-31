@@ -2,7 +2,8 @@
  "head": {
   "vars": [
    "c",
-   "by"
+   "by",
+   "article"
   ]
  },
  "results": {
@@ -12,9 +13,13 @@
      "type": "uri",
      "value": "http://www.wikidata.org/entity/Q248"
     },
+    "article": {
+     "type": "uri",
+     "value": "https://en.wikipedia.org/wiki/Intel"
+    },
     "by": {
      "type": "literal",
-     "value": "cik"
+     "value": "ticker"
     }
    },
    {
@@ -22,9 +27,13 @@
      "type": "uri",
      "value": "http://www.wikidata.org/entity/Q248"
     },
+    "article": {
+     "type": "uri",
+     "value": "https://en.wikipedia.org/wiki/Intel"
+    },
     "by": {
      "type": "literal",
-     "value": "ticker"
+     "value": "cik"
     }
    }
   ]

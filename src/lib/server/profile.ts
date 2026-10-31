@@ -2,13 +2,11 @@
  * The company profile — what the company is, where, since when, and who
  * runs it — for the top of the Overview tab.
  *
- * Three reads, **settled, not chained**, each authoritative for what it
- * publishes:
+ * Four reads, **settled, not chained** — but for the one that cannot be:
  *
- * - **Nasdaq's company profile** for the description and the website: the
- *   company's own words, as it gives them to the exchange's site. Read as the
- *   company's, and labelled so — Intel's is a sentence of promotion, NVIDIA's
- *   is one line — because nothing keyless publishes a neutral one as data.
+ * - **Nasdaq's company profile** for the name and the website, as the
+ *   company gives them to the exchange's site. Its description is not read:
+ *   Intel's is a sentence of promotion and NVIDIA's one line.
  * - **The SEC's submissions record** for the headquarters: the business
  *   address the company files, which is the company saying where it is.
  *   Wikidata has a headquarters too, and for Apple it is "Apple Park"
@@ -19,7 +17,14 @@
  *   chief executive, headcount, and the logo's file on Commons. Which of its
  *   statements is *current* is `domain/profile.ts`, and the answer is often
  *   none.
- *
+ * - **Wikipedia** for the summary: the lead of the article the Wikidata
+ *   entity's English sitelink names (`sources/wikipedia.ts`). It is the only
+ *   source of the summary — no article is no summary, never Nasdaq's blurb in
+ *   its place. This read waits on Wikidata, because the sitelink is how the
+ *   article is found; Wikidata failing therefore leaves it unasked, which is
+ *   Wikidata's failure, and only a Wikipedia read that was made and failed
+ *   names `wikipedia` in `partial`.
+
  * Wikidata is asked by CIK when the SEC's ticker map names a filer, and by
  * ticker otherwise — so the map failing narrows the match rather than
  * taking Wikidata with it.
@@ -47,8 +52,8 @@ import {
   foundersOf,
   inceptionOf,
   logoOf,
-  summaryOf,
   wikidataPlaceOf,
+  type WikipediaLead,
 } from "$lib/domain/profile";
 import { cached } from "./cache";
 import { companyProfile, type CompanyProfile } from "./sources/nasdaq";
@@ -59,6 +64,7 @@ import {
   type FilerRecord,
 } from "./sources/sec";
 import { wikidataRecord, type WikidataRecord } from "./sources/wikidata";
+import { wikipediaLead } from "./sources/wikipedia";
 
 const DAY_MS = 24 * 60 * 60_000;
 const RETRY_MS = 5 * 60_000;
@@ -104,6 +110,12 @@ export async function profile(symbol: string): Promise<ApiProfile> {
       // One name for the SEC's two reads: the tab says "the SEC", not which file.
       const record = settle(recordRes, "sec");
       const wiki = settle(wikiRes, "wikidata");
+      const [leadRes] = await Promise.allSettled([
+        wiki?.article
+          ? wikipediaLead(wiki.article, wiki.id)
+          : Promise.resolve(null),
+      ]);
+      const lead = settle(leadRes, "wikipedia");
 
       // The SEC answered only if both its reads did; skipping the record
       // because the map failed is not the record answering.
@@ -112,6 +124,7 @@ export async function profile(symbol: string): Promise<ApiProfile> {
         failures.length &&
         nasdaq === undefined &&
         wiki === undefined &&
+        !lead &&
         !secAnswered
       )
         throw failures[0];
@@ -121,6 +134,7 @@ export async function profile(symbol: string): Promise<ApiProfile> {
         nasdaq ?? null,
         record ?? null,
         wiki ?? null,
+        lead ?? null,
         [...new Set(partial)],
         easternToday(),
       );
@@ -134,6 +148,7 @@ export function compose(
   nasdaq: CompanyProfile | null,
   record: FilerRecord | null,
   wiki: WikidataRecord | null,
+  lead: WikipediaLead | null,
   partial: string[],
   today: string,
 ): ApiProfile {
@@ -152,7 +167,11 @@ export function compose(
   // Nasdaq's only: the SEC's is an index key, `SPDR S&P 500 ETF TRUST`, and
   // the tab falls back to the company record's name rather than case it.
   put("name", nasdaq?.name, "nasdaq");
-  put("summary", summaryOf(nasdaq?.description), "nasdaq");
+  // Wikipedia's only. No article is no summary, not Nasdaq's blurb instead.
+  if (lead) {
+    put("summary", lead.text, "wikipedia");
+    out.article = { title: lead.title, url: lead.url };
+  }
   put("website", nasdaq?.url, "nasdaq");
   put("headquarters", filedPlaceOf(record?.address, record?.sic), "sec");
 
