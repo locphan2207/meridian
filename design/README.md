@@ -843,13 +843,26 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-31 — One tier: nothing is sold.** The owner: "Just treat everything
+  the same tier for now. I don't have a good plan for monetization yet." The
+  docs had described "Meridian Pro" as a product with four paid features
+  (option chain, screener per-symbol columns, extended-hours prices, chatter
+  history); they now say what is true — a single tier, every feature available
+  to everyone. The billing code stays, dormant, off while the Stripe keys are
+  unset (as in production), and is documented as machinery for if a paid tier is
+  ever turned on. A check of the UI with `billable: false` found nothing that
+  draws Pro, Upgrade, a lock, a price or a plan: the client never reads
+  `features` or `billable`, and the account menu has no billing item. No design
+  change was needed. No monetization plan exists; `MONETIZATION.md` is research,
+  not a decision.
+
 - **2026-10-31 — The avatar opens an account menu.** It used to sign out on
   the click itself, with only its tooltip to say so, and the owner was signed
   out by tapping it to see whose it was. Signed in, it now opens a small menu
   anchored under it — the address signed in, then Sign out — that closes on Escape (focus back on the avatar), on a click
   outside and on choosing an item. It opens without animation, for the reason
   the ⌘K panel's was removed. Signed out it still goes straight to `/signin`.
-  No upgrade or billing item: the client has no billing call yet. Sign out of
+  No upgrade or billing item: there is one tier and the client has no billing call. Sign out of
   all devices was drafted and dropped: focus lands on the first item, so two
   presses of Enter would have ended every session.
 - **2026-10-31 — Google and SSO sign-in buttons removed.** The owner reversed

@@ -98,7 +98,7 @@ routes/api/{auth,me}/    the account half — no cache, no public upstream
     lib/server/accounts/ports.ts               identity · store, two drivers each
       lib/domain/account.ts                    the rules, pure
 
-routes/api/billing/      the paid tier — checkout, portal, one signed webhook
+routes/api/billing/      dormant paid-tier machinery — checkout, portal, one signed webhook
   lib/server/billing/index.ts                  the operations, and the gate
     lib/server/billing/ports.ts                payments, two drivers
       lib/domain/billing.ts                    plans and entitlements, pure
@@ -336,6 +336,18 @@ because a sign-up must not fail because Nasdaq was slow.
 
 ## Billing
 
+**Meridian has a single tier. Every feature is available to everyone, signed in
+or not, and nothing is for sale.** There is no monetization plan yet (owner,
+2026-10-31: "treat everything the same tier for now"). The billing machinery was
+built and is kept, **dormant**: it stays off for as long as the Stripe keys
+(`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`) are unset,
+which is how production runs. Nothing on screen mentions a plan, a price or an
+upgrade, and `/api/billing/*` answers 404. The rest of this section describes
+how that machinery works **if a paid tier is ever turned on** — it is not a
+description of the product today. The four features it would withhold
+(`PRO_FEATURES`: the option chain, the screener's per-symbol columns,
+extended-hours prices, the accumulated chatter history) are free today.
+
 Stripe for subscriptions, driven from `lib/server/billing/` over its REST API —
 no SDK, for the reason `identity-gcp.ts` calls Identity Platform by hand. The
 browser never holds a publishable key, a client secret or a card field: Checkout
@@ -356,7 +368,7 @@ renewal for about two weeks, the usual cause is an expired card, and cutting
 someone off on the first failed attempt costs more than two weeks of service.
 `unpaid` is what it becomes when those retries are exhausted, and that does not.
 
-**The gate is in `routes/api/`, and it can only be there.** The app is
+**If switched on, the gate is in `routes/api/`, and can only be there.** The app is
 `ssr = false`, so anything the client does with `ApiEntitlements` is
 presentation — a hidden button is a hidden button, not a locked door, and
 `/api/chain/AAPL` is one `curl` away regardless. `requireFeature` is the paywall;
@@ -382,12 +394,13 @@ The customer id lives in the record the deletion erases, and once it is gone
 nothing can reach the portal to stop the charges. It is the one ordered pair of
 operations in the private API.
 
-**With no Stripe keys configured, nothing is gated** — the opposite of the
+**With no Stripe keys configured, nothing is gated — and that is the state
+Meridian ships in** — the opposite of the
 accounts layer's refusal, and deliberate. A gate is a promise there is a way
 through it; with no checkout page, gating would not be a paywall but a feature
 that stopped working on `git clone`. `ApiEntitlements.billable` is how the client
-tells "you could upgrade" from "this build sells nothing", the same job `durable`
-does for chatter history. The `memory` driver, which grants Pro to anyone who
+would tell "you could upgrade" from "this build sells nothing" (no client code reads it today; the answer is always the second), the same job `durable`
+does for chatter history. The `memory` billing driver, which would grant Pro to anyone who
 asks, refuses to start under `NODE_ENV=production`.
 
 ## What we store rather than fetch: chatter history and news coverage
@@ -682,12 +695,14 @@ and the map tile's hover hairline are kept under it; everything else goes.
   agree with the other. Signal Read's insider check counts the rows, never the
   counters, because only the rows can tell a scheduled-plan sale from a
   decision.
-- **The terminal's core stays public; four features are sold.** Quotes, the
-  chart, the company record, the map, fear & greed, search and news need no
-  account and no payment. The option chain, the screener's per-symbol columns,
-  extended-hours prices and the accumulated chatter history are Meridian Pro.
-  See `## Billing` below — including why the gate is in `routes/api/` and
-  nowhere else, and why a deployment with no Stripe keys gates nothing at all.
+- **Meridian has one tier: everything is free to everyone.** Quotes, the chart,
+  the company record, the map, fear & greed, search, news — and the option
+  chain, the screener's per-symbol columns, extended-hours prices and the
+  accumulated chatter history, which the dormant billing layer *could* gate as
+  "Meridian Pro" but does not (owner's decision, 2026-10-31: no monetization
+  plan yet). No client code draws a plan, price, lock or upgrade control. See
+  `## Billing` — it describes the machinery for if a paid tier is ever turned
+  on, including why the gate would be in `routes/api/` and nowhere else.
 - **There is no Google or SSO sign-in.** Both would need a registered client
   with a third party, which is the one thing this repository has never required
   of anyone running it. They were first drawn disabled with a label saying so;

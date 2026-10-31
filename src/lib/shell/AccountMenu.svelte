@@ -16,7 +16,7 @@
 	 * second before `/api/me` answers is exactly what that third state exists
 	 * to prevent.
 	 *
-	 * Sign out is the one action. There is no billing call on the client, so no
+	 * Sign out is the one action. There is one tier and no billing call on the client, so no
 	 * upgrade or portal item — an entry that did nothing would be a lie. Sign
 	 * out everywhere is left off on purpose: focus lands on the first item, so
 	 * Enter on the avatar and Enter again would end every session the account
