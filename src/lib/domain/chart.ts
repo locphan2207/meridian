@@ -22,8 +22,24 @@ import type { Spark } from './relative';
  * above the chart moves every 20 seconds. `withLatest` folds the newest
  * snapshot into the last bar so the two agree, and the page runs it once and
  * hands the result to both the chart and the readout — one computation, two
- * consumers. It only ever touches the regular session: a pre-market or
- * after-hours print is not part of any bar these ranges draw.
+ * consumers. It only ever touches the regular session, and only while
+ * Nasdaq's market status says the market is open.
+ *
+ * ## The extended hours on `1D`
+ *
+ * For an account that carries them (Meridian Pro), `1D` also draws the day's
+ * pre-market and after-hours bars as a grey line with no fill, either side of
+ * the regular session — `intradayDay` below decides which of them belong on
+ * the chart, and the axis widens to cover only what is drawn. The regular
+ * session keeps its colour, its wash and its readout; the grey line is
+ * context, not the session.
+ *
+ * The extended-hours *print* the header shows is **not** folded onto the grey
+ * line. The intraday feed behind the line and the print's table are both read
+ * every minute, so folding would buy no freshness, and the print is stamped
+ * with when it was fetched rather than when it traded: folded in, an
+ * after-hours lull would open a new five-minute bar at a price nothing traded
+ * at in it. The line is the feed's own points, and nothing else.
  *
  * ## Why there is no cache here
  *
@@ -35,9 +51,10 @@ import type { Spark } from './relative';
 
 /* ---- Session clock ------------------------------------------------------ */
 
+const PRE_OPEN = 4 * 60;
 const SESSION_OPEN = 9 * 60 + 30;
 const SESSION_CLOSE = 16 * 60;
-const SESSION_MINUTES = SESSION_CLOSE - SESSION_OPEN;
+const POST_CLOSE = 20 * 60;
 
 /** Matches the server's intraday buckets in `sources/nasdaq.ts`. */
 const INTRADAY_BUCKET_MS = 5 * 60_000;
@@ -170,6 +187,97 @@ export function withLatest(
 	return [...bars, today];
 }
 
+/* ---- The extended hours on 1D ------------------------------------------ */
+
+/** The stretch of the Eastern clock a `1D` chart spans, in minutes after midnight. */
+export interface DayWindow {
+	from: number;
+	to: number;
+}
+
+/** The regular session alone: what `1D` spans with no extended bars to draw. */
+export const REGULAR_WINDOW: DayWindow = { from: SESSION_OPEN, to: SESSION_CLOSE };
+
+export interface IntradayDay {
+	/** Every bar the chart draws, oldest first: `pre`, then `regular`, then `post`. */
+	bars: ApiBar[];
+	/** The regular session — coloured, washed, and the only part the readout reads. */
+	regular: ApiBar[];
+	/** Pre-market bars drawn grey to the left. Empty once the session has opened. */
+	pre: ApiBar[];
+	/** After-hours bars drawn grey to the right. */
+	post: ApiBar[];
+	window: DayWindow;
+}
+
+/**
+ * Which bars a `1D` chart draws, and across how much of the clock.
+ *
+ * `regular` is the session (with the live price already folded in); `extended`
+ * is the day's marked pre- and post-market bars, or `undefined` for an account
+ * that does not carry them. The result is the same bars split by session, plus
+ * the window the axis spans.
+ *
+ * - **One day.** The day drawn is the regular session's; with no regular bar
+ *   yet, the newest extended bar's. Extended bars from any other day are
+ *   dropped rather than drawn beside the wrong session.
+ * - **Pre-market only before the open.** Once the regular session has a bar,
+ *   the open itself carries what the pre-market said — the gap from the
+ *   previous close the dashed line marks — and keeping five and a half grey
+ *   hours to the left would squeeze the session into two-fifths of a phone's
+ *   width. Before the open there is no session to squeeze, and the grey line
+ *   is the only thing the day has traded. Its window then runs to 16:00, the
+ *   way a session in progress is drawn partway across its own.
+ * - **After hours whenever it exists.** The axis runs to 20:00 from the first
+ *   after-hours bar, as it runs to 16:00 from the first regular one.
+ * - **Absent means absent.** No extended bar drawn, no extended time on the
+ *   axis: the window is 09:30–16:00 exactly as without the feature.
+ */
+export function intradayDay(
+	regular: ApiBar[] | undefined,
+	extended: ApiBar[] | undefined
+): IntradayDay {
+	const session = (regular ?? []).filter((b) => b.session === undefined);
+	const outside = (extended ?? []).filter((b) => b.session !== undefined);
+	const dayOf = (b: ApiBar) => eastern(Date.parse(b.date)).date;
+
+	const anchor = session[session.length - 1] ?? outside[outside.length - 1];
+	if (!anchor) return { bars: [], regular: [], pre: [], post: [], window: REGULAR_WINDOW };
+	const day = dayOf(anchor);
+
+	const sameDay = outside.filter((b) => dayOf(b) === day);
+	const pre = session.length ? [] : sameDay.filter((b) => b.session === 'pre');
+	const post = sameDay.filter((b) => b.session === 'post');
+
+	return {
+		bars: [...pre, ...session, ...post],
+		regular: session,
+		pre,
+		post,
+		window: {
+			from: pre.length ? PRE_OPEN : SESSION_OPEN,
+			to: post.length ? POST_CLOSE : SESSION_CLOSE
+		}
+	};
+}
+
+/**
+ * The level one bar's move is measured from, for the chart's hover readout.
+ *
+ * An after-hours bar is measured from the session's own close — the last
+ * regular bar — as the header's after-hours print is (`domain/extendedBasis`).
+ * A regular or pre-market bar is measured from the previous session's close,
+ * the figure every day-change on screen uses.
+ */
+export function moveBasis(
+	bar: ApiBar,
+	day: Pick<IntradayDay, 'regular'>,
+	prevClose: number | undefined
+): number | undefined {
+	if (bar.session === 'post') return day.regular[day.regular.length - 1]?.close ?? prevClose;
+	return prevClose;
+}
+
 /* ---- What the chart draws ---------------------------------------------- */
 
 /**
@@ -208,14 +316,20 @@ export function chartWindow(bars: ApiBar[] | undefined, range: BarRange): ApiBar
  * right.
  *
  * Daily ranges space sessions evenly — weekends and holidays are not drawn as
- * flat gaps, as on any price chart. `1D` places each bar on the clock of the
- * regular session instead, 09:30 at the left and 16:00 at the right, so a
+ * flat gaps, as on any price chart. `1D` places each bar on the clock
+ * instead, across the day's `window` — 09:30 to 16:00 for the regular session
+ * alone, wider by whichever extended session is drawn (`intradayDay`) — so a
  * session still in progress draws as a line that stops partway across rather
  * than one stretched to fill the width.
  */
-export function positions(bars: ApiBar[], range: BarRange): number[] {
+export function positions(
+	bars: ApiBar[],
+	range: BarRange,
+	window: DayWindow = REGULAR_WINDOW
+): number[] {
 	if (range === '1D') {
-		return bars.map((b) => (eastern(Date.parse(b.date)).minutes - SESSION_OPEN) / SESSION_MINUTES);
+		const span = window.to - window.from;
+		return bars.map((b) => (eastern(Date.parse(b.date)).minutes - window.from) / span);
 	}
 	if (bars.length === 1) return [0.5];
 	return bars.map((_, i) => i / (bars.length - 1));
@@ -332,12 +446,23 @@ export interface TimeTick {
  * candidates; the component drops any that would sit too close to the one
  * before it at the width it actually has.
  */
-export function timeTicks(bars: ApiBar[], range: BarRange): TimeTick[] {
+export function timeTicks(
+	bars: ApiBar[],
+	range: BarRange,
+	window: DayWindow = REGULAR_WINDOW
+): TimeTick[] {
 	if (range === '1D') {
-		return [10, 11, 12, 13, 14, 15].map((h) => ({
-			x: (h * 60 - SESSION_OPEN) / SESSION_MINUTES,
-			label: clock(h * 60)
-		}));
+		// Every hour inside the window while it is the session's six and a half;
+		// every second hour once the extended hours widen it, so a sixteen-hour
+		// day offers labels a reader can count in rather than fifteen to thin.
+		const span = window.to - window.from;
+		const step = span > SESSION_CLOSE - SESSION_OPEN ? 2 : 1;
+		const out: TimeTick[] = [];
+		for (let h = Math.floor(window.from / 60) + 1; h * 60 < window.to; h++) {
+			if (h % step) continue;
+			out.push({ x: (h * 60 - window.from) / span, label: clock(h * 60) });
+		}
+		return out;
 	}
 
 	const xs = positions(bars, range);
@@ -367,7 +492,10 @@ export function timeTicks(bars: ApiBar[], range: BarRange): TimeTick[] {
 export function pointLabel(bar: ApiBar, range: BarRange): string {
 	if (range !== '1D') return monthDayYear(bar.date);
 	const e = eastern(Date.parse(bar.date));
-	return `${monthDay(e.date)} · ${clock(e.minutes)} ET`;
+	const at = `${monthDay(e.date)} · ${clock(e.minutes)} ET`;
+	if (bar.session === 'pre') return `${at} · Pre-market`;
+	if (bar.session === 'post') return `${at} · After hours`;
+	return at;
 }
 
 /* ---- The toolbar readout ------------------------------------------------ */

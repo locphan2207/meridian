@@ -576,6 +576,11 @@ export interface Bar {
 	 * different facts, and only one of them is a number.
 	 */
 	volume?: number;
+	/**
+	 * Set on an intraday bar outside the regular session: `pre` for 04:00–09:30
+	 * ET, `post` for 16:00–20:00. Absent on every regular and every daily bar.
+	 */
+	session?: 'pre' | 'post';
 }
 
 interface HistoricalBody {
@@ -639,7 +644,7 @@ export async function bars(symbol: string, days: number): Promise<Bar[]> {
 }
 
 /**
- * Today's regular session, 09:30–16:00 ET, as five-minute bars.
+ * The day's intraday line, 04:00–20:00 ET, as five-minute bars.
  *
  * The `1D` range is the one no daily endpoint can answer, and Nasdaq's chart
  * feed is the only free source for it. Four things about that payload shape the
@@ -657,19 +662,36 @@ export async function bars(symbol: string, days: number): Promise<Bar[]> {
  *   was stamped four hours early (five in winter) — invisible while nothing
  *   drew intraday times, and obvious the moment Meridian's own chart did.
  *   `fromEasternWall` turns it into a real instant.
- * - It runs **04:00–20:00**, pre-market through after-hours. The `1D` chart is
- *   the regular session, as TradingView's is by default and as every daily bar
- *   is, so the rest is dropped. Extended-hours prices have their own feed,
- *   `extendedHours` below.
+ * - It runs **04:00–20:00**, pre-market through after-hours. Every point is
+ *   kept and bucketed, and each extended-hours bar is marked with its session
+ *   (`pre` 04:00–09:30, `post` 16:00–20:00); a regular bar carries no mark.
+ *   `intraday` answers the regular session alone — the `1D` series the
+ *   toolbar's readout and the public chart read, as every daily bar is — and
+ *   `intradayExtended` the marked rest, which is Meridian Pro and is drawn as
+ *   the chart's grey line (`domain/chart.ts`, `intradayDay`). One upstream
+ *   read and one cache entry behind both, so the two halves are always the
+ *   same day's. The extended-hours *print* the header shows is a different
+ *   table, `extendedHours` below.
  *
  * Five-minute bars: 78 of them is a session, which is the resolution both the
- * chart and the toolbar's readout need.
+ * chart and the toolbar's readout need. Session edges fall on five-minute
+ * boundaries, so no bucket straddles two sessions.
  */
 const INTRADAY_BUCKET_MS = 5 * 60_000;
 const INTRADAY_TTL_MS = 60_000;
 
+const PRE_OPEN_MIN = 4 * 60;
 const SESSION_OPEN_MIN = 9 * 60 + 30;
 const SESSION_CLOSE_MIN = 16 * 60;
+const POST_CLOSE_MIN = 20 * 60;
+
+/** Which session a minute of the Eastern day is in, or none outside 04:00–20:00. */
+function sessionAt(minute: number): 'pre' | 'regular' | 'post' | undefined {
+	if (minute < PRE_OPEN_MIN || minute >= POST_CLOSE_MIN) return undefined;
+	if (minute < SESSION_OPEN_MIN) return 'pre';
+	if (minute < SESSION_CLOSE_MIN) return 'regular';
+	return 'post';
+}
 
 const EASTERN_WALL = new Intl.DateTimeFormat('en-US', {
 	timeZone: 'America/New_York',
@@ -709,7 +731,64 @@ interface ChartBody {
 	chart?: { x?: number; y?: number }[];
 }
 
-export async function intraday(symbol: string): Promise<Bar[]> {
+/**
+ * Nasdaq's chart points as five-minute bars, every session, oldest first.
+ *
+ * Exported for the test: the reduction is the part with a reason, and the
+ * fetch around it is not.
+ */
+export function intradayBars(chart: ChartBody['chart']): Bar[] {
+	const points = (chart ?? [])
+		.map((p) => ({ at: p.x, px: p.y }))
+		.filter(
+			(p): p is { at: number; px: number } =>
+				typeof p.at === 'number' &&
+				typeof p.px === 'number' &&
+				Number.isFinite(p.at) &&
+				Number.isFinite(p.px) &&
+				p.px > 0
+		)
+		.sort((a, b) => a.at - b.at);
+
+	const out: Bar[] = [];
+	let bucketStart = -1;
+
+	for (const p of points) {
+		// `p.at` is still wall-clock here, so the session test and the
+		// buckets are plain arithmetic on it; only the label converts.
+		// The point labelled 4:00 PM is the first after-hours print, not the
+		// closing auction — on 16 Oct 2026 NVDA's read 214.02 against an
+		// official close of 214.13, which the 3:59 point (214.125) matched.
+		const minute = Math.floor(p.at / 60_000) % 1440;
+		const session = sessionAt(minute);
+		if (!session) continue;
+		const start = Math.floor(p.at / INTRADAY_BUCKET_MS) * INTRADAY_BUCKET_MS;
+
+		if (start !== bucketStart) {
+			const bar: Bar = {
+				date: new Date(fromEasternWall(start)).toISOString(),
+				open: p.px,
+				high: p.px,
+				low: p.px,
+				close: p.px
+			};
+			if (session !== 'regular') bar.session = session;
+			out.push(bar);
+			bucketStart = start;
+			continue;
+		}
+
+		const bar = out[out.length - 1];
+		bar.high = Math.max(bar.high, p.px);
+		bar.low = Math.min(bar.low, p.px);
+		bar.close = p.px;
+	}
+
+	return out;
+}
+
+/** Every session's bars, from one cached read — see the docblock above. */
+async function intradayAll(symbol: string): Promise<Bar[]> {
 	const klass = await assetClass(symbol);
 	if (!klass) return [];
 
@@ -718,52 +797,21 @@ export async function intraday(symbol: string): Promise<Bar[]> {
 			`/quote/${encodeURIComponent(symbol)}/chart?assetclass=${klass}`,
 			'chart'
 		);
-
-		const points = (d?.chart ?? [])
-			.map((p) => ({ at: p.x, px: p.y }))
-			.filter(
-				(p): p is { at: number; px: number } =>
-					typeof p.at === 'number' &&
-					typeof p.px === 'number' &&
-					Number.isFinite(p.at) &&
-					Number.isFinite(p.px) &&
-					p.px > 0
-			)
-			.sort((a, b) => a.at - b.at);
-
-		const out: Bar[] = [];
-		let bucketStart = -1;
-
-		for (const p of points) {
-			// `p.at` is still wall-clock here, so the session test and the
-			// buckets are plain arithmetic on it; only the label converts.
-			// The point labelled 4:00 PM is the first after-hours print, not the
-			// closing auction — on 16 Oct 2026 NVDA's read 214.02 against an
-			// official close of 214.13, which the 3:59 point (214.125) matched.
-			const minute = Math.floor(p.at / 60_000) % 1440;
-			if (minute < SESSION_OPEN_MIN || minute >= SESSION_CLOSE_MIN) continue;
-			const start = Math.floor(p.at / INTRADAY_BUCKET_MS) * INTRADAY_BUCKET_MS;
-
-			if (start !== bucketStart) {
-				out.push({
-					date: new Date(fromEasternWall(start)).toISOString(),
-					open: p.px,
-					high: p.px,
-					low: p.px,
-					close: p.px
-				});
-				bucketStart = start;
-				continue;
-			}
-
-			const bar = out[out.length - 1];
-			bar.high = Math.max(bar.high, p.px);
-			bar.low = Math.min(bar.low, p.px);
-			bar.close = p.px;
-		}
-
-		return out;
+		return intradayBars(d?.chart);
 	});
+}
+
+/** The regular session, 09:30–16:00 ET. Public, and what `/api/bars?range=1D` answers. */
+export async function intraday(symbol: string): Promise<Bar[]> {
+	return (await intradayAll(symbol)).filter((b) => b.session === undefined);
+}
+
+/**
+ * The same day's pre-market and after-hours bars, each marked with its session.
+ * Empty, not an error, for a name nothing traded outside hours. Meridian Pro.
+ */
+export async function intradayExtended(symbol: string): Promise<Bar[]> {
+	return (await intradayAll(symbol)).filter((b) => b.session !== undefined);
 }
 
 /* ---- Extended hours ----------------------------------------------------- */

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { emptyView } from '$lib/data/view';
-	import { chartReadout, closeBefore, trendLine, withLatest } from '$lib/domain/chart';
+	import { chartReadout, closeBefore, intradayDay, trendLine, withLatest } from '$lib/domain/chart';
 	import { quoteView } from '$lib/domain/quote';
 	import { readFor } from '$lib/domain/signalRead';
 	import { bars } from '$lib/state/bars.svelte';
@@ -131,6 +131,22 @@
 	});
 
 	/*
+	 * The `1D` chart's extended hours — Meridian Pro, so asked for only on `1D`
+	 * and only when the account's own `features` list does not already say no
+	 * (`session.allows`). Signed out there is no list, and the route's `402`
+	 * is the answer: the chart then draws the regular session alone. Its own
+	 * effect, and after the session settles, so a sign-in landing does not
+	 * spend a request under the wrong viewer.
+	 */
+	const viewer = $derived(session.user?.uid ?? '');
+	const extendedAllowed = $derived(session.allows('extended-hours'));
+	$effect(() => {
+		if (symbol && terminal.range === '1D' && session.settled && extendedAllowed) {
+			bars.loadExtended(viewer, symbol);
+		}
+	});
+
+	/*
 	 * While the symbol is unknown the header is handed a view that is only
 	 * pending, which is what it draws its skeletons from. `quoteOf('')` is
 	 * `undefined`, and the header reads that as an answer: dashes, not a wait.
@@ -151,9 +167,19 @@
 		withLatest(bars.get(symbol, terminal.range), live.get(symbol), terminal.range, marketOpen)
 	);
 	const geometry = $derived(chartReadout(shown));
-	/* The close `1D` is measured from and draws: the chart's, and the bar's. */
+	/* The grey line's bars, for an account that carries them; `1D` alone. */
+	const extendedShown = $derived(
+		terminal.range === '1D' && extendedAllowed ? bars.extended(viewer, symbol) : undefined
+	);
+	/*
+	 * The close `1D` is measured from and draws: the chart's, and the bar's.
+	 * Read against the day the chart draws, which before the open is the
+	 * pre-market's rather than a regular session's.
+	 */
 	const prevClose = $derived(
-		terminal.range === '1D' ? closeBefore(bars.daily(symbol), shown) : undefined
+		terminal.range === '1D'
+			? closeBefore(bars.daily(symbol), intradayDay(shown, extendedShown).bars)
+			: undefined
 	);
 	/* The chart's line at the bar's size — the same bars, window and baseline. */
 	const trend = $derived(trendLine(shown, terminal.range, prevClose));
@@ -266,6 +292,7 @@
 				{symbol}
 				range={terminal.range}
 				bars={shown}
+				extended={extendedShown}
 				{prevClose}
 				settled={bars.settled(symbol, terminal.range)}
 				pending={bars.pending(symbol, terminal.range)}
