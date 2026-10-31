@@ -122,9 +122,10 @@ runtime and prints a one-line install if it is missing.
 
 `check:api` spends ~200 real requests across the sources, none of which publishes
 a rate limit — about forty of them are the map: State Street's twelve holdings
-files and Nasdaq's twenty-six batch quotes. About a dozen are Overview's company profile —
+files and Nasdaq's twenty-six batch quotes. About fifteen are Overview's company profile —
 Nasdaq's profile, the SEC's submissions record and two Wikidata queries each
-for INTC, AAPL and SPY, and one logo from Commons. Wikidata's query service
+for INTC, AAPL and SPY, Wikipedia's summary of the Intel and Apple articles,
+and one logo from Commons. Wikidata's query service
 does publish its limits (five concurrent queries, a minute of query time a
 minute, an address) and the run stays far inside them. That is why it is deliberately **absent from `cloudbuild.yaml`** and runs
 nightly instead: per-build, in parallel, it would be a rate limit you inflict on
