@@ -37,6 +37,10 @@
 # Releases leave it alone. Each environment variable is its own metadata key and
 # `release.sh` only writes the ones you pass it, so the token survives every
 # deploy. Re-running this script is still safe at any time.
+#
+# An `INGEST_TOKEN` in the environment is taken as already in force on the VM:
+# it is neither compared with the VM's metadata nor written to it, so a caller
+# without Compute access can run this. (Before, it was pushed to the VM.)
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -85,6 +89,10 @@ mint() {
 	fi
 }
 
+# A token handed in through the environment is taken as already in force on the
+# VM: it is neither compared with the VM's metadata nor written to it. That is
+# how a session without Compute access (the jobs account) runs this script.
+SUPPLIED=${INGEST_TOKEN:+yes}
 TOKEN="${INGEST_TOKEN:-$(current_token || true)}"
 
 # Reports what is actually in force; it never mints. A caller exporting the
@@ -101,7 +109,7 @@ if [ -z "$TOKEN" ]; then
 	info "minted a new ingest token"
 fi
 
-if [ "$TOKEN" != "$(current_token)" ]; then
+if [ -z "$SUPPLIED" ] && [ "$TOKEN" != "$(current_token)" ]; then
 	step "Setting the ingest token on ${VM}"
 	# One metadata key. The VM restarts the app to pick it up, which takes a
 	# few seconds; nothing else in its environment changes.
