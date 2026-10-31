@@ -14,11 +14,12 @@ current the prices are, and what to check when something looks wrong.
 | **GDELT** — more news coverage, collected on a schedule | no | no | free, cite and link | **optional**: production collects it with `deploy/collect-news.sh` |
 | **TradingView** — the old chart widget, behind `PUBLIC_TRADINGVIEW_CHART` | no | no | free embed | **optional** |
 | **Cloudflare Web Analytics** — page views, behind `CF_BEACON_TOKEN` | yes | site token | free | **optional**, production only |
-| **Stripe** — Meridian Pro subscriptions | yes | yes | per charge | **optional** |
+| **Stripe** — dormant paid-tier machinery; unused, there is one free tier | yes | yes | per charge | **leave unset** |
 
-Without Stripe keys the paid tier is off and **nothing is gated** — every feature
-is free. See [CLAUDE.md](CLAUDE.md#billing) and the `.env.example` section for
-what turns it on and what it then withholds.
+Meridian has a single tier: every feature is free to everyone, and there is no
+monetization plan yet. Leave the Stripe keys unset and billing stays off —
+**nothing is gated**. See [CLAUDE.md](CLAUDE.md#billing) and the `.env.example`
+section for how the dormant machinery would work if a paid tier is ever turned on.
 
 ## How current prices are
 

@@ -1,5 +1,9 @@
 # Alerts and the bell: a declined design
 
+Single-tier note (2026-10-31): every "Pro", "free" and "upgrade" below is a proposal
+for a paid tier that does not exist. Meridian has one tier, free to everyone, and
+no monetization plan yet; read the tiers as design history.
+
 Status: **Declined by the owner, 31 October 2026 — not built.** Written 29
 October and revised 30 October (email in v1, a Scaling section, and the
 scaled architecture on Google Cloud), then declined because of what scaling it

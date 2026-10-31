@@ -353,6 +353,12 @@ export interface MarketDataProvider {
 	bars?(symbol: string, range: BarRange, signal?: AbortSignal): Promise<ApiBar[]>;
 
 	/**
+	 * The `1D` day's pre-market and after-hours bars, each marked by session —
+	 * the chart's grey line. Empty for a name nothing traded outside hours.
+	 */
+	extendedBars?(symbol: string, signal?: AbortSignal): Promise<ApiBar[]>;
+
+	/**
 	 * The intraday sessions this deployment has stored for a name, which `5D`
 	 * draws with today's `1D` bars (`domain/fiveDay.ts`).
 	 */
