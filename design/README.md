@@ -843,6 +843,19 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-31 — `5D` draws intraday sessions, collected as they close.** The
+  owner chose to accumulate our own rather than read `charting.nasdaq.com`,
+  which answers only to a spoofed nasdaq.com Referer. A run after the close
+  keeps each session's fifteen-minute closes from the `1D` read, and `5D` is
+  five of them: one fifth of the width each, on its own 09:30–16:00 clock,
+  each its own subpath so no line crosses an overnight, a faint rule where
+  each session after the first begins and its date at its start. The newest
+  session is `1D`'s own bars, and every session ends on its daily close. Short
+  of five sessions the chart stays five daily closes and says why in one line
+  above the plot, inside the same 220px block — "still being collected", "not
+  collected", "does not keep", "could not be read" — never some sessions of one
+  and some of the other. Nothing animates on the switch; the condensed bar's
+  trend line breaks at the sessions too.
 - **2026-10-31 — Quarters in the Earnings bars are separated.** The owner:
   "it's a bit hard to know which bar is for which quarter". The gap between
   cards was 14px against 5px between bars, so twenty bars read as one strip.

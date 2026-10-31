@@ -4,6 +4,7 @@ import type {
 	ApiCompany,
 	ApiCrowd,
 	ApiEarningsHistory,
+	ApiIntradayHistory,
 	ApiIncome,
 	ApiExtended,
 	ApiMacro,
@@ -351,6 +352,12 @@ export interface MarketDataProvider {
 	 */
 	bars?(symbol: string, range: BarRange, signal?: AbortSignal): Promise<ApiBar[]>;
 
+	/**
+	 * The intraday sessions this deployment has stored for a name, which `5D`
+	 * draws with today's `1D` bars (`domain/fiveDay.ts`).
+	 */
+	sessions?(symbol: string, signal?: AbortSignal): Promise<ApiIntradayHistory>;
+
 	/** One expiry of the option chain, windowed around the money. */
 	chain?(symbol: string, expiry?: string, signal?: AbortSignal): Promise<ApiChain | null>;
 
@@ -394,6 +401,7 @@ export type {
 	ApiExtended,
 	ApiExpiry,
 	ApiFearGreed,
+	ApiIntradayHistory,
 	ApiMatch,
 	ApiNews,
 	ApiOverview,

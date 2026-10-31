@@ -18,7 +18,9 @@ import { firestoreHistory } from './store-firestore';
 import { memoryHistory } from './store-memory';
 import { firestoreNews } from './news-firestore';
 import { memoryNews } from './news-memory';
-import type { NewsHistory, SocialHistory } from './ports';
+import { firestoreIntraday } from './intraday-firestore';
+import { memoryIntraday } from './intraday-memory';
+import type { IntradayHistory, NewsHistory, SocialHistory } from './ports';
 
 let store: SocialHistory | undefined;
 
@@ -82,4 +84,32 @@ export function newsHistory(): NewsHistory {
 /** Test seam, as `setSocialHistory`. */
 export function setNewsHistory(next: NewsHistory | undefined): void {
 	news = next;
+}
+
+let intraday: IntradayHistory | undefined;
+
+/**
+ * The intraday sessions behind `5D`, on the same driver as the other two, for
+ * the same reason: one database. With memory, `5D` is five daily closes and
+ * says this deployment does not keep intraday history.
+ */
+export function intradayHistory(): IntradayHistory {
+	if (intraday) return intraday;
+
+	const config = historyConfig();
+	intraday = config.driver === 'firestore' ? firestoreIntraday() : memoryIntraday();
+
+	if (config.driver === 'memory') {
+		console.warn(
+			'[meridian] intraday sessions are in-memory: 5D draws daily closes. ' +
+				'Set GOOGLE_CLOUD_PROJECT to keep sessions in Firestore.'
+		);
+	}
+
+	return intraday;
+}
+
+/** Test seam, as `setSocialHistory`. */
+export function setIntradayHistory(next: IntradayHistory | undefined): void {
+	intraday = next;
 }

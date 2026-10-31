@@ -8,7 +8,7 @@ the build does not.
 
 | Script | Command | Proves / produces |
 | --- | --- | --- |
-| `api-check.mjs` | `npm run check:api` | The routes and the upstreams still answer the way the adapters believe they do — including that five of the map's tiles agree with Nasdaq's own quote page for the session they are coloured by. |
+| `api-check.mjs` | `npm run check:api` | The routes and the upstreams still answer the way the adapters believe they do — including that five of the map's tiles agree with Nasdaq's own quote page for the session they are coloured by, and that the one-session chart read the `5D` collection stores states its close and downsamples to a whole session. |
 | `ui-check.mjs` | `npm run check:ui` | The app actually renders, in a real engine, in the states a user hits. |
 | `design-snapshot.mjs` | `npm run design:snapshot` | Captures of every view plus a resolved token dump — what the product currently looks like. |
 
@@ -132,3 +132,15 @@ nightly instead: per-build, in parallel, it would be a rate limit you inflict on
 yourself.
 
 Run them before a release, and after any change under `$lib/server/sources/`.
+
+## The intraday collection, by hand
+
+`POST /api/ingest/intraday` is not in any driver: it writes, and the session it
+stores is whichever one Nasdaq's feed is serving, so a check could only ever
+see one. Run it against `npm run dev` (memory driver, no token needed off
+production) with `?limit=25` for the funds and the ten heaviest names, or with
+no limit for the whole population (~520 requests, ~85 seconds); the report
+carries the session, the counts, the gaps and the document's size. A second run
+reads one name and writes nothing. Past sessions cannot be read, so showing a
+full `5D` locally means answering `/api/bars/{SYM}/sessions` with fixtures via
+`page.route`, the way the `pending` and `error` suites manufacture their states.
