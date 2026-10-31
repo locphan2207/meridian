@@ -11,6 +11,7 @@ import {
 	easternStamp,
 	expiryOf,
 	mergeSession,
+	newestSessions,
 	noteRecent,
 	packSession,
 	planPopulation,
@@ -209,5 +210,26 @@ describe('recently requested', () => {
 	it('is capped', () => {
 		const many = Array.from({ length: RECENT_CAP + 30 }, (_, i) => ({ symbol: `S${i}`, day: '2026-10-30' }));
 		expect(noteRecent([], many, '2026-10-30')).toHaveLength(RECENT_CAP);
+	});
+});
+
+describe('choosing the newest sessions in code', () => {
+	// The Firestore driver lists the collection unordered, so the order and the
+	// limit are decided here, not by a query that would need a manual index.
+	const pack = (date: string, expireAt: number) => ({ date, expireAt }) as unknown as SessionPack;
+	const now = 1_000;
+
+	it('returns the newest first, whatever order the store listed them in', () => {
+		const packs = [pack('2026-10-27', 2000), pack('2026-10-30', 2000), pack('2026-10-28', 2000)];
+		expect(newestSessions(packs, now, 6).map((p) => p.date)).toEqual([
+			'2026-10-30',
+			'2026-10-28',
+			'2026-10-27'
+		]);
+	});
+
+	it('drops an expired session before it counts against the limit', () => {
+		const packs = [pack('2026-10-30', 500), pack('2026-10-29', 2000), pack('2026-10-28', 2000)];
+		expect(newestSessions(packs, now, 2).map((p) => p.date)).toEqual(['2026-10-29', '2026-10-28']);
 	});
 });
