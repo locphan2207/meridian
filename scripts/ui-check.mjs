@@ -2136,6 +2136,50 @@ async function suiteAuth(browser) {
 	await page.getByRole('button', { name: /^Sign in$/i }).first().click();
 	await sleep(2500);
 	check('signing in opens the terminal', /\/terminal/.test(page.url()), { url: page.url() });
+
+	/*
+	 * The avatar opens the account menu; it does not sign out. It used to sign
+	 * out on the click itself, which is how the owner found it.
+	 */
+	const avatar = page.locator('.avatar');
+	const signedIn = async () => (await page.request.get(`${BASE}/api/me`)).ok();
+	await avatar.click();
+	await sleep(300);
+	const menu = page.getByRole('menu');
+	check('avatar opens the account menu', await menu.isVisible(), {});
+	check('opening the menu keeps the session', await signedIn(), {});
+	check('the menu says who is signed in', (await menu.innerText()).includes(email), {
+		text: await menu.innerText().catch(() => null)
+	});
+	check(
+		'focus lands on the first item',
+		await page.evaluate(() => document.activeElement?.getAttribute('role') === 'menuitem'),
+		{}
+	);
+	await page.keyboard.press('Escape');
+	await sleep(200);
+	check('Escape closes the menu', !(await menu.isVisible()), {});
+	check(
+		'Escape hands focus back to the avatar',
+		await page.evaluate(() => document.activeElement?.classList.contains('avatar')),
+		{}
+	);
+	await avatar.click();
+	await sleep(200);
+	await page.mouse.click(700, 500);
+	await sleep(200);
+	check('a click outside closes the menu', !(await menu.isVisible()), {});
+	check('still signed in after all that', await signedIn(), {});
+
+	await avatar.click();
+	await page.getByRole('menuitem', { name: /^Sign out$/ }).click();
+	await sleep(800);
+	check('Sign out in the menu signs out', !(await signedIn()), {});
+	const after = await avatar.getAttribute('aria-label');
+	check('signed out, the avatar offers sign-in', after === 'Sign in', { label: after });
+	await avatar.click();
+	await sleep(1000);
+	check('signed out, the avatar goes to /signin', /\/signin/.test(page.url()), { url: page.url() });
 	await page.close();
 }
 
