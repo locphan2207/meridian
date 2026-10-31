@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Bell from 'phosphor-svelte/lib/Bell';
 	import { goto } from '$app/navigation';
 	import { live } from '$lib/state/live.svelte';
 	import { tape } from '$lib/state/tape.svelte';
@@ -186,10 +185,6 @@
 		>
 	{/if}
 
-	<button class="icon-btn" aria-label="Notifications">
-		<Bell size={15} />
-	</button>
-
 	<button
 		class="avatar"
 		class:named={account.signedIn}
@@ -263,17 +258,6 @@
 		flex: none;
 	}
 
-	.icon-btn {
-		display: grid;
-		place-items: center;
-		color: var(--ink-label);
-		transition: color var(--dur-hover) var(--ease);
-	}
-
-	.icon-btn:hover {
-		color: var(--ink-body);
-	}
-
 	.avatar.named {
 		background: var(--accent);
 		color: var(--desk);
@@ -294,7 +278,7 @@
 		transition: background var(--dur-hover) var(--ease);
 	}
 
-	/* Tight widths: drop the session clock and bell, but never the
+	/* Tight widths: drop the session clock, but never the
 	   provenance disclosure. */
 	@media (max-width: 1279px) {
 		.cluster {
@@ -341,10 +325,6 @@
 	}
 
 	@media (max-width: 767px) {
-		.icon-btn {
-			display: none;
-		}
-
 		/* The countdown is what goes on a phone so the wordmark can stay. It is
 		 * the one item in the bar that is a convenience rather than navigation,
 		 * the name or the disclosure, and the chip's title still says the
