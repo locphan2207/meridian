@@ -1692,6 +1692,42 @@ async function suiteInteractions(browser) {
 	} else {
 		check('map renders clickable tiles', false, 'no tile matched');
 	}
+	/* A watchlist row opens the terminal from any route (owner's choice,
+	   2026-10-31), as a new history entry so Back returns to the map. */
+	await open(map, '/map');
+	await sleep(3000);
+	const wlRow = map.locator('aside.rail').filter({ hasText: /Watchlist/ }).first().locator('.rows .row button.hit').first();
+	if (await wlRow.count()) {
+		const sym = (await wlRow.locator('.symbol').innerText()).trim();
+		await wlRow.click();
+		const landed = await map
+			.waitForURL((url) => /^\/terminal\/[A-Z.\-]+$/.test(url.pathname), { timeout: 10000 })
+			.then(() => true)
+			.catch(() => false);
+		check('a watchlist row on /map opens /terminal/<SYM>', landed, { url: map.url(), sym });
+		await map.goBack();
+		const back = await map
+			.waitForURL((url) => url.pathname === '/map', { timeout: 10000 })
+			.then(() => true)
+			.catch(() => false);
+		check('Back from a watchlist-opened terminal returns to the map', back, { url: map.url() });
+
+		// At 390 the rail is an overlay: choosing a row must close it.
+		await map.setViewportSize({ width: 390, height: 844 });
+		await sleep(800);
+		await map.locator('button[aria-label="Open watchlist"]').click();
+		await sleep(800);
+		await map.locator('aside.rail .rows .row button.hit').first().click();
+		await sleep(1500);
+		check(
+			'at 390px a watchlist row opens the terminal and closes the overlay',
+			/^\/terminal\//.test(new URL(map.url()).pathname) &&
+				(await map.locator('button.scrim').count()) === 0,
+			{ url: map.url() }
+		);
+	} else {
+		check('the watchlist has a row to click on /map', false, 'no row found');
+	}
 	await map.close();
 }
 
