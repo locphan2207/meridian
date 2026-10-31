@@ -307,7 +307,7 @@
 				<span class="piece">Reaction history</span>
 				{#if summary.quarters}<span class="piece">· last {countWord(summary.quarters)} quarters</span>{/if}
 			</span>
-			<!-- The toggle is gated on there being prints at all: a Table/Bars
+			<!-- The toggle is gated on there being prints at all: a Bars/Table
 			     choice between two empty panels offers a choice about nothing. -->
 			{#if !failed && (pending || !empty)}
 				<span class="sub">
@@ -317,15 +317,15 @@
 				<div class="segmented">
 					<button
 						class="segment"
-						class:on={terminal.earningsView === 'table'}
-						aria-pressed={terminal.earningsView === 'table'}
-						onclick={() => (terminal.earningsView = 'table')}>Table</button
-					>
-					<button
-						class="segment"
 						class:on={terminal.earningsView === 'bars'}
 						aria-pressed={terminal.earningsView === 'bars'}
 						onclick={() => (terminal.earningsView = 'bars')}>Bars</button
+					>
+					<button
+						class="segment"
+						class:on={terminal.earningsView === 'table'}
+						aria-pressed={terminal.earningsView === 'table'}
+						onclick={() => (terminal.earningsView = 'table')}>Table</button
 					>
 				</div>
 			{/if}
