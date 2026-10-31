@@ -83,6 +83,15 @@ describe('intradayBars', () => {
 		});
 	});
 
+	it('marks the prints after an early close as after hours', () => {
+		const half = [
+			{ x: wall(12, 59), y: 10 },
+			{ x: wall(13, 0), y: 10.5 },
+			{ x: wall(15, 0), y: 10.6 }
+		];
+		expect(intradayBars(half, 13 * 60).map((b) => b.session)).toEqual([undefined, 'post', 'post']);
+	});
+
 	it('puts the 16:00 point after hours, not in the session', () => {
 		const bars = intradayBars(chart);
 		const closing = bars.find((b) => b.date === '2026-10-30T20:00:00.000Z');

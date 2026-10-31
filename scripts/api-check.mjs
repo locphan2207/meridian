@@ -134,6 +134,19 @@ try {
 		outside.length
 	);
 
+	// The read the scheduled 5D collection stores: one session, its stated close,
+	// and 26 fifteen-minute closes (14 on an early close) once downsampled.
+	const nasdaqSource = await server.ssrLoadModule('/src/lib/server/sources/nasdaq.ts');
+	const intradayDomain = await server.ssrLoadModule('/src/lib/domain/intraday.ts');
+	const rs = await nasdaqSource.intradaySession('AAPL');
+	check('the rs read states a session close', rs.closeMinute === 960 || rs.closeMinute === 780, rs.closeMinute);
+	const fifteen = intradayDomain.downsample(rs.bars, rs.closeMinute);
+	check(
+		'it downsamples to one session of fifteen-minute closes',
+		fifteen && fifteen.closes.length === intradayDomain.bucketCount(rs.closeMinute),
+		fifteen && [fifteen.date, fifteen.closes.length, fifteen.closes.filter((c) => c === null).length]
+	);
+
 	/* ---- The company record --------------------------------------------- */
 
 	section('Company record');

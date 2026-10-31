@@ -15,6 +15,7 @@ IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh # build, deploy, verify �
 ./deploy/warm.sh                                      # keep the cache warm during market hours
 ./deploy/collect.sh                                   # collect Reddit chatter, hourly, around the clock
 ./deploy/collect-news.sh                              # collect GDELT news, every 15 minutes (after collect.sh)
+./deploy/collect-intraday.sh                          # store each session for 5D, 16:20 + 20:20 ET weekdays (after collect.sh)
 ```
 
 Everything is idempotent. A run that fails halfway can simply be repeated.
@@ -299,6 +300,7 @@ PROJECT_ID=meridian-staging ./deploy/release.sh
 | `warm.sh` | Two scheduler jobs against `/api/overview` and `/api/universe`. |
 | `collect.sh` | The hourly chatter collection, and the token it authenticates with. |
 | `collect-news.sh` | The 15-minute GDELT news collection, on the same token, and the TTL policies that expire it. |
+| `collect-intraday.sh` | The after-the-close intraday collection behind `5D`, on the same token, and the TTL policy that expires it. |
 | `import-cloud-run.sh` | One-time: copies a Cloud Run service's environment onto the VM. |
 
 The root `Dockerfile`, `.dockerignore` and `cloudbuild.yaml` are the other half:
@@ -439,6 +441,26 @@ is a merge keyed by article, so `--max-retry-attempts=1` is safe. It is the
 **fourth** scheduler job, so it costs $0.10 a month — accepted by the owner.
 Firestore cost: about 1,700 writes a day and at most a few hundred TTL deletes,
 inside the free tier beside the chatter history's ~2,000 writes.
+
+### The intraday collection
+
+`collect-intraday.sh` is the third: `POST /api/ingest/intraday` at 16:20 and
+20:20 New York time, Monday to Friday — one job, two times, in
+`America/New_York` so it follows daylight saving. Each run stores the session
+Nasdaq's chart feed is serving once it has closed: the index funds, the S&P 500
+and up to a hundred recently opened names, as fifteen-minute closes in one
+document per session (`domain/intraday.ts`). The 20:20 run reads only what the
+first one missed. Same token, read never minted, so `collect.sh` first.
+
+```bash
+./deploy/collect-intraday.sh          # the TTL policy and the job
+./deploy/collect-intraday.sh --now    # one run, and its report
+```
+
+Idempotent like the others — a rerun merges the same closes. It is the
+**fifth** scheduler job, $0.10 a month. A full run is ~520 Nasdaq requests over
+~85 seconds at six a second, under the shared gate; Firestore is one or two
+~100 KB writes a day and a TTL delete per session.
 
 ## Moving a Cloud Run deployment
 

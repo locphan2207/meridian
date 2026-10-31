@@ -353,8 +353,15 @@ mark that can never be set still makes a claim by existing.
   screen's disclosure that stays true.
 - **The chart is a line, not candles.** One line of closes with a crosshair; no
   candles, volume, zoom or indicators, each of which would have meant a
-  third-party library and a credit on the page. `5D` is five daily closes,
-  because no free source has intraday history before today.
+  third-party library and a credit on the page.
+- **`5D` intraday history is collected, not fetched, and starts empty.** No
+  free source answers intraday prices for a past session, so a scheduled run
+  stores each session's fifteen-minute closes as it closes
+  (`deploy/collect-intraday.sh`) for the index funds, the S&P 500 and names
+  readers opened recently. Until five sessions are stored for a name — a fresh
+  deployment, a name nobody opened, a session whose read failed — and always
+  without a database, `5D` is five daily closes, with a note on the chart
+  saying which. A session the run missed is never backfilled.
 - **TradingView attribution is missing in widget mode.** With
   `PUBLIC_TRADINGVIEW_CHART=on`, their embed terms ask for a
   `tradingview-widget-copyright` block and this implementation drops it.

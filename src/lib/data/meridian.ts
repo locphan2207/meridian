@@ -32,6 +32,7 @@ import {
 	API,
 	isApiError,
 	type ApiBar,
+	type ApiIntradayHistory,
 	type ApiChain,
 	type ApiCompany,
 	type ApiCrowd,
@@ -130,6 +131,10 @@ export const meridian: MarketDataProvider = {
 
 	async extendedBars(symbol: string, signal?: AbortSignal): Promise<ApiBar[]> {
 		return await get<ApiBar[]>(API.extendedBars(symbol), signal);
+	},
+
+	async sessions(symbol: string, signal?: AbortSignal): Promise<ApiIntradayHistory> {
+		return await get<ApiIntradayHistory>(API.sessions(symbol), signal);
 	},
 
 	/* ---- The company ---------------------------------------------------- */
