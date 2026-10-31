@@ -854,8 +854,21 @@ decision was made is not recoverable from the code.
   hours on a phone. A day with neither draws exactly as before. Not animated:
   it arrives with the line. In the same round the move reads `+6.20% (+0.71)`
   rather than `+0.71 (+6.20%)`, in the quote header and the condensed bar
-  (where the bracket is what gives way below 768). It was first built behind
-  the paid tier, then drawn for everyone when the owner set the tier aside.
+  (where the bracket is what gives way below 768). It is drawn for every
+  account, under the single tier below.
+- **2026-10-31 — One tier: nothing is sold.** The owner: "Just treat everything
+  the same tier for now. I don't have a good plan for monetization yet." The
+  docs had described "Meridian Pro" as a product with four paid features
+  (option chain, screener per-symbol columns, extended-hours prices, chatter
+  history); they now say what is true — a single tier, every feature available
+  to everyone. The billing code stays, dormant, off while the Stripe keys are
+  unset (as in production), and is documented as machinery for if a paid tier is
+  ever turned on. A check of the UI with `billable: false` found nothing that
+  draws Pro, Upgrade, a lock, a price or a plan: the client never reads
+  `features` or `billable`, and the account menu has no billing item. No design
+  change was needed. No monetization plan exists; `MONETIZATION.md` is research,
+  not a decision.
+
 - **2026-10-31 — `5D` draws intraday sessions, collected as they close.** The
   owner chose to accumulate our own rather than read `charting.nasdaq.com`,
   which answers only to a spoofed nasdaq.com Referer. A run after the close
@@ -892,7 +905,7 @@ decision was made is not recoverable from the code.
   anchored under it — the address signed in, then Sign out — that closes on Escape (focus back on the avatar), on a click
   outside and on choosing an item. It opens without animation, for the reason
   the ⌘K panel's was removed. Signed out it still goes straight to `/signin`.
-  No upgrade or billing item: the client has no billing call yet. Sign out of
+  No upgrade or billing item: there is one tier and the client has no billing call. Sign out of
   all devices was drafted and dropped: focus lands on the first item, so two
   presses of Enter would have ended every session.
 - **2026-10-31 — Google and SSO sign-in buttons removed.** The owner reversed
