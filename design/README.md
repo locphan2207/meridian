@@ -855,6 +855,14 @@ decision was made is not recoverable from the code.
   the attribution two lines further down. Wikipedia also joins the Sources
   line, linked to the article. No article, or a disambiguation page, is no
   paragraph and no line — Nasdaq's blurb does not come back to fill it.
+- **2026-10-31 — The watchlist opens the terminal.** A watchlist row used to
+  only select its name on the map, screener and macro views, and navigated
+  only when the reader was already on the terminal. It now always opens
+  `/terminal/<SYM>`, by the owner's choice: a new history entry when it
+  changes the view, so Back returns to the map or screener, and a replace when
+  already on the terminal. Where the rail is an overlay (below 1280, and the
+  phone) it closes on the click so the terminal is what the reader sees.
+
 - **2026-10-31 — The avatar opens an account menu.** It used to sign out on
   the click itself, with only its tooltip to say so, and the owner was signed
   out by tapping it to see whose it was. Signed in, it now opens a small menu

@@ -1692,6 +1692,42 @@ async function suiteInteractions(browser) {
 	} else {
 		check('map renders clickable tiles', false, 'no tile matched');
 	}
+	/* A watchlist row opens the terminal from any route (owner's choice,
+	   2026-10-31), as a new history entry so Back returns to the map. */
+	await open(map, '/map');
+	await sleep(3000);
+	const wlRow = map.locator('aside.rail').filter({ hasText: /Watchlist/ }).first().locator('.rows .row button.hit').first();
+	if (await wlRow.count()) {
+		const sym = (await wlRow.locator('.symbol').innerText()).trim();
+		await wlRow.click();
+		const landed = await map
+			.waitForURL((url) => /^\/terminal\/[A-Z.\-]+$/.test(url.pathname), { timeout: 10000 })
+			.then(() => true)
+			.catch(() => false);
+		check('a watchlist row on /map opens /terminal/<SYM>', landed, { url: map.url(), sym });
+		await map.goBack();
+		const back = await map
+			.waitForURL((url) => url.pathname === '/map', { timeout: 10000 })
+			.then(() => true)
+			.catch(() => false);
+		check('Back from a watchlist-opened terminal returns to the map', back, { url: map.url() });
+
+		// At 390 the rail is an overlay: choosing a row must close it.
+		await map.setViewportSize({ width: 390, height: 844 });
+		await sleep(800);
+		await map.locator('button[aria-label="Open watchlist"]').click();
+		await sleep(800);
+		await map.locator('aside.rail .rows .row button.hit').first().click();
+		await sleep(1500);
+		check(
+			'at 390px a watchlist row opens the terminal and closes the overlay',
+			/^\/terminal\//.test(new URL(map.url()).pathname) &&
+				(await map.locator('button.scrim').count()) === 0,
+			{ url: map.url() }
+		);
+	} else {
+		check('the watchlist has a row to click on /map', false, 'no row found');
+	}
 	await map.close();
 }
 
@@ -2039,6 +2075,74 @@ async function suiteExtended(browser) {
 }
 
 /**
+ * The headline locked to the regular session (`domain/dayMove.ts`).
+ *
+ * INTC as `/api/snapshots` answers on Saturday 31 October 2026 — Friday's close,
+ * 65.76, down 28.58% from 92.07 — with Friday's after-hours trade, 64.88, on
+ * the extended line. Fulfilled rather than read live for the reason the
+ * extended suite gives: a closed market is a state, and a weekday run never
+ * sees it. The second page drops the move, as the server does when Nasdaq's
+ * close cannot be read, and the header must say so with a dash rather than a
+ * zero or a NaN.
+ */
+async function suiteDayMove(browser) {
+	section('Day move outside the session');
+
+	const intc = {
+		symbol: 'INTC', px: 65.76, pct: -28.58, open: 68.34, high: 68.77, low: 63.2001,
+		prevClose: 92.07, volume: 455_599_430, iv30: 0.59094, source: 'cboe',
+		at: Date.parse('2026-10-31T06:13:17Z')
+	};
+
+	for (const [label, row] of [
+		['locked', intc],
+		['absent', { ...intc, px: 64.89, pct: undefined, prevClose: undefined }]
+	]) {
+		const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+		const log = instrument(page);
+
+		await page.route('**/api/snapshots**', async (r) => {
+			// Only a batch carrying INTC is answered here, and only with INTC; the
+			// rest of the page's prices go to the real server.
+			const asked = new URL(r.request().url()).searchParams.get('symbols') ?? '';
+			if (!asked.split(',').includes('INTC')) return r.continue();
+			await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([row]) });
+		});
+		await page.route('**/api/extended/**', async (r) => {
+			const symbol = new URL(r.request().url()).pathname.split('/').pop();
+			await r.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify(
+					symbol === 'INTC'
+						? { symbol, session: 'post', px: 64.88, change: -0.88, pct: -1.34, at: Date.now() }
+						: { symbol, session: 'closed', at: Date.now() }
+				)
+			});
+		});
+
+		await open(page, '/terminal/INTC');
+		await sleep(4000);
+
+		const header = (await page.locator('header.quote').first().innerText()).replace(/\s+/g, ' ');
+		const detail = { header: header.slice(0, 220) };
+		if (label === 'locked') {
+			check('the headline is the regular close', /65\.76/.test(header), detail);
+			check('the change is the session\'s, not the after-hours move', /[−-]28\.58%/.test(header) && /[−-]26\.31/.test(header), detail);
+			check('prev is the close before it', /92\.07/.test(header), detail);
+			check('the after-hours trade stays on its own line', /After hours/i.test(header) && /64\.88/.test(header), detail);
+			check('the after-hours move is not the headline\'s', !/[−-]1\.32%/.test(header), detail);
+		} else {
+			check('an unestablished move is a dash, not a zero', !/NaN|0\.00%/.test(header) && header.includes('—'), detail);
+		}
+
+		await assertClean(log, `day move ${label}`);
+		await shot(page, `day-move-${label}`);
+		await page.close();
+	}
+}
+
+/**
  * The `(auth)` group, which has entirely different chrome and no shell.
  *
  * Never opened by any previous pass, so neither its layout nor its form had been
@@ -2197,6 +2301,7 @@ const SUITES = {
 	interactions: suiteInteractions,
 	macroOwnership: suiteMacroOwnership,
 	extended: suiteExtended,
+	dayMove: suiteDayMove,
 	auth: suiteAuth,
 	a11y: suiteA11y
 };
