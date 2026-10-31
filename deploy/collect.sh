@@ -37,6 +37,10 @@
 # Releases leave it alone. Each environment variable is its own metadata key and
 # `release.sh` only writes the ones you pass it, so the token survives every
 # deploy. Re-running this script is still safe at any time.
+#
+# An `INGEST_TOKEN` in the environment is taken as already in force on the VM:
+# it is neither compared with the VM's metadata nor written to it, so a caller
+# without Compute access can run this. (Before, it was pushed to the VM.)
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
