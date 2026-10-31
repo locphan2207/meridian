@@ -1,0 +1,299 @@
+{
+ "head": {
+  "vars": [
+   "st",
+   "prop",
+   "v",
+   "vLabel",
+   "rank",
+   "t",
+   "prec",
+   "start",
+   "end",
+   "pit"
+  ]
+ },
+ "results": {
+  "bindings": [
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P1128"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q192314-15b01c10-4d00-ebd3-d135-bf323af78771"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#decimal",
+     "type": "literal",
+     "value": "235000"
+    },
+    "vLabel": {
+     "type": "literal",
+     "value": "235000"
+    },
+    "pit": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "2015-01-01T00:00:00Z"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P1128"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q192314-3d362e99-46f7-aea3-5c96-154c69c98f29"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#PreferredRank"
+    },
+    "v": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#decimal",
+     "type": "literal",
+     "value": "271025"
+    },
+    "vLabel": {
+     "type": "literal",
+     "value": "271025"
+    },
+    "pit": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "2021-12-31T00:00:00Z"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P1128"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q192314-5b569108-4612-61d4-be06-69c68d5eed6e"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#decimal",
+     "type": "literal",
+     "value": "256981"
+    },
+    "vLabel": {
+     "type": "literal",
+     "value": "256981"
+    },
+    "pit": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "2019-01-01T00:00:00Z"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P1128"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q192314-c221a35a-4558-8879-9a25-99bf1de02077"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#decimal",
+     "type": "literal",
+     "value": "256100"
+    },
+    "vLabel": {
+     "type": "literal",
+     "value": "256100"
+    },
+    "pit": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "2018-01-01T00:00:00Z"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P1128"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q192314-ec6d1a17-43a0-2d5f-13de-ecf2f1887464"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#decimal",
+     "type": "literal",
+     "value": "243000"
+    },
+    "vLabel": {
+     "type": "literal",
+     "value": "243000"
+    },
+    "pit": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "2016-01-01T00:00:00Z"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P154"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q192314-8159FC57-FD35-472E-98C1-6A4857FC460C"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Logo%20of%20JPMorganChase%202024.svg"
+    },
+    "vLabel": {
+     "type": "literal",
+     "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Logo%20of%20JPMorganChase%202024.svg"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P159"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q192314-bfdc0fd1-40c3-456d-c21c-1349aab71975"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q60"
+    },
+    "vLabel": {
+     "xml:lang": "en",
+     "type": "literal",
+     "value": "New York City"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P169"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q192314-1c35cc62-40d6-209e-1837-0db4e489c1f3"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q922169"
+    },
+    "vLabel": {
+     "xml:lang": "en",
+     "type": "literal",
+     "value": "Jamie Dimon"
+    },
+    "start": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "2004-01-01T00:00:00Z"
+    }
+   },
+   {
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q192314-065936a3-4b5b-cc00-f5ee-33db494318ca"
+    },
+    "t": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "1968-01-01T00:00:00Z"
+    },
+    "prec": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+     "type": "literal",
+     "value": "9"
+    },
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P571"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "1968-01-01T00:00:00Z"
+    },
+    "vLabel": {
+     "type": "literal",
+     "value": "1968-01-01T00:00:00Z"
+    }
+   },
+   {
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q192314-177E428B-E236-421D-BE9B-BF833DEC3FE3"
+    },
+    "t": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "2000-01-01T00:00:00Z"
+    },
+    "prec": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+     "type": "literal",
+     "value": "9"
+    },
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P571"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "2000-01-01T00:00:00Z"
+    },
+    "vLabel": {
+     "type": "literal",
+     "value": "2000-01-01T00:00:00Z"
+    }
+   }
+  ]
+ }
+}

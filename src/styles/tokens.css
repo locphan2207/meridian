@@ -11,6 +11,7 @@
 	--panel: #151513; /* app frame, drawers, tab bodies */
 	--raised: #1e1e1b; /* inputs, search field, stat tiles, segmented tracks */
 	--hairline: #2e2e29; /* 1px frame outline */
+	--logo-plate: rgb(var(--ink) / 0.94); /* the light tile a company's logo sits on: Commons marks are drawn for a white page */
 
 	/* Search overlay: a lighter panel than the frame, so it reads as floating
 	 * above it rather than as another region of it. */
