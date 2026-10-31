@@ -11,7 +11,7 @@ comes from a public source that charges nothing and asks for no account:
 | Source | What it fills |
 | --- | --- |
 | **Cboe** delayed quotes | The option chain — every listed contract with its real bid/ask, implied volatility, greeks and open interest — plus 30-day implied vol |
-| **Nasdaq** | The company's own description and website on Overview's profile, fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the next earnings date, the reported earnings history, extended-hours prints, listing search, the news wire, a ~5,800-name universe for the screener, the batch quotes that price it and the map, and the map's industry labels |
+| **Nasdaq** | The company's name and website on Overview's profile, fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the next earnings date, the reported earnings history, extended-hours prints, listing search, the news wire, a ~5,800-name universe for the screener, the batch quotes that price it and the map, and the map's industry labels |
 | **State Street** | The market map's population: the S&P 500's members, index weights and GICS sectors, from the daily holdings of SPY and the eleven Select Sector SPDRs |
 | **CNN** | The Fear & Greed index |
 | **Federal Reserve** | The FOMC meeting calendar — the current year and the next, with the meetings that carry projections marked |
@@ -20,6 +20,7 @@ comes from a public source that charges nothing and asks for no account:
 | **Stocktwits** | Retail positioning and message volume |
 | **SEC EDGAR** | The Earnings tab's Flow section: the latest filed quarter's income statement and the same quarter a year earlier, from each filer's XBRL `companyfacts`, and its revenue by segment from the filing's own XBRL instance and label linkbase. And the headquarters on Overview's profile: the business address the company files, from its submissions record. Keyless; the SEC asks for a User-Agent with a contact, set as `SEC_USER_AGENT` |
 | **Wikidata** | Overview's profile: when a company was founded, by whom, its current CEO, its headcount, and which file on Wikimedia Commons is its logo — matched by SEC CIK, else by ticker. CC0. Asked with the same contact User-Agent as the SEC |
+| **Wikipedia** | Overview's summary: the first paragraph of the English article that the company's Wikidata entity links to — found by that sitelink, never by a title search — read from the REST `page/summary` endpoint with the same contact User-Agent. CC BY-SA 4.0; the tab links the article and the licence directly under the text. No article, or a disambiguation page, is no summary |
 | **Wikimedia Commons** | The logo itself, read by the server and served from `/api/logo/:symbol`; the tab links each file's Commons page, which carries its licence |
 | **The GDELT Project** | More coverage in the News tab beside Nasdaq's wire: headlines from a strict list of business, trade and general outlets, tagged to the companies they name, collected every fifteen minutes from GDELT's Global Knowledge Graph files and kept fourteen days. Headline, link, outlet and time only — the row opens the publisher. Free for any use with a citation and a link to [gdeltproject.org](https://www.gdeltproject.org/), which the tab carries |
 | **TradingView** | Nothing by default — Meridian draws the price chart itself, in plain SVG, from Nasdaq's bars. `PUBLIC_TRADINGVIEW_CHART=on` swaps in their embedded widget, which fetches its own history |
@@ -173,9 +174,12 @@ mark that can never be set still makes a claim by existing.
   is a dash. A preferred statement an editor has not yet closed still reads
   as current: Walmart's says Doug McMillon. Founding dates that disagree
   with no preferred one (Walmart 1962/1969, JPMorgan 1968/2000) are absent
-  rather than chosen. The description is the company's own words as it
-  gives them to Nasdaq — promotional for some names, one line for others —
-  because nothing keyless publishes a neutral one as data; funds have none.
+  rather than chosen. The summary is the first paragraph of the company's
+  English Wikipedia article and nothing else: a name whose Wikidata entity
+  links no article (or links a disambiguation page) has no summary, and
+  Nasdaq's company-written blurb is not shown in its place (owner's choice,
+  2026-10-31). It is as current as the article's last edit, and only its
+  first paragraph — the REST summary endpoint's answer — is read.
 
 - **The short-interest check has no reading for most NYSE listings.** Nasdaq's
   short-interest table answered for every Nasdaq-listed name it was checked

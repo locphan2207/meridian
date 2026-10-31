@@ -8,7 +8,7 @@
 
 	/**
 	 * What the company is, at the top of Overview: logo and name, one line of
-	 * identity, who runs it, and its own description.
+	 * identity, who runs it, and the lead of its Wikipedia article.
 	 *
 	 * Reads its own store, as the Ownership tab does, and fails on its own:
 	 * the profile's three upstreams failing draws an error here and leaves the
@@ -27,6 +27,11 @@
 	 * The logo sits on a light plate: a mark on Commons is drawn for a white
 	 * page, and Apple's is black. No logo is no plate; an image that fails to
 	 * load removes itself rather than leaving a broken frame.
+	 *
+	 * The summary is Wikipedia's text, CC BY-SA 4.0, so it carries its
+	 * attribution directly under it — the article, linked, and the licence —
+	 * rather than only in the Sources line, where a reader of the paragraph
+	 * would not connect the two. No article is no paragraph and no line.
 	 */
 	interface Props {
 		symbol: string;
@@ -76,10 +81,16 @@
 	let brokenLogo = $state<string | undefined>();
 	const showLogo = $derived(!!record?.logo && brokenLogo !== symbol);
 
-	const SOURCE_NAME: Record<ApiProfileSource, string> = { nasdaq: 'Nasdaq', sec: 'SEC', wikidata: 'Wikidata' };
+	const SOURCE_NAME: Record<ApiProfileSource, string> = {
+		nasdaq: 'Nasdaq',
+		sec: 'SEC',
+		wikidata: 'Wikidata',
+		wikipedia: 'Wikipedia'
+	};
+	const LICENCE = 'https://creativecommons.org/licenses/by-sa/4.0/';
 	const SOURCE_FACTS: Record<string, string> = {
 		name: 'name',
-		summary: 'description, in the company’s words',
+		summary: 'summary, the article’s lead',
 		website: 'website',
 		headquarters: 'headquarters',
 		founded: 'founding date',
@@ -96,7 +107,7 @@
 			if (!source) continue;
 			by.set(source, [...(by.get(source) ?? []), SOURCE_FACTS[fact] ?? fact]);
 		}
-		return (['nasdaq', 'sec', 'wikidata'] as const)
+		return (['nasdaq', 'sec', 'wikidata', 'wikipedia'] as const)
 			.filter((s) => by.has(s))
 			.map((s) => ({ source: s, name: SOURCE_NAME[s], facts: by.get(s)!.join(', ') }));
 	});
@@ -104,7 +115,8 @@
 	const PARTIAL_NAME: Record<string, string> = {
 		'nasdaq/profile': 'Nasdaq',
 		sec: 'the SEC',
-		wikidata: 'Wikidata'
+		wikidata: 'Wikidata',
+		wikipedia: 'Wikipedia'
 	};
 	const missing = $derived((record?.partial ?? []).map((p) => PARTIAL_NAME[p] ?? p));
 </script>
@@ -177,16 +189,30 @@
 			</dl>
 
 			{#if excerpt}
-				<p class="summary">
-					{expanded ? record.summary : excerpt.text}
-					{#if excerpt.cut}
-						<button
-							class="more"
-							aria-expanded={expanded}
-							onclick={() => (expandedFor = expanded ? undefined : symbol)}>{expanded ? 'Less' : 'More'}</button
-						>
+				<div class="lead">
+					<p class="summary">
+						{expanded ? record.summary : excerpt.text}
+						{#if excerpt.cut}
+							<button
+								class="more"
+								aria-expanded={expanded}
+								onclick={() => (expandedFor = expanded ? undefined : symbol)}>{expanded ? 'Less' : 'More'}</button
+							>
+						{/if}
+					</p>
+					{#if record.article}
+						<p class="attribution">
+							<a href={record.article.url} target="_blank" rel="noopener noreferrer" title="“{record.article.title}” on English Wikipedia"
+								>From Wikipedia</a
+							><span class="dot" aria-hidden="true">·</span><a
+								href={LICENCE}
+								target="_blank"
+								rel="noopener noreferrer license"
+								title="Creative Commons Attribution-ShareAlike 4.0">CC BY-SA 4.0</a
+							>
+						</p>
 					{/if}
-				</p>
+				</div>
 			{/if}
 		{:else}
 			<p class="none">No company profile for {symbol} — a fund or a listing none of the sources describe.</p>
@@ -201,6 +227,11 @@
 								target="_blank"
 								rel="noopener noreferrer"
 								title="{s.name}, CC0: {s.facts}">{s.name}</a
+							>{:else if s.source === 'wikipedia' && record.article}<a
+								href={record.article.url}
+								target="_blank"
+								rel="noopener noreferrer"
+								title="{s.name}, CC BY-SA 4.0: {s.facts}">{s.name}</a
 							>{:else}<span title="{s.name}: {s.facts}">{s.name}</span>{/if}{/each}
 				{/if}
 				{#if record.logo && showLogo}
@@ -336,6 +367,29 @@
 		color: var(--ink-secondary);
 		max-width: 92ch;
 		overflow-wrap: anywhere;
+	}
+
+	.lead {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+	}
+
+	.attribution {
+		margin: 0;
+		font-size: var(--text-caption);
+		color: var(--ink-caption);
+	}
+
+	.attribution a {
+		color: var(--ink-caption);
+		text-decoration: underline dotted rgb(var(--ink) / 0.3);
+		text-underline-offset: 3px;
+	}
+
+	.attribution a:hover {
+		color: var(--ink-secondary);
 	}
 
 	.more {

@@ -1,24 +1,27 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  articleOf,
   ceoOf,
   current,
   employeesOf,
   entityOf,
+  EXCERPT_CHARS,
   excerptOf,
   filedPlaceOf,
   foundersOf,
   hostOf,
   imageTypeOf,
   inceptionOf,
+  leadOf,
   logoOf,
   partialDate,
   placeCase,
   statementsOf,
-  summaryOf,
   wikidataPlaceOf,
   type SparqlResults,
   type Statement,
+  type WikipediaSummary,
 } from "./profile";
 
 /* Recorded from query.wikidata.org on 2026-10-31, with the queries `server/sources/wikidata.ts` sends. */
@@ -257,25 +260,108 @@ describe("filedPlaceOf", () => {
   });
 });
 
-describe("summaryOf", () => {
-  it("drops the trailing pointers and keeps the company’s words", () => {
-    expect(
-      summaryOf(
-        "Intel (Nasdaq: INTC) designs and manufactures advanced semiconductors. Every day, our engineers create new technologies. Learn more at intel.com .",
-      ),
-    ).toBe(
-      "Intel (Nasdaq: INTC) designs and manufactures advanced semiconductors. Every day, our engineers create new technologies.",
-    );
-    expect(
-      summaryOf(
-        "Walmart Inc. is a retailer. Additional information about Walmart can be found by visiting corporate.walmart.com, on Facebook at facebook.com/walmart.",
-      ),
-    ).toBe("Walmart Inc. is a retailer.");
+/* Recorded from en.wikipedia.org's REST `page/summary` on 2026-10-31. */
+const summary = (name: string): WikipediaSummary =>
+  JSON.parse(
+    readFileSync(
+      new URL(`./fixtures/profile/${name}.wikipedia.json`, import.meta.url),
+      "utf8",
+    ),
+  );
+
+describe("articleOf", () => {
+  it("reads the English sitelink the entity query carries", () => {
+    expect(articleOf(fixture("INTC.entity"), "Q248")).toBe("Intel");
+    expect(articleOf(fixture("LOVE.entity"), "Q6690181")).toBe("LoveSac");
   });
 
-  it("is absent for nothing", () => {
-    expect(summaryOf("  ")).toBeUndefined();
-    expect(summaryOf(null)).toBeUndefined();
+  it("decodes the title and gives back its spaces", () => {
+    const rows = {
+      results: {
+        bindings: [
+          {
+            c: { type: "uri", value: "http://www.wikidata.org/entity/Q312" },
+            article: {
+              type: "uri",
+              value: "https://en.wikipedia.org/wiki/Apple_Inc.",
+            },
+          },
+          {
+            c: { type: "uri", value: "http://www.wikidata.org/entity/Q1" },
+            article: {
+              type: "uri",
+              value: "https://en.wikipedia.org/wiki/Nestl%C3%A9",
+            },
+          },
+        ],
+      },
+    };
+    expect(articleOf(rows, "Q312")).toBe("Apple Inc.");
+    expect(articleOf(rows, "Q1")).toBe("Nestlé");
+  });
+
+  it("is absent for an entity with no English article, never another entity's", () => {
+    expect(articleOf(fixture("SPY.entity"), "Q1")).toBeUndefined();
+    expect(articleOf(fixture("INTC.entity"), "Q6690181")).toBeUndefined();
+    expect(
+      articleOf(
+        {
+          results: {
+            bindings: [
+              {
+                c: { type: "uri", value: "http://www.wikidata.org/entity/Q9" },
+                by: { type: "literal", value: "ticker" },
+              },
+            ],
+          },
+        },
+        "Q9",
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe("leadOf", () => {
+  it("is the article's first paragraph, as Wikipedia has it", () => {
+    const intel = leadOf(summary("INTC"), "Q248");
+    expect(intel).toEqual({
+      text: summary("INTC").extract,
+      title: "Intel",
+      url: "https://en.wikipedia.org/wiki/Intel",
+    });
+    expect(intel!.text).toMatch(/^Intel Corporation is an American multinational/);
+    // Longer than the excerpt, so "More" has something to open.
+    expect(intel!.text.length).toBeGreaterThan(EXCERPT_CHARS);
+  });
+
+  it("keeps the summary's own removal of the pronunciation, and edits nothing else", () => {
+    const nvidia = leadOf(summary("NVDA"), "Q182477");
+    expect(nvidia?.text).toMatch(/^Nvidia Corporation is an American/);
+    expect(nvidia?.text).toContain("(GPUs)");
+  });
+
+  it("is absent for a disambiguation page", () => {
+    const mercury = summary("Mercury");
+    expect(mercury.type).toBe("disambiguation");
+    expect(leadOf(mercury, mercury.wikibase_item!)).toBeUndefined();
+  });
+
+  it("is absent when the page is another entity's article", () => {
+    // A sitelink that now redirects into a parent's page lands on the parent.
+    expect(leadOf(summary("INTC"), "Q182477")).toBeUndefined();
+    expect(
+      leadOf({ ...summary("AAPL"), wikibase_item: undefined }, "Q312"),
+    ).toBeUndefined();
+  });
+
+  it("is absent for nothing, and collapses only whitespace", () => {
+    expect(leadOf(null, "Q248")).toBeUndefined();
+    expect(leadOf({ ...summary("INTC"), extract: " \n " }, "Q248")).toBeUndefined();
+    expect(leadOf({ ...summary("INTC"), type: "no-extract" }, "Q248")).toBeUndefined();
+    expect(
+      leadOf({ ...summary("INTC"), extract: "Intel  is\na company." }, "Q248")
+        ?.text,
+    ).toBe("Intel is a company.");
   });
 });
 

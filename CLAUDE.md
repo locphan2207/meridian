@@ -59,7 +59,7 @@ the screener's RSI column and the drawer's RSI check cannot disagree.
 ```
 routes/api/              thirty-four endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
-    lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,commons}.ts
+    lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,wikipedia,commons}.ts
       lib/server/{http,cache,respond}.ts
         lib/domain/      the same pure logic, shared
 
@@ -94,13 +94,16 @@ routes/api/income/       the filed income statement behind the Earnings tab's Fl
                                                which quarter and lines; which segments; the graph
 
 routes/api/{profile,logo}/  what the company is, atop Overview; its logo as an image
-  lib/server/profile.ts                        three reads, settled independently
-    lib/server/sources/{nasdaq,sec,wikidata,commons}.ts
-                                               its own words and website; the filed
+  lib/server/profile.ts                        four reads, settled independently
+                                               (Wikipedia's after Wikidata's sitelink)
+    lib/server/sources/{nasdaq,sec,wikidata,wikipedia,commons}.ts
+                                               its name and website; the filed
                                                address; inception, founders, CEO,
-                                               headcount and the logo's file; the bytes
+                                               headcount, the logo's file and the
+                                               article; the article's lead; the bytes
       lib/domain/profile.ts                    which statement is current, at what
-                                               precision; the address; the image's type
+                                               precision; the address; whether a page
+                                               is the entity's article; the image's type
 
 routes/api/{auth,me}/    the account half — no cache, no public upstream
   lib/server/accounts/index.ts                 the operations
@@ -188,7 +191,10 @@ filing carries neither. Overview's profile follows the same rule: the headquarte
 is the business address the company files with the SEC, not Wikidata's (which
 for Apple is "Apple Park" beside "Cupertino"), and Wikidata answers only what
 no filing or listing publishes — inception, founders, the current CEO, the
-headcount and the logo's file.
+headcount and the logo's file. The summary is the lead of the English Wikipedia
+article that Wikidata entity's own sitelink names, and Wikipedia's only: no
+article, or a disambiguation page, is no summary, never Nasdaq's blurb instead
+(owner's choice, 2026-10-31). It is CC BY-SA 4.0 and says so under the text.
 
 **Degrade honestly.** Upstreams are settled, not chained. No analyst coverage, no
 listed options, no short-interest report are all normal states that must not take
@@ -280,7 +286,7 @@ minute upstream does not turn into an hour of `partial` records.
 Below both sits **one gate per upstream host** (`lib/server/gate.ts`). Every
 request goes through it. Production reaches every upstream from one address,
 and Nasdaq's CDN refuses an address that bursts and keeps refusing one that
-keeps asking. So the gate caps requests in flight (eight for `api.nasdaq.com`; two, at a start a second, for Wikidata's query service and for Commons)
+keeps asking. So the gate caps requests in flight (eight for `api.nasdaq.com`; two, at a start a second, for Wikidata's query service, for Commons and for Wikipedia)
 and paces how many start (ten a second, after a burst of ten), because a cap
 alone does not bound the rate when the host answers in 30ms. After a Nasdaq
 `403` or `429` it sends nothing for a cool-down: 30s,

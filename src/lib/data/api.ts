@@ -687,13 +687,15 @@ export interface ApiIncome {
 /**
  * Who published one fact on the profile.
  *
- * - `nasdaq` — the company's own description and website, as it gives them to Nasdaq.
+ * - `nasdaq` — the company's listed name and website, as it gives them to Nasdaq.
  * - `sec` — the business address the company files with the SEC.
  * - `wikidata` — everything neither of those publishes: inception, founders,
  *   chief executive, headcount, the logo's file, and a headquarters for a
  *   listing the SEC has no address for. CC0.
+ * - `wikipedia` — the summary: the lead of the English article the Wikidata
+ *   entity links to. CC BY-SA 4.0, attributed under the text.
  */
-export type ApiProfileSource = 'nasdaq' | 'sec' | 'wikidata';
+export type ApiProfileSource = 'nasdaq' | 'sec' | 'wikidata' | 'wikipedia';
 
 /** The facts of `ApiProfile` that carry a source. */
 export type ApiProfileFact = 'name' | 'summary' | 'website' | 'headquarters' | 'founded' | 'founders' | 'ceo' | 'employees' | 'logo';
@@ -730,14 +732,25 @@ export interface ApiProfileLogo {
 }
 
 /**
+ * The Wikipedia article the summary is the lead of — what the attribution
+ * under it links to, as CC BY-SA asks.
+ */
+export interface ApiProfileArticle {
+	/** The canonical title, `Apple Inc.`. */
+	title: string;
+	/** `https://en.wikipedia.org/wiki/Apple_Inc.` */
+	url: string;
+}
+
+/**
  * `GET /api/profile/:symbol` — the company profile at the top of Overview.
  *
- * Three reads settled independently (`server/profile.ts`): Nasdaq's company
- * profile, the SEC's submissions record, and Wikidata. Every fact is
- * optional, and absent means the source that publishes it has nothing — a
- * fund has no founders and no CEO, and Nasdaq answers "Unsupported Asset
- * Class" for its description. `partial` names a read that *failed*, which is
- * a different state and is held for minutes rather than a day.
+ * Four reads settled independently (`server/profile.ts`): Nasdaq's company
+ * profile, the SEC's submissions record, Wikidata, and the Wikipedia article
+ * Wikidata's entity links to. Every fact is optional, and absent means the
+ * source that publishes it has nothing — a fund has no founders, no CEO and
+ * no article. `partial` names a read that *failed*, which is a different
+ * state and is held for minutes rather than a day.
  *
  * `founded` is a date at the precision Wikidata gives it: `1968-07-18` to the
  * day, `1955` to the year, never a year padded out to the first of January.
@@ -746,8 +759,14 @@ export interface ApiProfile {
 	symbol: string;
 	/** The company's name as Nasdaq lists it. */
 	name?: string;
-	/** The company's description of itself, trailing "learn more at" pointers removed. */
+	/**
+	 * The first paragraph of the company's English Wikipedia article, as
+	 * Wikipedia has it. Wikipedia's only: no article, or a disambiguation
+	 * page, is no summary — never another source's description instead.
+	 */
 	summary?: string;
+	/** The article `summary` is from; present exactly when `summary` is. */
+	article?: ApiProfileArticle;
 	website?: string;
 	/** `Santa Clara, CA`; `Hsinchu, Taiwan`; a city alone where only Wikidata knows it. */
 	headquarters?: string;
@@ -761,7 +780,7 @@ export interface ApiProfile {
 	wikidata?: string;
 	/** Which upstream each present fact came from. A fact that is absent has no entry. */
 	sources: Partial<Record<ApiProfileFact, ApiProfileSource>>;
-	/** Reads that failed: `nasdaq/profile`, `sec`, `wikidata`. Empty when all answered. */
+	/** Reads that failed: `nasdaq/profile`, `sec`, `wikidata`, `wikipedia`. Empty when all answered. */
 	partial: string[];
 	at: number;
 }
