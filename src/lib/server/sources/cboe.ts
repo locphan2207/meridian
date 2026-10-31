@@ -116,10 +116,14 @@ function toQuote(symbol: string, d: CboeUnderlying, stamp?: string): CboeQuote |
 	// the same "well-formed body of nothing" an unknown ticker produces.
 	if (!px || !prevClose) return null;
 
-	// `timestamp` is Cboe's stamp in US Eastern without an offset. Parsing it as
-	// local time would be wrong by however far the server is from New York, so
-	// it is only used when it parses cleanly and falls back to now otherwise.
-	const at = stamp ? Date.parse(`${stamp.replace(' ', 'T')}-04:00`) : NaN;
+	// `timestamp` is when Cboe wrote the file, in UTC without an offset — not
+	// Eastern, as this once assumed. On Saturday 31 October 2026 at 06:57 UTC
+	// INTC's read "2026-10-31 06:13:17"; as Eastern that is 10:13 UTC, three
+	// hours in the future, and every stamp observed was behind the UTC clock.
+	// (`last_trade_time` *is* Eastern wall time — "2026-10-30T15:59:59".) Read
+	// with an explicit `Z` so the server's own zone cannot move it, and only
+	// when it parses cleanly; now otherwise.
+	const at = stamp ? Date.parse(`${stamp.trim().replace(' ', 'T')}Z`) : NaN;
 
 	return {
 		symbol,
