@@ -374,7 +374,11 @@ one. Run it by hand to see what it would do:
 PROJECT_ID=meridian-prod ./deploy/release-agent.sh --check
 ```
 
-## Turning on billing
+## Turning on billing (dormant — do not, today)
+
+Meridian has one free tier and no monetization plan (owner, 2026-10-31); production
+runs with no Stripe keys, and nothing is gated. This is the procedure *if* a paid
+tier is ever turned on.
 
 ```bash
 STRIPE_SECRET_KEY=sk_live_... STRIPE_WEBHOOK_SECRET=whsec_... \
