@@ -85,6 +85,10 @@ mint() {
 	fi
 }
 
+# A token handed in through the environment is taken as already in force on the
+# VM: it is neither compared with the VM's metadata nor written to it. That is
+# how a session without Compute access (the jobs account) runs this script.
+SUPPLIED=${INGEST_TOKEN:+yes}
 TOKEN="${INGEST_TOKEN:-$(current_token || true)}"
 
 # Reports what is actually in force; it never mints. A caller exporting the
@@ -101,7 +105,7 @@ if [ -z "$TOKEN" ]; then
 	info "minted a new ingest token"
 fi
 
-if [ "$TOKEN" != "$(current_token)" ]; then
+if [ -z "$SUPPLIED" ] && [ "$TOKEN" != "$(current_token)" ]; then
 	step "Setting the ingest token on ${VM}"
 	# One metadata key. The VM restarts the app to pick it up, which takes a
 	# few seconds; nothing else in its environment changes.
