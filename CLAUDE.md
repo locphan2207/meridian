@@ -627,6 +627,20 @@ and the map tile's hover hairline are kept under it; everything else goes.
   anything is coloured by it (`domain/lastSession.ts`). A name the join cannot
   establish is drawn without a colour, never with a guess, and the eyebrow
   names the close the colours belong to.
+- **The terminal's headline price and day move are the regular session's, at
+  every hour**, as the map's colours are. During the session they are Cboe's
+  live quote. Before the open, after the close, overnight, on weekends and on
+  holidays they are the last regular close and its move from the close before
+  it. Nasdaq's quote page publishes both, and Nasdaq's market status decides
+  which session it is. Cboe's quote is not used for this outside the session:
+  its price is the extended-hours trade and its previous close has already
+  rolled to the session just ended. With those two, INTC read its after-hours
+  −1.32% as its day on a Saturday that followed a −28.58% Friday. The
+  extended print stays on its own line beside the headline
+  (`domain/extendedBasis.ts`). Where the close cannot be read, the move is
+  absent and the header shows a dash. Composed once in `server/market.ts`
+  (`domain/dayMove.ts`), so the header, the rail, the movers and the relative
+  figures all agree.
 - **The screener keeps Nasdaq's population and the current price.** Every
   common-equity listing, with Nasdaq's sectors, priced from the batch quote —
   so outside the session it shows the move since the last close and says so,
