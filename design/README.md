@@ -843,6 +843,18 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-31 — The profile's summary is Wikipedia's.** Owner's choice:
+  Nasdaq's company-written blurb was a sentence of promotion for Intel and
+  one line for NVIDIA, so the paragraph under the facts is now the first
+  paragraph of the company's English Wikipedia article — the one the
+  Wikidata entity's own sitelink names, never a title search's guess. It
+  keeps the 260-character excerpt and its More. Directly under it, in the
+  caption type and colour the Sources line uses, sits "From Wikipedia ·
+  CC BY-SA 4.0", each half a link (the article; the licence), because the
+  text is licensed and a reader of the paragraph should not have to find
+  the attribution two lines further down. Wikipedia also joins the Sources
+  line, linked to the article. No article, or a disambiguation page, is no
+  paragraph and no line — Nasdaq's blurb does not come back to fill it.
 - **2026-10-31 — The avatar opens an account menu.** It used to sign out on
   the click itself, with only its tooltip to say so, and the owner was signed
   out by tapping it to see whose it was. Signed in, it now opens a small menu

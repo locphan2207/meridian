@@ -331,12 +331,13 @@ try {
 	const spyIncome = await incomeMod.incomeStatement('SPY');
 	check('a fund is a stated absence', spyIncome.absent === 'no-facts', spyIncome.absent);
 
-	/* ---- Company profile (Nasdaq, SEC, Wikidata, Commons) ---------------- */
+	/* ---- Company profile (Nasdaq, SEC, Wikidata, Wikipedia, Commons) ----- */
 
 	/*
-	 * Thirteen reads: per name Nasdaq's profile, the SEC's submissions record
+	 * Fifteen reads: per name Nasdaq's profile, the SEC's submissions record
 	 * and two Wikidata queries (entity, statements) — INTC, AAPL and SPY, the
-	 * ticker map already being cached above — plus one logo from Commons.
+	 * ticker map already being cached above — Wikipedia's summary of the two
+	 * companies' articles, and one logo from Commons.
 	 * Shapes, and the Noyce trap: whatever Wikidata says about Intel's CEO
 	 * on the day, it must never be its first one. The rule itself — that
 	 * today's statements establish nobody — is pinned by the recorded
@@ -345,7 +346,9 @@ try {
 	section('Company profile');
 	const intc = await profileMod.profile('INTC');
 	check('INTC answered every read', intc.partial.length === 0, intc.partial);
-	check('description is the company’s, tidied', str(intc.summary) && !/learn more/i.test(intc.summary), intc.summary);
+	check('summary is Wikipedia’s lead, from the entity’s own article', str(intc.summary) && intc.sources.summary === 'wikipedia' && /^Intel Corporation is /.test(intc.summary), intc.summary);
+	check('the article is linked for the attribution', intc.article?.url === 'https://en.wikipedia.org/wiki/Intel' && intc.article?.title === 'Intel', intc.article);
+	check('nothing of Nasdaq’s blurb is left', !/learn more|intel\.com/i.test(intc.summary ?? ''), intc.summary);
 	check('headquarters from the filed address', intc.headquarters === 'Santa Clara, CA' && intc.sources.headquarters === 'sec', intc.headquarters);
 	check('founded to the day, as Wikidata has it', intc.founded === '1968-07-18', intc.founded);
 	check('founders named', intc.founders?.includes('Robert Noyce'), intc.founders);
@@ -358,9 +361,11 @@ try {
 	const aaplProfile = await profileMod.profile('AAPL');
 	check('AAPL has a current CEO with a start year', str(aaplProfile.ceo?.name) && num(aaplProfile.ceo?.since), aaplProfile.ceo);
 	check('every present fact names its source', Object.keys(aaplProfile.sources).every((k) => aaplProfile[k] !== undefined), aaplProfile.sources);
+	check('AAPL answered every read', aaplProfile.partial.length === 0, aaplProfile.partial);
+	check('AAPL’s summary is the lead of “Apple Inc.”', /^Apple Inc\. is /.test(aaplProfile.summary ?? '') && aaplProfile.sources.summary === 'wikipedia' && aaplProfile.article?.title === 'Apple Inc.', aaplProfile.summary);
 
 	const spyProfile = await profileMod.profile('SPY');
-	check('a fund answers, with no company facts', spyProfile.partial.length === 0 && !spyProfile.summary && !spyProfile.ceo && !spyProfile.headquarters, spyProfile);
+	check('a fund answers, with no company facts', spyProfile.partial.length === 0 && !spyProfile.summary && !spyProfile.article && !spyProfile.ceo && !spyProfile.headquarters, spyProfile);
 
 	/* ---- Ownership -------------------------------------------------------- */
 
