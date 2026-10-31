@@ -59,7 +59,7 @@ the screener's RSI column and the drawer's RSI check cannot disagree.
 ```
 routes/api/              thirty endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
-    lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt}.ts
+    lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,commons}.ts
       lib/server/{http,cache,respond}.ts
         lib/domain/      the same pure logic, shared
 
@@ -92,6 +92,15 @@ routes/api/income/       the filed income statement behind the Earnings tab's Fl
       lib/server/xbrl.ts                       the instance and label linkbase, read without a DOM
       lib/domain/{incomeStatement,incomeSegments,incomeFlow}.ts
                                                which quarter and lines; which segments; the graph
+
+routes/api/{profile,logo}/  what the company is, atop Overview; its logo as an image
+  lib/server/profile.ts                        three reads, settled independently
+    lib/server/sources/{nasdaq,sec,wikidata,commons}.ts
+                                               its own words and website; the filed
+                                               address; inception, founders, CEO,
+                                               headcount and the logo's file; the bytes
+      lib/domain/profile.ts                    which statement is current, at what
+                                               precision; the address; the image's type
 
 routes/api/{auth,me}/    the account half — no cache, no public upstream
   lib/server/accounts/index.ts                 the operations
@@ -166,7 +175,11 @@ filing is the company publishing them, so the Flow section reads EDGAR
 (`sources/sec.ts`) — Nasdaq's financials table disagrees with it on some names
 (JPM's revenue $54.8B against $57.3B filed) and carries no year-ago quarter —
 while the surprise table and the report dates stay Nasdaq's, because the
-filing carries neither.
+filing carries neither. Overview's profile follows the same rule: the headquarters
+is the business address the company files with the SEC, not Wikidata's (which
+for Apple is "Apple Park" beside "Cupertino"), and Wikidata answers only what
+no filing or listing publishes — inception, founders, the current CEO, the
+headcount and the logo's file.
 
 **Degrade honestly.** Upstreams are settled, not chained. No analyst coverage, no
 listed options, no short-interest report are all normal states that must not take
@@ -258,7 +271,7 @@ minute upstream does not turn into an hour of `partial` records.
 Below both sits **one gate per upstream host** (`lib/server/gate.ts`). Every
 request goes through it. Production reaches every upstream from one address,
 and Nasdaq's CDN refuses an address that bursts and keeps refusing one that
-keeps asking. So the gate caps requests in flight (eight for `api.nasdaq.com`)
+keeps asking. So the gate caps requests in flight (eight for `api.nasdaq.com`; two, at a start a second, for Wikidata's query service and for Commons)
 and paces how many start (ten a second, after a burst of ten), because a cap
 alone does not bound the rate when the host answers in 30ms. After a Nasdaq
 `403` or `429` it sends nothing for a cool-down: 30s,
@@ -728,6 +741,7 @@ fetch/cache pattern the stores share.
 | The Flow section's segments: which breakdown, and why none | `src/lib/domain/incomeSegments.ts` |
 | Macro: which upstream is authoritative, and the release tiering | `src/lib/domain/macro.ts` |
 | Ownership: discretionary vs scheduled, and 13F staleness | `src/lib/domain/ownership.ts` |
+| The profile: which Wikidata statement is current, and the Noyce trap | `src/lib/domain/profile.ts` |
 | News coverage: why stored, the documents, the cursor | `src/lib/domain/newsArchive.ts`, `design/gdelt-news.md` |
 | Which company a headline is about, and which outlets | `src/lib/domain/newsTagger.ts`, `newsDomains.ts` |
 | Accounts: sessions, drivers, what a failure may say | `src/lib/server/accounts/index.ts` |
