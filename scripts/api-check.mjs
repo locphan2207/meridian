@@ -72,6 +72,8 @@ try {
 	const macroMod = await server.ssrLoadModule('/src/lib/server/macro.ts');
 	const incomeMod = await server.ssrLoadModule('/src/lib/server/income.ts');
 	const flowMod = await server.ssrLoadModule('/src/lib/domain/incomeFlow.ts');
+	const profileMod = await server.ssrLoadModule('/src/lib/server/profile.ts');
+	const commons = await server.ssrLoadModule('/src/lib/server/sources/commons.ts');
 
 	/* ---- Price ---------------------------------------------------------- */
 
@@ -341,6 +343,37 @@ try {
 	check('a 20-F filer is a stated absence, not a failure', tsm.absent === 'no-quarters' && !tsm.statement, tsm.absent);
 	const spyIncome = await incomeMod.incomeStatement('SPY');
 	check('a fund is a stated absence', spyIncome.absent === 'no-facts', spyIncome.absent);
+
+	/* ---- Company profile (Nasdaq, SEC, Wikidata, Commons) ---------------- */
+
+	/*
+	 * Thirteen reads: per name Nasdaq's profile, the SEC's submissions record
+	 * and two Wikidata queries (entity, statements) — INTC, AAPL and SPY, the
+	 * ticker map already being cached above — plus one logo from Commons.
+	 * Shapes, and the Noyce trap: whatever Wikidata says about Intel's CEO
+	 * on the day, it must never be its first one. The rule itself — that
+	 * today's statements establish nobody — is pinned by the recorded
+	 * fixtures in `domain/profile.test.ts`, which the live data cannot move.
+	 */
+	section('Company profile');
+	const intc = await profileMod.profile('INTC');
+	check('INTC answered every read', intc.partial.length === 0, intc.partial);
+	check('description is the company’s, tidied', str(intc.summary) && !/learn more/i.test(intc.summary), intc.summary);
+	check('headquarters from the filed address', intc.headquarters === 'Santa Clara, CA' && intc.sources.headquarters === 'sec', intc.headquarters);
+	check('founded to the day, as Wikidata has it', intc.founded === '1968-07-18', intc.founded);
+	check('founders named', intc.founders?.includes('Robert Noyce'), intc.founders);
+	check('no past CEO shown as current (the Noyce trap)', intc.ceo === undefined || intc.ceo.name !== 'Robert Noyce', intc.ceo);
+	check('headcount is dated', !intc.employees || (num(intc.employees.count) && /^\d{4}$/.test(intc.employees.asOf)), intc.employees);
+	check('a logo file and its Commons page', str(intc.logo?.file) && /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test(intc.logo?.page ?? ''), intc.logo);
+	const intcLogo = intc.logo && (await commons.logoImage(intc.logo.file));
+	check('the logo is an image of the type its name says', !!intcLogo && intcLogo.bytes.length > 0, intcLogo?.type);
+
+	const aaplProfile = await profileMod.profile('AAPL');
+	check('AAPL has a current CEO with a start year', str(aaplProfile.ceo?.name) && num(aaplProfile.ceo?.since), aaplProfile.ceo);
+	check('every present fact names its source', Object.keys(aaplProfile.sources).every((k) => aaplProfile[k] !== undefined), aaplProfile.sources);
+
+	const spyProfile = await profileMod.profile('SPY');
+	check('a fund answers, with no company facts', spyProfile.partial.length === 0 && !spyProfile.summary && !spyProfile.ceo && !spyProfile.headquarters, spyProfile);
 
 	/* ---- Ownership -------------------------------------------------------- */
 
@@ -690,6 +723,7 @@ try {
 		'earningsHistory',
 		'income',
 		'ownership',
+		'profile',
 		'macro',
 		'signalReads'
 	]) {
@@ -721,6 +755,7 @@ try {
 		'incomeSegments',
 		'incomeFlow',
 		'ownership',
+		'profile',
 		'macro',
 		'signalRead'
 	]) {

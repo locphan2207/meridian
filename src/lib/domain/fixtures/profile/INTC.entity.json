@@ -1,0 +1,32 @@
+{
+ "head": {
+  "vars": [
+   "c",
+   "by"
+  ]
+ },
+ "results": {
+  "bindings": [
+   {
+    "c": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q248"
+    },
+    "by": {
+     "type": "literal",
+     "value": "cik"
+    }
+   },
+   {
+    "c": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q248"
+    },
+    "by": {
+     "type": "literal",
+     "value": "ticker"
+    }
+   }
+  ]
+ }
+}
