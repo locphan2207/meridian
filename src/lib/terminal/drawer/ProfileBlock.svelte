@@ -1,0 +1,387 @@
+<script lang="ts">
+	import { API, type ApiProfileSource } from '$lib/data/api';
+	import { NONE, num } from '$lib/domain/format';
+	import { excerptOf, hostOf } from '$lib/domain/profile';
+	import { profile } from '$lib/state/profile.svelte';
+	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
+	import Skeleton from '$lib/ui/Skeleton.svelte';
+
+	/**
+	 * What the company is, at the top of Overview: logo and name, one line of
+	 * identity, who runs it, and its own description.
+	 *
+	 * Reads its own store, as the Ownership tab does, and fails on its own:
+	 * the profile's three upstreams failing draws an error here and leaves the
+	 * statistics under it alone.
+	 *
+	 * **The CEO row is always drawn**, with an em dash when there is none, and
+	 * that is deliberate: Intel's answer is the dash, because none of its
+	 * nine Wikidata statements can be established as current
+	 * (`domain/profile.ts`), and a row that vanished would hide that the
+	 * question was asked. Everything else that is absent is left out of the
+	 * identity line, which is a sentence, not a table.
+	 *
+	 * A name with no facts at all — a fund — says so in one line rather than
+	 * drawing a block of dashes for founders it never had.
+	 *
+	 * The logo sits on a light plate: a mark on Commons is drawn for a white
+	 * page, and Apple's is black. No logo is no plate; an image that fails to
+	 * load removes itself rather than leaving a broken frame.
+	 */
+	interface Props {
+		symbol: string;
+		/** The company record's name, for a profile that has none of its own. */
+		fallbackName?: string;
+	}
+
+	let { symbol, fallbackName }: Props = $props();
+
+	const record = $derived(profile.get(symbol));
+	const pending = $derived(!symbol || profile.pending(symbol));
+	const failure = $derived(profile.failure(symbol));
+
+	const name = $derived(record?.name ?? fallbackName ?? symbol);
+	const website = $derived(hostOf(record?.website));
+	const founded = $derived(record?.founded?.slice(0, 4));
+
+	const identity = $derived(
+		[
+			record?.headquarters,
+			founded ? `Founded ${founded}` : undefined,
+			record?.founders?.length
+				? `${record.founders.length === 1 ? 'Founder' : 'Founders'} ${record.founders.join(', ')}`
+				: undefined
+		].filter((s): s is string => !!s)
+	);
+
+	const facts = $derived(
+		!!record &&
+			!!(
+				record.summary ||
+				record.headquarters ||
+				record.founded ||
+				record.founders ||
+				record.ceo ||
+				record.employees ||
+				record.website ||
+				record.logo
+			)
+	);
+
+	// Per symbol, so opening another name starts collapsed.
+	let expandedFor = $state<string | undefined>();
+	const expanded = $derived(expandedFor === symbol);
+	const excerpt = $derived(record?.summary ? excerptOf(record.summary) : undefined);
+
+	let brokenLogo = $state<string | undefined>();
+	const showLogo = $derived(!!record?.logo && brokenLogo !== symbol);
+
+	const SOURCE_NAME: Record<ApiProfileSource, string> = { nasdaq: 'Nasdaq', sec: 'SEC', wikidata: 'Wikidata' };
+	const SOURCE_FACTS: Record<string, string> = {
+		name: 'name',
+		summary: 'description, in the company’s words',
+		website: 'website',
+		headquarters: 'headquarters',
+		founded: 'founding date',
+		founders: 'founders',
+		ceo: 'CEO',
+		employees: 'employees',
+		logo: 'logo file'
+	};
+
+	/** Each source that supplied something, with what it supplied, in the order the block reads. */
+	const sources = $derived.by(() => {
+		const by = new Map<ApiProfileSource, string[]>();
+		for (const [fact, source] of Object.entries(record?.sources ?? {})) {
+			if (!source) continue;
+			by.set(source, [...(by.get(source) ?? []), SOURCE_FACTS[fact] ?? fact]);
+		}
+		return (['nasdaq', 'sec', 'wikidata'] as const)
+			.filter((s) => by.has(s))
+			.map((s) => ({ source: s, name: SOURCE_NAME[s], facts: by.get(s)!.join(', ') }));
+	});
+
+	const PARTIAL_NAME: Record<string, string> = {
+		'nasdaq/profile': 'Nasdaq',
+		sec: 'the SEC',
+		wikidata: 'Wikidata'
+	};
+	const missing = $derived((record?.partial ?? []).map((p) => PARTIAL_NAME[p] ?? p));
+</script>
+
+<section class="profile" aria-label="Company profile">
+	{#if failure && !record && !pending}
+		<ErrorPanel
+			title="The company profile is unavailable"
+			detail={failure.message}
+			onretry={() => profile.load(symbol, true)}
+		/>
+	{:else if pending && !record}
+		<div class="head">
+			<Skeleton width="40px" height="40px" radius="var(--r-control)" />
+			<div class="titles">
+				<Skeleton width="180px" height="16px" />
+				<Skeleton width="260px" height="10px" />
+			</div>
+		</div>
+		<div class="summary-loading">
+			<Skeleton height="10px" />
+			<Skeleton height="10px" />
+			<Skeleton width="60%" height="10px" />
+		</div>
+	{:else if record}
+		<div class="head">
+			{#if showLogo}
+				<span class="plate">
+					<img
+						src={API.logo(symbol)}
+						alt="{name} logo"
+						width="40"
+						height="40"
+						onerror={() => (brokenLogo = symbol)}
+					/>
+				</span>
+			{/if}
+			<div class="titles">
+				<h2 class="name">{name}</h2>
+				{#if identity.length}
+					<p class="identity">{identity.join(' · ')}</p>
+				{/if}
+			</div>
+		</div>
+
+		{#if facts}
+			<dl class="facts">
+				<div class="fact">
+					<dt>CEO</dt>
+					<dd>
+						{#if record.ceo}
+							{record.ceo.name}{#if record.ceo.since}<span class="aside">&nbsp;· since {record.ceo.since}</span>{/if}
+						{:else}
+							{NONE}
+						{/if}
+					</dd>
+				</div>
+				{#if record.employees}
+					<div class="fact">
+						<dt>Employees</dt>
+						<dd>{num(record.employees.count, 0)}<span class="aside">&nbsp;· {record.employees.asOf}</span></dd>
+					</div>
+				{/if}
+				{#if website}
+					<div class="fact">
+						<dt>Website</dt>
+						<dd><a href={record.website} target="_blank" rel="noopener noreferrer">{website}</a></dd>
+					</div>
+				{/if}
+			</dl>
+
+			{#if excerpt}
+				<p class="summary">
+					{expanded ? record.summary : excerpt.text}
+					{#if excerpt.cut}
+						<button
+							class="more"
+							aria-expanded={expanded}
+							onclick={() => (expandedFor = expanded ? undefined : symbol)}>{expanded ? 'Less' : 'More'}</button
+						>
+					{/if}
+				</p>
+			{/if}
+		{:else}
+			<p class="none">No company profile for {symbol} — a fund or a listing none of the sources describe.</p>
+		{/if}
+
+		{#if sources.length || missing.length}
+			<p class="sources">
+				{#if sources.length}
+					Sources:
+					{#each sources as s, i (s.source)}{#if i}<span class="dot" aria-hidden="true">·</span>{/if}{#if s.source === 'wikidata' && record.wikidata}<a
+								href="https://www.wikidata.org/wiki/{record.wikidata}"
+								target="_blank"
+								rel="noopener noreferrer"
+								title="{s.name}, CC0: {s.facts}">{s.name}</a
+							>{:else}<span title="{s.name}: {s.facts}">{s.name}</span>{/if}{/each}
+				{/if}
+				{#if record.logo && showLogo}
+					<span class="dot" aria-hidden="true">·</span><a
+						href={record.logo.page}
+						target="_blank"
+						rel="noopener noreferrer"
+						title="The logo’s file and licence on Wikimedia Commons">Logo: Wikimedia Commons</a
+					>
+				{/if}
+				{#if missing.length}
+					{#if sources.length}<span class="dot" aria-hidden="true">·</span>{/if}<span class="missing"
+						>{missing.join(' and ')} did not answer</span
+					>
+				{/if}
+			</p>
+		{/if}
+	{/if}
+</section>
+
+<style>
+	.profile {
+		padding: 14px 16px 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		border-bottom: 1px solid var(--ink-rule-soft);
+		min-width: 0;
+	}
+
+	/* The error panel brings its own margin. */
+	.profile:has(> :global(.error)) {
+		padding: 0;
+	}
+
+	.head {
+		display: flex;
+		align-items: flex-start;
+		gap: 12px;
+		min-width: 0;
+	}
+
+	.plate {
+		flex: none;
+		width: 40px;
+		height: 40px;
+		padding: 5px;
+		box-sizing: border-box;
+		border-radius: var(--r-control);
+		background: var(--logo-plate);
+		display: grid;
+		place-items: center;
+	}
+
+	.plate img {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+		display: block;
+	}
+
+	.titles {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+	}
+
+	.name {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: var(--text-hero-stat);
+		font-weight: 500;
+		line-height: 1.2;
+		color: var(--ink-body);
+		overflow-wrap: anywhere;
+	}
+
+	.identity {
+		margin: 0;
+		font-size: var(--text-row);
+		color: var(--ink-secondary);
+		line-height: 1.45;
+		overflow-wrap: anywhere;
+	}
+
+
+	.facts {
+		margin: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 24px;
+	}
+
+	.fact {
+		display: flex;
+		gap: 8px;
+		align-items: baseline;
+		min-width: 0;
+	}
+
+	dt {
+		font-size: var(--text-label);
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--ink-label);
+	}
+
+	dd {
+		margin: 0;
+		font-size: var(--text-row);
+		color: var(--ink-value);
+		overflow-wrap: anywhere;
+	}
+
+	.aside {
+		color: var(--ink-tertiary);
+	}
+
+	a {
+		color: var(--accent-text);
+		text-decoration: none;
+	}
+
+	a:hover {
+		text-decoration: underline;
+	}
+
+	.summary {
+		margin: 0;
+		font-size: var(--text-ui);
+		line-height: 1.55;
+		color: var(--ink-secondary);
+		max-width: 92ch;
+		overflow-wrap: anywhere;
+	}
+
+	.more {
+		font-size: var(--text-small);
+		color: var(--accent-text);
+		padding: 0 2px;
+	}
+
+	.more:hover {
+		text-decoration: underline;
+	}
+
+	.summary-loading {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		max-width: 92ch;
+	}
+
+	.none {
+		margin: 0;
+		font-size: var(--text-row);
+		color: var(--ink-tertiary);
+	}
+
+	.sources {
+		margin: 0;
+		font-size: var(--text-caption);
+		color: var(--ink-caption);
+	}
+
+	.sources a {
+		color: var(--ink-caption);
+		text-decoration: underline dotted rgb(var(--ink) / 0.3);
+		text-underline-offset: 3px;
+	}
+
+	.sources a:hover {
+		color: var(--ink-secondary);
+	}
+
+	.dot {
+		margin: 0 0.4em;
+	}
+
+	.missing {
+		color: var(--ink-tertiary);
+	}
+</style>
