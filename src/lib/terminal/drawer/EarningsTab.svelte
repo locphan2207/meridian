@@ -45,7 +45,9 @@
 	 * `hour` is the company's standing reporting slot, and it decides which
 	 * session each reaction begins on. No upstream publishes the slot a *past*
 	 * print used — see `domain/earnings.ts` — so the panel discloses it in the
-	 * caption rather than letting the alignment pass as a measured fact.
+	 * caption rather than letting the alignment pass as a measured fact. With no
+	 * slot scheduled, each print's is read from its own volume, and the caption
+	 * says that instead.
 	 */
 	const summary = $derived(
 		summarise(symbol, history?.prints ?? [], bars.daily(symbol) ?? [], next?.hour)
@@ -60,6 +62,22 @@
 	const failed = $derived(!history && !pending && !!failure);
 	/** Reported quarters the calendar search could not place — see `ApiEarningsHistory`. */
 	const missing = $derived(history?.missing ?? []);
+
+	/** Whether any print's slot was read off the bars rather than the schedule. */
+	const fromVolume = $derived(summary.rows.some((r) => r.slot.from === 'volume'));
+	/** A measured print the bars could not place yet, which reads as before the open. */
+	const unread = $derived(
+		summary.rows.some((r) => r.slot.from === 'unread' && r.reaction.gap !== undefined)
+	);
+
+	/** The caption's account of which session each reaction was measured on. */
+	const alignment = $derived(
+		fromVolume
+			? `the busier of the report day and the next session, by volume, since none is scheduled.${unread ? ' A print whose next session has not traded yet is read as before the open.' : ''}`
+			: unread
+				? 'the report day, as for a report before the open, since none is scheduled.'
+				: "this company's usual one."
+	);
 
 	/** Days to the next report. Absent once it is past, or with none scheduled. */
 	const away = $derived(next?.date ? daysUntil(next.date) : undefined);
@@ -261,7 +279,7 @@
 				<p class="note">
 					Moves are closing prices around the print, measured from the last close before it. A gap
 					is that close to the next open. Past reports carry no published session, so the windows
-					are aligned to this company's usual one.{history?.origin === 'calendar'
+					are aligned to {alignment}{history?.origin === 'calendar'
 						? " Report days are read off Nasdaq's earnings calendar, because its surprise table is not answering."
 						: ''}
 					No keyless source publishes a revenue consensus, so the next print shows its EPS estimate
@@ -289,7 +307,7 @@
 				<span class="piece">Reaction history</span>
 				{#if summary.quarters}<span class="piece">· last {countWord(summary.quarters)} quarters</span>{/if}
 			</span>
-			<!-- The toggle is gated on there being prints at all: a Table/Bars
+			<!-- The toggle is gated on there being prints at all: a Bars/Table
 			     choice between two empty panels offers a choice about nothing. -->
 			{#if !failed && (pending || !empty)}
 				<span class="sub">
@@ -299,15 +317,15 @@
 				<div class="segmented">
 					<button
 						class="segment"
-						class:on={terminal.earningsView === 'table'}
-						aria-pressed={terminal.earningsView === 'table'}
-						onclick={() => (terminal.earningsView = 'table')}>Table</button
-					>
-					<button
-						class="segment"
 						class:on={terminal.earningsView === 'bars'}
 						aria-pressed={terminal.earningsView === 'bars'}
 						onclick={() => (terminal.earningsView = 'bars')}>Bars</button
+					>
+					<button
+						class="segment"
+						class:on={terminal.earningsView === 'table'}
+						aria-pressed={terminal.earningsView === 'table'}
+						onclick={() => (terminal.earningsView = 'table')}>Table</button
 					>
 				</div>
 			{/if}
