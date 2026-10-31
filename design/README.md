@@ -856,6 +856,15 @@ decision was made is not recoverable from the code.
   collected", "does not keep", "could not be read" — never some sessions of one
   and some of the other. Nothing animates on the switch; the condensed bar's
   trend line breaks at the sessions too.
+- **2026-10-31 — Quarters in the Earnings bars are separated.** The owner:
+  "it's a bit hard to know which bar is for which quarter". The gap between
+  cards was 14px against 5px between bars, so twenty bars read as one strip.
+  Cards now sit 36px apart with a `--ink-border-faint` hairline down the
+  middle of that gap, spanning the bar area only (not the header or the
+  labels); the baseline breaks there, and the date and verdict pill share a
+  content box with their own five columns. Tokens only, no new colour; the
+  arrival animation, the sideways scroll and the opening at the right-hand end
+  are unchanged.
 - **2026-10-31 — The watchlist opens the terminal.** A watchlist row used to
   only select its name on the map, screener and macro views, and navigated
   only when the reader was already on the terminal. It now always opens
