@@ -23,7 +23,8 @@
  * caller fails at once with the refusal's status and words. Production reaches
  * every upstream from one address, and Nasdaq's CDN refuses an address that
  * bursts and keeps refusing one that keeps asking. The SEC's two hosts share
- * one gate at five a second, half its published limit.
+ * one gate at five a second, half its published limit. Wikidata's query
+ * service has a gate of its own, and Commons' two hosts share another.
  */
 
 import { Gate, GateClosed } from './gate';
@@ -71,13 +72,37 @@ const SEC = {
 	cooldownMs: 60_000,
 	maxCooldownMs: 10 * 60_000
 };
+/**
+ * Wikidata's query service allows five concurrent queries an address and a
+ * minute of query time a minute, and answers past either with a 429. Two in
+ * flight and one start a second keep the company profile well inside both.
+ * Wikimedia Commons, where the logos are, has the same owner and the same
+ * rule about bursts, so commons and upload share a second gate of the same
+ * shape — which is also what stops one logo's redirect and its file from
+ * counting as two clients.
+ */
+const WIKIMEDIA = {
+	concurrency: 2,
+	ratePerSecond: 1,
+	burst: 3,
+	refusals: [403, 429],
+	cooldownMs: 60_000,
+	maxCooldownMs: 10 * 60_000
+};
 const GATES: Record<string, () => Gate> = {
 	'api.nasdaq.com': () => new Gate(NASDAQ),
 	'www.nasdaq.com': () => new Gate({ ...NASDAQ, concurrency: 4 }),
-	sec: () => new Gate(SEC)
+	sec: () => new Gate(SEC),
+	'query.wikidata.org': () => new Gate(WIKIMEDIA),
+	wikimedia: () => new Gate(WIKIMEDIA)
 };
 /** Hosts that share one gate, because their owner counts them as one. */
-const SHARED: Record<string, string> = { 'www.sec.gov': 'sec', 'data.sec.gov': 'sec' };
+const SHARED: Record<string, string> = {
+	'www.sec.gov': 'sec',
+	'data.sec.gov': 'sec',
+	'commons.wikimedia.org': 'wikimedia',
+	'upload.wikimedia.org': 'wikimedia'
+};
 const DEFAULT_CONCURRENCY = 8;
 
 const gates = new Map<string, Gate>();

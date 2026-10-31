@@ -49,6 +49,10 @@
  * A filed document never changes, so each reduction is held for a month. The
  * raw XML never is.
  *
+ * And one for the company profile: **`submissions`** on data.sec.gov, the
+ * filer's own record — its industry code and the business address it
+ * files, which is the profile's headquarters (`filerRecord`).
+ *
  * ## What absent means here
  *
  * A ticker the map does not list, and a `companyfacts` 404 — a fund like SPY
@@ -57,6 +61,7 @@
  */
 
 import type { CompanyFacts } from '$lib/domain/incomeStatement';
+import type { FiledAddress } from '$lib/domain/profile';
 import { isSegmentBreakdown, SEGMENT_CONCEPTS, type DimFact } from '$lib/domain/incomeSegments';
 import { cached } from '../cache';
 import { TooLarge, upstream, UpstreamError } from '../http';
@@ -282,5 +287,58 @@ export async function filingLabels(cik: number, accession: string, members: read
 			if (e instanceof TooLarge) return {};
 			throw e;
 		}
+	});
+}
+
+/* ---- The filer's own record ---------------------------------------------- */
+
+const SUBMISSIONS = (cik: number) => `https://data.sec.gov/submissions/CIK${String(cik).padStart(10, '0')}.json`;
+
+/** What the company profile keeps of a filer's submissions record. */
+export interface FilerRecord {
+	/** Its industry code's description; empty for a trust such as SPY. */
+	sic?: string;
+	/** The business address it files, which is where it says it is. */
+	address?: FiledAddress;
+}
+
+type Submissions = {
+	sicDescription?: string;
+	sic?: string;
+	addresses?: { business?: FiledAddress };
+};
+
+/**
+ * One filer's submissions record, reduced to its industry code and
+ * business address, or `null` when the SEC has none.
+ *
+ * 50–170 KB on the wire, most of it the filing index nobody here reads, so
+ * the reduction is what is cached — for a day, served stale for a week: a
+ * company moves its headquarters about as often as it changes its CIK.
+ */
+export async function filerRecord(cik: number): Promise<FilerRecord | null> {
+	return cached(`sec:submissions:${cik}`, { ttl: DAY_MS, staleWhileRevalidate: 7 * DAY_MS }, async () => {
+		let body: Submissions | null;
+		try {
+			body = await upstream<Submissions>(SUBMISSIONS(cik), { source: 'sec', headers: headers() });
+		} catch (e) {
+			if (e instanceof UpstreamError && e.status === 404) return null;
+			throw e;
+		}
+		if (!body) return null;
+		const b = body.addresses?.business;
+		return {
+			...(body.sic?.trim() ? { sic: body.sicDescription?.trim() || body.sic.trim() } : {}),
+			...(b
+				? {
+						address: {
+							city: b.city ?? null,
+							stateOrCountry: b.stateOrCountry ?? null,
+							country: b.country ?? null,
+							isForeignLocation: b.isForeignLocation ?? null
+						}
+					}
+				: {})
+		};
 	});
 }
