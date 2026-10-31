@@ -11,14 +11,16 @@ comes from a public source that charges nothing and asks for no account:
 | Source | What it fills |
 | --- | --- |
 | **Cboe** delayed quotes | The option chain — every listed contract with its real bid/ask, implied volatility, greeks and open interest — plus 30-day implied vol |
-| **Nasdaq** | Fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the next earnings date, the reported earnings history, extended-hours prints, listing search, the news wire, a ~5,800-name universe for the screener, the batch quotes that price it and the map, and the map's industry labels |
+| **Nasdaq** | The company's own description and website on Overview's profile, fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the next earnings date, the reported earnings history, extended-hours prints, listing search, the news wire, a ~5,800-name universe for the screener, the batch quotes that price it and the map, and the map's industry labels |
 | **State Street** | The market map's population: the S&P 500's members, index weights and GICS sectors, from the daily holdings of SPY and the eleven Select Sector SPDRs |
 | **CNN** | The Fear & Greed index |
 | **Federal Reserve** | The FOMC meeting calendar — the current year and the next, with the meetings that carry projections marked |
 | **New York Fed** | The target range, the effective funds rate and SOFR |
 | **US Treasury** | The daily par yield curve |
 | **Stocktwits** | Retail positioning and message volume |
-| **SEC EDGAR** | The Earnings tab's Flow section: the latest filed quarter's income statement and the same quarter a year earlier, from each filer's XBRL `companyfacts`, and its revenue by segment from the filing's own XBRL instance and label linkbase. Keyless; the SEC asks for a User-Agent with a contact, set as `SEC_USER_AGENT` |
+| **SEC EDGAR** | The Earnings tab's Flow section: the latest filed quarter's income statement and the same quarter a year earlier, from each filer's XBRL `companyfacts`, and its revenue by segment from the filing's own XBRL instance and label linkbase. And the headquarters on Overview's profile: the business address the company files, from its submissions record. Keyless; the SEC asks for a User-Agent with a contact, set as `SEC_USER_AGENT` |
+| **Wikidata** | Overview's profile: when a company was founded, by whom, its current CEO, its headcount, and which file on Wikimedia Commons is its logo — matched by SEC CIK, else by ticker. CC0. Asked with the same contact User-Agent as the SEC |
+| **Wikimedia Commons** | The logo itself, read by the server and served from `/api/logo/:symbol`; the tab links each file's Commons page, which carries its licence |
 | **The GDELT Project** | More coverage in the News tab beside Nasdaq's wire: headlines from a strict list of business, trade and general outlets, tagged to the companies they name, collected every fifteen minutes from GDELT's Global Knowledge Graph files and kept fourteen days. Headline, link, outlet and time only — the row opens the publisher. Free for any use with a citation and a link to [gdeltproject.org](https://www.gdeltproject.org/), which the tab carries |
 | **TradingView** | Nothing by default — Meridian draws the price chart itself, in plain SVG, from Nasdaq's bars. `PUBLIC_TRADINGVIEW_CHART=on` swaps in their embedded widget, which fetches its own history |
 
@@ -162,6 +164,18 @@ delayed. The `sim` pill that marked a whole block is gone rather than unused: a
 mark that can never be set still makes a claim by existing.
 
 ## Known gaps, all deliberate
+
+- **Overview's profile is only as current as Wikidata, and says nothing
+  rather than something stale.** A CEO is shown only when a statement is
+  established as current — preferred, or started with no end and nobody
+  after it (`domain/profile.ts`). Intel's nine CEO statements establish
+  none (its current CEO is not on Wikidata as of October 2026), so the row
+  is a dash. A preferred statement an editor has not yet closed still reads
+  as current: Walmart's says Doug McMillon. Founding dates that disagree
+  with no preferred one (Walmart 1962/1969, JPMorgan 1968/2000) are absent
+  rather than chosen. The description is the company's own words as it
+  gives them to Nasdaq — promotional for some names, one line for others —
+  because nothing keyless publishes a neutral one as data; funds have none.
 
 - **The short-interest check has no reading for most NYSE listings.** Nasdaq's
   short-interest table answered for every Nasdaq-listed name it was checked

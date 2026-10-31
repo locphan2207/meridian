@@ -10,6 +10,7 @@
 	import { crowd } from '$lib/state/crowd.svelte';
 	import { earningsHistory } from '$lib/state/earningsHistory.svelte';
 	import { income } from '$lib/state/income.svelte';
+	import { profile } from '$lib/state/profile.svelte';
 	import { ownership } from '$lib/state/ownership.svelte';
 	import { social } from '$lib/state/social.svelte';
 	import { live, quoteOf } from '$lib/state/live.svelte';
@@ -128,6 +129,17 @@
 	 */
 	$effect(() => {
 		if (symbol && terminal.tab === 'earnings') income.load(symbol);
+	});
+
+	/*
+	 * The company profile at the top of Overview, started only while that tab
+	 * is open, for the income statement's reason: three reads — Nasdaq, the
+	 * SEC and Wikidata, whose query service asks for restraint — that nothing
+	 * outside the tab reads. Overview is the tab a name opens on, so this is
+	 * most openings; flicking through names on another tab spends nothing.
+	 */
+	$effect(() => {
+		if (symbol && terminal.tab === 'overview') profile.load(symbol);
 	});
 
 	/*
