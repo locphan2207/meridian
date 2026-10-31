@@ -1,4 +1,4 @@
-import type { ApiBar, BarRange } from '$lib/data/api';
+import type { ApiBar, ApiIntradayHistory, BarRange } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
 import type { Failure } from '$lib/domain/failure';
 import { Resource } from './resource.svelte';
@@ -23,6 +23,14 @@ import { Resource } from './resource.svelte';
  *
  * So the toolbar calls `get(symbol, range)` and the checks call `daily(symbol)`,
  * and they are allowed to be looking at different series.
+ *
+ * ## What `5D` loads
+ *
+ * `5D` is drawn from three reads (`domain/fiveDay.ts`): the stored intraday
+ * sessions (`stored`), today's `1D` bars, and the `5D` daily bars, which are
+ * still what the toolbar's readout shows on that range. So loading `5D` loads
+ * all three; the `1D` read is the one the `1D` chart makes, which is what keeps
+ * the two ranges agreeing on today.
  */
 
 /** The window the indicators are computed over. A year seeds every one of them. */
@@ -31,6 +39,8 @@ const DAILY_RANGE: BarRange = '1Y';
 /** Intraday is still filling in; a closed session's daily bars never change. */
 const INTRADAY_TTL_MS = 60_000;
 const DAILY_TTL_MS = 15 * 60_000;
+/** A stored session lands once a day; the route holds them for five minutes. */
+const SESSIONS_TTL_MS = 5 * 60_000;
 
 const key = (symbol: string, range: BarRange) => `${symbol.toUpperCase()}|${range}`;
 
@@ -50,6 +60,11 @@ const historical = new Resource<ApiBar[]>(fetcher, { ttl: DAILY_TTL_MS });
 
 const resourceFor = (range: BarRange) => (range === '1D' ? intraday : historical);
 
+const stored = new Resource<ApiIntradayHistory>(
+	(symbol, signal) => (provider.sessions ? provider.sessions(symbol, signal) : Promise.resolve(null)),
+	{ ttl: SESSIONS_TTL_MS }
+);
+
 class BarsState {
 	/** Bars for a range. Pure read — call `load` from an effect. */
 	get(symbol: string, range: BarRange): ApiBar[] | undefined {
@@ -68,6 +83,22 @@ class BarsState {
 	/** Whether a request for this range has come back, whatever it answered. */
 	settled(symbol: string, range: BarRange): boolean {
 		return resourceFor(range).settled(key(symbol, range));
+	}
+
+	/** The intraday sessions stored for `5D`. Pure read. */
+	sessions(symbol: string): ApiIntradayHistory | undefined {
+		return stored.get(symbol.toUpperCase());
+	}
+
+	/** Whether the stored-sessions request settled with a failure rather than an answer. */
+	sessionsFailed(symbol: string): boolean {
+		const key = symbol.toUpperCase();
+		return stored.settled(key) && stored.get(key) === undefined && stored.failure(key) !== undefined;
+	}
+
+	/** Whether a range's request settled with a failure and nothing in hand. */
+	failed(symbol: string, range: BarRange): boolean {
+		return this.settled(symbol, range) && this.get(symbol, range) === undefined && !!this.failure(symbol, range);
 	}
 
 	dailyPending(symbol: string): boolean {
@@ -91,6 +122,10 @@ class BarsState {
 		if (!symbol) return;
 		resourceFor(range).load(key(symbol, range));
 		historical.load(key(symbol, DAILY_RANGE));
+		if (range === '5D') {
+			intraday.load(key(symbol, '1D'));
+			stored.load(symbol.toUpperCase());
+		}
 	}
 
 	/**
@@ -102,6 +137,10 @@ class BarsState {
 		if (!symbol) return;
 		resourceFor(range).load(key(symbol, range), true);
 		if (historical.failure(key(symbol, DAILY_RANGE))) historical.load(key(symbol, DAILY_RANGE), true);
+		if (range === '5D') {
+			if (intraday.failure(key(symbol, '1D'))) intraday.load(key(symbol, '1D'), true);
+			if (stored.failure(symbol.toUpperCase())) stored.load(symbol.toUpperCase(), true);
+		}
 	}
 }
 

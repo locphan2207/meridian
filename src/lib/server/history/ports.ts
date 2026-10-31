@@ -29,6 +29,7 @@
  * property the market half of this app has always had.
  */
 
+import type { RecentRequest, SessionPack } from '$lib/domain/intraday';
 import type { CompanyNews, NewsCursor, SlotPack } from '$lib/domain/newsArchive';
 import type { SocialPoint, SocialSnapshot } from '$lib/domain/social';
 
@@ -123,4 +124,46 @@ export interface NewsHistory {
 
 	/** One company's document, or `null` when nothing has been stored for it. */
 	company(companyId: string): Promise<CompanyNews | null>;
+}
+
+/* ---- Intraday sessions --------------------------------------------------- */
+
+/**
+ * The regular sessions behind the `5D` chart, the third thing this store
+ * keeps.
+ *
+ * The chatter history's reason again: Nasdaq's chart feed serves one session
+ * of minute prices and keeps nothing older, so a session has to be stored
+ * when it closes or it is gone. One document per session holds the whole
+ * population (`domain/intraday.ts` has the shape and the measurements) —
+ * public prices, identical for everyone.
+ *
+ * Beside it, one small document: the names readers asked the chart for
+ * recently, and the day they last did — nothing about who. It is how a name
+ * outside the index gets collected once someone opens it. It is written from
+ * `/api/bars` requests, never from an account or a watchlist; this port has no
+ * way to read either.
+ */
+export interface IntradayHistory {
+	readonly name: string;
+	/** As `SocialHistory.durable`: whether an empty answer means "none yet" or "never kept". */
+	readonly durable: boolean;
+
+	/** The newest `limit` stored sessions still inside retention, newest first. */
+	latest(limit: number): Promise<SessionPack[]>;
+
+	/** One session, or `null` when nothing is stored for that date. */
+	session(date: string): Promise<SessionPack | null>;
+
+	/**
+	 * Merges a run's session into the stored one (`mergeSession`) and returns
+	 * the result with the size of what was written, in bytes. One write.
+	 */
+	mergeSession(pack: SessionPack): Promise<{ pack: SessionPack; bytes: number }>;
+
+	/** The recently requested names, newest first. */
+	recent(): Promise<RecentRequest[]>;
+
+	/** Folds newly requested names into the list (`noteRecent`). One write. */
+	noteRecent(incoming: RecentRequest[], today: string): Promise<void>;
 }
