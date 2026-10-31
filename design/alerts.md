@@ -1,11 +1,62 @@
-# Alerts and the bell: design
+# Alerts and the bell: a declined design
 
-Status: **proposed, not approved, not built** (29 October 2026; revised 30
-October for the owner's first decision, email in v1, and a Scaling section).
-Nothing under `src/` changes with this document. The owner's open decisions
-are section 12, each with a recommendation. Mockups of every surface, in all three states, are
-the private Artifact page
-[Meridian Alerts Mockups](https://claude.ai/artifact/2v3sm5EDswjGDrzJjEixhp) (private; the owner opens it, and shares it from its Share menu).
+Status: **Declined by the owner, 31 October 2026 — not built.** Written 29
+October and revised 30 October (email in v1, a Scaling section, and the
+scaled architecture on Google Cloud), then declined because of what scaling it
+would cost. It is kept as a record: the reasoning and the measurements are
+what the next person who asks for alerts will need. Nothing under `src/` was
+changed for it. The `Alert` button and the bell still go nowhere, and whether
+to remove them is the owner's call (`design/README.md`, Open candidates).
+Mockups of every surface, in all three states, are the private Artifact page
+[Meridian Alerts Mockups](https://claude.ai/artifact/2v3sm5EDswjGDrzJjEixhp)
+(private; the owner opens it and shares it from its Share menu).
+
+## Why it was declined
+
+The owner declined it because **alerts are the one feature in Meridian whose
+cost grows with its users**. Everything else either costs the same for one
+reader as for a thousand, because it is cached and shared, or stays inside a
+free tier. Alerts don't, on three fronts, every figure from sections 7 and 11
+below:
+
+- **Email grows linearly with accounts.** It costs about **$20 a month** at
+  1k accounts, **about $170** at 10k and **about $1,150** at 100k (Resend's
+  own price list, 25 mails per account a month). The owner made email part of
+  v1 because it is the one channel that reaches every phone, so this cost is
+  not optional.
+- **The free Nasdaq feed stops supporting one-minute checks early.** Above
+  600 distinct symbols the evaluator has to rotate. That happens at around
+  **1.5k–2k accounts** (modelled), after which "checked once a minute" is no
+  longer true. The real ceiling is one egress address against Akamai, and
+  the only honest way past it is a **licensed streaming feed** at
+  **$1,750–4,500 a month**: Databento Plus with external distribution, up to
+  Massive's business plan with a real-time expansion, before exchange fees.
+- **The scaled Google Cloud architecture adds about $140–375 a month**
+  before email (stage 2, at 10k to 100k accounts): Memorystore, always-on
+  Cloud Run, Cloud NAT, Pub/Sub, Eventarc and Cloud Tasks.
+
+At 100k accounts that comes to roughly **$1,525 a month before a feed**, and
+**about $6,000 with one**, for a feature the pricing in section 8 gives free
+accounts five of.
+
+**What would reopen it:**
+
+- **A licensed feed bought for another reason.** The terminal's own display
+  licensing (`MONETIZATION.md`) is the likely one. With a feed already paid
+  for, the largest line goes, the one-minute promise holds at any size, and
+  the evaluator only swaps its `PriceSource`.
+- **Revenue that covers it.** For example, Pro subscribers paying for email
+  alerts, with the free tier limited to the bell and push. That is
+  decision 3's option (c), which this design argued against for iPhone
+  readers.
+- **A narrower first version.** Signal Read alerts alone, delivered to the
+  bell and push only. They run on daily bars, which `MONETIZATION.md` places
+  in the licence-exempt tier, once a session, two names at a time. They need
+  no feed, no per-minute evaluator and no email. That is the one part of this
+  design whose cost does not grow with users in any of the three ways above.
+- **Cheaper email.** A provider whose price at scale changes the first
+  bullet: Amazon SES at about $0.10 per 1,000 would be about $250 a month at
+  100k accounts, at the cost of a second cloud account.
 
 Every figure below is marked as one of three kinds. **Measured** means a
 live request made while writing this (two of them, both on 29 October 2026 at
@@ -1454,6 +1505,9 @@ before exchange fees.
 | Firestore write pacing beyond the queue's 400/s | a burst large enough to see it, about 25k fires |
 
 ## 12. Open decisions for the owner
+
+**Moot: the design was declined on 31 October 2026.** The decisions are kept
+as they stood, in case it is reopened.
 
 Each with the recommendation this design is drawn to. Decided already and
 not reopened: **email is in v1 alongside Web Push** (owner, 30 October 2026).
