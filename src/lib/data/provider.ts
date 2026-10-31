@@ -52,7 +52,7 @@ export interface Snapshot {
 	high: number;
 	low: number;
 	/** Previous session's close — the denominator for every day-move figure. */
-	prevClose: number;
+	prevClose?: number;
 	/** When the provider stamped it. */
 	at: number;
 }
