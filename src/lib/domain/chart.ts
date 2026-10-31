@@ -27,7 +27,7 @@ import type { Spark } from './relative';
  *
  * ## The extended hours on `1D`
  *
- * For an account that carries them (Meridian Pro), `1D` also draws the day's
+ * `1D` also draws the day's
  * pre-market and after-hours bars as a grey line with no fill, either side of
  * the regular session — `intradayDay` below decides which of them belong on
  * the chart, and the axis widens to cover only what is drawn. The regular
@@ -214,8 +214,8 @@ export interface IntradayDay {
  * Which bars a `1D` chart draws, and across how much of the clock.
  *
  * `regular` is the session (with the live price already folded in); `extended`
- * is the day's marked pre- and post-market bars, or `undefined` for an account
- * that does not carry them. The result is the same bars split by session, plus
+ * is the day's marked pre- and post-market bars, or `undefined` while they
+ * have not arrived or could not be read. The result is the same bars split by session, plus
  * the window the axis spans.
  *
  * - **One day.** The day drawn is the regular session's; with no regular bar
@@ -231,7 +231,8 @@ export interface IntradayDay {
  * - **After hours whenever it exists.** The axis runs to 20:00 from the first
  *   after-hours bar, as it runs to 16:00 from the first regular one.
  * - **Absent means absent.** No extended bar drawn, no extended time on the
- *   axis: the window is 09:30–16:00 exactly as without the feature.
+ *   axis: the window is 09:30–16:00 exactly, with no padding for hours that
+ *   did not trade.
  */
 export function intradayDay(
 	regular: ApiBar[] | undefined,
@@ -264,18 +265,40 @@ export function intradayDay(
 /**
  * The level one bar's move is measured from, for the chart's hover readout.
  *
- * An after-hours bar is measured from the session's own close — the last
- * regular bar — as the header's after-hours print is (`domain/extendedBasis`).
+ * An after-hours bar is measured from the session's own close — the official
+ * one (`closeOn`) when the daily bars carry it, else the last regular bar — as
+ * the header's after-hours print is (`domain/extendedBasis`).
  * A regular or pre-market bar is measured from the previous session's close,
  * the figure every day-change on screen uses.
  */
 export function moveBasis(
 	bar: ApiBar,
 	day: Pick<IntradayDay, 'regular'>,
-	prevClose: number | undefined
+	prevClose: number | undefined,
+	sessionClose?: number
 ): number | undefined {
-	if (bar.session === 'post') return day.regular[day.regular.length - 1]?.close ?? prevClose;
-	return prevClose;
+	if (bar.session !== 'post') return prevClose;
+	if (positive(sessionClose)) return sessionClose;
+	return day.regular[day.regular.length - 1]?.close ?? prevClose;
+}
+
+/**
+ * The official close of the session an intraday series covers, from the daily
+ * bars — what an after-hours bar is measured from.
+ *
+ * Not the last five-minute bar's close: that is the feed's 15:59 point, and on
+ * 30 October 2026 RIVN's read 12.19 against an official 12.16, which put the
+ * chart's after-hours move at −0.49% beside the header's −0.24%. Absent until
+ * the daily history carries that session.
+ */
+export function closeOn(
+	daily: ApiBar[] | undefined,
+	intraday: ApiBar[] | undefined
+): number | undefined {
+	const last = intraday?.[intraday.length - 1];
+	if (!last || !daily?.length) return undefined;
+	const session = eastern(Date.parse(last.date)).date;
+	return daily.find((b) => b.date === session)?.close;
 }
 
 /* ---- What the chart draws ---------------------------------------------- */

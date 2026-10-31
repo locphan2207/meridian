@@ -4,38 +4,31 @@
  *
  * The chart draws them as its grey line beside the regular session that
  * `/api/bars/AAPL?range=1D` answers. They are a route of their own rather than
- * extra rows on that one because extended-hours prices are Meridian Pro: folded
- * into `/api/bars`, the public `1D` would answer differently to different
- * callers and have to give up its edge cache for everyone. Split, the regular
- * session stays `public` and only this half is `private`.
+ * extra rows on that one because `1D` is read as *the session* — the toolbar's
+ * OHLC readout takes its last bar, and the live price folds into it — and an
+ * after-hours bar appended there would become the session's close to every
+ * reader that does not know to filter it. Split, nothing can mistake one for
+ * the other. Both halves come from one cached upstream read.
  *
  * An empty list is a 200: a name that did not trade outside hours today has no
  * extended bars, and that is an answer, not a failure.
  */
 
 import type { ApiBar } from '$lib/data/api';
-import { billingFailure, requireFeature } from '$lib/server/billing';
 import { extendedBars } from '$lib/server/market';
 import { failed, notFound, ok } from '$lib/server/respond';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
 
-export const GET: RequestHandler = async ({ params, locals }) => {
+export const GET: RequestHandler = async ({ params }) => {
 	const symbol = params.symbol?.toUpperCase() ?? '';
 	if (!/^[A-Z]{1,6}([.\-][A-Z]{1,2})?$/.test(symbol)) return notFound(symbol || 'symbol');
 
 	try {
-		await requireFeature(locals.session, 'extended-hours');
-	} catch (e) {
-		return billingFailure(e);
-	}
-
-	try {
 		const rows = await extendedBars(symbol);
-		// The same cadence as the public `1D`, and `private` because the answer
-		// depends on who asked — see `requireFeature`.
-		return ok(rows satisfies ApiBar[], { maxAge: 60, swr: 300, private: true });
+		// The same cadence as `1D`, which is filling in from the same read.
+		return ok(rows satisfies ApiBar[], { maxAge: 60, swr: 300 });
 	} catch (e) {
 		return failed(e);
 	}

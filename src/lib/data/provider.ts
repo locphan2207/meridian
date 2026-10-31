@@ -343,8 +343,7 @@ export interface MarketDataProvider {
 
 	/**
 	 * The `1D` day's pre-market and after-hours bars, each marked by session —
-	 * the chart's grey line. Meridian Pro: a `402` means this account does not
-	 * carry it, and the chart then draws the regular session alone.
+	 * the chart's grey line. Empty for a name nothing traded outside hours.
 	 */
 	extendedBars?(symbol: string, signal?: AbortSignal): Promise<ApiBar[]>;
 

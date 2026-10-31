@@ -667,8 +667,8 @@ export async function bars(symbol: string, days: number): Promise<Bar[]> {
  *   (`pre` 04:00–09:30, `post` 16:00–20:00); a regular bar carries no mark.
  *   `intraday` answers the regular session alone — the `1D` series the
  *   toolbar's readout and the public chart read, as every daily bar is — and
- *   `intradayExtended` the marked rest, which is Meridian Pro and is drawn as
- *   the chart's grey line (`domain/chart.ts`, `intradayDay`). One upstream
+ *   `intradayExtended` the marked rest, which is drawn as the chart's grey
+ *   line (`domain/chart.ts`, `intradayDay`). One upstream
  *   read and one cache entry behind both, so the two halves are always the
  *   same day's. The extended-hours *print* the header shows is a different
  *   table, `extendedHours` below.
@@ -808,7 +808,7 @@ export async function intraday(symbol: string): Promise<Bar[]> {
 
 /**
  * The same day's pre-market and after-hours bars, each marked with its session.
- * Empty, not an error, for a name nothing traded outside hours. Meridian Pro.
+ * Empty, not an error, for a name nothing traded outside hours.
  */
 export async function intradayExtended(symbol: string): Promise<Bar[]> {
 	return (await intradayAll(symbol)).filter((b) => b.session !== undefined);

@@ -22,14 +22,7 @@
  * The rail's symbols are different, and `watchlist.svelte.ts` explains why.
  */
 
-import {
-	PRIMARY_LIST,
-	type ApiAccount,
-	type ApiEntitlements,
-	type ApiPrefs,
-	type ApiUser,
-	type ProFeature
-} from '$lib/data/api';
+import { PRIMARY_LIST, type ApiAccount, type ApiPrefs, type ApiUser } from '$lib/data/api';
 import * as account from '$lib/data/account';
 import { openingSymbol } from '$lib/domain/account';
 import { selection } from './selection.svelte';
@@ -48,24 +41,6 @@ class SessionState {
 	/** True once `restore()` has settled, whichever way it went. */
 	settled = $derived(this.status !== 'unknown');
 	signedIn = $derived(this.status === 'signed-in');
-
-	/** The signed-in account's plan, from the same table the server refuses from. */
-	entitlements = $state<ApiEntitlements | null>(null);
-
-	/**
-	 * Whether asking for a gated feature is worth a request.
-	 *
-	 * False only when the account's own `features` list says no on a deployment
-	 * that sells it — so a free account never asks for what it would be refused.
-	 * Signed out there is no list to read, and the route decides: its `402` is
-	 * an answer the caller draws as nothing. This is presentation, not the gate;
-	 * `requireFeature` in `routes/api/` is.
-	 */
-	allows(feature: ProFeature): boolean {
-		const e = this.entitlements;
-		if (!e) return true;
-		return !e.billable || e.features.includes(feature);
-	}
 
 	#prefsTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -108,7 +83,6 @@ class SessionState {
 	#adopt(loaded: ApiAccount): string | undefined {
 		this.user = loaded.user;
 		this.status = 'signed-in';
-		this.entitlements = loaded.entitlements;
 
 		this.#applyPrefs(loaded.prefs);
 
@@ -214,7 +188,6 @@ class SessionState {
 		await account.signOut(everywhere);
 		this.user = null;
 		this.status = 'anonymous';
-		this.entitlements = null;
 		this.#stopWatching?.();
 		this.#stopWatching = undefined;
 		// The rail keeps what is on it rather than emptying, but only for this
@@ -227,7 +200,6 @@ class SessionState {
 	forget(): void {
 		this.user = null;
 		this.status = 'anonymous';
-		this.entitlements = null;
 		watchlist.clearLocal();
 	}
 }

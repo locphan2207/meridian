@@ -1628,7 +1628,7 @@ export const API = {
 	income: (symbol: string) => `/api/income/${encodeURIComponent(symbol.toUpperCase())}`,
 	bars: (symbol: string, range: BarRange) =>
 		`/api/bars/${encodeURIComponent(symbol.toUpperCase())}?range=${range}`,
-	/** The `1D` day's pre-market and after-hours bars. Meridian Pro. */
+	/** The `1D` day's pre-market and after-hours bars, marked by session. */
 	extendedBars: (symbol: string) => `/api/bars/${encodeURIComponent(symbol.toUpperCase())}/extended`,
 	chain: (symbol: string, expiry?: string) =>
 		`/api/chain/${encodeURIComponent(symbol.toUpperCase())}` +
