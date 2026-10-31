@@ -1,0 +1,312 @@
+{
+ "head": {
+  "vars": [
+   "st",
+   "prop",
+   "v",
+   "vLabel",
+   "rank",
+   "t",
+   "prec",
+   "start",
+   "end",
+   "pit"
+  ]
+ },
+ "results": {
+  "bindings": [
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P112"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/q182477-10F4E67A-608F-4865-8DE7-B925D877EE62"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q5107317"
+    },
+    "vLabel": {
+     "xml:lang": "en",
+     "type": "literal",
+     "value": "Chris Malachowsky"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P112"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/q182477-214D687B-AF69-4BD1-8E16-11F814E0FA97"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q5195858"
+    },
+    "vLabel": {
+     "xml:lang": "en",
+     "type": "literal",
+     "value": "Curtis Priem"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P112"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/q182477-5B79E660-9E90-4E01-A2F3-E0345C65942A"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q305177"
+    },
+    "vLabel": {
+     "xml:lang": "en",
+     "type": "literal",
+     "value": "Jensen Huang"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P1128"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q182477-1b374939-49e9-2970-e7e5-16bede211181"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#PreferredRank"
+    },
+    "v": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#decimal",
+     "type": "literal",
+     "value": "42000"
+    },
+    "vLabel": {
+     "type": "literal",
+     "value": "42000"
+    },
+    "pit": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "2026-01-25T00:00:00Z"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P1128"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q182477-513a73e0-4bd4-ddf0-e54e-46202b3ef552"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#decimal",
+     "type": "literal",
+     "value": "36000"
+    },
+    "vLabel": {
+     "type": "literal",
+     "value": "36000"
+    },
+    "pit": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "2025-01-26T00:00:00Z"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P1128"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q182477-EEFF8A10-589E-4973-8207-A8BF3D5EC7AC"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#decimal",
+     "type": "literal",
+     "value": "13775"
+    },
+    "vLabel": {
+     "type": "literal",
+     "value": "13775"
+    },
+    "pit": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "2020-01-26T00:00:00Z"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P1128"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q182477-fb9b964e-4538-6dd9-9162-5dd8d52719b3"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#decimal",
+     "type": "literal",
+     "value": "11528"
+    },
+    "vLabel": {
+     "type": "literal",
+     "value": "11528"
+    },
+    "pit": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "2018-01-28T00:00:00Z"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P154"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q182477-507D14C0-5E69-40E9-9392-9A2315CF044F"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://commons.wikimedia.org/wiki/Special:FilePath/NVIDIA%20logo.svg"
+    },
+    "vLabel": {
+     "type": "literal",
+     "value": "http://commons.wikimedia.org/wiki/Special:FilePath/NVIDIA%20logo.svg"
+    },
+    "start": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "2006-01-01T00:00:00Z"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P159"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q182477-CC39674F-2373-4B99-A27C-C08188DDB3A7"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q159260"
+    },
+    "vLabel": {
+     "xml:lang": "en",
+     "type": "literal",
+     "value": "Santa Clara"
+    }
+   },
+   {
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P169"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q182477-1CA38B7D-31DF-49F6-8F1A-B433596D9506"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q305177"
+    },
+    "vLabel": {
+     "xml:lang": "en",
+     "type": "literal",
+     "value": "Jensen Huang"
+    },
+    "start": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "1993-01-01T00:00:00Z"
+    }
+   },
+   {
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q182477-23DBF292-7642-49BD-AA02-B1AFBE0FA4DA"
+    },
+    "t": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "1993-04-05T00:00:00Z"
+    },
+    "prec": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+     "type": "literal",
+     "value": "11"
+    },
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P571"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    },
+    "v": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "1993-04-05T00:00:00Z"
+    },
+    "vLabel": {
+     "type": "literal",
+     "value": "1993-04-05T00:00:00Z"
+    }
+   }
+  ]
+ }
+}

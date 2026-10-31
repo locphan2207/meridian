@@ -9,6 +9,7 @@ import type {
 	ApiMacro,
 	ApiOverview,
 	ApiOwnership,
+	ApiProfile,
 	ApiRow,
 	ApiSignalRead,
 	ApiSymbolSocial,
@@ -315,6 +316,15 @@ export interface MarketDataProvider {
 	 * answer rather than a failure: nobody files a Form 4 on a fund.
 	 */
 	ownership?(symbol: string, signal?: AbortSignal): Promise<ApiOwnership | null>;
+
+	/**
+	 * What the company is — its description, headquarters, inception,
+	 * founders, chief executive and logo — for the top of Overview. Every
+	 * fact optional: a fund has almost none of them, and that is the answer.
+	 * Not `profile` above, which is the original vendor's shape and which
+	 * nothing implements now.
+	 */
+	companyProfile?(symbol: string, signal?: AbortSignal): Promise<ApiProfile | null>;
 
 	/**
 	 * One symbol's read reduced to its meter, for the watchlist rail.

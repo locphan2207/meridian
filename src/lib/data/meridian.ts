@@ -43,6 +43,7 @@ import {
 	type ApiNews,
 	type ApiOverview,
 	type ApiOwnership,
+	type ApiProfile,
 	type ApiRow,
 	type ApiSignalRead,
 	type ApiSymbolSocial,
@@ -186,6 +187,14 @@ export const meridian: MarketDataProvider = {
 	 */
 	async ownership(symbol: string, signal?: AbortSignal): Promise<ApiOwnership | null> {
 		return orNull(get<ApiOwnership>(API.ownership(symbol), signal));
+	},
+
+	/**
+	 * The company profile. A fund answers 200 with its facts absent, so `null`
+	 * here is a malformed symbol, as for the reads above.
+	 */
+	async companyProfile(symbol: string, signal?: AbortSignal): Promise<ApiProfile | null> {
+		return orNull(get<ApiProfile>(API.profile(symbol), signal));
 	},
 
 	async signalRead(symbol: string, signal?: AbortSignal): Promise<ApiSignalRead | null> {
