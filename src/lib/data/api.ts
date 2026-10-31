@@ -82,14 +82,24 @@ export type SnapshotSource = 'cboe' | 'nasdaq';
  */
 export interface ApiSnapshot {
 	symbol: string;
-	/** Last traded price. */
+	/**
+	 * The regular session's price: the live quote during it, and its last close
+	 * before the open, after the close, overnight, on weekends and holidays. An
+	 * extended-hours trade is never here — it is `ApiExtended`, beside it. See
+	 * `domain/dayMove.ts`.
+	 */
 	px: number;
-	/** Day move in percent, against `prevClose`. */
-	pct: number;
+	/**
+	 * The regular session's move in percent, against `prevClose`. Outside the
+	 * session, the last session's — Friday's on a Saturday. Absent when that
+	 * session cannot be established.
+	 */
+	pct?: number;
 	open: number;
 	high: number;
 	low: number;
-	prevClose: number;
+	/** The regular close before the session `px` belongs to. */
+	prevClose?: number;
 	volume?: number;
 	/** 30-day implied volatility as a fraction (`0.235` is 23.5%). Cboe only. */
 	iv30?: number;
