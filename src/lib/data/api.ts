@@ -1626,9 +1626,10 @@ export interface ApiList {
 	updatedAt: number;
 }
 
-/* ---- The paid tier -------------------------------------------------------
+/* ---- The paid tier (dormant) ---------------------------------------------
  *
- * Meridian Pro. The vocabulary lives here because it crosses the wire; the
+ * Meridian has one tier and nothing is gated while no Stripe keys are set
+ * (owner, 2026-10-31); this is the vocabulary for if that changes. The vocabulary lives here because it crosses the wire; the
  * judgement — which statuses entitle, what each plan may reach — lives in
  * `domain/billing.ts`, which reads these the same way `domain/account.ts` reads
  * `BAR_RANGES`.
