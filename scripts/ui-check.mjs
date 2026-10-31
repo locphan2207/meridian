@@ -2039,6 +2039,106 @@ async function suiteExtended(browser) {
 }
 
 /**
+ * The `1D` chart's extended hours, and the move's order in the header.
+ *
+ * Whether there is an after-hours or a pre-market line depends on the hour the
+ * run happens in, so both reads are answered with one fixed Friday: a session
+ * from 09:30 to 16:00 and the extended bars either side, in the shape
+ * `/api/bars/{symbol}/extended` sends. What is tested is the drawing — which
+ * lines appear, whether they are filled, how far the axis runs, and that the
+ * labels still fit a phone — not the upstream, which `check:api` covers.
+ */
+async function suiteChartExtended(browser) {
+	section('1D extended hours');
+
+	const at = (h, m) => new Date(Date.UTC(2026, 9, 30, h + 4, m)).toISOString();
+	const bar = (h, m, close, session) => ({
+		date: at(h, m),
+		open: close,
+		high: close,
+		low: close,
+		close,
+		...(session ? { session } : {})
+	});
+	const series = (from, to, session, base) => {
+		const out = [];
+		for (let t = from; t < to; t += 5) {
+			out.push(bar(Math.floor(t / 60), t % 60, +(base + Math.sin(t / 37) * 0.3).toFixed(2), session));
+		}
+		return out;
+	};
+	const regular = series(570, 960, undefined, 12);
+	const pre = series(240, 570, 'pre', 12.3);
+	const post = series(960, 1200, 'post', 12.1);
+
+	const cases = [
+		{ name: 'after hours', regular, extended: [...pre, ...post], paths: ['post'], late: true },
+		{ name: 'no extended bars', regular, extended: [], paths: [], late: false },
+		{ name: 'before the open', regular: [], extended: pre, paths: ['pre'], late: false, first: '06:00' }
+	];
+
+	for (const width of [1660, 390]) {
+		for (const c of cases) {
+			const page = await browser.newPage({ viewport: { width, height: width > 400 ? 1010 : 844 } });
+			const log = instrument(page);
+			await page.route('**/api/bars/**', async (r) => {
+				const url = new URL(r.request().url());
+				if (url.pathname.endsWith('/extended')) {
+					return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(c.extended) });
+				}
+				if (url.searchParams.get('range') === '1D') {
+					return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(c.regular) });
+				}
+				return r.continue();
+			});
+
+			await open(page, '/terminal/AAPL');
+			await page.locator('button', { hasText: /^1D$/ }).first().click();
+			await page.waitForSelector('.chart svg', { timeout: 20000 });
+			await sleep(1500);
+
+			const where = `${c.name} at ${width}`;
+			const drawn = await page.$$eval('.chart path.line.extended', (ps) =>
+				ps.map((p) => ({ session: p.dataset.session, fill: getComputedStyle(p).fill }))
+			);
+			check(
+				`${where}: grey lines are ${c.paths.join(', ') || 'none'}`,
+				JSON.stringify(drawn.map((d) => d.session)) === JSON.stringify(c.paths),
+				drawn
+			);
+			check(`${where}: the grey line is not filled`, drawn.every((d) => d.fill === 'none'), drawn);
+			const washes = await page.locator('.chart path[fill^="url("]').count();
+			check(`${where}: one wash at most, under the session`, washes === (c.regular.length ? 1 : 0), washes);
+
+			const ticks = await page.$$eval('.chart .time-tick', (ts) =>
+				ts.map((t) => {
+					const b = t.getBoundingClientRect();
+					return { label: t.textContent, left: b.left, right: b.right };
+				})
+			);
+			// After 16:00 only when there is an after hours to label: absent means no padding.
+			const late = ticks.some((t) => t.label >= '16:00');
+			check(`${where}: the axis ${c.late ? 'runs past' : 'stops at'} 16:00`, late === c.late, ticks.map((t) => t.label));
+			if (c.first) check(`${where}: the axis starts at ${c.first}`, ticks[0]?.label === c.first, ticks.map((t) => t.label));
+			const crowded = ticks.filter((t, i) => i && t.left < ticks[i - 1].right + 4);
+			check(`${where}: no time label overlaps the one before`, crowded.length === 0, ticks);
+
+			await assertClean(log, where);
+			await shot(page, `chart-extended-${c.name.replace(/ /g, '-')}-${width}`);
+			await page.close();
+		}
+	}
+
+	/* The move reads percentage first, the points in brackets. */
+	const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+	await open(page, '/terminal/AAPL');
+	await page.waitForSelector('header.quote .change', { timeout: 20000 });
+	const move = (await page.locator('header.quote .change').first().innerText()).trim();
+	check('the header reads +x.xx% (+y.yy)', /^[+−-]?[\d.,]+% \([+−-]?[\d.,]+\)$/.test(move), move);
+	await page.close();
+}
+
+/**
  * The `(auth)` group, which has entirely different chrome and no shell.
  *
  * Never opened by any previous pass, so neither its layout nor its form had been
@@ -2197,6 +2297,7 @@ const SUITES = {
 	interactions: suiteInteractions,
 	macroOwnership: suiteMacroOwnership,
 	extended: suiteExtended,
+	chartExtended: suiteChartExtended,
 	auth: suiteAuth,
 	a11y: suiteA11y
 };
