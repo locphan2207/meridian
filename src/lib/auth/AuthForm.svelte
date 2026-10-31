@@ -115,25 +115,6 @@
 	{#if isReset}
 		<p class="switch">Remembered it? <a href="/signin">Sign in</a></p>
 	{:else}
-		<div class="divider"><span>or</span></div>
-
-		<!--
-			Disabled rather than live, and labelled with why.
-		
-			The design draws both, and both need a registered client with a third
-			party that this project does not have — Google in a later phase, SAML
-			behind Identity Platform's multi-tenancy tier. A control that looks
-			clickable and does nothing is a lie, and this is the one screen whose
-			entire job is to be taken at face value.
-		-->
-		<div class="providers">
-			<button type="button" class="ghost" disabled title="Not yet available">
-				Continue with Google
-			</button>
-			<button type="button" class="ghost" disabled title="Not yet available">Single sign-on</button>
-		</div>
-		<p class="providers-note">Google and SSO sign-in are not wired up yet.</p>
-
 		<p class="switch">
 			{#if isSignup}
 				Already have an account? <a href="/signin">Sign in</a>
@@ -190,12 +171,6 @@
 		border-color: var(--ink-border);
 		background: rgb(var(--ink) / 0.05);
 		color: var(--ink-label);
-	}
-
-	.providers-note {
-		margin: -12px 0 0;
-		font-size: var(--text-row);
-		color: var(--ink-caption);
 	}
 
 	.link {
@@ -268,50 +243,9 @@
 	}
 
 	.primary:disabled,
-	.ghost:disabled,
 	.link:disabled {
 		opacity: 0.55;
 		cursor: not-allowed;
-	}
-
-	.ghost:disabled:hover {
-		background: none;
-	}
-
-	.divider {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		color: var(--ink-caption);
-		font-size: var(--text-micro);
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-	}
-
-	.divider::before,
-	.divider::after {
-		content: '';
-		flex: 1;
-		height: 1px;
-		background: var(--ink-rule-soft);
-	}
-
-	.providers {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 10px;
-	}
-
-	.ghost {
-		height: 42px;
-		border-radius: var(--r-field);
-		border: 1px solid var(--ink-border-soft);
-		font-size: var(--text-control);
-		transition: background var(--dur-hover) var(--ease);
-	}
-
-	.ghost:hover {
-		background: rgb(var(--ink) / 0.08);
 	}
 
 	.switch {
@@ -338,11 +272,10 @@
 	 *
 	 * On the lifted type a 360px card no longer holds "Keep me signed in" and
 	 * "Forgot password?" side by side, and each broke inside itself; the link
-	 * takes its own line instead. The two disabled providers stack, because
-	 * "Continue with Google" in half the card was two lines in a 42px button.
+	 * takes its own line instead.
 	 * From 768 to 1023 the form is half of a two-column card, about 280px
-	 * wide at 768, and the same button broke the same way; so the rule is
-	 * below 1024, where the lift is, rather than below 768.
+	 * wide at 768, and the row broke the same way; so the rule is below 1024,
+	 * where the lift is, rather than below 768.
 	 */
 	@media (max-width: 1023px) {
 		.row {
@@ -353,10 +286,6 @@
 		.checkbox,
 		.link {
 			white-space: nowrap;
-		}
-
-		.providers {
-			grid-template-columns: 1fr;
 		}
 	}
 </style>
