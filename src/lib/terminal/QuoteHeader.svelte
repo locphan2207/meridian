@@ -83,7 +83,7 @@
 				{#key tick?.seq}
 					<span class="last tick-flash" data-tick={tick?.dir}>{q.last}</span>
 				{/key}
-				<span class="change" data-dir={q.dir}>{q.change} ({q.changePct})</span>
+				<span class="change" data-dir={q.dir}>{q.changePct} ({q.change})</span>
 			{/if}
 			{#if after}
 				<span class="after-hours" data-dir={after.dir}>
@@ -228,7 +228,7 @@
 	 *
 	 * The move stays welded to the price, and the extended-hours print to its
 	 * own label. `.price-line` is one flex row, so a narrow line broke it at
-	 * whatever gap came first — between `+0.46` and `(+0.15%)`, splitting one
+	 * whatever gap came first — between `+0.15%` and `(+0.46)`, splitting one
 	 * reading across two lines. The break belongs before the second price, not
 	 * inside either.
 	 */

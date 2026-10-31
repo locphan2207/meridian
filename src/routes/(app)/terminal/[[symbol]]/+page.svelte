@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { emptyView } from '$lib/data/view';
-	import { chartReadout, closeBefore, trendLine, withLatest } from '$lib/domain/chart';
+	import { chartReadout, closeBefore, closeOn, intradayDay, trendLine, withLatest } from '$lib/domain/chart';
 	import { fiveDay, fiveDaySpark } from '$lib/domain/fiveDay';
 	import { quoteView } from '$lib/domain/quote';
 	import { readFor } from '$lib/domain/signalRead';
@@ -133,6 +133,15 @@
 	});
 
 	/*
+	 * The `1D` chart's extended hours, asked for only on `1D`, the one range
+	 * that draws them. Its own effect so a range change elsewhere does not
+	 * rerun the loads above.
+	 */
+	$effect(() => {
+		if (symbol && terminal.range === '1D') bars.loadExtended(symbol);
+	});
+
+	/*
 	 * The company profile at the top of Overview, started only while that tab
 	 * is open, for the income statement's reason: three reads — Nasdaq, the
 	 * SEC and Wikidata, whose query service asks for restraint — that nothing
@@ -164,9 +173,23 @@
 		withLatest(bars.get(symbol, terminal.range), live.get(symbol), terminal.range, marketOpen)
 	);
 	const geometry = $derived(chartReadout(shown));
-	/* The close `1D` is measured from and draws: the chart's, and the bar's. */
+	/* The grey line's bars — `1D` alone. */
+	const extendedShown = $derived(
+		terminal.range === '1D' ? bars.extended(symbol) : undefined
+	);
+	/*
+	 * The close `1D` is measured from and draws: the chart's, and the bar's.
+	 * Read against the day the chart draws, which before the open is the
+	 * pre-market's rather than a regular session's.
+	 */
 	const prevClose = $derived(
-		terminal.range === '1D' ? closeBefore(bars.daily(symbol), shown) : undefined
+		terminal.range === '1D'
+			? closeBefore(bars.daily(symbol), intradayDay(shown, extendedShown).bars)
+			: undefined
+	);
+	/* The official close after-hours moves on the chart are measured from. */
+	const sessionClose = $derived(
+		extendedShown?.length ? closeOn(bars.daily(symbol), shown) : undefined
 	);
 	/*
 	 * `5D`: the stored sessions, today from the `1D` read with the same fold,
@@ -299,8 +322,10 @@
 				{symbol}
 				range={terminal.range}
 				bars={shown}
+				extended={extendedShown}
 				fiveDay={five}
 				{prevClose}
+				{sessionClose}
 				settled={bars.settled(symbol, terminal.range)}
 				pending={bars.pending(symbol, terminal.range)}
 				error={bars.failure(symbol, terminal.range)?.message}

@@ -185,7 +185,17 @@ export interface ApiBar {
 	low: number;
 	close: number;
 	volume?: number;
+	/**
+	 * The extended session an intraday bar belongs to: `pre` is 04:00–09:30 ET,
+	 * `post` 16:00–20:00. Absent on a regular-session bar and on every daily
+	 * bar, so `/api/bars` never carries it — only `/api/bars/{symbol}/extended`
+	 * does, and every bar that route answers has one.
+	 */
+	session?: ApiBarSession;
 }
+
+/** The two extended sessions an intraday bar can be marked with. */
+export type ApiBarSession = 'pre' | 'post';
 
 /**
  * `GET /api/bars/AAPL/sessions` — the intraday sessions this deployment has
@@ -1779,6 +1789,9 @@ export const API = {
 	logo: (symbol: string) => `/api/logo/${encodeURIComponent(symbol.toUpperCase())}`,
 	bars: (symbol: string, range: BarRange) =>
 		`/api/bars/${encodeURIComponent(symbol.toUpperCase())}?range=${range}`,
+	/** The `1D` day's pre-market and after-hours bars, marked by session. */
+	extendedBars: (symbol: string) => `/api/bars/${encodeURIComponent(symbol.toUpperCase())}/extended`,
+
 	sessions: (symbol: string) => `/api/bars/${encodeURIComponent(symbol.toUpperCase())}/sessions`,
 	chain: (symbol: string, expiry?: string) =>
 		`/api/chain/${encodeURIComponent(symbol.toUpperCase())}` +

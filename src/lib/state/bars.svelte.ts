@@ -60,6 +60,21 @@ const historical = new Resource<ApiBar[]>(fetcher, { ttl: DAILY_TTL_MS });
 
 const resourceFor = (range: BarRange) => (range === '1D' ? intraday : historical);
 
+/*
+ * The `1D` day's pre-market and after-hours bars, the chart's grey line. A
+ * resource of its own because `/api/bars/{symbol}/extended` is a route of its
+ * own — see that route for why the session's series does not carry them. A
+ * failure settles with no value, which the chart draws as the regular session
+ * alone: the grey line is context, and its outage must not take the chart.
+ */
+const extended = new Resource<ApiBar[]>(
+	(symbol, signal) => {
+		if (!provider.extendedBars) return Promise.resolve(null);
+		return provider.extendedBars(symbol, signal);
+	},
+	{ ttl: INTRADAY_TTL_MS }
+);
+
 const stored = new Resource<ApiIntradayHistory>(
 	(symbol, signal) => (provider.sessions ? provider.sessions(symbol, signal) : Promise.resolve(null)),
 	{ ttl: SESSIONS_TTL_MS }
@@ -74,6 +89,17 @@ class BarsState {
 	/** A year of daily bars, whatever the toolbar is showing. See above. */
 	daily(symbol: string): ApiBar[] | undefined {
 		return historical.get(key(symbol, DAILY_RANGE));
+	}
+
+	/** The `1D` day's extended-hours bars. Pure read. */
+	extended(symbol: string): ApiBar[] | undefined {
+		return extended.get(symbol.toUpperCase());
+	}
+
+	/** Starts the extended-hours read. Only the page calls it, and only on `1D`. */
+	loadExtended(symbol: string): void {
+		if (!symbol) return;
+		extended.load(symbol.toUpperCase());
 	}
 
 	pending(symbol: string, range: BarRange): boolean {
