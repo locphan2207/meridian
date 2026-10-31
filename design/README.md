@@ -816,9 +816,14 @@ Gaps that already exist — starting points, not a roadmap:
 
 - **The option-chain ticket** — fully designed, deliberately unbuilt. The most
   finished idea available. See `option-chain-ticket.md`.
-- **Alerts** — the `Alert` button in the quote header is the only control in the
-  product that goes nowhere. It needs a destination or removal.
-- **The bell** — top-bar chrome with no notification surface behind it.
+- **Alerts** — designed and declined by the owner (31 October 2026), because
+  the cost of scaling it grows with users: email, a licensed feed past ~2k
+  accounts, and the Google Cloud architecture. See `alerts.md`, which records
+  the reasoning and what would reopen it. The `Alert` button was removed from
+  the quote header with it.
+- **The bell** — top-bar chrome with no notification surface behind it. It was
+  Alerts' inbox in `alerts.md`; declined with them, and removed from the top
+  bar.
 - **Bringing the chart back into the design language** — the accepted cost above,
   worth revisiting if the trade has changed.
 - **Watchlists, plural.**
@@ -839,12 +844,46 @@ Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
 - **2026-10-31 — The Alert button and the bell removed.** The owner declined
-  the alerts design for its cost to scale (see `design/alerts.md`, which lands
-  in PR #110). The quote header's `Alert` button and the top bar's bell were
-  the two controls that went nowhere, and both came out with it: the header's
-  action slot and the spacer that pushed the button right, and the bell's
-  icon, styles and its phone-width rule. Nothing took their place.
-
+  the alerts design for its cost to scale (see `design/alerts.md`). The quote
+  header's `Alert` button and the top bar's bell were the two controls that
+  went nowhere, and both came out with it: the header's action slot and the
+  spacer that pushed the button right, and the bell's icon, styles and its
+  phone-width rule. Nothing took their place.
+- **2026-10-31 — Alerts and the bell, declined.** The owner declined
+  `alerts.md` before anything was built, because alerts are the one feature
+  whose cost grows with users. Email runs from about $170 a month at 10k
+  accounts to $1,150 at 100k. The free Nasdaq feed stops supporting
+  one-minute checks at around 1.5k–2k accounts, and a licensed feed costs
+  $1,750–4,500 a month. The scaled Google Cloud architecture adds about
+  $140–375. The doc is kept as a record, with what would reopen it. The
+  `Alert` button and the bell are unchanged and still go nowhere; whether to
+  remove them is a separate call.
+- **2026-10-30 — Alerts by email too, and how they scale (later declined).**
+  The owner chose "email + push": on an iPhone Web Push needs Add to Home
+  Screen, so email is the one channel that reaches every phone. In
+  `alerts.md` the bell stays the record and both channels point to it. The
+  bell's footer and the account sheet gain an email line whose every state is
+  a sentence ("Confirm your address", "Stopped: the address bounced"), and
+  nothing is drawn as a toggle that cannot work. The popover gains "Email
+  me · Notify this device". The mail is the inbox row with the same
+  provenance line: plain text, no images, no tracking. A new Scaling section
+  answers the worry about polling. Nasdaq load is capped by distinct symbols
+  and then trades freshness, with a licensed feed as the upgrade path. Email
+  is the one cost that grows with accounts. A staged Google Cloud
+  architecture (Memorystore, Cloud Run behind one NAT address, Pub/Sub,
+  Eventarc, Cloud Tasks) is priced at about $140 a month before email at 10k
+  accounts. v1 carries three seams, so moving there swaps implementations
+  rather than rules.
+- **2026-10-29 — Alerts and the bell, designed (later declined, not built).**
+  `alerts.md`. The Alert button opens a popover on the open name (a bottom
+  sheet below 768) with the price it will be sided against stated first; the
+  bell opens an inbox and a manage list; on a phone the avatar carries both,
+  in an account sheet that also holds Sign out. Every fire states the quote's
+  own time, the feed and "delayed", and a span the evaluator could not read is
+  shown as a gap in the upstream's words, never as "nothing happened". No
+  motion: the popover, the panel and the badge appear without transition, as
+  the ⌘K panel does since its rise was removed. The owner's ten open decisions
+  are the doc's last section.
 - **2026-10-29 — A crowded Flow label moves before the flow turns down.**
   The owner, on GOOG: the Flow chart read top to bottom on a wide screen.
   Alphabet's two segment columns narrow the statement's gaps, and one pair of
