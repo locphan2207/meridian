@@ -22,12 +22,14 @@
 		bars: ApiBar[] | undefined;
 		/**
 		 * The `1D` day's pre-market and after-hours bars, marked by session, or
-		 * `undefined` for an account that does not carry them. Drawn grey and
+		 * `undefined` while they have not arrived. Drawn grey and
 		 * unfilled either side of the session; ignored on every other range.
 		 */
 		extended?: ApiBar[];
 		/** The close before the session `1D` draws (`closeBefore`). `1D` measures from it and draws it. */
 		prevClose: number | undefined;
+		/** The official close of the session `1D` draws (`closeOn`), which after-hours moves run from. */
+		sessionClose?: number;
 		/** Whether the request for these bars has come back, whatever it said. */
 		settled: boolean;
 		/** A request out with nothing in hand — the first, or a retry after a failure. */
@@ -37,7 +39,7 @@
 		onretry: () => void;
 	}
 
-	let { symbol, range, bars, extended, prevClose, settled, pending, error, onretry }: Props = $props();
+	let { symbol, range, bars, extended, prevClose, sessionClose, settled, pending, error, onretry }: Props = $props();
 
 	/**
 	 * Meridian's price chart: one line of closing prices, in plain SVG.
@@ -53,7 +55,7 @@
 	 * close otherwise. That is a price direction, which is what those two tokens
 	 * are reserved for.
 	 *
-	 * On `1D` the day's extended hours, where the account carries them, continue
+	 * On `1D` the day's extended hours continue
 	 * the line in grey with no wash beneath — `--chart-extended`, a muted ink
 	 * rather than a direction, because a print outside the session is context
 	 * for the session's move, not part of it. Which of them are drawn, and how
@@ -74,6 +76,8 @@
 	const AXIS = 58;
 	/** Closer than this and the next date label is dropped. */
 	const LABEL_GAP = 52;
+	/** About half an axis label's width — "12:00", "Oct 30" — at the label size. */
+	const LABEL_HALF = 16;
 
 	/*
 	 * Both measured. The height is CSS's to decide — 220px at desk widths, 240
@@ -157,12 +161,16 @@
 	 * on the chart instead of being cut or dropped.
 	 */
 	const xTicks = $derived.by(() => {
-		const kept: { x: number; label: string; anchor: 'start' | 'middle' | 'end' }[] = [];
+		const kept: { x: number; label: string; anchor: 'start' | 'middle' | 'end'; mid: number }[] = [];
 		for (const t of timeTicks(points, range, clockWindow)) {
 			const x = xAt(t.x);
-			if (kept.length && x - kept[kept.length - 1].x < LABEL_GAP) continue;
 			const anchor = x < LEFT + 24 ? 'start' : x > LEFT + plotW - 24 ? 'end' : 'middle';
-			kept.push({ x, label: t.label, anchor });
+			// Measured between the labels' middles, not their anchors: a label
+			// anchored inward at the edge reads half a label further in, and was
+			// crowding the next one (10:00 against 12:00 on a phone).
+			const mid = anchor === 'start' ? x + LABEL_HALF : anchor === 'end' ? x - LABEL_HALF : x;
+			if (kept.length && mid - kept[kept.length - 1].mid < LABEL_GAP) continue;
+			kept.push({ x, label: t.label, anchor, mid });
 		}
 		return kept;
 	});
@@ -190,7 +198,7 @@
 	/* A bar's move from its own basis: an after-hours bar from the session's
 	   close, every other from the baseline (`moveBasis`). */
 	const change = (bar: ApiBar) => {
-		const from = day ? moveBasis(bar, day, baseline) : baseline;
+		const from = day ? moveBasis(bar, day, baseline, sessionClose) : baseline;
 		return from ? `${signed(((bar.close - from) / from) * 100)}%` : undefined;
 	};
 

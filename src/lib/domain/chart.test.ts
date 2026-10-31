@@ -4,6 +4,7 @@ import type { ApiBar } from '$lib/data/api';
 import {
 	baselineOf,
 	closeBefore,
+	closeOn,
 	chartReadout,
 	chartWindow,
 	intradayDay,
@@ -356,6 +357,11 @@ describe('moveBasis', () => {
 		expect(moveBasis(bar('2026-10-30', '07:00:00', 12, 'pre'), { regular: [] }, 11.45)).toBe(11.45);
 	});
 
+	it('prefers the official close when the daily bars carry it', () => {
+		expect(moveBasis(bar('2026-10-30', '17:00:00', 12.3, 'post'), { regular }, 11.45, 12.16)).toBe(12.16);
+		expect(moveBasis(regular[1], { regular }, 11.45, 12.16)).toBe(11.45);
+	});
+
 	it('falls back to the previous close when no session has traded', () => {
 		expect(moveBasis(bar('2026-10-30', '17:00:00', 12.3, 'post'), { regular: [] }, 11.45)).toBe(11.45);
 	});
@@ -393,5 +399,15 @@ describe('pointLabel — the extended hours', () => {
 		expect(pointLabel(bar('2026-10-30', '07:00:00', 1, 'pre'), '1D')).toBe(
 			'Oct 30 · 07:00 ET · Pre-market'
 		);
+	});
+});
+
+describe('closeOn', () => {
+	it('reads the daily close of the session the intraday bars cover', () => {
+		const daily = [day('2026-10-29', 11.45), day('2026-10-30', 12.16)];
+		const friday = [bar('2026-10-30', '09:30:00', 11.6), bar('2026-10-30', '15:55:00', 12.19)];
+		expect(closeOn(daily, friday)).toBe(12.16);
+		expect(closeOn(daily.slice(0, 1), friday)).toBeUndefined();
+		expect(closeOn(daily, [])).toBeUndefined();
 	});
 });

@@ -51,19 +51,14 @@ const historical = new Resource<ApiBar[]>(fetcher, { ttl: DAILY_TTL_MS });
 const resourceFor = (range: BarRange) => (range === '1D' ? intraday : historical);
 
 /*
- * The `1D` day's pre-market and after-hours bars, the chart's grey line.
- * Meridian Pro, so a third resource rather than more rows on `intraday`: the
- * public `1D` is the same answer for everyone, and this one is not.
- *
- * Keyed by who is asking as well as the symbol, so a sign-out or a switch of
- * account cannot keep drawing what the previous one was entitled to. A `402`
- * settles as a failure with no value, which the chart draws as nothing — the
- * regular session alone, as a free account gets.
+ * The `1D` day's pre-market and after-hours bars, the chart's grey line. A
+ * resource of its own because `/api/bars/{symbol}/extended` is a route of its
+ * own — see that route for why the session's series does not carry them. A
+ * failure settles with no value, which the chart draws as the regular session
+ * alone: the grey line is context, and its outage must not take the chart.
  */
-const extendedKey = (viewer: string, symbol: string) => `${viewer}|${symbol.toUpperCase()}`;
 const extended = new Resource<ApiBar[]>(
-	(compound, signal) => {
-		const symbol = compound.split('|')[1];
+	(symbol, signal) => {
 		if (!provider.extendedBars) return Promise.resolve(null);
 		return provider.extendedBars(symbol, signal);
 	},
@@ -81,18 +76,15 @@ class BarsState {
 		return historical.get(key(symbol, DAILY_RANGE));
 	}
 
-	/**
-	 * The `1D` day's extended-hours bars, for one viewer. `viewer` is whatever
-	 * identifies the account asking (its uid, or `''` signed out). Pure read.
-	 */
-	extended(viewer: string, symbol: string): ApiBar[] | undefined {
-		return extended.get(extendedKey(viewer, symbol));
+	/** The `1D` day's extended-hours bars. Pure read. */
+	extended(symbol: string): ApiBar[] | undefined {
+		return extended.get(symbol.toUpperCase());
 	}
 
 	/** Starts the extended-hours read. Only the page calls it, and only on `1D`. */
-	loadExtended(viewer: string, symbol: string): void {
+	loadExtended(symbol: string): void {
 		if (!symbol) return;
-		extended.load(extendedKey(viewer, symbol));
+		extended.load(symbol.toUpperCase());
 	}
 
 	pending(symbol: string, range: BarRange): boolean {
