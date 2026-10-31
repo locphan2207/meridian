@@ -595,12 +595,23 @@ and the map tile's hover hairline are kept under it; everything else goes.
   `PUBLIC_TRADINGVIEW_CHART=on`, read at runtime from the server's
   environment; it draws from TradingView's own delayed feed, and in that mode
   the chart and the figures can disagree by however far behind that feed runs.
-- **The 1D chart is the regular session**, 09:30–16:00 ET, measured from the
-  previous session's close as the daily bars record it. Nasdaq's intraday feed
-  runs 04:00–20:00 and writes Eastern wall-clock time as if it were UTC;
-  `sources/nasdaq.ts` converts it and drops the extended hours, which have
-  their own feed. `5D` is five daily closes — no free source has intraday
-  history before today.
+- **The 1D chart is the regular session, with the extended hours beside it in
+  grey** (owner's choice, 31 October 2026). The session, 09:30–16:00 ET, is
+  the coloured line with its wash, measured from the previous session's close
+  as the daily bars record it, and it is all `/api/bars?range=1D` answers —
+  the toolbar's readout and the live-price fold read it alone. Nasdaq's
+  intraday feed runs 04:00–20:00 and writes Eastern wall-clock time as if it
+  were UTC; `sources/nasdaq.ts` converts it and marks each bar outside the
+  session `pre` or `post`, served from the same read by
+  `/api/bars/{symbol}/extended`. The chart draws them as an unfilled
+  `--chart-extended` line: after hours whenever it exists, the axis running to
+  20:00; the pre-market only before the session has a bar, so it never
+  squeezes the session into two-fifths of a phone. A day with neither draws
+  09:30–16:00 exactly (`intradayDay` in `domain/chart.ts`). The header's
+  extended print is not folded onto the grey line — it is stamped when
+  fetched, not when traded — and an after-hours bar's move is measured from
+  the session's official close, as that print's is. `5D` is five daily
+  closes — no free source has intraday history before today.
 - **The map is finviz's default: the S&P 500 by GICS sector, coloured by the
   last regular session's move at every hour.** Membership, weight and sector
   are State Street's — SPY's daily holdings and the eleven Select Sector SPDRs,
