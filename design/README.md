@@ -843,6 +843,19 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-31 — The `1D` chart shows the extended hours; the move leads with
+  its percentage.** With Google Finance's RIVN chart as the reference, the
+  owner asked for the after hours on the chart: the session keeps its green or
+  red line and wash, and from 16:00 the line carries on to 20:00 in a muted
+  grey (`--chart-extended`) with no fill, the axis widening to meet it and
+  the dashed previous close running the full width. The pre-market gets the
+  same treatment before the open, drawn left of where the session will be,
+  and is dropped once the session has a bar, so a day never spans sixteen
+  hours on a phone. A day with neither draws exactly as before. Not animated:
+  it arrives with the line. In the same round the move reads `+6.20% (+0.71)`
+  rather than `+0.71 (+6.20%)`, in the quote header and the condensed bar
+  (where the bracket is what gives way below 768). It was first built behind
+  the paid tier, then drawn for everyone when the owner set the tier aside.
 - **2026-10-31 — The avatar opens an account menu.** It used to sign out on
   the click itself, with only its tooltip to say so, and the owner was signed
   out by tapping it to see whose it was. Signed in, it now opens a small menu

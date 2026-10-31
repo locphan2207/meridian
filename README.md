@@ -225,6 +225,11 @@ mark that can never be set still makes a claim by existing.
 - **Intraday bars are aggregated, not exchange bars.** The `1D` feed is a
   one-minute price line with no volume, so its OHLC is reduced from real prints
   rather than reported. `ApiBar.volume` is absent there rather than zero.
+- **The `1D` chart drops the pre-market once the session opens.** The grey
+  extended-hours line shows the after hours whenever it exists, but the
+  pre-market only before the first regular bar: kept all day, 04:00–20:00
+  would leave the session two-fifths of a phone's width. The open's gap from
+  the dashed previous close carries what the pre-market said.
 - **The map's industries are Nasdaq's, under State Street's GICS sectors.**
   Sector is the Select Sector SPDR that holds the name, which is GICS. Nothing
   keyless publishes GICS *industries*, so the level under it is Nasdaq's own
