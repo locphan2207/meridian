@@ -171,6 +171,12 @@ export interface Spark {
 	base?: number;
 	/** The last close against the previous one; absent without a previous close. */
 	dir?: 'up' | 'down';
+	/**
+	 * Indices of `points` that start a new segment rather than continue the
+	 * last — the session breaks of an intraday `5D`, where a line across the
+	 * overnight would draw prices nobody traded at. Absent: one line.
+	 */
+	breaks?: number[];
 }
 
 /**

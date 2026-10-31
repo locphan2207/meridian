@@ -178,6 +178,8 @@ export function withLatest(
  * The server fetches more than the label says (`RANGE_DAYS` in `market.ts`);
  * this is where the surplus is cut back to what the toolbar promised. `5D`
  * counts sessions rather than months, and `1D` is already exactly one session.
+ * These are `5D`'s daily closes — its fallback, and its readout; the intraday
+ * `5D` the chart draws when five sessions were collected is `domain/fiveDay.ts`.
  */
 const RANGE_MONTHS: Partial<Record<BarRange, number>> = {
 	'1M': 1,
@@ -213,7 +215,7 @@ export function chartWindow(bars: ApiBar[] | undefined, range: BarRange): ApiBar
  * session still in progress draws as a line that stops partway across rather
  * than one stretched to fill the width.
  */
-export function positions(bars: ApiBar[], range: BarRange): number[] {
+export function positions(bars: readonly Pick<ApiBar, 'date'>[], range: BarRange): number[] {
 	if (range === '1D') {
 		return bars.map((b) => (eastern(Date.parse(b.date)).minutes - SESSION_OPEN) / SESSION_MINUTES);
 	}
@@ -252,7 +254,7 @@ export function closeBefore(
  * where the three months began.
  */
 export function baselineOf(
-	bars: ApiBar[],
+	bars: readonly Pick<ApiBar, 'close'>[],
 	range: BarRange,
 	prevClose?: number
 ): number | undefined {
@@ -332,7 +334,7 @@ export interface TimeTick {
  * candidates; the component drops any that would sit too close to the one
  * before it at the width it actually has.
  */
-export function timeTicks(bars: ApiBar[], range: BarRange): TimeTick[] {
+export function timeTicks(bars: readonly Pick<ApiBar, 'date'>[], range: BarRange): TimeTick[] {
 	if (range === '1D') {
 		return [10, 11, 12, 13, 14, 15].map((h) => ({
 			x: (h * 60 - SESSION_OPEN) / SESSION_MINUTES,
@@ -364,7 +366,7 @@ export function timeTicks(bars: ApiBar[], range: BarRange): TimeTick[] {
 }
 
 /** The hover readout's date: the time on `1D`, the full date otherwise. */
-export function pointLabel(bar: ApiBar, range: BarRange): string {
+export function pointLabel(bar: Pick<ApiBar, 'date'>, range: BarRange): string {
 	if (range !== '1D') return monthDayYear(bar.date);
 	const e = eastern(Date.parse(bar.date));
 	return `${monthDay(e.date)} · ${clock(e.minutes)} ET`;
