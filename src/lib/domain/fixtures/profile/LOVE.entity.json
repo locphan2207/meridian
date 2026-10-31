@@ -1,0 +1,22 @@
+{
+ "head": {
+  "vars": [
+   "c",
+   "by"
+  ]
+ },
+ "results": {
+  "bindings": [
+   {
+    "c": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q6690181"
+    },
+    "by": {
+     "type": "literal",
+     "value": "ticker"
+    }
+   }
+  ]
+ }
+}
