@@ -332,18 +332,16 @@ mark that can never be set still makes a claim by existing.
   of anyone running it. They were first drawn disabled with a label saying so;
   the owner had the buttons removed in October 2026, because a control that
   does nothing is a lie on the screen whose whole job is to be believed.
-- **The paid tier has no UI yet.** The backend is complete — checkout, the
-  customer portal, a signed webhook, and server-side enforcement on the four
-  gated routes — and `ApiEntitlements` is on the wire for a client to draw from.
-  What is not built is the drawing: there is no Upgrade button, and a free
-  account meets the paywall as a panel-scoped message where the data would be
-  ("The option chain is part of Meridian Pro"). That is honest and it is not
-  finished.
-- **Billing is off unless Stripe is configured, and then nothing is gated.**
-  A gate is a promise there is a way through it, and with no keys there is no
-  checkout page. Set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and
-  `STRIPE_PRICE_PRO` to turn the paid tier on. See
-  [CLAUDE.md](CLAUDE.md#billing).
+- **There is one tier, and it is free.** Every feature — the option chain, the
+  screener's per-symbol columns, extended-hours prices, chatter history —
+  is available to everyone. There is no monetization plan yet (owner, October
+  2026), so no screen draws a plan, a price or an Upgrade control.
+- **The billing code is kept, dormant.** Checkout, the customer portal, a signed
+  webhook and server-side gating exist, and stay off while `STRIPE_SECRET_KEY`,
+  `STRIPE_WEBHOOK_SECRET` and `STRIPE_PRICE_PRO` are unset — the state
+  production runs in, and a state in which nothing is gated. They are not
+  documented as a product; see [CLAUDE.md](CLAUDE.md#billing) for how they
+  would work if a paid tier is ever turned on.
 - **There is still no brokerage connection**, which is the half of the account
   screen's disclosure that stays true.
 - **The chart is a line, not candles.** One line of closes with a crosshair; no

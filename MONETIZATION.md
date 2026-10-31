@@ -1,6 +1,6 @@
 # Monetization
 
-Research, August 2026. A side-project/experiment approach to eventually building
+Research, August 2026. **Status, 2026-10-31: no monetization plan has been decided; Meridian is a single free tier.** What follows is research, not a commitment. A side-project/experiment approach to eventually building
 side income from Meridian without advertising spend.
 
 **The strategy:** Launch completely free forever. Build the archive quietly while
