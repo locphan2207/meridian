@@ -187,6 +187,69 @@ export interface ApiBar {
 	volume?: number;
 }
 
+/**
+ * `GET /api/bars/AAPL/sessions` — the intraday sessions this deployment has
+ * stored for one name, which `5D` draws.
+ *
+ * Nasdaq's chart feed serves one session of minute prices and nothing before
+ * it, so a five-session intraday chart is built from sessions a scheduled run
+ * kept as each one closed (`domain/intraday.ts`). This route answers only the
+ * stored part; the client draws the newest session from the `1D` read it
+ * already makes, so `5D` and `1D` agree on today, and ends every session on
+ * that day's daily close, so `5D` agrees with `1M` (`domain/fiveDay.ts`).
+ *
+ * Public, like every other part of the chart, and never edge-cached longer
+ * than the process holds it.
+ */
+export interface ApiIntradayHistory {
+	symbol: string;
+	/**
+	 * Whether this deployment keeps intraday sessions at all. With `false`
+	 * there is no database and `sessions` is always empty — `5D` is five daily
+	 * closes and says why — as distinct from `true` with too few sessions yet,
+	 * which is a fresh deployment or a name nobody had opened. The same job
+	 * `durable` does for chatter history.
+	 */
+	durable: boolean;
+	/** Minutes per point. 15. */
+	interval: number;
+	/** Stored sessions holding this name, oldest first. */
+	sessions: ApiIntradaySession[];
+	/**
+	 * `YYYY-MM-DD` of stored sessions for which this name was read and the read
+	 * failed. A gap is a session we did not collect, never a session with no
+	 * prices, and the chart does not draw one as either.
+	 */
+	gaps: string[];
+}
+
+/** One regular session of one name, at fifteen-minute closes. */
+export interface ApiIntradaySession {
+	/** `YYYY-MM-DD`, the exchange's calendar. */
+	date: string;
+	/**
+	 * When the session closed, with the exchange's offset:
+	 * `2026-10-30T16:00:00-04:00`, or `…T13:00:00-05:00` on an early close.
+	 */
+	closeAt: string;
+	/**
+	 * Oldest first. A fifteen-minute bucket with no print has no point, rather
+	 * than a carried-forward price.
+	 */
+	points: ApiIntradayPoint[];
+}
+
+export interface ApiIntradayPoint {
+	/**
+	 * The start of the bucket, with the exchange's offset:
+	 * `2026-10-30T09:30:00-04:00`. Explicit rather than `Z`, so it reads as the
+	 * exchange time it is and survives a daylight-saving change unambiguously.
+	 */
+	at: string;
+	/** The last price in the bucket. */
+	close: number;
+}
+
 /* ---- The company record ------------------------------------------------- */
 
 /**
@@ -1716,6 +1779,7 @@ export const API = {
 	logo: (symbol: string) => `/api/logo/${encodeURIComponent(symbol.toUpperCase())}`,
 	bars: (symbol: string, range: BarRange) =>
 		`/api/bars/${encodeURIComponent(symbol.toUpperCase())}?range=${range}`,
+	sessions: (symbol: string) => `/api/bars/${encodeURIComponent(symbol.toUpperCase())}/sessions`,
 	chain: (symbol: string, expiry?: string) =>
 		`/api/chain/${encodeURIComponent(symbol.toUpperCase())}` +
 		(expiry ? `?expiry=${encodeURIComponent(expiry)}` : ''),

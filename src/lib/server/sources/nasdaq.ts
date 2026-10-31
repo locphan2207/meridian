@@ -30,6 +30,7 @@ import {
 	searchDays
 } from '$lib/domain/reportDay';
 import { extendedMove } from '$lib/domain/extendedBasis';
+import { closeMinuteOf } from '$lib/domain/intraday';
 import { isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
 import { cached } from '../cache';
 import { isoDate, money, positive, upstream, UpstreamError } from '../http';
@@ -664,6 +665,20 @@ export async function bars(symbol: string, days: number): Promise<Bar[]> {
  *
  * Five-minute bars: 78 of them is a session, which is the resolution both the
  * chart and the toolbar's readout need.
+ *
+ * The read is `charttype=rs`, which carries the same minute points as the
+ * plain chart read plus the session's own hours (`chartOpenTime`,
+ * `chartCloseTime`, wall-clock like `x`). The close is what makes an early
+ * close right: on a half-day the session ends at 13:00, and the prints between
+ * then and 16:00 are after-hours trading, dropped like any other. A close the
+ * read does not state, or states outside 09:30–16:00, is taken as 16:00
+ * (`closeMinuteOf`).
+ *
+ * The same read, through the same cache entry, is what the scheduled intraday
+ * collection stores once the session has closed (`server/intraday.ts`), so the
+ * session `1D` drew is the session `5D` keeps. It serves one session only and
+ * ignores every date parameter, which is why `5D` has to be collected rather
+ * than asked for.
  */
 const INTRADAY_BUCKET_MS = 5 * 60_000;
 const INTRADAY_TTL_MS = 60_000;
@@ -707,17 +722,39 @@ export function fromEasternWall(x: number): number {
 
 interface ChartBody {
 	chart?: { x?: number; y?: number }[];
+	/** The regular session's close, wall-clock written as UTC like `x`. */
+	chartCloseTime?: number;
+}
+
+/** One session's five-minute bars, and the minute of the day it closed. */
+export interface IntradaySession {
+	bars: Bar[];
+	/** 960, or 780 on an early close. */
+	closeMinute: number;
 }
 
 export async function intraday(symbol: string): Promise<Bar[]> {
-	const klass = await assetClass(symbol);
-	if (!klass) return [];
+	return (await intradaySession(symbol)).bars;
+}
+
+/**
+ * The session behind `intraday`, with its close. `klass` skips the asset-class
+ * lookup when the caller already knows it — the scheduled collection reads
+ * five hundred names it knows are stocks, and a lookup apiece would double its
+ * requests.
+ */
+export async function intradaySession(symbol: string, known?: AssetClass): Promise<IntradaySession> {
+	const klass = known ?? (await assetClass(symbol));
+	if (!klass) return { bars: [], closeMinute: SESSION_CLOSE_MIN };
 
 	return cached(`nasdaq:intraday:${symbol}`, { ttl: INTRADAY_TTL_MS }, async () => {
 		const d = await get<ChartBody>(
-			`/quote/${encodeURIComponent(symbol)}/chart?assetclass=${klass}`,
+			`/quote/${encodeURIComponent(symbol)}/chart?assetclass=${klass}&charttype=rs`,
 			'chart'
 		);
+
+		const stated = typeof d?.chartCloseTime === 'number' ? Math.floor(d.chartCloseTime / 60_000) % 1440 : undefined;
+		const closeMinute = closeMinuteOf(stated);
 
 		const points = (d?.chart ?? [])
 			.map((p) => ({ at: p.x, px: p.y }))
@@ -741,7 +778,7 @@ export async function intraday(symbol: string): Promise<Bar[]> {
 			// closing auction — on 16 Oct 2026 NVDA's read 214.02 against an
 			// official close of 214.13, which the 3:59 point (214.125) matched.
 			const minute = Math.floor(p.at / 60_000) % 1440;
-			if (minute < SESSION_OPEN_MIN || minute >= SESSION_CLOSE_MIN) continue;
+			if (minute < SESSION_OPEN_MIN || minute >= closeMinute) continue;
 			const start = Math.floor(p.at / INTRADAY_BUCKET_MS) * INTRADAY_BUCKET_MS;
 
 			if (start !== bucketStart) {
@@ -762,7 +799,7 @@ export async function intraday(symbol: string): Promise<Bar[]> {
 			bar.close = p.px;
 		}
 
-		return out;
+		return { bars: out, closeMinute } satisfies IntradaySession;
 	});
 }
 
