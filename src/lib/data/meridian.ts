@@ -129,6 +129,10 @@ export const meridian: MarketDataProvider = {
 		return await get<ApiBar[]>(API.bars(symbol, range), signal);
 	},
 
+	async extendedBars(symbol: string, signal?: AbortSignal): Promise<ApiBar[]> {
+		return await get<ApiBar[]>(API.extendedBars(symbol), signal);
+	},
+
 	async sessions(symbol: string, signal?: AbortSignal): Promise<ApiIntradayHistory> {
 		return await get<ApiIntradayHistory>(API.sessions(symbol), signal);
 	},

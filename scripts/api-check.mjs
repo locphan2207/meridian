@@ -115,6 +115,24 @@ try {
 		intraday.every((b) => b.volume === undefined),
 		intraday[0]
 	);
+	check(
+		'the 1D series is the regular session alone',
+		intraday.every((b) => b.session === undefined),
+		intraday.find((b) => b.session !== undefined)
+	);
+	// Empty is a real answer — a weekday mid-morning has no after hours yet —
+	// so only the marks are asserted, never a count.
+	const outside = await market.extendedBars('AAPL');
+	check(
+		'extended bars are each marked pre or post',
+		outside.every((b) => b.session === 'pre' || b.session === 'post'),
+		outside.find((b) => b.session !== 'pre' && b.session !== 'post')
+	);
+	check(
+		'extended bars fall outside the session',
+		outside.every((b) => !intraday.some((r) => r.date === b.date)),
+		outside.length
+	);
 
 	// The read the scheduled 5D collection stores: one session, its stated close,
 	// and 26 fifteen-minute closes (14 on an early close) once downsampled.
