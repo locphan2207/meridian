@@ -153,8 +153,8 @@ describe('the stored session', () => {
 		expect(() => mergeSession(first, pack({}, [], '2026-10-29'))).toThrow();
 	});
 
-	it('expires fourteen days after the session', () => {
-		expect(new Date(expiryOf('2026-10-30')).toISOString()).toBe('2026-11-14T00:00:00.000Z');
+	it('expires ten calendar days after the session', () => {
+		expect(new Date(expiryOf('2026-10-30')).toISOString()).toBe('2026-11-09T00:00:00.000Z');
 	});
 });
 

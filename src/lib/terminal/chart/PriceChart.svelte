@@ -142,7 +142,9 @@
 		for (const t of sessions ? fiveDayTicks(sessions) : timeTicks(points, range)) {
 			const x = xAt(t.x);
 			if (kept.length && x - kept[kept.length - 1].x < LABEL_GAP) continue;
-			const anchor = x < LEFT + 24 ? 'start' : x > LEFT + plotW - 24 ? 'end' : 'middle';
+			// A session's label starts where the session does, so each reads as
+			// the heading of its fifth rather than straddling the overnight.
+			const anchor = sessions ? 'start' : x < LEFT + 24 ? 'start' : x > LEFT + plotW - 24 ? 'end' : 'middle';
 			kept.push({ x, label: t.label, anchor });
 		}
 		return kept;

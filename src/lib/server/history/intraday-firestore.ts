@@ -17,7 +17,7 @@
  * document; the recent list is one more, at most every fifteen minutes.
  *
  * `expireAt` is a Timestamp — Firestore's TTL only acts on that type — and a
- * TTL policy on it deletes a session fourteen days on, so there is no prune
+ * TTL policy on it deletes a session ten days after its date, so there is no prune
  * job; `deploy/collect-intraday.sh` enables it. Reads filter by it as well,
  * because TTL deletion can lag a day.
  *

@@ -61,13 +61,15 @@
  * ## The document: one packed session a day
  *
  * The other shape considered was one document per name holding a rolling six
- * sessions. Measured against the population below (~620 names):
+ * sessions. Measured on 30 October 2026's session, a full run of 520 names (the
+ * S&P 500's 503, fifteen funds, two recent names): the packed document is
+ * 97,494 bytes, 187 a name, so ~116 KB at the 620-name cap.
  *
- * |                       | one doc per session        | one doc per name             |
- * | --------------------- | -------------------------- | ---------------------------- |
- * | writes a day          | **1** (2 with the retry)   | ~620, each a read and a write |
- * | size                  | ~110 KiB of the 1 MiB cap  | ~1.2 KiB                     |
- * | a 5D read, cold       | 6 documents, then cached   | 1 document per name          |
+ * |                   | one doc per session            | one doc per name, six sessions |
+ * | ----------------- | ------------------------------ | ------------------------------ |
+ * | writes a day      | **1** (2 when the retry adds)  | ~520, each a read and a write  |
+ * | size              | 97 KB, ~9% of the 1 MiB cap    | ~1.1 KB                        |
+ * | a 5D read, cold   | 6 documents, then cached       | 1 document per name            |
  *
  * The packed session wins on every axis that is scarce. Firestore's free tier
  * is 20,000 writes and 50,000 reads a day; a per-name design spends ~1,240
@@ -75,17 +77,24 @@
  * packed document is written once, read six at a time into `cache.ts` and
  * served to every name from memory — whole-deployment reads are a few hundred
  * a day however many people look. Its size scales with the population, not
- * with time, and at ~180 bytes a name the ceiling is ~5,000 names away. The
- * measured figures are in the PR that introduced this and in `design/README.md`.
+ * with time, and at 187 bytes a name the ceiling is ~5,500 names away.
  *
  * Rows are positional strings, `"AAPL 271.42 271.80 - 272.05 …"`, for the
  * reason `packSnapshot` gives in `domain/social.ts`: Firestore refuses an array
  * directly inside an array, and repeated keys are most of a document's size.
  * A `-` is a bucket with no print.
  *
- * Sessions are kept fourteen days (`INTRADAY_RETENTION_DAYS`), expired by
- * Firestore's TTL on `expireAt` as news is, and filtered on every read because
- * TTL can lag a day.
+ * ## Kept only as long as `5D` needs it
+ *
+ * A session expires ten calendar days after its date (`INTRADAY_RETENTION_DAYS`,
+ * owner's call: nothing older than the window is left to pile up). `5D` reads
+ * the four sessions before the newest, and four sessions back reaches at most
+ * six calendar days over a weekend, seven with a holiday beside it (Tuesday
+ * after Memorial Day reaches back to the Tuesday before), eight in the rare
+ * week with two. Ten covers that with two days' slack, which keeps about six
+ * to eight sessions stored — never fewer than the five the chart needs.
+ * Firestore's TTL deletes on `expireAt`, as news does, and every read filters
+ * on it too, because TTL can lag a day.
  */
 
 /** Minutes per stored bucket. */
@@ -98,8 +107,8 @@ export const SESSION_CLOSE_MINUTE = 16 * 60;
 /** Buckets in a full session: 09:30 … 15:45. */
 export const FULL_SESSION_BUCKETS = (SESSION_CLOSE_MINUTE - SESSION_OPEN_MINUTE) / INTERVAL_MINUTES;
 
-/** How long a stored session is kept. Ten trading days, with holidays to spare. */
-export const INTRADAY_RETENTION_DAYS = 14;
+/** Calendar days after its date that a stored session expires. See above. */
+export const INTRADAY_RETENTION_DAYS = 10;
 
 /**
  * How long after a session's close before it is stored. The closing print
@@ -292,7 +301,7 @@ export interface PackedSession {
 
 /** When a session's document expires: retention days after the session itself. */
 export function expiryOf(date: string): number {
-	return Date.parse(`${date}T00:00:00Z`) + (INTRADAY_RETENTION_DAYS + 1) * DAY_MS;
+	return Date.parse(`${date}T00:00:00Z`) + INTRADAY_RETENTION_DAYS * DAY_MS;
 }
 
 /** A close as written: as precise as the feed gave it, without float noise. */
