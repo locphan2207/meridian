@@ -843,6 +843,15 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-31 — Quarters in the Earnings bars are separated.** The owner:
+  "it's a bit hard to know which bar is for which quarter". The gap between
+  cards was 14px against 5px between bars, so twenty bars read as one strip.
+  Cards now sit 36px apart with a `--ink-border-faint` hairline down the
+  middle of that gap, spanning the bar area only (not the header or the
+  labels); the baseline breaks there, and the date and verdict pill share a
+  content box with their own five columns. Tokens only, no new colour; the
+  arrival animation, the sideways scroll and the opening at the right-hand end
+  are unchanged.
 - **2026-10-31 — The avatar opens an account menu.** It used to sign out on
   the click itself, with only its tooltip to say so, and the owner was signed
   out by tapping it to see whose it was. Signed in, it now opens a small menu
