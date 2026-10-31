@@ -8,6 +8,7 @@
 		type Stat
 	} from '$lib/domain/quote';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
+	import ProfileBlock from './ProfileBlock.svelte';
 	import StatGrid from './StatGrid.svelte';
 
 	interface Props {
@@ -17,7 +18,7 @@
 		quote: QuoteView;
 	}
 
-	let { view, record, quote }: Props = $props();
+	let { symbol, view, record, quote }: Props = $props();
 
 	/*
 	 * The blocks are built in `domain/quote.ts`.
@@ -57,8 +58,8 @@
 	]);
 
 	/*
-	 * Every figure on this tab is drawn from the company record, so one flag
-	 * covers the tab. (The analyst ratings that used to sit between these grids
+	 * Every figure in the grids is drawn from the company record, so one flag
+	 * covers them; the profile above has a store and a wait of its own. (The analyst ratings that used to sit between these grids
 	 * are the Coverage group on Signals now, beside the check they back.)
 	 *
 	 * `settled` is the right test rather than "is `company` undefined": it is set
@@ -71,35 +72,48 @@
 	const pending = $derived(!record.settled);
 </script>
 
-<div class="columns">
-	<div class="col">
-		<!-- Phone only. Below 768 the header hides its stat strip, and these are
-		     the strip's own cells, so the day's range has a home at every width
-		     without being formatted twice. They come from the price snapshot
-		     rather than the company record, so they wait on that. -->
-		<div class="session">
-			<StatGrid title="Session" stats={quote.session} pending={quote.pricePending} />
-		</div>
-		<StatGrid title="Key statistics" {stats} {pending} />
-	</div>
+<div class="overview">
+	<!-- What the company is, above what it trades at. Its own store and its
+	     own error: the profile's upstreams failing leaves the figures alone. -->
+	<ProfileBlock {symbol} fallbackName={record.company?.name} />
 
-	<div class="col">
-		<StatGrid title="Performance" stats={performance} columns={1} {pending} />
-		<StatGrid title="Range" stats={range} columns={1} {pending} />
+	<div class="columns">
+		<div class="col">
+			<!-- Phone only. Below 768 the header hides its stat strip, and these are
+			     the strip's own cells, so the day's range has a home at every width
+			     without being formatted twice. They come from the price snapshot
+			     rather than the company record, so they wait on that. -->
+			<div class="session">
+				<StatGrid title="Session" stats={quote.session} pending={quote.pricePending} />
+			</div>
+			<StatGrid title="Key statistics" {stats} {pending} />
+		</div>
+
+		<div class="col">
+			<StatGrid title="Performance" stats={performance} columns={1} {pending} />
+			<StatGrid title="Range" stats={range} columns={1} {pending} />
+		</div>
 	</div>
 </div>
 
 <style>
-	.columns {
+	/* The tab's one scroller: the profile and the statistics scroll together. */
+	.overview {
 		flex: 1;
 		min-height: 0;
 		overflow: auto;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.columns {
 		display: grid;
 		/* Key statistics is a two-up grid and the right-hand blocks are one
 		   column each, so the left takes the larger share. Height is set by
 		   rows, not by this split: the right column's nine (Performance and
-		   Range) are the taller side, 298px against a 309px pane at 1440×900,
-		   so the tab fits there without scrolling. */
+		   Range) are the taller side. The profile above them makes the tab
+		   longer than a 1440×900 pane, which the drawer allows: it takes the
+		   height its content needs and the column scrolls. */
 		grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 	}
 
