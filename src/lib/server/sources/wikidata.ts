@@ -9,12 +9,14 @@
  *
  * ## Two queries against the SPARQL endpoint
  *
- * - **Which entity.** By SEC CIK (P5531) first, because a CIK names one filer
+ * - **Which entity**, and its English Wikipedia article. By SEC CIK (P5531) first, because a CIK names one filer
  *   and Wikidata stores it zero-padded exactly as the SEC writes it; then by
  *   ticker (P249, a qualifier on "stock exchange", P414) on the three US
  *   exchanges, for a listing Wikidata has no CIK for — LoveSac has none.
  *   Two different entities under either key is no answer: the profile would
- *   be someone else's half the time.
+ *   be someone else's half the time. The same query carries the entity's
+ *   English Wikipedia sitelink, which is how the summary finds its article
+ *   (`sources/wikipedia.ts`) without a title search.
  * - **Its statements.** Every non-deprecated statement of six properties with
  *   its rank and the qualifiers that date it. Not `wdt:`, which gives only
  *   the "best" rank: Intel's nine CEOs are all normal rank, so `wdt:`
@@ -39,6 +41,7 @@
  */
 
 import {
+  articleOf,
   entityOf,
   statementsOf,
   type SparqlResults,
@@ -71,12 +74,13 @@ export function entityQuery(cik: number | undefined, symbol: string): string {
   const byCik = cik
     ? `{ ?c wdt:P5531 ${literal(String(cik).padStart(10, "0"))} . BIND("cik" AS ?by) } UNION`
     : "";
-  return `SELECT DISTINCT ?c ?by WHERE {
+  return `SELECT DISTINCT ?c ?by ?article WHERE {
   ${byCik}
   { VALUES ?ex { ${US_EXCHANGES.map((q) => `wd:${q}`).join(" ")} }
     ?c p:P414 ?s . ?s pq:P249 ${literal(symbol)} ; ps:P414 ?ex .
     FILTER NOT EXISTS { ?s pq:P582 ?end }
     BIND("ticker" AS ?by) }
+  OPTIONAL { ?article schema:about ?c ; schema:isPartOf <https://en.wikipedia.org/> }
 }`;
 }
 
@@ -110,6 +114,12 @@ async function sparql(query: string): Promise<SparqlResults> {
 export interface WikidataRecord {
   /** The entity, `Q248`. */
   id: string;
+  /**
+   * The title of its English Wikipedia article — the entity's own sitelink,
+   * so the article is exactly this entity and never a search's best guess.
+   * Absent when the entity has none.
+   */
+  article?: string;
   statements: Map<string, Statement[]>;
 }
 
@@ -125,10 +135,13 @@ export async function wikidataRecord(
     `wikidata:${cik ?? "-"}:${symbol}`,
     { ttl: DAY_MS },
     async () => {
-      const id = entityOf(await sparql(entityQuery(cik, symbol)));
+      const entity = await sparql(entityQuery(cik, symbol));
+      const id = entityOf(entity);
       if (!id) return null;
+      const article = articleOf(entity, id);
       return {
         id,
+        ...(article ? { article } : {}),
         statements: statementsOf(await sparql(statementsQuery(id))),
       };
     },

@@ -2698,20 +2698,20 @@ export async function institutionalHoldings(symbol: string): Promise<Institution
 export interface CompanyProfile {
 	/** The company's name as Nasdaq lists it. */
 	name?: string;
-	/** The description the company gives Nasdaq, in its own words and untidied. */
-	description?: string;
 	/** The website it gives. */
 	url?: string;
 }
 
 interface ProfileBody {
 	CompanyName?: Cell;
-	CompanyDescription?: Cell;
 	CompanyUrl?: Cell;
 }
 
 /**
- * The company's own description and website — `/company/{sym}/company-profile`.
+ * The company's listed name and website — `/company/{sym}/company-profile`.
+ *
+ * The same answer carries the company's description of itself, which is not
+ * read: the profile's summary is Wikipedia's (`server/profile.ts`).
  *
  * Not asset-class scoped, unlike the quote paths: it answers for a company
  * and refuses a fund, SPY's answer being `rCode: 400`, "Unsupported Asset
@@ -2719,7 +2719,7 @@ interface ProfileBody {
  * profile — so it is `null`, not a failure. The `Address` cell is null for
  * every name measured, which is why the headquarters is the SEC's.
  *
- * A day: a company rewrites its boilerplate a few times a decade.
+ * A day: a company changes its name or its website a few times a decade.
  */
 export async function companyProfile(symbol: string): Promise<CompanyProfile | null> {
 	return cached(`nasdaq:profile:${symbol}`, { ttl: 24 * 60 * 60_000 }, async () => {
@@ -2729,7 +2729,6 @@ export async function companyProfile(symbol: string): Promise<CompanyProfile | n
 		const url = text(d.CompanyUrl);
 		const profile: CompanyProfile = {
 			...(text(d.CompanyName) ? { name: text(d.CompanyName) } : {}),
-			...(text(d.CompanyDescription) ? { description: text(d.CompanyDescription) } : {}),
 			...(url && /^https?:\/\//i.test(url) ? { url } : {})
 		};
 		return Object.keys(profile).length ? profile : null;

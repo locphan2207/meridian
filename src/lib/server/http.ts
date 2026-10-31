@@ -24,7 +24,8 @@
  * every upstream from one address, and Nasdaq's CDN refuses an address that
  * bursts and keeps refusing one that keeps asking. The SEC's two hosts share
  * one gate at five a second, half its published limit. Wikidata's query
- * service has a gate of its own, and Commons' two hosts share another.
+ * service has a gate of its own, Commons' two hosts share another, and
+ * English Wikipedia, read for the profile's summary, has a third.
  */
 
 import { Gate, GateClosed } from './gate';
@@ -79,7 +80,10 @@ const SEC = {
  * Wikimedia Commons, where the logos are, has the same owner and the same
  * rule about bursts, so commons and upload share a second gate of the same
  * shape — which is also what stops one logo's redirect and its file from
- * counting as two clients.
+ * counting as two clients. English Wikipedia, where the profile's summary
+ * comes from, is a third host of the same owner under the same rule — and
+ * the one whose 429 has actually been seen, from a shared address, on a page
+ * its cache did not hold — so it gets a third gate of that shape.
  */
 const WIKIMEDIA = {
 	concurrency: 2,
@@ -94,7 +98,8 @@ const GATES: Record<string, () => Gate> = {
 	'www.nasdaq.com': () => new Gate({ ...NASDAQ, concurrency: 4 }),
 	sec: () => new Gate(SEC),
 	'query.wikidata.org': () => new Gate(WIKIMEDIA),
-	wikimedia: () => new Gate(WIKIMEDIA)
+	wikimedia: () => new Gate(WIKIMEDIA),
+	'en.wikipedia.org': () => new Gate(WIKIMEDIA)
 };
 /** Hosts that share one gate, because their owner counts them as one. */
 const SHARED: Record<string, string> = {
