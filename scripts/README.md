@@ -48,8 +48,9 @@ two of them is precisely the defect class this codebase keeps finding. The
 `page.route`, because a loopback dev server otherwise settles far too quickly
 for the loading window to be observable.
 
-Twelve suites: `baseline`, `pending`, `error`, `responsive`, `phone`,
-`tablet`, `news`, `interactions`, `macroOwnership`, `extended`, `auth`, `a11y`.
+Fourteen suites: `baseline`, `pending`, `error`, `responsive`, `phone`,
+`tablet`, `short`, `news`, `interactions`, `macroOwnership`, `extended`,
+`dayMove`, `auth`, `a11y`.
 
 `responsive` opens one route at seven widths; `phone` (390) and `tablet` (820)
 open every route and every drawer panel at one. All three assert that nothing
