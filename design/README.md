@@ -843,6 +843,15 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-31 — The avatar opens an account menu.** It used to sign out on
+  the click itself, with only its tooltip to say so, and the owner was signed
+  out by tapping it to see whose it was. Signed in, it now opens a small menu
+  anchored under it — the address signed in, then Sign out — that closes on Escape (focus back on the avatar), on a click
+  outside and on choosing an item. It opens without animation, for the reason
+  the ⌘K panel's was removed. Signed out it still goes straight to `/signin`.
+  No upgrade or billing item: the client has no billing call yet. Sign out of
+  all devices was drafted and dropped: focus lands on the first item, so two
+  presses of Enter would have ended every session.
 - **2026-10-31 — Google and SSO sign-in buttons removed.** The owner reversed
   the earlier call to draw them disabled. "Continue with Google", "Single
   sign-on", the "or" divider above them and the note under them are gone from
