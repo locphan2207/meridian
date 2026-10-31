@@ -313,10 +313,11 @@ mark that can never be set still makes a claim by existing.
   the app still runs and accounts are held in memory — it says so on the console
   and refuses to start that way under `NODE_ENV=production`. See
   [CLAUDE.md](CLAUDE.md#accounts).
-- **Google and SSO sign-in are drawn but disabled.** Both need a registered
-  client with a third party, which is the one thing this repository has never
-  required of anyone running it. They render disabled with a label saying so
-  rather than as live controls that do nothing.
+- **There is no Google or SSO sign-in.** Both would need a registered client
+  with a third party, which is the one thing this repository has never required
+  of anyone running it. They were first drawn disabled with a label saying so;
+  the owner had the buttons removed in October 2026, because a control that
+  does nothing is a lie on the screen whose whole job is to be believed.
 - **The paid tier has no UI yet.** The backend is complete — checkout, the
   customer portal, a signed webhook, and server-side enforcement on the four
   gated routes — and `ApiEntitlements` is on the wire for a client to draw from.

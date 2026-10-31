@@ -843,6 +843,12 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-31 — Google and SSO sign-in buttons removed.** The owner reversed
+  the earlier call to draw them disabled. "Continue with Google", "Single
+  sign-on", the "or" divider above them and the note under them are gone from
+  `/signin` and `/signup`; the form now ends on the submit button and the link
+  to the other screen. Both providers would need a registered third-party
+  client, and a disabled control is still a control that does nothing.
 - **2026-10-31 — The Alert button and the bell removed.** The owner declined
   the alerts design for its cost to scale (see `design/alerts.md`). The quote
   header's `Alert` button and the top bar's bell were the two controls that
