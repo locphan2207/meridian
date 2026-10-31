@@ -87,7 +87,7 @@ export function planOf(subscription: { status: SubscriptionStatus } | undefined 
 	return subscription && statusEntitles(subscription.status) ? 'pro' : 'free';
 }
 
-/* ---- What Pro buys ------------------------------------------------------ */
+/* ---- What Pro would buy (dormant: with no Stripe keys nothing is gated) --- */
 
 /**
  * The sentence a refusal renders, per feature.
