@@ -14,6 +14,7 @@ import {
 	noteRecent,
 	packSession,
 	readableSession,
+	newestSessions,
 	type RecentRequest,
 	type SessionPack
 } from '$lib/domain/intraday';
@@ -29,11 +30,7 @@ export function memoryIntraday(): IntradayHistory {
 
 		async latest(limit) {
 			const now = Date.now();
-			return [...sessions.values()]
-				.filter((p) => readableSession(p, now))
-				.sort((a, b) => (a.date < b.date ? 1 : -1))
-				.slice(0, limit)
-				.map((p) => structuredClone(p));
+			return newestSessions([...sessions.values()], now, limit).map((p) => structuredClone(p));
 		},
 
 		async session(date) {
