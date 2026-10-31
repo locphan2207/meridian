@@ -7,6 +7,7 @@ import {
 	earningsDateAnswer,
 	fromEasternWall,
 	historyPlan,
+	intradayBars,
 	nasdaqDate,
 	parseWatchlist,
 	printFor,
@@ -37,6 +38,66 @@ describe('fromEasternWall', () => {
 		// 1 November 2026: clocks go back at 02:00. 09:30 that morning is EST.
 		const wall = Date.UTC(2026, 10, 1, 9, 30);
 		expect(new Date(fromEasternWall(wall)).toISOString()).toBe('2026-11-01T14:30:00.000Z');
+	});
+});
+
+/**
+ * The chart feed's points, written as Nasdaq sends them: Eastern wall-clock
+ * minutes stamped as if they were UTC, 04:00 to 20:00.
+ */
+describe('intradayBars', () => {
+	const wall = (h: number, m: number) => Date.UTC(2026, 9, 30, h, m);
+	const chart = [
+		{ x: wall(3, 59), y: 1 },
+		{ x: wall(4, 0), y: 12.36 },
+		{ x: wall(4, 3), y: 12.48 },
+		{ x: wall(9, 29), y: 12.1 },
+		{ x: wall(9, 30), y: 11.6 },
+		{ x: wall(15, 59), y: 12.16 },
+		{ x: wall(16, 0), y: 12.2 },
+		{ x: wall(19, 59), y: 12.3 },
+		{ x: wall(20, 0), y: 9 }
+	];
+
+	it('keeps every session, and marks the extended ones', () => {
+		const bars = intradayBars(chart);
+		expect(bars.map((b) => b.session)).toEqual(['pre', 'pre', undefined, undefined, 'post', 'post']);
+		expect(bars.every((b) => !('session' in b) || b.session !== undefined)).toBe(true);
+	});
+
+	it('drops what falls outside 04:00–20:00', () => {
+		const closes = intradayBars(chart).map((b) => b.close);
+		expect(closes).not.toContain(1);
+		expect(closes).not.toContain(9);
+	});
+
+	it('buckets into five minutes, and converts the label to a real instant', () => {
+		const [first] = intradayBars(chart);
+		expect(first).toEqual({
+			date: '2026-10-30T08:00:00.000Z',
+			open: 12.36,
+			high: 12.48,
+			low: 12.36,
+			close: 12.48,
+			session: 'pre'
+		});
+	});
+
+	it('marks the prints after an early close as after hours', () => {
+		const half = [
+			{ x: wall(12, 59), y: 10 },
+			{ x: wall(13, 0), y: 10.5 },
+			{ x: wall(15, 0), y: 10.6 }
+		];
+		expect(intradayBars(half, 13 * 60).map((b) => b.session)).toEqual([undefined, 'post', 'post']);
+	});
+
+	it('puts the 16:00 point after hours, not in the session', () => {
+		const bars = intradayBars(chart);
+		const closing = bars.find((b) => b.date === '2026-10-30T20:00:00.000Z');
+		expect(closing).toMatchObject({ close: 12.2, session: 'post' });
+		const last = bars.filter((b) => b.session === undefined).pop();
+		expect(last?.close).toBe(12.16);
 	});
 });
 
