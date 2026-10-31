@@ -107,11 +107,6 @@
 		{/each}
 	</div>
 
-	<div class="spacer"></div>
-
-	<div class="actions">
-		<button class="btn">Alert</button>
-	</div>
 </header>
 
 <style>
@@ -212,30 +207,6 @@
 		font-size: var(--text-row);
 	}
 
-	.spacer {
-		flex: 1;
-	}
-
-	.actions {
-		display: flex;
-		gap: 6px;
-		padding-bottom: 3px;
-	}
-
-	.btn {
-		font-size: var(--text-ui);
-		font-weight: 500;
-		padding: 5px 12px;
-		border-radius: var(--r-control);
-		border: 1px solid var(--ink-border-soft);
-		white-space: nowrap;
-		transition: background var(--dur-hover) var(--ease);
-	}
-
-	.btn:hover {
-		background: rgb(var(--ink) / 0.11);
-	}
-
 	/* 1280–1599: the stat strip folds to two rows of four. */
 	@media (max-width: 1599px) {
 		.strip {
@@ -296,13 +267,12 @@
 	/*
 	 * 768–1023: the strip takes a row of its own.
 	 *
-	 * Identity, strip and Alert were one row drawn for 1280, and on the lifted
-	 * type at 768 the identity broke over three lines, each stat label over two
-	 * ("MKT / CAP") and the Alert button ran 12px past the right edge, where the
-	 * frame clipped it unseen. So the identity and the button share the first
-	 * row, the name giving up whatever the button needs, and the strip wraps
-	 * under them at the full width as its two rows of four, each cell on one
-	 * line. Nothing is dropped: unlike the phone, this width has room for every
+	 * Identity and strip were one row drawn for 1280, and on the lifted type at
+	 * 768 the identity broke over three lines and each stat label over two
+	 * ("MKT / CAP"). So the identity takes the first row to itself, and the
+	 * strip wraps under it at the full width as its two rows of four, each cell
+	 * on one line. (An Alert button once shared the first row and ran 12px past
+	 * the right edge; it has since been removed.) Nothing is dropped: unlike the phone, this width has room for every
 	 * cell once they stop sharing a row with the price.
 	 */
 	@media (max-width: 1023px) and (min-width: 768px) {
@@ -313,10 +283,6 @@
 
 		.ident {
 			flex: 1 1 0;
-		}
-
-		.spacer {
-			display: none;
 		}
 
 		.strip {
@@ -341,8 +307,7 @@
 			gap: 10px;
 		}
 
-		.strip,
-		.actions {
+		.strip {
 			display: none;
 		}
 

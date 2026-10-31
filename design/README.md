@@ -617,7 +617,7 @@ The layout changes, not just the spacing:
   leaves 14px spare at 768 with the chip at its widest. Before the lift the bar
   had run 62px past the right edge with "Market map" in full, unseen, because
   the frame clips rather than scrolls. The quote header
-  is two rows — the identity and Alert, then the strip of eight across the full
+  is two rows — the identity, then the strip of eight across the full
   width — with the company name truncating rather than taking three lines. The
   screener keeps eight of its twelve columns (it drops Sector from 1099 down,
   and RSI, IV rank and Yield below 1024), the option chain's expiries are a
@@ -816,16 +816,14 @@ Gaps that already exist — starting points, not a roadmap:
 
 - **The option-chain ticket** — fully designed, deliberately unbuilt. The most
   finished idea available. See `option-chain-ticket.md`.
-- **Alerts** — the `Alert` button in the quote header is the only control in the
-  product that goes nowhere. **Designed and declined by the owner (31 October
-  2026)**, because the cost of scaling it grows with users: email, a licensed
-  feed past ~2k accounts, and the Google Cloud architecture. See `alerts.md`,
-  which records the reasoning and what would reopen it. The button still goes
-  nowhere and awaits the owner's call on removing it; it has not been
-  removed.
-- **The bell** — top-bar chrome with no notification surface behind it. Declined
-  with Alerts in `alerts.md`, where it was their inbox. It also still goes
-  nowhere, awaiting the same call.
+- **Alerts** — designed and declined by the owner (31 October 2026), because
+  the cost of scaling it grows with users: email, a licensed feed past ~2k
+  accounts, and the Google Cloud architecture. See `alerts.md`, which records
+  the reasoning and what would reopen it. The `Alert` button was removed from
+  the quote header with it.
+- **The bell** — top-bar chrome with no notification surface behind it. It was
+  Alerts' inbox in `alerts.md`; declined with them, and removed from the top
+  bar.
 - **Bringing the chart back into the design language** — the accepted cost above,
   worth revisiting if the trade has changed.
 - **Watchlists, plural.**
@@ -845,6 +843,12 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-10-31 — The Alert button and the bell removed.** The owner declined
+  the alerts design for its cost to scale (see `design/alerts.md`). The quote
+  header's `Alert` button and the top bar's bell were the two controls that
+  went nowhere, and both came out with it: the header's action slot and the
+  spacer that pushed the button right, and the bell's icon, styles and its
+  phone-width rule. Nothing took their place.
 - **2026-10-31 — Alerts and the bell, declined.** The owner declined
   `alerts.md` before anything was built, because alerts are the one feature
   whose cost grows with users. Email runs from about $170 a month at 10k
