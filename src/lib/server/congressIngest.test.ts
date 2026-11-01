@@ -274,6 +274,14 @@ describe('what a failure does', () => {
 		expect(writes).toEqual([]);
 	});
 
+	it('a run with nothing to read does not need the SEC map', async () => {
+		index([annual('10077643', '2026-05-12')]);
+		await ingest({ now: NOW });
+		sec.filers.mockRejectedValue(new UpstreamError('sec', 502, 'sec 502'));
+		const idle = await ingest({ now: NOW });
+		expect(idle).toMatchObject({ status: 'nothing-new', annuals: { backlog: 0, read: [] } });
+	});
+
 	it('an index that failed keeps its status', async () => {
 		clerk.houseIndex.mockRejectedValue(new UpstreamError('house-clerk', 503, 'house-clerk 503'));
 		await expect(ingest({ now: NOW })).rejects.toMatchObject({ status: 503 });

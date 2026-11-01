@@ -292,20 +292,22 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 	report.backlog = plan.todo.length + plan.backlog;
 	const hasAnnuals = entries.some((e) => e.filingType === 'O' || e.filingType === 'A');
 
-	/* 3. Who and what a row is measured against — or no run. */
-	let roster: HouseRoster | undefined;
-	let titleOf: (ticker: string) => string | undefined = () => undefined;
-	if (plan.todo.length || hasAnnuals) {
-		const [r, sec] = await Promise.all([houseMembers(), filers()]);
-		roster = r;
-		const titles = new Map(sec.map((f) => [f.symbol.toUpperCase(), f.title]));
-		titleOf = (t) => titles.get(t);
-	}
+	/*
+	 * 3. Who and what a row is measured against — or no run. The roster plans the annuals as
+	 *    well as matching filers, so it is read whenever there is either; the SEC's map only
+	 *    when something will be read, so an idle run does not fail on a map it never needed.
+	 */
+	const roster: HouseRoster | undefined = plan.todo.length || hasAnnuals ? await houseMembers() : undefined;
 	const matched = (e: HouseIndexEntry) => (roster ? memberOf(roster, e) : undefined);
 	const annualPlan = planAnnuals(entries, ledger.annuals, matched, today, budget - plan.todo.length);
 	report.annuals.members = annualPlan.members;
 	report.annuals.unmatched = annualPlan.unmatched;
 	report.annuals.backlog = annualPlan.todo.length + annualPlan.backlog;
+	let titleOf: (ticker: string) => string | undefined = () => undefined;
+	if (plan.todo.length || annualPlan.todo.length) {
+		const titles = new Map((await filers()).map((f) => [f.symbol.toUpperCase(), f.title]));
+		titleOf = (t) => titles.get(t);
+	}
 
 	/** Writes the ledger — only if it changed — and counts what is left to read. */
 	const finishLedger = async (
