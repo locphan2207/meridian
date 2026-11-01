@@ -140,7 +140,8 @@ routes/api/{bars/[symbol]/sessions,ingest/intraday}/
 
 routes/api/ingest/politicians/  the fourth: the House's periodic transaction reports
   lib/server/congressIngest.ts                 index by validator · diff by DocID · 40 PDFs
-                                               a run · filings, packs, then the ledger
+                                               a run, PTRs then annuals · filings, packs,
+                                               then the ledger
     lib/server/history/ports.ts                the same store, its own collections
     lib/server/sources/{houseClerk,congressMembers,sec}.ts
                                                the index and the PDFs; the roster; the
@@ -148,6 +149,9 @@ routes/api/ingest/politicians/  the fourth: the House's periodic transaction rep
       lib/domain/{congressArchive,houseReport,congress,congressMembers}.ts
                                                the documents, amendments, the cursor;
                                                items → rows; the form's tables; who filed
+      lib/domain/{houseAnnual,congressHoldings}.ts
+                                               an annual's Schedule A → assets; which
+                                               report is the latest, and how it is kept
 
 routes/api/politicians/  the feed: one window (14D·30D·90D) of stored trades, by filing date
   lib/server/congress.ts                       the month packs a window needs, the roster,
@@ -601,7 +605,7 @@ is forty PDFs. So `deploy/collect-politicians.sh` schedules
 reads the filings its **ledger** does not hold: a set of `DocID`s, never a
 time, because the index is not ordered by arrival. At most forty a run, oldest
 filing date first, which is also the whole of the six-month backfill. A run
-that finds nothing new is one conditional request — `If-Modified-Since`, since
+that finds nothing new is one conditional request an index — `If-Modified-Since`, since
 the Clerk ignores `If-None-Match` — and one write, `checkedAt` on the ledger: the
 heartbeat every run leaves, so the feed can tell a quiet index from a stopped
 scheduler (more than three days without one and the House reads `failed`). The design is
@@ -630,8 +634,19 @@ hides it; none, or several, and it stands on its own, marked amended.
 ledger and is asked for again; one that answers 404 for seven days is stored
 as `missing` — listed with its link, never dropped.
 
+**Holdings are the latest annual report, whatever its age** (owner's
+decision): each current, matched member's latest annual Schedule A, read
+within the same forty-PDF budget after the PTRs, onto
+`congressMembers/{bioguide}` — never a later trade added on top. An `A`
+replaces the `O` only after an original of the same year, and only if its
+PDF says it is a member's amendment (most `A`s are candidates' reports). The
+report prints no row count, so its check is the Value column's cells against
+the rows read (`domain/houseAnnual.ts`). Paper is a link, as for PTRs.
+
 **Six months** (owner's decision): `expireAt` six months after the filing date
-on every document but the ledger, deleted by Firestore's TTL and filtered on
+on every document but the ledger — and a member's holdings, kept two years
+after their report so the latest annual outlives the next one's arrival
+(`domain/congressHoldings.ts`) — deleted by Firestore's TTL and filtered on
 every read. Same store, same driver choice and same token as the other three;
 memory allowed in production.
 
