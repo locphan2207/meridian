@@ -171,13 +171,18 @@
 			width: 150px;
 		}
 
+		/* Five views since Politicians: the items give up 2px a side. */
+		.nav-item {
+			padding: 5px 8px;
+		}
+
 		.hotkey {
 			display: none;
 		}
 	}
 
 	/*
-	 * 768–1023: the bar has the logo, search, four views and the status cluster
+	 * 768–1023: the bar has the logo, search, five views and the status cluster
 	 * to fit, and it did not — "Market map" broke onto two lines and the cluster
 	 * ran 62px past the right edge at 768, unseen because the frame clips rather
 	 * than scrolls. So below 1024 the map takes the bottom bar's one word, and
@@ -201,9 +206,14 @@
 			gap: 8px;
 		}
 
+		nav {
+			gap: 0;
+			margin-left: 0;
+		}
+
 		.nav-item {
 			gap: 5px;
-			padding: 5px 7px;
+			padding: 5px 5px;
 		}
 
 		.long {

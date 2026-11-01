@@ -171,21 +171,36 @@ describe('a run', () => {
 		expect((await store.member('M001239'))?.filings).toHaveLength(2);
 	});
 
-	it('then costs one conditional request a year and writes nothing', async () => {
+	it('then costs one conditional request a year and writes only the heartbeat', async () => {
 		index([entry('20016861', '2026-10-20')]);
 		await ingest({ now: NOW });
+		const before = await store.ledger();
 		writes.length = 0;
 		clerk.houseIndex.mockClear();
 
+		const later = NOW + 12 * 3_600_000;
 		clerk.houseIndex.mockResolvedValue({ notModified: true });
-		const again = await ingest({ now: NOW });
+		const again = await ingest({ now: later });
 
 		expect(clerk.houseIndex.mock.calls).toEqual([
 			[2026, STAMP],
 			[2025, STAMP]
 		]);
-		expect(again).toMatchObject({ status: 'not-modified', requests: 2, writes: { filings: 0, ledger: 0 } });
-		expect(writes).toEqual([]);
+		expect(again).toMatchObject({ status: 'not-modified', requests: 2, writes: { filings: 0, ledger: 1 } });
+		expect(writes).toEqual(['ledger']);
+		// The contents are as they were; only the heartbeat moved.
+		expect(await store.ledger()).toEqual({ ...before, checkedAt: later });
+	});
+
+	it('leaves the heartbeat on a run with nothing new, without moving updatedAt', async () => {
+		index([entry('20016861', '2026-10-20')]);
+		await ingest({ now: NOW });
+		const later = NOW + 3_600_000;
+		// The validators were kept, but a server that ignores them answers 200 with the same entries.
+		const again = await ingest({ now: later });
+
+		expect(again).toMatchObject({ status: 'nothing-new', writes: { filings: 0, ledger: 1 } });
+		expect(await store.ledger()).toMatchObject({ updatedAt: NOW, checkedAt: later });
 	});
 
 	it('reads last year\'s index always, for the annuals, and the year before too from January to June', async () => {
@@ -337,7 +352,8 @@ describe('annual reports', () => {
 		const again = await ingest({ now: NOW });
 		expect(again.annuals.read).toEqual([]);
 		expect(clerk.annualItems).toHaveBeenCalledTimes(1);
-		expect(writes).toEqual([]);
+		// Nothing read again; the ledger's heartbeat is the run's one write.
+		expect(writes).toEqual(['ledger']);
 	});
 
 	it('an amendment replaces the original, and a candidate\'s report filed as A is passed over for good', async () => {

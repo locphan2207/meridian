@@ -1,11 +1,12 @@
 import Bank from 'phosphor-svelte/lib/Bank';
 import ChartLine from 'phosphor-svelte/lib/ChartLine';
 import Funnel from 'phosphor-svelte/lib/Funnel';
+import Gavel from 'phosphor-svelte/lib/Gavel';
 import Layout from 'phosphor-svelte/lib/Layout';
 import ListBullets from 'phosphor-svelte/lib/ListBullets';
 
 /**
- * The app's four top-level views, drawn by both the top bar and the phone's
+ * The app's five top-level views, drawn by both the top bar and the phone's
  * bottom bar.
  *
  * One list, two consumers, so the two bars cannot disagree about what a view is
@@ -17,7 +18,10 @@ import ListBullets from 'phosphor-svelte/lib/ListBullets';
  * The icons, and why these: `Layout` rather than `SquaresFour` for the map,
  * because Phosphor's is a rectangle split into unequal panes, which is what a
  * treemap is, where four equal squares would be a grid — a different picture of
- * a different view.
+ * a different view. `Gavel` for Politicians, rather than `Bank`, which is
+ * Macro's: a gavel is the chamber's own mark, and the view is what its
+ * members disclosed. Its `short` is "Congress" because "Politicians" is
+ * eleven characters and the phone's bar has five slots at 390px.
  *
  * The watchlist is not here. It is not a view but the rail beside every view:
  * at desk width it is always on screen, and below 1280 it is a toggle before the
@@ -45,6 +49,7 @@ export function destinations(symbol: string): Destination[] {
 		{ label: 'Terminal', short: 'Terminal', href: `/terminal/${symbol}`, match: '/terminal', icon: ChartLine },
 		{ label: 'Market map', short: 'Map', href: '/map', match: '/map', icon: Layout },
 		{ label: 'Macro', short: 'Macro', href: '/macro', match: '/macro', icon: Bank },
-		{ label: 'Screener', short: 'Screener', href: '/screener', match: '/screener', icon: Funnel }
+		{ label: 'Screener', short: 'Screener', href: '/screener', match: '/screener', icon: Funnel },
+		{ label: 'Politicians', short: 'Congress', href: '/politicians', match: '/politicians', icon: Gavel }
 	];
 }

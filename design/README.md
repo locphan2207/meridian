@@ -610,7 +610,7 @@ The layout changes, not just the spacing:
 - **768–1023** — the desk's layout on the phone's type: the ladder carries the
   same 2px lift (see Type), so every type-driven fix the phone needed applies
   here too, and only the single column, the bottom bar and the phone's dropped
-  cells stay below 768. The top bar keeps its four views with the map as "Map",
+  cells stay below 768. The top bar keeps its five views with the map as "Map",
   search as its magnifier, and the full lockup, mark and wordmark: the status
   chip says its state in one word (`DELAYED`, `LIVE`, `NO FEED`, `WAITING`,
   with the full label in its accessible name) and the bar's gap is 8px, which
@@ -683,7 +683,7 @@ The layout changes, not just the spacing:
   **The watchlist is not one of the bar's tabs.** It is the toggle before the
   logo, as it is from 1024 up, because it is on the left at every other width.
   It was briefly the bar's first tab, but a tab replaces the view and the list
-  opens over it, so the tabs are the four views alone.
+  opens over it, so the tabs are the five views alone.
 
   **The top bar draws the same icons** beside its labels from 1024 up, at 1.2em
   so they move with the type, including its step up at 1600. Both bars read one
@@ -843,6 +843,32 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-01 — Politicians: the feed.** The fifth view, from the design
+  canvas's feed and states boards (issue #126, phase 4): a header sentence in
+  the other views' voice ("Nine trades disclosed in the House since October
+  20, all of them sales — seven by Pete Sessions."), the chamber, party,
+  trade and window filters with a member search, and the table — member with
+  a plain D/R/I badge and seat, security (a linked ticker opens the terminal;
+  an unlinked asset is plain text with no logo and no link), traded, days to
+  filing against the 45-day limit (a late one carries a ring and the word),
+  trade with the owner as filed ("Not stated" for a blank, never "Self"), and
+  the amount as a short range with the form's eleven steps lit green for a
+  purchase and red for a sale. No party colours anywhere. Beside it, the most
+  active members and the median filing delay. As built, against the boards:
+  the window is 14D/30D/90D (six months are kept; the board drew a 1Y); paper
+  filings appear nowhere (owner, 1 November); no logos in the Security
+  column, because a logo is four upstream reads a symbol and a 90-day feed
+  names hundreds; the member's mark is initials, the portrait waiting for the
+  member page. Below 768 the table is the phone board's two-line list, its
+  header row gone and the mark and amount bar given way — answer 2 under
+  "What a dense row does". The Senate is not collected (its site's firewall
+  refused us), so the sentence says "in the House" while it is the only
+  chamber read, and choosing Senate says so rather than drawing an empty
+  table; a House that could not be read is a notice over the table in the
+  store's words, the rest of the view standing. The top bar gives the fifth
+  view its room below 1280 out of item padding, and below 1024 by dropping
+  the refresh countdown as the phone already did. The disclosure under the
+  feed quotes 5 U.S.C. § 13107(c). Nothing animates.
 - **2026-10-31 — The profile's summary is Wikipedia's.** Owner's choice:
   Nasdaq's company-written blurb was a sentence of promotion for Intel and
   one line for NVIDIA, so the paragraph under the facts is now the first
