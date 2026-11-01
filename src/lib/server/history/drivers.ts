@@ -20,7 +20,9 @@ import { firestoreNews } from './news-firestore';
 import { memoryNews } from './news-memory';
 import { firestoreIntraday } from './intraday-firestore';
 import { memoryIntraday } from './intraday-memory';
-import type { IntradayHistory, NewsHistory, SocialHistory } from './ports';
+import { firestoreCongress } from './congress-firestore';
+import { memoryCongress } from './congress-memory';
+import type { CongressHistory, IntradayHistory, NewsHistory, SocialHistory } from './ports';
 
 let store: SocialHistory | undefined;
 
@@ -112,4 +114,33 @@ export function intradayHistory(): IntradayHistory {
 /** Test seam, as `setSocialHistory`. */
 export function setIntradayHistory(next: IntradayHistory | undefined): void {
 	intraday = next;
+}
+
+let congress: CongressHistory | undefined;
+
+/**
+ * Congressional trades, on the same driver as the other three, for the same
+ * reason: one database. With memory, the Politicians tab will say this
+ * deployment does not collect filings — `durable: false` — and nothing a
+ * reader owned is lost.
+ */
+export function congressHistory(): CongressHistory {
+	if (congress) return congress;
+
+	const config = historyConfig();
+	congress = config.driver === 'firestore' ? firestoreCongress() : memoryCongress();
+
+	if (config.driver === 'memory') {
+		console.warn(
+			'[meridian] congressional filings are in-memory: they reset when this process stops. ' +
+				'Set GOOGLE_CLOUD_PROJECT to keep them in Firestore.'
+		);
+	}
+
+	return congress;
+}
+
+/** Test seam, as `setSocialHistory`. */
+export function setCongressHistory(next: CongressHistory | undefined): void {
+	congress = next;
 }
