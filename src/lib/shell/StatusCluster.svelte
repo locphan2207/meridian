@@ -260,6 +260,15 @@
 			gap: 8px;
 		}
 
+		/* The countdown is what goes first when the bar runs short. It is the
+		 * one item in the bar that is a convenience rather than navigation, the
+		 * name or the disclosure, and the chip's title still says the quotes
+		 * refresh every 20s. Below 1024 since the fifth view (Politicians,
+		 * November 2026): at 768 the bar was 51px over with it. */
+		.countdown {
+			display: none;
+		}
+
 		.simulated {
 			position: relative;
 			padding: 1px 5px;
@@ -280,14 +289,6 @@
 	}
 
 	@media (max-width: 767px) {
-		/* The countdown is what goes on a phone so the wordmark can stay. It is
-		 * the one item in the bar that is a convenience rather than navigation,
-		 * the name or the disclosure, and the chip's title still says the
-		 * quotes refresh every 20s. */
-		.countdown {
-			display: none;
-		}
-
 		.simulated {
 			font-size: var(--text-micro);
 			white-space: nowrap;

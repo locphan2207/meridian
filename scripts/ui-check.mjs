@@ -373,6 +373,7 @@ const VIEWS = [
 	['map', '/map'],
 	['screener', '/screener'],
 	['macro', '/macro'],
+	['politicians', '/politicians'],
 	['signin', '/signin']
 ];
 
@@ -1079,7 +1080,7 @@ async function suitePhone(browser) {
 	}
 
 	/*
-	 * The other three views, and the two overlays that only exist on a phone.
+	 * The other four views, and the two overlays that only exist on a phone.
 	 *
 	 * Macro is the one that had never been drawn narrow at all — it stacks its
 	 * two-column rows at 1180 and stopped there, so its release names were down
@@ -1089,6 +1090,7 @@ async function suitePhone(browser) {
 		['map', '/map'],
 		['screener', '/screener'],
 		['macro', '/macro'],
+		['politicians', '/politicians'],
 		['signin', '/signin'],
 		['signup', '/signup']
 	]) {
@@ -1191,6 +1193,7 @@ async function suiteTablet(browser) {
 		['map', '/map'],
 		['screener', '/screener'],
 		['macro', '/macro'],
+		['politicians', '/politicians'],
 		['signin', '/signin'],
 		['signup', '/signup']
 	]) {

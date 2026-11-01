@@ -19,6 +19,7 @@ import {
 	initials,
 	isFeedWindow,
 	kindLabel,
+	matchesMember,
 	monthsOf,
 	mostActive,
 	seatLabel,
@@ -328,5 +329,20 @@ describe('cells', () => {
 		expect(initials('Pete Sessions')).toBe('PS');
 		expect(initials('Nicholas J. Begich III')).toBe('NB');
 		expect(initials('Cher')).toBe('C');
+	});
+});
+
+describe('the member search', () => {
+	const t = { filer: 'Pete Sessions', seat: 'TX17' };
+	const m = MEMBERS.S000250;
+
+	it('finds a member by name, state or seat, every word, accents ignored', () => {
+		for (const q of ['', 'sessions', 'Pete Sess', 'tx', 'TX-17', 'tx17', 'tx 17']) expect(matchesMember(t, m, q)).toBe(true);
+		for (const q of ['hern', 'ok', 'TX-1', 'sessions ca']) expect(matchesMember(t, m, q)).toBe(false);
+		expect(matchesMember({ filer: 'Linda Sánchez', seat: 'CA38' }, undefined, 'sanchez')).toBe(true);
+	});
+
+	it('searches an unmatched filer as filed', () => {
+		expect(matchesMember({ filer: 'Kathy Manning', seat: 'NC06' }, undefined, 'manning nc-6')).toBe(true);
 	});
 });

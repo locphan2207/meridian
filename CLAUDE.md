@@ -57,7 +57,7 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              thirty-seven endpoints — validate, call one function, respond
+routes/api/              thirty-eight endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,wikipedia,commons}.ts
       lib/server/{http,cache,respond}.ts
@@ -148,6 +148,14 @@ routes/api/ingest/politicians/  the fourth: the House's periodic transaction rep
       lib/domain/{congressArchive,houseReport,congress,congressMembers}.ts
                                                the documents, amendments, the cursor;
                                                items → rows; the form's tables; who filed
+
+routes/api/politicians/  the feed: one window (14D·30D·90D) of stored trades, by filing date
+  lib/server/congress.ts                       the month packs a window needs, the roster,
+                                               each chamber settled apart; ten minutes
+    lib/server/history/ports.ts                the same store, read only
+    lib/server/sources/{congressMembers,houseClerk}.ts   who a member is; the PDF's link
+      lib/domain/congressFeed.ts               the rows, each chamber's standing, the
+                                               sentence, most active, the filing delay
 ```
 
 `$lib/server/` is server-only and SvelteKit enforces it — importing it into
@@ -594,7 +602,9 @@ reads the filings its **ledger** does not hold: a set of `DocID`s, never a
 time, because the index is not ordered by arrival. At most forty a run, oldest
 filing date first, which is also the whole of the six-month backfill. A run
 that finds nothing new is one conditional request — `If-Modified-Since`, since
-the Clerk ignores `If-None-Match` — and writes nothing. The design is
+the Clerk ignores `If-None-Match` — and one write, `checkedAt` on the ledger: the
+heartbeat every run leaves, so the feed can tell a quiet index from a stopped
+scheduler (more than three days without one and the House reads `failed`). The design is
 `design/politicians.md`, section 8; the documents and the measurements are the
 docblock of `domain/congressArchive.ts`.
 
@@ -624,6 +634,16 @@ as `missing` — listed with its link, never dropped.
 on every document but the ledger, deleted by Firestore's TTL and filtered on
 every read. Same store, same driver choice and same token as the other three;
 memory allowed in production.
+
+**The feed reads month packs, never filings.** `GET /api/politicians?window=`
+takes `14D`, `30D` or `90D` by filing date — anything else is a 404 — and reads
+the two to four month packs the window spans, each held ten minutes. Paper
+filings are left out of the table, its counts and its sentence (owner's
+decision). The Senate is `absent` until its site can be read; the House is
+`absent` before any run, and `failed` when the store read fails or the heartbeat
+is stale, the other chamber unaffected either way. `/politicians` is the fifth
+destination ("Congress" in the phone's bar); chamber, party, trade and the member
+search are derived on the client from the window's rows.
 
 ## Recurring UI patterns
 
