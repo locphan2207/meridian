@@ -1,6 +1,7 @@
 # Politicians tab: feasibility and implementation
 
-Status: **proposal for issue #126, not built.** Every number below was measured
+Status: **issue #126; the owner decided section 11 on 1 November 2026, and phase 1
+(the House PTR reader and parser) is built.** Every number below was measured
 against the live upstreams on **1 November 2026** from a cloud container, unless
 the line says it is an estimate. The House figures are not a sample: all 962
 Periodic Transaction Reports (PTRs) the Clerk lists for 2025 and 2026 were
@@ -753,19 +754,29 @@ not itemised"), and "most active" ranks by filings, with trades beside it.
   roughly half of House trades is still the product**, given that the other
   half is two members' paper and is shown as filings with links.
 
-## 11. Decisions for the owner
+## 11. Decisions (owner, 1 November 2026)
 
-1. **The Senate agreement.** Will Meridian's server agree to the § 13107(c)
-   prohibitions on each session, as the eFD site requires? Phase 6 waits on it.
-2. **Paper.** Accept a feed that lists paper filings (≈ half of House trades,
-   nearly all Ro Khanna's and Michael McCaul's) as links, ranks "most active"
-   by filings, and says so in the sentence?
-3. **Owner label.** "Not stated" for a blank owner column (section 5), in
-   place of the design's "Self".
-4. **Backfill and retention.** From 1 January 2025, kept indefinitely at ~3 MB
-   a year?
-5. **Never gated.** `politicians` stays out of `PRO_FEATURES` permanently, for
-   § 13107(c)'s commercial-use clause.
-6. **The fifth Cloud Scheduler job**, $0.10 a month, twice a day.
-7. **Former members' data** from the community dataset, used only for people
-   neither chamber's list carries.
+The seven questions this section asked, as the owner answered them. The
+`domain/congress.ts` docblock carries the same list next to the code.
+
+1. **Senate: yes.** Meridian's server may agree to the eFD site's § 13107(c)
+   terms on each session. Phase 6 goes ahead once section 3 is measured.
+2. **Paper filings are not itemised.** They are left out of the feed's table,
+   its counts and its header sentence. The member page carries one line, "N
+   reports filed on paper, not itemised — view PDFs".
+3. **A blank owner column is "Not stated"**, not "Self" (section 5).
+4. **Retention is six months**, and the feed's windows are 14D, 30D and 90D,
+   with no 1Y. Holdings come from the member's latest annual report whatever
+   its age.
+5. **Never gated.** The tab stays out of `PRO_FEATURES`.
+6. **A fifth Cloud Scheduler job**, twice a day.
+7. **No `congress-legislators` dataset.** A former member who is not on the
+   chambers' current lists is shown as filed, without a member page.
+
+**Phase 1 is built** (`sources/houseClerk.ts`, `domain/houseReport.ts`,
+`domain/congress.ts`, `npm run check:house`). Over all 840 electronic PTRs of
+2025–26 it reads **11,313 of 11,313** rows, every filing passing its
+self-check. The one row the probe missed was a type the text layer joins to
+the asset name ("NiSource Inc Common Stock (NI) [ST] S (partial)"), now split
+off where it follows the asset-type code. 11,297 amounts (99.86%) are one of
+the eleven bands; the other 16 are exact figures, kept as filed.

@@ -1,6 +1,6 @@
 # `scripts/`
 
-Three drivers that run the real thing. None is part of `npm run build`, and that
+Four drivers that run the real thing. None is part of `npm run build`, and that
 is the point — each catches something the build cannot see, or produces something
 the build does not.
 
@@ -9,6 +9,7 @@ the build does not.
 | Script | Command | Proves / produces |
 | --- | --- | --- |
 | `api-check.mjs` | `npm run check:api` | The routes and the upstreams still answer the way the adapters believe they do — including that five of the map's tiles agree with Nasdaq's own quote page for the session they are coloured by, and that the one-session chart read the `5D` collection stores states its close and downsamples to a whole session. |
+| `house-check.mjs` | `npm run check:house` | The House Clerk's index still parses and its newest electronic PTRs still read: rows equal to each filing's `Filing Status` lines, and a readable filer block. `--count=N` reads N (default 20). |
 | `ui-check.mjs` | `npm run check:ui` | The app actually renders, in a real engine, in the states a user hits. |
 | `design-snapshot.mjs` | `npm run design:snapshot` | Captures of every view plus a resolved token dump — what the product currently looks like. |
 
@@ -131,6 +132,10 @@ does publish its limits (five concurrent queries, a minute of query time a
 minute, an address) and the run stays far inside them. That is why it is deliberately **absent from `cloudbuild.yaml`** and runs
 nightly instead: per-build, in parallel, it would be a rate limit you inflict on
 yourself.
+
+`check:house` is ~22 requests to the Clerk, at its gate of two a second. The
+parser depends on one generator's template, and a change to it shows up here
+as filings that fail their self-check — not as wrong rows.
 
 Run them before a release, and after any change under `$lib/server/sources/`.
 
