@@ -58,24 +58,28 @@
  *
  * ## The sizes, against Firestore's 1 MiB ceiling
  *
- * Measured on the six-month backfill of 1 November 2026 (the House's 2026
- * index, every PTR filed since 1 May 2026), in the JSON bytes the drivers
- * count, and against the design's measurement of all 840 electronic PTRs of
- * 2025–26 for the heaviest documents a whole year produces:
+ * Measured on the six-month backfill of 1 November 2026 — every PTR in the
+ * House's 2026 index filed since 1 May, 274 filings (230 electronic, 44
+ * paper) and 1,941 rows, in seven runs — as the JSON bytes the drivers count
+ * (a tab is two bytes there and one in Firestore, so this overstates). Beside
+ * it, the design's measurement of all 840 electronic PTRs of 2025–26, which
+ * bounds what a whole year can put in one document:
  *
- * | document              | backfill, largest                | 2025–26, largest       | ceiling |
- * | --------------------- | -------------------------------- | ---------------------- | ------: |
- * | `congressFilings`     | see `MEASURED` below             | 178 KB (722 rows)      | 17%     |
- * | `congressMonths`      | see `MEASURED` below             | 143 KB (1,196 rows)    | 14%     |
- * | `congressMemberYears` | see `MEASURED` below             | 158 KB (McClain 2025)  | 15%     |
- * | `congressMembers`     | a few hundred bytes              |                        | <1%     |
- * | `congressLedger`      | ~23 bytes an id, ~300 ids        | ~20 KB a year of ids   | 2%      |
+ * | document              | backfill, largest                     | 2025–26, largest      | ceiling |
+ * | --------------------- | ------------------------------------- | --------------------- | ------: |
+ * | `congressFilings`     | 31.6 KB (103 rows)                    | 178 KB (722 rows)     | 17%     |
+ * | `congressMonths`      | 67.7 KB (September, 439 rows)         | 143 KB (1,196 rows)   | 14%     |
+ * | `congressMemberYears` | 65.4 KB (444 rows), ~147 bytes a row  | 158 KB (McClain 2025) | 15%     |
+ * | `congressMembers`     | 1.5 KB                                |                       | <1%     |
+ * | `congressLedger`      | 6.2 KB (274 ids)                      | ~20 KB a year of ids  | 2%      |
  *
- * Six months' retention halves the year figures again for the ledger and
- * leaves the per-document ceilings unchanged: a month pack and a member-year
- * are bounded by one month's and one year's filings, whatever the retention.
- * `fits` refuses to write a document over the ceiling rather than letting
- * Firestore refuse it halfway through a run.
+ * Six months' retention halves the ledger's year and leaves the other
+ * ceilings where they are: a month pack is bounded by one month's filings
+ * and a member-year by one year's, whatever the retention. `fits` refuses to
+ * write a document over the ceiling rather than letting Firestore refuse it
+ * halfway through a run. Writes: a full run of forty filings wrote about
+ * forty filings, thirty member-years, two months, thirty-five members and
+ * the ledger; a normal day is one or two filings and a handful of packs.
  *
  * ## Amendments (section 2)
  *

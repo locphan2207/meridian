@@ -12,6 +12,7 @@ current the prices are, and what to check when something looks wrong.
 | **Stocktwits** — retail positioning | no | no | free | no setup |
 | **SEC EDGAR** — filed income statements, behind `SEC_USER_AGENT` | no | no | free | **recommended** in production |
 | **GDELT** — more news coverage, collected on a schedule | no | no | free, cite and link | **optional**: production collects it with `deploy/collect-news.sh` |
+| **House Clerk** — members' periodic transaction reports, collected on a schedule | no | no | free, public filings | **optional**: production collects them with `deploy/collect-politicians.sh` |
 | **TradingView** — the old chart widget, behind `PUBLIC_TRADINGVIEW_CHART` | no | no | free embed | **optional** |
 | **Cloudflare Web Analytics** — page views, behind `CF_BEACON_TOKEN` | yes | site token | free | **optional**, production only |
 | **Stripe** — dormant paid-tier machinery; unused, there is one free tier | yes | yes | per charge | **leave unset** |
@@ -102,6 +103,25 @@ That reads the last two hours of files (~4 MB each) into the in-memory store,
 which empties when the dev server stops. GDELT's terms are free use with a
 citation and a link to gdeltproject.org; the News tab carries both.
 
+### Congressional trades are collected, not called
+
+The House's periodic transaction reports are one PDF per filing on the
+Clerk's site, with nothing that answers per member or per ticker, so they are
+read by `POST /api/ingest/politicians` — never per request. In production Cloud
+Scheduler calls it at 08:20 and 20:20 New York time
+(`./deploy/collect-politicians.sh`, after `./deploy/collect.sh` has set the
+`INGEST_TOKEN`); that script also enables the Firestore TTL policies on
+`expireAt` for `congressFilings`, `congressMonths`, `congressMemberYears` and
+`congressMembers`, which keep six months. On a laptop, with no token set:
+
+```bash
+curl -X POST http://localhost:5173/api/ingest/politicians   # repeat until "backlog":0
+```
+
+Each run reads at most forty PDFs; the six months take about seven runs of
+fifteen to twenty seconds, into the in-memory store, which empties when the
+dev server stops. Paper filings are listed, never transcribed.
+
 ### Costs worth knowing
 
 | What | Cost |
@@ -113,6 +133,7 @@ citation and a link to gdeltproject.org; the News tab carries both.
 | Screener columns | 5 reads per symbol, for the ~40 rows on screen, cached an hour |
 | The crowd | 3 pages of 30 messages, cached 5 minutes |
 | GDELT news | Nothing per visitor: one stored document per company, cached 2 minutes. The collection reads one 3–5 MB file every 15 minutes, and writes ~1,700 Firestore documents a day |
+| Congressional trades | Nothing per visitor yet. The collection is one conditional request to the House Clerk twice a day when nothing is new, at most forty PDFs (~95 KB each) a run when something is, and under thirty Firestore writes a day |
 | The Earnings tab's Flow view | 1 SEC read per name (70–550 KB gzipped), plus the ticker map once a day; cached 6 hours, read only while the Earnings tab is open. Its segments are 3 more per new filing — the folder's index (1 KB), the XBRL instance (40–340 KB gzipped) and the labels (60–140 KB) — or 5 for a fiscal Q4, which needs the third quarter's 10-Q too; each is reduced and held for a month, since a filing never changes. Banks are not read for segments |
 
 If you widen the screener's hydration window, `HYDRATE` in

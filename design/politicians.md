@@ -87,7 +87,9 @@ too. So the ingest reads the current and the previous year's index.
 
 The index file is regenerated about daily (`Last-Modified: Fri, 30 Oct 2026
 13:00:29 GMT`, `max-age=31674`) and answers an `ETag`, so a run that finds
-nothing new costs one conditional GET. The newest PTR on 1 November was filed
+nothing new costs one conditional GET. (Phase 2 found the server answers `304`
+to `If-Modified-Since` and a full body to `If-None-Match`, so the ingest sends
+both.) The newest PTR on 1 November was filed
 29 October and was in the 30 October file: about a day from filing to index.
 
 **Volume.** 962 PTRs in 22 months, **1.4 a calendar day**, at most 7 on one
@@ -761,6 +763,11 @@ The seven questions this section asked, as the owner answered them. The
 
 1. **Senate: yes.** Meridian's server may agree to the eFD site's § 13107(c)
    terms on each session. Phase 6 goes ahead once section 3 is measured.
+   *2026-11-01: the eFD site's Akamai front refused the agreement POST from a
+   cloud address with a truthful User-Agent (403 Access Denied); getting past
+   it would mean posing as a browser, which this project declines (as with
+   `charting.nasdaq.com`). The Senate waits on a test from the production VM or
+   stays out.*
 2. **Paper filings are not itemised.** They are left out of the feed's table,
    its counts and its header sentence. The member page carries one line, "N
    reports filed on paper, not itemised — view PDFs".
