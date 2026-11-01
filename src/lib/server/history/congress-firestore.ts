@@ -4,7 +4,7 @@
  * ```
  * congressFilings/{H-20030891}            one filing, every row as read
  * congressMonths/{YYYY-MM}                the feed's pack for one filing month
- * congressMembers/{bioguide}              identity and the member's filings
+ * congressMembers/{bioguide}              identity, the member's filings, the latest annual's holdings
  * congressMemberYears/{bioguide}-{YYYY}   one member's rows for one trade year
  * congressLedger/house                    the cursor
  * ```

@@ -16,6 +16,14 @@
  *   `domain/houseReport.ts`, which reads them into rows. A paper filing (a
  *   scan with no text layer, `isElectronicPtr` false) is refused here rather
  *   than fetched for nothing: it is never transcribed.
+ * - **`public_disc/financial-pdfs/{YEAR}/{DocID}.pdf`**: one annual Financial
+ *   Disclosure Report or an amendment to one (index types `O` and `A`), the
+ *   same generator. `annualItems` turns it into items for
+ *   `domain/houseAnnual.ts`, which reads its Schedule A; a paper report
+ *   (`isElectronicAnnual` false) is refused in the same way. Measured 1
+ *   November 2026: all 560 annuals and amendments of the 2025 index answered
+ *   200 from this path (the PTR path answers 404 for them), median 114 KB,
+ *   the largest 1.0 MB and 125 pages.
  *
  * ## Why pdfjs, and only here
  *
@@ -36,6 +44,7 @@
  */
 
 import { isElectronicPtr } from '$lib/domain/congress';
+import { isElectronicAnnual } from '$lib/domain/houseAnnual';
 import type { TextItem } from '$lib/domain/houseReport';
 import { isoDate, upstream, upstreamTagged, UpstreamError } from '../http';
 import { unzipEntry } from '../zip';
@@ -91,6 +100,7 @@ function checkYear(year: number): void {
 
 export const indexUrl = (year: number) => `${BASE}/financial-pdfs/${year}FD.zip`;
 export const ptrUrl = (year: number, docId: string) => `${BASE}/ptr-pdfs/${year}/${docId}.pdf`;
+export const annualUrl = (year: number, docId: string) => `${BASE}/financial-pdfs/${year}/${docId}.pdf`;
 
 /** What an earlier read of an index answered, to make the next one conditional. */
 export interface IndexValidators {
@@ -187,7 +197,23 @@ export async function ptrItems(year: number, docId: string): Promise<TextItem[]>
 	if (!isElectronicPtr(docId)) {
 		throw new UpstreamError(SOURCE, 404, `${SOURCE}: ${docId} is not an electronic PTR`);
 	}
-	const pdf = await upstream<Buffer>(ptrUrl(year, docId), {
+	return readPdf(ptrUrl(year, docId), docId);
+}
+
+/* ---- One annual report ---------------------------------------------------- */
+
+/** An electronic annual report's (or amendment's) text items. A paper report's `DocID` is refused with a 404. */
+export async function annualItems(year: number, docId: string): Promise<TextItem[]> {
+	checkYear(year);
+	if (!isElectronicAnnual(docId)) {
+		throw new UpstreamError(SOURCE, 404, `${SOURCE}: ${docId} is not an electronic annual report`);
+	}
+	return readPdf(annualUrl(year, docId), docId);
+}
+
+/** One filing's PDF through the Clerk's gate, as text items; a body pdfjs cannot open is a 502. */
+async function readPdf(url: string, docId: string): Promise<TextItem[]> {
+	const pdf = await upstream<Buffer>(url, {
 		source: SOURCE,
 		accept: 'binary',
 		maxBytes: PDF_LIMIT,
