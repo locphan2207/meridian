@@ -1,0 +1,226 @@
+{
+ "head": {
+  "vars": [
+   "bio",
+   "c",
+   "st",
+   "prop",
+   "v",
+   "rank",
+   "start",
+   "end"
+  ]
+ },
+ "results": {
+  "bindings": [
+   {
+    "bio": {
+     "type": "literal",
+     "value": "W000832"
+    },
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P18"
+    },
+    "c": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q115794283"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q115794283-c9f144ba-4b2b-c101-8f2b-da64ca200218"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Aisha%20Wahab%2C%202024.jpg"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    }
+   },
+   {
+    "bio": {
+     "type": "literal",
+     "value": "W000832"
+    },
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P18"
+    },
+    "c": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q115794283"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q115794283-81ca56de-499e-8c6d-164c-f8624427f0a2"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Aisha%20Wahab%2C%20official%20portrait%20-%202026.jpg"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#PreferredRank"
+    }
+   },
+   {
+    "bio": {
+     "type": "literal",
+     "value": "B001323"
+    },
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P18"
+    },
+    "c": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q113676482"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q113676482-a1e8249c-48d5-5a16-bae5-395d61eac25f"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Nick%20Begich%20III.jpg"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    }
+   },
+   {
+    "bio": {
+     "type": "literal",
+     "value": "L000597"
+    },
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P18"
+    },
+    "c": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q61483038"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q61483038-C26101B7-9259-4DD1-891B-4F8679424142"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Laurel%20M.%20Lee.jpg"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    }
+   },
+   {
+    "bio": {
+     "type": "literal",
+     "value": "L000597"
+    },
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P18"
+    },
+    "c": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q61483038"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q61483038-fa6f60df-4fd8-562e-113e-0b2dc2960685"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Laurel%20M.%20Lee%2C%20Secretary.jpg"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    }
+   },
+   {
+    "bio": {
+     "type": "literal",
+     "value": "P000197"
+    },
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P18"
+    },
+    "c": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q170581"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q170581-19fad521-4502-7416-5f96-76d16159f917"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Official%20photo%20of%20Speaker%20Nancy%20Pelosi%20in%202019.jpg"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    }
+   },
+   {
+    "bio": {
+     "type": "literal",
+     "value": "J000305"
+    },
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P18"
+    },
+    "c": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q50825637"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q50825637-396232A0-2231-4A2A-85DB-8B0FAA5A2A66"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Representative%20Sara%20Jacobs%20full%20portrait.jpg"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    }
+   },
+   {
+    "bio": {
+     "type": "literal",
+     "value": "J000305"
+    },
+    "prop": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/P18"
+    },
+    "c": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q50825637"
+    },
+    "st": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/statement/Q50825637-feac18ff-4d2c-bf85-9ffd-e30073089ae3"
+    },
+    "v": {
+     "type": "uri",
+     "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Sara%20Jacobs%20at%20Kastellet%20by%20Christian%20Ursilva.jpg"
+    },
+    "rank": {
+     "type": "uri",
+     "value": "http://wikiba.se/ontology#NormalRank"
+    }
+   }
+  ]
+ }
+}
