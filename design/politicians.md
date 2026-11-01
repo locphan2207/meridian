@@ -235,6 +235,40 @@ PTR's (they start at "None (or less than $1,001)") and get their own table in
 Schedule B of the annual repeats the year's transactions; it is not read,
 because the PTRs are the authoritative and earlier record of each trade.
 
+*2026-11-01, phase 5a, measured on every annual in the 2025 index:* 560
+filings typed `O` or `A` — 526 electronic (`100xxxxx`, all with a text
+layer) and 34 paper (`911xxxx`), the DocID rule holding 560 of 560. The PDF
+is `public_disc/financial-pdfs/{YEAR}/{DocID}.pdf` (the PTR path answers
+404 for them); median 114 KB and 5 pages, largest 1.0 MB and 125 pages. **100
+of the 124 electronic `A`s are not annual amendments** but candidates'
+amended reports (`Period Covered:` in the header, status "Congressional
+Candidate"); the other 24 are complete reports filed again, each listing the
+whole Schedule A, so an amendment replaces the original and the last one
+filed wins. Over the 425 electronic annuals and annual amendments
+(`domain/houseAnnual.ts`): **19,811 assets**, 417 reports with a table and 8
+"None disclosed."; median 25 assets, the largest 643 (Gilbert Cisneros); 439
+page breaks cut a row, all stitched. Value: 19,566 (98.8%) one of Schedule A's
+steps — which are **thirteen**: where the paragraph above has one "None (or
+less than $1,001)", the report prints `None` (1,869) and `$1 - $1,000` (472)
+as two; the rest are
+`Undetermined` (229) or an exact figure (16), kept as filed. Owner: blank
+11,100, `SP` 4,888, `JT` 2,823, `DC` 1,002. Asset type: every row (`ST`
+6,269, `MF` 4,338, `EF` 3,518, `BA` 1,668, …, with `5F`/`5P` among 46
+codes); ticker in parentheses on 12,906 rows and 6,264 of 6,269 `[ST]`.
+15,918 rows sit in an account (`Account ⇒ Asset`); 3,729 carry
+`Description:`, 1,461 `Location:`, 199 `Comments:`. **The report prints no
+row count**, so the check is a second reading: every asset has one value
+cell, counted from the Value column alone, against rows anchored on the
+Asset column — they agree on all 417 tables, and no row was flagged unread.
+A drain of the memory driver on 1 November (18 runs: 7 of PTR backfill, then
+annuals) stored the latest report of 427 of the 429 current members with
+one in the index — 396 electronic (373 originals, 23 amendments) and 31 on
+paper as links — with 18,311 assets, none partial or unread; Nancy Pelosi's
+2025 report holds 68. The largest member document, Cisneros's, is 94 KB
+packed (9% of the ceiling), so holdings live on `congressMembers/{bioguide}`.
+They are kept two years after the report's filing date, not six months: the
+latest annual is up to fifteen months old when the next arrives.
+
 ### Access
 
 No key, no cookie, no agreement page. Plain GETs; the server sends
