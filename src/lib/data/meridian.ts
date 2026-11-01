@@ -44,6 +44,8 @@ import {
 	type ApiNews,
 	type ApiOverview,
 	type ApiOwnership,
+	type ApiPoliticians,
+	type ApiPoliticiansWindow,
 	type ApiProfile,
 	type ApiRow,
 	type ApiSignalRead,
@@ -209,6 +211,11 @@ export const meridian: MarketDataProvider = {
 	/** The policy view. No symbol — it is a fact about rates, not about a listing. */
 	async macro(signal?: AbortSignal): Promise<ApiMacro | null> {
 		return orNull(get<ApiMacro>(API.macro(), signal));
+	},
+
+	/** The Politicians feed for one window. Any failure throws, with its words. */
+	async politicians(window: ApiPoliticiansWindow, signal?: AbortSignal): Promise<ApiPoliticians | null> {
+		return await get<ApiPoliticians>(API.politicians(window), signal);
 	},
 
 	/* ---- The market ----------------------------------------------------- */

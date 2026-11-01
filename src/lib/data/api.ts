@@ -1547,6 +1547,121 @@ export interface ApiMacro {
 	at: number;
 }
 
+/* ---- Congressional trades --------------------------------------------------
+ *
+ * The Politicians view: the periodic transaction reports members of Congress
+ * file within 45 days of a trade, read once at ingest and stored
+ * (`domain/congressArchive.ts`), answered here a window at a time. Section 9
+ * of `design/politicians.md` sketched these shapes; they follow what the
+ * store actually keeps.
+ *
+ * Paper filings are not here at all (owner, 1 November 2026): a scan is
+ * never transcribed, so it has no rows, and the feed's table, counts and
+ * sentence leave it out rather than counting what nobody read.
+ * ------------------------------------------------------------------------ */
+
+export type ApiChamber = 'house' | 'senate';
+export type ApiParty = 'D' | 'R' | 'I';
+
+/**
+ * The feed's windows, by filing date. Six months are kept, so there is no 1Y.
+ * The list is `WINDOWS` in `domain/congress.ts`, which is checked against this.
+ */
+export type ApiPoliticiansWindow = '14D' | '30D' | '90D';
+
+/** A sitting member, as their chamber's own list has them. */
+export interface ApiCongressMember {
+	/** The bioguide ID, `S000250` — the key everywhere, and the member page's path. */
+	id: string;
+	/** As the chamber writes it: `Pete Sessions`. */
+	name: string;
+	party: ApiParty;
+	chamber: ApiChamber;
+	/** Postal code. */
+	state: string;
+	/** Absent for senators, at-large seats and delegates. */
+	district?: number;
+}
+
+export type ApiTradeKind = 'purchase' | 'sale' | 'partial-sale' | 'exchange';
+
+/** One row of a periodic transaction report, as filed. */
+export interface ApiCongressTrade {
+	/** `H-20030891#3`: the filing and the row's place in it. Stable across runs. */
+	id: string;
+	chamber: ApiChamber;
+	/** `H-20030891`. */
+	filing: string;
+	/** The filing's PDF — the record every cell below was read from. */
+	url: string;
+	/** The bioguide ID. Absent when the filer is on neither chamber's current list. */
+	member?: string;
+	/** The filer as the index names them, `Kathy Manning`: what an unmatched row shows. */
+	filer: string;
+	/** The seat it was filed from, `TX17`, as the index gives it. */
+	seat?: string;
+	/** `YYYY-MM-DD`. Absent when the date cell could not be read (`unread`). */
+	traded?: string;
+	/** The Clerk's filing date. */
+	filed: string;
+	notified?: string;
+	/** Absent when the type cell could not be read. */
+	kind?: ApiTradeKind;
+	/** Absent: not stated. The form makes the label optional, so a blank is never "Self". */
+	owner?: 'spouse' | 'joint' | 'child';
+	/** 0–10, the form's eleven ranges in its order. Absent for an exact figure or an unread cell. */
+	band?: number;
+	/** As filed, always. */
+	amount: string;
+	/** As filed, with the filer's ticker and type code: `Walt Disney Company (DIS) [ST]`. */
+	asset: string;
+	/** `ST`, `OP`, `GS`… as filed. */
+	assetType?: string;
+	/** The terminal symbol, only when the filer's ticker resolved to a listed company. */
+	symbol?: string;
+	/** Options only: the filer's own description of the contract. */
+	description?: string;
+	/**
+	 * From an amending filing: `matched` replaced exactly one earlier row
+	 * (now hidden); `unmatched` matched none, or several, and stands alone.
+	 */
+	amendment?: 'matched' | 'unmatched';
+	/** Cells the reader could not fill; each is drawn as a dash with the filing a click away. */
+	unread?: ('asset' | 'type' | 'date' | 'notified' | 'amount' | 'owner' | 'status')[];
+}
+
+/**
+ * One chamber's standing, design rule 1's three states: `ok` read; `absent`
+ * not collected (the Senate, for now, and a store nothing has run against);
+ * `failed` the store read failed, or the collection has stopped — its last
+ * run is more than three days old — and `message` says which in its own words.
+ */
+export interface ApiChamberState {
+	state: 'ok' | 'failed' | 'absent';
+	/** The newest filing date stored. */
+	through?: string;
+	/** When the collection last read the Clerk's index, epoch ms. */
+	checkedAt?: number;
+	message?: string;
+	/** A failed read's status. */
+	status?: number;
+}
+
+export interface ApiPoliticians {
+	window: ApiPoliticiansWindow;
+	/** The server's day, and the window's first: filings dated `since` to `today`, both included. */
+	today: string;
+	since: string;
+	/** Newest filing first, then the order the filing lists them. Electronic filings only. */
+	trades: ApiCongressTrade[];
+	/** Every member a trade names, by bioguide ID. */
+	members: Record<string, ApiCongressMember>;
+	chambers: Record<ApiChamber, ApiChamberState>;
+	/** As `ApiSymbolSocial.durable`: whether an empty feed means "none yet" or "this build keeps nothing". */
+	durable: boolean;
+	at: number;
+}
+
 /* ---- The account ---------------------------------------------------------
  *
  * Everything below is about *you* rather than about the market, and it is the
@@ -1830,6 +1945,7 @@ export const API = {
 	ownership: (symbol: string) => `/api/ownership/${encodeURIComponent(symbol.toUpperCase())}`,
 	signalRead: (symbol: string) => `/api/read/${encodeURIComponent(symbol.toUpperCase())}`,
 	macro: () => '/api/macro',
+	politicians: (window: ApiPoliticiansWindow) => `/api/politicians?window=${window}`,
 	socialMarket: (limit?: number) => `/api/social${limit ? `?limit=${limit}` : ''}`,
 	social: (symbol: string) => `/api/social/${encodeURIComponent(symbol.toUpperCase())}`,
 

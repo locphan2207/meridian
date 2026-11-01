@@ -14,6 +14,7 @@ import {
 	linkSymbol,
 	namesAgree,
 	nextLedger,
+	lastChecked,
 	packLedger,
 	packMemberYear,
 	packMonth,
@@ -407,6 +408,17 @@ describe('the run plan and the ledger', () => {
 			NOW
 		);
 		expect(unpackLedger(packLedger(l) as unknown as Record<string, unknown>)).toEqual(l);
+	});
+
+	it('carries the heartbeat, and falls back to the last change for a ledger written before it', () => {
+		const l = { ...emptyLedger(), updatedAt: NOW - 86_400_000, checkedAt: NOW };
+		const back = unpackLedger(packLedger(l) as unknown as Record<string, unknown>)!;
+		expect(back.checkedAt).toBe(NOW);
+		expect(lastChecked(back)).toBe(NOW);
+
+		const old = unpackLedger({ ...packLedger(emptyLedger()), updatedAt: NOW - 5 } as unknown as Record<string, unknown>)!;
+		expect(old.checkedAt).toBeUndefined();
+		expect(lastChecked(old)).toBe(NOW - 5);
 	});
 });
 

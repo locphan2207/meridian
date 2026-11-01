@@ -14,7 +14,9 @@
  *    annual reports filed this year and December's late PTRs — and, from
  *    January to June, the year before that, which holds every member's latest
  *    annual until May's arrive. A `304` on
- *    every index ends the run there: one request a year, nothing written. The ledger
+ *    every index ends the run there: one request a year, and one write — the
+ *    ledger's heartbeat (`checkedAt`), which every run that reads the index
+ *    leaves, so the feed can tell a quiet week from a stopped scheduler. The ledger
  *    keeps an index's validators (`ETag`, `Last-Modified`) only once nothing
  *    in it is left to read, so a run with a backlog is followed by one that
  *    reads the index again.
@@ -193,6 +195,10 @@ function memberOf(roster: HouseRoster, e: HouseIndexEntry): string | undefined {
 	return matchHouseFiler(roster, { last: e.last, first: e.first, seat: e.stateDst });
 }
 
+/** Whether a run changed the ledger's contents — what `updatedAt` records, apart from the heartbeat. */
+const changedFrom = (a: CongressLedger, b: CongressLedger) =>
+	JSON.stringify({ ...a, updatedAt: 0, checkedAt: 0 }) !== JSON.stringify({ ...b, updatedAt: 0, checkedAt: 0 });
+
 let running: Promise<CongressIngestReport> | undefined;
 
 /** One run. See the module docblock. `limit` caps the PDFs read, at most forty. */
@@ -283,7 +289,12 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 		}
 	}
 	if (report.indexes.every((i) => i.status === 'failed')) throw firstFailure;
-	if (report.indexes.every((i) => i.status === 'not-modified')) return { ...done(), status: 'not-modified' };
+	if (report.indexes.every((i) => i.status === 'not-modified')) {
+		// Nothing to read, but the run happened: the heartbeat is the one write.
+		await store.putLedger({ ...ledger, checkedAt: now });
+		report.writes.ledger = 1;
+		return { ...done(), status: 'not-modified' };
+	}
 
 	/* 2. The plan: PTRs first, then annuals with what is left of the forty. */
 	const budget = Math.min(limit, READS_PER_RUN);
@@ -309,7 +320,7 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 		titleOf = (t) => titles.get(t);
 	}
 
-	/** Writes the ledger — only if it changed — and counts what is left to read. */
+	/** Writes the ledger, with the heartbeat, and counts what is left to read. */
 	const finishLedger = async (
 		stored: { docId: string; filed: string }[],
 		pending: { docId: string; filed: string; since: string }[],
@@ -341,11 +352,10 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 		);
 		report.backlog = open.size - openAnnuals.length;
 		report.annuals.backlog = openAnnuals.length;
-		const changed = JSON.stringify({ ...next, updatedAt: 0 }) !== JSON.stringify({ ...ledger, updatedAt: 0 });
-		if (changed) {
-			await store.putLedger(next);
-			report.writes.ledger = 1;
-		}
+		// Every run writes it, changed or not: `checkedAt` is how the feed tells a
+		// quiet index from a scheduler that stopped (`lastChecked`).
+		await store.putLedger({ ...next, updatedAt: changedFrom(ledger, next) ? now : ledger.updatedAt, checkedAt: now });
+		report.writes.ledger = 1;
 	};
 
 	if (!plan.todo.length && !annualPlan.todo.length) {
