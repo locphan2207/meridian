@@ -241,8 +241,10 @@
 </div>
 
 <style>
+	/* Never narrower than its placeholder: at 820 the sentence took all but
+	 * a hundred pixels of the row. */
 	.search {
-		flex: 0 1 280px;
+		flex: 0 0 280px;
 		display: flex;
 		flex-direction: column;
 		gap: 4px;

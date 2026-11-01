@@ -329,7 +329,14 @@
 
 	/* ---- Trade ---- */
 
-	.trade {
+	/* The trade, its owner and an amendment mark each hold together, and the
+	 * cell breaks between them when the column is tight — from 768 to 1279,
+	 * with a long asset beside it, it is. */
+	.side,
+	.owner,
+	.amended,
+	.figure,
+	.band {
 		white-space: nowrap;
 	}
 
@@ -340,6 +347,7 @@
 
 	.owner,
 	.amended {
+		display: inline-block;
 		font-size: var(--text-tag);
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
@@ -362,10 +370,6 @@
 	}
 
 	/* ---- Amount ---- */
-
-	.amount {
-		white-space: nowrap;
-	}
 
 	.figure {
 		font-size: var(--text-figure);

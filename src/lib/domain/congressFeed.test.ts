@@ -235,6 +235,14 @@ describe('the header sentence', () => {
 		);
 	});
 
+	it('ends on one full stop when the name ends on one', () => {
+		const members = { ...MEMBERS, C001123: { ...MEMBERS.S000250, id: 'C001123', name: 'Gilbert Ray Cisneros, Jr.' } };
+		const trades = [trade({ member: 'C001123' }), trade({ member: 'C001123' }), trade({})];
+		expect(feedSentence({ trades, members, since: '2026-10-20', chambers: HOUSE_ONLY })).toBe(
+			'Three trades disclosed in the House since October 20, all of them sales — two by Gilbert Ray Cisneros, Jr.'
+		);
+	});
+
 	it('says there were none, rather than nothing', () => {
 		expect(say([])).toBe('No trades disclosed in the House since October 20.');
 	});
