@@ -8,6 +8,8 @@ import type {
 	ApiIncome,
 	ApiExtended,
 	ApiMacro,
+	ApiPoliticians,
+	ApiPoliticiansWindow,
 	ApiOverview,
 	ApiOwnership,
 	ApiProfile,
@@ -343,6 +345,12 @@ export interface MarketDataProvider {
 	 * everything else is priced off, not about any one listing.
 	 */
 	macro?(signal?: AbortSignal): Promise<ApiMacro | null>;
+
+	/**
+	 * The congressional trades disclosed in a window, with each chamber's
+	 * standing. Like `macro`, about no listing: the window is the only key.
+	 */
+	politicians?(window: ApiPoliticiansWindow, signal?: AbortSignal): Promise<ApiPoliticians | null>;
 
 	/**
 	 * Historical bars, oldest first. Daily for `5D` and longer; intraday for

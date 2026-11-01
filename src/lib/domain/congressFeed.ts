@@ -470,3 +470,35 @@ export function initials(name: string): string {
 	const last = words.length > 1 ? words.at(-1)![0] : '';
 	return (first + last).toUpperCase();
 }
+
+/* ---- The member search --------------------------------------------------------------- */
+
+const fold = (s: string) =>
+	s
+		.normalize('NFD')
+		.replace(/\p{M}/gu, '')
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, ' ')
+		.trim();
+
+/**
+ * Whether a trade's member answers the search box: by name, state or seat —
+ * "pelosi", "tx", "tx-17", "TX17" — accents and punctuation ignored, every
+ * word of the query found. A filer on no current list is searched by the
+ * name and seat as filed. An empty query matches everything.
+ */
+export function matchesMember(
+	t: Pick<ApiCongressTrade, 'filer' | 'seat'>,
+	member: ApiCongressMember | undefined,
+	query: string
+): boolean {
+	const words = fold(query).split(' ').filter(Boolean);
+	if (!words.length) return true;
+	const seat = member ? seatLabel(member.state, member.district) : filedSeatLabel(t.seat);
+	const hay = ` ${fold([member?.name ?? t.filer, t.filer, member?.state ?? '', seat ?? '', (seat ?? '').replace('-', '')].join(' '))} `;
+	// A seat is matched whole — "tx1" is not TX-17 — however it was typed.
+	const seatQuery = /^([a-z]{2})0*(\d{1,2})$/.exec(fold(query).replace(/\s+/g, ''));
+	if (seatQuery) return hay.includes(` ${seatQuery[1]}${seatQuery[2]} `);
+	// Words match from their start; a number matches whole.
+	return words.every((w) => hay.includes(/^\d+$/.test(w) ? ` ${w} ` : ` ${w}`));
+}
