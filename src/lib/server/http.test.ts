@@ -344,6 +344,25 @@ describe('upstreamTagged: a conditional GET', () => {
 		expect(sent).toEqual([undefined, '"df2c9ca36e68dd1:0"']);
 	});
 
+	it('sends Last-Modified back as If-Modified-Since, which the Clerk honours where it ignores the tag', async () => {
+		const stamp = 'Fri, 30 Oct 2026 13:00:29 GMT';
+		const sent: (string | undefined)[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (_url: string, init?: RequestInit) => {
+				const since = (init?.headers as Record<string, string>)['If-Modified-Since'];
+				sent.push(since);
+				if (since === stamp) return new Response(null, { status: 304 });
+				return new Response('zip bytes', { status: 200, headers: { 'last-modified': stamp } });
+			})
+		);
+		const first = await upstreamTagged<string>(INDEX, { source: 'house-clerk', accept: 'text' });
+		expect(first).toEqual({ notModified: false, body: 'zip bytes', lastModified: stamp });
+		const again = await upstreamTagged<string>(INDEX, { source: 'house-clerk', accept: 'text', modifiedSince: stamp });
+		expect(again).toEqual({ notModified: true });
+		expect(sent).toEqual([undefined, stamp]);
+	});
+
 	it('reads the new body when the tag is stale', async () => {
 		etagFetch('"new"');
 		const answer = await upstreamTagged<string>(INDEX, { source: 'house-clerk', accept: 'text', etag: '"old"' });

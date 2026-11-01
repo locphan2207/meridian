@@ -29,6 +29,13 @@
  * property the market half of this app has always had.
  */
 
+import type {
+	CongressLedger,
+	MemberDoc,
+	MemberYearPack,
+	MonthPack,
+	StoredFiling
+} from '$lib/domain/congressArchive';
 import type { RecentRequest, SessionPack } from '$lib/domain/intraday';
 import type { CompanyNews, NewsCursor, SlotPack } from '$lib/domain/newsArchive';
 import type { SocialPoint, SocialSnapshot } from '$lib/domain/social';
@@ -166,4 +173,48 @@ export interface IntradayHistory {
 
 	/** Folds newly requested names into the list (`noteRecent`). One write. */
 	noteRecent(incoming: RecentRequest[], today: string): Promise<void>;
+}
+
+/* ---- Congressional trades ---------------------------------------------- */
+
+/**
+ * The House's periodic transaction reports, the fourth thing this store
+ * keeps.
+ *
+ * Stored for the news coverage's kind of reason: the Clerk publishes a
+ * yearly index and one PDF per filing, and nothing answers per member or per
+ * ticker, so a feed read live would be dozens of PDFs behind every page view.
+ * The scheduled run reads each filing once (`server/congressIngest.ts`); the
+ * documents and every rule about them are in `domain/congressArchive.ts`.
+ * Public filings, identical for everyone — never anyone's private data.
+ *
+ * Reads answer `null` for a document past its `expireAt`, since Firestore's
+ * TTL can lag a day. Writes are wholesale: a pack is rebuilt in the domain
+ * from the filings a run touched, so the driver stores what it is handed.
+ * A run writes its filings, then its packs, then the ledger — and the ledger
+ * last, so a run that dies part-way is read again and overwrites itself.
+ */
+export interface CongressHistory {
+	readonly name: string;
+	/** As `SocialHistory.durable`: whether an empty answer means "none yet" or "never kept". */
+	readonly durable: boolean;
+
+	/** The cursor, or `null` before the first run. */
+	ledger(): Promise<CongressLedger | null>;
+	/** Written last in a run, after everything it describes. One write. */
+	putLedger(ledger: CongressLedger): Promise<void>;
+
+	filing(id: string): Promise<StoredFiling | null>;
+	month(month: string): Promise<MonthPack | null>;
+	memberYear(member: string, year: number): Promise<MemberYearPack | null>;
+	member(id: string): Promise<MemberDoc | null>;
+
+	/** One write per filing. */
+	putFilings(filings: readonly StoredFiling[]): Promise<void>;
+	/** One write per pack. */
+	putPacks(packs: {
+		months: readonly MonthPack[];
+		memberYears: readonly MemberYearPack[];
+		members: readonly MemberDoc[];
+	}): Promise<void>;
 }

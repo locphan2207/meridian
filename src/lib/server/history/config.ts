@@ -9,7 +9,8 @@
  *
  * ## The ingest token, and why a shared secret rather than OIDC
  *
- * `/api/ingest/social`, `/api/ingest/news` and `/api/ingest/intraday` write, on the same token. Every
+ * `/api/ingest/social`, `/api/ingest/news`, `/api/ingest/intraday` and
+ * `/api/ingest/politicians` write, on the same token. Every
  * other route in this app reads, which is why `warm.sh` can point Cloud
  * Scheduler straight at public paths and think no further about it. A write
  * endpoint on a site that is deliberately open to anyone — it serves a public
