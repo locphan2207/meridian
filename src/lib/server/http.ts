@@ -164,6 +164,13 @@ interface FetchOptions {
 	 */
 	etag?: string;
 	/**
+	 * A `Last-Modified` from an earlier answer, sent as `If-Modified-Since`.
+	 * Beside `etag` because a host may honour one and not the other: the
+	 * House Clerk's server answers `304` to `If-Modified-Since` and a full
+	 * body to `If-None-Match` (measured 1 November 2026).
+	 */
+	modifiedSince?: string;
+	/**
 	 * Sent as a form `POST` instead of a `GET`. For a query too long for a
 	 * URL — Wikidata's service answers 431 to one over about 8 KB — and only
 	 * for reads the host documents as answering the same either way.
@@ -172,7 +179,7 @@ interface FetchOptions {
 }
 
 /** What `upstreamTagged` answers: the body and its `ETag`, or that nothing changed. */
-export type Tagged<T> = { notModified: false; body: T; etag?: string } | { notModified: true };
+export type Tagged<T> = { notModified: false; body: T; etag?: string; lastModified?: string } | { notModified: true };
 
 /** A body over `maxBytes`. Not an `UpstreamError`: the host answered, the answer is too big to read. */
 export class TooLarge extends Error {
@@ -205,6 +212,7 @@ async function once(url: string, options: FetchOptions, controller: AbortControl
 				'Accept-Language': 'en-US,en;q=0.9',
 				...(new URL(url).host === 'api.nasdaq.com' ? NASDAQ_PAGE : {}),
 				...(options.etag ? { 'If-None-Match': options.etag } : {}),
+				...(options.modifiedSince ? { 'If-Modified-Since': options.modifiedSince } : {}),
 				...(options.form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
 				...options.headers
 			}
@@ -223,7 +231,7 @@ async function once(url: string, options: FetchOptions, controller: AbortControl
  * because from a caller's side a timeout *is* a gateway timeout and the DOM
  * exception name would be meaningless in a status chip's tooltip.
  */
-export async function upstream<T>(url: string, options: Omit<FetchOptions, 'etag'>): Promise<T> {
+export async function upstream<T>(url: string, options: Omit<FetchOptions, 'etag' | 'modifiedSince'>): Promise<T> {
 	const answer = await upstreamTagged<T>(url, options);
 	// Without an `etag` nothing was conditional, so a 304 cannot have come back as one.
 	if (answer.notModified) throw new UpstreamError(options.source, 304, `${options.source} 304`);
@@ -231,8 +239,8 @@ export async function upstream<T>(url: string, options: Omit<FetchOptions, 'etag
 }
 
 /**
- * `upstream`, plus the response's `ETag` — and, when `options.etag` is given,
- * a conditional GET: a `304` answers `{ notModified: true }` rather than an
+ * `upstream`, plus the response's `ETag` and `Last-Modified` — and, when
+ * `options.etag` or `options.modifiedSince` is given, a conditional GET: a `304` answers `{ notModified: true }` rather than an
  * error. The House Clerk's yearly index is the reader: a run that finds
  * nothing new costs one request and no body.
  */
@@ -287,8 +295,13 @@ export async function upstreamTagged<T>(url: string, options: FetchOptions): Pro
 		}
 
 		const { res, body } = read;
-		if (res.status === 304 && options.etag) return { notModified: true };
-		const tagged = (b: T): Tagged<T> => ({ notModified: false, body: b, etag: res.headers.get('etag') ?? undefined });
+		if (res.status === 304 && (options.etag || options.modifiedSince)) return { notModified: true };
+		const tagged = (b: T): Tagged<T> => ({
+			notModified: false,
+			body: b,
+			etag: res.headers.get('etag') ?? undefined,
+			lastModified: res.headers.get('last-modified') ?? undefined
+		});
 		if (!res.ok) {
 			lastError = new UpstreamError(options.source, res.status, `${options.source} ${res.status}`);
 			if (RETRYABLE.has(res.status)) continue;
