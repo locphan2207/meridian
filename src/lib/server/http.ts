@@ -25,7 +25,8 @@
  * bursts and keeps refusing one that keeps asking. The SEC's two hosts share
  * one gate at five a second, half its published limit. Wikidata's query
  * service has a gate of its own, Commons' two hosts share another, and
- * English Wikipedia, read for the profile's summary, has a third.
+ * English Wikipedia, read for the profile's summary, has a third. The House
+ * Clerk, read for congressional trade filings, has a fourth.
  */
 
 import { Gate, GateClosed } from './gate';
@@ -93,13 +94,21 @@ const WIKIMEDIA = {
 	cooldownMs: 60_000,
 	maxCooldownMs: 10 * 60_000
 };
+/**
+ * The House Clerk's disclosure site publishes no limit; 1,057 requests in
+ * sequence met no throttling (`design/politicians.md`, section 2). Two in
+ * flight and two starts a second keep it that way, and a 403 or 429 starts
+ * the same cool-down as Nasdaq's — thirty seconds, doubling to five minutes.
+ */
+const HOUSE_CLERK = { concurrency: 2, ratePerSecond: 2, burst: 2, refusals: [403, 429] };
 const GATES: Record<string, () => Gate> = {
 	'api.nasdaq.com': () => new Gate(NASDAQ),
 	'www.nasdaq.com': () => new Gate({ ...NASDAQ, concurrency: 4 }),
 	sec: () => new Gate(SEC),
 	'query.wikidata.org': () => new Gate(WIKIMEDIA),
 	wikimedia: () => new Gate(WIKIMEDIA),
-	'en.wikipedia.org': () => new Gate(WIKIMEDIA)
+	'en.wikipedia.org': () => new Gate(WIKIMEDIA),
+	'disclosures-clerk.house.gov': () => new Gate(HOUSE_CLERK)
 };
 /** Hosts that share one gate, because their owner counts them as one. */
 const SHARED: Record<string, string> = {
@@ -150,12 +159,20 @@ interface FetchOptions {
 	 */
 	maxBytes?: number;
 	/**
+	 * An `ETag` from an earlier answer, sent as `If-None-Match`. Only
+	 * `upstreamTagged` takes it, since only it can say "not modified".
+	 */
+	etag?: string;
+	/**
 	 * Sent as a form `POST` instead of a `GET`. For a query too long for a
 	 * URL — Wikidata's service answers 431 to one over about 8 KB — and only
 	 * for reads the host documents as answering the same either way.
 	 */
 	form?: Record<string, string>;
 }
+
+/** What `upstreamTagged` answers: the body and its `ETag`, or that nothing changed. */
+export type Tagged<T> = { notModified: false; body: T; etag?: string } | { notModified: true };
 
 /** A body over `maxBytes`. Not an `UpstreamError`: the host answered, the answer is too big to read. */
 export class TooLarge extends Error {
@@ -187,6 +204,7 @@ async function once(url: string, options: FetchOptions, controller: AbortControl
 						: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
 				'Accept-Language': 'en-US,en;q=0.9',
 				...(new URL(url).host === 'api.nasdaq.com' ? NASDAQ_PAGE : {}),
+				...(options.etag ? { 'If-None-Match': options.etag } : {}),
 				...(options.form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
 				...options.headers
 			}
@@ -205,7 +223,20 @@ async function once(url: string, options: FetchOptions, controller: AbortControl
  * because from a caller's side a timeout *is* a gateway timeout and the DOM
  * exception name would be meaningless in a status chip's tooltip.
  */
-export async function upstream<T>(url: string, options: FetchOptions): Promise<T> {
+export async function upstream<T>(url: string, options: Omit<FetchOptions, 'etag'>): Promise<T> {
+	const answer = await upstreamTagged<T>(url, options);
+	// Without an `etag` nothing was conditional, so a 304 cannot have come back as one.
+	if (answer.notModified) throw new UpstreamError(options.source, 304, `${options.source} 304`);
+	return answer.body;
+}
+
+/**
+ * `upstream`, plus the response's `ETag` — and, when `options.etag` is given,
+ * a conditional GET: a `304` answers `{ notModified: true }` rather than an
+ * error. The House Clerk's yearly index is the reader: a run that finds
+ * nothing new costs one request and no body.
+ */
+export async function upstreamTagged<T>(url: string, options: FetchOptions): Promise<Tagged<T>> {
 	const gate = gateFor(url);
 	let lastError: UpstreamError | undefined;
 
@@ -256,16 +287,18 @@ export async function upstream<T>(url: string, options: FetchOptions): Promise<T
 		}
 
 		const { res, body } = read;
+		if (res.status === 304 && options.etag) return { notModified: true };
+		const tagged = (b: T): Tagged<T> => ({ notModified: false, body: b, etag: res.headers.get('etag') ?? undefined });
 		if (!res.ok) {
 			lastError = new UpstreamError(options.source, res.status, `${options.source} ${res.status}`);
 			if (RETRYABLE.has(res.status)) continue;
 			throw lastError;
 		}
 
-		if (options.accept === 'text' || options.accept === 'binary') return body as T;
+		if (options.accept === 'text' || options.accept === 'binary') return tagged(body as T);
 
 		try {
-			return JSON.parse(body as string) as T;
+			return tagged(JSON.parse(body as string) as T);
 		} catch {
 			// A 200 that isn't JSON means we were served a challenge or an
 			// interstitial. Retrying is worth one attempt; it often is transient.
