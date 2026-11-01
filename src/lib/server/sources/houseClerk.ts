@@ -8,8 +8,9 @@
  *   tab-separated twin, not read). `Year` is the *reporting* year, so an
  *   annual report filed in May and a PTR filed in January for December's
  *   trades sit in the previous year's index. The file is regenerated about
- *   daily and answers an `ETag`, so `houseIndex` takes the last one and a run
- *   that finds nothing new costs one conditional GET and no body.
+ *   daily and answers an `ETag` and a `Last-Modified`, so `houseIndex` takes
+ *   the last ones and a run that finds nothing new costs one conditional GET
+ *   and no body.
  * - **`public_disc/ptr-pdfs/{YEAR}/{DocID}.pdf`**: one Periodic Transaction
  *   Report. `ptrItems` turns it into positioned text items for
  *   `domain/houseReport.ts`, which reads them into rows. A paper filing (a
@@ -78,7 +79,7 @@ export interface HouseIndex {
 }
 
 export type HouseIndexRead =
-	| ({ notModified: false; etag?: string } & HouseIndex)
+	| ({ notModified: false; etag?: string; lastModified?: string } & HouseIndex)
 	| { notModified: true };
 
 /** A reporting year the Clerk could hold an index for. Anything else is refused, not clamped. */
@@ -91,18 +92,28 @@ function checkYear(year: number): void {
 export const indexUrl = (year: number) => `${BASE}/financial-pdfs/${year}FD.zip`;
 export const ptrUrl = (year: number, docId: string) => `${BASE}/ptr-pdfs/${year}/${docId}.pdf`;
 
+/** What an earlier read of an index answered, to make the next one conditional. */
+export interface IndexValidators {
+	etag?: string;
+	lastModified?: string;
+}
+
 /**
- * One reporting year's index, or `{ notModified: true }` when `etag` is still
- * current. The `etag` answered is the one to send next time.
+ * One reporting year's index, or `{ notModified: true }` when it has not
+ * changed since `validators` were answered. Both are sent: the Clerk's server
+ * honours `If-Modified-Since` and ignores `If-None-Match` (measured 1 November
+ * 2026), and the ETag costs nothing to send in case that changes. The `etag`
+ * and `lastModified` answered are the ones to send next time.
  */
-export async function houseIndex(year: number, etag?: string): Promise<HouseIndexRead> {
+export async function houseIndex(year: number, validators: IndexValidators = {}): Promise<HouseIndexRead> {
 	checkYear(year);
 	const answer = await upstreamTagged<Buffer>(indexUrl(year), {
 		source: SOURCE,
 		accept: 'binary',
 		maxBytes: INDEX_ZIP_LIMIT,
 		timeoutMs: 30_000,
-		etag
+		...(validators.etag ? { etag: validators.etag } : {}),
+		...(validators.lastModified ? { modifiedSince: validators.lastModified } : {})
 	});
 	if (answer.notModified) return answer;
 	let xml: string;
@@ -111,7 +122,7 @@ export async function houseIndex(year: number, etag?: string): Promise<HouseInde
 	} catch (e) {
 		throw new UpstreamError(SOURCE, 502, `${SOURCE} index ${year}: ${(e as Error).message}`);
 	}
-	return { notModified: false, etag: answer.etag, ...parseHouseIndex(xml) };
+	return { notModified: false, etag: answer.etag, lastModified: answer.lastModified, ...parseHouseIndex(xml) };
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
