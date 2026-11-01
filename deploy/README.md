@@ -16,6 +16,7 @@ IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh # build, deploy, verify �
 ./deploy/collect.sh                                   # collect Reddit chatter, hourly, around the clock
 ./deploy/collect-news.sh                              # collect GDELT news, every 15 minutes (after collect.sh)
 ./deploy/collect-intraday.sh                          # store each session for 5D, 16:20 + 20:20 ET weekdays (after collect.sh)
+./deploy/collect-politicians.sh                       # collect House trade filings, 08:20 + 20:20 ET daily (after collect.sh)
 ```
 
 Everything is idempotent. A run that fails halfway can simply be repeated.
@@ -126,7 +127,7 @@ visitor ──HTTPS──▶ static IP ──▶ meridian-web  (e2-small, Contai
                                    │    └──▶ meridian:3000       Docker network only
                                    ├─ meridian        the app image, from Artifact Registry
                                    └─ meridian-watch  waits on the metadata server
-Cloud Scheduler ──HTTPS──▶ the same site    (two warmers, two collectors)
+Cloud Scheduler ──HTTPS──▶ the same site    (two warmers, four collectors)
 ```
 
 `provision.sh` hands the VM `vm/cloud-init.yaml`, which installs
@@ -301,6 +302,7 @@ PROJECT_ID=meridian-staging ./deploy/release.sh
 | `collect.sh` | The hourly chatter collection, and the token it authenticates with. |
 | `collect-news.sh` | The 15-minute GDELT news collection, on the same token, and the TTL policies that expire it. |
 | `collect-intraday.sh` | The after-the-close intraday collection behind `5D`, on the same token, and the TTL policy that expires it. |
+| `collect-politicians.sh` | The twice-daily House PTR collection behind the Politicians tab, on the same token, and the TTL policies that expire it. |
 | `import-cloud-run.sh` | One-time: copies a Cloud Run service's environment onto the VM. |
 
 The root `Dockerfile`, `.dockerignore` and `cloudbuild.yaml` are the other half:
@@ -492,6 +494,37 @@ Idempotent like the others — a rerun merges the same closes. It is the
 **fifth** scheduler job, $0.10 a month. A full run is ~520 Nasdaq requests over
 ~85 seconds at six a second, under the shared gate; Firestore is one or two
 ~100 KB writes a day and a TTL delete per session.
+
+### The congressional trades collection
+
+`collect-politicians.sh` is the fourth: `POST /api/ingest/politicians` at 08:20
+and 20:20 New York time, every day. Each run makes a conditional GET of the
+House Clerk's yearly index (and the previous year's from January to June),
+reads at most forty new periodic transaction reports, oldest first — the
+electronic ones parsed, the paper ones listed and never transcribed — and
+writes filings, then the month and member packs, then its ledger
+(`domain/congressArchive.ts`, `design/politicians.md` section 8). A run that
+finds nothing new is one request and writes nothing. Same token, read never
+minted, so `collect.sh` first.
+
+It also enables Firestore **TTL policies** on `expireAt` for
+`congressFilings`, `congressMonths`, `congressMemberYears` and
+`congressMembers`, which expire filings six months after their filing date
+(the owner's decision); `congressLedger` has no `expireAt` and needs no
+policy. Run it once after the release that ships it, then backfill the six
+months:
+
+```bash
+./deploy/collect-politicians.sh             # the TTL policies and the job
+./deploy/collect-politicians.sh --backfill  # runs until the backlog is empty (~7 runs)
+./deploy/collect-politicians.sh --now       # one run, and its report
+```
+
+Idempotent like the others: a filing is keyed by the Clerk's `DocID` and a pack
+is rebuilt from its filings, so a rerun writes the same documents. It is the
+**sixth** scheduler job, $0.10 a month. The Clerk sees 1–3 requests a normal
+run and at most forty PDFs at two a second; Firestore under thirty writes a
+day, a few hundred during the backfill.
 
 ## Moving a Cloud Run deployment
 

@@ -57,7 +57,7 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              thirty-four endpoints — validate, call one function, respond
+routes/api/              thirty-seven endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,wikipedia,commons}.ts
       lib/server/{http,cache,respond}.ts
@@ -137,6 +137,17 @@ routes/api/{bars/[symbol]/sessions,ingest/intraday}/
     lib/server/sources/{nasdaq,ssga}.ts        the one-session chart read; the S&P 500
       lib/domain/{intraday,fiveDay}.ts         clock, downsampling, the packed session,
                                                the population; 5D assembled, or why not
+
+routes/api/ingest/politicians/  the fourth: the House's periodic transaction reports
+  lib/server/congressIngest.ts                 index by validator · diff by DocID · 40 PDFs
+                                               a run · filings, packs, then the ledger
+    lib/server/history/ports.ts                the same store, its own collections
+    lib/server/sources/{houseClerk,congressMembers,sec}.ts
+                                               the index and the PDFs; the roster; the
+                                               ticker map
+      lib/domain/{congressArchive,houseReport,congress,congressMembers}.ts
+                                               the documents, amendments, the cursor;
+                                               items → rows; the form's tables; who filed
 ```
 
 `$lib/server/` is server-only and SvelteKit enforces it — importing it into
@@ -431,13 +442,13 @@ would tell "you could upgrade" from "this build sells nothing" (no client code r
 does for chatter history. The `memory` billing driver, which would grant Pro to anyone who
 asks, refuses to start under `NODE_ENV=production`.
 
-## What we store rather than fetch: chatter history, news coverage and intraday sessions
+## What we store rather than fetch: chatter history, news coverage, intraday sessions and congressional trades
 
 Every other figure on screen is fetched, cached and thrown away, because every
 other upstream answers for the past when asked, or answers per name as often
-as we need. Three do not, and they are the only datasets in the public
-market-data store. Chatter history is below; news coverage and intraday
-sessions follow it under their own headings.
+as we need. Four do not, and they are the only datasets in the public
+market-data store. Chatter history is below; news coverage, intraday
+sessions and congressional trades follow it under their own headings.
 
 ### Chatter history
 
@@ -572,6 +583,47 @@ and `durable` on the wire tells "not yet" from "never". Never a mix.
 
 Same store, same driver choice and same token as the other two; memory allowed
 in production.
+
+### Congressional trades
+
+The House Clerk publishes a yearly index and one PDF per periodic transaction
+report, and nothing that answers per member or per ticker — a thirty-day feed
+is forty PDFs. So `deploy/collect-politicians.sh` schedules
+`POST /api/ingest/politicians` at 08:20 and 20:20 New York time, and each run
+reads the filings its **ledger** does not hold: a set of `DocID`s, never a
+time, because the index is not ordered by arrival. At most forty a run, oldest
+filing date first, which is also the whole of the six-month backfill. A run
+that finds nothing new is one conditional request — `If-Modified-Since`, since
+the Clerk ignores `If-None-Match` — and writes nothing. The design is
+`design/politicians.md`, section 8; the documents and the measurements are the
+docblock of `domain/congressArchive.ts`.
+
+**A filing is the unit of truth; readers get packs.** `congressFilings/H-{DocID}`
+holds every row as read and its self-check; `congressMonths/{YYYY-MM}` and
+`congressMemberYears/{bioguide}-{YYYY}` are rebuilt from the filings a run
+touched, so they cannot drift from them; `congressMembers/{bioguide}` is
+identity and the filing list. Writes go filings, then packs, then the ledger
+**last**, so a run that dies is read again and overwrites itself.
+
+**Paper is listed, never transcribed** (owner's decision): a scan is stored
+`paper: true`, with its link and no rows. Member and ticker are resolved at
+ingest and stored — `matchHouseFiler`, and section 7's rule (only `[ST]`/`[OP]`
+rows, only the filer's own ticker, only when the SEC's name shares a word with
+the asset) — so a later rename never re-points an old row. Without the roster
+or the SEC map the run fails rather than storing "no member" or "no symbol".
+
+**Amendments are matched, never guessed.** An `Amended` or `Deleted` row with
+exactly one earlier row of the same member, trade date and asset replaces or
+hides it; none, or several, and it stands on its own, marked amended.
+
+**Gaps stay gaps.** A PDF that answers 5xx or times out stays out of the
+ledger and is asked for again; one that answers 404 for seven days is stored
+as `missing` — listed with its link, never dropped.
+
+**Six months** (owner's decision): `expireAt` six months after the filing date
+on every document but the ledger, deleted by Firestore's TTL and filtered on
+every read. Same store, same driver choice and same token as the other three;
+memory allowed in production.
 
 ## Recurring UI patterns
 
