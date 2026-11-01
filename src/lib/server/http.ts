@@ -149,6 +149,12 @@ interface FetchOptions {
 	 * the document rather than a failure of the host, so it is never retried.
 	 */
 	maxBytes?: number;
+	/**
+	 * Sent as a form `POST` instead of a `GET`. For a query too long for a
+	 * URL — Wikidata's service answers 431 to one over about 8 KB — and only
+	 * for reads the host documents as answering the same either way.
+	 */
+	form?: Record<string, string>;
 }
 
 /** A body over `maxBytes`. Not an `UpstreamError`: the host answered, the answer is too big to read. */
@@ -172,6 +178,7 @@ async function once(url: string, options: FetchOptions, controller: AbortControl
 	try {
 		return await fetch(url, {
 			signal: controller.signal,
+			...(options.form ? { method: 'POST', body: new URLSearchParams(options.form) } : {}),
 			headers: {
 				'User-Agent': UA,
 				Accept:
@@ -180,6 +187,7 @@ async function once(url: string, options: FetchOptions, controller: AbortControl
 						: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
 				'Accept-Language': 'en-US,en;q=0.9',
 				...(new URL(url).host === 'api.nasdaq.com' ? NASDAQ_PAGE : {}),
+				...(options.form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
 				...options.headers
 			}
 		});
