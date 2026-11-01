@@ -352,7 +352,14 @@ interface Draft {
 	cells: Record<Exclude<Column, 'asset'>, string[]>;
 }
 
-const emptyCells = (): Draft['cells'] => ({ owner: [], value: [], types: [], income: [], income2: [], tx: [] });
+const emptyCells = (): Draft['cells'] => ({
+	owner: [],
+	value: [],
+	types: [],
+	income: [],
+	income2: [],
+	tx: []
+});
 
 /** Schedule A's rows, the value cells counted in its Value column, and whether there was a table at all. */
 export function readScheduleA(items: readonly TextItem[]): {
@@ -380,7 +387,8 @@ export function readScheduleA(items: readonly TextItem[]): {
 
 	if (!body.length) {
 		const heading = items.find((i) => i.text.startsWith('S A:'));
-		const after = heading && items.find((i) => i.page === heading.page && i.y > heading.y + LINE && i.y < heading.y + 30);
+		const after =
+			heading && items.find((i) => i.page === heading.page && i.y > heading.y + LINE && i.y < heading.y + 30);
 		const state: ScheduleAState = after?.text === 'None disclosed.' ? 'none-disclosed' : 'not-found';
 		return { assets: [], expected: 0, state };
 	}
@@ -412,7 +420,12 @@ export function readScheduleA(items: readonly TextItem[]): {
 	for (const l of assetLines) {
 		const label = LABEL.exec(l.text);
 		if (label) {
-			current?.lines.push({ label: label[1] as keyof typeof SUBS, text: label[2], page: l.page, y: l.y });
+			current?.lines.push({
+				label: label[1] as keyof typeof SUBS,
+				text: label[2],
+				page: l.page,
+				y: l.y
+			});
 			previous = l;
 			continue;
 		}
@@ -439,7 +452,12 @@ export function readScheduleA(items: readonly TextItem[]): {
 			current.lines.push({ text: l.text, page: l.page, y: l.y });
 		} else {
 			// A continuation of the name, or of the sub-line above it.
-			current!.lines.push({ label: last!.label, text: l.text, page: l.page, y: l.y });
+			current!.lines.push({
+				label: last!.label,
+				text: l.text,
+				page: l.page,
+				y: l.y
+			});
 		}
 		previous = l;
 	}

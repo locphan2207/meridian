@@ -27,9 +27,20 @@ function read(docId: string): Extract<HouseAnnual, { paper: false }> {
 describe('readHouseAnnual', () => {
 	it('a small annual: the header and both assets, a value wrapped onto two lines joined', () => {
 		const annual = read('10077643');
-		expect(annual).toMatchObject({ pages: 2, scheduleA: 'table', expected: 2, read: 2 });
+		expect(annual).toMatchObject({
+			pages: 2,
+			scheduleA: 'table',
+			expected: 2,
+			read: 2
+		});
 		expect(annual.header).toEqual({
-			filer: { name: 'Hon. Alma Shealey Adams', status: 'member', seat: 'NC12', state: 'NC', district: 12 },
+			filer: {
+				name: 'Hon. Alma Shealey Adams',
+				status: 'member',
+				seat: 'NC12',
+				state: 'NC',
+				district: 12
+			},
 			filingType: 'Annual Report',
 			kind: 'annual',
 			year: 2025,
@@ -104,33 +115,56 @@ describe('readHouseAnnual', () => {
 			value: 'None',
 			valueBand: 0,
 			location: 'Greenville, SC, US',
-			description: '100-percent interest in Law Firm. Operations have ceased although the LLC still exists. No reportable 2025 activity.'
+			description:
+				'100-percent interest in Law Firm. Operations have ceased although the LLC still exists. No reportable 2025 activity.'
 		});
 		const land = annual.assets.find((a) => a.description?.startsWith('KPWT held a 100-percent interest'));
-		expect(land?.description).toMatch(/owned through KPWT Holdings, LLC and transferred on July 1, 2025 .* KPWT Holdings, LLC entry\.$/);
+		expect(land?.description).toMatch(
+			/owned through KPWT Holdings, LLC and transferred on July 1, 2025 .* KPWT Holdings, LLC entry\.$/
+		);
 		// The continuation is the description's, never the next asset's name.
 		expect(annual.assets.some((a) => a.asset.startsWith('KPWT Holdings, LLC and transferred'))).toBe(false);
 		// Two levels of account: everything before the last arrow.
-		expect(annual.assets.find((a) => a.asset === 'Commercial Land [RP]')?.subholding).toBe('KPWT Holdings, LLC ⇒ Pain Alley, LLC');
+		expect(annual.assets.find((a) => a.asset === 'Commercial Land [RP]')?.subholding).toBe(
+			'KPWT Holdings, LLC ⇒ Pain Alley, LLC'
+		);
 	});
 
 	it('exact-dollar values, None and Undetermined are kept as filed', () => {
 		const annual = read('10081126');
 		expect(annual).toMatchObject({ expected: 36, read: 36 });
 		const [book, amcor, amcorChild, ango] = annual.assets;
-		expect(book).toMatchObject({ assetType: 'IP', value: 'Undetermined', incomeTypes: ['Royalties'], income: 'None' });
+		expect(book).toMatchObject({
+			assetType: 'IP',
+			value: 'Undetermined',
+			incomeTypes: ['Royalties'],
+			income: 'None'
+		});
 		expect(book.valueBand).toBeUndefined();
 		expect(amcor).toMatchObject({ ticker: 'AMCR', value: '$1,251.00' });
 		expect(amcor.valueBand).toBeUndefined();
 		expect(amcor.owner).toBeUndefined();
-		expect(amcorChild).toMatchObject({ owner: 'DC', value: '$2,085.00', income: '$1 - $200' });
-		expect(ango).toMatchObject({ value: 'None', valueBand: 0, incomeTypes: ['Capital Gains'], income: '$1,001 - $2,500' });
+		expect(amcorChild).toMatchObject({
+			owner: 'DC',
+			value: '$2,085.00',
+			income: '$1 - $200'
+		});
+		expect(ango).toMatchObject({
+			value: 'None',
+			valueBand: 0,
+			incomeTypes: ['Capital Gains'],
+			income: '$1,001 - $2,500'
+		});
 	});
 
 	it("a filer's own codes in the name: the generator's, the last, is the type, and a code-only line closes the name", () => {
 		const annual = read('10078065');
 		expect(annual).toMatchObject({ expected: 25, read: 25 });
-		expect(annual.assets[2]).toMatchObject({ asset: '457 Nationwide Retirement Plan > AMCAP Fund (RAFGX) [MF] [MF]', assetType: 'MF', ticker: 'RAFGX' });
+		expect(annual.assets[2]).toMatchObject({
+			asset: '457 Nationwide Retirement Plan > AMCAP Fund (RAFGX) [MF] [MF]',
+			assetType: 'MF',
+			ticker: 'RAFGX'
+		});
 		// `…Fixed Fund[MF]` ends one line and `[MF]` is the next: one asset, not two.
 		expect(annual.assets[3]).toMatchObject({
 			asset: '457 Nationwide Retirement Plan > Nationwide Fixed Fund[MF] [MF]',
@@ -144,25 +178,46 @@ describe('readHouseAnnual', () => {
 
 	it('an amendment says so in its header, and reads like the annual it replaces', () => {
 		const annual = read('10079929');
-		expect(annual.header).toMatchObject({ kind: 'amendment', filingType: 'Amendment Report', year: 2025, filed: '2026-06-02' });
-		expect(annual.assets[1]).toMatchObject({ asset: 'Kissimmee House [RP]', valueBand: 6, location: 'Kissimmee, FL, US' });
+		expect(annual.header).toMatchObject({
+			kind: 'amendment',
+			filingType: 'Amendment Report',
+			year: 2025,
+			filed: '2026-06-02'
+		});
+		expect(annual.assets[1]).toMatchObject({
+			asset: 'Kissimmee House [RP]',
+			valueBand: 6,
+			location: 'Kissimmee, FL, US'
+		});
 	});
 
 	it("a candidate's amended report, which the index also files as A, is not a member's annual", () => {
 		const annual = readHouseAnnual('10068942', items('10068942'));
 		if (annual.paper) throw new Error('paper');
-		expect(annual.header).toMatchObject({ kind: 'other', filingType: 'Amendment Report', periodCovered: '01/01/2024– 04/15/2025' });
+		expect(annual.header).toMatchObject({
+			kind: 'other',
+			filingType: 'Amendment Report',
+			periodCovered: '01/01/2024– 04/15/2025'
+		});
 		expect(annual.header.filer.unread).toEqual([{ field: 'status', text: 'Congressional Candidate' }]);
 	});
 
 	it('"None disclosed." is a report with no assets — not a table that failed to read', () => {
 		const annual = read('10075175');
-		expect(annual).toMatchObject({ scheduleA: 'none-disclosed', expected: 0, read: 0, assets: [] });
+		expect(annual).toMatchObject({
+			scheduleA: 'none-disclosed',
+			expected: 0,
+			read: 0,
+			assets: []
+		});
 		expect(annual.header.kind).toBe('annual');
 	});
 
 	it('a paper report is not read at all', () => {
-		expect(readHouseAnnual('9116162', items('10077643'))).toEqual({ docId: '9116162', paper: true });
+		expect(readHouseAnnual('9116162', items('10077643'))).toEqual({
+			docId: '9116162',
+			paper: true
+		});
 	});
 });
 
@@ -232,7 +287,11 @@ describe('readHouseAnnual: what a row cannot fill is flagged, never dropped', ()
 	it('no table and no "None disclosed." is not-found: nothing is known', () => {
 		const annual = readHouseAnnual('10070003', [{ page: 1, x: 21.7, y: 351, text: 'S A: A "U" I' }]);
 		if (annual.paper) throw new Error('paper');
-		expect(annual).toMatchObject({ scheduleA: 'not-found', expected: 0, read: 0 });
+		expect(annual).toMatchObject({
+			scheduleA: 'not-found',
+			expected: 0,
+			read: 0
+		});
 	});
 });
 
