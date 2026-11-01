@@ -274,15 +274,18 @@ export function feedSentence(input: {
 	const head = `${capital(spell(n))} ${plural(n, 'trade')} disclosed${where}${when}`;
 	if (n === 1) {
 		const what = side === 'purchase' ? 'a purchase' : side === 'sale' ? 'a sale' : 'a trade';
-		return `${head}, ${what} by ${name}.`;
+		return stop(`${head}, ${what} by ${name}`);
 	}
-	if (side && alone) return `${head}, all of them ${side}s by ${name}.`;
-	if (side) return `${head}, all of them ${side}s${lead ? ` — ${spell(top)} by ${name}` : ''}.`;
+	if (side && alone) return stop(`${head}, all of them ${side}s by ${name}`);
+	if (side) return stop(`${head}, all of them ${side}s${lead ? ` — ${spell(top)} by ${name}` : ''}`);
 
 	const mix = buys || sales ? `${spell(buys)} ${plural(buys, 'purchase')} and ${spell(sales)} ${plural(sales, 'sale')}` : '';
-	if (alone) return `${head}, all by ${name}${mix ? `: ${mix}` : ''}.`;
-	return `${head}${mix ? `, ${mix}` : ''}${lead ? ` — ${spell(top)} by ${name}` : ''}.`;
+	if (alone) return stop(`${head}, all by ${name}${mix ? `: ${mix}` : ''}`);
+	return stop(`${head}${mix ? `, ${mix}` : ''}${lead ? ` — ${spell(top)} by ${name}` : ''}`);
 }
+
+/** A full stop, unless the sentence already ends on one — `Gilbert Ray Cisneros, Jr.` */
+const stop = (s: string) => (s.endsWith('.') ? s : `${s}.`);
 
 /**
  * The sentence for filters that match nothing, naming what was asked for —
