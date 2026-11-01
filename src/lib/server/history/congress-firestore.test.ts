@@ -140,6 +140,10 @@ describe('firestoreCongress', () => {
 			read: { '20016861': '2026-10-20' },
 			pending: { '20035001': { filed: '2026-10-22', since: '2026-11-01' } },
 			indexes: { '2026': { lastModified: 'Fri, 30 Oct 2026 13:00:29 GMT' } },
+			annuals: {
+				'10075701': { filed: '2026-05-15', member: 'P000197', year: 2025, state: 'stored' as const },
+				'10079999': { filed: '2026-10-30', member: 'A000370', year: 2025, state: 'pending' as const, since: '2026-11-01' }
+			},
 			through: '2026-10-20',
 			updatedAt: 5
 		};
