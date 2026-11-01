@@ -35,10 +35,10 @@
  * `congressMembers/{bioguide}` carries `holdings`: the report's year, filing
  * date, `DocID`, link, state, the self-check, and the assets packed one
  * string each (`packAsset`), for the month packs' reason. The largest
- * electronic annual of 2025, Gilbert Cisneros's 643 assets, packs to about
- * 110 KB — a tenth of Firestore's ceiling — so the member document holds it
- * with room, and the member page reads one document for identity, filings
- * and holdings. A paper report is stored as its link and `paper` alone:
+ * electronic annual of 2025, Gilbert Cisneros's 643 assets, packs to 94 KB
+ * (measured on a drain of 1 November 2026), under a tenth of Firestore's
+ * ceiling, so the member document holds it with room, and the member page
+ * reads one document for identity, filings and holdings. A paper report is stored as its link and `paper` alone:
  * never transcribed (decision 2). A PDF that answers 404 for seven days is
  * stored `missing`, with its link.
  *
@@ -188,7 +188,11 @@ export function unpackAsset(s: unknown): HoldingRow | null {
 	if (!/^\d+$/.test(page)) return null;
 	const b = band === '' ? undefined : Number(band);
 	if (b !== undefined && !(Number.isInteger(b) && b >= 0 && b < VALUE_BANDS.length)) return null;
-	const row: HoldingRow = { page: Number(page), asset, value: b === undefined ? value : VALUE_BANDS[b].label };
+	const row: HoldingRow = {
+		page: Number(page),
+		asset,
+		value: b === undefined ? value : VALUE_BANDS[b].label
+	};
 	if (subholding) row.subholding = subholding;
 	if (isOwnerCode(owner)) row.owner = owner;
 	if (assetType) row.assetType = assetType;
@@ -205,7 +209,9 @@ export function unpackAsset(s: unknown): HoldingRow | null {
 	return row;
 }
 
-export type PackedHoldings = Omit<StoredHoldings, 'assets'> & { assets?: string[] };
+export type PackedHoldings = Omit<StoredHoldings, 'assets'> & {
+	assets?: string[];
+};
 
 export function packHoldings(h: StoredHoldings): PackedHoldings {
 	const { assets, ...rest } = h;
@@ -235,7 +241,8 @@ export function unpackHoldings(raw: unknown): StoredHoldings | null {
 	};
 	if (typeof r.amends === 'string') h.amends = r.amends;
 	for (const k of ['pages', 'expected', 'read'] as const) if (isNum(r[k])) h[k] = r[k] as number;
-	if (r.scheduleA === 'table' || r.scheduleA === 'none-disclosed' || r.scheduleA === 'not-found') h.scheduleA = r.scheduleA;
+	if (r.scheduleA === 'table' || r.scheduleA === 'none-disclosed' || r.scheduleA === 'not-found')
+		h.scheduleA = r.scheduleA;
 	if (typeof r.missingSince === 'string' && ISO.test(r.missingSince)) h.missingSince = r.missingSince;
 	if (Array.isArray(r.assets)) h.assets = r.assets.map(unpackAsset).filter((a): a is HoldingRow => a !== null);
 	return h;
@@ -252,7 +259,10 @@ export interface AnnualPlanned {
 }
 
 /** `> 0` when `a` is a later report than `b`: reporting year, then filing date, then `DocID`. */
-export function annualRank(a: Pick<AnnualPlanned, 'year' | 'filed' | 'docId'>, b: Pick<AnnualPlanned, 'year' | 'filed' | 'docId'>): number {
+export function annualRank(
+	a: Pick<AnnualPlanned, 'year' | 'filed' | 'docId'>,
+	b: Pick<AnnualPlanned, 'year' | 'filed' | 'docId'>
+): number {
 	if (a.year !== b.year) return a.year - b.year;
 	if (a.filed !== b.filed) return a.filed < b.filed ? -1 : 1;
 	if (a.docId.length !== b.docId.length) return a.docId.length - b.docId.length;
@@ -292,7 +302,12 @@ export function planAnnuals<T extends AnnualPlanned>(
 	memberOf: (e: T) => string | undefined,
 	today: string,
 	limit: number
-): { todo: AnnualTodo<T>[]; backlog: number; members: number; unmatched: number } {
+): {
+	todo: AnnualTodo<T>[];
+	backlog: number;
+	members: number;
+	unmatched: number;
+} {
 	const cutoff = holdingsCutoff(today);
 	const byMember = new Map<string, T[]>();
 	const seen = new Set<string>();
@@ -373,9 +388,15 @@ export function packAnnualEntry(docId: string, a: AnnualEntry): string {
 export function unpackAnnualEntry(s: unknown): [string, AnnualEntry] | null {
 	if (typeof s !== 'string') return null;
 	const [docId, filed, member, year, state, since, ...rest] = s.split(' ');
-	if (rest.length || !/^\d+$/.test(docId ?? '') || !ISO.test(filed ?? '') || !/^[A-Z]\d{6}$/.test(member ?? '')) return null;
+	if (rest.length || !/^\d+$/.test(docId ?? '') || !ISO.test(filed ?? '') || !/^[A-Z]\d{6}$/.test(member ?? ''))
+		return null;
 	if (!/^\d{4}$/.test(year ?? '') || !(OUTCOMES as string[]).includes(state)) return null;
-	const a: AnnualEntry = { filed, member, year: Number(year), state: state as AnnualOutcome };
+	const a: AnnualEntry = {
+		filed,
+		member,
+		year: Number(year),
+		state: state as AnnualOutcome
+	};
 	if (state === 'pending') {
 		if (!ISO.test(since ?? '')) return null;
 		a.since = since;

@@ -169,6 +169,8 @@ export interface AnnualsReport {
 	/** Assets stored, and of those, assets with a field the reader could not fill. */
 	assets: number;
 	unread: number;
+	/** The largest member document written with holdings this run — the one holdings can grow. */
+	largest?: { path: string; bytes: number };
 }
 
 const isoToday = (now: number) => new Date(now).toISOString().slice(0, 10);
@@ -599,6 +601,10 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 	for (const s of sized) {
 		const bytes = docBytes(s.doc);
 		if (!report.largest || bytes > report.largest.bytes) report.largest = { path: s.path, bytes };
+		const held = s.path.startsWith('congressMembers/') && (s.doc as { holdings?: unknown }).holdings;
+		if (held && (!report.annuals.largest || bytes > report.annuals.largest.bytes)) {
+			report.annuals.largest = { path: s.path, bytes };
+		}
 		if (!fits(s.doc)) {
 			throw new Error(`${s.path} would be ${bytes} bytes, over Firestore's 1 MiB ceiling`);
 		}
