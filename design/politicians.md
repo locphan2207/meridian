@@ -8,6 +8,9 @@ downloaded and read, plus 15 annual reports. The Senate half is **not
 measured**: the agreement step was not performed, for the reason in section 3,
 and that is the first decision the owner has to make.
 
+The same write-up as a page: https://claude.ai/artifact/UkCmMjmsZwnXf3VKPZoiEC
+(private until shared from its Share menu).
+
 ## In plain language
 
 The House half can be built, and the trade rows can be read reliably. Every
