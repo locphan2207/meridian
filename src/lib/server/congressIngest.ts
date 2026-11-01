@@ -1,6 +1,7 @@
 /**
- * The House's periodic transaction reports, collected: one scheduled run
- * reads the filings the store does not have yet and keeps what it found.
+ * The House's periodic transaction reports and members' annual reports,
+ * collected: one scheduled run reads the filings the store does not have yet
+ * and keeps what it found.
  *
  * Called by `POST /api/ingest/politicians` (`deploy/collect-politicians.sh`,
  * twice a day) and by nothing else; the read side is a later phase. Why
@@ -9,24 +10,36 @@
  *
  * ## A run
  *
- * 1. A conditional GET of this year's index — and last year's from January to
- *    June, where the annual reports and December's late PTRs sit. A `304` on
- *    every index ends the run there: one request, nothing written. The ledger
+ * 1. A conditional GET of this year's index and last year's, which holds the
+ *    annual reports filed this year and December's late PTRs — and, from
+ *    January to June, the year before that, which holds every member's latest
+ *    annual until May's arrive. A `304` on
+ *    every index ends the run there: one request a year, nothing written. The ledger
  *    keeps an index's validators (`ETag`, `Last-Modified`) only once nothing
  *    in it is left to read, so a run with a backlog is followed by one that
  *    reads the index again.
  * 2. Diff the `P` filings inside retention against the ledger, and take at
  *    most forty, oldest filing date first (`planRun`). The six-month backfill
- *    is nothing but this, run until the backlog is empty.
+ *    is nothing but this, run until the backlog is empty. **Annuals take what
+ *    is left of the forty**, PTRs first: each current, matched member's latest
+ *    annual report or amendment the ledger has not stored (`planAnnuals`,
+ *    `domain/congressHoldings.ts`). The May spike — about 430 annuals in two
+ *    weeks — drains at up to forty a run, two runs a day, so in about six
+ *    days, less whatever the day's PTRs take.
  * 3. Read each: an electronic filing's PDF through the Clerk's gate (two in
- *    flight, two starts a second), parsed by `domain/houseReport.ts`; a paper
- *    one (`isElectronicPtr` false) is stored `paper: true` without a request —
- *    never transcribed, and its page count is not known without the scan.
+ *    flight, two starts a second), parsed by `domain/houseReport.ts` — or, for
+ *    an annual, `domain/houseAnnual.ts`; a paper one (`isElectronicPtr` or
+ *    `isElectronicAnnual` false) is stored `paper: true` without a request —
+ *    never transcribed, and its page count is not known without the scan. An
+ *    annual whose PDF turns out not to be a member's annual (a candidate's
+ *    amended report, which the index also files as `A`) is recorded as
+ *    `other` and the member's next report down is read next run.
  * 4. Resolve the member (`matchHouseFiler` — no match is kept as filed, with
  *    no member) and each row's symbol (section 7, `linkSymbol`).
  * 5. Rebuild the member-years, then the months and members the run touched,
- *    which applies the amendments; write the filings, then the packs, then
- *    the ledger last.
+ *    which applies the amendments, and put each annual's holdings on its
+ *    member's document (`withHoldings` — never an older report over a newer
+ *    one); write the filings, then the packs, then the ledger last.
  *
  * ## What a failure does
  *
@@ -46,6 +59,7 @@
 import {
 	READS_PER_RUN,
 	MISSING_AFTER_DAYS,
+	withHoldings,
 	daysBetween,
 	docBytes,
 	emptyLedger,
@@ -73,13 +87,21 @@ import {
 	type StoredFiling,
 	type StoredRow
 } from '$lib/domain/congressArchive';
+import {
+	holdingRowOf,
+	planAnnuals,
+	type AnnualEntry,
+	type AnnualTodo,
+	type StoredHoldings
+} from '$lib/domain/congressHoldings';
 import { matchHouseFiler, type HouseRoster } from '$lib/domain/congressMembers';
+import { isElectronicAnnual, readHouseAnnual } from '$lib/domain/houseAnnual';
 import { readHousePtr } from '$lib/domain/houseReport';
 import { isElectronicPtr } from '$lib/domain/congress';
 import { congressHistory } from './history/drivers';
 import { UpstreamError } from './http';
 import { houseMembers } from './sources/congressMembers';
-import { houseIndex, ptrItems, ptrUrl, type HouseIndexEntry } from './sources/houseClerk';
+import { annualItems, annualUrl, houseIndex, ptrItems, ptrUrl, type HouseIndexEntry } from './sources/houseClerk';
 import { filers } from './sources/sec';
 
 /** PDFs read at once; the Clerk's gate admits two. */
@@ -117,6 +139,8 @@ export interface CongressIngestReport {
 	/** Tickers section 7 refused to link, once each. */
 	unlinked: { ticker: string; reason: 'not-listed' | 'name-disagrees'; asset: string; title?: string }[];
 	rows: number;
+	/** Annual reports, read into members' holdings. */
+	annuals: AnnualsReport;
 	writes: { filings: number; memberYears: number; months: number; members: number; ledger: number };
 	/** The largest document written this run. */
 	largest?: { path: string; bytes: number };
@@ -125,6 +149,28 @@ export interface CongressIngestReport {
 	ms: number;
 	store: string;
 	durable: boolean;
+}
+
+export interface AnnualsReport {
+	/** Current members with an annual report in the indexes read. */
+	members: number;
+	/** Annual reports and amendments whose filer is no current member — not read. */
+	unmatched: number;
+	/** Members whose latest report is not stored yet, after this run. */
+	backlog: number;
+	read: string[];
+	partial: { id: string; expected: number; read: number }[];
+	paper: string[];
+	missing: string[];
+	/** Not a member's annual after all — a candidate's report filed as `A`. Not read again. */
+	other: string[];
+	pending: string[];
+	failed: { id: string; status: number; error: string }[];
+	/** Assets stored, and of those, assets with a field the reader could not fill. */
+	assets: number;
+	unread: number;
+	/** The largest member document written with holdings this run — the one holdings can grow. */
+	largest?: { path: string; bytes: number };
 }
 
 const isoToday = (now: number) => new Date(now).toISOString().slice(0, 10);
@@ -179,6 +225,20 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 		unmatched: [],
 		unlinked: [],
 		rows: 0,
+		annuals: {
+			members: 0,
+			unmatched: 0,
+			backlog: 0,
+			read: [],
+			partial: [],
+			paper: [],
+			missing: [],
+			other: [],
+			pending: [],
+			failed: [],
+			assets: 0,
+			unread: 0
+		},
 		writes: { filings: 0, memberYears: 0, months: 0, members: 0, ledger: 0 },
 		requests: 0,
 		ms: 0,
@@ -189,7 +249,7 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 
 	/* 1. The indexes. */
 	const year = Number(today.slice(0, 4));
-	const years = Number(today.slice(5, 7)) <= 6 ? [year, year - 1] : [year];
+	const years = Number(today.slice(5, 7)) <= 6 ? [year, year - 1, year - 2] : [year, year - 1];
 	const entries: HouseIndexEntry[] = [];
 	const indexes: { year: number; etag?: string; lastModified?: string; notModified: boolean; entries: HouseIndexEntry[] }[] = [];
 	let firstFailure: unknown;
@@ -225,25 +285,49 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 	if (report.indexes.every((i) => i.status === 'failed')) throw firstFailure;
 	if (report.indexes.every((i) => i.status === 'not-modified')) return { ...done(), status: 'not-modified' };
 
-	/* 2. The plan. */
-	const plan = planRun(entries, ledger, today, Math.min(limit, READS_PER_RUN));
+	/* 2. The plan: PTRs first, then annuals with what is left of the forty. */
+	const budget = Math.min(limit, READS_PER_RUN);
+	const plan = planRun(entries, ledger, today, budget);
 	report.candidates = plan.candidates;
 	report.backlog = plan.todo.length + plan.backlog;
+	const hasAnnuals = entries.some((e) => e.filingType === 'O' || e.filingType === 'A');
+
+	/*
+	 * 3. Who and what a row is measured against — or no run. The roster plans the annuals as
+	 *    well as matching filers, so it is read whenever there is either; the SEC's map only
+	 *    when something will be read, so an idle run does not fail on a map it never needed.
+	 */
+	const roster: HouseRoster | undefined = plan.todo.length || hasAnnuals ? await houseMembers() : undefined;
+	const matched = (e: HouseIndexEntry) => (roster ? memberOf(roster, e) : undefined);
+	const annualPlan = planAnnuals(entries, ledger.annuals, matched, today, budget - plan.todo.length);
+	report.annuals.members = annualPlan.members;
+	report.annuals.unmatched = annualPlan.unmatched;
+	report.annuals.backlog = annualPlan.todo.length + annualPlan.backlog;
+	let titleOf: (ticker: string) => string | undefined = () => undefined;
+	if (plan.todo.length || annualPlan.todo.length) {
+		const titles = new Map((await filers()).map((f) => [f.symbol.toUpperCase(), f.title]));
+		titleOf = (t) => titles.get(t);
+	}
 
 	/** Writes the ledger — only if it changed — and counts what is left to read. */
 	const finishLedger = async (
 		stored: { docId: string; filed: string }[],
 		pending: { docId: string; filed: string; since: string }[],
-		attempted: string[]
+		attempted: string[],
+		annuals: { docId: string; entry: AnnualEntry }[]
 	) => {
 		const after = { ...ledger, read: { ...ledger.read, ...Object.fromEntries(stored.map((s) => [s.docId, s.filed])) } };
 		const open = new Set(planRun(entries, after, today, Infinity).todo.map((e) => e.docId));
+		const settled = { ...ledger.annuals, ...Object.fromEntries(annuals.map((a) => [a.docId, a.entry])) };
+		const openAnnuals = planAnnuals(entries, settled, matched, today, Infinity).todo;
+		for (const t of openAnnuals) open.add(t.entry.docId);
 		const next = nextLedger(
 			ledger,
 			{
 				stored,
 				pending,
 				attempted,
+				annuals,
 				indexes: indexes.map((i) => ({
 					year: i.year,
 					etag: i.etag,
@@ -255,7 +339,8 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 			today,
 			now
 		);
-		report.backlog = open.size;
+		report.backlog = open.size - openAnnuals.length;
+		report.annuals.backlog = openAnnuals.length;
 		const changed = JSON.stringify({ ...next, updatedAt: 0 }) !== JSON.stringify({ ...ledger, updatedAt: 0 });
 		if (changed) {
 			await store.putLedger(next);
@@ -263,23 +348,37 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 		}
 	};
 
-	if (!plan.todo.length) {
-		await finishLedger([], [], []);
+	if (!plan.todo.length && !annualPlan.todo.length) {
+		await finishLedger([], [], [], []);
 		return done();
 	}
-
-	/* 3. Who and what a row is measured against — or no run. */
-	const [roster, sec] = await Promise.all([houseMembers(), filers()]);
-	const titles = new Map(sec.map((f) => [f.symbol.toUpperCase(), f.title]));
-	const titleOf = (t: string) => titles.get(t);
+	if (!roster) throw new Error('house roster not read');
+	const byId = new Map(roster.members.map((e) => [e.member.id, e.member]));
 
 	/* 4. Read. */
 	const filings: StoredFiling[] = [];
 	const pending: { docId: string; filed: string; since: string }[] = [];
 	const unlinked = new Map<string, CongressIngestReport['unlinked'][number]>();
-	const queue = [...plan.todo];
+	const holdings: { member: string; holdings: StoredHoldings }[] = [];
+	const outcomes: { docId: string; entry: AnnualEntry }[] = [];
+
+	/** The symbol a row links to, by section 7's rule, with each refusal noted once for the report. */
+	const symbolOf = (r: { asset: string; assetType?: string; ticker?: string }): string | undefined => {
+		const link = linkSymbol(r, titleOf);
+		if (link && 'symbol' in link) return link.symbol;
+		if (link && !unlinked.has(link.ticker)) {
+			unlinked.set(link.ticker, {
+				ticker: link.ticker,
+				reason: link.unlinked,
+				asset: r.asset,
+				...(link.title ? { title: link.title } : {})
+			});
+		}
+		return undefined;
+	};
 
 	const readOne = async (e: HouseIndexEntry): Promise<void> => {
+		const member = memberOf(roster, e);
 		const base = {
 			id: filingId(e.docId),
 			chamber: 'house' as const,
@@ -291,7 +390,6 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 			storedAt: now,
 			expireAt: 0
 		};
-		const member = memberOf(roster, e);
 		const withMember = member ? { ...base, member } : base;
 
 		if (!isElectronicPtr(e.docId)) {
@@ -323,17 +421,8 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 			return;
 		}
 		const rows: StoredRow[] = ptr.rows.map((r) => {
-			const link = linkSymbol(r, titleOf);
-			if (link && 'symbol' in link) return { ...r, symbol: link.symbol };
-			if (link && !unlinked.has(link.ticker)) {
-				unlinked.set(link.ticker, {
-					ticker: link.ticker,
-					reason: link.unlinked,
-					asset: r.asset,
-					...(link.title ? { title: link.title } : {})
-				});
-			}
-			return r;
+			const symbol = symbolOf(r);
+			return symbol ? { ...r, symbol } : r;
 		});
 		filings.push({
 			...withMember,
@@ -346,9 +435,85 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 		});
 	};
 
+	const readAnnual = async ({ entry: e, member, amends }: AnnualTodo<HouseIndexEntry>): Promise<void> => {
+		const id = filingId(e.docId);
+		const base: StoredHoldings = {
+			id,
+			docId: e.docId,
+			year: e.year,
+			filed: e.filed,
+			url: annualUrl(e.year, e.docId),
+			kind: e.filingType === 'A' ? 'amendment' : 'annual',
+			...(amends ? { amends } : {}),
+			state: 'paper',
+			storedAt: now
+		};
+		const entry = (state: AnnualEntry['state'], since?: string): AnnualEntry => ({
+			filed: e.filed,
+			member,
+			year: e.year,
+			state,
+			...(since ? { since } : {})
+		});
+
+		if (!isElectronicAnnual(e.docId)) {
+			holdings.push({ member, holdings: base });
+			return;
+		}
+		requests++;
+		let items;
+		try {
+			items = await annualItems(e.year, e.docId);
+		} catch (err) {
+			if (statusOf(err) === 404) {
+				const prior = ledger.annuals[e.docId];
+				const since = prior?.state === 'pending' && prior.since ? prior.since : today;
+				if (daysBetween(since, today) >= MISSING_AFTER_DAYS) {
+					holdings.push({ member, holdings: { ...base, state: 'missing', missingSince: since } });
+				} else {
+					outcomes.push({ docId: e.docId, entry: entry('pending', since) });
+					report.annuals.pending.push(id);
+				}
+				return;
+			}
+			report.annuals.failed.push({ id, status: statusOf(err), error: wordsOf(err) });
+			return;
+		}
+
+		const annual = readHouseAnnual(e.docId, items);
+		if (annual.paper) {
+			holdings.push({ member, holdings: base });
+			return;
+		}
+		if (annual.header.kind === 'other') {
+			outcomes.push({ docId: e.docId, entry: entry('other') });
+			report.annuals.other.push(id);
+			return;
+		}
+		// No table and no "None disclosed." is nothing known, never "holds nothing".
+		const complete = annual.read === annual.expected && annual.scheduleA !== 'not-found';
+		holdings.push({
+			member,
+			holdings: {
+				...base,
+				state: complete ? 'read' : 'partial',
+				pages: annual.pages,
+				scheduleA: annual.scheduleA,
+				expected: annual.expected,
+				read: annual.read,
+				assets: annual.assets.map((a) => holdingRowOf(a, symbolOf(a)))
+			}
+		});
+	};
+
+	// PTRs first, then annuals, through one pair of workers at the Clerk's gate.
+	const queue: (() => Promise<void>)[] = [
+		...plan.todo.map((e) => () => readOne(e)),
+		...annualPlan.todo.map((t) => () => readAnnual(t))
+	];
 	await Promise.all(
 		Array.from({ length: Math.min(PARALLEL, queue.length) }, async () => {
-			for (let e = queue.shift(); e; e = queue.shift()) await readOne(e);
+			for (let task = queue.shift(); task; task = queue.shift()) await task();
 		})
 	);
 
@@ -371,7 +536,6 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 		report.rows += f.rows?.length ?? 0;
 	}
 	report.pending = pending.map((p) => filingId(p.docId));
-	report.unlinked = [...unlinked.values()];
 
 	/* 5. Packs, from the filings this run touched. */
 	const touched = new Set(filings.map((f) => f.id));
@@ -399,43 +563,71 @@ async function run({ limit = READS_PER_RUN, now = Date.now() }: { limit?: number
 		monthPacks.push(rebuildMonth(await store.month(m), m, filings, marks, today, now));
 	}
 
-	const memberDocs: MemberDoc[] = [];
-	const byId = new Map(roster.members.map((e) => [e.member.id, e.member]));
+	const memberDocs = new Map<string, MemberDoc>();
 	for (const id of new Set(filings.flatMap((f) => (f.member ? [f.member] : [])))) {
 		const identity = byId.get(id);
-		if (identity) memberDocs.push(rebuildMember(await store.member(id), identity, filings, today, now));
+		if (identity) memberDocs.set(id, rebuildMember(await store.member(id), identity, filings, today, now));
 	}
+
+	/* Holdings, onto the members' documents — the ones just rebuilt, or as stored. */
+	const annualOrder = new Map(annualPlan.todo.map((t, i) => [t.entry.docId, i]));
+	holdings.sort((a, b) => annualOrder.get(a.holdings.docId)! - annualOrder.get(b.holdings.docId)!);
+	for (const { member, holdings: h } of holdings) {
+		const identity = byId.get(member);
+		const prior = memberDocs.get(member) ?? (await store.member(member));
+		const doc = identity ? withHoldings(prior, identity, h, today, now) : null;
+		const outcome: AnnualEntry = { filed: h.filed, member, year: h.year, state: doc ? 'stored' : 'other' };
+		outcomes.push({ docId: h.docId, entry: outcome });
+		if (!doc) {
+			// A newer report is already on the document: this one is superseded, never written over it.
+			report.annuals.other.push(h.id);
+			continue;
+		}
+		memberDocs.set(member, doc);
+		if (h.state === 'read') report.annuals.read.push(h.id);
+		if (h.state === 'partial') report.annuals.partial.push({ id: h.id, expected: h.expected ?? 0, read: h.read ?? 0 });
+		if (h.state === 'paper') report.annuals.paper.push(h.id);
+		if (h.state === 'missing') report.annuals.missing.push(h.id);
+		report.annuals.assets += h.assets?.length ?? 0;
+		report.annuals.unread += h.assets?.filter((a) => a.unread).length ?? 0;
+	}
+	report.unlinked = [...unlinked.values()];
 
 	/* Sizes, before anything is written. */
 	const sized: { path: string; doc: unknown }[] = [
 		...filings.map((f) => ({ path: `congressFilings/${f.id}`, doc: f })),
 		...memberYears.map((p) => ({ path: `congressMemberYears/${p.member}-${p.year}`, doc: packMemberYear(p) })),
 		...monthPacks.map((p) => ({ path: `congressMonths/${p.month}`, doc: packMonth(p) })),
-		...memberDocs.map((p) => ({ path: `congressMembers/${p.member.id}`, doc: packMember(p) }))
+		...[...memberDocs.values()].map((p) => ({ path: `congressMembers/${p.member.id}`, doc: packMember(p) }))
 	];
 	for (const s of sized) {
 		const bytes = docBytes(s.doc);
 		if (!report.largest || bytes > report.largest.bytes) report.largest = { path: s.path, bytes };
+		const held = s.path.startsWith('congressMembers/') && (s.doc as { holdings?: unknown }).holdings;
+		if (held && (!report.annuals.largest || bytes > report.annuals.largest.bytes)) {
+			report.annuals.largest = { path: s.path, bytes };
+		}
 		if (!fits(s.doc)) {
 			throw new Error(`${s.path} would be ${bytes} bytes, over Firestore's 1 MiB ceiling`);
 		}
 	}
 
 	/* Filings, then packs, then the ledger — last. */
-	if (filings.length) {
-		await store.putFilings(filings);
-		await store.putPacks({ months: monthPacks, memberYears, members: memberDocs });
+	if (filings.length) await store.putFilings(filings);
+	if (filings.length || memberDocs.size) {
+		await store.putPacks({ months: monthPacks, memberYears, members: [...memberDocs.values()] });
 		report.status = 'stored';
 	}
 	report.writes.filings = filings.length;
 	report.writes.memberYears = memberYears.length;
 	report.writes.months = monthPacks.length;
-	report.writes.members = memberDocs.length;
+	report.writes.members = memberDocs.size;
 
 	await finishLedger(
 		filings.map((f) => ({ docId: f.docId, filed: f.filed })),
 		pending,
-		plan.todo.map((e) => e.docId)
+		plan.todo.map((e) => e.docId),
+		outcomes
 	);
 
 	return done();
