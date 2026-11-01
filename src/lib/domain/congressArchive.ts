@@ -20,7 +20,7 @@
  * ```
  * congressFilings/{H-20030891}            one filing: header and every row as read
  * congressMonths/{YYYY-MM}                the feed: every filing and row filed that month
- * congressMembers/{bioguide}              identity and the member's filings
+ * congressMembers/{bioguide}              identity, the member's filings, the latest annual's holdings
  * congressMemberYears/{bioguide}-{YYYY}   one member's rows for one trade year
  * congressLedger/house                    the cursor: what has been read, the index ETags
  * ```
@@ -40,7 +40,10 @@
  *   cannot drift from its filings and a run read twice writes the same pack.
  * - **Member-years, not one member document**, because the heaviest trader
  *   outgrows one: Lisa McClain's 2025 is 1,371 rows. The member document is
- *   identity and a list of filings, the member page's index.
+ *   identity and a list of filings, the member page's index — and the
+ *   holdings of the member's latest annual report, which have their own rules
+ *   (`domain/congressHoldings.ts`): an amendment replaces the original, and
+ *   they are kept two years rather than six months.
  * - **A paper filing is one entry** in its month's `filings` list (member,
  *   date, state, the year that builds its link) and in its member's list, and
  *   has no rows — the scan is never read.
@@ -113,7 +116,8 @@
  * - a filing: its own filing date;
  * - a month pack: the last day of its month, the newest filing it can hold;
  * - a member-year and a member: the newest filing date among their rows or
- *   filings, recomputed on every rebuild.
+ *   filings, recomputed on every rebuild — and a member carrying holdings
+ *   not before two years after that report's filing date.
  *
  * TTL can lag a day, and a pack outlives its oldest rows, so every reader
  * filters by filing date as well (`inRetention`), and every rebuild drops
@@ -139,6 +143,18 @@
  */
 
 import { AMOUNT_BANDS, isOwnerCode, type OwnerCode } from './congress';
+import {
+	annualRank,
+	holdingsExpiry,
+	nextAnnuals,
+	packAnnualEntry,
+	packHoldings,
+	unpackAnnualEntry,
+	unpackHoldings,
+	type AnnualEntry,
+	type PackedHoldings,
+	type StoredHoldings
+} from './congressHoldings';
 import type { CongressMember } from './congressMembers';
 import type { FilingStatus, HouseFiler as PdfFiler, HouseRow, RowField } from './houseReport';
 
@@ -576,6 +592,8 @@ export interface MemberYearPack {
 export interface MemberDoc {
 	member: CongressMember;
 	filings: FilingEntry[];
+	/** The latest annual report's Schedule A (`domain/congressHoldings.ts`); absent before one is read. */
+	holdings?: StoredHoldings;
 	updatedAt: number;
 	expireAt: number;
 }
@@ -660,7 +678,17 @@ export function rebuildMonth(
 	return { month, filings, rows, updatedAt: now, expireAt: expiryOf(lastDayOf(month)) };
 }
 
-/** A member's document: identity from today's chamber list, and every filing still kept. */
+/**
+ * When a member's document may be deleted: six months after its newest
+ * filing, or two years after its holdings' report, whichever is later
+ * (`domain/congressHoldings.ts` says why holdings are kept longer).
+ */
+function memberExpiry(filings: readonly FilingEntry[], holdings: StoredHoldings | undefined, today: string): number {
+	const trades = expiryOf(filings.at(-1)?.filed ?? today);
+	return holdings ? Math.max(trades, holdingsExpiry(holdings.filed)) : trades;
+}
+
+/** A member's document: identity from today's chamber list, every filing still kept, and the holdings it had. */
 export function rebuildMember(
 	prior: MemberDoc | null,
 	member: CongressMember,
@@ -674,8 +702,30 @@ export function rebuildMember(
 	const filings = [...(prior?.filings ?? []).filter((e) => !ids.has(e.id)), ...mine.map(entryOf)]
 		.filter((e) => e.filed >= cutoff)
 		.sort(byFiled);
-	const newest = filings.at(-1)?.filed ?? today;
-	return { member, filings, updatedAt: now, expireAt: expiryOf(newest) };
+	const doc: MemberDoc = { member, filings, updatedAt: now, expireAt: 0 };
+	if (prior?.holdings) doc.holdings = prior.holdings;
+	doc.expireAt = memberExpiry(filings, doc.holdings, today);
+	return doc;
+}
+
+/**
+ * A member's document with a newly read annual report as its holdings — when
+ * it ranks at or above the one it holds (`annualRank`: a later year, or a
+ * later amendment of the same one), so a run can never put an older report
+ * back over a newer one. `null` when it does not, and nothing is written.
+ * Filings past retention are dropped as `rebuildMember` drops them.
+ */
+export function withHoldings(
+	prior: MemberDoc | null,
+	member: CongressMember,
+	holdings: StoredHoldings,
+	today: string,
+	now: number
+): MemberDoc | null {
+	if (prior?.holdings && annualRank(holdings, prior.holdings) < 0) return null;
+	const cutoff = retentionCutoff(today);
+	const filings = (prior?.filings ?? []).filter((e) => e.filed >= cutoff);
+	return { member, filings, holdings, updatedAt: now, expireAt: memberExpiry(filings, holdings, today) };
 }
 
 /* ---- The ledger ------------------------------------------------------------------ */
@@ -688,6 +738,8 @@ export interface CongressLedger {
 	pending: Record<string, { filed: string; since: string }>;
 	/** Reporting year → the index's validators, only for a year with nothing left to read. */
 	indexes: Record<string, IndexStamp>;
+	/** Annual reports and their amendments, by `DocID`: what became of each (`domain/congressHoldings.ts`). */
+	annuals: Record<string, AnnualEntry>;
 	/** The newest filing date stored. */
 	through?: string;
 	updatedAt: number;
@@ -710,7 +762,14 @@ export interface IndexStamp {
 	lastModified?: string;
 }
 
-export const emptyLedger = (): CongressLedger => ({ chamber: 'house', read: {}, pending: {}, indexes: {}, updatedAt: 0 });
+export const emptyLedger = (): CongressLedger => ({
+	chamber: 'house',
+	read: {},
+	pending: {},
+	indexes: {},
+	annuals: {},
+	updatedAt: 0
+});
 
 /** One filing as the run plans it — the index's fields it needs. */
 export interface Planned {
@@ -759,6 +818,8 @@ export function nextLedger(
 		attempted: readonly string[];
 		/** Per year read this run: its validators and whether anything in it is still unread. */
 		indexes: readonly ({ year: number; drained: boolean; notModified: boolean } & IndexStamp)[];
+		/** What became of each annual the run attempted. */
+		annuals?: readonly { docId: string; entry: AnnualEntry }[];
 	},
 	today: string,
 	now: number
@@ -786,8 +847,9 @@ export function nextLedger(
 		else delete indexes[String(i.year)];
 	}
 
+	const annuals = nextAnnuals(prior.annuals, run.annuals ?? [], today);
 	const through = Object.values(read).reduce((d, f) => (f > d ? f : d), prior.through ?? '');
-	return { chamber: prior.chamber, read, pending, indexes, ...(through ? { through } : {}), updatedAt: now };
+	return { chamber: prior.chamber, read, pending, indexes, annuals, ...(through ? { through } : {}), updatedAt: now };
 }
 
 /* ---- Sizes ------------------------------------------------------------------- */
@@ -819,6 +881,7 @@ export interface PackedMemberYear {
 export interface PackedMember {
 	member: CongressMember;
 	filings: string[];
+	holdings?: PackedHoldings;
 	updatedAt: number;
 	expireAt: number;
 }
@@ -830,6 +893,8 @@ export interface PackedLedger {
 	/** `"20030891 2026-10-03 2026-10-04"` — filed, then the first 404. */
 	pending: string[];
 	indexes: Record<string, IndexStamp>;
+	/** `"10075701 2026-05-15 P000197 2025 stored"` (`packAnnualEntry`). */
+	annuals: string[];
 	through?: string;
 	updatedAt: number;
 	checkedAt?: number;
@@ -854,6 +919,7 @@ export const packMemberYear = (p: MemberYearPack): PackedMemberYear => ({
 export const packMember = (p: MemberDoc): PackedMember => ({
 	member: p.member,
 	filings: p.filings.map(packEntry),
+	...(p.holdings ? { holdings: packHoldings(p.holdings) } : {}),
 	updatedAt: p.updatedAt,
 	expireAt: p.expireAt
 });
@@ -863,6 +929,7 @@ export const packLedger = (l: CongressLedger): PackedLedger => ({
 	read: Object.entries(l.read).map(([id, filed]) => `${id} ${filed}`),
 	pending: Object.entries(l.pending).map(([id, p]) => `${id} ${p.filed} ${p.since}`),
 	indexes: Object.fromEntries(Object.entries(l.indexes).map(([y, v]) => [y, { ...v }])),
+	annuals: Object.entries(l.annuals).map(([id, a]) => packAnnualEntry(id, a)),
 	...(l.through ? { through: l.through } : {}),
 	updatedAt: l.updatedAt,
 	...(l.checkedAt !== undefined ? { checkedAt: l.checkedAt } : {})
@@ -899,12 +966,15 @@ export function unpackMemberYear(raw: Raw): MemberYearPack | null {
 export function unpackMember(raw: Raw): MemberDoc | null {
 	const m = raw?.member as CongressMember | undefined;
 	if (!raw || !m || typeof m.id !== 'string' || typeof m.name !== 'string') return null;
-	return {
+	const doc: MemberDoc = {
 		member: m,
 		filings: strings(raw.filings).map(unpackEntry).filter(present),
 		updatedAt: isNum(raw.updatedAt) ? raw.updatedAt : 0,
 		expireAt: isNum(raw.expireAt) ? raw.expireAt : 0
 	};
+	const holdings = unpackHoldings(raw.holdings);
+	if (holdings) doc.holdings = holdings;
+	return doc;
 }
 
 export function unpackLedger(raw: Raw): CongressLedger | null {
@@ -929,11 +999,17 @@ export function unpackLedger(raw: Raw): CongressLedger | null {
 			if (stamp.etag || stamp.lastModified) indexes[y] = stamp;
 		}
 	}
+	const annuals: Record<string, AnnualEntry> = {};
+	for (const s of strings(raw.annuals)) {
+		const a = unpackAnnualEntry(s);
+		if (a) annuals[a[0]] = a[1];
+	}
 	return {
 		chamber: 'house',
 		read,
 		pending,
 		indexes,
+		annuals,
 		...(typeof raw.through === 'string' && ISO.test(raw.through) ? { through: raw.through } : {}),
 		updatedAt: isNum(raw.updatedAt) ? raw.updatedAt : 0,
 		...(isNum(raw.checkedAt) ? { checkedAt: raw.checkedAt } : {})
