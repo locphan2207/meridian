@@ -691,7 +691,18 @@ export interface CongressLedger {
 	/** The newest filing date stored. */
 	through?: string;
 	updatedAt: number;
+	/**
+	 * The heartbeat: when a run last read the index to the end, epoch ms —
+	 * written by every run that did, a `304` included, where `updatedAt` moves
+	 * only when the ledger's contents do. The feed's staleness is measured
+	 * from it (`lastChecked`), since a quiet week of `304`s otherwise leaves
+	 * no trace a reader could tell from a scheduler that stopped.
+	 */
+	checkedAt?: number;
 }
+
+/** When a run last read the index: the heartbeat, else — a ledger from before it — its last change. */
+export const lastChecked = (l: Pick<CongressLedger, 'checkedAt' | 'updatedAt'>) => l.checkedAt ?? l.updatedAt;
 
 /** What an index answered that makes the next read of it conditional. */
 export interface IndexStamp {
@@ -821,6 +832,7 @@ export interface PackedLedger {
 	indexes: Record<string, IndexStamp>;
 	through?: string;
 	updatedAt: number;
+	checkedAt?: number;
 }
 
 export const packMonth = (p: MonthPack): PackedMonth => ({
@@ -852,7 +864,8 @@ export const packLedger = (l: CongressLedger): PackedLedger => ({
 	pending: Object.entries(l.pending).map(([id, p]) => `${id} ${p.filed} ${p.since}`),
 	indexes: Object.fromEntries(Object.entries(l.indexes).map(([y, v]) => [y, { ...v }])),
 	...(l.through ? { through: l.through } : {}),
-	updatedAt: l.updatedAt
+	updatedAt: l.updatedAt,
+	...(l.checkedAt !== undefined ? { checkedAt: l.checkedAt } : {})
 });
 
 type Raw = Record<string, unknown> | null | undefined;
@@ -922,7 +935,8 @@ export function unpackLedger(raw: Raw): CongressLedger | null {
 		pending,
 		indexes,
 		...(typeof raw.through === 'string' && ISO.test(raw.through) ? { through: raw.through } : {}),
-		updatedAt: isNum(raw.updatedAt) ? raw.updatedAt : 0
+		updatedAt: isNum(raw.updatedAt) ? raw.updatedAt : 0,
+		...(isNum(raw.checkedAt) ? { checkedAt: raw.checkedAt } : {})
 	};
 }
 
