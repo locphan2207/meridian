@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCache } from './cache';
-import { resetGates, TooLarge, upstream, UpstreamError } from './http';
+import { resetGates, TooLarge, upstream, upstreamTagged, UpstreamError } from './http';
 import { describeBody } from './refusal';
 import * as nasdaq from './sources/nasdaq';
 
@@ -311,5 +311,63 @@ describe('upstream: a body over maxBytes', () => {
 		expect(e).toBeInstanceOf(TooLarge);
 		expect(e.bytes).toBe(31_000_000);
 		expect(pulled).toBeLessThanOrEqual(1);
+	});
+});
+
+describe('upstreamTagged: a conditional GET', () => {
+	const INDEX = 'https://disclosures-clerk.house.gov/public_disc/financial-pdfs/2026FD.zip';
+
+	function etagFetch(current: string) {
+		const sent: (string | undefined)[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (_url: string, init?: RequestInit) => {
+				const tag = (init?.headers as Record<string, string>)['If-None-Match'];
+				sent.push(tag);
+				if (tag === current) return new Response(null, { status: 304, headers: { etag: current } });
+				return new Response('zip bytes', { status: 200, headers: { etag: current } });
+			})
+		);
+		return sent;
+	}
+
+	it('answers the body and its ETag, then "not modified" when the tag still holds', async () => {
+		const sent = etagFetch('"df2c9ca36e68dd1:0"');
+		const first = await upstreamTagged<string>(INDEX, { source: 'house-clerk', accept: 'text' });
+		expect(first).toEqual({ notModified: false, body: 'zip bytes', etag: '"df2c9ca36e68dd1:0"' });
+		const again = await upstreamTagged<string>(INDEX, {
+			source: 'house-clerk',
+			accept: 'text',
+			etag: '"df2c9ca36e68dd1:0"'
+		});
+		expect(again).toEqual({ notModified: true });
+		expect(sent).toEqual([undefined, '"df2c9ca36e68dd1:0"']);
+	});
+
+	it('reads the new body when the tag is stale', async () => {
+		etagFetch('"new"');
+		const answer = await upstreamTagged<string>(INDEX, { source: 'house-clerk', accept: 'text', etag: '"old"' });
+		expect(answer).toEqual({ notModified: false, body: 'zip bytes', etag: '"new"' });
+	});
+});
+
+describe('upstream: the House Clerk gate', () => {
+	const PDF = (i: number) => `https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/2003${i}.pdf`;
+
+	it('puts no more than two requests on the Clerk at once', async () => {
+		const f = fakeFetch(() => ({ status: 200, body: 'pdf', type: 'application/pdf' }));
+		await Promise.all(Array.from({ length: 6 }, (_, i) => upstream(PDF(i), { source: 'house-clerk', accept: 'text' })));
+		expect(f.calls).toHaveLength(6);
+		expect(f.peak()).toBe(2);
+	});
+
+	it('cools down on a 403, keeps its status, and sends nothing more', async () => {
+		const f = fakeFetch(() => ({ status: 403, body: 'Forbidden', type: 'text/html' }));
+		const e = await rejection(upstream(PDF(1), { source: 'house-clerk', accept: 'text' }));
+		expect(e.status).toBe(403);
+		const next = await rejection(upstream(PDF(2), { source: 'house-clerk', accept: 'text' }));
+		expect(next.status).toBe(403);
+		expect(next.message).toMatch(/not sent/);
+		expect(f.calls).toHaveLength(1);
 	});
 });
