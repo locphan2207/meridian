@@ -148,17 +148,33 @@ describe('a run', () => {
 		expect((await store.member('M001239'))?.filings).toHaveLength(2);
 	});
 
-	it('then costs one conditional request and writes nothing', async () => {
+	it('then costs one conditional request and writes only the heartbeat', async () => {
 		clerk.houseIndex.mockResolvedValueOnce({ notModified: false, ...STAMP, unreadable: 0, entries: [entry('20016861', '2026-10-20')] });
 		await ingest({ now: NOW });
+		const before = await store.ledger();
 		writes.length = 0;
 
+		const later = NOW + 12 * 3_600_000;
 		clerk.houseIndex.mockResolvedValueOnce({ notModified: true });
-		const again = await ingest({ now: NOW });
+		const again = await ingest({ now: later });
 
 		expect(clerk.houseIndex).toHaveBeenLastCalledWith(2026, STAMP);
-		expect(again).toMatchObject({ status: 'not-modified', requests: 1, writes: { filings: 0, ledger: 0 } });
-		expect(writes).toEqual([]);
+		expect(again).toMatchObject({ status: 'not-modified', requests: 1, writes: { filings: 0, ledger: 1 } });
+		expect(writes).toEqual(['ledger']);
+		// The contents are as they were; only the heartbeat moved.
+		expect(await store.ledger()).toEqual({ ...before, checkedAt: later });
+	});
+
+	it('leaves the heartbeat on a run with nothing new, without moving updatedAt', async () => {
+		const index = { notModified: false, ...STAMP, unreadable: 0, entries: [entry('20016861', '2026-10-20')] };
+		clerk.houseIndex.mockResolvedValue(index);
+		await ingest({ now: NOW });
+		const later = NOW + 3_600_000;
+		// The validators were kept, but a server that ignores them answers 200 with the same entries.
+		const again = await ingest({ now: later });
+
+		expect(again).toMatchObject({ status: 'nothing-new', writes: { filings: 0, ledger: 1 } });
+		expect(await store.ledger()).toMatchObject({ updatedAt: NOW, checkedAt: later });
 	});
 
 	it('reads the previous year\'s index too from January to June', async () => {
