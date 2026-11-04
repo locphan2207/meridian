@@ -230,14 +230,38 @@ print the key or the VM's metadata.
 
 ## Signing in to the owner's Google Cloud account
 
-The owner has said it is fine to sign in to their Google Cloud account when a task needs more
-than the two service-account keys allow, such as creating a Cloud Scheduler job, enabling a
-Firestore TTL policy or changing a role. "Never change production settings" covers changes
-nobody asked for. A change the owner asked for may be made through their sign-in.
+The owner's sign-in is the last resort, for a change neither service-account key is allowed to
+make, such as changing a role. "Never change production settings" covers changes nobody asked
+for. A change the owner asked for may be made through the keys, or through their sign-in when
+the keys cannot.
 
-- Try the keys first. `MERIDIAN_RELEASE_KEY` releases. `MERIDIAN_JOBS_KEY` (meridian-jobs:
-  Cloud Scheduler Job Runner and Viewer) can run and inspect the jobs. Sign in only when
-  both are refused.
+**Before asking the owner to sign in, prove that neither key can do it.** On 2026-11-04 the
+lead asked for a sign-in after only the release key was refused. The jobs key could have done
+the whole job. Asking for the owner's full account access when a scoped key would do is the
+mistake this section exists to prevent.
+
+1. **Ask Google what each key may do.** Activate each key in its own scratchpad
+   `CLOUDSDK_CONFIG`, then POST the permissions the task needs to
+   `https://cloudresourcemanager.googleapis.com/v1/projects/meridian-stock-dashboard:testIamPermissions`
+   with that key's access token. Any caller may ask this, unlike `get-iam-policy`, which both
+   keys are refused. Revoke and delete the config afterwards.
+2. **What each key held when measured (2026-11-04).** Re-measure if a task depends on it,
+   because roles change:
+   - `MERIDIAN_RELEASE_KEY` (meridian-release): releases, and `compute.instances.get`, so it
+     reads VM metadata such as `INGEST_TOKEN`. No Cloud Scheduler, no Firestore index or TTL.
+   - `MERIDIAN_JOBS_KEY` (meridian-jobs): `cloudscheduler.jobs.create`, `.update`, `.run` and
+     `.get`, and `datastore.indexes.list` and `.update` (Firestore TTL policies). It cannot
+     read VM metadata.
+3. **Combine the keys when the task is split between them.** For example, `deploy/collect-*.sh`:
+   read the ingest token with the release key (`vm_meta env-INGEST_TOKEN`), then run the
+   script under the jobs key with `INGEST_TOKEN` exported. The scripts accept it that way.
+   Never print the token.
+4. **Only if no key, or combination of keys, holds a needed permission,** ask the owner to
+   sign in. Tell them which permission is missing and which key lacks it, so they can decide
+   instead to grant it to a key.
+
+When signing in:
+
 - Use a separate `CLOUDSDK_CONFIG` in the scratchpad and `unset CLOUDSDK_AUTH_ACCESS_TOKEN`,
   which otherwise overrides every other credential. Run
   `gcloud auth login --no-launch-browser`, send the owner the URL, and wait for the
