@@ -32,9 +32,16 @@
  * answers five minutes at the edge — the shorter of the two, as everywhere.
  */
 
-import type { ApiChamberState, ApiCongressMember, ApiPoliticians } from '$lib/data/api';
+import type { ApiChamberState, ApiCongressMember, ApiMemberPart, ApiPolitician, ApiPoliticians } from '$lib/data/api';
 import type { FeedWindow } from '$lib/domain/congress';
-import type { CongressLedger, MonthPack } from '$lib/domain/congressArchive';
+import {
+	retentionCutoff,
+	type CongressLedger,
+	type FilingEntry,
+	type MemberDoc,
+	type MemberYearPack,
+	type MonthPack
+} from '$lib/domain/congressArchive';
 import {
 	SENATE_ABSENT,
 	chamberFailed,
@@ -44,6 +51,7 @@ import {
 	tradesOf,
 	windowSince
 } from '$lib/domain/congressFeed';
+import { filingOf, holdingsOf, memberTradesOf, memberYearsOf } from '$lib/domain/congressMember';
 import type { HouseRoster } from '$lib/domain/congressMembers';
 import { easternDate } from '$lib/domain/extendedBasis';
 import { cached } from './cache';
@@ -115,5 +123,129 @@ export async function politicians(window: FeedWindow, now = Date.now()): Promise
 			at: now
 		},
 		degraded: stored.status === 'rejected' || (roster.status === 'rejected' && trades.length > 0)
+	};
+}
+
+/* ---- One member ------------------------------------------------------------ */
+
+export interface PoliticianView {
+	view: ApiPolitician;
+	degraded: boolean;
+}
+
+const ledgerOf = (store: ReturnType<typeof congressHistory>) =>
+	cached<CongressLedger | null>(`congress:${store.name}:ledger`, { ttl: TEN_MINUTES }, () => store.ledger());
+
+const failedPart = (e: unknown): ApiMemberPart => {
+	const status = statusOf(e);
+	return status === undefined ? { state: 'failed', message: wordsOf(e) } : { state: 'failed', message: wordsOf(e), status };
+};
+
+/**
+ * The member page, composed: who the member is, their six months of trades,
+ * the filings behind them and their latest annual report's holdings.
+ *
+ * Called by `GET /api/politicians/[member]` alone. `null` is "no member
+ * page": the ID is no sitting member of the House on the Clerk's own list
+ * (owner's decision: a former member is shown in the feed as filed, with no
+ * page). Four reads, settled apart:
+ *
+ * - **The House roster**, for identity and for that decision. If it fails,
+ *   the member document's stored identity stands in — it was the roster's,
+ *   as of the last run — and the answer is held a minute; with neither, the
+ *   roster's failure is the answer, because "no such member" cannot be told
+ *   from "the list did not answer".
+ * - **The member-year packs** for the trade years the six months can reach
+ *   (`memberYearsOf`): the transactions. One failing fails `transactions`
+ *   alone.
+ * - **The member document**: the filing list (paper included) and the
+ *   holdings. Failing fails `record` alone; the trades still stand, each
+ *   linking its PDF by its filing year.
+ * - **The ledger**, for the House's standing, as on the feed.
+ *
+ * Ten minutes per read in `cache.ts`, as the feed's, so a reader moving
+ * between the feed and member pages shares the ledger; five at the edge.
+ */
+export async function politician(id: string, now = Date.now()): Promise<PoliticianView | null> {
+	const store = congressHistory();
+	const today = easternDate(new Date(now));
+	const since = retentionCutoff(today);
+
+	const [roster, doc, years, ledger] = await Promise.allSettled([
+		houseMembers(),
+		cached<MemberDoc | null>(`congress:${store.name}:member:${id}`, { ttl: TEN_MINUTES }, () => store.member(id)),
+		Promise.all(
+			memberYearsOf(since, today).map((y) =>
+				cached<MemberYearPack | null>(`congress:${store.name}:memberYear:${id}-${y}`, { ttl: TEN_MINUTES }, () =>
+					store.memberYear(id, y)
+				)
+			)
+		),
+		ledgerOf(store)
+	]);
+
+	let member: ApiCongressMember;
+	if (roster.status === 'fulfilled') {
+		const entry = (roster.value as HouseRoster).members.find((e) => e.member.id === id);
+		if (!entry) return null;
+		member = memberOf(entry.member);
+	} else if (doc.status === 'fulfilled' && doc.value) {
+		console.error('[meridian] House roster read failed; member page drawn from the stored identity:', roster.reason);
+		member = memberOf(doc.value.member);
+	} else {
+		throw roster.reason;
+	}
+
+	const house =
+		ledger.status === 'fulfilled' ? houseState(ledger.value, now) : chamberFailed(wordsOf(ledger.reason), statusOf(ledger.reason));
+	// Absent is "nothing has run": no ledger, and nothing stored for the member
+	// either — a ledger read held in the cache from before the first run must
+	// not hide documents that run wrote.
+	const nothing =
+		ledger.status === 'fulfilled' &&
+		!ledger.value &&
+		!(doc.status === 'fulfilled' && doc.value) &&
+		!(years.status === 'fulfilled' && years.value.some(Boolean));
+	const stored: ApiMemberPart = nothing ? { state: 'absent', message: 'Nothing has been collected yet.' } : { state: 'ok' };
+
+	const entries = new Map<string, FilingEntry>();
+	const view: ApiPolitician = {
+		member,
+		today,
+		since,
+		trades: [],
+		transactions: stored,
+		filings: [],
+		record: stored,
+		house,
+		durable: store.durable,
+		at: now
+	};
+	const urlOf = (e: FilingEntry) => ptrUrl(e.year, e.id.replace(/^H-/, ''));
+
+	if (doc.status === 'fulfilled') {
+		const filings = (doc.value?.filings ?? []).filter((e) => e.filed >= since && e.filed <= today);
+		for (const e of filings) entries.set(e.id, e);
+		view.filings = filings.map((e) => filingOf(e, urlOf(e)));
+		if (doc.value?.holdings) view.holdings = holdingsOf(doc.value.holdings);
+	} else {
+		console.error(`[meridian] congressional member ${id} read failed:`, doc.reason);
+		view.record = failedPart(doc.reason);
+	}
+
+	if (years.status === 'fulfilled') {
+		view.trades = memberTradesOf(years.value, member, entries, since, today, urlOf);
+	} else {
+		console.error(`[meridian] congressional member-years of ${id} read failed:`, years.reason);
+		view.transactions = failedPart(years.reason);
+	}
+
+	return {
+		view,
+		degraded:
+			roster.status === 'rejected' ||
+			doc.status === 'rejected' ||
+			years.status === 'rejected' ||
+			ledger.status === 'rejected'
 	};
 }
