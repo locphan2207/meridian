@@ -337,6 +337,25 @@ than the House's, and its paper filings are handled exactly as the House's.
 probe as the House's (a month of PTRs, the HTML parse, the paper share), and
 this section rewritten with numbers.
 
+### Production result (2026-11-04)
+
+A temporary endpoint (PR #135, since removed) made the three requests once
+from the production VM at about 04:15 UTC, with a truthful User-Agent
+(`secUserAgent()`, "Meridian (https://meridianstock.app)"):
+
+1. `GET /search/` → 302 to `/search/home/`, 111 ms.
+2. `GET /search/home/` → 200, the terms page, 118 ms.
+3. `POST /search/home/` (the agreement, `prohibition_agreement=1` plus the CSRF
+   token) → **403, Akamai "Access Denied"**, 52 ms.
+
+So the eFD site's Akamai front refuses the agreement POST from the production
+address too, as it did from a cloud container on 2026-11-01. Getting past it
+would mean posing as a browser, which this project declines (as with
+`charting.nasdaq.com`). **Outcome (owner): the Politicians tab stays
+House-only. Phase 6, the Senate, is not built.** The owner agreed to the eFD
+terms on Meridian's behalf; that consent stays on record if the site ever lets
+an identified client through.
+
 ### Do the terms allow our use?
 
 This applies to **both chambers**: § 13107(c) covers every report filed under
@@ -802,6 +821,10 @@ The seven questions this section asked, as the owner answered them. The
    it would mean posing as a browser, which this project declines (as with
    `charting.nasdaq.com`). The Senate waits on a test from the production VM or
    stays out.*
+   *2026-11-04: tested once from the production VM, same result — the
+   agreement POST answered 403 Akamai "Access Denied" (section 3). **Outcome:
+   House-only. Phase 6 (the Senate) is not built.** The owner's consent to the
+   terms stays on record if the site ever lets an identified client through.*
 2. **Paper filings are not itemised.** They are left out of the feed's table,
    its counts and its header sentence. The member page carries one line, "N
    reports filed on paper, not itemised — view PDFs".
