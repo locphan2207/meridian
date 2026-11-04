@@ -843,6 +843,15 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-04 — Screener: AI search, redesigned for Google Cloud.** On the
+  owner's direction ("design to fit Google Cloud … what tools are we using,
+  what is the cost estimate when we scale up"), `ai-screener.md` is now a
+  high-level design on Google Cloud: Gemini 3.5 Flash-Lite on Vertex AI in
+  the `us` multi-region, called with the VM's service account instead of an
+  API key, a Vertex spend cap as the outer bound, and a cost table at 1k–1M
+  searches a day from Google's published prices. The product behaviour and
+  measured limits are unchanged; the implementation companion predates it and
+  defers to it on the model, authentication and cost.
 - **2026-11-04 — Screener: AI search, rewritten at system level.** On the
   owner's request ("high level, system, not that down to coding design"),
   `ai-screener.md` is now the system design: components, the request flow,

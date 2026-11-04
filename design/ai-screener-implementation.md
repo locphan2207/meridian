@@ -1,7 +1,10 @@
 # Screener AI search: implementation companion
 
 This is the implementation companion to [`ai-screener.md`](ai-screener.md), the system design.
-Where the two disagree, the system design wins.
+It predates the Google Cloud design of 4 November 2026: it still describes
+Claude Haiku 5.5 over Anthropic's API, an API key in VM metadata and that
+model's cost. Where the two differ (the model, authentication and cost above
+all), `ai-screener.md` wins.
 
 Status: **proposed** (4 November 2026), for issue #125. Not built. The
 product design is the canvas linked from the issue (four boards: Ask,
