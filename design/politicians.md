@@ -821,3 +821,13 @@ self-check. The one row the probe missed was a type the text layer joins to
 the asset name ("NiSource Inc Common Stock (NI) [ST] S (partial)"), now split
 off where it follows the asset-type code. 11,297 amounts (99.86%) are one of
 the eleven bands; the other 16 are exact figures, kept as filed.
+
+*2026-11-04: phase 5 is built.* 5a stored each member's latest annual on
+`congressMembers/{bioguide}.holdings`; 5b is the member page,
+`/politicians/{bioguide}` and `GET /api/politicians/[member]`, composed in
+`lib/server/congress.ts` (`politician`) from the roster, the member-year packs
+of the trade years six months can reach, the member document and the ledger,
+settled apart; its pure half is `domain/congressMember.ts`. A bioguide ID that
+is no sitting member of the House answers 404 (decision 7). No amount is
+summed: the board's "Value as filed" tile is dropped rather than drawn as a
+sum of ranges.

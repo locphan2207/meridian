@@ -843,6 +843,35 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-04 — Politicians: the member page.** `/politicians/{bioguide}`,
+  from the canvas's member board and its share of the phone and states boards
+  (issue #126, phase 5b). A header on the accent wash with the member's
+  portrait (Wikimedia Commons, through `/api/politicians/{id}/portrait`, over
+  their initials, which stay when there is none), the plain party badge,
+  "House · CA-11", the name, one sentence ("Nancy Pelosi disclosed ten trades
+  in the last six months, all of them purchases made between … — every one in
+  a spouse’s name.") and four tiles: trades, filings, issuers, last traded.
+  **The board's "Value as filed" tile is not built**: it was a low–high sum
+  of ranges, and the issue's rule is never a midpoint or a total; the
+  timeline already draws every filed range where it was traded, which is the
+  distribution a tile could only have summarised. Under it, the timeline:
+  one bar a trade by date traded, as tall as its band (the amount bar's
+  eleven steps), purchases above the line in `--up` and sales below in
+  `--down` — the only colour on the page besides the amount bars. Drawn once
+  on arrival, the bars growing out of the line swept left to right over
+  eight `--stagger` beats, keyed by trade so a refresh replays nothing; none
+  of it under reduced motion. The Transactions / Holdings switch: the feed's
+  table without its member column (the phone's two lines keep the trade and
+  dates), with paper as one line, "N reports filed on paper, not itemised —
+  view PDFs"; the holdings are Schedule A as filed — asset (a resolved ticker
+  links the terminal), owner (Spouse, Joint, Child, Not stated), the value
+  range short, thirteen steps — under a line naming the report and its date
+  and saying it is a year behind and later trades are not added. A paper
+  annual is "Filed on paper — view PDF". Beside it, most traded (a neutral
+  bar, no colour) and the filing list with each PDF. Each half fails apart
+  as a notice in the store's words; a malformed or former member's ID is the
+  absent state. The feed's member marks and most-active list now draw the
+  portrait over the initials too, lazily, a day at the edge.
 - **2026-11-01 — Politicians: the feed.** The fifth view, from the design
   canvas's feed and states boards (issue #126, phase 4): a header sentence in
   the other views' voice ("Nine trades disclosed in the House since October

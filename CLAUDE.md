@@ -160,6 +160,15 @@ routes/api/politicians/  the feed: one window (14D·30D·90D) of stored trades, 
     lib/server/sources/{congressMembers,houseClerk}.ts   who a member is; the PDF's link
       lib/domain/congressFeed.ts               the rows, each chamber's standing, the
                                                sentence, most active, the filing delay
+
+routes/api/politicians/[member]/  one sitting member's page: six months of trades,
+                              the filings behind them, the latest annual's holdings
+  lib/server/congress.ts                       roster · member-years · member document ·
+                                               ledger, settled apart; a former member 404s
+    lib/server/history/ports.ts                the same store, read only
+    lib/server/sources/{congressMembers,houseClerk}.ts   identity; the PDF's link
+      lib/domain/congressMember.ts             the trades, the holdings' wire shape, the
+                                               sentence, the tiles, most traded, the timeline
 ```
 
 `$lib/server/` is server-only and SvelteKit enforces it — importing it into
@@ -658,7 +667,14 @@ decision). The Senate is `absent` until its site can be read; the House is
 `absent` before any run, and `failed` when the store read fails or the heartbeat
 is stale, the other chamber unaffected either way. `/politicians` is the fifth
 destination ("Congress" in the phone's bar); chamber, party, trade and the member
-search are derived on the client from the window's rows.
+search are derived on the client from the window's rows. Each sitting member has a page,
+`/politicians/{bioguide}` (`GET /api/politicians/[member]`, anything not a
+bioguide ID or not a sitting member of the House a 404 — former members have no
+page): a timeline by date traded, the member's rows in the feed's table, and the
+latest annual's Schedule A, a year behind and never added to. The transactions
+(member-year packs) and the record (the member document: filings, holdings) fail
+apart. No amount is ever summed or averaged, so the design's "value as filed"
+tile is not built; paper reports are one line and their links.
 
 ## Recurring UI patterns
 
