@@ -843,6 +843,13 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-04 — Screener: AI search, rewritten at system level.** On the
+  owner's request ("high level, system, not that down to coding design"),
+  `ai-screener.md` is now the system design: components, the request flow,
+  the decisions and their trade-offs, limits, cost, failures, privacy,
+  rollout and the owner's eight decisions, with no code. The decisions and
+  measurements are unchanged. The wire types, module layout and PR plan moved
+  to `ai-screener-implementation.md`, which defers to the system design.
 - **2026-11-04 — Screener: AI search, designed (not built).**
   `ai-screener.md`, the technical design for issue #125 and its four boards
   (Ask, Results, Partly readable, Phone). A sentence goes to Claude Haiku 5.5
