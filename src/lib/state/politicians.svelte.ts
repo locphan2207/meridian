@@ -1,4 +1,4 @@
-import type { ApiChamber, ApiParty, ApiPoliticians, ApiPoliticiansWindow } from '$lib/data/api';
+import type { ApiChamber, ApiParty, ApiPolitician, ApiPoliticians, ApiPoliticiansWindow } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
 import type { Failure } from '$lib/domain/failure';
 import { Resource } from './resource.svelte';
@@ -27,6 +27,15 @@ const feeds = new Resource<ApiPoliticians>(
 	{ ttl: TTL_MS }
 );
 
+/** Member pages, by bioguide ID, on the same five minutes. A 404 settles as none. */
+const pages = new Resource<ApiPolitician>(
+	(id, signal) => {
+		if (!provider.politician) return Promise.resolve(null);
+		return provider.politician(id, signal);
+	},
+	{ ttl: TTL_MS }
+);
+
 export type SideFilter = 'all' | 'purchase' | 'sale';
 
 class PoliticiansState {
@@ -35,6 +44,8 @@ class PoliticiansState {
 	party = $state<ApiParty | 'all'>('all');
 	side = $state<SideFilter>('all');
 	query = $state('');
+	/** The member page's Transactions / Holdings switch; kept across members, as the filters are. */
+	record = $state<'transactions' | 'holdings'>('transactions');
 
 	/** What is known for this window right now. Never starts a request. */
 	get(window: ApiPoliticiansWindow): ApiPoliticians | undefined {
@@ -56,6 +67,29 @@ class PoliticiansState {
 	/** Idempotent and TTL-gated: safe from an `$effect`. */
 	load(window: ApiPoliticiansWindow, force = false): void {
 		feeds.load(window, force);
+	}
+
+	/* ---- One member's page ---- */
+
+	member(id: string): ApiPolitician | undefined {
+		return pages.get(id);
+	}
+
+	memberPending(id: string): boolean {
+		return pages.pending(id);
+	}
+
+	memberSettled(id: string): boolean {
+		return pages.settled(id);
+	}
+
+	memberFailure(id: string): Failure | undefined {
+		return pages.failure(id);
+	}
+
+	/** Idempotent and TTL-gated: safe from an `$effect`. */
+	loadMember(id: string, force = false): void {
+		pages.load(id, force);
 	}
 }
 

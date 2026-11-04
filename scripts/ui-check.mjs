@@ -310,7 +310,10 @@ function instrument(page) {
 		if (!pathname.startsWith('/api/')) return;
 		// Collapse to the endpoint: /api/company/AAPL and /api/company/NVDA are
 		// one endpoint asked twice, which is normal; eighty is not.
-		const endpoint = pathname.split('/').slice(0, 3).join('/');
+		// An image is keyed by its whole path: the feed's portraits are one
+		// image per member on screen, not one endpoint asked again — but the
+		// same portrait asked twice still counts against itself.
+		const endpoint = r.resourceType() === 'image' ? pathname : pathname.split('/').slice(0, 3).join('/');
 		log.apiCounts.set(endpoint, (log.apiCounts.get(endpoint) ?? 0) + 1);
 	});
 
@@ -374,6 +377,7 @@ const VIEWS = [
 	['screener', '/screener'],
 	['macro', '/macro'],
 	['politicians', '/politicians'],
+	['politician', '/politicians/P000197'],
 	['signin', '/signin']
 ];
 
@@ -1091,6 +1095,7 @@ async function suitePhone(browser) {
 		['screener', '/screener'],
 		['macro', '/macro'],
 		['politicians', '/politicians'],
+		['politician', '/politicians/P000197'],
 		['signin', '/signin'],
 		['signup', '/signup']
 	]) {
@@ -1108,6 +1113,22 @@ async function suitePhone(browser) {
 		check(`phone: ${name} does not scroll sideways`, across.length === 0, across.slice(0, 6));
 		const small = await underFloor(view);
 		check(`phone: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
+
+		// The member page's other half: the holdings list is its own row shape.
+		if (name === 'politician') {
+			const holdings = view.getByRole('button', { name: 'Holdings' });
+			if (await holdings.count()) {
+				await holdings.click();
+				await sleep(500);
+				const wide = await sideways(view);
+				check('phone: politician holdings do not scroll sideways', wide.length === 0, wide.slice(0, 6));
+				const tiny = await underFloor(view);
+				check('phone: politician holdings have no text under 11px', tiny.length === 0, tiny.slice(0, 6));
+				await shot(view, 'phone-politician-holdings');
+				await view.getByRole('button', { name: 'Transactions' }).click();
+			}
+		}
+
 		await assertClean(viewLog, `phone: ${name}`);
 		await shot(view, `phone-${name}`);
 		await view.close();
@@ -1194,6 +1215,7 @@ async function suiteTablet(browser) {
 		['screener', '/screener'],
 		['macro', '/macro'],
 		['politicians', '/politicians'],
+		['politician', '/politicians/P000197'],
 		['signin', '/signin'],
 		['signup', '/signup']
 	]) {

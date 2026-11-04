@@ -6,10 +6,10 @@
 		delayCaption,
 		delaySentence,
 		filingDelay,
-		initials,
 		mostActive
 	} from '$lib/domain/congressFeed';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import MemberMark from './MemberMark.svelte';
 
 	interface Props {
 		trades: ApiCongressTrade[];
@@ -45,7 +45,7 @@
 				{#each active as a (a.key)}
 					<li>
 						{#snippet row()}
-							<span class="mark" aria-hidden="true">{initials(a.name)}</span>
+							<MemberMark name={a.name} id={a.member} size="panel" />
 							<span class="name">{a.name}</span>
 							<span class="count">{activityLabel(a)}</span>
 						{/snippet}
@@ -124,17 +124,6 @@
 		color: var(--accent-text);
 	}
 
-	.mark {
-		flex: none;
-		width: 26px;
-		height: 26px;
-		border-radius: var(--r-round);
-		border: 1px solid var(--ink-border-soft);
-		display: grid;
-		place-items: center;
-		font-size: var(--text-label);
-		color: var(--ink-secondary);
-	}
 
 	.name {
 		flex: 1;

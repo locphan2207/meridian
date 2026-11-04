@@ -5,21 +5,23 @@
 		amountLabel,
 		assetName,
 		filedSeatLabel,
-		initials,
 		kindLabel,
 		seatLabel
 	} from '$lib/domain/congressFeed';
 	import { monthDay } from '$lib/domain/format';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import AmountBar from './AmountBar.svelte';
+	import MemberMark from './MemberMark.svelte';
 
 	interface Props {
 		trades: ApiCongressTrade[];
 		members: Record<string, ApiCongressMember>;
 		pending: boolean;
+		/** False on a member's own page, where every row is theirs and the column would repeat them. */
+		showMember?: boolean;
 	}
 
-	let { trades, members, pending }: Props = $props();
+	let { trades, members, pending, showMember = true }: Props = $props();
 
 	const CHAMBER = { house: 'House', senate: 'Senate' } as const;
 
@@ -33,7 +35,6 @@
 			return {
 				t,
 				name,
-				initials: initials(name),
 				party: m?.party,
 				seat: [CHAMBER[t.chamber], seat].filter(Boolean).join(' · '),
 				// A matched member has a page; a filer on no current list does not.
@@ -62,10 +63,10 @@
 	the trade date and the delay. The header row goes, because the second line
 	reads as prose; the member's mark and the amount bar are what give way.
 -->
-<table class="trades">
+<table class="trades" data-member={showMember ? undefined : 'hidden'}>
 	<thead>
 		<tr>
-			<th scope="col">Member</th>
+			{#if showMember}<th scope="col">Member</th>{/if}
 			<th scope="col">Security</th>
 			<th scope="col">Traded</th>
 			<th scope="col" class="num" title="Days from the trade to its filing. The STOCK Act allows {FILING_LIMIT_DAYS}.">
@@ -86,7 +87,7 @@
 		{#if pending}
 			{#each skeletons as i (i)}
 				<tr class="skeleton-row" aria-hidden="true">
-					<td class="member"><Skeleton width="150px" height="12px" /></td>
+					{#if showMember}<td class="member"><Skeleton width="150px" height="12px" /></td>{/if}
 					<td class="security"><Skeleton width="120px" height="12px" /></td>
 					<td class="traded"><Skeleton width="44px" height="12px" /></td>
 					<td class="filed num"><Skeleton width="30px" height="12px" /></td>
@@ -97,9 +98,10 @@
 		{:else}
 			{#each rows as r (r.t.id)}
 				<tr>
+					{#if showMember}
 					<td class="member">
 						{#snippet who()}
-							<span class="mark" aria-hidden="true">{r.initials}</span>
+							<MemberMark name={r.name} id={r.t.member} />
 							<span class="who">
 								<span class="name">{r.name}</span>
 								<span class="seat">
@@ -115,6 +117,7 @@
 							<span class="person" title="Not on the House’s current list: shown as filed">{@render who()}</span>
 						{/if}
 					</td>
+					{/if}
 
 					<td class="security">
 						{#if r.t.symbol}
@@ -219,18 +222,6 @@
 		color: var(--accent-text);
 	}
 
-	.mark {
-		flex: none;
-		width: 30px;
-		height: 30px;
-		border-radius: var(--r-round);
-		background: var(--raised);
-		border: 1px solid var(--ink-border-soft);
-		display: grid;
-		place-items: center;
-		font-size: var(--text-caption);
-		color: var(--ink-secondary);
-	}
 
 	.who {
 		display: flex;
@@ -411,6 +402,13 @@
 			grid-template-areas:
 				'security trade amount'
 				'member traded filed';
+		}
+
+		/* A member's own page: no member line, so the dates sit under the trade. */
+		.trades[data-member='hidden'] tr {
+			grid-template-areas:
+				'security trade amount'
+				'. traded filed';
 			column-gap: 10px;
 			row-gap: 5px;
 			padding: 11px 16px;
@@ -448,7 +446,7 @@
 			grid-area: amount;
 		}
 
-		.mark,
+		td.member .person :global(.mark),
 		.band,
 		.asset-name:not(.plain),
 		.detail {
