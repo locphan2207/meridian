@@ -28,7 +28,7 @@
 	 * ## Each chamber degrades on its own
 	 *
 	 * `chambers` says, per chamber, whether it was read (`ok`), is not
-	 * collected (`absent` — the Senate, until its disclosure site can be read,
+	 * collected (`absent` — the Senate, whose disclosure site refuses automated reads,
 	 * and a store nothing has run against), or could not be read (`failed`, in
 	 * the store's own words, or a collection that has stopped). A failed House
 	 * is a notice over the table, not the view's error: the Senate's standing,
@@ -77,7 +77,7 @@
 		if (view) {
 			if (nothingCollected) return 'No congressional trades have been collected yet.';
 			if (house?.state === 'failed' && !house.through && !trades.length) {
-				return 'House filings could not be read, and the Senate’s are not collected yet.';
+				return 'House filings could not be read, and the Senate’s are not collected.';
 			}
 			return feedSentence({ trades, members, since: view.since, chambers: view.chambers });
 		}
@@ -190,10 +190,10 @@
 
 				{#if senateAbsent}
 					<div class="state">
-						<p class="state-line">Senate filings are not collected yet.</p>
+						<p class="state-line">The Senate’s disclosure site refuses automated reads, so Senate filings are not collected.</p>
 						<p class="state-note">
-							The Senate’s disclosure site refused this server’s agreement step, and Meridian does not pose as a
-							browser to get past it. Until it can be read, the feed is the House’s alone.
+							Its firewall refused this server’s agreement step, and Meridian does not pose as a browser to get
+							past it. The feed is the House’s alone.
 						</p>
 					</div>
 				{:else if nothingCollected}

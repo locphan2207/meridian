@@ -195,7 +195,7 @@ export function chamberFailed(message: string, status?: number): ApiChamberState
 }
 
 /** The Senate until it is collected: the eFD site refused us (`design/politicians.md`, section 11). */
-export const SENATE_ABSENT: ApiChamberState = { state: 'absent', message: 'Senate filings are not collected yet.' };
+export const SENATE_ABSENT: ApiChamberState = { state: 'absent', message: 'The Senate\u2019s disclosure site refuses automated reads, so Senate filings are not collected.' };
 
 /* ---- Words --------------------------------------------------------------------- */
 
