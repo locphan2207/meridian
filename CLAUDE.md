@@ -57,7 +57,7 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              thirty-eight endpoints — validate, call one function, respond
+routes/api/              thirty-nine endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,wikipedia,commons}.ts
       lib/server/{http,cache,respond}.ts
@@ -663,7 +663,7 @@ memory allowed in production.
 takes `14D`, `30D` or `90D` by filing date — anything else is a 404 — and reads
 the two to four month packs the window spans, each held ten minutes. Paper
 filings are left out of the table, its counts and its sentence (owner's
-decision). The Senate is `absent` until its site can be read; the House is
+decision). The Senate is `absent` because the eFD site's firewall (Akamai) refuses the agreement step from our server — tested from production, 2026-11-04, after a cloud container on 2026-11-01 — and getting past it would mean posing as a browser, which this project declines; the Politicians tab stays House-only; the House is
 `absent` before any run, and `failed` when the store read fails or the heartbeat
 is stale, the other chamber unaffected either way. `/politicians` is the fifth
 destination ("Congress" in the phone's bar); chamber, party, trade and the member

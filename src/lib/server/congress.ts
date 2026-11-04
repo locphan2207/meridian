@@ -21,8 +21,8 @@
  *   of five so the identities come back soon.
  *
  * The Senate is `absent`: the eFD site's firewall refused the agreement step
- * from a cloud address (`design/politicians.md`, section 11), so nothing is
- * collected yet, and the chamber says so rather than drawing an empty table.
+ * from a cloud address and again from production (`design/politicians.md`,
+ * section 11), so nothing is collected, and the chamber says so rather than drawing an empty table.
  *
  * ## Cadence
  *
