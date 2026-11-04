@@ -853,10 +853,11 @@ decision was made is not recoverable from the code.
   owner's direction ("treat this like a search"): the resolved query now runs
   on the server against every US listing (about 5,300), priced by a shared
   five-minute sweep, instead of filters over 250 prefetched rows; the $70.5B
-  floor is gone. Grounding with Google Search is assessed for themes only
-  ("GLP-1 drug makers") and deferred to v2 on cost and Google's terms, which
-  forbid caching or sharing a grounded result. The implementation companion
-  predates it and defers to it.
+  floor is gone. Themes ("GLP-1 drug makers") go to Grounding with Google
+  Search, and on the owner's decision Google's answer is shown as returned,
+  to the reader who asked, in its own panel beside our table and never merged
+  with it, uncached, five a day per signed-in account. The implementation
+  companion predates it and defers to it.
 - **2026-11-04 — Screener: AI search, rewritten at system level.** On the
   owner's request ("high level, system, not that down to coding design"),
   `ai-screener.md` is now the system design: components, the request flow,

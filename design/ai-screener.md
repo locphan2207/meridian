@@ -144,10 +144,9 @@ until 00:00 UTC; a Vertex per-minute quota; an alerts-only budget, which
 stops nothing [P5]; and a **spend cap budget**, which pauses Vertex AI at a
 monthly cap [P6].
 
-**Observability.** One Cloud Logging line per parse and per search (length
-and hash of the sentence, cache hits, tokens, latency, total, outcome; never
-the text); Vertex's request logging off [P7]. Cloud Monitoring alerts on
-latency, errors, the ceiling and the sweep's age. **Not needed:** Secret
+**Observability.** One Cloud Logging line per parse and search (length,
+hash, cache hits, tokens, latency, outcome; never the text); Vertex request
+logging off [P7]; alerts on latency, errors, ceilings, sweep age. **Not needed:** Secret
 Manager; Cloud Run or Memorystore before 1M a day; BigQuery or a search
 engine (5,300 rows filter in milliseconds); API Gateway, Pub/Sub, Functions.
 
@@ -232,43 +231,53 @@ names the sweep missed. Sorting or paging calls the same endpoint again.
 answers off-schema, a 502, uncached; partly readable, a 200 that waits;
 Nasdaq refusing, the search answers from the last sweep, dated.
 
-## Themes through Google Search, verified by Nasdaq
+## Themes through Google Search
 
-Gemini can call Google Search as a tool ("grounding"). Asked whether it
-could find the stocks: **not for screening; for themes, in v2.**
+A clause no column holds ("AI data-center suppliers") is a **theme**, unread
+without this. Google Search never answers a numeric clause: web pages are not
+market data, and it would break "one source per fact".
 
-**Not for screening.** No price, move, cap, ratio or date comes from a web
-page: pages are stale, wrong and never complete; it breaks "nothing on screen
-is generated" and "one source per fact"; it is not repeatable, so a link
-would not rerun the screen; and it costs seconds and a per-query charge.
+**Owner's decision: show Google's answer as Google returns it, to the reader
+who asked.** The theme alone goes to Gemini with Grounding with Google
+Search; the answer appears in **its own panel, labelled as Google Search's**,
+with its source links and the Search Suggestion chip, unmodified, as wide as
+the answer, always visible, opening Google's results on tap [P15]. (The chip
+may be omitted below 1M grounded prompts a day [P1]; we show it.) We never
+parse, filter, reprice, re-rank or add to it: the terms forbid modifying or
+interspersing it (§20(k)(i)(4.1)) or using it for another purpose
+(§20(k)(i)(2)) [P14].
 
-**For themes only** ("AI data-center suppliers", "GLP-1 drug makers"),
-unread today: grounded Gemini proposes tickers with sources; the server keeps
-real listings from the market index, priced by the sweep (no Nasdaq request);
-the numeric filters run on them; the page says "Candidates suggested by
-Google Search, not a complete list", sources linked.
+**The trade-off, plainly:** panel and table sit side by side, never merged.
+The rest of the sentence ("down 3% today") runs as the normal whole-market
+search beside it; there is no "AI suppliers that are also down 3%" table.
 
-**Google's terms** (§k, read 4 November 2026 [P14]) let a grounded result be
-shown **only to the reader who asked**, never cached or syndicated beyond
-their own history. So **no shared per-theme cache**: each theme is a fresh
-call; a shared link reruns it, labelled "may differ from the sender's".
-Whether a filtered table of grounded tickers is permitted is for a lawyer.
+**Not cached, not shared** (§20(k)(i)(3)) [P14]: a shared link reruns the
+call, labelled "may differ from what the sender saw"; the reader's own
+history may keep it (3.1.2), and v1 does not.
+Google keeps grounding queries up to three days, unavoidably (§20(k)(ii)).
 
-**Display.** Google's Search Suggestion chip, if shown, is displayed exactly
-as provided, as wide as the grounded response, kept visible, and opens
-Google's results on tap; our results stay visibly separate [P15]. Below 1M
-grounded prompts a day it may be omitted at standard pricing [P1].
+**Usage limit.** Five themed searches a day per signed-in account, a $10
+daily theme ceiling (then paused to 00:00 UTC), the Vertex spend cap behind
+both; signed out, themes are off. The first feature needing an account
+(owner decision 12).
 
-**Price and latency.** Gemini 3 includes 5,000 grounding queries a month,
-then **$14 per 1,000 queries**, each search the model runs counted, billed
-only when sources come back, model tokens extra [P1]; both Flash-Lite tiers
-support it [P15]. Assumed: 2 queries and ~$0.0017 of tokens a themed
-search, so about **$0.03 each, 14× the sentence read**. Latency is a target:
-p50 4 s, p95 8 s, timeout 15 s, measured in the evaluation.
+**Price.** 5,000 grounding queries a month free, then **$14 per 1,000**,
+each model search counted, billed only with sources, tokens extra [P1]; both
+Flash-Lite tiers support it [P15]. At 2 queries and ~$0.0017 of tokens, ~$0.03
+a themed search; a reader at the cap, ~$4.50 a month. After the free queries:
 
-**Recommendation: v2**, after the search ships and the forty examples gain
-themes: at 10% of sentences it about triples the bill, the terms rule out a
-stable shared cache, and the use needs legal review. In v1 themes stay unread.
+| Theme users | 1 a day | 2 a day | 5 a day (cap) |
+| --- | --- | --- | --- |
+| 100 | $20 | $111 | $381 |
+| 1,000 | $833 | $1,736 | $4,444 |
+| 10,000 | $8,959 | $17,988 | $45,074 |
+
+The $10 ceiling holds a month to ~$304; cells past it need it raised on
+purpose. Latency is a target (p50 4 s, p95 8 s, 15 s timeout); the table
+never waits for the panel.
+
+**Recommendation: v1's last phase** if sign-in is accepted (as-is display
+settles the terms, the cap bounds cost; themed eval cases remain), else v2.
 
 ## Why Gemini on Vertex AI
 
@@ -296,7 +305,7 @@ and a 4 KB page per search.
 | Gemini 3.5 Flash-Lite, 70% of sentences [P1] | $45 | $445 | $4,448 | $44,475 |
 | Saved by the parse cache (already netted) | $19 | $191 | $1,906 | $19,061 |
 | Nasdaq requests (free, flat) | ~1.9M | ~1.9M | ~1.9M | ~1.9M |
-| Themes in v2, 10% of sentences, not in the total [P1] | +$20 | +$833 | +$8,959 | +$90,218 |
+| Themes, capped by the $10 daily ceiling (see Themes) [P1] | ≤$304 | ≤$304 | ≤$304 | ≤$304 |
 | Firestore writes, $0.09 per 100k [P8] | <$0.01 | $0.07 | $0.68 | $6.84 |
 | Compute beyond today's VM, ~$17 [P9][P10][P11] | $0 | $0 | +$37 | +$208 |
 | Cloud Logging, $0.50/GiB over 50 GiB free [P12] | $0 | $0 | $0–2 | $0–21 |
@@ -373,9 +382,9 @@ Shown above the results; the stale banner only if every price source is down.
 | Sweep incomplete (after a restart, or a batch failed) | 200 | Results, with "5,100 of 5,316 priced; 216 not checked" |
 | No roster and no sweep at all | 502 | Nasdaq's own words; the stale banner, as for any feed failure |
 
-**Privacy:** only the sentence leaves, to Vertex in the US, disclosed; logs
-hold its length and hash; the last eight are kept in the browser or the
-account record, erased with it.
+**Privacy:** only the sentence leaves, to Vertex in the US, disclosed (a
+theme also to Google Search, which keeps queries up to three days); logs hold
+length and hash; the last eight sit in the browser or the account record.
 
 ## Rollout
 
@@ -386,7 +395,7 @@ account record, erased with it.
 3. **Google Cloud, dark**: Vertex enabled, the role, spend cap, budget, quota
    and alerts in place; the forty scored on three tiers and one chosen.
 4. **The feature**: Ask box, pills, Partly readable and the phone layout.
-5. **Recent screens** in the account store.
+5. **Recent screens** in the account store; then **themes**, signed in.
 
 ## Decisions for the owner
 
@@ -410,11 +419,12 @@ account record, erased with it.
 9. **At 1M a day**, Cloud Run with Memorystore: an app-wide decision.
 10. **No on-demand per-symbol reads in v1** (≤40 smaller names, ~200 reads):
     the one path where Nasdaq load would grow with searches.
-11. **Themes through Google Search: v2**, after legal review of the
-    grounding terms; ~$0.03 a themed search, no shared cache.
+11. **Themes: v1's last phase**, Google's answer in its own panel, never
+    merged or cached; 5 a day per account, $10 a day. v2 if 12 is no.
+12. **Sign-in for themes**, the first feature needing an account; signed
+    out, off (or 1 a day per address).
 
 ## Out of scope
 
-New data (revenue, multi-day history, market-wide insider activity); chat;
-Signal Read across the market; saved screens; the 5D store's moves; ETFs and
-funds; committed-use discounts until traffic is known.
+New data (revenue, history, market-wide insider activity); chat; Signal Read
+across the market; saved screens; ETFs and funds; committed-use discounts.
