@@ -8,6 +8,7 @@ import type {
 	ApiIncome,
 	ApiExtended,
 	ApiMacro,
+	ApiPolitician,
 	ApiPoliticians,
 	ApiPoliticiansWindow,
 	ApiOverview,
@@ -351,6 +352,9 @@ export interface MarketDataProvider {
 	 * standing. Like `macro`, about no listing: the window is the only key.
 	 */
 	politicians?(window: ApiPoliticiansWindow, signal?: AbortSignal): Promise<ApiPoliticians | null>;
+
+	/** One sitting member's page, by bioguide ID; `null` when the ID has no page (a 404). */
+	politician?(id: string, signal?: AbortSignal): Promise<ApiPolitician | null>;
 
 	/**
 	 * Historical bars, oldest first. Daily for `5D` and longer; intraday for

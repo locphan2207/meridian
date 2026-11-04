@@ -1662,6 +1662,94 @@ export interface ApiPoliticians {
 	at: number;
 }
 
+/*
+ * The member page, `/politicians/{bioguide}`: one sitting member's six months
+ * of trades, the filings behind them (paper included, as links), and the
+ * latest annual report's holdings. Two stored documents feed it and each half
+ * degrades alone (`server/congress.ts`, `politician`): the member-year packs
+ * are the transactions, the member document is the filings and the holdings.
+ */
+
+/** One half of the member page: read, nothing stored, or a read that failed in its own words. */
+export interface ApiMemberPart {
+	state: 'ok' | 'absent' | 'failed';
+	message?: string;
+	status?: number;
+}
+
+/** A periodic transaction report as the member page lists it. */
+export interface ApiCongressFiling {
+	/** `H-20030891`. */
+	id: string;
+	filed: string;
+	url: string;
+	/** `paper` is a scan, never transcribed; `missing` a PDF the Clerk answered 404 for a week. */
+	state: 'read' | 'partial' | 'paper' | 'missing';
+	pages?: number;
+	/** The self-check, electronic filings only: rows the form lists, and rows read. */
+	rows?: { expected: number; read: number };
+}
+
+/** One Schedule A asset, as filed. */
+export interface ApiCongressHolding {
+	/** As filed, codes and all: `SPDR S&P 500 (SPY) [EF]`. */
+	asset: string;
+	/** The account it sits in — the text before `⇒` on the form. */
+	account?: string;
+	/** Absent: not stated. As on a trade, a blank is never "Self". */
+	owner?: 'spouse' | 'joint' | 'child';
+	assetType?: string;
+	/** Only when the filer's own ticker resolved to a listed company. */
+	symbol?: string;
+	/** 0–12, Schedule A's thirteen value steps. Absent for an exact figure, `Undetermined` or an unread cell. */
+	band?: number;
+	/** As filed, always. */
+	value: string;
+	unread?: ('asset' | 'owner' | 'value')[];
+}
+
+/**
+ * The member's latest annual Financial Disclosure Report, whatever its age —
+ * a year behind by construction, and never added to.
+ */
+export interface ApiCongressHoldings {
+	/** `H-10075701`. */
+	id: string;
+	/** The calendar year the report covers. */
+	year: number;
+	filed: string;
+	url: string;
+	kind: 'annual' | 'amendment';
+	state: 'read' | 'partial' | 'paper' | 'missing';
+	/** Electronic reports: `none-disclosed` is the filer's own "None disclosed." */
+	scheduleA?: 'table' | 'none-disclosed' | 'not-found';
+	/** The self-check: value cells, and rows read. */
+	rows?: { expected: number; read: number };
+	/** Electronic reports only, in the order filed. */
+	assets?: ApiCongressHolding[];
+}
+
+export interface ApiPolitician {
+	member: ApiCongressMember;
+	/** The server's day, and the oldest filing date still kept: the page's six months. */
+	today: string;
+	since: string;
+	/** Newest filing first, as the feed orders them. Electronic filings only. */
+	trades: ApiCongressTrade[];
+	/** Read from the member-year packs. Failed: `trades` is empty and says nothing. */
+	transactions: ApiMemberPart;
+	/** Every periodic transaction report in the six months, oldest first, paper included. */
+	filings: ApiCongressFiling[];
+	/** Absent when no annual report has been read for the member. */
+	holdings?: ApiCongressHoldings;
+	/** Read from the member document, which holds both `filings` and `holdings`. */
+	record: ApiMemberPart;
+	/** The House's standing: absent before any collection, failed when it has stopped. */
+	house: ApiChamberState;
+	durable: boolean;
+	at: number;
+}
+
 /* ---- The account ---------------------------------------------------------
  *
  * Everything below is about *you* rather than about the market, and it is the
@@ -1946,6 +2034,8 @@ export const API = {
 	signalRead: (symbol: string) => `/api/read/${encodeURIComponent(symbol.toUpperCase())}`,
 	macro: () => '/api/macro',
 	politicians: (window: ApiPoliticiansWindow) => `/api/politicians?window=${window}`,
+	politician: (id: string) => `/api/politicians/${encodeURIComponent(id)}`,
+	portrait: (id: string) => `/api/politicians/${encodeURIComponent(id)}/portrait`,
 	socialMarket: (limit?: number) => `/api/social${limit ? `?limit=${limit}` : ''}`,
 	social: (symbol: string) => `/api/social/${encodeURIComponent(symbol.toUpperCase())}`,
 
