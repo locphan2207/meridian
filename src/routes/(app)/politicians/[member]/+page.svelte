@@ -56,7 +56,7 @@
 
 	const sentence = $derived(
 		view && member
-			? memberSentence({ name: member.name, trades, paper: paper.length, today: view.today })
+			? memberSentence({ name: member.name, trades, paper: paper.length, today: view.today, failed: txFailed })
 			: ''
 	);
 
@@ -79,6 +79,9 @@
 	const since = $derived(view ? `${longDate(view.since)}, ${view.since.slice(0, 4)}` : '');
 	const timed = $derived(trades.some((t) => t.traded));
 	const unread = $derived(filings.filter((f) => f.state === 'partial' && f.rows));
+
+	/** Nothing itemised and paper filed: the count is unknown, not zero. */
+	const uncounted = $derived(txFailed || (!trades.length && paper.length > 0));
 
 	const retry = () => politicians.loadMember(id, true);
 	const FILING_STATE = { read: '', partial: 'partly read', paper: 'on paper', missing: 'PDF not found' } as const;
@@ -137,9 +140,9 @@
 						</dd>
 					</div>
 				{/snippet}
-				{@render tile('Trades · 6M', txFailed ? undefined : String(stats.trades))}
+				{@render tile('Trades · 6M', uncounted ? undefined : String(stats.trades))}
 				{@render tile('Filings · 6M', recordFailed ? undefined : String(stats.filings))}
-				{@render tile('Issuers · 6M', txFailed ? undefined : String(stats.issuers))}
+				{@render tile('Issuers · 6M', uncounted ? undefined : String(stats.issuers))}
 				{@render tile(
 					'Last traded',
 					stats.lastTraded ? `${monthDay(stats.lastTraded)} ${stats.lastTraded.slice(0, 4)}` : undefined
@@ -175,7 +178,7 @@
 				{:else}
 					<section class="block" aria-labelledby="timeline-head">
 						<div class="block-head">
-							<h2 id="timeline-head" class="eyebrow">Trades by date traded · since {since}</h2>
+							<h2 id="timeline-head" class="eyebrow">Trades by date traded{since ? ` · since ${since}` : ''}</h2>
 							<span class="hint">Height is the filed range · above the line bought, below sold</span>
 						</div>
 						{#if !view}

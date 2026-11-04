@@ -253,15 +253,18 @@ const dated = (iso: string, today: string) =>
  * No amount: ranges are not summed (module docblock). The issuer is named
  * only when it has at least two trades and strictly more than any other, as
  * the feed names its most active member. Paper is mentioned only when it is
- * all there is.
+ * all there is. A read that failed says so rather than "no trades".
  */
 export function memberSentence(input: {
 	name: string;
 	trades: readonly ApiCongressTrade[];
 	paper: number;
 	today: string;
+	/** The transactions could not be read: say so, never "no trades". */
+	failed?: boolean;
 }): string {
-	const { name, trades, paper, today } = input;
+	const { name, trades, paper, today, failed } = input;
+	if (failed) return `${name}’s trades could not be read; the filings and holdings below stand on their own.`;
 	const n = trades.length;
 	if (!n) {
 		if (paper) {

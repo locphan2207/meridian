@@ -264,6 +264,14 @@ describe('memberSentence', () => {
 	});
 });
 
+describe('memberSentence, failed', () => {
+	it('never says "no trades" when the trades could not be read', () => {
+		expect(memberSentence({ name: 'Nancy Pelosi', trades: [], paper: 0, today: '2026-11-01', failed: true })).toBe(
+			'Nancy Pelosi’s trades could not be read; the filings and holdings below stand on their own.'
+		);
+	});
+});
+
 describe('paperLine', () => {
 	it('is empty for none, and counts reports', () => {
 		const f = (state: ApiCongressFiling['state']): ApiCongressFiling => ({ id: 'H', filed: '2026-08-01', url: 'u', state });
