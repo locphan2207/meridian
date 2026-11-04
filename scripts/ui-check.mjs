@@ -310,7 +310,10 @@ function instrument(page) {
 		if (!pathname.startsWith('/api/')) return;
 		// Collapse to the endpoint: /api/company/AAPL and /api/company/NVDA are
 		// one endpoint asked twice, which is normal; eighty is not.
-		const endpoint = pathname.split('/').slice(0, 3).join('/');
+		// An image is keyed by its whole path: the feed's portraits are one
+		// image per member on screen, not one endpoint asked again — but the
+		// same portrait asked twice still counts against itself.
+		const endpoint = r.resourceType() === 'image' ? pathname : pathname.split('/').slice(0, 3).join('/');
 		log.apiCounts.set(endpoint, (log.apiCounts.get(endpoint) ?? 0) + 1);
 	});
 
