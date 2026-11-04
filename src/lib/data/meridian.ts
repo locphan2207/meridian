@@ -44,6 +44,7 @@ import {
 	type ApiNews,
 	type ApiOverview,
 	type ApiOwnership,
+	type ApiPolitician,
 	type ApiPoliticians,
 	type ApiPoliticiansWindow,
 	type ApiProfile,
@@ -216,6 +217,11 @@ export const meridian: MarketDataProvider = {
 	/** The Politicians feed for one window. Any failure throws, with its words. */
 	async politicians(window: ApiPoliticiansWindow, signal?: AbortSignal): Promise<ApiPoliticians | null> {
 		return await get<ApiPoliticians>(API.politicians(window), signal);
+	},
+
+	/** A member page. `null` for a 404 — a malformed ID, or no sitting member — anything else throws. */
+	async politician(id: string, signal?: AbortSignal): Promise<ApiPolitician | null> {
+		return orNull(get<ApiPolitician>(API.politician(id), signal));
 	},
 
 	/* ---- The market ----------------------------------------------------- */
