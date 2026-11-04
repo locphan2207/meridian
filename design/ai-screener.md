@@ -109,9 +109,83 @@ the answer; Vertex's request-response logging stays off, its default [P7].
 Cloud Monitoring alerts on miss rate, p95 latency, errors and the ceiling.
 
 **Not needed:** Secret Manager (no key); Cloud Run, a load balancer or
-Memorystore before 1M a day (one process); API Gateway or Cloud Armor (the
-throttle and caps bound abuse); vector search or RAG (ten columns, eight
-words); Pub/Sub, BigQuery or Cloud Functions (nothing is asynchronous).
+Memorystore before 1M a day; API Gateway or Cloud Armor (the throttle and
+caps bound abuse); RAG, Pub/Sub, BigQuery or Cloud Functions.
+
+## From sentence to search
+
+One example: "Stocks bigger than $20B that dropped a lot last Friday and
+insiders are buying", typed on Saturday 31 October 2026.
+
+**1. What we send.** A fixed system instruction: the role (label a request,
+never answer it); the columns and units (market cap in dollars, Chg %, P/E,
+yield, RSI, IV rank, consensus, sector, Signal); the eight vague-word labels;
+the time rules (name the reference, never compute a date); the unread
+reasons; the current sectors; a few worked examples. The sentence is the only
+user content; the schema goes in as structured output (`responseMimeType:
+application/json` plus a `responseSchema`), thinking minimal. Gemini gets no
+date, price or row.
+
+**2. What Gemini returns**: labels, each quoting the words it came from.
+
+```json
+{
+  "filters": [
+    { "field": "marketCap", "span": "bigger than $20B",
+      "compare": { "op": ">", "value": 20000000000 } },
+    { "field": "changePct", "span": "dropped a lot",
+      "label": "big", "direction": "down",
+      "when": { "span": "last Friday", "ref": "weekday", "day": "friday", "back": 1 } }
+  ],
+  "sort": null,
+  "unread": [ { "span": "insiders are buying", "reason": "insiders" } ]
+}
+```
+
+**3. How we check it.** Spans must be the reader's own words; fields and
+sectors must exist; numbers finite, plausible and in the column's unit (a $20
+market cap is rejected, not scaled). A failing filter becomes unread with its
+reason; an answer with nothing valid is a failure, never cached.
+
+**4. How we resolve it.** Vague words become numbers from our table: "big",
+"down" is Chg % ≤ −3. The time reference becomes a session from the
+market-status facts: that Saturday the screener holds Friday 30 October, so
+"last Friday" stands; typed the next Wednesday it is not the held session,
+and the clause is unread, naming 30 October. With no sort asked, the sort is
+the move, largest first. The endpoint answers:
+
+```json
+{
+  "session": { "date": "2026-10-30", "state": "closed" },
+  "filters": [
+    { "field": "marketCap", "op": ">", "value": 20000000000,
+      "from": "bigger than $20B", "passesAll": true },
+    { "field": "changePct", "op": "<=", "value": -3,
+      "from": "dropped a lot last Friday" }
+  ],
+  "sort": { "field": "changePct", "dir": "asc" },
+  "unread": [ { "from": "insiders are buying", "reason": "insiders" } ]
+}
+```
+
+Our copy writes the pills and explanation from this ("every name here is
+over $70B"; "insider buying is not screened across the market").
+
+**5. How that becomes the search.** Running it calls no API. The screener
+already loads its rows from the universe endpoint (`GET /api/universe`:
+price, move, cap, sector, volume for the 250 largest) and P/E, yield, RSI, IV
+rank and consensus from the rows endpoint (`GET /api/rows`, 40 symbols a
+request). The browser filters those rows with the chips' engine (AND), then
+sorts, unknown values last. This example needs universe fields only. What
+changes: the chips are four fixed groups today and only the top 40 rows get
+columns, so a filter on a per-symbol column loads it for every candidate
+(warm on the server), rows without a value withheld and counted; and the URL,
+which records no filters today, will hold them, so a reload or a shared link
+reruns the screen without Gemini.
+
+**6. Where it can fail** (the failure table): Gemini errors or passes 8 s, a
+502 with the sentence kept; JSON off-schema or nothing valid, the same 502,
+uncached; some clauses unread, a 200 waiting for Run without it or Rephrase.
 
 ## Why Gemini on Vertex AI
 
@@ -144,17 +218,18 @@ and a 2 KB response per search.
 | Gemini 3.5 Flash-Lite, 70% of searches [P1] | $45 | $445 | $4,448 | $44,475 |
 | Saved by the parse cache (already netted) | $19 | $191 | $1,906 | $19,061 |
 | Firestore writes, $0.09 per 100k [P8] | <$0.01 | $0.07 | $0.68 | $6.84 |
-| Compute beyond today's ~$17 VM [P9][P10][P11] | $0 | $0 | +$37 | +$208 |
+| Compute beyond today's VM, ~$17 [P9][P10][P11] | $0 | $0 | +$37 | +$208 |
 | Cloud Logging, $0.50/GiB over 50 GiB free [P12] | $0 | $0 | $0 | $0–7 |
 | Egress, $0.12/GiB after 1 GiB free [P13] | $0 | $0 | $0.56 | $6.67 |
 | **Total added** | **≈ $45** | **≈ $445** | **≈ $4,490** | **≈ $44,700** |
 
-**Compute grows with readers, not search**: 100k searches a day is ~20,000
-readers, 1M ~200,000, and a parse mostly waits on Vertex. At 100k, resize to
-e2-standard-2, $48.92 a month against $12.23 [P9]. At 1M, several processes
-need a shared cache: Memorystore Basic 2 GiB, ~$72 [P10], and Cloud Run as
-three always-on 1 vCPU / 1 GiB instances, ~$153 after its free tier [P11],
-replacing the VM: an application change of its own, not this feature.
+**Compute grows with readers, not search.** Today's ~$17 VM is the e2-small
+at $12.23 for 730 h [P9] plus its disk and address (~$4.45, deploy guide).
+100k searches a day is ~20,000 readers, 1M ~200,000, and a parse mostly waits
+on Vertex. At 100k, resize to e2-standard-2, $48.92 against $12.23 [P9]. At
+1M, several processes need a shared cache: Memorystore Basic 2 GiB, ~$72
+[P10], and Cloud Run, three always-on 1 vCPU / 1 GiB instances, ~$153 after
+its free tier [P11], replacing the VM: an app change, not this feature.
 
 **Levers on the model line:** Gemini 3.1 Flash-Lite, −29%; the global
 endpoint, −9%, giving up US-only processing; a higher parse-cache hit rate.
@@ -205,11 +280,9 @@ Shown under the box, never as the stale banner; the filter editor works.
 | Partly readable | 200 | Pills, the unread clause and its reason, Rephrase or Run without it |
 | Nothing readable | 422 | "None of that can be screened", each clause with its reason |
 
-- **Leaves our server:** the sentence alone, to Vertex AI in the US, disclosed.
-- **Logged:** length and hash, never the text; Vertex request logging off.
-- **Stored:** the parse cache in memory up to a week; the last eight
-  sentences in the browser or the account record, erased with the account.
-- **Never in the browser:** a credential or the model's raw answer.
+**Leaves our server:** the sentence alone, to Vertex in the US, disclosed.
+**Logged:** length and hash only. **Stored:** the parse cache, a week in
+memory; the last eight in the browser or account record, erased with it.
 
 ## Rollout
 
@@ -221,8 +294,6 @@ Shown under the box, never as the stale banner; the filter editor works.
 4. **Recent screens** in the account store.
 
 ## Decisions for the owner
-
-Each has a recommendation, and this page assumes it.
 
 1. **Model: Gemini 3.5 Flash-Lite**, or 3.1 Flash-Lite if it scores the same
    (29% cheaper); 3.5 Flash if both misread, at about 4×.
