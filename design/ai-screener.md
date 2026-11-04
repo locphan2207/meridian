@@ -3,7 +3,7 @@
 Status: **proposed** (4 November 2026), for issue #125. Not built. What runs
 where on Google Cloud, how a sentence becomes a search of the whole market,
 and what it costs as traffic grows. Prices are Google's, read 4 November 2026
-and cited [P1]–[P13]; Nasdaq figures marked **measured** were taken that day,
+and cited [P1]–[P15]; Nasdaq figures marked **measured** were taken that day,
 06:10–06:20 UTC (market closed); anything computed is an **estimate**. The
 implementation companion predates this page and defers to it throughout.
 
@@ -232,6 +232,44 @@ names the sweep missed. Sorting or paging calls the same endpoint again.
 answers off-schema, a 502, uncached; partly readable, a 200 that waits;
 Nasdaq refusing, the search answers from the last sweep, dated.
 
+## Themes through Google Search, verified by Nasdaq
+
+Gemini can call Google Search as a tool ("grounding"). Asked whether it
+could find the stocks: **not for screening; for themes, in v2.**
+
+**Not for screening.** No price, move, cap, ratio or date comes from a web
+page: pages are stale, wrong and never complete; it breaks "nothing on screen
+is generated" and "one source per fact"; it is not repeatable, so a link
+would not rerun the screen; and it costs seconds and a per-query charge.
+
+**For themes only** ("AI data-center suppliers", "GLP-1 drug makers"),
+unread today: grounded Gemini proposes tickers with sources; the server keeps
+real listings from the market index, priced by the sweep (no Nasdaq request);
+the numeric filters run on them; the page says "Candidates suggested by
+Google Search, not a complete list", sources linked.
+
+**Google's terms** (§k, read 4 November 2026 [P14]) let a grounded result be
+shown **only to the reader who asked**, never cached or syndicated beyond
+their own history. So **no shared per-theme cache**: each theme is a fresh
+call; a shared link reruns it, labelled "may differ from the sender's".
+Whether a filtered table of grounded tickers is permitted is for a lawyer.
+
+**Display.** Google's Search Suggestion chip, if shown, is displayed exactly
+as provided, as wide as the grounded response, kept visible, and opens
+Google's results on tap; our results stay visibly separate [P15]. Below 1M
+grounded prompts a day it may be omitted at standard pricing [P1].
+
+**Price and latency.** Gemini 3 includes 5,000 grounding queries a month,
+then **$14 per 1,000 queries**, each search the model runs counted, billed
+only when sources come back, model tokens extra [P1]; both Flash-Lite tiers
+support it [P15]. Assumed: 2 queries and ~$0.0017 of tokens a themed
+search, so about **$0.03 each, 14× the sentence read**. Latency is a target:
+p50 4 s, p95 8 s, timeout 15 s, measured in the evaluation.
+
+**Recommendation: v2**, after the search ships and the forty examples gain
+themes: at 10% of sentences it about triples the bill, the terms rule out a
+stable shared cache, and the use needs legal review. In v1 themes stay unread.
+
 ## Why Gemini on Vertex AI
 
 One project, one bill, one service account, a spend cap that pauses it, the
@@ -258,6 +296,7 @@ and a 4 KB page per search.
 | Gemini 3.5 Flash-Lite, 70% of sentences [P1] | $45 | $445 | $4,448 | $44,475 |
 | Saved by the parse cache (already netted) | $19 | $191 | $1,906 | $19,061 |
 | Nasdaq requests (free, flat) | ~1.9M | ~1.9M | ~1.9M | ~1.9M |
+| Themes in v2, 10% of sentences, not in the total [P1] | +$20 | +$833 | +$8,959 | +$90,218 |
 | Firestore writes, $0.09 per 100k [P8] | <$0.01 | $0.07 | $0.68 | $6.84 |
 | Compute beyond today's VM, ~$17 [P9][P10][P11] | $0 | $0 | +$37 | +$208 |
 | Cloud Logging, $0.50/GiB over 50 GiB free [P12] | $0 | $0 | $0–2 | $0–21 |
@@ -296,7 +335,8 @@ and [P3](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/g
 [P9] [E2](https://cloud.google.com/products/compute/pricing/general-purpose), Iowa, $0.016752855/h and $0.06701142/h, 730 h;
 [P10] [Memorystore](https://cloud.google.com/memorystore/docs/redis/pricing), Iowa Basic M1, $0.049/GiB-h;
 [P11] [Cloud Run](https://cloud.google.com/run/pricing), instance-based, $0.000018/vCPU-s, $0.000002/GiB-s;
-[P12] [Logging](https://cloud.google.com/stackdriver/pricing); [P13] [network](https://cloud.google.com/vpc/network-pricing), Premium Tier, same-region Google services free.
+[P12] [Logging](https://cloud.google.com/stackdriver/pricing); [P13] [network](https://cloud.google.com/vpc/network-pricing), Premium Tier, same-region Google services free;
+[P14] [Service Specific Terms](https://cloud.google.com/terms/service-terms), §k; [P15] [grounding with Search](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/grounding/grounding-with-google-search).
 
 ## Data and population limits
 
@@ -368,9 +408,10 @@ account record, erased with it.
 8. **The boards change:** paged results with a total; the phone's figure
    column follows the sort; size chips for the whole market; 44px targets.
 9. **At 1M a day**, Cloud Run with Memorystore: an app-wide decision.
-10. **No on-demand per-symbol reads in v1.** Reading a small set of smaller
-    names on request (≤40, ~200 reads) would answer more, but is the one
-    path where Nasdaq load would grow with searches.
+10. **No on-demand per-symbol reads in v1** (≤40 smaller names, ~200 reads):
+    the one path where Nasdaq load would grow with searches.
+11. **Themes through Google Search: v2**, after legal review of the
+    grounding terms; ~$0.03 a themed search, no shared cache.
 
 ## Out of scope
 
