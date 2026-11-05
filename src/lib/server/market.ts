@@ -40,7 +40,7 @@ import { positioningOf, type Positioning } from './chain';
 import * as cboe from './sources/cboe';
 import * as prices from './prices';
 import * as nasdaq from './sources/nasdaq';
-import { BENCHMARK } from './tape';
+import { BENCHMARK, nasdaqSpelling } from './tape';
 
 /* ---- Snapshots ---------------------------------------------------------- */
 
@@ -374,6 +374,15 @@ const SOURCE_NAMES = [
 ];
 
 async function buildCompany(sym: string): Promise<CompanyRecord | null> {
+	/*
+	 * The classification the map draws, read from the map's own feed so the
+	 * header's tag and the tile cannot word one industry two ways (see
+	 * `nasdaq.screenerRow`). Settled apart and outside `SOURCE_NAMES`: it is
+	 * one shared, long-cached read, and when it fails or lacks the name the
+	 * summary's sector and industry stand in, so nothing is missing to report.
+	 */
+	const classifying = nasdaq.screenerRow(nasdaqSpelling(sym)).catch(() => undefined);
+
 	const settled = await Promise.allSettled([
 		nasdaq.quote(sym),
 		nasdaq.summary(sym),
@@ -384,6 +393,8 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		nasdaq.bars(BENCHMARK, 400),
 		cboe.chain(sym)
 	]);
+
+	const classified = await classifying;
 
 	const ok = <T>(r: PromiseSettledResult<T>): T | undefined =>
 		r.status === 'fulfilled' ? (r.value ?? undefined) : undefined;
@@ -462,8 +473,8 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	return {
 		symbol: sym,
 		name: quote?.name || sym,
-		sector: summary?.sector,
-		industry: summary?.industry,
+		sector: classified?.sector ?? summary?.sector,
+		industry: classified?.industry ?? summary?.industry,
 		exchange: quote?.exchange,
 		assetClass: quote?.assetClass,
 
