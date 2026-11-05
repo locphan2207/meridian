@@ -86,9 +86,12 @@ routes/api/read/         one name's read as the meter, for each watchlist row
 
 routes/api/screen/       the screener: every listing, filtered, sorted and paged here
   lib/server/screener.ts                       roster ⋈ price store ⋈ warmed columns, in memory
-    lib/server/{prices,screen}.ts              the prices; per-company columns over $10B, hourly
+    lib/server/{prices,screen}.ts              the prices; per-company columns over $2B,
+                                               a pass every 90 minutes
+    lib/server/history/ports.ts                the columns' backup, one packed document
     lib/server/sources/nasdaq.ts               the roster and the three exchange lists
-      lib/domain/marketScreen.ts               the query: parse, filter, count, sort, page, words
+      lib/domain/{marketScreen,screenColumns}.ts   the query: parse, filter, count, sort,
+                                               page, words; the backup's rows and parts
 
 routes/api/earnings/     the reported quarters behind the drawer's Earnings tab
   lib/server/market.ts                         vendor shape -> wire shape
@@ -511,13 +514,16 @@ would tell "you could upgrade" from "this build sells nothing" (no client code r
 does for chatter history. The `memory` billing driver, which would grant Pro to anyone who
 asks, refuses to start under `NODE_ENV=production`.
 
-## What we store rather than fetch: chatter history, news coverage, intraday sessions and congressional trades
+## What we store rather than fetch: chatter history, news coverage, intraday sessions, congressional trades and the screener's columns
 
 Every other figure on screen is fetched, cached and thrown away, because every
 other upstream answers for the past when asked, or answers per name as often
-as we need. Four do not, and they are the only datasets in the public
+as we need. Four do not, and they are four of the five datasets in the public
 market-data store. Chatter history is below; news coverage, intraday
-sessions and congressional trades follow it under their own headings.
+sessions and congressional trades follow it under their own headings. The
+fifth, the screener's columns, is stored for a different reason — Nasdaq
+answers for them whenever asked, but asking for all of them takes an hour —
+and is last.
 
 ### Chatter history
 
@@ -724,6 +730,47 @@ latest annual's Schedule A, a year behind and never added to. The transactions
 apart. No amount is ever summed or averaged, so the design's "value as filed"
 tile is not built; paper reports are one line and their links.
 
+### The screener's columns
+
+The per-company columns — P/E, yield, beta, RSI, IV rank, consensus, analyst
+count, 5-day relative — are read by the column warmer (`server/screen.ts`)
+for every listing over **$2B** (owner, 5 November 2026; @@ELIGIBLE@@ names that
+day), one name every two seconds, two in flight, so a pass is about an hour
+(@@PASS@@) and passes start every ninety minutes. Nothing here is unavailable
+later; what a restart lost was that hour. Every release, VM reboot or crash
+put the screener back to an hour of dashes, so after each pass the warmer
+writes its table to this store, and on start it loads it before its first
+pass (owner's decision): the columns are back on screen within seconds
+(@@RESTORE@@) while the pass re-reads them. **Memory is the working copy and
+the database is only the backup** — no request reads it.
+
+**One packed document**, `screenColumns/latest`, replaced after each pass:
+a positional string a row, `|` between fields, six significant digits, every
+row with its own read time — @@SIZE@@, against a 1 MiB ceiling, so it is
+split into `latest-1` … only if a much larger population ever needs it, and a
+load takes only the parts dated as `latest`. About sixteen writes a day and
+one read a start. `domain/screenColumns.ts` has the shape, the split and the
+tests.
+
+**No TTL**: one document, overwritten, has nothing to accumulate. Age is per
+row instead — a row older than **seven days** is dropped on load — because a
+pass that fails a name keeps that name's last row, the saved one included. A
+failed or empty load is a cold start, logged and never fatal; a failed save
+is logged and the next pass saves again. Absent stays absent: a listing
+under the floor, or not yet read, has no value, never a zero.
+
+**The fundamentals are the warmer's to keep for six hours**, not the shared
+cache's: `cache.ts` holds 2,000 entries and the warmer needs five a name, so
+the cache never held them from one pass to the next. A row carries when its
+fundamentals were last read in full, and a pass inside six hours of that reads
+only the name's daily bars and Cboe's `iv30` — so the pass after a restart is
+as cheap as the one before it. A cold first pass is @@FIRSTRATE@@; steady
+state is @@DAILY@@.
+
+Same store, same driver choice as the other four. The memory driver is allowed
+in production: there a restart starts the columns cold, as before the backup
+existed, and nothing a reader owned is lost.
+
 ## Recurring UI patterns
 
 **CSS owns responsive sizing.** Components don't take size props that media
@@ -888,9 +935,10 @@ and the map tile's hover hairline are kept under it; everything else goes.
   per-exchange lists) is joined in memory to the price store's price — the
   regular session's at every hour, so outside it the last close and its move,
   dated in the eyebrow — and to the per-company columns (P/E, yield, beta, RSI,
-  IV rank, consensus), which a column warmer reads hourly for listings over
-  $10B only (owner, 5 November 2026; `server/screen.ts`; IV stays Cboe's
-  `iv30`, no Cboe price). `GET /api/screen` filters on any column, sorts and
+  IV rank, consensus), which a column warmer reads every ninety minutes for
+  listings over $2B only, backed up to the market-data store so a restart
+  does not lose them (owner, 5 November 2026; `server/screen.ts`, and "The
+  screener's columns" above; IV stays Cboe's `iv30`, no Cboe price). `GET /api/screen` filters on any column, sorts and
   pages fifty rows, and answers the total; the URL carries the whole query, and
   a malformed one is a 404. A name with no value in a filter's column fails it
   and is counted as not checked, never as zero, and an empty result names the
@@ -1009,6 +1057,7 @@ fetch/cache pattern the stores share.
 | The profile: which Wikidata statement is current, and the Noyce trap | `src/lib/domain/profile.ts` |
 | News coverage: why stored, the documents, the cursor | `src/lib/domain/newsArchive.ts`, `design/gdelt-news.md` |
 | 5D intraday: the session store, the population, the fallback | `src/lib/domain/intraday.ts`, `fiveDay.ts` |
+| The screener's columns: the warmer, its cost, the backup's document | `src/lib/server/screen.ts`, `src/lib/domain/screenColumns.ts` |
 | Which company a headline is about, and which outlets | `src/lib/domain/newsTagger.ts`, `newsDomains.ts` |
 | Accounts: sessions, drivers, what a failure may say | `src/lib/server/accounts/index.ts` |
 | Billing: the gate, and what a webhook is allowed to do | `src/lib/server/billing/index.ts` |

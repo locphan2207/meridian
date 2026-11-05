@@ -4,7 +4,6 @@
 	import { screener } from '$lib/state/screener.svelte';
 	import type { ApiScreenFilter, ScreenColumn, ScreenOp } from '$lib/data/api';
 	import { COLUMNS, OPS, OP_LABELS, parseAmount } from '$lib/domain/marketScreen';
-	import { cap } from '$lib/domain/format';
 
 	/*
 	 * Three rows. The sectors and the shortcuts are one-click ways to write a
@@ -72,6 +71,8 @@
 	let problem = $state<string | null>(null);
 
 	const spec = $derived(COLUMNS[column]);
+	/** The warmer's floor as the server answers it, "$2B"; unknown before the first answer. */
+	const floor = $derived(screener.result ? `$${screener.result.columns.floor / 1e9}B` : undefined);
 	const ops = $derived(OPS[spec.kind]);
 	/** A closed list to pick from, where the column has one. */
 	const choices = $derived(
@@ -177,7 +178,7 @@
 				<span class="sr">Column</span>
 				<select value={column} onchange={(e) => chooseColumn(e.currentTarget.value as ScreenColumn)}>
 					{#each Object.entries(COLUMNS) as [key, c] (key)}
-						<option value={key}>{c.label}{c.warmed ? ` (over ${cap(10e9)})` : ''}</option>
+						<option value={key}>{c.label}{c.warmed && floor ? ` (over ${floor})` : ''}</option>
 					{/each}
 				</select>
 			</label>
