@@ -11,7 +11,7 @@ comes from a public source that charges nothing and asks for no account:
 | Source | What it fills |
 | --- | --- |
 | **Cboe** delayed quotes | The option chain — every listed contract with its real bid/ask, implied volatility, greeks and open interest — plus 30-day implied vol |
-| **Nasdaq** | The company's name and website on Overview's profile, fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the next earnings date, the reported earnings history, extended-hours prints, listing search, the news wire, a ~5,800-name universe for the screener, the batch quotes that price it and the map, and the map's industry labels |
+| **Nasdaq** | The company's name and website on Overview's profile, fundamentals, analyst ratings and price targets, short interest, daily and intraday bars, the next earnings date, the reported earnings history, extended-hours prints, listing search, the news wire, a ~5,800-name universe for the screener, the batch quotes behind every price on screen (the server's price store), and the map's industry labels |
 | **State Street** | The market map's population: the S&P 500's members, index weights and GICS sectors, from the daily holdings of SPY and the eleven Select Sector SPDRs |
 | **CNN** | The Fear & Greed index |
 | **Federal Reserve** | The FOMC meeting calendar — the current year and the next, with the meetings that carry projections marked |
@@ -248,12 +248,12 @@ mark that can never be set still makes a claim by existing.
   counts them. The figures are Nasdaq's at each hour: from 20:00 ET it reports
   the official close, which can differ by a few cents from the 4:00 PM print it
   showed after hours (BRK.B $540.46, then $539.82, on 20 October 2026).
-- **Screener columns hydrate per page.** P/E, yield, RSI, IV and consensus are
-  five upstream reads *each*, so they load for the ~40 rows on screen rather than
-  for 5,800 names. Sorting by one of those columns therefore orders only the rows
-  that have it, and the sentence above the table says so — "Sorted by P/E across
-  the 40 that have one loaded" — because rows without a value sort to the bottom
-  and a truncated ranking otherwise looks like a complete one.
+- **Screener columns cover listings over $10B only.** P/E, yield, beta, RSI, IV
+  rank and consensus are eight upstream reads a company, so a warmer reads them
+  hourly for the ~920 listings over $10B, and nothing below. A filter or sort
+  on one of those columns says how many names it could not check — "RSI < 30
+  could not check 4,402" — because a name with no value is never counted as
+  zero, and a ranking over the names that have one otherwise looks complete.
 - **Earnings history is four quarters, and the panel says four.** The design
   asks for eight. Nasdaq answers with four for every symbol tried and no
   `limit`, `range` or `assetclass` raises it, so the tab labels the span it

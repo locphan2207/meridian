@@ -48,11 +48,11 @@ import {
 	type ApiPoliticians,
 	type ApiPoliticiansWindow,
 	type ApiProfile,
-	type ApiRow,
 	type ApiSignalRead,
 	type ApiSymbolSocial,
 	type ApiSnapshot,
-	type ApiUniverseRow,
+	type ApiScreen,
+	type ApiScreenRow,
 	type BarRange
 } from './api';
 import type { Headline, MarketDataProvider, Snapshot, SymbolMatch } from './provider';
@@ -230,13 +230,12 @@ export const meridian: MarketDataProvider = {
 		return orNull(get<ApiOverview>(API.overview(), signal));
 	},
 
-	async universe(limit?: number, signal?: AbortSignal): Promise<ApiUniverseRow[]> {
-		return await get<ApiUniverseRow[]>(API.universe(limit), signal);
+	async universe(signal?: AbortSignal): Promise<ApiScreenRow[]> {
+		return await get<ApiScreenRow[]>(API.universe(), signal);
 	},
 
-	async rows(symbols: string[], signal?: AbortSignal): Promise<ApiRow[]> {
-		if (!symbols.length) return [];
-		return await get<ApiRow[]>(API.rows(symbols), signal);
+	async screen(query: string, signal?: AbortSignal): Promise<ApiScreen> {
+		return await get<ApiScreen>(API.screen(query), signal);
 	},
 
 	/* ---- Lookup and the wire -------------------------------------------- */

@@ -63,6 +63,12 @@ routes/api/              thirty-nine endpoints — validate, call one function, 
       lib/server/{http,cache,respond}.ts
         lib/domain/      the same pure logic, shared
 
+(no route)               the price store — every listing, two Nasdaq tiers, in memory
+  lib/server/prices.ts                         sweeps through a lane at half the gate;
+                                               started from hooks.server.ts `init`
+    lib/server/sources/{nasdaq,ssga}.ts        the batch quote, the roster; the S&P 500
+      lib/domain/{priceStore,lastSession}.ts   tiers, merge, schedule, the headline
+
 routes/api/macro/        the policy view — schedule, target range, releases, curve
   lib/server/macro.ts                          four upstreams, settled independently
     lib/server/sources/{fed,nyfed,treasury}.ts the Board, the desk, the curve
@@ -77,6 +83,12 @@ routes/api/read/         one name's read as the meter, for each watchlist row
   lib/server/read.ts                           the band's five reads, settled independently
     lib/server/{market,ownership}.ts, sources/stocktwits.ts   the same cached compositions
       lib/domain/signalRead.ts                 `readFor`, which the terminal page calls too
+
+routes/api/screen/       the screener: every listing, filtered, sorted and paged here
+  lib/server/screener.ts                       roster ⋈ price store ⋈ warmed columns, in memory
+    lib/server/{prices,screen}.ts              the prices; per-company columns over $10B, hourly
+    lib/server/sources/nasdaq.ts               the roster and the three exchange lists
+      lib/domain/marketScreen.ts               the query: parse, filter, count, sort, page, words
 
 routes/api/earnings/     the reported quarters behind the drawer's Earnings tab
   lib/server/market.ts                         vendor shape -> wire shape
@@ -328,6 +340,42 @@ refusal was Akamai's "Access Denied" page or Nasdaq's own JSON
 (`lib/server/refusal.ts`). **A failed read is never cached as an absent one.**
 `null` from a composition means "nobody has this", so a composition whose
 reads all failed throws instead of returning it.
+
+### The price store
+
+`lib/server/prices.ts` holds every common-stock listing's price in memory,
+swept from Nasdaq's batch quote on a schedule: **one source and one shared
+read** for every feature, instead of each feature pricing what it draws. The
+load on Nasdaq is flat — about 3.3 requests a second in the session, the same
+for one reader or ten thousand — and known in advance, which is what a CDN that
+refuses bursts rewards. Cboe stays for the option chain and implied vol only.
+Nothing is written anywhere; a restart refills it in about two minutes. It
+always runs, in dev and production, started from `hooks.server.ts` `init`;
+there is no switch and no second price path (owner, 5 November 2026 — one user,
+still in development).
+
+Two tiers (`domain/priceStore.ts`): **fast**, every 20 s, is the index and
+sector funds, the 1,000 largest listings, the S&P 500 members outside them, and
+any symbol open in a terminal — `/api/bars` answering for it promotes it for
+ten minutes; a watchlist name is not promoted and nothing is read from the
+accounts layer. **Slow**, every 5 minutes, is every other listing (~4,300).
+Sweeps take half the Nasdaq gate at most, fast batches first, and a gate
+cool-down holds them. A failed batch keeps its names' last prices **and their
+times**, so they age rather than blank. During the session a price is the live
+quote; outside it, the last regular close and its move by the map's dated join,
+never the extended print — and outside the session the tiers capture that
+close once and rest. ~1.5 MB of heap for 5,300 names.
+
+One log line a sweep. A failed batch is retried once as two halves, so one
+name Nasdaq's vendor chokes on costs its half, not twenty. The interface and
+the cadence variables (`PRICE_STORE_*_MS`, `PRICE_STORE_GATE_SHARE`; one that
+does not parse is logged and its default used) are the docblock of
+`prices.ts`. Under Vitest no store is built — a suite installs one over fake
+sources with `setPriceStore`. Phase 2 moves the readers
+onto it and deletes their own price reads; the terminal's headline, the rail
+and the chart's live fold read it (`/api/snapshots`); so do the map, its
+sector averages, breadth and the rail's movers (`/api/overview`), and the
+screener for every listing (`/api/screen`).
 
 ## Accounts
 
@@ -798,34 +846,58 @@ and the map tile's hover hairline are kept under it; everything else goes.
   which partition it exactly (`sources/ssga.ts`); the industry under each sector
   is Nasdaq's label, which is a different scheme and is disclosed as such rather
   than mapped. Tiles are sized by index weight, per share class, so Alphabet is
-  not counted twice. Outside the session no feed answers the last session's
-  move for five hundred names, so it is joined from two that each hold half —
-  the batch quote's last close and the screener feed's close a session earlier
-  — and the join is dated and price-checked against one quote page before
-  anything is coloured by it (`domain/lastSession.ts`). A name the join cannot
-  establish is drawn without a colour, never with a guess, and the eyebrow
-  names the close the colours belong to.
-- **The terminal's headline price and day move are the regular session's, at
-  every hour**, as the map's colours are. During the session they are Cboe's
-  live quote. Before the open, after the close, overnight, on weekends and on
-  holidays they are the last regular close and its move from the close before
-  it. Nasdaq's quote page publishes both, and Nasdaq's market status decides
-  which session it is. Cboe's quote is not used for this outside the session:
-  its price is the extended-hours trade and its previous close has already
-  rolled to the session just ended. With those two, INTC read its after-hours
-  −1.32% as its day on a Saturday that followed a −28.58% Friday. The
-  extended print stays on its own line beside the headline
-  (`domain/extendedBasis.ts`). Where the close cannot be read, the move is
-  absent and the header shows a dash. Composed once in `server/market.ts`
-  (`domain/dayMove.ts`), so the header, the rail, the movers and the relative
-  figures all agree.
-- **The screener keeps Nasdaq's population and the current price.** Every
-  common-equity listing, with Nasdaq's sectors, priced from the batch quote —
-  so outside the session it shows the move since the last close and says so,
-  and a name nothing has traded in since the close is drawn flat
-  (`parseWatchlist` in `sources/nasdaq.ts`). Preferreds, notes, ZONES, warrants
-  and units are dropped by name, because the feed has no security-type field
-  and prices each at its parent's market cap (`domain/equity.ts`).
+  not counted twice. The prices are the price store's (`prices.prices(members)`,
+  every member in its fast tier), so the map makes no price read of its own;
+  the screener feed, cached for hours, gives only the industry and company cap.
+  In the session a tile is the store's `live` move. Outside it no feed answers
+  the last session's move for five hundred names, so the store's `close` basis
+  joins two that each hold half — the batch quote's last close and the
+  screener feed's close a session earlier — and the join is dated and
+  price-checked against one quote page before anything is coloured by it
+  (`domain/lastSession.ts`, read by `dating` in `server/prices.ts`, the only
+  caller). A name the join cannot establish is drawn without a colour, never
+  with a guess, and the eyebrow names the close the colours belong to. The
+  sector averages, breadth and the rail's movers are reductions of these rows.
+- **The terminal's headline price and day move are Nasdaq's, through the
+  price store, and the regular session's at every hour**, as the map's colours
+  are. During the session they are the store's latest sweep of Nasdaq's batch
+  quote — up to 20 s old for a fast-tier name, five minutes for the rest.
+  Before the open, after the close, overnight, on weekends and on holidays
+  they are the last regular close and its move from the close before it, by
+  the map's dated join (`domain/priceStore.ts` `headline`). The rail and the
+  chart's live fold read the same snapshot, so the header, the readout, the
+  chart and the rail cannot disagree; a slow-tier rail row shows its price's
+  time, and the `DELAYED PX` chip says what the tiers mean. Open, high and low
+  are the `1D` read's session (`domain/sessionRange.ts`), absent when it is
+  another session's; the volume is the batch quote's, else the quote page's.
+  A name the store does not hold yet waits for its first sweep, is promoted,
+  and is priced meanwhile by one Nasdaq quote read (`domain/dayMove.ts`).
+  **Cboe is not a price source** (owner, 5 November 2026): it has no batch
+  endpoint, so a 1,024-name fast tier would be about 51 requests a second
+  against it, and one price source is what makes every feature agree. It is
+  read for the option chain and `iv30` alone (`cboe.iv30`). The extended
+  print is never the headline: a delayed quote that follows the extended
+  session answered INTC on a Saturday at Friday's after-hours trade beside a
+  previous close already rolled to Friday's regular close, and read its
+  after-hours −1.32% as its day after a −28.58% Friday. That print stays on its
+  own line beside the headline (`domain/extendedBasis.ts`). Where the close
+  cannot be read, the move is absent and the header shows a dash. Composed
+  once in `server/market.ts` `snapshot`.
+- **The screener searches every listing, on the server.** Every common-equity
+  listing (~5,300: Nasdaq's roster and sectors, the exchange from its three
+  per-exchange lists) is joined in memory to the price store's price — the
+  regular session's at every hour, so outside it the last close and its move,
+  dated in the eyebrow — and to the per-company columns (P/E, yield, beta, RSI,
+  IV rank, consensus), which a column warmer reads hourly for listings over
+  $10B only (owner, 5 November 2026; `server/screen.ts`; IV stays Cboe's
+  `iv30`, no Cboe price). `GET /api/screen` filters on any column, sorts and
+  pages fifty rows, and answers the total; the URL carries the whole query, and
+  a malformed one is a 404. A name with no value in a filter's column fails it
+  and is counted as not checked, never as zero, and an empty result names the
+  filter that emptied it (`domain/marketScreen.ts`). Preferreds, notes, ZONES,
+  warrants and units are dropped by name, because the feed has no
+  security-type field and prices each at its parent's market cap
+  (`domain/equity.ts`).
 - **The chain reads, it doesn't trade.** No ticket, no leg selection, no order
   path, and nothing in `domain/options.ts` prices a position.
 - **The Earnings tab is two sections, both open, and the history opens on
@@ -928,6 +1000,7 @@ fetch/cache pattern the stores share.
 | Topic | File |
 | --- | --- |
 | Wire contract, every shape and why | `src/lib/data/api.ts` |
+| The price store: tiers, sweeps, the switch, the interface phase 2 reads | `src/lib/server/prices.ts`, `src/lib/domain/priceStore.ts` |
 | Earnings: the five windows, the anchor, the one inference | `src/lib/domain/earnings.ts` |
 | The Flow section: which quarter, which lines, which shape | `src/lib/domain/incomeStatement.ts`, `incomeFlow.ts` |
 | The Flow section's segments: which breakdown, and why none | `src/lib/domain/incomeSegments.ts` |

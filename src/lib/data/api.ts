@@ -10,7 +10,7 @@
  * ## Why there is a server at all
  *
  * Every upstream the terminal reads — Cboe for options, Nasdaq for
- * fundamentals and bars, CNN for fear & greed, Stocktwits for the crowd —
+ * prices, fundamentals and bars, CNN for fear & greed, Stocktwits for the crowd —
  * answers without an API key and *without CORS headers*, and CNN refuses a
  * request carrying an `Origin` outright. A browser cannot call any of them. So
  * the server is not an indirection added for tidiness: it is the only way this
@@ -69,16 +69,24 @@ export function isApiError(value: unknown): value is ApiError {
 
 /* ---- Snapshots ---------------------------------------------------------- */
 
-/** Which upstream answered. Surfaced because the two differ in what they carry. */
-export type SnapshotSource = 'cboe' | 'nasdaq';
+/**
+ * Which upstream priced it. Nasdaq, always: it is the one price source, read
+ * through the server's price store. Kept on the wire so a reader of a raw
+ * response can see it, and so a second source would have to be named.
+ */
+export type SnapshotSource = 'nasdaq';
+
+/** The price store's tier for a name: how often it is repriced in the session. */
+export type PriceTier = 'fast' | 'slow';
 
 /**
  * A point-in-time reading of one symbol.
  *
- * Cboe is preferred and Nasdaq is the fallback, which is visible in the data
- * rather than hidden: a Nasdaq-sourced snapshot has no `iv30`, and its
- * `open`/`high`/`low` collapse onto `px` because that endpoint carries no
- * session range and inventing one would be worse than admitting it.
+ * The price and move are Nasdaq's, from the server's price store
+ * (`server/prices.ts`), which every feature reads. The session's open, high
+ * and low come from the `1D` intraday read, and are absent rather than
+ * collapsed onto `px` when that read is not the price's session. `iv30` is
+ * Cboe's, and it is the only figure here Cboe answers.
  */
 export interface ApiSnapshot {
 	symbol: string;
@@ -95,17 +103,33 @@ export interface ApiSnapshot {
 	 * session cannot be established.
 	 */
 	pct?: number;
-	open: number;
-	high: number;
-	low: number;
+	/** The session's first price. Absent when the `1D` read is not this price's session. */
+	open?: number;
+	/** The session's high, widened by `px`. Absent with `open`. */
+	high?: number;
+	/** The session's low, widened by `px`. Absent with `open`. */
+	low?: number;
 	/** The regular close before the session `px` belongs to. */
 	prevClose?: number;
 	volume?: number;
-	/** 30-day implied volatility as a fraction (`0.235` is 23.5%). Cboe only. */
+	/** 30-day implied volatility as a fraction (`0.235` is 23.5%). Cboe's, options names only. */
 	iv30?: number;
 	source: SnapshotSource;
-	/** When the upstream stamped it, epoch ms. */
+	/**
+	 * The price's time, epoch ms: when Nasdaq answered the sweep that priced it.
+	 * During the session up to 20 s old for a `fast` name and five minutes for
+	 * a `slow` one; outside it, when the close was captured. Epoch ms rather
+	 * than an ISO string because the chart's live fold (`domain/chart.ts`)
+	 * compares it with bar times as a number.
+	 */
 	at: number;
+	/**
+	 * The store's tier for this name: `fast` is repriced every 20 s in the
+	 * session, `slow` every five minutes. Absent for a name the store did not
+	 * hold yet, priced by one read of its own. The rail labels a `slow` row
+	 * with `at`.
+	 */
+	tier?: PriceTier;
 }
 
 /* ---- Extended hours ----------------------------------------------------- */
@@ -129,18 +153,6 @@ export interface ApiExtended {
 	volume?: number;
 	at: number;
 }
-
-/**
- * How many names the screener and the map are built from.
- *
- * Here rather than as a default argument on the server function, because two
- * very different callers need to agree on it: `server/tape.ts` slices the
- * universe to this many, and the sign-in screen quotes it as a headline figure.
- * It lived only in the server default, so the marketing copy was a hand-typed
- * `60` that nothing checked — and it had been wrong by a factor of four since
- * the universe grew.
- */
-export const UNIVERSE_SIZE = 250;
 
 /**
  * Sectors the map columns are drawn from.
@@ -910,9 +922,10 @@ export interface ApiFearGreed {
  *
  * **`pct` is the last regular session's move, at every hour** — today's during
  * the session, and the most recent completed session's before the open, after
- * the close and overnight, which is what the reference map shows. It is absent
- * for a name whose move could not be established; see
- * `domain/lastSession.ts`. A sector's `pct` is weighted over the names that
+ * the close and overnight, which is what the reference map shows. It is the
+ * price store's (`server/prices.ts`): its `live` basis in the session, its
+ * `close` basis outside it. It is absent for a name whose move could not be
+ * established; see `domain/lastSession.ts`. A sector's `pct` is weighted over the names that
  * have one, and over all of them rather than the tiles a viewport draws.
  */
 export interface ApiSectorHeat {
@@ -959,8 +972,8 @@ export interface ApiOverview {
 	/** The upstream's own word for the session: "Open", "Closed", "Pre Market". */
 	status: string;
 	/**
-	 * The session the tape is in — most of the map's quotes'. Read from the
-	 * quotes rather than from `status`, which is SPY's. Absent when Nasdaq used a
+	 * The session the tape is in — most of the map's stored prices'. Read from
+	 * the price store rather than from `status`, which is SPY's. Absent when Nasdaq used a
 	 * word `domain/session.ts` does not know.
 	 */
 	session?: TapeSession;
@@ -987,37 +1000,6 @@ export interface ApiOverview {
 	at: number;
 }
 
-/* ---- The universe ------------------------------------------------------- */
-
-/**
- * One row of the live universe — what the map and the screener are built from.
- *
- * Two bulk reads rather than one per name, which is what makes a live map
- * possible: the listing feed says which names, their sectors and their caps;
- * Nasdaq's batch quote supplies `px`, `pct` and `volume`, twenty names to a
- * request, because the listing feed's own prices are a session late. Note what
- * is *not* here: P/E, yield and anything derived from a price series. Those are
- * per-symbol reads, so the screener hydrates them for the rows it is actually
- * showing (see `ApiRow`) rather than pretending to know them for five thousand
- * names.
- */
-export interface ApiUniverseRow {
-	symbol: string;
-	name: string;
-	px: number;
-	pct: number;
-	marketCap: number;
-	sector: string;
-	industry: string;
-	/**
-	 * Absent for a name the quote feed reported no volume for — not zero — and
-	 * for every name outside the session, where Nasdaq's figure mixes two days.
-	 */
-	volume?: number;
-	/** The session `px` and `pct` were measured in. */
-	session?: TapeSession;
-}
-
 /**
  * The session a move on the tape was measured in: over the day (`regular`,
  * and `closed` once it has ended), or since the last close (`pre`, `post`).
@@ -1026,28 +1008,126 @@ export interface ApiUniverseRow {
  */
 export type TapeSession = 'regular' | 'pre' | 'post' | 'closed';
 
+/* ---- The screener ------------------------------------------------------- */
+
 /**
- * The per-symbol columns the screener fills in for visible rows only.
+ * The columns `GET /api/screen` can filter and sort on, as the URL spells them.
  *
- * Batched, because a screener page is twenty rows and twenty separate requests
- * for them would be twenty round trips. Every field is optional for the usual
- * reason: a fund has no P/E, a name with no options has no `ivRank`, and a
- * recent listing has too little history for an RSI.
+ * Three kinds (`domain/marketScreen.ts` holds the table): numbers take `gt`,
+ * `gte`, `lt` and `lte`; categories take `is` and `not`, with `|` between
+ * alternatives; text takes `has` and `is`. Anything else is a 404.
  */
-export interface ApiRow {
+export type ScreenColumn =
+	| 'sym'
+	| 'name'
+	| 'sector'
+	| 'industry'
+	| 'exchange'
+	| 'country'
+	| 'px'
+	| 'pct'
+	| 'cap'
+	| 'pe'
+	| 'dy'
+	| 'beta'
+	| 'rsi'
+	| 'ivr'
+	| 'rel5d'
+	| 'cons'
+	| 'verdict';
+
+export type ScreenOp = 'gt' | 'gte' | 'lt' | 'lte' | 'is' | 'not' | 'has';
+
+/** One filter as the URL carries it: `f=cap:gt:10000000000`. */
+export interface ApiScreenFilter {
+	column: ScreenColumn;
+	op: ScreenOp;
+	/** As written: a plain number for a number column, words otherwise. */
+	value: string;
+}
+
+/**
+ * One listing in the screener: every common-stock listing has one.
+ *
+ * Identity, sector, industry, country and cap are Nasdaq's roster (the cap a
+ * session or more late, which sizes a company correctly); `exchange` is
+ * Nasdaq's per-exchange lists. `px` and `pct` are the price store's, the
+ * regular session's at every hour, and absent for a name the store has not
+ * priced. The per-company columns from `pe` to `analysts` are the column
+ * warmer's, which reads only listings over `ApiScreen.columns.floor`: below it,
+ * or before the warmer has reached a name, they are absent — never zero.
+ */
+export interface ApiScreenRow {
 	symbol: string;
+	name: string;
+	sector: string;
+	industry?: string;
+	exchange?: 'NYSE' | 'Nasdaq' | 'NYSE American';
+	country?: string;
+	marketCap: number;
+	px?: number;
+	/** In percent. */
+	pct?: number;
 	peTTM?: number;
+	/** Percent. */
 	dividendYield?: number;
 	beta?: number;
 	/** Daily RSI 14 — the same definition the Signals tab uses. */
 	rsi14?: number;
 	/** Implied vol ranked against a year of realised. See `ApiVolatility`. */
 	ivRank?: number;
+	/** 5-session return minus the benchmark's, in percent. */
+	relative5d?: number;
 	/** The upstream's consensus word, e.g. "Buy". */
 	consensus?: string;
 	analystCount?: number;
-	/** 5-session return minus the benchmark's, in percent. */
-	relative5d?: number;
+	/** From the move, sharpened by RSI and consensus where known. Absent with no move. */
+	verdict?: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+}
+
+/**
+ * One page of a search over every listing, and what it can and cannot say.
+ *
+ * `total` counts every match, not the page. Each filter carries `unchecked`:
+ * how many names passed every other filter but have no value in this filter's
+ * column, so the filter could not check them and they are not in `total`.
+ * `blocking` is set only when nothing matched: the filter whose removal frees
+ * the most names, and how many.
+ */
+export interface ApiScreen {
+	rows: ApiScreenRow[];
+	total: number;
+	page: number;
+	pages: number;
+	pageSize: number;
+	/** Every listing searched. */
+	universe: number;
+	sort: ScreenColumn;
+	dir: 'asc' | 'desc';
+	filters: (ApiScreenFilter & { unchecked: number })[];
+	/** Matches with a value in the sort column, when fewer than `total` have one. */
+	sortedOver?: number;
+	blocking?: { index: number; wouldShow: number };
+	prices: {
+		/** `live` in the session; `close` is the last regular close and its move. */
+		basis: 'live' | 'close' | 'none';
+		/** For `close`, the session it closed, where the store dated it. */
+		closeDate?: string;
+		/** The oldest price on the page's population, epoch ms. */
+		asOf?: number;
+		/** Listings the store holds a price for. */
+		priced: number;
+	};
+	columns: {
+		/** Market cap a listing needs before the warmer reads its columns. */
+		floor: number;
+		eligible: number;
+		warmed: number;
+		/** When the warmer last finished a pass, epoch ms. */
+		at?: number;
+	};
+	/** The sectors present, for the filter builder. */
+	sectors: string[];
 }
 
 /* ---- Lookup and the wire ------------------------------------------------ */
@@ -2019,8 +2099,9 @@ export const API = {
 		`/api/chain/${encodeURIComponent(symbol.toUpperCase())}` +
 		(expiry ? `?expiry=${encodeURIComponent(expiry)}` : ''),
 	overview: () => '/api/overview',
-	universe: (limit?: number) => `/api/universe${limit ? `?limit=${limit}` : ''}`,
-	rows: (symbols: string[]) => `/api/rows?symbols=${encodeURIComponent(list(symbols))}`,
+	universe: () => '/api/universe',
+	/** `query` is `serializeQuery`'s output, without the `?`. */
+	screen: (query: string) => `/api/screen${query ? `?${query}` : ''}`,
 	search: (query: string) => `/api/search?q=${encodeURIComponent(query)}`,
 	news: (symbol?: string, limit?: number) => {
 		const params = new URLSearchParams();

@@ -2,7 +2,7 @@ import type { Headline, SymbolMatch } from '$lib/data/provider';
 import { provider } from '$lib/data/provider';
 import { universeMatches } from '$lib/domain/search';
 import { live } from './live.svelte';
-import { screener } from './screener.svelte';
+import { universe } from './universe.svelte';
 
 /**
  * The remote half of search.
@@ -166,7 +166,7 @@ class LookupState {
 		this.resolved = key;
 		this.error = undefined;
 		if (key === this.#latest) this.loading = false;
-		if (key) void live.prime([...universeMatches(screener.all, key), ...hits.map((h) => h.symbol)]);
+		if (key) void live.prime([...universeMatches(universe.names, key), ...hits.map((h) => h.symbol)]);
 	}
 }
 

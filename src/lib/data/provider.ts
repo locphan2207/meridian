@@ -14,10 +14,10 @@ import type {
 	ApiOverview,
 	ApiOwnership,
 	ApiProfile,
-	ApiRow,
 	ApiSignalRead,
 	ApiSymbolSocial,
-	ApiUniverseRow,
+	ApiScreen,
+	ApiScreenRow,
 	BarRange
 } from './api';
 
@@ -53,9 +53,9 @@ export interface Snapshot {
 	symbol: string;
 	/** Last traded price. */
 	px: number;
-	open: number;
-	high: number;
-	low: number;
+	open?: number;
+	high?: number;
+	low?: number;
 	/** Previous session's close — the denominator for every day-move figure. */
 	prevClose?: number;
 	/** When the provider stamped it. */
@@ -382,14 +382,15 @@ export interface MarketDataProvider {
 	/** The market-wide read: sectors, breadth, session status, fear & greed. */
 	overview?(signal?: AbortSignal): Promise<ApiOverview | null>;
 
-	/** The live universe the map and the screener reduce. */
-	universe?(limit?: number, signal?: AbortSignal): Promise<ApiUniverseRow[]>;
+	/** The largest listings, for the search box's instant matches and the rail's suggestions. */
+	universe?(signal?: AbortSignal): Promise<ApiScreenRow[]>;
 
 	/**
-	 * Per-symbol screener columns for a batch of rows. Called for the rows on
-	 * screen rather than the whole universe, because these are per-symbol reads.
+	 * One page of the screener's search over every listing. `query` is
+	 * `serializeQuery`'s output; a malformed one is refused by the server (404)
+	 * and thrown with its words.
 	 */
-	rows?(symbols: string[], signal?: AbortSignal): Promise<ApiRow[]>;
+	screen?(query: string, signal?: AbortSignal): Promise<ApiScreen>;
 
 	/** Retail positioning and message volume. See `ApiCrowd` on what it is not. */
 	crowd?(symbol: string, signal?: AbortSignal): Promise<ApiCrowd | null>;
@@ -425,14 +426,14 @@ export type {
 	ApiOverview,
 	ApiPositioning,
 	ApiReturns,
-	ApiRow,
 	ApiSectorHeat,
 	ApiShortInterest,
 	ApiSocialPoint,
 	ApiSocialRow,
 	ApiSymbolSocial,
 	ApiTargets,
-	ApiUniverseRow,
+	ApiScreen,
+	ApiScreenRow,
 	ApiVolatility,
 	BarRange
 } from './api';

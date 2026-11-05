@@ -1,6 +1,6 @@
 import { DEFAULT_RECENTS, RECENTS_KEPT, searchModel, type SearchResult } from '$lib/domain/search';
 import { lookup } from './lookup.svelte';
-import { screener } from './screener.svelte';
+import { universe } from './universe.svelte';
 
 /**
  * The search overlay: whether it's open, what's typed, and where the keyboard
@@ -30,10 +30,10 @@ class SearchState {
 				loading: lookup.loading,
 				available: lookup.available
 			},
-			// The same rows the map and screener reduce, so a ticker found here is
-			// the same row with the same price as the one found there. A pure read:
-			// the universe is loaded by the shell and the screener page.
-			screener.all
+			// The head of the rows the screener searches, priced from the same
+			// store, so a ticker found here carries the price the screener shows.
+			// A pure read: the shell loads it.
+			universe.names
 		)
 	);
 	count = $derived(this.model.count);

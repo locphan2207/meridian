@@ -1,0 +1,350 @@
+import { describe, expect, it } from 'vitest';
+import { GateClosed } from './gate';
+import { UpstreamError } from './http';
+import {
+	Lane,
+	PriceStore,
+	price,
+	promote,
+	ready,
+	setPriceStore,
+	status,
+	storeConfig,
+	type StoreDeps
+} from './prices';
+
+describe('storeConfig', () => {
+	it('takes the default cadences with nothing set', () => {
+		expect(storeConfig({})).toEqual({
+			fastMs: 20_000,
+			slowMs: 300_000,
+			outsideMs: 0,
+			share: 0.5
+		});
+	});
+
+	it('reads the cadences', () => {
+		expect(
+			storeConfig({
+				PRICE_STORE_FAST_MS: '15000',
+				PRICE_STORE_SLOW_MS: '600000',
+				PRICE_STORE_GATE_SHARE: '0.4'
+			})
+		).toMatchObject({
+			fastMs: 15_000,
+			slowMs: 600_000,
+			share: 0.4
+		});
+	});
+
+	it('says why it ignores a value it does not understand, and uses the default', () => {
+		const warnings: string[] = [];
+		const warn = (m: string) => void warnings.push(m);
+		expect(
+			storeConfig(
+				{
+					PRICE_STORE_FAST_MS: '20s',
+					PRICE_STORE_SLOW_MS: '100',
+					PRICE_STORE_GATE_SHARE: '2',
+					PRICE_STORE_OUTSIDE_MS: '10'
+				},
+				warn
+			)
+		).toEqual({ fastMs: 20_000, slowMs: 300_000, outsideMs: 0, share: 0.5 });
+		expect(warnings).toHaveLength(4);
+		expect(warnings).toContainEqual(
+			expect.stringMatching(/^PRICE_STORE_FAST_MS must be .* not "20s"; using 20000$/)
+		);
+		expect(warnings.join('\n')).toMatch(/PRICE_STORE_GATE_SHARE.*"2"/);
+		expect(storeConfig({ PRICE_STORE_OUTSIDE_MS: '0' }, warn).outsideMs).toBe(0);
+	});
+});
+
+describe('Lane', () => {
+	it('starts more urgent work first and keeps to its slots', async () => {
+		const lane = new Lane(1000, 1);
+		const order: string[] = [];
+		let active = 0;
+		let most = 0;
+		const job = (name: string) => async () => {
+			active++;
+			most = Math.max(most, active);
+			await new Promise((r) => setTimeout(r, 5));
+			order.push(name);
+			active--;
+		};
+		await Promise.all([lane.push(1, job('slow-1')), lane.push(1, job('slow-2')), lane.push(0, job('fast'))]);
+		// The first slow job was already out; the fast one jumps the queue after it.
+		expect(order).toEqual(['slow-1', 'fast', 'slow-2']);
+		expect(most).toBe(1);
+	});
+
+	it('paces starts', async () => {
+		const lane = new Lane(50, 4);
+		const starts: number[] = [];
+		await Promise.all(
+			Array.from({ length: 4 }, () => lane.push(0, async () => void starts.push(Date.now())))
+		);
+		expect(starts[3] - starts[0]).toBeGreaterThanOrEqual(55);
+	});
+});
+
+type Asked = { symbol: string; klass: string }[];
+
+function fakes(overrides: Partial<StoreDeps> = {}) {
+	const calls: Asked[] = [];
+	const logs: string[] = [];
+	let refusal: { status: number; message: string; until: number } | undefined;
+	const deps: StoreDeps = {
+		roster: async () => Array.from({ length: 45 }, (_, i) => `S${i}`),
+		members: async () => ['S1', 'BRK/B'],
+		funds: ['SPY'],
+		quoteBatch: async (asked) => {
+			calls.push(asked);
+			return asked.map((a, i) => ({
+				symbol: a.symbol,
+				px: 100 + i,
+				pct: 1,
+				session: 'regular' as const
+			}));
+		},
+		assetClass: async () => 'etf',
+		join: async () => ({ screened: () => undefined }),
+		refusal: () => refusal,
+		refuses: (s) => s === 403 || s === 429,
+		now: Date.now,
+		clock: () => ({ weekday: 3, minutes: 11 * 60 }),
+		log: (l) => void logs.push(l),
+		...overrides
+	};
+	return { deps, calls, logs, refuse: (r: typeof refusal) => (refusal = r) };
+}
+
+const config = {
+	fastMs: 20_000,
+	slowMs: 300_000,
+	outsideMs: 0,
+	share: 1
+};
+
+describe('PriceStore', () => {
+	it('sweeps a tier in batches by class and answers what it holds', async () => {
+		const f = fakes();
+		const store = new PriceStore({ ...config }, f.deps);
+		const report = await store.sweep('fast');
+		// Fast at a top of 1,000 holds all 45, the member BRK/B and the fund.
+		expect(report).toMatchObject({
+			tier: 'fast',
+			priced: 47,
+			failed: 0,
+			refused: 0,
+			session: 'regular'
+		});
+		expect(f.calls.find((c) => c.some((a) => a.symbol === 'SPY'))).toEqual([{ symbol: 'SPY', klass: 'etf' }]);
+		expect(f.calls.every((c) => c.length <= 20)).toBe(true);
+
+		const p = store.price('BRK.B')!;
+		expect(p).toMatchObject({
+			symbol: 'BRK/B',
+			basis: 'live',
+			tier: 'fast',
+			stale: false
+		});
+		expect(store.price('NOPE')).toBeUndefined();
+		expect([...store.prices(['S1', 'NOPE']).keys()]).toEqual(['S1']);
+		expect(f.logs.at(-1)).toMatch(/^\[prices\] fast sweep: .*priced 47, unanswered 0, failed 0, refused 0/);
+	});
+
+	it('is single-flight', async () => {
+		const f = fakes();
+		const store = new PriceStore({ ...config }, f.deps);
+		const [a, b] = [store.sweep('fast'), store.sweep('fast')];
+		expect(a).toBe(b);
+		await a;
+		expect(f.calls.length).toBe(4);
+	});
+
+	it('keeps every held price and its time through a refused sweep, and holds the next one', async () => {
+		const f = fakes();
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+		const before = store.price('S3')!;
+
+		const until = Date.now() + 60_000;
+		f.deps.quoteBatch = async () => {
+			f.refuse({ status: 403, message: 'Access Denied', until });
+			throw new GateClosed({ status: 403, message: 'Access Denied', until });
+		};
+		const report = await store.sweep('fast');
+		expect(report).toMatchObject({ priced: 0, refused: 47, failed: 0 });
+
+		const after = store.price('S3')!;
+		expect(after.px).toBe(before.px);
+		expect(after.at).toBe(before.at);
+		// A refused sweep heard nothing, so it does not mark the names stale.
+		expect(after.stale).toBe(false);
+		expect(store.status().tiers.fast.next).toBe(until);
+		expect(f.logs.at(-1)).toMatch(/refused 47.*gate cooling down/);
+	});
+
+	it('counts an upstream 429 as refused and other failures as failed, keeping values', async () => {
+		const f = fakes();
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+		f.deps.quoteBatch = async (asked) => {
+			const has = (s: string) => asked.some((a) => a.symbol === s);
+			if (has('SPY')) throw new UpstreamError('nasdaq/watchlist', 429, 'Too Many Requests');
+			// A name Nasdaq's vendor keeps choking on: its batch and its half fail.
+			if (has('S7')) throw new UpstreamError('nasdaq/watchlist', 502, 'Nasdaq: Error while calling vendor');
+			return asked.map((a) => ({
+				symbol: a.symbol,
+				px: 1,
+				pct: 0,
+				session: 'regular' as const
+			}));
+		};
+		const report = await store.sweep('fast');
+		expect(report.refused + report.failed + report.priced).toBe(47);
+		// The refused batch is not retried; the failed one is, in halves, and
+		// only the half holding S7 is lost.
+		expect(report.refused).toBe(1);
+		expect(report.failed).toBe(10);
+		expect(report.priced).toBe(36);
+		expect(store.status().held).toBe(47);
+		// The names of the failed batches keep their prices and read as stale.
+		const all = [
+			...store.prices([...Array.from({ length: 45 }, (_, i) => `S${i}`), 'BRK/B', 'SPY']).values()
+		];
+		expect(all).toHaveLength(47);
+		expect(all.filter((p) => p.stale)).toHaveLength(report.refused + report.failed);
+		expect(all.filter((p) => p.stale).every((p) => p.px >= 100)).toBe(true);
+	});
+
+	it('retries a failed batch once as two halves', async () => {
+		const f = fakes();
+		const store = new PriceStore({ ...config }, f.deps);
+		let failedOnce = false;
+		const sizes: number[] = [];
+		f.deps.quoteBatch = async (asked) => {
+			sizes.push(asked.length);
+			if (!failedOnce && asked.length === 20) {
+				failedOnce = true;
+				throw new UpstreamError(
+					'nasdaq/watchlist',
+					502,
+					'Nasdaq: Something went wrong.Please try again later.'
+				);
+			}
+			return asked.map((a) => ({ symbol: a.symbol, px: 5, pct: 0, session: 'regular' as const }));
+		};
+		const report = await store.sweep('fast');
+		expect(report).toMatchObject({ priced: 47, failed: 0, refused: 0 });
+		expect(sizes.filter((n) => n === 10)).toHaveLength(2);
+		expect(report.batches).toBe(4);
+	});
+
+	it('does not split a batch the gate refused', async () => {
+		const f = fakes();
+		const store = new PriceStore({ ...config }, f.deps);
+		let calls = 0;
+		f.deps.quoteBatch = async () => {
+			calls++;
+			throw new GateClosed({ status: 403, message: 'Access Denied', until: Date.now() + 1000 });
+		};
+		const report = await store.sweep('fast');
+		expect(calls).toBe(4);
+		expect(report.refused).toBe(47);
+	});
+
+	it('promotes a terminal symbol into fast, and primes one it does not hold', async () => {
+		const f = fakes({
+			roster: async () => Array.from({ length: 110 }, (_, i) => `S${i}`)
+		});
+		const store = new PriceStore({ ...config }, f.deps, 100);
+		await store.sweep('fast');
+		expect(store.status().tiers.slow.size).toBe(10);
+
+		store.promote('S105');
+		store.promote('ARKK');
+		await new Promise((r) => setTimeout(r, 400));
+		// ARKK is outside the roster: its class was looked up and it was read at once.
+		expect(store.price('ARKK')).toMatchObject({ px: 100 });
+		expect(f.calls.some((c) => c.length === 1 && c[0].symbol === 'ARKK' && c[0].klass === 'etf')).toBe(true);
+
+		await store.sweep('fast');
+		// Noted in the same millisecond, so the order is not the point here.
+		expect([...store.status().promoted].sort()).toEqual(['ARKK', 'S105']);
+		expect(store.price('S105')!.tier).toBe('fast');
+		expect(store.status().tiers.slow.size).toBe(9);
+	});
+
+	it('outside the session answers the last close, not the extended print', async () => {
+		const f = fakes({
+			clock: () => ({ weekday: 4, minutes: 4 * 60 }),
+			quoteBatch: async (asked) =>
+				asked.map((a) => ({
+					symbol: a.symbol,
+					px: 101,
+					pct: 1,
+					change: 1,
+					session: 'pre' as const,
+					lastClose: 100
+				})),
+			join: async () => ({
+				basis: 'previous',
+				date: '2026-11-04',
+				screened: () => ({ close: 98 })
+			})
+		});
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+		const p = store.price('S2')!;
+		expect(p).toMatchObject({
+			px: 100,
+			basis: 'close',
+			closeDate: '2026-11-04',
+			session: 'pre'
+		});
+		expect(p.pct).toBeCloseTo((100 / 98 - 1) * 100, 9);
+		// Captured: nothing is due until the window opens.
+		expect(store.status().tiers.fast.next).toBeUndefined();
+	});
+});
+
+describe('the process store', () => {
+	it('is not built under Vitest, so nothing reaches an upstream', async () => {
+		setPriceStore(undefined);
+		expect(price('AAPL')).toBeUndefined();
+		expect(status()).toBeUndefined();
+		promote('AAPL');
+		await ready();
+	});
+
+	it('answers from an installed store, and ready() waits for the first fast sweep', async () => {
+		const f = fakes();
+		const store = new PriceStore({ ...config }, f.deps);
+		setPriceStore(store);
+		let done = false;
+		const waiting = ready().then(() => (done = true));
+		await Promise.resolve();
+		expect(done).toBe(false);
+		await store.sweep('fast');
+		await waiting;
+		expect(done).toBe(true);
+		expect(price('S1')).toMatchObject({ basis: 'live', tier: 'fast' });
+		expect(status()?.held).toBe(47);
+		setPriceStore(undefined);
+	});
+
+	it('ready() resolves after a refused first sweep too', async () => {
+		const f = fakes({
+			quoteBatch: async () => {
+				throw new GateClosed({ status: 429, message: 'Too Many Requests', until: Date.now() + 1000 });
+			}
+		});
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+		await store.ready();
+		expect(store.price('S1')).toBeUndefined();
+	});
+});

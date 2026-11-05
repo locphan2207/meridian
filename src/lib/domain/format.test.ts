@@ -14,6 +14,7 @@ import {
 	shareVolume,
 	shares,
 	signedOr,
+	slowPriceTime,
 	tickDirection,
 	usd,
 	volPct,
@@ -246,5 +247,19 @@ describe('usd', () => {
 		expect(usd(4_572_794_419_400)).toBe('$4.57T');
 		expect(usd(13_000_000)).toBe('$13M');
 		expect(usd(undefined)).toBe(NONE);
+	});
+});
+
+describe('slowPriceTime', () => {
+	const at = Date.parse('2026-11-04T15:35:20Z');
+
+	it("labels a slow-tier price with its time on the exchange's clock", () => {
+		expect(slowPriceTime('slow', at)).toBe('10:35');
+	});
+
+	it('labels nothing for a fast-tier price, or one with no tier or time', () => {
+		expect(slowPriceTime('fast', at)).toBeUndefined();
+		expect(slowPriceTime(undefined, at)).toBeUndefined();
+		expect(slowPriceTime('slow', undefined)).toBeUndefined();
 	});
 });

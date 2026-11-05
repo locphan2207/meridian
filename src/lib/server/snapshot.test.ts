@@ -1,73 +1,176 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * `snapshots()` against mocked upstreams: the headline is locked to the
- * regular session by Nasdaq's market status, whichever source priced it.
- * INTC as both feeds answered on Saturday 31 October 2026.
+ * `snapshots()` over a price store built on fake sources (`setPriceStore`):
+ * the headline is the store's, Nasdaq's, at every hour; Cboe answers `iv30`
+ * and nothing else; the range is the `1D` read's. No test reaches an upstream.
  */
 
-const reads = { cboe: vi.fn(), nasdaq: vi.fn() };
+const reads = { iv30: vi.fn(), quote: vi.fn(), intraday: vi.fn() };
 
-vi.mock('./sources/cboe', () => ({ quote: (s: string) => reads.cboe(s) }));
-vi.mock('./sources/nasdaq', () => ({ quote: (s: string) => reads.nasdaq(s) }));
+vi.mock('./sources/cboe', () => ({ iv30: (s: string) => reads.iv30(s) }));
+vi.mock('./sources/nasdaq', () => ({
+	quote: (s: string) => reads.quote(s),
+	intraday: (s: string) => reads.intraday(s)
+}));
 vi.mock('./tape', () => ({ BENCHMARK: 'SPY' }));
 
 const { snapshots } = await import('./market');
+const { PriceStore, setPriceStore } = await import('./prices');
+type StoreDeps = import('./prices').StoreDeps;
+type Quoted = import('$lib/domain/priceStore').Quoted;
 
-const intcCboe = {
-	symbol: 'INTC', px: 64.89, open: 68.34, high: 68.77, low: 63.2001, prevClose: 65.76,
-	volume: 455599430, iv30: 0.59094, at: Date.parse('2026-10-31T06:13:17Z')
-};
-const lastClose = { date: '2026-10-30', px: 65.76, change: -26.31, pct: -28.58 };
-const nasdaqQuote = (symbol: string, marketStatus: string, extra: object = {}) => ({
-	symbol, name: symbol, exchange: 'NASDAQ', px: 65.76, change: -26.31, pct: -28.58,
-	prevClose: 92.07, marketStatus, assetClass: 'stocks', ...extra
+/** Wednesday 4 November 2026, 11:00 ET. */
+const NOW = Date.parse('2026-11-04T16:00:00Z');
+const bar = (iso: string, o: number, h: number, l: number, c: number) => ({
+	date: iso,
+	open: o,
+	high: h,
+	low: l,
+	close: c
 });
+const day = [
+	bar('2026-11-04T14:30:00Z', 66, 66.5, 65.8, 66.2),
+	bar('2026-11-04T14:35:00Z', 66.2, 67.4, 66.1, 67.3),
+	bar('2026-11-04T15:55:00Z', 67.3, 67.6, 67.0, 67.5)
+];
+
+function storeOf(
+	quotes: Record<string, Quoted>,
+	{ roster = Object.keys(quotes), clock = { weekday: 3, minutes: 11 * 60 }, join = {} } = {} as {
+		roster?: string[];
+		clock?: { weekday: number; minutes: number };
+		join?: { basis?: 'last' | 'previous'; date?: string };
+	}
+) {
+	// The clock runs from NOW, so the store's lane can pace its starts.
+	const t0 = Date.now();
+	const deps: StoreDeps = {
+		roster: async () => roster,
+		members: async () => [],
+		funds: [],
+		quoteBatch: async (asked) =>
+			asked.filter((a) => quotes[a.symbol]).map((a) => ({ symbol: a.symbol, ...quotes[a.symbol] })),
+		assetClass: async () => null,
+		join: async () => ({ ...join, screened: () => undefined }),
+		refusal: () => undefined,
+		refuses: () => false,
+		now: () => NOW + (Date.now() - t0),
+		clock: () => clock,
+		log: () => {}
+	};
+	// The largest listing is fast; the rest are slow.
+	return new PriceStore({ fastMs: 20_000, slowMs: 300_000, outsideMs: 0, share: 1 }, deps, 1);
+}
 
 beforeEach(() => {
-	reads.cboe.mockReset();
-	reads.nasdaq.mockReset();
+	for (const r of Object.values(reads)) r.mockReset();
+	reads.iv30.mockResolvedValue(undefined);
+	reads.intraday.mockResolvedValue([]);
+	reads.quote.mockResolvedValue(null);
 });
+afterEach(() => setPriceStore(undefined));
 
-describe('snapshots', () => {
-	it('INTC on Saturday: 65.76, −28.58% against 92.07', async () => {
-		reads.cboe.mockResolvedValue(intcCboe);
-		reads.nasdaq.mockImplementation(async (s: string) => nasdaqQuote(s, 'Closed', s === 'INTC' ? { lastClose } : {}));
-		const [snap] = await snapshots(['INTC']);
-		expect(snap).toMatchObject({ symbol: 'INTC', px: 65.76, pct: -28.58, prevClose: 92.07, source: 'cboe' });
-		expect(snap.high).toBe(68.77);
-		expect(snap.low).toBe(63.2001);
-	});
-
-	it('mid-session: Cboe live, and Nasdaq asked only for the status', async () => {
-		reads.cboe.mockResolvedValue({ ...intcCboe, px: 67.1, prevClose: 65.76 });
-		reads.nasdaq.mockImplementation(async (s: string) => nasdaqQuote(s, 'Open'));
-		const [snap] = await snapshots(['INTC']);
-		expect(snap.px).toBe(67.1);
-		expect(snap.prevClose).toBe(65.76);
-		expect(snap.pct).toBeCloseTo(2.0377, 4);
-		expect(reads.nasdaq).toHaveBeenCalledTimes(1);
-		expect(reads.nasdaq).toHaveBeenCalledWith('SPY');
-	});
-
-	it('outside the session with the close unreadable, the move is absent', async () => {
-		reads.cboe.mockResolvedValue(intcCboe);
-		reads.nasdaq.mockImplementation(async (s: string) => {
-			if (s === 'SPY') return nasdaqQuote(s, 'Closed');
-			throw new Error('Access Denied');
+describe('snapshots, from the price store', () => {
+	it('in the session: the store live price, its time and tier, the 1D range, Cboe for iv30 only', async () => {
+		const store = storeOf({
+			INTC: { px: 67.1, pct: 2.0377, change: 1.34, volume: 41_000_000, session: 'regular' }
 		});
+		await store.sweep('fast');
+		setPriceStore(store);
+		reads.iv30.mockResolvedValue(0.59);
+		reads.intraday.mockResolvedValue(day);
+
 		const [snap] = await snapshots(['INTC']);
-		expect(snap.px).toBe(64.89);
-		expect(snap.pct).toBeUndefined();
-		expect(snap.prevClose).toBeUndefined();
+		expect(snap).toMatchObject({
+			symbol: 'INTC',
+			px: 67.1,
+			pct: 2.0377,
+			prevClose: 65.76,
+			volume: 41_000_000,
+			iv30: 0.59,
+			source: 'nasdaq',
+			tier: 'fast',
+			open: 66,
+			high: 67.6,
+			low: 65.8
+		});
+		expect(snap.at - NOW).toBeLessThan(5_000);
+		// The batch carried the volume, so the quote page was not asked.
+		expect(reads.quote).not.toHaveBeenCalled();
 	});
 
-	it('a name with no Cboe root locks to Nasdaq\'s own close block', async () => {
-		reads.cboe.mockResolvedValue(null);
-		reads.nasdaq.mockImplementation(async (s: string) =>
-			nasdaqQuote(s, 'After-Hours', { px: 64.88, change: -27.19, pct: -29.53, prevClose: 92.07, lastClose })
+	it('outside the session: the last close and its move, the volume from the quote page', async () => {
+		// Thursday 5 November at 06:00 ET; INTC has not traded since Wednesday's close.
+		const store = storeOf(
+			{ INTC: { px: 67.5, pct: 2.6, change: 1.71, session: 'pre', lastClose: 67.5, closeMove: 2.6 } },
+			{ clock: { weekday: 4, minutes: 6 * 60 }, join: { date: '2026-11-04' } }
 		);
+		await store.sweep('fast');
+		setPriceStore(store);
+		reads.intraday.mockResolvedValue(day);
+		reads.quote.mockResolvedValue({ volume: 52_000_000 });
+
 		const [snap] = await snapshots(['INTC']);
-		expect(snap).toMatchObject({ px: 65.76, pct: -28.58, prevClose: 92.07, open: 65.76, source: 'nasdaq' });
+		expect(snap).toMatchObject({ px: 67.5, pct: 2.6, prevClose: 65.79, volume: 52_000_000 });
+		expect(snap).toMatchObject({ open: 66, high: 67.6, low: 65.8 });
+	});
+
+	it('a 1D read of another session is no range: absent, not the price three times', async () => {
+		const store = storeOf(
+			{ INTC: { px: 67.5, pct: 2.6, session: 'pre', lastClose: 67.5, closeMove: 2.6 } },
+			{ clock: { weekday: 4, minutes: 6 * 60 }, join: { date: '2026-11-03' } }
+		);
+		await store.sweep('fast');
+		setPriceStore(store);
+		reads.intraday.mockResolvedValue(day);
+
+		const [snap] = await snapshots(['INTC']);
+		expect(snap.open).toBeUndefined();
+		expect(snap.high).toBeUndefined();
+		expect(snap.low).toBeUndefined();
+	});
+
+	it('a slow-tier name carries its tier and the time its sweep answered', async () => {
+		const store = storeOf({
+			AAPL: { px: 270, pct: 0.5, session: 'regular' },
+			TINY: { px: 3.21, pct: -1.2, session: 'regular' }
+		});
+		await store.sweep('fast');
+		await store.sweep('slow');
+		setPriceStore(store);
+
+		const rows = await snapshots(['AAPL', 'TINY']);
+		expect(rows.map((r) => [r.symbol, r.tier])).toEqual([
+			['AAPL', 'fast'],
+			['TINY', 'slow']
+		]);
+		expect(rows[1].at - NOW).toBeGreaterThanOrEqual(0);
+		expect(rows[1].at - NOW).toBeLessThan(5_000);
+	});
+
+	it('a name the store does not hold: promoted, and priced by one Nasdaq quote read, never Cboe', async () => {
+		const store = storeOf({ AAPL: { px: 270, pct: 0.5, session: 'regular' } });
+		await store.sweep('fast');
+		setPriceStore(store);
+		const promote = vi.spyOn(store, 'promote');
+		reads.quote.mockImplementation(async (s: string) =>
+			s === 'ARKK'
+				? { symbol: 'ARKK', px: 80, change: 1, pct: 1.27, prevClose: 79, volume: 9e6, marketStatus: 'Open' }
+				: null
+		);
+
+		const [snap] = await snapshots(['ARKK']);
+		expect(promote).toHaveBeenCalledWith('ARKK');
+		expect(snap).toMatchObject({ symbol: 'ARKK', px: 80, prevClose: 79, volume: 9e6, source: 'nasdaq' });
+		expect(snap.tier).toBeUndefined();
+		expect(reads.iv30).toHaveBeenCalledWith('ARKK');
+	});
+
+	it('nothing answering is no row: absent, never a zero', async () => {
+		const store = storeOf({});
+		await store.sweep('fast');
+		setPriceStore(store);
+		expect(await snapshots(['ZZZZ'])).toEqual([]);
 	});
 });

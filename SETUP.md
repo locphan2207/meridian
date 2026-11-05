@@ -35,8 +35,22 @@ had to ship in the JavaScript every visitor downloads.
 | `LIVE PX` | A stream is open. No provider streams today, so you will not see it. |
 | `FEED ERROR` | A refresh failed — hover the chip, the tooltip carries the reason. |
 
-`DELAYED PX` is accurate rather than degraded: Cboe's quotes are delayed at
-source anyway.
+`DELAYED PX` is accurate rather than degraded: prices are Nasdaq's, swept by
+the server's price store every 20 seconds for the fast tier and every five
+minutes for the rest, and Cboe's chains are delayed at source anyway.
+
+### The price store
+
+`npm run dev` starts the server-side price store with the server: every
+common-stock listing swept from Nasdaq in two tiers (about 1,000 names every
+20 seconds, the other ~4,300 every five minutes), logging one line a sweep —
+tier, duration, priced, failed, refused. There is no switch. The first fast
+sweep lands about ten seconds after the first request; `npm test` never starts
+it. The cadences are `PRICE_STORE_FAST_MS`, `PRICE_STORE_SLOW_MS`,
+`PRICE_STORE_OUTSIDE_MS` (0: outside the session, capture the close once and
+rest) and `PRICE_STORE_GATE_SHARE` (0.5 of the Nasdaq gate); see
+`.env.example`. In the session it costs about 3.3 Nasdaq requests a second,
+whatever the number of readers.
 
 ## Checking it works
 
@@ -129,8 +143,8 @@ dev server stops. Paper filings are listed, never transcribed.
 | A snapshot refresh | 1 request per symbol, cached 15–20s server-side |
 | Opening a terminal | 8 upstream reads for the company record, then held an hour |
 | The option chain | ~1.6 MB from Cboe for a liquid name — fetched server-side and cached, which is why this cannot be a browser fetch |
-| The universe (map + screener) | 1 read for ~5,800 names, cached 60s |
-| Screener columns | 5 reads per symbol, for the ~40 rows on screen, cached an hour |
+| The screener's search | Nothing per search: every listing is joined in memory from the roster (1 read, 10 min), three exchange lists (6 h) and the price store |
+| Screener columns | Nothing per visitor: a warmer reads ~8 requests a company for listings over $10B, hourly; fundamentals are held six hours, so later passes are mostly the daily bars |
 | The crowd | 3 pages of 30 messages, cached 5 minutes |
 | GDELT news | Nothing per visitor: one stored document per company, cached 2 minutes. The collection reads one 3–5 MB file every 15 minutes, and writes ~1,700 Firestore documents a day |
 | Congressional trades | Nothing per visitor yet. The collection is one conditional request to the House Clerk twice a day when nothing is new, at most forty PDFs (~95 KB each) a run when something is, and under thirty Firestore writes a day |
@@ -149,7 +163,7 @@ tooltip and search's footer both show it.
 | --- | --- | --- |
 | Option chain says "No listed options" | Most listings genuinely have none; Cboe serves chains per options root | Expected. Try `AAPL`, `NVDA`, `TSLA`. |
 | Crowd panel says "No tagged messages" | Nobody is posting about that ticker | Expected for a quiet name. |
-| Screener P/E and RSI columns are dashes, then fill in | They hydrate for the rows on screen | Expected — see the note above. |
+| Screener P/E and RSI columns are dashes | Below $10B they are never read; above it, the warmer has not reached the name yet after a restart | Expected — the footnote counts how many are read so far. |
 | A stat is a dash and stays one | That upstream has no value for this listing | Expected. An ETF has no P/E; a young listing has no beta. |
 | Stale banner, everything at 45% | A snapshot refresh failed outright | Hover the chip for the reason; the banner's Retry re-fetches. |
 | Prices move only every 20 seconds, chip says `DELAYED PX` | That is the feed's cadence | Expected — it polls. |

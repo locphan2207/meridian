@@ -14,12 +14,15 @@
  * A symbol that answered with bars is noted in the intraday store's
  * "recently requested" list (`noteRequested`) — the symbol and the day, no
  * one's identity — so the scheduled collection stores `5D` sessions for names
- * outside the index once readers open them.
+ * outside the index once readers open them. The same request promotes the
+ * symbol into the price store's fast tier for ten minutes (`promote`): the
+ * terminal draws its chart through this route, the watchlist rail does not.
  */
 
 import { BAR_RANGES, type ApiBar, type BarRange } from '$lib/data/api';
 import { noteRequested } from '$lib/server/intraday';
 import { bars } from '$lib/server/market';
+import { promote } from '$lib/server/prices';
 import { failed, notFound, ok } from '$lib/server/respond';
 import type { RequestHandler } from './$types';
 
@@ -38,7 +41,10 @@ export const GET: RequestHandler = async ({ params, url }) => {
 	try {
 		const rows = await bars(symbol, range);
 		// Only a real listing: a name that answered nothing is not worth a read a day.
-		if (rows.length) noteRequested(symbol);
+		if (rows.length) {
+			noteRequested(symbol);
+			promote(symbol);
+		}
 		// Bars from a session that has closed do not change again, so the daily
 		// ranges can be held far longer than the intraday one still filling in.
 		const cache = range === '1D' ? { maxAge: 60, swr: 300 } : { maxAge: 900, swr: 3600 };
