@@ -68,7 +68,7 @@
 	{/key}
 	<span class="n" data-dir={row.pct === undefined ? undefined : direction(row.pct)}>{pctOr(row.pct)}</span>
 	<span class="n cap">{formatCap(row.cap)}</span>
-	<!-- These five are the column warmer's, read for listings over $10B only.
+	<!-- These five are the column warmer's, read for listings over $2B only.
 	     A dash is "not read" below that, or "this listing has none" above it. -->
 	<span class="n dim">{numOr(row.pe, 1)}</span>
 	<span class="n dim">{row.dy ? `${row.dy.toFixed(2)}%` : NONE}</span>

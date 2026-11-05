@@ -14,23 +14,59 @@
  * screen, so a sort by RSI was a sort of forty names. A search over the market
  * cannot work that way — to know which names have an RSI under 30 you need
  * the RSI first — so the columns are read ahead, on a schedule, for every
- * listing over **$10B** (`COLUMN_FLOOR`, the owner's choice of 5 November
- * 2026; ~920 names), and held in memory. Below the floor the columns are
- * absent, and the screen says how many names a filter on them could not
- * check. There are no on-demand reads for small names: that is the one path
- * where load would grow with readers.
+ * listing over **$2B** (`COLUMN_FLOOR`, the owner's decision of 5 November
+ * 2026, down from $10B; 2,013 names on that day), and held in memory.
+ * Below the floor the columns are absent — never zero — and the screen says
+ * how many names a filter on them could not check. There are no on-demand
+ * reads for small names: that is the one path where load would grow with
+ * readers.
  *
  * A pass reads the names largest first, one starting every `NAME_MS` and at
  * most `WORKERS` in flight. Each request goes through Nasdaq's one gate
  * (`http.ts`) like every other read; the warmer's own pace is what keeps it
  * from taking the gate's spare capacity from readers — unpaced it took all of
- * it. A full pass of ~920 names is therefore about half an hour.
- * The reads underneath are cached by the source — fundamentals six hours,
- * daily bars thirty minutes — so the first pass after a start is the
- * expensive one (~8 requests a name) and the hourly passes after it are
- * mostly the daily bars and Cboe's quote. During a gate cool-down the pass
- * waits for it to end rather than spending its names on refusals. A name
- * whose reads fail keeps its last row; it is asked again next pass.
+ * it. The floor moved and the pace did not, so a pass is longer: measured on
+ * 5 November 2026, 2,013 names in 4,026 seconds, 67 minutes. Passes start every `PASS_MS`, ninety minutes,
+ * which leaves the gate a stretch of every cycle with no warmer in it. During
+ * a gate cool-down the pass waits for it to end rather than spending its
+ * names on refusals. A name whose reads fail keeps its last row — this
+ * process's or the saved table's — and is asked again next pass.
+ *
+ * ## What a pass costs
+ *
+ * A name is eight requests the first time — Nasdaq's asset-class, summary,
+ * three valuation and two analyst reads, and its daily bars — and Cboe's
+ * quote. The fundamentals among them are six-hour figures, and the warmer
+ * keeps them for six hours itself (`fundamentalsFresh`) rather than leaving
+ * that to `cache.ts`: the shared cache holds 2,000 entries, and the warmer
+ * alone needs five a name, so the cache had always evicted them before the
+ * next pass asked. A pass inside those six hours is a name's daily bars, the
+ * asset-class read beneath them, and Cboe's quote.
+ *
+ * Measured on 5 November 2026, during the session: a cold pass was 8 Nasdaq
+ * requests a name, 16,030 in 67 minutes, ~4.0 a second, and Cboe's ~0.5; a
+ * pass inside six hours was 2 Nasdaq requests a name, ~1.0 a second. The
+ * fundamentals come due every fourth or fifth pass, so a day of sixteen
+ * passes is ~103,000–113,000 Nasdaq requests — computed from those rates.
+ * (The old hourly passes over ~920 names, whose fundamentals the cache had
+ * always evicted, came to ~177,000.) The price store's sweeps, beside it,
+ * were ~3.3 a second in the session.
+ *
+ * ## The backup
+ *
+ * Memory is the working copy, and it used to be the only one, so every
+ * release, reboot or crash meant an hour of dashes. After each pass the whole
+ * table is written to the market-data store (`history/ports.ts`
+ * `ScreenColumnsHistory`, on the same driver as the other stored datasets) as
+ * one packed document, `screenColumns/latest`; on start the warmer loads it
+ * before its first pass, so the columns are back within seconds and the pass
+ * that follows keeps the fundamentals it finds there. Each row keeps its own
+ * read time, and one older than seven days is dropped on load. A failed or
+ * empty load is a cold start, logged and never fatal; a failed save is
+ * logged and the next pass saves again. The shape and its measured size are
+ * in `domain/screenColumns.ts`. On the memory driver the backup lives as long
+ * as the process does, which is to say a restart starts cold — allowed in
+ * production, as for the other datasets, since nothing here is anyone's.
  *
  * ## Why not just call `market.company()`
  *
@@ -49,6 +85,7 @@
  */
 
 import { rsi } from '$lib/domain/indicators';
+import { fundamentalsFresh, type ColumnRow, type ColumnTable } from '$lib/domain/screenColumns';
 import {
 	alignClosings,
 	beta as computeBeta,
@@ -58,26 +95,18 @@ import {
 	trailingReturn
 } from '$lib/domain/stats';
 import { GateClosed } from './gate';
+import { screenColumnsHistory } from './history/drivers';
 import { UpstreamError } from './http';
 import { price, ready } from './prices';
 import * as cboe from './sources/cboe';
 import * as nasdaq from './sources/nasdaq';
 import { BENCHMARK } from './tape';
 
-export interface ScreenRow {
-	symbol: string;
-	peTTM?: number;
-	dividendYield?: number;
-	beta?: number;
-	rsi14?: number;
-	ivRank?: number;
-	consensus?: string;
-	analystCount?: number;
-	relative5d?: number;
-}
+/** One listing's columns, with when they were read (`domain/screenColumns.ts`). */
+export type ScreenRow = ColumnRow;
 
 /** Listings over this market cap have their per-company columns read. */
-export const COLUMN_FLOOR = 10e9;
+export const COLUMN_FLOOR = 2e9;
 
 /** Enough history for a beta and a year of rolling volatility to rank against. */
 const HISTORY_DAYS = 400;
@@ -90,8 +119,13 @@ const WORKERS = 2;
  * at one name every two seconds a first pass is ~3.5 a second.
  */
 const NAME_MS = 2_000;
-/** A pass starts this long after the last one started, or at once if it ran longer. */
-const PASS_MS = 60 * 60_000;
+/**
+ * A pass starts this long after the last one started, or at once if it ran
+ * longer. A pass over the ~2,000 names over `COLUMN_FLOOR` at `NAME_MS` is
+ * a little over an hour; ninety minutes leaves the gate a stretch of every
+ * cycle with no warmer in it.
+ */
+const PASS_MS = 90 * 60_000;
 /** After a refusal that is not a cool-down the gate can name, wait this long. */
 const REFUSED_WAIT_MS = 30_000;
 
@@ -103,6 +137,15 @@ export interface PassReport {
 	failed: number;
 }
 
+/** What the warmer put back from the saved table when it started. */
+export interface RestoreReport {
+	/** When the table was saved: the end of the pass that wrote it. */
+	savedAt: number;
+	rows: number;
+	/** How long the load took. */
+	ms: number;
+}
+
 export interface WarmerStatus {
 	floor: number;
 	eligible: number;
@@ -111,14 +154,19 @@ export interface WarmerStatus {
 	/** The name the running pass has reached, of `eligible`. */
 	progress?: number;
 	last?: PassReport;
+	restored?: RestoreReport;
 }
 
 class Warmer {
+	/** One name starts at most this often; a test passes 0. */
+	constructor(readonly nameMs = NAME_MS) {}
+
 	#rows = new Map<string, ScreenRow>();
 	#eligible = 0;
 	#progress: number | undefined;
 	#running: Promise<PassReport> | undefined;
 	#last: PassReport | undefined;
+	#restored: RestoreReport | undefined;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#started = false;
 
@@ -134,16 +182,69 @@ class Warmer {
 			warmed: this.#rows.size,
 			running: !!this.#running,
 			...(this.#progress !== undefined ? { progress: this.#progress } : {}),
-			...(this.#last ? { last: this.#last } : {})
+			...(this.#last ? { last: this.#last } : {}),
+			...(this.#restored ? { restored: this.#restored } : {})
 		};
 	}
 
 	start(): void {
 		if (this.#started) return;
 		this.#started = true;
-		// After the store's first fast sweep, so boot's two scheduled loads do
-		// not meet at the gate.
-		void ready().then(() => this.#loop());
+		// The saved table first, which costs Nasdaq nothing; then the first
+		// pass, after the store's first fast sweep, so boot's two scheduled
+		// loads do not meet at the gate.
+		void this.restore()
+			.then(() => ready())
+			.then(() => this.#loop());
+	}
+
+	/**
+	 * Puts the saved table back, before any pass has run. Never throws: a
+	 * failed or empty load is a cold start, logged, as it was before there was
+	 * a backup. A row a pass has already read is not overwritten.
+	 */
+	async restore(): Promise<RestoreReport | undefined> {
+		const began = Date.now();
+		let table: ColumnTable | null;
+		try {
+			table = await screenColumnsHistory().load(began);
+		} catch (e) {
+			console.warn(`[screener] saved columns unreadable, starting cold: ${e instanceof Error ? e.message : e}`);
+			return undefined;
+		}
+		if (!table) {
+			console.log('[screener] no saved columns to restore, starting cold');
+			return undefined;
+		}
+		// Saved under a lower floor, the table holds names this floor does not
+		// read; the first pass's roster drops them. Under a higher one it holds
+		// fewer than are eligible, and the pass reads the rest.
+		for (const row of table.rows) if (!this.#rows.has(row.symbol)) this.#rows.set(row.symbol, row);
+		if (!this.#eligible) this.#eligible = table.eligible;
+		const report = { savedAt: table.savedAt, rows: table.rows.length, ms: Date.now() - began };
+		console.log(
+			`[screener] restored ${report.rows} column rows saved ${((began - report.savedAt) / 60_000).toFixed(0)} min ago, in ${report.ms}ms`
+		);
+		return (this.#restored = report);
+	}
+
+	/** Writes the table to the store. Never throws: a failed save is logged, and the next pass saves again. */
+	async #save(eligible: number): Promise<void> {
+		if (!this.#rows.size) return;
+		const began = Date.now();
+		try {
+			const { parts, bytes } = await screenColumnsHistory().save({
+				savedAt: began,
+				floor: COLUMN_FLOOR,
+				eligible,
+				rows: [...this.#rows.values()]
+			});
+			console.log(
+				`[screener] saved ${this.#rows.size} column rows, ${bytes} bytes in ${parts} document${parts === 1 ? '' : 's'}, in ${Date.now() - began}ms`
+			);
+		} catch (e) {
+			console.warn(`[screener] column save failed: ${e instanceof Error ? e.message : e}`);
+		}
 	}
 
 	#loop(): void {
@@ -191,12 +292,12 @@ class Warmer {
 			while (next < symbols.length) {
 				const sym = symbols[next++];
 				const wait = due - Date.now();
-				due = Math.max(Date.now(), due) + NAME_MS;
+				due = Math.max(Date.now(), due) + this.nameMs;
 				if (wait > 0) await new Promise((r) => setTimeout(r, wait).unref?.());
 				this.#progress = next;
 				for (;;) {
 					try {
-						const row = await loadRow(sym, bench);
+						const row = await loadRow(sym, bench, this.#rows.get(sym));
 						if (row) this.#rows.set(sym, row);
 						read++;
 						break;
@@ -215,9 +316,11 @@ class Warmer {
 
 		const report = { startedAt, ms: Date.now() - startedAt, eligible: symbols.length, read, failed };
 		console.log(
-			`[screener] column pass: ${read} read, ${failed} failed of ${symbols.length} over $10B in ${(report.ms / 1000).toFixed(0)}s; ${this.#rows.size} held`
+			`[screener] column pass: ${read} read, ${failed} failed of ${symbols.length} over $${COLUMN_FLOOR / 1e9}B in ${(report.ms / 1000).toFixed(0)}s; ${this.#rows.size} held`
 		);
-		return (this.#last = report);
+		this.#last = report;
+		await this.#save(symbols.length);
+		return report;
 	}
 
 	stop(): void {
@@ -232,6 +335,8 @@ function refusalWait(e: unknown): number | undefined {
 	if (e instanceof UpstreamError && (e.status === 403 || e.status === 429)) return REFUSED_WAIT_MS;
 	return undefined;
 }
+
+export { Warmer };
 
 const warmer = new Warmer();
 const testing = typeof process !== 'undefined' && !!process.env.VITEST;
@@ -259,20 +364,34 @@ export async function readColumns(symbol: string): Promise<ScreenRow | null> {
  * One listing's columns, read now. Throws when Nasdaq refused every read — an
  * outage, not a name with no columns — so the warmer keeps the last row.
  */
-async function loadRow(symbol: string, bench: nasdaq.Bar[]): Promise<ScreenRow | null> {
+async function loadRow(
+	symbol: string,
+	bench: nasdaq.Bar[],
+	prior?: ScreenRow
+): Promise<ScreenRow | null> {
 	const sym = symbol.toUpperCase();
+	const now = Date.now();
+	/*
+	 * Fundamentals read in full in the last six hours — this process's, or the
+	 * saved table's — are kept rather than read again: they are the same
+	 * figures Nasdaq would answer (`domain/screenColumns.ts`). A pass after the
+	 * first then costs a name its daily bars (two Nasdaq requests, with the
+	 * asset-class read) and Cboe's quote.
+	 */
+	const keep = fundamentalsFresh(prior, now) ? prior : undefined;
 
 	{
 		const settled = await Promise.allSettled([
-			nasdaq.valuation(sym),
-			nasdaq.summary(sym),
-			nasdaq.targets(sym),
+			keep ? Promise.resolve(null) : nasdaq.valuation(sym),
+			keep ? Promise.resolve(null) : nasdaq.summary(sym),
+			keep ? Promise.resolve(null) : nasdaq.targets(sym),
 			nasdaq.bars(sym, HISTORY_DAYS),
 			cboe.iv30(sym)
 		]);
 
-		// Nasdaq refused every read: an outage, not a name with no columns.
-		const fromNasdaq = settled.slice(0, 4);
+		// Nasdaq refused every read it was asked for: an outage, not a name
+		// with no columns.
+		const fromNasdaq = keep ? settled.slice(3, 4) : settled.slice(0, 4);
 		if (fromNasdaq.every((r) => r.status === 'rejected')) {
 			throw (fromNasdaq[0] as PromiseRejectedResult).reason;
 		}
@@ -284,9 +403,12 @@ async function loadRow(symbol: string, bench: nasdaq.Bar[]): Promise<ScreenRow |
 		const targets = ok(settled[2] as PromiseSettledResult<nasdaq.NasdaqTargets | null>);
 		const history = ok(settled[3] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
 		const iv30 = ok(settled[4] as PromiseSettledResult<number | undefined>);
+		// All three answered — a `null` is "nobody has this", an answer too.
+		const fundamentalsRead = !keep && settled.slice(0, 3).every((r) => r.status === 'fulfilled');
 
 		// Nothing at all came back for this ticker.
-		if (!valuation && !summary && !targets && !history.length) return null;
+		if (!keep && !valuation && !summary && !targets && !history.length) return null;
+		if (keep && !history.length) return null;
 
 		const closes = history.map((b) => b.close);
 
@@ -313,9 +435,17 @@ async function loadRow(symbol: string, bench: nasdaq.Bar[]): Promise<ScreenRow |
 		const own5 = trailingReturn(aligned.a, 5);
 		const bench5 = trailingReturn(aligned.b, 5);
 
-		return {
-			symbol: sym,
-			/*
+		const fundamentals: Partial<ScreenRow> = keep
+			? {
+					fundamentalsAt: keep.fundamentalsAt,
+					peTTM: keep.peTTM,
+					dividendYield: keep.dividendYield,
+					consensus: keep.consensus,
+					analystCount: keep.analystCount
+				}
+			: {
+					...(fundamentalsRead ? { fundamentalsAt: now } : {}),
+					/*
 			 * Nasdaq's own ratio where it publishes one, otherwise price over
 			 * trailing EPS — the identical expression `market.company()` uses.
 			 *
@@ -327,14 +457,25 @@ async function loadRow(symbol: string, bench: nasdaq.Bar[]): Promise<ScreenRow |
 			 * than a wrong number, because "absent means absent" is a promise
 			 * this app makes — the dash asserted we had asked and there was none.
 			 */
-			peTTM: valuation?.peTTM ?? (px && valuation?.epsTTM ? px / valuation.epsTTM : undefined),
-			dividendYield: summary?.dividendYield,
+					peTTM: valuation?.peTTM ?? (px && valuation?.epsTTM ? px / valuation.epsTTM : undefined),
+					dividendYield: summary?.dividendYield,
+					consensus: targets?.consensus,
+					analystCount: targets?.analystCount
+				};
+
+		return defined({
+			symbol: sym,
+			at: now,
+			...fundamentals,
 			beta: computeBeta(returns(aligned.a), returns(aligned.b)),
 			rsi14,
 			ivRank,
-			consensus: targets?.consensus,
-			analystCount: targets?.analystCount,
 			relative5d: own5 !== undefined && bench5 !== undefined ? own5 - bench5 : undefined
-		} satisfies ScreenRow;
+		} satisfies ScreenRow);
 	}
+}
+
+/** The row without its `undefined` keys: absent is a missing key, as the wire has it. */
+function defined(row: ScreenRow): ScreenRow {
+	return Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined)) as ScreenRow;
 }

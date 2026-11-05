@@ -22,7 +22,15 @@ import { firestoreIntraday } from './intraday-firestore';
 import { memoryIntraday } from './intraday-memory';
 import { firestoreCongress } from './congress-firestore';
 import { memoryCongress } from './congress-memory';
-import type { CongressHistory, IntradayHistory, NewsHistory, SocialHistory } from './ports';
+import { firestoreScreenColumns } from './screen-firestore';
+import { memoryScreenColumns } from './screen-memory';
+import type {
+	CongressHistory,
+	IntradayHistory,
+	NewsHistory,
+	ScreenColumnsHistory,
+	SocialHistory
+} from './ports';
 
 let store: SocialHistory | undefined;
 
@@ -143,4 +151,33 @@ export function congressHistory(): CongressHistory {
 /** Test seam, as `setSocialHistory`. */
 export function setCongressHistory(next: CongressHistory | undefined): void {
 	congress = next;
+}
+
+let screenColumns: ScreenColumnsHistory | undefined;
+
+/**
+ * The screener's column backup, on the same driver as the other four, for the
+ * same reason: one database. With memory, a restart starts the columns cold —
+ * an hour of dashes while the first pass runs, as before there was a backup —
+ * and nothing a reader owned is lost.
+ */
+export function screenColumnsHistory(): ScreenColumnsHistory {
+	if (screenColumns) return screenColumns;
+
+	const config = historyConfig();
+	screenColumns = config.driver === 'firestore' ? firestoreScreenColumns() : memoryScreenColumns();
+
+	if (config.driver === 'memory') {
+		console.warn(
+			'[meridian] screener columns are backed up in memory: a restart starts them cold. ' +
+				'Set GOOGLE_CLOUD_PROJECT to keep them in Firestore.'
+		);
+	}
+
+	return screenColumns;
+}
+
+/** Test seam, as `setSocialHistory`. */
+export function setScreenColumnsHistory(next: ScreenColumnsHistory | undefined): void {
+	screenColumns = next;
 }

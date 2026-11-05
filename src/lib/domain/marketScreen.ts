@@ -43,7 +43,7 @@ import type {
  * A name with no value in a filter's column fails that filter — it could not
  * be checked — and is counted in the filter's `unchecked`, so "RSI < 30: 12
  * match, 4,402 not checked" is what the reader is told, never a silent
- * "12 match". The per-company columns exist only for listings over $10B
+ * "12 match". The per-company columns exist only for listings over $2B
  * (`server/screen.ts`), so on those columns `unchecked` is most of the market,
  * and saying so is the point. Sorting puts absent values last in either
  * direction, and `sortedOver` says how many of the matches the order is over.

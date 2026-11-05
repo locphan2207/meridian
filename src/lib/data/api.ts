@@ -1123,7 +1123,10 @@ export interface ApiScreen {
 		floor: number;
 		eligible: number;
 		warmed: number;
-		/** When the warmer last finished a pass, epoch ms. */
+		/**
+		 * When the warmer last finished a pass, epoch ms — this process's, or,
+		 * before its first, the pass whose saved table it restored at start.
+		 */
 		at?: number;
 	};
 	/** The sectors present, for the filter builder. */
