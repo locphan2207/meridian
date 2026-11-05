@@ -117,7 +117,7 @@ interface SessionDating {
  * the last session. During the session there is no such block, nothing is
  * dated, and nothing needs to be — the batch quote's move is the day's.
  */
-async function dating(screener: nasdaq.ScreenerRow[]): Promise<SessionDating> {
+export async function dating(screener: nasdaq.ScreenerRow[]): Promise<SessionDating> {
 	const dated = await nasdaq.screenerSession();
 	if (!dated) return {};
 	const quote = await nasdaq.quote(dated.symbol);

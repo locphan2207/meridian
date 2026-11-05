@@ -22,11 +22,20 @@
  * attempted.
  */
 
-import type { Handle, ResolveOptions } from '@sveltejs/kit';
+import type { Handle, ResolveOptions, ServerInit } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { accounts } from '$lib/server/accounts/drivers';
 import { readSessionCookie } from '$lib/server/accounts/session';
 import { BEACON_MARKER, beaconTag } from '$lib/server/beacon';
+import { start as startPriceStore } from '$lib/server/prices';
+
+/**
+ * Once at boot: the price store's sweeps, if `PRICE_STORE` says so (off by
+ * default — see `$lib/server/prices.ts`).
+ */
+export const init: ServerInit = async () => {
+	startPriceStore();
+};
 
 const MUTATIONS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 

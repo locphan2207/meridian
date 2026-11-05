@@ -1,0 +1,792 @@
+/**
+ * The price store: every common-stock listing's price, held in this process
+ * and swept from Nasdaq in two tiers, for every feature to read.
+ *
+ * ## Why
+ *
+ * Today each feature prices what it draws on its own: the terminal one quote
+ * at a time, the map 500 names a minute while it is open, the screener its
+ * 250, the rail its movers. Every reader adds load to one upstream reached from
+ * one address, and two features can show one name at two prices. The store
+ * replaces that with **one source and one shared read**: Nasdaq's batch quote,
+ * swept on a schedule whether anyone is looking or not, so the load on Nasdaq
+ * is flat and known in advance (~3.3 requests a second in the session) however
+ * many people have the app open. Cboe stays for the option chain and implied
+ * volatility; it is no longer a price source once phase 2 moves the readers.
+ *
+ * The tiers, the merge, the scheduling rules and what a price means in each
+ * session are `domain/priceStore.ts`; this module is the I/O around them.
+ *
+ * ## The interface (phase 2 reads this)
+ *
+ * - `price(symbol)` → `StoredPrice | undefined`. The regular session's price
+ *   and move (`basis: 'live'` in the session; `'close'` outside it, the last
+ *   regular close and its move by the map's dated join, never the extended
+ *   print), `at` (when Nasdaq answered for it), `tier`, `ageMs` and `stale`.
+ *   `undefined` means never priced — absent, not zero. Accepts `BRK.B` or
+ *   `BRK/B`.
+ * - `prices(symbols)` → `Map` of the same, leaving out what is not held.
+ * - `status()` → the switch, how many are held, and per tier: size, cadence,
+ *   next due, and the last sweep's start, duration, batches, priced,
+ *   unanswered, failed and refused counts; the roster's and the join's times;
+ *   and a gate refusal in force.
+ * - `enabled()` → true only under `PRICE_STORE=on`. A consumer reads the
+ *   store only then; under `dark` the sweeps run and log, and nothing on
+ *   screen comes from them.
+ * - `promote(symbol)` → called by `GET /api/bars/[symbol]`, see below.
+ * - `start()` → idempotent; `hooks.server.ts` calls it once at boot.
+ *
+ * ## The switch
+ *
+ * `PRICE_STORE=off` (the default) runs nothing and holds nothing.
+ * `dark` sweeps and logs one line per sweep — tier, duration, priced, failed,
+ * refused — never one per symbol: the production week that measures the real
+ * budget. `on` is the same, and lets consumers read. Cadences are
+ * `PRICE_STORE_FAST_MS` (20 s), `PRICE_STORE_SLOW_MS` (5 min) and
+ * `PRICE_STORE_OUTSIDE_MS` (0: outside the session, capture the close once and
+ * rest), and `PRICE_STORE_GATE_SHARE` (0.5) is the share of the Nasdaq gate the
+ * sweeps may use. A value that does not parse leaves the store off and says
+ * why, rather than running at a cadence nobody chose.
+ *
+ * ## Sharing the gate
+ *
+ * Every sweep request goes through Nasdaq's one gate (`http.ts`), and on top
+ * of it through the store's own lane: `share` of the gate's pace and of its
+ * slots (five starts a second, four in flight, at the default half), fast
+ * batches ahead of slow ones. The other half is the readers'; the design
+ * measured a full sweep at half the gate clean. When the gate is cooling down
+ * after a `403`/`429` the sweep's remaining batches fail at once without being
+ * sent, the sweep counts them `refused`, every held price stays with its time,
+ * and no tier sweeps again until the cool-down ends.
+ *
+ * ## Promotion: which symbol is open in a terminal
+ *
+ * The signal is `/api/bars/{symbol}` answering with bars: the terminal page
+ * draws its chart through it for the symbol it has open, and the rail asks it
+ * only for the four index funds, which are fast anyway. The watchlist rail's
+ * meters go through `/api/read`, which never calls the route, so a watchlist
+ * name is not promoted. A symbol is held in the fast tier for ten minutes
+ * after it was last asked for — longer than any range's poll, so an open
+ * terminal stays promoted — and at most `PROMOTED_MAX` at once. It is the same
+ * signal `intraday.noteRequested` keeps: a symbol and a time, no identity, and
+ * nothing here imports `server/accounts/`. A promoted symbol the store does not
+ * hold yet is priced at once in a one-batch read rather than at the next sweep.
+ */
+
+import { easternOf } from '$lib/domain/intraday';
+import {
+	FAST_TOP,
+	batches,
+	headline,
+	isLive,
+	isStale,
+	merge,
+	nextDue,
+	planTiers,
+	promotedAt,
+	type BatchResult,
+	type Clock,
+	type Entry,
+	type Headline,
+	type Quoted,
+	type SessionJoin,
+	type Tier,
+	type TierPlan
+} from '$lib/domain/priceStore';
+import { prevailing, type TapeSession } from '$lib/domain/session';
+import { GateClosed } from './gate';
+import { gateFor, UpstreamError } from './http';
+import { FUNDS } from './intraday';
+import * as nasdaq from './sources/nasdaq';
+import * as ssga from './sources/ssga';
+import { dating } from './tape';
+
+/* ---- Configuration ------------------------------------------------------ */
+
+export type StoreMode = 'off' | 'dark' | 'on';
+
+export interface StoreConfig {
+	mode: StoreMode;
+	fastMs: number;
+	slowMs: number;
+	/** 0: outside the session, capture the close once and rest. */
+	outsideMs: number;
+	/** Share of the Nasdaq gate's pace and slots the sweeps may use. */
+	share: number;
+}
+
+export const DEFAULTS: Omit<StoreConfig, 'mode'> = {
+	fastMs: 20_000,
+	slowMs: 5 * 60_000,
+	outsideMs: 0,
+	share: 0.5
+};
+
+/** The Nasdaq gate's pace and slots (`http.ts`), which `share` is a share of. */
+const GATE_RATE = 10;
+const GATE_SLOTS = 8;
+/** How long a terminal's request keeps its symbol promoted. */
+const PROMOTE_WINDOW_MS = 10 * 60_000;
+/** The roster and the index membership are re-read this often; both are cached upstream. */
+const PLAN_MS = 10 * 60_000;
+/** The dated join outside the session, likewise. */
+const JOIN_MS = 10 * 60_000;
+/** The scheduler looks at the clock this often; a sweep starts within it of being due. */
+const TICK_MS = 1_000;
+
+/**
+ * Reads the switch and the cadences from the environment. Throws, in words a
+ * log can carry, on anything it does not understand.
+ */
+export function storeConfig(env: Record<string, string | undefined>): StoreConfig {
+	const raw = (env.PRICE_STORE ?? '').trim().toLowerCase() || 'off';
+	if (raw !== 'off' && raw !== 'dark' && raw !== 'on') {
+		throw new Error(`PRICE_STORE must be off, dark or on, not "${env.PRICE_STORE}"`);
+	}
+	const ms = (name: string, fallback: number, min: number): number => {
+		const v = env[name]?.trim();
+		if (!v) return fallback;
+		const n = Number(v);
+		if (!Number.isInteger(n) || n < min)
+			throw new Error(`${name} must be a whole number of ms ≥ ${min}, not "${v}"`);
+		return n;
+	};
+	const shareRaw = env.PRICE_STORE_GATE_SHARE?.trim();
+	const share = shareRaw ? Number(shareRaw) : DEFAULTS.share;
+	if (!(share > 0 && share <= 1)) {
+		throw new Error(`PRICE_STORE_GATE_SHARE must be above 0 and at most 1, not "${shareRaw}"`);
+	}
+	const outsideMs = ms('PRICE_STORE_OUTSIDE_MS', DEFAULTS.outsideMs, 0);
+	if (outsideMs > 0 && outsideMs < 5_000)
+		throw new Error('PRICE_STORE_OUTSIDE_MS must be 0 or at least 5000');
+	return {
+		mode: raw,
+		fastMs: ms('PRICE_STORE_FAST_MS', DEFAULTS.fastMs, 5_000),
+		slowMs: ms('PRICE_STORE_SLOW_MS', DEFAULTS.slowMs, 5_000),
+		outsideMs,
+		share
+	};
+}
+
+/* ---- The lane: the store's share of the gate ---------------------------- */
+
+interface Job {
+	priority: number;
+	run: () => Promise<void>;
+}
+
+/**
+ * The sweeps' own queue in front of the gate: at most `slots` out and `rate`
+ * starts a second, lower `priority` first. Below the gate rather than instead
+ * of it, so a reader's request never waits behind more than the store's share.
+ */
+export class Lane {
+	#queue: Job[] = [];
+	#active = 0;
+	#nextStart = 0;
+	#timer: ReturnType<typeof setTimeout> | undefined;
+	readonly #interval: number;
+
+	constructor(
+		readonly rate: number,
+		readonly slots: number,
+		private readonly now: () => number = Date.now
+	) {
+		this.#interval = 1000 / rate;
+	}
+
+	get queued(): number {
+		return this.#queue.length;
+	}
+
+	push<T>(priority: number, work: () => Promise<T>): Promise<T> {
+		return new Promise<T>((resolve, reject) => {
+			const job: Job = { priority, run: () => work().then(resolve, reject) };
+			// Stable by priority: after every job of the same or a more urgent one.
+			let i = this.#queue.length;
+			while (i > 0 && this.#queue[i - 1].priority > priority) i--;
+			this.#queue.splice(i, 0, job);
+			this.#pump();
+		});
+	}
+
+	#pump(): void {
+		if (this.#timer) return;
+		while (this.#queue.length && this.#active < this.slots) {
+			const now = this.now();
+			if (now < this.#nextStart) {
+				this.#timer = setTimeout(() => {
+					this.#timer = undefined;
+					this.#pump();
+				}, this.#nextStart - now);
+				this.#timer.unref?.();
+				return;
+			}
+			this.#nextStart = Math.max(now, this.#nextStart) + this.#interval;
+			const job = this.#queue.shift()!;
+			this.#active++;
+			void job.run().finally(() => {
+				this.#active--;
+				this.#pump();
+			});
+		}
+	}
+}
+
+/* ---- The store ---------------------------------------------------------- */
+
+export interface StoredPrice extends Headline {
+	/** As the store keys it, Nasdaq's spelling: `BRK/B`. */
+	symbol: string;
+	/** When Nasdaq answered for this name, epoch ms. */
+	at: number;
+	ageMs: number;
+	tier: Tier;
+	/** Its tier's last sweep did not reprice it, or the sweeps have stopped. */
+	stale: boolean;
+}
+
+export interface SweepReport {
+	tier: Tier;
+	startedAt: number;
+	ms: number;
+	batches: number;
+	/** Names this sweep priced. */
+	priced: number;
+	/** Names in batches that answered without them. */
+	unanswered: number;
+	/** Names in batches that failed for any reason other than a refusal. */
+	failed: number;
+	/** Names in batches the gate refused or did not send during a cool-down. */
+	refused: number;
+	/** The session most of its answers were read in. */
+	session?: TapeSession;
+}
+
+export interface TierStatus {
+	size: number;
+	cadenceMs: number;
+	sweeps: number;
+	running: boolean;
+	next?: number;
+	last?: SweepReport;
+}
+
+export interface StoreStatus {
+	mode: StoreMode;
+	/** Why the store is off when the environment asked for it, in the config's words. */
+	configError?: string;
+	started: boolean;
+	held: number;
+	live: boolean;
+	tiers: Record<Tier, TierStatus>;
+	promoted: string[];
+	roster?: { at: number; size: number; members: number; error?: string };
+	join?: { at: number; basis?: string; date?: string; error?: string };
+	refusal?: { status: number; message: string; until: number };
+}
+
+/** What the store reads, injected so the tests run it against fakes. */
+export interface StoreDeps {
+	/** Common-stock listings, largest first, Nasdaq spelling. */
+	roster: () => Promise<string[]>;
+	/** S&P 500 members, Nasdaq spelling. */
+	members: () => Promise<string[]>;
+	funds: readonly string[];
+	quoteBatch: (
+		asked: { symbol: string; klass: nasdaq.AssetClass }[]
+	) => Promise<(Quoted & { symbol: string })[]>;
+	assetClass: (symbol: string) => Promise<nasdaq.AssetClass | null>;
+	join: () => Promise<SessionJoin>;
+	/** The Nasdaq gate's cool-down, if one is in force. */
+	refusal: () => { status: number; message: string; until: number } | undefined;
+	refuses: (status: number) => boolean;
+	now: () => number;
+	clock: (now: number) => Clock;
+	log: (line: string) => void;
+}
+
+const spell = (symbol: string) => symbol.trim().toUpperCase().replace('.', '/');
+
+export class PriceStore {
+	readonly #held = new Map<string, Entry>();
+	readonly #lane: Lane;
+	#plan: TierPlan = { fast: [], slow: [] };
+	#planAt = 0;
+	#rosterInfo: StoreStatus['roster'];
+	#join: SessionJoin | undefined;
+	#joinInfo: StoreStatus['join'];
+	#joinAt = 0;
+	readonly #klass = new Map<string, nasdaq.AssetClass>();
+	readonly #noted = new Map<string, number>();
+	readonly #priming = new Set<string>();
+	readonly #running: Partial<Record<Tier, Promise<SweepReport>>> = {};
+	readonly #state: Record<
+		Tier,
+		{
+			lastStart?: number;
+			lastSession?: TapeSession;
+			lastCompleteStart?: number;
+			sweeps: number;
+			last?: SweepReport;
+		}
+	> = {
+		fast: { sweeps: 0 },
+		slow: { sweeps: 0 }
+	};
+	#timer: ReturnType<typeof setInterval> | undefined;
+
+	constructor(
+		readonly config: StoreConfig,
+		private readonly deps: StoreDeps,
+		/** How many of the largest listings are fast; the tests shrink it. */
+		private readonly top = FAST_TOP
+	) {
+		this.#lane = new Lane(
+			GATE_RATE * config.share,
+			Math.max(1, Math.round(GATE_SLOTS * config.share)),
+			deps.now
+		);
+		for (const f of deps.funds) this.#klass.set(f, 'etf');
+	}
+
+	/* -- Reading -- */
+
+	price(symbol: string): StoredPrice | undefined {
+		const key = spell(symbol);
+		const entry = this.#held.get(key);
+		if (!entry) return undefined;
+		const h = headline(entry, this.#join, key);
+		if (!h) return undefined;
+		const now = this.deps.now();
+		const tier = this.#tierOf(key);
+		const s = this.#state[tier];
+		return {
+			...h,
+			symbol: key,
+			at: entry.at,
+			ageMs: now - entry.at,
+			tier,
+			stale: isStale(
+				entry.at,
+				{
+					lastSweepStart: s.lastCompleteStart,
+					cadenceMs: this.#cadence(tier),
+					live: this.#live(now)
+				},
+				now
+			)
+		};
+	}
+
+	prices(symbols: readonly string[]): Map<string, StoredPrice> {
+		const out = new Map<string, StoredPrice>();
+		for (const s of symbols) {
+			const p = this.price(s);
+			if (p) out.set(s, p);
+		}
+		return out;
+	}
+
+	status(): StoreStatus {
+		const now = this.deps.now();
+		const tier = (t: Tier): TierStatus => ({
+			size: this.#plan[t].length,
+			cadenceMs: this.#cadence(t),
+			sweeps: this.#state[t].sweeps,
+			running: this.#running[t] !== undefined,
+			next: this.#due(t, now),
+			last: this.#state[t].last
+		});
+		return {
+			mode: this.config.mode,
+			started: this.#timer !== undefined,
+			held: this.#held.size,
+			live: this.#live(now),
+			tiers: { fast: tier('fast'), slow: tier('slow') },
+			promoted: this.#promoted(now),
+			roster: this.#rosterInfo,
+			join: this.#joinInfo,
+			refusal: this.deps.refusal()
+		};
+	}
+
+	/* -- Promotion -- */
+
+	promote(symbol: string): void {
+		const key = spell(symbol);
+		if (this.deps.funds.includes(key)) return;
+		this.#noted.set(key, this.deps.now());
+		// Old notes are dropped here rather than on a timer.
+		if (this.#noted.size > 200) {
+			for (const [s, at] of this.#noted) if (this.deps.now() - at > PROMOTE_WINDOW_MS) this.#noted.delete(s);
+		}
+		if (!this.#held.has(key) && !this.#priming.has(key)) void this.#prime(key);
+	}
+
+	/** One read for a promoted name the store does not hold yet. */
+	async #prime(symbol: string): Promise<void> {
+		this.#priming.add(symbol);
+		try {
+			const klass = await this.#classOf(symbol);
+			if (!klass) return;
+			const result = await this.#read([{ symbol, klass }], 0);
+			merge(this.#held, [result], this.deps.now());
+		} catch {
+			// The next fast sweep will try again.
+		} finally {
+			this.#priming.delete(symbol);
+		}
+	}
+
+	async #classOf(symbol: string): Promise<nasdaq.AssetClass | undefined> {
+		const known = this.#klass.get(symbol);
+		if (known) return known;
+		if (this.#inRoster.has(symbol)) return 'stocks';
+		const k = await this.deps.assetClass(symbol);
+		if (k) this.#klass.set(symbol, k);
+		return k ?? undefined;
+	}
+
+	#promoted(now: number): string[] {
+		return promotedAt(this.#noted, now, PROMOTE_WINDOW_MS);
+	}
+
+	/* -- Scheduling -- */
+
+	start(): void {
+		if (this.#timer || this.config.mode === 'off') return;
+		this.#timer = setInterval(() => this.tick(), TICK_MS);
+		this.#timer.unref?.();
+		this.deps.log(
+			`[prices] ${this.config.mode}: fast every ${this.config.fastMs / 1000}s, slow every ${this.config.slowMs / 1000}s, ` +
+				`outside the session ${this.config.outsideMs ? `every ${this.config.outsideMs / 1000}s` : 'once'}, ` +
+				`${GATE_RATE * this.config.share}/s and ${this.#lane.slots} in flight of the Nasdaq gate`
+		);
+		this.tick();
+	}
+
+	stop(): void {
+		if (this.#timer) clearInterval(this.#timer);
+		this.#timer = undefined;
+	}
+
+	/** One look at the clock: starts whichever tier is due. Exposed for tests. */
+	tick(): void {
+		const now = this.deps.now();
+		for (const t of ['fast', 'slow'] as const) {
+			if (this.#running[t]) continue;
+			const due = this.#due(t, now);
+			if (due !== undefined && due <= now) void this.sweep(t).catch(() => {});
+		}
+	}
+
+	#cadence(t: Tier): number {
+		return t === 'fast' ? this.config.fastMs : this.config.slowMs;
+	}
+
+	#live(now: number): boolean {
+		return isLive(this.deps.clock(now), this.#state.fast.lastSession);
+	}
+
+	#due(t: Tier, now: number): number | undefined {
+		const s = this.#state[t];
+		return nextDue(
+			t,
+			{
+				lastStart: s.lastStart,
+				lastSession: s.lastSession,
+				holdUntil: this.deps.refusal()?.until
+			},
+			{ cadenceMs: this.#cadence(t), outsideMs: this.config.outsideMs },
+			this.deps.clock(now),
+			this.#state.fast.lastSession
+		);
+	}
+
+	/* -- Sweeping -- */
+
+	#inRoster = new Set<string>();
+
+	async #refreshPlan(now: number): Promise<void> {
+		if (this.#planAt && now - this.#planAt < PLAN_MS) {
+			// The roster is current; only promotion moves.
+		} else {
+			const [roster, members] = await Promise.allSettled([this.deps.roster(), this.deps.members()]);
+			const errors = [roster, members]
+				.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+				.map((r) => (r.reason instanceof Error ? r.reason.message : String(r.reason)));
+			// A failed read keeps the last good one, never an empty roster.
+			if (roster.status === 'fulfilled') {
+				this.#inRoster = new Set(roster.value);
+				this.#rosterList = roster.value;
+			}
+			if (members.status === 'fulfilled') {
+				this.#members = members.value;
+				this.#memberSet = new Set(members.value);
+			}
+			this.#planAt = roster.status === 'fulfilled' && members.status === 'fulfilled' ? now : this.#planAt;
+			this.#rosterInfo = {
+				at: now,
+				size: this.#rosterList.length,
+				members: this.#members.length,
+				error: errors.length ? errors.join('; ') : undefined
+			};
+		}
+		this.#plan = planTiers(
+			{
+				roster: this.#rosterList,
+				members: this.#members,
+				funds: this.deps.funds,
+				promoted: this.#promoted(now)
+			},
+			this.top
+		);
+	}
+
+	#rosterList: string[] = [];
+	#members: string[] = [];
+	#memberSet = new Set<string>();
+
+	async #refreshJoin(now: number): Promise<void> {
+		if (this.#joinAt && now - this.#joinAt < JOIN_MS) return;
+		this.#joinAt = now;
+		try {
+			this.#join = await this.deps.join();
+			this.#joinInfo = {
+				at: now,
+				basis: this.#join.basis,
+				date: this.#join.date
+			};
+		} catch (e) {
+			// The last join stands; a name without one keeps its close and has no move.
+			this.#joinInfo = {
+				...(this.#joinInfo ?? { at: now }),
+				error: e instanceof Error ? e.message : String(e)
+			};
+		}
+	}
+
+	#tierOf(symbol: string): Tier {
+		return this.#fastSet.has(symbol) ? 'fast' : 'slow';
+	}
+
+	get #fastSet(): Set<string> {
+		if (this.#fastCache?.plan !== this.#plan)
+			this.#fastCache = { plan: this.#plan, set: new Set(this.#plan.fast) };
+		return this.#fastCache.set;
+	}
+	#fastCache: { plan: TierPlan; set: Set<string> } | undefined;
+
+	/** One batch through the lane; a failure is returned, never thrown. */
+	async #read(asked: { symbol: string; klass: nasdaq.AssetClass }[], priority: number): Promise<BatchResult> {
+		const symbols = asked.map((a) => a.symbol);
+		try {
+			const quotes = await this.#lane.push(priority, () => this.deps.quoteBatch(asked));
+			const map = new Map<string, Quoted>();
+			for (const q of quotes) map.set(q.symbol, q);
+			return { symbols, quotes: map };
+		} catch (error) {
+			return { symbols, error };
+		}
+	}
+
+	#refused(error: unknown): boolean {
+		if (error instanceof GateClosed) return true;
+		return error instanceof UpstreamError && this.deps.refuses(error.status);
+	}
+
+	/**
+	 * One sweep of a tier, single-flight: a second call while one runs gets
+	 * the running one. Each batch is merged as it lands, stamped with its own
+	 * time, so a slow tier's forty-second sweep does not date its first names
+	 * by its last.
+	 */
+	sweep(t: Tier): Promise<SweepReport> {
+		const running = this.#running[t];
+		if (running) return running;
+		const p = this.#sweep(t).finally(() => {
+			delete this.#running[t];
+		});
+		this.#running[t] = p;
+		return p;
+	}
+
+	async #sweep(t: Tier): Promise<SweepReport> {
+		const startedAt = this.deps.now();
+		const state = this.#state[t];
+		state.lastStart = startedAt;
+
+		await this.#refreshPlan(startedAt);
+		if (!this.#live(startedAt)) await this.#refreshJoin(startedAt);
+
+		const symbols = this.#plan[t];
+		const byClass = new Map<nasdaq.AssetClass, string[]>();
+		for (const s of symbols) {
+			const k =
+				this.#klass.get(s) ?? (this.#inRoster.has(s) || this.#memberSet.has(s) ? 'stocks' : undefined);
+			// A promoted name outside the roster is read once its class is known:
+			// the batch answers `spy|stocks` with "Symbol not exists".
+			if (!k) {
+				void this.#classOf(s).catch(() => {});
+				continue;
+			}
+			const list = byClass.get(k);
+			if (list) list.push(s);
+			else byClass.set(k, [s]);
+		}
+		const groups = [...byClass].flatMap(([klass, list]) =>
+			batches(list).map((b) => b.map((symbol) => ({ symbol, klass })))
+		);
+
+		const report: SweepReport = {
+			tier: t,
+			startedAt,
+			ms: 0,
+			batches: groups.length,
+			priced: 0,
+			unanswered: 0,
+			failed: 0,
+			refused: 0
+		};
+		const sessions: (TapeSession | undefined)[] = [];
+		const priority = t === 'fast' ? 0 : 1;
+
+		await Promise.all(
+			groups.map(async (asked) => {
+				const result = await this.#read(asked, priority);
+				const count = merge(this.#held, [result], this.deps.now());
+				report.priced += count.priced;
+				report.unanswered += count.unanswered;
+				if ('error' in result) {
+					if (this.#refused(result.error)) report.refused += asked.length;
+					else report.failed += asked.length;
+				} else {
+					for (const q of result.quotes.values()) sessions.push(q.session);
+				}
+			})
+		);
+
+		report.ms = this.deps.now() - startedAt;
+		report.session = prevailing(sessions);
+		state.sweeps++;
+		state.last = report;
+		// Only a sweep that heard from Nasdaq says which session it is; one that
+		// was refused or failed outright leaves the last answer standing.
+		if (report.priced > 0) {
+			state.lastSession = report.session;
+			state.lastCompleteStart = startedAt;
+		}
+
+		const refusal = this.deps.refusal();
+		this.deps.log(
+			`[prices] ${t} sweep: ${(report.ms / 1000).toFixed(1)}s, ${report.batches} batches, ` +
+				`priced ${report.priced}, unanswered ${report.unanswered}, failed ${report.failed}, refused ${report.refused}` +
+				`, session ${report.session ?? 'unknown'}, held ${this.#held.size}` +
+				(refusal
+					? `, gate cooling down until ${new Date(refusal.until).toISOString()} (${refusal.status})`
+					: '')
+		);
+		return report;
+	}
+}
+
+/* ---- The process's store ------------------------------------------------ */
+
+const nasdaqGate = () => gateFor('https://api.nasdaq.com/');
+
+/** The production readers, through the existing cached sources. */
+export const liveDeps = (): StoreDeps => ({
+	roster: async () => (await nasdaq.universe()).map((r) => r.symbol),
+	members: async () => (await ssga.sp500()).members.map((m) => spell(m.symbol)),
+	funds: FUNDS,
+	quoteBatch: (asked) => nasdaq.quoteBatch(asked),
+	assetClass: (s) => nasdaq.assetClass(s.replace('/', '.')),
+	join: async () => {
+		const screener = await nasdaq.screenerRows();
+		const { basis, date } = await dating(screener);
+		const bySymbol = new Map(screener.map((r) => [r.symbol, { close: r.close, pct: r.pct }]));
+		return { basis, date, screened: (s) => bySymbol.get(s) };
+	},
+	refusal: () => nasdaqGate().refusal(),
+	refuses: (status) => nasdaqGate().refuses(status),
+	now: Date.now,
+	clock: (now) => {
+		const e = easternOf(now);
+		const [y, m, d] = e.date.split('-').map(Number);
+		return {
+			weekday: new Date(Date.UTC(y, m - 1, d)).getUTCDay(),
+			minutes: e.minutes
+		};
+	},
+	log: (line) => console.log(line)
+});
+
+let store: PriceStore | undefined;
+let configError: string | undefined;
+
+function instance(): PriceStore | undefined {
+	if (store || configError) return store;
+	try {
+		store = new PriceStore(storeConfig(process.env), liveDeps());
+	} catch (e) {
+		configError = e instanceof Error ? e.message : String(e);
+		console.warn(`[prices] off: ${configError}`);
+	}
+	return store;
+}
+
+/** Starts the sweeps if the switch says so. Idempotent. */
+export function start(): void {
+	instance()?.start();
+}
+
+/** Whether consumers may read the store: `PRICE_STORE=on`. */
+export function enabled(): boolean {
+	return instance()?.config.mode === 'on';
+}
+
+export function price(symbol: string): StoredPrice | undefined {
+	const s = instance();
+	return s && s.config.mode !== 'off' ? s.price(symbol) : undefined;
+}
+
+export function prices(symbols: readonly string[]): Map<string, StoredPrice> {
+	const s = instance();
+	return s && s.config.mode !== 'off' ? s.prices(symbols) : new Map();
+}
+
+export function status(): StoreStatus {
+	const s = instance();
+	if (!s) {
+		return {
+			mode: 'off',
+			configError,
+			started: false,
+			held: 0,
+			live: false,
+			tiers: {
+				fast: {
+					size: 0,
+					cadenceMs: DEFAULTS.fastMs,
+					sweeps: 0,
+					running: false
+				},
+				slow: {
+					size: 0,
+					cadenceMs: DEFAULTS.slowMs,
+					sweeps: 0,
+					running: false
+				}
+			},
+			promoted: []
+		};
+	}
+	return s.status();
+}
+
+/** A terminal asked `/api/bars` for `symbol`: hold it in the fast tier for ten minutes. */
+export function promote(symbol: string): void {
+	const s = instance();
+	if (s && s.config.mode !== 'off') s.promote(symbol);
+}
