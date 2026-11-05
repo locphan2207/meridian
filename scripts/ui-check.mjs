@@ -1699,6 +1699,24 @@ async function suiteInteractions(browser) {
 		check('screener renders sortable headers', false, 'no header buttons found');
 	}
 
+	/*
+	 * The search runs on the server over every listing: a link carries the
+	 * filters, the count is of the whole market, and an empty result names
+	 * the filter that emptied it.
+	 */
+	await open(screener, '/screener?f=cap:gt:10000000000');
+	await sleep(2500);
+	const counted = await screener.locator('.sentence').first().innerText().catch(() => '');
+	check('a filter from the URL is counted over the market', /of [\d,]+ listings match/.test(counted), counted.slice(0, 120));
+	check(
+		'the URL filter is drawn as a pill',
+		(await screener.locator('.pill', { hasText: 'Mkt cap > $10B' }).count()) === 1
+	);
+	await open(screener, '/screener?f=sector:is:Finance&f=pct:gt:500');
+	await sleep(2500);
+	const empty = await screener.locator('.no-matches').innerText().catch(() => '');
+	check('an empty result names the filter that emptied it', /Chg % > 500% emptied it/.test(empty), empty.slice(0, 160));
+
 	await assertClean(slog, 'screener', { maxPerEndpoint: 40 });
 	await shot(screener, 'interactions-screener');
 	await screener.close();

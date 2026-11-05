@@ -1096,6 +1096,8 @@ export interface UniverseRow {
 	marketCap: number;
 	sector: string;
 	industry: string;
+	/** As the roster writes it; absent where it is blank, which it is for many SPACs. */
+	country?: string;
 	volume?: number;
 	/** The session `px` and `pct` were measured in — see `parseWatchlist`. */
 	session?: TapeSession;
@@ -1110,6 +1112,7 @@ interface ScreenerBody {
 		marketCap?: string;
 		sector?: string;
 		industry?: string;
+		country?: string;
 		volume?: string;
 	}[];
 }
@@ -1131,6 +1134,7 @@ export interface ScreenerRow {
 	marketCap?: number;
 	sector?: string;
 	industry?: string;
+	country?: string;
 	volume?: number;
 }
 
@@ -1144,8 +1148,10 @@ export interface ScreenerRow {
  * answered `asof: "Last price as of Oct 16, 2026"` — Friday's close and move. A
  * day-old cap sizes a tile correctly; a day-old move colours it wrongly. So
  * the screener reprices its rows from `quotes()` (see `priced` in
- * `../tape.ts`), and the map uses `close` only as the far end of a session it
- * has dated — see `domain/lastSession.ts`.
+ * `../tape.ts`), and the price store uses `close` only as the far end of a
+ * session it has dated — see `domain/lastSession.ts` and `dating` in
+ * `../prices.ts`. The map reads its industries and company caps here, and its
+ * moves from the store.
  *
  * `download=true` is what adds `sector`, `industry` and `volume`, and what
  * drops the `asof` line; `screenerSession()` reads that separately.
@@ -1174,6 +1180,7 @@ export async function screenerRows(): Promise<ScreenerRow[]> {
 					marketCap: positive(r.marketCap),
 					sector: r.sector?.trim() || undefined,
 					industry: r.industry?.trim() || undefined,
+					country: r.country?.trim() || undefined,
 					volume: positive(r.volume)
 				});
 			}
@@ -1239,12 +1246,57 @@ export async function universe(): Promise<UniverseRow[]> {
 							marketCap: r.marketCap,
 							sector: r.sector,
 							industry: r.industry ?? '',
+							...(r.country ? { country: r.country } : {}),
 							volume: r.volume
 						}
 					]
 				: []
 		)
 		.sort((a, b) => b.marketCap - a.marketCap);
+}
+
+export type Exchange = 'NYSE' | 'Nasdaq' | 'NYSE American';
+
+const EXCHANGES: [string, Exchange][] = [
+	['nyse', 'NYSE'],
+	['nasdaq', 'Nasdaq'],
+	['amex', 'NYSE American']
+];
+
+/** Listings change exchange rarely; three reads of ~1.3 MB together, held six hours. */
+const EXCHANGE_TTL_MS = 6 * 60 * 60_000;
+
+/**
+ * Which exchange each listing trades on, from the screener feed's own
+ * per-exchange lists, since its download carries no exchange column.
+ *
+ * Three reads (measured 5 November 2026: NYSE 2,672 rows, Nasdaq 3,961, NYSE
+ * American 291), settled apart: a list that fails leaves its names without an
+ * exchange — absent, never guessed — and only all three failing throws.
+ */
+export async function exchanges(): Promise<Map<string, Exchange>> {
+	return cached('nasdaq:screener:exchanges', { ttl: EXCHANGE_TTL_MS }, async () => {
+		const settled = await Promise.allSettled(
+			EXCHANGES.map(([param]) =>
+				get<ScreenerTableBody>(
+					`/screener/stocks?tableonly=true&limit=25000&offset=0&exchange=${param}`,
+					'screener'
+				)
+			)
+		);
+		if (settled.every((r) => r.status === 'rejected')) {
+			throw (settled[0] as PromiseRejectedResult).reason;
+		}
+		const out = new Map<string, Exchange>();
+		settled.forEach((r, i) => {
+			if (r.status !== 'fulfilled') return;
+			for (const row of r.value?.table?.rows ?? []) {
+				const symbol = row.symbol?.trim().toUpperCase();
+				if (symbol) out.set(symbol, EXCHANGES[i][1]);
+			}
+		});
+		return out;
+	});
 }
 
 /* ---- Batch quotes ------------------------------------------------------- */
@@ -1265,6 +1317,11 @@ export interface BatchQuote {
 	 * closed, since the last close before the open and after it.
 	 */
 	pct: number;
+	/**
+	 * The net change in dollars as Nasdaq states it (`UNCH` is zero). Like
+	 * `pct`, from the last close outside the session for a name traded since.
+	 */
+	change?: number;
 	/** Absent outside the session, where Nasdaq's figure mixes two days. */
 	volume?: number;
 	session?: TapeSession;
@@ -1304,9 +1361,9 @@ interface WatchlistRow {
  *
  * Stocks only, because every caller is pricing screener rows and the screener
  * is `/screener/stocks`. Batches are cached separately and keyed by their
- * members, so a caller asking for a prefix of the same ranking — the
- * screener's 250 inside the map's 500 — reads the map's batches for all but
- * its last, partial one.
+ * members, so two callers asking for a prefix of the same ranking read the
+ * same batches for all but the shorter one's last, partial one. The map no
+ * longer calls this: it reads the price store (`../prices.ts`).
  *
  * A symbol Nasdaq does not recognise is dropped from its batch rather than
  * failing it, and a batch that fails costs only its own twenty — including one
@@ -1340,22 +1397,36 @@ function batchQuotes(symbols: string[]): Promise<BatchQuote[]> {
 				rows.length && rows.every((r) => r.session === 'closed') ? CLOSED_TTL_MS : BATCH_TTL_MS,
 			staleWhileRevalidate: BATCH_SWR_MS
 		},
-		async () => {
-			const query = symbols
-				.map((s) => `symbol=${encodeURIComponent(`${s.toLowerCase()}|stocks`)}`)
-				.join('&');
-			const url = `${BASE}/quote/watchlist?${query}`;
-
-			// One more try on an empty answer — see `watchlistAnswer`. `upstream`
-			// already retries a 5xx, but this failure arrives as a 200.
-			try {
-				return watchlistAnswer(symbols, await upstream<Envelope<WatchlistRow[]>>(url, WATCHLIST));
-			} catch (e) {
-				if (!(e instanceof UpstreamError) || e.status !== EMPTY_BATCH) throw e;
-				return watchlistAnswer(symbols, await upstream<Envelope<WatchlistRow[]>>(url, WATCHLIST));
-			}
-		}
+		() => quoteBatch(symbols.map((symbol) => ({ symbol, klass: 'stocks' as const })))
 	);
+}
+
+/**
+ * One batch of up to twenty, read now: no cache, through the gate like every
+ * Nasdaq read. Each symbol carries its asset class, because the endpoint
+ * answers `spy|stocks` with "Symbol not exists" and takes `spy|etf` beside
+ * `aapl|stocks` in one request.
+ *
+ * `quotes()` caches what this answers; the price store (`server/prices.ts`)
+ * calls it directly, since its sweep *is* the cadence and a minute-old cached
+ * batch would make a twenty-second tier a sixty-second one.
+ */
+export async function quoteBatch(asked: readonly { symbol: string; klass: AssetClass }[]): Promise<BatchQuote[]> {
+	if (asked.length > BATCH_SIZE) throw new RangeError(`at most ${BATCH_SIZE} symbols a batch`);
+	const symbols = asked.map((a) => a.symbol);
+	const query = asked
+		.map((a) => `symbol=${encodeURIComponent(`${a.symbol.toLowerCase()}|${a.klass}`)}`)
+		.join('&');
+	const url = `${BASE}/quote/watchlist?${query}`;
+
+	// One more try on an empty answer — see `watchlistAnswer`. `upstream`
+	// already retries a 5xx, but this failure arrives as a 200.
+	try {
+		return watchlistAnswer(symbols, await upstream<Envelope<WatchlistRow[]>>(url, WATCHLIST));
+	} catch (e) {
+		if (!(e instanceof UpstreamError) || e.status !== EMPTY_BATCH) throw e;
+		return watchlistAnswer(symbols, await upstream<Envelope<WatchlistRow[]>>(url, WATCHLIST));
+	}
 }
 
 const WATCHLIST = { source: 'nasdaq/watchlist' };
@@ -1469,6 +1540,7 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 			symbol,
 			px,
 			pct,
+			change,
 			volume: extended ? undefined : positive(r.volume),
 			session,
 			lastClose: lastClose !== undefined && lastClose > 0 ? lastClose : undefined,
