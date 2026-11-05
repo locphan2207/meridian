@@ -2070,6 +2070,13 @@ async function suiteA11y(browser) {
  * what is being tested is the rendering, not the upstream — `check:api` already
  * proves the real endpoint's shape, and this uses that same shape.
  */
+/** A trade time for the synthetic print: 12:42 UTC today, shown in whatever zone the browser has. */
+const TRADED_AT = (() => {
+	const d = new Date();
+	d.setUTCHours(12, 42, 0, 0);
+	return d.getTime();
+})();
+
 async function suiteExtended(browser) {
 	section('Extended hours');
 
@@ -2089,6 +2096,9 @@ async function suiteExtended(browser) {
 					change: 1.18,
 					pct: 0.56,
 					volume: 128_400,
+					// Pre-market carries its trade time; post does not, and must
+					// then draw no time at all — never the fetch time.
+					...(session === 'pre' ? { tradedAt: TRADED_AT } : {}),
 					at: Date.now()
 				})
 			});
@@ -2108,6 +2118,18 @@ async function suiteExtended(browser) {
 		check(`${session}: shows the extended print`, /211\.42/.test(header), {
 			header: header.slice(0, 160)
 		});
+		const line = await page.locator('header.quote .after-hours').first().innerText();
+		const traded = await page.evaluate(
+			(at) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(at)),
+			TRADED_AT
+		);
+		check(
+			session === 'pre'
+				? 'pre: the print carries its trade time, on the reader\'s clock'
+				: 'post: no tradedAt, no time on the line',
+			session === 'pre' ? line.includes(`· ${traded}`) : !line.includes('·'),
+			{ line, traded }
+		);
 
 		await assertClean(log, `extended ${session}`);
 		await shot(page, `extended-${session}`);
