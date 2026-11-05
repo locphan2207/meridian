@@ -366,8 +366,9 @@ the cadence variables (`PRICE_STORE_*_MS`, `PRICE_STORE_GATE_SHARE`; one that
 does not parse is logged and its default used) are the docblock of
 `prices.ts`. Under Vitest no store is built — a suite installs one over fake
 sources with `setPriceStore`. Phase 2 moves the readers
-onto it and deletes their own price reads; the map, and with it the sector
-averages, breadth and the rail's movers, reads it already.
+onto it and deletes their own price reads; the terminal's headline, the rail
+and the chart's live fold read it (`/api/snapshots`), and so do the map, its
+sector averages, breadth and the rail's movers (`/api/overview`).
 
 ## Accounts
 
@@ -850,20 +851,31 @@ and the map tile's hover hairline are kept under it; everything else goes.
   caller). A name the join cannot establish is drawn without a colour, never
   with a guess, and the eyebrow names the close the colours belong to. The
   sector averages, breadth and the rail's movers are reductions of these rows.
-- **The terminal's headline price and day move are the regular session's, at
-  every hour**, as the map's colours are. During the session they are Cboe's
-  live quote. Before the open, after the close, overnight, on weekends and on
-  holidays they are the last regular close and its move from the close before
-  it. Nasdaq's quote page publishes both, and Nasdaq's market status decides
-  which session it is. Cboe's quote is not used for this outside the session:
-  its price is the extended-hours trade and its previous close has already
-  rolled to the session just ended. With those two, INTC read its after-hours
-  −1.32% as its day on a Saturday that followed a −28.58% Friday. The
-  extended print stays on its own line beside the headline
-  (`domain/extendedBasis.ts`). Where the close cannot be read, the move is
-  absent and the header shows a dash. Composed once in `server/market.ts`
-  (`domain/dayMove.ts`), so the header, the rail, the movers and the relative
-  figures all agree.
+- **The terminal's headline price and day move are Nasdaq's, through the
+  price store, and the regular session's at every hour**, as the map's colours
+  are. During the session they are the store's latest sweep of Nasdaq's batch
+  quote — up to 20 s old for a fast-tier name, five minutes for the rest.
+  Before the open, after the close, overnight, on weekends and on holidays
+  they are the last regular close and its move from the close before it, by
+  the map's dated join (`domain/priceStore.ts` `headline`). The rail and the
+  chart's live fold read the same snapshot, so the header, the readout, the
+  chart and the rail cannot disagree; a slow-tier rail row shows its price's
+  time, and the `DELAYED PX` chip says what the tiers mean. Open, high and low
+  are the `1D` read's session (`domain/sessionRange.ts`), absent when it is
+  another session's; the volume is the batch quote's, else the quote page's.
+  A name the store does not hold yet waits for its first sweep, is promoted,
+  and is priced meanwhile by one Nasdaq quote read (`domain/dayMove.ts`).
+  **Cboe is not a price source** (owner, 5 November 2026): it has no batch
+  endpoint, so a 1,024-name fast tier would be about 51 requests a second
+  against it, and one price source is what makes every feature agree. It is
+  read for the option chain and `iv30` alone (`cboe.iv30`). The extended
+  print is never the headline: a delayed quote that follows the extended
+  session answered INTC on a Saturday at Friday's after-hours trade beside a
+  previous close already rolled to Friday's regular close, and read its
+  after-hours −1.32% as its day after a −28.58% Friday. That print stays on its
+  own line beside the headline (`domain/extendedBasis.ts`). Where the close
+  cannot be read, the move is absent and the header shows a dash. Composed
+  once in `server/market.ts` `snapshot`.
 - **The screener keeps Nasdaq's population and the current price.** Every
   common-equity listing, with Nasdaq's sectors, priced from the batch quote —
   so outside the session it shows the move since the last close and says so,

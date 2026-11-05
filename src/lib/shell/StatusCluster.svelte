@@ -56,8 +56,9 @@
 	 * every figure on screen now comes from Cboe, Nasdaq, CNN or Stocktwits.
 	 *
 	 * What replaces it is the disclosure that is *true* of this data — how
-	 * current it is. Cboe's chains and quotes are delayed, Nasdaq's are a last
-	 * sale, and the browser polls every 20 seconds. None of that is a
+	 * current it is. Prices are Nasdaq's, from the server's price store: the
+	 * fast tier is repriced every 20 seconds and everything else every five
+	 * minutes; Cboe's chains are delayed; and the browser polls every 20 seconds. None of that is a
 	 * defect, and all of it changes how a reader should treat a number, which is
 	 * exactly what a status chip is for.
 	 */
@@ -137,7 +138,7 @@
 			: live.status === 'error'
 				? `Feed unavailable${live.error ? ` — ${live.error}` : ''}. Values on screen are the last that arrived.`
 				: live.status === 'polling'
-					? `Quotes refresh every 20s and are delayed at source. Fundamentals, coverage, short interest and the option chain come from ${SOURCES}`
+					? `Prices are Nasdaq's: the 1,000 largest listings, the S&P 500, the index and sector funds and the open terminal refresh every 20s; prices outside that fast tier refresh every 5 minutes, and a watchlist row says when. Fundamentals, coverage, short interest and the option chain come from ${SOURCES}`
 					: 'Connecting to the feed.'
 	);
 </script>

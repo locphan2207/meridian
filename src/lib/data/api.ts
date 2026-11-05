@@ -10,7 +10,7 @@
  * ## Why there is a server at all
  *
  * Every upstream the terminal reads — Cboe for options, Nasdaq for
- * fundamentals and bars, CNN for fear & greed, Stocktwits for the crowd —
+ * prices, fundamentals and bars, CNN for fear & greed, Stocktwits for the crowd —
  * answers without an API key and *without CORS headers*, and CNN refuses a
  * request carrying an `Origin` outright. A browser cannot call any of them. So
  * the server is not an indirection added for tidiness: it is the only way this
@@ -69,16 +69,24 @@ export function isApiError(value: unknown): value is ApiError {
 
 /* ---- Snapshots ---------------------------------------------------------- */
 
-/** Which upstream answered. Surfaced because the two differ in what they carry. */
-export type SnapshotSource = 'cboe' | 'nasdaq';
+/**
+ * Which upstream priced it. Nasdaq, always: it is the one price source, read
+ * through the server's price store. Kept on the wire so a reader of a raw
+ * response can see it, and so a second source would have to be named.
+ */
+export type SnapshotSource = 'nasdaq';
+
+/** The price store's tier for a name: how often it is repriced in the session. */
+export type PriceTier = 'fast' | 'slow';
 
 /**
  * A point-in-time reading of one symbol.
  *
- * Cboe is preferred and Nasdaq is the fallback, which is visible in the data
- * rather than hidden: a Nasdaq-sourced snapshot has no `iv30`, and its
- * `open`/`high`/`low` collapse onto `px` because that endpoint carries no
- * session range and inventing one would be worse than admitting it.
+ * The price and move are Nasdaq's, from the server's price store
+ * (`server/prices.ts`), which every feature reads. The session's open, high
+ * and low come from the `1D` intraday read, and are absent rather than
+ * collapsed onto `px` when that read is not the price's session. `iv30` is
+ * Cboe's, and it is the only figure here Cboe answers.
  */
 export interface ApiSnapshot {
 	symbol: string;
@@ -95,17 +103,33 @@ export interface ApiSnapshot {
 	 * session cannot be established.
 	 */
 	pct?: number;
-	open: number;
-	high: number;
-	low: number;
+	/** The session's first price. Absent when the `1D` read is not this price's session. */
+	open?: number;
+	/** The session's high, widened by `px`. Absent with `open`. */
+	high?: number;
+	/** The session's low, widened by `px`. Absent with `open`. */
+	low?: number;
 	/** The regular close before the session `px` belongs to. */
 	prevClose?: number;
 	volume?: number;
-	/** 30-day implied volatility as a fraction (`0.235` is 23.5%). Cboe only. */
+	/** 30-day implied volatility as a fraction (`0.235` is 23.5%). Cboe's, options names only. */
 	iv30?: number;
 	source: SnapshotSource;
-	/** When the upstream stamped it, epoch ms. */
+	/**
+	 * The price's time, epoch ms: when Nasdaq answered the sweep that priced it.
+	 * During the session up to 20 s old for a `fast` name and five minutes for
+	 * a `slow` one; outside it, when the close was captured. Epoch ms rather
+	 * than an ISO string because the chart's live fold (`domain/chart.ts`)
+	 * compares it with bar times as a number.
+	 */
 	at: number;
+	/**
+	 * The store's tier for this name: `fast` is repriced every 20 s in the
+	 * session, `slow` every five minutes. Absent for a name the store did not
+	 * hold yet, priced by one read of its own. The rail labels a `slow` row
+	 * with `at`.
+	 */
+	tier?: PriceTier;
 }
 
 /* ---- Extended hours ----------------------------------------------------- */

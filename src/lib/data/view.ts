@@ -39,6 +39,7 @@ import type {
 	ApiCrowd,
 	ApiExtended,
 	ApiSnapshot,
+	PriceTier,
 	SnapshotSource
 } from './api';
 
@@ -77,10 +78,12 @@ export interface SymbolView {
 	volume?: number;
 	/** 30-day implied vol as a fraction. Options names only — Cboe carries it. */
 	iv30?: number;
-	/** Which upstream priced it. Cboe is delayed; Nasdaq is a last sale. */
+	/** Which upstream priced it: Nasdaq, through the server's price store. */
 	source?: SnapshotSource;
-	/** When the price was stamped upstream, epoch ms. */
+	/** When Nasdaq answered for the price, epoch ms. */
 	pricedAt?: number;
+	/** The price store's tier: `slow` names are repriced every five minutes. */
+	tier?: PriceTier;
 
 	/* ---- The rest, kept whole ---- */
 
@@ -142,6 +145,7 @@ export function withSnapshot(view: SymbolView, snap: ApiSnapshot): SymbolView {
 		iv30: snap.iv30,
 		source: snap.source,
 		pricedAt: snap.at,
+		tier: snap.tier,
 		pending: false,
 		stale: false
 	};
