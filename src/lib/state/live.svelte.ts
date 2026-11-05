@@ -71,10 +71,12 @@ import { feed } from './feed.svelte';
  *
  * ## The poll stops while the tab is hidden
  *
- * Our own origin answers each poll from cache, but that cache refills from
- * Cboe on the same twenty seconds, so a rail of eight names left open behind
- * other tabs was eight upstream reads every twenty seconds — about thirty-five
- * thousand a day for a screen nobody was reading. Background-tab throttling,
+ * Our own origin answers each poll from the server's price store now, which
+ * sweeps whether anyone looks or not, but each poll still costs a request to
+ * our origin and the reads around the price (the `1D` range, the volume, the
+ * implied vol) on their own caches — a rail of eight names left open behind
+ * other tabs was about thirty-five thousand requests a day for a screen
+ * nobody was reading. Background-tab throttling,
  * where a browser applies it, slows a timer to about once a minute — a third
  * of the cost, still spent on nobody.
  *
@@ -554,8 +556,8 @@ class LiveFeed {
 			...prev,
 			px,
 			pct: prev.prevClose ? ((px - prev.prevClose) / prev.prevClose) * 100 : prev.pct,
-			high: Math.max(prev.high, px),
-			low: prev.low ? Math.min(prev.low, px) : px,
+			high: prev.high === undefined ? undefined : Math.max(prev.high, px),
+			low: prev.low === undefined ? undefined : Math.min(prev.low, px),
 			at
 		});
 	}

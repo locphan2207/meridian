@@ -1,10 +1,12 @@
 /**
  * `GET /api/snapshots?symbols=AAPL,NVDA` — the price tape.
  *
- * The one route the browser calls on a timer, so it is also the one whose cache
- * headers matter most. `max-age` is deliberately shorter than the upstream
- * TTL in `sources/cboe.ts`: a CDN holding a quote longer than the process that
- * fetched it would show a price the server itself considers expired.
+ * Every row is priced from the server's price store (`server/prices.ts`),
+ * Nasdaq's batch quote swept every 20 s for the fast tier and every five
+ * minutes for the rest; each row carries the price's time and its tier. The
+ * one route the browser calls on a timer, so `max-age` is the store's fast
+ * cadence or less: a CDN holding a price longer than the store keeps it would
+ * show one the server has already replaced.
  */
 
 import type { ApiSnapshot } from '$lib/data/api';

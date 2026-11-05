@@ -157,6 +157,16 @@ export async function quote(symbol: string): Promise<CboeQuote | null> {
 	);
 }
 
+/**
+ * A name's 30-day implied volatility, as a fraction, and nothing else from the
+ * quote. Cboe is not a price source (CLAUDE.md, "The terminal's headline price
+ * and day move"): the snapshot reads this for `iv30` alone, from the same
+ * cached read, so no price, close, range or volume of Cboe's reaches it.
+ */
+export async function iv30(symbol: string): Promise<number | undefined> {
+	return (await quote(symbol))?.iv30;
+}
+
 /* ---- The chain ---------------------------------------------------------- */
 
 export interface ContractLeg {
