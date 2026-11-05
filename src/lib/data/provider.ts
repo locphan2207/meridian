@@ -53,9 +53,9 @@ export interface Snapshot {
 	symbol: string;
 	/** Last traded price. */
 	px: number;
-	open: number;
-	high: number;
-	low: number;
+	open?: number;
+	high?: number;
+	low?: number;
 	/** Previous session's close — the denominator for every day-move figure. */
 	prevClose?: number;
 	/** When the provider stamped it. */

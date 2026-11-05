@@ -260,6 +260,8 @@ export interface StoredPrice extends Headline {
 	tier: Tier;
 	/** Its tier's last sweep did not reprice it, or the sweeps have stopped. */
 	stale: boolean;
+	/** The session's volume, where the batch quote carried it: in the session only. */
+	volume?: number;
 }
 
 export interface SweepReport {
@@ -384,6 +386,7 @@ export class PriceStore {
 			at: entry.at,
 			ageMs: now - entry.at,
 			tier,
+			...(h.basis === 'live' && entry.volume !== undefined ? { volume: entry.volume } : {}),
 			stale: isStale(
 				entry.at,
 				{
