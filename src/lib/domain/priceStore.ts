@@ -1,0 +1,362 @@
+/**
+ * The price store's rules: who is in which tier, how a sweep lands, when the
+ * next one is due, and what a held price means in each session.
+ *
+ * The store itself — the sweeps, the gate, the switch — is
+ * `server/prices.ts`. Everything here is pure, so each rule is a test.
+ *
+ * ## Two tiers, one population
+ *
+ * Every common-stock listing Nasdaq's screener carries is held, ~5,300 names,
+ * because the owner chose one source and one shared read for every price on
+ * screen. Repricing all of them every twenty seconds would be 266 requests
+ * three times a minute, so the population is split by how often a reader
+ * looks:
+ *
+ * - **Fast**, every 20 s in the session: the index and sector funds the app
+ *   draws, the symbols open in a terminal right now (`promoted`), the 1,000
+ *   largest listings by market cap, and any S&P 500 member outside them.
+ *   About 1,024 names, 52 requests.
+ * - **Slow**, every 5 minutes: every other listing. About 4,300 names, 216
+ *   requests.
+ *
+ * That is ~3.3 requests a second in the session against the Nasdaq gate's ten,
+ * and it does not change with the number of readers. A watchlist or rail name
+ * is never promoted: the store reads nothing from the accounts layer.
+ *
+ * ## A failed read is never an absent price
+ *
+ * `merge` applies a sweep batch by batch. A batch that failed leaves every one
+ * of its names as it was — the previous price *and its time* — so the entry
+ * ages honestly instead of being blanked or re-stamped. A name a batch that
+ * answered simply left out (a listing Nasdaq no longer quotes) is likewise
+ * kept and ages. A name that has never been priced is absent: `undefined`,
+ * never a zero.
+ *
+ * ## What a price means, by session
+ *
+ * The headline is the regular session's at every hour (CLAUDE.md, "The
+ * terminal's headline price and day move"). During `regular` that is the
+ * batch quote's live price and move. Outside it the batch quote follows the
+ * extended session, so the headline is instead the last regular close and
+ * that session's move, from the dated join `domain/lastSession.ts` defines —
+ * the same one that colours the map. The extended print is never the
+ * headline. A name whose last-session move cannot be established keeps its
+ * close and has no move: absent, not guessed.
+ */
+
+import { lastSessionMove, type ScreenerBasis } from './lastSession';
+import type { TapeSession } from './session';
+
+/** The most symbols Nasdaq's batch quote answers in one request. */
+export const BATCH_SIZE = 20;
+/** How many of the largest listings are in the fast tier, before the index. */
+export const FAST_TOP = 1000;
+/** At most this many terminal symbols are promoted at once. */
+export const PROMOTED_MAX = 40;
+
+export type Tier = 'fast' | 'slow';
+
+/* ---- Tiers -------------------------------------------------------------- */
+
+export interface TierInput {
+	/** Every common-stock listing, largest market cap first, as Nasdaq spells it (`BRK/B`). */
+	roster: readonly string[];
+	/** S&P 500 members, spelled the same way. */
+	members: readonly string[];
+	/** The index and sector funds the app draws. */
+	funds: readonly string[];
+	/** Symbols open in a terminal, most recent first. */
+	promoted: readonly string[];
+}
+
+export interface TierPlan {
+	fast: string[];
+	slow: string[];
+}
+
+/**
+ * Splits the population into tiers. Fast is funds, then promoted, then the
+ * largest `FAST_TOP` listings, then index members outside them; slow is the
+ * rest of the roster. Every name is in exactly one tier, and a name outside
+ * the roster (a fund, a promoted ETF, a member the roster missed) is still
+ * fast — it is in the population because someone draws it.
+ */
+export function planTiers(input: TierInput, top = FAST_TOP): TierPlan {
+	const fast: string[] = [];
+	const seen = new Set<string>();
+	const add = (s: string) => {
+		if (!s || seen.has(s)) return;
+		seen.add(s);
+		fast.push(s);
+	};
+
+	input.funds.forEach(add);
+	input.promoted.slice(0, PROMOTED_MAX).forEach(add);
+	input.roster.slice(0, top).forEach(add);
+	input.members.forEach(add);
+
+	const slow = input.roster.filter((s) => !seen.has(s));
+	return { fast, slow: [...new Set(slow)] };
+}
+
+/**
+ * Keeps the most recent promotions inside `windowMs`, most recent first.
+ * `noted` maps a symbol to when a terminal last asked for it.
+ */
+export function promotedAt(noted: ReadonlyMap<string, number>, now: number, windowMs: number): string[] {
+	return [...noted]
+		.filter(([, at]) => now - at <= windowMs)
+		.sort((a, b) => b[1] - a[1])
+		.slice(0, PROMOTED_MAX)
+		.map(([s]) => s);
+}
+
+/** Groups of `size`, in order. The last may be short. */
+export function batches<T>(items: readonly T[], size = BATCH_SIZE): T[][] {
+	if (size < 1) throw new RangeError('batch size must be at least 1');
+	const out: T[][] = [];
+	for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+	return out;
+}
+
+/* ---- Entries and merging ------------------------------------------------ */
+
+/** One name as the batch quote last answered it. The fields of `nasdaq.BatchQuote`. */
+export interface Quoted {
+	px: number;
+	pct: number;
+	/** The stated net change, where the feed stated one. */
+	change?: number;
+	session?: TapeSession;
+	/** Outside the session: the last regular close. */
+	lastClose?: number;
+	/** Outside the session, for a name not traded since the close: that session's move. */
+	closeMove?: number;
+}
+
+/** A held price: the last answer for the name, and when it was read. */
+export interface Entry extends Quoted {
+	/** Epoch ms the batch that priced it answered. */
+	at: number;
+}
+
+/** One batch of a sweep: what was asked, and either the answer or the failure. */
+export type BatchResult =
+	| { symbols: readonly string[]; quotes: ReadonlyMap<string, Quoted> }
+	| { symbols: readonly string[]; error: unknown };
+
+export interface MergeCount {
+	/** Names this sweep priced. */
+	priced: number;
+	/** Names in batches that answered but left them out. Kept, ageing. */
+	unanswered: number;
+	/** Names in batches that failed. Kept, ageing. */
+	failed: number;
+}
+
+/**
+ * Applies a sweep's batches to the held entries, in place.
+ *
+ * In place because the map holds ~5,300 entries and a sweep lands every
+ * twenty seconds; copying it each time would be the store's main cost. Only
+ * names a batch priced are written; everything else keeps its last value and
+ * its time.
+ */
+export function merge(held: Map<string, Entry>, results: readonly BatchResult[], at: number): MergeCount {
+	const count: MergeCount = { priced: 0, unanswered: 0, failed: 0 };
+	for (const r of results) {
+		if ('error' in r) {
+			count.failed += r.symbols.length;
+			continue;
+		}
+		for (const s of r.symbols) {
+			const q = r.quotes.get(s);
+			if (!q) {
+				count.unanswered++;
+				continue;
+			}
+			held.set(s, { ...q, at });
+			count.priced++;
+		}
+	}
+	return count;
+}
+
+/* ---- Meaning ------------------------------------------------------------ */
+
+/** The dated join for the outside-session move, as `server/tape.ts` builds it. */
+export interface SessionJoin {
+	basis?: ScreenerBasis;
+	/** `YYYY-MM-DD` of the last completed session, where a quote page dated it. */
+	date?: string;
+	/** The screener feed's close and move for a name, in Nasdaq's spelling. */
+	screened: (symbol: string) => { close: number; pct?: number } | undefined;
+}
+
+/** What a held price says, for a headline. */
+export interface Headline {
+	px: number;
+	/** In dollars. Absent where the move is not known. */
+	change?: number;
+	/** In percent. Absent where the move is not known. */
+	pct?: number;
+	/** The session the batch quote was read in. */
+	session?: TapeSession;
+	/** `live` during the regular session; `close` is the last regular close and its move. */
+	basis: 'live' | 'close';
+	/** For `close`, the session date, where the join dated it. */
+	closeDate?: string;
+}
+
+/** The dollar change that `pct` is of a price `px`. */
+function changeOf(px: number, pct: number): number {
+	return px - px / (1 + pct / 100);
+}
+
+/**
+ * The regular session's price and move for one held entry.
+ *
+ * During the session it is the quote itself. Outside it, the last regular
+ * close — `lastClose`, or the screener's close when the join says the screener
+ * is on that session — and the last session's move by `lastSessionMove`. With
+ * no close, there is no headline: `undefined`, never the extended print.
+ */
+export function headline(entry: Entry, join: SessionJoin | undefined, symbol: string): Headline | undefined {
+	if (entry.session === 'regular') {
+		return {
+			px: entry.px,
+			pct: entry.pct,
+			change: entry.change ?? changeOf(entry.px, entry.pct),
+			session: 'regular',
+			basis: 'live'
+		};
+	}
+
+	const screened = join?.screened(symbol);
+	const px = entry.lastClose ?? (join?.basis === 'last' ? screened?.close : undefined);
+	if (px === undefined) return undefined;
+
+	const pct = lastSessionMove(join?.basis, entry, screened);
+	// The stated change is the session's own only where nothing has traded
+	// since the close; otherwise it is the extended print's, so it is derived.
+	const change =
+		pct === undefined
+			? undefined
+			: entry.closeMove !== undefined && entry.change !== undefined
+				? entry.change
+				: changeOf(px, pct);
+
+	return {
+		px,
+		pct,
+		change,
+		session: entry.session,
+		basis: 'close',
+		closeDate: join?.date
+	};
+}
+
+/* ---- Freshness ---------------------------------------------------------- */
+
+export interface TierClock {
+	/** When the tier's last completed sweep started, epoch ms. */
+	lastSweepStart?: number;
+	/** The tier's cadence while the market is open. */
+	cadenceMs: number;
+	/** Whether sweeps are running at cadence (the session) rather than resting. */
+	live: boolean;
+}
+
+/**
+ * A held price is stale when its tier's last sweep did not reprice it — the
+ * batch failed, or Nasdaq left it out — or, while sweeps should be running,
+ * when it is older than three of its tier's cycles (the sweeps have stopped).
+ * Outside the session a close does not age, so only the first test applies.
+ */
+export function isStale(at: number, clock: TierClock, now: number): boolean {
+	if (clock.lastSweepStart !== undefined && at < clock.lastSweepStart) return true;
+	return clock.live && now - at > 3 * clock.cadenceMs;
+}
+
+/* ---- Scheduling --------------------------------------------------------- */
+
+/**
+ * The clock window inside which sweeps run at cadence: weekdays, 09:25 to
+ * 16:10 Eastern — a few minutes either side of the session so the first
+ * regular quote and the close are both caught. A clock is wrong on holidays,
+ * so it only bounds the window; the feed's own session decides inside it.
+ */
+export const WINDOW_OPEN_MINUTE = 9 * 60 + 25;
+export const WINDOW_CLOSE_MINUTE = 16 * 60 + 10;
+/** Past this, a feed that still does not say `regular` is believed (a holiday, an early close). */
+export const OPEN_GRACE_MINUTE = 9 * 60 + 35;
+/** Inside the window with the feed closed, the fast tier looks this often for a late open. */
+export const PROBE_MS = 5 * 60_000;
+
+export interface Clock {
+	/** 0 Sunday … 6 Saturday, Eastern. */
+	weekday: number;
+	/** Minutes since Eastern midnight. */
+	minutes: number;
+}
+
+export interface TierState {
+	/** When the tier's last sweep started (completed or not), epoch ms. */
+	lastStart?: number;
+	/** The session most of the tier's last completed sweep was read in. */
+	lastSession?: TapeSession;
+	/** Epoch ms before which nothing may be sent: the gate's cool-down, if any. */
+	holdUntil?: number;
+}
+
+export interface Cadence {
+	cadenceMs: number;
+	/** Outside the session, repeat at this interval; 0 = capture the close once and rest. */
+	outsideMs: number;
+}
+
+/** Whether the market is plausibly open: in the window, and the feed has not said otherwise. */
+export function isLive(clock: Clock, feedSession: TapeSession | undefined): boolean {
+	const weekday = clock.weekday >= 1 && clock.weekday <= 5;
+	const inWindow = weekday && clock.minutes >= WINDOW_OPEN_MINUTE && clock.minutes < WINDOW_CLOSE_MINUTE;
+	if (!inWindow) return false;
+	return feedSession === 'regular' || feedSession === undefined || clock.minutes < OPEN_GRACE_MINUTE;
+}
+
+/**
+ * When a tier's next sweep is due, epoch ms, or `undefined` for "not until
+ * something changes".
+ *
+ * - **Live**: at its cadence.
+ * - **Not live, close not captured** — never swept, or the last sweep was
+ *   still read in the regular session: at its cadence, until a sweep answers
+ *   for the closed market. That one sweep is the close every name rests on.
+ * - **Not live, inside the window** (a holiday, an early close): the fast
+ *   tier probes every `PROBE_MS` for a late open; the slow tier rests.
+ * - **Otherwise** — nights, weekends: `outsideMs` if set, else nothing.
+ *
+ * A gate cool-down holds every tier until it ends, whatever is due.
+ * `feedSession` is the fast tier's last answer, which decides for both.
+ */
+export function nextDue(
+	tier: Tier,
+	state: TierState,
+	cadence: Cadence,
+	clock: Clock,
+	feedSession: TapeSession | undefined
+): number | undefined {
+	const after = (ms: number) => Math.max((state.lastStart ?? -Infinity) + ms, state.holdUntil ?? -Infinity);
+
+	if (isLive(clock, feedSession)) return after(cadence.cadenceMs);
+
+	const captured =
+		state.lastStart !== undefined && state.lastSession !== undefined && state.lastSession !== 'regular';
+	if (!captured) return after(cadence.cadenceMs);
+
+	const weekday = clock.weekday >= 1 && clock.weekday <= 5;
+	const inWindow = weekday && clock.minutes >= WINDOW_OPEN_MINUTE && clock.minutes < WINDOW_CLOSE_MINUTE;
+	if (inWindow && tier === 'fast') return after(Math.max(cadence.cadenceMs, PROBE_MS));
+
+	return cadence.outsideMs > 0 ? after(Math.max(cadence.cadenceMs, cadence.outsideMs)) : undefined;
+}
