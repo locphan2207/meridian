@@ -843,16 +843,16 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
-- **2026-11-05 — Screener: the whole market (designed).**
-  `screener-whole-market.md`: every US common-stock listing (5,315) held in
-  the server's memory and searched, sorted, paged and counted by one endpoint
-  with no Nasdaq request per search. The chips become editable filters on any
-  column and the URL carries them. Per-company columns are bounded to listings
-  over $10B and say so on screen. A full sweep measured 266 requests in 53 s
-  with no refusals, from the dev session's address. Pricing a search's
-  candidates on demand was compared and set aside: its load grows with
-  searches and passes Nasdaq's gate near 10,000 a day. No price is stored in
-  a database.
+- **2026-11-05 — Screener: the whole market, and one price store (approved).**
+  `screener-whole-market.md`: every US common stock held in the server's
+  memory in two tiers, the 1,023 largest names and funds every 20 seconds and
+  the rest every 5 minutes, and every feature reads its price from there. The
+  screener searches, sorts, pages and counts all of them on the server, with
+  editable filters on any column. Nasdaq becomes the one price source; Cboe
+  stays for the chain and IV. Measured in session from the dev address: about
+  11,700 Nasdaq requests in 67 minutes with no refusal, and Cboe's quotes a
+  fixed ~15 minutes behind Nasdaq's. A rail row outside the fast tier now shows
+  its price's time. No price is stored in a database.
 - **2026-11-04 — Politicians: the member page.** `/politicians/{bioguide}`,
   from the canvas's member board and its share of the phone and states boards
   (issue #126, phase 5b). A header on the accent wash with the member's
