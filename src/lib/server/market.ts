@@ -64,6 +64,12 @@ export interface Snapshot {
 	at: number;
 	/** The store tier that keeps it current. Absent for a name the store does not hold yet. */
 	tier?: Tier;
+	/** The tier's sweep interval in ms, from the store's own configuration. Absent with `tier`. */
+	refreshMs?: number;
+	/** `live` during the regular session; `close` is the last regular close. */
+	basis: 'live' | 'close';
+	/** For `close`, the session date the close belongs to, where it is known. */
+	closeDate?: string;
 }
 
 /**
@@ -139,7 +145,10 @@ async function snapshot(
 			iv30,
 			source: 'nasdaq',
 			at: stored.at,
-			tier: stored.tier
+			tier: stored.tier,
+			refreshMs: stored.cadenceMs,
+			basis: stored.basis,
+			...(stored.basis === 'close' && stored.closeDate ? { closeDate: stored.closeDate } : {})
 		};
 	}
 
@@ -161,7 +170,9 @@ async function snapshot(
 		volume: q.volume,
 		iv30,
 		source: 'nasdaq',
-		at: Date.now()
+		at: Date.now(),
+		basis: move.closed ? 'close' : 'live',
+		...(move.closed && q.lastClose?.date ? { closeDate: q.lastClose.date } : {})
 	};
 }
 

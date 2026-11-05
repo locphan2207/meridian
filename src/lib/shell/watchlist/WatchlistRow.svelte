@@ -3,6 +3,7 @@
 	import type { SymbolView } from '$lib/data/view';
 	import type { MeterRead } from '$lib/domain/signalRead';
 	import { direction, NONE, numOr, pctOr, slowPriceTime } from '$lib/domain/format';
+	import { priceStamp } from '$lib/domain/priceStamp';
 	import type { Tick } from '$lib/state/live.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import RowMeter from './RowMeter.svelte';
@@ -55,15 +56,25 @@
 	const dir = $derived(quote.pct === undefined ? undefined : direction(quote.pct));
 
 	/**
-	 * A slow-tier name's price time, "10:35" ET. The price store reprices it
-	 * every five minutes rather than every twenty seconds, and a watchlist name
-	 * is not promoted (owner, November 2026), so the row says how old its price
-	 * is. A fast row shows nothing new.
+	 * A slow-tier name's price time, "10:35" on the reader's own clock. The
+	 * price store reprices it every five minutes rather than every twenty
+	 * seconds, and a watchlist name is not promoted (owner, November 2026), so
+	 * the row says how old its price is. A fast row shows nothing new. The
+	 * title says it in full — the zone and the server's own cadence — with the
+	 * terminal header's words (`domain/priceStamp.ts`).
 	 */
 	const pricedTime = $derived(pending ? undefined : slowPriceTime(quote.tier, quote.pricedAt));
-	const title = $derived(
-		pricedTime ? `${quote.symbol} · price as of ${pricedTime} ET, refreshed every 5 minutes` : undefined
-	);
+	const title = $derived.by(() => {
+		if (!pricedTime) return undefined;
+		const stamp = priceStamp({
+			at: quote.pricedAt,
+			now: Date.now(),
+			basis: quote.basis,
+			closeDate: quote.closeDate,
+			refreshMs: quote.refreshMs
+		});
+		return stamp ? `${quote.symbol} · ${stamp.text}` : undefined;
+	});
 </script>
 
 <div class="row" class:selected>

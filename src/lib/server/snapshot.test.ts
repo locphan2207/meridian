@@ -114,6 +114,8 @@ describe('snapshots, from the price store', () => {
 		const [snap] = await snapshots(['INTC']);
 		expect(snap).toMatchObject({ px: 67.5, pct: 2.6, prevClose: 65.79, volume: 52_000_000 });
 		expect(snap).toMatchObject({ open: 66, high: 67.6, low: 65.8 });
+		// The terminal says "Close · Wed, Nov 4" from these, not a refresh interval.
+		expect(snap).toMatchObject({ basis: 'close', closeDate: '2026-11-04' });
 	});
 
 	it('a 1D read of another session is no range: absent, not the price three times', async () => {
@@ -147,6 +149,11 @@ describe('snapshots, from the price store', () => {
 		]);
 		expect(rows[1].at - NOW).toBeGreaterThanOrEqual(0);
 		expect(rows[1].at - NOW).toBeLessThan(5_000);
+		// Each tier's cadence is the store's own, so the header cannot name another.
+		expect(rows.map((r) => [r.basis, r.refreshMs])).toEqual([
+			['live', 20_000],
+			['live', 300_000]
+		]);
 	});
 
 	it('a name the store does not hold: promoted, and priced by one Nasdaq quote read, never Cboe', async () => {
@@ -164,6 +171,8 @@ describe('snapshots, from the price store', () => {
 		expect(promote).toHaveBeenCalledWith('ARKK');
 		expect(snap).toMatchObject({ symbol: 'ARKK', px: 80, prevClose: 79, volume: 9e6, source: 'nasdaq' });
 		expect(snap.tier).toBeUndefined();
+		expect(snap.refreshMs).toBeUndefined();
+		expect(snap.basis).toBe('live');
 		expect(reads.iv30).toHaveBeenCalledWith('ARKK');
 	});
 

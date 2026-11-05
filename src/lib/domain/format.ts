@@ -81,15 +81,8 @@ export function ago(at: number, now: number = Date.now()): string {
 	return `${Math.floor(elapsed / DAY)}d`;
 }
 
-const EASTERN_CLOCK = new Intl.DateTimeFormat('en-US', {
-	timeZone: 'America/New_York',
-	hour: '2-digit',
-	minute: '2-digit',
-	hourCycle: 'h23'
-});
-
 /**
- * The time a slow-tier price was read, on the exchange's clock: "10:35".
+ * The time a slow-tier price was read, on the reader's clock: "10:35".
  *
  * The price store reprices about a thousand names every twenty seconds and
  * the other four thousand every five minutes (`domain/priceStore.ts`). A
@@ -98,10 +91,21 @@ const EASTERN_CLOCK = new Intl.DateTimeFormat('en-US', {
  * says so with the time rather than leaving the two looking alike. A fast-tier
  * price, or one with no tier (read once, outside the store), has no label: it
  * is as current as the feed's own cadence.
+ *
+ * The browser's zone, not New York's (owner, November 2026: "don't always show
+ * ET") — this is when a price was taken, not when a session is scheduled. The
+ * zone's name is in the row's title (`priceStamp`'s `readingTime`); the row
+ * itself has room for the 24-hour figure alone. `timeZone` is for tests.
  */
-export function slowPriceTime(tier: 'fast' | 'slow' | undefined, at: number | undefined): string | undefined {
+export function slowPriceTime(
+	tier: 'fast' | 'slow' | undefined,
+	at: number | undefined,
+	timeZone?: string
+): string | undefined {
 	if (tier !== 'slow' || at === undefined || !Number.isFinite(at)) return undefined;
-	return EASTERN_CLOCK.format(new Date(at));
+	return new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
+		new Date(at)
+	);
 }
 
 /**

@@ -253,8 +253,10 @@ describe('usd', () => {
 describe('slowPriceTime', () => {
 	const at = Date.parse('2026-11-04T15:35:20Z');
 
-	it("labels a slow-tier price with its time on the exchange's clock", () => {
-		expect(slowPriceTime('slow', at)).toBe('10:35');
+	it("labels a slow-tier price with its time on the reader's clock", () => {
+		expect(slowPriceTime('slow', at, 'America/New_York')).toBe('10:35');
+		expect(slowPriceTime('slow', at, 'America/Los_Angeles')).toBe('07:35');
+		expect(slowPriceTime('slow', at, 'Europe/London')).toBe('15:35');
 	});
 
 	it('labels nothing for a fast-tier price, or one with no tier or time', () => {

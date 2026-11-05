@@ -154,9 +154,12 @@ right, in rough order of how much they mattered:
 ## Disclosure
 
 The design handoff asks for a simulated-data disclosure "until real data is
-wired". It is wired, so the top bar's chip no longer says `SIMULATED DATA` — it
-reports **provenance** instead: `DELAYED PX` while polling, `LIVE PX` on a
-stream, `FEED ERROR` when a refresh fails. Hovering names the sources.
+wired". It is wired, so nothing says `SIMULATED DATA`. What is disclosed instead
+is **how current** each price is, beside it: the terminal header's line under
+the headline gives the price's time on your own clock and how often its tier is
+repriced ("As of 11:32:05 AM PST · refreshes every 20s"), or which session's
+close it is outside the session; a slow-tier watchlist row shows its time. A
+failed refresh raises the stale banner, whose tooltip carries the reason.
 
 Per-field marks moved the same way. The dotted underline that meant "this figure
 is simulated" now means "this figure is real but not current" — a short-interest

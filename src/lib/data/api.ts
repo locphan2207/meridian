@@ -130,6 +130,22 @@ export interface ApiSnapshot {
 	 * with `at`.
 	 */
 	tier?: PriceTier;
+	/**
+	 * How often the store reprices this name's tier in the session, ms: the
+	 * server's `PRICE_STORE_FAST_MS` / `PRICE_STORE_SLOW_MS` as it parsed them
+	 * (20 000 and 300 000 by default). On the wire rather than written into the
+	 * client, so the terminal's "refreshes every 20s" beside the price cannot
+	 * name a cadence the server is not running. Absent with `tier`.
+	 */
+	refreshMs?: number;
+	/**
+	 * What `px` is: `live` during the regular session, `close` the last regular
+	 * close outside it. The terminal's freshness line says "Close" rather than
+	 * a refresh interval for the second, because overnight nothing refreshes it.
+	 */
+	basis: 'live' | 'close';
+	/** For `close`, the session date (`YYYY-MM-DD`, New York) the close belongs to, where known. */
+	closeDate?: string;
 }
 
 /* ---- Extended hours ----------------------------------------------------- */

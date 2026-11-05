@@ -258,6 +258,12 @@ export interface StoredPrice extends Headline {
 	at: number;
 	ageMs: number;
 	tier: Tier;
+	/**
+	 * The tier's sweep interval, ms — `PRICE_STORE_FAST_MS` or `_SLOW_MS` as
+	 * this process parsed them — so the terminal's "refreshes every" line is
+	 * the store's own cadence and cannot drift from it.
+	 */
+	cadenceMs: number;
 	/** Its tier's last sweep did not reprice it, or the sweeps have stopped. */
 	stale: boolean;
 	/** The session's volume, where the batch quote carried it: in the session only. */
@@ -386,6 +392,7 @@ export class PriceStore {
 			at: entry.at,
 			ageMs: now - entry.at,
 			tier,
+			cadenceMs: this.#cadence(tier),
 			...(h.basis === 'live' && entry.volume !== undefined ? { volume: entry.volume } : {}),
 			stale: isStale(
 				entry.at,

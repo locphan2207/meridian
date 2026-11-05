@@ -252,8 +252,17 @@ duration; all come from `src/styles/tokens.css` via `var(--…)`. Never use the
 accent for price direction — `--up` and `--down` mean gain and loss, cyan
 is chrome. `tabular-nums` is set globally on `body` so prices can't jitter.
 
-**Provenance is disclosed, never simulated.** The status chip reports how current
-the data is (`DELAYED PX`, `LIVE PX`, `FEED ERROR`), not whether it is real.
+**Provenance is disclosed, never simulated.** How current a price is, is said
+per name beside the price it describes, not once for the whole screen: the
+terminal header's line under the headline ("As of 11:32:05 AM PST · refreshes
+every 20s", or "Close · Wed, Nov 4" outside the session; `domain/priceStamp.ts`)
+and the watchlist rail's slow-row time. Its interval is the server's
+(`ApiSnapshot.refreshMs`) and its clock is the reader's — a stamp of *when a
+price was taken* is never forced to ET; times that are ET by definition
+(session hours, release times, the earnings slot) stay ET. The top bar's
+`DELAYED PX` chip, refresh countdown and ET clock were removed (owner, November
+2026) because they read as true of every name when the 20-second cadence is
+the fast tier's alone. A feed that stops answering raises the stale banner.
 Nothing on screen is generated — the old fixture, `symbolHash.ts` and `random.ts`
 are gone, and their absence is the point.
 
@@ -918,7 +927,8 @@ and the map tile's hover hairline are kept under it; everything else goes.
   the map's dated join (`domain/priceStore.ts` `headline`). The rail and the
   chart's live fold read the same snapshot, so the header, the readout, the
   chart and the rail cannot disagree; a slow-tier rail row shows its price's
-  time, and the `DELAYED PX` chip says what the tiers mean. Open, high and low
+  time, and the header's line beside the price says its time and its tier's
+  cadence (`domain/priceStamp.ts`). Open, high and low
   are the `1D` read's session (`domain/sessionRange.ts`), absent when it is
   another session's; the volume is the batch quote's, else the quote page's.
   A name the store does not hold yet waits for its first sweep, is promoted,
