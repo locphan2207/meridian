@@ -53,7 +53,7 @@ flowchart LR
 
   Fast -- 52 batch quotes --> Nasdaq
   Slow -- 216 batch quotes --> Nasdaq
-  Cols -- per-company reads, over $10B --> Nasdaq
+  Cols -- per-company reads, over $2B --> Nasdaq
   Cols --> Cboe
   Fast --> Store
   Slow --> Store
@@ -81,8 +81,9 @@ flowchart LR
   for exchange and analyst rating (eight requests an hour) give each row its
   identity. Their prices are a session late and never used for a move.
 - **The column warmer** keeps P/E, yield, beta, RSI, IV rank and consensus
-  for listings over $10B (918), hourly; five reads a company is why it is
-  bounded.
+  for listings over $2B (1,995), every 90 minutes; five reads a company is
+  why it is bounded. The table is backed up to Firestore so a restart does
+  not wipe it.
 - **The live day bar's open, high and low** come from the 1D intraday read
   the app already makes: open is the session's first minute, high and low
   that read's extremes, widened by each fast-tier price. The chart's live
@@ -165,9 +166,9 @@ the load for nothing a reader sees.
 | --- | --- | --- |
 | Fast tier, 52 batches | every 20 s, 6.5 h | ~60,800 (2.6/s) |
 | Slow tier, 216 batches | every 5 min | ~16,850 |
-| Column warmer, 918 names | hourly | ~13,800 Nasdaq, ~8,300 Cboe |
+| Column warmer, 1,995 names | every 90 min | ~22,000 Nasdaq, ~10,000 Cboe |
 | Roster, lists, closing join | 10 min, hourly, once | ~620 |
-| **Total Nasdaq** | | **~92,000, ~3.9/s in the session, ~39% of the gate** |
+| **Total Nasdaq** | | **~100,000, ~4.3/s in the session, ~43% of the gate** |
 
 None of it grows with readers. **The sustained rate is the main risk.**
 Production reaches Nasdaq from one address, and Nasdaq's CDN refuses an
@@ -194,18 +195,19 @@ their time, and the fast tier's cadence is the first thing to lengthen
 
 - Fast-tier prices are at most about 25 seconds old in the session, slow-tier
   ones about 6 minutes; each result and rail row says which.
-- **Per-company columns cover listings over $10B only**: "12 match among the
-  918 listings over $10B; smaller listings not checked".
+- **Per-company columns cover listings over $2B only**: "12 match among the
+  1,995 listings over $2B; smaller listings not checked".
 - **NYSE yield is missing** in Nasdaq's per-company read; a yield filter
   states how many listings it could not check.
 - **Market cap is a session or more late**, from the roster: fine for size.
 
 ## Cost
 
-No new Google Cloud service and no database. The store measured 2.4 MB of
-heap for every listing with every column, on the existing e2-small (2 GB);
-parsing ~3 small answers a second and sub-millisecond searches leave CPU at
-baseline. The monthly bill is unchanged.
+No new Google Cloud service; no price is stored in a database (only the
+per-company table is backed up, to the Firestore the app already uses). The
+store measured 2.4 MB of heap for every listing with every column, on the
+existing e2-small (2 GB); ~3 small answers a second and sub-millisecond
+searches leave CPU at baseline. The monthly bill is unchanged.
 
 ## When something fails
 
@@ -213,7 +215,7 @@ baseline. The monthly bill is unchanged.
 | --- | --- |
 | Nasdaq refusing (gate cool-down) or slow | The last prices with their time, "Nasdaq is refusing requests" |
 | A sweep partly failed | Rows keep their last price and time; the screener says "5,100 of 5,318 priced" |
-| Warmer behind | "among the 870 of 918 checked" |
+| Warmer behind | "among the 1,900 of 1,995 checked" |
 | No store yet (first start with Nasdaq down) | 502 in Nasdaq's own words, and the stale banner |
 
 A failed batch never replaces good prices; each row knows when it was priced.
@@ -229,17 +231,18 @@ development"). Build, release, and watch the sweep logs.
    headline rule rewritten.
 3. **The screener on the server**: the search endpoint, today's chips moved
    onto it, paging, counts and the URL. In parallel with 2.
-4. **Filter pills and per-company columns over $10B**, with bounded counts,
+4. **Filter pills and per-company columns over $2B**, with bounded counts,
    the phone layout and NYSE yield settled. In parallel with 3.
 
-## Decisions for the owner
+## Decided (owner, 5 November 2026)
 
-1. **Slow-tier bound: every listing** (216 requests a sweep), or over $2B,
-   with smaller names unpriced in the session and said so.
-2. **Per-company columns: over $10B** (918 names); over $2B is about 2×.
-3. **Page size: fifty rows**, with a count of the whole result.
-4. **No on-demand per-company reads for small names**: the one path where
-   load would grow with readers.
+1. **The slow tier covers every listing** (216 requests a sweep).
+2. **Per-company columns cover listings over $2B** (1,995 names), refreshed
+   every 90 minutes, with the table backed up to Firestore so a restart does
+   not wipe it.
+3. **Fifty rows a page**, with a count of the whole result.
+4. **No on-demand per-company reads below $2B**: the one path where load
+   would grow with readers.
 
 ## Out of scope
 
