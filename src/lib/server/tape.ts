@@ -11,12 +11,18 @@
  * priced from the current session, with Nasdaq's own sectors. Breadth, the
  * sector averages and the rail's movers are all reductions of the map's rows,
  * so those three cannot disagree with the map or with each other.
+ *
+ * The map's prices are the price store's (`prices.ts`): this module makes no
+ * price read of its own for it. In the session a tile's move is the store's
+ * `live` basis; outside it, the store's `close` basis — the last regular
+ * session's move by the dated join, which the store builds and
+ * `domain/lastSession.ts` defines, once.
  */
 
 import { UNIVERSE_SIZE, type ApiError } from '$lib/data/api';
-import { lastSessionMove, screenerBasis, type ScreenerBasis } from '$lib/domain/lastSession';
 import { prevailing, sessionOf, type TapeSession } from '$lib/domain/session';
 import { UpstreamError } from './http';
+import * as prices from './prices';
 import * as cnn from './sources/cnn';
 import * as nasdaq from './sources/nasdaq';
 import * as ssga from './sources/ssga';
@@ -103,48 +109,20 @@ interface MapRow {
 	marketCap?: number;
 }
 
-interface SessionDating {
-	basis?: ScreenerBasis;
-	/** The last completed session, from the quote page that anchored the join. */
-	date?: string;
-}
-
-/**
- * Dates the screener snapshot against the last completed session.
- *
- * Two small reads: the screener's dated one-row page, and the quote page of
- * the name on that row, whose "Closed at" block is Nasdaq's own statement of
- * the last session. During the session there is no such block, nothing is
- * dated, and nothing needs to be — the batch quote's move is the day's.
- */
-export async function dating(screener: nasdaq.ScreenerRow[]): Promise<SessionDating> {
-	const dated = await nasdaq.screenerSession();
-	if (!dated) return {};
-	const quote = await nasdaq.quote(dated.symbol);
-	const close = quote?.lastClose;
-	if (!close) return {};
-
-	const downloaded = screener.find((r) => r.symbol === dated.symbol)?.close;
-	return {
-		basis: screenerBasis(
-			{ date: close.date, symbol: dated.symbol, close: close.px, change: close.change },
-			{ ...dated, downloaded }
-		),
-		date: close.date
-	};
-}
-
 /**
  * The S&P 500, each member with its sector, industry, weight and the move the
  * map colours it by.
  *
  * Membership is the one read that has to succeed; it is State Street's or
  * nothing, because a map of some other population labelled "S&P 500" is the
- * thing this replaced. Everything after it is settled independently: without
- * the screener a name has no industry and no company cap, without the batch
- * quote the map can still be coloured outside the session from the screener
- * alone when it is on the last session, and a name whose move cannot be
- * established is drawn without one.
+ * thing this replaced. The move is the price store's: every member is in its
+ * fast tier, so this reads memory, not Nasdaq. During the session that is the
+ * `live` basis; outside it the `close` basis, the last regular session's move
+ * by the store's dated join, and the date that join names is the close the
+ * eyebrow states. A member the store does not hold, or holds without a move
+ * the join could establish, is drawn without one. The screener feed, cached
+ * for hours, is read only for each name's industry and company cap; without it
+ * a name has neither, and keeps its colour.
  */
 async function sp500(): Promise<{
 	rows: MapRow[];
@@ -153,28 +131,21 @@ async function sp500(): Promise<{
 	asOf?: string;
 }> {
 	const membership = await ssga.sp500();
-	const symbols = membership.members.map((m) => nasdaqSpelling(m.symbol));
+	// Straight after boot the store may not have swept yet; a map drawn then
+	// would be uncoloured for no reason but the order of operations.
+	await prices.ready();
 
-	const [screenRes, quotesRes] = await Promise.allSettled([
-		nasdaq.screenerRows(),
-		nasdaq.quotes(symbols)
-	]);
-	const screener = screenRes.status === 'fulfilled' ? screenRes.value : [];
-	const quotes = quotesRes.status === 'fulfilled' ? quotesRes.value : new Map();
-	const session = prevailing([...quotes.values()].map((q) => q.session));
-
-	// A failed dating is the uncertain case, not a failed map: names nothing has
-	// traded in since the close still carry their own session's move.
-	const { basis, date }: SessionDating =
-		session === 'regular' ? {} : await dating(screener).catch(() => ({}));
-
+	const symbols = membership.members.map((m) => m.symbol);
+	const screener = await nasdaq.screenerRows().catch((): nasdaq.ScreenerRow[] => []);
 	const bySymbol = new Map(screener.map((r) => [r.symbol, r]));
+	const held = prices.prices(symbols);
+
+	const stored = [...held.values()];
+	const session = prevailing(stored.map((p) => p.session));
+	const closeDate = stored.find((p) => p.basis === 'close' && p.closeDate)?.closeDate;
 
 	const rows = membership.members.map((m): MapRow => {
-		const spelled = nasdaqSpelling(m.symbol);
-		const screened = bySymbol.get(spelled);
-		const quoted = quotes.get(spelled);
-
+		const screened = bySymbol.get(nasdaqSpelling(m.symbol));
 		return {
 			symbol: m.symbol,
 			name: screened?.name || m.name,
@@ -185,8 +156,7 @@ async function sp500(): Promise<{
 			// the sector's own name.
 			industry: screened?.industry ?? '',
 			weight: m.weight,
-			pct:
-				quoted?.session === 'regular' ? quoted.pct : lastSessionMove(basis, quoted, screened),
+			pct: held.get(m.symbol)?.pct,
 			marketCap: screened?.marketCap
 		};
 	});
@@ -194,7 +164,7 @@ async function sp500(): Promise<{
 	return {
 		rows,
 		session,
-		lastSession: session === 'regular' ? undefined : date,
+		lastSession: session === 'regular' ? undefined : closeDate,
 		asOf: membership.asOf
 	};
 }

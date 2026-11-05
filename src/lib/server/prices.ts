@@ -4,9 +4,11 @@
  *
  * ## Why
  *
- * Today each feature prices what it draws on its own: the terminal one quote
- * at a time, the map 500 names a minute while it is open, the screener its
- * 250, the rail its movers. Every reader adds load to one upstream reached from
+ * Before it, each feature priced what it drew on its own: the terminal one
+ * quote at a time, the map 500 names a minute while it was open, the screener
+ * its 250, the rail its movers. The map — and with it the sector averages,
+ * breadth and the rail's movers, which are reductions of its rows — now reads
+ * `prices()` (`tape.ts`) and makes no price read of its own. Every reader adds load to one upstream reached from
  * one address, and two features can show one name at two prices. The store
  * replaces that with **one source and one shared read**: Nasdaq's batch quote,
  * swept on a schedule whether anyone is looking or not, so the load on Nasdaq
@@ -85,6 +87,7 @@
  */
 
 import { easternOf } from '$lib/domain/intraday';
+import { screenerBasis } from '$lib/domain/lastSession';
 import {
 	FAST_TOP,
 	batches,
@@ -110,7 +113,6 @@ import { gateFor, UpstreamError } from './http';
 import { FUNDS } from './intraday';
 import * as nasdaq from './sources/nasdaq';
 import * as ssga from './sources/ssga';
-import { dating } from './tape';
 
 /* ---- Configuration ------------------------------------------------------ */
 
@@ -734,6 +736,38 @@ export class PriceStore {
 		);
 		return report;
 	}
+}
+
+/* ---- The dated join ----------------------------------------------------- */
+
+/**
+ * Dates the screener snapshot against the last completed session — the half
+ * of the outside-session join that needs reading; `domain/lastSession.ts`
+ * decides from it, and `headline` applies it. The store is the only caller:
+ * the map, the movers and every other reader take the move it produced.
+ *
+ * Two small reads: the screener's dated one-row page, and the quote page of
+ * the name on that row, whose "Closed at" block is Nasdaq's own statement of
+ * the last session. During the session there is no such block, nothing is
+ * dated, and nothing needs to be — the batch quote's move is the day's.
+ */
+export async function dating(
+	screener: nasdaq.ScreenerRow[]
+): Promise<Pick<SessionJoin, 'basis' | 'date'>> {
+	const dated = await nasdaq.screenerSession();
+	if (!dated) return {};
+	const quote = await nasdaq.quote(dated.symbol);
+	const close = quote?.lastClose;
+	if (!close) return {};
+
+	const downloaded = screener.find((r) => r.symbol === dated.symbol)?.close;
+	return {
+		basis: screenerBasis(
+			{ date: close.date, symbol: dated.symbol, close: close.px, change: close.change },
+			{ ...dated, downloaded }
+		),
+		date: close.date
+	};
 }
 
 /* ---- The process's store ------------------------------------------------ */
