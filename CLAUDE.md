@@ -63,6 +63,12 @@ routes/api/              thirty-nine endpoints — validate, call one function, 
       lib/server/{http,cache,respond}.ts
         lib/domain/      the same pure logic, shared
 
+(no route)               the price store — every listing, two Nasdaq tiers, in memory
+  lib/server/prices.ts                         sweeps through a lane at half the gate;
+                                               started from hooks.server.ts `init`
+    lib/server/sources/{nasdaq,ssga}.ts        the batch quote, the roster; the S&P 500
+      lib/domain/{priceStore,lastSession}.ts   tiers, merge, schedule, the headline
+
 routes/api/macro/        the policy view — schedule, target range, releases, curve
   lib/server/macro.ts                          four upstreams, settled independently
     lib/server/sources/{fed,nyfed,treasury}.ts the Board, the desk, the curve
@@ -328,6 +334,40 @@ refusal was Akamai's "Access Denied" page or Nasdaq's own JSON
 (`lib/server/refusal.ts`). **A failed read is never cached as an absent one.**
 `null` from a composition means "nobody has this", so a composition whose
 reads all failed throws instead of returning it.
+
+### The price store
+
+`lib/server/prices.ts` holds every common-stock listing's price in memory,
+swept from Nasdaq's batch quote on a schedule: **one source and one shared
+read** for every feature, instead of each feature pricing what it draws. The
+load on Nasdaq is flat — about 3.3 requests a second in the session, the same
+for one reader or ten thousand — and known in advance, which is what a CDN that
+refuses bursts rewards. Cboe stays for the option chain and implied vol only.
+Nothing is written anywhere; a restart refills it in about two minutes. It
+always runs, in dev and production, started from `hooks.server.ts` `init`;
+there is no switch and no second price path (owner, 5 November 2026 — one user,
+still in development).
+
+Two tiers (`domain/priceStore.ts`): **fast**, every 20 s, is the index and
+sector funds, the 1,000 largest listings, the S&P 500 members outside them, and
+any symbol open in a terminal — `/api/bars` answering for it promotes it for
+ten minutes; a watchlist name is not promoted and nothing is read from the
+accounts layer. **Slow**, every 5 minutes, is every other listing (~4,300).
+Sweeps take half the Nasdaq gate at most, fast batches first, and a gate
+cool-down holds them. A failed batch keeps its names' last prices **and their
+times**, so they age rather than blank. During the session a price is the live
+quote; outside it, the last regular close and its move by the map's dated join,
+never the extended print — and outside the session the tiers capture that
+close once and rest. ~1.5 MB of heap for 5,300 names.
+
+One log line a sweep. A failed batch is retried once as two halves, so one
+name Nasdaq's vendor chokes on costs its half, not twenty. The interface and
+the cadence variables (`PRICE_STORE_*_MS`, `PRICE_STORE_GATE_SHARE`; one that
+does not parse is logged and its default used) are the docblock of
+`prices.ts`. Under Vitest no store is built — a suite installs one over fake
+sources with `setPriceStore`. Phase 2 moves the readers
+onto it and deletes their own price reads; until then no figure on screen comes
+from it.
 
 ## Accounts
 
@@ -928,6 +968,7 @@ fetch/cache pattern the stores share.
 | Topic | File |
 | --- | --- |
 | Wire contract, every shape and why | `src/lib/data/api.ts` |
+| The price store: tiers, sweeps, the switch, the interface phase 2 reads | `src/lib/server/prices.ts`, `src/lib/domain/priceStore.ts` |
 | Earnings: the five windows, the anchor, the one inference | `src/lib/domain/earnings.ts` |
 | The Flow section: which quarter, which lines, which shape | `src/lib/domain/incomeStatement.ts`, `incomeFlow.ts` |
 | The Flow section's segments: which breakdown, and why none | `src/lib/domain/incomeSegments.ts` |

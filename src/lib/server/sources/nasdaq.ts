@@ -1265,6 +1265,11 @@ export interface BatchQuote {
 	 * closed, since the last close before the open and after it.
 	 */
 	pct: number;
+	/**
+	 * The net change in dollars as Nasdaq states it (`UNCH` is zero). Like
+	 * `pct`, from the last close outside the session for a name traded since.
+	 */
+	change?: number;
 	/** Absent outside the session, where Nasdaq's figure mixes two days. */
 	volume?: number;
 	session?: TapeSession;
@@ -1340,22 +1345,36 @@ function batchQuotes(symbols: string[]): Promise<BatchQuote[]> {
 				rows.length && rows.every((r) => r.session === 'closed') ? CLOSED_TTL_MS : BATCH_TTL_MS,
 			staleWhileRevalidate: BATCH_SWR_MS
 		},
-		async () => {
-			const query = symbols
-				.map((s) => `symbol=${encodeURIComponent(`${s.toLowerCase()}|stocks`)}`)
-				.join('&');
-			const url = `${BASE}/quote/watchlist?${query}`;
-
-			// One more try on an empty answer — see `watchlistAnswer`. `upstream`
-			// already retries a 5xx, but this failure arrives as a 200.
-			try {
-				return watchlistAnswer(symbols, await upstream<Envelope<WatchlistRow[]>>(url, WATCHLIST));
-			} catch (e) {
-				if (!(e instanceof UpstreamError) || e.status !== EMPTY_BATCH) throw e;
-				return watchlistAnswer(symbols, await upstream<Envelope<WatchlistRow[]>>(url, WATCHLIST));
-			}
-		}
+		() => quoteBatch(symbols.map((symbol) => ({ symbol, klass: 'stocks' as const })))
 	);
+}
+
+/**
+ * One batch of up to twenty, read now: no cache, through the gate like every
+ * Nasdaq read. Each symbol carries its asset class, because the endpoint
+ * answers `spy|stocks` with "Symbol not exists" and takes `spy|etf` beside
+ * `aapl|stocks` in one request.
+ *
+ * `quotes()` caches what this answers; the price store (`server/prices.ts`)
+ * calls it directly, since its sweep *is* the cadence and a minute-old cached
+ * batch would make a twenty-second tier a sixty-second one.
+ */
+export async function quoteBatch(asked: readonly { symbol: string; klass: AssetClass }[]): Promise<BatchQuote[]> {
+	if (asked.length > BATCH_SIZE) throw new RangeError(`at most ${BATCH_SIZE} symbols a batch`);
+	const symbols = asked.map((a) => a.symbol);
+	const query = asked
+		.map((a) => `symbol=${encodeURIComponent(`${a.symbol.toLowerCase()}|${a.klass}`)}`)
+		.join('&');
+	const url = `${BASE}/quote/watchlist?${query}`;
+
+	// One more try on an empty answer — see `watchlistAnswer`. `upstream`
+	// already retries a 5xx, but this failure arrives as a 200.
+	try {
+		return watchlistAnswer(symbols, await upstream<Envelope<WatchlistRow[]>>(url, WATCHLIST));
+	} catch (e) {
+		if (!(e instanceof UpstreamError) || e.status !== EMPTY_BATCH) throw e;
+		return watchlistAnswer(symbols, await upstream<Envelope<WatchlistRow[]>>(url, WATCHLIST));
+	}
 }
 
 const WATCHLIST = { source: 'nasdaq/watchlist' };
@@ -1469,6 +1488,7 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 			symbol,
 			px,
 			pct,
+			change,
 			volume: extended ? undefined : positive(r.volume),
 			session,
 			lastClose: lastClose !== undefined && lastClose > 0 ? lastClose : undefined,
