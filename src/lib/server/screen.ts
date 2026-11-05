@@ -36,9 +36,8 @@
  *
  * That composition fetches the full Cboe option chain — 1.6 MB for a liquid
  * name — to derive positioning. So this reads the cheap half deliberately:
- * Cboe's *quote* endpoint (520 bytes, which still carries the 30-day implied
- * volatility; IV stays on Cboe), plus the small Nasdaq documents. Cboe's
- * price is not used for anything shown: the screener's prices are the store's.
+ * Cboe's quote endpoint for its 30-day implied volatility alone (`cboe.iv30`,
+ * 520 bytes; IV stays on Cboe, no Cboe price), plus the small Nasdaq documents.
  *
  * ## Why the RSI is computed here rather than taken from anywhere
  *
@@ -269,7 +268,7 @@ async function loadRow(symbol: string, bench: nasdaq.Bar[]): Promise<ScreenRow |
 			nasdaq.summary(sym),
 			nasdaq.targets(sym),
 			nasdaq.bars(sym, HISTORY_DAYS),
-			cboe.quote(sym)
+			cboe.iv30(sym)
 		]);
 
 		// Nasdaq refused every read: an outage, not a name with no columns.
@@ -284,7 +283,7 @@ async function loadRow(symbol: string, bench: nasdaq.Bar[]): Promise<ScreenRow |
 		const summary = ok(settled[1] as PromiseSettledResult<nasdaq.NasdaqSummary | null>);
 		const targets = ok(settled[2] as PromiseSettledResult<nasdaq.NasdaqTargets | null>);
 		const history = ok(settled[3] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
-		const quote = ok(settled[4] as PromiseSettledResult<cboe.CboeQuote | null>);
+		const iv30 = ok(settled[4] as PromiseSettledResult<number | undefined>);
 
 		// Nothing at all came back for this ticker.
 		if (!valuation && !summary && !targets && !history.length) return null;
@@ -303,7 +302,6 @@ async function loadRow(symbol: string, bench: nasdaq.Bar[]): Promise<ScreenRow |
 		const rsi14 = rsiSeries.length ? rsiSeries[rsiSeries.length - 1] : undefined;
 
 		/* Implied vol placed inside a year of realised vol. */
-		const iv30 = quote?.iv30;
 		const volHistory = rollingVol(closes, 30);
 		const ivRank =
 			iv30 !== undefined && volHistory.length >= 30
