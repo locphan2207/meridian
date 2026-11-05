@@ -39,7 +39,8 @@
  * third shorter than a double's seventeen.
  *
  * Measured on the pass of 5 November 2026 — every listing over $2B — the
- * table is @@SIZE@@. One document holds it many times over; `PART_BYTES`
+ * table is 154,566 bytes for 2,013 rows, 77 a row — about 15% of the
+ * ceiling. One document holds it many times over; `PART_BYTES`
  * splits it only if a much larger floor ever pushes it toward Firestore's
  * 1 MiB ceiling, and a reader takes only the parts written by the same save
  * as `latest`, so a save that died between parts cannot be read as a mix of
@@ -56,8 +57,8 @@
  * `fundamentalsAt` is when its fundamentals — P/E, yield, consensus, analyst
  * count — were last read in full. They are Nasdaq's six-hour figures, and the
  * warmer re-reads them only once they are that old (`FUNDAMENTALS_MS`), so a
- * pass after the first costs a name one daily-bars read and Cboe's quote
- * rather than eight requests. That reuse is the warmer's, not a cache's: the
+ * pass after the first costs a name two Nasdaq requests (its daily bars and
+ * the asset-class read beneath them) and Cboe's quote, rather than eight. That reuse is the warmer's, not a cache's: the
  * shared cache holds 2,000 entries and the warmer alone needs five a name, so
  * it never held them from one pass to the next. Kept in the backup, it makes
  * the pass after a restart as cheap as the one before it.
