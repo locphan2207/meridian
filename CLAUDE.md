@@ -734,20 +734,21 @@ tile is not built; paper reports are one line and their links.
 
 The per-company columns — P/E, yield, beta, RSI, IV rank, consensus, analyst
 count, 5-day relative — are read by the column warmer (`server/screen.ts`)
-for every listing over **$2B** (owner, 5 November 2026; @@ELIGIBLE@@ names that
+for every listing over **$2B** (owner, 5 November 2026; 2,013 names that
 day), one name every two seconds, two in flight, so a pass is about an hour
-(@@PASS@@) and passes start every ninety minutes. Nothing here is unavailable
+(67 minutes for 2,013, measured) and passes start every ninety minutes. Nothing here is unavailable
 later; what a restart lost was that hour. Every release, VM reboot or crash
 put the screener back to an hour of dashes, so after each pass the warmer
 writes its table to this store, and on start it loads it before its first
 pass (owner's decision): the columns are back on screen within seconds
-(@@RESTORE@@) while the pass re-reads them. **Memory is the working copy and
+(the load was 3.5 s for all 2,013 rows, measured against the Firestore
+emulator, and the server's first answer after a restart carried every row) while the pass re-reads them. **Memory is the working copy and
 the database is only the backup** — no request reads it.
 
 **One packed document**, `screenColumns/latest`, replaced after each pass:
 a positional string a row, `|` between fields, six significant digits, every
-row with its own read time — @@SIZE@@, against a 1 MiB ceiling, so it is
-split into `latest-1` … only if a much larger population ever needs it, and a
+row with its own read time — 154,566 bytes for 2,013 rows, 77 a row, about
+15% of the 1 MiB ceiling, so it is split into `latest-1` … only if a much larger population ever needs it, and a
 load takes only the parts dated as `latest`. About sixteen writes a day and
 one read a start. `domain/screenColumns.ts` has the shape, the split and the
 tests.
@@ -763,9 +764,12 @@ under the floor, or not yet read, has no value, never a zero.
 cache's: `cache.ts` holds 2,000 entries and the warmer needs five a name, so
 the cache never held them from one pass to the next. A row carries when its
 fundamentals were last read in full, and a pass inside six hours of that reads
-only the name's daily bars and Cboe's `iv30` — so the pass after a restart is
-as cheap as the one before it. A cold first pass is @@FIRSTRATE@@; steady
-state is @@DAILY@@.
+only the name's daily bars (two Nasdaq requests, with the asset-class read)
+and Cboe's `iv30` — so the pass after a restart is as cheap as the one before
+it. Measured: a cold pass is 8 Nasdaq requests a name, ~4.0 a second for 67
+minutes; a pass inside six hours, ~1.0 a second. Fundamentals come due every
+fourth or fifth pass, so steady state is ~103,000–113,000 Nasdaq requests a
+day, against ~177,000 for the old hourly passes over ~920 names.
 
 Same store, same driver choice as the other four. The memory driver is allowed
 in production: there a restart starts the columns cold, as before the backup

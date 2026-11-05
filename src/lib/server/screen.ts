@@ -15,7 +15,7 @@
  * cannot work that way — to know which names have an RSI under 30 you need
  * the RSI first — so the columns are read ahead, on a schedule, for every
  * listing over **$2B** (`COLUMN_FLOOR`, the owner's decision of 5 November
- * 2026, down from $10B; @@ELIGIBLE@@ names on that day), and held in memory.
+ * 2026, down from $10B; 2,013 names on that day), and held in memory.
  * Below the floor the columns are absent — never zero — and the screen says
  * how many names a filter on them could not check. There are no on-demand
  * reads for small names: that is the one path where load would grow with
@@ -26,7 +26,7 @@
  * (`http.ts`) like every other read; the warmer's own pace is what keeps it
  * from taking the gate's spare capacity from readers — unpaced it took all of
  * it. The floor moved and the pace did not, so a pass is longer: measured on
- * 5 November 2026, @@PASS@@. Passes start every `PASS_MS`, ninety minutes,
+ * 5 November 2026, 2,013 names in 4,026 seconds, 67 minutes. Passes start every `PASS_MS`, ninety minutes,
  * which leaves the gate a stretch of every cycle with no warmer in it. During
  * a gate cool-down the pass waits for it to end rather than spending its
  * names on refusals. A name whose reads fail keeps its last row — this
@@ -40,8 +40,17 @@
  * keeps them for six hours itself (`fundamentalsFresh`) rather than leaving
  * that to `cache.ts`: the shared cache holds 2,000 entries, and the warmer
  * alone needs five a name, so the cache had always evicted them before the
- * next pass asked. A pass inside those six hours is a name's daily bars and
- * Cboe's quote. Measured: @@RATE@@
+ * next pass asked. A pass inside those six hours is a name's daily bars, the
+ * asset-class read beneath them, and Cboe's quote.
+ *
+ * Measured on 5 November 2026, during the session: a cold pass was 8 Nasdaq
+ * requests a name, 16,030 in 67 minutes, ~4.0 a second, and Cboe's ~0.5; a
+ * pass inside six hours was 2 Nasdaq requests a name, ~1.0 a second. The
+ * fundamentals come due every fourth or fifth pass, so a day of sixteen
+ * passes is ~103,000–113,000 Nasdaq requests — computed from those rates.
+ * (The old hourly passes over ~920 names, whose fundamentals the cache had
+ * always evicted, came to ~177,000.) The price store's sweeps, beside it,
+ * were ~3.3 a second in the session.
  *
  * ## The backup
  *
@@ -366,7 +375,8 @@ async function loadRow(
 	 * Fundamentals read in full in the last six hours — this process's, or the
 	 * saved table's — are kept rather than read again: they are the same
 	 * figures Nasdaq would answer (`domain/screenColumns.ts`). A pass after the
-	 * first then costs a name its daily bars and Cboe's quote.
+	 * first then costs a name its daily bars (two Nasdaq requests, with the
+	 * asset-class read) and Cboe's quote.
 	 */
 	const keep = fundamentalsFresh(prior, now) ? prior : undefined;
 
