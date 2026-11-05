@@ -13,7 +13,7 @@
  * so those three cannot disagree with the map or with each other.
  */
 
-import { UNIVERSE_SIZE, type ApiError } from '$lib/data/api';
+import type { ApiError } from '$lib/data/api';
 import { lastSessionMove, screenerBasis, type ScreenerBasis } from '$lib/domain/lastSession';
 import { prevailing, sessionOf, type TapeSession } from '$lib/domain/session';
 import { UpstreamError } from './http';
@@ -272,8 +272,8 @@ export async function overview(): Promise<MarketOverview> {
 	};
 }
 
-/** The screener's population: the largest names, each with a sector, priced now. */
-export async function screenerUniverse(limit = UNIVERSE_SIZE): Promise<nasdaq.UniverseRow[]> {
+/** The largest `limit` listings, each with a sector, priced now. A new account's seed. */
+export async function screenerUniverse(limit: number): Promise<nasdaq.UniverseRow[]> {
 	return priced(limit);
 }
 

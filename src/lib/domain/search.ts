@@ -16,7 +16,7 @@
 
 import type { Headline, SymbolMatch } from '$lib/data/provider';
 import { live } from '$lib/state/live.svelte';
-import { ago, num } from './format';
+import { ago, num, numOr } from './format';
 import { toRow, type ScreenerName } from './screenerQuery';
 
 export type ResultKind = 'symbol' | 'listing' | 'action' | 'option' | 'sector' | 'news' | 'hint';
@@ -342,7 +342,7 @@ function symbolResult(row: ScreenerName): SearchResult {
 		lead: row.sym,
 		sub: row.name,
 		meta: row.sector,
-		value: num(l?.px ?? row.px),
+		value: numOr(l?.px ?? row.px),
 		change: l?.pct ?? row.pct,
 		action: { to: 'symbol', symbol: row.sym }
 	};

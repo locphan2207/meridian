@@ -1,10 +1,14 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { screener } from '$lib/state/screener.svelte';
 
 	// The design's rule for this state: name the filter doing the damage and
-	// offer to drop that single filter — never a bare "no results".
-	const blocking = $derived(screener.blocking);
-	const activeCount = $derived(screener.active.length);
+	// offer to drop that single filter — never a bare "no results". The server
+	// works it out over every listing (`runScreen`'s `blocking`).
+	const blocking = $derived(screener.result?.blocking);
+	const pill = $derived(blocking ? screener.pills[blocking.index] : undefined);
+	const activeCount = $derived(screener.query.filters.length);
+	const nav = (href: string) => goto(href, { keepFocus: true, noScroll: true });
 </script>
 
 <div class="no-matches">
@@ -12,23 +16,23 @@
 		No names match {activeCount === 1 ? 'this filter' : `all ${activeCount} filters`}.
 	</p>
 
-	{#if blocking}
+	{#if blocking && pill}
 		<p class="body">
-			Dropping <strong>{blocking.label}</strong> would leave
-			{blocking.wouldShow}
-			{blocking.wouldShow === 1 ? 'name' : 'names'}.
+			<strong>{pill.label}</strong> emptied it: without it,
+			{blocking.wouldShow.toLocaleString('en-US')}
+			{blocking.wouldShow === 1 ? 'name matches' : 'names match'}.
 		</p>
 	{:else}
 		<p class="body">No single filter explains it — these conditions don't overlap at all.</p>
 	{/if}
 
 	<div class="actions">
-		{#if blocking}
-			<button class="ghost accent" onclick={() => screener.drop(blocking.group)}>
-				Drop “{blocking.label}”
+		{#if blocking && pill}
+			<button class="ghost accent" onclick={() => nav(screener.withoutFilter(blocking.index))}>
+				Drop “{pill.label}”
 			</button>
 		{/if}
-		<button class="ghost" onclick={() => screener.reset()}>Reset all</button>
+		<button class="ghost" onclick={() => nav(screener.resetHref())}>Reset all</button>
 	</div>
 </div>
 

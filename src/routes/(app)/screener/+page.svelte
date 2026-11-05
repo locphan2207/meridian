@@ -1,48 +1,78 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import ViewHeader from '$lib/ui/ViewHeader.svelte';
 	import FilterBar from '$lib/screener/FilterBar.svelte';
 	import ScreenerTable from '$lib/screener/ScreenerTable.svelte';
 	import NoMatches from '$lib/screener/NoMatches.svelte';
-	import { moveBasis, sessionTag } from '$lib/domain/session';
+	import { COLUMNS } from '$lib/domain/marketScreen';
+	import { sessionDay } from '$lib/domain/session';
 	import { screener } from '$lib/state/screener.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	/*
-	 * Fetching happens here, in an effect, and reading happens in the deriveds
-	 * below. `load` pulls the universe once and then hydrates the per-symbol
-	 * columns for the rows currently at the top of the result set, so changing a
-	 * filter fetches detail for whatever the filter surfaced.
+	 * The URL is the screener's state: every filter, the sort and the page are
+	 * in it, so a reload or a pasted link reruns the search at the current
+	 * price. This effect is the first of the two jobs an effect has here —
+	 * syncing an outside system (the address) into state — and the second
+	 * kicks off the fetch, which `load` gates per query.
 	 */
 	$effect(() => {
-		screener.load();
+		const params = page.url.searchParams;
+		// Tracks the address alone: `fromUrl` and `load` read the state they write.
+		untrack(() => {
+			screener.fromUrl(params);
+			screener.load();
+		});
+	});
+
+	// The page is re-asked as the store reprices: its fast tier is twenty seconds.
+	$effect(() => {
+		const timer = setInterval(() => screener.load(), 20_000);
+		return () => clearInterval(timer);
+	});
+
+	const nav = (href: string) => goto(href, { keepFocus: true, noScroll: true });
+	const n = (x: number) => x.toLocaleString('en-US');
+
+	/*
+	 * The count, over every listing, then what it could not say: names a
+	 * filter could not check (no value in its column), and a sort over a
+	 * column only some of the matches have.
+	 */
+	const sentence = $derived.by(() => {
+		const r = screener.result;
+		if (!r) return screener.invalid ? 'This link’s screen does not parse.' : 'Searching every listing…';
+
+		const head = r.filters.length
+			? `${n(r.total)} of ${n(r.universe)} listings ${r.total === 1 ? 'matches' : 'match'}.`
+			: `All ${n(r.universe)} US common-stock listings.`;
+
+		const unchecked = screener.pills
+			.filter((p) => p.unchecked)
+			.map((p) => `${p.label} could not check ${n(p.unchecked)}`);
+		const sorted =
+			r.sortedOver !== undefined
+				? `Sorted by ${COLUMNS[r.sort].label} across the ${n(r.sortedOver)} that have one.`
+				: '';
+
+		return [head, unchecked.length ? `${unchecked.join('; ')}.` : '', sorted].filter(Boolean).join(' ');
 	});
 
 	/*
-	 * The second clause only appears when the active sort is over a column that
-	 * hydrates per row and some rows are still without a value — see
-	 * `screener.partialSort`. It is the difference between "these are the
-	 * cheapest names that match" and "these are the cheapest of the forty we
-	 * have a P/E for", which the table cannot show on its own: rows with no
-	 * value sort to the bottom and a truncated ranking looks like a whole one.
+	 * Outside the session the prices are the last regular close and its move,
+	 * as the store holds them; the eyebrow dates it. In the session nothing
+	 * is added: a move is a day's move.
 	 */
-	const sentence = $derived.by(() => {
-		if (screener.loading && !screener.count) return 'Reading the tape…';
+	const prices = $derived(screener.result?.prices);
+	const closeDay = $derived(prices?.basis === 'close' && prices.closeDate ? sessionDay(prices.closeDate) : undefined);
+	const tag = $derived(prices?.basis === 'close' ? (closeDay ? `Close · ${closeDay}` : 'Last close') : undefined);
 
-		const matched = `${screener.count} ${screener.count === 1 ? 'name matches' : 'names match'} your filters.`;
-		const partial = screener.partialSort;
-
-		return partial
-			? `${matched} Sorted by ${partial.label} across the ${partial.loaded} that have one loaded.`
-			: matched;
-	});
-
-	// Outside the session `Last` and `Chg %` run from the last close, not over
-	// a day — see `domain/session.ts`. The eyebrow says which session, and the
-	// footnote says what the column means; during the session neither changes.
-	const tag = $derived(sessionTag(screener.session));
+	const first = $derived(screener.result ? (screener.result.page - 1) * screener.result.pageSize + 1 : 0);
+	const last = $derived(screener.result ? Math.min(screener.result.total, first + screener.result.rows.length - 1) : 0);
 
 	// Cross-view rule: picking a name here sets the symbol *and* returns to
 	// the terminal.
@@ -54,44 +84,61 @@
 
 <ViewHeader eyebrow={tag ? `Screener · ${tag}` : 'Screener'} {sentence}>
 	{#snippet action()}
-		<button class="reset" onclick={() => screener.reset()}>Reset filters</button>
+		<button class="reset" onclick={() => nav(screener.resetHref())}>Reset filters</button>
 	{/snippet}
 </ViewHeader>
 
 <FilterBar />
 
-{#if screener.error && !screener.count}
-	<ErrorPanel title="The universe is unavailable" detail={screener.error} onretry={() => screener.load(true)} />
-{:else if screener.loading && !screener.count}
-	<!-- Skeleton rows, per the design's loading state. Nothing was ever loading
-	     when the universe was a module-level constant. -->
+{#if screener.invalid}
+	<ErrorPanel title="This screen’s link is malformed" detail={screener.invalid} onretry={() => nav(screener.resetHref())} />
+{:else if screener.error && !screener.result}
+	<ErrorPanel title="The screener is unavailable" detail={screener.error} onretry={() => screener.load(true)} />
+{:else if !screener.result}
 	<div class="loading">
 		{#each Array(12) as _, i (i)}
 			<Skeleton height="34px" />
 		{/each}
 	</div>
-{:else if screener.count === 0}
+{:else if screener.result.total === 0}
 	<NoMatches />
 {:else}
 	<ScreenerTable {onopen} />
+	<nav class="pager" aria-label="Pages">
+		<button
+			class="step"
+			disabled={screener.result.page <= 1}
+			onclick={() => nav(screener.pageHref(screener.result!.page - 1))}>‹ Prev</button
+		>
+		<span class="where">
+			{#if screener.result.rows.length}
+				{n(first)}–{n(last)} of {n(screener.result.total)}
+			{:else}
+				Past the last page
+			{/if}
+			<span class="of">· page {screener.result.page} of {screener.result.pages}</span>
+		</span>
+		<button
+			class="step"
+			disabled={screener.result.page >= screener.result.pages}
+			onclick={() => nav(screener.pageHref(Math.min(screener.result!.page + 1, screener.result!.pages)))}
+			>Next ›</button
+		>
+	</nav>
 {/if}
 
 <!--
-	Two of these four clauses describe columns the phone layout does not show, so
-	they are marked and dropped there rather than read as instructions for
-	controls that are not on screen. What survives is what a tap does.
-
-	Outside the session a fifth leads, at every width, saying what `Chg %` is.
-	Since any of three clauses can now open the sentence, each is written in
-	lower case and `::first-letter` capitalises whichever one does. The
-	separators are expressions because Svelte trims the whitespace at the edge
-	of a block or an element, which ran clauses together.
+	Two clauses describe columns the phone layout does not show, so they are
+	marked and dropped there. Outside the session one leads, at every width,
+	saying what `Last` and `Chg %` are.
 -->
 <div class="footnote">
-	{#if tag}<span>Chg % is {moveBasis(screener.session)}{' · '}</span>{/if}<span
+	{#if closeDay}<span>Last and Chg % are the {closeDay} close and its move{' · '}</span>{/if}<span
 		class="desk-only">click a column head to sort{' · '}</span
 	>click a row to load it in the terminal · + adds to the watchlist<span class="desk-only"
-		>{' · '}P/E, yield, RSI, IV and consensus load for the rows on screen</span
+		>{' · '}P/E, yield, RSI, IV rank and consensus are read for listings over $10B{screener.result
+			? ` (${n(screener.result.columns.warmed)} of ${n(screener.result.columns.eligible)} so far)`
+			: ''}</span
 	>
 </div>
 
@@ -124,6 +171,45 @@
 		text-transform: uppercase;
 	}
 
+	.pager {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 7px 16px;
+		border-top: 1px solid var(--ink-rule-soft);
+		font-size: var(--text-row);
+		color: var(--ink-tertiary);
+	}
+
+	.where {
+		text-align: center;
+		min-width: 0;
+	}
+
+	.of {
+		color: var(--ink-caption-dim);
+	}
+
+	.step {
+		font-size: var(--text-row);
+		padding: 4px 10px;
+		border-radius: var(--r-control);
+		border: 1px solid var(--ink-border-soft);
+		color: var(--ink-value);
+		white-space: nowrap;
+	}
+
+	.step:hover:not(:disabled) {
+		background: rgb(var(--ink) / 0.11);
+	}
+
+	.step:disabled {
+		opacity: 0.35;
+		cursor: default;
+	}
+
 	.loading {
 		display: flex;
 		flex-direction: column;
@@ -134,6 +220,14 @@
 	@media (max-width: 767px) {
 		.footnote {
 			padding: 8px 12px 10px;
+		}
+
+		.pager {
+			padding: 7px 12px;
+		}
+
+		.of {
+			display: none;
 		}
 
 		.desk-only {
