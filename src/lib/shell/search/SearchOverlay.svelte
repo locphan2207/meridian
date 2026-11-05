@@ -83,14 +83,11 @@
 				goto('/screener');
 				break;
 			case 'movers':
-				screener.move = 'Big';
-				screener.sort = 'pct';
-				screener.dir = -1;
-				goto('/screener');
+				// The biggest gainers across every listing priced.
+				goto(screener.href({ filters: [], sort: 'pct', dir: 'desc', page: 1 }));
 				break;
 			case 'sector':
-				screener.sector = action.sector;
-				goto('/screener');
+				goto(screener.href({ filters: [{ column: 'sector', op: 'is', value: action.sector }], sort: 'cap', dir: 'desc', page: 1 }));
 				break;
 			case 'option':
 				terminal.selectTab('chain');

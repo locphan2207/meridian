@@ -1,13 +1,14 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import ScreenerRow from './ScreenerRow.svelte';
 	import { live } from '$lib/state/live.svelte';
 	import { screener } from '$lib/state/screener.svelte';
 	import { selection } from '$lib/state/selection.svelte';
-	import type { SortKey } from '$lib/domain/screenerQuery';
+	import type { ScreenColumn } from '$lib/data/api';
 
 	let { onopen }: { onopen: (symbol: string) => void } = $props();
 
-	const COLUMNS: { key: SortKey; label: string; align: 'left' | 'right' }[] = [
+	const COLUMNS: { key: ScreenColumn; label: string; align: 'left' | 'right' }[] = [
 		{ key: 'sym', label: 'Symbol', align: 'left' },
 		{ key: 'sector', label: 'Sector', align: 'left' },
 		{ key: 'px', label: 'Last', align: 'right' },
@@ -20,20 +21,23 @@
 		{ key: 'cons', label: 'Consensus', align: 'left' },
 		{ key: 'verdict', label: 'Signal', align: 'left' }
 	];
+
+	/** The server sorts every match; a click is a new URL. */
+	const sortBy = (key: ScreenColumn) => goto(screener.sortHref(key), { keepFocus: true, noScroll: true });
 </script>
 
 <div class="header">
 	{#each COLUMNS as col (col.key)}
 		<button
 			class="th"
-			class:active={screener.sort === col.key}
+			class:active={screener.query.sort === col.key}
 			style:text-align={col.align}
-			aria-label="{col.label} — {screener.sort === col.key
-				? screener.dir === 1
+			aria-label="{col.label} — {screener.query.sort === col.key
+				? screener.query.dir === 'asc'
 					? 'sorted ascending'
 					: 'sorted descending'
 				: 'sort'}"
-			onclick={() => screener.sortBy(col.key)}
+			onclick={() => sortBy(col.key)}
 		>
 			{col.label}
 		</button>
@@ -46,9 +50,9 @@
 	is what keeps it in step with the rail: the same name flashes in both places
 	on the same print.
 
-	Worth knowing where the two clocks differ. `row.px` is the universe snapshot,
-	which `screener.load()` refreshes on its own TTL, while the flash follows the
-	price poll — so for a followed name the wash can arrive a beat before this
+	Worth knowing where the two clocks differ. `row.px` is the page the server
+	answered, which `screener.load()` refreshes every twenty seconds, while the
+	flash follows the price poll — so for a followed name the wash can arrive a beat before this
 	cell's digits catch up. Overlaying the live price here instead would fix the
 	beat and break something worse: the table sorts on `px` and `pct`, so a live
 	price would reorder rows under the reader, and rows moving on sort is on the

@@ -1,0 +1,424 @@
+import type {
+	ApiScreen,
+	ApiScreenFilter,
+	ApiScreenRow,
+	ScreenColumn,
+	ScreenOp
+} from '$lib/data/api';
+
+/**
+ * The screener's search: every common-stock listing, filtered, sorted and
+ * paged on the server.
+ *
+ * ## Why on the server
+ *
+ * The screener used to fetch the 250 largest listings and filter them in the
+ * browser. The 250th was about $70B, so "over $20B" matched every row and a
+ * mid-cap could never be found: it was a filter over a prefetched list, not a
+ * search. The market is ~5,300 common-stock listings, held in the server's
+ * memory with every price (`server/prices.ts`) — so the search runs where the
+ * rows are, and the browser asks for one page and a count. A three-filter
+ * search over all of them is well under a millisecond.
+ *
+ * ## The query, as the URL spells it
+ *
+ *     f=cap:gt:10000000000&f=sector:is:Technology&sort=pct&dir=desc&page=2
+ *
+ * A filter is `column:op:value`, split on the first two colons only. Numbers
+ * are plain numbers in the column's own unit — whole dollars for `cap`,
+ * percent for `pct`, `dy`, `ivr` and `rel5d` — because the URL is the
+ * canonical form; `parseAmount` is what turns a reader's "10B" into one.
+ * Categories take `is`/`not` with `|` between alternatives; text takes `has`
+ * (contains) and `is`. Every filter must hold (AND).
+ *
+ * **Reject, don't default.** An unknown column, an operator its kind does not
+ * take, a number that does not parse, an unknown `sort`, `dir` or a `page`
+ * that is not a whole number from 1 is an error, which the route answers 404.
+ * A page past the last is not an error: a filter can shrink the result under a
+ * reader holding page 9, and the answer to that is an empty page and the count.
+ * Absent `sort` is market cap, largest first — absence, not a malformed value.
+ *
+ * ## Absent means absent
+ *
+ * A name with no value in a filter's column fails that filter — it could not
+ * be checked — and is counted in the filter's `unchecked`, so "RSI < 30: 12
+ * match, 4,402 not checked" is what the reader is told, never a silent
+ * "12 match". The per-company columns exist only for listings over $10B
+ * (`server/screen.ts`), so on those columns `unchecked` is most of the market,
+ * and saying so is the point. Sorting puts absent values last in either
+ * direction, and `sortedOver` says how many of the matches the order is over.
+ */
+
+/** Rows a page; the owner's choice (5 November 2026). */
+export const PAGE_SIZE = 50;
+/** More filters than this is not a screen anyone is building by hand. */
+export const MAX_FILTERS = 12;
+
+export type ColumnKind = 'number' | 'set' | 'text';
+
+export interface ColumnSpec {
+	kind: ColumnKind;
+	/** As the table head and the filter pill write it. */
+	label: string;
+	read: (row: ApiScreenRow) => number | string | undefined;
+	/** Per-company: read by the column warmer for listings over the floor only. */
+	warmed?: boolean;
+	/** A closed set: a value outside it is malformed, not merely unmatched. */
+	values?: readonly string[];
+	/** How a number is written on a pill: a unit suffix, or a currency. */
+	unit?: '%' | '$';
+}
+
+export const COLUMNS: Readonly<Record<ScreenColumn, ColumnSpec>> = {
+	sym: { kind: 'text', label: 'Symbol', read: (r) => r.symbol },
+	name: { kind: 'text', label: 'Name', read: (r) => r.name },
+	sector: { kind: 'set', label: 'Sector', read: (r) => r.sector },
+	industry: { kind: 'set', label: 'Industry', read: (r) => r.industry },
+	exchange: {
+		kind: 'set',
+		label: 'Exchange',
+		read: (r) => r.exchange,
+		values: ['NYSE', 'Nasdaq', 'NYSE American']
+	},
+	country: { kind: 'set', label: 'Country', read: (r) => r.country },
+	px: { kind: 'number', label: 'Last', read: (r) => r.px, unit: '$' },
+	pct: { kind: 'number', label: 'Chg %', read: (r) => r.pct, unit: '%' },
+	cap: { kind: 'number', label: 'Mkt cap', read: (r) => r.marketCap, unit: '$' },
+	pe: { kind: 'number', label: 'P/E', read: (r) => r.peTTM, warmed: true },
+	dy: { kind: 'number', label: 'Yield', read: (r) => r.dividendYield, warmed: true, unit: '%' },
+	beta: { kind: 'number', label: 'Beta', read: (r) => r.beta, warmed: true },
+	rsi: { kind: 'number', label: 'RSI', read: (r) => r.rsi14, warmed: true },
+	ivr: { kind: 'number', label: 'IV rank', read: (r) => r.ivRank, warmed: true, unit: '%' },
+	rel5d: { kind: 'number', label: '5D vs SPY', read: (r) => r.relative5d, warmed: true, unit: '%' },
+	cons: { kind: 'set', label: 'Consensus', read: (r) => r.consensus, warmed: true },
+	verdict: {
+		kind: 'set',
+		label: 'Signal',
+		read: (r) => r.verdict,
+		values: ['BULLISH', 'BEARISH', 'NEUTRAL']
+	}
+};
+
+export const OPS: Readonly<Record<ColumnKind, readonly ScreenOp[]>> = {
+	number: ['gt', 'gte', 'lt', 'lte'],
+	set: ['is', 'not'],
+	text: ['has', 'is']
+};
+
+export const OP_LABELS: Readonly<Record<ScreenOp, string>> = {
+	gt: '>',
+	gte: '≥',
+	lt: '<',
+	lte: '≤',
+	is: 'is',
+	not: 'is not',
+	has: 'contains'
+};
+
+export const SORT_DIRS = ['asc', 'desc'] as const;
+
+export interface ScreenQuery {
+	filters: ApiScreenFilter[];
+	sort: ScreenColumn;
+	dir: 'asc' | 'desc';
+	page: number;
+}
+
+export const DEFAULT_SORT: Pick<ScreenQuery, 'sort' | 'dir'> = { sort: 'cap', dir: 'desc' };
+
+export function isColumn(v: string): v is ScreenColumn {
+	return Object.hasOwn(COLUMNS, v);
+}
+
+/** First click on a head: largest first for numbers, A to Z for words. */
+export function initialDir(column: ScreenColumn): 'asc' | 'desc' {
+	return COLUMNS[column].kind === 'number' ? 'desc' : 'asc';
+}
+
+/* ---- Parsing ------------------------------------------------------------ */
+
+export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
+
+/** One filter from `column:op:value`. */
+export function parseFilter(raw: string): Parsed<ApiScreenFilter> {
+	const first = raw.indexOf(':');
+	const second = first < 0 ? -1 : raw.indexOf(':', first + 1);
+	if (second < 0) return { ok: false, error: `Filter "${raw}" is not column:op:value` };
+
+	const column = raw.slice(0, first);
+	const op = raw.slice(first + 1, second);
+	const value = raw.slice(second + 1).trim();
+
+	if (!isColumn(column)) return { ok: false, error: `No column "${column}"` };
+	const spec = COLUMNS[column];
+	if (!(OPS[spec.kind] as readonly string[]).includes(op)) {
+		return { ok: false, error: `${spec.label} does not take "${op}"` };
+	}
+	if (!value) return { ok: false, error: `Filter "${raw}" has no value` };
+
+	if (spec.kind === 'number') {
+		const n = Number(value);
+		if (!Number.isFinite(n)) return { ok: false, error: `${spec.label} needs a number, not "${value}"` };
+	}
+	if (spec.values) {
+		const known = new Set(spec.values.map((v) => v.toLowerCase()));
+		const unknown = alternatives(value).find((v) => !known.has(v));
+		if (unknown !== undefined) return { ok: false, error: `${spec.label} has no value "${unknown}"` };
+	}
+
+	return { ok: true, value: { column, op: op as ScreenOp, value } };
+}
+
+/**
+ * The whole query from a URL's parameters. Every malformed piece is an error;
+ * the route answers it 404, as every route here rejects rather than defaults.
+ */
+export function parseQuery(params: URLSearchParams): Parsed<ScreenQuery> {
+	const known = new Set(['f', 'sort', 'dir', 'page']);
+	for (const key of params.keys()) {
+		if (!known.has(key)) return { ok: false, error: `Unknown parameter "${key}"` };
+	}
+
+	const raw = params.getAll('f');
+	if (raw.length > MAX_FILTERS) return { ok: false, error: `At most ${MAX_FILTERS} filters` };
+	const filters: ApiScreenFilter[] = [];
+	for (const r of raw) {
+		const f = parseFilter(r);
+		if (!f.ok) return f;
+		filters.push(f.value);
+	}
+
+	const sortRaw = params.get('sort');
+	const dirRaw = params.get('dir');
+	if (sortRaw !== null && !isColumn(sortRaw)) return { ok: false, error: `No column "${sortRaw}" to sort by` };
+	if (dirRaw !== null && dirRaw !== 'asc' && dirRaw !== 'desc') {
+		return { ok: false, error: `Direction "${dirRaw}" is not asc or desc` };
+	}
+	const sort = (sortRaw as ScreenColumn | null) ?? DEFAULT_SORT.sort;
+	const dir = (dirRaw as 'asc' | 'desc' | null) ?? (sortRaw === null ? DEFAULT_SORT.dir : initialDir(sort));
+
+	const pageRaw = params.get('page');
+	let page = 1;
+	if (pageRaw !== null) {
+		page = Number(pageRaw);
+		if (!/^\d+$/.test(pageRaw) || !Number.isSafeInteger(page) || page < 1) {
+			return { ok: false, error: `Page "${pageRaw}" is not a whole number from 1` };
+		}
+	}
+
+	return { ok: true, value: { filters, sort, dir, page } };
+}
+
+/**
+ * The query as URL parameters, in a fixed order, leaving out what is the
+ * default — so the screener's own URL and the API's carry the same string.
+ */
+export function serializeQuery(q: ScreenQuery): string {
+	const params = new URLSearchParams();
+	for (const f of q.filters) params.append('f', `${f.column}:${f.op}:${f.value}`);
+	if (q.sort !== DEFAULT_SORT.sort || q.dir !== DEFAULT_SORT.dir) {
+		params.set('sort', q.sort);
+		params.set('dir', q.dir);
+	}
+	if (q.page > 1) params.set('page', String(q.page));
+	return params.toString();
+}
+
+/**
+ * A reader's number in a column's unit: `10B` → 10000000000, `-3` → -3,
+ * `1.5T` → 1500000000000, `$250M` → 250000000. `undefined` when it is not one.
+ */
+export function parseAmount(text: string): number | undefined {
+	const m = /^\s*([-+−]?)\s*\$?\s*(\d+(?:\.\d+)?|\.\d+)\s*([kmbt])?\s*%?\s*$/i.exec(text.replace(/,/g, ''));
+	if (!m) return undefined;
+	const scale = { k: 1e3, m: 1e6, b: 1e9, t: 1e12 }[(m[3] ?? '').toLowerCase() as 'k'] ?? 1;
+	const n = Number(m[2]) * scale * (m[1] === '-' || m[1] === '−' ? -1 : 1);
+	return Number.isFinite(n) ? n : undefined;
+}
+
+/* ---- Matching ----------------------------------------------------------- */
+
+function alternatives(value: string): string[] {
+	return value
+		.split('|')
+		.map((v) => v.trim().toLowerCase())
+		.filter(Boolean);
+}
+
+/** `true`/`false`, or `undefined` where the row has no value to check. */
+export function test(row: ApiScreenRow, f: ApiScreenFilter): boolean | undefined {
+	const v = COLUMNS[f.column].read(row);
+	if (v === undefined || v === '') return undefined;
+
+	if (typeof v === 'number') {
+		const n = Number(f.value);
+		switch (f.op) {
+			case 'gt':
+				return v > n;
+			case 'gte':
+				return v >= n;
+			case 'lt':
+				return v < n;
+			case 'lte':
+				return v <= n;
+			default:
+				return false;
+		}
+	}
+
+	const s = v.toLowerCase();
+	switch (f.op) {
+		case 'is':
+			return alternatives(f.value).includes(s);
+		case 'not':
+			return !alternatives(f.value).includes(s);
+		case 'has':
+			return s.includes(f.value.trim().toLowerCase());
+		default:
+			return false;
+	}
+}
+
+const passes = (row: ApiScreenRow, filters: readonly ApiScreenFilter[], skip = -1) =>
+	filters.every((f, i) => i === skip || test(row, f) === true);
+
+function compare(column: ScreenColumn, dir: 'asc' | 'desc') {
+	const read = COLUMNS[column].read;
+	const sign = dir === 'asc' ? 1 : -1;
+	return (a: ApiScreenRow, b: ApiScreenRow): number => {
+		const x = read(a);
+		const y = read(b);
+		// Absent last in either direction: an RSI nobody has read is not the lowest.
+		if (x === undefined && y !== undefined) return 1;
+		if (y === undefined && x !== undefined) return -1;
+		if (x !== undefined && y !== undefined && x !== y) {
+			const cmp = typeof x === 'string' && typeof y === 'string' ? x.localeCompare(y) : Number(x) - Number(y);
+			if (cmp) return cmp * sign;
+		}
+		// A stable, meaningful tie-break: the larger company first, then the ticker.
+		return b.marketCap - a.marketCap || a.symbol.localeCompare(b.symbol);
+	};
+}
+
+export type ScreenResult = Pick<
+	ApiScreen,
+	'rows' | 'total' | 'page' | 'pages' | 'pageSize' | 'universe' | 'sort' | 'dir' | 'filters' | 'sortedOver' | 'blocking'
+>;
+
+/** Filters, counts, sorts and pages. Pure; `rows` is not modified. */
+export function runScreen(
+	rows: readonly ApiScreenRow[],
+	q: ScreenQuery,
+	pageSize = PAGE_SIZE
+): ScreenResult {
+	const matched = rows.filter((r) => passes(r, q.filters));
+
+	const filters = q.filters.map((f, i) => ({
+		...f,
+		unchecked: rows.reduce(
+			(n, r) => (test(r, f) === undefined && passes(r, q.filters, i) ? n + 1 : n),
+			0
+		)
+	}));
+
+	let blocking: ScreenResult['blocking'];
+	if (!matched.length && q.filters.length) {
+		for (let i = 0; i < q.filters.length; i++) {
+			const wouldShow = rows.reduce((n, r) => (passes(r, q.filters, i) ? n + 1 : n), 0);
+			if (wouldShow > (blocking?.wouldShow ?? 0)) blocking = { index: i, wouldShow };
+		}
+	}
+
+	const read = COLUMNS[q.sort].read;
+	const withValue = matched.reduce((n, r) => (read(r) === undefined ? n : n + 1), 0);
+
+	const sorted = matched.sort(compare(q.sort, q.dir));
+	const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
+	const start = (q.page - 1) * pageSize;
+
+	return {
+		rows: sorted.slice(start, start + pageSize),
+		total: matched.length,
+		page: q.page,
+		pages,
+		pageSize,
+		universe: rows.length,
+		sort: q.sort,
+		dir: q.dir,
+		filters,
+		...(withValue < matched.length ? { sortedOver: withValue } : {}),
+		...(blocking ? { blocking } : {})
+	};
+}
+
+/* ---- Words -------------------------------------------------------------- */
+
+function amount(n: number, unit: ColumnSpec['unit']): string {
+	if (unit === '%') return `${n}%`;
+	if (unit === '$') {
+		const a = Math.abs(n);
+		const sign = n < 0 ? '−' : '';
+		const short = (v: number) => String(Number(v.toFixed(2)));
+		if (a >= 1e12) return `${sign}$${short(a / 1e12)}T`;
+		if (a >= 1e9) return `${sign}$${short(a / 1e9)}B`;
+		if (a >= 1e6) return `${sign}$${short(a / 1e6)}M`;
+		return `${sign}$${short(a)}`;
+	}
+	return String(n);
+}
+
+/** A filter as its pill reads: "Mkt cap > $10B", "Sector is Technology". */
+export function describe(f: ApiScreenFilter): string {
+	const spec = COLUMNS[f.column];
+	const value =
+		spec.kind === 'number'
+			? amount(Number(f.value), spec.unit)
+			: f.value
+					.split('|')
+					.map((v) => v.trim())
+					.filter(Boolean)
+					.join(' or ');
+	return `${spec.label} ${OP_LABELS[f.op]} ${value}`;
+}
+
+/* ---- The signal --------------------------------------------------------- */
+
+/** Consensus words ranked for the colour ramp, best first. */
+const CONSENSUS_RANK: Record<string, number> = {
+	'strong buy': 0,
+	buy: 0,
+	outperform: 0,
+	overweight: 1,
+	hold: 2,
+	neutral: 2,
+	underperform: 3,
+	underweight: 3,
+	sell: 3,
+	reduce: 3
+};
+
+/** 0–3 for the consensus colour ramp; absent with no word. */
+export function consensusRank(word: string | undefined): number | undefined {
+	if (!word) return undefined;
+	return CONSENSUS_RANK[word.trim().toLowerCase()] ?? 2;
+}
+
+/**
+ * The Signal column: the day's move, sharpened by RSI and consensus where the
+ * warmer has them and not consulted where it has not. No move, no signal.
+ */
+export function verdictOf(
+	pct: number | undefined,
+	rsi: number | undefined,
+	consensus: string | undefined
+): ApiScreenRow['verdict'] {
+	if (pct === undefined) return undefined;
+	const ci = consensusRank(consensus);
+	const overbought = rsi !== undefined && rsi > 70;
+	const streetLikes = ci !== undefined && ci <= 1;
+	const streetDislikes = ci !== undefined && ci >= 2;
+
+	if (pct >= 0.5 && !overbought && (ci === undefined || streetLikes)) return 'BULLISH';
+	if (pct <= -0.5 && (rsi === undefined || rsi > 68 || streetDislikes)) return 'BEARISH';
+	return 'NEUTRAL';
+}

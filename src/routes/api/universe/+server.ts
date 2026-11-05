@@ -1,35 +1,28 @@
 /**
- * `GET /api/universe?limit=250` — the screener's population.
+ * `GET /api/universe` — the largest listings, for the search box's instant
+ * matches and the watchlist rail's suggestions.
  *
- * Price, day move, market cap, sector and volume for the largest listings —
- * the roster in one upstream read, the prices twenty names to a request,
- * because the roster's own prices are a session late (`nasdaq.universe()`).
- * What is deliberately *not* here is anything per-symbol:
- * P/E, yield, RSI and analyst consensus are separate reads each, so the
- * screener hydrates them for the rows it is displaying through `/api/rows`
- * rather than this route pretending to know them for thousands of names.
+ * The same rows the screener searches (`server/screener.ts`), priced from the
+ * store, so a ticker found in the search box carries the price the screener
+ * shows. Not the screener's population: that is every listing, searched on
+ * the server through `/api/screen`. This is the head of it, small enough to
+ * hold in every tab and match on each keystroke without a round trip.
  */
 
-import type { ApiUniverseRow } from '$lib/data/api';
+import type { ApiScreenRow } from '$lib/data/api';
 import { failed, ok } from '$lib/server/respond';
-import { screenerUniverse } from '$lib/server/tape';
+import { largest } from '$lib/server/screener';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
 
-/** Enough to filter and sort against without shipping a megabyte to the browser. */
-const DEFAULT_LIMIT = 250;
-const MAX_LIMIT = 1000;
+/** Enough for any large-cap ticker to match on the first keystroke; the lookup covers the rest. */
+const LARGEST = 250;
 
-export const GET: RequestHandler = async ({ url }) => {
-	const raw = Number(url.searchParams.get('limit'));
-	const limit = Number.isFinite(raw) && raw > 0 ? Math.min(raw, MAX_LIMIT) : DEFAULT_LIMIT;
-
+export const GET: RequestHandler = async () => {
 	try {
-		const rows = await screenerUniverse(limit);
-		// Under the batch quotes' 60s, so no edge holds a price the server has
-		// already let go of.
-		return ok(rows satisfies ApiUniverseRow[], { maxAge: 30, swr: 300 });
+		const rows = await largest(LARGEST);
+		return ok(rows satisfies ApiScreenRow[], { maxAge: 15, swr: 300 });
 	} catch (e) {
 		return failed(e);
 	}
