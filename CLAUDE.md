@@ -360,10 +360,12 @@ quote; outside it, the last regular close and its move by the map's dated join,
 never the extended print — and outside the session the tiers capture that
 close once and rest. ~1.5 MB of heap for 5,300 names.
 
-One log line a sweep. The interface and the cadence variables
-(`PRICE_STORE_*_MS`, `PRICE_STORE_GATE_SHARE`; one that does not parse fails the
-start) are the docblock of `prices.ts`. Under Vitest no store is built — a suite
-installs one over fake sources with `setPriceStore`. Phase 2 moves the readers
+One log line a sweep. A failed batch is retried once as two halves, so one
+name Nasdaq's vendor chokes on costs its half, not twenty. The interface and
+the cadence variables (`PRICE_STORE_*_MS`, `PRICE_STORE_GATE_SHARE`; one that
+does not parse is logged and its default used) are the docblock of
+`prices.ts`. Under Vitest no store is built — a suite installs one over fake
+sources with `setPriceStore`. Phase 2 moves the readers
 onto it and deletes their own price reads; until then no figure on screen comes
 from it.
 

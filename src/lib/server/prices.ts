@@ -46,8 +46,8 @@
  * `PRICE_STORE_FAST_MS` (20 s), `PRICE_STORE_SLOW_MS` (5 min),
  * `PRICE_STORE_OUTSIDE_MS` (0: outside the session, capture the close once and
  * rest) and `PRICE_STORE_GATE_SHARE` (0.5, the share of the Nasdaq gate the
- * sweeps may use). A value that does not parse fails the server's start, in
- * words naming the variable, rather than running at a cadence nobody chose.
+ * sweeps may use). A value that does not parse is logged, naming the
+ * variable, and its default is used: the store always runs.
  * One log line a sweep — tier, duration, priced, failed, refused — never one a
  * symbol.
  *
@@ -143,30 +143,41 @@ const JOIN_MS = 10 * 60_000;
 const TICK_MS = 1_000;
 
 /**
- * Reads the cadences from the environment. Throws, in words a log can carry,
- * on anything it does not understand.
+ * Reads the cadences from the environment. A value it does not understand is
+ * reported through `warn`, naming the variable, and its default is used: the
+ * store has to run, since nothing else prices the app.
  */
-export function storeConfig(env: Record<string, string | undefined>): StoreConfig {
-	const ms = (name: string, fallback: number, min: number): number => {
+export function storeConfig(
+	env: Record<string, string | undefined>,
+	warn: (message: string) => void = () => {}
+): StoreConfig {
+	const ms = (name: string, fallback: number, ok: (n: number) => boolean, rule: string): number => {
 		const v = env[name]?.trim();
 		if (!v) return fallback;
 		const n = Number(v);
-		if (!Number.isInteger(n) || n < min)
-			throw new Error(`${name} must be a whole number of ms ≥ ${min}, not "${v}"`);
-		return n;
+		if (Number.isInteger(n) && ok(n)) return n;
+		warn(`${name} must be ${rule}, not "${v}"; using ${fallback}`);
+		return fallback;
 	};
 	const shareRaw = env.PRICE_STORE_GATE_SHARE?.trim();
-	const share = shareRaw ? Number(shareRaw) : DEFAULTS.share;
-	if (!(share > 0 && share <= 1)) {
-		throw new Error(`PRICE_STORE_GATE_SHARE must be above 0 and at most 1, not "${shareRaw}"`);
+	let share = DEFAULTS.share;
+	if (shareRaw) {
+		const n = Number(shareRaw);
+		if (n > 0 && n <= 1) share = n;
+		else
+			warn(
+				`PRICE_STORE_GATE_SHARE must be above 0 and at most 1, not "${shareRaw}"; using ${DEFAULTS.share}`
+			);
 	}
-	const outsideMs = ms('PRICE_STORE_OUTSIDE_MS', DEFAULTS.outsideMs, 0);
-	if (outsideMs > 0 && outsideMs < 5_000)
-		throw new Error('PRICE_STORE_OUTSIDE_MS must be 0 or at least 5000');
 	return {
-		fastMs: ms('PRICE_STORE_FAST_MS', DEFAULTS.fastMs, 5_000),
-		slowMs: ms('PRICE_STORE_SLOW_MS', DEFAULTS.slowMs, 5_000),
-		outsideMs,
+		fastMs: ms('PRICE_STORE_FAST_MS', DEFAULTS.fastMs, (n) => n >= 5_000, 'a whole number of ms ≥ 5000'),
+		slowMs: ms('PRICE_STORE_SLOW_MS', DEFAULTS.slowMs, (n) => n >= 5_000, 'a whole number of ms ≥ 5000'),
+		outsideMs: ms(
+			'PRICE_STORE_OUTSIDE_MS',
+			DEFAULTS.outsideMs,
+			(n) => n === 0 || n >= 5_000,
+			'0 or a whole number of ms ≥ 5000'
+		),
 		share
 	};
 }
@@ -599,6 +610,23 @@ export class PriceStore {
 		}
 	}
 
+	/**
+	 * One batch, and if it failed for any reason but a refusal, its two halves
+	 * once each — so one name Nasdaq's vendor chokes on costs its own half
+	 * rather than all twenty. Measured: one fast batch failed in 5 of 63
+	 * sweeps with "Something went wrong", and answered when asked again. A
+	 * refusal is not retried: the gate is cooling down and would not send it.
+	 */
+	async #readSplitting(
+		asked: { symbol: string; klass: nasdaq.AssetClass }[],
+		priority: number
+	): Promise<BatchResult[]> {
+		const result = await this.#read(asked, priority);
+		if (!('error' in result) || asked.length < 2 || this.#refused(result.error)) return [result];
+		const mid = Math.ceil(asked.length / 2);
+		return Promise.all([this.#read(asked.slice(0, mid), priority), this.#read(asked.slice(mid), priority)]);
+	}
+
 	#refused(error: unknown): boolean {
 		if (error instanceof GateClosed) return true;
 		return error instanceof UpstreamError && this.deps.refuses(error.status);
@@ -663,18 +691,19 @@ export class PriceStore {
 
 		await Promise.all(
 			groups.map(async (asked) => {
-				const result = await this.#read(asked, priority);
-				const count = merge(this.#held, [result], this.deps.now());
-				report.priced += count.priced;
-				report.unanswered += count.unanswered;
-				if ('error' in result) {
-					if (this.#refused(result.error)) report.refused += asked.length;
-					else report.failed += asked.length;
-					report.firstFailure ??= `${asked[0].symbol}…: ${
-						result.error instanceof Error ? result.error.message : String(result.error)
-					}`;
-				} else {
-					for (const q of result.quotes.values()) sessions.push(q.session);
+				for (const result of await this.#readSplitting(asked, priority)) {
+					const count = merge(this.#held, [result], this.deps.now());
+					report.priced += count.priced;
+					report.unanswered += count.unanswered;
+					if ('error' in result) {
+						if (this.#refused(result.error)) report.refused += result.symbols.length;
+						else report.failed += result.symbols.length;
+						report.firstFailure ??= `${result.symbols[0]}…: ${
+							result.error instanceof Error ? result.error.message : String(result.error)
+						}`;
+					} else {
+						for (const q of result.quotes.values()) sessions.push(q.session);
+					}
 				}
 			})
 		);
@@ -743,7 +772,10 @@ let store: PriceStore | undefined;
  * test can put a sweep or a priming read on a real upstream.
  */
 function instance(): PriceStore | undefined {
-	if (!store && !process.env.VITEST) store = new PriceStore(storeConfig(process.env), liveDeps());
+	if (!store && !process.env.VITEST) {
+		const config = storeConfig(process.env, (m) => console.warn(`[prices] ${m}`));
+		store = new PriceStore(config, liveDeps());
+	}
 	return store;
 }
 
@@ -753,10 +785,7 @@ export function setPriceStore(next: PriceStore | undefined): void {
 	store = next;
 }
 
-/**
- * Starts the sweeps. Idempotent. Throws on a cadence variable that does not
- * parse, which fails the server's start rather than running without prices.
- */
+/** Starts the sweeps. Idempotent. */
 export function start(): void {
 	instance()?.start();
 }
