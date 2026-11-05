@@ -843,25 +843,6 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
-- **2026-11-04 — Screener: AI search, rewritten at system level.** On the
-  owner's request ("high level, system, not that down to coding design"),
-  `ai-screener.md` is now the system design: components, the request flow,
-  the decisions and their trade-offs, limits, cost, failures, privacy,
-  rollout and the owner's eight decisions, with no code. The decisions and
-  measurements are unchanged. The wire types, module layout and PR plan moved
-  to `ai-screener-implementation.md`, which defers to the system design.
-- **2026-11-04 — Screener: AI search, designed (not built).**
-  `ai-screener.md`, the technical design for issue #125 and its four boards
-  (Ask, Results, Partly readable, Phone). A sentence goes to Claude Haiku 5.5
-  and comes back as filters the reader sees and edits before the table runs;
-  the model returns notions ("a lot") and time references ("last Friday"),
-  never numbers or dates, and `lib/domain/` turns them into thresholds and
-  sessions. What cannot be screened is shown as unread with a reason, never
-  dropped. Nothing new moves: the wait is a disabled "Reading…" button and
-  skeleton pills. On the phone the table's figure column follows the sort.
-  Measuring for it found the screener's 250 names start at $70.5B, so the
-  boards' "over $20B" matches everything, and that Yield is absent for NYSE
-  listings; both are open in the doc, with the owner's eight decisions.
 - **2026-11-04 — Politicians: the member page.** `/politicians/{bioguide}`,
   from the canvas's member board and its share of the phone and states boards
   (issue #126, phase 5b). A header on the accent wash with the member's
