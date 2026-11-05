@@ -29,7 +29,10 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	try {
 		const print = await extendedHours(symbol);
 		if (!print) return notFound(symbol);
-		return ok(print satisfies ApiExtended, { maxAge: 60, swr: 300, private: true });
+		// Shorter than the server's minute: the terminal re-asks every 20 seconds
+		// in an extended session, and a browser serving its own stale copy
+		// (the old `swr: 300`) left the print a minute or two behind the server's.
+		return ok(print satisfies ApiExtended, { maxAge: 15, swr: 15, private: true });
 	} catch (e) {
 		return failed(e);
 	}
