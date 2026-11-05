@@ -1148,8 +1148,10 @@ export interface ScreenerRow {
  * answered `asof: "Last price as of Oct 16, 2026"` — Friday's close and move. A
  * day-old cap sizes a tile correctly; a day-old move colours it wrongly. So
  * the screener reprices its rows from `quotes()` (see `priced` in
- * `../tape.ts`), and the map uses `close` only as the far end of a session it
- * has dated — see `domain/lastSession.ts`.
+ * `../tape.ts`), and the price store uses `close` only as the far end of a
+ * session it has dated — see `domain/lastSession.ts` and `dating` in
+ * `../prices.ts`. The map reads its industries and company caps here, and its
+ * moves from the store.
  *
  * `download=true` is what adds `sector`, `industry` and `volume`, and what
  * drops the `asof` line; `screenerSession()` reads that separately.
@@ -1359,9 +1361,9 @@ interface WatchlistRow {
  *
  * Stocks only, because every caller is pricing screener rows and the screener
  * is `/screener/stocks`. Batches are cached separately and keyed by their
- * members, so a caller asking for a prefix of the same ranking — the
- * screener's 250 inside the map's 500 — reads the map's batches for all but
- * its last, partial one.
+ * members, so two callers asking for a prefix of the same ranking read the
+ * same batches for all but the shorter one's last, partial one. The map no
+ * longer calls this: it reads the price store (`../prices.ts`).
  *
  * A symbol Nasdaq does not recognise is dropped from its batch rather than
  * failing it, and a batch that fails costs only its own twenty — including one

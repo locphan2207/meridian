@@ -922,9 +922,10 @@ export interface ApiFearGreed {
  *
  * **`pct` is the last regular session's move, at every hour** — today's during
  * the session, and the most recent completed session's before the open, after
- * the close and overnight, which is what the reference map shows. It is absent
- * for a name whose move could not be established; see
- * `domain/lastSession.ts`. A sector's `pct` is weighted over the names that
+ * the close and overnight, which is what the reference map shows. It is the
+ * price store's (`server/prices.ts`): its `live` basis in the session, its
+ * `close` basis outside it. It is absent for a name whose move could not be
+ * established; see `domain/lastSession.ts`. A sector's `pct` is weighted over the names that
  * have one, and over all of them rather than the tiles a viewport draws.
  */
 export interface ApiSectorHeat {
@@ -971,8 +972,8 @@ export interface ApiOverview {
 	/** The upstream's own word for the session: "Open", "Closed", "Pre Market". */
 	status: string;
 	/**
-	 * The session the tape is in — most of the map's quotes'. Read from the
-	 * quotes rather than from `status`, which is SPY's. Absent when Nasdaq used a
+	 * The session the tape is in — most of the map's stored prices'. Read from
+	 * the price store rather than from `status`, which is SPY's. Absent when Nasdaq used a
 	 * word `domain/session.ts` does not know.
 	 */
 	session?: TapeSession;
