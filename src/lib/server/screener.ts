@@ -10,7 +10,8 @@
  * - **The price store** (`server/prices.ts`): price and move, the regular
  *   session's at every hour. A name the store has not priced has none.
  * - **The column warmer** (`server/screen.ts`): P/E, yield, beta, RSI, IV
- *   rank, 5-day relative strength and consensus, for listings over $10B.
+ *   rank, 5-day relative strength and consensus, for listings over $2B,
+ *   restored from the market-data store when the process starts.
  *
  * A search (`search()`) makes no upstream request: it joins those in memory,
  * then filters, counts, sorts and pages with `domain/marketScreen.ts`. The
@@ -141,7 +142,11 @@ export async function search(q: ScreenQuery): Promise<ApiScreen> {
 			floor: s.floor,
 			eligible: s.eligible,
 			warmed: s.warmed,
-			...(s.last ? { at: s.last.startedAt + s.last.ms } : {})
+			...(s.last
+				? { at: s.last.startedAt + s.last.ms }
+				: s.restored
+					? { at: s.restored.savedAt }
+					: {})
 		},
 		sectors: i.sectors
 	};

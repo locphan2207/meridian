@@ -38,6 +38,7 @@ import type {
 } from '$lib/domain/congressArchive';
 import type { RecentRequest, SessionPack } from '$lib/domain/intraday';
 import type { CompanyNews, NewsCursor, SlotPack } from '$lib/domain/newsArchive';
+import type { ColumnTable } from '$lib/domain/screenColumns';
 import type { SocialPoint, SocialSnapshot } from '$lib/domain/social';
 
 /** One name's series, plus what the store can say about its completeness. */
@@ -217,4 +218,34 @@ export interface CongressHistory {
 		memberYears: readonly MemberYearPack[];
 		members: readonly MemberDoc[];
 	}): Promise<void>;
+}
+
+/* ---- Screener columns ---------------------------------------------------- */
+
+/**
+ * The screener's per-company columns, the fifth thing this store keeps — and
+ * the one kept for a different reason. Nasdaq answers for them whenever
+ * asked; what does not survive is the hour it takes the warmer
+ * (`server/screen.ts`) to ask for every listing over its floor. So the table
+ * is written here after each pass and read once when a process starts, to put
+ * the columns back on screen while the first pass runs. Memory stays the
+ * working copy; this is its backup, and no request reads it.
+ *
+ * Public figures, identical for everyone. The shape — one packed document,
+ * split only near Firestore's ceiling, each row with its own read time — and
+ * the seven-day limit applied on load are in `domain/screenColumns.ts`.
+ */
+export interface ScreenColumnsHistory {
+	readonly name: string;
+	/** As `SocialHistory.durable`: whether a saved table outlives this process. */
+	readonly durable: boolean;
+
+	/** The saved table as of `now`, its old rows dropped; `null` when there is none to use. */
+	load(now: number): Promise<ColumnTable | null>;
+
+	/**
+	 * Replaces the saved table wholesale, and answers how many documents and
+	 * bytes that took. One write a document, normally one.
+	 */
+	save(table: ColumnTable): Promise<{ parts: number; bytes: number }>;
 }
