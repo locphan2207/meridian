@@ -136,9 +136,9 @@
 	{#if closeDay}<span>Last and Chg % are the {closeDay} close and its move{' · '}</span>{/if}<span
 		class="desk-only">click a column head to sort{' · '}</span
 	>click a row to load it in the terminal · + adds to the watchlist<span class="desk-only"
-		>{' · '}P/E, yield, RSI, IV rank and consensus are read for listings over $10B{screener.result
-			? ` (${n(screener.result.columns.warmed)} of ${n(screener.result.columns.eligible)} so far)`
-			: ''}</span
+		>{' · '}P/E, yield, RSI, IV rank and consensus are read for listings over {screener.result
+			? `$${screener.result.columns.floor / 1e9}B (${n(screener.result.columns.warmed)} of ${n(screener.result.columns.eligible)} so far)`
+			: '$2B'}</span
 	>
 </div>
 
