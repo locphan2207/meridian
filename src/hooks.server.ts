@@ -30,8 +30,7 @@ import { BEACON_MARKER, beaconTag } from '$lib/server/beacon';
 import { start as startPriceStore } from '$lib/server/prices';
 
 /**
- * Once at boot: the price store's sweeps (`$lib/server/prices.ts`). A cadence
- * variable that does not parse throws here and the server does not start.
+ * Once at boot: the price store's sweeps (`$lib/server/prices.ts`).
  */
 export const init: ServerInit = async () => {
 	startPriceStore();

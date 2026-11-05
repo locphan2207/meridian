@@ -171,9 +171,8 @@ PRICE_STORE_SLOW_MS=600000 ./deploy/release.sh       # the price store's slow ti
 The price store always runs and logs one line a sweep (`[prices] fast sweep:
 …`), which is where production's real Nasdaq budget shows. `PRICE_STORE_FAST_MS`,
 `PRICE_STORE_SLOW_MS`, `PRICE_STORE_OUTSIDE_MS` and `PRICE_STORE_GATE_SHARE`
-tune it (see `.env.example`); a value that does not parse stops the app from
-starting, so the release's checks fail rather than a site without prices going
-live.
+tune it (see `.env.example`); a value that does not parse is logged at startup
+(`[prices] PRICE_STORE_FAST_MS must be …; using 20000`) and its default used.
 
 `SEC_USER_AGENT` is the `User-Agent` the Flow view's SEC reads carry. The SEC
 asks for a contact address in it; without one the server sends the site's

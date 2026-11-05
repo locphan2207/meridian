@@ -37,11 +37,26 @@ describe('storeConfig', () => {
 		});
 	});
 
-	it('rejects what it does not understand rather than defaulting', () => {
-		expect(() => storeConfig({ PRICE_STORE_FAST_MS: '20s' })).toThrow(/PRICE_STORE_FAST_MS/);
-		expect(() => storeConfig({ PRICE_STORE_FAST_MS: '100' })).toThrow();
-		expect(() => storeConfig({ PRICE_STORE_GATE_SHARE: '2' })).toThrow(/SHARE/);
-		expect(() => storeConfig({ PRICE_STORE_OUTSIDE_MS: '10' })).toThrow(/OUTSIDE/);
+	it('says why it ignores a value it does not understand, and uses the default', () => {
+		const warnings: string[] = [];
+		const warn = (m: string) => void warnings.push(m);
+		expect(
+			storeConfig(
+				{
+					PRICE_STORE_FAST_MS: '20s',
+					PRICE_STORE_SLOW_MS: '100',
+					PRICE_STORE_GATE_SHARE: '2',
+					PRICE_STORE_OUTSIDE_MS: '10'
+				},
+				warn
+			)
+		).toEqual({ fastMs: 20_000, slowMs: 300_000, outsideMs: 0, share: 0.5 });
+		expect(warnings).toHaveLength(4);
+		expect(warnings).toContainEqual(
+			expect.stringMatching(/^PRICE_STORE_FAST_MS must be .* not "20s"; using 20000$/)
+		);
+		expect(warnings.join('\n')).toMatch(/PRICE_STORE_GATE_SHARE.*"2"/);
+		expect(storeConfig({ PRICE_STORE_OUTSIDE_MS: '0' }, warn).outsideMs).toBe(0);
 	});
 });
 
@@ -176,11 +191,11 @@ describe('PriceStore', () => {
 		const f = fakes();
 		const store = new PriceStore({ ...config }, f.deps);
 		await store.sweep('fast');
-		let n = 0;
 		f.deps.quoteBatch = async (asked) => {
-			n++;
-			if (n === 1) throw new UpstreamError('nasdaq/watchlist', 429, 'Too Many Requests');
-			if (n === 2) throw new UpstreamError('nasdaq/watchlist', 502, 'Nasdaq: Error while calling vendor');
+			const has = (s: string) => asked.some((a) => a.symbol === s);
+			if (has('SPY')) throw new UpstreamError('nasdaq/watchlist', 429, 'Too Many Requests');
+			// A name Nasdaq's vendor keeps choking on: its batch and its half fail.
+			if (has('S7')) throw new UpstreamError('nasdaq/watchlist', 502, 'Nasdaq: Error while calling vendor');
 			return asked.map((a) => ({
 				symbol: a.symbol,
 				px: 1,
@@ -190,8 +205,11 @@ describe('PriceStore', () => {
 		};
 		const report = await store.sweep('fast');
 		expect(report.refused + report.failed + report.priced).toBe(47);
-		expect(report.refused).toBeGreaterThan(0);
-		expect(report.failed).toBeGreaterThan(0);
+		// The refused batch is not retried; the failed one is, in halves, and
+		// only the half holding S7 is lost.
+		expect(report.refused).toBe(1);
+		expect(report.failed).toBe(10);
+		expect(report.priced).toBe(36);
 		expect(store.status().held).toBe(47);
 		// The names of the failed batches keep their prices and read as stale.
 		const all = [
@@ -200,6 +218,42 @@ describe('PriceStore', () => {
 		expect(all).toHaveLength(47);
 		expect(all.filter((p) => p.stale)).toHaveLength(report.refused + report.failed);
 		expect(all.filter((p) => p.stale).every((p) => p.px >= 100)).toBe(true);
+	});
+
+	it('retries a failed batch once as two halves', async () => {
+		const f = fakes();
+		const store = new PriceStore({ ...config }, f.deps);
+		let failedOnce = false;
+		const sizes: number[] = [];
+		f.deps.quoteBatch = async (asked) => {
+			sizes.push(asked.length);
+			if (!failedOnce && asked.length === 20) {
+				failedOnce = true;
+				throw new UpstreamError(
+					'nasdaq/watchlist',
+					502,
+					'Nasdaq: Something went wrong.Please try again later.'
+				);
+			}
+			return asked.map((a) => ({ symbol: a.symbol, px: 5, pct: 0, session: 'regular' as const }));
+		};
+		const report = await store.sweep('fast');
+		expect(report).toMatchObject({ priced: 47, failed: 0, refused: 0 });
+		expect(sizes.filter((n) => n === 10)).toHaveLength(2);
+		expect(report.batches).toBe(4);
+	});
+
+	it('does not split a batch the gate refused', async () => {
+		const f = fakes();
+		const store = new PriceStore({ ...config }, f.deps);
+		let calls = 0;
+		f.deps.quoteBatch = async () => {
+			calls++;
+			throw new GateClosed({ status: 403, message: 'Access Denied', until: Date.now() + 1000 });
+		};
+		const report = await store.sweep('fast');
+		expect(calls).toBe(4);
+		expect(report.refused).toBe(47);
 	});
 
 	it('promotes a terminal symbol into fast, and primes one it does not hold', async () => {
