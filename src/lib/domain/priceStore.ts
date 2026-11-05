@@ -187,7 +187,7 @@ export function merge(held: Map<string, Entry>, results: readonly BatchResult[],
 
 /* ---- Meaning ------------------------------------------------------------ */
 
-/** The dated join for the outside-session move, as `server/tape.ts` builds it. */
+/** The dated join for the outside-session move, as `server/prices.ts` builds it. */
 export interface SessionJoin {
 	basis?: ScreenerBasis;
 	/** `YYYY-MM-DD` of the last completed session, where a quote page dated it. */
