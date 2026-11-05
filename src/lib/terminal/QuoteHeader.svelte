@@ -85,12 +85,14 @@
 	<div class="ident">
 		<div class="line">
 			<!-- No symbol is the terminal waiting to learn which one to open. The
-			     sector would otherwise print a dash there, for a name nobody has
-			     asked about. -->
+			     tag would otherwise print a dash there, for a name nobody has asked
+			     about. A name with no industry and no sector draws no tag at all. -->
 			{#if q.symbol}
 				<span class="symbol">{q.symbol}</span>
 				<span class="name">{q.name}</span>
-				<span class="sector">{q.sector}</span>
+				{#if q.tag}
+					<span class="tag" title={q.tag}>{q.tag}</span>
+				{/if}
 			{:else}
 				<Skeleton width="96px" height="var(--text-symbol)" radius="3px" />
 			{/if}
@@ -172,7 +174,12 @@
 		color: var(--ink-tertiary);
 	}
 
-	.sector {
+	/*
+	 * The industry is longer than the sector it replaced ("Computer Software:
+	 * Prepackaged Software"), so it is one line that ends in an ellipsis, the
+	 * full label in its `title`, and never wraps the ticker row.
+	 */
+	.tag {
 		font-size: var(--text-label);
 		letter-spacing: 0.06em;
 		border: 1px solid var(--ink-border-soft);
@@ -180,6 +187,10 @@
 		padding: 1px 5px;
 		color: rgb(var(--ink) / 0.6);
 		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		min-width: 0;
+		max-width: 48ch;
 	}
 
 	.price-line {
@@ -262,10 +273,12 @@
 	 *
 	 * The company name ends in an ellipsis rather than taking a second line. On
 	 * the lifted type, "Apple Inc. Common Stock" beside the symbol and the
-	 * sector chip no longer fits a 360px screen, and at 768 it took three lines
+	 * industry tag no longer fits a 360px screen, and at 768 it took three lines
 	 * beside a symbol that needed one; wrapped, it puts a block between the
-	 * ticker and its price. The symbol and the sector are the identity; the name
-	 * is the gloss on it, and it is the cell that gives way.
+	 * ticker and its price. The symbol and the tag are the identity; the name
+	 * is the gloss on it, and it is the cell that gives way first. An industry
+	 * can be long enough that the name alone cannot make room for it, so the
+	 * tag gives way second, to its own ellipsis; the symbol never does.
 	 *
 	 * The move stays welded to the price, and the extended-hours print to its
 	 * own label. `.price-line` is one flex row, so a narrow line broke it at
@@ -280,14 +293,20 @@
 			max-width: 100%;
 		}
 
-		.symbol,
-		.sector {
+		.symbol {
 			flex: none;
 			white-space: nowrap;
 		}
 
+		.tag {
+			flex: 0 1 auto;
+		}
+
+		/* Shrinks far faster than the tag, so the name gives way first; its
+		   floor keeps a few letters of it beside the symbol. */
 		.name {
-			min-width: 0;
+			flex: 0 20 auto;
+			min-width: 4ch;
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;

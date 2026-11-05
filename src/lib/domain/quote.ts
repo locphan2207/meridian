@@ -52,7 +52,14 @@ export interface AfterHours {
 export interface QuoteView {
 	symbol: string;
 	name: string;
-	sector: string;
+	/**
+	 * The identity tag beside the name: Nasdaq's industry ("Computer
+	 * Manufacturing"), the label the map draws on the same name's tile, so the
+	 * two cannot name a company differently. Its coarse sector ("Technology")
+	 * only where no industry is published (most funds, some ADRs). Absent when
+	 * neither is, and the header then draws no tag rather than a dash.
+	 */
+	tag?: string;
 	last: string;
 	change: string;
 	changePct: string;
@@ -120,7 +127,7 @@ export function quoteView(view: SymbolView | undefined): QuoteView {
 		// The symbol is its own best label until the company record lands. It is
 		// not a placeholder for a name — it *is* the name, shorter.
 		name: view?.name ?? symbol,
-		sector: view?.sector ?? view?.industry ?? NONE,
+		tag: view?.industry || view?.sector || undefined,
 		last: numOr(view?.px),
 		change: signedOr(view?.change),
 		changePct: pctOr(view?.pct),
