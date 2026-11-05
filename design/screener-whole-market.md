@@ -1,13 +1,11 @@
-# Screener: the whole market, without AI
+# Screener: the whole market
 
-Status: **proposed** (5 November 2026), for issue #125. Not built. It replaces
-the AI search design, which the owner decided not to pursue ("people can just
-talk to their AI outside this website"); that design is parked with a note of
-what it found. What survives is the part that never needed a model: searching
-every US listing on the server. Figures marked **measured** were taken on 5
-November 2026, 08:35–09:00 UTC (03:35–04:00 ET, before the pre-market), from
-the dev session's address through the app's own Nasdaq gate; **estimates**
-say how they were reached.
+Status: **proposed** (5 November 2026), for issue #125. Not built. Figures
+marked **measured** were taken on 5 November 2026, 08:35–09:00 UTC
+(03:35–04:00 ET, before the pre-market), from the dev session's address
+through the app's own Nasdaq gate; **estimates** say how they were reached.
+An earlier proposal for sentence search was not pursued; this is the
+screener on its own.
 
 ## In plain language
 
@@ -157,7 +155,7 @@ the endpoint again to sort or page; the URL is the state.
 - **Per-company columns over $10B only**: "12 match among the 918 listings
   over $10B; smaller listings not checked". Never presented as the market.
 - **NYSE yield is missing** in Nasdaq's per-company read (of 40 rows checked
-  for the AI design, the 8 with a yield were all Nasdaq listings); until
+  on 4 November, the 8 with a yield were all Nasdaq listings); until
   fixed, a yield filter states how many it could not check.
 - **Market cap is a session or more late**, from the roster: fine for size.
 - **Analyst rating** uses Nasdaq's list; whether it agrees with the consensus
@@ -247,4 +245,4 @@ A failed batch never replaces good prices; each row knows when it was priced.
 
 ## Out of scope
 
-AI search; saved screens; alerts; ETFs and funds; Signal Read market-wide; new data.
+Sentence search; saved screens; alerts; ETFs and funds; Signal Read market-wide; new data.

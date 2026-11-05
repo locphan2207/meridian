@@ -1,7 +1,5 @@
 # Screener AI search: implementation companion
 
-> **Not pursued (owner, 5 November 2026).** Kept as written; see [`ai-screener.md`](ai-screener.md) and [`screener-whole-market.md`](screener-whole-market.md).
-
 This is the implementation companion to [`ai-screener.md`](ai-screener.md), the system design.
 Where the two disagree, the system design wins.
 

@@ -843,21 +843,16 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
-- **2026-11-05 — Screener: the whole market, without AI (designed, not
-  built).** The owner decided not to pursue AI search ("people can just talk
-  to their AI outside this website"); `ai-screener.md` is now a short
-  not-pursued note pointing at PR #139. `screener-whole-market.md` keeps the
-  part that stood on its own: every US common-stock listing (5,315) in an
-  index held by the server, priced by a five-minute sweep in the session and
-  the map's dated close outside it, searched, sorted, paged and counted by
-  one endpoint with no Nasdaq request per search. The chips become editable
-  filters on any column and the URL carries them. Per-company columns are
-  bounded to listings over $10B and say so on screen. A full sweep measured
-  266 requests in 53 s with no refusals, from the dev session's address. On
-  the owner's question whether every price must be held, the doc compares
-  the sweep with pricing only a search's largest candidates on demand, and
-  recommends the sweep: on demand grows with searches and passes Nasdaq's
-  gate near 10,000 a day. Neither stores prices in a database.
+- **2026-11-05 — Screener: the whole market (designed).**
+  `screener-whole-market.md`: every US common-stock listing (5,315) held in
+  the server's memory and searched, sorted, paged and counted by one endpoint
+  with no Nasdaq request per search. The chips become editable filters on any
+  column and the URL carries them. Per-company columns are bounded to listings
+  over $10B and say so on screen. A full sweep measured 266 requests in 53 s
+  with no refusals, from the dev session's address. Pricing a search's
+  candidates on demand was compared and set aside: its load grows with
+  searches and passes Nasdaq's gate near 10,000 a day. No price is stored in
+  a database.
 - **2026-11-04 — Screener: AI search, rewritten at system level.** On the
   owner's request ("high level, system, not that down to coding design"),
   `ai-screener.md` is now the system design: components, the request flow,
