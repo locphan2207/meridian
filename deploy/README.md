@@ -165,7 +165,16 @@ STRIPE_PRICE_PRO=price_... ./deploy/release.sh
 PUBLIC_TRADINGVIEW_CHART= ./deploy/release.sh      # removes it
 CF_BEACON_TOKEN=<32 hex> ./deploy/release.sh        # Cloudflare Web Analytics
 SEC_USER_AGENT="Meridian ops@…" ./deploy/release.sh  # the SEC's fair-access contact
+PRICE_STORE=dark ./deploy/release.sh                 # the price store's sweeps, nothing reading
 ```
+
+`PRICE_STORE` is `off` unless set; `dark` runs the price store's Nasdaq sweeps
+and logs one line a sweep (`[prices] fast sweep: …`) with nothing reading them,
+which is how its real budget is measured from production's address before any
+reader moves onto it; `on` lets readers use it. `PRICE_STORE_FAST_MS`,
+`PRICE_STORE_SLOW_MS`, `PRICE_STORE_OUTSIDE_MS` and `PRICE_STORE_GATE_SHARE`
+tune it (see `.env.example`); a value that does not parse leaves it off and the
+startup log says why.
 
 `SEC_USER_AGENT` is the `User-Agent` the Flow view's SEC reads carry. The SEC
 asks for a contact address in it; without one the server sends the site's

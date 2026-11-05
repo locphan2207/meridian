@@ -38,6 +38,19 @@ had to ship in the JavaScript every visitor downloads.
 `DELAYED PX` is accurate rather than degraded: Cboe's quotes are delayed at
 source anyway.
 
+### The price store (off by default)
+
+`PRICE_STORE=dark npm run dev` starts the server-side price store: every
+common-stock listing swept from Nasdaq in two tiers (about 1,000 names every
+20 seconds, the other ~4,300 every five minutes), logging one line a sweep —
+tier, duration, priced, failed, refused. Nothing on screen reads it yet;
+`PRICE_STORE=on` will let the readers that phase 2 moves onto it do so. The
+cadences are `PRICE_STORE_FAST_MS`, `PRICE_STORE_SLOW_MS`,
+`PRICE_STORE_OUTSIDE_MS` (0: outside the session, capture the close once and
+rest) and `PRICE_STORE_GATE_SHARE` (0.5 of the Nasdaq gate); see
+`.env.example`. In the session it costs about 3.3 Nasdaq requests a second,
+whatever the number of readers.
+
 ## Checking it works
 
 ```bash

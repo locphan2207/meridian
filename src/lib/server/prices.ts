@@ -261,6 +261,8 @@ export interface SweepReport {
 	refused: number;
 	/** The session most of its answers were read in. */
 	session?: TapeSession;
+	/** The first failed batch's words and its first symbol, for the log line. */
+	firstFailure?: string;
 }
 
 export interface TierStatus {
@@ -661,6 +663,9 @@ export class PriceStore {
 				if ('error' in result) {
 					if (this.#refused(result.error)) report.refused += asked.length;
 					else report.failed += asked.length;
+					report.firstFailure ??= `${asked[0].symbol}…: ${
+						result.error instanceof Error ? result.error.message : String(result.error)
+					}`;
 				} else {
 					for (const q of result.quotes.values()) sessions.push(q.session);
 				}
@@ -683,6 +688,7 @@ export class PriceStore {
 			`[prices] ${t} sweep: ${(report.ms / 1000).toFixed(1)}s, ${report.batches} batches, ` +
 				`priced ${report.priced}, unanswered ${report.unanswered}, failed ${report.failed}, refused ${report.refused}` +
 				`, session ${report.session ?? 'unknown'}, held ${this.#held.size}` +
+				(report.firstFailure ? `, first failure ${report.firstFailure}` : '') +
 				(refusal
 					? `, gate cooling down until ${new Date(refusal.until).toISOString()} (${refusal.status})`
 					: '')
