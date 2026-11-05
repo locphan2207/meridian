@@ -81,6 +81,29 @@ export function ago(at: number, now: number = Date.now()): string {
 	return `${Math.floor(elapsed / DAY)}d`;
 }
 
+const EASTERN_CLOCK = new Intl.DateTimeFormat('en-US', {
+	timeZone: 'America/New_York',
+	hour: '2-digit',
+	minute: '2-digit',
+	hourCycle: 'h23'
+});
+
+/**
+ * The time a slow-tier price was read, on the exchange's clock: "10:35".
+ *
+ * The price store reprices about a thousand names every twenty seconds and
+ * the other four thousand every five minutes (`domain/priceStore.ts`). A
+ * watchlist name in the slow tier is not promoted (owner, November 2026), so
+ * its price can be minutes old beside rows that are seconds old, and the rail
+ * says so with the time rather than leaving the two looking alike. A fast-tier
+ * price, or one with no tier (read once, outside the store), has no label: it
+ * is as current as the feed's own cadence.
+ */
+export function slowPriceTime(tier: 'fast' | 'slow' | undefined, at: number | undefined): string | undefined {
+	if (tier !== 'slow' || at === undefined || !Number.isFinite(at)) return undefined;
+	return EASTERN_CLOCK.format(new Date(at));
+}
+
 /**
  * A length of time, in the largest unit that keeps it short: "20m", "9h",
  * "5d", "13mo", "3y". For the window a sample covers, which runs from minutes

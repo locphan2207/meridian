@@ -133,6 +133,8 @@ export interface Quoted {
 	lastClose?: number;
 	/** Outside the session, for a name not traded since the close: that session's move. */
 	closeMove?: number;
+	/** Shares traded in the session. Absent outside it, where Nasdaq's figure mixes two days. */
+	volume?: number;
 }
 
 /** A held price: the last answer for the name, and when it was read. */
