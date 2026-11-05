@@ -108,12 +108,19 @@ const positive = (n: number | undefined): n is number =>
  * with no bars there is nothing to extend, and a symbol with no history stays
  * one.
  *
+ * The print is the snapshot's headline price — Nasdaq's, from the server's
+ * price store, the same figure the header and the readout show — so the chart,
+ * the readout and the header agree. No other price feeds it. Its `at` is when
+ * Nasdaq answered the sweep that priced it: up to 20 s old for a fast-tier
+ * name in the session, five minutes for a slow one.
+ *
  * `marketOpen` is Nasdaq's own market status, the one the top bar shows, and it
  * is the gate rather than the clock because the clock cannot see a weekend or a
- * holiday through the snapshot: Cboe stamps `at` with when the quote was
- * fetched, not when it last traded, so a Sunday afternoon quote reads as
- * mid-session — and carries Friday's after-hours price. Folded in, it drew a
- * Sunday bar at the wrong close.
+ * holiday through the snapshot: `at` is when the price was read, not when the
+ * name last traded, so a quote read on a Sunday afternoon reads as
+ * mid-session. Outside the session the store answers the last regular close,
+ * which the daily bars already hold; folded in under a Sunday stamp it drew a
+ * Sunday bar.
  *
  * - **`1D`** works in the server's five-minute buckets. A print inside the last
  *   bucket moves its close and stretches its range; a print in a later bucket

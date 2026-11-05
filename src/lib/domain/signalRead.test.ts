@@ -151,7 +151,7 @@ describe('readFor', () => {
 				prevClose: 144.6,
 				volume: 1e7,
 				iv30: 0.55,
-				source: 'cboe',
+				source: 'nasdaq',
 				at: NOW
 			}),
 			crowd,

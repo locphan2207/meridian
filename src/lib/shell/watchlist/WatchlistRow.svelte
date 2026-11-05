@@ -2,7 +2,7 @@
 	import X from 'phosphor-svelte/lib/X';
 	import type { SymbolView } from '$lib/data/view';
 	import type { MeterRead } from '$lib/domain/signalRead';
-	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
+	import { direction, NONE, numOr, pctOr, slowPriceTime } from '$lib/domain/format';
 	import type { Tick } from '$lib/state/live.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import RowMeter from './RowMeter.svelte';
@@ -53,17 +53,32 @@
 	}: Props = $props();
 
 	const dir = $derived(quote.pct === undefined ? undefined : direction(quote.pct));
+
+	/**
+	 * A slow-tier name's price time, "10:35" ET. The price store reprices it
+	 * every five minutes rather than every twenty seconds, and a watchlist name
+	 * is not promoted (owner, November 2026), so the row says how old its price
+	 * is. A fast row shows nothing new.
+	 */
+	const pricedTime = $derived(pending ? undefined : slowPriceTime(quote.tier, quote.pricedAt));
+	const title = $derived(
+		pricedTime ? `${quote.symbol} · price as of ${pricedTime} ET, refreshed every 5 minutes` : undefined
+	);
 </script>
 
 <div class="row" class:selected>
 	<!-- The row is one button so it's keyboard-reachable; the remove control is
 	     a sibling positioned over the reserved 14px column, because nesting a
 	     button inside a button is invalid HTML. -->
-	<button class="hit" onclick={() => onselect(quote.symbol)}>
+	<button class="hit" {title} onclick={() => onselect(quote.symbol)}>
 		<span class="grid">
 			<span class="ident">
 				<span class="symbol">{quote.symbol}</span>
-				<span class="name">{quote.name ?? ''}</span>
+				<!-- The time leads, so a long name's ellipsis cannot hide it. -->
+				<span class="name"
+					>{#if pricedTime}<span class="priced">{pricedTime}{quote.name ? ' · ' : ''}</span
+						>{/if}{quote.name ?? ''}</span
+				>
 			</span>
 			{#if pending}
 				<span class="last loading"><Skeleton width="42px" height="9px" /></span>
@@ -147,6 +162,10 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	.priced {
+		color: var(--ink-caption);
 	}
 
 	.last {
