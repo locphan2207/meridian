@@ -1,13 +1,19 @@
 /**
- * The headline price and the day's move, locked to the regular session.
+ * The headline price and the day's move, locked to the regular session, for a
+ * name priced by one Nasdaq quote-page read.
  *
- * Cboe's delayed quote follows the extended sessions. On Saturday 31 October
- * 2026 it answered INTC at `current_price` 64.89 — Friday's last after-hours
- * trade — with `prev_day_close` 65.76, which is Friday's *regular* close: it
- * rolls over at 16:00 rather than at the next open. Taken as it comes, the
- * header read `64.89 −0.87 (−1.32%) … PREV 65.76`, the after-hours move under
- * the day's label, and the session that had just closed — 92.07 to 65.76,
- * −28.58% — was nowhere on screen.
+ * Most names are priced by the server's price store, whose `headline`
+ * (`priceStore.ts`) makes the same lock. This is the other path: a name the
+ * store does not hold yet — just promoted, or a fund outside the roster —
+ * read once from Nasdaq's quote page while the store picks it up. Never Cboe.
+ *
+ * The lesson both paths keep is INTC's. On Saturday 31 October 2026 a delayed
+ * quote answered INTC at 64.89 — Friday's last after-hours trade — beside a
+ * previous close of 65.76, which was Friday's *regular* close: that feed rolls
+ * over at 16:00 rather than at the next open. Taken as it came, the header read
+ * `64.89 −0.87 (−1.32%) … PREV 65.76`, the after-hours move under the day's
+ * label, and the session that had just closed — 92.07 to 65.76, −28.58% — was
+ * nowhere on screen. An extended print is never the headline.
  *
  * So the headline is the regular session's at every hour, as the map's colours
  * are (`lastSession.ts`):
@@ -24,14 +30,14 @@
  *
  * When the session cannot be read, or the last close cannot be established
  * outside it, the price is the last trade and the move is absent — a dash —
- * never Cboe's figure under a label it does not fit.
+ * never an extended print under a label it does not fit.
  *
  * Pure: the session and the close are arguments, and so is the clock.
  */
 
 import type { TapeSession } from './session';
 
-/** The live quote: the last trade and the close Cboe measures it from. */
+/** The live quote: the last trade and the close it is measured from. */
 export interface LivePrice {
 	px: number;
 	prevClose?: number;
@@ -71,8 +77,7 @@ const positive = (n: number | undefined): n is number =>
  * Only a fallback. It cannot see a holiday, so outside a weekday's regular
  * hours it answers nothing rather than a guess, and the move goes absent until
  * the status reads again. Inside them it answers `regular`, so a Nasdaq
- * refusal during the session does not take every day move with it — the live
- * figure there is Cboe's, which never needed Nasdaq.
+ * status read that fails during the session does not take the move with it.
  */
 export function clockSession(now: Date): TapeSession | undefined {
 	const parts = new Intl.DateTimeFormat('en-US', {
