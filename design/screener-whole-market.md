@@ -1,248 +1,247 @@
-# Screener: the whole market
+# Screener: the whole market, and one price store
 
-Status: **proposed** (5 November 2026), for issue #125. Not built. Figures
-marked **measured** were taken on 5 November 2026, 08:35–09:00 UTC
-(03:35–04:00 ET, before the pre-market), from the dev session's address
-through the app's own Nasdaq gate; **estimates** say how they were reached.
-An earlier proposal for sentence search was not pursued; this is the
-screener on its own.
+Status: **approved for implementation** (owner, 5 November 2026), for issue
+#125. Phase 1, the store, is being built. Figures marked **measured** were
+taken on 5 November 2026 from the dev session's address, not production's,
+through the app's own Nasdaq gate: before the pre-market (08:35–09:25 UTC)
+and in the regular session (14:36–15:43 UTC, 09:36–10:43 ET). **Estimates**
+say how they were reached. An earlier proposal for sentence search was not
+pursued; this is the screener on its own.
 
 ## In plain language
 
 Today the Screener shows the 250 largest listings, which start at about $70B,
 so "over $20B" matches every row and a mid-cap can never be found. Its
-filters are four fixed chip groups run in the browser over those 250, and
-P/E, yield, RSI and the other per-company columns load for the top 40 rows.
+filters are four fixed chip groups run in the browser, and P/E, yield, RSI
+and the other per-company columns load for the top 40 rows. Every other
+feature prices names its own way, from Cboe or Nasdaq, one read at a time.
 
-After this change the reader gets:
+After this change:
 
-- **Every US common-stock listing**: 5,315 measured, not 250.
-- **Filters on any column**, as editable pills: "Mkt cap > $20B", "Chg % ≤
-  −3%", "Sector is Technology", "Exchange is NYSE", "RSI < 30". The chips
-  stay as one-click shortcuts that write a pill.
-- **A count and pages**: "412 match", fifty rows a page, the sort applied to
-  all 412 rather than to the page on screen.
-- **Shareable links**: the URL carries filters, sort and page, so a reload or
-  a pasted link reruns the search at the current price.
-- **Provenance on every result**: which prices (live as of a time, or a dated
-  close) and, for per-company columns, which listings were checked.
+- **Every US common-stock listing** (5,318 in session) is held in the
+  server's memory with a current price, and **every feature reads its price
+  from there**: the terminal headline, the watchlist rail, the map, the
+  movers and the screener.
+- **The Screener searches all of them**, with filters on any column as
+  editable pills ("Mkt cap > $20B", "Chg % ≤ −3%", "Exchange is NYSE"), a
+  count, pages of fifty, sorting across the whole result, and the filters in
+  the URL so a link reruns the search at the current price.
+- **Nasdaq is the one price source.** Cboe stays only for the option chain
+  and implied volatility, which nothing else publishes.
+- **No price is stored in a database.** The store is a few MB of memory,
+  rebuilt from Nasdaq after a restart.
 
-Unchanged: the table and its rows, opening a row into the terminal, the
-population rule (common equity only), Nasdaq's sectors. **No design here
-stores prices in a database.** Everything below lives in the server's memory
-and is rebuilt from Nasdaq after a restart.
-
-## Two ways to price it
-
-The owner asked whether every listing's price has to be held. Two designs:
-
-- **A. Sweep.** An index in memory of every listing, repriced every five
-  minutes in the session. A search reads only memory.
-- **B. On demand.** Hold only the roster (already cached today). Slow fields
-  (sector, cap, exchange, rating, country) filter on it; price and move
-  filters, and the rows shown, use batch quotes for the **N largest
-  candidates** that pass the slow filters, single-flight and held a minute.
-
-**Can Nasdaq sort or filter by move itself? No (measured).** Its screener
-feed honours `limit`, `offset` and its own filters (exchange=nyse answered
-2,672 rows, a rating 2,235, a cap bucket 1,148), but every sort or price/move
-parameter tried (`sortColumn=pctchange`, `sortorder`, `sort`, `pctchange`,
-`minPrice`) was ignored: the order stayed market cap, largest first. And its
-moves are late: at 03:35 ET on Thursday it answered "Last price as of Nov 3",
-Tuesday's close, with Wednesday's session already over. So B must price
-candidates for any move-led query.
-
-**What B costs per search (measured, full gate, distinct names each time):**
-
-| Candidates N | Requests, cold | Time, cold | Cached (within a minute) |
-| --- | --- | --- | --- |
-| 100 | 5 | 0.2 s | 0 requests, under 1 ms |
-| 500 | 25 | 2.0 s | 0, under 1 ms |
-| 1,000 | 50 | 5.0 s | 0, under 1 ms |
-
-Ten readers asking the same 500 at once cost one set of reads (2.5 s, single
-flight). Past 100 the time is the gate's pace, ten starts a second, not
-Nasdaq: B's searches queue behind each other and behind the terminal.
-
-**Nasdaq load by traffic** (estimates: one candidate set per search, 30%
-answered from the one-minute cache, 70% of searches in the 6.5-hour session;
-requests a day, and the session's average rate against the gate's 10 a second):
-
-| Searches a day | A, sweep | B, N = 100 | B, N = 500 | B, N = 1,000 |
-| --- | --- | --- | --- | --- |
-| 1,000 | ~35k, 1.5/s | 3.5k, 0.1/s | 17.5k, 0.5/s | 35k, 1.0/s |
-| 10,000 | ~35k, 1.5/s | 35k, 1.0/s | 175k, 5.2/s | 350k, **10.5/s** |
-| 100,000 | ~35k, 1.5/s | 350k, **10.5/s** | 1.75M, **52/s** | 3.5M, **105/s** |
-| 1,000,000 | ~35k, 1.5/s | 3.5M, **105/s** | 17.5M, **523/s** | 35M, **1,047/s** |
-
-Bold is past the gate: the requests cannot be sent, so searches wait and then
-fail. B at N = 500 overtakes A at about 2,000 searches a day and hits half the
-gate near 10,000. A is flat because the market has 5,315 names however many
-people look at it.
-
-**What B gives up.** "Anything up 3% today", with no other filter, cannot be
-answered completely without pricing everything (on 2 November, 2,203 of 5,316
-listings moved 3% or more either way). B answers it bounded and disclosed,
-"38 match among the 500 largest listings; 4,815 smaller not checked", and can
-offer the roster's move beside it only as a separate, dated result ("as of
-the 3 November close"), never mixed into one column. Small caps, where the
-big moves are, are exactly the names B leaves out.
-
-**Memory.** A's index measured **2.4 MB** of heap for 5,315 rows with every
-column; the roster's own cache (~9 MB when read) exists today under both. B
-holds the roster and up to a few hundred one-minute quote entries.
-
-**Recommendation: A**, the sweep. It is complete for move queries, a search
-costs nothing upstream and answers in milliseconds, and its load (~35,000
-requests a trading day, 1.5 a second) is flat and known in advance, which is
-what a CDN that refuses bursts rewards. B is cheaper only below ~2,000
-searches a day and fails past ~10,000. If the constant load is the worry, the
-lever is A's bound and cadence (Decisions), not B: sweeping only listings over
-$2B (1,995 names, ~100 requests a sweep) is ~8,000 requests a day, with
-smaller names' moves bounded and stated as B would.
-
-## How it works (A)
+## The design: two tiers
 
 ```mermaid
 flowchart LR
-  subgraph Browser
-    Builder[Filter pills and chips]
-    Table[Table, paged, with a count]
+  subgraph Readers
+    Term[Terminal headline and live chart]
+    Rail[Watchlist rail and movers]
+    Map[Market map]
+    Scr[Screener: pills, table, count]
   end
   subgraph Server["The app's server, in memory"]
+    Store[(Price store, every listing)]
+    Fast[Fast tier, every 20 s]
+    Slow[Slow tier, every 5 min]
+    Cols[Column warmer, hourly]
     Search[Search endpoint]
-    Index[(Market index)]
-    Sweep[Price sweep, 5 min]
-    Warmer[Column warmer, hourly]
   end
   Nasdaq[Nasdaq]
-  Cboe[Cboe]
+  Cboe[Cboe: chain and IV only]
 
-  Builder -- filters, sort, page in the URL --> Search
-  Search <--> Index
-  Search -- page, total, provenance --> Table
-  Sweep --> Index
-  Warmer --> Index
-  Index -- roster 10 min, 8 lists hourly --> Nasdaq
-  Sweep -- 266 batch quotes --> Nasdaq
-  Warmer -- per-company reads, over $10B --> Nasdaq
-  Warmer --> Cboe
+  Fast -- 52 batch quotes --> Nasdaq
+  Slow -- 216 batch quotes --> Nasdaq
+  Cols -- per-company reads, over $10B --> Nasdaq
+  Cols --> Cboe
+  Fast --> Store
+  Slow --> Store
+  Cols --> Store
+  Store --> Term
+  Store --> Rail
+  Store --> Map
+  Store <--> Search
+  Search --> Scr
 ```
 
-**The market index**, one row per listing, from four feeds refreshed apart:
-the **roster** (Nasdaq's screener feed: name, sector, industry, country, cap;
-one 0.7 s request, every ten minutes as today; its prices are late and never
-used for a move); **membership lists** for exchange and analyst rating, which
-the roster lacks (eight requests an hour); the **sweep**, the batch quote at
-twenty names a request, every listing every five minutes in the session at
-half the gate, and outside it each name's last regular close and move by the
-dated, price-checked join the map already uses; and the **column warmer**,
-P/E, yield, beta, RSI, IV rank and consensus for listings over $10B (918
-measured), hourly in the session, since those are five reads a company.
+- **Fast tier, every 20 seconds** in the session: the 1,000 largest common
+  stocks, the S&P 500 members outside them, and the 15 index and sector
+  funds (1,023 names measured, 52 batch requests), plus any symbol open in a
+  terminal, added while it is open, because its headline and the tip of its
+  live chart need it. Watchlist names are not promoted (owner: "if their
+  watchlist contains slow stocks, then that's fine to have stale price"),
+  and nothing reads the accounts store.
+- **Slow tier, every 5 minutes** in the session: every other listing (4,312),
+  mainly for the screener, at half the gate's rate.
+- **Outside the session** each name holds its last regular close and that
+  session's move, by the dated, price-checked join the map already uses.
+- **The roster** (Nasdaq's screener feed: name, sector, industry, country,
+  cap; one 0.7 s request every ten minutes, as today) and **membership lists**
+  for exchange and analyst rating (eight requests an hour) give each row its
+  identity. Their prices are a session late and never used for a move.
+- **The column warmer** keeps P/E, yield, beta, RSI, IV rank and consensus
+  for listings over $10B (918), hourly; five reads a company is why it is
+  bounded.
+- **The live day bar's open, high and low** come from the 1D intraday read
+  the app already makes: open is the session's first minute, high and low
+  that read's extremes, widened by each fast-tier price. The chart's live
+  fold reads the store's Nasdaq price.
+- **One search endpoint**, `GET /api/screen`, filters, sorts, counts and
+  pages every row in memory, with no Nasdaq request per search (a
+  three-filter search over 5,315 rows took 0.4 ms). A malformed filter or
+  unknown column is a 404.
 
-**One search endpoint**, `GET /api/screen`, filters every row, sorts, counts
-and answers one page with its total. It makes no Nasdaq request per search; a
-three-filter search over 5,315 rows took 0.4 ms in isolation. A malformed
-filter or unknown column is a 404, as every route rejects rather than
-defaults. **The browser** keeps the table, adds the pills above it, and calls
-the endpoint again to sort or page; the URL is the state.
+## Retiring Cboe as a price source
 
-## Honest limits, stated on screen
+Cboe is read in four places today:
 
-- **Freshness**: at most about six minutes old in the session ("prices as of
-  10:35 ET"); the terminal's own 20-second price can briefly differ. Outside
-  the session, the last regular close, dated.
-- **Per-company columns over $10B only**: "12 match among the 918 listings
-  over $10B; smaller listings not checked". Never presented as the market.
-- **NYSE yield is missing** in Nasdaq's per-company read (of 40 rows checked
-  on 4 November, the 8 with a yield were all Nasdaq listings); until
-  fixed, a yield filter states how many it could not check.
-- **Market cap is a session or more late**, from the roster: fine for size.
-- **Analyst rating** uses Nasdaq's list; whether it agrees with the consensus
-  column is checked before launch, else the column is used, bounded.
+| Where | What it supplies | After |
+| --- | --- | --- |
+| The price snapshot behind the headline, rail and polled prices | price, day move, open/high/low, volume, IV30 | **Moves to the store** (Nasdaq); open/high/low from the 1D read |
+| The screener's company row | IV30 for IV rank | Stays Cboe |
+| The option chain | every contract, greeks, IV | Stays Cboe |
+| The company read behind Signal Read and the rail's meters | IV30, options positioning | Stays Cboe |
+
+**So Cboe is retired for prices, not removed.** Nasdaq's option chain carries
+bid, ask, last, volume and open interest for every expiry (1,696 rows for
+AAPL) but no implied volatility or greeks; its greeks table answered IV 0.0
+on every row, before the open and again in the session; and nothing keyless
+publishes a 30-day IV figure. Cboe also has no batch endpoint: each quote is
+its own file, and every multi-symbol form answers "Access Denied", exactly
+as an unknown ticker does. A Cboe-fed store would be ~51 requests a second.
+
+**The switch makes prices fresher, measured.** 24 names (12 Nasdaq-listed, 12
+NYSE), five samples from 09:36 to 09:46 ET:
+
+- Nasdaq's batch quote was stamped to the current minute in all 120 readings,
+  NYSE names included.
+- Cboe's feed runs a **fixed ~15-minute delay**: at 09:46:50 its newest trade
+  time was 09:31; until about 09:45 it still carried the previous session's
+  15:59:59 trade, with that day's open, high, low and volume (AAPL's 89.6M
+  shares at 09:37).
+- The two prices differed by a median 0.4–0.7% per sample and up to 2.6%,
+  and Cboe's 09:46 price matched Nasdaq's 09:36 better than Nasdaq's 09:46.
+
+**What changes on screen:**
+
+- The headline and day move in the session are Nasdaq's, about 15 minutes
+  more current. The extended-hours print stays its own Nasdaq read.
+- A rail row outside the fast tier is up to 5 minutes old. Today the app
+  marks delay only app-wide, in the status chip; so, new: such a row shows
+  its price's time ("10:35") in its secondary line and title, and the chip's
+  tooltip says prices outside the fast tier refresh every 5 minutes.
+- **CLAUDE.md's headline rule changes** (approved): "during the session they
+  are Cboe's live quote" becomes "they are Nasdaq's batch quote from the
+  price store", and the reason given there for avoiding Cboe outside the
+  session becomes the reason it is not used for prices at all.
+
+**Requests saved:** today about 1,170 Cboe quote reads per open symbol per
+session (one every 20 seconds, shared by the cache); after, about none for
+prices. The map's own 25 batches a minute and the screener's 13 while open
+also go to zero, since both read the store.
+
+## Measured
+
+| Run (dev address) | Requests | Time | Failures | 403 / 429 |
+| --- | --- | --- | --- | --- |
+| Closed: one full sweep, half the gate | 266 | 53.2 s | 0 | 0 |
+| Closed: a sweep every 5 min, 15 min | 798 | 53.1–53.3 s each | 0 | 0 |
+| Session: a full sweep every 5 min, 15 min | 798 | 53.1–53.2 s each | 0 | 0 |
+| Session: fast tier every 20 s, 30 min (90 sweeps) | 4,680 | 4.5 s median, 11.7 s worst | 0 | 0 |
+| Session: fast tier every 10 s, 10 min (60 sweeps) | 3,120 | 4.4 s median, 5.6 s worst | 0 | 0 |
+| Session: both tiers together, 15 min | 2,340 fast, 648 slow | 4.8 s fast, 45.9 s slow | 0 | 0 |
+
+In all, about 11,700 Nasdaq requests in 67 minutes of session drew no
+refusal and no failed request, and no sweep overran its interval. Fast-tier
+batch latency (median 1.8 s, p95 4.1 s) includes time queued in the gate;
+at half the gate a batch answered in 100–150 ms. 20 seconds is the cadence:
+10 was as clean, but the browser polls every 20 seconds, so it would double
+the load for nothing a reader sees.
 
 ## Nasdaq load and risk
 
-Production reaches Nasdaq from one address, and its CDN refuses an address
-that bursts and keeps refusing one that keeps asking. A moves load from
-per-reader to scheduled: **flat regardless of readers, but constant**, 266
-batches every five minutes whether or not anyone is looking.
-
-**Measured** (dev session's address, not production's; closed market):
-
-| Run | Requests | Time | Priced | Failures | 403 / 429 |
-| --- | --- | --- | --- | --- | --- |
-| One full sweep, half the gate (4 in flight, 5 a second) | 266 | 53.2 s | 5,311 of 5,315 | 0 | 0 |
-| 15 minutes, a sweep every 5 min (3 sweeps) | 798 | 53.1–53.3 s each | 5,311 each | 0 | 0 |
-
-Per-batch latency: median 159–291 ms, p95 0.3–1.6 s, worst 3.0 s. The sweep
-is bounded by its pace, not by Nasdaq. Production's address has been refused
-before at burstier rates and carries the rest of the app's traffic, so a
-quiet run here is evidence, not proof; phase 1 runs it dark there first.
-
-**Budget** (estimates, per trading day, from measured request counts):
-
-| Read | Cadence | Requests a day |
+| Read (estimate, per trading day) | Cadence | Requests |
 | --- | --- | --- |
-| Sweep, 266 batches | every 5 min, 6.5 h | ~20,750 (0.9/s, in 53 s bursts at 5/s) |
-| Closing sweep and dated join | once after the close | ~270 |
-| Column warmer, 918 names | hourly in the session | ~13,800 Nasdaq, ~8,300 Cboe |
-| Roster and eight lists | 10 min and hourly | ~350 |
-| **Total Nasdaq** | | **~35,000 (~0.75M a month), 1.5/s, 15% of the gate** |
+| Fast tier, 52 batches | every 20 s, 6.5 h | ~60,800 (2.6/s) |
+| Slow tier, 216 batches | every 5 min | ~16,850 |
+| Column warmer, 918 names | hourly | ~13,800 Nasdaq, ~8,300 Cboe |
+| Roster, lists, closing join | 10 min, hourly, once | ~620 |
+| **Total Nasdaq** | | **~92,000, ~3.9/s in the session, ~39% of the gate** |
 
-The warmer assumes today's cache times (daily bars hourly, fundamentals six
-hours). Nothing here grows with readers; weekends the sweep does not run.
+None of it grows with readers. **The sustained rate is the main risk.**
+Production reaches Nasdaq from one address, and Nasdaq's CDN refuses an
+address that bursts and keeps refusing one that keeps asking. Today's clean
+hour is from the dev address, not production's, which has been refused
+before and carries the rest of the app's traffic. The gate's cool-down still
+applies; while it holds, every feature serves the store's last prices with
+their time, and the fast tier's cadence is the first thing to lengthen
+(30–60 s) if refusals appear.
+
+## Considered and set aside
+
+- **A. Sweep everything every 5 minutes**, one tier. Flat (~35,000 a day,
+  15% of the gate) and complete for the screener, but too slow to replace
+  the terminal's 20-second price.
+- **B. Price on demand**: hold only the roster and price a search's N largest
+  candidates (measured: N = 500 is 25 requests and 2.0 s cold, nothing
+  cached). Its load grows with searches, overtaking A near 2,000 a day and
+  passing the gate near 10,000, and it cannot answer "anything up 3% today"
+  without pricing everything. Nasdaq's screener feed cannot sort or filter by
+  move or price (every such parameter tried was ignored), so B has no way out.
+
+## Honest limits, stated on screen
+
+- Fast-tier prices are at most about 25 seconds old in the session, slow-tier
+  ones about 6 minutes; each result and rail row says which.
+- **Per-company columns cover listings over $10B only**: "12 match among the
+  918 listings over $10B; smaller listings not checked".
+- **NYSE yield is missing** in Nasdaq's per-company read; a yield filter
+  states how many listings it could not check.
+- **Market cap is a session or more late**, from the roster: fine for size.
 
 ## Cost
 
-**No new Google Cloud service and no database.** The index is ~2.4 MB in the
-app's process on the existing e2-small (2 GB). The sweep parses 266 small
-answers every five minutes and a search is under a millisecond, so CPU stays
-at baseline; inbound transfer is free and a 50-row page is ~5 KB out. The
-monthly bill is unchanged.
+No new Google Cloud service and no database. The store measured 2.4 MB of
+heap for every listing with every column, on the existing e2-small (2 GB);
+parsing ~3 small answers a second and sub-millisecond searches leave CPU at
+baseline. The monthly bill is unchanged.
 
 ## When something fails
 
-| Case | Status | What the reader sees |
-| --- | --- | --- |
-| Nasdaq refusing (gate cool-down) or slow | 200 | Last sweep's results, "prices as of 10:35 ET; Nasdaq is refusing requests" |
-| Sweep incomplete (restart, failed batches) | 200 | "5,100 of 5,315 priced; 215 not checked" on any price filter |
-| Warmer behind | 200 | "among the 870 of 918 checked" |
-| Roster unreadable, index built | 200 | The held roster, with its time |
-| No index at all (first start, Nasdaq down) | 502 | Nasdaq's own words and the stale banner |
-| Malformed filter or unknown column | 404 | The empty state names the filter |
+| Case | What the reader sees |
+| --- | --- |
+| Nasdaq refusing (gate cool-down) or slow | The last prices with their time, "Nasdaq is refusing requests" |
+| A sweep partly failed | Rows keep their last price and time; the screener says "5,100 of 5,318 priced" |
+| Warmer behind | "among the 870 of 918 checked" |
+| No store yet (first start with Nasdaq down) | 502 in Nasdaq's own words, and the stale banner |
 
 A failed batch never replaces good prices; each row knows when it was priced.
 
 ## Rollout
 
-1. **Index and sweep, dark**: running in production with no reader for a
-   week, timings and refusals logged. Outcome: production's real budget.
-2. **Search on the server**: the endpoint; the screener moved onto it with
-   today's chips, paging, counts and the URL. Every listing searchable.
-3. **Filter pills** on any column, and the 390px layout. In parallel with 2
-   once the query shape is fixed.
-4. **Per-company columns over $10B**: the warmer widened to 918, bounded
-   counts on screen, NYSE yield settled. In parallel with 3.
+No dark week (owner: "this website is not used by anyone besides me; it's in
+development"). Build, release, and watch the sweep logs.
+
+1. **The store**: both tiers, the roster and the lists. Underway.
+2. **Every feature on the store**: headline, rail, map and movers read it;
+   the day bar from the 1D read; Cboe kept for the chain and IV; CLAUDE.md's
+   headline rule rewritten.
+3. **The screener on the server**: the search endpoint, today's chips moved
+   onto it, paging, counts and the URL. In parallel with 2.
+4. **Filter pills and per-company columns over $10B**, with bounded counts,
+   the phone layout and NYSE yield settled. In parallel with 3.
 
 ## Decisions for the owner
 
-1. **A or B: A, the sweep** (flat ~35,000 Nasdaq requests a day, complete
-   answers). B is cheaper below ~2,000 searches a day, exceeds the gate near
-   10,000 at N = 500, and cannot answer a broad move query completely.
-2. **Sweep bound: every listing** (266 requests a sweep), or over $2B (1,995
-   names, ~100), with smaller names' moves bounded and disclosed.
-3. **Cadence: five minutes.** One minute is 5× (~4.4/s continuously, near half
-   the gate); fifteen is a third and a staler table.
-4. **Per-company bound: over $10B** (918 names); over $2B is about 2×.
-5. **Page size: fifty rows**, with a count of the whole result.
-6. **Should the map read the sweep?** It prices its 500 by the same batch
-   quote every minute while open; sharing would make it flat too, at
-   five-minute-old colours.
-7. **A week dark in production first**, or ship phases 1 and 2 together.
-8. **No on-demand per-company reads for small names**: the one path where
+1. **Slow-tier bound: every listing** (216 requests a sweep), or over $2B,
+   with smaller names unpriced in the session and said so.
+2. **Per-company columns: over $10B** (918 names); over $2B is about 2×.
+3. **Page size: fifty rows**, with a count of the whole result.
+4. **No on-demand per-company reads for small names**: the one path where
    load would grow with readers.
 
 ## Out of scope
 
-Sentence search; saved screens; alerts; ETFs and funds; Signal Read market-wide; new data.
+Sentence search; saved screens; alerts; ETFs and funds beyond the 15 the
+app draws; Signal Read market-wide; new data.
