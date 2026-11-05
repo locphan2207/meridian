@@ -2,7 +2,7 @@ import { PRIMARY_LIST } from '$lib/data/api';
 import { isApiError } from '$lib/data/api';
 import { putList } from '$lib/data/account';
 import { MAX_WATCHLIST, mergeLists } from '$lib/domain/account';
-import { screener } from './screener.svelte';
+import { universe } from './universe.svelte';
 
 /** Where an anonymous visitor's rail lives between refreshes. */
 const LOCAL_KEY = 'meridian:watchlist';
@@ -54,7 +54,7 @@ class WatchlistState {
 	 */
 	suggestions = $derived.by(() => {
 		const query = this.draft.trim().toUpperCase();
-		return screener.all
+		return universe.names
 			.map((row) => row.sym)
 			.filter((s) => !this.symbols.includes(s))
 			.filter((s) => !query || s.startsWith(query))
@@ -105,7 +105,7 @@ class WatchlistState {
 
 	/** The empty state's one offered action: the eight largest names on the tape. */
 	addTopEight(): void {
-		const top = screener.all.slice(0, 8).map((row) => row.sym);
+		const top = universe.names.slice(0, 8).map((row) => row.sym);
 		if (top.length) {
 			this.symbols = top;
 			this.#sync();

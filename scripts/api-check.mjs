@@ -643,7 +643,7 @@ try {
 		rows.every((r) => num(r.px) && num(r.marketCap) && str(r.sector)),
 		rows[0]
 	);
-	const screened = await tape.screenerUniverse();
+	const screened = await tape.screenerUniverse(1000);
 	const notEquity = ['GOOGM', 'GOOGN', 'CCZ', 'TBB', 'BRKRP'];
 	check(
 		'no preferreds, notes or ZONES among the listings',
@@ -654,14 +654,30 @@ try {
 	/* ---- Screener columns ------------------------------------------------ */
 
 	section('Screener columns');
-	const detail = await screen.screenRows(['AAPL', 'MSFT']);
-	check('two rows hydrated', detail.length === 2, detail.map((d) => d.symbol));
+	const columns = await screen.readColumns('AAPL');
+	check('a listing over $10B has its columns read', !!columns, columns);
+	check('RSI is a percentage', columns?.rsi14 === undefined || (columns.rsi14 >= 0 && columns.rsi14 <= 100), columns);
+	check('consensus is a word or absent', columns?.consensus === undefined || str(columns.consensus), columns);
+
+	section('Screener search');
+	const exchanges = await nasdaq.exchanges();
+	check('three exchange lists read', exchanges.size > 5000, exchanges.size);
+	check('AAPL is Nasdaq, JPM is NYSE', exchanges.get('AAPL') === 'Nasdaq' && exchanges.get('JPM') === 'NYSE', [
+		exchanges.get('AAPL'),
+		exchanges.get('JPM')
+	]);
+	const marketScreen = await server.ssrLoadModule('/src/lib/domain/marketScreen.ts');
+	const screener = await server.ssrLoadModule('/src/lib/server/screener.ts');
+	const parsed = marketScreen.parseQuery(new URLSearchParams('f=cap:gt:10000000000&sort=pct&dir=desc'));
+	const page = await screener.search(parsed.value);
+	check('the whole market is searched', page.universe > 4000, page.universe);
+	check('a page of fifty', page.rows.length === 50, page.rows.length);
+	check('over $10B is a few hundred names, not all of them', page.total > 300 && page.total < 2000, page.total);
 	check(
-		'RSI is a percentage',
-		detail.every((d) => d.rsi14 === undefined || (d.rsi14 >= 0 && d.rsi14 <= 100)),
-		detail
+		'sorted by the move over every match',
+		page.rows.every((r, i) => i === 0 || r.pct === undefined || page.rows[i - 1].pct >= r.pct),
+		page.rows.slice(0, 3).map((r) => [r.symbol, r.pct])
 	);
-	check('consensus is a word or absent', detail.every((d) => d.consensus === undefined || str(d.consensus)), detail);
 
 	/* ---- Lookup, the wire and the crowd --------------------------------- */
 

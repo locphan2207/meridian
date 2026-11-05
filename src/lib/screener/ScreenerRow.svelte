@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SignalPill from '$lib/ui/SignalPill.svelte';
 	import { formatCap, type ScreenerName } from '$lib/domain/screenerQuery';
-	import { direction, NONE, num, numOr, pct } from '$lib/domain/format';
+	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
 	import type { Tick } from '$lib/state/live.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
 
@@ -18,7 +18,6 @@
 		 * only polls what the app is actually following.
 		 */
 		tick?: Tick;
-		/** Only called for covered names. */
 		onopen: (symbol: string) => void;
 	}
 
@@ -65,19 +64,19 @@
 
 	<span class="sector">{row.sector}</span>
 	{#key tick?.seq}
-		<span class="n last tick-flash" data-tick={tick?.dir}>{num(row.px)}</span>
+		<span class="n last tick-flash" data-tick={tick?.dir}>{numOr(row.px)}</span>
 	{/key}
-	<span class="n" data-dir={direction(row.pct)}>{pct(row.pct)}</span>
+	<span class="n" data-dir={row.pct === undefined ? undefined : direction(row.pct)}>{pctOr(row.pct)}</span>
 	<span class="n cap">{formatCap(row.cap)}</span>
-	<!-- These five hydrate per row, so each is absent until it lands. A dash is
-	     the honest reading of "not known yet" and of "this listing has none". -->
+	<!-- These five are the column warmer's, read for listings over $10B only.
+	     A dash is "not read" below that, or "this listing has none" above it. -->
 	<span class="n dim">{numOr(row.pe, 1)}</span>
 	<span class="n dim">{row.dy ? `${row.dy.toFixed(2)}%` : NONE}</span>
 	<span class="n dim">{row.rsi === undefined ? NONE : row.rsi.toFixed(0)}</span>
 	<span class="n dim">{row.ivr === undefined ? NONE : `${row.ivr.toFixed(0)}%`}</span>
 	<span class="cons" data-rank={row.ci}>{row.cons ?? NONE}</span>
 
-	<SignalPill verdict={row.verdict} />
+	<SignalPill verdict={row.verdict ?? 'ABSENT'} />
 
 	<button
 		class="watch"

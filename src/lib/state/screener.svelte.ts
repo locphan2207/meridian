@@ -1,138 +1,153 @@
+import type { ApiScreen, ApiScreenFilter, ScreenColumn } from '$lib/data/api';
+import { provider } from '$lib/data/provider';
 import {
-	activeFilters,
-	blockingFilter,
-	HYDRATED_SORTS,
-	initialDirection,
-	loadedCount,
-	screen,
-	sectorsOf,
-	toRow,
-	type Filters,
-	type MoveFilter,
-	type ScreenerName,
-	type SignalFilter,
-	type SizeFilter,
-	type SortKey
-} from '$lib/domain/screenerQuery';
-import { prevailing } from '$lib/domain/session';
-import { universe } from './universe.svelte';
-
-const DEFAULTS: Filters = { sector: 'All', move: 'All', size: 'All', signal: 'All' };
+	DEFAULT_SORT,
+	describe,
+	initialDir,
+	parseQuery,
+	serializeQuery,
+	type ScreenQuery
+} from '$lib/domain/marketScreen';
+import { toRow } from '$lib/domain/screenerQuery';
 
 /**
- * How many rows are hydrated with their per-symbol columns.
+ * The screener: one page of a search the server runs over every listing.
  *
- * P/E, yield, RSI, IV rank and consensus are five upstream reads *each*, so
- * they are fetched for the rows a user can actually see rather than for the
- * whole universe. This is the visible page plus enough headroom that scrolling
- * a little does not stall.
+ * **The URL is the state.** `/screener?f=cap:gt:10000000000&sort=pct&dir=desc&page=2`
+ * is what a reader shares and what a reload reruns, at the current price. The
+ * route syncs its URL into `query` (`fromUrl`); every change a reader makes
+ * is a new URL, built here with `href()` and navigated to by the component —
+ * which keeps `$app/navigation` out of the state layer, as the terminal's
+ * selection does. Nothing is filtered or sorted in the browser: the page
+ * calls `load()` from an effect, and `load` asks `/api/screen` for the page.
+ *
+ * `load` is idempotent and TTL-gated per query, so the effect can rerun
+ * freely; a newer query aborts an older one in flight, so a quick run of
+ * clicks cannot land an old page last.
  */
-const HYDRATE = 40;
+
+/** A page stands this long before `load()` asks again: the store's fast tier. */
+const PAGE_TTL_MS = 20_000;
+
+const EMPTY: ScreenQuery = { filters: [], ...DEFAULT_SORT, page: 1 };
 
 class ScreenerState {
-	sector = $state(DEFAULTS.sector);
-	move = $state<MoveFilter>(DEFAULTS.move);
-	size = $state<SizeFilter>(DEFAULTS.size);
-	signal = $state<SignalFilter>(DEFAULTS.signal);
+	query = $state<ScreenQuery>({ ...EMPTY, filters: [] });
+	/** A link whose query does not parse: its words, and nothing is fetched. */
+	invalid = $state<string | null>(null);
 
-	sort = $state<SortKey>('cap');
-	dir = $state<1 | -1>(-1);
+	result = $state<ApiScreen | null>(null);
+	#loadedKey: string | null = $state(null);
+	#loadedAt = 0;
+	#inFlight: { key: string; controller: AbortController } | null = null;
+	pending = $state(false);
+	error = $state<string | null>(null);
 
-	/**
-	 * Everything below is $derived, not $effect. The rows are a *function* of
-	 * the filters — there is no outside system to synchronise, so there is
-	 * nothing to write back. Svelte recomputes these only when something they
-	 * actually read changes, and only when something is reading them.
-	 */
-	filters: Filters = $derived({
-		sector: this.sector,
-		move: this.move,
-		size: this.size,
-		signal: this.signal
-	});
-
-	/**
-	 * The universe as screener rows, joined to whatever detail has hydrated.
-	 *
-	 * A pure read of both stores — `universe.detail` never fetches. The request
-	 * is made by `hydrate()` below, which the page calls from an `$effect`.
-	 */
-	all: ScreenerName[] = $derived(
-		universe.rows.map((row) => toRow(row, universe.detail(row.symbol)))
+	rows = $derived(this.result?.rows.map(toRow) ?? []);
+	total = $derived(this.result?.total ?? 0);
+	/** The pills: each filter, its words, and how many names it could not check. */
+	pills = $derived(
+		(this.result && this.#key(this.query) === this.#loadedKey
+			? this.result.filters
+			: this.query.filters.map((f) => ({ ...f, unchecked: 0 }))
+		).map((f) => ({ ...f, label: describe(f) }))
 	);
+	sectors = $derived(this.result?.sectors ?? []);
 
-	sectors = $derived(sectorsOf(this.all));
-
-	/** The session the rows' `px` and `pct` were measured in — see `domain/session.ts`. */
-	session = $derived(prevailing(universe.rows.map((row) => row.session)));
-
-	rows = $derived(screen(this.all, this.filters, this.sort, this.dir));
-	count = $derived(this.rows.length);
-
-	/**
-	 * What the current sort actually ordered, when that is less than everything.
-	 *
-	 * Absent unless the active column is one of the per-row hydrated ones *and*
-	 * some matching rows are still missing a value for it — so the disclosure
-	 * appears exactly when it changes what the ordering means, and says nothing
-	 * when sorting by market cap or when every row happens to have loaded.
-	 */
-	partialSort: { label: string; loaded: number } | undefined = $derived.by(() => {
-		const label = HYDRATED_SORTS[this.sort];
-		if (!label) return undefined;
-
-		const loaded = loadedCount(this.rows, this.sort);
-		return loaded < this.rows.length ? { label, loaded } : undefined;
-	});
-	active = $derived(activeFilters(this.all, this.filters));
-	/** Set only when the result set is empty — see the no-matches state. */
-	blocking = $derived(this.count === 0 ? blockingFilter(this.all, this.filters) : undefined);
-
-	get loading(): boolean {
-		return universe.pending;
+	#key(q: ScreenQuery): string {
+		return serializeQuery(q);
 	}
 
-	get error(): string | null {
-		return universe.error;
-	}
-
-	/**
-	 * Loads the universe, then hydrates the top of the current result set.
-	 *
-	 * Called from an effect rather than a derived, because both halves put
-	 * requests on the wire and reading state must not. Both are idempotent and
-	 * TTL-gated, so re-running on every filter change is cheap.
-	 *
-	 * That last sentence was only half true until the universe grew a TTL of its
-	 * own: `request()` had one, `universe.load()` did not, so every filter and
-	 * sort change refetched all ~5,800 names.
-	 *
-	 * `force` comes from the screener's "Try again" and means "ignore both TTLs".
-	 */
-	load(force = false): void {
-		universe.load(undefined, force);
-		universe.request(this.rows.slice(0, HYDRATE).map((r) => r.sym));
-	}
-
-	/** Column headers toggle direction on repeat clicks. */
-	sortBy(key: SortKey): void {
-		if (this.sort === key) {
-			this.dir = this.dir === 1 ? -1 : 1;
+	/** The URL's query into state. Called by the route on every navigation. */
+	fromUrl(params: URLSearchParams): void {
+		const parsed = parseQuery(params);
+		if (parsed.ok) {
+			this.invalid = null;
+			if (this.#key(parsed.value) !== this.#key(this.query)) this.query = parsed.value;
 		} else {
-			this.sort = key;
-			this.dir = initialDirection(key);
+			this.invalid = parsed.error;
 		}
 	}
 
-	drop(group: keyof Filters): void {
-		this[group] = DEFAULTS[group] as never;
+	/** Fetches the page for the current query unless it is held and fresh. */
+	load(force = false): void {
+		if (this.invalid || !provider.screen) return;
+		const key = this.#key(this.query);
+		if (this.#inFlight?.key === key && !force) return;
+		if (!force && key === this.#loadedKey && Date.now() - this.#loadedAt < PAGE_TTL_MS) return;
+
+		this.#inFlight?.controller.abort();
+		const controller = new AbortController();
+		this.#inFlight = { key, controller };
+		this.pending = true;
+
+		void provider
+			.screen(key, controller.signal)
+			.then((result) => {
+				this.result = result;
+				this.error = null;
+				this.#loadedKey = key;
+				this.#loadedAt = Date.now();
+			})
+			.catch((e: unknown) => {
+				if (controller.signal.aborted) return;
+				this.error = e instanceof Error ? e.message : String(e);
+				this.#loadedAt = Date.now();
+			})
+			.finally(() => {
+				if (this.#inFlight?.controller !== controller) return;
+				this.#inFlight = null;
+				this.pending = false;
+			});
 	}
 
-	reset(): void {
-		this.sector = DEFAULTS.sector;
-		this.move = DEFAULTS.move;
-		this.size = DEFAULTS.size;
-		this.signal = DEFAULTS.signal;
+	/* ---- The next URL for each thing a reader can do ------------------- */
+
+	href(next: ScreenQuery): string {
+		const qs = serializeQuery(next);
+		return `/screener${qs ? `?${qs}` : ''}`;
+	}
+
+	/** A header click: that column, or the other direction on a repeat click. */
+	sortHref(column: ScreenColumn): string {
+		const q = this.query;
+		const dir = q.sort === column ? (q.dir === 'asc' ? 'desc' : 'asc') : initialDir(column);
+		return this.href({ ...q, sort: column, dir, page: 1 });
+	}
+
+	pageHref(page: number): string {
+		return this.href({ ...this.query, page });
+	}
+
+	/** Adds a filter, or replaces one already on the same column and operator. */
+	withFilter(f: ApiScreenFilter): string {
+		const rest = this.query.filters.filter((x) => !(x.column === f.column && x.op === f.op));
+		return this.href({ ...this.query, filters: [...rest, f], page: 1 });
+	}
+
+	/** Several filters on, or off if they are all already on: a shortcut chip. */
+	toggleFilters(fs: ApiScreenFilter[]): string {
+		const same = (a: ApiScreenFilter, b: ApiScreenFilter) =>
+			a.column === b.column && a.op === b.op && a.value === b.value;
+		const on = fs.every((f) => this.query.filters.some((x) => same(x, f)));
+		const rest = this.query.filters.filter(
+			(x) => !fs.some((f) => f.column === x.column && (on ? same(f, x) : f.op === x.op))
+		);
+		return this.href({ ...this.query, filters: on ? rest : [...rest, ...fs], page: 1 });
+	}
+
+	has(fs: ApiScreenFilter[]): boolean {
+		return fs.every((f) =>
+			this.query.filters.some((x) => x.column === f.column && x.op === f.op && x.value === f.value)
+		);
+	}
+
+	withoutFilter(index: number): string {
+		return this.href({ ...this.query, filters: this.query.filters.filter((_, i) => i !== index), page: 1 });
+	}
+
+	resetHref(): string {
+		return this.href(EMPTY);
 	}
 }
 

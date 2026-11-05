@@ -28,12 +28,15 @@ import { accounts } from '$lib/server/accounts/drivers';
 import { readSessionCookie } from '$lib/server/accounts/session';
 import { BEACON_MARKER, beaconTag } from '$lib/server/beacon';
 import { start as startPriceStore } from '$lib/server/prices';
+import { start as startColumnWarmer } from '$lib/server/screen';
 
 /**
- * Once at boot: the price store's sweeps (`$lib/server/prices.ts`).
+ * Once at boot: the price store's sweeps (`$lib/server/prices.ts`) and the
+ * screener's column warmer (`$lib/server/screen.ts`).
  */
 export const init: ServerInit = async () => {
 	startPriceStore();
+	startColumnWarmer();
 };
 
 const MUTATIONS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);

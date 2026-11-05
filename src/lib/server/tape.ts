@@ -19,7 +19,7 @@
  * `domain/lastSession.ts` defines, once.
  */
 
-import { UNIVERSE_SIZE, type ApiError } from '$lib/data/api';
+import type { ApiError } from '$lib/data/api';
 import { prevailing, sessionOf, type TapeSession } from '$lib/domain/session';
 import { UpstreamError } from './http';
 import * as prices from './prices';
@@ -79,22 +79,22 @@ export const BENCHMARK = 'SPY';
 const nasdaqSpelling = (symbol: string) => symbol.replace('.', '/');
 
 /**
- * The head of the universe, priced from the current session.
+ * The head of the universe, priced from the price store.
  *
- * `nasdaq.universe()` decides which names and how large; `nasdaq.quotes()`
- * says where each trades now. The two are joined here because the first is a
- * session late on exactly the figures the second supplies — see the note on
- * `screenerRows()`. A name the quote feed did not answer for is left out rather
- * than drawn with the screener's move, which is not a stand-in for today's
- * but a different day's.
+ * `nasdaq.universe()` decides which names and how large; the store says where
+ * each trades, as every other reader now does — no quote read of its own. A
+ * name the store does not hold yet is left out rather than drawn with the
+ * roster's price, which is a session late. Right after boot it waits for the
+ * store's first fast sweep, which holds the largest thousand names.
  */
 async function priced(limit: number): Promise<nasdaq.UniverseRow[]> {
 	const head = (await nasdaq.universe()).slice(0, limit);
-	const live = await nasdaq.quotes(head.map((r) => r.symbol));
+	await prices.ready();
+	const held = prices.prices(head.map((r) => r.symbol));
 
 	return head.flatMap((row) => {
-		const q = live.get(row.symbol);
-		return q ? [{ ...row, px: q.px, pct: q.pct, volume: q.volume, session: q.session }] : [];
+		const p = held.get(row.symbol);
+		return p && p.pct !== undefined ? [{ ...row, px: p.px, pct: p.pct, session: p.session }] : [];
 	});
 }
 
@@ -242,8 +242,8 @@ export async function overview(): Promise<MarketOverview> {
 	};
 }
 
-/** The screener's population: the largest names, each with a sector, priced now. */
-export async function screenerUniverse(limit = UNIVERSE_SIZE): Promise<nasdaq.UniverseRow[]> {
+/** The largest `limit` listings, each with a sector, priced now. A new account's seed. */
+export async function screenerUniverse(limit: number): Promise<nasdaq.UniverseRow[]> {
 	return priced(limit);
 }
 

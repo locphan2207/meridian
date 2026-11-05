@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { SECTOR_COUNT, UNIVERSE_SIZE } from '$lib/data/api';
+	import { SECTOR_COUNT } from '$lib/data/api';
 	import Logo from '$lib/ui/Logo.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -14,14 +14,15 @@
 	 * names across the eleven GICS sectors — a claim understating the product by
 	 * a factor of four, on the one page whose whole job is to be believed.
 	 *
-	 * Read from the same constants the server slices the universe with, so the
-	 * next change to that number carries this copy with it rather than leaving
-	 * it to be caught by eye. The check count stays a literal: it is the shape of
+	 * The sector count is read from the constant the map is drawn with. The
+	 * listings figure was 250, the screener's old population; the screener now
+	 * searches every common-stock listing, so the claim is "all" rather than a
+	 * count that moves with every IPO and delisting. The check count stays a literal: it is the shape of
 	 * the board itself — eleven checks, named one by one in `domain/checks.ts` —
 	 * rather than a limit anything is configured with.
 	 */
 	const PROOF = [
-		{ n: String(UNIVERSE_SIZE), k: 'large caps' },
+		{ n: 'All', k: 'US common stocks' },
 		{ n: String(SECTOR_COUNT), k: 'sectors' },
 		{ n: '7', k: 'checks per name' }
 	];
