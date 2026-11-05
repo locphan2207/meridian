@@ -26,27 +26,38 @@
  *   `undefined` means never priced — absent, not zero. Accepts `BRK.B` or
  *   `BRK/B`.
  * - `prices(symbols)` → `Map` of the same, leaving out what is not held.
- * - `status()` → the switch, how many are held, and per tier: size, cadence,
- *   next due, and the last sweep's start, duration, batches, priced,
- *   unanswered, failed and refused counts; the roster's and the join's times;
- *   and a gate refusal in force.
- * - `enabled()` → true only under `PRICE_STORE=on`. A consumer reads the
- *   store only then; under `dark` the sweeps run and log, and nothing on
- *   screen comes from them.
+ * - `ready()` → resolves once the fast tier's first sweep has finished,
+ *   whatever it answered, so a read right after boot can wait for the store
+ *   rather than meet an empty one. It never rejects.
+ * - `status()` → how many are held, and per tier: size, cadence, next due,
+ *   and the last sweep's start, duration, batches, priced, unanswered, failed
+ *   and refused counts; the roster's and the join's times; and a gate refusal
+ *   in force.
  * - `promote(symbol)` → called by `GET /api/bars/[symbol]`, see below.
  * - `start()` → idempotent; `hooks.server.ts` calls it once at boot.
  *
- * ## The switch
+ * There is no switch and no second path: the store always runs, in dev and in
+ * production (owner, 5 November 2026 — the site has one user and is in
+ * development), and phase 2 deletes the per-feature price reads rather than
+ * keeping them behind a flag.
  *
- * `PRICE_STORE=off` (the default) runs nothing and holds nothing.
- * `dark` sweeps and logs one line per sweep — tier, duration, priced, failed,
- * refused — never one per symbol: the production week that measures the real
- * budget. `on` is the same, and lets consumers read. Cadences are
- * `PRICE_STORE_FAST_MS` (20 s), `PRICE_STORE_SLOW_MS` (5 min) and
+ * ## Configuration
+ *
+ * `PRICE_STORE_FAST_MS` (20 s), `PRICE_STORE_SLOW_MS` (5 min),
  * `PRICE_STORE_OUTSIDE_MS` (0: outside the session, capture the close once and
- * rest), and `PRICE_STORE_GATE_SHARE` (0.5) is the share of the Nasdaq gate the
- * sweeps may use. A value that does not parse leaves the store off and says
- * why, rather than running at a cadence nobody chose.
+ * rest) and `PRICE_STORE_GATE_SHARE` (0.5, the share of the Nasdaq gate the
+ * sweeps may use). A value that does not parse fails the server's start, in
+ * words naming the variable, rather than running at a cadence nobody chose.
+ * One log line a sweep — tier, duration, priced, failed, refused — never one a
+ * symbol.
+ *
+ * ## Tests never sweep
+ *
+ * The process's store is built from the live sources on first use, except
+ * under Vitest, where none is built: `price()` answers nothing, `promote()`
+ * and `start()` do nothing, and a suite that needs a store installs one over
+ * fake sources with `setPriceStore()` — the seam `accounts/drivers.ts` and
+ * `history/drivers.ts` use.
  *
  * ## Sharing the gate
  *
@@ -103,10 +114,7 @@ import { dating } from './tape';
 
 /* ---- Configuration ------------------------------------------------------ */
 
-export type StoreMode = 'off' | 'dark' | 'on';
-
 export interface StoreConfig {
-	mode: StoreMode;
 	fastMs: number;
 	slowMs: number;
 	/** 0: outside the session, capture the close once and rest. */
@@ -115,7 +123,7 @@ export interface StoreConfig {
 	share: number;
 }
 
-export const DEFAULTS: Omit<StoreConfig, 'mode'> = {
+export const DEFAULTS: StoreConfig = {
 	fastMs: 20_000,
 	slowMs: 5 * 60_000,
 	outsideMs: 0,
@@ -135,14 +143,10 @@ const JOIN_MS = 10 * 60_000;
 const TICK_MS = 1_000;
 
 /**
- * Reads the switch and the cadences from the environment. Throws, in words a
- * log can carry, on anything it does not understand.
+ * Reads the cadences from the environment. Throws, in words a log can carry,
+ * on anything it does not understand.
  */
 export function storeConfig(env: Record<string, string | undefined>): StoreConfig {
-	const raw = (env.PRICE_STORE ?? '').trim().toLowerCase() || 'off';
-	if (raw !== 'off' && raw !== 'dark' && raw !== 'on') {
-		throw new Error(`PRICE_STORE must be off, dark or on, not "${env.PRICE_STORE}"`);
-	}
 	const ms = (name: string, fallback: number, min: number): number => {
 		const v = env[name]?.trim();
 		if (!v) return fallback;
@@ -160,7 +164,6 @@ export function storeConfig(env: Record<string, string | undefined>): StoreConfi
 	if (outsideMs > 0 && outsideMs < 5_000)
 		throw new Error('PRICE_STORE_OUTSIDE_MS must be 0 or at least 5000');
 	return {
-		mode: raw,
 		fastMs: ms('PRICE_STORE_FAST_MS', DEFAULTS.fastMs, 5_000),
 		slowMs: ms('PRICE_STORE_SLOW_MS', DEFAULTS.slowMs, 5_000),
 		outsideMs,
@@ -275,9 +278,6 @@ export interface TierStatus {
 }
 
 export interface StoreStatus {
-	mode: StoreMode;
-	/** Why the store is off when the environment asked for it, in the config's words. */
-	configError?: string;
 	started: boolean;
 	held: number;
 	live: boolean;
@@ -337,6 +337,8 @@ export class PriceStore {
 		slow: { sweeps: 0 }
 	};
 	#timer: ReturnType<typeof setInterval> | undefined;
+	#filled!: () => void;
+	readonly #ready = new Promise<void>((resolve) => (this.#filled = resolve));
 
 	constructor(
 		readonly config: StoreConfig,
@@ -401,7 +403,6 @@ export class PriceStore {
 			last: this.#state[t].last
 		});
 		return {
-			mode: this.config.mode,
 			started: this.#timer !== undefined,
 			held: this.#held.size,
 			live: this.#live(now),
@@ -411,6 +412,11 @@ export class PriceStore {
 			join: this.#joinInfo,
 			refusal: this.deps.refusal()
 		};
+	}
+
+	/** Resolves once the fast tier's first sweep has finished, whatever it answered. */
+	ready(): Promise<void> {
+		return this.#ready;
 	}
 
 	/* -- Promotion -- */
@@ -457,11 +463,11 @@ export class PriceStore {
 	/* -- Scheduling -- */
 
 	start(): void {
-		if (this.#timer || this.config.mode === 'off') return;
+		if (this.#timer) return;
 		this.#timer = setInterval(() => this.tick(), TICK_MS);
 		this.#timer.unref?.();
 		this.deps.log(
-			`[prices] ${this.config.mode}: fast every ${this.config.fastMs / 1000}s, slow every ${this.config.slowMs / 1000}s, ` +
+			`[prices] fast every ${this.config.fastMs / 1000}s, slow every ${this.config.slowMs / 1000}s, ` +
 				`outside the session ${this.config.outsideMs ? `every ${this.config.outsideMs / 1000}s` : 'once'}, ` +
 				`${GATE_RATE * this.config.share}/s and ${this.#lane.slots} in flight of the Nasdaq gate`
 		);
@@ -609,6 +615,7 @@ export class PriceStore {
 		if (running) return running;
 		const p = this.#sweep(t).finally(() => {
 			delete this.#running[t];
+			if (t === 'fast') this.#filled();
 		});
 		this.#running[t] = p;
 		return p;
@@ -729,70 +736,49 @@ export const liveDeps = (): StoreDeps => ({
 });
 
 let store: PriceStore | undefined;
-let configError: string | undefined;
 
+/**
+ * The process's store, built from the live sources on first use — except under
+ * Vitest, where nothing is built and only `setPriceStore` installs one, so no
+ * test can put a sweep or a priming read on a real upstream.
+ */
 function instance(): PriceStore | undefined {
-	if (store || configError) return store;
-	try {
-		store = new PriceStore(storeConfig(process.env), liveDeps());
-	} catch (e) {
-		configError = e instanceof Error ? e.message : String(e);
-		console.warn(`[prices] off: ${configError}`);
-	}
+	if (!store && !process.env.VITEST) store = new PriceStore(storeConfig(process.env), liveDeps());
 	return store;
 }
 
-/** Starts the sweeps if the switch says so. Idempotent. */
+/** Test seam: installs a store over fake sources, or clears it. */
+export function setPriceStore(next: PriceStore | undefined): void {
+	store?.stop();
+	store = next;
+}
+
+/**
+ * Starts the sweeps. Idempotent. Throws on a cadence variable that does not
+ * parse, which fails the server's start rather than running without prices.
+ */
 export function start(): void {
 	instance()?.start();
 }
 
-/** Whether consumers may read the store: `PRICE_STORE=on`. */
-export function enabled(): boolean {
-	return instance()?.config.mode === 'on';
+/** Resolves once the first fast sweep has finished. */
+export function ready(): Promise<void> {
+	return instance()?.ready() ?? Promise.resolve();
 }
 
 export function price(symbol: string): StoredPrice | undefined {
-	const s = instance();
-	return s && s.config.mode !== 'off' ? s.price(symbol) : undefined;
+	return instance()?.price(symbol);
 }
 
 export function prices(symbols: readonly string[]): Map<string, StoredPrice> {
-	const s = instance();
-	return s && s.config.mode !== 'off' ? s.prices(symbols) : new Map();
+	return instance()?.prices(symbols) ?? new Map();
 }
 
-export function status(): StoreStatus {
-	const s = instance();
-	if (!s) {
-		return {
-			mode: 'off',
-			configError,
-			started: false,
-			held: 0,
-			live: false,
-			tiers: {
-				fast: {
-					size: 0,
-					cadenceMs: DEFAULTS.fastMs,
-					sweeps: 0,
-					running: false
-				},
-				slow: {
-					size: 0,
-					cadenceMs: DEFAULTS.slowMs,
-					sweeps: 0,
-					running: false
-				}
-			},
-			promoted: []
-		};
-	}
-	return s.status();
+export function status(): StoreStatus | undefined {
+	return instance()?.status();
 }
 
 /** A terminal asked `/api/bars` for `symbol`: hold it in the fast tier for ten minutes. */
 export function promote(symbol: string): void {
-	const s = instance();
-	if (s && s.config.mode !== 'off') s.promote(symbol);
+	instance()?.promote(symbol);
 }
