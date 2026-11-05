@@ -1059,6 +1059,7 @@ fetch/cache pattern the stores share.
 | Macro: which upstream is authoritative, and the release tiering | `src/lib/domain/macro.ts` |
 | Ownership: discretionary vs scheduled, and 13F staleness | `src/lib/domain/ownership.ts` |
 | The profile: which Wikidata statement is current, and the Noyce trap | `src/lib/domain/profile.ts` |
+| Screener: the whole market, searched on the server; the price store | `design/screener-whole-market.md` |
 | News coverage: why stored, the documents, the cursor | `src/lib/domain/newsArchive.ts`, `design/gdelt-news.md` |
 | 5D intraday: the session store, the population, the fallback | `src/lib/domain/intraday.ts`, `fiveDay.ts` |
 | The screener's columns: the warmer, its cost, the backup's document | `src/lib/server/screen.ts`, `src/lib/domain/screenColumns.ts` |
