@@ -29,7 +29,7 @@ import {
 	SEARCH_TO,
 	searchDays
 } from '$lib/domain/reportDay';
-import { extendedMove } from '$lib/domain/extendedBasis';
+import { extendedMove, tableTradeTime } from '$lib/domain/extendedBasis';
 import { closeMinuteOf } from '$lib/domain/intraday';
 import { isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
 import { cached } from '../cache';
@@ -890,6 +890,20 @@ export async function intradayExtended(symbol: string): Promise<Bar[]> {
  * its own; if it throws, the price still answers, without a move, and is held
  * seconds rather than a minute.
  *
+ * **The print is about fifteen minutes behind, and its time says so.** With
+ * `time=0` the same request also answers the session's last hundred trades,
+ * and the first is the consolidated last trade — stamped 16:30 when read at
+ * 16:45 ET on 5 November 2026, for ten names of ten. `tradedAt` is that
+ * trade's time (`domain/extendedBasis` `tableTradeTime`), shown on the
+ * reader's clock beside the print. The same delay is why the row answers
+ * `consolidated: null` for roughly the first quarter-hour after 16:00 even as
+ * its volume climbs: the delayed table holds no post-market trade yet. That
+ * stays an absence — no print. The quote page's `primaryData` is *not* a
+ * substitute, though it reads "After-Hours": checked against the table the
+ * same minute, it held each name's regular close or a print within cents of
+ * it (TSLA $344.125, the close, beside after-hours trades at $342.12) under a
+ * `lastTradeTimestamp` that is simply the current minute.
+ *
  * Which session to ask for is decided from the Eastern clock rather than by
  * asking for both, because both is two requests to have one of them come back
  * empty by definition.
@@ -904,6 +918,8 @@ export interface Extended {
 	change?: number;
 	pct?: number;
 	volume?: number;
+	/** When the print traded, epoch ms, from the trades table. Absent when it cannot be dated. */
+	tradedAt?: number;
 	at: number;
 }
 
@@ -913,6 +929,10 @@ const EXTENDED_RETRY_MS = 5_000;
 interface ExtendedBody {
 	infoTable?: {
 		rows?: { consolidated?: string; volume?: string }[] | null;
+	} | null;
+	/** With `time=0`: the session's last hundred trades, newest first, ET wall clock. */
+	tradeDetailTable?: {
+		rows?: { time?: string; price?: string; shareVolume?: string }[] | null;
 	} | null;
 }
 
@@ -979,13 +999,14 @@ export async function extendedHours(symbol: string): Promise<Extended | null> {
 		async () => {
 			const d = await get<ExtendedBody>(
 				`/quote/${encodeURIComponent(symbol)}/extended-trading` +
-					`?assetclass=${klass}&markettype=${session}`,
+					`?assetclass=${klass}&markettype=${session}&time=0`,
 				'extended-trading'
 			);
 
 			const row = d?.infoTable?.rows?.[0];
-			// No row is the normal state for a name that hasn't traded outside hours.
-			// It is an absence, not a failure, so it reports a session with no price.
+			// No row is the normal state for a name that hasn't traded outside hours,
+			// and a null price the first quarter-hour of the delayed table. Both are
+			// an absence, not a failure: a session with no price.
 			if (!row?.consolidated) return { print: { symbol, session, at: Date.now() } as Extended, retry: false };
 
 			// Only the price is taken from this string. Its change and percent run
@@ -1000,14 +1021,23 @@ export async function extendedHours(symbol: string): Promise<Extended | null> {
 				retry = true;
 			}
 
+			const now = new Date();
+			const last = d?.tradeDetailTable?.rows?.[0];
 			return {
 				print: {
 					symbol,
 					session,
 					px,
-					...extendedMove(session, px, close, new Date()),
+					...extendedMove(session, px, close, now),
 					volume: money(row.volume),
-					at: Date.now()
+					tradedAt: tableTradeTime(
+						session,
+						last && { time: last.time, price: money(last.price) },
+						px,
+						close?.date,
+						now
+					),
+					at: now.getTime()
 				} satisfies Extended,
 				retry
 			};

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { priceStamp } from '$lib/domain/priceStamp';
+	import { priceStamp, readingTime } from '$lib/domain/priceStamp';
 	import type { QuoteView } from '$lib/domain/quote';
 	import type { SymbolView } from '$lib/data/view';
 	import type { Tick } from '$lib/state/live.svelte';
@@ -45,6 +45,15 @@
 	 * outside hours, the correct thing to draw is nothing.
 	 */
 	const after = $derived(q.afterHours);
+
+	/*
+	 * When the extended print traded, on the reader's clock ("4:06 PM PST"),
+	 * as the headline's own stamp is. The trade's time and nothing else: with
+	 * no `tradedAt` the line has no time, rather than when we fetched it.
+	 */
+	const afterTime = $derived(
+		after?.tradedAt === undefined ? undefined : readingTime(after.tradedAt, Date.now(), { seconds: false })
+	);
 
 	/*
 	 * This flag was computed here and never referenced — the header printed a
@@ -115,7 +124,7 @@
 			{#if after}
 				<span class="after-hours" data-dir={after.dir}>
 					{after.session === 'pre' ? 'Pre-market' : 'After hours'}
-					{after.last} ({after.changePct})
+					{after.last} ({after.changePct}){#if afterTime}<span class="traded">{` · ${afterTime}`}</span>{/if}
 				</span>
 			{/if}
 		</div>

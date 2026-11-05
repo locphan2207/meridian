@@ -167,6 +167,16 @@ export interface ApiExtended {
 	change?: number;
 	pct?: number;
 	volume?: number;
+	/**
+	 * When `px` traded, epoch ms — the trade's own time, which the quote header
+	 * shows on the reader's clock. From the extended-trading page's trades table
+	 * (Eastern wall clock, dated by the session, converted on that date's
+	 * offset). Nasdaq's extended print runs about fifteen minutes behind, and
+	 * this is where that shows. Absent when the trade cannot be dated — never
+	 * `at`, which is when we asked.
+	 */
+	tradedAt?: number;
+	/** When the server read it, epoch ms. Not a trade time. */
 	at: number;
 }
 

@@ -31,8 +31,8 @@ import { provider, type Headline } from '$lib/data/provider';
  *
  * - the **record** stands for half an hour (the server holds it an hour);
  * - **news** for ten minutes, being the one part that moves during a session;
- * - the **extended-hours print** for a minute, because when it is live at all
- *   it is the only price that is moving.
+ * - the **extended-hours print** for a minute — every 20 seconds while it is a
+ *   pre- or post-market print, because then it is the only price that is moving.
  *
  * That last one is also the only thing here that refreshes on a timer, and only
  * for the symbol currently on screen, while the tab is visible — see `focus`.
@@ -41,6 +41,17 @@ import { provider, type Headline } from '$lib/data/provider';
 const STATIC_TTL_MS = 30 * 60_000;
 const NEWS_TTL_MS = 10 * 60_000;
 const EXTENDED_TTL_MS = 60_000;
+/**
+ * The timer's tick. While the on-screen print is a pre- or post-market one it
+ * is the only price on the page that moves — the headline is the regular
+ * close by design — so it is asked for on the price feed's own 20-second
+ * cadence. The server holds each read a minute (`sources/nasdaq.ts`), so this
+ * costs Nasdaq nothing more; it only stops a print landing on the server from
+ * waiting up to a minute more to reach the screen. At other hours every third
+ * tick, the old minute.
+ */
+const EXTENDED_LIVE_MS = 20_000;
+const IDLE_TICKS = Math.round(EXTENDED_TTL_MS / EXTENDED_LIVE_MS);
 
 export interface CompanyRecord {
 	symbol: string;
@@ -68,6 +79,7 @@ class CompanyState {
 
 	#focused: string | null = null;
 	#timer: ReturnType<typeof setInterval> | null = null;
+	#ticks = 0;
 	/** Between `focus` and `blur`. The timer alone can't say, since hiding the tab stops it. */
 	#watching = false;
 
@@ -155,9 +167,15 @@ class CompanyState {
 
 	#resume(): void {
 		if (this.#timer) return;
+		this.#ticks = 0;
 		this.#timer = setInterval(() => {
-			if (this.#focused) this.load(this.#focused, true);
-		}, EXTENDED_TTL_MS);
+			const symbol = this.#focused;
+			if (!symbol) return;
+			this.#ticks += 1;
+			const session = this.get(symbol).extended?.session;
+			const live = session === 'pre' || session === 'post';
+			if (live || this.#ticks % IDLE_TICKS === 0) this.load(symbol, true);
+		}, EXTENDED_LIVE_MS);
 	}
 
 	#pause(): void {

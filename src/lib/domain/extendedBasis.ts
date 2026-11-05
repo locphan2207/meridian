@@ -19,6 +19,8 @@
  * Pure: the clock is an argument.
  */
 
+import { easternInstant } from './intraday';
+
 export type ExtendedSession = 'pre' | 'post';
 
 /** `YYYY-MM-DD` on the Eastern calendar, which is the one a US session is dated in. */
@@ -110,4 +112,60 @@ export function extendedMove(
 	if (px === undefined || !close || !(close.px > 0)) return {};
 	if (!followsPrint(session, close.date, now)) return {};
 	return { change: round(px - close.px, 4), pct: round((px / close.px - 1) * 100, 2) };
+}
+
+/* ---- The print's own time ------------------------------------------------ */
+
+/**
+ * When an extended print traded, epoch ms, from the extended-trading page's
+ * trades table — or nothing when it cannot be established.
+ *
+ * `extended-trading?…&time=0` answers, beside the consolidated last trade, the
+ * session's last hundred trades newest first, each `{ time: "16:30:04", price }`
+ * on the Eastern clock. The first row *is* the consolidated last trade (ten of
+ * ten names on 5 November 2026, price for price), so its time is the print's.
+ * It is taken only when that row's price is exactly the print's; any other
+ * row is a different trade, and its time would be a time for the wrong price.
+ *
+ * The table and the print are **about fifteen minutes behind**: at 16:45 ET
+ * every name's newest trade was stamped 16:29–16:30. That is also why the
+ * print is absent for the first quarter-hour after the close (NVDA's row read
+ * `consolidated: null` at 16:05 beside millions of shares of volume) — the
+ * delayed table holds no post-market trade yet. Showing the trade's own time is
+ * how a reader sees that delay, rather than a fetch time that would hide it.
+ *
+ * The row carries a time and no date, so the date is the session's:
+ *
+ * - **post**: the session the print follows, which is the quote page's last
+ *   regular close (`closeDate`) — today's in the evening, yesterday's after
+ *   midnight, Friday's on a weekend. No close, no date, no time.
+ * - **pre**: today's, on a weekday. A weekend pre-market has no session.
+ *
+ * And a time later than now is not a trade that has happened: refused.
+ */
+export function tableTradeTime(
+	session: ExtendedSession,
+	row: { time?: string; price?: number } | undefined,
+	px: number | undefined,
+	closeDate: string | undefined,
+	now: Date
+): number | undefined {
+	if (!row || px === undefined || row.price === undefined) return undefined;
+	// Exact, not to the cent: prints are quoted to four places, and 181.6971 is
+	// a different trade from 181.70.
+	if (Math.abs(row.price - px) > 1e-6) return undefined;
+
+	const m = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$/.exec(row.time ?? '');
+	if (!m) return undefined;
+	const [hour, minute, second] = [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)];
+	if (hour > 23 || minute > 59 || second > 59) return undefined;
+
+	const date =
+		session === 'post'
+			? closeDate && /^\d{4}-\d{2}-\d{2}$/.test(closeDate) ? closeDate : undefined
+			: easternWeekend(now) ? undefined : easternDate(now);
+	if (!date) return undefined;
+
+	const at = easternInstant(date, hour * 60 + minute) + second * 1000;
+	return at <= now.getTime() + 60_000 ? at : undefined;
 }

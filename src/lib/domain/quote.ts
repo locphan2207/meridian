@@ -47,6 +47,8 @@ export interface AfterHours {
 	change: string;
 	changePct: string;
 	dir: 'up' | 'down';
+	/** When the print traded, epoch ms; the header puts it on the reader's clock. Absent: no time shown. */
+	tradedAt?: number;
 }
 
 export interface QuoteView {
@@ -158,7 +160,8 @@ function afterHoursOf(extended: ApiExtended | undefined): AfterHours | undefined
 		last: numOr(extended.px),
 		change: signedOr(extended.change),
 		changePct: pctOr(extended.pct),
-		dir: direction(extended.pct ?? extended.change ?? 0)
+		dir: direction(extended.pct ?? extended.change ?? 0),
+		tradedAt: extended.tradedAt
 	};
 }
 

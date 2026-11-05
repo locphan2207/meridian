@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extendedMove } from './extendedBasis';
+import { extendedMove, tableTradeTime } from './extendedBasis';
 
 // October 2026 is EDT (UTC-4). Tue 27 Oct, 20:00 ET = 2026-10-28T00:00Z.
 const at = (iso: string) => new Date(iso);
@@ -89,5 +89,47 @@ describe('extendedMove', () => {
 	it('Saturday evening with a close dated Saturday is absent', () => {
 		const sat = at('2026-10-31T22:00:00Z');
 		expect(extendedMove('post', 11.9, { date: '2026-10-31', px: 11.8 }, sat)).toEqual({});
+	});
+});
+
+describe('tableTradeTime', () => {
+	// Thu 5 Nov 2026, 16:45 ET (EST, UTC-5): the table's newest trade is 16:30:04.
+	const NOV5 = at('2026-11-05T21:45:00Z');
+	const nvda = { time: '16:30:04', price: 181.6971 };
+
+	it('NVDA, 5 Nov: the first row is the print, dated by the session it follows', () => {
+		expect(tableTradeTime('post', nvda, 181.6971, '2026-11-05', NOV5)).toBe(Date.parse('2026-11-05T21:30:04Z'));
+	});
+
+	it('converts on the date\'s own offset, either side of the clocks going back', () => {
+		// 30 Oct is EDT (UTC-4); 6 Nov is EST (UTC-5). Same wall time, different instants.
+		expect(tableTradeTime('post', nvda, 181.6971, '2026-10-30', at('2026-10-30T21:00:00Z'))).toBe(
+			Date.parse('2026-10-30T20:30:04Z')
+		);
+		expect(tableTradeTime('post', nvda, 181.6971, '2026-11-06', at('2026-11-06T22:00:00Z'))).toBe(
+			Date.parse('2026-11-06T21:30:04Z')
+		);
+		// Spring forward, Sun 8 Mar 2026: Monday's pre-market is EDT, Friday's was EST.
+		const fri = tableTradeTime('pre', { time: '07:00:00', price: 10 }, 10, undefined, at('2026-03-06T12:30:00Z'))!;
+		const mon = tableTradeTime('pre', { time: '07:00:00', price: 10 }, 10, undefined, at('2026-03-09T11:30:00Z'))!;
+		expect(fri).toBe(Date.parse('2026-03-06T12:00:00Z'));
+		expect(mon).toBe(Date.parse('2026-03-09T11:00:00Z'));
+		expect(mon - fri).toBe(3 * 24 * 3_600_000 - 3_600_000);
+	});
+
+	it('after midnight, the evening\'s print keeps the evening\'s date', () => {
+		const late = { time: '19:59:58', price: 181.2 };
+		expect(tableTradeTime('post', late, 181.2, '2026-11-05', at('2026-11-06T05:30:00Z'))).toBe(
+			Date.parse('2026-11-06T00:59:58Z')
+		);
+	});
+
+	it('no time for a different trade, no close, a weekend pre-market, or a time not yet reached', () => {
+		expect(tableTradeTime('post', nvda, 181.7, '2026-11-05', NOV5)).toBeUndefined();
+		expect(tableTradeTime('post', nvda, 181.6971, undefined, NOV5)).toBeUndefined();
+		expect(tableTradeTime('pre', { time: '07:00:00', price: 10 }, 10, undefined, at('2026-11-07T12:30:00Z'))).toBeUndefined();
+		expect(tableTradeTime('post', { time: '17:30:00', price: 10 }, 10, '2026-11-05', NOV5)).toBeUndefined();
+		expect(tableTradeTime('post', { time: '4:30 PM', price: 10 }, 10, '2026-11-05', NOV5)).toBeUndefined();
+		expect(tableTradeTime('post', undefined, 10, '2026-11-05', NOV5)).toBeUndefined();
 	});
 });
