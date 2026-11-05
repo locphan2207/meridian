@@ -247,5 +247,4 @@ A failed batch never replaces good prices; each row knows when it was priced.
 
 ## Out of scope
 
-AI or sentence search; saved screens; alerts; ETFs and funds; Signal Read
-across the market; new data (revenue history, market-wide insider activity).
+AI search; saved screens; alerts; ETFs and funds; Signal Read market-wide; new data.
