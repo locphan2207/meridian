@@ -366,8 +366,8 @@ the cadence variables (`PRICE_STORE_*_MS`, `PRICE_STORE_GATE_SHARE`; one that
 does not parse is logged and its default used) are the docblock of
 `prices.ts`. Under Vitest no store is built — a suite installs one over fake
 sources with `setPriceStore`. Phase 2 moves the readers
-onto it and deletes their own price reads; until then no figure on screen comes
-from it.
+onto it and deletes their own price reads; the map, and with it the sector
+averages, breadth and the rail's movers, reads it already.
 
 ## Accounts
 
@@ -838,13 +838,18 @@ and the map tile's hover hairline are kept under it; everything else goes.
   which partition it exactly (`sources/ssga.ts`); the industry under each sector
   is Nasdaq's label, which is a different scheme and is disclosed as such rather
   than mapped. Tiles are sized by index weight, per share class, so Alphabet is
-  not counted twice. Outside the session no feed answers the last session's
-  move for five hundred names, so it is joined from two that each hold half —
-  the batch quote's last close and the screener feed's close a session earlier
-  — and the join is dated and price-checked against one quote page before
-  anything is coloured by it (`domain/lastSession.ts`). A name the join cannot
-  establish is drawn without a colour, never with a guess, and the eyebrow
-  names the close the colours belong to.
+  not counted twice. The prices are the price store's (`prices.prices(members)`,
+  every member in its fast tier), so the map makes no price read of its own;
+  the screener feed, cached for hours, gives only the industry and company cap.
+  In the session a tile is the store's `live` move. Outside it no feed answers
+  the last session's move for five hundred names, so the store's `close` basis
+  joins two that each hold half — the batch quote's last close and the
+  screener feed's close a session earlier — and the join is dated and
+  price-checked against one quote page before anything is coloured by it
+  (`domain/lastSession.ts`, read by `dating` in `server/prices.ts`, the only
+  caller). A name the join cannot establish is drawn without a colour, never
+  with a guess, and the eyebrow names the close the colours belong to. The
+  sector averages, breadth and the rail's movers are reductions of these rows.
 - **The terminal's headline price and day move are the regular session's, at
   every hour**, as the map's colours are. During the session they are Cboe's
   live quote. Before the open, after the close, overnight, on weekends and on
