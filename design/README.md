@@ -1568,9 +1568,9 @@ The original design was implemented in full except where noted:
 | Toolbar with 9 drawing tools + indicator chips | Range control + OHLC readout | Drawing tools were never built; dead controls would promise them |
 | App frame `1660 × 1010`, radius, ring, shadow | Fills the window, flat | The boxed frame drew a border around the product on any display bigger than the mock |
 | `SIMULATED DATA` chip | `LIVE PX` / `DELAYED PX` / `FEED ERROR` | Nothing is simulated any more, so the chip discloses currency instead |
-| 12 modelled symbols + 61 hashed names, 9 sectors | ~5,500 live listings, 250 screened, sectors drawn from the tape | Real upstreams replaced the fixture entirely |
+| 12 modelled symbols + 61 hashed names, 9 sectors | ~5,300 live common-stock listings, every one searched, sectors drawn from the tape | Real upstreams replaced the fixture entirely |
 | Option-chain ticket, `Trade` button | Not built | The product reads; it does not trade |
-| Account proof stats `61 / 9 / 7` | `250 / 11 / 7`, read from constants | Copy that moves with the thing it describes |
+| Account proof stats `61 / 9 / 7` | `All / 11 / 7`: every US common stock, sectors read from a constant | Copy that moves with the thing it describes |
 
 `1660 × 1010` survives as the width the views were *drawn* at — a reference, not
 a ceiling.

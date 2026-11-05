@@ -1096,6 +1096,8 @@ export interface UniverseRow {
 	marketCap: number;
 	sector: string;
 	industry: string;
+	/** As the roster writes it; absent where it is blank, which it is for many SPACs. */
+	country?: string;
 	volume?: number;
 	/** The session `px` and `pct` were measured in — see `parseWatchlist`. */
 	session?: TapeSession;
@@ -1110,6 +1112,7 @@ interface ScreenerBody {
 		marketCap?: string;
 		sector?: string;
 		industry?: string;
+		country?: string;
 		volume?: string;
 	}[];
 }
@@ -1131,6 +1134,7 @@ export interface ScreenerRow {
 	marketCap?: number;
 	sector?: string;
 	industry?: string;
+	country?: string;
 	volume?: number;
 }
 
@@ -1174,6 +1178,7 @@ export async function screenerRows(): Promise<ScreenerRow[]> {
 					marketCap: positive(r.marketCap),
 					sector: r.sector?.trim() || undefined,
 					industry: r.industry?.trim() || undefined,
+					country: r.country?.trim() || undefined,
 					volume: positive(r.volume)
 				});
 			}
@@ -1239,12 +1244,57 @@ export async function universe(): Promise<UniverseRow[]> {
 							marketCap: r.marketCap,
 							sector: r.sector,
 							industry: r.industry ?? '',
+							...(r.country ? { country: r.country } : {}),
 							volume: r.volume
 						}
 					]
 				: []
 		)
 		.sort((a, b) => b.marketCap - a.marketCap);
+}
+
+export type Exchange = 'NYSE' | 'Nasdaq' | 'NYSE American';
+
+const EXCHANGES: [string, Exchange][] = [
+	['nyse', 'NYSE'],
+	['nasdaq', 'Nasdaq'],
+	['amex', 'NYSE American']
+];
+
+/** Listings change exchange rarely; three reads of ~1.3 MB together, held six hours. */
+const EXCHANGE_TTL_MS = 6 * 60 * 60_000;
+
+/**
+ * Which exchange each listing trades on, from the screener feed's own
+ * per-exchange lists, since its download carries no exchange column.
+ *
+ * Three reads (measured 5 November 2026: NYSE 2,672 rows, Nasdaq 3,961, NYSE
+ * American 291), settled apart: a list that fails leaves its names without an
+ * exchange — absent, never guessed — and only all three failing throws.
+ */
+export async function exchanges(): Promise<Map<string, Exchange>> {
+	return cached('nasdaq:screener:exchanges', { ttl: EXCHANGE_TTL_MS }, async () => {
+		const settled = await Promise.allSettled(
+			EXCHANGES.map(([param]) =>
+				get<ScreenerTableBody>(
+					`/screener/stocks?tableonly=true&limit=25000&offset=0&exchange=${param}`,
+					'screener'
+				)
+			)
+		);
+		if (settled.every((r) => r.status === 'rejected')) {
+			throw (settled[0] as PromiseRejectedResult).reason;
+		}
+		const out = new Map<string, Exchange>();
+		settled.forEach((r, i) => {
+			if (r.status !== 'fulfilled') return;
+			for (const row of r.value?.table?.rows ?? []) {
+				const symbol = row.symbol?.trim().toUpperCase();
+				if (symbol) out.set(symbol, EXCHANGES[i][1]);
+			}
+		});
+		return out;
+	});
 }
 
 /* ---- Batch quotes ------------------------------------------------------- */

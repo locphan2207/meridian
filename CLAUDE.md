@@ -84,6 +84,12 @@ routes/api/read/         one name's read as the meter, for each watchlist row
     lib/server/{market,ownership}.ts, sources/stocktwits.ts   the same cached compositions
       lib/domain/signalRead.ts                 `readFor`, which the terminal page calls too
 
+routes/api/screen/       the screener: every listing, filtered, sorted and paged here
+  lib/server/screener.ts                       roster ⋈ price store ⋈ warmed columns, in memory
+    lib/server/{prices,screen}.ts              the prices; per-company columns over $10B, hourly
+    lib/server/sources/nasdaq.ts               the roster and the three exchange lists
+      lib/domain/marketScreen.ts               the query: parse, filter, count, sort, page, words
+
 routes/api/earnings/     the reported quarters behind the drawer's Earnings tab
   lib/server/market.ts                         vendor shape -> wire shape
     lib/server/sources/nasdaq.ts               surprise table (or, while it is silent, the
@@ -366,8 +372,7 @@ the cadence variables (`PRICE_STORE_*_MS`, `PRICE_STORE_GATE_SHARE`; one that
 does not parse is logged and its default used) are the docblock of
 `prices.ts`. Under Vitest no store is built — a suite installs one over fake
 sources with `setPriceStore`. Phase 2 moves the readers
-onto it and deletes their own price reads; until then no figure on screen comes
-from it.
+onto it and deletes their own price reads; the screener reads it already.
 
 ## Accounts
 
@@ -859,13 +864,21 @@ and the map tile's hover hairline are kept under it; everything else goes.
   absent and the header shows a dash. Composed once in `server/market.ts`
   (`domain/dayMove.ts`), so the header, the rail, the movers and the relative
   figures all agree.
-- **The screener keeps Nasdaq's population and the current price.** Every
-  common-equity listing, with Nasdaq's sectors, priced from the batch quote —
-  so outside the session it shows the move since the last close and says so,
-  and a name nothing has traded in since the close is drawn flat
-  (`parseWatchlist` in `sources/nasdaq.ts`). Preferreds, notes, ZONES, warrants
-  and units are dropped by name, because the feed has no security-type field
-  and prices each at its parent's market cap (`domain/equity.ts`).
+- **The screener searches every listing, on the server.** Every common-equity
+  listing (~5,300: Nasdaq's roster and sectors, the exchange from its three
+  per-exchange lists) is joined in memory to the price store's price — the
+  regular session's at every hour, so outside it the last close and its move,
+  dated in the eyebrow — and to the per-company columns (P/E, yield, beta, RSI,
+  IV rank, consensus), which a column warmer reads hourly for listings over
+  $10B only (owner, 5 November 2026; `server/screen.ts`; IV stays Cboe's
+  `iv30`, no Cboe price). `GET /api/screen` filters on any column, sorts and
+  pages fifty rows, and answers the total; the URL carries the whole query, and
+  a malformed one is a 404. A name with no value in a filter's column fails it
+  and is counted as not checked, never as zero, and an empty result names the
+  filter that emptied it (`domain/marketScreen.ts`). Preferreds, notes, ZONES,
+  warrants and units are dropped by name, because the feed has no
+  security-type field and prices each at its parent's market cap
+  (`domain/equity.ts`).
 - **The chain reads, it doesn't trade.** No ticket, no leg selection, no order
   path, and nothing in `domain/options.ts` prices a position.
 - **The Earnings tab is two sections, both open, and the history opens on
