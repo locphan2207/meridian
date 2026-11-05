@@ -905,7 +905,11 @@ and the map tile's hover hairline are kept under it; everything else goes.
   are State Street's — SPY's daily holdings and the eleven Select Sector SPDRs,
   which partition it exactly (`sources/ssga.ts`); the industry under each sector
   is Nasdaq's label, which is a different scheme and is disclosed as such rather
-  than mapped. Tiles are sized by index weight, per share class, so Alphabet is
+  than mapped. The terminal header's tag beside the name is that same label,
+  read from the same screener feed (`nasdaq.screenerRow`), so the header and
+  the tile cannot word one company two ways; Nasdaq's coarse sector is drawn
+  there only where no industry is published, and nothing where neither is
+  (owner's report, November 2026). Tiles are sized by index weight, per share class, so Alphabet is
   not counted twice. The prices are the price store's (`prices.prices(members)`,
   every member in its fast tier), so the map makes no price read of its own;
   the screener feed, cached for hours, gives only the industry and company cap.

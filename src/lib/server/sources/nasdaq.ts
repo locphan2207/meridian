@@ -1219,6 +1219,29 @@ export async function screenerRows(): Promise<ScreenerRow[]> {
 	);
 }
 
+const screenerIndexes = new WeakMap<ScreenerRow[], Map<string, ScreenerRow>>();
+
+/**
+ * One listing's row of the screener feed, by the feed's spelling (`BRK/B`).
+ *
+ * The terminal header's industry tag reads it, so the header and the map —
+ * which labels its tiles from this same feed — name a company with one
+ * string. The quote page's summary carries an industry too, but it is a
+ * separate table and the two disagree in punctuation: 500 of the largest
+ * listings read on 5 November 2026 differed on ten, all "Computer Software:
+ * Programming, Data Processing" here written without its comma. The index is
+ * built once per cached copy of the feed.
+ */
+export async function screenerRow(symbol: string): Promise<ScreenerRow | undefined> {
+	const rows = await screenerRows();
+	let index = screenerIndexes.get(rows);
+	if (!index) {
+		index = new Map(rows.map((r) => [r.symbol, r]));
+		screenerIndexes.set(rows, index);
+	}
+	return index.get(symbol);
+}
+
 /** Which session the screener feed was published for, and one row to check it by. */
 export interface ScreenerSession {
 	/** `YYYY-MM-DD`, from `asof: "Last price as of Oct 19, 2026"`. */

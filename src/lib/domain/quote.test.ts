@@ -89,3 +89,25 @@ describe('quoteView session cells', () => {
 		expect(quoteView({ symbol: 'TEST', pending: true, stale: false }).pricePending).toBe(true);
 	});
 });
+
+/**
+ * The header's identity tag: the industry the map labels the tile with,
+ * the sector only where there is no industry, and nothing where neither is.
+ */
+describe('quoteView tag', () => {
+	it('names the industry, not the sector', () => {
+		expect(quoteView(view({}, { sector: 'Technology', industry: 'Computer Manufacturing' })).tag).toBe(
+			'Computer Manufacturing'
+		);
+	});
+
+	it('falls back to the sector where no industry is published', () => {
+		expect(quoteView(view({}, { sector: 'Finance' })).tag).toBe('Finance');
+		expect(quoteView(view({}, { sector: 'Finance', industry: '' })).tag).toBe('Finance');
+	});
+
+	it('is absent, not a dash, when neither is published', () => {
+		expect(quoteView(view({})).tag).toBeUndefined();
+		expect(quoteView(undefined).tag).toBeUndefined();
+	});
+});
