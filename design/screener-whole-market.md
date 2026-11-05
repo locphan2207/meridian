@@ -2,232 +2,248 @@
 
 Status: **proposed** (5 November 2026), for issue #125. Not built. It replaces
 the AI search design, which the owner decided not to pursue ("people can just
-talk to their AI outside this website"; the AI design is parked, with a
-note of what it found). What survives
-of that work is the part that was useful without a model: searching every US
-listing on the server. Figures marked **measured** were taken on 5 November
-2026, 08:35–09:00 UTC (03:35–04:00 ET, before the pre-market opened), from
-the dev session's address through the app's own Nasdaq gate; **estimates** say
-how they were reached.
+talk to their AI outside this website"); that design is parked with a note of
+what it found. What survives is the part that never needed a model: searching
+every US listing on the server. Figures marked **measured** were taken on 5
+November 2026, 08:35–09:00 UTC (03:35–04:00 ET, before the pre-market), from
+the dev session's address through the app's own Nasdaq gate; **estimates**
+say how they were reached.
 
 ## In plain language
 
-Today the Screener shows the 250 largest listings, which start at about
-$70B, so "over $20B" matches every row and a mid-cap can never be found.
-Filters are four fixed chip groups (sector, today's move, size, signal), run
-in the browser over those 250, and P/E, yield, RSI and the other per-company
-columns load only for the top 40 rows on screen.
+Today the Screener shows the 250 largest listings, which start at about $70B,
+so "over $20B" matches every row and a mid-cap can never be found. Its
+filters are four fixed chip groups run in the browser over those 250, and
+P/E, yield, RSI and the other per-company columns load for the top 40 rows.
 
 After this change the reader gets:
 
-- **Every US common-stock listing**, about 5,300 (5,315 measured), not 250.
-- **Filters on any column**, written as editable filters: "Mkt cap > $20B",
-  "Chg % ≤ −3%", "Sector is Technology", "Exchange is NYSE", "RSI < 30". The
-  chips stay as one-click shortcuts that add or replace one of these.
-- **A count and pages**: "412 match", fifty rows a page, sorted on any
-  column, the sort applied to all 412 rather than the page on screen.
-- **Shareable links**: the URL carries the filters, the sort and the page, so
-  a reload or a pasted link reruns the same search at the current price.
-- **Every result says what it was measured on**: which prices (live as of a
-  time, or a dated close), and, for the per-company columns, which listings
-  were checked.
+- **Every US common-stock listing**: 5,315 measured, not 250.
+- **Filters on any column**, as editable pills: "Mkt cap > $20B", "Chg % ≤
+  −3%", "Sector is Technology", "Exchange is NYSE", "RSI < 30". The chips
+  stay as one-click shortcuts that write a pill.
+- **A count and pages**: "412 match", fifty rows a page, the sort applied to
+  all 412 rather than to the page on screen.
+- **Shareable links**: the URL carries filters, sort and page, so a reload or
+  a pasted link reruns the search at the current price.
+- **Provenance on every result**: which prices (live as of a time, or a dated
+  close) and, for per-company columns, which listings were checked.
 
-What does not change: the table and its row design, opening a row into the
-terminal, the screener's population rule (common equity only, preferreds,
-notes and warrants dropped by name), and Nasdaq's sectors.
+Unchanged: the table and its rows, opening a row into the terminal, the
+population rule (common equity only), Nasdaq's sectors. **No design here
+stores prices in a database.** Everything below lives in the server's memory
+and is rebuilt from Nasdaq after a restart.
 
-## How it works
+## Two ways to price it
+
+The owner asked whether every listing's price has to be held. Two designs:
+
+- **A. Sweep.** An index in memory of every listing, repriced every five
+  minutes in the session. A search reads only memory.
+- **B. On demand.** Hold only the roster (already cached today). Slow fields
+  (sector, cap, exchange, rating, country) filter on it; price and move
+  filters, and the rows shown, use batch quotes for the **N largest
+  candidates** that pass the slow filters, single-flight and held a minute.
+
+**Can Nasdaq sort or filter by move itself? No (measured).** Its screener
+feed honours `limit`, `offset` and its own filters (exchange=nyse answered
+2,672 rows, a rating 2,235, a cap bucket 1,148), but every sort or price/move
+parameter tried (`sortColumn=pctchange`, `sortorder`, `sort`, `pctchange`,
+`minPrice`) was ignored: the order stayed market cap, largest first. And its
+moves are late: at 03:35 ET on Thursday it answered "Last price as of Nov 3",
+Tuesday's close, with Wednesday's session already over. So B must price
+candidates for any move-led query.
+
+**What B costs per search (measured, full gate, distinct names each time):**
+
+| Candidates N | Requests, cold | Time, cold | Cached (within a minute) |
+| --- | --- | --- | --- |
+| 100 | 5 | 0.2 s | 0 requests, under 1 ms |
+| 500 | 25 | 2.0 s | 0, under 1 ms |
+| 1,000 | 50 | 5.0 s | 0, under 1 ms |
+
+Ten readers asking the same 500 at once cost one set of reads (2.5 s, single
+flight). Past 100 the time is the gate's pace, ten starts a second, not
+Nasdaq: B's searches queue behind each other and behind the terminal.
+
+**Nasdaq load by traffic** (estimates: one candidate set per search, 30%
+answered from the one-minute cache, 70% of searches in the 6.5-hour session;
+requests a day, and the session's average rate against the gate's 10 a second):
+
+| Searches a day | A, sweep | B, N = 100 | B, N = 500 | B, N = 1,000 |
+| --- | --- | --- | --- | --- |
+| 1,000 | ~35k, 1.5/s | 3.5k, 0.1/s | 17.5k, 0.5/s | 35k, 1.0/s |
+| 10,000 | ~35k, 1.5/s | 35k, 1.0/s | 175k, 5.2/s | 350k, **10.5/s** |
+| 100,000 | ~35k, 1.5/s | 350k, **10.5/s** | 1.75M, **52/s** | 3.5M, **105/s** |
+| 1,000,000 | ~35k, 1.5/s | 3.5M, **105/s** | 17.5M, **523/s** | 35M, **1,047/s** |
+
+Bold is past the gate: the requests cannot be sent, so searches wait and then
+fail. B at N = 500 overtakes A at about 2,000 searches a day and hits half the
+gate near 10,000. A is flat because the market has 5,315 names however many
+people look at it.
+
+**What B gives up.** "Anything up 3% today", with no other filter, cannot be
+answered completely without pricing everything (on 2 November, 2,203 of 5,316
+listings moved 3% or more either way). B answers it bounded and disclosed,
+"38 match among the 500 largest listings; 4,815 smaller not checked", and can
+offer the roster's move beside it only as a separate, dated result ("as of
+the 3 November close"), never mixed into one column. Small caps, where the
+big moves are, are exactly the names B leaves out.
+
+**Memory.** A's index measured **2.4 MB** of heap for 5,315 rows with every
+column; the roster's own cache (~9 MB when read) exists today under both. B
+holds the roster and up to a few hundred one-minute quote entries.
+
+**Recommendation: A**, the sweep. It is complete for move queries, a search
+costs nothing upstream and answers in milliseconds, and its load (~35,000
+requests a trading day, 1.5 a second) is flat and known in advance, which is
+what a CDN that refuses bursts rewards. B is cheaper only below ~2,000
+searches a day and fails past ~10,000. If the constant load is the worry, the
+lever is A's bound and cadence (Decisions), not B: sweeping only listings over
+$2B (1,995 names, ~100 requests a sweep) is ~8,000 requests a day, with
+smaller names' moves bounded and stated as B would.
+
+## How it works (A)
 
 ```mermaid
 flowchart LR
   subgraph Browser
-    Builder[Filter builder and chips]
+    Builder[Filter pills and chips]
     Table[Table, paged, with a count]
-    URL[URL: filters, sort, page]
   end
-  subgraph Server["The app's server (today's VM)"]
+  subgraph Server["The app's server, in memory"]
     Search[Search endpoint]
-    Index[(Market index in memory)]
-    Roster[Roster read, 10 min]
-    Lists[Exchange and rating lists, hourly]
-    Sweep[Price sweep, 5 min in session]
-    Warmer[Column warmer, hourly, over $10B]
+    Index[(Market index)]
+    Sweep[Price sweep, 5 min]
+    Warmer[Column warmer, hourly]
   end
-  Nasdaq[Nasdaq: roster, batch quote, per-company reads]
-  Cboe[Cboe: implied vol]
+  Nasdaq[Nasdaq]
+  Cboe[Cboe]
 
-  Builder --> URL --> Search
+  Builder -- filters, sort, page in the URL --> Search
   Search <--> Index
   Search -- page, total, provenance --> Table
-  Roster --> Index
-  Lists --> Index
   Sweep --> Index
   Warmer --> Index
-  Roster -- 1 request --> Nasdaq
-  Lists -- 8 requests --> Nasdaq
+  Index -- roster 10 min, 8 lists hourly --> Nasdaq
   Sweep -- 266 batch quotes --> Nasdaq
-  Warmer -- per-company reads --> Nasdaq
+  Warmer -- per-company reads, over $10B --> Nasdaq
   Warmer --> Cboe
 ```
 
-**The market index** is one table held in the server's memory, one row per
-listing, built from four feeds that each refresh on their own:
+**The market index**, one row per listing, from four feeds refreshed apart:
+the **roster** (Nasdaq's screener feed: name, sector, industry, country, cap;
+one 0.7 s request, every ten minutes as today; its prices are late and never
+used for a move); **membership lists** for exchange and analyst rating, which
+the roster lacks (eight requests an hour); the **sweep**, the batch quote at
+twenty names a request, every listing every five minutes in the session at
+half the gate, and outside it each name's last regular close and move by the
+dated, price-checked join the map already uses; and the **column warmer**,
+P/E, yield, beta, RSI, IV rank and consensus for listings over $10B (918
+measured), hourly in the session, since those are five reads a company.
 
-1. **The roster**: Nasdaq's screener feed, the one the app already reads.
-   One request answers every listing with name, sector, industry, country
-   and market cap (measured: 0.7 s, 5,315 common-equity rows). Read every ten
-   minutes as today. Its prices are a session late, so it sizes and places a
-   name but never says what it did today.
-2. **Membership lists** for the two fields the roster does not carry:
-   exchange (Nasdaq, NYSE, AMEX) and analyst rating (five values). Each is the
-   same feed with Nasdaq's own filter applied, eight requests an hour.
-3. **The price sweep**: the batch quote, twenty names a request, reprices
-   every listing every five minutes during the regular session, at half the
-   gate so a reader opening the terminal never queues behind it. Outside the
-   session each name holds its last regular close and that session's move,
-   by the same dated, price-checked join the map already uses for its 500.
-4. **The column warmer** keeps P/E, yield, beta, RSI, IV rank and analyst
-   consensus fresh for a bounded set, every listing over $10B (918
-   measured), once an hour in the session. These are five reads a company,
-   and only that bound keeps them affordable.
-
-**One search endpoint**, `GET /api/screen`, takes the filters, sort and page
-from the query string, filters every row of the index, sorts, counts and
-answers one page with its total. It makes **no Nasdaq request per search**:
-everything it reads is already in memory, so the hundredth reader costs
-Nasdaq what the first did. A search over all 5,315 rows takes well under a
-millisecond of CPU (measured in isolation, 0.4 ms for a three-filter search,
-sorted). A malformed filter, an unknown column or an out-of-range page is a
-404, as every other route rejects rather than defaults. The screener stops
-calling today's universe and rows endpoints.
-
-**The browser** keeps the table and adds a filter builder above it: a filter
-is a column, a comparison and a value, shown as a removable, editable pill.
-The four chip groups become shortcuts that write pills. Sorting or paging
-calls the endpoint again; the URL is the state, so back and forward work and
-a link is the search.
+**One search endpoint**, `GET /api/screen`, filters every row, sorts, counts
+and answers one page with its total. It makes no Nasdaq request per search; a
+three-filter search over 5,315 rows took 0.4 ms in isolation. A malformed
+filter or unknown column is a 404, as every route rejects rather than
+defaults. **The browser** keeps the table, adds the pills above it, and calls
+the endpoint again to sort or page; the URL is the state.
 
 ## Honest limits, stated on screen
 
-- **Price freshness.** In the session a price is at most about six minutes
-  old (the five-minute cadence plus the minute a sweep takes); the result
-  says "prices as of 10:35 ET". The terminal keeps its own 20-second price
-  for the open name, so a row and the terminal can differ by that much,
-  briefly. Outside the session prices are the last regular close, dated.
-- **Per-company columns cover listings over $10B only.** A filter or sort on
-  P/E, yield, beta, RSI, IV rank, consensus or Signal is answered among those
-  918 and says so: "12 match among the 918 listings over $10B; smaller
-  listings not checked". It is never presented as the whole market.
-- **NYSE yield is missing.** Nasdaq's dividend read answers a yield for its
-  own listings and none for NYSE's (measured during the AI design: of 40 rows,
-  the 8 with a yield were all Nasdaq listings). Until that is fixed a yield
-  filter states how many listings it could not check, rather than reading
-  missing as zero.
-- **Market cap is a session late**, from the roster. Fine for size; it is
-  never used for a move.
-- **Analyst rating** comes from Nasdaq's membership list, and whether it
-  agrees with the per-company consensus column is to be checked before launch;
-  if not, the filter uses the column and is bounded like it.
+- **Freshness**: at most about six minutes old in the session ("prices as of
+  10:35 ET"); the terminal's own 20-second price can briefly differ. Outside
+  the session, the last regular close, dated.
+- **Per-company columns over $10B only**: "12 match among the 918 listings
+  over $10B; smaller listings not checked". Never presented as the market.
+- **NYSE yield is missing** in Nasdaq's per-company read (of 40 rows checked
+  for the AI design, the 8 with a yield were all Nasdaq listings); until
+  fixed, a yield filter states how many it could not check.
+- **Market cap is a session or more late**, from the roster: fine for size.
+- **Analyst rating** uses Nasdaq's list; whether it agrees with the consensus
+  column is checked before launch, else the column is used, bounded.
 
 ## Nasdaq load and risk
 
-Production reaches Nasdaq from one address, and Nasdaq's CDN refuses an
-address that bursts and keeps refusing one that keeps asking. The gate (eight
-in flight, ten starts a second, a cool-down after any 403 or 429) exists
-because of that. This design moves load from per-reader to scheduled, which
-makes it **flat regardless of readers**, but it also makes it **constant**:
-the sweep asks for 266 batches every five minutes whether or not anyone is
-looking. That is the risk to weigh.
+Production reaches Nasdaq from one address, and its CDN refuses an address
+that bursts and keeps refusing one that keeps asking. A moves load from
+per-reader to scheduled: **flat regardless of readers, but constant**, 266
+batches every five minutes whether or not anyone is looking.
 
-**Measured** (dev session's address, not production's; before the
-pre-market opened, so Nasdaq was answering closed-market prices):
+**Measured** (dev session's address, not production's; closed market):
 
 | Run | Requests | Time | Priced | Failures | 403 / 429 |
 | --- | --- | --- | --- | --- | --- |
 | One full sweep, half the gate (4 in flight, 5 a second) | 266 | 53.2 s | 5,311 of 5,315 | 0 | 0 |
-| Fifteen minutes, a sweep every 5 min at the same rate | RUN_REQUESTS | RUN_TIME | RUN_PRICED | RUN_FAIL | RUN_REFUSED |
+| 15 minutes, a sweep every 5 min (3 sweeps) | 798 | 53.1–53.3 s each | 5,311 each | 0 | 0 |
 
-Latency per batch was 159 ms at the median and 402 ms at p95 (max 1.4 s).
-At half the gate the sweep is bounded by the pace, not by Nasdaq: 266
-requests at five a second is 53 s. Production's address has been refused
-before at higher, burstier rates, and it also carries the rest of the app's
-traffic, so a quiet run here is evidence, not proof. Phase 1 runs the sweep
-dark in production for a week before the screener reads it.
+Per-batch latency: median 159–291 ms, p95 0.3–1.6 s, worst 3.0 s. The sweep
+is bounded by its pace, not by Nasdaq. Production's address has been refused
+before at burstier rates and carries the rest of the app's traffic, so a
+quiet run here is evidence, not proof; phase 1 runs it dark there first.
 
-**The budget** (estimates, per trading day, from the measured request counts):
+**Budget** (estimates, per trading day, from measured request counts):
 
-| Read | Cadence | Requests a day | Average in the session |
-| --- | --- | --- | --- |
-| Price sweep, 266 batches | every 5 min, 6.5 h | ~20,750 | 0.9 a second, in 53 s bursts at 5 a second |
-| Closing sweep and the map's dated join | once after the close | ~270 | — |
-| Column warmer, 918 names | hourly in the session | ~13,800 Nasdaq, ~8,300 Cboe | 0.6 a second |
-| Roster and eight lists | 10 min and hourly, all day | ~350 | — |
-| **Total Nasdaq** | | **~35,000 (~0.75M a month)** | **~1.5 a second, 15% of the gate** |
+| Read | Cadence | Requests a day |
+| --- | --- | --- |
+| Sweep, 266 batches | every 5 min, 6.5 h | ~20,750 (0.9/s, in 53 s bursts at 5/s) |
+| Closing sweep and dated join | once after the close | ~270 |
+| Column warmer, 918 names | hourly in the session | ~13,800 Nasdaq, ~8,300 Cboe |
+| Roster and eight lists | 10 min and hourly | ~350 |
+| **Total Nasdaq** | | **~35,000 (~0.75M a month), 1.5/s, 15% of the gate** |
 
-The warmer figure assumes the per-company reads keep today's cache times:
-daily bars refreshed hourly, fundamentals and targets every six hours. None of
-these grow with readers. Weekends and holidays the sweep does not run.
+The warmer assumes today's cache times (daily bars hourly, fundamentals six
+hours). Nothing here grows with readers; weekends the sweep does not run.
 
 ## Cost
 
-**No new Google Cloud service.** The index lives in the app's process on the
-existing e2-small VM. Memory: the roster's rows measured 9.4 MB of heap when
-first read; with prices and the warmer's columns the index is an estimated
-15–25 MB against the VM's 2 GB, and replaces the 250-row universe it
-supersedes. CPU: the sweep parses 266 small JSON answers every five minutes,
-and a search is under a millisecond, so neither moves the VM off its baseline
-at today's traffic. Egress grows by the sweep's downloads (~266 answers of a
-few KB every five minutes, an estimated 1–2 GB a month, inbound, which is
-free) and by result pages to readers (a 50-row page is about 5 KB). The
+**No new Google Cloud service and no database.** The index is ~2.4 MB in the
+app's process on the existing e2-small (2 GB). The sweep parses 266 small
+answers every five minutes and a search is under a millisecond, so CPU stays
+at baseline; inbound transfer is free and a 50-row page is ~5 KB out. The
 monthly bill is unchanged.
 
 ## When something fails
 
-Shown above the results, in the upstream's own words, never as an empty table.
-
 | Case | Status | What the reader sees |
 | --- | --- | --- |
-| Nasdaq refusing (gate cool-down) or slow | 200 | Results from the last sweep: "prices as of 10:35 ET; Nasdaq is refusing requests" |
-| Sweep incomplete (a restart, some batches failed) | 200 | Results, "5,100 of 5,315 priced; 215 not checked" for any filter on price or move |
-| Warmer behind or partly failed | 200 | The bounded count shrinks and says so: "among the 870 of 918 checked" |
-| Roster unreadable, index already built | 200 | The held roster, its time; caps a session older |
-| No index at all (first start, Nasdaq down) | 502 | Nasdaq's own words and the stale banner, as for any feed failure |
-| Malformed filter, unknown column, page past the end | 404 | The table's empty state names the filter |
+| Nasdaq refusing (gate cool-down) or slow | 200 | Last sweep's results, "prices as of 10:35 ET; Nasdaq is refusing requests" |
+| Sweep incomplete (restart, failed batches) | 200 | "5,100 of 5,315 priced; 215 not checked" on any price filter |
+| Warmer behind | 200 | "among the 870 of 918 checked" |
+| Roster unreadable, index built | 200 | The held roster, with its time |
+| No index at all (first start, Nasdaq down) | 502 | Nasdaq's own words and the stale banner |
+| Malformed filter or unknown column | 404 | The empty state names the filter |
 
-A failed sweep never replaces good prices: each batch keeps its last answer
-until a new one lands, and each row knows when it was priced.
+A failed batch never replaces good prices; each row knows when it was priced.
 
 ## Rollout
 
-1. **The index and the sweep, dark.** The roster, lists and sweep run in
-   production with no reader; the sweep's timings and every refusal logged
-   for a week. Outcome: a measured Nasdaq budget from production's address.
-2. **Search on the server.** The search endpoint; the screener moved onto it
-   with the chips as they are, paging, counts and the URL. Outcome: every
-   listing searchable by sector, size, move, exchange and rating.
-3. **The filter builder.** Pills on any column, edited in place; the phone
-   layout at 390px. Can run in parallel with phase 2 once the endpoint's
-   query shape is fixed.
-4. **Per-company columns over $10B.** The warmer widened from 250 to 918
-   names, bounded counts on screen, NYSE yield settled. Can run in parallel
-   with phase 3.
+1. **Index and sweep, dark**: running in production with no reader for a
+   week, timings and refusals logged. Outcome: production's real budget.
+2. **Search on the server**: the endpoint; the screener moved onto it with
+   today's chips, paging, counts and the URL. Every listing searchable.
+3. **Filter pills** on any column, and the 390px layout. In parallel with 2
+   once the query shape is fixed.
+4. **Per-company columns over $10B**: the warmer widened to 918, bounded
+   counts on screen, NYSE yield settled. In parallel with 3.
 
 ## Decisions for the owner
 
-1. **Sweep cadence: five minutes** in the session (~20,750 requests a day).
-   One minute is five times that, ~4.4 a second continuously, near half the
-   gate; fifteen minutes is a third of it and a staler table.
-2. **Bound for per-company columns: over $10B** (918 names, ~13,800 Nasdaq
-   requests a day). Over $2B is 1,995 names and about twice the warmer.
-3. **Page size: fifty rows**, with a count of the whole result.
-4. **Should the map share the sweep?** It already prices its 500 by the same
-   batch quote, every minute while anyone has it open. Reading the sweep
-   would make it flat too, at five-minute-old colours instead of one-minute.
-5. **Run the sweep dark in production for a week first** (phase 1), or ship
-   phases 1 and 2 together and watch.
-6. **No on-demand per-company reads for smaller names.** Hydrating a page of
-   small caps on request would be the one path where Nasdaq load grows with
-   readers; the bounded count is offered instead.
+1. **A or B: A, the sweep** (flat ~35,000 Nasdaq requests a day, complete
+   answers). B is cheaper below ~2,000 searches a day, exceeds the gate near
+   10,000 at N = 500, and cannot answer a broad move query completely.
+2. **Sweep bound: every listing** (266 requests a sweep), or over $2B (1,995
+   names, ~100), with smaller names' moves bounded and disclosed.
+3. **Cadence: five minutes.** One minute is 5× (~4.4/s continuously, near half
+   the gate); fifteen is a third and a staler table.
+4. **Per-company bound: over $10B** (918 names); over $2B is about 2×.
+5. **Page size: fifty rows**, with a count of the whole result.
+6. **Should the map read the sweep?** It prices its 500 by the same batch
+   quote every minute while open; sharing would make it flat too, at
+   five-minute-old colours.
+7. **A week dark in production first**, or ship phases 1 and 2 together.
+8. **No on-demand per-company reads for small names**: the one path where
+   load would grow with readers.
 
 ## Out of scope
 
