@@ -125,7 +125,8 @@ info "npm run check and npm run test pass"
 # ---- Release -----------------------------------------------------------------
 
 unset IDENTITY_PLATFORM_API_KEY INGEST_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET \
-	STRIPE_PRICE_PRO SITE_URL PUBLIC_TRADINGVIEW_CHART CF_BEACON_TOKEN SEC_USER_AGENT
+	STRIPE_PRICE_PRO SITE_URL PUBLIC_TRADINGVIEW_CHART CF_BEACON_TOKEN SEC_USER_AGENT \
+	PRICE_STORE PRICE_STORE_FAST_MS PRICE_STORE_SLOW_MS PRICE_STORE_OUTSIDE_MS PRICE_STORE_GATE_SHARE
 
 if "$tree/deploy/release.sh"; then
 	echo "Released ${head} (${subject}); ${live} was live before. Roll back with: ./deploy/release.sh --tag ${live}"
