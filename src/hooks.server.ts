@@ -30,8 +30,8 @@ import { BEACON_MARKER, beaconTag } from '$lib/server/beacon';
 import { start as startPriceStore } from '$lib/server/prices';
 
 /**
- * Once at boot: the price store's sweeps, if `PRICE_STORE` says so (off by
- * default — see `$lib/server/prices.ts`).
+ * Once at boot: the price store's sweeps (`$lib/server/prices.ts`). A cadence
+ * variable that does not parse throws here and the server does not start.
  */
 export const init: ServerInit = async () => {
 	startPriceStore();
@@ -73,8 +73,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	const write =
-		MUTATIONS.has(event.request.method) &&
-		GUARDED.some((prefix) => event.url.pathname.startsWith(prefix));
+		MUTATIONS.has(event.request.method) && GUARDED.some((prefix) => event.url.pathname.startsWith(prefix));
 
 	try {
 		event.locals.session = await accounts().identity.verifySession(cookie, write);

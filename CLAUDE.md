@@ -343,7 +343,10 @@ read** for every feature, instead of each feature pricing what it draws. The
 load on Nasdaq is flat — about 3.3 requests a second in the session, the same
 for one reader or ten thousand — and known in advance, which is what a CDN that
 refuses bursts rewards. Cboe stays for the option chain and implied vol only.
-Nothing is written anywhere; a restart refills it in about two minutes.
+Nothing is written anywhere; a restart refills it in about two minutes. It
+always runs, in dev and production, started from `hooks.server.ts` `init`;
+there is no switch and no second price path (owner, 5 November 2026 — one user,
+still in development).
 
 Two tiers (`domain/priceStore.ts`): **fast**, every 20 s, is the index and
 sector funds, the 1,000 largest listings, the S&P 500 members outside them, and
@@ -357,10 +360,12 @@ quote; outside it, the last regular close and its move by the map's dated join,
 never the extended print — and outside the session the tiers capture that
 close once and rest. ~1.5 MB of heap for 5,300 names.
 
-`PRICE_STORE=off` (default) runs nothing; `dark` sweeps and logs one line a
-sweep with nothing reading it; `on` lets consumers read. The interface and the
-cadence variables are the docblock of `prices.ts`. Phase 2 moves the readers
-onto it; until then no figure on screen comes from it.
+One log line a sweep. The interface and the cadence variables
+(`PRICE_STORE_*_MS`, `PRICE_STORE_GATE_SHARE`; one that does not parse fails the
+start) are the docblock of `prices.ts`. Under Vitest no store is built — a suite
+installs one over fake sources with `setPriceStore`. Phase 2 moves the readers
+onto it and deletes their own price reads; until then no figure on screen comes
+from it.
 
 ## Accounts
 

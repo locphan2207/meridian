@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { GateClosed } from './gate';
 import { UpstreamError } from './http';
-import { Lane, PriceStore, storeConfig, type StoreDeps } from './prices';
+import {
+	Lane,
+	PriceStore,
+	price,
+	promote,
+	ready,
+	setPriceStore,
+	status,
+	storeConfig,
+	type StoreDeps
+} from './prices';
 
 describe('storeConfig', () => {
-	it('is off with nothing set, at the default cadences', () => {
+	it('takes the default cadences with nothing set', () => {
 		expect(storeConfig({})).toEqual({
-			mode: 'off',
 			fastMs: 20_000,
 			slowMs: 300_000,
 			outsideMs: 0,
@@ -14,16 +23,14 @@ describe('storeConfig', () => {
 		});
 	});
 
-	it('reads the switch and the cadences', () => {
+	it('reads the cadences', () => {
 		expect(
 			storeConfig({
-				PRICE_STORE: 'dark',
 				PRICE_STORE_FAST_MS: '15000',
 				PRICE_STORE_SLOW_MS: '600000',
 				PRICE_STORE_GATE_SHARE: '0.4'
 			})
 		).toMatchObject({
-			mode: 'dark',
 			fastMs: 15_000,
 			slowMs: 600_000,
 			share: 0.4
@@ -31,13 +38,10 @@ describe('storeConfig', () => {
 	});
 
 	it('rejects what it does not understand rather than defaulting', () => {
-		expect(() => storeConfig({ PRICE_STORE: 'yes' })).toThrow(/off, dark or on/);
-		expect(() => storeConfig({ PRICE_STORE: 'on', PRICE_STORE_FAST_MS: '20s' })).toThrow(
-			/PRICE_STORE_FAST_MS/
-		);
-		expect(() => storeConfig({ PRICE_STORE: 'on', PRICE_STORE_FAST_MS: '100' })).toThrow();
-		expect(() => storeConfig({ PRICE_STORE: 'on', PRICE_STORE_GATE_SHARE: '2' })).toThrow(/SHARE/);
-		expect(() => storeConfig({ PRICE_STORE: 'on', PRICE_STORE_OUTSIDE_MS: '10' })).toThrow(/OUTSIDE/);
+		expect(() => storeConfig({ PRICE_STORE_FAST_MS: '20s' })).toThrow(/PRICE_STORE_FAST_MS/);
+		expect(() => storeConfig({ PRICE_STORE_FAST_MS: '100' })).toThrow();
+		expect(() => storeConfig({ PRICE_STORE_GATE_SHARE: '2' })).toThrow(/SHARE/);
+		expect(() => storeConfig({ PRICE_STORE_OUTSIDE_MS: '10' })).toThrow(/OUTSIDE/);
 	});
 });
 
@@ -102,7 +106,6 @@ function fakes(overrides: Partial<StoreDeps> = {}) {
 }
 
 const config = {
-	mode: 'dark' as const,
 	fastMs: 20_000,
 	slowMs: 300_000,
 	outsideMs: 0,
@@ -251,5 +254,43 @@ describe('PriceStore', () => {
 		expect(p.pct).toBeCloseTo((100 / 98 - 1) * 100, 9);
 		// Captured: nothing is due until the window opens.
 		expect(store.status().tiers.fast.next).toBeUndefined();
+	});
+});
+
+describe('the process store', () => {
+	it('is not built under Vitest, so nothing reaches an upstream', async () => {
+		setPriceStore(undefined);
+		expect(price('AAPL')).toBeUndefined();
+		expect(status()).toBeUndefined();
+		promote('AAPL');
+		await ready();
+	});
+
+	it('answers from an installed store, and ready() waits for the first fast sweep', async () => {
+		const f = fakes();
+		const store = new PriceStore({ ...config }, f.deps);
+		setPriceStore(store);
+		let done = false;
+		const waiting = ready().then(() => (done = true));
+		await Promise.resolve();
+		expect(done).toBe(false);
+		await store.sweep('fast');
+		await waiting;
+		expect(done).toBe(true);
+		expect(price('S1')).toMatchObject({ basis: 'live', tier: 'fast' });
+		expect(status()?.held).toBe(47);
+		setPriceStore(undefined);
+	});
+
+	it('ready() resolves after a refused first sweep too', async () => {
+		const f = fakes({
+			quoteBatch: async () => {
+				throw new GateClosed({ status: 429, message: 'Too Many Requests', until: Date.now() + 1000 });
+			}
+		});
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+		await store.ready();
+		expect(store.price('S1')).toBeUndefined();
 	});
 });
