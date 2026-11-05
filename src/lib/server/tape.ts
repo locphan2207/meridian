@@ -76,7 +76,7 @@ export interface MarketOverview {
 export const BENCHMARK = 'SPY';
 
 /** State Street writes a share class `BRK.B`; Nasdaq's screener and batch quote `BRK/B`. */
-const nasdaqSpelling = (symbol: string) => symbol.replace('.', '/');
+export const nasdaqSpelling = (symbol: string) => symbol.replace('.', '/');
 
 /**
  * The head of the universe, priced from the price store.

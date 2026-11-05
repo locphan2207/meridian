@@ -398,6 +398,12 @@ export interface ApiEarningsDate {
 export interface ApiCompany {
 	symbol: string;
 	name: string;
+	/**
+	 * Nasdaq's classification, from its screener feed — the map's labels — and
+	 * from the quote summary only where the feed lacks the name. `industry`
+	 * ("Computer Manufacturing") is the terminal header's tag; `sector`
+	 * ("Technology") stands in for it where no industry is published.
+	 */
 	sector?: string;
 	industry?: string;
 	exchange?: string;
