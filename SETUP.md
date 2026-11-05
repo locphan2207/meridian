@@ -35,8 +35,9 @@ had to ship in the JavaScript every visitor downloads.
 | `LIVE PX` | A stream is open. No provider streams today, so you will not see it. |
 | `FEED ERROR` | A refresh failed — hover the chip, the tooltip carries the reason. |
 
-`DELAYED PX` is accurate rather than degraded: Cboe's quotes are delayed at
-source anyway.
+`DELAYED PX` is accurate rather than degraded: prices are Nasdaq's, swept by
+the server's price store every 20 seconds for the fast tier and every five
+minutes for the rest, and Cboe's chains are delayed at source anyway.
 
 ### The price store
 
