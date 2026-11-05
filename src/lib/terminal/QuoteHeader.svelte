@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { priceStamp } from '$lib/domain/priceStamp';
 	import type { QuoteView } from '$lib/domain/quote';
 	import type { SymbolView } from '$lib/data/view';
 	import type { Tick } from '$lib/state/live.svelte';
@@ -52,6 +53,30 @@
 	 */
 	const pending = $derived(q.pricePending);
 
+	/*
+	 * How current the headline is, beside it: when the price was read, on the
+	 * reader's own clock, and how often its tier is repriced — or, outside the
+	 * session, which session's close it is. This replaced the top bar's
+	 * `DELAYED PX` chip and refresh countdown, which read as if they applied to
+	 * every name when the 20-second cadence is the fast tier's alone (owner,
+	 * November 2026). The words are `domain/priceStamp.ts`'s; the cadence is
+	 * the server's (`ApiSnapshot.refreshMs`). No time, no line.
+	 *
+	 * `Date.now()` only tells today's reading from an older one; the stamp is
+	 * recomputed with every price that lands, so it needs no tick of its own.
+	 */
+	const stamp = $derived(
+		pending || !view
+			? undefined
+			: priceStamp({
+					at: view.pricedAt,
+					now: Date.now(),
+					basis: view.basis,
+					closeDate: view.closeDate,
+					refreshMs: view.refreshMs
+				})
+	);
+
 	const cellPending = (from: 'snapshot' | 'company'): boolean =>
 		from === 'company' ? companyPending : pending;
 </script>
@@ -92,6 +117,10 @@
 				</span>
 			{/if}
 		</div>
+
+		{#if stamp}
+			<span class="as-of" title={stamp.title}>{stamp.text}</span>
+		{/if}
 	</div>
 
 	<div class="strip">
@@ -181,6 +210,18 @@
 	.after-hours {
 		font-size: var(--text-small);
 		color: rgb(var(--ink) / 0.4);
+	}
+
+	/* Chrome: the label ink, never --up/--down or the accent — it says how
+	   current the price is, not which way it went. */
+	.as-of {
+		font-size: var(--text-micro);
+		letter-spacing: 0.02em;
+		color: var(--ink-label);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		max-width: 100%;
 	}
 
 	.strip {

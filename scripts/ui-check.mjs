@@ -104,22 +104,6 @@ const DRAWER_TABS = (() => {
 	return [...body.matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
 })();
 
-/**
- * Every word the status chip can say below 1024, read from the component.
- *
- * The top bar's fit is measured with each of them forced into the chip, not
- * with the one the run happens to be in: a check that only ever sees
- * `DELAYED` would go green for a `WAITING` that pushed the avatar off a
- * phone. Read from the source for the reason `DRAWER_TABS` is — a list here
- * would be a second copy that could fall behind.
- */
-const CHIP_WORDS = (() => {
-	const source = readFileSync(join(ROOT_DIR, 'src/lib/shell/StatusCluster.svelte'), 'utf8');
-	const body = source.match(/const brief = \$derived\(([^;]*)\);/)?.[1];
-	if (!body) throw new Error('brief not found in src/lib/shell/StatusCluster.svelte');
-	return [...body.matchAll(/'([A-Z][A-Z ]*)'/g)].map((m) => m[1]);
-})();
-
 const PORT = Number(process.env.UI_PORT ?? 5199);
 const BASE = `http://localhost:${PORT}`;
 const SHOT_DIR = '/tmp/meridian-ui';
@@ -567,15 +551,23 @@ async function suiteError(browser) {
 		await page.close();
 	}
 
-	/* The status chip, which is the one always-visible signal. */
+	/*
+	 * A feed that stops answering is disclosed by the stale banner. The top
+	 * bar's FEED ERROR chip said it too until November 2026, when the chip was
+	 * removed (provenance is now per name, beside its price), so the banner is
+	 * now the one signal and this is what holds it.
+	 */
 	{
 		const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
 		await page.route('**/api/**', (r) => r.abort('failed'));
 		await open(page, '/terminal/AAPL');
 		await sleep(4000);
 
-		const chip = await page.locator('[data-feed]').first().innerText().catch(() => '');
-		check('status chip reads FEED ERROR', /FEED ERROR/i.test(chip), { chip });
+		const banner = await page.locator('.banner[role="status"]').first().innerText().catch(() => '');
+		check('a dead feed raises the stale banner', /Feed lost at/i.test(banner), { banner });
+		check('the stale banner states its time without forcing ET', !/\bET\b/.test(banner), { banner });
+		const chip = await page.locator('[data-feed]').count();
+		check('the top bar carries no feed chip', chip === 0, { chip });
 		await page.close();
 	}
 
@@ -752,16 +744,15 @@ async function clipped(page) {
 }
 
 /**
- * The top bar names the site and fits, whatever the chip says.
+ * The top bar names the site and fits.
  *
  * Below 1024 the wordmark was hidden by #67 and #68 to make room for the
  * lifted type, and the owner overruled it: the site was named nowhere on a
- * phone. Keeping it costs every spare pixel at 360, so this holds both halves
- * of that bargain at once — the wordmark drawn at no less than the brand's
- * 14px and not overlapped by the magnifier, and nothing in the page clipped
- * at the right edge with each of the chip's words forced in turn. The
- * countdown is left as the feed has it; it is drawn from 768 up whenever a
- * poll is due, which is the usual state of a run.
+ * phone. This holds both halves of that bargain — the wordmark drawn at no
+ * less than the brand's 14px and not overlapped by the magnifier, and nothing
+ * in the page clipped at the right edge. (It once forced each of the status
+ * chip's words in turn; the chip and the countdown were removed in November
+ * 2026, when how current a price is moved beside the price.)
  */
 async function topBarFits(page, name) {
 	const mark = await page.evaluate(() => {
@@ -781,14 +772,40 @@ async function topBarFits(page, name) {
 		mark
 	);
 
-	for (const word of CHIP_WORDS) {
-		await page.evaluate((word) => {
-			const brief = document.querySelector('.topbar [data-feed] .brief');
-			if (brief) brief.textContent = word;
-		}, word);
-		const cut = await clipped(page);
-		check(`${name}: nothing clipped with the chip reading ${word}`, cut.length === 0, cut);
-	}
+	const cut = await clipped(page);
+	check(`${name}: nothing clipped in the top bar's row`, cut.length === 0, cut);
+}
+
+/**
+ * The terminal header's freshness line — "As of 11:32:05 AM PST · refreshes
+ * every 20s", or "Close · Wed, Nov 4" — drawn whole, in the reader's zone.
+ *
+ * It ellipsises rather than pushing the page sideways, so a line that grew
+ * past a phone would not trip `sideways()`; this measures it instead. And it
+ * must be the browser's clock: the run's context sets a zone that is not New
+ * York's, so an "ET" or "EST" here is a stamp that ignored it.
+ */
+async function asOfLine(page, name) {
+	await page
+		.waitForFunction(() => document.querySelector('.quote .as-of'), null, { timeout: 15000 })
+		.catch(() => {});
+	const line = await page.evaluate(() => {
+		const el = document.querySelector('.quote .as-of');
+		if (!el) return { drawn: false };
+		return {
+			drawn: el.checkVisibility() && el.getBoundingClientRect().width > 0,
+			text: el.textContent.trim(),
+			whole: el.scrollWidth <= el.clientWidth + 1
+		};
+	});
+	check(`${name}: the header says how current the price is`, line.drawn, line);
+	if (!line.drawn) return;
+	check(`${name}: the freshness line fits on one line`, line.whole, line);
+	check(
+		`${name}: the freshness line is the reader's clock, with no countdown or badge`,
+		/^(As of|Close ·)/.test(line.text) && !/\b(ET|EST|EDT|delayed)\b/i.test(line.text),
+		line
+	);
 }
 
 /**
@@ -1010,7 +1027,9 @@ async function suitePhone(browser) {
 		viewport: { width: 390, height: 844 },
 		isMobile: true,
 		hasTouch: true,
-		deviceScaleFactor: 2
+		deviceScaleFactor: 2,
+		// Not New York's, so a price stamp that ignored the reader's zone shows.
+		timezoneId: 'America/Los_Angeles'
 	});
 	const log = instrument(page);
 
@@ -1039,6 +1058,7 @@ async function suitePhone(browser) {
 	check('phone: the drawer\'s tabs start above y=580', tabsAt < 580, { tabsAt });
 
 	await topBarFits(page, 'phone');
+	await asOfLine(page, 'phone');
 
 	await phoneTabs(page, 'phone');
 
@@ -1066,10 +1086,8 @@ async function suitePhone(browser) {
 	await assertClean(log, 'phone: terminal');
 	await page.close();
 
-	/*
-	 * 360, the narrowest Android width in common use and the one the
-	 * wordmark has the least room at: 8px spare with the chip at its widest.
-	 */
+	/* 360, the narrowest Android width in common use and the one the
+	 * wordmark has the least room at. */
 	{
 		const narrow = await browser.newPage({
 			viewport: { width: 360, height: 800 },

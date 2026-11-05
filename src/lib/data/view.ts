@@ -84,6 +84,12 @@ export interface SymbolView {
 	pricedAt?: number;
 	/** The price store's tier: `slow` names are repriced every five minutes. */
 	tier?: PriceTier;
+	/** The tier's sweep interval, ms, as the server runs it. */
+	refreshMs?: number;
+	/** `live` in the session; `close` is the last regular close. */
+	basis?: 'live' | 'close';
+	/** For `close`, the session date it belongs to. */
+	closeDate?: string;
 
 	/* ---- The rest, kept whole ---- */
 
@@ -146,6 +152,9 @@ export function withSnapshot(view: SymbolView, snap: ApiSnapshot): SymbolView {
 		source: snap.source,
 		pricedAt: snap.at,
 		tier: snap.tier,
+		refreshMs: snap.refreshMs,
+		basis: snap.basis,
+		closeDate: snap.closeDate,
 		pending: false,
 		stale: false
 	};
