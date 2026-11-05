@@ -29,15 +29,14 @@ streaming option. A Finnhub websocket used to provide one behind an optional
 key; it was removed because Finnhub's free plan is personal-use only and the key
 had to ship in the JavaScript every visitor downloads.
 
-| Chip reads | Means |
-| --- | --- |
-| `DELAYED PX` | The normal state. REST snapshots every 20s. |
-| `LIVE PX` | A stream is open. No provider streams today, so you will not see it. |
-| `FEED ERROR` | A refresh failed — hover the chip, the tooltip carries the reason. |
-
-`DELAYED PX` is accurate rather than degraded: prices are Nasdaq's, swept by
-the server's price store every 20 seconds for the fast tier and every five
-minutes for the rest, and Cboe's chains are delayed at source anyway.
+There is no status chip. How current a price is, is said beside it — the
+terminal header's line under the headline ("As of 11:32:05 AM PST · refreshes
+every 20s", or "Close · Wed, Nov 4" outside the session), in your browser's
+time zone — and a failed refresh raises the stale banner, whose tooltip
+carries the reason. Prices are Nasdaq's, swept by the server's price store
+every 20 seconds for the fast tier and every five minutes for the rest
+(`PRICE_STORE_FAST_MS` / `PRICE_STORE_SLOW_MS`, which the header's interval
+reads), and Cboe's chains are delayed at source anyway.
 
 ### The price store
 
@@ -156,8 +155,8 @@ If you widen the screener's hydration window, `HYDRATE` in
 
 ## Troubleshooting
 
-Upstream failures carry their own explanation into the UI — the status chip's
-tooltip and search's footer both show it.
+Upstream failures carry their own explanation into the UI — the stale
+banner's tooltip and search's footer both show it.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -165,8 +164,8 @@ tooltip and search's footer both show it.
 | Crowd panel says "No tagged messages" | Nobody is posting about that ticker | Expected for a quiet name. |
 | Screener P/E and RSI columns are dashes | Below $10B they are never read; above it, the warmer has not reached the name yet after a restart | Expected — the footnote counts how many are read so far. |
 | A stat is a dash and stays one | That upstream has no value for this listing | Expected. An ETF has no P/E; a young listing has no beta. |
-| Stale banner, everything at 45% | A snapshot refresh failed outright | Hover the chip for the reason; the banner's Retry re-fetches. |
-| Prices move only every 20 seconds, chip says `DELAYED PX` | That is the feed's cadence | Expected — it polls. |
+| Stale banner, everything at 45% | A snapshot refresh failed outright | Hover the banner for the reason; its Retry re-fetches. |
+| Prices move only every 20 seconds, or every 5 minutes for a small name | That is its tier's cadence; the line under the price says which | Expected — it polls. |
 | Chart says "No price history" | The bars endpoint answered with none for this listing | Expected for a brand-new listing; otherwise check `/api/bars/SYMBOL`. |
 | Chart pane is blank with `PUBLIC_TRADINGVIEW_CHART=on` | `s3.tradingview.com` is blocked | Ad-blockers and strict CSPs do this. Check the console for a blocked resource. |
 | Cloudflare Web Analytics shows 0 visits | The site is set to "Automatic setup", which needs a proxied record; ours is DNS-only | Switch it to JS snippet, then `CF_BEACON_TOKEN=<its token> ./deploy/release.sh`. View source should then show `cloudflareinsights`. |
