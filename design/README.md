@@ -168,9 +168,13 @@ them — and it is the one the implementation cares about most.
 
 ### 2. Provenance is disclosed, never faked
 
-Nothing on screen is simulated. Every figure comes from a real upstream, and the
-top bar's chip reports *how current* the data is (`LIVE PX`, `DELAYED PX`,
-`FEED ERROR`, `CONNECTING`) rather than whether it is real.
+Nothing on screen is simulated. Every figure comes from a real upstream, and
+*how current* a price is, is disclosed per name beside the price: the terminal
+header's line under the headline — when it was read, on the reader's clock,
+and how often its tier is repriced, or which session's close it is — and the
+watchlist rail's slow-row time. The top bar's chip (`LIVE PX`, `DELAYED PX`,
+`FEED ERROR`) did this job once for the whole screen and was removed in
+November 2026 (see the log): a feed that fails is the stale banner's to say.
 
 A feature that would need invented data needs a real source first. This is not
 negotiable: the product's entire credibility is that it does not make things up.
@@ -611,10 +615,8 @@ The layout changes, not just the spacing:
   same 2px lift (see Type), so every type-driven fix the phone needed applies
   here too, and only the single column, the bottom bar and the phone's dropped
   cells stay below 768. The top bar keeps its five views with the map as "Map",
-  search as its magnifier, and the full lockup, mark and wordmark: the status
-  chip says its state in one word (`DELAYED`, `LIVE`, `NO FEED`, `WAITING`,
-  with the full label in its accessible name) and the bar's gap is 8px, which
-  leaves 14px spare at 768 with the chip at its widest. Before the lift the bar
+  search as its magnifier, and the full lockup, mark and wordmark, with the
+  bar's gap at 8px and the status cluster down to the avatar. Before the lift the bar
   had run 62px past the right edge with "Market map" in full, unseen, because
   the frame clips rather than scrolls. The quote header
   is two rows — the identity, then the strip of eight across the full
@@ -629,11 +631,10 @@ The layout changes, not just the spacing:
   read → range → chart → signals → news. Search becomes a full-width sheet from
   the top rather than a centred palette. The top bar keeps the full lockup,
   because the site has to be named somewhere on a phone: the room for the
-  wordmark's 95px at its 14px floor comes from the chip's one-word label, the
-  8px gap and the refresh countdown, which is not drawn below 768 (the chip's
-  title still says quotes refresh every 20s). That leaves 8px spare at 360
-  with the chip at its widest. 320 is not supported, and there the avatar is
-  cut by 18px.
+  wordmark's 95px at its 14px floor comes from the 8px gap, and since November
+  2026 from the status chip and countdown being gone from the bar altogether.
+  The quote header's freshness line sits under the price on a line of its own.
+  320 is not supported.
 
   **Signal Read is a compact card.** At 206px it was a quarter of an iPhone 14
   and left three rows of the drawer above the bottom bar; it is 109 now, and
@@ -908,6 +909,19 @@ decision was made is not recoverable from the code.
   view its room below 1280 out of item padding, and below 1024 by dropping
   the refresh countdown as the phone already did. The disclosure under the
   feed quotes 5 U.S.C. § 13107(c). Nothing animates.
+- **2026-11-05 — Freshness moves beside the price.** Owner's request: the top
+  bar's `DELAYED PX` chip, its refresh countdown and the `HH:MM ET` clock
+  "seem to apply to all stocks" when the 20-second cadence is the price
+  store's fast tier only. All three are gone; the top bar keeps the session
+  dot and the exchange's word for the session. The terminal header has one
+  quiet line under the price, in the label ink: "As of 11:32:05 AM PST ·
+  refreshes every 20s" (seconds only under a one-minute cadence), "Close · Wed,
+  Nov 4" outside the session, the time alone for a name the store does not
+  hold yet. Not a countdown, no badge, no "delayed". The clock is the
+  browser's — the rail's slow-row time and the stale banner's too — because a
+  stamp of when a price was taken is the reader's to read; schedule times stay
+  ET. The interval is the server's (`ApiSnapshot.refreshMs`), so a changed
+  `PRICE_STORE_*_MS` cannot make the label lie.
 - **2026-10-31 — The profile's summary is Wikipedia's.** Owner's choice:
   Nasdaq's company-written blurb was a sentence of promotion for Intel and
   one line for NVIDIA, so the paragraph under the facts is now the first
@@ -1577,7 +1591,7 @@ The original design was implemented in full except where noted:
 | Hand-drawn SVG candles, MA, volume and MACD bands | A hand-drawn SVG line of closes with a crosshair, from our own bars (TradingView embed behind a flag) | TradingView's embed replaced the first drawing for its pan, zoom and crosshair, but drew from its own delayed feed, so the chart could disagree with the figures above it. The line came back to our bars and to no third-party code |
 | Toolbar with 9 drawing tools + indicator chips | Range control + OHLC readout | Drawing tools were never built; dead controls would promise them |
 | App frame `1660 × 1010`, radius, ring, shadow | Fills the window, flat | The boxed frame drew a border around the product on any display bigger than the mock |
-| `SIMULATED DATA` chip | `LIVE PX` / `DELAYED PX` / `FEED ERROR` | Nothing is simulated any more, so the chip discloses currency instead |
+| `SIMULATED DATA` chip | A per-name line beside the headline price: its time on the reader's clock and its tier's refresh interval | Nothing is simulated any more. The chip first disclosed currency instead (`DELAYED PX`), then went (November 2026) because one chip for the screen read as true of every name when the cadence is per tier |
 | 12 modelled symbols + 61 hashed names, 9 sectors | ~5,300 live common-stock listings, every one searched, sectors drawn from the tape | Real upstreams replaced the fixture entirely |
 | Option-chain ticket, `Trade` button | Not built | The product reads; it does not trade |
 | Account proof stats `61 / 9 / 7` | `All / 11 / 7`: every US common stock, sectors read from a constant | Copy that moves with the thing it describes |

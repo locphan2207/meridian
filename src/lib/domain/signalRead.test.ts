@@ -152,7 +152,8 @@ describe('readFor', () => {
 				volume: 1e7,
 				iv30: 0.55,
 				source: 'nasdaq',
-				at: NOW
+				at: NOW,
+				basis: 'live'
 			}),
 			crowd,
 			extended: { symbol: 'NVDA', session: 'post', last: 141, change: 1, changePct: 0.7, at: NOW } as unknown as SymbolView['extended']

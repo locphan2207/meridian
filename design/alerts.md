@@ -344,9 +344,10 @@ built in `domain/alerts.ts` from the sample, never from the condition:
 
 > **AMZN reports in 2 sessions** — Thu 30 Oct, after the close (estimated date)
 
-The time is the **quote's** timestamp, not the evaluator's clock. "Delayed" is
-the status chip's word, so the notification and the terminal disclose the same
-thing. A notification is short of room; the full line is in the inbox, and the
+The time is the **quote's** timestamp, not the evaluator's clock. (The status
+chip whose word "Delayed" this borrowed was removed in November 2026; the
+terminal now states a price's time on the reader's clock beside it, which a
+notification should follow if this is built.) A notification is short of room; the full line is in the inbox, and the
 notification's body is at least "$190.12 at 14:32 ET (delayed)".
 
 **A failed read never fires and never disappears.** Three records, written

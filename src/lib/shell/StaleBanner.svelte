@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { feed } from '$lib/state/feed.svelte';
+	import { live } from '$lib/state/live.svelte';
 </script>
 
+<!-- The failure's own words ride on the title, as they did on the top bar's
+     FEED ERROR chip before it was removed (November 2026). -->
 {#if feed.stale}
-	<div class="banner" role="status">
+	<div class="banner" role="status" title={live.error}>
 		<span class="dot"></span>
-		<span>Feed lost at {feed.asOf} ET · showing last known prices</span>
+		<span>Feed lost at {feed.asOf} · showing last known prices</span>
 		<div class="spacer"></div>
 		<button class="retry" onclick={() => feed.retry()}>Retry</button>
 	</div>
