@@ -17,7 +17,7 @@
 		 * A cold rail is the app's first impression, and it used to make the worst
 		 * possible one: eight rows of `— —`, which in this app means "we asked and
 		 * there is no price", held for as long as the first wave took and then
-		 * replaced by eight live quotes. The symbol and the name are known from the
+		 * replaced by eight live quotes. The symbol is known from the
 		 * list itself and stay put; only the two figures the feed owes are
 		 * withheld.
 		 */
@@ -64,8 +64,13 @@
 	 * terminal header's words (`domain/priceStamp.ts`).
 	 */
 	const pricedTime = $derived(pending ? undefined : slowPriceTime(quote.tier, quote.pricedAt));
+	/**
+	 * The row draws the ticker alone (owner, November 2026); the company's name
+	 * stays reachable as the hover title, with the price's age when it has one.
+	 */
 	const title = $derived.by(() => {
-		if (!pricedTime) return undefined;
+		const who = quote.name ? `${quote.symbol} · ${quote.name}` : quote.symbol;
+		if (!pricedTime) return who;
 		const stamp = priceStamp({
 			at: quote.pricedAt,
 			now: Date.now(),
@@ -73,7 +78,7 @@
 			closeDate: quote.closeDate,
 			refreshMs: quote.refreshMs
 		});
-		return stamp ? `${quote.symbol} · ${stamp.text}` : undefined;
+		return stamp ? `${who} · ${stamp.text}` : who;
 	});
 </script>
 
@@ -85,11 +90,7 @@
 		<span class="grid">
 			<span class="ident">
 				<span class="symbol">{quote.symbol}</span>
-				<!-- The time leads, so a long name's ellipsis cannot hide it. -->
-				<span class="name"
-					>{#if pricedTime}<span class="priced">{pricedTime}{quote.name ? ' · ' : ''}</span
-						>{/if}{quote.name ?? ''}</span
-				>
+				{#if pricedTime}<span class="priced">{pricedTime}</span>{/if}
 			</span>
 			{#if pending}
 				<span class="last loading"><Skeleton width="42px" height="9px" /></span>
@@ -156,8 +157,8 @@
 
 	.ident {
 		display: flex;
-		flex-direction: column;
-		gap: 1px;
+		align-items: baseline;
+		gap: 6px;
 		min-width: 0;
 	}
 
@@ -167,16 +168,10 @@
 		letter-spacing: 0.01em;
 	}
 
-	.name {
-		font-size: var(--text-micro);
-		color: var(--ink-caption-dim);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
 	.priced {
+		font-size: var(--text-micro);
 		color: var(--ink-caption);
+		white-space: nowrap;
 	}
 
 	.last {
@@ -208,11 +203,8 @@
 
 	.remove {
 		position: absolute;
-		/* The row grid centres every column against the tallest cell — the
-		 * two-line ident block — so the × has to match that centre, not the
-		 * top of the row. */
 		top: 6px;
-		height: 28px;
+		height: 16px;
 		right: 10px;
 		display: grid;
 		place-items: center;
@@ -224,19 +216,14 @@
 		opacity: 1;
 	}
 
-	/* 1280–1599: the rail narrows, so the company name goes and the row
-	   collapses to a single line. The remove control re-centres with it. */
+	/* 1280–1599: the rail narrows, so the price's time goes too. */
 	@media (max-width: 1599px) and (min-width: 1280px) {
-		.name {
+		.priced {
 			display: none;
 		}
 
 		.grid {
 			grid-template-columns: 1fr 52px 46px 14px;
-		}
-
-		.remove {
-			height: 16px;
 		}
 	}
 </style>

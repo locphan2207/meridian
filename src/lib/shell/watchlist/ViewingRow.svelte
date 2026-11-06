@@ -43,9 +43,8 @@
 	<!-- Dimmed as a whole: these values are real, but this row isn't yours yet. -->
 	<div class="body">
 		<div class="grid">
-			<span class="ident">
+			<span class="ident" title={quote.name ? `${quote.symbol} · ${quote.name}` : quote.symbol}>
 				<span class="symbol">{quote.symbol}</span>
-				<span class="name">{quote.name ?? ''}</span>
 			</span>
 			{#if pending}
 				<span class="last loading"><Skeleton width="42px" height="9px" /></span>
@@ -129,14 +128,6 @@
 		letter-spacing: 0.01em;
 	}
 
-	.name {
-		font-size: var(--text-micro);
-		color: var(--ink-caption-dim);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
 	.last {
 		font-size: var(--text-figure);
 		text-align: right;
@@ -195,12 +186,8 @@
 		}
 	}
 
-	/* 1280–1599: the rail narrows and drops the company name, as the rows do. */
+	/* 1280–1599: the rail narrows. */
 	@media (max-width: 1599px) and (min-width: 1280px) {
-		.name {
-			display: none;
-		}
-
 		.grid {
 			grid-template-columns: 1fr 52px 46px;
 		}
