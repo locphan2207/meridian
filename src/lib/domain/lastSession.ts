@@ -36,8 +36,15 @@
  *
  * When neither holds the snapshot is `undefined` and the move is known only
  * for a name nothing has traded in since the close, whose quote still states
- * the session's move itself. Every other name is left without a move rather
- * than given a guess: absent means absent, and the map draws it uncoloured.
+ * the session's move itself — or, for a row whose close its own stamp dates,
+ * from the batch quote's own previous close, once the same quote page
+ * confirms the batch quote states that session's (`previousClosesConfirmed`
+ * in `domain/priceStore.ts`). That is what colours the evening: on 6 November
+ * 2026 the screener read Nov 5 at AAPL $345.15, a print after Nov 5's
+ * $344.17 close, so neither basis could be established and, without it,
+ * every member was uncoloured. Every other name is left without a move
+ * rather than given a guess: absent means absent, and the map draws it
+ * uncoloured.
  */
 
 import type { TapeSession } from './session';
