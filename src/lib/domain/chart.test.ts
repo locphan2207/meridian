@@ -1,24 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 
-import type { ApiBar } from '$lib/data/api';
+import type { ApiBar } from "$lib/data/api";
 import {
-	baselineOf,
-	closeBefore,
-	closeOn,
-	chartReadout,
-	chartWindow,
-	intradayDay,
-	moveBasis,
-	pointLabel,
-	REGULAR_WINDOW,
-	positions,
-	priceTicks,
-	timeTicks,
-	trendLine,
-	withExtendedPrint,
-	withLatest,
-	type LivePrint
-} from './chart';
+  baselineOf,
+  closeBefore,
+  closeOn,
+  chartReadout,
+  chartWindow,
+  intradayDay,
+  moveBasis,
+  pointLabel,
+  REGULAR_WINDOW,
+  positions,
+  priceTicks,
+  timeTicks,
+  trendLine,
+  withExtendedPrint,
+  withLatest,
+  type LivePrint,
+} from "./chart";
 
 /**
  * The chart's pure half.
@@ -31,487 +31,776 @@ import {
  */
 
 const et = (date: string, time: string) => Date.parse(`${date}T${time}-04:00`);
-const iso = (date: string, time: string) => new Date(et(date, time)).toISOString();
+const iso = (date: string, time: string) =>
+  new Date(et(date, time)).toISOString();
 
-const day = (date: string, close: number, extra: Partial<ApiBar> = {}): ApiBar => ({
-	date,
-	open: close,
-	high: close,
-	low: close,
-	close,
-	volume: 1000,
-	...extra
+const day = (
+  date: string,
+  close: number,
+  extra: Partial<ApiBar> = {},
+): ApiBar => ({
+  date,
+  open: close,
+  high: close,
+  low: close,
+  close,
+  volume: 1000,
+  ...extra,
 });
 
-const print = (at: number, px: number, extra: Partial<LivePrint> = {}): LivePrint => ({
-	at,
-	px,
-	...extra
+const print = (
+  at: number,
+  px: number,
+  extra: Partial<LivePrint> = {},
+): LivePrint => ({
+  at,
+  px,
+  ...extra,
 });
 
-describe('withLatest — daily ranges', () => {
-	const history = [day('2026-10-14', 100), day('2026-10-15', 101)];
+describe("withLatest — daily ranges", () => {
+  const history = [day("2026-10-14", 100), day("2026-10-15", 101)];
 
-	it('moves the last candle when the print is from its session', () => {
-		const out = withLatest(history, print(et('2026-10-15', '14:00:00'), 104, { high: 105, low: 99 }), '3M', true)!;
-		expect(out).toHaveLength(2);
-		expect(out[1]).toMatchObject({ date: '2026-10-15', open: 101, high: 105, low: 99, close: 104 });
-	});
+  it("moves the last candle when the print is from its session", () => {
+    const out = withLatest(
+      history,
+      print(et("2026-10-15", "14:00:00"), 104, { high: 105, low: 99 }),
+      "3M",
+      true,
+    )!;
+    expect(out).toHaveLength(2);
+    expect(out[1]).toMatchObject({
+      date: "2026-10-15",
+      open: 101,
+      high: 105,
+      low: 99,
+      close: 104,
+    });
+  });
 
-	it('appends today when the history has not caught up yet', () => {
-		const out = withLatest(
-			history,
-			print(et('2026-10-16', '10:15:00'), 103, { open: 102, high: 103.5, low: 101.5, volume: 500 }),
-			'1M',
-			true
-		)!;
-		expect(out).toHaveLength(3);
-		expect(out[2]).toEqual({ date: '2026-10-16', open: 102, high: 103.5, low: 101.5, close: 103, volume: 500 });
-	});
+  it("appends today when the history has not caught up yet", () => {
+    const out = withLatest(
+      history,
+      print(et("2026-10-16", "10:15:00"), 103, {
+        open: 102,
+        high: 103.5,
+        low: 101.5,
+        volume: 500,
+      }),
+      "1M",
+      true,
+    )!;
+    expect(out).toHaveLength(3);
+    expect(out[2]).toEqual({
+      date: "2026-10-16",
+      open: 102,
+      high: 103.5,
+      low: 101.5,
+      close: 103,
+      volume: 500,
+    });
+  });
 
-	it('leaves volume absent on a new candle when the snapshot has none', () => {
-		const out = withLatest(history, print(et('2026-10-16', '10:15:00'), 103), '1M', true)!;
-		expect('volume' in out[2]).toBe(false);
-	});
+  it("leaves volume absent on a new candle when the snapshot has none", () => {
+    const out = withLatest(
+      history,
+      print(et("2026-10-16", "10:15:00"), 103),
+      "1M",
+      true,
+    )!;
+    expect("volume" in out[2]).toBe(false);
+  });
 
-	it('ignores pre-market and after-hours prints', () => {
-		expect(withLatest(history, print(et('2026-10-16', '08:00:00'), 90), '1Y', true)).toBe(history);
-		expect(withLatest(history, print(et('2026-10-15', '17:30:00'), 90), '1Y', true)).toBe(history);
-	});
+  it("ignores pre-market and after-hours prints", () => {
+    expect(
+      withLatest(history, print(et("2026-10-16", "08:00:00"), 90), "1Y", true),
+    ).toBe(history);
+    expect(
+      withLatest(history, print(et("2026-10-15", "17:30:00"), 90), "1Y", true),
+    ).toBe(history);
+  });
 
-	it('ignores a print older than the last candle', () => {
-		expect(withLatest(history, print(et('2026-10-14', '12:00:00'), 90), '1Y', true)).toBe(history);
-	});
+  it("ignores a print older than the last candle", () => {
+    expect(
+      withLatest(history, print(et("2026-10-14", "12:00:00"), 90), "1Y", true),
+    ).toBe(history);
+  });
 
-	it('leaves the bars alone while the market is closed', () => {
-		// A Sunday quote, stamped when it was fetched, at Friday's after-hours price.
-		expect(withLatest(history, print(et('2026-10-18', '13:07:00'), 213.75), '1Y', false)).toBe(history);
-	});
+  it("leaves the bars alone while the market is closed", () => {
+    // A Sunday quote, stamped when it was fetched, at Friday's after-hours price.
+    expect(
+      withLatest(
+        history,
+        print(et("2026-10-18", "13:07:00"), 213.75),
+        "1Y",
+        false,
+      ),
+    ).toBe(history);
+  });
 
-	it('never invents history', () => {
-		expect(withLatest([], print(et('2026-10-16', '12:00:00'), 90), '1Y', true)).toEqual([]);
-		expect(withLatest(undefined, print(et('2026-10-16', '12:00:00'), 90), '1Y', true)).toBeUndefined();
-		expect(withLatest(history, undefined, '1Y', true)).toBe(history);
-	});
+  it("never invents history", () => {
+    expect(
+      withLatest([], print(et("2026-10-16", "12:00:00"), 90), "1Y", true),
+    ).toEqual([]);
+    expect(
+      withLatest(
+        undefined,
+        print(et("2026-10-16", "12:00:00"), 90),
+        "1Y",
+        true,
+      ),
+    ).toBeUndefined();
+    expect(withLatest(history, undefined, "1Y", true)).toBe(history);
+  });
 });
 
-describe('withLatest — 1D', () => {
-	const session = [
-		{ date: iso('2026-10-16', '09:30:00'), open: 10, high: 10.5, low: 9.8, close: 10.2 },
-		{ date: iso('2026-10-16', '09:35:00'), open: 10.2, high: 10.3, low: 10.1, close: 10.25 }
-	];
+describe("withLatest — 1D", () => {
+  const session = [
+    {
+      date: iso("2026-10-16", "09:30:00"),
+      open: 10,
+      high: 10.5,
+      low: 9.8,
+      close: 10.2,
+    },
+    {
+      date: iso("2026-10-16", "09:35:00"),
+      open: 10.2,
+      high: 10.3,
+      low: 10.1,
+      close: 10.25,
+    },
+  ];
 
-	it('moves the last five-minute candle for a print inside it', () => {
-		const out = withLatest(session, print(et('2026-10-16', '09:38:20'), 10.6), '1D', true)!;
-		expect(out).toHaveLength(2);
-		expect(out[1]).toMatchObject({ open: 10.2, high: 10.6, low: 10.1, close: 10.6 });
-	});
+  it("moves the last five-minute candle for a print inside it", () => {
+    const out = withLatest(
+      session,
+      print(et("2026-10-16", "09:38:20"), 10.6),
+      "1D",
+      true,
+    )!;
+    expect(out).toHaveLength(2);
+    expect(out[1]).toMatchObject({
+      open: 10.2,
+      high: 10.6,
+      low: 10.1,
+      close: 10.6,
+    });
+  });
 
-	it('opens a new candle in a later bucket', () => {
-		const out = withLatest(session, print(et('2026-10-16', '09:47:10'), 10.4), '1D', true)!;
-		expect(out).toHaveLength(3);
-		expect(out[2]).toEqual({ date: iso('2026-10-16', '09:45:00'), open: 10.4, high: 10.4, low: 10.4, close: 10.4 });
-	});
+  it("opens a new candle in a later bucket", () => {
+    const out = withLatest(
+      session,
+      print(et("2026-10-16", "09:47:10"), 10.4),
+      "1D",
+      true,
+    )!;
+    expect(out).toHaveLength(3);
+    expect(out[2]).toEqual({
+      date: iso("2026-10-16", "09:45:00"),
+      open: 10.4,
+      high: 10.4,
+      low: 10.4,
+      close: 10.4,
+    });
+  });
 
-	it('puts the closing print on the 15:55 candle', () => {
-		const late = [{ date: iso('2026-10-16', '15:55:00'), open: 11, high: 11, low: 11, close: 11 }];
-		const out = withLatest(late, print(et('2026-10-16', '16:00:00'), 11.2), '1D', true)!;
-		expect(out).toHaveLength(1);
-		expect(out[0].close).toBe(11.2);
-	});
+  it("puts the closing print on the 15:55 candle", () => {
+    const late = [
+      {
+        date: iso("2026-10-16", "15:55:00"),
+        open: 11,
+        high: 11,
+        low: 11,
+        close: 11,
+      },
+    ];
+    const out = withLatest(
+      late,
+      print(et("2026-10-16", "16:00:00"), 11.2),
+      "1D",
+      true,
+    )!;
+    expect(out).toHaveLength(1);
+    expect(out[0].close).toBe(11.2);
+  });
 
-	it('leaves yesterday’s session alone', () => {
-		expect(withLatest(session, print(et('2026-10-19', '09:31:00'), 12), '1D', true)).toBe(session);
-	});
+  it("leaves yesterday’s session alone", () => {
+    expect(
+      withLatest(session, print(et("2026-10-19", "09:31:00"), 12), "1D", true),
+    ).toBe(session);
+  });
 });
 
 /** Sixty consecutive days from 1 Aug 2026, closes 100, 101, 102… */
 const sixty = Array.from({ length: 60 }, (_, i) => {
-	const d = new Date(Date.UTC(2026, 7, 1) + i * 864e5).toISOString().slice(0, 10);
-	return day(d, 100 + i);
+  const d = new Date(Date.UTC(2026, 7, 1) + i * 864e5)
+    .toISOString()
+    .slice(0, 10);
+  return day(d, 100 + i);
 });
 
-describe('chartWindow', () => {
-	it('cuts the fetched surplus back to the range', () => {
-		const w = chartWindow(sixty, '1M');
-		expect(w[0].date).toBe('2026-08-29');
-		expect(w.at(-1)!.date).toBe('2026-09-29');
-	});
+describe("chartWindow", () => {
+  it("cuts the fetched surplus back to the range", () => {
+    const w = chartWindow(sixty, "1M");
+    expect(w[0].date).toBe("2026-08-29");
+    expect(w.at(-1)!.date).toBe("2026-09-29");
+  });
 
-	it('shows five sessions for 5D, and one session as given for 1D', () => {
-		expect(chartWindow(sixty, '5D').map((b) => b.date)).toEqual([
-			'2026-09-25',
-			'2026-09-26',
-			'2026-09-27',
-			'2026-09-28',
-			'2026-09-29'
-		]);
-		expect(chartWindow(sixty, '1D')).toBe(sixty);
-	});
+  it("shows five sessions for 5D, and one session as given for 1D", () => {
+    expect(chartWindow(sixty, "5D").map((b) => b.date)).toEqual([
+      "2026-09-25",
+      "2026-09-26",
+      "2026-09-27",
+      "2026-09-28",
+      "2026-09-29",
+    ]);
+    expect(chartWindow(sixty, "1D")).toBe(sixty);
+  });
 
-	it('is empty, not missing, for no bars', () => {
-		expect(chartWindow([], '1Y')).toEqual([]);
-		expect(chartWindow(undefined, '1Y')).toEqual([]);
-	});
+  it("is empty, not missing, for no bars", () => {
+    expect(chartWindow([], "1Y")).toEqual([]);
+    expect(chartWindow(undefined, "1Y")).toEqual([]);
+  });
 });
 
-describe('positions', () => {
-	it('spaces sessions evenly on daily ranges', () => {
-		expect(positions(sixty.slice(0, 5), '5D')).toEqual([0, 0.25, 0.5, 0.75, 1]);
-		expect(positions([day('2026-10-16', 1)], '1Y')).toEqual([0.5]);
-	});
+describe("positions", () => {
+  it("spaces sessions evenly on daily ranges", () => {
+    expect(positions(sixty.slice(0, 5), "5D")).toEqual([0, 0.25, 0.5, 0.75, 1]);
+    expect(positions([day("2026-10-16", 1)], "1Y")).toEqual([0.5]);
+  });
 
-	it('puts 1D bars on the session clock, so a day in progress stops partway', () => {
-		const session = [
-			{ date: iso('2026-10-16', '09:30:00'), open: 1, high: 1, low: 1, close: 1 },
-			{ date: iso('2026-10-16', '12:45:00'), open: 1, high: 1, low: 1, close: 1 }
-		];
-		expect(positions(session, '1D')).toEqual([0, 0.5]);
-	});
+  it("puts 1D bars on the session clock, so a day in progress stops partway", () => {
+    const session = [
+      {
+        date: iso("2026-10-16", "09:30:00"),
+        open: 1,
+        high: 1,
+        low: 1,
+        close: 1,
+      },
+      {
+        date: iso("2026-10-16", "12:45:00"),
+        open: 1,
+        high: 1,
+        low: 1,
+        close: 1,
+      },
+    ];
+    expect(positions(session, "1D")).toEqual([0, 0.5]);
+  });
 });
 
-describe('closeBefore', () => {
-	it('finds the close of the session before the one 1D draws', () => {
-		const daily = [day('2026-10-14', 221.3), day('2026-10-15', 217.23), day('2026-10-16', 214.13)];
-		const friday = [{ date: iso('2026-10-16', '09:30:00'), open: 1, high: 1, low: 1, close: 1 }];
-		expect(closeBefore(daily, friday)).toBe(217.23);
-		expect(closeBefore(undefined, friday)).toBeUndefined();
-		expect(closeBefore(daily, [])).toBeUndefined();
-	});
+describe("closeBefore", () => {
+  it("finds the close of the session before the one 1D draws", () => {
+    const daily = [
+      day("2026-10-14", 221.3),
+      day("2026-10-15", 217.23),
+      day("2026-10-16", 214.13),
+    ];
+    const friday = [
+      {
+        date: iso("2026-10-16", "09:30:00"),
+        open: 1,
+        high: 1,
+        low: 1,
+        close: 1,
+      },
+    ];
+    expect(closeBefore(daily, friday)).toBe(217.23);
+    expect(closeBefore(undefined, friday)).toBeUndefined();
+    expect(closeBefore(daily, [])).toBeUndefined();
+  });
 });
 
-describe('baselineOf', () => {
-	const bars = [day('2026-10-15', 100), day('2026-10-16', 104)];
+describe("baselineOf", () => {
+  const bars = [day("2026-10-15", 100), day("2026-10-16", 104)];
 
-	it('is yesterday’s close on 1D, when there is one', () => {
-		expect(baselineOf(bars, '1D', 98.5)).toBe(98.5);
-		expect(baselineOf(bars, '1D', undefined)).toBe(100);
-	});
+  it("is yesterday’s close on 1D, when there is one", () => {
+    expect(baselineOf(bars, "1D", 98.5)).toBe(98.5);
+    expect(baselineOf(bars, "1D", undefined)).toBe(100);
+  });
 
-	it('is the first close in the window otherwise', () => {
-		expect(baselineOf(bars, '3M', 98.5)).toBe(100);
-		expect(baselineOf([], '3M')).toBeUndefined();
-	});
+  it("is the first close in the window otherwise", () => {
+    expect(baselineOf(bars, "3M", 98.5)).toBe(100);
+    expect(baselineOf([], "3M")).toBeUndefined();
+  });
 });
 
-describe('priceTicks', () => {
-	it('picks round steps a reader can add up', () => {
-		expect(priceTicks(188.2, 243.7, 4)).toEqual([200, 220, 240]);
-		expect(priceTicks(213.4, 218.9, 4)).toEqual([214, 216, 218]);
-		expect(priceTicks(0.91, 1.04, 4)).toEqual([0.95, 1]);
-	});
+describe("priceTicks", () => {
+  it("picks round steps a reader can add up", () => {
+    expect(priceTicks(188.2, 243.7, 4)).toEqual([200, 220, 240]);
+    expect(priceTicks(213.4, 218.9, 4)).toEqual([214, 216, 218]);
+    expect(priceTicks(0.91, 1.04, 4)).toEqual([0.95, 1]);
+  });
 
-	it('returns nothing for a span it cannot divide', () => {
-		expect(priceTicks(5, 5)).toEqual([]);
-		expect(priceTicks(6, 5)).toEqual([]);
-	});
+  it("returns nothing for a span it cannot divide", () => {
+    expect(priceTicks(5, 5)).toEqual([]);
+    expect(priceTicks(6, 5)).toEqual([]);
+  });
 });
 
-describe('timeTicks', () => {
-	// A function: `bar` is declared further down the file.
-	const sessionBars = () => [bar('2026-10-30', '09:30:00', 1), bar('2026-10-30', '15:55:00', 1)];
+describe("timeTicks", () => {
+  // A function: `bar` is declared further down the file.
+  const sessionBars = () => [
+    bar("2026-10-30", "09:30:00", 1),
+    bar("2026-10-30", "15:55:00", 1),
+  ];
 
-	it('labels the hours of the session on 1D', () => {
-		expect(timeTicks(sessionBars(), '1D', REGULAR_WINDOW, 'America/New_York').map((t) => t.label)).toEqual([
-			'10:00',
-			'11:00',
-			'12:00',
-			'13:00',
-			'14:00',
-			'15:00'
-		]);
-	});
+  it("labels the hours of the session on 1D", () => {
+    expect(
+      timeTicks(sessionBars(), "1D", REGULAR_WINDOW, "America/New_York").map(
+        (t) => t.label,
+      ),
+    ).toEqual(["10:00", "11:00", "12:00", "13:00", "14:00", "15:00"]);
+  });
 
-	it("labels the reader's hours at the same places, without moving the session", () => {
-		const ny = timeTicks(sessionBars(), '1D', REGULAR_WINDOW, 'America/New_York');
-		const la = timeTicks(sessionBars(), '1D', REGULAR_WINDOW, 'America/Los_Angeles');
-		const tokyo = timeTicks(sessionBars(), '1D', REGULAR_WINDOW, 'Asia/Tokyo');
-		expect(la.map((t) => t.label)).toEqual(['07:00', '08:00', '09:00', '10:00', '11:00', '12:00']);
-		expect(tokyo.map((t) => t.label)).toEqual(['23:00', '00:00', '01:00', '02:00', '03:00', '04:00']);
-		expect(la.map((t) => t.x)).toEqual(ny.map((t) => t.x));
-		expect(tokyo.map((t) => t.x)).toEqual(ny.map((t) => t.x));
-		// The bars sit where New York's clock puts them, whoever is reading.
-		expect(positions(sessionBars(), '1D')).toEqual([0, 385 / 390]);
-	});
+  it("labels the reader's hours at the same places, without moving the session", () => {
+    const ny = timeTicks(
+      sessionBars(),
+      "1D",
+      REGULAR_WINDOW,
+      "America/New_York",
+    );
+    const la = timeTicks(
+      sessionBars(),
+      "1D",
+      REGULAR_WINDOW,
+      "America/Los_Angeles",
+    );
+    const tokyo = timeTicks(sessionBars(), "1D", REGULAR_WINDOW, "Asia/Tokyo");
+    expect(la.map((t) => t.label)).toEqual([
+      "07:00",
+      "08:00",
+      "09:00",
+      "10:00",
+      "11:00",
+      "12:00",
+    ]);
+    expect(tokyo.map((t) => t.label)).toEqual([
+      "23:00",
+      "00:00",
+      "01:00",
+      "02:00",
+      "03:00",
+      "04:00",
+    ]);
+    expect(la.map((t) => t.x)).toEqual(ny.map((t) => t.x));
+    expect(tokyo.map((t) => t.x)).toEqual(ny.map((t) => t.x));
+    // The bars sit where New York's clock puts them, whoever is reading.
+    expect(positions(sessionBars(), "1D")).toEqual([0, 385 / 390]);
+  });
 
-	it("puts a half-hour zone's whole hours where they fall", () => {
-		// 09:30 EDT is 19:00 in Kolkata, so its first whole hour is 20:00, an hour in.
-		const ticks = timeTicks(sessionBars(), '1D', REGULAR_WINDOW, 'Asia/Kolkata');
-		expect(ticks[0]).toEqual({ x: 60 / 390, label: '20:00' });
-	});
+  it("puts a half-hour zone's whole hours where they fall", () => {
+    // 09:30 EDT is 19:00 in Kolkata, so its first whole hour is 20:00, an hour in.
+    const ticks = timeTicks(
+      sessionBars(),
+      "1D",
+      REGULAR_WINDOW,
+      "Asia/Kolkata",
+    );
+    expect(ticks[0]).toEqual({ x: 60 / 390, label: "20:00" });
+  });
 
-	it("counts the reader's even hours once the extended hours widen the day", () => {
-		const labels = timeTicks(sessionBars(), '1D', { from: 570, to: 1200 }, 'Asia/Tokyo').map((t) => t.label);
-		expect(labels).toEqual(['00:00', '02:00', '04:00', '06:00', '08:00']);
-	});
+  it("counts the reader's even hours once the extended hours widen the day", () => {
+    const labels = timeTicks(
+      sessionBars(),
+      "1D",
+      { from: 570, to: 1200 },
+      "Asia/Tokyo",
+    ).map((t) => t.label);
+    expect(labels).toEqual(["00:00", "02:00", "04:00", "06:00", "08:00"]);
+  });
 
-	it('labels each month, and January with its year', () => {
-		const bars = ['2025-11-28', '2025-12-01', '2025-12-31', '2026-01-02', '2026-02-02'].map((d) =>
-			day(d, 1)
-		);
-		expect(timeTicks(bars, '6M').map((t) => t.label)).toEqual(['Dec', '2026', 'Feb']);
-	});
+  it("labels each month, and January with its year", () => {
+    const bars = [
+      "2025-11-28",
+      "2025-12-01",
+      "2025-12-31",
+      "2026-01-02",
+      "2026-02-02",
+    ].map((d) => day(d, 1));
+    expect(timeTicks(bars, "6M").map((t) => t.label)).toEqual([
+      "Dec",
+      "2026",
+      "Feb",
+    ]);
+  });
 
-	it('labels Mondays on 1M and new years on 5Y', () => {
-		const month = ['2026-10-09', '2026-10-12', '2026-10-13', '2026-10-19'].map((d) => day(d, 1));
-		expect(timeTicks(month, '1M').map((t) => t.label)).toEqual(['Oct 12', 'Oct 19']);
-		const years = ['2024-12-31', '2025-01-02', '2025-06-02', '2026-01-02'].map((d) => day(d, 1));
-		expect(timeTicks(years, '5Y').map((t) => t.label)).toEqual(['2025', '2026']);
-	});
+  it("labels Mondays on 1M and new years on 5Y", () => {
+    const month = ["2026-10-09", "2026-10-12", "2026-10-13", "2026-10-19"].map(
+      (d) => day(d, 1),
+    );
+    expect(timeTicks(month, "1M").map((t) => t.label)).toEqual([
+      "Oct 12",
+      "Oct 19",
+    ]);
+    const years = ["2024-12-31", "2025-01-02", "2025-06-02", "2026-01-02"].map(
+      (d) => day(d, 1),
+    );
+    expect(timeTicks(years, "5Y").map((t) => t.label)).toEqual([
+      "2025",
+      "2026",
+    ]);
+  });
 });
 
-describe('pointLabel', () => {
-	it("reads the time on the reader's clock on 1D and the session's date otherwise", () => {
-		const bar = { date: iso('2026-10-16', '10:35:00'), open: 1, high: 1, low: 1, close: 1 };
-		expect(pointLabel(bar, '1D', 'America/New_York')).toBe('Oct 16 · 10:35 EDT');
-		expect(pointLabel(bar, '1D', 'America/Los_Angeles')).toBe('Oct 16 · 07:35 PDT');
-		// Past midnight in Tokyo: the reader's date goes with the reader's time.
-		expect(pointLabel(bar, '1D', 'Asia/Tokyo')).toBe('Oct 16 · 23:35 GMT+9');
-		const late = { ...bar, date: iso('2026-10-16', '15:05:00') };
-		expect(pointLabel(late, '1D', 'Asia/Tokyo')).toBe('Oct 17 · 04:05 GMT+9');
-		expect(pointLabel({ ...late, session: 'post' }, '1D', 'America/Los_Angeles')).toBe(
-			'Oct 16 · 12:05 PDT · After hours'
-		);
-		// A session's date is the exchange's, never shifted.
-		expect(pointLabel(day('2026-10-16', 1), '3M')).toBe('Oct 16 2026');
-	});
+describe("pointLabel", () => {
+  it("reads the time on the reader's clock on 1D and the session's date otherwise", () => {
+    const bar = {
+      date: iso("2026-10-16", "10:35:00"),
+      open: 1,
+      high: 1,
+      low: 1,
+      close: 1,
+    };
+    expect(pointLabel(bar, "1D", "America/New_York")).toBe(
+      "Oct 16 · 10:35 EDT",
+    );
+    expect(pointLabel(bar, "1D", "America/Los_Angeles")).toBe(
+      "Oct 16 · 07:35 PDT",
+    );
+    // Past midnight in Tokyo: the reader's date goes with the reader's time.
+    expect(pointLabel(bar, "1D", "Asia/Tokyo")).toBe("Oct 16 · 23:35 GMT+9");
+    const late = { ...bar, date: iso("2026-10-16", "15:05:00") };
+    expect(pointLabel(late, "1D", "Asia/Tokyo")).toBe("Oct 17 · 04:05 GMT+9");
+    expect(
+      pointLabel({ ...late, session: "post" }, "1D", "America/Los_Angeles"),
+    ).toBe("Oct 16 · 12:05 PDT · After hours");
+    // A session's date is the exchange's, never shifted.
+    expect(pointLabel(day("2026-10-16", 1), "3M")).toBe("Oct 16 2026");
+  });
 });
 
-describe('chartReadout', () => {
-	it('formats the last candle, and tells loading from empty', () => {
-		expect(chartReadout(undefined)).toBeUndefined();
-		expect(chartReadout([])).toEqual({ o: '—', h: '—', l: '—', c: '—' });
-		expect(chartReadout([day('2026-10-16', 1234.5)])?.c).toBe('1,234.50');
-	});
+describe("chartReadout", () => {
+  it("formats the last candle, and tells loading from empty", () => {
+    expect(chartReadout(undefined)).toBeUndefined();
+    expect(chartReadout([])).toEqual({ o: "—", h: "—", l: "—", c: "—" });
+    expect(chartReadout([day("2026-10-16", 1234.5)])?.c).toBe("1,234.50");
+  });
 });
 
-describe('trendLine', () => {
-	it('is nothing without bars', () => {
-		expect(trendLine(undefined, '3M')).toBeUndefined();
-		expect(trendLine([], '1D', 100)).toBeUndefined();
-	});
+describe("trendLine", () => {
+  it("is nothing without bars", () => {
+    expect(trendLine(undefined, "3M")).toBeUndefined();
+    expect(trendLine([], "1D", 100)).toBeUndefined();
+  });
 
-	it('spans the window evenly and colours by its first close off 1D', () => {
-		const spark = trendLine([day('2026-10-01', 10), day('2026-10-02', 12), day('2026-10-05', 11)], '1M');
-		expect(spark?.points).toEqual([
-			[0, 1],
-			[0.5, 0],
-			[1, 0.5]
-		]);
-		expect(spark?.base).toBeUndefined();
-		expect(spark?.dir).toBe('up');
-	});
+  it("spans the window evenly and colours by its first close off 1D", () => {
+    const spark = trendLine(
+      [day("2026-10-01", 10), day("2026-10-02", 12), day("2026-10-05", 11)],
+      "1M",
+    );
+    expect(spark?.points).toEqual([
+      [0, 1],
+      [0.5, 0],
+      [1, 0.5],
+    ]);
+    expect(spark?.base).toBeUndefined();
+    expect(spark?.dir).toBe("up");
+  });
 
-	it('draws yesterday\'s close as the reference on 1D, inside the box', () => {
-		const bars = [
-			{ ...day('2026-10-27', 101), date: iso('2026-10-27', '09:30') },
-			{ ...day('2026-10-27', 99), date: iso('2026-10-27', '12:45') }
-		];
-		const spark = trendLine(bars, '1D', 103);
-		expect(spark?.points.map(([x]) => x)).toEqual([0, 0.5]);
-		expect(spark?.base).toBe(0);
-		expect(spark?.points[1][1]).toBe(1);
-		expect(spark?.dir).toBe('down');
-	});
+  it("draws yesterday's close as the reference on 1D, inside the box", () => {
+    const bars = [
+      { ...day("2026-10-27", 101), date: iso("2026-10-27", "09:30") },
+      { ...day("2026-10-27", 99), date: iso("2026-10-27", "12:45") },
+    ];
+    const spark = trendLine(bars, "1D", 103);
+    expect(spark?.points.map(([x]) => x)).toEqual([0, 0.5]);
+    expect(spark?.base).toBe(0);
+    expect(spark?.points[1][1]).toBe(1);
+    expect(spark?.dir).toBe("down");
+  });
 });
 
 /* ---- The extended hours on 1D ----------------------------------------- */
 
-const bar = (date: string, time: string, close: number, session?: 'pre' | 'post'): ApiBar => ({
-	date: iso(date, time),
-	open: close,
-	high: close,
-	low: close,
-	close,
-	...(session ? { session } : {})
+const bar = (
+  date: string,
+  time: string,
+  close: number,
+  session?: "pre" | "post",
+): ApiBar => ({
+  date: iso(date, time),
+  open: close,
+  high: close,
+  low: close,
+  close,
+  ...(session ? { session } : {}),
 });
 
-describe('intradayDay', () => {
-	const pre = [bar('2026-10-30', '04:00:00', 12.36, 'pre'), bar('2026-10-30', '08:55:00', 12.1, 'pre')];
-	const regular = [bar('2026-10-30', '09:30:00', 11.6), bar('2026-10-30', '15:55:00', 12.16)];
-	const post = [bar('2026-10-30', '16:00:00', 12.2, 'post'), bar('2026-10-30', '19:55:00', 12.3, 'post')];
+describe("intradayDay", () => {
+  const pre = [
+    bar("2026-10-30", "04:00:00", 12.36, "pre"),
+    bar("2026-10-30", "08:55:00", 12.1, "pre"),
+  ];
+  const regular = [
+    bar("2026-10-30", "09:30:00", 11.6),
+    bar("2026-10-30", "15:55:00", 12.16),
+  ];
+  const post = [
+    bar("2026-10-30", "16:00:00", 12.2, "post"),
+    bar("2026-10-30", "19:55:00", 12.3, "post"),
+  ];
 
-	it('is the regular session alone, at 09:30–16:00, with no extended bars to draw', () => {
-		const d = intradayDay(regular, undefined);
-		expect(d.bars).toEqual(regular);
-		expect(d.pre).toEqual([]);
-		expect(d.post).toEqual([]);
-		expect(d.window).toEqual(REGULAR_WINDOW);
-		// An empty extended answer is the same day: absent means no padding.
-		expect(intradayDay(regular, []).window).toEqual({ from: 570, to: 960 });
-	});
+  it("is the regular session alone, at 09:30–16:00, with no extended bars to draw", () => {
+    const d = intradayDay(regular, undefined);
+    expect(d.bars).toEqual(regular);
+    expect(d.pre).toEqual([]);
+    expect(d.post).toEqual([]);
+    expect(d.window).toEqual(REGULAR_WINDOW);
+    // An empty extended answer is the same day: absent means no padding.
+    expect(intradayDay(regular, []).window).toEqual({ from: 570, to: 960 });
+  });
 
-	it('runs on to 20:00 once there is an after-hours bar, and drops the pre-market after the open', () => {
-		const d = intradayDay(regular, [...pre, ...post]);
-		expect(d.bars).toEqual([...regular, ...post]);
-		expect(d.pre).toEqual([]);
-		expect(d.post).toEqual(post);
-		expect(d.window).toEqual({ from: 570, to: 1200 });
-	});
+  it("runs on to 20:00 once there is an after-hours bar, and drops the pre-market after the open", () => {
+    const d = intradayDay(regular, [...pre, ...post]);
+    expect(d.bars).toEqual([...regular, ...post]);
+    expect(d.pre).toEqual([]);
+    expect(d.post).toEqual(post);
+    expect(d.window).toEqual({ from: 570, to: 1200 });
+  });
 
-	it('draws the pre-market from 04:00 before the session has a bar, partway to 16:00', () => {
-		const d = intradayDay([], pre);
-		expect(d.bars).toEqual(pre);
-		expect(d.regular).toEqual([]);
-		expect(d.window).toEqual({ from: 240, to: 960 });
-		expect(positions(d.bars, '1D', d.window)).toEqual([0, (8 * 60 + 55 - 240) / 720]);
-	});
+  it("draws the pre-market from 04:00 before the session has a bar, partway to 16:00", () => {
+    const d = intradayDay([], pre);
+    expect(d.bars).toEqual(pre);
+    expect(d.regular).toEqual([]);
+    expect(d.window).toEqual({ from: 240, to: 960 });
+    expect(positions(d.bars, "1D", d.window)).toEqual([
+      0,
+      (8 * 60 + 55 - 240) / 720,
+    ]);
+  });
 
-	it('keeps only the day being drawn', () => {
-		const thursday = [bar('2026-10-29', '17:00:00', 11.5, 'post')];
-		const d = intradayDay(regular, [...thursday, ...post]);
-		expect(d.post).toEqual(post);
-		// Before Monday's open, Friday's after hours is not Monday's pre-market.
-		const monday = [bar('2026-11-02', '04:10:00', 12.4, 'pre')];
-		expect(intradayDay([], [...post, ...monday]).bars).toEqual(monday);
-	});
+  it("keeps only the day being drawn", () => {
+    const thursday = [bar("2026-10-29", "17:00:00", 11.5, "post")];
+    const d = intradayDay(regular, [...thursday, ...post]);
+    expect(d.post).toEqual(post);
+    // Before Monday's open, Friday's after hours is not Monday's pre-market.
+    const monday = [bar("2026-11-02", "04:10:00", 12.4, "pre")];
+    expect(intradayDay([], [...post, ...monday]).bars).toEqual(monday);
+  });
 
-	it('is empty with nothing to draw', () => {
-		expect(intradayDay(undefined, undefined)).toEqual({
-			bars: [],
-			regular: [],
-			pre: [],
-			post: [],
-			window: REGULAR_WINDOW
-		});
-	});
+  it("is empty with nothing to draw", () => {
+    expect(intradayDay(undefined, undefined)).toEqual({
+      bars: [],
+      regular: [],
+      pre: [],
+      post: [],
+      window: REGULAR_WINDOW,
+    });
+  });
 
-	it('places the session and the after hours on one clock', () => {
-		const d = intradayDay(regular, post);
-		const xs = positions(d.bars, '1D', d.window);
-		expect(xs[0]).toBe(0);
-		expect(xs[2]).toBeCloseTo((960 - 570) / 630);
-	});
+  it("places the session and the after hours on one clock", () => {
+    const d = intradayDay(regular, post);
+    const xs = positions(d.bars, "1D", d.window);
+    expect(xs[0]).toBe(0);
+    expect(xs[2]).toBeCloseTo((960 - 570) / 630);
+  });
 });
 
-describe('moveBasis', () => {
-	const regular = [bar('2026-10-30', '09:30:00', 11.6), bar('2026-10-30', '15:55:00', 12.16)];
+describe("moveBasis", () => {
+  const regular = [
+    bar("2026-10-30", "09:30:00", 11.6),
+    bar("2026-10-30", "15:55:00", 12.16),
+  ];
 
-	it('measures an after-hours bar from the session’s close, and the rest from the previous close', () => {
-		expect(moveBasis(bar('2026-10-30', '17:00:00', 12.3, 'post'), { regular }, 11.45)).toBe(12.16);
-		expect(moveBasis(regular[1], { regular }, 11.45)).toBe(11.45);
-		expect(moveBasis(bar('2026-10-30', '07:00:00', 12, 'pre'), { regular: [] }, 11.45)).toBe(11.45);
-	});
+  it("measures an after-hours bar from the session’s close, and the rest from the previous close", () => {
+    expect(
+      moveBasis(
+        bar("2026-10-30", "17:00:00", 12.3, "post"),
+        { regular },
+        11.45,
+      ),
+    ).toBe(12.16);
+    expect(moveBasis(regular[1], { regular }, 11.45)).toBe(11.45);
+    expect(
+      moveBasis(
+        bar("2026-10-30", "07:00:00", 12, "pre"),
+        { regular: [] },
+        11.45,
+      ),
+    ).toBe(11.45);
+  });
 
-	it('prefers the official close when the daily bars carry it', () => {
-		expect(moveBasis(bar('2026-10-30', '17:00:00', 12.3, 'post'), { regular }, 11.45, 12.16)).toBe(12.16);
-		expect(moveBasis(regular[1], { regular }, 11.45, 12.16)).toBe(11.45);
-	});
+  it("prefers the official close when the daily bars carry it", () => {
+    expect(
+      moveBasis(
+        bar("2026-10-30", "17:00:00", 12.3, "post"),
+        { regular },
+        11.45,
+        12.16,
+      ),
+    ).toBe(12.16);
+    expect(moveBasis(regular[1], { regular }, 11.45, 12.16)).toBe(11.45);
+  });
 
-	it('falls back to the previous close when no session has traded', () => {
-		expect(moveBasis(bar('2026-10-30', '17:00:00', 12.3, 'post'), { regular: [] }, 11.45)).toBe(11.45);
-	});
+  it("falls back to the previous close when no session has traded", () => {
+    expect(
+      moveBasis(
+        bar("2026-10-30", "17:00:00", 12.3, "post"),
+        { regular: [] },
+        11.45,
+      ),
+    ).toBe(11.45);
+  });
 });
 
-describe('timeTicks — the extended hours', () => {
-	it('labels every second hour once the day is wider than the session', () => {
-		expect(timeTicks([], '1D', { from: 570, to: 1200 }, 'America/New_York').map((t) => t.label)).toEqual([
-			'10:00',
-			'12:00',
-			'14:00',
-			'16:00',
-			'18:00'
-		]);
-		expect(timeTicks([], '1D', { from: 240, to: 960 }, 'America/New_York').map((t) => t.label)).toEqual([
-			'06:00',
-			'08:00',
-			'10:00',
-			'12:00',
-			'14:00'
-		]);
-	});
+describe("timeTicks — the extended hours", () => {
+  it("labels every second hour once the day is wider than the session", () => {
+    expect(
+      timeTicks([], "1D", { from: 570, to: 1200 }, "America/New_York").map(
+        (t) => t.label,
+      ),
+    ).toEqual(["10:00", "12:00", "14:00", "16:00", "18:00"]);
+    expect(
+      timeTicks([], "1D", { from: 240, to: 960 }, "America/New_York").map(
+        (t) => t.label,
+      ),
+    ).toEqual(["06:00", "08:00", "10:00", "12:00", "14:00"]);
+  });
 
-	it('puts 16:00 where the session ends', () => {
-		const tick = timeTicks([], '1D', { from: 570, to: 1200 }, 'America/New_York').find((t) => t.label === '16:00');
-		expect(tick?.x).toBeCloseTo(390 / 630);
-	});
+  it("puts 16:00 where the session ends", () => {
+    const tick = timeTicks(
+      [],
+      "1D",
+      { from: 570, to: 1200 },
+      "America/New_York",
+    ).find((t) => t.label === "16:00");
+    expect(tick?.x).toBeCloseTo(390 / 630);
+  });
 });
 
-describe('pointLabel — the extended hours', () => {
-	it('names the session an extended bar belongs to', () => {
-		expect(pointLabel(bar('2026-10-30', '17:05:00', 1, 'post'), '1D', 'America/New_York')).toBe(
-			'Oct 30 · 17:05 EDT · After hours'
-		);
-		expect(pointLabel(bar('2026-10-30', '07:00:00', 1, 'pre'), '1D', 'America/Los_Angeles')).toBe(
-			'Oct 30 · 04:00 PDT · Pre-market'
-		);
-	});
+describe("pointLabel — the extended hours", () => {
+  it("names the session an extended bar belongs to", () => {
+    expect(
+      pointLabel(
+        bar("2026-10-30", "17:05:00", 1, "post"),
+        "1D",
+        "America/New_York",
+      ),
+    ).toBe("Oct 30 · 17:05 EDT · After hours");
+    expect(
+      pointLabel(
+        bar("2026-10-30", "07:00:00", 1, "pre"),
+        "1D",
+        "America/Los_Angeles",
+      ),
+    ).toBe("Oct 30 · 04:00 PDT · Pre-market");
+  });
 });
 
-describe('closeOn', () => {
-	it('reads the daily close of the session the intraday bars cover', () => {
-		const daily = [day('2026-10-29', 11.45), day('2026-10-30', 12.16)];
-		const friday = [bar('2026-10-30', '09:30:00', 11.6), bar('2026-10-30', '15:55:00', 12.19)];
-		expect(closeOn(daily, friday)).toBe(12.16);
-		expect(closeOn(daily.slice(0, 1), friday)).toBeUndefined();
-		expect(closeOn(daily, [])).toBeUndefined();
-	});
+describe("closeOn", () => {
+  it("reads the daily close of the session the intraday bars cover", () => {
+    const daily = [day("2026-10-29", 11.45), day("2026-10-30", 12.16)];
+    const friday = [
+      bar("2026-10-30", "09:30:00", 11.6),
+      bar("2026-10-30", "15:55:00", 12.19),
+    ];
+    expect(closeOn(daily, friday)).toBe(12.16);
+    expect(closeOn(daily.slice(0, 1), friday)).toBeUndefined();
+    expect(closeOn(daily, [])).toBeUndefined();
+  });
 });
 
-describe('withExtendedPrint', () => {
-	// November: New York is UTC−5.
-	const nov = (time: string) => Date.parse(`2026-11-05T${time}-05:00`);
-	const ext = (time: string, close: number, session: 'pre' | 'post'): ApiBar => ({
-		date: new Date(nov(time)).toISOString(),
-		open: close,
-		high: close,
-		low: close,
-		close,
-		session
-	});
-	const post = [ext('16:00:00', 100, 'post'), ext('16:05:00', 101, 'post'), ext('19:00:00', 102, 'post')];
-	const at = (time: string, px: number, session: 'pre' | 'post' | 'closed' = 'post') => ({
-		session,
-		px,
-		tradedAt: nov(time)
-	});
+describe("withExtendedPrint", () => {
+  // November: New York is UTC−5.
+  const nov = (time: string) => Date.parse(`2026-11-05T${time}-05:00`);
+  const ext = (
+    time: string,
+    close: number,
+    session: "pre" | "post",
+  ): ApiBar => ({
+    date: new Date(nov(time)).toISOString(),
+    open: close,
+    high: close,
+    low: close,
+    close,
+    session,
+  });
+  const post = [
+    ext("16:00:00", 100, "post"),
+    ext("16:05:00", 101, "post"),
+    ext("19:00:00", 102, "post"),
+  ];
+  const at = (
+    time: string,
+    px: number,
+    session: "pre" | "post" | "closed" = "post",
+  ) => ({
+    session,
+    px,
+    tradedAt: nov(time),
+  });
 
-	it('moves the last bucket’s close when the print trades inside it', () => {
-		const out = withExtendedPrint(post, at('19:03:20', 103.5))!;
-		expect(out).toHaveLength(3);
-		expect(out[2]).toMatchObject({ open: 102, high: 103.5, low: 102, close: 103.5, session: 'post' });
-		expect(post[2].close).toBe(102);
-	});
+  it("moves the last bucket’s close when the print trades inside it", () => {
+    const out = withExtendedPrint(post, at("19:03:20", 103.5))!;
+    expect(out).toHaveLength(3);
+    expect(out[2]).toMatchObject({
+      open: 102,
+      high: 103.5,
+      low: 102,
+      close: 103.5,
+      session: "post",
+    });
+    expect(post[2].close).toBe(102);
+  });
 
-	it('opens a new bar at the print’s bucket when it is later', () => {
-		const out = withExtendedPrint(post, at('19:17:59', 99))!;
-		expect(out).toHaveLength(4);
-		expect(out[3]).toEqual({ ...ext('19:15:00', 99, 'post') });
-	});
+  it("opens a new bar at the print’s bucket when it is later", () => {
+    const out = withExtendedPrint(post, at("19:17:59", 99))!;
+    expect(out).toHaveLength(4);
+    expect(out[3]).toEqual({ ...ext("19:15:00", 99, "post") });
+  });
 
-	it('leaves the line alone for an older print', () => {
-		expect(withExtendedPrint(post, at('18:40:00', 90))).toBe(post);
-	});
+  it("leaves the line alone for an older print", () => {
+    expect(withExtendedPrint(post, at("18:40:00", 90))).toBe(post);
+  });
 
-	it('leaves the line alone with no trade time, no price or no bars', () => {
-		expect(withExtendedPrint(post, { session: 'post', px: 110, tradedAt: undefined })).toBe(post);
-		expect(withExtendedPrint(post, { session: 'post', px: undefined, tradedAt: nov('19:30:00') })).toBe(post);
-		expect(withExtendedPrint(undefined, at('19:30:00', 110))).toBeUndefined();
-		expect(withExtendedPrint(post, undefined)).toBe(post);
-	});
+  it("leaves the line alone with no trade time, no price or no bars", () => {
+    expect(
+      withExtendedPrint(post, {
+        session: "post",
+        px: 110,
+        tradedAt: undefined,
+      }),
+    ).toBe(post);
+    expect(
+      withExtendedPrint(post, {
+        session: "post",
+        px: undefined,
+        tradedAt: nov("19:30:00"),
+      }),
+    ).toBe(post);
+    expect(withExtendedPrint(undefined, at("19:30:00", 110))).toBeUndefined();
+    expect(withExtendedPrint(post, undefined)).toBe(post);
+  });
 
-	it('leaves the line alone for another session’s print', () => {
-		expect(withExtendedPrint(post, at('19:30:00', 110, 'closed'))).toBe(post);
-		// Labelled pre-market, but traded after the close: not the pre-market's.
-		expect(withExtendedPrint(post, at('19:30:00', 110, 'pre'))).toBe(post);
-		// After hours by label, traded in the regular session.
-		expect(withExtendedPrint(post, at('15:30:00', 110))).toBe(post);
-	});
+  it("leaves the line alone for another session’s print", () => {
+    expect(withExtendedPrint(post, at("19:30:00", 110, "closed"))).toBe(post);
+    // Labelled pre-market, but traded after the close: not the pre-market's.
+    expect(withExtendedPrint(post, at("19:30:00", 110, "pre"))).toBe(post);
+    // After hours by label, traded in the regular session.
+    expect(withExtendedPrint(post, at("15:30:00", 110))).toBe(post);
+  });
 
-	it('leaves the line alone for a print from another day', () => {
-		const tomorrow = { session: 'post' as const, px: 110, tradedAt: nov('19:30:00') + 86_400_000 };
-		expect(withExtendedPrint(post, tomorrow)).toBe(post);
-	});
+  it("leaves the line alone for a print from another day", () => {
+    const tomorrow = {
+      session: "post" as const,
+      px: 110,
+      tradedAt: nov("19:30:00") + 86_400_000,
+    };
+    expect(withExtendedPrint(post, tomorrow)).toBe(post);
+  });
 
-	it('places a pre-market print among the pre-market bars', () => {
-		const pre = [ext('08:00:00', 50, 'pre'), ext('08:05:00', 51, 'pre')];
-		const out = withExtendedPrint(pre, at('08:21:00', 52, 'pre'))!;
-		expect(out.map((b) => b.close)).toEqual([50, 51, 52]);
-		expect(out[2].session).toBe('pre');
-	});
+  it("places a pre-market print among the pre-market bars", () => {
+    const pre = [ext("08:00:00", 50, "pre"), ext("08:05:00", 51, "pre")];
+    const out = withExtendedPrint(pre, at("08:21:00", 52, "pre"))!;
+    expect(out.map((b) => b.close)).toEqual([50, 51, 52]);
+    expect(out[2].session).toBe("pre");
+  });
 
-	it('draws the first after-hours bar from the print when the line has none yet', () => {
-		const out = withExtendedPrint([], at('16:02:00', 100))!;
-		expect(out).toEqual([ext('16:00:00', 100, 'post')]);
-	});
+  it("draws the first after-hours bar from the print when the line has none yet", () => {
+    const out = withExtendedPrint([], at("16:02:00", 100))!;
+    expect(out).toEqual([ext("16:00:00", 100, "post")]);
+  });
 });
