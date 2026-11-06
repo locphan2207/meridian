@@ -32,10 +32,9 @@
 </div>
 
 <div class="tile short">
-	<!-- Nasdaq's shares short, and beside them finviz's percent of float when
-	     its page printed one this week — the figure other sites quote, so it
-	     agrees with them; the note names finviz and the day. Never the percent
-	     of shares outstanding, which reads lower than every other site's. -->
+	<!-- finviz's short interest, as this week's daily scrape read it: the
+	     shares short and beside them the percent of float, the figure other
+	     sites quote. The note names finviz and the day it was read. -->
 	<span class="tile-label">Short interest</span>
 	{#if pending}
 		<Skeleton width="62px" height="20px" />
@@ -48,9 +47,9 @@
 					class="tile-float">{s.shortFloat}</span
 				>{/if}
 		</span>
-		<!-- FINRA settles twice a month and publishes days later, so the
-		     settlement date is the disclosure that matters: this figure is
-		     legitimately weeks behind the price, and the note says why. -->
+		<!-- Days to cover, then FINRA's settlement date when Nasdaq's report is
+		     the one finviz printed — the figure is legitimately weeks behind
+		     the price — then the source and its day. -->
 		<span class="tile-note">
 			{shortNote(s) ?? 'Not reported'}
 		</span>

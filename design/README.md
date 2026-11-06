@@ -1507,7 +1507,7 @@ decision was made is not recoverable from the code.
   it can disagree with the 20-day), **Earnings** (the newest print's EPS
   surprise and the first session's move after it, bullish only when both
   agree; the surprise alone until that session has traded; absent past 120
-  days), **Short interest** (bearish at a tenth of shares out, or a twentieth
+  days), **Short interest** (finviz's: bearish at a tenth of the float, or a twentieth
   up a fifth in a report; bullish on a fifth covered from under a tenth;
   absent for a fund, where short interest is hedging) and **Insider activity**
   (distinct insiders buying and selling on the open market over 90 days, from

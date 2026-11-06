@@ -49,7 +49,7 @@ const company = {
 	name: 'NVIDIA Corporation',
 	assetClass: 'stocks',
 	targets: { mean: 250, consensus: 'Strong Buy', analystCount: 40, buy: 35, hold: 4, sell: 1 },
-	shortInterest: { shares: 1e8, percentOfShares: 1.2, settlementDate: '2026-09-30', changePct: -25 },
+	shortInterest: { shares: 1e8, percentOfFloat: 1.2, source: 'finviz', asOf: '2026-11-06', settlementDate: '2026-09-30', changePct: -25 },
 	positioning: { putCallOI: 1.4 },
 	volatility: { iv30: 0.5, rankVsRealised: 60 },
 	returns: { relative5d: -2.5 },

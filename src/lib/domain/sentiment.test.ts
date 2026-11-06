@@ -267,7 +267,7 @@ describe('the chain strip', () => {
 	});
 });
 
-describe("short interest is shares, and finviz's percent of float beside them", () => {
+describe("short interest is finviz's: shares, percent of float, days to cover", () => {
 	const of = (si: Partial<NonNullable<ApiCompany['shortInterest']>> | undefined) =>
 		sentiment({
 			view: {
@@ -279,7 +279,7 @@ describe("short interest is shares, and finviz's percent of float beside them", 
 					name: 'Rivian',
 					partial: [],
 					at: 0,
-					shortInterest: si && { shares: 164.1e6, settlementDate: '2026-10-15', ...si }
+					shortInterest: si && { shares: 164.1e6, source: 'finviz', asOf: '2026-11-06', ...si }
 				}
 			} as unknown as SymbolView,
 			crowd: undefined,
@@ -287,37 +287,25 @@ describe("short interest is shares, and finviz's percent of float beside them", 
 			social: undefined
 		});
 
-	it('shows the shares short and the days to cover, whatever the filed count says', () => {
-		const s = of({ percentOfShares: 11.27, daysToCover: 6.24 });
-		const row = sentimentRows(s).find((r) => r.k === 'Short interest')!;
-		expect(row.v).toBe('164.1M sh');
-		expect(shortNote(s)).toBe('6.2 days to cover · Settled Oct 15 · twice-monthly report');
-		expect(`${row.v}${row.note}`).not.toMatch(/%/);
-	});
-
-	it('leaves days to cover out when the report has none, and the share count absent when unreported', () => {
-		expect(shortNote(of({}))).toBe('Settled Oct 15 · twice-monthly report');
-		const none = sentimentRows(of(undefined)).find((r) => r.k === 'Short interest')!;
-		expect(none.v).toBe('—');
-		expect(none.note).toBeUndefined();
-	});
-
-	it("adds finviz's percent of float, with its source and day, never the outstanding percentage", () => {
-		const s = of({
-			percentOfShares: 11.27,
-			percentOfFloat: 17.26,
-			floatShares: 950.54e6,
-			floatSource: 'finviz',
-			floatAsOf: '2026-11-06',
-			daysToCover: 6.24
-		});
+	it('shows the shares, the percent of float, days to cover, the matched settlement and the source', () => {
+		const s = of({ percentOfFloat: 17.26, floatShares: 950.54e6, daysToCover: 6.53, settlementDate: '2026-10-15' });
 		expect(s.shortShares).toBe('164.1M');
 		expect(s.shortFloat).toBe('17.26% of float');
-		expect(shortNote(s)).toBe(
-			'6.2 days to cover · Settled Oct 15 · twice-monthly report · float from finviz, Nov 06'
-		);
+		expect(shortNote(s)).toBe('6.5 days to cover · settled Oct 15 · finviz, Nov 06');
 		const row = sentimentRows(s).find((r) => r.k === 'Short interest')!;
 		expect(row.v).toBe('164.1M sh · 17.26% of float');
-		expect(`${row.v}${row.note}`).not.toMatch(/11\.27/);
+	});
+
+	it('leaves the settlement out when no Nasdaq report matched, and days to cover when finviz printed none', () => {
+		expect(shortNote(of({ percentOfFloat: 17.26, daysToCover: 6.53 }))).toBe('6.5 days to cover · finviz, Nov 06');
+		expect(shortNote(of({}))).toBe('finviz, Nov 06');
+	});
+
+	it('is a dash and no note with no finviz row', () => {
+		const s = of(undefined);
+		expect(shortNote(s)).toBeUndefined();
+		const none = sentimentRows(s).find((r) => r.k === 'Short interest')!;
+		expect(none.v).toBe('—');
+		expect(none.note).toBeUndefined();
 	});
 });

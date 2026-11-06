@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
 	completeRun,
-	floatFor,
 	indexRun,
 	parseCount,
+	parseDecimal,
 	parsePercent,
+	sameReport,
+	shortFor,
 	symbolKey,
 	type FinvizShortIndex
 } from './finvizShort';
@@ -83,6 +85,20 @@ describe('parsePercent', () => {
 	it('null is absent', () => expect(parsePercent(null)).toBeUndefined());
 });
 
+describe('parseDecimal', () => {
+	it('reads the printed Short Ratio', () => {
+		expect(parseDecimal('6.53')).toBe(6.53);
+		expect(parseDecimal(' 0.40 ')).toBe(0.4);
+		expect(parseDecimal('1,234.5')).toBe(1234.5);
+	});
+
+	it.each([['-'], [''], ['6.53%'], ['6.5M'], ['-2'], ['abc']])('%j is absent', (raw) =>
+		expect(parseDecimal(raw)).toBeUndefined()
+	);
+
+	it('null is absent', () => expect(parseDecimal(null)).toBeUndefined());
+});
+
 describe('symbolKey', () => {
 	it("meets the roster's, finviz's and a reader's spellings on the app's", () => {
 		for (const s of ['BRK/B', 'BRK-B', 'BRK.B', 'brk.b']) expect(symbolKey(s)).toBe('BRK.B');
@@ -123,13 +139,13 @@ describe('completeRun', () => {
 	});
 });
 
-describe('indexRun and floatFor', () => {
+describe('indexRun and shortFor', () => {
 	const results: ScrapeResult[] = [
 		RIVN,
-		page('NVDA', { shortFloat: '1.30%', sharesFloat: '23.19B' }),
-		page('BRK/B', { shortFloat: '0.81%', sharesFloat: '1.38B' }),
+		page('NVDA', { shortFloat: '1.30%', shortRatio: '1.52', shortInterest: '301.20M', sharesFloat: '23.19B' }),
+		page('BRK/B', { shortFloat: '0.81%', shortRatio: '2.10', shortInterest: '11.20M', sharesFloat: '1.38B' }),
 		page('SPY', { shortFloat: null, shortRatio: null, shortInterest: null, sharesFloat: null, sharesOutstanding: null }),
-		page('JUNK', { shortFloat: 'n/a', sharesFloat: '-' }),
+		page('JUNK', { shortFloat: 'n/a', shortInterest: '-', sharesFloat: '-' }),
 		{
 			id: 'finviz-short',
 			symbol: 'GONE',
@@ -145,37 +161,79 @@ describe('indexRun and floatFor', () => {
 	it('keeps the rows with a figure, by the app’s spelling', () => {
 		expect([...index.rows.keys()]).toEqual(['RIVN', 'NVDA', 'BRK.B']);
 		expect(index.rows.get('RIVN')).toEqual({
+			shortShares: 164_110_000,
 			shortFloatPct: 17.26,
+			shortRatio: 6.53,
 			floatShares: 950_540_000,
 			fetchedAt: '2026-11-06T11:21:04.000Z'
 		});
 	});
 
-	it('answers the wire’s fields, dated by New York’s day of the read', () => {
-		expect(floatFor(index, 'RIVN', NOW)).toEqual({
+	it('answers every short figure for the wire, finviz’s, dated by New York’s day of the read', () => {
+		expect(shortFor(index, 'RIVN', NOW)).toEqual({
+			shares: 164_110_000,
 			percentOfFloat: 17.26,
 			floatShares: 950_540_000,
-			floatSource: 'finviz',
-			floatAsOf: '2026-11-06'
+			daysToCover: 6.53,
+			source: 'finviz',
+			asOf: '2026-11-06'
 		});
-		expect(floatFor(index, 'BRK.B', NOW)?.percentOfFloat).toBe(0.81);
-		expect(floatFor(index, 'BRK-B', NOW)?.floatShares).toBe(1_380_000_000);
+		expect(shortFor(index, 'BRK.B', NOW)?.percentOfFloat).toBe(0.81);
+		expect(shortFor(index, 'BRK-B', NOW)?.shares).toBe(11_200_000);
 	});
 
 	it('is absent for no row, an all-dash page, junk and an error row', () => {
-		for (const s of ['AAPL', 'SPY', 'JUNK', 'GONE']) expect(floatFor(index, s, NOW)).toBeUndefined();
-		expect(floatFor(undefined, 'RIVN', NOW)).toBeUndefined();
+		for (const s of ['AAPL', 'SPY', 'JUNK', 'GONE']) expect(shortFor(index, s, NOW)).toBeUndefined();
+		expect(shortFor(undefined, 'RIVN', NOW)).toBeUndefined();
 	});
 
-	it('keeps a field finviz printed as a dash absent, the other present', () => {
-		const one = indexRun(header(), [page('X', { shortFloat: '-', sharesFloat: '10.00M' })]);
-		expect(floatFor(one, 'X', NOW)).toEqual({ floatShares: 10_000_000, floatSource: 'finviz', floatAsOf: '2026-11-06' });
+	it('keeps a field finviz printed as a dash absent, the others present', () => {
+		const one = indexRun(header(), [page('X', { shortInterest: '2.00M', shortFloat: '-', shortRatio: '-', sharesFloat: '10.00M' })]);
+		expect(shortFor(one, 'X', NOW)).toEqual({ shares: 2_000_000, floatShares: 10_000_000, source: 'finviz', asOf: '2026-11-06' });
+	});
+
+	it('is no short interest when finviz printed no shares short, whatever else it printed', () => {
+		const one = indexRun(header(), [page('X', { shortInterest: '-', shortFloat: '4.00%', sharesFloat: '10.00M' })]);
+		expect(one.rows.get('X')).toBeDefined();
+		expect(shortFor(one, 'X', NOW)).toBeUndefined();
 	});
 
 	it('is absent once the run is more than seven days old', () => {
 		const day = 86_400_000;
 		const finished = Date.parse(index.finishedAt);
-		expect(floatFor(index, 'RIVN', finished + 7 * day)).toBeDefined();
-		expect(floatFor(index, 'RIVN', finished + 7 * day + 1)).toBeUndefined();
+		expect(shortFor(index, 'RIVN', finished + 7 * day)).toBeDefined();
+		expect(shortFor(index, 'RIVN', finished + 7 * day + 1)).toBeUndefined();
+	});
+});
+
+describe('sameReport', () => {
+	const nasdaq = (shares: number, over: Partial<{ settlementDate: string; changePct: number }> = {}) => ({
+		shares,
+		settlementDate: '2026-10-15',
+		changePct: -2.9,
+		...over
+	});
+
+	it("keeps Nasdaq's date and change when its shares are finviz's within 1%", () => {
+		expect(sameReport(164_110_000, nasdaq(164_105_217))).toEqual({ settlementDate: '2026-10-15', changePct: -2.9 });
+		expect(sameReport(100_000_000, nasdaq(101_000_000))).toEqual({ settlementDate: '2026-10-15', changePct: -2.9 });
+		expect(sameReport(100_000_000, nasdaq(99_000_000))).toEqual({ settlementDate: '2026-10-15', changePct: -2.9 });
+	});
+
+	it('keeps neither when the shares differ by more: another report', () => {
+		expect(sameReport(100_000_000, nasdaq(101_000_001))).toEqual({});
+		expect(sameReport(100_000_000, nasdaq(98_999_999))).toEqual({});
+		expect(sameReport(164_110_000, nasdaq(169_000_000))).toEqual({});
+	});
+
+	it('keeps neither with no Nasdaq report, and only what the report carries', () => {
+		expect(sameReport(1e8, null)).toEqual({});
+		expect(sameReport(1e8, undefined)).toEqual({});
+		expect(sameReport(1e8, { shares: 1e8, settlementDate: '2026-10-15' })).toEqual({ settlementDate: '2026-10-15' });
+		expect(sameReport(1e8, { shares: 1e8, changePct: Number.NaN })).toEqual({});
+	});
+
+	it('never matches against no finviz shares', () => {
+		expect(sameReport(0, nasdaq(0))).toEqual({});
 	});
 });

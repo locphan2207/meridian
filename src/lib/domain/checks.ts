@@ -13,7 +13,7 @@ import type { Failure } from './failure';
 import { NONE, monthDay, num, pct, shares } from './format';
 import { macd as computeMacd, rsi as computeRsi } from './indicators';
 import { isDiscretionary } from './ownership';
-import { coverageFacts, firmCount, putCallBand } from './sentiment';
+import { coverageFacts, firmCount, putCallBand, shortSource } from './sentiment';
 import { sma } from './stats';
 
 /**
@@ -480,19 +480,17 @@ function periodKey(period: string): number | undefined {
 }
 
 /**
- * Short interest — the bets against the stock, from the fortnightly report.
+ * Short interest — the bets against the stock, as finviz printed them this
+ * week (the daily scrape, `domain/finvizShort.ts`; owner, 6 November 2026).
  *
- * Two ways to be bearish: a large standing short (a tenth of the shares out),
- * or a moderate one that is growing fast (a twentieth, up a fifth in a
- * fortnight). One way to be bullish: shorts covering fast, from a level that
- * was not already alarming — a fifth of the short gone in one report. Measured
- * against the float where finviz printed one that morning (`percentOfFloat`,
- * the daily scrape's), which is the convention these thresholds come from;
- * otherwise against shares outstanding — the filer's own cover-page count of
- * the listed class (`domain/shareCount.ts`), which reads lower for a closely
- * held name. With neither there is no level, and no reading. The shares short
- * and their change are Nasdaq's either way; the detail names which level it
- * judged on.
+ * Two ways to be bearish: a large standing short (a tenth of the float), or a
+ * moderate one that is growing fast (a twentieth, up a fifth in a fortnight).
+ * One way to be bullish: shorts covering fast, from a level that was not
+ * already alarming — a fifth of the short gone in one report. The level is
+ * finviz's Short Float, the convention these thresholds come from; no Short
+ * Float is no level, and no reading. The change is Nasdaq's, present only
+ * when its report is the one finviz printed (`sameReport`); without it the
+ * level is judged alone.
  *
  * **Funds are ABSENT.** An ETF's short interest is mostly market makers and
  * authorised participants hedging creations, and routinely runs past 10% —
@@ -500,31 +498,22 @@ function periodKey(period: string): number | undefined {
  * the index. The threshold is calibrated on single stocks and means nothing
  * there, so a fund gets no reading rather than a false bearish one.
  *
- * Published fortnightly and weeks behind by the time it lands, so the detail
- * carries its settlement date.
+ * The detail ends on the source and the day it was read.
  */
 function shortInterestCheck(view: SymbolView | undefined): Check {
 	const name = 'Short interest';
 	const company = view?.company;
 	const si = company?.shortInterest;
-	if (!si) {
-		return company?.partial.includes('short-interest')
-			? failed(name, 'Short interest', undefined)
-			: absent(name, 'No short-interest report');
-	}
+	if (!si) return absent(name, 'Not reported by finviz');
 
-	const asOf = `settled ${monthDay(si.settlementDate)}`;
+	const from = shortSource(si);
 	if (company?.assetClass?.toLowerCase() === 'etf') {
-		return absent(name, `A fund's short interest is hedging, not a call · ${asOf}`);
+		return absent(name, `A fund's short interest is hedging, not a call · ${from}`);
 	}
 
-	const ofFloat = si.percentOfFloat;
-	const level = ofFloat ?? si.percentOfShares;
-	if (level === undefined) {
-		return company?.partial.includes('shares-outstanding')
-			? absent(name, `Filed share count unavailable · ${asOf}`)
-			: absent(name, `No filed share count to measure the short against · ${asOf}`);
-	}
+	const level = si.percentOfFloat;
+	const held = shares(si.shares);
+	if (level === undefined) return absent(name, `${held} shares short, no Short Float printed · ${from}`);
 
 	const change = si.changePct;
 	const bearish = level >= 10 || (level >= 5 && change !== undefined && change >= 20);
@@ -535,12 +524,11 @@ function shortInterestCheck(view: SymbolView | undefined): Check {
 			: Math.round(change) === 0
 				? ', unchanged since the last report'
 				: `, ${change > 0 ? 'up' : 'down'} ${Math.abs(change).toFixed(1)}% since the last report`;
-	const held = shares(si.shares);
 
 	return {
 		name,
 		verdict: bearish ? 'BEARISH' : bullish ? 'BULLISH' : 'NEUTRAL',
-		detail: `${held} shares short${ofFloat === undefined ? '' : `, ${ofFloat.toFixed(1)}% of float (finviz)`}${moved} · ${asOf}`,
+		detail: `${held} shares short, ${level.toFixed(1)}% of float${moved} · ${from}`,
 		value: held
 	};
 }

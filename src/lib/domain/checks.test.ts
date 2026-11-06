@@ -394,7 +394,7 @@ describe('short interest', () => {
 				name: 'X',
 				partial: [],
 				at: 0,
-				shortInterest: si ? { shares: 1, settlementDate: '2026-09-30', ...si } : undefined,
+				shortInterest: si ? { shares: 1, source: 'finviz', asOf: '2026-11-06', ...si } : undefined,
 				...extra
 			}
 		}) as unknown as SymbolView;
@@ -410,55 +410,45 @@ describe('short interest', () => {
 		[3, -25, 'BULLISH'],
 		[9.9, -20, 'BULLISH'],
 		[3, -10, 'NEUTRAL']
-	] as [number, number, string][])('%f%% of shares, %f%% change: %s', (level, change, verdict) => {
-		expect(shortOf(company({ percentOfShares: level, changePct: change })).verdict).toBe(verdict);
+	] as [number, number, string][])('%f%% of float, %f%% change: %s', (level, change, verdict) => {
+		expect(shortOf(company({ percentOfFloat: level, changePct: change })).verdict).toBe(verdict);
 	});
 
-	it('carries its settlement date', () => {
-		const c = shortOf(company({ shares: 164.1e6, percentOfShares: 16.6, changePct: -2.9 }));
-		expect(c.detail).toBe('164.1M shares short, down 2.9% since the last report · settled Sep 30');
-		expect(c.value).toBe('164.1M');
-		expect(shortOf(company({ shares: 164.1e6, percentOfShares: 16.6, changePct: 14 })).detail).toMatch(
-			/^164\.1M shares short, up 14\.0% since/
-		);
-		expect(`${c.detail}${c.value}`).not.toMatch(/of shares/);
+	it('judges the level alone with no matched change', () => {
+		expect(shortOf(company({ percentOfFloat: 10 })).verdict).toBe('BEARISH');
+		expect(shortOf(company({ percentOfFloat: 6 })).verdict).toBe('NEUTRAL');
+		expect(shortOf(company({ percentOfFloat: 3 })).verdict).toBe('NEUTRAL');
 	});
 
-	it('is ABSENT with no report, and for a fund', () => {
-		expect(shortOf(company()).detail).toBe('No short-interest report');
-		const fund = shortOf(company({ percentOfShares: 10.5, changePct: 7 }, { assetClass: 'etf' }));
-		expect(fund.verdict).toBe('ABSENT');
-	});
-
-	it('says the read failed rather than that there is no report', () => {
-		const c = shortOf(company(undefined, { partial: ['short-interest'] }));
-		expect(c.verdict).toBe('ABSENT');
-		expect(c.detail).toMatch(/^Short interest unavailable/);
-	});
-
-	it('takes no reading without a filed share count — never a guess — and says why', () => {
-		const none = shortOf(company({ shares: 5e6 }));
-		expect(none.verdict).toBe('ABSENT');
-		expect(none.detail).toBe('No filed share count to measure the short against · settled Sep 30');
-		const failed = shortOf(company({ shares: 5e6 }, { partial: ['shares-outstanding'] }));
-		expect(failed.detail).toBe('Filed share count unavailable · settled Sep 30');
-	});
-
-	it("judges on finviz's percent of float when it is there, and names it", () => {
-		// 8% of shares outstanding is neutral; the same short is 12% of the float.
-		const c = shortOf(
-			company({ shares: 164.1e6, percentOfShares: 8, percentOfFloat: 17.26, floatSource: 'finviz', changePct: -2.9 })
-		);
+	it('names the float, the change and finviz with its day', () => {
+		const c = shortOf(company({ shares: 164.1e6, percentOfFloat: 17.26, changePct: -2.9, settlementDate: '2026-10-15' }));
 		expect(c.verdict).toBe('BEARISH');
-		expect(c.detail).toBe('164.1M shares short, 17.3% of float (finviz), down 2.9% since the last report · settled Sep 30');
-		expect(shortOf(company({ percentOfShares: 12, percentOfFloat: 4 })).verdict).toBe('NEUTRAL');
-		expect(shortOf(company({ percentOfFloat: 6, changePct: 25 })).verdict).toBe('BEARISH');
+		expect(c.detail).toBe('164.1M shares short, 17.3% of float, down 2.9% since the last report · finviz, Nov 06');
+		expect(c.value).toBe('164.1M');
+		expect(shortOf(company({ shares: 164.1e6, percentOfFloat: 6, changePct: 14 })).detail).toMatch(
+			/^164\.1M shares short, 6\.0% of float, up 14\.0% since/
+		);
+		expect(shortOf(company({ shares: 5e6, percentOfFloat: 1.3, changePct: 0.2 })).detail).toBe(
+			'5.0M shares short, 1.3% of float, unchanged since the last report · finviz, Nov 06'
+		);
+		expect(shortOf(company({ shares: 5e6, percentOfFloat: 1.3 })).detail).toBe('5.0M shares short, 1.3% of float · finviz, Nov 06');
 	});
 
-	it('reads the float with no filed share count at all', () => {
-		const c = shortOf(company({ shares: 5e6, percentOfFloat: 1.3, changePct: 0.2 }));
-		expect(c.verdict).toBe('NEUTRAL');
-		expect(c.detail).toBe('5.0M shares short, 1.3% of float (finviz), unchanged since the last report · settled Sep 30');
+	it('is ABSENT with no finviz row, whatever Nasdaq did', () => {
+		expect(shortOf(company()).detail).toBe('Not reported by finviz');
+		expect(shortOf(company(undefined, { partial: ['short-interest'] })).verdict).toBe('ABSENT');
+	});
+
+	it('is ABSENT for a fund', () => {
+		const fund = shortOf(company({ percentOfFloat: 10.5, changePct: 7 }, { assetClass: 'etf' }));
+		expect(fund.verdict).toBe('ABSENT');
+		expect(fund.detail).toBe("A fund's short interest is hedging, not a call · finviz, Nov 06");
+	});
+
+	it('takes no reading without a Short Float — never a guess — and says so', () => {
+		const none = shortOf(company({ shares: 5e6, changePct: -40 }));
+		expect(none.verdict).toBe('ABSENT');
+		expect(none.detail).toBe('5.0M shares short, no Short Float printed · finviz, Nov 06');
 	});
 });
 

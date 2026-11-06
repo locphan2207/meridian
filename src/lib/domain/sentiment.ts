@@ -86,20 +86,19 @@ export interface Sentiment {
 	/* ---- Positioning ---- */
 	pcr?: number;
 	pcrNote?: string;
-	/** The raw short, `164.1M`: Nasdaq's report. */
+	/** The shares short, `164.1M`: finviz's. */
 	shortShares?: string;
-	/**
-	 * finviz's Short Float, `17.26% of float`, when its page printed one this
-	 * week — the one percentage shown beside the shares. Never the percent of
-	 * shares outstanding, which reads lower than every other site's figure.
-	 */
+	/** finviz's Short Float, `17.26% of float`, when its page printed one. */
 	shortFloat?: string;
-	/** Where and when that percentage was read: `float from finviz, Nov 06`. */
-	shortFloatFrom?: string;
-	/** `6.2 days to cover`, when the report carries it. */
+	/** `6.5 days to cover`: finviz's Short Ratio, when it printed one. */
 	shortCover?: string;
-	/** The fortnightly report's settlement date, `YYYY-MM-DD`. */
-	shortAsOf?: string;
+	/**
+	 * FINRA's settlement date, `YYYY-MM-DD` — Nasdaq's, present only when its
+	 * report is the one finviz printed (`domain/finvizShort.ts` `sameReport`).
+	 */
+	shortSettled?: string;
+	/** Where and when the figures were read: `finviz, Nov 06`. */
+	shortFrom?: string;
 	iv30?: string;
 	ivRank?: number;
 }
@@ -489,36 +488,31 @@ function positioningOf(view: SymbolView | undefined) {
 		pcrNote: putCallNote(pcr),
 		shortShares: si ? shares(si.shares) : undefined,
 		shortFloat: si?.percentOfFloat === undefined ? undefined : `${si.percentOfFloat.toFixed(2)}% of float`,
-		shortFloatFrom:
-			si?.percentOfFloat === undefined || !si.floatAsOf
-				? undefined
-				: `float from ${si.floatSource ?? 'finviz'}, ${monthDay(si.floatAsOf)}`,
 		shortCover: si?.daysToCover === undefined ? undefined : `${si.daysToCover.toFixed(1)} days to cover`,
 		// Real provenance: FINRA settles short interest twice a month and
 		// publishes it about eight business days later, so the figure is
 		// legitimately weeks old rather than wrong.
-		shortAsOf: si?.settlementDate,
+		shortSettled: si?.settlementDate,
+		shortFrom: si ? shortSource(si) : undefined,
 		iv30: c?.volatility?.iv30 === undefined ? undefined : volPct(c.volatility.iv30),
 		ivRank: c?.volatility?.rankVsRealised
 	};
 }
 
-/**
- * When the short interest was settled —
- * "Settled Oct 15 · twice-monthly report". The report's date, not a fetch
- * time: a reader seeing three weeks should know the next report is not late.
- */
-export function shortSettled(asOf: string): string {
-	return `Settled ${monthDay(asOf)} · twice-monthly report`;
+/** Who the short interest is from and the day it was read: `finviz, Nov 06`. */
+export function shortSource(si: { source: string; asOf: string }): string {
+	return `${si.source}, ${monthDay(si.asOf)}`;
 }
 
 /**
- * Days to cover, when there are some, then the settlement, then where the
- * percent of float came from when there is one: the tile's note.
+ * The tile's note: days to cover when finviz printed them, the settlement
+ * date when Nasdaq's report is the same one, then the source and its day —
+ * `6.5 days to cover · settled Oct 15 · finviz, Nov 06`. Nothing without a
+ * short interest.
  */
 export function shortNote(s: Sentiment): string | undefined {
-	if (!s.shortAsOf) return undefined;
-	return [s.shortCover, shortSettled(s.shortAsOf), s.shortFloat && s.shortFloatFrom]
+	if (!s.shortFrom) return undefined;
+	return [s.shortCover, s.shortSettled && `settled ${monthDay(s.shortSettled)}`, s.shortFrom]
 		.filter(Boolean)
 		.join(' · ');
 }

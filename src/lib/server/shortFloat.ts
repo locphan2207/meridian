@@ -1,5 +1,6 @@
 /**
- * finviz's Short Float and float, in memory, by symbol.
+ * finviz's short interest — shares short, Short Float, Short Ratio and the
+ * float — in memory, by symbol.
  *
  * The daily scrape (`server/scrape.ts`) leaves its latest `finviz-short` run
  * in the market-data store; this reads that run whole into a `Map` keyed by
@@ -26,10 +27,10 @@ import { readFile } from 'node:fs/promises';
 import {
 	completeRun,
 	FINVIZ_SHORT_TARGET,
-	floatFor,
 	indexRun,
+	shortFor,
 	type FinvizShortIndex,
-	type FloatFigures
+	type ShortFigures
 } from '$lib/domain/finvizShort';
 import type { ScrapeHeader, ScrapePart } from '$lib/domain/scrape';
 import { scrapeRunsHistory } from './history/drivers';
@@ -68,9 +69,9 @@ export async function reload(store?: ScrapeRunsHistory): Promise<void> {
 	}
 }
 
-/** One name's float figures for the wire, or `undefined` when there are none to show. */
-export function floatOf(symbol: string, now = Date.now()): FloatFigures | undefined {
-	return floatFor(index, symbol, now);
+/** One name's short interest from finviz, or `undefined` when there is none to show. */
+export function shortOf(symbol: string, now = Date.now()): ShortFigures | undefined {
+	return shortFor(index, symbol, now);
 }
 
 /** For tests. */

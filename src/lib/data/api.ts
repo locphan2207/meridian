@@ -395,35 +395,32 @@ export interface ApiTargets {
 	sell: number;
 }
 
+/**
+ * Short interest, finviz's (owner, 6 November 2026): its quote page as the
+ * daily scrape read it on the morning of `asOf` (`domain/finvizShort.ts`).
+ * Absent — never zero — when finviz has no row for the name, printed no
+ * shares short, or the run is more than a week old.
+ */
 export interface ApiShortInterest {
+	/** finviz's Short Interest, shares. */
 	shares: number;
-	/**
-	 * Shares short over `ApiCompany.sharesOutstanding`, in percent. Absent when
-	 * the filer states no count for the listed class — never market cap over
-	 * price. Not a percent of float; that is `percentOfFloat`, finviz's.
-	 */
-	percentOfShares?: number;
-	/**
-	 * finviz's Short Float, in percent, as its quote page printed it on the
-	 * morning of `floatAsOf` (the daily scrape, `domain/finvizShort.ts`). No
-	 * keyless source publishes a float, so this is the one figure here that is
-	 * finviz's; `shares` stays Nasdaq's. Absent when finviz printed none, the
-	 * page failed, or the run is more than a week old — never zero.
-	 */
+	/** finviz's Short Float, in percent. Absent when it printed none. */
 	percentOfFloat?: number;
-	/** finviz's Shs Float, a share count; absent as `percentOfFloat`. */
+	/** finviz's Shs Float, a share count. */
 	floatShares?: number;
-	/** Who `percentOfFloat` and `floatShares` are from; present with either. */
-	floatSource?: 'finviz';
-	/** `YYYY-MM-DD`, the New York day finviz's page was read; present with either. */
-	floatAsOf?: string;
+	/** finviz's Short Ratio, in days. */
 	daysToCover?: number;
+	source: 'finviz';
+	/** `YYYY-MM-DD`, the New York day finviz's page was read. */
+	asOf: string;
 	/**
-	 * `YYYY-MM-DD`, FINRA's settlement date. Settled twice a month and published
-	 * about eight business days later, so this is often weeks old.
+	 * `YYYY-MM-DD`, FINRA's settlement date, from Nasdaq's short-interest
+	 * table — present only when Nasdaq's shares short are finviz's within 1%,
+	 * the same report (`domain/finvizShort.ts` `sameReport`). Settled twice a
+	 * month and published about eight business days later.
 	 */
-	settlementDate: string;
-	/** Change against the previous settlement, in percent. */
+	settlementDate?: string;
+	/** Change against the previous settlement, in percent; Nasdaq's, under the same match. */
 	changePct?: number;
 }
 
@@ -517,14 +514,6 @@ export interface ApiCompany {
 	assetClass?: string;
 
 	marketCap?: number;
-	/**
-	 * The listed class's shares outstanding as the filer states them on the
-	 * cover of its newest 10-Q or 10-K (SEC EDGAR; `domain/shareCount.ts`).
-	 * Absent for a fund, a foreign filer, or a count not tied to this class.
-	 */
-	sharesOutstanding?: number;
-	/** The cover's date for `sharesOutstanding`, `YYYY-MM-DD`. */
-	sharesAsOf?: string;
 	peTTM?: number;
 	peForward?: number;
 	epsTTM?: number;

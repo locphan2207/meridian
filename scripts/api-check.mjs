@@ -155,7 +155,7 @@ try {
 	check('market cap in whole units', num(aapl?.marketCap) && aapl.marketCap > 1e11, aapl?.marketCap);
 	check('trailing P/E', optNum(aapl?.peTTM), aapl?.peTTM);
 	check('price target', optNum(aapl?.targets?.mean), aapl?.targets);
-	check('short interest', optNum(aapl?.shortInterest?.percentOfShares), aapl?.shortInterest);
+	check('short interest', optNum(aapl?.shortInterest?.percentOfFloat), aapl?.shortInterest);
 	check('implied vol', optNum(aapl?.volatility?.iv30), aapl?.volatility);
 	check('options positioning', optNum(aapl?.positioning?.putCallOI), aapl?.positioning);
 	check('trailing returns', optNum(aapl?.returns?.d5), aapl?.returns);
