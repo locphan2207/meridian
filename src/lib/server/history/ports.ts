@@ -39,6 +39,7 @@ import type {
 import type { RecentRequest, SessionPack } from '$lib/domain/intraday';
 import type { CompanyNews, NewsCursor, SlotPack } from '$lib/domain/newsArchive';
 import type { ColumnTable } from '$lib/domain/screenColumns';
+import type { ScrapeRun } from '$lib/domain/scrape';
 import type { SocialPoint, SocialSnapshot } from '$lib/domain/social';
 
 /** One name's series, plus what the store can say about its completeness. */
@@ -248,4 +249,24 @@ export interface ScreenColumnsHistory {
 	 * bytes that took. One write a document, normally one.
 	 */
 	save(table: ColumnTable): Promise<{ parts: number; bytes: number }>;
+}
+
+/* ---- The daily scrape ---------------------------------------------------- */
+
+/**
+ * The daily scrape's runs, the sixth thing this store keeps: one document a
+ * New York day, every target's fields or its error (`domain/scrape.ts`).
+ * Stored because the point is a record of what each page said on each day,
+ * and a page keeps no such record of itself.
+ *
+ * Write-only for now: nothing in the app reads a run back, by the owner's
+ * choice of 6 November 2026 ("don't do reading path yet").
+ */
+export interface ScrapeRunsHistory {
+	readonly name: string;
+	/** As `SocialHistory.durable`. */
+	readonly durable: boolean;
+
+	/** Writes the day's document, replacing any earlier run of the same day. */
+	put(run: ScrapeRun): Promise<void>;
 }
