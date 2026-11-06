@@ -114,6 +114,35 @@ describe('parseWatchlist', () => {
 		volume
 	});
 
+	it('dates the close by the row: the rolled-back Wednesday of 5 November at 21:05 ET, an evening trade', () => {
+		// Copied from the live answer: Thursday's session was over, and the row was Wednesday's.
+		const wednesday = {
+			symbol: 'AAPL',
+			lastSalePrice: '$349.51',
+			netChange: '+17.61',
+			percentageChange: '+5.31%',
+			lastTradeTimestamp: 'Nov 4, 2026',
+			volume: '89,638,099',
+			marketStatus: 'Market Closed'
+		};
+		expect(parseWatchlist(['AAPL'], [wednesday])[0]).toMatchObject({
+			lastClose: 349.51,
+			closeMove: 5.31,
+			closeDate: '2026-11-04'
+		});
+		const evening = {
+			symbol: 'AAPL',
+			lastSalePrice: '$343.32',
+			netChange: '-0.85',
+			percentageChange: '-0.25%',
+			lastTradeTimestamp: 'Nov 5, 2026 7:59 PM ET',
+			marketStatus: 'After Hours'
+		};
+		expect(parseWatchlist(['AAPL'], [evening])[0].closeDate).toBe('2026-11-05');
+		// During the session there is no close to date.
+		expect(parseWatchlist(['AAPL'], [row('AAPL', '$344.17', '-1.53%')])[0].closeDate).toBeUndefined();
+	});
+
 	it('reads the price, the move and the volume', () => {
 		expect(parseWatchlist(['NVDA'], [row('NVDA', '$217.09', '+1.38%', '98,687,191')])).toEqual([
 			{ symbol: 'NVDA', px: 217.09, pct: 1.38, volume: 98687191 }

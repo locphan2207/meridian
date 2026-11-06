@@ -133,6 +133,8 @@ export interface Quoted {
 	lastClose?: number;
 	/** Outside the session, for a name not traded since the close: that session's move. */
 	closeMove?: number;
+	/** `YYYY-MM-DD` of the session `lastClose` closed, where the row's stamp says (`closeDateOf`). */
+	closeDate?: string;
 	/** Shares traded in the session. Absent outside it, where Nasdaq's figure mixes two days. */
 	volume?: number;
 }
@@ -155,6 +157,8 @@ export interface MergeCount {
 	unanswered: number;
 	/** Names in batches that failed. Kept, ageing. */
 	failed: number;
+	/** Names answered with a close older than the one held. The held one is kept. */
+	behind: number;
 }
 
 /**
@@ -166,7 +170,7 @@ export interface MergeCount {
  * its time.
  */
 export function merge(held: Map<string, Entry>, results: readonly BatchResult[], at: number): MergeCount {
-	const count: MergeCount = { priced: 0, unanswered: 0, failed: 0 };
+	const count: MergeCount = { priced: 0, unanswered: 0, failed: 0, behind: 0 };
 	for (const r of results) {
 		if ('error' in r) {
 			count.failed += r.symbols.length;
@@ -176,6 +180,14 @@ export function merge(held: Map<string, Entry>, results: readonly BatchResult[],
 			const q = r.quotes.get(s);
 			if (!q) {
 				count.unanswered++;
+				continue;
+			}
+			// Nasdaq's quotes can roll back a session after 20:00 ET (5 November
+			// 2026: Wednesday's close again, after Thursday's had been read), so a
+			// dated close never replaces a later one. The entry keeps its time.
+			const before = held.get(s);
+			if (before?.closeDate && q.closeDate && q.closeDate < before.closeDate) {
+				count.behind++;
 				continue;
 			}
 			held.set(s, { ...q, at });
@@ -190,8 +202,10 @@ export function merge(held: Map<string, Entry>, results: readonly BatchResult[],
 /** The dated join for the outside-session move, as `server/prices.ts` builds it. */
 export interface SessionJoin {
 	basis?: ScreenerBasis;
-	/** `YYYY-MM-DD` of the last completed session, where a quote page dated it. */
+	/** `YYYY-MM-DD` of the session the join describes, where a quote page dated it. */
 	date?: string;
+	/** `YYYY-MM-DD` of the last completed session, by Nasdaq's market calendar. */
+	last?: string;
 	/** The screener feed's close and move for a name, in Nasdaq's spelling. */
 	screened: (symbol: string) => { close: number; pct?: number } | undefined;
 }
@@ -207,9 +221,16 @@ export interface Headline {
 	session?: TapeSession;
 	/** `live` during the regular session; `close` is the last regular close and its move. */
 	basis: 'live' | 'close';
-	/** For `close`, the session date, where the join dated it. */
+	/** For `close`, the date of the session `px` closed, where it is known. */
 	closeDate?: string;
 }
+
+/**
+ * Two statements of one session's move disagree by more than rounding: the
+ * row's own (`closeMove`, two decimals) and the join's. Five hundredths of a
+ * point is ten times the rounding; AAPL on 5 November was +5.31 against 0.
+ */
+const MOVES_DISAGREE = 0.05;
 
 /** The dollar change that `pct` is of a price `px`. */
 function changeOf(px: number, pct: number): number {
@@ -223,6 +244,10 @@ function changeOf(px: number, pct: number): number {
  * close — `lastClose`, or the screener's close when the join says the screener
  * is on that session — and the last session's move by `lastSessionMove`. With
  * no close, there is no headline: `undefined`, never the extended print.
+ *
+ * The move is absent, never zero, when it cannot be the last session's: the
+ * close is dated to another session than the calendar's last, the join is,
+ * or the row's own statement of the move disagrees with the join's.
  */
 export function headline(entry: Entry, join: SessionJoin | undefined, symbol: string): Headline | undefined {
 	if (entry.session === 'regular') {
@@ -239,7 +264,26 @@ export function headline(entry: Entry, join: SessionJoin | undefined, symbol: st
 	const px = entry.lastClose ?? (join?.basis === 'last' ? screened?.close : undefined);
 	if (px === undefined) return undefined;
 
-	const pct = lastSessionMove(join?.basis, entry, screened);
+	const closeDate = entry.closeDate ?? join?.date;
+	const last = join?.last;
+	// A close that is another session's than the last — the entry's own date,
+	// or the join's — keeps its price and its date and has no move: the join
+	// describes a session this price is not from.
+	const otherSession =
+		last !== undefined &&
+		((entry.closeDate !== undefined && entry.closeDate !== last) ||
+			(join?.date !== undefined && join.date !== last));
+	let pct = otherSession ? undefined : lastSessionMove(join?.basis, entry, screened);
+	// The row and the join each state the session's move; where they disagree
+	// the close is not the session the join was dated to (AAPL, 5 November
+	// 2026: $349.51 read as Thursday's close, +0.00% beside a stated +17.61).
+	if (
+		pct !== undefined &&
+		entry.closeMove !== undefined &&
+		Math.abs(pct - entry.closeMove) > MOVES_DISAGREE
+	) {
+		pct = undefined;
+	}
 	// The stated change is the session's own only where nothing has traded
 	// since the close; otherwise it is the extended print's, so it is derived.
 	const change =
@@ -255,7 +299,7 @@ export function headline(entry: Entry, join: SessionJoin | undefined, symbol: st
 		change,
 		session: entry.session,
 		basis: 'close',
-		closeDate: join?.date
+		closeDate
 	};
 }
 
@@ -310,7 +354,16 @@ export interface TierState {
 	lastSession?: TapeSession;
 	/** Epoch ms before which nothing may be sent: the gate's cool-down, if any. */
 	holdUntil?: number;
+	/**
+	 * `false` when the tier's last capture outside the session did not hold
+	 * the last session's closes (`captureSettled`). It is read again every
+	 * `RESETTLE_MS` rather than rested on.
+	 */
+	settled?: boolean;
 }
+
+/** An unsettled capture outside the session is read again this often. */
+export const RESETTLE_MS = 15 * 60_000;
 
 export interface Cadence {
 	cadenceMs: number;
@@ -334,6 +387,8 @@ export function isLive(clock: Clock, feedSession: TapeSession | undefined): bool
  * - **Not live, close not captured** — never swept, or the last sweep was
  *   still read in the regular session: at its cadence, until a sweep answers
  *   for the closed market. That one sweep is the close every name rests on.
+ * - **Not live, captured but not settled** — the closes were another
+ *   session's than the last: every `RESETTLE_MS`, until they are not.
  * - **Not live, inside the window** (a holiday, an early close): the fast
  *   tier probes every `PROBE_MS` for a late open; the slow tier rests.
  * - **Otherwise** — nights, weekends: `outsideMs` if set, else nothing.
@@ -359,6 +414,7 @@ export function nextDue(
 	const weekday = clock.weekday >= 1 && clock.weekday <= 5;
 	const inWindow = weekday && clock.minutes >= WINDOW_OPEN_MINUTE && clock.minutes < WINDOW_CLOSE_MINUTE;
 	if (inWindow && tier === 'fast') return after(Math.max(cadence.cadenceMs, PROBE_MS));
+	if (state.settled === false) return after(Math.max(cadence.cadenceMs, RESETTLE_MS));
 
 	return cadence.outsideMs > 0 ? after(Math.max(cadence.cadenceMs, cadence.outsideMs)) : undefined;
 }

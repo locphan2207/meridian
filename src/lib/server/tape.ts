@@ -164,7 +164,9 @@ async function sp500(): Promise<{
 	return {
 		rows,
 		session,
-		lastSession: session === 'regular' ? undefined : closeDate,
+		// The calendar's last session where the store has read it: a held close
+		// can be another session's when Nasdaq's quotes have rolled back.
+		lastSession: session === 'regular' ? undefined : (prices.lastSession() ?? closeDate),
 		asOf: membership.asOf
 	};
 }

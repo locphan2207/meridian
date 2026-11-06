@@ -31,6 +31,7 @@ import {
 } from '$lib/domain/reportDay';
 import { extendedMove, tableTradeTime } from '$lib/domain/extendedBasis';
 import { closeMinuteOf } from '$lib/domain/intraday';
+import { closeDateOf, type MarketCalendar } from '$lib/domain/lastSession';
 import { isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
 import { cached } from '../cache';
 import { isoDate, money, positive, upstream, UpstreamError } from '../http';
@@ -289,6 +290,26 @@ export async function quote(symbol: string): Promise<NasdaqQuote | null> {
 			} satisfies NasdaqQuote;
 		}
 	);
+}
+
+/**
+ * Nasdaq's market calendar — the latest session's hours and the trade date
+ * before it — for `lastSessionDate`. One small request, held five minutes
+ * for every caller: the store's join and the terminal's headline read it.
+ */
+export async function marketCalendar(): Promise<MarketCalendar | null> {
+	return cached('nasdaq:market-info', { ttl: CLOSED_TTL_MS }, async () => {
+		const d = await get<{ closeRaw?: string; previousTradeDate?: string; isBusinessDay?: boolean }>(
+			'/market-info',
+			'market-info'
+		);
+		if (!d?.closeRaw && !d?.previousTradeDate) return null;
+		return {
+			closeRaw: d.closeRaw ?? undefined,
+			previousTradeDate: d.previousTradeDate ?? undefined,
+			isBusinessDay: typeof d.isBusinessDay === 'boolean' ? d.isBusinessDay : undefined
+		};
+	});
 }
 
 /* ---- Summary: sector, cap, averages ------------------------------------- */
@@ -984,7 +1005,15 @@ function parseConsolidated(text: string): { px?: number; change?: number; pct?: 
 	return priceOnly ? { px: minus(priceOnly[1]) } : {};
 }
 
-export async function extendedHours(symbol: string): Promise<Extended | null> {
+/**
+ * `basis` is the regular close the print is measured from, when the caller
+ * has a better one than the quote page's (`server/market.ts` passes the
+ * headline's own, so the two cannot disagree). Absent, the quote page's.
+ */
+export async function extendedHours(
+	symbol: string,
+	basis?: () => Promise<{ date: string; px: number } | undefined>
+): Promise<Extended | null> {
 	const klass = await assetClass(symbol);
 	if (!klass) return null;
 
@@ -1017,10 +1046,10 @@ export async function extendedHours(symbol: string): Promise<Extended | null> {
 			// from the close *before* the one that just ended — see `domain/extendedBasis`.
 			const { px } = parseConsolidated(row.consolidated);
 
-			let close: SessionClose | undefined;
+			let close: { date: string; px: number } | undefined;
 			let retry = false;
 			try {
-				close = (await quote(symbol))?.lastClose;
+				close = basis ? await basis() : (await quote(symbol))?.lastClose;
 			} catch {
 				retry = true;
 			}
@@ -1395,6 +1424,8 @@ export interface BatchQuote {
 	 * traded since, the row no longer carries it.
 	 */
 	closeMove?: number;
+	/** `YYYY-MM-DD` of the session `lastClose` closed, where the row's stamp says (`closeDateOf`). */
+	closeDate?: string;
 }
 
 interface WatchlistRow {
@@ -1594,6 +1625,7 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 					? undefined
 					: px - change
 				: px;
+		const closeDate = outside ? closeDateOf(r.lastTradeTimestamp, session) : undefined;
 		out.push({
 			symbol,
 			px,
@@ -1602,7 +1634,8 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 			volume: extended ? undefined : positive(r.volume),
 			session,
 			lastClose: lastClose !== undefined && lastClose > 0 ? lastClose : undefined,
-			closeMove: outside && !tradedSince ? stated : undefined
+			closeMove: outside && !tradedSince ? stated : undefined,
+			...(closeDate ? { closeDate } : {})
 		});
 	}
 

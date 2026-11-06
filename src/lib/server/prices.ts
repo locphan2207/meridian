@@ -47,7 +47,9 @@
  *
  * `PRICE_STORE_FAST_MS` (20 s), `PRICE_STORE_SLOW_MS` (5 min),
  * `PRICE_STORE_OUTSIDE_MS` (0: outside the session, capture the close once and
- * rest) and `PRICE_STORE_GATE_SHARE` (0.5, the share of the Nasdaq gate the
+ * rest — once the capture holds the last session's closes by Nasdaq's
+ * calendar; one that holds another session's is read again every
+ * `RESETTLE_MS`, `domain/lastSession.ts` `captureSettled`) and `PRICE_STORE_GATE_SHARE` (0.5, the share of the Nasdaq gate the
  * sweeps may use). A value that does not parse is logged, naming the
  * variable, and its default is used: the store always runs.
  * One log line a sweep — tier, duration, priced, failed, refused — never one a
@@ -87,9 +89,10 @@
  */
 
 import { easternOf } from '$lib/domain/intraday';
-import { screenerBasis } from '$lib/domain/lastSession';
+import { captureSettled, lastSessionDate, screenerBasis } from '$lib/domain/lastSession';
 import {
 	FAST_TOP,
+	RESETTLE_MS,
 	batches,
 	headline,
 	isLive,
@@ -287,6 +290,10 @@ export interface SweepReport {
 	session?: TapeSession;
 	/** The first failed batch's words and its first symbol, for the log line. */
 	firstFailure?: string;
+	/** Names answered with an older close than the one held, which was kept. */
+	behind?: number;
+	/** Outside the session: whether the capture holds the last session's closes. */
+	settled?: boolean;
 }
 
 export interface TierStatus {
@@ -305,7 +312,7 @@ export interface StoreStatus {
 	tiers: Record<Tier, TierStatus>;
 	promoted: string[];
 	roster?: { at: number; size: number; members: number; error?: string };
-	join?: { at: number; basis?: string; date?: string; error?: string };
+	join?: { at: number; basis?: string; date?: string; last?: string; error?: string };
 	refusal?: { status: number; message: string; until: number };
 }
 
@@ -350,6 +357,7 @@ export class PriceStore {
 			lastStart?: number;
 			lastSession?: TapeSession;
 			lastCompleteStart?: number;
+			settled?: boolean;
 			sweeps: number;
 			last?: SweepReport;
 		}
@@ -435,6 +443,11 @@ export class PriceStore {
 			join: this.#joinInfo,
 			refusal: this.deps.refusal()
 		};
+	}
+
+	/** The last completed session's date by the calendar, as the join last read it. */
+	lastSession(): string | undefined {
+		return this.#join?.last;
 	}
 
 	/** Resolves once the fast tier's first sweep has finished, whatever it answered. */
@@ -527,7 +540,8 @@ export class PriceStore {
 			{
 				lastStart: s.lastStart,
 				lastSession: s.lastSession,
-				holdUntil: this.deps.refusal()?.until
+				holdUntil: this.deps.refusal()?.until,
+				settled: s.settled
 			},
 			{ cadenceMs: this.#cadence(t), outsideMs: this.config.outsideMs },
 			this.deps.clock(now),
@@ -587,7 +601,8 @@ export class PriceStore {
 			this.#joinInfo = {
 				at: now,
 				basis: this.#join.basis,
-				date: this.#join.date
+				date: this.#join.date,
+				last: this.#join.last
 			};
 		} catch (e) {
 			// The last join stands; a name without one keeps its close and has no move.
@@ -707,6 +722,7 @@ export class PriceStore {
 					const count = merge(this.#held, [result], this.deps.now());
 					report.priced += count.priced;
 					report.unanswered += count.unanswered;
+					if (count.behind) report.behind = (report.behind ?? 0) + count.behind;
 					if ('error' in result) {
 						if (this.#refused(result.error)) report.refused += result.symbols.length;
 						else report.failed += result.symbols.length;
@@ -729,6 +745,17 @@ export class PriceStore {
 		if (report.priced > 0) {
 			state.lastSession = report.session;
 			state.lastCompleteStart = startedAt;
+			// Outside the session, whether this capture can be rested on: the
+			// closes the tier now holds, dated, against the calendar's last session.
+			report.settled =
+				report.session === 'regular'
+					? undefined
+					: captureSettled(
+							symbols.map((s) => this.#held.get(s)?.closeDate),
+							this.#join?.last,
+							this.#join?.date
+						);
+			state.settled = report.settled;
 		}
 
 		const refusal = this.deps.refusal();
@@ -736,6 +763,8 @@ export class PriceStore {
 			`[prices] ${t} sweep: ${(report.ms / 1000).toFixed(1)}s, ${report.batches} batches, ` +
 				`priced ${report.priced}, unanswered ${report.unanswered}, failed ${report.failed}, refused ${report.refused}` +
 				`, session ${report.session ?? 'unknown'}, held ${this.#held.size}` +
+				(report.behind ? `, behind ${report.behind}` : '') +
+				(report.settled === false ? `, not settled: re-read in ${RESETTLE_MS / 60_000} min` : '') +
 				(report.firstFailure ? `, first failure ${report.firstFailure}` : '') +
 				(refusal
 					? `, gate cooling down until ${new Date(refusal.until).toISOString()} (${refusal.status})`
@@ -789,10 +818,13 @@ export const liveDeps = (): StoreDeps => ({
 	quoteBatch: (asked) => nasdaq.quoteBatch(asked),
 	assetClass: (s) => nasdaq.assetClass(s.replace('/', '.')),
 	join: async () => {
+		// The calendar is settled apart: without it the join is what it was.
+		const calendar = nasdaq.marketCalendar().catch(() => null);
 		const screener = await nasdaq.screenerRows();
 		const { basis, date } = await dating(screener);
 		const bySymbol = new Map(screener.map((r) => [r.symbol, { close: r.close, pct: r.pct }]));
-		return { basis, date, screened: (s) => bySymbol.get(s) };
+		const last = lastSessionDate((await calendar) ?? undefined, easternOf(Date.now()));
+		return { basis, date, last, screened: (s) => bySymbol.get(s) };
 	},
 	refusal: () => nasdaqGate().refusal(),
 	refuses: (status) => nasdaqGate().refuses(status),
@@ -845,6 +877,11 @@ export function price(symbol: string): StoredPrice | undefined {
 
 export function prices(symbols: readonly string[]): Map<string, StoredPrice> {
 	return instance()?.prices(symbols) ?? new Map();
+}
+
+/** The last completed session's date, by Nasdaq's calendar, where the store has read it. */
+export function lastSession(): string | undefined {
+	return instance()?.lastSession();
 }
 
 export function status(): StoreStatus | undefined {

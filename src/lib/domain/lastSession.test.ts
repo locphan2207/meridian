@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { lastSessionMove, sameClose, screenerBasis, type SessionAnchor } from './lastSession';
+import {
+	captureSettled,
+	closeDateOf,
+	confirmClose,
+	lastSessionDate,
+	lastSessionMove,
+	sameClose,
+	screenerBasis,
+	type SessionAnchor
+} from './lastSession';
 
 /**
  * One moment, three feeds: 17:57 ET on Tuesday 20 October 2026, after hours.
@@ -109,5 +118,80 @@ describe('sameClose', () => {
 
 	it('scales for a price in the hundreds of thousands', () => {
 		expect(sameClose(798699.99, 798700.5)).toBe(true);
+	});
+});
+
+/**
+ * 5 November 2026, after 20:00 ET: Nasdaq's quotes rolled back a session.
+ * Copied from the live responses at 21:05 ET — the batch quote and the quote
+ * page answered AAPL at $349.51, +17.61, +5.31%, stamped "Nov 4, 2026" and
+ * "Market Closed", and the screener "Last price as of Nov 4, 2026"; the
+ * market calendar read `closeRaw: 2026-11-05T16:00:00`; the daily bars held
+ * Thursday at $344.17 for AAPL and nothing yet for Thursday for NVDA.
+ */
+describe('the evening the quotes rolled back', () => {
+	const calendar = { closeRaw: '2026-11-05T16:00:00', previousTradeDate: 'Nov 5, 2026', isBusinessDay: true };
+	const evening = { date: '2026-11-05', minutes: 21 * 60 + 5 };
+	const aapl = [
+		{ date: '2026-11-03', close: 331.9 },
+		{ date: '2026-11-04', close: 349.51 },
+		{ date: '2026-11-05', close: 344.17, volume: 75_678_950 }
+	];
+	const nvda = [
+		{ date: '2026-11-03', close: 206.69 },
+		{ date: '2026-11-04', close: 200.13 }
+	];
+
+	it('dates a closed row by its bare date, an evening trade by its day, a pre-market row not at all', () => {
+		expect(closeDateOf('Nov 4, 2026', 'closed')).toBe('2026-11-04');
+		expect(closeDateOf('Nov 5, 2026 7:59 PM ET', 'post')).toBe('2026-11-05');
+		expect(closeDateOf('Nov 5, 2026 4:00 PM ET', 'closed')).toBe('2026-11-05');
+		// Before the open an untraded row carries today's date over yesterday's price.
+		expect(closeDateOf('Nov 6, 2026', 'pre')).toBeUndefined();
+		expect(closeDateOf('Nov 6, 2026 6:09 AM ET', 'pre')).toBeUndefined();
+		expect(closeDateOf(undefined, 'closed')).toBeUndefined();
+	});
+
+	it('takes the last session from the calendar: Thursday, though every quote said Wednesday', () => {
+		expect(lastSessionDate(calendar, evening)).toBe('2026-11-05');
+		// Before Thursday's close, the trade date before it.
+		const morning = { date: '2026-11-05', minutes: 6 * 60 };
+		expect(
+			lastSessionDate({ closeRaw: '2026-11-05T16:00:00', previousTradeDate: 'Nov 4, 2026' }, morning)
+		).toBe('2026-11-04');
+		// A weekend: not a business day, so the previous trade date.
+		const weekend = { closeRaw: '2026-11-09T16:00:00', previousTradeDate: 'Nov 6, 2026', isBusinessDay: false };
+		expect(lastSessionDate(weekend, { date: '2026-11-07', minutes: 12 * 60 })).toBe('2026-11-06');
+		expect(lastSessionDate(undefined, evening)).toBeUndefined();
+		expect(lastSessionDate({}, evening)).toBeUndefined();
+	});
+
+	it('does not settle on a capture of Wednesday, and does on one of Thursday', () => {
+		expect(captureSettled(['2026-11-04', '2026-11-04', undefined], '2026-11-05', '2026-11-05')).toBe(false);
+		// A join dated to Wednesday is not settled either, whatever the rows say.
+		expect(captureSettled([undefined], '2026-11-05', '2026-11-04')).toBe(false);
+		// One stale name — a halted listing — does not keep the whole tier awake.
+		expect(captureSettled(['2026-11-05', '2026-11-05', '2026-10-30'], '2026-11-05', '2026-11-05')).toBe(true);
+		// Nothing to compare against: as before.
+		expect(captureSettled(['2026-11-04'], undefined, '2026-11-04')).toBe(true);
+	});
+
+	it("AAPL's headline is Thursday's official close and its move from Wednesday's", () => {
+		const c = confirmClose('2026-11-05', aapl, { px: 349.51, date: '2026-11-04' })!;
+		expect(c).toMatchObject({ px: 344.17, date: '2026-11-05', prevClose: 349.51, volume: 75_678_950 });
+		expect(c.pct).toBeCloseTo(-1.5279, 3);
+		expect(c.change).toBeCloseTo(-5.34, 6);
+	});
+
+	it("NVDA's bars have no Thursday yet: Wednesday's close stays dated Wednesday, with no move", () => {
+		const c = confirmClose('2026-11-05', nvda, { px: 200.13, date: '2026-11-04', pct: -3.174 });
+		expect(c).toEqual({ px: 200.13, date: '2026-11-04' });
+	});
+
+	it('keeps a held close of the last session as it was, and takes it as it is without a calendar', () => {
+		const held = { px: 182.3, date: '2026-11-05', pct: -8.9, prevClose: 200.13 };
+		expect(confirmClose('2026-11-05', nvda, held)).toBe(held);
+		expect(confirmClose(undefined, aapl, held)).toBe(held);
+		expect(confirmClose('2026-11-05', [], undefined)).toBeUndefined();
 	});
 });

@@ -6,12 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * and nothing else; the range is the `1D` read's. No test reaches an upstream.
  */
 
-const reads = { iv30: vi.fn(), quote: vi.fn(), intraday: vi.fn() };
+const reads = { iv30: vi.fn(), quote: vi.fn(), intraday: vi.fn(), calendar: vi.fn(), bars: vi.fn() };
 
 vi.mock('./sources/cboe', () => ({ iv30: (s: string) => reads.iv30(s) }));
 vi.mock('./sources/nasdaq', () => ({
 	quote: (s: string) => reads.quote(s),
-	intraday: (s: string) => reads.intraday(s)
+	intraday: (s: string) => reads.intraday(s),
+	marketCalendar: () => reads.calendar(),
+	bars: (s: string, days: number) => reads.bars(s, days)
 }));
 vi.mock('./tape', () => ({ BENCHMARK: 'SPY' }));
 
@@ -40,7 +42,7 @@ function storeOf(
 	{ roster = Object.keys(quotes), clock = { weekday: 3, minutes: 11 * 60 }, join = {} } = {} as {
 		roster?: string[];
 		clock?: { weekday: number; minutes: number };
-		join?: { basis?: 'last' | 'previous'; date?: string };
+		join?: { basis?: 'last' | 'previous'; date?: string; last?: string };
 	}
 ) {
 	// The clock runs from NOW, so the store's lane can pace its starts.
@@ -68,6 +70,8 @@ beforeEach(() => {
 	reads.iv30.mockResolvedValue(undefined);
 	reads.intraday.mockResolvedValue([]);
 	reads.quote.mockResolvedValue(null);
+	reads.calendar.mockResolvedValue(null);
+	reads.bars.mockResolvedValue([]);
 });
 afterEach(() => setPriceStore(undefined));
 
@@ -116,6 +120,66 @@ describe('snapshots, from the price store', () => {
 		expect(snap).toMatchObject({ open: 66, high: 67.6, low: 65.8 });
 		// The terminal says "Close · Wed, Nov 4" from these, not a refresh interval.
 		expect(snap).toMatchObject({ basis: 'close', closeDate: '2026-11-04' });
+	});
+
+	it("the evening the quotes rolled back: Thursday's official close, from Wednesday's", async () => {
+		// Production, about 20:17 ET on 5 November 2026: the batch quote answered
+		// Wednesday again, stamped "Nov 4, 2026", and the header read AAPL
+		// $349.51 "+0.00% (+17.61)". The calendar and the daily bars knew better.
+		const closed = (px: number, change: number, pct: number): Quoted => ({
+			px,
+			pct,
+			change,
+			session: 'closed',
+			lastClose: px,
+			closeMove: pct,
+			closeDate: '2026-11-04'
+		});
+		const store = storeOf(
+			{ AAPL: closed(349.51, 17.61, 5.31), NVDA: closed(200.13, -6.56, -3.17) },
+			{ clock: { weekday: 4, minutes: 20 * 60 + 17 }, join: { basis: 'previous', date: '2026-11-05' } }
+		);
+		await store.sweep('fast');
+		await store.sweep('slow');
+		setPriceStore(store);
+		reads.calendar.mockResolvedValue({ closeRaw: '2026-11-05T16:00:00', previousTradeDate: 'Nov 5, 2026' });
+		const daily = (date: string, close: number, volume?: number) => ({
+			date,
+			open: close,
+			high: close,
+			low: close,
+			close,
+			volume
+		});
+		reads.bars.mockImplementation(async (s: string) =>
+			s === 'AAPL'
+				? [daily('2026-11-04', 349.51), daily('2026-11-05', 344.17, 75_678_950)]
+				: // NVDA's daily bars had no Thursday yet.
+					[daily('2026-11-04', 200.13)]
+		);
+		reads.intraday.mockResolvedValue([
+			bar('2026-11-05T14:30:00Z', 354.11, 354.37, 353.5, 353.9),
+			bar('2026-11-05T20:55:00Z', 344.6, 344.7, 342.24, 344.17)
+		]);
+		reads.quote.mockResolvedValue({ volume: 89_638_099 });
+
+		const [aapl, nvda] = await snapshots(['AAPL', 'NVDA']);
+		expect(aapl).toMatchObject({
+			px: 344.17,
+			prevClose: 349.51,
+			volume: 75_678_950,
+			basis: 'close',
+			closeDate: '2026-11-05',
+			open: 354.11,
+			high: 354.37,
+			low: 342.24
+		});
+		expect(aapl.pct).toBeCloseTo(-1.5279, 3);
+		// No Thursday on record for NVDA: Wednesday's close, said to be Wednesday's, and a dash.
+		expect(nvda).toMatchObject({ px: 200.13, basis: 'close', closeDate: '2026-11-04' });
+		expect(nvda.pct).toBeUndefined();
+		expect(nvda.prevClose).toBeUndefined();
+		expect(nvda.open).toBeUndefined();
 	});
 
 	it('a 1D read of another session is no range: absent, not the price three times', async () => {
