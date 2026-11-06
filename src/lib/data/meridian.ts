@@ -33,6 +33,8 @@ import {
 	isApiError,
 	type ApiBar,
 	type ApiIntradayHistory,
+	type ApiMapReplay,
+	type ApiMapSessions,
 	type ApiChain,
 	type ApiCompany,
 	type ApiCrowd,
@@ -225,6 +227,16 @@ export const meridian: MarketDataProvider = {
 	},
 
 	/* ---- The market ----------------------------------------------------- */
+
+	/** The sessions the map can replay. A store that did not answer throws, with its words. */
+	async mapSessions(signal?: AbortSignal): Promise<ApiMapSessions> {
+		return await get<ApiMapSessions>(API.mapSessions(), signal);
+	},
+
+	/** One session as frames; `null` for a 404 — nothing stored for the date. */
+	async mapReplay(date: string, signal?: AbortSignal): Promise<ApiMapReplay | null> {
+		return orNull(get<ApiMapReplay>(API.mapReplay(date), signal));
+	},
 
 	async overview(signal?: AbortSignal): Promise<ApiOverview | null> {
 		return orNull(get<ApiOverview>(API.overview(), signal));

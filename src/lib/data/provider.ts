@@ -5,6 +5,8 @@ import type {
 	ApiCrowd,
 	ApiEarningsHistory,
 	ApiIntradayHistory,
+	ApiMapReplay,
+	ApiMapSessions,
 	ApiIncome,
 	ApiExtended,
 	ApiMacro,
@@ -375,6 +377,12 @@ export interface MarketDataProvider {
 	 * draws with today's `1D` bars (`domain/fiveDay.ts`).
 	 */
 	sessions?(symbol: string, signal?: AbortSignal): Promise<ApiIntradayHistory>;
+
+	/** The stored sessions the market map can replay, newest first. Any failure throws, with its words. */
+	mapSessions?(signal?: AbortSignal): Promise<ApiMapSessions>;
+
+	/** One stored session as the map's frames; `null` when nothing is stored for the date (a 404). */
+	mapReplay?(date: string, signal?: AbortSignal): Promise<ApiMapReplay | null>;
 
 	/** One expiry of the option chain, windowed around the money. */
 	chain?(symbol: string, expiry?: string, signal?: AbortSignal): Promise<ApiChain | null>;

@@ -1,10 +1,15 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { onDestroy, untrack } from 'svelte';
+	import { goto, replaceState } from '$app/navigation';
+	import { page } from '$app/state';
+	import ReplayBar from '$lib/map/ReplayBar.svelte';
+	import { movesAt, playingSentence, replayBasis, replayTag } from '$lib/domain/mapReplay';
+	import { replay } from '$lib/state/replay.svelte';
 	import ViewHeader from '$lib/ui/ViewHeader.svelte';
 	import ViewScroll from '$lib/ui/ViewScroll.svelte';
 	import MarketMap from '$lib/map/MarketMap.svelte';
 	import HeatLegend from '$lib/map/HeatLegend.svelte';
-	import { heatGroups, mapSentence } from '$lib/domain/heat';
+	import { heatGroups, mapSentence, overlayMoves } from '$lib/domain/heat';
 	import { closeBasis, closeTag } from '$lib/domain/session';
 	import { monthDay } from '$lib/domain/format';
 	import { MAP_UNIVERSE } from '$lib/data/api';
@@ -45,7 +50,46 @@
 	 */
 	const PHONE_MAP_H = 980;
 
-	const overview = $derived(tape.overview);
+	const live = $derived(tape.overview);
+
+	/*
+	 * Replay (`design/heatmap-replay.md`): the address carries the session and
+	 * the frame, so a link opens on the frame. Two effects, both the first job
+	 * an effect has here — syncing an outside system: the address into state on
+	 * every navigation, and state back into the address as the reader plays,
+	 * steps or picks a session. `replaceState` rather than `goto`: a frame is
+	 * not a page, and Back should leave the map, not rewind the film.
+	 */
+	$effect(() => {
+		const params = page.url.searchParams;
+		untrack(() => replay.fromUrl(params));
+	});
+
+	$effect(() => {
+		const search = replay.search;
+		untrack(() => {
+			if (page.url.search !== search) replaceState(`${page.url.pathname}${search}`, page.state);
+		});
+	});
+
+	// The page starts the loads; `load` is TTL-gated, so this reruns freely.
+	$effect(() => {
+		void replay.open;
+		void replay.session;
+		untrack(() => replay.load());
+	});
+
+	onDestroy(() => replay.pause());
+
+	/*
+	 * In replay the map is today's members and weights with one frame's moves
+	 * overlaid, and the sectors and breadth reduced again by the same function
+	 * the server reduces the live map with (`overlayMoves`, `reduceTape`). The
+	 * layout is the same tree, so no tile moves; until the frames land the live
+	 * map stays as it is.
+	 */
+	const frame = $derived(replay.open ? replay.replay : undefined);
+	const overview = $derived(live && frame ? overlayMoves(live, movesAt(frame, replay.index)) : live);
 
 	/*
 	 * How many names to draw, from how much room there is to draw them in.
@@ -61,7 +105,9 @@
 	const sectors = $derived(heatGroups(overview, limit));
 	const tileCount = $derived(sectors.reduce((sum, s) => sum + s.count, 0));
 	const industryCount = $derived(sectors.reduce((sum, s) => sum + s.industries.length, 0));
-	const sentence = $derived(mapSentence(overview));
+	// While playing the sentence holds one line rather than rewriting itself 26
+	// times in sixteen seconds; paused or scrubbed, it describes the frame (decision 8).
+	const sentence = $derived(frame && replay.playing ? playingSentence(frame.date) : mapSentence(overview));
 
 	const members = $derived(overview?.sectors.reduce((sum, s) => sum + s.names.length, 0) ?? 0);
 	const advancing = $derived(overview?.advancing ?? 0);
@@ -76,7 +122,11 @@
 	 */
 	const tag = $derived(closeTag(overview?.session, overview?.lastSession));
 	const basis = $derived(closeBasis(overview?.session, overview?.lastSession));
-	const eyebrow = $derived(['Market map', MAP_UNIVERSE, tag].filter(Boolean).join(' · '));
+	const eyebrow = $derived(
+		['Market map', MAP_UNIVERSE, replay.open && replay.session ? replayTag(replay.session) : tag]
+			.filter(Boolean)
+			.join(' · ')
+	);
 
 	/**
 	 * The box the treemap actually lays out into.
@@ -98,9 +148,24 @@
 <ViewScroll>
 	<ViewHeader {eyebrow} {sentence}>
 		{#snippet action()}
-			<HeatLegend />
+			<div class="actions">
+				{#if replay.available && !replay.open}
+					<button class="replay" onclick={() => replay.enter()}>Replay</button>
+				{/if}
+				<HeatLegend />
+			</div>
 		{/snippet}
 	</ViewHeader>
+
+	{#if replay.open}
+		<!-- Under the header at desk width, both halves; on a phone only the
+		     chips, which scroll away with the header, and the transport is the
+		     strip pinned below the view. -->
+		<div class="replay-block">
+			<ReplayBar part="chips" />
+			{#if !viewport.compact}<ReplayBar part="transport" />{/if}
+		</div>
+	{/if}
 
 	{#if sectors.length}
 		<!--
@@ -121,7 +186,9 @@
 					'en-US'
 				)} up / {declining.toLocaleString('en-US')} down{unpriced
 					? ` · ${unpriced} without a move`
-					: ''} · area by index weight, colour by {basis} · members and sectors from State Street's SPDR
+					: ''} · area by index weight, colour by {frame
+					? `${replayBasis(replay.entry?.previous)} · today's members and weights`
+					: basis} · members and sectors from State Street's SPDR
 				holdings{overview?.membersAsOf ? ` of ${monthDay(overview.membersAsOf)}` : ''}, industries as
 				Nasdaq files them · {viewport.compact ? 'tap' : 'click'} a tile to load it
 			</p>
@@ -133,7 +200,7 @@
 			the scroller by design — see `PHONE_MAP_H`.
 		-->
 		<div class="map" bind:clientWidth={width} bind:clientHeight={height}>
-			<div class="canvas" style:height="{canvasHeight}px">
+			<div class="canvas" style:height="{canvasHeight}px" data-replay={frame ? '' : undefined}>
 				<MarketMap {sectors} frame={{ x: 0, y: 0, w: width, h: canvasHeight }} {onopen} />
 			</div>
 
@@ -160,6 +227,13 @@
 		</div>
 	{/if}
 </ViewScroll>
+
+{#if replay.open && viewport.compact}
+	<!-- The one strip a phone pins: the control of what is being scrolled through. -->
+	<div class="replay-strip">
+		<ReplayBar part="transport" strip />
+	</div>
+{/if}
 
 <style>
 	.map {
@@ -211,6 +285,48 @@
 		.footnote {
 			padding: 9px 2px 14px;
 			border-top: none;
+		}
+	}
+
+	.actions {
+		display: flex;
+		align-items: flex-end;
+		gap: 16px;
+	}
+
+	.replay {
+		font-size: var(--text-small);
+		padding: 4px 12px;
+		border-radius: var(--r-chip);
+		color: var(--accent-text);
+		background: var(--accent-chip);
+		white-space: nowrap;
+		transition: background var(--dur-hover) var(--ease);
+	}
+
+	.replay:hover {
+		background: var(--accent-chip-active);
+	}
+
+	.replay-block {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 10px 16px;
+		border-bottom: 1px solid var(--ink-rule-soft);
+	}
+
+	.replay-strip {
+		flex: none;
+		padding: 0 12px;
+		border-top: 1px solid var(--ink-rule-soft);
+		background: var(--panel);
+	}
+
+	@media (max-width: 767px) {
+		.replay-block {
+			padding: 8px 12px;
 		}
 	}
 
