@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiBar, ApiIntradayHistory, ApiIntradaySession } from '$lib/data/api';
-import { FALLBACK_NOTES, fiveDay, fiveDaySpark, fiveDayTicks, sessionPath, type FiveDayInput } from './fiveDay';
+import { FALLBACK_NOTES, fiveDay, fiveDaySpark, fiveDayTicks, sessionArea, sessionPath, type FiveDayInput } from './fiveDay';
 import { easternInstant, easternOf, easternStamp } from './intraday';
 
 /** A stored session as the route answers it: 26 points, closes rising from `base`. */
@@ -103,12 +103,19 @@ describe('fiveDay', () => {
 		expect(f.xs[f.sessions[4].start - 1]).toBeLessThan(0.6 + 0.2 * (3.5 / 6.5));
 	});
 
-	it('draws one subpath per session: no line across an overnight', () => {
+	it('draws one continuous line and one wash: sessions are joined across the overnight', () => {
 		const f = fiveDay(input())!;
 		if (f.kind !== 'intraday') throw new Error(f.kind);
 		const path = sessionPath(f, (x) => x * 500, (c) => c);
-		expect(path.match(/M/g)).toHaveLength(5);
-		expect(fiveDaySpark(f)!.breaks).toEqual([26, 52, 78, 104]);
+		expect(path.match(/M/g)).toHaveLength(1);
+		expect(path.startsWith('M')).toBe(true);
+		expect(path.match(/L/g)).toHaveLength(f.points.length - 1);
+		const area = sessionArea(f, (x) => x * 500, (c) => c, 99);
+		expect(area.match(/M/g)).toHaveLength(1);
+		expect(area.match(/Z/g)).toHaveLength(1);
+		expect(area.endsWith('Z')).toBe(true);
+		expect(fiveDaySpark(f)!.points).toHaveLength(f.points.length);
+		expect('breaks' in fiveDaySpark(f)!).toBe(false);
 	});
 
 	it('does not count a holiday as a missing session — the daily bars are the calendar', () => {
