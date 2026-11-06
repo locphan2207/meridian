@@ -83,9 +83,9 @@ close**, the same basis as the live map, the terminal headline and every other
    figure — so replay ends where the map already is.
 2. "Since the open" cannot be computed from the store: bucket 0 is the price at
    09:45, not the opening print, and nothing stores the open.
-3. A reader recognises it. The gap at the open is part of the day's story;
-   since-open hides a 17% gap-down (MU, AMD and LRCX on 5 November) as a flat
-   tile.
+3. A reader recognises it. The gap at the open is part of the day's story:
+   on 5 November AMD was already 10.6% down and TSLA 8.0% by 09:45 (measured),
+   and a since-open map would start both near flat.
 
 ### How the previous close is found — the one change to storage
 
