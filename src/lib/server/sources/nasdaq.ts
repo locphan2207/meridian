@@ -1426,6 +1426,13 @@ export interface BatchQuote {
 	closeMove?: number;
 	/** `YYYY-MM-DD` of the session `lastClose` closed, where the row's stamp says (`closeDateOf`). */
 	closeDate?: string;
+	/**
+	 * Outside the session, the close before `lastClose`, as the row states it
+	 * (`previousClosePrice`). After the close on 6 November 2026 it read
+	 * AAPL's $344.17 — Thursday's official close, the quote page's base for
+	 * its −0.52% — where the screener's "Nov 5" row said $345.15.
+	 */
+	previousClose?: number;
 }
 
 interface WatchlistRow {
@@ -1438,6 +1445,8 @@ interface WatchlistRow {
 	lastTradeTimestamp?: string;
 	percentageChange?: string;
 	volume?: string;
+	/** The close before the current session's, as a number: `344.17`. */
+	previousClosePrice?: number | string | null;
 }
 
 /**
@@ -1591,7 +1600,13 @@ export function watchlistAnswer(asked: string[], body: Envelope<WatchlistRow[]> 
  * and the screener does not: `lastClose` is the price for the first kind and
  * the price less its change for the second. Checked at 17:57 ET on 20 October
  * against the quote page's own "Closed at" block, ten names of ten: AAPL at
- * $338.75, −$0.75, closed at $339.50.
+ * $338.75, −$0.75, closed at $339.50. *
+ * The row also states the close before that one, `previousClosePrice`, and
+ * that pair is the last session's move from one row of one read: after the
+ * close on 6 November 2026, twenty names of twenty matched the quote page's
+ * move (AAPL $342.37 over $344.17, −0.52%). It is kept as `previousClose`
+ * outside the session; `domain/lastSession.ts` `quotedMove` decides when it
+ * is the close before `lastClose`.
  */
 export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuote[] {
 	const key = (s: string) => s.trim().toUpperCase().replace('/', '.');
@@ -1626,6 +1641,7 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 					: px - change
 				: px;
 		const closeDate = outside ? closeDateOf(r.lastTradeTimestamp, session) : undefined;
+		const previousClose = outside ? positive(r.previousClosePrice) : undefined;
 		out.push({
 			symbol,
 			px,
@@ -1635,7 +1651,8 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 			session,
 			lastClose: lastClose !== undefined && lastClose > 0 ? lastClose : undefined,
 			closeMove: outside && !tradedSince ? stated : undefined,
-			...(closeDate ? { closeDate } : {})
+			...(closeDate ? { closeDate } : {}),
+			...(previousClose !== undefined ? { previousClose } : {})
 		});
 	}
 

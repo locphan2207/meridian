@@ -175,6 +175,52 @@ describe('headline', () => {
 		expect(headline({ ...q(110, 10), at: 1 }, undefined, 'A')!.change).toBeCloseTo(10, 9);
 	});
 
+	describe("after the close: the row's own previous close", () => {
+		// AAPL's batch row at 16:41 ET on 6 November 2026, as parsed, and the
+		// join as the store built it: the screener's "Nov 5" row ($345.15) did
+		// not match the quote page's previous close ($344.17), so it was undated.
+		const aapl: Entry = {
+			px: 342.12,
+			pct: -0.07,
+			change: -0.25,
+			session: 'post',
+			lastClose: 342.37,
+			closeDate: '2026-11-06',
+			previousClose: 344.17,
+			at: 1
+		};
+		const undated: SessionJoin = {
+			date: '2026-11-06',
+			last: '2026-11-06',
+			screened: () => ({ close: 345.15, pct: -1.247 })
+		};
+
+		it('is the move when the screener join could not be dated', () => {
+			const h = headline(aapl, undated, 'AAPL')!;
+			expect(h).toMatchObject({ px: 342.37, basis: 'close', closeDate: '2026-11-06', session: 'post' });
+			expect(h.pct).toBeCloseTo(-0.523, 3);
+			expect(h.change).toBeCloseTo(-1.8, 9);
+		});
+
+		it('wins over a dated screener join', () => {
+			const h = headline(aapl, { ...undated, basis: 'previous' }, 'AAPL')!;
+			expect(h.pct).toBeCloseTo(-0.523, 3);
+		});
+
+		it('is not the move when the close is dated to another session than the last', () => {
+			expect(headline({ ...aapl, closeDate: '2026-11-05' }, undated, 'AAPL')!.pct).toBeUndefined();
+		});
+
+		it('is not read off an undated close (before the open)', () => {
+			const { closeDate: _, ...pre } = aapl;
+			expect(headline({ ...pre, session: 'pre' }, { ...undated, date: undefined }, 'AAPL')!.pct).toBeUndefined();
+		});
+
+		it('is dropped where the row states a different move for the session', () => {
+			expect(headline({ ...aapl, closeMove: 1.2 }, undated, 'AAPL')!.pct).toBeUndefined();
+		});
+	});
+
 	it('outside the session is the last close, never the extended print', () => {
 		// AAPL after hours: $338.75, −$0.75 from a $339.50 close; the screener
 		// one session behind at $342.94.
