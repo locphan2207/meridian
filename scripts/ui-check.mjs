@@ -2127,9 +2127,12 @@ async function suiteExtended(browser) {
 			session === 'pre'
 				? 'pre: the print carries its trade time, on the reader\'s clock'
 				: 'post: no tradedAt, no time on the line',
-			session === 'pre' ? line.includes(`· ${traded}`) : !line.includes('·'),
+			session === 'pre' ? line.includes(`· ${traded}`) : !/\d:\d{2}/.test(line),
 			{ line, traded }
 		);
+		// And how often it is re-read, in the headline stamp's words, with or
+		// without a trade time (owner, 6 November 2026).
+		check(`${session}: the print states its refresh`, /· refreshes every \d/.test(line), { line });
 
 		await assertClean(log, `extended ${session}`);
 		await shot(page, `extended-${session}`);
