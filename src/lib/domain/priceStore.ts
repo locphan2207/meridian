@@ -40,12 +40,14 @@
  * batch quote's live price and move. Outside it the batch quote follows the
  * extended session, so the headline is instead the last regular close and
  * that session's move, from the dated join `domain/lastSession.ts` defines —
- * the same one that colours the map. The extended print is never the
+ * the same one that colours the map — or, where the join cannot be dated, the
+ * row's own close over its own previous close, once one quote page confirms
+ * both (`previousClosesConfirmed`). The extended print is never the
  * headline. A name whose last-session move cannot be established keeps its
  * close and has no move: absent, not guessed.
  */
 
-import { lastSessionMove, quotedMove, type ScreenerBasis } from './lastSession';
+import { lastSessionMove, sameClose, type ScreenerBasis, type SessionAnchor } from './lastSession';
 import type { TapeSession } from './session';
 
 /** The most symbols Nasdaq's batch quote answers in one request. */
@@ -135,10 +137,14 @@ export interface Quoted {
 	closeMove?: number;
 	/** `YYYY-MM-DD` of the session `lastClose` closed, where the row's stamp says (`closeDateOf`). */
 	closeDate?: string;
+	/**
+	 * The close of the session before `closeDate`, as the row states it; only
+	 * on a dated row. A move is drawn from it only once confirmed
+	 * (`previousClosesConfirmed`).
+	 */
+	prevClose?: number;
 	/** Shares traded in the session. Absent outside it, where Nasdaq's figure mixes two days. */
 	volume?: number;
-	/** Outside the session: the close before `lastClose`, as the row states it. */
-	previousClose?: number;
 }
 
 /** A held price: the last answer for the name, and when it was read. */
@@ -208,6 +214,8 @@ export interface SessionJoin {
 	date?: string;
 	/** `YYYY-MM-DD` of the last completed session, by Nasdaq's market calendar. */
 	last?: string;
+	/** The quote page the join was dated by: one name's "Closed at" close and change. */
+	anchor?: SessionAnchor;
 	/** The screener feed's close and move for a name, in Nasdaq's spelling. */
 	screened: (symbol: string) => { close: number; pct?: number } | undefined;
 }
@@ -234,6 +242,34 @@ export interface Headline {
  */
 const MOVES_DISAGREE = 0.05;
 
+/**
+ * The session whose previous closes the batch quote states correctly, or
+ * `undefined`: the anchor's held row must be dated to the anchor's session,
+ * hold its close, and state as its previous close the close less the
+ * change — the quote page's own figures, to the half cent.
+ *
+ * This is the third way to the last session's move, and the one that does
+ * not wait on the screener. After the close the batch quote states both
+ * halves of it itself: the close (`lastClose`, dated by the row's stamp)
+ * and the close before it (`previousClosePrice`). 6 November 2026 at 16:38
+ * ET: AAPL $342.37 from $344.17, NVDA $186.64 from $181.60, BRK.B $571.06
+ * from $572.33, MSFT from $535.93 — every one the daily bars' official
+ * close, while the screener still read Nov 5 at a price that was not Nov 5's
+ * close (AAPL $345.15), so the join could not be dated and the whole map was
+ * uncoloured. One quote page confirms that the batch quote is answering for
+ * that session, as one quote page dates the screener for the join.
+ */
+export function previousClosesConfirmed(
+	anchor: SessionAnchor | undefined,
+	held: Pick<Quoted, 'lastClose' | 'prevClose' | 'closeDate'> | undefined
+): string | undefined {
+	if (!anchor || !held || held.closeDate !== anchor.date) return undefined;
+	if (held.lastClose === undefined || held.prevClose === undefined) return undefined;
+	return sameClose(held.lastClose, anchor.close) && sameClose(held.prevClose, anchor.close - anchor.change)
+		? anchor.date
+		: undefined;
+}
+
 /** The dollar change that `pct` is of a price `px`. */
 function changeOf(px: number, pct: number): number {
 	return px - px / (1 + pct / 100);
@@ -244,15 +280,23 @@ function changeOf(px: number, pct: number): number {
  *
  * During the session it is the quote itself. Outside it, the last regular
  * close — `lastClose`, or the screener's close when the join says the screener
- * is on that session — and the last session's move: the row's own pair of
- * closes (`quotedMove`) where its close is dated to the last session, else
- * `lastSessionMove` by the join. With no close, there is no headline: `undefined`, never the extended print.
+ * is on that session — and the last session's move by `lastSessionMove`. With
+ * no close, there is no headline: `undefined`, never the extended print.
+ *
+ * Where the join gives no move, a row dated to the session `confirmed` names
+ * (`previousClosesConfirmed`) and stating its previous close is measured
+ * from that: the batch quote's own close over its own previous close.
  *
  * The move is absent, never zero, when it cannot be the last session's: the
  * close is dated to another session than the calendar's last, the join is,
  * or the row's own statement of the move disagrees with the join's.
  */
-export function headline(entry: Entry, join: SessionJoin | undefined, symbol: string): Headline | undefined {
+export function headline(
+	entry: Entry,
+	join: SessionJoin | undefined,
+	symbol: string,
+	confirmed?: string
+): Headline | undefined {
 	if (entry.session === 'regular') {
 		return {
 			px: entry.px,
@@ -276,10 +320,7 @@ export function headline(entry: Entry, join: SessionJoin | undefined, symbol: st
 		last !== undefined &&
 		((entry.closeDate !== undefined && entry.closeDate !== last) ||
 			(join?.date !== undefined && join.date !== last));
-	// The row's own pair of closes, where its close is dated to the last
-	// session, is the move; the screener join is only for a row that lacks it.
-	const own = last === undefined || entry.closeDate === last ? quotedMove(entry) : undefined;
-	let pct = own ?? (otherSession ? undefined : lastSessionMove(join?.basis, entry, screened));
+	let pct = otherSession ? undefined : lastSessionMove(join?.basis, entry, screened);
 	// The row and the join each state the session's move; where they disagree
 	// the close is not the session the join was dated to (AAPL, 5 November
 	// 2026: $349.51 read as Thursday's close, +0.00% beside a stated +17.61).
@@ -290,16 +331,39 @@ export function headline(entry: Entry, join: SessionJoin | undefined, symbol: st
 	) {
 		pct = undefined;
 	}
+	// The row's own previous close, where one quote page confirmed the batch
+	// quote states that session's (6 November 2026: the screener a session
+	// behind at a price that was not its close, and every name uncoloured).
+	const fromPrevious =
+		pct === undefined &&
+		!otherSession &&
+		confirmed !== undefined &&
+		(last === undefined || confirmed === last) &&
+		entry.closeDate === confirmed &&
+		entry.lastClose !== undefined &&
+		entry.prevClose !== undefined &&
+		// A previous close that is the close itself is a row rolled forward a
+		// session, not a flat day: left absent rather than drawn as 0.00%.
+		!sameClose(entry.lastClose, entry.prevClose);
+	if (fromPrevious) {
+		const change = entry.lastClose! - entry.prevClose!;
+		return {
+			px,
+			pct: (change / entry.prevClose!) * 100,
+			change,
+			session: entry.session,
+			basis: 'close',
+			closeDate
+		};
+	}
 	// The stated change is the session's own only where nothing has traded
 	// since the close; otherwise it is the extended print's, so it is derived.
 	const change =
 		pct === undefined
 			? undefined
-			: own !== undefined && pct === own
-				? px - entry.previousClose!
-				: entry.closeMove !== undefined && entry.change !== undefined
-					? entry.change
-					: changeOf(px, pct);
+			: entry.closeMove !== undefined && entry.change !== undefined
+				? entry.change
+				: changeOf(px, pct);
 
 	return {
 		px,
