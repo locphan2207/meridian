@@ -87,8 +87,9 @@
  * Each run also stamps `bases`, `"AAPL 349.51 344.17"` (symbol, previous close,
  * close), from the price store's close where it is dated to the session — a
  * separate field so a reader that predates it, which drops any row of the wrong
- * width, reads the rows unchanged; the 20:20 run fills what is missing and never
- * replaces one, and a name the store cannot date has none (`baseOf`).
+ * width, reads the rows unchanged; a later run fills what is missing, and a
+ * later close dated to the same session replaces an earlier one, never another
+ * session's or an undated one; a name the store cannot date has none (`baseOf`).
  *
  * ## Kept only as long as `5D` needs it
  *
@@ -416,8 +417,10 @@ export function unpackSession(raw: unknown): SessionPack | null {
  * stored for it**: a retry that fails a name the first run read must not erase
  * the first run's read.
  *
- * Bases only fill: a stored base is never replaced, so a later run can add the
- * names the first could not date but never change a close already written.
+ * An incoming base is one `baseOf` dated to this same session, so it is the
+ * later read of that session's close: it fills a missing base and replaces a
+ * stored one (the official close can land after the 16:20 run's last print).
+ * A name with no incoming base keeps its stored one — a base is never removed.
  */
 export function mergeSession(prior: SessionPack | null, incoming: SessionPack): SessionPack {
 	if (prior && prior.date !== incoming.date) throw new Error(`merging ${incoming.date} into ${prior.date}`);
@@ -425,7 +428,7 @@ export function mergeSession(prior: SessionPack | null, incoming: SessionPack): 
 	const rows = { ...prior?.rows, ...incoming.rows };
 	const gaps = [...new Set([...(prior?.gaps ?? []), ...incoming.gaps])].filter((s) => !(s in rows));
 	const bases = Object.fromEntries(
-		Object.entries({ ...incoming.bases, ...prior?.bases }).filter(([s]) => s in rows)
+		Object.entries({ ...prior?.bases, ...incoming.bases }).filter(([s]) => s in rows)
 	);
 	return {
 		date: incoming.date,
@@ -495,7 +498,25 @@ export function basesOf(session: SessionPack): Map<string, SessionBase> {
 	return new Map(Object.entries(session.bases ?? {}));
 }
 
-/** The stored names a run should look for a base for: every row that has none yet. */
+/**
+ * The bases a run should write: each fresh one (already dated to the session
+ * by `baseOf`) that is missing from what is stored or differs from it. A name
+ * with no fresh base is left out, so its stored base stands; one that matches
+ * is left out, so a run that learns nothing writes nothing.
+ */
+export function rebase(
+	prior: SessionPack | null,
+	fresh: Readonly<Record<string, SessionBase>>
+): Record<string, SessionBase> {
+	return Object.fromEntries(
+		Object.entries(fresh).filter(([s, b]) => {
+			const stored = prior?.bases?.[s];
+			return !stored || stored.prev !== b.prev || stored.close !== b.close;
+		})
+	);
+}
+
+/** The stored names that have no base. */
 export function unbased(rows: Iterable<string>, prior: SessionPack | null): string[] {
 	return [...new Set(rows)].filter((s) => !(prior?.bases && s in prior.bases));
 }

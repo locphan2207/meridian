@@ -51,6 +51,7 @@ import {
 	easternStamp,
 	expiryOf,
 	planPopulation,
+	rebase,
 	sessionOver,
 	stillToRead,
 	unbased,
@@ -103,8 +104,10 @@ export interface IngestReport {
 	gaps: number;
 	/** The first few of them, for a log. */
 	gapSample: string[];
-	/** Bases stamped this run: names the price store held a close for dated to the session. */
+	/** Bases written this run: new, or a stored one replaced by a different close dated to the session. */
 	bases: number;
+	/** Of those, stored bases replaced. */
+	rebased: number;
 	/** Stored names still without a base afterwards, and the first few of them. */
 	unbased?: number;
 	unbasedSample?: string[];
@@ -182,6 +185,7 @@ export async function ingest(options: { now?: number; limit?: number } = {}): Pr
 		gaps: 0,
 		gapSample: [],
 		bases: 0,
+		rebased: 0,
 		ms: 0
 	};
 
@@ -225,19 +229,23 @@ export async function ingest(options: { now?: number; limit?: number } = {}): Pr
 	report.gapSample = incoming.gaps.slice(0, 20);
 
 	// Each stored name's previous close and close, from the price store and
-	// only where it holds them dated to this session — no request. The 20:20
-	// run looks again for the names the first could not date; the merge never
-	// replaces a base already written.
+	// only where it holds them dated to this session — no request. A later run
+	// fills the names the first could not date, and replaces a stored base
+	// when the store now holds a different close for the same session (the
+	// official close can land after 16:20). Never removed, never another
+	// session's.
 	await priceStore.ready();
-	const wanted = unbased([...Object.keys(prior?.rows ?? {}), ...Object.keys(incoming.rows)], prior);
-	const held = priceStore.prices(wanted);
-	const bases: NonNullable<SessionPack['bases']> = {};
-	for (const s of wanted) {
+	const stored = [...new Set([...Object.keys(prior?.rows ?? {}), ...Object.keys(incoming.rows)])];
+	const held = priceStore.prices(stored);
+	const fresh: NonNullable<SessionPack['bases']> = {};
+	for (const s of stored) {
 		const base = baseOf(held.get(s), date);
-		if (base) bases[s] = base;
+		if (base) fresh[s] = base;
 	}
+	const bases = rebase(prior, fresh);
 	if (Object.keys(bases).length) incoming.bases = bases;
 	report.bases = Object.keys(bases).length;
+	report.rebased = Object.keys(bases).filter((s) => prior?.bases?.[s]).length;
 
 	if (!reads.length && !report.bases) {
 		const without = unbased(Object.keys(prior?.rows ?? {}), prior);
