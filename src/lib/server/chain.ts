@@ -10,6 +10,7 @@
  * ratio, and at-the-money implied vol.
  */
 
+import { marketToday } from '$lib/domain/intraday';
 import { UpstreamError } from './http';
 import * as cboe from './sources/cboe';
 
@@ -103,7 +104,7 @@ export async function optionChain(symbol: string, expiry?: string): Promise<Chai
 
 	// Contracts linger in the payload on the day they settle; an expiry already
 	// past is not a market anyone is looking at.
-	const today = new Date().toISOString().slice(0, 10);
+	const today = marketToday(Date.now());
 	const live = data.expiries.filter((e) => e.date >= today);
 	const usable = live.length ? live : data.expiries;
 

@@ -150,6 +150,16 @@ export function easternOf(ms: number): Eastern {
 }
 
 /**
+ * The market's calendar date at an instant — New York's, never UTC's.
+ *
+ * From 19:00 or 20:00 in New York (UTC midnight) until its own midnight the
+ * UTC date is already tomorrow; "today" for anything the market does is this.
+ */
+export function marketToday(ms: number): string {
+	return easternOf(ms).date;
+}
+
+/**
  * The instant at which the exchange's clock reads `minutes` on `date`.
  *
  * Eastern is UTC−4 in summer and UTC−5 in winter; whichever offset reads back
