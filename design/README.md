@@ -869,7 +869,9 @@ decision was made is not recoverable from the code.
   so the header kept the date. Now the top bar's cluster draws the session
   word, and outside the session the market's close, at every width: one line
   from 1280, and below it two right-aligned lines of `--text-micro` in label
-  ink, the session word and its dot over "Close Thu, Nov 5", which fit the
+  ink, the session word and its dot over the date, "Thu, Nov 5" (the word
+  "Close" was dropped the same day: "Closed · Close Thu, Nov 5" said it
+  twice), which fit the
   phone bar at 360px beside the lockup's 14px wordmark and the magnifier.
   The header no longer draws the market's close at any width; a name whose
   close is another session's still says so there (owner, 6 November 2026).

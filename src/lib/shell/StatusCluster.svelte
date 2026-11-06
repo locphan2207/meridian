@@ -25,7 +25,7 @@
 
 	/*
 	 * Outside the session, which session's close the prices are — "After-Hours
-	 * · Close Thu, Nov 5". Every headline is then the same market-wide close,
+	 * · Thu, Nov 5" — the date alone, since "Closed · Close …" said it twice. Every headline is then the same market-wide close,
 	 * so its date describes the market rather than any one name, and it is
 	 * said once here instead of under each price (owner, 6 November 2026). The
 	 * date is the overview's `lastSession`, the exchange's own, not converted.
@@ -35,7 +35,7 @@
 	 * `domain/priceStamp.ts`). From 1280 it is one line; below, where the bar
 	 * also holds the lockup, the search button and on tablets the five views,
 	 * it is two right-aligned lines of the smallest step — the session word
-	 * and its dot over "Close Thu, Nov 5" — which fits 360px without
+	 * and its dot over "Thu, Nov 5" — which fits 360px without
 	 * squeezing the wordmark. The date is never ellipsised.
 	 */
 	const close = $derived(marketCloseLabel(tape.overview?.lastSession, marketOpen, Date.now()));

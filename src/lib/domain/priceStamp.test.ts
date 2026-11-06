@@ -138,7 +138,7 @@ describe('the market close moves to the top bar', () => {
 
 	it('words the top bar’s date, unconverted, and nothing while open or undated', () => {
 		expect(marketCloseLabel('2026-11-05', false, AT, { timeZone: 'Asia/Tokyo', locale: 'en-US' })?.text).toBe(
-			'Close Thu, Nov 5'
+			'Thu, Nov 5'
 		);
 		expect(marketCloseLabel('2026-11-05', true, AT, LA)).toBeUndefined();
 		expect(marketCloseLabel(undefined, false, AT, LA)).toBeUndefined();
