@@ -415,9 +415,13 @@ describe('short interest', () => {
 	});
 
 	it('carries its settlement date', () => {
-		expect(shortOf(company({ percentOfShares: 16.6, changePct: 14 })).detail).toBe(
-			'16.6% of shares short · +14% since the prior report · settled Sep 30'
+		const c = shortOf(company({ shares: 164.1e6, percentOfShares: 16.6, changePct: -2.9 }));
+		expect(c.detail).toBe('164.1M shares short, down 2.9% since the last report · settled Sep 30');
+		expect(c.value).toBe('164.1M');
+		expect(shortOf(company({ shares: 164.1e6, percentOfShares: 16.6, changePct: 14 })).detail).toMatch(
+			/^164\.1M shares short, up 14\.0% since/
 		);
+		expect(`${c.detail}${c.value}`).not.toMatch(/of shares/);
 	});
 
 	it('is ABSENT with no report, and for a fund', () => {
