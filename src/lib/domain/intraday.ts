@@ -84,6 +84,12 @@
  * directly inside an array, and repeated keys are most of a document's size.
  * A `-` is a bucket with no print.
  *
+ * Each run also stamps `bases`, `"AAPL 349.51 344.17"` (symbol, previous close,
+ * close), from the price store's close where it is dated to the session — a
+ * separate field so a reader that predates it, which drops any row of the wrong
+ * width, reads the rows unchanged; the 20:20 run fills what is missing and never
+ * replaces one, and a name the store cannot date has none (`baseOf`).
+ *
  * ## Kept only as long as `5D` needs it
  *
  * A session expires ten calendar days after its date (`INTRADAY_RETENTION_DAYS`,
@@ -292,6 +298,13 @@ export interface SessionPack {
 	rows: Record<string, (number | null)[]>;
 	/** Names that were in the population and whose read failed, came back empty, or was another session. */
 	gaps: string[];
+	/**
+	 * Each stored name's previous close and official close for this session,
+	 * where the price store held them dated to it (`baseOf`). Absent on a
+	 * document written before bases were stamped, and absent rather than empty
+	 * when no name has one; a name with a row and no base has no base.
+	 */
+	bases?: Record<string, SessionBase>;
 	/** When the last run that wrote to it finished, epoch ms. */
 	collectedAt: number;
 	/** When Firestore's TTL may delete it, epoch ms. */
@@ -305,6 +318,8 @@ export interface PackedSession {
 	interval: number;
 	rows: string[];
 	gaps: string[];
+	/** `"AAPL 349.51 344.17"`: symbol, previous close, close. Only where any name has one. */
+	bases?: string[];
 	collectedAt: number;
 	expireAt: number;
 }
@@ -326,6 +341,13 @@ export function packSession(pack: SessionPack): PackedSession {
 			([symbol, closes]) => `${symbol} ${closes.map((c) => (c === null ? '-' : written(c))).join(' ')}`
 		),
 		gaps: [...pack.gaps],
+		...(pack.bases && Object.keys(pack.bases).length
+			? {
+					bases: Object.entries(pack.bases).map(
+						([symbol, b]) => `${symbol} ${written(b.prev)} ${written(b.close)}`
+					)
+				}
+			: {}),
 		collectedAt: pack.collectedAt,
 		expireAt: pack.expireAt
 	};
@@ -333,6 +355,7 @@ export function packSession(pack: SessionPack): PackedSession {
 
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isPrice = (v: number) => Number.isFinite(v) && v > 0;
 
 /**
  * The inverse, defensively — these documents outlive deploys. A row that does
@@ -359,11 +382,25 @@ export function unpackSession(raw: unknown): SessionPack | null {
 		rows[symbol] = closes;
 	}
 
+	// Bases are a separate field so a reader that predates them still reads
+	// the rows; a base that does not parse, or names no stored row, is dropped.
+	const bases: Record<string, SessionBase> = {};
+	if (Array.isArray(d.bases)) {
+		for (const row of d.bases) {
+			if (typeof row !== 'string') continue;
+			const [symbol, ...fields] = row.split(' ');
+			if (!symbol || !(symbol in rows) || fields.length !== 2) continue;
+			const [prev, close] = fields.map(Number);
+			if (isPrice(prev) && isPrice(close)) bases[symbol] = { prev, close };
+		}
+	}
+
 	return {
 		date: d.date,
 		closeMinute,
 		rows,
 		gaps: Array.isArray(d.gaps) ? d.gaps.filter((g): g is string => typeof g === 'string' && !(g in rows)) : [],
+		...(Object.keys(bases).length ? { bases } : {}),
 		collectedAt: isNum(d.collectedAt) ? d.collectedAt : 0,
 		expireAt: isNum(d.expireAt) ? d.expireAt : expiryOf(d.date)
 	};
@@ -378,20 +415,26 @@ export function unpackSession(raw: unknown): SessionPack | null {
  * the gap list. A name the incoming run failed is a gap **only if nothing is
  * stored for it**: a retry that fails a name the first run read must not erase
  * the first run's read.
+ *
+ * Bases only fill: a stored base is never replaced, so a later run can add the
+ * names the first could not date but never change a close already written.
  */
 export function mergeSession(prior: SessionPack | null, incoming: SessionPack): SessionPack {
-	if (!prior) return { ...incoming, rows: { ...incoming.rows }, gaps: [...new Set(incoming.gaps)] };
-	if (prior.date !== incoming.date) throw new Error(`merging ${incoming.date} into ${prior.date}`);
+	if (prior && prior.date !== incoming.date) throw new Error(`merging ${incoming.date} into ${prior.date}`);
 
-	const rows = { ...prior.rows, ...incoming.rows };
-	const gaps = [...new Set([...prior.gaps, ...incoming.gaps])].filter((s) => !(s in rows));
+	const rows = { ...prior?.rows, ...incoming.rows };
+	const gaps = [...new Set([...(prior?.gaps ?? []), ...incoming.gaps])].filter((s) => !(s in rows));
+	const bases = Object.fromEntries(
+		Object.entries({ ...incoming.bases, ...prior?.bases }).filter(([s]) => s in rows)
+	);
 	return {
-		date: prior.date,
+		date: incoming.date,
 		closeMinute: incoming.closeMinute,
 		rows,
 		gaps,
-		collectedAt: Math.max(prior.collectedAt, incoming.collectedAt),
-		expireAt: Math.max(prior.expireAt, incoming.expireAt)
+		...(Object.keys(bases).length ? { bases } : {}),
+		collectedAt: Math.max(prior?.collectedAt ?? 0, incoming.collectedAt),
+		expireAt: Math.max(prior?.expireAt ?? 0, incoming.expireAt)
 	};
 }
 
@@ -409,6 +452,52 @@ export function newestSessions(packs: SessionPack[], now: number, limit: number)
 		.filter((p) => readableSession(p, now))
 		.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
 		.slice(0, limit);
+}
+
+/* ---- Bases: what a session's moves are measured from -------------------- */
+
+/** One name's previous close and official close for a stored session. */
+export interface SessionBase {
+	prev: number;
+	close: number;
+}
+
+/**
+ * The fields of the price store's `StoredPrice` a base is read from: its
+ * regular-session price and move, and the date of the close it holds.
+ */
+export interface StoredClose {
+	basis: 'live' | 'close';
+	px: number;
+	/** In dollars, from the previous close. Absent where the store cannot state the move. */
+	change?: number;
+	closeDate?: string;
+}
+
+/**
+ * A name's base for `session`, or `undefined`.
+ *
+ * Only a close the store holds **dated to that session** is one: `basis`
+ * `close` (outside the regular session, the last regular close) and
+ * `closeDate` equal to the session. A live price, an undated close or another
+ * session's close — the quotes can roll back a session after 20:00 — is no
+ * base, and neither is a close without a move, since the previous close is
+ * the close less its change. Absent, never guessed.
+ */
+export function baseOf(held: StoredClose | undefined, session: string): SessionBase | undefined {
+	if (!held || held.basis !== 'close' || held.closeDate !== session || held.change === undefined) return undefined;
+	const prev = Number((held.px - held.change).toFixed(4));
+	return isPrice(held.px) && isPrice(prev) ? { prev, close: held.px } : undefined;
+}
+
+/** A stored session's bases by symbol; empty for a session stored before they were stamped. */
+export function basesOf(session: SessionPack): Map<string, SessionBase> {
+	return new Map(Object.entries(session.bases ?? {}));
+}
+
+/** The stored names a run should look for a base for: every row that has none yet. */
+export function unbased(rows: Iterable<string>, prior: SessionPack | null): string[] {
+	return [...new Set(rows)].filter((s) => !(prior?.bases && s in prior.bases));
 }
 
 /* ---- The population ----------------------------------------------------- */
