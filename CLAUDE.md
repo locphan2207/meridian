@@ -303,7 +303,7 @@ Nov 5", the date alone, from the overview's `lastSession`; owner, 6 November 202
 every width, phone included, as two stacked lines below 1280px — and the
 header keeps "Close · <date>" only for a name whose close is another
 session's. The
-pre- or after-hours print says its own trade time and refresh beside itself. Its interval is the server's
+pre- or after-hours print says its own trade time and refresh on the header's as-of line. Its interval is the server's
 (`ApiSnapshot.refreshMs`) and its clock is the reader's. **Every time of day
 on screen follows the reader's clock** (owner, 6 November 2026, superseding
 the earlier carve-out for session hours and release times): the stamps, the
@@ -1057,8 +1057,8 @@ and the map tile's hover hairline are kept under it; everything else goes.
   undated, or from another session or day, leaves the line alone. In an
   extended session the page also re-reads the grey line once a minute, the
   server's hold of the chart read, so it no longer stops where it was when
-  the name was opened. The header's print says how current it is beside
-  itself: the trade's time on the reader's clock and its refresh ("7:19 PM
+  the name was opened. The header's print says how current it is on the as-of
+  line, named for its session: the trade's time on the reader's clock and its refresh ("After hours 7:19 PM
   PST · refreshes every 1 min" — the slower of the server's hold,
   `ApiExtended.refreshMs`, and the page's 20 s ask; `extendedStamp` in
   `domain/priceStamp.ts`). An after-hours bar's move is measured from
