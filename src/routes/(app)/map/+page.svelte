@@ -123,7 +123,9 @@
 	const tag = $derived(closeTag(overview?.session, overview?.lastSession));
 	const basis = $derived(closeBasis(overview?.session, overview?.lastSession));
 	const eyebrow = $derived(
-		['Market map', MAP_UNIVERSE, replay.open && replay.session ? replayTag(replay.session) : tag]
+		// The replay's tag only once its frames are drawn: until then (or when the
+		// store failed) the colours on screen are still the live map's.
+		['Market map', MAP_UNIVERSE, frame ? replayTag(frame.date) : tag]
 			.filter(Boolean)
 			.join(' · ')
 	);
