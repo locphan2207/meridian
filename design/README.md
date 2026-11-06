@@ -870,8 +870,9 @@ decision was made is not recoverable from the code.
   last close runs straight to the next session's first, as `1M` joins its daily
   closes, and the condensed bar's trend line is continuous too. Positions are
   unchanged — a fifth of the width each, no overnight drawn — so the join is a
-  short step from the 16:00 close to the next 09:45 close. Dates and the faint
-  rule at each session's start stay. The five-daily-closes fallback, its note
+  short step from the 16:00 close to the next 09:45 close. Dates at each
+  session's start stay; the faint rules there were removed too, at the owner's
+  request. The five-daily-closes fallback, its note
   and "all five or none" are untouched.
 
 - **2026-11-06 — The market map replays a stored session.** Owner approved
