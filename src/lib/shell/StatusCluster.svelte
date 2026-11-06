@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { marketCloseLabel } from '$lib/domain/priceStamp';
 	import { tape } from '$lib/state/tape.svelte';
 	import AccountMenu from './AccountMenu.svelte';
 
@@ -21,13 +22,25 @@
 	 */
 	const session = $derived(tape.overview?.status ?? '');
 	const marketOpen = $derived(session.toLowerCase() === 'open');
+
+	/*
+	 * Outside the session, which session's close the prices are — "After-Hours
+	 * · Close Thu, Nov 5". Every headline is then the same market-wide close,
+	 * so its date describes the market rather than any one name, and it is
+	 * said once here instead of under each price (owner, 6 November 2026). The
+	 * date is the overview's `lastSession`, the exchange's own, not converted.
+	 * The terminal header still names a close that is another session's (a
+	 * name that did not trade), and keeps the market's below 1280px, where
+	 * this cluster drops the session word (`domain/priceStamp.ts`).
+	 */
+	const close = $derived(marketCloseLabel(tape.overview?.lastSession, marketOpen, Date.now()));
 </script>
 
 <div class="cluster">
 	{#if session}
 		<span class="session">
 			<span class="dot" class:closed={!marketOpen}></span>
-			{session}
+			{session}{#if close}<span class="close" title={close.title}>{` · ${close.text}`}</span>{/if}
 		</span>
 	{/if}
 

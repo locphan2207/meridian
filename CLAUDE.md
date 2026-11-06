@@ -255,8 +255,13 @@ is chrome. `tabular-nums` is set globally on `body` so prices can't jitter.
 **Provenance is disclosed, never simulated.** How current a price is, is said
 per name beside the price it describes, not once for the whole screen: the
 terminal header's line under the headline ("As of 11:32:05 AM PST · refreshes
-every 20s", or "Close · Wed, Nov 4" outside the session; `domain/priceStamp.ts`)
-and the watchlist rail's slow-row time. Its interval is the server's
+every 20s"; `domain/priceStamp.ts`) and the watchlist rail's slow-row time.
+Outside the session every headline is the same market-wide close, so its date
+is said once, in the top bar beside the session word ("After-Hours · Close
+Thu, Nov 5", from the overview's `lastSession`; owner, 6 November 2026) — the
+header keeps "Close · <date>" only for a name whose close is another
+session's, and below 1280px, where the top bar drops the session word. The
+pre- or after-hours print says its own trade time and refresh beside itself. Its interval is the server's
 (`ApiSnapshot.refreshMs`) and its clock is the reader's. **Every time of day
 on screen follows the reader's clock** (owner, 6 November 2026, superseding
 the earlier carve-out for session hours and release times): the stamps, the
