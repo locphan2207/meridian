@@ -196,11 +196,18 @@ routes/api/ingest/scrape/  the sixth: a daily scrape of scrape/targets.json, the
   lib/server/scrape.ts                         a timer to the next 06:20, started from `init` ·
                                                robots.txt · checked address, pinned socket ·
                                                a gate a host · fields or error, a page each
-    lib/server/history/ports.ts                the same store, write-only, its own collection
+    lib/server/history/ports.ts                the same store, its own collection; `latest`
     lib/server/extract.ts                      CSS selectors and label cells, no DOM
     lib/server/sources/nasdaq.ts               the roster, for a `listings` template
       lib/domain/{scrape,address,robots}.ts    the file, templates, challenges, parts, the next
                                                06:20; which addresses are public; RFC 9309
+
+(no route)               finviz's Short Float and float, joined into /api/company
+  lib/server/shortFloat.ts                     the latest finviz run in memory, by symbol;
+                                               loaded from `init` and after a run
+    lib/server/history/ports.ts                `latest`: the header, then its parts
+      lib/domain/finvizShort.ts                whole run or none; "950.54M" → a number;
+                                               BRK/B → BRK.B; a week old is none
 ```
 
 `$lib/server/` is server-only and SvelteKit enforces it — importing it into
@@ -255,11 +262,15 @@ filing carries neither. Short interest is Nasdaq's (FINRA's twice-monthly
 report), but the share count it is a percentage of is the filer's: the listed
 class's cover-page count from the newest 10-Q or 10-K, never Nasdaq's market cap
 over the price, and no filed count is no percentage (`domain/shareCount.ts`).
-It is of shares outstanding, not of float — no keyless source publishes a float — so
-the Signal Read check judges on it internally, but nothing on screen prints it: other
-sites quote a percent of float, which reads higher, so the Positioning tile, the rail
-and the check's text show the shares short (`164.1M`), days to cover and the settlement
-date, never a percentage (owner's choice, 6 November 2026). Overview's profile follows the same rule: the headquarters
+That percentage is of shares outstanding, not of float, and nothing on screen prints
+it. The float is finviz's, because no keyless source publishes one: the daily scrape
+keeps finviz's Short Float and Shs Float for every listing (`domain/finvizShort.ts`),
+and the screen shows that Short Float beside the shares — `164.1M · 17.26% of float`,
+the note naming its source and day ("float from finviz, Nov 06") — while the shares
+short, days to cover and the settlement date stay Nasdaq's (owner, 6 November 2026).
+The Signal Read check judges on the percent of float where finviz has one and on the
+percent of shares outstanding otherwise, and its text says which. No finviz row, a
+dash, or a run over a week old shows the shares alone. Overview's profile follows the same rule: the headquarters
 is the business address the company files with the SEC, not Wikidata's (which
 for Apple is "Apple Park" beside "Cupertino"), and Wikidata answers only what
 no filing or listing publishes — inception, founders, the current CEO, the
@@ -833,8 +844,14 @@ yesterday, so what it said this morning can only be **kept**, which is the
 owner's ask (6 November 2026): a daily job over "a list of (url, selectors)",
 first pointed at finviz's quote page for every listing, for its short-interest
 fields. Only the **latest** run is kept ("it can replace the old snapshot").
-**There is no read path yet** (owner's choice, 6 November 2026: "don't do
-reading path yet") — nothing reads a run back.
+**The read path is memory** (owner, 6 November 2026): `server/shortFloat.ts`
+reads the `finviz-short` run whole — the header, then exactly the parts it
+names, two reads — into a map keyed by the app's spelling of the symbol
+(`BRK.B`; the run stores the roster's `BRK/B`), once on start from `init` and
+again when a run writes its header, never on a request. `market.ts` `company`
+joins a name's Short Float and float from it, outside the hour's cache, with
+`floatSource` and `floatAsOf` on the wire. A load that finds no whole run
+keeps the index it held; a run over seven days old is not shown.
 
 **The server schedules itself** (owner: "run daily, every morning", on the free
 tier, whose three Cloud Scheduler jobs the warmers and collectors already
@@ -913,8 +930,9 @@ a restart forgets the run until the next morning's.
 matches nothing is `null`, never `""`, and a page with none of a template's
 labels (SPY's fund page on finviz) is five `null`s. A roster that cannot be
 read writes nothing for its target, so the last run stays whole. Values are
-stored as the page prints them (`"17.26%"`, `"950.54M"`): nothing reads them
-yet, and parsing is the reader's decision. No body is logged; a target logs a
+stored as the page prints them (`"17.26%"`, `"950.54M"`), and parsing is the
+reader's decision: `domain/finvizShort.ts` reads a figure that does not parse
+as absent, never 0. No body is logged; a target logs a
 line every 500 pages and one at its end (ok, blocked, failed, parts, ms).
 
 ## Recurring UI patterns

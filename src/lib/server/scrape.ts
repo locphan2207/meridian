@@ -103,12 +103,14 @@ import {
 	type ScrapeResult,
 	type ScrapeTarget
 } from '$lib/domain/scrape';
+import { FINVIZ_SHORT_TARGET } from '$lib/domain/finvizShort';
 import targetsFile from '../../../scrape/targets.json';
 import { cached } from './cache';
 import { BadSelector, extractFields } from './extract';
 import { Gate, GateClosed } from './gate';
 import { scrapeRunsHistory } from './history/drivers';
 import type { ScrapeRunsHistory } from './history/ports';
+import { reload as reloadShortFloat } from './shortFloat';
 import * as nasdaq from './sources/nasdaq';
 
 /* ---- Errors ------------------------------------------------------------- */
@@ -552,6 +554,12 @@ export interface ScrapeDeps {
 	listings: () => Promise<string[]>;
 	now: () => Date;
 	log: (line: string) => void;
+	/**
+	 * Called once a target's header is written, with that target's id: the
+	 * finviz run's reader reloads its in-memory index here
+	 * (`server/shortFloat.ts`). Never throws; absent under Vitest.
+	 */
+	loaded?: (targetId: string, store: ScrapeRunsHistory) => Promise<void>;
 }
 
 const liveDeps = (): ScrapeDeps => ({
@@ -559,7 +567,14 @@ const liveDeps = (): ScrapeDeps => ({
 	store: scrapeRunsHistory(),
 	listings: async () => (await nasdaq.universe()).map((r) => r.symbol),
 	now: () => new Date(),
-	log: (line) => console.log(line)
+	log: (line) => console.log(line),
+	...(process.env.VITEST
+		? {}
+		: {
+				loaded: async (targetId, store) => {
+					if (targetId === FINVIZ_SHORT_TARGET) await reloadShortFloat(store);
+				}
+			})
 });
 
 /** What one target's run came to: its header, or why nothing was written. */
@@ -655,6 +670,7 @@ export async function runTarget(target: ScrapeTarget, deps: ScrapeDeps): Promise
 	};
 	await deps.store.putHeader(header);
 	await deps.store.deletePartsFrom(target.id, packer.parts);
+	await deps.loaded?.(target.id, deps.store);
 
 	const ms = Date.parse(header.finishedAt) - started.getTime();
 	deps.log(

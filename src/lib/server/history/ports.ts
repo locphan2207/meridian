@@ -260,8 +260,9 @@ export interface ScreenColumnsHistory {
  * overwritten in place (owner, 6 November 2026), so there is no TTL. Stored
  * because a page keeps no record of what it said this morning.
  *
- * Write-only: nothing reads a run back yet, by the owner's choice of
- * 6 November 2026 ("don't do reading path yet").
+ * One read: `latest`, the header and the parts it names, which
+ * `server/shortFloat.ts` loads into memory on start and after each run —
+ * never on a request.
  */
 export interface ScrapeRunsHistory {
 	readonly name: string;
@@ -276,4 +277,12 @@ export interface ScrapeRunsHistory {
 
 	/** Deletes a target's parts numbered `from` and above: a longer earlier run's tail. */
 	deletePartsFrom(targetId: string, from: number): Promise<void>;
+
+	/**
+	 * A target's header and the parts it names, `0 … parts − 1`, each `null`
+	 * where no such document exists; `header` is `null` before any run.
+	 * Whether they make a whole run is `completeRun`'s question
+	 * (`domain/finvizShort.ts`). Two reads: the header, then its parts in one.
+	 */
+	latest(targetId: string): Promise<{ header: ScrapeHeader | null; parts: (ScrapePart | null)[] }>;
 }

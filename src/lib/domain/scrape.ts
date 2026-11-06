@@ -9,7 +9,8 @@
  * target in `scrape/targets.json` — a list checked into the repository and
  * reviewed like code — and replaces the previous run's documents. Nothing a
  * caller sends chooses a URL: the file is the only place one comes from.
- * Nothing reads a run back yet (the owner's choice, 6 November 2026).
+ * The `finviz-short` run is read back whole into memory on start and after
+ * each run (`server/shortFloat.ts`, `domain/finvizShort.ts`), never per request.
  *
  * It is a polite, honest scraper. It says who it is (`SCRAPE_USER_AGENT`,
  * fixed), obeys robots.txt, and treats a page that refuses it as refused: a

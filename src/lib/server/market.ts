@@ -44,6 +44,7 @@ import * as cboe from './sources/cboe';
 import * as prices from './prices';
 import * as nasdaq from './sources/nasdaq';
 import * as sec from './sources/sec';
+import { floatOf } from './shortFloat';
 import { BENCHMARK, nasdaqSpelling } from './tape';
 
 /* ---- Snapshots ---------------------------------------------------------- */
@@ -348,6 +349,11 @@ export interface ShortInterest {
 	shares: number;
 	/** Shares short over the filer's own count of the listed class, in percent. */
 	percentOfShares?: number;
+	/** finviz's Short Float, joined from memory in `company` (`server/shortFloat.ts`). */
+	percentOfFloat?: number;
+	floatShares?: number;
+	floatSource?: 'finviz';
+	floatAsOf?: string;
 	daysToCover?: number;
 	settlementDate: string;
 	changePct?: number;
@@ -445,9 +451,21 @@ export async function company(symbol: string): Promise<CompanyRecord | null> {
 	if (record.status === 'rejected') throw record.reason;
 	if (!record.value) return null;
 
+	/*
+	 * finviz's float, joined here rather than inside the cached record for the
+	 * same reason as the earnings date: it is a lookup in memory
+	 * (`server/shortFloat.ts`), so it costs nothing per request, and joined
+	 * outside the hour's cache the morning's run shows as soon as it is loaded
+	 * and a week-old run stops showing on the day it turns a week old. Only
+	 * beside a Nasdaq short-interest report: the shares short are Nasdaq's.
+	 */
+	const si = record.value.shortInterest;
+	const float = si ? floatOf(sym) : undefined;
+	const joined = float && si ? { ...record.value, shortInterest: { ...si, ...float } } : record.value;
+
 	return next.status === 'fulfilled'
-		? { ...record.value, earnings: next.value ?? undefined }
-		: { ...record.value, partial: [...record.value.partial, 'earnings-date'] };
+		? { ...joined, earnings: next.value ?? undefined }
+		: { ...joined, partial: [...joined.partial, 'earnings-date'] };
 }
 
 /** How long a record with a failed read stands before that read is asked again. */

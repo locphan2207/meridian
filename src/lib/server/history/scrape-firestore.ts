@@ -17,11 +17,14 @@
  * keys are dropped before the write rather than stored as nulls: absent stays
  * absent.
  *
+ * `latest` is two reads: the header, then exactly the parts it names in one
+ * `getAll` — never a query, so a stale tail awaiting deletion is not read.
+ *
  * Same deny-all rules and the same Admin SDK client as the other stored
  * datasets; nothing but this process reads the collection.
  */
 
-import { headerId, partId } from '$lib/domain/scrape';
+import { headerId, partId, type ScrapeHeader, type ScrapePart } from '$lib/domain/scrape';
 import { historyConfig } from './config';
 import type { ScrapeRunsHistory } from './ports';
 
@@ -66,6 +69,18 @@ export function firestoreScrapeRuns(): ScrapeRunsHistory {
 			const batch = db.batch();
 			for (const d of stale) batch.delete(d.ref);
 			await batch.commit();
+		},
+
+		async latest(targetId) {
+			const db = await firestore();
+			const head = await db.collection(COLLECTION).doc(headerId(targetId)).get();
+			if (!head.exists) return { header: null, parts: [] };
+			const header = head.data() as ScrapeHeader;
+			const n = Number.isInteger(header.parts) && header.parts > 0 ? header.parts : 0;
+			if (n === 0) return { header, parts: [] };
+			const refs = Array.from({ length: n }, (_, i) => db.collection(COLLECTION).doc(partId(targetId, i)));
+			const snaps = await db.getAll(...refs);
+			return { header, parts: snaps.map((s) => (s.exists ? (s.data() as ScrapePart) : null)) };
 		}
 	};
 }

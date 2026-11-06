@@ -443,6 +443,23 @@ describe('short interest', () => {
 		const failed = shortOf(company({ shares: 5e6 }, { partial: ['shares-outstanding'] }));
 		expect(failed.detail).toBe('Filed share count unavailable · settled Sep 30');
 	});
+
+	it("judges on finviz's percent of float when it is there, and names it", () => {
+		// 8% of shares outstanding is neutral; the same short is 12% of the float.
+		const c = shortOf(
+			company({ shares: 164.1e6, percentOfShares: 8, percentOfFloat: 17.26, floatSource: 'finviz', changePct: -2.9 })
+		);
+		expect(c.verdict).toBe('BEARISH');
+		expect(c.detail).toBe('164.1M shares short, 17.3% of float (finviz), down 2.9% since the last report · settled Sep 30');
+		expect(shortOf(company({ percentOfShares: 12, percentOfFloat: 4 })).verdict).toBe('NEUTRAL');
+		expect(shortOf(company({ percentOfFloat: 6, changePct: 25 })).verdict).toBe('BEARISH');
+	});
+
+	it('reads the float with no filed share count at all', () => {
+		const c = shortOf(company({ shares: 5e6, percentOfFloat: 1.3, changePct: 0.2 }));
+		expect(c.verdict).toBe('NEUTRAL');
+		expect(c.detail).toBe('5.0M shares short, 1.3% of float (finviz), unchanged since the last report · settled Sep 30');
+	});
 });
 
 describe('insider activity', () => {

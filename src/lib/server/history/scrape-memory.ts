@@ -28,6 +28,16 @@ export function memoryScrapeRuns(): ScrapeRunsHistory & { docs: Map<string, Scra
 			for (const [id, doc] of docs) {
 				if ('part' in doc && doc.targetId === targetId && doc.part >= from) docs.delete(id);
 			}
+		},
+
+		async latest(targetId) {
+			const header = (docs.get(headerId(targetId)) as ScrapeHeader | undefined) ?? null;
+			if (!header) return { header: null, parts: [] };
+			const parts = Array.from({ length: header.parts }, (_, n) => {
+				const doc = docs.get(partId(targetId, n)) as ScrapePart | undefined;
+				return doc ? structuredClone(doc) : null;
+			});
+			return { header: structuredClone(header), parts };
 		}
 	};
 }
