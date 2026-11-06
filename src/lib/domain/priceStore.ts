@@ -45,8 +45,8 @@
  * close and has no move: absent, not guessed.
  */
 
-import { lastSessionMove, type ScreenerBasis } from "./lastSession";
-import type { TapeSession } from "./session";
+import { lastSessionMove, type ScreenerBasis } from './lastSession';
+import type { TapeSession } from './session';
 
 /** The most symbols Nasdaq's batch quote answers in one request. */
 export const BATCH_SIZE = 20;
@@ -55,24 +55,24 @@ export const FAST_TOP = 1000;
 /** At most this many terminal symbols are promoted at once. */
 export const PROMOTED_MAX = 40;
 
-export type Tier = "fast" | "slow";
+export type Tier = 'fast' | 'slow';
 
 /* ---- Tiers -------------------------------------------------------------- */
 
 export interface TierInput {
-  /** Every common-stock listing, largest market cap first, as Nasdaq spells it (`BRK/B`). */
-  roster: readonly string[];
-  /** S&P 500 members, spelled the same way. */
-  members: readonly string[];
-  /** The index and sector funds the app draws. */
-  funds: readonly string[];
-  /** Symbols open in a terminal, most recent first. */
-  promoted: readonly string[];
+	/** Every common-stock listing, largest market cap first, as Nasdaq spells it (`BRK/B`). */
+	roster: readonly string[];
+	/** S&P 500 members, spelled the same way. */
+	members: readonly string[];
+	/** The index and sector funds the app draws. */
+	funds: readonly string[];
+	/** Symbols open in a terminal, most recent first. */
+	promoted: readonly string[];
 }
 
 export interface TierPlan {
-  fast: string[];
-  slow: string[];
+	fast: string[];
+	slow: string[];
 }
 
 /**
@@ -83,87 +83,82 @@ export interface TierPlan {
  * fast — it is in the population because someone draws it.
  */
 export function planTiers(input: TierInput, top = FAST_TOP): TierPlan {
-  const fast: string[] = [];
-  const seen = new Set<string>();
-  const add = (s: string) => {
-    if (!s || seen.has(s)) return;
-    seen.add(s);
-    fast.push(s);
-  };
+	const fast: string[] = [];
+	const seen = new Set<string>();
+	const add = (s: string) => {
+		if (!s || seen.has(s)) return;
+		seen.add(s);
+		fast.push(s);
+	};
 
-  input.funds.forEach(add);
-  input.promoted.slice(0, PROMOTED_MAX).forEach(add);
-  input.roster.slice(0, top).forEach(add);
-  input.members.forEach(add);
+	input.funds.forEach(add);
+	input.promoted.slice(0, PROMOTED_MAX).forEach(add);
+	input.roster.slice(0, top).forEach(add);
+	input.members.forEach(add);
 
-  const slow = input.roster.filter((s) => !seen.has(s));
-  return { fast, slow: [...new Set(slow)] };
+	const slow = input.roster.filter((s) => !seen.has(s));
+	return { fast, slow: [...new Set(slow)] };
 }
 
 /**
  * Keeps the most recent promotions inside `windowMs`, most recent first.
  * `noted` maps a symbol to when a terminal last asked for it.
  */
-export function promotedAt(
-  noted: ReadonlyMap<string, number>,
-  now: number,
-  windowMs: number,
-): string[] {
-  return [...noted]
-    .filter(([, at]) => now - at <= windowMs)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, PROMOTED_MAX)
-    .map(([s]) => s);
+export function promotedAt(noted: ReadonlyMap<string, number>, now: number, windowMs: number): string[] {
+	return [...noted]
+		.filter(([, at]) => now - at <= windowMs)
+		.sort((a, b) => b[1] - a[1])
+		.slice(0, PROMOTED_MAX)
+		.map(([s]) => s);
 }
 
 /** Groups of `size`, in order. The last may be short. */
 export function batches<T>(items: readonly T[], size = BATCH_SIZE): T[][] {
-  if (size < 1) throw new RangeError("batch size must be at least 1");
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size)
-    out.push(items.slice(i, i + size));
-  return out;
+	if (size < 1) throw new RangeError('batch size must be at least 1');
+	const out: T[][] = [];
+	for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+	return out;
 }
 
 /* ---- Entries and merging ------------------------------------------------ */
 
 /** One name as the batch quote last answered it. The fields of `nasdaq.BatchQuote`. */
 export interface Quoted {
-  px: number;
-  pct: number;
-  /** The stated net change, where the feed stated one. */
-  change?: number;
-  session?: TapeSession;
-  /** Outside the session: the last regular close. */
-  lastClose?: number;
-  /** Outside the session, for a name not traded since the close: that session's move. */
-  closeMove?: number;
-  /** `YYYY-MM-DD` of the session `lastClose` closed, where the row's stamp says (`closeDateOf`). */
-  closeDate?: string;
-  /** Shares traded in the session. Absent outside it, where Nasdaq's figure mixes two days. */
-  volume?: number;
+	px: number;
+	pct: number;
+	/** The stated net change, where the feed stated one. */
+	change?: number;
+	session?: TapeSession;
+	/** Outside the session: the last regular close. */
+	lastClose?: number;
+	/** Outside the session, for a name not traded since the close: that session's move. */
+	closeMove?: number;
+	/** `YYYY-MM-DD` of the session `lastClose` closed, where the row's stamp says (`closeDateOf`). */
+	closeDate?: string;
+	/** Shares traded in the session. Absent outside it, where Nasdaq's figure mixes two days. */
+	volume?: number;
 }
 
 /** A held price: the last answer for the name, and when it was read. */
 export interface Entry extends Quoted {
-  /** Epoch ms the batch that priced it answered. */
-  at: number;
+	/** Epoch ms the batch that priced it answered. */
+	at: number;
 }
 
 /** One batch of a sweep: what was asked, and either the answer or the failure. */
 export type BatchResult =
-  | { symbols: readonly string[]; quotes: ReadonlyMap<string, Quoted> }
-  | { symbols: readonly string[]; error: unknown };
+	| { symbols: readonly string[]; quotes: ReadonlyMap<string, Quoted> }
+	| { symbols: readonly string[]; error: unknown };
 
 export interface MergeCount {
-  /** Names this sweep priced. */
-  priced: number;
-  /** Names in batches that answered but left them out. Kept, ageing. */
-  unanswered: number;
-  /** Names in batches that failed. Kept, ageing. */
-  failed: number;
-  /** Names answered with a close older than the one held. The held one is kept. */
-  behind: number;
+	/** Names this sweep priced. */
+	priced: number;
+	/** Names in batches that answered but left them out. Kept, ageing. */
+	unanswered: number;
+	/** Names in batches that failed. Kept, ageing. */
+	failed: number;
+	/** Names answered with a close older than the one held. The held one is kept. */
+	behind: number;
 }
 
 /**
@@ -174,64 +169,60 @@ export interface MergeCount {
  * names a batch priced are written; everything else keeps its last value and
  * its time.
  */
-export function merge(
-  held: Map<string, Entry>,
-  results: readonly BatchResult[],
-  at: number,
-): MergeCount {
-  const count: MergeCount = { priced: 0, unanswered: 0, failed: 0, behind: 0 };
-  for (const r of results) {
-    if ("error" in r) {
-      count.failed += r.symbols.length;
-      continue;
-    }
-    for (const s of r.symbols) {
-      const q = r.quotes.get(s);
-      if (!q) {
-        count.unanswered++;
-        continue;
-      }
-      // Nasdaq's quotes can roll back a session after 20:00 ET (5 November
-      // 2026: Wednesday's close again, after Thursday's had been read), so a
-      // dated close never replaces a later one. The entry keeps its time.
-      const before = held.get(s);
-      if (before?.closeDate && q.closeDate && q.closeDate < before.closeDate) {
-        count.behind++;
-        continue;
-      }
-      held.set(s, { ...q, at });
-      count.priced++;
-    }
-  }
-  return count;
+export function merge(held: Map<string, Entry>, results: readonly BatchResult[], at: number): MergeCount {
+	const count: MergeCount = { priced: 0, unanswered: 0, failed: 0, behind: 0 };
+	for (const r of results) {
+		if ('error' in r) {
+			count.failed += r.symbols.length;
+			continue;
+		}
+		for (const s of r.symbols) {
+			const q = r.quotes.get(s);
+			if (!q) {
+				count.unanswered++;
+				continue;
+			}
+			// Nasdaq's quotes can roll back a session after 20:00 ET (5 November
+			// 2026: Wednesday's close again, after Thursday's had been read), so a
+			// dated close never replaces a later one. The entry keeps its time.
+			const before = held.get(s);
+			if (before?.closeDate && q.closeDate && q.closeDate < before.closeDate) {
+				count.behind++;
+				continue;
+			}
+			held.set(s, { ...q, at });
+			count.priced++;
+		}
+	}
+	return count;
 }
 
 /* ---- Meaning ------------------------------------------------------------ */
 
 /** The dated join for the outside-session move, as `server/prices.ts` builds it. */
 export interface SessionJoin {
-  basis?: ScreenerBasis;
-  /** `YYYY-MM-DD` of the session the join describes, where a quote page dated it. */
-  date?: string;
-  /** `YYYY-MM-DD` of the last completed session, by Nasdaq's market calendar. */
-  last?: string;
-  /** The screener feed's close and move for a name, in Nasdaq's spelling. */
-  screened: (symbol: string) => { close: number; pct?: number } | undefined;
+	basis?: ScreenerBasis;
+	/** `YYYY-MM-DD` of the session the join describes, where a quote page dated it. */
+	date?: string;
+	/** `YYYY-MM-DD` of the last completed session, by Nasdaq's market calendar. */
+	last?: string;
+	/** The screener feed's close and move for a name, in Nasdaq's spelling. */
+	screened: (symbol: string) => { close: number; pct?: number } | undefined;
 }
 
 /** What a held price says, for a headline. */
 export interface Headline {
-  px: number;
-  /** In dollars. Absent where the move is not known. */
-  change?: number;
-  /** In percent. Absent where the move is not known. */
-  pct?: number;
-  /** The session the batch quote was read in. */
-  session?: TapeSession;
-  /** `live` during the regular session; `close` is the last regular close and its move. */
-  basis: "live" | "close";
-  /** For `close`, the date of the session `px` closed, where it is known. */
-  closeDate?: string;
+	px: number;
+	/** In dollars. Absent where the move is not known. */
+	change?: number;
+	/** In percent. Absent where the move is not known. */
+	pct?: number;
+	/** The session the batch quote was read in. */
+	session?: TapeSession;
+	/** `live` during the regular session; `close` is the last regular close and its move. */
+	basis: 'live' | 'close';
+	/** For `close`, the date of the session `px` closed, where it is known. */
+	closeDate?: string;
 }
 
 /**
@@ -243,7 +234,7 @@ const MOVES_DISAGREE = 0.05;
 
 /** The dollar change that `pct` is of a price `px`. */
 function changeOf(px: number, pct: number): number {
-  return px - px / (1 + pct / 100);
+	return px - px / (1 + pct / 100);
 }
 
 /**
@@ -258,76 +249,69 @@ function changeOf(px: number, pct: number): number {
  * close is dated to another session than the calendar's last, the join is,
  * or the row's own statement of the move disagrees with the join's.
  */
-export function headline(
-  entry: Entry,
-  join: SessionJoin | undefined,
-  symbol: string,
-): Headline | undefined {
-  if (entry.session === "regular") {
-    return {
-      px: entry.px,
-      pct: entry.pct,
-      change: entry.change ?? changeOf(entry.px, entry.pct),
-      session: "regular",
-      basis: "live",
-    };
-  }
+export function headline(entry: Entry, join: SessionJoin | undefined, symbol: string): Headline | undefined {
+	if (entry.session === 'regular') {
+		return {
+			px: entry.px,
+			pct: entry.pct,
+			change: entry.change ?? changeOf(entry.px, entry.pct),
+			session: 'regular',
+			basis: 'live'
+		};
+	}
 
-  const screened = join?.screened(symbol);
-  const px =
-    entry.lastClose ?? (join?.basis === "last" ? screened?.close : undefined);
-  if (px === undefined) return undefined;
+	const screened = join?.screened(symbol);
+	const px = entry.lastClose ?? (join?.basis === 'last' ? screened?.close : undefined);
+	if (px === undefined) return undefined;
 
-  const closeDate = entry.closeDate ?? join?.date;
-  const last = join?.last;
-  // A close that is another session's than the last — the entry's own date,
-  // or the join's — keeps its price and its date and has no move: the join
-  // describes a session this price is not from.
-  const otherSession =
-    last !== undefined &&
-    ((entry.closeDate !== undefined && entry.closeDate !== last) ||
-      (join?.date !== undefined && join.date !== last));
-  let pct = otherSession
-    ? undefined
-    : lastSessionMove(join?.basis, entry, screened);
-  // The row and the join each state the session's move; where they disagree
-  // the close is not the session the join was dated to (AAPL, 5 November
-  // 2026: $349.51 read as Thursday's close, +0.00% beside a stated +17.61).
-  if (
-    pct !== undefined &&
-    entry.closeMove !== undefined &&
-    Math.abs(pct - entry.closeMove) > MOVES_DISAGREE
-  ) {
-    pct = undefined;
-  }
-  // The stated change is the session's own only where nothing has traded
-  // since the close; otherwise it is the extended print's, so it is derived.
-  const change =
-    pct === undefined
-      ? undefined
-      : entry.closeMove !== undefined && entry.change !== undefined
-        ? entry.change
-        : changeOf(px, pct);
+	const closeDate = entry.closeDate ?? join?.date;
+	const last = join?.last;
+	// A close that is another session's than the last — the entry's own date,
+	// or the join's — keeps its price and its date and has no move: the join
+	// describes a session this price is not from.
+	const otherSession =
+		last !== undefined &&
+		((entry.closeDate !== undefined && entry.closeDate !== last) ||
+			(join?.date !== undefined && join.date !== last));
+	let pct = otherSession ? undefined : lastSessionMove(join?.basis, entry, screened);
+	// The row and the join each state the session's move; where they disagree
+	// the close is not the session the join was dated to (AAPL, 5 November
+	// 2026: $349.51 read as Thursday's close, +0.00% beside a stated +17.61).
+	if (
+		pct !== undefined &&
+		entry.closeMove !== undefined &&
+		Math.abs(pct - entry.closeMove) > MOVES_DISAGREE
+	) {
+		pct = undefined;
+	}
+	// The stated change is the session's own only where nothing has traded
+	// since the close; otherwise it is the extended print's, so it is derived.
+	const change =
+		pct === undefined
+			? undefined
+			: entry.closeMove !== undefined && entry.change !== undefined
+				? entry.change
+				: changeOf(px, pct);
 
-  return {
-    px,
-    pct,
-    change,
-    session: entry.session,
-    basis: "close",
-    closeDate,
-  };
+	return {
+		px,
+		pct,
+		change,
+		session: entry.session,
+		basis: 'close',
+		closeDate
+	};
 }
 
 /* ---- Freshness ---------------------------------------------------------- */
 
 export interface TierClock {
-  /** When the tier's last completed sweep started, epoch ms. */
-  lastSweepStart?: number;
-  /** The tier's cadence while the market is open. */
-  cadenceMs: number;
-  /** Whether sweeps are running at cadence (the session) rather than resting. */
-  live: boolean;
+	/** When the tier's last completed sweep started, epoch ms. */
+	lastSweepStart?: number;
+	/** The tier's cadence while the market is open. */
+	cadenceMs: number;
+	/** Whether sweeps are running at cadence (the session) rather than resting. */
+	live: boolean;
 }
 
 /**
@@ -337,9 +321,8 @@ export interface TierClock {
  * Outside the session a close does not age, so only the first test applies.
  */
 export function isStale(at: number, clock: TierClock, now: number): boolean {
-  if (clock.lastSweepStart !== undefined && at < clock.lastSweepStart)
-    return true;
-  return clock.live && now - at > 3 * clock.cadenceMs;
+	if (clock.lastSweepStart !== undefined && at < clock.lastSweepStart) return true;
+	return clock.live && now - at > 3 * clock.cadenceMs;
 }
 
 /* ---- Scheduling --------------------------------------------------------- */
@@ -358,52 +341,42 @@ export const OPEN_GRACE_MINUTE = 9 * 60 + 35;
 export const PROBE_MS = 5 * 60_000;
 
 export interface Clock {
-  /** 0 Sunday … 6 Saturday, Eastern. */
-  weekday: number;
-  /** Minutes since Eastern midnight. */
-  minutes: number;
+	/** 0 Sunday … 6 Saturday, Eastern. */
+	weekday: number;
+	/** Minutes since Eastern midnight. */
+	minutes: number;
 }
 
 export interface TierState {
-  /** When the tier's last sweep started (completed or not), epoch ms. */
-  lastStart?: number;
-  /** The session most of the tier's last completed sweep was read in. */
-  lastSession?: TapeSession;
-  /** Epoch ms before which nothing may be sent: the gate's cool-down, if any. */
-  holdUntil?: number;
-  /**
-   * `false` when the tier's last capture outside the session did not hold
-   * the last session's closes (`captureSettled`). It is read again every
-   * `RESETTLE_MS` rather than rested on.
-   */
-  settled?: boolean;
+	/** When the tier's last sweep started (completed or not), epoch ms. */
+	lastStart?: number;
+	/** The session most of the tier's last completed sweep was read in. */
+	lastSession?: TapeSession;
+	/** Epoch ms before which nothing may be sent: the gate's cool-down, if any. */
+	holdUntil?: number;
+	/**
+	 * `false` when the tier's last capture outside the session did not hold
+	 * the last session's closes (`captureSettled`). It is read again every
+	 * `RESETTLE_MS` rather than rested on.
+	 */
+	settled?: boolean;
 }
 
 /** An unsettled capture outside the session is read again this often. */
 export const RESETTLE_MS = 15 * 60_000;
 
 export interface Cadence {
-  cadenceMs: number;
-  /** Outside the session, repeat at this interval; 0 = capture the close once and rest. */
-  outsideMs: number;
+	cadenceMs: number;
+	/** Outside the session, repeat at this interval; 0 = capture the close once and rest. */
+	outsideMs: number;
 }
 
 /** Whether the market is plausibly open: in the window, and the feed has not said otherwise. */
-export function isLive(
-  clock: Clock,
-  feedSession: TapeSession | undefined,
-): boolean {
-  const weekday = clock.weekday >= 1 && clock.weekday <= 5;
-  const inWindow =
-    weekday &&
-    clock.minutes >= WINDOW_OPEN_MINUTE &&
-    clock.minutes < WINDOW_CLOSE_MINUTE;
-  if (!inWindow) return false;
-  return (
-    feedSession === "regular" ||
-    feedSession === undefined ||
-    clock.minutes < OPEN_GRACE_MINUTE
-  );
+export function isLive(clock: Clock, feedSession: TapeSession | undefined): boolean {
+	const weekday = clock.weekday >= 1 && clock.weekday <= 5;
+	const inWindow = weekday && clock.minutes >= WINDOW_OPEN_MINUTE && clock.minutes < WINDOW_CLOSE_MINUTE;
+	if (!inWindow) return false;
+	return feedSession === 'regular' || feedSession === undefined || clock.minutes < OPEN_GRACE_MINUTE;
 }
 
 /**
@@ -424,34 +397,24 @@ export function isLive(
  * `feedSession` is the fast tier's last answer, which decides for both.
  */
 export function nextDue(
-  tier: Tier,
-  state: TierState,
-  cadence: Cadence,
-  clock: Clock,
-  feedSession: TapeSession | undefined,
+	tier: Tier,
+	state: TierState,
+	cadence: Cadence,
+	clock: Clock,
+	feedSession: TapeSession | undefined
 ): number | undefined {
-  const after = (ms: number) =>
-    Math.max((state.lastStart ?? -Infinity) + ms, state.holdUntil ?? -Infinity);
+	const after = (ms: number) => Math.max((state.lastStart ?? -Infinity) + ms, state.holdUntil ?? -Infinity);
 
-  if (isLive(clock, feedSession)) return after(cadence.cadenceMs);
+	if (isLive(clock, feedSession)) return after(cadence.cadenceMs);
 
-  const captured =
-    state.lastStart !== undefined &&
-    state.lastSession !== undefined &&
-    state.lastSession !== "regular";
-  if (!captured) return after(cadence.cadenceMs);
+	const captured =
+		state.lastStart !== undefined && state.lastSession !== undefined && state.lastSession !== 'regular';
+	if (!captured) return after(cadence.cadenceMs);
 
-  const weekday = clock.weekday >= 1 && clock.weekday <= 5;
-  const inWindow =
-    weekday &&
-    clock.minutes >= WINDOW_OPEN_MINUTE &&
-    clock.minutes < WINDOW_CLOSE_MINUTE;
-  if (inWindow && tier === "fast")
-    return after(Math.max(cadence.cadenceMs, PROBE_MS));
-  if (state.settled === false)
-    return after(Math.max(cadence.cadenceMs, RESETTLE_MS));
+	const weekday = clock.weekday >= 1 && clock.weekday <= 5;
+	const inWindow = weekday && clock.minutes >= WINDOW_OPEN_MINUTE && clock.minutes < WINDOW_CLOSE_MINUTE;
+	if (inWindow && tier === 'fast') return after(Math.max(cadence.cadenceMs, PROBE_MS));
+	if (state.settled === false) return after(Math.max(cadence.cadenceMs, RESETTLE_MS));
 
-  return cadence.outsideMs > 0
-    ? after(Math.max(cadence.cadenceMs, cadence.outsideMs))
-    : undefined;
+	return cadence.outsideMs > 0 ? after(Math.max(cadence.cadenceMs, cadence.outsideMs)) : undefined;
 }

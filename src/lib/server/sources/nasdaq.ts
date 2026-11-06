@@ -18,25 +18,25 @@
  * probed once and cached — see `assetClass()`.
  */
 
-import { INSIDER_ROWS } from "$lib/domain/checks";
-import { isCommonEquity } from "$lib/domain/equity";
+import { INSIDER_ROWS } from '$lib/domain/checks';
+import { isCommonEquity } from '$lib/domain/equity';
 import {
-  DEFAULT_LAG,
-  daysBetween,
-  monthsApart,
-  nextQuarterEnd,
-  SEARCH_FROM,
-  SEARCH_TO,
-  searchDays,
-} from "$lib/domain/reportDay";
-import { extendedMove, tableTradeTime } from "$lib/domain/extendedBasis";
-import { closeMinuteOf } from "$lib/domain/intraday";
-import { closeDateOf, type MarketCalendar } from "$lib/domain/lastSession";
-import { isExtended, sessionOf, type TapeSession } from "$lib/domain/session";
-import { cached } from "../cache";
-import { isoDate, money, positive, upstream, UpstreamError } from "../http";
+	DEFAULT_LAG,
+	daysBetween,
+	monthsApart,
+	nextQuarterEnd,
+	SEARCH_FROM,
+	SEARCH_TO,
+	searchDays
+} from '$lib/domain/reportDay';
+import { extendedMove, tableTradeTime } from '$lib/domain/extendedBasis';
+import { closeMinuteOf } from '$lib/domain/intraday';
+import { closeDateOf, type MarketCalendar } from '$lib/domain/lastSession';
+import { isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
+import { cached } from '../cache';
+import { isoDate, money, positive, upstream, UpstreamError } from '../http';
 
-const BASE = "https://api.nasdaq.com/api";
+const BASE = 'https://api.nasdaq.com/api';
 
 const QUOTE_TTL_MS = 30_000;
 const QUOTE_SWR_MS = 90_000;
@@ -61,33 +61,26 @@ const SEARCH_TTL_MS = 60 * 60_000;
 const CLOSED_TTL_MS = 5 * 60_000;
 
 interface Envelope<T> {
-  data: T | null;
-  status?: {
-    rCode?: number;
-    bCodeMessage?: { errorMessage?: string }[] | null;
-  };
+	data: T | null;
+	status?: { rCode?: number; bCodeMessage?: { errorMessage?: string }[] | null };
 }
 
 /** A `{ label, value }` cell, which is how Nasdaq returns nearly every field. */
 interface Cell {
-  label?: string;
-  value?: string | null;
+	label?: string;
+	value?: string | null;
 }
 
 type CellMap = Record<string, Cell | undefined>;
 
 const cell = (map: CellMap | undefined, key: string): string | undefined => {
-  const v = map?.[key]?.value;
-  return typeof v === "string" && v.trim() && !/^n\/?a$/i.test(v.trim())
-    ? v.trim()
-    : undefined;
+	const v = map?.[key]?.value;
+	return typeof v === 'string' && v.trim() && !/^n\/?a$/i.test(v.trim()) ? v.trim() : undefined;
 };
 
 async function get<T>(path: string, source: string): Promise<T | null> {
-  const body = await upstream<Envelope<T>>(`${BASE}${path}`, {
-    source: `nasdaq/${source}`,
-  });
-  return body?.data ?? null;
+	const body = await upstream<Envelope<T>>(`${BASE}${path}`, { source: `nasdaq/${source}` });
+	return body?.data ?? null;
 }
 
 /**
@@ -100,14 +93,14 @@ async function get<T>(path: string, source: string): Promise<T | null> {
  * `cached` serves the last good value if it has one.
  */
 function allFailed(results: PromiseSettledResult<unknown>[]): void {
-  if (results.length && results.every((r) => r.status === "rejected")) {
-    throw (results[0] as PromiseRejectedResult).reason;
-  }
+	if (results.length && results.every((r) => r.status === 'rejected')) {
+		throw (results[0] as PromiseRejectedResult).reason;
+	}
 }
 
 /* ---- Asset class -------------------------------------------------------- */
 
-export type AssetClass = "stocks" | "etf" | "index";
+export type AssetClass = 'stocks' | 'etf' | 'index';
 
 /**
  * Which class a symbol trades as.
@@ -117,100 +110,86 @@ export type AssetClass = "stocks" | "etf" | "index";
  * overwhelming majority; `null` means Nasdaq has no record under either.
  */
 export async function assetClass(symbol: string): Promise<AssetClass | null> {
-  return cached(
-    `nasdaq:class:${symbol}`,
-    { ttl: 24 * 60 * 60_000 },
-    async () => {
-      let failure: unknown;
-      for (const klass of ["stocks", "etf"] as const) {
-        try {
-          const data = await get<{ symbol?: string }>(
-            `/quote/${encodeURIComponent(symbol)}/info?assetclass=${klass}`,
-            "info",
-          );
-          // The wrong class is a 200 with `data: null` — try the next.
-          if (data?.symbol) return klass;
-        } catch (e) {
-          failure ??= e;
-        }
-      }
-      // A class neither read answered is not a symbol with no record. Thrown,
-      // so a refusal or an outage is not cached as "no such listing" for a day
-      // — which is what one blocked minute at a cold start used to do to every
-      // symbol it touched.
-      if (failure) throw failure;
-      return null;
-    },
-  );
+	return cached(`nasdaq:class:${symbol}`, { ttl: 24 * 60 * 60_000 }, async () => {
+		let failure: unknown;
+		for (const klass of ['stocks', 'etf'] as const) {
+			try {
+				const data = await get<{ symbol?: string }>(
+					`/quote/${encodeURIComponent(symbol)}/info?assetclass=${klass}`,
+					'info'
+				);
+				// The wrong class is a 200 with `data: null` — try the next.
+				if (data?.symbol) return klass;
+			} catch (e) {
+				failure ??= e;
+			}
+		}
+		// A class neither read answered is not a symbol with no record. Thrown,
+		// so a refusal or an outage is not cached as "no such listing" for a day
+		// — which is what one blocked minute at a cold start used to do to every
+		// symbol it touched.
+		if (failure) throw failure;
+		return null;
+	});
 }
 
 /* ---- Quote -------------------------------------------------------------- */
 
 export interface NasdaqQuote {
-  symbol: string;
-  name: string;
-  exchange: string;
-  px: number;
-  pct: number;
-  change: number;
-  prevClose?: number;
-  volume?: number;
-  week52Low?: number;
-  week52High?: number;
-  /** Nasdaq's own words: "Open", "Closed", "Pre Market", "After Hours". */
-  marketStatus: string;
-  assetClass: AssetClass;
-  /**
-   * The last completed regular session, as Nasdaq's quote page states it
-   * outside the session — see `closeBlock` for the two forms it takes. Absent during
-   * the session, when there is no such block.
-   */
-  lastClose?: SessionClose;
+	symbol: string;
+	name: string;
+	exchange: string;
+	px: number;
+	pct: number;
+	change: number;
+	prevClose?: number;
+	volume?: number;
+	week52Low?: number;
+	week52High?: number;
+	/** Nasdaq's own words: "Open", "Closed", "Pre Market", "After Hours". */
+	marketStatus: string;
+	assetClass: AssetClass;
+	/**
+	 * The last completed regular session, as Nasdaq's quote page states it
+	 * outside the session — see `closeBlock` for the two forms it takes. Absent during
+	 * the session, when there is no such block.
+	 */
+	lastClose?: SessionClose;
 }
 
 /** A completed regular session's close and move, for one name. */
 export interface SessionClose {
-  /** `YYYY-MM-DD`. */
-  date: string;
-  px: number;
-  change: number;
-  pct: number;
+	/** `YYYY-MM-DD`. */
+	date: string;
+	px: number;
+	change: number;
+	pct: number;
 }
 
 interface InfoPrice {
-  lastSalePrice?: string;
-  netChange?: string;
-  percentageChange?: string;
-  volume?: string;
-  deltaIndicator?: string;
-  lastTradeTimestamp?: string;
+	lastSalePrice?: string;
+	netChange?: string;
+	percentageChange?: string;
+	volume?: string;
+	deltaIndicator?: string;
+	lastTradeTimestamp?: string;
 }
 
 interface InfoBody {
-  symbol?: string;
-  companyName?: string;
-  exchange?: string;
-  assetClass?: string;
-  marketStatus?: string;
-  primaryData?: InfoPrice | null;
-  /** Outside the session, the block that says how the last one closed. */
-  secondaryData?: InfoPrice | null;
-  keyStats?: { fiftyTwoWeekHighLow?: Cell };
+	symbol?: string;
+	companyName?: string;
+	exchange?: string;
+	assetClass?: string;
+	marketStatus?: string;
+	primaryData?: InfoPrice | null;
+	/** Outside the session, the block that says how the last one closed. */
+	secondaryData?: InfoPrice | null;
+	keyStats?: { fiftyTwoWeekHighLow?: Cell };
 }
 
 const MONTH_NUMBER: Record<string, string> = {
-  Jan: "01",
-  Feb: "02",
-  Mar: "03",
-  Apr: "04",
-  May: "05",
-  Jun: "06",
-  Jul: "07",
-  Aug: "08",
-  Sep: "09",
-  Oct: "10",
-  Nov: "11",
-  Dec: "12",
+	Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06',
+	Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12'
 };
 
 /**
@@ -220,9 +199,9 @@ const MONTH_NUMBER: Record<string, string> = {
  * which reads it in the server's zone.
  */
 export function nasdaqDate(text: string | undefined): string | undefined {
-  const m = /\b([A-Z][a-z]{2}) (\d{1,2}), (\d{4})\b/.exec(text ?? "");
-  const month = m && MONTH_NUMBER[m[1]];
-  return m && month ? `${m[3]}-${month}-${m[2].padStart(2, "0")}` : undefined;
+	const m = /\b([A-Z][a-z]{2}) (\d{1,2}), (\d{4})\b/.exec(text ?? '');
+	const month = m && MONTH_NUMBER[m[1]];
+	return m && month ? `${m[3]}-${month}-${m[2].padStart(2, '0')}` : undefined;
 }
 
 /**
@@ -242,82 +221,75 @@ export function nasdaqDate(text: string | undefined): string | undefined {
  * be a day wrong. During the session neither form appears.
  */
 export function closeBlock(
-  d: Pick<InfoBody, "primaryData" | "secondaryData" | "marketStatus">,
+	d: Pick<InfoBody, 'primaryData' | 'secondaryData' | 'marketStatus'>
 ): SessionClose | undefined {
-  const closed = sessionOf(d.marketStatus) === "closed";
-  for (const block of [d.primaryData, d.secondaryData]) {
-    const stamp = block?.lastTradeTimestamp ?? "";
-    const bareDate = /^\s*[A-Z][a-z]{2} \d{1,2}, \d{4}\s*$/.test(stamp);
-    if (!/^\s*closed at/i.test(stamp) && !(closed && bareDate)) continue;
-    const date = nasdaqDate(stamp);
-    const px = positive(block?.lastSalePrice);
-    const unchanged = /^unch$/i.test(block?.netChange?.trim() ?? "");
-    const change = money(block?.netChange) ?? (unchanged ? 0 : undefined);
-    const pct = money(block?.percentageChange) ?? (unchanged ? 0 : undefined);
-    if (date && px !== undefined && change !== undefined && pct !== undefined) {
-      return { date, px, change, pct };
-    }
-  }
-  return undefined;
+	const closed = sessionOf(d.marketStatus) === 'closed';
+	for (const block of [d.primaryData, d.secondaryData]) {
+		const stamp = block?.lastTradeTimestamp ?? '';
+		const bareDate = /^\s*[A-Z][a-z]{2} \d{1,2}, \d{4}\s*$/.test(stamp);
+		if (!/^\s*closed at/i.test(stamp) && !(closed && bareDate)) continue;
+		const date = nasdaqDate(stamp);
+		const px = positive(block?.lastSalePrice);
+		const unchanged = /^unch$/i.test(block?.netChange?.trim() ?? '');
+		const change = money(block?.netChange) ?? (unchanged ? 0 : undefined);
+		const pct = money(block?.percentageChange) ?? (unchanged ? 0 : undefined);
+		if (date && px !== undefined && change !== undefined && pct !== undefined) {
+			return { date, px, change, pct };
+		}
+	}
+	return undefined;
 }
 
 /** `"202.16 - 344.57"` or `"$344.57/$202.16"` -> `[low, high]`. */
-function rangePair(
-  text: string | undefined,
-): [number | undefined, number | undefined] {
-  if (!text) return [undefined, undefined];
-  const parts = text.split(/[/-]/).map((p) => money(p));
-  const nums = parts.filter((n): n is number => n !== undefined);
-  if (nums.length < 2) return [undefined, undefined];
-  return [Math.min(...nums), Math.max(...nums)];
+function rangePair(text: string | undefined): [number | undefined, number | undefined] {
+	if (!text) return [undefined, undefined];
+	const parts = text.split(/[/-]/).map((p) => money(p));
+	const nums = parts.filter((n): n is number => n !== undefined);
+	if (nums.length < 2) return [undefined, undefined];
+	return [Math.min(...nums), Math.max(...nums)];
 }
 
 export async function quote(symbol: string): Promise<NasdaqQuote | null> {
-  const klass = await assetClass(symbol);
-  if (!klass) return null;
+	const klass = await assetClass(symbol);
+	if (!klass) return null;
 
-  return cached(
-    `nasdaq:quote:${symbol}`,
-    {
-      ttl: (q) =>
-        q && sessionOf(q.marketStatus) === "closed"
-          ? CLOSED_TTL_MS
-          : QUOTE_TTL_MS,
-      staleWhileRevalidate: QUOTE_SWR_MS,
-    },
-    async () => {
-      const d = await get<InfoBody>(
-        `/quote/${encodeURIComponent(symbol)}/info?assetclass=${klass}`,
-        "info",
-      );
-      const px = money(d?.primaryData?.lastSalePrice);
-      if (!d || px === undefined) return null;
+	return cached(
+		`nasdaq:quote:${symbol}`,
+		{
+			ttl: (q) => (q && sessionOf(q.marketStatus) === 'closed' ? CLOSED_TTL_MS : QUOTE_TTL_MS),
+			staleWhileRevalidate: QUOTE_SWR_MS
+		},
+		async () => {
+			const d = await get<InfoBody>(
+				`/quote/${encodeURIComponent(symbol)}/info?assetclass=${klass}`,
+				'info'
+			);
+			const px = money(d?.primaryData?.lastSalePrice);
+			if (!d || px === undefined) return null;
 
-      const change = money(d.primaryData?.netChange) ?? 0;
-      const pct = money(d.primaryData?.percentageChange) ?? 0;
-      const [low, high] = rangePair(
-        d.keyStats?.fiftyTwoWeekHighLow?.value ?? undefined,
-      );
+			const change = money(d.primaryData?.netChange) ?? 0;
+			const pct = money(d.primaryData?.percentageChange) ?? 0;
+			const [low, high] = rangePair(d.keyStats?.fiftyTwoWeekHighLow?.value ?? undefined);
 
-      return {
-        symbol: (d.symbol ?? symbol).toUpperCase(),
-        name: d.companyName ?? "",
-        exchange: d.exchange ?? "",
-        px,
-        change,
-        pct,
-        // Nasdaq gives the change but not the base; the previous close is
-        // the difference, and it is what every day-move figure divides by.
-        prevClose: px - change || undefined,
-        volume: positive(d.primaryData?.volume),
-        week52Low: low,
-        week52High: high,
-        marketStatus: d.marketStatus ?? "",
-        assetClass: klass,
-        lastClose: closeBlock(d),
-      } satisfies NasdaqQuote;
-    },
-  );
+			return {
+				symbol: (d.symbol ?? symbol).toUpperCase(),
+				name: d.companyName ?? '',
+				exchange: d.exchange ?? '',
+				px,
+				change,
+				pct,
+				// Nasdaq gives the change but not the base; the previous close is
+				// the difference, and it is what every day-move figure divides by.
+				prevClose: px - change || undefined,
+				volume: positive(d.primaryData?.volume),
+				week52Low: low,
+				week52High: high,
+				marketStatus: d.marketStatus ?? '',
+				assetClass: klass,
+				lastClose: closeBlock(d)
+			} satisfies NasdaqQuote;
+		}
+	);
 }
 
 /**
@@ -326,365 +298,328 @@ export async function quote(symbol: string): Promise<NasdaqQuote | null> {
  * for every caller: the store's join and the terminal's headline read it.
  */
 export async function marketCalendar(): Promise<MarketCalendar | null> {
-  return cached("nasdaq:market-info", { ttl: CLOSED_TTL_MS }, async () => {
-    const d = await get<{
-      closeRaw?: string;
-      previousTradeDate?: string;
-      isBusinessDay?: boolean;
-    }>("/market-info", "market-info");
-    if (!d?.closeRaw && !d?.previousTradeDate) return null;
-    return {
-      closeRaw: d.closeRaw ?? undefined,
-      previousTradeDate: d.previousTradeDate ?? undefined,
-      isBusinessDay:
-        typeof d.isBusinessDay === "boolean" ? d.isBusinessDay : undefined,
-    };
-  });
+	return cached('nasdaq:market-info', { ttl: CLOSED_TTL_MS }, async () => {
+		const d = await get<{ closeRaw?: string; previousTradeDate?: string; isBusinessDay?: boolean }>(
+			'/market-info',
+			'market-info'
+		);
+		if (!d?.closeRaw && !d?.previousTradeDate) return null;
+		return {
+			closeRaw: d.closeRaw ?? undefined,
+			previousTradeDate: d.previousTradeDate ?? undefined,
+			isBusinessDay: typeof d.isBusinessDay === 'boolean' ? d.isBusinessDay : undefined
+		};
+	});
 }
 
 /* ---- Summary: sector, cap, averages ------------------------------------- */
 
 export interface NasdaqSummary {
-  symbol: string;
-  sector?: string;
-  industry?: string;
-  /** In whole currency units, not millions — Nasdaq reports it unscaled. */
-  marketCap?: number;
-  avgVolume?: number;
-  shareVolume?: number;
-  prevClose?: number;
-  week52Low?: number;
-  week52High?: number;
-  /** Already in percent. */
-  dividendYield?: number;
-  annualDividend?: number;
-  exDividend?: string;
-  /** Nasdaq's own one-year consensus target, when it carries one. */
-  oneYearTarget?: number;
+	symbol: string;
+	sector?: string;
+	industry?: string;
+	/** In whole currency units, not millions — Nasdaq reports it unscaled. */
+	marketCap?: number;
+	avgVolume?: number;
+	shareVolume?: number;
+	prevClose?: number;
+	week52Low?: number;
+	week52High?: number;
+	/** Already in percent. */
+	dividendYield?: number;
+	annualDividend?: number;
+	exDividend?: string;
+	/** Nasdaq's own one-year consensus target, when it carries one. */
+	oneYearTarget?: number;
 }
 
 export async function summary(symbol: string): Promise<NasdaqSummary | null> {
-  const klass = await assetClass(symbol);
-  if (!klass) return null;
+	const klass = await assetClass(symbol);
+	if (!klass) return null;
 
-  return cached(
-    `nasdaq:summary:${symbol}`,
-    { ttl: STATIC_TTL_MS },
-    async () => {
-      const d = await get<{ summaryData?: CellMap }>(
-        `/quote/${encodeURIComponent(symbol)}/summary?assetclass=${klass}`,
-        "summary",
-      );
-      const m = d?.summaryData;
-      if (!m) return null;
+	return cached(`nasdaq:summary:${symbol}`, { ttl: STATIC_TTL_MS }, async () => {
+		const d = await get<{ summaryData?: CellMap }>(
+			`/quote/${encodeURIComponent(symbol)}/summary?assetclass=${klass}`,
+			'summary'
+		);
+		const m = d?.summaryData;
+		if (!m) return null;
 
-      const [low, high] = rangePair(cell(m, "FiftTwoWeekHighLow"));
+		const [low, high] = rangePair(cell(m, 'FiftTwoWeekHighLow'));
 
-      return {
-        symbol,
-        sector: cell(m, "Sector"),
-        industry: cell(m, "Industry"),
-        marketCap: positive(cell(m, "MarketCap")),
-        // ETFs report a 50-day average under a different key than equities.
-        avgVolume: positive(
-          cell(m, "AverageVolume") ?? cell(m, "FiftyDayAvgDailyVol"),
-        ),
-        shareVolume: positive(cell(m, "ShareVolume")),
-        prevClose: positive(cell(m, "PreviousClose")),
-        week52Low: low,
-        week52High: high,
-        dividendYield: money(cell(m, "Yield")),
-        annualDividend: money(cell(m, "AnnualizedDividend")),
-        exDividend: isoDate(cell(m, "ExDividendDate")),
-        oneYearTarget: positive(cell(m, "OneYrTarget")),
-      } satisfies NasdaqSummary;
-    },
-  );
+		return {
+			symbol,
+			sector: cell(m, 'Sector'),
+			industry: cell(m, 'Industry'),
+			marketCap: positive(cell(m, 'MarketCap')),
+			// ETFs report a 50-day average under a different key than equities.
+			avgVolume: positive(cell(m, 'AverageVolume') ?? cell(m, 'FiftyDayAvgDailyVol')),
+			shareVolume: positive(cell(m, 'ShareVolume')),
+			prevClose: positive(cell(m, 'PreviousClose')),
+			week52Low: low,
+			week52High: high,
+			dividendYield: money(cell(m, 'Yield')),
+			annualDividend: money(cell(m, 'AnnualizedDividend')),
+			exDividend: isoDate(cell(m, 'ExDividendDate')),
+			oneYearTarget: positive(cell(m, 'OneYrTarget'))
+		} satisfies NasdaqSummary;
+	});
 }
 
 /* ---- Valuation: P/E and the EPS series ---------------------------------- */
 
 export interface NasdaqValuation {
-  symbol: string;
-  /** Trailing P/E as Nasdaq computes it. */
-  peTTM?: number;
-  /** Sum of the last four reported quarters. */
-  epsTTM?: number;
-  /** Consensus EPS for the next full fiscal year — the forward multiple's denominator. */
-  epsForward?: number;
-  /** Next scheduled report, `YYYY-MM-DD`, when the calendar carries one. */
-  nextEarnings?: string;
-  /** The fiscal quarter the next report covers, e.g. `Sep 2026`. */
-  nextEarningsPeriod?: string;
+	symbol: string;
+	/** Trailing P/E as Nasdaq computes it. */
+	peTTM?: number;
+	/** Sum of the last four reported quarters. */
+	epsTTM?: number;
+	/** Consensus EPS for the next full fiscal year — the forward multiple's denominator. */
+	epsForward?: number;
+	/** Next scheduled report, `YYYY-MM-DD`, when the calendar carries one. */
+	nextEarnings?: string;
+	/** The fiscal quarter the next report covers, e.g. `Sep 2026`. */
+	nextEarningsPeriod?: string;
 }
 
 interface EpsBody {
-  earningsPerShare?: {
-    type?: string;
-    period?: string;
-    consensus?: number | string;
-    earnings?: number | string;
-  }[];
+	earningsPerShare?: {
+		type?: string;
+		period?: string;
+		consensus?: number | string;
+		earnings?: number | string;
+	}[];
 }
 
 interface ForecastBody {
-  yearlyForecast?: {
-    rows?: { fiscalEnd?: string; consensusEPSForecast?: number | string }[];
-  };
+	yearlyForecast?: { rows?: { fiscalEnd?: string; consensusEPSForecast?: number | string }[] };
 }
 
 interface DividendBody {
-  dividendHeaderValues?: { label?: string; value?: string }[];
+	dividendHeaderValues?: { label?: string; value?: string }[];
 }
 
-export async function valuation(
-  symbol: string,
-): Promise<NasdaqValuation | null> {
-  const klass = await assetClass(symbol);
-  if (!klass) return null;
+export async function valuation(symbol: string): Promise<NasdaqValuation | null> {
+	const klass = await assetClass(symbol);
+	if (!klass) return null;
 
-  return cached(
-    `nasdaq:valuation:${symbol}`,
-    { ttl: STATIC_TTL_MS },
-    async () => {
-      const [epsRes, forecastRes, divRes] = await Promise.allSettled([
-        get<EpsBody>(`/quote/${encodeURIComponent(symbol)}/eps`, "eps"),
-        get<ForecastBody>(
-          `/analyst/${encodeURIComponent(symbol)}/earnings-forecast`,
-          "forecast",
-        ),
-        get<DividendBody>(
-          `/quote/${encodeURIComponent(symbol)}/dividends?assetclass=${klass}`,
-          "dividends",
-        ),
-      ]);
+	return cached(`nasdaq:valuation:${symbol}`, { ttl: STATIC_TTL_MS }, async () => {
+		const [epsRes, forecastRes, divRes] = await Promise.allSettled([
+			get<EpsBody>(`/quote/${encodeURIComponent(symbol)}/eps`, 'eps'),
+			get<ForecastBody>(`/analyst/${encodeURIComponent(symbol)}/earnings-forecast`, 'forecast'),
+			get<DividendBody>(
+				`/quote/${encodeURIComponent(symbol)}/dividends?assetclass=${klass}`,
+				'dividends'
+			)
+		]);
 
-      const value = <T>(r: PromiseSettledResult<T | null>): T | undefined =>
-        r.status === "fulfilled" && r.value ? r.value : undefined;
+		const value = <T>(r: PromiseSettledResult<T | null>): T | undefined =>
+			r.status === 'fulfilled' && r.value ? r.value : undefined;
 
-      // Every read failing is an outage, not a name with no figures — and must
-      // not be cached as one for six hours. See `allFailed`.
-      allFailed([epsRes, forecastRes, divRes]);
+		// Every read failing is an outage, not a name with no figures — and must
+		// not be cached as one for six hours. See `allFailed`.
+		allFailed([epsRes, forecastRes, divRes]);
 
-      const rows = value(epsRes)?.earningsPerShare ?? [];
-      const reported = rows.filter((r) => r.type === "PreviousQuarter");
-      const upcoming = rows.find((r) => r.type === "UpcomingQuarter");
+		const rows = value(epsRes)?.earningsPerShare ?? [];
+		const reported = rows.filter((r) => r.type === 'PreviousQuarter');
+		const upcoming = rows.find((r) => r.type === 'UpcomingQuarter');
 
-      // Trailing twelve months is the last four *reported* quarters. Anything
-      // short of four would be a partial year presented as a full one, so it
-      // is left undefined rather than summed to a number that reads wrong.
-      const last4 = reported.slice(-4).map((r) => money(r.earnings));
-      const epsTTM =
-        last4.length === 4 && last4.every((v) => v !== undefined)
-          ? Number(last4.reduce((a, b) => (a ?? 0) + (b ?? 0), 0)?.toFixed(2))
-          : undefined;
+		// Trailing twelve months is the last four *reported* quarters. Anything
+		// short of four would be a partial year presented as a full one, so it
+		// is left undefined rather than summed to a number that reads wrong.
+		const last4 = reported.slice(-4).map((r) => money(r.earnings));
+		const epsTTM =
+			last4.length === 4 && last4.every((v) => v !== undefined)
+				? Number(last4.reduce((a, b) => (a ?? 0) + (b ?? 0), 0)?.toFixed(2))
+				: undefined;
 
-      // The forecast rows are ascending by fiscal year and the first is the
-      // year in progress. The *next* one is what a forward multiple means.
-      const forecastRows = value(forecastRes)?.yearlyForecast?.rows ?? [];
-      const forward = forecastRows[1] ?? forecastRows[0];
+		// The forecast rows are ascending by fiscal year and the first is the
+		// year in progress. The *next* one is what a forward multiple means.
+		const forecastRows = value(forecastRes)?.yearlyForecast?.rows ?? [];
+		const forward = forecastRows[1] ?? forecastRows[0];
 
-      const peCell = value(divRes)?.dividendHeaderValues?.find((v) =>
-        /p\/e ratio/i.test(v.label ?? ""),
-      );
+		const peCell = value(divRes)?.dividendHeaderValues?.find((v) =>
+			/p\/e ratio/i.test(v.label ?? '')
+		);
 
-      return {
-        symbol,
-        peTTM: positive(peCell?.value),
-        epsTTM,
-        epsForward: positive(forward?.consensusEPSForecast),
-        nextEarningsPeriod: upcoming?.period,
-      } satisfies NasdaqValuation;
-    },
-  );
+		return {
+			symbol,
+			peTTM: positive(peCell?.value),
+			epsTTM,
+			epsForward: positive(forward?.consensusEPSForecast),
+			nextEarningsPeriod: upcoming?.period
+		} satisfies NasdaqValuation;
+	});
 }
 
 /* ---- Analyst coverage --------------------------------------------------- */
 
 export interface NasdaqTargets {
-  symbol: string;
-  low?: number;
-  mean?: number;
-  high?: number;
-  buy: number;
-  hold: number;
-  sell: number;
-  /** Nasdaq's own worded consensus, e.g. "Hold", "Strong Buy". */
-  consensus?: string;
-  /** How many firms the consensus is based on. */
-  analystCount: number;
+	symbol: string;
+	low?: number;
+	mean?: number;
+	high?: number;
+	buy: number;
+	hold: number;
+	sell: number;
+	/** Nasdaq's own worded consensus, e.g. "Hold", "Strong Buy". */
+	consensus?: string;
+	/** How many firms the consensus is based on. */
+	analystCount: number;
 }
 
 interface TargetBody {
-  consensusOverview?: {
-    lowPriceTarget?: number;
-    priceTarget?: number;
-    highPriceTarget?: number;
-    buy?: number;
-    hold?: number;
-    sell?: number;
-  };
+	consensusOverview?: {
+		lowPriceTarget?: number;
+		priceTarget?: number;
+		highPriceTarget?: number;
+		buy?: number;
+		hold?: number;
+		sell?: number;
+	};
 }
 
 interface RatingsBody {
-  meanRatingType?: string;
-  ratingsSummary?: string;
-  brokerNames?: string[];
+	meanRatingType?: string;
+	ratingsSummary?: string;
+	brokerNames?: string[];
 }
 
 export async function targets(symbol: string): Promise<NasdaqTargets | null> {
-  return cached(
-    `nasdaq:targets:${symbol}`,
-    { ttl: STATIC_TTL_MS },
-    async () => {
-      const [targetRes, ratingRes] = await Promise.allSettled([
-        get<TargetBody>(
-          `/analyst/${encodeURIComponent(symbol)}/targetprice`,
-          "targetprice",
-        ),
-        get<RatingsBody>(
-          `/analyst/${encodeURIComponent(symbol)}/ratings`,
-          "ratings",
-        ),
-      ]);
-      allFailed([targetRes, ratingRes]);
+	return cached(`nasdaq:targets:${symbol}`, { ttl: STATIC_TTL_MS }, async () => {
+		const [targetRes, ratingRes] = await Promise.allSettled([
+			get<TargetBody>(`/analyst/${encodeURIComponent(symbol)}/targetprice`, 'targetprice'),
+			get<RatingsBody>(`/analyst/${encodeURIComponent(symbol)}/ratings`, 'ratings')
+		]);
+		allFailed([targetRes, ratingRes]);
 
-      const overview =
-        targetRes.status === "fulfilled"
-          ? targetRes.value?.consensusOverview
-          : undefined;
-      const ratings =
-        ratingRes.status === "fulfilled" ? ratingRes.value : undefined;
+		const overview =
+			targetRes.status === 'fulfilled' ? targetRes.value?.consensusOverview : undefined;
+		const ratings = ratingRes.status === 'fulfilled' ? ratingRes.value : undefined;
 
-      const buy = overview?.buy ?? 0;
-      const hold = overview?.hold ?? 0;
-      const sell = overview?.sell ?? 0;
+		const buy = overview?.buy ?? 0;
+		const hold = overview?.hold ?? 0;
+		const sell = overview?.sell ?? 0;
 
-      // No target and no coverage means nothing is following this name — a
-      // normal state for an ETF, and not the same as a failed request.
-      if (!overview && !ratings?.meanRatingType) return null;
+		// No target and no coverage means nothing is following this name — a
+		// normal state for an ETF, and not the same as a failed request.
+		if (!overview && !ratings?.meanRatingType) return null;
 
-      // `"Based on 29 analysts offering recommendations"` is the only place the
-      // firm count appears; the buckets are a subset that omits some firms.
-      const counted = ratings?.ratingsSummary?.match(/(\d+)\s+analysts?/i);
+		// `"Based on 29 analysts offering recommendations"` is the only place the
+		// firm count appears; the buckets are a subset that omits some firms.
+		const counted = ratings?.ratingsSummary?.match(/(\d+)\s+analysts?/i);
 
-      return {
-        symbol,
-        low: positive(overview?.lowPriceTarget),
-        mean: positive(overview?.priceTarget),
-        high: positive(overview?.highPriceTarget),
-        buy,
-        hold,
-        sell,
-        consensus: ratings?.meanRatingType?.trim() || undefined,
-        analystCount: counted ? Number(counted[1]) : buy + hold + sell,
-      } satisfies NasdaqTargets;
-    },
-  );
+		return {
+			symbol,
+			low: positive(overview?.lowPriceTarget),
+			mean: positive(overview?.priceTarget),
+			high: positive(overview?.highPriceTarget),
+			buy,
+			hold,
+			sell,
+			consensus: ratings?.meanRatingType?.trim() || undefined,
+			analystCount: counted ? Number(counted[1]) : buy + hold + sell
+		} satisfies NasdaqTargets;
+	});
 }
 
 /* ---- Short interest ----------------------------------------------------- */
 
 export interface NasdaqShortInterest {
-  symbol: string;
-  /** Settlement date of the most recent report, `YYYY-MM-DD`. */
-  settlementDate: string;
-  /** Shares held short. */
-  shares: number;
-  avgDailyVolume?: number;
-  daysToCover?: number;
-  /** Change in shares short versus the previous report, in percent. */
-  changePct?: number;
+	symbol: string;
+	/** Settlement date of the most recent report, `YYYY-MM-DD`. */
+	settlementDate: string;
+	/** Shares held short. */
+	shares: number;
+	avgDailyVolume?: number;
+	daysToCover?: number;
+	/** Change in shares short versus the previous report, in percent. */
+	changePct?: number;
 }
 
 interface ShortInterestBody {
-  shortInterestTable?: {
-    rows?: {
-      settlementDate?: string;
-      interest?: string;
-      avgDailyShareVolume?: string;
-      daysToCover?: string | number;
-    }[];
-  };
+	shortInterestTable?: {
+		rows?: {
+			settlementDate?: string;
+			interest?: string;
+			avgDailyShareVolume?: string;
+			daysToCover?: string | number;
+		}[];
+	};
 }
 
-export async function shortInterest(
-  symbol: string,
-): Promise<NasdaqShortInterest | null> {
-  const klass = await assetClass(symbol);
-  if (!klass) return null;
+export async function shortInterest(symbol: string): Promise<NasdaqShortInterest | null> {
+	const klass = await assetClass(symbol);
+	if (!klass) return null;
 
-  return cached(`nasdaq:si:${symbol}`, { ttl: STATIC_TTL_MS }, async () => {
-    const d = await get<ShortInterestBody>(
-      `/quote/${encodeURIComponent(symbol)}/short-interest?assetclass=${klass}`,
-      "short-interest",
-    );
+	return cached(`nasdaq:si:${symbol}`, { ttl: STATIC_TTL_MS }, async () => {
+		const d = await get<ShortInterestBody>(
+			`/quote/${encodeURIComponent(symbol)}/short-interest?assetclass=${klass}`,
+			'short-interest'
+		);
 
-    const rows = d?.shortInterestTable?.rows ?? [];
-    if (!rows.length) return null;
+		const rows = d?.shortInterestTable?.rows ?? [];
+		if (!rows.length) return null;
 
-    // Reported twice a month, newest first. The second row is what makes the
-    // change figure possible.
-    const latest = rows[0];
-    const previous = rows[1];
+		// Reported twice a month, newest first. The second row is what makes the
+		// change figure possible.
+		const latest = rows[0];
+		const previous = rows[1];
 
-    const shares = positive(latest.interest);
-    const date = isoDate(latest.settlementDate);
-    if (shares === undefined || !date) return null;
+		const shares = positive(latest.interest);
+		const date = isoDate(latest.settlementDate);
+		if (shares === undefined || !date) return null;
 
-    const prevShares = positive(previous?.interest);
+		const prevShares = positive(previous?.interest);
 
-    return {
-      symbol,
-      settlementDate: date,
-      shares,
-      avgDailyVolume: positive(latest.avgDailyShareVolume),
-      daysToCover: positive(latest.daysToCover),
-      changePct: prevShares
-        ? ((shares - prevShares) / prevShares) * 100
-        : undefined,
-    } satisfies NasdaqShortInterest;
-  });
+		return {
+			symbol,
+			settlementDate: date,
+			shares,
+			avgDailyVolume: positive(latest.avgDailyShareVolume),
+			daysToCover: positive(latest.daysToCover),
+			changePct: prevShares ? ((shares - prevShares) / prevShares) * 100 : undefined
+		} satisfies NasdaqShortInterest;
+	});
 }
 
 /* ---- Historical bars ---------------------------------------------------- */
 
 export interface Bar {
-  /** `YYYY-MM-DD` for a daily bar, an ISO instant for an intraday one. */
-  date: string;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  /**
-   * Absent on intraday bars, and on a daily bar the endpoint reported no
-   * volume for. Not zero: an untraded session and an unreported one are
-   * different facts, and only one of them is a number.
-   */
-  volume?: number;
-  /**
-   * Set on an intraday bar outside the regular session: `pre` for 04:00–09:30
-   * ET, `post` for 16:00–20:00. Absent on every regular and every daily bar.
-   */
-  session?: "pre" | "post";
+	/** `YYYY-MM-DD` for a daily bar, an ISO instant for an intraday one. */
+	date: string;
+	open: number;
+	high: number;
+	low: number;
+	close: number;
+	/**
+	 * Absent on intraday bars, and on a daily bar the endpoint reported no
+	 * volume for. Not zero: an untraded session and an unreported one are
+	 * different facts, and only one of them is a number.
+	 */
+	volume?: number;
+	/**
+	 * Set on an intraday bar outside the regular session: `pre` for 04:00–09:30
+	 * ET, `post` for 16:00–20:00. Absent on every regular and every daily bar.
+	 */
+	session?: 'pre' | 'post';
 }
 
 interface HistoricalBody {
-  tradesTable?: {
-    rows?: {
-      date?: string;
-      close?: string;
-      open?: string;
-      high?: string;
-      low?: string;
-      volume?: string;
-    }[];
-  };
+	tradesTable?: {
+		rows?: {
+			date?: string;
+			close?: string;
+			open?: string;
+			high?: string;
+			low?: string;
+			volume?: string;
+		}[];
+	};
 }
 
 const isoToday = () => new Date().toISOString().slice(0, 10);
-const isoDaysAgo = (n: number) =>
-  new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+const isoDaysAgo = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 
 /**
  * Daily OHLCV, oldest first.
@@ -694,44 +629,40 @@ const isoDaysAgo = (n: number) =>
  * asking for 365 days and receiving ~252.
  */
 export async function bars(symbol: string, days: number): Promise<Bar[]> {
-  const klass = await assetClass(symbol);
-  if (!klass) return [];
+	const klass = await assetClass(symbol);
+	if (!klass) return [];
 
-  return cached(
-    `nasdaq:bars:${symbol}:${days}`,
-    { ttl: BARS_TTL_MS },
-    async () => {
-      const d = await get<HistoricalBody>(
-        `/quote/${encodeURIComponent(symbol)}/historical?assetclass=${klass}` +
-          `&fromdate=${isoDaysAgo(days)}&todate=${isoToday()}&limit=${Math.ceil(days) + 10}`,
-        "historical",
-      );
+	return cached(`nasdaq:bars:${symbol}:${days}`, { ttl: BARS_TTL_MS }, async () => {
+		const d = await get<HistoricalBody>(
+			`/quote/${encodeURIComponent(symbol)}/historical?assetclass=${klass}` +
+				`&fromdate=${isoDaysAgo(days)}&todate=${isoToday()}&limit=${Math.ceil(days) + 10}`,
+			'historical'
+		);
 
-      const rows = d?.tradesTable?.rows ?? [];
+		const rows = d?.tradesTable?.rows ?? [];
 
-      const out: Bar[] = [];
-      for (const r of rows) {
-        const date = isoDate(r.date);
-        const close = positive(r.close);
-        if (!date || close === undefined) continue;
+		const out: Bar[] = [];
+		for (const r of rows) {
+			const date = isoDate(r.date);
+			const close = positive(r.close);
+			if (!date || close === undefined) continue;
 
-        const open = positive(r.open) ?? close;
-        out.push({
-          date,
-          open,
-          // A thin session can report a high or low of "N/A"; the bar is
-          // still real, so it degrades to the body rather than being dropped.
-          high: positive(r.high) ?? Math.max(open, close),
-          low: positive(r.low) ?? Math.min(open, close),
-          close,
-          volume: money(r.volume),
-        });
-      }
+			const open = positive(r.open) ?? close;
+			out.push({
+				date,
+				open,
+				// A thin session can report a high or low of "N/A"; the bar is
+				// still real, so it degrades to the body rather than being dropped.
+				high: positive(r.high) ?? Math.max(open, close),
+				low: positive(r.low) ?? Math.min(open, close),
+				close,
+				volume: money(r.volume)
+			});
+		}
 
-      // Nasdaq returns newest first; every indicator here reads forwards.
-      return out.sort((a, b) => (a.date < b.date ? -1 : 1));
-    },
-  );
+		// Nasdaq returns newest first; every indicator here reads forwards.
+		return out.sort((a, b) => (a.date < b.date ? -1 : 1));
+	});
 }
 
 /**
@@ -795,34 +726,31 @@ const POST_CLOSE_MIN = 20 * 60;
  * Which session a minute of the Eastern day is in, or none outside 04:00–20:00.
  * `closeMinute` is the regular session's close: 16:00, or 13:00 on a half-day.
  */
-function sessionAt(
-  minute: number,
-  closeMinute: number,
-): "pre" | "regular" | "post" | undefined {
-  if (minute < PRE_OPEN_MIN || minute >= POST_CLOSE_MIN) return undefined;
-  if (minute < SESSION_OPEN_MIN) return "pre";
-  if (minute < closeMinute) return "regular";
-  return "post";
+function sessionAt(minute: number, closeMinute: number): 'pre' | 'regular' | 'post' | undefined {
+	if (minute < PRE_OPEN_MIN || minute >= POST_CLOSE_MIN) return undefined;
+	if (minute < SESSION_OPEN_MIN) return 'pre';
+	if (minute < closeMinute) return 'regular';
+	return 'post';
 }
 
-const EASTERN_WALL = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
+const EASTERN_WALL = new Intl.DateTimeFormat('en-US', {
+	timeZone: 'America/New_York',
+	year: 'numeric',
+	month: '2-digit',
+	day: '2-digit',
+	hour: '2-digit',
+	minute: '2-digit',
+	second: '2-digit',
+	hourCycle: 'h23'
 });
 
 /** An instant's Eastern wall-clock reading, written as if it were UTC. */
 function easternWall(instant: number): number {
-  const p: Record<string, number> = {};
-  for (const part of EASTERN_WALL.formatToParts(new Date(instant))) {
-    if (part.type !== "literal") p[part.type] = Number(part.value);
-  }
-  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+	const p: Record<string, number> = {};
+	for (const part of EASTERN_WALL.formatToParts(new Date(instant))) {
+		if (part.type !== 'literal') p[part.type] = Number(part.value);
+	}
+	return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
 }
 
 /**
@@ -832,24 +760,24 @@ function easternWall(instant: number): number {
  * as the same wall time is the one in force on that date.
  */
 export function fromEasternWall(x: number): number {
-  for (const hours of [4, 5]) {
-    const instant = x + hours * 3_600_000;
-    if (easternWall(instant) === x) return instant;
-  }
-  return x + 5 * 3_600_000;
+	for (const hours of [4, 5]) {
+		const instant = x + hours * 3_600_000;
+		if (easternWall(instant) === x) return instant;
+	}
+	return x + 5 * 3_600_000;
 }
 
 interface ChartBody {
-  chart?: { x?: number; y?: number }[];
-  /** The regular session's close, wall-clock written as UTC like `x`. */
-  chartCloseTime?: number;
+	chart?: { x?: number; y?: number }[];
+	/** The regular session's close, wall-clock written as UTC like `x`. */
+	chartCloseTime?: number;
 }
 
 /** One session's five-minute bars, and the minute of the day it closed. */
 export interface IntradaySession {
-  bars: Bar[];
-  /** 960, or 780 on an early close. */
-  closeMinute: number;
+	bars: Bar[];
+	/** 960, or 780 on an early close. */
+	closeMinute: number;
 }
 
 /**
@@ -860,95 +788,82 @@ export interface IntradaySession {
  * fetch around it is not.
  */
 export function intradayBars(
-  chart: ChartBody["chart"],
-  closeMinute: number = SESSION_CLOSE_MIN,
+	chart: ChartBody['chart'],
+	closeMinute: number = SESSION_CLOSE_MIN
 ): Bar[] {
-  const points = (chart ?? [])
-    .map((p) => ({ at: p.x, px: p.y }))
-    .filter(
-      (p): p is { at: number; px: number } =>
-        typeof p.at === "number" &&
-        typeof p.px === "number" &&
-        Number.isFinite(p.at) &&
-        Number.isFinite(p.px) &&
-        p.px > 0,
-    )
-    .sort((a, b) => a.at - b.at);
+	const points = (chart ?? [])
+		.map((p) => ({ at: p.x, px: p.y }))
+		.filter(
+			(p): p is { at: number; px: number } =>
+				typeof p.at === 'number' &&
+				typeof p.px === 'number' &&
+				Number.isFinite(p.at) &&
+				Number.isFinite(p.px) &&
+				p.px > 0
+		)
+		.sort((a, b) => a.at - b.at);
 
-  const out: Bar[] = [];
-  let bucketStart = -1;
+	const out: Bar[] = [];
+	let bucketStart = -1;
 
-  for (const p of points) {
-    // `p.at` is still wall-clock here, so the session test and the
-    // buckets are plain arithmetic on it; only the label converts.
-    // The point labelled 4:00 PM is the first after-hours print, not the
-    // closing auction — on 16 Oct 2026 NVDA's read 214.02 against an
-    // official close of 214.13, which the 3:59 point (214.125) matched.
-    const minute = Math.floor(p.at / 60_000) % 1440;
-    const session = sessionAt(minute, closeMinute);
-    if (!session) continue;
-    const start = Math.floor(p.at / INTRADAY_BUCKET_MS) * INTRADAY_BUCKET_MS;
+	for (const p of points) {
+		// `p.at` is still wall-clock here, so the session test and the
+		// buckets are plain arithmetic on it; only the label converts.
+		// The point labelled 4:00 PM is the first after-hours print, not the
+		// closing auction — on 16 Oct 2026 NVDA's read 214.02 against an
+		// official close of 214.13, which the 3:59 point (214.125) matched.
+		const minute = Math.floor(p.at / 60_000) % 1440;
+		const session = sessionAt(minute, closeMinute);
+		if (!session) continue;
+		const start = Math.floor(p.at / INTRADAY_BUCKET_MS) * INTRADAY_BUCKET_MS;
 
-    if (start !== bucketStart) {
-      const bar: Bar = {
-        date: new Date(fromEasternWall(start)).toISOString(),
-        open: p.px,
-        high: p.px,
-        low: p.px,
-        close: p.px,
-      };
-      if (session !== "regular") bar.session = session;
-      out.push(bar);
-      bucketStart = start;
-      continue;
-    }
+		if (start !== bucketStart) {
+			const bar: Bar = {
+				date: new Date(fromEasternWall(start)).toISOString(),
+				open: p.px,
+				high: p.px,
+				low: p.px,
+				close: p.px
+			};
+			if (session !== 'regular') bar.session = session;
+			out.push(bar);
+			bucketStart = start;
+			continue;
+		}
 
-    const bar = out[out.length - 1];
-    bar.high = Math.max(bar.high, p.px);
-    bar.low = Math.min(bar.low, p.px);
-    bar.close = p.px;
-  }
+		const bar = out[out.length - 1];
+		bar.high = Math.max(bar.high, p.px);
+		bar.low = Math.min(bar.low, p.px);
+		bar.close = p.px;
+	}
 
-  return out;
+	return out;
 }
 
 /**
  * Every session's bars from the one cached read, and the regular close.
  * `known` skips the asset-class lookup — see `intradaySession`.
  */
-async function intradayDay(
-  symbol: string,
-  known?: AssetClass,
-): Promise<IntradaySession> {
-  const klass = known ?? (await assetClass(symbol));
-  if (!klass) return { bars: [], closeMinute: SESSION_CLOSE_MIN };
+async function intradayDay(symbol: string, known?: AssetClass): Promise<IntradaySession> {
+	const klass = known ?? (await assetClass(symbol));
+	if (!klass) return { bars: [], closeMinute: SESSION_CLOSE_MIN };
 
-  return cached(
-    `nasdaq:intraday:${symbol}`,
-    { ttl: INTRADAY_TTL_MS },
-    async () => {
-      const d = await get<ChartBody>(
-        `/quote/${encodeURIComponent(symbol)}/chart?assetclass=${klass}&charttype=rs`,
-        "chart",
-      );
+	return cached(`nasdaq:intraday:${symbol}`, { ttl: INTRADAY_TTL_MS }, async () => {
+		const d = await get<ChartBody>(
+			`/quote/${encodeURIComponent(symbol)}/chart?assetclass=${klass}&charttype=rs`,
+			'chart'
+		);
 
-      const stated =
-        typeof d?.chartCloseTime === "number"
-          ? Math.floor(d.chartCloseTime / 60_000) % 1440
-          : undefined;
-      const closeMinute = closeMinuteOf(stated);
+		const stated = typeof d?.chartCloseTime === 'number' ? Math.floor(d.chartCloseTime / 60_000) % 1440 : undefined;
+		const closeMinute = closeMinuteOf(stated);
 
-      return {
-        bars: intradayBars(d?.chart, closeMinute),
-        closeMinute,
-      } satisfies IntradaySession;
-    },
-  );
+		return { bars: intradayBars(d?.chart, closeMinute), closeMinute } satisfies IntradaySession;
+	});
 }
 
 /** The regular session. What `/api/bars?range=1D` answers. */
 export async function intraday(symbol: string): Promise<Bar[]> {
-  return (await intradaySession(symbol)).bars;
+	return (await intradaySession(symbol)).bars;
 }
 
 /**
@@ -958,15 +873,9 @@ export async function intraday(symbol: string): Promise<Bar[]> {
  * would double its requests. The extended bars are filtered out here, so the
  * collection stores the session alone.
  */
-export async function intradaySession(
-  symbol: string,
-  known?: AssetClass,
-): Promise<IntradaySession> {
-  const day = await intradayDay(symbol, known);
-  return {
-    bars: day.bars.filter((b) => b.session === undefined),
-    closeMinute: day.closeMinute,
-  };
+export async function intradaySession(symbol: string, known?: AssetClass): Promise<IntradaySession> {
+	const day = await intradayDay(symbol, known);
+	return { bars: day.bars.filter((b) => b.session === undefined), closeMinute: day.closeMinute };
 }
 
 /**
@@ -974,9 +883,7 @@ export async function intradaySession(
  * Empty, not an error, for a name nothing traded outside hours.
  */
 export async function intradayExtended(symbol: string): Promise<Bar[]> {
-  return (await intradayDay(symbol)).bars.filter(
-    (b) => b.session !== undefined,
-  );
+	return (await intradayDay(symbol)).bars.filter((b) => b.session !== undefined);
 }
 
 /* ---- Extended hours ----------------------------------------------------- */
@@ -1023,48 +930,48 @@ export async function intradayExtended(symbol: string): Promise<Bar[]> {
  * empty by definition.
  */
 
-export type Session = "pre" | "post" | "closed";
+export type Session = 'pre' | 'post' | 'closed';
 
 export interface Extended {
-  symbol: string;
-  session: Session;
-  px?: number;
-  change?: number;
-  pct?: number;
-  volume?: number;
-  /** When the print traded, epoch ms, from the trades table. Absent when it cannot be dated. */
-  tradedAt?: number;
-  at: number;
-  /** How long a read is held, ms: `EXTENDED_TTL_MS`, or the retry's seconds. */
-  refreshMs?: number;
+	symbol: string;
+	session: Session;
+	px?: number;
+	change?: number;
+	pct?: number;
+	volume?: number;
+	/** When the print traded, epoch ms, from the trades table. Absent when it cannot be dated. */
+	tradedAt?: number;
+	at: number;
+	/** How long a read is held, ms: `EXTENDED_TTL_MS`, or the retry's seconds. */
+	refreshMs?: number;
 }
 
 const EXTENDED_TTL_MS = 60_000;
 const EXTENDED_RETRY_MS = 5_000;
 
 interface ExtendedBody {
-  infoTable?: {
-    rows?: { consolidated?: string; volume?: string }[] | null;
-  } | null;
-  /** With `time=0`: the session's last hundred trades, newest first, ET wall clock. */
-  tradeDetailTable?: {
-    rows?: { time?: string; price?: string; shareVolume?: string }[] | null;
-  } | null;
+	infoTable?: {
+		rows?: { consolidated?: string; volume?: string }[] | null;
+	} | null;
+	/** With `time=0`: the session's last hundred trades, newest first, ET wall clock. */
+	tradeDetailTable?: {
+		rows?: { time?: string; price?: string; shareVolume?: string }[] | null;
+	} | null;
 }
 
 /** Minutes past midnight, Eastern. The only clock a US session is defined in. */
 function easternMinutes(now = new Date()): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(now);
+	const parts = new Intl.DateTimeFormat('en-US', {
+		timeZone: 'America/New_York',
+		hour: '2-digit',
+		minute: '2-digit',
+		hour12: false
+	}).formatToParts(now);
 
-  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
-  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
-  // `en-US` renders midnight as 24 in some runtimes.
-  return (hour % 24) * 60 + minute;
+	const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+	const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+	// `en-US` renders midnight as 24 in some runtimes.
+	return (hour % 24) * 60 + minute;
 }
 
 /**
@@ -1076,33 +983,26 @@ function easternMinutes(now = new Date()): number {
  * that traded, so it stays on screen rather than blanking.
  */
 export function currentSession(now = new Date()): Session {
-  const m = easternMinutes(now);
-  if (m >= 4 * 60 && m < 9 * 60 + 30) return "pre";
-  if (m >= 16 * 60) return "post";
-  if (m < 4 * 60) return "post";
-  return "closed";
+	const m = easternMinutes(now);
+	if (m >= 4 * 60 && m < 9 * 60 + 30) return 'pre';
+	if (m >= 16 * 60) return 'post';
+	if (m < 4 * 60) return 'post';
+	return 'closed';
 }
 
 /** `"$313.25 +0.84 (+0.27%)"` -> the three numbers in it. */
-function parseConsolidated(text: string): {
-  px?: number;
-  change?: number;
-  pct?: number;
-} {
-  const full =
-    /\$?\s*([\d,]+\.?\d*)\s*([+\-−][\d,]*\.?\d+)\s*\(\s*([+\-−][\d.]+)\s*%\s*\)/.exec(
-      text,
-    );
-  const minus = (s: string) => Number(s.replace(/−/g, "-").replace(/,/g, ""));
+function parseConsolidated(text: string): { px?: number; change?: number; pct?: number } {
+	const full = /\$?\s*([\d,]+\.?\d*)\s*([+\-−][\d,]*\.?\d+)\s*\(\s*([+\-−][\d.]+)\s*%\s*\)/.exec(text);
+	const minus = (s: string) => Number(s.replace(/−/g, '-').replace(/,/g, ''));
 
-  if (full) {
-    return { px: minus(full[1]), change: minus(full[2]), pct: minus(full[3]) };
-  }
+	if (full) {
+		return { px: minus(full[1]), change: minus(full[2]), pct: minus(full[3]) };
+	}
 
-  // Some names report a price with no comparison — a first print of the
-  // session. Worth returning on its own rather than discarding the whole row.
-  const priceOnly = /\$?\s*([\d,]+\.?\d*)/.exec(text);
-  return priceOnly ? { px: minus(priceOnly[1]) } : {};
+	// Some names report a price with no comparison — a first print of the
+	// session. Worth returning on its own rather than discarding the whole row.
+	const priceOnly = /\$?\s*([\d,]+\.?\d*)/.exec(text);
+	return priceOnly ? { px: minus(priceOnly[1]) } : {};
 }
 
 /**
@@ -1111,189 +1011,174 @@ function parseConsolidated(text: string): {
  * headline's own, so the two cannot disagree). Absent, the quote page's.
  */
 export async function extendedHours(
-  symbol: string,
-  basis?: () => Promise<{ date: string; px: number } | undefined>,
+	symbol: string,
+	basis?: () => Promise<{ date: string; px: number } | undefined>
 ): Promise<Extended | null> {
-  const klass = await assetClass(symbol);
-  if (!klass) return null;
+	const klass = await assetClass(symbol);
+	if (!klass) return null;
 
-  const session = currentSession();
-  if (session === "closed") {
-    return { symbol, session, at: Date.now() };
-  }
+	const session = currentSession();
+	if (session === 'closed') {
+		return { symbol, session, at: Date.now() };
+	}
 
-  // `retry` marks a print whose basis read *failed*, so it is held for seconds
-  // rather than a minute: a failure is not cached as an absence.
-  const held = await cached(
-    `nasdaq:extended:${symbol}:${session}`,
-    { ttl: (h) => (h.retry ? EXTENDED_RETRY_MS : EXTENDED_TTL_MS) },
-    async () => {
-      const d = await get<ExtendedBody>(
-        `/quote/${encodeURIComponent(symbol)}/extended-trading` +
-          `?assetclass=${klass}&markettype=${session}&time=0`,
-        "extended-trading",
-      );
+	// `retry` marks a print whose basis read *failed*, so it is held for seconds
+	// rather than a minute: a failure is not cached as an absence.
+	const held = await cached(
+		`nasdaq:extended:${symbol}:${session}`,
+		{ ttl: (h) => (h.retry ? EXTENDED_RETRY_MS : EXTENDED_TTL_MS) },
+		async () => {
+			const d = await get<ExtendedBody>(
+				`/quote/${encodeURIComponent(symbol)}/extended-trading` +
+					`?assetclass=${klass}&markettype=${session}&time=0`,
+				'extended-trading'
+			);
 
-      const row = d?.infoTable?.rows?.[0];
-      // No row is the normal state for a name that hasn't traded outside hours,
-      // and a null price the first quarter-hour of the delayed table. Both are
-      // an absence, not a failure: a session with no price.
-      if (!row?.consolidated) {
-        return {
-          print: {
-            symbol,
-            session,
-            at: Date.now(),
-            refreshMs: EXTENDED_TTL_MS,
-          } as Extended,
-          retry: false,
-        };
-      }
+			const row = d?.infoTable?.rows?.[0];
+			// No row is the normal state for a name that hasn't traded outside hours,
+			// and a null price the first quarter-hour of the delayed table. Both are
+			// an absence, not a failure: a session with no price.
+			if (!row?.consolidated) {
+				return { print: { symbol, session, at: Date.now(), refreshMs: EXTENDED_TTL_MS } as Extended, retry: false };
+			}
 
-      // Only the price is taken from this string. Its change and percent run
-      // from the close *before* the one that just ended — see `domain/extendedBasis`.
-      const { px } = parseConsolidated(row.consolidated);
+			// Only the price is taken from this string. Its change and percent run
+			// from the close *before* the one that just ended — see `domain/extendedBasis`.
+			const { px } = parseConsolidated(row.consolidated);
 
-      let close: { date: string; px: number } | undefined;
-      let retry = false;
-      try {
-        close = basis ? await basis() : (await quote(symbol))?.lastClose;
-      } catch {
-        retry = true;
-      }
+			let close: { date: string; px: number } | undefined;
+			let retry = false;
+			try {
+				close = basis ? await basis() : (await quote(symbol))?.lastClose;
+			} catch {
+				retry = true;
+			}
 
-      const now = new Date();
-      const last = d?.tradeDetailTable?.rows?.[0];
-      return {
-        print: {
-          symbol,
-          session,
-          px,
-          ...extendedMove(session, px, close, now),
-          volume: money(row.volume),
-          tradedAt: tableTradeTime(
-            session,
-            last && { time: last.time, price: money(last.price) },
-            px,
-            close?.date,
-            now,
-          ),
-          at: now.getTime(),
-          refreshMs: retry ? EXTENDED_RETRY_MS : EXTENDED_TTL_MS,
-        } satisfies Extended,
-        retry,
-      };
-    },
-  );
-  return held.print;
+			const now = new Date();
+			const last = d?.tradeDetailTable?.rows?.[0];
+			return {
+				print: {
+					symbol,
+					session,
+					px,
+					...extendedMove(session, px, close, now),
+					volume: money(row.volume),
+					tradedAt: tableTradeTime(
+						session,
+						last && { time: last.time, price: money(last.price) },
+						px,
+						close?.date,
+						now
+					),
+					at: now.getTime(),
+					refreshMs: retry ? EXTENDED_RETRY_MS : EXTENDED_TTL_MS
+				} satisfies Extended,
+				retry
+			};
+		}
+	);
+	return held.print;
 }
 
 /* ---- Search ------------------------------------------------------------- */
 
 export interface NasdaqMatch {
-  symbol: string;
-  name: string;
-  /** "Common Stock", "ETF", "MUTUALFUNDS" — Nasdaq mixes two vocabularies. */
-  type: string;
-  exchange: string;
+	symbol: string;
+	name: string;
+	/** "Common Stock", "ETF", "MUTUALFUNDS" — Nasdaq mixes two vocabularies. */
+	type: string;
+	exchange: string;
 }
 
 interface AutocompleteBody {
-  data?: {
-    symbol?: string;
-    name?: string;
-    subCategory?: string;
-    asset?: string;
-    exchange?: string;
-  }[];
+	data?: {
+		symbol?: string;
+		name?: string;
+		subCategory?: string;
+		asset?: string;
+		exchange?: string;
+	}[];
 }
 
 /** Tradeable US listings. Mutual funds have no intraday quote, so they're out. */
 const TRADEABLE = /^(STOCKS|ETF)$/i;
 
-export async function search(
-  query: string,
-  limit = 12,
-): Promise<NasdaqMatch[]> {
-  const q = query.trim();
-  if (q.length < 1) return [];
+export async function search(query: string, limit = 12): Promise<NasdaqMatch[]> {
+	const q = query.trim();
+	if (q.length < 1) return [];
 
-  return cached(
-    `nasdaq:search:${q.toLowerCase()}`,
-    { ttl: SEARCH_TTL_MS },
-    async () => {
-      const body = await upstream<AutocompleteBody>(
-        `${BASE}/autocomplete/slookup/${limit * 3}?search=${encodeURIComponent(q)}`,
-        { source: "nasdaq/autocomplete" },
-      );
+	return cached(`nasdaq:search:${q.toLowerCase()}`, { ttl: SEARCH_TTL_MS }, async () => {
+		const body = await upstream<AutocompleteBody>(
+			`${BASE}/autocomplete/slookup/${limit * 3}?search=${encodeURIComponent(q)}`,
+			{ source: 'nasdaq/autocomplete' }
+		);
 
-      const rows = body?.data ?? [];
-      const upper = q.toUpperCase();
-      const seen = new Set<string>();
-      const out: NasdaqMatch[] = [];
+		const rows = body?.data ?? [];
+		const upper = q.toUpperCase();
+		const seen = new Set<string>();
+		const out: NasdaqMatch[] = [];
 
-      for (const r of rows) {
-        const symbol = (r.symbol ?? "").toUpperCase().trim();
-        if (!symbol || seen.has(symbol)) continue;
-        if (!TRADEABLE.test(r.asset ?? "")) continue;
+		for (const r of rows) {
+			const symbol = (r.symbol ?? '').toUpperCase().trim();
+			if (!symbol || seen.has(symbol)) continue;
+			if (!TRADEABLE.test(r.asset ?? '')) continue;
 
-        seen.add(symbol);
-        out.push({
-          symbol,
-          name: r.name ?? "",
-          type: r.subCategory || (r.asset ?? ""),
-          exchange: r.exchange ?? "",
-        });
-      }
+			seen.add(symbol);
+			out.push({
+				symbol,
+				name: r.name ?? '',
+				type: r.subCategory || (r.asset ?? ''),
+				exchange: r.exchange ?? ''
+			});
+		}
 
-      // Nasdaq returns these alphabetically, which for "appl" puts `AADX` and
-      // `AAOI` above `AAPL` and buries Apple in the middle of the list. The
-      // company name has to count for something too: "appl" is a prefix of
-      // "Apple Inc." but not of the ticker `AAPL`, and the name match is what
-      // makes that query land on the company a person meant.
-      const rank = (m: NasdaqMatch) => {
-        if (m.symbol === upper) return 0;
-        if (m.name.toUpperCase().startsWith(upper)) return 1;
-        if (m.symbol.startsWith(upper)) return 2;
-        return 3;
-      };
+		// Nasdaq returns these alphabetically, which for "appl" puts `AADX` and
+		// `AAOI` above `AAPL` and buries Apple in the middle of the list. The
+		// company name has to count for something too: "appl" is a prefix of
+		// "Apple Inc." but not of the ticker `AAPL`, and the name match is what
+		// makes that query land on the company a person meant.
+		const rank = (m: NasdaqMatch) => {
+			if (m.symbol === upper) return 0;
+			if (m.name.toUpperCase().startsWith(upper)) return 1;
+			if (m.symbol.startsWith(upper)) return 2;
+			return 3;
+		};
 
-      return out
-        .sort((a, b) => rank(a) - rank(b) || a.symbol.length - b.symbol.length)
-        .slice(0, limit);
-    },
-  );
+		return out
+			.sort((a, b) => rank(a) - rank(b) || a.symbol.length - b.symbol.length)
+			.slice(0, limit);
+	});
 }
 
 /* ---- The universe ------------------------------------------------------- */
 
 export interface UniverseRow {
-  symbol: string;
-  name: string;
-  px: number;
-  pct: number;
-  marketCap: number;
-  sector: string;
-  industry: string;
-  /** As the roster writes it; absent where it is blank, which it is for many SPACs. */
-  country?: string;
-  volume?: number;
-  /** The session `px` and `pct` were measured in — see `parseWatchlist`. */
-  session?: TapeSession;
+	symbol: string;
+	name: string;
+	px: number;
+	pct: number;
+	marketCap: number;
+	sector: string;
+	industry: string;
+	/** As the roster writes it; absent where it is blank, which it is for many SPACs. */
+	country?: string;
+	volume?: number;
+	/** The session `px` and `pct` were measured in — see `parseWatchlist`. */
+	session?: TapeSession;
 }
 
 interface ScreenerBody {
-  rows?: {
-    symbol?: string;
-    name?: string;
-    lastsale?: string;
-    pctchange?: string;
-    marketCap?: string;
-    sector?: string;
-    industry?: string;
-    country?: string;
-    volume?: string;
-  }[];
+	rows?: {
+		symbol?: string;
+		name?: string;
+		lastsale?: string;
+		pctchange?: string;
+		marketCap?: string;
+		sector?: string;
+		industry?: string;
+		country?: string;
+		volume?: string;
+	}[];
 }
 
 /**
@@ -1305,16 +1190,16 @@ interface ScreenerBody {
  * it does for Berkshire's sector and Brown-Forman's cap.
  */
 export interface ScreenerRow {
-  /** As the feed writes it: `BRK/B`. */
-  symbol: string;
-  name: string;
-  close: number;
-  pct?: number;
-  marketCap?: number;
-  sector?: string;
-  industry?: string;
-  country?: string;
-  volume?: number;
+	/** As the feed writes it: `BRK/B`. */
+	symbol: string;
+	name: string;
+	close: number;
+	pct?: number;
+	marketCap?: number;
+	sector?: string;
+	industry?: string;
+	country?: string;
+	volume?: number;
 }
 
 /**
@@ -1336,36 +1221,36 @@ export interface ScreenerRow {
  * drops the `asof` line; `screenerSession()` reads that separately.
  */
 export async function screenerRows(): Promise<ScreenerRow[]> {
-  return cached(
-    "nasdaq:screener",
-    { ttl: UNIVERSE_TTL_MS, staleWhileRevalidate: UNIVERSE_SWR_MS },
-    async () => {
-      const d = await upstream<Envelope<ScreenerBody>>(
-        `${BASE}/screener/stocks?tableonly=false&limit=25000&offset=0&download=true`,
-        { source: "nasdaq/screener", timeoutMs: 30_000 },
-      );
+	return cached(
+		'nasdaq:screener',
+		{ ttl: UNIVERSE_TTL_MS, staleWhileRevalidate: UNIVERSE_SWR_MS },
+		async () => {
+			const d = await upstream<Envelope<ScreenerBody>>(
+				`${BASE}/screener/stocks?tableonly=false&limit=25000&offset=0&download=true`,
+				{ source: 'nasdaq/screener', timeoutMs: 30_000 }
+			);
 
-      const out: ScreenerRow[] = [];
-      for (const r of d?.data?.rows ?? []) {
-        const symbol = (r.symbol ?? "").trim().toUpperCase();
-        const close = positive(r.lastsale);
-        if (!symbol || close === undefined) continue;
+			const out: ScreenerRow[] = [];
+			for (const r of d?.data?.rows ?? []) {
+				const symbol = (r.symbol ?? '').trim().toUpperCase();
+				const close = positive(r.lastsale);
+				if (!symbol || close === undefined) continue;
 
-        out.push({
-          symbol,
-          name: (r.name ?? "").replace(/\s+Common Stock\s*$/i, "").trim(),
-          close,
-          pct: money(r.pctchange),
-          marketCap: positive(r.marketCap),
-          sector: r.sector?.trim() || undefined,
-          industry: r.industry?.trim() || undefined,
-          country: r.country?.trim() || undefined,
-          volume: positive(r.volume),
-        });
-      }
-      return out;
-    },
-  );
+				out.push({
+					symbol,
+					name: (r.name ?? '').replace(/\s+Common Stock\s*$/i, '').trim(),
+					close,
+					pct: money(r.pctchange),
+					marketCap: positive(r.marketCap),
+					sector: r.sector?.trim() || undefined,
+					industry: r.industry?.trim() || undefined,
+					country: r.country?.trim() || undefined,
+					volume: positive(r.volume)
+				});
+			}
+			return out;
+		}
+	);
 }
 
 const screenerIndexes = new WeakMap<ScreenerRow[], Map<string, ScreenerRow>>();
@@ -1381,30 +1266,28 @@ const screenerIndexes = new WeakMap<ScreenerRow[], Map<string, ScreenerRow>>();
  * Programming, Data Processing" here written without its comma. The index is
  * built once per cached copy of the feed.
  */
-export async function screenerRow(
-  symbol: string,
-): Promise<ScreenerRow | undefined> {
-  const rows = await screenerRows();
-  let index = screenerIndexes.get(rows);
-  if (!index) {
-    index = new Map(rows.map((r) => [r.symbol, r]));
-    screenerIndexes.set(rows, index);
-  }
-  return index.get(symbol);
+export async function screenerRow(symbol: string): Promise<ScreenerRow | undefined> {
+	const rows = await screenerRows();
+	let index = screenerIndexes.get(rows);
+	if (!index) {
+		index = new Map(rows.map((r) => [r.symbol, r]));
+		screenerIndexes.set(rows, index);
+	}
+	return index.get(symbol);
 }
 
 /** Which session the screener feed was published for, and one row to check it by. */
 export interface ScreenerSession {
-  /** `YYYY-MM-DD`, from `asof: "Last price as of Oct 19, 2026"`. */
-  date: string;
-  /** The feed's largest row, as this read saw it. */
-  symbol: string;
-  close: number;
+	/** `YYYY-MM-DD`, from `asof: "Last price as of Oct 19, 2026"`. */
+	date: string;
+	/** The feed's largest row, as this read saw it. */
+	symbol: string;
+	close: number;
 }
 
 interface ScreenerTableBody {
-  asof?: string;
-  table?: { rows?: { symbol?: string; lastsale?: string }[] | null } | null;
+	asof?: string;
+	table?: { rows?: { symbol?: string; lastsale?: string }[] | null } | null;
 }
 
 /**
@@ -1418,19 +1301,14 @@ interface ScreenerTableBody {
  * describes neither with certainty (`domain/lastSession.ts` checks).
  */
 export async function screenerSession(): Promise<ScreenerSession | null> {
-  return cached("nasdaq:screener:asof", { ttl: UNIVERSE_TTL_MS }, async () => {
-    const d = await get<ScreenerTableBody>(
-      "/screener/stocks?tableonly=true&limit=1&offset=0",
-      "screener",
-    );
-    const row = d?.table?.rows?.[0];
-    const date = nasdaqDate(d?.asof);
-    const symbol = row?.symbol?.trim().toUpperCase();
-    const close = positive(row?.lastsale);
-    return date && symbol && close !== undefined
-      ? { date, symbol, close }
-      : null;
-  });
+	return cached('nasdaq:screener:asof', { ttl: UNIVERSE_TTL_MS }, async () => {
+		const d = await get<ScreenerTableBody>('/screener/stocks?tableonly=true&limit=1&offset=0', 'screener');
+		const row = d?.table?.rows?.[0];
+		const date = nasdaqDate(d?.asof);
+		const symbol = row?.symbol?.trim().toUpperCase();
+		const close = positive(row?.lastsale);
+		return date && symbol && close !== undefined ? { date, symbol, close } : null;
+	});
 }
 
 /**
@@ -1443,33 +1321,33 @@ export async function screenerSession(): Promise<ScreenerSession | null> {
  * is dropped too, because the screener can neither place nor rank it.
  */
 export async function universe(): Promise<UniverseRow[]> {
-  return (await screenerRows())
-    .flatMap((r) =>
-      r.sector && r.marketCap !== undefined && isCommonEquity(r.name)
-        ? [
-            {
-              symbol: r.symbol,
-              name: r.name,
-              px: r.close,
-              pct: r.pct ?? 0,
-              marketCap: r.marketCap,
-              sector: r.sector,
-              industry: r.industry ?? "",
-              ...(r.country ? { country: r.country } : {}),
-              volume: r.volume,
-            },
-          ]
-        : [],
-    )
-    .sort((a, b) => b.marketCap - a.marketCap);
+	return (await screenerRows())
+		.flatMap((r) =>
+			r.sector && r.marketCap !== undefined && isCommonEquity(r.name)
+				? [
+						{
+							symbol: r.symbol,
+							name: r.name,
+							px: r.close,
+							pct: r.pct ?? 0,
+							marketCap: r.marketCap,
+							sector: r.sector,
+							industry: r.industry ?? '',
+							...(r.country ? { country: r.country } : {}),
+							volume: r.volume
+						}
+					]
+				: []
+		)
+		.sort((a, b) => b.marketCap - a.marketCap);
 }
 
-export type Exchange = "NYSE" | "Nasdaq" | "NYSE American";
+export type Exchange = 'NYSE' | 'Nasdaq' | 'NYSE American';
 
 const EXCHANGES: [string, Exchange][] = [
-  ["nyse", "NYSE"],
-  ["nasdaq", "Nasdaq"],
-  ["amex", "NYSE American"],
+	['nyse', 'NYSE'],
+	['nasdaq', 'Nasdaq'],
+	['amex', 'NYSE American']
 ];
 
 /** Listings change exchange rarely; three reads of ~1.3 MB together, held six hours. */
@@ -1484,32 +1362,28 @@ const EXCHANGE_TTL_MS = 6 * 60 * 60_000;
  * exchange — absent, never guessed — and only all three failing throws.
  */
 export async function exchanges(): Promise<Map<string, Exchange>> {
-  return cached(
-    "nasdaq:screener:exchanges",
-    { ttl: EXCHANGE_TTL_MS },
-    async () => {
-      const settled = await Promise.allSettled(
-        EXCHANGES.map(([param]) =>
-          get<ScreenerTableBody>(
-            `/screener/stocks?tableonly=true&limit=25000&offset=0&exchange=${param}`,
-            "screener",
-          ),
-        ),
-      );
-      if (settled.every((r) => r.status === "rejected")) {
-        throw (settled[0] as PromiseRejectedResult).reason;
-      }
-      const out = new Map<string, Exchange>();
-      settled.forEach((r, i) => {
-        if (r.status !== "fulfilled") return;
-        for (const row of r.value?.table?.rows ?? []) {
-          const symbol = row.symbol?.trim().toUpperCase();
-          if (symbol) out.set(symbol, EXCHANGES[i][1]);
-        }
-      });
-      return out;
-    },
-  );
+	return cached('nasdaq:screener:exchanges', { ttl: EXCHANGE_TTL_MS }, async () => {
+		const settled = await Promise.allSettled(
+			EXCHANGES.map(([param]) =>
+				get<ScreenerTableBody>(
+					`/screener/stocks?tableonly=true&limit=25000&offset=0&exchange=${param}`,
+					'screener'
+				)
+			)
+		);
+		if (settled.every((r) => r.status === 'rejected')) {
+			throw (settled[0] as PromiseRejectedResult).reason;
+		}
+		const out = new Map<string, Exchange>();
+		settled.forEach((r, i) => {
+			if (r.status !== 'fulfilled') return;
+			for (const row of r.value?.table?.rows ?? []) {
+				const symbol = row.symbol?.trim().toUpperCase();
+				if (symbol) out.set(symbol, EXCHANGES[i][1]);
+			}
+		});
+		return out;
+	});
 }
 
 /* ---- Batch quotes ------------------------------------------------------- */
@@ -1522,48 +1396,48 @@ export async function exchanges(): Promise<Map<string, Exchange>> {
 const BATCH_SIZE = 20;
 
 export interface BatchQuote {
-  /** As the caller spelled it, which for a share class is `BRK/B`. */
-  symbol: string;
-  px: number;
-  /**
-   * The move in percent: over the day during the session and once it has
-   * closed, since the last close before the open and after it.
-   */
-  pct: number;
-  /**
-   * The net change in dollars as Nasdaq states it (`UNCH` is zero). Like
-   * `pct`, from the last close outside the session for a name traded since.
-   */
-  change?: number;
-  /** Absent outside the session, where Nasdaq's figure mixes two days. */
-  volume?: number;
-  session?: TapeSession;
-  /**
-   * Outside the session, the close of the last completed regular session:
-   * the price itself for a name nothing has traded in since, and the price
-   * less its change for one that has. Absent during the session.
-   */
-  lastClose?: number;
-  /**
-   * Outside the session, for a name nothing has traded in since the close
-   * only: that session's move, as Nasdaq states it. Where something has
-   * traded since, the row no longer carries it.
-   */
-  closeMove?: number;
-  /** `YYYY-MM-DD` of the session `lastClose` closed, where the row's stamp says (`closeDateOf`). */
-  closeDate?: string;
+	/** As the caller spelled it, which for a share class is `BRK/B`. */
+	symbol: string;
+	px: number;
+	/**
+	 * The move in percent: over the day during the session and once it has
+	 * closed, since the last close before the open and after it.
+	 */
+	pct: number;
+	/**
+	 * The net change in dollars as Nasdaq states it (`UNCH` is zero). Like
+	 * `pct`, from the last close outside the session for a name traded since.
+	 */
+	change?: number;
+	/** Absent outside the session, where Nasdaq's figure mixes two days. */
+	volume?: number;
+	session?: TapeSession;
+	/**
+	 * Outside the session, the close of the last completed regular session:
+	 * the price itself for a name nothing has traded in since, and the price
+	 * less its change for one that has. Absent during the session.
+	 */
+	lastClose?: number;
+	/**
+	 * Outside the session, for a name nothing has traded in since the close
+	 * only: that session's move, as Nasdaq states it. Where something has
+	 * traded since, the row no longer carries it.
+	 */
+	closeMove?: number;
+	/** `YYYY-MM-DD` of the session `lastClose` closed, where the row's stamp says (`closeDateOf`). */
+	closeDate?: string;
 }
 
 interface WatchlistRow {
-  symbol?: string;
-  lastSalePrice?: string;
-  netChange?: string;
-  /** "Pre Market", "Market Closed" — this endpoint's words. */
-  marketStatus?: string;
-  /** `"Oct 20, 2026 6:09 AM ET"` once it has traded this session, `"Oct 20, 2026"` before. */
-  lastTradeTimestamp?: string;
-  percentageChange?: string;
-  volume?: string;
+	symbol?: string;
+	lastSalePrice?: string;
+	netChange?: string;
+	/** "Pre Market", "Market Closed" — this endpoint's words. */
+	marketStatus?: string;
+	/** `"Oct 20, 2026 6:09 AM ET"` once it has traded this session, `"Oct 20, 2026"` before. */
+	lastTradeTimestamp?: string;
+	percentageChange?: string;
+	volume?: string;
 }
 
 /**
@@ -1587,43 +1461,33 @@ interface WatchlistRow {
  * batch fails does this throw, because that is the feed being down rather than
  * a few names without a quote.
  */
-export async function quotes(
-  symbols: string[],
-): Promise<Map<string, BatchQuote>> {
-  const batches: string[][] = [];
-  for (let i = 0; i < symbols.length; i += BATCH_SIZE) {
-    batches.push(symbols.slice(i, i + BATCH_SIZE));
-  }
+export async function quotes(symbols: string[]): Promise<Map<string, BatchQuote>> {
+	const batches: string[][] = [];
+	for (let i = 0; i < symbols.length; i += BATCH_SIZE) {
+		batches.push(symbols.slice(i, i + BATCH_SIZE));
+	}
 
-  const settled = await Promise.allSettled(batches.map(batchQuotes));
-  const out = new Map<string, BatchQuote>();
-  for (const result of settled) {
-    if (result.status === "fulfilled")
-      for (const q of result.value) out.set(q.symbol, q);
-  }
+	const settled = await Promise.allSettled(batches.map(batchQuotes));
+	const out = new Map<string, BatchQuote>();
+	for (const result of settled) {
+		if (result.status === 'fulfilled') for (const q of result.value) out.set(q.symbol, q);
+	}
 
-  const failure = settled.find(
-    (r): r is PromiseRejectedResult => r.status === "rejected",
-  );
-  if (failure && !out.size) throw failure.reason;
-  return out;
+	const failure = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+	if (failure && !out.size) throw failure.reason;
+	return out;
 }
 
 function batchQuotes(symbols: string[]): Promise<BatchQuote[]> {
-  return cached(
-    `nasdaq:batch:${symbols.join(",")}`,
-    {
-      ttl: (rows) =>
-        rows.length && rows.every((r) => r.session === "closed")
-          ? CLOSED_TTL_MS
-          : BATCH_TTL_MS,
-      staleWhileRevalidate: BATCH_SWR_MS,
-    },
-    () =>
-      quoteBatch(
-        symbols.map((symbol) => ({ symbol, klass: "stocks" as const })),
-      ),
-  );
+	return cached(
+		`nasdaq:batch:${symbols.join(',')}`,
+		{
+			ttl: (rows) =>
+				rows.length && rows.every((r) => r.session === 'closed') ? CLOSED_TTL_MS : BATCH_TTL_MS,
+			staleWhileRevalidate: BATCH_SWR_MS
+		},
+		() => quoteBatch(symbols.map((symbol) => ({ symbol, klass: 'stocks' as const })))
+	);
 }
 
 /**
@@ -1636,37 +1500,25 @@ function batchQuotes(symbols: string[]): Promise<BatchQuote[]> {
  * calls it directly, since its sweep *is* the cadence and a minute-old cached
  * batch would make a twenty-second tier a sixty-second one.
  */
-export async function quoteBatch(
-  asked: readonly { symbol: string; klass: AssetClass }[],
-): Promise<BatchQuote[]> {
-  if (asked.length > BATCH_SIZE)
-    throw new RangeError(`at most ${BATCH_SIZE} symbols a batch`);
-  const symbols = asked.map((a) => a.symbol);
-  const query = asked
-    .map(
-      (a) =>
-        `symbol=${encodeURIComponent(`${a.symbol.toLowerCase()}|${a.klass}`)}`,
-    )
-    .join("&");
-  const url = `${BASE}/quote/watchlist?${query}`;
+export async function quoteBatch(asked: readonly { symbol: string; klass: AssetClass }[]): Promise<BatchQuote[]> {
+	if (asked.length > BATCH_SIZE) throw new RangeError(`at most ${BATCH_SIZE} symbols a batch`);
+	const symbols = asked.map((a) => a.symbol);
+	const query = asked
+		.map((a) => `symbol=${encodeURIComponent(`${a.symbol.toLowerCase()}|${a.klass}`)}`)
+		.join('&');
+	const url = `${BASE}/quote/watchlist?${query}`;
 
-  // One more try on an empty answer — see `watchlistAnswer`. `upstream`
-  // already retries a 5xx, but this failure arrives as a 200.
-  try {
-    return watchlistAnswer(
-      symbols,
-      await upstream<Envelope<WatchlistRow[]>>(url, WATCHLIST),
-    );
-  } catch (e) {
-    if (!(e instanceof UpstreamError) || e.status !== EMPTY_BATCH) throw e;
-    return watchlistAnswer(
-      symbols,
-      await upstream<Envelope<WatchlistRow[]>>(url, WATCHLIST),
-    );
-  }
+	// One more try on an empty answer — see `watchlistAnswer`. `upstream`
+	// already retries a 5xx, but this failure arrives as a 200.
+	try {
+		return watchlistAnswer(symbols, await upstream<Envelope<WatchlistRow[]>>(url, WATCHLIST));
+	} catch (e) {
+		if (!(e instanceof UpstreamError) || e.status !== EMPTY_BATCH) throw e;
+		return watchlistAnswer(symbols, await upstream<Envelope<WatchlistRow[]>>(url, WATCHLIST));
+	}
 }
 
-const WATCHLIST = { source: "nasdaq/watchlist" };
+const WATCHLIST = { source: 'nasdaq/watchlist' };
 
 /** The status an empty batch fails with: the feed's fault, not a missing name. */
 const EMPTY_BATCH = 502;
@@ -1687,21 +1539,16 @@ const EMPTY_BATCH = 502;
  * than being remembered as having none. A batch pricing *some* of its names is
  * an ordinary answer: one listing without a quote is a fact about that listing.
  */
-export function watchlistAnswer(
-  asked: string[],
-  body: Envelope<WatchlistRow[]> | null,
-): BatchQuote[] {
-  const quotes = parseWatchlist(asked, body?.data ?? []);
-  if (quotes.length || !asked.length) return quotes;
+export function watchlistAnswer(asked: string[], body: Envelope<WatchlistRow[]> | null): BatchQuote[] {
+	const quotes = parseWatchlist(asked, body?.data ?? []);
+	if (quotes.length || !asked.length) return quotes;
 
-  const said = body?.status?.bCodeMessage
-    ?.map((m) => m.errorMessage)
-    .find(Boolean);
-  throw new UpstreamError(
-    "nasdaq/watchlist",
-    EMPTY_BATCH,
-    said ? `Nasdaq: ${said}` : `Nasdaq priced none of ${asked.length} names`,
-  );
+	const said = body?.status?.bCodeMessage?.map((m) => m.errorMessage).find(Boolean);
+	throw new UpstreamError(
+		'nasdaq/watchlist',
+		EMPTY_BATCH,
+		said ? `Nasdaq: ${said}` : `Nasdaq priced none of ${asked.length} names`
+	);
 }
 
 /**
@@ -1746,77 +1593,71 @@ export function watchlistAnswer(
  * against the quote page's own "Closed at" block, ten names of ten: AAPL at
  * $338.75, −$0.75, closed at $339.50.
  */
-export function parseWatchlist(
-  asked: string[],
-  rows: WatchlistRow[],
-): BatchQuote[] {
-  const key = (s: string) => s.trim().toUpperCase().replace("/", ".");
-  const spelled = new Map(asked.map((s) => [key(s), s]));
-  const out: BatchQuote[] = [];
+export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuote[] {
+	const key = (s: string) => s.trim().toUpperCase().replace('/', '.');
+	const spelled = new Map(asked.map((s) => [key(s), s]));
+	const out: BatchQuote[] = [];
 
-  for (const r of rows) {
-    const symbol = spelled.get(key(r.symbol ?? ""));
-    const px = positive(r.lastSalePrice);
-    const session = sessionOf(r.marketStatus);
-    const extended = isExtended(session);
-    const tradedSince = /\d:\d\d\s*[AP]M/i.test(r.lastTradeTimestamp ?? "");
-    const unchanged = /^unch$/i.test(r.netChange?.trim() ?? "");
-    const change = money(r.netChange) ?? (unchanged ? 0 : undefined);
-    // A move of a few cents on a large price arrives with the percentage
-    // left blank (CPAY, +0.02 at $408.36). The change is stated, so the
-    // percentage is that change over the price it was measured from.
-    const fromChange =
-      change !== undefined && px !== undefined && px - change > 0
-        ? (change / (px - change)) * 100
-        : undefined;
-    const stated = money(r.percentageChange) ?? (unchanged ? 0 : fromChange);
-    const pct = extended && !tradedSince ? 0 : stated;
-    if (!symbol || px === undefined || pct === undefined) continue;
+	for (const r of rows) {
+		const symbol = spelled.get(key(r.symbol ?? ''));
+		const px = positive(r.lastSalePrice);
+		const session = sessionOf(r.marketStatus);
+		const extended = isExtended(session);
+		const tradedSince = /\d:\d\d\s*[AP]M/i.test(r.lastTradeTimestamp ?? '');
+		const unchanged = /^unch$/i.test(r.netChange?.trim() ?? '');
+		const change = money(r.netChange) ?? (unchanged ? 0 : undefined);
+		// A move of a few cents on a large price arrives with the percentage
+		// left blank (CPAY, +0.02 at $408.36). The change is stated, so the
+		// percentage is that change over the price it was measured from.
+		const fromChange =
+			change !== undefined && px !== undefined && px - change > 0
+				? (change / (px - change)) * 100
+				: undefined;
+		const stated = money(r.percentageChange) ?? (unchanged ? 0 : fromChange);
+		const pct = extended && !tradedSince ? 0 : stated;
+		if (!symbol || px === undefined || pct === undefined) continue;
 
-    const outside = session !== undefined && session !== "regular";
-    const lastClose = !outside
-      ? undefined
-      : tradedSince
-        ? change === undefined
-          ? undefined
-          : px - change
-        : px;
-    const closeDate = outside
-      ? closeDateOf(r.lastTradeTimestamp, session)
-      : undefined;
-    out.push({
-      symbol,
-      px,
-      pct,
-      change,
-      volume: extended ? undefined : positive(r.volume),
-      session,
-      lastClose:
-        lastClose !== undefined && lastClose > 0 ? lastClose : undefined,
-      closeMove: outside && !tradedSince ? stated : undefined,
-      ...(closeDate ? { closeDate } : {}),
-    });
-  }
+		const outside = session !== undefined && session !== 'regular';
+		const lastClose = !outside
+			? undefined
+			: tradedSince
+				? change === undefined
+					? undefined
+					: px - change
+				: px;
+		const closeDate = outside ? closeDateOf(r.lastTradeTimestamp, session) : undefined;
+		out.push({
+			symbol,
+			px,
+			pct,
+			change,
+			volume: extended ? undefined : positive(r.volume),
+			session,
+			lastClose: lastClose !== undefined && lastClose > 0 ? lastClose : undefined,
+			closeMove: outside && !tradedSince ? stated : undefined,
+			...(closeDate ? { closeDate } : {})
+		});
+	}
 
-  return out;
+	return out;
 }
 
 /* ---- News --------------------------------------------------------------- */
 
 export interface NewsArticle {
-  id: string;
-  title: string;
-  /** Absent when the item names no publisher. */
-  source?: string;
-  /** Absent when the item carries no parseable date. */
-  at?: number;
-  url: string;
-  summary: string;
-  related: string[];
-  category: string;
+	id: string;
+	title: string;
+	/** Absent when the item names no publisher. */
+	source?: string;
+	/** Absent when the item carries no parseable date. */
+	at?: number;
+	url: string;
+	summary: string;
+	related: string[];
+	category: string;
 }
 
-const RSS = "https://www.nasdaq.com/feed/rssoutbound";
+const RSS = 'https://www.nasdaq.com/feed/rssoutbound';
 
 /**
  * The named entities these feeds actually carry.
@@ -1826,43 +1667,40 @@ const RSS = "https://www.nasdaq.com/feed/rssoutbound";
  * undecoded `&rsquo;` in a headline is just as visible as an undecoded `&quot;`.
  */
 const ENTITIES: Record<string, string> = {
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  amp: "&",
-  nbsp: " ",
-  lsquo: "‘",
-  rsquo: "’",
-  ldquo: "“",
-  rdquo: "”",
-  ndash: "–",
-  mdash: "—",
-  hellip: "…",
-  trade: "™",
-  reg: "®",
-  copy: "©",
+	lt: '<',
+	gt: '>',
+	quot: '"',
+	apos: "'",
+	amp: '&',
+	nbsp: ' ',
+	lsquo: '‘',
+	rsquo: '’',
+	ldquo: '“',
+	rdquo: '”',
+	ndash: '–',
+	mdash: '—',
+	hellip: '…',
+	trade: '™',
+	reg: '®',
+	copy: '©'
 };
 
 /** One decode pass: every named and numeric entity, resolved together. */
 function decodeEntities(text: string): string {
-  return text.replace(
-    /&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi,
-    (whole, body: string) => {
-      if (body[0] === "#") {
-        const code =
-          body[1] === "x" || body[1] === "X"
-            ? Number.parseInt(body.slice(2), 16)
-            : Number.parseInt(body.slice(1), 10);
-        // Anything out of range is left as written rather than turned into a
-        // replacement character — the literal text is the better guess.
-        return Number.isInteger(code) && code > 0 && code <= 0x10ffff
-          ? String.fromCodePoint(code)
-          : whole;
-      }
-      return ENTITIES[body.toLowerCase()] ?? whole;
-    },
-  );
+	return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (whole, body: string) => {
+		if (body[0] === '#') {
+			const code =
+				body[1] === 'x' || body[1] === 'X'
+					? Number.parseInt(body.slice(2), 16)
+					: Number.parseInt(body.slice(1), 10);
+			// Anything out of range is left as written rather than turned into a
+			// replacement character — the literal text is the better guess.
+			return Number.isInteger(code) && code > 0 && code <= 0x10ffff
+				? String.fromCodePoint(code)
+				: whole;
+		}
+		return ENTITIES[body.toLowerCase()] ?? whole;
+	});
 }
 
 /**
@@ -1889,23 +1727,23 @@ function decodeEntities(text: string): string {
  * `<description>` — `&lt;p&gt;` and friends — is removed rather than printed.
  */
 function xmlText(raw: string): string {
-  let text = raw.replace(/^\s*<!\[CDATA\[/, "").replace(/\]\]>\s*$/, "");
+	let text = raw.replace(/^\s*<!\[CDATA\[/, '').replace(/\]\]>\s*$/, '');
 
-  for (let pass = 0; pass < 3; pass++) {
-    const decoded = decodeEntities(text);
-    if (decoded === text) break;
-    text = decoded;
-  }
+	for (let pass = 0; pass < 3; pass++) {
+		const decoded = decodeEntities(text);
+		if (decoded === text) break;
+		text = decoded;
+	}
 
-  return text
-    .replace(/<[^>]+>/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+	return text
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
 }
 
 function tag(item: string, name: string): string {
-  const m = item.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, "i"));
-  return m ? xmlText(m[1]) : "";
+	const m = item.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, 'i'));
+	return m ? xmlText(m[1]) : '';
 }
 
 /**
@@ -1917,15 +1755,15 @@ function tag(item: string, name: string): string {
  * summary's, so it goes.
  */
 export function summaryOf(description: string): string {
-  return description.replace(/^Key Points\s*/, "");
+	return description.replace(/^Key Points\s*/, '');
 }
 
 /** Newest first, with an undated item after every dated one. */
 function newestFirst(a: NewsArticle, b: NewsArticle): number {
-  if (a.at === undefined || b.at === undefined) {
-    return (a.at === undefined ? 1 : 0) - (b.at === undefined ? 1 : 0);
-  }
-  return b.at - a.at;
+	if (a.at === undefined || b.at === undefined) {
+		return (a.at === undefined ? 1 : 0) - (b.at === undefined ? 1 : 0);
+	}
+	return b.at - a.at;
 }
 
 /**
@@ -1935,79 +1773,67 @@ function newestFirst(a: NewsArticle, b: NewsArticle): number {
  * this is not — same articles, same publishers, and `<nasdaq:tickers>` carries
  * the symbol tags that a per-symbol view needs.
  */
-export async function news(
-  symbol?: string,
-  limit = 40,
-): Promise<NewsArticle[]> {
-  const key = `nasdaq:news:${symbol ?? "market"}`;
-  const url = symbol
-    ? `${RSS}?symbol=${encodeURIComponent(symbol)}`
-    : `${RSS}?category=Markets`;
+export async function news(symbol?: string, limit = 40): Promise<NewsArticle[]> {
+	const key = `nasdaq:news:${symbol ?? 'market'}`;
+	const url = symbol ? `${RSS}?symbol=${encodeURIComponent(symbol)}` : `${RSS}?category=Markets`;
 
-  return cached(
-    key,
-    { ttl: NEWS_TTL_MS, staleWhileRevalidate: NEWS_TTL_MS },
-    async () => {
-      const xml = await upstream<string>(url, {
-        source: "nasdaq/rss",
-        accept: "text",
-      });
-      const items = xml.match(/<item>[\s\S]*?<\/item>/gi) ?? [];
+	return cached(key, { ttl: NEWS_TTL_MS, staleWhileRevalidate: NEWS_TTL_MS }, async () => {
+		const xml = await upstream<string>(url, { source: 'nasdaq/rss', accept: 'text' });
+		const items = xml.match(/<item>[\s\S]*?<\/item>/gi) ?? [];
 
-      const out: NewsArticle[] = [];
-      for (const item of items) {
-        const title = tag(item, "title");
-        const link = tag(item, "link");
-        if (!title || !link) continue;
+		const out: NewsArticle[] = [];
+		for (const item of items) {
+			const title = tag(item, 'title');
+			const link = tag(item, 'link');
+			if (!title || !link) continue;
 
-        const published = Date.parse(tag(item, "pubDate"));
+			const published = Date.parse(tag(item, 'pubDate'));
 
-        out.push({
-          id: tag(item, "guid") || link,
-          title,
-          // `dc:creator` is the publisher — "The Motley Fool", "Zacks". An
-          // item without one has no publisher we know of: it is not Nasdaq's
-          // own reporting, and an undated item was not published "now".
-          // Both stay absent rather than take a plausible stand-in.
-          source: tag(item, "dc:creator") || undefined,
-          at: Number.isFinite(published) ? published : undefined,
-          url: link,
-          summary: summaryOf(tag(item, "description")),
-          related: [
-            ...new Set(
-              tag(item, "nasdaq:tickers")
-                .split(",")
-                .map((s) => s.trim().toUpperCase())
-                .filter(Boolean),
-            ),
-          ],
-          category: tag(item, "category"),
-        });
-      }
+			out.push({
+				id: tag(item, 'guid') || link,
+				title,
+				// `dc:creator` is the publisher — "The Motley Fool", "Zacks". An
+				// item without one has no publisher we know of: it is not Nasdaq's
+				// own reporting, and an undated item was not published "now".
+				// Both stay absent rather than take a plausible stand-in.
+				source: tag(item, 'dc:creator') || undefined,
+				at: Number.isFinite(published) ? published : undefined,
+				url: link,
+				summary: summaryOf(tag(item, 'description')),
+				related: [
+					...new Set(
+						tag(item, 'nasdaq:tickers')
+							.split(',')
+							.map((s) => s.trim().toUpperCase())
+							.filter(Boolean)
+					)
+				],
+				category: tag(item, 'category')
+			});
+		}
 
-      return out.sort(newestFirst).slice(0, limit);
-    },
-  );
+		return out.sort(newestFirst).slice(0, limit);
+	});
 }
 
 /* ---- Next earnings date ------------------------------------------------ */
 
 interface EarningsDateBody {
-  reportText?: string | null;
-  announcement?: string | null;
+	reportText?: string | null;
+	announcement?: string | null;
 }
 
 /** The next scheduled report, as Zacks words it through Nasdaq. */
 export interface NextEarnings {
-  /** `YYYY-MM-DD`. */
-  date: string;
-  /** `bmo` before open, `amc` after close, or empty when none is given. */
-  hour: string;
-  epsEstimate?: number;
-  /** The fiscal quarter being reported, e.g. `Sep 2026`. */
-  period?: string;
-  /** Projected by Zacks from past report dates; absent when the date is confirmed. */
-  estimated?: true;
+	/** `YYYY-MM-DD`. */
+	date: string;
+	/** `bmo` before open, `amc` after close, or empty when none is given. */
+	hour: string;
+	epsEstimate?: number;
+	/** The fiscal quarter being reported, e.g. `Sep 2026`. */
+	period?: string;
+	/** Projected by Zacks from past report dates; absent when the date is confirmed. */
+	estimated?: true;
 }
 
 /** The status a silent or unreadable answer fails with: the feed's fault, not the company's. */
@@ -2026,25 +1852,20 @@ const UNREADABLE_DATE = 502;
  * Funds report nothing and are not asked — the endpoint answers them "Symbol
  * not exists.", which for a stock is a failure rather than an absence.
  */
-export async function earningsDate(
-  symbol: string,
-): Promise<NextEarnings | null> {
-  const klass = await assetClass(symbol);
-  if (klass !== "stocks") return null;
+export async function earningsDate(symbol: string): Promise<NextEarnings | null> {
+	const klass = await assetClass(symbol);
+	if (klass !== 'stocks') return null;
 
-  return cached(
-    `nasdaq:earnings-date:${symbol}`,
-    { ttl: STATIC_TTL_MS },
-    async () =>
-      earningsDateAnswer(
-        // The envelope rather than `get`: when the page is silent, its status
-        // message is the only account of why.
-        await upstream<Envelope<EarningsDateBody>>(
-          `${BASE}/analyst/${encodeURIComponent(symbol)}/earnings-date`,
-          { source: "nasdaq/earnings-date" },
-        ),
-      ),
-  );
+	return cached(`nasdaq:earnings-date:${symbol}`, { ttl: STATIC_TTL_MS }, async () =>
+		earningsDateAnswer(
+			// The envelope rather than `get`: when the page is silent, its status
+			// message is the only account of why.
+			await upstream<Envelope<EarningsDateBody>>(
+				`${BASE}/analyst/${encodeURIComponent(symbol)}/earnings-date`,
+				{ source: 'nasdaq/earnings-date' }
+			)
+		)
+	);
 }
 
 /**
@@ -2068,95 +1889,77 @@ export async function earningsDate(
  *   is thrown as a 502 in Nasdaq's words. An answer we cannot read is not an
  *   answer that there is no date.
  */
-export function earningsDateAnswer(
-  body: Envelope<EarningsDateBody> | null,
-): NextEarnings | null {
-  const text = body?.data?.reportText?.replace(/\s+/g, " ").trim() ?? "";
-  const announced = body?.data?.announcement?.match(
-    /:\s*([A-Z][a-z]{2} \d{1,2}, \d{4})\s*$/,
-  )?.[1];
-  const date =
-    isoDate(announced) ??
-    isoDate(text.match(/report earnings on (\d{1,2}\/\d{1,2}\/\d{4})/)?.[1]);
+export function earningsDateAnswer(body: Envelope<EarningsDateBody> | null): NextEarnings | null {
+	const text = body?.data?.reportText?.replace(/\s+/g, ' ').trim() ?? '';
+	const announced = body?.data?.announcement?.match(/:\s*([A-Z][a-z]{2} \d{1,2}, \d{4})\s*$/)?.[1];
+	const date =
+		isoDate(announced) ?? isoDate(text.match(/report earnings on (\d{1,2}\/\d{1,2}\/\d{4})/)?.[1]);
 
-  if (date) {
-    return {
-      date,
-      hour: /after market close/i.test(text)
-        ? "amc"
-        : /before market open/i.test(text)
-          ? "bmo"
-          : "",
-      epsEstimate: money(
-        text.match(/EPS forecast for the quarter is (\S+?)\.?(?:\s|$)/)?.[1],
-      ),
-      period: text.match(/fiscal Quarter ending ([A-Z][a-z]{2} \d{4})/)?.[1],
-      estimated: /is estimated to report/i.test(text) || undefined,
-    };
-  }
+	if (date) {
+		return {
+			date,
+			hour: /after market close/i.test(text) ? 'amc' : /before market open/i.test(text) ? 'bmo' : '',
+			epsEstimate: money(text.match(/EPS forecast for the quarter is (\S+?)\.?(?:\s|$)/)?.[1]),
+			period: text.match(/fiscal Quarter ending ([A-Z][a-z]{2} \d{4})/)?.[1],
+			estimated: /is estimated to report/i.test(text) || undefined
+		};
+	}
 
-  if (/hasn't provided us with the upcoming earnings report date/i.test(text))
-    return null;
+	if (/hasn't provided us with the upcoming earnings report date/i.test(text)) return null;
 
-  const said = body?.status?.bCodeMessage
-    ?.map((m) => m.errorMessage)
-    .find(Boolean);
-  throw new UpstreamError(
-    "nasdaq/earnings-date",
-    UNREADABLE_DATE,
-    said
-      ? `Nasdaq: ${said}`
-      : text
-        ? `Nasdaq: ${text}`
-        : "Nasdaq sent no earnings date",
-  );
+	const said = body?.status?.bCodeMessage?.map((m) => m.errorMessage).find(Boolean);
+	throw new UpstreamError(
+		'nasdaq/earnings-date',
+		UNREADABLE_DATE,
+		said ? `Nasdaq: ${said}` : text ? `Nasdaq: ${text}` : 'Nasdaq sent no earnings date'
+	);
 }
 
 /* ---- Reported earnings history ------------------------------------------ */
 
 interface SurpriseBody {
-  earningsSurpriseTable?: {
-    rows?: {
-      fiscalQtrEnd?: string;
-      dateReported?: string;
-      eps?: number | string;
-      consensusForecast?: number | string;
-    }[];
-  };
+	earningsSurpriseTable?: {
+		rows?: {
+			fiscalQtrEnd?: string;
+			dateReported?: string;
+			eps?: number | string;
+			consensusForecast?: number | string;
+		}[];
+	};
 }
 
 interface FinancialsBody {
-  incomeStatementTable?: {
-    headers?: Record<string, string>;
-    rows?: ({ value1?: string } & Record<string, string | undefined>)[];
-  };
+	incomeStatementTable?: {
+		headers?: Record<string, string>;
+		rows?: ({ value1?: string } & Record<string, string | undefined>)[];
+	};
 }
 
 /** One quarter that has already been reported. */
 export interface ReportedQuarter {
-  /** Fiscal quarter end, worded as Nasdaq words it — e.g. `Jul 2026`. */
-  fiscalQuarterEnd: string;
-  /** The session the print landed on, `YYYY-MM-DD`. */
-  reported: string;
-  epsEstimate?: number;
-  epsActual?: number;
-  /** Total revenue for the quarter, in whole units of the listing's currency. */
-  revenueActual?: number;
+	/** Fiscal quarter end, worded as Nasdaq words it — e.g. `Jul 2026`. */
+	fiscalQuarterEnd: string;
+	/** The session the print landed on, `YYYY-MM-DD`. */
+	reported: string;
+	epsEstimate?: number;
+	epsActual?: number;
+	/** Total revenue for the quarter, in whole units of the listing's currency. */
+	revenueActual?: number;
 }
 
 const MONTH_KEYS = [
-  "jan",
-  "feb",
-  "mar",
-  "apr",
-  "may",
-  "jun",
-  "jul",
-  "aug",
-  "sep",
-  "oct",
-  "nov",
-  "dec",
+	'jan',
+	'feb',
+	'mar',
+	'apr',
+	'may',
+	'jun',
+	'jul',
+	'aug',
+	'sep',
+	'oct',
+	'nov',
+	'dec'
 ];
 
 /**
@@ -2169,24 +1972,22 @@ const MONTH_KEYS = [
  * the same quarter, and Apple's fiscal calendar never lands on a month end.
  */
 function fiscalKey(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const text = value.trim();
+	if (typeof value !== 'string') return undefined;
+	const text = value.trim();
 
-  const named = text.match(/^([A-Za-z]{3})[a-z]*[\s/-]+(\d{4})$/);
-  if (named) {
-    const month = MONTH_KEYS.indexOf(named[1].toLowerCase());
-    return month < 0
-      ? undefined
-      : `${named[2]}-${String(month + 1).padStart(2, "0")}`;
-  }
+	const named = text.match(/^([A-Za-z]{3})[a-z]*[\s/-]+(\d{4})$/);
+	if (named) {
+		const month = MONTH_KEYS.indexOf(named[1].toLowerCase());
+		return month < 0 ? undefined : `${named[2]}-${String(month + 1).padStart(2, '0')}`;
+	}
 
-  const slashed = text.match(/^(\d{1,2})\/\d{1,2}\/(\d{4})$/);
-  if (slashed) return `${slashed[2]}-${slashed[1].padStart(2, "0")}`;
+	const slashed = text.match(/^(\d{1,2})\/\d{1,2}\/(\d{4})$/);
+	if (slashed) return `${slashed[2]}-${slashed[1].padStart(2, '0')}`;
 
-  const dashed = text.match(/^(\d{4})-(\d{2})-\d{2}$/);
-  if (dashed) return `${dashed[1]}-${dashed[2]}`;
+	const dashed = text.match(/^(\d{4})-(\d{2})-\d{2}$/);
+	if (dashed) return `${dashed[1]}-${dashed[2]}`;
 
-  return undefined;
+	return undefined;
 }
 
 /** Nasdaq denominates the income statement in thousands. */
@@ -2196,19 +1997,19 @@ const THOUSANDS = 1000;
 const MISSING_SURPRISE = 502;
 
 /** Which read a history's report dates came from. */
-export type HistoryOrigin = "surprise" | "calendar";
+export type HistoryOrigin = 'surprise' | 'calendar';
 
 /** The reported quarters, and what the read could not account for. */
 export interface EarningsHistoryRead {
-  /** Newest first. */
-  quarters: ReportedQuarter[];
-  origin: HistoryOrigin;
-  /**
-   * Quarters the income statement shows as reported whose print the calendar
-   * search did not find — on no day it read, or on a day whose read failed.
-   * Worded like `fiscalQuarterEnd`. Empty when the history is whole.
-   */
-  missing: string[];
+	/** Newest first. */
+	quarters: ReportedQuarter[];
+	origin: HistoryOrigin;
+	/**
+	 * Quarters the income statement shows as reported whose print the calendar
+	 * search did not find — on no day it read, or on a day whose read failed.
+	 * Worded like `fiscalQuarterEnd`. Empty when the history is whole.
+	 */
+	missing: string[];
 }
 
 /**
@@ -2255,58 +2056,55 @@ export interface EarningsHistoryRead {
  * what keeps a history with a quarter missing behind a failed read from being
  * held for six hours as though it were the answer.
  */
-export async function earningsHistory(
-  symbol: string,
-): Promise<EarningsHistoryRead> {
-  // Asked alongside, not after: the calendar search seeds from it, and the
-  // company record has usually read it already. Settled, so a failure only
-  // costs the seed.
-  const next = earningsDate(symbol).catch(() => null);
+export async function earningsHistory(symbol: string): Promise<EarningsHistoryRead> {
+	// Asked alongside, not after: the calendar search seeds from it, and the
+	// company record has usually read it already. Settled, so a failure only
+	// costs the seed.
+	const next = earningsDate(symbol).catch(() => null);
 
-  const [surpriseRes, financialsRes] = await Promise.allSettled([
-    // The envelope rather than `get`, because when this table is silent its
-    // status message is the only account of why — see `reportedQuarters`.
-    cached(`nasdaq:surprise:${symbol}`, { ttl: STATIC_TTL_MS }, () =>
-      upstream<Envelope<SurpriseBody>>(
-        `${BASE}/company/${encodeURIComponent(symbol)}/earnings-surprise`,
-        { source: "nasdaq/surprise" },
-      ),
-    ),
-    cached(`nasdaq:financials:${symbol}`, { ttl: STATIC_TTL_MS }, () =>
-      get<FinancialsBody>(
-        `/company/${encodeURIComponent(symbol)}/financials?frequency=2`,
-        "financials",
-      ),
-    ),
-  ]);
+	const [surpriseRes, financialsRes] = await Promise.allSettled([
+		// The envelope rather than `get`, because when this table is silent its
+		// status message is the only account of why — see `reportedQuarters`.
+		cached(`nasdaq:surprise:${symbol}`, { ttl: STATIC_TTL_MS }, () =>
+			upstream<Envelope<SurpriseBody>>(
+				`${BASE}/company/${encodeURIComponent(symbol)}/earnings-surprise`,
+				{ source: 'nasdaq/surprise' }
+			)
+		),
+		cached(`nasdaq:financials:${symbol}`, { ttl: STATIC_TTL_MS }, () =>
+			get<FinancialsBody>(
+				`/company/${encodeURIComponent(symbol)}/financials?frequency=2`,
+				'financials'
+			)
+		)
+	]);
 
-  const statement =
-    financialsRes.status === "fulfilled"
-      ? (financialsRes.value?.incomeStatementTable ?? undefined)
-      : undefined;
+	const statement =
+		financialsRes.status === 'fulfilled'
+			? (financialsRes.value?.incomeStatementTable ?? undefined)
+			: undefined;
 
-  const plan = historyPlan(
-    surpriseRes.status === "fulfilled" ? surpriseRes.value : surpriseRes.reason,
-    statement,
-  );
-  if ("quarters" in plan) {
-    // A silent table and a failed statement leave nothing to tell a
-    // company that has reported from one that never has, so that is the
-    // statement's failure rather than an empty history.
-    if (!plan.quarters.length && financialsRes.status === "rejected")
-      throw financialsRes.reason;
-    return { quarters: plan.quarters, origin: "surprise", missing: [] };
-  }
+	const plan = historyPlan(
+		surpriseRes.status === 'fulfilled' ? surpriseRes.value : surpriseRes.reason,
+		statement
+	);
+	if ('quarters' in plan) {
+		// A silent table and a failed statement leave nothing to tell a
+		// company that has reported from one that never has, so that is the
+		// statement's failure rather than an empty history.
+		if (!plan.quarters.length && financialsRes.status === 'rejected') throw financialsRes.reason;
+		return { quarters: plan.quarters, origin: 'surprise', missing: [] };
+	}
 
-  return calendarHistory(symbol, plan.statement, plan.cause, await next);
+	return calendarHistory(symbol, plan.statement, plan.cause, await next);
 }
 
 /** One quarter as the income statement records it. */
 export interface StatementQuarter {
-  /** The quarter-end date, `YYYY-MM-DD`. */
-  end: string;
-  /** Whole units of the listing's currency. */
-  revenue?: number;
+	/** The quarter-end date, `YYYY-MM-DD`. */
+	end: string;
+	/** Whole units of the listing's currency. */
+	revenue?: number;
 }
 
 /**
@@ -2319,21 +2117,20 @@ export interface StatementQuarter {
  * onto the wrong quarter.
  */
 export function statementQuarters(
-  statement: FinancialsBody["incomeStatementTable"] | undefined,
+	statement: FinancialsBody['incomeStatementTable'] | undefined
 ): StatementQuarter[] {
-  const revenueRow = (statement?.rows ?? []).find((r) =>
-    /^total revenue$/i.test(r.value1?.trim() ?? ""),
-  );
+	const revenueRow = (statement?.rows ?? []).find((r) =>
+		/^total revenue$/i.test(r.value1?.trim() ?? '')
+	);
 
-  const out: StatementQuarter[] = [];
-  for (const [column, header] of Object.entries(statement?.headers ?? {})) {
-    if (column === "value1") continue;
-    const end = isoDate(header);
-    const amount = money(revenueRow?.[column]);
-    if (end && amount !== undefined)
-      out.push({ end, revenue: amount * THOUSANDS });
-  }
-  return out.sort((a, b) => b.end.localeCompare(a.end));
+	const out: StatementQuarter[] = [];
+	for (const [column, header] of Object.entries(statement?.headers ?? {})) {
+		if (column === 'value1') continue;
+		const end = isoDate(header);
+		const amount = money(revenueRow?.[column]);
+		if (end && amount !== undefined) out.push({ end, revenue: amount * THOUSANDS });
+	}
+	return out.sort((a, b) => b.end.localeCompare(a.end));
 }
 
 /**
@@ -2349,39 +2146,29 @@ export function statementQuarters(
  *   with its status.
  */
 export function historyPlan(
-  /** The table's answer, or the error its read failed with. */
-  surprise: unknown,
-  statement: FinancialsBody["incomeStatementTable"] | undefined,
+	/** The table's answer, or the error its read failed with. */
+	surprise: unknown,
+	statement: FinancialsBody['incomeStatementTable'] | undefined
 ):
-  | { quarters: ReportedQuarter[] }
-  | { statement: StatementQuarter[]; cause: UpstreamError } {
-  const quarters = statementQuarters(statement);
+	| { quarters: ReportedQuarter[] }
+	| { statement: StatementQuarter[]; cause: UpstreamError } {
+	const quarters = statementQuarters(statement);
 
-  if (surprise instanceof Error) {
-    if (!quarters.length) throw surprise;
-    const cause =
-      surprise instanceof UpstreamError
-        ? surprise
-        : new UpstreamError(
-            "nasdaq/surprise",
-            MISSING_SURPRISE,
-            surprise.message,
-          );
-    return { statement: quarters, cause };
-  }
+	if (surprise instanceof Error) {
+		if (!quarters.length) throw surprise;
+		const cause =
+			surprise instanceof UpstreamError
+				? surprise
+				: new UpstreamError('nasdaq/surprise', MISSING_SURPRISE, surprise.message);
+		return { statement: quarters, cause };
+	}
 
-  try {
-    return {
-      quarters: reportedQuarters(
-        surprise as Envelope<SurpriseBody> | null,
-        statement,
-      ),
-    };
-  } catch (e) {
-    if (e instanceof UpstreamError && quarters.length)
-      return { statement: quarters, cause: e };
-    throw e;
-  }
+	try {
+		return { quarters: reportedQuarters(surprise as Envelope<SurpriseBody> | null, statement) };
+	} catch (e) {
+		if (e instanceof UpstreamError && quarters.length) return { statement: quarters, cause: e };
+		throw e;
+	}
 }
 
 /**
@@ -2405,71 +2192,69 @@ export function historyPlan(
  * data for SPY"`), and stays the ordinary empty answer.
  */
 export function reportedQuarters(
-  surprise: Envelope<SurpriseBody> | null,
-  statement: FinancialsBody["incomeStatementTable"] | undefined,
+	surprise: Envelope<SurpriseBody> | null,
+	statement: FinancialsBody['incomeStatementTable'] | undefined
 ): ReportedQuarter[] {
-  const revenue = new Map<string, number>();
-  for (const q of statementQuarters(statement)) {
-    const key = fiscalKey(q.end);
-    if (key && q.revenue !== undefined) revenue.set(key, q.revenue);
-  }
+	const revenue = new Map<string, number>();
+	for (const q of statementQuarters(statement)) {
+		const key = fiscalKey(q.end);
+		if (key && q.revenue !== undefined) revenue.set(key, q.revenue);
+	}
 
-  const rows = surprise?.data?.earningsSurpriseTable?.rows ?? [];
+	const rows = surprise?.data?.earningsSurpriseTable?.rows ?? [];
 
-  if (!rows.length && revenue.size) {
-    const said = surprise?.status?.bCodeMessage
-      ?.map((m) => m.errorMessage)
-      .find(Boolean);
-    throw new UpstreamError(
-      "nasdaq/surprise",
-      MISSING_SURPRISE,
-      said
-        ? `Nasdaq: ${said}`
-        : `Nasdaq has no surprise table for ${revenue.size} reported quarters`,
-    );
-  }
+	if (!rows.length && revenue.size) {
+		const said = surprise?.status?.bCodeMessage?.map((m) => m.errorMessage).find(Boolean);
+		throw new UpstreamError(
+			'nasdaq/surprise',
+			MISSING_SURPRISE,
+			said
+				? `Nasdaq: ${said}`
+				: `Nasdaq has no surprise table for ${revenue.size} reported quarters`
+		);
+	}
 
-  return rows
-    .map((r): ReportedQuarter | undefined => {
-      // The reported date is the whole point of this read, so a row
-      // without one is dropped rather than carried with a gap where the
-      // anchor should be.
-      const reported = isoDate(r.dateReported);
-      if (!reported) return undefined;
+	return rows
+		.map((r): ReportedQuarter | undefined => {
+			// The reported date is the whole point of this read, so a row
+			// without one is dropped rather than carried with a gap where the
+			// anchor should be.
+			const reported = isoDate(r.dateReported);
+			if (!reported) return undefined;
 
-      const key = fiscalKey(r.fiscalQtrEnd);
-      return {
-        fiscalQuarterEnd: (r.fiscalQtrEnd ?? "").trim(),
-        reported,
-        epsEstimate: money(r.consensusForecast),
-        epsActual: money(r.eps),
-        revenueActual: key ? revenue.get(key) : undefined,
-      };
-    })
-    .filter((r): r is ReportedQuarter => r !== undefined)
-    .sort((a, b) => b.reported.localeCompare(a.reported));
+			const key = fiscalKey(r.fiscalQtrEnd);
+			return {
+				fiscalQuarterEnd: (r.fiscalQtrEnd ?? '').trim(),
+				reported,
+				epsEstimate: money(r.consensusForecast),
+				epsActual: money(r.eps),
+				revenueActual: key ? revenue.get(key) : undefined
+			};
+		})
+		.filter((r): r is ReportedQuarter => r !== undefined)
+		.sort((a, b) => b.reported.localeCompare(a.reported));
 }
 
 /* ---- Reported earnings, from the calendar -------------------------------- */
 
 interface CalendarBody {
-  rows?:
-    | {
-        symbol?: string;
-        eps?: string;
-        epsForecast?: string;
-        fiscalQuarterEnding?: string;
-      }[]
-    | null;
+	rows?:
+		| {
+				symbol?: string;
+				eps?: string;
+				epsForecast?: string;
+				fiscalQuarterEnding?: string;
+		  }[]
+		| null;
 }
 
 /** One company's line on one day of the earnings calendar. */
 export interface CalendarPrint {
-  symbol: string;
-  /** The fiscal quarter, worded as the surprise table words it — `Jun 2026`. */
-  period: string;
-  epsEstimate?: number;
-  epsActual?: number;
+	symbol: string;
+	/** The fiscal quarter, worded as the surprise table words it — `Jun 2026`. */
+	period: string;
+	epsEstimate?: number;
+	epsActual?: number;
 }
 
 /** How many quarters the history holds — the surprise table's four. */
@@ -2522,40 +2307,32 @@ let calendarSlots = CALENDAR_CONCURRENCY;
 const calendarQueue: (() => void)[] = [];
 
 async function calendarSlot<T>(work: () => Promise<T>): Promise<T> {
-  if (calendarSlots > 0) calendarSlots--;
-  else await new Promise<void>((resolve) => calendarQueue.push(resolve));
-  try {
-    return await work();
-  } finally {
-    const next = calendarQueue.shift();
-    if (next) next();
-    else calendarSlots++;
-  }
+	if (calendarSlots > 0) calendarSlots--;
+	else await new Promise<void>((resolve) => calendarQueue.push(resolve));
+	try {
+		return await work();
+	} finally {
+		const next = calendarQueue.shift();
+		if (next) next();
+		else calendarSlots++;
+	}
 }
 
 /** Today, Eastern — the calendar's own day. */
 function easternToday(): string {
-  return new Date(easternWall(Date.now())).toISOString().slice(0, 10);
+	return new Date(easternWall(Date.now())).toISOString().slice(0, 10);
 }
 
 /** Every company on one day of the earnings calendar. */
-async function calendarDay(
-  date: string,
-  today: string,
-): Promise<CalendarPrint[]> {
-  return cached(
-    `nasdaq:earnings-calendar:${date}`,
-    { ttl: date < today ? PAST_DAY_TTL_MS : TODAY_TTL_MS },
-    () =>
-      calendarSlot(async () =>
-        calendarPrints(
-          await get<CalendarBody>(
-            `/calendar/earnings?date=${date}`,
-            "calendar",
-          ),
-        ),
-      ),
-  );
+async function calendarDay(date: string, today: string): Promise<CalendarPrint[]> {
+	return cached(
+		`nasdaq:earnings-calendar:${date}`,
+		{ ttl: date < today ? PAST_DAY_TTL_MS : TODAY_TTL_MS },
+		() =>
+			calendarSlot(async () =>
+				calendarPrints(await get<CalendarBody>(`/calendar/earnings?date=${date}`, 'calendar'))
+			)
+	);
 }
 
 /**
@@ -2568,19 +2345,12 @@ async function calendarDay(
  * labels its quarters exactly as one read from the surprise table does.
  */
 export function calendarPrints(body: CalendarBody | null): CalendarPrint[] {
-  return (body?.rows ?? []).flatMap((r) => {
-    const symbol = r.symbol?.trim().toUpperCase();
-    const period = r.fiscalQuarterEnding?.trim().replace(/[/-]+/, " ");
-    if (!symbol || !period || !fiscalKey(period)) return [];
-    return [
-      {
-        symbol,
-        period,
-        epsEstimate: money(r.epsForecast),
-        epsActual: money(r.eps),
-      },
-    ];
-  });
+	return (body?.rows ?? []).flatMap((r) => {
+		const symbol = r.symbol?.trim().toUpperCase();
+		const period = r.fiscalQuarterEnding?.trim().replace(/[/-]+/, ' ');
+		if (!symbol || !period || !fiscalKey(period)) return [];
+		return [{ symbol, period, epsEstimate: money(r.epsForecast), epsActual: money(r.eps) }];
+	});
 }
 
 /**
@@ -2591,22 +2361,22 @@ export function calendarPrints(body: CalendarBody | null): CalendarPrint[] {
  * not taken for this one.
  */
 export function printFor(
-  prints: CalendarPrint[],
-  symbol: string,
-  quarterEnd: string,
+	prints: CalendarPrint[],
+	symbol: string,
+	quarterEnd: string
 ): CalendarPrint | undefined {
-  const key = fiscalKey(quarterEnd);
-  return prints.find((p) => {
-    if (p.symbol !== symbol) return false;
-    const apart = monthsApart(fiscalKey(p.period), key);
-    return apart !== undefined && apart <= 1;
-  });
+	const key = fiscalKey(quarterEnd);
+	return prints.find((p) => {
+		if (p.symbol !== symbol) return false;
+		const apart = monthsApart(fiscalKey(p.period), key);
+		return apart !== undefined && apart <= 1;
+	});
 }
 
 /** What one quarter's search came back with. */
 type Search =
-  | { found: { day: string; print: CalendarPrint }; failure?: undefined }
-  | { found?: undefined; failure?: UpstreamError };
+	| { found: { day: string; print: CalendarPrint }; failure?: undefined }
+	| { found?: undefined; failure?: UpstreamError };
 
 /**
  * Where to look next, shared by every quarter of one history's search.
@@ -2616,11 +2386,11 @@ type Search =
  * up on its next wave rather than fanning out from a seed now known wrong.
  */
 interface Hint {
-  lag: number;
-  weekday?: number;
-  size: number;
-  /** Called once, when the first quarter is found. */
-  learned?: () => void;
+	lag: number;
+	weekday?: number;
+	size: number;
+	/** Called once, when the first quarter is found. */
+	learned?: () => void;
 }
 
 /**
@@ -2634,55 +2404,49 @@ interface Hint {
  * missing rather than short.
  */
 async function searchQuarter(
-  symbol: string,
-  quarterEnd: string,
-  today: string,
-  hint: Hint,
-  budget: { left: number },
+	symbol: string,
+	quarterEnd: string,
+	today: string,
+	hint: Hint,
+	budget: { left: number }
 ): Promise<Search> {
-  const tried = new Set<string>();
-  let failure: UpstreamError | undefined;
+	const tried = new Set<string>();
+	let failure: UpstreamError | undefined;
 
-  while (budget.left > 0) {
-    const wave = searchDays(quarterEnd, today, hint.lag, hint.weekday)
-      .filter((d) => !tried.has(d))
-      .slice(0, Math.min(hint.size, budget.left));
-    if (!wave.length) break;
-    budget.left -= wave.length;
-    for (const d of wave) tried.add(d);
+	while (budget.left > 0) {
+		const wave = searchDays(quarterEnd, today, hint.lag, hint.weekday)
+			.filter((d) => !tried.has(d))
+			.slice(0, Math.min(hint.size, budget.left));
+		if (!wave.length) break;
+		budget.left -= wave.length;
+		for (const d of wave) tried.add(d);
 
-    const reads = await Promise.allSettled(
-      wave.map((d) => calendarDay(d, today)),
-    );
-    for (let j = 0; j < wave.length; j++) {
-      const read = reads[j];
-      if (read.status === "rejected") {
-        failure ??=
-          read.reason instanceof UpstreamError
-            ? read.reason
-            : new UpstreamError(
-                "nasdaq/calendar",
-                502,
-                "nasdaq/calendar failed",
-              );
-        continue;
-      }
-      const print = printFor(read.value, symbol, quarterEnd);
-      // Today's calendar lists the day's reporters before they print; a
-      // line with no actual yet is a scheduled report, not a reported one.
-      if (print && (wave[j] < today || print.epsActual !== undefined)) {
-        if (hint.weekday === undefined) {
-          hint.lag = daysBetween(quarterEnd, wave[j]) ?? hint.lag;
-          hint.weekday = new Date(`${wave[j]}T00:00:00Z`).getUTCDay();
-          hint.size = SEARCH_WAVE;
-          hint.learned?.();
-        }
-        return { found: { day: wave[j], print } };
-      }
-    }
-  }
+		const reads = await Promise.allSettled(wave.map((d) => calendarDay(d, today)));
+		for (let j = 0; j < wave.length; j++) {
+			const read = reads[j];
+			if (read.status === 'rejected') {
+				failure ??=
+					read.reason instanceof UpstreamError
+						? read.reason
+						: new UpstreamError('nasdaq/calendar', 502, 'nasdaq/calendar failed');
+				continue;
+			}
+			const print = printFor(read.value, symbol, quarterEnd);
+			// Today's calendar lists the day's reporters before they print; a
+			// line with no actual yet is a scheduled report, not a reported one.
+			if (print && (wave[j] < today || print.epsActual !== undefined)) {
+				if (hint.weekday === undefined) {
+					hint.lag = daysBetween(quarterEnd, wave[j]) ?? hint.lag;
+					hint.weekday = new Date(`${wave[j]}T00:00:00Z`).getUTCDay();
+					hint.size = SEARCH_WAVE;
+					hint.learned?.();
+				}
+				return { found: { day: wave[j], print } };
+			}
+		}
+	}
 
-  return { failure };
+	return { failure };
 }
 
 /**
@@ -2699,39 +2463,34 @@ async function searchQuarter(
  * one's newest print is looked for first.
  */
 export function searchPlan(
-  statement: StatementQuarter[],
-  next: NextEarnings | null | undefined,
-  today: string,
+	statement: StatementQuarter[],
+	next: NextEarnings | null | undefined,
+	today: string
 ): { projected?: string; quarters: string[]; lag: number } {
-  const quarters = statement.map((q) => q.end);
-  const successor = quarters[0] ? nextQuarterEnd(quarters[0]) : undefined;
-  if (!successor) return { quarters, lag: DEFAULT_LAG };
+	const quarters = statement.map((q) => q.end);
+	const successor = quarters[0] ? nextQuarterEnd(quarters[0]) : undefined;
+	if (!successor) return { quarters, lag: DEFAULT_LAG };
 
-  // The quarter the next scheduled report is for: the successor if it has
-  // not reported yet, otherwise the one after it.
-  const lagTo = (end: string | undefined) =>
-    end && next ? daysBetween(end, next.date) : undefined;
-  const plausible = (days: number | undefined) =>
-    days !== undefined && days >= SEARCH_FROM && days <= SEARCH_TO;
-  const after = nextQuarterEnd(successor);
-  const reportsFor = [successor, after].find((end) =>
-    !next || !end
-      ? false
-      : next.period
-        ? (monthsApart(fiscalKey(next.period), fiscalKey(end)) ?? 99) <= 1
-        : plausible(lagTo(end)) && (end !== successor || next.date >= today),
-  );
+	// The quarter the next scheduled report is for: the successor if it has
+	// not reported yet, otherwise the one after it.
+	const lagTo = (end: string | undefined) => (end && next ? daysBetween(end, next.date) : undefined);
+	const plausible = (days: number | undefined) =>
+		days !== undefined && days >= SEARCH_FROM && days <= SEARCH_TO;
+	const after = nextQuarterEnd(successor);
+	const reportsFor = [successor, after].find((end) =>
+		!next || !end
+			? false
+			: next.period
+				? (monthsApart(fiscalKey(next.period), fiscalKey(end)) ?? 99) <= 1
+				: plausible(lagTo(end)) && (end !== successor || next.date >= today)
+	);
 
-  const pending = reportsFor === successor;
-  const seeded = lagTo(reportsFor);
-  const lag = plausible(seeded) ? seeded! : DEFAULT_LAG;
+	const pending = reportsFor === successor;
+	const seeded = lagTo(reportsFor);
+	const lag = plausible(seeded) ? seeded! : DEFAULT_LAG;
 
-  const started = (daysBetween(successor, today) ?? -1) >= SEARCH_FROM;
-  return {
-    projected: pending || !started ? undefined : successor,
-    quarters,
-    lag,
-  };
+	const started = (daysBetween(successor, today) ?? -1) >= SEARCH_FROM;
+	return { projected: pending || !started ? undefined : successor, quarters, lag };
 }
 
 /**
@@ -2755,93 +2514,82 @@ export function searchPlan(
  * says so in `missing`.
  */
 async function calendarHistory(
-  symbol: string,
-  statement: StatementQuarter[],
-  cause: UpstreamError,
-  next: NextEarnings | null,
+	symbol: string,
+	statement: StatementQuarter[],
+	cause: UpstreamError,
+	next: NextEarnings | null
 ): Promise<EarningsHistoryRead> {
-  const today = easternToday();
-  const plan = searchPlan(statement, next, today);
-  const budget = { left: DAY_BUDGET };
+	const today = easternToday();
+	const plan = searchPlan(statement, next, today);
+	const budget = { left: DAY_BUDGET };
 
-  const revenue = new Map<string, number>();
-  for (const q of statement) {
-    const key = fiscalKey(q.end);
-    if (key && q.revenue !== undefined) revenue.set(key, q.revenue);
-  }
+	const revenue = new Map<string, number>();
+	for (const q of statement) {
+		const key = fiscalKey(q.end);
+		if (key && q.revenue !== undefined) revenue.set(key, q.revenue);
+	}
 
-  const hint: Hint = { lag: plan.lag, size: SEED_WAVE };
-  const learned = new Promise<void>((resolve) => (hint.learned = resolve));
-  const search = (end: string) =>
-    searchQuarter(symbol, end, today, hint, budget);
+	const hint: Hint = { lag: plan.lag, size: SEED_WAVE };
+	const learned = new Promise<void>((resolve) => (hint.learned = resolve));
+	const search = (end: string) => searchQuarter(symbol, end, today, hint, budget);
 
-  // The newest filed quarter, and the unfiled successor beside it, are
-  // searched from the seed straight away…
-  let successorFound = false;
-  const successor = plan.projected
-    ? search(plan.projected).then((r) => ((successorFound = !!r.found), r))
-    : undefined;
-  const first = search(plan.quarters[0]);
+	// The newest filed quarter, and the unfiled successor beside it, are
+	// searched from the seed straight away…
+	let successorFound = false;
+	const successor = plan.projected
+		? search(plan.projected).then((r) => ((successorFound = !!r.found), r))
+		: undefined;
+	const first = search(plan.quarters[0]);
 
-  // …and the older ones the moment either has found the lag and weekday, or
-  // once both have given up. Three of them while the successor is unfound,
-  // which with the newest makes four; if the successor turns up later, the
-  // oldest was read for nothing and is dropped below.
-  await Promise.race([learned, Promise.all([successor, first])]);
-  const filedEnds = plan.quarters.slice(
-    0,
-    successorFound ? HISTORY_QUARTERS - 1 : HISTORY_QUARTERS,
-  );
-  const filed = await Promise.all([first, ...filedEnds.slice(1).map(search)]);
-  const projected = await successor;
+	// …and the older ones the moment either has found the lag and weekday, or
+	// once both have given up. Three of them while the successor is unfound,
+	// which with the newest makes four; if the successor turns up later, the
+	// oldest was read for nothing and is dropped below.
+	await Promise.race([learned, Promise.all([successor, first])]);
+	const filedEnds = plan.quarters.slice(0, successorFound ? HISTORY_QUARTERS - 1 : HISTORY_QUARTERS);
+	const filed = await Promise.all([first, ...filedEnds.slice(1).map(search)]);
+	const projected = await successor;
 
-  const quarter = (
-    end: string,
-    { day, print }: { day: string; print: CalendarPrint },
-  ) => {
-    // The statement's month, not the calendar's: the two may word a
-    // 52/53-week quarter a month apart, and revenue is keyed on the first.
-    const key = fiscalKey(end);
-    return {
-      fiscalQuarterEnd: print.period,
-      reported: day,
-      epsEstimate: print.epsEstimate,
-      epsActual: print.epsActual,
-      revenueActual: key ? revenue.get(key) : undefined,
-    } satisfies ReportedQuarter;
-  };
+	const quarter = (end: string, { day, print }: { day: string; print: CalendarPrint }) => {
+		// The statement's month, not the calendar's: the two may word a
+		// 52/53-week quarter a month apart, and revenue is keyed on the first.
+		const key = fiscalKey(end);
+		return {
+			fiscalQuarterEnd: print.period,
+			reported: day,
+			epsEstimate: print.epsEstimate,
+			epsActual: print.epsActual,
+			revenueActual: key ? revenue.get(key) : undefined
+		} satisfies ReportedQuarter;
+	};
 
-  // The four newest slots. The successor is a guess that it has reported,
-  // so it takes a slot only when found — not finding it is the ordinary
-  // answer between quarters, not a gap in the history.
-  const slots = [
-    ...(projected?.found ? [{ end: plan.projected!, result: projected }] : []),
-    ...filedEnds.map((end, i) => ({ end, result: filed[i] })),
-  ].slice(0, HISTORY_QUARTERS);
+	// The four newest slots. The successor is a guess that it has reported,
+	// so it takes a slot only when found — not finding it is the ordinary
+	// answer between quarters, not a gap in the history.
+	const slots = [
+		...(projected?.found ? [{ end: plan.projected!, result: projected }] : []),
+		...filedEnds.map((end, i) => ({ end, result: filed[i] }))
+	].slice(0, HISTORY_QUARTERS);
 
-  const found = slots.flatMap((s) =>
-    s.result.found ? [quarter(s.end, s.result.found)] : [],
-  );
-  if (!found.length) {
-    const failure = [projected, ...filed].find((r) => r?.failure)?.failure;
-    throw failure ?? cause;
-  }
+	const found = slots.flatMap((s) => (s.result.found ? [quarter(s.end, s.result.found)] : []));
+	if (!found.length) {
+		const failure = [projected, ...filed].find((r) => r?.failure)?.failure;
+		throw failure ?? cause;
+	}
 
-  return {
-    quarters: found.sort((a, b) => b.reported.localeCompare(a.reported)),
-    origin: "calendar",
-    missing: slots
-      .filter((s) => !s.result.found)
-      .map((s) => statementPeriod(s.end)),
-  };
+	return {
+		quarters: found.sort((a, b) => b.reported.localeCompare(a.reported)),
+		origin: 'calendar',
+		missing: slots.filter((s) => !s.result.found).map((s) => statementPeriod(s.end))
+	};
 }
 
 /** `2026-03-28` → `Mar 2026`, the wording a quarter carries everywhere else. */
 function statementPeriod(end: string): string {
-  const key = fiscalKey(end) ?? "";
-  const [year, month] = key.split("-");
-  const name = MONTH_KEYS[Number(month) - 1];
-  return name ? `${name[0].toUpperCase()}${name.slice(1)} ${year}` : end;
+	const key = fiscalKey(end) ?? '';
+	const [year, month] = key.split('-');
+	const name = MONTH_KEYS[Number(month) - 1];
+	return name ? `${name[0].toUpperCase()}${name.slice(1)} ${year}` : end;
 }
 
 /* ---- The economic calendar ----------------------------------------------- */
@@ -2856,30 +2604,30 @@ function statementPeriod(end: string): string {
  * and let it render. There is no arithmetic downstream that would need a float.
  */
 export interface EconomicEvent {
-  /** `YYYY-MM-DD`, the day asked for. */
-  date: string;
-  /** Release time as the feed stamps it, `HH:MM`. Empty when it gives none. */
-  time: string;
-  eventName: string;
-  /** The reported figure, absent until the release lands. */
-  actual?: string;
-  /** The survey, absent for the many series nobody surveys. */
-  consensus?: string;
-  /** The prior reading. */
-  previous?: string;
+	/** `YYYY-MM-DD`, the day asked for. */
+	date: string;
+	/** Release time as the feed stamps it, `HH:MM`. Empty when it gives none. */
+	time: string;
+	eventName: string;
+	/** The reported figure, absent until the release lands. */
+	actual?: string;
+	/** The survey, absent for the many series nobody surveys. */
+	consensus?: string;
+	/** The prior reading. */
+	previous?: string;
 }
 
 interface EconomicRow {
-  gmt?: string;
-  country?: string;
-  eventName?: string;
-  actual?: string;
-  consensus?: string;
-  previous?: string;
+	gmt?: string;
+	country?: string;
+	eventName?: string;
+	actual?: string;
+	consensus?: string;
+	previous?: string;
 }
 
 interface EconomicBody {
-  rows?: EconomicRow[];
+	rows?: EconomicRow[];
 }
 
 /**
@@ -2894,9 +2642,9 @@ interface EconomicBody {
  * printed zero.
  */
 function cellOrNone(value: string | undefined): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const text = decodeEntities(value).trim();
-  return text && !/^(n\/?a|--|—)$/i.test(text) ? text : undefined;
+	if (typeof value !== 'string') return undefined;
+	const text = decodeEntities(value).trim();
+	return text && !/^(n\/?a|--|—)$/i.test(text) ? text : undefined;
 }
 
 /**
@@ -2919,109 +2667,94 @@ function cellOrNone(value: string | undefined): string | undefined {
  * composition holds the near days on a shorter TTL of its own.
  */
 export async function economicEventsOn(date: string): Promise<EconomicEvent[]> {
-  return cached(
-    `nasdaq:economic:${date}`,
-    { ttl: 12 * 60 * 60_000 },
-    async () => {
-      const d = await get<EconomicBody>(
-        `/calendar/economicevents?date=${date}`,
-        "economic",
-      );
+	return cached(`nasdaq:economic:${date}`, { ttl: 12 * 60 * 60_000 }, async () => {
+		const d = await get<EconomicBody>(`/calendar/economicevents?date=${date}`, 'economic');
 
-      return (d?.rows ?? [])
-        .filter(
-          (r) => r.country === "United States" && (r.eventName ?? "").trim(),
-        )
-        .map(
-          (r): EconomicEvent => ({
-            date,
-            time: cellOrNone(r.gmt) ?? "",
-            eventName: decodeEntities(r.eventName ?? "").trim(),
-            actual: cellOrNone(r.actual),
-            consensus: cellOrNone(r.consensus),
-            previous: cellOrNone(r.previous),
-          }),
-        );
-    },
-  );
+		return (d?.rows ?? [])
+			.filter((r) => r.country === 'United States' && (r.eventName ?? '').trim())
+			.map((r): EconomicEvent => ({
+				date,
+				time: cellOrNone(r.gmt) ?? '',
+				eventName: decodeEntities(r.eventName ?? '').trim(),
+				actual: cellOrNone(r.actual),
+				consensus: cellOrNone(r.consensus),
+				previous: cellOrNone(r.previous)
+			}));
+	});
 }
 
 /* ---- Insider transactions ------------------------------------------------ */
 
 interface CounterTable {
-  rows?: { insiderTrade?: string; months3?: string; months12?: string }[];
+	rows?: { insiderTrade?: string; months3?: string; months12?: string }[];
 }
 
 interface InsiderBody {
-  numberOfTrades?: CounterTable;
-  numberOfSharesTraded?: CounterTable;
-  transactionTable?: {
-    table?: {
-      rows?: {
-        insider?: string;
-        relation?: string;
-        lastDate?: string;
-        transactionType?: string;
-        ownType?: string;
-        sharesTraded?: string;
-        lastPrice?: string;
-        sharesHeld?: string;
-      }[];
-    };
-  };
+	numberOfTrades?: CounterTable;
+	numberOfSharesTraded?: CounterTable;
+	transactionTable?: {
+		table?: {
+			rows?: {
+				insider?: string;
+				relation?: string;
+				lastDate?: string;
+				transactionType?: string;
+				ownType?: string;
+				sharesTraded?: string;
+				lastPrice?: string;
+				sharesHeld?: string;
+			}[];
+		};
+	};
 }
 
 /** One Form 4 line. */
 export interface InsiderRow {
-  insider: string;
-  relation: string;
-  /** `YYYY-MM-DD`. */
-  date: string;
-  /** The upstream's own word for the transaction. */
-  type: string;
-  shares: number;
-  /** Absent where there was no market price — see `insiderTrades` below. */
-  price?: number;
-  heldAfter?: number;
-  /** Held directly, as opposed to through a trust or partnership. */
-  direct: boolean;
+	insider: string;
+	relation: string;
+	/** `YYYY-MM-DD`. */
+	date: string;
+	/** The upstream's own word for the transaction. */
+	type: string;
+	shares: number;
+	/** Absent where there was no market price — see `insiderTrades` below. */
+	price?: number;
+	heldAfter?: number;
+	/** Held directly, as opposed to through a trust or partnership. */
+	direct: boolean;
 }
 
 /** One holder's line on the 13F register. */
 export interface HolderRow {
-  name: string;
-  /** The quarter this holder filed to, `YYYY-MM-DD`. */
-  filed: string;
-  sharesHeld: number;
-  sharesChange?: number;
-  changePct?: number;
-  /** Whole currency units, converted from the thousands the upstream reports. */
-  value?: number;
+	name: string;
+	/** The quarter this holder filed to, `YYYY-MM-DD`. */
+	filed: string;
+	sharesHeld: number;
+	sharesChange?: number;
+	changePct?: number;
+	/** Whole currency units, converted from the thousands the upstream reports. */
+	value?: number;
 }
 
 /** The Form 4 rows, and the counters that come with them. */
 export interface InsiderActivity {
-  summary: {
-    buys3m?: number;
-    sells3m?: number;
-    trades12m?: number;
-    sharesBought3m?: number;
-    sharesSold3m?: number;
-    sharesBought12m?: number;
-    sharesSold12m?: number;
-    sharesTraded12m?: number;
-  };
-  trades: InsiderRow[];
+	summary: {
+		buys3m?: number;
+		sells3m?: number;
+		trades12m?: number;
+		sharesBought3m?: number;
+		sharesSold3m?: number;
+		sharesBought12m?: number;
+		sharesSold12m?: number;
+		sharesTraded12m?: number;
+	};
+	trades: InsiderRow[];
 }
 
 /** Reads one labelled row out of Nasdaq's little counter tables. */
-function counter(
-  table: CounterTable | undefined,
-  label: RegExp,
-  span: "3m" | "12m",
-): number | undefined {
-  const row = table?.rows?.find((r) => label.test(r.insiderTrade ?? ""));
-  return money(span === "3m" ? row?.months3 : row?.months12);
+function counter(table: CounterTable | undefined, label: RegExp, span: '3m' | '12m'): number | undefined {
+	const row = table?.rows?.find((r) => label.test(r.insiderTrade ?? ''));
+	return money(span === '3m' ? row?.months3 : row?.months12);
 }
 
 /**
@@ -3041,118 +2774,100 @@ function counter(
  * Six hours. Form 4s are filed within two business days of a trade and land in
  * batches; nothing here changes between one minute and the next.
  */
-export async function insiderTrades(
-  symbol: string,
-): Promise<InsiderActivity | null> {
-  return cached(
-    `nasdaq:insider:${symbol}`,
-    { ttl: STATIC_TTL_MS },
-    async () => {
-      const d = await get<InsiderBody>(
-        // The insider check reads the cap to know when the rows ran out before
-        // its 90 days did — one number, so the two cannot drift.
-        `/company/${encodeURIComponent(symbol)}/insider-trades?limit=${INSIDER_ROWS}&type=ALL`,
-        "insider",
-      );
-      if (!d) return null;
+export async function insiderTrades(symbol: string): Promise<InsiderActivity | null> {
+	return cached(`nasdaq:insider:${symbol}`, { ttl: STATIC_TTL_MS }, async () => {
+		const d = await get<InsiderBody>(
+			// The insider check reads the cap to know when the rows ran out before
+			// its 90 days did — one number, so the two cannot drift.
+			`/company/${encodeURIComponent(symbol)}/insider-trades?limit=${INSIDER_ROWS}&type=ALL`,
+			'insider'
+		);
+		if (!d) return null;
 
-      const trades = (d.transactionTable?.table?.rows ?? [])
-        .map((r): InsiderRow | undefined => {
-          const date = isoDate(r.lastDate);
-          const shares = money(r.sharesTraded);
-          if (!date || shares === undefined) return undefined;
-          return {
-            insider: (r.insider ?? "").trim(),
-            relation: (r.relation ?? "").trim(),
-            date,
-            type: (r.transactionType ?? "").trim(),
-            shares,
-            price: positive(r.lastPrice),
-            heldAfter: money(r.sharesHeld),
-            direct: /direct/i.test(r.ownType ?? ""),
-          };
-        })
-        .filter((r): r is InsiderRow => r !== undefined);
+		const trades = (d.transactionTable?.table?.rows ?? [])
+			.map((r): InsiderRow | undefined => {
+				const date = isoDate(r.lastDate);
+				const shares = money(r.sharesTraded);
+				if (!date || shares === undefined) return undefined;
+				return {
+					insider: (r.insider ?? '').trim(),
+					relation: (r.relation ?? '').trim(),
+					date,
+					type: (r.transactionType ?? '').trim(),
+					shares,
+					price: positive(r.lastPrice),
+					heldAfter: money(r.sharesHeld),
+					direct: /direct/i.test(r.ownType ?? '')
+				};
+			})
+			.filter((r): r is InsiderRow => r !== undefined);
 
-      return {
-        summary: {
-          buys3m: counter(d.numberOfTrades, /open market buys/i, "3m"),
-          sells3m: counter(d.numberOfTrades, /number of sells/i, "3m"),
-          trades12m: counter(d.numberOfTrades, /total insider trades/i, "12m"),
-          sharesBought3m: counter(
-            d.numberOfSharesTraded,
-            /shares bought/i,
-            "3m",
-          ),
-          sharesSold3m: counter(d.numberOfSharesTraded, /shares sold/i, "3m"),
-          sharesBought12m: counter(
-            d.numberOfSharesTraded,
-            /shares bought/i,
-            "12m",
-          ),
-          sharesSold12m: counter(d.numberOfSharesTraded, /shares sold/i, "12m"),
-          sharesTraded12m: counter(
-            d.numberOfSharesTraded,
-            /total shares traded/i,
-            "12m",
-          ),
-        },
-        trades,
-      };
-    },
-  );
+		return {
+			summary: {
+				buys3m: counter(d.numberOfTrades, /open market buys/i, '3m'),
+				sells3m: counter(d.numberOfTrades, /number of sells/i, '3m'),
+				trades12m: counter(d.numberOfTrades, /total insider trades/i, '12m'),
+				sharesBought3m: counter(d.numberOfSharesTraded, /shares bought/i, '3m'),
+				sharesSold3m: counter(d.numberOfSharesTraded, /shares sold/i, '3m'),
+				sharesBought12m: counter(d.numberOfSharesTraded, /shares bought/i, '12m'),
+				sharesSold12m: counter(d.numberOfSharesTraded, /shares sold/i, '12m'),
+				sharesTraded12m: counter(d.numberOfSharesTraded, /total shares traded/i, '12m')
+			},
+			trades
+		};
+	});
 }
 
 /* ---- Institutional holdings ---------------------------------------------- */
 
 interface PositionTable {
-  rows?: { positions?: string; holders?: string; shares?: string }[];
+	rows?: { positions?: string; holders?: string; shares?: string }[];
 }
 
 interface HoldingsBody {
-  ownershipSummary?: {
-    SharesOutstandingPCT?: { value?: string };
-    ShareoutstandingTotal?: { value?: string };
-    TotalHoldingsValue?: { value?: string };
-  };
-  activePositions?: PositionTable;
-  newSoldOutPositions?: PositionTable;
-  holdingsTransactions?: {
-    table?: {
-      rows?: {
-        ownerName?: string;
-        date?: string;
-        sharesHeld?: string;
-        sharesChange?: string;
-        sharesChangePCT?: string;
-        marketValue?: string;
-      }[];
-    };
-  };
+	ownershipSummary?: {
+		SharesOutstandingPCT?: { value?: string };
+		ShareoutstandingTotal?: { value?: string };
+		TotalHoldingsValue?: { value?: string };
+	};
+	activePositions?: PositionTable;
+	newSoldOutPositions?: PositionTable;
+	holdingsTransactions?: {
+		table?: {
+			rows?: {
+				ownerName?: string;
+				date?: string;
+				sharesHeld?: string;
+				sharesChange?: string;
+				sharesChangePCT?: string;
+				marketValue?: string;
+			}[];
+		};
+	};
 }
 
 export interface InstitutionalHoldings {
-  summary: {
-    institutionalPct?: number;
-    sharesOutstanding?: number;
-    value?: number;
-    holders?: number;
-    sharesHeld?: number;
-    increasedHolders?: number;
-    increasedShares?: number;
-    decreasedHolders?: number;
-    decreasedShares?: number;
-    newHolders?: number;
-    newShares?: number;
-    soldOutHolders?: number;
-    soldOutShares?: number;
-  };
-  holders: HolderRow[];
+	summary: {
+		institutionalPct?: number;
+		sharesOutstanding?: number;
+		value?: number;
+		holders?: number;
+		sharesHeld?: number;
+		increasedHolders?: number;
+		increasedShares?: number;
+		decreasedHolders?: number;
+		decreasedShares?: number;
+		newHolders?: number;
+		newShares?: number;
+		soldOutHolders?: number;
+		soldOutShares?: number;
+	};
+	holders: HolderRow[];
 }
 
 function position(table: PositionTable | undefined, label: RegExp) {
-  const row = table?.rows?.find((r) => label.test(r.positions ?? ""));
-  return { holders: money(row?.holders), shares: money(row?.shares) };
+	const row = table?.rows?.find((r) => label.test(r.positions ?? ''));
+	return { holders: money(row?.holders), shares: money(row?.shares) };
 }
 
 /**
@@ -3174,101 +2889,84 @@ function position(table: PositionTable | undefined, label: RegExp) {
  * it is one screen. Six hours, for the reason Form 4s are — a 13F is a
  * quarterly document.
  */
-export async function institutionalHoldings(
-  symbol: string,
-): Promise<InstitutionalHoldings | null> {
-  return cached(
-    `nasdaq:holdings:${symbol}`,
-    { ttl: STATIC_TTL_MS },
-    async () => {
-      const d = await get<HoldingsBody>(
-        `/company/${encodeURIComponent(symbol)}/institutional-holdings?limit=12&type=TOTAL`,
-        "holdings",
-      );
-      if (!d) return null;
+export async function institutionalHoldings(symbol: string): Promise<InstitutionalHoldings | null> {
+	return cached(`nasdaq:holdings:${symbol}`, { ttl: STATIC_TTL_MS }, async () => {
+		const d = await get<HoldingsBody>(
+			`/company/${encodeURIComponent(symbol)}/institutional-holdings?limit=12&type=TOTAL`,
+			'holdings'
+		);
+		if (!d) return null;
 
-      const increased = position(d.activePositions, /increased/i);
-      const decreased = position(d.activePositions, /decreased/i);
-      const total = position(d.activePositions, /total institutional/i);
-      const fresh = position(d.newSoldOutPositions, /new positions/i);
-      const soldOut = position(d.newSoldOutPositions, /sold out/i);
+		const increased = position(d.activePositions, /increased/i);
+		const decreased = position(d.activePositions, /decreased/i);
+		const total = position(d.activePositions, /total institutional/i);
+		const fresh = position(d.newSoldOutPositions, /new positions/i);
+		const soldOut = position(d.newSoldOutPositions, /sold out/i);
 
-      /*
-       * Two different multipliers, and they are not interchangeable.
-       *
-       * Nasdaq labels both summary figures itself: `Total Shares Outstanding
-       * (millions)` and `Total Value of Holdings (millions)`. The *per-holder*
-       * `marketValue` beside them is headed `Value (In 1,000s)`. Treating the
-       * summary as thousands renders NVDA's register as $4.2B rather than
-       * $4.2T — a number that is wrong by a factor of a thousand and looks
-       * entirely plausible on screen, which is why the conversion happens here
-       * against the upstream's own label rather than at a call site.
-       */
-      const sharesMillions = money(
-        d.ownershipSummary?.ShareoutstandingTotal?.value,
-      );
-      const valueMillions = money(
-        d.ownershipSummary?.TotalHoldingsValue?.value,
-      );
+		/*
+		 * Two different multipliers, and they are not interchangeable.
+		 *
+		 * Nasdaq labels both summary figures itself: `Total Shares Outstanding
+		 * (millions)` and `Total Value of Holdings (millions)`. The *per-holder*
+		 * `marketValue` beside them is headed `Value (In 1,000s)`. Treating the
+		 * summary as thousands renders NVDA's register as $4.2B rather than
+		 * $4.2T — a number that is wrong by a factor of a thousand and looks
+		 * entirely plausible on screen, which is why the conversion happens here
+		 * against the upstream's own label rather than at a call site.
+		 */
+		const sharesMillions = money(d.ownershipSummary?.ShareoutstandingTotal?.value);
+		const valueMillions = money(d.ownershipSummary?.TotalHoldingsValue?.value);
 
-      const holders = (d.holdingsTransactions?.table?.rows ?? [])
-        .map((r): HolderRow | undefined => {
-          const filed = isoDate(r.date);
-          const sharesHeld = money(r.sharesHeld);
-          if (!filed || sharesHeld === undefined) return undefined;
-          const valueThousands = money(r.marketValue);
-          return {
-            name: (r.ownerName ?? "").trim(),
-            filed,
-            sharesHeld,
-            sharesChange: money(r.sharesChange),
-            changePct: money(r.sharesChangePCT),
-            value:
-              valueThousands === undefined ? undefined : valueThousands * 1_000,
-          };
-        })
-        .filter((r): r is HolderRow => r !== undefined);
+		const holders = (d.holdingsTransactions?.table?.rows ?? [])
+			.map((r): HolderRow | undefined => {
+				const filed = isoDate(r.date);
+				const sharesHeld = money(r.sharesHeld);
+				if (!filed || sharesHeld === undefined) return undefined;
+				const valueThousands = money(r.marketValue);
+				return {
+					name: (r.ownerName ?? '').trim(),
+					filed,
+					sharesHeld,
+					sharesChange: money(r.sharesChange),
+					changePct: money(r.sharesChangePCT),
+					value: valueThousands === undefined ? undefined : valueThousands * 1_000
+				};
+			})
+			.filter((r): r is HolderRow => r !== undefined);
 
-      return {
-        summary: {
-          institutionalPct: money(
-            d.ownershipSummary?.SharesOutstandingPCT?.value,
-          ),
-          sharesOutstanding:
-            sharesMillions === undefined
-              ? undefined
-              : sharesMillions * 1_000_000,
-          value:
-            valueMillions === undefined ? undefined : valueMillions * 1_000_000,
-          holders: total.holders,
-          sharesHeld: total.shares,
-          increasedHolders: increased.holders,
-          increasedShares: increased.shares,
-          decreasedHolders: decreased.holders,
-          decreasedShares: decreased.shares,
-          newHolders: fresh.holders,
-          newShares: fresh.shares,
-          soldOutHolders: soldOut.holders,
-          soldOutShares: soldOut.shares,
-        },
-        holders,
-      };
-    },
-  );
+		return {
+			summary: {
+				institutionalPct: money(d.ownershipSummary?.SharesOutstandingPCT?.value),
+				sharesOutstanding: sharesMillions === undefined ? undefined : sharesMillions * 1_000_000,
+				value: valueMillions === undefined ? undefined : valueMillions * 1_000_000,
+				holders: total.holders,
+				sharesHeld: total.shares,
+				increasedHolders: increased.holders,
+				increasedShares: increased.shares,
+				decreasedHolders: decreased.holders,
+				decreasedShares: decreased.shares,
+				newHolders: fresh.holders,
+				newShares: fresh.shares,
+				soldOutHolders: soldOut.holders,
+				soldOutShares: soldOut.shares
+			},
+			holders
+		};
+	});
 }
 
 /* ---- Company profile ---------------------------------------------------- */
 
 export interface CompanyProfile {
-  /** The company's name as Nasdaq lists it. */
-  name?: string;
-  /** The website it gives. */
-  url?: string;
+	/** The company's name as Nasdaq lists it. */
+	name?: string;
+	/** The website it gives. */
+	url?: string;
 }
 
 interface ProfileBody {
-  CompanyName?: Cell;
-  CompanyUrl?: Cell;
+	CompanyName?: Cell;
+	CompanyUrl?: Cell;
 }
 
 /**
@@ -3285,25 +2983,16 @@ interface ProfileBody {
  *
  * A day: a company changes its name or its website a few times a decade.
  */
-export async function companyProfile(
-  symbol: string,
-): Promise<CompanyProfile | null> {
-  return cached(
-    `nasdaq:profile:${symbol}`,
-    { ttl: 24 * 60 * 60_000 },
-    async () => {
-      const d = await get<ProfileBody>(
-        `/company/${encodeURIComponent(symbol)}/company-profile`,
-        "profile",
-      );
-      if (!d) return null;
-      const text = (c: Cell | undefined) => cellOrNone(c?.value ?? undefined);
-      const url = text(d.CompanyUrl);
-      const profile: CompanyProfile = {
-        ...(text(d.CompanyName) ? { name: text(d.CompanyName) } : {}),
-        ...(url && /^https?:\/\//i.test(url) ? { url } : {}),
-      };
-      return Object.keys(profile).length ? profile : null;
-    },
-  );
+export async function companyProfile(symbol: string): Promise<CompanyProfile | null> {
+	return cached(`nasdaq:profile:${symbol}`, { ttl: 24 * 60 * 60_000 }, async () => {
+		const d = await get<ProfileBody>(`/company/${encodeURIComponent(symbol)}/company-profile`, 'profile');
+		if (!d) return null;
+		const text = (c: Cell | undefined) => cellOrNone(c?.value ?? undefined);
+		const url = text(d.CompanyUrl);
+		const profile: CompanyProfile = {
+			...(text(d.CompanyName) ? { name: text(d.CompanyName) } : {}),
+			...(url && /^https?:\/\//i.test(url) ? { url } : {})
+		};
+		return Object.keys(profile).length ? profile : null;
+	});
 }
