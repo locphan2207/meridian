@@ -20,6 +20,7 @@
  */
 
 import type { ApiError } from '$lib/data/api';
+import { reduceTape, type TapeRow } from '$lib/domain/heat';
 import { prevailing, sessionOf, type TapeSession } from '$lib/domain/session';
 import { UpstreamError } from './http';
 import * as prices from './prices';
@@ -98,16 +99,7 @@ async function priced(limit: number): Promise<nasdaq.UniverseRow[]> {
 	});
 }
 
-interface MapRow {
-	symbol: string;
-	name: string;
-	sector: string;
-	fund: string;
-	industry: string;
-	weight: number;
-	pct?: number;
-	marketCap?: number;
-}
+type MapRow = TapeRow;
 
 /**
  * The S&P 500, each member with its sector, industry, weight and the move the
@@ -191,41 +183,7 @@ export async function overview(): Promise<MarketOverview> {
 	const rows = map?.rows ?? [];
 	const status = statusRes.status === 'fulfilled' ? (statusRes.value?.marketStatus ?? '') : '';
 
-	const bySector = new Map<string, MapRow[]>();
-	for (const row of rows) {
-		const list = bySector.get(row.sector);
-		if (list) list.push(row);
-		else bySector.set(row.sector, [row]);
-	}
-
-	const sectors: SectorHeat[] = [...bySector.entries()]
-		.map(([name, members]) => {
-			const ranked = [...members].sort((a, b) => b.weight - a.weight);
-			const moved = ranked.filter((r) => r.pct !== undefined);
-			const movedWeight = moved.reduce((sum, r) => sum + r.weight, 0);
-
-			return {
-				name,
-				// One fund per sector by construction: `partition` named each
-				// member's sector after the fund that holds it.
-				fund: ranked[0].fund,
-				// Over every member, not the tiles a viewport chooses to draw:
-				// "which sector led" must not change with the window size.
-				weight: ranked.reduce((sum, r) => sum + r.weight, 0),
-				pct: movedWeight
-					? moved.reduce((sum, r) => sum + r.weight * r.pct!, 0) / movedWeight
-					: undefined,
-				names: ranked.map((r) => ({
-					symbol: r.symbol,
-					name: r.name,
-					industry: r.industry,
-					weight: r.weight,
-					pct: r.pct,
-					marketCap: r.marketCap
-				}))
-			};
-		})
-		.sort((a, b) => b.weight - a.weight);
+	const reduced = reduceTape(rows);
 
 	return {
 		fearGreed: fgRes.status === 'fulfilled' ? (fgRes.value ?? undefined) : undefined,
@@ -233,12 +191,11 @@ export async function overview(): Promise<MarketOverview> {
 		session: map?.session ?? sessionOf(status),
 		lastSession: map?.lastSession,
 		membersAsOf: map?.asOf,
-		unpriced: rows.filter((r) => r.pct === undefined).length,
-		// Over the whole index rather than the drawn tiles — counting tiles
-		// would make "how many names are green" a fact about the map's layout.
-		advancing: rows.filter((r) => (r.pct ?? 0) > 0).length,
-		declining: rows.filter((r) => (r.pct ?? 0) < 0).length,
-		sectors,
+		// Over the whole index rather than the drawn tiles — see `reduceTape`.
+		unpriced: reduced.unpriced,
+		advancing: reduced.advancing,
+		declining: reduced.declining,
+		sectors: reduced.sectors,
 		mapError: mapRes.status === 'rejected' ? asApiError(mapRes.reason) : undefined,
 		at: Date.now()
 	};
