@@ -533,6 +533,18 @@ is rebuilt from its filings, so a rerun writes the same documents. It is the
 run and at most forty PDFs at two a second; Firestore under thirty writes a
 day, a few hundred during the backfill.
 
+### The daily scrape
+
+Not a scheduler job: the app runs it itself at 06:20 New York time
+(`src/lib/server/scrape.ts`); a morning the VM is down for, or restarting
+through, is skipped, and nothing runs after a release. It is not a Cloud
+Scheduler job because the free tier's three are already spent. Nothing to deploy beyond
+the release: it is on whenever `NODE_ENV=production`, as the container sets.
+`SCRAPE_SCHEDULE=off` in the VM's environment stops it;
+`POST /api/ingest/scrape` with the ingest token runs it by hand (202, or 409
+while one runs). It writes the `scrapeRuns` collection, a few documents a run,
+overwritten in place, with no TTL policy.
+
 ## Moving a Cloud Run deployment
 
 For a project that was deployed before the move. A fresh one skips this.

@@ -13,6 +13,7 @@ current the prices are, and what to check when something looks wrong.
 | **SEC EDGAR** — filed income statements and share counts, behind `SEC_USER_AGENT` | no | no | free | **recommended** in production |
 | **GDELT** — more news coverage, collected on a schedule | no | no | free, cite and link | **optional**: production collects it with `deploy/collect-news.sh` |
 | **House Clerk** — members' periodic transaction reports, collected on a schedule | no | no | free, public filings | **optional**: production collects them with `deploy/collect-politicians.sh` |
+| **The pages in `scrape/targets.json`** — finviz's quote page for every listing, scraped daily | no | no | free, the targets' own terms | no setup: the server schedules it in production; `SCRAPE_SCHEDULE=off` stops it |
 | **TradingView** — the old chart widget, behind `PUBLIC_TRADINGVIEW_CHART` | no | no | free embed | **optional** |
 | **Cloudflare Web Analytics** — page views, behind `CF_BEACON_TOKEN` | yes | site token | free | **optional**, production only |
 | **Stripe** — dormant paid-tier machinery; unused, there is one free tier | yes | yes | per charge | **leave unset** |
@@ -134,6 +135,28 @@ curl -X POST http://localhost:5173/api/ingest/politicians   # repeat until "back
 Each run reads at most forty PDFs; the six months take about seven runs of
 fifteen to twenty seconds, into the in-memory store, which empties when the
 dev server stops. Paper filings are listed, never transcribed.
+
+### The daily scrape runs itself
+
+Every morning at 06:20 New York time the server reads every target in
+`scrape/targets.json` — today finviz's quote page for every listing, about
+5,300 pages at one a second, roughly ninety minutes — and replaces the last
+run's documents (`scrapeRuns/{id}-latest-{n}` and the `{id}-latest` header).
+There is no Cloud Scheduler job: the server's own timer runs it. A morning
+the server is down for is skipped, not caught up, and nothing runs on start
+or after a deploy. It is on in production only; `SCRAPE_SCHEDULE=off` stops it there, and
+`SCRAPE_SCHEDULE=on` starts it anywhere else. To run it by hand:
+
+```bash
+curl -X POST http://localhost:5173/api/ingest/scrape   # 202; 409 while one is running
+```
+
+On a laptop with no `INGEST_TOKEN` the route is open; in production it takes
+the token in `x-ingest-token`. A run by hand reads every target, so with the
+checked-in file that is every finviz page: for a trial, point a temporary
+targets file at a few symbols. Nothing reads a run back yet. The scraper says who it is, obeys
+robots.txt, only connects to public addresses, and stores a page that blocks
+it as blocked — see [CLAUDE.md](CLAUDE.md#the-daily-scrape).
 
 ### Costs worth knowing
 
