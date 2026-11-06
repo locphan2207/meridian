@@ -480,6 +480,14 @@ describe('previousClosesConfirmed and the move it allows', () => {
 		expect(headline({ ...nvda, prevClose: undefined }, undated, 'NVDA', '2026-11-06')!.pct).toBeUndefined();
 	});
 
+	it('reads a previous close equal to the close as a row rolled forward, not a flat day', () => {
+		const rolled = { ...nvda, prevClose: 186.64 };
+		const h = headline(rolled, undated, 'NVDA', '2026-11-06')!;
+		expect(h.px).toBe(186.64);
+		expect(h.pct).toBeUndefined();
+		expect(h.change).toBeUndefined();
+	});
+
 	it('leaves a move the join established as the join had it', () => {
 		const last: SessionJoin = { ...undated, basis: 'last', screened: () => ({ close: 186.64, pct: 2.78 }) };
 		expect(headline(nvda, last, 'NVDA', '2026-11-06')!.pct).toBe(2.78);

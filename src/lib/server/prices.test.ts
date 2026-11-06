@@ -346,6 +346,46 @@ describe('PriceStore', () => {
 		expect(store.price('S2')!.pct).toBeUndefined();
 		expect(store.price('S2')!.change).toBeUndefined();
 	});
+
+	it('does not rest on a capture that left most names without a move', async () => {
+		// 6 November 2026 after the close: a close for every name, dated to the
+		// calendar's last session, and a move for none. Before the guard that
+		// capture was settled and nothing read it again until Monday.
+		let prevClose: number | undefined;
+		const f = fakes({
+			clock: () => ({ weekday: 5, minutes: 16 * 60 + 20 }),
+			quoteBatch: async (asked) =>
+				asked.map((a) => ({
+					symbol: a.symbol,
+					px: 101,
+					pct: 0.5,
+					change: 1,
+					session: 'post' as const,
+					lastClose: 100,
+					closeDate: '2026-11-06',
+					...(prevClose !== undefined ? { prevClose } : {})
+				})),
+			join: async () => ({
+				date: '2026-11-06',
+				last: '2026-11-06',
+				anchor: { date: '2026-11-06', symbol: 'S0', close: 100, change: 2 },
+				screened: () => ({ close: 345.15 })
+			})
+		});
+		const store = new PriceStore({ ...config }, f.deps);
+		const first = await store.sweep('fast');
+		expect(store.price('S2')!.pct).toBeUndefined();
+		expect(first.settled).toBe(false);
+		expect(store.status().tiers.fast.next).toBe(first.startedAt + 15 * 60_000);
+		expect(f.logs.at(-1)).toMatch(/not settled: re-read in 15 min/);
+
+		// The rows catch up: confirmed by the anchor, every name moves and the store rests.
+		prevClose = 98;
+		const second = await store.sweep('fast');
+		expect(store.price('S2')!.pct).toBeCloseTo((100 / 98 - 1) * 100, 9);
+		expect(second.settled).toBe(true);
+		expect(store.status().tiers.fast.next).toBeUndefined();
+	});
 });
 
 describe('the process store', () => {

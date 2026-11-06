@@ -195,3 +195,21 @@ describe('the evening the quotes rolled back', () => {
 		expect(confirmClose('2026-11-05', [], undefined)).toBeUndefined();
 	});
 });
+
+describe('captureSettled and the moves a capture gave', () => {
+	const dates = Array(503).fill('2026-11-06');
+
+	it('does not settle a capture with a close for every name and a move for none', () => {
+		// 6 November 2026, 16:05 ET: 503 closes dated to the calendar's last session, no moves.
+		expect(captureSettled(dates, '2026-11-06', '2026-11-06', Array(503).fill(false))).toBe(false);
+		expect(captureSettled(dates, undefined, undefined, Array(503).fill(false))).toBe(false);
+	});
+
+	it('settles once most names have a move, and a few without one do not hold it awake', () => {
+		expect(captureSettled(dates, '2026-11-06', '2026-11-06', Array(503).fill(true))).toBe(true);
+		const few = [...Array(500).fill(true), false, false, false];
+		expect(captureSettled(dates, '2026-11-06', '2026-11-06', few)).toBe(true);
+		// Without flags it decides on the dates alone, as before.
+		expect(captureSettled(dates, '2026-11-06', '2026-11-06')).toBe(true);
+	});
+});

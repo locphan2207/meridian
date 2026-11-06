@@ -48,8 +48,9 @@
  * `PRICE_STORE_FAST_MS` (20 s), `PRICE_STORE_SLOW_MS` (5 min),
  * `PRICE_STORE_OUTSIDE_MS` (0: outside the session, capture the close once and
  * rest — once the capture holds the last session's closes by Nasdaq's
- * calendar; one that holds another session's is read again every
- * `RESETTLE_MS`, `domain/lastSession.ts` `captureSettled`) and `PRICE_STORE_GATE_SHARE` (0.5, the share of the Nasdaq gate the
+ * calendar and gives most names a move; one that holds another session's, or
+ * leaves most names without a move, is read again every `RESETTLE_MS`,
+ * `domain/lastSession.ts` `captureSettled`) and `PRICE_STORE_GATE_SHARE` (0.5, the share of the Nasdaq gate the
  * sweeps may use). A value that does not parse is logged, naming the
  * variable, and its default is used: the store always runs.
  * One log line a sweep — tier, duration, priced, failed, refused — never one a
@@ -764,7 +765,8 @@ export class PriceStore {
 					: captureSettled(
 							symbols.map((s) => this.#held.get(s)?.closeDate),
 							this.#join?.last,
-							this.#join?.date
+							this.#join?.date,
+							symbols.flatMap((s) => (this.#held.has(s) ? [this.price(s)?.pct !== undefined] : []))
 						);
 			state.settled = report.settled;
 		}

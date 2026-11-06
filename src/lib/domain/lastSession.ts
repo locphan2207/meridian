@@ -223,14 +223,22 @@ export function lastSessionDate(
  * It does not when the join is dated to another session than the calendar's,
  * or when most of the closes it dated are another session's — Nasdaq's quote
  * stack had rolled back a day, and resting on that would show Wednesday all
- * night. Then it is read again later, until the quotes catch up. With nothing
- * to compare (no calendar, no dated close) it is taken as it is, as before.
+ * night. Nor when at most half of its names have a move (`moved`, one flag a
+ * name): neither the join nor the rows' confirmed previous closes had yet
+ * established the last session's move. Then it is read again later, until
+ * the quotes catch up. With nothing to compare (no calendar, no dated close)
+ * it is taken as it is, as before.
  */
 export function captureSettled(
 	closeDates: readonly (string | undefined)[],
 	last: string | undefined,
-	joinDate: string | undefined
+	joinDate: string | undefined,
+	moved?: readonly boolean[]
 ): boolean {
+	// A capture that left most of its names without a move is not one to rest
+	// on: on 6 November 2026 the 16:05 ET capture had a close for every name and
+	// a move for none, and the store rested on it for the night.
+	if (moved?.length && moved.filter(Boolean).length * 2 <= moved.length) return false;
 	if (!last) return true;
 	if (joinDate && joinDate !== last) return false;
 	const counts = new Map<string, number>();
