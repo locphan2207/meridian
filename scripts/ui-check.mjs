@@ -780,7 +780,7 @@ async function topBarFits(page, name) {
  * The terminal header's freshness line — "As of 11:32:05 AM PST · refreshes
  * every 20s", or "Close · Wed, Nov 4" — drawn whole, in the reader's zone.
  * Outside the session, for a name at the market's own close, the header has
- * no line and the top bar's "Close Thu, Nov 5" is measured instead.
+ * no line and the top bar's date ("Thu, Nov 5") is measured instead.
  *
  * It ellipsises rather than pushing the page sideways, so a line that grew
  * past a phone would not trip `sideways()`; this measures it instead. And it
@@ -817,7 +817,7 @@ async function asOfLine(page, name) {
 		});
 		check(
 			`${name}: the header or the top bar says how current the price is`,
-			bar.drawn && bar.whole && /Close /.test(bar.text),
+			bar.drawn && bar.whole && /\d/.test(bar.text),
 			{ header: line, topBar: bar }
 		);
 		return;
