@@ -23,6 +23,11 @@
  *   attribute is missing is absent too, and is dropped from an `all` list
  *   rather than standing in it as an empty string. Matches whose text is
  *   genuinely empty are kept as `""`, because they did match.
+ * - A `label` rule reads a label-then-value table, which CSS cannot address
+ *   by its label: the cell (`td`, `th`) after the first cell whose text,
+ *   whitespace collapsed and trimmed, equals the label. finviz's snapshot
+ *   table is that shape. A value cell reading `-`, or nothing, is `null`:
+ *   that is how such tables print "none". No such label is `null` too.
  * - A selector the parser cannot read is `BadSelector`, and the target's
  *   result is that error: the targets file wrote it, and only a change to
  *   the file can fix it.
@@ -44,12 +49,19 @@ export class BadSelector extends Error {
 export function extractFields(html: string, fields: Record<string, FieldRule>): Record<string, FieldValue> {
 	const root = parse(html, { comment: false, blockTextElements: { script: true, style: true, pre: true } });
 	const out: Record<string, FieldValue> = {};
+	let cells: HTMLElement[] | undefined;
 	for (const [name, rule] of Object.entries(fields)) {
+		if (rule.label !== undefined) {
+			cells ??= root.querySelectorAll('td, th');
+			out[name] = byLabel(cells, rule.label);
+			continue;
+		}
+		const selector = rule.selector ?? '';
 		let matches: HTMLElement[];
 		try {
-			matches = rule.all ? root.querySelectorAll(rule.selector) : [root.querySelector(rule.selector)].filter(isElement);
+			matches = rule.all ? root.querySelectorAll(selector) : [root.querySelector(selector)].filter(isElement);
 		} catch {
-			throw new BadSelector(name, rule.selector);
+			throw new BadSelector(name, selector);
 		}
 		const values = matches.map((el) => valueOf(el, rule.attr)).filter((v): v is string => v !== undefined);
 		out[name] = rule.all ? (values.length ? values : null) : (values[0] ?? null);
@@ -57,9 +69,21 @@ export function extractFields(html: string, fields: Record<string, FieldRule>): 
 	return out;
 }
 
+const text = (el: HTMLElement) => el.textContent.replace(/\s+/g, ' ').trim();
+
+function byLabel(cells: HTMLElement[], label: string): string | null {
+	const at = cells.find((c) => text(c) === label);
+	if (!at) return null;
+	let next = at.nextElementSibling;
+	while (next && !['TD', 'TH'].includes(next.tagName)) next = next.nextElementSibling;
+	if (!next) return null;
+	const value = text(next);
+	return value === '' || value === '-' ? null : value;
+}
+
 function valueOf(el: HTMLElement, attr: string | undefined): string | undefined {
 	if (attr !== undefined) return el.getAttribute(attr) ?? undefined;
-	return el.textContent.replace(/\s+/g, ' ').trim();
+	return text(el);
 }
 
 function isElement(el: HTMLElement | null): el is HTMLElement {

@@ -1,18 +1,25 @@
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import zlib from 'node:zlib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { ScrapeTarget } from '$lib/domain/scrape';
+import { headerId, partId, type PageTarget, type ScrapeHeader, type ScrapePart } from '$lib/domain/scrape';
 import { clearCache } from './cache';
 import { memoryScrapeRuns } from './history/scrape-memory';
 import {
+	current,
 	loadTargets,
 	nodeTransport,
 	resetScrapeGates,
 	runScrape,
-	scrapeTarget,
+	runTarget,
+	scrapePage,
 	ScrapeError,
+	startScrape,
+	tick,
 	type RawResponse,
+	type ScrapeDeps,
+	type ScrapeReport,
 	type Transport
 } from './scrape';
 
@@ -45,21 +52,21 @@ function web(
 }
 
 const PUBLIC = { 'example.com': ['93.184.215.14'], 'other.com': ['104.20.23.154'] };
-const target = (url: string, extra: Partial<ScrapeTarget> = {}): ScrapeTarget => ({
+const target = (url: string, extra: Partial<PageTarget> = {}): PageTarget => ({
 	id: 't',
 	url,
 	fields: { title: { selector: 'h1' } },
 	...extra
 });
 const quiet = () => {};
-const run = (t: ScrapeTarget, transport: Transport) => scrapeTarget(t, 100_000, transport, quiet);
+const run = (t: PageTarget, transport: Transport) => scrapePage(t, transport);
 
 beforeEach(() => {
 	clearCache();
 	resetScrapeGates(1000);
 });
 
-describe('scrapeTarget', () => {
+describe('scrapePage', () => {
 	it('reads the fields, with the fixed User-Agent and no other identity', async () => {
 		const { transport, seen } = web(PUBLIC, {
 			'https://example.com/': { text: '<h1>Example Domain</h1>' }
@@ -196,9 +203,9 @@ describe('scrapeTarget', () => {
 		expect((await run(target('https://example.com/big'), transport)).error?.kind).toBe('too-large');
 	});
 
-	it('records fields over the target’s share as an error, not a truncation', async () => {
-		const { transport } = web(PUBLIC, { 'https://example.com/': { text: `<h1>${'x'.repeat(500)}</h1>` } });
-		const r = await scrapeTarget(target('https://example.com/'), 100, transport, quiet);
+	it('records fields too large for a stored part as an error, not a truncation', async () => {
+		const { transport } = web(PUBLIC, { 'https://example.com/': { text: `<h1>${'x'.repeat(950_000)}</h1>` } });
+		const r = await run(target('https://example.com/'), transport);
 		expect(r.error?.kind).toBe('too-large');
 		expect(r.fields).toBeUndefined();
 	});
@@ -209,31 +216,168 @@ describe('scrapeTarget', () => {
 	});
 });
 
-describe('runScrape', () => {
-	it('settles every target apart and writes the day, replacing an earlier run', async () => {
-		const { transport } = web(PUBLIC, {
-			'https://example.com/': { text: '<h1>Example Domain</h1>' },
-			'https://other.com/': { status: 403 }
+const SNAPSHOT = readFileSync(new URL('./fixtures/finviz/rivn-snapshot.html', import.meta.url), 'utf8');
+const FINVIZ = { 'finviz.com': ['104.18.8.210'] };
+const finvizTarget = (symbols: 'listings' | string[]) => ({
+	id: 'finviz-short',
+	urlTemplate: 'https://finviz.com/stock?t={symbol}',
+	symbols,
+	classSeparator: '-' as const,
+	fields: { shortFloat: { label: 'Short Float' }, dividend: { label: 'Dividend TTM' } }
+});
+
+function deps(transport: Transport, extra: Partial<ScrapeDeps> = {}) {
+	const store = memoryScrapeRuns();
+	const lines: string[] = [];
+	return {
+		store,
+		lines,
+		deps: {
+			transport,
+			store,
+			listings: async () => ['RIVN', 'BRK/B'],
+			now: () => new Date('2026-11-09T11:20:00Z'),
+			log: (l: string) => lines.push(l),
+			...extra
+		} satisfies ScrapeDeps
+	};
+}
+
+describe('runTarget', () => {
+	it('expands listings in finviz’s spelling, reads labels, and writes parts then the header', async () => {
+		const { transport, seen } = web(FINVIZ, {
+			'https://finviz.com/stock?t=RIVN': { text: SNAPSHOT },
+			'https://finviz.com/stock?t=BRK-B': { text: SNAPSHOT }
 		});
+		const { store, deps: d, lines } = deps(transport);
+		const header = (await runTarget(finvizTarget('listings'), d)) as ScrapeHeader;
+		expect(seen.map((s) => s.url).filter((u) => !u.endsWith('robots.txt')).sort()).toEqual([
+			'https://finviz.com/stock?t=BRK-B',
+			'https://finviz.com/stock?t=RIVN'
+		]);
+		expect(header).toMatchObject({ targetId: 'finviz-short', runDate: '2026-11-09', parts: 1, pages: 2, ok: 2, blocked: 0, failed: 0 });
+		const part = store.docs.get(partId('finviz-short', 0)) as ScrapePart;
+		expect(part.startedAt).toBe(header.startedAt);
+		const rivn = part.results.find((r) => r.symbol === 'RIVN')!;
+		expect(rivn.fields).toEqual({ shortFloat: '17.26%', dividend: null });
+		expect(part.results.find((r) => r.symbol === 'BRK/B')!.url).toBe('https://finviz.com/stock?t=BRK-B');
+		expect(store.docs.get(headerId('finviz-short'))).toEqual(header);
+		expect(lines.at(-1)).toMatch(/finviz-short done 2\/2 ok=2 blocked=0 failed=0 parts=1/);
+	});
+
+	it('deletes the parts a longer earlier run left', async () => {
+		const { transport } = web(FINVIZ, { 'https://finviz.com/stock?t=RIVN': { text: SNAPSHOT } });
+		const { store, deps: d } = deps(transport);
+		for (const n of [0, 1, 2]) await store.putPart({ targetId: 'finviz-short', part: n, runDate: 'old', startedAt: 'old', results: [] });
+		await store.putPart({ targetId: 'other', part: 3, runDate: 'old', startedAt: 'old', results: [] });
+		await runTarget(finvizTarget(['RIVN']), d);
+		expect([...store.docs.keys()].sort()).toEqual(['finviz-short-latest', 'finviz-short-latest-0', 'other-latest-3']);
+	});
+
+	it('stops asking after twenty blocked pages in a row, and says why', async () => {
+		const symbols = Array.from({ length: 40 }, (_, i) => `S${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}`);
+		const { transport, seen } = web(FINVIZ, Object.fromEntries(symbols.map((s) => [`https://finviz.com/stock?t=${s}`, { status: 503 }])));
+		const { deps: d } = deps(transport);
+		const header = (await runTarget(finvizTarget(symbols), d)) as ScrapeHeader;
+		expect(header.blocked).toBeGreaterThan(20);
+		expect(header.pages).toBeLessThan(40);
+		expect(header.stopped).toMatch(/finviz\.com blocked 21 pages in a row/);
+		expect(seen.filter((s) => !s.url.endsWith('robots.txt')).length).toBeLessThan(24);
+	});
+
+	it('resets the streak on an answered page', async () => {
+		const symbols = ['AA', 'AB', 'AC'];
+		const { transport } = web(FINVIZ, {
+			'https://finviz.com/stock?t=AA': { status: 503 },
+			'https://finviz.com/stock?t=AB': { text: SNAPSHOT },
+			'https://finviz.com/stock?t=AC': { status: 503 }
+		});
+		const header = (await runTarget(finvizTarget(symbols), deps(transport).deps)) as ScrapeHeader;
+		expect(header).toMatchObject({ pages: 3, ok: 1, blocked: 2 });
+		expect(header.stopped).toBeUndefined();
+	});
+
+	it('writes nothing when the roster cannot be read, so the last run stays whole', async () => {
+		const { transport } = web(FINVIZ, {});
+		const { store, deps: d } = deps(transport, {
+			listings: async () => {
+				throw new Error('Nasdaq 403');
+			}
+		});
+		await store.putHeader({ targetId: 'finviz-short', runDate: '2026-11-08', startedAt: 's', finishedAt: 'f', parts: 1, pages: 1, ok: 1, blocked: 0, failed: 0 });
+		const report = await runTarget(finvizTarget('listings'), d);
+		expect(report).toMatchObject({ targetId: 'finviz-short', error: expect.stringMatching(/roster could not be read: Nasdaq 403/) });
+		expect((await store.header('finviz-short'))!.runDate).toBe('2026-11-08');
+	});
+});
+
+describe('runScrape', () => {
+	it('settles every target apart', async () => {
+		const { transport } = web(
+			{ ...PUBLIC, ...FINVIZ },
+			{ 'https://example.com/': { text: '<h1>Example Domain</h1>' }, 'https://other.com/': { status: 403 } }
+		);
+		const { store, deps: d } = deps(transport);
+		const report = await runScrape({
+			...d,
+			targets: [
+				target('https://example.com/', { id: 'good' }),
+				target('https://other.com/', { id: 'blocked' }),
+				target('http://127.0.0.1/', { id: 'inward' })
+			]
+		});
+		expect(report.runDate).toBe('2026-11-09');
+		expect(report.targets.map((t) => ('error' in t ? 'error' : `${t.ok}/${t.blocked}/${t.failed}`))).toEqual(['1/0/0', '0/1/0', '0/0/1']);
+		const inward = store.docs.get(partId('inward', 0)) as ScrapePart;
+		expect(inward.results[0].error?.kind).toBe('refused');
+		expect((store.docs.get(partId('good', 0)) as ScrapePart).results[0].fields).toEqual({ title: 'Example Domain' });
+	});
+});
+
+describe('startScrape', () => {
+	it('runs one at a time', async () => {
+		let finish!: (r: ScrapeReport) => void;
+		const run = () => new Promise<ScrapeReport>((r) => (finish = r));
+		expect(startScrape(run)).not.toBeNull();
+		expect(startScrape(run)).toBeNull();
+		const running = current()!;
+		finish({ runDate: 'd', startedAt: 's', finishedAt: 'f', targets: [], durable: false });
+		await running.done;
+		expect(current()).toBeUndefined();
+		expect(startScrape(async () => ({ runDate: 'd', startedAt: 's', finishedAt: 'f', targets: [], durable: false }))).not.toBeNull();
+		await current()!.done;
+	});
+});
+
+describe('tick', () => {
+	const targets = [target('https://example.com/', { id: 'a' }), target('https://example.com/b', { id: 'b' })];
+	const header = (targetId: string, runDate: string): ScrapeHeader => ({
+		targetId, runDate, startedAt: 's', finishedAt: 'f', parts: 1, pages: 1, ok: 1, blocked: 0, failed: 0
+	});
+
+	it('starts a run after 06:20 when a target has never run', async () => {
 		const store = memoryScrapeRuns();
-		const targets = [
-			target('https://example.com/', { id: 'good' }),
-			target('https://other.com/', { id: 'blocked' }),
-			target('http://127.0.0.1:80/', { id: 'inward' })
-		];
-		const at = new Date('2026-11-06T11:20:00Z');
-		const report = await runScrape({ targets, store, transport, log: quiet, now: () => at });
-		expect(report).toMatchObject({ date: '2026-11-06', targets: 3, ok: 1, durable: false });
-		expect(Object.keys(report.failed).sort()).toEqual(['blocked', 'inward']);
+		await store.putHeader(header('a', '2026-11-09'));
+		let started = 0;
+		expect(await tick(new Date('2026-11-09T11:25:00Z'), store, targets, () => started++)).toBe(true);
+		expect(started).toBe(1);
+	});
 
-		const day = store.runs.get('2026-11-06')!;
-		expect(day.results.map((r) => r.id)).toEqual(['good', 'blocked', 'inward']);
-		expect(day.results[0].fields).toEqual({ title: 'Example Domain' });
-		expect(day.expireAt).toBe(Date.parse('2027-02-04T00:00:00Z'));
+	it('does not run twice a day, nor before 06:20', async () => {
+		const store = memoryScrapeRuns();
+		await store.putHeader(header('a', '2026-11-09'));
+		await store.putHeader(header('b', '2026-11-09'));
+		let started = 0;
+		expect(await tick(new Date('2026-11-09T20:00:00Z'), store, targets, () => started++)).toBe(false);
+		await store.putHeader(header('b', '2026-11-08'));
+		expect(await tick(new Date('2026-11-09T11:00:00Z'), store, targets, () => started++)).toBe(false);
+		expect(await tick(new Date('2026-11-09T11:21:00Z'), store, targets, () => started++)).toBe(true);
+		expect(started).toBe(1);
+	});
 
-		clearCache();
-		await runScrape({ targets: targets.slice(0, 1), store, transport, log: quiet, now: () => at });
-		expect(store.runs.get('2026-11-06')!.results).toHaveLength(1);
+	it('does not run when the store cannot say', async () => {
+		const store = { ...memoryScrapeRuns(), header: async () => { throw new Error('down'); } };
+		expect(await tick(new Date('2026-11-09T12:00:00Z'), store, targets, () => {})).toBe(false);
 	});
 });
 

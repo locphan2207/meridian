@@ -1,13 +1,25 @@
 /**
- * The daily scrape: every target in `scrape/targets.json`, fetched once a day
- * and stored as one document, `scrapeRuns/{YYYY-MM-DD}`.
+ * The daily scrape: every target in `scrape/targets.json`, read every
+ * morning, its results replacing the previous run's (`domain/scrape.ts` has
+ * the documents).
  *
- * Cloud Scheduler calls `POST /api/ingest/scrape` at 06:20 New York time
- * (`deploy/collect-scrape.sh`) with `INGEST_TOKEN`, as it calls the other
- * collectors. The URLs come from the checked-in file alone — validated
- * whole at startup, a malformed file refusing to start — so no request can
- * point this server anywhere. It still reads URLs nobody here controls, so
- * every rule below holds on every request.
+ * ## When it runs
+ *
+ * The server schedules itself (owner, 6 November 2026: "run daily, every
+ * morning", on the free tier, whose three Cloud Scheduler jobs are already
+ * spent). `start()`, from `hooks.server.ts` `init` beside the price store,
+ * checks on start and then each minute whether a run is due — 06:20 New York
+ * time or later, and the newest stored run dated before today (`runDue`) —
+ * which is both the daily run and the catch-up after a restart or a deploy.
+ * `POST /api/ingest/scrape` starts the same run by hand. Either way it is one
+ * run at a time (`startScrape`), in the background: a run over every listing
+ * is about ninety minutes at a page a second, longer than any request should
+ * be held open. No timer under Vitest; `SCRAPE_SCHEDULE=off` disables it.
+ *
+ * The URLs come from the checked-in file alone — validated whole at startup,
+ * a malformed file refusing to start — and from the price store's roster for
+ * a `listings` template. No request names one. It still reads URLs nobody
+ * here controls, so every rule below holds on every request.
  *
  * ## Only public addresses, checked where the socket connects
  *
@@ -27,25 +39,28 @@
  * The User-Agent is `MeridianScraper/1.0 (+https://meridianstock.app)` and
  * nothing else; no Cookie, no Referer, no header a browser would send to pass
  * as one. The host's robots.txt is read (held an hour) and obeyed for
- * `MeridianScraper`, else `*`. Each host has a gate of its own: two requests
- * in flight and one start a second, and a 403 or 429 closes it for a minute,
- * doubling, so a refusal is not asked again at once. Fifteen seconds a
- * request, two megabytes a body.
+ * `MeridianScraper`, else `*`. Each host has a gate of its own — not shared
+ * with Nasdaq's or any other upstream's — of two requests in flight and one
+ * start a second, and a 403 or 429 closes it for a minute, doubling, so a
+ * refusal is not asked again at once. Fifteen seconds a request, two
+ * megabytes a body.
  *
  * **Blocked is recorded, not fought.** A 401, 403, 429 or 503, or a page that
  * is a bot challenge (Cloudflare's "Just a moment…", Akamai's "Access
- * Denied", a CAPTCHA form), is stored as `blocked by <host>`. There is no
- * browser impersonation, no TLS fingerprint borrowing, no headless browser,
- * no CAPTCHA solving, no cookie or token dance and no second address to ask
- * from — not as an option and not as a plan. A site that does not want this
- * client gets its wish.
+ * Denied", a CAPTCHA form), is stored as `blocked by <host>`, and twenty
+ * blocked pages in a row stop that target's run, with the reason on its
+ * header. There is no browser impersonation, no TLS fingerprint borrowing, no
+ * headless browser, no CAPTCHA solving, no cookie or token dance and no second
+ * address to ask from — not as an option and not as a plan. A site that does
+ * not want this client gets its wish.
  *
  * ## Settled, not chained
  *
- * Each target is read on its own and its failure is its own result: a block,
- * a 404 or a timeout stores that target's error, never empty fields, and the
- * others carry on. No body is logged; one line a target says the host, the
- * status, the bytes and the milliseconds.
+ * Each page is its own result: a block, a 404 or a timeout stores that page's
+ * error, never empty fields, and the others carry on; each target runs apart
+ * from the others. A roster that cannot be read writes nothing for its
+ * target, so the previous run stays whole. No body is logged; a target logs a
+ * line every 500 pages and one at its end.
  */
 
 import { lookup as dnsLookup } from 'node:dns/promises';
@@ -64,18 +79,27 @@ import {
 } from '$lib/domain/robots';
 import {
 	BLOCKED_STATUSES,
+	expandTemplate,
 	extractJsonFields,
+	fitsAPart,
 	isChallenge,
+	isTemplate,
+	listingSymbols,
+	PartPacker,
 	parseTarget,
 	parseTargets,
-	perTargetBudget,
 	runDate,
-	runExpiry,
+	runDue,
 	SCRAPE_AGENT_TOKEN,
 	SCRAPE_USER_AGENT,
+	BLOCK_STREAK_LIMIT,
+	type FieldRule,
 	type FieldValue,
+	type ScrapeFailure,
+	type ScrapeFormat,
+	type ScrapeHeader,
+	type ScrapePart,
 	type ScrapeResult,
-	type ScrapeRun,
 	type ScrapeTarget
 } from '$lib/domain/scrape';
 import targetsFile from '../../../scrape/targets.json';
@@ -84,6 +108,7 @@ import { BadSelector, extractFields } from './extract';
 import { Gate, GateClosed } from './gate';
 import { scrapeRunsHistory } from './history/drivers';
 import type { ScrapeRunsHistory } from './history/ports';
+import * as nasdaq from './sources/nasdaq';
 
 /* ---- Errors ------------------------------------------------------------- */
 
@@ -390,6 +415,7 @@ async function obeyRobots(url: URL, transport: Transport): Promise<void> {
 	);
 }
 
+
 /* ---- The targets ------------------------------------------------------ */
 
 /**
@@ -403,44 +429,43 @@ export function loadTargets(raw: unknown = targetsFile): ScrapeTarget[] {
 	return parsed.value;
 }
 
-/* ---- One target --------------------------------------------------------- */
+/* ---- One page ----------------------------------------------------------- */
 
-export interface ScrapeLog {
-	id: string;
-	host: string;
-	status: number;
-	bytes: number;
-	ms: number;
-}
-
-const KIND_OF: Record<number, NonNullable<ScrapeResult['error']>['kind']> = {
+const KIND_OF: Record<number, ScrapeFailure['kind']> = {
 	404: 'not-found',
 	413: 'too-large',
 	504: 'timeout'
 };
 
-/**
- * Reads one target and answers its result — never throws. `budget` is the
- * most its fields may be, serialised; over it, the result is an error rather
- * than a document that would push the day past Firestore's ceiling.
- */
-export async function scrapeTarget(
-	target: ScrapeTarget,
-	budget: number,
+export interface Page {
+	/** The target's id. */
+	id: string;
+	symbol?: string;
+	url: string;
+	fields: Record<string, FieldRule>;
+	format?: ScrapeFormat;
+}
+
+/** Reads one page and answers its result — never throws. */
+export async function scrapePage(
+	page: Page,
 	transport: Transport = nodeTransport,
-	log: (line: ScrapeLog) => void = defaultLog,
 	now: () => Date = () => new Date()
 ): Promise<ScrapeResult> {
-	const started = Date.now();
-	let url = new URL(target.url);
+	let url = new URL(page.url);
 	let res: RawResponse | undefined;
 	/** The last URL that answered: where `res` came from. */
 	let answered = url;
-	const base = () => ({ id: target.id, url: target.url, fetchedAt: now().toISOString() });
+	const base = () => ({
+		id: page.id,
+		...(page.symbol ? { symbol: page.symbol } : {}),
+		url: page.url,
+		fetchedAt: now().toISOString()
+	});
 	try {
 		const headers: Record<string, string> = {
 			Accept:
-				target.format === 'json'
+				page.format === 'json'
 					? 'application/json'
 					: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
 			'Accept-Encoding': 'gzip, deflate, br'
@@ -476,32 +501,32 @@ export async function scrapeTarget(
 		}
 
 		let fields: Record<string, FieldValue>;
-		if (target.format === 'json') {
+		if (page.format === 'json') {
 			let body: unknown;
 			try {
 				body = JSON.parse(text);
 			} catch {
 				throw new ScrapeError(502, host, `${host} sent a body that is not JSON`, res.status);
 			}
-			fields = extractJsonFields(body, target.fields);
+			fields = extractJsonFields(body, page.fields);
 		} else {
 			try {
-				fields = extractFields(text, target.fields);
+				fields = extractFields(text, page.fields);
 			} catch (e) {
 				if (e instanceof BadSelector) throw new ScrapeError(400, 'scrape', e.message, res.status);
 				throw e;
 			}
 		}
 
-		const size = Buffer.byteLength(JSON.stringify(fields));
-		if (size > budget) {
-			throw new ScrapeError(413, 'scrape', `fields are ${size} bytes, over this target's share of ${budget}`, res.status);
+		const result: ScrapeResult = { ...base(), finalUrl: url.href, status: res.status, fields };
+		if (!fitsAPart(result)) {
+			throw new ScrapeError(413, 'scrape', `the fields are too large for one stored part`, res.status);
 		}
-		return { ...base(), finalUrl: url.href, status: res.status, fields };
+		return result;
 	} catch (e) {
 		const err =
 			e instanceof ScrapeError ? e : new ScrapeError(500, 'scrape', e instanceof Error ? e.message : 'unexpected error');
-		const kind =
+		const kind: ScrapeFailure['kind'] =
 			err.source === 'robots.txt'
 				? 'robots'
 				: err.source === 'address'
@@ -514,77 +539,255 @@ export async function scrapeTarget(
 			...(res ? { finalUrl: answered.href, status: res.status } : {}),
 			error: { message: err.message, source: err.source, kind }
 		};
-	} finally {
-		log({
-			id: target.id,
-			host: (res ? answered : url).hostname,
-			status: res?.status ?? 0,
-			bytes: res?.body.byteLength ?? 0,
-			ms: Date.now() - started
-		});
 	}
 }
 
-function defaultLog({ id, host, status, bytes, ms }: ScrapeLog): void {
-	console.log(`[scrape] ${id} ${host} ${status || '-'} ${bytes}B ${ms}ms`);
+/* ---- One target --------------------------------------------------------- */
+
+export interface ScrapeDeps {
+	transport: Transport;
+	store: ScrapeRunsHistory;
+	/** The common-stock roster, Nasdaq spelling, for `listings`. */
+	listings: () => Promise<string[]>;
+	now: () => Date;
+	log: (line: string) => void;
+}
+
+const liveDeps = (): ScrapeDeps => ({
+	transport: nodeTransport,
+	store: scrapeRunsHistory(),
+	listings: async () => (await nasdaq.universe()).map((r) => r.symbol),
+	now: () => new Date(),
+	log: (line) => console.log(line)
+});
+
+/** What one target's run came to: its header, or why nothing was written. */
+export type TargetReport = ScrapeHeader | { targetId: string; error: string };
+
+/** Pages a template target has in flight at once: the host gate's own cap. */
+const IN_FLIGHT = 2;
+const PROGRESS_EVERY = 500;
+
+/**
+ * Runs one target: every page it expands to, two at a time under the host's
+ * gate, packed into parts written as they fill; then the header, then the
+ * deletion of parts a longer earlier run left. Stops asking after
+ * `BLOCK_STREAK_LIMIT` blocked pages in a row.
+ */
+export async function runTarget(target: ScrapeTarget, deps: ScrapeDeps): Promise<TargetReport> {
+	const started = deps.now();
+	const startedAt = started.toISOString();
+	const date = runDate(started);
+
+	let pages: Page[];
+	if (isTemplate(target)) {
+		let symbols: string[];
+		try {
+			symbols = target.symbols === 'listings' ? listingSymbols(await deps.listings()) : target.symbols;
+		} catch (e) {
+			const error = `the roster could not be read: ${e instanceof Error ? e.message : String(e)}; nothing was written`;
+			deps.log(`[scrape] ${target.id} ${error}`);
+			return { targetId: target.id, error };
+		}
+		if (symbols.length === 0) {
+			const error = 'the roster was empty; nothing was written';
+			deps.log(`[scrape] ${target.id} ${error}`);
+			return { targetId: target.id, error };
+		}
+		pages = symbols.map((symbol) => ({
+			id: target.id,
+			symbol,
+			url: expandTemplate(target, symbol),
+			fields: target.fields,
+			format: target.format
+		}));
+	} else {
+		pages = [{ id: target.id, url: target.url, fields: target.fields, format: target.format }];
+	}
+
+	const packer = new PartPacker(target.id, date, startedAt);
+	const counts = { ok: 0, blocked: 0, failed: 0 };
+	let streak = 0;
+	let stopped: string | undefined;
+	let next = 0;
+	let done = 0;
+	let writes = Promise.resolve();
+	const write = (part: ScrapePart | undefined) => {
+		if (part) writes = writes.then(() => deps.store.putPart(part));
+	};
+
+	const worker = async () => {
+		while (!stopped && next < pages.length) {
+			const page = pages[next++];
+			const result = await scrapePage(page, deps.transport, deps.now);
+			if (result.error?.kind === 'blocked') {
+				counts.blocked++;
+				streak++;
+				if (streak > BLOCK_STREAK_LIMIT && !stopped) {
+					stopped = `${new URL(page.url).hostname} blocked ${streak} pages in a row; the run stopped asking after ${done + 1} of ${pages.length}`;
+				}
+			} else {
+				streak = 0;
+				if (result.error) counts.failed++;
+				else counts.ok++;
+			}
+			write(packer.add(result));
+			done++;
+			if (pages.length > 1 && done % PROGRESS_EVERY === 0) {
+				deps.log(`[scrape] ${target.id} ${done}/${pages.length} ok=${counts.ok} blocked=${counts.blocked} failed=${counts.failed}`);
+			}
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(IN_FLIGHT, pages.length) }, worker));
+	write(packer.flush());
+	await writes;
+
+	const header: ScrapeHeader = {
+		targetId: target.id,
+		runDate: date,
+		startedAt,
+		finishedAt: deps.now().toISOString(),
+		parts: packer.parts,
+		pages: done,
+		...counts,
+		...(stopped ? { stopped } : {})
+	};
+	await deps.store.putHeader(header);
+	await deps.store.deletePartsFrom(target.id, packer.parts);
+
+	const ms = Date.parse(header.finishedAt) - started.getTime();
+	deps.log(
+		`[scrape] ${target.id} done ${done}/${pages.length} ok=${counts.ok} blocked=${counts.blocked} failed=${counts.failed} ` +
+			`parts=${packer.parts} ${ms}ms${stopped ? ` — stopped: ${stopped}` : ''}`
+	);
+	return header;
 }
 
 /* ---- The run ------------------------------------------------------------ */
 
-/** What `POST /api/ingest/scrape` answers: the run in counts, for the scheduler's log. */
+/** What a run came to, for the log. */
 export interface ScrapeReport {
-	date: string;
-	targets: number;
-	ok: number;
-	failed: Record<string, string>;
+	runDate: string;
+	startedAt: string;
+	finishedAt: string;
+	targets: TargetReport[];
 	durable: boolean;
-	ms: number;
 }
 
 /**
- * Reads every target, settled independently, and writes the day's document,
- * replacing an earlier run of the same New York day. Targets on different
- * hosts run at once; on one host, the gate spaces them a second apart.
+ * Runs every target, each settled apart and all at once — they share a
+ * host's gate where they share a host. The plain function both the schedule
+ * and the route call (through `startScrape`, which keeps it to one at a
+ * time); it awaits the whole run.
  */
 export async function runScrape(
-	options: {
-		targets?: ScrapeTarget[];
-		store?: ScrapeRunsHistory;
-		transport?: Transport;
-		log?: (line: ScrapeLog) => void;
-		now?: () => Date;
-	} = {}
+	options: { targets?: ScrapeTarget[] } & Partial<ScrapeDeps> = {}
 ): Promise<ScrapeReport> {
-	const now = options.now ?? (() => new Date());
+	const deps: ScrapeDeps = { ...liveDeps(), ...stripUndefined(options) };
 	const targets = options.targets ?? loadTargets();
-	const store = options.store ?? scrapeRunsHistory();
-	const started = now();
-	const budget = perTargetBudget(targets.length);
-
-	const results = await Promise.all(
-		targets.map((t) => scrapeTarget(t, budget, options.transport, options.log, now))
-	);
-
-	const date = runDate(started);
-	const run: ScrapeRun = {
-		date,
-		startedAt: started.toISOString(),
-		finishedAt: now().toISOString(),
-		results,
-		expireAt: runExpiry(date)
-	};
-	await store.put(run);
-
-	const failed: Record<string, string> = {};
-	for (const r of results) if (r.error) failed[r.id] = r.error.message;
+	const started = deps.now();
+	const settled = await Promise.allSettled(targets.map((t) => runTarget(t, deps)));
+	const reports = settled.map((s, i): TargetReport => {
+		if (s.status === 'fulfilled') return s.value;
+		const error = `the store refused a write: ${s.reason instanceof Error ? s.reason.message : String(s.reason)}`;
+		deps.log(`[scrape] ${targets[i].id} ${error}`);
+		return { targetId: targets[i].id, error };
+	});
 	return {
-		date,
-		targets: targets.length,
-		ok: results.length - Object.keys(failed).length,
-		failed,
-		durable: store.durable,
-		ms: Date.parse(run.finishedAt) - started.getTime()
+		runDate: runDate(started),
+		startedAt: started.toISOString(),
+		finishedAt: deps.now().toISOString(),
+		targets: reports,
+		durable: deps.store.durable
 	};
+}
+
+function stripUndefined<T extends object>(o: T): Partial<T> {
+	return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+}
+
+/* ---- One at a time, and the schedule ----------------------------------- */
+
+let running: { startedAt: string; done: Promise<ScrapeReport> } | undefined;
+
+/**
+ * Starts a run in the background unless one is going, and answers which: the
+ * run it started, or `null` when one was already running. The schedule and
+ * `POST /api/ingest/scrape` both come through here, so they never overlap.
+ */
+export function startScrape(run: () => Promise<ScrapeReport> = () => runScrape()): { startedAt: string } | null {
+	if (running) return null;
+	const startedAt = new Date().toISOString();
+	const done = run()
+		.catch((e) => {
+			console.error('[scrape] the run failed', e);
+			throw e;
+		})
+		.finally(() => {
+			running = undefined;
+		});
+	done.catch(() => {});
+	running = { startedAt, done };
+	return { startedAt };
+}
+
+/** The run in progress, if there is one. */
+export function current(): { startedAt: string; done: Promise<ScrapeReport> } | undefined {
+	return running;
+}
+
+/**
+ * The newest complete run's date: the oldest `runDate` among the targets'
+ * headers, so a target never yet run (no header) makes a run due. A store
+ * that does not answer counts as "not due": a database outage should not turn
+ * into a run every minute.
+ */
+async function lastRunDate(store: ScrapeRunsHistory, targets: ScrapeTarget[]): Promise<string | undefined | null> {
+	try {
+		const dates = await Promise.all(targets.map(async (t) => (await store.header(t.id))?.runDate));
+		if (dates.some((d) => d === undefined)) return undefined;
+		return (dates as string[]).sort()[0];
+	} catch (e) {
+		console.warn('[scrape] the schedule could not read the last run', e);
+		return null;
+	}
+}
+
+/** One look at the clock: starts a run when one is due. Exported for tests. */
+export async function tick(
+	now: Date = new Date(),
+	store: ScrapeRunsHistory = scrapeRunsHistory(),
+	targets: ScrapeTarget[] = loadTargets(),
+	start: () => unknown = () => startScrape()
+): Promise<boolean> {
+	if (running) return false;
+	const last = await lastRunDate(store, targets);
+	if (last === null || !runDue(now, last)) return false;
+	start();
+	return true;
+}
+
+const TICK_MS = 60_000;
+let timer: ReturnType<typeof setInterval> | undefined;
+
+/**
+ * The daily schedule, from `hooks.server.ts` `init`: a look at the clock now
+ * and every minute after. Not under Vitest, and not with
+ * `SCRAPE_SCHEDULE=off`, which leaves `POST /api/ingest/scrape` as the only
+ * way to run it.
+ */
+export function start(): void {
+	if (timer || process.env.VITEST) return;
+	const setting = (process.env.SCRAPE_SCHEDULE ?? '').trim().toLowerCase();
+	if (setting === 'off') {
+		console.info('[scrape] SCRAPE_SCHEDULE=off: no daily run; POST /api/ingest/scrape runs it by hand');
+		return;
+	}
+	if (setting && setting !== 'on') console.warn(`[scrape] SCRAPE_SCHEDULE=${setting} is not "off" or "on"; scheduling`);
+	const look = () => void tick().catch((e) => console.warn('[scrape] the schedule failed a tick', e));
+	look();
+	timer = setInterval(look, TICK_MS);
+	timer.unref?.();
 }
 
 /** The body as text, in the charset its `Content-Type` names, else UTF-8. */
