@@ -260,9 +260,8 @@ export interface ScreenColumnsHistory {
  * overwritten in place (owner, 6 November 2026), so there is no TTL. Stored
  * because a page keeps no record of what it said this morning.
  *
- * No route reads it yet, by the owner's choice of 6 November 2026 ("don't do
- * reading path yet"); the one read here is the header's date, which the
- * server's own schedule checks to know whether today's run has happened.
+ * Write-only: nothing reads a run back yet, by the owner's choice of
+ * 6 November 2026 ("don't do reading path yet").
  */
 export interface ScrapeRunsHistory {
 	readonly name: string;
@@ -274,9 +273,6 @@ export interface ScrapeRunsHistory {
 
 	/** Writes a target's header, last, once its parts are written. */
 	putHeader(header: ScrapeHeader): Promise<void>;
-
-	/** A target's header, or `null` before its first complete run. */
-	header(targetId: string): Promise<ScrapeHeader | null>;
 
 	/** Deletes a target's parts numbered `from` and above: a longer earlier run's tail. */
 	deletePartsFrom(targetId: string, from: number): Promise<void>;

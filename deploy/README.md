@@ -535,9 +535,10 @@ day, a few hundred during the backfill.
 
 ### The daily scrape
 
-Not a scheduler job: the app runs it itself at 06:20 New York time, and on
-start when the day's run is due (`src/lib/server/scrape.ts`), because the free
-tier's three Cloud Scheduler jobs are already spent. Nothing to deploy beyond
+Not a scheduler job: the app runs it itself at 06:20 New York time
+(`src/lib/server/scrape.ts`); a morning the VM is down for, or restarting
+through, is skipped, and nothing runs after a release. It is not a Cloud
+Scheduler job because the free tier's three are already spent. Nothing to deploy beyond
 the release: it is on whenever `NODE_ENV=production`, as the container sets.
 `SCRAPE_SCHEDULE=off` in the VM's environment stops it;
 `POST /api/ingest/scrape` with the ingest token runs it by hand (202, or 409

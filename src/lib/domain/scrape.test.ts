@@ -6,12 +6,11 @@ import {
 	fitsAPart,
 	isChallenge,
 	listingSymbols,
-	newYorkClock,
 	PartPacker,
 	parseTarget,
 	parseTargets,
 	runDate,
-	runDue,
+	nextRunAt,
 	SCRAPE_USER_AGENT,
 	spellSymbol,
 	type ScrapeResult,
@@ -230,39 +229,37 @@ describe('PartPacker', () => {
 	it('says when one result cannot fit', () => expect(fitsAPart(result(0, 2_000), 1_000)).toBe(false));
 });
 
-describe('runDue', () => {
-	it('waits for 06:20 New York time', () => {
-		// 11:19 UTC is 06:19 EST.
-		expect(runDue(new Date('2026-11-09T11:19:00Z'), '2026-11-08')).toBe(false);
-		expect(runDue(new Date('2026-11-09T11:20:00Z'), '2026-11-08')).toBe(true);
+describe('nextRunAt', () => {
+	const next = (iso: string) => new Date(nextRunAt(Date.parse(iso))).toISOString();
+
+	it('is today’s 06:20 New York time before it, tomorrow’s after it', () => {
+		// EST: 06:20 is 11:20 UTC.
+		expect(next('2026-11-09T11:19:00Z')).toBe('2026-11-09T11:20:00.000Z');
+		expect(next('2026-11-09T11:20:00Z')).toBe('2026-11-10T11:20:00.000Z');
+		expect(next('2026-11-09T20:00:00Z')).toBe('2026-11-10T11:20:00.000Z');
 	});
-	it('runs once a New York day', () => {
-		expect(runDue(new Date('2026-11-09T15:00:00Z'), '2026-11-09')).toBe(false);
-		expect(runDue(new Date('2026-11-09T15:00:00Z'), '2026-11-05')).toBe(true);
-	});
-	it('catches up when there has never been a run', () => {
-		expect(runDue(new Date('2026-11-09T12:00:00Z'), undefined)).toBe(true);
-		expect(runDue(new Date('2026-11-09T10:00:00Z'), undefined)).toBe(false);
-	});
-	it('reads New York’s date, not UTC’s, late in the evening', () => {
+	it('reads New York’s date late in the evening', () =>
 		// 03:00 UTC on the 10th is 22:00 on the 9th in New York.
-		expect(runDue(new Date('2026-11-10T03:00:00Z'), '2026-11-09')).toBe(false);
-	});
+		expect(next('2026-11-10T03:00:00Z')).toBe('2026-11-10T11:20:00.000Z'));
 	it('keeps 06:20 local across the changeover to standard time (1 Nov 2026)', () => {
-		// EDT before: 06:20 is 10:20 UTC on 31 October.
-		expect(runDue(new Date('2026-10-31T10:19:00Z'), '2026-10-30')).toBe(false);
-		expect(runDue(new Date('2026-10-31T10:20:00Z'), '2026-10-30')).toBe(true);
-		// EST on the day itself: 06:20 is 11:20 UTC; 10:20 UTC is 05:20.
-		expect(runDue(new Date('2026-11-01T10:20:00Z'), '2026-10-31')).toBe(false);
-		expect(runDue(new Date('2026-11-01T11:20:00Z'), '2026-10-31')).toBe(true);
+		// 31 October is EDT: 06:20 is 10:20 UTC. 1 November is EST: 11:20 UTC, 25 hours later.
+		expect(next('2026-10-31T10:19:00Z')).toBe('2026-10-31T10:20:00.000Z');
+		expect(next('2026-10-31T10:20:00Z')).toBe('2026-11-01T11:20:00.000Z');
+		expect(next('2026-11-01T06:30:00Z')).toBe('2026-11-01T11:20:00.000Z');
 	});
 	it('keeps 06:20 local across the changeover to daylight time (8 Mar 2026)', () => {
-		expect(runDue(new Date('2026-03-08T10:19:00Z'), '2026-03-07')).toBe(false);
-		expect(runDue(new Date('2026-03-08T10:20:00Z'), '2026-03-07')).toBe(true);
-		expect(newYorkClock(new Date('2026-03-08T10:20:00Z'))).toEqual({ date: '2026-03-08', minutes: 6 * 60 + 20 });
+		// 7 March is EST: 11:20 UTC. 8 March is EDT: 10:20 UTC, 23 hours later.
+		expect(next('2026-03-07T11:20:00Z')).toBe('2026-03-08T10:20:00.000Z');
+		expect(next('2026-03-08T10:19:00Z')).toBe('2026-03-08T10:20:00.000Z');
 	});
-	it('reads midnight as minute 0', () =>
-		expect(newYorkClock(new Date('2026-11-09T05:00:00Z'))).toEqual({ date: '2026-11-09', minutes: 0 }));
+	it('rolls over a month and a year', () => expect(next('2026-12-31T12:00:00Z')).toBe('2027-01-01T11:20:00.000Z'));
+	it('is always after now', () => {
+		for (let t = Date.parse('2026-10-30T00:00:00Z'); t < Date.parse('2026-11-03T00:00:00Z'); t += 7 * 60_000) {
+			const n = nextRunAt(t);
+			expect(n).toBeGreaterThan(t);
+			expect(n - t).toBeLessThanOrEqual(25 * 3_600_000);
+		}
+	});
 });
 
 describe('the run', () => {

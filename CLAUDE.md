@@ -186,14 +186,14 @@ routes/api/politicians/[member]/  one sitting member's page: six months of trade
                                                sentence, the tiles, most traded, the timeline
 
 routes/api/ingest/scrape/  the sixth: a daily scrape of scrape/targets.json, the latest run only
-  lib/server/scrape.ts                         its own 06:20 schedule, started from `init` ·
+  lib/server/scrape.ts                         a timer to the next 06:20, started from `init` ·
                                                robots.txt · checked address, pinned socket ·
                                                a gate a host · fields or error, a page each
-    lib/server/history/ports.ts                the same store, written; only the schedule reads
+    lib/server/history/ports.ts                the same store, write-only, its own collection
     lib/server/extract.ts                      CSS selectors and label cells, no DOM
     lib/server/sources/nasdaq.ts               the roster, for a `listings` template
-      lib/domain/{scrape,address,robots}.ts    the file, templates, challenges, parts, when a
-                                               run is due; which addresses are public; RFC 9309
+      lib/domain/{scrape,address,robots}.ts    the file, templates, challenges, parts, the next
+                                               06:20; which addresses are public; RFC 9309
 ```
 
 `$lib/server/` is server-only and SvelteKit enforces it — importing it into
@@ -823,24 +823,24 @@ owner's ask (6 November 2026): a daily job over "a list of (url, selectors)",
 first pointed at finviz's quote page for every listing, for its short-interest
 fields. Only the **latest** run is kept ("it can replace the old snapshot").
 **There is no read path yet** (owner's choice, 6 November 2026: "don't do
-reading path yet") — no route reads a run back; the one read is the schedule's
-look at the headers' dates.
+reading path yet") — nothing reads a run back.
 
 **The server schedules itself** (owner: "run daily, every morning", on the free
 tier, whose three Cloud Scheduler jobs the warmers and collectors already
 spend). `server/scrape.ts` `start`, from `hooks.server.ts` `init` beside the
-price store, looks at the clock on start and every minute: a run is due when
-it is 06:20 New York time or later and the oldest target header's `runDate` is
-before today's New York date (`runDue` in `domain/scrape.ts`, tested across
-both changeovers of daylight saving). That one test is the daily run and the
-catch-up after a restart or a deploy. `POST /api/ingest/scrape`, with the same
+price store, sets a timer to the next 06:20 New York time (`nextRunAt` in
+`domain/scrape.ts`, tested across both changeovers of daylight saving); it
+fires once, starts the run and sets the next. **A missed morning is skipped,
+not caught up** (owner, 6 November 2026): nothing runs on start or after a
+deploy, and a server that is down at 06:20 runs again the next morning.
+`POST /api/ingest/scrape`, with the same
 `INGEST_TOKEN`, starts the same run by hand. Both go through one single-flight
 start, so they never overlap: the route answers **202** at once, or **409**
 while a run is going — a run over every listing is about ninety minutes at a
 page a second, far past any request's deadline. No timer under Vitest;
 `SCRAPE_SCHEDULE=on` or `off` decides, and unset it is **on in production
-only** — a fresh clone's `npm run dev`, or `check:ui`, must not start a
-ninety-minute read of finviz from a developer's address.
+only** — a dev server left running overnight must not start a ninety-minute
+read of finviz from a developer's address.
 
 **The list is code.** `scrape/targets.json` is checked in and reviewed, and
 validated whole at startup (`init`) and by a Vitest case: a malformed file is
@@ -893,7 +893,7 @@ written **last**, then any parts a longer earlier run left are deleted. A
 reader, when there is one, takes only the parts carrying the header's
 `startedAt`. **No TTL**: one overwritten set has nothing to accumulate. Same
 store and driver choice as the other five; memory allowed in production, where
-a restart forgets the run and the schedule's catch-up runs it again.
+a restart forgets the run until the next morning's.
 
 **Settled, not chained; absent means absent.** Each page is its own result:
 `{ id, symbol?, url, finalUrl, status, fetchedAt, fields }`, or the same with

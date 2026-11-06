@@ -142,9 +142,9 @@ Every morning at 06:20 New York time the server reads every target in
 `scrape/targets.json` — today finviz's quote page for every listing, about
 5,300 pages at one a second, roughly ninety minutes — and replaces the last
 run's documents (`scrapeRuns/{id}-latest-{n}` and the `{id}-latest` header).
-There is no Cloud Scheduler job: the server's own timer runs it, and catches
-up on start when today's run has not happened, so a deploy after 06:20 runs it
-then. It is on in production only; `SCRAPE_SCHEDULE=off` stops it there, and
+There is no Cloud Scheduler job: the server's own timer runs it. A morning
+the server is down for is skipped, not caught up, and nothing runs on start
+or after a deploy. It is on in production only; `SCRAPE_SCHEDULE=off` stops it there, and
 `SCRAPE_SCHEDULE=on` starts it anywhere else. To run it by hand:
 
 ```bash

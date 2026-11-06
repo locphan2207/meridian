@@ -3,7 +3,8 @@
  * run is due, and how it reads what a host sent back.
  *
  * Every morning at 06:20 New York time the server runs it itself
- * (`server/scrape.ts`, started from `hooks.server.ts` `init`), and
+ * (`server/scrape.ts`, started from `hooks.server.ts` `init`; a morning the
+ * server is down for is skipped), and
  * `POST /api/ingest/scrape` starts the same run by hand. It fetches every
  * target in `scrape/targets.json` — a list checked into the repository and
  * reviewed like code — and replaces the previous run's documents. Nothing a
@@ -18,10 +19,12 @@
  * or header set, no cookie or token dance, no other address to ask from.
  *
  * Pure: the file's validation, a template's expansion, the challenge test,
- * the JSON-path read, the packing of results into parts, and the schedule.
+ * the JSON-path read, the packing of results into parts, and the next run's
+ * instant.
  */
 
 import { easternDate } from './extendedBasis';
+import { easternInstant } from './intraday';
 
 export const SCRAPE_USER_AGENT = 'MeridianScraper/1.0 (+https://meridianstock.app)';
 /** The product token robots.txt groups are matched against. */
@@ -471,35 +474,26 @@ export function fitsAPart(result: ScrapeResult, limit = PART_BYTES): boolean {
 /** Blocked pages in a row on one target before its run stops asking. */
 export const BLOCK_STREAK_LIMIT = 20;
 
-/* ---- When a run is due --------------------------------------------------- */
+/* ---- When the run fires ------------------------------------------------- */
 
 /** The run's daily time, New York wall clock, in minutes after midnight. */
 export const RUN_AT_MINUTES = 6 * 60 + 20;
 
-/** New York's date and wall-clock minutes for an instant. */
-export function newYorkClock(now: Date): { date: string; minutes: number } {
-	const parts = new Intl.DateTimeFormat('en-US', {
-		timeZone: 'America/New_York',
-		hourCycle: 'h23',
-		hour: '2-digit',
-		minute: '2-digit'
-	}).formatToParts(now);
-	const part = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
-	return { date: easternDate(now), minutes: part('hour') * 60 + part('minute') };
-}
-
 /**
- * Whether a run is due at `now`: it is 06:20 or later in New York, and the
- * last run's date — the oldest of the targets' headers, or none — is before
- * today's New York date. The same test is the daily run and the catch-up
- * after a restart: a server that was down at 06:20 runs as soon as it is up.
- * New York's own clock decides, so the changeover to and from daylight
- * saving moves nothing: 06:20 is 06:20 local on either side of it.
+ * The next 06:20 New York time strictly after `now`, as epoch ms. The server's
+ * timer sleeps until it and fires once; a server that is down at that moment
+ * skips that morning, and nothing runs on start (owner, 6 November 2026).
+ * New York's own clock decides, so the changeover to and from daylight saving
+ * moves nothing: 06:20 is 06:20 local on either side of it, and the day of a
+ * changeover is 23 or 25 hours long.
  */
-export function runDue(now: Date, lastRunDate: string | undefined): boolean {
-	const { date, minutes } = newYorkClock(now);
-	if (minutes < RUN_AT_MINUTES) return false;
-	return lastRunDate === undefined || lastRunDate < date;
+export function nextRunAt(now: number): number {
+	const today = easternDate(new Date(now));
+	const at = easternInstant(today, RUN_AT_MINUTES);
+	if (at > now) return at;
+	const [y, m, d] = today.split('-').map(Number);
+	const tomorrow = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+	return easternInstant(tomorrow, RUN_AT_MINUTES);
 }
 
 /** The day a run is filed under: the New York date it started on. */
