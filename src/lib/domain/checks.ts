@@ -10,7 +10,7 @@ import type {
 import type { SymbolView } from '$lib/data/view';
 import { reactionFor, surpriseOf } from './earnings';
 import type { Failure } from './failure';
-import { NONE, monthDay, num, pct } from './format';
+import { NONE, monthDay, num, pct, shares } from './format';
 import { macd as computeMacd, rsi as computeRsi } from './indicators';
 import { isDiscretionary } from './ownership';
 import { coverageFacts, firmCount, putCallBand } from './sentiment';
@@ -525,13 +525,19 @@ function shortInterestCheck(view: SymbolView | undefined): Check {
 	const change = si.changePct;
 	const bearish = level >= 10 || (level >= 5 && change !== undefined && change >= 20);
 	const bullish = !bearish && change !== undefined && change <= -20 && level < 10;
-	const moved = change === undefined ? '' : ` · ${pct(change, 0)} since the prior report`;
+	const moved =
+		change === undefined
+			? ''
+			: Math.round(change) === 0
+				? ', unchanged since the last report'
+				: `, ${change > 0 ? 'up' : 'down'} ${Math.abs(change).toFixed(1)}% since the last report`;
+	const held = shares(si.shares);
 
 	return {
 		name,
 		verdict: bearish ? 'BEARISH' : bullish ? 'BULLISH' : 'NEUTRAL',
-		detail: `${level.toFixed(1)}% of shares short${moved} · ${asOf}`,
-		value: `${level.toFixed(1)}%`
+		detail: `${held} shares short${moved} · ${asOf}`,
+		value: held
 	};
 }
 
