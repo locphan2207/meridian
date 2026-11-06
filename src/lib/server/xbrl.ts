@@ -29,17 +29,11 @@
  * skipped — its member is a value, not a name, and no segment is filed that
  * way), facts in any unit but US dollars, `xsi:nil` facts, and footnotes.
  *
- * The cover page is read from the same document by `coverFacts`: the
- * share count per class of stock, and each listed class's trading symbol and
- * title — `dei` facts, instants as well as durations, numbers and text.
- *
  * The label linkbase is read the same way: `loc` → `labelArc` → `label`,
  * resolved for the members asked for and no others.
  *
  * Pure: text in, values out. The caller fetches, caps the size and caches.
  */
-
-import type { CoverConcept, CoverFact } from '$lib/domain/shareCount';
 
 /** One fact: a concept's value for one period, broken down by zero or more axes. */
 export interface InstanceFact {
@@ -55,13 +49,11 @@ export interface InstanceFact {
 interface Context {
 	start?: string;
 	end?: string;
-	instant?: string;
 	dims: Record<string, string>;
 	typed: boolean;
 }
 
 const US_GAAP = /^http:\/\/fasb\.org\/us-gaap\/\d{4}/;
-const DEI = /^http:\/\/xbrl\.sec\.gov\/dei\/\d{4}/;
 
 /** `xmlns:prefix="uri"` declarations on the root, prefix by URI. */
 function prefixesOf(xml: string): Map<string, string> {
@@ -73,7 +65,7 @@ function prefixesOf(xml: string): Map<string, string> {
 
 const localName = (qname: string) => qname.slice(qname.indexOf(':') + 1);
 
-/** Every context, by id. Durations and instants both; the caller keeps durations. */
+/** Every context, by id. An instant's has neither date; the caller keeps durations. */
 function contextsOf(xml: string): Map<string, Context> {
 	const out = new Map<string, Context>();
 	const re = /<(?:[\w-]+:)?context\b[^>]*?\bid="([^"]+)"[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?context>/g;
@@ -85,7 +77,6 @@ function contextsOf(xml: string): Map<string, Context> {
 		out.set(m[1], {
 			start: body.match(/<(?:[\w-]+:)?startDate>\s*([\d-]+)/)?.[1],
 			end: body.match(/<(?:[\w-]+:)?endDate>\s*([\d-]+)/)?.[1],
-			instant: body.match(/<(?:[\w-]+:)?instant>\s*([\d-]+)/)?.[1],
 			dims,
 			typed: /typedMember\b/.test(body)
 		});
@@ -144,50 +135,6 @@ export function instanceFacts(
 		if (seen.has(key)) continue;
 		seen.add(key);
 		out.push({ concept, start: ctx.start, end: ctx.end, value, dims: { ...ctx.dims } });
-	}
-	return out;
-}
-
-/** The cover-page concepts `coverFacts` reads. */
-const COVER: readonly CoverConcept[] = ['EntityCommonStockSharesOutstanding', 'TradingSymbol', 'Security12bTitle'];
-const CLASS_AXIS = 'StatementClassOfStockAxis';
-
-/**
- * The cover page's share counts, trading symbols and security titles, each
- * with the class of stock it is stated for.
- *
- * `dei` facts, not `us-gaap`, and of any context shape: a share count is an
- * instant, a symbol a duration. A fact broken down by anything but the class
- * axis — a co-registrant's, on `LegalEntityAxis` — is not this filer's own
- * listing and is skipped, as are typed members and nil facts. Choosing among
- * what is left is `domain/shareCount.ts`.
- */
-export function coverFacts(xml: string): CoverFact[] {
-	const dei = [...prefixesOf(xml)].find(([uri]) => DEI.test(uri))?.[1];
-	if (!dei) return [];
-	const contexts = contextsOf(xml);
-	const re = new RegExp(`<${escape(dei)}:(${COVER.join('|')})\\b([^>]*?)(?:/>|>([^<]*)</${escape(dei)}:\\1>)`, 'g');
-	const out: CoverFact[] = [];
-	const seen = new Set<string>();
-	for (const m of xml.matchAll(re)) {
-		const [, concept, attrs, text] = m;
-		if (text === undefined || !text.trim()) continue;
-		const ctxId = attrs.match(/\bcontextRef="([^"]+)"/)?.[1];
-		const ctx = ctxId ? contexts.get(ctxId) : undefined;
-		const date = ctx?.instant ?? ctx?.end;
-		if (!ctx || !date || ctx.typed) continue;
-		const axes = Object.keys(ctx.dims);
-		if (axes.some((a) => a !== CLASS_AXIS)) continue;
-		const key = `${concept}|${ctxId}`;
-		if (seen.has(key)) continue;
-		seen.add(key);
-		const cls = ctx.dims[CLASS_AXIS];
-		out.push({
-			concept: concept as CoverConcept,
-			value: decode(text).replace(/\s+/g, ' ').trim(),
-			date,
-			...(cls ? { class: cls } : {})
-		});
 	}
 	return out;
 }

@@ -37,14 +37,13 @@ import { confirmClose, lastSessionDate, type ClosedHeadline } from '$lib/domain/
 import type { Tier } from '$lib/domain/priceStore';
 import { sessionOf, type TapeSession } from '$lib/domain/session';
 import { sessionRange, type SessionRange } from '$lib/domain/sessionRange';
-import { shareCountFor, type ShareCount } from '$lib/domain/shareCount';
+import { sameReport } from '$lib/domain/finvizShort';
 import { cached } from './cache';
 import { positioningOf, type Positioning } from './chain';
 import * as cboe from './sources/cboe';
 import * as prices from './prices';
 import * as nasdaq from './sources/nasdaq';
-import * as sec from './sources/sec';
-import { floatOf } from './shortFloat';
+import { shortOf } from './shortFloat';
 import { BENCHMARK, nasdaqSpelling } from './tape';
 
 /* ---- Snapshots ---------------------------------------------------------- */
@@ -345,17 +344,15 @@ export interface Volatility {
 	realisedYearHigh?: number;
 }
 
+/** finviz's short interest, with Nasdaq's date and change for the same report (`ApiShortInterest`). */
 export interface ShortInterest {
 	shares: number;
-	/** Shares short over the filer's own count of the listed class, in percent. */
-	percentOfShares?: number;
-	/** finviz's Short Float, joined from memory in `company` (`server/shortFloat.ts`). */
 	percentOfFloat?: number;
 	floatShares?: number;
-	floatSource?: 'finviz';
-	floatAsOf?: string;
 	daysToCover?: number;
-	settlementDate: string;
+	source: 'finviz';
+	asOf: string;
+	settlementDate?: string;
 	changePct?: number;
 }
 
@@ -389,10 +386,6 @@ export interface CompanyRecord {
 	assetClass?: string;
 
 	marketCap?: number;
-	/** The filer's cover-page count for the listed class (`domain/shareCount.ts`). */
-	sharesOutstanding?: number;
-	/** The cover's date for that count, `YYYY-MM-DD`. */
-	sharesAsOf?: string;
 	peTTM?: number;
 	peForward?: number;
 	epsTTM?: number;
@@ -419,7 +412,7 @@ export interface CompanyRecord {
 /**
  * Everything the drawer shows for one symbol.
  *
- * Nine upstream reads, settled together. Held for an hour, because none of it
+ * Eight upstream reads, settled together. Held for an hour, because none of it
  * is a ticking quantity: a P/E, a price target and a short-interest report do
  * not change between two glances, and the price that *does* tick comes from
  * `snapshot` on its own far shorter cadence.
@@ -433,8 +426,17 @@ export async function company(symbol: string): Promise<CompanyRecord | null> {
 	 * record's hour as though the company had no date — which is how AAPL and
 	 * WMT came to read "No date announced". Out here it keeps its own cache, a
 	 * failure is retried on the next request, and `partial` says it failed.
+	 *
+	 * Short interest is finviz's, a lookup in memory (`server/shortFloat.ts`),
+	 * joined here rather than inside the hour's cache so the morning's run
+	 * shows as soon as it is loaded and a week-old run stops showing on the day
+	 * it turns a week old. Nasdaq's report is read only beside a finviz row,
+	 * and only for the two facts finviz does not print — the settlement date
+	 * and the change — kept only when it is the same report (`sameReport`).
 	 */
-	const [record, next] = await Promise.allSettled([
+	const finviz = shortOf(sym);
+
+	const [record, next, report] = await Promise.allSettled([
 		cached(
 			`company:${sym}`,
 			// A record missing a read that failed is held for minutes, not the
@@ -445,27 +447,27 @@ export async function company(symbol: string): Promise<CompanyRecord | null> {
 			},
 			() => buildCompany(sym)
 		),
-		nasdaq.earningsDate(sym)
+		nasdaq.earningsDate(sym),
+		finviz ? nasdaq.shortInterest(sym) : Promise.resolve(null)
 	]);
 
 	if (record.status === 'rejected') throw record.reason;
 	if (!record.value) return null;
 
-	/*
-	 * finviz's float, joined here rather than inside the cached record for the
-	 * same reason as the earnings date: it is a lookup in memory
-	 * (`server/shortFloat.ts`), so it costs nothing per request, and joined
-	 * outside the hour's cache the morning's run shows as soon as it is loaded
-	 * and a week-old run stops showing on the day it turns a week old. Only
-	 * beside a Nasdaq short-interest report: the shares short are Nasdaq's.
-	 */
-	const si = record.value.shortInterest;
-	const float = si ? floatOf(sym) : undefined;
-	const joined = float && si ? { ...record.value, shortInterest: { ...si, ...float } } : record.value;
-
-	return next.status === 'fulfilled'
-		? { ...joined, earnings: next.value ?? undefined }
-		: { ...joined, partial: [...joined.partial, 'earnings-date'] };
+	const failed = [
+		...(next.status === 'rejected' ? ['earnings-date'] : []),
+		...(report.status === 'rejected' ? ['short-interest'] : [])
+	];
+	const joined: CompanyRecord = {
+		...record.value,
+		shortInterest: finviz && {
+			...finviz,
+			...sameReport(finviz.shares, report.status === 'fulfilled' ? report.value : undefined)
+		},
+		earnings: next.status === 'fulfilled' ? (next.value ?? undefined) : undefined,
+		partial: [...record.value.partial, ...failed]
+	};
+	return joined;
 }
 
 /** How long a record with a failed read stands before that read is asked again. */
@@ -476,35 +478,10 @@ const SOURCE_NAMES = [
 	'summary',
 	'valuation',
 	'targets',
-	'short-interest',
 	'history',
 	'benchmark',
-	'chain',
-	'shares-outstanding'
+	'chain'
 ];
-
-const SHARES_TTL_MS = 6 * 60 * 60_000;
-
-/**
- * The listed class's share count, as the filer states it on the cover of its
- * newest 10-Q or 10-K — or `null` when it states none this can use: no filer
- * under the ticker, no periodic filing (a fund), an instance over the size
- * cap, or no count tied to this class. Four reads, chained because each names
- * the next (ticker → filer → its newest filing → that filing's instance);
- * the reduction is held six hours, like the fundamentals, and the filing's
- * own reads for a month. A failed read throws and is never held as absent.
- */
-async function filedShares(sym: string): Promise<ShareCount | null> {
-	return cached(`sec:shares:${sym}`, { ttl: SHARES_TTL_MS, staleWhileRevalidate: SHARES_TTL_MS }, async () => {
-		const filer = await sec.filerOf(sym);
-		if (!filer) return null;
-		const periodic = (await sec.filerRecord(filer.cik))?.periodic;
-		if (!periodic) return null;
-		const read = await sec.filingCover(filer.cik, periodic.accession);
-		if (!read.cover) return null;
-		return shareCountFor(sym, read.cover).count ?? null;
-	});
-}
 
 async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	/*
@@ -521,11 +498,9 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		nasdaq.summary(sym),
 		nasdaq.valuation(sym),
 		nasdaq.targets(sym),
-		nasdaq.shortInterest(sym),
 		nasdaq.bars(sym, 400),
 		nasdaq.bars(BENCHMARK, 400),
-		cboe.chain(sym),
-		filedShares(sym)
+		cboe.chain(sym)
 	]);
 
 	const classified = await classifying;
@@ -537,16 +512,14 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	const summary = ok(settled[1] as PromiseSettledResult<nasdaq.NasdaqSummary | null>);
 	const valuation = ok(settled[2] as PromiseSettledResult<nasdaq.NasdaqValuation | null>);
 	const targetData = ok(settled[3] as PromiseSettledResult<nasdaq.NasdaqTargets | null>);
-	const si = ok(settled[4] as PromiseSettledResult<nasdaq.NasdaqShortInterest | null>);
-	const history = ok(settled[5] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
-	const bench = ok(settled[6] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
-	const chainData = ok(settled[7] as PromiseSettledResult<cboe.CboeChain | null>);
-	const filed = ok(settled[8] as PromiseSettledResult<ShareCount | null>);
+	const history = ok(settled[4] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
+	const bench = ok(settled[5] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
+	const chainData = ok(settled[6] as PromiseSettledResult<cboe.CboeChain | null>);
 
 	// Every identity read *failed*: that is the feed down or refusing us, not
 	// a symbol nobody has heard of, and it keeps its status rather than being
 	// held for an hour as a 404.
-	const identity = [settled[0], settled[1], settled[5]];
+	const identity = [settled[0], settled[1], settled[4]];
 	if (identity.every((r) => r.status === 'rejected')) {
 		throw (identity[0] as PromiseRejectedResult).reason;
 	}
@@ -597,13 +570,7 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		relative5d: own5 !== undefined && bench5 !== undefined ? own5 - bench5 : undefined
 	};
 
-	/* Share count, and the short interest that needs it ------------------ */
-
 	const marketCap = summary?.marketCap;
-	// The filer's own count of the listed class, never the cap over the price:
-	// Nasdaq publishes no share count, and dividing one out of its cap gave a
-	// figure nobody published. No filed count is no percentage.
-	const sharesOutstanding = filed?.shares;
 
 	return {
 		symbol: sym,
@@ -614,8 +581,6 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		assetClass: quote?.assetClass,
 
 		marketCap,
-		sharesOutstanding,
-		sharesAsOf: filed?.asOf,
 		// Nasdaq's own P/E where it has one, otherwise price over the trailing
 		// EPS already summed here — same definition, and it covers the names the
 		// dividends page carries no ratio for.
@@ -640,15 +605,6 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 					buy: targetData.buy,
 					hold: targetData.hold,
 					sell: targetData.sell
-				}
-			: undefined,
-		shortInterest: si
-			? {
-					shares: si.shares,
-					percentOfShares: sharesOutstanding ? (si.shares / sharesOutstanding) * 100 : undefined,
-					daysToCover: si.daysToCover,
-					settlementDate: si.settlementDate,
-					changePct: si.changePct
 				}
 			: undefined,
 		volatility,
