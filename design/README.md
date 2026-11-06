@@ -862,6 +862,17 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-06 — The market's close is the top bar's at every width.**
+  Owner, on a phone after hours: "Close · Thu, Nov 5" was still under the
+  headline, where they expected it beside "After-Hours" in the top right. It
+  was there by design — below 1280px the top bar dropped the session word,
+  so the header kept the date. Now the top bar's cluster draws the session
+  word, and outside the session the market's close, at every width: one line
+  from 1280, and below it two right-aligned lines of `--text-micro` in label
+  ink, the session word and its dot over "Close Thu, Nov 5", which fit the
+  phone bar at 360px beside the lockup's 14px wordmark and the magnifier.
+  The header no longer draws the market's close at any width; a name whose
+  close is another session's still says so there (owner, 6 November 2026).
 - **2026-11-06 — On a phone a view's header scrolls with it.** Owner, on an
   iPhone: the header "just sticks when we scroll" and is "like 1/3 of the
   phone screen". It was: every view drew `ViewHeader` and its filters above a
@@ -894,7 +905,8 @@ decision was made is not recoverable from the code.
   since outside the session it describes the market rather than the name; a
   name whose close is another session's still says so in its header, and
   below 1280px, where the top bar has no session word, the header keeps the
-  date (owner, 6 November 2026).
+  date (owner, 6 November 2026; the narrow-width split was undone the same
+  day, see above).
 - **2026-11-05 — Screener: the whole market, and one price store (approved).**
   `screener-whole-market.md`: every US common stock held in the server's
   memory in two tiers, the 1,023 largest names and funds every 20 seconds and
