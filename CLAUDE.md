@@ -202,12 +202,15 @@ routes/api/ingest/scrape/  the sixth: a daily scrape of scrape/targets.json, the
       lib/domain/{scrape,address,robots}.ts    the file, templates, challenges, parts, the next
                                                06:20; which addresses are public; RFC 9309
 
-(no route)               finviz's Short Float and float, joined into /api/company
+(no route)               finviz's short interest, joined into /api/company
   lib/server/shortFloat.ts                     the latest finviz run in memory, by symbol;
                                                loaded from `init` and after a run
     lib/server/history/ports.ts                `latest`: the header, then its parts
+    lib/server/sources/nasdaq.ts               the settlement date and change, read only
+                                               beside a finviz row
       lib/domain/finvizShort.ts                whole run or none; "950.54M" → a number;
-                                               BRK/B → BRK.B; a week old is none
+                                               BRK/B → BRK.B; a week old is none; Nasdaq's
+                                               report kept only when it is the same one
 ```
 
 `$lib/server/` is server-only and SvelteKit enforces it — importing it into
@@ -258,19 +261,21 @@ filing is the company publishing them, so the Flow section reads EDGAR
 (`sources/sec.ts`) — Nasdaq's financials table disagrees with it on some names
 (JPM's revenue $54.8B against $57.3B filed) and carries no year-ago quarter —
 while the surprise table and the report dates stay Nasdaq's, because the
-filing carries neither. Short interest is Nasdaq's (FINRA's twice-monthly
-report), but the share count it is a percentage of is the filer's: the listed
-class's cover-page count from the newest 10-Q or 10-K, never Nasdaq's market cap
-over the price, and no filed count is no percentage (`domain/shareCount.ts`).
-That percentage is of shares outstanding, not of float, and nothing on screen prints
-it. The float is finviz's, because no keyless source publishes one: the daily scrape
-keeps finviz's Short Float and Shs Float for every listing (`domain/finvizShort.ts`),
-and the screen shows that Short Float beside the shares — `164.1M · 17.26% of float`,
-the note naming its source and day ("float from finviz, Nov 06") — while the shares
-short, days to cover and the settlement date stay Nasdaq's (owner, 6 November 2026).
-The Signal Read check judges on the percent of float where finviz has one and on the
-percent of shares outstanding otherwise, and its text says which. No finviz row, a
-dash, or a run over a week old shows the shares alone. Overview's profile follows the same rule: the headquarters
+filing carries neither. Short interest is finviz's (owner, 6 November 2026): the
+daily scrape keeps its Short Interest, Short Float, Short Ratio and Shs Float for
+every listing (`domain/finvizShort.ts`), so the shares short, the percent of float,
+the days to cover and the float are one source's and one report's — and the float
+is finviz's because no keyless source publishes one. The tile reads
+`164.1M · 17.26% of float` over `6.5 days to cover · settled Oct 15 · finviz, Nov 06`,
+and the Signal Read check judges on the percent of float alone. finviz prints neither
+FINRA's settlement date nor the change since the last report, so Nasdaq's
+short-interest table is read for those two facts **only**, beside a finviz row, and
+they are kept only when Nasdaq's shares short are finviz's within 1% — the same
+report (`sameReport`); otherwise both are left out, never one report's date beside
+another's number, and the check judges the level without a change. No finviz row,
+no shares short on it, or a run over a week old is no short interest: a dash and
+"Not reported". The SEC's cover-page share count that measured it before (PR #163)
+is no longer read. Overview's profile follows the same rule: the headquarters
 is the business address the company files with the SEC, not Wikidata's (which
 for Apple is "Apple Park" beside "Cupertino"), and Wikidata answers only what
 no filing or listing publishes — inception, founders, the current CEO, the
@@ -849,8 +854,9 @@ reads the `finviz-short` run whole — the header, then exactly the parts it
 names, two reads — into a map keyed by the app's spelling of the symbol
 (`BRK.B`; the run stores the roster's `BRK/B`), once on start from `init` and
 again when a run writes its header, never on a request. `market.ts` `company`
-joins a name's Short Float and float from it, outside the hour's cache, with
-`floatSource` and `floatAsOf` on the wire. A load that finds no whole run
+joins a name's short interest from it — shares, percent of float, days to cover,
+float — outside the hour's cache, with `source` and `asOf` on the wire, and
+Nasdaq's settlement date and change beside it under the same-report rule. A load that finds no whole run
 keeps the index it held; a run over seven days old is not shown.
 
 **The server schedules itself** (owner: "run daily, every morning", on the free
