@@ -826,7 +826,7 @@ async function asOfLine(page, name) {
 	check(`${name}: the freshness line fits on one line`, line.whole, line);
 	check(
 		`${name}: the freshness line is the reader's clock, with no countdown or badge`,
-		/^(As of|Close ·)/.test(line.text) && !/\b(ET|EST|EDT|delayed)\b/i.test(line.text),
+		/^(As of|Close ·|After hours|Pre-market)/.test(line.text) && !/\b(ET|EST|EDT|delayed)\b/i.test(line.text),
 		line
 	);
 }
@@ -2143,7 +2143,11 @@ async function suiteExtended(browser) {
 		check(`${session}: shows the extended print`, /211\.42/.test(header), {
 			header: header.slice(0, 160)
 		});
-		const line = await page.locator('header.quote .after-hours').first().innerText();
+		// The print's own line holds the label, price and move only; its stamp
+		// is on the as-of line under the price, named for its session.
+		const printLine = await page.locator('header.quote .after-hours').first().innerText();
+		check(`${session}: the print's line carries no stamp`, !/\d:\d{2}|refreshes/.test(printLine), { printLine });
+		const line = await page.locator('header.quote .as-of').first().innerText();
 		const traded = await page.evaluate(
 			(at) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(at)),
 			TRADED_AT
@@ -2152,12 +2156,12 @@ async function suiteExtended(browser) {
 			session === 'pre'
 				? 'pre: the print carries its trade time, on the reader\'s clock'
 				: 'post: no tradedAt, no time on the line',
-			session === 'pre' ? line.includes(`· ${traded}`) : !/\d:\d{2}/.test(line),
+			session === 'pre' ? line.includes(traded) : !/\d:\d{2}/.test(line),
 			{ line, traded }
 		);
 		// And how often it is re-read, in the headline stamp's words, with or
 		// without a trade time (owner, 6 November 2026).
-		check(`${session}: the print states its refresh`, /· refreshes every \d/.test(line), { line });
+		check(`${session}: the print states its refresh`, /refreshes every \d/.test(line), { line });
 
 		await assertClean(log, `extended ${session}`);
 		await shot(page, `extended-${session}`);
