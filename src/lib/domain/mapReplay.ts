@@ -47,17 +47,12 @@ import {
 	SESSION_OPEN_MINUTE,
 	bucketCount,
 	easternInstant,
-	easternStamp
+	easternStamp,
+	type SessionBase
 } from './intraday';
 
 /** One frame a 600 ms beat: a session in about sixteen seconds, no speed control (decision 4). */
 export const FRAME_MS = 600;
-
-/** The previous official close and the official close of one name for one session. */
-export interface SessionBase {
-	previous: number;
-	close: number;
-}
 
 /** What a replay is derived from: a stored session and its bases. */
 export interface ReplaySource {
@@ -67,6 +62,7 @@ export interface ReplaySource {
 	closeMinute: number;
 	/** Each stored name's closes, one per bucket, `null` for a bucket with no print. */
 	rows: Record<string, (number | null)[]>;
+	/** Each name's previous close and close (`domain/intraday.ts` `SessionBase`). */
 	bases: Record<string, SessionBase>;
 	collectedAt: number;
 }
@@ -142,14 +138,14 @@ export function memberMoves(
 ): (number | null)[] | undefined {
 	const width = bucketCount(closeMinute);
 	if (!closes || closes.length !== width || !base) return undefined;
-	if (!(base.previous > 0) || !(base.close > 0)) return undefined;
+	if (!(base.prev > 0) || !(base.close > 0)) return undefined;
 
 	let last: number | null = null;
 	const out = closes.map((c) => {
 		if (c !== null) last = c;
-		return last === null ? null : move(last, base.previous);
+		return last === null ? null : move(last, base.prev);
 	});
-	out[width - 1] = move(base.close, base.previous);
+	out[width - 1] = move(base.close, base.prev);
 	return out;
 }
 

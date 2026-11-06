@@ -21,8 +21,8 @@
  */
 
 import type { ApiMapReplay, ApiMapSessions } from '$lib/data/api';
-import type { SessionPack } from '$lib/domain/intraday';
-import { replayOf, replayable, sessionEntries, type ReplaySource, type SessionBase } from '$lib/domain/mapReplay';
+import { basesOf, type SessionPack } from '$lib/domain/intraday';
+import { replayOf, replayable, sessionEntries, type ReplaySource } from '$lib/domain/mapReplay';
 import { cached } from './cache';
 import { intradayHistory } from './history/drivers';
 import { UpstreamError } from './http';
@@ -43,38 +43,11 @@ export class MissingSession extends Error {
 	}
 }
 
-/**
- * The bases a stored session carries, as `"AAPL 349.51 344.17"` rows: symbol,
- * previous close, close. Read defensively, as `unpackSession` reads rows — a
- * row that does not parse is a name without a base, drawn uncoloured.
- */
-function basesOf(pack: SessionPack): Record<string, SessionBase> {
-	const raw = (pack as SessionPack & { bases?: unknown }).bases;
-	const out: Record<string, SessionBase> = {};
-	if (Array.isArray(raw)) {
-		for (const row of raw) {
-			if (typeof row !== 'string') continue;
-			const [symbol, previous, close, ...rest] = row.split(' ');
-			const p = Number(previous);
-			const c = Number(close);
-			if (symbol && !rest.length && p > 0 && c > 0) out[symbol] = { previous: p, close: c };
-		}
-	} else if (raw && typeof raw === 'object') {
-		for (const [symbol, b] of Object.entries(raw as Record<string, unknown>)) {
-			const base = b as Partial<SessionBase>;
-			if (Number(base?.previous) > 0 && Number(base?.close) > 0) {
-				out[symbol] = { previous: Number(base.previous), close: Number(base.close) };
-			}
-		}
-	}
-	return out;
-}
-
 const sourceOf = (pack: SessionPack): ReplaySource => ({
 	date: pack.date,
 	closeMinute: pack.closeMinute,
 	rows: pack.rows,
-	bases: basesOf(pack),
+	bases: Object.fromEntries(basesOf(pack)),
 	collectedAt: pack.collectedAt
 });
 

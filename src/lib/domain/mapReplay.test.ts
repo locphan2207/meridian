@@ -34,10 +34,10 @@ const SOURCE: ReplaySource = {
 		SHORT: [1, 2, 3]
 	},
 	bases: {
-		AAPL: { previous: 100, close: 103.5 },
-		THIN: { previous: 40, close: 52 },
-		SHORT: { previous: 1, close: 3 },
-		GONE: { previous: 9, close: 9 }
+		AAPL: { prev: 100, close: 103.5 },
+		THIN: { prev: 40, close: 52 },
+		SHORT: { prev: 1, close: 3 },
+		GONE: { prev: 9, close: 9 }
 	},
 	collectedAt: 1
 };
@@ -96,16 +96,16 @@ describe('memberMoves', () => {
 		expect(memberMoves(SOURCE.rows.NOBASE, undefined, 960)).toBeUndefined();
 		expect(memberMoves(SOURCE.rows.SHORT, SOURCE.bases.SHORT, 960)).toBeUndefined();
 		expect(memberMoves(undefined, SOURCE.bases.GONE, 960)).toBeUndefined();
-		expect(memberMoves(SOURCE.rows.AAPL, { previous: 0, close: 1 }, 960)).toBeUndefined();
+		expect(memberMoves(SOURCE.rows.AAPL, { prev: 0, close: 1 }, 960)).toBeUndefined();
 	});
 
 	it('rounds to two places', () => {
-		const m = memberMoves(full(() => 100.123), { previous: 99.7, close: 100 }, 960)!;
+		const m = memberMoves(full(() => 100.123), { prev: 99.7, close: 100 }, 960)!;
 		expect(m[0]).toBe(0.42);
 	});
 
 	it('ends an early close on its own close', () => {
-		const m = memberMoves(Array(14).fill(10), { previous: 10, close: 11 }, 780)!;
+		const m = memberMoves(Array(14).fill(10), { prev: 10, close: 11 }, 780)!;
 		expect(m).toHaveLength(14);
 		expect(m[13]).toBe(10);
 	});

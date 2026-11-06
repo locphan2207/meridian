@@ -72,8 +72,7 @@
 		<button class="live" onclick={() => replay.leave()} aria-label="Back to the live map">Live ✕</button>
 	</div>
 {:else}
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="transport" class:strip {onkeydown} role="group" aria-label="Replay">
+	<div class="transport" class:strip {onkeydown} role="toolbar" tabindex="-1" aria-label="Replay">
 		{#if replay.listFailure}
 			<ErrorPanel
 				title="Stored sessions are unavailable"
