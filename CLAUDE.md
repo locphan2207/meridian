@@ -255,8 +255,13 @@ is chrome. `tabular-nums` is set globally on `body` so prices can't jitter.
 **Provenance is disclosed, never simulated.** How current a price is, is said
 per name beside the price it describes, not once for the whole screen: the
 terminal header's line under the headline ("As of 11:32:05 AM PST · refreshes
-every 20s", or "Close · Wed, Nov 4" outside the session; `domain/priceStamp.ts`)
-and the watchlist rail's slow-row time. Its interval is the server's
+every 20s"; `domain/priceStamp.ts`) and the watchlist rail's slow-row time.
+Outside the session every headline is the same market-wide close, so its date
+is said once, in the top bar beside the session word ("After-Hours · Close
+Thu, Nov 5", from the overview's `lastSession`; owner, 6 November 2026) — the
+header keeps "Close · <date>" only for a name whose close is another
+session's, and below 1280px, where the top bar drops the session word. The
+pre- or after-hours print says its own trade time and refresh beside itself. Its interval is the server's
 (`ApiSnapshot.refreshMs`) and its clock is the reader's. **Every time of day
 on screen follows the reader's clock** (owner, 6 November 2026, superseding
 the earlier carve-out for session hours and release times): the stamps, the
@@ -899,8 +904,19 @@ and the map tile's hover hairline are kept under it; everything else goes.
   20:00; the pre-market only before the session has a bar, so it never
   squeezes the session into two-fifths of a phone. A day with neither draws
   09:30–16:00 exactly (`intradayDay` in `domain/chart.ts`). The header's
-  extended print is not folded onto the grey line — it is stamped when
-  fetched, not when traded — and an after-hours bar's move is measured from
+  extended print **is** folded onto the grey line, at the time it traded
+  (`withExtendedPrint`; owner, 6 November 2026). This was declined while
+  the print was stamped only when fetched; it now carries `tradedAt`, the
+  trades table's own time, so it can be placed exactly as the live price is
+  placed on the session's line — a print older than the line's last bar, or
+  undated, or from another session or day, leaves the line alone. In an
+  extended session the page also re-reads the grey line once a minute, the
+  server's hold of the chart read, so it no longer stops where it was when
+  the name was opened. The header's print says how current it is beside
+  itself: the trade's time on the reader's clock and its refresh ("7:19 PM
+  PST · refreshes every 1 min" — the slower of the server's hold,
+  `ApiExtended.refreshMs`, and the page's 20 s ask; `extendedStamp` in
+  `domain/priceStamp.ts`). An after-hours bar's move is measured from
   the session's official close, as that print's is. `5D` is five sessions of
   fifteen-minute closes, collected as each session closes because the feed
   keeps nothing older, with the newest session drawn from the `1D` read itself

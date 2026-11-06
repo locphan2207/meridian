@@ -1,4 +1,4 @@
-import type { ApiBar, ApiSnapshot, BarRange } from '$lib/data/api';
+import type { ApiBar, ApiExtended, ApiSnapshot, BarRange } from '$lib/data/api';
 import { NONE, monthDay, monthDayYear, numOr, readerClock } from './format';
 import { easternInstant } from './intraday';
 import type { Spark } from './relative';
@@ -213,6 +213,73 @@ export interface IntradayDay {
 	/** After-hours bars drawn grey to the right. */
 	post: ApiBar[];
 	window: DayWindow;
+}
+
+/**
+ * The grey line, with the header's extended-hours print folded into it.
+ *
+ * The extended bars are the chart feed's five-minute buckets and the header's
+ * print is the extended-trading table's newest trade; they are re-read on
+ * different clocks, so between reads the header can run ahead of the line.
+ * The print carries the time it *traded* (`tradedAt`), so it can be placed on
+ * the line exactly as the live price is placed on the session's
+ * (`withLatest`): inside the session's last bucket it moves that bar's close
+ * and stretches its range; in a later bucket of the same session it opens a
+ * new bar at that price (owner, 6 November 2026).
+ *
+ * Untouched whenever the print does not belong there: no bars read yet, no
+ * price, no `tradedAt` (a fetch time is not a trade time), a print outside its
+ * session's hours, one from another day than the line's, or one older than
+ * the line's last bar of that session — the chart feed already has it, and
+ * an older trade must not rewrite a newer close.
+ */
+export function withExtendedPrint(
+	extended: ApiBar[] | undefined,
+	print: Pick<ApiExtended, 'session' | 'px' | 'tradedAt'> | undefined
+): ApiBar[] | undefined {
+	if (!extended || !print || !positive(print.px) || print.tradedAt === undefined) return extended;
+	const session = print.session;
+	if (session !== 'pre' && session !== 'post') return extended;
+	if (!Number.isFinite(print.tradedAt)) return extended;
+
+	const at = eastern(print.tradedAt);
+	let index = -1;
+	for (let i = extended.length - 1; i >= 0; i--) {
+		if (extended[i].session === session) {
+			index = i;
+			break;
+		}
+	}
+	const last = index >= 0 ? extended[index] : undefined;
+
+	// Its session's hours, on the Eastern clock. After an early close the
+	// chart feed already marks bars from 13:00 as `post`; a print at or after
+	// such a bar is in the same session.
+	const inHours =
+		session === 'pre'
+			? at.minutes >= PRE_OPEN && at.minutes < SESSION_OPEN
+			: at.minutes < POST_CLOSE &&
+				(at.minutes >= SESSION_CLOSE || (last !== undefined && print.tradedAt >= Date.parse(last.date)));
+	if (!inHours) return extended;
+
+	const reference = last ?? extended[extended.length - 1];
+	if (reference && eastern(Date.parse(reference.date)).date !== at.date) return extended;
+
+	const bucket = Math.floor(print.tradedAt / INTRADAY_BUCKET_MS) * INTRADAY_BUCKET_MS;
+	const px = print.px;
+
+	if (last) {
+		const lastStart = Date.parse(last.date);
+		if (bucket < lastStart) return extended;
+		if (bucket === lastStart) {
+			const bar = { ...last, high: Math.max(last.high, px), low: Math.min(last.low, px), close: px };
+			return [...extended.slice(0, index), bar, ...extended.slice(index + 1)];
+		}
+	}
+
+	const bar: ApiBar = { date: new Date(bucket).toISOString(), open: px, high: px, low: px, close: px, session };
+	const after = index >= 0 ? index + 1 : session === 'pre' ? 0 : extended.length;
+	return [...extended.slice(0, after), bar, ...extended.slice(after)];
 }
 
 /**

@@ -25,6 +25,15 @@
  *   refreshes overnight, so the line names the close's session instead —
  *   "Close · Wed, Nov 4". That date is the exchange's session, which is a
  *   market fact rather than a reading time, so it is not converted.
+ *   When it is the market's own last session (`marketClose`, the overview's
+ *   `lastSession`) it describes the market rather than the name, and the top
+ *   bar says it once beside the session word ("After-Hours · Close Thu, Nov
+ *   5", `marketCloseLabel`; owner, 6 November 2026). The stamp is then marked
+ *   `market`, and the header draws it only below 1280px, where the top bar
+ *   has no room for the session word and would otherwise leave the date
+ *   nowhere. A name whose close is another session's (it did not trade, its
+ *   price is stale) keeps its own "Close · <date>" at every width, so
+ *   provenance is never lost.
  * - No tier (a name the store did not hold yet, priced by one read of its
  *   own): the time alone, since no cadence has been promised.
  * - No `at`: nothing. Absent means absent.
@@ -46,6 +55,8 @@ export interface StampInput {
 	basis?: 'live' | 'close';
 	/** For `close`, the session's date, `YYYY-MM-DD`. */
 	closeDate?: string;
+	/** The market's last completed session, `YYYY-MM-DD` (`ApiOverview.lastSession`), when known. */
+	marketClose?: string;
 	/** The tier's sweep interval, ms, as the server reports it. */
 	refreshMs?: number;
 	/** IANA zone. Omitted in the app: the browser's own. */
@@ -59,6 +70,12 @@ export interface PriceStamp {
 	text: string;
 	/** The fuller statement, for the title and the accessible name. */
 	title: string;
+	/**
+	 * The stamp says only what the top bar already says for the whole market —
+	 * the same last close — so the header may leave it to the top bar where
+	 * the top bar shows it.
+	 */
+	market?: boolean;
 }
 
 /** "20s", "90s", "5 min", "2 min". Whole minutes read as minutes; anything else as seconds. */
@@ -112,7 +129,7 @@ function sessionDate(date: string, now: number, locale: string | undefined, time
 }
 
 export function priceStamp(input: StampInput): PriceStamp | undefined {
-	const { at, now, basis, closeDate, refreshMs, timeZone, locale } = input;
+	const { at, now, basis, closeDate, marketClose, refreshMs, timeZone, locale } = input;
 	if (at === undefined || !Number.isFinite(at)) return undefined;
 
 	if (basis === 'close') {
@@ -121,7 +138,8 @@ export function priceStamp(input: StampInput): PriceStamp | undefined {
 		return day
 			? {
 					text: `Close · ${day}`,
-					title: `The last regular-session close, ${day}; read ${read}. It is not repriced until the next session opens.`
+					title: `The last regular-session close, ${day}; read ${read}. It is not repriced until the next session opens.`,
+					...(marketClose !== undefined && marketClose === closeDate ? { market: true } : {})
 				}
 			: {
 					text: `Close · as of ${read}`,
@@ -139,4 +157,89 @@ export function priceStamp(input: StampInput): PriceStamp | undefined {
 		text: `As of ${time} · refreshes every ${every}`,
 		title: `Price read ${time}. This name is repriced every ${every} during the session.`
 	};
+}
+
+/**
+ * The top bar's words for the market's last close, beside the session word:
+ * "Close Thu, Nov 5". The exchange's session date, not converted. Absent
+ * while the market is open, and when no date is known.
+ */
+export function marketCloseLabel(
+	lastSession: string | undefined,
+	open: boolean,
+	now: number,
+	opts: { timeZone?: string; locale?: string } = {}
+): PriceStamp | undefined {
+	if (open || !lastSession) return undefined;
+	const day = sessionDate(lastSession, now, opts.locale, opts.timeZone);
+	if (!day) return undefined;
+	return {
+		text: `Close ${day}`,
+		title: `Prices outside the session are the last regular-session close, ${day}. They are not repriced until the next session opens.`
+	};
+}
+
+/* ---- The extended-hours print ------------------------------------------ */
+
+export interface ExtendedStampInput {
+	session: 'pre' | 'post';
+	/** When the print traded, epoch ms (`ApiExtended.tradedAt`). Never when it was fetched. */
+	tradedAt: number | undefined;
+	now: number;
+	/** How long the server holds a read of the print (`ApiExtended.refreshMs`). */
+	refreshMs?: number;
+	/** How often the page asks for it again. */
+	pollMs?: number;
+	timeZone?: string;
+	locale?: string;
+}
+
+const positiveMs = (n: number | undefined): n is number => n !== undefined && Number.isFinite(n) && n > 0;
+
+/**
+ * The words after the pre-market or after-hours price: when it traded, and
+ * how often it is re-read — "7:19 PM PST · refreshes every 1 min".
+ *
+ * Outside the session the headline is the regular close and its stamp names
+ * the close's session, so this print is the one price on the terminal that
+ * moves, and it says how current it is beside itself, in the headline stamp's
+ * voice (owner, 6 November 2026).
+ *
+ * - **The time is the trade's**, on the reader's clock: Nasdaq's delayed
+ *   trades table, typically a quarter-hour behind the wall clock, which is
+ *   exactly what a reader should be able to see. With no `tradedAt` there is
+ *   no time — never `at`, which is only when we asked.
+ * - **The cadence is the slower of the two clocks a new print has to pass**:
+ *   the server holds each read for `refreshMs` and the page re-asks every
+ *   `pollMs`. Asking every 20 seconds against a one-minute hold refreshes
+ *   once a minute, and the line says the minute.
+ * - Neither known: nothing.
+ *
+ * Minutes, not seconds: the trade time is a market fact that moves when a
+ * trade lands, not a reading clock.
+ */
+export function extendedStamp(input: ExtendedStampInput): PriceStamp | undefined {
+	const { session, tradedAt, now, refreshMs, pollMs, timeZone, locale } = input;
+	const label = session === 'pre' ? 'pre-market' : 'after-hours';
+	const time =
+		tradedAt !== undefined && Number.isFinite(tradedAt)
+			? readingTime(tradedAt, now, { seconds: false, timeZone, locale })
+			: undefined;
+	const clocks = [refreshMs, pollMs].filter(positiveMs);
+	const every = clocks.length ? intervalWords(Math.max(...clocks)) : undefined;
+
+	if (time && every) {
+		return {
+			text: `${time} · refreshes every ${every}`,
+			title: `Last ${label} trade ${time}, from Nasdaq's delayed trades table. Re-read every ${every}.`
+		};
+	}
+	if (time) return { text: time, title: `Last ${label} trade ${time}, from Nasdaq's delayed trades table.` };
+	if (every) {
+		return {
+			text: `refreshes every ${every}`,
+			title: `The ${label} price, re-read every ${every}. Nasdaq did not date its trade.`
+		};
+	}
+	return undefined;
 }

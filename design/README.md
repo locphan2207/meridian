@@ -856,6 +856,21 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-06 — The extended print says how current it is, and the grey
+  line keeps up with it.** Outside the session the header's pre-market or
+  after-hours print now carries its trade's time on the reader's clock and its
+  refresh ("After hours 343.32 (−0.53%) · 4:59 PM PST · refreshes every 1
+  min"), in the headline stamp's voice; the headline's own stamp still names
+  the close. The print flashes as the headline does when an answer moves it.
+  The `1D` chart's grey line is re-read every minute in an extended session —
+  it was read once per opening and then held — and the header's print is
+  folded onto it at its `tradedAt`, so the line ends where the header says
+  (owner's request). In the same change the market's last-close date moved
+  from under each headline to the top bar ("After-Hours · Close Thu, Nov 5"),
+  since outside the session it describes the market rather than the name; a
+  name whose close is another session's still says so in its header, and
+  below 1280px, where the top bar has no session word, the header keeps the
+  date (owner, 6 November 2026).
 - **2026-11-05 — Screener: the whole market, and one price store (approved).**
   `screener-whole-market.md`: every US common stock held in the server's
   memory in two tiers, the 1,023 largest names and funds every 20 seconds and
