@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { extendedStamp, priceStamp } from '$lib/domain/priceStamp';
+	import { extendedAsOf, extendedStamp, priceStamp } from '$lib/domain/priceStamp';
 	import { tape } from '$lib/state/tape.svelte';
 	import type { QuoteView } from '$lib/domain/quote';
 	import type { SymbolView } from '$lib/data/view';
@@ -52,24 +52,24 @@
 	const after = $derived(q.afterHours);
 
 	/*
-	 * How current the extended print is, beside it, in the headline stamp's
-	 * voice: when it traded, on the reader's clock, and how often it is re-read
+	 * How current the extended print is, on the headline stamp's `as-of` line
+	 * and named for its session, in the same voice: when it traded, on the reader's clock, and how often it is re-read
 	 * ("7:19 PM PST · refreshes every 1 min"). Outside the session it is the
 	 * one price on the page that moves, and the headline's own stamp only
 	 * names the close (owner, 6 November 2026). The words are
 	 * `domain/priceStamp.ts`'s; no `tradedAt`, no time — never when we asked.
 	 */
-	const afterStamp = $derived(
-		after
-			? extendedStamp({
-					session: after.session,
-					tradedAt: after.tradedAt,
-					now: Date.now(),
-					refreshMs: after.refreshMs,
-					pollMs: afterPollMs
-				})
-			: undefined
-	);
+	const afterStamp = $derived.by(() => {
+		if (!after) return undefined;
+		const s = extendedStamp({
+			session: after.session,
+			tradedAt: after.tradedAt,
+			now: Date.now(),
+			refreshMs: after.refreshMs,
+			pollMs: afterPollMs
+		});
+		return s && extendedAsOf(after.session, s);
+	});
 
 	/*
 	 * This flag was computed here and never referenced — the header printed a
@@ -144,10 +144,7 @@
 				<span class="after-hours" data-dir={after.dir}>
 					{after.session === 'pre' ? 'Pre-market' : 'After hours'}
 					{#key afterTick?.seq}<span class="after-last tick-flash" data-tick={afterTick?.dir}>{after.last}</span>{/key}
-					({after.changePct}){#if afterStamp}<span class="sep">{' · '}</span><span
-							class="traded"
-							title={afterStamp.title}>{afterStamp.text}</span
-						>{/if}
+					({after.changePct})
 				</span>
 			{/if}
 		</div>
@@ -155,8 +152,12 @@
 		<!-- The market's own last close is the top bar's to say, beside the
 		     session word, at every width (`StatusCluster`); the header names a
 		     close only when it is another session's. -->
-		{#if stamp && !stamp.market}
-			<span class="as-of" title={stamp.title}>{stamp.text}</span>
+		{#if (stamp && !stamp.market) || afterStamp}
+			<span class="as-of">
+				{#if stamp && !stamp.market}<span title={stamp.title}>{stamp.text}</span>{/if}
+				{#if stamp && !stamp.market && afterStamp}{' · '}{/if}
+				{#if afterStamp}<span title={afterStamp.title}>{afterStamp.text}</span>{/if}
+			</span>
 		{/if}
 	</div>
 
@@ -406,20 +407,15 @@
 			display: none;
 		}
 
-		/* On the phone's width the extended-hours print takes its own line
-		 * under the price rather than waiting to run out of room. */
+		/* The extended-hours print takes its own line under the price rather
+		 * than waiting to run out of room; its stamp is on the as-of line. */
 		.after-hours {
 			flex-basis: 100%;
 		}
 
-		/* And its stamp a line of its own under it: price, move and stamp do not
-		 * fit 390px on one line, and a nowrap line would run off the edge. */
-		.after-hours .sep {
-			display: none;
-		}
-
-		.after-hours .traded {
-			display: block;
+		/* Two stamps may share the line at 390px: let it wrap. */
+		.as-of {
+			white-space: normal;
 		}
 	}
 </style>

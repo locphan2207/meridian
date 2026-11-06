@@ -246,3 +246,15 @@ export function extendedStamp(input: ExtendedStampInput): PriceStamp | undefined
 	}
 	return undefined;
 }
+
+/**
+ * The extended print's stamp, named for its session, for the `as-of` line it
+ * shares with the headline's own stamp ("After hours 7:19 PM PST · refreshes
+ * every 1 min"). Away from the print it describes, the bare time would read as
+ * the headline's; the word says whose it is. The label is the one the print's
+ * own line wears.
+ */
+export function extendedAsOf(session: 'pre' | 'post', stamp: PriceStamp): PriceStamp {
+	const word = session === 'pre' ? 'Pre-market' : 'After hours';
+	return { text: `${word} ${stamp.text}`, title: stamp.title };
+}
