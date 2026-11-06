@@ -6,6 +6,9 @@ container, with the User-Agent `sources/sec.ts` already sends
 (`Meridian (https://meridianstock.app)`). The scripts that made the reads and
 the reduction are in `design/share-float/`.
 
+The same write-up as a page: https://claude.ai/artifact/RK2dNxtRqSR6H6zEVkHY49
+(private until shared from its Share menu).
+
 ## In plain language
 
 The owner is right that RIVN's short is about 17% of float. We can compute
