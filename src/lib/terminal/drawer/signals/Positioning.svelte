@@ -44,7 +44,7 @@
 		<!-- One line where the tile is wide enough, else the percentage on a
 		     line of its own under the shares (the container query below). -->
 		<span class="tile-value">
-			{s.shortShares ?? NONE}{#if s.shortShares && s.shortFloat}<span class="tile-sep"> · </span><span
+			{s.shortShares ?? NONE}{#if s.shortShares && s.shortFloat}<span class="tile-sep">{' · '}</span><span
 					class="tile-float">{s.shortFloat}</span
 				>{/if}
 		</span>
