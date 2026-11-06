@@ -9,6 +9,7 @@ import {
 	easternInstant,
 	easternOf,
 	easternStamp,
+	marketToday,
 	expiryOf,
 	mergeSession,
 	newestSessions,
@@ -231,5 +232,21 @@ describe('choosing the newest sessions in code', () => {
 	it('drops an expired session before it counts against the limit', () => {
 		const packs = [pack('2026-10-30', 500), pack('2026-10-29', 2000), pack('2026-10-28', 2000)];
 		expect(newestSessions(packs, now, 2).map((p) => p.date)).toEqual(['2026-10-29', '2026-10-28']);
+	});
+});
+
+describe('marketToday', () => {
+	const at = (iso: string) => marketToday(Date.parse(iso));
+
+	it('is the New York date in the evening, when UTC has already turned over (EST)', () => {
+		expect(at('2026-11-05T23:30:00Z')).toBe('2026-11-05'); // 18:30 EST
+		expect(at('2026-11-06T04:30:00Z')).toBe('2026-11-05'); // 23:30 EST
+		expect(at('2026-11-06T05:30:00Z')).toBe('2026-11-06'); // 00:30 EST
+	});
+
+	it('does the same in summer (EDT, UTC−4)', () => {
+		expect(at('2026-07-15T23:30:00Z')).toBe('2026-07-15'); // 19:30 EDT
+		expect(at('2026-07-16T03:30:00Z')).toBe('2026-07-15'); // 23:30 EDT
+		expect(at('2026-07-16T04:30:00Z')).toBe('2026-07-16'); // 00:30 EDT
 	});
 });
