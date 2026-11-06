@@ -381,6 +381,35 @@ export function describe(f: ApiScreenFilter): string {
 	return `${spec.label} ${OP_LABELS[f.op]} ${value}`;
 }
 
+/** A shortcut chip's text: its filters as their pills read, so chip and pill cannot drift. */
+export function shortcutLabel(filters: readonly ApiScreenFilter[]): string {
+	return filters.map(describe).join(', ');
+}
+
+const sf = (column: ScreenColumn, op: ScreenOp, value: string): ApiScreenFilter => ({ column, op, value });
+
+/** The filter bar's one-click filters, by group. Labels are `shortcutLabel`, never typed. */
+export const SHORTCUTS: readonly { group: string; items: readonly ApiScreenFilter[][] }[] = [
+	{ group: 'Today', items: [[sf('pct', 'gt', '3')], [sf('pct', 'lt', '-3')]] },
+	{
+		group: 'Size',
+		items: [
+			[sf('cap', 'gte', '200000000000')],
+			[sf('cap', 'gt', '10000000000')],
+			[sf('cap', 'lt', '2000000000')]
+		]
+	},
+	{
+		group: 'Signal',
+		items: [
+			[sf('verdict', 'is', 'BULLISH')],
+			[sf('verdict', 'is', 'BEARISH')],
+			[sf('rsi', 'lt', '30')],
+			[sf('rsi', 'gt', '70')]
+		]
+	}
+];
+
 /* ---- The signal --------------------------------------------------------- */
 
 /** Consensus words ranked for the colour ramp, best first. */
