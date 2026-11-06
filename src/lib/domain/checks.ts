@@ -486,10 +486,13 @@ function periodKey(period: string): number | undefined {
  * or a moderate one that is growing fast (a twentieth, up a fifth in a
  * fortnight). One way to be bullish: shorts covering fast, from a level that
  * was not already alarming — a fifth of the short gone in one report. Measured
- * against shares outstanding — the filer's own cover-page count of the listed
- * class (`domain/shareCount.ts`); a percent of float would read higher for a
- * closely held name, and no keyless source publishes a float. With no filed
- * count there is no level, and no reading.
+ * against the float where finviz printed one that morning (`percentOfFloat`,
+ * the daily scrape's), which is the convention these thresholds come from;
+ * otherwise against shares outstanding — the filer's own cover-page count of
+ * the listed class (`domain/shareCount.ts`), which reads lower for a closely
+ * held name. With neither there is no level, and no reading. The shares short
+ * and their change are Nasdaq's either way; the detail names which level it
+ * judged on.
  *
  * **Funds are ABSENT.** An ETF's short interest is mostly market makers and
  * authorised participants hedging creations, and routinely runs past 10% —
@@ -515,7 +518,8 @@ function shortInterestCheck(view: SymbolView | undefined): Check {
 		return absent(name, `A fund's short interest is hedging, not a call · ${asOf}`);
 	}
 
-	const level = si.percentOfShares;
+	const ofFloat = si.percentOfFloat;
+	const level = ofFloat ?? si.percentOfShares;
 	if (level === undefined) {
 		return company?.partial.includes('shares-outstanding')
 			? absent(name, `Filed share count unavailable · ${asOf}`)
@@ -536,7 +540,7 @@ function shortInterestCheck(view: SymbolView | undefined): Check {
 	return {
 		name,
 		verdict: bearish ? 'BEARISH' : bullish ? 'BULLISH' : 'NEUTRAL',
-		detail: `${held} shares short${moved} · ${asOf}`,
+		detail: `${held} shares short${ofFloat === undefined ? '' : `, ${ofFloat.toFixed(1)}% of float (finviz)`}${moved} · ${asOf}`,
 		value: held
 	};
 }
