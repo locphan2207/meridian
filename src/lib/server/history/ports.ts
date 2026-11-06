@@ -39,7 +39,7 @@ import type {
 import type { RecentRequest, SessionPack } from '$lib/domain/intraday';
 import type { CompanyNews, NewsCursor, SlotPack } from '$lib/domain/newsArchive';
 import type { ColumnTable } from '$lib/domain/screenColumns';
-import type { ScrapeRun } from '$lib/domain/scrape';
+import type { ScrapeHeader, ScrapePart } from '$lib/domain/scrape';
 import type { SocialPoint, SocialSnapshot } from '$lib/domain/social';
 
 /** One name's series, plus what the store can say about its completeness. */
@@ -254,19 +254,30 @@ export interface ScreenColumnsHistory {
 /* ---- The daily scrape ---------------------------------------------------- */
 
 /**
- * The daily scrape's runs, the sixth thing this store keeps: one document a
- * New York day, every target's fields or its error (`domain/scrape.ts`).
- * Stored because the point is a record of what each page said on each day,
- * and a page keeps no such record of itself.
+ * The daily scrape's latest run, the sixth thing this store keeps: each
+ * target's results packed in parts and a header written last
+ * (`domain/scrape.ts` has the shape). Only the latest run is kept and it is
+ * overwritten in place (owner, 6 November 2026), so there is no TTL. Stored
+ * because a page keeps no record of what it said this morning.
  *
- * Write-only for now: nothing in the app reads a run back, by the owner's
- * choice of 6 November 2026 ("don't do reading path yet").
+ * No route reads it yet, by the owner's choice of 6 November 2026 ("don't do
+ * reading path yet"); the one read here is the header's date, which the
+ * server's own schedule checks to know whether today's run has happened.
  */
 export interface ScrapeRunsHistory {
 	readonly name: string;
 	/** As `SocialHistory.durable`. */
 	readonly durable: boolean;
 
-	/** Writes the day's document, replacing any earlier run of the same day. */
-	put(run: ScrapeRun): Promise<void>;
+	/** Writes one part, replacing whatever that part held. */
+	putPart(part: ScrapePart): Promise<void>;
+
+	/** Writes a target's header, last, once its parts are written. */
+	putHeader(header: ScrapeHeader): Promise<void>;
+
+	/** A target's header, or `null` before its first complete run. */
+	header(targetId: string): Promise<ScrapeHeader | null>;
+
+	/** Deletes a target's parts numbered `from` and above: a longer earlier run's tail. */
+	deletePartsFrom(targetId: string, from: number): Promise<void>;
 }

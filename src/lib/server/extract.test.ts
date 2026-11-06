@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BadSelector, extractFields } from './extract';
 
@@ -40,4 +41,34 @@ describe('extractFields', () => {
 
 	it('throws BadSelector for a selector it cannot read', () =>
 		expect(() => extractFields(html, { bad: { selector: 'p[' } })).toThrow(BadSelector));
+});
+
+describe('label fields on finviz’s snapshot table', () => {
+	const fixture = readFileSync(new URL('./fixtures/finviz/rivn-snapshot.html', import.meta.url), 'utf8');
+
+	it('reads the cell after each label', () =>
+		expect(
+			extractFields(fixture, {
+				shortFloat: { label: 'Short Float' },
+				shortRatio: { label: 'Short Ratio' },
+				shortInterest: { label: 'Short Interest' },
+				sharesFloat: { label: 'Shs Float' },
+				sharesOutstanding: { label: 'Shs Outstand' }
+			})
+		).toEqual({
+			shortFloat: '17.26%',
+			shortRatio: '6.53',
+			shortInterest: expect.stringMatching(/^\d+(\.\d+)?[MBK]$/),
+			sharesFloat: '950.54M',
+			sharesOutstanding: '1.46B'
+		}));
+
+	it('reads "-" as null, and a missing label as null', () =>
+		expect(extractFields(fixture, { dividend: { label: 'Dividend TTM' }, nope: { label: 'No Such Label' } })).toEqual({
+			dividend: null,
+			nope: null
+		}));
+
+	it('matches the whole cell, not a part of it', () =>
+		expect(extractFields(fixture, { f: { label: 'Short' } }).f).toBeNull());
 });
