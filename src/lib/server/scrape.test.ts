@@ -225,7 +225,12 @@ const finvizTarget = (symbols: 'listings' | string[]) => ({
 	urlTemplate: 'https://finviz.com/stock?t={symbol}',
 	symbols,
 	classSeparator: '-' as const,
-	fields: { shortFloat: { label: 'Short Float' }, dividend: { label: 'Dividend TTM' } }
+	fields: {
+		shortFloat: { label: 'Short Float' },
+		shortRatio: { label: 'Short Ratio' },
+		shortInterest: { label: 'Short Interest' },
+		dividend: { label: 'Dividend TTM' }
+	}
 });
 
 function deps(transport: Transport, extra: Partial<ScrapeDeps> = {}) {
@@ -261,13 +266,13 @@ describe('runTarget', () => {
 		const part = store.docs.get(partId('finviz-short', 0)) as ScrapePart;
 		expect(part.startedAt).toBe(header.startedAt);
 		const rivn = part.results.find((r) => r.symbol === 'RIVN')!;
-		expect(rivn.fields).toEqual({ shortFloat: '17.26%', dividend: null });
+		expect(rivn.fields).toEqual({ shortFloat: '17.26%', shortRatio: '6.53', shortInterest: '164.11M', dividend: null });
 		expect(part.results.find((r) => r.symbol === 'BRK/B')!.url).toBe('https://finviz.com/stock?t=BRK-B');
 		expect(store.docs.get(headerId('finviz-short'))).toEqual(header);
 		expect(lines.at(-1)).toMatch(/finviz-short done 2\/2 ok=2 blocked=0 failed=0 parts=1/);
 	});
 
-	it('reloads the in-memory float once the header is written, keyed by the app’s spelling', async () => {
+	it('reloads the in-memory short interest once the header is written, keyed by the app’s spelling', async () => {
 		const { transport } = web(FINVIZ, {
 			'https://finviz.com/stock?t=RIVN': { text: SNAPSHOT },
 			'https://finviz.com/stock?t=BRK-B': { status: 404 }
@@ -284,8 +289,14 @@ describe('runTarget', () => {
 		await runTarget(finvizTarget('listings'), d);
 		expect(loaded).toEqual(['finviz-short']);
 		const now = Date.parse('2026-11-09T15:00:00Z');
-		expect(shortFloat.floatOf('RIVN', now)).toEqual({ percentOfFloat: 17.26, floatSource: 'finviz', floatAsOf: '2026-11-09' });
-		expect(shortFloat.floatOf('BRK.B', now)).toBeUndefined();
+		expect(shortFloat.shortOf('RIVN', now)).toEqual({
+			shares: 164_110_000,
+			percentOfFloat: 17.26,
+			daysToCover: 6.53,
+			source: 'finviz',
+			asOf: '2026-11-09'
+		});
+		expect(shortFloat.shortOf('BRK.B', now)).toBeUndefined();
 		setShortFloatIndex(undefined);
 	});
 

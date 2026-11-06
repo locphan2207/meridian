@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { isSegmentBreakdown, SEGMENT_CONCEPTS } from '$lib/domain/incomeSegments';
-import { shareCountFor } from '$lib/domain/shareCount';
-import { coverFacts, instanceFacts, memberLabels } from './xbrl';
+import { instanceFacts, memberLabels } from './xbrl';
 
 /*
  * Trimmed from real documents fetched on 28 October 2026: META's September
@@ -115,44 +114,5 @@ describe('memberLabels', () => {
 			<link:label xlink:label="lab_x_RndMember" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Research &amp; Development &#8212; Labs [Member]</link:label>
 		</link:labelLink></link:linkbase>`;
 		expect(memberLabels(xml, ['x:RndMember'])).toEqual({ 'x:RndMember': 'Research & Development — Labs' });
-	});
-});
-
-/*
- * The cover pages of RIVN's and GOOGL's September 2026 10-Qs, trimmed from the
- * instances fetched on 6 November 2026 to their cover contexts and facts.
- */
-describe('coverFacts', () => {
-	it('reads an unbroken symbol and per-class counts (RIVN), and ties them up', () => {
-		const facts = coverFacts(fixture('RIVN-cover.xml'));
-		expect(facts).toEqual([
-			{ concept: 'Security12bTitle', value: 'Class A common stock, $0.001 par value per share', date: '2026-09-30' },
-			{ concept: 'TradingSymbol', value: 'RIVN', date: '2026-09-30' },
-			{ concept: 'EntityCommonStockSharesOutstanding', value: '1455696138', date: '2026-10-20', class: 'us-gaap:CommonClassAMember' },
-			{ concept: 'EntityCommonStockSharesOutstanding', value: '3912500', date: '2026-10-20', class: 'us-gaap:CommonClassBMember' }
-		]);
-		expect(shareCountFor('RIVN', facts).count?.shares).toBe(1_455_696_138);
-	});
-
-	it('reads per-class symbols and decodes their titles (GOOGL)', () => {
-		const facts = coverFacts(fixture('GOOGL-cover.xml'));
-		expect(facts.find((f) => f.value === 'GOOG')).toEqual({
-			concept: 'TradingSymbol',
-			value: 'GOOG',
-			date: '2026-09-30',
-			class: 'goog:CapitalClassCMember'
-		});
-		expect(facts[0].value).toBe('Class A Common Stock, $0.001 par value');
-		expect(shareCountFor('GOOGL', facts).count?.shares).toBe(5_888_000_000);
-		expect(shareCountFor('GOOG', facts).count?.shares).toBe(5_579_000_000);
-	});
-
-	it('skips a co-registrant’s facts and has nothing without the dei namespace', () => {
-		const co = `<xbrl xmlns:dei="http://xbrl.sec.gov/dei/2026" xmlns:xbrldi="http://xbrl.org/2006/xbrldi">
-			<context id="c"><entity><segment><xbrldi:explicitMember dimension="dei:LegalEntityAxis">x:SubMember</xbrldi:explicitMember></segment></entity><period><instant>2026-10-20</instant></period></context>
-			<dei:EntityCommonStockSharesOutstanding contextRef="c" unitRef="shares">100</dei:EntityCommonStockSharesOutstanding>
-		</xbrl>`;
-		expect(coverFacts(co)).toEqual([]);
-		expect(coverFacts('<xbrl xmlns:us-gaap="http://fasb.org/us-gaap/2026"></xbrl>')).toEqual([]);
 	});
 });
