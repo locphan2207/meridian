@@ -199,8 +199,11 @@
 		 * 14px, the brand's floor, comes out of chrome rather than out of the
 		 * navigation: this gap (12px before). The status chip and the refresh
 		 * countdown that once shared the cluster are gone (November 2026 — how
-		 * current a price is now sits beside the price, see `StatusCluster`),
-		 * so below 1280 the cluster is the avatar alone.
+		 * current a price is now sits beside the price, see `StatusCluster`).
+		 * What the cluster keeps beside the avatar at every width is the
+		 * session word and, outside the session, the market's close, stacked
+		 * on two lines of `--text-micro` below 1280 so they fit beside the
+		 * lockup and the magnifier at 360px (owner, 6 November 2026).
 		 */
 		.topbar {
 			gap: 8px;
@@ -275,6 +278,21 @@
 		.rail-toggle {
 			width: 36px;
 			height: 36px;
+		}
+
+		/*
+		 * Room for the session and the market's close beside the avatar
+		 * (`StatusCluster`, two stacked lines): at 360 the bar was ~19px short
+		 * with them. The spacer cost two gaps for nothing — the cluster holds
+		 * the right edge with `margin-left: auto` — and the gaps close to 6px,
+		 * which the 36px targets' own padding still reads as space.
+		 */
+		.topbar {
+			gap: 6px;
+		}
+
+		.spacer {
+			display: none;
 		}
 	}
 </style>

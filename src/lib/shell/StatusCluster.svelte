@@ -29,9 +29,14 @@
 	 * so its date describes the market rather than any one name, and it is
 	 * said once here instead of under each price (owner, 6 November 2026). The
 	 * date is the overview's `lastSession`, the exchange's own, not converted.
-	 * The terminal header still names a close that is another session's (a
-	 * name that did not trade), and keeps the market's below 1280px, where
-	 * this cluster drops the session word (`domain/priceStamp.ts`).
+	 * It is drawn at every width, phone included (owner, 6 November 2026): the
+	 * terminal header no longer carries the market's close at all, only a
+	 * close that is another session's (a name that did not trade;
+	 * `domain/priceStamp.ts`). From 1280 it is one line; below, where the bar
+	 * also holds the lockup, the search button and on tablets the five views,
+	 * it is two right-aligned lines of the smallest step — the session word
+	 * and its dot over "Close Thu, Nov 5" — which fits 360px without
+	 * squeezing the wordmark. The date is never ellipsised.
 	 */
 	const close = $derived(marketCloseLabel(tape.overview?.lastSession, marketOpen, Date.now()));
 </script>
@@ -39,8 +44,10 @@
 <div class="cluster">
 	{#if session}
 		<span class="session">
-			<span class="dot" class:closed={!marketOpen}></span>
-			{session}{#if close}<span class="close" title={close.title}>{` · ${close.text}`}</span>{/if}
+			<span class="word"><span class="dot" class:closed={!marketOpen}></span>{session}</span
+			>{#if close}<span class="close" title={close.title}
+					><span class="sep">{' · '}</span>{close.text}</span
+				>{/if}
 		</span>
 	{/if}
 
@@ -49,7 +56,10 @@
 </div>
 
 <style>
+	/* `margin-left: auto` holds it to the right edge where the bar's spacer
+	   is dropped (below 768, `TopBar`). */
 	.cluster {
+		margin-left: auto;
 		display: flex;
 		align-items: center;
 		gap: 14px;
@@ -60,8 +70,13 @@
 	.session {
 		display: flex;
 		align-items: center;
-		gap: 5px;
 		white-space: nowrap;
+	}
+
+	.word {
+		display: flex;
+		align-items: center;
+		gap: 5px;
 	}
 
 	.dot {
@@ -78,14 +93,42 @@
 		background: var(--ink-tertiary);
 	}
 
-	/* Tight widths: the session word gives way to the navigation. */
+	/*
+	 * Tight widths: the session and the close stack, right-aligned, in the
+	 * smallest step — about 80px wide instead of 170, which is what the phone
+	 * bar has left beside the lockup, the search button and the avatar. The
+	 * dot rides the session word's line; the close sits under it. `flex: none`
+	 * so the bar's shortfall never comes out of the date.
+	 */
 	@media (max-width: 1279px) {
 		.cluster {
 			gap: 10px;
 		}
 
 		.session {
+			flex-direction: column;
+			align-items: flex-end;
+			gap: 1px;
+			flex: none;
+			font-size: var(--text-micro);
+			line-height: 1.15;
+		}
+
+		.word {
+			gap: 4px;
+		}
+
+		.sep {
 			display: none;
+		}
+	}
+
+	/* A phone: 360px is ~19px short of the lockup, the magnifier, the stack
+	   and the avatar at the wider gaps, so they close up here and the bar's
+	   spacer goes (`TopBar`). */
+	@media (max-width: 767px) {
+		.cluster {
+			gap: 6px;
 		}
 	}
 </style>
