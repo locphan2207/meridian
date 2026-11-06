@@ -775,6 +775,12 @@ it.
 Mobile is real, not an afterthought — new views need that layout drawn, not
 inferred from the desktop one.
 
+**On a phone the header is content, not chrome.** Below 768 a view's header
+and its filters scroll away with what they describe: the view is one scroller
+(`ViewScroll`), and anything pinned inside it is one slim strip that earns it
+— a table's column heads — never the sentence or the filter block. The top bar
+and the bottom tabs are the only chrome that stays (History, 2026-11-06).
+
 ### What a dense row does when it runs out of width
 
 Three answers, and the choice between them is about what the panel is *for*, not
@@ -856,6 +862,24 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-06 — On a phone a view's header scrolls with it.** Owner, on an
+  iPhone: the header "just sticks when we scroll" and is "like 1/3 of the
+  phone screen". It was: every view drew `ViewHeader` and its filters above a
+  scroller of its own, and `AppFrame` clips, so at 390×844 the pinned block
+  was ~60% of Congress's view and left the screener a 363px strip of rows
+  between it and the pinned pager. Below 768, Congress, the screener, Macro and
+  the map are now one scroller each (`ui/ViewScroll.svelte`): the eyebrow, the
+  sentence, the filters, the table, and at the end the pager and the
+  footnotes. At most one slim strip stays pinned, and only where a column of
+  figures needs its labels — the screener's column heads, 28px; Macro's
+  release-day rows still stick inside the calendar as they did. The sentence
+  is a step smaller there (`--text-read-narrow`, 22px with the touch lift),
+  whole and never truncated; the header's padding is tighter; Macro's four
+  source credits are one line of the smallest step, naming a source by its
+  host alone unless it failed; Congress's "Member" label is visually hidden
+  under its placeholder and its four filters keep their two rows. Nothing
+  hides on scroll down or returns on scroll up — no new motion. 768 and up is
+  unchanged (owner, 6 November 2026).
 - **2026-11-06 — The extended print says how current it is, and the grey
   line keeps up with it.** Outside the session the header's pre-market or
   after-hours print now carries its trade's time on the reader's clock and its

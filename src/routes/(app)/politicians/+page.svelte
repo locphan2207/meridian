@@ -15,6 +15,7 @@
 	import { politicians, type SideFilter } from '$lib/state/politicians.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import ViewHeader from '$lib/ui/ViewHeader.svelte';
+	import ViewScroll from '$lib/ui/ViewScroll.svelte';
 
 	/**
 	 * The Politicians view — the fifth workspace: the trades members of
@@ -146,99 +147,105 @@
 	);
 </script>
 
-<ViewHeader eyebrow="Politicians · Congress · last {span}" {sentence}>
-	{#snippet action()}
-		<label class="search">
-			<span class="search-label">Member</span>
-			<input type="search" placeholder="Name, state or district" bind:value={politicians.query} autocomplete="off" />
-		</label>
-	{/snippet}
-</ViewHeader>
+<!--
+	One scroller on a phone, header and filters included — see `ViewScroll`.
+	Nothing is pinned here: every control is one flick up the page.
+-->
+<ViewScroll>
+	<ViewHeader eyebrow="Politicians · Congress · last {span}" {sentence}>
+		{#snippet action()}
+			<label class="search">
+				<span class="search-label">Member</span>
+				<input type="search" placeholder="Name, state or district" bind:value={politicians.query} autocomplete="off" />
+			</label>
+		{/snippet}
+	</ViewHeader>
 
-<div class="filters">
-	<Segmented label="Chamber" options={chamberOptions} value={politicians.chamber} onpick={(v) => (politicians.chamber = v)} />
-	<Segmented label="Party" options={partyOptions} value={politicians.party} onpick={(v) => (politicians.party = v)} />
-	<Segmented label="Trade" options={sideOptions} value={politicians.side} onpick={(v) => (politicians.side = v)} />
-	<Segmented label="Window" options={windowOptions} value={window} onpick={(v) => (politicians.window = v)} />
-	<span class="order">Newest filing first</span>
-</div>
+	<div class="filters">
+		<Segmented label="Chamber" options={chamberOptions} value={politicians.chamber} onpick={(v) => (politicians.chamber = v)} />
+		<Segmented label="Party" options={partyOptions} value={politicians.party} onpick={(v) => (politicians.party = v)} />
+		<Segmented label="Trade" options={sideOptions} value={politicians.side} onpick={(v) => (politicians.side = v)} />
+		<Segmented label="Window" options={windowOptions} value={window} onpick={(v) => (politicians.window = v)} />
+		<span class="order">Newest filing first</span>
+	</div>
 
-<div class="workspace">
-	{#if !view && failure}
-		<div class="feed">
-			<ErrorPanel
-				title="Congressional trades are unavailable"
-				detail={failure.message}
-				onretry={() => politicians.load(window, true)}
-			/>
-		</div>
-	{:else}
-		<div class="body">
-			<main class="feed">
-				{#if house?.state === 'failed'}
-					<div class="notices">
-						<ChamberNotice
-							title={houseTitle}
-							words={house.message}
-							note={house.through
-								? `The newest House filing stored is from ${longDate(house.through)}. The rows below are real filings; the feed is short of whatever came after.`
-								: 'The Senate is unaffected.'}
-							onretry={() => politicians.load(window, true)}
-						/>
-					</div>
-				{/if}
+	<div class="workspace">
+		{#if !view && failure}
+			<div class="feed">
+				<ErrorPanel
+					title="Congressional trades are unavailable"
+					detail={failure.message}
+					onretry={() => politicians.load(window, true)}
+				/>
+			</div>
+		{:else}
+			<div class="body">
+				<main class="feed">
+					{#if house?.state === 'failed'}
+						<div class="notices">
+							<ChamberNotice
+								title={houseTitle}
+								words={house.message}
+								note={house.through
+									? `The newest House filing stored is from ${longDate(house.through)}. The rows below are real filings; the feed is short of whatever came after.`
+									: 'The Senate is unaffected.'}
+								onretry={() => politicians.load(window, true)}
+							/>
+						</div>
+					{/if}
 
-				{#if senateAbsent}
-					<div class="state">
-						<p class="state-line">The Senate’s disclosure site refuses automated reads, so Senate filings are not collected.</p>
-						<p class="state-note">
-							Its firewall refused this server’s agreement step, and Meridian does not pose as a browser to get
-							past it. The feed is the House’s alone.
-						</p>
-					</div>
-				{:else if nothingCollected}
-					<div class="state">
-						<p class="state-line">Nothing collected yet.</p>
-						<p class="state-note">
-							{#if view?.durable}
-								The House’s periodic transaction reports are read twice a day; the first collection has not run.
-							{:else}
-								This build keeps filings in memory, not in a database, so the feed fills only once a collection has
-								run in this process — and empties when it stops.
+					{#if senateAbsent}
+						<div class="state">
+							<p class="state-line">The Senate’s disclosure site refuses automated reads, so Senate filings are not collected.</p>
+							<p class="state-note">
+								Its firewall refused this server’s agreement step, and Meridian does not pose as a browser to get
+								past it. The feed is the House’s alone.
+							</p>
+						</div>
+					{:else if nothingCollected}
+						<div class="state">
+							<p class="state-line">Nothing collected yet.</p>
+							<p class="state-note">
+								{#if view?.durable}
+									The House’s periodic transaction reports are read twice a day; the first collection has not run.
+								{:else}
+									This build keeps filings in memory, not in a database, so the feed fills only once a collection has
+									run in this process — and empties when it stops.
+								{/if}
+							</p>
+						</div>
+					{:else if !pending && view && !filtered.length && (filtering || house?.state !== 'failed')}
+						<div class="state">
+							<p class="state-line">{filtering ? empty : `No trades disclosed in the last ${days} days.`}</p>
+							{#if filtering}
+								<button type="button" class="clear" onclick={clearFilters}>Clear the filters</button>
+							{:else if window !== '90D'}
+								<button type="button" class="clear" onclick={() => (politicians.window = '90D')}>Widen to 90 days</button>
 							{/if}
-						</p>
+						</div>
+					{:else if pending || filtered.length}
+						<TradeTable trades={filtered} {members} {pending} />
+					{/if}
+
+					<p class="disclosure">
+						From the Periodic Transaction Reports filed with the Clerk of the U.S. House of Representatives. Amounts are
+						the ranges the filer ticked. Federal law (5 U.S.C. § 13107(c)) prohibits using these reports for any unlawful
+						or commercial purpose other than news dissemination to the general public, to determine anyone’s credit
+						rating, or to solicit money.
+					</p>
+				</main>
+
+				<!-- A House that could not be read leaves nothing to summarise: the
+				     panel would draw two em dashes, which say "none", not "failed". -->
+				{#if !(house?.state === 'failed' && !trades.length)}
+					<div class="aside">
+						<SidePanel {trades} {members} {span} {pending} />
 					</div>
-				{:else if !pending && view && !filtered.length && (filtering || house?.state !== 'failed')}
-					<div class="state">
-						<p class="state-line">{filtering ? empty : `No trades disclosed in the last ${days} days.`}</p>
-						{#if filtering}
-							<button type="button" class="clear" onclick={clearFilters}>Clear the filters</button>
-						{:else if window !== '90D'}
-							<button type="button" class="clear" onclick={() => (politicians.window = '90D')}>Widen to 90 days</button>
-						{/if}
-					</div>
-				{:else if pending || filtered.length}
-					<TradeTable trades={filtered} {members} {pending} />
 				{/if}
-
-				<p class="disclosure">
-					From the Periodic Transaction Reports filed with the Clerk of the U.S. House of Representatives. Amounts are
-					the ranges the filer ticked. Federal law (5 U.S.C. § 13107(c)) prohibits using these reports for any unlawful
-					or commercial purpose other than news dissemination to the general public, to determine anyone’s credit
-					rating, or to solicit money.
-				</p>
-			</main>
-
-			<!-- A House that could not be read leaves nothing to summarise: the
-			     panel would draw two em dashes, which say "none", not "failed". -->
-			{#if !(house?.state === 'failed' && !trades.length)}
-				<div class="aside">
-					<SidePanel {trades} {members} {span} {pending} />
-				</div>
-			{/if}
-		</div>
-	{/if}
-</div>
+			</div>
+		{/if}
+	</div>
+</ViewScroll>
 
 <style>
 	/* Never narrower than its placeholder: at 820 the sentence took all but
@@ -371,6 +378,30 @@
 	@media (max-width: 767px) {
 		.search {
 			flex: 1 0 100%;
+		}
+
+		/*
+		 * The placeholder says what the box takes, so the word over it goes —
+		 * from the screen, not from a screen reader: it still names the field.
+		 */
+		.search-label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip: rect(0 0 0 0);
+			white-space: nowrap;
+		}
+
+		.filters {
+			gap: 6px;
+			padding: 8px 16px;
+		}
+
+		/* The view scrolls as one (`ViewScroll`); this is its content. */
+		.workspace {
+			flex: 1 0 auto;
+			overflow: visible;
 		}
 
 		.order {

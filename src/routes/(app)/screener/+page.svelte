@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import ViewHeader from '$lib/ui/ViewHeader.svelte';
+	import ViewScroll from '$lib/ui/ViewScroll.svelte';
 	import FilterBar from '$lib/screener/FilterBar.svelte';
 	import ScreenerTable from '$lib/screener/ScreenerTable.svelte';
 	import NoMatches from '$lib/screener/NoMatches.svelte';
@@ -82,65 +83,72 @@
 	}
 </script>
 
-<ViewHeader eyebrow={tag ? `Screener · ${tag}` : 'Screener'} {sentence}>
-	{#snippet action()}
-		<button class="reset" onclick={() => nav(screener.resetHref())}>Reset filters</button>
-	{/snippet}
-</ViewHeader>
-
-<FilterBar />
-
-{#if screener.invalid}
-	<ErrorPanel title="This screen’s link is malformed" detail={screener.invalid} onretry={() => nav(screener.resetHref())} />
-{:else if screener.error && !screener.result}
-	<ErrorPanel title="The screener is unavailable" detail={screener.error} onretry={() => screener.load(true)} />
-{:else if !screener.result}
-	<div class="loading">
-		{#each Array(12) as _, i (i)}
-			<Skeleton height="34px" />
-		{/each}
-	</div>
-{:else if screener.result.total === 0}
-	<NoMatches />
-{:else}
-	<ScreenerTable {onopen} />
-	<nav class="pager" aria-label="Pages">
-		<button
-			class="step"
-			disabled={screener.result.page <= 1}
-			onclick={() => nav(screener.pageHref(screener.result!.page - 1))}>‹ Prev</button
-		>
-		<span class="where">
-			{#if screener.result.rows.length}
-				{n(first)}–{n(last)} of {n(screener.result.total)}
-			{:else}
-				Past the last page
-			{/if}
-			<span class="of">· page {screener.result.page} of {screener.result.pages}</span>
-		</span>
-		<button
-			class="step"
-			disabled={screener.result.page >= screener.result.pages}
-			onclick={() => nav(screener.pageHref(Math.min(screener.result!.page + 1, screener.result!.pages)))}
-			>Next ›</button
-		>
-	</nav>
-{/if}
-
 <!--
-	Two clauses describe columns the phone layout does not show, so they are
-	marked and dropped there. Outside the session one leads, at every width,
-	saying what `Last` and `Chg %` are.
+	On a phone the whole view is one scroller (`ViewScroll`): the header and
+	the filters scroll away, the table's column heads stay stuck to its top,
+	and the pager and the footnote are the end of the scroll.
 -->
-<div class="footnote">
-	{#if closeDay}<span>Last and Chg % are the {closeDay} close and its move{' · '}</span>{/if}<span
-		class="desk-only">click a column head to sort{' · '}</span
-	>click a row to load it in the terminal · + adds to the watchlist<span class="desk-only"
-		>{' · '}P/E, yield, RSI, IV rank and consensus are read for listings over {screener.result
-			? `$${screener.result.columns.floor / 1e9}B (${n(screener.result.columns.warmed)} of ${n(screener.result.columns.eligible)} so far)`
-			: '$2B'}</span
-	>
-</div>
+<ViewScroll>
+	<ViewHeader eyebrow={tag ? `Screener · ${tag}` : 'Screener'} {sentence}>
+		{#snippet action()}
+			<button class="reset" onclick={() => nav(screener.resetHref())}>Reset filters</button>
+		{/snippet}
+	</ViewHeader>
+
+	<FilterBar />
+
+	{#if screener.invalid}
+		<ErrorPanel title="This screen’s link is malformed" detail={screener.invalid} onretry={() => nav(screener.resetHref())} />
+	{:else if screener.error && !screener.result}
+		<ErrorPanel title="The screener is unavailable" detail={screener.error} onretry={() => screener.load(true)} />
+	{:else if !screener.result}
+		<div class="loading">
+			{#each Array(12) as _, i (i)}
+				<Skeleton height="34px" />
+			{/each}
+		</div>
+	{:else if screener.result.total === 0}
+		<NoMatches />
+	{:else}
+		<ScreenerTable {onopen} />
+		<nav class="pager" aria-label="Pages">
+			<button
+				class="step"
+				disabled={screener.result.page <= 1}
+				onclick={() => nav(screener.pageHref(screener.result!.page - 1))}>‹ Prev</button
+			>
+			<span class="where">
+				{#if screener.result.rows.length}
+					{n(first)}–{n(last)} of {n(screener.result.total)}
+				{:else}
+					Past the last page
+				{/if}
+				<span class="of">· page {screener.result.page} of {screener.result.pages}</span>
+			</span>
+			<button
+				class="step"
+				disabled={screener.result.page >= screener.result.pages}
+				onclick={() => nav(screener.pageHref(Math.min(screener.result!.page + 1, screener.result!.pages)))}
+				>Next ›</button
+			>
+		</nav>
+	{/if}
+
+	<!--
+		Two clauses describe columns the phone layout does not show, so they are
+		marked and dropped there. Outside the session one leads, at every width,
+		saying what `Last` and `Chg %` are.
+	-->
+	<div class="footnote">
+		{#if closeDay}<span>Last and Chg % are the {closeDay} close and its move{' · '}</span>{/if}<span
+			class="desk-only">click a column head to sort{' · '}</span
+		>click a row to load it in the terminal · + adds to the watchlist<span class="desk-only"
+			>{' · '}P/E, yield, RSI, IV rank and consensus are read for listings over {screener.result
+				? `$${screener.result.columns.floor / 1e9}B (${n(screener.result.columns.warmed)} of ${n(screener.result.columns.eligible)} so far)`
+				: '$2B'}</span
+		>
+	</div>
+</ViewScroll>
 
 <style>
 	.reset {
