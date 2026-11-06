@@ -2,6 +2,8 @@ import { describe as group, expect, it } from 'vitest';
 import type { ApiScreenRow } from '$lib/data/api';
 import {
 	describe,
+	SHORTCUTS,
+	shortcutLabel,
 	parseAmount,
 	parseFilter,
 	parseQuery,
@@ -152,6 +154,22 @@ group('words', () => {
 		expect(describe({ column: 'sector', op: 'is', value: 'Technology|Finance' })).toBe(
 			'Sector is Technology or Finance'
 		);
+	});
+
+	it('labels every shortcut chip as its pill reads', () => {
+		const labels = SHORTCUTS.flatMap((g) => g.items.map(shortcutLabel));
+		expect(labels).toEqual([
+			'Chg % > 3%',
+			'Chg % < -3%',
+			'Mkt cap ≥ $200B',
+			'Mkt cap > $10B',
+			'Mkt cap < $2B',
+			'Signal is BULLISH',
+			'Signal is BEARISH',
+			'RSI < 30',
+			'RSI > 70'
+		]);
+		for (const g of SHORTCUTS) for (const fs of g.items) expect(shortcutLabel(fs)).toBe(fs.map(describe).join(', '));
 	});
 
 	it('gives no signal without a move', () => {
