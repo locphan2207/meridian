@@ -1,5 +1,6 @@
 import type { ApiBar, ApiSnapshot, BarRange } from '$lib/data/api';
-import { NONE, monthDay, monthDayYear, numOr } from './format';
+import { NONE, monthDay, monthDayYear, numOr, readerClock } from './format';
+import { easternInstant } from './intraday';
 import type { Spark } from './relative';
 
 /**
@@ -86,9 +87,6 @@ function eastern(ms: number): Eastern {
 }
 
 const inSession = (minutes: number) => minutes >= SESSION_OPEN && minutes <= SESSION_CLOSE;
-
-const clock = (minutes: number) =>
-	`${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
 /* ---- Folding in the live price ----------------------------------------- */
 
@@ -481,18 +479,31 @@ export interface TimeTick {
 export function timeTicks(
 	bars: readonly Pick<ApiBar, 'date'>[],
 	range: BarRange,
-	window: DayWindow = REGULAR_WINDOW
+	window: DayWindow = REGULAR_WINDOW,
+	timeZone?: string,
+	now: number = Date.now()
 ): TimeTick[] {
 	if (range === '1D') {
 		// Every hour inside the window while it is the session's six and a half;
 		// every second hour once the extended hours widen it, so a sixteen-hour
 		// day offers labels a reader can count in rather than fifteen to thin.
+		//
+		// The window is New York's and stays so — it is where the bars sit — but
+		// the hours labelled are the reader's (owner, 6 November 2026): whole
+		// hours on the reader's clock, placed at the instant they fall in the
+		// session, so a reader in a half-hour zone gets 20:00, not 19:30.
 		const span = window.to - window.from;
 		const step = span > SESSION_CLOSE - SESSION_OPEN ? 2 : 1;
+		const last = bars[bars.length - 1];
+		const day = eastern(last ? Date.parse(last.date) : now).date;
+		const start = easternInstant(day, window.from);
+		const spanMs = span * 60_000;
+		const first = start + (60 - (readerClock(start, timeZone).minutes % 60)) * 60_000;
 		const out: TimeTick[] = [];
-		for (let h = Math.floor(window.from / 60) + 1; h * 60 < window.to; h++) {
-			if (h % step) continue;
-			out.push({ x: (h * 60 - window.from) / span, label: clock(h * 60) });
+		for (let t = first; t < start + spanMs; t += 3_600_000) {
+			const c = readerClock(t, timeZone);
+			if (Math.floor(c.minutes / 60) % step) continue;
+			out.push({ x: (t - start) / spanMs, label: c.time });
 		}
 		return out;
 	}
@@ -520,11 +531,22 @@ export function timeTicks(
 	return out;
 }
 
-/** The hover readout's date: the time on `1D`, the full date otherwise. */
-export function pointLabel(bar: Pick<ApiBar, 'date' | 'session'>, range: BarRange): string {
+/**
+ * The hover readout's date: the time on `1D`, the full date otherwise.
+ *
+ * The time is the reader's, with their zone's name, and so is the date beside
+ * it: a bar at 10:00 in New York is 00:00 the next day in Tokyo, and "Nov 6 ·
+ * 00:00" is the only pair that names that instant. A daily bar's date is the
+ * session's, as the exchange dates it, and is never moved.
+ */
+export function pointLabel(
+	bar: Pick<ApiBar, 'date' | 'session'>,
+	range: BarRange,
+	timeZone?: string
+): string {
 	if (range !== '1D') return monthDayYear(bar.date);
-	const e = eastern(Date.parse(bar.date));
-	const at = `${monthDay(e.date)} · ${clock(e.minutes)} ET`;
+	const c = readerClock(Date.parse(bar.date), timeZone);
+	const at = `${monthDay(c.date)} · ${c.time} ${c.zone}`;
 	if (bar.session === 'pre') return `${at} · Pre-market`;
 	if (bar.session === 'post') return `${at} · After hours`;
 	return at;

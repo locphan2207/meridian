@@ -81,6 +81,59 @@ export function ago(at: number, now: number = Date.now()): string {
 	return `${Math.floor(elapsed / DAY)}d`;
 }
 
+/** An instant on the reader's calendar and clock. */
+export interface ReaderClock {
+	/** `YYYY-MM-DD` on the reader's calendar. */
+	date: string;
+	/** `HH:MM`, 24-hour, on the reader's clock. */
+	time: string;
+	/** Minutes after the reader's midnight. */
+	minutes: number;
+	/** The zone's short name as the browser words it: `PST`, `EST`, `GMT+9`. */
+	zone: string;
+}
+
+const READER_CLOCKS = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * An instant as the reader's own clock reads it (owner, 6 November 2026:
+ * every time of day on screen follows the browser's time zone).
+ *
+ * Display only. Which session a bar belongs to, where the session opens and
+ * closes and what date a session carries are New York's and stay computed on
+ * New York's clock (`intraday.ts` `easternOf`); this is what a reader is
+ * *shown* of an instant once that is decided. `timeZone` is for tests — the
+ * page passes none, and the browser's zone is used.
+ */
+export function readerClock(ms: number, timeZone?: string): ReaderClock {
+	const key = timeZone ?? '';
+	let f = READER_CLOCKS.get(key);
+	if (!f) {
+		f = new Intl.DateTimeFormat('en-US', {
+			timeZone,
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit',
+			hour: '2-digit',
+			minute: '2-digit',
+			hourCycle: 'h23',
+			timeZoneName: 'short'
+		});
+		READER_CLOCKS.set(key, f);
+	}
+	const p: Record<string, string> = {};
+	for (const part of f.formatToParts(new Date(ms))) p[part.type] = part.value;
+	const hour = Number(p.hour) % 24;
+	const minute = Number(p.minute);
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return {
+		date: `${p.year}-${p.month}-${p.day}`,
+		time: `${pad(hour)}:${pad(minute)}`,
+		minutes: hour * 60 + minute,
+		zone: p.timeZoneName ?? ''
+	};
+}
+
 /**
  * The time a slow-tier price was read, on the reader's clock: "10:35".
  *

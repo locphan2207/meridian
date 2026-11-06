@@ -257,9 +257,16 @@ per name beside the price it describes, not once for the whole screen: the
 terminal header's line under the headline ("As of 11:32:05 AM PST · refreshes
 every 20s", or "Close · Wed, Nov 4" outside the session; `domain/priceStamp.ts`)
 and the watchlist rail's slow-row time. Its interval is the server's
-(`ApiSnapshot.refreshMs`) and its clock is the reader's — a stamp of *when a
-price was taken* is never forced to ET; times that are ET by definition
-(session hours, release times, the earnings slot) stay ET. The top bar's
+(`ApiSnapshot.refreshMs`) and its clock is the reader's. **Every time of day
+on screen follows the reader's clock** (owner, 6 November 2026, superseding
+the earlier carve-out for session hours and release times): the stamps, the
+`1D` chart's axis and hover readout, the macro calendar's release times —
+formatted in the browser's zone (`domain/format.ts` `readerClock`), with its
+short name wherever "ET" used to be. Market computation stays New York time:
+which session a bar belongs to, the session's open and close, bucketing and
+the session's date (`intraday.ts` `easternOf`). A session's date is never
+shifted for a reader far from New York; a time shown with a date takes the
+reader's date when its instant is another day there. The top bar's
 `DELAYED PX` chip, refresh countdown and ET clock were removed (owner, November
 2026) because they read as true of every name when the 20-second cadence is
 the fast tier's alone. A feed that stops answering raises the stale banner.

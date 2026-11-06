@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	curveSpread,
+	releaseTime,
 	isSession,
 	macroSentence,
 	marketHolidays,
@@ -212,5 +213,31 @@ describe('macroSentence', () => {
 		expect(macroSentence(base)).toBe(
 			'The Committee holds at 3.50–3.75%, and no further meeting is on the published calendar.'
 		);
+	});
+});
+
+describe('releaseTime', () => {
+	it("reads the feed's New York stamp on the reader's clock", () => {
+		// 08:30 on 6 November 2026 is EST, UTC−5.
+		expect(releaseTime('2026-11-06', '08:30', 'America/New_York')).toEqual({ time: '08:30' });
+		expect(releaseTime('2026-11-06', '08:30', 'America/Los_Angeles')).toEqual({ time: '05:30' });
+		expect(releaseTime('2026-11-06', '08:30', 'Asia/Tokyo')).toEqual({ time: '22:30' });
+		// In October, EDT: the same stamp is an hour earlier in UTC.
+		expect(releaseTime('2026-10-15', '08:30', 'Asia/Tokyo')).toEqual({ time: '21:30' });
+	});
+
+	it("gives the reader's date when their clock is already on another day", () => {
+		expect(releaseTime('2026-11-06', '10:00', 'Asia/Tokyo')).toEqual({ time: '00:00', date: '2026-11-07' });
+		expect(releaseTime('2026-11-06', '00:30', 'America/Los_Angeles')).toEqual({
+			time: '21:30',
+			date: '2026-11-05'
+		});
+	});
+
+	it('is absent for no stamp, and passes through one that is not a time', () => {
+		expect(releaseTime('2026-11-06', '')).toBeUndefined();
+		expect(releaseTime('2026-11-06', '  ')).toBeUndefined();
+		expect(releaseTime('2026-11-06', '24H', 'Asia/Tokyo')).toEqual({ time: '24H' });
+		expect(releaseTime('2026-11-06', '25:00', 'Asia/Tokyo')).toEqual({ time: '25:00' });
 	});
 });
