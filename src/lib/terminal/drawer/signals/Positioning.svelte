@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { NONE, numOr } from '$lib/domain/format';
-	import { shortSettled, type Sentiment } from '$lib/domain/sentiment';
+	import { shortNote, type Sentiment } from '$lib/domain/sentiment';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	interface Props {
@@ -32,24 +32,20 @@
 </div>
 
 <div class="tile">
-	<!-- Measured against the filer's own count of the listed class, which is
-	     what "of shares outstanding" says: the figure other sites quote is
-	     usually of the float, which excludes insiders and reads higher. With
-	     no filed count the tile says what it has — shares short — rather than
-	     a percentage of a guess. -->
-	<span class="tile-label">
-		{s.shortInterest || !s.shortShares ? 'Short % of shares outstanding' : 'Shares short'}
-	</span>
+	<!-- Shares short, never a percentage: the figure other sites quote is of
+	     the float, which no keyless source publishes, so a percentage here
+	     would disagree with them for a reason this screen cannot show. -->
+	<span class="tile-label">Short interest</span>
 	{#if pending}
 		<Skeleton width="62px" height="20px" />
 		<Skeleton width="60%" height="9px" />
 	{:else}
-		<span class="tile-value">{s.shortInterest ?? s.shortShares ?? NONE}</span>
+		<span class="tile-value">{s.shortShares ?? NONE}</span>
 		<!-- FINRA settles twice a month and publishes days later, so the
 		     settlement date is the disclosure that matters: this figure is
 		     legitimately weeks behind the price, and the note says why. -->
 		<span class="tile-note">
-			{s.shortAsOf ? shortSettled(s.shortAsOf) : 'Not reported'}
+			{shortNote(s) ?? 'Not reported'}
 		</span>
 	{/if}
 </div>
