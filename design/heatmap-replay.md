@@ -1,8 +1,9 @@
 # Market map replay
 
-Status: **proposal, for the owner's review** (6 November 2026). Design only;
+Status: **approved** (owner, 6 November 2026), with all eight decisions in
+section 7 as recommended. Design only;
 no product code. Figures marked **measured** were taken on 6 November 2026
-between 03:00 and 03:30 ET from a dev server on the memory driver, in a cloud
+between 03:00 and 03:40 ET from a dev server on the memory driver, in a cloud
 container (not production's address), reading Thursday 5 November's session
 while Nasdaq's chart feed still served it. **Calculated** figures follow from
 the code's constants; **estimates** say how they were reached.
@@ -129,7 +130,7 @@ move**, so it equals the map.
   trade, which is also what the live map shows for a name that has not traded
   for a minute. Never carried across sessions, never before the session's first
   print (uncoloured until then). Storage keeps its `null`; this is a display
-  rule (open decision 6).
+  rule (decision 6).
 - **A name whose read failed** is in the document's `gaps` and drawn uncoloured
   in every frame, counted in the caption.
 - **A session stored without the index.** If State Street fails at ingest, the
@@ -147,8 +148,8 @@ move**, so it equals the map.
   The layout is today's map, tile for tile, so switching from live to replay
   moves nothing. A name added since the session was not collected for it and is
   uncoloured; a name dropped since is not drawn. Across six sessions that is a
-  handful of names at a rebalance. The caption says "members and weights as of
-  Nov 4; colours from the Nov 5 session" (open decision 5).
+  handful of names at a rebalance. The caption says so plainly: "today's
+  members and weights; colours from the Nov 5 session" (decision 5).
 - **Share classes are separate members, separate rows.** Measured: GOOG/GOOGL,
   FOX/FOXA and NWS/NWSA are each two members with two weights; BRK.B and BF.B
   keep State Street's spelling, and Nasdaq's chart feed answers to it (both
@@ -221,7 +222,7 @@ transport row under the header; **Live** closes it. The URL carries the state �
  Market map · S&P 500 · Replay · Thu, Nov 5
  (sentence for the frame shown — figures in this sketch are illustrative)
  ┌──────────────────────────────────────────────────────────────────────┐
- │ [Nov 5] [Nov 4] [Nov 3] [Oct 31] [Oct 30] [Oct 29]             Live ✕ │
+ │ [Nov 5] [Nov 4] [Nov 3] [Nov 2] [Oct 30] [Oct 29]              Live ✕ │
  │  ▶  ‹ ›  ●━━━━━━━━━○──────────────────────────────  10:45 AM PST       │
  │          6:30 AM                                     1:00 PM            │
  └──────────────────────────────────────────────────────────────────────┘
@@ -243,10 +244,10 @@ transport row under the header; **Live** closes it. The URL carries the state �
   reader's clock too. The last frame reads "Close · 1:00 PM PST".
 - **The eyebrow** says what the colours are: "Market map · S&P 500 · Replay ·
   Thu, Nov 5". The caption: "colour by the move from the Nov 4 close at each
-  frame · members and weights as of Nov 4 · 2 without a move".
+  frame · today's members and weights · 2 without a move".
 - **The sentence** is `mapSentence` over the frame shown, when paused or
   scrubbed. While playing it holds the line "Replaying Thu, Nov 5, open to
-  close" rather than rewriting itself 26 times in 16 seconds (open decision 8).
+  close" rather than rewriting itself 26 times in 16 seconds (decision 8).
 - **Tiles** keep their keys (sector name, symbol) and their rectangles; a frame
   changes only `pct`. The tile's % label changes with the frame and never
   animates.
@@ -335,7 +336,7 @@ up to ~20 s old, and from the batch quote rather than the chart feed.
   today at 16:25 may see a tile one step different from 16:15. `origin` on the
   wire says which.
 
-## 7. Open decisions
+## 7. Decisions (owner approved each as recommended, 6 November 2026)
 
 1. **Basis.** Move from the previous close (recommended) or from the open
    (needs an opening price stored; hides the gap).
