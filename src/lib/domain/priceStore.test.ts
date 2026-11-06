@@ -11,6 +11,7 @@ import {
 	merge,
 	nextDue,
 	planTiers,
+	previousClosesConfirmed,
 	promotedAt,
 	type Entry,
 	type Quoted,
@@ -173,52 +174,6 @@ describe('headline', () => {
 
 	it('derives the change from the move when the feed did not state one', () => {
 		expect(headline({ ...q(110, 10), at: 1 }, undefined, 'A')!.change).toBeCloseTo(10, 9);
-	});
-
-	describe("after the close: the row's own previous close", () => {
-		// AAPL's batch row at 16:41 ET on 6 November 2026, as parsed, and the
-		// join as the store built it: the screener's "Nov 5" row ($345.15) did
-		// not match the quote page's previous close ($344.17), so it was undated.
-		const aapl: Entry = {
-			px: 342.12,
-			pct: -0.07,
-			change: -0.25,
-			session: 'post',
-			lastClose: 342.37,
-			closeDate: '2026-11-06',
-			previousClose: 344.17,
-			at: 1
-		};
-		const undated: SessionJoin = {
-			date: '2026-11-06',
-			last: '2026-11-06',
-			screened: () => ({ close: 345.15, pct: -1.247 })
-		};
-
-		it('is the move when the screener join could not be dated', () => {
-			const h = headline(aapl, undated, 'AAPL')!;
-			expect(h).toMatchObject({ px: 342.37, basis: 'close', closeDate: '2026-11-06', session: 'post' });
-			expect(h.pct).toBeCloseTo(-0.523, 3);
-			expect(h.change).toBeCloseTo(-1.8, 9);
-		});
-
-		it('wins over a dated screener join', () => {
-			const h = headline(aapl, { ...undated, basis: 'previous' }, 'AAPL')!;
-			expect(h.pct).toBeCloseTo(-0.523, 3);
-		});
-
-		it('is not the move when the close is dated to another session than the last', () => {
-			expect(headline({ ...aapl, closeDate: '2026-11-05' }, undated, 'AAPL')!.pct).toBeUndefined();
-		});
-
-		it('is not read off an undated close (before the open)', () => {
-			const { closeDate: _, ...pre } = aapl;
-			expect(headline({ ...pre, session: 'pre' }, { ...undated, date: undefined }, 'AAPL')!.pct).toBeUndefined();
-		});
-
-		it('is dropped where the row states a different move for the session', () => {
-			expect(headline({ ...aapl, closeMove: 1.2 }, undated, 'AAPL')!.pct).toBeUndefined();
-		});
 	});
 
 	it('outside the session is the last close, never the extended print', () => {
@@ -450,5 +405,91 @@ describe('the evening the quotes rolled back', () => {
 		expect(nextDue('fast', { ...state, settled: false }, cad, evening, 'closed')).toBe(RESETTLE_MS);
 		expect(RESETTLE_MS).toBe(15 * 60_000);
 		expect(nextDue('slow', { ...state, settled: true }, cad, evening, 'closed')).toBeUndefined();
+	});
+});
+
+/**
+ * 6 November 2026 at 16:38 ET, copied from the live answers: the screener
+ * still read Nov 5, at AAPL $345.15 where Nov 5 closed at $344.17, so the
+ * join could not be dated; the batch quote stated today's close (price less
+ * its after-hours change) and the official close before it.
+ */
+describe('previousClosesConfirmed and the move it allows', () => {
+	const anchor = { date: '2026-11-06', symbol: 'AAPL', close: 342.37, change: -1.8 };
+	const aapl: Entry = {
+		px: 341.9,
+		pct: -0.14,
+		change: -0.47,
+		session: 'post',
+		lastClose: 342.37,
+		closeDate: '2026-11-06',
+		prevClose: 344.17,
+		at: 1
+	};
+	const nvda: Entry = {
+		px: 187.55,
+		pct: 0.49,
+		change: 0.91,
+		session: 'post',
+		lastClose: 186.64,
+		closeDate: '2026-11-06',
+		prevClose: 181.6,
+		at: 1
+	};
+	// The screener a session behind at a price that is not that session's close.
+	const undated: SessionJoin = {
+		date: '2026-11-06',
+		last: '2026-11-06',
+		anchor,
+		screened: (s) => ({ AAPL: { close: 345.15 }, NVDA: { close: 182.29 } })[s]
+	};
+
+	it("confirms the session when the anchor's row holds the quote page's close and the close before it", () => {
+		expect(previousClosesConfirmed(anchor, aapl)).toBe('2026-11-06');
+	});
+
+	it('confirms nothing on a row of another session, another close, or no previous close', () => {
+		expect(previousClosesConfirmed(anchor, { ...aapl, closeDate: '2026-11-05' })).toBeUndefined();
+		expect(previousClosesConfirmed(anchor, { ...aapl, closeDate: undefined })).toBeUndefined();
+		expect(previousClosesConfirmed(anchor, { ...aapl, lastClose: 341.9 })).toBeUndefined();
+		// A previous close a session off: Nov 4's $349.51.
+		expect(previousClosesConfirmed(anchor, { ...aapl, prevClose: 349.51 })).toBeUndefined();
+		expect(previousClosesConfirmed(anchor, { ...aapl, prevClose: undefined })).toBeUndefined();
+		expect(previousClosesConfirmed(undefined, aapl)).toBeUndefined();
+		expect(previousClosesConfirmed(anchor, undefined)).toBeUndefined();
+	});
+
+	it('is no move without the confirmation, as before', () => {
+		const h = headline(nvda, undated, 'NVDA')!;
+		expect(h).toMatchObject({ px: 186.64, basis: 'close', closeDate: '2026-11-06' });
+		expect(h.pct).toBeUndefined();
+		expect(h.change).toBeUndefined();
+	});
+
+	it("measures a confirmed row's close from its own previous close", () => {
+		const h = headline(nvda, undated, 'NVDA', '2026-11-06')!;
+		expect(h.px).toBe(186.64);
+		expect(h.change).toBeCloseTo(5.04, 9);
+		expect(h.pct).toBeCloseTo((186.64 / 181.6 - 1) * 100, 9);
+		expect(h).toMatchObject({ basis: 'close', session: 'post', closeDate: '2026-11-06' });
+	});
+
+	it("never measures a row dated to another session, or a confirmation that is not the calendar's last", () => {
+		expect(headline({ ...nvda, closeDate: '2026-11-05' }, undated, 'NVDA', '2026-11-06')!.pct).toBeUndefined();
+		expect(headline(nvda, { ...undated, last: '2026-11-09' }, 'NVDA', '2026-11-06')!.pct).toBeUndefined();
+		expect(headline({ ...nvda, prevClose: undefined }, undated, 'NVDA', '2026-11-06')!.pct).toBeUndefined();
+	});
+
+	it('reads a previous close equal to the close as a row rolled forward, not a flat day', () => {
+		const rolled = { ...nvda, prevClose: 186.64 };
+		const h = headline(rolled, undated, 'NVDA', '2026-11-06')!;
+		expect(h.px).toBe(186.64);
+		expect(h.pct).toBeUndefined();
+		expect(h.change).toBeUndefined();
+	});
+
+	it('leaves a move the join established as the join had it', () => {
+		const last: SessionJoin = { ...undated, basis: 'last', screened: () => ({ close: 186.64, pct: 2.78 }) };
+		expect(headline(nvda, last, 'NVDA', '2026-11-06')!.pct).toBe(2.78);
 	});
 });

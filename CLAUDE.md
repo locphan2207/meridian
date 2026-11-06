@@ -1087,8 +1087,14 @@ and the map tile's hover hairline are kept under it; everything else goes.
   screener feed's close a session earlier — and the join is dated and
   price-checked against one quote page before anything is coloured by it
   (`domain/lastSession.ts`, read by `dating` in `server/prices.ts`, the only
-  caller). A name the join cannot establish is drawn without a colour, never
-  with a guess, and the eyebrow names the close the colours belong to. The
+  caller). Where the join cannot be dated — the screener a session behind at
+  a price that is not that session's close, as on 6 November 2026 — a row
+  whose close its own stamp dates is measured from the batch quote's own
+  previous close, once the anchor's quote page confirms both figures to the
+  half cent (`previousClosesConfirmed` in `domain/priceStore.ts`); that is also
+  what stamps replay's bases at 16:20. A name neither can establish is drawn
+  without a colour, never with a guess, and the eyebrow names the close the
+  colours belong to. The
   sector averages, breadth and the rail's movers are reductions of these rows.
   **Replay** plays a stored session over today's members and weights: the
   newest six intraday sessions stored for `5D`, 15-minute frames each measured

@@ -36,8 +36,15 @@
  *
  * When neither holds the snapshot is `undefined` and the move is known only
  * for a name nothing has traded in since the close, whose quote still states
- * the session's move itself. Every other name is left without a move rather
- * than given a guess: absent means absent, and the map draws it uncoloured.
+ * the session's move itself — or, for a row whose close its own stamp dates,
+ * from the batch quote's own previous close, once the same quote page
+ * confirms the batch quote states that session's (`previousClosesConfirmed`
+ * in `domain/priceStore.ts`). That is what colours the evening: on 6 November
+ * 2026 the screener read Nov 5 at AAPL $345.15, a print after Nov 5's
+ * $344.17 close, so neither basis could be established and, without it,
+ * every member was uncoloured. Every other name is left without a move
+ * rather than given a guess: absent means absent, and the map draws it
+ * uncoloured.
  */
 
 import type { TapeSession } from './session';
@@ -101,40 +108,6 @@ export interface QuotedClose {
 	lastClose?: number;
 	/** Present only where nothing has traded since the close. */
 	closeMove?: number;
-}
-
-/** A batch-quote row's own statement of the last session's two closes. */
-export interface QuotedPair {
-	lastClose?: number;
-	/** `YYYY-MM-DD` of the session `lastClose` closed, from the row's stamp (`closeDateOf`). */
-	closeDate?: string;
-	/** The row's `previousClosePrice`. */
-	previousClose?: number;
-}
-
-/**
- * The last session's move from the batch quote's own row — its close over
- * the close before it, both stated by one row of one read — or `undefined`
- * when the row does not establish it.
- *
- * This is the move that does not depend on the screener. After the close on
- * 6 November 2026 the screener's dated row (AAPL, "Nov 5", $345.15) was an
- * intraday figure rather than Thursday's $344.17 close, so `screenerBasis`
- * rightly refused to date it, and every name traded since the close was left
- * with no move: the map went grey, all 503 tiles. The same rows each said
- * `previousClosePrice: 344.17` beside a close of $342.37 — −0.52%, the quote
- * page's figure, and twenty of twenty names agreed with their quote pages.
- *
- * It holds only where the row's close is dated (`closeDate`: after 16:00, or
- * a bare date once the market has closed) — before the open the row's
- * "previous close" is the very close it now sits at. And a previous close that
- * *is* the close is read as the row having rolled forward, not as a flat day:
- * the move is left to the other statements rather than shown as 0.00%.
- */
-export function quotedMove(q: QuotedPair | undefined): number | undefined {
-	if (!q?.closeDate || q.lastClose === undefined || q.previousClose === undefined) return undefined;
-	if (!(q.previousClose > 0) || sameClose(q.lastClose, q.previousClose)) return undefined;
-	return (q.lastClose / q.previousClose - 1) * 100;
 }
 
 /** One name's screener row: its close and move in the screener's session. */
@@ -251,9 +224,10 @@ export function lastSessionDate(
  * or when most of the closes it dated are another session's — Nasdaq's quote
  * stack had rolled back a day, and resting on that would show Wednesday all
  * night. Nor when at most half of its names have a move (`moved`, one flag a
- * name): the join or the rows had not yet established the last session's
- * move. Then it is read again later, until the quotes catch up. With nothing
- * to compare (no calendar, no dated close) it is taken as it is, as before.
+ * name): neither the join nor the rows' confirmed previous closes had yet
+ * established the last session's move. Then it is read again later, until
+ * the quotes catch up. With nothing to compare (no calendar, no dated close)
+ * it is taken as it is, as before.
  */
 export function captureSettled(
 	closeDates: readonly (string | undefined)[],
