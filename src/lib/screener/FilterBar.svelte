@@ -3,7 +3,7 @@
 	import Chip from '$lib/ui/Chip.svelte';
 	import { screener } from '$lib/state/screener.svelte';
 	import type { ApiScreenFilter, ScreenColumn, ScreenOp } from '$lib/data/api';
-	import { COLUMNS, OPS, OP_LABELS, parseAmount } from '$lib/domain/marketScreen';
+	import { COLUMNS, OPS, OP_LABELS, SHORTCUTS, parseAmount, shortcutLabel } from '$lib/domain/marketScreen';
 
 	/*
 	 * Three rows. The sectors and the shortcuts are one-click ways to write a
@@ -14,33 +14,6 @@
 	const nav = (href: string) => goto(href, { keepFocus: true, noScroll: true });
 
 	const f = (column: ScreenColumn, op: ScreenOp, value: string): ApiScreenFilter => ({ column, op, value });
-
-	const SHORTCUTS: { group: string; items: [string, ApiScreenFilter[]][] }[] = [
-		{
-			group: 'Today',
-			items: [
-				['Up >3%', [f('pct', 'gt', '3')]],
-				['Down <−3%', [f('pct', 'lt', '-3')]]
-			]
-		},
-		{
-			group: 'Size',
-			items: [
-				['Mega ≥$200B', [f('cap', 'gte', '200000000000')]],
-				['Over $10B', [f('cap', 'gt', '10000000000')]],
-				['Under $2B', [f('cap', 'lt', '2000000000')]]
-			]
-		},
-		{
-			group: 'Signal',
-			items: [
-				['Bullish', [f('verdict', 'is', 'BULLISH')]],
-				['Bearish', [f('verdict', 'is', 'BEARISH')]],
-				['RSI <30', [f('rsi', 'lt', '30')]],
-				['RSI >70', [f('rsi', 'gt', '70')]]
-			]
-		}
-	];
 
 	const sector = $derived(
 		screener.query.filters.find((x) => x.column === 'sector' && x.op === 'is' && !x.value.includes('|'))
@@ -143,8 +116,8 @@
 			{#if g > 0}<span class="divider"></span>{/if}
 			<span class="group-label">{group}</span>
 			<div class="chips">
-				{#each items as [label, fs] (label)}
-					<Chip {label} active={screener.has(fs)} onclick={() => nav(screener.toggleFilters(fs))} />
+				{#each items as fs (shortcutLabel(fs))}
+					<Chip label={shortcutLabel(fs)} active={screener.has(fs)} onclick={() => nav(screener.toggleFilters(fs))} />
 				{/each}
 			</div>
 		{/each}
