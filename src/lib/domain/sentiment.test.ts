@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ApiChain, ApiCompany, ApiSymbolSocial, ApiTargets } from '$lib/data/api';
 import type { SymbolView } from '$lib/data/view';
 import { chainView } from './options';
-import { putCallBand, putCallNote, sentiment } from './sentiment';
+import { putCallBand, putCallNote, sentiment, sentimentRows, shortNote } from './sentiment';
 
 /**
  * The Reddit half of the Sentiment tab's view model.
@@ -264,5 +264,41 @@ describe('the chain strip', () => {
 		const none = chainView(chain());
 		expect(none?.pcr).toBe('—');
 		expect(none?.pcrNote).toBeUndefined();
+	});
+});
+
+describe('short interest is shares, never a percentage', () => {
+	const of = (si: Partial<NonNullable<ApiCompany['shortInterest']>> | undefined) =>
+		sentiment({
+			view: {
+				symbol: 'RIVN',
+				pending: false,
+				stale: false,
+				company: {
+					symbol: 'RIVN',
+					name: 'Rivian',
+					partial: [],
+					at: 0,
+					shortInterest: si && { shares: 164.1e6, settlementDate: '2026-10-15', ...si }
+				}
+			} as unknown as SymbolView,
+			crowd: undefined,
+			fearGreed: undefined,
+			social: undefined
+		});
+
+	it('shows the shares short and the days to cover, whatever the filed count says', () => {
+		const s = of({ percentOfShares: 11.27, daysToCover: 6.24 });
+		const row = sentimentRows(s).find((r) => r.k === 'Short interest')!;
+		expect(row.v).toBe('164.1M sh');
+		expect(shortNote(s)).toBe('6.2 days to cover · Settled Oct 15 · twice-monthly report');
+		expect(`${row.v}${row.note}`).not.toMatch(/%/);
+	});
+
+	it('leaves days to cover out when the report has none, and the share count absent when unreported', () => {
+		expect(shortNote(of({}))).toBe('Settled Oct 15 · twice-monthly report');
+		const none = sentimentRows(of(undefined)).find((r) => r.k === 'Short interest')!;
+		expect(none.v).toBe('—');
+		expect(none.note).toBeUndefined();
 	});
 });
