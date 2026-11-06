@@ -341,7 +341,10 @@ export function headline(
 		(last === undefined || confirmed === last) &&
 		entry.closeDate === confirmed &&
 		entry.lastClose !== undefined &&
-		entry.prevClose !== undefined;
+		entry.prevClose !== undefined &&
+		// A previous close that is the close itself is a row rolled forward a
+		// session, not a flat day: left absent rather than drawn as 0.00%.
+		!sameClose(entry.lastClose, entry.prevClose);
 	if (fromPrevious) {
 		const change = entry.lastClose! - entry.prevClose!;
 		return {
