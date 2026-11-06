@@ -100,6 +100,7 @@ import {
 	merge,
 	nextDue,
 	planTiers,
+	previousClosesConfirmed,
 	promotedAt,
 	type BatchResult,
 	type Clock,
@@ -389,7 +390,7 @@ export class PriceStore {
 		const key = spell(symbol);
 		const entry = this.#held.get(key);
 		if (!entry) return undefined;
-		const h = headline(entry, this.#join, key);
+		const h = headline(entry, this.#join, key, this.#confirmed());
 		if (!h) return undefined;
 		const now = this.deps.now();
 		const tier = this.#tierOf(key);
@@ -443,6 +444,16 @@ export class PriceStore {
 			join: this.#joinInfo,
 			refusal: this.deps.refusal()
 		};
+	}
+
+	/**
+	 * The session whose batch-quote previous closes the anchor's quote page
+	 * confirms right now, or `undefined`. Read against the anchor's held row
+	 * on every call, so a sweep that replaces that row re-decides it.
+	 */
+	#confirmed(): string | undefined {
+		const anchor = this.#join?.anchor;
+		return anchor && previousClosesConfirmed(anchor, this.#held.get(spell(anchor.symbol)));
 	}
 
 	/** The last completed session's date by the calendar, as the join last read it. */
@@ -789,20 +800,19 @@ export class PriceStore {
  */
 export async function dating(
 	screener: nasdaq.ScreenerRow[]
-): Promise<Pick<SessionJoin, 'basis' | 'date'>> {
+): Promise<Pick<SessionJoin, 'basis' | 'date' | 'anchor'>> {
 	const dated = await nasdaq.screenerSession();
 	if (!dated) return {};
 	const quote = await nasdaq.quote(dated.symbol);
 	const close = quote?.lastClose;
 	if (!close) return {};
 
+	const anchor = { date: close.date, symbol: dated.symbol, close: close.px, change: close.change };
 	const downloaded = screener.find((r) => r.symbol === dated.symbol)?.close;
 	return {
-		basis: screenerBasis(
-			{ date: close.date, symbol: dated.symbol, close: close.px, change: close.change },
-			{ ...dated, downloaded }
-		),
-		date: close.date
+		basis: screenerBasis(anchor, { ...dated, downloaded }),
+		date: close.date,
+		anchor
 	};
 }
 
@@ -821,10 +831,10 @@ export const liveDeps = (): StoreDeps => ({
 		// The calendar is settled apart: without it the join is what it was.
 		const calendar = nasdaq.marketCalendar().catch(() => null);
 		const screener = await nasdaq.screenerRows();
-		const { basis, date } = await dating(screener);
+		const { basis, date, anchor } = await dating(screener);
 		const bySymbol = new Map(screener.map((r) => [r.symbol, { close: r.close, pct: r.pct }]));
 		const last = lastSessionDate((await calendar) ?? undefined, easternOf(Date.now()));
-		return { basis, date, last, screened: (s) => bySymbol.get(s) };
+		return { basis, date, anchor, last, screened: (s) => bySymbol.get(s) };
 	},
 	refusal: () => nasdaqGate().refusal(),
 	refuses: (status) => nasdaqGate().refuses(status),
