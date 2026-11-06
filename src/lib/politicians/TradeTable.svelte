@@ -396,12 +396,18 @@
 			display: block;
 		}
 
+		/* The feed's .feed and the member page's wrapper give the table no side
+		 * padding on a phone, so the row carries the gutter itself. */
 		tr {
 			display: grid;
 			grid-template-columns: minmax(0, 1fr) auto auto;
 			grid-template-areas:
 				'security trade amount'
 				'member traded filed';
+			column-gap: 10px;
+			row-gap: 5px;
+			padding: 11px 16px;
+			border-bottom: 1px solid var(--ink-rule-faint);
 		}
 
 		/* A member's own page: no member line, so the dates sit under the trade. */
@@ -409,10 +415,6 @@
 			grid-template-areas:
 				'security trade amount'
 				'. traded filed';
-			column-gap: 10px;
-			row-gap: 5px;
-			padding: 11px 16px;
-			border-bottom: 1px solid var(--ink-rule-faint);
 		}
 
 		td {
