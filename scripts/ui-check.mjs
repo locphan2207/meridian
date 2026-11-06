@@ -779,6 +779,8 @@ async function topBarFits(page, name) {
 /**
  * The terminal header's freshness line — "As of 11:32:05 AM PST · refreshes
  * every 20s", or "Close · Wed, Nov 4" — drawn whole, in the reader's zone.
+ * Outside the session, for a name at the market's own close, the header has
+ * no line and the top bar's "Close Thu, Nov 5" is measured instead.
  *
  * It ellipsises rather than pushing the page sideways, so a line that grew
  * past a phone would not trip `sideways()`; this measures it instead. And it
@@ -798,8 +800,29 @@ async function asOfLine(page, name) {
 			whole: el.scrollWidth <= el.clientWidth + 1
 		};
 	});
+	if (!line.drawn) {
+		// Outside the session a name priced at the market's own last close has
+		// no header line: the top bar says that close once, beside the session
+		// word, at every width (owner, 6 November 2026). It must then be drawn
+		// there, whole and on screen.
+		const bar = await page.evaluate(() => {
+			const el = document.querySelector('.cluster .close');
+			if (!el) return { drawn: false };
+			const box = el.getBoundingClientRect();
+			return {
+				drawn: el.checkVisibility() && box.width > 0,
+				text: el.textContent.trim(),
+				whole: el.scrollWidth <= el.clientWidth + 1 && box.right <= innerWidth
+			};
+		});
+		check(
+			`${name}: the header or the top bar says how current the price is`,
+			bar.drawn && bar.whole && /Close /.test(bar.text),
+			{ header: line, topBar: bar }
+		);
+		return;
+	}
 	check(`${name}: the header says how current the price is`, line.drawn, line);
-	if (!line.drawn) return;
 	check(`${name}: the freshness line fits on one line`, line.whole, line);
 	check(
 		`${name}: the freshness line is the reader's clock, with no countdown or badge`,
