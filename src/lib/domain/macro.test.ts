@@ -1,19 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from 'vitest';
 import {
-  curveSpread,
-  releaseTime,
-  isSession,
-  macroSentence,
-  marketHolidays,
-  latestRound,
-  nextMeeting,
-  scheduleYears,
-  sessionsUntil,
-  statusOf,
-  tierOf,
-  type CurvePoint,
-  type FomcMeeting,
-} from "./macro";
+	curveSpread,
+	releaseTime,
+	isSession,
+	macroSentence,
+	marketHolidays,
+	latestRound,
+	nextMeeting,
+	scheduleYears,
+	sessionsUntil,
+	statusOf,
+	tierOf,
+	type CurvePoint,
+	type FomcMeeting
+} from './macro';
 
 /*
  * The 2026 schedule, exactly as the Federal Reserve publishes it. Used as the
@@ -21,247 +21,223 @@ import {
  * come from the Fed and not from the release feed, which disagrees.
  */
 const MEETINGS: FomcMeeting[] = [
-  { start: "2026-01-27", end: "2026-01-28", projections: false },
-  { start: "2026-03-17", end: "2026-03-18", projections: true },
-  { start: "2026-04-28", end: "2026-04-29", projections: false },
-  { start: "2026-06-16", end: "2026-06-17", projections: true },
-  { start: "2026-07-28", end: "2026-07-29", projections: false },
-  { start: "2026-09-15", end: "2026-09-16", projections: true },
-  { start: "2026-10-27", end: "2026-10-28", projections: false },
-  { start: "2026-12-08", end: "2026-12-09", projections: true },
+	{ start: '2026-01-27', end: '2026-01-28', projections: false },
+	{ start: '2026-03-17', end: '2026-03-18', projections: true },
+	{ start: '2026-04-28', end: '2026-04-29', projections: false },
+	{ start: '2026-06-16', end: '2026-06-17', projections: true },
+	{ start: '2026-07-28', end: '2026-07-29', projections: false },
+	{ start: '2026-09-15', end: '2026-09-16', projections: true },
+	{ start: '2026-10-27', end: '2026-10-28', projections: false },
+	{ start: '2026-12-08', end: '2026-12-09', projections: true }
 ];
 
-describe("marketHolidays", () => {
-  it("carries the ten days the exchange is shut", () => {
-    expect(marketHolidays(2026).size).toBe(10);
-  });
+describe('marketHolidays', () => {
+	it('carries the ten days the exchange is shut', () => {
+		expect(marketHolidays(2026).size).toBe(10);
+	});
 
-  it("places the moveable feasts", () => {
-    const h = marketHolidays(2026);
-    expect(h.has("2026-01-19")).toBe(true); // MLK, 3rd Monday
-    expect(h.has("2026-02-16")).toBe(true); // Washington's Birthday
-    expect(h.has("2026-04-03")).toBe(true); // Good Friday — Easter is the 5th
-    expect(h.has("2026-05-25")).toBe(true); // Memorial Day, last Monday
-    expect(h.has("2026-09-07")).toBe(true); // Labor Day, 1st Monday
-    expect(h.has("2026-11-26")).toBe(true); // Thanksgiving, 4th Thursday
-  });
+	it('places the moveable feasts', () => {
+		const h = marketHolidays(2026);
+		expect(h.has('2026-01-19')).toBe(true); // MLK, 3rd Monday
+		expect(h.has('2026-02-16')).toBe(true); // Washington's Birthday
+		expect(h.has('2026-04-03')).toBe(true); // Good Friday — Easter is the 5th
+		expect(h.has('2026-05-25')).toBe(true); // Memorial Day, last Monday
+		expect(h.has('2026-09-07')).toBe(true); // Labor Day, 1st Monday
+		expect(h.has('2026-11-26')).toBe(true); // Thanksgiving, 4th Thursday
+	});
 
-  it("shifts a Sunday holiday forward and a Saturday one back", () => {
-    // 4 July 2026 is a Saturday, so the exchange shuts on the Friday.
-    expect(marketHolidays(2026).has("2026-07-03")).toBe(true);
-    expect(marketHolidays(2026).has("2026-07-04")).toBe(false);
-    // 25 December 2027 is a Saturday; 2027-12-24 is the observed day.
-    expect(marketHolidays(2027).has("2027-12-24")).toBe(true);
-  });
+	it('shifts a Sunday holiday forward and a Saturday one back', () => {
+		// 4 July 2026 is a Saturday, so the exchange shuts on the Friday.
+		expect(marketHolidays(2026).has('2026-07-03')).toBe(true);
+		expect(marketHolidays(2026).has('2026-07-04')).toBe(false);
+		// 25 December 2027 is a Saturday; 2027-12-24 is the observed day.
+		expect(marketHolidays(2027).has('2027-12-24')).toBe(true);
+	});
 
-  it("takes no holiday at all when New Year falls on a Saturday", () => {
-    // 1 January 2028 is a Saturday. The NYSE trades 31 December and does not
-    // shut — unlike every other fixed holiday, which shifts back a day.
-    expect(marketHolidays(2028).has("2027-12-31")).toBe(false);
-    expect(marketHolidays(2028).has("2028-01-01")).toBe(false);
-  });
+	it('takes no holiday at all when New Year falls on a Saturday', () => {
+		// 1 January 2028 is a Saturday. The NYSE trades 31 December and does not
+		// shut — unlike every other fixed holiday, which shifts back a day.
+		expect(marketHolidays(2028).has('2027-12-31')).toBe(false);
+		expect(marketHolidays(2028).has('2028-01-01')).toBe(false);
+	});
 });
 
-describe("isSession", () => {
-  it("excludes weekends and holidays, includes ordinary weekdays", () => {
-    expect(isSession("2026-08-28")).toBe(true); // Friday
-    expect(isSession("2026-08-29")).toBe(false); // Saturday
-    expect(isSession("2026-09-07")).toBe(false); // Labor Day
-    expect(isSession("2026-09-08")).toBe(true);
-  });
+describe('isSession', () => {
+	it('excludes weekends and holidays, includes ordinary weekdays', () => {
+		expect(isSession('2026-08-28')).toBe(true); // Friday
+		expect(isSession('2026-08-29')).toBe(false); // Saturday
+		expect(isSession('2026-09-07')).toBe(false); // Labor Day
+		expect(isSession('2026-09-08')).toBe(true);
+	});
 });
 
-describe("sessionsUntil", () => {
-  it("counts the target day and skips the holiday in between", () => {
-    // 29 Aug (Sat) to 16 Sep: Aug 31, Sep 1-4, Sep 8-11, Sep 14-16.
-    // Labor Day (Sep 7) is not a session.
-    expect(sessionsUntil("2026-08-29", "2026-09-16")).toBe(12);
-  });
+describe('sessionsUntil', () => {
+	it('counts the target day and skips the holiday in between', () => {
+		// 29 Aug (Sat) to 16 Sep: Aug 31, Sep 1-4, Sep 8-11, Sep 14-16.
+		// Labor Day (Sep 7) is not a session.
+		expect(sessionsUntil('2026-08-29', '2026-09-16')).toBe(12);
+	});
 
-  it("is zero for today and for anything past", () => {
-    expect(sessionsUntil("2026-09-16", "2026-09-16")).toBe(0);
-    expect(sessionsUntil("2026-09-16", "2026-07-29")).toBe(0);
-  });
+	it('is zero for today and for anything past', () => {
+		expect(sessionsUntil('2026-09-16', '2026-09-16')).toBe(0);
+		expect(sessionsUntil('2026-09-16', '2026-07-29')).toBe(0);
+	});
 
-  it("is one for the next session", () => {
-    expect(sessionsUntil("2026-08-27", "2026-08-28")).toBe(1);
-  });
+	it('is one for the next session', () => {
+		expect(sessionsUntil('2026-08-27', '2026-08-28')).toBe(1);
+	});
 });
 
-describe("nextMeeting and statusOf", () => {
-  it("takes the first meeting whose decision day has not passed", () => {
-    expect(nextMeeting(MEETINGS, "2026-08-29")?.end).toBe("2026-09-16");
-  });
+describe('nextMeeting and statusOf', () => {
+	it('takes the first meeting whose decision day has not passed', () => {
+		expect(nextMeeting(MEETINGS, '2026-08-29')?.end).toBe('2026-09-16');
+	});
 
-  it("still calls a meeting next on its own decision day", () => {
-    expect(nextMeeting(MEETINGS, "2026-09-16")?.end).toBe("2026-09-16");
-    expect(statusOf(MEETINGS[5], "2026-09-16", MEETINGS)).toBe("next");
-  });
+	it('still calls a meeting next on its own decision day', () => {
+		expect(nextMeeting(MEETINGS, '2026-09-16')?.end).toBe('2026-09-16');
+		expect(statusOf(MEETINGS[5], '2026-09-16', MEETINGS)).toBe('next');
+	});
 
-  it("marks the ones behind and ahead of it", () => {
-    expect(statusOf(MEETINGS[4], "2026-08-29", MEETINGS)).toBe("past");
-    expect(statusOf(MEETINGS[5], "2026-08-29", MEETINGS)).toBe("next");
-    expect(statusOf(MEETINGS[6], "2026-08-29", MEETINGS)).toBe("scheduled");
-  });
+	it('marks the ones behind and ahead of it', () => {
+		expect(statusOf(MEETINGS[4], '2026-08-29', MEETINGS)).toBe('past');
+		expect(statusOf(MEETINGS[5], '2026-08-29', MEETINGS)).toBe('next');
+		expect(statusOf(MEETINGS[6], '2026-08-29', MEETINGS)).toBe('scheduled');
+	});
 
-  it("has no next meeting once the calendar runs out", () => {
-    expect(nextMeeting(MEETINGS, "2027-01-01")).toBeUndefined();
-  });
+	it('has no next meeting once the calendar runs out', () => {
+		expect(nextMeeting(MEETINGS, '2027-01-01')).toBeUndefined();
+	});
 
-  it("lists the years covered", () => {
-    expect(scheduleYears(MEETINGS)).toEqual([2026]);
-  });
+	it('lists the years covered', () => {
+		expect(scheduleYears(MEETINGS)).toEqual([2026]);
+	});
 });
 
-describe("latestRound", () => {
-  it("is the last projections meeting behind an unmarked next one", () => {
-    // 21 October: October's meeting is next and carries no projections.
-    expect(nextMeeting(MEETINGS, "2026-10-21")?.projections).toBe(false);
-    expect(latestRound(MEETINGS, "2026-10-21")?.end).toBe("2026-09-16");
-  });
+describe('latestRound', () => {
+	it('is the last projections meeting behind an unmarked next one', () => {
+		// 21 October: October's meeting is next and carries no projections.
+		expect(nextMeeting(MEETINGS, '2026-10-21')?.projections).toBe(false);
+		expect(latestRound(MEETINGS, '2026-10-21')?.end).toBe('2026-09-16');
+	});
 
-  it("skips the unmarked meetings in between", () => {
-    expect(latestRound(MEETINGS, "2026-08-01")?.end).toBe("2026-06-17");
-  });
+	it('skips the unmarked meetings in between', () => {
+		expect(latestRound(MEETINGS, '2026-08-01')?.end).toBe('2026-06-17');
+	});
 
-  it("leaves a round to the next meeting on its own decision day", () => {
-    expect(latestRound(MEETINGS, "2026-09-16")?.end).toBe("2026-06-17");
-    expect(latestRound(MEETINGS, "2026-09-17")?.end).toBe("2026-09-16");
-  });
+	it('leaves a round to the next meeting on its own decision day', () => {
+		expect(latestRound(MEETINGS, '2026-09-16')?.end).toBe('2026-06-17');
+		expect(latestRound(MEETINGS, '2026-09-17')?.end).toBe('2026-09-16');
+	});
 
-  it("is absent before the first marked meeting", () => {
-    expect(latestRound(MEETINGS, "2026-02-01")).toBeUndefined();
-  });
+	it('is absent before the first marked meeting', () => {
+		expect(latestRound(MEETINGS, '2026-02-01')).toBeUndefined();
+	});
 });
 
-describe("tierOf", () => {
-  it("puts the Committee in its own tier", () => {
-    expect(tierOf("Fed Interest Rate Decision")).toBe("fed");
-    expect(tierOf("Interest Rate Projection - 1st Yr")).toBe("fed");
-    expect(tierOf("Fed Waller Speaks")).toBe("fed");
-    expect(tierOf("Fed Vice Chair for Supervision Barr Speaks")).toBe("fed");
-  });
+describe('tierOf', () => {
+	it('puts the Committee in its own tier', () => {
+		expect(tierOf('Fed Interest Rate Decision')).toBe('fed');
+		expect(tierOf('Interest Rate Projection - 1st Yr')).toBe('fed');
+		expect(tierOf('Fed Waller Speaks')).toBe('fed');
+		expect(tierOf('Fed Vice Chair for Supervision Barr Speaks')).toBe('fed');
+	});
 
-  it("promotes the prints a desk clears its morning for", () => {
-    expect(tierOf("Core CPI")).toBe("headline");
-    expect(tierOf("Nonfarm Payrolls")).toBe("headline");
-    expect(tierOf("ISM Manufacturing PMI")).toBe("headline");
-    expect(tierOf("JOLTS Job Openings")).toBe("headline");
-    expect(tierOf("Initial Jobless Claims")).toBe("headline");
-  });
+	it('promotes the prints a desk clears its morning for', () => {
+		expect(tierOf('Core CPI')).toBe('headline');
+		expect(tierOf('Nonfarm Payrolls')).toBe('headline');
+		expect(tierOf('ISM Manufacturing PMI')).toBe('headline');
+		expect(tierOf('JOLTS Job Openings')).toBe('headline');
+		expect(tierOf('Initial Jobless Claims')).toBe('headline');
+	});
 
-  it("demotes the plumbing", () => {
-    expect(tierOf("3-Month Bill Auction")).toBe("routine");
-    expect(tierOf("Redbook")).toBe("routine");
-    expect(tierOf("API Weekly Crude Oil Stock")).toBe("routine");
-    expect(tierOf("Natural Gas Storage")).toBe("routine");
-    expect(tierOf("MBA Mortgage Applications")).toBe("routine");
-    expect(tierOf("TIC Net Long-Term Transactions")).toBe("routine");
-    expect(tierOf("CPI Index, n.s.a.")).toBe("routine");
-  });
+	it('demotes the plumbing', () => {
+		expect(tierOf('3-Month Bill Auction')).toBe('routine');
+		expect(tierOf('Redbook')).toBe('routine');
+		expect(tierOf('API Weekly Crude Oil Stock')).toBe('routine');
+		expect(tierOf('Natural Gas Storage')).toBe('routine');
+		expect(tierOf('MBA Mortgage Applications')).toBe('routine');
+		expect(tierOf('TIC Net Long-Term Transactions')).toBe('routine');
+		expect(tierOf('CPI Index, n.s.a.')).toBe('routine');
+	});
 
-  it("leaves everything else in the middle", () => {
-    expect(tierOf("Dallas Fed Services Revenues")).toBe("secondary");
-    expect(tierOf("NAHB Housing Market Index")).toBe("secondary");
-    expect(tierOf("")).toBe("routine");
-  });
+	it('leaves everything else in the middle', () => {
+		expect(tierOf('Dallas Fed Services Revenues')).toBe('secondary');
+		expect(tierOf('NAHB Housing Market Index')).toBe('secondary');
+		expect(tierOf('')).toBe('routine');
+	});
 });
 
-describe("curveSpread", () => {
-  const points: CurvePoint[] = [
-    { tenor: "2Y", months: 24, yield: 4.34 },
-    { tenor: "10Y", months: 120, yield: 4.73 },
-  ];
+describe('curveSpread', () => {
+	const points: CurvePoint[] = [
+		{ tenor: '2Y', months: 24, yield: 4.34 },
+		{ tenor: '10Y', months: 120, yield: 4.73 }
+	];
 
-  it("returns basis points", () => {
-    expect(curveSpread(points, "2Y", "10Y")).toBe(39);
-  });
+	it('returns basis points', () => {
+		expect(curveSpread(points, '2Y', '10Y')).toBe(39);
+	});
 
-  it("is undefined when a leg is missing, never zero", () => {
-    expect(curveSpread(points, "2Y", "30Y")).toBeUndefined();
-  });
+	it('is undefined when a leg is missing, never zero', () => {
+		expect(curveSpread(points, '2Y', '30Y')).toBeUndefined();
+	});
 });
 
-describe("macroSentence", () => {
-  const base = { targetLow: 3.5, targetHigh: 3.75, today: "2026-08-29" };
+describe('macroSentence', () => {
+	const base = { targetLow: 3.5, targetHigh: 3.75, today: '2026-08-29' };
 
-  it("names the band, the count and whether projections come with it", () => {
-    expect(macroSentence({ ...base, next: MEETINGS[5], sessions: 12 })).toBe(
-      "The Committee holds at 3.50–3.75% — twelve sessions to the September decision, the next one that carries projections.",
-    );
-  });
+	it('names the band, the count and whether projections come with it', () => {
+		expect(macroSentence({ ...base, next: MEETINGS[5], sessions: 12 })).toBe(
+			'The Committee holds at 3.50–3.75% — twelve sessions to the September decision, the next one that carries projections.'
+		);
+	});
 
-  it("drops the projections clause on a meeting without them", () => {
-    expect(macroSentence({ ...base, next: MEETINGS[6], sessions: 40 })).toBe(
-      "The Committee holds at 3.50–3.75% — 40 sessions to the October decision.",
-    );
-  });
+	it('drops the projections clause on a meeting without them', () => {
+		expect(macroSentence({ ...base, next: MEETINGS[6], sessions: 40 })).toBe(
+			'The Committee holds at 3.50–3.75% — 40 sessions to the October decision.'
+		);
+	});
 
-  it("says today rather than zero sessions", () => {
-    expect(
-      macroSentence({
-        ...base,
-        today: "2026-09-16",
-        next: MEETINGS[5],
-        sessions: 0,
-      }),
-    ).toBe(
-      "The Committee holds at 3.50–3.75% — the September decision lands today, the next one that carries projections.",
-    );
-  });
+	it('says today rather than zero sessions', () => {
+		expect(macroSentence({ ...base, today: '2026-09-16', next: MEETINGS[5], sessions: 0 })).toBe(
+			'The Committee holds at 3.50–3.75% — the September decision lands today, the next one that carries projections.'
+		);
+	});
 
-  it("says less when the rates read failed", () => {
-    expect(
-      macroSentence({ today: "2026-08-29", next: MEETINGS[5], sessions: 12 }),
-    ).toBe(
-      "The Committee’s target range is unavailable — twelve sessions to the September decision, the next one that carries projections.",
-    );
-  });
+	it('says less when the rates read failed', () => {
+		expect(macroSentence({ today: '2026-08-29', next: MEETINGS[5], sessions: 12 })).toBe(
+			'The Committee’s target range is unavailable — twelve sessions to the September decision, the next one that carries projections.'
+		);
+	});
 
-  it("says less when the calendar has run out", () => {
-    expect(macroSentence(base)).toBe(
-      "The Committee holds at 3.50–3.75%, and no further meeting is on the published calendar.",
-    );
-  });
+	it('says less when the calendar has run out', () => {
+		expect(macroSentence(base)).toBe(
+			'The Committee holds at 3.50–3.75%, and no further meeting is on the published calendar.'
+		);
+	});
 });
 
-describe("releaseTime", () => {
-  it("reads the feed's New York stamp on the reader's clock", () => {
-    // 08:30 on 6 November 2026 is EST, UTC−5.
-    expect(releaseTime("2026-11-06", "08:30", "America/New_York")).toEqual({
-      time: "08:30",
-    });
-    expect(releaseTime("2026-11-06", "08:30", "America/Los_Angeles")).toEqual({
-      time: "05:30",
-    });
-    expect(releaseTime("2026-11-06", "08:30", "Asia/Tokyo")).toEqual({
-      time: "22:30",
-    });
-    // In October, EDT: the same stamp is an hour earlier in UTC.
-    expect(releaseTime("2026-10-15", "08:30", "Asia/Tokyo")).toEqual({
-      time: "21:30",
-    });
-  });
+describe('releaseTime', () => {
+	it("reads the feed's New York stamp on the reader's clock", () => {
+		// 08:30 on 6 November 2026 is EST, UTC−5.
+		expect(releaseTime('2026-11-06', '08:30', 'America/New_York')).toEqual({ time: '08:30' });
+		expect(releaseTime('2026-11-06', '08:30', 'America/Los_Angeles')).toEqual({ time: '05:30' });
+		expect(releaseTime('2026-11-06', '08:30', 'Asia/Tokyo')).toEqual({ time: '22:30' });
+		// In October, EDT: the same stamp is an hour earlier in UTC.
+		expect(releaseTime('2026-10-15', '08:30', 'Asia/Tokyo')).toEqual({ time: '21:30' });
+	});
 
-  it("gives the reader's date when their clock is already on another day", () => {
-    expect(releaseTime("2026-11-06", "10:00", "Asia/Tokyo")).toEqual({
-      time: "00:00",
-      date: "2026-11-07",
-    });
-    expect(releaseTime("2026-11-06", "00:30", "America/Los_Angeles")).toEqual({
-      time: "21:30",
-      date: "2026-11-05",
-    });
-  });
+	it("gives the reader's date when their clock is already on another day", () => {
+		expect(releaseTime('2026-11-06', '10:00', 'Asia/Tokyo')).toEqual({ time: '00:00', date: '2026-11-07' });
+		expect(releaseTime('2026-11-06', '00:30', 'America/Los_Angeles')).toEqual({
+			time: '21:30',
+			date: '2026-11-05'
+		});
+	});
 
-  it("is absent for no stamp, and passes through one that is not a time", () => {
-    expect(releaseTime("2026-11-06", "")).toBeUndefined();
-    expect(releaseTime("2026-11-06", "  ")).toBeUndefined();
-    expect(releaseTime("2026-11-06", "24H", "Asia/Tokyo")).toEqual({
-      time: "24H",
-    });
-    expect(releaseTime("2026-11-06", "25:00", "Asia/Tokyo")).toEqual({
-      time: "25:00",
-    });
-  });
+	it('is absent for no stamp, and passes through one that is not a time', () => {
+		expect(releaseTime('2026-11-06', '')).toBeUndefined();
+		expect(releaseTime('2026-11-06', '  ')).toBeUndefined();
+		expect(releaseTime('2026-11-06', '24H', 'Asia/Tokyo')).toEqual({ time: '24H' });
+		expect(releaseTime('2026-11-06', '25:00', 'Asia/Tokyo')).toEqual({ time: '25:00' });
+	});
 });
