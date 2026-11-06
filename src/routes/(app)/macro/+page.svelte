@@ -7,6 +7,7 @@
 	import { macro } from '$lib/state/macro.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import ViewHeader from '$lib/ui/ViewHeader.svelte';
+	import ViewScroll from '$lib/ui/ViewScroll.svelte';
 
 	/**
 	 * The policy view — a fourth workspace, after the market map.
@@ -63,47 +64,50 @@
 	]);
 </script>
 
-<ViewHeader eyebrow="Macro" {sentence}>
-	{#snippet action()}
-		<ul class="sources">
-			{#each sources as s (s.label)}
-				<li class:down={!s.ok}>
-					{s.label} · {s.ok ? s.name : 'unavailable'}
-				</li>
-			{/each}
-		</ul>
-	{/snippet}
-</ViewHeader>
+<!-- One scroller on a phone, header included — see `ViewScroll`. -->
+<ViewScroll>
+	<ViewHeader eyebrow="Macro" {sentence}>
+		{#snippet action()}
+			<ul class="sources">
+				{#each sources as s (s.label)}
+					<li class:down={!s.ok}>
+						<span class="label">{s.label} · </span>{s.ok ? s.name : 'unavailable'}
+					</li>
+				{/each}
+			</ul>
+		{/snippet}
+	</ViewHeader>
 
-{#if failedAll}
-	<ErrorPanel
-		title="The policy view is unavailable"
-		detail={macro.error ?? 'No upstream answered.'}
-		onretry={() => macro.load(true)}
-	/>
-{:else}
-	<div class="workspace">
-		<div class="top">
-			<PolicyPanel rates={view?.rates} next={view?.next} sessions={view?.sessions} {pending} />
-			<MedianPath projections={view?.projections ?? []} {midpoint} />
+	{#if failedAll}
+		<ErrorPanel
+			title="The policy view is unavailable"
+			detail={macro.error ?? 'No upstream answered.'}
+			onretry={() => macro.load(true)}
+		/>
+	{:else}
+		<div class="workspace">
+			<div class="top">
+				<PolicyPanel rates={view?.rates} next={view?.next} sessions={view?.sessions} {pending} />
+				<MedianPath projections={view?.projections ?? []} {midpoint} />
+			</div>
+
+			<div class="middle">
+				<MeetingList
+					meetings={view?.meetings ?? []}
+					today={view?.today ?? ''}
+					{pending}
+				/>
+				<ReleaseList
+					releases={view?.releases ?? []}
+					today={view?.today ?? ''}
+					{pending}
+				/>
+			</div>
+
+			<YieldCurve latest={view?.curve?.latest} comparison={view?.curve?.comparison} />
 		</div>
-
-		<div class="middle">
-			<MeetingList
-				meetings={view?.meetings ?? []}
-				today={view?.today ?? ''}
-				{pending}
-			/>
-			<ReleaseList
-				releases={view?.releases ?? []}
-				today={view?.today ?? ''}
-				{pending}
-			/>
-		</div>
-
-		<YieldCurve latest={view?.curve?.latest} comparison={view?.curve?.comparison} />
-	</div>
-{/if}
+	{/if}
+</ViewScroll>
 
 <style>
 	.workspace {
@@ -195,6 +199,29 @@
 		.sources li:not(:last-child)::after {
 			content: ' ·';
 			color: var(--ink-rule);
+		}
+
+		/*
+		 * And one line rather than two (owner, 6 November 2026): the
+		 * smallest step, and a source that answered is named by its source
+		 * alone — "federalreserve.gov · NY Fed · Nasdaq · Treasury" says which
+		 * upstream is which without the four labels. A source that failed
+		 * keeps its label, because "unavailable" alone would not say what is
+		 * missing.
+		 */
+		.sources li {
+			font-size: var(--text-tag);
+			line-height: 1.4;
+		}
+
+		.sources li:not(.down) .label {
+			display: none;
+		}
+
+		/* The view scrolls as one (`ViewScroll`); this is its content. */
+		.workspace {
+			flex: 1 0 auto;
+			overflow: visible;
 		}
 	}
 

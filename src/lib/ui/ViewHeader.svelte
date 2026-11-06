@@ -4,7 +4,7 @@
 	interface Props {
 		/** 9.5px accent eyebrow, e.g. "SCREENER". */
 		eyebrow: string;
-		/** The generated sentence — Newsreader, 25px. */
+		/** The generated sentence — Newsreader, 25px; 20px below 768. */
 		sentence: string;
 		/** Optional right-hand content: a reset button, a legend. */
 		action?: Snippet;
@@ -83,10 +83,25 @@
 			flex-wrap: wrap;
 			align-items: flex-start;
 			gap: 8px;
+			padding: 10px 16px 10px;
 		}
 
 		.copy {
 			flex: 1 0 100%;
+			gap: 3px;
+		}
+
+		/*
+		 * And the sentence a step down (owner, 6 November 2026): at 27px with
+		 * the touch lift, two lines of it and the eyebrow were a sixth of an
+		 * iPhone before a filter. `--text-read-narrow` is 22px on a phone —
+		 * still the largest type in the view, still the whole sentence. The
+		 * header no longer stays on screen either: each view scrolls it away
+		 * with the content (`ViewScroll`).
+		 */
+		.sentence {
+			font-size: var(--text-read-narrow);
+			line-height: 1.2;
 		}
 
 		.spacer {
