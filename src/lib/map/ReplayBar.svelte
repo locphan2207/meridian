@@ -81,6 +81,8 @@
 			/>
 		{:else if replay.sessions && !sessions.length}
 			<p class="note">No session stored yet — the first is kept after today's close.</p>
+		{:else if replay.sessions && !replay.entry}
+			<p class="note">No stored session for {sessionChip(date)} — pick one of the sessions above.</p>
 		{:else if replay.replayFailure}
 			{#if replay.replayFailure.status === 404}
 				<p class="note">{replay.replayFailure.message[0].toUpperCase()}{replay.replayFailure.message.slice(1)}.</p>

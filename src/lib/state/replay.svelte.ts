@@ -83,7 +83,9 @@ class ReplayState {
 	/** Idempotent and TTL-gated: the page calls it from an effect. */
 	load(force = false): void {
 		list.load(LIST_KEY, force);
-		if (this.open && this.session) replays.load(this.session, force);
+		// Only a session the list offers: a link to one that expired, or was
+		// never stored, is answered from the list without a request that 404s.
+		if (this.open && this.entry) replays.load(this.entry.date, force);
 	}
 
 	/** The address into state, when it says something else. */

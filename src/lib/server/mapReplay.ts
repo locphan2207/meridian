@@ -3,8 +3,8 @@
  * and one of them as frames (`design/heatmap-replay.md`, tasks A and C).
  *
  * Nothing here reads an upstream for prices. The frames are the sessions the
- * intraday collection already stores for `5D` (`server/intraday.ts`), read as
- * the newest six — the same window `5D` reads — and held ten minutes; the
+ * intraday collection already stores for `5D` (`server/intraday.ts`): the
+ * newest six packs `5D` already holds in `cache.ts` (decision 2); the
  * membership is State Street's, which the map already reads and `cache.ts`
  * already holds. What a replay costs is two requests from the page and no
  * upstream request at all.
@@ -25,12 +25,11 @@ import { basesOf, type SessionPack } from '$lib/domain/intraday';
 import { replayOf, replayable, sessionEntries, type ReplaySource } from '$lib/domain/mapReplay';
 import { cached } from './cache';
 import { intradayHistory } from './history/drivers';
+import { latest } from './intraday';
 import { UpstreamError } from './http';
 import { sp500 } from './sources/ssga';
 
-/** The sessions `5D` reads, and the ones replay offers (decision 2). */
-const READ_SESSIONS = 6;
-/** Sessions change once a day; ten minutes, as `5D` holds them. */
+/** A derived replay is held as long as the packs it came from. */
 const READ_TTL_MS = 10 * 60_000;
 /** The edge holds a body five minutes: shorter than the server's ten. */
 export const EDGE_MAX_AGE = 300;
@@ -57,23 +56,26 @@ function storeFailure(e: unknown): never {
 	throw new UpstreamError(intradayHistory().name, 502, e instanceof Error ? e.message : String(e));
 }
 
-async function latest(): Promise<ReplaySource[]> {
-	return cached('mapReplay:latest', { ttl: READ_TTL_MS }, async () => {
-		const packs = await intradayHistory().latest(READ_SESSIONS).catch(storeFailure);
-		return packs.map(sourceOf);
-	});
+/**
+ * The packs `5D` already holds (`intraday.latest`, keyed by the ingest's
+ * read version, so a new session is offered as soon as it is written), as
+ * replay sources. No read of its own.
+ */
+async function sources(): Promise<ReplaySource[]> {
+	const packs = await latest().catch(storeFailure);
+	return packs.map(sourceOf);
 }
 
 /** The sessions the map can replay, newest first. */
 export async function sessions(): Promise<ApiMapSessions> {
 	const store = intradayHistory();
-	return { durable: store.durable, sessions: sessionEntries(await latest()) };
+	return { durable: store.durable, sessions: sessionEntries(await sources()) };
 }
 
 /** One stored session as frames over today's membership. */
 export async function replay(date: string): Promise<ApiMapReplay> {
 	const store = intradayHistory();
-	const source = (await latest()).find((s) => s.date === date);
+	const source = (await sources()).find((s) => s.date === date);
 	if (!source || !replayable(source)) throw new MissingSession(date);
 
 	return cached(`mapReplay:${date}:${source.collectedAt}`, { ttl: READ_TTL_MS }, async () => {
