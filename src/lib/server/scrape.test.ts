@@ -6,6 +6,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { headerId, partId, type PageTarget, type ScrapeHeader, type ScrapePart } from '$lib/domain/scrape';
 import { clearCache } from './cache';
 import { memoryScrapeRuns } from './history/scrape-memory';
+import * as shortFloat from './shortFloat';
+import { setShortFloatIndex } from './shortFloat';
 import {
 	current,
 	loadTargets,
@@ -263,6 +265,28 @@ describe('runTarget', () => {
 		expect(part.results.find((r) => r.symbol === 'BRK/B')!.url).toBe('https://finviz.com/stock?t=BRK-B');
 		expect(store.docs.get(headerId('finviz-short'))).toEqual(header);
 		expect(lines.at(-1)).toMatch(/finviz-short done 2\/2 ok=2 blocked=0 failed=0 parts=1/);
+	});
+
+	it('reloads the in-memory float once the header is written, keyed by the app’s spelling', async () => {
+		const { transport } = web(FINVIZ, {
+			'https://finviz.com/stock?t=RIVN': { text: SNAPSHOT },
+			'https://finviz.com/stock?t=BRK-B': { status: 404 }
+		});
+		const loaded: string[] = [];
+		const { deps: d } = deps(transport, {
+			listings: async () => ['RIVN', 'BRK/B'],
+			loaded: async (id, store) => {
+				loaded.push(id);
+				await shortFloat.load(store);
+			}
+		});
+		setShortFloatIndex(undefined);
+		await runTarget(finvizTarget('listings'), d);
+		expect(loaded).toEqual(['finviz-short']);
+		const now = Date.parse('2026-11-09T15:00:00Z');
+		expect(shortFloat.floatOf('RIVN', now)).toEqual({ percentOfFloat: 17.26, floatSource: 'finviz', floatAsOf: '2026-11-09' });
+		expect(shortFloat.floatOf('BRK.B', now)).toBeUndefined();
+		setShortFloatIndex(undefined);
 	});
 
 	it('deletes the parts a longer earlier run left', async () => {

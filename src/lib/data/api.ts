@@ -400,9 +400,23 @@ export interface ApiShortInterest {
 	/**
 	 * Shares short over `ApiCompany.sharesOutstanding`, in percent. Absent when
 	 * the filer states no count for the listed class — never market cap over
-	 * price. Not a percent of float, which no keyless source publishes.
+	 * price. Not a percent of float; that is `percentOfFloat`, finviz's.
 	 */
 	percentOfShares?: number;
+	/**
+	 * finviz's Short Float, in percent, as its quote page printed it on the
+	 * morning of `floatAsOf` (the daily scrape, `domain/finvizShort.ts`). No
+	 * keyless source publishes a float, so this is the one figure here that is
+	 * finviz's; `shares` stays Nasdaq's. Absent when finviz printed none, the
+	 * page failed, or the run is more than a week old — never zero.
+	 */
+	percentOfFloat?: number;
+	/** finviz's Shs Float, a share count; absent as `percentOfFloat`. */
+	floatShares?: number;
+	/** Who `percentOfFloat` and `floatShares` are from; present with either. */
+	floatSource?: 'finviz';
+	/** `YYYY-MM-DD`, the New York day finviz's page was read; present with either. */
+	floatAsOf?: string;
 	daysToCover?: number;
 	/**
 	 * `YYYY-MM-DD`, FINRA's settlement date. Settled twice a month and published

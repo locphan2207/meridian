@@ -86,8 +86,16 @@ export interface Sentiment {
 	/* ---- Positioning ---- */
 	pcr?: number;
 	pcrNote?: string;
-	/** The raw short, `164.1M` — never a percentage: no keyless source publishes a float. */
+	/** The raw short, `164.1M`: Nasdaq's report. */
 	shortShares?: string;
+	/**
+	 * finviz's Short Float, `17.26% of float`, when its page printed one this
+	 * week — the one percentage shown beside the shares. Never the percent of
+	 * shares outstanding, which reads lower than every other site's figure.
+	 */
+	shortFloat?: string;
+	/** Where and when that percentage was read: `float from finviz, Nov 06`. */
+	shortFloatFrom?: string;
 	/** `6.2 days to cover`, when the report carries it. */
 	shortCover?: string;
 	/** The fortnightly report's settlement date, `YYYY-MM-DD`. */
@@ -480,6 +488,11 @@ function positioningOf(view: SymbolView | undefined) {
 		pcr,
 		pcrNote: putCallNote(pcr),
 		shortShares: si ? shares(si.shares) : undefined,
+		shortFloat: si?.percentOfFloat === undefined ? undefined : `${si.percentOfFloat.toFixed(2)}% of float`,
+		shortFloatFrom:
+			si?.percentOfFloat === undefined || !si.floatAsOf
+				? undefined
+				: `float from ${si.floatSource ?? 'finviz'}, ${monthDay(si.floatAsOf)}`,
 		shortCover: si?.daysToCover === undefined ? undefined : `${si.daysToCover.toFixed(1)} days to cover`,
 		// Real provenance: FINRA settles short interest twice a month and
 		// publishes it about eight business days later, so the figure is
@@ -499,11 +512,15 @@ export function shortSettled(asOf: string): string {
 	return `Settled ${monthDay(asOf)} · twice-monthly report`;
 }
 
-/** Days to cover, when there are some, then the settlement: the tile's note. */
+/**
+ * Days to cover, when there are some, then the settlement, then where the
+ * percent of float came from when there is one: the tile's note.
+ */
 export function shortNote(s: Sentiment): string | undefined {
 	if (!s.shortAsOf) return undefined;
-	const settled = shortSettled(s.shortAsOf);
-	return s.shortCover ? `${s.shortCover} · ${settled}` : settled;
+	return [s.shortCover, shortSettled(s.shortAsOf), s.shortFloat && s.shortFloatFrom]
+		.filter(Boolean)
+		.join(' · ');
 }
 
 /** The right rail's compact six-row summary. */
@@ -519,7 +536,7 @@ export function sentimentRows(s: Sentiment): { k: string; v: string; note?: stri
 		{ k: 'Put / call', v: numOr(s.pcr), note: s.pcrNote },
 		{
 			k: 'Short interest',
-			v: s.shortShares ? `${s.shortShares} sh` : NONE,
+			v: s.shortShares ? `${s.shortShares} sh${s.shortFloat ? ` · ${s.shortFloat}` : ''}` : NONE,
 			note: shortNote(s)
 		},
 		{ k: 'Implied vol', v: s.iv30 ?? NONE, note: s.ivRank === undefined ? undefined : `${s.ivRank.toFixed(0)}% vs realised` }
