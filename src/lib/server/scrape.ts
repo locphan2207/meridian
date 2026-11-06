@@ -771,19 +771,31 @@ const TICK_MS = 60_000;
 let timer: ReturnType<typeof setInterval> | undefined;
 
 /**
+ * Whether this process schedules the run. `SCRAPE_SCHEDULE=on` or `off` says
+ * so outright; unset, it is on in production only. A fresh clone's
+ * `npm run dev` — and `check:ui`, which starts one — would otherwise begin a
+ * ninety-minute read of every finviz page on its first request after 06:20,
+ * from a developer's address. Anything else is logged and read as unset.
+ */
+export function scheduleWanted(env: Record<string, string | undefined> = process.env, warn = console.warn): boolean {
+	const setting = (env.SCRAPE_SCHEDULE ?? '').trim().toLowerCase();
+	if (setting === 'on') return true;
+	if (setting === 'off') return false;
+	if (setting) warn(`[scrape] SCRAPE_SCHEDULE=${setting} is not "on" or "off"; read as unset`);
+	return env.NODE_ENV === 'production';
+}
+
+/**
  * The daily schedule, from `hooks.server.ts` `init`: a look at the clock now
- * and every minute after. Not under Vitest, and not with
- * `SCRAPE_SCHEDULE=off`, which leaves `POST /api/ingest/scrape` as the only
- * way to run it.
+ * and every minute after. Never under Vitest; otherwise as `scheduleWanted`
+ * says. With it off, `POST /api/ingest/scrape` is the only way to run.
  */
 export function start(): void {
 	if (timer || process.env.VITEST) return;
-	const setting = (process.env.SCRAPE_SCHEDULE ?? '').trim().toLowerCase();
-	if (setting === 'off') {
-		console.info('[scrape] SCRAPE_SCHEDULE=off: no daily run; POST /api/ingest/scrape runs it by hand');
+	if (!scheduleWanted()) {
+		console.info('[scrape] no daily schedule in this process (SCRAPE_SCHEDULE); POST /api/ingest/scrape runs it by hand');
 		return;
 	}
-	if (setting && setting !== 'on') console.warn(`[scrape] SCRAPE_SCHEDULE=${setting} is not "off" or "on"; scheduling`);
 	const look = () => void tick().catch((e) => console.warn('[scrape] the schedule failed a tick', e));
 	look();
 	timer = setInterval(look, TICK_MS);

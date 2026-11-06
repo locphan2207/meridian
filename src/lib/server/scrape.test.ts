@@ -13,6 +13,7 @@ import {
 	resetScrapeGates,
 	runScrape,
 	runTarget,
+	scheduleWanted,
 	scrapePage,
 	ScrapeError,
 	startScrape,
@@ -449,5 +450,23 @@ describe('a refused redirect', () => {
 		});
 		const r = await run(target('https://example.com/go'), transport);
 		expect(r).toMatchObject({ finalUrl: 'https://example.com/go', status: 302, error: { kind: 'refused' } });
+	});
+});
+
+describe('scheduleWanted', () => {
+	const quiet = () => {};
+	it('is on in production and off elsewhere when unset', () => {
+		expect(scheduleWanted({ NODE_ENV: 'production' }, quiet)).toBe(true);
+		expect(scheduleWanted({ NODE_ENV: 'development' }, quiet)).toBe(false);
+		expect(scheduleWanted({}, quiet)).toBe(false);
+	});
+	it('follows SCRAPE_SCHEDULE either way', () => {
+		expect(scheduleWanted({ NODE_ENV: 'production', SCRAPE_SCHEDULE: 'off' }, quiet)).toBe(false);
+		expect(scheduleWanted({ NODE_ENV: 'development', SCRAPE_SCHEDULE: ' ON ' }, quiet)).toBe(true);
+	});
+	it('reads anything else as unset, and says so', () => {
+		const said: string[] = [];
+		expect(scheduleWanted({ NODE_ENV: 'production', SCRAPE_SCHEDULE: 'nope' }, (m) => said.push(m))).toBe(true);
+		expect(said[0]).toMatch(/SCRAPE_SCHEDULE=nope/);
 	});
 });

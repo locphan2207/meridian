@@ -17,7 +17,6 @@ IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh # build, deploy, verify �
 ./deploy/collect-news.sh                              # collect GDELT news, every 15 minutes (after collect.sh)
 ./deploy/collect-intraday.sh                          # store each session for 5D, 16:20 + 20:20 ET weekdays (after collect.sh)
 ./deploy/collect-politicians.sh                       # collect House trade filings, 08:20 + 20:20 ET daily (after collect.sh)
-./deploy/collect-scrape.sh                            # scrape the pages in scrape/targets.json, 06:20 ET daily (after collect.sh)
 ```
 
 Everything is idempotent. A run that fails halfway can simply be repeated.
@@ -128,7 +127,7 @@ visitor ──HTTPS──▶ static IP ──▶ meridian-web  (e2-small, Contai
                                    │    └──▶ meridian:3000       Docker network only
                                    ├─ meridian        the app image, from Artifact Registry
                                    └─ meridian-watch  waits on the metadata server
-Cloud Scheduler ──HTTPS──▶ the same site    (two warmers, five collectors)
+Cloud Scheduler ──HTTPS──▶ the same site    (two warmers, four collectors)
 ```
 
 `provision.sh` hands the VM `vm/cloud-init.yaml`, which installs
@@ -311,7 +310,6 @@ PROJECT_ID=meridian-staging ./deploy/release.sh
 | `collect-news.sh` | The 15-minute GDELT news collection, on the same token, and the TTL policies that expire it. |
 | `collect-intraday.sh` | The after-the-close intraday collection behind `5D`, on the same token, and the TTL policy that expires it. |
 | `collect-politicians.sh` | The twice-daily House PTR collection behind the Politicians tab, on the same token, and the TTL policies that expire it. |
-| `collect-scrape.sh` | The daily scrape of `scrape/targets.json`, on the same token, and the TTL policy that expires it. |
 | `import-cloud-run.sh` | One-time: copies a Cloud Run service's environment onto the VM. |
 
 The root `Dockerfile`, `.dockerignore` and `cloudbuild.yaml` are the other half:
@@ -537,20 +535,14 @@ day, a few hundred during the backfill.
 
 ### The daily scrape
 
-`collect-scrape.sh` is the fifth collector: `POST /api/ingest/scrape` at 06:20
-New York time, every day, as job `meridian-scrape`. Each run reads every
-target in `scrape/targets.json` — robots.txt obeyed, public addresses only, a
-fixed honest User-Agent, a block stored as a block — and writes one document,
-`scrapeRuns/{YYYY-MM-DD}`; a rerun the same day replaces it. Same token, read
-never minted, so `collect.sh` first. It enables the TTL policy on
-`scrapeRuns.expireAt` (ninety days).
-
-```bash
-./deploy/collect-scrape.sh          # the TTL policy and the job
-./deploy/collect-scrape.sh --now    # one run, and its report
-```
-
-The seventh scheduler job, $0.10 a month; one Firestore write a day.
+Not a scheduler job: the app runs it itself at 06:20 New York time, and on
+start when the day's run is due (`src/lib/server/scrape.ts`), because the free
+tier's three Cloud Scheduler jobs are already spent. Nothing to deploy beyond
+the release: it is on whenever `NODE_ENV=production`, as the container sets.
+`SCRAPE_SCHEDULE=off` in the VM's environment stops it;
+`POST /api/ingest/scrape` with the ingest token runs it by hand (202, or 409
+while one runs). It writes the `scrapeRuns` collection, a few documents a run,
+overwritten in place, with no TTL policy.
 
 ## Moving a Cloud Run deployment
 

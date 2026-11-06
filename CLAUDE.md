@@ -185,13 +185,15 @@ routes/api/politicians/[member]/  one sitting member's page: six months of trade
       lib/domain/congressMember.ts             the trades, the holdings' wire shape, the
                                                sentence, the tiles, most traded, the timeline
 
-routes/api/ingest/scrape/  the sixth: a daily scrape of the pages in scrape/targets.json
-  lib/server/scrape.ts                         robots.txt · checked address, pinned socket ·
-                                               a gate a host · fields or error, a target each
-    lib/server/history/ports.ts                the same store, write-only, its own collection
-    lib/server/extract.ts                      CSS selectors over the page, no DOM
-      lib/domain/{scrape,address,robots}.ts    the file, challenges, the run's date; which
-                                               addresses are public; RFC 9309
+routes/api/ingest/scrape/  the sixth: a daily scrape of scrape/targets.json, the latest run only
+  lib/server/scrape.ts                         its own 06:20 schedule, started from `init` ·
+                                               robots.txt · checked address, pinned socket ·
+                                               a gate a host · fields or error, a page each
+    lib/server/history/ports.ts                the same store, written; only the schedule reads
+    lib/server/extract.ts                      CSS selectors and label cells, no DOM
+    lib/server/sources/nasdaq.ts               the roster, for a `listings` template
+      lib/domain/{scrape,address,robots}.ts    the file, templates, challenges, parts, when a
+                                               run is due; which addresses are public; RFC 9309
 ```
 
 `$lib/server/` is server-only and SvelteKit enforces it — importing it into
@@ -816,23 +818,44 @@ existed, and nothing a reader owned is lost.
 ### The daily scrape
 
 A page says what it says today and keeps no record of what it said
-yesterday, so a day-by-day record of one can only be **kept**, which is the
-owner's ask (6 November 2026): "a daily cron job … the job would take a list
-of (url, selectors)". `deploy/collect-scrape.sh` schedules
-`POST /api/ingest/scrape` (job `meridian-scrape`) at 06:20 New York time, every
-day, with the same `INGEST_TOKEN`; each run writes **one document**,
-`scrapeRuns/{YYYY-MM-DD}` by New York date, and a second run that day replaces
-it. Expired ninety days after its date by TTL on `expireAt`. Same store, same
-driver choice; memory allowed in production. **There is no read path yet**
-(owner's choice, 6 November 2026: "don't do reading path yet") — nothing in
-the app reads a run back, and the port has only `put`.
+yesterday, so what it said this morning can only be **kept**, which is the
+owner's ask (6 November 2026): a daily job over "a list of (url, selectors)",
+first pointed at finviz's quote page for every listing, for its short-interest
+fields. Only the **latest** run is kept ("it can replace the old snapshot").
+**There is no read path yet** (owner's choice, 6 November 2026: "don't do
+reading path yet") — no route reads a run back; the one read is the schedule's
+look at the headers' dates.
 
-**The list is code.** `scrape/targets.json` — `[{ id, url, fields: { name:
-{ selector, attr?, all? } }, format? }]`, `id` a unique slug, `format` `html`
-(CSS selectors) or `json` (dotted paths) — is checked in and reviewed. It is
-validated whole at startup (`hooks.server.ts` `init`) and by a Vitest case,
-and a malformed file is refused, never an entry skipped. The ingest route
-takes no body: the file is the only thing that names a URL.
+**The server schedules itself** (owner: "run daily, every morning", on the free
+tier, whose three Cloud Scheduler jobs the warmers and collectors already
+spend). `server/scrape.ts` `start`, from `hooks.server.ts` `init` beside the
+price store, looks at the clock on start and every minute: a run is due when
+it is 06:20 New York time or later and the oldest target header's `runDate` is
+before today's New York date (`runDue` in `domain/scrape.ts`, tested across
+both changeovers of daylight saving). That one test is the daily run and the
+catch-up after a restart or a deploy. `POST /api/ingest/scrape`, with the same
+`INGEST_TOKEN`, starts the same run by hand. Both go through one single-flight
+start, so they never overlap: the route answers **202** at once, or **409**
+while a run is going — a run over every listing is about ninety minutes at a
+page a second, far past any request's deadline. No timer under Vitest;
+`SCRAPE_SCHEDULE=on` or `off` decides, and unset it is **on in production
+only** — a fresh clone's `npm run dev`, or `check:ui`, must not start a
+ninety-minute read of finviz from a developer's address.
+
+**The list is code.** `scrape/targets.json` is checked in and reviewed, and
+validated whole at startup (`init`) and by a Vitest case: a malformed file is
+refused, never an entry skipped. A target is one page — `{ id, url, fields,
+format? }` — or a **template**, `{ id, urlTemplate, symbols, classSeparator?,
+fields, format? }`, with `{symbol}` exactly once; `symbols` is a list or
+`"listings"`, the common-stock roster (`nasdaq.universe()`, ~5,300 names),
+expanded at run time so the file does not hold thousands of URLs that go
+stale, and each symbol's class is written with `classSeparator` (finviz spells
+`BRK/B` `BRK-B`). A field is a CSS `selector` (with `attr`, `all`) or a `label`:
+the cell after the cell reading exactly that, for label-then-value tables such
+as finviz's snapshot table, which CSS cannot address by label; a value cell
+reading `-` or nothing is `null`. `format: "json"` makes each selector a dotted
+path into the body. The route takes no body: the file and the roster are the
+only things that name a URL.
 
 **It is an open fetch of URLs nobody here controls, so the address rules are
 not optional.** `http:`/`https:` on 80/443 only; the host is resolved by us
@@ -848,23 +871,40 @@ does not make its targets' *redirects* reviewed.
 **Polite and honest, and no circumvention — a hard rule, not a default.**
 The User-Agent is `MeridianScraper/1.0 (+https://meridianstock.app)`, fixed;
 robots.txt (RFC 9309, `domain/robots.ts`) is read, held an hour and obeyed for
-`MeridianScraper`, else `*`; a gate a host allows one start a second and two
-in flight, and a 403 or 429 closes it for a minute, doubling; fifteen seconds
-a request, two megabytes a body. A 401, 403, 429 or 503, or a challenge page
-(Cloudflare's "Just a moment…", Akamai's "Access Denied", a CAPTCHA form), is
-stored as `blocked by <host>` and not retried. There is no browser
-User-Agent or header set, no TLS fingerprint spoofing, no headless or stealth
-browser, no CAPTCHA solving, no cookie or token dance and no proxy rotation,
-not as an option and not as a TODO. `sources/` and `http.ts` are not used: they
-send a browser's headers, for upstreams whose own pages ask for the same JSON.
+`MeridianScraper`, else `*`; each host has a gate of its own, never Nasdaq's —
+one start a second and two in flight, and a 403 or 429 closes it for a minute,
+doubling; fifteen seconds a request, two megabytes a body. A 401, 403, 429 or
+503, or a challenge page (Cloudflare's "Just a moment…", Akamai's "Access
+Denied", a CAPTCHA form), is stored as `blocked by <host>` and not retried, and
+**twenty blocked pages in a row stop that target**, the reason on its header.
+There is no browser User-Agent or header set, no TLS fingerprint spoofing, no
+headless or stealth browser, no CAPTCHA solving, no cookie or token dance and
+no proxy rotation, not as an option and not as a TODO. `sources/` and
+`http.ts` are not used: they send a browser's headers, for upstreams whose own
+pages ask for the same JSON.
 
-**Settled, not chained; absent means absent.** Each target is its own result:
-`{ id, url, finalUrl, status, fetchedAt, fields }`, or the same with `error`
-(`blocked`, `robots`, `refused`, `not-found`, `timeout`, `too-large`,
-`failed`) and never empty fields. A selector that matches nothing is `null`,
-never `""`. Each target gets an equal share of 900 KB for its fields, so the
-day stays under Firestore's ceiling and one large page costs only itself. No
-body is logged; one line a target: id, host, status, bytes, milliseconds.
+**The documents are the screener columns' shape** (`domain/scrape.ts`):
+`scrapeRuns/{id}-latest-{n}`, the target's results packed to at most 900 KB a
+part (a finviz run over every listing is two), each part carrying the run's
+date and `startedAt` and written as it fills, so a restart mid-run loses only
+the unwritten tail; then `scrapeRuns/{id}-latest`, the header — `{ runDate,
+startedAt, finishedAt, parts, pages, ok, blocked, failed, stopped? }` —
+written **last**, then any parts a longer earlier run left are deleted. A
+reader, when there is one, takes only the parts carrying the header's
+`startedAt`. **No TTL**: one overwritten set has nothing to accumulate. Same
+store and driver choice as the other five; memory allowed in production, where
+a restart forgets the run and the schedule's catch-up runs it again.
+
+**Settled, not chained; absent means absent.** Each page is its own result:
+`{ id, symbol?, url, finalUrl, status, fetchedAt, fields }`, or the same with
+`error` (`blocked`, `robots`, `refused`, `not-found`, `timeout`, `too-large`,
+`failed`) and never empty fields; each target runs apart. A selector that
+matches nothing is `null`, never `""`, and a page with none of a template's
+labels (SPY's fund page on finviz) is five `null`s. A roster that cannot be
+read writes nothing for its target, so the last run stays whole. Values are
+stored as the page prints them (`"17.26%"`, `"950.54M"`): nothing reads them
+yet, and parsing is the reader's decision. No body is logged; a target logs a
+line every 500 pages and one at its end (ok, blocked, failed, parts, ms).
 
 ## Recurring UI patterns
 
