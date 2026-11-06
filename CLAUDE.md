@@ -899,8 +899,19 @@ and the map tile's hover hairline are kept under it; everything else goes.
   20:00; the pre-market only before the session has a bar, so it never
   squeezes the session into two-fifths of a phone. A day with neither draws
   09:30–16:00 exactly (`intradayDay` in `domain/chart.ts`). The header's
-  extended print is not folded onto the grey line — it is stamped when
-  fetched, not when traded — and an after-hours bar's move is measured from
+  extended print **is** folded onto the grey line, at the time it traded
+  (`withExtendedPrint`; owner, 6 November 2026). This was declined while
+  the print was stamped only when fetched; it now carries `tradedAt`, the
+  trades table's own time, so it can be placed exactly as the live price is
+  placed on the session's line — a print older than the line's last bar, or
+  undated, or from another session or day, leaves the line alone. In an
+  extended session the page also re-reads the grey line once a minute, the
+  server's hold of the chart read, so it no longer stops where it was when
+  the name was opened. The header's print says how current it is beside
+  itself: the trade's time on the reader's clock and its refresh ("7:19 PM
+  PST · refreshes every 1 min" — the slower of the server's hold,
+  `ApiExtended.refreshMs`, and the page's 20 s ask; `extendedStamp` in
+  `domain/priceStamp.ts`). An after-hours bar's move is measured from
   the session's official close, as that print's is. `5D` is five sessions of
   fifteen-minute closes, collected as each session closes because the feed
   keeps nothing older, with the newest session drawn from the `1D` read itself

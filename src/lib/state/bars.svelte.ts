@@ -102,6 +102,18 @@ class BarsState {
 		extended.load(symbol.toUpperCase());
 	}
 
+	/**
+	 * Re-reads the extended-hours bars past their TTL — the page's timer, while
+	 * an extended session is trading, so the grey line keeps up with the
+	 * header. Forced for the reason `company.load` forces its own tick: a timer
+	 * on the TTL's own period, measured from a settle that landed after the
+	 * request left, skips every other tick.
+	 */
+	refreshExtended(symbol: string): void {
+		if (!symbol) return;
+		extended.load(symbol.toUpperCase(), true);
+	}
+
 	pending(symbol: string, range: BarRange): boolean {
 		return resourceFor(range).pending(key(symbol, range));
 	}

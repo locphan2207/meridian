@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { priceStamp, readingTime } from '$lib/domain/priceStamp';
+	import { extendedStamp, priceStamp } from '$lib/domain/priceStamp';
 	import type { QuoteView } from '$lib/domain/quote';
 	import type { SymbolView } from '$lib/data/view';
 	import type { Tick } from '$lib/state/live.svelte';
@@ -29,11 +29,15 @@
 		 * each making their own.
 		 */
 		tick?: Tick;
+		/** The extended print's last change of price (`company.get(s).extendedTick`), for its flash. */
+		afterTick?: Tick;
+		/** How often the page asks for the extended print again, ms (`company.extendedPollMs`). */
+		afterPollMs?: number;
 	}
 
 	// Formatted upstream by the page rather than derived here, so the header has
 	// no opinion about where its numbers come from and stays testable as markup.
-	let { view, quote: q, companyPending = false, tick }: Props = $props();
+	let { view, quote: q, companyPending = false, tick, afterTick, afterPollMs }: Props = $props();
 
 	/*
 	 * The after-hours line only exists when there is an after-hours print.
@@ -47,12 +51,23 @@
 	const after = $derived(q.afterHours);
 
 	/*
-	 * When the extended print traded, on the reader's clock ("4:06 PM PST"),
-	 * as the headline's own stamp is. The trade's time and nothing else: with
-	 * no `tradedAt` the line has no time, rather than when we fetched it.
+	 * How current the extended print is, beside it, in the headline stamp's
+	 * voice: when it traded, on the reader's clock, and how often it is re-read
+	 * ("7:19 PM PST · refreshes every 1 min"). Outside the session it is the
+	 * one price on the page that moves, and the headline's own stamp only
+	 * names the close (owner, 6 November 2026). The words are
+	 * `domain/priceStamp.ts`'s; no `tradedAt`, no time — never when we asked.
 	 */
-	const afterTime = $derived(
-		after?.tradedAt === undefined ? undefined : readingTime(after.tradedAt, Date.now(), { seconds: false })
+	const afterStamp = $derived(
+		after
+			? extendedStamp({
+					session: after.session,
+					tradedAt: after.tradedAt,
+					now: Date.now(),
+					refreshMs: after.refreshMs,
+					pollMs: afterPollMs
+				})
+			: undefined
 	);
 
 	/*
@@ -122,9 +137,14 @@
 				<span class="change" data-dir={q.dir}>{q.changePct} ({q.change})</span>
 			{/if}
 			{#if after}
+				<!-- The print flashes as the headline does when an answer moves
+				     it — the same `.tick-flash`, keyed the same way. -->
 				<span class="after-hours" data-dir={after.dir}>
 					{after.session === 'pre' ? 'Pre-market' : 'After hours'}
-					{after.last} ({after.changePct}){#if afterTime}<span class="traded">{` · ${afterTime}`}</span>{/if}
+					{#key afterTick?.seq}<span class="after-last tick-flash" data-tick={afterTick?.dir}>{after.last}</span>{/key}
+					({after.changePct}){#if afterStamp}<span class="traded" title={afterStamp.title}
+							>{` · ${afterStamp.text}`}</span
+						>{/if}
 				</span>
 			{/if}
 		</div>
