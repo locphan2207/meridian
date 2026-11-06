@@ -34,6 +34,7 @@ import {
 	type CurvePoint,
 	type FomcMeeting
 } from '$lib/domain/macro';
+import { marketToday } from '$lib/domain/intraday';
 import { fomcCalendar } from './sources/fed';
 import { economicEventsOn, type EconomicEvent } from './sources/nasdaq';
 import { policyRates, type PolicyRates } from './sources/nyfed';
@@ -164,7 +165,7 @@ function settled<T>(result: PromiseSettledResult<T>): T | undefined {
  * recompose — the expensive part is the first call after a deploy.
  */
 export async function macro(): Promise<MacroView> {
-	const today = dayString(Date.now());
+	const today = marketToday(Date.now());
 	const partial: string[] = [];
 
 	const [calendarRes, ratesRes, curveRes] = await Promise.allSettled([
