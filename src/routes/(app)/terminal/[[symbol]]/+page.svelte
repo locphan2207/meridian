@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { emptyView } from '$lib/data/view';
-	import { chartReadout, closeBefore, closeOn, intradayDay, trendLine, withLatest } from '$lib/domain/chart';
+	import { chartReadout, closeBefore, closeOn, intradayDay, trendLine, withExtendedPrint, withLatest } from '$lib/domain/chart';
 	import { fiveDay, fiveDaySpark } from '$lib/domain/fiveDay';
 	import { quoteView } from '$lib/domain/quote';
 	import { readFor } from '$lib/domain/signalRead';
@@ -31,6 +31,9 @@
 	import { tradingViewChart } from '$lib/terminal/chart/source';
 	import Drawer from '$lib/terminal/drawer/Drawer.svelte';
 	import RightRail from '$lib/terminal/RightRail.svelte';
+
+	/** The grey line's re-read in an extended session: the server's hold of the chart read. */
+	const EXTENDED_BARS_REFRESH_MS = 60_000;
 
 	/*
 	 * Syncing an outside system (the URL) into local state — a legitimate use of
@@ -142,6 +145,26 @@
 	});
 
 	/*
+	 * And re-read once a minute while an extended session is trading, so the
+	 * grey line keeps up with the header's print. It used to be read once per
+	 * opening and then held: after the close the line stopped wherever it was
+	 * when the name was opened while the header moved on. A minute is how long
+	 * the server holds the chart feed's read (`sources/nasdaq.ts`), so this
+	 * puts no request on Nasdaq that the open name's `1D` does not already
+	 * cost; between reads the header's print is folded onto the line below.
+	 * Paused behind a hidden tab, as `company.focus` pauses its own timer.
+	 */
+	const extendedSession = $derived(company.get(symbol).extended?.session);
+	$effect(() => {
+		if (!symbol || terminal.range !== '1D') return;
+		if (extendedSession !== 'pre' && extendedSession !== 'post') return;
+		const timer = setInterval(() => {
+			if (!document.hidden) bars.refreshExtended(symbol);
+		}, EXTENDED_BARS_REFRESH_MS);
+		return () => clearInterval(timer);
+	});
+
+	/*
 	 * The company profile at the top of Overview, started only while that tab
 	 * is open, for the income statement's reason: three reads — Nasdaq, the
 	 * SEC and Wikidata, whose query service asks for restraint — that nothing
@@ -173,9 +196,14 @@
 		withLatest(bars.get(symbol, terminal.range), live.get(symbol), terminal.range, marketOpen)
 	);
 	const geometry = $derived(chartReadout(shown));
-	/* The grey line's bars — `1D` alone. */
+	/*
+	 * The grey line's bars — `1D` alone — with the header's extended print
+	 * folded in at the time it traded, as `shown` folds the live price into
+	 * the session's line, so the grey line ends where the header's print says
+	 * (`withExtendedPrint`; owner, 6 November 2026).
+	 */
 	const extendedShown = $derived(
-		terminal.range === '1D' ? bars.extended(symbol) : undefined
+		terminal.range === '1D' ? withExtendedPrint(bars.extended(symbol), record.extended) : undefined
 	);
 	/*
 	 * The close `1D` is measured from and draws: the chart's, and the bar's.
@@ -305,6 +333,8 @@
 			quote={q}
 			companyPending={!record.settled}
 			tick={live.tick(symbol)}
+			afterTick={record.extendedTick}
+			afterPollMs={company.extendedPollMs}
 		/>
 		<TheRead read={theRead} pending={readPending} />
 		<Toolbar

@@ -15,6 +15,7 @@ import {
 	priceTicks,
 	timeTicks,
 	trendLine,
+	withExtendedPrint,
 	withLatest,
 	type LivePrint
 } from './chart';
@@ -444,5 +445,73 @@ describe('closeOn', () => {
 		expect(closeOn(daily, friday)).toBe(12.16);
 		expect(closeOn(daily.slice(0, 1), friday)).toBeUndefined();
 		expect(closeOn(daily, [])).toBeUndefined();
+	});
+});
+
+describe('withExtendedPrint', () => {
+	// November: New York is UTC−5.
+	const nov = (time: string) => Date.parse(`2026-11-05T${time}-05:00`);
+	const ext = (time: string, close: number, session: 'pre' | 'post'): ApiBar => ({
+		date: new Date(nov(time)).toISOString(),
+		open: close,
+		high: close,
+		low: close,
+		close,
+		session
+	});
+	const post = [ext('16:00:00', 100, 'post'), ext('16:05:00', 101, 'post'), ext('19:00:00', 102, 'post')];
+	const at = (time: string, px: number, session: 'pre' | 'post' | 'closed' = 'post') => ({
+		session,
+		px,
+		tradedAt: nov(time)
+	});
+
+	it('moves the last bucket’s close when the print trades inside it', () => {
+		const out = withExtendedPrint(post, at('19:03:20', 103.5))!;
+		expect(out).toHaveLength(3);
+		expect(out[2]).toMatchObject({ open: 102, high: 103.5, low: 102, close: 103.5, session: 'post' });
+		expect(post[2].close).toBe(102);
+	});
+
+	it('opens a new bar at the print’s bucket when it is later', () => {
+		const out = withExtendedPrint(post, at('19:17:59', 99))!;
+		expect(out).toHaveLength(4);
+		expect(out[3]).toEqual({ ...ext('19:15:00', 99, 'post') });
+	});
+
+	it('leaves the line alone for an older print', () => {
+		expect(withExtendedPrint(post, at('18:40:00', 90))).toBe(post);
+	});
+
+	it('leaves the line alone with no trade time, no price or no bars', () => {
+		expect(withExtendedPrint(post, { session: 'post', px: 110, tradedAt: undefined })).toBe(post);
+		expect(withExtendedPrint(post, { session: 'post', px: undefined, tradedAt: nov('19:30:00') })).toBe(post);
+		expect(withExtendedPrint(undefined, at('19:30:00', 110))).toBeUndefined();
+		expect(withExtendedPrint(post, undefined)).toBe(post);
+	});
+
+	it('leaves the line alone for another session’s print', () => {
+		expect(withExtendedPrint(post, at('19:30:00', 110, 'closed'))).toBe(post);
+		// Labelled pre-market, but traded after the close: not the pre-market's.
+		expect(withExtendedPrint(post, at('19:30:00', 110, 'pre'))).toBe(post);
+		// After hours by label, traded in the regular session.
+		expect(withExtendedPrint(post, at('15:30:00', 110))).toBe(post);
+	});
+
+	it('leaves the line alone for a print from another day', () => {
+		const tomorrow = { session: 'post' as const, px: 110, tradedAt: nov('19:30:00') + 86_400_000 };
+		expect(withExtendedPrint(post, tomorrow)).toBe(post);
+	});
+
+	it('places a pre-market print among the pre-market bars', () => {
+		const pre = [ext('08:00:00', 50, 'pre'), ext('08:05:00', 51, 'pre')];
+		const out = withExtendedPrint(pre, at('08:21:00', 52, 'pre'))!;
+		expect(out.map((b) => b.close)).toEqual([50, 51, 52]);
+		expect(out[2].session).toBe('pre');
+	});
+
+	it('draws the first after-hours bar from the print when the line has none yet', () => {
+		const out = withExtendedPrint([], at('16:02:00', 100))!;
+		expect(out).toEqual([ext('16:00:00', 100, 'post')]);
 	});
 });

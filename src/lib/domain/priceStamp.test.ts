@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { intervalWords, priceStamp } from './priceStamp';
+import { extendedStamp, intervalWords, priceStamp } from './priceStamp';
 
 // 2026-11-05 19:32:05 UTC — 14:32:05 in New York, 11:32:05 in Los Angeles.
 const AT = Date.UTC(2026, 10, 5, 19, 32, 5);
@@ -69,5 +69,47 @@ describe('priceStamp', () => {
 	it('never says delayed and never counts down', () => {
 		const s = priceStamp({ at: AT, now: AT, basis: 'live', refreshMs: 20_000, ...LA })!;
 		expect(`${s.text} ${s.title}`).not.toMatch(/delayed|next refresh in/i);
+	});
+});
+
+describe('extendedStamp', () => {
+	// 2026-11-06 00:19 UTC — 19:19 in New York, 16:19 in Los Angeles, on the 5th.
+	const TRADED = Date.UTC(2026, 10, 6, 0, 19, 30);
+	const NOW = TRADED + 15 * 60_000;
+
+	it('states the trade’s time on the reader’s clock and the slower of the two clocks', () => {
+		expect(
+			extendedStamp({ session: 'post', tradedAt: TRADED, now: NOW, refreshMs: 60_000, pollMs: 20_000, ...LA })?.text
+		).toBe('4:19 PM PST · refreshes every 1 min');
+	});
+
+	it('says the page’s interval when it is the slower', () => {
+		expect(
+			extendedStamp({ session: 'pre', tradedAt: TRADED, now: NOW, refreshMs: 15_000, pollMs: 20_000, ...LA })?.text
+		).toBe('4:19 PM PST · refreshes every 20s');
+	});
+
+	it('is the reader’s zone', () => {
+		expect(
+			extendedStamp({ session: 'post', tradedAt: TRADED, now: NOW, pollMs: 20_000, timeZone: 'America/New_York', locale: 'en-US' })
+				?.text
+		).toBe('7:19 PM EST · refreshes every 20s');
+	});
+
+	it('never presents a fetch time as a trade time', () => {
+		const s = extendedStamp({ session: 'post', tradedAt: undefined, now: NOW, refreshMs: 60_000, pollMs: 20_000, ...LA });
+		expect(s?.text).toBe('refreshes every 1 min');
+		expect(s?.title).toMatch(/did not date/);
+	});
+
+	it('promises no cadence it was not given', () => {
+		expect(extendedStamp({ session: 'post', tradedAt: TRADED, now: NOW, ...LA })?.text).toBe('4:19 PM PST');
+		expect(extendedStamp({ session: 'post', tradedAt: undefined, now: NOW, ...LA })).toBeUndefined();
+	});
+
+	it('dates a trade from another day on the reader’s clock', () => {
+		expect(
+			extendedStamp({ session: 'post', tradedAt: TRADED, now: TRADED + 20 * 3_600_000, pollMs: 20_000, ...LA })?.text
+		).toBe('Nov 5, 4:19 PM PST · refreshes every 20s');
 	});
 });

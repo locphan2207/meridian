@@ -27,8 +27,11 @@ export const GET: RequestHandler = async ({ params }) => {
 
 	try {
 		const rows = await extendedBars(symbol);
-		// The same cadence as `1D`, which is filling in from the same read.
-		return ok(rows satisfies ApiBar[], { maxAge: 60, swr: 300 });
+		// Half the server's minute, with no long stale window: the terminal
+		// re-reads the grey line every minute in an extended session
+		// (`bars.refreshExtended`), and a browser serving its own stale copy
+		// (the old `swr: 300`) would leave the line a read behind the header.
+		return ok(rows satisfies ApiBar[], { maxAge: 30, swr: 30 });
 	} catch (e) {
 		return failed(e);
 	}
