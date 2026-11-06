@@ -43,6 +43,7 @@ import type { ApiIntradayHistory } from '$lib/data/api';
 import {
 	INTERVAL_MINUTES,
 	SESSION_CLOSE_MINUTE,
+	baseOf,
 	bucketMinute,
 	downsample,
 	easternInstant,
@@ -50,14 +51,17 @@ import {
 	easternStamp,
 	expiryOf,
 	planPopulation,
+	rebase,
 	sessionOver,
 	stillToRead,
+	unbased,
 	type SessionCloses,
 	type SessionPack
 } from '$lib/domain/intraday';
 import { INDEX_FUNDS } from '$lib/domain/relative';
 import { cached } from './cache';
 import { intradayHistory } from './history/drivers';
+import * as priceStore from './prices';
 import { intradaySession, type AssetClass } from './sources/nasdaq';
 import { SECTOR_FUNDS, sp500 } from './sources/ssga';
 
@@ -100,6 +104,13 @@ export interface IngestReport {
 	gaps: number;
 	/** The first few of them, for a log. */
 	gapSample: string[];
+	/** Bases written this run: new, or a stored one replaced by a different close dated to the session. */
+	bases: number;
+	/** Of those, stored bases replaced. */
+	rebased: number;
+	/** Stored names still without a base afterwards, and the first few of them. */
+	unbased?: number;
+	unbasedSample?: string[];
 	/** The stored session afterwards: names held, and the document's size in bytes. */
 	rows?: number;
 	bytes?: number;
@@ -173,6 +184,8 @@ export async function ingest(options: { now?: number; limit?: number } = {}): Pr
 		stored: 0,
 		gaps: 0,
 		gapSample: [],
+		bases: 0,
+		rebased: 0,
 		ms: 0
 	};
 
@@ -215,16 +228,45 @@ export async function ingest(options: { now?: number; limit?: number } = {}): Pr
 	report.gaps = incoming.gaps.length;
 	report.gapSample = incoming.gaps.slice(0, 20);
 
-	if (!reads.length) {
-		return { ...report, rows: prior ? Object.keys(prior.rows).length : 0, ms: Date.now() - began };
+	// Each stored name's previous close and close, from the price store and
+	// only where it holds them dated to this session — no request. A later run
+	// fills the names the first could not date, and replaces a stored base
+	// when the store now holds a different close for the same session (the
+	// official close can land after 16:20). Never removed, never another
+	// session's.
+	await priceStore.ready();
+	const stored = [...new Set([...Object.keys(prior?.rows ?? {}), ...Object.keys(incoming.rows)])];
+	const held = priceStore.prices(stored);
+	const fresh: NonNullable<SessionPack['bases']> = {};
+	for (const s of stored) {
+		const base = baseOf(held.get(s), date);
+		if (base) fresh[s] = base;
+	}
+	const bases = rebase(prior, fresh);
+	if (Object.keys(bases).length) incoming.bases = bases;
+	report.bases = Object.keys(bases).length;
+	report.rebased = Object.keys(bases).filter((s) => prior?.bases?.[s]).length;
+
+	if (!reads.length && !report.bases) {
+		const without = unbased(Object.keys(prior?.rows ?? {}), prior);
+		return {
+			...report,
+			rows: prior ? Object.keys(prior.rows).length : 0,
+			unbased: without.length,
+			unbasedSample: without.slice(0, 20),
+			ms: Date.now() - began
+		};
 	}
 
 	const written = await store.mergeSession(incoming);
 	readVersion++;
+	const without = unbased(Object.keys(written.pack.rows), written.pack);
 	return {
 		...report,
 		status: 'stored',
 		rows: Object.keys(written.pack.rows).length,
+		unbased: without.length,
+		unbasedSample: without.slice(0, 20),
 		bytes: written.bytes,
 		ms: Date.now() - began
 	};

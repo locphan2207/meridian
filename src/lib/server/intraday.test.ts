@@ -36,6 +36,16 @@ vi.mock('./sources/ssga', () => ({
 	sp500: async () => ({ members: [{ symbol: 'AAPL' }, { symbol: 'BRK.B' }, { symbol: 'STALE' }] })
 }));
 
+/** What the price store holds, by symbol, as `StoredPrice`'s headline fields. */
+type Held = { basis: 'live' | 'close'; px: number; change?: number; closeDate?: string };
+let held = new Map<string, Held>();
+
+vi.mock('./prices', () => ({
+	ready: async () => {},
+	prices: (symbols: readonly string[]) =>
+		new Map(symbols.flatMap((s) => (held.has(s) ? [[s, held.get(s)!]] : [])))
+}));
+
 const { setIntradayHistory } = await import('./history/drivers');
 const { memoryIntraday } = await import('./history/intraday-memory');
 const { ingest, sessionsFor } = await import('./intraday');
@@ -47,6 +57,7 @@ beforeEach(() => {
 	failing = new Set();
 	served = SESSION;
 	calls = [];
+	held = new Map();
 });
 
 describe('ingest', () => {
@@ -109,5 +120,76 @@ describe('ingest', () => {
 		const report = await ingest({ now: afterClose, limit: 3 });
 		expect(report.population.total).toBe(3);
 		expect(report.rows).toBe(3);
+	});
+});
+
+describe('bases', () => {
+	const dated = (px: number, change: number, closeDate = SESSION): Held => ({ basis: 'close', px, change, closeDate });
+
+	it('stamps each stored name the price store holds a close for, dated to the session, and no other', async () => {
+		held = new Map<string, Held>([
+			['AAPL', dated(344.17, -5.34)],
+			// Another session's close: no base.
+			['BRK.B', dated(572.33, -6.76, '2026-10-29')],
+			['SPY', { basis: 'close', px: 680, change: 2 }]
+		]);
+		const report = await ingest({ now: afterClose });
+		expect(report.bases).toBe(1);
+		expect(report.unbased).toBe(6);
+
+		const stored = (await (await import('./history/drivers')).intradayHistory().session(SESSION))!;
+		expect(stored.bases).toEqual({ AAPL: { prev: 349.51, close: 344.17 } });
+	});
+
+	describe('a later run', () => {
+		// STALE always answers another session; leave it out so a run can find nothing to do.
+		const run = () => ingest({ now: afterClose, limit: 7 });
+		const stored = async () =>
+			(await (await import('./history/drivers')).intradayHistory().session(SESSION))!.bases;
+
+		beforeEach(async () => {
+			held = new Map([
+				['AAPL', dated(344.17, -5.34)],
+				['SPY', dated(500, 5)]
+			]);
+			await run();
+			calls = [];
+		});
+
+		it('fills what is missing without a read', async () => {
+			held.set('BRK.B', dated(572.33, -6.76));
+			const later = await run();
+			// Every name was stored: only the probe was read.
+			expect(calls).toEqual(['SPY']);
+			expect(later).toMatchObject({ status: 'stored', bases: 1, rebased: 0 });
+			expect((await stored())!['BRK.B']).toEqual({ prev: 579.09, close: 572.33 });
+		});
+
+		it('replaces a base with a later close dated to the same session', async () => {
+			// The official close, landing after the first run's last print.
+			held.set('AAPL', dated(343.9, -5.61));
+			const later = await run();
+			expect(later).toMatchObject({ status: 'stored', bases: 1, rebased: 1 });
+			expect((await stored())!.AAPL).toEqual({ prev: 349.51, close: 343.9 });
+		});
+
+		it('keeps a base when the later read is another session, undated or missing', async () => {
+			held.set('AAPL', dated(350, 1, '2026-10-31'));
+			held.set('SPY', { basis: 'close', px: 510, change: 2 });
+			const later = await run();
+			expect(later.status).toBe('up-to-date');
+			held.delete('AAPL');
+			held.delete('SPY');
+			expect((await run()).status).toBe('up-to-date');
+			expect(await stored()).toEqual({ AAPL: { prev: 349.51, close: 344.17 }, SPY: { prev: 495, close: 500 } });
+		});
+	});
+
+	it('leaves 5D as it was', async () => {
+		held = new Map([['BRK.B', dated(572.33, -6.76)]]);
+		await ingest({ now: afterClose });
+		const brk = await sessionsFor('BRK.B');
+		expect(brk.sessions[0].points).toHaveLength(26);
+		expect(Object.keys(brk.sessions[0]).sort()).toEqual(['closeAt', 'date', 'points']);
 	});
 });
