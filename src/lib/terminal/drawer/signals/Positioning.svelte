@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { monthDay, NONE, numOr } from '$lib/domain/format';
-	import type { Sentiment } from '$lib/domain/sentiment';
+	import { NONE, numOr } from '$lib/domain/format';
+	import { shortSettled, type Sentiment } from '$lib/domain/sentiment';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	interface Props {
@@ -32,16 +32,24 @@
 </div>
 
 <div class="tile">
-	<span class="tile-label">Short interest</span>
+	<!-- Measured against the filer's own count of the listed class, which is
+	     what "of shares outstanding" says: the figure other sites quote is
+	     usually of the float, which excludes insiders and reads higher. With
+	     no filed count the tile says what it has — shares short — rather than
+	     a percentage of a guess. -->
+	<span class="tile-label">
+		{s.shortInterest || !s.shortShares ? 'Short % of shares outstanding' : 'Shares short'}
+	</span>
 	{#if pending}
 		<Skeleton width="62px" height="20px" />
 		<Skeleton width="60%" height="9px" />
 	{:else}
-		<span class="tile-value">{s.shortInterest ?? NONE}</span>
-		<!-- Fortnightly reports, so the settlement date is the disclosure that
-		     matters: this figure is legitimately weeks behind the price. -->
+		<span class="tile-value">{s.shortInterest ?? s.shortShares ?? NONE}</span>
+		<!-- FINRA settles twice a month and publishes days later, so the
+		     settlement date is the disclosure that matters: this figure is
+		     legitimately weeks behind the price, and the note says why. -->
 		<span class="tile-note">
-			{s.shortAsOf ? `as of ${monthDay(s.shortAsOf)}` : (s.shortNote ?? 'Not reported')}
+			{s.shortAsOf ? shortSettled(s.shortAsOf) : 'Not reported'}
 		</span>
 	{/if}
 </div>
