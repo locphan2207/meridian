@@ -156,8 +156,7 @@
 		min-height: 0;
 	}
 
-	/* 1280–1599: the rail narrows to 184px and drops the company-name line
-	   (the rule lives on WatchlistRow, which owns that element). */
+	/* 1280–1599: the rail narrows to 184px. */
 	@media (max-width: 1599px) and (min-width: 1280px) {
 		.rail {
 			width: 184px;
