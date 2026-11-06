@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import ViewHeader from '$lib/ui/ViewHeader.svelte';
+	import ViewScroll from '$lib/ui/ViewScroll.svelte';
 	import MarketMap from '$lib/map/MarketMap.svelte';
 	import HeatLegend from '$lib/map/HeatLegend.svelte';
 	import { heatGroups, mapSentence } from '$lib/domain/heat';
@@ -93,69 +94,72 @@
 	}
 </script>
 
-<ViewHeader {eyebrow} {sentence}>
-	{#snippet action()}
-		<HeatLegend />
-	{/snippet}
-</ViewHeader>
+<!-- One scroller on a phone, header included — see `ViewScroll`. -->
+<ViewScroll>
+	<ViewHeader {eyebrow} {sentence}>
+		{#snippet action()}
+			<HeatLegend />
+		{/snippet}
+	</ViewHeader>
 
-{#if sectors.length}
-	<!--
-		One caption, two homes. Pinned under the map at desk width, where the map
-		fills its box and the note is the last line of a static view; inside the
-		scroller on a phone, after the treemap, because there it is a note about
-		something you have just finished scrolling through rather than a label
-		fixed over the top of it.
+	{#if sectors.length}
+		<!--
+			One caption, two homes. Pinned under the map at desk width, where the map
+			fills its box and the note is the last line of a static view; inside the
+			scroller on a phone, after the treemap, because there it is a note about
+			something you have just finished scrolling through rather than a label
+			fixed over the top of it.
 
-		A snippet rather than the same markup twice — the text is the thing that
-		must not drift, and `viewport.compact` is the flag for a genuine change
-		of markup, which this is.
-	-->
-	{#snippet caption()}
-		<p class="footnote">
-			{MAP_UNIVERSE}, {tileCount < members ? `largest ${tileCount} of ${members}` : `${members}`} names
-			· {sectors.length} sectors, {industryCount} industries · breadth {advancing.toLocaleString(
-				'en-US'
-			)} up / {declining.toLocaleString('en-US')} down{unpriced
-				? ` · ${unpriced} without a move`
-				: ''} · area by index weight, colour by {basis} · members and sectors from State Street's SPDR
-			holdings{overview?.membersAsOf ? ` of ${monthDay(overview.membersAsOf)}` : ''}, industries as
-			Nasdaq files them · {viewport.compact ? 'tap' : 'click'} a tile to load it
-		</p>
-	{/snippet}
+			A snippet rather than the same markup twice — the text is the thing that
+			must not drift, and `viewport.compact` is the flag for a genuine change
+			of markup, which this is.
+		-->
+		{#snippet caption()}
+			<p class="footnote">
+				{MAP_UNIVERSE}, {tileCount < members ? `largest ${tileCount} of ${members}` : `${members}`} names
+				· {sectors.length} sectors, {industryCount} industries · breadth {advancing.toLocaleString(
+					'en-US'
+				)} up / {declining.toLocaleString('en-US')} down{unpriced
+					? ` · ${unpriced} without a move`
+					: ''} · area by index weight, colour by {basis} · members and sectors from State Street's SPDR
+				holdings{overview?.membersAsOf ? ` of ${monthDay(overview.membersAsOf)}` : ''}, industries as
+				Nasdaq files them · {viewport.compact ? 'tap' : 'click'} a tile to load it
+			</p>
+		{/snippet}
 
-	<!--
-		The frame is the canvas's box, not the scroller's. At desk width the two
-		are the same and nothing scrolls; on a phone the canvas is taller than
-		the scroller by design — see `PHONE_MAP_H`.
-	-->
-	<div class="map" bind:clientWidth={width} bind:clientHeight={height}>
-		<div class="canvas" style:height="{canvasHeight}px">
-			<MarketMap {sectors} frame={{ x: 0, y: 0, w: width, h: canvasHeight }} {onopen} />
+		<!--
+			The frame is the canvas's box, not the scroller's. At desk width the two
+			are the same and nothing scrolls; on a phone the canvas is taller than
+			the scroller by design — see `PHONE_MAP_H`.
+		-->
+		<div class="map" bind:clientWidth={width} bind:clientHeight={height}>
+			<div class="canvas" style:height="{canvasHeight}px">
+				<MarketMap {sectors} frame={{ x: 0, y: 0, w: width, h: canvasHeight }} {onopen} />
+			</div>
+
+			{#if viewport.compact}{@render caption()}{/if}
 		</div>
 
-		{#if viewport.compact}{@render caption()}{/if}
-	</div>
-
-	{#if !viewport.compact}{@render caption()}{/if}
-{:else if overview?.mapError}
-	<!-- The map's own failure, in the upstream's words. The rest of the tape —
-	     the session chip, fear & greed — arrived in the same answer and is fine. -->
-	<ErrorPanel
-		title="The S&P 500 is unavailable"
-		detail={overview.mapError.error}
-		onretry={() => tape.load(true)}
-	/>
-{:else if tape.error}
-	<ErrorPanel title="The tape is unavailable" detail={tape.error} onretry={() => tape.load(true)} />
-{:else}
-	<!-- Skeletons rather than spinners, per the design. -->
-	<div class="loading">
-		{#each Array(8) as _, i (i)}
-			<Skeleton height="100%" />
-		{/each}
-	</div>
-{/if}
+		{#if !viewport.compact}{@render caption()}{/if}
+	{:else if overview?.mapError}
+		<!-- The map's own failure, in the upstream's words. The rest of the tape —
+		     the session chip, fear & greed — arrived in the same answer and is fine. -->
+		<ErrorPanel
+			title="The S&P 500 is unavailable"
+			detail={overview.mapError.error}
+			onretry={() => tape.load(true)}
+		/>
+	{:else if tape.error}
+		<ErrorPanel title="The tape is unavailable" detail={tape.error} onretry={() => tape.load(true)} />
+	{:else}
+		<!-- Skeletons rather than spinners, per the design. -->
+		<div class="loading">
+			{#each Array(8) as _, i (i)}
+				<Skeleton height="100%" />
+			{/each}
+		</div>
+	{/if}
+</ViewScroll>
 
 <style>
 	.map {
@@ -168,8 +172,8 @@
 	/*
 	 * The positioned ancestor the tiles lay out against, and the element whose
 	 * height decides the treemap's aspect. `position: relative` used to sit on
-	 * `.map`; it has to be here now, because on a phone `.map` is the scroller
-	 * and this is the thing being scrolled.
+	 * `.map`; it stays here, the box the tiles are drawn in, rather than on the
+	 * box that holds the canvas and its caption.
 	 */
 	.canvas {
 		position: relative;
@@ -190,16 +194,16 @@
 	/*
 	 * The phone: the map scrolls and takes its caption with it.
 	 *
-	 * `overflow-x` is stated rather than left to `overflow-y` alone, which would
-	 * compute it to `auto` and quietly grant sideways scrolling — the trap the
-	 * `phone` suite in `check:ui` exists to catch. The canvas is laid out to the
-	 * scroller's own measured width, so there is nothing to reach sideways for.
+	 * The scroller is the view's (`ViewScroll`), not this box: the header and
+	 * its legend scroll away with the map rather than staying pinned over it
+	 * (owner, 6 November 2026). The canvas is laid out to this box's measured
+	 * width, so there is nothing to reach sideways for.
 	 */
 	@media (max-width: 767px) {
 		.map {
+			flex: none;
 			margin: 6px 12px 0;
-			overflow-y: auto;
-			overflow-x: hidden;
+			overflow: visible;
 		}
 
 		/* Inside the scroller it is the end of the content, not a rule under a

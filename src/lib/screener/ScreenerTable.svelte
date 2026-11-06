@@ -181,6 +181,25 @@
 			padding: 0 12px;
 		}
 
+		/*
+		 * The view is one scroller on a phone (`ViewScroll`), so the rows are
+		 * content rather than a scroller of their own, and the column heads
+		 * are the one strip that stays: 28px, stuck to the top of the view
+		 * while the header and the filters scroll away, because a column of
+		 * figures without its labels is two columns of numbers.
+		 */
+		.header {
+			position: sticky;
+			top: 0;
+			z-index: 1;
+			background: var(--panel);
+		}
+
+		.rows {
+			flex: 1 0 auto;
+			overflow: visible;
+		}
+
 		.th:nth-child(2),
 		.th:nth-child(n + 5):nth-child(-n + 11) {
 			display: none;
