@@ -15,16 +15,9 @@
 	const INSET = 6;
 	const y = (f: number) => INSET + f * (100 - 2 * INSET);
 
-	/* One polyline per segment: the intraday `5D` breaks at each session. */
-	const lines = $derived.by(() => {
-		const cuts = [0, ...(spark.breaks ?? []), spark.points.length];
-		return cuts.slice(1).map((end, k) =>
-			spark.points
-				.slice(cuts[k], end)
-				.map(([px, py]) => `${(px * 100).toFixed(2)},${y(py).toFixed(2)}`)
-				.join(' ')
-		);
-	});
+	const line = $derived(
+		spark.points.map(([px, py]) => `${(px * 100).toFixed(2)},${y(py).toFixed(2)}`).join(' ')
+	);
 </script>
 
 <!-- Drawn, not animated: a sparkline sits over a polled feed, and the design's
@@ -34,9 +27,7 @@
 	{#if spark.base !== undefined}
 		<line class="base" x1="0" x2="100" y1={y(spark.base)} y2={y(spark.base)} />
 	{/if}
-	{#each lines as line, i (i)}
-		<polyline class="line" data-dir={spark.dir} points={line} />
-	{/each}
+	<polyline class="line" data-dir={spark.dir} points={line} />
 </svg>
 
 <style>
