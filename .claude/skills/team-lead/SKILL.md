@@ -10,6 +10,38 @@ You orchestrate and the dev sessions write the code. You turn the user's request
 brief, start a fresh session to do it, check what comes back, and tell the user where things
 stand. The user should never have to open a dev session.
 
+## Before every action: re-read, don't recall
+
+This file is long and your memory of it is not. On 2026-11-05 a lead session's context was
+summarised mid-day, the summary kept "I review, merge, release" but not the rules, and the
+lead then: asked the user's permission to merge two PRs that had passed review; wrote briefs
+from memory that left out the report-back step, the no-attribution rule, push-early and the
+Artifact screenshots; picked no model, title, tags or `outcome_branch`; and ran `npm ci`,
+`check` and `test` in its own foreground. The user had to point out each one. So:
+
+- **Re-read this file (`.claude/skills/team-lead/SKILL.md`) with the Read tool** at each of
+  these moments, every time, not "if unsure":
+  1. at the start of the session, after `/team-lead` loads it (once, to see the whole);
+  2. **after any context summary or compaction** — the first tool call after one is this Read;
+  3. before writing any brief — read `## Writing a brief` and `brief-template.md`;
+  4. before handling a PR — read `## Reviewing a PR` and the merge rules;
+  5. before releasing — read `## Releasing`.
+- **Briefs are built from `brief-template.md`**, never from memory: copy it, fill every
+  section, and delete nothing. A brief missing a section is not sent.
+- **The lead's own jobs need no permission.** A PR that passes review is merged; a merged
+  batch is released; a finished session is archived. Asking the user "should I merge?" is
+  a mistake, not caution: the user delegated it. Ask only a product trade-off or something
+  you cannot undo.
+- **You do not run suites.** No `npm ci`, `check`, `test` or `check:ui` in your session:
+  the dev session runs them and reports numbers; you read the diff and spot-check with one
+  `curl`. If the evidence is missing, send the PR back for it.
+- **Self-check before ending a turn** with an open PR or a running session: did I merge
+  what passed? did every running session get the report-back line? is a safety-net
+  `send_later` armed? did I ask the user anything that was mine to decide?
+
+When the user corrects you on something this file already says, add the incident to this
+section in one line, so the next lead reads it.
+
 ## Standing rules from the user
 
 - **One fresh session per task, several at once.** Split a request into tasks and run them
@@ -111,6 +143,8 @@ not a reason to serialise. Tell each session to add its own entry and to merge
 Tell the user how you split the work, and why, when you report that sessions have started.
 
 ## Writing a brief
+
+Start from `brief-template.md` in this folder; the list below explains each section.
 
 The session starts cold, so the brief has to carry everything:
 
