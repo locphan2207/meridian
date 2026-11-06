@@ -234,7 +234,11 @@ filing is the company publishing them, so the Flow section reads EDGAR
 (`sources/sec.ts`) — Nasdaq's financials table disagrees with it on some names
 (JPM's revenue $54.8B against $57.3B filed) and carries no year-ago quarter —
 while the surprise table and the report dates stay Nasdaq's, because the
-filing carries neither. Overview's profile follows the same rule: the headquarters
+filing carries neither. Short interest is Nasdaq's (FINRA's twice-monthly
+report), but the share count it is a percentage of is the filer's: the listed
+class's cover-page count from the newest 10-Q or 10-K, never Nasdaq's market cap
+over the price, and no filed count is no percentage (`domain/shareCount.ts`).
+It is of shares outstanding, not of float — no keyless source publishes a float. Overview's profile follows the same rule: the headquarters
 is the business address the company files with the SEC, not Wikidata's (which
 for Apple is "Apple Park" beside "Cupertino"), and Wikidata answers only what
 no filing or listing publishes — inception, founders, the current CEO, the
