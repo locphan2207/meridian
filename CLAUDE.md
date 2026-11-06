@@ -1089,3 +1089,5 @@ fetch/cache pattern the stores share.
 ## Commits and PRs
 
 - Do not add `Co-Authored-By` trailers, session links, or any other Claude attribution to commit messages or pull request descriptions.
+- A session running as Team Lead (`/team-lead`) re-reads `.claude/skills/team-lead/SKILL.md`
+  after any context summary and builds every brief from `brief-template.md` beside it.
