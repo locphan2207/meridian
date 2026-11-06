@@ -90,6 +90,9 @@
  * width, reads the rows unchanged; a later run fills what is missing, and a
  * later close dated to the same session replaces an earlier one, never another
  * session's or an undated one; a name the store cannot date has none (`baseOf`).
+ * After the close the store states both from the batch quote's own dated row
+ * — its close, and its previous close, confirmed against one quote page — so
+ * the 16:20 run stamps them without waiting for the screener to roll.
  *
  * ## Kept only as long as `5D` needs it
  *

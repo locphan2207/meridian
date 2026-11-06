@@ -143,6 +143,30 @@ describe('parseWatchlist', () => {
 		expect(parseWatchlist(['AAPL'], [row('AAPL', '$344.17', '-1.53%')])[0].closeDate).toBeUndefined();
 	});
 
+	it("keeps the row's previous close only where its close is dated: 6 November 2026 at 16:38 ET", () => {
+		const post = {
+			symbol: 'AAPL',
+			lastSalePrice: '$341.90',
+			netChange: '-0.47',
+			percentageChange: '-0.14%',
+			lastTradeTimestamp: 'Nov 6, 2026 4:38 PM ET',
+			volume: '40,690,575',
+			previousClosePrice: 344.17,
+			marketStatus: 'After Hours'
+		};
+		expect(parseWatchlist(['AAPL'], [post])[0]).toMatchObject({
+			lastClose: 342.37,
+			closeDate: '2026-11-06',
+			prevClose: 344.17
+		});
+		// A pre-market trade dates nothing, so its previous close is not kept.
+		const pre = { ...post, lastTradeTimestamp: 'Nov 9, 2026 7:02 AM ET', marketStatus: 'Pre Market' };
+		expect(parseWatchlist(['AAPL'], [pre])[0].prevClose).toBeUndefined();
+		// Nor during the session.
+		const regular = { ...post, lastTradeTimestamp: 'Nov 6, 2026 3:12 PM ET', marketStatus: 'Market Open' };
+		expect(parseWatchlist(['AAPL'], [regular])[0].prevClose).toBeUndefined();
+	});
+
 	it('reads the price, the move and the volume', () => {
 		expect(parseWatchlist(['NVDA'], [row('NVDA', '$217.09', '+1.38%', '98,687,191')])).toEqual([
 			{ symbol: 'NVDA', px: 217.09, pct: 1.38, volume: 98687191 }

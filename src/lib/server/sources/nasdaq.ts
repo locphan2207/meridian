@@ -1426,6 +1426,13 @@ export interface BatchQuote {
 	closeMove?: number;
 	/** `YYYY-MM-DD` of the session `lastClose` closed, where the row's stamp says (`closeDateOf`). */
 	closeDate?: string;
+	/**
+	 * The close of the session before `closeDate`, as the row states it
+	 * (`previousClosePrice`). Only on a row whose close is dated; checked
+	 * against one quote page before any move is drawn from it
+	 * (`domain/priceStore.ts` `previousClosesConfirmed`).
+	 */
+	prevClose?: number;
 }
 
 interface WatchlistRow {
@@ -1438,6 +1445,8 @@ interface WatchlistRow {
 	lastTradeTimestamp?: string;
 	percentageChange?: string;
 	volume?: string;
+	/** `344.17`: the regular close the row's own session is measured from. */
+	previousClosePrice?: number | string;
 }
 
 /**
@@ -1591,7 +1600,9 @@ export function watchlistAnswer(asked: string[], body: Envelope<WatchlistRow[]> 
  * and the screener does not: `lastClose` is the price for the first kind and
  * the price less its change for the second. Checked at 17:57 ET on 20 October
  * against the quote page's own "Closed at" block, ten names of ten: AAPL at
- * $338.75, −$0.75, closed at $339.50.
+ * $338.75, −$0.75, closed at $339.50. A row whose close its stamp dates also
+ * keeps `previousClosePrice` as `prevClose`, the close before it: AAPL's
+ * $344.17 at 16:38 ET on 6 November, the official close of the 5th.
  */
 export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuote[] {
 	const key = (s: string) => s.trim().toUpperCase().replace('/', '.');
@@ -1626,6 +1637,7 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 					: px - change
 				: px;
 		const closeDate = outside ? closeDateOf(r.lastTradeTimestamp, session) : undefined;
+		const prevClose = closeDate ? positive(r.previousClosePrice) : undefined;
 		out.push({
 			symbol,
 			px,
@@ -1635,7 +1647,8 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 			session,
 			lastClose: lastClose !== undefined && lastClose > 0 ? lastClose : undefined,
 			closeMove: outside && !tradedSince ? stated : undefined,
-			...(closeDate ? { closeDate } : {})
+			...(closeDate ? { closeDate } : {}),
+			...(prevClose !== undefined ? { prevClose } : {})
 		});
 	}
 
