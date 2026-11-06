@@ -258,13 +258,6 @@
 					<text x={width - 6} y={yAt(tick) + 3} class="price-tick">{num(tick)}</text>
 				{/each}
 
-				{#if sessions}
-					<!-- Where each session after the first begins; the line runs on through it. -->
-					{#each sessions.sessions.slice(1) as s (s.date)}
-						<line x1={xAt(s.x)} y1={TOP} x2={xAt(s.x)} y2={plotBottom} class="grid" />
-					{/each}
-				{/if}
-
 				{#each xTicks as tick (tick.label + tick.x)}
 					<text x={tick.x} y={H - 7} text-anchor={tick.anchor} class="time-tick">{tick.label}</text>
 				{/each}
