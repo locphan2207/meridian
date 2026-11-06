@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { extendedStamp, priceStamp } from '$lib/domain/priceStamp';
+	import { tape } from '$lib/state/tape.svelte';
 	import type { QuoteView } from '$lib/domain/quote';
 	import type { SymbolView } from '$lib/data/view';
 	import type { Tick } from '$lib/state/live.svelte';
@@ -97,6 +98,7 @@
 					now: Date.now(),
 					basis: view.basis,
 					closeDate: view.closeDate,
+					marketClose: tape.overview?.lastSession,
 					refreshMs: view.refreshMs
 				})
 	);
@@ -151,7 +153,7 @@
 		</div>
 
 		{#if stamp}
-			<span class="as-of" title={stamp.title}>{stamp.text}</span>
+			<span class="as-of" title={stamp.title} data-market={stamp.market ? '' : undefined}>{stamp.text}</span>
 		{/if}
 	</div>
 
@@ -263,6 +265,15 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		max-width: 100%;
+	}
+
+	/* The market's own last close is the top bar's to say, beside the session
+	   word, from 1280px — where that word is drawn (`StatusCluster`). Below
+	   it the top bar has no room for it, so the header keeps the date. */
+	@media (min-width: 1280px) {
+		.as-of[data-market] {
+			display: none;
+		}
 	}
 
 	.strip {

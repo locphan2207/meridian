@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extendedStamp, intervalWords, priceStamp } from './priceStamp';
+import { extendedStamp, intervalWords, marketCloseLabel, priceStamp } from './priceStamp';
 
 // 2026-11-05 19:32:05 UTC — 14:32:05 in New York, 11:32:05 in Los Angeles.
 const AT = Date.UTC(2026, 10, 5, 19, 32, 5);
@@ -111,5 +111,37 @@ describe('extendedStamp', () => {
 		expect(
 			extendedStamp({ session: 'post', tradedAt: TRADED, now: TRADED + 20 * 3_600_000, pollMs: 20_000, ...LA })?.text
 		).toBe('Nov 5, 4:19 PM PST · refreshes every 20s');
+	});
+});
+
+describe('the market close moves to the top bar', () => {
+	it('marks a close that is the market’s own last session', () => {
+		const s = priceStamp({ at: AT, now: AT, basis: 'close', closeDate: '2026-11-04', marketClose: '2026-11-04', ...LA });
+		expect(s?.text).toBe('Close · Wed, Nov 4');
+		expect(s?.market).toBe(true);
+	});
+
+	it('keeps a name’s own close when it is another session’s', () => {
+		const s = priceStamp({ at: AT, now: AT, basis: 'close', closeDate: '2026-11-03', marketClose: '2026-11-04', ...LA });
+		expect(s?.text).toBe('Close · Tue, Nov 3');
+		expect(s?.market).toBeUndefined();
+	});
+
+	it('keeps it when the market’s close is not known', () => {
+		expect(priceStamp({ at: AT, now: AT, basis: 'close', closeDate: '2026-11-04', ...LA })?.market).toBeUndefined();
+	});
+
+	it('never marks a live stamp', () => {
+		const s = priceStamp({ at: AT, now: AT, basis: 'live', closeDate: '2026-11-04', marketClose: '2026-11-04', refreshMs: 20_000, ...LA });
+		expect(s?.market).toBeUndefined();
+	});
+
+	it('words the top bar’s date, unconverted, and nothing while open or undated', () => {
+		expect(marketCloseLabel('2026-11-05', false, AT, { timeZone: 'Asia/Tokyo', locale: 'en-US' })?.text).toBe(
+			'Close Thu, Nov 5'
+		);
+		expect(marketCloseLabel('2026-11-05', true, AT, LA)).toBeUndefined();
+		expect(marketCloseLabel(undefined, false, AT, LA)).toBeUndefined();
+		expect(marketCloseLabel('nonsense', false, AT, LA)).toBeUndefined();
 	});
 });
