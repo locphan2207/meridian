@@ -29,12 +29,17 @@ import { readSessionCookie } from '$lib/server/accounts/session';
 import { BEACON_MARKER, beaconTag } from '$lib/server/beacon';
 import { start as startPriceStore } from '$lib/server/prices';
 import { start as startColumnWarmer } from '$lib/server/screen';
+import { loadTargets } from '$lib/server/scrape';
 
 /**
  * Once at boot: the price store's sweeps (`$lib/server/prices.ts`) and the
- * screener's column warmer (`$lib/server/screen.ts`).
+ * screener's column warmer (`$lib/server/screen.ts`) — after the daily
+ * scrape's targets file is validated whole (`$lib/server/scrape.ts`), which
+ * throws on a malformed file so a bad list fails the release rather than a
+ * target silently going unread.
  */
 export const init: ServerInit = async () => {
+	loadTargets();
 	startPriceStore();
 	startColumnWarmer();
 };

@@ -24,10 +24,13 @@ import { firestoreCongress } from './congress-firestore';
 import { memoryCongress } from './congress-memory';
 import { firestoreScreenColumns } from './screen-firestore';
 import { memoryScreenColumns } from './screen-memory';
+import { firestoreScrapeRuns } from './scrape-firestore';
+import { memoryScrapeRuns } from './scrape-memory';
 import type {
 	CongressHistory,
 	IntradayHistory,
 	NewsHistory,
+	ScrapeRunsHistory,
 	ScreenColumnsHistory,
 	SocialHistory
 } from './ports';
@@ -180,4 +183,31 @@ export function screenColumnsHistory(): ScreenColumnsHistory {
 /** Test seam, as `setSocialHistory`. */
 export function setScreenColumnsHistory(next: ScreenColumnsHistory | undefined): void {
 	screenColumns = next;
+}
+
+let scrapeRuns: ScrapeRunsHistory | undefined;
+
+/**
+ * The daily scrape's runs, on the same driver as the other five, for the same
+ * reason: one database. With memory, a restart forgets the runs.
+ */
+export function scrapeRunsHistory(): ScrapeRunsHistory {
+	if (scrapeRuns) return scrapeRuns;
+
+	const config = historyConfig();
+	scrapeRuns = config.driver === 'firestore' ? firestoreScrapeRuns() : memoryScrapeRuns();
+
+	if (config.driver === 'memory') {
+		console.warn(
+			'[meridian] scrape runs are in-memory: they reset when this process stops. ' +
+				'Set GOOGLE_CLOUD_PROJECT to keep them in Firestore.'
+		);
+	}
+
+	return scrapeRuns;
+}
+
+/** Test seam, as `setSocialHistory`. */
+export function setScrapeRunsHistory(next: ScrapeRunsHistory | undefined): void {
+	scrapeRuns = next;
 }

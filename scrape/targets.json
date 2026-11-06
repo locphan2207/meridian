@@ -1,0 +1,9 @@
+[
+	{
+		"id": "example",
+		"url": "https://example.com/",
+		"fields": {
+			"title": { "selector": "title" }
+		}
+	}
+]

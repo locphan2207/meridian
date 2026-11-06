@@ -57,7 +57,7 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              thirty-nine endpoints — validate, call one function, respond
+routes/api/              forty endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,wikipedia,commons}.ts
       lib/server/{http,cache,respond}.ts
@@ -184,6 +184,14 @@ routes/api/politicians/[member]/  one sitting member's page: six months of trade
     lib/server/sources/{congressMembers,houseClerk}.ts   identity; the PDF's link
       lib/domain/congressMember.ts             the trades, the holdings' wire shape, the
                                                sentence, the tiles, most traded, the timeline
+
+routes/api/ingest/scrape/  the sixth: a daily scrape of the pages in scrape/targets.json
+  lib/server/scrape.ts                         robots.txt · checked address, pinned socket ·
+                                               a gate a host · fields or error, a target each
+    lib/server/history/ports.ts                the same store, write-only, its own collection
+    lib/server/extract.ts                      CSS selectors over the page, no DOM
+      lib/domain/{scrape,address,robots}.ts    the file, challenges, the run's date; which
+                                               addresses are public; RFC 9309
 ```
 
 `$lib/server/` is server-only and SvelteKit enforces it — importing it into
@@ -544,7 +552,7 @@ would tell "you could upgrade" from "this build sells nothing" (no client code r
 does for chatter history. The `memory` billing driver, which would grant Pro to anyone who
 asks, refuses to start under `NODE_ENV=production`.
 
-## What we store rather than fetch: chatter history, news coverage, intraday sessions, congressional trades and the screener's columns
+## What we store rather than fetch: chatter history, news coverage, intraday sessions, congressional trades, the screener's columns and the daily scrape
 
 Every other figure on screen is fetched, cached and thrown away, because every
 other upstream answers for the past when asked, or answers per name as often
@@ -553,7 +561,7 @@ market-data store. Chatter history is below; news coverage, intraday
 sessions and congressional trades follow it under their own headings. The
 fifth, the screener's columns, is stored for a different reason — Nasdaq
 answers for them whenever asked, but asking for all of them takes an hour —
-and is last.
+and follows them. The sixth, the daily scrape, is last.
 
 ### Chatter history
 
@@ -804,6 +812,59 @@ day, against ~177,000 for the old hourly passes over ~920 names.
 Same store, same driver choice as the other four. The memory driver is allowed
 in production: there a restart starts the columns cold, as before the backup
 existed, and nothing a reader owned is lost.
+
+### The daily scrape
+
+A page says what it says today and keeps no record of what it said
+yesterday, so a day-by-day record of one can only be **kept**, which is the
+owner's ask (6 November 2026): "a daily cron job … the job would take a list
+of (url, selectors)". `deploy/collect-scrape.sh` schedules
+`POST /api/ingest/scrape` (job `meridian-scrape`) at 06:20 New York time, every
+day, with the same `INGEST_TOKEN`; each run writes **one document**,
+`scrapeRuns/{YYYY-MM-DD}` by New York date, and a second run that day replaces
+it. Expired ninety days after its date by TTL on `expireAt`. Same store, same
+driver choice; memory allowed in production. **There is no read path yet**
+(owner's choice, 6 November 2026: "don't do reading path yet") — nothing in
+the app reads a run back, and the port has only `put`.
+
+**The list is code.** `scrape/targets.json` — `[{ id, url, fields: { name:
+{ selector, attr?, all? } }, format? }]`, `id` a unique slug, `format` `html`
+(CSS selectors) or `json` (dotted paths) — is checked in and reviewed. It is
+validated whole at startup (`hooks.server.ts` `init`) and by a Vitest case,
+and a malformed file is refused, never an entry skipped. The ingest route
+takes no body: the file is the only thing that names a URL.
+
+**It is an open fetch of URLs nobody here controls, so the address rules are
+not optional.** `http:`/`https:` on 80/443 only; the host is resolved by us
+and every answer must be public unicast — never loopback, RFC 1918,
+link-local (169.254.169.254, `metadata.google.internal`: the metadata server
+holds the VM's service-account token and `INGEST_TOKEN`), CGNAT, ULA, IPv6
+link-local or unspecified, nor IPv6 forms that embed one of those
+(`domain/address.ts`). The socket connects to the address that was checked,
+through its own `lookup`, so there is no DNS-rebinding window; every redirect
+hop, at most five, is checked again, robots.txt included. A reviewed file
+does not make its targets' *redirects* reviewed.
+
+**Polite and honest, and no circumvention — a hard rule, not a default.**
+The User-Agent is `MeridianScraper/1.0 (+https://meridianstock.app)`, fixed;
+robots.txt (RFC 9309, `domain/robots.ts`) is read, held an hour and obeyed for
+`MeridianScraper`, else `*`; a gate a host allows one start a second and two
+in flight, and a 403 or 429 closes it for a minute, doubling; fifteen seconds
+a request, two megabytes a body. A 401, 403, 429 or 503, or a challenge page
+(Cloudflare's "Just a moment…", Akamai's "Access Denied", a CAPTCHA form), is
+stored as `blocked by <host>` and not retried. There is no browser
+User-Agent or header set, no TLS fingerprint spoofing, no headless or stealth
+browser, no CAPTCHA solving, no cookie or token dance and no proxy rotation,
+not as an option and not as a TODO. `sources/` and `http.ts` are not used: they
+send a browser's headers, for upstreams whose own pages ask for the same JSON.
+
+**Settled, not chained; absent means absent.** Each target is its own result:
+`{ id, url, finalUrl, status, fetchedAt, fields }`, or the same with `error`
+(`blocked`, `robots`, `refused`, `not-found`, `timeout`, `too-large`,
+`failed`) and never empty fields. A selector that matches nothing is `null`,
+never `""`. Each target gets an equal share of 900 KB for its fields, so the
+day stays under Firestore's ceiling and one large page costs only itself. No
+body is logged; one line a target: id, host, status, bytes, milliseconds.
 
 ## Recurring UI patterns
 
