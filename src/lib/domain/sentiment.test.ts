@@ -267,7 +267,7 @@ describe('the chain strip', () => {
 	});
 });
 
-describe('short interest is shares, never a percentage', () => {
+describe("short interest is shares, and finviz's percent of float beside them", () => {
 	const of = (si: Partial<NonNullable<ApiCompany['shortInterest']>> | undefined) =>
 		sentiment({
 			view: {
@@ -300,5 +300,24 @@ describe('short interest is shares, never a percentage', () => {
 		const none = sentimentRows(of(undefined)).find((r) => r.k === 'Short interest')!;
 		expect(none.v).toBe('—');
 		expect(none.note).toBeUndefined();
+	});
+
+	it("adds finviz's percent of float, with its source and day, never the outstanding percentage", () => {
+		const s = of({
+			percentOfShares: 11.27,
+			percentOfFloat: 17.26,
+			floatShares: 950.54e6,
+			floatSource: 'finviz',
+			floatAsOf: '2026-11-06',
+			daysToCover: 6.24
+		});
+		expect(s.shortShares).toBe('164.1M');
+		expect(s.shortFloat).toBe('17.26% of float');
+		expect(shortNote(s)).toBe(
+			'6.2 days to cover · Settled Oct 15 · twice-monthly report · float from finviz, Nov 06'
+		);
+		const row = sentimentRows(s).find((r) => r.k === 'Short interest')!;
+		expect(row.v).toBe('164.1M sh · 17.26% of float');
+		expect(`${row.v}${row.note}`).not.toMatch(/11\.27/);
 	});
 });

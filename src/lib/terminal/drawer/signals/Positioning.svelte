@@ -31,16 +31,23 @@
 	{/if}
 </div>
 
-<div class="tile">
-	<!-- Shares short, never a percentage: the figure other sites quote is of
-	     the float, which no keyless source publishes, so a percentage here
-	     would disagree with them for a reason this screen cannot show. -->
+<div class="tile short">
+	<!-- Nasdaq's shares short, and beside them finviz's percent of float when
+	     its page printed one this week — the figure other sites quote, so it
+	     agrees with them; the note names finviz and the day. Never the percent
+	     of shares outstanding, which reads lower than every other site's. -->
 	<span class="tile-label">Short interest</span>
 	{#if pending}
 		<Skeleton width="62px" height="20px" />
 		<Skeleton width="60%" height="9px" />
 	{:else}
-		<span class="tile-value">{s.shortShares ?? NONE}</span>
+		<!-- One line where the tile is wide enough, else the percentage on a
+		     line of its own under the shares (the container query below). -->
+		<span class="tile-value">
+			{s.shortShares ?? NONE}{#if s.shortShares && s.shortFloat}<span class="tile-sep">{' · '}</span><span
+					class="tile-float">{s.shortFloat}</span
+				>{/if}
+		</span>
 		<!-- FINRA settles twice a month and publishes days later, so the
 		     settlement date is the disclosure that matters: this figure is
 		     legitimately weeks behind the price, and the note says why. -->
@@ -83,6 +90,26 @@
 	.tile-value {
 		font-size: var(--text-hero-stat);
 		font-weight: 600;
+	}
+
+	.short {
+		container-type: inline-size;
+	}
+
+	.tile-float {
+		white-space: nowrap;
+	}
+
+	/* Too narrow for `164.1M · 17.26% of float` on one line: the board's
+	   quarter of a desk-width drawer. */
+	@container (max-width: 250px) {
+		.tile-sep {
+			display: none;
+		}
+
+		.tile-float {
+			display: block;
+		}
 	}
 
 	.tile-note {
