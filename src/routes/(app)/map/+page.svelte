@@ -75,7 +75,7 @@
 	// The page starts the loads; `load` is TTL-gated, so this reruns freely.
 	$effect(() => {
 		void replay.open;
-		void replay.session;
+		void replay.entry;
 		untrack(() => replay.load());
 	});
 

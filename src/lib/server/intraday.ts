@@ -277,7 +277,11 @@ export async function ingest(options: { now?: number; limit?: number } = {}): Pr
 /** Bumped by an ingest, so the next read sees what it wrote. */
 let readVersion = 0;
 
-function latest(): Promise<SessionPack[]> {
+/**
+ * The newest stored sessions, held ten minutes and re-read after an ingest.
+ * `5D` and the map's replay (`server/mapReplay.ts`) read the same packs.
+ */
+export function latest(): Promise<SessionPack[]> {
 	return cached(`intraday:latest:${readVersion}`, { ttl: READ_TTL_MS }, () =>
 		intradayHistory().latest(READ_SESSIONS)
 	);
