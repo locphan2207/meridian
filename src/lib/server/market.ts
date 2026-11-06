@@ -1,3 +1,4 @@
+
 /**
  * Per-symbol composition — where the upstreams become one company record.
  *
@@ -36,11 +37,13 @@ import { confirmClose, lastSessionDate, type ClosedHeadline } from '$lib/domain/
 import type { Tier } from '$lib/domain/priceStore';
 import { sessionOf, type TapeSession } from '$lib/domain/session';
 import { sessionRange, type SessionRange } from '$lib/domain/sessionRange';
+import { shareCountFor, type ShareCount } from '$lib/domain/shareCount';
 import { cached } from './cache';
 import { positioningOf, type Positioning } from './chain';
 import * as cboe from './sources/cboe';
 import * as prices from './prices';
 import * as nasdaq from './sources/nasdaq';
+import * as sec from './sources/sec';
 import { BENCHMARK, nasdaqSpelling } from './tape';
 
 /* ---- Snapshots ---------------------------------------------------------- */
@@ -343,7 +346,7 @@ export interface Volatility {
 
 export interface ShortInterest {
 	shares: number;
-	/** Shares short over shares outstanding, in percent. */
+	/** Shares short over the filer's own count of the listed class, in percent. */
 	percentOfShares?: number;
 	daysToCover?: number;
 	settlementDate: string;
@@ -380,7 +383,10 @@ export interface CompanyRecord {
 	assetClass?: string;
 
 	marketCap?: number;
+	/** The filer's cover-page count for the listed class (`domain/shareCount.ts`). */
 	sharesOutstanding?: number;
+	/** The cover's date for that count, `YYYY-MM-DD`. */
+	sharesAsOf?: string;
 	peTTM?: number;
 	peForward?: number;
 	epsTTM?: number;
@@ -407,7 +413,7 @@ export interface CompanyRecord {
 /**
  * Everything the drawer shows for one symbol.
  *
- * Eight upstream reads, settled together. Held for an hour, because none of it
+ * Nine upstream reads, settled together. Held for an hour, because none of it
  * is a ticking quantity: a P/E, a price target and a short-interest report do
  * not change between two glances, and the price that *does* tick comes from
  * `snapshot` on its own far shorter cadence.
@@ -455,8 +461,32 @@ const SOURCE_NAMES = [
 	'short-interest',
 	'history',
 	'benchmark',
-	'chain'
+	'chain',
+	'shares-outstanding'
 ];
+
+const SHARES_TTL_MS = 6 * 60 * 60_000;
+
+/**
+ * The listed class's share count, as the filer states it on the cover of its
+ * newest 10-Q or 10-K — or `null` when it states none this can use: no filer
+ * under the ticker, no periodic filing (a fund), an instance over the size
+ * cap, or no count tied to this class. Four reads, chained because each names
+ * the next (ticker → filer → its newest filing → that filing's instance);
+ * the reduction is held six hours, like the fundamentals, and the filing's
+ * own reads for a month. A failed read throws and is never held as absent.
+ */
+async function filedShares(sym: string): Promise<ShareCount | null> {
+	return cached(`sec:shares:${sym}`, { ttl: SHARES_TTL_MS, staleWhileRevalidate: SHARES_TTL_MS }, async () => {
+		const filer = await sec.filerOf(sym);
+		if (!filer) return null;
+		const periodic = (await sec.filerRecord(filer.cik))?.periodic;
+		if (!periodic) return null;
+		const read = await sec.filingCover(filer.cik, periodic.accession);
+		if (!read.cover) return null;
+		return shareCountFor(sym, read.cover).count ?? null;
+	});
+}
 
 async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	/*
@@ -476,7 +506,8 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		nasdaq.shortInterest(sym),
 		nasdaq.bars(sym, 400),
 		nasdaq.bars(BENCHMARK, 400),
-		cboe.chain(sym)
+		cboe.chain(sym),
+		filedShares(sym)
 	]);
 
 	const classified = await classifying;
@@ -492,6 +523,7 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	const history = ok(settled[5] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
 	const bench = ok(settled[6] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
 	const chainData = ok(settled[7] as PromiseSettledResult<cboe.CboeChain | null>);
+	const filed = ok(settled[8] as PromiseSettledResult<ShareCount | null>);
 
 	// Every identity read *failed*: that is the feed down or refusing us, not
 	// a symbol nobody has heard of, and it keeps its status rather than being
@@ -550,10 +582,10 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	/* Share count, and the short interest that needs it ------------------ */
 
 	const marketCap = summary?.marketCap;
-	// Nasdaq publishes a cap but no share count. The cap is the count times the
-	// price, so dividing recovers it — which is what turns a raw shares-short
-	// figure into the percentage the grid actually shows.
-	const sharesOutstanding = marketCap && px ? marketCap / px : undefined;
+	// The filer's own count of the listed class, never the cap over the price:
+	// Nasdaq publishes no share count, and dividing one out of its cap gave a
+	// figure nobody published. No filed count is no percentage.
+	const sharesOutstanding = filed?.shares;
 
 	return {
 		symbol: sym,
@@ -565,6 +597,7 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 
 		marketCap,
 		sharesOutstanding,
+		sharesAsOf: filed?.asOf,
 		// Nasdaq's own P/E where it has one, otherwise price over the trailing
 		// EPS already summed here — same definition, and it covers the names the
 		// dividends page carries no ratio for.

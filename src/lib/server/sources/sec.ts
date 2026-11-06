@@ -46,12 +46,17 @@
  *   names say `IPhone` and `WearablesHomeandAccessories`. 0.5–2 MB, read
  *   with a cap of its own, reduced to the members asked for.
  *
+ * The same instance carries the cover page, which is where the short
+ * interest's share count is read (`filingCover`, `domain/shareCount.ts`):
+ * one download, reduced once to both.
+ *
  * A filed document never changes, so each reduction is held for a month. The
  * raw XML never is.
  *
- * And one for the company profile: **`submissions`** on data.sec.gov, the
- * filer's own record — its industry code and the business address it
- * files, which is the profile's headquarters (`filerRecord`).
+ * And one for the company profile and the share count: **`submissions`** on
+ * data.sec.gov, the filer's own record — its industry code, the business
+ * address it files, which is the profile's headquarters, and its newest 10-Q
+ * or 10-K, whose cover states the share count (`filerRecord`).
  *
  * ## What absent means here
  *
@@ -62,10 +67,11 @@
 
 import type { CompanyFacts } from '$lib/domain/incomeStatement';
 import type { FiledAddress } from '$lib/domain/profile';
+import { latestPeriodic, type CoverFact, type RecentFiling } from '$lib/domain/shareCount';
 import { isSegmentBreakdown, SEGMENT_CONCEPTS, type DimFact } from '$lib/domain/incomeSegments';
 import { cached } from '../cache';
 import { TooLarge, upstream, UpstreamError } from '../http';
-import { instanceFacts, memberLabels } from '../xbrl';
+import { coverFacts, instanceFacts, memberLabels } from '../xbrl';
 
 const TICKERS = 'https://www.sec.gov/files/company_tickers.json';
 const FACTS = (cik: number) =>
@@ -232,18 +238,29 @@ export type FilingFacts =
 	| { facts: DimFact[]; tooLarge?: undefined }
 	| { facts?: undefined; tooLarge: { bytes: number; limit: number } };
 
+/** A filing's cover-page facts, or that its instance is too large to read. */
+export type FilingCover =
+	| { cover: CoverFact[]; tooLarge?: undefined }
+	| { cover?: undefined; tooLarge: { bytes: number; limit: number } };
+
+type InstanceRead =
+	| { facts: DimFact[]; cover: CoverFact[]; tooLarge?: undefined }
+	| { facts?: undefined; cover?: undefined; tooLarge: { bytes: number; limit: number } };
+
 /**
- * One filing's revenue and operating income, by segment and by product.
+ * One filing's instance, reduced once to both things read from it: the
+ * segment facts and the cover page. One cache entry, so the Flow section and
+ * the short interest's share count never download the same document twice.
  *
  * A filing with no instance (a paper-era filing, or one EDGAR has not
- * finished extracting) is a filing with no breakdowns: `facts: []`. A filing
- * whose listed size is over the cap is not downloaded; one that lists no size
- * and runs over it is stopped where it crosses.
+ * finished extracting) is a filing with no breakdowns and no cover:
+ * empty lists. A filing whose listed size is over the cap is not downloaded;
+ * one that lists no size and runs over it is stopped where it crosses.
  */
-export async function filingFacts(cik: number, accession: string): Promise<FilingFacts> {
+async function instanceRead(cik: number, accession: string): Promise<InstanceRead> {
 	return cached(`sec:xbrl:${accession}`, { ttl: FILED_MS }, async () => {
 		const { instance } = await documents(cik, accession);
-		if (!instance) return { facts: [] };
+		if (!instance) return { facts: [], cover: [] };
 		if (instance.size && instance.size > INSTANCE_LIMIT)
 			return { tooLarge: { bytes: instance.size, limit: INSTANCE_LIMIT } };
 		try {
@@ -254,12 +271,24 @@ export async function filingFacts(cik: number, accession: string): Promise<Filin
 				timeoutMs: 30_000,
 				maxBytes: INSTANCE_LIMIT
 			});
-			return { facts: instanceFacts(xml, SEGMENT_CONCEPTS, isSegmentBreakdown) };
+			return { facts: instanceFacts(xml, SEGMENT_CONCEPTS, isSegmentBreakdown), cover: coverFacts(xml) };
 		} catch (e) {
 			if (e instanceof TooLarge) return { tooLarge: { bytes: e.bytes, limit: e.limit } };
 			throw e;
 		}
 	});
+}
+
+/** One filing's revenue and operating income, by segment and by product. */
+export async function filingFacts(cik: number, accession: string): Promise<FilingFacts> {
+	const read = await instanceRead(cik, accession);
+	return read.tooLarge ? { tooLarge: read.tooLarge } : { facts: read.facts };
+}
+
+/** One filing's cover page: its share counts, symbols and titles, by class. */
+export async function filingCover(cik: number, accession: string): Promise<FilingCover> {
+	const read = await instanceRead(cik, accession);
+	return read.tooLarge ? { tooLarge: read.tooLarge } : { cover: read.cover };
 }
 
 /**
@@ -300,21 +329,32 @@ export interface FilerRecord {
 	sic?: string;
 	/** The business address it files, which is where it says it is. */
 	address?: FiledAddress;
+	/** Its newest 10-Q or 10-K, whose cover states its share count; absent for a fund. */
+	periodic?: RecentFiling;
 }
 
 type Submissions = {
 	sicDescription?: string;
 	sic?: string;
 	addresses?: { business?: FiledAddress };
+	filings?: { recent?: { accessionNumber?: string[]; form?: string[]; filingDate?: string[] } };
 };
 
+/** `filings.recent`'s parallel arrays, as rows. */
+function recentOf(body: Submissions): RecentFiling[] {
+	const r = body.filings?.recent;
+	const accessions = r?.accessionNumber ?? [];
+	return accessions.map((accession, i) => ({ accession, form: r?.form?.[i] ?? '', filed: r?.filingDate?.[i] ?? '' }));
+}
+
 /**
- * One filer's submissions record, reduced to its industry code and
- * business address, or `null` when the SEC has none.
+ * One filer's submissions record, reduced to its industry code, business
+ * address and newest 10-Q or 10-K, or `null` when the SEC has none.
  *
- * 50–170 KB on the wire, most of it the filing index nobody here reads, so
- * the reduction is what is cached — for a day, served stale for a week: a
- * company moves its headquarters about as often as it changes its CIK.
+ * 50–170 KB on the wire, most of it the filing index, so the reduction is
+ * what is cached — for a day, served stale for a week: a company moves its
+ * headquarters about as often as it changes its CIK, and a new quarter's
+ * share count is read a day after its 10-Q at the latest.
  */
 export async function filerRecord(cik: number): Promise<FilerRecord | null> {
 	return cached(`sec:submissions:${cik}`, { ttl: DAY_MS, staleWhileRevalidate: 7 * DAY_MS }, async () => {
@@ -327,7 +367,9 @@ export async function filerRecord(cik: number): Promise<FilerRecord | null> {
 		}
 		if (!body) return null;
 		const b = body.addresses?.business;
+		const periodic = latestPeriodic(recentOf(body));
 		return {
+			...(periodic ? { periodic } : {}),
 			...(body.sic?.trim() ? { sic: body.sicDescription?.trim() || body.sic.trim() } : {}),
 			...(b
 				? {
