@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	NONE,
 	ago,
+	readerClock,
 	cap,
 	duration,
 	marketCap,
@@ -263,5 +264,20 @@ describe('slowPriceTime', () => {
 		expect(slowPriceTime('fast', at)).toBeUndefined();
 		expect(slowPriceTime(undefined, at)).toBeUndefined();
 		expect(slowPriceTime('slow', undefined)).toBeUndefined();
+	});
+});
+
+describe('readerClock', () => {
+	// 15:05 EDT on 16 October 2026.
+	const at = Date.parse('2026-10-16T15:05:00-04:00');
+
+	it("reads an instant on the reader's calendar and clock, with the zone's name", () => {
+		expect(readerClock(at, 'America/New_York')).toEqual({ date: '2026-10-16', time: '15:05', minutes: 905, zone: 'EDT' });
+		expect(readerClock(at, 'America/Los_Angeles')).toEqual({ date: '2026-10-16', time: '12:05', minutes: 725, zone: 'PDT' });
+		expect(readerClock(at, 'Asia/Tokyo')).toEqual({ date: '2026-10-17', time: '04:05', minutes: 245, zone: 'GMT+9' });
+	});
+
+	it('reads midnight as 00:00, not 24:00', () => {
+		expect(readerClock(Date.parse('2026-11-06T15:00:00Z'), 'Asia/Tokyo').time).toBe('00:00');
 	});
 });

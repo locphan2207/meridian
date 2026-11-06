@@ -176,6 +176,18 @@ watchlist rail's slow-row time. The top bar's chip (`LIVE PX`, `DELAYED PX`,
 `FEED ERROR`) did this job once for the whole screen and was removed in
 November 2026 (see the log): a feed that fails is the stale banner's to say.
 
+Every time of day on screen is on the reader's clock, in the browser's time
+zone (owner, 6 November 2026, superseding "schedule times stay ET"): the
+stamps, the `1D` chart's axis and its hover readout, the macro calendar's
+release times. Where a time once carried "ET" it now carries the reader's
+zone name (`PST`, `GMT+9`); where it carried none it still carries none. The
+market is still computed on New York's clock — which session a bar belongs
+to, where the session opens and closes, the session's date — so a reader in
+Tokyo sees the same bars in the same places with different labels. A
+session's date is the exchange's and is never shifted; a time of day shown
+with a date takes the reader's date when its instant is another day where
+they are.
+
 A feature that would need invented data needs a real source first. This is not
 negotiable: the product's entire credibility is that it does not make things up.
 
@@ -909,6 +921,17 @@ decision was made is not recoverable from the code.
   view its room below 1280 out of item padding, and below 1024 by dropping
   the refresh countdown as the phone already did. The disclosure under the
   feed quotes 5 U.S.C. § 13107(c). Nothing animates.
+- **2026-11-06 — Every time follows the reader's clock.** Owner: "make sure
+  all the time in this website follows browser timezone, i'm seeing the chart
+  showing ET time". The `1D` axis labels the reader's whole hours where they
+  fall in the session (a half-hour zone gets 20:00, not 19:30); the hover
+  reads "Oct 16 · 07:35 PDT", the reader's date with the reader's time. The
+  macro calendar's release times, which Nasdaq stamps on New York's wall
+  clock, are shown on the reader's; the row stays under the release's date,
+  with the reader's date in small type beneath a time whose instant is
+  already another day (a 10:00 print is 00:00 the next day in Tokyo). The
+  fear & greed reading's date is the reader's, not UTC's. Session boundaries,
+  bucketing and session dates are untouched — New York's.
 - **2026-11-05 — Freshness moves beside the price.** Owner's request: the top
   bar's `DELAYED PX` chip, its refresh countdown and the `HH:MM ET` clock
   "seem to apply to all stocks" when the 20-second cadence is the price

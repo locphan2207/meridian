@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { outcome, type Failure } from '$lib/domain/failure';
-	import { monthDay } from '$lib/domain/format';
+	import { monthDay, readerClock } from '$lib/domain/format';
 	import type { Sentiment } from '$lib/domain/sentiment';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import FearGreedDial from '../FearGreedDial.svelte';
@@ -227,7 +227,7 @@
 <div class="block ruled">
 	<FearGreedDial {s} pending={tapePending} />
 	<span class="sub centred dim">
-		Fear &amp; greed is market-wide{s.fgAt ? ` · ${monthDay(new Date(s.fgAt).toISOString().slice(0, 10))}` : ''}
+		Fear &amp; greed is market-wide{s.fgAt ? ` · ${monthDay(readerClock(s.fgAt).date)}` : ''}
 	</span>
 </div>
 

@@ -207,8 +207,11 @@ describe('priceTicks', () => {
 });
 
 describe('timeTicks', () => {
+	// A function: `bar` is declared further down the file.
+	const sessionBars = () => [bar('2026-10-30', '09:30:00', 1), bar('2026-10-30', '15:55:00', 1)];
+
 	it('labels the hours of the session on 1D', () => {
-		expect(timeTicks([], '1D').map((t) => t.label)).toEqual([
+		expect(timeTicks(sessionBars(), '1D', REGULAR_WINDOW, 'America/New_York').map((t) => t.label)).toEqual([
 			'10:00',
 			'11:00',
 			'12:00',
@@ -216,6 +219,29 @@ describe('timeTicks', () => {
 			'14:00',
 			'15:00'
 		]);
+	});
+
+	it("labels the reader's hours at the same places, without moving the session", () => {
+		const ny = timeTicks(sessionBars(), '1D', REGULAR_WINDOW, 'America/New_York');
+		const la = timeTicks(sessionBars(), '1D', REGULAR_WINDOW, 'America/Los_Angeles');
+		const tokyo = timeTicks(sessionBars(), '1D', REGULAR_WINDOW, 'Asia/Tokyo');
+		expect(la.map((t) => t.label)).toEqual(['07:00', '08:00', '09:00', '10:00', '11:00', '12:00']);
+		expect(tokyo.map((t) => t.label)).toEqual(['23:00', '00:00', '01:00', '02:00', '03:00', '04:00']);
+		expect(la.map((t) => t.x)).toEqual(ny.map((t) => t.x));
+		expect(tokyo.map((t) => t.x)).toEqual(ny.map((t) => t.x));
+		// The bars sit where New York's clock puts them, whoever is reading.
+		expect(positions(sessionBars(), '1D')).toEqual([0, 385 / 390]);
+	});
+
+	it("puts a half-hour zone's whole hours where they fall", () => {
+		// 09:30 EDT is 19:00 in Kolkata, so its first whole hour is 20:00, an hour in.
+		const ticks = timeTicks(sessionBars(), '1D', REGULAR_WINDOW, 'Asia/Kolkata');
+		expect(ticks[0]).toEqual({ x: 60 / 390, label: '20:00' });
+	});
+
+	it("counts the reader's even hours once the extended hours widen the day", () => {
+		const labels = timeTicks(sessionBars(), '1D', { from: 570, to: 1200 }, 'Asia/Tokyo').map((t) => t.label);
+		expect(labels).toEqual(['00:00', '02:00', '04:00', '06:00', '08:00']);
 	});
 
 	it('labels each month, and January with its year', () => {
@@ -234,9 +260,18 @@ describe('timeTicks', () => {
 });
 
 describe('pointLabel', () => {
-	it('reads the time in New York on 1D and the full date otherwise', () => {
+	it("reads the time on the reader's clock on 1D and the session's date otherwise", () => {
 		const bar = { date: iso('2026-10-16', '10:35:00'), open: 1, high: 1, low: 1, close: 1 };
-		expect(pointLabel(bar, '1D')).toBe('Oct 16 · 10:35 ET');
+		expect(pointLabel(bar, '1D', 'America/New_York')).toBe('Oct 16 · 10:35 EDT');
+		expect(pointLabel(bar, '1D', 'America/Los_Angeles')).toBe('Oct 16 · 07:35 PDT');
+		// Past midnight in Tokyo: the reader's date goes with the reader's time.
+		expect(pointLabel(bar, '1D', 'Asia/Tokyo')).toBe('Oct 16 · 23:35 GMT+9');
+		const late = { ...bar, date: iso('2026-10-16', '15:05:00') };
+		expect(pointLabel(late, '1D', 'Asia/Tokyo')).toBe('Oct 17 · 04:05 GMT+9');
+		expect(pointLabel({ ...late, session: 'post' }, '1D', 'America/Los_Angeles')).toBe(
+			'Oct 16 · 12:05 PDT · After hours'
+		);
+		// A session's date is the exchange's, never shifted.
 		expect(pointLabel(day('2026-10-16', 1), '3M')).toBe('Oct 16 2026');
 	});
 });
@@ -369,14 +404,14 @@ describe('moveBasis', () => {
 
 describe('timeTicks — the extended hours', () => {
 	it('labels every second hour once the day is wider than the session', () => {
-		expect(timeTicks([], '1D', { from: 570, to: 1200 }).map((t) => t.label)).toEqual([
+		expect(timeTicks([], '1D', { from: 570, to: 1200 }, 'America/New_York').map((t) => t.label)).toEqual([
 			'10:00',
 			'12:00',
 			'14:00',
 			'16:00',
 			'18:00'
 		]);
-		expect(timeTicks([], '1D', { from: 240, to: 960 }).map((t) => t.label)).toEqual([
+		expect(timeTicks([], '1D', { from: 240, to: 960 }, 'America/New_York').map((t) => t.label)).toEqual([
 			'06:00',
 			'08:00',
 			'10:00',
@@ -386,18 +421,18 @@ describe('timeTicks — the extended hours', () => {
 	});
 
 	it('puts 16:00 where the session ends', () => {
-		const tick = timeTicks([], '1D', { from: 570, to: 1200 }).find((t) => t.label === '16:00');
+		const tick = timeTicks([], '1D', { from: 570, to: 1200 }, 'America/New_York').find((t) => t.label === '16:00');
 		expect(tick?.x).toBeCloseTo(390 / 630);
 	});
 });
 
 describe('pointLabel — the extended hours', () => {
 	it('names the session an extended bar belongs to', () => {
-		expect(pointLabel(bar('2026-10-30', '17:05:00', 1, 'post'), '1D')).toBe(
-			'Oct 30 · 17:05 ET · After hours'
+		expect(pointLabel(bar('2026-10-30', '17:05:00', 1, 'post'), '1D', 'America/New_York')).toBe(
+			'Oct 30 · 17:05 EDT · After hours'
 		);
-		expect(pointLabel(bar('2026-10-30', '07:00:00', 1, 'pre'), '1D')).toBe(
-			'Oct 30 · 07:00 ET · Pre-market'
+		expect(pointLabel(bar('2026-10-30', '07:00:00', 1, 'pre'), '1D', 'America/Los_Angeles')).toBe(
+			'Oct 30 · 04:00 PDT · Pre-market'
 		);
 	});
 });
