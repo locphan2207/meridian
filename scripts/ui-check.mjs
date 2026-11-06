@@ -1133,6 +1133,8 @@ async function suitePhone(browser) {
 	 */
 	for (const [name, path] of [
 		['map', '/map'],
+		// Replay's chips and the pinned transport strip (design/heatmap-replay.md, 390 px).
+		['map-replay', '/map?session=2026-11-05'],
 		['screener', '/screener'],
 		['macro', '/macro'],
 		['politicians', '/politicians'],
