@@ -21,7 +21,7 @@
  * datasets; nothing but this process reads the collection.
  */
 
-import { headerId, partId, type ScrapeHeader } from '$lib/domain/scrape';
+import { headerId, partId } from '$lib/domain/scrape';
 import { historyConfig } from './config';
 import type { ScrapeRunsHistory } from './ports';
 
@@ -53,12 +53,6 @@ export function firestoreScrapeRuns(): ScrapeRunsHistory {
 		async putHeader(header) {
 			const db = await firestore();
 			await db.collection(COLLECTION).doc(headerId(header.targetId)).set(clean(header));
-		},
-
-		async header(targetId) {
-			const db = await firestore();
-			const data = (await db.collection(COLLECTION).doc(headerId(targetId)).get()).data();
-			return data ? (data as ScrapeHeader) : null;
 		},
 
 		async deletePartsFrom(targetId, from) {

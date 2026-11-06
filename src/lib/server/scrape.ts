@@ -8,13 +8,14 @@
  * The server schedules itself (owner, 6 November 2026: "run daily, every
  * morning", on the free tier, whose three Cloud Scheduler jobs are already
  * spent). `start()`, from `hooks.server.ts` `init` beside the price store,
- * checks on start and then each minute whether a run is due — 06:20 New York
- * time or later, and the newest stored run dated before today (`runDue`) —
- * which is both the daily run and the catch-up after a restart or a deploy.
- * `POST /api/ingest/scrape` starts the same run by hand. Either way it is one
- * run at a time (`startScrape`), in the background: a run over every listing
- * is about ninety minutes at a page a second, longer than any request should
- * be held open. No timer under Vitest; `SCRAPE_SCHEDULE=off` disables it.
+ * sets a timer to the next 06:20 New York time; when it fires it starts a run
+ * and sets the next. Nothing runs on start or after a deploy, and a morning
+ * the server is down for is skipped (owner, 6 November 2026). `POST
+ * /api/ingest/scrape` starts the same run by hand. Either way it is one run at
+ * a time (`startScrape`), in the background: a run over every listing is
+ * about ninety minutes at a page a second, longer than any request should be
+ * held open. No timer under Vitest; `SCRAPE_SCHEDULE=on|off` decides, and
+ * unset it is on in production only (`scheduleWanted`).
  *
  * The URLs come from the checked-in file alone — validated whole at startup,
  * a malformed file refusing to start — and from the price store's roster for
@@ -89,7 +90,7 @@ import {
 	parseTarget,
 	parseTargets,
 	runDate,
-	runDue,
+	nextRunAt,
 	SCRAPE_AGENT_TOKEN,
 	SCRAPE_USER_AGENT,
 	BLOCK_STREAK_LIMIT,
@@ -736,45 +737,12 @@ export function current(): { startedAt: string; done: Promise<ScrapeReport> } | 
 	return running;
 }
 
-/**
- * The newest complete run's date: the oldest `runDate` among the targets'
- * headers, so a target never yet run (no header) makes a run due. A store
- * that does not answer counts as "not due": a database outage should not turn
- * into a run every minute.
- */
-async function lastRunDate(store: ScrapeRunsHistory, targets: ScrapeTarget[]): Promise<string | undefined | null> {
-	try {
-		const dates = await Promise.all(targets.map(async (t) => (await store.header(t.id))?.runDate));
-		if (dates.some((d) => d === undefined)) return undefined;
-		return (dates as string[]).sort()[0];
-	} catch (e) {
-		console.warn('[scrape] the schedule could not read the last run', e);
-		return null;
-	}
-}
-
-/** One look at the clock: starts a run when one is due. Exported for tests. */
-export async function tick(
-	now: Date = new Date(),
-	store: ScrapeRunsHistory = scrapeRunsHistory(),
-	targets: ScrapeTarget[] = loadTargets(),
-	start: () => unknown = () => startScrape()
-): Promise<boolean> {
-	if (running) return false;
-	const last = await lastRunDate(store, targets);
-	if (last === null || !runDue(now, last)) return false;
-	start();
-	return true;
-}
-
-const TICK_MS = 60_000;
-let timer: ReturnType<typeof setInterval> | undefined;
+let timer: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Whether this process schedules the run. `SCRAPE_SCHEDULE=on` or `off` says
- * so outright; unset, it is on in production only. A fresh clone's
- * `npm run dev` — and `check:ui`, which starts one — would otherwise begin a
- * ninety-minute read of every finviz page on its first request after 06:20,
+ * so outright; unset, it is on in production only, so a dev server left
+ * running overnight does not begin a ninety-minute read of every finviz page
  * from a developer's address. Anything else is logged and read as unset.
  */
 export function scheduleWanted(env: Record<string, string | undefined> = process.env, warn = console.warn): boolean {
@@ -786,20 +754,29 @@ export function scheduleWanted(env: Record<string, string | undefined> = process
 }
 
 /**
- * The daily schedule, from `hooks.server.ts` `init`: a look at the clock now
- * and every minute after. Never under Vitest; otherwise as `scheduleWanted`
- * says. With it off, `POST /api/ingest/scrape` is the only way to run.
+ * The daily schedule, from `hooks.server.ts` `init`: a timer to the next
+ * 06:20 New York time (`nextRunAt`), which starts a run and sets the next.
+ * Nothing runs on start, and a morning the process is down for is skipped,
+ * not caught up (owner, 6 November 2026). A run still going at 06:20 — or one
+ * started by hand — means that morning's is not started (`startScrape`).
+ * Never under Vitest; otherwise as `scheduleWanted` says.
  */
-export function start(): void {
+export function start(now: () => number = Date.now): void {
 	if (timer || process.env.VITEST) return;
 	if (!scheduleWanted()) {
 		console.info('[scrape] no daily schedule in this process (SCRAPE_SCHEDULE); POST /api/ingest/scrape runs it by hand');
 		return;
 	}
-	const look = () => void tick().catch((e) => console.warn('[scrape] the schedule failed a tick', e));
-	look();
-	timer = setInterval(look, TICK_MS);
-	timer.unref?.();
+	const arm = () => {
+		const at = nextRunAt(now());
+		timer = setTimeout(() => {
+			if (!startScrape()) console.warn('[scrape] 06:20: a run is still going; this morning is skipped');
+			arm();
+		}, Math.max(1_000, at - now()));
+		timer.unref?.();
+		console.info(`[scrape] next run ${new Date(at).toISOString()}`);
+	};
+	arm();
 }
 
 /** The body as text, in the charset its `Content-Type` names, else UTF-8. */

@@ -17,7 +17,6 @@ import {
 	scrapePage,
 	ScrapeError,
 	startScrape,
-	tick,
 	type RawResponse,
 	type ScrapeDeps,
 	type ScrapeReport,
@@ -308,7 +307,7 @@ describe('runTarget', () => {
 		await store.putHeader({ targetId: 'finviz-short', runDate: '2026-11-08', startedAt: 's', finishedAt: 'f', parts: 1, pages: 1, ok: 1, blocked: 0, failed: 0 });
 		const report = await runTarget(finvizTarget('listings'), d);
 		expect(report).toMatchObject({ targetId: 'finviz-short', error: expect.stringMatching(/roster could not be read: Nasdaq 403/) });
-		expect((await store.header('finviz-short'))!.runDate).toBe('2026-11-08');
+		expect((store.docs.get(headerId('finviz-short')) as ScrapeHeader).runDate).toBe('2026-11-08');
 	});
 });
 
@@ -347,38 +346,6 @@ describe('startScrape', () => {
 		expect(current()).toBeUndefined();
 		expect(startScrape(async () => ({ runDate: 'd', startedAt: 's', finishedAt: 'f', targets: [], durable: false }))).not.toBeNull();
 		await current()!.done;
-	});
-});
-
-describe('tick', () => {
-	const targets = [target('https://example.com/', { id: 'a' }), target('https://example.com/b', { id: 'b' })];
-	const header = (targetId: string, runDate: string): ScrapeHeader => ({
-		targetId, runDate, startedAt: 's', finishedAt: 'f', parts: 1, pages: 1, ok: 1, blocked: 0, failed: 0
-	});
-
-	it('starts a run after 06:20 when a target has never run', async () => {
-		const store = memoryScrapeRuns();
-		await store.putHeader(header('a', '2026-11-09'));
-		let started = 0;
-		expect(await tick(new Date('2026-11-09T11:25:00Z'), store, targets, () => started++)).toBe(true);
-		expect(started).toBe(1);
-	});
-
-	it('does not run twice a day, nor before 06:20', async () => {
-		const store = memoryScrapeRuns();
-		await store.putHeader(header('a', '2026-11-09'));
-		await store.putHeader(header('b', '2026-11-09'));
-		let started = 0;
-		expect(await tick(new Date('2026-11-09T20:00:00Z'), store, targets, () => started++)).toBe(false);
-		await store.putHeader(header('b', '2026-11-08'));
-		expect(await tick(new Date('2026-11-09T11:00:00Z'), store, targets, () => started++)).toBe(false);
-		expect(await tick(new Date('2026-11-09T11:21:00Z'), store, targets, () => started++)).toBe(true);
-		expect(started).toBe(1);
-	});
-
-	it('does not run when the store cannot say', async () => {
-		const store = { ...memoryScrapeRuns(), header: async () => { throw new Error('down'); } };
-		expect(await tick(new Date('2026-11-09T12:00:00Z'), store, targets, () => {})).toBe(false);
 	});
 });
 

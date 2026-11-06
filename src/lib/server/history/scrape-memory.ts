@@ -1,8 +1,8 @@
 /**
  * The daily scrape's latest run in the process, for development and tests —
  * and, as for every dataset in this store, allowed in production: there a
- * restart forgets the run, the schedule finds no header and runs again, and
- * nothing a reader owned is lost. `durable: false` says so. `docs` is for
+ * restart forgets the run until the next morning's, and nothing a reader
+ * owned is lost. `durable: false` says so. `docs` is for
  * tests and holds what Firestore would, by document id.
  */
 
@@ -22,11 +22,6 @@ export function memoryScrapeRuns(): ScrapeRunsHistory & { docs: Map<string, Scra
 
 		async putHeader(header) {
 			docs.set(headerId(header.targetId), structuredClone(header));
-		},
-
-		async header(targetId) {
-			const h = docs.get(headerId(targetId));
-			return h ? (structuredClone(h) as ScrapeHeader) : null;
 		},
 
 		async deletePartsFrom(targetId, from) {
