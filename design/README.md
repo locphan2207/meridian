@@ -588,7 +588,9 @@ still the movement.
 
 Two things are kept: the price tick flash, which moves nothing and is the only
 signal a number changed, and the map tile's hover hairline, which is a pointer
-position rather than an animation.
+position rather than an animation. The map's replay snaps its tile colours
+under it but still steps frames when played: the frames are the content the
+reader asked for, not decoration (History, 2026-11-06).
 
 ## States
 
@@ -862,6 +864,18 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-06 — The market map replays a stored session.** Owner approved
+  `design/heatmap-replay.md` with all eight decisions as recommended. A
+  Replay button beside the legend opens session chips (the newest six stored,
+  the exchange's date) and a transport — play/pause, step, a scrubber of 26
+  fifteen-minute frames (14 on an early close), 600 ms each, no speed control;
+  the URL carries `session` and `at`. It lands on the last frame, paused, which
+  is the map after the close; nothing autoplays or loops. Under Motion it is
+  rule 1, a change the reader chose: in replay only a tile's colour eases over
+  `--dur-tick` on `--ease`, position never moves, digits snap, and under
+  reduced motion the colours snap while play still steps. At 390 the chips
+  scroll away with the header and the transport is the one strip pinned
+  above the bottom bar.
 - **2026-11-06 — The market's close is the top bar's at every width.**
   Owner, on a phone after hours: "Close · Thu, Nov 5" was still under the
   headline, where they expected it beside "After-Hours" in the top right. It

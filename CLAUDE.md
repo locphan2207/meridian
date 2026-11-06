@@ -57,7 +57,7 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              thirty-nine endpoints — validate, call one function, respond
+routes/api/              forty-one endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,wikipedia,commons}.ts
       lib/server/{http,cache,respond}.ts
@@ -107,6 +107,13 @@ routes/api/income/       the filed income statement behind the Earnings tab's Fl
       lib/server/xbrl.ts                       the instance and label linkbase, read without a DOM
       lib/domain/{incomeStatement,incomeSegments,incomeFlow}.ts
                                                which quarter and lines; which segments; the graph
+
+routes/api/map/sessions/  the map's replay: which stored sessions, and one as frames
+  lib/server/mapReplay.ts                      the newest six intraday sessions ⋈ today's
+                                               membership; no upstream read
+    lib/server/history/ports.ts                the intraday store, read only
+      lib/domain/{mapReplay,heat}.ts           frames, carry, missing; the sector and
+                                               breadth reduction live and replay share
 
 routes/api/{profile,logo}/  what the company is, atop Overview; its logo as an image
   lib/server/profile.ts                        four reads, settled independently
@@ -958,6 +965,13 @@ and the map tile's hover hairline are kept under it; everything else goes.
   caller). A name the join cannot establish is drawn without a colour, never
   with a guess, and the eyebrow names the close the colours belong to. The
   sector averages, breadth and the rail's movers are reductions of these rows.
+  **Replay** plays a stored session over today's members and weights: the
+  newest six intraday sessions stored for `5D`, 15-minute frames each measured
+  from the previous official close, the last frame the close itself, so it ends
+  on the map after the close (`design/heatmap-replay.md`; `domain/mapReplay.ts`,
+  and `reduceTape` in `domain/heat.ts`, which the live map's sectors and
+  breadth use too). A session stored without bases is not offered; the memory
+  driver has no Replay button.
 - **The terminal's headline price and day move are Nasdaq's, through the
   price store, and the regular session's at every hour**, as the map's colours
   are. During the session they are the store's latest sweep of Nasdaq's batch
