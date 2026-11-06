@@ -13,8 +13,14 @@ The same write-up as a page: https://claude.ai/artifact/RK2dNxtRqSR6H6zEVkHY49
 
 The owner is right that RIVN's short is about 17% of float. We can compute
 that float ourselves from public filings, and on the seven names measured we
-land within 0.3 points of finviz on six of them. For RIVN we get **17.0%**
-against Fintel's 17.36% and finviz's 17.26%.
+land within 0.3 points of finviz on six of them. For RIVN the SEC filings alone
+give **17.03%**. Adding the operating companies in the 13F register that the
+Ownership tab already reads gives **17.38%**, against Fintel's (Capital IQ's)
+17.36% and finviz's 17.26%. Uber's 19.55M shares are the difference.
+
+The Ownership tab's data alone is not enough: it gives RIVN 15.4% and TSLA
+2.15% (section 1a). Each of its two reads covers part of what is needed, and
+one of them supplies the piece the SEC reads cannot find.
 
 A float is the shares outstanding minus the shares held by people who are not
 going to trade them: officers, directors, founders, and strategic holders such
@@ -30,6 +36,86 @@ It is not cheap to build. Reading a name from scratch takes 140 to 420 EDGAR
 requests, so it cannot be done when a drawer opens. It has to be built like
 the screener's columns: a background warmer, stored, and updated each day
 from the few new filings.
+
+## 1a. Why not the Ownership tab's data
+
+The owner asked: "We literally have an Ownership subtab, can't you use that
+info?" That was measured, not argued. The test used the tab's own two reads,
+through `GET /api/ownership/{symbol}` on the dev server at one request every
+three seconds:
+
+- `nasdaq.insiderTrades`: the newest 50 Form 4 rows (`INSIDER_ROWS`), each
+  with `heldAfter`. The latest row per insider is taken as that insider's
+  holding.
+- `nasdaq.institutionalHoldings`: the 13F register's top twelve holders.
+
+The float here is outstanding (the cover) minus the latest `heldAfter` per
+insider, minus the holders in that register that are operating companies.
+
+| Name | Ownership tab only | Short % float | SEC reads (section 4) | finviz |
+| --- | ---: | ---: | ---: | ---: |
+| RIVN | 1,064.8M | 15.41% | 963.6M · 17.03% (hybrid 944.0M · **17.38%**) | 950.5M · 17.26% (Fintel 17.36%) |
+| TSLA | 3,221.5M | 2.15% | 2,821.1M · 2.46% | 2.82B · 2.46% |
+| CRCL | 234.7M | 11.81% | 195.5M · 14.18% | 193.4M · 14.34% |
+| LOVE | 13.70M | 23.28% | 11.58M · 27.56% | 13.54M · 23.58% |
+
+**What the tab's reads miss:**
+
+- **Holders that file neither a Form 4 nor a 13F.** Global Oryx holds
+  113,934,082 RIVN shares, 7.8% of Class A. It is under 10%, so it files no
+  Form 4. It is not a US institutional manager, so it files no 13F. Only its
+  13G and the proxy show it. Volkswagen appears in the tab only because it
+  crossed 10% and files Forms 4. Its 13F register entry does not exist, since
+  VW files none.
+- **Every line after the first.** Nasdaq's row carries one `sharesHeld`
+  figure: the line that traded. Musk's row says 727,704,534. His Form 4 lines
+  are 710,172,677 direct plus 413,152,109 in his trust, and the trust line is
+  missing from the row. Scaringe's row says 878,253 against 3,513,316 Class A
+  across his lines. TSLA's float comes out 400M too high.
+- **The 50-row window.** At CRCL it reaches back only to 2026-08-05, and none
+  of the venture holders (IDG, Oak, Accel, General Catalyst) are in it. Their
+  shares are known only from 13Gs under 13d-1(d). At LOVE the window reaches
+  back to April 2025, so it picks up insiders who have left.
+- **Telling strategic holders apart in the 13F register.** This cannot be
+  done from the register alone. IDG's China funds (CRCL) and Senvest (LOVE)
+  look like any other manager. The 13G's rule box is what classifies them, and
+  that is an SEC read.
+
+**What the register adds that the SEC reads cannot find.** It catches
+operating companies holding under 5%. Uber Technologies holds 19,553,911 RIVN
+shares as of 2026-06-30, confirmed in Uber's own 13F-HR (accession
+`0001552781-26-000415`, `infotable.xml`). That is 1.3% of Class A, below the
+5% at which a schedule is due, so no filing on Rivian's side shows it. EDGAR
+has no per-issuer index of 13F holdings, so the register is the only keyless
+place this fact appears. Subtracting it closes the RIVN gap: 963,552,063 −
+19,553,911 = **943,998,152**, against Capital IQ's ~945M, so **17.38%**
+against 17.36%.
+
+**How an operating company is told apart.** A holder in the register is
+strategic when:
+
+- its name matches a company in `company_tickers.json` (already read daily by
+  `sources/sec.ts`), and
+- that company's `submissions` record carries a SIC code outside 6000–6799
+  (finance, insurance, holding and investment offices).
+
+Uber is 7389 and Amazon is a retailer, so both are strategic. Berkshire
+Hathaway (AAPL, 227.9M) is an insurer, SIC 6331, so it stays in float, which
+is where finviz and Yahoo keep it. Managers and sovereign funds (Vanguard,
+Norges Bank) match no listed operating company and stay in float. On TSLA,
+CRCL, LOVE, AAPL, GOOGL and META, the register's top twelve contain no
+operating company. RIVN is the only name here this rule changes.
+
+**Recommendation: the hybrid.** Use the SEC reads for insiders and schedules,
+and the Ownership tab's register for operating-company holders under 5%. The
+register is already read and cached for six hours for the tab, so the hybrid
+adds at most one `submissions` read, cached for a month, per operating company
+it finds. The tab's insider rows cannot replace the Form 4 reads: they miss
+lines, they stop at 50 rows, and they carry no CIK to join on. The register
+also cannot replace the 13G reads.
+
+The register's cap of twelve holders is a limit. A corporate holder ranked
+thirteenth is missed. Asking Nasdaq for more rows was not tested.
 
 ## 1. Why there is no float to read
 
@@ -119,7 +205,9 @@ below exists because of a case that was measured:
    - every Section 16 insider (officer, director, ≥10% owner), counting
      non-derivative lines in the listed class only;
    - every 13D filer;
-   - every 13G filer under 13d-1(c) or (d).
+   - every 13G filer under 13d-1(c) or (d);
+   - every operating company in Nasdaq's 13F register (section 1a): a listed
+     company with a SIC code outside 6000–6799, at its 13F figure.
 
    **Kept in float:** 13G under 13d-1(b), the passive institutions.
    Vanguard, BlackRock and Fidelity hold index and active positions that trade.
@@ -158,7 +246,7 @@ refused (`403`), so its RIVN figure is the owner's.
 
 | Name | Outstanding (cover) | Our float | Short % float, ours | finviz float · % | Yahoo float · % | % of outstanding (today's tile) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| RIVN (Class A) | 1,455.70M | 963.55M | **17.03%** | 950.54M · 17.26% | 956.86M · 14.31%¹ | 11.27% |
+| RIVN (Class A) | 1,455.70M | 963.55M (hybrid 944.00M) | **17.03%** (hybrid **17.38%**) | 950.54M · 17.26% | 956.86M · 14.31%¹ | 11.27% |
 | AAPL | 14,532.18M | 14,523.30M | **0.91%** | 14.58B · 0.90% | 14.51B · 0.91% | 0.91% |
 | GOOGL (Class A) | 5,888M² | 5,883.0M³ | **1.33%** | 5.85B · 1.34% | 10.95B⁴ · 1.33% | 1.33% |
 | TSLA | 3,952.76M | 2,821.10M | **2.46%** | 2.82B · 2.46% | 2.82B · 1.96%¹ | 1.75% |
@@ -174,11 +262,10 @@ Class A plus Class C.
 
 **How close we land.** Against finviz, our float is within 1.4% on RIVN,
 AAPL, GOOGL, TSLA, META and CRCL, and within 0.25 points on short % for all
-six. RIVN comes out at 17.0% against the 17.26–17.36% traders see. The
-remaining ~13–18M gap to finviz and Capital IQ is not explained by any filing
-we read. The proxy's "executive officers and directors as a group" line
-(14.77M) counts RSUs and options vesting within 60 days, so a vendor that
-subtracts it would land near 954M. That is a guess, and we do not make it.
+six. From the SEC reads alone, RIVN comes out at 17.0% against the
+17.26–17.36% traders see. The remaining ~19M gap is Uber's 19,553,911 shares.
+They appear only in the 13F register (section 1a), and with them RIVN is
+944.0M and 17.38%.
 
 **Where we differ, and why:**
 
@@ -278,14 +365,14 @@ CRCL 1876042, LOVE 1701758.
 
 **The Positioning tile** when a float is known (RIVN):
 
-> **Short % of float** 17.0%
-> 164.1M short · float 963.6M, from SEC filings as of Nov 6 · settled Oct 15
+> **Short % of float** 17.4%
+> 164.1M short · float 944.0M, from SEC filings and 13F reports as of Nov 6 · settled Oct 15
 > 11.3% of shares outstanding
 
 The float's own provenance line is required. It is our reduction, not a
 published figure, so it says so and gives its date. The date is the newest
 filing it read. Hovering or tapping lists the excluded holders (Volkswagen
-209.8M, Amazon 162.1M, Global Oryx 113.9M, insiders 6.4M), each with its form
+209.8M, Amazon 162.1M, Global Oryx 113.9M, Uber 19.6M, insiders 6.4M), each with its form
 and date. A reader can check those against Fintel, and that is the point of
 showing them.
 
@@ -352,7 +439,11 @@ fixtures in `domain/fixtures/`:
 
 - **RIVN**: VW's Form 4 and its 13G/A collapse to one holder; Amazon's 2022 13G
   counts because the proxy names it; Oryx's group figure is the maximum, not a
-  sum; Scaringe's Class B is not subtracted from Class A. Expect 963,552,063.
+  sum; Scaringe's Class B is not subtracted from Class A. Expect 963,552,063,
+  then 943,998,152 once Uber (a register holder, SIC 7389) is subtracted.
+- **Register classification**: Uber and Amazon are operating companies;
+  Berkshire (SIC 6331) and Norges Bank are not. A holder already counted from
+  a schedule (Amazon) is counted once, joined by CIK.
 - **TSLA**: a Form 4 within 45 days beats the 13G that disclaims the award
   (1,123,324,786, not 699,580,882); 2011 13Gs not named in the proxy drop out.
 - **GOOGL**: a Class A 13G made of convertible Class B subtracts nothing from
@@ -405,14 +496,16 @@ fixtures in `domain/fixtures/`:
    new filing to explain the move, could be flagged in the log. It is not
    measured here.
 
-**The honest label:** "Short % of float · float 963.6M, Meridian's reduction
-of SEC filings (Forms 3/4/5, 13D/G, proxy) as of Nov 6". The word "float"
+**The honest label:** "Short % of float · float 944.0M, Meridian's reduction
+of SEC filings (Forms 3/4/5, 13D/G, proxy, 13F) as of Nov 6". The word "float"
 alone would imply a published figure.
 
 ## 9. Decisions for the owner
 
-1. **Build it**, as a warmer over the screener's $2B population plus names
-   opened, stored like the screener's columns, with about a three-day
+1. **Build it as the hybrid**: SEC reads for insiders and schedules, plus
+   the operating companies in the 13F register the Ownership tab already reads
+   (section 1a). Run it as a warmer over the screener's $2B population plus
+   names opened, stored like the screener's columns, with about a three-day
    first backfill? *(Recommended.)* The alternative is to keep "% of shares
    outstanding". On-demand reads per drawer are not viable at 30–85 seconds.
 2. **Hedge funds and activists.** Should a 13D filer, or a 13d-1(c) filer
