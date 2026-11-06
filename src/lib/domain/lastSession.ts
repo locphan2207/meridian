@@ -40,27 +40,29 @@
  * than given a guess: absent means absent, and the map draws it uncoloured.
  */
 
+import type { TapeSession } from "./session";
+
 /** How the screener's snapshot relates to the last completed session. */
-export type ScreenerBasis = 'last' | 'previous';
+export type ScreenerBasis = "last" | "previous";
 
 /** The last session as one quote page states it. */
 export interface SessionAnchor {
-	/** `YYYY-MM-DD`. */
-	date: string;
-	symbol: string;
-	close: number;
-	change: number;
+  /** `YYYY-MM-DD`. */
+  date: string;
+  symbol: string;
+  close: number;
+  change: number;
 }
 
 /** The screener's dated read, and the same name's row in the download. */
 export interface ScreenerDating {
-	/** `YYYY-MM-DD`. */
-	date: string;
-	symbol: string;
-	/** The close the dated read gave for `symbol`. */
-	close: number;
-	/** The close the download gave for `symbol` — must be the same publication. */
-	downloaded?: number;
+  /** `YYYY-MM-DD`. */
+  date: string;
+  symbol: string;
+  /** The close the dated read gave for `symbol`. */
+  close: number;
+  /** The close the download gave for `symbol` — must be the same publication. */
+  downloaded?: number;
 }
 
 /**
@@ -69,7 +71,7 @@ export interface ScreenerDating {
  * tolerance, scaled up for a price in the hundreds of thousands.
  */
 export function sameClose(a: number, b: number): boolean {
-	return Math.abs(a - b) <= Math.max(0.005, Math.abs(b) * 1e-6) + 1e-9;
+  return Math.abs(a - b) <= Math.max(0.005, Math.abs(b) * 1e-6) + 1e-9;
 }
 
 /**
@@ -77,34 +79,40 @@ export function sameClose(a: number, b: number): boolean {
  * be established with certainty.
  */
 export function screenerBasis(
-	anchor: SessionAnchor | undefined,
-	screener: ScreenerDating | undefined
+  anchor: SessionAnchor | undefined,
+  screener: ScreenerDating | undefined,
 ): ScreenerBasis | undefined {
-	if (!anchor || !screener || screener.symbol !== anchor.symbol) return undefined;
-	if (screener.downloaded === undefined || !sameClose(screener.downloaded, screener.close)) {
-		return undefined;
-	}
+  if (!anchor || !screener || screener.symbol !== anchor.symbol)
+    return undefined;
+  if (
+    screener.downloaded === undefined ||
+    !sameClose(screener.downloaded, screener.close)
+  ) {
+    return undefined;
+  }
 
-	if (screener.date === anchor.date) {
-		return sameClose(screener.close, anchor.close) ? 'last' : undefined;
-	}
-	if (screener.date < anchor.date) {
-		return sameClose(screener.close, anchor.close - anchor.change) ? 'previous' : undefined;
-	}
-	return undefined;
+  if (screener.date === anchor.date) {
+    return sameClose(screener.close, anchor.close) ? "last" : undefined;
+  }
+  if (screener.date < anchor.date) {
+    return sameClose(screener.close, anchor.close - anchor.change)
+      ? "previous"
+      : undefined;
+  }
+  return undefined;
 }
 
 /** What one name's batch quote says about the last session. */
 export interface QuotedClose {
-	lastClose?: number;
-	/** Present only where nothing has traded since the close. */
-	closeMove?: number;
+  lastClose?: number;
+  /** Present only where nothing has traded since the close. */
+  closeMove?: number;
 }
 
 /** One name's screener row: its close and move in the screener's session. */
 export interface ScreenedClose {
-	close: number;
-	pct?: number;
+  close: number;
+  pct?: number;
 }
 
 /**
@@ -112,13 +120,193 @@ export interface ScreenedClose {
  * when it cannot be known.
  */
 export function lastSessionMove(
-	basis: ScreenerBasis | undefined,
-	quoted: QuotedClose | undefined,
-	screened: ScreenedClose | undefined
+  basis: ScreenerBasis | undefined,
+  quoted: QuotedClose | undefined,
+  screened: ScreenedClose | undefined,
 ): number | undefined {
-	if (basis === 'last' && screened?.pct !== undefined) return screened.pct;
-	if (basis === 'previous' && quoted?.lastClose !== undefined && screened) {
-		return (quoted.lastClose / screened.close - 1) * 100;
-	}
-	return quoted?.closeMove;
+  if (basis === "last" && screened?.pct !== undefined) return screened.pct;
+  if (basis === "previous" && quoted?.lastClose !== undefined && screened) {
+    return (quoted.lastClose / screened.close - 1) * 100;
+  }
+  return quoted?.closeMove;
+}
+
+/* ---- Which session a close belongs to ----------------------------------- */
+
+const MONTHS: Record<string, string> = {
+  Jan: "01",
+  Feb: "02",
+  Mar: "03",
+  Apr: "04",
+  May: "05",
+  Jun: "06",
+  Jul: "07",
+  Aug: "08",
+  Sep: "09",
+  Oct: "10",
+  Nov: "11",
+  Dec: "12",
+};
+
+/**
+ * The session a batch-quote row's close belongs to, from its
+ * `lastTradeTimestamp`, or `undefined` where the stamp does not say.
+ *
+ * - **Once the market is closed** (from 20:00 ET) an untraded row carries a
+ *   bare date, and that date is the close's. On 5 November 2026 at 20:17 ET it
+ *   read `"Nov 4, 2026"` beside AAPL's $349.51 and +5.31% — Wednesday's close
+ *   and Wednesday's move, a session behind, while the day's bars said Thursday
+ *   closed at $344.17. Undated, that row was taken for Thursday's close.
+ * - **A trade at or after 16:00** (`"Nov 5, 2026 7:59 PM ET"`) is the
+ *   evening after that day's session, so the close it is measured from is
+ *   that day's.
+ * - **Anything else** — a pre-market trade, or the pre-market's bare date,
+ *   which is *today's* stamped over yesterday's price — says nothing.
+ */
+export function closeDateOf(
+  stamp: string | undefined,
+  session: TapeSession | undefined,
+): string | undefined {
+  const m =
+    /^\s*([A-Z][a-z]{2}) (\d{1,2}), (\d{4})(?:\s+(\d{1,2}):(\d{2})\s*([AP]M))?/i.exec(
+      stamp ?? "",
+    );
+  const month = m && MONTHS[m[1]];
+  if (!m || !month) return undefined;
+  const date = `${m[3]}-${month}-${m[2].padStart(2, "0")}`;
+  if (m[4] === undefined) return session === "closed" ? date : undefined;
+  const hour = (Number(m[4]) % 12) + (/pm/i.test(m[6]) ? 12 : 0);
+  return (session === "post" || session === "closed") && hour >= 16
+    ? date
+    : undefined;
+}
+
+/** Nasdaq's `/market-info`, the fields that date the last session. */
+export interface MarketCalendar {
+  /** `"2026-11-05T16:00:00"`, Eastern wall-clock time: the latest session's close. */
+  closeRaw?: string;
+  /** `"Nov 5, 2026"`. */
+  previousTradeDate?: string;
+  isBusinessDay?: boolean;
+}
+
+/**
+ * The last completed regular session's date, `YYYY-MM-DD`, from Nasdaq's
+ * market calendar, or `undefined` when it does not say.
+ *
+ * The calendar is the one read that states this outright, and it kept
+ * stating it when the quotes did not: at 21:05 ET on 5 November it read
+ * `closeRaw: 2026-11-05T16:00:00` while the batch quote, the quote page and
+ * the screener all said Wednesday. The session whose close has passed is the
+ * last one; before it closes, the trade date before it is.
+ *
+ * `now` is the Eastern wall clock as `easternOf` gives it.
+ */
+export function lastSessionDate(
+  cal: MarketCalendar | undefined,
+  now: { date: string; minutes: number },
+): string | undefined {
+  if (!cal) return undefined;
+  const close = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(cal.closeRaw ?? "");
+  if (close && cal.isBusinessDay !== false) {
+    const minutes = Number(close[2]) * 60 + Number(close[3]);
+    const passed =
+      close[1] < now.date || (close[1] === now.date && now.minutes >= minutes);
+    if (passed) return close[1];
+  }
+  const m = /\b([A-Z][a-z]{2}) (\d{1,2}), (\d{4})\b/.exec(
+    cal.previousTradeDate ?? "",
+  );
+  const month = m && MONTHS[m[1]];
+  const previous =
+    m && month ? `${m[3]}-${month}-${m[2].padStart(2, "0")}` : undefined;
+  // A "previous" trade date that is not before the open session is not one.
+  if (previous && close && previous >= close[1] && cal.isBusinessDay !== false)
+    return undefined;
+  return previous && previous <= now.date ? previous : undefined;
+}
+
+/**
+ * Whether a capture outside the session holds the last session's closes, so
+ * the store may rest on it until the next open.
+ *
+ * It does not when the join is dated to another session than the calendar's,
+ * or when most of the closes it dated are another session's — Nasdaq's quote
+ * stack had rolled back a day, and resting on that would show Wednesday all
+ * night. Then it is read again later, until the quotes catch up. With nothing
+ * to compare (no calendar, no dated close) it is taken as it is, as before.
+ */
+export function captureSettled(
+  closeDates: readonly (string | undefined)[],
+  last: string | undefined,
+  joinDate: string | undefined,
+): boolean {
+  if (!last) return true;
+  if (joinDate && joinDate !== last) return false;
+  const counts = new Map<string, number>();
+  for (const d of closeDates) if (d) counts.set(d, (counts.get(d) ?? 0) + 1);
+  let best: string | undefined;
+  for (const [d, n] of counts)
+    if (best === undefined || n > counts.get(best)!) best = d;
+  return best === undefined || best === last;
+}
+
+/* ---- The headline's close, confirmed ------------------------------------ */
+
+/** One daily bar, as the historical read answers it. */
+export interface DailyClose {
+  date: string;
+  close: number;
+  volume?: number;
+}
+
+/** A headline outside the session: the close, its date, and its move where known. */
+export interface ClosedHeadline {
+  px: number;
+  /** `YYYY-MM-DD` of the session `px` closed, where known. */
+  date?: string;
+  pct?: number;
+  change?: number;
+  prevClose?: number;
+  /** The session's volume, where the daily bar carried it. */
+  volume?: number;
+}
+
+/**
+ * The headline outside the session for one name, from the official record
+ * where it has the last session, else from what the quotes held.
+ *
+ * The daily bars are the exchange's closes as Nasdaq records them — the
+ * session's official close, not the last print (MSFT: $535.93 against a
+ * 16:00 bar of $534.40 on 5 November) — so when they hold a bar dated `last`
+ * and the bar before it, that pair *is* the headline: the close and its move
+ * from the close before. Otherwise the held figure stands only when it is
+ * dated `last`; one dated to another session keeps its price and its date
+ * but loses its move, and the header dashes it rather than show a day it
+ * does not belong to. With no calendar, the held figure is taken as it is.
+ */
+export function confirmClose(
+  last: string | undefined,
+  daily: readonly DailyClose[] | undefined,
+  held: ClosedHeadline | undefined,
+): ClosedHeadline | undefined {
+  if (last && daily?.length) {
+    const i = daily.findIndex((b) => b.date === last);
+    if (i > 0 && daily[i].close > 0 && daily[i - 1].close > 0) {
+      const px = daily[i].close;
+      const prev = daily[i - 1].close;
+      const volume = daily[i].volume;
+      return {
+        px,
+        date: last,
+        pct: (px / prev - 1) * 100,
+        change: px - prev,
+        prevClose: prev,
+        ...(volume !== undefined && volume > 0 ? { volume } : {}),
+      };
+    }
+  }
+  if (!held) return undefined;
+  if (!last || held.date === last) return held;
+  return { px: held.px, date: held.date };
 }

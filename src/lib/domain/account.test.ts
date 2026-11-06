@@ -5,303 +5,368 @@
  * it gets a unit test, and the route tests are free to be about routes.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 import {
-	applyPrefsPatch,
-	assertPassword,
-	DEFAULT_PREFS,
-	initialsOf,
-	MAX_NAME_LENGTH,
-	MAX_REFRESH_SECONDS,
-	MAX_WATCHLIST,
-	mergeLists,
-	MIN_REFRESH_SECONDS,
-	normaliseEmail,
-	normaliseName,
-	normaliseSymbol,
-	normaliseSymbols,
-	openingSymbol,
-	passwordMeetsRule,
-	prefsFromStore
-} from './account';
-import { DRAWER_TABS } from '$lib/data/api';
+  applyPrefsPatch,
+  assertPassword,
+  DEFAULT_PREFS,
+  initialsOf,
+  MAX_NAME_LENGTH,
+  MAX_REFRESH_SECONDS,
+  MAX_WATCHLIST,
+  mergeLists,
+  MIN_REFRESH_SECONDS,
+  normaliseEmail,
+  normaliseName,
+  normaliseSymbol,
+  normaliseSymbols,
+  openingSymbol,
+  passwordMeetsRule,
+  prefsFromStore,
+} from "./account";
+import { DRAWER_TABS } from "$lib/data/api";
 
 const codeOf = (fn: () => unknown): string => {
-	try {
-		fn();
-	} catch (e) {
-		return (e as { code?: string }).code ?? 'no-code';
-	}
-	return 'did-not-throw';
+  try {
+    fn();
+  } catch (e) {
+    return (e as { code?: string }).code ?? "no-code";
+  }
+  return "did-not-throw";
 };
 
-describe('normaliseEmail', () => {
-	it('folds case and trims', () => {
-		expect(normaliseEmail('  Ada@Desk.com ')).toBe('ada@desk.com');
-	});
+describe("normaliseEmail", () => {
+  it("folds case and trims", () => {
+    expect(normaliseEmail("  Ada@Desk.com ")).toBe("ada@desk.com");
+  });
 
-	it('does not strip dots — a.b@ and ab@ are two mailboxes almost everywhere', () => {
-		expect(normaliseEmail('a.b@desk.com')).toBe('a.b@desk.com');
-	});
+  it("does not strip dots — a.b@ and ab@ are two mailboxes almost everywhere", () => {
+    expect(normaliseEmail("a.b@desk.com")).toBe("a.b@desk.com");
+  });
 
-	it('accepts the addresses people actually have', () => {
-		for (const address of ['ada+trading@desk.com', 'ada_lovelace@sub.desk.co.uk', 'a@b.co']) {
-			expect(normaliseEmail(address)).toBe(address);
-		}
-	});
+  it("accepts the addresses people actually have", () => {
+    for (const address of [
+      "ada+trading@desk.com",
+      "ada_lovelace@sub.desk.co.uk",
+      "a@b.co",
+    ]) {
+      expect(normaliseEmail(address)).toBe(address);
+    }
+  });
 
-	it('refuses what is not an address', () => {
-		for (const bad of ['', '   ', 'ada', 'ada@', '@desk.com', 'ada@desk', 'a b@desk.com', 42]) {
-			expect(() => normaliseEmail(bad)).toThrow();
-		}
-		expect(codeOf(() => normaliseEmail(`${'a'.repeat(250)}@desk.com`))).toBe('email_invalid');
-	});
+  it("refuses what is not an address", () => {
+    for (const bad of [
+      "",
+      "   ",
+      "ada",
+      "ada@",
+      "@desk.com",
+      "ada@desk",
+      "a b@desk.com",
+      42,
+    ]) {
+      expect(() => normaliseEmail(bad)).toThrow();
+    }
+    expect(codeOf(() => normaliseEmail(`${"a".repeat(250)}@desk.com`))).toBe(
+      "email_invalid",
+    );
+  });
 });
 
-describe('normaliseName', () => {
-	it('collapses whitespace, including the newline a paste brings', () => {
-		expect(normaliseName('  Ada   Byron\tKing ')).toBe('Ada Byron King');
-		expect(normaliseName('Ada\nKing')).toBe('Ada King');
-	});
+describe("normaliseName", () => {
+  it("collapses whitespace, including the newline a paste brings", () => {
+    expect(normaliseName("  Ada   Byron\tKing ")).toBe("Ada Byron King");
+    expect(normaliseName("Ada\nKing")).toBe("Ada King");
+  });
 
-	it('refuses blank, over-long, and non-whitespace control characters', () => {
-		expect(codeOf(() => normaliseName('  '))).toBe('name_required');
-		expect(codeOf(() => normaliseName('x'.repeat(MAX_NAME_LENGTH + 1)))).toBe('name_too_long');
-		expect(codeOf(() => normaliseName(`Ada${String.fromCharCode(0)}King`))).toBe('name_invalid');
-	});
+  it("refuses blank, over-long, and non-whitespace control characters", () => {
+    expect(codeOf(() => normaliseName("  "))).toBe("name_required");
+    expect(codeOf(() => normaliseName("x".repeat(MAX_NAME_LENGTH + 1)))).toBe(
+      "name_too_long",
+    );
+    expect(
+      codeOf(() => normaliseName(`Ada${String.fromCharCode(0)}King`)),
+    ).toBe("name_invalid");
+  });
 });
 
-describe('the password rule', () => {
-	it('is the same rule the form promises', () => {
-		expect(passwordMeetsRule('analytical1engine')).toBe(true);
-		expect(passwordMeetsRule('ten chars!!')).toBe(true);
-		expect(passwordMeetsRule('nine1char')).toBe(false);
-		expect(passwordMeetsRule('onlylettersinhere')).toBe(false);
-	});
+describe("the password rule", () => {
+  it("is the same rule the form promises", () => {
+    expect(passwordMeetsRule("analytical1engine")).toBe(true);
+    expect(passwordMeetsRule("ten chars!!")).toBe(true);
+    expect(passwordMeetsRule("nine1char")).toBe(false);
+    expect(passwordMeetsRule("onlylettersinhere")).toBe(false);
+  });
 
-	it('counts non-Latin letters as letters', () => {
-		// `[^a-zA-Z]` would call every character here a non-letter and wave a
-		// ten-character all-letter password straight through.
-		expect(passwordMeetsRule('ααββγγδδεε')).toBe(false);
-		expect(passwordMeetsRule('ααββγγδδε1')).toBe(true);
-	});
+  it("counts non-Latin letters as letters", () => {
+    // `[^a-zA-Z]` would call every character here a non-letter and wave a
+    // ten-character all-letter password straight through.
+    expect(passwordMeetsRule("ααββγγδδεε")).toBe(false);
+    expect(passwordMeetsRule("ααββγγδδε1")).toBe(true);
+  });
 
-	it('throws with the field a form has to mark', () => {
-		expect(codeOf(() => assertPassword('short1'))).toBe('password_weak');
-		expect(codeOf(() => assertPassword(''))).toBe('password_required');
-		expect(assertPassword('analytical1engine')).toBe('analytical1engine');
-	});
+  it("throws with the field a form has to mark", () => {
+    expect(codeOf(() => assertPassword("short1"))).toBe("password_weak");
+    expect(codeOf(() => assertPassword(""))).toBe("password_required");
+    expect(assertPassword("analytical1engine")).toBe("analytical1engine");
+  });
 });
 
-describe('initialsOf', () => {
-	it('takes the first and last word', () => {
-		expect(initialsOf('Ada Lovelace')).toBe('AL');
-		expect(initialsOf('Ada Byron King')).toBe('AK');
-		expect(initialsOf('Prince')).toBe('P');
-	});
+describe("initialsOf", () => {
+  it("takes the first and last word", () => {
+    expect(initialsOf("Ada Lovelace")).toBe("AL");
+    expect(initialsOf("Ada Byron King")).toBe("AK");
+    expect(initialsOf("Prince")).toBe("P");
+  });
 
-	it('falls back to the email when there is no name', () => {
-		// The local part, not the domain: `ada.lovelace@desk.com` is a person
-		// called Ada Lovelace, not one called Ada Com.
-		expect(initialsOf(undefined, 'ada.lovelace@desk.com')).toBe('AL');
-		expect(initialsOf('', 'grace@desk.com')).toBe('G');
-	});
+  it("falls back to the email when there is no name", () => {
+    // The local part, not the domain: `ada.lovelace@desk.com` is a person
+    // called Ada Lovelace, not one called Ada Com.
+    expect(initialsOf(undefined, "ada.lovelace@desk.com")).toBe("AL");
+    expect(initialsOf("", "grace@desk.com")).toBe("G");
+  });
 });
 
-describe('symbols', () => {
-	it('normalises and refuses', () => {
-		expect(normaliseSymbol(' brk.b ')).toBe('BRK.B');
-		for (const bad of ['', 'TOOLONGSY', 'A B', '../secrets', 'NVDA/../AAPL', 42, null]) {
-			expect(() => normaliseSymbol(bad)).toThrow();
-		}
-	});
+describe("symbols", () => {
+  it("normalises and refuses", () => {
+    expect(normaliseSymbol(" brk.b ")).toBe("BRK.B");
+    for (const bad of [
+      "",
+      "TOOLONGSY",
+      "A B",
+      "../secrets",
+      "NVDA/../AAPL",
+      42,
+      null,
+    ]) {
+      expect(() => normaliseSymbol(bad)).toThrow();
+    }
+  });
 
-	it('keeps order, drops later duplicates, and caps', () => {
-		expect(normaliseSymbols(['spy', 'AAPL', 'SPY'])).toEqual(['SPY', 'AAPL']);
-		expect(normaliseSymbols([])).toEqual([]);
-		expect(codeOf(() => normaliseSymbols(new Array(MAX_WATCHLIST + 1).fill('NVDA')))).toBe(
-			'watchlist_full'
-		);
-	});
+  it("keeps order, drops later duplicates, and caps", () => {
+    expect(normaliseSymbols(["spy", "AAPL", "SPY"])).toEqual(["SPY", "AAPL"]);
+    expect(normaliseSymbols([])).toEqual([]);
+    expect(
+      codeOf(() => normaliseSymbols(new Array(MAX_WATCHLIST + 1).fill("NVDA"))),
+    ).toBe("watchlist_full");
+  });
 
-	it('refuses the whole list when one entry is malformed', () => {
-		// Dropping the bad entry and storing the rest would leave the client
-		// believing it wrote something it did not.
-		expect(() => normaliseSymbols(['NVDA', 'not a ticker', 'AAPL'])).toThrow();
-	});
+  it("refuses the whole list when one entry is malformed", () => {
+    // Dropping the bad entry and storing the rest would leave the client
+    // believing it wrote something it did not.
+    expect(() => normaliseSymbols(["NVDA", "not a ticker", "AAPL"])).toThrow();
+  });
 });
 
-describe('applyPrefsPatch', () => {
-	const base = () => ({ ...DEFAULT_PREFS });
+describe("applyPrefsPatch", () => {
+  const base = () => ({ ...DEFAULT_PREFS });
 
-	it('changes only the keys it carries', () => {
-		const next = applyPrefsPatch(base(), { chartRange: '1Y' });
-		expect(next.chartRange).toBe('1Y');
-		expect(next.drawerTab).toBe(DEFAULT_PREFS.drawerTab);
-	});
+  it("changes only the keys it carries", () => {
+    const next = applyPrefsPatch(base(), { chartRange: "1Y" });
+    expect(next.chartRange).toBe("1Y");
+    expect(next.drawerTab).toBe(DEFAULT_PREFS.drawerTab);
+  });
 
-	it('does not mutate what it was handed', () => {
-		const current = base();
-		applyPrefsPatch(current, { defaultView: 'map' });
-		expect(current.defaultView).toBe('terminal');
-	});
+  it("does not mutate what it was handed", () => {
+    const current = base();
+    applyPrefsPatch(current, { defaultView: "map" });
+    expect(current.defaultView).toBe("terminal");
+  });
 
-	it('clears the pinned symbol with null, and normalises it otherwise', () => {
-		const pinned = applyPrefsPatch(base(), { defaultSymbol: ' brk.b ' });
-		expect(pinned.defaultSymbol).toBe('BRK.B');
-		expect('defaultSymbol' in applyPrefsPatch(pinned, { defaultSymbol: null })).toBe(false);
-		expect('defaultSymbol' in applyPrefsPatch(pinned, { defaultSymbol: '' })).toBe(false);
-	});
+  it("clears the pinned symbol with null, and normalises it otherwise", () => {
+    const pinned = applyPrefsPatch(base(), { defaultSymbol: " brk.b " });
+    expect(pinned.defaultSymbol).toBe("BRK.B");
+    expect(
+      "defaultSymbol" in applyPrefsPatch(pinned, { defaultSymbol: null }),
+    ).toBe(false);
+    expect(
+      "defaultSymbol" in applyPrefsPatch(pinned, { defaultSymbol: "" }),
+    ).toBe(false);
+  });
 
-	it('refuses rather than clamping', () => {
-		expect(() => applyPrefsPatch(base(), { refreshSeconds: MIN_REFRESH_SECONDS - 1 })).toThrow();
-		expect(() => applyPrefsPatch(base(), { refreshSeconds: MAX_REFRESH_SECONDS + 1 })).toThrow();
-		expect(() => applyPrefsPatch(base(), { refreshSeconds: 20.5 })).toThrow();
-		expect(() => applyPrefsPatch(base(), { showGreeks: 'yes' as never })).toThrow();
-		expect(() => applyPrefsPatch(base(), { chartRange: '2W' as never })).toThrow();
-	});
+  it("refuses rather than clamping", () => {
+    expect(() =>
+      applyPrefsPatch(base(), { refreshSeconds: MIN_REFRESH_SECONDS - 1 }),
+    ).toThrow();
+    expect(() =>
+      applyPrefsPatch(base(), { refreshSeconds: MAX_REFRESH_SECONDS + 1 }),
+    ).toThrow();
+    expect(() => applyPrefsPatch(base(), { refreshSeconds: 20.5 })).toThrow();
+    expect(() =>
+      applyPrefsPatch(base(), { showGreeks: "yes" as never }),
+    ).toThrow();
+    expect(() =>
+      applyPrefsPatch(base(), { chartRange: "2W" as never }),
+    ).toThrow();
+  });
 
-	it('names the offending field, because a form has to mark one', () => {
-		try {
-			applyPrefsPatch(base(), { drawerTab: 'greeks' as never });
-			expect.unreachable('should have thrown');
-		} catch (e) {
-			expect((e as { field?: string }).field).toBe('drawerTab');
-		}
-	});
+  it("names the offending field, because a form has to mark one", () => {
+    try {
+      applyPrefsPatch(base(), { drawerTab: "greeks" as never });
+      expect.unreachable("should have thrown");
+    } catch (e) {
+      expect((e as { field?: string }).field).toBe("drawerTab");
+    }
+  });
 });
 
-describe('the drawer tab preference', () => {
-	const base = () => ({ ...DEFAULT_PREFS });
+describe("the drawer tab preference", () => {
+  const base = () => ({ ...DEFAULT_PREFS });
 
-	/*
-	 * The regression: the drawer drew seven tabs from one list while this
-	 * validator checked a second list of six, so leaving a stock on Ownership
-	 * made every preferences write a 400 — and the range and greeks riding in
-	 * the same PATCH were lost with it.
-	 */
-	it('accepts ownership, alongside the rest of the same write', () => {
-		const next = applyPrefsPatch(base(), { drawerTab: 'ownership', chartRange: '1Y' });
-		expect(next.drawerTab).toBe('ownership');
-		expect(next.chartRange).toBe('1Y');
-	});
+  /*
+   * The regression: the drawer drew seven tabs from one list while this
+   * validator checked a second list of six, so leaving a stock on Ownership
+   * made every preferences write a 400 — and the range and greeks riding in
+   * the same PATCH were lost with it.
+   */
+  it("accepts ownership, alongside the rest of the same write", () => {
+    const next = applyPrefsPatch(base(), {
+      drawerTab: "ownership",
+      chartRange: "1Y",
+    });
+    expect(next.drawerTab).toBe("ownership");
+    expect(next.chartRange).toBe("1Y");
+  });
 
-	it('accepts every tab the drawer draws', () => {
-		for (const tab of DRAWER_TABS) {
-			expect(applyPrefsPatch(base(), { drawerTab: tab }).drawerTab).toBe(tab);
-		}
-	});
+  it("accepts every tab the drawer draws", () => {
+    for (const tab of DRAWER_TABS) {
+      expect(applyPrefsPatch(base(), { drawerTab: tab }).drawerTab).toBe(tab);
+    }
+  });
 
-	it('still rejects a tab that does not exist', () => {
-		expect(codeOf(() => applyPrefsPatch(base(), { drawerTab: 'positions' as never }))).toBe(
-			'pref_invalid'
-		);
-	});
+  it("still rejects a tab that does not exist", () => {
+    expect(
+      codeOf(() =>
+        applyPrefsPatch(base(), { drawerTab: "positions" as never }),
+      ),
+    ).toBe("pref_invalid");
+  });
 
-	/*
-	 * Sentiment was merged into Signals. A browser still on the bundle from
-	 * before that deploy keeps sending it, and rejecting it would fail the whole
-	 * write — the range and greeks in the same PATCH with it.
-	 */
-	it('takes the retired sentiment tab as Signals, alongside the rest of the write', () => {
-		const next = applyPrefsPatch(base(), { drawerTab: 'sentiment' as never, chartRange: '1Y' });
-		expect(next.drawerTab).toBe('signals');
-		expect(next.chartRange).toBe('1Y');
-	});
+  /*
+   * Sentiment was merged into Signals. A browser still on the bundle from
+   * before that deploy keeps sending it, and rejecting it would fail the whole
+   * write — the range and greeks in the same PATCH with it.
+   */
+  it("takes the retired sentiment tab as Signals, alongside the rest of the write", () => {
+    const next = applyPrefsPatch(base(), {
+      drawerTab: "sentiment" as never,
+      chartRange: "1Y",
+    });
+    expect(next.drawerTab).toBe("signals");
+    expect(next.chartRange).toBe("1Y");
+  });
 
-	it('is an alias, not a default: other retired-looking ids still reject', () => {
-		for (const tab of ['Sentiment', 'sentiment ', 'positions', '']) {
-			expect(codeOf(() => applyPrefsPatch(base(), { drawerTab: tab as never }))).toBe('pref_invalid');
-		}
-	});
+  it("is an alias, not a default: other retired-looking ids still reject", () => {
+    for (const tab of ["Sentiment", "sentiment ", "positions", ""]) {
+      expect(
+        codeOf(() => applyPrefsPatch(base(), { drawerTab: tab as never })),
+      ).toBe("pref_invalid");
+    }
+  });
 
-	it('is one list, in the order the tab bar reads', () => {
-		expect([...DRAWER_TABS]).toEqual([
-			'overview',
-			'signals',
-			'news',
-			'earnings',
-			'ownership',
-			'chain'
-		]);
-		expect(DRAWER_TABS[0]).toBe(DEFAULT_PREFS.drawerTab);
-	});
+  it("is one list, in the order the tab bar reads", () => {
+    expect([...DRAWER_TABS]).toEqual([
+      "overview",
+      "signals",
+      "news",
+      "earnings",
+      "ownership",
+      "chain",
+    ]);
+    expect(DRAWER_TABS[0]).toBe(DEFAULT_PREFS.drawerTab);
+  });
 });
 
-describe('prefsFromStore', () => {
-	it('keeps a stored tab the drawer draws', () => {
-		expect(prefsFromStore({ drawerTab: 'ownership' }, 0).drawerTab).toBe('ownership');
-	});
+describe("prefsFromStore", () => {
+  it("keeps a stored tab the drawer draws", () => {
+    expect(prefsFromStore({ drawerTab: "ownership" }, 0).drawerTab).toBe(
+      "ownership",
+    );
+  });
 
-	it('opens a stored sentiment tab on Signals, where its content went', () => {
-		expect(prefsFromStore({ drawerTab: 'sentiment' }, 0).drawerTab).toBe('signals');
-	});
+  it("opens a stored sentiment tab on Signals, where its content went", () => {
+    expect(prefsFromStore({ drawerTab: "sentiment" }, 0).drawerTab).toBe(
+      "signals",
+    );
+  });
 
-	it('falls back to the default for a value this version no longer has', () => {
-		const prefs = prefsFromStore({ drawerTab: 'positions', chartRange: '2W', defaultView: 'x' }, 0);
-		expect(prefs.drawerTab).toBe(DEFAULT_PREFS.drawerTab);
-		expect(prefs.chartRange).toBe(DEFAULT_PREFS.chartRange);
-		expect(prefs.defaultView).toBe(DEFAULT_PREFS.defaultView);
-	});
+  it("falls back to the default for a value this version no longer has", () => {
+    const prefs = prefsFromStore(
+      { drawerTab: "positions", chartRange: "2W", defaultView: "x" },
+      0,
+    );
+    expect(prefs.drawerTab).toBe(DEFAULT_PREFS.drawerTab);
+    expect(prefs.chartRange).toBe(DEFAULT_PREFS.chartRange);
+    expect(prefs.defaultView).toBe(DEFAULT_PREFS.defaultView);
+  });
 
-	it('fills an empty document with the defaults', () => {
-		expect(prefsFromStore(undefined, 7)).toEqual({ ...DEFAULT_PREFS, updatedAt: 7 });
-	});
+  it("fills an empty document with the defaults", () => {
+    expect(prefsFromStore(undefined, 7)).toEqual({
+      ...DEFAULT_PREFS,
+      updatedAt: 7,
+    });
+  });
 });
 
-describe('mergeLists', () => {
-	it('puts the anonymous list first and keeps the stored remainder', () => {
-		expect(mergeLists(['TSLA', 'NVDA'], ['NVDA', 'AAPL'])).toEqual(['TSLA', 'NVDA', 'AAPL']);
-	});
+describe("mergeLists", () => {
+  it("puts the anonymous list first and keeps the stored remainder", () => {
+    expect(mergeLists(["TSLA", "NVDA"], ["NVDA", "AAPL"])).toEqual([
+      "TSLA",
+      "NVDA",
+      "AAPL",
+    ]);
+  });
 
-	it('is a no-op when the local list is empty', () => {
-		expect(mergeLists([], ['NVDA', 'AAPL'])).toEqual(['NVDA', 'AAPL']);
-	});
+  it("is a no-op when the local list is empty", () => {
+    expect(mergeLists([], ["NVDA", "AAPL"])).toEqual(["NVDA", "AAPL"]);
+  });
 
-	it('drops anything malformed and stops at the cap', () => {
-		// Lower case is malformed by the time a list reaches here — the rail
-		// upper-cases on the way in, so anything that did not is not a ticker.
-		expect(mergeLists(['nvda', 'NVDA'], [])).toEqual(['NVDA']);
+  it("drops anything malformed and stops at the cap", () => {
+    // Lower case is malformed by the time a list reaches here — the rail
+    // upper-cases on the way in, so anything that did not is not a ticker.
+    expect(mergeLists(["nvda", "NVDA"], [])).toEqual(["NVDA"]);
 
-		const letters = 'ABCDEFGHIJ';
-		const many = [...letters].flatMap((a) => [...letters].map((b) => a + b));
-		expect(many.length).toBeGreaterThan(MAX_WATCHLIST);
-		expect(mergeLists(many, []).length).toBe(MAX_WATCHLIST);
-	});
+    const letters = "ABCDEFGHIJ";
+    const many = [...letters].flatMap((a) => [...letters].map((b) => a + b));
+    expect(many.length).toBeGreaterThan(MAX_WATCHLIST);
+    expect(mergeLists(many, []).length).toBe(MAX_WATCHLIST);
+  });
 
-	/*
-	 * The cap is a parameter because a Pro account holds more, and the caller
-	 * *writes back* what this returns. Merging a 200-symbol rail against the free
-	 * limit would not be a refused write — it would silently delete the overflow
-	 * on the next sign-in.
-	 */
-	it('honours a raised cap instead of truncating a larger stored list', () => {
-		const letters = 'ABCDEFGHIJ';
-		const many = [...letters].flatMap((a) => [...letters].map((b) => a + b));
+  /*
+   * The cap is a parameter because a Pro account holds more, and the caller
+   * *writes back* what this returns. Merging a 200-symbol rail against the free
+   * limit would not be a refused write — it would silently delete the overflow
+   * on the next sign-in.
+   */
+  it("honours a raised cap instead of truncating a larger stored list", () => {
+    const letters = "ABCDEFGHIJ";
+    const many = [...letters].flatMap((a) => [...letters].map((b) => a + b));
 
-		expect(mergeLists([], many, 100).length).toBe(100);
-		expect(mergeLists(['ZZ'], many, 100)[0]).toBe('ZZ');
-	});
+    expect(mergeLists([], many, 100).length).toBe(100);
+    expect(mergeLists(["ZZ"], many, 100)[0]).toBe("ZZ");
+  });
 });
 
-describe('openingSymbol', () => {
-	it('prefers the pinned symbol over the list', () => {
-		expect(openingSymbol({ defaultSymbol: 'MSFT' }, ['AAPL', 'NVDA'])).toBe('MSFT');
-	});
+describe("openingSymbol", () => {
+  it("prefers the pinned symbol over the list", () => {
+    expect(openingSymbol({ defaultSymbol: "MSFT" }, ["AAPL", "NVDA"])).toBe(
+      "MSFT",
+    );
+  });
 
-	it('pins a symbol the list does not hold', () => {
-		expect(openingSymbol({ defaultSymbol: 'BRK.B' }, ['AAPL'])).toBe('BRK.B');
-	});
+  it("pins a symbol the list does not hold", () => {
+    expect(openingSymbol({ defaultSymbol: "BRK.B" }, ["AAPL"])).toBe("BRK.B");
+  });
 
-	it('falls back to the top of the list', () => {
-		expect(openingSymbol({}, ['AAPL', 'NVDA'])).toBe('AAPL');
-	});
+  it("falls back to the top of the list", () => {
+    expect(openingSymbol({}, ["AAPL", "NVDA"])).toBe("AAPL");
+  });
 
-	it('has no opinion with nothing pinned and an empty list', () => {
-		expect(openingSymbol({}, [])).toBeUndefined();
-	});
+  it("has no opinion with nothing pinned and an empty list", () => {
+    expect(openingSymbol({}, [])).toBeUndefined();
+  });
 
-	it('pins a symbol even when the list is empty', () => {
-		expect(openingSymbol({ defaultSymbol: 'TSLA' }, [])).toBe('TSLA');
-	});
+  it("pins a symbol even when the list is empty", () => {
+    expect(openingSymbol({ defaultSymbol: "TSLA" }, [])).toBe("TSLA");
+  });
 });

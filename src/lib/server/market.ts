@@ -22,54 +22,59 @@
  */
 
 import {
-	alignClosings,
-	beta,
-	percentileRank,
-	realisedVol,
-	returns,
-	rollingVol,
-	trailingReturn
-} from '$lib/domain/stats';
-import { clockSession, dayMove } from '$lib/domain/dayMove';
-import { easternOf } from '$lib/domain/intraday';
-import type { Tier } from '$lib/domain/priceStore';
-import { sessionOf, type TapeSession } from '$lib/domain/session';
-import { sessionRange, type SessionRange } from '$lib/domain/sessionRange';
-import { cached } from './cache';
-import { positioningOf, type Positioning } from './chain';
-import * as cboe from './sources/cboe';
-import * as prices from './prices';
-import * as nasdaq from './sources/nasdaq';
-import { BENCHMARK, nasdaqSpelling } from './tape';
+  alignClosings,
+  beta,
+  percentileRank,
+  realisedVol,
+  returns,
+  rollingVol,
+  trailingReturn,
+} from "$lib/domain/stats";
+import { clockSession, dayMove } from "$lib/domain/dayMove";
+import { easternOf } from "$lib/domain/intraday";
+import {
+  confirmClose,
+  lastSessionDate,
+  type ClosedHeadline,
+} from "$lib/domain/lastSession";
+import type { Tier } from "$lib/domain/priceStore";
+import { sessionOf, type TapeSession } from "$lib/domain/session";
+import { sessionRange, type SessionRange } from "$lib/domain/sessionRange";
+import { cached } from "./cache";
+import { positioningOf, type Positioning } from "./chain";
+import * as cboe from "./sources/cboe";
+import * as prices from "./prices";
+import * as nasdaq from "./sources/nasdaq";
+import { BENCHMARK, nasdaqSpelling } from "./tape";
 
 /* ---- Snapshots ---------------------------------------------------------- */
 
 export interface Snapshot {
-	symbol: string;
-	/** The regular session's price: live during it, its last close outside it. */
-	px: number;
-	/** The regular session's move. Absent when that session cannot be established. */
-	pct?: number;
-	/** The session's open, high and low, from the `1D` read. Absent where it is not that session's. */
-	open?: number;
-	high?: number;
-	low?: number;
-	prevClose?: number;
-	volume?: number;
-	/** 30-day implied volatility as a fraction. Cboe's, so options names only. */
-	iv30?: number;
-	/** Which upstream priced it: Nasdaq, always. */
-	source: 'nasdaq';
-	/** When Nasdaq answered for the price, epoch ms. */
-	at: number;
-	/** The store tier that keeps it current. Absent for a name the store does not hold yet. */
-	tier?: Tier;
-	/** The tier's sweep interval in ms, from the store's own configuration. Absent with `tier`. */
-	refreshMs?: number;
-	/** `live` during the regular session; `close` is the last regular close. */
-	basis: 'live' | 'close';
-	/** For `close`, the session date the close belongs to, where it is known. */
-	closeDate?: string;
+  symbol: string;
+  /** The regular session's price: live during it, its last close outside it. */
+  px: number;
+  /** The regular session's move. Absent when that session cannot be established. */
+  pct?: number;
+  /** The session's open, high and low, from the `1D` read. Absent where it is not that session's. */
+  open?: number;
+  high?: number;
+  low?: number;
+  prevClose?: number;
+  volume?: number;
+  /** 30-day implied volatility as a fraction. Cboe's, so options names only. */
+  iv30?: number;
+  /** Which upstream priced it: Nasdaq, always. */
+  source: "nasdaq";
+  /** When Nasdaq answered for the price, epoch ms. */
+  at: number;
+  /** The store tier that keeps it current. Absent for a name the store does not hold yet. */
+  tier?: Tier;
+  /** The tier's sweep interval in ms, from the store's own configuration. Absent with `tier`. */
+  refreshMs?: number;
+  /** `live` during the regular session; `close` is the last regular close. */
+  basis: "live" | "close";
+  /** For `close`, the session date the close belongs to, where it is known. */
+  closeDate?: string;
 }
 
 /**
@@ -80,20 +85,24 @@ export interface Snapshot {
  * for a name the store does not hold; the store knows its own session.
  */
 async function marketSession(): Promise<TapeSession | undefined> {
-	const status = await nasdaq
-		.quote(BENCHMARK)
-		.then((q) => q?.marketStatus)
-		.catch(() => undefined);
-	return sessionOf(status) ?? clockSession(new Date());
+  const status = await nasdaq
+    .quote(BENCHMARK)
+    .then((q) => q?.marketStatus)
+    .catch(() => undefined);
+  return sessionOf(status) ?? clockSession(new Date());
 }
 
 const round4 = (n: number) => Math.round(n * 10_000) / 10_000 + 0;
 
 /** The session's open, high and low from the cached `1D` read, or nothing. */
-async function rangeOf(sym: string, px: number, day: string | undefined): Promise<SessionRange | undefined> {
-	if (!day) return undefined;
-	const bars = await nasdaq.intraday(sym).catch(() => undefined);
-	return sessionRange(bars, px, day);
+async function rangeOf(
+  sym: string,
+  px: number,
+  day: string | undefined,
+): Promise<SessionRange | undefined> {
+  if (!day) return undefined;
+  const bars = await nasdaq.intraday(sym).catch(() => undefined);
+  return sessionRange(bars, px, day);
 }
 
 /**
@@ -115,65 +124,172 @@ async function rangeOf(sym: string, px: number, day: string | undefined): Promis
  * dash on screen, never a zero.
  */
 async function snapshot(
-	symbol: string,
-	session: () => Promise<TapeSession | undefined>
+  symbol: string,
+  session: () => Promise<TapeSession | undefined>,
 ): Promise<Snapshot | null> {
-	const sym = symbol.toUpperCase();
-	const iv = cboe.iv30(sym).catch(() => undefined);
+  const sym = symbol.toUpperCase();
+  const iv = cboe.iv30(sym).catch(() => undefined);
 
-	await prices.ready();
-	const stored = prices.price(sym);
-	if (stored) {
-		const day = stored.basis === 'live' ? easternOf(stored.at).date : stored.closeDate;
-		const [range, volume, iv30] = await Promise.all([
-			rangeOf(sym, stored.px, day),
-			stored.volume !== undefined
-				? stored.volume
-				: nasdaq
-						.quote(sym)
-						.then((q) => q?.volume)
-						.catch(() => undefined),
-			iv
-		]);
-		return {
-			symbol: sym,
-			px: stored.px,
-			pct: stored.pct,
-			...range,
-			prevClose: stored.change === undefined ? undefined : round4(stored.px - stored.change),
-			volume,
-			iv30,
-			source: 'nasdaq',
-			at: stored.at,
-			tier: stored.tier,
-			refreshMs: stored.cadenceMs,
-			basis: stored.basis,
-			...(stored.basis === 'close' && stored.closeDate ? { closeDate: stored.closeDate } : {})
-		};
-	}
+  await prices.ready();
+  const stored = prices.price(sym);
+  if (stored) {
+    const closed =
+      stored.basis === "close"
+        ? await officialClose(sym, storedClose(stored))
+        : undefined;
+    const px = closed?.px ?? stored.px;
+    const day =
+      stored.basis === "live" ? easternOf(stored.at).date : closed?.date;
+    const [range, volume, iv30] = await Promise.all([
+      rangeOf(sym, px, day),
+      stored.volume ??
+        closed?.volume ??
+        nasdaq
+          .quote(sym)
+          .then((q) => q?.volume)
+          .catch(() => undefined),
+      iv,
+    ]);
+    return {
+      symbol: sym,
+      px,
+      pct: closed ? closed.pct : stored.pct,
+      ...range,
+      prevClose: closed
+        ? closed.prevClose
+        : stored.change === undefined
+          ? undefined
+          : round4(stored.px - stored.change),
+      volume,
+      iv30,
+      source: "nasdaq",
+      at: stored.at,
+      tier: stored.tier,
+      refreshMs: stored.cadenceMs,
+      basis: stored.basis,
+      ...(closed?.date ? { closeDate: closed.date } : {}),
+    };
+  }
 
-	prices.promote(sym);
-	const [q, now, iv30] = await Promise.all([nasdaq.quote(sym).catch(() => null), session(), iv]);
-	if (!q) return null;
-	// The name's own status over the benchmark's: either side of 16:00 the two
-	// caches can disagree by a few seconds, and this is the one the close came with.
-	const own = sessionOf(q.marketStatus) ?? now;
-	const move = dayMove(own, { px: q.px, prevClose: q.prevClose }, q.lastClose);
-	const day = move.closed ? q.lastClose?.date : own === 'regular' ? easternOf(Date.now()).date : undefined;
-	const range = await rangeOf(sym, move.px, day);
-	return {
-		symbol: sym,
-		px: move.px,
-		pct: move.pct,
-		...range,
-		prevClose: move.prevClose,
-		volume: q.volume,
-		iv30,
-		source: 'nasdaq',
-		at: Date.now(),
-		basis: move.closed ? 'close' : 'live',
-		...(move.closed && q.lastClose?.date ? { closeDate: q.lastClose.date } : {})
-	};
+  prices.promote(sym);
+  const [q, now, iv30] = await Promise.all([
+    nasdaq.quote(sym).catch(() => null),
+    session(),
+    iv,
+  ]);
+  if (!q) return null;
+  // The name's own status over the benchmark's: either side of 16:00 the two
+  // caches can disagree by a few seconds, and this is the one the close came with.
+  const own = sessionOf(q.marketStatus) ?? now;
+  const move = dayMove(own, { px: q.px, prevClose: q.prevClose }, q.lastClose);
+  // Outside the session the close is confirmed as the stored one is; inside
+  // it, or not knowing which, the quote stands as `dayMove` read it.
+  const closed =
+    own !== undefined && own !== "regular"
+      ? await officialClose(sym, move.closed ? quoteClose(q) : undefined)
+      : undefined;
+  const px = closed?.px ?? move.px;
+  const day = closed
+    ? closed.date
+    : own === "regular"
+      ? easternOf(Date.now()).date
+      : undefined;
+  const range = await rangeOf(sym, px, day);
+  return {
+    symbol: sym,
+    px,
+    pct: closed ? closed.pct : move.pct,
+    ...range,
+    prevClose: closed ? closed.prevClose : move.prevClose,
+    volume: closed?.volume ?? q.volume,
+    iv30,
+    source: "nasdaq",
+    at: Date.now(),
+    basis: closed ? "close" : "live",
+    ...(closed?.date ? { closeDate: closed.date } : {}),
+  };
+}
+
+/** How many calendar days of daily bars confirm a close: the `1M` read's, so its cache entry. */
+const CONFIRM_DAYS = 45;
+
+/**
+ * The headline outside the session, confirmed against the official record:
+ * the daily bars' close of the calendar's last session and its move from the
+ * close before, when the bars hold it; otherwise `held` if it is dated to
+ * that session, and its price and date with no move if it is another's
+ * (`domain/lastSession.ts` `confirmClose`).
+ *
+ * The cost is one daily-bars read a name, the `1M` chart's own cache entry
+ * (thirty minutes), and the market calendar, one request every five minutes
+ * for everyone — both settled apart, so a failure of either leaves `held`.
+ * It is what lets the headline be the official close when Nasdaq's quotes
+ * have rolled back a session, as they did at 20:00 ET on 5 November 2026.
+ */
+async function officialClose(
+  sym: string,
+  held: ClosedHeadline | undefined,
+): Promise<ClosedHeadline | undefined> {
+  const [calendar, daily] = await Promise.all([
+    nasdaq.marketCalendar().catch(() => null),
+    nasdaq.bars(sym, CONFIRM_DAYS).catch(() => undefined),
+  ]);
+  const last = lastSessionDate(calendar ?? undefined, easternOf(Date.now()));
+  const c = confirmClose(last, daily, held);
+  return (
+    c && {
+      ...c,
+      change: c.change === undefined ? undefined : round4(c.change),
+      prevClose: c.prevClose === undefined ? undefined : round4(c.prevClose),
+    }
+  );
+}
+
+function storedClose(stored: prices.StoredPrice): ClosedHeadline {
+  return {
+    px: stored.px,
+    date: stored.closeDate,
+    pct: stored.pct,
+    change: stored.change,
+    prevClose:
+      stored.change === undefined ? undefined : stored.px - stored.change,
+  };
+}
+
+function quoteClose(q: nasdaq.NasdaqQuote): ClosedHeadline | undefined {
+  const c = q.lastClose;
+  return (
+    c && {
+      px: c.px,
+      date: c.date,
+      pct: c.pct,
+      change: c.change,
+      prevClose: c.px - c.change,
+    }
+  );
+}
+
+/**
+ * The pre- or post-market print, measured from the headline's own close —
+ * the same confirmed close `snapshot` shows — so the two lines of the header
+ * cannot disagree about where the session ended.
+ */
+export async function extendedHours(
+  symbol: string,
+): Promise<nasdaq.Extended | null> {
+  const sym = symbol.toUpperCase();
+  return nasdaq.extendedHours(sym, async () => {
+    await prices.ready();
+    const stored = prices.price(sym);
+    let held: ClosedHeadline | undefined;
+    if (stored?.basis === "close") held = storedClose(stored);
+    else if (!stored) {
+      const q = await nasdaq.quote(sym);
+      held = q ? quoteClose(q) : undefined;
+    }
+    const c = await officialClose(sym, held);
+    return c?.date ? { date: c.date, px: c.px } : undefined;
+  });
 }
 
 /**
@@ -182,12 +298,14 @@ async function snapshot(
  * outside the store.
  */
 export async function snapshots(symbols: string[]): Promise<Snapshot[]> {
-	let read: Promise<TapeSession | undefined> | undefined;
-	const session = () => (read ??= marketSession());
-	const settled = await Promise.allSettled(symbols.map((s) => snapshot(s, session)));
-	return settled
-		.map((r) => (r.status === 'fulfilled' ? r.value : null))
-		.filter((s): s is Snapshot => s !== null);
+  let read: Promise<TapeSession | undefined> | undefined;
+  const session = () => (read ??= marketSession());
+  const settled = await Promise.allSettled(
+    symbols.map((s) => snapshot(s, session)),
+  );
+  return settled
+    .map((r) => (r.status === "fulfilled" ? r.value : null))
+    .filter((s): s is Snapshot => s !== null);
 }
 
 /* ---- Bars --------------------------------------------------------------- */
@@ -202,12 +320,12 @@ export type Bar = nasdaq.Bar;
  * days and receiving about 252.
  */
 const RANGE_DAYS: Record<string, number> = {
-	'5D': 12,
-	'1M': 45,
-	'3M': 120,
-	'6M': 220,
-	'1Y': 400,
-	'5Y': 1900
+  "5D": 12,
+  "1M": 45,
+  "3M": 120,
+  "6M": 220,
+  "1Y": 400,
+  "5Y": 1900,
 };
 
 /**
@@ -219,9 +337,9 @@ const RANGE_DAYS: Record<string, number> = {
  * OHLC, and no volume.
  */
 export async function bars(symbol: string, range: string): Promise<Bar[]> {
-	const sym = symbol.toUpperCase();
-	if (range === '1D') return nasdaq.intraday(sym);
-	return nasdaq.bars(sym, RANGE_DAYS[range] ?? RANGE_DAYS['3M']);
+  const sym = symbol.toUpperCase();
+  if (range === "1D") return nasdaq.intraday(sym);
+  return nasdaq.bars(sym, RANGE_DAYS[range] ?? RANGE_DAYS["3M"]);
 }
 
 /**
@@ -230,7 +348,7 @@ export async function bars(symbol: string, range: string): Promise<Bar[]> {
  * halves are always one day's.
  */
 export async function extendedBars(symbol: string): Promise<Bar[]> {
-	return nasdaq.intradayExtended(symbol.toUpperCase());
+  return nasdaq.intradayExtended(symbol.toUpperCase());
 }
 
 /** The next scheduled report. Read per symbol — see `nasdaq.earningsDate`. */
@@ -239,84 +357,84 @@ export type EarningsDate = nasdaq.NextEarnings;
 /* ---- The company record ------------------------------------------------- */
 
 export interface Volatility {
-	/** Implied, 30-day, as a fraction. */
-	iv30?: number;
-	/** Realised over the last 30 sessions, annualised, as a fraction. */
-	realised30?: number;
-	/**
-	 * Where `iv30` sits inside the last year of realised volatility, 0–100.
-	 *
-	 * Not the "IV rank" of a paid options terminal, which ranks implied vol
-	 * against its *own* history — no free source carries an IV time series.
-	 * This ranks it against realised, which is a real and comparable quantity,
-	 * and the UI labels it as that rather than borrowing the other name.
-	 */
-	rankVsRealised?: number;
-	realisedYearLow?: number;
-	realisedYearHigh?: number;
+  /** Implied, 30-day, as a fraction. */
+  iv30?: number;
+  /** Realised over the last 30 sessions, annualised, as a fraction. */
+  realised30?: number;
+  /**
+   * Where `iv30` sits inside the last year of realised volatility, 0–100.
+   *
+   * Not the "IV rank" of a paid options terminal, which ranks implied vol
+   * against its *own* history — no free source carries an IV time series.
+   * This ranks it against realised, which is a real and comparable quantity,
+   * and the UI labels it as that rather than borrowing the other name.
+   */
+  rankVsRealised?: number;
+  realisedYearLow?: number;
+  realisedYearHigh?: number;
 }
 
 export interface ShortInterest {
-	shares: number;
-	/** Shares short over shares outstanding, in percent. */
-	percentOfShares?: number;
-	daysToCover?: number;
-	settlementDate: string;
-	changePct?: number;
+  shares: number;
+  /** Shares short over shares outstanding, in percent. */
+  percentOfShares?: number;
+  daysToCover?: number;
+  settlementDate: string;
+  changePct?: number;
 }
 
 export interface Targets {
-	low?: number;
-	mean?: number;
-	high?: number;
-	consensus?: string;
-	analystCount: number;
-	buy: number;
-	hold: number;
-	sell: number;
+  low?: number;
+  mean?: number;
+  high?: number;
+  consensus?: string;
+  analystCount: number;
+  buy: number;
+  hold: number;
+  sell: number;
 }
 
 export interface TrailingReturns {
-	d5?: number;
-	m1?: number;
-	m3?: number;
-	m6?: number;
-	y1?: number;
-	/** The 5-session return minus the benchmark's over the same sessions. */
-	relative5d?: number;
+  d5?: number;
+  m1?: number;
+  m3?: number;
+  m6?: number;
+  y1?: number;
+  /** The 5-session return minus the benchmark's over the same sessions. */
+  relative5d?: number;
 }
 
 export interface CompanyRecord {
-	symbol: string;
-	name: string;
-	sector?: string;
-	industry?: string;
-	exchange?: string;
-	assetClass?: string;
+  symbol: string;
+  name: string;
+  sector?: string;
+  industry?: string;
+  exchange?: string;
+  assetClass?: string;
 
-	marketCap?: number;
-	sharesOutstanding?: number;
-	peTTM?: number;
-	peForward?: number;
-	epsTTM?: number;
-	epsForward?: number;
-	dividendYield?: number;
-	annualDividend?: number;
-	beta?: number;
-	week52Low?: number;
-	week52High?: number;
-	avgVolume?: number;
+  marketCap?: number;
+  sharesOutstanding?: number;
+  peTTM?: number;
+  peForward?: number;
+  epsTTM?: number;
+  epsForward?: number;
+  dividendYield?: number;
+  annualDividend?: number;
+  beta?: number;
+  week52Low?: number;
+  week52High?: number;
+  avgVolume?: number;
 
-	targets?: Targets;
-	shortInterest?: ShortInterest;
-	volatility?: Volatility;
-	positioning?: Positioning;
-	returns?: TrailingReturns;
-	earnings?: EarningsDate;
+  targets?: Targets;
+  shortInterest?: ShortInterest;
+  volatility?: Volatility;
+  positioning?: Positioning;
+  returns?: TrailingReturns;
+  earnings?: EarningsDate;
 
-	/** Upstreams that failed, by name. Empty when everything answered. */
-	partial: string[];
-	at: number;
+  /** Upstreams that failed, by name. Empty when everything answered. */
+  partial: string[];
+  at: number;
 }
 
 /**
@@ -328,223 +446,247 @@ export interface CompanyRecord {
  * `snapshot` on its own far shorter cadence.
  */
 export async function company(symbol: string): Promise<CompanyRecord | null> {
-	const sym = symbol.toUpperCase();
+  const sym = symbol.toUpperCase();
 
-	/*
-	 * The next earnings date is read beside the record rather than inside it.
-	 * Composed in, a read that failed or had not landed was held for the
-	 * record's hour as though the company had no date — which is how AAPL and
-	 * WMT came to read "No date announced". Out here it keeps its own cache, a
-	 * failure is retried on the next request, and `partial` says it failed.
-	 */
-	const [record, next] = await Promise.allSettled([
-		cached(
-			`company:${sym}`,
-			// A record missing a read that failed is held for minutes, not the
-			// hour: the read is asked again soon, and `partial` stops saying so.
-			{
-				ttl: (r) => (r?.partial.length ? PARTIAL_TTL_MS : 60 * 60_000),
-				staleWhileRevalidate: 60 * 60_000
-			},
-			() => buildCompany(sym)
-		),
-		nasdaq.earningsDate(sym)
-	]);
+  /*
+   * The next earnings date is read beside the record rather than inside it.
+   * Composed in, a read that failed or had not landed was held for the
+   * record's hour as though the company had no date — which is how AAPL and
+   * WMT came to read "No date announced". Out here it keeps its own cache, a
+   * failure is retried on the next request, and `partial` says it failed.
+   */
+  const [record, next] = await Promise.allSettled([
+    cached(
+      `company:${sym}`,
+      // A record missing a read that failed is held for minutes, not the
+      // hour: the read is asked again soon, and `partial` stops saying so.
+      {
+        ttl: (r) => (r?.partial.length ? PARTIAL_TTL_MS : 60 * 60_000),
+        staleWhileRevalidate: 60 * 60_000,
+      },
+      () => buildCompany(sym),
+    ),
+    nasdaq.earningsDate(sym),
+  ]);
 
-	if (record.status === 'rejected') throw record.reason;
-	if (!record.value) return null;
+  if (record.status === "rejected") throw record.reason;
+  if (!record.value) return null;
 
-	return next.status === 'fulfilled'
-		? { ...record.value, earnings: next.value ?? undefined }
-		: { ...record.value, partial: [...record.value.partial, 'earnings-date'] };
+  return next.status === "fulfilled"
+    ? { ...record.value, earnings: next.value ?? undefined }
+    : { ...record.value, partial: [...record.value.partial, "earnings-date"] };
 }
 
 /** How long a record with a failed read stands before that read is asked again. */
 const PARTIAL_TTL_MS = 2 * 60_000;
 
 const SOURCE_NAMES = [
-	'quote',
-	'summary',
-	'valuation',
-	'targets',
-	'short-interest',
-	'history',
-	'benchmark',
-	'chain'
+  "quote",
+  "summary",
+  "valuation",
+  "targets",
+  "short-interest",
+  "history",
+  "benchmark",
+  "chain",
 ];
 
 async function buildCompany(sym: string): Promise<CompanyRecord | null> {
-	/*
-	 * The classification the map draws, read from the map's own feed so the
-	 * header's tag and the tile cannot word one industry two ways (see
-	 * `nasdaq.screenerRow`). Settled apart and outside `SOURCE_NAMES`: it is
-	 * one shared, long-cached read, and when it fails or lacks the name the
-	 * summary's sector and industry stand in, so nothing is missing to report.
-	 */
-	const classifying = nasdaq.screenerRow(nasdaqSpelling(sym)).catch(() => undefined);
+  /*
+   * The classification the map draws, read from the map's own feed so the
+   * header's tag and the tile cannot word one industry two ways (see
+   * `nasdaq.screenerRow`). Settled apart and outside `SOURCE_NAMES`: it is
+   * one shared, long-cached read, and when it fails or lacks the name the
+   * summary's sector and industry stand in, so nothing is missing to report.
+   */
+  const classifying = nasdaq
+    .screenerRow(nasdaqSpelling(sym))
+    .catch(() => undefined);
 
-	const settled = await Promise.allSettled([
-		nasdaq.quote(sym),
-		nasdaq.summary(sym),
-		nasdaq.valuation(sym),
-		nasdaq.targets(sym),
-		nasdaq.shortInterest(sym),
-		nasdaq.bars(sym, 400),
-		nasdaq.bars(BENCHMARK, 400),
-		cboe.chain(sym)
-	]);
+  const settled = await Promise.allSettled([
+    nasdaq.quote(sym),
+    nasdaq.summary(sym),
+    nasdaq.valuation(sym),
+    nasdaq.targets(sym),
+    nasdaq.shortInterest(sym),
+    nasdaq.bars(sym, 400),
+    nasdaq.bars(BENCHMARK, 400),
+    cboe.chain(sym),
+  ]);
 
-	const classified = await classifying;
+  const classified = await classifying;
 
-	const ok = <T>(r: PromiseSettledResult<T>): T | undefined =>
-		r.status === 'fulfilled' ? (r.value ?? undefined) : undefined;
+  const ok = <T>(r: PromiseSettledResult<T>): T | undefined =>
+    r.status === "fulfilled" ? (r.value ?? undefined) : undefined;
 
-	const quote = ok(settled[0] as PromiseSettledResult<nasdaq.NasdaqQuote | null>);
-	const summary = ok(settled[1] as PromiseSettledResult<nasdaq.NasdaqSummary | null>);
-	const valuation = ok(settled[2] as PromiseSettledResult<nasdaq.NasdaqValuation | null>);
-	const targetData = ok(settled[3] as PromiseSettledResult<nasdaq.NasdaqTargets | null>);
-	const si = ok(settled[4] as PromiseSettledResult<nasdaq.NasdaqShortInterest | null>);
-	const history = ok(settled[5] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
-	const bench = ok(settled[6] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
-	const chainData = ok(settled[7] as PromiseSettledResult<cboe.CboeChain | null>);
+  const quote = ok(
+    settled[0] as PromiseSettledResult<nasdaq.NasdaqQuote | null>,
+  );
+  const summary = ok(
+    settled[1] as PromiseSettledResult<nasdaq.NasdaqSummary | null>,
+  );
+  const valuation = ok(
+    settled[2] as PromiseSettledResult<nasdaq.NasdaqValuation | null>,
+  );
+  const targetData = ok(
+    settled[3] as PromiseSettledResult<nasdaq.NasdaqTargets | null>,
+  );
+  const si = ok(
+    settled[4] as PromiseSettledResult<nasdaq.NasdaqShortInterest | null>,
+  );
+  const history = ok(settled[5] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
+  const bench = ok(settled[6] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
+  const chainData = ok(
+    settled[7] as PromiseSettledResult<cboe.CboeChain | null>,
+  );
 
-	// Every identity read *failed*: that is the feed down or refusing us, not
-	// a symbol nobody has heard of, and it keeps its status rather than being
-	// held for an hour as a 404.
-	const identity = [settled[0], settled[1], settled[5]];
-	if (identity.every((r) => r.status === 'rejected')) {
-		throw (identity[0] as PromiseRejectedResult).reason;
-	}
+  // Every identity read *failed*: that is the feed down or refusing us, not
+  // a symbol nobody has heard of, and it keeps its status rather than being
+  // held for an hour as a 404.
+  const identity = [settled[0], settled[1], settled[5]];
+  if (identity.every((r) => r.status === "rejected")) {
+    throw (identity[0] as PromiseRejectedResult).reason;
+  }
 
-	// Nothing answered for identity: no upstream has heard of this symbol, which
-	// is a 404 rather than an empty record.
-	if (!quote && !summary && !history.length) return null;
+  // Nothing answered for identity: no upstream has heard of this symbol, which
+  // is a 404 rather than an empty record.
+  if (!quote && !summary && !history.length) return null;
 
-	const partial = settled
-		.map((r, i) => (r.status === 'rejected' ? SOURCE_NAMES[i] : null))
-		.filter((n): n is string => n !== null);
+  const partial = settled
+    .map((r, i) => (r.status === "rejected" ? SOURCE_NAMES[i] : null))
+    .filter((n): n is string => n !== null);
 
-	const closes = history.map((b) => b.close);
-	const px = quote?.px ?? closes.at(-1);
+  const closes = history.map((b) => b.close);
+  const px = quote?.px ?? closes.at(-1);
 
-	/* Volatility, implied against realised ------------------------------- */
+  /* Volatility, implied against realised ------------------------------- */
 
-	const iv30 = chainData?.quote.iv30;
-	const realised30 = realisedVol(closes, 30);
-	const volHistory = rollingVol(closes, 30);
+  const iv30 = chainData?.quote.iv30;
+  const realised30 = realisedVol(closes, 30);
+  const volHistory = rollingVol(closes, 30);
 
-	const volatility: Volatility | undefined =
-		iv30 !== undefined || realised30 !== undefined
-			? {
-					iv30,
-					realised30,
-					rankVsRealised:
-						iv30 !== undefined && volHistory.length >= 30
-							? percentileRank(iv30, volHistory)
-							: undefined,
-					realisedYearLow: volHistory.length ? Math.min(...volHistory) : undefined,
-					realisedYearHigh: volHistory.length ? Math.max(...volHistory) : undefined
-				}
-			: undefined;
+  const volatility: Volatility | undefined =
+    iv30 !== undefined || realised30 !== undefined
+      ? {
+          iv30,
+          realised30,
+          rankVsRealised:
+            iv30 !== undefined && volHistory.length >= 30
+              ? percentileRank(iv30, volHistory)
+              : undefined,
+          realisedYearLow: volHistory.length
+            ? Math.min(...volHistory)
+            : undefined,
+          realisedYearHigh: volHistory.length
+            ? Math.max(...volHistory)
+            : undefined,
+        }
+      : undefined;
 
-	/* Beta and relative strength, against the benchmark ------------------ */
+  /* Beta and relative strength, against the benchmark ------------------ */
 
-	const aligned = alignClosings(history, bench);
-	const own5 = trailingReturn(aligned.a, 5);
-	const bench5 = trailingReturn(aligned.b, 5);
+  const aligned = alignClosings(history, bench);
+  const own5 = trailingReturn(aligned.a, 5);
+  const bench5 = trailingReturn(aligned.b, 5);
 
-	const trailing: TrailingReturns = {
-		d5: trailingReturn(closes, 5),
-		m1: trailingReturn(closes, 21),
-		m3: trailingReturn(closes, 63),
-		m6: trailingReturn(closes, 126),
-		y1: trailingReturn(closes, 252),
-		relative5d: own5 !== undefined && bench5 !== undefined ? own5 - bench5 : undefined
-	};
+  const trailing: TrailingReturns = {
+    d5: trailingReturn(closes, 5),
+    m1: trailingReturn(closes, 21),
+    m3: trailingReturn(closes, 63),
+    m6: trailingReturn(closes, 126),
+    y1: trailingReturn(closes, 252),
+    relative5d:
+      own5 !== undefined && bench5 !== undefined ? own5 - bench5 : undefined,
+  };
 
-	/* Share count, and the short interest that needs it ------------------ */
+  /* Share count, and the short interest that needs it ------------------ */
 
-	const marketCap = summary?.marketCap;
-	// Nasdaq publishes a cap but no share count. The cap is the count times the
-	// price, so dividing recovers it — which is what turns a raw shares-short
-	// figure into the percentage the grid actually shows.
-	const sharesOutstanding = marketCap && px ? marketCap / px : undefined;
+  const marketCap = summary?.marketCap;
+  // Nasdaq publishes a cap but no share count. The cap is the count times the
+  // price, so dividing recovers it — which is what turns a raw shares-short
+  // figure into the percentage the grid actually shows.
+  const sharesOutstanding = marketCap && px ? marketCap / px : undefined;
 
-	return {
-		symbol: sym,
-		name: quote?.name || sym,
-		sector: classified?.sector ?? summary?.sector,
-		industry: classified?.industry ?? summary?.industry,
-		exchange: quote?.exchange,
-		assetClass: quote?.assetClass,
+  return {
+    symbol: sym,
+    name: quote?.name || sym,
+    sector: classified?.sector ?? summary?.sector,
+    industry: classified?.industry ?? summary?.industry,
+    exchange: quote?.exchange,
+    assetClass: quote?.assetClass,
 
-		marketCap,
-		sharesOutstanding,
-		// Nasdaq's own P/E where it has one, otherwise price over the trailing
-		// EPS already summed here — same definition, and it covers the names the
-		// dividends page carries no ratio for.
-		peTTM: valuation?.peTTM ?? (px && valuation?.epsTTM ? px / valuation.epsTTM : undefined),
-		peForward: px && valuation?.epsForward ? px / valuation.epsForward : undefined,
-		epsTTM: valuation?.epsTTM,
-		epsForward: valuation?.epsForward,
-		dividendYield: summary?.dividendYield,
-		annualDividend: summary?.annualDividend,
-		beta: beta(returns(aligned.a), returns(aligned.b)),
-		week52Low: summary?.week52Low ?? quote?.week52Low,
-		week52High: summary?.week52High ?? quote?.week52High,
-		avgVolume: summary?.avgVolume,
+    marketCap,
+    sharesOutstanding,
+    // Nasdaq's own P/E where it has one, otherwise price over the trailing
+    // EPS already summed here — same definition, and it covers the names the
+    // dividends page carries no ratio for.
+    peTTM:
+      valuation?.peTTM ??
+      (px && valuation?.epsTTM ? px / valuation.epsTTM : undefined),
+    peForward:
+      px && valuation?.epsForward ? px / valuation.epsForward : undefined,
+    epsTTM: valuation?.epsTTM,
+    epsForward: valuation?.epsForward,
+    dividendYield: summary?.dividendYield,
+    annualDividend: summary?.annualDividend,
+    beta: beta(returns(aligned.a), returns(aligned.b)),
+    week52Low: summary?.week52Low ?? quote?.week52Low,
+    week52High: summary?.week52High ?? quote?.week52High,
+    avgVolume: summary?.avgVolume,
 
-		targets: targetData
-			? {
-					low: targetData.low,
-					mean: targetData.mean,
-					high: targetData.high,
-					consensus: targetData.consensus,
-					analystCount: targetData.analystCount,
-					buy: targetData.buy,
-					hold: targetData.hold,
-					sell: targetData.sell
-				}
-			: undefined,
-		shortInterest: si
-			? {
-					shares: si.shares,
-					percentOfShares: sharesOutstanding ? (si.shares / sharesOutstanding) * 100 : undefined,
-					daysToCover: si.daysToCover,
-					settlementDate: si.settlementDate,
-					changePct: si.changePct
-				}
-			: undefined,
-		volatility,
-		positioning: chainData ? positioningOf(chainData) : undefined,
-		returns: trailing,
+    targets: targetData
+      ? {
+          low: targetData.low,
+          mean: targetData.mean,
+          high: targetData.high,
+          consensus: targetData.consensus,
+          analystCount: targetData.analystCount,
+          buy: targetData.buy,
+          hold: targetData.hold,
+          sell: targetData.sell,
+        }
+      : undefined,
+    shortInterest: si
+      ? {
+          shares: si.shares,
+          percentOfShares: sharesOutstanding
+            ? (si.shares / sharesOutstanding) * 100
+            : undefined,
+          daysToCover: si.daysToCover,
+          settlementDate: si.settlementDate,
+          changePct: si.changePct,
+        }
+      : undefined,
+    volatility,
+    positioning: chainData ? positioningOf(chainData) : undefined,
+    returns: trailing,
 
-		partial,
-		at: Date.now()
-	} satisfies CompanyRecord;
+    partial,
+    at: Date.now(),
+  } satisfies CompanyRecord;
 }
 
 /* ---- Reported earnings -------------------------------------------------- */
 
 /** One reported quarter, in the shape the wire carries. */
 export interface EarningsPrint {
-	period: string;
-	reported: string;
-	hour?: string;
-	epsEstimate?: number;
-	epsActual?: number;
-	revenueEstimate?: number;
-	revenueActual?: number;
-	guidance?: string;
+  period: string;
+  reported: string;
+  hour?: string;
+  epsEstimate?: number;
+  epsActual?: number;
+  revenueEstimate?: number;
+  revenueActual?: number;
+  guidance?: string;
 }
 
 export interface EarningsHistory {
-	symbol: string;
-	prints: EarningsPrint[];
-	quarters: number;
-	origin: nasdaq.HistoryOrigin;
-	missing?: string[];
-	at: number;
+  symbol: string;
+  prints: EarningsPrint[];
+  quarters: number;
+  origin: nasdaq.HistoryOrigin;
+  missing?: string[];
+  at: number;
 }
 
 /**
@@ -569,24 +711,26 @@ export interface EarningsHistory {
  * history is never passed off as a whole one. `nasdaq.historyPlan` is where a
  * silent surprise table is told apart from a company that has never reported.
  */
-export async function earningsHistory(symbol: string): Promise<EarningsHistory> {
-	const sym = symbol.toUpperCase();
-	const { quarters, origin, missing } = await nasdaq.earningsHistory(sym);
+export async function earningsHistory(
+  symbol: string,
+): Promise<EarningsHistory> {
+  const sym = symbol.toUpperCase();
+  const { quarters, origin, missing } = await nasdaq.earningsHistory(sym);
 
-	return {
-		symbol: sym,
-		prints: quarters.map(
-			(q): EarningsPrint => ({
-				period: q.fiscalQuarterEnd,
-				reported: q.reported,
-				epsEstimate: q.epsEstimate,
-				epsActual: q.epsActual,
-				revenueActual: q.revenueActual
-			})
-		),
-		quarters: quarters.length,
-		origin,
-		...(missing.length ? { missing } : {}),
-		at: Date.now()
-	};
+  return {
+    symbol: sym,
+    prints: quarters.map(
+      (q): EarningsPrint => ({
+        period: q.fiscalQuarterEnd,
+        reported: q.reported,
+        epsEstimate: q.epsEstimate,
+        epsActual: q.epsActual,
+        revenueActual: q.revenueActual,
+      }),
+    ),
+    quarters: quarters.length,
+    origin,
+    ...(missing.length ? { missing } : {}),
+    at: Date.now(),
+  };
 }

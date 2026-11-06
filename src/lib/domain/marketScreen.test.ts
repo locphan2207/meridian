@@ -1,181 +1,223 @@
-import { describe as group, expect, it } from 'vitest';
-import type { ApiScreenRow } from '$lib/data/api';
+import { describe as group, expect, it } from "vitest";
+import type { ApiScreenRow } from "$lib/data/api";
 import {
-	describe,
-	SHORTCUTS,
-	shortcutLabel,
-	parseAmount,
-	parseFilter,
-	parseQuery,
-	runScreen,
-	serializeQuery,
-	verdictOf,
-	type ScreenQuery
-} from './marketScreen';
+  describe,
+  SHORTCUTS,
+  shortcutLabel,
+  parseAmount,
+  parseFilter,
+  parseQuery,
+  runScreen,
+  serializeQuery,
+  verdictOf,
+  type ScreenQuery,
+} from "./marketScreen";
 
-const row = (symbol: string, marketCap: number, extra: Partial<ApiScreenRow> = {}): ApiScreenRow => ({
-	symbol,
-	name: `${symbol} Inc.`,
-	sector: 'Technology',
-	marketCap,
-	...extra
+const row = (
+  symbol: string,
+  marketCap: number,
+  extra: Partial<ApiScreenRow> = {},
+): ApiScreenRow => ({
+  symbol,
+  name: `${symbol} Inc.`,
+  sector: "Technology",
+  marketCap,
+  ...extra,
 });
 
 const ROWS: ApiScreenRow[] = [
-	row('AAPL', 4e12, { px: 270, pct: 1.2, rsi14: 55, exchange: 'Nasdaq' }),
-	row('JPM', 8e11, { sector: 'Finance', px: 300, pct: -0.4, rsi14: 41, exchange: 'NYSE' }),
-	row('AMD', 4e11, { px: 250, pct: 3.4, rsi14: 72, exchange: 'Nasdaq' }),
-	row('SMOL', 3e9, { px: 12, pct: 5.1, exchange: 'Nasdaq' }),
-	row('NEWCO', 1e9, { sector: 'Health Care' })
+  row("AAPL", 4e12, { px: 270, pct: 1.2, rsi14: 55, exchange: "Nasdaq" }),
+  row("JPM", 8e11, {
+    sector: "Finance",
+    px: 300,
+    pct: -0.4,
+    rsi14: 41,
+    exchange: "NYSE",
+  }),
+  row("AMD", 4e11, { px: 250, pct: 3.4, rsi14: 72, exchange: "Nasdaq" }),
+  row("SMOL", 3e9, { px: 12, pct: 5.1, exchange: "Nasdaq" }),
+  row("NEWCO", 1e9, { sector: "Health Care" }),
 ];
 
 const q = (search: string): ScreenQuery => {
-	const p = parseQuery(new URLSearchParams(search));
-	if (!p.ok) throw new Error(p.error);
-	return p.value;
+  const p = parseQuery(new URLSearchParams(search));
+  if (!p.ok) throw new Error(p.error);
+  return p.value;
 };
 
-group('parseQuery', () => {
-	it('defaults an absent sort to market cap, largest first, and page 1', () => {
-		expect(q('')).toEqual({ filters: [], sort: 'cap', dir: 'desc', page: 1 });
-	});
+group("parseQuery", () => {
+  it("defaults an absent sort to market cap, largest first, and page 1", () => {
+    expect(q("")).toEqual({ filters: [], sort: "cap", dir: "desc", page: 1 });
+  });
 
-	it('gives an explicit sort its natural first direction', () => {
-		expect(q('sort=sym').dir).toBe('asc');
-		expect(q('sort=rsi').dir).toBe('desc');
-	});
+  it("gives an explicit sort its natural first direction", () => {
+    expect(q("sort=sym").dir).toBe("asc");
+    expect(q("sort=rsi").dir).toBe("desc");
+  });
 
-	it.each([
-		['f=nope:gt:1', /No column/],
-		['f=cap:is:1', /does not take/],
-		['f=sector:gt:1', /does not take/],
-		['f=cap:gt:ten', /needs a number/],
-		['f=cap:gt:', /no value/],
-		['f=cap', /column:op:value/],
-		['f=verdict:is:SPICY', /no value "spicy"/],
-		['f=exchange:is:LSE', /no value/],
-		['sort=volume', /No column/],
-		['dir=up', /Direction/],
-		['page=0', /Page/],
-		['page=1.5', /Page/],
-		['page=abc', /Page/],
-		['limit=250', /Unknown parameter/]
-	])('rejects %s', (search, error) => {
-		const p = parseQuery(new URLSearchParams(search));
-		expect(p.ok).toBe(false);
-		if (!p.ok) expect(p.error).toMatch(error);
-	});
+  it.each([
+    ["f=nope:gt:1", /No column/],
+    ["f=cap:is:1", /does not take/],
+    ["f=sector:gt:1", /does not take/],
+    ["f=cap:gt:ten", /needs a number/],
+    ["f=cap:gt:", /no value/],
+    ["f=cap", /column:op:value/],
+    ["f=verdict:is:SPICY", /no value "spicy"/],
+    ["f=exchange:is:LSE", /no value/],
+    ["sort=volume", /No column/],
+    ["dir=up", /Direction/],
+    ["page=0", /Page/],
+    ["page=1.5", /Page/],
+    ["page=abc", /Page/],
+    ["limit=250", /Unknown parameter/],
+  ])("rejects %s", (search, error) => {
+    const p = parseQuery(new URLSearchParams(search));
+    expect(p.ok).toBe(false);
+    if (!p.ok) expect(p.error).toMatch(error);
+  });
 
-	it('splits a filter on its first two colons only', () => {
-		const f = parseFilter('name:has:Class A: B');
-		expect(f).toEqual({ ok: true, value: { column: 'name', op: 'has', value: 'Class A: B' } });
-	});
+  it("splits a filter on its first two colons only", () => {
+    const f = parseFilter("name:has:Class A: B");
+    expect(f).toEqual({
+      ok: true,
+      value: { column: "name", op: "has", value: "Class A: B" },
+    });
+  });
 
-	it('round-trips through serializeQuery, leaving defaults out', () => {
-		const query = q('f=cap:gt:10000000000&f=sector:is:Technology&sort=pct&dir=desc&page=3');
-		expect(q(serializeQuery(query))).toEqual(query);
-		expect(serializeQuery(q(''))).toBe('');
-	});
+  it("round-trips through serializeQuery, leaving defaults out", () => {
+    const query = q(
+      "f=cap:gt:10000000000&f=sector:is:Technology&sort=pct&dir=desc&page=3",
+    );
+    expect(q(serializeQuery(query))).toEqual(query);
+    expect(serializeQuery(q(""))).toBe("");
+  });
 });
 
-group('runScreen', () => {
-	it('counts every match and pages the sorted result', () => {
-		const r = runScreen(ROWS, q('sort=cap&dir=desc'), 2);
-		expect(r.total).toBe(5);
-		expect(r.pages).toBe(3);
-		expect(r.rows.map((x) => x.symbol)).toEqual(['AAPL', 'JPM']);
-		expect(runScreen(ROWS, q('page=3'), 2).rows.map((x) => x.symbol)).toEqual(['NEWCO']);
-	});
+group("runScreen", () => {
+  it("counts every match and pages the sorted result", () => {
+    const r = runScreen(ROWS, q("sort=cap&dir=desc"), 2);
+    expect(r.total).toBe(5);
+    expect(r.pages).toBe(3);
+    expect(r.rows.map((x) => x.symbol)).toEqual(["AAPL", "JPM"]);
+    expect(runScreen(ROWS, q("page=3"), 2).rows.map((x) => x.symbol)).toEqual([
+      "NEWCO",
+    ]);
+  });
 
-	it('answers a page past the last with no rows and the count', () => {
-		const r = runScreen(ROWS, q('page=9'), 2);
-		expect(r.rows).toEqual([]);
-		expect(r.total).toBe(5);
-	});
+  it("answers a page past the last with no rows and the count", () => {
+    const r = runScreen(ROWS, q("page=9"), 2);
+    expect(r.rows).toEqual([]);
+    expect(r.total).toBe(5);
+  });
 
-	it('filters on numbers, sets and text together', () => {
-		const r = runScreen(ROWS, q('f=cap:gt:1000000000&f=sector:is:Technology&f=pct:gt:2'));
-		expect(r.rows.map((x) => x.symbol)).toEqual(['AMD', 'SMOL']);
-		expect(runScreen(ROWS, q('f=sector:not:Technology|Finance')).rows.map((x) => x.symbol)).toEqual(['NEWCO']);
-		expect(runScreen(ROWS, q('f=name:has:jp')).rows.map((x) => x.symbol)).toEqual(['JPM']);
-		expect(runScreen(ROWS, q('f=exchange:is:nyse')).rows.map((x) => x.symbol)).toEqual(['JPM']);
-	});
+  it("filters on numbers, sets and text together", () => {
+    const r = runScreen(
+      ROWS,
+      q("f=cap:gt:1000000000&f=sector:is:Technology&f=pct:gt:2"),
+    );
+    expect(r.rows.map((x) => x.symbol)).toEqual(["AMD", "SMOL"]);
+    expect(
+      runScreen(ROWS, q("f=sector:not:Technology|Finance")).rows.map(
+        (x) => x.symbol,
+      ),
+    ).toEqual(["NEWCO"]);
+    expect(
+      runScreen(ROWS, q("f=name:has:jp")).rows.map((x) => x.symbol),
+    ).toEqual(["JPM"]);
+    expect(
+      runScreen(ROWS, q("f=exchange:is:nyse")).rows.map((x) => x.symbol),
+    ).toEqual(["JPM"]);
+  });
 
-	it('never treats an absent value as zero, and counts what it could not check', () => {
-		// NEWCO has no price; SMOL and NEWCO have no RSI.
-		const low = runScreen(ROWS, q('f=pct:lt:1'));
-		expect(low.rows.map((x) => x.symbol)).toEqual(['JPM']);
-		expect(low.filters[0].unchecked).toBe(1);
+  it("never treats an absent value as zero, and counts what it could not check", () => {
+    // NEWCO has no price; SMOL and NEWCO have no RSI.
+    const low = runScreen(ROWS, q("f=pct:lt:1"));
+    expect(low.rows.map((x) => x.symbol)).toEqual(["JPM"]);
+    expect(low.filters[0].unchecked).toBe(1);
 
-		const rsi = runScreen(ROWS, q('f=rsi:lt:50&f=sector:is:Technology'));
-		expect(rsi.total).toBe(0);
-		expect(rsi.filters[0].unchecked).toBe(1); // SMOL; NEWCO fails the sector
-	});
+    const rsi = runScreen(ROWS, q("f=rsi:lt:50&f=sector:is:Technology"));
+    expect(rsi.total).toBe(0);
+    expect(rsi.filters[0].unchecked).toBe(1); // SMOL; NEWCO fails the sector
+  });
 
-	it('sorts absent values last in both directions, and says how many it ordered', () => {
-		const up = runScreen(ROWS, q('sort=rsi&dir=asc'));
-		const down = runScreen(ROWS, q('sort=rsi&dir=desc'));
-		expect(up.rows.map((x) => x.symbol).slice(0, 3)).toEqual(['JPM', 'AAPL', 'AMD']);
-		expect(down.rows.map((x) => x.symbol).slice(0, 3)).toEqual(['AMD', 'AAPL', 'JPM']);
-		expect(up.rows.slice(3).map((x) => x.symbol)).toEqual(['SMOL', 'NEWCO']);
-		expect(up.sortedOver).toBe(3);
-		expect(runScreen(ROWS, q('')).sortedOver).toBeUndefined();
-	});
+  it("sorts absent values last in both directions, and says how many it ordered", () => {
+    const up = runScreen(ROWS, q("sort=rsi&dir=asc"));
+    const down = runScreen(ROWS, q("sort=rsi&dir=desc"));
+    expect(up.rows.map((x) => x.symbol).slice(0, 3)).toEqual([
+      "JPM",
+      "AAPL",
+      "AMD",
+    ]);
+    expect(down.rows.map((x) => x.symbol).slice(0, 3)).toEqual([
+      "AMD",
+      "AAPL",
+      "JPM",
+    ]);
+    expect(up.rows.slice(3).map((x) => x.symbol)).toEqual(["SMOL", "NEWCO"]);
+    expect(up.sortedOver).toBe(3);
+    expect(runScreen(ROWS, q("")).sortedOver).toBeUndefined();
+  });
 
-	it('names the filter that emptied the result, when one does', () => {
-		const r = runScreen(ROWS, q('f=sector:is:Finance&f=pct:gt:2'));
-		expect(r.total).toBe(0);
-		// Dropping the move leaves JPM; dropping the sector leaves AMD and SMOL.
-		expect(r.blocking).toEqual({ index: 0, wouldShow: 2 });
-		expect(runScreen(ROWS, q('f=cap:gt:1')).blocking).toBeUndefined();
-	});
+  it("names the filter that emptied the result, when one does", () => {
+    const r = runScreen(ROWS, q("f=sector:is:Finance&f=pct:gt:2"));
+    expect(r.total).toBe(0);
+    // Dropping the move leaves JPM; dropping the sector leaves AMD and SMOL.
+    expect(r.blocking).toEqual({ index: 0, wouldShow: 2 });
+    expect(runScreen(ROWS, q("f=cap:gt:1")).blocking).toBeUndefined();
+  });
 
-	it('reports no blocking filter when no single one explains it', () => {
-		const r = runScreen(ROWS, q('f=sector:is:Energy&f=pct:gt:50'));
-		expect(r.total).toBe(0);
-		expect(r.blocking).toBeUndefined();
-	});
+  it("reports no blocking filter when no single one explains it", () => {
+    const r = runScreen(ROWS, q("f=sector:is:Energy&f=pct:gt:50"));
+    expect(r.total).toBe(0);
+    expect(r.blocking).toBeUndefined();
+  });
 });
 
-group('words', () => {
-	it('reads amounts as a reader writes them', () => {
-		expect(parseAmount('10B')).toBe(1e10);
-		expect(parseAmount('$1.5t')).toBe(1.5e12);
-		expect(parseAmount('-3%')).toBe(-3);
-		expect(parseAmount('−2')).toBe(-2);
-		expect(parseAmount('1,000')).toBe(1000);
-		expect(parseAmount('ten')).toBeUndefined();
-		expect(parseAmount('')).toBeUndefined();
-	});
+group("words", () => {
+  it("reads amounts as a reader writes them", () => {
+    expect(parseAmount("10B")).toBe(1e10);
+    expect(parseAmount("$1.5t")).toBe(1.5e12);
+    expect(parseAmount("-3%")).toBe(-3);
+    expect(parseAmount("−2")).toBe(-2);
+    expect(parseAmount("1,000")).toBe(1000);
+    expect(parseAmount("ten")).toBeUndefined();
+    expect(parseAmount("")).toBeUndefined();
+  });
 
-	it('describes a filter as its pill reads', () => {
-		expect(describe({ column: 'cap', op: 'gt', value: '10000000000' })).toBe('Mkt cap > $10B');
-		expect(describe({ column: 'pct', op: 'lte', value: '-3' })).toBe('Chg % ≤ -3%');
-		expect(describe({ column: 'sector', op: 'is', value: 'Technology|Finance' })).toBe(
-			'Sector is Technology or Finance'
-		);
-	});
+  it("describes a filter as its pill reads", () => {
+    expect(describe({ column: "cap", op: "gt", value: "10000000000" })).toBe(
+      "Mkt cap > $10B",
+    );
+    expect(describe({ column: "pct", op: "lte", value: "-3" })).toBe(
+      "Chg % ≤ -3%",
+    );
+    expect(
+      describe({ column: "sector", op: "is", value: "Technology|Finance" }),
+    ).toBe("Sector is Technology or Finance");
+  });
 
-	it('labels every shortcut chip as its pill reads', () => {
-		const labels = SHORTCUTS.flatMap((g) => g.items.map(shortcutLabel));
-		expect(labels).toEqual([
-			'Chg % > 3%',
-			'Chg % < -3%',
-			'Mkt cap ≥ $200B',
-			'Mkt cap > $10B',
-			'Mkt cap < $2B',
-			'Signal is BULLISH',
-			'Signal is BEARISH',
-			'RSI < 30',
-			'RSI > 70'
-		]);
-		for (const g of SHORTCUTS) for (const fs of g.items) expect(shortcutLabel(fs)).toBe(fs.map(describe).join(', '));
-	});
+  it("labels every shortcut chip as its pill reads", () => {
+    const labels = SHORTCUTS.flatMap((g) => g.items.map(shortcutLabel));
+    expect(labels).toEqual([
+      "Chg % > 3%",
+      "Chg % < -3%",
+      "Mkt cap ≥ $200B",
+      "Mkt cap > $10B",
+      "Mkt cap < $2B",
+      "Signal is BULLISH",
+      "Signal is BEARISH",
+      "RSI < 30",
+      "RSI > 70",
+    ]);
+    for (const g of SHORTCUTS)
+      for (const fs of g.items)
+        expect(shortcutLabel(fs)).toBe(fs.map(describe).join(", "));
+  });
 
-	it('gives no signal without a move', () => {
-		expect(verdictOf(undefined, 30, 'Buy')).toBeUndefined();
-		expect(verdictOf(1, undefined, undefined)).toBe('BULLISH');
-		expect(verdictOf(1, 75, undefined)).toBe('NEUTRAL');
-		expect(verdictOf(-1, undefined, undefined)).toBe('BEARISH');
-	});
+  it("gives no signal without a move", () => {
+    expect(verdictOf(undefined, 30, "Buy")).toBeUndefined();
+    expect(verdictOf(1, undefined, undefined)).toBe("BULLISH");
+    expect(verdictOf(1, 75, undefined)).toBe("NEUTRAL");
+    expect(verdictOf(-1, undefined, undefined)).toBe("BEARISH");
+  });
 });

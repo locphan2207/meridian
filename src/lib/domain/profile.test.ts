@@ -329,7 +329,9 @@ describe("leadOf", () => {
       title: "Intel",
       url: "https://en.wikipedia.org/wiki/Intel",
     });
-    expect(intel!.text).toMatch(/^Intel Corporation is an American multinational/);
+    expect(intel!.text).toMatch(
+      /^Intel Corporation is an American multinational/,
+    );
     // Longer than the excerpt, so "More" has something to open.
     expect(intel!.text.length).toBeGreaterThan(EXCERPT_CHARS);
   });
@@ -356,8 +358,12 @@ describe("leadOf", () => {
 
   it("is absent for nothing, and collapses only whitespace", () => {
     expect(leadOf(null, "Q248")).toBeUndefined();
-    expect(leadOf({ ...summary("INTC"), extract: " \n " }, "Q248")).toBeUndefined();
-    expect(leadOf({ ...summary("INTC"), type: "no-extract" }, "Q248")).toBeUndefined();
+    expect(
+      leadOf({ ...summary("INTC"), extract: " \n " }, "Q248"),
+    ).toBeUndefined();
+    expect(
+      leadOf({ ...summary("INTC"), type: "no-extract" }, "Q248"),
+    ).toBeUndefined();
     expect(
       leadOf({ ...summary("INTC"), extract: "Intel  is\na company." }, "Q248")
         ?.text,

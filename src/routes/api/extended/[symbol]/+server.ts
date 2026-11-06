@@ -11,7 +11,7 @@
 import type { ApiExtended } from '$lib/data/api';
 import { billingFailure, requireFeature } from '$lib/server/billing';
 import { failed, notFound, ok } from '$lib/server/respond';
-import { extendedHours } from '$lib/server/sources/nasdaq';
+import { extendedHours } from '$lib/server/market';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
