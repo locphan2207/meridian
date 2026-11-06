@@ -142,8 +142,9 @@
 				<span class="after-hours" data-dir={after.dir}>
 					{after.session === 'pre' ? 'Pre-market' : 'After hours'}
 					{#key afterTick?.seq}<span class="after-last tick-flash" data-tick={afterTick?.dir}>{after.last}</span>{/key}
-					({after.changePct}){#if afterStamp}<span class="traded" title={afterStamp.title}
-							>{` · ${afterStamp.text}`}</span
+					({after.changePct}){#if afterStamp}<span class="sep">{' · '}</span><span
+							class="traded"
+							title={afterStamp.title}>{afterStamp.text}</span
 						>{/if}
 				</span>
 			{/if}
@@ -404,6 +405,16 @@
 		 * under the price rather than waiting to run out of room. */
 		.after-hours {
 			flex-basis: 100%;
+		}
+
+		/* And its stamp a line of its own under it: price, move and stamp do not
+		 * fit 390px on one line, and a nowrap line would run off the edge. */
+		.after-hours .sep {
+			display: none;
+		}
+
+		.after-hours .traded {
+			display: block;
 		}
 	}
 </style>
