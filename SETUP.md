@@ -10,7 +10,7 @@ current the prices are, and what to check when something looks wrong.
 | **Nasdaq** — fundamentals, targets, short interest, bars, calendar, search, news, extended hours | no | no | free | no setup |
 | **CNN** — Fear & Greed | no | no | free | no setup |
 | **Stocktwits** — retail positioning | no | no | free | no setup |
-| **SEC EDGAR** — filed income statements, behind `SEC_USER_AGENT` | no | no | free | **recommended** in production |
+| **SEC EDGAR** — filed income statements and share counts, behind `SEC_USER_AGENT` | no | no | free | **recommended** in production |
 | **GDELT** — more news coverage, collected on a schedule | no | no | free, cite and link | **optional**: production collects it with `deploy/collect-news.sh` |
 | **House Clerk** — members' periodic transaction reports, collected on a schedule | no | no | free, public filings | **optional**: production collects them with `deploy/collect-politicians.sh` |
 | **TradingView** — the old chart widget, behind `PUBLIC_TRADINGVIEW_CHART` | no | no | free embed | **optional** |

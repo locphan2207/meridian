@@ -327,10 +327,17 @@ export interface ApiTargets {
 
 export interface ApiShortInterest {
 	shares: number;
-	/** Shares short over shares outstanding, in percent. */
+	/**
+	 * Shares short over `ApiCompany.sharesOutstanding`, in percent. Absent when
+	 * the filer states no count for the listed class — never market cap over
+	 * price. Not a percent of float, which no keyless source publishes.
+	 */
 	percentOfShares?: number;
 	daysToCover?: number;
-	/** `YYYY-MM-DD`. These are published fortnightly, so this is often weeks old. */
+	/**
+	 * `YYYY-MM-DD`, FINRA's settlement date. Settled twice a month and published
+	 * about eight business days later, so this is often weeks old.
+	 */
 	settlementDate: string;
 	/** Change against the previous settlement, in percent. */
 	changePct?: number;
@@ -426,7 +433,14 @@ export interface ApiCompany {
 	assetClass?: string;
 
 	marketCap?: number;
+	/**
+	 * The listed class's shares outstanding as the filer states them on the
+	 * cover of its newest 10-Q or 10-K (SEC EDGAR; `domain/shareCount.ts`).
+	 * Absent for a fund, a foreign filer, or a count not tied to this class.
+	 */
 	sharesOutstanding?: number;
+	/** The cover's date for `sharesOutstanding`, `YYYY-MM-DD`. */
+	sharesAsOf?: string;
 	peTTM?: number;
 	peForward?: number;
 	epsTTM?: number;

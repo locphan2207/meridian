@@ -416,7 +416,7 @@ describe('short interest', () => {
 
 	it('carries its settlement date', () => {
 		expect(shortOf(company({ percentOfShares: 16.6, changePct: 14 })).detail).toBe(
-			'16.6% of shares short · +14% since the prior report · as of Sep 30'
+			'16.6% of shares short · +14% since the prior report · settled Sep 30'
 		);
 	});
 
@@ -430,6 +430,14 @@ describe('short interest', () => {
 		const c = shortOf(company(undefined, { partial: ['short-interest'] }));
 		expect(c.verdict).toBe('ABSENT');
 		expect(c.detail).toMatch(/^Short interest unavailable/);
+	});
+
+	it('takes no reading without a filed share count — never a guess — and says why', () => {
+		const none = shortOf(company({ shares: 5e6 }));
+		expect(none.verdict).toBe('ABSENT');
+		expect(none.detail).toBe('No filed share count to measure the short against · settled Sep 30');
+		const failed = shortOf(company({ shares: 5e6 }, { partial: ['shares-outstanding'] }));
+		expect(failed.detail).toBe('Filed share count unavailable · settled Sep 30');
 	});
 });
 
