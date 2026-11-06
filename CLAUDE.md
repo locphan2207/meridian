@@ -57,7 +57,7 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              forty endpoints — validate, call one function, respond
+routes/api/              forty-two endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,wikipedia,commons}.ts
       lib/server/{http,cache,respond}.ts
@@ -107,6 +107,13 @@ routes/api/income/       the filed income statement behind the Earnings tab's Fl
       lib/server/xbrl.ts                       the instance and label linkbase, read without a DOM
       lib/domain/{incomeStatement,incomeSegments,incomeFlow}.ts
                                                which quarter and lines; which segments; the graph
+
+routes/api/map/sessions/  the map's replay: which stored sessions, and one as frames
+  lib/server/mapReplay.ts                      the newest six intraday sessions ⋈ today's
+                                               membership; no upstream read
+    lib/server/history/ports.ts                the intraday store, read only
+      lib/domain/{mapReplay,heat}.ts           frames, carry, missing; the sector and
+                                               breadth reduction live and replay share
 
 routes/api/{profile,logo}/  what the company is, atop Overview; its logo as an image
   lib/server/profile.ts                        four reads, settled independently
@@ -681,7 +688,11 @@ sessions: 97 KB for 520 names (~190 bytes each, a tenth of the 1 MiB ceiling),
 one or two writes a day against ~1,000 reads-and-writes for the per-name shape,
 and a read is the newest six documents held ten minutes in `cache.ts` for every
 name. Expired ten calendar days after the session date by TTL on `expireAt` — about
-six to eight sessions, only what 5D needs — and filtered on read. The reasoning
+six to eight sessions, only what 5D needs — and filtered on read. Each run also
+stamps `bases` — a name's previous close and close, from the price store only
+where its close is dated to that session, filled by a later run, and replaced
+when a later close is dated to the same session — as a field of its own, so 5D and older readers are untouched and
+replay can measure each frame from the official previous close. The reasoning
 and the table are the docblock of `domain/intraday.ts`.
 
 **Gaps stay gaps.** A name whose read failed, came back empty or answered for
@@ -1055,6 +1066,13 @@ and the map tile's hover hairline are kept under it; everything else goes.
   caller). A name the join cannot establish is drawn without a colour, never
   with a guess, and the eyebrow names the close the colours belong to. The
   sector averages, breadth and the rail's movers are reductions of these rows.
+  **Replay** plays a stored session over today's members and weights: the
+  newest six intraday sessions stored for `5D`, 15-minute frames each measured
+  from the previous official close, the last frame the close itself, so it ends
+  on the map after the close (`design/heatmap-replay.md`; `domain/mapReplay.ts`,
+  and `reduceTape` in `domain/heat.ts`, which the live map's sectors and
+  breadth use too). A session stored without bases is not offered; the memory
+  driver has no Replay button.
 - **The terminal's headline price and day move are Nasdaq's, through the
   price store, and the regular session's at every hour**, as the map's colours
   are. During the session they are the store's latest sweep of Nasdaq's batch

@@ -9,8 +9,12 @@ import {
 	heatGroups,
 	mapLayout,
 	mapSentence,
+	overlayMoves,
+	reduceTape,
+	tapeRows,
 	tileLabel,
-	type HeatTile
+	type HeatTile,
+	type TapeRow
 } from './heat';
 import type { Rect } from './treemap';
 
@@ -397,5 +401,52 @@ describe('cardPlacement', () => {
 		const tile = { x: 100, y: 50, w: 850, h: 500 };
 		const p = cardPlacement(tile, card, box, 6);
 		expect(inside(p)).toBe(true);
+	});
+});
+
+describe('reduceTape — one reduction for the live map and every replayed frame', () => {
+	const rows: TapeRow[] = [
+		{ symbol: 'AAPL', name: 'Apple', sector: 'IT', fund: 'XLK', industry: 'Hardware', weight: 6, pct: 1 },
+		{ symbol: 'NVDA', name: 'NVIDIA', sector: 'IT', fund: 'XLK', industry: 'Semis', weight: 8, pct: -2 },
+		{ symbol: 'MSFT', name: 'Microsoft', sector: 'IT', fund: 'XLK', industry: 'Software', weight: 6 },
+		{ symbol: 'XOM', name: 'Exxon', sector: 'Energy', fund: 'XLE', industry: '', weight: 1, pct: 0 }
+	];
+
+	it('weights a sector over the members that have a move, and over every member for its size', () => {
+		const { sectors } = reduceTape(rows);
+		expect(sectors.map((s) => s.name)).toEqual(['IT', 'Energy']);
+		expect(sectors[0].weight).toBe(20);
+		expect(sectors[0].pct).toBeCloseTo((6 * 1 + 8 * -2) / 14);
+		expect(sectors[0].names.map((n) => n.symbol)).toEqual(['NVDA', 'AAPL', 'MSFT']);
+		expect(sectors[0].fund).toBe('XLK');
+	});
+
+	it('counts breadth over the index; a name with no move is neither green nor red, a flat one neither', () => {
+		expect(reduceTape(rows)).toMatchObject({ advancing: 1, declining: 1, unpriced: 1 });
+	});
+
+	it('leaves a sector with no move at all without one, never zero', () => {
+		const { sectors } = reduceTape([{ ...rows[2] }]);
+		expect(sectors[0].pct).toBeUndefined();
+	});
+
+	it('round-trips an overview through its rows unchanged', () => {
+		const overview: ApiOverview = { status: 'Closed', at: 0, ...reduceTape(rows) };
+		expect(reduceTape(tapeRows(overview))).toEqual(reduceTape(rows));
+	});
+
+	it('overlays a frame: same members, weights and order, new moves and breadth', () => {
+		const overview: ApiOverview = { status: 'Closed', at: 0, ...reduceTape(rows) };
+		const frame = overlayMoves(overview, (s) => ({ AAPL: -1, NVDA: 1, MSFT: 2 })[s]);
+		expect(frame.sectors.map((s) => s.names.map((n) => [n.symbol, n.weight]))).toEqual(
+			overview.sectors.map((s) => s.names.map((n) => [n.symbol, n.weight]))
+		);
+		expect(frame.sectors[0].pct).toBeCloseTo((6 * -1 + 8 * 1 + 6 * 2) / 20);
+		expect(frame).toMatchObject({ advancing: 2, declining: 1, unpriced: 1, status: 'Closed' });
+		// The layout is the same tree either way, so a frame moves no tile.
+		const box = { x: 0, y: 0, w: 400, h: 300 };
+		const rects = (o: ApiOverview) =>
+			mapLayout(heatGroups(o), box).flatMap((s) => s.industries.flatMap((i) => i.tiles.map((t) => [t.tile.sym, t.rect])));
+		expect(rects(frame)).toEqual(rects(overview));
 	});
 });

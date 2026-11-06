@@ -277,6 +277,76 @@ export interface ApiIntradayHistory {
 	gaps: string[];
 }
 
+/**
+ * `GET /api/map/sessions` — the stored sessions the market map can replay
+ * (`design/heatmap-replay.md`). Read out of the same newest-six session
+ * documents `5D` reads, so it costs no database read of its own.
+ */
+export interface ApiMapSessions {
+	/**
+	 * Whether this build keeps sessions at all, as on `ApiIntradayHistory`.
+	 * `false` is the memory driver: no Replay button, unless a session was
+	 * stored by hand in this process (it lasts until the restart).
+	 */
+	durable: boolean;
+	/** Newest first. Only sessions stored with their bases — see `ApiMapReplay.moves`. */
+	sessions: ApiMapSessionEntry[];
+}
+
+export interface ApiMapSessionEntry {
+	/** `YYYY-MM-DD`, the exchange's calendar. Never shifted for the reader. */
+	date: string;
+	/** When the session closed, with the exchange's offset: `…T16:00:00-05:00`, or `…T13:00:00-05:00`. */
+	closeAt: string;
+	/** Frames in the session: 26, or 14 on an early close. */
+	frames: number;
+	/**
+	 * The session before it, when the session list proves it: the stored
+	 * session immediately before, with no weekday between them. Absent
+	 * otherwise — the caption then says "the previous close" without a date.
+	 */
+	previous?: string;
+}
+
+/**
+ * `GET /api/map/sessions/2026-11-05` — one stored session as the map's frames.
+ *
+ * Weights, sectors and names are not here: the page has them from
+ * `/api/overview` and overlays these moves on the same rows, so a replay is
+ * today's members and weights coloured by that session.
+ */
+export interface ApiMapReplay {
+	/** `YYYY-MM-DD`, the exchange's calendar. Never shifted for the reader. */
+	date: string;
+	durable: boolean;
+	/** `stored` for a finished session; `live` is reserved for today, so far (phase 2). */
+	origin: 'stored' | 'live';
+	/** Minutes between frames. 15. */
+	interval: number;
+	/**
+	 * Each frame's instant with the exchange's offset, oldest first: 09:45,
+	 * 10:00 … the close. A frame is the price as of that instant; the last is
+	 * the official close, so the last frame is the map after the close.
+	 */
+	frames: string[];
+	/**
+	 * Each current member's move from the previous session's official close at
+	 * each frame, in percent to two places. `null` before the name's first
+	 * print in the session. A bucket with no print shows the last print before
+	 * it within the session, never across sessions. A member with no row is
+	 * not here at all: see `missing`.
+	 */
+	moves: Record<string, (number | null)[]>;
+	/**
+	 * Current members with no moves: not collected that session, failed, or
+	 * stored without a base. Counted against today's membership, never read
+	 * from the stored gaps (a session stored without the index lists none).
+	 */
+	missing: string[];
+	/** When the run that wrote the session finished, epoch ms. */
+	collectedAt: number;
+}
+
 /** One regular session of one name, at fifteen-minute closes. */
 export interface ApiIntradaySession {
 	/** `YYYY-MM-DD`, the exchange's calendar. */
@@ -2150,6 +2220,9 @@ export const API = {
 	extendedBars: (symbol: string) => `/api/bars/${encodeURIComponent(symbol.toUpperCase())}/extended`,
 
 	sessions: (symbol: string) => `/api/bars/${encodeURIComponent(symbol.toUpperCase())}/sessions`,
+	/** The stored sessions the map can replay, and one of them as frames. */
+	mapSessions: () => '/api/map/sessions',
+	mapReplay: (date: string) => `/api/map/sessions/${encodeURIComponent(date)}`,
 	chain: (symbol: string, expiry?: string) =>
 		`/api/chain/${encodeURIComponent(symbol.toUpperCase())}` +
 		(expiry ? `?expiry=${encodeURIComponent(expiry)}` : ''),

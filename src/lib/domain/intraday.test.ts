@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	FULL_SESSION_BUCKETS,
+	baseOf,
+	basesOf,
 	POPULATION_CAP,
 	RECENT_CAP,
 	bucketCount,
@@ -16,9 +18,11 @@ import {
 	noteRecent,
 	packSession,
 	planPopulation,
+	rebase,
 	sessionOver,
 	sessionPoints,
 	stillToRead,
+	unbased,
 	unpackSession,
 	type SessionPack
 } from './intraday';
@@ -155,6 +159,82 @@ describe('the stored session', () => {
 		expect(() => mergeSession(first, pack({}, [], '2026-10-29'))).toThrow();
 	});
 
+	it('round-trips bases, and a document without them unpacks exactly as before', () => {
+		const plain = pack({ AAPL: closes(270), 'BRK.B': closes(480) }, ['XYZ']);
+		const packedPlain = packSession(plain);
+		expect('bases' in packedPlain).toBe(false);
+		expect(unpackSession(JSON.parse(JSON.stringify(packedPlain)))).toEqual(plain);
+		expect('bases' in unpackSession(packedPlain)!).toBe(false);
+
+		const based: SessionPack = { ...plain, bases: { AAPL: { prev: 349.51, close: 344.17 } } };
+		const packed = packSession(based);
+		expect(packed.bases).toEqual(['AAPL 349.51 344.17']);
+		// The rows are the same strings either way: an old reader reads them unchanged.
+		expect(packed.rows).toEqual(packedPlain.rows);
+		expect(unpackSession(JSON.parse(JSON.stringify(packed)))).toEqual(based);
+		// An empty set of bases is no field at all.
+		expect('bases' in packSession({ ...plain, bases: {} })).toBe(false);
+	});
+
+	it('drops a base it cannot read, or one that names no stored row', () => {
+		const packed = packSession(pack({ AAPL: closes(270), MSFT: closes(500) }));
+		const raw = {
+			...packed,
+			bases: ['AAPL 349.51 344.17', 'MSFT 0 501', 'NVDA 200 201', 'BAD 1', 7, 'MSFT x 2']
+		};
+		expect(unpackSession(raw)!.bases).toEqual({ AAPL: { prev: 349.51, close: 344.17 } });
+		expect('bases' in unpackSession({ ...packed, bases: ['NVDA 200 201'] })!).toBe(false);
+		expect('bases' in unpackSession({ ...packed, bases: 'AAPL 1 2' })!).toBe(false);
+	});
+
+	it('fills bases on a rerun, replaces one with a later read, and never removes one', () => {
+		const first: SessionPack = {
+			...pack({ AAPL: closes(270), MSFT: closes(500), NVDA: closes(200) }),
+			bases: { AAPL: { prev: 349.51, close: 344.17 }, NVDA: { prev: 200, close: 201 } }
+		};
+		const retry: SessionPack = {
+			...pack({}),
+			bases: { AAPL: { prev: 349.51, close: 344.2 }, MSFT: { prev: 500, close: 505 }, XYZ: { prev: 1, close: 2 } }
+		};
+		const merged = mergeSession(first, retry);
+		expect(merged.bases).toEqual({
+			// Replaced by the later read of the same session's close.
+			AAPL: { prev: 349.51, close: 344.2 },
+			// Filled.
+			MSFT: { prev: 500, close: 505 },
+			// No later read: kept.
+			NVDA: { prev: 200, close: 201 }
+		});
+		expect(merged.rows).toEqual(first.rows);
+		expect(mergeSession(merged, retry)).toEqual(merged);
+		// Neither side has any: the field stays absent.
+		expect('bases' in mergeSession(pack({ AAPL: closes(1) }), pack({}))).toBe(false);
+	});
+
+	it('writes only the bases that are new or differ from what is stored', () => {
+		const prior: SessionPack = {
+			...pack({ AAPL: closes(1), MSFT: closes(2), NVDA: closes(3) }),
+			bases: { AAPL: { prev: 349.51, close: 344.17 }, NVDA: { prev: 200, close: 201 } }
+		};
+		expect(
+			rebase(prior, {
+				AAPL: { prev: 349.51, close: 343.9 },
+				MSFT: { prev: 500, close: 505 },
+				NVDA: { prev: 200, close: 201 }
+			})
+		).toEqual({ AAPL: { prev: 349.51, close: 343.9 }, MSFT: { prev: 500, close: 505 } });
+		expect(rebase(prior, {})).toEqual({});
+		expect(rebase(null, { AAPL: { prev: 1, close: 2 } })).toEqual({ AAPL: { prev: 1, close: 2 } });
+	});
+
+	it('names the stored rows still without a base', () => {
+		const p: SessionPack = { ...pack({ AAPL: closes(1), MSFT: closes(2) }), bases: { AAPL: { prev: 1, close: 2 } } };
+		expect(unbased(['AAPL', 'MSFT', 'MSFT', 'NVDA'], p)).toEqual(['MSFT', 'NVDA']);
+		expect(unbased(['AAPL'], null)).toEqual(['AAPL']);
+		expect(basesOf(p)).toEqual(new Map([['AAPL', { prev: 1, close: 2 }]]));
+		expect(basesOf(pack({})).size).toBe(0);
+	});
+
 	it('expires ten calendar days after the session', () => {
 		expect(new Date(expiryOf('2026-10-30')).toISOString()).toBe('2026-11-09T00:00:00.000Z');
 	});
@@ -248,5 +328,24 @@ describe('marketToday', () => {
 		expect(at('2026-07-15T23:30:00Z')).toBe('2026-07-15'); // 19:30 EDT
 		expect(at('2026-07-16T03:30:00Z')).toBe('2026-07-15'); // 23:30 EDT
 		expect(at('2026-07-16T04:30:00Z')).toBe('2026-07-16'); // 00:30 EDT
+	});
+});
+
+describe('bases', () => {
+	const close = { basis: 'close' as const, px: 344.17, change: -5.34, closeDate: '2026-11-05' };
+
+	it('is the store’s close and the close less its change, when dated to the session', () => {
+		expect(baseOf(close, '2026-11-05')).toEqual({ prev: 349.51, close: 344.17 });
+		// No float noise from the subtraction.
+		expect(baseOf({ ...close, px: 0.3, change: 0.1 }, '2026-11-05')).toEqual({ prev: 0.2, close: 0.3 });
+	});
+
+	it('is absent for another session’s close, an undated one, a live price or a close with no move', () => {
+		expect(baseOf(close, '2026-11-04')).toBeUndefined();
+		expect(baseOf({ ...close, closeDate: undefined }, '2026-11-05')).toBeUndefined();
+		expect(baseOf({ ...close, basis: 'live' }, '2026-11-05')).toBeUndefined();
+		expect(baseOf({ ...close, change: undefined }, '2026-11-05')).toBeUndefined();
+		expect(baseOf(undefined, '2026-11-05')).toBeUndefined();
+		expect(baseOf({ ...close, change: 344.17 }, '2026-11-05')).toBeUndefined();
 	});
 });

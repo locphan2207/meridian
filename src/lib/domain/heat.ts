@@ -1,4 +1,4 @@
-import type { ApiOverview } from '$lib/data/api';
+import type { ApiOverview, ApiSectorHeat } from '$lib/data/api';
 import { treemap, type Rect } from './treemap';
 
 /**
@@ -57,6 +57,112 @@ export function heatSwatches(steps = 21): string[] {
 	return Array.from({ length: steps }, (_, i) =>
 		heatColor(-HEAT_BOUND + (i * 2 * HEAT_BOUND) / (steps - 1))
 	);
+}
+
+/* ---- The tape's reduction ---------------------------------------------- */
+
+/** One member of the index as the map reduces it: where it sits, how big, how it moved. */
+export interface TapeRow {
+	symbol: string;
+	name: string;
+	/** The GICS sector, and the Select Sector SPDR that holds it. */
+	sector: string;
+	fund: string;
+	/** Nasdaq's industry; blank where it has none. */
+	industry: string;
+	/** Index weight, in percent. */
+	weight: number;
+	/** The move the map colours it by; absent where none is known. */
+	pct?: number;
+	marketCap?: number;
+}
+
+/** The part of `ApiOverview` that is a reduction of the members' rows. */
+export interface TapeReduction {
+	sectors: ApiSectorHeat[];
+	/** Members with no move. */
+	unpriced: number;
+	advancing: number;
+	declining: number;
+}
+
+/**
+ * The sector averages and breadth from one set of member rows — the live map's
+ * (`server/tape.ts`) and each replayed frame's (`mapReplay.ts`), one function,
+ * so a replay's last frame and the map after the close are the same arithmetic.
+ *
+ * A sector's move is weighted over the members that have one, and over every
+ * member rather than the tiles a viewport draws: "which sector led" must not
+ * change with the window size. Breadth is over the whole index for the same
+ * reason. A name with no move is neither green nor red.
+ */
+export function reduceTape(rows: readonly TapeRow[]): TapeReduction {
+	const bySector = new Map<string, TapeRow[]>();
+	for (const row of rows) {
+		const list = bySector.get(row.sector);
+		if (list) list.push(row);
+		else bySector.set(row.sector, [row]);
+	}
+
+	const sectors: ApiSectorHeat[] = [...bySector.entries()]
+		.map(([name, members]) => {
+			const ranked = [...members].sort((a, b) => b.weight - a.weight);
+			return {
+				name,
+				// One fund per sector by construction: State Street's partition names
+				// each member's sector after the fund that holds it.
+				fund: ranked[0].fund,
+				weight: ranked.reduce((sum, r) => sum + r.weight, 0),
+				pct: weighted(ranked),
+				names: ranked.map((r) => ({
+					symbol: r.symbol,
+					name: r.name,
+					industry: r.industry,
+					weight: r.weight,
+					pct: r.pct,
+					marketCap: r.marketCap
+				}))
+			};
+		})
+		.sort((a, b) => b.weight - a.weight);
+
+	return {
+		sectors,
+		unpriced: rows.filter((r) => r.pct === undefined).length,
+		advancing: rows.filter((r) => (r.pct ?? 0) > 0).length,
+		declining: rows.filter((r) => (r.pct ?? 0) < 0).length
+	};
+}
+
+/** An overview's members back as rows, in the order the wire holds them. */
+export function tapeRows(overview: Pick<ApiOverview, 'sectors'>): TapeRow[] {
+	return overview.sectors.flatMap((sector) =>
+		sector.names.map((n) => ({
+			symbol: n.symbol,
+			name: n.name,
+			sector: sector.name,
+			fund: sector.fund,
+			industry: n.industry,
+			weight: n.weight,
+			pct: n.pct,
+			marketCap: n.marketCap
+		}))
+	);
+}
+
+/**
+ * The same overview with every member's move replaced by `pctOf`'s, and the
+ * sectors and breadth reduced again. Membership, weights, sectors and
+ * industries are untouched, so the treemap lays out tile for tile as before
+ * and only the colours change. `undefined` from `pctOf` is a name with no
+ * move — uncoloured, never flat.
+ */
+export function overlayMoves(
+	overview: ApiOverview,
+	pctOf: (symbol: string) => number | undefined
+): ApiOverview {
+	const rows = tapeRows(overview).map((r) => ({ ...r, pct: pctOf(r.symbol) }));
+	return { ...overview, ...reduceTape(rows) };
 }
 
 /* ---- The tree ----------------------------------------------------------- */
