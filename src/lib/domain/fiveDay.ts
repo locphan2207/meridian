@@ -181,23 +181,25 @@ export function fiveDayTicks(f: Extract<FiveDay, { kind: 'intraday' }>): { x: nu
 }
 
 /**
- * The SVG path for an intraday `5D`, one subpath per session — a move, not a
- * line, across each overnight, so nothing is drawn where nothing traded.
+ * The SVG path for an intraday `5D`: one line, `M` at the first point and `L`
+ * at every other, so a session's last close is joined straight to the next
+ * session's first as `1M` joins its daily closes (owner, 6 November 2026).
+ * The overnight takes no width — each session keeps its fifth — so the join
+ * is a short step from the 16:00 close to the next 09:45 close, not a hole.
  */
 export function sessionPath(
 	f: Extract<FiveDay, { kind: 'intraday' }>,
 	x: (fraction: number) => number,
 	y: (close: number) => number
 ): string {
-	const starts = new Set(f.sessions.map((s) => s.start));
 	return f.points
-		.map((p, i) => `${starts.has(i) ? 'M' : 'L'}${x(f.xs[i]).toFixed(1)},${y(p.close).toFixed(1)}`)
+		.map((p, i) => `${i ? 'L' : 'M'}${x(f.xs[i]).toFixed(1)},${y(p.close).toFixed(1)}`)
 		.join('');
 }
 
 /**
- * The filled wash under an intraday `5D`: one closed shape per session down
- * to `bottom`, for the same reason as `sessionPath`.
+ * The filled wash under an intraday `5D`: one closed shape, the whole line
+ * down to `bottom`, as continuous as `sessionPath`.
  */
 export function sessionArea(
 	f: Extract<FiveDay, { kind: 'intraday' }>,
@@ -205,21 +207,14 @@ export function sessionArea(
 	y: (close: number) => number,
 	bottom: number
 ): string {
-	return f.sessions
-		.map((s, k) => {
-			const end = f.sessions[k + 1]?.start ?? f.points.length;
-			const seg = f.points.slice(s.start, end);
-			if (!seg.length) return '';
-			const xs = f.xs.slice(s.start, end);
-			const line = seg.map((p, i) => `${i ? 'L' : 'M'}${x(xs[i]).toFixed(1)},${y(p.close).toFixed(1)}`).join('');
-			return `${line}L${x(xs[xs.length - 1]).toFixed(1)},${bottom}L${x(xs[0]).toFixed(1)},${bottom}Z`;
-		})
-		.join('');
+	if (!f.points.length) return '';
+	const last = f.xs.length - 1;
+	return `${sessionPath(f, x, y)}L${x(f.xs[last]).toFixed(1)},${bottom}L${x(f.xs[0]).toFixed(1)},${bottom}Z`;
 }
 
 /**
  * The condensed bar's trend line for an intraday `5D`: the chart's own points
- * and positions, with the same breaks, coloured by the same rule — the last
+ * and positions, one unbroken line, coloured by the same rule — the last
  * close against the window's first.
  */
 export function fiveDaySpark(f: Extract<FiveDay, { kind: 'intraday' }>): Spark | undefined {
@@ -230,7 +225,6 @@ export function fiveDaySpark(f: Extract<FiveDay, { kind: 'intraday' }>): Spark |
 	const y = (v: number) => (span ? 1 - (v - lo) / span : 0.5);
 	return {
 		points: closes.map((c, i) => [f.xs[i], y(c)]),
-		breaks: f.sessions.map((s) => s.start).filter((i) => i > 0),
 		dir: closes[closes.length - 1] >= closes[0] ? 'up' : 'down'
 	};
 }
