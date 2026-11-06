@@ -29,9 +29,10 @@
  *   `lastSession`) it describes the market rather than the name, and the top
  *   bar says it once beside the session word ("After-Hours · Close Thu, Nov
  *   5", `marketCloseLabel`; owner, 6 November 2026). The stamp is then marked
- *   `market`, and the header draws it only below 1280px, where the top bar
- *   has no room for the session word and would otherwise leave the date
- *   nowhere. A name whose close is another session's (it did not trade, its
+ *   `market`, and the header does not draw it at any width: the top bar
+ *   carries the session word and the close at every width, phone included,
+ *   as two stacked lines below 1280px. A name whose close is another
+ *   session's (it did not trade, its
  *   price is stale) keeps its own "Close · <date>" at every width, so
  *   provenance is never lost.
  * - No tier (a name the store did not hold yet, priced by one read of its
@@ -72,8 +73,8 @@ export interface PriceStamp {
 	title: string;
 	/**
 	 * The stamp says only what the top bar already says for the whole market —
-	 * the same last close — so the header may leave it to the top bar where
-	 * the top bar shows it.
+	 * the same last close — so the header leaves it to the top bar, which
+	 * shows it at every width.
 	 */
 	market?: boolean;
 }

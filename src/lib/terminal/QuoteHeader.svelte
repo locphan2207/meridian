@@ -152,8 +152,11 @@
 			{/if}
 		</div>
 
-		{#if stamp}
-			<span class="as-of" title={stamp.title} data-market={stamp.market ? '' : undefined}>{stamp.text}</span>
+		<!-- The market's own last close is the top bar's to say, beside the
+		     session word, at every width (`StatusCluster`); the header names a
+		     close only when it is another session's. -->
+		{#if stamp && !stamp.market}
+			<span class="as-of" title={stamp.title}>{stamp.text}</span>
 		{/if}
 	</div>
 
@@ -265,15 +268,6 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		max-width: 100%;
-	}
-
-	/* The market's own last close is the top bar's to say, beside the session
-	   word, from 1280px — where that word is drawn (`StatusCluster`). Below
-	   it the top bar has no room for it, so the header keeps the date. */
-	@media (min-width: 1280px) {
-		.as-of[data-market] {
-			display: none;
-		}
 	}
 
 	.strip {
