@@ -1,3 +1,6 @@
+import { readerClock } from './format';
+import { easternInstant } from './intraday';
+
 /**
  * The macro view's pure logic — the schedule, the sessions, the tiering.
  *
@@ -136,6 +139,37 @@ export function isSession(date: string): boolean {
 	const dow = weekday(date);
 	if (dow === 0 || dow === 6) return false;
 	return !marketHolidays(Number(date.slice(0, 4))).has(date);
+}
+
+/** A release's time of day on the reader's clock, and their date when it is not the release's. */
+export interface ReleaseTime {
+	/** `HH:MM` on the reader's clock, or the feed's own words when it gave no `HH:MM`. */
+	time: string;
+	/** The reader's `YYYY-MM-DD`, only when it differs from the release's date. */
+	date?: string;
+}
+
+/**
+ * When a release lands, on the reader's clock.
+ *
+ * Nasdaq's calendar labels its column `gmt` but stamps it on New York's wall
+ * clock — the ADP report at `08:15`, the trade balance at `08:30`, read on
+ * 5 November 2026 — so the stamp is read as New York time on the release's
+ * date, and shown in the reader's zone (owner, 6 November 2026). The release's
+ * date is the agency's and the row stays under it; where the reader's clock is
+ * already on another day (CPI at 08:30 is 22:30 the same day in Tokyo, a
+ * 10:00 print is midnight the next), that day is returned beside the time so
+ * the pair names the right instant. Absent stays absent: an empty stamp is
+ * `undefined`, and anything that is not `HH:MM` is passed through as worded.
+ * `timeZone` is for tests.
+ */
+export function releaseTime(date: string, stamp: string, timeZone?: string): ReleaseTime | undefined {
+	const raw = (stamp ?? '').trim();
+	if (!raw) return undefined;
+	const m = /^(\d{1,2}):(\d{2})$/.exec(raw);
+	if (!m || Number(m[1]) > 23 || Number(m[2]) > 59 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { time: raw };
+	const c = readerClock(easternInstant(date, Number(m[1]) * 60 + Number(m[2])), timeZone);
+	return c.date === date ? { time: c.time } : { time: c.time, date: c.date };
 }
 
 /**
