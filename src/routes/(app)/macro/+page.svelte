@@ -71,7 +71,7 @@
 			<ul class="sources">
 				{#each sources as s (s.label)}
 					<li class:down={!s.ok}>
-						<span class="label">{s.label} · </span>{s.ok ? s.name : 'unavailable'}
+						<span class="label">{`${s.label} · `}</span>{s.ok ? s.name : 'unavailable'}
 					</li>
 				{/each}
 			</ul>
