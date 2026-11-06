@@ -75,8 +75,8 @@
 	 *
 	 * `5D` is five sessions of fifteen-minute closes when every one of them was
 	 * collected: each session has a fifth of the width, placed on its own
-	 * 09:30–16:00 clock as `1D` is, drawn as its own subpath so no line crosses
-	 * an overnight, and labelled at its start. Otherwise it is five daily
+	 * 09:30–16:00 clock as `1D` is, joined into one line across each
+	 * overnight, and labelled at its start. Otherwise it is five daily
 	 * closes, with the note `fiveDay` wrote above the plot saying why — never
 	 * some sessions of one and some of the other.
 	 */
@@ -259,7 +259,7 @@
 				{/each}
 
 				{#if sessions}
-					<!-- Where each session after the first begins: the overnight the line does not cross. -->
+					<!-- Where each session after the first begins; the line runs on through it. -->
 					{#each sessions.sessions.slice(1) as s (s.date)}
 						<line x1={xAt(s.x)} y1={TOP} x2={xAt(s.x)} y2={plotBottom} class="grid" />
 					{/each}
