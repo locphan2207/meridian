@@ -286,6 +286,33 @@ describe('watchlistAnswer', () => {
  * from live answers on 20 October 2026; each `lastClose` was checked against
  * the quote page's own close for the same name.
  */
+describe('parseWatchlist and the previous close', () => {
+	// AAPL's row at 16:41 ET on 6 November 2026, as Nasdaq sent it.
+	const aapl = {
+		symbol: 'AAPL',
+		lastSalePrice: '$342.12',
+		netChange: '-0.25',
+		percentageChange: '-0.07%',
+		lastTradeTimestamp: 'Nov 6, 2026 4:41 PM ET',
+		volume: '40,690,575',
+		previousClosePrice: 344.17,
+		marketStatus: 'After Hours'
+	};
+
+	it('keeps it outside the session, beside the dated close', () => {
+		const [q] = parseWatchlist(['AAPL'], [aapl]);
+		expect(q).toMatchObject({ lastClose: 342.37, closeDate: '2026-11-06', previousClose: 344.17 });
+		expect(q.lastClose).toBeCloseTo(342.37, 9);
+	});
+
+	it('leaves it out during the session, and when it is missing', () => {
+		const [live] = parseWatchlist(['AAPL'], [{ ...aapl, marketStatus: 'Market Open' }]);
+		expect(live.previousClose).toBeUndefined();
+		const [none] = parseWatchlist(['AAPL'], [{ ...aapl, previousClosePrice: null }]);
+		expect(none.previousClose).toBeUndefined();
+	});
+});
+
 describe('parseWatchlist and the last close', () => {
 	it('reads the close under an after-hours print as the price less its change', () => {
 		const [q] = parseWatchlist(['AAPL'], [

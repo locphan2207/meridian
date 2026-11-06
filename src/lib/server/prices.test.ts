@@ -309,6 +309,49 @@ describe('PriceStore', () => {
 		// Captured: nothing is due until the window opens.
 		expect(store.status().tiers.fast.next).toBeUndefined();
 	});
+
+	// 6 November 2026, 16:05 ET: every row after hours and traded since the
+	// close, the screener's dated row refused (`basis` undefined), so no join
+	// move — and the store rested on a capture with a close and no move for
+	// all 503 members. The rows' own previous close is the move.
+	const friday = (previousClose: number | undefined) =>
+		fakes({
+			clock: () => ({ weekday: 5, minutes: 16 * 60 + 41 }),
+			quoteBatch: async (asked) =>
+				asked.map((a) => ({
+					symbol: a.symbol,
+					px: 342.12,
+					pct: -0.07,
+					change: -0.25,
+					session: 'post' as const,
+					lastClose: 342.37,
+					closeDate: '2026-11-06',
+					...(previousClose !== undefined ? { previousClose } : {})
+				})),
+			join: async () => ({ date: '2026-11-06', last: '2026-11-06', screened: () => ({ close: 345.15 }) })
+		});
+
+	it("after the close, moves every name by its row's own previous close and rests", async () => {
+		const f = friday(344.17);
+		const store = new PriceStore({ ...config }, f.deps);
+		const report = await store.sweep('fast');
+		const p = store.price('AAPL') ?? store.price('S0')!;
+		expect(p).toMatchObject({ px: 342.37, basis: 'close', closeDate: '2026-11-06' });
+		expect(p.pct).toBeCloseTo(-0.523, 3);
+		expect(p.change).toBeCloseTo(-1.8, 9);
+		expect(report.settled).toBe(true);
+		expect(store.status().tiers.fast.next).toBeUndefined();
+	});
+
+	it('does not rest on a capture that left most names without a move', async () => {
+		const f = friday(undefined);
+		const store = new PriceStore({ ...config }, f.deps);
+		const report = await store.sweep('fast');
+		expect(store.price('S0')!.pct).toBeUndefined();
+		expect(report.settled).toBe(false);
+		expect(store.status().tiers.fast.next).toBe(report.startedAt + 15 * 60_000);
+		expect(f.logs.at(-1)).toMatch(/not settled: re-read in 15 min/);
+	});
 });
 
 describe('the process store', () => {

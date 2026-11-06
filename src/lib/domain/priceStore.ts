@@ -45,7 +45,7 @@
  * close and has no move: absent, not guessed.
  */
 
-import { lastSessionMove, type ScreenerBasis } from './lastSession';
+import { lastSessionMove, quotedMove, type ScreenerBasis } from './lastSession';
 import type { TapeSession } from './session';
 
 /** The most symbols Nasdaq's batch quote answers in one request. */
@@ -137,6 +137,8 @@ export interface Quoted {
 	closeDate?: string;
 	/** Shares traded in the session. Absent outside it, where Nasdaq's figure mixes two days. */
 	volume?: number;
+	/** Outside the session: the close before `lastClose`, as the row states it. */
+	previousClose?: number;
 }
 
 /** A held price: the last answer for the name, and when it was read. */
@@ -242,8 +244,9 @@ function changeOf(px: number, pct: number): number {
  *
  * During the session it is the quote itself. Outside it, the last regular
  * close — `lastClose`, or the screener's close when the join says the screener
- * is on that session — and the last session's move by `lastSessionMove`. With
- * no close, there is no headline: `undefined`, never the extended print.
+ * is on that session — and the last session's move: the row's own pair of
+ * closes (`quotedMove`) where its close is dated to the last session, else
+ * `lastSessionMove` by the join. With no close, there is no headline: `undefined`, never the extended print.
  *
  * The move is absent, never zero, when it cannot be the last session's: the
  * close is dated to another session than the calendar's last, the join is,
@@ -273,7 +276,10 @@ export function headline(entry: Entry, join: SessionJoin | undefined, symbol: st
 		last !== undefined &&
 		((entry.closeDate !== undefined && entry.closeDate !== last) ||
 			(join?.date !== undefined && join.date !== last));
-	let pct = otherSession ? undefined : lastSessionMove(join?.basis, entry, screened);
+	// The row's own pair of closes, where its close is dated to the last
+	// session, is the move; the screener join is only for a row that lacks it.
+	const own = last === undefined || entry.closeDate === last ? quotedMove(entry) : undefined;
+	let pct = own ?? (otherSession ? undefined : lastSessionMove(join?.basis, entry, screened));
 	// The row and the join each state the session's move; where they disagree
 	// the close is not the session the join was dated to (AAPL, 5 November
 	// 2026: $349.51 read as Thursday's close, +0.00% beside a stated +17.61).
@@ -289,9 +295,11 @@ export function headline(entry: Entry, join: SessionJoin | undefined, symbol: st
 	const change =
 		pct === undefined
 			? undefined
-			: entry.closeMove !== undefined && entry.change !== undefined
-				? entry.change
-				: changeOf(px, pct);
+			: own !== undefined && pct === own
+				? px - entry.previousClose!
+				: entry.closeMove !== undefined && entry.change !== undefined
+					? entry.change
+					: changeOf(px, pct);
 
 	return {
 		px,

@@ -6,6 +6,7 @@ import {
 	confirmClose,
 	lastSessionDate,
 	lastSessionMove,
+	quotedMove,
 	sameClose,
 	screenerBasis,
 	type SessionAnchor
@@ -193,5 +194,40 @@ describe('the evening the quotes rolled back', () => {
 		expect(confirmClose('2026-11-05', nvda, held)).toBe(held);
 		expect(confirmClose(undefined, aapl, held)).toBe(held);
 		expect(confirmClose('2026-11-05', [], undefined)).toBeUndefined();
+	});
+});
+
+describe('quotedMove', () => {
+	it("is the row's close over its previous close, where the close is dated", () => {
+		// AAPL, 16:41 ET on 6 November 2026: closed $342.37 against $344.17.
+		expect(quotedMove({ lastClose: 342.37, closeDate: '2026-11-06', previousClose: 344.17 })).toBeCloseTo(-0.523, 3);
+		expect(quotedMove({ lastClose: 186.64, closeDate: '2026-11-06', previousClose: 181.6 })).toBeCloseTo(2.775, 3);
+	});
+
+	it('is absent without a dated close or a previous close', () => {
+		expect(quotedMove({ lastClose: 342.37, previousClose: 344.17 })).toBeUndefined();
+		expect(quotedMove({ lastClose: 342.37, closeDate: '2026-11-06' })).toBeUndefined();
+		expect(quotedMove(undefined)).toBeUndefined();
+	});
+
+	it('reads a previous close equal to the close as rolled forward, not flat', () => {
+		expect(quotedMove({ lastClose: 342.37, closeDate: '2026-11-06', previousClose: 342.37 })).toBeUndefined();
+	});
+});
+
+describe('the dating on 6 November 2026', () => {
+	it("refuses the screener's intraday \"Nov 5\" row as AAPL's previous close", () => {
+		// The quote page: closed at $342.37, −1.80, so the close before was $344.17.
+		const anchor = { date: '2026-11-06', symbol: 'AAPL', close: 342.37, change: -1.8 };
+		const screener = { date: '2026-11-05', symbol: 'AAPL', close: 345.15, downloaded: 345.15 };
+		expect(screenerBasis(anchor, screener)).toBeUndefined();
+	});
+
+	it('does not settle a capture with a close for every name and a move for none', () => {
+		const dates = Array(503).fill('2026-11-06');
+		expect(captureSettled(dates, '2026-11-06', '2026-11-06', Array(503).fill(false))).toBe(false);
+		expect(captureSettled(dates, '2026-11-06', '2026-11-06', Array(503).fill(true))).toBe(true);
+		// A name or two without a move does not hold the store awake.
+		expect(captureSettled(dates, '2026-11-06', '2026-11-06', [...Array(500).fill(true), false, false, false])).toBe(true);
 	});
 });

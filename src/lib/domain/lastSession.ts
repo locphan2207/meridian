@@ -103,6 +103,40 @@ export interface QuotedClose {
 	closeMove?: number;
 }
 
+/** A batch-quote row's own statement of the last session's two closes. */
+export interface QuotedPair {
+	lastClose?: number;
+	/** `YYYY-MM-DD` of the session `lastClose` closed, from the row's stamp (`closeDateOf`). */
+	closeDate?: string;
+	/** The row's `previousClosePrice`. */
+	previousClose?: number;
+}
+
+/**
+ * The last session's move from the batch quote's own row — its close over
+ * the close before it, both stated by one row of one read — or `undefined`
+ * when the row does not establish it.
+ *
+ * This is the move that does not depend on the screener. After the close on
+ * 6 November 2026 the screener's dated row (AAPL, "Nov 5", $345.15) was an
+ * intraday figure rather than Thursday's $344.17 close, so `screenerBasis`
+ * rightly refused to date it, and every name traded since the close was left
+ * with no move: the map went grey, all 503 tiles. The same rows each said
+ * `previousClosePrice: 344.17` beside a close of $342.37 — −0.52%, the quote
+ * page's figure, and twenty of twenty names agreed with their quote pages.
+ *
+ * It holds only where the row's close is dated (`closeDate`: after 16:00, or
+ * a bare date once the market has closed) — before the open the row's
+ * "previous close" is the very close it now sits at. And a previous close that
+ * *is* the close is read as the row having rolled forward, not as a flat day:
+ * the move is left to the other statements rather than shown as 0.00%.
+ */
+export function quotedMove(q: QuotedPair | undefined): number | undefined {
+	if (!q?.closeDate || q.lastClose === undefined || q.previousClose === undefined) return undefined;
+	if (!(q.previousClose > 0) || sameClose(q.lastClose, q.previousClose)) return undefined;
+	return (q.lastClose / q.previousClose - 1) * 100;
+}
+
 /** One name's screener row: its close and move in the screener's session. */
 export interface ScreenedClose {
 	close: number;
@@ -216,14 +250,21 @@ export function lastSessionDate(
  * It does not when the join is dated to another session than the calendar's,
  * or when most of the closes it dated are another session's — Nasdaq's quote
  * stack had rolled back a day, and resting on that would show Wednesday all
- * night. Then it is read again later, until the quotes catch up. With nothing
+ * night. Nor when at most half of its names have a move (`moved`, one flag a
+ * name): the join or the rows had not yet established the last session's
+ * move. Then it is read again later, until the quotes catch up. With nothing
  * to compare (no calendar, no dated close) it is taken as it is, as before.
  */
 export function captureSettled(
 	closeDates: readonly (string | undefined)[],
 	last: string | undefined,
-	joinDate: string | undefined
+	joinDate: string | undefined,
+	moved?: readonly boolean[]
 ): boolean {
+	// A capture that left most of its names without a move is not one to rest
+	// on: on 6 November 2026 the 16:05 ET capture had a close for every name and
+	// a move for none, and the store rested on it for the night.
+	if (moved?.length && moved.filter(Boolean).length * 2 <= moved.length) return false;
 	if (!last) return true;
 	if (joinDate && joinDate !== last) return false;
 	const counts = new Map<string, number>();
