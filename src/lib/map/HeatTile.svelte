@@ -107,8 +107,18 @@
 	   the cursor, and a reader who has asked for less motion still needs to see
 	   which of five hundred tiles they are on. Dropped to instant rather than
 	   removed. */
+	/* Replay only: a frame's colour eases in over `--dur-tick`, shorter than the
+	   600 ms frame so each is held still before the next. Colour, never
+	   position; the live map keeps snapping (design/heatmap-replay.md, Motion). */
+	:global([data-replay]) .tile {
+		transition:
+			border-color var(--dur-hover) var(--ease),
+			background-color var(--dur-tick) var(--ease);
+	}
+
 	@media (prefers-reduced-motion: reduce) {
-		.tile {
+		.tile,
+		:global([data-replay]) .tile {
 			transition: none;
 		}
 	}
