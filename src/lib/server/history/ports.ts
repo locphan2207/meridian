@@ -39,6 +39,7 @@ import type {
 import type { RecentRequest, SessionPack } from '$lib/domain/intraday';
 import type { CompanyNews, NewsCursor, SlotPack } from '$lib/domain/newsArchive';
 import type { ColumnTable } from '$lib/domain/screenColumns';
+import type { ScrapeHeader, ScrapePart } from '$lib/domain/scrape';
 import type { SocialPoint, SocialSnapshot } from '$lib/domain/social';
 
 /** One name's series, plus what the store can say about its completeness. */
@@ -248,4 +249,31 @@ export interface ScreenColumnsHistory {
 	 * bytes that took. One write a document, normally one.
 	 */
 	save(table: ColumnTable): Promise<{ parts: number; bytes: number }>;
+}
+
+/* ---- The daily scrape ---------------------------------------------------- */
+
+/**
+ * The daily scrape's latest run, the sixth thing this store keeps: each
+ * target's results packed in parts and a header written last
+ * (`domain/scrape.ts` has the shape). Only the latest run is kept and it is
+ * overwritten in place (owner, 6 November 2026), so there is no TTL. Stored
+ * because a page keeps no record of what it said this morning.
+ *
+ * Write-only: nothing reads a run back yet, by the owner's choice of
+ * 6 November 2026 ("don't do reading path yet").
+ */
+export interface ScrapeRunsHistory {
+	readonly name: string;
+	/** As `SocialHistory.durable`. */
+	readonly durable: boolean;
+
+	/** Writes one part, replacing whatever that part held. */
+	putPart(part: ScrapePart): Promise<void>;
+
+	/** Writes a target's header, last, once its parts are written. */
+	putHeader(header: ScrapeHeader): Promise<void>;
+
+	/** Deletes a target's parts numbered `from` and above: a longer earlier run's tail. */
+	deletePartsFrom(targetId: string, from: number): Promise<void>;
 }

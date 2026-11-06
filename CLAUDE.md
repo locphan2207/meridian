@@ -57,7 +57,7 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              forty-one endpoints — validate, call one function, respond
+routes/api/              forty-two endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,wikipedia,commons}.ts
       lib/server/{http,cache,respond}.ts
@@ -191,6 +191,16 @@ routes/api/politicians/[member]/  one sitting member's page: six months of trade
     lib/server/sources/{congressMembers,houseClerk}.ts   identity; the PDF's link
       lib/domain/congressMember.ts             the trades, the holdings' wire shape, the
                                                sentence, the tiles, most traded, the timeline
+
+routes/api/ingest/scrape/  the sixth: a daily scrape of scrape/targets.json, the latest run only
+  lib/server/scrape.ts                         a timer to the next 06:20, started from `init` ·
+                                               robots.txt · checked address, pinned socket ·
+                                               a gate a host · fields or error, a page each
+    lib/server/history/ports.ts                the same store, write-only, its own collection
+    lib/server/extract.ts                      CSS selectors and label cells, no DOM
+    lib/server/sources/nasdaq.ts               the roster, for a `listings` template
+      lib/domain/{scrape,address,robots}.ts    the file, templates, challenges, parts, the next
+                                               06:20; which addresses are public; RFC 9309
 ```
 
 `$lib/server/` is server-only and SvelteKit enforces it — importing it into
@@ -551,7 +561,7 @@ would tell "you could upgrade" from "this build sells nothing" (no client code r
 does for chatter history. The `memory` billing driver, which would grant Pro to anyone who
 asks, refuses to start under `NODE_ENV=production`.
 
-## What we store rather than fetch: chatter history, news coverage, intraday sessions, congressional trades and the screener's columns
+## What we store rather than fetch: chatter history, news coverage, intraday sessions, congressional trades, the screener's columns and the daily scrape
 
 Every other figure on screen is fetched, cached and thrown away, because every
 other upstream answers for the past when asked, or answers per name as often
@@ -560,7 +570,7 @@ market-data store. Chatter history is below; news coverage, intraday
 sessions and congressional trades follow it under their own headings. The
 fifth, the screener's columns, is stored for a different reason — Nasdaq
 answers for them whenever asked, but asking for all of them takes an hour —
-and is last.
+and follows them. The sixth, the daily scrape, is last.
 
 ### Chatter history
 
@@ -815,6 +825,97 @@ day, against ~177,000 for the old hourly passes over ~920 names.
 Same store, same driver choice as the other four. The memory driver is allowed
 in production: there a restart starts the columns cold, as before the backup
 existed, and nothing a reader owned is lost.
+
+### The daily scrape
+
+A page says what it says today and keeps no record of what it said
+yesterday, so what it said this morning can only be **kept**, which is the
+owner's ask (6 November 2026): a daily job over "a list of (url, selectors)",
+first pointed at finviz's quote page for every listing, for its short-interest
+fields. Only the **latest** run is kept ("it can replace the old snapshot").
+**There is no read path yet** (owner's choice, 6 November 2026: "don't do
+reading path yet") — nothing reads a run back.
+
+**The server schedules itself** (owner: "run daily, every morning", on the free
+tier, whose three Cloud Scheduler jobs the warmers and collectors already
+spend). `server/scrape.ts` `start`, from `hooks.server.ts` `init` beside the
+price store, sets a timer to the next 06:20 New York time (`nextRunAt` in
+`domain/scrape.ts`, tested across both changeovers of daylight saving); it
+fires once, starts the run and sets the next. **A missed morning is skipped,
+not caught up** (owner, 6 November 2026): nothing runs on start or after a
+deploy, and a server that is down at 06:20 runs again the next morning.
+`POST /api/ingest/scrape`, with the same
+`INGEST_TOKEN`, starts the same run by hand. Both go through one single-flight
+start, so they never overlap: the route answers **202** at once, or **409**
+while a run is going — a run over every listing is about ninety minutes at a
+page a second, far past any request's deadline. No timer under Vitest;
+`SCRAPE_SCHEDULE=on` or `off` decides, and unset it is **on in production
+only** — a dev server left running overnight must not start a ninety-minute
+read of finviz from a developer's address.
+
+**The list is code.** `scrape/targets.json` is checked in and reviewed, and
+validated whole at startup (`init`) and by a Vitest case: a malformed file is
+refused, never an entry skipped. A target is one page — `{ id, url, fields,
+format? }` — or a **template**, `{ id, urlTemplate, symbols, classSeparator?,
+fields, format? }`, with `{symbol}` exactly once; `symbols` is a list or
+`"listings"`, the common-stock roster (`nasdaq.universe()`, ~5,300 names),
+expanded at run time so the file does not hold thousands of URLs that go
+stale, and each symbol's class is written with `classSeparator` (finviz spells
+`BRK/B` `BRK-B`). A field is a CSS `selector` (with `attr`, `all`) or a `label`:
+the cell after the cell reading exactly that, for label-then-value tables such
+as finviz's snapshot table, which CSS cannot address by label; a value cell
+reading `-` or nothing is `null`. `format: "json"` makes each selector a dotted
+path into the body. The route takes no body: the file and the roster are the
+only things that name a URL.
+
+**It is an open fetch of URLs nobody here controls, so the address rules are
+not optional.** `http:`/`https:` on 80/443 only; the host is resolved by us
+and every answer must be public unicast — never loopback, RFC 1918,
+link-local (169.254.169.254, `metadata.google.internal`: the metadata server
+holds the VM's service-account token and `INGEST_TOKEN`), CGNAT, ULA, IPv6
+link-local or unspecified, nor IPv6 forms that embed one of those
+(`domain/address.ts`). The socket connects to the address that was checked,
+through its own `lookup`, so there is no DNS-rebinding window; every redirect
+hop, at most five, is checked again, robots.txt included. A reviewed file
+does not make its targets' *redirects* reviewed.
+
+**Polite and honest, and no circumvention — a hard rule, not a default.**
+The User-Agent is `MeridianScraper/1.0 (+https://meridianstock.app)`, fixed;
+robots.txt (RFC 9309, `domain/robots.ts`) is read, held an hour and obeyed for
+`MeridianScraper`, else `*`; each host has a gate of its own, never Nasdaq's —
+one start a second and two in flight, and a 403 or 429 closes it for a minute,
+doubling; fifteen seconds a request, two megabytes a body. A 401, 403, 429 or
+503, or a challenge page (Cloudflare's "Just a moment…", Akamai's "Access
+Denied", a CAPTCHA form), is stored as `blocked by <host>` and not retried, and
+**twenty blocked pages in a row stop that target**, the reason on its header.
+There is no browser User-Agent or header set, no TLS fingerprint spoofing, no
+headless or stealth browser, no CAPTCHA solving, no cookie or token dance and
+no proxy rotation, not as an option and not as a TODO. `sources/` and
+`http.ts` are not used: they send a browser's headers, for upstreams whose own
+pages ask for the same JSON.
+
+**The documents are the screener columns' shape** (`domain/scrape.ts`):
+`scrapeRuns/{id}-latest-{n}`, the target's results packed to at most 900 KB a
+part (a finviz run over every listing is two), each part carrying the run's
+date and `startedAt` and written as it fills, so a restart mid-run loses only
+the unwritten tail; then `scrapeRuns/{id}-latest`, the header — `{ runDate,
+startedAt, finishedAt, parts, pages, ok, blocked, failed, stopped? }` —
+written **last**, then any parts a longer earlier run left are deleted. A
+reader, when there is one, takes only the parts carrying the header's
+`startedAt`. **No TTL**: one overwritten set has nothing to accumulate. Same
+store and driver choice as the other five; memory allowed in production, where
+a restart forgets the run until the next morning's.
+
+**Settled, not chained; absent means absent.** Each page is its own result:
+`{ id, symbol?, url, finalUrl, status, fetchedAt, fields }`, or the same with
+`error` (`blocked`, `robots`, `refused`, `not-found`, `timeout`, `too-large`,
+`failed`) and never empty fields; each target runs apart. A selector that
+matches nothing is `null`, never `""`, and a page with none of a template's
+labels (SPY's fund page on finviz) is five `null`s. A roster that cannot be
+read writes nothing for its target, so the last run stays whole. Values are
+stored as the page prints them (`"17.26%"`, `"950.54M"`): nothing reads them
+yet, and parsing is the reader's decision. No body is logged; a target logs a
+line every 500 pages and one at its end (ok, blocked, failed, parts, ms).
 
 ## Recurring UI patterns
 

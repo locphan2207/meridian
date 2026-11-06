@@ -29,14 +29,20 @@ import { readSessionCookie } from '$lib/server/accounts/session';
 import { BEACON_MARKER, beaconTag } from '$lib/server/beacon';
 import { start as startPriceStore } from '$lib/server/prices';
 import { start as startColumnWarmer } from '$lib/server/screen';
+import { loadTargets, start as startScrapeSchedule } from '$lib/server/scrape';
 
 /**
- * Once at boot: the price store's sweeps (`$lib/server/prices.ts`) and the
- * screener's column warmer (`$lib/server/screen.ts`).
+ * Once at boot: the price store's sweeps (`$lib/server/prices.ts`), the
+ * screener's column warmer (`$lib/server/screen.ts`) and the daily scrape's
+ * schedule (`$lib/server/scrape.ts`) — after the scrape's targets file is
+ * validated whole, which throws on a malformed file so a bad list fails the
+ * release rather than a target silently going unread.
  */
 export const init: ServerInit = async () => {
+	loadTargets();
 	startPriceStore();
 	startColumnWarmer();
+	startScrapeSchedule();
 };
 
 const MUTATIONS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);

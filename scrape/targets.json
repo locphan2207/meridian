@@ -1,0 +1,15 @@
+[
+	{
+		"id": "finviz-short",
+		"urlTemplate": "https://finviz.com/stock?t={symbol}",
+		"symbols": "listings",
+		"classSeparator": "-",
+		"fields": {
+			"shortFloat": { "label": "Short Float" },
+			"shortRatio": { "label": "Short Ratio" },
+			"shortInterest": { "label": "Short Interest" },
+			"sharesFloat": { "label": "Shs Float" },
+			"sharesOutstanding": { "label": "Shs Outstand" }
+		}
+	}
+]
