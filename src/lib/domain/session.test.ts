@@ -1,109 +1,103 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from 'vitest';
 
 import {
-  closeBasis,
-  closeTag,
-  isExtended,
-  moveBasis,
-  prevailing,
-  sessionDay,
-  sessionOf,
-  sessionTag,
-} from "./session";
+	closeBasis,
+	closeTag,
+	isExtended,
+	moveBasis,
+	prevailing,
+	sessionDay,
+	sessionOf,
+	sessionTag
+} from './session';
 
-describe("sessionOf", () => {
-  it("reads the batch quote's words", () => {
-    expect(sessionOf("Pre Market")).toBe("pre");
-    expect(sessionOf("After Hours")).toBe("post");
-    expect(sessionOf("Market Open")).toBe("regular");
-    expect(sessionOf("Market Closed")).toBe("closed");
-  });
+describe('sessionOf', () => {
+	it("reads the batch quote's words", () => {
+		expect(sessionOf('Pre Market')).toBe('pre');
+		expect(sessionOf('After Hours')).toBe('post');
+		expect(sessionOf('Market Open')).toBe('regular');
+		expect(sessionOf('Market Closed')).toBe('closed');
+	});
 
-  it("reads the per-symbol quote's words", () => {
-    expect(sessionOf("Pre-Market")).toBe("pre");
-    expect(sessionOf("Open")).toBe("regular");
-    expect(sessionOf("Closed")).toBe("closed");
-  });
+	it("reads the per-symbol quote's words", () => {
+		expect(sessionOf('Pre-Market')).toBe('pre');
+		expect(sessionOf('Open')).toBe('regular');
+		expect(sessionOf('Closed')).toBe('closed');
+	});
 
-  it("leaves a word it does not know unknown rather than guessing", () => {
-    expect(sessionOf("Halted")).toBeUndefined();
-    expect(sessionOf("")).toBeUndefined();
-    expect(sessionOf(undefined)).toBeUndefined();
-  });
+	it('leaves a word it does not know unknown rather than guessing', () => {
+		expect(sessionOf('Halted')).toBeUndefined();
+		expect(sessionOf('')).toBeUndefined();
+		expect(sessionOf(undefined)).toBeUndefined();
+	});
 });
 
-describe("isExtended", () => {
-  it("is the two sessions whose moves run from the last close", () => {
-    expect(isExtended("pre")).toBe(true);
-    expect(isExtended("post")).toBe(true);
-    expect(isExtended("regular")).toBe(false);
-    expect(isExtended("closed")).toBe(false);
-    expect(isExtended(undefined)).toBe(false);
-  });
+describe('isExtended', () => {
+	it('is the two sessions whose moves run from the last close', () => {
+		expect(isExtended('pre')).toBe(true);
+		expect(isExtended('post')).toBe(true);
+		expect(isExtended('regular')).toBe(false);
+		expect(isExtended('closed')).toBe(false);
+		expect(isExtended(undefined)).toBe(false);
+	});
 });
 
-describe("prevailing", () => {
-  it("takes what most rows say, so a batch either side of the open does not flip the caption", () => {
-    expect(
-      prevailing(["pre", "regular", "regular", undefined, "regular"]),
-    ).toBe("regular");
-  });
+describe('prevailing', () => {
+	it('takes what most rows say, so a batch either side of the open does not flip the caption', () => {
+		expect(prevailing(['pre', 'regular', 'regular', undefined, 'regular'])).toBe('regular');
+	});
 
-  it("is nothing when no row knows", () => {
-    expect(prevailing([undefined, undefined])).toBeUndefined();
-    expect(prevailing([])).toBeUndefined();
-  });
+	it('is nothing when no row knows', () => {
+		expect(prevailing([undefined, undefined])).toBeUndefined();
+		expect(prevailing([])).toBeUndefined();
+	});
 });
 
-describe("sessionTag and moveBasis", () => {
-  it("say nothing new during the session", () => {
-    expect(sessionTag("regular")).toBeUndefined();
-    expect(moveBasis("regular")).toBe("today's move");
-  });
+describe('sessionTag and moveBasis', () => {
+	it('say nothing new during the session', () => {
+		expect(sessionTag('regular')).toBeUndefined();
+		expect(moveBasis('regular')).toBe("today's move");
+	});
 
-  it("fall back to the day when the session is unknown, as the caption read before", () => {
-    expect(sessionTag(undefined)).toBeUndefined();
-    expect(moveBasis(undefined)).toBe("today's move");
-  });
+	it('fall back to the day when the session is unknown, as the caption read before', () => {
+		expect(sessionTag(undefined)).toBeUndefined();
+		expect(moveBasis(undefined)).toBe("today's move");
+	});
 
-  it("name an extended session and say the flat tiles have not traded", () => {
-    expect(sessionTag("pre")).toBe("Pre-market");
-    expect(sessionTag("post")).toBe("After hours");
-    expect(moveBasis("pre")).toBe(
-      "the move since the last close, flat where nothing has traded since",
-    );
-    expect(moveBasis("post")).toBe(moveBasis("pre"));
-  });
+	it('name an extended session and say the flat tiles have not traded', () => {
+		expect(sessionTag('pre')).toBe('Pre-market');
+		expect(sessionTag('post')).toBe('After hours');
+		expect(moveBasis('pre')).toBe('the move since the last close, flat where nothing has traded since');
+		expect(moveBasis('post')).toBe(moveBasis('pre'));
+	});
 
-  it("call a closed market's moves the last session's", () => {
-    expect(sessionTag("closed")).toBe("Market closed");
-    expect(moveBasis("closed")).toBe("the last session's move");
-  });
+	it("call a closed market's moves the last session's", () => {
+		expect(sessionTag('closed')).toBe('Market closed');
+		expect(moveBasis('closed')).toBe("the last session's move");
+	});
 });
 
-describe("the map: closeTag, closeBasis and sessionDay", () => {
-  it("names the day of a session from its date alone", () => {
-    expect(sessionDay("2026-10-20")).toBe("Tue Oct 20");
-    expect(sessionDay("2026-10-16")).toBe("Fri Oct 16");
-    expect(sessionDay("not a date")).toBeUndefined();
-  });
+describe('the map: closeTag, closeBasis and sessionDay', () => {
+	it('names the day of a session from its date alone', () => {
+		expect(sessionDay('2026-10-20')).toBe('Tue Oct 20');
+		expect(sessionDay('2026-10-16')).toBe('Fri Oct 16');
+		expect(sessionDay('not a date')).toBeUndefined();
+	});
 
-  it("adds nothing during the session, when the colours are today", () => {
-    expect(closeTag("regular", undefined)).toBeUndefined();
-    expect(closeBasis("regular", undefined)).toBe("today's move");
-  });
+	it('adds nothing during the session, when the colours are today', () => {
+		expect(closeTag('regular', undefined)).toBeUndefined();
+		expect(closeBasis('regular', undefined)).toBe("today's move");
+	});
 
-  it("names the completed session outside it, whatever the clock says", () => {
-    for (const session of ["pre", "post", "closed"] as const) {
-      expect(closeTag(session, "2026-10-20")).toBe("Tue Oct 20 close");
-      expect(closeBasis(session, "2026-10-20")).toBe(
-        "the Tue Oct 20 session's move",
-      );
-    }
-  });
+	it('names the completed session outside it, whatever the clock says', () => {
+		for (const session of ['pre', 'post', 'closed'] as const) {
+			expect(closeTag(session, '2026-10-20')).toBe('Tue Oct 20 close');
+			expect(closeBasis(session, '2026-10-20')).toBe("the Tue Oct 20 session's move");
+		}
+	});
 
-  it("still says it is a close when the session could not be dated", () => {
-    expect(closeTag("post", undefined)).toBe("Last close");
-    expect(closeBasis("post", undefined)).toBe("the last session's move");
-  });
+	it('still says it is a close when the session could not be dated', () => {
+		expect(closeTag('post', undefined)).toBe('Last close');
+		expect(closeBasis('post', undefined)).toBe("the last session's move");
+	});
 });
