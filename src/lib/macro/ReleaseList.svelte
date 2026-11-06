@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ApiRelease } from '$lib/data/api';
 	import { NONE, monthDay } from '$lib/domain/format';
-	import { isMarketMoving, sessionsUntil, tierOf } from '$lib/domain/macro';
+	import { isMarketMoving, releaseTime, sessionsUntil, tierOf } from '$lib/domain/macro';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	/**
@@ -35,7 +35,15 @@
 
 	let showAll = $state(false);
 
-	const tiered = $derived(releases.map((r) => ({ ...r, tier: tierOf(r.eventName) })));
+	/**
+	 * The feed stamps New York's clock; the row shows the reader's (owner,
+	 * 6 November 2026), with the reader's date under it on the rare row whose
+	 * instant is already another day where they are. The row stays under the
+	 * release's own date. See `releaseTime`.
+	 */
+	const tiered = $derived(
+		releases.map((r) => ({ ...r, tier: tierOf(r.eventName), at: releaseTime(r.date, r.time) }))
+	);
 	const shown = $derived(showAll ? tiered : tiered.filter((r) => isMarketMoving(r.tier)));
 	const hidden = $derived(tiered.length - tiered.filter((r) => isMarketMoving(r.tier)).length);
 
@@ -124,7 +132,9 @@
 					</div>
 					{#each day.rows as r, i (`${r.date}-${r.eventName}-${i}`)}
 						<div class="row" class:fed={r.tier === 'fed'}>
-							<span class="time">{r.time || NONE}</span>
+							<span class="time"
+								>{r.at?.time ?? NONE}{#if r.at?.date}<span class="shift">{monthDay(r.at.date)}</span>{/if}</span
+							>
 							<span class="dot" class:filled={r.tier === 'headline'} class:fed={r.tier === 'fed'}
 							></span>
 							<span class="name">{r.eventName}</span>
@@ -251,6 +261,13 @@
 		flex: none;
 		width: 52px;
 		color: var(--ink-label);
+	}
+
+	/* The reader's date, under a time whose instant is another day for them. */
+	.shift {
+		display: block;
+		font-size: var(--text-micro);
+		color: var(--ink-caption);
 	}
 
 	/*

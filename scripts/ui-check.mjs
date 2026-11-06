@@ -2193,12 +2193,19 @@ async function suiteChartExtended(browser) {
 	const cases = [
 		{ name: 'after hours', regular, extended: [...pre, ...post], paths: ['post'], late: true },
 		{ name: 'no extended bars', regular, extended: [], paths: [], late: false },
-		{ name: 'before the open', regular: [], extended: pre, paths: ['pre'], late: false, first: '06:00' }
+		{ name: 'before the open', regular: [], extended: pre, paths: ['pre'], late: false, first: '02:00' }
 	];
+
+	// Read in Los Angeles, so the axis is on the reader's clock (owner, 6 November
+	// 2026): New York's 16:00 close is 13:00 here, and the pre-market's first even hour is 02:00.
+	const CLOSE_HERE = '13:00';
 
 	for (const width of [1660, 390]) {
 		for (const c of cases) {
-			const page = await browser.newPage({ viewport: { width, height: width > 400 ? 1010 : 844 } });
+			const page = await browser.newPage({
+				viewport: { width, height: width > 400 ? 1010 : 844 },
+				timezoneId: 'America/Los_Angeles'
+			});
 			const log = instrument(page);
 			await page.route('**/api/bars/**', async (r) => {
 				const url = new URL(r.request().url());
@@ -2235,9 +2242,9 @@ async function suiteChartExtended(browser) {
 					return { label: t.textContent, left: b.left, right: b.right };
 				})
 			);
-			// After 16:00 only when there is an after hours to label: absent means no padding.
-			const late = ticks.some((t) => t.label >= '16:00');
-			check(`${where}: the axis ${c.late ? 'runs past' : 'stops at'} 16:00`, late === c.late, ticks.map((t) => t.label));
+			// After the close only when there is an after hours to label: absent means no padding.
+			const late = ticks.some((t) => t.label >= CLOSE_HERE);
+			check(`${where}: the axis ${c.late ? 'runs past' : 'stops at'} the close (${CLOSE_HERE} PT)`, late === c.late, ticks.map((t) => t.label));
 			if (c.first) check(`${where}: the axis starts at ${c.first}`, ticks[0]?.label === c.first, ticks.map((t) => t.label));
 			const crowded = ticks.filter((t, i) => i && t.left < ticks[i - 1].right + 4);
 			check(`${where}: no time label overlaps the one before`, crowded.length === 0, ticks);
