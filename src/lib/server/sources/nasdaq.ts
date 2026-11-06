@@ -921,6 +921,8 @@ export interface Extended {
 	/** When the print traded, epoch ms, from the trades table. Absent when it cannot be dated. */
 	tradedAt?: number;
 	at: number;
+	/** How long a read is held, ms: `EXTENDED_TTL_MS`, or the retry's seconds. */
+	refreshMs?: number;
 }
 
 const EXTENDED_TTL_MS = 60_000;
@@ -1007,7 +1009,9 @@ export async function extendedHours(symbol: string): Promise<Extended | null> {
 			// No row is the normal state for a name that hasn't traded outside hours,
 			// and a null price the first quarter-hour of the delayed table. Both are
 			// an absence, not a failure: a session with no price.
-			if (!row?.consolidated) return { print: { symbol, session, at: Date.now() } as Extended, retry: false };
+			if (!row?.consolidated) {
+				return { print: { symbol, session, at: Date.now(), refreshMs: EXTENDED_TTL_MS } as Extended, retry: false };
+			}
 
 			// Only the price is taken from this string. Its change and percent run
 			// from the close *before* the one that just ended — see `domain/extendedBasis`.
@@ -1037,7 +1041,8 @@ export async function extendedHours(symbol: string): Promise<Extended | null> {
 						close?.date,
 						now
 					),
-					at: now.getTime()
+					at: now.getTime(),
+					refreshMs: retry ? EXTENDED_RETRY_MS : EXTENDED_TTL_MS
 				} satisfies Extended,
 				retry
 			};

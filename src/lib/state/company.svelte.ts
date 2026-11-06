@@ -1,5 +1,6 @@
 import type { ApiCompany, ApiExtended } from '$lib/data/api';
 import { provider, type Headline } from '$lib/data/provider';
+import type { Tick } from './live.svelte';
 
 /**
  * The company record behind the drawer.
@@ -60,6 +61,12 @@ export interface CompanyRecord {
 	news?: Headline[];
 	/** The pre/post-market print. `session: 'closed'` mid-session is normal. */
 	extended?: ApiExtended;
+	/**
+	 * The extended print's last change of price, for the header's tick flash —
+	 * the headline's own treatment, from the same `Tick` shape. Set only when
+	 * an answer carries a different price from the one on screen.
+	 */
+	extendedTick?: Tick;
 	/** A request for the static half has settled, successfully or not. */
 	settled: boolean;
 	newsSettled: boolean;
@@ -90,6 +97,9 @@ class CompanyState {
 	 * `company.get(s).company?.peTTM` without a guard at every level. An
 	 * untouched symbol is an empty record, which is the truth: nothing known.
 	 */
+	/** How often the on-screen extended print is asked for, ms — what the header's line states. */
+	readonly extendedPollMs = EXTENDED_LIVE_MS;
+
 	get(symbol: string): CompanyRecord {
 		return this.#records[symbol] ?? EMPTY;
 	}
@@ -211,6 +221,12 @@ class CompanyState {
 
 		const failure = [record, news, extended].find((r) => r.status === 'rejected');
 		const prev = this.get(symbol);
+		const next = value(extended);
+		const was = prev.extended;
+		const tick: Tick | undefined =
+			next?.px !== undefined && was?.px !== undefined && next.session === was.session && next.px !== was.px
+				? { dir: next.px > was.px ? 'up' : 'down', seq: (prev.extendedTick?.seq ?? 0) + 1 }
+				: prev.extendedTick;
 
 		this.#records[symbol] = {
 			symbol,
@@ -219,7 +235,8 @@ class CompanyState {
 			// grid already on screen.
 			company: value(record) ?? prev.company,
 			news: value(news) ?? prev.news,
-			extended: value(extended) ?? prev.extended,
+			extended: next ?? prev.extended,
+			extendedTick: tick,
 			settled: prev.settled || wantStatic,
 			newsSettled: prev.newsSettled || wantNews,
 			error:

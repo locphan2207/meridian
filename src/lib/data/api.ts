@@ -178,6 +178,12 @@ export interface ApiExtended {
 	tradedAt?: number;
 	/** When the server read it, epoch ms. Not a trade time. */
 	at: number;
+	/**
+	 * How long the server holds one read of the print, ms — the slowest a new
+	 * trade can reach the page however often it asks. The header's line says
+	 * the slower of this and its own interval. Absent on a `closed` answer.
+	 */
+	refreshMs?: number;
 }
 
 /**
