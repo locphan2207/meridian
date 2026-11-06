@@ -396,6 +396,7 @@
 	--text-auth-title: calc(29px * var(--type-scale) + var(--type-lift));
 	--text-page-title: calc(28px * var(--type-scale) + var(--type-lift));
 	--text-read: calc(25px * var(--type-scale) + var(--type-lift));
+	--text-read-narrow: calc(20px * var(--type-scale) + var(--type-lift)); /* a view's sentence below 768 */
 	--text-symbol: calc(23px * var(--type-scale) + var(--type-lift));
 	--text-hero-stat: calc(19px * var(--type-scale) + var(--type-lift));
 	--text-body: calc(15px * var(--type-scale) + var(--type-lift));
