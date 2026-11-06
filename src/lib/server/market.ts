@@ -32,6 +32,7 @@ import {
 } from '$lib/domain/stats';
 import { clockSession, dayMove } from '$lib/domain/dayMove';
 import { easternOf } from '$lib/domain/intraday';
+import { confirmClose, lastSessionDate, type ClosedHeadline } from '$lib/domain/lastSession';
 import type { Tier } from '$lib/domain/priceStore';
 import { sessionOf, type TapeSession } from '$lib/domain/session';
 import { sessionRange, type SessionRange } from '$lib/domain/sessionRange';
@@ -124,23 +125,29 @@ async function snapshot(
 	await prices.ready();
 	const stored = prices.price(sym);
 	if (stored) {
-		const day = stored.basis === 'live' ? easternOf(stored.at).date : stored.closeDate;
+		const closed = stored.basis === 'close' ? await officialClose(sym, storedClose(stored)) : undefined;
+		const px = closed?.px ?? stored.px;
+		const day = stored.basis === 'live' ? easternOf(stored.at).date : closed?.date;
 		const [range, volume, iv30] = await Promise.all([
-			rangeOf(sym, stored.px, day),
-			stored.volume !== undefined
-				? stored.volume
-				: nasdaq
-						.quote(sym)
-						.then((q) => q?.volume)
-						.catch(() => undefined),
+			rangeOf(sym, px, day),
+			stored.volume ??
+				closed?.volume ??
+				nasdaq
+					.quote(sym)
+					.then((q) => q?.volume)
+					.catch(() => undefined),
 			iv
 		]);
 		return {
 			symbol: sym,
-			px: stored.px,
-			pct: stored.pct,
+			px,
+			pct: closed ? closed.pct : stored.pct,
 			...range,
-			prevClose: stored.change === undefined ? undefined : round4(stored.px - stored.change),
+			prevClose: closed
+				? closed.prevClose
+				: stored.change === undefined
+					? undefined
+					: round4(stored.px - stored.change),
 			volume,
 			iv30,
 			source: 'nasdaq',
@@ -148,7 +155,7 @@ async function snapshot(
 			tier: stored.tier,
 			refreshMs: stored.cadenceMs,
 			basis: stored.basis,
-			...(stored.basis === 'close' && stored.closeDate ? { closeDate: stored.closeDate } : {})
+			...(closed?.date ? { closeDate: closed.date } : {})
 		};
 	}
 
@@ -159,21 +166,99 @@ async function snapshot(
 	// caches can disagree by a few seconds, and this is the one the close came with.
 	const own = sessionOf(q.marketStatus) ?? now;
 	const move = dayMove(own, { px: q.px, prevClose: q.prevClose }, q.lastClose);
-	const day = move.closed ? q.lastClose?.date : own === 'regular' ? easternOf(Date.now()).date : undefined;
-	const range = await rangeOf(sym, move.px, day);
+	// Outside the session the close is confirmed as the stored one is; inside
+	// it, or not knowing which, the quote stands as `dayMove` read it.
+	const closed =
+		own !== undefined && own !== 'regular'
+			? await officialClose(sym, move.closed ? quoteClose(q) : undefined)
+			: undefined;
+	const px = closed?.px ?? move.px;
+	const day = closed ? closed.date : own === 'regular' ? easternOf(Date.now()).date : undefined;
+	const range = await rangeOf(sym, px, day);
 	return {
 		symbol: sym,
-		px: move.px,
-		pct: move.pct,
+		px,
+		pct: closed ? closed.pct : move.pct,
 		...range,
-		prevClose: move.prevClose,
-		volume: q.volume,
+		prevClose: closed ? closed.prevClose : move.prevClose,
+		volume: closed?.volume ?? q.volume,
 		iv30,
 		source: 'nasdaq',
 		at: Date.now(),
-		basis: move.closed ? 'close' : 'live',
-		...(move.closed && q.lastClose?.date ? { closeDate: q.lastClose.date } : {})
+		basis: closed ? 'close' : 'live',
+		...(closed?.date ? { closeDate: closed.date } : {})
 	};
+}
+
+/** How many calendar days of daily bars confirm a close: the `1M` read's, so its cache entry. */
+const CONFIRM_DAYS = 45;
+
+/**
+ * The headline outside the session, confirmed against the official record:
+ * the daily bars' close of the calendar's last session and its move from the
+ * close before, when the bars hold it; otherwise `held` if it is dated to
+ * that session, and its price and date with no move if it is another's
+ * (`domain/lastSession.ts` `confirmClose`).
+ *
+ * The cost is one daily-bars read a name, the `1M` chart's own cache entry
+ * (thirty minutes), and the market calendar, one request every five minutes
+ * for everyone — both settled apart, so a failure of either leaves `held`.
+ * It is what lets the headline be the official close when Nasdaq's quotes
+ * have rolled back a session, as they did after 20:00 ET on 5 November 2026.
+ */
+async function officialClose(
+	sym: string,
+	held: ClosedHeadline | undefined
+): Promise<ClosedHeadline | undefined> {
+	const [calendar, daily] = await Promise.all([
+		nasdaq.marketCalendar().catch(() => null),
+		nasdaq.bars(sym, CONFIRM_DAYS).catch(() => undefined)
+	]);
+	const last = lastSessionDate(calendar ?? undefined, easternOf(Date.now()));
+	const c = confirmClose(last, daily, held);
+	return (
+		c && {
+			...c,
+			change: c.change === undefined ? undefined : round4(c.change),
+			prevClose: c.prevClose === undefined ? undefined : round4(c.prevClose)
+		}
+	);
+}
+
+function storedClose(stored: prices.StoredPrice): ClosedHeadline {
+	return {
+		px: stored.px,
+		date: stored.closeDate,
+		pct: stored.pct,
+		change: stored.change,
+		prevClose: stored.change === undefined ? undefined : stored.px - stored.change
+	};
+}
+
+function quoteClose(q: nasdaq.NasdaqQuote): ClosedHeadline | undefined {
+	const c = q.lastClose;
+	return c && { px: c.px, date: c.date, pct: c.pct, change: c.change, prevClose: c.px - c.change };
+}
+
+/**
+ * The pre- or post-market print, measured from the headline's own close —
+ * the same confirmed close `snapshot` shows — so the two lines of the header
+ * cannot disagree about where the session ended.
+ */
+export async function extendedHours(symbol: string): Promise<nasdaq.Extended | null> {
+	const sym = symbol.toUpperCase();
+	return nasdaq.extendedHours(sym, async () => {
+		await prices.ready();
+		const stored = prices.price(sym);
+		let held: ClosedHeadline | undefined;
+		if (stored?.basis === 'close') held = storedClose(stored);
+		else if (!stored) {
+			const q = await nasdaq.quote(sym);
+			held = q ? quoteClose(q) : undefined;
+		}
+		const c = await officialClose(sym, held);
+		return c?.date ? { date: c.date, px: c.px } : undefined;
+	});
 }
 
 /**

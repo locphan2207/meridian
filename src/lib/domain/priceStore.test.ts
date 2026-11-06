@@ -3,6 +3,7 @@ import {
 	BATCH_SIZE,
 	PROBE_MS,
 	PROMOTED_MAX,
+	RESETTLE_MS,
 	batches,
 	headline,
 	isLive,
@@ -108,7 +109,7 @@ describe('merge', () => {
 			],
 			1000
 		);
-		expect(count).toEqual({ priced: 2, unanswered: 0, failed: 0 });
+		expect(count).toEqual({ priced: 2, unanswered: 0, failed: 0, behind: 0 });
 		expect(held.get('A')).toEqual({
 			px: 10,
 			pct: 1,
@@ -120,7 +121,7 @@ describe('merge', () => {
 	it('keeps the previous value and its time for a failed batch, never blanking it', () => {
 		const held = new Map<string, Entry>([['A', { ...q(10, 1), at: 1000 }]]);
 		const count = merge(held, [{ symbols: ['A', 'C'], error: new Error('refused') }], 2000);
-		expect(count).toEqual({ priced: 0, unanswered: 0, failed: 2 });
+		expect(count).toEqual({ priced: 0, unanswered: 0, failed: 2, behind: 0 });
 		expect(held.get('A')).toEqual({ ...q(10, 1), at: 1000 });
 		// Never priced, still absent rather than zero.
 		expect(held.has('C')).toBe(false);
@@ -129,7 +130,7 @@ describe('merge', () => {
 	it('keeps a name an answering batch left out, at its old time', () => {
 		const held = new Map<string, Entry>([['A', { ...q(10, 1), at: 1000 }]]);
 		const count = merge(held, [{ symbols: ['A', 'B'], quotes: new Map([['B', q(5, 0)]]) }], 2000);
-		expect(count).toEqual({ priced: 1, unanswered: 1, failed: 0 });
+		expect(count).toEqual({ priced: 1, unanswered: 1, failed: 0, behind: 0 });
 		expect(held.get('A')!.at).toBe(1000);
 		expect(held.get('B')!.at).toBe(2000);
 	});
@@ -144,7 +145,7 @@ describe('merge', () => {
 			],
 			5
 		);
-		expect(count).toEqual({ priced: 1, unanswered: 0, failed: 1 });
+		expect(count).toEqual({ priced: 1, unanswered: 0, failed: 1, behind: 0 });
 		expect(held.get('X')!.at).toBe(1);
 	});
 });
@@ -322,5 +323,86 @@ describe('scheduling', () => {
 			)
 		).toBe(90_000);
 		expect(nextDue('slow', { holdUntil: 90_000 }, cad, thursday(11), undefined)).toBe(90_000);
+	});
+});
+
+/**
+ * Production at about 20:17 ET on Thursday 5 November 2026: the store read
+ * AAPL and NVDA from a batch quote that had rolled back to Wednesday —
+ * "Market Closed", stamped "Nov 4, 2026" — while the join was dated Thursday
+ * with the screener a session behind on Wednesday's closes. The header showed
+ * AAPL at $349.51 "+0.00% (+17.61)" and NVDA at $200.13, +0.00%.
+ */
+describe('the evening the quotes rolled back', () => {
+	const aapl: Entry = {
+		px: 349.51,
+		pct: 5.31,
+		change: 17.61,
+		session: 'closed',
+		lastClose: 349.51,
+		closeMove: 5.31,
+		at: 1
+	};
+	const nvda: Entry = { ...aapl, px: 200.13, pct: -3.17, change: -6.56, lastClose: 200.13, closeMove: -3.17 };
+	const screened: Record<string, { close: number; pct: number }> = {
+		AAPL: { close: 349.51, pct: 5.306 },
+		NVDA: { close: 200.13, pct: -3.174 }
+	};
+	const thursday: SessionJoin = {
+		basis: 'previous',
+		date: '2026-11-05',
+		last: '2026-11-05',
+		screened: (s) => screened[s]
+	};
+
+	it('never reads a session-old close as +0.00%: no move, and the close keeps its own date', () => {
+		for (const [s, e] of [
+			['AAPL', aapl],
+			['NVDA', nvda]
+		] as const) {
+			const h = headline({ ...e, closeDate: '2026-11-04' }, thursday, s)!;
+			expect(h).toEqual({ px: e.lastClose, session: 'closed', basis: 'close', closeDate: '2026-11-04' });
+		}
+	});
+
+	it('catches it undated too: the row says +5.31% for the session, the join 0, so neither is used', () => {
+		// The same row as before closes were dated, and no calendar: the old
+		// answer was a move of 0 with the row's +17.61 as its change.
+		const h = headline(aapl, { ...thursday, last: undefined }, 'AAPL')!;
+		expect(h.pct).toBeUndefined();
+		expect(h.change).toBeUndefined();
+		expect(h.px).toBe(349.51);
+	});
+
+	it('a join dated to another session than the calendar establishes no move', () => {
+		const h = headline(aapl, { ...thursday, basis: 'last', date: '2026-11-04' }, 'AAPL')!;
+		expect(h.pct).toBeUndefined();
+		expect(h.closeDate).toBe('2026-11-04');
+	});
+
+	it("keeps Thursday's close when the rolled-back row arrives later, and the time it was read", () => {
+		const thursdayClose: Entry = {
+			px: 343.32,
+			pct: -0.25,
+			change: -0.85,
+			session: 'post',
+			lastClose: 344.17,
+			closeDate: '2026-11-05',
+			at: 5
+		};
+		const held = new Map<string, Entry>([['AAPL', thursdayClose]]);
+		const rolledBack = new Map([['AAPL', { ...aapl, closeDate: '2026-11-04' }]]);
+		const count = merge(held, [{ symbols: ['AAPL'], quotes: rolledBack }], 9);
+		expect(count).toEqual({ priced: 0, unanswered: 0, failed: 0, behind: 1 });
+		expect(held.get('AAPL')).toMatchObject({ lastClose: 344.17, closeDate: '2026-11-05', at: 5 });
+	});
+
+	it('an unsettled capture is read again in fifteen minutes; a settled one rests', () => {
+		const cad = { cadenceMs: 20_000, outsideMs: 0 };
+		const evening = { weekday: 4, minutes: 20 * 60 + 17 };
+		const state = { lastStart: 0, lastSession: 'closed' as const };
+		expect(nextDue('fast', { ...state, settled: false }, cad, evening, 'closed')).toBe(RESETTLE_MS);
+		expect(RESETTLE_MS).toBe(15 * 60_000);
+		expect(nextDue('slow', { ...state, settled: true }, cad, evening, 'closed')).toBeUndefined();
 	});
 });
