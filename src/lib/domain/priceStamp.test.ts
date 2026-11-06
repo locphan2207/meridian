@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extendedStamp, intervalWords, marketCloseLabel, priceStamp } from './priceStamp';
+import { extendedAsOf, extendedStamp, intervalWords, marketCloseLabel, priceStamp } from './priceStamp';
 
 // 2026-11-05 19:32:05 UTC — 14:32:05 in New York, 11:32:05 in Los Angeles.
 const AT = Date.UTC(2026, 10, 5, 19, 32, 5);
@@ -143,5 +143,13 @@ describe('the market close moves to the top bar', () => {
 		expect(marketCloseLabel('2026-11-05', true, AT, LA)).toBeUndefined();
 		expect(marketCloseLabel(undefined, false, AT, LA)).toBeUndefined();
 		expect(marketCloseLabel('nonsense', false, AT, LA)).toBeUndefined();
+	});
+});
+
+describe('extendedAsOf', () => {
+	it('names the session before the stamp and keeps its title', () => {
+		const stamp = { text: '7:19 PM PST · refreshes every 1 min', title: 'why' };
+		expect(extendedAsOf('post', stamp)).toEqual({ text: 'After hours 7:19 PM PST · refreshes every 1 min', title: 'why' });
+		expect(extendedAsOf('pre', stamp).text).toBe('Pre-market 7:19 PM PST · refreshes every 1 min');
 	});
 });
