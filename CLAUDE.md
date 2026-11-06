@@ -671,7 +671,11 @@ sessions: 97 KB for 520 names (~190 bytes each, a tenth of the 1 MiB ceiling),
 one or two writes a day against ~1,000 reads-and-writes for the per-name shape,
 and a read is the newest six documents held ten minutes in `cache.ts` for every
 name. Expired ten calendar days after the session date by TTL on `expireAt` — about
-six to eight sessions, only what 5D needs — and filtered on read. The reasoning
+six to eight sessions, only what 5D needs — and filtered on read. Each run also
+stamps `bases` — a name's previous close and close, from the price store only
+where its close is dated to that session, filled by a later run, and replaced
+when a later close is dated to the same session — as a field of its own, so 5D and older readers are untouched and
+replay can measure each frame from the official previous close. The reasoning
 and the table are the docblock of `domain/intraday.ts`.
 
 **Gaps stay gaps.** A name whose read failed, came back empty or answered for
