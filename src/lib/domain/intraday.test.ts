@@ -18,6 +18,7 @@ import {
 	noteRecent,
 	packSession,
 	planPopulation,
+	rebase,
 	sessionOver,
 	sessionPoints,
 	stillToRead,
@@ -186,25 +187,44 @@ describe('the stored session', () => {
 		expect('bases' in unpackSession({ ...packed, bases: 'AAPL 1 2' })!).toBe(false);
 	});
 
-	it('fills bases on a rerun and never replaces one already written', () => {
+	it('fills bases on a rerun, replaces one with a later read, and never removes one', () => {
 		const first: SessionPack = {
-			...pack({ AAPL: closes(270), MSFT: closes(500) }),
-			bases: { AAPL: { prev: 349.51, close: 344.17 } }
+			...pack({ AAPL: closes(270), MSFT: closes(500), NVDA: closes(200) }),
+			bases: { AAPL: { prev: 349.51, close: 344.17 }, NVDA: { prev: 200, close: 201 } }
 		};
 		const retry: SessionPack = {
 			...pack({}),
-			bases: { AAPL: { prev: 1, close: 2 }, MSFT: { prev: 500, close: 505 }, NVDA: { prev: 200, close: 201 } }
+			bases: { AAPL: { prev: 349.51, close: 344.2 }, MSFT: { prev: 500, close: 505 }, XYZ: { prev: 1, close: 2 } }
 		};
 		const merged = mergeSession(first, retry);
-		expect(merged.bases).toEqual({ AAPL: { prev: 349.51, close: 344.17 }, MSFT: { prev: 500, close: 505 } });
+		expect(merged.bases).toEqual({
+			// Replaced by the later read of the same session's close.
+			AAPL: { prev: 349.51, close: 344.2 },
+			// Filled.
+			MSFT: { prev: 500, close: 505 },
+			// No later read: kept.
+			NVDA: { prev: 200, close: 201 }
+		});
 		expect(merged.rows).toEqual(first.rows);
 		expect(mergeSession(merged, retry)).toEqual(merged);
 		// Neither side has any: the field stays absent.
 		expect('bases' in mergeSession(pack({ AAPL: closes(1) }), pack({}))).toBe(false);
-		// A first write keeps only bases for its own rows.
-		expect(mergeSession(null, { ...pack({ AAPL: closes(1) }), bases: retry.bases }).bases).toEqual({
-			AAPL: { prev: 1, close: 2 }
-		});
+	});
+
+	it('writes only the bases that are new or differ from what is stored', () => {
+		const prior: SessionPack = {
+			...pack({ AAPL: closes(1), MSFT: closes(2), NVDA: closes(3) }),
+			bases: { AAPL: { prev: 349.51, close: 344.17 }, NVDA: { prev: 200, close: 201 } }
+		};
+		expect(
+			rebase(prior, {
+				AAPL: { prev: 349.51, close: 343.9 },
+				MSFT: { prev: 500, close: 505 },
+				NVDA: { prev: 200, close: 201 }
+			})
+		).toEqual({ AAPL: { prev: 349.51, close: 343.9 }, MSFT: { prev: 500, close: 505 } });
+		expect(rebase(prior, {})).toEqual({});
+		expect(rebase(null, { AAPL: { prev: 1, close: 2 } })).toEqual({ AAPL: { prev: 1, close: 2 } });
 	});
 
 	it('names the stored rows still without a base', () => {
