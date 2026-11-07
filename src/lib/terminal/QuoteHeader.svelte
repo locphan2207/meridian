@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Moon from 'phosphor-svelte/lib/Moon';
+	import SunHorizon from 'phosphor-svelte/lib/SunHorizon';
 	import { extendedAsOf, extendedStamp, priceStamp } from '$lib/domain/priceStamp';
 	import { tape } from '$lib/state/tape.svelte';
 	import type { QuoteView } from '$lib/domain/quote';
@@ -58,6 +60,7 @@
 	 * one price on the page that moves, and the headline's own stamp only
 	 * names the close (owner, 6 November 2026). The words are
 	 * `domain/priceStamp.ts`'s; no `tradedAt`, no time — never when we asked.
+	 * The session is drawn as a mark (`sessionMark`), not spelled.
 	 */
 	const afterStamp = $derived.by(() => {
 		if (!after) return undefined;
@@ -107,6 +110,23 @@
 		from === 'company' ? companyPending : pending;
 </script>
 
+<!-- The session an extended print belongs to, as an icon in place of the words
+     "After hours" / "Pre-market" (owner, 7 November 2026): a moon after the
+     close, a sunrise before the open. Not decoration: it is the label, so the
+     image carries the words as its name and its hover title, and a screen
+     reader still hears "After hours 342.88". The glyph is `currentColor`, 1em
+     of the text beside it — never --up/--down or the accent. -->
+{#snippet sessionMark(session: 'pre' | 'post')}
+	{@const word = session === 'pre' ? 'Pre-market' : 'After hours'}
+	<span class="session-mark" role="img" aria-label={word} title={word}>
+		{#if session === 'pre'}
+			<SunHorizon size="1em" aria-hidden="true" />
+		{:else}
+			<Moon size="1em" aria-hidden="true" />
+		{/if}
+	</span>
+{/snippet}
+
 <header class="quote">
 	<div class="ident">
 		<div class="line">
@@ -142,7 +162,7 @@
 				<!-- The print flashes as the headline does when an answer moves
 				     it — the same `.tick-flash`, keyed the same way. -->
 				<span class="after-hours" data-dir={after.dir}>
-					{after.session === 'pre' ? 'Pre-market' : 'After hours'}
+					{@render sessionMark(after.session)}
 					{#key afterTick?.seq}<span class="after-last tick-flash" data-tick={afterTick?.dir}>{after.last}</span>{/key}
 					({after.changePct})
 				</span>
@@ -156,7 +176,7 @@
 			<span class="as-of">
 				{#if stamp && !stamp.market}<span title={stamp.title}>{stamp.text}</span>{/if}
 				{#if stamp && !stamp.market && afterStamp}{' · '}{/if}
-				{#if afterStamp}<span title={afterStamp.title}>{afterStamp.text}</span>{/if}
+				{#if afterStamp}<span class="after-stamp" title={afterStamp.title}>{@render sessionMark(afterStamp.session)}{afterStamp.text}</span>{/if}
 			</span>
 		{/if}
 	</div>
@@ -257,6 +277,22 @@
 	.after-hours {
 		font-size: var(--text-small);
 		color: rgb(var(--ink) / 0.4);
+	}
+
+	/* The icon sits on the text's line: 1em, a touch below the baseline so its
+	   body centres on the digits, in the text's own colour. */
+	.session-mark {
+		display: inline-block;
+		vertical-align: -0.14em;
+		line-height: 0;
+		margin-right: 0.3em;
+		color: inherit;
+	}
+
+	/* The icon and the time it labels never part across a wrapped line; the
+	   line itself may break between the two stamps. */
+	.after-stamp {
+		white-space: nowrap;
 	}
 
 	/* Chrome: the label ink, never --up/--down or the accent — it says how

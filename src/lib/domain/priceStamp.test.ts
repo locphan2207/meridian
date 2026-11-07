@@ -147,9 +147,10 @@ describe('the market close moves to the top bar', () => {
 });
 
 describe('extendedAsOf', () => {
-	it('names the session before the stamp and keeps its title', () => {
+	it('returns the bare stamp with its session, for the component to mark with an icon', () => {
 		const stamp = { text: '7:19 PM PST · refreshes every 1 min', title: 'why' };
-		expect(extendedAsOf('post', stamp)).toEqual({ text: 'After hours 7:19 PM PST · refreshes every 1 min', title: 'why' });
-		expect(extendedAsOf('pre', stamp).text).toBe('Pre-market 7:19 PM PST · refreshes every 1 min');
+		expect(extendedAsOf('post', stamp)).toEqual({ session: 'post', text: '7:19 PM PST · refreshes every 1 min', title: 'why' });
+		expect(extendedAsOf('pre', stamp).session).toBe('pre');
+		expect(extendedAsOf('pre', stamp).text).not.toMatch(/Pre-market|After hours/);
 	});
 });

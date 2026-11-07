@@ -1058,7 +1058,8 @@ and the map tile's hover hairline are kept under it; everything else goes.
   extended session the page also re-reads the grey line once a minute, the
   server's hold of the chart read, so it no longer stops where it was when
   the name was opened. The header's print says how current it is on the as-of
-  line, named for its session: the trade's time on the reader's clock and its refresh ("After hours 7:19 PM
+  line, marked for its session by an icon, a moon after hours and a sunrise
+  before the open, in place of the words (owner, 7 November 2026): the trade's time on the reader's clock and its refresh ("☾ 7:19 PM
   PST · refreshes every 1 min" — the slower of the server's hold,
   `ApiExtended.refreshMs`, and the page's 20 s ask; `extendedStamp` in
   `domain/priceStamp.ts`). An after-hours bar's move is measured from
