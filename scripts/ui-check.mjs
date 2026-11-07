@@ -826,7 +826,7 @@ async function asOfLine(page, name) {
 	check(`${name}: the freshness line fits on one line`, line.whole, line);
 	check(
 		`${name}: the freshness line is the reader's clock, with no countdown or badge`,
-		/^(As of|Close ·|After hours|Pre-market)/.test(line.text) && !/\b(ET|EST|EDT|delayed)\b/i.test(line.text),
+		/^(As of|Close ·|\d)/.test(line.text) && !/\b(ET|EST|EDT|delayed)\b/i.test(line.text),
 		line
 	);
 }
@@ -2135,10 +2135,29 @@ async function suiteExtended(browser) {
 		// `header.quote` specifically: the top bar is also a <header>, and matching
 		// the first one on the page tested the wrong element entirely.
 		const header = await page.locator('header.quote').first().innerText();
-		const expected = session === 'pre' ? /Pre-market/i : /After hours/i;
-		check(`${session}: the extended line draws`, expected.test(header), {
+		// The session is an icon, not words (owner, 7 November 2026): its name is
+		// the image's accessible label and hover title, on the print and on its
+		// stamp, and the visible text no longer spells it.
+		const word = session === 'pre' ? 'Pre-market' : 'After hours';
+		const marks = await page.locator('header.quote .session-mark').evaluateAll((els) =>
+			els.map((el) => ({
+				role: el.getAttribute('role'),
+				label: el.getAttribute('aria-label'),
+				title: el.getAttribute('title'),
+				svg: !!el.querySelector('svg[aria-hidden="true"]'),
+				fill: el.querySelector('svg') && getComputedStyle(el.querySelector('svg')).color === getComputedStyle(el.parentElement).color
+			}))
+		);
+		check(
+			`${session}: the print and its stamp each carry the session's icon, named "${word}"`,
+			marks.length === 2 &&
+				marks.every((m) => m.role === 'img' && m.label === word && m.title === word && m.svg && m.fill),
+			{ marks }
+		);
+		check(`${session}: the words are not spelled on screen`, !/Pre-market|After hours/i.test(header), {
 			header: header.slice(0, 160)
 		});
+		check(`${session}: the print's line draws`, (await page.locator('header.quote .after-hours').count()) === 1, {});
 		// The synthetic print must appear as a price, not be silently dropped.
 		check(`${session}: shows the extended print`, /211\.42/.test(header), {
 			header: header.slice(0, 160)
@@ -2183,7 +2202,7 @@ async function suiteExtended(browser) {
 	const header = await page.locator('header.quote').first().innerText();
 	check(
 		'closed session draws no extended line',
-		!/Pre-market|After hours/i.test(header),
+		!/Pre-market|After hours/i.test(header) && (await page.locator('header.quote .session-mark').count()) === 0,
 		{ header: header.slice(0, 160) }
 	);
 	await page.close();
@@ -2352,7 +2371,7 @@ async function suiteDayMove(browser) {
 			check('the headline is the regular close', /65\.76/.test(header), detail);
 			check('the change is the session\'s, not the after-hours move', /[−-]28\.58%/.test(header) && /[−-]26\.31/.test(header), detail);
 			check('prev is the close before it', /92\.07/.test(header), detail);
-			check('the after-hours trade stays on its own line', /After hours/i.test(header) && /64\.88/.test(header), detail);
+			check('the after-hours trade stays on its own line', (await page.locator('header.quote .after-hours .session-mark[aria-label="After hours"]').count()) === 1 && /64\.88/.test(header), detail);
 			check('the after-hours move is not the headline\'s', !/[−-]1\.32%/.test(header), detail);
 		} else {
 			check('an unestablished move is a dash, not a zero', !/NaN|0\.00%/.test(header) && header.includes('—'), detail);
