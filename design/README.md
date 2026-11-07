@@ -864,6 +864,16 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-07 — the extended session is an icon, not words.** The owner: use
+  an icon next to the price or the snapshot time instead of "After hours". The
+  header's extended print and its stamp on the as-of line now lead with a
+  Phosphor `Moon` after the close and `SunHorizon` before the open, in place
+  of the words "After hours" / "Pre-market". It is the label, not decoration:
+  each is a `role="img"` carrying the words as its name and hover title, so a
+  screen reader still hears "After hours 342.88". 1em, `currentColor` — never
+  `--up`/`--down` or the accent — and the icon stays with its time across a
+  wrap.
+
 - **2026-11-06 — `5D`'s intraday line joins across sessions.** The owner: the
   gaps between dates are not wanted, `1M` has none, "connect the data points
   normally". The line is now one path and the wash one shape: each session's
