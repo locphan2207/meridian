@@ -27,11 +27,12 @@
  *   market fact rather than a reading time, so it is not converted.
  *   When it is the market's own last session (`marketClose`, the overview's
  *   `lastSession`) it describes the market rather than the name, and the top
- *   bar says it once beside the session word ("After-Hours · Thu, Nov 5",
- *   `marketCloseLabel`; owner, 6 November 2026). The stamp is then marked
- *   `market`, and the header does not draw it at any width: the top bar
- *   carries the session word and the close at every width, phone included,
- *   as two stacked lines below 1280px. A name whose close is another
+ *   bar said it once beside the session word (owner, 6 November 2026) until
+ *   the owner removed that date on 8 November 2026, because a weekend reader
+ *   took the last session's date for today's. The stamp is still marked
+ *   `market`, and the header does not draw it at any width, so the market's
+ *   own close is dated by the map's, the movers' and the screener's
+ *   eyebrows, not on the terminal. A name whose close is another
  *   session's (it did not trade, its
  *   price is stale) keeps its own "Close · <date>" at every width, so
  *   provenance is never lost.
@@ -72,9 +73,8 @@ export interface PriceStamp {
 	/** The fuller statement, for the title and the accessible name. */
 	title: string;
 	/**
-	 * The stamp says only what the top bar already says for the whole market —
-	 * the same last close — so the header leaves it to the top bar, which
-	 * shows it at every width.
+	 * The stamp says only the whole market's last close, which the header does
+	 * not draw (the top bar's copy of it was removed, 8 November 2026).
 	 */
 	market?: boolean;
 }
@@ -157,28 +157,6 @@ export function priceStamp(input: StampInput): PriceStamp | undefined {
 	return {
 		text: `As of ${time} · refreshes every ${every}`,
 		title: `Price read ${time}. This name is repriced every ${every} during the session.`
-	};
-}
-
-/**
- * The top bar's words for the market's last close, beside the session word:
- * the date alone, "Thu, Nov 5" — "Closed · Close Thu, Nov 5" said "close"
- * twice, so the word went (owner, 6 November 2026); the title says what the
- * date is. The exchange's session date, not converted. Absent while the
- * market is open, and when no date is known.
- */
-export function marketCloseLabel(
-	lastSession: string | undefined,
-	open: boolean,
-	now: number,
-	opts: { timeZone?: string; locale?: string } = {}
-): PriceStamp | undefined {
-	if (open || !lastSession) return undefined;
-	const day = sessionDate(lastSession, now, opts.locale, opts.timeZone);
-	if (!day) return undefined;
-	return {
-		text: day,
-		title: `Prices outside the session are the last regular-session close, ${day}. They are not repriced until the next session opens.`
 	};
 }
 

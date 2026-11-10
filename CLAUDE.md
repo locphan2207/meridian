@@ -297,12 +297,13 @@ is chrome. `tabular-nums` is set globally on `body` so prices can't jitter.
 per name beside the price it describes, not once for the whole screen: the
 terminal header's line under the headline ("As of 11:32:05 AM PST · refreshes
 every 20s"; `domain/priceStamp.ts`) and the watchlist rail's slow-row time.
-Outside the session every headline is the same market-wide close, so its date
-is said once, in the top bar beside the session word ("After-Hours · Thu,
-Nov 5", the date alone, from the overview's `lastSession`; owner, 6 November 2026) — at
-every width, phone included, as two stacked lines below 1280px — and the
-header keeps "Close · <date>" only for a name whose close is another
-session's. The
+Outside the session every headline is the same market-wide close; the top bar
+says only the session word and its dot ("After-Hours", one line at every width).
+It carried that close's date beside the word until the owner removed it on
+8 November 2026, because a weekend reader read the last session's date as
+today's. The header keeps "Close · <date>" only for a name whose close is
+another session's, and the map's, movers' and screener's eyebrows keep their
+own dates. The
 pre- or after-hours print says its own trade time and refresh on the header's as-of line. Its interval is the server's
 (`ApiSnapshot.refreshMs`) and its clock is the reader's. **Every time of day
 on screen follows the reader's clock** (owner, 6 November 2026, superseding
