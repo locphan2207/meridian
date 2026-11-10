@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { marketCloseLabel } from '$lib/domain/priceStamp';
 	import { tape } from '$lib/state/tape.svelte';
 	import AccountMenu from './AccountMenu.svelte';
 
@@ -19,36 +18,19 @@
 	 * clock, and the watchlist rail's slow-row time. A feed that stops answering
 	 * is still disclosed by the stale banner (`StaleBanner.svelte`), which the
 	 * live feed raises through `state/feed.svelte.ts` independently of this.
+	 *
+	 * It carried the market's last-close date beside the session word until the
+	 * owner removed it (8 November 2026): on a weekend "Closed · Fri, Nov 7"
+	 * read as today's date, and a reader took it for wrong. The session word
+	 * and its dot are all the bar says, on one line at every width.
 	 */
 	const session = $derived(tape.overview?.status ?? '');
 	const marketOpen = $derived(session.toLowerCase() === 'open');
-
-	/*
-	 * Outside the session, which session's close the prices are — "After-Hours
-	 * · Thu, Nov 5" — the date alone, since "Closed · Close …" said it twice. Every headline is then the same market-wide close,
-	 * so its date describes the market rather than any one name, and it is
-	 * said once here instead of under each price (owner, 6 November 2026). The
-	 * date is the overview's `lastSession`, the exchange's own, not converted.
-	 * It is drawn at every width, phone included (owner, 6 November 2026): the
-	 * terminal header no longer carries the market's close at all, only a
-	 * close that is another session's (a name that did not trade;
-	 * `domain/priceStamp.ts`). From 1280 it is one line; below, where the bar
-	 * also holds the lockup, the search button and on tablets the five views,
-	 * it is two right-aligned lines of the smallest step — the session word
-	 * and its dot over "Thu, Nov 5" — which fits 360px without
-	 * squeezing the wordmark. The date is never ellipsised.
-	 */
-	const close = $derived(marketCloseLabel(tape.overview?.lastSession, marketOpen, Date.now()));
 </script>
 
 <div class="cluster">
 	{#if session}
-		<span class="session">
-			<span class="word"><span class="dot" class:closed={!marketOpen}></span>{session}</span
-			>{#if close}<span class="close" title={close.title}
-					><span class="sep">{' · '}</span>{close.text}</span
-				>{/if}
-		</span>
+		<span class="session"><span class="dot" class:closed={!marketOpen}></span>{session}</span>
 	{/if}
 
 	<!-- The avatar, and the account menu it opens. -->
@@ -70,13 +52,8 @@
 	.session {
 		display: flex;
 		align-items: center;
-		white-space: nowrap;
-	}
-
-	.word {
-		display: flex;
-		align-items: center;
 		gap: 5px;
+		white-space: nowrap;
 	}
 
 	.dot {
@@ -93,39 +70,7 @@
 		background: var(--ink-tertiary);
 	}
 
-	/*
-	 * Tight widths: the session and the close stack, right-aligned, in the
-	 * smallest step — about 80px wide instead of 170, which is what the phone
-	 * bar has left beside the lockup, the search button and the avatar. The
-	 * dot rides the session word's line; the close sits under it. `flex: none`
-	 * so the bar's shortfall never comes out of the date.
-	 */
-	@media (max-width: 1279px) {
-		.cluster {
-			gap: 10px;
-		}
-
-		.session {
-			flex-direction: column;
-			align-items: flex-end;
-			gap: 1px;
-			flex: none;
-			font-size: var(--text-micro);
-			line-height: 1.15;
-		}
-
-		.word {
-			gap: 4px;
-		}
-
-		.sep {
-			display: none;
-		}
-	}
-
-	/* A phone: 360px is ~19px short of the lockup, the magnifier, the stack
-	   and the avatar at the wider gaps, so they close up here and the bar's
-	   spacer goes (`TopBar`). */
+	/* A phone: the gaps close up here and the bar's spacer goes (`TopBar`). */
 	@media (max-width: 767px) {
 		.cluster {
 			gap: 6px;

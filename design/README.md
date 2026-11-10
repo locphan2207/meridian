@@ -864,6 +864,14 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-08 — The top bar's date is gone.** Owner: "Remove the date on top
+  right. This date is confusing, especially in the weekend." Outside the
+  session the cluster read "Closed · Fri, Nov 7" (two stacked lines below
+  1280px), and on a Saturday a reader took a date that was not today for a
+  wrong one. The bar now says the session word and its dot on one line at every
+  width, and nothing replaces the date. The header's as-of line, the map's
+  eyebrow, the movers' tag and the screener's eyebrow keep their own dates.
+  Supersedes 2026-11-06, "The market's close is the top bar's at every width".
 - **2026-11-07 — the extended session is an icon, not words.** The owner: use
   an icon next to the price or the snapshot time instead of "After hours". The
   header's extended print and its stamp on the as-of line now lead with a
