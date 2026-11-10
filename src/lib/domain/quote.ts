@@ -46,7 +46,8 @@ export interface AfterHours {
 	last: string;
 	change: string;
 	changePct: string;
-	dir: 'up' | 'down';
+	/** Absent with no percent: a dash takes no colour. */
+	dir?: 'up' | 'down';
 	/** When the print traded, epoch ms; the header puts it on the reader's clock. Absent: no time shown. */
 	tradedAt?: number;
 	/** How long the server holds a read of it, ms (`ApiExtended.refreshMs`). */
@@ -162,7 +163,8 @@ function afterHoursOf(extended: ApiExtended | undefined): AfterHours | undefined
 		last: numOr(extended.px),
 		change: signedOr(extended.change),
 		changePct: pctOr(extended.pct),
-		dir: direction(extended.pct ?? extended.change ?? 0),
+		// The colour follows the percent the line prints; no percent, no colour.
+		dir: extended.pct === undefined ? undefined : direction(extended.pct),
 		tradedAt: extended.tradedAt,
 		refreshMs: extended.refreshMs
 	};
