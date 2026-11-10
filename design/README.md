@@ -864,6 +864,14 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-10 — the extended print reads as a price, not a footnote.** The
+  owner: make the after-hours price more noticeable, "normal color and clear
+  with green and red accordingly". The print under the headline now sets its
+  price in the body ink and its move in `--up` / `--down` by sign — the
+  headline's own `[data-dir]` rule and `direction` — at the same size. The
+  moon / sunrise icon stays muted, and a print with no percent shows a dash
+  with no colour.
+
 - **2026-11-07 — the extended session is an icon, not words.** The owner: use
   an icon next to the price or the snapshot time instead of "After hours". The
   header's extended print and its stamp on the as-of line now lead with a
