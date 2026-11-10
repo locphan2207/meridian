@@ -61,6 +61,10 @@
 	 * names the close (owner, 6 November 2026). The words are
 	 * `domain/priceStamp.ts`'s; no `tradedAt`, no time — never when we asked.
 	 * The session is drawn as a mark (`sessionMark`), not spelled.
+	 *
+	 * The print's price is set in the body ink and its move in --up / --down by
+	 * its sign, as the headline's is (owner, 10 November 2026); only the icon
+	 * stays muted. Same size as before.
 	 */
 	const afterStamp = $derived.by(() => {
 		if (!after) return undefined;
@@ -161,10 +165,10 @@
 			{#if after}
 				<!-- The print flashes as the headline does when an answer moves
 				     it — the same `.tick-flash`, keyed the same way. -->
-				<span class="after-hours" data-dir={after.dir}>
+				<span class="after-hours">
 					{@render sessionMark(after.session)}
 					{#key afterTick?.seq}<span class="after-last tick-flash" data-tick={afterTick?.dir}>{after.last}</span>{/key}
-					({after.changePct})
+					<span class="after-move" data-dir={after.dir}>({after.changePct})</span>
 				</span>
 			{/if}
 		</div>
@@ -274,9 +278,18 @@
 		color: var(--down);
 	}
 
+	/* The print reads as a price, not a footnote (owner, 10 November 2026): the
+	   price in the body ink and the move in --up / --down by its sign, through
+	   the same `[data-dir]` rule and the same `direction` the headline's move
+	   uses. Only the icon keeps the muted ink. A move with no basis is a dash,
+	   its direction flat, so it takes no colour. */
 	.after-hours {
 		font-size: var(--text-small);
 		color: rgb(var(--ink) / 0.4);
+	}
+
+	.after-last {
+		color: var(--ink-body);
 	}
 
 	/* The icon sits on the text's line: 1em, a touch below the baseline so its
