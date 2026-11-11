@@ -186,10 +186,13 @@ const positiveMs = (n: number | undefined): n is number => n !== undefined && Nu
  * moves, and it says how current it is beside itself, in the headline stamp's
  * voice (owner, 6 November 2026).
  *
- * - **The time is the trade's**, on the reader's clock: Nasdaq's delayed
- *   trades table, typically a quarter-hour behind the wall clock, which is
- *   exactly what a reader should be able to see. With no `tradedAt` there is
- *   no time — never `at`, which is only when we asked.
+ * - **The time is the trade's**, on the reader's clock: the newer of Nasdaq's
+ *   delayed trades table (a quarter-hour behind) and its chart read's last
+ *   minute (about one behind), whichever the server chose
+ *   (`domain/extendedPrint`; owner, 9 November 2026) — how far behind the wall
+ *   clock it is, is exactly what a reader should be able to see. With no
+ *   `tradedAt` there is no time — never `at`, which is only when we asked,
+ *   and the server sends no price without one.
  * - **The cadence is the slower of the two clocks a new print has to pass**:
  *   the server holds each read for `refreshMs` and the page re-asks every
  *   `pollMs`. Asking every 20 seconds against a one-minute hold refreshes
@@ -212,10 +215,10 @@ export function extendedStamp(input: ExtendedStampInput): PriceStamp | undefined
 	if (time && every) {
 		return {
 			text: `${time} · refreshes every ${every}`,
-			title: `Last ${label} trade ${time}, from Nasdaq's delayed trades table. Re-read every ${every}.`
+			title: `Last ${label} trade ${time}, from Nasdaq's delayed extended-hours tape. Re-read every ${every}.`
 		};
 	}
-	if (time) return { text: time, title: `Last ${label} trade ${time}, from Nasdaq's delayed trades table.` };
+	if (time) return { text: time, title: `Last ${label} trade ${time}, from Nasdaq's delayed extended-hours tape.` };
 	if (every) {
 		return {
 			text: `refreshes every ${every}`,
