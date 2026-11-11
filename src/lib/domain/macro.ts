@@ -1,5 +1,5 @@
 import { readerClock } from './format';
-import { easternInstant } from './intraday';
+import { easternInstant, easternOf } from './intraday';
 
 /**
  * The macro view's pure logic — the schedule, the sessions, the tiering.
@@ -10,11 +10,11 @@ import { easternInstant } from './intraday';
  * **Which upstream is the authority for what.** The Federal Reserve publishes
  * its own meeting calendar years ahead; Nasdaq's release feed carries figures
  * for roughly a six-week window either side of today. They overlap on the
- * decision itself and *they disagree* — the Fed's calendar puts the September
- * 2026 meeting on the 15th–16th, and the release feed lists a "Fed Interest
- * Rate Decision" on the 17th. So the schedule is only ever built from the Fed's
- * own dates, and the feed is only ever read for numbers. `mergeDecision` is the
- * one place the two meet, and it matches on the meeting rather than on the day.
+ * decision itself, so the schedule is only ever built from the Fed's own
+ * dates and the feed is only ever read for numbers. The feed's `date=D`
+ * answers for the day before D on a UTC−5 clock; `feedStamp` puts every row
+ * on New York's day and time at the read, and the table beside it is the
+ * evidence.
  *
  * **Which releases are worth drawing.** A day of the feed is fifty-odd rows and
  * most of them are bill auctions and weekly stock reports. Tiering is a real
@@ -141,6 +141,69 @@ export function isSession(date: string): boolean {
 	return !marketHolidays(Number(date.slice(0, 4))).has(date);
 }
 
+/* ---- The release feed's calendar -----------------------------------------
+ *
+ * Nasdaq's `/calendar/economicevents?date=D` does not answer for D. It answers
+ * for **the day before**, on a clock fixed at **UTC−5 all year** — measured
+ * 11 November 2026 against the agencies' own schedules:
+ *
+ * | Asked | Row | Published |
+ * | --- | --- | --- |
+ * | `2026-11-11` | Core CPI `08:30` | BLS, Tue 10 Nov, 08:30 EST |
+ * | `2026-11-12` | MBA Mortgage Applications `07:00` | MBA, Wed 11 Nov, 07:00 EST |
+ * | `2026-11-07` (a Saturday) | Nonfarm Payrolls `08:30` | BLS, Fri 6 Nov, 08:30 EST |
+ * | `2026-10-30` | GDP `07:30` | BEA, Thu 29 Oct, 08:30 EDT |
+ * | `2026-10-29` | Fed Interest Rate Decision `13:00` | Board, Wed 28 Oct, 14:00 EDT |
+ * | `2026-09-17` | Fed Interest Rate Decision `13:00` | Board, Wed 16 Sep, 14:00 EDT |
+ * | `2026-11-09` (a Monday) | no US row | Sunday |
+ *
+ * Every row a day is asked for sits inside one UTC−5 day, the day before:
+ * `2026-11-10` runs from South Africa's reserves at `01:00` (08:00 SAST, Mon)
+ * to Japan's JGB auction at `22:35` (12:35 JST, Tue). The column is labelled
+ * `gmt` and is neither GMT nor New York: it reads New York's clock in winter
+ * only because Eastern is UTC−5 then, and an hour early through the summer.
+ * So both are corrected once, at the read, and every row leaves the source on
+ * New York's date and wall clock — the day the agency names. The disagreement
+ * with the Board this module used to describe (the September 2026 decision
+ * "on the 17th") was this offset, not a second opinion about when the
+ * Committee met; the Board stays the authority for the schedule all the same.
+ * ---------------------------------------------------------------------- */
+
+/** The feed's clock: UTC−5, with no daylight saving. */
+const FEED_OFFSET_MS = 5 * 3_600_000;
+
+/** The `date=` that answers for a day's releases: the day after it. */
+export function feedDateFor(day: string): string {
+	return dayString(dayValue(day) + DAY_MS);
+}
+
+/** A release as the feed dates it, moved onto New York's calendar and clock. */
+export interface FeedStamp {
+	/** `YYYY-MM-DD`, New York. */
+	date: string;
+	/** `HH:MM` on New York's clock, or the feed's own words when it gave no `HH:MM`; `''` for none. */
+	time: string;
+}
+
+/**
+ * Where a row the feed answered for `asked` actually lands, in New York.
+ *
+ * `stamp` is the feed's `gmt` cell. An `HH:MM` is read on the UTC−5 clock of
+ * the day before `asked` and returned as New York's date and time — the same
+ * reading in winter, an hour later in summer, and the next day for a summer
+ * row past 23:00. Anything else (`24H`, `All Day`, nothing) keeps the day
+ * before `asked`, which is the day the feed meant, and its words as given.
+ */
+export function feedStamp(asked: string, stamp: string): FeedStamp {
+	const day = dayString(dayValue(asked) - DAY_MS);
+	const raw = (stamp ?? '').trim();
+	const m = /^(\d{1,2}):(\d{2})$/.exec(raw);
+	if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return { date: day, time: raw };
+	const e = easternOf(dayValue(day) + (Number(m[1]) * 60 + Number(m[2])) * 60_000 + FEED_OFFSET_MS);
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return { date: e.date, time: `${pad(Math.floor(e.minutes / 60))}:${pad(e.minutes % 60)}` };
+}
+
 /** A release's time of day on the reader's clock, and their date when it is not the release's. */
 export interface ReleaseTime {
 	/** `HH:MM` on the reader's clock, or the feed's own words when it gave no `HH:MM`. */
@@ -152,10 +215,9 @@ export interface ReleaseTime {
 /**
  * When a release lands, on the reader's clock.
  *
- * Nasdaq's calendar labels its column `gmt` but stamps it on New York's wall
- * clock — the ADP report at `08:15`, the trade balance at `08:30`, read on
- * 5 November 2026 — so the stamp is read as New York time on the release's
- * date, and shown in the reader's zone (owner, 6 November 2026). The release's
+ * `date` and `stamp` are New York's — `feedStamp` has already moved the
+ * feed's day-late UTC−5 reading onto them at the source — and the instant is
+ * shown in the reader's zone (owner, 6 November 2026). The release's
  * date is the agency's and the row stays under it; where the reader's clock is
  * already on another day (CPI at 08:30 is 22:30 the same day in Tokyo, a
  * 10:00 print is midnight the next), that day is returned beside the time so
