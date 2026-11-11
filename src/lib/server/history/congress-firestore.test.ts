@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expiryOf, type MonthPack, type StoredFiling } from '$lib/domain/congressArchive';
 import { firestoreCongress, type Connection } from './congress-firestore';
@@ -90,6 +90,15 @@ const filing: StoredFiling = {
 };
 
 describe('firestoreCongress', () => {
+	// `expireAt` is six months after filing and is checked against the real clock;
+	// pin it so these fixtures do not age out with the calendar.
+	beforeEach(() => {
+		vi.useFakeTimers({ now: Date.parse('2026-11-01T17:00:00Z'), toFake: ['Date'] });
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
 	it('writes a filing under its id, with expireAt as a Timestamp, and reads it back', async () => {
 		const { docs, store } = fake();
 		await store.putFilings([filing]);

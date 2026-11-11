@@ -111,6 +111,9 @@ let store: CongressHistory;
 let writes: string[];
 
 beforeEach(() => {
+	// Stored documents expire six months after filing (`expireAt`) against the real
+	// clock; pin the clock to the run's own instant so the suite does not age out.
+	vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
 	({ store, writes } = recorded());
 	setCongressHistory(store);
 	members.houseMembers.mockResolvedValue(ROSTER);
@@ -123,6 +126,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
 	setCongressHistory(undefined);
 	vi.resetAllMocks();
 });
