@@ -33,6 +33,8 @@ import {
 } from '$lib/domain/stats';
 import { clockSession, dayMove } from '$lib/domain/dayMove';
 import { easternOf } from '$lib/domain/intraday';
+import { extendedMove } from '$lib/domain/extendedBasis';
+import { extendedSessionDate, pickExtendedPrint } from '$lib/domain/extendedPrint';
 import { confirmClose, lastSessionDate, type ClosedHeadline } from '$lib/domain/lastSession';
 import type { Tier } from '$lib/domain/priceStore';
 import { sessionOf, type TapeSession } from '$lib/domain/session';
@@ -247,21 +249,60 @@ function quoteClose(q: nasdaq.NasdaqQuote): ClosedHeadline | undefined {
  * The pre- or post-market print, measured from the headline's own close —
  * the same confirmed close `snapshot` shows — so the two lines of the header
  * cannot disagree about where the session ended.
+ *
+ * Two of Nasdaq's reads are weighed, settled apart (owner, 9 November 2026;
+ * `domain/extendedPrint`): the extended-trading table's print, about fifteen
+ * minutes behind, and the chart read's newest extended point — the grey
+ * line's own end, about a minute behind. The newer one inside its session is
+ * the print; one timed outside it, or not timed at all, is none. The table's
+ * read is the one whose failure fails the answer, because it also carries the
+ * close; the chart's failing leaves the table's print, judged against a 16:00
+ * close.
  */
 export async function extendedHours(symbol: string): Promise<nasdaq.Extended | null> {
 	const sym = symbol.toUpperCase();
-	return nasdaq.extendedHours(sym, async () => {
-		await prices.ready();
-		const stored = prices.price(sym);
-		let held: ClosedHeadline | undefined;
-		if (stored?.basis === 'close') held = storedClose(stored);
-		else if (!stored) {
-			const q = await nasdaq.quote(sym);
-			held = q ? quoteClose(q) : undefined;
-		}
-		const c = await officialClose(sym, held);
-		return c?.date ? { date: c.date, px: c.px } : undefined;
+	const [table, chart] = await Promise.allSettled([
+		nasdaq.extendedHours(sym, async () => {
+			await prices.ready();
+			const stored = prices.price(sym);
+			let held: ClosedHeadline | undefined;
+			if (stored?.basis === 'close') held = storedClose(stored);
+			else if (!stored) {
+				const q = await nasdaq.quote(sym);
+				held = q ? quoteClose(q) : undefined;
+			}
+			const c = await officialClose(sym, held);
+			return c?.date ? { date: c.date, px: c.px } : undefined;
+		}),
+		// Between 09:30 and 16:00 there is no print to weigh, and no read is made.
+		nasdaq.currentSession() === 'closed' ? Promise.resolve(undefined) : nasdaq.extendedLast(sym)
+	]);
+	if (table.status === 'rejected') throw table.reason;
+	const read = table.value;
+	if (!read || read.session === 'closed') return read;
+
+	const { close } = read;
+	const rest: nasdaq.Extended = { symbol: read.symbol, session: read.session, at: read.at, refreshMs: read.refreshMs };
+	const day = chart.status === 'fulfilled' ? chart.value : undefined;
+	const now = new Date();
+	const picked = pickExtendedPrint({
+		session: read.session,
+		table: { px: read.px, tradedAt: read.tradedAt },
+		chart: day?.last && { px: day.last.px, tradedAt: day.last.at, session: day.last.session },
+		sessionDate: extendedSessionDate(read.session, close?.date, now),
+		closeMinute: day?.closeMinute,
+		now
 	});
+	if (!picked) return rest;
+
+	return {
+		...rest,
+		px: picked.px,
+		...extendedMove(read.session, picked.px, close, now),
+		volume: read.volume,
+		tradedAt: picked.tradedAt,
+		refreshMs: picked.from === 'chart' && day ? Math.max(day.refreshMs, read.refreshMs ?? 0) : read.refreshMs
+	};
 }
 
 /**

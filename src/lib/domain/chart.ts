@@ -219,8 +219,10 @@ export interface IntradayDay {
  * The grey line, with the header's extended-hours print folded into it.
  *
  * The extended bars are the chart feed's five-minute buckets and the header's
- * print is the extended-trading table's newest trade; they are re-read on
- * different clocks, so between reads the header can run ahead of the line.
+ * print is the newer of the extended-trading table's newest trade and that
+ * same feed's last minute (`domain/extendedPrint`; owner, 9 November 2026), so
+ * the header is never behind the line the server read; the page re-reads the
+ * two on different clocks, so between reads the header can run ahead of it.
  * The print carries the time it *traded* (`tradedAt`), so it can be placed on
  * the line exactly as the live price is placed on the session's
  * (`withLatest`): inside the session's last bucket it moves that bar's close

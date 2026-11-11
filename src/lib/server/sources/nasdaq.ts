@@ -780,6 +780,34 @@ export interface IntradaySession {
 	closeMinute: number;
 }
 
+/** The chart read's newest point outside the regular session. */
+export interface ExtendedPoint {
+	/** The point's minute, epoch ms. Nasdaq's points are minutes; the trade is inside it. */
+	at: number;
+	px: number;
+	session: 'pre' | 'post';
+}
+
+/**
+ * The newest pre- or post-market point in Nasdaq's chart read — the price the
+ * grey line ends on, at its own minute rather than its five-minute bucket's
+ * start, so it can be compared with the extended-trading table's trade time
+ * (`domain/extendedPrint`). Exported for the test.
+ */
+export function lastExtendedPoint(
+	chart: ChartBody['chart'],
+	closeMinute: number = SESSION_CLOSE_MIN
+): ExtendedPoint | undefined {
+	let last: { x: number; y: number; session: 'pre' | 'post' } | undefined;
+	for (const p of chart ?? []) {
+		if (typeof p.x !== 'number' || typeof p.y !== 'number' || !Number.isFinite(p.x) || !(p.y > 0)) continue;
+		const session = sessionAt(Math.floor(p.x / 60_000) % 1440, closeMinute);
+		if (session !== 'pre' && session !== 'post') continue;
+		if (!last || p.x >= last.x) last = { x: p.x, y: p.y, session };
+	}
+	return last && { at: fromEasternWall(last.x), px: last.y, session: last.session };
+}
+
 /**
  * Nasdaq's chart points as five-minute bars, every session, oldest first.
  * A bar outside the regular session is marked `pre` or `post`.
@@ -844,7 +872,10 @@ export function intradayBars(
  * Every session's bars from the one cached read, and the regular close.
  * `known` skips the asset-class lookup — see `intradaySession`.
  */
-async function intradayDay(symbol: string, known?: AssetClass): Promise<IntradaySession> {
+async function intradayDay(
+	symbol: string,
+	known?: AssetClass
+): Promise<IntradaySession & { lastExtended?: ExtendedPoint }> {
 	const klass = known ?? (await assetClass(symbol));
 	if (!klass) return { bars: [], closeMinute: SESSION_CLOSE_MIN };
 
@@ -857,8 +888,24 @@ async function intradayDay(symbol: string, known?: AssetClass): Promise<Intraday
 		const stated = typeof d?.chartCloseTime === 'number' ? Math.floor(d.chartCloseTime / 60_000) % 1440 : undefined;
 		const closeMinute = closeMinuteOf(stated);
 
-		return { bars: intradayBars(d?.chart, closeMinute), closeMinute } satisfies IntradaySession;
+		return {
+			bars: intradayBars(d?.chart, closeMinute),
+			closeMinute,
+			lastExtended: lastExtendedPoint(d?.chart, closeMinute)
+		};
 	});
+}
+
+/**
+ * The grey line's newest point and the session's close, from the same cached
+ * read as the bars — what `server/market.ts` weighs against the
+ * extended-trading table's print. `refreshMs` is how long that read is held.
+ */
+export async function extendedLast(
+	symbol: string
+): Promise<{ closeMinute: number; last?: ExtendedPoint; refreshMs: number }> {
+	const day = await intradayDay(symbol);
+	return { closeMinute: day.closeMinute, last: day.lastExtended, refreshMs: INTRADAY_TTL_MS };
 }
 
 /** The regular session. What `/api/bars?range=1D` answers. */
@@ -918,8 +965,13 @@ export async function intradayExtended(symbol: string): Promise<Bar[]> {
  * trade's time (`domain/extendedBasis` `tableTradeTime`), shown on the
  * reader's clock beside the print. The same delay is why the row answers
  * `consolidated: null` for roughly the first quarter-hour after 16:00 even as
- * its volume climbs: the delayed table holds no post-market trade yet. That
- * stays an absence — no print. The quote page's `primaryData` is *not* a
+ * its volume climbs: the delayed table holds no post-market trade yet — or,
+ * as RIVN's did at 16:02 on 9 November 2026, answers the regular session's
+ * last trade (14:53) as its print. This read does not judge either:
+ * `server/market.ts` weighs it against the chart read's newest extended point
+ * (`extendedLast`), about a minute behind, keeps whichever is newer inside the
+ * session, and drops one timed outside it (`domain/extendedPrint`; owner,
+ * 9 November 2026). The quote page's `primaryData` is *not* a
  * substitute, though it reads "After-Hours": checked against the table the
  * same minute, it held each name's regular close or a print within cents of
  * it (TSLA $344.125, the close, beside after-hours trades at $342.12) under a
@@ -939,8 +991,15 @@ export interface Extended {
 	change?: number;
 	pct?: number;
 	volume?: number;
-	/** When the print traded, epoch ms, from the trades table. Absent when it cannot be dated. */
+	/**
+	 * When the print traded, epoch ms, from the trades table. Absent when it
+	 * cannot be dated. Not checked against the session's hours here: a trade
+	 * from before the close can still be the table's first row right after it,
+	 * and `server/market.ts` drops it (`domain/extendedPrint`).
+	 */
 	tradedAt?: number;
+	/** The regular close the move is measured from. Server-side: not on the wire. */
+	close?: { date: string; px: number };
 	at: number;
 	/** How long a read is held, ms: `EXTENDED_TTL_MS`, or the retry's seconds. */
 	refreshMs?: number;
@@ -1034,18 +1093,8 @@ export async function extendedHours(
 				'extended-trading'
 			);
 
-			const row = d?.infoTable?.rows?.[0];
-			// No row is the normal state for a name that hasn't traded outside hours,
-			// and a null price the first quarter-hour of the delayed table. Both are
-			// an absence, not a failure: a session with no price.
-			if (!row?.consolidated) {
-				return { print: { symbol, session, at: Date.now(), refreshMs: EXTENDED_TTL_MS } as Extended, retry: false };
-			}
-
-			// Only the price is taken from this string. Its change and percent run
-			// from the close *before* the one that just ended — see `domain/extendedBasis`.
-			const { px } = parseConsolidated(row.consolidated);
-
+			// The close is read even when the table has no print: the caller may
+			// still show the chart read's newer point, measured from this close.
 			let close: { date: string; px: number } | undefined;
 			let retry = false;
 			try {
@@ -1053,8 +1102,21 @@ export async function extendedHours(
 			} catch {
 				retry = true;
 			}
-
 			const now = new Date();
+			const refreshMs = retry ? EXTENDED_RETRY_MS : EXTENDED_TTL_MS;
+
+			const row = d?.infoTable?.rows?.[0];
+			// No row is the normal state for a name that hasn't traded outside hours,
+			// and a null price the first quarter-hour of the delayed table. Both are
+			// an absence, not a failure: a session with no price.
+			if (!row?.consolidated) {
+				return { print: { symbol, session, close, at: now.getTime(), refreshMs } satisfies Extended, retry };
+			}
+
+			// Only the price is taken from this string. Its change and percent run
+			// from the close *before* the one that just ended — see `domain/extendedBasis`.
+			const { px } = parseConsolidated(row.consolidated);
+
 			const last = d?.tradeDetailTable?.rows?.[0];
 			return {
 				print: {
@@ -1070,8 +1132,9 @@ export async function extendedHours(
 						close?.date,
 						now
 					),
+					close,
 					at: now.getTime(),
-					refreshMs: retry ? EXTENDED_RETRY_MS : EXTENDED_TTL_MS
+					refreshMs
 				} satisfies Extended,
 				retry
 			};

@@ -8,6 +8,7 @@ import {
 	fromEasternWall,
 	historyPlan,
 	intradayBars,
+	lastExtendedPoint,
 	nasdaqDate,
 	parseWatchlist,
 	printFor,
@@ -98,6 +99,42 @@ describe('intradayBars', () => {
 		expect(closing).toMatchObject({ close: 12.2, session: 'post' });
 		const last = bars.filter((b) => b.session === undefined).pop();
 		expect(last?.close).toBe(12.16);
+	});
+});
+
+/**
+ * The grey line's newest point, at its own minute: what the header's print is
+ * weighed against. RIVN's read at 18:38 ET on 10 November 2026 ended on
+ * `6:37 PM` at 13.6198, a minute behind, while the extended-trading table's
+ * newest trade was 18:22:34.
+ */
+describe('lastExtendedPoint', () => {
+	// 10 Nov 2026, EST: wall clock written as UTC.
+	const wall = (h: number, m: number) => Date.UTC(2026, 10, 10, h, m);
+
+	it('takes the newest pre- or post-market point at its minute', () => {
+		const chart = [
+			{ x: wall(15, 59), y: 13.71 },
+			{ x: wall(18, 35), y: 13.6195 },
+			{ x: wall(18, 37), y: 13.6198 }
+		];
+		expect(lastExtendedPoint(chart)).toEqual({ at: Date.parse('2026-11-10T23:37:00Z'), px: 13.6198, session: 'post' });
+	});
+
+	it('is the pre-market before the open, and nothing once only the session has traded', () => {
+		const morning = [
+			{ x: wall(4, 0), y: 217.73 },
+			{ x: wall(9, 29), y: 219.96 },
+			{ x: wall(9, 30), y: 224 }
+		];
+		expect(lastExtendedPoint(morning)).toMatchObject({ px: 219.96, session: 'pre' });
+		expect(lastExtendedPoint([{ x: wall(10, 0), y: 220 }])).toBeUndefined();
+		expect(lastExtendedPoint(undefined)).toBeUndefined();
+	});
+
+	it('follows an early close', () => {
+		expect(lastExtendedPoint([{ x: wall(13, 5), y: 10 }], 13 * 60)).toMatchObject({ session: 'post' });
+		expect(lastExtendedPoint([{ x: wall(13, 5), y: 10 }])).toBeUndefined();
 	});
 });
 

@@ -169,18 +169,20 @@ export interface ApiExtended {
 	volume?: number;
 	/**
 	 * When `px` traded, epoch ms — the trade's own time, which the quote header
-	 * shows on the reader's clock. From the extended-trading page's trades table
-	 * (Eastern wall clock, dated by the session, converted on that date's
-	 * offset). Nasdaq's extended print runs about fifteen minutes behind, and
-	 * this is where that shows. Absent when the trade cannot be dated — never
-	 * `at`, which is when we asked.
+	 * shows on the reader's clock. The newer of the extended-trading page's
+	 * trades table (about fifteen minutes behind; Eastern wall clock, dated by
+	 * the session) and the chart read's last extended minute (about one behind),
+	 * and always inside the session (`domain/extendedPrint`; owner, 9 November
+	 * 2026). A print that cannot be dated inside its session is not sent: no
+	 * `px` without a `tradedAt`. Never `at`, which is when we asked.
 	 */
 	tradedAt?: number;
 	/** When the server read it, epoch ms. Not a trade time. */
 	at: number;
 	/**
 	 * How long the server holds one read of the print, ms — the slowest a new
-	 * trade can reach the page however often it asks. The header's line says
+	 * trade can reach the page however often it asks. The hold of whichever
+	 * read the print came from (both a minute). The header's line says
 	 * the slower of this and its own interval. Absent on a `closed` answer.
 	 */
 	refreshMs?: number;
