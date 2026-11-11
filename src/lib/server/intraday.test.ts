@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { easternInstant } from '$lib/domain/intraday';
 
@@ -53,11 +53,19 @@ const { ingest, sessionsFor } = await import('./intraday');
 const afterClose = easternInstant(SESSION, 16 * 60 + 20);
 
 beforeEach(() => {
+	// The memory store applies Firestore's TTL (`expireAt`, ten days after the
+	// session) against the real clock, as production should. Pin the clock to the
+	// run's own instant so the suite does not age out with the calendar.
+	vi.useFakeTimers({ now: afterClose, toFake: ['Date'] });
 	setIntradayHistory(memoryIntraday());
 	failing = new Set();
 	served = SESSION;
 	calls = [];
 	held = new Map();
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 describe('ingest', () => {
