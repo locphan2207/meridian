@@ -2171,7 +2171,10 @@ async function suiteExtended(browser) {
 			inks
 		);
 		check(`${session}: the print's line carries no stamp`, !/\d:\d{2}|refreshes/.test(printLine), { printLine });
-		const line = await page.locator('header.quote .as-of').first().innerText();
+		// The print's own stamp, not the whole line: during the regular session the
+		// headline's stamp beside it carries a time of its own ("As of 3:07:26 PM"),
+		// which is not the print's and made this case pass or fail with the hour.
+		const line = await page.locator('header.quote .as-of .after-stamp').first().innerText();
 		const traded = await page.evaluate(
 			(at) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(at)),
 			TRADED_AT
