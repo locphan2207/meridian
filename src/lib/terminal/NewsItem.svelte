@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { NewsRow } from '$lib/domain/news';
+	import { linkName, type NewsRow } from '$lib/domain/news';
 
 	interface Props {
 		item: NewsRow;
@@ -15,9 +15,8 @@
 	 * breath; the headline and where it goes is the name, the summary is the
 	 * description, and "new tab" is said because the reader is about to leave.
 	 */
-	const label = $derived(
-		`${item.title} — ${item.source ? `read at ${item.source}, ` : ''}opens in a new tab`
-	);
+	const name = $derived(item.url ? linkName(item.url, item.source) : undefined);
+	const label = $derived(`${item.title} — ${name ? `${name}, ` : ''}opens in a new tab`);
 </script>
 
 {#snippet contents()}
@@ -28,7 +27,7 @@
 		{#if item.url}
 			<!-- The source is named once, in the link, rather than twice on one line. -->
 			{#if item.age}<span class="age">{item.age}</span>{/if}
-			<span class="go">{item.source ? `Read at ${item.source}` : 'Read article'} ↗</span>
+			<span class="go">{name ?? 'Read article'} ↗</span>
 		{:else if item.source || item.age}
 			<span class="age">{[item.source, item.age].filter(Boolean).join(' · ')}</span>
 		{/if}
