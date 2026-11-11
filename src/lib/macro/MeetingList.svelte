@@ -8,11 +8,11 @@
 	 * The FOMC calendar, a year at a time.
 	 *
 	 * **These dates are the Federal Reserve's own and never the release feed's.**
-	 * Nasdaq's economic calendar carries its own `Fed Interest Rate Decision` row
-	 * and dates it a day later than the Board does — the 17th against the Board's
-	 * 15th–16th for September 2026. A schedule built from the feed would put the
-	 * most important row on this panel on the wrong day, so the two upstreams
-	 * keep their jobs: the Board says when, the feed says what.
+	 * Nasdaq's economic calendar carries its own `Fed Interest Rate Decision` row,
+	 * and the feed's `date=` answers for the day before — it read as September
+	 * 2026's decision on the 17th against the Board's 15th–16th until the source
+	 * corrected it. The Board is the Federal Reserve saying when it meets, so the
+	 * two upstreams keep their jobs: the Board says when, the feed says what.
 	 *
 	 * The asterisk the Board marks some meetings with is parsed rather than
 	 * stripped, because it is the difference between a meeting that can move the
@@ -105,9 +105,8 @@
 
 	<p class="footnote">
 		<span class="star">*</span> carries a Summary of Economic Projections and a press conference.
-		Dates are the Federal Reserve's own calendar — the release feed dates September's decision a day
-		later and is not used to place it. A meeting with no minutes has either not happened or is still
-		inside the three-week embargo.
+		Dates are the Federal Reserve's own calendar; the release feed is read for figures only. A meeting
+		with no minutes has either not happened or is still inside the three-week embargo.
 	</p>
 </section>
 

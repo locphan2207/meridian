@@ -251,9 +251,13 @@ get rendered.
 
 **One upstream is authoritative per fact, and they are not swapped.** The
 Federal Reserve publishes its own meeting calendar; Nasdaq's economic feed
-carries a `Fed Interest Rate Decision` row of its own — and the two *disagree*,
-the feed dating September 2026's decision the 17th against the Board's 15th–16th.
-So the schedule is read from `sources/fed.ts` and the figures from
+carries a `Fed Interest Rate Decision` row of its own. They seemed to disagree —
+September 2026's decision under the 17th against the Board's 15th–16th — but
+that was the feed's offset: `date=D` answers for the day before D, timed on a
+fixed UTC−5 clock, and `sources/nasdaq.ts` now moves every row onto its New York
+day and time at the read (`feedStamp` in `domain/macro.ts`, measured 11 November
+2026: October's CPI, out the 10th, came back for `date=2026-11-11`). Still the
+schedule is read from `sources/fed.ts` and the figures from
 `sources/nasdaq.ts`, and neither is allowed to do the other's job. The same
 split holds wherever two sources overlap: prefer the one that *publishes* the
 fact over the one that reports it. Statement lines are the same case: the

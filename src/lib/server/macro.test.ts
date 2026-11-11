@@ -5,8 +5,8 @@ import type { EconomicEvent } from './sources/nasdaq';
 
 /**
  * Projection rows from Nasdaq's economic calendar, as `economicEventsOn` hands
- * them on. `september` is 17 September 2026 as recorded on 21 October — the
- * feed dates the round a day after the Board does — and `december` is the
+ * them on, on New York's day. `september` is the round of 16 September 2026
+ * (the feed's `date=2026-09-17`) and `december` is the
  * shape a round takes before it reports: a `previous` column and no actual.
  */
 const row = (date: string, horizon: string, actual?: string, previous?: string): EconomicEvent => ({
@@ -18,12 +18,12 @@ const row = (date: string, horizon: string, actual?: string, previous?: string):
 });
 
 const september = [
-	row('2026-09-17', '1st Yr', '4.1%', '3.6%'),
-	row('2026-09-17', '2nd Yr', '3.9%', '3.4%'),
-	row('2026-09-17', '3rd Yr', '3.6%', '3.1%'),
-	row('2026-09-17', 'Current', '4.1%', '3.8%'),
-	row('2026-09-17', 'Longer', '3.2%', '3.1%'),
-	{ date: '2026-09-17', time: '14:00', eventName: 'Fed Interest Rate Decision', actual: '4.00%' }
+	row('2026-09-16', '1st Yr', '4.1%', '3.6%'),
+	row('2026-09-16', '2nd Yr', '3.9%', '3.4%'),
+	row('2026-09-16', '3rd Yr', '3.6%', '3.1%'),
+	row('2026-09-16', 'Current', '4.1%', '3.8%'),
+	row('2026-09-16', 'Longer', '3.2%', '3.1%'),
+	{ date: '2026-09-16', time: '14:00', eventName: 'Fed Interest Rate Decision', actual: '4.00%' }
 ];
 
 describe('projectionsFrom', () => {
