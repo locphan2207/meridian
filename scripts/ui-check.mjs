@@ -1448,7 +1448,7 @@ async function suiteNews(browser) {
 						/noopener/.test(r.rel ?? '') &&
 						/noreferrer/.test(r.rel ?? '') &&
 						/new tab/i.test(r.label ?? '') &&
-						/Read (at .+|article) ↗\s*$/.test(r.meta.trim())
+						/\S ↗\s*$/.test(r.meta.trim()) && !/Read at/.test(r.meta)
 				),
 			links.slice(0, 2)
 		);
@@ -1460,11 +1460,11 @@ async function suiteNews(browser) {
 			bare
 		);
 
-		// Row 2 had its source and time removed: it says what it has and nothing else.
+		// Row 2 had its source and time removed: it names its URL's host and nothing else.
 		const sparse = rows[2];
 		check(
 			`${label}: no source or age invents none`,
-			sparse && !/·/.test(sparse.meta) && /Read article ↗/.test(sparse.meta) && !/now|NaN|undefined/.test(sparse.meta),
+			sparse && !/·/.test(sparse.meta) && /(^|\s)[a-z0-9.-]+\.[a-z]+ ↗\s*$/.test(sparse.meta.trim()) && !/now|NaN|undefined/.test(sparse.meta),
 			sparse
 		);
 

@@ -35,6 +35,22 @@ export interface NewsRow {
 }
 
 /**
+ * What a row's link line names: the outlet when the wire gave one, else the
+ * address's own host without a leading `www.` — the real address, not an
+ * invented name. `undefined` when there is no source and the URL cannot be
+ * parsed, so the caller can say it has nothing to name.
+ */
+export function linkName(url: string, source?: string): string | undefined {
+	if (source) return source;
+	try {
+		const host = new URL(url).hostname.replace(/^www\./, '');
+		return host || undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
  * A symbol's headlines.
  *
  * Carried a `real: boolean` that was assigned `true` at both construction
