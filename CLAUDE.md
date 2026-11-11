@@ -1058,7 +1058,19 @@ and the map tile's hover hairline are kept under it; everything else goes.
   undated, or from another session or day, leaves the line alone. In an
   extended session the page also re-reads the grey line once a minute, the
   server's hold of the chart read, so it no longer stops where it was when
-  the name was opened. The header's print says how current it is on the as-of
+  the name was opened. The reverse holds too (owner, 9 November 2026): the
+  header's print is never older than the grey line's newest point. The
+  trades table runs about fifteen minutes behind and the chart read about one
+  (18:22 against 18:37, 10 November), so `server/market.ts` `extendedHours`
+  weighs the two and shows the table's print only when its trade is at least
+  as new as the chart's last extended minute, else that point, at its minute,
+  measured from the same official close (`domain/extendedPrint`). And a trade
+  timed outside its session is never the extended print — `post` from the
+  regular close (or the early close) to 20:00, `pre` 04:00–09:30 — because
+  right after the close the delayed table can still answer the regular
+  session's last trade (RIVN, a 14:53 trade shown at 16:02 as an after-hours
+  −2.86%); such a print, or one that cannot be dated, is no print and no
+  as-of line. The header's print says how current it is on the as-of
   line, marked for its session by an icon, a moon after hours and a sunrise
   before the open, in place of the words (owner, 7 November 2026): the trade's time on the reader's clock and its refresh ("☾ 7:19 PM
   PST · refreshes every 1 min" — the slower of the server's hold,
