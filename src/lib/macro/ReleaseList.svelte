@@ -23,7 +23,11 @@
 	 * a permanent em dash rather than a pending one. `actual` is absent until the
 	 * release lands and then fills in. Both are the same dash and mean different
 	 * things, which is why the column headers say what they are and the panel
-	 * does not try to explain each cell.
+	 * does not try to explain each cell. The heads are spelled out and sit above
+	 * the list, outside its scroller, so they stay in view while it scrolls and a
+	 * reader looking at a figure can see what it is. The middle head says
+	 * "Forecast" for the consensus figure: "Consensus" does not fit the phone's
+	 * 62px cell at a readable size.
 	 */
 	interface Props {
 		releases: ApiRelease[];
@@ -105,6 +109,16 @@
 		</div>
 	</header>
 
+	{#if days.length}
+		<!-- Outside the scroller, so they stay put; only with rows to label. -->
+		<div class="heads" aria-hidden="true">
+			<span class="spacer"></span>
+			<span class="figure head">Actual</span>
+			<span class="figure head">Forecast</span>
+			<span class="figure head prev">Previous</span>
+		</div>
+	{/if}
+
 	<div class="rows" bind:this={list}>
 		{#if pending && !releases.length}
 			{#each { length: 8 } as _, i (i)}
@@ -157,9 +171,6 @@
 				&nbsp;
 			{/if}
 		</span>
-		<span class="figure head">Actual</span>
-		<span class="figure head">Cons.</span>
-		<span class="figure head">Prev.</span>
 	</div>
 </section>
 
@@ -211,8 +222,34 @@
 		color: var(--accent-text);
 	}
 
+	/*
+	 * The column heads. Same padding, gap and 74px cells as a row so each head
+	 * sits over its figures, and the same stable scrollbar gutter as `.rows` so a
+	 * classic scrollbar cannot push the figures out from under them.
+	 */
+	.heads {
+		flex: none;
+		display: flex;
+		align-items: baseline;
+		gap: 10px;
+		padding: 0 16px 6px;
+		border-bottom: 1px solid var(--ink-rule-faint);
+		overflow: hidden;
+		scrollbar-gutter: stable;
+	}
+
+	.spacer {
+		flex: 1;
+	}
+
+	.figure.head {
+		font-size: var(--text-row);
+		color: var(--ink-secondary);
+	}
+
 	.rows {
 		flex: 1;
+		scrollbar-gutter: stable;
 		display: flex;
 		flex-direction: column;
 		min-height: 0;
@@ -336,13 +373,6 @@
 		color: var(--ink-caption);
 	}
 
-	.figure.head {
-		font-size: var(--text-micro);
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-		color: var(--ink-label);
-	}
-
 	.empty {
 		margin: 0;
 		padding: 18px 16px;
@@ -374,6 +404,11 @@
 			min-height: 0;
 			overflow-y: visible;
 		}
+
+		/* Nothing scrolls here, so there is no gutter for the heads to match. */
+		.heads {
+			scrollbar-gutter: auto;
+		}
 	}
 
 	/*
@@ -387,7 +422,7 @@
 	 *
 	 * Something had to leave, and Previous is it: the row's question is what
 	 * printed against what was expected, and last month's figure is the one of
-	 * the three a reader is not comparing right now. The legend drops its head
+	 * the three a reader is not comparing right now. The heads row drops its head
 	 * in the same breath, so no column on screen is unlabelled — the failure
 	 * this whole panel exists to avoid.
 	 *
@@ -404,6 +439,7 @@
 		header,
 		.day,
 		.row,
+		.heads,
 		.legend,
 		.empty {
 			padding-left: 12px;
@@ -413,6 +449,10 @@
 		.row {
 			gap: 8px;
 			align-items: baseline;
+		}
+
+		.heads {
+			gap: 8px;
 		}
 
 		.name {
@@ -428,8 +468,7 @@
 			width: 62px;
 		}
 
-		.figure.prev,
-		.legend .figure.head:last-child {
+		.figure.prev {
 			display: none;
 		}
 	}
