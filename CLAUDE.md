@@ -1063,7 +1063,7 @@ and the map tile's hover hairline are kept under it; everything else goes.
   before the open, in place of the words (owner, 7 November 2026): the trade's time on the reader's clock and its refresh ("☾ 7:19 PM
   PST · refreshes every 1 min" — the slower of the server's hold,
   `ApiExtended.refreshMs`, and the page's 20 s ask; `extendedStamp` in
-  `domain/priceStamp.ts`). An after-hours bar's move is measured from
+  `domain/priceStamp.ts`). The print itself is set in the body ink with its move green or red by sign (owner, 10 November 2026); only its icon is muted. An after-hours bar's move is measured from
   the session's official close, as that print's is. `5D` is five sessions of
   fifteen-minute closes, collected as each session closes because the feed
   keeps nothing older, with the newest session drawn from the `1D` read itself

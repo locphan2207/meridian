@@ -864,6 +864,14 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-10 — the extended print reads as a price, not a footnote.** The
+  owner: make the after-hours price more noticeable, "normal color and clear
+  with green and red accordingly". The print under the headline now sets its
+  price in the body ink and its move in `--up` / `--down` by sign — the
+  headline's own `[data-dir]` rule and `direction` — at the same size. The
+  moon / sunrise icon stays muted, and a print with no percent shows a dash
+  with no colour.
+
 - **2026-11-08 — The top bar's date is gone.** Owner: "Remove the date on top
   right. This date is confusing, especially in the weekend." Outside the
   session the cluster read "Closed · Fri, Nov 7" (two stacked lines below
