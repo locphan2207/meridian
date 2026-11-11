@@ -2154,6 +2154,22 @@ async function suiteExtended(browser) {
 		// The print's own line holds the label, price and move only; its stamp
 		// is on the as-of line under the price, named for its session.
 		const printLine = await page.locator('header.quote .after-hours').first().innerText();
+		// The print is a price, not a footnote (owner, 10 November 2026): the price
+		// in the body ink, the move green (+0.56 here), the icon still muted.
+		const inks = await page.evaluate(() => {
+			const c = (s) => getComputedStyle(document.querySelector(s)).color;
+			return {
+				last: c('header.quote .after-last'),
+				move: c('header.quote .after-move'),
+				mark: c('header.quote .after-hours .session-mark'),
+				up: getComputedStyle(document.querySelector('header.quote .after-move')).getPropertyValue('--up')
+			};
+		});
+		check(
+			`${session}: the print's price is body ink, its up move green, its icon muted`,
+			inks.last === 'rgb(240, 237, 230)' && inks.move !== inks.last && inks.mark !== inks.last,
+			inks
+		);
 		check(`${session}: the print's line carries no stamp`, !/\d:\d{2}|refreshes/.test(printLine), { printLine });
 		const line = await page.locator('header.quote .as-of').first().innerText();
 		const traded = await page.evaluate(
