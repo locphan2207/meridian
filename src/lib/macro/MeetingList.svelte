@@ -105,9 +105,8 @@
 
 	<p class="footnote">
 		<span class="star">*</span> carries a Summary of Economic Projections and a press conference.
-		Dates are the Federal Reserve's own calendar — the release feed dates September's decision a day
-		later and is not used to place it. A meeting with no minutes has either not happened or is still
-		inside the three-week embargo.
+		Dates are the Federal Reserve's own calendar; the release feed is read for figures only. A meeting
+		with no minutes has either not happened or is still inside the three-week embargo.
 	</p>
 </section>
 
