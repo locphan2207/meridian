@@ -1195,7 +1195,7 @@ decision was made is not recoverable from the code.
   allows a request every five seconds per address) and approved
   `design/gdelt-news.md` before it was built. On screen it is deliberately
   nothing new: a GDELT headline is the same row as a Nasdaq one, the
-  publisher's domain as its source (`Read at cnbc.com ↗`), no summary because
+  publisher's domain as its source (`cnbc.com ↗`), no summary because
   only the headline is ours to show, interleaved newest first. GDELT's terms
   ask for a citation and a link wherever its data is used; the tab carries it
   **once, under the list**, in caption type, and only when a GDELT row is

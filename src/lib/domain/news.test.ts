@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Headline } from "$lib/data/provider";
-import { newsFeed } from "./news";
+import { linkName, newsFeed } from "./news";
 
 const NOW = Date.parse("2026-10-21T15:00:00Z");
 
@@ -56,5 +56,18 @@ describe("newsFeed", () => {
   it("has no items when the wire has none", () => {
     expect(newsFeed("AAPL", [], NOW).items).toEqual([]);
     expect(newsFeed("AAPL", undefined, NOW).items).toEqual([]);
+  });
+});
+
+describe("linkName", () => {
+  it("names the outlet when the wire gave one", () => {
+    expect(linkName("https://example.com/a", "Reuters")).toBe("Reuters");
+  });
+  it("falls back to the host, without a leading www.", () => {
+    expect(linkName("https://www.reuters.com/x?y=1")).toBe("reuters.com");
+    expect(linkName("https://markets.ft.com/x", "")).toBe("markets.ft.com");
+  });
+  it("is absent for an address that cannot be parsed", () => {
+    expect(linkName("not a url")).toBeUndefined();
   });
 });
