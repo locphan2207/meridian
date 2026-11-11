@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	curveSpread,
+	feedDateFor,
+	feedStamp,
 	releaseTime,
 	isSession,
 	macroSentence,
@@ -239,5 +241,47 @@ describe('releaseTime', () => {
 		expect(releaseTime('2026-11-06', '  ')).toBeUndefined();
 		expect(releaseTime('2026-11-06', '24H', 'Asia/Tokyo')).toEqual({ time: '24H' });
 		expect(releaseTime('2026-11-06', '25:00', 'Asia/Tokyo')).toEqual({ time: '25:00' });
+	});
+});
+
+describe('the release feed: the day before, on UTC−5', () => {
+	it('asks for the day after the release day', () => {
+		expect(feedDateFor('2026-11-10')).toBe('2026-11-11');
+		expect(feedDateFor('2026-11-06')).toBe('2026-11-07');
+		expect(feedDateFor('2026-12-31')).toBe('2027-01-01');
+	});
+
+	it("puts October's CPI on Tuesday 10 November, asked as the 11th", () => {
+		expect(feedStamp('2026-11-11', '08:30')).toEqual({ date: '2026-11-10', time: '08:30' });
+	});
+
+	it("puts Friday's payrolls on Friday, asked as Saturday", () => {
+		expect(feedStamp('2026-11-07', '08:30')).toEqual({ date: '2026-11-06', time: '08:30' });
+	});
+
+	it("reads the clock as UTC−5 in summer: an hour later on New York's", () => {
+		// The Board's decision of Wednesday 28 October, 14:00 EDT.
+		expect(feedStamp('2026-10-29', '13:00')).toEqual({ date: '2026-10-28', time: '14:00' });
+		// GDP, Thursday 29 October, 08:30 EDT.
+		expect(feedStamp('2026-10-30', '07:30')).toEqual({ date: '2026-10-29', time: '08:30' });
+		// September's decision, the Board's 16th.
+		expect(feedStamp('2026-09-17', '13:00')).toEqual({ date: '2026-09-16', time: '14:00' });
+	});
+
+	it('crosses the changeover on the day it happens', () => {
+		// Sunday 1 November: EDT until 02:00, EST after.
+		expect(feedStamp('2026-11-02', '00:30')).toEqual({ date: '2026-11-01', time: '01:30' });
+		expect(feedStamp('2026-11-02', '08:30')).toEqual({ date: '2026-11-01', time: '08:30' });
+	});
+
+	it("moves a late summer row onto New York's next day", () => {
+		expect(feedStamp('2026-10-29', '23:30')).toEqual({ date: '2026-10-29', time: '00:30' });
+	});
+
+	it("keeps a stamp that is not a time on the feed's day, as worded", () => {
+		expect(feedStamp('2026-11-11', '24H')).toEqual({ date: '2026-11-10', time: '24H' });
+		expect(feedStamp('2026-11-11', 'All Day')).toEqual({ date: '2026-11-10', time: 'All Day' });
+		expect(feedStamp('2026-11-11', '')).toEqual({ date: '2026-11-10', time: '' });
+		expect(feedStamp('2026-11-11', '25:00')).toEqual({ date: '2026-11-10', time: '25:00' });
 	});
 });

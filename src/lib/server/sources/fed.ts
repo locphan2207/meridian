@@ -5,12 +5,13 @@
  * source that carries the whole of it. Two things make it worth reading an HTML
  * page when a JSON feed sits one directory away in `nasdaq.ts`:
  *
- * **It is the authority, and the alternative is wrong.** Nasdaq's economic
- * calendar carries a `Fed Interest Rate Decision` row, and for September 2026
- * it dates that row the 17th while the Board's own calendar has the meeting on
- * the 15th–16th. One of those is the Federal Reserve saying when it meets. So
- * the schedule is built from here and never from the release feed, and
- * `domain/macro.ts` says so at more length.
+ * **It is the authority.** Nasdaq's economic calendar carries a `Fed Interest
+ * Rate Decision` row, but this page is the Federal Reserve saying when it
+ * meets. So the schedule is built from here and never from the release feed,
+ * and `domain/macro.ts` says so at more length — including why the feed once
+ * seemed to date September 2026's decision the 17th against the Board's
+ * 15th–16th: its `date=` answers for the day before, which the source now
+ * corrects.
  *
  * **It reaches past the feed's horizon.** Nasdaq answers for roughly six weeks
  * either side of today — the October meeting is already past its edge — where

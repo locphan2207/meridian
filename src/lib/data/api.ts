@@ -1637,11 +1637,11 @@ export interface ApiSignalRead {
  * One FOMC meeting, from the Federal Reserve's own calendar.
  *
  * **The dates come from the Board and never from the release feed.** Nasdaq's
- * economic calendar carries its own `Fed Interest Rate Decision` row and dates
- * it a day later than the Board does — for September 2026, the 17th against the
- * Board's 15th–16th. One of those two is the Federal Reserve saying when it
- * meets, so the schedule is scraped from the Board's page and the feed is read
- * only for figures.
+ * economic calendar carries its own `Fed Interest Rate Decision` row, but the
+ * Board is the Federal Reserve saying when it meets, so the schedule is scraped
+ * from the Board's page and the feed is read only for figures. (The feed once
+ * looked a day late — September 2026's decision under the 17th — because its
+ * `date=` answers for the day before; `sources/nasdaq.ts` now corrects that.)
  */
 export interface ApiFomcMeeting {
 	/** First day, `YYYY-MM-DD`. */
@@ -1670,9 +1670,9 @@ export interface ApiFomcMeeting {
  * at all, so `consensus` is an em dash permanently rather than pending.
  */
 export interface ApiRelease {
-	/** `YYYY-MM-DD`. */
+	/** `YYYY-MM-DD`, the day it is released in New York. */
 	date: string;
-	/** `HH:MM` as the feed stamps it. Empty when it gives none. */
+	/** `HH:MM` on New York's clock; the feed's own words when it gives no `HH:MM`, empty when nothing. */
 	time: string;
 	eventName: string;
 	actual?: string;
