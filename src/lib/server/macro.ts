@@ -18,10 +18,11 @@
  *
  * The schedule comes from the Federal Reserve and the figures come from Nasdaq,
  * and the two are never allowed to swap jobs. Nasdaq's feed carries its own
- * `Fed Interest Rate Decision` row and dates it a day later than the Board's
- * own calendar does. So this module reads the feed for *numbers* and reads the
- * Board for *dates*, and the decision day a reader sees is always the Board's.
- * `domain/macro.ts` carries the longer version.
+ * `Fed Interest Rate Decision` row, so this module reads the feed for
+ * *numbers* and reads the Board for *dates*, and the decision day a reader
+ * sees is always the Board's. (The feed's `date=` answers for the day before,
+ * which once read as the feed dating the decision a day late; `sources/nasdaq.ts`
+ * now corrects that at the read, and `domain/macro.ts` has the evidence.)
  */
 
 import {
@@ -55,7 +56,12 @@ const DAY_MS = 86_400_000;
 const BACK_DAYS = 3;
 const FORWARD_DAYS = 14;
 
-/** Weekdays in the window. Weekends carry no US releases and are not asked for. */
+/**
+ * Weekdays in the window, as release days. Weekends carry no US releases and
+ * are not asked for. `economicEventsOn` asks the feed for the day after each,
+ * which is the `date=` that answers for it — a Friday's releases are read
+ * from Saturday's.
+ */
 function windowDates(today: string): string[] {
 	const start = dayValue(today) - BACK_DAYS * DAY_MS;
 	const out: string[] = [];
@@ -187,16 +193,12 @@ export async function macro(): Promise<MacroView> {
 	/*
 	 * The next decision day is fetched even when it falls outside the window.
 	 *
-	 * It is the one row on the whole calendar a reader came for. The day after
-	 * it is fetched too, because the feed dates the decision one session later
-	 * than the Board does and this is the cheapest way to be right whichever of
-	 * them is asked.
+	 * It is the one row on the whole calendar a reader came for. Its row is
+	 * dated the Board's decision day now that the source reads the feed's
+	 * offset, so that one day is enough.
 	 */
 	const dates = new Set(windowDates(today));
-	if (next) {
-		dates.add(next.end);
-		dates.add(dayString(dayValue(next.end) + DAY_MS));
-	}
+	if (next) dates.add(next.end);
 
 	/*
 	 * The round in force is fetched as well, and kept off the calendar.
@@ -205,15 +207,13 @@ export async function macro(): Promise<MacroView> {
 	 * only every other meeting is one. With the next meeting unmarked, the
 	 * window and the next decision day hold no projection rows at all, and the
 	 * path went blank for the six weeks between rounds — the Committee had a
-	 * path, it was simply published before the window opened. Its decision day
-	 * and the day after, for the same reason as above. These rows feed the
+	 * path, it was simply published before the window opened. Its decision
+	 * day alone, for the same reason as above. These rows feed the
 	 * medians and nothing else: a release from five weeks ago does not belong
 	 * on a calendar drawn three days back.
 	 */
 	const round = latestRound(meetings, today);
-	const roundDates = round
-		? [round.end, dayString(dayValue(round.end) + DAY_MS)].filter((d) => !dates.has(d))
-		: [];
+	const roundDates = round && !dates.has(round.end) ? [round.end] : [];
 
 	const [days, roundDays] = await Promise.all([
 		Promise.allSettled([...dates].sort().map((d) => economicEventsOn(d))),

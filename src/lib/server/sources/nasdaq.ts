@@ -32,6 +32,7 @@ import {
 import { extendedMove, tableTradeTime } from '$lib/domain/extendedBasis';
 import { closeMinuteOf } from '$lib/domain/intraday';
 import { closeDateOf, type MarketCalendar } from '$lib/domain/lastSession';
+import { feedDateFor, feedStamp } from '$lib/domain/macro';
 import { isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
 import { cached } from '../cache';
 import { isoDate, money, positive, upstream, UpstreamError } from '../http';
@@ -2680,9 +2681,9 @@ function statementPeriod(end: string): string {
  * and let it render. There is no arithmetic downstream that would need a float.
  */
 export interface EconomicEvent {
-	/** `YYYY-MM-DD`, the day asked for. */
+	/** `YYYY-MM-DD`, the day it is released in New York — not the `date=` asked for. */
 	date: string;
-	/** Release time as the feed stamps it, `HH:MM`. Empty when it gives none. */
+	/** `HH:MM` on New York's clock; the feed's own words when it gives no `HH:MM`, empty when nothing. */
 	time: string;
 	eventName: string;
 	/** The reported figure, absent until the release lands. */
@@ -2724,7 +2725,15 @@ function cellOrNone(value: string | undefined): string | undefined {
 }
 
 /**
- * The US releases scheduled for one day.
+ * The US releases scheduled for one day, New York's.
+ *
+ * **The feed answers `date=D` with the day before D**, on a clock fixed at
+ * UTC−5 whatever the season: CPI released Tuesday 10 November 2026 at 08:30
+ * comes back for `date=2026-11-11` at `08:30`, and the decision of Wednesday
+ * 28 October at 14:00 EDT for `date=2026-10-29` at `13:00`. So `day` is asked
+ * for as the day after (`feedDateFor`), and each row is moved onto New York's
+ * date and clock here (`feedStamp`), once — nothing downstream sees the feed's
+ * reading. The evidence is the table in `domain/macro.ts`.
  *
  * Filtered to the United States here rather than downstream, because the feed
  * answers for every country it covers and a day is fifty-odd rows of which
@@ -2742,15 +2751,15 @@ function cellOrNone(value: string | undefined): string | undefined {
  * *figures* on a release day are a different matter, which is why the
  * composition holds the near days on a shorter TTL of its own.
  */
-export async function economicEventsOn(date: string): Promise<EconomicEvent[]> {
-	return cached(`nasdaq:economic:${date}`, { ttl: 12 * 60 * 60_000 }, async () => {
-		const d = await get<EconomicBody>(`/calendar/economicevents?date=${date}`, 'economic');
+export async function economicEventsOn(day: string): Promise<EconomicEvent[]> {
+	const asked = feedDateFor(day);
+	return cached(`nasdaq:economic:${asked}`, { ttl: 12 * 60 * 60_000 }, async () => {
+		const d = await get<EconomicBody>(`/calendar/economicevents?date=${asked}`, 'economic');
 
 		return (d?.rows ?? [])
 			.filter((r) => r.country === 'United States' && (r.eventName ?? '').trim())
 			.map((r): EconomicEvent => ({
-				date,
-				time: cellOrNone(r.gmt) ?? '',
+				...feedStamp(asked, cellOrNone(r.gmt) ?? ''),
 				eventName: decodeEntities(r.eventName ?? '').trim(),
 				actual: cellOrNone(r.actual),
 				consensus: cellOrNone(r.consensus),

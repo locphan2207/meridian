@@ -316,11 +316,13 @@ mark that can never be set still makes a claim by existing.
   the Board publishes its calendar years ahead. So a meeting past the feed's
   horizon has a date and no figures, and the row draws a dash rather than
   hiding.
-- **The two upstreams disagree about when the Fed meets**, and the Board wins.
-  Nasdaq's feed carries a `Fed Interest Rate Decision` row dated the 17th of
-  September 2026; the Board's own calendar has the meeting on the 15th–16th. The
-  schedule is therefore never built from the release feed — it reads the Board's
-  page for dates and the feed for numbers, and the panel's footnote says so.
+- **The Board says when the Fed meets; the release feed says what it decided.**
+  Nasdaq's feed carries its own `Fed Interest Rate Decision` row, and the
+  schedule is still never built from it — it reads the Board's page for dates
+  and the feed for numbers. The feed seemed to disagree (September 2026's
+  decision under the 17th against the Board's 15th–16th) because `date=D`
+  answers for the day before D on a fixed UTC−5 clock; `sources/nasdaq.ts`
+  corrects both at the read, so every release is on its own New York day.
 - **The insider counters and the insider rows do not reconcile.** They are two
   different upstream tables: Nasdaq reports eleven open-market buys in three
   months for NVDA, and none appears in fifty rows of the transaction table. Both
