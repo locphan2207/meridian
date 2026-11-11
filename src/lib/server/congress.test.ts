@@ -58,6 +58,9 @@ const month = (m: string, filed: string, docId: string): MonthPack => ({
 let store: CongressHistory;
 
 beforeEach(async () => {
+	// Stored documents expire six months after filing (`expireAt`) against the real
+	// clock; pin the clock to the run's own instant so the suite does not age out.
+	vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
 	clearCache();
 	store = memoryCongress();
 	setCongressHistory(store);
@@ -71,6 +74,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
 	setCongressHistory(undefined);
 	vi.resetAllMocks();
 });
