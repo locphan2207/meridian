@@ -194,11 +194,11 @@
 	}
 
 	[data-dir='up'] {
-		color: var(--up);
+		color: var(--up-text);
 	}
 
 	[data-dir='down'] {
-		color: var(--down);
+		color: var(--down-text);
 	}
 
 	/* The row's own height, so the hit area below 1024 is the row's and no

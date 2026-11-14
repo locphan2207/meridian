@@ -412,6 +412,66 @@ export function isMarketMoving(tier: ReleaseTier): boolean {
 	return tier === 'fed' || tier === 'headline';
 }
 
+/** One reading of a release: the three figures of one row the feed listed. */
+export interface ReleaseReading {
+	actual?: string;
+	consensus?: string;
+	previous?: string;
+}
+
+/** A release as the calendar draws it: one name at one time, with every reading the feed listed under it. */
+export interface ReleaseGroup {
+	date: string;
+	time: string;
+	eventName: string;
+	/** In the feed's order. More than one only where the feed listed the name twice at one time. */
+	readings: ReleaseReading[];
+}
+
+/**
+ * The feed's rows, one per release a reader can tell apart.
+ *
+ * **The feed lists some series twice under one name** — PPI, Core PPI,
+ * Retail Sales, Industrial Production, the import and export price indexes —
+ * at the same minute, one row for each period it covers, and nothing in the
+ * row says which is which. Measured 14 November 2026 (issue #192): the rows
+ * carry `gmt`, `country`, `eventName`, `actual`, `consensus`, `previous` and
+ * an undeclared `description`, and the pair's descriptions are the same text
+ * (Retail Sales and Import Price Index differ in line breaks alone; Export
+ * Price Index's says "from either the previous month or year"). No row has an
+ * id that a detail read could take.
+ *
+ * Drawn as two rows they were two different numbers under one label. Labelling
+ * them `m/m` and `y/y` would be a guess from the size of the number, which
+ * the product does not make. So rows with the same date, time and name are one
+ * release, its readings kept in the feed's order and the panel saying that the
+ * feed does not name the period. Every row's reading is kept, identical ones
+ * included: two series can print the same figures (Core PPI's y/y was
+ * 5.0/5.0/5.0, and its m/m could match it some month), and one reading where
+ * the feed published two would leave the footnote explaining nothing.
+ *
+ * The group sits where its first row did, so the order is otherwise the feed's.
+ */
+export function groupReleases<T extends ReleaseReading & { date: string; time: string; eventName: string }>(
+	rows: T[]
+): ReleaseGroup[] {
+	const out: ReleaseGroup[] = [];
+	const at = new Map<string, ReleaseGroup>();
+	for (const r of rows) {
+		const reading: ReleaseReading = { actual: r.actual, consensus: r.consensus, previous: r.previous };
+		const key = `${r.date}\u0000${r.time}\u0000${r.eventName}`;
+		const group = at.get(key);
+		if (group) {
+			group.readings.push(reading);
+		} else {
+			const created = { date: r.date, time: r.time, eventName: r.eventName, readings: [reading] };
+			at.set(key, created);
+			out.push(created);
+		}
+	}
+	return out;
+}
+
 /* ---- The curve ----------------------------------------------------------- */
 
 /** One point on the Treasury par yield curve. */

@@ -161,12 +161,12 @@
 	}
 
 	[data-dir='up'] {
-		color: var(--up);
+		color: var(--up-text);
 		font-size: var(--text-figure);
 	}
 
 	[data-dir='down'] {
-		color: var(--down);
+		color: var(--down-text);
 		font-size: var(--text-figure);
 	}
 
@@ -186,7 +186,7 @@
 	}
 
 	.cons[data-rank='3'] {
-		color: var(--down);
+		color: var(--down-text);
 	}
 
 	/* The column's 30px, the row's height, and `.target` takes the press out

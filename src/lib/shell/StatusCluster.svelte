@@ -67,7 +67,7 @@
 	/* The session dot is green only when the exchange is actually open. It was
 	   always green, because the label was always "Open". */
 	.dot.closed {
-		background: var(--ink-tertiary);
+		background: var(--ink-mark);
 	}
 
 	/* Below 1024 the gaps close up — from 768 since the signed-out control

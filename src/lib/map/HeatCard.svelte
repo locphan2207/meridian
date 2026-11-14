@@ -211,11 +211,11 @@
 	}
 
 	.move[data-tone='up'] {
-		color: var(--up);
+		color: var(--up-text);
 	}
 
 	.move[data-tone='down'] {
-		color: var(--down);
+		color: var(--down-text);
 	}
 
 	.more {

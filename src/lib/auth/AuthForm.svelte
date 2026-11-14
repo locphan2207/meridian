@@ -264,7 +264,7 @@
 	}
 
 	.met {
-		color: var(--up);
+		color: var(--up-text);
 	}
 
 	/*
