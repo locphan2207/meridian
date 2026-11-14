@@ -101,6 +101,7 @@
 	}
 
 	.v {
+		font-family: var(--font-num);
 		text-align: right;
 		color: var(--ink-value);
 	}

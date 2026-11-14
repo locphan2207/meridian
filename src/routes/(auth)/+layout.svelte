@@ -134,13 +134,15 @@
 	}
 
 	.n {
+		font-family: var(--font-num);
 		font-size: calc(23px * var(--type-scale) + var(--type-lift));
 		font-weight: 600;
 	}
 
 	.k {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
-		letter-spacing: 0.1em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-label);
 	}

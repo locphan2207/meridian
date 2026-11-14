@@ -98,6 +98,7 @@
 	}
 
 	.label {
+		font-family: var(--font-num);
 		font-size: var(--text-small);
 		white-space: nowrap;
 	}
@@ -105,6 +106,7 @@
 	/* Quieter than the date by size and by the caption ink, not by opacity,
 	   which put it at 4.1:1 (#187). The selected chip's stays its accent. */
 	.dte {
+		font-family: var(--font-num);
 		font-size: var(--text-tag);
 		color: var(--ink-caption);
 	}
@@ -129,14 +131,16 @@
 	}
 
 	.k {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-caption);
 		white-space: nowrap;
 	}
 
 	.v {
+		font-family: var(--font-num);
 		font-size: var(--text-row);
 		color: var(--ink-body);
 		white-space: nowrap;

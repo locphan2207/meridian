@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extendedAsOf, extendedStamp, intervalWords, priceStamp } from './priceStamp';
+import { extendedAsOf, extendedStamp, intervalWords, priceStamp, stampParts } from './priceStamp';
 
 // 2026-11-05 19:32:05 UTC — 14:32:05 in New York, 11:32:05 in Los Angeles.
 const AT = Date.UTC(2026, 10, 5, 19, 32, 5);
@@ -143,5 +143,22 @@ describe('extendedAsOf', () => {
 		expect(extendedAsOf('post', stamp)).toEqual({ session: 'post', text: '7:19 PM PST · refreshes every 1 min', title: 'why' });
 		expect(extendedAsOf('pre', stamp).session).toBe('pre');
 		expect(extendedAsOf('pre', stamp).text).not.toMatch(/Pre-market|After hours/);
+	});
+});
+
+describe('stampParts', () => {
+	it('cuts the line around its time, so the time alone takes the measure’s face', () => {
+		const s = priceStamp({ at: AT, now: AT + 5_000, basis: 'live', refreshMs: 20_000, ...LA })!;
+		expect(stampParts(s)).toEqual({ before: 'As of ', time: '11:32:05 AM PST', after: ' · refreshes every 20s' });
+	});
+
+	it('carries the extended print’s time through `extendedAsOf`', () => {
+		const s = extendedStamp({ session: 'post', tradedAt: AT, now: AT, refreshMs: 60_000, pollMs: 20_000, ...LA })!;
+		expect(stampParts(extendedAsOf('post', s))).toEqual({ before: '', time: '11:32 AM PST', after: ' · refreshes every 1 min' });
+	});
+
+	it('is the whole text when the line has no time', () => {
+		expect(stampParts({ text: 'Close · Wed, Nov 4' })).toEqual({ before: 'Close · Wed, Nov 4', after: '' });
+		expect(stampParts({ text: 'refreshes every 1 min', time: '9:00 AM' })).toEqual({ before: 'refreshes every 1 min', after: '' });
 	});
 });

@@ -382,8 +382,9 @@
 	}
 
 	.eyebrow {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.1em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-label);
 		font-weight: 400;
@@ -434,6 +435,7 @@
 	}
 
 	.tile dd {
+		font-family: var(--font-num);
 		font-size: var(--text-hero-stat);
 	}
 
@@ -597,6 +599,7 @@
 	}
 
 	.count {
+		font-family: var(--font-num);
 		font-size: var(--text-small);
 		color: var(--ink-secondary);
 		text-align: right;

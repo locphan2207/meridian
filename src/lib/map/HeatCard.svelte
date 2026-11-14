@@ -131,8 +131,9 @@
 	}
 
 	.sector {
+		font-family: var(--font-num);
 		font-size: var(--text-tag);
-		letter-spacing: 0.1em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-caption);
 	}
@@ -206,6 +207,7 @@
 	}
 
 	.move {
+		font-family: var(--font-num);
 		white-space: nowrap;
 		text-align: right;
 	}

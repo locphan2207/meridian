@@ -202,6 +202,7 @@
 	}
 
 	.change {
+		font-family: var(--font-num);
 		font-size: var(--text-figure);
 	}
 
