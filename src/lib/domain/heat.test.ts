@@ -3,10 +3,14 @@ import { describe, expect, it } from 'vitest';
 import type { ApiOverview } from '$lib/data/api';
 import {
 	HEAT_BOUND,
+	HEAT_FLAT,
+	HEAT_HUE,
 	cardPlacement,
 	cardWindow,
 	heatColor,
 	heatGroups,
+	heatSwatches,
+	heatTone,
 	mapLayout,
 	mapSentence,
 	overlayMoves,
@@ -14,8 +18,10 @@ import {
 	tapeRows,
 	tileLabel,
 	type HeatTile,
+	type Oklch,
 	type TapeRow
 } from './heat';
+import { ratio, type Rgba } from './contrast';
 import type { Rect } from './treemap';
 
 const name = (
@@ -59,10 +65,76 @@ const TAPE: ApiOverview = {
 	]
 };
 
+/**
+ * OKLCH to sRGB, clipped to the gamut as Chromium paints it — Björn Ottosson's
+ * published matrices. Here only to measure the scale; the browser does this
+ * for the page, and `contrast()` in `scripts/ui-check.mjs` reads what it drew.
+ */
+const srgb = ({ l: L, c: C, h }: Oklch): Rgba => {
+	const a = C * Math.cos((h * Math.PI) / 180);
+	const b = C * Math.sin((h * Math.PI) / 180);
+	const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+	const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+	const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+	const encode = (x: number) => {
+		const v = Math.min(1, Math.max(0, x));
+		return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+	};
+	return {
+		r: encode(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+		g: encode(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+		b: encode(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+		a: 1
+	};
+};
+
+const hex = (c: Rgba) => '#' + [c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+
+/** `--ink`, which every tile label is set in at full strength. */
+const INK: Rgba = { r: 240, g: 237, b: 230, a: 1 };
+
 describe('heatColor', () => {
-	it('is neutral at a flat move, and the same colour either side of zero', () => {
-		expect(heatColor(0)).toBe(heatColor(-0));
-		expect(heatColor(0)).toBe('#414554');
+	it('writes the tone as CSS oklch, to three places', () => {
+		expect(heatColor(-3)).toBe('oklch(0.48 0.15 25)');
+		expect(heatColor(1)).toBe('oklch(0.36 0.07 158)');
+		expect(heatColor(0.5)).toBe('oklch(0.33 0.05 158)');
+	});
+
+	it('is its own flat colour at exactly zero, either sign of zero', () => {
+		expect(heatColor(0)).toBe('oklch(0.27 0.005 100)');
+		expect(heatColor(-0)).toBe(heatColor(0));
+		expect(heatTone(0)).toEqual(HEAT_FLAT);
+	});
+
+	it('keeps the smallest move off flat, and on its own side', () => {
+		expect(heatColor(0.001)).not.toBe(heatColor(0));
+		expect(heatColor(-0.001)).not.toBe(heatColor(0));
+		expect(heatTone(0.001).h).not.toBe(heatTone(-0.001).h);
+	});
+
+	it('rises strictly in lightness with the size of the move, on both arms', () => {
+		for (const sign of [1, -1]) {
+			let last = heatTone(0).l;
+			for (let p = 0.05; p <= HEAT_BOUND + 1e-9; p += 0.05) {
+				const { l } = heatTone(sign * p);
+				expect(l).toBeGreaterThan(last);
+				last = l;
+			}
+		}
+	});
+
+	it('is as light for a loss as for the same gain', () => {
+		for (const p of [0.1, 0.7, 1.5, 2.9, 3]) {
+			expect(heatTone(-p).l).toBe(heatTone(p).l);
+			expect(heatTone(-p).c).toBe(heatTone(p).c);
+		}
+	});
+
+	it('takes its hue from the sign alone', () => {
+		for (const p of [0.01, 0.5, 1, 2.5, 3, 12]) {
+			expect(heatTone(p).h).toBe(HEAT_HUE.gain);
+			expect(heatTone(-p).h).toBe(HEAT_HUE.loss);
+		}
 	});
 
 	it('saturates at the bound rather than running off the end of the scale', () => {
@@ -71,18 +143,59 @@ describe('heatColor', () => {
 		expect(heatColor(HEAT_BOUND)).not.toBe(heatColor(-HEAT_BOUND));
 	});
 
-	it('is monotone: a bigger move is never a step back down the scale', () => {
-		const seen = new Map<string, number>();
-		for (let p = -4; p <= 4; p += 0.05) {
-			const colour = heatColor(p);
-			if (!seen.has(colour)) seen.set(colour, seen.size);
-		}
-		expect([...seen.values()]).toEqual([...seen.values()].sort((a, b) => a - b));
-	});
-
-	it('answers the neutral step for a figure that is not a number', () => {
+	it('answers flat for a figure that is not a number, and clamps an infinity to its own end', () => {
 		expect(heatColor(NaN)).toBe(heatColor(0));
 		expect(heatColor(Infinity)).toBe(heatColor(HEAT_BOUND));
+		expect(heatColor(-Infinity)).toBe(heatColor(-HEAT_BOUND));
+	});
+
+	it("lands on the board's reference steps", () => {
+		// Proposed · Market map, #194. One unit a channel is rounding.
+		const reference: [number, string][] = [
+			[-3, '#A12F2F'],
+			[-2, '#7F302D'],
+			[-1, '#5C2D2A'],
+			[0, '#272624'],
+			[1, '#15482F'],
+			[2, '#005E35'],
+			[3, '#00753A']
+		];
+		for (const [p, want] of reference) {
+			const got = srgb(heatTone(p));
+			const [r, g, b] = [1, 3, 5].map((i) => parseInt(want.slice(i, i + 2), 16));
+			expect(Math.abs(got.r - r), `${p}% ${hex(got)} vs ${want}`).toBeLessThanOrEqual(1);
+			expect(Math.abs(got.g - g), `${p}% ${hex(got)} vs ${want}`).toBeLessThanOrEqual(1);
+			expect(Math.abs(got.b - b), `${p}% ${hex(got)} vs ${want}`).toBeLessThanOrEqual(1);
+		}
+	});
+
+	it('carries the full ink at 4.5:1 or better on every step', () => {
+		let worst = Infinity;
+		for (let p = -4; p <= 4 + 1e-9; p += 0.01) {
+			worst = Math.min(worst, ratio(INK, srgb(heatTone(p))));
+		}
+		expect(worst).toBeGreaterThanOrEqual(4.5);
+		// The brightest step decides it: +3%, 4.98:1 on the board.
+		expect(ratio(INK, srgb(heatTone(HEAT_BOUND)))).toBeCloseTo(4.98, 1);
+	});
+
+	it('keeps flat apart from the gap between tiles and from the panel', () => {
+		const flat = srgb(HEAT_FLAT);
+		const desk: Rgba = { r: 0x0c, g: 0x0c, b: 0x0b, a: 1 };
+		const panel: Rgba = { r: 0x15, g: 0x15, b: 0x13, a: 1 };
+		expect(ratio(flat, desk)).toBeGreaterThan(1.2);
+		expect(ratio(flat, panel)).toBeGreaterThan(1.1);
+	});
+});
+
+describe('heatSwatches', () => {
+	it('samples the function, flat in the middle and the ends at the bound', () => {
+		const swatches = heatSwatches(13);
+		expect(swatches).toHaveLength(13);
+		expect(swatches[0]).toBe(heatColor(-HEAT_BOUND));
+		expect(swatches[6]).toBe(heatColor(0));
+		expect(swatches[12]).toBe(heatColor(HEAT_BOUND));
+		expect(swatches[7]).toBe(heatColor(0.5));
 	});
 });
 

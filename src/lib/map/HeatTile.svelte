@@ -129,8 +129,10 @@
 		white-space: nowrap;
 	}
 
+	/* Full ink, as the ticker is: the heat scale stops at a lightness where
+	   `--ink` clears 4.5:1 on every step (`domain/heat.ts`), and a dimmer move
+	   would give that margin back (#194). */
 	.pct {
-		color: rgb(var(--ink) / 0.88);
 		white-space: nowrap;
 	}
 </style>
