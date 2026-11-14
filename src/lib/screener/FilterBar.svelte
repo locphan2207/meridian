@@ -189,7 +189,6 @@
 		flex-direction: column;
 		gap: 7px;
 		padding: 11px 16px 12px;
-		border-bottom: 1px solid var(--ink-rule-soft);
 	}
 
 	.row {

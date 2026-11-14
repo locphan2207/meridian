@@ -148,6 +148,7 @@
 
 <!-- One scroller on a phone, header included — see `ViewScroll`. -->
 <ViewScroll>
+	<div class="island head">
 	<ViewHeader {eyebrow} {sentence}>
 		{#snippet action()}
 			<div class="actions">
@@ -158,6 +159,10 @@
 			</div>
 		{/snippet}
 	</ViewHeader>
+	</div>
+
+	<!-- The map and everything about it — replay, the caption — are one island. -->
+	<section class="island body" aria-label="S&P 500 by sector">
 
 	{#if replay.open}
 		<!-- Under the header at desk width, both halves; on a phone only the
@@ -228,6 +233,7 @@
 			{/each}
 		</div>
 	{/if}
+	</section>
 </ViewScroll>
 
 {#if replay.open && viewport.compact}
@@ -238,6 +244,25 @@
 {/if}
 
 <style>
+	.head {
+		flex: none;
+	}
+
+	.body {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		overflow: clip;
+	}
+
+	@media (max-width: 767px) {
+		.body {
+			flex: none;
+			overflow: visible;
+		}
+	}
+
 	.map {
 		flex: 1;
 		min-height: 0;

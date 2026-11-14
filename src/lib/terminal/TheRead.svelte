@@ -16,7 +16,7 @@
 	The signature band. Same eyebrow-over-sentence pattern as ViewHeader, but
 	with the conviction meter on the right, so it stays its own component.
 -->
-<section class="read">
+<section class="read island">
 	<div class="copy">
 		<span class="eyebrow">Signal Read</span>
 		{#if pending}
@@ -48,8 +48,6 @@
 		align-items: center;
 		gap: 28px;
 		padding: 13px 14px 14px;
-		border-bottom: 1px solid var(--ink-rule-soft);
-		background: var(--header-wash);
 		font-size: var(--text-read);
 	}
 
@@ -117,6 +115,19 @@
 			align-items: stretch;
 			gap: 7px;
 			padding: 9px 14px 10px;
+		}
+
+		/*
+		 * And a card (#193): below 768 the views run edge to edge and only
+		 * cards are rounded, and this is the card — on `--raised`, inset from
+		 * the edges, no rule under it. It was a band on the accent wash, which
+		 * `--header-wash` retired with.
+		 */
+		.read {
+			margin: 2px 10px 6px;
+			background: var(--raised);
+			border-radius: var(--r-tile);
+			box-shadow: none;
 		}
 
 		.read {

@@ -37,7 +37,7 @@
 	);
 </script>
 
-<div class="panel">
+<div class="panel island">
 	<section class="block">
 		<span class="label">Target range</span>
 		{#if pending && !band}
@@ -104,6 +104,10 @@
 		display: flex;
 		flex-direction: column;
 		padding: 13px 16px 15px;
+	}
+
+	/* The rule between the two halves; the island's edge is the outer one. */
+	.block:not(:last-child) {
 		border-right: 1px solid var(--ink-rule-faint);
 	}
 

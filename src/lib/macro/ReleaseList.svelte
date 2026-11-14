@@ -115,7 +115,7 @@
 	}
 </script>
 
-<section class="panel">
+<section class="panel island">
 	<header>
 		<span class="label">Releases</span>
 		<div class="filters">
@@ -440,8 +440,6 @@
 			/* `0 1 auto` lets a flex child shrink below its content; stacked, that
 			 * is what put the header on top of the footnote. */
 			flex: none;
-			border-right: none;
-			border-bottom: 1px solid var(--ink-rule-faint);
 		}
 
 		.rows {

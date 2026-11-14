@@ -62,7 +62,7 @@
 	const reported = $derived(projections.some((p) => p.reported));
 </script>
 
-<section class="panel">
+<section class="panel island">
 	<header>
 		<span class="label">The Committee’s median path</span>
 		<span class="caption">
