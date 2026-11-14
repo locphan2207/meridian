@@ -1,0 +1,129 @@
+/**
+ * Where a check's verdict sits on the meter: the meridian, as a table.
+ *
+ * The brand mark is a line through a circle, and the meter takes the line
+ * (#196, owner, 14 November 2026). A bullish check is a bar above it, a
+ * bearish check a bar below it, a neutral check a short pill on it, and a
+ * check with no data the same pill hollow. Direction is position, and colour
+ * only repeats it, so the meter no longer depends on telling red from green —
+ * at the rail's size that difference was a few pixels of hue.
+ *
+ * Every meter draws from this file: the band's (`ConvictionMeter.svelte`), the
+ * rail's mini meter (`RowMeter.svelte`) and the condensed bar's
+ * (`CondensedBar.svelte`). The place comes from `placeOf`; the box from
+ * `cellBox` at the meter's `MeterScale`. So the four places cannot be drawn
+ * two ways, and a bar above the line in the band is a bar above the middle in
+ * the rail.
+ *
+ * Absent is not neutral (rule 1): `hollow` is its own place, the same size as
+ * `on` and never filled.
+ */
+
+import type { CheckVerdict } from './checks';
+
+/** Above the line, below it, on it, or hollow on it. */
+export type MeterPlace = 'above' | 'below' | 'on' | 'hollow';
+
+const PLACES: Record<CheckVerdict, MeterPlace> = {
+	BULLISH: 'above',
+	BEARISH: 'below',
+	NEUTRAL: 'on',
+	ABSENT: 'hollow'
+};
+
+/** The verdict's place on the meter. */
+export function placeOf(verdict: CheckVerdict): MeterPlace {
+	return PLACES[verdict];
+}
+
+/** A bar (above or below) rather than a pill on the line. */
+export function isBar(place: MeterPlace): boolean {
+	return place === 'above' || place === 'below';
+}
+
+/**
+ * One meter's dimensions, in CSS pixels.
+ *
+ * - `height` is the meter's box; the line is its middle.
+ * - `bar` is a bullish or bearish bar's height; `offset` is the clear space
+ *   between the line's middle and the bar's near end.
+ * - `pill` is a neutral cell's height, centred on the line.
+ * - `hollow` is a no-data cell's box when it is not the pill's (the rail's
+ *   5×3 outline in a 6px cell); otherwise it is the pill.
+ * - `cell` fixes each cell's width (the rail); without it the cells share the
+ *   meter's width equally (the band). `gap` is between two cells.
+ */
+export interface MeterScale {
+	height: number;
+	bar: number;
+	offset: number;
+	pill: number;
+	gap: number;
+	cell?: number;
+	hollow?: { width: number; height: number };
+}
+
+/** The band's meter from 768: 56px, 22px bars 2px off the line, 4px apart. */
+export const BAND: MeterScale = { height: 56, bar: 22, offset: 2, pill: 6, gap: 4 };
+
+/** The band's meter below 768: 40px, 15px bars, 3px apart. */
+export const BAND_COMPACT: MeterScale = { height: 40, bar: 15, offset: 2, pill: 6, gap: 3 };
+
+/**
+ * The rail's mini meter, and the condensed bar's: 86×11, cells 6px wide and
+ * 2px apart; a bar is 4.5px above or below a 2px neutral at the middle, and a
+ * no-data cell a 5×3 outline. No line is drawn at this size; the middle is
+ * where it would be.
+ */
+export const MINI: MeterScale = {
+	height: 11,
+	bar: 4.5,
+	offset: 1,
+	pill: 2,
+	gap: 2,
+	cell: 6,
+	hollow: { width: 5, height: 3 }
+};
+
+/**
+ * Which edge a cell grows from when it is scaled: a bar from its end nearest
+ * the line, so it rises out of the line (or hangs from it); a pill from its
+ * centre, so it swells about the line.
+ */
+export type CellOrigin = 'bottom' | 'top' | 'center';
+
+/**
+ * A cell's box within its slot: `top` and `height` against the meter's box,
+ * `inset` from each side of the slot (0 but for a hollow narrower than its
+ * cell), and the origin it scales from.
+ */
+export interface CellBox {
+	top: number;
+	height: number;
+	inset: number;
+	origin: CellOrigin;
+}
+
+/** The cell's box for a place at a scale. */
+export function cellBox(place: MeterPlace, scale: MeterScale): CellBox {
+	const mid = scale.height / 2;
+	switch (place) {
+		case 'above':
+			return { top: mid - scale.offset - scale.bar, height: scale.bar, inset: 0, origin: 'bottom' };
+		case 'below':
+			return { top: mid + scale.offset, height: scale.bar, inset: 0, origin: 'top' };
+		case 'on':
+			return { top: mid - scale.pill / 2, height: scale.pill, inset: 0, origin: 'center' };
+		case 'hollow': {
+			const h = scale.hollow?.height ?? scale.pill;
+			const inset = scale.hollow && scale.cell ? (scale.cell - scale.hollow.width) / 2 : 0;
+			return { top: mid - h / 2, height: h, inset, origin: 'center' };
+		}
+	}
+}
+
+/** A fixed-cell meter's width: `count` cells and the gaps between them. */
+export function meterWidth(scale: MeterScale, count: number): number | undefined {
+	if (scale.cell === undefined) return undefined;
+	return count <= 0 ? 0 : count * scale.cell + (count - 1) * scale.gap;
+}
