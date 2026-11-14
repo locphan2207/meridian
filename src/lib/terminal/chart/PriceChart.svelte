@@ -531,11 +531,11 @@
 	}
 
 	.tip-move.up {
-		color: var(--up);
+		color: var(--up-text);
 	}
 
 	.tip-move.down {
-		color: var(--down);
+		color: var(--down-text);
 	}
 
 	.tip-date {

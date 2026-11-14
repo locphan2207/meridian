@@ -136,7 +136,7 @@
 		font-size: var(--text-tag);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: rgb(var(--ink) / 0.4);
+		color: var(--ink-caption);
 		padding: 0 6px;
 		white-space: nowrap;
 	}
@@ -194,7 +194,7 @@
 	/* The bid side keeps its up-colour: it's the conventional way to tell the two
 	   halves of the market apart at a glance. */
 	.bid {
-		color: var(--up);
+		color: var(--up-text);
 	}
 
 	.strike {

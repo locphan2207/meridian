@@ -178,9 +178,14 @@
 		font-size: var(--text-row);
 	}
 
-	/* A meeting that has happened is context, not news. */
-	.row.past {
-		opacity: 0.45;
+	/* A meeting that has happened is context, not news: its figures step down
+	   to the caption ink, the floor, rather than fading the whole row under
+	   it (#187 — at 45% opacity the row measured 2.2–4.0:1). */
+	.row.past .month,
+	.row.past .days,
+	.row.past .detail,
+	.row.past .minutes {
+		color: var(--ink-caption);
 	}
 
 	.row.next {

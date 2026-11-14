@@ -212,6 +212,24 @@ loss** (a price up or down, a profit or a loss), and verdict tokens of their own
 Never use the accent for up/down data or for a verdict, and a verdict takes the
 green and red values through its own token rather than naming `--up`/`--down`.
 
+**Text clears WCAG AA, and `check:ui` measures it** (#187, November 2026). No
+label or caption is fainter than 60% ink: `--ink-tertiary` is 65% and
+`--ink-label`, `--ink-caption` and `--ink-caption-dim` are all 60% (6.2:1 on
+`--panel`), so two labels that once differed by a few points of grey now
+differ by size and weight instead, and a faint step written as a literal
+`rgb(var(--ink) / 0.4)` is not available. Gain and loss have a **text tone**
+each: `--up-text` and `--down-text` are what a figure, a word or a pill's
+label is set in, and `--up`/`--down` stay for what is drawn — lines, bars,
+fills, borders and the tick flash's wash — so a bar and the figure beside it
+are one hue at two lightnesses. The strong verdicts follow: their text is
+`--verdict-bull-text` / `--verdict-bear-text`. (`--down` was raised to
+`oklch(0.66 0.2 25)` on 2026-10-22 so red text cleared 4.5:1 on an open-market
+row's wash; text no longer uses it, and it measured 4.30:1 on the selected
+row's.) The check composites each text node's colour over its ancestors'
+backgrounds and fails under 4.5:1, or 3:1 at 24px and up (18.66px bold);
+`data-contrast-exempt` with the reason beside it is the only way out, and the
+market map is outside it until its heat scale is redrawn (#194).
+
 **Verdicts have their own tokens** (`--verdict-bull`, `--verdict-bear`,
 `--verdict-bull-strong`, `--verdict-bear-strong`, `--verdict-neutral`,
 `--verdict-absent`), since October 2026, in two volumes by the owner's call. The
@@ -910,6 +928,20 @@ decision was made is not recoverable from the code.
   dashes for what `5D`'s fifteen-minute closes do not carry. The readout,
   hidden below 768 before, now takes two lines under the chips there: the
   move, then High and Low.
+
+- **2026-11-14 — An ink floor, text tones for gain and loss, and a contrast
+  check** (#187, part of the design refresh #185). Measured on 13 November,
+  15% of the terminal's characters at 1440 missed WCAG AA, 32% of the
+  screener's and 34% of Macro's, and 47% of both at 390. The four faint ink
+  steps (55%, 50%, 45%, 42%) are now 65% and 60%, the thirteen literal
+  `rgb(var(--ink) / 0.32–0.4)` text colours are `--ink-caption`, and
+  placeholders read `--ink-caption` too. `--up-text` `oklch(0.80 0.15 158)`
+  and `--down-text` `oklch(0.72 0.17 25)` set every gain and loss figure and
+  word; `--up`/`--down` keep every line, bar, fill and wash, and `--ink-mark`
+  holds the neutral sparkline, share bar, dots and extended-hours line at the
+  old greys, so nothing drawn changed colour. `check:ui` measures contrast
+  on the terminal's every tab, the screener, Macro, Politicians and the auth screens at 1440, 820 and 390.
+  Rule 3 says the rest.
 
 - **2026-11-14 — the accent stops drawing data (#188, part of #185).** Cyan had
   come to mean "you can press this", "this is the consensus" and "this is a

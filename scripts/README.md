@@ -49,9 +49,9 @@ two of them is precisely the defect class this codebase keeps finding. The
 `page.route`, because a loopback dev server otherwise settles far too quickly
 for the loading window to be observable.
 
-Sixteen suites: `baseline`, `pending`, `error`, `responsive`, `phone`,
+Seventeen suites: `baseline`, `pending`, `error`, `responsive`, `phone`,
 `tablet`, `targets`, `short`, `news`, `interactions`, `macroOwnership`,
-`extended`, `chartExtended`, `dayMove`, `auth`, `a11y`.
+`extended`, `chartExtended`, `dayMove`, `auth`, `contrast`, `a11y`.
 
 `targets` measures every control's hit area — the press, found by hit-testing
 outward from its centre, not its box — on the terminal, the screener and Macro

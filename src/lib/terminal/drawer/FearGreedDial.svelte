@@ -206,7 +206,7 @@
 	}
 
 	.score[data-tone='up'] {
-		color: var(--up);
+		color: var(--up-text);
 	}
 
 	.score[data-tone='accent'] {
@@ -214,7 +214,7 @@
 	}
 
 	.score[data-tone='down'] {
-		color: var(--down);
+		color: var(--down-text);
 	}
 
 	.label {

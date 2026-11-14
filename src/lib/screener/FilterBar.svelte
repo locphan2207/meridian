@@ -366,7 +366,7 @@
 
 	.problem {
 		font-size: var(--text-small);
-		color: var(--down);
+		color: var(--down-text);
 		flex-basis: 100%;
 	}
 

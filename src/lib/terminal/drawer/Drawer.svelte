@@ -307,7 +307,7 @@
 	.hint {
 		align-self: center;
 		font-size: var(--text-caption);
-		color: rgb(var(--ink) / 0.4);
+		color: var(--ink-caption);
 		padding-right: 8px;
 		min-width: 0;
 		overflow: hidden;
