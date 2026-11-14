@@ -336,9 +336,11 @@
 	 * to 2× and settles. The bar's peak is the issue's starting point and was
 	 * kept — 33px of a 22px bar, 7px past the meter's box into the band's
 	 * padding, which has 13px or more to give at every width, so the band does
-	 * not grow; 1.75× read as a spike and 1.25× as no overshoot at all against
-	 * the growth itself. The pill takes 2× because a 6px pill at 1.5× is a
-	 * 3px swell, too small to read as part of the same wave as the bars. */
+	 * not grow. Recorded beside 1.25× and 1.75× (14 November 2026): at 1.25×
+	 * the overshoot barely showed past the growth itself, and at 1.75× the
+	 * crest bar stood well clear of its neighbours. The pill takes 2× because
+	 * a 6px pill at 1.5× is a 3px swell, too small to read as part of the
+	 * same wave as the bars. */
 	--wave-peak-bar: 1.5;
 	--wave-peak-pill: 2;
 
