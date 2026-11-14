@@ -51,6 +51,7 @@
 	}
 
 	.ticks span {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
 		color: var(--ink-caption-dim);
 		text-align: center;

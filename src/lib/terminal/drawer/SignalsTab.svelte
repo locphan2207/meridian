@@ -171,6 +171,7 @@
 	}
 
 	.value {
+		font-family: var(--font-num);
 		font-size: var(--text-caption);
 		text-align: right;
 		color: var(--ink-secondary);

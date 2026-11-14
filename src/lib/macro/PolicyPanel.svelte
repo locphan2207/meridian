@@ -112,8 +112,9 @@
 	}
 
 	.label {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.18em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-label);
 	}
@@ -155,13 +156,15 @@
 	}
 
 	.mini {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
-		letter-spacing: 0.1em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 
 	.figure {
+		font-family: var(--font-num);
 		font-size: var(--text-body);
 		color: var(--ink-value);
 	}
@@ -175,12 +178,13 @@
 	}
 
 	.chip {
+		font-family: var(--font-num);
 		padding: 3px 7px;
 		border-radius: var(--r-chip);
 		background: var(--ink-hover);
 		color: var(--ink-tertiary);
 		font-size: var(--text-micro);
-		letter-spacing: 0.1em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 	}
 

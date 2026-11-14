@@ -284,6 +284,7 @@
 	}
 
 	.esc {
+		font-family: var(--font-num);
 		flex: none;
 		padding: 3px 7px;
 		border: 1px solid rgb(var(--ink) / 0.18);
@@ -317,8 +318,9 @@
 	}
 
 	.group-label {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.14em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-caption);
 	}
@@ -389,6 +391,7 @@
 		border-radius: var(--r-pill);
 		background: var(--ink-hover);
 		font: inherit;
+		font-family: var(--font-num);
 	}
 
 	.spacer {
@@ -404,6 +407,7 @@
 	}
 
 	.count {
+		font-family: var(--font-num);
 		font-variant-numeric: tabular-nums;
 	}
 

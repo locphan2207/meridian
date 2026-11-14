@@ -63,8 +63,9 @@
 	}
 
 	.eyebrow {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.18em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--accent);
 	}

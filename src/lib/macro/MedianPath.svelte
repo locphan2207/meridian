@@ -139,8 +139,9 @@
 	}
 
 	.label {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.18em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-label);
 	}
@@ -186,6 +187,7 @@
 
 	.reference-label,
 	.horizon {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
 		fill: var(--ink-label);
 		text-anchor: middle;
@@ -209,6 +211,7 @@
 	}
 
 	.value {
+		font-family: var(--font-num);
 		font-size: var(--text-row);
 		fill: var(--ink-value);
 		text-anchor: middle;

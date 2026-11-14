@@ -414,12 +414,14 @@
 	}
 
 	.price-tick {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
 		fill: var(--ink-caption);
 		text-anchor: end;
 	}
 
 	.time-tick {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
 		fill: var(--ink-caption);
 	}
@@ -431,6 +433,7 @@
 	}
 
 	.baseline-label {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
 		fill: var(--ink-tertiary);
 	}
@@ -522,11 +525,13 @@
 	}
 
 	.tip-price {
+		font-family: var(--font-num);
 		font-size: var(--text-control);
 		color: var(--ink-body);
 	}
 
 	.tip-move {
+		font-family: var(--font-num);
 		font-size: var(--text-row);
 	}
 
@@ -539,6 +544,7 @@
 	}
 
 	.tip-date {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
 		color: var(--ink-tertiary);
 	}

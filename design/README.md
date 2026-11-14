@@ -342,21 +342,49 @@ stroke ≈ 7.5% of diameter. The wordmark is Newsreader, uppercase, tracked at
 
 ## Type
 
-Two faces, and the division between them is the point:
+Three faces, one role each, and the division between them is the point
+(#198, 14 November 2026):
 
-- **Newsreader** — display *only*: page titles, ticker symbol, last price,
-  consensus verdict, the Fear & Greed score, Signal Read's sentence, and the right
-  rail's sentence comparing the name with its market. It is the voice
-  the product speaks in when it is saying something.
-- **Onest** — all interface text. Labels, tables, controls, everything else.
+| Role | Face | Token | Used for |
+| --- | --- | --- | --- |
+| Voice | Newsreader | `--font-display` | Sentences — Signal Read's, a view's, the rail's — page titles, a company's name, the ticker symbol and the last price in the quote header, and a page's one headline figure (Macro's target range) |
+| Chrome | Onest | `--font-ui` | Words you read or press: names, sentence-case labels, buttons, tabs, the ticker symbol in a row |
+| Measure | Geist Mono | `--font-num` | Every other figure — prices, changes and percentages in rows and tiles, counts, volumes, caps, dates and times, axis labels, keyboard hints — and the small uppercase labels: eyebrows, column heads, tags, at 11px tracked 0.08em |
 
-The pairing carries the thesis: a serif for the opinion, a grotesque for the
-data. When a new element is display type, ask whether it is genuinely the product
-speaking — if it is just a big number, it is Onest.
+The pairing became a trio and the thesis extends: a serif for the opinion, a
+mono for the measurement, a grotesque for everything in between. Meridian
+calls itself a terminal, and while its figures were set in the face of the
+words around them a column of prices read as more text; tabular numerals kept
+the digits aligned without making them look like measurements. When a new
+element is display type, ask whether it is genuinely the product speaking —
+if it is just a big number, it is the measure (the Fear & Greed score and a
+mention count moved there in #198).
+
+The rule is by role, not by character: a figure inside a sentence stays in
+the sentence's face, and a line that is mostly words keeps the UI face with
+only its figure in the measure — the as-of line under the headline sets its
+time in Geist Mono and "As of" and "refreshes every 20s" in Onest
+(`stampParts` in `domain/priceStamp.ts` cuts it). The face is set beside each
+figure's own rule (`font-family: var(--font-num)`), where its size, colour and
+alignment already are, rather than through a utility class that would have to
+be added to the markup of forty components and win against their scoped
+rules; `.section-label` in `global.css` carries it for the labels that share
+that class. Not yet in the measure, because the figure sits inside words that
+would need cutting first: the meter's tally ("7 bullish"), a headline's age
+beside its outlet, the screener's pager, a profile's headcount. The map's
+sector and industry headers are names cut to a tile's geometry and stay in
+Onest.
+
+Geist Mono is self-hosted as the other two are — `@fontsource-variable/geist-mono`
+(OFL-1.1), imported in the root layout beside Newsreader and Onest, served
+from the app's own origin, one variable file across weights 100–900 of which
+400–600 are used. Nothing fetches a font from a third party at runtime.
 
 Two rules that hold everywhere: all numerals carry `tabular-nums`, so columns of
-figures don't shift as they tick; and negative numbers use a true minus `−`
-(U+2212), not a hyphen.
+figures don't shift as they tick — Geist Mono's digits are tabular already, and
+the setting stays on `body` for the two faces behind it; and negative numbers
+use a true minus `−` (U+2212), not a hyphen, which Geist Mono's Latin file
+carries at a digit's width.
 
 **The sizes are one ladder, one factor and one lift, on an 11px floor at
 every width.** Every `--text-*` step is its pixel size multiplied by
@@ -459,7 +487,8 @@ text, so it follows the ladder, the scale and the lift without a second copy of
 any of them: the Ownership tab's two date columns are 6.8 and 8.4 of
 `--text-row`, the Earnings bar cards 65px and seven of `--text-tag`, and the
 option grid's floor the strike's 74px plus every column at its widest head
-("OPEN INT", 5.25 of `--text-tag`) and 8px of air. That last floor holds at
+("OPEN INT", 6 of `--text-tag` in Geist Mono since #198) and 8px of air, and
+the screener's first filter label ("FILTERS") 4.9 of `--text-micro`. That last floor holds at
 every width since #195: with the greeks shown the eighteen heads no longer fit
 the drawer at 11px, so the grid scrolls sideways at the desk as it does on a
 tablet, its head moving with its rows. Fixed widths that are not text keep
@@ -474,6 +503,27 @@ rather than reading type.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-14 — A third face for the measurement** (#198, part of the design
+  refresh #185; the owner approved a third typeface that day, asked about it
+  specifically: "Ignore the old design rules"). "Two faces, and the division
+  between them is the point" became three roles: Newsreader the voice,
+  Onest the chrome, Geist Mono the measure — every figure but the headline
+  price, and the 11px uppercase labels, now tracked 0.08em where they ran
+  0.02–0.18em. The board is Foundations, "Type: three roles". Geist Mono is
+  0.6em a glyph, measured, against Onest's 0.665em tabular digit, so figures
+  got narrower; caps labels got wider, and three widths that hold them grew:
+  the option grid's per-column floor 5.25 → 6 of `--text-tag` ("OPEN INT" had
+  run 4px past its column in Onest too), the screener's first filter label
+  56px (44 on a phone) → 4.9 of `--text-micro` ("FILTERS", and "SECTOR",
+  which had been cut on a phone by 11px), and IncomeFlow's estimate of a value
+  line 6 → 7.2px a glyph. Macro's release heads ("Forecast") are sentence-case
+  words and stayed in Onest. Measured at 390, 820, 1280, 1440 and 1660 over
+  the terminal and its six tabs, the screener, Macro, the map and Congress: no
+  figure overflows its box except BRK.A's six-figure price in the rail's 62px
+  column, which overflowed it in Onest as well and was left rather than widen
+  every row for one name. The Fear & Greed score and the Crowd block's mention
+  count moved from Newsreader to the measure: big numbers, not the product
+  speaking.
 - **2026-11-14 — One ladder with an 11px floor at desk width** (#195, part of
   the design refresh #185; the owner approved the canvas that day, "Ignore the
   old design rules"). Measured at 1440 on 13 November, the terminal's median

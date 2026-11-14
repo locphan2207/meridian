@@ -95,10 +95,11 @@
 	}
 
 	.eyebrow {
+		font-family: var(--font-num);
 		margin: 0;
 		font-size: var(--text-micro);
 		font-weight: 400;
-		letter-spacing: 0.1em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-label);
 	}
@@ -132,6 +133,7 @@
 	}
 
 	.count {
+		font-family: var(--font-num);
 		font-size: var(--text-small);
 		color: var(--ink-secondary);
 		white-space: nowrap;
@@ -145,6 +147,7 @@
 	}
 
 	.value {
+		font-family: var(--font-num);
 		font-size: var(--text-hero-stat);
 	}
 
@@ -169,6 +172,7 @@
 	}
 
 	.scale {
+		font-family: var(--font-num);
 		margin: 0;
 		display: flex;
 		justify-content: space-between;
