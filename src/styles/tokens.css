@@ -190,51 +190,46 @@
 
 	/* One ladder, one factor, one lift.
 	 *
-	 * Every step below is its pixel size at `--type-scale: 1`, which is what the
-	 * product was drawn at and what every width from 768 to 1599 renders. A wide
-	 * desk monitor raises the one factor (see the media rule at the end of this
-	 * file) and the whole ladder moves together, so no step can overtake its
-	 * neighbour. A size that is not on the ladder — a one-off display figure —
-	 * multiplies by the same factor at its call site rather than being a literal,
-	 * or it would be the one thing on a wide screen that did not grow. */
+	 * Every step below is its pixel size at `--type-scale: 1`, which is what
+	 * every width from 1024 to 1599 renders. A wide desk monitor raises the one
+	 * factor (see the media rule at the end of this file) and the whole ladder
+	 * moves together, so no step can overtake its neighbour. A size that is not
+	 * on the ladder — a one-off display figure — multiplies by the same factor
+	 * at its call site rather than being a literal, or it would be the one
+	 * thing on a wide screen that did not grow.
+	 *
+	 * The floor is 11px at every width (#195, 14 November 2026). The ladder was
+	 * the mock's, 9 to 32px, and at 1440 the terminal's median was 11.5px with
+	 * 27% of its characters under 11 and 65% under 12, the screener's 76% under
+	 * 12, while the symbol, the price and the sentence sat within a few pixels
+	 * of each other. Now the small steps are 11, 12 and 13, and the display
+	 * steps lead: the symbol and the sentence at 28, the price at 46. */
 	--type-scale: 1;
 
 	/* And one lift: a fixed number of pixels added to every step on a touch
 	 * screen — a phone, a tablet, or a phone held sideways.
 	 *
-	 * Measured at 390×844 across every view and every drawer tab, 57% of the
-	 * characters on a phone rendered under 11px and 69% under 12px, with the
-	 * median at 10.5px and a quarter of it `--text-micro`. The reference points
-	 * are 11pt (Apple's caption 2, its smallest style), 11sp (Material's label
-	 * small) and 17pt (iOS body).
-	 *
 	 * Additive rather than a second factor, because a factor grows the display
 	 * type with the rest: at ×1.2 the screener's "N names match your filters."
-	 * and the terminal's company name went to two lines while the micro caps
-	 * were still under 12px. Two pixels on every step is a fifth more on the
-	 * smallest (9.5 → 11.5) and a sixteenth on the price (32 → 34), and the gap
-	 * between any two neighbouring steps is exactly what it was, so the ladder
-	 * keeps its order and its contrast.
+	 * and the terminal's company name went to two lines while the small text
+	 * was still under 12px. A fixed number of pixels keeps the gap between
+	 * neighbouring steps exactly as drawn.
 	 *
-	 * 2px because it is the step that clears the floor: +1 left the median at
-	 * 11.5 and a third of the text under 11px; +2 puts the median at 12.5, the
-	 * smallest step (`--text-tag`) at 11, body at 17 and `--text-control` at 16,
-	 * which is the size below which iOS Safari zooms the page into a focused
-	 * input; +3 doubled the screener's truncated names for little more.
+	 * 1px since #195. In October the desk's ladder started at 9px and the lift
+	 * was 2px, which is what cleared the 11px floor on a phone (11pt is Apple's
+	 * smallest style and 11sp Material's; 17pt is iOS body). The desk's steps
+	 * have since risen to meet the touch sizes, so the lift that keeps them is
+	 * smaller: +1 leaves no step on a phone or a tablet smaller than it was and
+	 * none more than a pixel larger, with the smallest at 12. +0 would have
+	 * shrunk the micro caps and the figures; +2 grew half the ladder by two
+	 * pixels a phone had no room for. Nine steps are declared again for touch
+	 * at the end of this file, so they keep the sizes they had there.
 	 *
 	 * The band from 768 to 1023 — an iPad in portrait (820, 834) and a phone on
-	 * its side (844–932) — takes the same 2px, not a smaller tablet step,
-	 * because Apple sets the same point sizes on iPad as on iPhone: 11pt is the
-	 * smallest style and 17pt is body on both, so a tablet is owed the phone's
-	 * sizes. Measured at 768×1024, 820×1180, 1000×1366 and 844×390 before it,
-	 * the median was 10.5–11px, about half the characters were under 11px and
-	 * 74% under 12px; +1 still left 26–29% under 11; +2 leaves 1–6%, all of it the
-	 * map's labels, which are geometry, with the median at 12.5–13px.
-	 *
-	 * Below 1024, then, because that is every touch-sized screen, and nothing
-	 * at 1024 and up changes: the lift is `0px` there, and every step resolves
-	 * to exactly the pixel it did before. A one-off size off the ladder adds the
-	 * lift at its call site, as it multiplies by the scale. */
+	 * its side (844–932) — takes the same lift, because Apple sets the same
+	 * point sizes on iPad as on iPhone. Below 1024, then, because that is every
+	 * touch-sized screen; from 1024 the lift is `0px`. A one-off size off the
+	 * ladder adds the lift at its call site, as it multiplies by the scale. */
 	--type-lift: 0px;
 
 	/* ---- Geometry -------------------------------------------------------- */
@@ -437,41 +432,39 @@
  */
 :root,
 [data-reading] {
-	--text-auth-headline: calc(40px * var(--type-scale) + var(--type-lift));
-	--text-price: calc(32px * var(--type-scale) + var(--type-lift));
-	--text-auth-title: calc(29px * var(--type-scale) + var(--type-lift));
+	--text-auth-headline: calc(54px * var(--type-scale) + var(--type-lift));
+	--text-price: calc(46px * var(--type-scale) + var(--type-lift));
+	--text-auth-title: calc(30px * var(--type-scale) + var(--type-lift));
 	--text-page-title: calc(28px * var(--type-scale) + var(--type-lift));
-	--text-read: calc(25px * var(--type-scale) + var(--type-lift));
-	--text-read-narrow: calc(20px * var(--type-scale) + var(--type-lift)); /* a view's sentence below 768 */
-	--text-symbol: calc(23px * var(--type-scale) + var(--type-lift));
-	--text-hero-stat: calc(19px * var(--type-scale) + var(--type-lift));
+	--text-read: calc(28px * var(--type-scale) + var(--type-lift));
+	--text-read-narrow: calc(21px * var(--type-scale) + var(--type-lift)); /* a view's sentence below 768 */
+	--text-symbol: calc(28px * var(--type-scale) + var(--type-lift));
+	--text-hero-stat: calc(18px * var(--type-scale) + var(--type-lift));
 	--text-body: calc(15px * var(--type-scale) + var(--type-lift));
 	--text-control: calc(14px * var(--type-scale) + var(--type-lift));
-	--text-lead: calc(13px * var(--type-scale) + var(--type-lift)); /* form copy, headline leads */
-	--text-ui: calc(12.5px * var(--type-scale) + var(--type-lift)); /* UI default */
-	--text-figure: calc(12px * var(--type-scale) + var(--type-lift)); /* figures in a row: last, change */
-	--text-row: calc(11.5px * var(--type-scale) + var(--type-lift)); /* dense table rows */
-	--text-small: calc(11px * var(--type-scale) + var(--type-lift)); /* chips, readouts, secondary values */
-	--text-caption: calc(10.5px * var(--type-scale) + var(--type-lift)); /* column heads, captions, hints */
-	--text-label: calc(10px * var(--type-scale) + var(--type-lift));
-	--text-micro: calc(9.5px * var(--type-scale) + var(--type-lift)); /* micro caps */
-	--text-tag: calc(9px * var(--type-scale) + var(--type-lift)); /* pills, tags, the smallest caps */
+	--text-lead: calc(14px * var(--type-scale) + var(--type-lift)); /* form copy, headline leads */
+	--text-ui: calc(13px * var(--type-scale) + var(--type-lift)); /* UI default */
+	--text-figure: calc(13px * var(--type-scale) + var(--type-lift)); /* figures in a row: last, change */
+	--text-row: calc(13px * var(--type-scale) + var(--type-lift)); /* dense table rows */
+	--text-small: calc(12px * var(--type-scale) + var(--type-lift)); /* chips, readouts, secondary values */
+	--text-caption: calc(12px * var(--type-scale) + var(--type-lift)); /* column heads, captions, hints */
+	--text-label: calc(11px * var(--type-scale) + var(--type-lift));
+	--text-micro: calc(11px * var(--type-scale) + var(--type-lift)); /* micro caps */
+	--text-tag: calc(11px * var(--type-scale) + var(--type-lift)); /* pills, tags, the smallest caps */
 }
 
 /*
  * A big screen: the type grows, the layout does not.
  *
- * Every width up to 1599 keeps the sizes the views were drawn at. From 1600 the
- * rails and the dense grids are fixed widths, so the extra room went entirely
- * to the chart and to empty space beside the screener, and 11.5px rows read
- * small at arm's length. The step is the layout breakpoint: the type grows where
- * the terminal becomes three columns and the watchlist is its full 232px, which
- * absorbs a tenth more; the 184px watchlist below 1600 did not, so 1280–1599
- * stays at 1. That puts 15- and 16-inch laptops (a 16-inch MacBook opens at
- * 1728) on the larger type, deliberately, and the 1660 that `check:ui` and the
+ * From 1600 the terminal becomes three columns and the dense grids are fixed
+ * widths, so the extra room went to the chart and to empty space beside the
+ * screener, and the rows read small at arm's length. The step is the layout
+ * breakpoint, and it puts 15- and 16-inch laptops (a 16-inch MacBook opens at
+ * 1728) on the larger type, deliberately; the 1660 that `check:ui` and the
  * design captures run at renders it too. 1.1 is the most the fixed-width rails
- * and grids absorb without a cell clipping or a row scrolling sideways;
- * measured at the 1600 edge, 1728 and 1920.
+ * and grids absorb without a cell clipping or a row scrolling sideways, which
+ * #195 measured again at 1280, 1440, 1600, 1728 and 1920 on the 11px floor,
+ * widening the columns that clipped.
  */
 @media (min-width: 1600px) {
 	:root {
@@ -483,7 +476,37 @@
  * type, and the scale stays `1`. See `--type-lift`. */
 @media (max-width: 1023px) {
 	:root {
-		--type-lift: 2px;
+		--type-lift: 1px;
+	}
+
+	/*
+	 * And nine steps keep the touch sizes they had (#195).
+	 *
+	 * The phone's and the tablet's sizes were measured right in October; the
+	 * desk's ladder rose to meet them, so on touch nothing is to shrink and
+	 * nothing is to grow by more than the pixel the new lift adds. +1 over the
+	 * new ladder does that for every step but these. Four rose less at the
+	 * desk than the lift fell — body (17 on touch, iOS body), the control (16,
+	 * below which iOS Safari zooms the page into a focused input), the UI
+	 * default and the page title — and five are the display sizes, which #195
+	 * changed for the desk alone: the price (46 at the desk, 34 here), the
+	 * symbol, the sentence's token, the hero stat (which fell to 18 at the
+	 * desk) and the sign-in headline. Each is declared at the size it rendered
+	 * at under the old ladder and its +2, less the new lift, so it is exactly
+	 * what it was. On `[data-reading]` as well, for the reason the ladder is:
+	 * the reading lift recomputes them against its own lift.
+	 */
+	:root,
+	[data-reading] {
+		--text-auth-headline: calc(41px * var(--type-scale) + var(--type-lift));
+		--text-price: calc(33px * var(--type-scale) + var(--type-lift));
+		--text-page-title: calc(29px * var(--type-scale) + var(--type-lift));
+		--text-read: calc(26px * var(--type-scale) + var(--type-lift));
+		--text-symbol: calc(24px * var(--type-scale) + var(--type-lift));
+		--text-hero-stat: calc(20px * var(--type-scale) + var(--type-lift));
+		--text-body: calc(16px * var(--type-scale) + var(--type-lift));
+		--text-control: calc(15px * var(--type-scale) + var(--type-lift));
+		--text-ui: calc(13.5px * var(--type-scale) + var(--type-lift));
 	}
 }
 
@@ -494,22 +517,23 @@
  * On a small screen what a reader came for is the drawer — the figures, the
  * headlines, the checks' evidence — not the band above it. So that is where the
  * type goes: `[data-reading]` is on the drawer's tabpanel and nowhere else, and
- * it lifts the panel's content to 4px over the desk (the base 2, plus 2) while
+ * it lifts the panel's content to 3px over the desk (the base 1, plus 2) while
  * the tab bar, the quote header, Signal Read and the chart stay on the base lift.
- * At 390 Overview's figures go from 13.5 to 15.5 and a headline from 14.5 to
- * 16.5.
  *
- * +2 because it is the most 390 holds clean, with every register on one line;
- * +3 truncated the Ownership registers. At 360 +2 needed the registers, the
- * Earnings controls and its bar cards to give way, which they now do. From 768
- * to 1023 the same +2 raised nothing at 768×1024, 820×1180 or 844×390, so the
- * band takes it too and one rule covers every touch-sized screen, as the base
- * lift does. There the drawer is a pane of fixed height beside the chart and
- * scrolls itself, so the larger type is paid for in rows per pane rather than
- * in page length.
+ * 3px since #195, re-derived as the base lift was: the panels' sizes were 4px
+ * over the old desk ladder, and 3px over the new one leaves no step smaller
+ * than it was and none more than a pixel larger (the tag 13 → 14, the micro
+ * caps 13.5 → 14, the figures 16 and body 19 as they were; the nine steps
+ * declared for touch above are exactly what they were here too). +2 over the base
+ * was the most 390 held clean in October, with every register on one line;
+ * +3 truncated the Ownership registers. From 768 to 1023 the same lift raised
+ * nothing at 768×1024, 820×1180 or 844×390, so the band takes it too and one
+ * rule covers every touch-sized screen. There the drawer is a pane of fixed
+ * height beside the chart and scrolls itself, so the larger type is paid for
+ * in rows per pane rather than in page length.
  */
 @media (max-width: 1023px) {
 	[data-reading] {
-		--type-lift: 4px;
+		--type-lift: 3px;
 	}
 }
