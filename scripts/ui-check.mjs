@@ -891,7 +891,8 @@ async function underFloor(page, floor = 11) {
  * syntax the stylesheet used (`oklch`, `color-mix`, a variable's alpha) into
  * the sRGB the screen shows.
  *
- * SVG text is skipped, as `underFloor()` skips it: the chart's axes, the
+ * A disabled control is skipped, as WCAG 1.4.3 exempts it. SVG text is
+ * skipped, as `underFloor()` skips it: the chart's axes, the
  * curve's labels and the dial are drawn to their own geometry. `[data-contrast-
  * exempt]` is the exemption, marked in the markup with the reason beside it,
  * as `data-small-type` is. The map is not opened here until its heat scale is
@@ -960,6 +961,8 @@ async function contrast(page) {
 			const text = node.textContent.trim();
 			const el = node.parentElement;
 			if (!text || !el || el.closest('svg, [data-contrast-exempt]')) continue;
+			// WCAG 1.4.3 exempts an inactive control: a disabled "Prev" on page one.
+			if (el.closest(':disabled, [aria-disabled="true"]')) continue;
 
 			const box = el.getBoundingClientRect();
 			// 1px is the visually-hidden pattern: read aloud, never seen.
