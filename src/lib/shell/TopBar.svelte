@@ -99,6 +99,7 @@
 	}
 
 	.hotkey {
+		font-family: var(--font-num);
 		flex: none;
 		padding: 1px 5px;
 		border-radius: var(--r-pill);

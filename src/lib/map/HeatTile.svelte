@@ -133,6 +133,7 @@
 	   `--ink` clears 4.5:1 on every step (`domain/heat.ts`), and a dimmer move
 	   would give that margin back (#194). */
 	.pct {
+		font-family: var(--font-num);
 		white-space: nowrap;
 	}
 </style>

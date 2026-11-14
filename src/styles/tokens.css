@@ -188,6 +188,18 @@
 	--font-display: 'Newsreader Variable', Newsreader, Georgia, serif;
 	--font-ui: 'Onest Variable', Onest, system-ui, sans-serif;
 
+	/* The measure (#198, 14 November 2026): every figure that is not the
+	 * headline price — prices, changes and percentages in rows and tiles,
+	 * counts, volumes, caps, timestamps, axis labels, keyboard hints — and the
+	 * small uppercase labels, eyebrows and column heads. Three roles: the serif
+	 * says the opinion, the mono gives the measurement, the grotesque is
+	 * everything in between. Never a ticker symbol in a row, a sentence, a name
+	 * or a word; the quote header's symbol and price stay `--font-display`.
+	 * Self-hosted from `@fontsource-variable/geist-mono` (OFL-1.1), imported in
+	 * the root layout beside the other two; its digits are tabular already, and
+	 * `tabular-nums` stays on `body` for the faces behind it. */
+	--font-num: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+
 	/* One ladder, one factor, one lift.
 	 *
 	 * Every step below is its pixel size at `--type-scale: 1`, which is what

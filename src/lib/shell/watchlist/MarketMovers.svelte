@@ -44,7 +44,7 @@
 			{#each gainers as row (row.symbol)}
 				<button class="line" onclick={() => onselect(row.symbol)}>
 					<span>{row.symbol}</span>
-					<span data-dir="up">{pctOr(row.pct)}</span>
+					<span class="pct" data-dir="up">{pctOr(row.pct)}</span>
 				</button>
 			{/each}
 		</div>
@@ -54,7 +54,7 @@
 			{#each losers as row (row.symbol)}
 				<button class="line" onclick={() => onselect(row.symbol)}>
 					<span>{row.symbol}</span>
-					<span data-dir="down">{pctOr(row.pct)}</span>
+					<span class="pct" data-dir="down">{pctOr(row.pct)}</span>
 				</button>
 			{/each}
 		</div>
@@ -101,8 +101,9 @@
 	}
 
 	.col-label {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 	}
 
 	.line {
@@ -113,6 +114,10 @@
 		font-size: var(--text-small);
 		text-align: left;
 		transition: background var(--dur-hover) var(--ease);
+	}
+
+	.pct {
+		font-family: var(--font-num);
 	}
 
 	.line:hover {

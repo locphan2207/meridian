@@ -77,6 +77,22 @@ export interface PriceStamp {
 	 * not draw (the top bar's copy of it was removed, 8 November 2026).
 	 */
 	market?: boolean;
+	/**
+	 * The time of day inside `text`, verbatim, when the line has one — so the
+	 * header can set the time in the measure's face and the words around it
+	 * in the UI's (#198). See `stampParts`.
+	 */
+	time?: string;
+}
+
+/**
+ * `text` cut around its time: the words before, the time, the words after.
+ * No `time`, or one the text does not contain, is the whole text before.
+ */
+export function stampParts(stamp: Pick<PriceStamp, 'text' | 'time'>): { before: string; time?: string; after: string } {
+	const at = stamp.time ? stamp.text.indexOf(stamp.time) : -1;
+	if (!stamp.time || at < 0) return { before: stamp.text, after: '' };
+	return { before: stamp.text.slice(0, at), time: stamp.time, after: stamp.text.slice(at + stamp.time.length) };
 }
 
 /** "20s", "90s", "5 min", "2 min". Whole minutes read as minutes; anything else as seconds. */
@@ -151,12 +167,13 @@ export function priceStamp(input: StampInput): PriceStamp | undefined {
 	const cadence = refreshMs !== undefined && Number.isFinite(refreshMs) && refreshMs > 0 ? refreshMs : undefined;
 	const time = readingTime(at, now, { seconds: cadence !== undefined && cadence < 60_000, timeZone, locale });
 	if (cadence === undefined) {
-		return { text: `As of ${time}`, title: `Price read ${time}.` };
+		return { text: `As of ${time}`, title: `Price read ${time}.`, time };
 	}
 	const every = intervalWords(cadence);
 	return {
 		text: `As of ${time} · refreshes every ${every}`,
-		title: `Price read ${time}. This name is repriced every ${every} during the session.`
+		title: `Price read ${time}. This name is repriced every ${every} during the session.`,
+		time
 	};
 }
 
@@ -215,10 +232,11 @@ export function extendedStamp(input: ExtendedStampInput): PriceStamp | undefined
 	if (time && every) {
 		return {
 			text: `${time} · refreshes every ${every}`,
-			title: `Last ${label} trade ${time}, from Nasdaq's delayed extended-hours tape. Re-read every ${every}.`
+			title: `Last ${label} trade ${time}, from Nasdaq's delayed extended-hours tape. Re-read every ${every}.`,
+			time
 		};
 	}
-	if (time) return { text: time, title: `Last ${label} trade ${time}, from Nasdaq's delayed extended-hours tape.` };
+	if (time) return { text: time, title: `Last ${label} trade ${time}, from Nasdaq's delayed extended-hours tape.`, time };
 	if (every) {
 		return {
 			text: `refreshes every ${every}`,
@@ -240,5 +258,5 @@ export function extendedAsOf(
 	session: 'pre' | 'post',
 	stamp: PriceStamp
 ): PriceStamp & { session: 'pre' | 'post' } {
-	return { session, text: stamp.text, title: stamp.title };
+	return { session, text: stamp.text, title: stamp.title, ...(stamp.time ? { time: stamp.time } : {}) };
 }

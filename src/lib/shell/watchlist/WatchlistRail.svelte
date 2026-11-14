@@ -194,12 +194,13 @@
 	}
 
 	.columns {
+		font-family: var(--font-num);
 		display: grid;
 		grid-template-columns: 1fr 62px 52px 14px;
 		gap: 0 6px;
 		padding: 5px 10px;
 		font-size: var(--text-micro);
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-caption);
 		border-bottom: 1px solid var(--ink-rule-soft);

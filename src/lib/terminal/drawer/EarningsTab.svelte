@@ -550,8 +550,9 @@
 	}
 
 	.label {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
-		letter-spacing: 0.1em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-label);
 	}
@@ -583,6 +584,7 @@
 	}
 
 	.pill {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
 		letter-spacing: 0.06em;
 		border: 1px solid var(--ink-border-soft);
@@ -622,6 +624,7 @@
 	}
 
 	.facts dd {
+		font-family: var(--font-num);
 		text-align: right;
 		color: var(--ink-value);
 	}
@@ -672,13 +675,15 @@
 	}
 
 	.tile-label {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-caption);
 	}
 
 	.tile-value {
+		font-family: var(--font-num);
 		font-size: var(--text-hero-stat);
 		font-weight: 600;
 		letter-spacing: -0.01em;
@@ -796,8 +801,9 @@
 	 * render at the body's type instead of the micro caps they are.
 	 */
 	.head-row span {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-caption);
 	}
@@ -817,8 +823,9 @@
 	}
 
 	.median-label {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
-		letter-spacing: 0.1em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-label);
 	}
@@ -854,6 +861,7 @@
 	}
 
 	.c-move {
+		font-family: var(--font-num);
 		flex: none;
 		width: 68px;
 		text-align: right;
@@ -861,6 +869,7 @@
 	}
 
 	.c-gap {
+		font-family: var(--font-num);
 		width: 76px;
 		font-weight: 500;
 	}
@@ -881,6 +890,7 @@
 	}
 
 	.reported {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
 		color: var(--ink-caption-dim);
 	}
@@ -892,16 +902,19 @@
 	}
 
 	.est {
+		font-family: var(--font-num);
 		font-size: var(--text-row);
 		color: var(--ink-caption-dim);
 	}
 
 	.act {
+		font-family: var(--font-num);
 		font-size: var(--text-row);
 		color: var(--ink-value);
 	}
 
 	.surprise {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
 	}
 
@@ -954,12 +967,13 @@
 	}
 
 	.legend {
+		font-family: var(--font-num);
 		display: flex;
 		align-items: baseline;
 		gap: 14px;
 		padding: 0 0 10px;
 		font-size: var(--text-micro);
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-caption);
 	}
@@ -1137,6 +1151,7 @@
 	   result. Opacity only — a number that slid into place is a number you have
 	   to wait for. */
 	.bar-value {
+		font-family: var(--font-num);
 		font-size: var(--text-tag);
 		animation: surface var(--dur-meter) var(--ease) backwards;
 		animation-delay: calc(var(--stagger) * var(--i));
@@ -1156,6 +1171,7 @@
 	}
 
 	.axis-labels {
+		font-family: var(--font-num);
 		display: flex;
 		gap: 5px;
 		font-size: var(--text-tag);

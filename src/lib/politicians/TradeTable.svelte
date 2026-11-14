@@ -201,6 +201,7 @@
 	}
 
 	.num {
+		font-family: var(--font-num);
 		text-align: right;
 	}
 
@@ -237,9 +238,10 @@
 	}
 
 	.seat {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
 		color: var(--ink-label);
-		letter-spacing: 0.04em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		white-space: nowrap;
 	}
@@ -338,9 +340,10 @@
 
 	.owner,
 	.amended {
+		font-family: var(--font-num);
 		display: inline-block;
 		font-size: var(--text-tag);
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		padding: 2px 6px;
 		border-radius: var(--r-pill);
@@ -362,7 +365,12 @@
 
 	/* ---- Amount ---- */
 
+	.traded {
+		font-family: var(--font-num);
+	}
+
 	.figure {
+		font-family: var(--font-num);
 		font-size: var(--text-figure);
 		color: var(--ink-value);
 	}

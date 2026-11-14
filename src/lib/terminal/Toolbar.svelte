@@ -113,6 +113,7 @@
 	}
 
 	.segment {
+		font-family: var(--font-num);
 		font-size: var(--text-small);
 		padding: 3px 9px;
 		border-radius: 6px;
@@ -140,6 +141,7 @@
 	   inside one, so a narrow column moves High and Low to a second line before
 	   anything is pushed sideways. */
 	.readout {
+		font-family: var(--font-num);
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: flex-end;
@@ -162,7 +164,10 @@
 		gap: 14px;
 	}
 
+	/* The readout's words ("Since", "High", the date) stay in the UI's face;
+	   only its figures are the measure's (#198). */
 	.label {
+		font-family: var(--font-ui);
 		color: var(--ink-tertiary);
 	}
 

@@ -259,6 +259,7 @@
 	}
 
 	.ends {
+		font-family: var(--font-num);
 		display: flex;
 		justify-content: space-between;
 		font-size: var(--text-caption);
@@ -266,6 +267,7 @@
 	}
 
 	.time {
+		font-family: var(--font-num);
 		flex: none;
 		min-width: 0;
 		font-size: var(--text-small);

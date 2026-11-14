@@ -91,6 +91,7 @@
 	   the label's 15px (#189); below 1024 the strip is the touch target's. */
 	.th {
 		align-self: stretch;
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
