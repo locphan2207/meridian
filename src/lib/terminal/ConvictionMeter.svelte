@@ -107,8 +107,8 @@
 	 * The hover wave: the pointer anywhere in the zone around the meter raises
 	 * the bar whose column it is in, and that bar's neighbours by a falloff, to
 	 * a height that follows how near the pointer is vertically: all of it
-	 * within `PLATEAU` px above the bars and anywhere over the button (the
-	 * bars, the tally and the link under them), fading to none at the zone's
+	 * within `PLATEAU` px above the meter and anywhere over the button (the
+	 * meter, the tally and the link under them), fading to none at the zone's
 	 * edge. The arithmetic
 	 * is `domain/meterWave.ts`; this is the plumbing, and it is kept cheap.
 	 *
@@ -132,10 +132,10 @@
 	let queued = 0;
 	let x = 0;
 	let y = 0;
-	/* How far above the bars the wave still stands at full height. The button
+	/* How far above the meter the wave still stands at full height. The button
 	   is the rest of the plateau: the pointer on the meter, its tally or its
 	   link is plainly on it. */
-	const PLATEAU = 16;
+	const PLATEAU = 6;
 	let box: { first: number; last: number; core: Span; zone: Span } | undefined;
 	const lifts: number[] = [];
 
@@ -217,7 +217,7 @@
 	The zone around the button is where the hover wave listens (see `.zone`):
 	the button plus the band's empty padding above it, so the pointer need not
 	be on a bar for the meter to answer: the wave stands at full height
-	from `PLATEAU` px above the bars down over the whole button. Outside the button, so the zone
+	from `PLATEAU` px above the meter down over the whole button. Outside the button, so the zone
 	hovers and does not click — a press above the meter opens nothing. The
 	button inside it is left unindented, so the zone did not rewrite every
 	line of the meter.
@@ -323,30 +323,31 @@
 
 <style>
 	/*
-	 * Where the hover wave listens: 30px above the bars, and the button.
+	 * Where the hover wave listens: 12px above the meter, and the button.
 	 *
-	 * `nearness` gives the wave its full height on a plateau — 16px above the
-	 * bars and everywhere over the button, tally and link included — and
-	 * fades it to nothing over the 14px more up to this box's top edge. The
+	 * `nearness` gives the wave its full height on a plateau — 6px above the
+	 * meter and everywhere over the button, tally and link included — and
+	 * fades it to nothing over the 6px more up to this box's top edge. The
 	 * zone's own box is what it measures, so the padding here is the reach.
 	 * The button's -6px margins put its box 6px outside this one's content on
-	 * every side, so the top is 30px of padding over the bars and the bottom
-	 * 6px past the tally, which already stands 20px under them. From 768 up
-	 * the meter sits beside the sentence, never under it, and the band leaves
-	 * 32px or more above the bars at every width it is drawn at (measured 768
-	 * to 2560 after the row of names was dropped, October 2026: 34.5 below
-	 * 1024, 32.2 from 1024, 40.9 from 1600), so the zone covers band padding
-	 * and nothing else: not the sentence, whose text stays selectable, and not
-	 * the chart below. Padding taken back by an equal negative margin, so the
-	 * band lays the meter out exactly where it did before the zone. A column,
-	 * so the button keeps its own width from the rules below.
+	 * every side, so the top is 12px of padding over the meter and the bottom
+	 * 6px past the tally. It was 30px when the meter was a 6px row, with 32px
+	 * or more of band above it; the 56px meridian (#196) makes the button the
+	 * band's tallest thing at most widths, and the band then leaves 13px
+	 * between its edge and the meter (measured 768 to 2560: 13 at 900, 1280–1599
+	 * and from 1920, 17.2 at 1024 and 1280, more where the sentence takes three
+	 * lines), so 12 is the reach that stays on band padding at every width: not
+	 * over the island above, not the sentence, whose text stays selectable,
+	 * and not the chart below. Padding taken back by an equal negative margin,
+	 * so the band lays the meter out exactly where it did before the zone. A
+	 * column, so the button keeps its own width from the rules below.
 	 */
 	.zone {
 		flex: none;
 		display: flex;
 		flex-direction: column;
-		padding: 30px 0 6px;
-		margin: -30px 0 -6px;
+		padding: 12px 0 6px;
+		margin: -12px 0 -6px;
 	}
 
 	.conviction {
@@ -533,7 +534,7 @@
 	 * as `WAVE_RAISE` (1.4× a bar, short of the arrival's 1.5× peak; 2× a
 	 * pill), the cells either side by half the crest's extra and the next pair
 	 * out by a quarter. How much of that the wave takes follows the pointer's
-	 * height: all of it from 16px above the meter down over the whole button,
+	 * height: all of it from 6px above the meter down over the whole button,
 	 * none at the zone's edge, linearly between (`domain/meterWave.ts`, which
 	 * also turns each share into the `--scale` the handler writes). Every cell
 	 * eases to its new scale on `--dur-hover`, so a pointer drawn across the

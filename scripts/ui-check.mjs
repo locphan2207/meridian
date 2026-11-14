@@ -1334,9 +1334,12 @@ async function suitePhone(browser) {
 	 * for a quote header a line taller — and short of what the band would
 	 * need to grow back. That was measured with no extended print. Its row and
 	 * the dated stamp under it are 41px more, and are a state the page is in
-	 * every evening and weekend: 597 with a three-line sentence. 620 is that
-	 * with slack, and still short of 635, which is the old band's start with
-	 * no print at all — so the band growing back still fails it.
+	 * every evening and weekend: 597 with a three-line sentence. 620 was that
+	 * with slack. The meridian (#196) made the card's meter 40px from 18, the
+	 * phone board's figure, so the same state is 619 and measured 631 on a
+	 * Saturday evening (NVDA, three lines, the print and its stamp). 645 is
+	 * that with slack, and still short of the old 206px band with the print
+	 * showing (676) — so the band growing back still fails it.
 	 */
 	// Measured once the sentence has landed: a placeholder is a different
 	// height on purpose on `main`, and a check that read it would pass there.
@@ -1348,7 +1351,7 @@ async function suitePhone(browser) {
 	const tabsAt = await page.evaluate(() =>
 		Math.round(document.querySelector('[role="tablist"]')?.getBoundingClientRect().top ?? Infinity)
 	);
-	check('phone: the drawer\'s tabs start above y=620', tabsAt < 620, { tabsAt });
+	check('phone: the drawer\'s tabs start above y=645', tabsAt < 645, { tabsAt });
 
 	await topBarFits(page, 'phone');
 	await asOfLine(page, 'phone');
