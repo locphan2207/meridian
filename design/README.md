@@ -134,7 +134,11 @@ vocabulary ("AAPL's signals tilt bearish — MACD and retail sentiment are
 bearish, trend is bullish"), and the meter beside it is drawn to be read against
 it: every bar is named (on hover — there is no row of names under the bars, the
 owner's choice of October 2026), every check the sentence names is a bar a
-reader can find, and the tally counts what the bars show. The meter is also the way in — it opens the
+reader can find, and the tally counts what the bars show. The meter is a
+meridian, the brand mark's line (#196): a bullish check is a bar above a line
+through its middle, a bearish one a bar below it, a neutral one a grey pill on
+it and one with no data the same pill hollow, so which way a check leans is
+where it sits, and colour only repeats it. The meter is also the way in — it opens the
 Signals tab, where each check says what it found — because a verdict a newcomer
 cannot trace back to its evidence is an assertion, not a read. It carries no
 percentage: a conviction score that could not say which way, over a basis the
@@ -245,13 +249,18 @@ redrawn (#194).
 
 **Verdicts have their own tokens** (`--verdict-bull`, `--verdict-bear`,
 `--verdict-bull-strong`, `--verdict-bear-strong`, `--verdict-neutral`,
-`--verdict-absent`), since October 2026, in two volumes by the owner's call. The
+`--verdict-absent`, and the meter's `--meter-line`), since October 2026, in two
+volumes by the owner's call. The
 **strong** pair has the price colours' values and draws the read band's main
 meter and tally and the bullish / bearish pills (the signal board's, and the
 screener's, which is the same component). The **soft** pair, a muted green and
 red, draws the rail's mini-meter and the Signals tab's evidence — the Stocktwits
 bull/bear split and the analysts' buy/hold/sell bar and counts. Neutral and
-absent have one form. Verdicts used to borrow `--up`/`--down` outright; the soft
+absent have one form: neutral an opaque grey (41% ink mixed into the panel,
+`#6F6E6A`) so the meter's line stops at it rather than showing through, and
+absent the surface it sits on with a 1px outline at 55% ink. The line is 26%
+ink. Where each sits — above, below, on the line or hollow — is one table,
+`domain/meterCell.ts`, which every meter draws from (#196). Verdicts used to borrow `--up`/`--down` outright; the soft
 pair came in because, with the rail's % column and the quote header beside
 them, the screen was a wall of red and green, and the stance is about the
 **signals, not the price**. The strong pair is a token of its own so a
@@ -528,25 +537,30 @@ the reader already knows they did.
 
 The one other thing in this class is a pointer's own position, which is not a
 click and is not acknowledged as one: **the conviction meter under a mouse**
-rises as a wave that follows the pointer. Anywhere in the zone — 30px above the
-bars down to the foot of the button — the bar in the pointer's column is the crest — up to three times its
-height — with its neighbours at half the crest's extra height and the next pair
-out at a quarter, the arrival swell's three-bar crest with a shoulder each side.
-How high the wave stands follows how near the pointer is: all of it from 16px
-above the bars and anywhere over the button (bars, tally and link), fading to
-none at the zone's edge, so the pointer need not be on a 6px bar. Every bar eases on `--dur-hover`, so the
-crest is pulled along behind a pointer drawn across the meter. The crest carries
-its short name above it (the label `checkNames.ts` gives the meter) once the
-wave is at half height. It answers a question the reader is visibly asking —
-which bar is this? — now the only place a bar's short name is drawn, without the
-wait of a native title, and without asking for a 6px target. It moves nothing:
-`scale` from each bar's floor, painted over the band's own padding, the label
-out of flow, and the zone it listens in is band padding beside the sentence,
-never the text or the chart. Only on `(hover: hover) and (pointer: fine)`; never
-while the read is loading; and a bar rises only once its own arrival swell has
-ended, so the arrival is never interrupted, multiplied or replayed. Below 768 it
-rises at the swell's 2× without a label, and its zone stops at the 7px gap under
-the sentence. Under reduced motion it still rises and names itself, unanimated.
+rises as a wave that follows the pointer. Anywhere in the zone — 12px above the
+meter down to the foot of the button — the cell in the pointer's column is the
+crest, with its neighbours at half the crest's extra height and the next pair
+out at a quarter, the arrival's three-cell crest with a shoulder each side.
+Each cell rises in its own direction: a bullish bar further up from the line,
+a bearish one further down, a pill swelling about it — a bar to 1.4× its
+height, under the arrival's 1.5× peak, and a pill to 2× (`WAVE_RAISE`).
+How high the wave stands follows how near the pointer is: all of it from 6px
+above the meter and anywhere over the button (meter, tally and link), fading to
+none at the zone's edge. Every cell eases on `--dur-hover`, so the crest is
+pulled along behind a pointer drawn across the meter. The crest carries its
+short name (the label `checkNames.ts` gives the meter) once the wave is at half
+height, in the half of its slot its check leaves empty — under the line for a
+bullish bar, over it for a bearish bar or a pill — so it stays inside the
+meter's box. It answers a question the reader is visibly asking — which bar is
+this? — now the only place a bar's short name is drawn, without the wait of a
+native title. It moves nothing: `scale` from each cell's end on the line (a
+pill's centre), painted over the band's own padding, the label out of flow,
+and the zone it listens in is band padding beside the sentence, never the text
+or the chart. Only on `(hover: hover) and (pointer: fine)`; never while the
+read is loading; and a cell rises only once its own arrival has ended, so the
+arrival is never interrupted, multiplied or replayed. Below 768 it rises
+without a label, and its zone stops at the 7px gap under the sentence. Under
+reduced motion it still rises and names itself, unanimated.
 
 **2. A measurement drawn once, on arrival.** The conviction meter's cells, the
 fear & greed arc and needle, the map's sector
@@ -573,21 +587,24 @@ nothing for a mount animation to replay on. A new surface that wants to be drawn
 has to say what stops it being drawn again.
 
 The conviction meter's cells do both at once, and that is its wave: each cell
-fills from the left and, as it does, swells to four times its height — 24px
-from a 6px row, all of it upward from the cell's floor, which does not move —
-and settles back; below 768, where the meter sits 7px under the sentence, the
-peak is twice the height so the swell stops short of the text. The cells start a beat apart on their own
-`--stagger-wave` (90ms), and each swell lasts four beats (`--dur-wave`,
-360ms) on a symmetric sine (`--ease-wave`), so at every crest three bars are
-up: the middle at the peak, its neighbours at exactly half its extra height,
-the rest at rest. The crest travels left to right across the eleven bars as
-they land, so the answer arriving is visibly one gesture — 1.26s end to end.
-The fill and the swell are separate animations on `transform` and `scale`, so
-each has its own curve. It is drawn with those alone, so the band never
-changes height and nothing below it moves. What stops it
-replaying is the same thing that stops the fill: the cells exist only once the
-read has settled, so a new symbol (pending, then settled) plays it and a quote
-poll does not — a check that flips on a poll crosses colour without swelling.
+grows out of the line in its own direction, past its height, and settles back
+— a bullish bar up from the line and a bearish one down from it, to 1.5× its
+height at the peak (`--wave-peak-bar`), a neutral or hollow pill about the
+line, to 2× (`--wave-peak-pill`). The cells start a beat apart on their own
+`--stagger-wave` (90ms), and each arrival lasts four beats (`--dur-wave`,
+360ms), peaking at its middle on a symmetric sine (`--ease-wave`) each half,
+so at every crest three cells are in motion: the middle at its peak, the one
+behind half-way down from its own, the one ahead half-way up to its own. The
+crest travels left to right across the eleven cells as they land, so the
+answer arriving is visibly one gesture — 1.26s end to end. It is drawn with
+`scale` alone, from each cell's end on the line, so the overshoot is painted
+over the band's padding — 7px past the meter's 56px box at most, inside the
+13px the band has — and the band never changes height and nothing below it
+moves (measured pending, mid-arrival and settled at 1440 and 390, #196). What
+stops it replaying: the cells exist only once the read has settled, so a new
+symbol (pending, then settled) plays it and a quote poll does not; a check
+that flips on a poll takes its new place at once and crosses colour, and the
+animation's name does not change with the place, so nothing restarts it.
 The signal board in the drawer does not animate at all: its verdicts appear at
 once when the read settles (the owner's call, October 2026 — the row-by-row
 arrival replayed on every opening of the tab and read as a delay).
@@ -596,18 +613,19 @@ One loop is allowed, and only one: **the meters' loading blink.** While a read
 is out, each of the eleven bars blinks between two greys on its own period and
 from its own offset (`--dur-blink-*`, `--delay-blink-*`, a fixed table indexed
 by position), so the meter flickers like a machine's indicator lights — never a
-wave, never in step. On the band's meter the blink also **chops**: each bar
-rises and falls in height on two swells of its own, one on its blink period and
-one on a second, non-harmonic table (`--dur-chop-*`, `--amp-chop-*`), so the
-row moves like choppy water with every bar out of step with the next. The chop
-is `scale` and `transform` from the bar's floor and never above the arrival
-swell's peak (4×, 2× below 768). The rail's mini-meters blink only. It is neither class above, and it is allowed because it is
+wave, never in step. On the band's meter the blink also **chops**: each bar is
+a grey pill on the line that grows and shrinks about it on two swells of its
+own, one on its blink period and one on a second, non-harmonic table
+(`--dur-chop-*`, `--amp-chop-*`), so the row moves like choppy water with every
+bar out of step with the next. The chop is `scale` and `transform` about the
+pill's centre, so it is symmetric about the line and no frame of it is above or
+below — none implies a direction — and never past 4× (a 24px pill, short of a
+bar). The rail's mini-meters blink only, each a 6×3 bar on the middle. It is neither class above, and it is allowed because it is
 a loading state, which the States table already permits — "here is the shape of
 what's coming", and the shape here is eleven checks read independently, each
 settling when it does. What bounds it: greys only and always below the neutral
-fill, so no frame of it can be read as a verdict; on the settled cell's own
-box, with the chop painted over the space above it, so nothing moves when the
-read lands; a fixed table, so nothing
+fill, so no frame of it can be read as a verdict; on the neutral cell's box,
+with the chop painted about it, so nothing moves when the read lands; a fixed table, so nothing
 about it is generated; it ends the moment the read does; on the rail only the
 one row on the wire blinks, the queued rows holding still; and under reduced
 motion it is a still, flat grey bar.
@@ -615,7 +633,10 @@ motion it is a still, flat grey bar.
 A value that changes *after* it has been drawn eases to the new one rather than
 snapping — the dial's needle, a conviction cell whose check flipped. That is not
 a third category; it is the same measurement, and only its colour or angle moves,
-never its position.
+never its position — with one exception since the meter became a meridian: a
+cell whose check flipped side takes its new place at once, because its place
+is the reading, and an eased slide from below the line to above it would draw
+every reading in between.
 
 ### Sets land on one beat
 
@@ -755,8 +776,9 @@ The layout changes, not just the spacing:
   320 is not supported.
 
   **Signal Read is a compact card.** At 206px it was a quarter of an iPhone 14
-  and left three rows of the drawer above the bottom bar; it is 109 now, and
-  the drawer's tabs start at y=538 rather than 635. It keeps the eyebrow, the
+  and left three rows of the drawer above the bottom bar; it was 109 with a
+  two-line sentence and an 18px meter, and is 125 with the 40px meridian
+  (#196). It keeps the eyebrow, the
   sentence — in Newsreader, because it is the product speaking, at body size
   (17px) — and the eleven bars. Their names go under them only where eleven
   fit at the 11px floor, which no phone is wide enough for, so on a phone the
@@ -967,6 +989,42 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-11-14 — The meter becomes a meridian** (#196, part of #185; the
+  owner approved it that day, asked about this change specifically: "Ignore
+  the old design rules"). The meter was eleven 6px bars where a bullish bar and
+  a bearish one differed only in colour, and at the rail's 5×3 cells that was a
+  few pixels of hue. It takes the brand mark's line: a bullish check is a bar
+  above a line through the meter's middle, a bearish one a bar below, a
+  neutral one a grey pill on it (opaque, `#6F6E6A`, so the line stops at it)
+  and no data the same pill hollow (the surface, a 1px outline at 55% ink).
+  From 768 the meter is 56px, eleven equal slots 4px apart, 22px bars 2px off
+  the line, 6px pills, radius 3 (`--r-bar`), the line 1px at 26% ink
+  (`--meter-line`); below 768 it is 40px, 15px bars, 3px apart. The rail's mini
+  meter is 86×11 — 6px cells 2px apart, a bar 4.5px above or below the middle,
+  a neutral 2px on it, no data a 5×3 outline, no line — in the soft pair, and
+  the condensed bar draws the same in the strong pair. One table,
+  `domain/meterCell.ts`, gives every meter its places and boxes, tested; the
+  Signal Board's verdicts are still pills, which #201 turns into this mark.
+  The arrival grows each bar out of the line in its own direction to 1.5× and
+  back, and swells each pill about the line to 2× and back, on the same beat,
+  order and three-cell crest; 1.5× is the issue's starting peak, kept after
+  recording it beside 1.25× (the overshoot barely showed past the growth) and
+  1.75× (the crest bar stood well clear of its neighbours), and 2× for a pill because 1.5× of 6px was too small to read as
+  part of the wave. The hover wave raises each cell in its own direction (a bar
+  to 1.4×, a pill to 2×, `WAVE_RAISE` in `domain/meterWave.ts`); the crest's
+  name moved into the half of its slot its check leaves empty, because over a
+  raised bullish bar it stood 10px out of the band, and the zone the wave
+  listens in reaches 12px above the meter, from 30, because the band now
+  leaves 13px there and 30 would have lain over the island above. The loading chop grows
+  about the line, symmetric, so no frame implies a direction. The band's foot
+  now reserves two lines, because the taller meter makes the button set the
+  band's height and a wrapping tally grew it 18px as the read landed; pending,
+  mid-arrival and settled are one height at 1440 (122px, from 102) and at 390
+  (the card 125 with a two-line sentence). The button's name, each slot's
+  title, the beat, the order, the counts, the hover naming and the rule that
+  the arrival fires once are unchanged. Supersedes "the wave keeps its floor"
+  (2026-10-23) and the 6px-row geometry.
 
 - **2026-11-14 — every control takes a full press (#189, part of #185).**
   Measured on 13 November: 34 of the 56 controls on the terminal at 1440 were
@@ -1712,7 +1770,8 @@ decision was made is not recoverable from the code.
   says which row is being read. `signalReads.reading()` is the pure read
   that tells the two apart. Under reduced motion every bar is the still grey.
   The Motion section records why this loop is allowed and what bounds it.
-- **2026-10-23 — The wave keeps its floor.** The swell grew each cell 9px up and 9px down, because `transform-origin` was `left center`; it is now `left bottom`, so bars rise from a fixed floor like a chart's, 18px at the peak, and below 768 the peak is 2× so it stops short of the sentence.
+- **2026-10-23 — The wave keeps its floor** (superseded 2026-11-14, #196: the
+  bars grow out of the meter's line now, not from a floor). The swell grew each cell 9px up and 9px down, because `transform-origin` was `left center`; it is now `left bottom`, so bars rise from a fixed floor like a chart's, 18px at the peak, and below 768 the peak is 2× so it stops short of the sentence.
 
 - **2026-10-23 — Wave v2, a smaller rail meter, no range dot.** The owner
   found the meter's wave abrupt and small. **The wave** now has its own beat,

@@ -4,6 +4,7 @@
 	import type { QuoteView } from '$lib/domain/quote';
 	import type { Read } from '$lib/domain/theRead';
 	import Sparkline from '$lib/terminal/rail/Sparkline.svelte';
+	import MiniMeter from '$lib/ui/MiniMeter.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	interface Props {
@@ -70,11 +71,9 @@
 		<Skeleton width="160px" height="10px" />
 	{:else}
 		<span class="read">
-			<span class="meter" aria-hidden="true">
-				{#each read.meter as verdict, i (i)}
-					<span class="cell" data-verdict={verdict}></span>
-				{/each}
-			</span>
+			<!-- The band's meter at the rail's size (`MINI`, `domain/meterCell.ts`),
+			     in the band's own strong pair. -->
+			<MiniMeter meter={read.meter} tone="strong" />
 			<span class="stance">{tally}</span>
 		</span>
 	{/if}
@@ -225,33 +224,6 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
-	}
-
-	/* The band's meter at the rail's size: eleven cells in check order, in the
-	   band's own (strong) verdict pair, an outline where a check had no input. */
-	.meter {
-		flex: none;
-		display: flex;
-		gap: 2px;
-	}
-
-	.cell {
-		width: 5px;
-		height: 8px;
-		background: var(--verdict-neutral);
-	}
-
-	.cell[data-verdict='BULLISH'] {
-		background: var(--verdict-bull-strong);
-	}
-
-	.cell[data-verdict='BEARISH'] {
-		background: var(--verdict-bear-strong);
-	}
-
-	.cell[data-verdict='ABSENT'] {
-		background: none;
-		box-shadow: inset 0 0 0 1px var(--verdict-absent);
 	}
 
 	.stance {

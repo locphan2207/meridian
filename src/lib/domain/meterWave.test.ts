@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { NAME_AT, WAVE_FALLOFF, crestAt, liftAt, nearness } from './meterWave';
+import { NAME_AT, WAVE_FALLOFF, WAVE_RAISE, crestAt, liftAt, nearness, scaleAt } from './meterWave';
 
 /**
  * The meter's hover wave. Eleven bars; the centres here are 10px apart from
@@ -123,5 +123,47 @@ describe('each bar’s lift', () => {
 	it('names the crest only once it has plainly risen', () => {
 		expect(NAME_AT).toBeGreaterThan(0);
 		expect(NAME_AT).toBeLessThan(WAVE_FALLOFF[0]);
+	});
+});
+
+describe('the raise, in each cell’s own direction', () => {
+	it('is no scale at all with no lift', () => {
+		for (const place of ['above', 'below', 'on', 'hollow'] as const) {
+			expect(scaleAt(place, 0)).toBe(1);
+		}
+	});
+
+	it('takes a bar, above or below, to the same raise', () => {
+		expect(scaleAt('above', 1)).toBe(WAVE_RAISE.bar);
+		expect(scaleAt('below', 1)).toBe(WAVE_RAISE.bar);
+		expect(scaleAt('above', 0.5)).toBeCloseTo(1 + (WAVE_RAISE.bar - 1) / 2);
+	});
+
+	it('swells a pill, filled or hollow, by its own raise', () => {
+		expect(scaleAt('on', 1)).toBe(WAVE_RAISE.pill);
+		expect(scaleAt('hollow', 1)).toBe(WAVE_RAISE.pill);
+	});
+
+	it('keeps a bar’s raise under the arrival’s 1.5× peak', () => {
+		expect(WAVE_RAISE.bar).toBeLessThan(1.5);
+	});
+
+	it('keeps a raised pill shorter than a resting bar', () => {
+		// 6px pill, 22px bar (domain/meterCell.ts BAND)
+		expect(6 * WAVE_RAISE.pill).toBeLessThan(22);
+	});
+
+	it('clamps a lift outside 0 to 1', () => {
+		expect(scaleAt('above', 2)).toBe(WAVE_RAISE.bar);
+		expect(scaleAt('on', -1)).toBe(1);
+	});
+
+	it('follows the crest’s falloff along the meter', () => {
+		const places = ['above', 'below', 'on', 'hollow', 'above'] as const;
+		const scales = places.map((p, i) => scaleAt(p, liftAt(i, 0, 1)));
+		expect(scales[0]).toBe(WAVE_RAISE.bar);
+		expect(scales[1]).toBeCloseTo(1 + (WAVE_RAISE.bar - 1) * 0.5);
+		expect(scales[2]).toBeCloseTo(1 + (WAVE_RAISE.pill - 1) * 0.25);
+		expect(scales[3]).toBe(1);
 	});
 });
