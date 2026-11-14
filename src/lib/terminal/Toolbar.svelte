@@ -1,45 +1,46 @@
 <script lang="ts">
 	import { BAR_RANGES } from '$lib/data/api';
 	import { terminal } from '$lib/state/terminal.svelte';
-	import type { ChartReadout } from '$lib/domain/chart';
+	import type { BarReadout, RangeSummary } from '$lib/domain/chart';
 	import { NONE } from '$lib/domain/format';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	interface Props {
-		/** Absent while the bars for this range are still in flight. */
-		geometry: ChartReadout | undefined;
-		changePct: string;
-		dir?: 'up' | 'down';
+		/**
+		 * What the range did (`rangeSummary`): absent while its bars are in
+		 * flight. The page computes it from the bars the chart draws.
+		 */
+		summary: RangeSummary | undefined;
+		/** The bar under the chart's pointer, which replaces the summary while there is one. */
+		hover?: BarReadout;
 		/**
 		 * The bars behind the readout have not come back yet.
 		 *
-		 * `geometry` alone cannot say this. It is `undefined` both while the bars
-		 * are in flight and when the range genuinely returned none, and those want
-		 * opposite marks — so this row printed `O — H — L — C —` through every
-		 * load and every range change, four settled-looking answers to a question
-		 * still on the wire.
+		 * `summary` alone cannot say this: it is `undefined` both while the bars
+		 * are in flight and once their read has failed, and those want opposite
+		 * marks — a skeleton for a question still on the wire, a dash for one
+		 * that was answered with nothing.
 		 */
 		pending?: boolean;
 	}
 
-	let { geometry, changePct, dir, pending = false }: Props = $props();
+	let { summary, hover, pending = false }: Props = $props();
 
 	// The range chips used to come from `domain/series.ts`, which generated the
 	// bars as well as naming the ranges. The generator is gone; the range list is
 	// part of the wire contract now, because the server has to answer for each.
 	const RANGES = BAR_RANGES;
 
-	// A dash rather than a stale number while bars are loading. The readout is
-	// four figures with no label of their own, so showing the previous symbol's
-	// would be indistinguishable from showing this one's.
-	const readout = $derived(geometry ?? { o: NONE, h: NONE, l: NONE, c: NONE });
+	const NO_SUMMARY: RangeSummary = { since: 'Since', pct: NONE, abs: NONE, high: NONE, low: NONE };
 
 	// The design's drawing-tool row and indicator chips lived here while the
 	// chart was hand-rolled SVG and neither could do anything. They were removed
 	// when TradingView took the chart, and stay removed now Meridian draws it
 	// again: the chart is a line with a crosshair, and a row of dead controls
-	// would promise more. What's left is the range, and the readout of the last
-	// bar.
+	// would promise more. What's left is the range, and the readout: what the
+	// range did, or the bar under the pointer. It used to be the last bar's
+	// open, high, low and close, which on the session's bar repeated the quote
+	// header one row up.
 </script>
 
 <div class="toolbar">
@@ -57,20 +58,38 @@
 
 	<div class="spacer"></div>
 
-	<div class="ohlc">
-		{#if pending}
-			<!-- The letters stay: which four figures are coming is known even while
-			     the figures are not. Only the values are withheld. -->
-			{#each ['O', 'H', 'L', 'C'] as letter (letter)}
-				<span class="loading">{letter} <Skeleton width="34px" height="9px" /></span>
-			{/each}
-			<span class="loading"><Skeleton width="40px" height="9px" /></span>
+	<div class="readout">
+		{#if hover}
+			<span class="label">{hover.date}</span>
+			<span class="group">
+				<span><span class="label">O</span> {hover.o}</span>
+				<span><span class="label">H</span> {hover.h}</span>
+				<span><span class="label">L</span> {hover.l}</span>
+				<span><span class="label">C</span> {hover.c}</span>
+			</span>
+		{:else if pending}
+			<!-- The labels that are known stay; only the figures are withheld. -->
+			<span class="loading">
+				<span class="label">Since</span>
+				<Skeleton width="40px" height="9px" />
+				<Skeleton width="44px" height="9px" />
+			</span>
+			<span class="group">
+				<span class="loading"><span class="label">High</span> <Skeleton width="40px" height="9px" /></span>
+				<span class="loading"><span class="label">Low</span> <Skeleton width="40px" height="9px" /></span>
+			</span>
 		{:else}
-			<span>O {readout.o}</span>
-			<span>H {readout.h}</span>
-			<span>L {readout.l}</span>
-			<span>C {readout.c}</span>
-			<span data-dir={dir}>{changePct}</span>
+			<!-- Settled with no summary — the read failed: a dash per figure. -->
+			{@const shown = summary ?? NO_SUMMARY}
+			<span>
+				<span class="label">{shown.since}</span>
+				<span data-dir={shown.dir}>{shown.pct}</span>
+				{shown.abs}
+			</span>
+			<span class="group">
+				<span><span class="label">High</span> {shown.high}</span>
+				<span><span class="label">Low</span> {shown.low}</span>
+			</span>
 		{/if}
 	</div>
 </div>
@@ -78,7 +97,7 @@
 <style>
 	.toolbar {
 		flex: none;
-		height: 32px;
+		min-height: 32px;
 		display: flex;
 		align-items: center;
 		gap: 14px;
@@ -117,17 +136,40 @@
 		flex: 1;
 	}
 
-	.ohlc {
+	/* The figures in the readout ink, their labels a step quieter; only the
+	   move takes a direction's colour. Wraps between figures rather than
+	   inside one, so a narrow column moves High and Low to a second line before
+	   anything is pushed sideways. */
+	.readout {
 		display: flex;
-		gap: 10px;
-		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		align-items: baseline;
+		gap: 2px 14px;
+		min-width: 0;
+		font-size: var(--text-small);
+		color: var(--ink-secondary);
+	}
+
+	.readout > span,
+	.group > span {
 		white-space: nowrap;
 	}
 
-	/* Keeps the placeholder inline with its letter and on the same baseline the
+	/* High with Low, and O through C, wrap as one: a phone always has the
+	   same two lines, so changing range never moves the chart below. */
+	.group {
+		display: flex;
+		gap: 14px;
+	}
+
+	.label {
+		color: var(--ink-tertiary);
+	}
+
+	/* Keeps the placeholder inline with its label and on the same baseline the
 	   digits use, so the row doesn't change height when the bars land. */
-	.ohlc .loading {
+	.loading {
 		display: flex;
 		align-items: center;
 		gap: 4px;
@@ -141,14 +183,28 @@
 		color: var(--down-text);
 	}
 
-	/* Below 768 only the range chips survive, per the design's stated order. */
+	/* Below 768 the readout takes the lines under the chips, flush left: the
+	   move on one, High and Low (or O to C) on the next. */
 	@media (max-width: 767px) {
-		.ohlc {
+		.toolbar {
+			flex-wrap: wrap;
+			row-gap: 4px;
+			padding: 0 10px;
+		}
+
+		.segmented {
+			margin-top: 2px;
+		}
+
+		.spacer {
 			display: none;
 		}
 
-		.toolbar {
-			padding: 0 10px;
+		.readout {
+			flex-basis: 100%;
+			flex-direction: column;
+			align-items: flex-start;
+			padding-bottom: 6px;
 		}
 	}
 </style>

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { ApiBar, ApiBarSession, BarRange } from '$lib/data/api';
 	import {
+		type ChartPoint,
+		type HoverBar,
 		REGULAR_WINDOW,
 		baselineOf,
 		chartWindow,
@@ -44,9 +46,16 @@
 		/** Why the last request for these bars failed, in the route's words. */
 		error: string | undefined;
 		onretry: () => void;
+		/**
+		 * The bar under the pointer, and `null` once it leaves — for the
+		 * toolbar's readout. Called from the pointer's own events, so the
+		 * readout follows the reader's hand rather than a data refresh.
+		 */
+		onhover?: (bar: HoverBar | null) => void;
 	}
 
-	let { symbol, range, bars, extended, fiveDay, prevClose, sessionClose, settled, pending, error, onretry }: Props = $props();
+	let { symbol, range, bars, extended, fiveDay, prevClose, sessionClose, settled, pending, error, onretry, onhover }: Props =
+		$props();
 
 	/**
 	 * Meridian's price chart: one line of closing prices, in plain SVG.
@@ -113,7 +122,7 @@
 	const waiting = $derived(range === '5D' && bars !== undefined && fiveDay === undefined);
 
 	/** Every point drawn, oldest first — what the hover snaps to and the axes span. */
-	const points: { date: string; close: number; session?: ApiBarSession }[] = $derived(
+	const points: ChartPoint[] = $derived(
 		day ? day.bars : sessions ? sessions.points : waiting ? [] : chartWindow(bars, range)
 	);
 	/** The regular session: the coloured line, its wash and its colour. On `1D` the extended bars are not in it. */
@@ -220,6 +229,13 @@
 	function track(e: PointerEvent) {
 		const box = (e.currentTarget as Element).getBoundingClientRect();
 		pointer = e.clientX - box.left + LEFT;
+		// `5D`'s intraday points are dated to the minute, as `1D`'s are.
+		if (hovered) onhover?.({ bar: hovered.bar, range: sessions ? '1D' : range });
+	}
+
+	function leave() {
+		pointer = null;
+		onhover?.(null);
 	}
 
 	/* A bar's move from its own basis: an after-hours bar from the session's
@@ -322,7 +338,7 @@
 					role="presentation"
 					onpointermove={track}
 					onpointerdown={track}
-					onpointerleave={() => (pointer = null)}
+					onpointerleave={leave}
 				/>
 			</svg>
 

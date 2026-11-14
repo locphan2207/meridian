@@ -882,6 +882,19 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-14 — the chart toolbar reads what the range did.** With nothing
+  hovered the toolbar printed the last bar's open, high, low and close, which
+  on the session's bar are the quote header's figures one row up (#191, part
+  of the #185 refresh). It now reads the range's own summary — "Since Aug 13
+  +17.38% +53.06 · High 360.48 · Low 302.05": the move since the window's
+  first bar, on `1D` since the previous close ("Since prev close"), then the
+  window's high and low. `rangeSummary` in `domain/chart.ts` reads the chart's
+  window, baseline and live fold, so the move's colour is the line's; only the
+  move is coloured. Hovering the chart shows that bar's date and O/H/L/C,
+  dashes for what `5D`'s fifteen-minute closes do not carry. The readout,
+  hidden below 768 before, now takes two lines under the chips there: the
+  move, then High and Low.
+
 - **2026-11-14 — An ink floor, text tones for gain and loss, and a contrast
   check** (#187, part of the design refresh #185). Measured on 13 November,
   15% of the terminal's characters at 1440 missed WCAG AA, 32% of the
@@ -892,8 +905,8 @@ decision was made is not recoverable from the code.
   and `--down-text` `oklch(0.72 0.17 25)` set every gain and loss figure and
   word; `--up`/`--down` keep every line, bar, fill and wash, and `--ink-mark`
   holds the neutral sparkline, share bar, dots and extended-hours line at the
-  old greys, so nothing drawn changed colour. `check:ui` measures contrast on the terminal's every tab,
-  the screener, Macro, Politicians and the auth screens at 1440, 820 and 390.
+  old greys, so nothing drawn changed colour. `check:ui` measures contrast
+  on the terminal's every tab, the screener, Macro, Politicians and the auth screens at 1440, 820 and 390.
   Rule 3 says the rest.
 
 - **2026-11-14 — the accent stops drawing data (#188, part of #185).** Cyan had
@@ -1756,7 +1769,7 @@ The original design was implemented in full except where noted:
 | Designed | Shipped | Why |
 | --- | --- | --- |
 | Hand-drawn SVG candles, MA, volume and MACD bands | A hand-drawn SVG line of closes with a crosshair, from our own bars (TradingView embed behind a flag) | TradingView's embed replaced the first drawing for its pan, zoom and crosshair, but drew from its own delayed feed, so the chart could disagree with the figures above it. The line came back to our bars and to no third-party code |
-| Toolbar with 9 drawing tools + indicator chips | Range control + OHLC readout | Drawing tools were never built; dead controls would promise them |
+| Toolbar with 9 drawing tools + indicator chips | Range control + a readout of what the range did (the hovered bar's O/H/L/C under the pointer) | Drawing tools were never built; dead controls would promise them. The readout was the last bar's O/H/L/C until November 2026, which repeated the quote header |
 | App frame `1660 × 1010`, radius, ring, shadow | Fills the window, flat | The boxed frame drew a border around the product on any display bigger than the mock |
 | `SIMULATED DATA` chip | A per-name line beside the headline price: its time on the reader's clock and its tier's refresh interval | Nothing is simulated any more. The chip first disclosed currency instead (`DELAYED PX`), then went (November 2026) because one chip for the screen read as true of every name when the cadence is per tier |
 | 12 modelled symbols + 61 hashed names, 9 sectors | ~5,300 live common-stock listings, every one searched, sectors drawn from the tape | Real upstreams replaced the fixture entirely |
