@@ -127,7 +127,7 @@
 	.verdict {
 		font-family: var(--font-display);
 		font-size: calc(24px * var(--type-scale) + var(--type-lift));
-		color: var(--accent-text);
+		color: var(--ink-body);
 	}
 
 	.unpublished {
@@ -207,7 +207,7 @@
 		top: 0;
 		width: 2px;
 		height: 16px;
-		background: var(--accent);
+		background: var(--ink-body);
 		display: block;
 	}
 
