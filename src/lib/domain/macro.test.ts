@@ -3,6 +3,7 @@ import {
 	curveSpread,
 	feedDateFor,
 	feedStamp,
+	groupReleases,
 	releaseTime,
 	isSession,
 	macroSentence,
@@ -166,6 +167,74 @@ describe('tierOf', () => {
 		expect(tierOf('Dallas Fed Services Revenues')).toBe('secondary');
 		expect(tierOf('NAHB Housing Market Index')).toBe('secondary');
 		expect(tierOf('')).toBe('routine');
+	});
+});
+
+describe('groupReleases', () => {
+	// 13 November 2026, as `economicEventsOn` handed it over: the feed's order.
+	const ppiDay = [
+		{ date: '2026-11-13', time: '08:30', eventName: 'Core PPI', actual: '0.3%', consensus: '0.3%', previous: '0.8%' },
+		{ date: '2026-11-13', time: '08:30', eventName: 'Core PPI', actual: '5.0%', consensus: '5.0%', previous: '5.0%' },
+		{ date: '2026-11-13', time: '08:30', eventName: 'PPI', actual: '0.3%', consensus: '0.4%', previous: '1.4%' },
+		{ date: '2026-11-13', time: '08:30', eventName: 'PPI', actual: '6.5%', consensus: '6.6%', previous: '6.3%' },
+		{ date: '2026-11-13', time: '08:30', eventName: 'PPI ex. Food/Energy/Transport', actual: '0.5%', previous: '0.5%' },
+		{ date: '2026-11-13', time: '08:30', eventName: 'PPI ex. Food/Energy/Transport', actual: '4.9%', previous: '5.0%' },
+		{ date: '2026-11-13', time: '09:10', eventName: 'Fed Collins Speaks' }
+	];
+
+	it('makes one row of a name the feed listed twice at one time, readings in the feed order', () => {
+		const groups = groupReleases(ppiDay);
+		expect(groups.map((g) => g.eventName)).toEqual([
+			'Core PPI',
+			'PPI',
+			'PPI ex. Food/Energy/Transport',
+			'Fed Collins Speaks'
+		]);
+		expect(groups[0].readings).toEqual([
+			{ actual: '0.3%', consensus: '0.3%', previous: '0.8%' },
+			{ actual: '5.0%', consensus: '5.0%', previous: '5.0%' }
+		]);
+		// Absent stays absent: no consensus is not an empty string or a zero.
+		expect(groups[2].readings[1]).toEqual({ actual: '4.9%', consensus: undefined, previous: '5.0%' });
+		expect(groups[3].readings).toHaveLength(1);
+	});
+
+	it('names no period, because the feed names none', () => {
+		const [core] = groupReleases(ppiDay);
+		expect(Object.keys(core).sort()).toEqual(['date', 'eventName', 'readings', 'time']);
+	});
+
+	it('keeps the same name apart on another day or at another time', () => {
+		const groups = groupReleases([
+			{ date: '2026-11-13', time: '08:30', eventName: 'PPI', actual: '0.3%' },
+			{ date: '2026-11-13', time: '10:00', eventName: 'PPI', actual: '6.5%' },
+			{ date: '2026-12-11', time: '08:30', eventName: 'PPI', actual: '0.2%' }
+		]);
+		expect(groups).toHaveLength(3);
+		expect(groups.every((g) => g.readings.length === 1)).toBe(true);
+	});
+
+	it('groups a pair the time order did not put side by side, where the first one stood', () => {
+		const groups = groupReleases([
+			{ date: '2026-11-17', time: '08:30', eventName: 'Retail Sales', previous: '6.29%' },
+			{ date: '2026-11-17', time: '08:30', eventName: 'Retail Control', previous: '0.1%' },
+			{ date: '2026-11-17', time: '08:30', eventName: 'Retail Sales', consensus: '0.0%', previous: '0.8%' }
+		]);
+		expect(groups.map((g) => g.eventName)).toEqual(['Retail Sales', 'Retail Control']);
+		expect(groups[0].readings.map((r) => r.previous)).toEqual(['6.29%', '0.8%']);
+	});
+
+	it('keeps a row listed twice with the same figures once', () => {
+		const groups = groupReleases([
+			{ date: '2026-11-13', time: '09:10', eventName: 'Fed Collins Speaks' },
+			{ date: '2026-11-13', time: '09:10', eventName: 'Fed Collins Speaks' }
+		]);
+		expect(groups).toHaveLength(1);
+		expect(groups[0].readings).toHaveLength(1);
+	});
+
+	it('is empty for no rows', () => {
+		expect(groupReleases([])).toEqual([]);
 	});
 });
 
