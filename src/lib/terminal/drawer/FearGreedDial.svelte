@@ -200,7 +200,7 @@
 	}
 
 	.score {
-		font-family: var(--font-display);
+		font-family: var(--font-num);
 		font-size: calc(26px * var(--type-scale) + var(--type-lift));
 		font-weight: 600;
 	}
@@ -218,8 +218,9 @@
 	}
 
 	.label {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-caption);
 	}

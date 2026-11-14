@@ -95,9 +95,10 @@
 	}
 
 	.tag {
+		font-family: var(--font-num);
 		font-size: var(--text-tag);
 		font-weight: 600;
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		padding: 1px 5px;
 		border-radius: var(--r-pill);

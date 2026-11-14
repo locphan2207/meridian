@@ -153,9 +153,10 @@
 	}
 
 	.sources li {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
 		line-height: 1.6;
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-caption);
 	}

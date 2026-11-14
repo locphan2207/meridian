@@ -80,13 +80,15 @@
 	}
 
 	.tile-label {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-caption);
 	}
 
 	.tile-value {
+		font-family: var(--font-num);
 		font-size: var(--text-hero-stat);
 		font-weight: 600;
 	}
