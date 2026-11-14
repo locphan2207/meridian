@@ -52,6 +52,9 @@ export const CHECK_NAMES: Record<string, CheckName> = {
 	}
 };
 
+/** How many checks a name is read on: the table's rows, which a test pins to `checksFor`. */
+export const CHECK_COUNT = Object.keys(CHECK_NAMES).length;
+
 /** A check outside the table keeps its own name rather than losing its label. */
 export function nameOf(check: Pick<Check, 'name'>): CheckName {
 	return (
