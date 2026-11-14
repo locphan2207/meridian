@@ -47,7 +47,7 @@
 
 	.line {
 		fill: none;
-		stroke: var(--ink-tertiary);
+		stroke: var(--ink-mark);
 		stroke-width: 1.25;
 		stroke-linejoin: round;
 		stroke-linecap: round;

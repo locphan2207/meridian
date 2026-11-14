@@ -35,7 +35,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -873,6 +873,134 @@ async function underFloor(page, floor = 11) {
 }
 
 /**
+ * Visible text in HTML that misses WCAG AA against what is behind it.
+ *
+ * Measured on 13 November 2026 (#187), 15% of the characters on the terminal
+ * at 1440 were under 4.5:1, 32% on the screener and 34% on Macro, and 47% of
+ * the screener's and Macro's at 390 — and nothing failed, because a ratio is
+ * two numbers in a stylesheet until something composites them. This does, per
+ * text node: the element's computed colour over every ancestor's background
+ * from the page down, an ancestor's `opacity` treated as the group it is, and
+ * the ratio against the background seen through the same stack. Under 4.5:1
+ * fails, or under 3:1 for large text (24px, or 18.66px bold). An input's
+ * placeholder is measured the same way, against the input.
+ *
+ * The arithmetic is `src/lib/domain/contrast.ts`, with its cases; the page
+ * imports it from the dev server, so the check and the tests run one copy.
+ * Colours are resolved by painting them on a 1px canvas, which turns any
+ * syntax the stylesheet used (`oklch`, `color-mix`, a variable's alpha) into
+ * the sRGB the screen shows.
+ *
+ * A disabled control is skipped, as WCAG 1.4.3 exempts it. SVG text is
+ * skipped, as `underFloor()` skips it: the chart's axes, the
+ * curve's labels and the dial are drawn to their own geometry. `[data-contrast-
+ * exempt]` is the exemption, marked in the markup with the reason beside it,
+ * as `data-small-type` is. The map is not opened here until its heat scale is
+ * redrawn (#194): ink on its brightest red measured 2.8:1, and that issue
+ * fixes it.
+ *
+ * Answers the characters measured, the characters under AA, and one entry per
+ * distinct failing element and ratio.
+ */
+async function contrast(page) {
+	return page.evaluate(async () => {
+		const { seen, required } = await import('/src/lib/domain/contrast.ts');
+
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = 1;
+		const ctx = canvas.getContext('2d', { willReadFrequently: true });
+		const memo = new Map();
+		const rgba = (css) => {
+			if (memo.has(css)) return memo.get(css);
+			ctx.clearRect(0, 0, 1, 1);
+			ctx.fillStyle = 'rgb(0 0 0 / 0)';
+			ctx.fillStyle = css;
+			ctx.fillRect(0, 0, 1, 1);
+			const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+			const out = { r, g, b, a: a / 255 };
+			memo.set(css, out);
+			return out;
+		};
+
+		const base = { r: 255, g: 255, b: 255, a: 1 };
+		const layersOf = (el) => {
+			const chain = [];
+			for (let at = el; at; at = at.parentElement) chain.unshift(at);
+			return chain.map((at) => {
+				const style = getComputedStyle(at);
+				return { background: rgba(style.backgroundColor), opacity: Number(style.opacity) };
+			});
+		};
+
+		const label = (el) => {
+			const cls = typeof el.className === 'string' ? el.className : '';
+			return `${el.tagName.toLowerCase()}.${cls.replace(/svelte-\w+/g, '').trim().replace(/\s+/g, '.')}`;
+		};
+
+		let chars = 0;
+		let under = 0;
+		const fails = new Map();
+		const measure = (el, text, colour, style) => {
+			const size = parseFloat(style.fontSize);
+			const weight = Number(style.fontWeight) || 400;
+			const need = required(size, weight);
+			const { ratio, foreground, background } = seen(base, layersOf(el), rgba(colour));
+			chars += text.length;
+			if (ratio >= need - 0.005) return;
+			under += text.length;
+			const r = Math.round(ratio * 100) / 100;
+			const key = `${label(el)} ${r}`;
+			const hex = (c) => '#' + [c.r, c.g, c.b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+			const seenBefore = fails.get(key);
+			if (seenBefore) seenBefore.n += 1;
+			else fails.set(key, { el: label(el), ratio: r, need, fg: hex(foreground), bg: hex(background), text: text.slice(0, 32), n: 1 });
+		};
+
+		const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			const text = node.textContent.trim();
+			const el = node.parentElement;
+			if (!text || !el || el.closest('svg, [data-contrast-exempt]')) continue;
+			// WCAG 1.4.3 exempts an inactive control: a disabled "Prev" on page one.
+			if (el.closest(':disabled, [aria-disabled="true"]')) continue;
+
+			const box = el.getBoundingClientRect();
+			// 1px is the visually-hidden pattern: read aloud, never seen.
+			if (box.width <= 1 || box.height <= 1) continue;
+			if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+
+			const style = getComputedStyle(el);
+			if (rgba(style.color).a === 0) continue;
+			measure(el, text, style.color, style);
+		}
+
+		for (const input of document.querySelectorAll('input[placeholder], textarea[placeholder]')) {
+			const text = input.placeholder.trim();
+			if (!text || input.value || input.closest('[data-contrast-exempt]')) continue;
+			if (!input.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+			const style = getComputedStyle(input, '::placeholder');
+			measure(input, text, style.color, style);
+		}
+
+		return {
+			chars,
+			under,
+			share: chars ? Math.round((under / chars) * 1000) / 10 : 0,
+			fails: [...fails.values()].sort((a, b) => a.ratio - b.ratio)
+		};
+	});
+}
+
+/** Contrast as a check line, and its figures on the console beside it. */
+async function contrastCheck(page, where) {
+	const c = await contrast(page);
+	check(`${where} has no text under AA contrast (${c.share}% of ${c.chars} characters)`, c.fails.length === 0, c.fails.slice(0, 8));
+	// Every failure, one JSON line a screen, for a sweep that needs the whole list.
+	if (process.env.CONTRAST_OUT) appendFileSync(process.env.CONTRAST_OUT, JSON.stringify({ where, ...c }) + '\n');
+	return c;
+}
+
+/**
  * The narrowest gap between two neighbouring heads of the option grid.
  *
  * With the greeks shown the grid is eighteen 1fr columns, and each side's
@@ -988,6 +1116,7 @@ async function phoneTabs(page, where) {
 		check(`${where}: ${tab} has no text under 11px`, small.length === 0, small.slice(0, 6));
 		const cut = await clipped(page);
 		check(`${where}: ${tab} is not clipped at the right edge`, cut.length === 0, cut.slice(0, 6));
+		await contrastCheck(page, `${where}: ${tab}`);
 		if (tab === 'chain') {
 			const gap = await chainHeadGap(page);
 			check(`${where}: every pair of chain heads keeps a gap`, gap.heads > 0 && gap.min >= 4, gap);
@@ -1027,6 +1156,7 @@ async function phoneTabs(page, where) {
 			check(`${where}: earnings flow has no text under 11px`, flowSmall.length === 0, flowSmall.slice(0, 6));
 			const flowCut = await clipped(page);
 			check(`${where}: earnings flow is not clipped at the right edge`, flowCut.length === 0, flowCut.slice(0, 6));
+			await contrastCheck(page, `${where}: earnings flow`);
 			await shot(page, `${where.replace(' ', '-')}-earnings-flow`);
 		}
 	}
@@ -1090,6 +1220,7 @@ async function suitePhone(browser) {
 		await sleep(800);
 		const small = await underFloor(page);
 		check(`phone: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
+		await contrastCheck(page, `phone: ${name}`);
 		await shot(page, `phone-${name}`);
 		await page.keyboard.press(close);
 		await sleep(400);
@@ -1145,6 +1276,8 @@ async function suitePhone(browser) {
 		check(`phone: ${name} does not scroll sideways`, across.length === 0, across.slice(0, 6));
 		const small = await underFloor(view);
 		check(`phone: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
+		// The map waits for its heat scale (#194); see `contrast()`.
+		if (!name.startsWith('map')) await contrastCheck(view, `phone: ${name}`);
 
 		// The member page's other half: the holdings list is its own row shape.
 		if (name === 'politician') {
@@ -1156,6 +1289,7 @@ async function suitePhone(browser) {
 				check('phone: politician holdings do not scroll sideways', wide.length === 0, wide.slice(0, 6));
 				const tiny = await underFloor(view);
 				check('phone: politician holdings have no text under 11px', tiny.length === 0, tiny.slice(0, 6));
+				await contrastCheck(view, 'phone: politician holdings');
 				await shot(view, 'phone-politician-holdings');
 				await view.getByRole('button', { name: 'Transactions' }).click();
 			}
@@ -1194,6 +1328,8 @@ async function suiteTablet(browser) {
 		check(`tablet: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
 		const cut = await clipped(page);
 		check(`tablet: ${name} is not clipped at the right edge`, cut.length === 0, cut.slice(0, 6));
+		// The map waits for its heat scale (#194); see `contrast()`.
+		if (name !== 'map') await contrastCheck(page, `tablet: ${name}`);
 	};
 
 	const page = await browser.newPage({
@@ -2536,6 +2672,68 @@ async function suiteAuth(browser) {
 	await page.close();
 }
 
+/**
+ * Contrast at desk width: 1440, where the right rail folds into the drawer's
+ * tabs and the type is at `1`, the size #187 measured. Every drawer tab, the
+ * search palette, and every view but the map (see `contrast()`); the phone and
+ * tablet suites run the same check panel by panel at their own widths.
+ */
+async function suiteContrast(browser) {
+	section('Contrast · 1440×900');
+
+	const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+	const log = instrument(page);
+	await open(page, '/terminal/AAPL');
+	await sleep(4000);
+	await contrastCheck(page, 'desk: terminal');
+
+	for (const tab of DRAWER_TABS) {
+		const button = page.locator(`#drawer-tab-${tab}`);
+		if ((await button.count()) === 0) {
+			check(`desk: ${tab} tab exists`, false, {});
+			continue;
+		}
+		await button.click({ force: true });
+		await sleep(2500);
+		if (tab === 'earnings') {
+			await page
+				.waitForSelector('section[aria-label="Income statement"] :is(.sankey, .stated, [role="alert"])', {
+					timeout: 30000
+				})
+				.catch(() => {});
+		}
+		await contrastCheck(page, `desk: ${tab}`);
+		await shot(page, `contrast-${tab}`);
+	}
+
+	await page.locator('button[aria-label="Search"]').click();
+	await sleep(800);
+	await contrastCheck(page, 'desk: search');
+	await page.keyboard.press('Escape');
+
+	await assertClean(log, 'contrast: terminal');
+	await page.close();
+
+	for (const [name, path] of [
+		['screener', '/screener'],
+		['macro', '/macro'],
+		['politicians', '/politicians'],
+		['politician', '/politicians/P000197'],
+		['signin', '/signin'],
+		['signup', '/signup'],
+		['reset', '/reset']
+	]) {
+		const view = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+		const viewLog = instrument(view);
+		await open(view, path);
+		await sleep(3500);
+		await contrastCheck(view, `desk: ${name}`);
+		await assertClean(viewLog, `contrast: ${name}`);
+		await shot(view, `contrast-${name}`);
+		await view.close();
+	}
+}
+
 /* ---- Run --------------------------------------------------------------- */
 
 const SUITES = {
@@ -2553,6 +2751,7 @@ const SUITES = {
 	chartExtended: suiteChartExtended,
 	dayMove: suiteDayMove,
 	auth: suiteAuth,
+	contrast: suiteContrast,
 	a11y: suiteA11y
 };
 

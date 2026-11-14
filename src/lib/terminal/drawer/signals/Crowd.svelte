@@ -252,7 +252,7 @@
 		font-size: var(--text-micro);
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: rgb(var(--ink) / 0.4);
+		color: var(--ink-caption);
 	}
 
 	.sub {
