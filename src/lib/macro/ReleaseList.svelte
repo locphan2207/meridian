@@ -270,7 +270,10 @@
 		flex: 1;
 	}
 
+	/* The heads are words in sentence case ("Forecast"), not caps, so they keep
+	   the UI face over figures set in the measure (#198). */
 	.figure.head {
+		font-family: var(--font-ui);
 		font-size: var(--text-row);
 		color: var(--ink-secondary);
 	}
