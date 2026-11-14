@@ -174,6 +174,15 @@
 		border-color: var(--accent);
 	}
 
+	/* Below 1024 the words alone: the outline's room is what the bar lacks
+	   at 768, and `.target` gives the press its 44px all the same. */
+	@media (max-width: 1023px) {
+		.signin {
+			padding: 0;
+			border-color: transparent;
+		}
+	}
+
 	.avatar.named {
 		background: var(--accent);
 		color: var(--desk);
