@@ -7,7 +7,8 @@ import { NAME_AT, WAVE_FALLOFF, WAVE_RAISE, crestAt, liftAt, nearness, scaleAt }
  * x = 5, so bar i's centre is 5 + 10i and the last is at 105.
  */
 describe('the crest', () => {
-	const at = (x: number) => crestAt(x, 5, 105, 11);
+	const even = [...Array(11).keys()].map((i) => 5 + 10 * i);
+	const at = (x: number) => crestAt(x, even);
 
 	it('is the bar under the pointer', () => {
 		expect(at(5)).toBe(0);
@@ -26,7 +27,14 @@ describe('the crest', () => {
 	});
 
 	it('is the only bar when there is one', () => {
-		expect(crestAt(50, 5, 5, 1)).toBe(0);
+		expect(crestAt(50, [5])).toBe(0);
+	});
+
+	it('splits a group’s wider gap at its middle too (#199)', () => {
+		// Five bars 10px apart, then 14px to the sixth: the gap after the fifth is wider.
+		const grouped = [5, 15, 25, 35, 45, 59, 69];
+		expect(crestAt(51.9, grouped)).toBe(4);
+		expect(crestAt(52.1, grouped)).toBe(5);
 	});
 });
 

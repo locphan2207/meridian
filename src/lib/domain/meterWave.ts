@@ -44,15 +44,19 @@ export interface Span {
 }
 
 /**
- * The bar whose column the pointer is in: the nearest bar centre, given the
- * first and last centres. The bars are equal and evenly spaced, so the two
- * ends fix every centre between, and the gap between two bars belongs half to
- * each. Clamped, so a pointer past either end of the meter crests the end bar.
+ * The bar whose column the pointer is in: the nearest bar centre, given every
+ * centre in order. The gap between two bars belongs half to each — the wider
+ * gap between two groups (#199) as much as the 4px one inside a group, which
+ * is why the centres are given rather than worked out from the two ends: the
+ * bars are no longer evenly spaced. A pointer past either end of the meter
+ * crests the end bar.
  */
-export function crestAt(x: number, first: number, last: number, count: number): number {
-	if (count <= 1 || last <= first) return 0;
-	const i = Math.round(((x - first) / (last - first)) * (count - 1));
-	return Math.min(count - 1, Math.max(0, i));
+export function crestAt(x: number, centres: readonly number[]): number {
+	let best = 0;
+	for (let i = 1; i < centres.length; i++) {
+		if (Math.abs(x - centres[i]) < Math.abs(x - centres[best])) best = i;
+	}
+	return best;
 }
 
 /**
