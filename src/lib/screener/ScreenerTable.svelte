@@ -28,10 +28,11 @@
 
 <div class="header">
 	{#each COLUMNS as col (col.key)}
+		{@const sorted = screener.query.sort === col.key}
 		<button
 			class="th"
-			class:active={screener.query.sort === col.key}
-			style:text-align={col.align}
+			class:active={sorted}
+			class:end={col.align === 'right'}
 			aria-label="{col.label} — {screener.query.sort === col.key
 				? screener.query.dir === 'asc'
 					? 'sorted ascending'
@@ -40,6 +41,11 @@
 			onclick={() => sortBy(col.key)}
 		>
 			{col.label}
+			{#if sorted}
+				<svg class="arrow" viewBox="0 0 8 8" aria-hidden="true">
+					<path d={screener.query.dir === 'asc' ? 'M4 1.5 7 6H1z' : 'M4 6.5 1 2h6z'} fill="currentColor" />
+				</svg>
+			{/if}
 		</button>
 	{/each}
 	<span></span>
@@ -87,14 +93,31 @@
 		text-transform: uppercase;
 		color: var(--ink-caption);
 		transition: color var(--dur-hover) var(--ease);
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		justify-content: flex-start;
+		min-width: 0;
+	}
+
+	.th.end {
+		justify-content: flex-end;
+	}
+
+	.arrow {
+		flex: none;
+		width: 0.6em;
+		height: 0.6em;
 	}
 
 	.th:hover {
 		color: var(--ink-body);
 	}
 
+	/* A sort is neither selected nor pressed, so it keeps the body ink. */
 	.th.active {
-		color: var(--accent-text);
+		color: var(--ink-body);
+		font-weight: 500;
 	}
 
 	.rows {
