@@ -16,7 +16,7 @@
 	The signature band. Same eyebrow-over-sentence pattern as ViewHeader, but
 	with the conviction meter on the right, so it stays its own component.
 -->
-<section class="read">
+<section class="read island">
 	<div class="copy">
 		<span class="eyebrow">Signal Read</span>
 		{#if pending}
@@ -48,17 +48,18 @@
 		align-items: center;
 		gap: 28px;
 		padding: 13px 14px 14px;
-		border-bottom: 1px solid var(--ink-rule-soft);
-		background: var(--header-wash);
 		font-size: var(--text-read);
 	}
 
+	/* A container, so the sentence's reserved height can follow the column's
+	   width in ems (below). */
 	.copy {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
 		min-width: 0;
+		container-type: inline-size;
 	}
 
 	.eyebrow {
@@ -81,6 +82,28 @@
 		min-height: 2lh;
 	}
 
+	/*
+	 * Three lines' height where the column is narrower than 29em of the
+	 * sentence's own size.
+	 *
+	 * The sentences the checks produce run 115 to 135 characters, and 29em is
+	 * about where they stop fitting two lines. Measured for AAPL, NVDA, JPM and
+	 * SPY (#195): at 1660 the 28px sentence (30.8 on the wide step) has 640px,
+	 * 21em, and takes three; at 1920 it has 900px, 29em, and takes two, as it
+	 * does at 1440 at 24px. Main already wrapped to three at 1600 and 1660 and
+	 * grew the band when the read landed; a box sized for the lines it will
+	 * hold is what keeps the chart where it is. The longest sentences take a
+	 * fourth line at the 1600 edge alone. Below 768 the card keeps its two
+	 * lines' box, as it was drawn.
+	 */
+	@media (min-width: 768px) {
+		@container (width < 29em) {
+			.sentence {
+				min-height: 3lh;
+			}
+		}
+	}
+
 	/* Two placeholder lines in the same two-line box, so the band keeps its
 	   height and the chart below it does not shift when the read arrives. */
 	.sentence.loading {
@@ -91,10 +114,18 @@
 		gap: 7px;
 	}
 
-	/* Right rail collapses below 1600; the sentence steps down with it. */
+	/* Right rail collapses below 1600; the sentence steps down with it, to
+	   24px from 1024 (two lines at 1440 for every name measured, #195) and to
+	   21 on a tablet, which the lift makes the 22 it was. */
 	@media (max-width: 1599px) {
 		.read {
-			font-size: calc(20px * var(--type-scale) + var(--type-lift));
+			font-size: calc(24px * var(--type-scale) + var(--type-lift));
+		}
+	}
+
+	@media (max-width: 1023px) {
+		.read {
+			font-size: calc(21px * var(--type-scale) + var(--type-lift));
 		}
 	}
 
@@ -119,8 +150,21 @@
 			padding: 9px 14px 10px;
 		}
 
+		/*
+		 * And a card (#193): below 768 the views run edge to edge and only
+		 * cards are rounded, and this is the card — on `--raised`, inset from
+		 * the edges, no rule under it. It was a band on the accent wash, which
+		 * `--header-wash` retired with.
+		 */
 		.read {
-			font-size: calc(15px * var(--type-scale) + var(--type-lift));
+			margin: 2px 10px 6px;
+			background: var(--raised);
+			border-radius: var(--r-tile);
+			box-shadow: none;
+		}
+
+		.read {
+			font-size: var(--text-body);
 		}
 
 		.copy {

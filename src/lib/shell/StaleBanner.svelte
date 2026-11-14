@@ -27,6 +27,16 @@
 		font-size: var(--text-ui);
 	}
 
+	/* On the desk, a pane like the regions around it (#193): the same tint,
+	   its edge drawn inside rather than as a rule under the top bar. */
+	@media (min-width: 768px) {
+		.banner {
+			border-bottom: none;
+			border-radius: var(--r-frame);
+			box-shadow: inset 0 0 0 1px oklch(0.65 0.2 25 / 0.4);
+		}
+	}
+
 	.dot {
 		width: 7px;
 		height: 7px;

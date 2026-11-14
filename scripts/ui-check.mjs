@@ -1000,9 +1000,9 @@ async function underTarget(page, min) {
  * skipped, as `underFloor()` skips it: the chart's axes, the
  * curve's labels and the dial are drawn to their own geometry. `[data-contrast-
  * exempt]` is the exemption, marked in the markup with the reason beside it,
- * as `data-small-type` is. The map is not opened here until its heat scale is
- * redrawn (#194): ink on its brightest red measured 2.8:1, and that issue
- * fixes it.
+ * as `data-small-type` is. The map is measured with the rest since its heat
+ * scale was redrawn for it (#194): ink on the old brightest red was 2.8:1, and
+ * the scale now stops where the full ink clears 4.5:1 on every step.
  *
  * Answers the characters measured, the characters under AA, and one entry per
  * distinct failing element and ratio.
@@ -1381,8 +1381,7 @@ async function suitePhone(browser) {
 		check(`phone: ${name} does not scroll sideways`, across.length === 0, across.slice(0, 6));
 		const small = await underFloor(view);
 		check(`phone: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
-		// The map waits for its heat scale (#194); see `contrast()`.
-		if (!name.startsWith('map')) await contrastCheck(view, `phone: ${name}`);
+		await contrastCheck(view, `phone: ${name}`);
 
 		// The member page's other half: the holdings list is its own row shape.
 		if (name === 'politician') {
@@ -1433,8 +1432,7 @@ async function suiteTablet(browser) {
 		check(`tablet: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
 		const cut = await clipped(page);
 		check(`tablet: ${name} is not clipped at the right edge`, cut.length === 0, cut.slice(0, 6));
-		// The map waits for its heat scale (#194); see `contrast()`.
-		if (name !== 'map') await contrastCheck(page, `tablet: ${name}`);
+		await contrastCheck(page, `tablet: ${name}`);
 	};
 
 	const page = await browser.newPage({
@@ -1629,6 +1627,89 @@ async function suiteTargets(browser) {
 		);
 		await page.close();
 		await context.close();
+	}
+}
+
+/**
+ * The desk, panel by panel: the type's floor where the mouse is.
+ *
+ * The phone and the tablet were lifted to an 11px floor in October 2026 and
+ * the desk was left at the sizes the mock was drawn at: at 1440 on 13 November
+ * the terminal's median was 11.5px, 27% of its characters under 11px and 65%
+ * under 12px, and the screener's 76% under 12px. #195 raised the desk's ladder
+ * to the same floor, and this holds it there — at 1440, the type at `1` with
+ * the right rail folded into the drawer, and at 1660, the 1.1 step the other
+ * suites run at. Every panel gets the floor, `sideways()` and `clipped()`,
+ * since the larger type is what a fixed column clips first.
+ *
+ * The map's tiles carry `data-small-type` (their labels are the treemap's
+ * geometry) and stay exempt until the map's own sub-issue of #185 lands.
+ */
+async function suiteDesk(browser) {
+	section('Desk · the floor at 1440 and 1660');
+
+	for (const viewport of [
+		{ width: 1440, height: 900 },
+		{ width: 1660, height: 1010 }
+	]) {
+		const at = `desk ${viewport.width}`;
+		const all = async (page, name) => {
+			const small = await underFloor(page, 11);
+			check(`${at}: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
+			const across = await sideways(page);
+			check(`${at}: ${name} does not scroll sideways`, across.length === 0, across.slice(0, 6));
+			const cut = await clipped(page);
+			check(`${at}: ${name} is not clipped at the right edge`, cut.length === 0, cut.slice(0, 6));
+		};
+
+		const page = await browser.newPage({ viewport });
+		const log = instrument(page);
+
+		await open(page, '/terminal/AAPL');
+		await sleep(4000);
+
+		for (const tab of DRAWER_TABS) {
+			const button = page.locator(`#drawer-tab-${tab}`);
+			if ((await button.count()) === 0) {
+				check(`${at}: ${tab} tab exists`, false, {});
+				continue;
+			}
+
+			await button.click({ force: true });
+			await sleep(2500);
+			await all(page, tab);
+			await shot(page, `desk-${viewport.width}-${tab}`);
+		}
+
+		await page.locator('button[aria-label="Search"]').click();
+		await sleep(800);
+		await all(page, 'search');
+		await page.keyboard.press('Escape');
+		await sleep(400);
+
+		await assertClean(log, `${at}: terminal`);
+		await page.close();
+
+		for (const [name, path] of [
+			['map', '/map'],
+			['screener', '/screener'],
+			['macro', '/macro'],
+			['politicians', '/politicians'],
+			['politician', '/politicians/P000197'],
+			['signin', '/signin'],
+			['signup', '/signup']
+		]) {
+			const view = await browser.newPage({ viewport });
+			const viewLog = instrument(view);
+
+			await open(view, path);
+			await sleep(3500);
+
+			await all(view, name);
+			await assertClean(viewLog, `${at}: ${name}`);
+			await shot(view, `desk-${viewport.width}-${name}`);
+			await view.close();
+		}
 	}
 }
 
@@ -2949,6 +3030,7 @@ async function suiteContrast(browser) {
 	await page.close();
 
 	for (const [name, path] of [
+		['map', '/map'],
 		['screener', '/screener'],
 		['macro', '/macro'],
 		['politicians', '/politicians'],
@@ -2978,6 +3060,7 @@ const SUITES = {
 	phone: suitePhone,
 	tablet: suiteTablet,
 	targets: suiteTargets,
+	desk: suiteDesk,
 	short: suiteShort,
 	news: suiteNews,
 	interactions: suiteInteractions,

@@ -215,7 +215,7 @@
 	/* The wide-desk name column; see `ScreenerTable`. */
 	@media (min-width: 1600px) {
 		.row {
-			grid-template-columns: 180px 118px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
+			grid-template-columns: 180px 124px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
 		}
 	}
 

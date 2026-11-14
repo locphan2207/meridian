@@ -269,14 +269,6 @@
 		}
 	}
 
-	/* 1280–1599: the rail narrows, so the price's time goes too. */
-	@media (max-width: 1599px) and (min-width: 1280px) {
-		.priced {
-			display: none;
-		}
-
-		.grid {
-			grid-template-columns: 1fr 52px 46px 14px;
-		}
-	}
+	/* The rail is one width from 1280 up (#193), so nothing here narrows: it
+	   dropped the price's time from 1280 to 1599, when the rail was 184px. */
 </style>

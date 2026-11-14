@@ -15,8 +15,9 @@
 
 <!--
 	The header pattern Signal Read established, reused verbatim as the headline of
-	Market map and Screener: accent eyebrow over one Newsreader sentence, on the
-	accent header wash.
+	Market map and Screener: accent eyebrow over one Newsreader sentence. Plain:
+	the accent header wash is retired (#193), and the view puts the header in an
+	island of its own, or with the controls it heads.
 -->
 <header class="view-header">
 	<div class="copy">
@@ -38,8 +39,6 @@
 		align-items: flex-end;
 		gap: 24px;
 		padding: 13px 16px 12px;
-		border-bottom: 1px solid var(--ink-rule-soft);
-		background: var(--header-wash);
 	}
 
 	.copy {

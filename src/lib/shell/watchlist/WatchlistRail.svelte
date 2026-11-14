@@ -82,7 +82,7 @@
 	}
 </script>
 
-<aside class="rail">
+<aside class="rail island">
 	<div class="header">
 		<span class="section-label">Watchlist · {watchlist.count}</span>
 		<button
@@ -147,24 +147,16 @@
 </aside>
 
 <style>
+	/* An island from 768 up (`.island`); its rows' fills reach its corners,
+	   so it clips them. One width from 1280 (#193): 184px to 1599 cramped a
+	   row's figures, and it narrowed its columns to fit. */
 	.rail {
 		width: var(--rail-w);
 		flex: none;
-		border-right: 1px solid var(--ink-rule);
 		display: flex;
 		flex-direction: column;
 		min-height: 0;
-	}
-
-	/* 1280–1599: the rail narrows to 184px. */
-	@media (max-width: 1599px) and (min-width: 1280px) {
-		.rail {
-			width: 184px;
-		}
-
-		.columns {
-			grid-template-columns: 1fr 52px 46px 14px;
-		}
+		overflow: clip;
 	}
 
 	.header {

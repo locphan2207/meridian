@@ -137,6 +137,40 @@ input {
 	transform: translate(-50%, -50%);
 }
 
+/*
+ * Shared utility: an island (#193).
+ *
+ * One region of the shell or a view — the top bar, the rail, the quote,
+ * Signal Read, the chart, the drawer, a view's header or its body — as a pane
+ * on the desk from 768 up: the panel's fill, the frame's radius and an inner
+ * hairline of ink in place of a border. A class here rather than a copy in
+ * each component, for the reason `.tick-flash` is: a dozen regions must draw
+ * one edge, and a scoped copy of it is a dozen places for it to drift.
+ *
+ * Nothing is clipped here: a region's menus and tips (the account menu under
+ * the top bar, the meter's tip, the condensed bar that hangs above the
+ * drawer) are drawn outside its box. A region whose own fills reach its
+ * corners — a list whose rows are tinted edge to edge — clips itself with
+ * `overflow: clip`, never `hidden`: hidden makes a scroll container, and a
+ * `position: sticky` inside would stick to the island instead of to the view
+ * that scrolls it.
+ *
+ * Below 768 a view runs edge to edge and only cards are rounded, so an
+ * island is the panel and a rule along its foot, the line regions were
+ * separated by before.
+ */
+.island {
+	background: var(--panel);
+	box-shadow: inset 0 -1px 0 var(--ink-rule-soft);
+}
+
+@media (min-width: 768px) {
+	.island {
+		border-radius: var(--r-frame);
+		box-shadow: var(--island-ring);
+	}
+}
+
 /* Shared utility: 10px / 0.1em / uppercase section labels. */
 .section-label {
 	font-size: var(--text-label);

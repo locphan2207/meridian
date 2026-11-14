@@ -131,7 +131,7 @@
 	</span>
 {/snippet}
 
-<header class="quote">
+<header class="quote island">
 	<div class="ident">
 		<div class="line">
 			<!-- No symbol is the terminal waiting to learn which one to open. The
@@ -204,7 +204,6 @@
 	.quote {
 		flex: none;
 		padding: 10px 14px 9px;
-		border-bottom: 1px solid var(--ink-rule);
 		display: flex;
 		align-items: flex-end;
 		gap: 22px;

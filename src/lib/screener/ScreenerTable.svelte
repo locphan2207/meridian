@@ -133,11 +133,13 @@
 	 * From 1600 the type steps up a tenth (`--type-scale` in tokens.css) and the
 	 * name column takes 30px of the width that otherwise sits empty beside the
 	 * grid, so a larger company name truncates no earlier than it does at 1599.
+	 * The sector takes 6px more (118 → 124, #195): on the 11px floor at the
+	 * wide step, "Telecommunications" ran 5px past its cell.
 	 * `ScreenerRow` carries the same template.
 	 */
 	@media (min-width: 1600px) {
 		.header {
-			grid-template-columns: 180px 118px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
+			grid-template-columns: 180px 124px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
 		}
 	}
 

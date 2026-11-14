@@ -261,7 +261,7 @@
 		background: transparent;
 		color: var(--ink-body);
 		font-family: inherit;
-		font-size: calc(16px * var(--type-scale) + var(--type-lift));
+		font-size: calc(17px * var(--type-scale) + var(--type-lift));
 		letter-spacing: -0.01em;
 	}
 
@@ -341,7 +341,7 @@
 
 	.no-results-line {
 		font-family: var(--font-display);
-		font-size: calc(19px * var(--type-scale) + var(--type-lift));
+		font-size: calc(20px * var(--type-scale) + var(--type-lift));
 	}
 
 	.no-results-note {
@@ -442,7 +442,7 @@
 		 * the page on focus. Kept explicit here so a future trim of the desk
 		 * size can't take it below. */
 		input {
-			font-size: calc(16px * var(--type-scale) + var(--type-lift));
+			font-size: calc(17px * var(--type-scale) + var(--type-lift));
 		}
 
 		.footer {

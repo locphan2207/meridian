@@ -80,7 +80,7 @@
 	}
 
 	.label {
-		font-size: calc(8.5px * var(--type-scale) + var(--type-lift));
+		font-size: var(--text-tag);
 		font-weight: 600;
 		letter-spacing: 0.12em;
 		text-transform: uppercase;
@@ -183,13 +183,6 @@
 	@media (max-width: 1023px) {
 		.label {
 			font-size: var(--text-tag);
-		}
-	}
-
-	/* 1280–1599: the rail narrows. */
-	@media (max-width: 1599px) and (min-width: 1280px) {
-		.grid {
-			grid-template-columns: 1fr 52px 46px;
 		}
 	}
 </style>
