@@ -358,545 +358,140 @@ Two rules that hold everywhere: all numerals carry `tabular-nums`, so columns of
 figures don't shift as they tick; and negative numbers use a true minus `−`
 (U+2212), not a hyphen.
 
-**The sizes are one ladder, one factor and one lift.** Every `--text-*` step is
-its drawn pixel size multiplied by `--type-scale`, plus `--type-lift`. The scale
-is `1` at every width up to 1599 and `1.1` from 1600; the lift is `0px` from 1024
-up and `2px` below it — a phone, a tablet, and a phone held sideways. On a big screen the rails and the dense grids are
-fixed widths, so before this the extra room went to the chart and to empty space
-beside the screener while 11.5px rows read small from arm's length; now the
-words take a tenth of it. The step is the layout breakpoint: the type grows
-where the terminal becomes three columns, because that is where the watchlist
-is its full 232px, and the 232px rail is what absorbs a tenth more — the 184px
-rail from 1280 to 1599 does not, so those widths stay at `1`. (Since #193 the
-watchlist is 248px at both; the step stays at 1600, where the terminal still
-becomes three columns.) That puts 15- and
-16-inch laptops on the larger type (a 16-inch MacBook opens at 1728), which is
-the point: they are screens people read from arm's length too. It also means
-1660, the width the views were drawn at and that `check:ui` and the design
-captures run at, renders at `1.1`; the drawn sizes are the ladder at `1`, which
-is every width below 1600. A tenth is the most the fixed-width rails and grids
-absorb with no cell clipping and no row scrolling sideways, measured at the
-1600 edge, at 1728 and at 1920. Widths below 1600 are unchanged to the pixel —
-the type and everything else.
+**The sizes are one ladder, one factor and one lift, on an 11px floor at
+every width.** Every `--text-*` step is its pixel size multiplied by
+`--type-scale`, plus `--type-lift`. The scale is `1` up to 1599 and `1.1` from
+1600; the lift is `0px` from 1024 up and `1px` below it — a phone, a tablet,
+and a phone held sideways. At the desk (#195, 14 November 2026):
 
-**On a phone the ladder is lifted, not scaled.** Measured across every view and
-drawer tab at 390×844, 57% of the characters rendered under 11px and 69% under
-12px, with the median at 10.5px — against 11pt for Apple's smallest text style,
-11sp for Material's and 17pt for iOS body. A factor was the wrong tool: at ×1.2
-the display type grew with everything else and the screener's headline and the
-terminal's company name took second lines while the micro caps were still under
-12. Adding a fixed 2px to every step raises the small text by a fifth (9.5 →
-11.5) and the price by a sixteenth (32 → 34), and leaves the gap between any two
-neighbouring steps exactly as drawn. +1 left a third of the text under 11px; +3
-doubled the screener's truncated names for little more. At +2 the median is
-12.5px and under 4% of the text is below 11 — the map's tile and block labels,
-which are geometry. The bottom step is 11, body is 17, and `--text-control` is
-16, which is where iOS Safari stops zooming the page into a focused input; no
-input below 1024 is under 16. One-off sizes off the ladder add the lift at their
-call site, as they multiply by the scale.
+| Steps | Size | For |
+| --- | --- | --- |
+| `--text-tag`, `--text-micro`, `--text-label` | 11 | caps, column heads, pills — the floor |
+| `--text-caption`, `--text-small` | 12 | captions, chips, readouts |
+| `--text-row`, `--text-figure`, `--text-ui` | 13 | table rows, figures, the interface |
+| `--text-lead`, `--text-control` | 14 | form copy, controls |
+| `--text-body` | 15 | prose |
+| `--text-hero-stat` | 18 | a stat that heads a card |
+| `--text-symbol`, `--text-read`, `--text-page-title` | 28 | the symbol, the sentence, a page's title |
+| `--text-price` | 46 | the last price |
+| `--text-auth-headline` | 54 | the sign-in page's line |
 
-**A tablet takes the phone's lift, not a step of its own.** From 768 to 1023 —
-an iPad in portrait at 820 or 834, a phone on its side at 844 to 932 — the
-layout is the desk's and the type was too: measured at 768×1024, 820×1180,
-1000×1366 and 844×390, the median was 10.5–11px, about half the characters were
-under 11px and three quarters under 12. Apple sets the same point sizes on iPad
-as on iPhone (11pt smallest, 17pt body), so a tablet is owed the phone's sizes,
-and the same 2px gets them: +1 still left 26–29% under 11, +2 leaves 1–6% —
-the map's labels, which are geometry — with the median at 12.5. One lift then
-covers every touch-sized screen, and 1024 and up are unchanged to the pixel.
+The mock's ladder ran from 9px, and at 1440 the terminal's median was 11.5px,
+27% of its characters under 11px and 65% under 12 across twelve sizes; the
+screener's 76% were under 12; and the symbol (23), the price (32) and the
+sentence (25) sat within a few pixels of each other, so nothing led. Now the
+small text is three steps a pixel apart and the display type is three steps
+far above it: the price is the largest thing on the terminal and the symbol and
+the sentence lead everything below it. Signal Read's sentence steps down where
+its column narrows, to 24px from 1024 to 1599 (two lines at 1440 for every
+name measured) and to 22 on a tablet; its box holds two lines, or three where
+the column is narrower than 29em of its own size, so the band does not grow
+when the read lands.
 
-**Inside the drawer the lift is doubled: the reading lift.** Below 1024 the
+On a big screen the rails and the dense grids are fixed widths, so the extra
+room went to the chart and to empty space beside the screener; from 1600 the
+words take a tenth of it. The step is the layout breakpoint, where the terminal
+becomes three columns, and it puts 15- and 16-inch laptops on the larger type
+(a 16-inch MacBook opens at 1728). 1660, the width `check:ui` and the design
+captures run at, renders at `1.1`. The widths are measured with the ladder, not
+promised unchanged: at 1280, 1440, 1600, 1728 and 1920 no cell clips and no row
+scrolls sideways that did not ask to, and the widths that would have were
+widened with the ladder — below.
+
+**On a phone and a tablet the ladder is lifted, not scaled.** A factor was the
+wrong tool: at ×1.2 the display type grew with everything else and the
+screener's headline and the terminal's company name took second lines while the
+micro caps were still under 12. A fixed number of pixels keeps the gap between
+neighbouring steps exactly as drawn. In October the lift was 2px over a ladder
+that started at 9, which is what cleared 11pt (Apple's smallest style), 11sp
+(Material's) and 17pt (iOS body) on a phone; measured then at 390×844, 57% of
+the characters had been under 11px. Apple sets the same point sizes on iPad as
+on iPhone, so 768–1023 — an iPad in portrait, a phone on its side — takes the
+same lift.
+
+Those sizes were right, and #195 kept them: the desk's steps rose to meet them,
+so the lift is now 1px. Over the new ladder +1 leaves no step on a phone or a
+tablet smaller than it was and none more than a pixel larger, the smallest at
+12; +0 shrank the micro caps and the figures, +2 grew half the ladder by two
+pixels. Nine steps are declared again below 1024 at the sizes they rendered at
+under the old ladder, because +1 would have moved them: body (17), the control
+(16 — under 16 iOS Safari zooms the page into a focused input, and no input
+below 1024 is under it), the UI default, the page title, and the five display
+sizes, which #195 changed for the desk alone. The price is 46 at the desk and 34
+on a phone, as it was. One-off sizes off the ladder add the lift at their call
+site, as they multiply by the scale.
+
+**Inside the drawer, the reading lift: two more pixels.** Below 1024 the
 drawer's panels — Overview's figures, the headlines, the signal rows, the
-earnings, the registers, the chain — render at 4px over the desk, two more than
-the chrome around them. On a small screen the drawer is the thing the screen is
-for: the owner's call in October 2026 was that what a reader does on a phone is
-read the tab's content, so that is where the size goes, and the tab bar, the
-quote header, Signal Read and the chart keep the base lift. At 390 Overview's
-figures went from 13.5 to 15.5px and a headline from 14.5 to 16.5. It is
-`[data-reading]`, on the drawer's tabpanel only, and `tokens.css` declares the
-ladder on that attribute as well as on `:root` — a custom property resolves
-where it is declared, so a lift set on a descendant would otherwise change
-nothing below it. +2 is the most 390 holds clean; +3 cut the Ownership
-registers. At 360 it needed three things to give way, each by the answers under
-Responsive: the registers' figures size to their text rather than the desk's
-tracks and an owner's name wraps rather than losing its last letters; the
-Earnings controls' label breaks between "Reaction history" and "· last four
-quarters" instead of pushing the tab sideways; the bar cards are
-`128px + 7 × lift` wide. From 768 to 1023 the same lift raised nothing at 768,
-820 or 844×390, so the band takes it too; there the drawer is a pane of fixed
-height and pays for it in rows per pane rather than page length.
-
-That floor is checked: `check:ui`'s phone and tablet suites fail on any visible
-HTML text under 11px, at 390 and at 820. SVG is drawn to its own geometry and is not counted, and an
-element marked `data-small-type` in the markup is exempt, the way
-`data-sideways` exempts a deliberate scroller. The map's tiles and its sector
-and industry headers carry it — the header strips are fixed heights in
-`domain/heat.ts` and their widths are index weight, so a lifted sector name has
-the same box and is cut ("Communication Servic…"), and a cut sector name names
-nothing. Anything else that carries it says why beside it.
-
-Only four widths grow with it, each because a whole word would otherwise have
-been cut or wrapped: the screener's name column (150 → 180px, out of the empty
-space beside the grid), the top bar's search field (220 → 242px), and the
-Ownership tab's two date columns, which are `calc(Npx * var(--type-scale))`
-because a date is the one cell in that register that must stay on one line —
-and which add the lift too, seven or eight pixels for each of its pixels, so
-the tablet's desk-width register keeps them on one line as well. The map's tile labels
-are not on the ladder at all: they are sized from each tile's area, which is
-geometry rather than reading type.
-
-## Motion
-
-Durations and easing live in tokens. What does not, and cannot, is the list of
-things that must **never** animate:
-
-- Price digits — the tick flash animates background only; digits never move or
-  resize.
-- Table rows on sort.
-- Watchlist reordering.
-- The chart on a range change.
-
-The principle underneath: motion is for changes the reader chose. Data moving on
-its own must not also move the layout, or reading a number becomes a chase.
-Nothing bounces. Under `prefers-reduced-motion`, keep the tick flash and drop
-shimmer, pulse, the meters' blink and chop, and the rise.
-
-### The two things that may move
-
-Everything that animates has to be one of these. If a proposal is neither, the
-answer is no, and "it feels flat otherwise" is not an argument — a terminal is
-read, not watched.
-
-**1. A change the reader chose.** The route change, and only the route change:
-fade and rise 220ms as the workspace is replaced. It is deliberately the smaller
-of the two categories. A terminal is not a site you are being walked through, and
-a product that acknowledged every click would spend its motion budget on things
-the reader already knows they did.
-
-The one other thing in this class is a pointer's own position, which is not a
-click and is not acknowledged as one: **the conviction meter under a mouse**
-rises as a wave that follows the pointer. Anywhere in the zone — 30px above the
-bars down to the foot of the button — the bar in the pointer's column is the crest — up to three times its
-height — with its neighbours at half the crest's extra height and the next pair
-out at a quarter, the arrival swell's three-bar crest with a shoulder each side.
-How high the wave stands follows how near the pointer is: all of it from 16px
-above the bars and anywhere over the button (bars, tally and link), fading to
-none at the zone's edge, so the pointer need not be on a 6px bar. Every bar eases on `--dur-hover`, so the
-crest is pulled along behind a pointer drawn across the meter. The crest carries
-its short name above it (the label `checkNames.ts` gives the meter) once the
-wave is at half height. It answers a question the reader is visibly asking —
-which bar is this? — now the only place a bar's short name is drawn, without the
-wait of a native title, and without asking for a 6px target. It moves nothing:
-`scale` from each bar's floor, painted over the band's own padding, the label
-out of flow, and the zone it listens in is band padding beside the sentence,
-never the text or the chart. Only on `(hover: hover) and (pointer: fine)`; never
-while the read is loading; and a bar rises only once its own arrival swell has
-ended, so the arrival is never interrupted, multiplied or replayed. Below 768 it
-rises at the swell's 2× without a label, and its zone stops at the 7px gap under
-the sentence. Under reduced motion it still rises and names itself, unanimated.
-
-**2. A measurement drawn once, on arrival.** The conviction meter's cells, the
-fear & greed arc and needle, the map's sector
-blocks, the earnings reaction bars. These are the product doing the one thing it
-exists to do — answering — and the animation is the answer arriving. This is
-where the motion goes, because this is the only moment the product knows
-something the reader does not.
-
-The earnings bars scale out of the axis rather than fading, and that is the
-distinction rule 2 turns on: the *length* of a bar is the reading, so growing it
-draws the measurement, where fading a full-height bar in only announces that
-something appeared. The map's sector blocks fade for the mirror-image reason —
-a treemap cell is already at the rectangle its area means, and scaling it would
-misreport that area on the way. Scale what a length says; fade what a position
-says.
-
-The second one carries a condition that is easy to lose and expensive to lose:
-**it fires on arrival, never on a refresh.** Every one of these surfaces sits
-over a polled upstream, and a gauge that re-swept itself each time the tape
-answered would be data moving on its own, which is exactly what the rule above
-forbids. In practice the keys do it: a block keyed by sector name and a tile
-keyed by symbol are updated rather than replaced when prices move, so there is
-nothing for a mount animation to replay on. A new surface that wants to be drawn
-has to say what stops it being drawn again.
-
-The conviction meter's cells do both at once, and that is its wave: each cell
-fills from the left and, as it does, swells to four times its height — 24px
-from a 6px row, all of it upward from the cell's floor, which does not move —
-and settles back; below 768, where the meter sits 7px under the sentence, the
-peak is twice the height so the swell stops short of the text. The cells start a beat apart on their own
-`--stagger-wave` (90ms), and each swell lasts four beats (`--dur-wave`,
-360ms) on a symmetric sine (`--ease-wave`), so at every crest three bars are
-up: the middle at the peak, its neighbours at exactly half its extra height,
-the rest at rest. The crest travels left to right across the eleven bars as
-they land, so the answer arriving is visibly one gesture — 1.26s end to end.
-The fill and the swell are separate animations on `transform` and `scale`, so
-each has its own curve. It is drawn with those alone, so the band never
-changes height and nothing below it moves. What stops it
-replaying is the same thing that stops the fill: the cells exist only once the
-read has settled, so a new symbol (pending, then settled) plays it and a quote
-poll does not — a check that flips on a poll crosses colour without swelling.
-The signal board in the drawer does not animate at all: its verdicts appear at
-once when the read settles (the owner's call, October 2026 — the row-by-row
-arrival replayed on every opening of the tab and read as a delay).
-
-One loop is allowed, and only one: **the meters' loading blink.** While a read
-is out, each of the eleven bars blinks between two greys on its own period and
-from its own offset (`--dur-blink-*`, `--delay-blink-*`, a fixed table indexed
-by position), so the meter flickers like a machine's indicator lights — never a
-wave, never in step. On the band's meter the blink also **chops**: each bar
-rises and falls in height on two swells of its own, one on its blink period and
-one on a second, non-harmonic table (`--dur-chop-*`, `--amp-chop-*`), so the
-row moves like choppy water with every bar out of step with the next. The chop
-is `scale` and `transform` from the bar's floor and never above the arrival
-swell's peak (4×, 2× below 768). The rail's mini-meters blink only. It is neither class above, and it is allowed because it is
-a loading state, which the States table already permits — "here is the shape of
-what's coming", and the shape here is eleven checks read independently, each
-settling when it does. What bounds it: greys only and always below the neutral
-fill, so no frame of it can be read as a verdict; on the settled cell's own
-box, with the chop painted over the space above it, so nothing moves when the
-read lands; a fixed table, so nothing
-about it is generated; it ends the moment the read does; on the rail only the
-one row on the wire blinks, the queued rows holding still; and under reduced
-motion it is a still, flat grey bar.
-
-A value that changes *after* it has been drawn eases to the new one rather than
-snapping — the dial's needle, a conviction cell whose check flipped. That is not
-a third category; it is the same measurement, and only its colour or angle moves,
-never its position.
-
-### Sets land on one beat
-
-Anything that arrives as several related results — eleven checks, twelve sectors,
-four reported quarters — staggers on a shared beat, in the order the data is
-already in: `--stagger` for the map, the median path and the earnings strip,
-`--stagger-wave` for the meter's checks. (The signal board used to share that
-beat with the meter; it now appears at once — see History, 2026-10-28.) Where a set is too
-large for a per-item delay to fit in one gesture, stagger the *grouping* instead —
-the map does this by sector, which is also the thing the map is organised around,
-and the earnings strip does it by print rather than by each of its twenty bars.
-The five windows of one quarter are a single story and land together; the
-quarters land one after another, left to right, ending on the most recent.
-
-### The condensed bar slides — an exception, dated
-
-**2026-10-28.** The terminal's condensed bar (Responsive, and issue #96) slides
-in and out over 220ms of height and opacity on `--ease` / `--dur-view`, rather
-than snapping as rule 1 is written. The owner chose it over Snap with both
-recorded side by side. It clears the bar the route change set, for the route
-change's reason: the bar answers a scroll the reader chose, it replaces the
-whole header above the drawer rather than acknowledging a click, and it never
-moves on a data refresh — prices and verdicts change inside it in place. Under
-`prefers-reduced-motion` it snaps. This is not a precedent for tabs, panels or
-controls; they stay under rule 1 as written.
-
-### Turned down, and worth staying turned down
-
-Four gestures were built against rule 1, reviewed, and removed. None of them was
-wrong on its own terms — the ⌘K panel rising, the drawer's tabs sharing the view
-change, the mark drawing its own rule on the account screen. They were removed
-because together they made the product answer back, and a terminal that
-acknowledges every keystroke is a terminal competing with the figures on it.
-
-That is the standing bar for rule 1, and it is high: the route change clears it
-because a whole workspace being replaced with no motion reads as a broken frame.
-A panel, a tab and a logo do not. **A gesture has to earn rule 1 against the
-route change, not against nothing** — and a new one that cannot say why it is
-more like a view change than like a tab is a no.
-
-Two more were rejected before being built, for the second rule's reasons rather
-than the first's. A count-up on the fear & greed score: the arc is a shape and
-can be drawn, but the score is a figure, and a figure that rolls to its value is
-one you cannot read until it stops. Watchlist rows on add: an add is chosen and
-would have qualified, but sign-in merges a whole stored list at once, so every
-row would animate on restore — rule 2's condition failing in the open.
-
-### Reduced motion
-
-CSS animations opt out with `@media (prefers-reduced-motion: reduce)`, and that
-covers everything drawn on arrival. A compiler-driven Svelte transition cannot —
-no media query reaches a `fly` — so the route change reads the preference as a
-value in `(app)/+layout.svelte`. Under it the rise and the fade go entirely
-rather than shortening; a 60ms version of a movement someone asked not to see is
-still the movement.
-
-Two things are kept: the price tick flash, which moves nothing and is the only
-signal a number changed, and the map tile's hover hairline, which is a pointer
-position rather than an animation. The map's replay snaps its tile colours
-under it but still steps frames when played: the frames are the content the
-reader asked for, not decoration (History, 2026-11-06).
-
-## States
-
-Five, and each has a stance rather than just an appearance:
-
-| State | Stance |
-| --- | --- |
-| **Loading** | Skeletons, never spinners. A spinner says "wait"; a skeleton says "here is the shape of what's coming" |
-| **Empty** | Offer the first action ("Add the top eight"), not an apology |
-| **No matches** | Name the filter causing it and offer to drop *that one filter* |
-| **Stale feed** | Down-coloured banner, pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; Signal Read keeps its last sentence with an "as of" stamp |
-| **Error** | Scope it to the panel that failed. The rest of the terminal keeps working |
-
-The last one matters most: a single dead upstream must never take the screen with
-it. Every panel degrades on its own.
-
-## Responsive
-
-The layout changes, not just the spacing:
-
-- **≥1600** — full three-column terminal, with the type a tenth larger (see
-  Type). Rails and grids keep their widths; only the screener's name column,
-  the search field and the Ownership tab's dates grow. The right rail is the
-  market around the open name, which no drawer tab shows: the four index funds
-  (SPY, QQQ, DIA, IWM) with the session's line, the name's move against its
-  Select Sector SPDR and SPY with one sentence under the bars, and the 10- and
-  2-year yields with the next Fed decision, which opens Macro.
-- **1280–1599** — right rail collapses, and its contents go with it: they have
-  no other home at this width, which the owner accepted in October 2026 over a
-  rail that repeated two tabs. Fear & greed stays on Signals. The drawer gains
-  no tab and the tab order is the same at every width. The watchlist keeps
-  its 248px (one width from 1280 up since #193; it was 184 here and 232 from
-  1600).
-- **<1280** — watchlist becomes an overlay from a toggle before the top bar's
-  logo, down to a phone.
-- **768–1023** — the desk's layout on the phone's type: the ladder carries the
-  same touch lift (see Type), so every type-driven fix the phone needed applies
-  here too, and only the single column, the bottom bar and the phone's dropped
-  cells stay below 768. The top bar keeps its five views with the map as "Map",
-  search as its magnifier, and the full lockup, mark and wordmark, with the
-  bar's gap at 8px and the status cluster down to the avatar. Before the lift the bar
-  had run 62px past the right edge with "Market map" in full, unseen, because
-  the frame clips rather than scrolls. The quote header
-  is two rows — the identity, then the strip of eight across the full
-  width — with the company name truncating rather than taking three lines. The
-  screener keeps eight of its twelve columns (it drops Sector from 1099 down,
-  and RSI, IV rank and Yield below 1024), the option chain's expiries are a
-  scrolling track over a row of four readings, and the drawer's hint is what
-  truncates when the tabs need the room.
-- **<768** — single column, bottom bar, 44px minimum targets, and the type
-  ladder lifted as it is up to 1023 (see Type), so nothing reads under
-  11px, with the drawer's panels 2px over that. Order: quote →
-  read → range → chart → signals → news. Search becomes a full-width sheet from
-  the top rather than a centred palette. The top bar keeps the full lockup,
-  because the site has to be named somewhere on a phone: the room for the
-  wordmark's 95px at its 14px floor comes from the 8px gap, and since November
-  2026 from the status chip and countdown being gone from the bar altogether.
-  The quote header's freshness line sits under the price on a line of its own.
-  320 is not supported.
-
-  **Signal Read is a compact card.** At 206px it was a quarter of an iPhone 14
-  and left three rows of the drawer above the bottom bar; it is 109 now, and
-  the drawer's tabs start at y=538 rather than 635. It keeps the eyebrow, the
-  sentence — in Newsreader, because it is the product speaking, at body size
-  (17px) — and the eleven bars. Their names go under them only where eleven
-  fit at the 11px floor, which no phone is wide enough for, so on a phone the
-  bars are unnamed; each bar
-  keeps its full name as its title, and the button's label reads every count
-  (see "The meter's labels" below). It drops the
-  tally, whose job of keeping "no data" apart from neutral the bars already
-  do — an absent check is an outline, a neutral one filled — and which the
-  button's label still reads out, and the "on 9 of 11" basis with it, which the
-  sentence states. (The meter's "Seven checks" eyebrow is gone at every width:
-  the owner did not want the count said, and the bars are their own heading.
-  From 768 up the basis ends the tally line instead.) The link stays as the
-  sign that the block opens the Signal Board, moved onto the eyebrow's empty right-hand
-  side rather than a line of its own. The sentence holds two lines' height (at every width, not
-  only here) and its placeholder is two lines, so nothing below moves when the read lands; a
-  longer sentence grows the card by one line. With eleven checks most do: of
-  twenty names read on 22 October 2026, one sentence was two lines at 390 and
-  nineteen were three (nine and eleven with seven checks), because a side
-  names more and counts more, and "the 200-day trend" is a long name.
-
-  **The meter's labels go where eleven do not fit.** Every slot is the same
-  width, because every check counts the same, so the names fit only where a
-  slot is wider than the widest of them — 4.3em of label type, the meter 47em
-  and its gaps. That is decided by a container query on the meter, not by the
-  device, and the row goes whole or not at all. The meter widens to give them
-  room only where the band can also keep 38em of sentence beside it, the width
-  at which the longest sentence the read can produce stays on two lines: in
-  practice from about 1513 to 1599, and from about 2195 up. Everywhere else —
-  1440, 1024, 820, 390 — the bars are unnamed. The link is "Signal Board →"
-  at every width, because it names where it goes rather than what the reader
-  will find there, and so it does not depend on whether the names are drawn.
-
-  **The bottom bar is the app's top-level navigation and has to look like it.**
-  It was five 12.5px labels on a transparent surface under a hairline — the same
-  ink and the same size as the footnote every view ends with, one rule apart, so
-  it read as a second footnote. It is 58px on `--raised` now, with a Phosphor
-  icon over a 10px label, and the active mark is a `--accent-chip` pill *behind
-  the icon* — the same fill the top bar gives its active nav item at desk width,
-  rather than a second invention. The mark used to be `inset 0 2px 0`, an accent
-  rule on the bar's top edge, which underlined the content above it instead of
-  marking the tab below.
-
-  **The watchlist is not one of the bar's tabs.** It is the toggle before the
-  logo, as it is from 1024 up, because it is on the left at every other width.
-  It was briefly the bar's first tab, but a tab replaces the view and the list
-  opens over it, so the tabs are the five views alone.
-
-  **The top bar draws the same icons** beside its labels from 1024 up, at 1.2em
-  so they move with the type, including its step up at 1600. Both bars read one
-  list, `src/lib/shell/destinations.ts`, so a view's name, icon and active rule
-  cannot differ between them; the watchlist's toggle draws `ListBullets`, where
-  it used to draw a hamburger.
-
-  **The market map scrolls.** A treemap wants to be one glance at the whole
-  tape, and a phone cannot have that and a readable tail at the same time: five
-  hundred tiles in a phone's width is nine pixels a side, and even the largest
-  120 in a 578px box leaves the bottom of the register unlabelled. So the narrow
-  layout draws the same 120 names onto a canvas taller than the viewport
-  (`PHONE_MAP_H`, 980px) and lets the view scroll — roughly double the area
-  under every tile. The glance is what that gives up, and the sentence above the
-  map is why it is payable: it states the breadth in words before a tile is
-  drawn. The caption rides inside the scroller, after the map, because there it
-  is a note about something you have finished reading rather than a label pinned
-  over it.
-
-  The option chain was drawn here as a full-screen sheet and is not one: it is a
-  drawer tab like the other six, with its expiries on a scrolling track and its
-  grid scrolling sideways inside its own pane where it is wider than the drawer. The sheet is still the better answer — a
-  chain wants the whole screen — and it is unbuilt, not rejected.
-
-**The terminal is one scroller, and the header condenses.** The drawer's tabs
-hold most of what a reader came for, and from 768 up they used to get whatever
-the quote, the read, the chips and the 220px chart left over: 291px of panel at
-1440×780, about 37% of the screen, with every tab scrolling inside it. On a
-phone held sideways it was one pixel. So the terminal's column scrolls at every
-width, as the phone's always has, and the drawer takes the height its content
-needs at every width too, its tabs giving up their own vertical scrolling to the
-column (option D on the design canvas, issue #96).
-
-Scroll down and, once the drawer's tab bar is `--condensed-h` (44px) from the
-top of the column, the quote, Signal Read and the chart fold into one 44px bar
-and the tab bar sticks under it with a shadow (`terminal/CondensedBar.svelte`,
-`.sticky` in `Drawer.svelte`). The bar carries the symbol, the price and move,
-the chart's own line at that size (`trendLine`: the same window, positions,
-baseline and colour rule), the eleven-cell meter, the stance with its tally,
-and "Back to chart", which returns the column to the top. Everything on it is
-the page's `QuoteView`, `Read` and bars, handed down, so it cannot disagree
-with the header it stands in for. At 1440×780 the panel has 659px; at 390×844,
-650.
-
-Four details carry it:
-
-- **The drawer's floor is the column less the bar.** Without it a short tab
-  (Overview, or any tab still loading) ends the column before the tab bar gets
-  to the top, and the header behaves differently per tab. At
-  `100% − --condensed-h` the column's furthest scroll is exactly the condensed
-  position whatever the tab is. This replaces the 200px floor from 768 up and
-  the whole-column floor below 500px of height: one rule now covers a desk
-  window, a short window and a phone held sideways.
-- **The bar is drawn over the chart, not in the flow.** It hangs off the top
-  edge of the sticky block, over the chart's last 44px, so showing it moves
-  nothing on the page. A bar that grew in the flow would push the panel 44px
-  down at the moment it appeared.
-- **Two thresholds.** It shows at 44px and goes only once the tab bar is 40px
-  further down, so a scroll that settles on the boundary cannot flip it.
-- **A tab chosen while condensed opens at its own top**, under the tab bar,
-  rather than returning the reader to the chart or landing them partway down
-  the new tab at the old one's offset.
-
-While collapsed the bar is `aria-hidden`, hidden and its button disabled, so
-tabbing never lands on a control nobody can see. It is a convenience: every
-figure on it is on the page above, and its button does what scrolling up does.
-
-It slides: 220ms of height and opacity on `--ease` / `--dur-view`, the one
-exception to rule 1 besides the route change (see Motion), and it snaps under
-reduced motion.
-
-The chart keeps its 220px. Shrinking it would cost the price line its four axis
-labels, and the drawer gets the screen by scrolling past it, not by squeezing
-it.
-
-Mobile is real, not an afterthought — new views need that layout drawn, not
-inferred from the desktop one.
-
-**On a phone the header is content, not chrome.** Below 768 a view's header
-and its filters scroll away with what they describe: the view is one scroller
-(`ViewScroll`), and anything pinned inside it is one slim strip that earns it
-— a table's column heads — never the sentence or the filter block. The top bar
-and the bottom tabs are the only chrome that stays (History, 2026-11-06).
-
-### What a dense row does when it runs out of width
-
-Three answers, and the choice between them is about what the panel is *for*, not
-about which is easiest:
-
-1. **Drop the columns that are not the question.** The screener keeps four of
-   twelve; the release calendar drops Previous, because the row asks what
-   printed against what was expected and last month's figure is not what is
-   being compared. Whatever is dropped is dropped from the header in the same
-   breath — a column of figures under no label is worse than no column.
-2. **Give the row a second line.** Both ownership registers do: who and how much
-   on the first line, the qualifying detail on the second. This is the answer
-   when every column is load-bearing and the row is a record rather than a
-   ranking.
-3. **Scroll sideways, deliberately and locally.** Only where the table genuinely
-   cannot shrink — the option grid — or where the control is a pick-one list
-   that already reads as a row, like the chain's expiries, the drawer's tabs and
-   the screener's filter chips. Each one is marked `data-sideways` in the
-   markup.
-
-That marker is what makes the rule checkable. `npm run check:ui` fails on any
-element that scrolls sideways without it, at 390px and at every panel of the
-drawer — because the app's views scroll inside themselves, so a too-wide table
-never moves `document.scrollWidth` and the old assertion could not see it.
-Macro and the Ownership tab both shipped desk-only underneath a green check.
-
----
-
-## Designing something new
-
-### Constraints worth knowing before you draw
-
-- **The chart is a single line, by choice.** Meridian draws closing prices in
-  plain SVG, in the same tokens and construction as the yield curve, with a
-  crosshair and a tooltip and nothing else: no candles, no volume, no zoom, no
-  drawing tools. Each of those was available from a charting library and each
-  came with a licence or a credit on the page. A design that wants one of them
-  back is asking for that trade again. The TradingView iframe is still
-  available behind a flag, and in that mode nothing on the chart is ours to
-  restyle at all.
-- **Per-symbol data costs requests.** The screener hydrates only the rows on
-  screen because each one costs several upstream reads. A design showing a rich
-  per-symbol figure across hundreds of rows at once isn't ambitious, it's a rate
-  limit.
-- **There is no order path.** Anything ending in placing a trade is a new product
-  surface, not a new panel.
-- **One watchlist** is currently a hard assumption throughout.
-
-### Open candidates
-
-Gaps that already exist — starting points, not a roadmap:
-
-- **The option-chain ticket** — fully designed, deliberately unbuilt. The most
-  finished idea available. See `option-chain-ticket.md`.
-- **Alerts** — designed and declined by the owner (31 October 2026), because
-  the cost of scaling it grows with users: email, a licensed feed past ~2k
-  accounts, and the Google Cloud architecture. See `alerts.md`, which records
-  the reasoning and what would reopen it. The `Alert` button was removed from
-  the quote header with it.
-- **The bell** — top-bar chrome with no notification surface behind it. It was
-  Alerts' inbox in `alerts.md`; declined with them, and removed from the top
-  bar.
-- **Bringing the chart back into the design language** — the accepted cost above,
-  worth revisiting if the trade has changed.
-- **Watchlists, plural.**
-
-### Handing a new round back
-
-The mechanics are in [Catching a design session up](#catching-a-design-session-up)
-at the top of this file. The one thing worth repeating here, because it is what
-comes back wrong most often: **specify all three states from §1 for every new
-figure.** A design that names only the happy path will come back as a question
-before it can be built.
-
----
+earnings, the registers, the chain — render 2px over the chrome around them,
+3px over the desk. On a small screen the drawer is the thing the screen is for:
+the owner's call in October 2026 was that what a reader does on a phone is read
+the tab's content, so that is where the size goes, and the tab bar, the quote
+header, Signal Read and the chart keep the base lift. It is `[data-reading]`,
+on the drawer's tabpanel only, and `tokens.css` declares the ladder on that
+attribute as well as on `:root` — a custom property resolves where it is
+declared, so a lift set on a descendant would otherwise change nothing below it.
+It was 4px over the old ladder and is 3 over the new one, re-derived as the base
+lift was: no panel step smaller than it was, none more than a pixel larger.
++2 over the base is the most 390 held clean; +3 cut the Ownership registers. At
+360 it needed three things to give way, each by the answers under Responsive:
+the registers' figures size to their text rather than the desk's tracks and an
+owner's name wraps rather than losing its last letters; the Earnings controls'
+label breaks between "Reaction history" and "· last four quarters" instead of
+pushing the tab sideways; the bar cards are as wide as seven of their tag's size
+and 65px. From 768 to 1023 the drawer is a pane of fixed height and pays for
+the lift in rows per pane rather than page length.
+
+That floor is checked: `check:ui`'s phone, tablet and desk suites fail on any
+visible HTML text under 11px, at 390, at 820, and at 1440 and 1660. SVG is
+drawn to its own geometry and is not counted, and an element marked
+`data-small-type` in the markup is exempt, the way `data-sideways` exempts a
+deliberate scroller. The map's tiles and its sector and industry headers carry
+it — the header strips are fixed heights in `domain/heat.ts` and their widths
+are index weight, so a lifted sector name has the same box and is cut
+("Communication Servic…"), and a cut sector name names nothing — until the map's
+own sub-issue of #185 gives them a floor of their own. Anything else that
+carries it says why beside it.
+
+**A width that holds words grows with the words.** Where a fixed width holds
+text that must stay whole, it is written in terms of the step that sets the
+text, so it follows the ladder, the scale and the lift without a second copy of
+any of them: the Ownership tab's two date columns are 6.8 and 8.4 of
+`--text-row`, the Earnings bar cards 65px and seven of `--text-tag`, and the
+option grid's floor the strike's 74px plus every column at its widest head
+("OPEN INT", 5.25 of `--text-tag`) and 8px of air. That last floor holds at
+every width since #195: with the greeks shown the eighteen heads no longer fit
+the drawer at 11px, so the grid scrolls sideways at the desk as it does on a
+tablet, its head moving with its rows. Fixed widths that are not text keep
+their pixels; the screener's columns are those, with the name (150 → 180) and
+the sector (118 → 124) taking more from 1600, out of the empty space beside the
+grid, and the top bar's search field 220 → 242. The map's tile labels are not
+on the ladder at all: they are sized from each tile's area, which is geometry
+rather than reading type.
 
 ## History
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-11-14 — One ladder with an 11px floor at desk width** (#195, part of
+  the design refresh #185; the owner approved the canvas that day, "Ignore the
+  old design rules"). Measured at 1440 on 13 November, the terminal's median
+  text was 11.5px, 27% of its characters under 11px and 65% under 12 across
+  twelve sizes, and the screener's 76% under 12; the symbol (23), the price
+  (32) and the sentence (25) did not lead. The desk's ladder is now 11 / 12 /
+  13 / 14 / 15 for the text and 18 / 28 / 46 / 54 for the display steps (the
+  table under Type); the scale stays 1.1 from 1600. The touch lift is
+  re-derived as 1px and the reading lift as 3, with nine steps declared again
+  below 1024 at their old sizes, so a phone and a tablet are unchanged within a
+  pixel — the price stays 34 there. Signal Read's sentence is 24px from 1024 to
+  1599 and its box holds three lines where its column is under 29em. Widths
+  that hold words are written in terms of the step rather than of the lift; the
+  option grid takes its head-sized floor at every width and scrolls sideways
+  with the greeks shown; the screener's sector is 124px from 1600. `check:ui`
+  gains a desk suite running the 11px floor at 1440 and 1660. Supersedes the
+  Type section's sizes and its promise that widths below 1600 were unchanged to
+  the pixel.
 
 - **2026-11-14 — Regions become islands on a desk** (#193, part of the design
   refresh #185; the owner approved the canvas that day, "Ignore the old design
