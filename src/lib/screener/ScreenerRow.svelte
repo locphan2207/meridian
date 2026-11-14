@@ -174,10 +174,11 @@
 		font-size: var(--text-row);
 	}
 
-	/* Strong buy / Buy read as accent; Hold is plain ink; Reduce is a warning. */
+	/* Strong buy / Buy are full ink, Hold steps back, Reduce is a warning. The
+	 * accent is for what can be pressed, never for a consensus. */
 	.cons[data-rank='0'],
 	.cons[data-rank='1'] {
-		color: var(--accent-text);
+		color: var(--ink-body);
 	}
 
 	.cons[data-rank='2'] {
