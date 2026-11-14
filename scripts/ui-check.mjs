@@ -787,6 +787,17 @@ async function topBarFits(page, name) {
  * must be the browser's clock: the run's context sets a zone that is not New
  * York's, so an "ET" or "EST" here is a stamp that ignored it.
  */
+/*
+ * Every form the line legitimately takes (`domain/priceStamp.ts`): "As of
+ * <time>", "Close · <date>", the extended print's bare time, and any of them
+ * with the reading's date in front — "Nov 13, 4:59 PM PST", with the year when
+ * it is not the reader's — because a time whose instant is another day on the
+ * reader's clock carries that day (CLAUDE.md, Provenance). A weekend, or any
+ * hour the print trades outside today, draws the dated form. A line with no
+ * time of day still fails: bare words, or a zone-less one, are not stamps.
+ */
+const STAMP_FORM = /^(As of |Close · |(?:[A-Z][a-z]{2} \d{1,2}, (?:\d{4}, )?)?\d{1,2}:\d{2})/;
+
 async function asOfLine(page, name) {
 	await page
 		.waitForFunction(() => document.querySelector('.quote .as-of'), null, { timeout: 15000 })
@@ -815,7 +826,7 @@ async function asOfLine(page, name) {
 	check(`${name}: the freshness line fits on one line`, line.whole, line);
 	check(
 		`${name}: the freshness line is the reader's clock, with no countdown or badge`,
-		/^(As of|Close ·|\d)/.test(line.text) && !/\b(ET|EST|EDT|delayed)\b/i.test(line.text),
+		STAMP_FORM.test(line.text) && !/\b(ET|EST|EDT|delayed)\b/i.test(line.text),
 		line
 	);
 }
@@ -1280,8 +1291,39 @@ async function suitePhone(browser) {
 	});
 	const log = instrument(page);
 
+	/*
+	 * The extended print decides the header's height (its own row, and the
+	 * stamp's), and whether it exists depends on the day and hour this runs:
+	 * none mid-session, a bare time on a weekday evening, a dated one on a
+	 * weekend. So the print is pinned, to the tallest legitimate header: an
+	 * after-hours print traded more than a day ago on the reader's clock, which
+	 * draws the dated stamp with its cadence. Rendering, not the upstream —
+	 * `check:api` proves the real read's shape (see `suiteExtended`).
+	 */
+	await page.route('**/api/extended/**', async (r) => {
+		const symbol = new URL(r.request().url()).pathname.split('/').pop();
+		await r.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				symbol,
+				session: 'post',
+				px: 211.42,
+				change: 1.18,
+				pct: 0.56,
+				volume: 128_400,
+				tradedAt: Date.now() - 26 * 3_600_000,
+				at: Date.now(),
+				refreshMs: 60_000
+			})
+		});
+	});
+
 	await open(page, '/terminal/AAPL');
 	await sleep(4000);
+	await page
+		.waitForFunction(() => document.querySelector('.quote .as-of'), null, { timeout: 15000 })
+		.catch(() => {});
 
 	/*
 	 * The drawer is what a phone is for, so it has to start on the first
@@ -1290,7 +1332,11 @@ async function suitePhone(browser) {
 	 * Overview above the bottom bar; compact, they start at 538 with a
 	 * two-line sentence and 558 with a three-line one. 580 is that with slack
 	 * for a quote header a line taller — and short of what the band would
-	 * need to grow back.
+	 * need to grow back. That was measured with no extended print. Its row and
+	 * the dated stamp under it are 41px more, and are a state the page is in
+	 * every evening and weekend: 597 with a three-line sentence. 620 is that
+	 * with slack, and still short of 635, which is the old band's start with
+	 * no print at all — so the band growing back still fails it.
 	 */
 	// Measured once the sentence has landed: a placeholder is a different
 	// height on purpose on `main`, and a check that read it would pass there.
@@ -1302,7 +1348,7 @@ async function suitePhone(browser) {
 	const tabsAt = await page.evaluate(() =>
 		Math.round(document.querySelector('[role="tablist"]')?.getBoundingClientRect().top ?? Infinity)
 	);
-	check('phone: the drawer\'s tabs start above y=580', tabsAt < 580, { tabsAt });
+	check('phone: the drawer\'s tabs start above y=620', tabsAt < 620, { tabsAt });
 
 	await topBarFits(page, 'phone');
 	await asOfLine(page, 'phone');
