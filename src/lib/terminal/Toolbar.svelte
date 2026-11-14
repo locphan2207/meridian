@@ -102,7 +102,6 @@
 		align-items: center;
 		gap: 14px;
 		padding: 0 14px;
-		border-bottom: 1px solid var(--ink-rule-soft);
 	}
 
 	.segmented {

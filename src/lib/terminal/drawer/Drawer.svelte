@@ -140,7 +140,7 @@
 	}
 </script>
 
-<div class="drawer" bind:this={element}>
+<div class="drawer island" bind:this={element}>
 	<!-- The bar and the tab bar stick together: the bar is drawn on this
 	     block's top edge, and the tab bar under it is what the panel's rows
 	     scroll beneath. -->
@@ -230,11 +230,18 @@
 	 * (`min-height: 100%` below 500px tall): one floor now covers a phone held
 	 * sideways and a desk window alike.
 	 */
+	/*
+	 * An island from 768 up (#193), whose top is the tab bar. The bar and the
+	 * gap above it count against the floor: the drawer sticks `--island-gap`
+	 * below the bar, so the floor is the column less both. Not clipped — the
+	 * bar hangs above this box.
+	 */
 	.drawer {
 		flex: none;
 		display: flex;
 		flex-direction: column;
-		min-height: calc(100% - var(--condensed-h));
+		min-height: calc(100% - var(--condensed-h) - var(--island-gap));
+		overflow: visible;
 	}
 
 	/*
@@ -246,7 +253,7 @@
 	 */
 	.sticky {
 		position: sticky;
-		top: var(--condensed-h);
+		top: calc(var(--condensed-h) + var(--island-gap));
 		z-index: 2;
 		background: var(--panel);
 		/* The drawer's top rule, drawn inside the block rather than as a
@@ -260,6 +267,24 @@
 		box-shadow:
 			inset 0 1px 0 var(--ink-rule-soft),
 			var(--stuck-shadow);
+	}
+
+	/*
+	 * From 768 the block is the top of the drawer's island: its corners and
+	 * its edge, top and sides, so the island's outline is whole while the
+	 * panel's rows pass beneath it.
+	 */
+	@media (min-width: 768px) {
+		.sticky {
+			border-radius: var(--r-frame) var(--r-frame) 0 0;
+			box-shadow: var(--island-ring);
+		}
+
+		.sticky.stuck {
+			box-shadow:
+				var(--island-ring),
+				var(--stuck-shadow);
+		}
 	}
 
 	.tabbar {
@@ -284,7 +309,7 @@
 		border-bottom: 2px solid transparent;
 		/* Anything that scrolls a tab into view (the band's meter opening
 		   Signals) stops with the tab under the bar, not behind it. */
-		scroll-margin-top: var(--condensed-h);
+		scroll-margin-top: calc(var(--condensed-h) + var(--island-gap));
 		color: var(--ink-label);
 		transition:
 			color var(--dur-hover) var(--ease),

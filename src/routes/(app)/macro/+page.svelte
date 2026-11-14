@@ -66,6 +66,7 @@
 
 <!-- One scroller on a phone, header included — see `ViewScroll`. -->
 <ViewScroll>
+	<div class="island head">
 	<ViewHeader eyebrow="Macro" {sentence}>
 		{#snippet action()}
 			<ul class="sources">
@@ -77,6 +78,7 @@
 			</ul>
 		{/snippet}
 	</ViewHeader>
+	</div>
 
 	{#if failedAll}
 		<ErrorPanel
@@ -110,10 +112,17 @@
 </ViewScroll>
 
 <style>
+	.head {
+		flex: none;
+	}
+
+	/* Five islands on the desk (#193), the gap between them where the rules
+	   between cells were; 0 below 768, where they stack edge to edge. */
 	.workspace {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
+		gap: var(--island-gap);
 		min-height: 0;
 		overflow-y: auto;
 	}
@@ -122,13 +131,14 @@
 		flex: none;
 		display: grid;
 		grid-template-columns: minmax(0, 536px) minmax(0, 1fr);
-		border-bottom: 1px solid var(--ink-rule-faint);
+		gap: var(--island-gap);
 	}
 
 	.middle {
 		flex: 1;
 		display: grid;
 		grid-template-columns: minmax(0, 452px) minmax(0, 1fr);
+		gap: var(--island-gap);
 		/* Enough that the two lists are worth scrolling inside rather than being
 		 * three rows tall on a short window. */
 		min-height: 340px;

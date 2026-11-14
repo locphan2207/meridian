@@ -354,7 +354,9 @@ beside the screener while 11.5px rows read small from arm's length; now the
 words take a tenth of it. The step is the layout breakpoint: the type grows
 where the terminal becomes three columns, because that is where the watchlist
 is its full 232px, and the 232px rail is what absorbs a tenth more — the 184px
-rail from 1280 to 1599 does not, so those widths stay at `1`. That puts 15- and
+rail from 1280 to 1599 does not, so those widths stay at `1`. (Since #193 the
+watchlist is 248px at both; the step stays at 1600, where the terminal still
+becomes three columns.) That puts 15- and
 16-inch laptops on the larger type (a 16-inch MacBook opens at 1728), which is
 the point: they are screens people read from arm's length too. It also means
 1660, the width the views were drawn at and that `check:ui` and the design
@@ -639,8 +641,9 @@ The layout changes, not just the spacing:
 - **1280–1599** — right rail collapses, and its contents go with it: they have
   no other home at this width, which the owner accepted in October 2026 over a
   rail that repeated two tabs. Fear & greed stays on Signals. The drawer gains
-  no tab and the tab order is the same at every width. Watchlist narrows and
-  drops the company-name line.
+  no tab and the tab order is the same at every width. The watchlist keeps
+  its 248px (one width from 1280 up since #193; it was 184 here and 232 from
+  1600).
 - **<1280** — watchlist becomes an overlay from a toggle before the top bar's
   logo, down to a phone.
 - **768–1023** — the desk's layout on the phone's type: the ladder carries the
@@ -881,6 +884,35 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-11-14 — Regions become islands on a desk** (#193, part of the design
+  refresh #185; the owner approved the canvas that day, "Ignore the old design
+  rules"). The app was one flat plane cut by 1px rules — 56 visible border
+  edges on the terminal at 1440, 127 on the screener — with the rail, the
+  quote, Signal Read, the chart and the drawer on one `--panel` at one weight,
+  so nothing led. From 768 up the frame is now `--desk` with `--island-gap`
+  (8px) round its edge, and each region is an island on it (`.island` in
+  `global.css`): `--panel`, `--r-frame`, the inner hairline `--island-ring`
+  (`inset 0 0 0 1px` ink at 0.06) in place of a border, 8px of desk between
+  any two. The top bar and the rail are islands; on the terminal the quote,
+  Signal Read, the chart (with its range chips) and the drawer are four, and
+  the right rail from 1600 is three. The condensing header keeps every
+  behaviour: the bar is an island of its own, `--island-gap` above the
+  drawer's, and the stuck tab bar is the top of the drawer's island, so the
+  bar shows at the same scroll position and a tab chosen while condensed
+  opens at its own top. Map, Screener, Macro and Politicians put their header
+  in an island (the screener's and Congress's with the filters they make) and
+  their body in one or more; Macro's five panels are five. Inside an island a
+  group is a card on `--raised` at `--r-tile`, with no border; rules between
+  list rows stay. `--header-wash` is retired, and the Signal Read band and
+  every view header are plain. Below 768 the gap is 0: the views run edge to
+  edge on the panel with a rule under each region, as before, and only cards
+  are rounded — Signal Read becomes one. The watchlist is 248px from 1280 up,
+  where it was 184 to 1599 and 232 from 1600, so its rows keep the price's
+  time at every desk width. A solid hover surface, `--surface-hover`
+  (`#232320`), replaces the ink wash on the top bar's views, the condensed
+  bar's button, the screener's ghost buttons and replay's transport. Edits the
+  "What shipped differently" row for the app frame in place.
 
 - **2026-11-14 — the chart toolbar reads what the range did.** With nothing
   hovered the toolbar printed the last bar's open, high, low and close, which
@@ -1770,7 +1802,7 @@ The original design was implemented in full except where noted:
 | --- | --- | --- |
 | Hand-drawn SVG candles, MA, volume and MACD bands | A hand-drawn SVG line of closes with a crosshair, from our own bars (TradingView embed behind a flag) | TradingView's embed replaced the first drawing for its pan, zoom and crosshair, but drew from its own delayed feed, so the chart could disagree with the figures above it. The line came back to our bars and to no third-party code |
 | Toolbar with 9 drawing tools + indicator chips | Range control + a readout of what the range did (the hovered bar's O/H/L/C under the pointer) | Drawing tools were never built; dead controls would promise them. The readout was the last bar's O/H/L/C until November 2026, which repeated the quote header |
-| App frame `1660 × 1010`, radius, ring, shadow | Fills the window, flat | The boxed frame drew a border around the product on any display bigger than the mock |
+| App frame `1660 × 1010`, radius, ring, shadow | Fills the window, with no card round the product; from 768 up the window is the desk and every region is an island on it — the top bar, the rail and each region of a view, 8px apart, rounded, outlined from inside (#193, 14 November 2026). Flat, one plane cut by rules, until then | The boxed frame drew a border around the product on any display bigger than the mock. The flat plane that replaced it let nothing lead: 56 visible border edges on the terminal at 1440 and 127 on the screener |
 | `SIMULATED DATA` chip | A per-name line beside the headline price: its time on the reader's clock and its tier's refresh interval | Nothing is simulated any more. The chip first disclosed currency instead (`DELAYED PX`), then went (November 2026) because one chip for the screen read as true of every name when the cadence is per tier |
 | 12 modelled symbols + 61 hashed names, 9 sectors | ~5,300 live common-stock listings, every one searched, sectors drawn from the tape | Real upstreams replaced the fixture entirely |
 | Option-chain ticket, `Trade` button | Not built | The product reads; it does not trade |
