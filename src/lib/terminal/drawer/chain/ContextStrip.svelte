@@ -102,9 +102,15 @@
 		white-space: nowrap;
 	}
 
+	/* Quieter than the date by size and by the caption ink, not by opacity,
+	   which put it at 4.1:1 (#187). The selected chip's stays its accent. */
 	.dte {
 		font-size: var(--text-tag);
-		opacity: 0.7;
+		color: var(--ink-caption);
+	}
+
+	.expiry.active .dte {
+		color: inherit;
 	}
 
 	.spacer {
@@ -126,7 +132,7 @@
 		font-size: var(--text-micro);
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: rgb(var(--ink) / 0.4);
+		color: var(--ink-caption);
 		white-space: nowrap;
 	}
 

@@ -176,11 +176,11 @@
 	}
 
 	[data-dir='up'] {
-		color: var(--up);
+		color: var(--up-text);
 	}
 
 	[data-dir='down'] {
-		color: var(--down);
+		color: var(--down-text);
 	}
 
 	/* Below 768 the readout takes the lines under the chips, flush left: the

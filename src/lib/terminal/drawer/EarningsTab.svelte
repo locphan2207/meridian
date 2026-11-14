@@ -676,7 +676,7 @@
 		font-size: var(--text-micro);
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: rgb(var(--ink) / 0.4);
+		color: var(--ink-caption);
 	}
 
 	.tile-value {
@@ -800,7 +800,7 @@
 		font-size: var(--text-micro);
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: rgb(var(--ink) / 0.4);
+		color: var(--ink-caption);
 	}
 
 	.body-row {
@@ -913,11 +913,11 @@
 	/* Direction is semantic and reserved — never the accent, and never applied
 	   to an absent value, which has no direction to report. */
 	.up {
-		color: var(--up);
+		color: var(--up-text);
 	}
 
 	.down {
-		color: var(--down);
+		color: var(--down-text);
 	}
 
 	/*
@@ -938,13 +938,13 @@
 	.c-result .pill.up,
 	.card-head .pill.up {
 		border-color: var(--up);
-		color: var(--up);
+		color: var(--up-text);
 	}
 
 	.c-result .pill.down,
 	.card-head .pill.down {
 		border-color: var(--down);
-		color: var(--down);
+		color: var(--down-text);
 	}
 
 	/* ---- The bar cards --------------------------------------------------- */
@@ -962,7 +962,7 @@
 		font-size: var(--text-micro);
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: rgb(var(--ink) / 0.4);
+		color: var(--ink-caption);
 	}
 
 	.key {
@@ -1157,7 +1157,7 @@
 		display: flex;
 		gap: 5px;
 		font-size: var(--text-tag);
-		color: rgb(var(--ink) / 0.4);
+		color: var(--ink-caption);
 	}
 
 	.axis-labels span {

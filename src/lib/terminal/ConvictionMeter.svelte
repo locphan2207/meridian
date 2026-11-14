@@ -640,11 +640,11 @@
 	/* The cells' colours, so a count reads as the bars it counts: the
 	   strong verdict pair, which is the price colours' values. */
 	.up {
-		color: var(--verdict-bull-strong);
+		color: var(--verdict-bull-text);
 	}
 
 	.down {
-		color: var(--verdict-bear-strong);
+		color: var(--verdict-bear-text);
 	}
 
 	.absent {
