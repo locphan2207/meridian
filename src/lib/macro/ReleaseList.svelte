@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ApiRelease } from '$lib/data/api';
 	import { NONE, monthDay } from '$lib/domain/format';
-	import { isMarketMoving, releaseTime, sessionsUntil, tierOf } from '$lib/domain/macro';
+	import { groupReleases, isMarketMoving, releaseTime, sessionsUntil, tierOf } from '$lib/domain/macro';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	/**
@@ -28,6 +28,15 @@
 	 * reader looking at a figure can see what it is. The middle head says
 	 * "Forecast" for the consensus figure: "Consensus" does not fit the phone's
 	 * 62px cell at a readable size.
+	 *
+	 * ## One name, one row
+	 *
+	 * The feed lists some series twice at one minute under one name — PPI's two
+	 * periods, Retail Sales' two — and does not say which row is which. They are
+	 * one row here (`groupReleases`), each figure cell holding the readings one
+	 * above the other in the feed's order, so a line across the row is one
+	 * reading; the footnote says the feed names no period. Nothing is labelled
+	 * `m/m` or `y/y`, because nothing upstream says so.
 	 */
 	interface Props {
 		releases: ApiRelease[];
@@ -46,10 +55,16 @@
 	 * release's own date. See `releaseTime`.
 	 */
 	const tiered = $derived(
-		releases.map((r) => ({ ...r, tier: tierOf(r.eventName), at: releaseTime(r.date, r.time) }))
+		groupReleases(releases).map((r) => ({
+			...r,
+			tier: tierOf(r.eventName),
+			at: releaseTime(r.date, r.time)
+		}))
 	);
 	const shown = $derived(showAll ? tiered : tiered.filter((r) => isMarketMoving(r.tier)));
 	const hidden = $derived(tiered.length - tiered.filter((r) => isMarketMoving(r.tier)).length);
+	/** Whether any row drawn holds more than one reading — what the footnote has to explain. */
+	const repeated = $derived(shown.some((r) => r.readings.length > 1));
 
 	/** Grouped by day, in the order the feed already sorted them. */
 	const days = $derived.by(() => {
@@ -145,16 +160,22 @@
 						<span class="when">{when(day.date)}</span>
 					</div>
 					{#each day.rows as r, i (`${r.date}-${r.eventName}-${i}`)}
-						<div class="row" class:fed={r.tier === 'fed'}>
+						<div class="row" class:fed={r.tier === 'fed'} class:multi={r.readings.length > 1}>
 							<span class="time"
 								>{r.at?.time ?? NONE}{#if r.at?.date}<span class="shift">{monthDay(r.at.date)}</span>{/if}</span
 							>
 							<span class="dot" class:filled={r.tier === 'headline'} class:fed={r.tier === 'fed'}
 							></span>
 							<span class="name">{r.eventName}</span>
-							<span class="figure actual">{r.actual ?? NONE}</span>
-							<span class="figure">{r.consensus ?? NONE}</span>
-							<span class="figure prev">{r.previous ?? NONE}</span>
+							<span class="figure actual"
+								>{#each r.readings as g, k (k)}<span class="reading">{g.actual ?? NONE}</span>{/each}</span
+							>
+							<span class="figure"
+								>{#each r.readings as g, k (k)}<span class="reading">{g.consensus ?? NONE}</span>{/each}</span
+							>
+							<span class="figure prev"
+								>{#each r.readings as g, k (k)}<span class="reading">{g.previous ?? NONE}</span>{/each}</span
+							>
 						</div>
 					{/each}
 				</div>
@@ -167,8 +188,14 @@
 			{#if !showAll && hidden > 0}
 				{hidden} secondary and routine rows hidden — auctions, weekly stock reports and
 				regional surveys.
-			{:else}
+			{:else if !repeated}
 				&nbsp;
+			{/if}
+			{#if repeated}
+				<span class="repeated">
+					Where a release shows two readings, the feed lists the series twice under one name
+					without naming the period of either; they are drawn in the feed’s order.
+				</span>
 			{/if}
 		</span>
 	</div>
@@ -354,6 +381,20 @@
 		color: var(--ink-body);
 	}
 
+	/* One reading a line, so a line across the row is one of the feed's rows. */
+	.reading {
+		display: block;
+	}
+
+	.reading + .reading {
+		margin-top: 2px;
+	}
+
+	/* The name and time sit on the first reading's line, not between two. */
+	.row.multi {
+		align-items: baseline;
+	}
+
 	.figure.prev {
 		color: var(--ink-tertiary);
 	}
@@ -371,6 +412,10 @@
 		flex: 1;
 		font-size: var(--text-label);
 		color: var(--ink-caption);
+	}
+
+	.repeated {
+		display: block;
 	}
 
 	.empty {
