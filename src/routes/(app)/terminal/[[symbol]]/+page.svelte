@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { emptyView } from '$lib/data/view';
-	import { chartReadout, closeBefore, closeOn, intradayDay, trendLine, withExtendedPrint, withLatest } from '$lib/domain/chart';
+	import { barReadout, closeBefore, closeOn, intradayDay, rangeSummary, trendLine, withExtendedPrint, withLatest, type HoverBar } from '$lib/domain/chart';
 	import { fiveDay, fiveDaySpark } from '$lib/domain/fiveDay';
 	import { quoteView } from '$lib/domain/quote';
 	import { readFor } from '$lib/domain/signalRead';
@@ -188,14 +188,13 @@
 	/*
 	 * The range's bars with the 20-second price folded into the last bar, while
 	 * the market is open. Computed once and handed to both the chart and the
-	 * toolbar's readout, so the line and the figures above it are the same
+	 * toolbar's readout (`rangeSummary`, below), so the line and the figures above it are the same
 	 * numbers. The market status is Nasdaq's, the one the top bar shows.
 	 */
 	const marketOpen = $derived(tape.overview?.status?.toLowerCase() === 'open');
 	const shown = $derived(
 		withLatest(bars.get(symbol, terminal.range), live.get(symbol), terminal.range, marketOpen)
 	);
-	const geometry = $derived(chartReadout(shown));
 	/*
 	 * The grey line's bars — `1D` alone — with the header's extended print
 	 * folded in at the time it traded, as `shown` folds the live price into
@@ -222,8 +221,8 @@
 	/*
 	 * `5D`: the stored sessions, today from the `1D` read with the same fold,
 	 * and the daily bars above as the calendar and each session's close — or
-	 * five daily closes and the reason (`domain/fiveDay.ts`). The readout keeps
-	 * showing the daily bar, as it always has on this range.
+	 * five daily closes and the reason (`domain/fiveDay.ts`). The readout
+	 * summarises whichever of the two is drawn.
 	 */
 	const five = $derived(
 		terminal.range === '5D'
@@ -237,6 +236,15 @@
 				})
 			: undefined
 	);
+	/*
+	 * The toolbar's readout: what the range did over the window the chart
+	 * draws, from the same baseline the line is coloured by — or, while the
+	 * chart is hovered, the bar under the pointer (`domain/chart.ts`).
+	 */
+	const summary = $derived(rangeSummary({ range: terminal.range, bars: shown, prevClose, fiveDay: five }));
+	let hoverBar = $state<HoverBar | null>(null);
+	const hover = $derived(hoverBar ? barReadout(hoverBar.bar, hoverBar.range) : undefined);
+
 	/* The chart's line at the bar's size — the same bars, window and baseline. */
 	const trend = $derived(
 		five?.kind === 'intraday' ? fiveDaySpark(five) : trendLine(shown, terminal.range, prevClose)
@@ -338,10 +346,9 @@
 		/>
 		<TheRead read={theRead} pending={readPending} />
 		<Toolbar
-			{geometry}
-			changePct={q.changePct}
-			dir={q.dir}
-			pending={!symbol || bars.pending(symbol, terminal.range)}
+			{summary}
+			{hover}
+			pending={!symbol || bars.pending(symbol, terminal.range) || (terminal.range === '5D' && shown !== undefined && !five)}
 		/>
 		<!-- With no symbol yet, the embed has nothing to draw; our own chart's
 		     skeleton stands in for it, at the same height. -->
@@ -360,6 +367,7 @@
 				pending={bars.pending(symbol, terminal.range)}
 				error={bars.failure(symbol, terminal.range)?.message}
 				onretry={() => bars.retry(symbol, terminal.range)}
+				onhover={(bar) => (hoverBar = bar)}
 			/>
 		{/if}
 		<Drawer
