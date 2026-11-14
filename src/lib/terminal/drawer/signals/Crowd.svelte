@@ -306,11 +306,11 @@
 		flex: 1;
 		border-radius: 2px;
 		display: block;
-		background: rgb(var(--accent-rgb) / 0.4);
+		background: var(--ink-border);
 	}
 
 	.bar.recent {
-		background: var(--accent);
+		background: var(--ink-secondary);
 	}
 
 	.axis {
@@ -357,12 +357,12 @@
 	.tick {
 		flex: 1;
 		border-radius: 1px;
-		background: rgb(var(--accent-rgb) / 0.32);
+		background: var(--ink-border);
 		min-height: 1px;
 	}
 
 	.tick.recent {
-		background: var(--accent);
+		background: var(--ink-secondary);
 	}
 
 	/* An absence, stated. Reads as an answer rather than an error. */

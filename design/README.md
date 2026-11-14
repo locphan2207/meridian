@@ -890,10 +890,19 @@ decision was made is not recoverable from the code.
   `rgb(var(--ink) / 0.32–0.4)` text colours are `--ink-caption`, and
   placeholders read `--ink-caption` too. `--up-text` `oklch(0.80 0.15 158)`
   and `--down-text` `oklch(0.72 0.17 25)` set every gain and loss figure and
-  word; `--up`/`--down` keep every line, bar, fill and wash, so nothing drawn
-  changed colour. `check:ui` measures contrast on the terminal's every tab,
+  word; `--up`/`--down` keep every line, bar, fill and wash, and `--ink-mark`
+  holds the neutral sparkline, share bar, dots and extended-hours line at the
+  old greys, so nothing drawn changed colour. `check:ui` measures contrast on the terminal's every tab,
   the screener, Macro, Politicians and the auth screens at 1440, 820 and 390.
   Rule 3 says the rest.
+
+- **2026-11-14 — the accent stops drawing data (#188, part of #185).** Cyan had
+  come to mean "you can press this", "this is the consensus" and "this is a
+  series" on one screen, against rule 3. The consensus word (Signals tab and
+  screener), the target-average marker, the chatter bars (the still-filling hour
+  is a stronger ink, not a colour) and the option chain's delta column are now
+  ink; delta is set apart by weight. The accent stays on controls, the selected
+  row and chrome — eyebrows, the chain's spot rule and its at-the-money strike.
 
 - **2026-11-10 — the extended print reads as a price, not a footnote.** The
   owner: make the after-hours price more noticeable, "normal color and clear

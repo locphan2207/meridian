@@ -187,7 +187,8 @@
 	}
 
 	.delta {
-		color: #8ae6f2;
+		color: var(--ink-body);
+		font-weight: 600;
 	}
 
 	/* The bid side keeps its up-colour: it's the conventional way to tell the two
