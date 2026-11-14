@@ -873,6 +873,111 @@ async function underFloor(page, floor = 11) {
 }
 
 /**
+ * Every visible control whose hit area is under the minimum for the viewport.
+ *
+ * WCAG 2.2 asks for 24×24 CSS px (SC 2.5.8) and the platforms ask for 44 on
+ * touch, which `design/README.md` adopts for every width below 1024. On
+ * 13 November 2026, 34 of the 56 controls on the terminal at 1440 were under
+ * 24 — the watchlist's remove at 11×16, add-symbol at 13×13 — and nothing
+ * failed, because a size is a number in a stylesheet until something measures
+ * it, the same reason `underFloor()` exists.
+ *
+ * What is measured is the hit area, not the drawn box: a control may be
+ * larger than it looks (padding, or an inset `::after`), which is how a row
+ * keeps its height while its button meets the minimum. So the box is probed
+ * with `elementFromPoint`, outward from the centre along both axes, and the
+ * span through the centre over which the point still lands on the control is
+ * its size. A pseudo-
+ * element counts, because a click on it is a click on its host.
+ *
+ * Each control is scrolled to the middle of its scroller first, so a sticky
+ * bar or the edge of a scroller does not cut a measurement short. A control
+ * whose centre lands on something else even then (under an open menu, say)
+ * is not a target a reader can press and is skipped.
+ *
+ * A link inside a sentence is exempt, as SC 2.5.8 exempts it: an inline
+ * control whose parent holds text of its own — a link in a footnote, or the
+ * Overview summary's "More" at the end of its last line. A checkbox or radio
+ * inside a `label` is measured as the label, which is what takes the click.
+ *
+ * `data-target-exempt` is the exemption for the rest, marked in the markup for
+ * the reason `data-sideways` and `data-small-type` are: whatever carries it
+ * says why in a comment where it is set.
+ */
+async function underTarget(page, min) {
+	return page.evaluate((min) => {
+		const out = [];
+		const controls = document.querySelectorAll(
+			'button, [role="button"], [role="tab"], input:not([type="hidden"]), select, textarea, a[href]'
+		);
+
+		const inSentence = (el) => {
+			if (!/^(inline|inline-block)$/.test(getComputedStyle(el).display)) return false;
+			return [...(el.parentElement?.childNodes ?? [])].some(
+				(n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim()
+			);
+		};
+
+		for (const control of controls) {
+			if (control.closest('[data-target-exempt]')) continue;
+			if (control.matches(':disabled, [aria-disabled="true"]')) continue;
+			if (inSentence(control)) continue;
+
+			const box = /^(checkbox|radio)$/.test(control.type) && control.closest('label');
+			const el = box || control;
+
+			const rect = el.getBoundingClientRect();
+			// 1px is the visually-hidden pattern: read aloud, never pressed.
+			if (rect.width <= 1 || rect.height <= 1) continue;
+			if (!control.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+
+			el.scrollIntoView({ block: 'center', inline: 'center' });
+			const r = el.getBoundingClientRect();
+			const cx = r.left + r.width / 2;
+			const cy = r.top + r.height / 2;
+			const vw = document.documentElement.clientWidth;
+			const vh = document.documentElement.clientHeight;
+
+			const on = (x, y) => {
+				// The window's edge is a boundary nothing else can take a press from.
+				if (x < 0 || y < 0 || x >= vw || y >= vh) return true;
+				const hit = document.elementFromPoint(x, y);
+				return !!hit && (hit === el || el.contains(hit));
+			};
+			if (!on(cx, cy)) continue;
+
+			// Each side is read out to the whole minimum, not half of it: an area
+			// need not be centred on what it draws, and the span through the
+			// centre is what a press can land on.
+			const reach = (dx, dy) => {
+				let d = 0;
+				while (d < min && on(cx + dx * (d + 1), cy + dy * (d + 1))) d += 1;
+				return d;
+			};
+			const w = reach(-1, 0) + reach(1, 0) + 1;
+			const h = reach(0, -1) + reach(0, 1) + 1;
+			// A pixel's slack: layout is fractional and hit testing snaps to the
+			// pixel, so a 44px row whose scroller ends 0.05px short reads 43.
+			if (w >= min - 1 && h >= min - 1) continue;
+
+			const cls = typeof el.className === 'string' ? el.className : '';
+			const name =
+				control.getAttribute('aria-label') ||
+				control.textContent?.trim().replace(/\s+/g, ' ').slice(0, 24) ||
+				control.getAttribute('placeholder') ||
+				'';
+			out.push({
+				el: `${el.tagName.toLowerCase()}.${cls.replace(/svelte-[\w-]+/g, '').trim().replace(/\s+/g, '.')}`,
+				name,
+				hit: `${w}×${h}`
+			});
+		}
+
+		return out;
+	}, min);
+}
+
+/**
  * Visible text in HTML that misses WCAG AA against what is behind it.
  *
  * Measured on 13 November 2026 (#187), 15% of the characters on the terminal
@@ -1395,6 +1500,133 @@ async function suiteTablet(browser) {
 		await assertClean(viewLog, `tablet: ${name}`);
 		await shot(view, `tablet-${name}`);
 		await view.close();
+	}
+}
+
+/**
+ * Target size, at the three widths the issue measured (#189).
+ *
+ * 1440 is a desk with a mouse, where the floor is WCAG's 24; 820 and 390 are
+ * touch, where it is 44. Each width opens the terminal (with the rail at 1440
+ * and the watchlist's overlay below it), the screener and Macro — the views
+ * whose controls were measured under the floor — and fails on each control
+ * `underTarget()` finds.
+ */
+async function suiteTargets(browser) {
+	section('Target size');
+
+	for (const [label, viewport, touch] of [
+		['1440', { width: 1440, height: 900 }, false],
+		['820', { width: 820, height: 1180 }, true],
+		['390', { width: 390, height: 844 }, true]
+	]) {
+		const min = touch ? 44 : 24;
+		const context = await browser.newContext({ viewport, isMobile: touch, hasTouch: touch });
+
+		for (const [name, path] of [
+			['terminal', '/terminal/AAPL'],
+			['screener', '/screener'],
+			['macro', '/macro']
+		]) {
+			const page = await context.newPage();
+			await open(page, path);
+			await sleep(3500);
+			// The rail's movers come from the map's read, which can land after
+			// the watchlist; measured without them they would pass by absence.
+			if (name === 'terminal' && !touch) {
+				await page.waitForSelector('.movers .line', { timeout: 20000 }).catch(() => {});
+			}
+
+			const small = await underTarget(page, min);
+			check(`${label}: ${name} has no control under ${min}×${min}`, small.length === 0, {
+				count: small.length,
+				small: small.slice(0, 8)
+			});
+			if (process.env.TARGETS_VERBOSE) console.log(JSON.stringify(small, null, 1));
+
+			/*
+			 * With a mouse the watchlist's remove control is out of sight until
+			 * its row is pointed at or holds focus, which also takes it out of
+			 * `underTarget()`'s count. So it is measured shown, both ways in:
+			 * the pointer on the row, and Tab from the row's own button, which
+			 * must land on it with the focus ring drawn.
+			 */
+			if (name === 'terminal' && !touch) {
+				const row = page.locator('.rail .row').first();
+				const remove = row.locator('.remove');
+				const shown = () =>
+					remove.evaluate((el) => Number(getComputedStyle(el).opacity) > 0.2);
+				await page.mouse.move(0, 0);
+				await sleep(300);
+				check(`${label}: watchlist remove is hidden until its row is pointed at`, !(await shown()), {});
+				await row.hover();
+				await sleep(300);
+				const hovered = await underTarget(page, min);
+				check(
+					`${label}: watchlist remove, shown on hover, is at least ${min}×${min}`,
+					(await shown()) && !hovered.some((c) => c.el.startsWith('button.remove')),
+					hovered.filter((c) => c.el.startsWith('button.remove')).slice(0, 2)
+				);
+
+				await page.mouse.move(0, 0);
+				await row.locator('.hit').focus();
+				await page.keyboard.press('Tab');
+				await sleep(300);
+				const ring = await page.evaluate(() => {
+					const el = document.activeElement;
+					const cs = getComputedStyle(el);
+					return {
+						remove: el?.classList.contains('remove') ?? false,
+						opacity: Number(cs.opacity),
+						outline: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 1
+					};
+				});
+				check(
+					`${label}: Tab from a watchlist row reaches its remove, drawn with a focus ring`,
+					ring.remove && ring.opacity === 1 && ring.outline,
+					ring
+				);
+			}
+
+			if (name === 'terminal' && touch) {
+				await page.locator('button[aria-label="Open watchlist"]').click();
+				await sleep(800);
+				const rail = await underTarget(page, min);
+				check(`${label}: the watchlist has no control under ${min}×${min}`, rail.length === 0, {
+					count: rail.length,
+					small: rail.slice(0, 8)
+				});
+				if (process.env.TARGETS_VERBOSE) console.log(JSON.stringify(rail, null, 1));
+			}
+			await page.close();
+		}
+
+		/*
+		 * Signed in, the top bar draws the initials' 22px circle, unchanged,
+		 * and it still has to take a full press. The account is the one the
+		 * auth suite uses, made here if this suite runs alone.
+		 */
+		const email = 'check-ui@example.com';
+		const password = 'check-ui-password-1';
+		const signin = await context.request.post(`${BASE}/api/auth/signin`, {
+			data: { email, password, remember: false }
+		});
+		if (!signin.ok()) {
+			await context.request.post(`${BASE}/api/auth/signup`, {
+				data: { fullName: 'Check UI', email, password, remember: false }
+			});
+		}
+		const page = await context.newPage();
+		await open(page, '/macro');
+		await page.waitForSelector('.avatar.named', { timeout: 15000 }).catch(() => {});
+		const avatar = await underTarget(page, min);
+		check(
+			`${label}: signed in, the top bar has no control under ${min}×${min}`,
+			(await page.locator('.avatar.named').count()) === 1 && avatar.length === 0,
+			{ count: avatar.length, small: avatar.slice(0, 8) }
+		);
+		await page.close();
+		await context.close();
 	}
 }
 
@@ -2745,11 +2977,13 @@ async function suiteAuth(browser) {
 	await page.getByRole('menuitem', { name: /^Sign out$/ }).click();
 	await sleep(800);
 	check('Sign out in the menu signs out', !(await signedIn()), {});
-	const after = await avatar.getAttribute('aria-label');
-	check('signed out, the avatar offers sign-in', after === 'Sign in', { label: after });
-	await avatar.click();
+	// Signed out, the control is a button that says so (#189), not an empty circle.
+	const offer = page.locator('.account .signin');
+	const after = (await offer.textContent().catch(() => null))?.trim();
+	check('signed out, the account control says "Sign in"', after === 'Sign in', { text: after });
+	await offer.click();
 	await sleep(1000);
-	check('signed out, the avatar goes to /signin', /\/signin/.test(page.url()), { url: page.url() });
+	check('signed out, "Sign in" goes to /signin', /\/signin/.test(page.url()), { url: page.url() });
 	await page.close();
 }
 
@@ -2825,6 +3059,7 @@ const SUITES = {
 	responsive: suiteResponsive,
 	phone: suitePhone,
 	tablet: suiteTablet,
+	targets: suiteTargets,
 	desk: suiteDesk,
 	short: suiteShort,
 	news: suiteNews,
