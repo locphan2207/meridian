@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHECK_NAMES, inWords, nameOf } from './checkNames';
+import { CHECK_COUNT, CHECK_NAMES, inWords, nameOf } from './checkNames';
 import { checksFor } from './checks';
 
 /**
@@ -22,6 +22,11 @@ describe('the check names', () => {
 
 	it('has a row for every check, in order', () => {
 		expect(checks.map((c) => c.name)).toEqual(Object.keys(CHECK_NAMES));
+	});
+
+	it('counts the checks it names', () => {
+		expect(CHECK_COUNT).toBe(checks.length);
+		expect(CHECK_COUNT).toBe(11);
 	});
 
 	it('puts each label inside the phrase the sentence says', () => {
