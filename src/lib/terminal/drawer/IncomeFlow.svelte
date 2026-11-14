@@ -57,7 +57,9 @@
 	const scale = $derived(Math.max(1, probe / 11));
 	const type = $derived({
 		lineHeight: Math.round(13 * scale),
-		glyph: { name: 6.3 * scale, value: 6 * scale, detail: 5.6 * scale }
+		// A value line is set in Geist Mono (#198), whose every glyph is 0.6em:
+		// 7.2px at the labels' 12px, exact rather than an average.
+		glyph: { name: 6.3 * scale, value: 7.2 * scale, detail: 5.6 * scale }
 	});
 
 	const placed = $derived.by(() => {

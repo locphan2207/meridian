@@ -254,8 +254,10 @@
 	 * With the greeks shown there are eighteen 1fr columns. The heads of a side
 	 * align to the same edge, so a head wider than its column runs into the one
 	 * beside it with no gap at all ("OPEN INTVOLUME"). So the floor is also the
-	 * strike's 74px plus each column at "OPEN INT" (5.25em of the head's size,
-	 * measured at 9, 11 and 13px) and 8px of air, which follows whatever size
+	 * strike's 74px plus each column at "OPEN INT" (6em of the head's size in
+	 * Geist Mono with its 0.08em tracking and the cell's 12px of padding, #198;
+	 * it was 5.25em in Onest, measured at 9, 11 and 13px, and ran 4px over
+	 * even then) and 8px of air, which follows whatever size
 	 * the heads render at. It was below 1024 only, where the lift was; on the
 	 * 11px floor (#195) the desk's heads need it too — at 1280 with the greeks
 	 * shown "Open int" ran 11px past its column — so the grid scrolls sideways
@@ -268,7 +270,7 @@
 	.head,
 	.row,
 	.spot {
-		min-width: calc(74px + var(--chain-columns) * (5.25 * var(--text-tag) + 8px));
+		min-width: calc(74px + var(--chain-columns) * (6 * var(--text-tag) + 8px));
 	}
 
 	@media (max-width: 1279px) {
@@ -277,7 +279,7 @@
 		.spot {
 			min-width: max(
 				calc(1000px + 100 * var(--type-lift)),
-				calc(74px + var(--chain-columns) * (5.25 * var(--text-tag) + 8px))
+				calc(74px + var(--chain-columns) * (6 * var(--text-tag) + 8px))
 			);
 		}
 	}

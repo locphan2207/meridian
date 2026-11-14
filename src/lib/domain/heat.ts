@@ -377,7 +377,11 @@ const inset = (rect: Rect, by: number): Rect => ({
  */
 const GLYPH_EM = 0.72;
 
-/** The same, for the move: digits are tabular, so they are narrower and even. */
+/**
+ * The same, for the move: digits are tabular, so they are narrower and even.
+ * The move is set in Geist Mono since #198, every glyph 0.6em (measured), so
+ * this is a margin over it rather than a measurement.
+ */
 const DIGIT_EM = 0.63;
 
 /** The move is set smaller than the ticker, as on the reference map. */

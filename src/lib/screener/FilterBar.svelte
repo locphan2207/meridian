@@ -206,8 +206,11 @@
 		flex: none;
 	}
 
+	/* A row's first label holds its column. Written in its own step, since it
+	   is text that must stay whole: "FILTERS" in Geist Mono with its tracking
+	   is 4.8em (#198); 56px, and 44 on a phone, cut it and "SECTOR". */
 	.row > .group-label:first-child {
-		width: 56px;
+		width: calc(4.9 * var(--text-micro));
 	}
 
 	.chips {
@@ -381,10 +384,6 @@
 		.row,
 		.builder {
 			padding: 0 12px;
-		}
-
-		.row > .group-label:first-child {
-			width: 44px;
 		}
 	}
 </style>
