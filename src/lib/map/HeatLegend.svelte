@@ -5,12 +5,12 @@
 	/*
 	 * Discrete blocks, not a gradient.
 	 *
-	 * The scale a tile is coloured from is a table of steps, so a smooth ramp
-	 * would advertise a precision the map does not have — and it makes reading a
-	 * tile back to a number harder, because there is no edge to line it up
-	 * against. Thirteen blocks span ±3% at half a percent each; the labelled ones
-	 * are every second block, which is why they can sit in the same grid and land
-	 * exactly under their own swatch.
+	 * The scale is continuous (`heatColor` in `domain/heat.ts`), but a smooth
+	 * ramp makes reading a tile back to a number harder, because there is no edge
+	 * to line it up against. Thirteen blocks sample it at half a percent each,
+	 * with flat as the middle block; the labelled ones are every second block,
+	 * which is why they can sit in the same grid and land exactly under their own
+	 * swatch.
 	 */
 	const STEPS = 13;
 	const swatches = heatSwatches(STEPS);
