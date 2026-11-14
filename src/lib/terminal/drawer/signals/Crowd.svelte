@@ -249,8 +249,9 @@
 	}
 
 	.block-label {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-caption);
 	}
@@ -277,6 +278,7 @@
 
 	.bull,
 	.bear {
+		font-family: var(--font-num);
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -314,6 +316,7 @@
 	}
 
 	.axis {
+		font-family: var(--font-num);
 		display: flex;
 		justify-content: space-between;
 		font-size: var(--text-label);
@@ -327,7 +330,7 @@
 	}
 
 	.mention-count {
-		font-family: var(--font-display);
+		font-family: var(--font-num);
 		font-size: var(--text-hero-stat);
 		color: var(--ink-body);
 	}
@@ -338,6 +341,7 @@
 	 * when all it means is "louder". The sign in the text carries the
 	 * direction. */
 	.delta {
+		font-family: var(--font-num);
 		margin-left: auto;
 		font-size: var(--text-row);
 		font-weight: 600;

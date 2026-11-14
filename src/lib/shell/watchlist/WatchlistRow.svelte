@@ -169,17 +169,20 @@
 	}
 
 	.priced {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
 		color: var(--ink-caption);
 		white-space: nowrap;
 	}
 
 	.last {
+		font-family: var(--font-num);
 		font-size: var(--text-figure);
 		text-align: right;
 	}
 
 	.pct {
+		font-family: var(--font-num);
 		font-size: var(--text-row);
 		text-align: right;
 	}

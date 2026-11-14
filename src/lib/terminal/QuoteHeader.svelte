@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Moon from 'phosphor-svelte/lib/Moon';
 	import SunHorizon from 'phosphor-svelte/lib/SunHorizon';
-	import { extendedAsOf, extendedStamp, priceStamp } from '$lib/domain/priceStamp';
+	import { extendedAsOf, extendedStamp, priceStamp, stampParts } from '$lib/domain/priceStamp';
 	import { tape } from '$lib/state/tape.svelte';
 	import type { QuoteView } from '$lib/domain/quote';
 	import type { SymbolView } from '$lib/data/view';
@@ -114,6 +114,11 @@
 		from === 'company' ? companyPending : pending;
 </script>
 
+<!-- A stamp's time in the measure's face, its words in the UI's (#198). -->
+{#snippet stampText(st: { text: string; time?: string })}
+	{@const p = stampParts(st)}{p.before}{#if p.time}<span class="time">{p.time}</span>{/if}{p.after}
+{/snippet}
+
 <!-- The session an extended print belongs to, as an icon in place of the words
      "After hours" / "Pre-market" (owner, 7 November 2026): a moon after the
      close, a sunrise before the open. Not decoration: it is the label, so the
@@ -178,9 +183,9 @@
 		     close only when it is another session's. -->
 		{#if (stamp && !stamp.market) || afterStamp}
 			<span class="as-of">
-				{#if stamp && !stamp.market}<span title={stamp.title}>{stamp.text}</span>{/if}
+				{#if stamp && !stamp.market}<span title={stamp.title}>{@render stampText(stamp)}</span>{/if}
 				{#if stamp && !stamp.market && afterStamp}{' · '}{/if}
-				{#if afterStamp}<span class="after-stamp" title={afterStamp.title}>{@render sessionMark(afterStamp.session)}{afterStamp.text}</span>{/if}
+				{#if afterStamp}<span class="after-stamp" title={afterStamp.title}>{@render sessionMark(afterStamp.session)}{@render stampText(afterStamp)}</span>{/if}
 			</span>
 		{/if}
 	</div>
@@ -266,6 +271,7 @@
 	}
 
 	.change {
+		font-family: var(--font-num);
 		font-size: var(--text-control);
 	}
 
@@ -283,6 +289,7 @@
 	   uses. Only the icon keeps the muted ink. A move with no basis is a dash,
 	   its direction flat, so it takes no colour. */
 	.after-hours {
+		font-family: var(--font-num);
 		font-size: var(--text-small);
 		color: var(--ink-caption);
 	}
@@ -299,6 +306,10 @@
 		line-height: 0;
 		margin-right: 0.3em;
 		color: inherit;
+	}
+
+	.time {
+		font-family: var(--font-num);
 	}
 
 	/* The icon and the time it labels never part across a wrapped line; the
@@ -333,13 +344,15 @@
 	}
 
 	.k {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-caption);
 	}
 
 	.v {
+		font-family: var(--font-num);
 		font-size: var(--text-row);
 	}
 

@@ -142,6 +142,7 @@
 	}
 
 	.scale {
+		font-family: var(--font-num);
 		position: relative;
 		height: 16px;
 		margin: 4px 28px 0 0;

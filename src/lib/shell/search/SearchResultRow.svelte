@@ -127,12 +127,14 @@
 	}
 
 	.value {
+		font-family: var(--font-num);
 		font-size: var(--text-figure);
 		color: var(--ink-secondary);
 		font-variant-numeric: tabular-nums;
 	}
 
 	.change {
+		font-family: var(--font-num);
 		font-size: var(--text-figure);
 		font-variant-numeric: tabular-nums;
 	}
@@ -146,6 +148,7 @@
 	}
 
 	.meta {
+		font-family: var(--font-num);
 		justify-self: end;
 		padding: 1px 6px;
 		border: 1px solid var(--ink-border-faint);

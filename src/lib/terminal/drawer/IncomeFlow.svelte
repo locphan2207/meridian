@@ -398,6 +398,7 @@
 	}
 
 	.label .value {
+		font-family: var(--font-num);
 		fill: var(--ink-body);
 	}
 
@@ -444,6 +445,7 @@
 	}
 
 	.figure .value {
+		font-family: var(--font-num);
 		font-size: var(--text-row);
 		color: var(--ink-value);
 		text-align: right;

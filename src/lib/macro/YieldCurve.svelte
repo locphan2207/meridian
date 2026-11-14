@@ -161,8 +161,9 @@
 	}
 
 	.label {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.18em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-label);
 	}
@@ -218,6 +219,7 @@
 	}
 
 	.tick {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
 		fill: var(--ink-caption);
 		text-anchor: end;
@@ -246,12 +248,14 @@
 	}
 
 	.value {
+		font-family: var(--font-num);
 		font-size: var(--text-row);
 		fill: var(--ink-body);
 		text-anchor: middle;
 	}
 
 	.tenor {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
 		fill: var(--ink-label);
 		text-anchor: middle;

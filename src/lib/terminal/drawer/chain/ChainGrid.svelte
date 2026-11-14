@@ -132,6 +132,7 @@
 	 * `min-width: 0` so the label spills into that padding rather than widening
 	 * its column, which the rows below, each its own grid, would not follow. */
 	.th {
+		font-family: var(--font-num);
 		min-width: 0;
 		font-size: var(--text-tag);
 		letter-spacing: 0.08em;
@@ -172,6 +173,7 @@
 	}
 
 	.num {
+		font-family: var(--font-num);
 		font-size: var(--text-caption);
 		padding: 0 6px;
 		color: rgb(var(--ink) / 0.78);
@@ -203,6 +205,7 @@
 	}
 
 	.strike {
+		font-family: var(--font-num);
 		font-size: var(--text-figure);
 		font-weight: 600;
 		text-align: center;
@@ -227,8 +230,9 @@
 	}
 
 	.spot-label {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--accent-text);
 	}

@@ -3,6 +3,7 @@
 
 	import '@fontsource-variable/newsreader';
 	import '@fontsource-variable/onest';
+	import '@fontsource-variable/geist-mono';
 	import '../styles/global.css';
 	import favicon from '$lib/assets/favicon.svg';
 

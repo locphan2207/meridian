@@ -479,12 +479,14 @@
 	}
 
 	.last {
+		font-family: var(--font-num);
 		font-size: var(--text-figure);
 		text-align: right;
 		white-space: nowrap;
 	}
 
 	.pct {
+		font-family: var(--font-num);
 		font-size: var(--text-row);
 		text-align: right;
 		white-space: nowrap;
@@ -633,6 +635,7 @@
 	}
 
 	.v {
+		font-family: var(--font-num);
 		color: var(--ink-body);
 		white-space: nowrap;
 	}

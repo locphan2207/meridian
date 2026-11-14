@@ -446,13 +446,15 @@
 	}
 
 	.label {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.18em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 
 	.value {
+		font-family: var(--font-num);
 		font-size: var(--text-hero-stat);
 		color: var(--ink-body);
 	}
@@ -489,6 +491,7 @@
 	}
 
 	.p-shares {
+		font-family: var(--font-num);
 		grid-column: 1 / -1;
 		font-size: var(--text-body);
 		color: var(--ink-value);
@@ -545,10 +548,11 @@
 	}
 
 	.row.header {
+		font-family: var(--font-num);
 		padding-bottom: 6px;
 		border-bottom: 1px solid var(--ink-rule);
 		font-size: var(--text-micro);
-		letter-spacing: 0.12em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-label);
 	}
@@ -588,6 +592,7 @@
 	 * size is smaller, so the step is named rather than `em`, and the heads stay
 	 * over their cells. The phone's own rule below replaces both with `auto`. */
 	.c-date {
+		font-family: var(--font-num);
 		flex: none;
 		width: calc(6.8 * var(--text-row));
 		color: var(--ink-tertiary);
@@ -638,6 +643,7 @@
 	}
 
 	.c-num {
+		font-family: var(--font-num);
 		flex: none;
 		width: 96px;
 		text-align: right;
