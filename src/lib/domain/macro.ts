@@ -445,8 +445,10 @@ export interface ReleaseGroup {
  * them `m/m` and `y/y` would be a guess from the size of the number, which
  * the product does not make. So rows with the same date, time and name are one
  * release, its readings kept in the feed's order and the panel saying that the
- * feed does not name the period. A reading identical to one already kept is
- * the same row twice and is kept once — that drops nothing a reader could see.
+ * feed does not name the period. Every row's reading is kept, identical ones
+ * included: two series can print the same figures (Core PPI's y/y was
+ * 5.0/5.0/5.0, and its m/m could match it some month), and one reading where
+ * the feed published two would leave the footnote explaining nothing.
  *
  * The group sits where its first row did, so the order is otherwise the feed's.
  */
@@ -459,16 +461,12 @@ export function groupReleases<T extends ReleaseReading & { date: string; time: s
 		const reading: ReleaseReading = { actual: r.actual, consensus: r.consensus, previous: r.previous };
 		const key = `${r.date}\u0000${r.time}\u0000${r.eventName}`;
 		const group = at.get(key);
-		if (!group) {
+		if (group) {
+			group.readings.push(reading);
+		} else {
 			const created = { date: r.date, time: r.time, eventName: r.eventName, readings: [reading] };
 			at.set(key, created);
 			out.push(created);
-		} else if (
-			!group.readings.some(
-				(g) => g.actual === reading.actual && g.consensus === reading.consensus && g.previous === reading.previous
-			)
-		) {
-			group.readings.push(reading);
 		}
 	}
 	return out;
