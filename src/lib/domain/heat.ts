@@ -13,44 +13,77 @@ import { treemap, type Rect } from './treemap';
 /**
  * The heat scale, saturating at ±3%.
  *
- * A table of forty-one steps rather than a formula, because it is a
- * transcription: this is the ramp finviz.com/map colours its tiles with, and
- * the map is meant to read the way that one does. It is not two linear
- * interpolations — the red arm desaturates faster than a lerp between its
- * endpoints would — so a formula fitted to the endpoints would be a different
- * scale that merely started and finished in the same place.
+ * A function in OKLCH, built so every tile's label can be read on it (#194,
+ * the owner's decision of 14 November 2026). It replaced a 41-step table
+ * transcribed from finviz's ramp, on which 58% of the map's characters at 1440
+ * missed WCAG AA — ink on its brightest red, `#f63538`, measured 2.8:1 — and
+ * whose middle ran through a slate (`#414554`) that made a small gain and a
+ * small loss nearly the same colour, so the calm half of the tape was the
+ * hardest half to read.
  *
- * Index 20 is the neutral, and it is a *colour*, not the background: a flat
- * name is still a name that traded, and it has to be distinguishable from the
- * gap between two tiles. `--up` and `--down` are deliberately not used. They
- * are semantic tokens for a single price's direction; this is a continuous
- * scale over five hundred of them, and the two jobs want different colour.
+ * `t = min(|pct|, 3) / 3`; lightness `0.30 + 0.18t`, chroma `0.03 + 0.12t`;
+ * hue 158 for a gain and 25 for a loss. OKLCH because its lightness is
+ * perceptual: the two arms get brighter at the same rate, a 2% loss is as loud
+ * as a 2% gain, and the sign is carried by hue alone from the first basis point.
+ * Lightness stops at 0.48 so the full ink (`--ink`, `rgb(240 237 230)`) clears
+ * 4.5:1 on every step — 4.98:1 at +3%, the brightest — and the labels need no
+ * shadow and no second ink.
+ *
+ * Exactly flat is a colour of its own, `oklch(0.27 0.005 100)`: a flat name is
+ * still a name that traded, and it has to be distinguishable from the gap
+ * between two tiles (`--desk`) and from the panel a name with no move is drawn
+ * on. `--up` and `--down` are deliberately not used. They are semantic tokens
+ * for a single price's direction; this is a continuous scale over five hundred
+ * of them, and the two jobs want different colour.
+ *
+ * The live map, replay's frames (through `overlayMoves`), the hover card's
+ * swatches and the legend all colour through `heatColor`, so a stored session
+ * and the live map colour alike.
  */
-const HEAT_SCALE = [
-	'#f63538', '#ee373a', '#e6393b', '#df3a3d', '#d73c3f', '#ce3d41', '#c73e43',
-	'#bf4045', '#b64146', '#ae4248', '#a5424a', '#9d434b', '#94444d', '#8b444e',
-	'#824450', '#784551', '#6f4552', '#644553', '#5a4554', '#4f4554', '#414554',
-	'#3f4c53', '#3d5451', '#3b5a50', '#3a614f', '#38694f', '#366f4e', '#35764e',
-	'#347d4e', '#32844e', '#31894e', '#31904e', '#30974f', '#2f9e4f', '#2fa450',
-	'#2faa51', '#2fb152', '#2fb854', '#30be56', '#30c558', '#30cc5a'
-];
+export interface Oklch {
+	/** Lightness, 0–1. */
+	l: number;
+	/** Chroma. */
+	c: number;
+	/** Hue, in degrees. */
+	h: number;
+}
 
 /** Where the scale saturates, in percent. Also the legend's outer ticks. */
 export const HEAT_BOUND = 3;
 
+/** The colour of a move of exactly zero, and of a figure that is not a number. */
+export const HEAT_FLAT: Oklch = { l: 0.27, c: 0.005, h: 100 };
+
+/** The two arms' hues: green for a gain, red for a loss. */
+export const HEAT_HUE = { gain: 158, loss: 25 } as const;
+
 /**
- * The step a move of `pct` colours to. Clamped, so ±20% is not off the end.
+ * A move of `pct` as a colour. Clamped, so ±20% is the end of the scale.
  *
- * Only `NaN` falls back to the neutral step — an infinity still clamps to its
- * own end of the scale, because it at least carries a direction, and colouring
- * it "flat" would state something about the name that is not true.
+ * Only `NaN` falls back to flat — an infinity still clamps to its own end,
+ * because it at least carries a direction, and colouring it "flat" would state
+ * something about the name that is not true.
  */
-export function heatColor(pct: number): string {
-	if (Number.isNaN(pct)) return HEAT_SCALE[20];
-	const mid = (HEAT_SCALE.length - 1) / 2;
-	const clamped = Math.max(-HEAT_BOUND, Math.min(HEAT_BOUND, pct));
-	return HEAT_SCALE[Math.round(mid + (clamped / HEAT_BOUND) * mid)];
+export function heatTone(pct: number): Oklch {
+	if (Number.isNaN(pct) || pct === 0) return HEAT_FLAT;
+	const t = Math.min(Math.abs(pct), HEAT_BOUND) / HEAT_BOUND;
+	return {
+		l: round3(0.3 + 0.18 * t),
+		c: round3(0.03 + 0.12 * t),
+		h: pct > 0 ? HEAT_HUE.gain : HEAT_HUE.loss
+	};
 }
+
+/** `heatTone` as CSS: `oklch(L C h)`. */
+export function heatColor(pct: number): string {
+	const { l, c, h } = heatTone(pct);
+	return `oklch(${l} ${c} ${h})`;
+}
+
+/* Three places is finer than a screen resolves, and keeps 0.30000000000000004
+   out of the style attribute. */
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /** The legend's swatches: the scale itself, sampled evenly across its domain. */
 export function heatSwatches(steps = 21): string[] {
