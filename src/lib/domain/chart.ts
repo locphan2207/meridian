@@ -1,10 +1,11 @@
 import type { ApiBar, ApiExtended, ApiSnapshot, BarRange } from '$lib/data/api';
-import { NONE, monthDay, monthDayYear, numOr, readerClock } from './format';
+import { NONE, monthDay, monthDayYear, num, numOr, pct, readerClock, signed } from './format';
+import type { FiveDay } from './fiveDay';
 import { easternInstant } from './intraday';
 import type { Spark } from './relative';
 
 /**
- * The price chart's geometry, and the toolbar's OHLC readout.
+ * The price chart's geometry, and the toolbar's readout.
  *
  * Meridian draws its own chart (`terminal/chart/PriceChart.svelte`): one line
  * of closing prices in plain SVG, from the same `/api/bars` the readout and the
@@ -623,7 +624,121 @@ export function pointLabel(
 
 /* ---- The toolbar readout ------------------------------------------------ */
 
-export interface ChartReadout {
+/**
+ * What the selected range did, for the toolbar when nothing is hovered.
+ *
+ * The readout used to be the last bar's open, high, low and close, which on
+ * the session's bar are the figures the quote header prints one row up. A
+ * reader on `3M` wants what the three months did: the move since the window
+ * began, as a percentage and an absolute, then the window's high and low —
+ * "Since Aug 13 +17.38% +53.06 · High 360.48 · Low 302.05".
+ *
+ * The window and the baseline are the chart's own, so the readout and the
+ * line's colour cannot disagree:
+ *
+ * - **`1D`** is the regular session's bars (the extended hours are context,
+ *   drawn grey, and not in the move), measured from the previous close —
+ *   `baselineOf`'s rule, and the dashed line's level. Without that close yet
+ *   it is measured from the session's first bar, as the line is coloured, and
+ *   the label names that bar's time on the reader's clock.
+ * - **`5D` intraday** is the fifteen-minute line `fiveDay` assembled, from its
+ *   first point; its high and low are those five sessions' daily bars, whose
+ *   range the closes cannot see.
+ * - **Every other range**, and `5D`'s five daily closes, is `chartWindow`.
+ *
+ * High and low are the bars' own highs and lows, not the highest close, so
+ * they can sit above and below the line, as the session's do above the `1D`
+ * line. `bars` is the page's `shown`, with the live price folded in.
+ *
+ * `undefined` while the bars — or `5D`'s other reads — are still out. Absent
+ * figures are a dash; a window with one bar has no move, a dash rather than
+ * `0.00%`, unless `1D` measures that bar from the previous close.
+ */
+export interface RangeSummary {
+	/** "Since Aug 13", "Since prev close". */
+	since: string;
+	pct: string;
+	abs: string;
+	/** The line's colour: up when the last close is at or above the baseline. */
+	dir?: 'up' | 'down';
+	high: string;
+	low: string;
+}
+
+export interface RangeSummaryInput {
+	range: BarRange;
+	/** The range's bars with the live price folded in (`withLatest`). */
+	bars: ApiBar[] | undefined;
+	/** `1D`'s previous close (`closeBefore`). */
+	prevClose?: number;
+	/** `5D`'s chart (`fiveDay`); `undefined` there while its reads are out. */
+	fiveDay?: FiveDay;
+	timeZone?: string;
+}
+
+export function rangeSummary(input: RangeSummaryInput): RangeSummary | undefined {
+	const { range, bars, prevClose, fiveDay, timeZone } = input;
+	if (!bars) return undefined;
+	if (range === '5D' && !fiveDay) return undefined;
+
+	let closes: { date: string; close: number }[];
+	let span: Pick<ApiBar, 'high' | 'low'>[];
+	let since: string | undefined;
+	let from: number | undefined;
+
+	if (range === '1D') {
+		const session = intradayDay(bars, undefined).regular;
+		closes = span = session;
+		if (positive(prevClose)) {
+			from = prevClose;
+			since = 'Since prev close';
+		} else if (session[0]) {
+			const c = readerClock(Date.parse(session[0].date), timeZone);
+			since = `Since ${c.time} ${c.zone}`;
+			if (session.length > 1) from = session[0].close;
+		}
+	} else if (fiveDay?.kind === 'intraday') {
+		closes = fiveDay.points;
+		const dates = new Set(fiveDay.sessions.map((s) => s.date));
+		const daily = bars.filter((b) => dates.has(b.date.slice(0, 10)));
+		span = daily.length ? daily : closes.map((p) => ({ high: p.close, low: p.close }));
+		if (fiveDay.sessions[0]) since = `Since ${monthDay(fiveDay.sessions[0].date)}`;
+		if (closes.length > 1) from = closes[0].close;
+	} else {
+		closes = span = range === '5D' && fiveDay?.kind === 'daily' ? fiveDay.bars : chartWindow(bars, range);
+		if (closes[0]) since = `Since ${monthDay(closes[0].date.slice(0, 10))}`;
+		if (closes.length > 1) from = closes[0].close;
+	}
+
+	const last = closes[closes.length - 1]?.close;
+	const highs = span.map((b) => b.high).filter(positive);
+	const lows = span.map((b) => b.low).filter(positive);
+	const move = positive(from) && positive(last) ? last - from : undefined;
+
+	return {
+		since: since ?? (range === '1D' ? 'Since prev close' : `Since ${NONE}`),
+		pct: move === undefined ? NONE : pct((move / from!) * 100),
+		abs: move === undefined ? NONE : signed(move),
+		dir: move === undefined ? undefined : move >= 0 ? 'up' : 'down',
+		high: highs.length ? num(Math.max(...highs)) : NONE,
+		low: lows.length ? num(Math.min(...lows)) : NONE
+	};
+}
+
+/** A point the chart draws: a daily or intraday bar, or `5D`'s fifteen-minute close. */
+export type ChartPoint = Pick<ApiBar, 'date' | 'close' | 'session'> &
+	Partial<Pick<ApiBar, 'open' | 'high' | 'low'>>;
+
+/** The point under the chart's pointer, with the range its date is read on. */
+export interface HoverBar {
+	bar: ChartPoint;
+	range: BarRange;
+}
+
+/** One bar under the pointer, for the toolbar while the chart is hovered. */
+export interface BarReadout {
+	/** `pointLabel`'s date — the time on the reader's clock for an intraday bar. */
+	date: string;
 	o: string;
 	h: string;
 	l: string;
@@ -631,21 +746,21 @@ export interface ChartReadout {
 }
 
 /**
- * The last bar, formatted.
+ * The hovered bar's date and open, high, low and close.
  *
- * `undefined` in, `undefined` out — bars still loading is not the same as a
- * symbol with no history, and the toolbar renders the two differently.
+ * `5D`'s intraday points are fifteen-minute closes and carry no open, high or
+ * low, so those three are dashes there, never the close repeated.
  */
-export function chartReadout(bars: ApiBar[] | undefined): ChartReadout | undefined {
-	if (!bars) return undefined;
-
-	const last = bars[bars.length - 1];
-	if (!last) return { o: NONE, h: NONE, l: NONE, c: NONE };
-
+export function barReadout(
+	bar: ChartPoint,
+	range: BarRange,
+	timeZone?: string
+): BarReadout {
 	return {
-		o: numOr(last.open),
-		h: numOr(last.high),
-		l: numOr(last.low),
-		c: numOr(last.close)
+		date: pointLabel(bar, range, timeZone),
+		o: numOr(bar.open),
+		h: numOr(bar.high),
+		l: numOr(bar.low),
+		c: numOr(bar.close)
 	};
 }
