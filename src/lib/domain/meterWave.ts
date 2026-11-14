@@ -60,7 +60,7 @@ export function crestAt(x: number, first: number, last: number, count: number): 
  * linearly on each side. `core` is the span the pointer is plainly *on* — the
  * bars down to the foot of the meter button — and `plateau` extends it upward
  * by the pixels above the bars at which the wave still stands at full height,
- * so the reader need not put the pointer on a 6px bar to get the whole raise.
+ * so the reader need not put the pointer on a bar to get the whole raise.
  * Inside that span it is 1; beyond it the distance is a fraction of the room
  * the zone leaves on that side, so a zone drawn asymmetrically still fades to
  * nothing exactly at its edge. A plateau that would reach past the zone's top
