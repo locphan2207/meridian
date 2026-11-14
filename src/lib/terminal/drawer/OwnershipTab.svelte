@@ -580,18 +580,21 @@
 	/* Sized with the type, since a date is the one cell here that must not wrap
 	 * and its width is the text's: at 78px flat, "Sep 29 2026" took two lines
 	 * from the wide-screen type step up. The name column gives up the difference.
-	 * The lift adds 7px for each of its pixels (78 / 11.5), 8 to the wider
-	 * cell, because from 768 to 1023 the strip is still the desk's and the date
-	 * on the lifted type wrapped as "Oct 16 / 2026"; the phone's own rule below
-	 * replaces both with `auto`. */
+	 * 6.8 and 8.4 of the row's size, `--text-row`: 78 and 96px at the 11.5 it
+	 * was drawn at, 106 and 130 on the old reading lift (the date on the lifted
+	 * type wrapped as "Oct 16 / 2026" at 78), and 88 and 109 on the 13px row
+	 * #195 brought. Written as so many pixels of the lift before, they
+	 * narrowed when the lift fell under a row that did not. The header's own
+	 * size is smaller, so the step is named rather than `em`, and the heads stay
+	 * over their cells. The phone's own rule below replaces both with `auto`. */
 	.c-date {
 		flex: none;
-		width: calc(78px * var(--type-scale) + 7 * var(--type-lift));
+		width: calc(6.8 * var(--text-row));
 		color: var(--ink-tertiary);
 	}
 
 	.c-date.wide {
-		width: calc(96px * var(--type-scale) + 8 * var(--type-lift));
+		width: calc(8.4 * var(--text-row));
 	}
 
 	.c-date.stale {

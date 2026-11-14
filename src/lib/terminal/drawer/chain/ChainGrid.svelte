@@ -149,10 +149,15 @@
 		text-align: center;
 	}
 
+	/* As wide as its rows, so the sideways scroll is the wrap's and the head
+	   moves with the rows; `.rows` scrolls down only. As wide as the wrap
+	   was, it scrolled its rows across under a head that stayed put. */
 	.rows {
 		flex: 1;
 		min-height: 0;
-		overflow: auto;
+		min-width: min-content;
+		overflow-x: hidden;
+		overflow-y: auto;
 	}
 
 	.row {
@@ -228,48 +233,46 @@
 		color: var(--accent-text);
 	}
 
-	/* The chain is the one table that can't usefully shrink — below 768 it
+	/* The chain is the one table that can't usefully shrink — below 1280 it
 	   scrolls horizontally inside its own pane rather than crushing columns.
 
-	   The floor grows with the phone's type lift, 100px for each pixel of it:
-	   900 was drawn for 9px heads over 46px columns, and at 900 the lifted
-	   heads ran into each other ("GAMMADELTA") and five-digit open interest
-	   into the bid. 1100 keeps the column to the head's size where it was. It
-	   is a scroller already, so the cost is a little more scrolling. */
-	@media (max-width: 1279px) {
-		.grid-wrap {
-			overflow-x: auto;
-		}
-
-		.head,
-		.row {
-			min-width: calc(900px + 100 * var(--type-lift));
-		}
-
-		.spot {
-			min-width: calc(900px + 100 * var(--type-lift));
-		}
+	   The floor grows with the type lift, 100px for each pixel of it: 900 was
+	   drawn for 9px heads over 46px columns, and at 900 the lifted heads ran
+	   into each other ("GAMMADELTA") and five-digit open interest into the
+	   bid. 1000 is the same floor for the 12px figures the 11px floor brought
+	   (#195), and 1000 + 100 × the reading lift's 3 is the 1300 the touch
+	   chain had before it. It is a scroller already, so the cost is a little
+	   more scrolling. Below, with the floor every width takes. */
+	/*
+	 * And at every width, no narrower than every column holding its widest
+	 * head with a gap.
+	 *
+	 * With the greeks shown there are eighteen 1fr columns. The heads of a side
+	 * align to the same edge, so a head wider than its column runs into the one
+	 * beside it with no gap at all ("OPEN INTVOLUME"). So the floor is also the
+	 * strike's 74px plus each column at "OPEN INT" (5.25em of the head's size,
+	 * measured at 9, 11 and 13px) and 8px of air, which follows whatever size
+	 * the heads render at. It was below 1024 only, where the lift was; on the
+	 * 11px floor (#195) the desk's heads need it too — at 1280 with the greeks
+	 * shown "Open int" ran 11px past its column — so the grid scrolls sideways
+	 * there, as it does on a tablet, instead.
+	 */
+	.grid-wrap {
+		overflow-x: auto;
 	}
 
-	/*
-	 * And no narrower than every column holding its widest head with a gap.
-	 *
-	 * With the greeks shown there are eighteen 1fr columns, and the floor above
-	 * gave each 57px at 390 and at 820 — the width of "OPEN INT" at the lifted
-	 * head size. The heads of a side align to the same edge, so the one beside
-	 * it ran into it with no gap at all ("OPEN INTVOLUME"), and the drawer's
-	 * reading lift only widened the head. So the floor is also the strike's
-	 * 74px plus each column at "OPEN INT" (5.25em of the head's size, measured
-	 * at 9, 11 and 13px) and 8px of air, which follows whatever size the heads
-	 * render at. Below 1024, where the lift is; from 1024 the old floor is
-	 * left exactly as it was.
-	 */
-	@media (max-width: 1023px) {
+	.head,
+	.row,
+	.spot {
+		min-width: calc(74px + var(--chain-columns) * (5.25 * var(--text-tag) + 8px));
+	}
+
+	@media (max-width: 1279px) {
 		.head,
 		.row,
 		.spot {
 			min-width: max(
-				calc(900px + 100 * var(--type-lift)),
+				calc(1000px + 100 * var(--type-lift)),
 				calc(74px + var(--chain-columns) * (5.25 * var(--text-tag) + 8px))
 			);
 		}

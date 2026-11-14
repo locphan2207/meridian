@@ -639,7 +639,7 @@
 	.sentence {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: calc(20px * var(--type-scale) + var(--type-lift));
+		font-size: calc(21px * var(--type-scale) + var(--type-lift));
 		line-height: 1.18;
 		letter-spacing: -0.012em;
 		text-wrap: pretty;
@@ -992,10 +992,13 @@
 		padding-bottom: 4px;
 	}
 
-	/* 128px holds five windows' labels and figures at the desk's size; written
-	 * in terms of the lift, as the ownership dates are, because on the
-	 * drawer's reading lift a fixed 128 ran "+1w" into the next card's "-3d"
-	 * and set "Mar 2026" on two lines. */
+	/* Five windows' labels and figures, which are `--text-tag`: 128px held them
+	 * at 9px and 156 at the reading lift's 13, so the width is that line —
+	 * 65px and seven of the tag's size — written in terms of the step, as the
+	 * ownership dates are. A fixed 128 on the reading lift ran "+1w" into the
+	 * next card's "-3d" and set "Mar 2026" on two lines; written in terms of
+	 * the lift, it would have narrowed when the lift fell to 1px under a tag
+	 * that did not (#195). */
 	/*
 	 * A quarter is a group: the space between two cards (twice --card-pad, 36px)
 	 * is seven times the 5px between the bars inside one, and a hairline
@@ -1007,7 +1010,7 @@
 		--card-pad: 18px;
 		flex: none;
 		box-sizing: border-box;
-		width: calc(128px + 7 * var(--type-lift) + 2 * var(--card-pad));
+		width: calc(65px + 7 * var(--text-tag) + 2 * var(--card-pad));
 		padding-inline: var(--card-pad);
 		display: flex;
 		flex-direction: column;
@@ -1016,16 +1019,16 @@
 
 	.card:first-child {
 		padding-left: 0;
-		width: calc(128px + 7 * var(--type-lift) + var(--card-pad));
+		width: calc(65px + 7 * var(--text-tag) + var(--card-pad));
 	}
 
 	.card:last-child {
 		padding-right: 0;
-		width: calc(128px + 7 * var(--type-lift) + var(--card-pad));
+		width: calc(65px + 7 * var(--text-tag) + var(--card-pad));
 	}
 
 	.card:only-child {
-		width: calc(128px + 7 * var(--type-lift));
+		width: calc(65px + 7 * var(--text-tag));
 	}
 
 	.card-head {

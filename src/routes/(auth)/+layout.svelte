@@ -134,7 +134,7 @@
 	}
 
 	.n {
-		font-size: calc(22px * var(--type-scale) + var(--type-lift));
+		font-size: calc(23px * var(--type-scale) + var(--type-lift));
 		font-weight: 600;
 	}
 
