@@ -864,6 +864,14 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-14 — the accent stops drawing data (#188, part of #185).** Cyan had
+  come to mean "you can press this", "this is the consensus" and "this is a
+  series" on one screen, against rule 3. The consensus word (Signals tab and
+  screener), the target-average marker, the chatter bars (the still-filling hour
+  is a stronger ink, not a colour) and the option chain's delta column are now
+  ink; delta is set apart by weight. The accent stays on controls, the selected
+  row and chrome — eyebrows, the chain's spot rule and its at-the-money strike.
+
 - **2026-11-10 — the extended print reads as a price, not a footnote.** The
   owner: make the after-hours price more noticeable, "normal color and clear
   with green and red accordingly". The print under the headline now sets its
