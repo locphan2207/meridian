@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ApiBar } from '$lib/data/api';
+import type { FiveDay } from './fiveDay';
 import {
 	baselineOf,
 	closeBefore,
 	closeOn,
-	chartReadout,
+	barReadout,
 	chartWindow,
 	intradayDay,
 	moveBasis,
 	pointLabel,
 	REGULAR_WINDOW,
 	positions,
+	rangeSummary,
 	priceTicks,
 	timeTicks,
 	trendLine,
@@ -277,11 +279,138 @@ describe('pointLabel', () => {
 	});
 });
 
-describe('chartReadout', () => {
-	it('formats the last candle, and tells loading from empty', () => {
-		expect(chartReadout(undefined)).toBeUndefined();
-		expect(chartReadout([])).toEqual({ o: '—', h: '—', l: '—', c: '—' });
-		expect(chartReadout([day('2026-10-16', 1234.5)])?.c).toBe('1,234.50');
+describe('rangeSummary', () => {
+	/* AAPL's 3M on 13 November 2026, cut to the figures the canvas shows. */
+	const threeMonths = [
+		day('2026-08-12', 290, { high: 291, low: 289 }),
+		day('2026-08-13', 305.26, { high: 306, low: 302.05 }),
+		day('2026-10-01', 330, { high: 331, low: 329 }),
+		day('2026-11-13', 358.32, { high: 360.48, low: 357.33 })
+	];
+
+	it('is what the window did since its first bar, and its high and low', () => {
+		expect(rangeSummary({ range: '3M', bars: threeMonths })).toEqual({
+			since: 'Since Aug 13',
+			pct: '+17.38%',
+			abs: '+53.06',
+			dir: 'up',
+			high: '360.48',
+			low: '302.05'
+		});
+	});
+
+	it('is still loading while the bars are out, and dashes for a name with none', () => {
+		expect(rangeSummary({ range: '3M', bars: undefined })).toBeUndefined();
+		expect(rangeSummary({ range: '3M', bars: [] })).toEqual({
+			since: 'Since —',
+			pct: '—',
+			abs: '—',
+			dir: undefined,
+			high: '—',
+			low: '—'
+		});
+	});
+
+	it('has no move for a window of one bar — a dash, not 0.00%', () => {
+		const one = rangeSummary({ range: '1M', bars: [day('2026-11-13', 50, { high: 51, low: 49 })] });
+		expect(one).toMatchObject({ since: 'Since Nov 13', pct: '—', abs: '—', high: '51.00', low: '49.00' });
+		expect(one?.dir).toBeUndefined();
+	});
+
+	it('colours a fall down, with a true minus', () => {
+		const s = rangeSummary({ range: '1M', bars: [day('2026-11-03', 100), day('2026-11-13', 95)] });
+		expect(s).toMatchObject({ pct: '−5.00%', abs: '−5.00', dir: 'down' });
+	});
+
+	it('measures 1D from the previous close over the regular session only', () => {
+		const session = [
+			{ ...day(iso('2026-10-16', '09:30:00'), 101), high: 102, low: 99.5 },
+			{ ...day(iso('2026-10-16', '15:55:00'), 98), high: 103, low: 97 }
+		];
+		const post = { ...day(iso('2026-10-16', '16:30:00'), 120), session: 'post' as const };
+		expect(rangeSummary({ range: '1D', bars: [...session, post], prevClose: 100 })).toEqual({
+			since: 'Since prev close',
+			pct: '−2.00%',
+			abs: '−2.00',
+			dir: 'down',
+			high: '103.00',
+			low: '97.00'
+		});
+		// One bar of the session still has a move: from the close before it.
+		expect(rangeSummary({ range: '1D', bars: session.slice(0, 1), prevClose: 100 })?.pct).toBe('+1.00%');
+	});
+
+	it('measures 1D from its first bar, as the line is coloured, until the previous close is in', () => {
+		const session = [day(iso('2026-10-16', '09:30:00'), 100), day(iso('2026-10-16', '10:00:00'), 101)];
+		const s = rangeSummary({ range: '1D', bars: session, timeZone: 'America/New_York' });
+		expect(s).toMatchObject({ since: 'Since 09:30 EDT', pct: '+1.00%', dir: 'up' });
+		const ny = rangeSummary({ range: '1D', bars: session.slice(0, 1), timeZone: 'America/Los_Angeles' });
+		expect(ny).toMatchObject({ since: 'Since 06:30 PDT', pct: '—' });
+	});
+
+	it('waits for 5D until its chart is decided', () => {
+		expect(rangeSummary({ range: '5D', bars: threeMonths })).toBeUndefined();
+	});
+
+	it('reads 5D\'s five daily closes when that is what is drawn', () => {
+		const bars = ['10', '11', '12', '13', '14', '17'].map((d, i) =>
+			day(`2026-11-${d}`, 100 + i, { high: 110 + i, low: 90 + i })
+		);
+		const five: FiveDay = { kind: 'daily', bars: bars.slice(-5), reason: 'collecting', note: '' };
+		expect(rangeSummary({ range: '5D', bars, fiveDay: five })).toEqual({
+			since: 'Since Nov 11',
+			pct: '+3.96%',
+			abs: '+4.00',
+			dir: 'up',
+			high: '115.00',
+			low: '91.00'
+		});
+	});
+
+	it('reads 5D\'s intraday line from its first point, and the sessions\' daily ranges', () => {
+		const daily = [
+			day('2026-11-07', 90, { high: 200, low: 10 }),
+			day('2026-11-10', 100, { high: 104, low: 96 }),
+			day('2026-11-11', 102, { high: 108, low: 99 })
+		];
+		const five: FiveDay = {
+			kind: 'intraday',
+			points: [
+				{ date: iso('2026-11-10', '09:45:00'), close: 98 },
+				{ date: iso('2026-11-10', '16:00:00'), close: 100 },
+				{ date: iso('2026-11-11', '16:00:00'), close: 102.9 }
+			],
+			xs: [0, 0.2, 0.4],
+			sessions: [
+				{ date: '2026-11-10', start: 0, x: 0 },
+				{ date: '2026-11-11', start: 2, x: 0.2 }
+			]
+		};
+		expect(rangeSummary({ range: '5D', bars: daily, fiveDay: five })).toEqual({
+			since: 'Since Nov 10',
+			pct: '+5.00%',
+			abs: '+4.90',
+			dir: 'up',
+			high: '108.00',
+			low: '96.00'
+		});
+	});
+});
+
+describe('barReadout', () => {
+	it('is the hovered bar\'s date and open, high, low and close', () => {
+		expect(barReadout(day('2026-10-16', 1234.5, { open: 1200, high: 1240, low: 1199 }), '3M')).toEqual({
+			date: 'Oct 16 2026',
+			o: '1,200.00',
+			h: '1,240.00',
+			l: '1,199.00',
+			c: '1,234.50'
+		});
+	});
+
+	it('dashes what a fifteen-minute close does not carry', () => {
+		const r = barReadout({ date: iso('2026-10-16', '10:30:00'), close: 99 }, '1D', 'America/New_York');
+		expect(r).toEqual({ date: 'Oct 16 · 10:30 EDT', o: '—', h: '—', l: '—', c: '99.00' });
 	});
 });
 
