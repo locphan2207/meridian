@@ -275,6 +275,8 @@
 	}
 
 	.drop {
+		min-width: var(--target);
+		min-height: var(--target);
 		font-size: var(--text-row);
 		line-height: 1;
 		padding: 1px 5px;
@@ -293,7 +295,11 @@
 		padding: 3px 0;
 	}
 
+	/* "+ Filter", and the pills' ×: the target's height (#189). */
 	.add {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--target);
 		font-size: var(--text-small);
 		padding: 3px 9px;
 		border-radius: var(--r-chip);
@@ -327,6 +333,7 @@
 
 	select,
 	input {
+		min-height: var(--target);
 		font: inherit;
 		font-size: var(--text-row);
 		color: var(--ink-value);
@@ -345,6 +352,7 @@
 	}
 
 	.apply {
+		min-height: var(--target);
 		font-size: var(--text-row);
 		padding: 4px 12px;
 		border-radius: var(--r-control);

@@ -609,6 +609,22 @@ it. Every panel degrades on its own.
 
 ## Responsive
 
+**Targets.** Every button, tab, field and standalone link takes a press of at
+least 24×24 from 1024 up, WCAG 2.2's minimum for a mouse, and 44×44 below
+1024, where every screen is touch-sized — the floor this file asked of the
+phone alone until November 2026 (#189). `--target` in `tokens.css` is the
+number. The press may be larger than what is drawn: the `.target` utility
+(`global.css`) hangs an empty area of that size round the control, so a 22px
+avatar or an 11px remove glyph keeps its look and a row keeps its height. Where
+neighbours are too close for that — the movers' lines, the range chips on
+touch, the screener's chips — the control itself grows, and only there. A link
+inside a sentence is exempt, as WCAG exempts it. With a mouse the watchlist's
+remove control is drawn only while its row is pointed at or holds focus; on
+touch it stays drawn, as a 44px box at the row's right edge. Signed out, the
+account control says "Sign in". `check:ui` measures the press itself, not the
+box (`underTarget()`), at 1440, 820 and 390, and anything deliberately smaller
+carries `data-target-exempt` with its reason beside it.
+
 The layout changes, not just the spacing:
 
 - **≥1600** — full three-column terminal, with the type a tenth larger (see
@@ -639,7 +655,8 @@ The layout changes, not just the spacing:
   and RSI, IV rank and Yield below 1024), the option chain's expiries are a
   scrolling track over a row of four readings, and the drawer's hint is what
   truncates when the tabs need the room.
-- **<768** — single column, bottom bar, 44px minimum targets, and the type
+- **<768** — single column, bottom bar, 44px targets as from 1023 down
+  (see Targets, below), and the type
   ladder lifted 2px as it is up to 1023 (see Type), so nothing reads under
   11px, with the drawer's panels 2px over that. Order: quote →
   read → range → chart → signals → news. Search becomes a full-width sheet from
@@ -863,6 +880,23 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-11-14 — every control takes a full press (#189, part of #185).**
+  Measured on 13 November: 34 of the 56 controls on the terminal at 1440 were
+  under 24×24 — the watchlist's remove 11×16, add-symbol 13×13, a signed-out
+  account circle of 22×22 with no word on it — and at 390 the range chips were
+  36×23 against the 44 this file asked of a phone. The 44px rule now covers
+  every width below 1024, not only below 768, and a desk gets WCAG's 24 (see
+  Targets, under Responsive). What grew: the rail's movers (a line is 24px
+  tall, from 17), the screener's chips, Macro's year and release toggles, and
+  on touch the range bar, the drawer's tab bar at 768–1023, the rail's header
+  and the screener's rows and column heads at 768–1023. What did not: the
+  avatar, the remove glyph, the add control, the top bar's items, the range
+  chips on a desk and the screener's watch buttons, which take a larger press
+  than they draw. The remove control is hidden with a mouse until its row is
+  pointed at or focused. On a phone the whole Signal Read card opens the
+  Signal Board, because the bars alone were 18px with no room round them.
+  `check:ui` gained a target suite at 1440, 820 and 390.
 
 - **2026-11-10 — the extended print reads as a price, not a footnote.** The
   owner: make the after-hours price more noticeable, "normal color and clear
