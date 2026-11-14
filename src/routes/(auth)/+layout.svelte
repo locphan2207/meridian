@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { SECTOR_COUNT } from '$lib/data/api';
+	import { CHECK_COUNT } from '$lib/domain/checkNames';
 	import Logo from '$lib/ui/Logo.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -17,14 +18,14 @@
 	 * The sector count is read from the constant the map is drawn with. The
 	 * listings figure was 250, the screener's old population; the screener now
 	 * searches every common-stock listing, so the claim is "all" rather than a
-	 * count that moves with every IPO and delisting. The check count stays a literal: it is the shape of
-	 * the board itself — eleven checks, named one by one in `domain/checks.ts` —
-	 * rather than a limit anything is configured with.
+	 * count that moves with every IPO and delisting. The check count was a literal 7
+	 * after the board grew to eleven; it now counts the table the meter is labelled from
+	 * (`CHECK_COUNT`), which a test pins to `checksFor`.
 	 */
 	const PROOF = [
 		{ n: 'All', k: 'US common stocks' },
 		{ n: String(SECTOR_COUNT), k: 'sectors' },
-		{ n: '7', k: 'checks per name' }
+		{ n: String(CHECK_COUNT), k: 'checks per name' }
 	];
 </script>
 
