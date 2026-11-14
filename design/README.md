@@ -1008,8 +1008,9 @@ decision was made is not recoverable from the code.
   Signal Board's verdicts are still pills, which #201 turns into this mark.
   The arrival grows each bar out of the line in its own direction to 1.5× and
   back, and swells each pill about the line to 2× and back, on the same beat,
-  order and three-cell crest; 1.5× is the issue's starting peak, kept on the
-  recordings, and 2× for a pill because 1.5× of 6px was too small to read as
+  order and three-cell crest; 1.5× is the issue's starting peak, kept after
+  recording it beside 1.25× (the overshoot barely showed past the growth) and
+  1.75× (the crest bar stood well clear of its neighbours), and 2× for a pill because 1.5× of 6px was too small to read as
   part of the wave. The hover wave raises each cell in its own direction (a bar
   to 1.4×, a pill to 2×, `WAVE_RAISE` in `domain/meterWave.ts`); the crest's
   name moved into the half of its slot its check leaves empty, because over a
