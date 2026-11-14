@@ -47,7 +47,7 @@
 	<div class="segmented">
 		{#each RANGES as range (range)}
 			<button
-				class="segment"
+				class="segment target"
 				class:active={terminal.range === range}
 				onclick={() => (terminal.range = range)}
 			>
@@ -185,6 +185,21 @@
 
 	[data-dir='down'] {
 		color: var(--down-text);
+	}
+
+	/*
+	 * Touch: each chip is 44 wide and takes a 44px press (`.target`), and the
+	 * bar is at least that tall, plus its rule, so the press stays inside it
+	 * (#189). The chips were 36×23 at 390. The drawn chip keeps its height.
+	 */
+	@media (max-width: 1023px) {
+		.toolbar {
+			min-height: calc(var(--target) + 1px);
+		}
+
+		.segment {
+			min-width: var(--target);
+		}
 	}
 
 	/* Below 768 the readout takes the lines under the chips, flush left: the

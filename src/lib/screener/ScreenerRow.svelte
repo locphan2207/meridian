@@ -79,7 +79,7 @@
 	<SignalPill verdict={row.verdict ?? 'ABSENT'} />
 
 	<button
-		class="watch"
+		class="watch target"
 		class:on={inList}
 		title={inList ? `Remove ${row.sym} from watchlist` : `Add ${row.sym} to watchlist`}
 		aria-label={inList ? `Remove ${row.sym} from watchlist` : `Add ${row.sym} to watchlist`}
@@ -99,7 +99,8 @@
 		grid-template-columns: 150px 118px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
 		align-items: center;
 		gap: 0 10px;
-		height: 34px;
+		/* A row is a target: 34px on a desk, the touch floor below 1024 (#189). */
+		height: max(34px, var(--target));
 		padding: 0 16px;
 		border-bottom: 1px solid var(--ink-rule-faint);
 		border-left: 2px solid transparent;
@@ -189,7 +190,10 @@
 		color: var(--down-text);
 	}
 
+	/* The column's 30px, the row's height, and `.target` takes the press out
+	   to 44 into the gaps either side on touch (#189). It was 30×20. */
 	.watch {
+		align-self: stretch;
 		font-size: var(--text-lead);
 		text-align: center;
 		color: var(--ink-caption-dim);

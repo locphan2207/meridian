@@ -968,6 +968,28 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-14 — every control takes a full press (#189, part of #185).**
+  Measured on 13 November: 34 of the 56 controls on the terminal at 1440 were
+  under 24×24 — the watchlist's remove 11×16, add-symbol 13×13, a signed-out
+  account circle of 22×22 with no word on it — and at 390 the range chips were
+  36×23 against the 44 this file asked of a phone. The 44px rule now covers
+  every width below 1024, not only below 768, and a desk gets WCAG's 24:
+  `--target` in `tokens.css` is the number, and the `.target` utility in
+  `global.css` gives a control a press larger than it draws, so a row keeps
+  its height where only its button needed the room. What grew: the rail's
+  movers (a line is 24px tall, from 17), the screener's chips, Macro's year and release toggles, and
+  on touch the range bar, the drawer's tab bar at 768–1023, the rail's header
+  and the screener's rows and column heads at 768–1023. What did not: the
+  avatar, the remove glyph, the add control, the top bar's items, the range
+  chips on a desk and the screener's watch buttons, which take a larger press
+  than they draw. The remove control is hidden with a mouse until its row is
+  pointed at or focused. On a phone the whole Signal Read card opens the
+  Signal Board, because the bars alone were 18px with no room round them.
+  Signed out, the account control says "Sign in". `check:ui` gained a target
+  suite at 1440, 820 and 390 that measures the press, not the box
+  (`underTarget()`); a link in a sentence is exempt, and anything else smaller
+  carries `data-target-exempt` with its reason beside it.
+
 - **2026-11-14 — A third face for the measurement** (#198, part of the design
   refresh #185; the owner approved a third typeface that day, asked about it
   specifically: "Ignore the old design rules"). "Two faces, and the division

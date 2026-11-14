@@ -67,10 +67,15 @@
 		border-top: 1px solid var(--ink-rule);
 	}
 
+	/* The heading and each line are a target's height and no more (#189):
+	   at 14px with 3px between them, five lines took a press over 17px each,
+	   and a desk's 24 needs the pitch as well as the line. */
 	.heading {
 		display: flex;
 		justify-content: space-between;
-		padding: 7px 10px 4px;
+		align-items: center;
+		min-height: var(--target);
+		padding: 3px 10px 0;
 		text-decoration: none;
 		transition: background var(--dur-hover) var(--ease);
 	}
@@ -93,7 +98,6 @@
 	.col {
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
 	}
 
 	.col-label {
@@ -105,6 +109,8 @@
 	.line {
 		display: flex;
 		justify-content: space-between;
+		align-items: center;
+		min-height: var(--target);
 		font-size: var(--text-small);
 		text-align: left;
 		transition: background var(--dur-hover) var(--ease);
