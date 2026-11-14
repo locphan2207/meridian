@@ -11,7 +11,13 @@
 <button class="chip" class:active {onclick} aria-pressed={active}>{label}</button>
 
 <style>
+	/* At least the target's height: 24 on a desk, 44 on touch (#189). */
 	.chip {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: var(--target);
+		min-height: var(--target);
 		font-size: var(--text-small);
 		padding: 3px 9px;
 		border-radius: var(--r-chip);

@@ -6,12 +6,12 @@
 	/**
 	 * The avatar, and the account menu it opens.
 	 *
-	 * Signed out it goes to the sign-in screen. Signed in it shows initials and
+	 * Signed out it is a "Sign in" button to the sign-in screen. Signed in it shows initials and
 	 * opens a menu: who is signed in, then Sign out. It used to sign out on the click itself, with nothing but its
 	 * tooltip to say so — a profile icon that ends the session the first time
 	 * anyone pokes at it to see whose it is (History, 2026-10-31).
 	 *
-	 * It stays empty while the session is still `unknown` rather than drawing
+	 * It is an empty circle, with nothing to press, while the session is still `unknown` rather than drawing
 	 * the signed-out state first — flashing the wrong identity for the half
 	 * second before `/api/me` answers is exactly what that third state exists
 	 * to prevent.
@@ -97,7 +97,7 @@
 	{#if account.signedIn}
 		<button
 			bind:this={avatar}
-			class="avatar named"
+			class="avatar named target"
 			aria-label={label}
 			title={label}
 			aria-haspopup="menu"
@@ -108,9 +108,13 @@
 				if (event.key === 'Escape' && shown) close(true);
 			}}>{initials}</button
 		>
+	{:else if account.settled}
+		<!-- Signed out, it says what it does (#189): an empty 22px circle with
+		     only a tooltip to name it was neither a word nor a target. -->
+		<button bind:this={avatar} class="signin target" onclick={useAvatar}>Sign in</button>
 	{:else}
-		<button bind:this={avatar} class="avatar" aria-label={label} title={label} onclick={useAvatar}
-		></button>
+		<!-- Not known yet: the circle's place held, with nothing to press. -->
+		<span class="avatar" aria-hidden="true"></span>
 	{/if}
 
 	{#if shown}
@@ -151,6 +155,32 @@
 		display: grid;
 		place-items: center;
 		transition: background var(--dur-hover) var(--ease);
+	}
+
+	.signin {
+		height: 24px;
+		padding: 0 10px;
+		display: grid;
+		place-items: center;
+		border: 1px solid var(--ink-border-soft);
+		border-radius: var(--r-control);
+		color: var(--accent-text);
+		font-size: var(--text-row);
+		white-space: nowrap;
+		transition: border-color var(--dur-hover) var(--ease);
+	}
+
+	.signin:hover {
+		border-color: var(--accent);
+	}
+
+	/* Below 1024 the words alone: the outline's room is what the bar lacks
+	   at 768, and `.target` gives the press its 44px all the same. */
+	@media (max-width: 1023px) {
+		.signin {
+			padding: 0;
+			border-color: transparent;
+		}
 	}
 
 	.avatar.named {

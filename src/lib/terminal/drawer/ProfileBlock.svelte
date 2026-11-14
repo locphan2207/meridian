@@ -183,7 +183,7 @@
 				{#if website}
 					<div class="fact">
 						<dt>Website</dt>
-						<dd><a href={record.website} target="_blank" rel="noopener noreferrer">{website}</a></dd>
+						<dd><a class="target" href={record.website} target="_blank" rel="noopener noreferrer">{website}</a></dd>
 					</div>
 				{/if}
 			</dl>
@@ -201,7 +201,11 @@
 						{/if}
 					</p>
 					{#if record.article}
-						<p class="attribution">
+						<!-- A credit line, read as one: its two links are words in it,
+						     and SC 2.5.8 exempts a target whose size is set by the
+						     line of text it sits in. (`check:ui` reads only a link with
+						     words beside it as inline, and these are joined by a dot.) -->
+						<p class="attribution" data-target-exempt>
 							<a href={record.article.url} target="_blank" rel="noopener noreferrer" title="“{record.article.title}” on English Wikipedia"
 								>From Wikipedia</a
 							><span class="dot" aria-hidden="true">·</span><a
