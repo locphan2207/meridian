@@ -80,7 +80,7 @@
 	}
 
 	.label {
-		font-size: calc(8.5px * var(--type-scale) + var(--type-lift));
+		font-size: var(--text-tag);
 		font-weight: 600;
 		letter-spacing: 0.12em;
 		text-transform: uppercase;

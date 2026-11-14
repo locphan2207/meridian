@@ -660,7 +660,7 @@ The layout changes, not just the spacing:
 - **<1280** — watchlist becomes an overlay from a toggle before the top bar's
   logo, down to a phone.
 - **768–1023** — the desk's layout on the phone's type: the ladder carries the
-  same 2px lift (see Type), so every type-driven fix the phone needed applies
+  same touch lift (see Type), so every type-driven fix the phone needed applies
   here too, and only the single column, the bottom bar and the phone's dropped
   cells stay below 768. The top bar keeps its five views with the map as "Map",
   search as its magnifier, and the full lockup, mark and wordmark, with the
@@ -674,7 +674,7 @@ The layout changes, not just the spacing:
   scrolling track over a row of four readings, and the drawer's hint is what
   truncates when the tabs need the room.
 - **<768** — single column, bottom bar, 44px minimum targets, and the type
-  ladder lifted 2px as it is up to 1023 (see Type), so nothing reads under
+  ladder lifted as it is up to 1023 (see Type), so nothing reads under
   11px, with the drawer's panels 2px over that. Order: quote →
   read → range → chart → signals → news. Search becomes a full-width sheet from
   the top rather than a centred palette. The top bar keeps the full lockup,
