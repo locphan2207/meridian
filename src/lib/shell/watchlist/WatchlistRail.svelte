@@ -86,7 +86,7 @@
 	<div class="header">
 		<span class="section-label">Watchlist · {watchlist.count}</span>
 		<button
-			class="add-toggle"
+			class="add-toggle target"
 			aria-label="Add a symbol"
 			aria-expanded={watchlist.addOpen}
 			onclick={() => watchlist.toggleAdd()}
@@ -181,6 +181,24 @@
 		display: grid;
 		place-items: center;
 		color: var(--accent);
+	}
+
+	/* Touch: the header is the add control's 44px (#189), and the reserved
+	   column under the remove control is its 28px (`WatchlistRow`). */
+	@media (max-width: 1023px) {
+		.header {
+			height: var(--target);
+			padding-right: 0;
+		}
+
+		.add-toggle {
+			width: var(--target);
+			height: var(--target);
+		}
+
+		.columns {
+			grid-template-columns: 1fr 62px 52px 28px;
+		}
 	}
 
 	.columns {

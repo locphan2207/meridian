@@ -76,12 +76,15 @@
 		grid-template-columns: 150px 118px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
 		align-items: center;
 		gap: 0 10px;
-		height: 28px;
+		height: max(28px, calc(var(--target) + 1px));
 		padding: 0 16px;
 		border-bottom: 1px solid var(--ink-rule);
 	}
 
+	/* Each head fills the strip's height, so the press is the strip's and not
+	   the label's 15px (#189); below 1024 the strip is the touch target's. */
 	.th {
+		align-self: stretch;
 		font-size: var(--text-micro);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
@@ -184,7 +187,7 @@
 		/*
 		 * The view is one scroller on a phone (`ViewScroll`), so the rows are
 		 * content rather than a scroller of their own, and the column heads
-		 * are the one strip that stays: 28px, stuck to the top of the view
+		 * are the one strip that stays: 45px, stuck to the top of the view
 		 * while the header and the filters scroll away, because a column of
 		 * figures without its labels is two columns of numbers.
 		 */

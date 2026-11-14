@@ -338,6 +338,20 @@
 		overflow-y: visible;
 	}
 
+	/*
+	 * 44px, the touch floor (`--target`), from 1023 down: it was the phone's
+	 * alone until #189, and at 820 the tabs were 30px tall.
+	 *
+	 * 45, not 44: `box-sizing: border-box` is global, the bar carries a 1px
+	 * bottom rule, and the tabs stretch to the content box — so 44px here
+	 * would leave the thing a thumb actually hits at 43.
+	 */
+	@media (max-width: 1023px) {
+		.tabbar {
+			height: calc(var(--target) + 1px);
+		}
+	}
+
 	/* Below 768 the hint goes and the tabs scroll horizontally rather than
 	   wrapping — a wrapped tab bar changes the drawer's height. */
 	@media (max-width: 767px) {
@@ -346,24 +360,16 @@
 		}
 
 		/*
-		 * 44px, the floor `design/README.md` states for this width and the one
-		 * control on the phone layout that was under it — 31px, set for a desk
-		 * pointer and never revisited. It does double duty here: a row of tap
-		 * targets *and* the scroller that reaches the last of them, so the tabs
-		 * off the right edge — Option chain is always one — are dragged for as
+		 * The 44px bar (above) does double duty here: a row of tap targets
+		 * *and* the scroller that reaches the last of them, so the tabs off
+		 * the right edge — Option chain is always one — are dragged for as
 		 * well as tapped.
 		 *
 		 * The 13px is cheap: the panel takes the height its content needs and
 		 * the column scrolls past 2,800px anyway — the bar costs scroll
 		 * position, not a squeezed panel.
 		 */
-		/*
-		 * 45, not 44: `box-sizing: border-box` is global, the bar carries a 1px
-		 * bottom rule, and the tabs stretch to the content box — so 44px here
-		 * would leave the thing a thumb actually hits at 43.
-		 */
 		.tabbar {
-			height: 45px;
 			overflow-x: auto;
 			scrollbar-width: none;
 		}

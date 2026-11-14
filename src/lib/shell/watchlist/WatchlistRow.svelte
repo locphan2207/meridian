@@ -116,7 +116,7 @@
 	</button>
 
 	<button
-		class="remove"
+		class="remove target"
 		aria-label="Remove {quote.symbol} from watchlist"
 		onclick={() => onremove(quote.symbol)}
 	>
@@ -201,6 +201,16 @@
 		color: var(--down);
 	}
 
+	/* The row's own height, so the hit area below 1024 is the row's and no
+	   more: a 44px area hung off a shorter row would reach into the next. */
+	.hit {
+		min-height: var(--target);
+	}
+
+	/*
+	 * Remove: an 11px glyph with the `.target` area round it (#189), 24px on a
+	 * desk. It used to be 11×16 and always drawn, at 30%, on every row.
+	 */
 	.remove {
 		position: absolute;
 		top: 6px;
@@ -212,8 +222,51 @@
 		transition: opacity var(--dur-hover) var(--ease);
 	}
 
-	.remove:hover {
+	.remove:hover,
+	.remove:focus-visible {
 		opacity: 1;
+	}
+
+	/*
+	 * With a mouse it is out of sight until the row is pointed at, or holds
+	 * the keyboard's focus — Tab from the row lands on it, drawn at full ink
+	 * with the focus ring. Eight faint crosses down the rail were eight
+	 * invitations to lose a name; the row's hover is when one is wanted.
+	 */
+	@media (hover: hover) and (pointer: fine) {
+		.remove {
+			opacity: 0;
+		}
+
+		.row:hover .remove,
+		.row:focus-within .remove {
+			opacity: 0.3;
+		}
+
+		.row:hover .remove:hover,
+		.row .remove:focus-visible {
+			opacity: 1;
+		}
+	}
+
+	/*
+	 * Touch: there is no hover to reveal it, so it stays drawn, and its 44px
+	 * is a box of its own at the row's right edge rather than an area round
+	 * the glyph, which would hang past the scroller's edge and over the
+	 * change column. The reserved column widens to match (`WatchlistRail`'s
+	 * column heads carry the same template).
+	 */
+	@media (max-width: 1023px) {
+		.remove {
+			top: 0;
+			right: 0;
+			width: var(--target);
+			height: var(--target);
+		}
+
+		.grid {
+			grid-template-columns: 1fr 62px 52px 28px;
+		}
 	}
 
 	/* 1280–1599: the rail narrows, so the price's time goes too. */

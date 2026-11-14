@@ -152,6 +152,7 @@
 
 <style>
 	.reset {
+		min-height: var(--target);
 		font-size: var(--text-row);
 		padding: 5px 11px;
 		border-radius: var(--r-control);
@@ -200,7 +201,9 @@
 		color: var(--ink-caption-dim);
 	}
 
+	/* Prev and Next, and Reset above: the target's height (#189). */
 	.step {
+		min-height: var(--target);
 		font-size: var(--text-row);
 		padding: 4px 10px;
 		border-radius: var(--r-control);

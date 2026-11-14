@@ -20,7 +20,7 @@
 	     too, so the list stays on the left where it is at every other width. -->
 	{#if viewport.watchlistOverlay}
 		<button
-			class="rail-toggle"
+			class="rail-toggle target"
 			aria-label="Open watchlist"
 			aria-expanded={viewport.watchlistOpen}
 			onclick={() => viewport.toggleWatchlist()}
@@ -33,7 +33,7 @@
 
 	<!-- Still a button, not an input: the overlay owns the field, and this only
 	     has to open it. The chip advertises the faster way in. -->
-	<button class="search" aria-label="Search" onclick={() => search.show()}>
+	<button class="search target" aria-label="Search" onclick={() => search.show()}>
 		<MagnifyingGlass size={14} />
 		<span class="placeholder">Symbol, option, or news…</span>
 		<span class="hotkey">⌘K</span>
@@ -44,7 +44,7 @@
 			{#each nav as item (item.href)}
 				<a
 					href={item.href}
-					class="nav-item"
+					class="nav-item target"
 					class:active={pathname.startsWith(item.match)}
 					aria-label={item.label}
 				>
@@ -243,6 +243,13 @@
 		.search {
 			flex: none;
 		}
+
+		/* The phone's 36px, from 1023 down rather than 767 (#189): at 820 the
+		 * toggle was its 16px glyph. `.target` takes the press out to 44. */
+		.rail-toggle {
+			width: 36px;
+			height: 36px;
+		}
 	}
 
 	/* From 1600 the type is a tenth larger (`--type-scale`), and the field grows
@@ -272,12 +279,6 @@
 
 		.placeholder {
 			display: none;
-		}
-
-		/* The same 36px target as the magnifier beside it. */
-		.rail-toggle {
-			width: 36px;
-			height: 36px;
 		}
 
 		/*
