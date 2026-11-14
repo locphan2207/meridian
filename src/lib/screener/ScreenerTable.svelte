@@ -29,13 +29,10 @@
 <div class="header">
 	{#each COLUMNS as col (col.key)}
 		{@const sorted = screener.query.sort === col.key}
-		<!-- aria-sort belongs to a column head; the head is a button because it acts on click. -->
-		<!-- svelte-ignore a11y_role_supports_aria_props_implicit -->
 		<button
 			class="th"
 			class:active={sorted}
 			class:end={col.align === 'right'}
-			aria-sort={sorted ? (screener.query.dir === 'asc' ? 'ascending' : 'descending') : undefined}
 			aria-label="{col.label} — {screener.query.sort === col.key
 				? screener.query.dir === 'asc'
 					? 'sorted ascending'
