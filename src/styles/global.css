@@ -110,6 +110,34 @@ input {
 }
 
 /*
+ * Shared utility: a hit area of at least `--target`, centred on the control,
+ * whatever the control draws.
+ *
+ * The press lands on an empty `::after` — a pseudo-element is hit-tested as
+ * part of its host — so a 22px avatar or an 11px remove glyph takes a 24px
+ * press on a desk and a 44px one on touch without growing, and without moving
+ * anything beside it. It only works where that room is free: two neighbours
+ * whose areas overlap split the overlap between them, which `check:ui` reads
+ * as both being short. Where they would, the control grows instead.
+ *
+ * A component that positions the control itself keeps its own `position`,
+ * because its scoped rule is more specific than this one.
+ */
+.target {
+	position: relative;
+}
+
+.target::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: max(100%, var(--target));
+	height: max(100%, var(--target));
+	transform: translate(-50%, -50%);
+}
+
+/*
  * Shared utility: an island (#193).
  *
  * One region of the shell or a view — the top bar, the rail, the quote,

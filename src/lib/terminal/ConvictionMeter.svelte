@@ -708,5 +708,21 @@
 			top: 9px;
 			right: 14px;
 		}
+
+		/*
+		 * The whole card takes the press (#189). The button is the bars here,
+		 * 18px tall with the sentence 1px above and the range chips 5px below,
+		 * so no area round the bars reaches the touch floor's 44 without the
+		 * card growing. The link to the board already sits in the card's top
+		 * corner, inside this button, so the press now covers what is between:
+		 * the eyebrow, the sentence and the bars, all of which the board
+		 * explains. Absolute against `.read`, which is `position: relative` at
+		 * this width for the link; the button itself is not positioned.
+		 */
+		.conviction::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+		}
 	}
 </style>

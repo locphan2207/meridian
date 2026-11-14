@@ -20,7 +20,7 @@
 	     too, so the list stays on the left where it is at every other width. -->
 	{#if viewport.watchlistOverlay}
 		<button
-			class="rail-toggle"
+			class="rail-toggle target"
 			aria-label="Open watchlist"
 			aria-expanded={viewport.watchlistOpen}
 			onclick={() => viewport.toggleWatchlist()}
@@ -33,7 +33,7 @@
 
 	<!-- Still a button, not an input: the overlay owns the field, and this only
 	     has to open it. The chip advertises the faster way in. -->
-	<button class="search" aria-label="Search" onclick={() => search.show()}>
+	<button class="search target" aria-label="Search" onclick={() => search.show()}>
 		<MagnifyingGlass size={14} />
 		<span class="placeholder">Symbol, option, or news…</span>
 		<span class="hotkey">⌘K</span>
@@ -44,7 +44,7 @@
 			{#each nav as item (item.href)}
 				<a
 					href={item.href}
-					class="nav-item"
+					class="nav-item target"
 					class:active={pathname.startsWith(item.match)}
 					aria-label={item.label}
 				>
@@ -209,6 +209,22 @@
 			gap: 8px;
 		}
 
+		/*
+		 * The watchlist toggle's box is 36px, the magnifier's, with 10px of it
+		 * given back each side, so it holds the glyph's 16px of the row and
+		 * nothing moves (#189). The press is the box's centre plus `.target`:
+		 * centred on the 16px glyph alone, its 44px ran past the top bar's
+		 * island at its left edge, onto the desk (#193).
+		 */
+		.rail-toggle {
+			width: 36px;
+			height: 36px;
+			margin-inline: -10px;
+			/* Over the lockup beside it, whose mark is positioned and would
+			   otherwise take the press's right-hand 6px. */
+			z-index: 1;
+		}
+
 		nav {
 			gap: 0;
 			margin-left: 0;
@@ -243,6 +259,7 @@
 		.search {
 			flex: none;
 		}
+
 	}
 
 	/* From 1600 the type is a tenth larger (`--type-scale`), and the field grows
@@ -274,10 +291,10 @@
 			display: none;
 		}
 
-		/* The same 36px target as the magnifier beside it. */
+		/* The same 36px as the magnifier beside it, and here it takes the
+		 * row's room too: below 768 the bar has it to give. */
 		.rail-toggle {
-			width: 36px;
-			height: 36px;
+			margin-inline: 0;
 		}
 
 		/*

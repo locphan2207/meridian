@@ -231,7 +231,10 @@
 		gap: 2px;
 	}
 
+	/* The target's size at least (#189): 24 on a desk, 44 on touch. */
 	.filters button {
+		min-width: var(--target);
+		min-height: var(--target);
 		padding: 3px 8px;
 		border-radius: var(--r-chip);
 		font-size: var(--text-label);
