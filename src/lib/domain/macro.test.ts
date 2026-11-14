@@ -224,13 +224,14 @@ describe('groupReleases', () => {
 		expect(groups[0].readings.map((r) => r.previous)).toEqual(['6.29%', '0.8%']);
 	});
 
-	it('keeps a row listed twice with the same figures once', () => {
-		const groups = groupReleases([
-			{ date: '2026-11-13', time: '09:10', eventName: 'Fed Collins Speaks' },
-			{ date: '2026-11-13', time: '09:10', eventName: 'Fed Collins Speaks' }
-		]);
+	it('keeps both readings when the feed printed the same figures twice', () => {
+		const same = { date: '2026-11-13', time: '08:30', eventName: 'Core PPI', actual: '5.0%', consensus: '5.0%', previous: '5.0%' };
+		const groups = groupReleases([same, { ...same }]);
 		expect(groups).toHaveLength(1);
-		expect(groups[0].readings).toHaveLength(1);
+		expect(groups[0].readings).toEqual([
+			{ actual: '5.0%', consensus: '5.0%', previous: '5.0%' },
+			{ actual: '5.0%', consensus: '5.0%', previous: '5.0%' }
+		]);
 	});
 
 	it('is empty for no rows', () => {
