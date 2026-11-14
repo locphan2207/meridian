@@ -70,8 +70,10 @@
 		background: var(--ink-tertiary);
 	}
 
-	/* A phone: the gaps close up here and the bar's spacer goes (`TopBar`). */
-	@media (max-width: 767px) {
+	/* Below 1024 the gaps close up — from 768 since the signed-out control
+	   became the words "Sign in", 22px wider than the circle (#189) — and
+	   below 768 the bar's spacer goes too (`TopBar`). */
+	@media (max-width: 1023px) {
 		.cluster {
 			gap: 6px;
 		}

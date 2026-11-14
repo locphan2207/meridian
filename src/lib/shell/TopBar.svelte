@@ -244,12 +244,6 @@
 			flex: none;
 		}
 
-		/* The phone's 36px, from 1023 down rather than 767 (#189): at 820 the
-		 * toggle was its 16px glyph. `.target` takes the press out to 44. */
-		.rail-toggle {
-			width: 36px;
-			height: 36px;
-		}
 	}
 
 	/* From 1600 the type is a tenth larger (`--type-scale`), and the field grows
@@ -279,6 +273,14 @@
 
 		.placeholder {
 			display: none;
+		}
+
+		/* The same 36px as the magnifier beside it. From 768 to 1023 the
+		 * toggle draws its 16px glyph, since the bar has no 20px to spare
+		 * there, and `.target` takes the press out to 44 over the lockup. */
+		.rail-toggle {
+			width: 36px;
+			height: 36px;
 		}
 
 		/*
