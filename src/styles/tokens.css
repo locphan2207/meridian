@@ -97,10 +97,17 @@
 	--verdict-bear-text: var(--down-text);
 	--verdict-bull: oklch(0.72 0.07 158);
 	--verdict-bear: oklch(0.67 0.085 25);
-	/* A reading that takes no side, filled; and where a check had nothing to
-	 * read, an outline in the same ink, never a fill (rule 1). */
-	--verdict-neutral: var(--ink-border);
-	--verdict-absent: var(--ink-border);
+	/* A reading that takes no side: a pill on the meter's line, in an opaque
+	 * grey so the line does not show through it (#196). 41% ink mixed into the
+	 * panel, #6F6E6A, the board's value, in place of the 24% ink it was —
+	 * translucent, it let the line through and read as a gap in it. And where a
+	 * check had nothing to read, the same pill hollow: the surface it sits on,
+	 * with a 1px outline at 55% ink, never a fill (rule 1). Both meters and the
+	 * condensed bar's take these; the rail keeps them too, beside its soft pair.
+	 * The meter's line is `--meter-line`, 26% ink. */
+	--verdict-neutral: color-mix(in srgb, rgb(var(--ink)) 41%, var(--panel));
+	--verdict-absent: rgb(var(--ink) / 0.55);
+	--meter-line: rgb(var(--ink) / 0.26);
 
 	/* ---- Income flow -----------------------------------------------------
 	 * The Earnings tab's Flow view: green is profit, red is a loss, and costs
@@ -246,6 +253,7 @@
 
 	/* ---- Geometry -------------------------------------------------------- */
 	--r-pill: 4px;
+	--r-bar: 3px; /* a meter's bars and pills (#196) */
 	--r-tile-heat: 5px;
 	--r-chip: 6px;
 	--r-control: 8px;
@@ -323,6 +331,16 @@
 	 * whole swell is the sine shape the ratio above assumes. Symmetric, unlike
 	 * `--ease`, which is an entrance curve and would put the peak early. */
 	--ease-wave: cubic-bezier(0.37, 0, 0.63, 1);
+	/* How far a cell overshoots as it lands (#196): a bar grows out of the
+	 * line to 1.5× its height and settles back, a pill swells about the line
+	 * to 2× and settles. The bar's peak is the issue's starting point and was
+	 * kept — 33px of a 22px bar, 7px past the meter's box into the band's
+	 * padding, which has 13px or more to give at every width, so the band does
+	 * not grow; 1.75× read as a spike and 1.25× as no overshoot at all against
+	 * the growth itself. The pill takes 2× because a 6px pill at 1.5× is a
+	 * 3px swell, too small to read as part of the same wave as the bars. */
+	--wave-peak-bar: 1.5;
+	--wave-peak-pill: 2;
 
 	/* The meters' loading blink (`Skeleton` `variant="scan"`): while a read is
 	 * out, each of the eleven bars blinks on its own period and from its own

@@ -11,8 +11,14 @@
  * the component's move handler is three calls and some writes.
  *
  * The figures are the component's to turn into pixels: a lift is a fraction
- * of the raise the CSS allows (3×, or 2× below 768), never a height.
+ * of the raise, never a height, and `scaleAt` turns it into the scale a cell
+ * is drawn at. Since the meter became a meridian (#196) the raise is in each
+ * cell's own direction — a bullish bar rises from the line, a bearish bar
+ * hangs further below it, a pill swells about it — which is the cell's origin
+ * (`domain/meterCell.ts`), not anything here: a scale is a length either way.
  */
+
+import { isBar, type MeterPlace } from './meterCell';
 
 /**
  * Each bar's share of the crest's lift, by distance from it: the crest, then
@@ -73,4 +79,22 @@ export function nearness(y: number, core: Span, zone: Span, plateau = 0): number
 /** Bar `i`'s lift, 0 to 1, with the crest at `crest` and the wave at `near` of full height. */
 export function liftAt(i: number, crest: number, near: number): number {
 	return (WAVE_FALLOFF[Math.abs(i - crest)] ?? 0) * near;
+}
+
+/**
+ * How far the crest may raise a cell, as a scale of its resting height.
+ *
+ * A bar to 1.4×, 31px of a 22px bar: under the arrival's 1.5× peak, so the
+ * hover never draws a bar the arrival did not, and short enough that the
+ * crest's name, which rides above it, stays inside the band's padding. A pill
+ * to 2×, 12px of a 6px pill — a pill has a sixth of a bar's length, so the same
+ * scale would barely show; doubled, it reads as the crest without reaching a
+ * bar's height, so a neutral crest is never mistaken for a reading.
+ */
+export const WAVE_RAISE: Readonly<{ bar: number; pill: number }> = { bar: 1.4, pill: 2 };
+
+/** The scale a cell at `place` is drawn at with lift `lift` (0 to 1). */
+export function scaleAt(place: MeterPlace, lift: number): number {
+	const raise = isBar(place) ? WAVE_RAISE.bar : WAVE_RAISE.pill;
+	return 1 + (raise - 1) * Math.min(1, Math.max(0, lift));
 }

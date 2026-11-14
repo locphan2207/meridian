@@ -7,8 +7,8 @@
 		 * Bar placeholders pulse instead of shimmering. A `scan` is one bar of a
 		 * meter: it blinks on its `step`'s own period and offset, so a row of
 		 * them flickers independently, never in step and never as a sweep.
-		 * `chop` is a scan that also rises and falls in height, for the band's
-		 * meter. `still` is the same bar at rest, for a meter that is waiting
+		 * `chop` is a scan that also grows and shrinks about its centre, for the
+		 * band's meter. `still` is the same bar at rest, for a meter that is waiting
 		 * its turn rather than being read.
 		 */
 		variant?: 'block' | 'bar' | 'scan' | 'still' | 'chop';
@@ -135,14 +135,16 @@
 	 * travelled the row would claim an order they are not read in. Each half
 	 * rises and falls on `--ease-wave` (alternate), the swell's sine.
 	 *
-	 * Transform only, from the bar's bottom edge: the 6px box never changes,
-	 * so the band does not change height and nothing moves when the read
-	 * lands. Heights are powers of `--chop-peak` (4×, 2× below 768 — the
-	 * arrival swell's ceiling, set by the meter): the first wave takes up to
-	 * 0.55 of the exponent, scaled by the bar's amplitude, and the second
-	 * 0.45, so the product never crosses the peak. Greys only — the blink's.
+	 * Transform only, about the bar's centre: the box never changes, so the
+	 * band does not change height and nothing moves when the read lands. The
+	 * band draws it as a pill on its meter's line (#196), so a centre origin
+	 * makes every frame symmetric about the line — no frame is above or below
+	 * it, and none implies a direction. Heights are powers of `--chop-peak`
+	 * (4×, set by the meter): the first wave takes up to 0.55 of the exponent,
+	 * scaled by the bar's amplitude, and the second 0.45, so the product never
+	 * crosses the peak. Greys only — the blink's, below the neutral fill.
 	 * Each wave starts a quarter of the way into its half-cycle, shifted by a
-	 * tenth of the bar's blink delay, so the bars are rising the frame they
+	 * tenth of the bar's blink delay, so the bars are moving the frame they
 	 * mount (an ease from rest is flat for the first ~150ms) and still do not
 	 * start in step.
 	 *
@@ -151,7 +153,7 @@
 	 * The rail's mini meter keeps the plain blink (`scan`).
 	 */
 	.chop {
-		transform-origin: center bottom;
+		transform-origin: center;
 		--h1: pow(var(--chop-peak, 4), calc(0.55 * var(--chop-amp)));
 		--h2: pow(var(--chop-peak, 4), 0.45);
 		animation:
