@@ -28,10 +28,13 @@
 </div>
 
 <style>
+	/* A view's islands, `--island-gap` apart from 768 up and touching below
+	   it, where the gap is 0 (#193). */
 	.view-scroll {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
+		gap: var(--island-gap);
 		min-width: 0;
 		min-height: 0;
 	}

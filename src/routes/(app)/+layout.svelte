@@ -133,6 +133,7 @@
 	.workspace {
 		flex: 1;
 		display: flex;
+		gap: var(--island-gap);
 		min-height: 0;
 		position: relative;
 	}
@@ -169,6 +170,18 @@
 		background: var(--panel);
 		box-shadow: 8px 0 24px rgb(0 0 0 / 0.4);
 		display: flex;
+	}
+
+	/* From 768 the rail it holds is an island, so the overlay takes its
+	   corners and its shadow follows them. */
+	@media (min-width: 768px) {
+		.overlay {
+			border-radius: var(--r-frame);
+		}
+
+		.scrim {
+			border-radius: var(--r-frame);
+		}
 	}
 
 	/*
