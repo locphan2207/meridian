@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { nameOf } from '$lib/domain/checkNames';
-	import { NAME_AT, crestAt, liftAt, nearness, type Span } from '$lib/domain/meterWave';
+	import { BAND, BAND_COMPACT, cellBox, placeOf, type MeterPlace } from '$lib/domain/meterCell';
+	import { NAME_AT, crestAt, liftAt, nearness, scaleAt, type Span } from '$lib/domain/meterWave';
 	import type { Read } from '$lib/domain/theRead';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
@@ -74,7 +75,24 @@
 	);
 
 	/*
-	 * Marks a cell whose swell has finished, so the hover wave (see `.tip`)
+	 * Each cell's box, from the one table every meter draws from
+	 * (`domain/meterCell.ts`): at both of the band's sizes, as custom
+	 * properties the stylesheet picks between at 768, so the breakpoint stays
+	 * the CSS's and the figures stay the table's. A bullish bar 22px tall
+	 * ending 2px above the line, a bearish one starting 2px below it, a pill
+	 * of 6px on it, filled or hollow; 15px bars below 768.
+	 */
+	function boxOf(place: MeterPlace): string {
+		const wide = cellBox(place, BAND);
+		const narrow = cellBox(place, BAND_COMPACT);
+		return `--top: ${wide.top}px; --h: ${wide.height}px; --top-c: ${narrow.top}px; --h-c: ${narrow.height}px`;
+	}
+
+	/* The meter's own box at both sizes, from the same table. */
+	const frame = `--meter-h: ${BAND.height}px; --meter-gap: ${BAND.gap}px; --meter-h-c: ${BAND_COMPACT.height}px; --meter-gap-c: ${BAND_COMPACT.gap}px; --bar: ${BAND.bar}px; --offset: ${BAND.offset}px; --pill: ${BAND.pill}px`;
+
+	/*
+	 * Marks a cell whose arrival has finished, so the hover wave (see `.tip`)
 	 * waits for it rather than composing with it. Written on the element, not
 	 * kept in state: the mark belongs to this mount of the cell, and a new
 	 * symbol remounts the cells (pending, then settled), which clears it with
@@ -82,22 +100,24 @@
 	 * only its end is matched.
 	 */
 	function landed(e: AnimationEvent & { currentTarget: HTMLElement }) {
-		if (e.animationName.endsWith('swell')) e.currentTarget.dataset.landed = '';
+		if (e.animationName.endsWith('grow')) e.currentTarget.dataset.landed = '';
 	}
 
 	/*
 	 * The hover wave: the pointer anywhere in the zone around the meter raises
 	 * the bar whose column it is in, and that bar's neighbours by a falloff, to
 	 * a height that follows how near the pointer is vertically: all of it
-	 * within `PLATEAU` px above the bars and anywhere over the button (the
-	 * bars, the tally and the link under them), fading to none at the zone's
+	 * within `PLATEAU` px above the meter and anywhere over the button (the
+	 * meter, the tally and the link under them), fading to none at the zone's
 	 * edge. The arithmetic
 	 * is `domain/meterWave.ts`; this is the plumbing, and it is kept cheap.
 	 *
 	 * An event handler, not an effect: nothing here is state. The pointer is
 	 * read on `pointermove`, at most one paint is queued per frame, and the
-	 * paint writes a `--lift` on each slot and a `data-crest` on the one named
-	 * — custom properties the CSS turns into `scale`, so Svelte re-renders
+	 * paint writes a `--scale` on each slot and a `data-crest` on the one named
+	 * — `scaleAt` turns each slot's lift into a scale in its own direction (a
+	 * bullish bar up from the line, a bearish one down, a pill about it; the
+	 * direction is the cell's origin) — so Svelte re-renders
 	 * nothing and nothing is laid out. The geometry is measured once per visit
 	 * (on the first paint after the pointer comes in) and forgotten when it
 	 * leaves, scrolls or resizes, so the move handler reads no layout at all.
@@ -109,13 +129,13 @@
 	let zone: HTMLElement;
 	let button: HTMLElement;
 	let meter: HTMLElement;
-	let frame = 0;
+	let queued = 0;
 	let x = 0;
 	let y = 0;
-	/* How far above the bars the wave still stands at full height. The button
+	/* How far above the meter the wave still stands at full height. The button
 	   is the rest of the plateau: the pointer on the meter, its tally or its
 	   link is plainly on it. */
-	const PLATEAU = 16;
+	const PLATEAU = 6;
 	let box: { first: number; last: number; core: Span; zone: Span } | undefined;
 	const lifts: number[] = [];
 
@@ -135,7 +155,7 @@
 	}
 
 	function paint() {
-		frame = 0;
+		queued = 0;
 		box ??= measure();
 		const slots = meter.children as HTMLCollectionOf<HTMLElement>;
 		const crest = crestAt(x, box.first, box.last, slots.length);
@@ -145,10 +165,11 @@
 
 	function write(slots: HTMLCollectionOf<HTMLElement>, crest: number, near: number) {
 		for (let i = 0; i < slots.length; i++) {
-			const lift = liftAt(i, crest, near);
-			if (lifts[i] !== lift) {
-				lifts[i] = lift;
-				slots[i].style.setProperty('--lift', String(lift));
+			const verdict = read.meter[i];
+			const scale = verdict ? scaleAt(placeOf(verdict), liftAt(i, crest, near)) : 1;
+			if (lifts[i] !== scale) {
+				lifts[i] = scale;
+				slots[i].style.setProperty('--scale', String(scale));
 			}
 			slots[i].toggleAttribute('data-crest', i === crest && near >= NAME_AT);
 		}
@@ -158,12 +179,12 @@
 		if (e.pointerType === 'touch') return;
 		x = e.clientX;
 		y = e.clientY;
-		if (!frame) frame = requestAnimationFrame(paint);
+		if (!queued) queued = requestAnimationFrame(paint);
 	}
 
 	function settle() {
-		cancelAnimationFrame(frame);
-		frame = 0;
+		cancelAnimationFrame(queued);
+		queued = 0;
 		box = undefined;
 		write(meter.children as HTMLCollectionOf<HTMLElement>, 0, 0);
 	}
@@ -195,8 +216,8 @@
 
 	The zone around the button is where the hover wave listens (see `.zone`):
 	the button plus the band's empty padding above it, so the pointer need not
-	be on a 6px bar for the meter to answer: the wave stands at full height
-	from `PLATEAU` px above the bars down over the whole button. Outside the button, so the zone
+	be on a bar for the meter to answer: the wave stands at full height
+	from `PLATEAU` px above the meter down over the whole button. Outside the button, so the zone
 	hovers and does not click — a press above the meter opens nothing. The
 	button inside it is left unindented, so the zone did not rewrite every
 	line of the meter.
@@ -210,60 +231,67 @@
 >
 <button type="button" class="conviction" bind:this={button} aria-label={summary} onclick={open}>
 	<!--
-		One slot per check, in check order. Keyed by index rather than verdict so
-		the cells animate in place when the symbol changes instead of being
-		destroyed and recreated.
+		One slot per check, in check order, on the meridian (#196): a line
+		across the meter's middle, a bullish check a bar above it, a bearish
+		check a bar below it, a neutral check a grey pill on it and a check with
+		no data the same pill hollow. Direction is position and colour repeats
+		it. Each cell's place is `placeOf` and its box `cellBox`
+		(`domain/meterCell.ts`), the table the rail's and the condensed bar's
+		meters draw from too. Keyed by index rather than verdict so the cells
+		update in place when the symbol changes instead of being destroyed and
+		recreated.
 
 		While loading the bars move rather than showing a settled state — the
 		board is always the same eleven checks, and that is known before any of
-		them answer, which is also why the bars are drawn straight away. Each
-		bar rises and falls in height on its own periods, like rough water
-		(`Skeleton` `variant="chop"`, the tables in `tokens.css`), each bar
-		on its own as the blink is, all of it a transform from the bar's
-		bottom edge, under the same peak the arrival swell keeps. The rail's
-		mini meter keeps the plain blink. Each moving bar is the settled cell's
-		box, 6px at a 2px radius, so nothing moves when the read lands. At the handoff the bars drop to an empty track and the wave
-		fills them left to right on its beat; the blink's greys sit below the
-		neutral fill, so that drop is the faintest change on the band and never
-		reads as a reading arriving then leaving.
+		them answer, which is also why the slots are drawn straight away. Each
+		slot is a grey pill on the line that grows and shrinks about it on its
+		own periods, like rough water (`Skeleton` `variant="chop"`, the tables
+		in `tokens.css`), each on its own as the blink is. The chop is
+		symmetric about the line, so no frame of it is above or below and none
+		implies a direction, and its greys sit below the neutral fill, so the
+		handoff to the read is the faintest change on the band and never reads
+		as a reading arriving then leaving. The rail's mini meter keeps the
+		plain blink.
 
 		The cells land on `--stagger-wave`, the beat the signal board in the
-		drawer reads too: the two are the same eleven checks in the same order,
-		and they land together so a reader who has both on screen sees one
-		answer arriving rather than two. Each cell swells as it fills and
-		settles back, so on that beat the swell runs left to right — see
-		`@keyframes swell` for why it is a wave, why its crest is three bars
-		wide, and what keeps it from replaying.
+		drawer reads too: the two are the same eleven checks in the same order.
+		Each bar grows out of the line in its own direction, overshoots and
+		settles; each pill swells about the line and settles — see
+		`@keyframes grow` for the crest, the overshoot and what keeps it from
+		replaying.
 
 		There is no row of names under the bars (owner's choice, October 2026):
 		the slot's `title` carries the full name and the crest of the hover wave
 		its short one, and the button's label reads every count.
 
-		With a mouse near the meter the bars rise as a wave whose crest is
-		the bar in the pointer's column, its neighbours rising by half and a
-		quarter, the whole of it as high as the pointer is near (`.zone`,
-		`--lift`). The crest carries its short name above it (`.tip`), so a
-		reader can find "MACD" by hovering, without waiting on the native
-		title. The name is decorative — `aria-hidden`,
-		since the button's label already reads every count — and the wave is
-		drawn only once the read has settled, and on each bar only once that
-		cell's own swell has ended; see `.tip` below.
+		With a mouse near the meter the cells rise as a wave whose crest is the
+		cell in the pointer's column, its neighbours by half and a quarter, the
+		whole of it as high as the pointer is near (`.zone`, `--scale`), each
+		cell in its own direction. The crest carries its short name (`.tip`),
+		so a reader can find "MACD" by hovering, without waiting on the native
+		title. The name is decorative — `aria-hidden`, since the button's label
+		already reads every count — and the wave is drawn only once the read has
+		settled, and on each cell only once its own arrival has ended.
 	-->
-	<span class="meter" bind:this={meter}>
+	<span class="meter" style={frame} bind:this={meter}>
 		{#each read.checks as check, i (i)}
-			<span class="slot" title={check.name}>
+			{@const place = placeOf(read.meter[i] ?? 'ABSENT')}
+			<span class="slot" title={check.name} data-place={pending ? undefined : place}>
 				{#if pending}
-					<Skeleton
-						width="100%"
-						height="6px"
-						radius="2px"
-						variant="chop"
-						step={i}
-					/>
+					<span class="wait">
+						<Skeleton
+							width="100%"
+							height="100%"
+							radius="var(--r-bar)"
+							variant="chop"
+							step={i}
+						/>
+					</span>
 				{:else}
 					<span
 						class="cell"
-						data-verdict={read.meter[i]}
+						data-place={place}
+						style={boxOf(place)}
 						style:animation-delay="calc(var(--stagger-wave) * {i})"
 						onanimationend={landed}
 					></span>
@@ -295,30 +323,31 @@
 
 <style>
 	/*
-	 * Where the hover wave listens: 30px above the bars, and the button.
+	 * Where the hover wave listens: 12px above the meter, and the button.
 	 *
-	 * `nearness` gives the wave its full height on a plateau — 16px above the
-	 * bars and everywhere over the button, tally and link included — and
-	 * fades it to nothing over the 14px more up to this box's top edge. The
+	 * `nearness` gives the wave its full height on a plateau — 6px above the
+	 * meter and everywhere over the button, tally and link included — and
+	 * fades it to nothing over the 6px more up to this box's top edge. The
 	 * zone's own box is what it measures, so the padding here is the reach.
 	 * The button's -6px margins put its box 6px outside this one's content on
-	 * every side, so the top is 30px of padding over the bars and the bottom
-	 * 6px past the tally, which already stands 20px under them. From 768 up
-	 * the meter sits beside the sentence, never under it, and the band leaves
-	 * 32px or more above the bars at every width it is drawn at (measured 768
-	 * to 2560 after the row of names was dropped, October 2026: 34.5 below
-	 * 1024, 32.2 from 1024, 40.9 from 1600), so the zone covers band padding
-	 * and nothing else: not the sentence, whose text stays selectable, and not
-	 * the chart below. Padding taken back by an equal negative margin, so the
-	 * band lays the meter out exactly where it did before the zone. A column,
-	 * so the button keeps its own width from the rules below.
+	 * every side, so the top is 12px of padding over the meter and the bottom
+	 * 6px past the tally. It was 30px when the meter was a 6px row, with 32px
+	 * or more of band above it; the 56px meridian (#196) makes the button the
+	 * band's tallest thing at most widths, and the band then leaves 13px
+	 * between its edge and the meter (measured 768 to 2560: 13 at 900, 1280–1599
+	 * and from 1920, 17.2 at 1024 and 1280, more where the sentence takes three
+	 * lines), so 12 is the reach that stays on band padding at every width: not
+	 * over the island above, not the sentence, whose text stays selectable,
+	 * and not the chart below. Padding taken back by an equal negative margin,
+	 * so the band lays the meter out exactly where it did before the zone. A
+	 * column, so the button keeps its own width from the rules below.
 	 */
 	.zone {
 		flex: none;
 		display: flex;
 		flex-direction: column;
-		padding: 30px 0 6px;
-		margin: -30px 0 -6px;
+		padding: 12px 0 6px;
+		margin: -12px 0 -6px;
 	}
 
 	.conviction {
@@ -360,118 +389,134 @@
 		}
 	}
 
+	/*
+	 * The meridian: a line across the middle of a 56px box (40 below 768),
+	 * eleven equal slots 4px apart (3 below 768), every cell absolutely placed
+	 * against its slot from the table's figures (`boxOf`, `frame`). The box is
+	 * the meter's whole height at rest, so laying it out is final: nothing the
+	 * arrival or the hover draws changes it (see `@keyframes grow`).
+	 */
 	.meter {
+		position: relative;
 		display: flex;
-		gap: 4px;
-		/* The loading chop's ceiling, the arrival swell's own: 4×, and 2×
-		   below 768 where the sentence sits 7px above (see the swell). */
+		gap: var(--meter-gap);
+		height: var(--meter-h);
+		/* What a hollow cell is filled with, so the line does not show through
+		   it: the surface the band is drawn on. */
+		--meter-surface: var(--panel);
+		/* The loading chop's ceiling: 4×, a 24px pill at its tallest, short of
+		   the bars it stands in for. */
 		--chop-peak: 4;
 	}
 
-	@media (max-width: 767px) {
-		.meter {
-			--chop-peak: 2;
-		}
+	.meter::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: calc(50% - 0.5px);
+		height: 1px;
+		background: var(--meter-line);
 	}
 
 	.slot {
+		position: relative;
 		flex: 1;
 		min-width: 0;
 	}
 
+	/* The loading pill: the neutral cell's box, on the line. */
+	.wait {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: calc(50% - var(--pill) / 2);
+		height: var(--pill);
+	}
+
 	.cell {
-		height: 6px;
-		border-radius: 2px;
-		display: block;
-		/* Neutral: a reading that takes no side, filled. */
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: var(--top);
+		height: var(--h);
+		border-radius: var(--r-bar);
+		/* Neutral: a reading that takes no side, a grey pill on the line —
+		   opaque, so the line does not run through it. */
 		background: var(--verdict-neutral);
-		/* `left` for the fill, `bottom` for the swell: one origin serves
-		   `transform`, `scale` and `translate` alike, so it has to suit both. The
-		   floor stays where the row rests and the swell grows upward only. */
-		transform-origin: left bottom;
-		/* Two animations on two properties: the fill on `transform`, the swell
-		   on the individual `scale`, which composes with it. Each gets its own
-		   curve — the fill an entrance, the swell a symmetric sine — where one
-		   `transform` keyframe had to share one easing between both axes. */
-		animation:
-			fill var(--dur-wave) var(--ease) backwards,
-			swell var(--dur-wave) var(--ease-wave) backwards;
+		transform-origin: center;
+		--peak: var(--wave-peak-pill);
+		animation: grow var(--dur-wave) var(--ease-wave) backwards;
 		/* A verdict that changes under a cell that is already drawn — a check
-		   flipping as its input lands, on a symbol whose other six have already
-		   answered — crosses over instead of snapping. The cell does not move,
-		   only its colour changes, so this is a change of reading rather than a
-		   change of layout. */
+		   flipping as its input lands — takes its new place at once and
+		   crosses over in colour. The animation's name does not change with
+		   the place, so a flip never replays the arrival. */
 		transition:
 			background-color var(--dur-view) var(--ease),
 			box-shadow var(--dur-view) var(--ease),
 			scale var(--dur-hover) var(--ease);
 	}
 
-	.cell[data-verdict='BULLISH'] {
+	/* A bar grows from its end nearest the line: up out of it, or down. */
+	.cell[data-place='above'] {
 		background: var(--verdict-bull-strong);
+		transform-origin: center bottom;
+		--peak: var(--wave-peak-bar);
 	}
 
-	.cell[data-verdict='BEARISH'] {
+	.cell[data-place='below'] {
 		background: var(--verdict-bear-strong);
+		transform-origin: center top;
+		--peak: var(--wave-peak-bar);
 	}
 
-	/* Absent is not neutral (rule 1): no reading, so no fill — an outline of
-	   where a reading would be. */
-	.cell[data-verdict='ABSENT'] {
-		background: transparent;
+	/* Absent is not neutral (rule 1): no reading, so no fill — the pill's
+	   outline, over the surface so the line stops at its edge as it does at
+	   a neutral's. */
+	.cell[data-place='hollow'] {
+		background: var(--meter-surface);
 		box-shadow: inset 0 0 0 1px var(--verdict-absent);
 	}
 
 	/*
-	 * The wave. Each cell fills from the left and, as it does, swells to four
-	 * times its height — 24px from a 6px row, all of it upward from the cell's
-	 * floor — then settles back. Eleven
-	 * cells on `--stagger-wave` put the crest a beat further right on every
-	 * frame, so the swell travels across the meter as the readings land — the
-	 * answer arriving, drawn once (motion, rule 2).
+	 * The arrival. Each cell grows out of nothing on the line, past its
+	 * height, and settles back: a bar from its end nearest the line, so a
+	 * bullish bar rises out of the line and a bearish one hangs down from it,
+	 * to 1.5× (`--wave-peak-bar`); a pill about its centre, to 2×
+	 * (`--wave-peak-pill`). Eleven cells on `--stagger-wave` put the crest a
+	 * beat further right on every frame, so the overshoot travels across the
+	 * meter as the readings land — the answer arriving, drawn once (motion,
+	 * rule 2).
 	 *
-	 * The crest is three bars wide because the swell lasts four beats
-	 * (`--dur-wave`) and is half a sine, eased by `--ease-wave` on each half
-	 * so the rise and the fall mirror each other: at the moment one cell
-	 * peaks, its neighbours are a quarter of a swell either side of theirs,
-	 * at half the peak's extra height, and the next pair out is at rest. The
-	 * tokens carry the arithmetic. 1.26s for eleven.
+	 * The crest is three cells wide because a cell's arrival lasts four beats
+	 * (`--dur-wave`) and peaks at its middle, each half on `--ease-wave`: at
+	 * the moment one cell peaks, the cell a beat behind is half-way down from
+	 * its peak and the cell a beat ahead half-way up to its own, and the next
+	 * pair out are at rest or not yet begun. Three in motion at each crest.
+	 * 1.26s for eleven.
 	 *
-	 * Transform only: the cell's box stays 6px, so the swell is painted over
-	 * the space above it and moves nothing — the band does not change height and
-	 * the chart under it does not shift. `left bottom` pins the cell's bottom
-	 * edge, so the swell is 18px upward at the peak and none downward, like a
-	 * bar chart's bars. No ancestor clips: neither the slot, the meter,
-	 * the button nor the band sets `overflow`.
-	 *
-	 * Below 768 the meter is under the sentence with 7px between them, so the
-	 * peak there is 2× (`--swell-peak`), a 6px rise that stops short of the
-	 * text; the three-bar crest is a matter of timing and does not change.
+	 * Transform only — the individual `scale` — so the cell's box stays where
+	 * the table put it and the overshoot is painted, not laid out. At 1.5× a
+	 * 22px bar is 33px, 7px past the meter's box at the top or the bottom (4.5
+	 * of a 15px bar below 768), over the band's padding, which has 13px or
+	 * more to give; the band does not change height and the chart under it
+	 * does not shift. No ancestor clips: neither the slot, the meter, the
+	 * button nor the band sets `overflow`.
 	 *
 	 * It plays when the cells mount, and they mount only when the read
 	 * settles — they live in the `{:else}` of `pending`, so a new symbol
 	 * (pending, then settled) plays it again and a quote poll, which changes a
-	 * verdict at most, does not: a flipped cell crosses colour (`transition`
-	 * above) and does not swell.
+	 * verdict at most, does not.
 	 */
-	@keyframes fill {
-		from {
-			transform: scaleX(0);
-		}
-		to {
-			transform: scaleX(1);
-		}
-	}
-
 	/* The curve is the animation's, which applies to each half in turn — not
 	   set inside the keyframes, where a `var()` timing function is dropped and
 	   each half quietly falls back to `ease`, a fast rise and a long tail. */
-	@keyframes swell {
+	@keyframes grow {
 		from {
-			scale: 1 1;
+			scale: 1 0;
 		}
 		50% {
-			scale: 1 var(--swell-peak, 4);
+			scale: 1 var(--peak);
 		}
 		to {
 			scale: 1 1;
@@ -483,60 +528,49 @@
 	 *
 	 * A pointer's own position, which the reader chose (motion, rule 1), and
 	 * the smallest movement the product makes. With the pointer anywhere in
-	 * the zone around the meter (`.zone`), the bar in its column is the crest
-	 * and rises to as much as three times its height — 18px, a 12px rise,
-	 * short of the swell's 4× peak — with the bars either side at half the
-	 * crest's extra height and the next pair out at a quarter, the arrival
-	 * swell's three-bar crest with a shoulder each side. How much of that the
-	 * wave takes follows the pointer's height: all of it from 16px above the
-	 * bars down over the whole button, none at the zone's edge 30px above
-	 * (and 6px below the button), linearly between (`domain/meterWave.ts`).
-	 * The handler writes each slot's share as `--lift`, and every bar eases to its new height on `--dur-hover`, so a
-	 * pointer drawn across the meter pulls the wave along behind it and one
-	 * drawn up and down raises and lowers it. Same `scale` from the same
-	 * `left bottom` as the swell, so it is painted over the band's padding
-	 * and nothing moves: the band keeps its height and the label is out of
-	 * flow.
+	 * the zone around the meter (`.zone`), the cell in its column is the
+	 * crest and rises in its own direction — a bullish bar further up from the
+	 * line, a bearish one further down, a pill swelling about it — to as much
+	 * as `WAVE_RAISE` (1.4× a bar, short of the arrival's 1.5× peak; 2× a
+	 * pill), the cells either side by half the crest's extra and the next pair
+	 * out by a quarter. How much of that the wave takes follows the pointer's
+	 * height: all of it from 6px above the meter down over the whole button,
+	 * none at the zone's edge, linearly between (`domain/meterWave.ts`, which
+	 * also turns each share into the `--scale` the handler writes). Every cell
+	 * eases to its new scale on `--dur-hover`, so a pointer drawn across the
+	 * meter pulls the wave along behind it. Same `scale` from the same origin
+	 * as the arrival, so it is painted and nothing moves.
 	 *
 	 * The crest's short name, the meter's own label from `checkNames.ts`,
-	 * sits 3px above it once the wave stands at half height or more
-	 * (`NAME_AT`, `data-crest`): a name with the first pixel of the zone would
-	 * float over a bar that has not visibly risen. It rides the bar, on the
-	 * same duration, rather than waiting at the top of a full raise.
+	 * sits in the half of its slot that its check leaves empty, 4px off the
+	 * line: under the line for a bullish bar, over it for a bearish bar, over
+	 * the pill for a neutral or hollow one — once the wave stands at half
+	 * height or more (`NAME_AT`, `data-crest`). Above the bars, where it rode
+	 * before the meridian, a raised bullish bar is 33px over the line and the
+	 * band leaves 41px between the line and its top edge, so a name over it
+	 * stood 10px out of the island (measured at 1440); in the empty half it
+	 * stays inside the meter's box at every width. It does not ride the
+	 * cell — the cell rises away from it — so only its opacity eases.
 	 *
 	 * Only where there is a mouse — `(hover: hover) and (pointer: fine)`, and
-	 * the handler ignores touch. A tap is a press of the button, and a hover
-	 * state that stuck after it would be a raised bar nobody asked for.
+	 * the handler ignores touch.
 	 *
 	 * It waits for the arrival. While pending there is no cell and no label
-	 * at all. Once settled, a cell rises only after its own swell has ended
+	 * at all. Once settled, a cell rises only after its own arrival has ended
 	 * (`data-landed`, set on `animationend`): both are `scale`, and a raise
-	 * declared under a running swell would either be overridden by it and
-	 * snap on at its last frame, or, on a wrapper, multiply with it into a
-	 * 72px tower over the band. So a pointer resting near the meter as the
-	 * read lands watches the wave pass untouched and each bar under the hover
-	 * wave rises the moment its own swell is done. A new hover never replays
-	 * the swell: the animation's name does not change, so nothing restarts it.
+	 * declared under a running arrival would be overridden by it and snap on
+	 * at its last frame. A new hover never replays the arrival: the
+	 * animation's name does not change, so nothing restarts it.
 	 *
-	 * The label is centred over its bar, and at the two ends aligned to the
-	 * bar's outer edge instead, so "Trend" and "Retail" stay inside the
-	 * meter rather than hanging off the band. Above the meter, from 768 up,
-	 * is the band's own padding and the slack of centring the meter against
-	 * the sentence — the sentence is beside it, never over it — and the label
-	 * stops inside that at every width the band is drawn at (measured from
-	 * 768 to 2560, October 2026, after the row of names was dropped). Below 768 the meter is 7px under the
-	 * sentence and there is no room for a label, so a narrow desktop window
-	 * gets the wave alone, capped at the swell's 2×, and the title for the
-	 * name.
+	 * The label is centred over its cell, and at the two ends aligned to the
+	 * cell's outer edge instead, so "Trend" and "Retail" stay inside the
+	 * meter rather than hanging off the band. Below 768 the meter is under
+	 * the sentence and there is no room for a label, so a narrow desktop
+	 * window gets the wave alone and the title for the name.
 	 */
-	.meter {
-		--raise: 3;
-	}
-
 	/* Flat until the pointer is near; the zone's handler writes each slot's. */
 	.slot {
-		--lift: 0;
-		position: relative;
+		--scale: 1;
 	}
 
 	.tip {
@@ -547,20 +581,16 @@
 	   from script, and would prune a selector it thinks matches nothing. */
 	@media (hover: hover) and (pointer: fine) {
 		.cell:global([data-landed]) {
-			scale: 1 calc(1 + (var(--raise) - 1) * var(--lift));
+			scale: 1 var(--scale);
 		}
 
-		/* The label rides its bar: drawn for a full raise's top and carried
-		   down by the part of the raise the bar has not taken, on the bar's own
-		   duration, so the two arrive together. */
 		.tip {
-			--ride: calc(6px * (var(--raise) - 1) * (1 - var(--lift)));
 			display: block;
 			position: absolute;
 			z-index: 1;
-			bottom: calc(100% + 6px * (var(--raise) - 1) + 3px);
+			bottom: calc(50% + 4px);
 			left: 50%;
-			translate: -50% var(--ride);
+			translate: -50% 0;
 			padding: 1px 4px;
 			border-radius: var(--r-pill);
 			background: var(--panel);
@@ -570,20 +600,30 @@
 			white-space: nowrap;
 			pointer-events: none;
 			opacity: 0;
-			transition:
-				opacity var(--dur-hover) var(--ease),
-				translate var(--dur-hover) var(--ease);
+			transition: opacity var(--dur-hover) var(--ease);
+		}
+
+		/* A pill swells about the line, so its name clears the pill's raise. */
+		.slot[data-place='on'] .tip,
+		.slot[data-place='hollow'] .tip {
+			bottom: calc(50% + var(--pill) + 3px);
+		}
+
+		/* A bullish bar fills the upper half; its name takes the lower. */
+		.slot[data-place='above'] .tip {
+			bottom: auto;
+			top: calc(50% + 4px);
 		}
 
 		.slot:first-child .tip {
 			left: 0;
-			translate: 0 var(--ride);
+			translate: 0 0;
 		}
 
 		.slot:last-child .tip {
 			left: auto;
 			right: 0;
-			translate: 0 var(--ride);
+			translate: 0 0;
 		}
 
 		.slot:global([data-crest]) .cell:global([data-landed]) + .tip {
@@ -591,6 +631,7 @@
 		}
 	}
 
+	/* Reduced motion: the final geometry, still. No arrival, no easing. */
 	@media (prefers-reduced-motion: reduce) {
 		.cell,
 		.tip {
@@ -600,11 +641,11 @@
 	}
 
 	/* Under reduced motion the wave and the label stay, since they are where
-	   the pointer is, and only their easing goes (above): the bars step to
-	   each new height. There is no swell, so no `animationend` to wait for. */
+	   the pointer is, and only their easing goes (above): the cells step to
+	   each new scale. There is no arrival, so no `animationend` to wait for. */
 	@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
 		.cell {
-			scale: 1 calc(1 + (var(--raise) - 1) * var(--lift));
+			scale: 1 var(--scale);
 		}
 
 		.slot:global([data-crest]) .cell + .tip {
@@ -612,12 +653,23 @@
 		}
 	}
 
+	/*
+	 * Two lines' height, whatever the tally. Since the meter became a 56px
+	 * meridian (#196) the button is taller than the sentence beside it and
+	 * sets the band's height, and a tally with "no data" and a basis is wider
+	 * than the button and puts the link on a second line — so a foot sized to
+	 * what it holds grew the band 18px as the read landed (measured at 1440,
+	 * NVDA). Reserved, the band is one height pending and settled. Below 768
+	 * the foot is out of flow (see the end).
+	 */
 	.foot {
 		display: flex;
 		align-items: baseline;
+		align-content: flex-start;
 		justify-content: space-between;
 		flex-wrap: wrap;
 		gap: 4px 12px;
+		min-height: calc(2lh + 4px);
 	}
 
 	.counts {
@@ -684,15 +736,19 @@
 			margin: -6px 0 -10px;
 		}
 
-		/* The meter sits under the sentence here, 7px below its last line, and the
-		   swell grows upward over it: 4× would paint 11px of the cell over the
-		   text. 2× rises 6px and stays clear. The band is not taller for it. */
-		.cell {
-			--swell-peak: 2;
+		/* The meridian at the card's size: 40px, 3px apart, 15px bars
+		   (`BAND_COMPACT`). A bullish bar's overshoot is 4.5px above the box,
+		   inside the 7px between it and the sentence. The card is `--raised`,
+		   so a hollow cell is filled with it. */
+		.meter {
+			height: var(--meter-h-c);
+			gap: var(--meter-gap-c);
+			--meter-surface: var(--raised);
 		}
 
-		.meter {
-			--raise: 2;
+		.cell {
+			top: var(--top-c);
+			height: var(--h-c);
 		}
 
 		.tip {
