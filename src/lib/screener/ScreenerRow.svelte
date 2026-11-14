@@ -144,6 +144,7 @@
 	}
 
 	.n {
+		font-family: var(--font-num);
 		text-align: right;
 		font-size: var(--text-row);
 		color: var(--ink-secondary);

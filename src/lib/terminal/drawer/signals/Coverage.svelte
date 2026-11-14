@@ -137,6 +137,7 @@
 	}
 
 	.score {
+		font-family: var(--font-num);
 		font-size: var(--text-row);
 		color: var(--ink-tertiary);
 	}

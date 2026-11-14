@@ -198,8 +198,9 @@
 	}
 
 	.group-label {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.1em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-caption-dim);
 		flex: none;
@@ -268,6 +269,7 @@
 	}
 
 	.unchecked {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
 		color: var(--ink-caption);
 		white-space: nowrap;

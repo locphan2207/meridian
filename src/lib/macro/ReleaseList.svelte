@@ -218,8 +218,9 @@
 	}
 
 	.label {
+		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.18em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-label);
 	}
@@ -302,8 +303,9 @@
 	}
 
 	.date {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
-		letter-spacing: 0.12em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-secondary);
 	}
@@ -322,6 +324,7 @@
 	}
 
 	.time {
+		font-family: var(--font-num);
 		flex: none;
 		width: 52px;
 		color: var(--ink-label);
@@ -329,6 +332,7 @@
 
 	/* The reader's date, under a time whose instant is another day for them. */
 	.shift {
+		font-family: var(--font-num);
 		display: block;
 		font-size: var(--text-micro);
 		color: var(--ink-caption);
@@ -371,6 +375,7 @@
 	}
 
 	.figure {
+		font-family: var(--font-num);
 		flex: none;
 		width: 74px;
 		text-align: right;

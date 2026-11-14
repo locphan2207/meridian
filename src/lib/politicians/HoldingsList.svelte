@@ -145,6 +145,7 @@
 	}
 
 	.num {
+		font-family: var(--font-num);
 		text-align: right;
 	}
 
@@ -175,8 +176,9 @@
 	}
 
 	.owner {
+		font-family: var(--font-num);
 		font-size: var(--text-tag);
-		letter-spacing: 0.06em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		padding: 2px 6px;
 		border-radius: var(--r-pill);
@@ -193,6 +195,7 @@
 	}
 
 	.value {
+		font-family: var(--font-num);
 		font-size: var(--text-figure);
 		color: var(--ink-value);
 		white-space: nowrap;
