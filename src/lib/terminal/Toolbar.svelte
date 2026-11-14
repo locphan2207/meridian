@@ -134,11 +134,11 @@
 	}
 
 	[data-dir='up'] {
-		color: var(--up);
+		color: var(--up-text);
 	}
 
 	[data-dir='down'] {
-		color: var(--down);
+		color: var(--down-text);
 	}
 
 	/* Below 768 only the range chips survive, per the design's stated order. */

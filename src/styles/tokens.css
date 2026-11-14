@@ -27,9 +27,16 @@
 	 * Semantic only: never use the accent for up/down data, and never use
 	 * these for anything that isn't a price move. */
 	--up: oklch(0.76 0.15 158);
-	/* 0.66, not 0.65: red text on an open-market row's cyan wash
-	 * (`--accent-hover` over `--panel`) measured 4.38:1 and needs AA 4.5:1. */
 	--down: oklch(0.66 0.2 25);
+
+	/* The same two as text: a figure, a word, a pill's label. Lighter than the
+	 * fills, because `--down` as text measured 4.30:1 on the selected row's
+	 * wash (#187). `--up` / `--down` stay for what is drawn — lines, bars,
+	 * fills, borders and the tick flash's wash — so a bar and its figure are
+	 * one hue at two lightnesses. On `--panel`: up 10.5:1, down 6.9:1 (5.5:1
+	 * on the selected wash). */
+	--up-text: oklch(0.8 0.15 158);
+	--down-text: oklch(0.72 0.17 25);
 
 	/* The tick flash's wash — the background a price takes for `--dur-tick`
 	 * when it changes. A tint of the same two colours rather than the colours
@@ -44,7 +51,7 @@
 	 * direction: a print outside the session is context for its move, and
 	 * the session's own line keeps `--up` / `--down` (owner's choice,
 	 * 31 October 2026). Never filled. */
-	--chart-extended: var(--ink-caption);
+	--chart-extended: var(--ink-mark-faint);
 
 	/* ---- Verdicts ---------------------------------------------------------
 	 * A check's bullish / bearish / neutral / no-data, wherever it is drawn.
@@ -71,6 +78,9 @@
 	 * Soft against `--panel`: bull 7.60:1, bear 5.88:1. */
 	--verdict-bull-strong: var(--up);
 	--verdict-bear-strong: var(--down);
+	/* The strong pair as text (a pill's word, the tally's counts). */
+	--verdict-bull-text: var(--up-text);
+	--verdict-bear-text: var(--down-text);
 	--verdict-bull: oklch(0.72 0.07 158);
 	--verdict-bear: oklch(0.67 0.085 25);
 	/* A reading that takes no side, filled; and where a check had nothing to
@@ -118,10 +128,23 @@
 	--ink-body: rgb(var(--ink) / 1); /* body text */
 	--ink-value: rgb(var(--ink) / 0.8); /* table values */
 	--ink-secondary: rgb(var(--ink) / 0.7);
-	--ink-tertiary: rgb(var(--ink) / 0.55);
-	--ink-label: rgb(var(--ink) / 0.5);
-	--ink-caption: rgb(var(--ink) / 0.45);
-	--ink-caption-dim: rgb(var(--ink) / 0.42);
+	/* The floor is 60% (#187): 6.2:1 on `--panel`, clear of WCAG AA on every
+	 * surface and wash the app draws text on. The three faint steps that were
+	 * 50%, 45% and 42% are one value now; where two labels used to differ by a
+	 * few points of grey they differ by size and weight. Nothing set as text is
+	 * fainter than this — `check:ui`'s `contrast()` holds it. */
+	--ink-tertiary: rgb(var(--ink) / 0.65);
+	--ink-label: rgb(var(--ink) / 0.6);
+	--ink-caption: rgb(var(--ink) / 0.6);
+	--ink-caption-dim: var(--ink-caption);
+
+	/* Neutral ink for what is drawn rather than read — a sparkline, a share
+	 * bar, a status dot, the 1D chart's extended hours. Not text, so not held
+	 * to the floor above; the values the text steps had before #187, so the
+	 * floor did not repaint a line. */
+	--ink-mark: rgb(var(--ink) / 0.55);
+	--ink-mark-faint: rgb(var(--ink) / 0.45);
+	--ink-mark-dim: rgb(var(--ink) / 0.42);
 
 	--ink-border: rgb(var(--ink) / 0.24);
 	--ink-border-soft: rgb(var(--ink) / 0.2);

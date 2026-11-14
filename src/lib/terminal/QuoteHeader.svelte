@@ -271,11 +271,11 @@
 	}
 
 	[data-dir='up'] {
-		color: var(--up);
+		color: var(--up-text);
 	}
 
 	[data-dir='down'] {
-		color: var(--down);
+		color: var(--down-text);
 	}
 
 	/* The print reads as a price, not a footnote (owner, 10 November 2026): the
@@ -285,7 +285,7 @@
 	   its direction flat, so it takes no colour. */
 	.after-hours {
 		font-size: var(--text-small);
-		color: rgb(var(--ink) / 0.4);
+		color: var(--ink-caption);
 	}
 
 	.after-last {
@@ -337,7 +337,7 @@
 		font-size: var(--text-micro);
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: rgb(var(--ink) / 0.4);
+		color: var(--ink-caption);
 	}
 
 	.v {

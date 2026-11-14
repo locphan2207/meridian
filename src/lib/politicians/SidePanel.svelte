@@ -165,7 +165,7 @@
 		inset: 0 auto 0 0;
 		width: calc(var(--share) * 100%);
 		border-radius: var(--r-round);
-		background: var(--ink-tertiary);
+		background: var(--ink-mark);
 	}
 
 	.scale {

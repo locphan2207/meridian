@@ -325,7 +325,7 @@
 
 	.group-hint {
 		font-size: var(--text-caption);
-		color: rgb(var(--ink) / 0.32);
+		color: var(--ink-caption);
 	}
 
 	/* ---- No results ------------------------------------------------------ */
@@ -400,7 +400,7 @@
 	}
 
 	.working.failed {
-		color: var(--down);
+		color: var(--down-text);
 	}
 
 	.count {

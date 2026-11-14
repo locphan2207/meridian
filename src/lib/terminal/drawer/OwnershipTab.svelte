@@ -604,7 +604,7 @@
 		height: 5px;
 		margin-right: 4px;
 		border-radius: 50%;
-		background: var(--ink-caption-dim);
+		background: var(--ink-mark-dim);
 		vertical-align: middle;
 	}
 
@@ -700,11 +700,11 @@
 	 * specificity, and never on a label or a row's background.
 	 */
 	.up {
-		color: var(--up);
+		color: var(--up-text);
 	}
 
 	.down {
-		color: var(--down);
+		color: var(--down-text);
 	}
 
 	.empty {

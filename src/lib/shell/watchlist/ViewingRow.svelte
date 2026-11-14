@@ -150,11 +150,11 @@
 	}
 
 	[data-dir='up'] {
-		color: var(--up);
+		color: var(--up-text);
 	}
 
 	[data-dir='down'] {
-		color: var(--down);
+		color: var(--down-text);
 	}
 
 	.keep {
