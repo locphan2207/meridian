@@ -348,7 +348,7 @@
 		<Toolbar
 			{summary}
 			{hover}
-			pending={!symbol || bars.pending(symbol, terminal.range)}
+			pending={!symbol || bars.pending(symbol, terminal.range) || (terminal.range === '5D' && shown !== undefined && !five)}
 		/>
 		<!-- With no symbol yet, the embed has nothing to draw; our own chart's
 		     skeleton stands in for it, at the same height. -->
