@@ -152,6 +152,9 @@
 	Nothing is pinned here: every control is one flick up the page.
 -->
 <ViewScroll>
+	<!-- The query — the sentence, the member search and the filters — is one
+	     island; the feed and its summary are two more below it (#193). -->
+	<section class="island query" aria-label="Query">
 	<ViewHeader eyebrow="Politicians · Congress · last {span}" {sentence}>
 		{#snippet action()}
 			<label class="search">
@@ -168,10 +171,11 @@
 		<Segmented label="Window" options={windowOptions} value={window} onpick={(v) => (politicians.window = v)} />
 		<span class="order">Newest filing first</span>
 	</div>
+	</section>
 
 	<div class="workspace">
 		{#if !view && failure}
-			<div class="feed">
+			<div class="feed island">
 				<ErrorPanel
 					title="Congressional trades are unavailable"
 					detail={failure.message}
@@ -180,7 +184,7 @@
 			</div>
 		{:else}
 			<div class="body">
-				<main class="feed">
+				<main class="feed island">
 					{#if house?.state === 'failed'}
 						<div class="notices">
 							<ChamberNotice
@@ -238,7 +242,7 @@
 				<!-- A House that could not be read leaves nothing to summarise: the
 				     panel would draw two em dashes, which say "none", not "failed". -->
 				{#if !(house?.state === 'failed' && !trades.length)}
-					<div class="aside">
+					<div class="aside island">
 						<SidePanel {trades} {members} {span} {pending} />
 					</div>
 				{/if}
@@ -285,7 +289,10 @@
 		align-items: center;
 		gap: 8px;
 		padding: 10px 16px;
-		border-bottom: 1px solid var(--ink-rule-faint);
+	}
+
+	.query {
+		flex: none;
 	}
 
 	.order {
@@ -304,18 +311,19 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-start;
+		gap: var(--island-gap);
 	}
 
 	.feed {
 		flex: 999 1 720px;
 		min-width: 0;
-		padding: 4px 8px 24px 16px;
+		padding: 4px 16px 20px;
 	}
 
 	.aside {
 		flex: 1 1 280px;
 		min-width: 0;
-		padding: 16px 16px 24px 8px;
+		padding: 16px 16px 20px;
 	}
 
 	.notices {

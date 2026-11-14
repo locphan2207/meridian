@@ -89,6 +89,9 @@
 	and the pager and the footnote are the end of the scroll.
 -->
 <ViewScroll>
+	<!-- Two islands (#193): the query — the sentence and the filters that
+	     make it — and the results. -->
+	<section class="island query" aria-label="Query">
 	<ViewHeader eyebrow={tag ? `Screener · ${tag}` : 'Screener'} {sentence}>
 		{#snippet action()}
 			<button class="reset" onclick={() => nav(screener.resetHref())}>Reset filters</button>
@@ -96,6 +99,9 @@
 	</ViewHeader>
 
 	<FilterBar />
+	</section>
+
+	<section class="island results" aria-label="Results">
 
 	{#if screener.invalid}
 		<ErrorPanel title="This screen’s link is malformed" detail={screener.invalid} onretry={() => nav(screener.resetHref())} />
@@ -148,9 +154,29 @@
 				: '$2B'}</span
 		>
 	</div>
+	</section>
 </ViewScroll>
 
 <style>
+	.query {
+		flex: none;
+	}
+
+	.results {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		overflow: clip;
+	}
+
+	@media (max-width: 767px) {
+		.results {
+			flex: none;
+			overflow: visible;
+		}
+	}
+
 	.reset {
 		font-size: var(--text-row);
 		padding: 5px 11px;
@@ -163,7 +189,7 @@
 	}
 
 	.reset:hover {
-		background: rgb(var(--ink) / 0.11);
+		background: var(--surface-hover);
 	}
 
 	.footnote {
@@ -210,7 +236,7 @@
 	}
 
 	.step:hover:not(:disabled) {
-		background: rgb(var(--ink) / 0.11);
+		background: var(--surface-hover);
 	}
 
 	.step:disabled {

@@ -101,7 +101,7 @@
 	}
 </script>
 
-<section class="panel">
+<section class="panel island">
 	<header>
 		<span class="label">Treasury curve</span>
 		<p class="sentence">{sentence}</p>
@@ -150,7 +150,6 @@
 		 * absorbs the shortfall when the window is short. */
 		flex: none;
 		padding: 12px 16px 10px;
-		border-top: 1px solid var(--ink-rule-soft);
 		min-width: 0;
 	}
 

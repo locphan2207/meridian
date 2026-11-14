@@ -10,7 +10,21 @@
 	--desk: #0c0c0b; /* page background behind the app frame */
 	--panel: #151513; /* app frame, drawers, tab bodies */
 	--raised: #1e1e1b; /* inputs, search field, stat tiles, segmented tracks */
-	--hairline: #2e2e29; /* 1px frame outline */
+	--hairline: #2e2e29; /* 1px outline of a floating surface (the search overlay, the auth card) */
+
+	/* Islands (#193). From 768 up the frame is the desk, and the top bar, the
+	 * rail and each region of a view are panes on it: `--panel`, rounded at
+	 * `--r-frame`, outlined by an inner hairline of ink rather than a border,
+	 * so a pane's edge is its surface and not a 1px rule, and `--island-gap`
+	 * of desk between any two of them. Inside an island a group of related
+	 * content is a card — `--raised`, `--r-tile`, no outline.
+	 *
+	 * The gap is 0 below 768, where the views run edge to edge and only cards
+	 * are rounded, so a layout that spaces its islands by it needs no rule of
+	 * its own for the phone. The terminal's condensing header reads it too:
+	 * the bar is an island of its own, the gap above the drawer's tab bar. */
+	--island-gap: 8px;
+	--island-ring: inset 0 0 0 1px rgb(var(--ink) / 0.06);
 	--logo-plate: rgb(var(--ink) / 0.94); /* the light tile a company's logo sits on: Commons marks are drawn for a white page */
 
 	/* Search overlay: a lighter panel than the frame, so it reads as floating
@@ -153,7 +167,15 @@
 	--ink-rule-soft: rgb(var(--ink) / 0.12);
 	--ink-rule-faint: rgb(var(--ink) / 0.09);
 
-	--ink-hover: rgb(var(--ink) / 0.1); /* ghost button / nav hover wash */
+	--ink-hover: rgb(var(--ink) / 0.1); /* a wash over a surface that is not the panel's */
+
+	/* The hover surface: a row, a ghost button or a nav item under the pointer,
+	 * on an island (#193). Solid rather than a wash of ink, so a hovered row
+	 * reads as a surface lifted toward the reader the way `--raised` does,
+	 * not as a film over the panel; `--ink-hover` stays where the thing
+	 * hovered sits on something other than `--panel`. Text on it holds the
+	 * 60% floor at 5.7:1. */
+	--surface-hover: #232320;
 
 	/* ---- Accent tints ---------------------------------------------------- */
 	--accent-hover: rgb(var(--accent-rgb) / 0.09); /* list row hover */
@@ -161,14 +183,6 @@
 	--accent-chip: rgb(var(--accent-rgb) / 0.14); /* chip fill, active nav */
 	--accent-chip-active: rgb(var(--accent-rgb) / 0.18); /* active filter chip */
 	--accent-segment: rgb(var(--accent-rgb) / 0.22); /* active segment */
-
-	/* Header wash — shared by Signal Read, Market map and Screener headers. */
-	--header-wash: linear-gradient(
-		90deg,
-		rgb(var(--accent-rgb) / 0.09),
-		rgb(var(--accent-rgb) / 0.01) 62%,
-		rgb(var(--accent-rgb) / 0)
-	);
 
 	/* ---- Type ------------------------------------------------------------ */
 	--font-display: 'Newsreader Variable', Newsreader, Georgia, serif;
@@ -247,7 +261,9 @@
 	 * mock rather than anything on screen; the widths that do decide layout are
 	 * the breakpoints and the two rails below. */
 	--topbar-h: 46px;
-	--rail-w: 232px;
+	/* One width from 1280 up (#193; it was 184 to 1599 and 232 from 1600), and
+	 * the overlay's below that. */
+	--rail-w: 248px;
 	--right-rail-w: 300px;
 
 	/* The terminal's condensed bar: the quote, Signal Read and the chart folded
@@ -401,6 +417,13 @@
 	--stagger: 50ms;
 }
 
+/* Edge to edge below 768: no desk shows between regions (see `--island-gap`). */
+@media (max-width: 767px) {
+	:root {
+		--island-gap: 0px;
+	}
+}
+
 /*
  * The ladder, computed wherever a lift is set.
  *
@@ -443,7 +466,7 @@
  * to the chart and to empty space beside the screener, and 11.5px rows read
  * small at arm's length. The step is the layout breakpoint: the type grows where
  * the terminal becomes three columns and the watchlist is its full 232px, which
- * absorbs a tenth more; the 184px watchlist below 1600 does not, so 1280–1599
+ * absorbs a tenth more; the 184px watchlist below 1600 did not, so 1280–1599
  * stays at 1. That puts 15- and 16-inch laptops (a 16-inch MacBook opens at
  * 1728) on the larger type, deliberately, and the 1660 that `check:ui` and the
  * design captures run at renders it too. 1.1 is the most the fixed-width rails

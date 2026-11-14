@@ -537,7 +537,6 @@
 		display: flex;
 		align-items: stretch;
 		border-bottom: 1px solid var(--ink-rule-soft);
-		background: var(--header-wash);
 	}
 
 	.next {

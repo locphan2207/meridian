@@ -185,11 +185,4 @@
 			font-size: var(--text-tag);
 		}
 	}
-
-	/* 1280–1599: the rail narrows. */
-	@media (max-width: 1599px) and (min-width: 1280px) {
-		.grid {
-			grid-template-columns: 1fr 52px 46px;
-		}
-	}
 </style>

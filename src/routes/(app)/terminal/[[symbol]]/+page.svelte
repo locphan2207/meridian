@@ -287,7 +287,8 @@
 	 * answers the reader's scroll.
 	 *
 	 * Two thresholds. The bar shows when the drawer's top is at the bar's
-	 * height, and goes only once it is `RELEASE` further down, so a scroll that
+	 * height and the gap under it (the bar is an island of its own from 768
+	 * up, `--island-gap` above the drawer's; 0 below 768), and goes only once it is `RELEASE` further down, so a scroll that
 	 * hovers on the boundary, or a trackpad's settle, cannot flip it frame to
 	 * frame. Showing it moves nothing (the bar is drawn over the chart, not in
 	 * the flow), so the state cannot feed back into the position it reads.
@@ -298,10 +299,13 @@
 	let drawer = $state<HTMLElement>();
 	let condensed = $state(false);
 
-	/** How far the drawer's top is below the column's, and the bar's height. */
+	/** How far the drawer's top is below the column's, and where it sticks: the bar's height and the gap. */
 	function measure(): { top: number; bar: number } | undefined {
 		if (!centre || !drawer) return undefined;
-		const bar = parseFloat(getComputedStyle(centre).getPropertyValue('--condensed-h'));
+		const style = getComputedStyle(centre);
+		const bar =
+			parseFloat(style.getPropertyValue('--condensed-h')) +
+			parseFloat(style.getPropertyValue('--island-gap'));
 		const top = drawer.getBoundingClientRect().top - centre.getBoundingClientRect().top;
 		return { top, bar };
 	}
@@ -345,6 +349,9 @@
 			afterPollMs={company.extendedPollMs}
 		/>
 		<TheRead read={theRead} pending={readPending} />
+		<!-- The range chips, the readout and the chart are one island: the
+		     chips choose what the line draws. -->
+		<section class="chart-island island" aria-label="Price chart">
 		<Toolbar
 			{summary}
 			{hover}
@@ -370,6 +377,7 @@
 				onhover={(bar) => (hoverBar = bar)}
 			/>
 		{/if}
+		</section>
 		<Drawer
 			{symbol}
 			{view}
@@ -405,6 +413,7 @@
 	.terminal {
 		flex: 1;
 		display: flex;
+		gap: var(--island-gap);
 		min-height: 0;
 		min-width: 0;
 	}
@@ -425,8 +434,17 @@
 		flex: 1;
 		display: flex;
 		flex-direction: column;
+		/* Four islands on the desk from 768 up — the quote, Signal Read, the
+		 * chart and the drawer (#193) — and one column of regions below it. */
+		gap: var(--island-gap);
 		min-width: 0;
 		min-height: 0;
 		overflow-y: auto;
+	}
+
+	.chart-island {
+		flex: none;
+		display: flex;
+		flex-direction: column;
 	}
 </style>
