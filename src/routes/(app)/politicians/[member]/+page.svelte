@@ -89,8 +89,11 @@
 
 <div class="workspace">
 	{#if !view && failure}
-		<ErrorPanel title="This member’s page is unavailable" detail={failure.message} onretry={retry} />
+		<div class="island">
+			<ErrorPanel title="This member’s page is unavailable" detail={failure.message} onretry={retry} />
+		</div>
 	{:else if !view && settled && !pending}
+		<div class="island">
 		<section class="absent">
 			<a class="back" href="/politicians">
 				<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"
@@ -103,8 +106,9 @@
 				filed, without a page.
 			</p>
 		</section>
+		</div>
 	{:else}
-		<section class="head">
+		<section class="head island">
 			<a class="back" href="/politicians">
 				<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"
 					><path d="m15 18-6-6 6-6"></path></svg
@@ -151,7 +155,7 @@
 		</section>
 
 		{#if view?.house.state === 'failed'}
-			<div class="notices">
+			<div class="notices island">
 				<ChamberNotice
 					title="House collection has stopped"
 					words={view.house.message}
@@ -161,7 +165,7 @@
 			</div>
 		{/if}
 
-		<div class="body">
+		<div class="body island">
 			<main class="main">
 				{#if nothing}
 					<div class="state">
@@ -319,10 +323,19 @@
 </div>
 
 <style>
+	/* The view's regions are islands on the desk (#193): the member, any
+	   notice, and the record. */
 	.workspace {
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		gap: var(--island-gap);
+	}
+
+	.workspace > :global(*) {
+		flex: none;
 	}
 
 	p,
@@ -349,8 +362,6 @@
 
 	.head {
 		padding: 16px 24px 18px;
-		background: var(--header-wash);
-		border-bottom: 1px solid var(--ink-rule-soft);
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
@@ -427,7 +438,7 @@
 	}
 
 	.notices {
-		padding: 12px 24px 0;
+		padding: 12px 24px;
 	}
 
 	.body {
@@ -635,7 +646,7 @@
 		}
 
 		.notices {
-			padding: 12px 16px 0;
+			padding: 12px 16px;
 		}
 
 		.main {

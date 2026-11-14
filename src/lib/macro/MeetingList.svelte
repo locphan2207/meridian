@@ -48,7 +48,7 @@
 	const chips = $derived(years.filter((y) => y >= Number(today.slice(0, 4))));
 </script>
 
-<section class="panel">
+<section class="panel island">
 	<header>
 		<span class="label">FOMC meetings</span>
 		<div class="years">
@@ -115,7 +115,6 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 0;
-		border-right: 1px solid var(--ink-rule-faint);
 	}
 
 	header {
@@ -268,8 +267,6 @@
 			/* `0 1 auto` lets a flex child shrink below its content; stacked, that
 			 * is what put the header on top of the footnote. */
 			flex: none;
-			border-right: none;
-			border-bottom: 1px solid var(--ink-rule-faint);
 		}
 
 		.rows {

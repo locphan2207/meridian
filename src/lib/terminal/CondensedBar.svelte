@@ -44,6 +44,7 @@
 </script>
 
 <div class="bar" class:condensed aria-hidden={!condensed} data-condensed-bar>
+	<div class="pane">
 	<span class="symbol">{q.symbol}</span>
 
 	{#if q.pricePending}
@@ -85,6 +86,7 @@
 		<span class="long">Back to chart</span>
 		<span class="short">Chart</span>
 	</button>
+	</div>
 </div>
 
 <style>
@@ -104,12 +106,40 @@
 		right: 0;
 		bottom: 100%;
 		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+
+	/*
+	 * The row itself. Below 768 it is the bar, flat on the panel with a rule
+	 * under it. From 768 up it is an island of its own (#193), `--island-gap`
+	 * above the drawer's: the bar's box is the pane and the gap under it, on
+	 * the desk, so the panel's rows that pass beneath the stuck tab bar are
+	 * not seen between the two islands or round the pane's corners.
+	 */
+	.pane {
+		flex: none;
+		height: var(--condensed-h);
+		margin-bottom: var(--island-gap);
+		display: flex;
 		align-items: center;
 		gap: 14px;
 		padding: 0 8px 0 14px;
 		background: var(--panel);
 		border-bottom: 1px solid var(--ink-rule-soft);
 		overflow: hidden;
+	}
+
+	@media (min-width: 768px) {
+		.bar {
+			background: var(--desk);
+		}
+
+		.pane {
+			border-bottom: none;
+			border-radius: var(--r-frame);
+			box-shadow: var(--island-ring);
+		}
 	}
 
 	/*
@@ -132,7 +162,7 @@
 	}
 
 	.bar.condensed {
-		height: var(--condensed-h);
+		height: calc(var(--condensed-h) + var(--island-gap));
 		opacity: 1;
 		visibility: visible;
 		transition:
@@ -252,7 +282,7 @@
 	}
 
 	.back:hover {
-		background: var(--ink-hover);
+		background: var(--surface-hover);
 	}
 
 	.short {
@@ -273,7 +303,7 @@
 	}
 
 	@media (max-width: 767px) {
-		.bar {
+		.pane {
 			gap: 10px;
 			padding: 0 6px 0 12px;
 		}

@@ -240,7 +240,7 @@
 
 	.play:hover,
 	.step:hover:not(:disabled) {
-		background: var(--ink-hover);
+		background: var(--surface-hover);
 	}
 
 	.scrub {

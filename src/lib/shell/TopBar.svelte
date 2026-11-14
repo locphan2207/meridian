@@ -15,7 +15,7 @@
 	const pathname = $derived(page.url.pathname);
 </script>
 
-<header class="topbar">
+<header class="topbar island">
 	<!-- Below 1280 the rail becomes an overlay opened from here — on a phone
 	     too, so the list stays on the left where it is at every other width. -->
 	{#if viewport.watchlistOverlay}
@@ -69,7 +69,6 @@
 		align-items: center;
 		gap: 16px;
 		padding: 0 14px;
-		border-bottom: 1px solid var(--ink-rule);
 	}
 
 	.search {
@@ -133,7 +132,7 @@
 	}
 
 	.nav-item:hover {
-		background: var(--ink-hover);
+		background: var(--surface-hover);
 	}
 
 	.nav-item.active {

@@ -239,7 +239,7 @@
 
 <aside class="rail">
 	<!-- ---- The market today ---- -->
-	<section class="block">
+	<section class="block island">
 		<div class="head">
 			<span class="section-label">Index funds{tag ? ` · ${tag}` : ''}</span>
 		</div>
@@ -284,7 +284,7 @@
 	</section>
 
 	<!-- ---- The name against its market ---- -->
-	<section class="block bordered">
+	<section class="block island">
 		<div class="head">
 			<span class="section-label"
 				>{symbol ? `${symbol} against its market` : 'Against its market'}{tag ? ` · ${tag}` : ''}</span
@@ -342,7 +342,7 @@
 	</section>
 
 	<!-- ---- Rates ---- -->
-	<section class="block bordered">
+	<section class="block island">
 		{#if ratesFailed}
 			<div class="head">
 				<span class="section-label">Rates</span>
@@ -402,9 +402,12 @@
 	.rail {
 		width: var(--right-rail-w);
 		flex: none;
-		border-left: 1px solid var(--ink-rule);
 		display: flex;
 		flex-direction: column;
+		/* Three islands down the desk (#193) — the funds, the name against
+		   its market, the rates — where rules divided one column. Never
+		   below 1600, so the gap is always the desk's. */
+		gap: var(--island-gap);
 		min-height: 0;
 		overflow-y: auto;
 	}
@@ -412,10 +415,7 @@
 	.block {
 		flex: none;
 		padding-bottom: 8px;
-	}
-
-	.bordered {
-		border-top: 1px solid var(--ink-rule-soft);
+		overflow: clip;
 	}
 
 	.head {
