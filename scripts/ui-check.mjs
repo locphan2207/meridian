@@ -895,9 +895,9 @@ async function underFloor(page, floor = 11) {
  * skipped, as `underFloor()` skips it: the chart's axes, the
  * curve's labels and the dial are drawn to their own geometry. `[data-contrast-
  * exempt]` is the exemption, marked in the markup with the reason beside it,
- * as `data-small-type` is. The map is not opened here until its heat scale is
- * redrawn (#194): ink on its brightest red measured 2.8:1, and that issue
- * fixes it.
+ * as `data-small-type` is. The map is measured with the rest since its heat
+ * scale was redrawn for it (#194): ink on the old brightest red was 2.8:1, and
+ * the scale now stops where the full ink clears 4.5:1 on every step.
  *
  * Answers the characters measured, the characters under AA, and one entry per
  * distinct failing element and ratio.
@@ -1276,8 +1276,7 @@ async function suitePhone(browser) {
 		check(`phone: ${name} does not scroll sideways`, across.length === 0, across.slice(0, 6));
 		const small = await underFloor(view);
 		check(`phone: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
-		// The map waits for its heat scale (#194); see `contrast()`.
-		if (!name.startsWith('map')) await contrastCheck(view, `phone: ${name}`);
+		await contrastCheck(view, `phone: ${name}`);
 
 		// The member page's other half: the holdings list is its own row shape.
 		if (name === 'politician') {
@@ -1328,8 +1327,7 @@ async function suiteTablet(browser) {
 		check(`tablet: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
 		const cut = await clipped(page);
 		check(`tablet: ${name} is not clipped at the right edge`, cut.length === 0, cut.slice(0, 6));
-		// The map waits for its heat scale (#194); see `contrast()`.
-		if (name !== 'map') await contrastCheck(page, `tablet: ${name}`);
+		await contrastCheck(page, `tablet: ${name}`);
 	};
 
 	const page = await browser.newPage({
@@ -2715,6 +2713,7 @@ async function suiteContrast(browser) {
 	await page.close();
 
 	for (const [name, path] of [
+		['map', '/map'],
 		['screener', '/screener'],
 		['macro', '/macro'],
 		['politicians', '/politicians'],

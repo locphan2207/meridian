@@ -196,7 +196,19 @@ Street holds it that day, under the eleven GICS sectors its sector funds
 publish, with whatever industries Nasdaq files those names under — so the shape
 of the map is a fact about the index that day and not a constant anyone chose.
 A name whose move could not be established is drawn on the panel colour with an
-em dash, not on the scale's neutral, which would say it traded flat.
+em dash, not on the scale's flat colour, which would say it traded flat.
+
+The map's colour is a scale built for its labels, not a transcription (#194,
+the owner's decision of 14 November 2026, replacing finviz's ramp): OKLCH,
+lightness `0.30 + 0.18t` and chroma `0.03 + 0.12t` for `t = min(|move|, 3%) / 3%`,
+hue 158 for a gain and 25 for a loss, and exactly flat its own
+`oklch(0.27 0.005 100)` — distinct from the gap between tiles and from the
+panel. Lightness stops at 0.48 so the full ink clears 4.5:1 on every step
+(4.98:1 at +3%, the brightest), and the tile's ticker and move are both full
+`--ink`. The two arms brighten at the same perceptual rate, so the sign is
+carried by hue from the first basis point rather than by a slate both sides of
+zero share. Live and replay colour through the one function, `heatColor` in
+`domain/heat.ts`; `--up` and `--down` are not used for it.
 
 ### 3. Tokens are fixed
 
@@ -227,8 +239,9 @@ are one hue at two lightnesses. The strong verdicts follow: their text is
 row's wash; text no longer uses it, and it measured 4.30:1 on the selected
 row's.) The check composites each text node's colour over its ancestors'
 backgrounds and fails under 4.5:1, or 3:1 at 24px and up (18.66px bold);
-`data-contrast-exempt` with the reason beside it is the only way out, and the
-market map is outside it until its heat scale is redrawn (#194).
+`data-contrast-exempt` with the reason beside it is the only way out. The
+market map joined the check at 1440, 820 and 390 when its heat scale was
+redrawn (#194).
 
 **Verdicts have their own tokens** (`--verdict-bull`, `--verdict-bear`,
 `--verdict-bull-strong`, `--verdict-bear-strong`, `--verdict-neutral`,
@@ -913,6 +926,21 @@ decision was made is not recoverable from the code.
   (`#232320`), replaces the ink wash on the top bar's views, the condensed
   bar's button, the screener's ghost buttons and replay's transport. Edits the
   "What shipped differently" row for the app frame in place.
+
+- **2026-11-14 — A heat scale every tile label can be read on** (#194, part of
+  the #185 refresh; the owner approved replacing the finviz ramp). Measured at
+  1440 on 14 November, 58% of the map's characters missed WCAG AA: ink on the
+  brightest red tile (`#f63538`) was 2.8:1, and near zero the ramp ran through
+  a slate (`#414554`) that a small gain and a small loss shared. `HEAT_SCALE`,
+  the 41-step table transcribed from finviz, is now `heatColor`, a function in
+  OKLCH: lightness `0.30 + 0.18t`, chroma `0.03 + 0.12t`, hue 158 or 25, `t`
+  saturating at ±3%; exactly flat is `oklch(0.27 0.005 100)`, `NaN` is flat and
+  an infinity clamps to its own end. The move on a tile drops its 88% ink for
+  the full `--ink` the ticker has. The legend samples the same function and
+  replay colours through it, so a stored session reads as the live map does.
+  The map is now in `check:ui`'s contrast check at every width. Membership,
+  weights, sectors and the last-session basis are unchanged; no motion was
+  added.
 
 - **2026-11-14 — the chart toolbar reads what the range did.** With nothing
   hovered the toolbar printed the last bar's open, high, low and close, which
