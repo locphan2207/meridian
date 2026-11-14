@@ -67,7 +67,7 @@
 	/* The session dot is green only when the exchange is actually open. It was
 	   always green, because the label was always "Open". */
 	.dot.closed {
-		background: var(--ink-tertiary);
+		background: var(--ink-mark);
 	}
 
 	/* A phone: the gaps close up here and the bar's spacer goes (`TopBar`). */

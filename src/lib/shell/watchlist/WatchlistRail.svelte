@@ -191,7 +191,7 @@
 		font-size: var(--text-micro);
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: rgb(var(--ink) / 0.38);
+		color: var(--ink-caption);
 		border-bottom: 1px solid var(--ink-rule-soft);
 	}
 

@@ -172,7 +172,7 @@
 	}
 
 	.buy-text {
-		color: var(--verdict-bull-strong);
+		color: var(--verdict-bull-text);
 	}
 
 	.hold-text {
@@ -180,7 +180,7 @@
 	}
 
 	.sell-text {
-		color: var(--verdict-bear-strong);
+		color: var(--verdict-bear-text);
 	}
 
 	.target-label {

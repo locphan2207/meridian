@@ -138,11 +138,11 @@
 	}
 
 	.change[data-dir='up'] {
-		color: var(--up);
+		color: var(--up-text);
 	}
 
 	.change[data-dir='down'] {
-		color: var(--down);
+		color: var(--down-text);
 	}
 
 	.meta {
