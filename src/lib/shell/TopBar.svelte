@@ -208,6 +208,22 @@
 			gap: 8px;
 		}
 
+		/*
+		 * The watchlist toggle's box is 36px, the magnifier's, with 10px of it
+		 * given back each side, so it holds the glyph's 16px of the row and
+		 * nothing moves (#189). The press is the box's centre plus `.target`:
+		 * centred on the 16px glyph alone, its 44px ran past the top bar's
+		 * island at its left edge, onto the desk (#193).
+		 */
+		.rail-toggle {
+			width: 36px;
+			height: 36px;
+			margin-inline: -10px;
+			/* Over the lockup beside it, whose mark is positioned and would
+			   otherwise take the press's right-hand 6px. */
+			z-index: 1;
+		}
+
 		nav {
 			gap: 0;
 			margin-left: 0;
@@ -274,12 +290,10 @@
 			display: none;
 		}
 
-		/* The same 36px as the magnifier beside it. From 768 to 1023 the
-		 * toggle draws its 16px glyph, since the bar has no 20px to spare
-		 * there, and `.target` takes the press out to 44 over the lockup. */
+		/* The same 36px as the magnifier beside it, and here it takes the
+		 * row's room too: below 768 the bar has it to give. */
 		.rail-toggle {
-			width: 36px;
-			height: 36px;
+			margin-inline: 0;
 		}
 
 		/*
