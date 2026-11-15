@@ -72,6 +72,8 @@ export interface CheckGroup {
 	id: 'price' | 'street' | 'positioning' | 'crowd';
 	/** Under the group's bars, set in small caps by the stylesheet. */
 	label: string;
+	/** What the group's checks read, beside its header on the Signal Board (#201). */
+	reads: string;
 	/** Full check names, in meter order. */
 	checks: readonly string[];
 }
@@ -80,6 +82,7 @@ export const CHECK_GROUPS: readonly CheckGroup[] = [
 	{
 		id: 'price',
 		label: 'Price',
+		reads: 'the daily closes',
 		checks: [
 			'Trend · MA20',
 			'Momentum · RSI 14',
@@ -88,13 +91,19 @@ export const CHECK_GROUPS: readonly CheckGroup[] = [
 			'Long trend · MA200'
 		]
 	},
-	{ id: 'street', label: 'Street', checks: ['Analyst consensus', 'Earnings'] },
+	{
+		id: 'street',
+		label: 'Street',
+		reads: 'analysts and the last print',
+		checks: ['Analyst consensus', 'Earnings']
+	},
 	{
 		id: 'positioning',
 		label: 'Positioning',
+		reads: 'options, short interest, insiders',
 		checks: ['Options positioning', 'Short interest', 'Insider activity']
 	},
-	{ id: 'crowd', label: 'Crowd', checks: ['Retail sentiment'] }
+	{ id: 'crowd', label: 'Crowd', reads: 'Stocktwits', checks: ['Retail sentiment'] }
 ];
 
 /** The group a check belongs to, by its full name; none for a check outside the table. */

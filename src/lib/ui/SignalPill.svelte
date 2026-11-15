@@ -1,57 +1,63 @@
 <script lang="ts">
 	import type { CheckVerdict } from '$lib/domain/checks';
+	import { verdictWord } from '$lib/domain/signalBoard';
+	import CheckMark from './CheckMark.svelte';
 
-	let { verdict }: { verdict: CheckVerdict } = $props();
+	interface Props {
+		verdict: CheckVerdict;
+		/** The read behind it failed: "Unavailable", never "No data". */
+		failed?: boolean;
+		/**
+		 * Draw the meter cell before the word. The Signal Board draws the cell in
+		 * its own first column, so its rows pass `false` and take the word alone.
+		 */
+		mark?: boolean;
+	}
+
+	let { verdict, failed = false, mark = true }: Props = $props();
 
 	/*
-	 * `ABSENT` is a fourth state, and it has to look unlike the other three.
+	 * The verdict as a mark and a word (#201, owner, 14 November 2026). It was
+	 * a boxed, upper-case pill — BULLISH, NEUTRAL, NO DATA — and eleven of them
+	 * in a column were a wall of badges in which NEUTRAL was as loud as
+	 * BULLISH. Now the two sides are semibold in the gain and loss text tones,
+	 * neutral is secondary ink at regular weight, and no data is label ink, so
+	 * a reader's eye goes to the checks that took a side. The 2026-10-23 colour
+	 * decision stands: the strong pair is the price colours' values.
 	 *
-	 * The pill used to carry only bullish / bearish / neutral, which was enough
-	 * while every check read a fixture that had a value for everything. Real
-	 * inputs are sparse — an ETF has no analyst coverage, most listings have no
-	 * options chain, plenty of names have nobody posting about them — so a check
-	 * can now have nothing to read.
-	 *
-	 * Rendering that as `NEUTRAL` would be the specific error this migration
-	 * exists to remove: neutral is a reading, meaning the evidence is balanced.
-	 * "No data" means there is no evidence. They must not share a pill.
+	 * `ABSENT` still looks unlike the other three (it is the absence of a
+	 * reading, not a balanced one), and a failed read is worded as a failure.
 	 */
-	const label = $derived(verdict === 'ABSENT' ? 'NO DATA' : verdict);
+	const word = $derived(verdictWord(verdict, failed));
 </script>
 
-<span class="pill" data-verdict={verdict}>{label}</span>
+<span class="verdict" data-verdict={verdict} data-failed={failed || undefined}>
+	{#if mark}<CheckMark {verdict} />{/if}<span class="word">{word}</span>
+</span>
 
 <style>
-	.pill {
-		font-size: var(--text-tag);
-		font-weight: 600;
-		letter-spacing: 0.06em;
-		padding: 1px 6px;
-		border-radius: var(--r-pill);
+	.verdict {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
 		justify-self: start;
-		border: 1px solid;
+		min-width: 0;
+		color: var(--ink-label);
+		white-space: nowrap;
 	}
 
-	.pill[data-verdict='BULLISH'] {
+	.verdict[data-verdict='BULLISH'] {
 		color: var(--verdict-bull-text);
-		border-color: var(--verdict-bull-strong);
+		font-weight: 600;
 	}
 
-	.pill[data-verdict='BEARISH'] {
+	.verdict[data-verdict='BEARISH'] {
 		color: var(--verdict-bear-text);
-		border-color: var(--verdict-bear-strong);
+		font-weight: 600;
 	}
 
-	.pill[data-verdict='NEUTRAL'] {
+	.verdict[data-verdict='NEUTRAL'] {
 		color: var(--ink-secondary);
-		border-color: var(--ink-border);
-	}
-
-	/* Deliberately the quietest of the four, and dashed: a verdict that isn't
-	   there should not compete with three that are. */
-	.pill[data-verdict='ABSENT'] {
-		color: var(--ink-caption-dim);
-		border-color: rgb(var(--ink) / 0.18);
-		border-style: dashed;
+		font-weight: 400;
 	}
 </style>
