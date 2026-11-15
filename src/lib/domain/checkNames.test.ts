@@ -4,6 +4,7 @@ import {
 	CHECK_COUNT,
 	CHECK_GROUPS,
 	CHECK_NAMES,
+	checkAnchor,
 	groupOf,
 	groupRuns,
 	inWords,
@@ -89,6 +90,16 @@ describe('the check groups', () => {
 		const odd = [{ name: 'Breadth' }, { name: 'Volume' }, { name: 'Earnings' }];
 		expect(groupRuns(odd)).toEqual([1, 1, 1]);
 		expect(groupRuns([])).toEqual([]);
+	});
+});
+
+describe('a check’s anchor on the board', () => {
+	it('is a plain id from the full name, one per check', () => {
+		expect(checkAnchor('Trend · MA20')).toBe('signal-trend-ma20');
+		expect(checkAnchor('MACD 12/26/9')).toBe('signal-macd-12-26-9');
+		const ids = Object.keys(CHECK_NAMES).map(checkAnchor);
+		expect(new Set(ids).size).toBe(ids.length);
+		for (const id of ids) expect(id).toMatch(/^signal-[a-z0-9]+(-[a-z0-9]+)*$/);
 	});
 });
 

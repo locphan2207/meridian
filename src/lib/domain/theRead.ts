@@ -42,9 +42,37 @@ import type { Check, CheckVerdict } from './checks';
  * the checks that answered. Nothing reads it any more: unsigned, it could not
  * say which way, and "14%" taught a newcomer nothing the tally does not.
  */
+/**
+ * The sentence in its parts, in order (#200), so the band can draw the stance
+ * as the answer, each named check as a way to its bar, and the basis as a
+ * qualifier — without parsing the string back apart. Joined, the parts are
+ * exactly `sentence`; `theRead.test.ts` pins that for every case it reads.
+ *
+ * - `text`: the words between.
+ * - `stance`: the verb phrase, "lean bullish"; `tone` is its side, `ink` for
+ *   "are evenly split", "are neutral" and "not yet readable".
+ * - `check`: one named check, its `spoken` name, and the check's full name,
+ *   which is its row on the board and its bar on the meter. "and one more"
+ *   names no check and stays `text`.
+ * - `basis`: "(on 10 of 11 checks)", without the space before it.
+ */
+export type ReadPart =
+	| { kind: 'text'; text: string }
+	| { kind: 'stance'; text: string; tone: 'bull' | 'bear' | 'ink' }
+	| { kind: 'check'; text: string; check: string }
+	| { kind: 'basis'; text: string };
+
 export interface Read {
 	sentence: string;
+	/** `sentence`, in its parts. */
+	parts: ReadPart[];
 	stance: string;
+	/**
+	 * Where the stance sits on the seven-step scale, −3 to 3 (`stepFor`).
+	 * Absent where the stance is not on it: "are neutral" and "not yet
+	 * readable" take no side and no step. "are evenly split" is step 0.
+	 */
+	step?: number;
 	bullishCount: number;
 	bearishCount: number;
 	neutralCount: number;
@@ -101,9 +129,25 @@ export function stepFor(net: number, answered: number): number {
 	return Math.sign(net) * Math.min(3, step);
 }
 
-function stanceFor(net: number, answered: number): string {
-	return STANCES[stepFor(net, answered)];
+/** The scale's words, from its bearish end. */
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'];
+
+/**
+ * The stance scale's accessible name: "Stance: lean bullish, the sixth of seven
+ * steps from strongly bearish to strongly bullish". The scale is a picture of
+ * one fact, so it reads as one sentence.
+ */
+export function scaleLabel(stance: string, step: number): string {
+	const phrase = stance.replace(/^are /, '');
+	return `Stance: ${phrase}, the ${ORDINALS[step + 3]} of seven steps from strongly bearish to strongly bullish`;
 }
+
+/** The parts joined: what `sentence` is. */
+export function joinParts(parts: readonly ReadPart[]): string {
+	return parts.map((p) => p.text).join('');
+}
+
+const text = (t: string): ReadPart => ({ kind: 'text', text: t });
 
 /**
  * One side, named: "trend is bullish", "MACD and retail sentiment are bearish",
@@ -112,15 +156,25 @@ function stanceFor(net: number, answered: number): string {
  * Two names at most, in check order, and the rest counted rather than dropped —
  * the meter shows which bars they are.
  */
-function side(list: Check[], word: 'bullish' | 'bearish'): string {
-	const names = list.map(nameOf);
-	const spoken = names.map((n) => n.spoken);
-	const subject =
-		spoken.length <= 2
-			? spoken.join(' and ')
-			: `${spoken.slice(0, 2).join(', ')} and ${inWords(spoken.length - 2)} more`;
-	const plural = names.length > 1 || names[0].plural;
-	return `${subject} ${plural ? 'are' : 'is'} ${word}`;
+function side(list: Check[], word: 'bullish' | 'bearish'): ReadPart[] {
+	const named = (c: Check): ReadPart => ({
+		kind: 'check',
+		text: nameOf(c).spoken,
+		check: c.name
+	});
+	const subject: ReadPart[] =
+		list.length === 1
+			? [named(list[0])]
+			: list.length === 2
+				? [named(list[0]), text(' and '), named(list[1])]
+				: [
+						named(list[0]),
+						text(', '),
+						named(list[1]),
+						text(` and ${inWords(list.length - 2)} more`)
+					];
+	const plural = list.length > 1 || nameOf(list[0]).plural;
+	return [...subject, text(` ${plural ? 'are' : 'is'} ${word}`)];
 }
 
 export function read(checks: Check[], view: SymbolView | undefined): Read {
@@ -147,18 +201,18 @@ export function read(checks: Check[], view: SymbolView | undefined): Read {
 	// so thinly covered that no check has an input. Asserting a stance here would
 	// be inventing one, so the sentence says what is true instead.
 	if (!answered) {
-		return {
-			stance: 'not yet readable',
-			sentence: symbol
-				? `${symbol} has nothing to read yet — no check has an input.`
-				: 'Nothing selected.',
-			...counts
-		};
+		const sentence = symbol
+			? `${symbol} has nothing to read yet — no check has an input.`
+			: 'Nothing selected.';
+		return { stance: 'not yet readable', sentence, parts: [text(sentence)], ...counts };
 	}
 
 	// Every check that answered declined to take a side. That is not a split —
 	// there is nothing on either side to split — so it gets its own stance.
-	const stance = bull.length || bear.length ? stanceFor(net, answered) : 'are neutral';
+	const sided = bull.length > 0 || bear.length > 0;
+	const step = sided ? stepFor(net, answered) : undefined;
+	const stance = step === undefined ? 'are neutral' : STANCES[step];
+	const tone = step === undefined || step === 0 ? 'ink' : step > 0 ? 'bull' : 'bear';
 
 	// The winning side leads; on a tie, bullish does, as it does in the tally.
 	// A side that lists three names carries commas of its own, and a comma
@@ -167,23 +221,39 @@ export function read(checks: Check[], view: SymbolView | undefined): Read {
 	const bulls = bull.length ? side(bull, 'bullish') : undefined;
 	const bears = bear.length ? side(bear, 'bearish') : undefined;
 	const joint = bull.length > 2 || bear.length > 2 ? '; ' : ', ';
-	const clause =
+	const clause: ReadPart[] =
 		bulls && bears
-			? (net < 0 ? [bears, bulls] : [bulls, bears]).join(joint)
+			? net < 0
+				? [...bears, text(joint), ...bulls]
+				: [...bulls, text(joint), ...bears]
 			: bulls
-				? `${bulls} and no check is bearish`
+				? [...bulls, text(' and no check is bearish')]
 				: bears
-					? `${bears} and no check is bullish`
-					: 'no check takes a side';
+					? [...bears, text(' and no check is bullish')]
+					: [text('no check takes a side')];
 
 	// Named only when some check had nothing to say. On a fully covered name the
 	// qualifier is noise, and the design asks for a sentence rather than a
 	// disclosure with a sentence attached.
-	const basis = missing.length ? ` (on ${answered} of ${checks.length} checks)` : '';
+	const basis: ReadPart[] = missing.length
+		? [text(' '), { kind: 'basis', text: `(on ${answered} of ${checks.length} checks)` }]
+		: [];
 
-	return {
-		stance,
-		sentence: `${symbol}'s signals ${stance} — ${clause}${basis}.`,
-		...counts
-	};
+	const parts: ReadPart[] = [
+		text(`${symbol}'s signals `),
+		{ kind: 'stance', text: stance, tone },
+		text(' — '),
+		...clause,
+		...basis,
+		text('.')
+	];
+	// Adjacent text parts merged, so the list is as short as what it marks.
+	const merged = parts.reduce<ReadPart[]>((out, p) => {
+		const last = out.at(-1);
+		if (p.kind === 'text' && last?.kind === 'text') last.text += p.text;
+		else out.push({ ...p });
+		return out;
+	}, []);
+
+	return { stance, step, sentence: joinParts(merged), parts: merged, ...counts };
 }

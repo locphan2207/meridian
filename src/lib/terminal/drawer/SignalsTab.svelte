@@ -1,3 +1,22 @@
+<script lang="ts" module>
+	import { checkAnchor } from '$lib/domain/checkNames';
+
+	/**
+	 * Brings one check's row into view and gives it focus — the way in from a
+	 * check the sentence names (#200, `TheRead.svelte`). The tab must already
+	 * be open; the caller selects it and waits a tick. Instant, as every
+	 * scroll a click asks for is (motion, rule 1). False when the row is not
+	 * drawn.
+	 */
+	export function showSignal(name: string): boolean {
+		const row = document.getElementById(checkAnchor(name));
+		if (!row) return false;
+		row.scrollIntoView({ block: 'center' });
+		row.focus({ preventScroll: true });
+		return true;
+	}
+</script>
+
 <script lang="ts">
 	import type { Failure } from '$lib/domain/failure';
 	import type { Sentiment } from '$lib/domain/sentiment';
@@ -72,7 +91,9 @@
 		-->
 		<div class="board">
 			{#each read.checks as check (check.name)}
-				<div class="signal">
+				<!-- An id and a focus target, so a check named in the sentence opens
+				     the board here (`showSignal`, above). Not a tab stop. -->
+				<div class="signal" id={checkAnchor(check.name)} tabindex="-1">
 					<span class="name">{check.name}</span>
 					{#if boardPending}
 						<!-- The check's *name* is known before its inputs are — the board
