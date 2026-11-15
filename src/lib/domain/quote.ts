@@ -13,6 +13,7 @@ import {
 	signedOr
 } from './format';
 import { rangePosition, rangePositionLabel } from './weekRange';
+import { fromBound } from './overview';
 
 /**
  * The quote header and the key-statistics grid, formatted.
@@ -234,7 +235,30 @@ export function exchangeLabel(exchange: string | undefined): string | undefined 
 }
 
 /**
- * Overview's key-statistics grid: size, valuation, income and range.
+ * One of Overview's key-statistic tiles (#197): a label, a value, and the
+ * record's reads it is drawn from.
+ *
+ * `from` names entries of `ApiCompany.partial`, so the tile can tell its
+ * third state from its second: a dash is "we asked and there is none", and
+ * `failed` is "the read that answers for this did not answer". A tile with a
+ * value is never failed, whatever else failed — a stand-in read (the screener's
+ * cap, the quote's 52-week bounds) answered for it.
+ */
+export interface Tile {
+	k: string;
+	v: string;
+	/** The distance beside a 52-week bound, and its direction for the colour. */
+	aside?: { v: string; dir?: 'up' | 'down' };
+	from: readonly string[];
+	failed: boolean;
+}
+
+/** The value is absent and a read behind it failed. */
+const failedFor = (v: string, from: readonly string[], partial: readonly string[]): boolean =>
+	v === NONE && from.some((r) => partial.includes(r));
+
+/**
+ * Overview's key-statistics tiles: size, valuation, income and range.
  *
  * Every row is one no other block on the tab repeats. Valuation was a block of
  * its own, and three of its four rows were already here; PEG, the one that was
@@ -244,58 +268,99 @@ export function exchangeLabel(exchange: string | undefined): string | undefined 
  * carry it at every width.
  *
  * Market cap and the 52-week bounds are on the header strip too — at desk
- * width. Below 768 that strip is hidden and this grid is their only home.
+ * width. Below 768 that strip is hidden and these tiles are their only home.
+ * The bounds carry the price's distance from each (`fromBound`), which was a
+ * Range block of its own beside the grid until #197.
  */
-export function statistics(view: SymbolView | undefined): Stat[] {
+export function statistics(view: SymbolView | undefined): Tile[] {
 	const c = view?.company;
+	const partial = c?.partial ?? [];
 
-	return [
-		{ k: 'Market cap', v: cap(c?.marketCap) },
-		{ k: 'P/E trailing', v: numOr(c?.peTTM, 1) },
-		{ k: 'P/E forward', v: numOr(c?.peForward, 1) },
+	const bound = (k: string, value: number | undefined) => {
+		const d = fromBound(view?.px, value);
+		return {
+			k,
+			v: numOr(value),
+			aside: d === undefined ? undefined : { v: pctOr(d), dir: direction(d) },
+			from: ['summary', 'quote']
+		};
+	};
+
+	const rows: Omit<Tile, 'failed'>[] = [
+		// The summary's cap, else the screener row's (`market.ts`).
+		{ k: 'Market cap', v: cap(c?.marketCap), from: ['summary'] },
+		// Forward P/E is the quote's price over forward EPS.
+		{ k: 'P/E trailing', v: numOr(c?.peTTM, 1), from: ['valuation'] },
+		{ k: 'P/E forward', v: numOr(c?.peForward, 1), from: ['valuation', 'quote'] },
 		// It used to be `pe / (forwardPe * 0.4)`, which contains no growth term
 		// and so was not a PEG ratio — it was the P/E scaled by a constant.
 		// `peg()` in `view.ts` divides trailing P/E by forward earnings growth,
 		// and returns nothing when growth is absent or non-positive, because PEG
 		// measured against shrinking earnings reads as "cheap" and means the
 		// opposite.
-		{ k: 'PEG (fwd growth)', v: numOr(view ? peg(view) : undefined, 2) },
-		{ k: 'EPS (ttm)', v: numOr(c?.epsTTM) },
-		{ k: 'Dividend yield', v: c?.dividendYield ? `${c.dividendYield.toFixed(2)}%` : NONE },
-		{ k: 'Beta (5y)', v: numOr(c?.beta) },
-		{ k: '52-week low', v: numOr(c?.week52Low) },
-		{ k: '52-week high', v: numOr(c?.week52High) },
-		{ k: 'Avg volume', v: shares(c?.avgVolume) }
+		{ k: 'PEG, forward growth', v: numOr(view ? peg(view) : undefined, 2), from: ['valuation'] },
+		{ k: 'EPS, trailing 12 months', v: numOr(c?.epsTTM), from: ['valuation'] },
+		{
+			k: 'Dividend yield',
+			v: c?.dividendYield ? `${c.dividendYield.toFixed(2)}%` : NONE,
+			from: ['summary']
+		},
+		{ k: 'Beta, 5 years', v: numOr(c?.beta), from: ['history', 'benchmark'] },
+		bound('52-week low', c?.week52Low),
+		bound('52-week high', c?.week52High),
+		{ k: 'Average volume', v: shares(c?.avgVolume), from: ['summary'] }
 	];
+
+	return rows.map((r) => ({ ...r, failed: failedFor(r.v, r.from, partial) }));
+}
+
+/** One performance row: the move as a number for its bar, and as text. */
+export interface PerformanceRow {
+	k: string;
+	value?: number;
+	v: string;
+	failed: boolean;
+}
+
+export interface Performance {
+	/** Today to a year: the stock's own moves. */
+	horizons: PerformanceRow[];
+	/** Against the S&P 500 over five sessions — relative, so drawn apart. */
+	relative: PerformanceRow;
 }
 
 /**
- * The Overview tab's performance block.
+ * The Overview tab's performance card.
  *
  * These were `d.pct` multiplied by 1.4, 3.1, 6.4 and 8.2 — the day's move scaled
  * by four constants, presented as trailing returns over four windows. The real
- * record carries 5-day, 1-, 3-, 6-month and 1-year returns.
+ * record carries 5-day, 1-, 3-, 6-month and 1-year returns, from the daily
+ * history; today's move is the price snapshot's.
  *
  * Note the relabelling: the old block claimed a **YTD** figure, and there is no
  * year-to-date return in the record. Rather than label `y1` as YTD — a different
  * window that happens to be a similar length — the row says what it is.
  */
-export function performance(view: SymbolView | undefined): Stat[] {
+export function performance(view: SymbolView | undefined): Performance {
 	const r = view?.company?.returns;
+	const partial = view?.company?.partial ?? [];
 
-	return [
-		{ k: 'Today', v: pctOr(view?.pct) },
-		{ k: '5 sessions', v: pctOr(r?.d5) },
-		{ k: '1 month', v: pctOr(r?.m1) },
-		{ k: '3 months', v: pctOr(r?.m3) },
-		{ k: '6 months', v: pctOr(r?.m6) },
-		{ k: '1 year', v: pctOr(r?.y1) },
-		{
-			k: 'vs S&P (5d)',
-			v: pctOr(r?.relative5d),
-			note: r?.relative5d === undefined ? undefined : 'excess return'
-		}
-	];
+	const row = (k: string, value: number | undefined, from: readonly string[]): PerformanceRow => {
+		const v = pctOr(value);
+		return { k, value: v === NONE ? undefined : value, v, failed: failedFor(v, from, partial) };
+	};
+
+	return {
+		horizons: [
+			row('Today', view?.pct, []),
+			row('5 sessions', r?.d5, ['history']),
+			row('1 month', r?.m1, ['history']),
+			row('3 months', r?.m3, ['history']),
+			row('6 months', r?.m6, ['history']),
+			row('1 year', r?.y1, ['history'])
+		],
+		relative: row('vs S&P, 5d', r?.relative5d, ['history', 'benchmark'])
+	};
 }
 
 /** Kept for the header's percentage, which wants an unsigned string. */

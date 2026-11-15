@@ -595,6 +595,11 @@ a treemap cell is already at the rectangle its area means, and scaling it would
 misreport that area on the way. Scale what a length says; fade what a position
 says.
 
+Overview's performance bars (#197) are lengths too, and are deliberately not on
+this list: they are drawn at rest. Seven bars that grew on every opening of the
+tab would be the tab acknowledging a click, not a measurement arriving — the
+figures beside them are the reading, and the bars only let them be compared.
+
 The second one carries a condition that is easy to lose and expensive to lose:
 **it fires on arrival, never on a refresh.** Every one of these surfaces sits
 over a polled upstream, and a gauge that re-swept itself each time the tape
@@ -738,6 +743,25 @@ Five, and each has a stance rather than just an appearance:
 
 The last one matters most: a single dead upstream must never take the screen with
 it. Every panel degrades on its own.
+
+**Inside a panel, a failed read is a third state of the figure, not a dash.**
+Overview (#197) draws it per tile and per bar: a skeleton while the company
+record is out, an em dash when it answered with nothing (a fund's P/E), and
+"Unavailable" when the read behind that figure failed — named once under the
+tiles ("Nasdaq's summary did not answer"), the way the profile's Sources line
+names a source that did not answer. A bar with no value draws nothing, never a
+zero-length bar. When the whole record failed, each card holds a scoped error
+panel with a retry, and the profile beside it stands.
+
+**Overview is three cards.** The profile, wider, with performance beside it
+from 1024 at 3 : 2 and under it below; then Key statistics as tiles — label
+above, value under it at `--text-hero-stat`, `repeat(auto-fit, minmax(min(200px,
+100%), 1fr))`, five across at 1440 and one column on a phone. Performance is one
+row a horizon, each a bar against a zero line on one scale set by the largest
+move (`domain/overview.ts`), a fall extending left of zero; "vs S&P, 5d" sits
+under a rule because it is a relative figure. The 52-week tiles carry the
+price's distance from each bound in the gain and loss text tones; that replaced
+a Range block of its own.
 
 ## Responsive
 
@@ -1051,6 +1075,20 @@ decision was made is not recoverable from the code.
   are unchanged; the print moved under the price at every width so the grid
   keeps the row. Nasdaq's `PSE` is printed NYSE ARCA. The condensed bar is
   untouched and still brackets the points.
+- **2026-11-15 — Overview: a profile card, performance drawn against zero, and
+  stat tiles** (#197, part of #185; approved with the canvas on 14 November).
+  At 1440 the tab was a column of text that stopped at about 750px, then two
+  lists whose labels sat 300px from their values, and Performance was seven
+  numbers in a column that did not show a year was thirty times today. It is
+  three cards now: the profile (48px logo tile, the name in Newsreader at the new
+  `--text-profile-name`, CEO / employees / website with their labels above,
+  the summary and its credit unchanged); performance as bars on one scale, zero
+  placed by the largest fall's share of the span and held 12% from either edge;
+  the statistics as tiles, the 52-week bounds carrying their distance from the
+  price. Tile labels read in words ("EPS, trailing 12 months", "Beta, 5 years")
+  now that a tile has the room. Not animated on arrival. A figure whose read
+  failed says "Unavailable" rather than a dash.
+
 - **2026-11-15 — The Signal Board, grouped like the meter, the verdict a mark
   and a word** (#201, part of #185; the owner approved replacing the boxed
   pills on 14 November: "Ignore the old design rules"). The Signals tab was

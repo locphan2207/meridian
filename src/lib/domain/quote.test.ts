@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ApiCompany } from '$lib/data/api';
 import type { SymbolView } from '$lib/data/view';
 import { NONE } from './format';
-import { exchangeLabel, quoteView, statistics } from './quote';
+import { exchangeLabel, performance, quoteView, statistics } from './quote';
 
 const view = (company: Partial<ApiCompany> | undefined, rest: Partial<SymbolView> = {}): SymbolView =>
 	({ symbol: 'TEST', pending: false, stale: false, company, ...rest }) as SymbolView;
@@ -20,13 +20,13 @@ describe('statistics', () => {
 			'Market cap',
 			'P/E trailing',
 			'P/E forward',
-			'PEG (fwd growth)',
-			'EPS (ttm)',
+			'PEG, forward growth',
+			'EPS, trailing 12 months',
 			'Dividend yield',
-			'Beta (5y)',
+			'Beta, 5 years',
 			'52-week low',
 			'52-week high',
-			'Avg volume'
+			'Average volume'
 		]);
 	});
 
@@ -39,14 +39,14 @@ describe('statistics', () => {
 
 	it('divides trailing P/E by forward growth for the PEG', () => {
 		const peg = statistics(view({ peTTM: 30, earningsGrowthForward: 12 })).find(
-			(s) => s.k === 'PEG (fwd growth)'
+			(s) => s.k === 'PEG, forward growth'
 		);
 		expect(peg?.v).toBe('2.50');
 	});
 
 	it('dashes a PEG measured against shrinking or unknown growth', () => {
 		const pegOf = (c: Partial<ApiCompany>) =>
-			statistics(view(c)).find((s) => s.k === 'PEG (fwd growth)')?.v;
+			statistics(view(c)).find((s) => s.k === 'PEG, forward growth')?.v;
 		expect(pegOf({ peTTM: 30, earningsGrowthForward: -5 })).toBe(NONE);
 		expect(pegOf({ peTTM: 30 })).toBe(NONE);
 	});
@@ -58,8 +58,34 @@ describe('statistics', () => {
 		expect(v['Market cap']).toBe('500.0B');
 		expect(v['P/E trailing']).toBe(NONE);
 		expect(v['P/E forward']).toBe(NONE);
-		expect(v['PEG (fwd growth)']).toBe(NONE);
-		expect(v['EPS (ttm)']).toBe(NONE);
+		expect(v['PEG, forward growth']).toBe(NONE);
+		expect(v['EPS, trailing 12 months']).toBe(NONE);
+	});
+
+	it('carries the price’s distance from each 52-week bound, coloured by its sign', () => {
+		const t = statistics(view({ week52Low: 243.42, week52High: 359.37 }, { px: 358.33 }));
+		const lo = t.find((s) => s.k === '52-week low')!;
+		const hi = t.find((s) => s.k === '52-week high')!;
+		expect(lo.v).toBe('243.42');
+		expect(lo.aside).toEqual({ v: '+47.21%', dir: 'up' });
+		expect(hi.aside).toEqual({ v: '−0.29%', dir: 'down' });
+		// No price, no distance; the bound still stands.
+		const noPx = statistics(view({ week52Low: 243.42 })).find((s) => s.k === '52-week low')!;
+		expect(noPx.v).toBe('243.42');
+		expect(noPx.aside).toBeUndefined();
+	});
+
+	it('marks a tile failed only when its value is absent and a read behind it failed', () => {
+		const t = statistics(view({ partial: ['summary', 'quote'], peTTM: 30, marketCap: 1e12 }));
+		const by = Object.fromEntries(t.map((s) => [s.k, s]));
+		// The screener's cap stood in, so the tile has a value and is not failed.
+		expect(by['Market cap'].failed).toBe(false);
+		expect(by['Dividend yield'].failed).toBe(true);
+		expect(by['52-week low'].failed).toBe(true);
+		expect(by['Average volume'].failed).toBe(true);
+		expect(by['P/E trailing'].failed).toBe(false);
+		// Absent, with the valuation read answering: a dash, not a failure.
+		expect(by['EPS, trailing 12 months']).toMatchObject({ v: NONE, failed: false });
 	});
 
 	it('dashes everything before there is a view at all', () => {
@@ -168,5 +194,27 @@ describe('exchangeLabel', () => {
 	it('is absent, not a dash, when the quote page named none', () => {
 		expect(exchangeLabel(undefined)).toBeUndefined();
 		expect(exchangeLabel('')).toBeUndefined();
+	});
+});
+
+describe('performance', () => {
+	it('carries each horizon as a number for its bar, and the relative row apart', () => {
+		const p = performance(
+			view({ partial: [], returns: { d5: 3.11, m1: 3.48, m3: 16, m6: 19, y1: 28.93, relative5d: -0.18 } }, { pct: 0.97 })
+		);
+		expect(keys(p.horizons)).toEqual(['Today', '5 sessions', '1 month', '3 months', '6 months', '1 year']);
+		expect(p.horizons.map((r) => r.value)).toEqual([0.97, 3.11, 3.48, 16, 19, 28.93]);
+		expect(p.relative).toEqual({ k: 'vs S&P, 5d', value: -0.18, v: '−0.18%', failed: false });
+	});
+
+	it('leaves an absent move without a value, and fails the rows a failed history answers for', () => {
+		const p = performance(view({ partial: ['history'], returns: {} }, { pct: 1 }));
+		expect(p.horizons[0]).toMatchObject({ value: 1, failed: false });
+		expect(p.horizons.slice(1).every((r) => r.value === undefined && r.v === NONE && r.failed)).toBe(true);
+		expect(p.relative.failed).toBe(true);
+
+		const fund = performance(view({ partial: [], returns: { d5: 1 } }));
+		expect(fund.horizons[0]).toMatchObject({ value: undefined, v: NONE, failed: false });
+		expect(fund.relative).toMatchObject({ value: undefined, failed: false });
 	});
 });
