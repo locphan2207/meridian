@@ -189,16 +189,6 @@ export interface ApiExtended {
 }
 
 /**
- * Sectors the map columns are drawn from.
- *
- * The eleven GICS sectors, which is what the upstream classifies into. Quoted
- * on the sign-in screen; the map derives its own columns from whatever actually
- * comes back, so this is a description of the scheme rather than a count the
- * map is held to.
- */
-export const SECTOR_COUNT = 11;
-
-/**
  * How many names the market map is built from: the S&P 500, which is 503 lines
  * rather than 500 because a few companies are in it with two share classes.
  *
@@ -1627,9 +1617,32 @@ export interface ApiSignalRead {
 	absent: number;
 	/** The stance phrase `read()` puts in the sentence: "lean bullish", "are neutral". */
 	stance: string;
+	/**
+	 * The sentence the band writes over this read, character for character
+	 * (`Read.sentence`), for the sign-in screen's live card (#207). Copied off
+	 * `readFor`'s answer by `server/read.ts`, never rebuilt from the counts, so
+	 * a page that draws it says what `/terminal/<symbol>` says. Optional:
+	 * the rail draws no sentence, and the open name's row, which is the band's
+	 * own read reduced by `meterOf`, carries none.
+	 */
+	sentence?: string;
+	/** `sentence` in its parts (`Read.parts`, #200): joined, exactly `sentence`. */
+	parts?: ApiReadPart[];
 	partial: string[];
 	at: number;
 }
+
+/**
+ * One part of a read's sentence — `ReadPart` in `domain/theRead.ts`, spelled
+ * out here because this file imports nothing. `stance` carries the side its
+ * colour is; `check` the full name of the check it names; `basis` is
+ * "(on 10 of 11 checks)".
+ */
+export type ApiReadPart =
+	| { kind: 'text'; text: string }
+	| { kind: 'stance'; text: string; tone: 'bull' | 'bear' | 'ink' }
+	| { kind: 'check'; text: string; check: string }
+	| { kind: 'basis'; text: string };
 
 /* ---- Macro --------------------------------------------------------------- */
 
