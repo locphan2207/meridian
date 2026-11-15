@@ -63,7 +63,8 @@
 	/* The quote header's change pill (#202): the move's colour at 14% as the
 	 * fill, `--up-text` / `--down-text` as its ink. Fainter than the tick
 	 * flash's wash, because the pill sits behind its figure all the time,
-	 * not for a beat. Up 9.1:1 and down 6.2:1 on `--panel` through it. */
+	 * not for a beat. Its ink measures 8.2:1 (up) and 5.9:1 (down) through it
+	 * on `--panel`. */
 	--up-pill: color-mix(in oklab, var(--up) 14%, transparent);
 	--down-pill: color-mix(in oklab, var(--down) 14%, transparent);
 
