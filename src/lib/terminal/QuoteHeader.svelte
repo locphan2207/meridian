@@ -7,6 +7,8 @@
 	import type { SymbolView } from '$lib/data/view';
 	import type { Tick } from '$lib/state/live.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import { NONE } from '$lib/domain/format';
+	import LogoPlate from './LogoPlate.svelte';
 
 	interface Props {
 		symbol: string;
@@ -36,11 +38,27 @@
 		afterTick?: Tick;
 		/** How often the page asks for the extended print again, ms (`company.extendedPollMs`). */
 		afterPollMs?: number;
+		/**
+		 * The profile names a logo for this symbol (`ApiProfile.logo`), so the
+		 * plate is drawn. No logo, no tile: the identity starts at the symbol.
+		 */
+		logo?: boolean;
+		/** The profile has not answered yet: the plate's place is a skeleton. */
+		logoPending?: boolean;
 	}
 
 	// Formatted upstream by the page rather than derived here, so the header has
 	// no opinion about where its numbers come from and stays testable as markup.
-	let { view, quote: q, companyPending = false, tick, afterTick, afterPollMs }: Props = $props();
+	let {
+		view,
+		quote: q,
+		companyPending = false,
+		tick,
+		afterTick,
+		afterPollMs,
+		logo = false,
+		logoPending = false
+	}: Props = $props();
 
 	/*
 	 * The after-hours line only exists when there is an after-hours print.
@@ -137,26 +155,41 @@
 {/snippet}
 
 <header class="quote island">
+	<!-- Identity: the logo, then the symbol over its name (#202). No symbol is
+	     the terminal waiting to learn which one to open; the tag would
+	     otherwise print a dash there, for a name nobody has asked about. A
+	     name with no industry and no sector draws no tag at all. -->
 	<div class="ident">
-		<div class="line">
-			<!-- No symbol is the terminal waiting to learn which one to open. The
-			     tag would otherwise print a dash there, for a name nobody has asked
-			     about. A name with no industry and no sector draws no tag at all. -->
-			{#if q.symbol}
-				<span class="symbol">{q.symbol}</span>
-				<span class="name">{q.name}</span>
-				{#if q.tag}
-					<span class="tag" title={q.tag}>{q.tag}</span>
+		{#if q.symbol && logoPending}
+			<span class="logo-wait"><Skeleton width="var(--logo-size)" height="var(--logo-size)" radius="var(--logo-radius)" /></span>
+		{:else if q.symbol && logo}
+			<LogoPlate symbol={q.symbol} />
+		{/if}
+		<div class="titles">
+			<div class="line">
+				{#if q.symbol}
+					<span class="symbol">{q.symbol}</span>
+					{#if q.exchange}<span class="exchange">{q.exchange}</span>{/if}
+				{:else}
+					<Skeleton width="96px" height="var(--text-symbol)" radius="3px" />
 				{/if}
-			{:else}
-				<Skeleton width="96px" height="var(--text-symbol)" radius="3px" />
+			</div>
+			{#if q.symbol}
+				<div class="sub">
+					<span class="name" title={q.name}>{q.name}</span>
+					{#if q.tag}
+						<span class="tag" title={q.tag}>{q.tag}</span>
+					{/if}
+				</div>
 			{/if}
 		</div>
+	</div>
 
+	<div class="price">
 		<div class="price-line">
 			{#if pending}
-				<Skeleton width="128px" height="30px" radius="3px" />
-				<Skeleton width="104px" height="13px" />
+				<Skeleton width="160px" height="calc(var(--text-price) * 0.8)" radius="3px" />
+				<Skeleton width="104px" height="18px" />
 			{:else}
 				<!-- Keyed on the tick's sequence so the flash replays on every
 				     change, including two the same way running. See `.tick-flash`
@@ -165,18 +198,25 @@
 				{#key tick?.seq}
 					<span class="last tick-flash" data-tick={tick?.dir}>{q.last}</span>
 				{/key}
-				<span class="change" data-dir={q.dir}>{q.changePct} ({q.change})</span>
-			{/if}
-			{#if after}
-				<!-- The print flashes as the headline does when an answer moves
-				     it — the same `.tick-flash`, keyed the same way. -->
-				<span class="after-hours">
-					{@render sessionMark(after.session)}
-					{#key afterTick?.seq}<span class="after-last tick-flash" data-tick={afterTick?.dir}>{after.last}</span>{/key}
-					<span class="after-move" data-dir={after.dir}>({after.changePct})</span>
-				</span>
+				<!-- The percentage leads, in the pill; the points follow it
+				     (31 October 2026). One unit, so a narrow line never splits
+				     them. -->
+				<span class="change" data-dir={q.dir}><span class="pill">{q.changePct}</span> <span class="abs">{q.change}</span></span>
 			{/if}
 		</div>
+
+		<!-- The extended print takes a line of its own under the price at
+		     every width, so the anchor is as wide as its price and not its
+		     price and its print, and the grid keeps the row beside it. -->
+		{#if after}
+			<!-- The print flashes as the headline does when an answer moves
+			     it — the same `.tick-flash`, keyed the same way. -->
+			<span class="after-hours">
+				{@render sessionMark(after.session)}
+				{#key afterTick?.seq}<span class="after-last tick-flash" data-tick={afterTick?.dir}>{after.last}</span>{/key}
+				<span class="after-move" data-dir={after.dir}>({after.changePct})</span>
+			</span>
+		{/if}
 
 		<!-- The market's own last close is the top bar's to say, beside the
 		     session word, at every width (`StatusCluster`); the header names a
@@ -190,89 +230,183 @@
 		{/if}
 	</div>
 
-	<div class="strip">
+	<!-- Four by two, filling the rest of the row: label above, value under.
+	     The 52-week cell is a bar, the price's place between the year's low
+	     and high; with either end absent it is a dash and no bar. -->
+	<dl class="strip">
 		{#each q.strip as stat (stat.k)}
 			<div class="stat">
-				<span class="k">{stat.k}</span>
+				<dt class="k">{stat.k}</dt>
 				{#if cellPending(stat.from)}
-					<Skeleton width="42px" height="10px" />
+					<dd class="v"><Skeleton width="56px" height="12px" /></dd>
+				{:else if stat.range}
+					<dd class="v range">
+						<span>{stat.range.low}</span>
+						<span class="track" role="img" aria-label={stat.range.label} title={stat.range.label}>
+							{#if stat.range.at !== undefined}
+								<span class="marker" style:--at={stat.range.at}></span>
+							{/if}
+						</span>
+						<span>{stat.range.high}</span>
+					</dd>
 				{:else}
-					<span class="v">{stat.v}</span>
+					<dd class="v" class:none={stat.v === NONE}>{stat.v}</dd>
 				{/if}
 			</div>
 		{/each}
-	</div>
-
+	</dl>
 </header>
 
 <style>
+	/*
+	 * The header as the canvas draws it (#202, approved 14 November 2026):
+	 * an anchor of identity and price at the left, then a four-by-two grid
+	 * that fills the rest of the row, where eight stats used to float with
+	 * about 480px of empty panel beside them at 1440.
+	 *
+	 * From 1024 the centre column is 1,008px (1024, 1280), 1,080 (1660, with
+	 * the right rail) or 1,168 (1440), and the anchor at its widest — a long
+	 * name, its industry, an after-hours stamp — is about 700 of that. So the
+	 * three share the row by priority: the price never gives way; the grid
+	 * keeps 380, the least its four columns hold a label like PREV CLOSE and
+	 * the range bar in; the identity takes what is left up to its whole
+	 * width, three parts of any spare to the grid's one. Where the identity
+	 * is narrower than its one line, the industry tag drops under the name
+	 * (`.sub` wraps), which the price block's three lines already make room
+	 * for, so the header is no taller. The row still wraps, so a width where
+	 * even that fails puts the grid under the anchor rather than crushing
+	 * its cells.
+	 */
 	.quote {
 		flex: none;
-		padding: 10px 14px 9px;
+		--logo-size: 46px;
+		--logo-radius: var(--r-logo);
+		padding: 18px 22px;
 		display: flex;
-		align-items: flex-end;
-		gap: 22px;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 16px 24px;
 	}
 
 	.ident {
+		flex: 3 1 240px;
+		max-width: max-content;
 		display: flex;
-		flex-direction: column;
-		gap: 2px;
+		align-items: center;
+		gap: 14px;
+		min-width: 0;
+	}
+
+	.logo-wait {
+		flex: none;
+		display: flex;
+	}
+
+	.titles {
+		min-width: 0;
 	}
 
 	.line {
 		display: flex;
-		align-items: center;
-		gap: 8px;
+		align-items: baseline;
+		gap: 10px;
 	}
 
 	.symbol {
 		font-family: var(--font-display);
 		font-size: var(--text-symbol);
-		font-weight: 600;
-		letter-spacing: -0.01em;
+		font-weight: 500;
+		line-height: 1;
+		letter-spacing: 0.01em;
+	}
+
+	/* The small-caps label style the grid's labels use. */
+	.exchange,
+	.k {
+		font-family: var(--font-num);
+		font-size: var(--text-label);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--ink-label);
+	}
+
+	.sub {
+		margin-top: 7px;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 8px;
+		font-size: var(--text-ui);
+		color: var(--ink-secondary);
+		white-space: nowrap;
+		min-width: 0;
 	}
 
 	.name {
-		font-size: var(--text-ui);
-		color: var(--ink-tertiary);
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	/*
 	 * The industry is longer than the sector it replaced ("Computer Software:
 	 * Prepackaged Software"), so it is one line that ends in an ellipsis, the
-	 * full label in its `title`, and never wraps the ticker row.
+	 * full label in its `title`, and never wraps the line it is on.
 	 */
 	.tag {
-		font-size: var(--text-label);
-		letter-spacing: 0.06em;
-		border: 1px solid var(--ink-border-soft);
-		border-radius: var(--r-pill);
-		padding: 1px 5px;
-		color: rgb(var(--ink) / 0.6);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		flex: 0 1 auto;
 		min-width: 0;
 		max-width: 48ch;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		padding: 2px 7px;
+		border-radius: var(--r-chip);
+		box-shadow: inset 0 0 0 1px var(--ink-border-faint);
+		font-size: var(--text-small);
+	}
+
+	.price {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		min-width: 0;
 	}
 
 	.price-line {
 		display: flex;
 		align-items: baseline;
-		gap: 9px;
+		gap: 12px;
+		white-space: nowrap;
 	}
 
 	.last {
 		font-family: var(--font-display);
 		font-size: var(--text-price);
-		font-weight: 600;
-		letter-spacing: -0.015em;
+		font-weight: 500;
+		line-height: 1;
+		letter-spacing: -0.01em;
 	}
 
+	/* The pill and the points are one unit: never parted across a line. */
 	.change {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.5em;
 		font-family: var(--font-num);
 		font-size: var(--text-control);
+		white-space: nowrap;
+		color: var(--ink-tertiary);
+	}
+
+	.pill {
+		display: inline-flex;
+		align-items: center;
+		min-height: 1.86em;
+		padding: 0 8px;
+		border-radius: var(--r-chip);
+		font-weight: 500;
 	}
 
 	[data-dir='up'] {
@@ -281,6 +415,14 @@
 
 	[data-dir='down'] {
 		color: var(--down-text);
+	}
+
+	[data-dir='up'] .pill {
+		background: var(--up-pill);
+	}
+
+	[data-dir='down'] .pill {
+		background: var(--down-pill);
 	}
 
 	/* The print reads as a price, not a footnote (owner, 10 November 2026): the
@@ -292,6 +434,7 @@
 		font-family: var(--font-num);
 		font-size: var(--text-small);
 		color: var(--ink-caption);
+		white-space: nowrap;
 	}
 
 	.after-last {
@@ -321,8 +464,7 @@
 	/* Chrome: the label ink, never --up/--down or the accent — it says how
 	   current the price is, not which way it went. */
 	.as-of {
-		font-size: var(--text-micro);
-		letter-spacing: 0.02em;
+		font-size: var(--text-caption);
 		color: var(--ink-label);
 		white-space: nowrap;
 		overflow: hidden;
@@ -331,152 +473,162 @@
 	}
 
 	.strip {
+		flex: 1 1 380px;
+		min-width: 0;
+		margin: 0;
 		display: grid;
-		grid-template-columns: repeat(4, auto);
-		gap: 3px 22px;
-		padding-bottom: 3px;
+		/* The third column is the range bar's, so it is the wider one. */
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
+		gap: 12px 16px;
 	}
 
 	.stat {
-		display: flex;
-		gap: 6px;
-		align-items: baseline;
+		min-width: 0;
 	}
 
-	.k {
-		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-caption);
+	.k,
+	.v {
+		display: block;
+		white-space: nowrap;
 	}
 
 	.v {
+		margin: 3px 0 0;
 		font-family: var(--font-num);
-		font-size: var(--text-row);
+		font-size: var(--text-control);
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
-	/* 1280–1599: the stat strip folds to two rows of four. */
-	@media (max-width: 1599px) {
-		.strip {
-			grid-template-columns: repeat(4, auto);
-			gap: 2px 14px;
-		}
+	.v.none {
+		color: var(--ink-caption);
 	}
 
 	/*
-	 * Below 1024, where the type is lifted (`--type-lift`), every line of the
-	 * identity keeps its words whole on one line.
-	 *
-	 * The company name ends in an ellipsis rather than taking a second line. On
-	 * the lifted type, "Apple Inc. Common Stock" beside the symbol and the
-	 * industry tag no longer fits a 360px screen, and at 768 it took three lines
-	 * beside a symbol that needed one; wrapped, it puts a block between the
-	 * ticker and its price. The symbol and the tag are the identity; the name
-	 * is the gloss on it, and it is the cell that gives way first. An industry
-	 * can be long enough that the name alone cannot make room for it, so the
-	 * tag gives way second, to its own ellipsis; the symbol never does.
-	 *
-	 * The move stays welded to the price, and the extended-hours print to its
-	 * own label. `.price-line` is one flex row, so a narrow line broke it at
-	 * whatever gap came first — between `+0.15%` and `(+0.46)`, splitting one
-	 * reading across two lines. The break belongs before the second price, not
-	 * inside either.
+	 * The 52-week range: the low, a track with the price's place on it, the
+	 * high. The marker's left edge runs from the track's start to 3px short
+	 * of its end, so at 0 and at 1 it stays on the track.
+	 */
+	.range {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-size: var(--text-row);
+		line-height: 19px;
+	}
+
+	.track {
+		position: relative;
+		flex: 1 1 0;
+		min-width: 24px;
+		height: 3px;
+		border-radius: var(--r-bar);
+		background: var(--ink-border-soft);
+	}
+
+	.marker {
+		position: absolute;
+		left: calc(var(--at) * (100% - 3px));
+		top: -3px;
+		width: 3px;
+		height: 9px;
+		border-radius: 1px;
+		background: var(--ink-body);
+	}
+
+	/*
+	 * 768–1023: two rows. Identity and price share the first, the identity
+	 * giving way first — the name ends in an ellipsis, then the tag — and the
+	 * grid takes the second at the full width, its two rows of four each on
+	 * one line. Nothing is dropped: unlike the phone, this width has room for
+	 * every cell once they stop sharing a row with the price.
 	 */
 	@media (max-width: 1023px) {
-		.ident,
-		.line {
-			min-width: 0;
-			max-width: 100%;
-		}
-
-		.symbol {
-			flex: none;
-			white-space: nowrap;
-		}
-
-		.tag {
-			flex: 0 1 auto;
-		}
-
-		/* Shrinks far faster than the tag, so the name gives way first; its
-		   floor keeps a few letters of it beside the symbol. */
-		.name {
-			flex: 0 20 auto;
-			min-width: 4ch;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-
-		.price-line {
-			flex-wrap: wrap;
-			column-gap: 8px;
-			row-gap: 2px;
-		}
-
-		.change,
-		.after-hours {
-			white-space: nowrap;
-		}
-	}
-
-	/*
-	 * 768–1023: the strip takes a row of its own.
-	 *
-	 * Identity and strip were one row drawn for 1280, and on the lifted type at
-	 * 768 the identity broke over three lines and each stat label over two
-	 * ("MKT / CAP"). So the identity takes the first row to itself, and the
-	 * strip wraps under it at the full width as its two rows of four, each cell
-	 * on one line. (An Alert button once shared the first row and ran 12px past
-	 * the right edge; it has since been removed.) Nothing is dropped: unlike the phone, this width has room for every
-	 * cell once they stop sharing a row with the price.
-	 */
-	@media (max-width: 1023px) and (min-width: 768px) {
 		.quote {
-			flex-wrap: wrap;
-			row-gap: 10px;
+			padding: 14px 16px;
+			gap: 14px 24px;
 		}
 
 		.ident {
 			flex: 1 1 0;
 		}
 
-		.strip {
-			order: 1;
-			flex-basis: 100%;
-			grid-template-columns: repeat(4, max-content);
-			justify-content: space-between;
+		/* One line here: the name gives way first, to an ellipsis with a few
+		   letters kept, and the tag second. */
+		.sub {
+			flex-wrap: nowrap;
 		}
 
-		.k,
-		.v {
-			white-space: nowrap;
+		.name {
+			flex: 0 20 auto;
+			min-width: 4ch;
+		}
+
+		.strip {
+			flex-basis: 100%;
 		}
 	}
 
-	/* Below 768 only the quote itself survives. The strip's session cells are
-	   Overview's Session block there; market cap and the 52-week range are in
-	   Key statistics, and the earnings date is on the Earnings tab. */
+	/*
+	 * Below 768, the phone board: the logo tile, the symbol, one line of name
+	 * and industry, the price and its pill, the as-of line. The grid is not
+	 * drawn: its session cells are Overview's Session block there, market cap
+	 * and the 52-week range are in Key statistics, and the earnings date is
+	 * on the Earnings tab, as before.
+	 */
 	@media (max-width: 767px) {
 		.quote {
-			flex-wrap: wrap;
+			--logo-size: 40px;
+			--logo-radius: var(--r-tile);
+			padding: 6px 16px 14px;
+			flex-direction: column;
+			align-items: stretch;
+			flex-wrap: nowrap;
 			gap: 10px;
 		}
 
-		.strip {
-			display: none;
+		.ident {
+			flex: none;
+			max-width: none;
+			gap: 12px;
 		}
 
-		/* The extended-hours print takes its own line under the price rather
-		 * than waiting to run out of room; its stamp is on the as-of line. */
-		.after-hours {
-			flex-basis: 100%;
+		.line {
+			gap: 8px;
+		}
+
+		.sub {
+			margin-top: 4px;
+			display: block;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		/* One line of words: "NVIDIA Corporation · Semiconductors". */
+		.tag {
+			padding: 0;
+			box-shadow: none;
+			font-size: inherit;
+			max-width: none;
+		}
+
+		.tag::before {
+			content: ' · ';
+		}
+
+		.price-line {
+			flex-wrap: wrap;
+			column-gap: 10px;
+			row-gap: 4px;
 		}
 
 		/* Two stamps may share the line at 390px: let it wrap. */
 		.as-of {
 			white-space: normal;
+		}
+
+		.strip {
+			display: none;
 		}
 	}
 </style>

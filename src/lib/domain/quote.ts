@@ -12,6 +12,7 @@ import {
 	shares,
 	signedOr
 } from './format';
+import { rangePosition, rangePositionLabel } from './weekRange';
 
 /**
  * The quote header and the key-statistics grid, formatted.
@@ -65,6 +66,12 @@ export interface QuoteView {
 	 * neither is, and the header then draws no tag rather than a dash.
 	 */
 	tag?: string;
+	/**
+	 * The listing's exchange beside the symbol, in the label style ("NASDAQ",
+	 * "NYSE"): Nasdaq's quote page's own word, with its market tier ("-GS")
+	 * left off (`exchangeLabel`). Absent when the quote page did not answer.
+	 */
+	exchange?: string;
 	last: string;
 	change: string;
 	changePct: string;
@@ -86,7 +93,10 @@ export interface QuoteView {
 	 * both read this one flag rather than each working the condition out.
 	 */
 	pricePending: boolean;
-	/** The stat strip beside the price. */
+	/**
+	 * The header's stat grid, four by two (#202): Open, High, Low, Prev close;
+	 * Volume, Mkt cap, 52-wk range, Earnings.
+	 */
 	strip: StripCell[];
 	/**
 	 * The strip's session cells — open, high, low, previous close, volume.
@@ -107,7 +117,26 @@ export interface QuoteView {
  * here because this is where the two are interleaved; recovering it in the
  * component would mean matching on labels.
  */
-export type StripCell = { k: string; v: string; from: 'snapshot' | 'company' };
+export type StripCell = {
+	k: string;
+	v: string;
+	from: 'snapshot' | 'company';
+	/**
+	 * The 52-week cell's bar: its two ends and where the headline's price sits
+	 * between them (`domain/weekRange.ts`). Absent on every other cell, and on
+	 * this one when the low or the high is — the cell is then a dash, no bar.
+	 */
+	range?: WeekRange;
+};
+
+export interface WeekRange {
+	low: string;
+	high: string;
+	/** 0–1, clamped; absent with no price yet, and the track draws no marker. */
+	at?: number;
+	/** The bar's accessible name, stating the position. */
+	label: string;
+}
 
 export function quoteView(view: SymbolView | undefined): QuoteView {
 	const symbol = view?.symbol ?? '';
@@ -121,10 +150,10 @@ export function quoteView(view: SymbolView | undefined): QuoteView {
 		{ k: 'Open', v: numOr(view?.open), from: 'snapshot' },
 		{ k: 'High', v: numOr(view?.high), from: 'snapshot' },
 		{ k: 'Low', v: numOr(view?.low), from: 'snapshot' },
-		{ k: 'Prev', v: numOr(view?.prevClose), from: 'snapshot' },
+		{ k: 'Prev close', v: numOr(view?.prevClose), from: 'snapshot' },
 		// The session's own volume, where this used to show *average* volume
 		// under a label reading "Vol".
-		{ k: 'Vol', v: shares(view?.volume), from: 'snapshot' }
+		{ k: 'Volume', v: shares(view?.volume), from: 'snapshot' }
 	];
 
 	return {
@@ -133,6 +162,7 @@ export function quoteView(view: SymbolView | undefined): QuoteView {
 		// not a placeholder for a name — it *is* the name, shorter.
 		name: view?.name ?? symbol,
 		tag: view?.industry || view?.sector || undefined,
+		exchange: exchangeLabel(c?.exchange),
 		last: numOr(view?.px),
 		change: signedOr(view?.change),
 		changePct: pctOr(view?.pct),
@@ -142,7 +172,7 @@ export function quoteView(view: SymbolView | undefined): QuoteView {
 		strip: [
 			...session,
 			{ k: 'Mkt cap', v: cap(c?.marketCap), from: 'company' },
-			{ k: '52w', v: rangeLabel(c?.week52Low, c?.week52High), from: 'company' },
+			weekRangeCell(view?.px, c?.week52Low, c?.week52High),
 			{ k: 'Earnings', v: nextDate(c?.earnings), from: 'company' }
 		],
 		session
@@ -170,9 +200,34 @@ function afterHoursOf(extended: ApiExtended | undefined): AfterHours | undefined
 	};
 }
 
-function rangeLabel(lo: number | undefined, hi: number | undefined): string {
-	if (lo === undefined || hi === undefined) return NONE;
-	return `${num(lo, 0)} – ${num(hi, 0)}`;
+/**
+ * The 52-week cell. Its text form ("243 – 359") is kept as `v` for anything
+ * that reads the cell as words; the header draws `range` as a bar. The ends
+ * are whole numbers, as the strip printed them, so the bar has room at 1024.
+ */
+function weekRangeCell(px: number | undefined, lo: number | undefined, hi: number | undefined): StripCell {
+	const cell: StripCell = { k: '52-wk range', v: NONE, from: 'company' };
+	if (lo === undefined || hi === undefined) return cell;
+	const low = num(lo, 0);
+	const high = num(hi, 0);
+	const at = rangePosition(px, lo, hi);
+	return {
+		...cell,
+		v: `${low} – ${high}`,
+		range: { low, high, at, label: rangePositionLabel(at, num(lo), num(hi)) }
+	};
+}
+
+/**
+ * The exchange as the label beside the symbol reads it: Nasdaq's quote page
+ * says `NASDAQ-GS`, and the tier after the hyphen (Global Select, Global
+ * Market, Capital Market) is a listing standard, not the venue's name.
+ * Anything else is printed as the page says it, in capitals.
+ */
+export function exchangeLabel(exchange: string | undefined): string | undefined {
+	const word = exchange?.trim().toUpperCase();
+	if (!word) return undefined;
+	return word.replace(/^NASDAQ-(GS|GM|CM)$/, 'NASDAQ');
 }
 
 /**
