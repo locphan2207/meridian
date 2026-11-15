@@ -763,8 +763,9 @@ views, then from 1280 the index-fund strip, the session word and its dot, the
 search field and the account control (#203). The strip is SPY, QQQ, DIA and
 IWM, each its symbol and its day move — outside the session the last close's,
 with no date — linking to its terminal, and it takes the bar's remaining
-width, right-aligned. Its figures are the right rail's own state (`live`, the
-price store's snapshot), so the two cannot disagree. A fund that does not fit
+width, right-aligned. Its figures are the right rail's own state
+(`state/indexFunds.svelte.ts`, the price store's snapshot), so the two cannot
+disagree. A fund that does not fit
 is dropped whole from the end, never clipped or ellipsised; pending is a
 skeleton per fund and a fund with no move draws a dash beside its symbol.
 Search is 190px with its ⌘K hint, between the session and the account from
