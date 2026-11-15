@@ -98,6 +98,19 @@ export const MINI: MeterScale = {
 };
 
 /**
+ * One check's cell drawn alone, as the first cell of its Signal Board row
+ * (#201): 14×28, the line across the whole 14px and the cell 8px wide in the
+ * middle of it; a bar is 10px, 2px off the line, and a neutral or no-data
+ * pill 5px on it. The board's rows are 50px, so this is the band's cell at
+ * half its height — the same four shapes, so a row is matched to its bar on
+ * the meter by shape. `SignalPill` draws it beside the word in the screener.
+ */
+export const GLYPH: MeterScale = { height: 28, bar: 10, offset: 2, pill: 5, gap: 0, cell: 8 };
+
+/** The glyph's line: wider than its cell by 3px each side, so the cell sits on a line, not a dash. */
+export const GLYPH_LINE = 14;
+
+/**
  * Which edge a cell grows from when it is scaled: a bar from its end nearest
  * the line, so it rises out of the line (or hangs from it); a pill from its
  * centre, so it swells about the line.
