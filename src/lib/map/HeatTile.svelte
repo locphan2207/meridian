@@ -39,19 +39,19 @@
 
 	The label is sized by `tileLabel`, not by a media query: what a tile can hold
 	is a fact about that tile's rectangle, and on a treemap two tiles side by side
-	differ by a factor of fifty. Below ~6px the ticker is dropped rather than
-	clipped — a truncated ticker is a different, real ticker.
+	differ by a factor of fifty. Neither line is set under 11px, the product's
+	floor (#206): a tile too small for an 11px ticker draws no label rather than
+	a clipped or unreadable one — a truncated ticker is a different, real ticker.
+	It is still a button, its `aria-label` still names it and its move, and the
+	hover card names it for the eye.
 
 	No `title`: the map's hover card replaces it, and lists the tile's whole
 	industry where the native tooltip showed one name after a delay. The
 	`aria-label` stays, and is what a screen reader hears; the card is drawn for
 	the eye only.
 -->
-<!-- `data-small-type`: the labels are sized from the tile's area, not from
-     the type ladder, so the phone's 11px floor does not apply to them. -->
 <button
 	class="tile"
-	data-small-type
 	style:left="{rect.x - origin.x}px"
 	style:top="{rect.y - origin.y}px"
 	style:width="{rect.w}px"
@@ -76,10 +76,11 @@
 	.tile {
 		position: absolute;
 		box-sizing: border-box;
-		/* The hairline between two tiles is the desk showing through, drawn as a
-		 * border rather than a gap so it cannot accumulate rounding across a row
-		 * of forty tiles and leave the last one a pixel short. */
-		border: 1px solid var(--desk);
+		/* The hairline between two tiles is the sector's island showing through,
+		 * drawn as a border rather than a gap so it cannot accumulate rounding
+		 * across a row of forty tiles and leave the last one a pixel short. */
+		border: 1px solid var(--raised);
+		border-radius: var(--r-tile-heat);
 		padding: 0;
 		display: flex;
 		flex-direction: column;
