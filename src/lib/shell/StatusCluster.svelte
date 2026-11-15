@@ -1,6 +1,18 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { tape } from '$lib/state/tape.svelte';
 	import AccountMenu from './AccountMenu.svelte';
+
+	interface Props {
+		/**
+		 * The top bar's search field, drawn between the session and the account
+		 * from 768 up (#203). Below 768 the bar keeps it beside the lockup and
+		 * passes nothing.
+		 */
+		search?: Snippet;
+	}
+
+	let { search }: Props = $props();
 
 	/**
 	 * The session, in the exchange's own word ("Open", "Closed", "Pre Market"),
@@ -32,6 +44,8 @@
 	{#if session}
 		<span class="session"><span class="dot" class:closed={!marketOpen}></span>{session}</span>
 	{/if}
+
+	{@render search?.()}
 
 	<!-- The avatar, and the account menu it opens. -->
 	<AccountMenu />
