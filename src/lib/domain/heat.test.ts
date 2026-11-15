@@ -12,8 +12,13 @@ import {
 	heatSwatches,
 	heatTone,
 	mapLayout,
+	MIN_LABEL,
+	SECTOR_GAP,
+	SECTOR_HEADER,
+	SECTOR_MOVE_MIN,
 	mapSentence,
 	overlayMoves,
+	sectorHeader,
 	reduceTape,
 	tapeRows,
 	tileLabel,
@@ -180,11 +185,14 @@ describe('heatColor', () => {
 	});
 
 	it('keeps flat apart from the gap between tiles and from the panel', () => {
+		// Since #206 the gap between tiles is the sector island, `--raised`; a
+		// name with no move is drawn on `--panel`.
 		const flat = srgb(HEAT_FLAT);
-		const desk: Rgba = { r: 0x0c, g: 0x0c, b: 0x0b, a: 1 };
+		const raised: Rgba = { r: 0x1e, g: 0x1e, b: 0x1b, a: 1 };
 		const panel: Rgba = { r: 0x15, g: 0x15, b: 0x13, a: 1 };
-		expect(ratio(flat, desk)).toBeGreaterThan(1.2);
+		expect(ratio(flat, raised)).toBeGreaterThan(1.1);
 		expect(ratio(flat, panel)).toBeGreaterThan(1.1);
+		expect(ratio(raised, panel)).toBeGreaterThan(1.05);
 	});
 });
 
@@ -216,6 +224,15 @@ describe('heatGroups', () => {
 	it('files an unclassified name under its own sector rather than a blank group', () => {
 		const energy = heatGroups(TAPE)[1];
 		expect(energy.industries.map((i) => i.name)).toContain('Energy');
+	});
+
+	it("keeps Nasdaq's own industry apart from that fallback, for the card to name as Nasdaq's", () => {
+		const [tech, energy] = heatGroups(TAPE);
+		const tile = (s: typeof tech, sym: string) =>
+			s.industries.flatMap((i) => i.tiles).find((t) => t.sym === sym)!;
+		expect(tile(tech, 'NVDA').nasdaqIndustry).toBe('Semiconductors');
+		expect(tile(energy, 'CVX').industry).toBe('Energy');
+		expect(tile(energy, 'CVX').nasdaqIndustry).toBeUndefined();
 	});
 
 	it('weights every group by the tiles actually drawn, not the whole sector', () => {
@@ -296,10 +313,42 @@ describe('tileLabel', () => {
 		expect(label.size).toBeLessThan((44 - 2) / 1.25);
 	});
 
-	it('gives up the move once two lines would both be unreadable', () => {
+	it('gives up the move once it cannot be set at 11px', () => {
 		const label = tileLabel(box(34, 16), tile('AMD'))!;
 		expect(label.moveSize).toBeUndefined();
-		expect(label.size).toBeGreaterThanOrEqual(6.2);
+		expect(label.size).toBeGreaterThanOrEqual(MIN_LABEL);
+	});
+
+	it('sets nothing under 11px, on any tile from a sliver to a $4tn name', () => {
+		for (let w = 4; w <= 240; w += 3) {
+			for (let h = 4; h <= 180; h += 3) {
+				for (const t of [tile('A'), tile('GOOGL', -13.03), { sym: 'NVDA' }]) {
+					const label = tileLabel(box(w, h), t);
+					if (!label) continue;
+					expect(label.size).toBeGreaterThanOrEqual(MIN_LABEL);
+					if (label.moveSize !== undefined) {
+						expect(label.moveSize).toBeGreaterThanOrEqual(MIN_LABEL);
+						expect(label.moveSize).toBeLessThanOrEqual(label.size);
+						expect(label.size * 1.04 + label.moveSize * 1.04 + 1).toBeLessThanOrEqual(h - 2 + 1e-6);
+					}
+				}
+			}
+		}
+	});
+
+	it('draws no ticker on a tile that cannot hold one at 11px', () => {
+		// AAPL at 11px is 4 × 0.72 × 11 = 31.7px across, plus the two hairlines.
+		expect(tileLabel(box(33, 40), tile('AAPL'))).toBeUndefined();
+		expect(tileLabel(box(34, 40), tile('AAPL'))?.size).toBeGreaterThanOrEqual(MIN_LABEL);
+		// And 11px of height at 1.25 leading.
+		expect(tileLabel(box(80, 15), tile('AAPL'))).toBeUndefined();
+	});
+
+	it('holds the move at the floor and gives the ticker the rest, rather than dropping it', () => {
+		// In proportion the move would be 0.68 of a 14px ticker: 9.5px, too small.
+		const label = tileLabel(box(46, 30), tile('AAPL'))!;
+		expect(label.moveSize).toBe(MIN_LABEL);
+		expect(label.size).toBeGreaterThanOrEqual(MIN_LABEL);
 	});
 
 	it('makes room for a wider move on a name that has one', () => {
@@ -337,10 +386,30 @@ describe('mapLayout', () => {
 	it('never lets a header overlap the tiles under it', () => {
 		for (const sector of boxes) {
 			if (!sector.header) continue;
+			const { rect } = sector.header;
 			for (const industry of sector.industries) {
-				expect(industry.rect.y).toBeGreaterThanOrEqual(sector.header.y + sector.header.h - 1e-6);
+				expect(industry.rect.y).toBeGreaterThanOrEqual(rect.y + rect.h - 1e-6);
 			}
 		}
+	});
+
+	it('draws no industry strip: an industry is its tiles, from the header down', () => {
+		for (const sector of boxes) {
+			const top = sector.header ? sector.header.rect.y + sector.header.rect.h : sector.rect.y;
+			const first = Math.min(...sector.industries.map((i) => i.rect.y));
+			expect(first).toBeCloseTo(top, 6);
+			for (const industry of sector.industries) expect('header' in industry).toBe(false);
+		}
+	});
+
+	it('sets each sector on its own island, 6px of desk from the next', () => {
+		expect(SECTOR_GAP).toBe(6);
+		const [a, b] = boxes;
+		const gapX = Math.max(b.rect.x - (a.rect.x + a.rect.w), a.rect.x - (b.rect.x + b.rect.w));
+		const gapY = Math.max(b.rect.y - (a.rect.y + a.rect.h), a.rect.y - (b.rect.y + b.rect.h));
+		expect(Math.max(gapX, gapY)).toBeCloseTo(SECTOR_GAP, 6);
+		// And half of it at the map's own edge.
+		expect(Math.min(...boxes.map((s) => s.rect.x))).toBeCloseTo(SECTOR_GAP / 2, 6);
 	});
 
 	it('spends no strip on a name in a block too small to read it', () => {
@@ -350,6 +419,105 @@ describe('mapLayout', () => {
 
 	it('answers nothing for a box with no area, rather than a stack of slivers', () => {
 		expect(mapLayout(heatGroups(TAPE), { x: 0, y: 0, w: 0, h: 0 })).toEqual([]);
+	});
+});
+
+describe('mapLayout — the industries still cluster', () => {
+	/*
+	 * Two industries whose names interleave by weight: a layout by weight alone,
+	 * as the board's mock-up draws, would set them semis, software, semis,
+	 * software… The nested layout keeps each one a single block.
+	 */
+	const INTERLEAVED: ApiOverview = {
+		...TAPE,
+		sectors: [
+			{
+				name: 'Information Technology',
+				fund: 'XLK',
+				weight: 40,
+				pct: 0,
+				names: [
+					name('NVDA', 'Semiconductors', 8, -2),
+					name('MSFT', 'Computer Software', 7.5, 1),
+					name('AVGO', 'Semiconductors', 7, -3),
+					name('ORCL', 'Computer Software', 6.5, 0.5),
+					name('AMD', 'Semiconductors', 6, -4),
+					name('CRM', 'Computer Software', 5.5, 0.2),
+					name('MU', 'Semiconductors', 5, -1),
+					name('ADBE', 'Computer Software', 4.5, 0.1),
+					name('INTC', 'Semiconductors', 4, -2),
+					name('NOW', 'Computer Software', 3.5, 1.2),
+					name('AAPL', 'Computer Manufacturing', 9, 0.4)
+				]
+			},
+			{
+				name: 'Financials',
+				fund: 'XLF',
+				weight: 20,
+				pct: 0,
+				names: [
+					name('JPM', 'Major Banks', 6, 0.3),
+					name('V', 'Business Services', 5.5, 1),
+					name('BAC', 'Major Banks', 5, 0.2),
+					name('MA', 'Business Services', 4.5, 1.1),
+					name('WFC', 'Major Banks', 4, -0.2)
+				]
+			}
+		]
+	};
+
+	const overlaps = (a: Rect, b: Rect) =>
+		a.x < b.x + b.w - 1e-6 && b.x < a.x + a.w - 1e-6 && a.y < b.y + b.h - 1e-6 && b.y < a.y + a.h - 1e-6;
+
+	const hull = (rects: Rect[]): Rect => {
+		const x = Math.min(...rects.map((r) => r.x));
+		const y = Math.min(...rects.map((r) => r.y));
+		return {
+			x,
+			y,
+			w: Math.max(...rects.map((r) => r.x + r.w)) - x,
+			h: Math.max(...rects.map((r) => r.y + r.h)) - y
+		};
+	};
+
+	for (const frame of [
+		{ x: 0, y: 0, w: 1144, h: 620 },
+		{ x: 0, y: 0, w: 366, h: 980 }
+	]) {
+		it(`keeps the tiles of one industry contiguous, at ${frame.w}×${frame.h}`, () => {
+			const tiles = mapLayout(heatGroups(INTERLEAVED), frame).flatMap((s) =>
+				s.industries.flatMap((i) => i.tiles.map((t) => ({ industry: i.industry.name, rect: t.rect })))
+			);
+			expect(tiles).toHaveLength(16);
+
+			const industries = [...new Set(tiles.map((t) => t.industry))];
+			expect(industries).toHaveLength(5);
+			for (const industry of industries) {
+				// The smallest box around one industry's tiles holds none of another's.
+				const around = hull(tiles.filter((t) => t.industry === industry).map((t) => t.rect));
+				const intruders = tiles.filter((t) => t.industry !== industry && overlaps(t.rect, around));
+				expect(intruders.map((t) => t.industry)).toEqual([]);
+			}
+		});
+	}
+});
+
+describe('sectorHeader', () => {
+	const island = (w: number, h: number): Rect => ({ x: 10, y: 20, w, h });
+
+	it("is a 23px strip across the island's top", () => {
+		expect(sectorHeader(island(400, 300))?.rect).toEqual({ x: 10, y: 20, w: 400, h: SECTOR_HEADER });
+	});
+
+	it('carries the move from about 150px across, and the name alone under it', () => {
+		expect(sectorHeader(island(SECTOR_MOVE_MIN, 300))?.move).toBe(true);
+		expect(sectorHeader(island(SECTOR_MOVE_MIN - 1, 300))?.move).toBe(false);
+		expect(sectorHeader(island(60, 300))).toBeDefined();
+	});
+
+	it('spends no strip on an island too small to have a body under it, or a name in it', () => {
+		expect(sectorHeader(island(400, SECTOR_HEADER + 10))).toBeUndefined();
+		expect(sectorHeader(island(30, 300))).toBeUndefined();
 	});
 });
 

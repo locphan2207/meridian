@@ -6,6 +6,10 @@
 	import type { Rect } from '$lib/domain/treemap';
 	import { pctOr } from '$lib/domain/format';
 
+	/* Flat is neither colour, and a sector with no established move is a dash. */
+	const tone = (move: number | undefined) =>
+		move === undefined ? undefined : move > 0 ? 'up' : move < 0 ? 'down' : undefined;
+
 	interface Props {
 		sectors: HeatSector[];
 		/** The box to fill, in the caller's own coordinates. */
@@ -64,9 +68,14 @@
 
 <!--
 	Three nested treemaps: sectors, then the industries inside each, then the
-	tickers inside those. Grouping is the reading — a column of red under
-	"SEMICONDUCTORS" is a sector rotation, the same tiles scattered across a flat
+	tickers inside those. Grouping is the reading — a run of red among the
+	semiconductors is a sector rotation, the same tiles scattered across a flat
 	map of five hundred names is noise.
+
+	Each sector is an island (#206): a raised card behind its tiles, its name and
+	move across the top, 6px of the panel between it and the next. An industry is
+	a cluster of tiles with no strip of its own — the strips were 8px type and
+	mostly cut short — so the clustering is kept and the hover card names it.
 
 	The DOM nests to match, so each level positions its children against its own
 	origin and a sector can be hovered as a whole. Everything is absolutely
@@ -107,16 +116,15 @@
 		{#if box.header}
 			<div
 				class="sector-head"
-				data-small-type
-				style:left="{box.header.x - box.rect.x}px"
-				style:top="{box.header.y - box.rect.y}px"
-				style:width="{box.header.w}px"
-				style:height="{box.header.h}px"
+				style:height="{box.header.rect.h}px"
 				title="{box.sector.name} · {box.sector.count} names drawn · {pctOr(
 					box.sector.pct
 				)} by index weight"
 			>
-				<span>{box.sector.name}</span>
+				<span class="sector-name">{box.sector.name}</span>
+				{#if box.header.move}
+					<span class="sector-move" data-tone={tone(box.sector.pct)}>{pctOr(box.sector.pct)}</span>
+				{/if}
 			</div>
 		{/if}
 
@@ -128,22 +136,6 @@
 				style:width="{group.rect.w}px"
 				style:height="{group.rect.h}px"
 			>
-				{#if group.header}
-					<div
-						class="industry-head"
-						data-small-type
-						style:left="{group.header.x - group.rect.x}px"
-						style:top="{group.header.y - group.rect.y}px"
-						style:width="{group.header.w}px"
-						style:height="{group.header.h}px"
-						title="{group.industry.name} · {group.industry.tiles.length} names · {pctOr(
-							group.industry.pct
-						)} by index weight"
-					>
-						<span>{group.industry.name}</span>
-					</div>
-				{/if}
-
 				{#each group.tiles as tile (tile.tile.sym)}
 					<HeatTile box={tile} origin={group.rect} {onopen} {onhover} />
 				{/each}
@@ -162,6 +154,14 @@
 	.industry {
 		position: absolute;
 		overflow: hidden;
+	}
+
+	/* The island: a card on the map's panel, as every group of related content
+	 * inside an island is (#193). Its surface is also the seam between two
+	 * tiles and, twice as wide, between two industries. */
+	.sector {
+		background: var(--raised);
+		border-radius: var(--r-control);
 	}
 
 	/* Opacity only: the block is already at its final rectangle, and a treemap
@@ -184,61 +184,51 @@
 		}
 	}
 
-	.sector-head,
-	.industry-head {
-		position: absolute;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		overflow: hidden;
-		/* A header is a label, not a control: it must not eat the hover or the
-		 * click meant for the tile that starts one pixel below it. */
-		pointer-events: none;
-	}
-
 	/*
-	 * The name is its own span so it can be truncated.
+	 * The board's header (#206): 12px semibold, sentence case as State Street
+	 * writes it, and the move in the figure face and the gain or loss text
+	 * tone where `sectorHeader` found room for it. Its box is the treemap's,
+	 * not the text's — `SECTOR_HEADER` tall, the island's width — so the name
+	 * ellipsises at its end and the move never does.
 	 *
-	 * `text-overflow` applies to the box the text overflows, and on a centred
-	 * flex row that box is the item, not the container — so the container's own
-	 * `overflow: hidden` cropped a long industry at *both* ends and left
-	 * "RTMENT/SPECIALTY RETAIL ST" in the middle of the block. An inner span
-	 * capped at the full width truncates at the end instead, and stays centred
-	 * while it still fits.
-	 */
-	.sector-head span,
-	.industry-head span {
-		max-width: 100%;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-		text-transform: uppercase;
-	}
-
-	/*
-	 * The block headers keep their drawn size on a phone: they are written on
-	 * the scale and not on the lift, unlike every other size in the product.
-	 *
-	 * Their box is the treemap's, not the text's. The strip is a fixed height
-	 * (`SECTOR_HEADER` and `INDUSTRY_HEADER` in `domain/heat.ts`) and the width
-	 * is the sector's share of the index, so a lifted label has exactly the
-	 * room it had before. At +2px "Communication Services", "Financials",
-	 * "Consumer Discretionary" and "Materials" all ended in an ellipsis at
-	 * 390, and a sector name cut short names no sector — the header's one job.
-	 * At their own size only the narrowest block truncates, as it did before.
-	 * Like the tile labels they are geometry, and `data-small-type` in the
-	 * markup exempts them from the phone's 11px floor in `check:ui`.
+	 * A label, not a control: it must not eat the hover or the click meant for
+	 * the tile that starts one pixel below it.
 	 */
 	.sector-head {
-		font-size: calc(10px * var(--type-scale));
-		letter-spacing: 0.1em;
+		position: absolute;
+		left: 0;
+		top: 0;
+		right: 0;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 0 8px;
+		white-space: nowrap;
+		pointer-events: none;
+		font-size: var(--text-small);
+		font-weight: 600;
+		color: var(--ink-body);
+	}
+
+	.sector-name {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.sector-move {
+		flex: none;
+		font-family: var(--font-num);
+		font-weight: 400;
 		color: var(--ink-secondary);
 	}
 
-	.industry-head {
-		font-size: calc(8px * var(--type-scale));
-		letter-spacing: 0.07em;
-		color: var(--ink-caption);
-		padding: 0 3px;
+	.sector-move[data-tone='up'] {
+		color: var(--up-text);
+	}
+
+	.sector-move[data-tone='down'] {
+		color: var(--down-text);
 	}
 </style>

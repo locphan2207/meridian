@@ -203,7 +203,14 @@ export function overlayMoves(
 export interface HeatTile {
 	sym: string;
 	name: string;
+	/** The group the tile is laid out in: Nasdaq's industry, else its sector's name. */
 	industry: string;
+	/**
+	 * Nasdaq's industry as published, for the hover card to name as Nasdaq's;
+	 * absent where Nasdaq publishes none, so the card says a dash rather than
+	 * calling the sector's name Nasdaq's industry.
+	 */
+	nasdaqIndustry?: string;
 	/** Index weight, in percent — the tile's area. See `ApiSectorHeat`. */
 	weight: number;
 	/** The last regular session's move; absent where it is not known. */
@@ -274,6 +281,7 @@ export function heatGroups(overview: ApiOverview | undefined, limit = Infinity):
 					sym: row.symbol,
 					name: row.name,
 					industry: row.industry || sector.name,
+					nasdaqIndustry: row.industry || undefined,
 					weight: row.weight,
 					pct: row.pct,
 					marketCap: row.marketCap
@@ -317,17 +325,37 @@ export function heatGroups(overview: ApiOverview | undefined, limit = Infinity):
 
 /* ---- The geometry ------------------------------------------------------- */
 
-/** Header strip heights, and the smallest body a strip may leave behind. */
-const SECTOR_HEADER = 17;
-const INDUSTRY_HEADER = 12;
+/**
+ * The sector header: a strip of `SECTOR_HEADER` px across the top of its
+ * island, the name at 12px semibold and, where the island is wide enough for
+ * both, the sector's move beside it (#206). The values are the board's
+ * (`project/Map.dc.html`): 23px tall, 8px of padding a side, the move shown
+ * from 150px across.
+ */
+export const SECTOR_HEADER = 23;
+/** From this width the header carries the sector's move beside its name. */
+export const SECTOR_MOVE_MIN = 150;
+/** Under this width a header has no room for a name worth reading. */
+const SECTOR_NAME_MIN = 44;
+/** The smallest body a header may leave behind it. */
 const MIN_BODY = 22;
-/** The hairline of desk showing between one group and the next. */
-const GROUP_GAP = 2;
+/**
+ * The desk between two sector islands, in px (#206; the board's 6px). Each
+ * island is inset by half of it, so the map's outer edge keeps the same half.
+ */
+export const SECTOR_GAP = 6;
+/**
+ * The seam between two industries inside an island, in px: the island's own
+ * surface showing through, twice the 1px each tile's border already leaves.
+ * The industry strips were dropped (#206), so this seam and the hover card
+ * are what still say where one industry ends — the clustering itself is kept.
+ */
+const INDUSTRY_GAP = 2;
 
 export interface TileBox {
 	tile: HeatTile;
 	rect: Rect;
-	/** Absent when the tile is too small for its own ticker. */
+	/** Absent when the tile is too small for an 11px ticker. */
 	label?: TileLabel;
 }
 
@@ -341,15 +369,20 @@ export interface TileLabel {
 export interface IndustryBox {
 	industry: HeatIndustry;
 	rect: Rect;
-	/** Absent when the block is too small to spend a strip on its name. */
-	header?: Rect;
 	tiles: TileBox[];
+}
+
+export interface SectorHeader {
+	rect: Rect;
+	/** Whether the sector's move is drawn beside its name. */
+	move: boolean;
 }
 
 export interface SectorBox {
 	sector: HeatSector;
+	/** The island: the sector's treemap cell, inset by half of `SECTOR_GAP`. */
 	rect: Rect;
-	header?: Rect;
+	header?: SectorHeader;
 	industries: IndustryBox[];
 }
 
@@ -387,17 +420,23 @@ const DIGIT_EM = 0.63;
 /** The move is set smaller than the ticker, as on the reference map. */
 const MOVE_RATIO = 0.68;
 
-/** The 1px hairline of desk on each side of a tile, which is not drawable area. */
+/** The 1px border on each side of a tile, which is not drawable area. */
 const TILE_BORDER = 2;
 
-/** Under this the glyphs stop being letters, so no label is better than one. */
-const MIN_TICKER = 6.2;
-
-/** Two lines are only worth having if the ticker is still comfortable at it. */
-const MIN_TWO_LINE = 9;
+/**
+ * The type floor, for the ticker and the move alike (#206). Under it a tile
+ * draws no label at all: it is still a button with its name and move in its
+ * `aria-label`, and the hover card names it. The floor used to be 6.2px, and
+ * the map carried `data-small-type` to stand outside the product's 11px floor;
+ * at 1440, 76% of its characters were under 11px.
+ */
+export const MIN_LABEL = 11;
 
 /** Nothing is set larger than this, however much room a $4tn name is given. */
 const MAX_TICKER = 30;
+
+/** Line height of a label, in em — `.tile`'s `line-height`. */
+const LEADING = 1.04;
 
 /** How wide the move renders, in characters: "+1.45%", "−13.03%", "+104.00%", "—". */
 const moveChars = (pct: number | undefined): number => {
@@ -415,34 +454,52 @@ const moveChars = (pct: number | undefined): number => {
  * whether a move fits under it always answers no, because a tile only tall
  * enough for one line of that size is, by construction, not tall enough for two.
  *
- * Below `MIN_TWO_LINE` that trade stops paying — a 7px ticker over a 5px move is
- * two things nobody can read instead of one they can — so the tile falls back to
- * the ticker alone at whatever size it can hold.
- *
- * Both axes constrain both cases, and the move constrains the width more than
- * the ticker does: "−13.03%" is seven characters against AMD's three. A
- * half-read move is the one thing on this map that would be worse than no move,
- * because "−1" and "−13" are both plausible days.
+ * Neither line is set under `MIN_LABEL`. Where the move at `MOVE_RATIO` would
+ * fall under it, the move is held at the floor and the ticker takes what is
+ * left, still no smaller than the move; failing that, the ticker alone; failing
+ * that, nothing. Both axes constrain every case, and the move constrains the
+ * width more than the ticker does: "−13.03%" is seven characters against AMD's
+ * three. A half-read move is the one thing on this map that would be worse than
+ * no move, because "−1" and "−13" are both plausible days.
  */
 export function tileLabel(rect: Rect, tile: { sym: string; pct?: number }): TileLabel | undefined {
 	const usableW = rect.w - TILE_BORDER;
 	const usableH = rect.h - TILE_BORDER;
 
 	const tickerEm = Math.max(2, tile.sym.length) * GLYPH_EM;
-	const moveEm = moveChars(tile.pct) * DIGIT_EM * MOVE_RATIO;
+	const moveEm = moveChars(tile.pct) * DIGIT_EM;
 
-	// 2.0em of height covers 1.04 leading on each line plus the 1px between them.
-	const both = Math.min(usableW / Math.max(tickerEm, moveEm), usableH / 2, MAX_TICKER);
-	if (both >= MIN_TWO_LINE) return { size: both, moveSize: both * MOVE_RATIO };
+	// In proportion: 2.0em of height covers 1.04 leading on each line plus the
+	// 1px between them.
+	const both = Math.min(usableW / Math.max(tickerEm, moveEm * MOVE_RATIO), usableH / 2, MAX_TICKER);
+	if (both * MOVE_RATIO >= MIN_LABEL) return { size: both, moveSize: both * MOVE_RATIO };
+
+	// The move held at the floor, the ticker in what is left.
+	if (moveEm * MIN_LABEL <= usableW) {
+		const size = Math.min(
+			usableW / tickerEm,
+			(usableH - 1) / LEADING - MIN_LABEL,
+			MAX_TICKER
+		);
+		if (size >= MIN_LABEL) return { size, moveSize: MIN_LABEL };
+	}
 
 	const alone = Math.min(usableW / tickerEm, usableH / 1.25, MAX_TICKER);
-	return alone >= MIN_TICKER ? { size: alone } : undefined;
+	return alone >= MIN_LABEL ? { size: alone } : undefined;
 }
 
-/** A header strip, if the block can spare one and still have a body worth drawing. */
-function headerOf(rect: Rect, height: number, minWidth: number): Rect | undefined {
-	if (rect.h < height + MIN_BODY || rect.w < minWidth) return undefined;
-	return { x: rect.x, y: rect.y, w: rect.w, h: height };
+/**
+ * A sector's header strip, or none: whether the island can spare the strip and
+ * still have a body worth drawing, and whether it is wide enough to carry the
+ * sector's move beside the name. A narrower island shows the name alone,
+ * ellipsised if it must be — never the move without the name.
+ */
+export function sectorHeader(island: Rect): SectorHeader | undefined {
+	if (island.h < SECTOR_HEADER + MIN_BODY || island.w < SECTOR_NAME_MIN) return undefined;
+	return {
+		rect: { x: island.x, y: island.y, w: island.w, h: SECTOR_HEADER },
+		move: island.w >= SECTOR_MOVE_MIN
+	};
 }
 
 const below = (rect: Rect, header: Rect | undefined): Rect =>
@@ -454,31 +511,28 @@ const below = (rect: Rect, header: Rect | undefined): Rect =>
  * Three nested treemaps rather than one flat one over five hundred tickers,
  * because the grouping is the information. A flat map ranks the market by size;
  * a nested one shows that the semis moved together and the banks did not, which
- * is the reading anyone actually opens a market map for.
+ * is the reading anyone actually opens a market map for. Since #206 only the
+ * sector is labelled — an island with its name across the top — and an
+ * industry is a cluster of tiles with no strip of its own: the strip's height
+ * goes back to the tiles, and the hover card names the industry.
  */
 export function mapLayout(sectors: HeatSector[], frame: Rect): SectorBox[] {
-	return treemap(sectors, (s) => s.weight, frame).map(({ item: sector, rect }) => {
-		const body = inset(rect, GROUP_GAP / 2);
-		const header = headerOf(body, SECTOR_HEADER, 54);
+	return treemap(sectors, (s) => s.weight, frame).map(({ item: sector, rect: cell }) => {
+		const rect = inset(cell, SECTOR_GAP / 2);
+		const header = sectorHeader(rect);
 
-		const industries = treemap(sector.industries, (i) => i.weight, below(body, header)).map(
-			({ item: industry, rect: iRect }) => {
-				const iBody = inset(iRect, GROUP_GAP / 2);
-				const iHeader = headerOf(iBody, INDUSTRY_HEADER, 44);
-
-				return {
-					industry,
-					rect: iRect,
-					header: iHeader,
-					tiles: treemap(industry.tiles, (t) => t.weight, below(iBody, iHeader)).map(
-						({ item: tile, rect: tRect }) => ({
-							tile,
-							rect: tRect,
-							label: tileLabel(tRect, tile)
-						})
-					)
-				};
-			}
+		const industries = treemap(sector.industries, (i) => i.weight, below(rect, header?.rect)).map(
+			({ item: industry, rect: iRect }) => ({
+				industry,
+				rect: iRect,
+				tiles: treemap(industry.tiles, (t) => t.weight, inset(iRect, INDUSTRY_GAP / 2)).map(
+					({ item: tile, rect: tRect }) => ({
+						tile,
+						rect: tRect,
+						label: tileLabel(tRect, tile)
+					})
+				)
+			})
 		);
 
 		return { sector, rect, header, industries };

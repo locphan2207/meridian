@@ -225,6 +225,21 @@ carried by hue from the first basis point rather than by a slate both sides of
 zero share. Live and replay colour through the one function, `heatColor` in
 `domain/heat.ts`; `--up` and `--down` are not used for it.
 
+Each sector is an island (#206, the owner's decision of 14 November 2026): a
+`--raised` card at `--r-control`, 6px of the map's panel between one and the
+next, its name across the top in sentence case at 12px semibold and, where the
+island is 150px wide or more, its move beside the name in the figure face and
+the gain or loss text tone (`sectorHeader` in `domain/heat.ts`). Tiles are
+rounded at `--r-tile-heat` and the island's surface is the seam between them.
+The industries still cluster — sector, industry, tile, three nested treemaps,
+so the semis sit together and the banks sit together — but an industry draws
+no strip of its own: the strips were 8px type and most were cut short, and
+their height went back to the tiles. Industries are Nasdaq's labels, a
+different scheme from State Street's sectors, and the hover card names them
+as Nasdaq's, with the name's index weight and market cap. No tile label is
+under 11px: a tile that cannot hold an 11px ticker draws none, and stays a
+button whose accessible name carries its ticker and move.
+
 ### 3. Tokens are fixed
 
 Every colour, type step, radius and duration comes from `src/styles/tokens.css`.
@@ -397,8 +412,8 @@ rules; `.section-label` in `global.css` carries it for the labels that share
 that class. Not yet in the measure, because the figure sits inside words that
 would need cutting first: the meter's tally ("7 bullish"), a headline's age
 beside its outlet, the screener's pager, a profile's headcount. The map's
-sector and industry headers are names cut to a tile's geometry and stay in
-Onest.
+sector names stay in Onest; the sector's move beside one is a figure and is in
+the measure (#206).
 
 Geist Mono is self-hosted as the other two are — `@fontsource-variable/geist-mono`
 (OFL-1.1), imported in the root layout beside Newsreader and Onest, served
@@ -497,14 +512,11 @@ the lift in rows per pane rather than page length.
 
 That floor is checked: `check:ui`'s phone, tablet and desk suites fail on any
 visible HTML text under 11px, at 390, at 820, and at 1440 and 1660. SVG is
-drawn to its own geometry and is not counted, and an element marked
-`data-small-type` in the markup is exempt, the way `data-sideways` exempts a
-deliberate scroller. The map's tiles and its sector and industry headers carry
-it — the header strips are fixed heights in `domain/heat.ts` and their widths
-are index weight, so a lifted sector name has the same box and is cut
-("Communication Servic…"), and a cut sector name names nothing — until the map's
-own sub-issue of #185 gives them a floor of their own. Anything else that
-carries it says why beside it.
+drawn to its own geometry and is not counted, and nothing else is exempt. The
+map's tiles and block headers carried a `data-small-type` exemption until
+#206 (14 November 2026): the tiles now draw no label under 11px, the sector
+header is 12px, and the industry strips are gone, so the exemption was
+removed from the markup and from the check.
 
 **A width that holds words grows with the words.** Where a fixed width holds
 text that must stay whole, it is written in terms of the step that sets the
@@ -520,8 +532,9 @@ tablet, its head moving with its rows. Fixed widths that are not text keep
 their pixels; the screener's columns are those, with the name (150 → 180) and
 the sector (118 → 124) taking more from 1600, out of the empty space beside the
 grid, and the top bar's search field 220 → 242. The map's tile labels are not
-on the ladder at all: they are sized from each tile's area, which is geometry
-rather than reading type.
+on the ladder: they are sized from each tile's area, which is geometry rather
+than reading type — but never under the 11px floor (#206); a tile too small
+for that draws no label.
 
 ## Motion
 
@@ -1014,6 +1027,25 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-11-15 — The market map: sectors as islands, the industry on hover,
+  and no tile label under 11px** (#206, part of #185; the owner approved
+  dropping the industry strips on 14 November: "Ignore the old design
+  rules"). At 1440, 76% of the map's characters were under 11px: the industry
+  strips were 8px type and many were cut ("COMPUTER SOFTWARE: PROGRAMMING DATA
+  PROC…"), tile labels went down to 6px, and the map carried `data-small-type`
+  to stand outside the type floor. Each sector is now an island — `--raised`,
+  radius 8, 6px apart — with its name at 12px semibold and its move beside it
+  from 150px across; the industry strips are gone and their height went to the
+  tiles, while the three nested treemaps stay, so industries still cluster (a
+  Vitest case pins it; the board's mock-up laid tiles out by weight alone, a
+  shortcut that was not followed). `tileLabel`'s ticker and move floors are
+  11px, and a tile under that draws no label but keeps its button and
+  accessible name. The hover card is glass (`--glass`, new) and gains the
+  name's industry, said to be Nasdaq's, its index weight and its market cap.
+  The caption drops the industry count. `data-small-type` is removed from the
+  markup and from `check:ui`'s floor. Supersedes the industry header strips
+  and the tiles' exemption from the floor.
 
 - **2026-11-15 — The Signal Board, grouped like the meter, the verdict a mark
   and a word** (#201, part of #185; the owner approved replacing the boxed
