@@ -163,11 +163,14 @@
 		min-height: 0;
 	}
 
+	/* The desk behind the rail's islands (#204): it is a column of them now,
+	   the watchlist, the market around the open name and the movers, so the
+	   gaps between them show the desk as they do from 1280. */
 	.overlay {
 		position: absolute;
 		inset: 0 auto 0 0;
 		z-index: 2;
-		background: var(--panel);
+		background: var(--desk);
 		box-shadow: 8px 0 24px rgb(0 0 0 / 0.4);
 		display: flex;
 	}
@@ -197,7 +200,7 @@
 			right: 12%;
 		}
 
-		/* The rail is 232px by design; here the overlay's width is the one that
+		/* The rail is 248px by design; here the overlay's width is the one that
 		 * matters and the rail fills it. */
 		.overlay > :global(*) {
 			width: 100%;

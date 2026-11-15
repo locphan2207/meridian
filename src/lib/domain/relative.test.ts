@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barExtent, daysUntil, relativeSentence, sectorOf, sparkline, yieldAt } from './relative';
+import { barExtent, contextTag, daysUntil, relativeSentence, sectorOf, sparkline, yieldAt } from './relative';
 
 const name = (symbol: string) => ({ symbol, name: symbol, industry: '', weight: 1 });
 
@@ -167,5 +167,18 @@ describe('yieldAt', () => {
 		expect(yieldAt(points, '10Y')).toBe(4.11);
 		expect(yieldAt(points, '20Y')).toBeUndefined();
 		expect(yieldAt(undefined, '2Y')).toBeUndefined();
+	});
+});
+
+describe('contextTag', () => {
+	it('says Today during the session and the session word outside it', () => {
+		expect(contextTag('regular')).toBe('Today');
+		expect(contextTag('post')).toBe('After hours');
+		expect(contextTag('pre')).toBe('Pre-market');
+		expect(contextTag('closed')).toBe('Market closed');
+	});
+
+	it('says nothing before the tape has answered', () => {
+		expect(contextTag(undefined)).toBeUndefined();
 	});
 });
