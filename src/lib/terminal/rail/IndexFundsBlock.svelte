@@ -5,9 +5,14 @@
 
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { closeBefore, withLatest } from '$lib/domain/chart';
 	import { NONE, numOr, pctOr } from '$lib/domain/format';
-	import { indexFunds } from '$lib/state/indexFunds.svelte';
+	import { contextTag, sparkline } from '$lib/domain/relative';
+	import { isExtended, moveBasis } from '$lib/domain/session';
+	import { bars } from '$lib/state/bars.svelte';
+	import { INDEX_SYMBOLS, indexFunds } from '$lib/state/indexFunds.svelte';
 	import { live } from '$lib/state/live.svelte';
+	import { tape } from '$lib/state/tape.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
@@ -16,8 +21,10 @@
 	/*
 	 * The four index funds, as an island: what the market did today. One
 	 * implementation for both places it is drawn — the right rail from 1600,
-	 * under the watchlist below it (#204) — so the two cannot differ. Its rows
-	 * are `state/indexFunds.svelte.ts`, which the top bar reads too.
+	 * under the watchlist below it (#204) — so the two cannot differ. Its
+	 * figures are `state/indexFunds.svelte.ts`'s, which the top bar's strip
+	 * reads too (#203); the session's line and the caption are this block's
+	 * alone.
 	 */
 
 	interface Props {
@@ -40,14 +47,49 @@
 	 * open name.
 	 */
 	$effect(() => {
-		live.hold(owner, indexFunds.symbols);
-		return () => live.release(owner);
+		indexFunds.hold(owner);
+		return () => indexFunds.release(owner);
 	});
 
-	// Kicking off fetches — idempotent and TTL-gated; see `indexFunds.load`.
+	/*
+	 * Kicking off fetches, idempotent and TTL-gated. Reading the tape's stamp
+	 * re-asks for the sparklines on each tape poll, so they follow the session
+	 * the way the map does — once a minute per fund at most, which is the `1D`
+	 * bars' own TTL.
+	 */
 	$effect(() => {
-		indexFunds.load();
+		void tape.overview?.at;
+		for (const symbol of INDEX_SYMBOLS) bars.load(symbol, '1D');
 	});
+
+	const session = $derived(tape.overview?.session);
+	const tag = $derived(contextTag(session));
+
+	/*
+	 * Outside the session a quote's move runs from the last close and the `1D`
+	 * line is the regular session alone, as on the chart — so the caption says
+	 * both, in the screener's words for the move.
+	 */
+	const basis = $derived(
+		session && session !== 'regular'
+			? `Chg % is ${isExtended(session) ? 'the move since the last close' : moveBasis(session)}; the lines are the regular session only.`
+			: undefined
+	);
+
+	// Nasdaq's own market status, the gate the price chart folds the live price
+	// in under — so a sparkline and the chart of the same fund agree.
+	const marketOpen = $derived(tape.overview?.status?.toLowerCase() === 'open');
+
+	const rows = $derived(
+		indexFunds.rows.map((row) => {
+			const intraday = withLatest(bars.get(row.symbol, '1D'), live.get(row.symbol), '1D', marketOpen);
+			return {
+				...row,
+				spark: sparkline(intraday, closeBefore(bars.daily(row.symbol), intraday)),
+				sparkPending: !bars.settled(row.symbol, '1D')
+			};
+		})
+	);
 
 	function open(target: string) {
 		selection.select(target);
@@ -57,7 +99,7 @@
 
 <section class="block island index-funds" aria-label="Index funds">
 	<div class="head">
-		<span class="section-label">Index funds{indexFunds.tag ? ` · ${indexFunds.tag}` : ''}</span>
+		<span class="section-label">Index funds{tag ? ` · ${tag}` : ''}</span>
 	</div>
 
 	{#if indexFunds.failed}
@@ -67,7 +109,7 @@
 			onretry={() => void live.refresh()}
 		/>
 	{:else}
-		{#each indexFunds.rows as row (row.symbol)}
+		{#each rows as row (row.symbol)}
 			<button class="fund" onclick={() => onopen(row.symbol)}>
 				<span class="ident">
 					<span class="symbol">{row.symbol}</span>
@@ -90,14 +132,14 @@
 						{#key row.tick?.seq}
 							<span class="last tick-flash" data-tick={row.tick?.dir}>{numOr(row.px)}</span>
 						{/key}
-						<span class="pct" data-dir={row.pct === undefined ? undefined : row.pct >= 0 ? 'up' : 'down'}
+						<span class="pct" data-dir={row.dir}
 							>{pctOr(row.pct)}</span
 						>
 					{/if}
 				</span>
 			</button>
 		{/each}
-		{#if indexFunds.basis}<p class="caption">{indexFunds.basis}</p>{/if}
+		{#if basis}<p class="caption">{basis}</p>{/if}
 	{/if}
 </section>
 
