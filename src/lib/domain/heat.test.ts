@@ -351,6 +351,14 @@ describe('tileLabel', () => {
 		expect(label.size).toBeGreaterThanOrEqual(MIN_LABEL);
 	});
 
+	it('gives W and M the room they take, so "PANW" is not cut at both ends', () => {
+		const panw = tileLabel(box(60, 40), tile('PANW'))!;
+		const pana = tileLabel(box(60, 40), tile('PANA'))!;
+		expect(panw.size).toBeLessThan(pana.size);
+		// PANW measures 0.72 × 3 + 0.93 em at 600 weight.
+		expect(panw.size * (0.72 * 3 + 0.93)).toBeLessThanOrEqual(58 + 1e-6);
+	});
+
 	it('makes room for a wider move on a name that has one', () => {
 		const calm = tileLabel(box(62, 90), tile('AMD', -1.2))!;
 		const wild = tileLabel(box(62, 90), tile('AMD', -13.03))!;
@@ -513,6 +521,15 @@ describe('sectorHeader', () => {
 		expect(sectorHeader(island(SECTOR_MOVE_MIN, 300))?.move).toBe(true);
 		expect(sectorHeader(island(SECTOR_MOVE_MIN - 1, 300))?.move).toBe(false);
 		expect(sectorHeader(island(60, 300))).toBeDefined();
+	});
+
+	it('gives up the move before it cuts the name short', () => {
+		// Communication Services beside "+0.21%" is about 210px at 12px, 228 at 13.
+		const comms = { name: 'Communication Services', pct: 0.21 };
+		expect(sectorHeader(island(190, 300), comms)?.move).toBe(false);
+		expect(sectorHeader(island(216, 300), comms)?.move).toBe(true);
+		expect(sectorHeader(island(216, 300), comms, 13)?.move).toBe(false);
+		expect(sectorHeader(island(190, 300), { name: 'Energy', pct: -1 })?.move).toBe(true);
 	});
 
 	it('spends no strip on an island too small to have a body under it, or a name in it', () => {

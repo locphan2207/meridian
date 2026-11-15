@@ -337,6 +337,17 @@ export const SECTOR_HEADER = 23;
 export const SECTOR_MOVE_MIN = 150;
 /** Under this width a header has no room for a name worth reading. */
 const SECTOR_NAME_MIN = 44;
+/**
+ * The header's text, for deciding whether the name and the move both fit.
+ * The name is Onest at 600: "Communication Services" measured 138px at 12px,
+ * 0.52em a character, so 0.55 leaves a margin. The move is Geist Mono, 0.6em
+ * a glyph exactly. 16px of padding and 8px between the two.
+ */
+const HEAD_NAME_EM = 0.55;
+const HEAD_MOVE_EM = 0.6;
+const HEAD_CHROME = 24;
+/** `--text-small` at the desk's scale of 1, with no lift. */
+export const SECTOR_HEAD_PX = 12;
 /** The smallest body a header may leave behind it. */
 const MIN_BODY = 22;
 /**
@@ -411,6 +422,20 @@ const inset = (rect: Rect, by: number): Rect => ({
 const GLYPH_EM = 0.72;
 
 /**
+ * `W` and `M` are the two capitals far wider than that: at 11px "NOW",
+ * "PANW" and "WMB" lost a letter at both ends, since the label is centred.
+ * Measured at 600 weight, W runs 0.93em and M 0.84em; both are given 0.94.
+ */
+const WIDE_GLYPH_EM = 0.94;
+
+/** How wide a ticker sets, in em. Never under two characters' worth. */
+const tickerWidth = (sym: string): number => {
+	let em = 0;
+	for (const ch of sym) em += ch === 'W' || ch === 'M' ? WIDE_GLYPH_EM : GLYPH_EM;
+	return Math.max(2 * GLYPH_EM, em);
+};
+
+/**
  * The same, for the move: digits are tabular, so they are narrower and even.
  * The move is set in Geist Mono since #198, every glyph 0.6em (measured), so
  * this is a margin over it rather than a measurement.
@@ -466,7 +491,7 @@ export function tileLabel(rect: Rect, tile: { sym: string; pct?: number }): Tile
 	const usableW = rect.w - TILE_BORDER;
 	const usableH = rect.h - TILE_BORDER;
 
-	const tickerEm = Math.max(2, tile.sym.length) * GLYPH_EM;
+	const tickerEm = tickerWidth(tile.sym);
 	const moveEm = moveChars(tile.pct) * DIGIT_EM;
 
 	// In proportion: 2.0em of height covers 1.04 leading on each line plus the
@@ -490,15 +515,23 @@ export function tileLabel(rect: Rect, tile: { sym: string; pct?: number }): Tile
 
 /**
  * A sector's header strip, or none: whether the island can spare the strip and
- * still have a body worth drawing, and whether it is wide enough to carry the
- * sector's move beside the name. A narrower island shows the name alone,
- * ellipsised if it must be — never the move without the name.
+ * still have a body worth drawing, and whether it can carry the sector's move
+ * beside the name — at least `SECTOR_MOVE_MIN` across, and room for the whole
+ * name beside the move, because a sector name cut short to make room for a
+ * figure names no sector ("Communicatio…" at 390). Otherwise the name alone,
+ * ellipsised only if even that does not fit; never the move without the name.
  */
-export function sectorHeader(island: Rect): SectorHeader | undefined {
+export function sectorHeader(
+	island: Rect,
+	sector: { name: string; pct?: number } = { name: '' },
+	px = SECTOR_HEAD_PX
+): SectorHeader | undefined {
 	if (island.h < SECTOR_HEADER + MIN_BODY || island.w < SECTOR_NAME_MIN) return undefined;
+	const both =
+		(sector.name.length * HEAD_NAME_EM + moveChars(sector.pct) * HEAD_MOVE_EM) * px + HEAD_CHROME;
 	return {
 		rect: { x: island.x, y: island.y, w: island.w, h: SECTOR_HEADER },
-		move: island.w >= SECTOR_MOVE_MIN
+		move: island.w >= SECTOR_MOVE_MIN && island.w >= both
 	};
 }
 
@@ -516,10 +549,15 @@ const below = (rect: Rect, header: Rect | undefined): Rect =>
  * industry is a cluster of tiles with no strip of its own: the strip's height
  * goes back to the tiles, and the hover card names the industry.
  */
-export function mapLayout(sectors: HeatSector[], frame: Rect): SectorBox[] {
+export function mapLayout(
+	sectors: HeatSector[],
+	frame: Rect,
+	/** The size the sector header is set at, which the type scale and lift move. */
+	headPx = SECTOR_HEAD_PX
+): SectorBox[] {
 	return treemap(sectors, (s) => s.weight, frame).map(({ item: sector, rect: cell }) => {
 		const rect = inset(cell, SECTOR_GAP / 2);
-		const header = sectorHeader(rect);
+		const header = sectorHeader(rect, sector, headPx);
 
 		const industries = treemap(sector.industries, (i) => i.weight, below(rect, header?.rect)).map(
 			({ item: industry, rect: iRect }) => ({
