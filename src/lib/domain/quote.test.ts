@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ApiCompany } from '$lib/data/api';
 import type { SymbolView } from '$lib/data/view';
 import { NONE } from './format';
-import { performance, quoteView, statistics } from './quote';
+import { exchangeLabel, performance, quoteView, statistics } from './quote';
 
 const view = (company: Partial<ApiCompany> | undefined, rest: Partial<SymbolView> = {}): SymbolView =>
 	({ symbol: 'TEST', pending: false, stale: false, company, ...rest }) as SymbolView;
@@ -100,7 +100,7 @@ describe('statistics', () => {
 describe('quoteView session cells', () => {
 	it('are the head of the strip, by identity', () => {
 		const q = quoteView(view({}, { open: 10, high: 12, low: 9, prevClose: 11, volume: 2e6 }));
-		expect(keys(q.session)).toEqual(['Open', 'High', 'Low', 'Prev', 'Vol']);
+		expect(keys(q.session)).toEqual(['Open', 'High', 'Low', 'Prev close', 'Volume']);
 		q.session.forEach((cell, i) => expect(q.strip[i]).toBe(cell));
 		expect(q.session.map((c) => c.v)).toEqual(['10.00', '12.00', '9.00', '11.00', '2.0M']);
 	});
@@ -135,6 +135,65 @@ describe('quoteView tag', () => {
 	it('is absent, not a dash, when neither is published', () => {
 		expect(quoteView(view({})).tag).toBeUndefined();
 		expect(quoteView(undefined).tag).toBeUndefined();
+	});
+});
+
+/**
+ * The header's grid (#202): four by two, the 52-week cell a bar placed by
+ * the headline's own price.
+ */
+describe('quoteView grid', () => {
+	it('reads Open, High, Low, Prev close; Volume, Mkt cap, 52-wk range, Earnings', () => {
+		expect(keys(quoteView(view({})).strip)).toEqual([
+			'Open',
+			'High',
+			'Low',
+			'Prev close',
+			'Volume',
+			'Mkt cap',
+			'52-wk range',
+			'Earnings'
+		]);
+	});
+
+	it('places the headline price in the 52-week range', () => {
+		const q = quoteView(view({ week52Low: 243.42, week52High: 359.37 }, { px: 358.32 }));
+		const cell = q.strip.find((c) => c.k === '52-wk range');
+		expect(cell?.range?.low).toBe('243');
+		expect(cell?.range?.high).toBe('359');
+		expect(cell?.range?.at).toBeCloseTo(0.991, 3);
+		expect(cell?.range?.label).toBe('The price is at 99% of its 52-week range, 243.42 to 359.37');
+	});
+
+	it('draws the range without a marker before the price lands', () => {
+		const cell = quoteView(view({ week52Low: 10, week52High: 20 })).strip.find((c) => c.k === '52-wk range');
+		expect(cell?.range?.at).toBeUndefined();
+		expect(cell?.v).toBe('10 – 20');
+	});
+
+	it('is a dash and no bar when either end is absent', () => {
+		const cell = quoteView(view({ week52Low: 10 }, { px: 12 })).strip.find((c) => c.k === '52-wk range');
+		expect(cell?.v).toBe(NONE);
+		expect(cell?.range).toBeUndefined();
+	});
+
+	it('dashes the earnings date when none is scheduled', () => {
+		expect(quoteView(view({})).strip.find((c) => c.k === 'Earnings')?.v).toBe(NONE);
+	});
+});
+
+describe('exchangeLabel', () => {
+	it('drops Nasdaq\'s market tier and keeps every other word as printed', () => {
+		expect(exchangeLabel('NASDAQ-GS')).toBe('NASDAQ');
+		expect(exchangeLabel('nasdaq-cm')).toBe('NASDAQ');
+		expect(exchangeLabel('NYSE')).toBe('NYSE');
+		expect(exchangeLabel('NYSE Arca')).toBe('NYSE ARCA');
+		expect(exchangeLabel('PSE')).toBe('NYSE ARCA');
+	});
+
+	it('is absent, not a dash, when the quote page named none', () => {
+		expect(exchangeLabel(undefined)).toBeUndefined();
+		expect(exchangeLabel('')).toBeUndefined();
 	});
 });
 
