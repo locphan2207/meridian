@@ -57,7 +57,7 @@
 	.field {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 8px;
 	}
 
 	.label-row {
@@ -67,20 +67,22 @@
 	}
 
 	label {
-		font-family: var(--font-num);
-		font-size: var(--text-caption);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-label);
+		font-size: var(--text-row);
+		font-weight: 500;
+		color: var(--ink-body);
 	}
 
+	/*
+	 * 48px and 16px type (#207): a press the size of a thumb, and type at the
+	 * size below which iOS Safari zooms the page into a focused field.
+	 */
 	input {
-		height: 42px;
-		padding: 0 13px;
+		height: 48px;
+		padding: 0 14px;
 		background: var(--raised);
 		border: 1px solid var(--ink-border-faint);
-		border-radius: var(--r-field);
-		font-size: var(--text-control);
+		border-radius: var(--r-tile);
+		font-size: var(--text-input);
 		width: 100%;
 		transition: border-color var(--dur-hover) var(--ease);
 	}
