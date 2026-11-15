@@ -5,7 +5,6 @@
 	import { closeBefore, withLatest } from '$lib/domain/chart';
 	import { NONE, monthDay, numOr, pctOr } from '$lib/domain/format';
 	import {
-		INDEX_FUNDS,
 		MARKET,
 		barExtent,
 		daysUntil,
@@ -16,6 +15,7 @@
 	} from '$lib/domain/relative';
 	import { isExtended, moveBasis, sessionDay, sessionTag } from '$lib/domain/session';
 	import { bars } from '$lib/state/bars.svelte';
+	import { INDEX_SYMBOLS, indexFunds } from '$lib/state/indexFunds.svelte';
 	import { live } from '$lib/state/live.svelte';
 	import { macro } from '$lib/state/macro.svelte';
 	import { selection } from '$lib/state/selection.svelte';
@@ -66,10 +66,7 @@
 	const outside = $derived(membership !== undefined && sector === undefined);
 	const isFund = $derived(sector !== undefined && sector.fund === symbol);
 
-	const railSymbols = $derived([
-		...INDEX_FUNDS.map((f) => f.symbol),
-		...(sector && !isFund ? [sector.fund] : [])
-	]);
+	const railExtra = $derived(sector && !isFund ? [sector.fund] : []);
 
 	/*
 	 * The rail's funds go on the price poll for as long as it is mounted, and
@@ -78,9 +75,9 @@
 	 * there: releasing SPY must not stop pricing SPY as the open name.
 	 */
 	$effect(() => {
-		live.hold(OWNER, railSymbols);
+		indexFunds.hold(OWNER, railExtra);
 	});
-	$effect(() => () => live.release(OWNER));
+	$effect(() => () => indexFunds.release(OWNER));
 
 	/*
 	 * Kicking off fetches. Both loads are idempotent and TTL-gated. Reading the
@@ -91,7 +88,7 @@
 	 */
 	$effect(() => {
 		void tape.overview?.at;
-		for (const f of INDEX_FUNDS) bars.load(f.symbol, '1D');
+		for (const symbol of INDEX_SYMBOLS) bars.load(symbol, '1D');
 		macro.load();
 	});
 
@@ -113,27 +110,22 @@
 			: undefined
 	);
 
+	// The figures are `state/indexFunds.svelte.ts`'s, which the top bar's strip
+	// reads too (#203); the sparkline is the rail's alone.
 	const indexRows = $derived(
-		INDEX_FUNDS.map((f) => {
-			const snap = live.get(f.symbol);
-			const intraday = withLatest(bars.get(f.symbol, '1D'), snap, '1D', marketOpen);
+		indexFunds.rows.map((row) => {
+			const intraday = withLatest(bars.get(row.symbol, '1D'), live.get(row.symbol), '1D', marketOpen);
 			return {
-				...f,
-				px: snap?.px,
-				pct: snap?.pct,
-				pending: live.pending(f.symbol),
-				tick: live.tick(f.symbol),
-				spark: sparkline(intraday, closeBefore(bars.daily(f.symbol), intraday)),
-				sparkPending: !bars.settled(f.symbol, '1D')
+				...row,
+				spark: sparkline(intraday, closeBefore(bars.daily(row.symbol), intraday)),
+				sparkPending: !bars.settled(row.symbol, '1D')
 			};
 		})
 	);
 
 	// The section fails only when it has nothing at all to draw. A fund the
 	// feed has no price for is a dash in its own row.
-	const indexFailed = $derived(
-		live.status === 'error' && INDEX_FUNDS.every((f) => live.get(f.symbol) === undefined)
-	);
+	const indexFailed = $derived(indexFunds.failed);
 
 	function open(target: string) {
 		selection.select(target);
