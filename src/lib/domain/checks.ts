@@ -2,6 +2,7 @@ import type {
 	ApiBar,
 	ApiCrowd,
 	ApiEarningsHistory,
+	ApiEarningsPrint,
 	ApiOwnership,
 	ApiPositioning,
 	ApiTargets,
@@ -170,6 +171,15 @@ function daysBefore(today: string, days: number): string {
 }
 
 /**
+ * The two means the trend checks judge against, in sessions. Exported for the
+ * chart's overlays (`domain/chartOverlays.ts`), which draw these means with
+ * the same `sma` over the same daily bars, so a toolbar chip and its board row
+ * cannot differ.
+ */
+export const TREND_DAYS = 20;
+export const LONG_TREND_DAYS = 200;
+
+/**
  * Trend — the last close against its 20-day mean.
  *
  * The old version keyed this off the MACD histogram, so "Trend · MA20" and
@@ -179,7 +189,7 @@ function daysBefore(today: string, days: number): string {
  */
 function trend(closes: number[]): Check {
 	const name = 'Trend · MA20';
-	const mean = sma(closes, 20);
+	const mean = sma(closes, TREND_DAYS);
 	const last = closes[closes.length - 1];
 	if (mean === undefined || last === undefined) {
 		return absent(name, 'Not enough history for a 20-day mean');
@@ -209,7 +219,7 @@ function trend(closes: number[]): Check {
  */
 function longTrend(closes: number[]): Check {
 	const name = 'Long trend · MA200';
-	const mean = sma(closes, 200);
+	const mean = sma(closes, LONG_TREND_DAYS);
 	const last = closes[closes.length - 1];
 	if (mean === undefined || last === undefined) {
 		return absent(name, 'Not enough history for a 200-day mean');
@@ -438,16 +448,45 @@ function earningsCheck(input: CheckInput, today: string): Check {
 		);
 	}
 
-	const { epsEstimate: est, epsActual: act } = newest;
+	const finding = printFinding(newest, input.daily, input.view?.company?.earnings?.hour);
+	return finding.verdict === 'ABSENT'
+		? absent(name, finding.detail)
+		: { name, verdict: finding.verdict, detail: finding.detail, value: finding.value };
+}
+
+/** What the Earnings check reads off one print: its verdict, its sentence and its figure. */
+export interface PrintFinding {
+	verdict: CheckVerdict;
+	detail: string;
+	value: string;
+}
+
+/**
+ * One reported print judged as the Earnings check judges it: the surprise
+ * against consensus, then the first session's reaction from the last close
+ * before the print could be traded (`reactionFor`).
+ *
+ * The check runs it on the newest print; the chart's earnings markers run it
+ * on every print in their window, so a marker and the board row say the same
+ * words about the same print. `daily` is the closes the reaction is measured
+ * over and `hour` the slot the next scheduled report carries — the one
+ * inference `domain/earnings.ts` describes.
+ */
+export function printFinding(
+	print: ApiEarningsPrint,
+	daily: ApiBar[] | undefined,
+	hour: string | undefined
+): PrintFinding {
+	const { epsEstimate: est, epsActual: act } = print;
 	if (est === undefined || act === undefined) {
-		return absent(name, `No EPS consensus to judge ${newest.period} against`);
+		return { verdict: 'ABSENT', detail: `No EPS consensus to judge ${print.period} against`, value: NONE };
 	}
 
 	const side = Math.sign(act - est);
 	const surprise = surpriseOf(est, act);
 	const word = side > 0 ? 'Beat' : side < 0 ? 'Missed' : 'In line on';
 	const by = side && surprise !== undefined ? ` by ${Math.abs(surprise).toFixed(1)}%` : '';
-	const lead = `${word} ${newest.period} EPS${by}`;
+	const lead = `${word} ${print.period} EPS${by}`;
 	const value =
 		surprise !== undefined && side
 			? pct(surprise, 1)
@@ -457,13 +496,11 @@ function earningsCheck(input: CheckInput, today: string): Check {
 					? 'Miss'
 					: 'In line';
 
-	const hour = input.view?.company?.earnings?.hour;
-	const d1 = reactionFor(input.daily ?? [], newest.reported, hour).d1After;
+	const d1 = reactionFor(daily ?? [], print.reported, hour).d1After;
 
 	if (d1 === undefined) {
-		const why = input.daily?.length ? 'reaction not traded yet' : 'no bars to measure the reaction';
+		const why = daily?.length ? 'reaction not traded yet' : 'no bars to measure the reaction';
 		return {
-			name,
 			verdict: side > 0 ? 'BULLISH' : side < 0 ? 'BEARISH' : 'NEUTRAL',
 			detail: `${lead} · ${why}, surprise alone`,
 			value
@@ -471,7 +508,6 @@ function earningsCheck(input: CheckInput, today: string): Check {
 	}
 
 	return {
-		name,
 		verdict: side > 0 && d1 > 0 ? 'BULLISH' : side < 0 && d1 < 0 ? 'BEARISH' : 'NEUTRAL',
 		detail: `${lead} · ${pct(d1, 1)} on the first session`,
 		value

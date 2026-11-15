@@ -33,6 +33,16 @@
 	--overlay-scrim: rgb(6 6 5 / 0.62);
 	--overlay-shadow: 0 0 0 1px var(--hairline), 0 24px 60px rgb(0 0 0 / 0.6);
 
+	/* Glass (#185, first used by the map's hover card in #206): a floating
+	 * element that sits over content rather than over a panel, so what is under
+	 * it shows through blurred. The board's values. The fill is `--raised`'s
+	 * family at 86%, opaque enough that the card's text holds AA over the
+	 * brightest heat step under it. */
+	--glass: rgb(28 28 25 / 0.86);
+	--glass-blur: blur(18px) saturate(1.3);
+	--glass-shadow: 0 0 0 1px rgb(var(--ink) / 0.14), 0 18px 44px rgb(0 0 0 / 0.55);
+	--r-glass: 12px;
+
 	/* ---- Accent --------------------------------------------------------- */
 	--accent: #4fd6e8;
 	--accent-text: #9fe9f4; /* text on accent tints */
@@ -66,6 +76,18 @@
 	 * the session's own line keeps `--up` / `--down` (owner's choice,
 	 * 31 October 2026). Never filled. */
 	--chart-extended: var(--ink-mark-faint);
+
+	/* The chart's evidence overlays (#205). The 20-day and 200-day means are
+	 * dashed ink — never the accent, which is chrome, and never `--up` /
+	 * `--down`, because a mean is not a move. The earnings rule is fainter
+	 * still: it marks a date, not a price. */
+	--chart-mean: var(--ink-mark);
+	--chart-earnings-rule: rgb(var(--ink) / 0.32);
+
+	/* The ink on the price tag, which is filled in the line's own colour.
+	 * Measured: 9.8:1 on `--up`, 5.8:1 on `--down` (AA wants 4.5);
+	 * `check:ui`'s contrast pass reads the tag itself, which is HTML for that. */
+	--chart-tag-ink: #0b0b0a;
 
 	/* ---- Verdicts ---------------------------------------------------------
 	 * A check's bullish / bearish / neutral / no-data, wherever it is drawn.
@@ -254,7 +276,7 @@
 	/* ---- Geometry -------------------------------------------------------- */
 	--r-pill: 4px;
 	--r-bar: 3px; /* a meter's bars and pills (#196) */
-	--r-tile-heat: 5px;
+	--r-tile-heat: 4px; /* a market-map tile, inside its sector's island at `--r-control` (#206) */
 	--r-chip: 6px;
 	--r-control: 8px;
 	--r-field: 9px;
@@ -472,6 +494,7 @@
 	--text-read-narrow: calc(21px * var(--type-scale) + var(--type-lift)); /* a view's sentence below 768 */
 	--text-symbol: calc(28px * var(--type-scale) + var(--type-lift));
 	--text-hero-stat: calc(18px * var(--type-scale) + var(--type-lift));
+	--text-profile-name: calc(24px * var(--type-scale) + var(--type-lift)); /* the company's name atop Overview (#197) */
 	--text-body: calc(15px * var(--type-scale) + var(--type-lift));
 	--text-control: calc(14px * var(--type-scale) + var(--type-lift));
 	--text-lead: calc(14px * var(--type-scale) + var(--type-lift)); /* form copy, headline leads */
@@ -559,6 +582,7 @@
 		--text-read: calc(26px * var(--type-scale) + var(--type-lift));
 		--text-symbol: calc(24px * var(--type-scale) + var(--type-lift));
 		--text-hero-stat: calc(20px * var(--type-scale) + var(--type-lift));
+		--text-profile-name: calc(21px * var(--type-scale) + var(--type-lift)); /* 24 on a phone's drawer, with the reading lift */
 		--text-body: calc(16px * var(--type-scale) + var(--type-lift));
 		--text-control: calc(15px * var(--type-scale) + var(--type-lift));
 		--text-ui: calc(13.5px * var(--type-scale) + var(--type-lift));

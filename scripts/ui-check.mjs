@@ -481,11 +481,32 @@ async function suitePending(browser) {
 	//
 	// The watchlist rail's signal meters are a chain of their own: the rail asks
 	// for one row's read at a time, so each row waits out the hold behind the
-	// row before it (`state/signalReads.svelte.ts`). The bound grows by one hold
-	// per row for them — still a bound, so a meter that never resolves fails.
-	const rows = await page.locator('aside.rail .rows .row').count();
-	const deadline = Date.now() + Math.max(30000, rows * 9500 + 5000);
-	while ((await skeletons(page)) > 0 && Date.now() < deadline) await sleep(500);
+	// row before it (`state/signalReads.svelte.ts`), and a real read is several
+	// held round trips, not one. The rows are also not drawn yet when a first
+	// count would be taken (the list is behind a held read), so a bound sized
+	// from that count came out a hold or two long and failed a chain that was
+	// still moving.
+	//
+	// The page has no settled flag and the product grows none for a script, so
+	// the wait is on progress, to two bounds that both still fail a skeleton
+	// that never clears:
+	//   - STALL: no skeleton has cleared for this long. Two held hops plus a
+	//     real read fit under it; a stuck placeholder does not.
+	//   - CEILING: the whole wait, from the live row count each poll (so a rail
+	//     that fills in late lengthens it): 60s for the other panels' hops plus
+	//     25s a row — a hold, a cold read and slack.
+	const STALL_MS = 45000;
+	const started = Date.now();
+	let last = await skeletons(page);
+	let lastChange = Date.now();
+	while (last > 0) {
+		await sleep(500);
+		const now = await skeletons(page);
+		if (now < last) lastChange = Date.now();
+		last = now;
+		const rows = await page.locator('aside.rail .rows .row').count();
+		if (Date.now() - lastChange > STALL_MS || Date.now() > started + 60000 + rows * 25000) break;
+	}
 	const after = await skeletons(page);
 	check('skeletons clear once settled', after === 0, { remaining: after });
 	await shot(page, 'pending-settled');
@@ -845,12 +866,10 @@ async function asOfLine(page, name) {
  * SVG text is skipped: the chart axes, the yield curve and the dial's ticks
  * are drawn to their own geometry, as their own viewBox scales them.
  *
- * `data-small-type` is the exemption, marked in the markup for the reason
- * `data-sideways` is (see `sideways()` above): a class list here would be a
- * second, silent copy of a decision that belongs beside the rule making it.
- * The map's tiles and its block headers carry it, because their labels are
- * sized by the treemap rather than the ladder. Anything else that carries it
- * has to say why in a comment where it is set.
+ * There is no exemption. The map's tiles and block headers carried
+ * `data-small-type` until #206, because their labels were sized by the
+ * treemap rather than the ladder; the tiles now draw no label under 11px and
+ * the industry strips are gone, so the map is measured as everything else is.
  */
 async function underFloor(page, floor = 11) {
 	return page.evaluate((floor) => {
@@ -860,7 +879,7 @@ async function underFloor(page, floor = 11) {
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 			const text = node.textContent.trim();
 			const el = node.parentElement;
-			if (!text || !el || el.closest('svg, [data-small-type]')) continue;
+			if (!text || !el || el.closest('svg')) continue;
 
 			const box = el.getBoundingClientRect();
 			// 1px is the visually-hidden pattern: read aloud, never seen.
@@ -912,7 +931,7 @@ async function underFloor(page, floor = 11) {
  * inside a `label` is measured as the label, which is what takes the click.
  *
  * `data-target-exempt` is the exemption for the rest, marked in the markup for
- * the reason `data-sideways` and `data-small-type` are: whatever carries it
+ * the reason `data-sideways` is: whatever carries it
  * says why in a comment where it is set.
  */
 async function underTarget(page, min) {
@@ -1011,7 +1030,7 @@ async function underTarget(page, min) {
  * skipped, as `underFloor()` skips it: the chart's axes, the
  * curve's labels and the dial are drawn to their own geometry. `[data-contrast-
  * exempt]` is the exemption, marked in the markup with the reason beside it,
- * as `data-small-type` is. The map is measured with the rest since its heat
+ * as `data-target-exempt` is. The map is measured with the rest since its heat
  * scale was redrawn for it (#194): ink on the old brightest red was 2.8:1, and
  * the scale now stops where the full ink clears 4.5:1 on every step.
  *
@@ -1691,8 +1710,8 @@ async function suiteTargets(browser) {
  * suites run at. Every panel gets the floor, `sideways()` and `clipped()`,
  * since the larger type is what a fixed column clips first.
  *
- * The map's tiles carry `data-small-type` (their labels are the treemap's
- * geometry) and stay exempt until the map's own sub-issue of #185 lands.
+ * The map is measured with no exemption since #206: no tile label is set
+ * under 11px.
  */
 async function suiteDesk(browser) {
 	section('Desk · the floor at 1440 and 1660');

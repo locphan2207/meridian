@@ -225,6 +225,21 @@ carried by hue from the first basis point rather than by a slate both sides of
 zero share. Live and replay colour through the one function, `heatColor` in
 `domain/heat.ts`; `--up` and `--down` are not used for it.
 
+Each sector is an island (#206, the owner's decision of 14 November 2026): a
+`--raised` card at `--r-control`, 6px of the map's panel between one and the
+next, its name across the top in sentence case at 12px semibold and, where the
+island is 150px wide or more and the whole name fits beside it, its move beside the name in the figure face and
+the gain or loss text tone (`sectorHeader` in `domain/heat.ts`). Tiles are
+rounded at `--r-tile-heat` and the island's surface is the seam between them.
+The industries still cluster — sector, industry, tile, three nested treemaps,
+so the semis sit together and the banks sit together — but an industry draws
+no strip of its own: the strips were 8px type and most were cut short, and
+their height went back to the tiles. Industries are Nasdaq's labels, a
+different scheme from State Street's sectors, and the hover card names them
+as Nasdaq's, with the name's index weight and market cap. No tile label is
+under 11px: a tile that cannot hold an 11px ticker draws none, and stays a
+button whose accessible name carries its ticker and move.
+
 ### 3. Tokens are fixed
 
 Every colour, type step, radius and duration comes from `src/styles/tokens.css`.
@@ -397,8 +412,8 @@ rules; `.section-label` in `global.css` carries it for the labels that share
 that class. Not yet in the measure, because the figure sits inside words that
 would need cutting first: the meter's tally ("7 bullish"), a headline's age
 beside its outlet, the screener's pager, a profile's headcount. The map's
-sector and industry headers are names cut to a tile's geometry and stay in
-Onest.
+sector names stay in Onest; the sector's move beside one is a figure and is in
+the measure (#206).
 
 Geist Mono is self-hosted as the other two are — `@fontsource-variable/geist-mono`
 (OFL-1.1), imported in the root layout beside Newsreader and Onest, served
@@ -497,14 +512,11 @@ the lift in rows per pane rather than page length.
 
 That floor is checked: `check:ui`'s phone, tablet and desk suites fail on any
 visible HTML text under 11px, at 390, at 820, and at 1440 and 1660. SVG is
-drawn to its own geometry and is not counted, and an element marked
-`data-small-type` in the markup is exempt, the way `data-sideways` exempts a
-deliberate scroller. The map's tiles and its sector and industry headers carry
-it — the header strips are fixed heights in `domain/heat.ts` and their widths
-are index weight, so a lifted sector name has the same box and is cut
-("Communication Servic…"), and a cut sector name names nothing — until the map's
-own sub-issue of #185 gives them a floor of their own. Anything else that
-carries it says why beside it.
+drawn to its own geometry and is not counted, and nothing else is exempt. The
+map's tiles and block headers carried a `data-small-type` exemption until
+#206 (14 November 2026): the tiles now draw no label under 11px, the sector
+header is 12px, and the industry strips are gone, so the exemption was
+removed from the markup and from the check.
 
 **A width that holds words grows with the words.** Where a fixed width holds
 text that must stay whole, it is written in terms of the step that sets the
@@ -519,8 +531,9 @@ tablet, its head moving with its rows. Fixed widths that are not text keep
 their pixels; the screener's figure columns are those, and since #208 the
 name (from 140, 180 from 1600) and the sector (from 100, 124 from 1600) take
 the width beside the grid as fractions, and the top bar's search field 220 → 242. The map's tile labels are not
-on the ladder at all: they are sized from each tile's area, which is geometry
-rather than reading type.
+on the ladder: they are sized from each tile's area, which is geometry rather
+than reading type — but never under the 11px floor (#206); a tile too small
+for that draws no label.
 
 ## Motion
 
@@ -593,6 +606,11 @@ something appeared. The map's sector blocks fade for the mirror-image reason —
 a treemap cell is already at the rectangle its area means, and scaling it would
 misreport that area on the way. Scale what a length says; fade what a position
 says.
+
+Overview's performance bars (#197) are lengths too, and are deliberately not on
+this list: they are drawn at rest. Seven bars that grew on every opening of the
+tab would be the tab acknowledging a click, not a measurement arriving — the
+figures beside them are the reading, and the bars only let them be compared.
 
 The second one carries a condition that is easy to lose and expensive to lose:
 **it fires on arrival, never on a refresh.** Every one of these surfaces sits
@@ -737,6 +755,25 @@ Five, and each has a stance rather than just an appearance:
 
 The last one matters most: a single dead upstream must never take the screen with
 it. Every panel degrades on its own.
+
+**Inside a panel, a failed read is a third state of the figure, not a dash.**
+Overview (#197) draws it per tile and per bar: a skeleton while the company
+record is out, an em dash when it answered with nothing (a fund's P/E), and
+"Unavailable" when the read behind that figure failed — named once under the
+tiles ("Nasdaq's summary did not answer"), the way the profile's Sources line
+names a source that did not answer. A bar with no value draws nothing, never a
+zero-length bar. When the whole record failed, each card holds a scoped error
+panel with a retry, and the profile beside it stands.
+
+**Overview is three cards.** The profile, wider, with performance beside it
+from 1024 at 3 : 2 and under it below; then Key statistics as tiles — label
+above, value under it at `--text-hero-stat`, `repeat(auto-fit, minmax(min(200px,
+100%), 1fr))`, five across at 1440 and one column on a phone. Performance is one
+row a horizon, each a bar against a zero line on one scale set by the largest
+move (`domain/overview.ts`), a fall extending left of zero; "vs S&P, 5d" sits
+under a rule because it is a relative figure. The 52-week tiles carry the
+price's distance from each bound in the gain and loss text tones; that replaced
+a Range block of its own.
 
 ## Responsive
 
@@ -965,14 +1002,24 @@ Macro and the Ownership tab both shipped desk-only underneath a green check.
 
 ### Constraints worth knowing before you draw
 
-- **The chart is a single line, by choice.** Meridian draws closing prices in
-  plain SVG, in the same tokens and construction as the yield curve, with a
-  crosshair and a tooltip and nothing else: no candles, no volume, no zoom, no
-  drawing tools. Each of those was available from a charting library and each
-  came with a licence or a credit on the page. A design that wants one of them
-  back is asking for that trade again. The TradingView iframe is still
+- **The chart draws the evidence, and nothing a library would.** Meridian
+  draws closing prices in plain SVG, in the same tokens and construction as the
+  yield curve, with a crosshair and a tooltip — and, on the daily ranges, what
+  three checks read (#205, owner, 14 November 2026): the 20-day and 200-day
+  means as dashed ink lines (never the accent, never green or red), each
+  toggled in the toolbar by a chip that shows the board row's figure; each
+  reported print in the window as a dashed rule and an "E" badge whose tip is
+  the Earnings check's own finding; and the last price as a tag on the axis in
+  the line's colour, the tick labels it would touch left out. Every figure is
+  the checks' own code over the checks' own bars (`domain/chartOverlays.ts`),
+  so a chart that showed a different mean from the board would be a bug, not a
+  style. `1D` and `5D` draw none of it. Still no candles, no volume, no zoom,
+  no drawing tools: each was available from a charting library and each came
+  with a licence or a credit on the page, and a design that wants one back is
+  asking for that trade again. An overlay that is not a check's evidence is a
+  new argument, not a variation on these. The TradingView iframe is still
   available behind a flag, and in that mode nothing on the chart is ours to
-  restyle at all.
+  restyle at all — the mean toggles are not offered there.
 - **Per-symbol data costs requests.** The screener hydrates only the rows on
   screen because each one costs several upstream reads. A design showing a rich
   per-symbol figure across hundreds of rows at once isn't ambitious, it's a rate
@@ -995,8 +1042,6 @@ Gaps that already exist — starting points, not a roadmap:
 - **The bell** — top-bar chrome with no notification surface behind it. It was
   Alerts' inbox in `alerts.md`; declined with them, and removed from the top
   bar.
-- **Bringing the chart back into the design language** — the accepted cost above,
-  worth revisiting if the trade has changed.
 - **Watchlists, plural.**
 
 ### Handing a new round back
@@ -1046,6 +1091,60 @@ decision was made is not recoverable from the code.
   a plus. Columns drop at the same widths, in the same order; the footnote is
   one line. Turned down: a chip-styled custom sector menu (the native one is
   the keyboard and the phone's wheel for free).
+
+- **2026-11-15 — The market map: sectors as islands, the industry on hover,
+  and no tile label under 11px** (#206, part of #185; the owner approved
+  dropping the industry strips on 14 November: "Ignore the old design
+  rules"). At 1440, 76% of the map's characters were under 11px: the industry
+  strips were 8px type and many were cut ("COMPUTER SOFTWARE: PROGRAMMING DATA
+  PROC…"), tile labels went down to 6px, and the map carried `data-small-type`
+  to stand outside the type floor. Each sector is now an island — `--raised`,
+  radius 8, 6px apart — with its name at 12px semibold and its move beside it
+  from 150px across where the whole name still fits; the industry strips are gone and their height went to the
+  tiles, while the three nested treemaps stay, so industries still cluster (a
+  Vitest case pins it; the board's mock-up laid tiles out by weight alone, a
+  shortcut that was not followed). `tileLabel`'s ticker and move floors are
+  11px, and a tile under that draws no label but keeps its button and
+  accessible name. The hover card is glass (`--glass`, new) and gains the
+  name's industry, said to be Nasdaq's, its index weight and its market cap.
+  The caption drops the industry count. `data-small-type` is removed from the
+  markup and from `check:ui`'s floor. Supersedes the industry header strips
+  and the tiles' exemption from the floor.
+
+- **2026-11-15 — The chart draws the evidence: a price tag, the 20-day and
+  200-day means, and an earnings marker** (#205, part of #185; the owner
+  approved overlays on 14 November: "Ignore the old design rules").
+  Supersedes "The chart is a single line, by choice": the sentence said
+  "trend is bullish" and the picture could not show why. On `1M` to `5Y` the
+  toolbar gains two toggles, "20-day mean" and "200-day mean", each showing
+  the figure its board row shows (`sma` over the checks' daily bars; an em
+  dash under 20 or 200 sessions), and the line each draws is that mean at
+  every session, dashed in `--chart-mean`, the 200-day's dash longer; the
+  200-day widens the axis to hold it and reaches across `6M` and `1Y` from the
+  `5Y` read. A reported print inside the window is a dashed rule and an 18px
+  "E" badge (a 24px press, 44 on touch, reaching down; badges closer than
+  that share one), its tip the Earnings check's `printFinding`. The last price
+  is a tag on the axis, filled `--up` or `--down` with `--chart-tag-ink`
+  (9.8:1 and 5.8:1). The toggles are view choices: `showMean20` (on) and
+  `showMean200` (off) in the account's preferences, and in `localStorage`
+  signed out. Nothing animates on a toggle. At 390 the toggles take a line
+  under the range chips and the plot gives that line's height back (240 to
+  199), so the drawer starts where it did. Still no library, candles, volume,
+  zoom or drawing tools; `1D` and `5D` unchanged.
+
+- **2026-11-15 — Overview: a profile card, performance drawn against zero, and
+  stat tiles** (#197, part of #185; approved with the canvas on 14 November).
+  At 1440 the tab was a column of text that stopped at about 750px, then two
+  lists whose labels sat 300px from their values, and Performance was seven
+  numbers in a column that did not show a year was thirty times today. It is
+  three cards now: the profile (48px logo tile, the name in Newsreader at the new
+  `--text-profile-name`, CEO / employees / website with their labels above,
+  the summary and its credit unchanged); performance as bars on one scale, zero
+  placed by the largest fall's share of the span and held 12% from either edge;
+  the statistics as tiles, the 52-week bounds carrying their distance from the
+  price. Tile labels read in words ("EPS, trailing 12 months", "Beta, 5 years")
+  now that a tile has the room. Not animated on arrival. A figure whose read
+  failed says "Unavailable" rather than a dash.
 
 - **2026-11-15 — The Signal Board, grouped like the meter, the verdict a mark
   and a word** (#201, part of #185; the owner approved replacing the boxed
