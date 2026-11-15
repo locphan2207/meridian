@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 	import Logo from '$lib/ui/Logo.svelte';
+	import IndexStrip from './IndexStrip.svelte';
 	import StatusCluster from './StatusCluster.svelte';
 	import { search } from '$lib/state/search.svelte';
 	import { selection } from '$lib/state/selection.svelte';
@@ -31,13 +32,11 @@
 
 	<Logo size={17} wordmarkSize={14} />
 
-	<!-- Still a button, not an input: the overlay owns the field, and this only
-	     has to open it. The chip advertises the faster way in. -->
-	<button class="search target" aria-label="Search" onclick={() => search.show()}>
-		<MagnifyingGlass size={14} />
-		<span class="placeholder">Symbol, option, or news…</span>
-		<span class="hotkey">⌘K</span>
-	</button>
+	<!-- Below 768 search keeps its place beside the lockup: the phone's bar is
+	     its own sub-issue of #185. From 768 it sits before the account (#203). -->
+	{#if viewport.compact}
+		{@render searchButton()}
+	{/if}
 
 	{#if !viewport.compact}
 		<nav>
@@ -56,10 +55,25 @@
 		</nav>
 	{/if}
 
-	<div class="spacer"></div>
+	<!-- From 1280 the index funds take the room the spacer held (#203). -->
+	{#if viewport.watchlistOverlay}
+		<div class="spacer"></div>
+	{:else}
+		<IndexStrip />
+	{/if}
 
-	<StatusCluster />
+	<StatusCluster search={viewport.compact ? undefined : searchButton} />
 </header>
+
+<!-- Still a button, not an input: the overlay owns the field, and this only
+     has to open it. The chip advertises the faster way in. -->
+{#snippet searchButton()}
+	<button class="search target" aria-label="Search" onclick={() => search.show()}>
+		<MagnifyingGlass size={14} />
+		<span class="placeholder">Search</span>
+		<span class="hotkey">⌘K</span>
+	</button>
+{/snippet}
 
 <style>
 	.topbar {
@@ -76,8 +90,8 @@
 		align-items: center;
 		gap: 7px;
 		height: 28px;
-		width: 220px;
-		padding: 0 9px;
+		width: 190px;
+		padding: 0 8px 0 10px;
 		background: var(--raised);
 		border: 1px solid var(--ink-border-faint);
 		border-radius: var(--r-control);
@@ -260,14 +274,6 @@
 			flex: none;
 		}
 
-	}
-
-	/* From 1600 the type is a tenth larger (`--type-scale`), and the field grows
-	 * with it so the placeholder still reads whole rather than ending in "…". */
-	@media (min-width: 1600px) {
-		.search {
-			width: 242px;
-		}
 	}
 
 	/*

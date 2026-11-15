@@ -774,6 +774,72 @@ async function topBarFits(page, name) {
 
 	const cut = await clipped(page);
 	check(`${name}: nothing clipped in the top bar's row`, cut.length === 0, cut);
+
+	/*
+	 * One row (#203): the bar is its own height, and every item in it sits
+	 * inside that height — a wrapped item would be a second row below it, or
+	 * the bar grown to hold one.
+	 */
+	const row = await page.evaluate(() => {
+		const bar = document.querySelector('.topbar');
+		if (!bar) return { drawn: false };
+		const box = bar.getBoundingClientRect();
+		const want = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--topbar-h'));
+		const out = [...bar.children]
+			.filter((el) => el.getBoundingClientRect().height > 0)
+			.filter((el) => {
+				const r = el.getBoundingClientRect();
+				return r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5 || r.right > box.right + 0.5;
+			})
+			.map((el) => el.className.replace(/svelte-\w+/g, '').trim());
+		return { drawn: true, height: Math.round(box.height), want, out };
+	});
+	check(
+		`${name}: the top bar is one row, at its own height`,
+		row.drawn && row.height === row.want && row.out.length === 0,
+		row
+	);
+
+	/*
+	 * The index-fund strip (#203): absent below 1280; from 1280 each fund is
+	 * drawn whole inside the strip or not at all — hidden from sight and the
+	 * keyboard — and the ones dropped are the last.
+	 */
+	const strip = await page.evaluate(() => {
+		const el = document.querySelector('.topbar .strip');
+		if (!el) return { drawn: false, width: innerWidth };
+		const box = el.getBoundingClientRect();
+		const funds = [...el.querySelectorAll('.fund')].map((f) => {
+			const r = f.getBoundingClientRect();
+			return {
+				symbol: f.querySelector('.symbol')?.textContent.trim(),
+				shown: getComputedStyle(f).visibility === 'visible',
+				whole:
+					r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5,
+				tall: Math.round(r.height)
+			};
+		});
+		return { drawn: true, width: innerWidth, funds };
+	});
+	if (strip.width < 1280) {
+		check(`${name}: no index-fund strip below 1280`, !strip.drawn, strip);
+		return strip;
+	}
+	check(`${name}: the top bar draws the index-fund strip`, strip.drawn && strip.funds.length === 4, strip);
+	if (!strip.drawn) return strip;
+	const shown = strip.funds.filter((f) => f.shown);
+	check(
+		`${name}: every fund shown is whole, every fund not whole is hidden`,
+		strip.funds.every((f) => f.shown === f.whole),
+		strip.funds
+	);
+	check(
+		`${name}: funds are dropped from the end`,
+		strip.funds.every((f, i) => f.shown === i < shown.length),
+		strip.funds
+	);
+	check(`${name}: each fund is a 24px target`, shown.every((f) => f.tall >= 24), shown);
+	return strip;
 }
 
 /**
@@ -3099,6 +3165,178 @@ async function suiteContrast(browser) {
 	}
 }
 
+/**
+ * The top bar from 768 to 1920 (#203): lockup, the five views, the index-fund
+ * strip, the session, search and the account, on one row at every width the
+ * desk and the tablet are drawn at, signed out and signed in.
+ *
+ * The strip's figures are the price store's, which an outage can leave empty
+ * (Nasdaq's batch quote answered "Error while calling vendor" from 14 November
+ * 2026), so `/api/snapshots` is answered here with fixed rows — the same for
+ * the bar and the rail, which is the point of the 1660 check: both draw the
+ * one `live` state, and a second read in either would show up as a mismatch
+ * against a fixture the other never saw. A second pass widens every move to
+ * two digits so the strip has to drop funds as the window narrows, and checks
+ * that the count shown never grows as it does. A third holds the answer back
+ * to see a skeleton per fund, and a fourth leaves IWM's move out to see it
+ * drawn without one rather than as 0.00%.
+ */
+const BAR_WIDTHS = [1920, 1660, 1440, 1280, 1024, 820, 768];
+
+function barFixture(wide = false, at = Date.now()) {
+	const row = (symbol, px, pct) => ({ symbol, px, pct, prevClose: px / (1 + pct / 100), source: 'nasdaq', at, tier: 'fast' });
+	return {
+		SPY: row('SPY', 671.93, wide ? -10.65 : -0.65),
+		QQQ: row('QQQ', 608.4, wide ? -11.52 : -1.52),
+		DIA: row('DIA', 471.12, wide ? -10.04 : -0.04),
+		IWM: row('IWM', 238.05, wide ? 10.56 : 0.56),
+		AAPL: row('AAPL', 272.41, -0.2)
+	};
+}
+
+async function answerSnapshots(target, rows, { hold = 0 } = {}) {
+	await target.route('**/api/snapshots**', async (r) => {
+		const asked = (new URL(r.request().url()).searchParams.get('symbols') ?? '').split(',');
+		if (hold) await sleep(hold);
+		await r
+			.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify(asked.map((sym) => rows[sym]).filter(Boolean))
+			})
+			.catch(() => {});
+	});
+}
+
+async function suiteTopBar(browser) {
+	section('Top bar · 768 to 1920');
+
+	for (const signed of ['signed out', 'signed in']) {
+		const context = await browser.newContext();
+		if (signed === 'signed in') {
+			const email = 'check-ui@example.com';
+			const password = 'check-ui-password-1';
+			const r = await context.request.post(`${BASE}/api/auth/signin`, { data: { email, password, remember: false } });
+			if (!r.ok()) {
+				await context.request.post(`${BASE}/api/auth/signup`, {
+					data: { fullName: 'Check UI', email, password, remember: false }
+				});
+			}
+		}
+		await answerSnapshots(context, barFixture());
+		const page = await context.newPage();
+		const log = instrument(page);
+		await page.setViewportSize({ width: 1920, height: 900 });
+		await open(page, '/terminal/AAPL');
+		await page.waitForSelector(signed === 'signed in' ? '.avatar.named' : '.signin', { timeout: 15000 }).catch(() => {});
+		await sleep(2500);
+
+		for (const width of BAR_WIDTHS) {
+			await page.setViewportSize({ width, height: 900 });
+			await sleep(500);
+			await topBarFits(page, `${width} ${signed}`);
+
+			const account = await page.evaluate(() => ({
+				signin: document.querySelectorAll('.topbar .signin').length,
+				named: document.querySelectorAll('.topbar .avatar.named').length
+			}));
+			check(
+				`${width} ${signed}: the account control is ${signed === 'signed in' ? 'the initials' : '"Sign in"'}`,
+				signed === 'signed in' ? account.named === 1 : account.signin === 1,
+				account
+			);
+
+			if (width === 1660) {
+				const same = await page.evaluate(() => {
+					const bar = [...document.querySelectorAll('.topbar .strip .fund')].map(
+						(f) => `${f.querySelector('.symbol').textContent.trim()} ${f.querySelector('.move')?.textContent.trim()}`
+					);
+					const rail = [...document.querySelectorAll('.rail .fund')].map(
+						(f) => `${f.querySelector('.symbol').textContent.trim()} ${f.querySelector('.pct')?.textContent.trim()}`
+					);
+					return { bar, rail };
+				});
+				check(
+					`1660 ${signed}: the strip's figures are the rail's`,
+					same.bar.length === 4 && same.bar.join() === same.rail.join() && same.bar.every((t) => /%$/.test(t)),
+					same
+				);
+			}
+			if ([1920, 1660, 1440, 1280].includes(width)) await shot(page, `topbar-${width}-${signed.replace(' ', '-')}`);
+		}
+
+		await assertClean(log, `top bar ${signed}`);
+		await page.close();
+		await context.close();
+	}
+
+	// Wide moves: funds leave whole, from the end, and never come back narrower.
+	{
+		const context = await browser.newContext();
+		await answerSnapshots(context, barFixture(true));
+		const page = await context.newPage();
+		await page.setViewportSize({ width: 1920, height: 900 });
+		await open(page, '/macro');
+		await sleep(2500);
+		const counts = [];
+		for (let width = 1920; width >= 1280; width -= 40) {
+			await page.setViewportSize({ width, height: 900 });
+			await sleep(250);
+			const strip = await topBarFits(page, `${width} wide moves`);
+			counts.push([width, strip.funds?.filter((f) => f.shown).length]);
+		}
+		check(
+			'narrowing 1920 to 1280, the funds shown never grow in number, and some drop',
+			counts.every(([, n], i) => i === 0 || n <= counts[i - 1][1]) && counts.at(-1)[1] < counts[0][1],
+			counts
+		);
+		await page.close();
+		await context.close();
+	}
+
+	// Pending: a skeleton per fund, and no figure.
+	{
+		const context = await browser.newContext();
+		await answerSnapshots(context, barFixture(), { hold: 8000 });
+		const page = await context.newPage();
+		await page.setViewportSize({ width: 1660, height: 900 });
+		await open(page, '/macro');
+		await page.waitForSelector('.topbar .strip', { timeout: 15000 }).catch(() => {});
+		await sleep(800);
+		const pending = await page.evaluate(() =>
+			[...document.querySelectorAll('.topbar .strip .fund')].map((f) => ({
+				skeleton: f.querySelectorAll('.move .skeleton, .move [class*="skeleton"]').length > 0,
+				text: f.textContent.trim()
+			}))
+		);
+		check(
+			'pending: a skeleton per fund, and no figure',
+			pending.length === 4 && pending.every((f) => f.skeleton && !/\d/.test(f.text)),
+			pending
+		);
+		await page.close();
+		await context.close();
+	}
+
+	// A fund with no move: drawn without one, never 0.00%.
+	{
+		const rows = barFixture();
+		rows.IWM = { ...rows.IWM, pct: undefined, prevClose: undefined };
+		const context = await browser.newContext();
+		await answerSnapshots(context, rows);
+		const page = await context.newPage();
+		await page.setViewportSize({ width: 1920, height: 900 });
+		await open(page, '/macro');
+		await sleep(2500);
+		const iwm = await page.evaluate(
+			() => [...document.querySelectorAll('.topbar .strip .fund')].find((f) => f.textContent.includes('IWM'))?.textContent.trim() ?? ''
+		);
+		check('a fund with no move is drawn without one, never 0.00%', /^IWM/.test(iwm) && !/\d/.test(iwm.slice(3)), { iwm });
+		await page.close();
+		await context.close();
+	}
+}
+
 /* ---- Run --------------------------------------------------------------- */
 
 const SUITES = {
@@ -3119,7 +3357,8 @@ const SUITES = {
 	dayMove: suiteDayMove,
 	auth: suiteAuth,
 	contrast: suiteContrast,
-	a11y: suiteA11y
+	a11y: suiteA11y,
+	topBar: suiteTopBar
 };
 
 const server = await serve();
