@@ -2,8 +2,9 @@ import { describe as group, expect, it } from 'vitest';
 import type { ApiScreenRow } from '$lib/data/api';
 import {
 	describe,
-	SHORTCUTS,
-	shortcutLabel,
+	describeParts,
+	PRESETS,
+	presetLabel,
 	parseAmount,
 	parseFilter,
 	parseQuery,
@@ -148,28 +149,45 @@ group('words', () => {
 		expect(parseAmount('')).toBeUndefined();
 	});
 
-	it('describes a filter as its pill reads', () => {
-		expect(describe({ column: 'cap', op: 'gt', value: '10000000000' })).toBe('Mkt cap > $10B');
+	it('describes a filter as its token reads', () => {
+		expect(describe({ column: 'cap', op: 'gt', value: '10000000000' })).toBe('Market cap > $10B');
+		expect(describe({ column: 'cap', op: 'gte', value: '1000000000000' })).toBe('Market cap ≥ $1T');
 		expect(describe({ column: 'pct', op: 'lte', value: '-3' })).toBe('Chg % ≤ -3%');
 		expect(describe({ column: 'sector', op: 'is', value: 'Technology|Finance' })).toBe(
 			'Sector is Technology or Finance'
 		);
+		expect(describe({ column: 'verdict', op: 'not', value: 'BEARISH|NEUTRAL' })).toBe(
+			'Signal is not Bearish or Neutral'
+		);
 	});
 
-	it('labels every shortcut chip as its pill reads', () => {
-		const labels = SHORTCUTS.flatMap((g) => g.items.map(shortcutLabel));
-		expect(labels).toEqual([
-			'Chg % > 3%',
-			'Chg % < -3%',
-			'Mkt cap ≥ $200B',
-			'Mkt cap > $10B',
-			'Mkt cap < $2B',
-			'Signal is BULLISH',
-			'Signal is BEARISH',
-			'RSI < 30',
-			'RSI > 70'
+	it('splits a token into column, operator and value, which join to its words', () => {
+		const f = { column: 'cap', op: 'gte', value: '1000000000000' } as const;
+		expect(describeParts(f)).toEqual({ label: 'Market cap', op: '≥', value: '$1T' });
+		const { label, op, value } = describeParts(f);
+		expect(`${label} ${op} ${value}`).toBe(describe(f));
+	});
+
+	it('words every preset in plain English', () => {
+		expect(PRESETS.map(presetLabel)).toEqual([
+			'Up more than 3%',
+			'Down more than 3%',
+			'Market cap over $10B',
+			'Signal is bullish',
+			'Signal is bearish',
+			'RSI under 30',
+			'RSI over 70'
 		]);
-		for (const g of SHORTCUTS) for (const fs of g.items) expect(shortcutLabel(fs)).toBe(fs.map(describe).join(', '));
+	});
+
+	it('words a filter no preset carries without inventing a direction', () => {
+		expect(presetLabel({ column: 'pct', op: 'gt', value: '-2' })).toBe('Chg % over -2%');
+		expect(presetLabel({ column: 'pe', op: 'lte', value: '15' })).toBe('P/E at most 15');
+		expect(presetLabel({ column: 'cap', op: 'gte', value: '2000000000' })).toBe('Market cap at least $2B');
+	});
+
+	it('every preset is a filter the URL grammar accepts', () => {
+		for (const f of PRESETS) expect(parseFilter(`${f.column}:${f.op}:${f.value}`)).toEqual({ ok: true, value: f });
 	});
 
 	it('gives no signal without a move', () => {
