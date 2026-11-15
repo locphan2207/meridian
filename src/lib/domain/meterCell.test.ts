@@ -4,6 +4,8 @@ import type { CheckVerdict } from './checks';
 import {
 	BAND,
 	BAND_COMPACT,
+	GLYPH,
+	GLYPH_LINE,
 	MINI,
 	cellBox,
 	gapAfter,
@@ -139,5 +141,36 @@ describe('the band’s groups (#199)', () => {
 	it('leaves the rail’s meter ungrouped, at its even pitch', () => {
 		expect(MINI.group).toBeUndefined();
 		expect(gapsTotal(MINI, runs)).toBe(10 * MINI.gap);
+	});
+});
+
+describe('the Signal Board row’s glyph (#201)', () => {
+	const mid = GLYPH.height / 2;
+
+	it('is a 14px line through a 28px box, with an 8px cell on it', () => {
+		expect([GLYPH_LINE, GLYPH.height, GLYPH.cell]).toEqual([14, 28, 8]);
+		expect((GLYPH_LINE - (GLYPH.cell ?? 0)) / 2).toBe(3);
+	});
+
+	it('draws a 10px bar 2px above the line or 2px below it', () => {
+		const up = cellBox('above', GLYPH);
+		const down = cellBox('below', GLYPH);
+		expect(up).toEqual({ top: 2, height: 10, inset: 0, origin: 'bottom' });
+		expect(down).toEqual({ top: 16, height: 10, inset: 0, origin: 'top' });
+		expect(mid - (up.top + up.height)).toBe(2);
+		expect(down.top - mid).toBe(2);
+	});
+
+	it('centres a 5px pill on the line, and the hollow one the same size', () => {
+		expect(cellBox('on', GLYPH)).toEqual({ top: 11.5, height: 5, inset: 0, origin: 'center' });
+		expect(cellBox('hollow', GLYPH)).toEqual(cellBox('on', GLYPH));
+	});
+
+	it('keeps every cell inside the box', () => {
+		for (const v of VERDICTS) {
+			const box = cellBox(placeOf(v), GLYPH);
+			expect(box.top).toBeGreaterThanOrEqual(0);
+			expect(box.top + box.height).toBeLessThanOrEqual(GLYPH.height);
+		}
 	});
 });

@@ -86,6 +86,13 @@ export interface Check {
 	detail: string;
 	/** The number the check is reading. */
 	value: string;
+	/**
+	 * The read this check needed did not answer (`ABSENT` with it, always).
+	 * Set only by `failed` below, so the board can word the verdict as a
+	 * failure rather than as "No data" (#201): a failed read makes no claim
+	 * about the name. The meter still draws it hollow — it is not evidence.
+	 */
+	failed?: true;
 }
 
 export interface CheckInput {
@@ -117,8 +124,10 @@ const absent = (name: string, detail = 'No data for this name'): Check => ({
 });
 
 /** A read that did not answer, worded as one. The upstream's own words follow. */
-const failed = (name: string, what: string, failure: Failure | undefined): Check =>
-	absent(name, `${what} unavailable · ${failure?.message ?? 'the upstream did not answer'}`);
+const failed = (name: string, what: string, failure: Failure | undefined): Check => ({
+	...absent(name, `${what} unavailable · ${failure?.message ?? 'the upstream did not answer'}`),
+	failed: true
+});
 
 export function checksFor(input: CheckInput): Check[] {
 	const closes = input.daily?.map((b) => b.close) ?? [];
