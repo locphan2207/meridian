@@ -2,6 +2,7 @@ import type { ApiBar, ApiSectorHeat } from '$lib/data/api';
 import { positions } from './chart';
 import { direction } from './format';
 import { dayValue } from './macro';
+import { sessionTag, type TapeSession } from './session';
 
 /**
  * The market around the open name: the terminal's right rail.
@@ -33,6 +34,16 @@ export const INDEX_FUNDS = [
 	{ symbol: 'DIA', index: 'Dow 30' },
 	{ symbol: 'IWM', index: 'Russell 2000' }
 ] as const;
+
+/**
+ * The word each context block's heading ends on: "Today" while the session is
+ * open, the session's own word outside it ("After hours", "Market closed"),
+ * and nothing before the tape has said which. One function so the index
+ * funds and the name against its market cannot label one moment two ways.
+ */
+export function contextTag(session: TapeSession | undefined): string | undefined {
+	return session === 'regular' ? 'Today' : sessionTag(session);
+}
 
 /** The Select Sector SPDR that holds a name, and the GICS sector it is. */
 export interface SectorOf {

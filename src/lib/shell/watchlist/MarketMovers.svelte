@@ -30,7 +30,7 @@
 	const losers = $derived(ranked.slice(-5).reverse());
 </script>
 
-<div class="movers">
+<section class="movers island" aria-label="{MAP_UNIVERSE} movers">
 	<!-- "Movers" is said by the two columns under it; the room goes to which
 	     index and which session, which are the things that could be wrong. -->
 	<a class="section-label heading" href="/map">
@@ -59,12 +59,12 @@
 			{/each}
 		</div>
 	</div>
-</div>
+</section>
 
 <style>
+	/* An island of its own, last in the rail's column (#204). */
 	.movers {
 		flex: none;
-		border-top: 1px solid var(--ink-rule);
 	}
 
 	/* The heading and each line are a target's height and no more (#189):
