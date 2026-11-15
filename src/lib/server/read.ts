@@ -2,6 +2,9 @@
  * One symbol's read, for the watchlist rail — composed from the reads the
  * terminal already makes for an open symbol, and nothing else.
  *
+ * It carries the band's sentence too, in its parts, for the sign-in screen's
+ * live card (#207) — `readFor`'s own words, never re-worded here.
+ *
  * The band computes its read in the browser from five stores: the company
  * record, a year of daily bars, the crowd, the ownership record and the
  * earnings history. This calls the five functions those stores' routes call —
@@ -80,5 +83,14 @@ export async function signalRead(symbol: string): Promise<ApiSignalRead | null> 
 		...(value(ownershipRes)?.partial ?? []).map((p) => `ownership/${p}`)
 	];
 
-	return { symbol: sym, ...meterOf(r), partial, at: Date.now() };
+	// The sentence and its parts are `readFor`'s own, copied: the sign-in card
+	// draws what the band draws (#207), so nothing here words it again.
+	return {
+		symbol: sym,
+		...meterOf(r),
+		sentence: r.sentence,
+		parts: r.parts.map((p) => ({ ...p })),
+		partial,
+		at: Date.now()
+	};
 }

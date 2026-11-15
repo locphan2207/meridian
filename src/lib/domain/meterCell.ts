@@ -11,7 +11,7 @@
  * Every meter draws from this file: the band's (`ConvictionMeter.svelte`), the
  * rail's mini meter (`ui/MiniMeter.svelte`, drawn by
  * `shell/watchlist/RowMeter.svelte`) and the condensed bar's
- * (`CondensedBar.svelte`). The place comes from `placeOf`; the box from
+ * (`CondensedBar.svelte`), and the sign-in card's (`auth/BrandPanel.svelte`). The place comes from `placeOf`; the box from
  * `cellBox` at the meter's `MeterScale`. So the four places cannot be drawn
  * two ways, and a bar above the line in the band is a bar above the middle in
  * the rail.
@@ -106,6 +106,14 @@ export const MINI: MeterScale = {
  * the meter by shape. `SignalPill` draws it beside the word in the screener.
  */
 export const GLYPH: MeterScale = { height: 28, bar: 10, offset: 2, pill: 5, gap: 0, cell: 8 };
+
+/**
+ * The sign-in screen's live card (#207): 36px, 14px bars 2px off the line, a
+ * 5px pill on it, 3px apart and 9px between groups, the cells sharing the
+ * card's width as the band's do. The band's meter at two-thirds, drawn at
+ * the size `project/SignIn.dc.html` drew it.
+ */
+export const CARD: MeterScale = { height: 36, bar: 14, offset: 2, pill: 5, gap: 3, group: 9 };
 
 /** The glyph's line: wider than its cell by 3px each side, so the cell sits on a line, not a dash. */
 export const GLYPH_LINE = 14;

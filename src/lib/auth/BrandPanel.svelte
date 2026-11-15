@@ -1,0 +1,564 @@
+<script lang="ts">
+	import type { ApiSignalRead } from '$lib/data/api';
+	import { provider } from '$lib/data/provider';
+	import { CHECK_COUNT, CHECK_NAMES, groupRuns } from '$lib/domain/checkNames';
+	import { mapSentence } from '$lib/domain/heat';
+	import { CARD, cellBox, gapAfter, placeOf } from '$lib/domain/meterCell';
+	import { readingTime } from '$lib/domain/priceStamp';
+	import { tape } from '$lib/state/tape.svelte';
+	import Logo from '$lib/ui/Logo.svelte';
+	import Skeleton from '$lib/ui/Skeleton.svelte';
+
+	/*
+	 * The sign-in screen's left panel: the product working, not described (#207).
+	 *
+	 * It said "a terminal that tells you what it thinks" over three stats and
+	 * showed nothing the terminal thinks. Now it shows two things it is saying
+	 * right now — the market map's sentence over the S&P 500, and one name's
+	 * Signal Read — each with the time it was read.
+	 *
+	 * ## Nothing here stands between a person and the form
+	 *
+	 * Every figure is a read that may fail, and none of them is why anyone came
+	 * to this screen. So a card that is waiting is a skeleton, and a card whose
+	 * read failed is not drawn at all: no error panel, no retry, no stand-in.
+	 * The panel closes up around what is left — at worst the lockup, the
+	 * headline and the one count no feed decides, the checks. The form beside
+	 * it knows nothing about any of this.
+	 *
+	 * ## Three reads, once
+	 *
+	 * The tape (`tape.load()` — the shell's own one-shot, TTL-gated read, never
+	 * `start()`, which polls), then the read of the tape's heaviest name, and
+	 * one page of the screener for its count. Nothing polls while the form is
+	 * up: the time on each card says how old it is instead. All three are the
+	 * server's cached compositions, so a busy sign-in page adds no upstream
+	 * load, and the tape this warms is the one the shell would read first after
+	 * signing in.
+	 *
+	 * ## The name is chosen by rule
+	 *
+	 * The largest index weight in the same tape, not a name typed here, so it is
+	 * the one a reader would pick from the map. Its sentence is the terminal's
+	 * character for character: `/api/read` carries `readFor`'s own sentence
+	 * (`server/read.ts`), and this draws its parts without rewording one.
+	 *
+	 * Nothing here reads the session, the account or a credential.
+	 */
+
+	let read = $state<ApiSignalRead | undefined>(undefined);
+	/** The read for `asked` has come back, whatever it said. */
+	let readSettled = $state(false);
+	let listings = $state<number | undefined>(undefined);
+	let listingsSettled = $state(false);
+
+	/* Kicks off the tape and the count. `load` is idempotent, so a rerun costs nothing. */
+	$effect(() => {
+		tape.load();
+		const ctl = new AbortController();
+		const screen = provider.screen;
+		if (!screen) {
+			listingsSettled = true;
+			return;
+		}
+		screen('', ctl.signal)
+			.then((page) => {
+				// No listing searched is a roster that could not be read, not a market of none.
+				listings = page.total > 0 ? page.total : undefined;
+			})
+			.catch(() => (listings = undefined))
+			.finally(() => {
+				if (!ctl.signal.aborted) listingsSettled = true;
+			});
+		return () => ctl.abort();
+	});
+
+	const overview = $derived(tape.overview);
+
+	/** Every member of the map, across its sectors. */
+	const members = $derived(overview?.sectors.flatMap((s) => s.names) ?? []);
+
+	/*
+	 * The tape is drawable when the map has members and either a sector's
+	 * move to rank or most of them unpriced — the two cases `mapSentence`
+	 * words. A tape whose map failed (`mapError`, no members) is not drawn.
+	 */
+	const tapeDrawable = $derived(
+		!!overview &&
+			!overview.mapError &&
+			members.length > 0 &&
+			(overview.unpriced > members.length / 2 || overview.sectors.some((s) => s.pct !== undefined))
+	);
+	const tapePending = $derived(!overview && !tape.settled);
+
+	const leader = $derived(
+		tapeDrawable
+			? members.reduce((top, m) => (m.weight > top.weight ? m : top), members[0]).symbol
+			: undefined
+	);
+
+	/* The leader's read, once. A plain variable, not state: what was asked is control flow. */
+	let asked = '';
+	$effect(() => {
+		const symbol = leader;
+		const ask = provider.signalRead;
+		if (!symbol || symbol === asked) return;
+		asked = symbol;
+		readSettled = false;
+		if (!ask) {
+			readSettled = true;
+			return;
+		}
+		ask(symbol)
+			.then((r) => (read = r ?? undefined))
+			.catch(() => (read = undefined))
+			.finally(() => (readSettled = true));
+	});
+
+	/*
+	 * A read with no check answered says "nothing to read yet", which is true
+	 * and is not a read; during an outage that is what most of a read is. It
+	 * is left out, like a failed one.
+	 */
+	const readDrawable = $derived(
+		!!read?.parts && read.parts.length > 0 && read.bullish + read.bearish + read.neutral > 0
+	);
+	const readPending = $derived(tapePending || (!!leader && !readSettled));
+
+	const breadth = $derived(
+		overview ? { up: overview.advancing, down: overview.declining } : { up: 0, down: 0 }
+	);
+
+	/*
+	 * The meter's groups (#199) come from the check table, whose order is the
+	 * meter's; a meter of another length is drawn ungrouped rather than grouped
+	 * wrongly.
+	 */
+	const runs = $derived(
+		read && read.meter.length === CHECK_COUNT
+			? groupRuns(Object.keys(CHECK_NAMES).map((name) => ({ name })))
+			: [read?.meter.length ?? 0]
+	);
+	const cells = $derived(
+		(read?.meter ?? []).map((verdict, i) => {
+			const place = placeOf(verdict);
+			const box = cellBox(place, CARD);
+			return { place, top: box.top, height: box.height, before: i ? gapAfter(CARD, runs, i - 1) : 0 };
+		})
+	);
+
+	/* The tally in the band's words and order; "no data" only when some check had none. */
+	const tally = $derived(
+		read
+			? [
+					...(read.bullish + read.bearish + read.neutral
+						? [
+								{ n: read.bullish, k: 'bullish', tone: read.bullish ? 'up' : '' },
+								{ n: read.bearish, k: 'bearish', tone: read.bearish ? 'down' : '' },
+								{ n: read.neutral, k: 'neutral', tone: 'ink' }
+							]
+						: []),
+					...(read.absent ? [{ n: read.absent, k: 'no data', tone: 'ink' }] : [])
+				]
+			: []
+	);
+	const tallyLabel = $derived(
+		read ? `${read.symbol}: ${tally.map((t) => `${t.n} ${t.k}`).join(', ')}` : ''
+	);
+
+	const when = (at: number) => readingTime(at, Date.now(), { seconds: false });
+
+	/* The figures under the cards, each a count read rather than typed. */
+	const mapNames = $derived(tapeDrawable ? members.length : undefined);
+
+	const anyCard = $derived(tapePending || tapeDrawable || readPending || readDrawable);
+</script>
+
+<section class="brand island" aria-label="What Meridian is saying right now">
+	<svg class="orbit" aria-hidden="true" width="560" height="560" viewBox="0 0 560 560" fill="none">
+		<circle cx="280" cy="280" r="279" />
+		<path d="M0 280h560" />
+	</svg>
+
+	<Logo size={24} wordmarkSize={17} />
+
+	<div class="pitch">
+		<h1>A terminal that tells you what it thinks.</h1>
+		<p>
+			Every name read on its checks into one sentence, and a map of the whole tape.{#if anyCard}{' '}This
+				is what it is saying right now.{/if}
+		</p>
+	</div>
+
+	{#if anyCard}
+		<div class="cards">
+			{#if tapePending}
+				<div class="card" aria-hidden="true">
+					<Skeleton width="60%" height="11px" />
+					<Skeleton height="20px" />
+					<Skeleton width="80%" height="20px" />
+					<Skeleton height="8px" />
+				</div>
+			{:else if tapeDrawable && overview}
+				<article class="card">
+					<div class="eyebrow">
+						<span class="what">Market map · S&amp;P 500</span>
+						<span class="when">{when(overview.at)}</span>
+					</div>
+					<p class="sentence">{mapSentence(overview)}</p>
+					{#if breadth.up + breadth.down > 0}
+						<div class="foot">
+							<div
+								class="breadth"
+								role="img"
+								aria-label="{breadth.up.toLocaleString('en-US')} names up, {breadth.down.toLocaleString('en-US')} down"
+							>
+								{#if breadth.up}<span class="up" style:flex-grow={breadth.up}></span>{/if}
+								{#if breadth.down}<span class="down" style:flex-grow={breadth.down}></span>{/if}
+							</div>
+							<div class="counts">
+								<span><span class="n" data-tone="up">{breadth.up.toLocaleString('en-US')}</span> up</span>
+								<span><span class="n" data-tone="down">{breadth.down.toLocaleString('en-US')}</span> down</span>
+							</div>
+						</div>
+					{/if}
+				</article>
+			{/if}
+
+			{#if readPending}
+				<div class="card" aria-hidden="true">
+					<Skeleton width="50%" height="11px" />
+					<Skeleton height="20px" />
+					<Skeleton width="70%" height="20px" />
+					<Skeleton height="36px" />
+				</div>
+			{:else if readDrawable && read?.parts}
+				<article class="card">
+					<div class="eyebrow">
+						<span class="what">Signal Read · {read.symbol}</span>
+						<span class="when">{when(read.at)}</span>
+					</div>
+					<p class="sentence">{#each read.parts as part, i (i)}{#if part.kind === 'stance'}<em class="stance" data-tone={part.tone}>{part.text}</em>{:else if part.kind === 'basis'}<span class="basis">{part.text}</span>{:else}{part.text}{/if}{/each}</p>
+					<div class="foot">
+						<div class="meter" role="img" aria-label={tallyLabel} style:height="{CARD.height}px">
+							<span class="line" style:top="{CARD.height / 2 - 0.5}px"></span>
+							{#each cells as c, i (i)}
+								<span class="slot" style:margin-left="{c.before}px">
+									<span class="cell" data-place={c.place} style:top="{c.top}px" style:height="{c.height}px"></span>
+								</span>
+							{/each}
+						</div>
+						<div class="counts tally">
+							{#each tally as t (t.k)}
+								<span><span class="n" data-tone={t.tone}>{t.n}</span> {t.k}</span>
+							{/each}
+						</div>
+					</div>
+				</article>
+			{/if}
+		</div>
+	{/if}
+
+	<dl class="proof">
+		{#if listings !== undefined}
+			<div class="stat">
+				<dt>{listings.toLocaleString('en-US')}</dt>
+				<dd>US common stocks, every one searchable</dd>
+			</div>
+		{:else if !listingsSettled}
+			<div class="stat" aria-hidden="true">
+				<Skeleton width="72px" height="26px" />
+				<Skeleton width="160px" height="12px" />
+			</div>
+		{/if}
+		<div class="stat">
+			<dt>{CHECK_COUNT}</dt>
+			<dd>checks behind each sentence</dd>
+		</div>
+		{#if mapNames !== undefined}
+			<div class="stat">
+				<dt>{mapNames.toLocaleString('en-US')}</dt>
+				<dd>S&amp;P 500 names on one map</dd>
+			</div>
+		{:else if tapePending}
+			<div class="stat" aria-hidden="true">
+				<Skeleton width="56px" height="26px" />
+				<Skeleton width="140px" height="12px" />
+			</div>
+		{/if}
+	</dl>
+</section>
+
+<style>
+	.brand {
+		position: relative;
+		overflow: clip;
+		display: flex;
+		flex-direction: column;
+		padding: 40px 48px 36px;
+		min-width: 0;
+	}
+
+	/* The mark's circle and meridian, at the panel's corner. Decoration. */
+	.orbit {
+		position: absolute;
+		right: -150px;
+		top: -190px;
+		pointer-events: none;
+	}
+
+	.orbit circle,
+	.orbit path {
+		stroke: var(--ink-rule-soft);
+	}
+
+	.pitch {
+		position: relative;
+		margin-top: 64px;
+		max-width: 640px;
+	}
+
+	h1 {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: var(--text-auth-headline);
+		font-weight: 400;
+		line-height: 1.075;
+		letter-spacing: -0.015em;
+		text-wrap: balance;
+	}
+
+	.pitch p {
+		margin: 18px 0 0;
+		max-width: 520px;
+		font-size: var(--text-body);
+		line-height: 1.55;
+		color: var(--ink-secondary);
+		text-wrap: pretty;
+	}
+
+	.cards {
+		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		margin-top: 40px;
+	}
+
+	.card {
+		flex: 1 1 300px;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding: 18px 20px;
+		border-radius: var(--r-tile);
+		background: var(--raised);
+	}
+
+	.eyebrow {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 12px;
+		font-family: var(--font-num);
+		font-size: var(--text-label);
+	}
+
+	.what {
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--accent);
+	}
+
+	.when {
+		color: var(--ink-label);
+		white-space: nowrap;
+	}
+
+	.sentence {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: var(--text-read-narrow);
+		line-height: 1.32;
+		text-wrap: pretty;
+	}
+
+	/* The stance as the band sets it (`TheRead.svelte`): italic, in its side's text tone. */
+	.stance {
+		font-style: italic;
+	}
+
+	.stance[data-tone='bull'] {
+		color: var(--verdict-bull-text);
+	}
+
+	.stance[data-tone='bear'] {
+		color: var(--verdict-bear-text);
+	}
+
+	.basis {
+		color: var(--ink-label);
+	}
+
+	.foot {
+		margin-top: auto;
+		padding-top: 6px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.breadth {
+		display: flex;
+		gap: 2px;
+		height: 8px;
+	}
+
+	.breadth span {
+		flex: 0 1 0;
+		border-radius: var(--r-bar);
+	}
+
+	.breadth .up {
+		background: var(--up);
+	}
+
+	.breadth .down {
+		background: var(--down);
+	}
+
+	.counts {
+		display: flex;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 2px 12px;
+		font-size: var(--text-small);
+		color: var(--ink-secondary);
+	}
+
+	.counts.tally {
+		justify-content: flex-start;
+	}
+
+	.n {
+		font-family: var(--font-num);
+	}
+
+	.n[data-tone='up'] {
+		color: var(--up-text);
+	}
+
+	.n[data-tone='down'] {
+		color: var(--down-text);
+	}
+
+	.n[data-tone='ink'] {
+		color: var(--ink-body);
+	}
+
+	/* The meter, from `CARD` in `domain/meterCell.ts`: the band's four places at two-thirds. */
+	.meter {
+		position: relative;
+		display: flex;
+	}
+
+	.line {
+		position: absolute;
+		left: 0;
+		right: 0;
+		height: 1px;
+		background: var(--meter-line);
+	}
+
+	.slot {
+		position: relative;
+		flex: 1 1 0;
+	}
+
+	.cell {
+		position: absolute;
+		left: 0;
+		right: 0;
+		border-radius: var(--r-bar);
+		background: var(--verdict-neutral);
+	}
+
+	.cell[data-place='above'] {
+		background: var(--verdict-bull-strong);
+	}
+
+	.cell[data-place='below'] {
+		background: var(--verdict-bear-strong);
+	}
+
+	.cell[data-place='hollow'] {
+		background: var(--raised);
+		box-shadow: inset 0 0 0 1px var(--verdict-absent);
+	}
+
+	.proof {
+		position: relative;
+		margin: auto 0 0;
+		padding-top: 36px;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 16px 48px;
+	}
+
+	.stat {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	dt {
+		font-family: var(--font-num);
+		font-size: var(--text-symbol);
+		line-height: 1.1;
+	}
+
+	dd {
+		margin: 0;
+		font-size: var(--text-row);
+		color: var(--ink-secondary);
+	}
+
+	@media (max-width: 1023px) {
+		.brand {
+			padding: 32px 24px;
+		}
+
+		.pitch {
+			margin-top: 40px;
+		}
+	}
+
+	@media (max-width: 767px) {
+		.brand {
+			padding: 28px 16px 32px;
+		}
+
+		/* At 390 the circle's meridian runs through the headline; the lockup carries the mark. */
+		.orbit {
+			display: none;
+		}
+
+		.pitch {
+			margin-top: 28px;
+		}
+
+		.cards {
+			margin-top: 28px;
+		}
+
+		.card {
+			padding: 16px;
+		}
+
+		.proof {
+			padding-top: 28px;
+			gap: 16px 32px;
+		}
+	}
+</style>
