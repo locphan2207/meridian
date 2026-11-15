@@ -24,7 +24,7 @@
 
 <form onsubmit={submit}>
 	<header>
-		<!-- h2: the editorial panel's headline is the page's h1. -->
+		<!-- h2: the brand panel's headline is the page's h1. -->
 		<h2>{title}</h2>
 		<!--
 			This read "Simulated data · no live brokerage connection." Half of it
@@ -119,8 +119,17 @@
 			{#if isSignup}
 				Already have an account? <a href="/signin">Sign in</a>
 			{:else}
-				New to Meridian? <a href="/signup">Create one</a>
+				New to Meridian? <a href="/signup">Create an account</a>
 			{/if}
+		</p>
+		<!--
+			True because Meridian has one tier: every view on the left, and
+			every other, is open signed out (CLAUDE.md, Billing). What an
+			account adds is the watchlist and the view, kept server-side.
+		-->
+		<p class="aside">
+			Everything on the left is open without an account. Signing in keeps your watchlist and your
+			view across devices.
 		</p>
 	{/if}
 </form>
@@ -135,7 +144,8 @@
 	header {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 8px;
+		margin-bottom: 12px;
 	}
 
 	h2 {
@@ -205,8 +215,8 @@
 	}
 
 	.box {
-		width: 15px;
-		height: 15px;
+		width: 18px;
+		height: 18px;
 		border-radius: var(--r-pill);
 		border: 1px solid var(--ink-border);
 		display: grid;
@@ -229,8 +239,9 @@
 	}
 
 	.primary {
-		height: 44px;
-		border-radius: var(--r-field);
+		height: 48px;
+		margin-top: 4px;
+		border-radius: var(--r-tile);
 		background: var(--accent);
 		color: var(--desk);
 		font-size: var(--text-control);
@@ -261,6 +272,15 @@
 
 	.switch a:hover {
 		color: var(--accent-text);
+	}
+
+	.aside {
+		margin: 8px 0 0;
+		padding-top: 20px;
+		border-top: 1px solid var(--ink-rule-soft);
+		font-size: var(--text-small);
+		line-height: 1.5;
+		color: var(--ink-label);
 	}
 
 	.met {
