@@ -484,6 +484,7 @@
 	--text-read-narrow: calc(21px * var(--type-scale) + var(--type-lift)); /* a view's sentence below 768 */
 	--text-symbol: calc(28px * var(--type-scale) + var(--type-lift));
 	--text-hero-stat: calc(18px * var(--type-scale) + var(--type-lift));
+	--text-profile-name: calc(24px * var(--type-scale) + var(--type-lift)); /* the company's name atop Overview (#197) */
 	--text-body: calc(15px * var(--type-scale) + var(--type-lift));
 	--text-control: calc(14px * var(--type-scale) + var(--type-lift));
 	--text-lead: calc(14px * var(--type-scale) + var(--type-lift)); /* form copy, headline leads */
@@ -571,6 +572,7 @@
 		--text-read: calc(26px * var(--type-scale) + var(--type-lift));
 		--text-symbol: calc(24px * var(--type-scale) + var(--type-lift));
 		--text-hero-stat: calc(20px * var(--type-scale) + var(--type-lift));
+		--text-profile-name: calc(21px * var(--type-scale) + var(--type-lift)); /* 24 on a phone's drawer, with the reading lift */
 		--text-body: calc(16px * var(--type-scale) + var(--type-lift));
 		--text-control: calc(15px * var(--type-scale) + var(--type-lift));
 		--text-ui: calc(13.5px * var(--type-scale) + var(--type-lift));
