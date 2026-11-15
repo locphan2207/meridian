@@ -155,9 +155,10 @@
 	const BADGE = 18;
 
 	/*
-	 * Both measured. The height is CSS's to decide — 220px at desk widths, 240
+	 * Both measured. The height is CSS's to decide — 220px at desk widths, 199
 	 * on a phone, where the chart is the full width of a narrow column and
-	 * would otherwise be a strip — and the SVG is drawn to whatever it got.
+	 * would otherwise be a strip, under a toolbar a line taller than the
+	 * embed's — and the SVG is drawn to whatever it got.
 	 */
 	let width = $state(0);
 	let H = $state(0);
@@ -557,9 +558,13 @@
 		color: var(--ink-caption);
 	}
 
+	/* A phone: 240 was the chart before #205 put the mean toggles on a line
+	   of their own above it. The plot gives that line's height back (measured), so the
+	   island is the height it was and the drawer's tabs start where they did
+	   (the phone suite's budget). */
 	@media (max-width: 767px) {
 		.chart {
-			height: 240px;
+			height: 199px;
 		}
 	}
 

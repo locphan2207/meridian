@@ -389,6 +389,7 @@
 			means={meanChips}
 			meansPending={!symbol || (daily === undefined && !bars.settled(symbol, '1Y'))}
 			{overlays}
+			offerMeans={!tradingViewChart}
 		/>
 		<!-- With no symbol yet, the embed has nothing to draw; our own chart's
 		     skeleton stands in for it, at the same height. -->
