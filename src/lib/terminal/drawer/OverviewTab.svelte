@@ -1,13 +1,9 @@
 <script lang="ts">
 	import type { SymbolView } from '$lib/data/view';
-	import { pctOr, type NONE } from '$lib/domain/format';
-	import {
-		performance as performanceOf,
-		statistics,
-		type QuoteView,
-		type Stat
-	} from '$lib/domain/quote';
-	import type { CompanyRecord } from '$lib/state/company.svelte';
+	import { performance as performanceOf, statistics, type QuoteView, type Tile } from '$lib/domain/quote';
+	import { company, type CompanyRecord } from '$lib/state/company.svelte';
+	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
+	import PerformanceCard from './PerformanceCard.svelte';
 	import ProfileBlock from './ProfileBlock.svelte';
 	import StatGrid from './StatGrid.svelte';
 
@@ -21,112 +17,176 @@
 	let { symbol, view, record, quote }: Props = $props();
 
 	/*
-	 * The blocks are built in `domain/quote.ts`.
+	 * Three cards (#197): the profile, wider, with performance beside it from
+	 * 1024 and under it below; then the key statistics as tiles.
 	 *
-	 * They were assembled here, and the assembly is what made them wrong. The
-	 * performance block scaled the day's move by 1.4, 3.1, 6.4 and 8.2 and
-	 * presented the results as trailing returns over four windows; a valuation
-	 * block divided P/E by 40% of the forward P/E and called it PEG, which has no
-	 * growth term in it. Both are real computations over real inputs now, and both
-	 * belong next to the other formatting rather than in markup.
+	 * The figures are built in `domain/quote.ts`, the bars' scale and the
+	 * 52-week distances in `domain/overview.ts`. They were assembled here once,
+	 * and the assembly is what made them wrong: the performance block scaled the
+	 * day's move by four constants and called the results trailing returns.
 	 *
-	 * No figure appears twice on this tab. The valuation block is gone — three
-	 * of its four rows were already in Key statistics, and the fourth, PEG, is
-	 * there now. Nor does the tab repeat another one: short interest and implied
-	 * vol are Signals → Positioning's, the next report date is the Earnings
-	 * tab's and the header strip's.
+	 * No figure appears twice on this tab. Nor does the tab repeat another one:
+	 * short interest and implied vol are Signals → Positioning's, the next
+	 * report date is the Earnings tab's and the header strip's. The Range block
+	 * that sat beside Performance is the 52-week tiles' distances now.
 	 */
-	const stats = $derived<Stat[]>(statistics(view));
-	const performance = $derived<Stat[]>(performanceOf(view));
-
-	// Where the price sits against its own 52-week range — real exactly when the
-	// range is, and absent rather than computed off a fabricated bound.
-	const vsHigh = $derived(
-		view?.px !== undefined && view.company?.week52High
-			? (view.px / view.company.week52High - 1) * 100
-			: undefined
-	);
-	const vsLow = $derived(
-		view?.px !== undefined && view.company?.week52Low
-			? (view.px / view.company.week52Low - 1) * 100
-			: undefined
-	);
-
-	const range = $derived<Stat[]>([
-		{ k: 'vs 52w high', v: pctOr(vsHigh) },
-		{ k: 'vs 52w low', v: pctOr(vsLow) }
-	]);
+	const stats = $derived(statistics(view));
+	const performance = $derived(performanceOf(view));
 
 	/*
-	 * Every figure in the grids is drawn from the company record, so one flag
-	 * covers them; the profile above has a store and a wait of its own. (The analyst ratings that used to sit between these grids
-	 * are the Coverage group on Signals now, beside the check they back.)
-	 *
-	 * `settled` is the right test rather than "is `company` undefined": it is set
-	 * once the request comes back *whatever it returned*, which is exactly the
-	 * moment an em dash stops being a lie and starts being the answer. Until
-	 * then this tab printed a full column of dashes over a record that was still
-	 * in flight — sixteen of them for a name that had thirteen real figures a
-	 * few hundred milliseconds later.
+	 * `settled` rather than "is `company` undefined": it is set once the
+	 * request comes back *whatever it returned*, which is exactly the moment
+	 * an em dash stops being a lie and starts being the answer.
 	 */
 	const pending = $derived(!record.settled);
+
+	/* The whole record failed: no figure in either card can be drawn, so each
+	   says so in its own panel, with a retry. The profile has its own store
+	   and its own error, and the Today row is the price snapshot's. */
+	const failed = $derived(record.settled && !record.company && !!record.error);
+
+	/*
+	 * One read failed: the tiles and rows it answers for say "Unavailable",
+	 * and this line names the read, as the profile's Sources line names a
+	 * source that did not answer. Only the reads behind a figure this tab
+	 * draws: the targets and the chain are Signals'.
+	 */
+	const READ: Record<string, string> = {
+		quote: 'Nasdaq’s quote',
+		summary: 'Nasdaq’s summary',
+		valuation: 'Nasdaq’s valuation figures',
+		history: 'the daily history',
+		benchmark: 'the S&P 500’s history'
+	};
+	const unanswered = $derived(
+		Object.keys(READ).filter((r) => record.company?.partial.includes(r))
+	);
+	const why = $derived(
+		unanswered.length ? `${sentence(unanswered.map((r) => READ[r]))} did not answer` : undefined
+	);
+	const tiles = $derived(stats.map((t: Tile) => ({ ...t, why: t.failed ? why : undefined })));
+	const anyFailed = $derived(
+		stats.some((t) => t.failed) ||
+			performance.horizons.some((r) => r.failed) ||
+			performance.relative.failed
+	);
+
+	function sentence(parts: string[]): string {
+		const s = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+		return s.charAt(0).toUpperCase() + s.slice(1);
+	}
 </script>
 
 <div class="overview">
-	<!-- What the company is, above what it trades at. Its own store and its
-	     own error: the profile's upstreams failing leaves the figures alone. -->
-	<ProfileBlock {symbol} fallbackName={record.company?.name} />
+	<div class="top">
+		<!-- What the company is, beside how it has traded. Its own store and its
+		     own error: the profile's upstreams failing leaves the figures alone. -->
+		<article class="card profile">
+			<ProfileBlock {symbol} fallbackName={record.company?.name} />
+		</article>
 
-	<div class="columns">
-		<div class="col">
-			<!-- Phone only. Below 768 the header hides its stat strip, and these are
-			     the strip's own cells, so the day's range has a home at every width
-			     without being formatted twice. They come from the price snapshot
-			     rather than the company record, so they wait on that. -->
-			<div class="session">
-				<StatGrid title="Session" stats={quote.session} pending={quote.pricePending} />
-			</div>
-			<StatGrid title="Key statistics" {stats} {pending} />
-		</div>
-
-		<div class="col">
-			<StatGrid title="Performance" stats={performance} columns={1} {pending} />
-			<StatGrid title="Range" stats={range} columns={1} {pending} />
-		</div>
+		<article class="card performance">
+			{#if failed}
+				<h2 class="title">Performance</h2>
+				<ErrorPanel
+					title="Performance is unavailable"
+					detail={record.error ?? ''}
+					onretry={() => company.load(symbol)}
+				/>
+			{:else}
+				<PerformanceCard {performance} {pending} pricePending={quote.pricePending} {why} />
+			{/if}
+		</article>
 	</div>
+
+	<!-- Phone only. Below 768 the header hides its stat strip, and these are
+	     the strip's own cells, so the day's range has a home at every width
+	     without being formatted twice. They come from the price snapshot
+	     rather than the company record, so they wait on that. -->
+	<section class="session" aria-labelledby="overview-session">
+		<h2 class="title" id="overview-session">Session</h2>
+		<StatGrid label="Session" cells={quote.session} pending={quote.pricePending} />
+	</section>
+
+	<section class="stats" aria-labelledby="overview-stats">
+		<h2 class="title" id="overview-stats">Key statistics</h2>
+		{#if failed}
+			<div class="card">
+				<ErrorPanel
+					title="Key statistics are unavailable"
+					detail={record.error ?? ''}
+					onretry={() => company.load(symbol)}
+				/>
+			</div>
+		{:else}
+			<StatGrid label="Key statistics" cells={tiles} {pending} />
+			{#if !pending && anyFailed && why}
+				<p class="unanswered">{why}; the figures it answers for are marked unavailable.</p>
+			{/if}
+		{/if}
+	</section>
 </div>
 
 <style>
-	/* The tab's one scroller: the profile and the statistics scroll together. */
+	/* The tab's one scroller: the cards and the tiles scroll together. */
 	.overview {
 		flex: 1;
 		min-height: 0;
 		overflow: auto;
 		display: flex;
 		flex-direction: column;
+		gap: 12px;
+		padding: 16px;
 	}
 
-	.columns {
+	/* The profile beside performance from 1024, at the board's 3 : 2; one
+	   column under 1024, the profile first. */
+	.top {
 		display: grid;
-		/* Key statistics is a two-up grid and the right-hand blocks are one
-		   column each, so the left takes the larger share. Height is set by
-		   rows, not by this split: the right column's nine (Performance and
-		   Range) are the taller side. The profile above them makes the tab
-		   longer than a 1440×900 pane, which the drawer allows: it takes the
-		   height its content needs and the column scrolls. */
-		grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		align-items: start;
+		gap: 12px;
 	}
 
-	.col {
-		padding: 12px 16px;
+	/* A card inside the drawer's island (#193): raised, rounded, no outline. */
+	.card {
+		min-width: 0;
+		border-radius: var(--r-tile);
+		background: var(--raised);
+	}
+
+	.performance {
+		padding: 18px 20px;
+	}
+
+	.title {
+		margin: 0;
+		font-size: var(--text-ui);
+		font-weight: 600;
+		color: var(--ink-body);
+	}
+
+	.performance > .title {
+		margin-bottom: 12px;
+	}
+
+	.session,
+	.stats {
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
+		gap: 8px;
 		min-width: 0;
 	}
 
-	.col + .col {
-		border-left: 1px solid var(--ink-rule-soft);
+	.session > .title,
+	.stats > .title {
+		margin: 6px 4px 0;
+	}
+
+	.unanswered {
+		margin: 0 4px;
+		font-size: var(--text-caption);
+		color: var(--ink-caption);
 	}
 
 	/* At 768 and up the header's strip shows these figures. */
@@ -134,19 +194,17 @@
 		display: none;
 	}
 
-	/* Below 768 the drawer's columns stack into one. */
+	@media (max-width: 1023px) {
+		.top {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	/* Edge to edge below 768, as the island is: the cards keep their surface
+	   and radius, the tab keeps a phone's gutter. */
 	@media (max-width: 767px) {
-		.columns {
-			grid-template-columns: 1fr;
-		}
-
 		.session {
-			display: contents;
-		}
-
-		.col + .col {
-			border-left: none;
-			border-top: 1px solid var(--ink-rule-soft);
+			display: flex;
 		}
 	}
 </style>
