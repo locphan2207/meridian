@@ -117,6 +117,7 @@
 	   12px in label ink, as a column head reads (#208). */
 	.th {
 		align-self: stretch;
+		flex: 1;
 		font-size: var(--text-caption);
 		color: var(--ink-label);
 		white-space: nowrap;
