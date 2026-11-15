@@ -519,7 +519,8 @@ the drawer at 11px, so the grid scrolls sideways at the desk as it does on a
 tablet, its head moving with its rows. Fixed widths that are not text keep
 their pixels; the screener's columns are those, with the name (150 → 180) and
 the sector (118 → 124) taking more from 1600, out of the empty space beside the
-grid, and the top bar's search field 220 → 242. The map's tile labels are not
+grid. The top bar's search field grew 220 → 242 there until #203 made it 190
+at every desk width, its placeholder the one word "Search". The map's tile labels are not
 on the ladder at all: they are sized from each tile's area, which is geometry
 rather than reading type.
 
@@ -757,18 +758,34 @@ account control says "Sign in". `check:ui` measures the press itself, not the
 box (`underTarget()`), at 1440, 820 and 390, and anything deliberately smaller
 carries `data-target-exempt` with its reason beside it.
 
+**The top bar** is one row at every width, left to right: the lockup, the five
+views, then from 1280 the index-fund strip, the session word and its dot, the
+search field and the account control (#203). The strip is SPY, QQQ, DIA and
+IWM, each its symbol and its day move — outside the session the last close's,
+with no date — linking to its terminal, and it takes the bar's remaining
+width, right-aligned. Its figures are the right rail's own state (`live`, the
+price store's snapshot), so the two cannot disagree. A fund that does not fit
+is dropped whole from the end, never clipped or ellipsised; pending is a
+skeleton per fund and a fund with no move draws a dash beside its symbol.
+Search is 190px with its ⌘K hint, between the session and the account from
+768 up (150px without the hint from 1024 to 1279, the magnifier from 768 to
+1023); the phone keeps it beside the lockup. The views keep their labels, the
+map's being "Map" at every width. `topBarFits` in `check:ui` holds the row at
+768, 820, 1024, 1280, 1440, 1660 and 1920, signed out and in.
+
 The layout changes, not just the spacing:
 
 - **≥1600** — full three-column terminal, with the type a tenth larger (see
-  Type). Rails and grids keep their widths; only the screener's name column,
-  the search field and the Ownership tab's dates grow. The right rail is the
+  Type). Rails and grids keep their widths; only the screener's name column
+  and the Ownership tab's dates grow. The right rail is the
   market around the open name, which no drawer tab shows: the four index funds
   (SPY, QQQ, DIA, IWM) with the session's line, the name's move against its
   Select Sector SPDR and SPY with one sentence under the bars, and the 10- and
   2-year yields with the next Fed decision, which opens Macro.
 - **1280–1599** — right rail collapses, and its contents go with it: they have
   no other home at this width, which the owner accepted in October 2026 over a
-  rail that repeated two tabs. Fear & greed stays on Signals. The drawer gains
+  rail that repeated two tabs — except the index funds' day moves, which the
+  top bar's strip carries from 1280 up (#203). Fear & greed stays on Signals. The drawer gains
   no tab and the tab order is the same at every width. The watchlist keeps
   its 248px (one width from 1280 up since #193; it was 184 here and 232 from
   1600).
@@ -777,8 +794,8 @@ The layout changes, not just the spacing:
 - **768–1023** — the desk's layout on the phone's type: the ladder carries the
   same touch lift (see Type), so every type-driven fix the phone needed applies
   here too, and only the single column, the bottom bar and the phone's dropped
-  cells stay below 768. The top bar keeps its five views with the map as "Map",
-  search as its magnifier, and the full lockup, mark and wordmark, with the
+  cells stay below 768. The top bar keeps its five views, search as its
+  magnifier before the account, and the full lockup, mark and wordmark, with the
   bar's gap at 8px and the status cluster down to the avatar. Before the lift the bar
   had run 62px past the right edge with "Market map" in full, unseen, because
   the frame clips rather than scrolls. The quote header
@@ -1015,6 +1032,19 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-15 — The top bar carries the index funds; search moves right**
+  (#203, part of #185; the owner approved the canvas on 14 November: "Ignore
+  the old design rules"). At 1440 the bar's right half was empty and the
+  market's state was one word, while the four index funds that say how the
+  market is doing were drawn only from 1600, in the right rail. From 1280 the
+  bar now reads: lockup, the five views, a strip of SPY, QQQ, DIA and IWM
+  with their day moves, right-aligned in the remaining width, the session
+  word, search, the account. The strip reads the rail's own state, so the two
+  cannot disagree, and drops a fund whole from the end when it does not fit.
+  Search went from beside the lockup to before the account from 768 up, 190px
+  with "Search" and ⌘K (it was 220, 242 from 1600, with "Symbol, option, or
+  news…"); the phone's bar is unchanged. Supersedes the desk label "Market
+  map": the map is "Map" at every width, as it already was from 768 to 1023.
 - **2026-11-15 — The Signal Board, grouped like the meter, the verdict a mark
   and a word** (#201, part of #185; the owner approved replacing the boxed
   pills on 14 November: "Ignore the old design rules"). The Signals tab was
