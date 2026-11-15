@@ -21,7 +21,9 @@ import ListBullets from 'phosphor-svelte/lib/ListBullets';
  * a different view. `Gavel` for Politicians, rather than `Bank`, which is
  * Macro's: a gavel is the chamber's own mark, and the view is what its
  * members disclosed. Its `short` is "Congress" because "Politicians" is
- * eleven characters and the phone's bar has five slots at 390px.
+ * eleven characters and the phone's bar has five slots at 390px. The map is
+ * "Map" at every width since #203 (it was "Market map" from 1024 up): the
+ * index-fund strip needed the room in the top bar.
  *
  * The watchlist is not here. It is not a view but the rail beside every view:
  * at desk width it is always on screen, and below 1280 it is a toggle before the
@@ -47,7 +49,7 @@ export const WATCHLIST_ICON = ListBullets;
 export function destinations(symbol: string): Destination[] {
 	return [
 		{ label: 'Terminal', short: 'Terminal', href: `/terminal/${symbol}`, match: '/terminal', icon: ChartLine },
-		{ label: 'Market map', short: 'Map', href: '/map', match: '/map', icon: Layout },
+		{ label: 'Map', short: 'Map', href: '/map', match: '/map', icon: Layout },
 		{ label: 'Macro', short: 'Macro', href: '/macro', match: '/macro', icon: Bank },
 		{ label: 'Screener', short: 'Screener', href: '/screener', match: '/screener', icon: Funnel },
 		{ label: 'Politicians', short: 'Congress', href: '/politicians', match: '/politicians', icon: Gavel }
