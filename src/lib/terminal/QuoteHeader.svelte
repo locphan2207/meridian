@@ -580,11 +580,24 @@
 		.quote {
 			--logo-size: 40px;
 			--logo-radius: var(--r-tile);
-			padding: 6px 16px 14px;
+			/* Spaced tighter than the board (6 / 12 / 14) so the drawer's tabs
+			   still start above y=645 with an extended print and its stamp:
+			   the identity is a logo's height where it was a line's, and that
+			   is paid for here (measured 633 against main's 627). */
+			padding: 2px 16px 6px;
 			flex-direction: column;
 			align-items: stretch;
 			flex-wrap: nowrap;
-			gap: 10px;
+			gap: 6px;
+		}
+
+		.price {
+			gap: 2px;
+		}
+
+		.after-hours,
+		.as-of {
+			line-height: 1.2;
 		}
 
 		.ident {
@@ -598,7 +611,8 @@
 		}
 
 		.sub {
-			margin-top: 4px;
+			margin-top: 2px;
+			line-height: 1.15;
 			display: block;
 			overflow: hidden;
 			text-overflow: ellipsis;

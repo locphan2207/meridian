@@ -162,6 +162,7 @@ describe('exchangeLabel', () => {
 		expect(exchangeLabel('nasdaq-cm')).toBe('NASDAQ');
 		expect(exchangeLabel('NYSE')).toBe('NYSE');
 		expect(exchangeLabel('NYSE Arca')).toBe('NYSE ARCA');
+		expect(exchangeLabel('PSE')).toBe('NYSE ARCA');
 	});
 
 	it('is absent, not a dash, when the quote page named none', () => {

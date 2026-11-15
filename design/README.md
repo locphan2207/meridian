@@ -759,6 +759,18 @@ carries `data-target-exempt` with its reason beside it.
 
 The layout changes, not just the spacing:
 
+- **The quote header from 1024** (#202) — an anchor, then the grid. The
+  logo on the light plate (46px, `--r-logo`), the symbol in Newsreader with
+  its exchange in the small-caps label style, the name and the industry tag
+  under it; the price at `--text-price` (46px) with its move as a pill, the
+  percentage in `--up-pill` / `--down-pill` and the points after it; the
+  extended print and the as-of line under the price. Then Open, High, Low,
+  Prev close; Volume, Mkt cap, 52-wk range, Earnings, four by two, label
+  over value, filling the row — the range a bar with the price's place on
+  it. The centre column is 1,008 to 1,168px across the desk widths and the
+  anchor can be 700 of it, so the price never gives way, the grid keeps
+  380px, and the identity takes the rest, its tag dropping under the name
+  where one line does not fit. No logo, no tile.
 - **≥1600** — full three-column terminal, with the type a tenth larger (see
   Type). Rails and grids keep their widths; only the screener's name column,
   the search field and the Ownership tab's dates grow. The right rail is the
@@ -782,8 +794,9 @@ The layout changes, not just the spacing:
   bar's gap at 8px and the status cluster down to the avatar. Before the lift the bar
   had run 62px past the right edge with "Market map" in full, unseen, because
   the frame clips rather than scrolls. The quote header
-  is two rows — the identity, then the strip of eight across the full
-  width — with the company name truncating rather than taking three lines. The
+  is two rows — the identity (logo, symbol, name and industry) beside the
+  price, then the four-by-two grid across the full width — with the company
+  name truncating rather than taking a second line (#202). The
   screener keeps eight of its twelve columns (it drops Sector from 1099 down,
   and RSI, IV rank and Yield below 1024), the option chain's expiries are a
   scrolling track over a row of four readings, and the drawer's hint is what
@@ -797,7 +810,15 @@ The layout changes, not just the spacing:
   because the site has to be named somewhere on a phone: the room for the
   wordmark's 95px at its 14px floor comes from the 8px gap, and since November
   2026 from the status chip and countdown being gone from the bar altogether.
-  The quote header's freshness line sits under the price on a line of its own.
+  The quote header is the phone board's (#202): the logo tile (40px), the
+  symbol and its exchange, one line of name and industry ending in an
+  ellipsis, the price and its pill, then the extended print and the
+  freshness line under the price, each on a line of its own. The grid is not
+  drawn; its cells are Overview's Session block, Key statistics and the
+  Earnings tab. Its spacing is tighter than the board's so the drawer's tabs
+  still start above y=645 with the extended print showing (634 against 627
+  before). The price stays at the touch size of `--text-price` (34px), where
+  the board drew 46, for the same reason.
   320 is not supported.
 
   **Signal Read is a compact card.** At 206px it was a quarter of an iPhone 14
@@ -1015,6 +1036,21 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-15 — The quote header gets an anchor** (#202, part of #185;
+  approved with the canvas on 14 November). The symbol, price and sentence
+  were 23, 32 and 25px within 150px, the eight stats floated mid-row with
+  about 480px of empty panel to their right at 1440, and "52W 243 – 359"
+  left the reader to place the price. Now: the company's logo (the profile's
+  `/api/logo`, so the profile is read for every name opened, not only on
+  Overview), the symbol with its exchange, name and industry under it; the
+  price at 46px with the move as a pill, percentage first as decided on
+  31 October; a four-by-two grid filling the row, Prev close and Volume
+  spelled out (Overview's Session block takes the same words), the 52-week
+  range a bar placed by `rangePosition` (`domain/weekRange.ts`). The as-of
+  line's words, the extended print, its moon and sunrise, and the tick flash
+  are unchanged; the print moved under the price at every width so the grid
+  keeps the row. Nasdaq's `PSE` is printed NYSE ARCA. The condensed bar is
+  untouched and still brackets the points.
 - **2026-11-15 — The Signal Board, grouped like the meter, the verdict a mark
   and a word** (#201, part of #185; the owner approved replacing the boxed
   pills on 14 November: "Ignore the old design rules"). The Signals tab was

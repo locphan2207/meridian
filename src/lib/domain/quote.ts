@@ -222,11 +222,14 @@ function weekRangeCell(px: number | undefined, lo: number | undefined, hi: numbe
  * The exchange as the label beside the symbol reads it: Nasdaq's quote page
  * says `NASDAQ-GS`, and the tier after the hyphen (Global Select, Global
  * Market, Capital Market) is a listing standard, not the venue's name.
+ * `PSE` is the page's word for NYSE Arca (once the Pacific Stock
+ * Exchange), where SPY lists; it is printed as the venue is called today.
  * Anything else is printed as the page says it, in capitals.
  */
 export function exchangeLabel(exchange: string | undefined): string | undefined {
 	const word = exchange?.trim().toUpperCase();
 	if (!word) return undefined;
+	if (word === 'PSE') return 'NYSE ARCA';
 	return word.replace(/^NASDAQ-(GS|GM|CM)$/, 'NASDAQ');
 }
 
