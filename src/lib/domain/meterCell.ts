@@ -9,7 +9,8 @@
  * at the rail's size that difference was a few pixels of hue.
  *
  * Every meter draws from this file: the band's (`ConvictionMeter.svelte`), the
- * rail's mini meter (`RowMeter.svelte`) and the condensed bar's
+ * rail's mini meter (`ui/MiniMeter.svelte`, drawn by
+ * `shell/watchlist/RowMeter.svelte`) and the condensed bar's
  * (`CondensedBar.svelte`). The place comes from `placeOf`; the box from
  * `cellBox` at the meter's `MeterScale`. So the four places cannot be drawn
  * two ways, and a bar above the line in the band is a bar above the middle in
@@ -52,6 +53,9 @@ export function isBar(place: MeterPlace): boolean {
  *   5×3 outline in a 6px cell); otherwise it is the pill.
  * - `cell` fixes each cell's width (the rail); without it the cells share the
  *   meter's width equally (the band). `gap` is between two cells.
+ * - `group` is between two cells that close one group of checks and open the
+ *   next (`CHECK_GROUPS` in `domain/checkNames.ts`, #199); without it the
+ *   meter is not grouped (the rail's 86px meter, which keeps its even pitch).
  */
 export interface MeterScale {
 	height: number;
@@ -60,14 +64,22 @@ export interface MeterScale {
 	pill: number;
 	gap: number;
 	cell?: number;
+	group?: number;
 	hollow?: { width: number; height: number };
 }
 
-/** The band's meter from 768: 56px, 22px bars 2px off the line, 4px apart. */
-export const BAND: MeterScale = { height: 56, bar: 22, offset: 2, pill: 6, gap: 4 };
+/** The band's meter from 768: 56px, 22px bars 2px off the line, 4px apart, groups 8px apart. */
+export const BAND: MeterScale = { height: 56, bar: 22, offset: 2, pill: 6, gap: 4, group: 8 };
 
-/** The band's meter below 768: 40px, 15px bars, 3px apart. */
-export const BAND_COMPACT: MeterScale = { height: 40, bar: 15, offset: 2, pill: 6, gap: 3 };
+/** The band's meter below 768: 40px, 15px bars, 3px apart, groups 7px apart. */
+export const BAND_COMPACT: MeterScale = {
+	height: 40,
+	bar: 15,
+	offset: 2,
+	pill: 6,
+	gap: 3,
+	group: 7
+};
 
 /**
  * The rail's mini meter, and the condensed bar's: 86×11, cells 6px wide and
@@ -126,4 +138,70 @@ export function cellBox(place: MeterPlace, scale: MeterScale): CellBox {
 export function meterWidth(scale: MeterScale, count: number): number | undefined {
 	if (scale.cell === undefined) return undefined;
 	return count <= 0 ? 0 : count * scale.cell + (count - 1) * scale.gap;
+}
+
+/**
+ * The gap after cell `i` of a meter grouped as `runs` (sizes, in order —
+ * `groupRuns` in `domain/checkNames.ts`): `group` where a group ends, `gap`
+ * elsewhere, nothing after the last cell. An ungrouped scale has `gap`
+ * everywhere.
+ */
+export function gapAfter(scale: MeterScale, runs: readonly number[], i: number): number {
+	const count = runs.reduce((a, b) => a + b, 0);
+	if (i < 0 || i >= count - 1) return 0;
+	let end = 0;
+	for (const run of runs) {
+		end += run;
+		if (i === end - 1) return scale.group ?? scale.gap;
+		if (i < end) break;
+	}
+	return scale.gap;
+}
+
+/** The pixels a grouped meter spends between its cells. */
+export function gapsTotal(scale: MeterScale, runs: readonly number[]): number {
+	const count = runs.reduce((a, b) => a + b, 0);
+	let px = 0;
+	for (let i = 0; i < count - 1; i++) px += gapAfter(scale, runs, i);
+	return px;
+}
+
+/**
+ * Where a span of cells sits in a meter whose cells share its width (the
+ * band), as the two terms CSS adds: so many cell widths plus so many pixels.
+ * The cell width is the meter's width less `gapsTotal`, shared by the cells.
+ */
+export interface CellSpan {
+	cells: number;
+	px: number;
+}
+
+/**
+ * One group's place under the meter: its first cell, its size, the left edge
+ * of its first cell and the width from there to the right edge of its last.
+ * The words under the band are aligned to their groups from this (#199), so a
+ * word cannot sit under another group's bars.
+ */
+export interface GroupSpan {
+	start: number;
+	size: number;
+	left: CellSpan;
+	width: CellSpan;
+}
+
+export function groupSpans(scale: MeterScale, runs: readonly number[]): GroupSpan[] {
+	const spans: GroupSpan[] = [];
+	let start = 0;
+	let px = 0;
+	for (const size of runs) {
+		spans.push({
+			start,
+			size,
+			left: { cells: start, px },
+			width: { cells: size, px: (size - 1) * scale.gap }
+		});
+		for (let i = start; i < start + size; i++) px += gapAfter(scale, runs, i);
+		start += size;
+	}
+	return spans;
 }
