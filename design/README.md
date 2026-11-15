@@ -225,6 +225,21 @@ carried by hue from the first basis point rather than by a slate both sides of
 zero share. Live and replay colour through the one function, `heatColor` in
 `domain/heat.ts`; `--up` and `--down` are not used for it.
 
+Each sector is an island (#206, the owner's decision of 14 November 2026): a
+`--raised` card at `--r-control`, 6px of the map's panel between one and the
+next, its name across the top in sentence case at 12px semibold and, where the
+island is 150px wide or more and the whole name fits beside it, its move beside the name in the figure face and
+the gain or loss text tone (`sectorHeader` in `domain/heat.ts`). Tiles are
+rounded at `--r-tile-heat` and the island's surface is the seam between them.
+The industries still cluster — sector, industry, tile, three nested treemaps,
+so the semis sit together and the banks sit together — but an industry draws
+no strip of its own: the strips were 8px type and most were cut short, and
+their height went back to the tiles. Industries are Nasdaq's labels, a
+different scheme from State Street's sectors, and the hover card names them
+as Nasdaq's, with the name's index weight and market cap. No tile label is
+under 11px: a tile that cannot hold an 11px ticker draws none, and stays a
+button whose accessible name carries its ticker and move.
+
 ### 3. Tokens are fixed
 
 Every colour, type step, radius and duration comes from `src/styles/tokens.css`.
@@ -397,8 +412,8 @@ rules; `.section-label` in `global.css` carries it for the labels that share
 that class. Not yet in the measure, because the figure sits inside words that
 would need cutting first: the meter's tally ("7 bullish"), a headline's age
 beside its outlet, the screener's pager, a profile's headcount. The map's
-sector and industry headers are names cut to a tile's geometry and stay in
-Onest.
+sector names stay in Onest; the sector's move beside one is a figure and is in
+the measure (#206).
 
 Geist Mono is self-hosted as the other two are — `@fontsource-variable/geist-mono`
 (OFL-1.1), imported in the root layout beside Newsreader and Onest, served
@@ -498,14 +513,11 @@ the lift in rows per pane rather than page length.
 
 That floor is checked: `check:ui`'s phone, tablet and desk suites fail on any
 visible HTML text under 11px, at 390, at 820, and at 1440 and 1660. SVG is
-drawn to its own geometry and is not counted, and an element marked
-`data-small-type` in the markup is exempt, the way `data-sideways` exempts a
-deliberate scroller. The map's tiles and its sector and industry headers carry
-it — the header strips are fixed heights in `domain/heat.ts` and their widths
-are index weight, so a lifted sector name has the same box and is cut
-("Communication Servic…"), and a cut sector name names nothing — until the map's
-own sub-issue of #185 gives them a floor of their own. Anything else that
-carries it says why beside it.
+drawn to its own geometry and is not counted, and nothing else is exempt. The
+map's tiles and block headers carried a `data-small-type` exemption until
+#206 (14 November 2026): the tiles now draw no label under 11px, the sector
+header is 12px, and the industry strips are gone, so the exemption was
+removed from the markup and from the check.
 
 **A width that holds words grows with the words.** Where a fixed width holds
 text that must stay whole, it is written in terms of the step that sets the
@@ -520,9 +532,11 @@ the drawer at 11px, so the grid scrolls sideways at the desk as it does on a
 tablet, its head moving with its rows. Fixed widths that are not text keep
 their pixels; the screener's columns are those, with the name (150 → 180) and
 the sector (118 → 124) taking more from 1600, out of the empty space beside the
-grid, and the top bar's search field 220 → 242. The map's tile labels are not
-on the ladder at all: they are sized from each tile's area, which is geometry
-rather than reading type.
+grid. The top bar's search field grew 220 → 242 there until #203 made it 190
+at every desk width, its placeholder the one word "Search". The map's tile
+labels are not on the ladder: they are sized from each tile's area, which is
+geometry rather than reading type — but never under the 11px floor (#206); a
+tile too small for that draws no label.
 
 ## Motion
 
@@ -795,18 +809,35 @@ account control says "Sign in". `check:ui` measures the press itself, not the
 box (`underTarget()`), at 1440, 820 and 390, and anything deliberately smaller
 carries `data-target-exempt` with its reason beside it.
 
+**The top bar** is one row at every width, left to right: the lockup, the five
+views, then from 1280 the index-fund strip, the session word and its dot, the
+search field and the account control (#203). The strip is SPY, QQQ, DIA and
+IWM, each its symbol and its day move — outside the session the last close's,
+with no date — linking to its terminal, and it takes the bar's remaining
+width, right-aligned. Its figures are the right rail's own state
+(`state/indexFunds.svelte.ts`, the price store's snapshot), so the two cannot
+disagree. A fund that does not fit
+is dropped whole from the end, never clipped or ellipsised; pending is a
+skeleton per fund and a fund with no move draws a dash beside its symbol.
+Search is 190px with its ⌘K hint, between the session and the account from
+768 up (150px without the hint from 1024 to 1279, the magnifier from 768 to
+1023); the phone keeps it beside the lockup. The views keep their labels, the
+map's being "Map" at every width. `topBarFits` in `check:ui` holds the row at
+768, 820, 1024, 1280, 1440, 1660 and 1920, signed out and in.
+
 The layout changes, not just the spacing:
 
 - **≥1600** — full three-column terminal, with the type a tenth larger (see
-  Type). Rails and grids keep their widths; only the screener's name column,
-  the search field and the Ownership tab's dates grow. The right rail is the
+  Type). Rails and grids keep their widths; only the screener's name column
+  and the Ownership tab's dates grow. The right rail is the
   market around the open name, which no drawer tab shows: the four index funds
   (SPY, QQQ, DIA, IWM) with the session's line, the name's move against its
   Select Sector SPDR and SPY with one sentence under the bars, and the 10- and
   2-year yields with the next Fed decision, which opens Macro.
 - **1280–1599** — right rail collapses, and its contents go with it: they have
   no other home at this width, which the owner accepted in October 2026 over a
-  rail that repeated two tabs. Fear & greed stays on Signals. The drawer gains
+  rail that repeated two tabs — except the index funds' day moves, which the
+  top bar's strip carries from 1280 up (#203). Fear & greed stays on Signals. The drawer gains
   no tab and the tab order is the same at every width. The watchlist keeps
   its 248px (one width from 1280 up since #193; it was 184 here and 232 from
   1600).
@@ -815,8 +846,8 @@ The layout changes, not just the spacing:
 - **768–1023** — the desk's layout on the phone's type: the ladder carries the
   same touch lift (see Type), so every type-driven fix the phone needed applies
   here too, and only the single column, the bottom bar and the phone's dropped
-  cells stay below 768. The top bar keeps its five views with the map as "Map",
-  search as its magnifier, and the full lockup, mark and wordmark, with the
+  cells stay below 768. The top bar keeps its five views, search as its
+  magnifier before the account, and the full lockup, mark and wordmark, with the
   bar's gap at 8px and the status cluster down to the avatar. Before the lift the bar
   had run 62px past the right edge with "Market map" in full, unseen, because
   the frame clips rather than scrolls. The quote header
@@ -1081,6 +1112,37 @@ decision was made is not recoverable from the code.
   sentence case, and a line under the form says everything on the left is open
   without an account. The throttle, the failure wording and the password rule
   are unchanged.
+- **2026-11-15 — The top bar carries the index funds; search moves right**
+  (#203, part of #185; the owner approved the canvas on 14 November: "Ignore
+  the old design rules"). At 1440 the bar's right half was empty and the
+  market's state was one word, while the four index funds that say how the
+  market is doing were drawn only from 1600, in the right rail. From 1280 the
+  bar now reads: lockup, the five views, a strip of SPY, QQQ, DIA and IWM
+  with their day moves, right-aligned in the remaining width, the session
+  word, search, the account. The strip reads the rail's own state, so the two
+  cannot disagree, and drops a fund whole from the end when it does not fit.
+  Search went from beside the lockup to before the account from 768 up, 190px
+  with "Search" and ⌘K (it was 220, 242 from 1600, with "Symbol, option, or
+  news…"); the phone's bar is unchanged. Supersedes the desk label "Market
+  map": the map is "Map" at every width, as it already was from 768 to 1023.
+- **2026-11-15 — The market map: sectors as islands, the industry on hover,
+  and no tile label under 11px** (#206, part of #185; the owner approved
+  dropping the industry strips on 14 November: "Ignore the old design
+  rules"). At 1440, 76% of the map's characters were under 11px: the industry
+  strips were 8px type and many were cut ("COMPUTER SOFTWARE: PROGRAMMING DATA
+  PROC…"), tile labels went down to 6px, and the map carried `data-small-type`
+  to stand outside the type floor. Each sector is now an island — `--raised`,
+  radius 8, 6px apart — with its name at 12px semibold and its move beside it
+  from 150px across where the whole name still fits; the industry strips are gone and their height went to the
+  tiles, while the three nested treemaps stay, so industries still cluster (a
+  Vitest case pins it; the board's mock-up laid tiles out by weight alone, a
+  shortcut that was not followed). `tileLabel`'s ticker and move floors are
+  11px, and a tile under that draws no label but keeps its button and
+  accessible name. The hover card is glass (`--glass`, new) and gains the
+  name's industry, said to be Nasdaq's, its index weight and its market cap.
+  The caption drops the industry count. `data-small-type` is removed from the
+  markup and from `check:ui`'s floor. Supersedes the industry header strips
+  and the tiles' exemption from the floor.
 - **2026-11-15 — The chart draws the evidence: a price tag, the 20-day and
   200-day means, and an earnings marker** (#205, part of #185; the owner
   approved overlays on 14 November: "Ignore the old design rules").
@@ -1101,6 +1163,7 @@ decision was made is not recoverable from the code.
   under the range chips and the plot gives that line's height back (240 to
   199), so the drawer starts where it did. Still no library, candles, volume,
   zoom or drawing tools; `1D` and `5D` unchanged.
+
 - **2026-11-15 — Overview: a profile card, performance drawn against zero, and
   stat tiles** (#197, part of #185; approved with the canvas on 14 November).
   At 1440 the tab was a column of text that stopped at about 750px, then two
@@ -1114,7 +1177,6 @@ decision was made is not recoverable from the code.
   price. Tile labels read in words ("EPS, trailing 12 months", "Beta, 5 years")
   now that a tile has the room. Not animated on arrival. A figure whose read
   failed says "Unavailable" rather than a dash.
-
 - **2026-11-15 — The Signal Board, grouped like the meter, the verdict a mark
   and a word** (#201, part of #185; the owner approved replacing the boxed
   pills on 14 November: "Ignore the old design rules"). The Signals tab was
