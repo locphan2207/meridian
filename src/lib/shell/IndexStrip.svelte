@@ -1,24 +1,22 @@
 <script lang="ts">
 	import { pctOr } from '$lib/domain/format';
-	import { INDEX_FUNDS } from '$lib/domain/relative';
 	import { wholeInside } from '$lib/domain/stripFit';
-	import { live } from '$lib/state/live.svelte';
+	import { INDEX_SYMBOLS, indexFunds } from '$lib/state/indexFunds.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	/*
 	 * The four index funds in the top bar, from 1280 up (#203): each its symbol
 	 * and its day move, linking to its terminal.
 	 *
-	 * The figures are `live`'s — the price store's snapshot, `/api/snapshots`,
-	 * all four funds in its fast tier — the same state the right rail's index
-	 * block reads, so the bar, the rail and a terminal opened on SPY cannot
-	 * disagree, and there is no read of its own. Outside the session that
-	 * snapshot's move is the last close's, by the store's own basis; the bar
-	 * says no date (8 November 2026).
+	 * The rows are `state/indexFunds.svelte.ts`, the module the right rail's
+	 * index block reads too, so the bar, the rail and a terminal opened on SPY
+	 * cannot disagree, and there is no read of its own. Outside the session the
+	 * move is the last close's, by the store's own basis; the bar says no date
+	 * (8 November 2026).
 	 *
-	 * The funds go on the poll with `hold` for as long as the strip is mounted,
-	 * and come off with `release` — which drops only what nothing else holds, so
-	 * the rail and the open name keep theirs.
+	 * The funds go on the poll under the bar's own owner for as long as the
+	 * strip is mounted, and come off with `release` — which drops only what
+	 * nothing else holds, so the rail and the open name keep theirs.
 	 *
 	 * A fund that does not fit is dropped whole, from the end. The browser
 	 * decides it: the strip is one line tall and wraps, right-aligned, so a fund
@@ -31,30 +29,19 @@
 	 */
 
 	const OWNER = 'top-bar';
-	const SYMBOLS = INDEX_FUNDS.map((f) => f.symbol);
 
 	// As the rail does: the hold and its release in effects of their own, so a
 	// rerun of the first can never release what it is about to hold again.
 	$effect(() => {
-		live.hold(OWNER, SYMBOLS);
+		indexFunds.hold(OWNER);
 	});
-	$effect(() => () => live.release(OWNER));
+	$effect(() => () => indexFunds.release(OWNER));
 
-	const funds = $derived(
-		INDEX_FUNDS.map((f) => {
-			const pct = live.get(f.symbol)?.pct;
-			return {
-				...f,
-				pending: live.pending(f.symbol),
-				pct,
-				dir: pct === undefined ? undefined : pct >= 0 ? 'up' : 'down'
-			};
-		})
-	);
+	const funds = $derived(indexFunds.rows);
 
 	let strip: HTMLElement | undefined = $state();
 	/** How many funds sit on the strip's one line. */
-	let shown = $state<number>(INDEX_FUNDS.length);
+	let shown = $state<number>(INDEX_SYMBOLS.length);
 
 	// Synchronising an outside system: the browser's layout, read back.
 	$effect(() => {

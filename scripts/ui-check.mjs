@@ -2247,9 +2247,26 @@ async function suiteInteractions(browser) {
 			.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
 			.then((r) => decodeURIComponent(r.url()))
 			.catch(() => '');
-		check('collapsing the rail keeps the open name on the poll', /[=,]QQQ(,|$)/.test(polled) && !/[=,]DIA(,|$)/.test(polled), {
-			polled
-		});
+		// From 1280 the top bar's strip holds the four funds under its own owner
+		// (#203), so the rail letting go of DIA leaves it on the poll here.
+		check(
+			'collapsing the rail keeps the open name, and the bar\'s funds, on the poll',
+			/[=,]QQQ(,|$)/.test(polled) && /[=,]DIA(,|$)/.test(polled),
+			{ polled }
+		);
+
+		// Below 1280 neither column draws the funds, and only the open name stays.
+		await page.setViewportSize({ width: 1279, height: 1010 });
+		await sleep(400);
+		const narrow = await page
+			.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
+			.then((r) => decodeURIComponent(r.url()))
+			.catch(() => '');
+		check(
+			'with neither the rail nor the strip, the funds leave the poll and the open name stays',
+			/[=,]QQQ(,|$)/.test(narrow) && !/[=,]DIA(,|$)/.test(narrow),
+			{ polled: narrow }
+		);
 		await page.setViewportSize({ width: 1660, height: 1010 });
 		await sleep(600);
 
