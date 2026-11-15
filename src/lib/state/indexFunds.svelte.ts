@@ -1,80 +1,67 @@
-import { closeBefore, withLatest } from '$lib/domain/chart';
-import { INDEX_FUNDS, contextTag, sparkline } from '$lib/domain/relative';
-import { isExtended, moveBasis } from '$lib/domain/session';
-import { bars } from './bars.svelte';
+import { INDEX_FUNDS } from '$lib/domain/relative';
 import { live } from './live.svelte';
-import { tape } from './tape.svelte';
 
 /**
- * The four index funds — SPY, QQQ, DIA, IWM — as every place that draws them
- * reads them: the price poll's quote, the `1D` session as a sparkline over the
- * previous close, and whether the block has anything to draw at all.
+ * The four index funds — SPY, QQQ, DIA, IWM — as every column that draws them
+ * reads them: the top bar's strip from 1280 (#203) and the right rail's index
+ * block from 1600.
  *
- * One module so two places cannot word or price the four funds two ways: the
- * context block (`terminal/rail/IndexFundsBlock.svelte`, in the right rail from
- * 1600 and under the watchlist below it) and the top bar's strip (#203) both
- * read `indexFunds.rows`. Nothing here fetches on its own; a component that
- * draws the funds calls `load()` from an effect and holds `symbols` on the
- * price poll for as long as it is mounted (`live.hold`), under an owner of its
- * own so two mounts letting go cannot drop each other's funds.
+ * One module so the two cannot disagree, with each other or with a terminal
+ * opened on SPY: each row is `live`'s snapshot of that fund — the price
+ * store's, `/api/snapshots`, all four in its fast tier — and nothing here
+ * reads anything of its own. Outside the session the move is the last
+ * close's, by the store's own basis.
+ *
+ * What a row carries is the price and the move, whether the poll has answered
+ * yet, and the tick; the sparkline and the caption stay with the rail, which
+ * alone draws them. `hold` and `release` put the four on the poll for as long
+ * as a column that draws them is mounted (see `live.hold`): each column holds
+ * under its own owner, so the rail collapsing does not take the bar's funds
+ * off the poll, nor the bar the rail's.
  */
+export interface IndexFundRow {
+	symbol: string;
+	/** The index the fund tracks, "S&P 500". */
+	index: string;
+	px?: number;
+	/** The day move in percent. Absent when the store could not establish it. */
+	pct?: number;
+	/** Up or down by the move's sign; absent with it. */
+	dir?: 'up' | 'down';
+	/** Still waiting on the poll's first answer for this fund. */
+	pending: boolean;
+	tick: ReturnType<typeof live.tick>;
+}
+
+export const INDEX_SYMBOLS: string[] = INDEX_FUNDS.map((f) => f.symbol);
+
 class IndexFundsState {
-	/** The four funds' symbols, in the order they are drawn. */
-	readonly symbols: string[] = INDEX_FUNDS.map((f) => f.symbol);
-
-	// Nasdaq's own market status, the gate the price chart folds the live price
-	// in under — so a sparkline and the chart of the same fund agree.
-	#marketOpen = $derived(tape.overview?.status?.toLowerCase() === 'open');
-
-	/** "Today" during the session, else the session's word — see `contextTag`. */
-	tag = $derived(contextTag(tape.overview?.session));
-
-	/**
-	 * Outside the session a quote's move runs from the last close and the `1D`
-	 * line is the regular session alone, as on the chart — so the caption says
-	 * both, in the screener's words for the move.
-	 */
-	basis = $derived.by(() => {
-		const session = tape.overview?.session;
-		if (!session || session === 'regular') return undefined;
-		const move = isExtended(session) ? 'the move since the last close' : moveBasis(session);
-		return `Chg % is ${move}; the lines are the regular session only.`;
-	});
-
-	rows = $derived(
+	rows = $derived<IndexFundRow[]>(
 		INDEX_FUNDS.map((f) => {
 			const snap = live.get(f.symbol);
-			const intraday = withLatest(bars.get(f.symbol, '1D'), snap, '1D', this.#marketOpen);
+			const pct = snap?.pct;
 			return {
-				...f,
+				symbol: f.symbol,
+				index: f.index,
 				px: snap?.px,
-				pct: snap?.pct,
+				pct,
+				dir: pct === undefined ? undefined : pct >= 0 ? 'up' : 'down',
 				pending: live.pending(f.symbol),
-				tick: live.tick(f.symbol),
-				spark: sparkline(intraday, closeBefore(bars.daily(f.symbol), intraday)),
-				sparkPending: !bars.settled(f.symbol, '1D')
+				tick: live.tick(f.symbol)
 			};
 		})
 	);
 
-	/**
-	 * Fails only when there is nothing at all to draw. A fund the feed has no
-	 * price for is a dash in its own row.
-	 */
-	failed = $derived(
-		live.status === 'error' && INDEX_FUNDS.every((f) => live.get(f.symbol) === undefined)
-	);
+	/** The section has nothing at all to draw: the poll failed and no fund is priced. */
+	failed = $derived(live.status === 'error' && INDEX_FUNDS.every((f) => live.get(f.symbol) === undefined));
 
-	/**
-	 * Kicking off fetches, from an effect. Idempotent and TTL-gated. Reading the
-	 * tape's stamp re-asks for the sparklines on each tape poll, so they follow
-	 * the session the way the map does — once a minute per fund at most, which
-	 * is the `1D` bars' own TTL. They are not held back for the tape: that
-	 * would make each line a second round trip behind it.
-	 */
-	load(): void {
-		void tape.overview?.at;
-		for (const symbol of this.symbols) bars.load(symbol, '1D');
+	/** Puts the four on the poll under `owner`, with `extra` symbols beside them. */
+	hold(owner: string, extra: string[] = []): void {
+		live.hold(owner, [...INDEX_SYMBOLS, ...extra]);
+	}
+
+	release(owner: string): void {
+		live.release(owner);
 	}
 }
 

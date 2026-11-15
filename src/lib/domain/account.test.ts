@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	applyPrefsPatch,
+	chartMeansFromLocal,
 	assertPassword,
 	DEFAULT_PREFS,
 	initialsOf,
@@ -167,6 +168,48 @@ describe('applyPrefsPatch', () => {
 			expect.unreachable('should have thrown');
 		} catch (e) {
 			expect((e as { field?: string }).field).toBe('drawerTab');
+		}
+	});
+});
+
+describe('the chart mean toggles', () => {
+	it('open as the canvas does: the 20-day on, the 200-day off', () => {
+		expect(DEFAULT_PREFS.showMean20).toBe(true);
+		expect(DEFAULT_PREFS.showMean200).toBe(false);
+	});
+
+	it('a document written before they existed reads as the defaults', () => {
+		const prefs = prefsFromStore({ chartRange: '1Y', showGreeks: false }, 1);
+		expect(prefs.showMean20).toBe(true);
+		expect(prefs.showMean200).toBe(false);
+		expect(prefsFromStore({ showMean20: false, showMean200: true }, 1)).toMatchObject({
+			showMean20: false,
+			showMean200: true
+		});
+		expect(prefsFromStore({ showMean20: 'no', showMean200: 1 }, 1)).toMatchObject({
+			showMean20: true,
+			showMean200: false
+		});
+	});
+
+	it('are written with the range, and a non-boolean is refused by name', () => {
+		const next = applyPrefsPatch({ ...DEFAULT_PREFS }, { chartRange: '5Y', showMean200: true, showMean20: false });
+		expect(next).toMatchObject({ chartRange: '5Y', showMean200: true, showMean20: false });
+		try {
+			applyPrefsPatch({ ...DEFAULT_PREFS }, { showMean200: 'on' as never });
+			expect.unreachable('should have thrown');
+		} catch (e) {
+			expect((e as { field?: string }).field).toBe('showMean200');
+		}
+	});
+
+	it('signed out, read back from localStorage defensively', () => {
+		expect(chartMeansFromLocal(JSON.stringify({ showMean20: false, showMean200: true }))).toEqual({
+			showMean20: false,
+			showMean200: true
+		});
+		for (const raw of [null, undefined, '', '{', '[]', 'null', '"x"', JSON.stringify({ showMean20: 'yes' })]) {
+			expect(chartMeansFromLocal(raw)).toEqual({ showMean20: true, showMean200: false });
 		}
 	});
 });

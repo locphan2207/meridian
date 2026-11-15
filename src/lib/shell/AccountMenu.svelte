@@ -191,6 +191,16 @@
 		letter-spacing: 0.02em;
 	}
 
+	/* From 768 to 1023 the search magnifier sits beside the avatar (#203), and
+	   the two 44px presses overlapped across the cluster's 6px gap: the
+	   magnifier's was 35 wide. 9px more clears the avatar's 11px overhang and
+	   the magnifier's 4. Below 768 the session word is its neighbour, as before. */
+	@media (min-width: 768px) and (max-width: 1023px) {
+		.avatar.named {
+			margin-left: 9px;
+		}
+	}
+
 	/* Anchored to the avatar's right edge, which sits the top bar's padding in
 	   from the viewport's, so the right edge holds at every width; the width is
 	   capped so the left edge does too at 360. */
