@@ -1,20 +1,18 @@
 <script lang="ts">
 	import { outcome, type Failure } from '$lib/domain/failure';
-	import { monthDay, readerClock } from '$lib/domain/format';
 	import type { Sentiment } from '$lib/domain/sentiment';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
-	import FearGreedDial from '../FearGreedDial.svelte';
 
 	interface Props {
 		s: Sentiment;
 		/**
-		 * Three reads, three flags. Stocktwits, Reddit and the market-wide index
-		 * settle on their own schedules, so each block waits on its own and none
-		 * holds the others dark.
+		 * Two reads, two flags. Stocktwits and Reddit settle on their own
+		 * schedules, so each block waits on its own and neither holds the other
+		 * dark. (Fear & greed, the market-wide index, is a card of its own on the
+		 * Signals tab since #201.)
 		 */
 		crowdPending: boolean;
 		socialPending: boolean;
-		tapePending: boolean;
 		/**
 		 * Why a read failed, per read. A failed read settles with nothing, and
 		 * nothing is exactly what "no messages sampled" and "not being
@@ -26,8 +24,7 @@
 		socialFailure?: Failure;
 	}
 
-	let { s, crowdPending, socialPending, tapePending, crowdFailure, socialFailure }: Props =
-		$props();
+	let { s, crowdPending, socialPending, crowdFailure, socialFailure }: Props = $props();
 
 	/*
 	 * The evidence behind the board's Retail sentiment check, and the two
@@ -221,16 +218,6 @@
 	{/if}
 </div>
 
-<!-- Fear & greed is one index for the whole tape, not a property of this
-     symbol, so it comes last and is labelled so — beside the symbol's own
-     crowd, never read as one of its readings. -->
-<div class="block ruled">
-	<FearGreedDial {s} pending={tapePending} />
-	<span class="sub centred dim">
-		Fear &amp; greed is market-wide{s.fgAt ? ` · ${monthDay(readerClock(s.fgAt).date)}` : ''}
-	</span>
-</div>
-
 <style>
 	.block {
 		display: flex;
@@ -259,10 +246,6 @@
 	.sub {
 		font-size: var(--text-row);
 		color: var(--ink-tertiary);
-	}
-
-	.centred {
-		text-align: center;
 	}
 
 	.dim {

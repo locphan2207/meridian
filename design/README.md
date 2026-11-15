@@ -258,8 +258,13 @@ redrawn (#194).
 `--verdict-absent`, and the meter's `--meter-line`), since October 2026, in two
 volumes by the owner's call. The
 **strong** pair has the price colours' values and draws the read band's main
-meter and tally and the bullish / bearish pills (the signal board's, and the
-screener's, which is the same component). The **soft** pair, a muted green and
+meter and tally and the bullish / bearish verdicts (the signal board's, and
+the screener's, which is the same component). Since #201 a verdict is a mark
+and a word, not a boxed pill: the check's meter cell in miniature, then
+"Bullish" or "Bearish" semibold in `--verdict-bull-text` / `--verdict-bear-text`,
+"Neutral" in `--ink-secondary` at regular weight, "No data" in `--ink-label`,
+in sentence case — and a check whose read failed says "Unavailable", never
+"No data". The **soft** pair, a muted green and
 red, draws the rail's mini-meter and the Signals tab's evidence — the Stocktwits
 bull/bear split and the analysts' buy/hold/sell bar and counts. Neutral and
 absent have one form: neutral an opaque grey (41% ink mixed into the panel,
@@ -275,7 +280,7 @@ and the verdict that happens to share the value is named for what it claims.
 A falling yield and a louder mention count stay
 untoned (rule 5). A figure the board already gives a verdict on is not toned a
 second time by a threshold of the panel's own. That is why the put/call figure
-is plain: a second colour on the same number could disagree with its pill.
+is plain: a second colour on the same number could disagree with its verdict.
 
 An earnings beat or miss keeps `--up`/`--down`: it sits on the Earnings tab
 beside the reaction bars, which are price moves, and is not one of the board's
@@ -615,7 +620,14 @@ that flips on a poll takes its new place at once and crosses colour, and the
 animation's name does not change with the place, so nothing restarts it.
 The signal board in the drawer does not animate at all: its verdicts appear at
 once when the read settles (the owner's call, October 2026 — the row-by-row
-arrival replayed on every opening of the tab and read as a delay).
+arrival replayed on every opening of the tab and read as a delay; kept by
+#201). It lists the checks under the meter's four groups (Price, Street,
+Positioning, Crowd — `CHECK_GROUPS`), each header naming what its group reads
+and tallying its rows ("3 bullish · 2 neutral", `domain/signalBoard.ts`), and
+each row starts with its own meter cell (`GLYPH` in `domain/meterCell.ts`), so
+a row is matched to its bar by shape. The evidence — Coverage, Positioning,
+Crowd, and Fear & greed, which says it is market-wide — is four `--raised`
+cards beside the board from 1024 and under it below.
 
 One loop is allowed, and only one: **the meters' loading blink.** While a read
 is out, each of the eleven bars blinks between two greys on its own period and
@@ -997,6 +1009,27 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-11-15 — The Signal Board, grouped like the meter, the verdict a mark
+  and a word** (#201, part of #185; the owner approved replacing the boxed
+  pills on 14 November: "Ignore the old design rules"). The Signals tab was
+  four unrelated columns on one plane, nothing tied a row to its bar, and
+  eleven boxed upper-case pills read as a wall of badges in which NEUTRAL was
+  as loud as BULLISH. The board now lists the checks under Price, Street,
+  Positioning and Crowd in meter order, each header saying what it reads
+  ("the daily closes", "analysts and the last print", "options, short
+  interest, insiders", "Stocktwits") and tallying its rows. Each row opens
+  with the check's meter cell at 14×28 (a 10px bar 2px off the line, a 5px
+  pill on it, hollow for no data). `SignalPill` became the mark and the
+  word, in the screener too: the sides semibold in their text tones, neutral
+  in secondary ink at regular weight, no data in label ink, sentence case;
+  the box and the capitals went, the 2026-10-23 colour decision stands. A
+  failed ownership or earnings read reads "Unavailable" (`Check.failed`),
+  counted apart from no data in the tally. The evidence is four cards —
+  Fear & greed left the Crowd column for a card of its own, "Market-wide, not
+  a check on this name" — beside the board from 1024 and stacked below. At
+  390 the figure goes under the verdict so a row keeps its name, finding,
+  verdict and figure without scrolling sideways.
 
 - **2026-11-14 — The meter's bars in four groups, named under it** (#199,
   part of #185; the owner approved it that day, asked about labels under the

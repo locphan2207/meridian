@@ -2,8 +2,12 @@
 	import type { Failure } from '$lib/domain/failure';
 	import type { Sentiment } from '$lib/domain/sentiment';
 	import type { Read } from '$lib/domain/theRead';
+	import { monthDay, readerClock } from '$lib/domain/format';
+	import { boardSections, rowId } from '$lib/domain/signalBoard';
+	import CheckMark from '$lib/ui/CheckMark.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import SignalPill from '$lib/ui/SignalPill.svelte';
+	import FearGreedDial from './FearGreedDial.svelte';
 	import Coverage from './signals/Coverage.svelte';
 	import Crowd from './signals/Crowd.svelte';
 	import Positioning from './signals/Positioning.svelte';
@@ -57,124 +61,237 @@
 		crowdFailure,
 		socialFailure
 	}: Props = $props();
+
+	/*
+	 * The checks under the meter's four groups (#201), from the read the page
+	 * built — never `checks()` again here, so the board, the meter and the
+	 * sentence cannot disagree. Every check in the read is a row once, in its
+	 * group, in meter order (`domain/signalBoard.ts`).
+	 */
+	const sections = $derived(boardSections(read.checks));
 </script>
 
-<div class="columns">
-	<div class="col">
-		<span class="section-label">Signal board</span>
-		<!--
-			The verdicts appear the moment the read settles, all at once. They used
-			to fade in on the conviction meter's beat, one row after another; the
-			owner found that arrival annoying on every opening of the tab, and the
-			meter's own wave already shows the answer landing (October 2026). The
-			names are known before the verdicts are and stay put, so nothing here
-			moves or reflows.
-		-->
-		<div class="board">
-			{#each read.checks as check (check.name)}
-				<div class="signal">
-					<span class="name">{check.name}</span>
-					{#if boardPending}
-						<!-- The check's *name* is known before its inputs are — the board
-						     always runs the same eleven — so the labels stay and only the
-						     verdict and the figure are withheld. -->
-						<Skeleton width="52px" height="14px" radius="var(--r-pill)" />
-						<span class="detail"><Skeleton width="76%" height="9px" /></span>
-						<span class="value loading"><Skeleton width="40px" height="9px" /></span>
-					{:else}
-						<span class="verdict"><SignalPill verdict={check.verdict} /></span>
-						<span class="detail">{check.detail}</span>
-						<span class="value">{check.value}</span>
-					{/if}
-				</div>
-			{/each}
+<div class="signals">
+	<!--
+		The board: each check under its group, its meter cell first so a row is
+		matched to its bar by shape, then its name and finding, the verdict as a
+		word, and the figure it read.
+
+		It appears the moment the read settles, all at once — no arrival (October
+		2026, kept by #201): the meter's own wave already shows the answer
+		landing. The names and the group headers are known before the verdicts
+		are and stay put, so nothing here moves or reflows.
+
+		Each row carries a stable id (`rowId`), so a check named in the sentence
+		can open the board at its row (#200).
+	-->
+	<section class="board card" aria-labelledby="signal-board-title">
+		<div class="board-head">
+			<h3 id="signal-board-title" class="card-title">Signal board</h3>
+			<span class="caption">every check, in the meter’s order</span>
 		</div>
-	</div>
+
+		{#each sections as section (section.id)}
+			<div class="group" role="group" aria-label="{section.label}: {section.reads || section.label}">
+				<div class="group-head">
+					<span class="group-label">{section.label}</span>
+					{#if section.reads}<span class="caption">{section.reads}</span>{/if}
+					{#if !boardPending}<span class="tally">{section.tally}</span>{/if}
+				</div>
+
+				{#each section.checks as check (check.name)}
+					<div class="signal" id={rowId(check.name)} data-check={check.name}>
+						{#if boardPending}
+							<!-- The check's *name* is known before its inputs are — the board
+							     always runs the same checks — so the labels stay and only the
+							     mark, verdict and figure are withheld. -->
+							<span class="mark"><Skeleton width="8px" height="10px" radius="var(--r-bar)" /></span>
+							<span class="what">
+								<span class="name">{check.name}</span>
+								<span class="detail"><Skeleton width="76%" height="9px" /></span>
+							</span>
+							<span class="verdict"><Skeleton width="52px" height="12px" /></span>
+							<span class="value loading"><Skeleton width="40px" height="12px" /></span>
+						{:else}
+							<span class="mark"><CheckMark verdict={check.verdict} /></span>
+							<span class="what">
+								<span class="name">{check.name}</span>
+								<span class="detail">{check.detail}</span>
+							</span>
+							<span class="verdict">
+								<SignalPill verdict={check.verdict} failed={check.failed} mark={false} />
+							</span>
+							<span class="value" data-absent={check.verdict === 'ABSENT' || undefined}>{check.value}</span>
+						{/if}
+					</div>
+				{/each}
+			</div>
+		{/each}
+	</section>
 
 	<!--
 		The evidence, after the verdict, in the order the board lists the checks
-		it backs: Analyst consensus, Options positioning, Retail sentiment. Each
-		figure is drawn once — the target as the scale in Coverage, the Stocktwits
-		sample as one block in Crowd.
+		it backs: Analyst consensus, Options positioning, Retail sentiment — then
+		fear & greed, which backs none of them. Four cards on the board's own
+		surface: beside it from 1024, under it below. Each figure is drawn once —
+		the target as the scale in Coverage, the Stocktwits sample as one block
+		in Crowd.
 	-->
-	<div class="col">
-		<Coverage {s} pending={companyPending} />
-	</div>
+	<div class="evidence">
+		<article class="card">
+			<Coverage {s} pending={companyPending} />
+		</article>
 
-	<div class="col">
-		<Positioning {s} pending={companyPending} />
-	</div>
+		<article class="card">
+			<Positioning {s} pending={companyPending} />
+		</article>
 
-	<div class="col">
-		<Crowd {s} {crowdPending} {socialPending} {tapePending} {crowdFailure} {socialFailure} />
+		<article class="card">
+			<Crowd {s} {crowdPending} {socialPending} {crowdFailure} {socialFailure} />
+		</article>
+
+		<!-- Fear & greed is one index for the whole tape, not a property of this
+		     symbol, so it is a card of its own, last, and says so — beside the
+		     symbol's own crowd, never read as one of its readings. -->
+		<article class="card fg">
+			<span class="section-label">Fear &amp; greed</span>
+			<FearGreedDial {s} pending={tapePending} />
+			<span class="fg-note">
+				Market-wide, not a check on this name{s.fgAt ? ` · ${monthDay(readerClock(s.fgAt).date)}` : ''}
+			</span>
+		</article>
 	</div>
 </div>
 
 <style>
 	/*
-	 * Desk widths, 1024 and up: board | Coverage | Positioning | Crowd, one row.
-	 * The drawer is at its narrowest around 1024 itself (no rail beside it, the
-	 * watchlist an overlay) and at 1600 (both rails), roughly 1,050px either way,
-	 * which leaves each evidence group about 240px — enough for a tile, the
-	 * target scale and the 132px dial. The board takes a little more because its
-	 * rows carry a sentence each.
+	 * The board beside the evidence from 1024, at the board canvas's 5 : 4; one
+	 * column under 1024, the board first. The drawer is about 1,050px wide at
+	 * its narrowest desk width (1024 itself, and 1600 with both rails), which
+	 * leaves the evidence ~440px — the dial and the target scale fit with room.
 	 */
-	.columns {
+	.signals {
 		flex: 1;
 		min-height: 0;
 		overflow: auto;
 		display: grid;
-		grid-template-columns: minmax(0, 1.15fr) repeat(3, minmax(0, 1fr));
+		grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
+		align-items: start;
+		gap: 12px;
+		padding: 16px;
 	}
 
-	.col {
-		padding: 12px 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
+	/* A card inside the drawer's island (#193): raised, rounded, no outline. */
+	.card {
 		min-width: 0;
-	}
-
-	.col + .col {
-		border-left: 1px solid var(--ink-rule-soft);
+		border-radius: var(--r-tile);
+		background: var(--raised);
+		/* What a hollow mark is filled with, so the line does not show through. */
+		--mark-surface: var(--raised);
 	}
 
 	.board {
-		display: flex;
-		flex-direction: column;
+		padding-bottom: 6px;
 	}
 
+	.board-head {
+		display: flex;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: 2px 10px;
+		padding: 14px 16px 10px;
+	}
+
+	.card-title {
+		margin: 0;
+		font-size: var(--text-ui);
+		font-weight: 600;
+		color: var(--ink-body);
+	}
+
+	.caption {
+		font-size: var(--text-caption);
+		color: var(--ink-caption);
+	}
+
+	.group-head {
+		display: flex;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: 2px 10px;
+		padding: 10px 16px 6px;
+		border-top: 1px solid var(--ink-rule-faint);
+	}
+
+	.group + .group .group-head {
+		margin-top: 6px;
+	}
+
+	.group-label {
+		font-family: var(--font-num);
+		font-size: var(--text-label);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--ink-body);
+	}
+
+	.tally {
+		margin-left: auto;
+		font-size: var(--text-caption);
+		color: var(--ink-secondary);
+	}
+
+	/* Mark | name and finding | verdict | figure. */
 	.signal {
 		display: grid;
-		grid-template-columns: 1fr auto;
-		gap: 2px 10px;
-		padding: 7px 0;
-		border-bottom: 1px solid var(--ink-rule-faint);
+		grid-template-columns: 14px minmax(0, 1fr) 76px minmax(104px, max-content);
+		grid-template-areas: 'mark what verdict value';
 		align-items: center;
+		gap: 0 14px;
+		min-height: 50px;
+		padding: 4px 16px;
 	}
 
-	/* `SignalPill` sets `justify-self: start` on itself, which stops working the
-	   moment it is no longer the grid item — this span is. The rule stays on the
-	   pill as well rather than moving: the screener's rows still place it
-	   directly, and it is the grid item there. */
-	.verdict {
-		justify-self: start;
+	.mark {
+		grid-area: mark;
+		display: flex;
+		justify-content: center;
+	}
+
+	.what {
+		grid-area: what;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
 	}
 
 	.name {
-		font-size: var(--text-figure);
+		font-size: var(--text-control);
+		font-weight: 500;
 	}
 
 	.detail {
-		font-size: var(--text-label);
-		color: var(--ink-caption-dim);
+		font-size: var(--text-caption);
+		color: var(--ink-caption);
+	}
+
+	.verdict {
+		grid-area: verdict;
+		font-size: var(--text-ui);
 	}
 
 	.value {
+		grid-area: value;
 		font-family: var(--font-num);
-		font-size: var(--text-caption);
+		font-size: var(--text-control);
 		text-align: right;
-		color: var(--ink-secondary);
+		white-space: nowrap;
+		color: var(--ink-body);
+	}
+
+	.value[data-absent] {
+		color: var(--ink-label);
 	}
 
 	/* `text-align` does not move a block child; push it to the right edge the
@@ -182,38 +299,72 @@
 	.value.loading {
 		display: flex;
 		justify-content: flex-end;
-		align-items: center;
+	}
+
+	.evidence {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+
+	.evidence .card {
+		padding: 16px 18px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.fg-note {
+		font-size: var(--text-caption);
+		color: var(--ink-caption);
+		text-align: center;
+	}
+
+	@media (max-width: 1023px) {
+		.signals {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 
 	/*
-	 * 768–1023: two by two — the board beside Coverage, then Positioning beside
-	 * Crowd. Four columns at 768 would leave each group under 170px, which the
-	 * dial and the target legend do not fit; two keeps the reading order (left
-	 * to right, then down) the same as at desk width.
+	 * The phone: the figure goes under the verdict, both right-aligned in one
+	 * column, so the name and its finding keep the row's width and nothing
+	 * scrolls sideways at 390. The widest figure ("0 buy · 0 sell") sets the
+	 * column.
 	 */
-	@media (max-width: 1023px) and (min-width: 768px) {
-		.columns {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-
-		.col:nth-child(odd) {
-			border-left: none;
-		}
-
-		.col:nth-child(n + 3) {
-			border-top: 1px solid var(--ink-rule-soft);
-		}
-	}
-
-	/* Below 768 the drawer's columns stack into one. */
 	@media (max-width: 767px) {
-		.columns {
-			grid-template-columns: 1fr;
+		.signals {
+			padding: 12px;
 		}
 
-		.col + .col {
-			border-left: none;
-			border-top: 1px solid var(--ink-rule-soft);
+		.board-head,
+		.group-head {
+			padding-left: 12px;
+			padding-right: 12px;
+		}
+
+		.signal {
+			grid-template-columns: 14px minmax(0, 1fr) auto;
+			grid-template-areas:
+				'mark what verdict'
+				'mark what value';
+			gap: 2px 10px;
+			padding: 6px 12px;
+		}
+
+		.verdict {
+			align-self: end;
+			justify-self: end;
+		}
+
+		.value {
+			align-self: start;
+			font-size: var(--text-caption);
+		}
+
+		.evidence .card {
+			padding: 14px 14px 16px;
 		}
 	}
 </style>
