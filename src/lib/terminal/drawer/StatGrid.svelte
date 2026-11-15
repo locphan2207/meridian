@@ -1,127 +1,114 @@
 <script lang="ts">
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
-	export interface Stat {
+	/**
+	 * Overview's figures as tiles (#197): the label above, the value under it
+	 * at the hero-stat size, on a card of their own.
+	 *
+	 * It was a list of label/value rows whose labels sat 300px from their
+	 * values at 1440, so the eye crossed the row to pair them. A tile keeps the
+	 * pair together at any width, and the grid takes as many across as fit:
+	 * five at 1440, one on a phone.
+	 *
+	 * Three states, per tile. **Pending**: the read these values come from has
+	 * not settled, and an em dash would be the wrong answer — the dash means "we
+	 * asked and there is none", which tells a reader to stop waiting for a
+	 * number about to arrive; the label stays, because that is known either
+	 * way. **Absent**: the dash. **Failed**: the read that answers for this tile
+	 * did not answer, which is not "none" and is not drawn as a dash. A tile
+	 * says "Unavailable", and the tab names the read under the grid.
+	 */
+	interface Cell {
 		k: string;
 		v: string;
-		/**
-		 * Provenance for figures that are real but not current.
-		 *
-		 * This replaced a `sim` flag that marked a value as simulated with a dotted
-		 * underline. That mark was necessary while these grids were genuinely mixed
-		 * — nine real rows beside three no endpoint would answer for — and it is
-		 * meaningless now that every row has a real source: a mark that is never
-		 * set implies its absence is a claim.
-		 *
-		 * What is still worth disclosing is age. Short interest is published
-		 * fortnightly and can be three weeks old; implied vol is delayed. Those are
-		 * facts about the number rather than defects in it, so the note says which.
-		 */
-		note?: string;
+		/** A second figure beside the value — a 52-week bound's distance from the price. */
+		aside?: { v: string; dir?: 'up' | 'down' };
+		failed?: boolean;
+		/** Why it failed, for the tile's title. */
+		why?: string;
 	}
 
 	interface Props {
-		title: string;
-		stats: Stat[];
-		/** Two label/value pairs per row, as in the design's key-statistics block. */
-		columns?: number;
-		/**
-		 * The read these values come from has not settled yet.
-		 *
-		 * Every figure in every one of these grids is drawn from the company
-		 * record, so while that request is out the whole column is unknown — and
-		 * an em dash is the wrong way to say so. The dash means "we asked and
-		 * there is none", which is a settled answer; printing it during a load
-		 * tells a reader to stop waiting for a number that is about to arrive.
-		 * The labels stay, because those are known either way.
-		 */
+		/** Names the grid for assistive technology; the visible heading is the tab's. */
+		label: string;
+		cells: Cell[];
 		pending?: boolean;
 	}
 
-	let { title, stats, columns = 2, pending = false }: Props = $props();
+	let { label, cells, pending = false }: Props = $props();
 </script>
 
-<div class="block">
-	<span class="section-label">{title}</span>
-	<!-- A data attribute rather than an inline style, so the mobile media
-	     query can override it without !important. -->
-	<div class="grid" data-columns={columns}>
-		{#each stats as stat (stat.k)}
-			<span class="k">{stat.k}</span>
+<dl class="tiles" aria-label={label}>
+	{#each cells as cell (cell.k)}
+		<div class="tile">
+			<dt>{cell.k}</dt>
 			{#if pending}
-				<span class="v loading"><Skeleton width="48px" height="10px" /></span>
+				<dd class="loading"><Skeleton width="64px" height="14px" /></dd>
+			{:else if cell.failed}
+				<dd class="failed" title={cell.why}>Unavailable</dd>
 			{:else}
-				<span class="v" data-noted={stat.note ? true : undefined} title={stat.note}>
-					{stat.v}
-				</span>
+				<dd>
+					{cell.v}{#if cell.aside}<span class="aside" data-dir={cell.aside.dir}>{cell.aside.v}</span>{/if}
+				</dd>
 			{/if}
-		{/each}
-	</div>
-</div>
+		</div>
+	{/each}
+</dl>
 
 <style>
-	.block {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		min-width: 0;
-	}
-
-	.grid {
+	.tiles {
+		margin: 0;
 		display: grid;
-		gap: 0 14px;
-		align-items: baseline;
+		grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+		gap: 8px;
 	}
 
-	.grid[data-columns='1'] {
-		grid-template-columns: 1fr auto;
+	/* A card inside the drawer's island (#193): raised, rounded, no outline. */
+	.tile {
+		min-width: 0;
+		padding: 12px 14px;
+		border-radius: var(--r-tile);
+		background: var(--raised);
 	}
 
-	.grid[data-columns='2'] {
-		grid-template-columns: repeat(2, 1fr auto);
+	dt {
+		font-size: var(--text-caption);
+		color: var(--ink-label);
 	}
 
-	/* Same specificity as the rules above, declared later, so it wins. */
-	@media (max-width: 767px) {
-		.grid[data-columns] {
-			grid-template-columns: 1fr auto;
-		}
-	}
-
-	.k,
-	.v {
-		font-size: var(--text-row);
-		padding: 4px 0;
-		border-bottom: 1px solid var(--ink-rule-faint);
-	}
-
-	.k {
-		color: var(--ink-tertiary);
-		white-space: nowrap;
-	}
-
-	.v {
+	dd {
+		margin: 4px 0 0;
 		font-family: var(--font-num);
-		text-align: right;
-		color: var(--ink-value);
+		font-size: var(--text-hero-stat);
+		color: var(--ink-body);
+		overflow-wrap: anywhere;
 	}
 
-	/* The skeleton is a block, so it needs pushing to the right edge the digits
-	   it stands in for would have sat against. */
-	.v.loading {
+	/* The skeleton stands where the digits will, at their height. */
+	.loading {
 		display: flex;
-		justify-content: flex-end;
 		align-items: center;
+		min-height: 1.5em;
 	}
 
-	/* A figure that is real but not current — a fortnightly short-interest report,
-	   a delayed implied vol. Quiet enough to ignore while reading the column,
-	   legible once looked for. The treatment is inherited from the simulated-value
-	   mark this replaced, because the reading is the same: trust it, with a
-	   caveat you can hover for. */
-	.v[data-noted] {
-		text-decoration: underline dotted rgb(var(--ink) / 0.3);
-		text-underline-offset: 3px;
-		cursor: help;
+	.failed {
+		font-family: var(--font-ui);
+		font-size: var(--text-ui);
+		line-height: 1.85;
+		color: var(--ink-tertiary);
+	}
+
+	.aside {
+		margin-left: 0.5em;
+		font-size: var(--text-small);
+		color: var(--ink-tertiary);
+	}
+
+	.aside[data-dir='up'] {
+		color: var(--up-text);
+	}
+
+	.aside[data-dir='down'] {
+		color: var(--down-text);
 	}
 </style>
