@@ -33,6 +33,7 @@ import { extendedMove, tableTradeTime } from '$lib/domain/extendedBasis';
 import { closeMinuteOf } from '$lib/domain/intraday';
 import { closeDateOf, type MarketCalendar } from '$lib/domain/lastSession';
 import { feedDateFor, feedStamp } from '$lib/domain/macro';
+import { envelopeVerdict, type EnvelopeStatus } from '$lib/domain/nasdaqEnvelope';
 import { isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
 import { cached } from '../cache';
 import { isoDate, money, positive, upstream, UpstreamError } from '../http';
@@ -63,7 +64,7 @@ const CLOSED_TTL_MS = 5 * 60_000;
 
 interface Envelope<T> {
 	data: T | null;
-	status?: { rCode?: number; bCodeMessage?: { errorMessage?: string }[] | null };
+	status?: EnvelopeStatus;
 }
 
 /** A `{ label, value }` cell, which is how Nasdaq returns nearly every field. */
@@ -79,8 +80,17 @@ const cell = (map: CellMap | undefined, key: string): string | undefined => {
 	return typeof v === 'string' && v.trim() && !/^n\/?a$/i.test(v.trim()) ? v.trim() : undefined;
 };
 
+/**
+ * A vendor fault Nasdaq answered as a 200 — see `domain/nasdaqEnvelope.ts`.
+ * A 502 like any other feed failure; its own class only so `assetClass` can
+ * read it as "listed under this class, but the page failed".
+ */
+export class VendorFault extends UpstreamError {}
+
 async function get<T>(path: string, source: string): Promise<T | null> {
 	const body = await upstream<Envelope<T>>(`${BASE}${path}`, { source: `nasdaq/${source}` });
+	const verdict = envelopeVerdict(body);
+	if (verdict.kind === 'fault') throw new VendorFault(`nasdaq/${source}`, 502, verdict.message);
 	return body?.data ?? null;
 }
 
@@ -122,6 +132,11 @@ export async function assetClass(symbol: string): Promise<AssetClass | null> {
 				// The wrong class is a 200 with `data: null` — try the next.
 				if (data?.symbol) return klass;
 			} catch (e) {
+				// The vendor failed behind the page, but the class check before
+				// it passed: the wrong class answers "Symbol not exists." instead
+				// (`domain/nasdaqEnvelope.ts`). So the listing is this class, and
+				// the failure belongs to the reads that come next, not to here.
+				if (e instanceof VendorFault) return klass;
 				failure ??= e;
 			}
 		}
