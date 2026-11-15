@@ -47,6 +47,15 @@ describe('envelopeVerdict', () => {
 		});
 	});
 
+	it('reads the vendor fault as a fault even under code 1001, as sent on 20 October 2026', () => {
+		expect(
+			envelopeVerdict({
+				data: null,
+				status: { rCode: 200, bCodeMessage: [{ code: 1001, errorMessage: 'Error while calling vendor' }] }
+			})
+		).toEqual({ kind: 'fault', message: 'Nasdaq: Error while calling vendor' });
+	});
+
 	it('reads "Symbol not exists." as an absence', () => {
 		expect(envelopeVerdict(NO_SUCH_SYMBOL)).toEqual({ kind: 'absent' });
 	});

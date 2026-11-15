@@ -85,6 +85,18 @@ describe('a vendor fault answered as a 200', () => {
 		]);
 	});
 
+	it('is a 502 from the 1D chart read, never an empty session', async () => {
+		const sym = `VF${n++}`;
+		nasdaqAnswering(sym, 'stocks');
+		await expect(nasdaq.intraday(sym)).rejects.toMatchObject({
+			status: 502,
+			source: 'nasdaq/chart',
+			message: 'Nasdaq: Error while calling vendor'
+		});
+		await expect(nasdaq.intradayExtended(sym)).rejects.toMatchObject({ status: 502 });
+		await expect(nasdaq.intradaySession(sym, 'stocks')).rejects.toMatchObject({ status: 502 });
+	});
+
 	it('keeps a symbol neither class has heard of absent', async () => {
 		const sym = `VF${n++}`;
 		nasdaqAnswering(sym, null);
