@@ -5,6 +5,7 @@
 	import { fiveDay, fiveDaySpark } from '$lib/domain/fiveDay';
 	import { quoteView } from '$lib/domain/quote';
 	import { readFor } from '$lib/domain/signalRead';
+	import { MEAN_DAYS, drawsOverlays, meanChip, meanHistory, meanSeries, type MeanId } from '$lib/domain/chartOverlays';
 	import { bars } from '$lib/state/bars.svelte';
 	import { chain } from '$lib/state/chain.svelte';
 	import { company } from '$lib/state/company.svelte';
@@ -88,6 +89,11 @@
 		crowd.load(symbol);
 		social.load(symbol);
 		bars.load(symbol, terminal.range);
+		// The 200-day line across all of `6M` or `1Y` needs sessions from
+		// before the checks' year; `5Y` is the same daily read, cached.
+		if (terminal.showMean200 && (terminal.range === '6M' || terminal.range === '1Y')) {
+			bars.load(symbol, '5Y');
+		}
 		chain.load(symbol, terminal.expiry);
 		// Six-hour TTL and two upstream reads, so it is started here with the
 		// rest rather than gated on the tab being open — the same call this
@@ -245,6 +251,30 @@
 	let hoverBar = $state<HoverBar | null>(null);
 	const hover = $derived(hoverBar ? barReadout(hoverBar.bar, hoverBar.range) : undefined);
 
+	/*
+	 * The chart's evidence (#205), from the checks' own bars: the daily read
+	 * `checksFor` is given (`bandInputs`), extended back by the `5Y` read where
+	 * it is held so a 200-day line can cross the window (`meanHistory`). Each
+	 * chip is `meanChip` over those daily bars, the call the trend checks make,
+	 * and each line is the same mean at every session, so the chip, the line's
+	 * last point and the board row are one figure. Drawn on the daily ranges
+	 * only, and only what the toolbar has on.
+	 */
+	const daily = $derived(bars.daily(symbol));
+	const overlays = $derived(drawsOverlays(terminal.range));
+	const meanBars = $derived(meanHistory(daily, bars.get(symbol, '5Y')));
+	const meanChips = $derived({
+		mean20: meanChip(daily, MEAN_DAYS.mean20),
+		mean200: meanChip(daily, MEAN_DAYS.mean200)
+	});
+	const meansDrawn = $derived(
+		overlays
+			? (['mean20', 'mean200'] as MeanId[])
+					.filter((id) => (id === 'mean20' ? terminal.showMean20 : terminal.showMean200))
+					.map((id) => ({ id, series: meanSeries(meanBars, MEAN_DAYS[id]) }))
+			: []
+	);
+
 	/* The chart's line at the bar's size — the same bars, window and baseline. */
 	const trend = $derived(
 		five?.kind === 'intraday' ? fiveDaySpark(five) : trendLine(shown, terminal.range, prevClose)
@@ -356,6 +386,9 @@
 			{summary}
 			{hover}
 			pending={!symbol || bars.pending(symbol, terminal.range) || (terminal.range === '5D' && shown !== undefined && !five)}
+			means={meanChips}
+			meansPending={!symbol || (daily === undefined && !bars.settled(symbol, '1Y'))}
+			{overlays}
 		/>
 		<!-- With no symbol yet, the embed has nothing to draw; our own chart's
 		     skeleton stands in for it, at the same height. -->
@@ -375,6 +408,10 @@
 				error={bars.failure(symbol, terminal.range)?.message}
 				onretry={() => bars.retry(symbol, terminal.range)}
 				onhover={(bar) => (hoverBar = bar)}
+				means={meansDrawn}
+				prints={earningsHistory.get(symbol)?.prints}
+				history={meanBars}
+				hour={view?.company?.earnings?.hour}
 			/>
 		{/if}
 		</section>

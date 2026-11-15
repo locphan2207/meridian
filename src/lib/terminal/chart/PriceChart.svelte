@@ -1,5 +1,6 @@
 <script lang="ts">
-	import type { ApiBar, ApiBarSession, BarRange } from '$lib/data/api';
+	import { MediaQuery } from 'svelte/reactivity';
+	import type { ApiBar, ApiBarSession, ApiEarningsPrint, BarRange } from '$lib/data/api';
 	import {
 		type ChartPoint,
 		type HoverBar,
@@ -13,6 +14,15 @@
 		priceTicks,
 		timeTicks
 	} from '$lib/domain/chart';
+	import {
+		type MeanId,
+		drawsOverlays,
+		earningsMarks,
+		groupMarks,
+		meanAt,
+		priceDomain,
+		ticksClearOfTag
+	} from '$lib/domain/chartOverlays';
 	import { fiveDayTicks, sessionArea, sessionPath, type FiveDay } from '$lib/domain/fiveDay';
 	import { num, signed } from '$lib/domain/format';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
@@ -52,10 +62,37 @@
 		 * readout follows the reader's hand rather than a data refresh.
 		 */
 		onhover?: (bar: HoverBar | null) => void;
+		/**
+		 * The mean overlays to draw, each a `meanSeries` by date — only those
+		 * toggled on. Ignored on `1D` and `5D`.
+		 */
+		means?: { id: MeanId; series: Map<string, number> }[];
+		/** The Earnings check's prints (already loaded for it), for the markers. */
+		prints?: ApiEarningsPrint[];
+		/** The daily closes each print's reaction is measured over — the checks' bars, extended back. */
+		history?: ApiBar[];
+		/** The report slot the next print carries, which the reaction's anchor follows. */
+		hour?: string;
 	}
 
-	let { symbol, range, bars, extended, fiveDay, prevClose, sessionClose, settled, pending, error, onretry, onhover }: Props =
-		$props();
+	let {
+		symbol,
+		range,
+		bars,
+		extended,
+		fiveDay,
+		prevClose,
+		sessionClose,
+		settled,
+		pending,
+		error,
+		onretry,
+		onhover,
+		means = [],
+		prints,
+		history,
+		hour
+	}: Props = $props();
 
 	/**
 	 * Meridian's price chart: one line of closing prices, in plain SVG.
@@ -80,7 +117,19 @@
 	 *
 	 * Nothing animates. The design forbids animating the chart on a range
 	 * change, and a price that moves every 20 seconds moves the end of the line
-	 * in place.
+	 * in place. Nor does anything animate on an overlay toggle: the line
+	 * appears, or goes, and the axis takes its new span at once.
+	 *
+	 * ## The evidence (#205)
+	 *
+	 * On the daily ranges (`drawsOverlays`) the chart also draws what three of
+	 * the checks read, from the checks' own code (`domain/chartOverlays.ts`):
+	 * the 20-day and 200-day means as dashed ink lines, whichever the toolbar
+	 * has on, the axis widened to hold them; each reported print in the window
+	 * as a dashed rule with an "E" badge whose tip is the Earnings check's own
+	 * finding; and the last price as a tag on the axis in the line's colour,
+	 * the tick labels it would touch left out (their grid lines stay). `1D`
+	 * and `5D` draw none of it and are exactly as they were.
 	 *
 	 * `5D` is five sessions of fifteen-minute closes when every one of them was
 	 * collected: each session has a fifth of the width, placed on its own
@@ -101,6 +150,9 @@
 	const LABEL_GAP = 52;
 	/** About half an axis label's width — "12:00", "Oct 30" — at the label size. */
 	const LABEL_HALF = 16;
+	/** The earnings badge: its top inside the plot, and its drawn size (the board's 18px). */
+	const BADGE_TOP = 4;
+	const BADGE = 18;
 
 	/*
 	 * Both measured. The height is CSS's to decide — 220px at desk widths, 240
@@ -138,16 +190,24 @@
 	const plotW = $derived(Math.max(width - LEFT - AXIS, 1));
 	const plotBottom = $derived(H - BOTTOM);
 
-	/** The price span, padded so the line never touches the top or bottom edge. */
-	const bounds = $derived.by(() => {
-		const values = points.map((b) => b.close);
-		if (range === '1D' && baseline !== undefined) values.push(baseline);
-		if (!values.length) return { lo: 0, hi: 1 };
-		const lo = Math.min(...values);
-		const hi = Math.max(...values);
-		const pad = hi > lo ? (hi - lo) * 0.08 : lo * 0.01 || 1;
-		return { lo: lo - pad, hi: hi + pad };
-	});
+	/** The daily ranges, where the overlays, the markers and the tag are drawn. */
+	const overlays = $derived(drawsOverlays(range));
+
+	/** Each mean drawn, read at every point's date — `undefined` where it is not seeded yet. */
+	const meanLines = $derived(
+		overlays ? means.map((m) => ({ id: m.id, values: meanAt(points, m.series) })) : []
+	);
+
+	/**
+	 * The price span, padded so nothing touches the top or bottom edge: the
+	 * closes, `1D`'s previous close, and every mean drawn (`priceDomain`).
+	 */
+	const bounds = $derived(
+		priceDomain(
+			points.map((b) => b.close),
+			[...(range === '1D' ? [baseline] : []), ...meanLines.flatMap((m) => m.values)]
+		)
+	);
 
 	const xAt = (f: number) => LEFT + f * plotW;
 	const yAt = (v: number) => TOP + ((bounds.hi - v) / (bounds.hi - bounds.lo)) * (plotBottom - TOP);
@@ -188,6 +248,57 @@
 	const yTicks = $derived(
 		priceTicks(bounds.lo, bounds.hi, Math.max(2, Math.floor((plotBottom - TOP) / 44)))
 	);
+
+	/* ---- The evidence (#205) -------------------------------------------- */
+
+	/** The last price's tag on the axis: where it sits. Daily ranges only. */
+	const tagY = $derived(overlays && last ? yAt(last.close) : undefined);
+	/**
+	 * The tick labels drawn: all of them, less any the tag would touch — half
+	 * the tag (`TAG_HALF`) and half a label apart. Every grid line stays.
+	 */
+	const TAG_HALF = 11;
+	const LABEL_HALF_HEIGHT = 7;
+	const tickLabels = $derived(
+		tagY === undefined ? yTicks : ticksClearOfTag(yTicks, yAt, tagY, TAG_HALF + LABEL_HALF_HEIGHT)
+	);
+
+	/** A mean as a path, broken where it has no value rather than bridged. */
+	const meanPath = (values: (number | undefined)[]) => {
+		let d = '';
+		let pen = false;
+		values.forEach((v, i) => {
+			if (v === undefined) {
+				pen = false;
+				return;
+			}
+			d += `${pen ? 'L' : 'M'}${xAt(xs[i]).toFixed(1)},${yAt(v).toFixed(1)}`;
+			pen = true;
+		});
+		return d;
+	};
+
+	/** Each print in the window, on its session, with the Earnings check's words for it. */
+	const marks = $derived(
+		overlays
+			? earningsMarks(prints, points, history, hour).map((m) => ({ ...m, x: xAt(xs[m.index]) }))
+			: []
+	);
+	/*
+	 * Badges closer than a press apart share one (`groupMarks`): 24px on a
+	 * mouse, 44 on touch — the `--target` breakpoint (#189). The newest print
+	 * holds the badge; the tip reads every print in the group, newest first.
+	 */
+	const touch = new MediaQuery('max-width: 1023px');
+	const badges = $derived(
+		groupMarks(marks, touch.current ? 44 : 24).map((group) => ({
+			x: group[group.length - 1].x,
+			key: group[group.length - 1].reported,
+			marks: [...group].reverse()
+		}))
+	);
+	let openBadge = $state<string | null>(null);
+	const openGroup = $derived(badges.find((b) => b.key === openBadge));
 
 	/**
 	 * Date labels, thinned so none crowds the one before it at this width. A
@@ -271,7 +382,20 @@
 
 				{#each yTicks as tick (tick)}
 					<line x1={LEFT} y1={yAt(tick)} x2={LEFT + plotW} y2={yAt(tick)} class="grid" />
+				{/each}
+				{#each tickLabels as tick (tick)}
 					<text x={width - 6} y={yAt(tick) + 3} class="price-tick">{num(tick)}</text>
+				{/each}
+
+				{#each marks as mark (mark.reported)}
+					<line
+						x1={mark.x}
+						y1={BADGE_TOP + BADGE + 4}
+						x2={mark.x}
+						y2={plotBottom}
+						class="earnings-rule"
+						data-reported={mark.reported}
+					/>
 				{/each}
 
 				{#each xTicks as tick (tick.label + tick.x)}
@@ -294,6 +418,9 @@
 				{#if area}
 					<path d={area} fill="url(#{gradient})" />
 				{/if}
+				{#each meanLines as mean (mean.id)}
+					<path d={meanPath(mean.values)} class="mean-line" data-mean={mean.id} />
+				{/each}
 				{#if preCount}
 					<path d={preLine} class="line extended" data-session="pre" />
 				{/if}
@@ -341,6 +468,44 @@
 					onpointerleave={leave}
 				/>
 			</svg>
+
+			{#if tagY !== undefined && last}
+				<!-- HTML rather than SVG text, so the contrast pass reads it. -->
+				<span
+					class="price-tag"
+					class:up
+					class:down={!up}
+					style:--y="{tagY}px"
+					aria-hidden="true">{num(last.close)}</span
+				>
+			{/if}
+
+			{#each badges as badge (badge.key)}
+				<button
+					type="button"
+					class="earnings-badge target"
+					style:--x="{badge.x}px"
+					aria-label="Earnings · {badge.marks.map((m) => `${m.label}: ${m.finding}`).join('; ')}"
+					aria-expanded={openBadge === badge.key}
+					onpointerenter={(e) => e.pointerType === 'mouse' && (openBadge = badge.key)}
+					onpointerleave={(e) => e.pointerType === 'mouse' && (openBadge = null)}
+					onfocus={() => (openBadge = badge.key)}
+					onblur={() => (openBadge = null)}
+					onclick={() => (openBadge = openBadge === badge.key ? null : badge.key)}
+				>
+					E
+				</button>
+			{/each}
+
+			{#if openGroup}
+				{@const flip = openGroup.x > LEFT + plotW - 220}
+				<div class="tip mark-tip" class:flip style:--x="{openGroup.x}px" aria-hidden="true">
+					{#each openGroup.marks as mark (mark.reported)}
+						<span class="tip-date">{mark.label}</span>
+						<span class="tip-finding">{mark.finding}</span>
+					{/each}
+				</div>
+			{/if}
 
 			{#if hovered}
 				{@const flip = hovered.x > LEFT + plotW - 150}
@@ -398,10 +563,13 @@
 		}
 	}
 
+	/* The positioning box for what is drawn over the SVG in HTML: the tips,
+	   the price tag and the earnings badges. */
 	.plot {
 		flex: 1;
 		min-height: 0;
 		min-width: 0;
+		position: relative;
 	}
 
 	svg {
@@ -507,8 +675,8 @@
 
 	.tip {
 		position: absolute;
-		top: 10px;
-		left: calc(14px + var(--x) + 12px);
+		top: 4px;
+		left: calc(var(--x) + 12px);
 		display: grid;
 		gap: 1px;
 		padding: 6px 9px;
@@ -521,7 +689,88 @@
 
 	.tip.flip {
 		left: auto;
-		right: calc(100% - 14px - var(--x) + 12px);
+		right: calc(100% - var(--x) + 12px);
+	}
+
+	/* An earnings badge's tip opens under the badge, beside its rule. */
+	.mark-tip {
+		top: 26px;
+		gap: 2px;
+		max-width: min(320px, 70vw);
+		white-space: normal;
+	}
+
+	.tip-finding {
+		font-size: var(--text-small);
+		color: var(--ink-body);
+	}
+
+	.tip-finding:not(:last-child) {
+		margin-bottom: 4px;
+	}
+
+	/* The last price on the axis, filled in the line's colour with dark ink,
+	   right-aligned where the tick labels are. */
+	.price-tag {
+		position: absolute;
+		right: 0;
+		top: calc(var(--y) - 11px);
+		height: 22px;
+		display: inline-flex;
+		align-items: center;
+		padding: 0 6px;
+		border-radius: var(--r-chip);
+		font-family: var(--font-num);
+		font-size: var(--text-small);
+		font-weight: 500;
+		color: var(--chart-tag-ink);
+		pointer-events: none;
+		white-space: nowrap;
+	}
+
+	.price-tag.up {
+		background: var(--up);
+	}
+
+	.price-tag.down {
+		background: var(--down);
+	}
+
+	.earnings-rule {
+		stroke: var(--chart-earnings-rule);
+		stroke-width: 1;
+		stroke-dasharray: 3 3;
+	}
+
+	/* The board's badge: 18px, the raised fill, an ink ring. It takes a
+	   `--target` press (#189), reaching down from its top rather than up into
+	   the toolbar above the chart. */
+	.earnings-badge {
+		position: absolute;
+		top: 4px;
+		left: calc(var(--x) - 9px);
+		width: 18px;
+		height: 18px;
+		display: grid;
+		place-items: center;
+		border-radius: var(--r-round);
+		background: var(--raised);
+		box-shadow: inset 0 0 0 1px var(--ink-border);
+		font-family: var(--font-num);
+		font-size: var(--text-label);
+		font-weight: 500;
+		line-height: 1;
+		color: var(--ink-body);
+	}
+
+	.earnings-badge.target::after {
+		top: 0;
+		transform: translateX(-50%);
+	}
+
+	.earnings-badge:hover,
+	.earnings-badge[aria-expanded='true'] {
+		box-shadow: inset 0 0 0 1px var(--ink-mark);
 	}
 
 	.tip-price {

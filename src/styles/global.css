@@ -194,3 +194,20 @@ input {
  * `DELAYED PX` / `LIVE PX` chip, and `StatGrid`'s dotted underline for figures
  * that are real but not current.
  */
+
+/*
+ * Shared: the chart's mean overlays (#205), drawn by `PriceChart` and by the
+ * toolbar's swatch beside each toggle, so the chip shows the line it draws.
+ * Dashed ink: never the accent, never `--up` / `--down`. The 200-day's dash is
+ * longer, so the two are told apart when both are on.
+ */
+.mean-line {
+	fill: none;
+	stroke: var(--chart-mean);
+	stroke-width: 1.25;
+	stroke-dasharray: 4 4;
+}
+
+.mean-line[data-mean='mean200'] {
+	stroke-dasharray: 10 4;
+}
