@@ -1008,14 +1008,24 @@ Macro and the Ownership tab both shipped desk-only underneath a green check.
 
 ### Constraints worth knowing before you draw
 
-- **The chart is a single line, by choice.** Meridian draws closing prices in
-  plain SVG, in the same tokens and construction as the yield curve, with a
-  crosshair and a tooltip and nothing else: no candles, no volume, no zoom, no
-  drawing tools. Each of those was available from a charting library and each
-  came with a licence or a credit on the page. A design that wants one of them
-  back is asking for that trade again. The TradingView iframe is still
+- **The chart draws the evidence, and nothing a library would.** Meridian
+  draws closing prices in plain SVG, in the same tokens and construction as the
+  yield curve, with a crosshair and a tooltip — and, on the daily ranges, what
+  three checks read (#205, owner, 14 November 2026): the 20-day and 200-day
+  means as dashed ink lines (never the accent, never green or red), each
+  toggled in the toolbar by a chip that shows the board row's figure; each
+  reported print in the window as a dashed rule and an "E" badge whose tip is
+  the Earnings check's own finding; and the last price as a tag on the axis in
+  the line's colour, the tick labels it would touch left out. Every figure is
+  the checks' own code over the checks' own bars (`domain/chartOverlays.ts`),
+  so a chart that showed a different mean from the board would be a bug, not a
+  style. `1D` and `5D` draw none of it. Still no candles, no volume, no zoom,
+  no drawing tools: each was available from a charting library and each came
+  with a licence or a credit on the page, and a design that wants one back is
+  asking for that trade again. An overlay that is not a check's evidence is a
+  new argument, not a variation on these. The TradingView iframe is still
   available behind a flag, and in that mode nothing on the chart is ours to
-  restyle at all.
+  restyle at all — the mean toggles are not offered there.
 - **Per-symbol data costs requests.** The screener hydrates only the rows on
   screen because each one costs several upstream reads. A design showing a rich
   per-symbol figure across hundreds of rows at once isn't ambitious, it's a rate
@@ -1038,8 +1048,6 @@ Gaps that already exist — starting points, not a roadmap:
 - **The bell** — top-bar chrome with no notification surface behind it. It was
   Alerts' inbox in `alerts.md`; declined with them, and removed from the top
   bar.
-- **Bringing the chart back into the design language** — the accepted cost above,
-  worth revisiting if the trade has changed.
 - **Watchlists, plural.**
 
 ### Handing a new round back
@@ -1070,6 +1078,26 @@ decision was made is not recoverable from the code.
   with "Search" and ⌘K (it was 220, 242 from 1600, with "Symbol, option, or
   news…"); the phone's bar is unchanged. Supersedes the desk label "Market
   map": the map is "Map" at every width, as it already was from 768 to 1023.
+- **2026-11-15 — The chart draws the evidence: a price tag, the 20-day and
+  200-day means, and an earnings marker** (#205, part of #185; the owner
+  approved overlays on 14 November: "Ignore the old design rules").
+  Supersedes "The chart is a single line, by choice": the sentence said
+  "trend is bullish" and the picture could not show why. On `1M` to `5Y` the
+  toolbar gains two toggles, "20-day mean" and "200-day mean", each showing
+  the figure its board row shows (`sma` over the checks' daily bars; an em
+  dash under 20 or 200 sessions), and the line each draws is that mean at
+  every session, dashed in `--chart-mean`, the 200-day's dash longer; the
+  200-day widens the axis to hold it and reaches across `6M` and `1Y` from the
+  `5Y` read. A reported print inside the window is a dashed rule and an 18px
+  "E" badge (a 24px press, 44 on touch, reaching down; badges closer than
+  that share one), its tip the Earnings check's `printFinding`. The last price
+  is a tag on the axis, filled `--up` or `--down` with `--chart-tag-ink`
+  (9.8:1 and 5.8:1). The toggles are view choices: `showMean20` (on) and
+  `showMean200` (off) in the account's preferences, and in `localStorage`
+  signed out. Nothing animates on a toggle. At 390 the toggles take a line
+  under the range chips and the plot gives that line's height back (240 to
+  199), so the drawer starts where it did. Still no library, candles, volume,
+  zoom or drawing tools; `1D` and `5D` unchanged.
 - **2026-11-15 — Overview: a profile card, performance drawn against zero, and
   stat tiles** (#197, part of #185; approved with the canvas on 14 November).
   At 1440 the tab was a column of text that stopped at about 750px, then two
