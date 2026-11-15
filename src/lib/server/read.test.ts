@@ -48,6 +48,22 @@ describe('signalRead', () => {
 		expect(r?.absent).toBe(11);
 	});
 
+	it("carries readFor's sentence and parts, character for character", async () => {
+		const { readFor } = await import('$lib/domain/signalRead');
+		const { emptyView, withCompany } = await import('$lib/data/view');
+		const { joinParts } = await import('$lib/domain/theRead');
+		const r = await signalRead('NVDA');
+		const band = readFor(withCompany(emptyView('NVDA'), record as never), {
+			daily: [],
+			crowd: undefined,
+			ownership: { symbol: 'NVDA', trades: [], holders: [], partial: [], at: 0 } as never,
+			earnings: { symbol: 'NVDA', prints: [], quarters: 0, at: 0 } as never
+		});
+		expect(r?.sentence).toBe(band.sentence);
+		expect(r?.parts).toEqual(band.parts);
+		expect(joinParts(r?.parts ?? [])).toBe(r?.sentence);
+	});
+
 	it('names a failed read, and its checks are absent', async () => {
 		reads.ownership.mockRejectedValue(new Error('Access Denied'));
 		reads.bars.mockRejectedValue(new Error('timed out'));
