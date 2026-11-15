@@ -171,15 +171,19 @@
 	});
 
 	/*
-	 * The company profile at the top of Overview, started only while that tab
-	 * is open, for the income statement's reason: three reads — Nasdaq, the
-	 * SEC and Wikidata, whose query service asks for restraint — that nothing
-	 * outside the tab reads. Overview is the tab a name opens on, so this is
-	 * most openings; flicking through names on another tab spends nothing.
+	 * The company profile, started for every name opened. It was started only
+	 * while Overview was open, for its three reads — Nasdaq, the SEC and
+	 * Wikidata, whose query service asks for restraint — but the quote header
+	 * draws the logo it names at every tab (#202), and an unknown logo is a
+	 * plate that appears or vanishes under the reader. Overview is the tab a
+	 * name opens on, so most openings read it anyway; the server holds a
+	 * profile a day and the edge holds it with it, so a name flicked through
+	 * on another tab costs Wikidata one read a day, not one a reader.
 	 */
 	$effect(() => {
-		if (symbol && terminal.tab === 'overview') profile.load(symbol);
+		if (symbol) profile.load(symbol);
 	});
+	const profileRecord = $derived(symbol ? profile.get(symbol) : undefined);
 
 	/*
 	 * While the symbol is unknown the header is handed a view that is only
@@ -377,6 +381,8 @@
 			tick={live.tick(symbol)}
 			afterTick={record.extendedTick}
 			afterPollMs={company.extendedPollMs}
+			logo={!!profileRecord?.logo}
+			logoPending={!!symbol && !profileRecord && profile.pending(symbol)}
 		/>
 		<TheRead read={theRead} pending={readPending} />
 		<!-- The range chips, the readout and the chart are one island: the
