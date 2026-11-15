@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CheckVerdict } from './checks';
-import { BAND, BAND_COMPACT, MINI, cellBox, isBar, meterWidth, placeOf } from './meterCell';
+import {
+	BAND,
+	BAND_COMPACT,
+	MINI,
+	cellBox,
+	gapAfter,
+	gapsTotal,
+	groupSpans,
+	isBar,
+	meterWidth,
+	placeOf
+} from './meterCell';
 
 const VERDICTS: CheckVerdict[] = ['BULLISH', 'BEARISH', 'NEUTRAL', 'ABSENT'];
 
@@ -85,5 +96,48 @@ describe('the rail’s mini meter', () => {
 	it('has no fixed width where the cells share the meter', () => {
 		expect(meterWidth(BAND, 11)).toBeUndefined();
 		expect(meterWidth(MINI, 0)).toBe(0);
+	});
+});
+
+describe('the band’s groups (#199)', () => {
+	const runs = [5, 2, 3, 1];
+
+	it('is 8px between groups where cells are 4px apart, 7 and 3 below 768', () => {
+		expect([BAND.group, BAND.gap]).toEqual([8, 4]);
+		expect([BAND_COMPACT.group, BAND_COMPACT.gap]).toEqual([7, 3]);
+	});
+
+	it('falls after the fifth, seventh and tenth cells at both sizes', () => {
+		for (const scale of [BAND, BAND_COMPACT]) {
+			const wide = [...Array(11).keys()].filter((i) => gapAfter(scale, runs, i) === scale.group);
+			expect(wide).toEqual([4, 6, 9]);
+			expect(gapAfter(scale, runs, 0)).toBe(scale.gap);
+			expect(gapAfter(scale, runs, 10)).toBe(0);
+		}
+	});
+
+	it('spends seven gaps and three group gaps between eleven cells', () => {
+		expect(gapsTotal(BAND, runs)).toBe(7 * 4 + 3 * 8);
+		expect(gapsTotal(BAND_COMPACT, runs)).toBe(7 * 3 + 3 * 7);
+	});
+
+	it('places each group from its first cell to its last', () => {
+		expect(groupSpans(BAND, runs)).toEqual([
+			{ start: 0, size: 5, left: { cells: 0, px: 0 }, width: { cells: 5, px: 16 } },
+			{ start: 5, size: 2, left: { cells: 5, px: 24 }, width: { cells: 2, px: 4 } },
+			{ start: 7, size: 3, left: { cells: 7, px: 36 }, width: { cells: 3, px: 8 } },
+			{ start: 10, size: 1, left: { cells: 10, px: 52 }, width: { cells: 1, px: 0 } }
+		]);
+	});
+
+	it('ends the last group at the meter’s right edge', () => {
+		const last = groupSpans(BAND, runs).at(-1)!;
+		expect(last.left.cells + last.width.cells).toBe(11);
+		expect(last.left.px + last.width.px).toBe(gapsTotal(BAND, runs));
+	});
+
+	it('leaves the rail’s meter ungrouped, at its even pitch', () => {
+		expect(MINI.group).toBeUndefined();
+		expect(gapsTotal(MINI, runs)).toBe(10 * MINI.gap);
 	});
 });

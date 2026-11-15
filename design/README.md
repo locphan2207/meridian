@@ -132,13 +132,19 @@ AAPL was up read as a claim about the tape, and the stance is nothing of the
 kind — it is the net of the checks. So the sentence speaks the meter's
 vocabulary ("AAPL's signals tilt bearish — MACD and retail sentiment are
 bearish, trend is bullish"), and the meter beside it is drawn to be read against
-it: every bar is named (on hover — there is no row of names under the bars, the
-owner's choice of October 2026), every check the sentence names is a bar a
-reader can find, and the tally counts what the bars show. The meter is a
+it: every bar is named (on hover — there is no row of the eleven names under
+the bars, the owner's choice of October 2026), every check the sentence names
+is a bar a reader can find, and the tally counts what the bars show. The meter is a
 meridian, the brand mark's line (#196): a bullish check is a bar above a line
 through its middle, a bearish one a bar below it, a neutral one a grey pill on
 it and one with no data the same pill hollow, so which way a check leans is
-where it sits, and colour only repeats it. The meter is also the way in — it opens the
+where it sits, and colour only repeats it. The bars are spaced into the four
+groups their order always had (#199) — Price (five), Street (two),
+Positioning (three), Crowd (one) — 8px apart where the bars are 4 (7 and 3
+below 768), and the four group words sit under them in the small-caps label
+where all four fit, a container query on the meter: from 1280, where it is
+384px. One table, `CHECK_GROUPS` in `domain/checkNames.ts`, groups the meter
+and the Signal Board alike. The meter is also the way in — it opens the
 Signals tab, where each check says what it found — because a verdict a newcomer
 cannot trace back to its evidence is an assertion, not a read. It carries no
 percentage: a conviction score that could not say which way, over a basis the
@@ -539,8 +545,10 @@ The one other thing in this class is a pointer's own position, which is not a
 click and is not acknowledged as one: **the conviction meter under a mouse**
 rises as a wave that follows the pointer. Anywhere in the zone — 12px above the
 meter down to the foot of the button — the cell in the pointer's column is the
-crest, with its neighbours at half the crest's extra height and the next pair
-out at a quarter, the arrival's three-cell crest with a shoulder each side.
+crest — the nearest bar centre, so a group's wider gap splits at its middle
+like any other — with its neighbours at half the crest's extra height and the
+next pair out at a quarter, the arrival's three-cell crest with a shoulder each
+side.
 Each cell rises in its own direction: a bullish bar further up from the line,
 a bearish one further down, a pill swelling about it — a bar to 1.4× its
 height, under the arrival's 1.5× peak, and a pill to 2× (`WAVE_RAISE`).
@@ -989,6 +997,33 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-11-14 — The meter's bars in four groups, named under it** (#199,
+  part of #185; the owner approved it that day, asked about labels under the
+  meter specifically: "Ignore the old design rules"). Eleven unlabelled bars
+  were the first thing a newcomer had to decode, and their order already had
+  a structure nothing on screen showed. The bars are spaced into Price (trend,
+  RSI, MACD, the move vs S&P, the 200-day trend), Street (analysts,
+  earnings), Positioning (options, short interest, insiders) and Crowd
+  (retail sentiment): 8px between groups where the bars are 4px apart, 7 and
+  3 below 768, so the gaps fall after the fifth, seventh and tenth bars at
+  every width (`group` in `domain/meterCell.ts`, `CHECK_GROUPS` in
+  `domain/checkNames.ts`, both tested; the rail's 86px meter keeps its even
+  pitch). PRICE, STREET, POSITIONING and CROWD sit under the bars in the
+  small-caps label (11px, the measure's face, 0.08em, label ink), each from
+  its group's first bar and CROWD ending at the meter's right edge, and
+  `aria-hidden`, since the button's name already reads the counts. They are
+  drawn only where all four fit with CROWD 4px clear of POSITIONING, a
+  container query on the meter in ems (30em and 19px, so it follows the type
+  step): from 1280, where the meter is 384px, and not at 768–1279, where it
+  is 324 and the two would run together — the issue expected them from 1024,
+  on the board's 340px meter at 0.06em. The row's height is kept whether or
+  not the words show, so the band is one height across the query and pending
+  or settled: 140px at 1440, from 122; 140 at 1024, from 129.5; the phone
+  card has no words and is unchanged. The hover's crest became the nearest
+  bar centre, since the bars are no longer evenly spaced. Supersedes, narrowly,
+  "there is no row of names under the bars" (October 2026): these are four
+  group words, and the eleven check names stay on hover.
 
 - **2026-11-14 — The meter becomes a meridian** (#196, part of #185; the
   owner approved it that day, asked about this change specifically: "Ignore

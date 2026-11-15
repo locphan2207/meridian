@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHECK_COUNT, CHECK_NAMES, inWords, nameOf } from './checkNames';
+import {
+	CHECK_COUNT,
+	CHECK_GROUPS,
+	CHECK_NAMES,
+	groupOf,
+	groupRuns,
+	inWords,
+	nameOf
+} from './checkNames';
 import { checksFor } from './checks';
 
 /**
@@ -41,6 +49,46 @@ describe('the check names', () => {
 			spoken: 'breadth',
 			plural: false
 		});
+	});
+});
+
+describe('the check groups', () => {
+	const checks = checksFor({
+		view: undefined,
+		daily: undefined,
+		positioning: undefined,
+		volatility: undefined,
+		targets: undefined,
+		crowd: undefined,
+		ownership: undefined,
+		earnings: undefined
+	});
+
+	it('puts every check in exactly one group', () => {
+		for (const check of checks) {
+			expect(CHECK_GROUPS.filter((g) => g.checks.includes(check.name))).toHaveLength(1);
+		}
+		expect(CHECK_GROUPS.flatMap((g) => g.checks)).toHaveLength(checks.length);
+	});
+
+	it('reads, group after group, as the checks in order', () => {
+		expect(CHECK_GROUPS.flatMap((g) => g.checks)).toEqual(checks.map((c) => c.name));
+	});
+
+	it('is Price, Street, Positioning and Crowd, of five, two, three and one', () => {
+		expect(CHECK_GROUPS.map((g) => g.label)).toEqual(['Price', 'Street', 'Positioning', 'Crowd']);
+		expect(groupRuns(checks)).toEqual([5, 2, 3, 1]);
+	});
+
+	it('names the group of a check, and none for a check outside the table', () => {
+		expect(groupOf({ name: 'Earnings' })?.id).toBe('street');
+		expect(groupOf({ name: 'Breadth' })).toBeUndefined();
+	});
+
+	it('keeps a check outside every group as a run of its own', () => {
+		const odd = [{ name: 'Breadth' }, { name: 'Volume' }, { name: 'Earnings' }];
+		expect(groupRuns(odd)).toEqual([1, 1, 1]);
+		expect(groupRuns([])).toEqual([]);
 	});
 });
 

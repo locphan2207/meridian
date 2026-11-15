@@ -1,7 +1,15 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { nameOf } from '$lib/domain/checkNames';
-	import { BAND, BAND_COMPACT, cellBox, placeOf, type MeterPlace } from '$lib/domain/meterCell';
+	import { groupOf, groupRuns, nameOf } from '$lib/domain/checkNames';
+	import {
+		BAND,
+		BAND_COMPACT,
+		cellBox,
+		gapsTotal,
+		groupSpans,
+		placeOf,
+		type MeterPlace
+	} from '$lib/domain/meterCell';
 	import { NAME_AT, crestAt, liftAt, nearness, scaleAt, type Span } from '$lib/domain/meterWave';
 	import type { Read } from '$lib/domain/theRead';
 	import { terminal } from '$lib/state/terminal.svelte';
@@ -28,9 +36,12 @@
 	 * whole block is the way into the Signals tab, where each check says what it
 	 * found. The names are learned by hovering, not read off a row: the bars
 	 * carry a `title`, and the crest of the hover wave names itself (`.tip`).
-	 * A row of names under the bars was dropped at the owner's request in
-	 * October 2026 — it fitted at only a few widths and the band was widened
-	 * to make room for it.
+	 * A row of the eleven names under the bars was dropped at the owner's
+	 * request in October 2026 — it fitted at only a few widths and the band
+	 * was widened to make room for it. What is under the bars now is four
+	 * words, one a group (#199, owner, 14 November 2026): the bars are spaced
+	 * into the groups their order always had — price, street, positioning,
+	 * crowd — and each group is named where the four words fit (`.groups`).
 	 */
 
 	/*
@@ -89,7 +100,47 @@
 	}
 
 	/* The meter's own box at both sizes, from the same table. */
-	const frame = `--meter-h: ${BAND.height}px; --meter-gap: ${BAND.gap}px; --meter-h-c: ${BAND_COMPACT.height}px; --meter-gap-c: ${BAND_COMPACT.gap}px; --bar: ${BAND.bar}px; --offset: ${BAND.offset}px; --pill: ${BAND.pill}px`;
+	const frame = `--meter-h: ${BAND.height}px; --meter-gap: ${BAND.gap}px; --group-gap: ${BAND.group}px; --meter-h-c: ${BAND_COMPACT.height}px; --meter-gap-c: ${BAND_COMPACT.gap}px; --group-gap-c: ${BAND_COMPACT.group}px; --bar: ${BAND.bar}px; --offset: ${BAND.offset}px; --pill: ${BAND.pill}px`;
+
+	/*
+	 * The groups (#199): runs of adjacent checks that share a group in
+	 * `CHECK_GROUPS` (`domain/checkNames.ts`), read off the checks themselves,
+	 * so the gaps fall where the groups change — after the fifth, seventh and
+	 * tenth bars. A slot that opens a group (`data-opens`) takes the wider gap
+	 * before it, 8px where the others are 4 (7 and 3 below 768).
+	 */
+	const runs = $derived(groupRuns(read.checks));
+	const spans = $derived(groupSpans(BAND, runs));
+	const opens = $derived(new Set(spans.slice(1).map((g) => g.start)));
+
+	/*
+	 * Each group's word, placed under its own bars from the same table: its
+	 * left edge is its first bar's and its box ends at its last bar's, as cell
+	 * widths plus pixels of gap (`groupSpans`), with the cell width the
+	 * meter's width less every gap, shared by the cells. The last group is
+	 * aligned to the meter's right edge instead, so "Crowd", wider than its one
+	 * bar, ends where the meter does rather than hanging off the band. Only
+	 * from 768, so only `BAND`'s figures. A run outside every group has no
+	 * word.
+	 */
+	const words = $derived.by(() => {
+		const total = gapsTotal(BAND, runs);
+		const share = (cells: number) => `(100% - ${total}px) * ${cells / read.checks.length}`;
+		return spans.flatMap((g, k) => {
+			const group = groupOf(read.checks[g.start]);
+			if (!group) return [];
+			const last = k === spans.length - 1;
+			return [
+				{
+					id: group.id,
+					label: group.label,
+					style: last
+						? 'right: 0'
+						: `left: calc(${share(g.left.cells)} + ${g.left.px}px); width: calc(${share(g.width.cells)} + ${g.width.px}px)`
+				}
+			];
+		});
+	});
 
 	/*
 	 * Marks a cell whose arrival has finished, so the hover wave (see `.tip`)
@@ -136,19 +187,19 @@
 	   is the rest of the plateau: the pointer on the meter, its tally or its
 	   link is plainly on it. */
 	const PLATEAU = 6;
-	let box: { first: number; last: number; core: Span; zone: Span } | undefined;
+	let box: { centres: number[]; core: Span; zone: Span } | undefined;
 	const lifts: number[] = [];
 
 	function measure() {
-		const cells = meter.children;
-		const first = cells[0].getBoundingClientRect();
-		const last = cells[cells.length - 1].getBoundingClientRect();
+		const centres = Array.from(meter.children, (cell) => {
+			const r = cell.getBoundingClientRect();
+			return r.left + r.width / 2;
+		});
 		const bars = meter.getBoundingClientRect();
 		const foot = button.getBoundingClientRect();
 		const outer = zone.getBoundingClientRect();
 		return {
-			first: first.left + first.width / 2,
-			last: last.left + last.width / 2,
+			centres,
 			core: { top: bars.top, bottom: foot.bottom },
 			zone: { top: outer.top, bottom: outer.bottom }
 		};
@@ -158,7 +209,7 @@
 		queued = 0;
 		box ??= measure();
 		const slots = meter.children as HTMLCollectionOf<HTMLElement>;
-		const crest = crestAt(x, box.first, box.last, slots.length);
+		const crest = crestAt(x, box.centres);
 		const near = nearness(y, box.core, box.zone, PLATEAU);
 		write(slots, crest, near);
 	}
@@ -260,9 +311,11 @@
 		`@keyframes grow` for the crest, the overshoot and what keeps it from
 		replaying.
 
-		There is no row of names under the bars (owner's choice, October 2026):
-		the slot's `title` carries the full name and the crest of the hover wave
-		its short one, and the button's label reads every count.
+		There is no row of the eleven names under the bars (owner's choice,
+		October 2026): the slot's `title` carries the full name and the crest
+		of the hover wave its short one, and the button's label reads every
+		count. The bars are spaced into their four groups (`data-opens`, #199),
+		and the groups are named in the row below.
 
 		With a mouse near the meter the cells rise as a wave whose crest is the
 		cell in the pointer's column, its neighbours by half and a quarter, the
@@ -276,7 +329,12 @@
 	<span class="meter" style={frame} bind:this={meter}>
 		{#each read.checks as check, i (i)}
 			{@const place = placeOf(read.meter[i] ?? 'ABSENT')}
-			<span class="slot" title={check.name} data-place={pending ? undefined : place}>
+			<span
+				class="slot"
+				title={check.name}
+				data-place={pending ? undefined : place}
+				data-opens={opens.has(i) ? '' : undefined}
+			>
 				{#if pending}
 					<span class="wait">
 						<Skeleton
@@ -298,6 +356,22 @@
 					<span class="tip" aria-hidden="true">{nameOf(check).label}</span>
 				{/if}
 			</span>
+		{/each}
+	</span>
+
+	<!--
+		The four groups' words (#199), each under its own bars. Decorative:
+		the button's label already reads the counts, and a group is not a
+		reading. The row's height is reserved from 768 whether or not the words
+		fit, so the band is one height either side of the container query below
+		and pending or settled; the words themselves are drawn only where the
+		row is wide enough for all four (see `.groups`). Drawn while pending
+		too: the slots are drawn straight away, and which group each belongs
+		to is known before any check answers.
+	-->
+	<span class="groups" aria-hidden="true">
+		{#each words as w (w.id)}
+			<span class="group" style={w.style}>{w.label}</span>
 		{/each}
 	</span>
 
@@ -423,6 +497,56 @@
 		position: relative;
 		flex: 1;
 		min-width: 0;
+	}
+
+	/* A slot that opens a group takes the group's gap before it, in place of
+	   the cells' (#199): 8px where the cells are 4 apart, 7 and 3 below 768. */
+	.slot[data-opens] {
+		margin-left: calc(var(--group-gap) - var(--meter-gap));
+	}
+
+	/*
+	 * The groups' words: PRICE, STREET, POSITIONING, CROWD, in the small-caps
+	 * label (`.section-label`, #198), each from its group's first bar (the
+	 * last ending at the meter's right edge; `words` in the script).
+	 *
+	 * The row is its own size container, so the query is on the meter's width
+	 * and not the window's: the words are drawn only where CROWD, wider than
+	 * its one bar and so overhanging the gap before it, still clears the end
+	 * of POSITIONING by 4px. The words are monospaced, so that width is linear
+	 * in the label's size — 30em and 19px, 349px at 11px and 382 at the wide
+	 * step's 12.1 — and in ems the query follows the type step. The meter is
+	 * 384px from 1280, where all four show (CROWD clears POSITIONING by 17px
+	 * at 11px, 5 at 12.1), and 324 from 768 to 1279, where they would run
+	 * together and none shows. Under the threshold the row keeps its height
+	 * and is empty, all four words gone together, so it never shows three, a
+	 * clipped one or two run together, and the band does not change height as
+	 * the query flips. From 768 only; below it see the end.
+	 */
+	.groups {
+		position: relative;
+		display: block;
+		height: 1lh;
+		font-family: var(--font-num);
+		font-size: var(--text-label);
+		line-height: 1;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--ink-label);
+		container-type: inline-size;
+	}
+
+	.group {
+		position: absolute;
+		top: 0;
+		white-space: nowrap;
+		visibility: hidden;
+	}
+
+	@container (width >= calc(30em + 19px)) {
+		.group {
+			visibility: visible;
+		}
 	}
 
 	/* The loading pill: the neutral cell's box, on the line. */
@@ -753,6 +877,16 @@
 
 		.tip {
 			display: none;
+		}
+
+		/* No group words on the card: the bars are the card's last row, and
+		   the press covers the card. The gaps between groups stay. */
+		.groups {
+			display: none;
+		}
+
+		.slot[data-opens] {
+			margin-left: calc(var(--group-gap-c) - var(--meter-gap-c));
 		}
 
 		.counts {
