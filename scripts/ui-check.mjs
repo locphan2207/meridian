@@ -3303,7 +3303,10 @@ async function suiteTopBar(browser) {
 			if ([1920, 1660, 1440, 1280].includes(width)) await shot(page, `topbar-${width}-${signed.replace(' ', '-')}`);
 		}
 
-		await assertClean(log, `top bar ${signed}`);
+		// The walk crosses 1280 twice, where the watchlist rail turns into an
+		// overlay and back, so each of the account's rows (nine once the
+		// interactions suite has added KO) can ask for its read more than once.
+		await assertClean(log, `top bar ${signed}`, { maxPerEndpoint: 24 });
 		await page.close();
 		await context.close();
 	}
