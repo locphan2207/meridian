@@ -529,6 +529,15 @@
 			padding: 32px 24px;
 		}
 
+		/*
+		 * The circle is the desk's alone. Stacked, its meridian runs through
+		 * the headline at 390, and at 820 it hangs past the panel's edge, which
+		 * the tablet suite reads as clipped content.
+		 */
+		.orbit {
+			display: none;
+		}
+
 		.pitch {
 			margin-top: 40px;
 		}
@@ -539,10 +548,6 @@
 			padding: 28px 16px 32px;
 		}
 
-		/* At 390 the circle's meridian runs through the headline; the lockup carries the mark. */
-		.orbit {
-			display: none;
-		}
 
 		.pitch {
 			margin-top: 28px;
