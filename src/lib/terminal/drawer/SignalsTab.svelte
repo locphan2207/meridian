@@ -1,9 +1,28 @@
+<script lang="ts" module>
+	import { checkAnchor } from '$lib/domain/checkNames';
+
+	/**
+	 * Brings one check's row into view and gives it focus — the way in from a
+	 * check the sentence names (#200, `TheRead.svelte`). The tab must already
+	 * be open; the caller selects it and waits a tick. Instant, as every
+	 * scroll a click asks for is (motion, rule 1). False when the row is not
+	 * drawn.
+	 */
+	export function showSignal(name: string): boolean {
+		const row = document.getElementById(checkAnchor(name));
+		if (!row) return false;
+		row.scrollIntoView({ block: 'center' });
+		row.focus({ preventScroll: true });
+		return true;
+	}
+</script>
+
 <script lang="ts">
 	import type { Failure } from '$lib/domain/failure';
 	import type { Sentiment } from '$lib/domain/sentiment';
 	import type { Read } from '$lib/domain/theRead';
 	import { monthDay, readerClock } from '$lib/domain/format';
-	import { boardSections, rowId } from '$lib/domain/signalBoard';
+	import { boardSections } from '$lib/domain/signalBoard';
 	import CheckMark from '$lib/ui/CheckMark.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import SignalPill from '$lib/ui/SignalPill.svelte';
@@ -82,8 +101,9 @@
 		landing. The names and the group headers are known before the verdicts
 		are and stay put, so nothing here moves or reflows.
 
-		Each row carries a stable id (`rowId`), so a check named in the sentence
-		can open the board at its row (#200).
+		Each row carries a stable id (`checkAnchor`) and is a focus target, not a
+		tab stop, so a check named in the sentence opens the board at its row
+		(`showSignal`, above; #200).
 	-->
 	<section class="board card" aria-labelledby="signal-board-title">
 		<div class="board-head">
@@ -100,7 +120,7 @@
 				</div>
 
 				{#each section.checks as check (check.name)}
-					<div class="signal" id={rowId(check.name)} data-check={check.name}>
+					<div class="signal" id={checkAnchor(check.name)} tabindex="-1" data-check={check.name}>
 						{#if boardPending}
 							<!-- The check's *name* is known before its inputs are — the board
 							     always runs the same checks — so the labels stay and only the

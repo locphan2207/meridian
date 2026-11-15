@@ -144,7 +144,12 @@ Positioning (three), Crowd (one) — 8px apart where the bars are 4 (7 and 3
 below 768), and the four group words sit under them in the small-caps label
 where all four fit, a container query on the meter: from 1280, where it is
 384px. One table, `CHECK_GROUPS` in `domain/checkNames.ts`, groups the meter
-and the Signal Board alike. The meter is also the way in — it opens the
+and the Signal Board alike. The sentence is drawn in its parts (#200): the stance italic in
+its side's text tone ("are evenly split", "are neutral" and "not yet readable"
+stay ink), each named check a dotted-underlined button that raises its bar and
+shows its finding under the pointer or focus and opens the Signal Board at its
+row, and the basis in the label ink. From 768 a seven-step scale under the
+sentence places the stance between strongly bearish and strongly bullish. The meter is also the way in — it opens the
 Signals tab, where each check says what it found — because a verdict a newcomer
 cannot trace back to its evidence is an assertion, not a read. It carries no
 percentage: a conviction score that could not say which way, over a basis the
@@ -1030,6 +1035,28 @@ decision was made is not recoverable from the code.
   a check on this name" — beside the board from 1024 and stacked below. At
   390 the figure goes under the verdict so a row keeps its name, finding,
   verdict and figure without scrolling sideways.
+- **2026-11-14 — The sentence in parts, a stance scale, and checks that point
+  at their bars** (#200, part of #185; approved with the canvas that day). The
+  sentence was one string in one weight. `read()` now also returns its parts —
+  text, the stance, each named check with the check it names, the basis —
+  which join to the sentence exactly, pinned over every case in
+  `theRead.test.ts`; no wording changed, and `/api/read` is untouched. The
+  stance is italic, in `--verdict-bull-text` or `--verdict-bear-text` by its
+  side, ink when it takes none; the basis is in the label ink. A named check
+  is a button with a dotted underline: under the pointer or the keyboard's
+  focus its bar rises as the hover wave's crest and its finding (the board's
+  line) shows in a card under it; a click, Enter or a tap opens the Signals tab
+  scrolled to its row and focused (`showSignal`, `checkAnchor`). On the phone
+  the names sit above the card's press, so a tap on one opens its row and the
+  rest of the card still opens the board. From 768 a 198px scale under the
+  sentence has seven ticks, the middle taller, "bearish" and "bullish" at its
+  ends and the meridian's ring on the step (`stepFor`); no step, no scale, and
+  its row keeps its height so the band is one height pending and settled. On
+  the phone the sentence's box is three lines, pending and settled, so the card
+  stays 145px at 390 rather than growing 20px as the read lands. The sentence
+  keeps its 1.16 line height rather than the canvas's 36 on 28: at 36 the band
+  grew another 9 to 12px wherever the sentence holds three lines. Nothing new
+  animates.
 
 - **2026-11-14 — The meter's bars in four groups, named under it** (#199,
   part of #185; the owner approved it that day, asked about labels under the

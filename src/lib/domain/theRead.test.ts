@@ -2,7 +2,23 @@ import { describe, expect, it } from 'vitest';
 
 import type { SymbolView } from '$lib/data/view';
 import type { Check, CheckVerdict } from './checks';
-import { read, stepFor } from './theRead';
+import { joinParts, read as readRaw, scaleLabel, stepFor, type Read } from './theRead';
+
+/**
+ * Every read in this file goes through here, so every sentence case below also
+ * pins the parts (#200): joined, they are exactly the sentence, and each named
+ * check is a check in the read.
+ */
+let partsChecked = 0;
+const read = (...args: Parameters<typeof readRaw>): Read => {
+	const r = readRaw(...args);
+	expect(joinParts(r.parts)).toBe(r.sentence);
+	for (const part of r.parts) {
+		if (part.kind === 'check') expect(r.checks.map((c) => c.name)).toContain(part.check);
+	}
+	partsChecked++;
+	return r;
+};
 
 /**
  * Signal Read is the product's signature: it states an opinion in a full sentence.
@@ -365,5 +381,64 @@ describe('the stance scales with the checks that answered', () => {
 		expect(sentence).toBe(
 			"AAPL's signals are evenly split — the 200-day trend and earnings are bullish, short interest and insiders are bearish."
 		);
+	});
+});
+
+describe('the sentence in parts (#200)', () => {
+	const seven = (verdicts: CheckVerdict[]) =>
+		['Trend · MA20', 'MACD 12/26/9', 'Analyst consensus', 'Retail sentiment', 'Earnings'].map(
+			(n, i) => check(n, verdicts[i] ?? 'ABSENT')
+		);
+
+	it('marks the stance with its side', () => {
+		const up = read(seven(['BULLISH', 'BULLISH', 'NEUTRAL', 'NEUTRAL', 'NEUTRAL']), view);
+		expect(up.parts.find((p) => p.kind === 'stance')).toEqual({
+			kind: 'stance',
+			text: up.stance,
+			tone: 'bull'
+		});
+		const down = read(seven(['BEARISH', 'NEUTRAL', 'NEUTRAL', 'NEUTRAL', 'NEUTRAL']), view);
+		expect(down.parts.find((p) => p.kind === 'stance')).toMatchObject({ tone: 'bear' });
+	});
+
+	it('leaves split, neutral and unreadable in ink, the last two with no step', () => {
+		const split = read(seven(['BULLISH', 'BEARISH', 'NEUTRAL', 'NEUTRAL', 'NEUTRAL']), view);
+		expect(split.stance).toBe('are evenly split');
+		expect(split.step).toBe(0);
+		expect(split.parts.find((p) => p.kind === 'stance')).toMatchObject({ tone: 'ink' });
+		const flat = read(seven(['NEUTRAL', 'NEUTRAL']), view);
+		expect(flat.step).toBeUndefined();
+		expect(flat.parts.find((p) => p.kind === 'stance')).toMatchObject({ tone: 'ink' });
+		const none = read(seven([]), view);
+		expect(none.step).toBeUndefined();
+		expect(none.parts).toEqual([{ kind: 'text', text: none.sentence }]);
+	});
+
+	it('names at most two checks a side and leaves "and one more" as text', () => {
+		const r = read(seven(['BULLISH', 'BULLISH', 'BULLISH', 'NEUTRAL', 'NEUTRAL']), view);
+		expect(r.parts.filter((p) => p.kind === 'check').map((p) => p.text)).toEqual([
+			'trend',
+			'MACD'
+		]);
+		expect(r.parts.some((p) => p.kind === 'text' && p.text.includes('and one more'))).toBe(true);
+	});
+
+	it('carries the basis as its own part, without the space before it', () => {
+		const r = read(seven(['BULLISH', 'NEUTRAL']), view);
+		expect(r.parts.filter((p) => p.kind === 'basis')).toEqual([
+			{ kind: 'basis', text: '(on 2 of 5 checks)' }
+		]);
+	});
+
+	it('names the step on the scale for a reader who cannot see it', () => {
+		expect(scaleLabel('lean bullish', 2)).toBe(
+			'Stance: lean bullish, the sixth of seven steps from strongly bearish to strongly bullish'
+		);
+		expect(scaleLabel('are strongly bearish', -3)).toMatch(/^Stance: strongly bearish, the first/);
+		expect(scaleLabel('are evenly split', 0)).toMatch(/the fourth of seven/);
+	});
+
+	it('was checked against every sentence in this file', () => {
+		expect(partsChecked).toBeGreaterThan(20);
 	});
 });

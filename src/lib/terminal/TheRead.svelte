@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import ConvictionMeter from './ConvictionMeter.svelte';
-	import type { Read } from '$lib/domain/theRead';
+	import { scaleLabel, type Read } from '$lib/domain/theRead';
+	import { terminal } from '$lib/state/terminal.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import { showSignal } from './drawer/SignalsTab.svelte';
 
 	interface Props {
 		read: Read;
@@ -10,6 +13,32 @@
 	}
 
 	let { read, pending = false }: Props = $props();
+
+	/*
+	 * The check the reader is on in the sentence, by full name: under the
+	 * pointer or the keyboard's focus. It raises that check's bar on the meter
+	 * and shows what the check found, the board's own line for it (#200).
+	 * Pointer and focus are kept apart so a pointer leaving a name does not
+	 * take the finding away from a name the keyboard is still on.
+	 */
+	let hovered = $state<string>();
+	let focused = $state<string>();
+	const active = $derived(hovered ?? focused);
+	const findings = $derived(new Map(read.checks.map((c) => [c.name, c.detail])));
+
+	/* Where the stance's mark sits, 0 to 1 from the bearish end; none without a step. */
+	const at = $derived(read.step === undefined ? undefined : (read.step + 3) / 6);
+
+	/*
+	 * A named check opens the Signal Board at its row: the tab, then the row
+	 * brought into view and focused (`showSignal`). By click, Enter or a tap —
+	 * nothing here waits on a hover.
+	 */
+	async function open(name: string) {
+		terminal.selectTab('signals');
+		await tick();
+		if (!showSignal(name)) requestAnimationFrame(() => showSignal(name));
+	}
 </script>
 
 <!--
@@ -34,11 +63,48 @@
 				<Skeleton width="54%" height="14px" />
 			</p>
 		{:else}
-			<p class="sentence">{read.sentence}</p>
+			<!--
+				The sentence in its parts (`read().parts`), joined exactly as
+				`sentence` is. The stance is the answer, so it is set apart:
+				italic, in its side's text tone. Each named check is a button onto
+				its row on the Signal Board, dotted-underlined, and while the
+				pointer or focus is on it the bar it names rises on the meter and
+				its finding shows under it. The basis is a qualifier, in the label
+				ink. On one line in the markup, because whitespace between the
+				parts would be drawn: each part carries its own spaces.
+
+				The finding sits inside its button so the button stays a child of
+				the paragraph, among its words (#189 exempts a control in a
+				sentence from the target size); `aria-hidden`, and read out as the
+				button's description instead of a second name.
+			-->
+			<p class="sentence">{#each read.parts as part, i (i)}{#if part.kind === 'stance'}<em class="stance" data-tone={part.tone}>{part.text}</em>{:else if part.kind === 'check'}<button type="button" class="check" aria-describedby={active === part.check ? `read-finding-${i}` : undefined} onpointerenter={(e) => { if (e.pointerType !== 'touch') hovered = part.check; }} onpointerleave={() => (hovered = undefined)} onfocus={() => (focused = part.check)} onblur={() => (focused = undefined)} onclick={() => open(part.check)}>{part.text}{#if active === part.check && findings.get(part.check)}<span class="finding" id="read-finding-{i}" aria-hidden="true">{findings.get(part.check)}</span>{/if}</button>{:else if part.kind === 'basis'}<span class="basis">{part.text}</span>{:else}{part.text}{/if}{/each}</p>
 		{/if}
+
+		<!--
+			The stance scale, from 768: the seven steps `stepFor` counts, from
+			strongly bearish to strongly bullish, the middle (evenly split)
+			taller, and the mark — the meridian's ring with its line through it —
+			on this read's step. No step, no scale ("are neutral", "not yet
+			readable", and while pending), but the row keeps its height, so the
+			band is one height pending and settled.
+		-->
+		<div class="scale-row">
+			{#if !pending && at !== undefined && read.step !== undefined}
+				<span class="end">bearish</span>
+				<span class="scale" role="img" aria-label={scaleLabel(read.stance, read.step)}>
+					<span class="track"></span>
+					{#each [0, 1, 2, 3, 4, 5, 6] as k (k)}
+						<span class="tick" class:mid={k === 3} style:left="{(k / 6) * 100}%"></span>
+					{/each}
+					<span class="mark" data-tone={read.step > 0 ? 'bull' : read.step < 0 ? 'bear' : 'ink'} style:left="{at * 100}%"></span>
+				</span>
+				<span class="end">bullish</span>
+			{/if}
+		</div>
 	</div>
 
-	<ConvictionMeter {read} {pending} />
+	<ConvictionMeter {read} {pending} raised={pending ? undefined : active} />
 </section>
 
 <style>
@@ -103,6 +169,165 @@
 				min-height: 3lh;
 			}
 		}
+	}
+
+	/*
+	 * The sentence's parts (#200). The stance is the answer: italic, and in
+	 * its side's text tone through the verdict tokens, the tally's colours —
+	 * "are evenly split", "are neutral" and "not yet readable" take no side
+	 * and stay in the sentence's ink. The basis qualifies the answer and is
+	 * set in the label ink.
+	 */
+	.stance {
+		font-style: italic;
+	}
+
+	.stance[data-tone='bull'] {
+		color: var(--verdict-bull-text);
+	}
+
+	.stance[data-tone='bear'] {
+		color: var(--verdict-bear-text);
+	}
+
+	.basis {
+		color: var(--ink-label);
+	}
+
+	/*
+	 * A named check: a word in the sentence that is also a button onto its
+	 * row on the board, so it keeps the sentence's face and size and is told
+	 * apart by a dotted underline alone. Inline, among the words; the
+	 * keyboard's ring is the global `:focus-visible`.
+	 */
+	.check {
+		position: relative;
+		display: inline;
+		margin: 0;
+		padding: 0;
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		letter-spacing: inherit;
+		text-align: inherit;
+		text-decoration: underline dotted var(--ink-mark-faint);
+		text-decoration-thickness: 1px;
+		text-underline-offset: 0.18em;
+		cursor: pointer;
+	}
+
+	.check:hover,
+	.check:focus-visible {
+		text-decoration-color: var(--ink-body);
+	}
+
+	/*
+	 * The check's finding — the board's line for it — under the name while
+	 * the pointer or focus is on it. A card that floats over the band, so the
+	 * band never changes height for it; out of flow, so the underline does not
+	 * reach it. It appears, it does not animate (motion: nothing new moves).
+	 */
+	.finding {
+		position: absolute;
+		z-index: 3;
+		left: 0;
+		top: calc(100% + 4px);
+		width: max-content;
+		max-width: min(320px, 70vw);
+		padding: 6px 9px;
+		border-radius: var(--r-chip);
+		background: var(--raised);
+		box-shadow: inset 0 0 0 1px var(--ink-border);
+		color: var(--ink-body);
+		font-family: var(--font-ui);
+		font-size: var(--text-caption);
+		font-style: normal;
+		line-height: 1.4;
+		letter-spacing: 0;
+		white-space: normal;
+		text-align: left;
+		pointer-events: none;
+	}
+
+	/*
+	 * The stance scale (#200): a 198px line with seven ticks, the middle one
+	 * taller, "bearish" and "bullish" at its ends in the label ink, and the
+	 * mark on this read's step — a ring with a bar through it, the meridian,
+	 * in the stance's tone. One row's height whether or not it draws, so the
+	 * band does not change as the read lands or a stance loses its step.
+	 * From 768 only.
+	 */
+	.scale-row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		height: 16px;
+		margin-top: 6px;
+		font-family: var(--font-ui);
+		font-size: var(--text-caption);
+		line-height: 1;
+		color: var(--ink-label);
+	}
+
+	.scale {
+		position: relative;
+		flex: none;
+		width: 198px;
+		height: 16px;
+	}
+
+	.track {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 7.5px;
+		height: 1px;
+		background: var(--meter-line);
+	}
+
+	.tick {
+		position: absolute;
+		top: 5px;
+		width: 1px;
+		height: 6px;
+		margin-left: -0.5px;
+		background: var(--ink-mark-faint);
+	}
+
+	.tick.mid {
+		top: 3px;
+		height: 10px;
+	}
+
+	.mark {
+		position: absolute;
+		top: 1px;
+		width: 14px;
+		height: 14px;
+		translate: -50% 0;
+		border: 1.5px solid currentColor;
+		border-radius: 50%;
+		background: var(--panel);
+		color: var(--ink-body);
+	}
+
+	.mark::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 4.75px;
+		height: 1.5px;
+		background: currentColor;
+	}
+
+	.mark[data-tone='bull'] {
+		color: var(--verdict-bull-text);
+	}
+
+	.mark[data-tone='bear'] {
+		color: var(--verdict-bear-text);
 	}
 
 	/* Two placeholder lines in the same two-line box, so the band keeps its
@@ -170,6 +395,27 @@
 
 		.copy {
 			gap: 4px;
+		}
+
+		/*
+		 * Three lines' height on the card, pending and settled: the sentences
+		 * the checks produce take three lines at 390 for most names, and a box
+		 * sized for two grew the card 20px as the read landed and moved the
+		 * drawer under it. The scale is not drawn on the card.
+		 */
+		.sentence {
+			min-height: 3lh;
+		}
+
+		.scale-row {
+			display: none;
+		}
+
+		/* Over the card's press (`ConvictionMeter`'s `.conviction::after`,
+		   #219), so a tap on a named check opens the board at its row, not at
+		   its top; the rest of the card still opens the board. */
+		.check {
+			z-index: 1;
 		}
 
 	}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CHECK_GROUPS } from './checkNames';
 import { checksFor, type Check, type CheckVerdict } from './checks';
-import { boardSections, rowId, tally, verdictWord } from './signalBoard';
+import { boardSections, tally, verdictWord } from './signalBoard';
 
 const NOTHING = {
 	view: undefined,
@@ -132,18 +132,5 @@ describe('the verdict’s word', () => {
 		expect(
 			checks.filter((c) => !c.failed).every((c) => verdictWord(c.verdict, c.failed) === 'No data')
 		).toBe(true);
-	});
-});
-
-describe('a row’s id', () => {
-	it('is stable and readable', () => {
-		expect(rowId('Trend · MA20')).toBe('signal-trend-ma20');
-		expect(rowId('MACD 12/26/9')).toBe('signal-macd-12-26-9');
-		expect(rowId('Short interest')).toBe('signal-short-interest');
-	});
-
-	it('is distinct for every check', () => {
-		const ids = checksFor(NOTHING).map((c) => rowId(c.name));
-		expect(new Set(ids).size).toBe(ids.length);
 	});
 });

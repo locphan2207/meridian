@@ -86,14 +86,3 @@ export function tally(checks: readonly Pick<Check, 'verdict' | 'failed'>[]): str
 		.map((w) => `${counts.get(w)} ${w.toLowerCase()}`)
 		.join(' · ');
 }
-
-/**
- * A stable id for a check's row, from its full name: `signal-trend-ma20`. The
- * sentence's check names open the board at their row by it (#200).
- */
-export function rowId(name: string): string {
-	return `signal-${name
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-|-$/g, '')}`;
-}
