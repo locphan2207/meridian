@@ -932,12 +932,10 @@ async function asOfLine(page, name) {
  * SVG text is skipped: the chart axes, the yield curve and the dial's ticks
  * are drawn to their own geometry, as their own viewBox scales them.
  *
- * `data-small-type` is the exemption, marked in the markup for the reason
- * `data-sideways` is (see `sideways()` above): a class list here would be a
- * second, silent copy of a decision that belongs beside the rule making it.
- * The map's tiles and its block headers carry it, because their labels are
- * sized by the treemap rather than the ladder. Anything else that carries it
- * has to say why in a comment where it is set.
+ * There is no exemption. The map's tiles and block headers carried
+ * `data-small-type` until #206, because their labels were sized by the
+ * treemap rather than the ladder; the tiles now draw no label under 11px and
+ * the industry strips are gone, so the map is measured as everything else is.
  */
 async function underFloor(page, floor = 11) {
 	return page.evaluate((floor) => {
@@ -947,7 +945,7 @@ async function underFloor(page, floor = 11) {
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 			const text = node.textContent.trim();
 			const el = node.parentElement;
-			if (!text || !el || el.closest('svg, [data-small-type]')) continue;
+			if (!text || !el || el.closest('svg')) continue;
 
 			const box = el.getBoundingClientRect();
 			// 1px is the visually-hidden pattern: read aloud, never seen.
@@ -999,7 +997,7 @@ async function underFloor(page, floor = 11) {
  * inside a `label` is measured as the label, which is what takes the click.
  *
  * `data-target-exempt` is the exemption for the rest, marked in the markup for
- * the reason `data-sideways` and `data-small-type` are: whatever carries it
+ * the reason `data-sideways` is: whatever carries it
  * says why in a comment where it is set.
  */
 async function underTarget(page, min) {
@@ -1098,7 +1096,7 @@ async function underTarget(page, min) {
  * skipped, as `underFloor()` skips it: the chart's axes, the
  * curve's labels and the dial are drawn to their own geometry. `[data-contrast-
  * exempt]` is the exemption, marked in the markup with the reason beside it,
- * as `data-small-type` is. The map is measured with the rest since its heat
+ * as `data-target-exempt` is. The map is measured with the rest since its heat
  * scale was redrawn for it (#194): ink on the old brightest red was 2.8:1, and
  * the scale now stops where the full ink clears 4.5:1 on every step.
  *
@@ -1778,8 +1776,8 @@ async function suiteTargets(browser) {
  * suites run at. Every panel gets the floor, `sideways()` and `clipped()`,
  * since the larger type is what a fixed column clips first.
  *
- * The map's tiles carry `data-small-type` (their labels are the treemap's
- * geometry) and stay exempt until the map's own sub-issue of #185 lands.
+ * The map is measured with no exemption since #206: no tile label is set
+ * under 11px.
  */
 async function suiteDesk(browser) {
 	section('Desk · the floor at 1440 and 1660');

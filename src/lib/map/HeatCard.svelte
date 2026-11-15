@@ -8,7 +8,7 @@
 		type TileBox
 	} from '$lib/domain/heat';
 	import type { Rect } from '$lib/domain/treemap';
-	import { pctOr } from '$lib/domain/format';
+	import { NONE, cap, num, pctOr } from '$lib/domain/format';
 
 	interface Props {
 		/** The tile being hovered or focused. */
@@ -70,6 +70,25 @@
 	bind:offsetHeight={h}
 	aria-hidden="true"
 >
+	<!-- The tile itself (#206): the board's head — ticker and move, the name,
+	     then what the tile no longer says on the map. -->
+	<div class="id">
+		<div class="title">
+			<span class="title-sym">{box.tile.sym}</span>
+			<span class="move title-move" data-tone={tone(box.tile.pct)}>{pctOr(box.tile.pct)}</span>
+		</div>
+		<div class="company">{box.tile.name}</div>
+		<dl class="facts">
+			<dt>Industry <span class="source">· Nasdaq</span></dt>
+			<dd>{box.tile.nasdaqIndustry ?? NONE}</dd>
+			<dt>Index weight</dt>
+			<dd class="num">{num(box.tile.weight, 2)}%</dd>
+			<dt>Market cap</dt>
+			<dd class="num">{cap(box.tile.marketCap)}</dd>
+		</dl>
+	</div>
+
+	<!-- And the group it reads against: its industry, every move. -->
 	<div class="head">
 		<span class="sector">{sector.name}</span>
 		<span class="industry">
@@ -99,18 +118,74 @@
 </div>
 
 <style>
+	/* Glass (#206): a floating element over five hundred colours, so the tiles
+	 * under it show through as a blur rather than as shapes. The fill is
+	 * opaque enough that every step of the scale under it leaves the card's
+	 * text clear of AA — `check:ui`'s contrast suite measures it. */
 	.card {
 		position: absolute;
 		z-index: 1;
 		box-sizing: border-box;
 		width: calc(268px * var(--type-scale));
-		padding: 7px 0 6px;
-		background: var(--overlay);
-		box-shadow: var(--overlay-shadow);
-		border-radius: var(--r-chip);
+		padding: 12px 0 6px;
+		background: var(--glass);
+		-webkit-backdrop-filter: var(--glass-blur);
+		backdrop-filter: var(--glass-blur);
+		box-shadow: var(--glass-shadow);
+		border-radius: var(--r-glass);
 		pointer-events: none;
 		font-size: var(--text-row);
 		color: var(--ink-value);
+	}
+
+	.id {
+		padding: 0 10px 10px;
+	}
+
+	.title {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 10px;
+	}
+
+	.title-sym {
+		font-size: var(--text-hero-stat);
+		font-weight: 600;
+		color: var(--ink-body);
+	}
+
+	.title-move {
+		font-size: var(--text-control);
+	}
+
+	.company {
+		margin-top: 1px;
+		overflow-wrap: anywhere;
+		color: var(--ink-secondary);
+	}
+
+	.facts {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 5px 14px;
+		margin: 10px 0 0;
+		font-size: var(--text-small);
+	}
+
+	.facts dt {
+		color: var(--ink-label);
+	}
+
+	.facts dd {
+		margin: 0;
+		text-align: right;
+		color: var(--ink-body);
+		overflow-wrap: anywhere;
+	}
+
+	.facts .num {
+		font-family: var(--font-num);
 	}
 
 	/* Drawn but unseen for the one pass before its size is known, so it is
@@ -125,8 +200,9 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
-		padding: 0 10px 6px;
+		padding: 8px 10px 6px;
 		margin-bottom: 3px;
+		border-top: 1px solid var(--ink-rule-soft);
 		border-bottom: 1px solid var(--ink-rule-soft);
 	}
 
