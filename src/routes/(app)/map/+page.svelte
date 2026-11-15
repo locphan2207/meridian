@@ -104,7 +104,6 @@
 
 	const sectors = $derived(heatGroups(overview, limit));
 	const tileCount = $derived(sectors.reduce((sum, s) => sum + s.count, 0));
-	const industryCount = $derived(sectors.reduce((sum, s) => sum + s.industries.length, 0));
 	// While playing the sentence holds one line rather than rewriting itself 26
 	// times in sixteen seconds; paused or scrubbed, it describes the frame (decision 8).
 	const sentence = $derived(frame && replay.playing ? playingSentence(frame.date) : mapSentence(overview));
@@ -189,7 +188,7 @@
 		{#snippet caption()}
 			<p class="footnote">
 				{MAP_UNIVERSE}, {tileCount < members ? `largest ${tileCount} of ${members}` : `${members}`} names
-				· {sectors.length} sectors, {industryCount} industries · breadth {advancing.toLocaleString(
+				· {sectors.length} sectors · breadth {advancing.toLocaleString(
 					'en-US'
 				)} up / {declining.toLocaleString('en-US')} down{unpriced
 					? ` · ${unpriced} without a move`
@@ -197,7 +196,7 @@
 					? `${replayBasis(replay.entry?.previous)} · today's members and weights`
 					: basis} · members and sectors from State Street's SPDR
 				holdings{overview?.membersAsOf ? ` of ${monthDay(overview.membersAsOf)}` : ''}, industries as
-				Nasdaq files them · {viewport.compact ? 'tap' : 'click'} a tile to load it
+				Nasdaq files them{viewport.compact ? '' : ', on hover'} · {viewport.compact ? 'tap' : 'click'} a tile to load it
 			</p>
 		{/snippet}
 
@@ -278,9 +277,9 @@
 	 */
 	.canvas {
 		position: relative;
-		/* The desk showing between tiles is the map's own grid, so the surface
-		 * under it has to be the desk and not the panel. */
-		background: var(--desk);
+		/* No surface of its own: the sectors are islands raised off the body's
+		 * panel, and the 6px of panel between them is the map's grid (#206). */
+		background: none;
 	}
 
 	.footnote {
