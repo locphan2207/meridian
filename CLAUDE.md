@@ -1037,6 +1037,12 @@ and the map tile's hover hairline are kept under it; everything else goes.
   contradict the picture above it. `domain/chart.ts` folds the 20-second price
   into the last bar once, while Nasdaq's market status says the market is
   open, and the page hands that one result to both the chart and the readout.
+  On the daily ranges it also draws the evidence three checks read (#205):
+  the 20-day and 200-day means, toggled in the toolbar by chips showing the
+  board rows' figures, each reported print as a rule and an "E" badge whose
+  tip is the Earnings check's finding, and the last price as a tag on the axis
+  — all from the checks' own code over their own bars
+  (`domain/chartOverlays.ts`). Still no candles, volume, zoom or drawing tools.
   The TradingView iframe that drew it before is kept behind
   `PUBLIC_TRADINGVIEW_CHART=on`, read at runtime from the server's
   environment; it draws from TradingView's own delayed feed, and in that mode

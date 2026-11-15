@@ -67,6 +67,18 @@
 	 * 31 October 2026). Never filled. */
 	--chart-extended: var(--ink-mark-faint);
 
+	/* The chart's evidence overlays (#205). The 20-day and 200-day means are
+	 * dashed ink — never the accent, which is chrome, and never `--up` /
+	 * `--down`, because a mean is not a move. The earnings rule is fainter
+	 * still: it marks a date, not a price. */
+	--chart-mean: var(--ink-mark);
+	--chart-earnings-rule: rgb(var(--ink) / 0.32);
+
+	/* The ink on the price tag, which is filled in the line's own colour.
+	 * Measured: 9.8:1 on `--up`, 5.8:1 on `--down` (AA wants 4.5);
+	 * `check:ui`'s contrast pass reads the tag itself, which is HTML for that. */
+	--chart-tag-ink: #0b0b0a;
+
 	/* ---- Verdicts ---------------------------------------------------------
 	 * A check's bullish / bearish / neutral / no-data, wherever it is drawn.
 	 * Two pairs, because the owner chose two volumes (October 2026):
@@ -472,6 +484,7 @@
 	--text-read-narrow: calc(21px * var(--type-scale) + var(--type-lift)); /* a view's sentence below 768 */
 	--text-symbol: calc(28px * var(--type-scale) + var(--type-lift));
 	--text-hero-stat: calc(18px * var(--type-scale) + var(--type-lift));
+	--text-profile-name: calc(24px * var(--type-scale) + var(--type-lift)); /* the company's name atop Overview (#197) */
 	--text-body: calc(15px * var(--type-scale) + var(--type-lift));
 	--text-control: calc(14px * var(--type-scale) + var(--type-lift));
 	--text-lead: calc(14px * var(--type-scale) + var(--type-lift)); /* form copy, headline leads */
@@ -571,6 +584,7 @@
 		--text-read: calc(26px * var(--type-scale) + var(--type-lift));
 		--text-symbol: calc(24px * var(--type-scale) + var(--type-lift));
 		--text-hero-stat: calc(20px * var(--type-scale) + var(--type-lift));
+		--text-profile-name: calc(21px * var(--type-scale) + var(--type-lift)); /* 24 on a phone's drawer, with the reading lift */
 		--text-body: calc(16px * var(--type-scale) + var(--type-lift));
 		--text-control: calc(15px * var(--type-scale) + var(--type-lift));
 		--text-ui: calc(13.5px * var(--type-scale) + var(--type-lift));

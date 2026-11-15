@@ -250,6 +250,8 @@ export const DEFAULT_PREFS: Omit<ApiPrefs, 'updatedAt'> = {
 	chartRange: '3M',
 	drawerTab: 'overview',
 	showGreeks: true,
+	showMean20: true,
+	showMean200: false,
 	refreshSeconds: 20
 };
 
@@ -310,6 +312,8 @@ export function prefsFromStore(data: Record<string, unknown> | undefined, at: nu
 		chartRange: knownOr(stored.chartRange, BAR_RANGES, DEFAULT_PREFS.chartRange),
 		drawerTab: knownOr(drawerTabAlias(stored.drawerTab), DRAWER_TABS, DEFAULT_PREFS.drawerTab),
 		showGreeks: typeof stored.showGreeks === 'boolean' ? stored.showGreeks : DEFAULT_PREFS.showGreeks,
+		showMean20: typeof stored.showMean20 === 'boolean' ? stored.showMean20 : DEFAULT_PREFS.showMean20,
+		showMean200: typeof stored.showMean200 === 'boolean' ? stored.showMean200 : DEFAULT_PREFS.showMean200,
 		refreshSeconds: number(stored.refreshSeconds, DEFAULT_PREFS.refreshSeconds),
 		updatedAt: number(stored.updatedAt, at)
 	};
@@ -317,6 +321,31 @@ export function prefsFromStore(data: Record<string, unknown> | undefined, at: nu
 		prefs.defaultSymbol = stored.defaultSymbol;
 	}
 	return prefs;
+}
+
+/** The chart's two mean toggles — the view choices a signed-out reader keeps in `localStorage`. */
+export type ChartMeans = Pick<ApiPrefs, 'showMean20' | 'showMean200'>;
+
+/**
+ * The mean toggles as a signed-out browser stored them, read as defensively
+ * as a stored account document: anything that is not a stored boolean — no
+ * entry, a private window, JSON from some other version — is the default for
+ * that toggle, never an error and never `undefined` reaching the toolbar.
+ */
+export function chartMeansFromLocal(raw: string | null | undefined): ChartMeans {
+	let stored: Record<string, unknown> = {};
+	try {
+		const parsed: unknown = raw ? JSON.parse(raw) : {};
+		if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+			stored = parsed as Record<string, unknown>;
+		}
+	} catch {
+		// Unreadable is the same as absent.
+	}
+	return {
+		showMean20: typeof stored.showMean20 === 'boolean' ? stored.showMean20 : DEFAULT_PREFS.showMean20,
+		showMean200: typeof stored.showMean200 === 'boolean' ? stored.showMean200 : DEFAULT_PREFS.showMean200
+	};
 }
 
 /**
@@ -339,6 +368,8 @@ export function applyPrefsPatch(
 		next.drawerTab = oneOf(drawerTabAlias(patch.drawerTab), DRAWER_TABS, 'drawerTab');
 	}
 	if ('showGreeks' in patch) next.showGreeks = flag(patch.showGreeks, 'showGreeks');
+	if ('showMean20' in patch) next.showMean20 = flag(patch.showMean20, 'showMean20');
+	if ('showMean200' in patch) next.showMean200 = flag(patch.showMean200, 'showMean200');
 
 	if ('defaultSymbol' in patch) {
 		const raw = patch.defaultSymbol;
