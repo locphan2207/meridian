@@ -20,6 +20,17 @@
 	let { sectors, frame, onopen }: Props = $props();
 
 	/*
+	 * The size the sector header is set at — `--text-small`, which the touch
+	 * lift raises to 13px under 1024 and the type scale to 13.2px from 1600
+	 * (`tokens.css`) — so `sectorHeader` gives up the move before the name is
+	 * cut. The breakpoints are the tokens', read as queries because a layout
+	 * function cannot read a custom property.
+	 */
+	const lifted = new MediaQuery('(max-width: 1023px)');
+	const scaled = new MediaQuery('(min-width: 1600px)');
+	const headPx = $derived(lifted.current ? 13 : scaled.current ? 13.2 : 12);
+
+	/*
 	 * `$derived`, not an `$effect` writing to state.
 	 *
 	 * The layout is a pure function of the tree and the box it has to fill, and
@@ -27,7 +38,7 @@
 	 * ordinary state change and the map re-lays out on the same tick, with
 	 * nothing to synchronise and no chance of a loop between size and content.
 	 */
-	const boxes = $derived(mapLayout(sectors, frame));
+	const boxes = $derived(mapLayout(sectors, frame, headPx));
 
 	/*
 	 * The hover card, for pointers that can hover.
