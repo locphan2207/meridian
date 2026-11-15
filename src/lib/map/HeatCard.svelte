@@ -139,7 +139,7 @@
 	}
 
 	.id {
-		padding: 0 14px 10px;
+		padding: 0 10px 10px;
 	}
 
 	.title {
