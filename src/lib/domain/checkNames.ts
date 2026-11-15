@@ -134,6 +134,18 @@ export function nameOf(check: Pick<Check, 'name'>): CheckName {
 	);
 }
 
+/**
+ * A check's row on the Signal Board as an element id: "signal-trend-ma20".
+ * The sentence's named checks open the board at this row (#200), so the id is
+ * derived from the full name, the one thing both ends hold.
+ */
+export function checkAnchor(name: string): string {
+	return `signal-${name
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-|-$/g, '')}`;
+}
+
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 
 /** Small counts in words, as prose writes them: "two more". */

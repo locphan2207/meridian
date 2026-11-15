@@ -20,9 +20,14 @@
 		read: Read;
 		/** The checks are still waiting on their inputs — see the terminal page. */
 		pending?: boolean;
+		/**
+		 * A check to raise as the hover wave's crest, by full name: the one the
+		 * sentence's pointer or focus is on (#200, `TheRead.svelte`).
+		 */
+		raised?: string;
 	}
 
-	let { read, pending = false }: Props = $props();
+	let { read, pending = false, raised }: Props = $props();
 
 	/*
 	 * The meter a newcomer can read.
@@ -243,6 +248,24 @@
 	function forget() {
 		box = undefined;
 	}
+
+	/*
+	 * The crest raised from outside the meter: a check named in the sentence,
+	 * under the pointer or the keyboard's focus there (#200). The same write
+	 * the hover makes, at full height on that one cell with its shoulders, so a
+	 * reader sees which bar "MACD" is. An effect because it drives the DOM the
+	 * handler drives, outside Svelte's render (an outside system, by the
+	 * rules). It moves nothing a refresh could replay: a verdict landing under
+	 * a raised crest is re-written at the same scale.
+	 */
+	$effect(() => {
+		const name = raised;
+		const verdicts = read.meter;
+		if (pending || !meter || !verdicts.length) return;
+		const slots = meter.children as HTMLCollectionOf<HTMLElement>;
+		const i = name ? read.checks.findIndex((c) => c.name === name) : -1;
+		write(slots, Math.max(0, i), i < 0 ? 0 : 1);
+	});
 
 	/*
 	 * Opens the Signals tab. Below 768 the drawer is further down the one
