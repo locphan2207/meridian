@@ -359,8 +359,10 @@ mark that can never be set still makes a claim by existing.
   would work if a paid tier is ever turned on.
 - **There is still no brokerage connection**, which is the half of the account
   screen's disclosure that stays true.
-- **The chart is a line, not candles.** One line of closes with a crosshair; no
-  candles, volume, zoom or indicators, each of which would have meant a
+- **The chart is a line, not candles.** One line of closes with a crosshair and,
+  on the daily ranges, the evidence three checks read: the 20-day and 200-day
+  means, the earnings prints, the last price on the axis (#205). No candles,
+  volume, zoom or other indicators, each of which would have meant a
   third-party library and a credit on the page.
 - **`5D` intraday history is collected, not fetched, and starts empty.** No
   free source answers intraday prices for a past session, so a scheduled run

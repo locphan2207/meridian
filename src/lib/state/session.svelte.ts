@@ -24,7 +24,7 @@
 
 import { PRIMARY_LIST, type ApiAccount, type ApiPrefs, type ApiUser } from '$lib/data/api';
 import * as account from '$lib/data/account';
-import { openingSymbol } from '$lib/domain/account';
+import { chartMeansFromLocal, openingSymbol } from '$lib/domain/account';
 import { selection } from './selection.svelte';
 import { terminal } from './terminal.svelte';
 import { watchlist } from './watchlist.svelte';
@@ -33,6 +33,13 @@ type Status = 'unknown' | 'anonymous' | 'signed-in';
 
 /** Long enough to collapse a burst of chip clicks, short enough to feel saved. */
 const PREFS_DEBOUNCE_MS = 750;
+
+/**
+ * Where a signed-out reader's chart mean toggles are kept (#205). Only those
+ * two: the range has always been a session-long choice signed out, and
+ * changing that is not this key's job.
+ */
+const LOCAL_MEANS_KEY = 'meridian.chartMeans';
 
 class SessionState {
 	user = $state<ApiUser | null>(null);
@@ -69,6 +76,8 @@ class SessionState {
 			this.user = null;
 			this.status = 'anonymous';
 			watchlist.restoreLocal();
+			this.#restoreLocalMeans();
+			this.#watchPrefs();
 			return;
 		}
 
@@ -84,6 +93,10 @@ class SessionState {
 		this.user = loaded.user;
 		this.status = 'signed-in';
 
+		// A watcher started signed out is primed already, so applying the
+		// account's prefs under it would PATCH them straight back. Start over.
+		this.#stopWatching?.();
+		this.#stopWatching = undefined;
 		this.#applyPrefs(loaded.prefs);
 
 		const stored = loaded.lists.find((list) => list.id === PRIMARY_LIST)?.symbols ?? [];
@@ -126,15 +139,44 @@ class SessionState {
 	#applyPrefs(prefs: ApiPrefs): void {
 		terminal.range = prefs.chartRange;
 		terminal.showGreeks = prefs.showGreeks;
+		terminal.showMean20 = prefs.showMean20;
+		terminal.showMean200 = prefs.showMean200;
 		this.#watchPrefs();
+	}
+
+	/** The mean toggles a signed-out visit left in this browser, or the defaults. */
+	#restoreLocalMeans(): void {
+		let raw: string | null = null;
+		try {
+			raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(LOCAL_MEANS_KEY);
+		} catch {
+			// Storage refused (a locked-down private window): the defaults.
+		}
+		const means = chartMeansFromLocal(raw);
+		terminal.showMean20 = means.showMean20;
+		terminal.showMean200 = means.showMean200;
+	}
+
+	#writeLocalMeans(): void {
+		try {
+			if (typeof localStorage === 'undefined') return;
+			localStorage.setItem(
+				LOCAL_MEANS_KEY,
+				JSON.stringify({ showMean20: terminal.showMean20, showMean200: terminal.showMean200 })
+			);
+		} catch {
+			// A full or refused store loses a view choice, nothing more.
+		}
 	}
 
 	#stopWatching: (() => void) | undefined;
 
 	/**
-	 * Writes the terminal's view choices back when they change — the range and
-	 * the greeks, not the open tab: the drawer always opens on Overview, so a
-	 * tab click is nothing to remember and must not cost a `PATCH`.
+	 * Writes the terminal's view choices back when they change — the range, the
+	 * greeks and the chart's two mean toggles, not the open tab: the drawer
+	 * always opens on Overview, so a tab click is nothing to remember and must
+	 * not cost a `PATCH`. Signed out it runs too, and `syncPrefs` keeps the
+	 * mean toggles in `localStorage`.
 	 *
 	 * An `$effect` rather than a call inside each setter, because the toolbar
 	 * assigns `terminal.range` directly and there is no method to hook. This is
@@ -151,8 +193,13 @@ class SessionState {
 		let primed = false;
 		this.#stopWatching = $effect.root(() => {
 			$effect(() => {
-				// Read both so the effect depends on both.
-				const snapshot = [terminal.range, terminal.showGreeks];
+				// Read each so the effect depends on each.
+				const snapshot = [
+					terminal.range,
+					terminal.showGreeks,
+					terminal.showMean20,
+					terminal.showMean200
+				];
 				void snapshot;
 
 				if (!primed) {
@@ -167,18 +214,24 @@ class SessionState {
 	/**
 	 * Schedules a preferences write.
 	 *
-	 * A no-op signed out: an anonymous visitor's range chip is a session-long
-	 * choice and there is nowhere to put it.
+	 * Signed out, only the mean toggles are kept, in this browser's
+	 * `localStorage` and at once — there is no request to collapse. An
+	 * anonymous visitor's range chip stays a session-long choice, as it was.
 	 */
 	syncPrefs(): void {
-		if (!this.signedIn) return;
+		if (!this.signedIn) {
+			if (this.status === 'anonymous') this.#writeLocalMeans();
+			return;
+		}
 
 		clearTimeout(this.#prefsTimer);
 		this.#prefsTimer = setTimeout(() => {
 			void account.patchAccount({
 				prefs: {
 					chartRange: terminal.range,
-					showGreeks: terminal.showGreeks
+					showGreeks: terminal.showGreeks,
+					showMean20: terminal.showMean20,
+					showMean200: terminal.showMean200
 				}
 			});
 		}, PREFS_DEBOUNCE_MS);
@@ -190,6 +243,8 @@ class SessionState {
 		this.status = 'anonymous';
 		this.#stopWatching?.();
 		this.#stopWatching = undefined;
+		// Signed out from here on: the toggles go to this browser again.
+		this.#watchPrefs();
 		// The rail keeps what is on it rather than emptying, but only for this
 		// page: it is not stored, and is not merged into the next account
 		// signed into unless it is edited first. `watchlist.detach` says why.

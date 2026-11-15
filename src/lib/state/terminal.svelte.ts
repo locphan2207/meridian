@@ -1,4 +1,5 @@
 import { DRAWER_TABS, type BarRange, type DrawerTab } from '$lib/data/api';
+import { DEFAULT_PREFS } from '$lib/domain/account';
 
 /** The wire's list, re-exported rather than restated — see `DRAWER_TABS`. */
 export const TABS = DRAWER_TABS;
@@ -50,6 +51,16 @@ class TerminalState {
 
 	/** Design tweak: hides the option chain's greek columns. */
 	showGreeks = $state(true);
+
+	/**
+	 * The chart's dashed mean overlays (#205), drawn on the daily ranges: the
+	 * 20-day and 200-day means the two trend checks judge the price against.
+	 * View choices like the range — kept across a symbol switch, written back
+	 * to the account signed in and to `localStorage` signed out
+	 * (`session.svelte.ts`). The defaults are `DEFAULT_PREFS`'s.
+	 */
+	showMean20 = $state(DEFAULT_PREFS.showMean20);
+	showMean200 = $state(DEFAULT_PREFS.showMean200);
 
 	/**
 	 * Which way the Earnings tab draws its history — the same reported quarters
