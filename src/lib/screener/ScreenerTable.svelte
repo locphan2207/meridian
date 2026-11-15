@@ -26,29 +26,35 @@
 	const sortBy = (key: ScreenColumn) => goto(screener.sortHref(key), { keepFocus: true, noScroll: true });
 </script>
 
-<div class="header">
+<!--
+	Table semantics on the grid (#208; deferred from #190): one `table`, a
+	header `row` of `columnheader`s with `aria-sort` on the sorted one, and a
+	`row` of `cell`s a name. The sort is announced by `aria-sort`, so each head
+	button reads as its label alone — the "— sorted descending" label it
+	carried as a workaround is gone. The grid's columns are the cells, so the
+	templates and the `nth-child` hiding below count them.
+-->
+<div class="table" role="table" aria-label="Screener results" aria-rowcount={screener.total + 1}>
+<div class="header" role="row" aria-rowindex={1}>
 	{#each COLUMNS as col (col.key)}
 		{@const sorted = screener.query.sort === col.key}
-		<button
-			class="th"
-			class:active={sorted}
+		<div
+			class="head"
 			class:end={col.align === 'right'}
-			aria-label="{col.label} — {screener.query.sort === col.key
-				? screener.query.dir === 'asc'
-					? 'sorted ascending'
-					: 'sorted descending'
-				: 'sort'}"
-			onclick={() => sortBy(col.key)}
+			role="columnheader"
+			aria-sort={sorted ? (screener.query.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
 		>
-			{col.label}
-			{#if sorted}
-				<svg class="arrow" viewBox="0 0 8 8" aria-hidden="true">
-					<path d={screener.query.dir === 'asc' ? 'M4 1.5 7 6H1z' : 'M4 6.5 1 2h6z'} fill="currentColor" />
-				</svg>
-			{/if}
-		</button>
+			<button class="th" class:active={sorted} class:end={col.align === 'right'} onclick={() => sortBy(col.key)}>
+				{col.label}
+				{#if sorted}
+					<svg class="arrow" viewBox="0 0 8 8" aria-hidden="true">
+						<path d={screener.query.dir === 'asc' ? 'M4 1.5 7 6H1z' : 'M4 6.5 1 2h6z'} fill="currentColor" />
+					</svg>
+				{/if}
+			</button>
+		</div>
 	{/each}
-	<span></span>
+	<div class="head" role="columnheader"><span class="sr">Watchlist</span></div>
 </div>
 
 <!--
@@ -64,38 +70,56 @@
 	price would reorder rows under the reader, and rows moving on sort is on the
 	design's list of things that must never animate.
 -->
-<div class="rows">
-	{#each screener.rows as row (row.sym)}
+<div class="rows" role="rowgroup">
+	{#each screener.rows as row, i (row.sym)}
 		<ScreenerRow
 			{row}
+			index={(screener.result ? (screener.result.page - 1) * screener.result.pageSize : 0) + i + 2}
 			selected={row.sym === selection.symbol}
 			tick={live.tick(row.sym)}
 			{onopen}
 		/>
 	{/each}
 </div>
+</div>
 
 <style>
+	.table {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+	}
+
 	.header {
 		flex: none;
 		display: grid;
-		grid-template-columns: 150px 118px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
-		align-items: center;
+		grid-template-columns: minmax(140px, 1.35fr) minmax(100px, 1fr) 80px 72px 72px 58px 62px 80px 60px 80px 84px 36px;
+		align-items: stretch;
 		gap: 0 10px;
-		height: max(28px, calc(var(--target) + 1px));
-		padding: 0 16px;
+		/* 40px on a desk (#208), the touch floor and its rule below 1024. */
+		height: max(40px, calc(var(--target) + 1px));
+		padding: 0 16px 0 18px;
 		border-bottom: 1px solid var(--ink-rule);
 	}
 
+	.head {
+		display: flex;
+		min-width: 0;
+	}
+
+	.head.end {
+		justify-content: flex-end;
+	}
+
 	/* Each head fills the strip's height, so the press is the strip's and not
-	   the label's 15px (#189); below 1024 the strip is the touch target's. */
+	   the label's (#189); below 1024 the strip is the touch target's. Words at
+	   12px in label ink, as a column head reads (#208). */
 	.th {
 		align-self: stretch;
-		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-caption);
+		font-size: var(--text-caption);
+		color: var(--ink-label);
+		white-space: nowrap;
 		transition: color var(--dur-hover) var(--ease);
 		display: flex;
 		align-items: center;
@@ -112,6 +136,15 @@
 		flex: none;
 		width: 0.6em;
 		height: 0.6em;
+	}
+
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
 	}
 
 	.th:hover {
@@ -140,7 +173,7 @@
 	 */
 	@media (min-width: 1600px) {
 		.header {
-			grid-template-columns: 180px 124px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
+			grid-template-columns: minmax(180px, 1.35fr) minmax(124px, 1fr) 80px 72px 72px 58px 62px 80px 60px 80px 84px 36px;
 		}
 	}
 
@@ -162,10 +195,10 @@
 	 */
 	@media (max-width: 1099px) {
 		.header {
-			grid-template-columns: 150px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
+			grid-template-columns: minmax(140px, 1fr) 80px 72px 72px 58px 62px 80px 60px 80px 84px 36px;
 		}
 
-		.th:nth-child(2) {
+		.head:nth-child(2) {
 			display: none;
 		}
 	}
@@ -182,11 +215,11 @@
 	 */
 	@media (max-width: 1023px) {
 		.header {
-			grid-template-columns: minmax(0, 1fr) 84px 74px 84px 62px 92px 86px 30px;
+			grid-template-columns: minmax(0, 1fr) 80px 72px 72px 58px 80px 84px 36px;
 		}
 
-		.th:nth-child(2),
-		.th:nth-child(n + 7):nth-child(-n + 9) {
+		.head:nth-child(2),
+		.head:nth-child(n + 7):nth-child(-n + 9) {
 			display: none;
 		}
 	}
@@ -205,9 +238,9 @@
 	 */
 	@media (max-width: 767px) {
 		.header {
-			grid-template-columns: minmax(0, 1fr) 76px 66px 30px;
+			grid-template-columns: minmax(0, 1fr) 76px 70px 36px;
 			gap: 0 8px;
-			padding: 0 12px;
+			padding: 0 12px 0 14px;
 		}
 
 		/*
@@ -229,8 +262,8 @@
 			overflow: visible;
 		}
 
-		.th:nth-child(2),
-		.th:nth-child(n + 5):nth-child(-n + 11) {
+		.head:nth-child(2),
+		.head:nth-child(n + 5):nth-child(-n + 11) {
 			display: none;
 		}
 	}

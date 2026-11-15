@@ -2,11 +2,14 @@
 	import SignalPill from '$lib/ui/SignalPill.svelte';
 	import { formatCap, type ScreenerName } from '$lib/domain/screenerQuery';
 	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
+	import { rsiTrack } from '$lib/domain/rsiTrack';
 	import type { Tick } from '$lib/state/live.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
 
 	interface Props {
 		row: ScreenerName;
+		/** The row's place in the whole result, for `aria-rowindex`; the head is 1. */
+		index: number;
 		selected: boolean;
 		/**
 		 * This name's last price change, from `live.tick()`.
@@ -21,27 +24,27 @@
 		onopen: (symbol: string) => void;
 	}
 
-	let { row, selected, tick, onopen }: Props = $props();
+	let { row, index, selected, tick, onopen }: Props = $props();
 
 	const inList = $derived(watchlist.has(row.sym));
+	const track = $derived(rsiTrack(row.rsi));
 
 	/*
-	 * Every row opens now.
-	 *
-	 * This used to be gated on `row.covered` — whether the symbol appeared in the
-	 * thirteen-name fixture — so most rows were inert and the watch button was
-	 * disabled with the tooltip "No modelled data for this name yet". There is no
-	 * modelled data any more, and no fixture to be outside of.
+	 * Every row opens. The symbol is the row's link — a real one, so it can be
+	 * opened in a new tab and is the keyboard's way in — and a click anywhere
+	 * else on the row does what the link does. The row itself is a table
+	 * `row` (#208), which cannot also be a `button`; it was one, with
+	 * `tabindex`, before the table had semantics.
 	 */
-	function open() {
+	function follow(event: MouseEvent) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+		event.preventDefault();
 		onopen(row.sym);
 	}
 
-	function onkeydown(event: KeyboardEvent) {
-		if (event.key === 'Enter' || event.key === ' ') {
-			event.preventDefault();
-			open();
-		}
+	function rowClick(event: MouseEvent) {
+		if ((event.target as Element).closest('a, button')) return;
+		onopen(row.sym);
 	}
 
 	function toggleWatch(event: MouseEvent) {
@@ -51,59 +54,82 @@
 </script>
 
 <!--
-	The cells are a snippet so the interactive and non-interactive wrappers can
-	share them. Toggling role/tabindex on one element with a ternary looks
-	tidier but is a genuine a11y bug: a div carrying tabindex without an
-	interactive role is focusable with nothing to activate.
+	The keyboard reaches the row through its symbol link, so the row's own
+	click is a pointer convenience over the same action, not a second control.
 -->
-{#snippet cells()}
-	<div class="ident">
-		<span class="sym">{row.sym}</span>
-		<span class="name">{row.name}</span>
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+<div class="row clickable" class:selected role="row" aria-rowindex={index} onclick={rowClick}>
+	<div class="ident" role="cell">
+		<a class="open" href="/terminal/{row.sym}" onclick={follow}>
+			<span class="sym">{row.sym}</span>
+			<span class="name">{row.name}</span>
+		</a>
 	</div>
 
-	<span class="sector">{row.sector}</span>
+	<span class="sector" role="cell">{row.sector}</span>
 	{#key tick?.seq}
-		<span class="n last tick-flash" data-tick={tick?.dir}>{numOr(row.px)}</span>
+		<span class="n last tick-flash" role="cell" data-tick={tick?.dir}>{numOr(row.px)}</span>
 	{/key}
-	<span class="n" data-dir={row.pct === undefined ? undefined : direction(row.pct)}>{pctOr(row.pct)}</span>
-	<span class="n cap">{formatCap(row.cap)}</span>
+	<span class="n" role="cell" data-dir={row.pct === undefined ? undefined : direction(row.pct)}>{pctOr(row.pct)}</span>
+	<span class="n" role="cell">{formatCap(row.cap)}</span>
 	<!-- These five are the column warmer's, read for listings over $2B only.
 	     A dash is "not read" below that, or "this listing has none" above it. -->
-	<span class="n dim">{numOr(row.pe, 1)}</span>
-	<span class="n dim">{row.dy ? `${row.dy.toFixed(2)}%` : NONE}</span>
-	<span class="n dim">{row.rsi === undefined ? NONE : row.rsi.toFixed(0)}</span>
-	<span class="n dim">{row.ivr === undefined ? NONE : `${row.ivr.toFixed(0)}%`}</span>
-	<span class="cons" data-rank={row.ci}>{row.cons ?? NONE}</span>
-
-	<SignalPill verdict={row.verdict ?? 'ABSENT'} />
-
-	<button
-		class="watch target"
-		class:on={inList}
-		title={inList ? `Remove ${row.sym} from watchlist` : `Add ${row.sym} to watchlist`}
-		aria-label={inList ? `Remove ${row.sym} from watchlist` : `Add ${row.sym} to watchlist`}
-		onclick={toggleWatch}
+	<span class="n" role="cell" data-absent={row.pe === undefined || undefined}>{numOr(row.pe, 1)}</span>
+	<span class="n" role="cell" data-absent={row.dy === undefined || undefined}
+		>{row.dy === undefined ? NONE : `${row.dy.toFixed(2)}%`}</span
 	>
-		{inList ? '✓' : '+'}
-	</button>
-{/snippet}
+	<span class="n rsi" role="cell" data-absent={track ? undefined : true}>
+		{#if track && row.rsi !== undefined}
+			<span
+				class="track"
+				aria-hidden="true"
+				style:--band-from="{track.band.from * 100}%"
+				style:--band-width="{track.band.width * 100}%"
+				style:--at="{track.at * 100}%"
+			>
+				<span class="band"></span>
+				<span class="marker"></span>
+			</span>
+			<span>{row.rsi.toFixed(0)}</span>
+		{:else}
+			{NONE}
+		{/if}
+	</span>
+	<span class="n" role="cell" data-absent={row.ivr === undefined || undefined}
+		>{row.ivr === undefined ? NONE : `${row.ivr.toFixed(0)}%`}</span
+	>
+	<span class="cons" role="cell" data-absent={row.cons ? undefined : true}>{row.cons ?? NONE}</span>
 
-<div class="row clickable" class:selected role="button" tabindex="0" onclick={open} {onkeydown}>
-	{@render cells()}
+	<span class="signal" role="cell"><SignalPill verdict={row.verdict ?? 'ABSENT'} /></span>
+
+	<span class="watch-cell" role="cell">
+		<button
+			class="watch target"
+			class:on={inList}
+			title={inList ? `Remove ${row.sym} from the watchlist` : `Add ${row.sym} to the watchlist`}
+			aria-label={inList ? `Remove ${row.sym} from the watchlist` : `Add ${row.sym} to the watchlist`}
+			aria-pressed={inList}
+			onclick={toggleWatch}
+		>
+			<svg viewBox="0 0 16 16" aria-hidden="true">
+				<path d={inList ? 'M3.5 8.5 6.5 11.5 12.5 4.5' : 'M8 3.5v9M3.5 8h9'} />
+			</svg>
+		</button>
+	</span>
 </div>
 
 <style>
 	.row {
 		display: grid;
-		grid-template-columns: 150px 118px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
+		grid-template-columns: minmax(140px, 1.35fr) minmax(100px, 1fr) 80px 72px 72px 58px 62px 80px 60px 80px 84px 36px;
 		align-items: center;
 		gap: 0 10px;
-		/* A row is a target: 34px on a desk, the touch floor below 1024 (#189). */
-		height: max(34px, var(--target));
+		/* 44px (#208); a row is a target, and below 1024 the touch floor (#189). */
+		height: max(44px, var(--target));
 		padding: 0 16px;
 		border-bottom: 1px solid var(--ink-rule-faint);
 		border-left: 2px solid transparent;
+		font-size: var(--text-ui);
 	}
 
 	.clickable {
@@ -120,103 +146,169 @@
 	}
 
 	.ident {
+		min-width: 0;
+		align-self: stretch;
+	}
+
+	/* The link fills its cell, so the symbol's press is the cell's height. */
+	.open {
 		display: flex;
 		flex-direction: column;
+		justify-content: center;
+		height: 100%;
 		min-width: 0;
+		color: var(--ink-body);
+		text-decoration: none;
+	}
+
+	.open:focus-visible {
+		outline: 1px solid var(--accent);
+		outline-offset: -1px;
 	}
 
 	.sym {
-		font-size: var(--text-ui);
+		font-size: var(--text-lead);
 		font-weight: 600;
+		line-height: 1.2;
 		letter-spacing: -0.005em;
 	}
 
 	.name {
-		font-size: var(--text-micro);
-		color: var(--ink-caption-dim);
+		font-size: var(--text-small);
+		line-height: 1.3;
+		color: var(--ink-label);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 
 	.sector {
-		font-size: var(--text-small);
-		color: var(--ink-tertiary);
+		min-width: 0;
+		color: var(--ink-secondary);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
+	/* Every figure at 13px in the figures' face (#208). */
 	.n {
 		font-family: var(--font-num);
+		font-size: var(--text-figure);
 		text-align: right;
-		font-size: var(--text-row);
-		color: var(--ink-secondary);
-	}
-
-	.last {
-		font-size: var(--text-figure);
 		color: var(--ink-body);
+		white-space: nowrap;
 	}
 
-	.cap {
-		font-size: var(--text-figure);
-		color: var(--ink-value);
+	[data-absent] {
+		color: var(--ink-label);
 	}
 
 	[data-dir='up'] {
 		color: var(--up-text);
-		font-size: var(--text-figure);
 	}
 
 	[data-dir='down'] {
 		color: var(--down-text);
-		font-size: var(--text-figure);
 	}
 
+	/* The RSI track (#208): 0 to 100, the 30–70 band shaded, a marker at the
+	   value; the geometry is `domain/rsiTrack.ts`. */
+	.rsi {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 8px;
+	}
+
+	.track {
+		position: relative;
+		flex: none;
+		width: 34px;
+		height: 4px;
+		border-radius: var(--r-round);
+		background: var(--ink-rule-soft);
+	}
+
+	.band {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: var(--band-from);
+		width: var(--band-width);
+		background: var(--ink-border-faint);
+	}
+
+	.marker {
+		position: absolute;
+		top: -2px;
+		left: var(--at);
+		width: 3px;
+		height: 8px;
+		margin-left: -1.5px;
+		border-radius: var(--r-round);
+		background: var(--ink-body);
+	}
+
+	/* A plain ink word (#208); the accent clean-up is #188's. */
 	.cons {
-		font-size: var(--text-row);
-	}
-
-	/* Strong buy / Buy are full ink, Hold steps back, Reduce is a warning. The
-	 * accent is for what can be pressed, never for a consensus. */
-	.cons[data-rank='0'],
-	.cons[data-rank='1'] {
+		min-width: 0;
 		color: var(--ink-body);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
-	.cons[data-rank='2'] {
-		color: rgb(var(--ink) / 0.75);
+	.cons[data-absent] {
+		color: var(--ink-label);
 	}
 
-	.cons[data-rank='3'] {
-		color: var(--down-text);
+	.signal {
+		display: flex;
+		min-width: 0;
 	}
 
-	/* The column's 30px, the row's height, and `.target` takes the press out
-	   to 44 into the gaps either side on touch (#189). It was 30×20. */
+	.watch-cell {
+		display: flex;
+		justify-content: center;
+	}
+
+	/* 32px (#208): an accent tick on the watchlist, a plus off it. `.target`
+	   takes the press out to 44 into the gaps either side on touch (#189). */
 	.watch {
-		align-self: stretch;
-		font-size: var(--text-lead);
-		text-align: center;
-		color: var(--ink-caption-dim);
-		transition: color var(--dur-hover) var(--ease);
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		border-radius: var(--r-control);
+		color: var(--ink-label);
+		transition:
+			color var(--dur-hover) var(--ease),
+			background var(--dur-hover) var(--ease);
 	}
 
-	.watch:hover:not(:disabled) {
-		color: var(--accent);
+	.watch svg {
+		width: 16px;
+		height: 16px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.watch:hover {
+		color: var(--accent-text);
+		background: var(--ink-hover);
 	}
 
 	.watch.on {
 		color: var(--accent);
 	}
 
-	.watch:disabled {
-		opacity: 0.35;
-		cursor: default;
-	}
-
 	/* The wide-desk name column; see `ScreenerTable`. */
 	@media (min-width: 1600px) {
 		.row {
-			grid-template-columns: 180px 124px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
+			grid-template-columns: minmax(180px, 1.35fr) minmax(124px, 1fr) 80px 72px 72px 58px 62px 80px 60px 80px 84px 36px;
 		}
 	}
 
@@ -225,21 +317,21 @@
 	 * says why these go. */
 	@media (max-width: 1099px) {
 		.row {
-			grid-template-columns: 150px 84px 74px 84px 62px 68px 56px 62px 92px 86px 30px;
+			grid-template-columns: minmax(140px, 1fr) 80px 72px 72px 58px 62px 80px 60px 80px 84px 36px;
 		}
 
-		.row > :global(:nth-child(2)) {
+		.row > :nth-child(2) {
 			display: none;
 		}
 	}
 
 	@media (max-width: 1023px) {
 		.row {
-			grid-template-columns: minmax(0, 1fr) 84px 74px 84px 62px 92px 86px 30px;
+			grid-template-columns: minmax(0, 1fr) 80px 72px 72px 58px 80px 84px 36px;
 		}
 
-		.row > :global(:nth-child(2)),
-		.row > :global(:nth-child(n + 7):nth-child(-n + 9)) {
+		.row > :nth-child(2),
+		.row > :nth-child(n + 7):nth-child(-n + 9) {
 			display: none;
 		}
 	}
@@ -249,24 +341,19 @@
 	 * template and hides the identical cells — the two live apart because the
 	 * header is one row of buttons and this is the row component, and Svelte
 	 * scopes styles per file, so the shared template is duplicated rather than
-	 * abstracted. Change one, change the other.
-	 *
-	 * `:global()` because the eleventh child is `SignalPill`'s root, which
-	 * belongs to that component's scope and would not match a bare selector
-	 * here. The row's own cells would match either way; the selector is written
-	 * once for all of them rather than split into two rules that mean the same
-	 * thing.
+	 * abstracted. Change one, change the other. Every cell is this file's own
+	 * element now (the Signal cell wraps `SignalPill`), so no `:global()`.
 	 */
 	@media (max-width: 767px) {
 		.row {
-			grid-template-columns: minmax(0, 1fr) 76px 66px 30px;
+			grid-template-columns: minmax(0, 1fr) 76px 70px 36px;
 			gap: 0 8px;
 			padding: 0 12px;
 			height: 46px;
 		}
 
-		.row > :global(:nth-child(2)),
-		.row > :global(:nth-child(n + 5):nth-child(-n + 11)) {
+		.row > :nth-child(2),
+		.row > :nth-child(n + 5):nth-child(-n + 11) {
 			display: none;
 		}
 	}
