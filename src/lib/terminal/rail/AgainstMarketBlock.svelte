@@ -212,10 +212,13 @@
 	}
 
 	/* The figure's column is wide enough for "−10.71%" at every width, the
-	   watchlist rail's 248 as well as the right rail's 300. */
+	   watchlist rail's 248 as well as the right rail's 300. The name's column
+	   is never narrower than its longest word ("Information" under XLK, on
+	   the touch type below 1024): the bar's track gives way instead, from
+	   96px down to 40. */
 	.move {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 96px 7.5ch;
+		grid-template-columns: minmax(min-content, 1fr) minmax(40px, 96px) 7.5ch;
 		gap: 0 6px;
 		align-items: center;
 		padding: 5px 0;
