@@ -611,11 +611,15 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		relative5d: own5 !== undefined && bench5 !== undefined ? own5 - bench5 : undefined
 	};
 
-	const marketCap = summary?.marketCap;
+	// The summary's cap, else the screener row's — the company cap the map
+	// sizes its industries by — when the summary page failed.
+	const marketCap = summary?.marketCap ?? classified?.marketCap;
 
 	return {
 		symbol: sym,
-		name: quote?.name || sym,
+		// The screener row is Nasdaq's too, and names the listing the same way;
+		// it stands in when the quote page failed, as it does for the tag.
+		name: quote?.name || classified?.name || sym,
 		sector: classified?.sector ?? summary?.sector,
 		industry: classified?.industry ?? summary?.industry,
 		exchange: quote?.exchange,
