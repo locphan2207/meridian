@@ -130,7 +130,7 @@
 		/>
 	{:else if pending && !record}
 		<div class="head">
-			<Skeleton width="40px" height="40px" radius="var(--r-control)" />
+			<Skeleton width="48px" height="48px" radius="var(--r-tile)" />
 			<div class="titles">
 				<Skeleton width="180px" height="16px" />
 				<Skeleton width="260px" height="10px" />
@@ -148,8 +148,8 @@
 					<img
 						src={API.logo(symbol)}
 						alt="{name} logo"
-						width="40"
-						height="40"
+						width="28"
+						height="28"
 						onerror={() => (brokenLogo = symbol)}
 					/>
 				</span>
@@ -177,7 +177,7 @@
 				{#if record.employees}
 					<div class="fact">
 						<dt>Employees</dt>
-						<dd>{num(record.employees.count, 0)}<span class="aside">&nbsp;· {record.employees.asOf}</span></dd>
+						<dd><span class="count">{num(record.employees.count, 0)}</span><span class="aside">&nbsp;· {record.employees.asOf}</span></dd>
 					</div>
 				{/if}
 				{#if website}
@@ -257,12 +257,13 @@
 </section>
 
 <style>
+	/* The card's contents: the card itself — raised, rounded, no outline — is
+	   Overview's (#197), which sets this block beside the performance card. */
 	.profile {
-		padding: 14px 16px 12px;
+		padding: 18px 20px;
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
-		border-bottom: 1px solid var(--ink-rule-soft);
+		gap: 16px;
 		min-width: 0;
 	}
 
@@ -273,18 +274,18 @@
 
 	.head {
 		display: flex;
-		align-items: flex-start;
-		gap: 12px;
+		align-items: center;
+		gap: 14px;
 		min-width: 0;
 	}
 
 	.plate {
 		flex: none;
-		width: 40px;
-		height: 40px;
-		padding: 5px;
+		width: 48px;
+		height: 48px;
+		padding: 10px;
 		box-sizing: border-box;
-		border-radius: var(--r-control);
+		border-radius: var(--r-tile);
 		background: var(--logo-plate);
 		display: grid;
 		place-items: center;
@@ -300,16 +301,16 @@
 	.titles {
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
+		gap: 5px;
 		min-width: 0;
 	}
 
 	.name {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: var(--text-hero-stat);
+		font-size: var(--text-profile-name);
 		font-weight: 500;
-		line-height: 1.2;
+		line-height: 1.1;
 		color: var(--ink-body);
 		overflow-wrap: anywhere;
 	}
@@ -323,17 +324,18 @@
 	}
 
 
+	/* Each fact's label above its value, so the pair reads as one. */
 	.facts {
 		margin: 0;
 		display: flex;
 		flex-wrap: wrap;
-		gap: 4px 24px;
+		gap: 10px 36px;
 	}
 
 	.fact {
 		display: flex;
-		gap: 8px;
-		align-items: baseline;
+		flex-direction: column;
+		gap: 3px;
 		min-width: 0;
 	}
 
@@ -347,13 +349,17 @@
 
 	dd {
 		margin: 0;
-		font-size: var(--text-row);
-		color: var(--ink-value);
+		font-size: var(--text-lead);
+		color: var(--ink-body);
 		overflow-wrap: anywhere;
 	}
 
+	.count {
+		font-family: var(--font-num);
+	}
+
 	.aside {
-		color: var(--ink-tertiary);
+		color: var(--ink-label);
 	}
 
 	a {
@@ -367,17 +373,17 @@
 
 	.summary {
 		margin: 0;
-		font-size: var(--text-ui);
-		line-height: 1.55;
-		color: var(--ink-secondary);
-		max-width: 92ch;
+		font-size: var(--text-lead);
+		line-height: 1.57;
+		color: var(--ink-value);
+		max-width: 620px;
 		overflow-wrap: anywhere;
 	}
 
 	.lead {
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
+		gap: 12px;
 		min-width: 0;
 	}
 
@@ -388,13 +394,13 @@
 	}
 
 	.attribution a {
-		color: var(--ink-caption);
+		color: var(--ink-secondary);
 		text-decoration: underline dotted rgb(var(--ink) / 0.3);
 		text-underline-offset: 3px;
 	}
 
 	.attribution a:hover {
-		color: var(--ink-secondary);
+		color: var(--ink-body);
 	}
 
 	.more {
@@ -411,7 +417,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
-		max-width: 92ch;
+		max-width: 620px;
 	}
 
 	.none {
@@ -427,13 +433,18 @@
 	}
 
 	.sources a {
-		color: var(--ink-caption);
+		color: var(--ink-secondary);
 		text-decoration: underline dotted rgb(var(--ink) / 0.3);
 		text-underline-offset: 3px;
 	}
 
 	.sources a:hover {
-		color: var(--ink-secondary);
+		color: var(--ink-body);
+	}
+
+	/* The credit and the Sources line read as one block, as on the board. */
+	.lead:has(.attribution) + .sources {
+		margin-top: -14px;
 	}
 
 	.dot {
