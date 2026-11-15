@@ -2919,12 +2919,12 @@ async function suiteChartExtended(browser) {
 		}
 	}
 
-	/* The move reads percentage first, the points in brackets. */
+	/* The move reads percentage first, in its pill, then the points (#202). */
 	const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
 	await open(page, '/terminal/AAPL');
 	await page.waitForSelector('header.quote .change', { timeout: 20000 });
 	const move = (await page.locator('header.quote .change').first().innerText()).trim();
-	check('the header reads +x.xx% (+y.yy)', /^[+−-]?[\d.,]+% \([+−-]?[\d.,]+\)$/.test(move), move);
+	check('the header reads +x.xx% then +y.yy', /^[+−-]?[\d.,]+%\s+[+−-]?[\d.,]+$/.test(move), move);
 	await page.close();
 }
 
