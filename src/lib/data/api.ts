@@ -2038,6 +2038,13 @@ export interface ApiPrefs {
 	chartRange: BarRange;
 	drawerTab: DrawerTab;
 	showGreeks: boolean;
+	/**
+	 * The chart's dashed mean overlays (#205): the 20-day and 200-day means the
+	 * two trend checks read. View choices, like the range. A document written
+	 * before they existed reads as the defaults, 20-day on and 200-day off.
+	 */
+	showMean20: boolean;
+	showMean200: boolean;
 	/** Seconds between polls when there is no stream. The app's own default is 20. */
 	refreshSeconds: number;
 	updatedAt: number;
@@ -2189,6 +2196,8 @@ export interface ApiPrefsPatch {
 	/** Unused — the drawer always opens on Overview. See `ApiPrefs`. */
 	drawerTab?: DrawerTab;
 	showGreeks?: boolean;
+	showMean20?: boolean;
+	showMean200?: boolean;
 	refreshSeconds?: number;
 }
 
