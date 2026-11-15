@@ -59,7 +59,7 @@
 		{#if r.failed}
 			<span class="v failed" title={why}>Unavailable</span>
 		{:else}
-			<span class="v" data-dir={r.value === undefined ? undefined : r.value < 0 ? 'down' : 'up'}>{r.v}</span>
+			<span class="v" data-dir={!r.value ? undefined : r.value < 0 ? 'down' : 'up'}>{r.v}</span>
 		{/if}
 	{/if}
 {/snippet}

@@ -121,7 +121,9 @@
 		{:else}
 			<StatGrid label="Key statistics" cells={tiles} {pending} />
 			{#if !pending && anyFailed && why}
-				<p class="unanswered">{why}; the figures it answers for are marked unavailable.</p>
+				<p class="unanswered">
+					{why}; the figures {unanswered.length > 1 ? 'they answer' : 'it answers'} for are marked unavailable.
+				</p>
 			{/if}
 		{/if}
 	</section>
