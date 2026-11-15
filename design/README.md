@@ -423,6 +423,7 @@ and a phone held sideways. At the desk (#195, 14 November 2026):
 | `--text-caption`, `--text-small` | 12 | captions, chips, readouts |
 | `--text-row`, `--text-figure`, `--text-ui` | 13 | table rows, figures, the interface |
 | `--text-lead`, `--text-control` | 14 | form copy, controls |
+| `--text-input` | 16 | text typed into a field — never under 16, at any width (#207) |
 | `--text-body` | 15 | prose |
 | `--text-hero-stat` | 18 | a stat that heads a card |
 | `--text-symbol`, `--text-read`, `--text-page-title` | 28 | the symbol, the sentence, a page's title |
@@ -763,6 +764,19 @@ under a rule because it is a relative figure. The 52-week tiles carry the
 price's distance from each bound in the gain and loss text tones; that replaced
 a Range block of its own.
 
+**On the sign-in screens a feed is never a state at all** (#207). The brand
+panel on `/signin`, `/signup` and `/reset` draws two live cards — the market
+map's own sentence (`mapSentence`) with its breadth, and the Signal Read of the
+tape's heaviest name, its sentence `readFor`'s own off `/api/read` — each with
+the time it was read on the reader's clock, over three counts (the listings
+the screener searches, `CHECK_COUNT`, the names on the map). Pending is a
+skeleton; a read that fails is not drawn, with no error, retry or stand-in,
+and the panel closes up — at worst the headline and the checks' count. The
+page makes those three cached reads once and never polls. The form comes first
+in the document, and below 1024 first on screen, the cards following it; at
+390 they hold cleanly, so they are kept rather than dropped. Fields are 48px
+with 16px type.
+
 ## Responsive
 
 **Targets.** Every button, tab, field and standalone link takes a press of at
@@ -1047,6 +1061,26 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-15 — Sign-in shows the product working: the tape's sentence and a
+  live read** (#207, part of #185; approved with the canvas on 14 November).
+  The brand panel described "a terminal that tells you what it thinks" and
+  showed nothing it thinks. Now, under the lockup, the Newsreader headline and
+  one supporting line, it draws two cards on `--raised`: "Market map · S&P
+  500", the map's sentence over `/api/overview` with a breadth bar of names up
+  against names down and the two counts; and "Signal Read · <symbol>", the
+  tape's largest index weight, its sentence character for character the
+  terminal's (`/api/read` now carries `readFor`'s `sentence` and `parts`) with
+  the stance in its side's tone and the meter at the new `CARD` scale (36px,
+  14px bars, grouped). Each says when it was read. The stats are counts —
+  listings searched, `CHECK_COUNT`, names on the map — and one that cannot be
+  read is left out; the literal "All" and the sector count went with
+  `SECTOR_COUNT`. Pending cards are skeletons; failed ones are not drawn. The
+  screen is two islands on the desk, the form first in the DOM and on the right
+  from 1024; below 1024 the form leads and the cards follow, kept at 390.
+  Fields and the submit are 48px, input type `--text-input` (16), field labels
+  sentence case, and a line under the form says everything on the left is open
+  without an account. The throttle, the failure wording and the password rule
+  are unchanged.
 - **2026-11-15 — The chart draws the evidence: a price tag, the 20-day and
   200-day means, and an earnings marker** (#205, part of #185; the owner
   approved overlays on 14 November: "Ignore the old design rules").
