@@ -481,11 +481,32 @@ async function suitePending(browser) {
 	//
 	// The watchlist rail's signal meters are a chain of their own: the rail asks
 	// for one row's read at a time, so each row waits out the hold behind the
-	// row before it (`state/signalReads.svelte.ts`). The bound grows by one hold
-	// per row for them — still a bound, so a meter that never resolves fails.
-	const rows = await page.locator('aside.rail .rows .row').count();
-	const deadline = Date.now() + Math.max(30000, rows * 9500 + 5000);
-	while ((await skeletons(page)) > 0 && Date.now() < deadline) await sleep(500);
+	// row before it (`state/signalReads.svelte.ts`), and a real read is several
+	// held round trips, not one. The rows are also not drawn yet when a first
+	// count would be taken (the list is behind a held read), so a bound sized
+	// from that count came out a hold or two long and failed a chain that was
+	// still moving.
+	//
+	// The page has no settled flag and the product grows none for a script, so
+	// the wait is on progress, to two bounds that both still fail a skeleton
+	// that never clears:
+	//   - STALL: no skeleton has cleared for this long. Two held hops plus a
+	//     real read fit under it; a stuck placeholder does not.
+	//   - CEILING: the whole wait, from the live row count each poll (so a rail
+	//     that fills in late lengthens it): 60s for the other panels' hops plus
+	//     25s a row — a hold, a cold read and slack.
+	const STALL_MS = 45000;
+	const started = Date.now();
+	let last = await skeletons(page);
+	let lastChange = Date.now();
+	while (last > 0) {
+		await sleep(500);
+		const now = await skeletons(page);
+		if (now < last) lastChange = Date.now();
+		last = now;
+		const rows = await page.locator('aside.rail .rows .row').count();
+		if (Date.now() - lastChange > STALL_MS || Date.now() > started + 60000 + rows * 25000) break;
+	}
 	const after = await skeletons(page);
 	check('skeletons clear once settled', after === 0, { remaining: after });
 	await shot(page, 'pending-settled');
