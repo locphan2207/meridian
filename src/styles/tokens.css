@@ -559,6 +559,18 @@
 	}
 }
 
+/*
+ * Text typed into a field: never under 16px, at any width (#207).
+ *
+ * Below 16 iOS Safari zooms the page into a focused input, and a sign-in
+ * form is typed into on a phone more than anywhere. `--text-control` is 14 at
+ * the desk and 16 on touch, so this is 16 everywhere but where the big
+ * screen's scale lifts the control past it.
+ */
+:root {
+	--text-input: max(16px, var(--text-control));
+}
+
 /* A phone or a tablet — below 768 and from 768 to 1023 alike — lifts the
  * type, and the scale stays `1`. See `--type-lift`. */
 @media (max-width: 1023px) {
