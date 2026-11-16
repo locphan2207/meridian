@@ -2,6 +2,7 @@
 	import type { ApiFomcMeeting, ApiPolicyRates } from '$lib/data/api';
 	import { NONE, monthDay, numOr } from '$lib/domain/format';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import Diamond from './Diamond.svelte';
 
 	/**
 	 * Where the rate is set, and when it is next decided.
@@ -37,122 +38,120 @@
 	);
 </script>
 
-<div class="panel island">
-	<section class="block">
-		<span class="label">Target range</span>
-		{#if pending && !band}
-			<div class="hero-loading"><Skeleton height="32px" width="72%" /></div>
+<!--
+	Two islands, not one panel split by a rule (#241): the target range and the
+	next decision are separate facts from separate publishers. Both are flex
+	items of the page's top row, which wraps; on a phone they sit two-up.
+-->
+<section class="block island" aria-labelledby="macro-target">
+	<h2 class="heading" id="macro-target">Target range</h2>
+	{#if pending && !band}
+		<div class="hero-loading"><Skeleton height="32px" width="72%" /></div>
+	{:else}
+		<p class="hero">
+			{#if band}{band}<span class="unit">%</span>{:else}{NONE}{/if}
+		</p>
+	{/if}
+	<p class="caption">
+		{#if rates?.effectiveDate}
+			Effective {monthDay(rates.effectiveDate)}
 		{:else}
-			<p class="hero">
-				{#if band}{band}<span class="unit">%</span>{:else}{NONE}{/if}
-			</p>
+			&nbsp;
 		{/if}
-		<p class="caption">
-			{#if rates?.effectiveDate}
-				Effective {monthDay(rates.effectiveDate)}
+	</p>
+
+	<dl class="rates">
+		<div><dt class="mini">EFFR</dt><dd class="figure">{numOr(rates?.effr)}%</dd></div>
+		<div><dt class="mini">SOFR</dt><dd class="figure">{numOr(rates?.sofr)}%</dd></div>
+	</dl>
+</section>
+
+<section class="block island" aria-labelledby="macro-next">
+	<h2 class="heading" id="macro-next">Next decision</h2>
+	{#if pending && !next}
+		<div class="hero-loading"><Skeleton height="32px" width="80%" /></div>
+	{:else}
+		<p class="hero">
+			{#if next}
+				<!-- Month once, on the first day: `Sep 15–16`, not `15–Sep 16`. A
+				     meeting spanning a month end carries both. -->
+				{monthDay(next.start)}–{next.start.slice(5, 7) === next.end.slice(5, 7)
+					? next.end.slice(8)
+					: monthDay(next.end)}
 			{:else}
-				&nbsp;
+				{NONE}
 			{/if}
 		</p>
+	{/if}
+	<p class="caption">{next ? countdown : 'No meeting on the published calendar'}</p>
 
-		<div class="rates">
-			<div><span class="mini">EFFR</span><span class="figure">{numOr(rates?.effr)}%</span></div>
-			<div><span class="mini">SOFR</span><span class="figure">{numOr(rates?.sofr)}%</span></div>
-		</div>
-	</section>
-
-	<section class="block">
-		<span class="label">Next decision</span>
-		{#if pending && !next}
-			<div class="hero-loading"><Skeleton height="32px" width="80%" /></div>
-		{:else}
-			<p class="hero">
-				{#if next}
-					<!-- Month once, on the first day: `Sep 15–16`, not `15–Sep 16`. A
-					     meeting spanning a month end carries both. -->
-					{monthDay(next.start)}–{next.start.slice(5, 7) === next.end.slice(5, 7)
-						? next.end.slice(8)
-						: monthDay(next.end)}
-				{:else}
-					{NONE}
-				{/if}
-			</p>
+	<!-- A mark and words, not chips (#241): nothing here can be pressed, so
+	     nothing here is drawn as a control. -->
+	<ul class="marks">
+		{#if next?.projections}
+			<li><Diamond tone="accent" />Carries projections</li>
+			<li><Diamond tone="accent" />Press conference</li>
+		{:else if next}
+			<li class="plain">Decision only</li>
 		{/if}
-		<p class="caption">{next ? countdown : 'No meeting on the published calendar'}</p>
-
-		<div class="chips">
-			{#if next?.projections}
-				<span class="chip accent">Projections</span>
-				<span class="chip accent">Press conference</span>
-			{:else if next}
-				<span class="chip">Decision only</span>
-			{/if}
-			{#if next?.note}
-				<span class="chip">{next.note}</span>
-			{/if}
-		</div>
-	</section>
-</div>
+		{#if next?.note}
+			<li class="plain">{next.note}</li>
+		{/if}
+	</ul>
+</section>
 
 <style>
-	.panel {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-
+	/* A flex item of the page's top row, which wraps (`+page.svelte`). */
 	.block {
+		flex: 1 1 250px;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		padding: 13px 16px 15px;
+		padding: 18px 20px;
 	}
 
-	/* The rule between the two halves; the island's edge is the outer one. */
-	.block:not(:last-child) {
-		border-right: 1px solid var(--ink-rule-faint);
-	}
-
-	.label {
-		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-label);
+	.heading {
+		margin: 0;
+		font-size: var(--text-ui);
+		font-weight: 600;
+		color: var(--ink-body);
 	}
 
 	.hero {
-		margin: 7px 0 0;
+		margin: 10px 0 0;
 		font-family: var(--font-display);
 		font-size: var(--text-price);
-		line-height: 1.1;
-		letter-spacing: -0.015em;
+		font-weight: 500;
+		line-height: 1;
+		letter-spacing: -0.01em;
+		white-space: nowrap;
 	}
 
 	.hero-loading {
-		padding: 9px 0 4px;
+		padding: 10px 0 4px;
 	}
 
 	.unit {
 		font-size: var(--text-hero-stat);
-		color: var(--ink-tertiary);
+		color: var(--ink-secondary);
 	}
 
 	.caption {
-		margin: 3px 0 0;
-		font-size: var(--text-row);
-		color: var(--ink-tertiary);
+		margin: 8px 0 0;
+		font-size: var(--text-caption);
+		color: var(--ink-label);
 	}
 
 	.rates {
-		display: flex;
-		gap: 18px;
-		margin-top: auto;
-		padding-top: 11px;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 12px;
+		margin: auto 0 0;
+		padding-top: 22px;
 	}
 
-	.rates div {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
+	.rates dd {
+		margin: 4px 0 0;
 	}
 
 	.mini {
@@ -166,65 +165,71 @@
 	.figure {
 		font-family: var(--font-num);
 		font-size: var(--text-body);
-		color: var(--ink-value);
+		color: var(--ink-body);
 	}
 
-	.chips {
+	.marks {
 		display: flex;
-		flex-wrap: wrap;
-		gap: 5px;
-		margin-top: auto;
-		padding-top: 11px;
+		flex-direction: column;
+		gap: 8px;
+		margin: auto 0 0;
+		padding: 22px 0 0;
+		list-style: none;
+		font-size: var(--text-ui);
 	}
 
-	.chip {
-		font-family: var(--font-num);
-		padding: 3px 7px;
-		border-radius: var(--r-chip);
-		background: var(--ink-hover);
-		color: var(--ink-tertiary);
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
+	.marks li {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 	}
 
-	.chip.accent {
-		background: var(--accent-chip);
-		color: var(--accent-text);
+	.marks li.plain {
+		color: var(--ink-secondary);
 	}
 
 	/*
-	 * The phone: the target range and the next decision stack.
-	 *
-	 * Two `1fr` columns put a 32px serif figure and a 32px serif date in 178px
-	 * each, so `3.50-3.75%` and `Sep 15-16` both sat one character from
-	 * wrapping, and the meeting's two chips — the phone's whole answer to "does
-	 * this one carry projections" — went to one per line under a half-width
-	 * block. These are the two facts the view is opened for and they are worth
-	 * the full width each.
-	 *
-	 * `margin-top: auto` on `.rates` and `.chips` is what held the two blocks'
-	 * feet level while they were side by side. Stacked there is nothing to
-	 * level against, so it collapses to nothing and the padding below does the
-	 * spacing.
+	 * The phone: two-up (#241). Islands run edge to edge below 768, so the
+	 * page's grid puts these two side by side and the left one draws the rule
+	 * between them. A 46px serif in a half-width block would wrap, so the hero
+	 * steps down to the symbol's size.
 	 */
 	@media (max-width: 767px) {
-		.panel {
-			grid-template-columns: minmax(0, 1fr);
-		}
-
 		.block {
-			padding: 12px 12px 13px;
-			border-right: none;
+			padding: 14px;
 		}
 
-		.block:not(:last-child) {
-			border-bottom: 1px solid var(--ink-rule-faint);
+		.block:first-child {
+			box-shadow:
+				inset -1px 0 0 var(--ink-rule-soft),
+				inset 0 -1px 0 var(--ink-rule-soft);
 		}
 
-		.rates,
-		.chips {
-			padding-top: 9px;
+		.hero {
+			margin-top: 8px;
+			font-size: var(--text-symbol);
+		}
+
+		.unit {
+			font-size: var(--text-control);
+		}
+
+		.caption {
+			margin-top: 6px;
+		}
+
+		.rates {
+			gap: 8px;
+			padding-top: 14px;
+		}
+
+		.rates dd {
+			margin-top: 3px;
+		}
+
+		.marks {
+			gap: 6px;
+			padding-top: 14px;
 		}
 	}
 </style>
