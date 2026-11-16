@@ -1148,6 +1148,18 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-16 — The News tab: the headline first** (#245, under #212; the
+  owner approved the boards on 16 November, "I think i'm ok with what you
+  have here."). The 148px side column for age and source is gone at every
+  width: an item is the headline (a link, 600, `--text-body`, capped at 78ch),
+  the summary (secondary ink, 84ch) and one meta line — the source as a link
+  with its arrow, the age in the mono face, the section in sentence case as
+  plain text; the boxed uppercase tag is removed. Items are separated by a
+  rule, and a linked item keeps the row wash on hover. On touch the three
+  steps are `--text-lead`, `--text-small` and `--text-label` (17, 15, 14 with
+  the drawer's reading lift), one step down each from the lift's 19, 16.5 and
+  15, which the board's 16, 14 and 13 is closest to. The GDELT citation under
+  the list is unchanged.
 - **2026-11-16 — Phone: a floating tab bar, 44px controls, and the terminal's
   top redrawn** (#209, part of #185; approved with the canvas on 14 November,
   "Ignore the old design rules"). The bottom bar floats on glass, 10px off three
