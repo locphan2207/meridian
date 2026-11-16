@@ -1570,6 +1570,8 @@ async function suitePhone(browser) {
 		const small = await underFloor(page);
 		check(`phone: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
 		await contrastCheck(page, `phone: ${name}`);
+		// The watchlist's overlay scrolls under the floating bar too (#209).
+		if (name === 'watchlist') await dockClear(page, 'phone: watchlist');
 		await shot(page, `phone-${name}`);
 		await page.keyboard.press(close);
 		await sleep(400);
