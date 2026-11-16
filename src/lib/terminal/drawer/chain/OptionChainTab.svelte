@@ -1,13 +1,14 @@
 <script lang="ts">
 	import type { SymbolView } from '$lib/data/view';
 	import { outcome } from '$lib/domain/failure';
-	import { chainView } from '$lib/domain/options';
+	import { chainView, type ExpiryChip } from '$lib/domain/options';
 	import { chain as chainStore } from '$lib/state/chain.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import ChainGrid from './ChainGrid.svelte';
 	import ContextStrip from './ContextStrip.svelte';
+	import ExpiryRow from './ExpiryRow.svelte';
 
 	interface Props {
 		symbol: string;
@@ -37,11 +38,42 @@
 			failure
 		)
 	);
+
+	/*
+	 * The expiry row outlives the read it chose (#244). Choosing an expiry
+	 * starts a new read, and while it is pending the row keeps drawing the list
+	 * this symbol's last chain carried, so the control the reader just used —
+	 * and its focus — is not taken away under them. Everything below it is a
+	 * skeleton until the new expiry answers. The list is remembered in a plain
+	 * variable rather than state: it is a cache of a value already derived, and
+	 * nothing needs to react to the memory itself.
+	 */
+	let last: { symbol: string; list: ExpiryChip[] } | undefined;
+	const expiries = $derived.by(() => {
+		if (data) {
+			last = { symbol, list: data.expiries };
+			return data.expiries;
+		}
+		return last?.symbol === symbol ? last.list : undefined;
+	});
+	const current = $derived(data?.expiry ?? terminal.expiry ?? '');
 </script>
 
-{#if data && state === 'data'}
-	<ContextStrip {data} />
-	<ChainGrid {data} {symbol} />
+{#if expiries?.length && state !== 'failed' && state !== 'refused'}
+	<div class="chain">
+		<ExpiryRow {expiries} {current} />
+		{#if data && state === 'data'}
+			<ContextStrip {data} />
+			<ChainGrid {data} {symbol} />
+		{:else if state === 'none' && chainStore.settled(symbol, terminal.expiry)}
+			<p class="none">No listed options for {symbol}.</p>
+		{:else}
+			<!-- Asked and not yet answered: for the moment between a chip and
+			     the read it starts, the store has no entry and is not pending. -->
+			<Skeleton height="96px" />
+			<Skeleton height="180px" />
+		{/if}
+	</div>
 {:else if state === 'pending'}
 	<!-- The design asks for skeleton blocks rather than spinners. Until the data
 	     was real there was never a moment where anything was loading, which is
@@ -72,6 +104,20 @@
 {/if}
 
 <style>
+	.chain {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		padding: 16px 20px 20px;
+	}
+
+	@media (max-width: 767px) {
+		.chain {
+			gap: 12px;
+			padding: 12px;
+		}
+	}
+
 	.placeholder {
 		display: flex;
 		flex-direction: column;
