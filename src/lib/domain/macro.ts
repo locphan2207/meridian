@@ -412,6 +412,74 @@ export function isMarketMoving(tier: ReleaseTier): boolean {
 	return tier === 'fed' || tier === 'headline';
 }
 
+/**
+ * How a release row is marked (#241): by what it publishes, not by colour of
+ * its name.
+ *
+ * - `figures` — a market-moving release that prints a number: the headline
+ *   prints, and the Committee's decision and projections. A filled accent dot.
+ * - `speech` — the Committee speaking rather than printing: a speech, a press
+ *   conference, the minutes, the statement, testimony. A hollow grey dot and
+ *   the secondary ink, because there is no figure on the row to read.
+ * - `quiet` — the secondary and routine rows behind "All": figures, but not
+ *   the ones the default view is for. A filled grey dot.
+ *
+ * The speech rows used to be set in the accent text colour, which reads as a
+ * link; they are not links (nothing on the row can be pressed), so the accent
+ * left them.
+ */
+export type ReleaseMark = 'figures' | 'speech' | 'quiet';
+
+const SPEECH = [
+	/\bspeaks\b/i,
+	/\bspeech\b/i,
+	/\bremarks\b/i,
+	/\btestif(y|ies)\b|\btestimony\b/i,
+	/press\s+conference/i,
+	/\bminutes\b/i,
+	/\bstatement\b/i
+];
+
+export function releaseMark(eventName: string): ReleaseMark {
+	const tier = tierOf(eventName);
+	if (tier === 'fed') return SPEECH.some((r) => r.test(eventName)) ? 'speech' : 'figures';
+	return tier === 'headline' ? 'figures' : 'quiet';
+}
+
+/* ---- Provenance ---------------------------------------------------------- */
+
+/** One of the view's four upstreams, as the header's line under the sentence names it. */
+export interface MacroSource {
+	/** The `partial` key the server reports when this read failed. */
+	key: string;
+	words: string;
+	ok: boolean;
+}
+
+const SOURCES: { key: string; what: string; from: string }[] = [
+	{ key: 'fed/fomc-calendar', what: 'schedule', from: 'federalreserve.gov' },
+	{ key: 'nyfed/rates', what: 'rates', from: 'the New York Fed' },
+	{ key: 'nasdaq/economic', what: 'releases', from: 'Nasdaq' },
+	{ key: 'treasury/yield-curve', what: 'curve', from: 'the Treasury' }
+];
+
+/**
+ * The four sources as one line: "Schedule from federalreserve.gov · rates from
+ * the New York Fed · releases from Nasdaq · curve from the Treasury" (#241).
+ *
+ * A source that failed is named rather than hidden — "rates unavailable (the
+ * New York Fed)" — because which upstream answered is the difference between
+ * a figure that is stale and one that is missing. Only the first part is
+ * capitalised; the parts are joined with a middle dot by the caller.
+ */
+export function macroSources(partial: readonly string[]): MacroSource[] {
+	return SOURCES.map((s, i) => {
+		const ok = !partial.includes(s.key);
+		const text = ok ? `${s.what} from ${s.from}` : `${s.what} unavailable (${s.from})`;
+		return { key: s.key, ok, words: i === 0 ? text[0].toUpperCase() + text.slice(1) : text };
+	});
+}
+
 /** One reading of a release: the three figures of one row the feed listed. */
 export interface ReleaseReading {
 	actual?: string;
