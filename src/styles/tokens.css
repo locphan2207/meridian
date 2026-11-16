@@ -540,6 +540,18 @@
 }
 
 /*
+ * The Ownership tab (#243): its sentence beside the toggle, and the figure
+ * on each of its four raised cards, at the board's 24 and 26. On the reading
+ * ladder so the drawer's lift reaches them; under 640px of tab the sentence
+ * takes `--text-read-narrow` like every view's.
+ */
+:root,
+[data-reading] {
+	--text-ownership-read: calc(24px * var(--type-scale) + var(--type-lift));
+	--text-ownership-figure: calc(26px * var(--type-scale) + var(--type-lift));
+}
+
+/*
  * A big screen: the type grows, the layout does not.
  *
  * From 1600 the terminal becomes three columns and the dense grids are fixed
