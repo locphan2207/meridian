@@ -950,8 +950,8 @@ The layout changes, not just the spacing:
   read through it: what passes under is a view's rows on their way off the
   screen. Where `backdrop-filter` is not supported, or the reader asks for
   reduced transparency, it is the opaque raised surface. Each view's scroller
-  ends `--dock-clear` lower, so its last row scrolls clear of the bar, and the
-  map's Replay strip sits above it. A Phosphor icon over an 11px label
+  ends `--dock-clear` lower, so its last row scrolls clear of the bar — the
+  watchlist's overlay too — and the map's Replay strip sits above it. A Phosphor icon over an 11px label
   (`--text-dock`), and the active item is an `--accent-chip` fill behind its
   icon and label — the same fill the top bar gives its active nav item at desk
   width, rather than a second invention. The mark used to be `inset 0 2px 0`,

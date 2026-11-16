@@ -220,6 +220,14 @@
 		}
 	}
 
+	/* On a phone the rail is the watchlist's overlay, which runs under the
+	   floating tab bar: its last rows scroll clear of it (#209). */
+	@media (max-width: 767px) {
+		.rail {
+			padding-bottom: var(--dock-clear);
+		}
+	}
+
 	.empty {
 		padding: 28px 16px;
 		display: flex;
