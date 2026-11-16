@@ -477,6 +477,20 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	/* Touch, phone and tablet alike: the input row's two controls take a full
+	 * 44px press, which the 58px row has room for. */
+	@media (max-width: 1023px) {
+		.clear,
+		.esc {
+			height: 44px;
+		}
+
+		.esc {
+			min-width: 44px;
+			justify-content: center;
+		}
+	}
+
 	/*
 	 * The phone: a full-screen sheet, not a floating palette (#248).
 	 *
