@@ -34,8 +34,8 @@
 	describe the window the header sentence describes.
 -->
 <aside class="side">
-	<section class="card" aria-labelledby="active-head">
-		<h2 id="active-head" class="eyebrow">Most active · {span}</h2>
+	<section class="card island" aria-labelledby="active-head">
+		<h2 id="active-head" class="head">Most active <span class="span">· {span}</span></h2>
 		{#if pending}
 			{#each [0, 1, 2] as i (i)}
 				<div class="person"><Skeleton width="26px" height="26px" radius="var(--r-round)" /><Skeleton width="60%" /></div>
@@ -62,8 +62,8 @@
 		{/if}
 	</section>
 
-	<section class="card" aria-labelledby="delay-head">
-		<h2 id="delay-head" class="eyebrow">Filed after</h2>
+	<section class="card island" aria-labelledby="delay-head">
+		<h2 id="delay-head" class="head">Filed after</h2>
 		{#if pending}
 			<Skeleton width="40%" height="19px" />
 			<Skeleton height="6px" />
@@ -79,28 +79,29 @@
 </aside>
 
 <style>
+	/* Two islands of their own beside the feed's (#246), on the board's
+	 * surfaces: a plain heading, 44px rows, the delay's figure in the mono. */
 	.side {
 		display: flex;
 		flex-direction: column;
-		gap: 18px;
+		gap: var(--island-gap);
 	}
 
 	.card {
-		background: var(--raised);
-		border-radius: var(--r-tile);
-		padding: 14px;
+		padding: 14px 16px 16px;
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
 	}
 
-	.eyebrow {
-		font-family: var(--font-num);
+	.head {
 		margin: 0;
-		font-size: var(--text-micro);
+		font-size: var(--text-ui);
+		font-weight: 600;
+	}
+
+	.span {
 		font-weight: 400;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 
@@ -110,13 +111,13 @@
 		list-style: none;
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
 	}
 
 	.person {
 		display: flex;
 		align-items: center;
 		gap: 10px;
+		min-height: 44px;
 		color: var(--ink-body);
 		text-decoration: none;
 	}
@@ -124,7 +125,6 @@
 	a.person:hover .name {
 		color: var(--accent-text);
 	}
-
 
 	.name {
 		flex: 1;
@@ -143,32 +143,34 @@
 		margin: 0;
 		display: flex;
 		align-items: baseline;
-		gap: 6px;
+		gap: 8px;
 	}
 
 	.value {
 		font-family: var(--font-num);
-		font-size: var(--text-hero-stat);
+		font-size: var(--text-page-title);
+		line-height: 1;
 	}
 
 	.caption {
-		font-size: var(--text-small);
-		color: var(--ink-tertiary);
+		font-size: var(--text-ui);
+		color: var(--ink-secondary);
 	}
 
 	.track {
 		position: relative;
-		height: 6px;
-		border-radius: var(--r-round);
-		background: var(--ink-rule);
+		height: 8px;
+		margin-top: 4px;
+		border-radius: var(--r-pill);
+		background: var(--ink-rule-soft);
 	}
 
 	.fill {
 		position: absolute;
 		inset: 0 auto 0 0;
 		width: calc(var(--share) * 100%);
-		border-radius: var(--r-round);
-		background: var(--ink-mark);
+		border-radius: var(--r-pill);
+		background: var(--ink-secondary);
 	}
 
 	.scale {
@@ -177,12 +179,12 @@
 		display: flex;
 		justify-content: space-between;
 		font-size: var(--text-label);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.note {
 		margin: 0;
-		font-size: var(--text-small);
+		font-size: var(--text-ui);
 		color: var(--ink-secondary);
 		line-height: 1.45;
 	}
@@ -190,5 +192,13 @@
 	.none {
 		margin: 0;
 		color: var(--ink-tertiary);
+	}
+
+	/* Below 768 the islands touch (the gap is 0) and the column is the
+	 * feed's width, so the cards keep the view's gutter. */
+	@media (max-width: 767px) {
+		.card {
+			padding: 14px 16px 16px;
+		}
 	}
 </style>

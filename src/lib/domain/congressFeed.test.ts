@@ -20,9 +20,11 @@ import {
 	isFeedWindow,
 	kindLabel,
 	matchesMember,
+	memberLine,
 	monthsOf,
 	mostActive,
 	seatLabel,
+	tradeTone,
 	tradesOf,
 	windowSince
 } from './congressFeed';
@@ -337,6 +339,24 @@ describe('cells', () => {
 		expect(initials('Pete Sessions')).toBe('PS');
 		expect(initials('Nicholas J. Begich III')).toBe('NB');
 		expect(initials('Cher')).toBe('C');
+	});
+});
+
+describe('the trade and member cells', () => {
+	it('marks a purchase up, a sale or partial sale down, and anything else neutral', () => {
+		expect(['purchase', 'sale', 'partial-sale', 'exchange', undefined].map((k) => tradeTone(k as never))).toEqual([
+			'up',
+			'down',
+			'down',
+			'none',
+			'none'
+		]);
+	});
+
+	it('says party, chamber and seat, leaving out what is not known', () => {
+		expect(memberLine({ party: 'R', chamber: 'House', seat: 'OH-2' })).toBe('R · House · OH-2');
+		expect(memberLine({ chamber: 'House', seat: 'TX-17' })).toBe('House · TX-17');
+		expect(memberLine({ chamber: 'House' })).toBe('House');
 	});
 });
 
