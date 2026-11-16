@@ -7,6 +7,10 @@
 	import { viewport } from '$lib/state/viewport.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { signalReads } from '$lib/state/signalReads.svelte';
+	import { emptyView } from '$lib/data/view';
+	import AgainstMarketBlock from '$lib/terminal/rail/AgainstMarketBlock.svelte';
+	import IndexFundsBlock from '$lib/terminal/rail/IndexFundsBlock.svelte';
+	import RatesBlock from '$lib/terminal/rail/RatesBlock.svelte';
 	import Logo from '$lib/ui/Logo.svelte';
 	import AddSymbolRow from './AddSymbolRow.svelte';
 	import MarketMovers from './MarketMovers.svelte';
@@ -47,6 +51,17 @@
 		return () => clearInterval(timer);
 	});
 
+	/*
+	 * Below 1600 there is no right rail, so the market around the open name —
+	 * the index funds, the name against its sector and SPY, rates — continues
+	 * under the watchlist instead (#204), the same three components the right
+	 * rail mounts. From 1600 they are the right rail's and not drawn here. The
+	 * open name is the selection, which the rail keeps on every route.
+	 */
+	const context = $derived(viewport.railCollapsed);
+	const subject = $derived(selection.symbol);
+	const subjectView = $derived(subject ? quoteOf(subject) : emptyView(''));
+
 	const onTerminal = $derived(page.url.pathname.startsWith('/terminal'));
 
 	function onselect(symbol: string) {
@@ -82,91 +97,107 @@
 	}
 </script>
 
-<aside class="rail island">
-	<div class="header">
-		<span class="section-label">Watchlist · {watchlist.count}</span>
-		<button
-			class="add-toggle target"
-			aria-label="Add a symbol"
-			aria-expanded={watchlist.addOpen}
-			onclick={() => watchlist.toggleAdd()}
-		>
-			<Plus size={13} />
-		</button>
-	</div>
+<!--
+	One scroller, the watchlist first (#204): its island, then below 1600 the
+	market around the open name in three islands, then the movers. Below 1280
+	the overlay holds this same column.
+-->
+<aside class="rail" aria-label="Watchlist and markets">
+	<section class="list island" aria-label="Watchlist">
+		<div class="header">
+			<span class="section-label">Watchlist · {watchlist.count}</span>
+			<button
+				class="add-toggle target"
+				aria-label="Add a symbol"
+				aria-expanded={watchlist.addOpen}
+				onclick={() => watchlist.toggleAdd()}
+			>
+				<Plus size={13} />
+			</button>
+		</div>
 
-	{#if watchlist.addOpen}
-		<AddSymbolRow />
-	{/if}
-
-	<div class="columns">
-		<span>Symbol</span>
-		<span class="right">Last</span>
-		<span class="right">Chg%</span>
-		<span></span>
-	</div>
-
-	<div class="rows">
-		{#if viewing}
-			<ViewingRow
-				quote={viewing}
-				pending={live.pending(viewing.symbol)}
-				tick={live.tick(viewing.symbol)}
-				{onkeep}
-				{ondismiss}
-			/>
+		{#if watchlist.addOpen}
+			<AddSymbolRow />
 		{/if}
 
-		{#each rows as quote (quote.symbol)}
-			<WatchlistRow
-				{quote}
-				selected={quote.symbol === selection.symbol}
-				pending={live.pending(quote.symbol)}
-				tick={live.tick(quote.symbol)}
-				signals={signalReads.get(quote.symbol, selection.symbol)}
-				signalsPending={signalReads.pending(quote.symbol)}
-				signalsReading={signalReads.reading(quote.symbol)}
-				signalsFailure={signalReads.failure(quote.symbol)?.message}
-				{onselect}
-				{onremove}
-			/>
-		{:else}
-			<!-- Empty state offers the first action rather than apologising. -->
-			<div class="empty">
-				<Logo size={26} wordmark={false} color="rgb(var(--ink) / 0.3)" />
-				<p class="empty-title">Nothing on the list yet.</p>
-				<p class="empty-body">Add a symbol, or take the eight most-traded names to start with.</p>
-				<button class="empty-action" onclick={() => watchlist.addTopEight()}>
-					Add the top eight
-				</button>
-			</div>
-		{/each}
-	</div>
+		<div class="rows">
+			{#if viewing}
+				<ViewingRow
+					quote={viewing}
+					pending={live.pending(viewing.symbol)}
+					tick={live.tick(viewing.symbol)}
+					{onkeep}
+					{ondismiss}
+				/>
+			{/if}
+
+			{#each rows as quote (quote.symbol)}
+				<WatchlistRow
+					{quote}
+					selected={quote.symbol === selection.symbol}
+					pending={live.pending(quote.symbol)}
+					tick={live.tick(quote.symbol)}
+					signals={signalReads.get(quote.symbol, selection.symbol)}
+					signalsPending={signalReads.pending(quote.symbol)}
+					signalsReading={signalReads.reading(quote.symbol)}
+					signalsFailure={signalReads.failure(quote.symbol)?.message}
+					{onselect}
+					{onremove}
+				/>
+			{:else}
+				<!-- Empty state offers the first action rather than apologising. -->
+				<div class="empty">
+					<Logo size={26} wordmark={false} color="rgb(var(--ink) / 0.3)" />
+					<p class="empty-title">Nothing on the list yet.</p>
+					<p class="empty-body">Add a symbol, or take the eight most-traded names to start with.</p>
+					<button class="empty-action" onclick={() => watchlist.addTopEight()}>
+						Add the top eight
+					</button>
+				</div>
+			{/each}
+		</div>
+	</section>
+
+	{#if context}
+		<IndexFundsBlock onopen={onselect} />
+		<AgainstMarketBlock symbol={subject} view={subjectView} />
+		<RatesBlock />
+	{/if}
 
 	<MarketMovers {onselect} />
 </aside>
 
 <style>
-	/* An island from 768 up (`.island`); its rows' fills reach its corners,
-	   so it clips them. One width from 1280 (#193): 184px to 1599 cramped a
-	   row's figures, and it narrowed its columns to fit. */
+	/*
+	 * A column of islands on the desk, scrolled as one (#204): a list of
+	 * twenty scrolls the context and the movers along with it rather than
+	 * squeezing them, and nothing in it scrolls on its own. One width from
+	 * 1280 (#193).
+	 */
 	.rail {
 		width: var(--rail-w);
 		flex: none;
 		display: flex;
 		flex-direction: column;
+		gap: var(--island-gap);
 		min-height: 0;
-		overflow: clip;
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+
+	/* The rows' fills reach the island's padding, not its edge: pills inside
+	   it, as the board draws them. */
+	.list {
+		flex: none;
+		padding: 0 6px 6px;
 	}
 
 	.header {
-		height: 30px;
-		flex: none;
+		height: 36px;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 0 10px;
-		border-bottom: 1px solid var(--ink-rule-soft);
+		padding: 0 4px 0 6px;
 	}
 
 	.add-toggle {
@@ -176,7 +207,7 @@
 	}
 
 	/* Touch: the header is the add control's 44px (#189), and the reserved
-	   column under the remove control is its 28px (`WatchlistRow`). */
+	   column under the remove control is its box (`WatchlistRow`). */
 	@media (max-width: 1023px) {
 		.header {
 			height: var(--target);
@@ -187,33 +218,6 @@
 			width: var(--target);
 			height: var(--target);
 		}
-
-		.columns {
-			grid-template-columns: 1fr 62px 52px 28px;
-		}
-	}
-
-	.columns {
-		font-family: var(--font-num);
-		display: grid;
-		grid-template-columns: 1fr 62px 52px 14px;
-		gap: 0 6px;
-		padding: 5px 10px;
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-caption);
-		border-bottom: 1px solid var(--ink-rule-soft);
-	}
-
-	.right {
-		text-align: right;
-	}
-
-	.rows {
-		flex: 1;
-		overflow: auto;
-		min-height: 0;
 	}
 
 	.empty {

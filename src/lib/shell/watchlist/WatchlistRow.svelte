@@ -84,14 +84,24 @@
 
 <div class="row" class:selected>
 	<!-- The row is one button so it's keyboard-reachable; the remove control is
-	     a sibling positioned over the reserved 14px column, because nesting a
-	     button inside a button is invalid HTML. -->
-	<button class="hit" {title} onclick={() => onselect(quote.symbol)}>
-		<span class="grid">
-			<span class="ident">
+	     a sibling positioned over the reserved column, because nesting a button
+	     inside a button is invalid HTML. -->
+	<button class="hit" {title} aria-current={selected ? 'true' : undefined} onclick={() => onselect(quote.symbol)}>
+		<span class="ident">
+			<span class="name">
 				<span class="symbol">{quote.symbol}</span>
 				{#if pricedTime}<span class="priced">{pricedTime}</span>{/if}
 			</span>
+			<RowMeter
+				symbol={quote.symbol}
+				read={signals}
+				pending={signalsPending}
+				reading={signalsReading}
+				failure={signalsFailure}
+			/>
+		</span>
+
+		<span class="figures">
 			{#if pending}
 				<span class="last loading"><Skeleton width="42px" height="9px" /></span>
 				<span class="pct loading"><Skeleton width="34px" height="9px" /></span>
@@ -103,16 +113,9 @@
 				{/key}
 				<span class="pct" data-dir={dir}>{pctOr(quote.pct)}</span>
 			{/if}
-			<span></span>
 		</span>
 
-		<RowMeter
-			symbol={quote.symbol}
-			read={signals}
-			pending={signalsPending}
-			reading={signalsReading}
-			failure={signalsFailure}
-		/>
+		<span class="reserve" aria-hidden="true"></span>
 	</button>
 
 	<button
@@ -125,10 +128,17 @@
 </div>
 
 <style>
+	/*
+	 * 50px (#204, the board's row): the symbol at 14px semibold over the mini
+	 * meter, the price over the move against the right edge, so a six-figure
+	 * price (BRK.A) and a five-digit move ("−10.71%") each have the row's
+	 * width rather than a 62px and a 52px column. Rows are pills inside the
+	 * island, not ruled lines; the open name takes the accent tint and a 2px
+	 * bar inset at its left edge.
+	 */
 	.row {
 		position: relative;
-		border-bottom: 1px solid var(--ink-rule-faint);
-		border-left: 2px solid transparent;
+		border-radius: var(--r-field);
 		transition: background var(--dur-hover) var(--ease);
 	}
 
@@ -137,33 +147,39 @@
 	}
 
 	.row.selected {
-		border-left-color: var(--accent);
 		background: var(--accent-selected);
+		box-shadow: inset 2px 0 0 var(--accent);
 	}
 
 	.hit {
-		display: block;
-		width: 100%;
-		padding: 6px 10px;
-		text-align: left;
-	}
-
-	.grid {
-		display: grid;
-		grid-template-columns: 1fr 62px 52px 14px;
-		gap: 0 6px;
+		display: flex;
 		align-items: center;
+		gap: 8px;
+		width: 100%;
+		height: 50px;
+		padding: 0 10px;
+		text-align: left;
+		border-radius: inherit;
 	}
 
 	.ident {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		min-width: 0;
+	}
+
+	.name {
 		display: flex;
 		align-items: baseline;
 		gap: 6px;
 		min-width: 0;
+		line-height: 1;
 	}
 
 	.symbol {
-		font-size: var(--text-ui);
+		font-size: var(--text-control);
 		font-weight: 600;
 		letter-spacing: 0.01em;
 	}
@@ -175,24 +191,27 @@
 		white-space: nowrap;
 	}
 
-	.last {
+	.figures {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 6px;
 		font-family: var(--font-num);
+		line-height: 1;
+		white-space: nowrap;
+	}
+
+	.last {
 		font-size: var(--text-figure);
-		text-align: right;
 	}
 
 	.pct {
-		font-family: var(--font-num);
-		font-size: var(--text-row);
-		text-align: right;
+		font-size: var(--text-small);
 	}
 
-	/* `text-align` does nothing to a block child, so the placeholders are pushed
-	   to the right edge the digits they stand in for would have sat against. */
-	.last.loading,
-	.pct.loading {
+	.loading {
 		display: flex;
-		justify-content: flex-end;
 		align-items: center;
 	}
 
@@ -204,21 +223,23 @@
 		color: var(--down-text);
 	}
 
-	/* The row's own height, so the hit area below 1024 is the row's and no
-	   more: a 44px area hung off a shorter row would reach into the next. */
-	.hit {
-		min-height: var(--target);
+	/* The remove control's column, so the figures never sit under it. */
+	.reserve {
+		flex: none;
+		width: 14px;
 	}
 
 	/*
 	 * Remove: an 11px glyph with the `.target` area round it (#189), 24px on a
-	 * desk. It used to be 11×16 and always drawn, at 30%, on every row.
+	 * desk, centred on the reserved column.
 	 */
 	.remove {
 		position: absolute;
-		top: 6px;
-		height: 16px;
+		top: 50%;
 		right: 10px;
+		width: 14px;
+		height: 16px;
+		margin-top: -8px;
 		display: grid;
 		place-items: center;
 		opacity: 0.3;
@@ -254,24 +275,21 @@
 
 	/*
 	 * Touch: there is no hover to reveal it, so it stays drawn, and its 44px
-	 * is a box of its own at the row's right edge rather than an area round
-	 * the glyph, which would hang past the scroller's edge and over the
-	 * change column. The reserved column widens to match (`WatchlistRail`'s
-	 * column heads carry the same template).
+	 * is a box of its own at the row's right edge, centred on the row's 50px,
+	 * rather than an area round the glyph, which would hang past the island
+	 * and over the figures. The reserved column widens to match: with the
+	 * row's 10px of padding and the 8px gap, 26px keeps the figures clear.
 	 */
 	@media (max-width: 1023px) {
 		.remove {
-			top: 0;
 			right: 0;
 			width: var(--target);
 			height: var(--target);
+			margin-top: calc(var(--target) / -2);
 		}
 
-		.grid {
-			grid-template-columns: 1fr 62px 52px 28px;
+		.reserve {
+			width: calc(var(--target) - 18px);
 		}
 	}
-
-	/* The rail is one width from 1280 up (#193), so nothing here narrows: it
-	   dropped the price's time from 1280 to 1599, when the rail was 184px. */
 </style>
