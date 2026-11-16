@@ -94,10 +94,18 @@
 	}
 
 	/* The session word holds a 44px row on a phone, as every control in the
-	   bar does (#209). */
+	   bar does (#209), and is set at the micro size: "After-Hours" and
+	   "Pre-Market" at the row size ran 21px and 17px past the bar at 360, with
+	   "Sign in" beside them. The longest word the exchange sends is the one
+	   the bar is drawn for. */
 	@media (max-width: 767px) {
+		.cluster {
+			gap: 4px;
+		}
+
 		.session {
 			min-height: var(--target);
+			font-size: var(--text-micro);
 		}
 	}
 </style>
