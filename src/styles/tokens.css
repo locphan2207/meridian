@@ -241,6 +241,10 @@
 	--accent-chip: rgb(var(--accent-rgb) / 0.14); /* chip fill, active nav */
 	--accent-chip-active: rgb(var(--accent-rgb) / 0.18); /* active filter chip */
 	--accent-segment: rgb(var(--accent-rgb) / 0.22); /* active segment */
+	/* Macro (#241): the target range behind the Committee's median path — a
+	 * range drawn under a series, not a row anyone hovers, so a name of its own
+	 * though it shares the hover's strength. */
+	--accent-band: rgb(var(--accent-rgb) / 0.09);
 
 	/* ---- Type ------------------------------------------------------------ */
 	--font-display: 'Newsreader Variable', Newsreader, Georgia, serif;
