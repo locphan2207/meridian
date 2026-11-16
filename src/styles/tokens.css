@@ -246,6 +246,23 @@
 	 * though it shares the hover's strength. */
 	--accent-band: rgb(var(--accent-rgb) / 0.09);
 
+	/* ---- The option chain (#244) -----------------------------------------
+	 * No green or red on the chain: colour says how much and where the stock
+	 * is, never which way (owner, 16 November 2026). Volume and open interest
+	 * are bars of the accent behind their figures, open interest the stronger;
+	 * the stats card's call/put split is the accent and the same at 45%. The
+	 * bracket is the strike column's tint inside the expected move, edged in
+	 * `--accent`. In the money is a neutral ink, the same on both sides. Ink
+	 * over the stronger bar measures 7.7:1 on `--panel`, and 6.9:1 over the
+	 * in-the-money shading as well. */
+	--chain-bar-oi: rgb(var(--accent-rgb) / 0.3);
+	--chain-bar-vol: rgb(var(--accent-rgb) / 0.14);
+	--chain-split-call: var(--accent);
+	--chain-split-put: rgb(var(--accent-rgb) / 0.45);
+	--chain-bracket: rgb(var(--accent-rgb) / 0.12);
+	--chain-itm: rgb(var(--ink) / 0.05);
+	--chain-track: rgb(var(--ink) / 0.12);
+
 	/* ---- Type ------------------------------------------------------------ */
 	--font-display: 'Newsreader Variable', Newsreader, Georgia, serif;
 	--font-ui: 'Onest Variable', Onest, system-ui, sans-serif;
