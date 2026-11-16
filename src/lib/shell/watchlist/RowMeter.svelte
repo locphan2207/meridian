@@ -100,9 +100,9 @@
 <style>
 	/* The glyph's box: `MINI` from `domain/meterCell.ts`, 86×11, whichever
 	   branch draws into it, so a row keeps its height as its read lands. */
+	/* No margin of its own: the row sets the 7px between symbol and glyph. */
 	.meter {
 		display: flex;
-		margin-top: 3px;
 	}
 
 	.slot {

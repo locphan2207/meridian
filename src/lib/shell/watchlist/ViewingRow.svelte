@@ -46,15 +46,17 @@
 			<span class="ident" title={quote.name ? `${quote.symbol} · ${quote.name}` : quote.symbol}>
 				<span class="symbol">{quote.symbol}</span>
 			</span>
-			{#if pending}
-				<span class="last loading"><Skeleton width="42px" height="9px" /></span>
-				<span class="pct loading"><Skeleton width="34px" height="9px" /></span>
-			{:else}
-				{#key tick?.seq}
-					<span class="last tick-flash" data-tick={tick?.dir}>{numOr(quote.px)}</span>
-				{/key}
-				<span class="pct" data-dir={dir}>{pctOr(quote.pct)}</span>
-			{/if}
+			<span class="figures">
+				{#if pending}
+					<span class="last loading"><Skeleton width="42px" height="9px" /></span>
+					<span class="pct loading"><Skeleton width="34px" height="9px" /></span>
+				{:else}
+					{#key tick?.seq}
+						<span class="last tick-flash" data-tick={tick?.dir}>{numOr(quote.px)}</span>
+					{/key}
+					<span class="pct" data-dir={dir}>{pctOr(quote.pct)}</span>
+				{/if}
+			</span>
 		</div>
 	</div>
 
@@ -65,8 +67,8 @@
 
 <style>
 	.viewing {
+		margin-bottom: 4px;
 		padding: 6px 10px 7px;
-		border-bottom: 1px solid var(--ink-rule-faint);
 		/* Dashed, not solid: the selected-row rail is a commitment, this isn't. */
 		border-left: 2px dashed var(--accent);
 		background: rgb(var(--accent-rgb) / 0.05);
@@ -109,46 +111,48 @@
 		opacity: 0.78;
 	}
 
+	/* The watchlist row's layout (#204): the symbol at 14px, the price over
+	   the move against the right edge. */
 	.grid {
-		display: grid;
-		grid-template-columns: 1fr 62px 52px;
-		gap: 0 6px;
+		display: flex;
 		align-items: center;
+		gap: 8px;
+		min-height: 30px;
 	}
 
 	.ident {
-		display: flex;
-		flex-direction: column;
-		gap: 1px;
+		flex: 1;
 		min-width: 0;
+		line-height: 1;
 	}
 
 	.symbol {
-		font-size: var(--text-ui);
+		font-size: var(--text-control);
 		font-weight: 600;
 		letter-spacing: 0.01em;
 	}
 
-	.last {
+	.figures {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 6px;
 		font-family: var(--font-num);
+		line-height: 1;
+		white-space: nowrap;
+	}
+
+	.last {
 		font-size: var(--text-figure);
-		text-align: right;
-		font-variant-numeric: tabular-nums;
 	}
 
 	.pct {
-		font-family: var(--font-num);
-		font-size: var(--text-row);
-		text-align: right;
-		font-variant-numeric: tabular-nums;
+		font-size: var(--text-small);
 	}
 
-	/* `text-align` does nothing to a block child — push the placeholders to the
-	   right edge the digits would have sat against. */
-	.last.loading,
-	.pct.loading {
+	.loading {
 		display: flex;
-		justify-content: flex-end;
 		align-items: center;
 	}
 
