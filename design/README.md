@@ -315,8 +315,13 @@ not "good". Grants and non-market transfers are not buys or sells and stay
 untoned; `tradeDirection` in `domain/ownership.ts` is the list. The colour goes
 on the figures only — never a label, never a row's background — and on one
 figure per row: a holder's Change is toned and the % beside it is not, because
-the change bar already draws that percentage in colour. Cyan keeps its one
-meaning there, an open-market decision.
+the change bar already draws that percentage in colour. Since #243 (16
+November 2026) cyan is not used on the tab at all: what told a decision from a
+timetable — cyan's dot, label and wash on an open-market row — is now each
+row's mark, `tradeMark` in `domain/ownership.ts`: a scheduled-plan sale a
+hollow ring and any other sale a filled dot in `--down`, a buy a filled dot in
+`--up`, a grant, transfer or other a short neutral dash. The words stay beside
+it.
 
 ### 4. The interesting logic is pure
 
@@ -1148,6 +1153,21 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-16 — The Ownership tab on the new surfaces, and a mark per
+  Form 4 row** (#243, part of #212 under #185; the owner approved the board
+  on 16 November: "So far so good"). The toggle sits beside the sentence (the
+  serif at 24, 21 under 640px of tab) and the row wraps; the tiles are four
+  raised cards with the figure in the mono face at 26 over a 12px sub-line;
+  the filters are a segmented pair with "Form 4 filings · newest first" at the
+  right; the registers are one grid each, 40px rows with a rule above, figures
+  in the mono face and right-aligned, no column change. Each insider row opens
+  with `tradeMark`'s shape (rule 5's Ownership extension), replacing the
+  open-market row's cyan dot, label and wash, since cyan is now something you
+  can press. The footnote's two points became a list, word for word. The
+  institutional view takes the same treatment. Widths are measured against the
+  tab with a container query — every column; under 880px without Relation and
+  Held after (Shares held on the 13F register); under 640px two-line rows — and
+  a holder whose position did not move reads `0`, where it read `+—`.
 - **2026-11-16 — Phone: a floating tab bar, 44px controls, and the terminal's
   top redrawn** (#209, part of #185; approved with the canvas on 14 November,
   "Ignore the old design rules"). The bottom bar floats on glass, 10px off three
