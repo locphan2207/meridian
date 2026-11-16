@@ -6,11 +6,13 @@
 		eyebrow: string;
 		/** The generated sentence — Newsreader, 25px; 20px below 768. */
 		sentence: string;
+		/** Label-type words beside the sentence, e.g. the screener's universe. */
+		note?: string;
 		/** Optional right-hand content: a reset button, a legend. */
 		action?: Snippet;
 	}
 
-	let { eyebrow, sentence, action }: Props = $props();
+	let { eyebrow, sentence, note, action }: Props = $props();
 </script>
 
 <!--
@@ -22,7 +24,11 @@
 <header class="view-header">
 	<div class="copy">
 		<span class="eyebrow">{eyebrow}</span>
-		<span class="sentence">{sentence}</span>
+		{#if note}
+			<span class="line"><span class="sentence">{sentence}</span><span class="note">{note}</span></span>
+		{:else}
+			<span class="sentence">{sentence}</span>
+		{/if}
 	</div>
 
 	<div class="spacer"></div>
@@ -62,6 +68,20 @@
 		line-height: 1.15;
 		letter-spacing: -0.012em;
 		text-wrap: pretty;
+	}
+
+	/* The sentence and its note share a baseline, and the note wraps under
+	   the sentence when the line is full. */
+	.line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 4px 14px;
+	}
+
+	.note {
+		font-size: var(--text-ui);
+		color: var(--ink-label);
 	}
 
 	.spacer {
