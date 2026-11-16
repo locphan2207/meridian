@@ -2495,9 +2495,23 @@ async function suiteInteractions(browser) {
 			.waitFor({ timeout: 15000 })
 			.then(() => sentence.innerText())
 			.catch(() => '');
-		check('the rail compares the open name with its market', /^QQQ /.test(said) && /S&P 500/.test(said), {
-			said
-		});
+		/*
+		 * Outside the session an index fund has no last-session move: the dated
+		 * join covers stocks, and the batch quote states no previous close for
+		 * an ETF, so the price store answers a close without `pct`
+		 * (`/api/snapshots`). The rail then says "QQQ has no move to compare.",
+		 * which is the honest answer, not a failure. So the comparison is
+		 * required whenever the open name has a move, and the absence is
+		 * accepted only when the feed itself carries none.
+		 */
+		const qqqMove = await page.request
+			.get(`${BASE}/api/snapshots?symbols=QQQ`)
+			.then((r) => r.json())
+			.then((rows) => rows?.[0]?.pct)
+			.catch(() => undefined);
+		const compared = /^QQQ /.test(said) && /S&P 500/.test(said);
+		const honest = qqqMove === undefined && said === 'QQQ has no move to compare.';
+		check('the rail compares the open name with its market', compared || honest, { said, qqqMove });
 
 		await page.setViewportSize({ width: 1599, height: 1010 });
 		await sleep(400);
