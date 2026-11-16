@@ -6,7 +6,7 @@
 		name: string;
 		/** The bioguide ID. Absent for a filer on no current list, who has initials only. */
 		id?: string;
-		/** `row` 30px (the table), `panel` 26px (the side panel), `header` 64px (the member page). */
+		/** `row` 30px (the table), `panel` 26px (the side panel), `header` 72px (the member page). */
 		size?: 'row' | 'panel' | 'header';
 	}
 
@@ -54,8 +54,8 @@
 	}
 
 	.mark[data-size='header'] {
-		width: 64px;
-		height: 64px;
+		width: 72px;
+		height: 72px;
 		border-color: var(--ink-border);
 		font-size: var(--text-hero-stat);
 		font-family: var(--font-display);
