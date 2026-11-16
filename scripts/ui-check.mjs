@@ -1213,7 +1213,8 @@ async function contrastCheck(page, where) {
  */
 async function chainHeadGap(page) {
 	return page.evaluate(() => {
-		const heads = [...document.querySelectorAll('.grid-wrap .head > *')];
+		// Only the heads drawn: a phone shows two a side (#244).
+		const heads = [...document.querySelectorAll('.grid-wrap .head > *')].filter((el) => el.checkVisibility());
 		const text = (el) => {
 			const range = document.createRange();
 			range.selectNodeContents(el);
@@ -3700,6 +3701,193 @@ async function suiteRailContext(browser) {
 	await narrow.close();
 }
 
+/**
+ * The option chain (#244): one expiry row, no green or red, quotes first on a
+ * phone.
+ *
+ * - At 1440, 1024 and 768 the expiry control is one row — every chip and the
+ *   "N later" button on one line — and the chosen expiry is drawn in it, also
+ *   after choosing one from the menu, which is driven by the keyboard alone.
+ * - Nothing in the tab is green or red: every drawn colour is read and any
+ *   saturated one in the gain or loss hues fails, at 1440 and at 390.
+ * - At 390 each of the three views (Quotes, Volume and OI, Greeks) is five
+ *   columns that do not scroll sideways, and holds the floor, contrast and
+ *   44px targets; at 1440, the floor, contrast and 24px targets.
+ * - A name with no listed options still says so.
+ */
+async function chainColours(page) {
+	return page.evaluate(() => {
+		const parse = (c) => {
+			const m = c.match(/rgba?\(([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+))?/);
+			if (!m) return null;
+			const [r, g, b] = [m[1], m[2], m[3]].map((v) => Number(v) / 255);
+			const a = m[4] === undefined ? 1 : Number(m[4]);
+			const max = Math.max(r, g, b);
+			const min = Math.min(r, g, b);
+			const l = (max + min) / 2;
+			const d = max - min;
+			if (a < 0.05 || d < 0.08) return null;
+			const sat = d / (1 - Math.abs(2 * l - 1));
+			let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+			h = (h * 60 + 360) % 360;
+			return { h: Math.round(h), sat };
+		};
+		const out = [];
+		const panel = document.querySelector('#drawer-panel');
+		for (const el of panel ? [panel, ...panel.querySelectorAll('*')] : []) {
+			if (!el.checkVisibility({ visibilityProperty: true })) continue;
+			const cs = getComputedStyle(el);
+			const colours = [cs.color, cs.backgroundColor, cs.borderTopColor, cs.fill, cs.stroke];
+			for (const c of colours) {
+				const hsl = parse(c ?? '');
+				if (!hsl || hsl.sat < 0.25) continue;
+				// Green 75–170°, red 330–30°; the accent's cyan is 187°.
+				const green = hsl.h >= 75 && hsl.h <= 170;
+				const red = hsl.h >= 330 || hsl.h <= 30;
+				if (green || red) out.push({ el: `${el.tagName.toLowerCase()}.${String(el.className).replace(/svelte-\w+/g, '').trim()}`, c });
+			}
+		}
+		return out;
+	});
+}
+
+async function suiteChain(browser) {
+	section('Option chain · one expiry row, no green or red, quotes first on a phone');
+
+	const openChain = async (page) => {
+		await open(page, '/terminal/AAPL');
+		await page.locator('#drawer-tab-chain').click({ force: true });
+		await page.locator('#drawer-panel .grid-wrap .row').first().waitFor({ timeout: 45000 });
+		await sleep(800);
+	};
+
+	const oneRow = (page) =>
+		page.evaluate(() => {
+			const row = document.querySelector('#drawer-panel .desk');
+			if (!row) return { ok: false, why: 'no expiry row' };
+			const parts = [...row.querySelectorAll(':scope > .chips > button, :scope > .more > .menu-button, :scope > .title')];
+			const tops = parts.map((el) => Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2));
+			const chips = row.querySelector('.chips').getBoundingClientRect();
+			const chosen = row.querySelector('.chips > button[aria-pressed="true"]');
+			const c = chosen?.getBoundingClientRect();
+			return {
+				ok: true,
+				lines: new Set(tops).size,
+				spread: Math.max(...tops) - Math.min(...tops),
+				chips: parts.length - 1,
+				chosen: chosen?.textContent.trim(),
+				chosenShown: !!c && c.left >= chips.left - 1 && c.right <= chips.right + 1,
+				menu: !!row.querySelector('.menu-button')
+			};
+		});
+
+	for (const width of [1440, 1024, 768]) {
+		const page = await browser.newPage({ viewport: { width, height: 900 } });
+		const log = instrument(page);
+		await openChain(page);
+
+		const r = await oneRow(page);
+		check(`${width}: the expiry control is one row`, r.ok && r.spread <= 2, r);
+		check(`${width}: the chosen expiry is drawn in it`, r.ok && r.chosenShown, r);
+
+		if (r.menu) {
+			// The menu, by keyboard alone: open, move, choose.
+			await page.locator('#drawer-panel .desk button.menu-button').focus();
+			await page.keyboard.press('Enter');
+			await sleep(200);
+			const focused = await page.evaluate(() => document.activeElement?.getAttribute('role'));
+			check(`${width}: Enter opens the later expiries with focus in them`, focused === 'menuitemradio', { focused });
+			await page.keyboard.press('End');
+			const target = await page.evaluate(() => document.activeElement?.textContent.trim().split(/[\s,]+/).slice(0, 2).join(' '));
+			await page.keyboard.press('Enter');
+			await page.waitForFunction(
+				(label) =>
+					document.querySelector('#drawer-panel .desk .chips > button[aria-pressed="true"]')?.textContent.trim().startsWith(label),
+				target,
+				{ timeout: 20000 }
+			).catch(() => {});
+			await sleep(1500);
+			const after = await oneRow(page);
+			const back = await page.evaluate(() => document.activeElement?.classList.contains('menu-button'));
+			check(`${width}: choosing ${target} from the menu draws it in the row`, after.ok && after.chosenShown && after.chosen?.startsWith(target), after);
+			check(`${width}: …and the row is still one line`, after.ok && after.spread <= 2, after);
+			check(`${width}: focus returns to the menu button`, back === true, {});
+		} else {
+			check(`${width}: the expiry row has a menu for the later expiries`, false, r);
+		}
+
+		if (width === 1440) {
+			const hues = await chainColours(page);
+			check('1440: nothing in the chain is green or red', hues.length === 0, hues.slice(0, 6));
+			const small = await underFloor(page);
+			check('1440: the chain has no text under 11px', small.length === 0, small.slice(0, 6));
+			await contrastCheck(page, '1440: the chain');
+			const tiny = await underTarget(page, 24);
+			check('1440: every control in the chain is 24px or more', tiny.length === 0, tiny.slice(0, 6));
+			await shot(page, 'chain-1440');
+		}
+		await assertClean(log, `chain at ${width}`);
+		await page.close();
+	}
+
+	// A phone: three views, five columns each, nothing sideways.
+	const page = await browser.newPage({
+		viewport: { width: 390, height: 844 },
+		isMobile: true,
+		hasTouch: true,
+		deviceScaleFactor: 2
+	});
+	const log = instrument(page);
+	await openChain(page);
+
+	const hues = await chainColours(page);
+	check('390: nothing in the chain is green or red', hues.length === 0, hues.slice(0, 6));
+	const track = await page.evaluate(() => {
+		const t = document.querySelector('#drawer-panel .phone .track');
+		const chip = t?.querySelector('button');
+		return { sideways: t?.hasAttribute('data-sideways'), height: chip ? Math.round(chip.getBoundingClientRect().height) : 0 };
+	});
+	check('390: the expiry chips are one deliberate sideways row of 44px chips', track.sideways && track.height >= 44, track);
+
+	for (const name of ['Quotes', 'Volume and OI', 'Greeks']) {
+		await page.locator('#drawer-panel .views button', { hasText: name }).click();
+		await sleep(400);
+		const grid = await page.evaluate(() => {
+			const wrap = document.querySelector('#drawer-panel .grid-wrap');
+			const heads = [...wrap.querySelectorAll('.head > *')].filter((el) => el.checkVisibility()).map((el) => el.textContent.trim());
+			return { over: wrap.scrollWidth - wrap.clientWidth, heads };
+		});
+		check(`390 ${name}: five columns that do not scroll sideways`, grid.over <= 1 && grid.heads.length === 5, grid);
+		const across = await sideways(page);
+		check(`390 ${name}: nothing else scrolls sideways`, across.length === 0, across.slice(0, 6));
+		const small = await underFloor(page);
+		check(`390 ${name}: no text under 11px`, small.length === 0, small.slice(0, 6));
+		await contrastCheck(page, `390 ${name}`);
+		const tiny = await underTarget(page, 44);
+		check(`390 ${name}: every control is 44px or more`, tiny.length === 0, tiny.slice(0, 6));
+		const gap = await chainHeadGap(page);
+		check(`390 ${name}: every pair of heads keeps a gap`, gap.heads === 5 && gap.min >= 4, gap);
+		await shot(page, `chain-390-${name.split(' ')[0].toLowerCase()}`);
+	}
+	await assertClean(log, 'chain at 390');
+	await page.close();
+
+	// No listed options: an ordinary fact about the name, as before.
+	const none = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+	await none.route('**/api/chain/**', (r) =>
+		r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'No listed options', source: 'cboe', status: 404 }) })
+	);
+	await open(none, '/terminal/AAPL');
+	await none.locator('#drawer-tab-chain').click({ force: true });
+	const said = await none
+		.getByText('No listed options for AAPL.')
+		.waitFor({ timeout: 20000 })
+		.then(() => true)
+		.catch(() => false);
+	check('a name with no listed options says so', said, {});
+	await none.close();
+}
+
 const SUITES = {
 	baseline: suiteBaseline,
 	pending: suitePending,
@@ -3720,7 +3908,8 @@ const SUITES = {
 	contrast: suiteContrast,
 	a11y: suiteA11y,
 	topBar: suiteTopBar,
-	railContext: suiteRailContext
+	railContext: suiteRailContext,
+	chain: suiteChain
 };
 
 const server = await serve();
