@@ -523,6 +523,13 @@
 	--text-read: calc(28px * var(--type-scale) + var(--type-lift));
 	--text-read-narrow: calc(21px * var(--type-scale) + var(--type-lift)); /* a view's sentence below 768 */
 	--text-read-card: calc(18px * var(--type-scale) + var(--type-lift)); /* Signal Read's sentence on the phone's card: 19 there (#209) */
+	/* The Earnings tab (#242): the read in the serif, 21 on a phone's drawer; the
+	 * filed quarter's name above the flow, 20 everywhere; and the bar cards'
+	 * figures and window labels, 11 at every width and never lifted, because a
+	 * card is five windows across half a phone. */
+	--text-read-earnings: calc(24px * var(--type-scale) + var(--type-lift));
+	--text-earnings-quarter: calc(20px * var(--type-scale) + var(--type-lift));
+	--text-earnings-bar: calc(11px * var(--type-scale));
 	--text-symbol: calc(28px * var(--type-scale) + var(--type-lift));
 	--text-hero-stat: calc(18px * var(--type-scale) + var(--type-lift));
 	--text-profile-name: calc(24px * var(--type-scale) + var(--type-lift)); /* the company's name atop Overview (#197) */
@@ -629,6 +636,8 @@
 		--text-body: calc(16px * var(--type-scale) + var(--type-lift));
 		--text-control: calc(15px * var(--type-scale) + var(--type-lift));
 		--text-ui: calc(13.5px * var(--type-scale) + var(--type-lift));
+		--text-read-earnings: calc(18px * var(--type-scale) + var(--type-lift)); /* 21 on the drawer's reading lift (#242) */
+		--text-earnings-quarter: calc(17px * var(--type-scale) + var(--type-lift)); /* 20 there (#242) */
 	}
 }
 
