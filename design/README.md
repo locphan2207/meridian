@@ -251,8 +251,13 @@ A new screen that needs a new colour is usually a signal that something is wrong
 with the idea, not a reason to add a token. The palette is deliberately narrow:
 one warm near-black ground, one cyan accent, semantic green/red for **gain and
 loss** (a price up or down, a profit or a loss), and verdict tokens of their own.
-Never use the accent for up/down data or for a verdict, and a verdict takes the
-green and red values through its own token rather than naming `--up`/`--down`.
+**The accent marks what can be pressed and a series that has no direction. It
+never states a verdict or a figure** (refined from #188 by #241, 16 November
+2026): a control, the selected row and chrome take it, and so does a line such
+as the Committee's median path or today's Treasury curve, whose rise is not a
+gain; a number, a word that judges, and up/down data never do — those values are
+ink. A verdict takes the green and red values through its own token rather than
+naming `--up`/`--down`.
 
 **Text clears WCAG AA, and `check:ui` measures it** (#187, November 2026). No
 label or caption is fainter than 60% ink: `--ink-tertiary` is 65% and
@@ -1148,6 +1153,27 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-16 — Macro: separate islands, marks in place of chips, readable
+  footnotes, a two-line release row on phones** (#241, part of #212 under
+  #185; the owner approved the boards on 16 November: "So far so good. I think
+  i'm ok with what you have here."). Target range and Next decision are two
+  islands in a wrapping row with the median path; the four sources are one
+  quiet line under the sentence. "Projections" and "Press conference" are a
+  small accent diamond and words, not chips; the diamond replaces the
+  meeting list's asterisk and leads the footnote as its legend. The meeting
+  list grows with its year instead of clipping it, the next meeting on the
+  accent row wash with a 2px accent edge. A release that prints a figure has a
+  filled accent dot, a speech a hollow grey one and the secondary ink — speech
+  rows had been set in the accent text colour and are not links. On a phone a
+  release is two lines (name and actual; time, forecast, previous), so nothing
+  scrolls sideways and no column is dropped. Footnotes are a paragraph a point
+  at `--text-caption` in the secondary ink. The median path draws the target
+  range as a tinted band (`--accent-band`), the curve's comparison is dashed
+  grey. The owner had rejected a first draw that took cyan off the charts
+  ("this feels too shallow. Only one white color for text.... Why did you
+  revert the colors we are having."), so #188's rule is refined, not dropped,
+  and edited in place under rule 3: the accent marks what can be pressed and
+  a series that has no direction, and never states a verdict or a figure.
 - **2026-11-16 — Phone: a floating tab bar, 44px controls, and the terminal's
   top redrawn** (#209, part of #185; approved with the canvas on 14 November,
   "Ignore the old design rules"). The bottom bar floats on glass, 10px off three
