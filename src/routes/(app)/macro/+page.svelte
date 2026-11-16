@@ -4,6 +4,7 @@
 	import PolicyPanel from '$lib/macro/PolicyPanel.svelte';
 	import ReleaseList from '$lib/macro/ReleaseList.svelte';
 	import YieldCurve from '$lib/macro/YieldCurve.svelte';
+	import { macroSources } from '$lib/domain/macro';
 	import { macro } from '$lib/state/macro.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import ViewHeader from '$lib/ui/ViewHeader.svelte';
@@ -46,38 +47,24 @@
 		view?.sentence ?? (pending ? 'Reading the policy calendar…' : 'The policy view is unavailable.')
 	);
 
-	/** Midpoint of the target range — what the median path is drawn against. */
-	const midpoint = $derived(
-		view?.rates?.targetLow !== undefined && view?.rates?.targetHigh !== undefined
-			? (view.rates.targetLow + view.rates.targetHigh) / 2
-			: undefined
-	);
-
 	const failedAll = $derived(!view && macro.settled);
 
-	/** Which sources answered, for the header's provenance note. */
-	const sources = $derived([
-		{ label: 'Schedule', name: 'federalreserve.gov', ok: !view?.partial.includes('fed/fomc-calendar') },
-		{ label: 'Rates', name: 'NY Fed', ok: !view?.partial.includes('nyfed/rates') },
-		{ label: 'Releases', name: 'Nasdaq', ok: !view?.partial.includes('nasdaq/economic') },
-		{ label: 'Curve', name: 'Treasury', ok: !view?.partial.includes('treasury/yield-curve') }
-	]);
+	/**
+	 * The four sources as one quiet line under the sentence (#241), replacing
+	 * the right-aligned uppercase stack. A source that failed is named, in a
+	 * brighter ink, rather than hidden.
+	 */
+	const sources = $derived(macroSources(view?.partial ?? []));
 </script>
 
 <!-- One scroller on a phone, header included — see `ViewScroll`. -->
 <ViewScroll>
 	<div class="island head">
-	<ViewHeader eyebrow="Macro" {sentence}>
-		{#snippet action()}
-			<ul class="sources">
-				{#each sources as s (s.label)}
-					<li class:down={!s.ok}>
-						<span class="label">{`${s.label} · `}</span>{s.ok ? s.name : 'unavailable'}
-					</li>
-				{/each}
-			</ul>
-		{/snippet}
-	</ViewHeader>
+		<ViewHeader eyebrow="Macro" {sentence} />
+		<p class="sources">
+			{#each sources as s, i (s.key)}{#if i > 0}{' · '}{/if}<span class:down={!s.ok}>{s.words}</span
+				>{/each}
+		</p>
 	</div>
 
 	{#if failedAll}
@@ -88,9 +75,14 @@
 		/>
 	{:else}
 		<div class="workspace">
+			<!-- Three islands in a row that wraps (#241); two-up on a phone. -->
 			<div class="top">
 				<PolicyPanel rates={view?.rates} next={view?.next} sessions={view?.sessions} {pending} />
-				<MedianPath projections={view?.projections ?? []} {midpoint} />
+				<MedianPath
+					projections={view?.projections ?? []}
+					low={view?.rates?.targetLow}
+					high={view?.rates?.targetHigh}
+				/>
 			</div>
 
 			<div class="middle">
@@ -99,11 +91,13 @@
 					today={view?.today ?? ''}
 					{pending}
 				/>
-				<ReleaseList
-					releases={view?.releases ?? []}
-					today={view?.today ?? ''}
-					{pending}
-				/>
+				<div class="releases">
+					<ReleaseList
+						releases={view?.releases ?? []}
+						today={view?.today ?? ''}
+						{pending}
+					/>
+				</div>
 			</div>
 
 			<YieldCurve latest={view?.curve?.latest} comparison={view?.curve?.comparison} />
@@ -116,7 +110,25 @@
 		flex: none;
 	}
 
-	/* Five islands on the desk (#193), the gap between them where the rules
+	.sources {
+		margin: 0;
+		padding: 0 16px 14px;
+		max-width: 96ch;
+		font-size: var(--text-caption);
+		line-height: 1.5;
+		color: var(--ink-label);
+	}
+
+	/*
+	 * A source that failed is named rather than hidden. `--down` is not used —
+	 * it is reserved for price direction and a dead upstream is not a price
+	 * move — so the mark is the word "unavailable" and a brighter ink.
+	 */
+	.sources .down {
+		color: var(--ink-body);
+	}
+
+	/* The islands on the desk (#193), the gap between them where the rules
 	   between cells were; 0 below 768, where they stack edge to edge. */
 	.workspace {
 		flex: 1;
@@ -127,133 +139,74 @@
 		overflow-y: auto;
 	}
 
+	/* Target range, Next decision and the median path, each an island and
+	   each its own flex basis (in its component); the row wraps. */
 	.top {
 		flex: none;
-		display: grid;
-		grid-template-columns: minmax(0, 536px) minmax(0, 1fr);
+		display: flex;
+		flex-wrap: wrap;
 		gap: var(--island-gap);
 	}
 
+	/*
+	 * The meetings and the releases side by side from 1180.
+	 *
+	 * The meeting list sets the row's height — every meeting of the year is
+	 * drawn, never clipped (#241) — and the release list takes that height and
+	 * scrolls inside it: `contain: size` keeps its long list out of the row's
+	 * sizing, and the cell stretches it to the row. The floor keeps it worth
+	 * scrolling when a year has few meetings.
+	 */
 	.middle {
-		flex: 1;
-		display: grid;
-		grid-template-columns: minmax(0, 452px) minmax(0, 1fr);
-		gap: var(--island-gap);
-		/* Enough that the two lists are worth scrolling inside rather than being
-		 * three rows tall on a short window. */
-		min-height: 340px;
-	}
-
-	.sources {
 		flex: none;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-		text-align: right;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+		gap: var(--island-gap);
 	}
 
-	.sources li {
-		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		line-height: 1.6;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-caption);
+	.releases {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 420px;
+		contain: size;
 	}
 
-	/*
-	 * A source that failed is named rather than hidden. `--down` is not used —
-	 * it is reserved for price direction and a dead upstream is not a price
-	 * move — so the mark is the word "unavailable" and a brighter ink.
-	 */
-	.sources li.down {
-		color: var(--ink-secondary);
+	.releases > :global(.panel) {
+		flex: 1;
 	}
 
-	/*
-	 * Below 1180 the two-column rows stack. The meeting list and the release
-	 * calendar are both full-width readable, and side by side at that width they
-	 * are two columns of ellipsis.
-	 */
-	/*
-	 * The phone: the provenance note stops being a right-hand column.
-	 *
-	 * `ViewHeader` stacks its action under the sentence below 768, and four
-	 * right-aligned `Label · source` lines under a four-line serif sentence put
-	 * the whole header at 227px — a quarter of the screen, permanently, above a
-	 * view that has a rate decision to show. It is a footnote about where the
-	 * figures came from, so it reads as one: one wrapped row, left-aligned with
-	 * everything above it, separated by the middle dots the list already uses.
-	 *
-	 * Still named rather than hidden. Which of the four upstreams answered is
-	 * the difference between a figure that is stale and a figure that is
-	 * missing, and that is not a desk-width luxury.
-	 */
+	@media (max-width: 1179px) {
+		/*
+		 * Stacked, each panel is exactly as tall as it needs and the workspace
+		 * is what scrolls.
+		 */
+		.middle {
+			display: flex;
+			flex-direction: column;
+		}
+
+		.releases {
+			contain: none;
+			min-height: 0;
+		}
+	}
+
 	@media (max-width: 767px) {
 		.sources {
-			/*
-			 * `flex: none` above is what makes it an unshrinkable right-hand
-			 * column at desk width, and it has to go here or the row lays itself
-			 * out at its content width — 527px of sources against a 390px
-			 * screen — and wraps nothing, because there is nothing to wrap
-			 * against. `100%` puts it on its own line under the sentence, which
-			 * is where `ViewHeader` already sends the action at this width.
-			 */
-			flex: 1 1 100%;
-			min-width: 0;
-			display: flex;
-			flex-wrap: wrap;
-			column-gap: 10px;
-			text-align: left;
+			padding: 0 16px 12px;
 		}
 
-		.sources li:not(:last-child)::after {
-			content: ' ·';
-			color: var(--ink-rule);
-		}
-
-		/*
-		 * And one line rather than two (owner, 6 November 2026): the
-		 * smallest step, and a source that answered is named by its source
-		 * alone — "federalreserve.gov · NY Fed · Nasdaq · Treasury" says which
-		 * upstream is which without the four labels. A source that failed
-		 * keeps its label, because "unavailable" alone would not say what is
-		 * missing.
-		 */
-		.sources li {
-			font-size: var(--text-tag);
-			line-height: 1.4;
-		}
-
-		.sources li:not(.down) .label {
-			display: none;
+		/* Target range and Next decision two-up, the median path under them. */
+		.top {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 
 		/* The view scrolls as one (`ViewScroll`); this is its content. */
 		.workspace {
 			flex: 1 0 auto;
 			overflow: visible;
-		}
-	}
-
-	@media (max-width: 1179px) {
-		.top {
-			grid-template-columns: minmax(0, 1fr);
-		}
-
-		/*
-		 * A flex column, not a one-column grid.
-		 *
-		 * As a grid it kept `flex: 1` and `min-height: 340px`, so its two rows
-		 * were sized from the *container* and the panels' content overflowed and
-		 * drew on top of each other. Stacked, each panel should be exactly as
-		 * tall as it needs and the workspace should be what scrolls.
-		 */
-		.middle {
-			display: flex;
-			flex-direction: column;
-			flex: none;
-			min-height: 0;
 		}
 	}
 </style>
