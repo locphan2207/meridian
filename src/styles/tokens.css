@@ -249,7 +249,7 @@
 	 * the stats card's call/put split is the accent and the same at 45%. The
 	 * bracket is the strike column's tint inside the expected move, edged in
 	 * `--accent`. In the money is a neutral ink, the same on both sides. Ink
-	 * over the stronger bar measures 7.9:1 on `--panel`, and 7.2:1 over the
+	 * over the stronger bar measures 7.7:1 on `--panel`, and 6.9:1 over the
 	 * in-the-money shading as well. */
 	--chain-bar-oi: rgb(var(--accent-rgb) / 0.3);
 	--chain-bar-vol: rgb(var(--accent-rgb) / 0.14);
