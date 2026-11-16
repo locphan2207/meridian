@@ -1422,6 +1422,33 @@ async function phoneTabs(page, where) {
 		await shot(page, `${where.replace(' ', '-')}-${tab}`);
 
 		/*
+		 * The Ownership tab's other view (#243). The tab opens on the insider
+		 * register; the 13F register is a different row shape — two lines on a
+		 * phone, Shares held brought back — so it gets the same three checks
+		 * and contrast of its own, and the view is put back so the next pass
+		 * opens where this one did.
+		 */
+		if (tab === 'ownership') {
+			const institutional = page.getByRole('tab', { name: 'Institutional', exact: true });
+			if ((await institutional.count()) === 0) {
+				check(`${where}: the Ownership tab offers the institutional view`, false, {});
+			} else {
+				await institutional.click();
+				await sleep(1500);
+				const heldAcross = await sideways(page);
+				check(`${where}: ownership institutional does not scroll sideways`, heldAcross.length === 0, heldAcross.slice(0, 6));
+				const heldSmall = await underFloor(page);
+				check(`${where}: ownership institutional has no text under 11px`, heldSmall.length === 0, heldSmall.slice(0, 6));
+				const heldCut = await clipped(page);
+				check(`${where}: ownership institutional is not clipped at the right edge`, heldCut.length === 0, heldCut.slice(0, 6));
+				await contrastCheck(page, `${where}: ownership institutional`);
+				await shot(page, `${where.replace(' ', '-')}-ownership-institutional`);
+				await page.getByRole('tab', { name: 'Insider', exact: true }).click();
+				await sleep(500);
+			}
+		}
+
+		/*
 		 * The Earnings tab's income statement is a section of its own under
 		 * the reaction history — a different read, drawn top to bottom on a
 		 * phone with its own label layout — and it is drawn on opening the
