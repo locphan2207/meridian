@@ -841,19 +841,32 @@ The layout changes, not just the spacing:
 - **≥1600** — full three-column terminal, with the type a tenth larger (see
   Type). Rails and grids keep their widths; only the screener's name column
   and the Ownership tab's dates grow. The right rail is the
-  market around the open name, which no drawer tab shows: the four index funds
-  (SPY, QQQ, DIA, IWM) with the session's line, the name's move against its
-  Select Sector SPDR and SPY with one sentence under the bars, and the 10- and
-  2-year yields with the next Fed decision, which opens Macro.
-- **1280–1599** — right rail collapses, and its contents go with it: they have
-  no other home at this width, which the owner accepted in October 2026 over a
-  rail that repeated two tabs — except the index funds' day moves, which the
-  top bar's strip carries from 1280 up (#203). Fear & greed stays on Signals. The drawer gains
-  no tab and the tab order is the same at every width. The watchlist keeps
-  its 248px (one width from 1280 up since #193; it was 184 here and 232 from
-  1600).
+  market around the open name, which no drawer tab shows, in three islands:
+  the four index funds (SPY, QQQ, DIA, IWM) with the session's line over a
+  dashed previous close and the price over the move, the name's move against
+  its Select Sector SPDR and SPY with one sentence under the bars, and the
+  10- and 2-year yields with the curve's date and the next Fed decision,
+  which opens Macro. The watchlist rail holds the list and the movers.
+- **1280–1599** — no right rail, and its three islands continue under the
+  watchlist instead, in the same order, before the movers (#204, owner, 14
+  November 2026): the rail is one scroller — the list first, then the index
+  funds, the name against its market, rates, then the movers — so a list of
+  twenty scrolls the context along rather than squeezing it. Each block is one
+  component (`terminal/rail/`) that either column mounts, so the two cannot
+  differ; the index funds' figures are `state/indexFunds.svelte.ts`, which the
+  top bar's strip reads too (#203). No read is added: the blocks are the right
+  rail's reads, made while they are drawn. Fear & greed stays on Signals. The
+  drawer gains no tab and the tab order is the same at every width. The
+  watchlist keeps its 248px (one width from 1280 up since #193; it was 184
+  here and 232 from 1600). Its rows are 50px: the symbol at 14px semibold
+  over the mini meter, the price over the move against the right edge (so
+  BRK.A's six figures fit), the slow-tier time beside the symbol; pills inside
+  the island rather than ruled lines, the open name's in the accent tint with
+  a 2px bar inset at its left edge.
 - **<1280** — watchlist becomes an overlay from a toggle before the top bar's
-  logo, down to a phone.
+  logo, down to a phone. The overlay holds the same column as 1280–1599, the
+  list, the three blocks and the movers, on the desk; below 768 they run
+  edge to edge with a rule under each.
 - **768–1023** — the desk's layout on the phone's type: the ladder carries the
   same touch lift (see Type), so every type-driven fix the phone needed applies
   here too, and only the single column, the bottom bar and the phone's dropped
@@ -1112,6 +1125,22 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-15 — The watchlist rail: 50px rows, and the market under the
+  list below 1600** (#204, part of #185; the owner approved putting the
+  context under the watchlist on 14 November: "Ignore the old design rules").
+  At 248px a five-digit move ran into the remove control and the mini meter
+  sat cramped under a 13px symbol; and below 1600 the index funds, the name
+  against its sector and the market, and rates were nowhere, so a 1440
+  laptop never saw them. Rows are now 50px, the symbol at 14px over the
+  meter and the price over the move, pills in the island with the open name
+  tinted and barred; the remove control keeps #189's reveal and 44px touch
+  box; the column heads went, since stacked figures have no columns. Below
+  1600 the rail is one scroller of islands: the list, the right rail's three
+  blocks, the movers. RightRail was split into `IndexFundsBlock`,
+  `AgainstMarketBlock` and `RatesBlock`, mounted by either column; the index
+  funds are drawn price over move so "Russell 2000 fund" fits 248px.
+  Supersedes "1280–1599: right rail collapses, and its contents go with it"
+  (October 2026), edited in place under Responsive.
 - **2026-11-15 — Screener: one query bar with filter tokens, a quiet preset
   row, and 44px rows** (#208, part of #185; the owner approved the canvas on
   14 November). Twenty-two bordered chips in three labelled rows stood between
