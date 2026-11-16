@@ -14,7 +14,7 @@ const railOverlay = new MediaQuery('(max-width: 1279px)');
 const singleColumn = new MediaQuery('(max-width: 767px)');
 
 class ViewportState {
-	/** Below 1600: the right rail goes, and the market around the name with it. */
+	/** Below 1600: the right rail goes, and the market around the name moves under the watchlist (#204). */
 	get railCollapsed() {
 		return rightRailCollapse.current;
 	}

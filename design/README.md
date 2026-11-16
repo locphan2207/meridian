@@ -525,14 +525,13 @@ text, so it follows the ladder, the scale and the lift without a second copy of
 any of them: the Ownership tab's two date columns are 6.8 and 8.4 of
 `--text-row`, the Earnings bar cards 65px and seven of `--text-tag`, and the
 option grid's floor the strike's 74px plus every column at its widest head
-("OPEN INT", 6 of `--text-tag` in Geist Mono since #198) and 8px of air, and
-the screener's first filter label ("FILTERS") 4.9 of `--text-micro`. That last floor holds at
+("OPEN INT", 6 of `--text-tag` in Geist Mono since #198) and 8px of air. That last floor holds at
 every width since #195: with the greeks shown the eighteen heads no longer fit
 the drawer at 11px, so the grid scrolls sideways at the desk as it does on a
 tablet, its head moving with its rows. Fixed widths that are not text keep
-their pixels; the screener's columns are those, with the name (150 → 180) and
-the sector (118 → 124) taking more from 1600, out of the empty space beside the
-grid. The top bar's search field grew 220 → 242 there until #203 made it 190
+their pixels; the screener's figure columns are those, and since #208 the
+name (from 140, 180 from 1600) and the sector (from 100, 124 from 1600) take
+the width beside the grid as fractions. The top bar's search field grew 220 → 242 there until #203 made it 190
 at every desk width, its placeholder the one word "Search". The map's tile
 labels are not on the ladder: they are sized from each tile's area, which is
 geometry rather than reading type — but never under the 11px floor (#206); a
@@ -801,7 +800,7 @@ number. The press may be larger than what is drawn: the `.target` utility
 (`global.css`) hangs an empty area of that size round the control, so a 22px
 avatar or an 11px remove glyph keeps its look and a row keeps its height. Where
 neighbours are too close for that — the movers' lines, the range chips on
-touch, the screener's chips — the control itself grows, and only there. A link
+touch, the screener's presets and token remove buttons — the control itself grows, and only there. A link
 inside a sentence is exempt, as WCAG exempts it. With a mouse the watchlist's
 remove control is drawn only while its row is pointed at or holds focus; on
 touch it stays drawn, as a 44px box at the row's right edge. Signed out, the
@@ -842,19 +841,32 @@ The layout changes, not just the spacing:
 - **≥1600** — full three-column terminal, with the type a tenth larger (see
   Type). Rails and grids keep their widths; only the screener's name column
   and the Ownership tab's dates grow. The right rail is the
-  market around the open name, which no drawer tab shows: the four index funds
-  (SPY, QQQ, DIA, IWM) with the session's line, the name's move against its
-  Select Sector SPDR and SPY with one sentence under the bars, and the 10- and
-  2-year yields with the next Fed decision, which opens Macro.
-- **1280–1599** — right rail collapses, and its contents go with it: they have
-  no other home at this width, which the owner accepted in October 2026 over a
-  rail that repeated two tabs — except the index funds' day moves, which the
-  top bar's strip carries from 1280 up (#203). Fear & greed stays on Signals. The drawer gains
-  no tab and the tab order is the same at every width. The watchlist keeps
-  its 248px (one width from 1280 up since #193; it was 184 here and 232 from
-  1600).
+  market around the open name, which no drawer tab shows, in three islands:
+  the four index funds (SPY, QQQ, DIA, IWM) with the session's line over a
+  dashed previous close and the price over the move, the name's move against
+  its Select Sector SPDR and SPY with one sentence under the bars, and the
+  10- and 2-year yields with the curve's date and the next Fed decision,
+  which opens Macro. The watchlist rail holds the list and the movers.
+- **1280–1599** — no right rail, and its three islands continue under the
+  watchlist instead, in the same order, before the movers (#204, owner, 14
+  November 2026): the rail is one scroller — the list first, then the index
+  funds, the name against its market, rates, then the movers — so a list of
+  twenty scrolls the context along rather than squeezing it. Each block is one
+  component (`terminal/rail/`) that either column mounts, so the two cannot
+  differ; the index funds' figures are `state/indexFunds.svelte.ts`, which the
+  top bar's strip reads too (#203). No read is added: the blocks are the right
+  rail's reads, made while they are drawn. Fear & greed stays on Signals. The
+  drawer gains no tab and the tab order is the same at every width. The
+  watchlist keeps its 248px (one width from 1280 up since #193; it was 184
+  here and 232 from 1600). Its rows are 50px: the symbol at 14px semibold
+  over the mini meter, the price over the move against the right edge (so
+  BRK.A's six figures fit), the slow-tier time beside the symbol; pills inside
+  the island rather than ruled lines, the open name's in the accent tint with
+  a 2px bar inset at its left edge.
 - **<1280** — watchlist becomes an overlay from a toggle before the top bar's
-  logo, down to a phone.
+  logo, down to a phone. The overlay holds the same column as 1280–1599, the
+  list, the three blocks and the movers, on the desk; below 768 they run
+  edge to edge with a rule under each.
 - **768–1023** — the desk's layout on the phone's type: the ladder carries the
   same touch lift (see Type), so every type-driven fix the phone needed applies
   here too, and only the single column, the bottom bar and the phone's dropped
@@ -1064,8 +1076,8 @@ about which is easiest:
 3. **Scroll sideways, deliberately and locally.** Only where the table genuinely
    cannot shrink — the option grid — or where the control is a pick-one list
    that already reads as a row, like the chain's expiries, the drawer's tabs and
-   the screener's filter chips. Each one is marked `data-sideways` in the
-   markup.
+   the screener's preset row on a phone. Each one is marked `data-sideways` in
+   the markup.
 
 That marker is what makes the rule checkable. `npm run check:ui` fails on any
 element that scrolls sideways without it, at 390px and at every panel of the
@@ -1148,6 +1160,54 @@ decision was made is not recoverable from the code.
   move at every width ("+0.39% +1.39", owner, 15 November). The target check
   now runs at 360 too, and on every route and drawer tab on a phone; the map's
   tiles are exempt, because a tile's area is the name's weight.
+- **2026-11-15 — The watchlist rail: 50px rows, and the market under the
+  list below 1600** (#204, part of #185; the owner approved putting the
+  context under the watchlist on 14 November: "Ignore the old design rules").
+  At 248px a five-digit move ran into the remove control and the mini meter
+  sat cramped under a 13px symbol; and below 1600 the index funds, the name
+  against its sector and the market, and rates were nowhere, so a 1440
+  laptop never saw them. Rows are now 50px, the symbol at 14px over the
+  meter and the price over the move, pills in the island with the open name
+  tinted and barred; the remove control keeps #189's reveal and 44px touch
+  box; the column heads went, since stacked figures have no columns. Below
+  1600 the rail is one scroller of islands: the list, the right rail's three
+  blocks, the movers. RightRail was split into `IndexFundsBlock`,
+  `AgainstMarketBlock` and `RatesBlock`, mounted by either column; the index
+  funds are drawn price over move so "Russell 2000 fund" fits 248px.
+  Supersedes "1280–1599: right rail collapses, and its contents go with it"
+  (October 2026), edited in place under Responsive.
+- **2026-11-15 — Screener: one query bar with filter tokens, a quiet preset
+  row, and 44px rows** (#208, part of #185; the owner approved the canvas on
+  14 November). Twenty-two bordered chips in three labelled rows stood between
+  the headline and the first result, the applied filters sat on a fourth row
+  in small type, rows were 34px with 11.5px figures, and 76% of the text at
+  1440 was under 12px. Now one field under the headline holds every filter in
+  force as a token — "Market cap ≥ $1T", the column in secondary ink, the
+  operator in the accent, the value in the figures' face, a names-unchecked
+  count where a filter could not check some, and a remove button — then "Add a
+  filter", which opens the builder as before, and at its right a Sector menu
+  (the platform's own `select`) and Reset. The tokens render
+  `screener.query.filters` and nothing else, so every filter a URL can carry
+  is one; the grammar did not change and a malformed link is still a 404.
+  Under the field one borderless row of presets, in plain words ("Up more
+  than 3%", "RSI under 30"; `presetLabel`), each adding its token, pressed
+  while it is in force; on a phone the row scrolls sideways. The column's
+  label is "Market cap" in a token, and the Signal values are words
+  ("Signal is Bullish"). The headline reads "14 names match your filters."
+  with "of 5,310 US common-stock listings" beside it in label type, or the
+  universe alone with none; the no-matches panel still names the filter that
+  emptied the result, and its token is outlined while it does. The table is
+  a table to assistive technology at last (deferred from #190): `table`,
+  `row`, `columnheader` with `aria-sort`, `cell`, the symbol a real link; the
+  head buttons lost their "— sorted descending" labels. A 40px head in 12px
+  words, 44px rows, the symbol at 14px semibold over the name at 12, every
+  figure at 13 in the figures' face, the sort arrow #190's. RSI is its value
+  and a 34px track from 0 to 100 with 30–70 shaded and a marker at the value
+  (`domain/rsiTrack.ts`); no value, no track. Consensus is a plain ink word,
+  the Signal #201's mark and word, the watch control 32px, an accent tick or
+  a plus. Columns drop at the same widths, in the same order; the footnote is
+  one line. Turned down: a chip-styled custom sector menu (the native one is
+  the keyboard and the phone's wheel for free).
 - **2026-11-15 — Sign-in shows the product working: the tape's sentence and a
   live read** (#207, part of #185; approved with the canvas on 14 November).
   The brand panel described "a terminal that tells you what it thinks" and
