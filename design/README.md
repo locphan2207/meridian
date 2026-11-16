@@ -1148,6 +1148,27 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-16 — Congress's feed: the owner as plain text, the filters on the
+  table, three-line rows on a phone** (#246, part of #212 under #185; the owner
+  approved the boards that day). The owner was a dashed "NOT STATED" box on
+  almost every row, louder than the trade; security names wrapped, so rows were
+  75 to 95px; and the four filters sat in the headline island, away from the
+  table. Now the headline island is the eyebrow, the sentence and the member
+  search; the filters open the table's island with "Newest filing first" at the
+  right; rows are 52px — the member's cell is one link (portrait, name, "R ·
+  House · OH-2"), the security is the ticker over a name that truncates (whole
+  in its title), the trade is a mark (up triangle gain, down triangle loss, a
+  dash for an exchange: `tradeTone` in `domain/congressFeed.ts`, which the
+  amount bar reads too) and a word, then the owner in plain small text, a blank
+  still "Not stated". The amount bar keeps its eleven steps, one per range on
+  the form (the boards drew nine). Most active and Filed after are islands of
+  their own. Below 768 a trade is three lines — the member with the dates at
+  the right, the security, then the trade, owner, amount and bar — window and
+  trade stay segmented at 44px, chamber and party fold into one 48px menu
+  button whose label carries what is picked, and the search is 48px. The
+  ticker and the delay link take a 44px `::after` over neighbours that hold no
+  control. Narrower than its columns at desk width, the table scrolls inside
+  its island (`data-sideways`).
 - **2026-11-16 — Phone: a floating tab bar, 44px controls, and the terminal's
   top redrawn** (#209, part of #185; approved with the canvas on 14 November,
   "Ignore the old design rules"). The bottom bar floats on glass, 10px off three
