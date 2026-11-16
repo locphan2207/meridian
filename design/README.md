@@ -1180,7 +1180,6 @@ decision was made is not recoverable from the code.
   words and become a list, one point each, in columns at desk width; the flow
   sits on a raised card and its notes are the same list. The flow's shape, the
   bars' rules, their order and their arrival are unchanged; no motion is added.
-
 - **2026-11-16 — The option chain: one expiry row, bars for volume and open
   interest, no green or red; quotes first on phones** (#244, part of #212;
   boards approved 16 November: "So far so good. I think i'm ok with what you
