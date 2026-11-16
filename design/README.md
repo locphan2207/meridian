@@ -348,6 +348,15 @@ the right edge. Costs are a muted red — money leaving, quieter than a loss —
 and the part of a cost nothing covered is outlined in the loss's red, because
 that part *is* the loss beside it. Revenue and its segments keep the accent.
 
+The option chain uses neither, anywhere in the tab (owner, 16 November 2026):
+**colour says how much and where the stock is, never which way.** A call can be
+sold to be bearish and a put sold to be bullish, and every contract counted in
+volume or open interest has a buyer and a seller, so no side of a chain has a
+direction. Bid and ask are ink; in the money is a neutral ink shading, the
+same on both sides; volume and open interest are bars of the accent at two
+strengths, open interest the stronger; the expected move is an accent bracket
+on the strike column, and the spot its dashed rule.
+
 ### 6. State the gap rather than filling it
 
 Rule 2 says a feature that would need invented data needs a real source first.
@@ -879,8 +888,9 @@ The layout changes, not just the spacing:
   price, then the four-by-two grid across the full width — with the company
   name truncating rather than taking a second line (#202). The
   screener keeps eight of its twelve columns (it drops Sector from 1099 down,
-  and RSI, IV rank and Yield below 1024), the option chain's expiries are a
-  scrolling track over a row of four readings, and the drawer's hint is what
+  and RSI, IV rank and Yield below 1024), the option chain's expiries are one
+  row — as many as fit, the rest behind an "N later" menu, the chosen one
+  always drawn — over a card of four readings, and the drawer's hint is what
   truncates when the tabs need the room.
 - **<768** — single column, bottom bar, 44px targets as from 1023 down
   (see Targets, below), and the type
@@ -1148,6 +1158,23 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-16 — The option chain: one expiry row, bars for volume and open
+  interest, no green or red; quotes first on phones** (#244, part of #212;
+  boards approved 16 November: "So far so good. I think i'm ok with what you
+  have here."). A first draw coloured calls green and puts red, and the owner
+  turned it down: "In options, people can sell calls to be bearish and sell
+  puts to be bullish." So the rule for the screen is that colour says how much
+  and where the stock is, never which way (rule 5). The bid, which #188 left
+  green on both sides, is ink at weight 500 like the ask; greeks and IV are the
+  secondary ink. Volume and open interest carry a bar of the accent behind the
+  figure, against the largest on screen, growing toward the strike. Strikes
+  inside spot ± the expected move are bracketed in the accent, max pain has a
+  diamond, and a sentence under the grid says what each mark means. Twenty-four
+  chips in three rows became one row with an "N later" menu; the four readings
+  are a raised card with the expected move on a track of the listed strikes and
+  the open interest split between calls and puts. On a phone the grid is Bid,
+  Ask | Strike | Bid, Ask, with a segmented control for Volume and OI or IV and
+  Delta on the same strikes, and nothing scrolls sideways but the expiry chips.
 - **2026-11-16 — Phone: a floating tab bar, 44px controls, and the terminal's
   top redrawn** (#209, part of #185; approved with the canvas on 14 November,
   "Ignore the old design rules"). The bottom bar floats on glass, 10px off three
