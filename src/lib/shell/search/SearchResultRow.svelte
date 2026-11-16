@@ -13,23 +13,25 @@
 	let { result, selected, id, onrun }: Props = $props();
 
 	const hasChange = $derived(result.change !== undefined);
-	// The meta chip is the fallback for rows that don't quote a move.
+	// The meta word is the fallback for rows that don't quote a move.
 	const showMeta = $derived(Boolean(result.meta) && !hasChange);
 </script>
 
 {#snippet body()}
-	<span class="lead">{result.lead}</span>
+	<span class="text">
+		<span class="lead">{result.lead}</span>
+		{#if result.sub}<span class="sub">{result.sub}</span>{/if}
+	</span>
 
 	{#if hasChange}
-		<span class="right">
-			{#if result.value}<span class="value">{result.value}</span>{/if}
-			<span class="change" data-dir={direction(result.change ?? 0)}>{pct(result.change ?? 0)}</span>
-		</span>
+		{#if result.value}<span class="value">{result.value}</span>{/if}
+		<span class="change" data-dir={direction(result.change ?? 0)}>{pct(result.change ?? 0)}</span>
 	{:else if showMeta}
 		<span class="meta">{result.meta}</span>
 	{/if}
 
-	<span class="sub">{result.sub}</span>
+	<!-- The Enter hint, on the cursor's row at the desk; a phone has no Enter key to name. -->
+	{#if selected && result.action}<kbd class="enter" aria-hidden="true">↵</kbd>{/if}
 {/snippet}
 
 {#if result.action}
@@ -63,14 +65,20 @@
 {/if}
 
 <style>
+	/*
+	 * A row (#248): the symbol over its name on the left, then the price and
+	 * the day's move, or the type as a plain word ("ETF") where there is no
+	 * move to quote. 50px at the desk, 56px on a phone. The cursor's row is
+	 * the accent wash with a 1px accent outline and the Enter hint.
+	 */
 	.row {
-		display: grid;
-		grid-template-columns: 1fr auto;
+		display: flex;
 		align-items: center;
-		gap: 2px 14px;
+		gap: 12px;
 		width: 100%;
-		padding: 7px 12px;
-		border-radius: var(--r-control);
+		min-height: var(--search-row-h);
+		padding: 0 12px;
+		border-radius: var(--r-tile);
 		text-align: left;
 		transition: background var(--dur-hover) var(--ease);
 	}
@@ -83,12 +91,21 @@
 
 	.row.selected {
 		background: var(--accent-selected);
-		box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.35);
+		box-shadow: inset 0 0 0 1px var(--accent);
+	}
+
+	.text {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
 	}
 
 	.lead {
-		font-size: calc(14.5px * var(--type-scale) + var(--type-lift));
+		font-size: calc(15px * var(--type-scale) + var(--type-lift));
 		font-weight: 600;
+		line-height: 1.2;
 		letter-spacing: -0.005em;
 	}
 
@@ -96,7 +113,6 @@
 	.row.news .lead {
 		font-size: var(--text-lead);
 		font-weight: 400;
-		max-width: 440px;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -107,33 +123,24 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	/* The price on a listing row is real; the ticker is dimmed because it's the
-	   part that goes nowhere. */
-	.row.listing .lead {
-		color: var(--ink-secondary);
-	}
-
+	/* The name: one line, truncated, so every row keeps its height. */
 	.sub {
-		grid-column: 1;
-		font-size: var(--text-small);
-		color: var(--ink-caption);
-	}
-
-	.right {
-		display: flex;
-		align-items: baseline;
-		gap: 9px;
-		justify-self: end;
+		font-size: var(--text-row);
+		color: var(--ink-secondary);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.value {
+		flex: none;
 		font-family: var(--font-num);
-		font-size: var(--text-figure);
-		color: var(--ink-secondary);
+		font-size: var(--text-lead);
 		font-variant-numeric: tabular-nums;
 	}
 
 	.change {
+		flex: none;
 		font-family: var(--font-num);
 		font-size: var(--text-figure);
 		font-variant-numeric: tabular-nums;
@@ -147,16 +154,31 @@
 		color: var(--down-text);
 	}
 
+	/* The type as plain small text: no box, no capitals forced on it. */
 	.meta {
+		flex: none;
+		font-size: var(--text-small);
+		color: var(--ink-caption);
+	}
+
+	.enter {
+		flex: none;
+		padding: 2px 6px;
+		border-radius: 5px;
+		background: var(--search-kbd);
+		color: var(--ink-secondary);
 		font-family: var(--font-num);
-		justify-self: end;
-		padding: 1px 6px;
-		border: 1px solid var(--ink-border-faint);
-		border-radius: var(--r-pill);
 		font-size: var(--text-tag);
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: rgb(var(--ink) / 0.6);
+		line-height: 1.35;
+	}
+
+	@media (max-width: 767px) {
+		.row {
+			min-height: var(--search-row-h-touch);
+		}
+
+		.enter {
+			display: none;
+		}
 	}
 </style>
