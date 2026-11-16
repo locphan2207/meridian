@@ -40,27 +40,29 @@
 	const n = (x: number) => x.toLocaleString('en-US');
 
 	/*
-	 * The count, over every listing, then what it could not say: names a
-	 * filter could not check (no value in its column), and a sort over a
-	 * column only some of the matches have.
+	 * The count, over every listing (#208): "14 names match your filters.",
+	 * with the universe beside it in label type, or the universe alone with
+	 * no filter. What a filter could not check is on its token ("· 4,402
+	 * unchecked"); a sort over a column only some matches have says so in
+	 * the note.
 	 */
 	const sentence = $derived.by(() => {
 		const r = screener.result;
 		if (!r) return screener.invalid ? 'This link’s screen does not parse.' : 'Searching every listing…';
+		if (!r.filters.length) return `All ${n(r.universe)} US common-stock listings.`;
+		const yours = r.filters.length === 1 ? 'your filter' : 'your filters';
+		return `${n(r.total)} ${r.total === 1 ? 'name matches' : 'names match'} ${yours}.`;
+	});
 
-		const head = r.filters.length
-			? `${n(r.total)} of ${n(r.universe)} listings ${r.total === 1 ? 'matches' : 'match'}.`
-			: `All ${n(r.universe)} US common-stock listings.`;
-
-		const unchecked = screener.pills
-			.filter((p) => p.unchecked)
-			.map((p) => `${p.label} could not check ${n(p.unchecked)}`);
+	const note = $derived.by(() => {
+		const r = screener.result;
+		if (!r) return undefined;
+		const of = r.filters.length ? `of ${n(r.universe)} US common-stock listings` : '';
 		const sorted =
 			r.sortedOver !== undefined
-				? `Sorted by ${COLUMNS[r.sort].label} across the ${n(r.sortedOver)} that have one.`
+				? `sorted by ${COLUMNS[r.sort].label} across the ${n(r.sortedOver)} that have one`
 				: '';
-
-		return [head, unchecked.length ? `${unchecked.join('; ')}.` : '', sorted].filter(Boolean).join(' ');
+		return [of, sorted].filter(Boolean).join(' · ') || undefined;
 	});
 
 	/*
@@ -92,11 +94,7 @@
 	<!-- Two islands (#193): the query — the sentence and the filters that
 	     make it — and the results. -->
 	<section class="island query" aria-label="Query">
-	<ViewHeader eyebrow={tag ? `Screener · ${tag}` : 'Screener'} {sentence}>
-		{#snippet action()}
-			<button class="reset" onclick={() => nav(screener.resetHref())}>Reset filters</button>
-		{/snippet}
-	</ViewHeader>
+	<ViewHeader eyebrow={tag ? `Screener · ${tag}` : 'Screener'} {sentence} {note} />
 
 	<FilterBar />
 	</section>
@@ -110,7 +108,7 @@
 	{:else if !screener.result}
 		<div class="loading">
 			{#each Array(12) as _, i (i)}
-				<Skeleton height="34px" />
+				<Skeleton height="44px" />
 			{/each}
 		</div>
 	{:else if screener.result.total === 0}
@@ -141,19 +139,21 @@
 	{/if}
 
 	<!--
-		Two clauses describe columns the phone layout does not show, so they are
-		marked and dropped there. Outside the session one leads, at every width,
-		saying what `Last` and `Chg %` are.
+		One line (#208): which columns the warmer reads, over what floor, and how
+		far it has got — desk only, since the phone draws none of them. Outside
+		the session a clause leads, at every width, saying what Last and Chg %
+		are.
 	-->
-	<div class="footnote">
-		{#if closeDay}<span>Last and Chg % are the {closeDay} close and its move{' · '}</span>{/if}<span
-			class="desk-only">click a column head to sort{' · '}</span
-		>click a row to load it in the terminal · + adds to the watchlist<span class="desk-only"
-			>{' · '}P/E, yield, RSI, IV rank and consensus are read for listings over {screener.result
-				? `$${screener.result.columns.floor / 1e9}B (${n(screener.result.columns.warmed)} of ${n(screener.result.columns.eligible)} so far)`
-				: '$2B'}</span
-		>
-	</div>
+	{#if closeDay || screener.result}
+		<p class="footnote" class:desk-only={!closeDay}>
+			{#if closeDay}<span>Last and Chg % are the {closeDay} close and its move</span>{/if}{#if screener.result}<span
+					class="desk-only"
+					>{closeDay ? ' · ' : ''}P/E, yield, RSI, IV rank and consensus are read for listings over ${screener.result
+						.columns.floor / 1e9}B · {n(screener.result.columns.warmed)} of {n(screener.result.columns.eligible)} read so
+					far</span
+				>{/if}
+		</p>
+	{/if}
 	</section>
 </ViewScroll>
 
@@ -177,34 +177,15 @@
 		}
 	}
 
-	.reset {
-		min-height: var(--target);
-		font-size: var(--text-row);
-		padding: 5px 11px;
-		border-radius: var(--r-control);
-		border: 1px solid var(--ink-border-soft);
-		color: var(--ink-value);
-		margin-bottom: 3px;
-		white-space: nowrap;
-		transition: background var(--dur-hover) var(--ease);
-	}
-
-	.reset:hover {
-		background: var(--surface-hover);
-	}
-
 	.footnote {
 		flex: none;
-		padding: 9px 16px 11px;
+		margin: 0;
+		padding: 10px 16px 12px;
 		border-top: 1px solid var(--ink-rule-soft);
 		font-size: var(--text-caption);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
-	/* Whichever clause opens the sentence — see the comment on the markup. */
-	.footnote::first-letter {
-		text-transform: uppercase;
-	}
 
 	.pager {
 		flex: none;
@@ -227,7 +208,7 @@
 		color: var(--ink-caption-dim);
 	}
 
-	/* Prev and Next, and Reset above: the target's height (#189). */
+	/* Prev and Next: the target's height (#189). */
 	.step {
 		min-height: var(--target);
 		font-size: var(--text-row);

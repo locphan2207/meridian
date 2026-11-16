@@ -83,7 +83,7 @@ export const COLUMNS: Readonly<Record<ScreenColumn, ColumnSpec>> = {
 	country: { kind: 'set', label: 'Country', read: (r) => r.country },
 	px: { kind: 'number', label: 'Last', read: (r) => r.px, unit: '$' },
 	pct: { kind: 'number', label: 'Chg %', read: (r) => r.pct, unit: '%' },
-	cap: { kind: 'number', label: 'Mkt cap', read: (r) => r.marketCap, unit: '$' },
+	cap: { kind: 'number', label: 'Market cap', read: (r) => r.marketCap, unit: '$' },
 	pe: { kind: 'number', label: 'P/E', read: (r) => r.peTTM, warmed: true },
 	dy: { kind: 'number', label: 'Yield', read: (r) => r.dividendYield, warmed: true, unit: '%' },
 	beta: { kind: 'number', label: 'Beta', read: (r) => r.beta, warmed: true },
@@ -367,47 +367,69 @@ function amount(n: number, unit: ColumnSpec['unit']): string {
 	return String(n);
 }
 
-/** A filter as its pill reads: "Mkt cap > $10B", "Sector is Technology". */
-export function describe(f: ApiScreenFilter): string {
+/** A closed set's value as words: the Signal column's `BULLISH` is "Bullish". */
+function setWord(column: ScreenColumn, v: string): string {
+	return column === 'verdict' ? v.charAt(0).toUpperCase() + v.slice(1).toLowerCase() : v;
+}
+
+/**
+ * A filter as its token reads, in three parts — the column, the operator and
+ * the value — so the query bar can set each in its own ink: "Market cap",
+ * "≥", "$1T". `describe` is the same three joined, so the token, the
+ * no-matches sentence and the builder's words cannot drift apart.
+ */
+export function describeParts(f: ApiScreenFilter): { label: string; op: string; value: string } {
 	const spec = COLUMNS[f.column];
 	const value =
 		spec.kind === 'number'
 			? amount(Number(f.value), spec.unit)
 			: f.value
 					.split('|')
-					.map((v) => v.trim())
+					.map((v) => setWord(f.column, v.trim()))
 					.filter(Boolean)
 					.join(' or ');
-	return `${spec.label} ${OP_LABELS[f.op]} ${value}`;
+	return { label: spec.label, op: OP_LABELS[f.op], value };
 }
 
-/** A shortcut chip's text: its filters as their pills read, so chip and pill cannot drift. */
-export function shortcutLabel(filters: readonly ApiScreenFilter[]): string {
-	return filters.map(describe).join(', ');
+/** A filter as its token reads: "Market cap > $10B", "Sector is Technology". */
+export function describe(f: ApiScreenFilter): string {
+	const { label, op, value } = describeParts(f);
+	return `${label} ${op} ${value}`;
 }
 
 const sf = (column: ScreenColumn, op: ScreenOp, value: string): ApiScreenFilter => ({ column, op, value });
 
-/** The filter bar's one-click filters, by group. Labels are `shortcutLabel`, never typed. */
-export const SHORTCUTS: readonly { group: string; items: readonly ApiScreenFilter[][] }[] = [
-	{ group: 'Today', items: [[sf('pct', 'gt', '3')], [sf('pct', 'lt', '-3')]] },
-	{
-		group: 'Size',
-		items: [
-			[sf('cap', 'gte', '200000000000')],
-			[sf('cap', 'gt', '10000000000')],
-			[sf('cap', 'lt', '2000000000')]
-		]
-	},
-	{
-		group: 'Signal',
-		items: [
-			[sf('verdict', 'is', 'BULLISH')],
-			[sf('verdict', 'is', 'BEARISH')],
-			[sf('rsi', 'lt', '30')],
-			[sf('rsi', 'gt', '70')]
-		]
+/**
+ * A preset as its button reads, in plain words rather than the token's
+ * operators: "Up more than 3%", "Market cap over $10B", "RSI under 30".
+ * The token it adds says the same filter as `describe` does.
+ */
+export function presetLabel(f: ApiScreenFilter): string {
+	const spec = COLUMNS[f.column];
+	if (spec.kind !== 'number') {
+		const { label, op, value } = describeParts(f);
+		return `${label} ${op} ${value.toLowerCase()}`;
 	}
+	const n = Number(f.value);
+	if (f.column === 'pct' && (f.op === 'gt' || f.op === 'lt') && n !== 0 && (n > 0) === (f.op === 'gt')) {
+		return `${n > 0 ? 'Up' : 'Down'} more than ${amount(Math.abs(n), spec.unit)}`;
+	}
+	const words = { gt: 'over', gte: 'at least', lt: 'under', lte: 'at most' } as const;
+	return `${spec.label} ${words[f.op as keyof typeof words]} ${amount(n, spec.unit)}`;
+}
+
+/**
+ * The query bar's one-click filters, in the order the row reads (#208).
+ * Labels are `presetLabel`, never typed.
+ */
+export const PRESETS: readonly ApiScreenFilter[] = [
+	sf('pct', 'gt', '3'),
+	sf('pct', 'lt', '-3'),
+	sf('cap', 'gt', '10000000000'),
+	sf('verdict', 'is', 'BULLISH'),
+	sf('verdict', 'is', 'BEARISH'),
+	sf('rsi', 'lt', '30'),
+	sf('rsi', 'gt', '70')
 ];
 
 /* ---- The signal --------------------------------------------------------- */
