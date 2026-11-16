@@ -338,6 +338,13 @@
 		flex: none;
 	}
 
+	/* The floating tab bar's room, so the last row scrolls clear of it (#209). */
+	@media (max-width: 767px) {
+		.workspace {
+			padding-bottom: var(--dock-clear);
+		}
+	}
+
 	p,
 	h1,
 	h2,

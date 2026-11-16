@@ -43,6 +43,9 @@
 		.view-scroll {
 			overflow-y: auto;
 			overflow-x: hidden;
+			/* The floating tab bar's room, so the last row scrolls clear of it
+			   (#209). */
+			padding-bottom: var(--dock-clear);
 		}
 
 		.view-scroll > :global(*) {

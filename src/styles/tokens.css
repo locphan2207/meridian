@@ -43,6 +43,27 @@
 	--glass-shadow: 0 0 0 1px rgb(var(--ink) / 0.14), 0 18px 44px rgb(0 0 0 / 0.55);
 	--r-glass: 12px;
 
+	/* The phone's tab bar (#209): the one piece of chrome that floats over
+	 * content. `--dock-inset` from the left, right and bottom edges, 64px
+	 * tall, `--r-dock` round. Its glass is the raised surface at 72% and a
+	 * stronger blur than the hover card's, because what passes under it is a
+	 * view's rows on their way off the screen, not something to be read
+	 * through it; where the blur is missing or transparency is reduced the
+	 * fill is `--raised` itself (`BottomTabs.svelte`). `--dock-clear` is the
+	 * room a view's scroller leaves at its end so the last row can be
+	 * scrolled clear of the bar, the home indicator's inset included. */
+	--dock-h: 64px;
+	--dock-inset: 10px;
+	--r-dock: 22px;
+	--dock-fill: color-mix(in srgb, var(--raised) 72%, transparent);
+	--dock-blur: blur(22px) saturate(1.5);
+	--dock-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.1), 0 10px 30px rgb(0 0 0 / 0.5);
+	--dock-clear: calc(var(--dock-h) + 2 * var(--dock-inset) + env(safe-area-inset-bottom));
+	/* The bar's labels: 11px flat, off the ladder, so five words fit 360. */
+	--text-dock: 11px;
+	/* The drawer's tabs on a phone (#209), the rule under them not counted. */
+	--drawer-tab-h: 46px;
+
 	/* ---- Accent --------------------------------------------------------- */
 	--accent: #4fd6e8;
 	--accent-text: #9fe9f4; /* text on accent tints */
@@ -501,6 +522,7 @@
 	--text-page-title: calc(28px * var(--type-scale) + var(--type-lift));
 	--text-read: calc(28px * var(--type-scale) + var(--type-lift));
 	--text-read-narrow: calc(21px * var(--type-scale) + var(--type-lift)); /* a view's sentence below 768 */
+	--text-read-card: calc(18px * var(--type-scale) + var(--type-lift)); /* Signal Read's sentence on the phone's card: 19 there (#209) */
 	--text-symbol: calc(28px * var(--type-scale) + var(--type-lift));
 	--text-hero-stat: calc(18px * var(--type-scale) + var(--type-lift));
 	--text-profile-name: calc(24px * var(--type-scale) + var(--type-lift)); /* the company's name atop Overview (#197) */

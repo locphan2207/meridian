@@ -395,6 +395,8 @@
 		 * position, not a squeezed panel.
 		 */
 		.tabbar {
+			/* 46px tabs on a phone (#209), over the rule. */
+			height: calc(var(--drawer-tab-h) + 1px);
 			overflow-x: auto;
 			scrollbar-width: none;
 		}

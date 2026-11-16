@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { SymbolView } from '$lib/data/view';
 	import { performance as performanceOf, statistics, type QuoteView, type Tile } from '$lib/domain/quote';
+	import { easternDate } from '$lib/domain/extendedBasis';
+	import { nextReportLine } from '$lib/domain/nextReport';
 	import { company, type CompanyRecord } from '$lib/state/company.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import PerformanceCard from './PerformanceCard.svelte';
@@ -27,10 +29,17 @@
 	 *
 	 * No figure appears twice on this tab. Nor does the tab repeat another one:
 	 * short interest and implied vol are Signals → Positioning's, the next
-	 * report date is the Earnings tab's and the header strip's. The Range block
+	 * report date is the Earnings tab's and the header strip's — save on a
+	 * phone, where the strip is not drawn and the date is the line atop the
+	 * session stats (#209), the strip's own cell restated. The Range block
 	 * that sat beside Performance is the 52-week tiles' distances now.
 	 */
 	const stats = $derived(statistics(view));
+
+	/* The next scheduled report, as one line atop the phone's session stats
+	   (#209); no row when none is scheduled. The header strip carries its
+	   date from 768 up, where this section is not drawn. */
+	const report = $derived(nextReportLine(record.company?.earnings, easternDate(new Date())));
 	const performance = $derived(performanceOf(view));
 
 	/*
@@ -104,6 +113,9 @@
 	     without being formatted twice. They come from the price snapshot
 	     rather than the company record, so they wait on that. -->
 	<section class="session" aria-labelledby="overview-session">
+		{#if report}
+			<p class="report">{report}</p>
+		{/if}
 		<h2 class="title" id="overview-session">Session</h2>
 		<StatGrid label="Session" cells={quote.session} pending={quote.pricePending} />
 	</section>
@@ -183,6 +195,15 @@
 	.session > .title,
 	.stats > .title {
 		margin: 6px 4px 0;
+	}
+
+	.report {
+		margin: 0;
+		padding: 12px 14px;
+		border-radius: var(--r-tile);
+		background: var(--raised);
+		font-size: var(--text-ui);
+		color: var(--ink-body);
 	}
 
 	.unanswered {

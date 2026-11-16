@@ -559,12 +559,13 @@
 	}
 
 	/* A phone: 240 was the chart before #205 put the mean toggles on a line
-	   of their own above it. The plot gives that line's height back (measured), so the
-	   island is the height it was and the drawer's tabs start where they did
-	   (the phone suite's budget). */
+	   of their own above it, and 199 gave that line's height back. #209 drew
+	   the range chips 44px tall and the sentence at 19 on a 25px line, 34px
+	   more above the drawer, and the plot gives 31 of it back, so the
+	   drawer's tabs stay inside the phone suite's budget. */
 	@media (max-width: 767px) {
 		.chart {
-			height: 199px;
+			height: 168px;
 		}
 	}
 
