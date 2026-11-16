@@ -1148,6 +1148,22 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-16 — A member's page: one header island, the timeline, and the
+  filings on the new surfaces** (#247, part of #212 under #185; the owner
+  approved the board that day). The name, the sentence and four near-empty
+  tiles took the first 400px, and the transactions used the feed's old row.
+  Now the header island is the back link ("← All trades"), the portrait at
+  72px beside "Democrat · House · CA-31", the name in the serif at 34
+  (`--text-member-name`) and the sentence under it at 22 in the secondary ink
+  (`--text-member-read`), then the four tiles as compact raised cards with
+  mono figures (`--text-tile-stat`). The timeline is an island with its span
+  in the heading and its key at the right, its rule unchanged. The record is
+  an island: the Transactions · Holdings toggle and its count, then the feed's
+  row (#246) — and the holdings take the same row, the owner as plain text,
+  still the latest annual's Schedule A with no later trade added. Most traded
+  (a neutral bar an issuer) and Filings (a row a filing, its date and rows, to
+  the PDF) are islands beside it; on a phone they stack under the record, and
+  every link there is 44px.
 - **2026-11-16 — Congress's feed: the owner as plain text, the filters on the
   table, three-line rows on a phone** (#246, part of #212 under #185; the owner
   approved the boards that day). The owner was a dashed "NOT STATED" box on
