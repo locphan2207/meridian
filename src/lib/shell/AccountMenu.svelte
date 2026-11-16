@@ -183,6 +183,14 @@
 		}
 	}
 
+	/* A 44px button on a phone (#209), drawn at the size it is pressed at. */
+	@media (max-width: 767px) {
+		.signin {
+			height: var(--target);
+			padding: 0 6px;
+		}
+	}
+
 	.avatar.named {
 		background: var(--accent);
 		color: var(--desk);

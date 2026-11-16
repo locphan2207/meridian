@@ -92,4 +92,12 @@
 			gap: 6px;
 		}
 	}
+
+	/* The session word holds a 44px row on a phone, as every control in the
+	   bar does (#209). */
+	@media (max-width: 767px) {
+		.session {
+			min-height: var(--target);
+		}
+	}
 </style>

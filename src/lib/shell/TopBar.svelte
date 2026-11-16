@@ -286,9 +286,20 @@
 	 * and its label; only the words go.
 	 */
 	@media (max-width: 767px) {
+		/*
+		 * Every control on the phone's bar is 44px drawn, not only pressed
+		 * (#209): the watchlist toggle and the magnifier are 44px boxes, the
+		 * lockup and the session word hold a 44px row, and "Sign in" is a
+		 * 44px button (`AccountMenu`). The bar's own padding gives way to
+		 * them, since each box carries its own room round its glyph.
+		 */
+		.topbar {
+			padding: 0 4px;
+		}
+
 		.search {
-			width: 36px;
-			height: 36px;
+			width: var(--target);
+			height: var(--target);
 			justify-content: center;
 			padding: 0;
 		}
@@ -297,10 +308,14 @@
 			display: none;
 		}
 
-		/* The same 36px as the magnifier beside it, and here it takes the
-		 * row's room too: below 768 the bar has it to give. */
 		.rail-toggle {
+			width: var(--target);
+			height: var(--target);
 			margin-inline: 0;
+		}
+
+		.topbar :global(.lockup) {
+			height: var(--target);
 		}
 
 		/*

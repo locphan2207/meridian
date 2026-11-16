@@ -1285,6 +1285,96 @@ async function suiteResponsive(browser) {
 }
 
 /**
+ * The phone's floating tab bar (#209), and every view's last row clear of it.
+ *
+ * The bar floats `--dock-inset` off the left, right and bottom edges, 64px
+ * tall, on glass — or on the opaque raised surface where the reader asks for
+ * reduced transparency (`opaque`). Each view's scroller leaves the bar's
+ * room at its end, so scrolled to the bottom its last child ends above the
+ * bar's top. A route with no bar (sign-in) passes by having none.
+ */
+async function dockClear(page, where, { opaque = false } = {}) {
+	const r = await page.evaluate(async () => {
+		const bar = document.querySelector('.bottom-tabs');
+		if (!bar) return { bar: false };
+		const b = bar.getBoundingClientRect();
+		const cs = getComputedStyle(bar);
+		const scrollers = [...document.querySelectorAll('.workspace *')].filter((el) => {
+			const st = getComputedStyle(el);
+			return /(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 200;
+		});
+		const under = [];
+		for (const el of scrollers) {
+			const was = el.scrollTop;
+			el.scrollTop = el.scrollHeight;
+			await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+			const last = Math.max(...[...el.children].map((c) => c.getBoundingClientRect().bottom));
+			if (last > b.top + 0.5) {
+				under.push({
+					el: `${el.tagName.toLowerCase()}.${String(el.className).replace(/svelte-[\w-]+/g, '').trim()}`,
+					last: Math.round(last),
+					barTop: Math.round(b.top)
+				});
+			}
+			el.scrollTop = was;
+		}
+		const alpha = (() => {
+			const m = cs.backgroundColor.match(/rgba?\(([^)]+)\)/);
+			const parts = m ? m[1].split(/[\s,/]+/).filter(Boolean) : [];
+			return parts.length === 4 ? Number(parts[3]) : 1;
+		})();
+		return {
+			bar: true,
+			left: Math.round(b.left),
+			right: Math.round(innerWidth - b.right),
+			bottom: Math.round(innerHeight - b.bottom),
+			height: Math.round(b.height),
+			blur: /blur/.test(cs.backdropFilter),
+			alpha,
+			scrollers: scrollers.length,
+			under
+		};
+	});
+	if (!r.bar) {
+		check(`${where}: no tab bar to clear`, true, {});
+		return;
+	}
+	check(
+		`${where}: the tab bar floats 10px off the edges, 64px tall`,
+		r.left === 10 && r.right === 10 && r.bottom === 10 && r.height === 64,
+		{ left: r.left, right: r.right, bottom: r.bottom, height: r.height }
+	);
+	if (opaque) {
+		check(`${where}: with transparency reduced the tab bar is opaque`, !r.blur && r.alpha === 1, {
+			blur: r.blur,
+			alpha: r.alpha
+		});
+	} else {
+		check(`${where}: the tab bar is glass`, r.blur && r.alpha < 1, { blur: r.blur, alpha: r.alpha });
+	}
+	check(`${where}: the last row scrolls clear of the tab bar`, r.scrollers > 0 && r.under.length === 0, {
+		scrollers: r.scrollers,
+		under: r.under
+	});
+}
+
+/**
+ * The condensed bar's move (#209): the percentage and then the points,
+ * unbracketed, as the quote header reads since #202 (owner, 15 November
+ * 2026). Read from the bar's text, shown or not, so it holds at every width.
+ */
+async function condensedMove(page, where) {
+	const text = await page.evaluate(
+		() => document.querySelector('[data-condensed-bar] .change')?.textContent.replace(/\s+/g, ' ').trim() ?? ''
+	);
+	check(
+		`${where}: the condensed bar reads the move as "+0.39% +1.39", no brackets`,
+		/^[+−]\d[\d.,]*% [+−]\d[\d.,]*$/.test(text),
+		{ text }
+	);
+}
+
+/**
  * The phone, panel by panel.
  *
  * The responsive suite opens one route at one width and the drawer opens on
@@ -1438,6 +1528,15 @@ async function suitePhone(browser) {
 	);
 	check('phone: the drawer\'s tabs start above y=645', tabsAt < 645, { tabsAt });
 
+	/* The drawer's tabs are 46px tall on a phone (#209). */
+	const tabH = await page.evaluate(() =>
+		[...document.querySelectorAll('[role="tab"]')].map((t) => Math.round(t.getBoundingClientRect().height))
+	);
+	check('phone: the drawer\'s tabs are 46px tall', tabH.length > 0 && tabH.every((h) => h === 46), { tabH });
+
+	await dockClear(page, 'phone: terminal');
+	await condensedMove(page, 'phone');
+
 	await topBarFits(page, 'phone');
 	await asOfLine(page, 'phone');
 
@@ -1533,8 +1632,35 @@ async function suitePhone(browser) {
 			}
 		}
 
-		await assertClean(viewLog, `phone: ${name}`);
+		await dockClear(view, `phone: ${name}`);
 		await shot(view, `phone-${name}`);
+		await view.setViewportSize({ width: 360, height: 780 });
+		await sleep(800);
+		await dockClear(view, `phone 360: ${name}`);
+
+		await assertClean(viewLog, `phone: ${name}`);
+		await view.close();
+	}
+
+	/*
+	 * Reduced transparency (#209): the bar is the opaque raised surface.
+	 * Playwright's `reducedTransparency` does not reach Chromium's media
+	 * feature here, so it is set over CDP.
+	 */
+	{
+		const view = await browser.newPage({
+			viewport: { width: 390, height: 844 },
+			isMobile: true,
+			hasTouch: true
+		});
+		const cdp = await view.context().newCDPSession(view);
+		await cdp.send('Emulation.setEmulatedMedia', {
+			features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }]
+		});
+		await open(view, '/screener');
+		await sleep(2500);
+		await dockClear(view, 'phone: reduced transparency', { opaque: true });
+		await shot(view, 'phone-reduced-transparency');
 		await view.close();
 	}
 }
@@ -1652,16 +1778,31 @@ async function suiteTargets(browser) {
 	for (const [label, viewport, touch] of [
 		['1440', { width: 1440, height: 900 }, false],
 		['820', { width: 820, height: 1180 }, true],
-		['390', { width: 390, height: 844 }, true]
+		['390', { width: 390, height: 844 }, true],
+		['360', { width: 360, height: 780 }, true]
 	]) {
 		const min = touch ? 44 : 24;
+		const phone = viewport.width < 768;
 		const context = await browser.newContext({ viewport, isMobile: touch, hasTouch: touch });
 
-		for (const [name, path] of [
-			['terminal', '/terminal/AAPL'],
-			['screener', '/screener'],
-			['macro', '/macro']
-		]) {
+		/* On a phone every route and every drawer tab (#209); elsewhere the
+		   three views #189 measured. */
+		const routes = phone
+			? [
+					['terminal', '/terminal/AAPL'],
+					['map', '/map'],
+					['screener', '/screener'],
+					['macro', '/macro'],
+					['politicians', '/politicians'],
+					['politician', '/politicians/P000197'],
+					['signin', '/signin']
+				]
+			: [
+					['terminal', '/terminal/AAPL'],
+					['screener', '/screener'],
+					['macro', '/macro']
+				];
+		for (const [name, path] of routes) {
 			const page = await context.newPage();
 			await open(page, path);
 			await sleep(3500);
@@ -1720,6 +1861,22 @@ async function suiteTargets(browser) {
 					ring.remove && ring.opacity === 1 && ring.outline,
 					ring
 				);
+			}
+
+			if (name === 'terminal' && phone) {
+				for (const tab of DRAWER_TABS.filter((t) => t !== 'overview')) {
+					await page.locator(`#drawer-tab-${tab}`).click({ force: true });
+					await sleep(2500);
+					const inTab = await underTarget(page, min);
+					check(`${label}: the ${tab} tab has no control under ${min}×${min}`, inTab.length === 0, {
+						count: inTab.length,
+						small: inTab.slice(0, 8)
+					});
+					if (process.env.TARGETS_VERBOSE) console.log(tab, JSON.stringify(inTab, null, 1));
+				}
+				await page.locator('#drawer-tab-overview').click({ force: true });
+				await sleep(500);
+				await page.evaluate(() => document.querySelector('.centre')?.scrollTo({ top: 0 }));
 			}
 
 			if (name === 'terminal' && touch) {
@@ -1814,6 +1971,21 @@ async function suiteDesk(browser) {
 			await all(page, tab);
 			await shot(page, `desk-${viewport.width}-${tab}`);
 		}
+
+		/* The condensed bar, shown: scrolled into the drawer. */
+		await page.evaluate(() => {
+			const c = document.querySelector('.centre');
+			if (c) c.scrollTop = c.scrollHeight;
+		});
+		await sleep(600);
+		check(
+			`${at}: the condensed bar shows in the drawer`,
+			(await page.locator('[data-condensed-bar].condensed').count()) === 1,
+			{}
+		);
+		await condensedMove(page, at);
+		await shot(page, `desk-${viewport.width}-condensed`);
+		await page.evaluate(() => document.querySelector('.centre')?.scrollTo({ top: 0 }));
 
 		await page.locator('button[aria-label="Search"]').click();
 		await sleep(800);

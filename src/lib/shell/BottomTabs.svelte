@@ -10,18 +10,22 @@
 <!--
 	Below 768 the top nav becomes this bar.
 
-	It used to be five 12.5px labels on a transparent surface under a hairline —
-	which put the app's top-level navigation in the same ink and the same size as
-	the footnote every view ends with, one rule apart, so it read as a second
-	footnote rather than as chrome. Three things changed and only one of them is
-	size: the bar sits on `--raised` so it is a plane, the icon carries the
-	recognition so the label can be quiet, and the active mark moved off the top
-	edge — it was `inset 0 2px 0`, an accent rule on the boundary with the
-	content, which underlined whatever was above it rather than marking the tab
-	below.
+	It floats (#209): `--dock-inset` off the left, right and bottom edges, 64px
+	tall and `--r-dock` round, on glass — the raised surface at 72%, blurred —
+	with an inner hairline and a soft shadow. It is the one place the app puts
+	glass over content, and nothing has to be read through it: what passes
+	under it is a view's rows on their way off the screen. Each view's scroller
+	ends `--dock-clear` lower, so its last row scrolls clear of it. Where
+	`backdrop-filter` is not supported, or the reader asks for reduced
+	transparency, the fill is `--raised` and opaque.
+
+	It is positioned against the frame (`AppFrame`), not laid out in it, so the
+	workspace runs to the bottom of the screen under it. It used to be a 58px
+	strip on `--raised` flush on the content.
 
 	The active treatment is the top bar's, not a second invention: the same
-	`--accent-chip` fill it gives `.nav-item.active` at desk width.
+	`--accent-chip` fill it gives `.nav-item.active` at desk width, behind the
+	icon and the label.
 
 	The watchlist is not a tab. It is the toggle before the logo in the top bar,
 	as it is from 1024 to 1279: on the left, where the rail is at desk width, and
@@ -39,49 +43,62 @@
 
 <style>
 	.bottom-tabs {
-		flex: none;
+		position: absolute;
+		left: var(--dock-inset);
+		right: var(--dock-inset);
+		bottom: calc(var(--dock-inset) + env(safe-area-inset-bottom));
+		/* Over the views and the watchlist's overlay; under the search panel
+		 * (20) and the account menu (10), which open over everything. */
+		z-index: 5;
+		height: var(--dock-h);
 		display: flex;
-		align-items: center;
-		/* A surface, not a strip of text on the workspace's own panel. */
+		align-items: stretch;
+		gap: 2px;
+		padding: 6px;
+		border-radius: var(--r-dock);
 		background: var(--raised);
-		border-top: 1px solid var(--ink-border-faint);
-		/* The bar is the last thing in the frame, so on a phone it is what sits
-		 * under the home indicator. The inset is 0 everywhere else. */
-		padding: 6px 0 calc(5px + env(safe-area-inset-bottom));
+		box-shadow: var(--dock-shadow);
+	}
+
+	@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+		@media not (prefers-reduced-transparency: reduce) {
+			.bottom-tabs {
+				background: var(--dock-fill);
+				backdrop-filter: var(--dock-blur);
+				-webkit-backdrop-filter: var(--dock-blur);
+			}
+		}
 	}
 
 	a {
 		flex: 1;
-		/* Four equal targets on a 390px screen is 97px each, so the label has to
-		 * be free to shrink rather than widen the bar past the viewport. */
+		/* Five equal targets in 370px are 71px each, so the label has to be
+		 * free to shrink rather than widen the bar past the viewport. */
 		min-width: 0;
-		/* 47px of content inside the bar's own padding, so the target clears 44
-		 * before the safe-area inset is counted. */
-		min-height: 47px;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 3px;
+		gap: 2px;
+		border-radius: calc(var(--r-dock) - 6px);
 		color: var(--ink-secondary);
 		text-decoration: none;
-		transition: color var(--dur-hover) var(--ease);
+		transition:
+			color var(--dur-hover) var(--ease),
+			background var(--dur-hover) var(--ease);
 	}
 
-	/* The pill sits behind the icon only — wider than it is tall, so it reads as
-	 * marking the tab rather than boxing the glyph. */
 	.mark {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 42px;
 		height: 24px;
-		border-radius: var(--r-round);
-		transition: background var(--dur-hover) var(--ease);
 	}
 
+	/* 11px at every width: the bar's own size, not the type ladder's lifted
+	 * label, so five words fit 360. */
 	.label {
-		font-size: var(--text-label);
+		font-size: var(--text-dock);
 		font-weight: 500;
 		max-width: 100%;
 		overflow: hidden;
@@ -91,9 +108,6 @@
 
 	a.active {
 		color: var(--accent-text);
-	}
-
-	a.active .mark {
 		background: var(--accent-chip);
 	}
 </style>
