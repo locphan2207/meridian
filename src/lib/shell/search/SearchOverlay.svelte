@@ -8,6 +8,7 @@
 	import { selection } from '$lib/state/selection.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import { screener } from '$lib/state/screener.svelte';
+	import { trapStep } from '$lib/domain/focusTrap';
 	import SearchResultRow from './SearchResultRow.svelte';
 
 	const rowId = (index: number) => `search-result-${index}`;
@@ -114,6 +115,41 @@
 		goto(`/terminal/${selection.symbol}`);
 	}
 
+	/**
+	 * The panel is modal: Tab cycles through its own controls, and closing
+	 * hands focus back to whatever held it before the panel opened (the top
+	 * bar's Search button, usually). An attachment because both halves are
+	 * the panel's own lifetime — it runs on mount and its cleanup on unmount.
+	 */
+	function modal(panel: HTMLElement) {
+		// Read before the field takes focus, which is why the field is focused
+		// here rather than by an attachment of its own: a child's runs first.
+		const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		panel.querySelector('input')?.focus();
+
+		function onkeydown(event: KeyboardEvent) {
+			if (event.key !== 'Tab') return;
+			const stops = [...panel.querySelectorAll<HTMLElement>('input, button:not([tabindex="-1"])')].filter(
+				(el) => el.checkVisibility()
+			);
+			const next = trapStep(stops.indexOf(document.activeElement as HTMLElement), stops.length, event.shiftKey);
+			if (next === undefined) return;
+			event.preventDefault();
+			stops[next].focus();
+		}
+
+		document.addEventListener('keydown', onkeydown, true);
+		return () => {
+			document.removeEventListener('keydown', onkeydown, true);
+			// Only if nothing else took focus: Enter navigates, and the page it
+			// opens may have placed focus itself.
+			const at = document.activeElement;
+			if (before?.isConnected && (!at || at === document.body || panel.contains(at))) {
+				before.focus();
+			}
+		};
+	}
+
 	// Keeping the cursor visible is DOM state, not app state — the one thing
 	// here that genuinely has to reach outside Svelte.
 	$effect(() => {
@@ -126,11 +162,11 @@
 
 {#if search.open}
 	<div class="backdrop">
-		<button class="scrim" aria-label="Close search" onclick={() => search.close()}></button>
+		<button class="scrim" aria-label="Close search" tabindex="-1" onclick={() => search.close()}></button>
 
-		<div class="panel" role="dialog" aria-modal="true" aria-label="Search">
+		<div class="panel" role="dialog" aria-modal="true" aria-label="Search" {@attach modal}>
 			<div class="input-row">
-				<span class="magnifier"><MagnifyingGlass size={17} /></span>
+				<span class="magnifier"><MagnifyingGlass size={18} /></span>
 
 				<input
 					type="text"
@@ -144,14 +180,15 @@
 					aria-activedescendant={search.count ? rowId(search.cursor) : undefined}
 					aria-label="Search symbols, options, sectors and headlines"
 					bind:this={input}
-					{@attach (node) => node.focus()}
 				/>
 
 				{#if search.q}
 					<button class="clear" onclick={clear}>Clear</button>
 				{/if}
 
-				<button class="esc" onclick={() => search.close()}>ESC</button>
+				<!-- The key hint at the desk, a word on a phone, which has no Esc. -->
+				<button class="esc" aria-label="Close search" onclick={() => search.close()}><kbd>esc</kbd></button>
+				<button class="cancel" onclick={() => search.close()}>Cancel</button>
 			</div>
 
 			<div class="results" id="search-results" role="listbox" aria-label="Search results">
@@ -159,7 +196,7 @@
 					<div class="group">
 						<div class="group-head">
 							<span class="group-label">{group.label}</span>
-							<span class="group-hint">{group.hint}</span>
+							{#if group.hint}<span class="group-hint">· {group.hint}</span>{/if}
 						</div>
 
 						{#each group.items as { item, index } (item.key)}
@@ -183,9 +220,9 @@
 			</div>
 
 			<div class="footer">
-				<span class="key"><kbd>↑↓</kbd> move</span>
-				<span class="key"><kbd>↵</kbd> open</span>
-				<span class="key"><kbd>esc</kbd> dismiss</span>
+				<span class="key"><kbd>↑↓</kbd>move</span>
+				<span class="key"><kbd>↵</kbd>open</span>
+				<span class="key"><kbd>esc</kbd>dismiss</span>
 				<div class="spacer"></div>
 
 				<!--
@@ -199,26 +236,37 @@
 					<span class="working failed" title={lookup.error}>listing lookup unavailable</span>
 				{/if}
 
-				<span class="count">{search.count} results</span>
+				<span class="count">{search.count} {search.count === 1 ? 'result' : 'results'}</span>
 			</div>
 		</div>
 	</div>
 {/if}
 
 <style>
+	/*
+	 * Glass at the desk (#248): the panel floats over the page and nothing is
+	 * read through it, which is what principle 5 of #185 allows. It is as
+	 * tall as its results, up to a cap — it used to stretch to the cap
+	 * whatever it held, so seven results left its lower third empty. The
+	 * glass is applied by the tab bar's test (#209): only where
+	 * `backdrop-filter` exists and the reader has not asked for reduced
+	 * transparency; otherwise the panel is `--raised`, opaque, and the scrim
+	 * is a plain tint. Nothing about it animates.
+	 */
 	.backdrop {
 		position: absolute;
 		inset: 0;
 		z-index: 20;
 		display: flex;
 		justify-content: center;
-		padding-top: 88px;
+		align-items: flex-start;
+		padding-top: 84px;
 	}
 
 	.scrim {
 		position: absolute;
 		inset: 0;
-		background: var(--overlay-scrim);
+		background: var(--search-scrim);
 		cursor: default;
 	}
 
@@ -227,12 +275,37 @@
 		width: 680px;
 		max-width: calc(100% - 32px);
 		max-height: min(704px, calc(100% - 120px));
-		background: var(--overlay);
-		border-radius: var(--r-frame);
-		box-shadow: var(--overlay-shadow);
+		background: var(--raised);
+		border-radius: var(--r-search);
+		box-shadow: var(--search-shadow);
 		overflow: hidden;
 		display: flex;
 		flex-direction: column;
+	}
+
+	@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+		@media not (prefers-reduced-transparency: reduce) {
+			.scrim {
+				backdrop-filter: var(--search-scrim-blur);
+				-webkit-backdrop-filter: var(--search-scrim-blur);
+			}
+
+			.panel {
+				background: var(--search-fill);
+				backdrop-filter: var(--search-blur);
+				-webkit-backdrop-filter: var(--search-blur);
+			}
+		}
+	}
+
+	kbd {
+		padding: 2px 6px;
+		border-radius: 5px;
+		background: var(--search-kbd);
+		color: var(--ink-secondary);
+		font-family: var(--font-num);
+		font-size: var(--text-tag);
+		line-height: 1.35;
 	}
 
 	/* ---- Input row ------------------------------------------------------ */
@@ -241,27 +314,28 @@
 		flex: none;
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		height: 52px;
-		padding: 0 16px;
-		border-bottom: 1px solid var(--ink-rule-soft);
+		gap: 12px;
+		height: 58px;
+		padding: 0 18px;
+		border-bottom: 1px solid var(--ink-rule-faint);
 	}
 
 	.magnifier {
 		display: flex;
-		color: var(--accent);
+		color: var(--ink-secondary);
 	}
 
 	input {
 		flex: 1;
-		height: 100%;
+		height: 44px;
 		min-width: 0;
+		padding: 0;
 		border: none;
 		outline: none;
 		background: transparent;
 		color: var(--ink-body);
 		font-family: inherit;
-		font-size: calc(17px * var(--type-scale) + var(--type-lift));
+		font-size: calc(18px * var(--type-scale));
 		letter-spacing: -0.01em;
 	}
 
@@ -271,27 +345,28 @@
 
 	.clear {
 		flex: none;
-		padding: 3px 8px;
-		border-radius: var(--r-chip);
-		background: var(--ink-hover);
-		color: rgb(var(--ink) / 0.6);
-		font-size: var(--text-small);
+		height: 30px;
+		padding: 0 10px;
+		border-radius: 7px;
+		color: var(--ink-secondary);
+		font-size: var(--text-ui);
 		transition: background var(--dur-hover) var(--ease);
 	}
 
 	.clear:hover {
-		background: rgb(var(--ink) / 0.18);
+		background: var(--ink-hover);
 	}
 
+	/* The hint is the visible part; the button around it is the 30px press. */
 	.esc {
-		font-family: var(--font-num);
 		flex: none;
-		padding: 3px 7px;
-		border: 1px solid rgb(var(--ink) / 0.18);
-		border-radius: 5px;
-		color: var(--ink-label);
-		font-size: var(--text-micro);
-		letter-spacing: 0.06em;
+		display: flex;
+		align-items: center;
+		height: 30px;
+	}
+
+	.cancel {
+		display: none;
 	}
 
 	/* ---- Results -------------------------------------------------------- */
@@ -300,33 +375,32 @@
 		flex: 1;
 		min-height: 0;
 		overflow: auto;
-		padding: 8px;
+		padding: 10px 8px 8px;
 	}
 
 	.group {
 		display: flex;
 		flex-direction: column;
-		gap: 2px;
-		padding-bottom: 6px;
+	}
+
+	.group + .group {
+		margin-top: 10px;
 	}
 
 	.group-head {
 		display: flex;
 		align-items: baseline;
-		gap: 8px;
-		padding: 8px 12px 4px;
+		gap: 4px;
+		padding: 6px 10px;
+		font-size: var(--text-caption);
 	}
 
 	.group-label {
-		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-caption);
+		font-weight: 600;
+		color: var(--ink-body);
 	}
 
 	.group-hint {
-		font-size: var(--text-caption);
 		color: var(--ink-caption);
 	}
 
@@ -372,26 +446,18 @@
 		flex: none;
 		display: flex;
 		align-items: center;
-		gap: 14px;
-		padding: 8px 16px;
-		border-top: 1px solid var(--ink-rule-soft);
-		background: var(--panel);
+		gap: 16px;
+		height: 42px;
+		padding: 0 18px;
+		border-top: 1px solid var(--ink-rule-faint);
 		font-size: var(--text-caption);
-		color: var(--ink-caption-dim);
+		color: var(--ink-secondary);
 	}
 
 	.key {
 		display: flex;
 		align-items: center;
-		gap: 5px;
-	}
-
-	kbd {
-		padding: 1px 5px;
-		border-radius: var(--r-pill);
-		background: var(--ink-hover);
-		font: inherit;
-		font-family: var(--font-num);
+		gap: 6px;
 	}
 
 	.spacer {
@@ -407,52 +473,92 @@
 	}
 
 	.count {
-		font-family: var(--font-num);
+		color: var(--ink-caption);
 		font-variant-numeric: tabular-nums;
 	}
 
+	/* Touch, phone and tablet alike: the input row's two controls take a full
+	 * 44px press, which the 58px row has room for. */
+	@media (max-width: 1023px) {
+		.clear,
+		.esc {
+			height: 44px;
+		}
+
+		.esc {
+			min-width: 44px;
+			justify-content: center;
+		}
+	}
+
 	/*
-	 * The phone: a sheet, not a floating palette.
+	 * The phone: a full-screen sheet, not a floating palette (#248).
 	 *
-	 * The panel is a 680px card held 88px down from the top with a 704px cap,
-	 * which on an 844px screen is a card covering almost everything, rounded on
-	 * all four corners, with a strip of dimmed terminal above and below it and
-	 * — since a phone match list is usually one or two rows — six hundred
-	 * pixels of empty panel under the results. It reads as a dialog that failed
-	 * to size itself.
-	 *
-	 * A sheet from the top instead: full width, square at the top edge, as tall
-	 * as it needs up to most of the screen. The scrim is still there and still
-	 * dismisses, so the way out is unchanged.
-	 *
-	 * The keyboard legend goes with it. `↑↓ move` and `esc dismiss` name keys a
-	 * phone does not have, and the three of them wrapped the footer onto two
-	 * lines to say so; what is left is the half that is true here — whether the
-	 * listings search is still working, and how many names matched.
+	 * Opaque on `--desk`, edge to edge, over the tab bar: a phone match list
+	 * is usually one or two rows, and a card held off the top with dimmed
+	 * terminal around it read as a dialog that failed to size itself. The
+	 * input row carries Clear and Cancel, each a 44px press; the key hints go,
+	 * since a phone has none of those keys, and the count sits under the list.
 	 */
 	@media (max-width: 767px) {
 		.backdrop {
 			padding-top: 0;
+			align-items: stretch;
 		}
 
 		.panel {
 			width: 100%;
 			max-width: 100%;
-			max-height: 100%;
-			border-radius: 0 0 var(--r-frame) var(--r-frame);
+			max-height: none;
+			border-radius: 0;
+			padding-bottom: env(safe-area-inset-bottom);
 		}
 
-		/* 18px with the phone's lift; 16 is the floor that stops iOS zooming
-		 * the page on focus. Kept explicit here so a future trim of the desk
-		 * size can't take it below. */
+		.panel,
+		.scrim {
+			background: var(--desk);
+			box-shadow: none;
+			backdrop-filter: none;
+			-webkit-backdrop-filter: none;
+		}
+
+		.input-row {
+			height: 60px;
+			padding: 0 12px;
+		}
+
+		/* 16 is the floor below which iOS zooms the page on focus. */
 		input {
-			font-size: calc(17px * var(--type-scale) + var(--type-lift));
+			font-size: max(16px, calc(18px * var(--type-scale)));
+		}
+
+		.clear {
+			height: 44px;
+		}
+
+		.esc {
+			display: none;
+		}
+
+		.cancel {
+			display: block;
+			flex: none;
+			height: 44px;
+			padding: 0 8px;
+			color: var(--accent-text);
+			font-size: var(--text-body);
+			font-weight: 500;
+		}
+
+		.results {
+			padding: 10px 8px 0;
 		}
 
 		.footer {
-			padding: 8px 14px;
-			/* Nothing left of the legend, so the count sits where it is read. */
-			justify-content: flex-end;
+			height: auto;
+			padding: 12px 20px 20px;
+			border-top: none;
+			font-size: var(--text-ui);
 		}
 
 		.key,
