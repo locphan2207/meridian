@@ -460,3 +460,66 @@ export function daysUntil(isoDate: string, now: number = Date.now()): number | u
 	const from = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
 	return Math.round((Date.UTC(y, m - 1, d) - from) / 86_400_000);
 }
+
+/* ---- The bar cards' words ------------------------------------------------ */
+
+/**
+ * Which way a print's verdict points, for its mark (#242): a beat points up, a
+ * miss down, a split or an in-line print is level, and a print with no EPS
+ * surprise to judge has no mark at all — absent draws nothing.
+ */
+export function verdictLean(verdict: EarningsVerdict): 'up' | 'down' | 'level' | undefined {
+	if (verdict === 'DOUBLE BEAT' || verdict === 'BEAT') return 'up';
+	if (verdict === 'DOUBLE MISS' || verdict === 'MISS') return 'down';
+	if (verdict === 'MIXED' || verdict === 'IN LINE') return 'level';
+	return undefined;
+}
+
+/** The verdict as the word beside its mark, in sentence case: "Double beat". */
+export function verdictWord(verdict: EarningsVerdict): string {
+	if (verdict === 'ABSENT') return 'No verdict';
+	const lower = verdict.toLowerCase();
+	return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
+/**
+ * "EPS 2.05 vs 1.98 est" — the print against its consensus, on the card under
+ * the verdict. A side that is missing is a dash, never a zero; with neither
+ * there is no line.
+ */
+export function epsAgainst(actual?: number, estimate?: number): string | undefined {
+	const fig = (v?: number) =>
+		v === undefined || !Number.isFinite(v) ? '—' : `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}`;
+	if (fig(actual) === '—' && fig(estimate) === '—') return undefined;
+	return `EPS ${fig(actual)} vs ${fig(estimate)} est`;
+}
+
+/**
+ * Which session the reactions were measured from, as the caveat words it:
+ * the company's standing slot, or — with none scheduled — the busier of the
+ * two sessions by volume, or the report day itself.
+ */
+export function alignmentText(fromVolume: boolean, unread: boolean): string {
+	if (fromVolume)
+		return `the busier of the report day and the next session, by volume, since none is scheduled.${unread ? ' A print whose next session has not traded yet is read as before the open.' : ''}`;
+	if (unread) return 'the report day, as for a report before the open, since none is scheduled.';
+	return "this company's usual one.";
+}
+
+/**
+ * The tab's caveats, one point each (#242). The words are the paragraph they
+ * replace, unchanged: what a move is, which session it is measured from (and,
+ * while Nasdaq's surprise table is silent, where the report days came from),
+ * why there is no revenue consensus, and where the expected move lives.
+ */
+export function earningsCaveats(alignment: string, fromCalendar: boolean): string[] {
+	return [
+		'Moves are closing prices around the print, measured from the last close before it. A gap is that close to the next open.',
+		`Past reports carry no published session, so the windows are aligned to ${alignment}`,
+		...(fromCalendar
+			? ["Report days are read off Nasdaq's earnings calendar, because its surprise table is not answering."]
+			: []),
+		'No keyless source publishes a revenue consensus, so the next print shows its EPS estimate only.',
+		"Each expiry's expected move is on the Option chain tab."
+	];
+}

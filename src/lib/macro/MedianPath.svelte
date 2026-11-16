@@ -18,28 +18,36 @@
 	 * ordered — current, one year, two, three, longer run — so this is a series
 	 * over time and left-to-right is earlier-to-later, as it is on any chart.
 	 *
-	 * The current target midpoint is drawn behind it as a reference rule: a path
-	 * is only a forecast against where the rate actually is.
+	 * The current target range is drawn behind it as a tinted band, labelled
+	 * "target range today" (#241): a path is only a forecast against where the
+	 * rate actually is, and the range is what the Committee set, not a midpoint
+	 * this panel computed.
+	 *
+	 * The line is the accent — a series with no direction, which is one of the
+	 * two jobs the accent keeps (`design/README.md`) — and the values are ink.
 	 */
 	interface Props {
 		projections: ApiRateProjection[];
-		/** Midpoint of the current target range, for the reference rule. */
-		midpoint?: number;
+		/** The current target range, for the band behind the path. */
+		low?: number;
+		high?: number;
 	}
 
-	let { projections, midpoint }: Props = $props();
+	let { projections, low, high }: Props = $props();
+
+	const band = $derived(low !== undefined && high !== undefined ? { low, high } : undefined);
 
 	let width = $state(0);
 
-	const H = 104;
-	const TOP = 26;
-	const BOTTOM = 76;
+	const H = 150;
+	const TOP = 30;
+	const BOTTOM = 112;
 	const PAD = 30;
 
 	/** Domain padded to a quarter point either side, so a flat path is not a line on the axis. */
 	const bounds = $derived.by(() => {
 		const values = projections.map((p) => p.percent);
-		if (midpoint !== undefined) values.push(midpoint);
+		if (band) values.push(band.low, band.high);
 		if (!values.length) return { lo: 0, hi: 1 };
 		const lo = Math.min(...values) - 0.25;
 		const hi = Math.max(...values) + 0.25;
@@ -62,9 +70,9 @@
 	const reported = $derived(projections.some((p) => p.reported));
 </script>
 
-<section class="panel island">
+<section class="panel island" aria-labelledby="macro-median">
 	<header>
-		<span class="label">The Committee’s median path</span>
+		<h2 class="heading" id="macro-median">The Committee’s median path</h2>
 		<span class="caption">
 			{#if projections.length}
 				Medians only, not the nineteen dots{reported ? '' : ' · previous round, carried forward'}
@@ -79,17 +87,15 @@
 			<p class="empty">{NONE}</p>
 		{:else if width > 0}
 			<svg {width} height={H} role="img" aria-label="Median projected policy rate by horizon">
-				{#if midpoint !== undefined}
-					<line
-						x1={PAD}
-						y1={y(midpoint)}
-						x2={x(projections.length - 1)}
-						y2={y(midpoint)}
-						class="reference"
+				{#if band}
+					<rect
+						x="0"
+						y={y(band.high)}
+						{width}
+						height={Math.max(y(band.low) - y(band.high), 1)}
+						class="band"
 					/>
-					<text x={x(projections.length - 1) + 6} y={y(midpoint) + 3} class="reference-label">
-						today
-					</text>
+					<text x="4" y={y(band.low) + 14} class="band-label">target range today</text>
 				{/if}
 
 				<polyline points={path} class="path" />
@@ -124,46 +130,49 @@
 </section>
 
 <style>
+	/* A flex item of the page's top row, which wraps (`+page.svelte`). */
 	.panel {
+		flex: 2.2 1 480px;
 		display: flex;
 		flex-direction: column;
-		padding: 13px 16px 10px;
+		padding: 18px 20px;
 		min-width: 0;
 	}
 
 	header {
 		display: flex;
 		align-items: baseline;
-		gap: 10px;
+		gap: 4px 10px;
 		flex-wrap: wrap;
 	}
 
-	.label {
-		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-label);
+	.heading {
+		margin: 0;
+		font-size: var(--text-ui);
+		font-weight: 600;
+		color: var(--ink-body);
 	}
 
 	.caption {
-		font-size: var(--text-label);
-		color: var(--ink-caption);
+		font-size: var(--text-caption);
+		color: var(--ink-label);
 	}
 
 	.plot {
 		flex: 1;
 		min-width: 0;
-		margin-top: 4px;
+		max-width: 620px;
+		margin-top: 6px;
 	}
 
 	.disclosure {
 		margin: 0;
-		padding-top: 8px;
-		font-size: var(--text-label);
+		padding-top: 10px;
+		font-size: var(--text-caption);
 		line-height: 1.5;
-		color: var(--ink-caption);
-		max-width: 88ch;
+		color: var(--ink-secondary);
+		max-width: 64ch;
+		text-wrap: pretty;
 	}
 
 	.empty {
@@ -179,23 +188,24 @@
 		overflow: visible;
 	}
 
-	.reference {
-		stroke: var(--ink-border-faint);
-		stroke-width: 1;
-		stroke-dasharray: 3 3;
+	.band {
+		fill: var(--accent-band);
 	}
 
-	.reference-label,
-	.horizon {
+	.band-label {
 		font-family: var(--font-num);
-		font-size: var(--text-micro);
+		font-size: var(--text-label);
+		fill: var(--ink-label);
+		/* At the left, under the band: the horizons nearest today sit in or
+		   above it, so the left end below it is the one place a path that is
+		   falling (or flat) leaves clear. */
+		text-anchor: start;
+	}
+
+	.horizon {
+		font-size: var(--text-caption);
 		fill: var(--ink-label);
 		text-anchor: middle;
-	}
-
-	.reference-label {
-		text-anchor: start;
-		fill: var(--ink-caption);
 	}
 
 	.path {
@@ -206,14 +216,17 @@
 		stroke-linejoin: round;
 	}
 
+	/* Hollow points, the island's own surface inside the accent ring. */
 	.dot {
-		fill: var(--accent);
+		fill: var(--panel);
+		stroke: var(--accent);
+		stroke-width: 2;
 	}
 
 	.value {
 		font-family: var(--font-num);
 		font-size: var(--text-row);
-		fill: var(--ink-value);
+		fill: var(--ink-body);
 		text-anchor: middle;
 	}
 
@@ -244,6 +257,18 @@
 		.dot,
 		.value {
 			animation: none;
+		}
+	}
+
+	/* The phone: the path takes the full width under the two-up pair. */
+	@media (max-width: 767px) {
+		.panel {
+			grid-column: 1 / -1;
+			padding: 16px;
+		}
+
+		.plot {
+			max-width: none;
 		}
 	}
 </style>
