@@ -1,15 +1,27 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import Chip from '$lib/ui/Chip.svelte';
 	import { screener } from '$lib/state/screener.svelte';
 	import type { ApiScreenFilter, ScreenColumn, ScreenOp } from '$lib/data/api';
-	import { COLUMNS, OPS, OP_LABELS, SHORTCUTS, parseAmount, shortcutLabel } from '$lib/domain/marketScreen';
+	import {
+		COLUMNS,
+		OPS,
+		OP_LABELS,
+		PRESETS,
+		describeParts,
+		parseAmount,
+		presetLabel
+	} from '$lib/domain/marketScreen';
 
 	/*
-	 * Three rows. The sectors and the shortcuts are one-click ways to write a
-	 * filter; the third row is every filter in force, as pills, and the builder
-	 * that writes one on any column. Every click is a new URL — the screener's
-	 * state is its address (`state/screener.svelte.ts`) — so Back undoes it.
+	 * The query bar (#208): one field holding every filter in force as a
+	 * token, "Add a filter" (the builder, which writes one on any column), and
+	 * at the right a Sector menu and Reset; under it, one quiet row of
+	 * presets. It replaced 22 bordered chips in three labelled rows with the
+	 * applied filters on a fourth. The tokens are a rendering of
+	 * `screener.query.filters` and nothing else, so every filter a URL can
+	 * carry — the builder's included — is a token with its own remove button.
+	 * Every click is a new URL — the screener's state is its address
+	 * (`state/screener.svelte.ts`) — so Back undoes it.
 	 */
 	const nav = (href: string) => goto(href, { keepFocus: true, noScroll: true });
 
@@ -19,9 +31,12 @@
 		screener.query.filters.find((x) => x.column === 'sector' && x.op === 'is' && !x.value.includes('|'))
 			?.value
 	);
-	const otherSectorFilters = $derived(screener.query.filters.some((x) => x.column === 'sector'));
+	/** A sector filter the menu cannot show as one choice: several, or "is not". */
+	const otherSectorFilters = $derived(sector === undefined && screener.query.filters.some((x) => x.column === 'sector'));
+	const SEVERAL = '__several';
 
 	function pickSector(name: string | undefined) {
+		if (name === SEVERAL) return;
 		if (name === undefined) {
 			nav(
 				screener.href({
@@ -38,6 +53,10 @@
 	/* ---- The builder ---------------------------------------------------- */
 
 	let open = $state(false);
+	const builderId = 'screener-builder';
+	const n = (x: number) => x.toLocaleString('en-US');
+	/** The filter whose removal would show the most names, while the result is empty. */
+	const blocking = $derived(screener.result?.total === 0 ? screener.result.blocking?.index : undefined);
 	let column = $state<ScreenColumn>('cap');
 	let op = $state<ScreenOp>('gt');
 	let value = $state('');
@@ -101,52 +120,59 @@
 </script>
 
 <div class="filters">
-	<div class="row" data-sideways>
-		<span class="group-label">Sector</span>
-		<div class="chips">
-			<Chip label="All" active={!otherSectorFilters} onclick={() => pickSector(undefined)} />
-			{#each screener.sectors as name (name)}
-				<Chip label={name} active={sector === name} onclick={() => pickSector(name)} />
-			{/each}
-		</div>
-	</div>
-
-	<div class="row" data-sideways>
-		{#each SHORTCUTS as { group, items }, g (group)}
-			{#if g > 0}<span class="divider"></span>{/if}
-			<span class="group-label">{group}</span>
-			<div class="chips">
-				{#each items as fs (shortcutLabel(fs))}
-					<Chip label={shortcutLabel(fs)} active={screener.has(fs)} onclick={() => nav(screener.toggleFilters(fs))} />
-				{/each}
-			</div>
+	<!--
+		The field. Tokens wrap onto a second line rather than scroll: every
+		filter in force stays in view with its remove button. In the DOM the
+		remove buttons come first, then "Add a filter", then the Sector menu and
+		Reset, then the presets — the order they read in.
+	-->
+	<div class="bar">
+		{#each screener.pills as pill, i (`${pill.column}:${pill.op}:${pill.value}`)}
+			{@const words = describeParts(pill)}
+			<span
+				class="token"
+				data-blocking={blocking === i || undefined}
+				title={pill.unchecked
+					? `${n(pill.unchecked)} names have no ${COLUMNS[pill.column].label} to check`
+					: undefined}
+			>
+				<span class="t-label">{words.label}</span>
+				<span class="t-op">{words.op}</span>
+				<span class="t-value">{words.value}</span>
+				{#if pill.unchecked}<span class="unchecked">· {n(pill.unchecked)} unchecked</span>{/if}
+				<button class="remove" aria-label="Remove the filter {pill.label}" onclick={() => nav(screener.withoutFilter(i))}>
+					<svg viewBox="0 0 14 14" aria-hidden="true"><path d="m3.5 3.5 7 7M10.5 3.5l-7 7" /></svg>
+				</button>
+			</span>
 		{/each}
-	</div>
 
-	<div class="row pills">
-		<span class="group-label">Filters</span>
-		<div class="pill-list">
-			{#each screener.pills as pill, i (`${pill.column}:${pill.op}:${pill.value}`)}
-				<span class="pill" title={pill.unchecked ? `${pill.unchecked.toLocaleString('en-US')} names have no ${COLUMNS[pill.column].label} to check` : undefined}>
-					<span class="pill-label">{pill.label}</span>
-					{#if pill.unchecked}<span class="unchecked">{pill.unchecked.toLocaleString('en-US')} unchecked</span>{/if}
-					<button
-						class="drop"
-						aria-label="Remove filter {pill.label}"
-						onclick={() => nav(screener.withoutFilter(i))}>×</button
-					>
-				</span>
-			{:else}
-				<span class="none">None: every listing</span>
-			{/each}
-			<button class="add" aria-expanded={open} onclick={() => (open = !open)}>
-				{open ? 'Close' : '+ Filter'}
-			</button>
-		</div>
+		<button class="add" aria-expanded={open} aria-controls={builderId} onclick={() => (open = !open)}>
+			<svg viewBox="0 0 14 14" aria-hidden="true"><path d={open ? 'm3.5 3.5 7 7M10.5 3.5l-7 7' : 'M7 2.5v9M2.5 7h9'} /></svg>
+			{open ? 'Close' : 'Add a filter'}
+		</button>
+
+		<span class="grow"></span>
+
+		<label class="sector">
+			<span class="sr">Sector</span>
+			<select
+				value={otherSectorFilters ? SEVERAL : (sector ?? '')}
+				onchange={(e) => pickSector(e.currentTarget.value || undefined)}
+			>
+				<option value="">All sectors</option>
+				{#if otherSectorFilters}<option value={SEVERAL} disabled>Several sectors</option>{/if}
+				{#each screener.sectors as name (name)}
+					<option value={name}>{name}</option>
+				{/each}
+			</select>
+			<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" /></svg>
+		</label>
+
+		<button class="reset" onclick={() => nav(screener.resetHref())}>Reset</button>
 	</div>
 
 	{#if open}
-		<form class="builder" onsubmit={add}>
+		<form class="builder" id={builderId} onsubmit={add}>
 			<label class="field">
 				<span class="sr">Column</span>
 				<select value={column} onchange={(e) => chooseColumn(e.currentTarget.value as ScreenColumn)}>
@@ -180,6 +206,20 @@
 			{#if problem}<span class="problem" role="alert">{problem}</span>{/if}
 		</form>
 	{/if}
+
+	<!--
+		The presets: plain text buttons, no borders, one row. A preset already
+		in force is pressed, and pressing it again takes its token off. On a
+		phone the row scrolls sideways rather than wrap into four lines of 44px
+		targets, as the chip rows it replaced did.
+	-->
+	<div class="presets" data-sideways>
+		<span class="try">Try</span>
+		{#each PRESETS as f (`${f.column}:${f.op}:${f.value}`)}
+			{@const on = screener.has([f])}
+			<button class="preset" aria-pressed={on} onclick={() => nav(screener.toggleFilters([f]))}>{presetLabel(f)}</button>
+		{/each}
+	</div>
 </div>
 
 <style>
@@ -187,142 +227,211 @@
 		flex: none;
 		display: flex;
 		flex-direction: column;
-		gap: 7px;
-		padding: 11px 16px 12px;
-	}
-
-	.row {
-		display: flex;
-		align-items: center;
 		gap: 10px;
+		padding: 2px 16px 14px;
 	}
 
-	.group-label {
-		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-caption-dim);
-		flex: none;
-	}
+	/* ---- The field ------------------------------------------------------ */
 
-	/* A row's first label holds its column. Written in its own step, since it
-	   is text that must stay whole: "FILTERS" in Geist Mono with its tracking
-	   is 4.8em (#198); 56px, and 44 on a phone, cut it and "SECTOR". */
-	.row > .group-label:first-child {
-		width: calc(4.9 * var(--text-micro));
-	}
-
-	.chips {
-		display: flex;
-		gap: 5px;
-		flex: none;
-	}
-
-	.divider {
-		width: 1px;
-		height: 16px;
-		background: var(--ink-rule);
-		display: block;
-		flex: none;
-		margin: 0 4px;
-	}
-
-	/* Sideways rows scroll rather than wrap: one line each, every chip one tap away. */
-	.row[data-sideways] {
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-
-	.row[data-sideways]::-webkit-scrollbar {
-		display: none;
-	}
-
-	.pills {
-		align-items: flex-start;
-	}
-
-	.pills > .group-label {
-		padding-top: 5px;
-	}
-
-	.pill-list {
+	.bar {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 5px;
-		min-width: 0;
+		align-items: center;
+		gap: 8px;
+		min-height: 46px;
+		padding: 6px 8px;
+		border-radius: var(--r-field);
+		background: var(--raised);
+		box-shadow: inset 0 0 0 1px var(--ink-rule-faint);
 	}
 
-	.pill {
+	.token {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
-		font-size: var(--text-small);
-		padding: 2px 4px 2px 9px;
-		border-radius: var(--r-chip);
-		background: var(--accent-chip-active);
-		color: var(--accent-text);
+		gap: 7px;
+		min-height: 32px;
 		max-width: 100%;
+		padding: 0 3px 0 11px;
+		border-radius: var(--r-control);
+		background: var(--accent-chip);
+		font-size: var(--text-ui);
+		white-space: nowrap;
 	}
 
-	.pill-label {
-		white-space: nowrap;
+	/* The filter that emptied the result, while it is empty: the one the
+	   no-matches offer would drop. */
+	.token[data-blocking] {
+		box-shadow: inset 0 0 0 1px var(--accent);
+	}
+
+	.t-label {
+		color: var(--ink-secondary);
+	}
+
+	.t-op {
+		font-family: var(--font-num);
+		color: var(--accent-text);
+	}
+
+	.t-value {
+		font-family: var(--font-num);
+		font-weight: 500;
+		color: var(--ink-body);
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 
 	.unchecked {
 		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		color: var(--ink-caption);
-		white-space: nowrap;
+		font-size: var(--text-caption);
+		color: var(--ink-secondary);
 	}
 
-	.drop {
-		min-width: var(--target);
-		min-height: var(--target);
-		font-size: var(--text-row);
-		line-height: 1;
-		padding: 1px 5px;
-		color: var(--ink-tertiary);
+	svg {
+		flex: none;
+		width: 14px;
+		height: 14px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	/* 26px inside a 32px token on a desk; the touch floor below 1024 (#189). */
+	.remove {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: max(26px, var(--target));
+		height: max(26px, var(--target));
 		border-radius: var(--r-chip);
+		color: var(--ink-secondary);
+		transition: background var(--dur-hover) var(--ease);
 	}
 
-	.drop:hover {
+	.remove:hover {
 		color: var(--ink-body);
 		background: var(--ink-hover);
 	}
 
-	.none {
-		font-size: var(--text-small);
-		color: var(--ink-caption-dim);
-		padding: 3px 0;
-	}
-
-	/* "+ Filter", and the pills' ×: the target's height (#189). */
-	.add {
+	.add,
+	.reset,
+	.sector select {
 		display: inline-flex;
 		align-items: center;
-		min-height: var(--target);
-		font-size: var(--text-small);
-		padding: 3px 9px;
-		border-radius: var(--r-chip);
-		border: 1px dashed var(--ink-border-soft);
-		color: var(--ink-value);
+		gap: 6px;
+		min-height: max(32px, var(--target));
+		padding: 0 11px;
+		border-radius: var(--r-control);
+		font-size: var(--text-ui);
 		white-space: nowrap;
+		transition: background var(--dur-hover) var(--ease);
 	}
 
-	.add:hover {
+	.add {
 		color: var(--accent-text);
-		border-color: var(--accent);
+		font-weight: 500;
 	}
+
+	.add:hover,
+	.reset:hover,
+	.sector select:hover {
+		background: var(--ink-hover);
+	}
+
+	.grow {
+		flex: 1 1 0;
+	}
+
+	/* A native menu dressed as the bar's buttons: the platform's own list,
+	   keyboard and screen-reader behaviour, on a phone its wheel. */
+	.sector {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		min-width: 0;
+	}
+
+	.sector select {
+		appearance: none;
+		field-sizing: content;
+		max-width: 220px;
+		padding-right: 28px;
+		font: inherit;
+		font-size: var(--text-ui);
+		color: var(--ink-secondary);
+		background: none;
+		border: 0;
+		text-overflow: ellipsis;
+		cursor: pointer;
+	}
+
+	.sector select:focus-visible {
+		outline: 1px solid var(--accent);
+		outline-offset: 0;
+	}
+
+	.chev {
+		position: absolute;
+		right: 10px;
+		width: 12px;
+		height: 12px;
+		color: var(--ink-secondary);
+		pointer-events: none;
+	}
+
+	.reset {
+		font-weight: 500;
+		color: var(--ink-body);
+		box-shadow: inset 0 0 0 1px var(--ink-border-faint);
+	}
+
+	/* ---- The presets ---------------------------------------------------- */
+
+	.presets {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 18px;
+		padding: 0 2px;
+	}
+
+	.try {
+		font-family: var(--font-num);
+		font-size: var(--text-micro);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--ink-label);
+	}
+
+	/* Text, not chips: 28px tall on a desk, which clears the 24px target
+	   (#189); the touch floor below 1024. */
+	.preset {
+		min-height: max(28px, var(--target));
+		font-size: var(--text-ui);
+		color: var(--ink-secondary);
+		white-space: nowrap;
+		transition: color var(--dur-hover) var(--ease);
+	}
+
+	.preset:hover {
+		color: var(--ink-body);
+	}
+
+	.preset[aria-pressed='true'] {
+		color: var(--accent-text);
+		font-weight: 500;
+	}
+
+	/* ---- The builder ---------------------------------------------------- */
 
 	.builder {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 6px;
-		padding-left: 66px;
 	}
 
 	.field {
@@ -335,8 +444,8 @@
 		max-width: 260px;
 	}
 
-	select,
-	input {
+	.field select,
+	.field input {
 		min-height: var(--target);
 		font: inherit;
 		font-size: var(--text-row);
@@ -349,8 +458,8 @@
 		width: 100%;
 	}
 
-	select:focus-visible,
-	input:focus-visible {
+	.field select:focus-visible,
+	.field input:focus-visible {
 		outline: 1px solid var(--accent);
 		outline-offset: 0;
 	}
@@ -383,15 +492,32 @@
 		white-space: nowrap;
 	}
 
+	/*
+	 * Below 768 the field takes the island's width, and the presets are one
+	 * line that scrolls sideways (`data-sideways`): seven 44px targets wrapped
+	 * at 390 were four lines before the first result.
+	 */
 	@media (max-width: 767px) {
 		.filters {
-			padding: 9px 0 10px;
-			gap: 6px;
+			padding: 0 12px 10px;
+			gap: 8px;
 		}
 
-		.row,
-		.builder {
+		.bar {
+			padding: 4px 6px;
+			gap: 4px 6px;
+		}
+
+		.presets {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+			margin: 0 -12px;
 			padding: 0 12px;
+		}
+
+		.presets::-webkit-scrollbar {
+			display: none;
 		}
 	}
 </style>

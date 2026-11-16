@@ -45,7 +45,7 @@ class ScreenerState {
 
 	rows = $derived(this.result?.rows.map(toRow) ?? []);
 	total = $derived(this.result?.total ?? 0);
-	/** The pills: each filter, its words, and how many names it could not check. */
+	/** The query bar's tokens: each filter, its words, and how many names it could not check. */
 	pills = $derived(
 		(this.result && this.#key(this.query) === this.#loadedKey
 			? this.result.filters
@@ -125,7 +125,7 @@ class ScreenerState {
 		return this.href({ ...this.query, filters: [...rest, f], page: 1 });
 	}
 
-	/** Several filters on, or off if they are all already on: a shortcut chip. */
+	/** Several filters on, or off if they are all already on: a preset. */
 	toggleFilters(fs: ApiScreenFilter[]): string {
 		const same = (a: ApiScreenFilter, b: ApiScreenFilter) =>
 			a.column === b.column && a.op === b.op && a.value === b.value;
