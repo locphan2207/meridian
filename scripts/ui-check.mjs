@@ -1367,6 +1367,38 @@ async function dockClear(page, where, { opaque = false } = {}) {
 }
 
 /**
+ * The search panel's glass (#248): at the desk the panel is the raised
+ * surface at 78% with a blur, and as tall as its results; with transparency
+ * reduced it is opaque and unblurred. A phone's sheet is opaque either way.
+ */
+async function searchGlass(page, where, { opaque = false } = {}) {
+	const r = await page.evaluate(() => {
+		const panel = document.querySelector('[role="dialog"][aria-label="Search"]');
+		if (!panel) return { panel: false };
+		const cs = getComputedStyle(panel);
+		const bg = cs.backgroundColor;
+		const slash = bg.match(/\/\s*([\d.]+)\s*\)$/);
+		const rgba = bg.match(/^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/);
+		return {
+			panel: true,
+			blur: /blur/.test(cs.backdropFilter),
+			alpha: slash ? Number(slash[1]) : rgba ? Number(rgba[1]) : 1,
+			radius: cs.borderTopLeftRadius,
+			width: Math.round(panel.getBoundingClientRect().width)
+		};
+	});
+	if (!r.panel) {
+		check(`${where}: the search panel is open`, false, {});
+		return;
+	}
+	if (opaque) {
+		check(`${where}: the search panel is opaque`, !r.blur && r.alpha === 1, r);
+	} else {
+		check(`${where}: the search panel is glass, 680 wide, radius 18`, r.blur && r.alpha < 1 && r.width === 680 && r.radius === '18px', r);
+	}
+}
+
+/**
  * The condensed bar's move (#209): the percentage and then the points,
  * unbracketed, as the quote header reads since #202 (owner, 15 November
  * 2026). Read from the bar's text, shown or not, so it holds at every width.
@@ -1571,6 +1603,7 @@ async function suitePhone(browser) {
 		const small = await underFloor(page);
 		check(`phone: ${name} has no text under 11px`, small.length === 0, small.slice(0, 6));
 		await contrastCheck(page, `phone: ${name}`);
+		if (name === 'search') await searchGlass(page, 'phone', { opaque: true });
 		// The watchlist's overlay scrolls under the floating bar too (#209).
 		if (name === 'watchlist') await dockClear(page, 'phone: watchlist');
 		await shot(page, `phone-${name}`);
@@ -1895,6 +1928,21 @@ async function suiteTargets(browser) {
 				await page.locator('#drawer-tab-overview').click({ force: true });
 				await sleep(500);
 				await page.evaluate(() => document.querySelector('.centre')?.scrollTo({ top: 0 }));
+			}
+
+			/* The search panel open, with a query so Clear is drawn (#248). */
+			if (name === 'terminal') {
+				await page.locator('button[aria-label="Search"]').first().click();
+				await sleep(600);
+				await page.getByRole('combobox', { name: /^Search/ }).fill('spy');
+				await sleep(2500);
+				const inSearch = await underTarget(page, min);
+				check(`${label}: search has no control under ${min}×${min}`, inSearch.length === 0, {
+					count: inSearch.length,
+					small: inSearch.slice(0, 8)
+				});
+				await page.keyboard.press('Escape');
+				await sleep(400);
 			}
 
 			if (name === 'terminal' && touch) {
@@ -2368,6 +2416,29 @@ async function suiteInteractions(browser) {
 	await sleep(400);
 	const closed = await page.locator('[id^="search-result-"]').count();
 	check('Escape closes search', closed === 0, { rows: closed });
+
+	/*
+	 * Modal (#248): Tab cycles inside the panel, both ways, and closing hands
+	 * focus back to the control that opened it.
+	 */
+	const opener = page.locator('button[aria-label="Search"]').first();
+	await opener.focus();
+	await page.keyboard.press('Enter');
+	await box.waitFor({ timeout: 5000 }).catch(() => {});
+	await box.fill('spy').catch(() => {});
+	await sleep(300);
+	const inPanel = () =>
+		page.evaluate(() => !!document.activeElement?.closest('[role="dialog"][aria-label="Search"]'));
+	let trapped = true;
+	for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+		await page.keyboard.press(key);
+		if (!(await inPanel())) trapped = false;
+	}
+	check('Tab and Shift+Tab stay inside the search panel', trapped, {});
+	await page.keyboard.press('Escape');
+	await sleep(300);
+	const returned = await opener.evaluate((el) => document.activeElement === el);
+	check('closing search returns focus to the Search button', returned, {});
 
 	/* Watchlist: add and remove round-trip. */
 	const rows = () => page.locator('aside.rail button[aria-label^="Remove"]').count();
@@ -3370,7 +3441,34 @@ async function suiteContrast(browser) {
 	await page.locator('button[aria-label="Search"]').click();
 	await sleep(800);
 	await contrastCheck(page, 'desk: search');
+	await searchGlass(page, 'desk');
+	await page.getByRole('combobox', { name: /^Search/ }).fill('spy');
+	await sleep(2500);
+	await contrastCheck(page, 'desk: search with a query');
+	const tall = await page.getByRole('dialog', { name: 'Search' }).evaluate((el) => {
+		const rows = el.querySelector('.results');
+		return { panel: Math.round(el.getBoundingClientRect().height), overflow: rows.scrollHeight - rows.clientHeight };
+	});
+	// As tall as its results: it only reaches its cap when they overflow it.
+	check('desk: the search panel is as tall as its results', tall.panel < 704 || tall.overflow > 0, tall);
 	await page.keyboard.press('Escape');
+
+	/* Reduced transparency (#248): the panel is the opaque raised surface. */
+	{
+		const view = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+		const cdp = await view.context().newCDPSession(view);
+		await cdp.send('Emulation.setEmulatedMedia', {
+			features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }]
+		});
+		await open(view, '/terminal/AAPL');
+		await sleep(2500);
+		await view.locator('button[aria-label="Search"]').click();
+		await sleep(800);
+		await searchGlass(view, 'desk: reduced transparency', { opaque: true });
+		await contrastCheck(view, 'desk: search, reduced transparency');
+		await shot(view, 'desk-search-reduced-transparency');
+		await view.close();
+	}
 
 	await assertClean(log, 'contrast: terminal');
 	await page.close();
