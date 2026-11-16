@@ -4,7 +4,9 @@
 
 	// The design's rule for this state: name the filter doing the damage and
 	// offer to drop that single filter — never a bare "no results". The server
-	// works it out over every listing (`runScreen`'s `blocking`).
+	// works it out over every listing (`runScreen`'s `blocking`). The offer
+	// removes that filter's token from the query bar, which outlines it while
+	// the result is empty (#208).
 	const blocking = $derived(screener.result?.blocking);
 	const pill = $derived(blocking ? screener.pills[blocking.index] : undefined);
 	const activeCount = $derived(screener.query.filters.length);
@@ -75,6 +77,7 @@
 	}
 
 	.ghost {
+		min-height: var(--target);
 		font-size: var(--text-row);
 		padding: 5px 11px;
 		border-radius: var(--r-control);

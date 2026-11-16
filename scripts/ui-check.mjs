@@ -2323,10 +2323,9 @@ async function suiteInteractions(browser) {
 		});
 		check('screener has rows to sort', ascending.length > 0, { length: ascending.length });
 
-		const label = await head.getAttribute('aria-label');
-		check('sorted column announces its direction', /sorted (ascending|descending)/i.test(label), {
-			label
-		});
+		// #208: the table has semantics, and the sort is the column head's `aria-sort`.
+		const sort = await screener.locator('[role="columnheader"]').first().getAttribute('aria-sort');
+		check('sorted column announces its direction', /^(ascending|descending)$/.test(sort ?? ''), { sort });
 	} else {
 		check('screener renders sortable headers', false, 'no header buttons found');
 	}
@@ -2339,10 +2338,11 @@ async function suiteInteractions(browser) {
 	await open(screener, '/screener?f=cap:gt:10000000000');
 	await sleep(2500);
 	const counted = await screener.locator('.sentence').first().innerText().catch(() => '');
-	check('a filter from the URL is counted over the market', /of [\d,]+ listings match/.test(counted), counted.slice(0, 120));
+	check('a filter from the URL is counted over the market', /[\d,]+ names? match(es)? your filter/.test(counted), counted.slice(0, 120));
 	check(
-		'the URL filter is drawn as a pill',
-		(await screener.locator('.pill', { hasText: 'Mkt cap > $10B' }).count()) === 1
+		'the URL filter is drawn as a token with its remove button',
+		(await screener.locator('.token').count()) === 1 &&
+			(await screener.getByRole('button', { name: 'Remove the filter Market cap > $10B' }).count()) === 1
 	);
 	await open(screener, '/screener?f=sector:is:Finance&f=pct:gt:500');
 	await sleep(2500);
