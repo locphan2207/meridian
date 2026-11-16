@@ -348,6 +348,15 @@ the right edge. Costs are a muted red — money leaving, quieter than a loss —
 and the part of a cost nothing covered is outlined in the loss's red, because
 that part *is* the loss beside it. Revenue and its segments keep the accent.
 
+The option chain uses neither, anywhere in the tab (owner, 16 November 2026):
+**colour says how much and where the stock is, never which way.** A call can be
+sold to be bearish and a put sold to be bullish, and every contract counted in
+volume or open interest has a buyer and a seller, so no side of a chain has a
+direction. Bid and ask are ink; in the money is a neutral ink shading, the
+same on both sides; volume and open interest are bars of the accent at two
+strengths, open interest the stronger; the expected move is an accent bracket
+on the strike column, and the spot its dashed rule.
+
 ### 6. State the gap rather than filling it
 
 Rule 2 says a feature that would need invented data needs a real source first.
@@ -879,15 +888,18 @@ The layout changes, not just the spacing:
   price, then the four-by-two grid across the full width — with the company
   name truncating rather than taking a second line (#202). The
   screener keeps eight of its twelve columns (it drops Sector from 1099 down,
-  and RSI, IV rank and Yield below 1024), the option chain's expiries are a
-  scrolling track over a row of four readings, and the drawer's hint is what
+  and RSI, IV rank and Yield below 1024), the option chain's expiries are one
+  row — as many as fit, the rest behind an "N later" menu, the chosen one
+  always drawn — over a card of four readings, and the drawer's hint is what
   truncates when the tabs need the room.
 - **<768** — single column, bottom bar, 44px targets as from 1023 down
   (see Targets, below), and the type
   ladder lifted as it is up to 1023 (see Type), so nothing reads under
   11px, with the drawer's panels 2px over that. Order: quote →
-  read → range → chart → signals → news. Search becomes a full-width sheet from
-  the top rather than a centred palette. The top bar keeps the full lockup,
+  read → range → chart → signals → news. Search becomes a full-screen sheet
+  on `--desk` rather than a centred palette (#248): Clear and a Cancel button
+  in the input row, 56px rows, no key hints, and the result count under the
+  list. The top bar keeps the full lockup,
   because the site has to be named somewhere on a phone: the room for the
   wordmark's 95px at its 14px floor comes from the 8px gap, and since November
   2026 from the status chip and countdown being gone from the bar altogether.
@@ -946,8 +958,8 @@ The layout changes, not just the spacing:
   the safe-area inset), 64px tall, radius 22 (`--r-dock`), on glass — the raised
   surface at 72% (`--dock-fill`) under `blur(22px) saturate(1.5)`
   (`--dock-blur`), with an inner hairline and a soft shadow (`--dock-shadow`).
-  It is the one place the app puts glass over content, and nothing has to be
-  read through it: what passes under is a view's rows on their way off the
+  It is one of two places the app puts glass over content (the search panel
+  at desk width is the other, #248), and nothing has to be read through it: what passes under is a view's rows on their way off the
   screen. Where `backdrop-filter` is not supported, or the reader asks for
   reduced transparency, it is the opaque raised surface. Each view's scroller
   ends `--dock-clear` lower, so its last row scrolls clear of the bar — the
@@ -1148,6 +1160,40 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-16 — Search: a floating glass panel at the desk, a full-screen
+  sheet on a phone** (#248, part of #212 under #185; boards approved 16
+  November). At the desk the panel is 680px wide and as tall as its results
+  up to its cap — it stretched to the cap whatever it held, so seven results
+  left its lower third empty — at radius 18 (`--r-search`), on the raised
+  surface at 78% under `blur(24px) saturate(1.4)` with an inner hairline at
+  16% ink and a soft shadow (`--search-fill`, `--search-blur`,
+  `--search-shadow`), over a scrim with a 3px blur. Without `backdrop-filter`,
+  or with reduced transparency, it is `--raised` and opaque, by the tab bar's
+  test. The input is 18px with Clear and the Esc hint; a row is the symbol over
+  a one-line name, then the price and move, or the type as plain small text
+  ("ETF") where the boxed uppercase badge was; 50px rows, the cursor's row the
+  accent wash with a 1px accent outline and the Enter hint; group heads in
+  sentence case; the footer the three key hints and the count. On a phone it
+  is a full-screen sheet with Clear and Cancel, 56px rows, no hints, the count
+  under the list. Tab now stays inside the panel and closing returns focus to
+  what opened it (`domain/focusTrap.ts`). No motion.
+- **2026-11-16 — The option chain: one expiry row, bars for volume and open
+  interest, no green or red; quotes first on phones** (#244, part of #212;
+  boards approved 16 November: "So far so good. I think i'm ok with what you
+  have here."). A first draw coloured calls green and puts red, and the owner
+  turned it down: "In options, people can sell calls to be bearish and sell
+  puts to be bullish." So the rule for the screen is that colour says how much
+  and where the stock is, never which way (rule 5). The bid, which #188 left
+  green on both sides, is ink at weight 500 like the ask; greeks and IV are the
+  secondary ink. Volume and open interest carry a bar of the accent behind the
+  figure, against the largest on screen, growing toward the strike. Strikes
+  inside spot ± the expected move are bracketed in the accent, max pain has a
+  diamond, and a sentence under the grid says what each mark means. Twenty-four
+  chips in three rows became one row with an "N later" menu; the four readings
+  are a raised card with the expected move on a track of the listed strikes and
+  the open interest split between calls and puts. On a phone the grid is Bid,
+  Ask | Strike | Bid, Ask, with a segmented control for Volume and OI or IV and
+  Delta on the same strikes, and nothing scrolls sideways but the expiry chips.
 - **2026-11-16 — The News tab: the headline first** (#245, under #212; the
   owner approved the boards on 16 November, "I think i'm ok with what you
   have here."). The 148px side column for age and source is gone at every
@@ -1158,7 +1204,9 @@ decision was made is not recoverable from the code.
   rule, and a linked item keeps the row wash on hover. On touch the three
   steps are `--text-lead`, `--text-small` and `--text-label` (17, 15, 14 with
   the drawer's reading lift), one step down each from the lift's 19, 16.5 and
-  15, which the board's 16, 14 and 13 is closest to. The GDELT citation under
+  15, which the board's 16, 14 and 13 is closest to. The headline and the
+  source link are 44px tall there (`--target`), met by their own boxes because
+  two hit areas this close would split their overlap. The GDELT citation under
   the list is unchanged.
 - **2026-11-16 — Phone: a floating tab bar, 44px controls, and the terminal's
   top redrawn** (#209, part of #185; approved with the canvas on 14 November,
