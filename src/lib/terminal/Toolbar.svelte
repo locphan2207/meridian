@@ -328,8 +328,19 @@
 			padding: 0 10px;
 		}
 
+		/* Seven buttons across the full width, each 44px tall (#209): drawn
+		   at the size they are pressed at, so the track needs no `.target`
+		   overhang and the toggles under it no longer share a press with it. */
 		.segmented {
+			flex-basis: 100%;
 			margin-top: 2px;
+		}
+
+		.segment {
+			flex: 1;
+			min-width: 0;
+			height: var(--target);
+			padding: 0;
 		}
 
 		.spacer {
@@ -338,10 +349,9 @@
 
 		/* The toggles take the line under the chips. Each takes its 44px
 		   press reaching down from its top, over the readout's text, so it
-		   does not meet the chips' presses above: those reach 8.5px under
-		   the track, and the line starts 9px under it. */
+		   does not meet the chips above. */
 		.means {
-			margin-top: 5px;
+			margin-top: 2px;
 		}
 
 		.mean.target::after {

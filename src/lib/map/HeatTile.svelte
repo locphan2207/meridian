@@ -49,8 +49,14 @@
 	industry where the native tooltip showed one name after a delay. The
 	`aria-label` stays, and is what a screen reader hears; the card is drawn for
 	the eye only.
+
+	`data-target-exempt` (#209): a tile's area is the name's index weight, so
+	it cannot grow to 44px without the map misdrawing what it measures — the
+	"essential" exception of SC 2.5.8. Every name is also reachable at full
+	size from search and the screener.
 -->
 <button
+	data-target-exempt
 	class="tile"
 	style:left="{rect.x - origin.x}px"
 	style:top="{rect.y - origin.y}px"

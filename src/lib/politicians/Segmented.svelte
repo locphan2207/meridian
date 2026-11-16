@@ -64,10 +64,12 @@
 		color: var(--accent-text);
 	}
 
-	/* A thumb's target on a phone: 32px, the design board's. */
+	/* A thumb's target on a phone: 44px, drawn at the size it is pressed at
+	   (#209; it was 32, the first board's). */
 	@media (max-width: 767px) {
 		.segment {
-			min-height: 32px;
+			min-height: var(--target);
+			min-width: var(--target);
 			padding: 0 12px;
 		}
 	}

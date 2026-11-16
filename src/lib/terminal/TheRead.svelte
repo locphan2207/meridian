@@ -389,8 +389,13 @@
 			box-shadow: none;
 		}
 
+		/* About 19px on a 25px line (#209). */
 		.read {
-			font-size: var(--text-body);
+			font-size: var(--text-read-card);
+		}
+
+		.sentence {
+			line-height: 1.32;
 		}
 
 		.copy {

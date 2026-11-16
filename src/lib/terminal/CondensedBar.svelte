@@ -53,10 +53,11 @@
 	{:else}
 		<span class="price">
 			<span class="last">{q.last}</span>
-			<!-- The percentage first and the points in brackets, as the header
-			     reads; below 768 the bracket is what gives way. -->
+			<!-- The percentage first and the points after it, unbracketed, as
+			     the header reads since #202 (owner, 15 November 2026); below
+			     768 the points are what give way. -->
 			<span class="change" data-dir={q.dir}>
-				{q.changePct}<span class="abs">&nbsp;({q.change})</span>
+				{q.changePct}<span class="abs">&nbsp;{q.change}</span>
 			</span>
 		</span>
 	{/if}
