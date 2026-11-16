@@ -486,6 +486,15 @@
 		overflow-y: auto;
 	}
 
+	/* The floating tab bar's room, so the drawer's last row scrolls clear of
+	   it (#209). The drawer's floor is a share of the content box, so it
+	   gives the same room back and the tab bar still reaches the top. */
+	@media (max-width: 767px) {
+		.centre {
+			padding-bottom: var(--dock-clear);
+		}
+	}
+
 	.chart-island {
 		flex: none;
 		display: flex;

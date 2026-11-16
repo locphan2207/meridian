@@ -354,6 +354,12 @@
 		.replay-block {
 			padding: 8px 12px;
 		}
+
+		/* Above the floating tab bar, clear of it (#209): the strip ends where
+		   the bar's room begins, and the view's scroller ends above the strip. */
+		.replay-strip {
+			margin-bottom: var(--dock-clear);
+		}
 	}
 
 	.loading {
