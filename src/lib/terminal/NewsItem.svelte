@@ -144,6 +144,26 @@
 
 		.meta {
 			font-size: var(--text-label);
+			margin-top: 0;
+		}
+
+		/* The touch floor (--target, 44px) met by the links' own boxes rather than
+		   a larger hit area: two hit areas that overlap split the overlap, and a
+		   headline sits a few pixels over its meta line. The item's padding gives
+		   back what the links' height takes. */
+		.item {
+			padding-block: 6px;
+		}
+
+		.head,
+		.go {
+			display: flex;
+			align-items: center;
+			min-height: var(--target);
+		}
+
+		.go {
+			width: fit-content;
 		}
 	}
 </style>
