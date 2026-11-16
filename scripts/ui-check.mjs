@@ -1299,10 +1299,14 @@ async function dockClear(page, where, { opaque = false } = {}) {
 		if (!bar) return { bar: false };
 		const b = bar.getBoundingClientRect();
 		const cs = getComputedStyle(bar);
-		const scrollers = [...document.querySelectorAll('.workspace *')].filter((el) => {
+		// The view's own scrollers, overflowing or not — one whose rows all
+		// fit still has to end above the bar — and the outermost only: a
+		// table that scrolls sideways inside one is carried by it.
+		const candidates = [...document.querySelectorAll('.workspace *')].filter((el) => {
 			const st = getComputedStyle(el);
-			return /(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 200;
+			return /(auto|scroll)/.test(st.overflowY) && el.clientHeight > 200;
 		});
+		const scrollers = candidates.filter((el) => !candidates.some((o) => o !== el && o.contains(el)));
 		const under = [];
 		for (const el of scrollers) {
 			const was = el.scrollTop;
@@ -1318,10 +1322,13 @@ async function dockClear(page, where, { opaque = false } = {}) {
 			}
 			el.scrollTop = was;
 		}
+		// `rgba(r, g, b, a)`, or `color(srgb r g b / a)` from a `color-mix`.
 		const alpha = (() => {
-			const m = cs.backgroundColor.match(/rgba?\(([^)]+)\)/);
-			const parts = m ? m[1].split(/[\s,/]+/).filter(Boolean) : [];
-			return parts.length === 4 ? Number(parts[3]) : 1;
+			const bg = cs.backgroundColor;
+			const slash = bg.match(/\/\s*([\d.]+)\s*\)$/);
+			if (slash) return Number(slash[1]);
+			const rgba = bg.match(/^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/);
+			return rgba ? Number(rgba[1]) : 1;
 		})();
 		return {
 			bar: true,
@@ -1514,7 +1521,11 @@ async function suitePhone(browser) {
 	 * phone board's figure, so the same state is 619 and measured 631 on a
 	 * Saturday evening (NVDA, three lines, the print and its stamp). 645 is
 	 * that with slack, and still short of the old 206px band with the print
-	 * showing (676) — so the band growing back still fails it.
+	 * showing (676) — so the band growing back still fails it. #209 drew the
+	 * range 44px tall and the sentence at 19 on 25 (671 measured, AAPL, three
+	 * lines, the print showing) and the phone's chart gave 31px back: 640.
+	 * The issue asked for 580; that would take the mean toggles' line and the
+	 * readout's two lines off the phone, which is the owner's call.
 	 */
 	// Measured once the sentence has landed: a placeholder is a different
 	// height on purpose on `main`, and a check that read it would pass there.
@@ -1764,13 +1775,17 @@ async function suiteTablet(browser) {
 }
 
 /**
- * Target size, at the three widths the issue measured (#189).
+ * Target size, at the widths the issues measured (#189, #209).
  *
  * 1440 is a desk with a mouse, where the floor is WCAG's 24; 820 and 390 are
  * touch, where it is 44. Each width opens the terminal (with the rail at 1440
  * and the watchlist's overlay below it), the screener and Macro — the views
  * whose controls were measured under the floor — and fails on each control
  * `underTarget()` finds.
+ *
+ * And 360, the narrowest phone (#209). On a phone (390 and 360) it opens every
+ * route and every drawer tab, not only the three views: the phone's controls
+ * are drawn at 44 since #209, and the check is what holds them there.
  */
 async function suiteTargets(browser) {
 	section('Target size');

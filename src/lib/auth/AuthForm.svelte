@@ -78,7 +78,7 @@
 		bind:value={auth.password}
 	>
 		{#snippet action()}
-			<button type="button" class="link" onclick={() => (auth.passwordShown = !auth.passwordShown)}>
+			<button type="button" class="link target" onclick={() => (auth.passwordShown = !auth.passwordShown)}>
 				{auth.passwordShown ? 'Hide' : 'Show'}
 			</button>
 		{/snippet}
@@ -103,7 +103,7 @@
 			</label>
 
 			{#if !isSignup}
-				<button type="button" class="link" onclick={() => auth.requestReset()} disabled={auth.pending}>
+				<button type="button" class="link target" onclick={() => auth.requestReset()} disabled={auth.pending}>
 					Forgot password?
 				</button>
 			{/if}

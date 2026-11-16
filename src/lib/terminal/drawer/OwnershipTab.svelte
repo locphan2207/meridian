@@ -112,12 +112,14 @@
 			<div class="segmented" role="tablist" aria-label="Ownership register">
 				<button
 					role="tab"
+					class="target"
 					aria-selected={view === 'insider'}
 					class:active={view === 'insider'}
 					onclick={() => (terminal.ownershipView = 'insider')}>Insider</button
 				>
 				<button
 					role="tab"
+					class="target"
 					aria-selected={view === 'institutional'}
 					class:active={view === 'institutional'}
 					onclick={() => (terminal.ownershipView = 'institutional')}>Institutional</button
@@ -167,10 +169,10 @@
 			</div>
 
 			<div class="filters">
-				<button class:active={!openMarketOnly} onclick={() => (terminal.ownershipOpenMarketOnly = false)}>
+				<button class="target" class:active={!openMarketOnly} onclick={() => (terminal.ownershipOpenMarketOnly = false)}>
 					All transactions
 				</button>
-				<button class:active={openMarketOnly} onclick={() => (terminal.ownershipOpenMarketOnly = true)}>
+				<button class="target" class:active={openMarketOnly} onclick={() => (terminal.ownershipOpenMarketOnly = true)}>
 					Open market only
 				</button>
 				<span class="note">Form 4 filings · newest first</span>

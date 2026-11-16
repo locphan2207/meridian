@@ -316,13 +316,13 @@
 				<div class="spacer"></div>
 				<div class="segmented">
 					<button
-						class="segment"
+						class="segment target"
 						class:on={terminal.earningsView === 'bars'}
 						aria-pressed={terminal.earningsView === 'bars'}
 						onclick={() => (terminal.earningsView = 'bars')}>Bars</button
 					>
 					<button
-						class="segment"
+						class="segment target"
 						class:on={terminal.earningsView === 'table'}
 						aria-pressed={terminal.earningsView === 'table'}
 						onclick={() => (terminal.earningsView = 'table')}>Table</button

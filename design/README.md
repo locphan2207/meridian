@@ -894,8 +894,8 @@ The layout changes, not just the spacing:
   and left three rows of the drawer above the bottom bar; it was 109 with a
   two-line sentence and an 18px meter, and is 125 with the 40px meridian
   (#196). It keeps the eyebrow, the
-  sentence — in Newsreader, because it is the product speaking, at body size
-  (17px) — and the eleven bars. Their names go under them only where eleven
+  sentence — in Newsreader, because it is the product speaking, at 19px on a
+  25px line since #209 (it was body size, 17px) — and the eleven bars. Their names go under them only where eleven
   fit at the 11px floor, which no phone is wide enough for, so on a phone the
   bars are unnamed; each bar
   keeps its full name as its title, and the button's label reads every count
@@ -929,12 +929,35 @@ The layout changes, not just the spacing:
   **The bottom bar is the app's top-level navigation and has to look like it.**
   It was five 12.5px labels on a transparent surface under a hairline — the same
   ink and the same size as the footnote every view ends with, one rule apart, so
-  it read as a second footnote. It is 58px on `--raised` now, with a Phosphor
-  icon over a label at the ladder's label step (12px on a phone), and the active mark is a `--accent-chip` pill *behind
-  the icon* — the same fill the top bar gives its active nav item at desk width,
-  rather than a second invention. The mark used to be `inset 0 2px 0`, an accent
-  rule on the bar's top edge, which underlined the content above it instead of
-  marking the tab below.
+  it read as a second footnote. It floats now (#209, superseding "58px on
+  `--raised`"): 10px off the left, right and bottom edges (`--dock-inset`, plus
+  the safe-area inset), 64px tall, radius 22 (`--r-dock`), on glass — the raised
+  surface at 72% (`--dock-fill`) under `blur(22px) saturate(1.5)`
+  (`--dock-blur`), with an inner hairline and a soft shadow (`--dock-shadow`).
+  It is the one place the app puts glass over content, and nothing has to be
+  read through it: what passes under is a view's rows on their way off the
+  screen. Where `backdrop-filter` is not supported, or the reader asks for
+  reduced transparency, it is the opaque raised surface. Each view's scroller
+  ends `--dock-clear` lower, so its last row scrolls clear of the bar, and the
+  map's Replay strip sits above it. A Phosphor icon over an 11px label
+  (`--text-dock`), and the active item is an `--accent-chip` fill behind its
+  icon and label — the same fill the top bar gives its active nav item at desk
+  width, rather than a second invention. The mark used to be `inset 0 2px 0`,
+  an accent rule on the bar's top edge, which underlined the content above it
+  instead of marking the tab below.
+
+  **Every control on the phone's terminal is drawn at 44px** (#209), not only
+  pressed there: the top bar's watchlist toggle and magnifier are 44px boxes,
+  the lockup and the session word hold a 44px row, and "Sign in" is a 44px
+  button; the range is seven buttons across the full width, each 44px tall;
+  the drawer's tabs are 46px and scroll sideways. Signal Read's sentence is
+  19px on a 25px line (`--text-read-card`). That is 34px more above the drawer,
+  and the chart gives 31 of it back (199 → 168), so the tabs start at y=640
+  with the extended print showing — under the phone suite's 645, not the
+  issue's 580, which would need the mean toggles' line and the readout's two
+  lines to go. Overview opens, when a report is scheduled, with one line above
+  the session stats: "Reports earnings · Nov 17 after the close · est. 2.49"
+  (`domain/nextReport.ts`); none is scheduled, no line.
 
   **The watchlist is not one of the bar's tabs.** It is the toggle before the
   logo, as it is from 1024 up, because it is on the left at every other width.
@@ -1113,6 +1136,18 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-16 — Phone: a floating tab bar, 44px controls, and the terminal's
+  top redrawn** (#209, part of #185; approved with the canvas on 14 November,
+  "Ignore the old design rules"). The bottom bar floats on glass, 10px off three
+  edges, 64px tall at radius 22, opaque under reduced transparency or without
+  `backdrop-filter`, and every view's scroller clears it. The top bar's
+  controls, the range chips (seven across, 44px) and the drawer's tabs (46px)
+  are drawn at touch size; Signal Read's sentence is 19 on 25; the phone's
+  chart is 168px, from 199, to give the height back. Overview gets the next
+  report as one line. The condensed bar drops the brackets round the points
+  move at every width ("+0.39% +1.39", owner, 15 November). The target check
+  now runs at 360 too, and on every route and drawer tab on a phone; the map's
+  tiles are exempt, because a tile's area is the name's weight.
 - **2026-11-15 — Sign-in shows the product working: the tape's sentence and a
   live read** (#207, part of #185; approved with the canvas on 14 November).
   The brand panel described "a terminal that tells you what it thinks" and

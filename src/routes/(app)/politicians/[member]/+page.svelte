@@ -95,7 +95,7 @@
 	{:else if !view && settled && !pending}
 		<div class="island">
 		<section class="absent">
-			<a class="back" href="/politicians">
+			<a class="back target" href="/politicians">
 				<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"
 					><path d="m15 18-6-6 6-6"></path></svg
 				>All trades</a
@@ -109,7 +109,7 @@
 		</div>
 	{:else}
 		<section class="head island">
-			<a class="back" href="/politicians">
+			<a class="back target" href="/politicians">
 				<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"
 					><path d="m15 18-6-6 6-6"></path></svg
 				>All trades</a

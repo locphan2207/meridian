@@ -388,6 +388,11 @@
 			flex: 1 0 100%;
 		}
 
+		/* A field is pressed where it is drawn: 44px on a phone (#209). */
+		.search input {
+			height: var(--target);
+		}
+
 		/*
 		 * The placeholder says what the box takes, so the word over it goes —
 		 * from the screen, not from a screen reader: it still names the field.
