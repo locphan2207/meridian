@@ -680,7 +680,8 @@ async function sideways(page) {
 			 *
 			 * Five elements in the app mean to scroll sideways — the drawer's
 			 * tab bar, each of the screener's two filter rows, the chain's
-			 * expiry track and its option grid, and the earnings strip — and
+			 * expiry track and its option grid, and the earnings table on a
+			 * phone (the bar cards are a 2×2 grid there since #242) — and
 			 * every one of them is a deliberate decision with a comment on the
 			 * rule that makes it scroll. A class list in this file would be a
 			 * second, silent copy of that decision: `.row` alone is the
@@ -1430,6 +1431,26 @@ async function phoneTabs(page, where) {
 		 * checks over it rather than riding on the history's.
 		 */
 		if (tab === 'earnings') {
+			/*
+			 * Below 768 the four bar cards are a 2×2 grid (#242), not a strip
+			 * scrolled to its newest end: no card past the panel's edge, and
+			 * never more than two to a row.
+			 */
+			const grid = await page.evaluate(() => {
+				const cards = [...document.querySelectorAll('section[aria-label="Reaction history"] .card')];
+				const rows = new Map();
+				const off = [];
+				for (const c of cards) {
+					const r = c.getBoundingClientRect();
+					const top = Math.round(r.top);
+					rows.set(top, (rows.get(top) ?? 0) + 1);
+					if (r.right > innerWidth + 0.5 || r.left < -0.5) off.push(Math.round(r.left));
+				}
+				return { cards: cards.length, perRow: Math.max(0, ...rows.values()), off, narrow: innerWidth < 768 };
+			});
+			if (grid.cards && grid.narrow) {
+				check(`${where}: earnings cards are two to a row, all on screen`, grid.perRow <= 2 && grid.off.length === 0, grid);
+			}
 			const section = page.locator('section[aria-label="Income statement"]');
 			if ((await section.count()) === 0) {
 				check(`${where}: the Earnings tab draws the income statement`, false, {});
