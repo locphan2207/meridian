@@ -2286,19 +2286,47 @@ async function suiteNews(browser) {
 		await panel.locator('.item').first().waitFor({ timeout: 30000 }).catch(() => {});
 
 		const rows = await panel.locator('.item').evaluateAll((els) =>
-			els.map((el) => ({
-				tag: el.tagName,
-				href: el.getAttribute('href'),
-				target: el.getAttribute('target'),
-				rel: el.getAttribute('rel'),
-				label: el.getAttribute('aria-label'),
-				title: el.querySelector('.title')?.textContent ?? '',
-				meta: el.querySelector('.meta')?.textContent ?? '',
-				focusable: el.tabIndex >= 0
-			}))
+			els.map((el) => {
+				const head = el.querySelector('a.head');
+				const box = el.getBoundingClientRect();
+				const at = (sel) => el.querySelector(sel)?.getBoundingClientRect();
+				return {
+					tag: head?.tagName ?? el.tagName,
+					href: head?.getAttribute('href') ?? null,
+					target: head?.getAttribute('target'),
+					rel: head?.getAttribute('rel'),
+					label: head?.getAttribute('aria-label'),
+					title: el.querySelector('.title')?.textContent?.trim() ?? '',
+					meta: (el.querySelector('.meta')?.textContent ?? '').replace(/\s+/g, ' '),
+					sourceHref: el.querySelector('.meta a.go')?.getAttribute('href') ?? null,
+					ages: el.querySelectorAll('.meta .age').length,
+					focusable: el.querySelectorAll('a[href], [tabindex]').length > 0,
+					headLeft: Math.round((at('.title')?.left ?? 0) - box.left),
+					// One column: headline over summary over meta, none beside another.
+					stacked:
+						(!at('.snippet') || at('.title').bottom <= at('.snippet').top + 1) &&
+						(!at('.meta') || (at('.snippet') ?? at('.title')).bottom <= at('.meta').top + 1),
+					headFont: parseFloat(getComputedStyle(el.querySelector('.title')).fontSize),
+					headWeight: getComputedStyle(el.querySelector('.title')).fontWeight,
+					snipFont: el.querySelector('.snippet')
+						? parseFloat(getComputedStyle(el.querySelector('.snippet')).fontSize)
+						: null,
+					boxedTag: el.querySelectorAll('.tag').length
+				};
+			})
 		);
 		check(`${label}: news rows drawn`, rows.length >= 3, { rows: rows.length });
-		check(`${label}: no reading pane`, (await panel.locator('.reader, article').count()) === 0);
+		check(`${label}: no reading pane`, (await panel.locator('.reader').count()) === 0);
+		check(
+			`${label}: headline first, then summary, then one meta line; no side column`,
+			rows.every((r) => r.stacked && r.headLeft <= 16 && r.boxedTag === 0),
+			rows.filter((r) => !r.stacked || r.headLeft > 16 || r.boxedTag).slice(0, 2)
+		);
+		check(
+			`${label}: headline is 600 and a step over its summary`,
+			rows.every((r) => r.headWeight === '600' && (r.snipFont === null || r.headFont > r.snipFont)),
+			rows.slice(0, 2).map((r) => [r.headFont, r.headWeight, r.snipFont])
+		);
 
 		const titles = rows.map((r) => r.title);
 		check(`${label}: each headline once in the tab`, new Set(titles).size === titles.length, {
@@ -2313,19 +2341,20 @@ async function suiteNews(browser) {
 				links.every(
 					(r) =>
 						r.tag === 'A' &&
+						r.sourceHref === r.href &&
 						r.target === '_blank' &&
 						/noopener/.test(r.rel ?? '') &&
 						/noreferrer/.test(r.rel ?? '') &&
 						/new tab/i.test(r.label ?? '') &&
-						/\S ↗\s*$/.test(r.meta.trim()) && !/Read at/.test(r.meta)
+						/\S ↗/.test(r.meta) && !/Read at/.test(r.meta)
 				),
 			links.slice(0, 2)
 		);
 
 		const bare = rows.filter((r) => !r.href);
 		check(
-			`${label}: a row with no URL is a plain, unfocusable div`,
-			bare.length > 0 && bare.every((r) => r.tag === 'DIV' && !r.focusable && !/Read/.test(r.meta)),
+			`${label}: a row with no URL is a plain, unfocusable article`,
+			bare.length > 0 && bare.every((r) => r.tag === 'ARTICLE' && !r.focusable && !/Read/.test(r.meta)),
 			bare
 		);
 
@@ -2333,7 +2362,7 @@ async function suiteNews(browser) {
 		const sparse = rows[2];
 		check(
 			`${label}: no source or age invents none`,
-			sparse && !/·/.test(sparse.meta) && /(^|\s)[a-z0-9.-]+\.[a-z]+ ↗\s*$/.test(sparse.meta.trim()) && !/now|NaN|undefined/.test(sparse.meta),
+			sparse && sparse.ages === 0 && !/^\s*·|·\s*·/.test(sparse.meta) && /^[a-z0-9.-]+\.[a-z]+ ↗/.test(sparse.meta.trim()) && !/now|NaN|undefined/.test(sparse.meta),
 			sparse
 		);
 
@@ -2346,7 +2375,7 @@ async function suiteNews(browser) {
 			cites
 		);
 
-		const first = panel.locator('a.item').first();
+		const first = panel.locator('a.head').first();
 		const href = await first.getAttribute('href');
 		const clicked = await popupFrom(page, () => first.click()).catch((e) => String(e));
 		check(`${label}: clicking a row opens its article`, clicked === href, { clicked, href });
@@ -2358,7 +2387,7 @@ async function suiteNews(browser) {
 			for (let i = 0; i < 6 && !reached; i++) {
 				await page.keyboard.press('Tab');
 				reached = await page.evaluate(
-					() => document.activeElement?.matches('#drawer-panel a.item') ?? false
+					() => document.activeElement?.matches('#drawer-panel a.head') ?? false
 				);
 			}
 			check(`${label}: rows are reachable with Tab`, reached);
