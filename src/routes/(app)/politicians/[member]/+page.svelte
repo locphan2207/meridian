@@ -182,7 +182,7 @@
 					<section class="island timeline" aria-labelledby="timeline-head">
 						<div class="block-head">
 							<h2 id="timeline-head" class="title">
-								Trades by date traded{#if since}<span class="span"> · since {since}</span>{/if}
+								Trades by date traded{#if since}{" "}<span class="span">· since {since}</span>{/if}
 							</h2>
 							<span class="hint">Height is the filed range · above the line bought, below sold</span>
 						</div>
