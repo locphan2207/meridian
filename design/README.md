@@ -251,8 +251,13 @@ A new screen that needs a new colour is usually a signal that something is wrong
 with the idea, not a reason to add a token. The palette is deliberately narrow:
 one warm near-black ground, one cyan accent, semantic green/red for **gain and
 loss** (a price up or down, a profit or a loss), and verdict tokens of their own.
-Never use the accent for up/down data or for a verdict, and a verdict takes the
-green and red values through its own token rather than naming `--up`/`--down`.
+**The accent marks what can be pressed and a series that has no direction. It
+never states a verdict or a figure** (refined from #188 by #241, 16 November
+2026): a control, the selected row and chrome take it, and so does a line such
+as the Committee's median path or today's Treasury curve, whose rise is not a
+gain; a number, a word that judges, and up/down data never do — those values are
+ink. A verdict takes the green and red values through its own token rather than
+naming `--up`/`--down`.
 
 **Text clears WCAG AA, and `check:ui` measures it** (#187, November 2026). No
 label or caption is fainter than 60% ink: `--ink-tertiary` is 65% and
@@ -521,8 +526,8 @@ lift was: no panel step smaller than it was, none more than a pixel larger.
 the registers' figures size to their text rather than the desk's tracks and an
 owner's name wraps rather than losing its last letters; the Earnings controls'
 label breaks between "Reaction history" and "· last four quarters" instead of
-pushing the tab sideways; the bar cards are as wide as seven of their tag's size
-and 65px. From 768 to 1023 the drawer is a pane of fixed height and pays for
+pushing the tab sideways; the bar cards are a 2×2 grid whose figures are 11px
+at every width, unlifted (#242). From 768 to 1023 the drawer is a pane of fixed height and pays for
 the lift in rows per pane rather than page length.
 
 That floor is checked: `check:ui`'s phone, tablet and desk suites fail on any
@@ -537,7 +542,7 @@ removed from the markup and from the check.
 text that must stay whole, it is written in terms of the step that sets the
 text, so it follows the ladder, the scale and the lift without a second copy of
 any of them: the Ownership tab's two date columns are 6.8 and 8.4 of
-`--text-row`, the Earnings bar cards 65px and seven of `--text-tag`, and the
+`--text-row`, and the
 option grid's floor the strike's 74px plus every column at its widest head
 ("OPEN INT", 6 of `--text-tag` in Geist Mono since #198) and 8px of air. That last floor holds at
 every width since #195: with the greeks shown the eighteen heads no longer fit
@@ -901,8 +906,10 @@ The layout changes, not just the spacing:
   (see Targets, below), and the type
   ladder lifted as it is up to 1023 (see Type), so nothing reads under
   11px, with the drawer's panels 2px over that. Order: quote →
-  read → range → chart → signals → news. Search becomes a full-width sheet from
-  the top rather than a centred palette. The top bar keeps the full lockup,
+  read → range → chart → signals → news. Search becomes a full-screen sheet
+  on `--desk` rather than a centred palette (#248): Clear and a Cancel button
+  in the input row, 56px rows, no key hints, and the result count under the
+  list. The top bar keeps the full lockup,
   because the site has to be named somewhere on a phone: the room for the
   wordmark's 95px at its 14px floor comes from the 8px gap, and since November
   2026 from the status chip and countdown being gone from the bar altogether.
@@ -961,8 +968,8 @@ The layout changes, not just the spacing:
   the safe-area inset), 64px tall, radius 22 (`--r-dock`), on glass — the raised
   surface at 72% (`--dock-fill`) under `blur(22px) saturate(1.5)`
   (`--dock-blur`), with an inner hairline and a soft shadow (`--dock-shadow`).
-  It is the one place the app puts glass over content, and nothing has to be
-  read through it: what passes under is a view's rows on their way off the
+  It is one of two places the app puts glass over content (the search panel
+  at desk width is the other, #248), and nothing has to be read through it: what passes under is a view's rows on their way off the
   screen. Where `backdrop-filter` is not supported, or the reader asks for
   reduced transparency, it is the opaque raised surface. Each view's scroller
   ends `--dock-clear` lower, so its last row scrolls clear of the bar — the
@@ -1178,6 +1185,66 @@ decision was made is not recoverable from the code.
   tab with a container query — every column; under 880px without Relation and
   Held after (Shares held on the 13F register); under 640px two-line rows — and
   a holder whose position did not move reads `0`, where it read `+—`.
+- **2026-11-16 — Earnings tab: the read leads, the bar cards fill the row, the
+  caveats are a list; a 2×2 grid of cards on phones** (#242, part of #212
+  under #185; the owner approved the boards on 16 November, "So far so good").
+  The read is the tab's first line, under "The earnings read", in the serif
+  (24, 21 on a phone's drawer); under it one line states the next print
+  ("Next earnings · No date announced · Est. EPS —", or its date, slot,
+  "projected", period and countdown), the same facts the box held. The three
+  tiles sit beside the read as raised cards, figures in the mono face. The
+  reaction history's heading, order note and Bars · Table toggle are one row,
+  the scale sentence in sentence case under it. The four bar cards share the
+  row's width as raised cards, each with its period, "reported <date>", the
+  verdict as a mark and a word (a triangle up for a beat, down for a miss, a
+  level bar for a split or in-line print, nothing without a verdict) with
+  "EPS 2.05 vs 1.98 est", the five bars, the windows and the revenue at the
+  foot. Where four would not hold five windows — a phone, a narrow drawer —
+  the cards are a 2×2 grid read oldest to newest, which **replaces the
+  sideways strip that opened scrolled to its right-hand end**: the newest print
+  is on screen without a scroll. The bars' figures and window labels are 11px
+  at every width, never lifted, so five fit half a phone. The caveats keep their
+  words and become a list, one point each, in columns at desk width; the flow
+  sits on a raised card and its notes are the same list. The flow's shape, the
+  bars' rules, their order and their arrival are unchanged; no motion is added.
+- **2026-11-16 — Macro: separate islands, marks in place of chips, readable
+  footnotes, a two-line release row on phones** (#241, part of #212 under
+  #185; the owner approved the boards on 16 November: "So far so good. I think
+  i'm ok with what you have here."). Target range and Next decision are two
+  islands in a wrapping row with the median path; the four sources are one
+  quiet line under the sentence. "Projections" and "Press conference" are a
+  small accent diamond and words, not chips; the diamond replaces the
+  meeting list's asterisk and leads the footnote as its legend. The meeting
+  list grows with its year instead of clipping it, the next meeting on the
+  accent row wash with a 2px accent edge. A release that prints a figure has a
+  filled accent dot, a speech a hollow grey one and the secondary ink — speech
+  rows had been set in the accent text colour and are not links. On a phone a
+  release is two lines (name and actual; time, forecast, previous), so nothing
+  scrolls sideways and no column is dropped. Footnotes are a paragraph a point
+  at `--text-caption` in the secondary ink. The median path draws the target
+  range as a tinted band (`--accent-band`), the curve's comparison is dashed
+  grey. The owner had rejected a first draw that took cyan off the charts
+  ("this feels too shallow. Only one white color for text.... Why did you
+  revert the colors we are having."), so #188's rule is refined, not dropped,
+  and edited in place under rule 3: the accent marks what can be pressed and
+  a series that has no direction, and never states a verdict or a figure.
+- **2026-11-16 — Search: a floating glass panel at the desk, a full-screen
+  sheet on a phone** (#248, part of #212 under #185; boards approved 16
+  November). At the desk the panel is 680px wide and as tall as its results
+  up to its cap — it stretched to the cap whatever it held, so seven results
+  left its lower third empty — at radius 18 (`--r-search`), on the raised
+  surface at 78% under `blur(24px) saturate(1.4)` with an inner hairline at
+  16% ink and a soft shadow (`--search-fill`, `--search-blur`,
+  `--search-shadow`), over a scrim with a 3px blur. Without `backdrop-filter`,
+  or with reduced transparency, it is `--raised` and opaque, by the tab bar's
+  test. The input is 18px with Clear and the Esc hint; a row is the symbol over
+  a one-line name, then the price and move, or the type as plain small text
+  ("ETF") where the boxed uppercase badge was; 50px rows, the cursor's row the
+  accent wash with a 1px accent outline and the Enter hint; group heads in
+  sentence case; the footer the three key hints and the count. On a phone it
+  is a full-screen sheet with Clear and Cancel, 56px rows, no hints, the count
+  under the list. Tab now stays inside the panel and closing returns focus to
+  what opened it (`domain/focusTrap.ts`). No motion.
 - **2026-11-16 — The option chain: one expiry row, bars for volume and open
   interest, no green or red; quotes first on phones** (#244, part of #212;
   boards approved 16 November: "So far so good. I think i'm ok with what you
