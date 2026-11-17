@@ -1,7 +1,14 @@
 <script lang="ts">
 	import type { ApiRelease } from '$lib/data/api';
 	import { NONE, monthDay } from '$lib/domain/format';
-	import { groupReleases, isMarketMoving, releaseTime, sessionsUntil, tierOf } from '$lib/domain/macro';
+	import {
+		groupReleases,
+		isMarketMoving,
+		releaseMark,
+		releaseTime,
+		sessionsUntil,
+		tierOf
+	} from '$lib/domain/macro';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	/**
@@ -37,6 +44,16 @@
 	 * above the other in the feed's order, so a line across the row is one
 	 * reading; the footnote says the feed names no period. Nothing is labelled
 	 * `m/m` or `y/y`, because nothing upstream says so.
+	 *
+	 * ## Marks, and the phone's two lines (#241)
+	 *
+	 * A release that prints a figure has a filled accent dot; a speech — the
+	 * Committee talking, with no figure on the row — a hollow grey dot and the
+	 * secondary ink (`releaseMark`). The speech rows used to be set in the
+	 * accent text colour, and they are not links. At 390 the row is two lines:
+	 * the name and the actual on the first, the time, forecast and previous on
+	 * the second, each labelled in place of the heads, so nothing scrolls
+	 * sideways and no column leaves.
 	 */
 	interface Props {
 		releases: ApiRelease[];
@@ -58,6 +75,7 @@
 		groupReleases(releases).map((r) => ({
 			...r,
 			tier: tierOf(r.eventName),
+			mark: releaseMark(r.eventName),
 			at: releaseTime(r.date, r.time)
 		}))
 	);
@@ -115,22 +133,23 @@
 	}
 </script>
 
-<section class="panel island">
+<section class="panel island" aria-labelledby="macro-releases">
 	<header>
-		<span class="label">Releases</span>
-		<div class="filters">
-			<button class:active={!showAll} onclick={() => (showAll = false)}>Market-moving</button>
-			<button class:active={showAll} onclick={() => (showAll = true)}>All</button>
+		<h2 class="heading" id="macro-releases">Releases</h2>
+		<div class="filters" role="group" aria-label="Which releases">
+			<button class:active={!showAll} aria-pressed={!showAll} onclick={() => (showAll = false)}
+				>Market-moving</button
+			>
+			<button class:active={showAll} aria-pressed={showAll} onclick={() => (showAll = true)}>All</button>
 		</div>
 	</header>
 
 	{#if days.length}
 		<!-- Outside the scroller, so they stay put; only with rows to label. -->
 		<div class="heads" aria-hidden="true">
-			<span class="spacer"></span>
-			<span class="figure head">Actual</span>
-			<span class="figure head">Forecast</span>
-			<span class="figure head prev">Previous</span>
+			<span class="head actual">Actual</span>
+			<span class="head forecast">Forecast</span>
+			<span class="head prev">Previous</span>
 		</div>
 	{/if}
 
@@ -156,25 +175,32 @@
 				-->
 				<div class="group" data-upcoming={day.date >= today}>
 					<div class="day">
-						<span class="date">{monthDay(day.date)}</span>
+						<h3 class="date">{monthDay(day.date)}</h3>
 						<span class="when">{when(day.date)}</span>
 					</div>
 					{#each day.rows as r, i (`${r.date}-${r.eventName}-${i}`)}
-						<div class="row" class:fed={r.tier === 'fed'} class:multi={r.readings.length > 1}>
+						<div class="row" class:speech={r.mark === 'speech'} class:multi={r.readings.length > 1}>
 							<span class="time"
 								>{r.at?.time ?? NONE}{#if r.at?.date}<span class="shift">{monthDay(r.at.date)}</span>{/if}</span
 							>
-							<span class="dot" class:filled={r.tier === 'headline'} class:fed={r.tier === 'fed'}
-							></span>
-							<span class="name">{r.eventName}</span>
+							<span class="name">
+								<span class="dot {r.mark}"></span>
+								<span class="text">{r.eventName}</span>
+							</span>
 							<span class="figure actual"
-								>{#each r.readings as g, k (k)}<span class="reading">{g.actual ?? NONE}</span>{/each}</span
+								>{#each r.readings as g, k (k)}<span class="reading" class:none={g.actual === undefined}
+										>{g.actual ?? NONE}</span
+									>{/each}</span
 							>
-							<span class="figure"
-								>{#each r.readings as g, k (k)}<span class="reading">{g.consensus ?? NONE}</span>{/each}</span
+							<span class="figure forecast"
+								><span class="tag">forecast</span>{#each r.readings as g, k (k)}<span class="reading"
+										>{g.consensus ?? NONE}</span
+									>{/each}</span
 							>
 							<span class="figure prev"
-								>{#each r.readings as g, k (k)}<span class="reading">{g.previous ?? NONE}</span>{/each}</span
+								><span class="tag">previous</span>{#each r.readings as g, k (k)}<span class="reading"
+										>{g.previous ?? NONE}</span
+									>{/each}</span
 							>
 						</div>
 					{/each}
@@ -183,22 +209,22 @@
 		{/if}
 	</div>
 
-	<div class="legend">
-		<span class="note">
-			{#if !showAll && hidden > 0}
-				{hidden} secondary and routine rows hidden — auctions, weekly stock reports and
-				regional surveys.
-			{:else if !repeated}
-				&nbsp;
-			{/if}
-			{#if repeated}
-				<span class="repeated">
-					Where a release shows two readings, the feed lists the series twice under one name
-					without naming the period of either; they are drawn in the feed’s order.
-				</span>
-			{/if}
-		</span>
+	<!-- Each sentence its own paragraph (#241), both word for word. -->
+	{#if (!showAll && hidden > 0) || repeated}
+	<div class="footnote">
+		{#if !showAll && hidden > 0}
+			<p>
+				{hidden} secondary and routine rows hidden — auctions, weekly stock reports and regional surveys.
+			</p>
+		{/if}
+		{#if repeated}
+			<p>
+				Where a release shows two readings, the feed lists the series twice under one name without
+				naming the period of either; they are drawn in the feed’s order.
+			</p>
+		{/if}
 	</div>
+	{/if}
 </section>
 
 <style>
@@ -207,6 +233,7 @@
 		flex-direction: column;
 		min-width: 0;
 		min-height: 0;
+		padding: 14px 10px 16px;
 	}
 
 	header {
@@ -214,31 +241,36 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		padding: 11px 16px 9px;
+		padding: 0 10px;
 	}
 
-	.label {
-		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-label);
+	.heading {
+		margin: 0;
+		font-size: var(--text-ui);
+		font-weight: 600;
+		color: var(--ink-body);
 	}
 
+	/* A segmented control, as the board draws it (#241): a raised track, the
+	   chosen filter an ink wash. The target's size at least (#189). */
 	.filters {
 		margin-left: auto;
 		display: flex;
 		gap: 2px;
+		padding: 2px;
+		border-radius: var(--r-field);
+		background: var(--raised);
+		box-shadow: var(--island-ring);
 	}
 
-	/* The target's size at least (#189): 24 on a desk, 44 on touch. */
 	.filters button {
 		min-width: var(--target);
-		min-height: var(--target);
-		padding: 3px 8px;
-		border-radius: var(--r-chip);
-		font-size: var(--text-label);
-		color: var(--ink-label);
+		min-height: max(var(--target), 28px);
+		padding: 0 11px;
+		border-radius: var(--r-control);
+		font-size: var(--text-caption);
+		color: var(--ink-secondary);
+		white-space: nowrap;
 		transition:
 			background var(--dur-hover) var(--ease),
 			color var(--dur-hover) var(--ease);
@@ -249,36 +281,42 @@
 	}
 
 	.filters button.active {
-		background: var(--accent-chip-active);
-		color: var(--accent-text);
+		background: var(--ink-hover);
+		color: var(--ink-body);
+		font-weight: 500;
 	}
 
 	/*
-	 * The column heads. Same padding, gap and 74px cells as a row so each head
-	 * sits over its figures, and the same stable scrollbar gutter as `.rows` so a
-	 * classic scrollbar cannot push the figures out from under them.
+	 * One grid for the heads and every row: time, name, then three equal
+	 * right-aligned columns (#241). The heads share the rows' stable scrollbar
+	 * gutter so a classic scrollbar cannot push the figures out from under them.
 	 */
+	.heads,
+	.row {
+		display: grid;
+		grid-template-columns: 52px minmax(0, 1fr) repeat(3, 76px);
+		gap: 0 12px;
+		padding: 0 12px;
+	}
+
 	.heads {
 		flex: none;
-		display: flex;
-		align-items: baseline;
-		gap: 10px;
-		padding: 0 16px 6px;
-		border-bottom: 1px solid var(--ink-rule-faint);
-		overflow: hidden;
+		padding-top: 12px;
+		padding-bottom: 6px;
 		scrollbar-gutter: stable;
+		overflow: hidden;
 	}
 
-	.spacer {
-		flex: 1;
+	/* Words in sentence case ("Forecast"), so they keep the UI face over
+	   figures set in the measure (#198). */
+	.head {
+		font-size: var(--text-caption);
+		color: var(--ink-label);
+		text-align: right;
 	}
 
-	/* The heads are words in sentence case ("Forecast"), not caps, so they keep
-	   the UI face over figures set in the measure (#198). */
-	.figure.head {
-		font-family: var(--font-ui);
-		font-size: var(--text-row);
-		color: var(--ink-secondary);
+	.head.actual {
+		grid-column: 3;
 	}
 
 	.rows {
@@ -293,103 +331,111 @@
 	.day {
 		display: flex;
 		align-items: baseline;
-		gap: 9px;
-		padding: 6px 16px;
-		border-top: 1px solid var(--ink-rule-faint);
-		border-bottom: 1px solid var(--ink-rule-faint);
+		gap: 10px;
+		padding: 14px 12px 6px;
 		/*
 		 * Opaque, not a tint. While it is stuck, whatever is scrolling under it
 		 * reads straight through a translucent background — two days' headings
 		 * on one line.
 		 */
-		background: var(--raised);
+		background: var(--panel);
 		position: sticky;
 		top: 0;
 		z-index: 1;
 	}
 
 	.date {
-		font-family: var(--font-num);
-		font-size: var(--text-label);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-secondary);
+		margin: 0;
+		font-size: var(--text-ui);
+		font-weight: 600;
+		color: var(--ink-body);
 	}
 
 	.when {
-		font-size: var(--text-label);
-		color: var(--ink-caption);
+		font-size: var(--text-caption);
+		color: var(--ink-label);
 	}
 
 	.row {
-		display: flex;
 		align-items: center;
-		gap: 10px;
-		padding: 6px 16px;
+		min-height: 34px;
+		border-top: 1px solid var(--ink-rule-faint);
 		font-size: var(--text-row);
 	}
 
 	.time {
 		font-family: var(--font-num);
-		flex: none;
-		width: 52px;
+		font-size: var(--text-caption);
 		color: var(--ink-label);
 	}
 
 	/* The reader's date, under a time whose instant is another day for them. */
 	.shift {
-		font-family: var(--font-num);
 		display: block;
-		font-size: var(--text-micro);
+		font-size: var(--text-label);
 		color: var(--ink-caption);
 	}
 
-	/*
-	 * Tier by mark, never by colour. `--up` and `--down` are reserved for price
-	 * direction and a CPI beat is not a price move, so a headline print is a
-	 * filled dot and a Committee event is a ring in the accent.
-	 */
-	.dot {
-		flex: none;
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-		border: 1px solid var(--ink-border);
-	}
-
-	.dot.filled {
-		border-color: var(--accent);
-		background: var(--accent);
-	}
-
-	.dot.fed {
-		border-color: var(--accent);
-		border-width: 2px;
-	}
-
 	.name {
-		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: 8px;
 		min-width: 0;
 		font-size: var(--text-ui);
+	}
+
+	.text {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
-	.row.fed .name {
-		color: var(--accent-text);
+	.row.speech .name {
+		color: var(--ink-secondary);
+	}
+
+	/*
+	 * Marked by what it publishes, never by the colour of its name: `--up`
+	 * and `--down` are price direction and a CPI beat is not a price move.
+	 */
+	.dot {
+		flex: none;
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+	}
+
+	.dot.figures {
+		background: var(--accent);
+	}
+
+	.dot.speech {
+		border: 1.4px solid var(--ink-mark-dim);
+	}
+
+	.dot.quiet {
+		background: var(--ink-mark-dim);
 	}
 
 	.figure {
 		font-family: var(--font-num);
-		flex: none;
-		width: 74px;
 		text-align: right;
-		color: var(--ink-tertiary);
+		color: var(--ink-secondary);
 	}
 
-	.figure.actual {
+	.figure.actual .reading {
+		font-weight: 500;
 		color: var(--ink-body);
+	}
+
+	.figure.actual .reading.none {
+		font-weight: 400;
+		color: var(--ink-label);
+	}
+
+	/* The phone's labels; the heads say it at the desk. */
+	.tag {
+		display: none;
 	}
 
 	/* One reading a line, so a line across the row is one of the feed's rows. */
@@ -404,37 +450,35 @@
 	/* The name and time sit on the first reading's line, not between two. */
 	.row.multi {
 		align-items: baseline;
+		padding-top: 7px;
+		padding-bottom: 7px;
 	}
 
-	.figure.prev {
-		color: var(--ink-tertiary);
-	}
-
-	.legend {
+	.footnote {
 		flex: none;
 		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 6px 16px 8px;
+		flex-direction: column;
+		gap: 8px;
+		margin: 14px 12px 0;
+		padding-top: 12px;
 		border-top: 1px solid var(--ink-rule-faint);
+		font-size: var(--text-caption);
+		line-height: 1.5;
+		color: var(--ink-secondary);
 	}
 
-	.note {
-		flex: 1;
-		font-size: var(--text-label);
-		color: var(--ink-caption);
-	}
-
-	.repeated {
-		display: block;
+	.footnote p {
+		margin: 0;
+		max-width: 64ch;
+		text-wrap: pretty;
 	}
 
 	.empty {
 		margin: 0;
-		padding: 18px 16px;
+		padding: 18px 12px;
 		font-size: var(--text-ui);
 		line-height: 1.5;
-		color: var(--ink-tertiary);
+		color: var(--ink-secondary);
 		max-width: 60ch;
 	}
 
@@ -448,8 +492,6 @@
 	 */
 	@media (max-width: 1179px) {
 		.panel {
-			/* `0 1 auto` lets a flex child shrink below its content; stacked, that
-			 * is what put the header on top of the footnote. */
 			flex: none;
 		}
 
@@ -466,64 +508,140 @@
 	}
 
 	/*
-	 * The phone: the release keeps its name, and Previous goes.
+	 * The phone: two lines a release (#241).
 	 *
-	 * `.name` is the only flexible cell in a row of fixed ones — 52px of time,
-	 * a dot, and three 74px figures — so on a 390px screen it was what absorbed
-	 * the shortfall, down to 28px of visible width. `Nonfarm Payrolls` and
-	 * `CPI m/m` were both an ellipsis, and the calendar became six columns of
-	 * numbers against nothing that said what they measured.
+	 * Five columns were half again wider than a phone, so Forecast and
+	 * Previous needed the row to scroll sideways (and before that, Previous
+	 * had been dropped). Now the first line is the name and the actual — what
+	 * printed — and the second is the time, the forecast and the previous,
+	 * each with its own word, so the heads row goes and no figure is
+	 * unlabelled. Two readings sit side by side with a slash, in the feed's
+	 * order. A speech has no figures, so its second line is its time alone and its
+	 * actual the dash.
 	 *
-	 * Something had to leave, and Previous is it: the row's question is what
-	 * printed against what was expected, and last month's figure is the one of
-	 * the three a reader is not comparing right now. The heads row drops its head
-	 * in the same breath, so no column on screen is unlabelled — the failure
-	 * this whole panel exists to avoid.
-	 *
-	 * And the name takes a second line when it needs one. With the phone's
-	 * lifted type the cell is ~160px at 390 and ~130 at 360, and "Fed Interest
-	 * Rate Decision" — the one row anyone comes to this calendar for — was an
-	 * ellipsis at both, with "FOMC Press Conference" and "Core Durable Goods
-	 * Orders" beside it. Nothing else can leave: Actual and Consensus are the
-	 * comparison and the time is when it lands. So the row is a record, not a
-	 * strip, and grows a line. Baseline alignment keeps the time and the
-	 * figures on the name's first line, and sits the dot on it too.
+	 * A wrapping flex line rather than a grid: two readings make the second
+	 * line longer than a phone ("previous 0.8% / 6.29%"), and a flex line
+	 * wraps where a grid track would run off the edge. A zero-height break
+	 * ordered between them keeps the name and actual on the first line.
 	 */
 	@media (max-width: 767px) {
-		header,
-		.day,
-		.row,
-		.heads,
-		.legend,
-		.empty {
-			padding-left: 12px;
-			padding-right: 12px;
+		.panel {
+			padding: 14px 8px 16px;
 		}
 
-		.row {
-			gap: 8px;
-			align-items: baseline;
+		header {
+			padding: 0 8px;
+		}
+
+		.filters button {
+			padding: 0 14px;
 		}
 
 		.heads {
-			gap: 8px;
+			display: none;
+		}
+
+		.day {
+			padding: 14px 8px 6px;
+		}
+
+		.row,
+		.row.multi {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
+			column-gap: 0;
+			row-gap: 2px;
+			min-height: 52px;
+			padding: 6px 8px;
+			align-content: center;
+		}
+
+		.row::after {
+			content: '';
+			order: 3;
+			flex-basis: 100%;
+			height: 0;
 		}
 
 		.name {
+			order: 1;
+			flex: 1 1 0;
+			align-items: baseline;
+			font-size: var(--text-lead);
+		}
+
+		.name .dot {
+			transform: translateY(-1px);
+		}
+
+		.text {
 			overflow: visible;
 			white-space: normal;
 		}
 
-		.time {
-			width: 42px;
+		.figure.actual {
+			order: 2;
+			padding-left: 12px;
+			font-size: var(--text-lead);
 		}
 
-		.figure {
-			width: 62px;
-		}
-
+		.time,
+		.figure.forecast,
 		.figure.prev {
+			order: 4;
+			font-family: var(--font-num);
+			font-size: var(--text-caption);
+			color: var(--ink-label);
+			text-align: left;
+		}
+
+		.time {
+			padding-left: 15px;
+		}
+
+		.shift {
+			display: inline;
+			margin-left: 4px;
+		}
+
+		.figure.forecast::before,
+		.figure.prev::before {
+			content: '·';
+			margin: 0 0.6ch;
+		}
+
+		.tag {
+			display: inline;
+			margin-right: 0.6ch;
+		}
+
+		.reading {
+			white-space: nowrap;
+		}
+
+		.reading,
+		.figure.actual .reading {
+			display: inline;
+		}
+
+		.reading + .reading {
+			margin-top: 0;
+		}
+
+		.reading + .reading::before {
+			content: ' / ';
+			font-weight: 400;
+			color: var(--ink-label);
+		}
+
+		.row.speech .figure.forecast,
+		.row.speech .figure.prev {
 			display: none;
+		}
+
+		.footnote {
+			margin: 12px 8px 0;
 		}
 	}
 </style>
