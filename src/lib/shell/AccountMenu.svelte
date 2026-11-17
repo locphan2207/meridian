@@ -180,6 +180,7 @@
 		.signin {
 			padding: 0;
 			border-color: transparent;
+			font-size: var(--text-micro);
 		}
 	}
 
@@ -191,7 +192,6 @@
 		.signin {
 			height: var(--target);
 			padding: 0 4px;
-			font-size: var(--text-micro);
 		}
 	}
 
