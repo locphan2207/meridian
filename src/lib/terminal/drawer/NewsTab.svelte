@@ -38,13 +38,13 @@
 	no article could be opened. A headline that opens its article does the
 	pane's one real job from the row itself.
 
-	One column at every width rather than CSS columns. The drawer is short and
-	scrolls vertically; columns flowing down then across would put the sixth
-	headline at the top of the second column and the twentieth below the fold of
-	the first, so "newest first" would depend on spotting where a column breaks.
-	The width goes to the row instead: at desk widths the meta moves into a
-	gutter and the text takes a capped measure beside it, so a row is a line or
-	two rather than five.
+	One column at every width rather than CSS columns, and no side column: a
+	gutter for the age and source pushed every headline well in from the tab's
+	edge. An item is the headline, the summary and one meta line, and the width
+	goes to capped measures (78ch, 84ch) rather than to a gutter. Columns flowing
+	down then across would put the sixth headline at the top of the second column
+	and the twentieth below the fold of the first, so "newest first" would depend
+	on spotting where a column breaks.
 -->
 <div class="news">
 	{#if pending}
@@ -89,19 +89,20 @@
 		display: flex;
 		flex-direction: column;
 		gap: 5px;
-		padding: 8px 12px;
-		border-bottom: 1px solid var(--ink-rule-soft);
+		padding: 14px 12px;
+		border-top: 1px solid var(--ink-rule-soft);
 	}
 
 	.cite {
 		margin: 0;
-		padding: 10px 12px 14px;
+		padding: 14px 12px;
+		border-top: 1px solid var(--ink-rule-soft);
 		font-size: var(--text-caption);
-		color: var(--ink-tertiary);
+		color: var(--ink-secondary);
 	}
 
 	.cite a {
-		color: var(--ink-secondary);
+		color: var(--accent-text);
 	}
 
 	/* An absence, stated. Reads as an answer rather than an error. */
@@ -110,28 +111,5 @@
 		padding: 12px;
 		font-size: var(--text-row);
 		color: var(--ink-tertiary);
-	}
-
-	/*
-	 * Desk widths: meta in a gutter, text at a reading measure. Below 768 the row
-	 * keeps `NewsItem`'s own stacked layout — one column, meta over the text.
-	 */
-	@media (min-width: 768px) {
-		/* Element-qualified to outrank `NewsItem`'s own `.item` rule, whatever
-		   order the two stylesheets land in. */
-		.news :global(a.item),
-		.news :global(div.item) {
-			display: grid;
-			grid-template-columns: 148px minmax(0, 72ch);
-			column-gap: 16px;
-			align-items: start;
-			padding: 9px 14px;
-		}
-
-		.news :global(.item .meta) {
-			flex-direction: column;
-			align-items: flex-start;
-			padding-top: 1px;
-		}
 	}
 </style>
