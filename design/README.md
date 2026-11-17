@@ -251,8 +251,13 @@ A new screen that needs a new colour is usually a signal that something is wrong
 with the idea, not a reason to add a token. The palette is deliberately narrow:
 one warm near-black ground, one cyan accent, semantic green/red for **gain and
 loss** (a price up or down, a profit or a loss), and verdict tokens of their own.
-Never use the accent for up/down data or for a verdict, and a verdict takes the
-green and red values through its own token rather than naming `--up`/`--down`.
+**The accent marks what can be pressed and a series that has no direction. It
+never states a verdict or a figure** (refined from #188 by #241, 16 November
+2026): a control, the selected row and chrome take it, and so does a line such
+as the Committee's median path or today's Treasury curve, whose rise is not a
+gain; a number, a word that judges, and up/down data never do — those values are
+ink. A verdict takes the green and red values through its own token rather than
+naming `--up`/`--down`.
 
 **Text clears WCAG AA, and `check:ui` measures it** (#187, November 2026). No
 label or caption is fainter than 60% ink: `--ink-tertiary` is 65% and
@@ -516,8 +521,8 @@ lift was: no panel step smaller than it was, none more than a pixel larger.
 the registers' figures size to their text rather than the desk's tracks and an
 owner's name wraps rather than losing its last letters; the Earnings controls'
 label breaks between "Reaction history" and "· last four quarters" instead of
-pushing the tab sideways; the bar cards are as wide as seven of their tag's size
-and 65px. From 768 to 1023 the drawer is a pane of fixed height and pays for
+pushing the tab sideways; the bar cards are a 2×2 grid whose figures are 11px
+at every width, unlifted (#242). From 768 to 1023 the drawer is a pane of fixed height and pays for
 the lift in rows per pane rather than page length.
 
 That floor is checked: `check:ui`'s phone, tablet and desk suites fail on any
@@ -532,7 +537,7 @@ removed from the markup and from the check.
 text that must stay whole, it is written in terms of the step that sets the
 text, so it follows the ladder, the scale and the lift without a second copy of
 any of them: the Ownership tab's two date columns are 6.8 and 8.4 of
-`--text-row`, the Earnings bar cards 65px and seven of `--text-tag`, and the
+`--text-row`, and the
 option grid's floor the strike's 74px plus every column at its widest head
 ("OPEN INT", 6 of `--text-tag` in Geist Mono since #198) and 8px of air. That last floor holds at
 every width since #195: with the greeks shown the eighteen heads no longer fit
@@ -1197,6 +1202,49 @@ decision was made is not recoverable from the code.
   ticker and the delay link take a 44px `::after` over neighbours that hold no
   control. Narrower than its columns at desk width, the table scrolls inside
   its island (`data-sideways`).
+- **2026-11-16 — Earnings tab: the read leads, the bar cards fill the row, the
+  caveats are a list; a 2×2 grid of cards on phones** (#242, part of #212
+  under #185; the owner approved the boards on 16 November, "So far so good").
+  The read is the tab's first line, under "The earnings read", in the serif
+  (24, 21 on a phone's drawer); under it one line states the next print
+  ("Next earnings · No date announced · Est. EPS —", or its date, slot,
+  "projected", period and countdown), the same facts the box held. The three
+  tiles sit beside the read as raised cards, figures in the mono face. The
+  reaction history's heading, order note and Bars · Table toggle are one row,
+  the scale sentence in sentence case under it. The four bar cards share the
+  row's width as raised cards, each with its period, "reported <date>", the
+  verdict as a mark and a word (a triangle up for a beat, down for a miss, a
+  level bar for a split or in-line print, nothing without a verdict) with
+  "EPS 2.05 vs 1.98 est", the five bars, the windows and the revenue at the
+  foot. Where four would not hold five windows — a phone, a narrow drawer —
+  the cards are a 2×2 grid read oldest to newest, which **replaces the
+  sideways strip that opened scrolled to its right-hand end**: the newest print
+  is on screen without a scroll. The bars' figures and window labels are 11px
+  at every width, never lifted, so five fit half a phone. The caveats keep their
+  words and become a list, one point each, in columns at desk width; the flow
+  sits on a raised card and its notes are the same list. The flow's shape, the
+  bars' rules, their order and their arrival are unchanged; no motion is added.
+- **2026-11-16 — Macro: separate islands, marks in place of chips, readable
+  footnotes, a two-line release row on phones** (#241, part of #212 under
+  #185; the owner approved the boards on 16 November: "So far so good. I think
+  i'm ok with what you have here."). Target range and Next decision are two
+  islands in a wrapping row with the median path; the four sources are one
+  quiet line under the sentence. "Projections" and "Press conference" are a
+  small accent diamond and words, not chips; the diamond replaces the
+  meeting list's asterisk and leads the footnote as its legend. The meeting
+  list grows with its year instead of clipping it, the next meeting on the
+  accent row wash with a 2px accent edge. A release that prints a figure has a
+  filled accent dot, a speech a hollow grey one and the secondary ink — speech
+  rows had been set in the accent text colour and are not links. On a phone a
+  release is two lines (name and actual; time, forecast, previous), so nothing
+  scrolls sideways and no column is dropped. Footnotes are a paragraph a point
+  at `--text-caption` in the secondary ink. The median path draws the target
+  range as a tinted band (`--accent-band`), the curve's comparison is dashed
+  grey. The owner had rejected a first draw that took cyan off the charts
+  ("this feels too shallow. Only one white color for text.... Why did you
+  revert the colors we are having."), so #188's rule is refined, not dropped,
+  and edited in place under rule 3: the accent marks what can be pressed and
+  a series that has no direction, and never states a verdict or a figure.
 - **2026-11-16 — Search: a floating glass panel at the desk, a full-screen
   sheet on a phone** (#248, part of #212 under #185; boards approved 16
   November). At the desk the panel is 680px wide and as tall as its results

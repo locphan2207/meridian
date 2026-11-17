@@ -1,13 +1,19 @@
 <script lang="ts">
 	import {
+		alignmentText,
 		countWord,
 		daysUntil,
+		earningsCaveats,
+		epsAgainst,
 		summarise,
+		verdictLean,
+		verdictWord,
 		type EarningsRow,
 		type EarningsVerdict,
 		type Reaction
 	} from '$lib/domain/earnings';
-	import { cap, monthDay, monthDayYear, NONE, numOr, pctOr, signedOr } from '$lib/domain/format';
+	import { cap, monthDayYear, NONE, numOr, pctOr, signedOr, usd } from '$lib/domain/format';
+	import { nextPrintParts } from '$lib/domain/nextReport';
 	import { bars } from '$lib/state/bars.svelte';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
 	import { earningsHistory } from '$lib/state/earningsHistory.svelte';
@@ -45,8 +51,8 @@
 	 * `hour` is the company's standing reporting slot, and it decides which
 	 * session each reaction begins on. No upstream publishes the slot a *past*
 	 * print used — see `domain/earnings.ts` — so the panel discloses it in the
-	 * caption rather than letting the alignment pass as a measured fact. With no
-	 * slot scheduled, each print's is read from its own volume, and the caption
+	 * caveats rather than letting the alignment pass as a measured fact. With no
+	 * slot scheduled, each print's is read from its own volume, and the caveat
 	 * says that instead.
 	 */
 	const summary = $derived(
@@ -70,31 +76,15 @@
 		summary.rows.some((r) => r.slot.from === 'unread' && r.reaction.gap !== undefined)
 	);
 
-	/** The caption's account of which session each reaction was measured on. */
-	const alignment = $derived(
-		fromVolume
-			? `the busier of the report day and the next session, by volume, since none is scheduled.${unread ? ' A print whose next session has not traded yet is read as before the open.' : ''}`
-			: unread
-				? 'the report day, as for a report before the open, since none is scheduled.'
-				: "this company's usual one."
+	/** The caveats under the bars, one point each (#242), in the words they had. */
+	const caveats = $derived(
+		earningsCaveats(alignmentText(fromVolume, unread), history?.origin === 'calendar')
 	);
 
 	/** Days to the next report. Absent once it is past, or with none scheduled. */
 	const away = $derived(next?.date ? daysUntil(next.date) : undefined);
-
-	const countdown = $derived(
-		away === undefined
-			? ''
-			: away === 0
-				? 'today'
-				: away === 1
-					? 'tomorrow'
-					: away > 0
-						? `in ${away} days`
-						: away === -1
-							? '1 day ago'
-							: `${Math.abs(away)} days ago`
-	);
+	/** The next print's date, slot, period and countdown, after "Next earnings". */
+	const nextParts = $derived(nextPrintParts(next, away));
 
 	/** The five windows, in the order the design reads them left to right. */
 	const WINDOWS: { key: keyof Reaction; label: string }[] = [
@@ -119,8 +109,8 @@
 	 * A row of bars is not a record, it is a series: left to right is earlier to
 	 * later everywhere else a chart is drawn, and a series that ran backwards
 	 * would report a name improving as a name deteriorating. Ending on the right
-	 * also puts the most recent print where the eye stops, which is the one the
-	 * reader came for.
+	 * (on a phone's 2×2 grid, the bottom right) also puts the most recent print
+	 * where the eye stops, which is the one the reader came for.
 	 */
 	const chronological = $derived(summary.rows.slice().reverse());
 
@@ -129,8 +119,9 @@
 	 *
 	 * Scaled to the largest move *shown* rather than to a fixed percentage: a
 	 * name whose biggest reaction is 1.2% and one whose biggest is 18% both fill
-	 * the card, and the legend states the scale so the two are not mistaken for
-	 * each other. A fixed axis would render the first as five invisible stubs.
+	 * the card, and the sentence above the cards states the scale so the two are
+	 * not mistaken for each other. A fixed axis would render the first as five
+	 * invisible stubs.
 	 */
 	const scale = $derived(
 		Math.max(...summary.rows.flatMap((r) => WINDOWS.map((w) => Math.abs(r.reaction[w.key] ?? 0))), 0.01)
@@ -140,13 +131,6 @@
 	function tone(value: number | undefined): '' | 'up' | 'down' {
 		if (value === undefined || value === 0) return '';
 		return value > 0 ? 'up' : 'down';
-	}
-
-	/** The pill's colour class. Only a clean beat or miss earns a direction. */
-	function verdictTone(verdict: EarningsVerdict): '' | 'up' | 'down' {
-		if (verdict === 'DOUBLE BEAT' || verdict === 'BEAT') return 'up';
-		if (verdict === 'DOUBLE MISS' || verdict === 'MISS') return 'down';
-		return '';
 	}
 
 	/** "beat +3.95%" / "missed −1.20%" — the median row's own wording. */
@@ -159,135 +143,60 @@
 	function tally(t: { count: number; of: number } | undefined): string {
 		return t ? String(t.count) : NONE;
 	}
-
-	let cards = $state<HTMLDivElement | undefined>(undefined);
-
-	/*
-	 * Opens the strip at its right-hand end, on the newest print.
-	 *
-	 * Now that the chronology runs left to right, a drawer too narrow for four
-	 * cards would open on the *oldest* quarter and hide the one the reader came
-	 * for — the scroll container's start is the left edge, and moving the newest
-	 * print to the right is only an improvement if it is still on screen.
-	 * Scroll position is DOM state rather than app state, which is the one class
-	 * of thing an effect is for here.
-	 *
-	 * It deliberately depends on `quarters` and not on `chronological`: the rows
-	 * are a fresh array on every poll of the daily bars, so tracking them would
-	 * yank the strip back to the right each time the tape answered, undoing a
-	 * reader who had scrolled left. `symbol` and the count are what change when
-	 * the *set* does — a switch, or the first prints landing under a pending
-	 * panel — which is exactly when the position is worth setting again.
-	 */
-	const quarters = $derived(summary.quarters);
-
-	$effect(() => {
-		void symbol;
-		if (terminal.earningsView !== 'bars' || !quarters) return;
-		if (cards) cards.scrollLeft = cards.scrollWidth;
-	});
 </script>
 
 <div class="tab">
-	<header class="head">
-		<div class="next">
-			<span class="label">Next earnings</span>
-
-			{#if !record.settled}
-				<Skeleton width="120px" height="19px" />
-			{:else if next?.date}
-				<div class="when">
-					<span class="date">{monthDay(next.date)}</span>
-					{#if next.hour}
-						<span class="pill">{next.hour.toUpperCase()}</span>
-					{/if}
-					{#if next.estimated}
-						<span
-							class="pill"
-							title="Projected by Zacks from past report dates; not announced by the company."
-						>
-							EST.
-						</span>
-					{/if}
-					<span class="meta">
-						{next.period ?? ''}{next.period && countdown ? ' · ' : ''}{countdown}
-					</span>
-				</div>
-			{:else if dateFailed}
-				<!-- The read failed, which is not the same as no date: saying
-				     "No date announced" here would be the false absence. -->
-				<span class="meta unavailable" title="Nasdaq's earnings-date page did not answer.">
-					Date unavailable · Nasdaq did not answer
-				</span>
-			{:else}
-				<!-- A company that reported last week genuinely has no next date
-				     announced, which is a real answer rather than a gap. -->
-				<span class="meta">No date announced</span>
-			{/if}
-
-			<dl class="facts">
-				<dt>Est. EPS</dt>
-				<dd>{numOr(next?.epsEstimate)}</dd>
-			</dl>
-		</div>
-
-		<!-- The read and the tiles are reductions of the history. Without it they
-		     would say the company has never reported, so a failed read drops
-		     them rather than drawing that false absence; the date stays. -->
-		{#if !failed}
-			<div class="read">
-				<span class="label accent">The earnings read</span>
+	<!--
+		The read leads (#242): the sentence under its heading, the next print as
+		one line under it, and the three tiles beside it as raised cards. The
+		read and the tiles are reductions of the history; without it they would
+		say the company has never reported, so a failed read drops them rather
+		than drawing that false absence, and the next print's line stays.
+	-->
+	<section class="opening" aria-label="The earnings read">
+		<div class="lead">
+			{#if !failed}
+				<h2 class="title">The earnings read</h2>
 				{#if pending}
-					<Skeleton width="80%" height="24px" />
+					<Skeleton width="80%" height="28px" />
 				{:else}
 					<p class="sentence">{summary.sentence}</p>
 				{/if}
-			</div>
+			{/if}
 
+			<!-- The same facts the box held before it was a line, and no more. -->
+			<p class="next" title={next?.date && next.estimated ? 'Projected by Zacks from past report dates; not announced by the company.' : undefined}>
+				<span class="next-label">Next earnings</span>
+				{#if !record.settled}
+					<Skeleton width="160px" height="14px" />
+				{:else if nextParts.length}
+					{#each nextParts as part (part)}<span class="sep">·</span>{part}{/each}
+				{:else if dateFailed}
+					<!-- The read failed, which is not the same as no date: saying
+					     "No date announced" here would be the false absence. -->
+					<span class="sep">·</span><span title="Nasdaq's earnings-date page did not answer.">Date unavailable · Nasdaq did not answer</span>
+				{:else}
+					<!-- A company that reported last week genuinely has no next date
+					     announced, which is a real answer rather than a gap. -->
+					<span class="sep">·</span>No date announced
+				{/if}
+				<span class="sep">·</span><span>Est. EPS <span class="num">{numOr(next?.epsEstimate)}</span></span>
+			</p>
+		</div>
+
+		{#if !failed}
 			<div class="tiles">
-				<span class="label">
+				<h3 class="title">
 					{summary.quarters ? `Across ${countWord(summary.quarters)} prints` : 'Across the prints'}
-				</span>
-
+				</h3>
 				<div class="tile-row">
-					<div class="tile">
-						<span class="tile-label">EPS beat</span>
-						<span class="tile-value">
-							{tally(summary.epsBeats)}<span class="tile-of">
-								{summary.epsBeats ? ` / ${summary.epsBeats.of}` : ''}</span
-							>
-						</span>
-					</div>
-					<div class="tile">
-						<span class="tile-label">Double</span>
-						<span class="tile-value">
-							{tally(summary.doubleBeats)}<span class="tile-of">
-								{summary.doubleBeats ? ` / ${summary.doubleBeats.of}` : ''}</span
-							>
-						</span>
-					</div>
-					<div class="tile">
-						<span class="tile-label">Gap up</span>
-						<span class="tile-value">
-							{tally(summary.gapUps)}<span class="tile-of">
-								{summary.gapUps ? ` / ${summary.gapUps.of}` : ''}</span
-							>
-						</span>
-					</div>
+					{@render tile('EPS beat', summary.epsBeats)}
+					{@render tile('Double', summary.doubleBeats)}
+					{@render tile('Gap up', summary.gapUps)}
 				</div>
-
-				<p class="note">
-					Moves are closing prices around the print, measured from the last close before it. A gap
-					is that close to the next open. Past reports carry no published session, so the windows
-					are aligned to {alignment}{history?.origin === 'calendar'
-						? " Report days are read off Nasdaq's earnings calendar, because its surprise table is not answering."
-						: ''}
-					No keyless source publishes a revenue consensus, so the next print shows its EPS estimate
-					only. Each expiry's expected move is on the Option chain tab.
-				</p>
 			</div>
 		{/if}
-	</header>
+	</section>
 
 	<!--
 		Two sections, one above the other, both drawn on opening the tab: how the
@@ -303,10 +212,10 @@
 		<div class="controls">
 			<!-- Two pieces, so a line too narrow for both breaks between them
 			     rather than inside either: see the phone's `.controls`. -->
-			<span class="label">
+			<h2 class="title">
 				<span class="piece">Reaction history</span>
 				{#if summary.quarters}<span class="piece">· last {countWord(summary.quarters)} quarters</span>{/if}
-			</span>
+			</h2>
 			<!-- The toggle is gated on there being prints at all: a Bars/Table
 			     choice between two empty panels offers a choice about nothing. -->
 			{#if !failed && (pending || !empty)}
@@ -314,7 +223,7 @@
 					{terminal.earningsView === 'bars' ? 'Oldest to newest' : 'Newest first'}
 				</span>
 				<div class="spacer"></div>
-				<div class="segmented">
+				<div class="segmented" role="group" aria-label="Reaction history view">
 					<button
 						class="segment target"
 						class:on={terminal.earningsView === 'bars'}
@@ -335,7 +244,7 @@
 			<!-- A history the calendar could not complete is partial, and says
 			     which quarters it lacks: three prints with a gap is not a company
 			     with three quarters on file. -->
-			<p class="note gaps">
+			<p class="caption">
 				Not found on Nasdaq's earnings calendar: {missing.join(', ')}. The history below is
 				incomplete.
 			</p>
@@ -361,73 +270,83 @@
 			     never reported, and this only says what the section would hold. -->
 			<p class="stated">No reported quarters on file, so there are no reactions to measure.</p>
 		{:else if terminal.earningsView === 'table'}
-			<div class="table">
-				<div class="row head-row">
-					<span class="c-quarter">Quarter</span>
-					<span class="c-eps">EPS est / act</span>
-					<span class="c-rev">Revenue est / act</span>
-					<span class="c-result">Result</span>
-					<span class="c-guide">Guidance</span>
-					{#each WINDOWS as w (w.key)}
-						<span class="c-move" class:c-gap={w.key === 'gap'}>{w.label}</span>
-					{/each}
-				</div>
+			<div class="table-wrap" data-sideways>
+				<div class="table">
+					<div class="row head-row">
+						<span class="c-quarter">Quarter</span>
+						<span class="c-eps">EPS est / act</span>
+						<span class="c-rev">Revenue est / act</span>
+						<span class="c-result">Result</span>
+						<span class="c-guide">Guidance</span>
+						{#each WINDOWS as w (w.key)}
+							<span class="c-move" class:c-gap={w.key === 'gap'}>{w.label}</span>
+						{/each}
+					</div>
 
-				<!-- Keyed on the reported date: it is unique per row and always
-				     present, where the fiscal period is neither. -->
-				{#each summary.rows as row (row.reported)}
-					{@render tableRow(row)}
-				{/each}
-
-				<div class="row median-row">
-					<span class="c-quarter median-label">Median · {summary.quarters}Q</span>
-					<span class="c-eps dim">{medianSurprise(summary.median.epsSurprise)}</span>
-					<span class="c-rev dim">{medianSurprise(summary.median.revenueSurprise)}</span>
-					<span class="c-result"></span>
-					<span class="c-guide"></span>
-					{#each WINDOWS as w (w.key)}
-						<span
-							class="c-move {tone(summary.median.reaction[w.key])}"
-							class:c-gap={w.key === 'gap'}
-						>
-							{pctOr(summary.median.reaction[w.key], 2)}
-						</span>
+					<!-- Keyed on the reported date: it is unique per row and always
+					     present, where the fiscal period is neither. -->
+					{#each summary.rows as row (row.reported)}
+						{@render tableRow(row)}
 					{/each}
+
+					<div class="row median-row">
+						<span class="c-quarter median-label">Median · {summary.quarters}Q</span>
+						<span class="c-eps dim">{medianSurprise(summary.median.epsSurprise)}</span>
+						<span class="c-rev dim">{medianSurprise(summary.median.revenueSurprise)}</span>
+						<span class="c-result"></span>
+						<span class="c-guide"></span>
+						{#each WINDOWS as w (w.key)}
+							<span
+								class="c-move {tone(summary.median.reaction[w.key])}"
+								class:c-gap={w.key === 'gap'}
+							>
+								{pctOr(summary.median.reaction[w.key], 2)}
+							</span>
+						{/each}
+					</div>
 				</div>
 			</div>
 		{:else}
-			<div class="bars">
-				<div class="legend">
-					<span>
-						Move vs. the largest shown (±{scale.toFixed(1)}%) · positive above the line, negative
-						below
-					</span>
-					<span class="spacer"></span>
-					<span class="key"><span class="swatch up"></span>Up</span>
-					<span class="key"><span class="swatch down"></span>Down</span>
-				</div>
+			<p class="caption">
+				Move in percent, drawn against the largest shown (±{scale.toFixed(1)}%). Positive above the
+				line, negative below.
+			</p>
 
-				<!--
-					Keyed on the reported date, which is what makes the growth below a
-					mount animation rather than a loop: a poll that re-prices the daily
-					series updates these cards in place — same key, same elements — so
-					there is nothing for the keyframes to replay on, and each print draws
-					itself once, when it arrives.
+			<!--
+				Keyed on the reported date, which is what makes the growth below a
+				mount animation rather than a loop: a poll that re-prices the daily
+				series updates these cards in place — same key, same elements — so
+				there is nothing for the keyframes to replay on, and each print draws
+				itself once, when it arrives.
 
-					`--i` is the card's place in the chronology and is the whole of the
-					stagger: the quarters land oldest to newest, finishing on the print at
-					the right, which is the order the row is read in. Four cards is 150ms
-					end to end. Staggering the *cards* rather than the twenty bars is the
-					map's reasoning at a smaller size — per-bar delays would stretch one
-					gesture past a second, and the five windows of a print are one story
-					anyway.
-				-->
-				<div class="cards" bind:this={cards} data-sideways>
+				`--i` is the card's place in the chronology and is the whole of the
+				stagger: the quarters land oldest to newest, finishing on the newest
+				print, which is the order the row is read in. Four cards is 150ms
+				end to end. Staggering the *cards* rather than the twenty bars is the
+				map's reasoning at a smaller size — per-bar delays would stretch one
+				gesture past a second, and the five windows of a print are one story
+				anyway.
+
+				The cards share the row's width equally, four across; where four
+				would not hold five windows each — a phone, or a narrow drawer —
+				they are a 2×2 grid read in the same order, so the newest print is on
+				screen without a sideways scroll (#242).
+			-->
+			<div class="cards-wrap">
+				<div class="cards">
 					{#each chronological as row, i (row.reported)}
-						<div class="card" style:--i={i}>
+						{@const lean = verdictLean(row.verdict)}
+						{@const eps = epsAgainst(row.epsActual, row.epsEstimate)}
+						<article class="card" style:--i={i}>
 							<div class="card-head">
-								<span class="period">{row.period || monthDay(row.reported)}</span>
-								<span class="pill {verdictTone(row.verdict)}">{row.verdict}</span>
+								<h3 class="period">{row.period || monthDayYear(row.reported)}</h3>
+								<span class="reported-on">reported {monthDayYear(row.reported)}</span>
+							</div>
+
+							<div class="verdict">
+								{@render mark(row.verdict)}
+								<span class="word {lean ?? ''}">{verdictWord(row.verdict)}</span>
+								{#if eps}<span class="eps">{eps}</span>{/if}
 							</div>
 
 							<div class="columns">
@@ -462,19 +381,32 @@
 									<span>{w.label}</span>
 								{/each}
 							</div>
-						</div>
+
+							<div class="revenue">
+								<span>Revenue</span>
+								<span class="num">{usd(row.revenueActual)}</span>
+							</div>
+						</article>
 					{/each}
 				</div>
 			</div>
+		{/if}
+
+		{#if !failed}
+			<ul class="caveats">
+				{#each caveats as point (point)}
+					<li>{point}</li>
+				{/each}
+			</ul>
 		{/if}
 	</section>
 
 	<section class="section" aria-label="Income statement">
 		<div class="controls">
-			<span class="label">
+			<h2 class="title">
 				<span class="piece">Income statement</span>
 				<span class="piece">· latest filed quarter</span>
-			</span>
+			</h2>
 			<span class="sub">From the SEC</span>
 		</div>
 
@@ -483,6 +415,33 @@
 		<IncomeFlow {symbol} latest={history?.prints[0]} />
 	</section>
 </div>
+
+{#snippet tile(label: string, t: { count: number; of: number } | undefined)}
+	<div class="tile">
+		<span class="tile-label">{label}</span>
+		<span class="tile-value" class:absent={!t}>
+			{tally(t)}{#if t}<span class="tile-of">{` / ${t.of}`}</span>{/if}
+		</span>
+	</div>
+{/snippet}
+
+<!-- The verdict as a mark and a word, not a boxed badge (#242): a beat points
+     up, a miss down, a split or in-line print is level, and no verdict has no
+     mark. Decorative — the word beside it says the verdict. -->
+{#snippet mark(verdict: EarningsVerdict)}
+	{@const lean = verdictLean(verdict)}
+	{#if lean}
+		<svg class="mark {lean}" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+			{#if lean === 'up'}
+				<path d="M5 1 9.5 9h-9z" />
+			{:else if lean === 'down'}
+				<path d="M5 9 9.5 1h-9z" />
+			{:else}
+				<rect x="0.5" y="4" width="9" height="2" />
+			{/if}
+		</svg>
+	{/if}
+{/snippet}
 
 {#snippet tableRow(row: EarningsRow)}
 	<div class="row body-row">
@@ -507,8 +466,9 @@
 			<span class="surprise {tone(row.revenueSurprise)}">{pctOr(row.revenueSurprise, 1)}</span>
 		</span>
 
-		<span class="c-result">
-			<span class="pill {verdictTone(row.verdict)}">{row.verdict}</span>
+		<span class="c-result verdict">
+			{@render mark(row.verdict)}
+			<span class="word {verdictLean(row.verdict) ?? ''}">{verdictWord(row.verdict)}</span>
 		</span>
 
 		<span class="c-guide">{row.guidance ?? NONE}</span>
@@ -522,196 +482,128 @@
 {/snippet}
 
 <style>
+	/*
+	 * The tab, as drawn on the canvas (#242): the read and its tiles, the
+	 * reaction history, the income statement, 24px apart inside the drawer's
+	 * island; a group of related content is a raised card.
+	 */
 	.tab {
 		flex: 1;
 		min-height: 0;
-		display: flex;
-		flex-direction: column;
 		overflow: auto;
-	}
-
-	/* ---- Header ---------------------------------------------------------- */
-
-	.head {
-		flex: none;
-		display: flex;
-		align-items: stretch;
-		border-bottom: 1px solid var(--ink-rule-soft);
-	}
-
-	.next {
-		flex: none;
-		width: 252px;
-		padding: 11px 16px 12px;
 		display: flex;
 		flex-direction: column;
-		gap: 7px;
-		border-right: 1px solid var(--ink-rule-soft);
+		gap: 24px;
+		padding: 20px;
 	}
 
-	.label {
+	.title {
+		margin: 0;
+		font-size: var(--text-ui);
+		font-weight: 600;
+		color: var(--ink-body);
+	}
+
+	.num {
 		font-family: var(--font-num);
-		font-size: var(--text-label);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-label);
 	}
 
-	.label.accent {
-		font-size: var(--text-micro);
-		letter-spacing: 0.18em;
-		color: var(--accent);
-	}
+	/* ---- The read ---------------------------------------------------------- */
 
-	/* The date never breaks, and the countdown takes a line of its own when the
-	 * three no longer fit the 252px column. "Nov 02" went to two lines with
-	 * "Sep 2026 · in 11 days" wrapping beside it — on the tablet's lifted type
-	 * first, and then at 1440 and at 390 as well, where it had been breaking
-	 * all along. One rule for every width. */
-	.when {
+	.opening {
+		flex: none;
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 2px 8px;
+		align-items: flex-start;
+		gap: 20px 32px;
 	}
 
-	.date {
-		white-space: nowrap;
-		font-family: var(--font-display);
-		font-size: var(--text-hero-stat);
-		font-weight: 600;
-		letter-spacing: -0.01em;
-	}
-
-	.pill {
-		font-family: var(--font-num);
-		font-size: var(--text-label);
-		letter-spacing: 0.06em;
-		border: 1px solid var(--ink-border-soft);
-		border-radius: var(--r-pill);
-		padding: 1px 5px;
-		color: rgb(var(--ink) / 0.6);
-		white-space: nowrap;
-	}
-
-	.meta {
-		font-size: var(--text-small);
-		color: var(--ink-caption);
-	}
-
-	.meta.unavailable {
-		color: var(--ink-secondary);
-	}
-
-	.facts {
-		display: grid;
-		grid-template-columns: 1fr auto;
-		gap: 0 14px;
-		align-items: baseline;
-		margin: 0;
-	}
-
-	.facts dt,
-	.facts dd {
-		font-size: var(--text-row);
-		padding: 4px 0;
-		border-bottom: 1px solid var(--ink-rule-faint);
-		margin: 0;
-	}
-
-	.facts dt {
-		color: var(--ink-tertiary);
-	}
-
-	.facts dd {
-		font-family: var(--font-num);
-		text-align: right;
-		color: var(--ink-value);
-	}
-
-	.read {
-		flex: 1;
+	.lead {
+		flex: 2 1 460px;
 		min-width: 0;
-		padding: 11px 18px 12px;
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
-		justify-content: center;
+		gap: 8px;
 	}
 
 	.sentence {
 		margin: 0;
+		max-width: 720px;
 		font-family: var(--font-display);
-		font-size: calc(21px * var(--type-scale) + var(--type-lift));
-		line-height: 1.18;
-		letter-spacing: -0.012em;
+		font-size: var(--text-read-earnings);
+		line-height: 1.3;
+		letter-spacing: -0.01em;
 		text-wrap: pretty;
-		max-width: 46ch;
+	}
+
+	.next {
+		margin: 6px 0 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 0;
+		font-size: var(--text-ui);
+		color: var(--ink-secondary);
+	}
+
+	.next-label {
+		font-weight: 600;
+		color: var(--ink-body);
+	}
+
+	.sep {
+		padding-inline: 0.4em;
 	}
 
 	.tiles {
-		flex: none;
-		width: 300px;
-		padding: 11px 16px 12px;
+		flex: 1 1 330px;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 7px;
-		border-left: 1px solid var(--ink-rule-soft);
+		gap: 8px;
 	}
 
 	.tile-row {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 8px;
 	}
 
 	.tile {
-		flex: 1;
-		background: var(--raised);
-		border-radius: var(--r-tile);
-		padding: 7px 9px;
+		flex: 1 1 96px;
+		min-width: 0;
+		padding: 12px 14px;
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
+		gap: 6px;
+		border-radius: var(--r-tile);
+		background: var(--raised);
+		box-shadow: var(--island-ring);
 	}
 
 	.tile-label {
-		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
+		font-size: var(--text-caption);
 		color: var(--ink-caption);
 	}
 
 	.tile-value {
 		font-family: var(--font-num);
 		font-size: var(--text-hero-stat);
-		font-weight: 600;
-		letter-spacing: -0.01em;
+		line-height: 1;
+		color: var(--ink-body);
+	}
+
+	.tile-value.absent {
+		color: var(--ink-caption);
 	}
 
 	.tile-of {
-		font-size: var(--text-small);
-		font-weight: 400;
-		color: var(--ink-caption-dim);
+		font-size: var(--text-ui);
+		color: var(--ink-caption);
 	}
 
-	.note {
-		margin: 0;
-		font-size: var(--text-label);
-		color: var(--ink-caption-dim);
-		line-height: 1.45;
-		text-wrap: pretty;
-	}
+	/* ---- Sections ---------------------------------------------------------- */
 
-	.gaps {
-		flex: none;
-		padding: 0 16px 6px;
-	}
-
-	/* ---- Sections -------------------------------------------------------- */
-
-	/* The reaction history and the income statement, stacked and both open;
-	   the rule between them is the header's own. */
 	.section {
 		flex: none;
 		display: flex;
@@ -719,33 +611,17 @@
 		min-width: 0;
 	}
 
-	.section + .section {
-		border-top: 1px solid var(--ink-rule-soft);
-	}
-
-	.stated {
-		margin: 0;
-		padding: 4px 16px 18px;
-		font-size: var(--text-small);
-		color: var(--ink-secondary);
-		line-height: 1.45;
-		text-wrap: pretty;
-		max-width: 72ch;
-	}
-
-	/* ---- Controls -------------------------------------------------------- */
-
 	.controls {
-		flex: none;
-		padding: 10px 16px 6px;
 		display: flex;
-		align-items: baseline;
-		gap: 10px;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 12px;
+		margin-bottom: 4px;
 	}
 
 	.sub {
-		font-size: var(--text-label);
-		color: var(--ink-caption-dim);
+		font-size: var(--text-caption);
+		color: var(--ink-caption);
 	}
 
 	.spacer {
@@ -754,17 +630,20 @@
 
 	.segmented {
 		display: flex;
-		gap: 1px;
+		gap: 2px;
 		padding: 2px;
+		border-radius: var(--r-field);
 		background: var(--raised);
-		border-radius: var(--r-control);
+		box-shadow: var(--island-ring);
 	}
 
 	.segment {
-		font-size: var(--text-caption);
-		padding: 3px 10px;
+		height: 28px;
+		padding: 0 11px;
 		border-radius: var(--r-chip);
-		color: var(--ink-tertiary);
+		font-size: var(--text-caption);
+		white-space: nowrap;
+		color: var(--ink-secondary);
 		transition: color var(--dur-hover) var(--ease);
 	}
 
@@ -773,15 +652,299 @@
 	}
 
 	.segment.on {
-		color: var(--accent-text);
-		background: var(--accent-segment);
+		font-weight: 500;
+		color: var(--ink-body);
+		background: var(--ink-hover);
+	}
+
+	.caption {
+		margin: 0 0 12px;
+		font-size: var(--text-caption);
+		line-height: 1.5;
+		color: var(--ink-caption);
+		text-wrap: pretty;
+	}
+
+	.stated {
+		margin: 4px 0 0;
+		font-size: var(--text-small);
+		color: var(--ink-secondary);
+		line-height: 1.45;
+		text-wrap: pretty;
+		max-width: 72ch;
+	}
+
+	.loading {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		margin-top: 8px;
+	}
+
+	/* The caveats, one point each, in columns at desk width and one under the
+	   other on a phone. A rule over each keeps the points apart. */
+	.caveats {
+		margin: 14px 0 0;
+		padding: 0;
+		list-style: none;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+		gap: 10px 24px;
+	}
+
+	.caveats li {
+		padding-top: 10px;
+		border-top: 1px solid var(--ink-rule-faint);
+		font-size: var(--text-caption);
+		line-height: 1.5;
+		color: var(--ink-secondary);
+		text-wrap: pretty;
+	}
+
+	/* ---- The bar cards ------------------------------------------------------ */
+
+	/*
+	 * Four across, sharing the row; two across where four would not hold their
+	 * windows. The breakpoint is the cards' own width, not the viewport's: a
+	 * card holds five windows of `--text-earnings-bar` figures, about 170px with
+	 * its padding, so four need ~720 and the drawer at 1024 has less.
+	 */
+	.cards-wrap {
+		container-type: inline-size;
+	}
+
+	.cards {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 8px;
+	}
+
+	@container (max-width: 720px) {
+		.cards {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	.card {
+		min-width: 0;
+		padding: 14px 16px 12px;
+		display: flex;
+		flex-direction: column;
+		border-radius: var(--r-tile);
+		background: var(--raised);
+		box-shadow: var(--island-ring);
+	}
+
+	.card-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 2px 8px;
+	}
+
+	.card-head .period {
+		margin: 0;
+		font-size: var(--text-control);
+		font-weight: 600;
+		color: var(--ink-body);
+	}
+
+	.reported-on {
+		font-size: var(--text-caption);
+		color: var(--ink-caption);
+	}
+
+	.verdict {
+		margin-top: 6px;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 2px 7px;
+		font-size: var(--text-ui);
+	}
+
+	.c-result.verdict {
+		margin-top: 0;
+		flex-wrap: nowrap;
+	}
+
+	.mark {
+		flex: none;
+	}
+
+	.mark.up {
+		fill: var(--up);
+	}
+
+	.mark.down {
+		fill: var(--down);
+	}
+
+	.mark.level {
+		fill: var(--verdict-neutral);
+	}
+
+	.word {
+		font-weight: 500;
+		color: var(--ink-secondary);
+	}
+
+	.word.level {
+		color: var(--ink-secondary);
+	}
+
+	.eps {
+		font-family: var(--font-num);
+		font-size: var(--text-caption);
+		color: var(--ink-secondary);
+	}
+
+	.columns {
+		margin-top: 10px;
+		display: flex;
+		gap: 5px;
+	}
+
+	.column {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+
+	.half {
+		height: 62px;
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 3px;
+	}
+
+	.half.top {
+		justify-content: flex-end;
+	}
+
+	.half.bottom {
+		justify-content: flex-start;
+	}
+
+	.axis {
+		width: 100%;
+		height: 1px;
+		background: var(--meter-line);
+	}
+
+	/*
+	 * The bars grow out of the axis, one card after another.
+	 *
+	 * Rule 2 motion: a measurement drawn once as it arrives, which is what this
+	 * panel is — the reaction is computed here from daily bars, and the growth
+	 * is the answer landing rather than a flourish on a click. It scales rather
+	 * than fades because the length *is* the reading: a bar rising to 4% says
+	 * the size of the move, where the same bar fading in at full height says
+	 * only that something appeared.
+	 *
+	 * `transform` only, so nothing reflows and the value label above the bar
+	 * stays exactly where it was laid out — the label is a figure and figures do
+	 * not move. `transform-origin` is the axis for both directions, so up bars
+	 * grow up and down bars grow down from the same line.
+	 *
+	 * `backwards` holds the bar at zero through its delay; without it the last
+	 * card's bars would show at full height and then restart.
+	 */
+	.bar {
+		width: 60%;
+		display: block;
+		animation: grow var(--dur-meter) var(--ease) backwards;
+		animation-delay: calc(var(--stagger) * var(--i));
+	}
+
+	.bar.up {
+		background: var(--up);
+		border-radius: var(--r-bar) var(--r-bar) 0 0;
+		transform-origin: bottom center;
+	}
+
+	.bar.down {
+		background: var(--down);
+		border-radius: 0 0 var(--r-bar) var(--r-bar);
+		transform-origin: top center;
+	}
+
+	@keyframes grow {
+		from {
+			transform: scaleY(0);
+		}
+	}
+
+	/* The figure arrives with its bar, on the same beat, so the pair reads as one
+	   result. Opacity only — a number that slid into place is a number you have
+	   to wait for. It may run past its column's edge on a phone; the label
+	   beside it sits at its own bar's height. */
+	.bar-value {
+		font-family: var(--font-num);
+		font-size: var(--text-earnings-bar);
+		line-height: 1.2;
+		white-space: nowrap;
+		animation: surface var(--dur-meter) var(--ease) backwards;
+		animation-delay: calc(var(--stagger) * var(--i));
+	}
+
+	@keyframes surface {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.bar,
+		.bar-value {
+			animation: none;
+		}
+	}
+
+	.axis-labels {
+		margin-top: 6px;
+		font-family: var(--font-num);
+		display: flex;
+		gap: 5px;
+		font-size: var(--text-earnings-bar);
+		color: var(--ink-caption);
+	}
+
+	.axis-labels span {
+		flex: 1;
+		min-width: 0;
+		text-align: center;
+		white-space: nowrap;
+	}
+
+	.revenue {
+		margin-top: 8px;
+		padding-top: 8px;
+		border-top: 1px solid var(--ink-rule-faint);
+		display: flex;
+		justify-content: space-between;
+		gap: 8px;
+		font-size: var(--text-caption);
+		color: var(--ink-caption);
+	}
+
+	.revenue .num {
+		color: var(--ink-body);
 	}
 
 	/* ---- The table ------------------------------------------------------- */
 
+	/* The same raised surface as the bar cards, with no column change. */
 	.table {
 		flex: none;
-		padding: 0 16px 16px;
+		padding: 12px 16px 14px;
+		border-radius: var(--r-tile);
+		background: var(--raised);
+		box-shadow: var(--island-ring);
 	}
 
 	.row {
@@ -814,7 +977,7 @@
 	}
 
 	.body-row:hover {
-		background: rgb(var(--accent-rgb) / 0.05);
+		background: var(--ink-hover);
 	}
 
 	.median-row {
@@ -884,7 +1047,7 @@
 		gap: 1px;
 	}
 
-	.period {
+	.quarter .period {
 		font-size: var(--text-ui);
 		font-weight: 500;
 	}
@@ -932,287 +1095,11 @@
 		color: var(--down-text);
 	}
 
-	/*
-	 * The verdict pill. Border and text move together, and both are set on the
-	 * same selector: splitting them let the neutral border rule, which is more
-	 * specific than a bare `.pill.up`, win over the coloured one and leave a
-	 * beat wearing a grey outline.
-	 */
-	.c-result .pill,
-	.card-head .pill {
-		font-size: var(--text-tag);
-		font-weight: 600;
-		letter-spacing: 0.06em;
-		border-color: var(--ink-border);
-		color: var(--ink-secondary);
-	}
-
-	.c-result .pill.up,
-	.card-head .pill.up {
-		border-color: var(--up);
-		color: var(--up-text);
-	}
-
-	.c-result .pill.down,
-	.card-head .pill.down {
-		border-color: var(--down);
-		color: var(--down-text);
-	}
-
-	/* ---- The bar cards --------------------------------------------------- */
-
-	.bars {
-		flex: none;
-		padding: 4px 16px 20px;
-	}
-
-	.legend {
-		font-family: var(--font-num);
-		display: flex;
-		align-items: baseline;
-		gap: 14px;
-		padding: 0 0 10px;
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-caption);
-	}
-
-	.key {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-	}
-
-	.swatch {
-		width: 8px;
-		height: 8px;
-		border-radius: 2px;
-		display: block;
-	}
-
-	.swatch.up {
-		background: var(--up);
-	}
-
-	.swatch.down {
-		background: var(--down);
-	}
-
-	.cards {
-		display: flex;
-		gap: 0;
-		overflow-x: auto;
-		padding-bottom: 4px;
-	}
-
-	/* Five windows' labels and figures, which are `--text-tag`: 128px held them
-	 * at 9px and 156 at the reading lift's 13, so the width is that line —
-	 * 65px and seven of the tag's size — written in terms of the step, as the
-	 * ownership dates are. A fixed 128 on the reading lift ran "+1w" into the
-	 * next card's "-3d" and set "Mar 2026" on two lines; written in terms of
-	 * the lift, it would have narrowed when the lift fell to 1px under a tag
-	 * that did not (#195). */
-	/*
-	 * A quarter is a group: the space between two cards (twice --card-pad, 36px)
-	 * is seven times the 5px between the bars inside one, and a hairline
-	 * stands in the middle of it. The padding is on the card, so the header
-	 * and the five columns share one content box and the date sits over its
-	 * own bars. The outermost cards keep their outer edge flush.
-	 */
-	.card {
-		--card-pad: 18px;
-		flex: none;
-		box-sizing: border-box;
-		width: calc(65px + 7 * var(--text-tag) + 2 * var(--card-pad));
-		padding-inline: var(--card-pad);
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
-
-	.card:first-child {
-		padding-left: 0;
-		width: calc(65px + 7 * var(--text-tag) + var(--card-pad));
-	}
-
-	.card:last-child {
-		padding-right: 0;
-		width: calc(65px + 7 * var(--text-tag) + var(--card-pad));
-	}
-
-	.card:only-child {
-		width: calc(65px + 7 * var(--text-tag));
-	}
-
-	.card-head {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 6px;
-	}
-
-	.card-head .pill {
-		padding: 1px 6px;
-	}
-
-	.columns {
-		position: relative;
-		display: flex;
-		gap: 5px;
-	}
-
-	/* The divider spans the bar area only, not the header or the labels, and
-	 * sits in the middle of the gap, where it also breaks the baseline. */
-	.card + .card .columns::before {
-		content: '';
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		left: calc(-1 * var(--card-pad));
-		width: 1px;
-		background: var(--ink-border-faint);
-	}
-
-	.column {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-	}
-
-	.half {
-		height: 62px;
-		width: 100%;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 3px;
-	}
-
-	.half.top {
-		justify-content: flex-end;
-	}
-
-	.half.bottom {
-		justify-content: flex-start;
-	}
-
-	.axis {
-		width: 100%;
-		height: 1px;
-		background: var(--ink-border-faint);
-	}
-
-	/*
-	 * The bars grow out of the axis, one card after another.
-	 *
-	 * Rule 2 motion: a measurement drawn once as it arrives, which is what this
-	 * panel is — the reaction is computed here from daily bars, and the growth
-	 * is the answer landing rather than a flourish on a click. It scales rather
-	 * than fades because the length *is* the reading: a bar rising to 4% says
-	 * the size of the move, where the same bar fading in at full height says
-	 * only that something appeared.
-	 *
-	 * `transform` only, so nothing reflows and the value label above the bar
-	 * stays exactly where it was laid out — the label is a figure and figures do
-	 * not move. `transform-origin` is the axis for both directions, so up bars
-	 * grow up and down bars grow down from the same line.
-	 *
-	 * `backwards` holds the bar at zero through its delay; without it the last
-	 * card's bars would show at full height and then restart.
-	 */
-	.bar {
-		width: 70%;
-		display: block;
-		animation: grow var(--dur-meter) var(--ease) backwards;
-		animation-delay: calc(var(--stagger) * var(--i));
-	}
-
-	.bar.up {
-		background: var(--up);
-		border-radius: 2px 2px 0 0;
-		transform-origin: bottom center;
-	}
-
-	.bar.down {
-		background: var(--down);
-		border-radius: 0 0 2px 2px;
-		transform-origin: top center;
-	}
-
-	@keyframes grow {
-		from {
-			transform: scaleY(0);
-		}
-	}
-
-	/* The figure arrives with its bar, on the same beat, so the pair reads as one
-	   result. Opacity only — a number that slid into place is a number you have
-	   to wait for. */
-	.bar-value {
-		font-family: var(--font-num);
-		font-size: var(--text-tag);
-		animation: surface var(--dur-meter) var(--ease) backwards;
-		animation-delay: calc(var(--stagger) * var(--i));
-	}
-
-	@keyframes surface {
-		from {
-			opacity: 0;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.bar,
-		.bar-value {
-			animation: none;
-		}
-	}
-
-	.axis-labels {
-		font-family: var(--font-num);
-		display: flex;
-		gap: 5px;
-		font-size: var(--text-tag);
-		color: var(--ink-caption);
-	}
-
-	.axis-labels span {
-		flex: 1;
-		text-align: center;
-	}
-
-	/* ---- States ---------------------------------------------------------- */
-
-	.loading {
-		flex: none;
-		padding: 0 16px 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-
-	/* Below 1100 the drawer is too narrow for three header columns side by side;
-	   the read leads and the two panels sit under it. */
+	/* Below 1100 the read takes the line and the tiles sit under it. */
 	@media (max-width: 1099px) {
-		.head {
-			flex-wrap: wrap;
-		}
-
-		.read {
-			order: -1;
-			flex-basis: 100%;
-			border-bottom: 1px solid var(--ink-rule-soft);
-		}
-
-		.next {
-			border-right: 1px solid var(--ink-rule-soft);
-		}
-
+		.lead,
 		.tiles {
-			flex: 1;
-			border-left: none;
+			flex-basis: 100%;
 		}
 	}
 
@@ -1220,13 +1107,21 @@
 	   what their headings say — so below 768 it scrolls sideways as one piece
 	   rather than collapsing into unlabelled rows. */
 	@media (max-width: 767px) {
+		.tab {
+			padding: 16px;
+			gap: 28px;
+		}
+
+		.opening {
+			gap: 16px;
+		}
+
 		/* The label takes the line it needs, and the order note and the toggle
-		 * the next one. Squeezed onto one line with the lifted type, the label
-		 * broke over three lines at 360 and "Oldest to newest" stood as a
-		 * column of single words beside it. */
-		.controls {
-			flex-wrap: wrap;
-			row-gap: 6px;
+		 * the next one. At 360 on the drawer's reading lift the whole label is
+		 * wider than the line, so it breaks between its two pieces, the span on
+		 * a line of its own, rather than pushing the tab sideways. */
+		.controls .title {
+			flex-basis: 100%;
 		}
 
 		.controls .sub,
@@ -1234,14 +1129,32 @@
 			white-space: nowrap;
 		}
 
-		/* At 360 on the drawer's reading lift the whole label is wider than
-		 * the line, and held to one it pushed the tab sideways; it breaks
-		 * between its two pieces instead, the span on a line of its own. */
-		.controls .label {
-			flex-basis: 100%;
+		.segment {
+			height: 44px;
+			padding: 0 14px;
 		}
 
-		.table {
+		/* Five windows in half a phone: 28px a column, so a figure of five
+		 * characters ("+26.9") is set a touch tighter than the column's pitch
+		 * and two tall neighbours' figures still part. */
+		.card {
+			padding: 12px 8px 10px;
+		}
+
+		.columns,
+		.axis-labels {
+			gap: 3px;
+		}
+
+		.bar-value {
+			letter-spacing: -0.06em;
+		}
+
+		.caveats {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.table-wrap {
 			overflow-x: auto;
 		}
 
