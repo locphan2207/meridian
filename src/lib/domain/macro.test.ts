@@ -9,6 +9,8 @@ import {
 	macroSentence,
 	marketHolidays,
 	latestRound,
+	macroSources,
+	releaseMark,
 	nextMeeting,
 	scheduleYears,
 	sessionsUntil,
@@ -167,6 +169,49 @@ describe('tierOf', () => {
 		expect(tierOf('Dallas Fed Services Revenues')).toBe('secondary');
 		expect(tierOf('NAHB Housing Market Index')).toBe('secondary');
 		expect(tierOf('')).toBe('routine');
+	});
+});
+
+describe('releaseMark', () => {
+	it('marks a release that prints a figure', () => {
+		expect(releaseMark('Core PPI')).toBe('figures');
+		expect(releaseMark('Nonfarm Payrolls')).toBe('figures');
+		expect(releaseMark('Fed Interest Rate Decision')).toBe('figures');
+		expect(releaseMark('Interest Rate Projection - 1st Yr')).toBe('figures');
+	});
+
+	it('marks the Committee speaking as a speech, whatever its form', () => {
+		expect(releaseMark('Fed Collins Speaks')).toBe('speech');
+		expect(releaseMark('Fed Vice Chair for Supervision Barr Speaks')).toBe('speech');
+		expect(releaseMark('FOMC Press Conference')).toBe('speech');
+		expect(releaseMark('FOMC Meeting Minutes')).toBe('speech');
+		expect(releaseMark('FOMC Statement')).toBe('speech');
+	});
+
+	it('keeps the rows behind "All" quiet', () => {
+		expect(releaseMark('NAHB Housing Market Index')).toBe('quiet');
+		expect(releaseMark('3-Month Bill Auction')).toBe('quiet');
+		expect(releaseMark('')).toBe('quiet');
+	});
+});
+
+describe('macroSources', () => {
+	it('names the four sources as one line, the first part capitalised', () => {
+		expect(
+			macroSources([])
+				.map((s) => s.words)
+				.join(' · ')
+		).toBe(
+			'Schedule from federalreserve.gov · rates from the New York Fed · releases from Nasdaq · curve from the Treasury'
+		);
+		expect(macroSources([]).every((s) => s.ok)).toBe(true);
+	});
+
+	it('names a failed source rather than hiding it', () => {
+		const out = macroSources(['nyfed/rates', 'fed/fomc-calendar']);
+		expect(out.map((s) => s.ok)).toEqual([false, false, true, true]);
+		expect(out[0].words).toBe('Schedule unavailable (federalreserve.gov)');
+		expect(out[1].words).toBe('rates unavailable (the New York Fed)');
 	});
 });
 

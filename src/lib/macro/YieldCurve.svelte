@@ -21,8 +21,9 @@
 	 * The move is not drawn in `--up`/`--down`. Those are reserved for price
 	 * direction, and a yield is inverse to a price — green for "yield rose" would
 	 * mean green for "bonds fell", which is the exact ambiguity the reservation
-	 * exists to prevent. Today is the accent, a month ago is ink, and the reading
-	 * is the gap between them.
+	 * exists to prevent. Today is the accent — a series with no direction — a
+	 * month ago a dashed grey line (#241), and the reading is the gap between
+	 * them.
 	 *
 	 * Tenors are ordinal on the x axis rather than to scale in time. A curve is
 	 * read as a sequence of points a desk quotes, and a linear time axis would
@@ -101,14 +102,17 @@
 	}
 </script>
 
-<section class="panel island">
+<section class="panel island" aria-labelledby="macro-curve">
 	<header>
-		<span class="label">Treasury curve</span>
+		<h2 class="heading" id="macro-curve">Treasury curve</h2>
 		<p class="sentence">{sentence}</p>
 		<div class="legend">
-			<span class="key"><span class="swatch now"></span>{latest ? monthDay(latest.date) : NONE}</span>
+			<span class="key"
+				><svg class="swatch" width="18" height="4" aria-hidden="true"><path d="M0 2h18" class="now-key" /></svg
+				>{latest ? monthDay(latest.date) : NONE}</span>
 			<span class="key">
-				<span class="swatch then"></span>{comparison ? monthDay(comparison.date) : NONE}
+				<svg class="swatch" width="18" height="4" aria-hidden="true"><path d="M0 2h18" class="then-key" /></svg
+				>{comparison ? monthDay(comparison.date) : NONE}
 			</span>
 		</div>
 	</header>
@@ -149,58 +153,61 @@
 		/* Last child of the scrolling column, so it must not be the one that
 		 * absorbs the shortfall when the window is short. */
 		flex: none;
-		padding: 12px 16px 10px;
+		padding: 18px 20px 16px;
 		min-width: 0;
 	}
 
+	/* The sentence beside the heading, in the serif (#241). */
 	header {
 		display: flex;
 		align-items: baseline;
-		gap: 12px;
+		gap: 6px 14px;
 		flex-wrap: wrap;
 	}
 
-	.label {
-		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-label);
+	.heading {
+		margin: 0;
+		font-size: var(--text-ui);
+		font-weight: 600;
+		color: var(--ink-body);
 	}
 
 	.sentence {
 		flex: 1;
+		min-width: 0;
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: var(--text-body);
-		color: var(--ink-value);
+		font-size: var(--text-hero-stat);
+		line-height: 1.3;
+		color: var(--ink-body);
 	}
 
 	.legend {
 		display: flex;
-		gap: 14px;
+		gap: 16px;
 	}
 
 	.key {
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		font-size: var(--text-label);
-		color: var(--ink-tertiary);
+		font-size: var(--text-caption);
+		color: var(--ink-secondary);
 	}
 
 	.swatch {
-		width: 14px;
-		height: 2px;
-		border-radius: var(--r-pill);
+		flex: none;
 	}
 
-	.swatch.now {
-		background: var(--accent);
+	.now-key {
+		stroke: var(--accent);
+		stroke-width: 2;
 	}
 
-	.swatch.then {
-		background: var(--ink-border);
+	.then-key {
+		stroke: var(--ink-mark-dim);
+		stroke-width: 1.5;
+		stroke-dasharray: 4 4;
 	}
 
 	.plot {
@@ -220,30 +227,34 @@
 
 	.tick {
 		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		fill: var(--ink-caption);
+		font-size: var(--text-caption);
+		fill: var(--ink-label);
 		text-anchor: end;
 	}
 
 	.now,
 	.then {
 		fill: none;
-		stroke-width: 2;
-		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
 
 	.now {
 		stroke: var(--accent);
+		stroke-width: 2;
+		stroke-linecap: round;
 	}
 
+	/* The comparison, dashed and grey (#241): context, not the reading. */
 	.then {
-		stroke: var(--ink-border);
+		stroke: var(--ink-mark-dim);
+		stroke-width: 1.5;
+		stroke-dasharray: 4 4;
 	}
 
+	/* Hollow, as the median path's points are. */
 	.marker {
-		fill: var(--accent);
-		stroke: var(--panel);
+		fill: var(--panel);
+		stroke: var(--accent);
 		stroke-width: 2;
 	}
 
@@ -256,7 +267,7 @@
 
 	.tenor {
 		font-family: var(--font-num);
-		font-size: var(--text-micro);
+		font-size: var(--text-caption);
 		fill: var(--ink-label);
 		text-anchor: middle;
 	}
@@ -277,15 +288,14 @@
 	 * The curve draws itself in on arrival — a measurement being made, which is
 	 * the one category design/README.md allows motion for besides a route
 	 * change. The panel does not poll, so there is no refresh to replay on.
+	 * Only today's line draws: the comparison is dashed (#241), and a dash
+	 * pattern cannot also be the draw's single long dash, so it is simply
+	 * there — less motion, never more.
 	 */
-	.now,
-	.then {
+	.now {
 		stroke-dasharray: 2000;
 		stroke-dashoffset: 0;
 		animation: draw var(--dur-meter) var(--ease) backwards;
-	}
-
-	.now {
 		animation-delay: var(--stagger);
 	}
 
@@ -299,10 +309,15 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.now,
-		.then {
+		.now {
 			animation: none;
 			stroke-dasharray: none;
+		}
+	}
+
+	@media (max-width: 767px) {
+		.panel {
+			padding: 16px;
 		}
 	}
 </style>
