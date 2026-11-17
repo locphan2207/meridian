@@ -2,13 +2,18 @@ import { describe, expect, it } from 'vitest';
 
 import type { ApiBar, ApiEarningsPrint } from '$lib/data/api';
 import {
+	alignmentText,
 	daysUntil,
+	earningsCaveats,
+	epsAgainst,
 	median,
 	reactionFor,
 	slotFor,
 	summarise,
 	surpriseOf,
 	verdictFor,
+	verdictLean,
+	verdictWord,
 	type EarningsVerdict
 } from './earnings';
 
@@ -377,5 +382,60 @@ describe('daysUntil', () => {
 	it('rejects a malformed date rather than guessing', () => {
 		expect(daysUntil('', noon)).toBeUndefined();
 		expect(daysUntil('2026-13-01', noon)).toBeUndefined();
+	});
+});
+
+describe('the bar cards’ words', () => {
+	it('points a beat up, a miss down, a split level, and draws nothing without a verdict', () => {
+		expect(verdictLean('BEAT')).toBe('up');
+		expect(verdictLean('DOUBLE BEAT')).toBe('up');
+		expect(verdictLean('MISS')).toBe('down');
+		expect(verdictLean('DOUBLE MISS')).toBe('down');
+		expect(verdictLean('MIXED')).toBe('level');
+		expect(verdictLean('IN LINE')).toBe('level');
+		expect(verdictLean('ABSENT')).toBeUndefined();
+	});
+
+	it('words the verdict in sentence case', () => {
+		expect(verdictWord('BEAT')).toBe('Beat');
+		expect(verdictWord('DOUBLE MISS')).toBe('Double miss');
+		expect(verdictWord('IN LINE')).toBe('In line');
+		expect(verdictWord('ABSENT')).toBe('No verdict');
+	});
+
+	it('sets the print against its estimate, a dash for a missing side', () => {
+		expect(epsAgainst(2.05, 1.98)).toBe('EPS 2.05 vs 1.98 est');
+		expect(epsAgainst(-0.12, -0.2)).toBe('EPS −0.12 vs −0.20 est');
+		expect(epsAgainst(1.1, undefined)).toBe('EPS 1.10 vs — est');
+		expect(epsAgainst(0, 0.05)).toBe('EPS 0.00 vs 0.05 est');
+		expect(epsAgainst(undefined, undefined)).toBeUndefined();
+	});
+});
+
+describe('earningsCaveats', () => {
+	it('keeps the four points, word for word, one each', () => {
+		const list = earningsCaveats(alignmentText(true, false), false);
+		expect(list).toEqual([
+			'Moves are closing prices around the print, measured from the last close before it. A gap is that close to the next open.',
+			'Past reports carry no published session, so the windows are aligned to the busier of the report day and the next session, by volume, since none is scheduled.',
+			'No keyless source publishes a revenue consensus, so the next print shows its EPS estimate only.',
+			"Each expiry's expected move is on the Option chain tab."
+		]);
+	});
+
+	it('adds where the report days came from while the surprise table is silent', () => {
+		const list = earningsCaveats(alignmentText(false, false), true);
+		expect(list).toHaveLength(5);
+		expect(list[1]).toBe(
+			"Past reports carry no published session, so the windows are aligned to this company's usual one."
+		);
+		expect(list[2]).toMatch(/^Report days are read off Nasdaq's earnings calendar/);
+	});
+
+	it('words the alignment for each way the slot was found', () => {
+		expect(alignmentText(true, true)).toMatch(/by volume, since none is scheduled\. A print whose next session/);
+		expect(alignmentText(false, true)).toBe(
+			'the report day, as for a report before the open, since none is scheduled.'
+		);
 	});
 });

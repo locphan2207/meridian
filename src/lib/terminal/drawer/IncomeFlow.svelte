@@ -262,19 +262,25 @@
 </div>
 
 <style>
+	/*
+	 * The flow sits on a raised card (#242). The card is `.chart` itself, and
+	 * the measure is inset by the card's padding, so the width `layout()` is
+	 * handed is still exactly the box the chart is drawn in.
+	 */
 	.flow {
+		--card-pad: 16px;
 		flex: none;
 		position: relative;
-		padding: 4px 16px 20px;
+		padding: 4px 0 0;
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 12px;
 		min-width: 0;
 	}
 
 	.measure {
 		height: 0;
-		margin-bottom: -10px;
+		margin: 0 var(--card-pad) -12px;
 	}
 
 	/* Measures the label type's size for the layout; never seen. */
@@ -299,15 +305,22 @@
 		gap: 3px;
 	}
 
+	.caption {
+		gap: 4px;
+	}
+
 	.what {
-		font-size: var(--text-ui);
-		font-weight: 500;
+		margin-bottom: 2px;
+		font-family: var(--font-display);
+		font-size: var(--text-earnings-quarter);
+		line-height: 1.3;
 		color: var(--ink-body);
 	}
 
 	.source {
-		font-size: var(--text-label);
-		color: var(--ink-caption-dim);
+		font-size: var(--text-caption);
+		line-height: 1.5;
+		color: var(--ink-secondary);
 		text-wrap: pretty;
 	}
 
@@ -327,11 +340,15 @@
 	}
 
 	.stated {
-		padding: 18px 0;
+		padding: 4px 0 0;
 	}
 
 	.chart {
 		min-width: 0;
+		padding: var(--card-pad) var(--card-pad) 12px;
+		border-radius: var(--r-tile);
+		background: var(--raised);
+		box-shadow: var(--island-ring);
 	}
 
 	.chart.sideways {
@@ -469,28 +486,32 @@
 		padding-left: 24px;
 	}
 
+	/* The notes, one each, under a rule, in columns at desk width (#242). */
 	.notes {
-		margin: 0;
+		margin: 2px 0 0;
 		padding: 0;
 		list-style: none;
-		display: flex;
-		flex-direction: column;
-		gap: 5px;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+		gap: 10px 24px;
 	}
 
 	.notes li {
-		position: relative;
-		padding-left: 12px;
-		font-size: var(--text-label);
-		color: var(--ink-caption-dim);
-		line-height: 1.45;
+		padding-top: 10px;
+		border-top: 1px solid var(--ink-rule-faint);
+		font-size: var(--text-caption);
+		line-height: 1.5;
+		color: var(--ink-secondary);
 		text-wrap: pretty;
-		max-width: 90ch;
 	}
 
-	.notes li::before {
-		content: '—';
-		position: absolute;
-		left: 0;
+	@media (max-width: 767px) {
+		.flow {
+			--card-pad: 12px;
+		}
+
+		.notes {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 </style>
