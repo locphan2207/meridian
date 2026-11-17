@@ -3,6 +3,7 @@
 	import { NONE, monthDay } from '$lib/domain/format';
 	import { scheduleYears, statusOf } from '$lib/domain/macro';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import Diamond from './Diamond.svelte';
 
 	/**
 	 * The FOMC calendar, a year at a time.
@@ -16,7 +17,13 @@
 	 *
 	 * The asterisk the Board marks some meetings with is parsed rather than
 	 * stripped, because it is the difference between a meeting that can move the
-	 * projected path and one that cannot.
+	 * projected path and one that cannot. It is drawn as a diamond and the word
+	 * "Projections" (#241), and the footnote's first paragraph is the legend.
+	 *
+	 * **Every row of the year is visible.** The island grows with its rows
+	 * rather than scrolling inside a fixed height; at 1440×900 the October row
+	 * was half cut and the next meeting below the cut, the one row the view is
+	 * opened for. The workspace scrolls instead.
 	 */
 	interface Props {
 		meetings: ApiFomcMeeting[];
@@ -48,12 +55,14 @@
 	const chips = $derived(years.filter((y) => y >= Number(today.slice(0, 4))));
 </script>
 
-<section class="panel island">
+<section class="panel island" aria-labelledby="macro-meetings">
 	<header>
-		<span class="label">FOMC meetings</span>
-		<div class="years">
+		<h2 class="heading" id="macro-meetings">FOMC meetings</h2>
+		<div class="years" role="group" aria-label="Year">
 			{#each chips as y (y)}
-				<button class:active={y === year} onclick={() => (picked = y)}>{y}</button>
+				<button class:active={y === year} aria-pressed={y === year} onclick={() => (picked = y)}
+					>{y}</button
+				>
 			{/each}
 		</div>
 	</header>
@@ -72,21 +81,19 @@
 					<span class="month">
 						{#if status === 'next'}Next{:else}{monthDay(m.start).slice(0, 3)}{/if}
 					</span>
-					<span class="days">
-						{m.start.slice(8)}{m.end === m.start ? '' : `–${m.end.slice(8)}`}
-						{#if m.projections}<span class="star">*</span>{/if}
-					</span>
+					<span class="days">{m.start.slice(8)}{m.end === m.start ? '' : `–${m.end.slice(8)}`}</span>
 					<span class="detail">
 						{#if m.note}
 							{m.note}
 						{:else if status === 'next'}
-							Decision {monthDay(m.end)} · {m.projections
-								? 'projections and press conference'
-								: 'decision only'}
+							{#if m.projections}<Diamond tone="accent" />{/if}
+							<span
+								>Decision {monthDay(m.end)} · {m.projections
+									? 'projections and press conference'
+									: 'decision only'}</span
+							>
 						{:else if m.projections}
-							Projections
-						{:else}
-							&nbsp;
+							<Diamond />Projections
 						{/if}
 					</span>
 					<span class="minutes">
@@ -94,8 +101,6 @@
 							Minutes {monthDay(m.minutes)}
 						{:else if status === 'past'}
 							{NONE}
-						{:else}
-							&nbsp;
 						{/if}
 					</span>
 				</div>
@@ -103,18 +108,24 @@
 		{/if}
 	</div>
 
-	<p class="footnote">
-		<span class="star">*</span> carries a Summary of Economic Projections and a press conference.
-		Dates are the Federal Reserve's own calendar; the release feed is read for figures only. A meeting
-		with no minutes has either not happened or is still inside the three-week embargo.
-	</p>
+	<!-- The same three points, one paragraph each (#241); the first is the
+	     diamond's legend, so the mark stands where the asterisk did. -->
+	<div class="footnote">
+		<p class="legend">
+			<Diamond label="A meeting marked with a diamond" />
+			<span>carries a Summary of Economic Projections and a press conference.</span>
+		</p>
+		<p>Dates are the Federal Reserve's own calendar; the release feed is read for figures only.</p>
+		<p>A meeting with no minutes has either not happened or is still inside the three-week embargo.</p>
+	</div>
 </section>
 
 <style>
 	.panel {
 		display: flex;
 		flex-direction: column;
-		min-height: 0;
+		min-width: 0;
+		padding: 14px 10px 16px;
 	}
 
 	header {
@@ -122,31 +133,36 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		padding: 11px 16px 9px;
+		padding: 0 10px 8px;
 	}
 
-	.label {
-		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-label);
+	.heading {
+		margin: 0;
+		font-size: var(--text-ui);
+		font-weight: 600;
+		color: var(--ink-body);
 	}
 
+	/* A segmented control, as the board draws it (#241): a raised track, the
+	   chosen year an ink wash. The target's size at least (#189): 24 on a
+	   desk, 44 on touch. */
 	.years {
 		margin-left: auto;
 		display: flex;
 		gap: 2px;
+		padding: 2px;
+		border-radius: var(--r-field);
+		background: var(--raised);
+		box-shadow: var(--island-ring);
 	}
 
-	/* The target's size at least (#189): 24 on a desk, 44 on touch. */
 	.years button {
 		min-width: var(--target);
-		min-height: var(--target);
-		padding: 3px 8px;
-		border-radius: var(--r-chip);
-		font-size: var(--text-label);
-		color: var(--ink-label);
+		min-height: max(var(--target), 28px);
+		padding: 0 11px;
+		border-radius: var(--r-control);
+		font-size: var(--text-caption);
+		color: var(--ink-secondary);
 		transition:
 			background var(--dur-hover) var(--ease),
 			color var(--dur-hover) var(--ease);
@@ -157,30 +173,29 @@
 	}
 
 	.years button.active {
-		background: var(--accent-chip-active);
-		color: var(--accent-text);
+		background: var(--ink-hover);
+		color: var(--ink-body);
+		font-weight: 500;
 	}
 
 	.rows {
-		flex: 1;
 		display: flex;
 		flex-direction: column;
-		min-height: 0;
-		overflow-y: auto;
 	}
 
 	.row {
-		display: flex;
+		display: grid;
+		grid-template-columns: 44px 64px minmax(0, 1fr) auto;
 		align-items: center;
-		gap: 10px;
-		padding: 7px 16px;
-		border-top: 1px solid var(--ink-rule-faint);
+		gap: 0 12px;
+		min-height: 40px;
+		padding: 0 12px;
+		border-radius: var(--r-field);
 		font-size: var(--text-row);
 	}
 
 	/* A meeting that has happened is context, not news: its figures step down
-	   to the caption ink, the floor, rather than fading the whole row under
-	   it (#187 — at 45% opacity the row measured 2.2–4.0:1). */
+	   to the caption ink, the floor (#187). */
 	.row.past .month,
 	.row.past .days,
 	.row.past .detail,
@@ -188,143 +203,121 @@
 		color: var(--ink-caption);
 	}
 
+	/* The next meeting: the accent row wash and a 2px accent edge (#241). */
 	.row.next {
-		padding: 10px 16px;
-		border-top: 1px solid rgb(var(--accent-rgb) / 0.3);
-		border-bottom: 1px solid rgb(var(--accent-rgb) / 0.3);
+		padding: 8px 12px;
 		background: var(--accent-hover);
 		box-shadow: inset 2px 0 0 var(--accent);
 	}
 
 	.month {
-		flex: none;
-		width: 74px;
-		color: var(--ink-tertiary);
+		color: var(--ink-secondary);
 	}
 
 	.row.next .month {
-		color: var(--accent-text);
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
+		font-weight: 600;
+		color: var(--ink-body);
 	}
 
 	.days {
 		font-family: var(--font-num);
-		flex: none;
-		width: 60px;
-		font-size: var(--text-ui);
 		color: var(--ink-body);
 	}
 
-	.star {
-		color: var(--accent);
-	}
-
 	.detail {
-		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: 7px;
 		min-width: 0;
-		color: var(--ink-tertiary);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		color: var(--ink-secondary);
 	}
 
 	.row.next .detail {
-		color: var(--ink-value);
+		color: var(--ink-body);
 	}
 
 	.minutes {
-		flex: none;
-		font-size: var(--text-label);
-		color: var(--ink-caption);
+		font-size: var(--text-caption);
+		color: var(--ink-label);
+		white-space: nowrap;
 	}
 
 	.empty {
 		margin: 0;
-		padding: 18px 16px;
+		padding: 18px 12px;
 		font-size: var(--text-ui);
-		color: var(--ink-tertiary);
+		color: var(--ink-secondary);
 	}
 
 	.footnote {
-		flex: none;
-		margin: 0;
-		padding: 9px 16px 11px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		margin: 12px 12px 0;
+		padding-top: 12px;
 		border-top: 1px solid var(--ink-rule-faint);
-		font-size: var(--text-label);
+		font-size: var(--text-caption);
 		line-height: 1.5;
-		color: var(--ink-caption);
+		color: var(--ink-secondary);
+	}
+
+	.footnote p {
+		margin: 0;
+		max-width: 64ch;
+		text-wrap: pretty;
+	}
+
+	.legend {
+		display: flex;
+		gap: 8px;
+	}
+
+	.legend :global(.diamond) {
+		margin-top: 0.45em;
 	}
 
 	/*
-	 * Stacked, the panel grows and the workspace scrolls.
-	 *
-	 * `.rows` takes `flex: 1` of a grid row that has a height to give at desk
-	 * widths. Below the breakpoint the row is auto-height, so `flex: 1` of
-	 * nothing collapses the list to zero and the header sits on the footnote.
-	 * Nested scroll areas are the wrong answer on a narrow screen anyway.
-	 */
-	@media (max-width: 1179px) {
-		.panel {
-			/* `0 1 auto` lets a flex child shrink below its content; stacked, that
-			 * is what put the header on top of the footnote. */
-			flex: none;
-		}
-
-		.rows {
-			flex: none;
-			min-height: 0;
-			overflow-y: visible;
-		}
-	}
-
-	/*
-	 * The phone: the detail wraps instead of ellipsing, and Minutes goes.
-	 *
-	 * `.detail` is the row's only flexible cell against 74px of month, 60px of
-	 * days and a Minutes date, which left it around 110px — and the row it
-	 * mattered on was the next meeting, whose detail is the longest of the lot
-	 * and the one line anyone opened the view for. It read `Decision Sep 16 ·`
-	 * and stopped.
-	 *
-	 * Minutes is what leaves. A past meeting's minutes date is the most
-	 * reference-like figure on the panel, the footnote already explains why a
-	 * meeting may not have one, and it is the only cell here whose absence
-	 * costs the reader nothing they came for.
-	 *
-	 * Wrapping rather than ellipsing is then safe: `.rows` is auto-height at
-	 * this width, so a two-line detail grows the row instead of colliding with
-	 * anything.
+	 * The phone: 48px rows (#241), and the detail wraps rather than ellipsing —
+	 * the next meeting's detail is the longest on the panel and the one line
+	 * anyone opened the view for. Minutes stays: at 390 the row has room for
+	 * "Projections" and a minutes date side by side.
 	 */
 	@media (max-width: 767px) {
-		header,
-		.row,
-		.footnote,
-		.empty {
-			padding-left: 12px;
-			padding-right: 12px;
+		.panel {
+			padding: 14px 8px 16px;
+		}
+
+		header {
+			padding: 0 8px 8px;
+		}
+
+		.years button {
+			padding: 0 14px;
 		}
 
 		.row {
-			align-items: baseline;
+			grid-template-columns: 40px 58px minmax(0, 1fr) auto;
+			gap: 0 10px;
+			min-height: 48px;
+			padding: 0 8px;
 		}
 
-		.month {
-			width: 62px;
+		.row.next {
+			padding: 8px;
 		}
 
-		.days {
-			width: 56px;
-		}
-
+		/* The mark keeps to the first line of a detail that wraps. */
 		.detail {
-			overflow: visible;
-			white-space: normal;
+			align-items: flex-start;
 			text-wrap: pretty;
 		}
 
-		.minutes {
-			display: none;
+		.detail :global(.diamond) {
+			margin-top: 0.4em;
+		}
+
+		.footnote {
+			margin: 12px 8px 0;
 		}
 	}
 </style>
