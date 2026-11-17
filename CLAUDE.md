@@ -1182,8 +1182,10 @@ and the map tile's hover hairline are kept under it; everything else goes.
   is a figure; the table is a click away and keeps the newest-first order a
   record is read in, along with the accounting columns the cards have no room
   for. A strip of bars is a series, though, so left to right is earlier to later
-  as it is on any chart, and the narrow-width strip opens scrolled to its right
-  hand end rather than hiding the print the reader came for.
+  as it is on any chart. The four bar cards share the row; where four would not
+  hold their windows — a phone, a narrow drawer — they are a 2×2 grid in the
+  same order, so the newest print is on screen without a sideways scroll
+  (#242).
 - **The Earnings tab measures four quarters, not the design's eight**, because
   four is what Nasdaq answers with for every symbol and no parameter raises it.
   The panel labels the span it has rather than drawing eight rows and dashing
