@@ -30,6 +30,7 @@
  * - `copyImage(png)`, `copyText(text)`, `canCopyImages()` (`clipboard.ts`).
  * - `faces`, `loadFaces()`, `textWidth()`, `token()` (`text.svelte.ts`) —
  *   for a card that must measure its words before placing them.
+ * - `MapCard` — the map's card (#271), composed by the map's route.
  *
  * ## What a card must be
  *
@@ -56,6 +57,7 @@
  */
 export { default as ShareButton } from './ShareButton.svelte';
 export { default as SharePanel } from './SharePanel.svelte';
+export { default as MapCard } from './MapCard.svelte';
 export { CARD_HEIGHT, CARD_WIDTH, cardPng } from './raster';
 export { canCopyImages, copyImage, copyText, type CopyOutcome } from './clipboard';
 export { faces, loadFaces, textWidth, token, type TextFont } from './text.svelte';
