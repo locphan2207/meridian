@@ -18,6 +18,9 @@
 	import { viewport } from '$lib/state/viewport.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import { MapCard, ShareButton } from '$lib/share';
+	import { MAP_LINK } from '$lib/domain/mapCard';
+	import { indexFunds } from '$lib/state/indexFunds.svelte';
 
 	/*
 	 * The page composes and derives; `MarketMap` renders.
@@ -139,6 +142,21 @@
 	 */
 	const canvasHeight = $derived(viewport.compact ? PHONE_MAP_H : height);
 
+	/*
+	 * Share (#271): the live map, never a replayed frame — `live`, not
+	 * `overview` — so the button is off while Replay plays. The card's foot
+	 * names the four index funds, which the top bar only holds from 1280, so
+	 * the panel holds them on the poll for as long as it is open.
+	 */
+	let shareOpen = $state(false);
+	const SHARE_OWNER = 'map-share';
+	$effect(() => {
+		if (!shareOpen) return;
+		indexFunds.hold(SHARE_OWNER);
+		return () => indexFunds.release(SHARE_OWNER);
+	});
+	const fundsIn = $derived(indexFunds.failed || indexFunds.rows.every((f) => !f.pending));
+
 	function onopen(symbol: string) {
 		selection.select(symbol);
 		goto(`/terminal/${symbol}`);
@@ -155,6 +173,17 @@
 					<button class="replay" onclick={() => replay.enter()}>Replay</button>
 				{/if}
 				<HeatLegend />
+				{#if live?.sectors.length}
+					<ShareButton
+						title="Share the S&P 500 map"
+						link={MAP_LINK}
+						ready={fundsIn}
+						disabled={replay.playing}
+						bind:open={shareOpen}
+					>
+						{#snippet card()}<MapCard overview={live} funds={indexFunds.rows} />{/snippet}
+					</ShareButton>
+				{/if}
 			</div>
 		{/snippet}
 	</ViewHeader>
