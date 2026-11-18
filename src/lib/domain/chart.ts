@@ -379,28 +379,50 @@ export function closeOn(
 /* ---- What the chart draws ---------------------------------------------- */
 
 /**
- * How far back each range reaches, in calendar months from the last bar.
+ * What each daily range means: the sessions its Performance row counts, plus
+ * the close before them as the baseline (#267).
  *
- * The server fetches more than the label says (`RANGE_DAYS` in `market.ts`);
- * this is where the surplus is cut back to what the toolbar promised. `5D`
- * counts sessions rather than months, and `1D` is already exactly one session.
- * These are `5D`'s daily closes — its fallback, and its readout; the intraday
- * `5D` the chart draws when five sessions were collected is `domain/fiveDay.ts`.
+ * `1M` is 21 sessions, `3M` 63, `6M` 126, `1Y` 252 — the same counts
+ * `trailingReturn` is given for `TrailingReturns` in `market.ts`, so the
+ * chart's readout for a name at a close is Overview's row to the cent. Counted
+ * in sessions rather than calendar months because a month holds 20–23 of them,
+ * and a window that starts a few days before the row's baseline puts a
+ * different number under the same label.
+ *
+ * The server fetches more than this (`RANGE_DAYS` in `market.ts`, calendar
+ * days, because the upstream takes a date window and is answered with fewer
+ * bars) so there is always a baseline to cut back to; this is where the
+ * surplus is trimmed, before anything is drawn or summarised. `5Y` has no
+ * Performance row and keeps its calendar reach, `RANGE_MONTHS`. `5D` counts
+ * sessions too, and `1D` is already exactly one. These are `5D`'s daily
+ * closes — its fallback, and its readout; the intraday `5D` the chart draws
+ * when five sessions were collected is `domain/fiveDay.ts`.
+ *
+ * The 20- and 200-day means are not cut here: they seed from `meanHistory`'s
+ * own bars (`domain/chartOverlays.ts`), never from this window.
  */
-const RANGE_MONTHS: Partial<Record<BarRange, number>> = {
-	'1M': 1,
-	'3M': 3,
-	'6M': 6,
-	'1Y': 12,
-	'5Y': 60
+export const RANGE_SESSIONS: Partial<Record<BarRange, number>> = {
+	'1M': 21,
+	'3M': 63,
+	'6M': 126,
+	'1Y': 252
 };
+
+const RANGE_MONTHS: Partial<Record<BarRange, number>> = { '5Y': 60 };
 
 const FIVE_DAYS = 5;
 
-/** The bars a range's chart covers, oldest first. */
+/**
+ * The bars a range's chart covers, oldest first. A daily range is its
+ * sessions plus the baseline close before them; a name with fewer bars than
+ * that draws what it has, never padded.
+ */
 export function chartWindow(bars: ApiBar[] | undefined, range: BarRange): ApiBar[] {
 	if (!bars?.length) return [];
 	if (range === '5D') return bars.slice(-FIVE_DAYS);
+
+	const sessions = RANGE_SESSIONS[range];
+	if (sessions) return bars.slice(-(sessions + 1));
 
 	const months = RANGE_MONTHS[range];
 	if (!months) return bars;
