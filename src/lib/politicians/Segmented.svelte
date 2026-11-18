@@ -37,17 +37,23 @@
 </div>
 
 <style>
+	/* The feed board's control (#246): a raised track with the island's ring,
+	 * the picked segment a neutral wash in the body ink — it says which, it is
+	 * not the accent's "press me". 28px at desk width, past the 24px floor. */
 	.segmented {
 		display: flex;
-		gap: 1px;
+		gap: 2px;
 		padding: 2px;
 		background: var(--raised);
-		border-radius: var(--r-control);
+		box-shadow: var(--island-ring);
+		border-radius: var(--r-field);
 	}
 
 	.segment {
+		height: 28px;
+		padding: 0 11px;
 		font-size: var(--text-small);
-		padding: 4px 10px;
+		white-space: nowrap;
 		border-radius: var(--r-chip);
 		color: var(--ink-secondary);
 		transition:
@@ -60,17 +66,20 @@
 	}
 
 	.segment.active {
-		background: var(--accent-segment);
-		color: var(--accent-text);
+		background: var(--ink-rule-faint);
+		color: var(--ink-body);
+		font-weight: 500;
 	}
 
 	/* A thumb's target on a phone: 44px, drawn at the size it is pressed at
-	   (#209; it was 32, the first board's). */
+	   (#209), and the phone board's 14px type. */
 	@media (max-width: 767px) {
 		.segment {
+			height: auto;
 			min-height: var(--target);
 			min-width: var(--target);
-			padding: 0 12px;
+			padding: 0 14px;
+			font-size: var(--text-control);
 		}
 	}
 </style>

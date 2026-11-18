@@ -138,6 +138,22 @@
 		politicians.query = '';
 	}
 
+	/**
+	 * On a phone chamber and party share one menu button (#246): the window
+	 * and the trade stay as segmented controls, the two filters a reader
+	 * reaches for least open under the button. Its label carries what is
+	 * picked, so a filtered feed never hides why it is short.
+	 */
+	let chamberMenu = $state(false);
+	const chamberPartyPicked = $derived(
+		[
+			politicians.chamber === 'all' ? undefined : chamberOptions.find((o) => o.value === politicians.chamber)?.label,
+			politicians.party === 'all' ? undefined : politicians.party
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
+
 	const houseTitle = $derived(
 		house?.state === 'failed'
 			? house.through || trades.length
@@ -152,25 +168,17 @@
 	Nothing is pinned here: every control is one flick up the page.
 -->
 <ViewScroll>
-	<!-- The query — the sentence, the member search and the filters — is one
-	     island; the feed and its summary are two more below it (#193). -->
-	<section class="island query" aria-label="Query">
-	<ViewHeader eyebrow="Politicians · Congress · last {span}" {sentence}>
-		{#snippet action()}
-			<label class="search">
-				<span class="search-label">Member</span>
-				<input type="search" placeholder="Name, state or district" bind:value={politicians.query} autocomplete="off" />
-			</label>
-		{/snippet}
-	</ViewHeader>
-
-	<div class="filters">
-		<Segmented label="Chamber" options={chamberOptions} value={politicians.chamber} onpick={(v) => (politicians.chamber = v)} />
-		<Segmented label="Party" options={partyOptions} value={politicians.party} onpick={(v) => (politicians.party = v)} />
-		<Segmented label="Trade" options={sideOptions} value={politicians.side} onpick={(v) => (politicians.side = v)} />
-		<Segmented label="Window" options={windowOptions} value={window} onpick={(v) => (politicians.window = v)} />
-		<span class="order">Newest filing first</span>
-	</div>
+	<!-- The headline island: the eyebrow, the sentence and the member search.
+	     The filters sit on the table they filter, in the feed's island (#246). -->
+	<section class="island query" aria-label="Politicians">
+		<ViewHeader eyebrow="Politicians · Congress · last {span}" {sentence}>
+			{#snippet action()}
+				<label class="search">
+					<span class="search-label">Member</span>
+					<input type="search" placeholder="Name, state or district" bind:value={politicians.query} autocomplete="off" />
+				</label>
+			{/snippet}
+		</ViewHeader>
 	</section>
 
 	<div class="workspace">
@@ -185,6 +193,30 @@
 		{:else}
 			<div class="body">
 				<main class="feed island">
+					<div class="filters">
+						<div class="chamber-party" id="chamber-party" class:open={chamberMenu}>
+							<Segmented label="Chamber" options={chamberOptions} value={politicians.chamber} onpick={(v) => (politicians.chamber = v)} />
+							<Segmented label="Party" options={partyOptions} value={politicians.party} onpick={(v) => (politicians.party = v)} />
+						</div>
+						<div class="trade-filter">
+							<Segmented label="Trade" options={sideOptions} value={politicians.side} onpick={(v) => (politicians.side = v)} />
+						</div>
+						<div class="window-filter">
+							<Segmented label="Window" options={windowOptions} value={window} onpick={(v) => (politicians.window = v)} />
+						</div>
+						<button
+							type="button"
+							class="menu"
+							aria-expanded={chamberMenu}
+							aria-controls="chamber-party"
+							onclick={() => (chamberMenu = !chamberMenu)}
+						>
+							Chamber and party{#if chamberPartyPicked}<span class="picked">{chamberPartyPicked}</span>{/if}
+							<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+						</button>
+						<span class="order">Newest filing first</span>
+					</div>
+
 					{#if house?.state === 'failed'}
 						<div class="notices">
 							<ChamberNotice
@@ -242,7 +274,7 @@
 				<!-- A House that could not be read leaves nothing to summarise: the
 				     panel would draw two em dashes, which say "none", not "failed". -->
 				{#if !(house?.state === 'failed' && !trades.length)}
-					<div class="aside island">
+					<div class="aside">
 						<SidePanel {trades} {members} {span} {pending} />
 					</div>
 				{/if}
@@ -255,11 +287,11 @@
 	/* Never narrower than its placeholder: at 820 the sentence took all but
 	 * a hundred pixels of the row. */
 	.search {
-		flex: 0 0 280px;
+		flex: 0 1 300px;
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
-		min-width: 0;
+		gap: 6px;
+		min-width: 260px;
 	}
 
 	.search-label {
@@ -268,10 +300,11 @@
 	}
 
 	.search input {
-		height: 32px;
-		padding: 0 10px;
+		height: 40px;
+		padding: 0 12px;
 		background: var(--raised);
-		border: 1px solid var(--ink-rule-soft);
+		border: 0;
+		box-shadow: inset 0 0 0 1px var(--ink-border-faint);
 		border-radius: var(--r-field);
 		font-size: var(--text-control);
 		color: var(--ink-body);
@@ -282,23 +315,35 @@
 		color: var(--ink-caption);
 	}
 
-	.filters {
+	.query {
 		flex: none;
+		padding: 8px 8px 10px;
+	}
+
+	/* At the top of the table's island: chamber, party, trade, window, and
+	 * the order at the right. The row wraps. */
+	.filters {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
-		padding: 10px 16px;
+		padding: 0 6px 12px;
 	}
 
-	.query {
-		flex: none;
+	.chamber-party {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.menu {
+		display: none;
 	}
 
 	.order {
 		margin-left: auto;
 		font-size: var(--text-small);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.workspace {
@@ -317,21 +362,20 @@
 	.feed {
 		flex: 999 1 720px;
 		min-width: 0;
-		padding: 4px 16px 20px;
+		padding: 12px 10px 16px;
 	}
 
 	.aside {
-		flex: 1 1 280px;
+		flex: 1 1 260px;
 		min-width: 0;
-		padding: 16px 16px 20px;
 	}
 
 	.notices {
-		padding: 12px 0 8px;
+		padding: 0 6px 8px;
 	}
 
 	.state {
-		margin: 16px 0;
+		margin: 4px 6px 16px;
 		padding: 18px;
 		background: var(--raised);
 		border-radius: var(--r-tile);
@@ -371,44 +415,43 @@
 		background: var(--accent-hover);
 	}
 
+	/* Word for word, at the caption step or larger, about 96 characters a line. */
 	.disclosure {
-		margin: 14px 8px 0;
+		margin: 0;
+		padding: 14px 12px 0;
+		border-top: 1px solid var(--ink-rule-faint);
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-secondary);
 		line-height: 1.5;
 		max-width: 96ch;
+		text-wrap: pretty;
 	}
 
 	/*
-	 * Below 768 the table is the phone board's list, edge to edge; the side
-	 * panel drops under it, and the order note goes — the list says it.
+	 * Below 768 the table is the phone board's list of three-line rows; the
+	 * side column drops under it. Window and trade stay segmented; chamber
+	 * and party fold into one menu button, open under the row when pressed.
+	 * Every control is 44px or taller, and the search field 48px.
 	 */
 	@media (max-width: 767px) {
+		.query {
+			padding: 6px 0 8px;
+		}
+
 		.search {
 			flex: 1 0 100%;
+			min-width: 0;
 		}
 
-		/* A field is pressed where it is drawn: 44px on a phone (#209). */
-		.search input {
-			height: var(--target);
-		}
-
-		/*
-		 * The placeholder says what the box takes, so the word over it goes —
-		 * from the screen, not from a screen reader: it still names the field.
-		 */
 		.search-label {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip: rect(0 0 0 0);
-			white-space: nowrap;
+			font-size: var(--text-ui);
 		}
 
-		.filters {
-			gap: 6px;
-			padding: 8px 16px;
+		.search input {
+			height: 48px;
+			padding: 0 14px;
+			border-radius: var(--r-field);
+			font-size: var(--text-input);
 		}
 
 		/* The view scrolls as one (`ViewScroll`); this is its content. */
@@ -417,28 +460,65 @@
 			overflow: visible;
 		}
 
-		.order {
+		.feed {
+			padding: 12px 8px 16px;
+		}
+
+		.filters {
+			padding: 0 4px 12px;
+		}
+
+		.window-filter {
+			order: 1;
+		}
+
+		.trade-filter {
+			order: 2;
+		}
+
+		.menu {
+			order: 3;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			min-height: 48px;
+			padding: 0 14px;
+			border-radius: var(--r-field);
+			box-shadow: inset 0 0 0 1px var(--ink-border-faint);
+			font-size: var(--text-control);
+			color: var(--ink-body);
+		}
+
+		.menu[aria-expanded='true'] svg {
+			transform: rotate(180deg);
+		}
+
+		.picked {
+			font-family: var(--font-num);
+			font-size: var(--text-ui);
+			color: var(--ink-secondary);
+		}
+
+		.chamber-party {
+			order: 4;
+			flex: 1 0 100%;
 			display: none;
 		}
 
-		.feed {
-			padding: 0 0 16px;
+		.chamber-party.open {
+			display: flex;
 		}
 
-		.notices,
-		.state,
+		.order {
+			order: 5;
+			flex: 1 0 100%;
+			margin: 4px 0 0 4px;
+			font-size: var(--text-ui);
+		}
+
 		.disclosure {
-			margin-left: 16px;
-			margin-right: 16px;
-		}
-
-		.notices {
-			padding-left: 0;
-			padding-right: 0;
-		}
-
-		.aside {
-			padding: 0 16px 24px;
+			padding: 14px 8px 0;
+			font-size: var(--text-ui);
 		}
 	}
 </style>
