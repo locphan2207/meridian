@@ -13,6 +13,11 @@ import { universe } from './universe.svelte';
  */
 class SearchState {
 	open = $state(false);
+	/**
+	 * Opened from the watchlist rail's Plus: choosing a name also adds it to the
+	 * list. Set by `show`, cleared by `close`, so every other way in is unchanged.
+	 */
+	adding = $state(false);
 	q = $state('');
 	/** Flat index across every group. */
 	index = $state(0);
@@ -45,8 +50,9 @@ class SearchState {
 	cursor = $derived(Math.min(this.index, Math.max(0, this.model.count - 1)));
 	active = $derived<SearchResult | undefined>(this.model.flat[this.cursor]);
 
-	show(): void {
+	show(adding = false): void {
 		this.open = true;
+		this.adding = adding;
 		this.index = 0;
 		// Headlines are matched locally over a list that has to be fetched
 		// first, so the wire is pulled on open rather than on the first word.
@@ -55,6 +61,7 @@ class SearchState {
 
 	close(): void {
 		this.open = false;
+		this.adding = false;
 		this.q = '';
 		this.index = 0;
 		lookup.reset();

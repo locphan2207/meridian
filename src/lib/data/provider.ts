@@ -390,7 +390,7 @@ export interface MarketDataProvider {
 	/** The market-wide read: sectors, breadth, session status, fear & greed. */
 	overview?(signal?: AbortSignal): Promise<ApiOverview | null>;
 
-	/** The largest listings, for the search box's instant matches and the rail's suggestions. */
+	/** The largest listings, for the search box's instant matches. */
 	universe?(signal?: AbortSignal): Promise<ApiScreenRow[]>;
 
 	/**
