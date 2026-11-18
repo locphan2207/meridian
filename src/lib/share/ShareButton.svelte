@@ -1,0 +1,110 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import SharePanel from './SharePanel.svelte';
+
+	/**
+	 * Share: the button, and the panel it opens under itself (#268).
+	 *
+	 * The one entry to every share card. The caller places it — the terminal
+	 * puts it in Signal Read's top-right corner (#269) — and hands it the card
+	 * as a snippet, which is drawn only while the panel is open, so a card's
+	 * layout costs nothing until someone asks to share.
+	 *
+	 * Closed by the button again, by Escape (focus back on the button), or by a
+	 * press anywhere outside it and the panel. Not modal: the terminal stays
+	 * live behind it, and the card in it follows the figures as they move.
+	 */
+	interface Props {
+		/** The panel's name and heading: "Share AAPL". */
+		title: string;
+		/** What Copy link copies: the page the card is of. */
+		link: string;
+		/** The card's inputs are in; Copy image waits for it. */
+		ready?: boolean;
+		/** Bindable, so the page can load what only the card reads while it is open. */
+		open?: boolean;
+		/** The card: one `<svg data-share-card viewBox="0 0 1600 900">`. */
+		card: Snippet;
+	}
+
+	let { title, link, ready = true, open = $bindable(false), card }: Props = $props();
+
+	const id = $props.id();
+	let root = $state<HTMLElement>();
+	let button = $state<HTMLButtonElement>();
+
+	function toggle() {
+		open = !open;
+	}
+
+	function onkeydown(e: KeyboardEvent) {
+		if (open && e.key === 'Escape') {
+			open = false;
+			button?.focus();
+		}
+	}
+
+	function onpointerdown(e: PointerEvent) {
+		if (open && root && !root.contains(e.target as Node)) open = false;
+	}
+</script>
+
+<svelte:window {onkeydown} />
+<svelte:document {onpointerdown} />
+
+<div class="share" bind:this={root}>
+	<button
+		type="button"
+		class="button target"
+		bind:this={button}
+		aria-expanded={open}
+		aria-controls={open ? `${id}-panel` : undefined}
+		aria-haspopup="dialog"
+		onclick={toggle}
+	>
+		<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M7 9V1.5M4 4l3-2.5L10 4M2.5 8v3.5h9V8" />
+		</svg>
+		Share
+	</button>
+	{#if open}
+		<SharePanel id="{id}-panel" {title} {link} {ready} {card} />
+	{/if}
+</div>
+
+<style>
+	.share {
+		position: relative;
+	}
+
+	.button {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 32px;
+		padding: 0 11px;
+		border-radius: var(--r-control);
+		background: var(--ink-hover);
+		box-shadow: inset 0 0 0 1px var(--ink-border-faint);
+		color: var(--ink-body);
+		font-size: var(--text-ui);
+		font-weight: 500;
+		white-space: nowrap;
+	}
+
+	.button:hover,
+	.button[aria-expanded='true'] {
+		background: var(--ink-rule);
+	}
+
+	/* A phone sets it in a line of small caps (Signal Read's eyebrow): the
+	   label's size and a 26px chip, its press still `--target`. */
+	@media (max-width: 767px) {
+		.button {
+			height: 26px;
+			padding: 0 9px;
+			gap: 5px;
+			font-size: var(--text-caption);
+		}
+	}
+</style>
