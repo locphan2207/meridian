@@ -570,6 +570,9 @@
 	--text-symbol: calc(28px * var(--type-scale) + var(--type-lift));
 	--text-hero-stat: calc(18px * var(--type-scale) + var(--type-lift));
 	--text-profile-name: calc(24px * var(--type-scale) + var(--type-lift)); /* the company's name atop Overview (#197) */
+	--text-member-name: calc(34px * var(--type-scale) + var(--type-lift)); /* a member's name atop their page (#247) */
+	--text-member-read: calc(22px * var(--type-scale) + var(--type-lift)); /* the member page's sentence, under the name (#247) */
+	--text-tile-stat: calc(22px * var(--type-scale) + var(--type-lift)); /* a compact stat card's figure: the member page's tiles (#247) */
 	--text-body: calc(15px * var(--type-scale) + var(--type-lift));
 	--text-control: calc(14px * var(--type-scale) + var(--type-lift));
 	--text-lead: calc(14px * var(--type-scale) + var(--type-lift)); /* form copy, headline leads */
@@ -682,6 +685,9 @@
 		--text-symbol: calc(24px * var(--type-scale) + var(--type-lift));
 		--text-hero-stat: calc(20px * var(--type-scale) + var(--type-lift));
 		--text-profile-name: calc(21px * var(--type-scale) + var(--type-lift)); /* 24 on a phone's drawer, with the reading lift */
+		--text-member-name: calc(27px * var(--type-scale) + var(--type-lift)); /* #247: the name and its sentence a step down on touch */
+		--text-member-read: calc(18px * var(--type-scale) + var(--type-lift));
+		--text-tile-stat: calc(19px * var(--type-scale) + var(--type-lift));
 		--text-body: calc(16px * var(--type-scale) + var(--type-lift));
 		--text-control: calc(15px * var(--type-scale) + var(--type-lift));
 		--text-ui: calc(13.5px * var(--type-scale) + var(--type-lift));

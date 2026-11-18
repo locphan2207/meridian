@@ -60,15 +60,12 @@
 					<li class="row">
 						<span class="asset">
 							{#if r.a.symbol}
-								<a class="name linked" href="/terminal/{r.a.symbol}"
-									><span class="ticker">{r.a.symbol}</span> {r.name ?? r.a.asset}</a
-								>
-							{:else}
-								<span class="name">{r.name ?? '—'}</span>
+								<a class="ticker" href="/terminal/{r.a.symbol}">{r.a.symbol}</a>
 							{/if}
-							{#if r.a.account}<span class="account">{r.a.account}</span>{/if}
+							<span class="name" class:plain={!r.a.symbol} title={r.a.asset}>{r.name ?? (r.a.symbol ? r.a.asset : '—')}</span>
+							{#if r.a.account}<span class="account" title={r.a.account}>{r.a.account}</span>{/if}
 						</span>
-						<span class="owner" class:unstated={!r.a.owner} title={r.a.owner ? undefined : `${NOT_STATED}: the form makes the label optional`}
+						<span class="owner" title={r.a.owner ? undefined : `${NOT_STATED}: the form makes the label optional`}
 							>{r.owner}</span
 						>
 						<span class="value num" title={r.a.value || undefined}>{r.value}</span>
@@ -92,24 +89,23 @@
 
 	.line {
 		font-size: var(--text-row);
-		color: var(--ink-tertiary);
+		color: var(--ink-secondary);
 		line-height: 1.5;
-		padding: 0 8px;
+		padding: 0 12px;
 	}
 
-	.line a,
-	.linked:hover .ticker {
+	.line a {
 		color: var(--accent-text);
 	}
 
 	.note {
 		font-size: var(--text-small);
 		color: var(--ink-secondary);
-		padding: 0 8px;
+		padding: 0 12px;
 	}
 
 	.state {
-		margin-top: 6px;
+		margin: 6px 6px 0;
 		padding: 18px;
 		background: var(--raised);
 		border-radius: var(--r-tile);
@@ -123,102 +119,165 @@
 		padding: 0;
 	}
 
+	/* The feed's row (#247): the ticker over a name on one line, the owner
+	 * as plain small text — a blank is "Not stated", never "Self" — and the
+	 * value as filed, in the mono. */
 	.head,
 	.row {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto 120px;
-		gap: 16px;
+		grid-template-columns: minmax(0, 1fr) 140px 150px;
+		gap: 14px;
 		align-items: center;
-		padding: 9px 8px;
-		border-bottom: 1px solid var(--ink-rule-faint);
+		padding: 0 12px;
 	}
 
 	.head {
-		padding-top: 6px;
-		font-size: var(--text-caption);
+		padding-bottom: 8px;
+		font-family: var(--font-num);
+		font-size: var(--text-label);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
 		color: var(--ink-label);
-		border-bottom-color: var(--ink-rule);
+	}
+
+	.row {
+		min-height: 52px;
+		padding-top: 6px;
+		padding-bottom: 6px;
+		border-top: 1px solid var(--ink-rule-faint);
+		font-size: var(--text-row);
 	}
 
 	.row:hover {
-		background: var(--accent-hover);
+		background: var(--surface-hover);
 	}
 
 	.num {
-		font-family: var(--font-num);
 		text-align: right;
 	}
 
 	.asset {
 		display: flex;
 		flex-direction: column;
-		gap: 1px;
 		min-width: 0;
 	}
 
-	.name {
-		font-size: var(--text-ui);
-		color: var(--ink-body);
-		overflow-wrap: anywhere;
+	.ticker {
+		width: fit-content;
+		font-weight: 600;
+		line-height: 1.2;
+		color: var(--accent-text);
 		text-decoration: none;
 	}
 
-	.ticker {
-		font-weight: 600;
-		letter-spacing: 0.02em;
-		margin-right: 4px;
+	.ticker:hover {
+		text-decoration: underline;
+	}
+
+	.name,
+	.account {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.name {
+		margin-top: 2px;
+		font-size: var(--text-caption);
+		color: var(--ink-secondary);
+	}
+
+	.name.plain {
+		margin-top: 0;
+		font-size: var(--text-row);
+		color: var(--ink-value);
 	}
 
 	.account {
 		font-size: var(--text-caption);
-		color: var(--ink-tertiary);
-		overflow-wrap: anywhere;
+		color: var(--ink-label);
 	}
 
 	.owner {
-		font-family: var(--font-num);
-		font-size: var(--text-tag);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		padding: 2px 6px;
-		border-radius: var(--r-pill);
-		background: var(--ink-hover);
-		color: var(--ink-secondary);
+		font-size: var(--text-caption);
+		color: var(--ink-label);
 		white-space: nowrap;
-		justify-self: start;
-	}
-
-	.owner.unstated {
-		background: none;
-		border: 1px dashed var(--ink-border-soft);
-		color: var(--ink-tertiary);
 	}
 
 	.value {
 		font-family: var(--font-num);
-		font-size: var(--text-figure);
 		color: var(--ink-value);
 		white-space: nowrap;
 	}
 
-	/* A phone: the value column narrows to its content and the gaps tighten. */
+	/* A phone: two lines — the asset, then the owner and the value — and the
+	 * ticker a thumb's 44px over neighbours that hold no control. */
 	@media (max-width: 767px) {
-		.head,
+		.head {
+			display: none;
+		}
+
 		.row {
-			grid-template-columns: minmax(0, 1fr) auto auto;
-			gap: 10px;
-			padding-left: 16px;
-			padding-right: 16px;
+			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-areas:
+				'asset asset'
+				'owner value';
+			gap: 6px 10px;
+			padding: 12px 8px;
+		}
+
+		.asset {
+			grid-area: asset;
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: baseline;
+			column-gap: 6px;
+			font-size: var(--text-control);
+		}
+
+		.ticker {
+			position: relative;
+		}
+
+		.ticker::after {
+			content: '';
+			position: absolute;
+			left: 50%;
+			top: -12px;
+			bottom: -10px;
+			width: max(100% + 12px, var(--target));
+			transform: translateX(-50%);
+		}
+
+		.name,
+		.name.plain {
+			flex: 1 1 0;
+			margin-top: 0;
+			font-size: var(--text-control);
+		}
+
+		.account {
+			flex: 1 0 100%;
+		}
+
+		.owner {
+			grid-area: owner;
+			font-size: var(--text-ui);
+		}
+
+		.value {
+			grid-area: value;
+			font-size: var(--text-ui);
 		}
 
 		.line,
 		.note {
-			padding: 0 16px;
+			padding: 0 8px;
 		}
 
 		.state {
-			margin-left: 16px;
-			margin-right: 16px;
+			margin-left: 8px;
+			margin-right: 8px;
 		}
 	}
 </style>
