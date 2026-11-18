@@ -328,7 +328,12 @@ export type Bar = nasdaq.Bar;
  *
  * Days rather than bars, because the endpoint takes a date window: weekends and
  * holidays are simply absent from it, so a year of bars means asking for 400
- * days and receiving about 252.
+ * days and receiving about 252. These are deliberately more than a range
+ * draws. A daily range means the sessions its Performance row counts — 21, 63,
+ * 126, 252 — plus the close before them (`RANGE_SESSIONS` in
+ * `domain/chart.ts`), and `chartWindow` trims to that on the client, so the
+ * surplus here only guarantees the baseline exists (1M asks for ~31 bars to
+ * draw 22).
  */
 const RANGE_DAYS: Record<string, number> = {
 	'5D': 12,

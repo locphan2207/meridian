@@ -14,6 +14,7 @@ import {
 	priceDomain,
 	ticksClearOfTag
 } from './chartOverlays';
+import { chartWindow } from './chart';
 import { NONE } from './format';
 import { sma } from './stats';
 
@@ -153,6 +154,12 @@ describe('earningsMarks', () => {
 		expect(marks).toHaveLength(1);
 		expect(window[marks[0].index].date).toBe(inside);
 		expect(marks[0].reported).toBe(inside);
+	});
+
+	it('marks a print inside the session-counted window and not one before it', () => {
+		const window = chartWindow(bars, '3M');
+		const marks = earningsMarks([print(window[5].date), print(bars[bars.length - 66].date)], window, bars, 'amc');
+		expect(marks.map((m) => m.reported)).toEqual([window[5].date]);
 	});
 
 	it('the four quarters across 3M, 6M and 1Y each sit on their report date', () => {
