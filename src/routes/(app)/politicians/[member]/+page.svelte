@@ -83,10 +83,17 @@
 	/** Nothing itemised and paper filed: the count is unknown, not zero. */
 	const uncounted = $derived(txFailed || (!trades.length && paper.length > 0));
 
+	const BACK = '← All trades';
 	const retry = () => politicians.loadMember(id, true);
 	const FILING_STATE = { read: '', partial: 'partly read', paper: 'on paper', missing: 'PDF not found' } as const;
 </script>
 
+<!--
+	The regions are islands on the desk (#193, #247): the member — back link,
+	portrait, who, the sentence, four compact tiles — then the timeline and the
+	record down the main column, and Most traded and the filings beside them.
+	Below 768 the side column stacks under the record.
+-->
 <div class="workspace">
 	{#if !view && failure}
 		<div class="island">
@@ -94,43 +101,33 @@
 		</div>
 	{:else if !view && settled && !pending}
 		<div class="island">
-		<section class="absent">
-			<a class="back target" href="/politicians">
-				<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"
-					><path d="m15 18-6-6 6-6"></path></svg
-				>All trades</a
-			>
-			<p class="state-line">No member page for {id}.</p>
-			<p class="state-note">
-				A page is kept for each sitting member of the House, by bioguide ID. A former member’s trades are in the feed as
-				filed, without a page.
-			</p>
-		</section>
+			<section class="absent">
+				<a class="back" href="/politicians">{BACK}</a>
+				<p class="state-line">No member page for {id}.</p>
+				<p class="state-note">
+					A page is kept for each sitting member of the House, by bioguide ID. A former member’s trades are in the feed as
+					filed, without a page.
+				</p>
+			</section>
 		</div>
 	{:else}
-		<section class="head island">
-			<a class="back target" href="/politicians">
-				<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"
-					><path d="m15 18-6-6 6-6"></path></svg
-				>All trades</a
-			>
+		<section class="head island" aria-label="Member">
+			<a class="back" href="/politicians">{BACK}</a>
 			<div class="who">
 				{#if member}
 					<MemberMark name={member.name} id={member.id} size="header" />
 				{:else}
-					<Skeleton width="64px" height="64px" radius="var(--r-round)" />
+					<Skeleton width="72px" height="72px" radius="var(--r-round)" />
 				{/if}
 				<div class="copy">
 					{#if member && view}
-						<p class="eyebrow">
-							<span class="party" title={PARTY[member.party]}>{member.party}</span>House · {seat}
-						</p>
+						<p class="seat">{PARTY[member.party]} · House · {seat}</p>
 						<h1 class="name">{member.name}</h1>
 						<p class="sentence">{sentence}</p>
 					{:else}
-						<Skeleton width="180px" height="10px" />
-						<Skeleton width="220px" height="26px" />
-						<Skeleton width="80%" height="18px" />
+						<Skeleton width="180px" height="12px" />
+						<Skeleton width="260px" height="32px" />
+						<Skeleton width="80%" height="22px" />
 					{/if}
 				</div>
 			</div>
@@ -140,7 +137,7 @@
 					<div class="tile">
 						<dt>{label}</dt>
 						<dd>
-							{#if !view}<Skeleton width="48px" height="18px" />{:else}{value ?? '—'}{/if}
+							{#if !view}<Skeleton width="48px" height="20px" />{:else}{value ?? '—'}{/if}
 						</dd>
 					</div>
 				{/snippet}
@@ -165,24 +162,28 @@
 			</div>
 		{/if}
 
-		<div class="body island">
-			<main class="main">
+		<div class="body">
+			<div class="main">
 				{#if nothing}
-					<div class="state">
-						<p class="state-line">Nothing collected yet.</p>
-						<p class="state-note">
-							{#if view?.durable}
-								The House’s reports are read twice a day; the first collection has not run.
-							{:else}
-								This build keeps filings in memory, not in a database, so a member’s record fills only once a collection
-								has run in this process.
-							{/if}
-						</p>
+					<div class="island pad">
+						<div class="state">
+							<p class="state-line">Nothing collected yet.</p>
+							<p class="state-note">
+								{#if view?.durable}
+									The House’s reports are read twice a day; the first collection has not run.
+								{:else}
+									This build keeps filings in memory, not in a database, so a member’s record fills only once a
+									collection has run in this process.
+								{/if}
+							</p>
+						</div>
 					</div>
 				{:else}
-					<section class="block" aria-labelledby="timeline-head">
+					<section class="island timeline" aria-labelledby="timeline-head">
 						<div class="block-head">
-							<h2 id="timeline-head" class="eyebrow">Trades by date traded{since ? ` · since ${since}` : ''}</h2>
+							<h2 id="timeline-head" class="title">
+								Trades by date traded{#if since}{" "}<span class="span">· since {since}</span>{/if}
+							</h2>
 							<span class="hint">Height is the filed range · above the line bought, below sold</span>
 						</div>
 						{#if !view}
@@ -200,67 +201,71 @@
 							<p class="empty">—</p>
 						{/if}
 					</section>
-
-					<div class="switch">
-						<Segmented label="Record" options={tabs} value={tab} onpick={(v) => (politicians.record = v)} />
-						{#if caption}<span class="caption">{caption}</span>{/if}
-					</div>
-
-					{#if tab === 'transactions'}
-						{#if !view || pending}
-							<TradeTable trades={[]} members={{}} pending={true} showMember={false} />
-						{:else if !txFailed}
-							{#if trades.length}
-								<TradeTable {trades} members={member ? { [member.id]: member } : {}} pending={false} showMember={false} />
-							{:else}
-								<div class="state">
-									<p class="state-line">No itemised trades in the last six months.</p>
-								</div>
-							{/if}
-						{/if}
-						{#if paper.length}
-							<p class="paper">{paperLine(filings)} — <a href="#filings">view PDFs</a></p>
-						{/if}
-						{#each unread as f (f.id)}
-							<p class="paper">
-								{f.rows!.expected - f.rows!.read} of {f.rows!.expected} rows of the {monthDay(f.filed)} filing could not
-								be read — <a href={f.url} target="_blank" rel="noopener">see the filing</a>
-							</p>
-						{/each}
-					{:else if !view}
-						<Skeleton width="100%" height="120px" />
-					{:else if recordFailed}
-						<ChamberNotice
-							title="Holdings could not be read{view.record.status ? ` · ${view.record.status}` : ''}"
-							words={view.record.message}
-							note="The trades stand on their own."
-							onretry={retry}
-						/>
-					{:else if view.holdings}
-						<HoldingsList holdings={view.holdings} />
-					{:else}
-						<div class="state">
-							<p class="state-line">No annual report read for {member?.name ?? id}.</p>
-							<p class="state-note">
-								Holdings are the latest annual Financial Disclosure Report’s Schedule A. None has been collected for this
-								member yet.
-							</p>
-						</div>
-					{/if}
 				{/if}
 
-				<p class="disclosure">
-					From the reports filed with the Clerk of the U.S. House of Representatives. Amounts are the ranges the filer
-					ticked; owners are as stated, and a blank is “{ownerLabel(undefined)}”. Portrait from Wikimedia Commons.
-					Federal law (5 U.S.C. § 13107(c)) prohibits using these reports for any unlawful or commercial purpose other
-					than news dissemination to the general public, to determine anyone’s credit rating, or to solicit money.
-				</p>
-			</main>
+				<section class="island record" aria-label="Record">
+					{#if !nothing}
+						<div class="switch">
+							<Segmented label="Record" options={tabs} value={tab} onpick={(v) => (politicians.record = v)} />
+							{#if caption}<span class="caption">{caption}</span>{/if}
+						</div>
+
+						{#if tab === 'transactions'}
+							{#if !view || pending}
+								<TradeTable trades={[]} members={{}} pending={true} showMember={false} />
+							{:else if !txFailed}
+								{#if trades.length}
+									<TradeTable {trades} members={member ? { [member.id]: member } : {}} pending={false} showMember={false} />
+								{:else}
+									<div class="state">
+										<p class="state-line">No itemised trades in the last six months.</p>
+									</div>
+								{/if}
+							{/if}
+							{#if paper.length}
+								<p class="paper">{paperLine(filings)} — <a href="#filings">view PDFs</a></p>
+							{/if}
+							{#each unread as f (f.id)}
+								<p class="paper">
+									{f.rows!.expected - f.rows!.read} of {f.rows!.expected} rows of the {monthDay(f.filed)} filing could not
+									be read — <a href={f.url} target="_blank" rel="noopener">see the filing</a>
+								</p>
+							{/each}
+						{:else if !view}
+							<Skeleton width="100%" height="120px" />
+						{:else if recordFailed}
+							<ChamberNotice
+								title="Holdings could not be read{view.record.status ? ` · ${view.record.status}` : ''}"
+								words={view.record.message}
+								note="The trades stand on their own."
+								onretry={retry}
+							/>
+						{:else if view.holdings}
+							<HoldingsList holdings={view.holdings} />
+						{:else}
+							<div class="state">
+								<p class="state-line">No annual report read for {member?.name ?? id}.</p>
+								<p class="state-note">
+									Holdings are the latest annual Financial Disclosure Report’s Schedule A. None has been collected for
+									this member yet.
+								</p>
+							</div>
+						{/if}
+					{/if}
+
+					<p class="disclosure">
+						From the reports filed with the Clerk of the U.S. House of Representatives. Amounts are the ranges the filer
+						ticked; owners are as stated, and a blank is “{ownerLabel(undefined)}”. Portrait from Wikimedia Commons.
+						Federal law (5 U.S.C. § 13107(c)) prohibits using these reports for any unlawful or commercial purpose other
+						than news dissemination to the general public, to determine anyone’s credit rating, or to solicit money.
+					</p>
+				</section>
+			</div>
 
 			{#if view && !nothing}
 				<aside class="aside">
-					<section class="card" aria-labelledby="most-head">
-						<h2 id="most-head" class="eyebrow">Most traded · 6M</h2>
+					<section class="card island" aria-labelledby="most-head">
+						<h2 id="most-head" class="title">Most traded <span class="span">· 6M</span></h2>
 						{#if txFailed || !most.top.length}
 							<p class="none">—</p>
 						{:else}
@@ -291,8 +296,8 @@
 						{/if}
 					</section>
 
-					<section class="card" id="filings" aria-labelledby="filings-head">
-						<h2 id="filings-head" class="eyebrow">Filings · 6M</h2>
+					<section class="card island" id="filings" aria-labelledby="filings-head">
+						<h2 id="filings-head" class="title">Filings <span class="span">· 6M</span></h2>
 						{#if recordFailed}
 							<p class="none">—</p>
 						{:else if !filings.length}
@@ -302,7 +307,7 @@
 								{#each [...filings].reverse() as f (f.id)}
 									<li>
 										<a class="filing" href={f.url} target="_blank" rel="noopener">
-											<span>{monthDay(f.filed)} {f.filed.slice(0, 4)}</span>
+											<span class="filed">{monthDay(f.filed)} {f.filed.slice(0, 4)}</span>
 											<span class="filing-state">
 												{FILING_STATE[f.state] || `${f.rows?.read ?? '—'} ${f.rows?.read === 1 ? 'row' : 'rows'}`} ↗
 											</span>
@@ -323,8 +328,6 @@
 </div>
 
 <style>
-	/* The view's regions are islands on the desk (#193): the member, any
-	   notice, and the record. */
 	.workspace {
 		flex: 1;
 		min-height: 0;
@@ -361,79 +364,73 @@
 	.back {
 		display: inline-flex;
 		align-items: center;
-		gap: 4px;
+		min-height: 32px;
 		width: max-content;
-		font-size: var(--text-caption);
+		font-size: var(--text-ui);
+		font-weight: 500;
 		color: var(--accent-text);
 	}
 
+	/* ---- The member ---- */
+
 	.head {
-		padding: 16px 24px 18px;
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
+		padding: 16px 24px 22px;
 	}
 
 	.who {
 		display: flex;
-		gap: 18px;
-		align-items: center;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: 16px 20px;
+		margin-top: 8px;
 	}
 
 	.copy {
-		flex: 1;
+		flex: 1 1 480px;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 5px;
-	}
-
-	.eyebrow {
-		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-label);
-		font-weight: 400;
 	}
 
 	/* Plain, never coloured: the design settled on no party colours. */
-	.party {
-		display: inline-block;
-		margin-right: 6px;
-		padding: 0 4px;
-		border: 1px solid var(--ink-border);
-		border-radius: var(--r-pill);
-		color: var(--ink-secondary);
+	.seat {
+		font-size: var(--text-caption);
+		color: var(--ink-label);
 	}
 
 	.name {
+		margin-top: 4px;
 		font-family: var(--font-display);
-		font-weight: 400;
-		font-size: var(--text-page-title);
+		font-weight: 500;
+		font-size: var(--text-member-name);
+		line-height: 1.18;
+		letter-spacing: -0.005em;
 	}
 
 	.sentence {
+		margin-top: 8px;
+		max-width: 860px;
 		font-family: var(--font-display);
-		font-size: var(--text-hero-stat);
-		line-height: 1.35;
+		font-size: var(--text-member-read);
+		line-height: 1.32;
 		color: var(--ink-secondary);
-		max-width: 80ch;
+		text-wrap: pretty;
 	}
 
+	/* Compact raised cards with the figures in the mono. */
 	.tiles {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-		gap: 10px;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 18px;
 	}
 
 	.tile {
+		flex: 1 1 130px;
+		padding: 12px 14px;
 		background: var(--raised);
 		border-radius: var(--r-tile);
-		padding: 12px 14px;
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
+		box-shadow: var(--island-ring);
 	}
 
 	.tile dt {
@@ -442,63 +439,90 @@
 	}
 
 	.tile dd {
+		margin-top: 6px;
 		font-family: var(--font-num);
-		font-size: var(--text-hero-stat);
+		font-size: var(--text-tile-stat);
+		line-height: 1;
+		white-space: nowrap;
 	}
 
 	.notices {
 		padding: 12px 24px;
 	}
 
+	/* ---- The record and the side column ---- */
+
 	.body {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-start;
+		gap: var(--island-gap);
 	}
 
 	.main {
-		flex: 999 1 700px;
+		flex: 4 1 620px;
 		min-width: 0;
-		padding: 18px 8px 24px 24px;
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
+		gap: var(--island-gap);
 	}
 
 	.aside {
 		flex: 1 1 280px;
 		min-width: 0;
-		padding: 18px 24px 24px 16px;
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
+		gap: var(--island-gap);
 	}
 
-	.block {
+	.pad {
+		padding: 16px;
+	}
+
+	.timeline {
+		padding: 16px 20px 14px;
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 12px;
 	}
 
 	.block-head {
 		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
 		flex-wrap: wrap;
-		gap: 8px;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 4px 12px;
+	}
+
+	.title {
+		font-size: var(--text-ui);
+		font-weight: 600;
+	}
+
+	.span {
+		font-weight: 400;
+		color: var(--ink-label);
 	}
 
 	.hint,
 	.caption {
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
+	}
+
+	.record {
+		padding: 12px 10px 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
 	}
 
 	.switch {
 		display: flex;
 		align-items: center;
-		gap: 10px;
 		flex-wrap: wrap;
+		gap: 8px 12px;
+		padding: 0 6px;
 	}
 
 	.empty,
@@ -510,12 +534,12 @@
 	.paper {
 		font-size: var(--text-row);
 		color: var(--ink-tertiary);
-		padding: 0 8px;
+		padding: 0 12px;
 	}
 
 	.paper a,
 	.clerk,
-	.filing:hover .filing-state {
+	.filing-state {
 		color: var(--accent-text);
 	}
 
@@ -527,6 +551,10 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
+	}
+
+	.record .state {
+		margin: 0 6px;
 	}
 
 	.absent {
@@ -545,21 +573,22 @@
 		line-height: 1.5;
 	}
 
+	/* Word for word, at the caption step, about 96 characters a line. */
 	.disclosure {
+		padding: 14px 12px 0;
+		border-top: 1px solid var(--ink-rule-faint);
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
 		line-height: 1.5;
+		color: var(--ink-secondary);
 		max-width: 96ch;
-		padding: 0 8px;
+		text-wrap: pretty;
 	}
 
 	.card {
-		background: var(--raised);
-		border-radius: var(--r-tile);
-		padding: 14px;
+		padding: 14px 16px 16px;
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 8px;
 	}
 
 	.list {
@@ -568,90 +597,107 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
 	}
 
+	/* A neutral bar per issuer: how many of the member's trades, never a sum. */
 	.issuer {
 		display: grid;
-		grid-template-columns: minmax(0, 72px) minmax(0, 1fr) 24px;
-		gap: 10px;
+		grid-template-columns: 52px minmax(0, 1fr) 24px;
+		gap: 0 10px;
 		align-items: center;
+		min-height: 30px;
+		font-size: var(--text-ui);
 	}
 
 	.sym {
-		font-size: var(--text-figure);
 		font-weight: 600;
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
 
-	a.issuer:hover .sym {
+	a.issuer .sym {
 		color: var(--accent-text);
 	}
 
 	.meter {
 		position: relative;
 		height: 6px;
-		border-radius: var(--r-round);
-		background: var(--ink-hover);
+		border-radius: var(--r-bar);
+		background: var(--ink-rule-soft);
 	}
 
 	.fill {
 		position: absolute;
 		inset: 0 auto 0 0;
 		width: calc(var(--share) * 100%);
-		border-radius: var(--r-round);
+		border-radius: var(--r-bar);
 		background: var(--ink-secondary);
 	}
 
 	.count {
 		font-family: var(--font-num);
-		font-size: var(--text-small);
-		color: var(--ink-secondary);
 		text-align: right;
 	}
 
 	.rest {
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
-	}
-
-	.filings {
-		gap: 0;
+		color: var(--ink-secondary);
 	}
 
 	.filing {
 		display: flex;
+		align-items: center;
 		justify-content: space-between;
 		gap: 10px;
-		padding: 6px 0;
-		border-bottom: 1px solid var(--ink-rule-faint);
-		font-size: var(--text-row);
+		min-height: 40px;
+		border-top: 1px solid var(--ink-rule-faint);
+		font-size: var(--text-ui);
+		color: var(--ink-body);
+	}
+
+	.filed {
+		font-family: var(--font-num);
 	}
 
 	.filing-state {
-		color: var(--ink-tertiary);
 		white-space: nowrap;
 	}
 
-	.clerk {
-		font-size: var(--text-small);
+	.filing:hover .filed {
+		color: var(--accent-text);
 	}
 
-	/* A phone: the header stacks tighter, and the record runs edge to edge
-	 * as the feed's list does. */
+	.clerk {
+		display: block;
+		margin-top: 2px;
+		font-size: var(--text-ui);
+		font-weight: 500;
+	}
+
+	/* A phone: the header tighter, the record edge to edge as the feed's
+	 * list, the side column under it, and every link a thumb's 44px. */
 	@media (max-width: 767px) {
 		.head {
-			padding: 14px 16px 16px;
+			padding: 8px 16px 18px;
+		}
+
+		.back {
+			min-height: var(--target);
 		}
 
 		.who {
-			align-items: flex-start;
+			flex-wrap: nowrap;
 			gap: 14px;
+			margin-top: 4px;
+		}
+
+		.copy {
+			flex: 1 1 0;
 		}
 
 		.tiles {
+			display: grid;
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 
@@ -659,23 +705,40 @@
 			padding: 12px 16px;
 		}
 
-		.main {
-			padding: 16px 0 16px;
+		.timeline {
+			padding: 16px;
 		}
 
-		.block,
-		.switch,
-		.state {
-			margin: 0 16px;
+		.record {
+			padding: 12px 8px 16px;
 		}
 
-		.paper,
+		.switch {
+			padding: 0 4px;
+		}
+
+		.paper {
+			padding: 0 8px;
+		}
+
 		.disclosure {
-			padding: 0 16px;
+			padding: 14px 8px 0;
+			font-size: var(--text-ui);
 		}
 
 		.aside {
-			padding: 0 16px 24px;
+			padding-bottom: 8px;
+		}
+
+		.issuer,
+		.filing,
+		.clerk {
+			min-height: var(--target);
+		}
+
+		.clerk {
+			display: flex;
+			align-items: center;
 		}
 	}
 </style>
