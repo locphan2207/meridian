@@ -6,7 +6,9 @@
 		assetName,
 		filedSeatLabel,
 		kindLabel,
-		seatLabel
+		memberLine,
+		seatLabel,
+		tradeTone
 	} from '$lib/domain/congressFeed';
 	import { monthDay } from '$lib/domain/format';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
@@ -32,18 +34,21 @@
 			const name = m?.name ?? t.filer;
 			const seat = m ? seatLabel(m.state, m.district) : filedSeatLabel(t.seat);
 			const days = t.traded ? filedAfter(t.traded, t.filed) : undefined;
+			const asset = t.unread?.includes('asset') ? undefined : assetName(t.asset);
+			const option = t.assetType === 'OP' && t.description ? `Option · ${t.description}` : undefined;
 			return {
 				t,
 				name,
-				party: m?.party,
-				seat: [CHAMBER[t.chamber], seat].filter(Boolean).join(' · '),
+				line: memberLine({ party: m?.party, chamber: CHAMBER[t.chamber], seat }),
 				// A matched member has a page; a filer on no current list does not.
 				href: t.member ? `/politicians/${t.member}` : undefined,
-				asset: t.unread?.includes('asset') ? undefined : assetName(t.asset),
-				option: t.assetType === 'OP',
+				// One line that truncates; the whole name as filed rides in the title.
+				assetLine: [asset ?? (t.symbol ? t.asset : undefined), option].filter(Boolean).join(' · '),
+				assetTitle: [t.asset, option].filter(Boolean).join(' · '),
 				traded: t.traded ? monthDay(t.traded) : undefined,
 				days,
 				late: days !== undefined && days > FILING_LIMIT_DAYS,
+				tone: tradeTone(t.kind),
 				owner: ownerLabel(t.owner),
 				amount: t.unread?.includes('amount') ? undefined : amountLabel(t)
 			};
@@ -54,16 +59,43 @@
 </script>
 
 <!--
-	The feed's table: one row per trade as filed, newest filing first.
+	The feed's table: one row per trade as filed, newest filing first (#246).
 
-	At desk width it is the design board's six columns. Below 768 each row
-	takes the phone board's two lines (design/README.md, "What a dense row does
-	when it runs out of width", answer 2: every column is load-bearing and the
-	row is a record) — the security, the trade and the amount, then the member,
-	the trade date and the delay. The header row goes, because the second line
-	reads as prose; the member's mark and the amount bar are what give way.
+	At desk width it is the feed board's six columns in 52px rows: the member
+	(portrait, name, "R · House · OH-2", the whole cell a link to their page);
+	the security (the ticker, then the name on one line that truncates, whole
+	in its title); the dates; the trade as a mark, a word and the owner in
+	plain small text; the amount as filed with its bar. Narrower than the
+	columns need, the table scrolls sideways on purpose, inside its island.
+
+	Below 768 each trade is the phone board's three lines: the member with the
+	traded date and the filing delay at the right, the security, then the
+	trade, the owner, the amount and the bar. The header row goes, because the
+	lines read as a record rather than under a column. On a member's own page
+	the member line is theirs on every row, so the security takes its place.
 -->
+{#snippet mark(tone: 'up' | 'down' | 'none')}
+	<svg class="mark-icon" data-tone={tone} width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+		{#if tone === 'up'}
+			<path d="M5 1 9.5 9h-9z" />
+		{:else if tone === 'down'}
+			<path d="M5 9 .5 1h9z" />
+		{:else}
+			<path d="M1 4.25h8v1.5H1z" />
+		{/if}
+	</svg>
+{/snippet}
+
+<div class="scroller" data-sideways>
 <table class="trades" data-member={showMember ? undefined : 'hidden'}>
+	<colgroup>
+		{#if showMember}<col class="c-member" />{/if}
+		<col class="c-security" />
+		<col class="c-traded" />
+		<col class="c-filed" />
+		<col class="c-trade" />
+		<col class="c-amount" />
+	</colgroup>
 	<thead>
 		<tr>
 			{#if showMember}<th scope="col">Member</th>{/if}
@@ -76,7 +108,7 @@
 				scope="col"
 				title="Buy, sell, partial sale or exchange, and whose asset it was. The form makes the owner optional, so a blank is “{NOT_STATED}”, never “Self”."
 			>
-				Trade
+				Trade · owner
 			</th>
 			<th scope="col" class="num" title="The range the filer ticked. The law asks for a range, never the amount.">
 				Amount, as filed
@@ -99,41 +131,28 @@
 			{#each rows as r (r.t.id)}
 				<tr>
 					{#if showMember}
-					<td class="member">
-						{#snippet who()}
-							<MemberMark name={r.name} id={r.t.member} />
-							<span class="who">
-								<span class="name">{r.name}</span>
-								<span class="seat">
-									{#if r.party}<span class="party" title="Party, as the Clerk lists it">{r.party}</span>{/if}<span
-										class="seat-text">{r.seat}</span
-									>
+						<td class="member">
+							{#snippet who()}
+								<MemberMark name={r.name} id={r.t.member} />
+								<span class="who">
+									<span class="name">{r.name}</span>
+									<span class="seat">{r.line}</span>
 								</span>
-							</span>
-						{/snippet}
-						{#if r.href}
-							<a class="person" href={r.href}>{@render who()}</a>
-						{:else}
-							<span class="person" title="Not on the House’s current list: shown as filed">{@render who()}</span>
-						{/if}
-					</td>
+							{/snippet}
+							{#if r.href}
+								<a class="person" href={r.href}>{@render who()}</a>
+							{:else}
+								<span class="person" title="Not on the House’s current list: shown as filed">{@render who()}</span>
+							{/if}
+						</td>
 					{/if}
 
 					<td class="security">
 						{#if r.t.symbol}
-							<a class="asset" href="/terminal/{r.t.symbol}">
-								<span class="ticker">{r.t.symbol}</span>
-								<span class="asset-name">{r.asset ?? r.t.asset}</span>
-							</a>
-						{:else if r.asset}
-							<span class="asset">
-								<span class="asset-name plain">{r.asset}</span>
-							</span>
+							<a class="ticker" href="/terminal/{r.t.symbol}">{r.t.symbol}</a>
+							{#if r.assetLine}<span class="asset-name" title={r.assetTitle}>{r.assetLine}</span>{/if}
 						{:else}
-							<span class="asset"><span class="asset-name plain">—</span></span>
-						{/if}
-						{#if r.option && r.t.description}
-							<span class="detail">Option · {r.t.description}</span>
+							<span class="asset-name plain" title={r.assetTitle}>{r.assetLine || '—'}</span>
 						{/if}
 					</td>
 
@@ -144,65 +163,126 @@
 							{#if r.days === undefined}
 								—
 							{:else}
-								<span class="phone-only">filed&nbsp;</span><span class:late={r.late}>{r.days}<span class="unit">&nbsp;d</span></span>{#if r.late}<span class="late-word"> late</span>{/if}
+								<span class="phone-only">filed after&nbsp;</span><span class:late={r.late}>{r.days}<span class="unit">&nbsp;d</span></span>{#if r.late}<span class="late-word"> late</span>{/if}
 							{/if}
 						</a>
 					</td>
 
 					<td class="trade">
-						<span class="side">{kindLabel(r.t.kind)}</span>
-						<span class="owner" class:unstated={!r.t.owner}>{r.owner}</span>
-						{#if r.t.amendment}
-							<span
-								class="amended"
-								title={r.t.amendment === 'matched'
-									? 'From an amending filing; it replaces the row it amends'
-									: 'From an amending filing that matched no single earlier row, so it stands on its own'}
-								>Amended</span
-							>
-						{/if}
+						<span class="trade-line">
+							{@render mark(r.tone)}
+							<span class="side">{kindLabel(r.t.kind)}</span>
+							<span class="owner">{r.owner}</span>
+							{#if r.t.amendment}
+								<span
+									class="amended"
+									title={r.t.amendment === 'matched'
+										? 'From an amending filing; it replaces the row it amends'
+										: 'From an amending filing that matched no single earlier row, so it stands on its own'}
+									>Amended</span
+								>
+							{/if}
+						</span>
 					</td>
 
 					<td class="amount num">
-						<span class="figure" title={r.t.amount}>{r.amount ?? '—'}</span>
-						<span class="band"><AmountBar band={r.t.band} kind={r.t.kind} /></span>
+						<span class="amount-line">
+							<span class="figure" title={r.t.amount}>{r.amount ?? '—'}</span>
+							<AmountBar band={r.t.band} kind={r.t.kind} />
+						</span>
 					</td>
 				</tr>
 			{/each}
 		{/if}
 	</tbody>
 </table>
+</div>
 
 <style>
+	/* Narrower than the columns need (768 to about 1000, with the rail), the
+	 * table scrolls inside its island rather than squeezing a column shut. */
+	.scroller {
+		overflow-x: auto;
+	}
+
 	.trades {
 		width: 100%;
+		min-width: 760px;
+		table-layout: fixed;
 		border-collapse: collapse;
 		font-size: var(--text-row);
 	}
 
+	.trades[data-member='hidden'] {
+		min-width: 600px;
+	}
+
+	.c-member {
+		width: 23%;
+	}
+
+	.c-traded {
+		width: 68px;
+	}
+
+	.c-filed {
+		width: 96px;
+	}
+
+	.c-trade {
+		width: 172px;
+	}
+
+	.c-amount {
+		width: 160px;
+	}
+
 	th {
-		font-weight: 500;
-		font-size: var(--text-caption);
+		font-family: var(--font-num);
+		font-weight: 400;
+		font-size: var(--text-label);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
 		color: var(--ink-label);
 		text-align: left;
-		padding: 10px 8px;
-		border-bottom: 1px solid var(--ink-rule);
+		padding: 0 7px 8px;
 		white-space: nowrap;
 	}
 
+	th:first-child,
+	td:first-child {
+		padding-left: 12px;
+	}
+
+	th:last-child,
+	td:last-child {
+		padding-right: 12px;
+	}
+
+	tbody tr {
+		height: 52px;
+	}
+
 	td {
-		padding: 9px 8px;
-		border-bottom: 1px solid var(--ink-rule-faint);
+		padding: 6px 7px;
+		border-top: 1px solid var(--ink-rule-faint);
 		vertical-align: middle;
+		min-width: 0;
 	}
 
 	tbody tr:not(.skeleton-row):hover {
-		background: var(--accent-hover);
+		background: var(--surface-hover);
 	}
 
 	.num {
-		font-family: var(--font-num);
 		text-align: right;
+	}
+
+	/* The delay is right-aligned against the trade's left edge: a gutter
+	 * between them, so the two heads never touch. */
+	th.num:not(:last-child),
+	td.filed {
+		padding-right: 18px;
 	}
 
 	a {
@@ -217,12 +297,12 @@
 		align-items: center;
 		gap: 10px;
 		min-width: 0;
+		min-height: 40px;
 	}
 
 	a.person:hover .name {
 		color: var(--accent-text);
 	}
-
 
 	.who {
 		display: flex;
@@ -231,76 +311,60 @@
 		min-width: 0;
 	}
 
+	.name,
+	.seat,
+	.asset-name {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
 	.name {
-		font-size: var(--text-ui);
 		font-weight: 500;
+		line-height: 1.2;
 		color: var(--ink-body);
 	}
 
-	.seat {
-		font-family: var(--font-num);
-		font-size: var(--text-label);
-		color: var(--ink-label);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		white-space: nowrap;
-	}
-
 	/* Plain, never coloured: the design settled on no party colours. */
-	.party {
-		display: inline-block;
-		min-width: 13px;
-		margin-right: 5px;
-		padding: 0 2px;
-		text-align: center;
-		border: 1px solid var(--ink-border);
-		border-radius: var(--r-pill);
-		font-size: var(--text-tag);
-		color: var(--ink-secondary);
+	.seat {
+		font-size: var(--text-caption);
+		color: var(--ink-label);
 	}
 
 	/* ---- Security ---- */
 
-	.asset {
-		display: flex;
-		flex-direction: column;
-		gap: 1px;
-		min-width: 0;
-	}
-
 	.ticker {
-		font-size: var(--text-figure);
+		display: block;
+		width: fit-content;
 		font-weight: 600;
-		letter-spacing: 0.02em;
-		color: var(--ink-body);
-	}
-
-	a.asset:hover .ticker {
+		line-height: 1.2;
 		color: var(--accent-text);
 	}
 
+	.ticker:hover {
+		text-decoration: underline;
+	}
+
 	.asset-name {
+		display: block;
+		margin-top: 2px;
 		font-size: var(--text-caption);
-		color: var(--ink-tertiary);
+		color: var(--ink-secondary);
 	}
 
 	.asset-name.plain {
+		margin-top: 0;
 		font-size: var(--text-row);
 		color: var(--ink-value);
-	}
-
-	.detail {
-		display: block;
-		margin-top: 2px;
-		font-size: var(--text-label);
-		color: var(--ink-caption);
 	}
 
 	/* ---- Dates ---- */
 
 	.traded,
 	.filed {
-		color: var(--ink-value);
+		font-family: var(--font-num);
+		font-size: var(--text-small);
+		color: var(--ink-secondary);
 		white-space: nowrap;
 	}
 
@@ -322,56 +386,66 @@
 
 	/* ---- Trade ---- */
 
-	/* The trade, its owner and an amendment mark each hold together, and the
-	 * cell breaks between them when the column is tight — from 768 to 1279,
-	 * with a long asset beside it, it is. */
-	.side,
-	.owner,
-	.amended,
-	.figure,
-	.band {
-		white-space: nowrap;
+	.trade-line {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		min-width: 0;
+	}
+
+	.mark-icon {
+		flex: none;
+	}
+
+	.mark-icon[data-tone='up'] {
+		fill: var(--up);
+	}
+
+	.mark-icon[data-tone='down'] {
+		fill: var(--down);
+	}
+
+	.mark-icon[data-tone='none'] {
+		fill: var(--ink-mark);
 	}
 
 	.side {
-		font-size: var(--text-figure);
-		margin-right: 6px;
+		font-weight: 500;
+		white-space: nowrap;
 	}
 
-	.owner,
+	/* The owner as stated, in plain small text — no box (#246). A blank is
+	 * "Not stated", never "Self", and is drawn exactly like a stated one. */
+	.owner {
+		font-size: var(--text-caption);
+		color: var(--ink-label);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		min-width: 0;
+	}
+
 	.amended {
-		font-family: var(--font-num);
-		display: inline-block;
+		flex: none;
 		font-size: var(--text-tag);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		padding: 2px 6px;
+		padding: 1px 5px;
 		border-radius: var(--r-pill);
-		background: var(--ink-hover);
-		color: var(--ink-secondary);
-	}
-
-	.owner.unstated {
-		background: none;
-		border: 1px dashed var(--ink-border-soft);
-		color: var(--ink-tertiary);
-	}
-
-	.amended {
-		margin-left: 4px;
-		background: none;
 		border: 1px solid var(--ink-border-soft);
+		color: var(--ink-secondary);
 	}
 
 	/* ---- Amount ---- */
 
-	.traded {
-		font-family: var(--font-num);
+	.amount-line {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 10px;
+		white-space: nowrap;
 	}
 
 	.figure {
 		font-family: var(--font-num);
-		font-size: var(--text-figure);
 		color: var(--ink-value);
 	}
 
@@ -379,53 +453,63 @@
 		display: none;
 	}
 
-	.band {
-		display: inline-flex;
-		margin-left: 10px;
-		vertical-align: middle;
-	}
-
 	/*
-	 * Below 768: two lines per trade, the phone board's.
+	 * Below 768: three lines per trade, the phone board's.
 	 *
-	 *   SECURITY ··········· TRADE · OWNER   AMOUNT
-	 *   [R] MEMBER · SEAT ·········· TRADED · FILED
+	 *   [mark] MEMBER                    TRADED
+	 *          R · House · OH-2   filed after 9 d
+	 *          TICKER Security name…
+	 *          ▲ Buy  Joint          $1K–$15K ▂▃▄
 	 *
-	 * The table's own boxes become a grid; the header row is hidden, because
-	 * the second line reads as a sentence rather than under a column.
+	 * The table's own boxes become a grid; the header row is hidden.
 	 */
 	@media (max-width: 767px) {
-		thead {
+		thead,
+		colgroup {
 			display: none;
+		}
+
+		.scroller {
+			overflow: visible;
 		}
 
 		.trades,
 		tbody {
 			display: block;
+			min-width: 0;
 		}
 
-		/* The feed's .feed and the member page's wrapper give the table no side
-		 * padding on a phone, so the row carries the gutter itself. */
-		tr {
+		.trades[data-member='hidden'] {
+			min-width: 0;
+		}
+
+		tbody tr {
 			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto auto;
+			height: auto;
+			grid-template-columns: minmax(0, 1fr) auto;
 			grid-template-areas:
-				'security trade amount'
-				'member traded filed';
+				'member traded'
+				'member filed'
+				'security security'
+				'trade amount';
 			column-gap: 10px;
-			row-gap: 5px;
-			padding: 11px 16px;
-			border-bottom: 1px solid var(--ink-rule-faint);
+			padding: 12px 8px;
+			border-top: 1px solid var(--ink-rule-faint);
 		}
 
-		/* A member's own page: no member line, so the dates sit under the trade. */
-		.trades[data-member='hidden'] tr {
+		/* A member's own page: every row is theirs, so the security leads. */
+		.trades[data-member='hidden'] tbody tr {
 			grid-template-areas:
-				'security trade amount'
-				'. traded filed';
+				'security traded'
+				'security filed'
+				'trade amount';
 		}
 
-		td {
+		td,
+		th:first-child,
+		td:first-child,
+		td:last-child,
+		td.filed {
 			padding: 0;
 			border: 0;
 			min-width: 0;
@@ -435,73 +519,131 @@
 			grid-area: member;
 		}
 
+		.person {
+			min-height: var(--target);
+		}
+
+		.name {
+			font-size: var(--text-body);
+		}
+
+		.seat {
+			font-size: var(--text-ui);
+		}
+
 		.security {
 			grid-area: security;
+			display: flex;
+			align-items: baseline;
+			gap: 6px;
+			min-width: 0;
+			margin-top: 6px;
+			padding-left: 40px;
+			font-size: var(--text-control);
+		}
+
+		.trades[data-member='hidden'] .security {
+			flex-direction: column;
+			gap: 2px;
+			margin-top: 0;
+			padding-left: 0;
+			align-self: center;
+		}
+
+		/*
+		 * A thumb's 44px on links drawn smaller (#209): each takes an inset
+		 * `::after` over its neighbours that hold no control — the ticker
+		 * reaches into the gap above it and the trade's line below; the
+		 * filing's delay reaches up over the traded date, which is the
+		 * filing's date to the reader anyway.
+		 */
+		.ticker {
+			position: relative;
+			display: inline;
+			flex: none;
+		}
+
+		.ticker::after {
+			content: '';
+			position: absolute;
+			left: 50%;
+			top: -6px;
+			bottom: -17px;
+			width: max(100% + 12px, var(--target));
+			transform: translateX(-50%);
+		}
+
+		.filed a {
+			position: relative;
+			display: inline-block;
+		}
+
+		.filed a::after {
+			content: '';
+			position: absolute;
+			inset: -25px 0 -1px;
+			min-width: var(--target);
+		}
+
+		.asset-name,
+		.asset-name.plain {
+			margin-top: 0;
+			min-width: 0;
+			font-size: var(--text-control);
+		}
+
+		.trades[data-member='hidden'] .asset-name {
+			max-width: 100%;
+			font-size: var(--text-ui);
 		}
 
 		.traded {
 			grid-area: traded;
+			align-self: end;
 			text-align: right;
 		}
 
 		.filed {
 			grid-area: filed;
-		}
-
-		.trade {
-			grid-area: trade;
-		}
-
-		.amount {
-			grid-area: amount;
-		}
-
-		td.member .person :global(.mark),
-		.band,
-		.asset-name:not(.plain),
-		.detail {
-			display: none;
-		}
-
-		.who {
-			flex-direction: row;
-			align-items: baseline;
-			gap: 6px;
-		}
-
-		.name,
-		.asset-name.plain {
-			overflow: hidden;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-		}
-
-		.name {
-			font-weight: 400;
-			color: var(--ink-value);
-		}
-
-		/* The chamber and seat give way to the name; the badge stays, before it. */
-		.seat {
-			order: -1;
-		}
-
-		.seat-text {
-			display: none;
-		}
-
-		.party {
-			margin: 0;
-		}
-
-		.ticker {
-			font-size: var(--text-body);
+			align-self: start;
 		}
 
 		.traded,
 		.filed {
-			font-size: var(--text-caption);
-			color: var(--ink-tertiary);
+			font-size: var(--text-ui);
+		}
+
+		.trade {
+			grid-area: trade;
+			margin-top: 8px;
+			padding-left: 40px;
+			font-size: var(--text-control);
+		}
+
+		.trades[data-member='hidden'] .trade {
+			padding-left: 0;
+		}
+
+		.trade-line {
+			gap: 8px;
+		}
+
+		.owner {
+			font-size: var(--text-ui);
+		}
+
+		.amount {
+			grid-area: amount;
+			margin-top: 8px;
+			align-self: center;
+		}
+
+		.figure {
+			font-size: var(--text-ui);
+		}
+
+		.amount-line {
+			gap: 8px;
 		}
 
 		.phone-only {

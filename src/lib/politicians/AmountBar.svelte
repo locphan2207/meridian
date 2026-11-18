@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { ApiTradeKind } from '$lib/data/api';
-	import { BAND_STEPS, bandSteps, isSale } from '$lib/domain/congressFeed';
+	import { BAND_STEPS, bandSteps, tradeTone } from '$lib/domain/congressFeed';
 
 	interface Props {
 		band: number | undefined;
@@ -10,7 +10,7 @@
 	let { band, kind }: Props = $props();
 
 	const lit = $derived(bandSteps(band));
-	const tone = $derived(kind === 'purchase' ? 'up' : isSale(kind) ? 'down' : 'none');
+	const tone = $derived(tradeTone(kind));
 	const steps = Array.from({ length: BAND_STEPS }, (_, i) => i);
 </script>
 
@@ -32,13 +32,14 @@
 		display: inline-flex;
 		align-items: flex-end;
 		gap: 2px;
-		height: 15px;
+		height: 14px;
 	}
 
+	/* Unlit at the rule's ink, the feed board's (#246). */
 	.step {
-		width: 3px;
-		height: calc(5px + var(--step) * 1px);
-		background: var(--ink-border-faint);
+		width: 4px;
+		height: calc(4px + var(--step) * 1px);
+		background: var(--ink-rule);
 	}
 
 	.bar[data-tone='up'] .lit {
