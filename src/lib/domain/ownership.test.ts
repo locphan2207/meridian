@@ -10,6 +10,8 @@ import {
 	staleAgainst,
 	titleCase,
 	tradeDirection,
+	tradeMark,
+	type TradeKind,
 	type Holder,
 	type InsiderTrade
 } from './ownership';
@@ -217,5 +219,36 @@ describe('changeDirection', () => {
 		expect(changeDirection(0)).toBeUndefined();
 		expect(changeDirection(undefined)).toBeUndefined();
 		expect(changeDirection(Number.NaN)).toBeUndefined();
+	});
+});
+
+describe('tradeMark', () => {
+	it('tells a scheduled-plan sale from any other sale by fill, both in the loss colour', () => {
+		expect(tradeMark('scheduled-sell')).toEqual({ shape: 'ring', tone: 'loss' });
+		expect(tradeMark('market-sell')).toEqual({ shape: 'dot', tone: 'loss' });
+	});
+
+	it('draws a buy as a filled dot in the gain colour', () => {
+		expect(tradeMark('market-buy')).toEqual({ shape: 'dot', tone: 'gain' });
+	});
+
+	it('draws a grant, a transfer and an unrecognised word as a neutral dash', () => {
+		for (const kind of ['grant', 'disposal', 'other'] as const) {
+			expect(tradeMark(kind)).toEqual({ shape: 'dash', tone: 'neutral' });
+		}
+	});
+
+	it('agrees with tradeDirection on every kind: a dash is exactly no direction', () => {
+		const kinds: TradeKind[] = ['market-buy', 'market-sell', 'scheduled-sell', 'grant', 'disposal', 'other'];
+		for (const kind of kinds) {
+			const tone = tradeMark(kind).tone;
+			const dir = tradeDirection(kind);
+			expect(tone).toBe(dir === 'up' ? 'gain' : dir === 'down' ? 'loss' : 'neutral');
+		}
+	});
+
+	it('fills exactly the discretionary kinds', () => {
+		const kinds: TradeKind[] = ['market-buy', 'market-sell', 'scheduled-sell', 'grant', 'disposal', 'other'];
+		for (const kind of kinds) expect(tradeMark(kind).shape === 'dot').toBe(isDiscretionary(kind));
 	});
 });

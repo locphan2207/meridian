@@ -6,10 +6,12 @@
 		isDiscretionary,
 		staleAgainst,
 		titleCase,
-		tradeDirection
+		tradeDirection,
+		tradeMark
 	} from '$lib/domain/ownership';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import TransactionMark from '$lib/ui/TransactionMark.svelte';
 	import { ownership } from '$lib/state/ownership.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
 
@@ -43,14 +45,32 @@
 	 * see the selling without reading every label. Which kinds count is
 	 * `tradeDirection`, and a grant or transfer has no direction.
 	 *
-	 * Three things hold it in check. Cyan keeps its one meaning — the filled dot,
-	 * the label and the faint wash say "a decision, at market" — and the new
-	 * colours carry only which way. Colour is on the figures, never a label and
-	 * never a row's background, so a page of sales is a column of red numbers
-	 * rather than a red table — and on one figure a row: a holder's Change is
-	 * toned and its % is not, since the bar already draws the % in colour. And
-	 * it is never the only cue: the sign, the "Buy"/"Sell" word and the change
-	 * bar's side of the centre rule all stay.
+	 * Three things hold it in check. Colour is on the figures and the mark,
+	 * never a label and never a row's background, so a page of sales is a
+	 * column of red numbers rather than a red table — and on one figure a row:
+	 * a holder's Change is toned and its % is not, since the bar already draws
+	 * the % in colour. Cyan is not used here at all: it is something a reader
+	 * can press (#185, principle 4), so the open-market row's cyan dot, label
+	 * and wash went with the refresh. And colour is never the only cue: the
+	 * sign, the "Buy"/"Sell" word and the change bar's side of the centre rule
+	 * all stay.
+	 *
+	 * ## The mark (#243)
+	 *
+	 * The insider sentence turns on a scheduled sale against a discretionary
+	 * one, and in the table that was only a word. Each row now opens with
+	 * `tradeMark`'s shape: a hollow ring for a scheduled-plan sale, a filled dot
+	 * for any other sale (both loss) or a buy (gain), a neutral dash for a
+	 * grant, a transfer or a word the feed used that we do not recognise. The
+	 * words stay beside it.
+	 *
+	 * ## Width
+	 *
+	 * Measured against the tab, not the window (`container-type`), because the
+	 * drawer's width is the window less the rails, and the rails come and go at
+	 * their own breakpoints. Three layouts: every column; without the two least
+	 * load-bearing (Relation and Held after; Shares held on the 13F register);
+	 * and under 640px a row on two lines, `design/README.md` under Responsive.
 	 */
 	interface Props {
 		symbol: string;
@@ -74,7 +94,7 @@
 	const shown = $derived(openMarketOnly ? trades.filter((t) => isDiscretionary(t.kind)) : trades);
 	const holders = $derived(record?.holders ?? []);
 
-	/** Named for the reader, not for the filing. The upstream's own word is kept beside it. */
+	/** Named for the reader, not for the filing. The upstream's own word is kept in the title. */
 	const KIND_LABEL: Record<ApiInsiderTrade['kind'], string> = {
 		'market-buy': 'Buy · open market',
 		'market-sell': 'Sell · open market',
@@ -142,6 +162,11 @@
 
 		{#if view === 'insider'}
 			{@const s = record?.insiderSummary}
+			<!--
+				Only a sell count or a sold figure takes the loss tone, and a
+				bought one the gain tone; a count of trades is neither. An
+				absent figure is an em dash, never a zero.
+			-->
 			<div class="tiles">
 				<div class="tile">
 					<span class="label">Open-market buys · 3M</span>
@@ -168,74 +193,91 @@
 				</div>
 			</div>
 
-			<div class="filters">
-				<button class="target" class:active={!openMarketOnly} onclick={() => (terminal.ownershipOpenMarketOnly = false)}>
-					All transactions
-				</button>
-				<button class="target" class:active={openMarketOnly} onclick={() => (terminal.ownershipOpenMarketOnly = true)}>
-					Open market only
-				</button>
-				<span class="note">Form 4 filings · newest first</span>
-			</div>
-
-			<div class="table insider" role="table">
-				<div class="row header" role="row">
-					<span class="c-name">Insider</span>
-					<span class="c-relation">Relation</span>
-					<span class="c-date">Date</span>
-					<span class="c-kind">Transaction</span>
-					<span class="c-num">Shares</span>
-					<span class="c-num narrow">Price</span>
-					<span class="c-num wide">Held after</span>
+			<div class="register">
+				<div class="filters">
+					<div class="segmented" role="group" aria-label="Which transactions">
+						<button
+							class="target"
+							aria-pressed={!openMarketOnly}
+							class:active={!openMarketOnly}
+							onclick={() => (terminal.ownershipOpenMarketOnly = false)}>All transactions</button
+						>
+						<button
+							class="target"
+							aria-pressed={openMarketOnly}
+							class:active={openMarketOnly}
+							onclick={() => (terminal.ownershipOpenMarketOnly = true)}>Open market only</button
+						>
+					</div>
+					<span class="note">Form 4 filings · newest first</span>
 				</div>
 
-				{#if pending && !record}
-					{#each { length: 6 } as _, i (i)}
-						<div class="row" role="row"><Skeleton height="11px" /></div>
-					{/each}
-				{:else if !shown.length}
-					<p class="empty">
-						{#if !settled}
-							&nbsp;
-						{:else if trades.length}
-							No open-market transactions in the filings on file — every one was a grant or a
-							scheduled-plan sale.
-						{:else}
-							No insider transactions are on file for {symbol}.
-						{/if}
-					</p>
-				{:else}
-					{#each shown as t, i (`${t.insider}-${t.date}-${t.shares}-${i}`)}
-						{@const dir = tradeDirection(t.kind)}
-						<div class="row" class:market={isDiscretionary(t.kind)} role="row">
-							<span class="c-name">{titleCase(t.insider)}</span>
-							<span class="c-relation">{t.relation || NONE}</span>
-							<span class="c-date">{monthDayYear(t.date)}</span>
-							<span class="c-kind" title={t.type}>
-								<span class="dot" class:filled={isDiscretionary(t.kind)}></span>
-								{KIND_LABEL[t.kind]}
-							</span>
-							<span class="c-num" class:up={dir === 'up'} class:down={dir === 'down'}
-								>{shares(t.shares)}</span
-							>
-							<!--
-								An em dash, never `$0.00`. A grant has no market price and the
-								upstream reports zero for it; `positive()` in the source turns
-								that into an absence so this renders as one.
-							-->
-							<span class="c-num narrow">{t.price === undefined ? NONE : numOr(t.price)}</span>
-							<span class="c-num wide">{shares(t.heldAfter)}</span>
-						</div>
-					{/each}
-				{/if}
-			</div>
+				<div class="table insider" role="table" aria-label="Insider transactions">
+					<div class="row header" role="row">
+						<span class="c-name" role="columnheader">Insider</span>
+						<span class="c-relation" role="columnheader">Relation</span>
+						<span class="c-date" role="columnheader">Date</span>
+						<span class="c-kind" role="columnheader">Transaction</span>
+						<span class="c-num" role="columnheader">Shares</span>
+						<span class="c-num narrow" role="columnheader">Price</span>
+						<span class="c-num wide" role="columnheader">Held after</span>
+					</div>
 
-			<p class="footnote">
-				Price is an em dash where the filing carried no market price — a grant did not trade, and
-				reporting it at zero would put a figure under a column that means what it printed at. The
-				counters above come from a separate upstream table and do not reconcile row for row with
-				these filings.
-			</p>
+					{#if pending && !record}
+						{#each { length: 6 } as _, i (i)}
+							<div class="row" role="row"><span class="c-fill"><Skeleton height="11px" /></span></div>
+						{/each}
+					{:else if !shown.length}
+						<p class="empty">
+							{#if !settled}
+								&nbsp;
+							{:else if trades.length}
+								No open-market transactions in the filings on file — every one was a grant or a
+								scheduled-plan sale.
+							{:else}
+								No insider transactions are on file for {symbol}.
+							{/if}
+						</p>
+					{:else}
+						{#each shown as t, i (`${t.insider}-${t.date}-${t.shares}-${i}`)}
+							{@const dir = tradeDirection(t.kind)}
+							<div class="row" role="row">
+								<span class="c-name" role="cell">{titleCase(t.insider)}</span>
+								<span class="c-relation" role="cell">{t.relation || NONE}</span>
+								<span class="c-date" role="cell">{monthDayYear(t.date)}</span>
+								<span class="c-kind" role="cell" title={t.type}>
+									<TransactionMark mark={tradeMark(t.kind)} />
+									<span class="kind-words">{KIND_LABEL[t.kind]}</span>
+								</span>
+								<span class="c-num" role="cell" class:up={dir === 'up'} class:down={dir === 'down'}
+									>{shares(t.shares)}</span
+								>
+								<!--
+									An em dash, never `$0.00`. A grant has no market price and the
+									upstream reports zero for it; `positive()` in the source turns
+									that into an absence so this renders as one.
+								-->
+								<span class="c-num narrow" role="cell" class:absent={t.price === undefined}
+									>{t.price === undefined ? NONE : numOr(t.price)}</span
+								>
+								<span class="c-num wide" role="cell">{shares(t.heldAfter)}</span>
+							</div>
+						{/each}
+					{/if}
+				</div>
+
+				<ul class="footnote">
+					<li>
+						Price is an em dash where the filing carried no market price — a grant did not trade,
+						and reporting it at zero would put a figure under a column that means what it printed
+						at.
+					</li>
+					<li>
+						The counters above come from a separate upstream table and do not reconcile row for row
+						with these filings.
+					</li>
+				</ul>
+			</div>
 		{:else}
 			{@const s = record?.institutional}
 			{@const netDir = changeDirection(record?.net)}
@@ -267,6 +309,8 @@
 					<span class="value" class:up={netDir === 'up'} class:down={netDir === 'down'}>
 						{#if record?.net === undefined}
 							{NONE}
+						{:else if record.net === 0}
+							0
 						{:else}
 							{record.net >= 0 ? '+' : '−'}{shares(Math.abs(record.net))}
 						{/if}
@@ -298,92 +342,103 @@
 				</div>
 			</div>
 
-			<div class="table institutional" role="table">
-				<div class="row header" role="row">
-					<span class="c-name">Owner</span>
-					<span class="c-date wide">Filed</span>
-					<span class="c-num wide">Shares held</span>
-					<span class="c-num">Change</span>
-					<span class="c-bar"></span>
-					<span class="c-num narrow">%</span>
-					<span class="c-num narrow">Value</span>
+			<div class="register">
+				<div class="table institutional" role="table" aria-label="Institutional holders">
+					<div class="row header" role="row">
+						<span class="c-name" role="columnheader">Owner</span>
+						<span class="c-date wide" role="columnheader">Filed</span>
+						<span class="c-num wide" role="columnheader">Shares held</span>
+						<span class="c-num" role="columnheader">Change</span>
+						<span class="c-bar" aria-hidden="true"></span>
+						<span class="c-num narrow" role="columnheader">%</span>
+						<span class="c-num narrow" role="columnheader">Value</span>
+					</div>
+
+					{#if pending && !record}
+						{#each { length: 6 } as _, i (i)}
+							<div class="row" role="row"><span class="c-fill"><Skeleton height="11px" /></span></div>
+						{/each}
+					{:else if !holders.length}
+						<p class="empty">
+							{settled ? `No institutional holdings are on file for ${symbol}.` : ' '}
+						</p>
+					{:else}
+						{#each holders as h (h.name)}
+							{@const sharesDir = changeDirection(h.sharesChange)}
+							<div class="row" role="row">
+								<span class="c-name" role="cell">{h.name}</span>
+								<!--
+									Per row, not per panel. 13Fs are filed on each institution's own
+									schedule, so a change measured to December is not the same
+									quarter as one measured to June — the mark is what says which
+									rows are not comparable with the rest.
+								-->
+								<span class="c-date wide" role="cell" class:stale={isStale(h)}>
+									{#if isStale(h)}<span class="stale-dot"></span>{/if}
+									{monthDayYear(h.filed)}
+								</span>
+								<span class="c-num wide" role="cell">{shares(h.sharesHeld)}</span>
+								<span class="c-num" role="cell" class:up={sharesDir === 'up'} class:down={sharesDir === 'down'}>
+									{#if h.sharesChange === undefined}
+										{NONE}
+									{:else if h.sharesChange === 0}
+										<!-- A holder that did not move: a real zero, not "+—". -->
+										0
+									{:else}
+										{h.sharesChange >= 0 ? '+' : '−'}{shares(Math.abs(h.sharesChange))}
+									{/if}
+								</span>
+								<span class="c-bar" aria-hidden="true">
+									<span class="track">
+										{#if h.changePct !== undefined && h.changePct !== 0}
+											<span
+												class="fill"
+												class:up={h.changePct > 0}
+												style:width="{barWidth(h.changePct)}%"
+											></span>
+										{/if}
+										<span class="centre"></span>
+									</span>
+								</span>
+								<span class="c-num narrow" role="cell">{pctOr(h.changePct, 2)}</span>
+								<span class="c-num narrow" role="cell">{cap(h.value)}</span>
+							</div>
+						{/each}
+					{/if}
 				</div>
 
-				{#if pending && !record}
-					{#each { length: 6 } as _, i (i)}
-						<div class="row" role="row"><Skeleton height="11px" /></div>
-					{/each}
-				{:else if !holders.length}
-					<p class="empty">
-						{settled ? `No institutional holdings are on file for ${symbol}.` : ' '}
-					</p>
-				{:else}
-					{#each holders as h (h.name)}
-						{@const sharesDir = changeDirection(h.sharesChange)}
-						<div class="row" role="row">
-							<span class="c-name">{h.name}</span>
-							<!--
-								Per row, not per panel. 13Fs are filed on each institution's own
-								schedule, so a change measured to December is not the same
-								quarter as one measured to June — the mark is what says which
-								rows are not comparable with the rest.
-							-->
-							<span class="c-date wide" class:stale={isStale(h)}>
-								{#if isStale(h)}<span class="stale-dot"></span>{/if}
-								{monthDayYear(h.filed)}
-							</span>
-							<span class="c-num wide">{shares(h.sharesHeld)}</span>
-							<span class="c-num" class:up={sharesDir === 'up'} class:down={sharesDir === 'down'}>
-								{#if h.sharesChange === undefined}
-									{NONE}
-								{:else}
-									{h.sharesChange >= 0 ? '+' : '−'}{shares(Math.abs(h.sharesChange))}
-								{/if}
-							</span>
-							<span class="c-bar">
-								<span class="track">
-									{#if h.changePct !== undefined && h.changePct !== 0}
-										<span
-											class="fill"
-											class:up={h.changePct > 0}
-											style:width="{barWidth(h.changePct)}%"
-										></span>
-									{/if}
-									<span class="centre"></span>
-								</span>
-							</span>
-							<span class="c-num narrow">{pctOr(h.changePct, 2)}</span>
-							<span class="c-num narrow">{cap(h.value)}</span>
-						</div>
-					{/each}
-				{/if}
+				<ul class="footnote">
+					<li>
+						A 13F is filed per institution and they are not synchronised, so Filed travels with the
+						row. A marked row is still reporting an earlier quarter than the rest of the register, and
+						its change is not comparable with theirs.
+					</li>
+				</ul>
 			</div>
-
-			<p class="footnote">
-				A 13F is filed per institution and they are not synchronised, so Filed travels with the row.
-				A marked row is still reporting an earlier quarter than the rest of the register, and its
-				change is not comparable with theirs.
-			</p>
 		{/if}
 	{/if}
 </div>
 
 <style>
+	/* Measured against the tab, not the window: see "Width" above. */
 	.tab {
+		container: ownership / inline-size;
 		display: flex;
 		flex-direction: column;
+		gap: 20px;
 		min-height: 0;
 		height: 100%;
 		overflow-y: auto;
+		padding: 20px;
 	}
 
+	/* The toggle, then the sentence beside it; the row wraps. */
 	.head {
 		flex: none;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
-		gap: 20px;
-		padding: 13px 16px 12px;
-		border-bottom: 1px solid var(--ink-rule-faint);
+		gap: 14px 24px;
 	}
 
 	.segmented {
@@ -391,15 +446,18 @@
 		display: flex;
 		gap: 2px;
 		padding: 2px;
-		border-radius: var(--r-control);
+		border-radius: var(--r-field);
 		background: var(--raised);
+		box-shadow: var(--island-ring);
 	}
 
 	.segmented button {
-		padding: 5px 12px;
+		height: 28px;
+		padding: 0 11px;
 		border-radius: var(--r-chip);
-		font-size: var(--text-ui);
-		color: var(--ink-tertiary);
+		font-size: var(--text-small);
+		white-space: nowrap;
+		color: var(--ink-secondary);
 		transition:
 			background var(--dur-hover) var(--ease),
 			color var(--dur-hover) var(--ease);
@@ -410,127 +468,120 @@
 	}
 
 	.segmented button.active {
-		background: var(--accent-segment);
-		color: var(--accent-text);
+		background: var(--ink-hover);
+		color: var(--ink-body);
+		font-weight: 500;
 	}
 
 	.sentence {
-		flex: 1;
+		flex: 1 1 480px;
+		max-width: 860px;
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: var(--text-hero-stat);
-		line-height: 1.25;
-		letter-spacing: -0.008em;
+		font-size: var(--text-ownership-read);
+		line-height: 1.3;
 		text-wrap: pretty;
 	}
 
 	.sentence-loading {
-		flex: 1;
-		padding-top: 4px;
+		flex: 1 1 480px;
+		padding-top: 6px;
 	}
 
+	/* Four raised cards; two across where four do not fit. */
 	.tiles {
 		flex: none;
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 10px;
-		padding: 12px 16px 13px;
-		border-bottom: 1px solid var(--ink-rule-faint);
+		grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+		gap: 8px;
 	}
 
 	.tile {
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
-		padding: 11px 13px 12px;
+		gap: 8px;
+		min-width: 0;
+		padding: 14px 16px;
 		border-radius: var(--r-tile);
 		background: var(--raised);
+		box-shadow: var(--island-ring);
 	}
 
 	.label {
-		font-family: var(--font-num);
-		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
+		font-size: var(--text-caption);
 		color: var(--ink-label);
 	}
 
 	.value {
 		font-family: var(--font-num);
-		font-size: var(--text-hero-stat);
+		font-size: var(--text-ownership-figure);
+		line-height: 1;
 		color: var(--ink-body);
+		overflow-wrap: anywhere;
 	}
 
 	.sub {
-		font-size: var(--text-ui);
-		color: var(--ink-tertiary);
+		font-size: var(--text-caption);
+		color: var(--ink-secondary);
 	}
 
 	.positions {
 		flex: none;
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 24px;
-		padding: 12px 16px 13px;
-		border-bottom: 1px solid var(--ink-rule-faint);
+		gap: 8px 24px;
+		padding: 0 4px;
 	}
 
+	/* The label and its holder count, the shares under them; on a phone the
+	 * count takes its own line rather than breaking inside itself. */
 	.position {
-		display: grid;
-		grid-template-columns: auto auto;
+		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 3px 8px;
+		min-width: 0;
+	}
+
+	.p-holders {
+		white-space: nowrap;
 	}
 
 	.p-label {
 		font-size: var(--text-row);
-		color: var(--ink-secondary);
+		color: var(--ink-body);
 	}
 
 	.p-holders {
-		font-size: var(--text-row);
+		font-size: var(--text-caption);
 		color: var(--ink-label);
 	}
 
 	.p-shares {
 		font-family: var(--font-num);
-		grid-column: 1 / -1;
+		flex-basis: 100%;
 		font-size: var(--text-body);
 		color: var(--ink-value);
 	}
 
-	.filters {
+	.register {
 		flex: none;
 		display: flex;
+		flex-direction: column;
+	}
+
+	.filters {
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px;
-		padding: 10px 16px 9px;
-	}
-
-	.filters button {
-		padding: 4px 10px;
-		border-radius: var(--r-chip);
-		background: var(--ink-hover);
-		font-size: var(--text-row);
-		color: var(--ink-tertiary);
-		transition:
-			background var(--dur-hover) var(--ease),
-			color var(--dur-hover) var(--ease);
-	}
-
-	.filters button:hover {
-		color: var(--ink-body);
-	}
-
-	.filters button.active {
-		background: var(--accent-chip-active);
-		color: var(--accent-text);
+		gap: 8px 12px;
+		margin-bottom: 10px;
 	}
 
 	.note {
 		margin-left: auto;
-		font-size: var(--text-label);
-		color: var(--ink-caption);
+		font-size: var(--text-caption);
+		color: var(--ink-label);
 	}
 
 	.table {
@@ -539,73 +590,82 @@
 		min-width: 0;
 	}
 
+	/*
+	 * The board's row: one grid a table, the header on the same template so
+	 * it labels its cells, 40px a row, a rule above each.
+	 */
 	.row {
-		display: flex;
+		display: grid;
 		align-items: center;
-		gap: 10px;
-		padding: 8px 16px;
-		border-bottom: 1px solid var(--ink-rule-faint);
+		gap: 0 14px;
+		min-height: 40px;
+		padding: 0 12px;
+		border-top: 1px solid var(--ink-rule-faint);
 		font-size: var(--text-row);
-		color: var(--ink-value);
+		color: var(--ink-body);
+	}
+
+	.table.insider .row {
+		grid-template-columns:
+			minmax(120px, 1.6fr) minmax(70px, 0.7fr) calc(6.8 * var(--text-row))
+			minmax(170px, 1.4fr) 76px 76px 84px;
+	}
+
+	.table.institutional .row {
+		grid-template-columns:
+			minmax(140px, 2fr) calc(8.4 * var(--text-row)) 96px 96px 56px 70px 76px;
 	}
 
 	.row.header {
+		min-height: 0;
+		padding-bottom: 8px;
+		border-top: none;
 		font-family: var(--font-num);
-		padding-bottom: 6px;
-		border-bottom: 1px solid var(--ink-rule);
 		font-size: var(--text-micro);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 
-	/* An open-market trade is the one row a reader is looking for. */
-	.row.market {
-		background: var(--accent-hover);
+	.c-fill {
+		grid-column: 1 / -1;
 	}
 
 	.c-name {
-		flex: 1;
 		min-width: 0;
-		font-size: var(--text-ui);
+		font-weight: 500;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
 	.row.header .c-name {
-		font-size: var(--text-micro);
+		font-weight: inherit;
 	}
 
 	.c-relation {
-		flex: none;
-		width: 92px;
-		color: var(--ink-tertiary);
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--ink-secondary);
 	}
 
-	/* Sized with the type, since a date is the one cell here that must not wrap
-	 * and its width is the text's: at 78px flat, "Sep 29 2026" took two lines
-	 * from the wide-screen type step up. The name column gives up the difference.
-	 * 6.8 and 8.4 of the row's size, `--text-row`: 78 and 96px at the 11.5 it
-	 * was drawn at, 106 and 130 on the old reading lift (the date on the lifted
-	 * type wrapped as "Oct 16 / 2026" at 78), and 88 and 109 on the 13px row
-	 * #195 brought. Written as so many pixels of the lift before, they
-	 * narrowed when the lift fell under a row that did not. The header's own
-	 * size is smaller, so the step is named rather than `em`, and the heads stay
-	 * over their cells. The phone's own rule below replaces both with `auto`. */
+	/* Sized with the type (6.8 and 8.4 of `--text-row`), since a date is the one
+	 * cell here that must not wrap and its width is the text's. */
 	.c-date {
 		font-family: var(--font-num);
-		flex: none;
-		width: calc(6.8 * var(--text-row));
-		color: var(--ink-tertiary);
+		font-size: var(--text-small);
+		white-space: nowrap;
+		color: var(--ink-secondary);
 	}
 
-	.c-date.wide {
-		width: calc(8.4 * var(--text-row));
+	.row.header .c-date {
+		font-size: inherit;
 	}
 
 	.c-date.stale {
-		color: var(--ink-value);
+		color: var(--ink-body);
 	}
 
 	.stale-dot {
@@ -619,44 +679,35 @@
 	}
 
 	.c-kind {
-		flex: none;
-		width: 168px;
 		display: flex;
 		align-items: center;
-		gap: 6px;
-		color: var(--ink-tertiary);
+		gap: 8px;
+		min-width: 0;
 	}
 
-	.row.market .c-kind {
-		color: var(--accent-text);
-	}
-
-	.dot {
-		flex: none;
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-		border: 1px solid var(--ink-border);
-	}
-
-	.dot.filled {
-		border-color: var(--accent);
-		background: var(--accent);
+	.kind-words {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.c-num {
 		font-family: var(--font-num);
-		flex: none;
-		width: 96px;
 		text-align: right;
+		white-space: nowrap;
 	}
 
-	.c-num.narrow {
-		width: 70px;
+	.table.insider .c-num.wide {
+		color: var(--ink-secondary);
 	}
 
-	.c-num.wide {
-		width: 112px;
+	.row.header .c-num {
+		color: var(--ink-label);
+	}
+
+	.c-num.absent {
+		color: var(--ink-label);
 	}
 
 	/*
@@ -667,11 +718,6 @@
 	 * it is the one place the new colours fill rather than set text. Position
 	 * is kept so colour is never the only cue; length still carries magnitude.
 	 */
-	.c-bar {
-		flex: none;
-		width: 56px;
-	}
-
 	.track {
 		display: block;
 		position: relative;
@@ -707,7 +753,7 @@
 
 	/*
 	 * A bought or added figure, and a sold or trimmed one. Text colour only —
-	 * declared after `.row`, `.value` and `.p-shares` so it wins at their
+	 * declared after `.row`, `.value` and `.c-num` so it wins at their
 	 * specificity, and never on a label or a row's background.
 	 */
 	.up {
@@ -720,25 +766,36 @@
 
 	.empty {
 		margin: 0;
-		padding: 18px 16px;
+		padding: 14px 12px;
+		border-top: 1px solid var(--ink-rule-faint);
 		font-size: var(--text-ui);
-		color: var(--ink-tertiary);
+		color: var(--ink-secondary);
 		max-width: 62ch;
 		line-height: 1.5;
 	}
 
+	/* The footnote's points, one each, side by side where they fit. */
 	.footnote {
-		margin: 0;
-		padding: 10px 16px 14px;
-		font-size: var(--text-label);
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+		gap: 10px 24px;
+		margin: 14px 0 0;
+		padding: 0;
+		list-style: none;
+		font-size: var(--text-caption);
 		line-height: 1.5;
-		color: var(--ink-caption);
-		max-width: 96ch;
+		color: var(--ink-secondary);
 	}
 
-	/* Below 1000 the two least load-bearing columns go before anything wraps. */
-	@media (max-width: 999px) {
-		.tiles,
+	.footnote li {
+		padding-top: 10px;
+		border-top: 1px solid var(--ink-rule-faint);
+		text-wrap: pretty;
+	}
+
+	/* Under 880px the two least load-bearing columns go before anything wraps:
+	 * Relation and Held after; on the 13F register, Shares held. */
+	@container ownership (width < 880px) {
 		.positions {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
@@ -747,73 +804,57 @@
 		.c-num.wide {
 			display: none;
 		}
+
+		.table.insider .row {
+			grid-template-columns:
+				minmax(120px, 1.6fr) calc(6.8 * var(--text-row)) minmax(150px, 1.4fr) 76px 76px;
+		}
+
+		.table.institutional .row {
+			grid-template-columns: minmax(120px, 2fr) calc(8.4 * var(--text-row)) 96px 56px 70px 76px;
+		}
 	}
 
 	/*
-	 * The phone: both registers become two-line rows.
+	 * Under 640px both registers become two-line rows.
 	 *
-	 * Even with the two columns above already dropped, a filing row is a flex
-	 * strip of fixed widths — 92 + 78 + 168 + 96 + 70 and a name that may not
-	 * shrink past nothing — which came to 468px against a 390px screen. Nothing
-	 * clipped it, so nothing looked wrong: `.centre` is the terminal's scroller
-	 * on a phone and it simply took the extra sideways, which is the one thing
-	 * this layout is not allowed to do. The reader met a register whose Shares
-	 * column was off the right edge and whose owner names had been squeezed to
-	 * a few characters to put it there.
-	 *
-	 * So the row gets a second line instead of a wider one. Line one is who and
-	 * how much — the two things the panel is opened for; line two is the
-	 * qualifying detail. Nothing is dropped that the desk layout carries except
-	 * the change bar, which is a redrawing of the percentage beside it.
-	 *
-	 * The header row carries the identical template, so it keeps labelling the
-	 * cells rather than being hidden — `Insider / Shares` over the first line,
-	 * `Transaction / Price / Date` over the second.
+	 * Even with the two columns above dropped, a filing row is ~560px of
+	 * tracks against a 390px screen. So the row takes a second line instead
+	 * of a wider one (`design/README.md`, Responsive): line one is who and how
+	 * much, the two things the panel is opened for; line two is the
+	 * qualifying detail. Nothing the desk layout carries is dropped except the
+	 * change bar, which redraws the percentage beside it. The header row
+	 * carries the identical template, so it keeps labelling the cells —
+	 * `Insider / Shares` over the first line, `Transaction / Price / Date`
+	 * over the second.
 	 */
-	@media (max-width: 767px) {
-		.head {
-			flex-direction: column;
-			gap: 11px;
-			padding: 12px 12px 11px;
+	@container ownership (width < 640px) {
+		.sentence {
+			font-size: var(--text-read-narrow);
 		}
 
-		.segmented {
-			align-self: flex-start;
-		}
-
-		.tiles,
-		.positions {
-			gap: 8px;
-			padding: 10px 12px 11px;
-		}
-
-		.filters {
-			flex-wrap: wrap;
-			row-gap: 6px;
-			padding: 10px 12px 9px;
-		}
-
-		/* `auto` would keep it on the buttons' line and push the row wide. */
 		.note {
 			margin-left: 0;
 			flex-basis: 100%;
 		}
 
-		.row {
-			display: grid;
+		.table.insider .row,
+		.table.institutional .row {
 			grid-template-columns: minmax(0, 1fr) auto auto;
 			gap: 3px 8px;
-			padding: 9px 12px;
+			padding: 9px 4px;
 		}
 
-		/* Set in px for the desk strip, where the column is a fixed track. Here
-		 * it is the line's flexible cell and has to be free to ellipsis. */
-		.c-kind {
-			width: auto;
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
+		.row.header {
+			padding-top: 0;
+			padding-bottom: 8px;
+		}
+
+		/* The owner wraps rather than ellipsis: a second line costs less than a
+		 * cut name. */
+		.c-name {
+			white-space: normal;
+			overflow-wrap: anywhere;
 		}
 
 		.table.insider .c-name {
@@ -836,43 +877,10 @@
 			grid-area: 2 / 3;
 		}
 
-		/* The figures likewise: 96 and 70 are the desk strip's tracks, and kept
-		 * inside an `auto` track they held ~60px of blank beside "1.4K" that the
-		 * transaction's label needed. With the drawer's reading lift at 360,
-		 * "Sell · scheduled plan" was cut to "Sell · scheduled pla…" on every
-		 * row; sized to their text, the figures leave it whole, and each stack
-		 * still lines up on its grid track. */
-		.c-num,
-		.c-num.narrow {
-			width: auto;
-			white-space: nowrap;
-		}
-
-		/* And the owner wraps rather than ellipsis. The name is the record's
-		 * subject and has the line to itself less the one figure beside it;
-		 * on the reading lift "Vanguard Capital Management Llc" lost its last
-		 * letters at 390, and a second line costs less than a cut name. */
-		.c-name {
-			white-space: normal;
-			overflow-wrap: anywhere;
-		}
-
-		/* The date's own track is `auto` here, so it takes the text's width
-		 * rather than the desk's fixed one: on the phone's lifted type the
-		 * 78px that holds "Sep 29 2026" at 11.5px would wrap it at 13.5. */
-		.c-date,
-		.c-date.wide {
-			width: auto;
-			white-space: nowrap;
-		}
-
 		/*
-		 * Shares held comes back on the register.
-		 *
-		 * The 1000px rule above drops `.c-num.wide` for both tables, which is
-		 * right for the insider strip's Held after and wrong here: how much of
-		 * the company an institution holds is the column the register exists
-		 * for. The freed line is where it goes.
+		 * Shares held comes back on the register: how much of the company an
+		 * institution holds is the column the register exists for, and the
+		 * freed line is where it goes.
 		 */
 		.table.institutional .c-name {
 			grid-area: 1 / 1 / 2 / 3;
@@ -883,18 +891,9 @@
 			grid-area: 1 / 3;
 		}
 
-		/*
-		 * The rest by position, because `%` and `Value` share a class and only
-		 * their order tells them apart — and once one cell is placed that way
-		 * the others read more clearly beside it than a mix would.
-		 *
-		 * Change is the line's first cell and the only number here that is set
-		 * left; everything else keeps the right alignment `.c-num` gives it, so
-		 * the two stacks of figures each line up on their own edge.
-		 *
-		 * The bar goes with Value. It is the same change the percentage beside
-		 * it states, drawn, and a 56px track on a phone reads as neither.
-		 */
+		/* The rest by position, because `%` and `Value` share a class and only
+		 * their order tells them apart. Change is the line's first cell and the
+		 * only figure set left. */
 		.table.institutional .row > :nth-child(4) {
 			grid-area: 2 / 1;
 			text-align: left;
@@ -911,6 +910,14 @@
 		.table.institutional .c-bar,
 		.table.institutional .row > :nth-child(7) {
 			display: none;
+		}
+	}
+
+	/* The tab is its own container, so its padding follows the window. */
+	@media (max-width: 767px) {
+		.tab {
+			gap: 16px;
+			padding: 16px 12px;
 		}
 	}
 </style>
