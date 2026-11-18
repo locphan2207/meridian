@@ -25,7 +25,11 @@ import { readingTime } from './priceStamp';
  * The caption's change and the marked row are then the same window measured
  * twice — the chart's bars from the window's first close, the record's
  * return over the same sessions — which is what #267 made true: each range
- * is exactly 21, 63, 126 or 252 sessions on both sides.
+ * is exactly 21, 63, 126 or 252 sessions on both sides. That holds at or
+ * after a close. While the market is open the chart folds the live bar in,
+ * so its window ends a session after the row's and the two differ by that
+ * session (accepted, #267); the caption names its own first close, so the
+ * card says which window its figure is.
  */
 
 /** The ranges the card draws. */
