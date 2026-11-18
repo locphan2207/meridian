@@ -6,7 +6,7 @@ import { toRow, type ScreenerName } from '$lib/domain/screenerQuery';
 
 /**
  * The largest listings, held in every tab: the search box's instant matches,
- * its sector suggestions and the watchlist rail's add-symbol suggestions.
+ * its sector suggestions.
  *
  * Not the screener. The screener searches every listing on the server
  * (`/api/screen`); this is the head of the same rows (`/api/universe`),

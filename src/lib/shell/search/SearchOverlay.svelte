@@ -3,9 +3,11 @@
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 
 	import { type SearchResult } from '$lib/domain/search';
+	import { watchlistAddOf } from '$lib/domain/watchlistAdd';
 	import { lookup } from '$lib/state/lookup.svelte';
 	import { search } from '$lib/state/search.svelte';
 	import { selection } from '$lib/state/selection.svelte';
+	import { watchlist } from '$lib/state/watchlist.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import { screener } from '$lib/state/screener.svelte';
 	import { trapStep } from '$lib/domain/focusTrap';
@@ -71,7 +73,11 @@
 
 		// Only symbol results are written to Recent.
 		if (action.to === 'symbol') search.pushRecent(action.symbol);
+		// Read before close() clears it: opened from the rail's Plus, the chosen
+		// name joins the list (`add` ignores one already there) and then opens.
+		const symbol = search.adding ? watchlistAddOf(action) : undefined;
 		search.close();
+		if (symbol) watchlist.add(symbol);
 
 		switch (action.to) {
 			case 'symbol':
@@ -104,8 +110,8 @@
 	}
 
 	/**
-	 * Running a result sets the symbol and switches view — it never touches the
-	 * watchlist. An off-list name surfaces as the rail's Viewing row instead.
+	 * Running a result sets the symbol and switches view — it only touches the
+	 * watchlist when search was opened from the rail's Plus (see `run`). An off-list name surfaces as the rail's Viewing row instead.
 	 * Names without full data can't be selected, so they leave it unchanged.
 	 */
 	function openSymbol(symbol: string) {
