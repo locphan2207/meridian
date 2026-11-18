@@ -1171,6 +1171,19 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-18 — Scrollbars go quiet, not away** (owner: the classic scrollbar
+  on a laptop browser "makes the website look a bit ugly"). Every view scrolls
+  inside itself, so Windows, Linux and macOS-with-always-show-scrollbars drew
+  the OS's grey bar down every pane. One global rule in `global.css` now makes
+  them thin with a clear track and a thumb from `--scrollbar-thumb` that is
+  transparent at rest and faint while the pointer is over the scroller (firmer
+  over the thumb itself where the engine allows: Safari and older Chromium; the
+  standard `scrollbar-color` path of Firefox and Chrome 121+ cannot style thumb
+  hover). Colour only, never width, so nothing shifts. Not hidden, because a
+  scrollbar is the only sign a panel scrolls. The tab bars' and chip rows' own
+  `scrollbar-width: none` and the release list's stable gutter are unchanged,
+  and the watchlist rail's one-off `thin` went, now redundant.
+
 - **2026-11-18 — Open-market rows stand out by ink, not cyan** (owner, on #263:
   "i said cyan just a suggestion with a question mark. Please change if it
   violates a design rule."). It did: cyan means something you can press (#185,
