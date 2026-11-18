@@ -493,3 +493,85 @@ describe('previousClosesConfirmed and the move it allows', () => {
 		expect(headline(nvda, last, 'NVDA', '2026-11-06')!.pct).toBe(2.78);
 	});
 });
+
+describe('a fund after the close: no screener row', () => {
+	// 18 November 2026, 17:47 ET, as Nasdaq answered: SPY's batch row after
+	// hours, its previous close a session stale (the 16th's $739.95, not the
+	// 17th's $732.44), and its quote page's "Closed at Nov 18, 2026 4:00 PM ET".
+	const spy: Entry = {
+		px: 729.961,
+		pct: -0.04,
+		change: -0.289,
+		session: 'post',
+		lastClose: 730.25,
+		closeDate: '2026-11-18',
+		prevClose: 739.95,
+		at: 1
+	};
+	const anchor = { date: '2026-11-18', symbol: 'AAPL', close: 352.45, change: 0.54 };
+	const stated = { date: '2026-11-18', px: 730.25, change: -2.19, pct: -0.3 };
+	// The screener dated and on the last session — but it carries no ETF.
+	const join: SessionJoin = {
+		basis: 'last',
+		date: '2026-11-18',
+		last: '2026-11-18',
+		anchor,
+		screened: (s) => (s === 'AAPL' ? { close: 352.45, pct: 0.15 } : undefined)
+	};
+	const withStated: SessionJoin = { ...join, stated: (s) => (s === 'SPY' ? stated : undefined) };
+
+	it('has no move from the join or an unconfirmed previous close, as production read it', () => {
+		const h = headline(spy, join, 'SPY')!;
+		expect(h).toMatchObject({ px: 730.25, basis: 'close', closeDate: '2026-11-18' });
+		expect(h.pct).toBeUndefined();
+		expect(h.change).toBeUndefined();
+	});
+
+	it("takes the session's move from its own quote page, dated and at the row's close", () => {
+		const h = headline(spy, withStated, 'SPY')!;
+		expect(h).toMatchObject({ px: 730.25, change: -2.19, session: 'post', basis: 'close', closeDate: '2026-11-18' });
+		// From the stated change, not the page's rounded −0.30%.
+		expect(h.pct).toBeCloseTo((-2.19 / 732.44) * 100, 9);
+	});
+
+	it('without the quote page, measures from a confirmed previous close, as a stock', () => {
+		const h = headline({ ...spy, prevClose: 732.44 }, join, 'SPY', '2026-11-18')!;
+		expect(h.change).toBeCloseTo(-2.19, 9);
+		expect(h.pct).toBeCloseTo((730.25 / 732.44 - 1) * 100, 9);
+	});
+
+	it("prefers the quote page to a confirmation that was the anchor's row, not this one", () => {
+		// The anchor's row was right, SPY's a session stale: −1.31% would be the 16th to the 18th.
+		const h = headline(spy, withStated, 'SPY', '2026-11-18')!;
+		expect(h.change).toBe(-2.19);
+		expect(h.pct).toBeCloseTo(-0.299, 3);
+	});
+
+	it('never reads a stale session, another close, or the extended print as the move', () => {
+		// The quote page still on the 17th.
+		const old: SessionJoin = { ...join, stated: () => ({ ...stated, date: '2026-11-17' }) };
+		expect(headline(spy, old, 'SPY')!.pct).toBeUndefined();
+		// The row's close is not the page's: another publication.
+		expect(headline({ ...spy, lastClose: 729.961 }, withStated, 'SPY')!.pct).toBeUndefined();
+		// The row dated to another session than the calendar's last.
+		expect(headline({ ...spy, closeDate: '2026-11-17' }, withStated, 'SPY')!.pct).toBeUndefined();
+		// The join dated to another session.
+		expect(headline(spy, { ...withStated, date: '2026-11-17' }, 'SPY')!.pct).toBeUndefined();
+		// No calendar: the row's own date must be the page's.
+		expect(headline({ ...spy, closeDate: undefined }, { ...withStated, last: undefined }, 'SPY')!.pct).toBeUndefined();
+		expect(headline(spy, { ...withStated, last: undefined }, 'SPY')!.change).toBe(-2.19);
+		// No row close at all.
+		expect(headline({ ...spy, lastClose: undefined }, withStated, 'SPY')).toBeUndefined();
+	});
+
+	it("pre-market, an undated row is measured once its close is the page's and the page is the last session", () => {
+		const pre: Entry = { ...spy, session: 'pre', closeDate: undefined, prevClose: undefined };
+		expect(headline(pre, withStated, 'SPY')!.change).toBe(-2.19);
+	});
+
+	it('leaves a stock the join priced as the join had it', () => {
+		const aapl: Entry = { px: 351.65, pct: -0.23, change: -0.8, session: 'post', lastClose: 352.45, closeDate: '2026-11-18', at: 1 };
+		const page: SessionJoin = { ...join, stated: () => ({ date: '2026-11-18', px: 352.45, change: 9, pct: 9 }) };
+		expect(headline(aapl, page, 'AAPL')!.pct).toBe(0.15);
+	});
+});
