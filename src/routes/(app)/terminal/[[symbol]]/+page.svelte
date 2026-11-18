@@ -35,6 +35,7 @@
 	import RightRail from '$lib/terminal/RightRail.svelte';
 	import { ShareButton } from '$lib/share';
 	import CompanyCard from '$lib/share/CompanyCard.svelte';
+	import EarningsShare from '$lib/share/EarningsShare.svelte';
 
 	/** The grey line's re-read in an extended session: the server's hold of the chart read. */
 	const EXTENDED_BARS_REFRESH_MS = 60_000;
@@ -492,6 +493,11 @@
 			{ontab}
 			bind:element={drawer}
 		>
+			{#snippet earningsAction()}
+				{#if symbol}
+					<EarningsShare {symbol} />
+				{/if}
+			{/snippet}
 			{#snippet bar()}
 				<CondensedBar
 					quote={q}
