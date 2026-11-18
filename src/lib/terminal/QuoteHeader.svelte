@@ -8,7 +8,6 @@
 	import type { Tick } from '$lib/state/live.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { NONE } from '$lib/domain/format';
-	import LogoPlate from './LogoPlate.svelte';
 
 	interface Props {
 		symbol: string;
@@ -38,13 +37,6 @@
 		afterTick?: Tick;
 		/** How often the page asks for the extended print again, ms (`company.extendedPollMs`). */
 		afterPollMs?: number;
-		/**
-		 * The profile names a logo for this symbol (`ApiProfile.logo`), so the
-		 * plate is drawn. No logo, no tile: the identity starts at the symbol.
-		 */
-		logo?: boolean;
-		/** The profile has not answered yet: the plate's place is a skeleton. */
-		logoPending?: boolean;
 	}
 
 	// Formatted upstream by the page rather than derived here, so the header has
@@ -55,9 +47,7 @@
 		companyPending = false,
 		tick,
 		afterTick,
-		afterPollMs,
-		logo = false,
-		logoPending = false
+		afterPollMs
 	}: Props = $props();
 
 	/*
@@ -155,16 +145,12 @@
 {/snippet}
 
 <header class="quote island">
-	<!-- Identity: the logo, then the symbol over its name (#202). No symbol is
+	<!-- Identity: the symbol over its name (#202). The logo is Overview's
+	     profile block's alone (owner, 18 November 2026). No symbol is
 	     the terminal waiting to learn which one to open; the tag would
 	     otherwise print a dash there, for a name nobody has asked about. A
 	     name with no industry and no sector draws no tag at all. -->
 	<div class="ident">
-		{#if q.symbol && logoPending}
-			<span class="logo-wait"><Skeleton width="var(--logo-size)" height="var(--logo-size)" radius="var(--logo-radius)" /></span>
-		{:else if q.symbol && logo}
-			<LogoPlate symbol={q.symbol} />
-		{/if}
 		<div class="titles">
 			<div class="line">
 				{#if q.symbol}
@@ -279,8 +265,6 @@
 	 */
 	.quote {
 		flex: none;
-		--logo-size: 46px;
-		--logo-radius: var(--r-logo);
 		padding: 18px 22px;
 		display: flex;
 		flex-wrap: wrap;
@@ -295,11 +279,6 @@
 		align-items: center;
 		gap: 14px;
 		min-width: 0;
-	}
-
-	.logo-wait {
-		flex: none;
-		display: flex;
 	}
 
 	.titles {
@@ -570,7 +549,7 @@
 	}
 
 	/*
-	 * Below 768, the phone board: the logo tile, the symbol, one line of name
+	 * Below 768, the phone board: the symbol, one line of name
 	 * and industry, the price and its pill, the as-of line. The grid is not
 	 * drawn: its session cells are Overview's Session block there, market cap
 	 * and the 52-week range are in Key statistics, and the earnings date is
@@ -578,12 +557,9 @@
 	 */
 	@media (max-width: 767px) {
 		.quote {
-			--logo-size: 40px;
-			--logo-radius: var(--r-tile);
 			/* Spaced tighter than the board (6 / 12 / 14) so the drawer's tabs
-			   still start above y=645 with an extended print and its stamp:
-			   the identity is a logo's height where it was a line's, and that
-			   is paid for here (measured 633 against main's 627). */
+			   still start above y=645 with an extended print and its stamp.
+			   Kept as it was when the identity carried a logo's height. */
 			padding: 2px 16px 6px;
 			flex-direction: column;
 			align-items: stretch;
