@@ -218,6 +218,21 @@ export interface SessionJoin {
 	anchor?: SessionAnchor;
 	/** The screener feed's close and move for a name, in Nasdaq's spelling. */
 	screened: (symbol: string) => { close: number; pct?: number } | undefined;
+	/**
+	 * The last session as a name's own quote page states it ("Closed at"),
+	 * for the names the screener does not carry: the index and sector funds,
+	 * which are ETFs and have no screener row. Nasdaq's spelling.
+	 */
+	stated?: (symbol: string) => StatedClose | undefined;
+}
+
+/** One name's last session, as its quote page states it: `nasdaq.SessionClose`. */
+export interface StatedClose {
+	/** `YYYY-MM-DD`. */
+	date: string;
+	px: number;
+	change: number;
+	pct: number;
 }
 
 /** What a held price says, for a headline. */
@@ -287,6 +302,14 @@ function changeOf(px: number, pct: number): number {
  * (`previousClosesConfirmed`) and stating its previous close is measured
  * from that: the batch quote's own close over its own previous close.
  *
+ * Where neither does — a fund, which has no screener row, on an evening the
+ * batch quote's previous close is a session stale (18 November 2026: SPY's
+ * `previousClosePrice` $739.95, the 16th's close, not the 17th's $732.44,
+ * so nothing was confirmed and all four index funds read a dash) — the
+ * name's own quote page's statement of the session (`join.stated`) is the
+ * move, once it is dated to the calendar's last session and its close is the
+ * row's close to the half cent.
+ *
  * The move is absent, never zero, when it cannot be the last session's: the
  * close is dated to another session than the calendar's last, the join is,
  * or the row's own statement of the move disagrees with the join's.
@@ -345,6 +368,25 @@ export function headline(
 		// A previous close that is the close itself is a row rolled forward a
 		// session, not a flat day: left absent rather than drawn as 0.00%.
 		!sameClose(entry.lastClose, entry.prevClose);
+	// The name's own quote page, for a name the join cannot price: dated to
+	// the last session, and stating the close the row holds.
+	const stated = pct === undefined && !fromPrevious && !otherSession ? join?.stated?.(symbol) : undefined;
+	if (
+		stated &&
+		(last !== undefined ? stated.date === last : entry.closeDate === stated.date) &&
+		(entry.closeDate === undefined || entry.closeDate === stated.date) &&
+		entry.lastClose !== undefined &&
+		sameClose(entry.lastClose, stated.px)
+	) {
+		return {
+			px,
+			pct: stated.pct,
+			change: stated.change,
+			session: entry.session,
+			basis: 'close',
+			closeDate: closeDate ?? stated.date
+		};
+	}
 	if (fromPrevious) {
 		const change = entry.lastClose! - entry.prevClose!;
 		return {
