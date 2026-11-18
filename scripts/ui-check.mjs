@@ -1634,6 +1634,66 @@ async function suitePhone(browser) {
 
 	await phoneTabs(page, 'phone');
 
+	/*
+	 * The share panel (#269): Signal Read's Share chip opens it, and on a
+	 * phone it is a sheet across the screen above the tab bar, its preview the
+	 * card itself. The same three checks as a tab, and it has to fit: inside
+	 * the screen, clear of the bar, and closed again by Escape.
+	 */
+	{
+		await page.evaluate(() => document.querySelector('.centre')?.scrollTo({ top: 0 }));
+		await sleep(400);
+		await page.locator('section.read button[aria-haspopup="dialog"]').click();
+		await page
+			.waitForSelector('[role="dialog"] svg[data-share-card]', { timeout: 10000 })
+			.catch(() => {});
+		await sleep(1500);
+		const panel = await page.evaluate(() => {
+			const d = document.querySelector('[role="dialog"]');
+			if (!d) return { open: false };
+			const r = d.getBoundingClientRect();
+			const bar = document.querySelector('.bottom-tabs')?.getBoundingClientRect();
+			const buttons = [...d.querySelectorAll('button')].map((b) => b.textContent.trim());
+			return {
+				open: true,
+				card: d.querySelectorAll('svg[data-share-card]').length,
+				left: Math.round(r.left),
+				right: Math.round(r.right),
+				top: Math.round(r.top),
+				bottom: Math.round(r.bottom),
+				barTop: bar ? Math.round(bar.top) : undefined,
+				buttons
+			};
+		});
+		check('phone: Share opens the panel with its card', panel.open && panel.card === 1, panel);
+		check(
+			'phone: the share panel is inside the screen and clear of the tab bar',
+			panel.open &&
+				panel.left >= 0 &&
+				panel.right <= 390 &&
+				panel.top >= 0 &&
+				(panel.barTop === undefined || panel.bottom <= panel.barTop),
+			panel
+		);
+		check(
+			'phone: the share panel offers Copy image and Copy link, and nothing else',
+			panel.open && panel.buttons?.length === 2 && /image/.test(panel.buttons[0]) && /link/.test(panel.buttons[1]),
+			panel.buttons
+		);
+		const across = await sideways(page);
+		check('phone: the share panel does not scroll sideways', across.length === 0, across.slice(0, 6));
+		const small = await underFloor(page);
+		check('phone: the share panel has no text under 11px', small.length === 0, small.slice(0, 6));
+		const cut = await clipped(page);
+		check('phone: the share panel is not clipped at the right edge', cut.length === 0, cut.slice(0, 6));
+		await contrastCheck(page, 'phone: share panel');
+		await shot(page, 'phone-share');
+		await page.keyboard.press('Escape');
+		await sleep(300);
+		const closed = (await page.locator('[role="dialog"] svg[data-share-card]').count()) === 0;
+		check('phone: Escape closes the share panel', closed, {});
+	}
+
 	// The width the drawer's reading lift is tightest at: 360 is the narrowest
 	// phone still sold, and where the registers and the Earnings controls had
 	// to give way to it.
