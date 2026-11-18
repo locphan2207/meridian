@@ -1171,6 +1171,15 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-18 — Open-market rows stand out by ink, not cyan** (owner, on #263:
+  "i said cyan just a suggestion with a question mark. Please change if it
+  violates a design rule."). It did: cyan means something you can press (#185,
+  principle 4), and #243 had taken it off this tab. The kind words of a market
+  buy or sale ("Buy · open market", "Sell · open market") now carry body ink
+  (`--ink-body`) at weight 500; scheduled plan, grant, transfer and other are
+  `--ink-secondary`. The marks and the green/red figures are unchanged. The cyan
+  #263 drew on "open market" was removed the same day.
+
 - **2026-11-18 — The logo leaves the quote header** (owner: "the logo should
   only appear in the overview because they are actually quite small. A lot of
   white background."). The 46px plate (40 on a phone) read as a mostly white
