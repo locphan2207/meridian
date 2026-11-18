@@ -25,20 +25,34 @@
 		open?: boolean;
 		/** The card: one `<svg data-share-card viewBox="0 0 1600 900">`. */
 		card: Snippet;
+		/** A second sentence for the panel's size line, about what this card is. */
+		note?: string;
+		/**
+		 * There is no card, and why: the button is disabled with this as its
+		 * title, and no panel opens (#270 — a section with nothing to draw).
+		 */
+		unavailable?: string;
 	}
 
-	let { title, link, ready = true, open = $bindable(false), card }: Props = $props();
+	let { title, link, ready = true, open = $bindable(false), card, note, unavailable }: Props = $props();
 
 	const id = $props.id();
+	/** Open, and there is a card to show. */
+	const shown = $derived(open && !unavailable);
 	let root = $state<HTMLElement>();
 	let button = $state<HTMLButtonElement>();
 
+	/*
+	 * `aria-disabled` rather than `disabled`, so the button keeps its focus
+	 * and its title — the reason — is still read and still shown on hover.
+	 */
 	function toggle() {
+		if (unavailable) return;
 		open = !open;
 	}
 
 	function onkeydown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') {
+		if (shown && e.key === 'Escape') {
 			open = false;
 			button?.focus();
 		}
@@ -57,9 +71,11 @@
 		type="button"
 		class="button target"
 		bind:this={button}
-		aria-expanded={open}
-		aria-controls={open ? `${id}-panel` : undefined}
+		aria-expanded={shown}
+		aria-controls={shown ? `${id}-panel` : undefined}
 		aria-haspopup="dialog"
+		aria-disabled={unavailable ? 'true' : undefined}
+		title={unavailable}
 		onclick={toggle}
 	>
 		<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -67,8 +83,8 @@
 		</svg>
 		Share
 	</button>
-	{#if open}
-		<SharePanel id="{id}-panel" {title} {link} {ready} {card} />
+	{#if shown}
+		<SharePanel id="{id}-panel" {title} {link} {ready} {card} {note} />
 	{/if}
 </div>
 
@@ -92,9 +108,14 @@
 		white-space: nowrap;
 	}
 
-	.button:hover,
+	.button:hover:not([aria-disabled='true']),
 	.button[aria-expanded='true'] {
 		background: var(--ink-rule);
+	}
+
+	.button[aria-disabled='true'] {
+		color: var(--ink-tertiary);
+		cursor: default;
 	}
 
 	/* A phone sets it in a line of small caps (Signal Read's eyebrow): the

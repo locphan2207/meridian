@@ -102,7 +102,7 @@
  * accent. `role` is the encoding; the component maps it to the flow tokens.
  */
 
-import type { ApiIncomeLines, ApiIncomeSegments, ApiIncomeStatement } from '$lib/data/api';
+import type { ApiIncomeAbsence, ApiIncomeLines, ApiIncomeSegments, ApiIncomeStatement } from '$lib/data/api';
 import { usd } from './format';
 import { operatingNote } from './incomeSegments';
 
@@ -703,7 +703,21 @@ function points(cur: number | undefined, prev: number | undefined): Pick<FlowNod
 /* ---- Words ---------------------------------------------------------------- */
 
 const MINUS = '−';
-const whole = (x: number) => `${x < 0 ? MINUS : ''}${Math.abs(Math.round(x * 100))}`;
+/** A fraction as whole percent or points, signed with a true minus: `−20` from `-0.2`. */
+export const whole = (x: number) => `${x < 0 ? MINUS : ''}${Math.abs(Math.round(x * 100))}`;
+
+/**
+ * Why there is no statement to draw, as the section says it — and, where it
+ * draws none, as the share button's title says it (#270).
+ */
+export const ABSENT_TEXT: Record<ApiIncomeAbsence, string> = {
+	'no-filer': 'The SEC lists no filer under this ticker, so there is no filed income statement to draw.',
+	'no-facts':
+		'This filer has no financial statements in the SEC’s XBRL data. A fund files holdings reports rather than a 10‑Q, so there is no income statement to draw.',
+	'no-quarters':
+		'No US GAAP quarter on file. A foreign issuer files an annual 20‑F, usually under IFRS, rather than a 10‑Q, so there is no quarterly statement to draw.',
+	stale: 'This filer’s latest quarterly figures are over a year old — it no longer files 10‑Qs — so there is no current quarter to draw.'
+};
 
 /** `20% margin`, `21% of revenue`, `24% tax rate`. */
 export function shareText(share: FlowNode['share']): string | undefined {
