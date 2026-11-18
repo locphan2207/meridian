@@ -2572,9 +2572,23 @@ async function suiteInteractions(browser) {
 			.waitFor({ timeout: 15000 })
 			.then(() => sentence.innerText())
 			.catch(() => '');
-		check('the rail compares the open name with its market', /^QQQ /.test(said) && /S&P 500/.test(said), {
-			said
-		});
+		/*
+		 * Outside the session an index fund has no last-session move: the dated
+		 * join covers stocks, and the batch quote states no previous close for
+		 * an ETF, so the price store answers a close without `pct`
+		 * (`/api/snapshots`). The rail then says "QQQ has no move to compare.",
+		 * which is the honest answer, not a failure. So the comparison is
+		 * required whenever the open name has a move, and the absence is
+		 * accepted only when the feed itself carries none.
+		 */
+		const qqqMove = await page.request
+			.get(`${BASE}/api/snapshots?symbols=QQQ`)
+			.then((r) => r.json())
+			.then((rows) => rows?.[0]?.pct)
+			.catch(() => undefined);
+		const compared = /^QQQ /.test(said) && /S&P 500/.test(said);
+		const honest = qqqMove === undefined && said === 'QQQ has no move to compare.';
+		check('the rail compares the open name with its market', compared || honest, { said, qqqMove });
 
 		await page.setViewportSize({ width: 1599, height: 1010 });
 		await sleep(400);
@@ -2687,10 +2701,21 @@ async function suiteInteractions(browser) {
 		(await screener.locator('.token').count()) === 1 &&
 			(await screener.getByRole('button', { name: 'Remove the filter Market cap > $10B' }).count()) === 1
 	);
-	await open(screener, '/screener?f=sector:is:Finance&f=pct:gt:500');
-	await sleep(2500);
-	const empty = await screener.locator('.no-matches').innerText().catch(() => '');
-	check('an empty result names the filter that emptied it', /Chg % > 500% emptied it/.test(empty), empty.slice(0, 160));
+	await open(screener, '/screener?f=sector:is:Finance&f=pct:gt:100000');
+	// An impossible move, so the result is empty on any day: +500% was
+	// matched on 17 November 2026 by a real Finance listing ("1 name matches"),
+	// which made this check fail in the full run and pass on others' reruns.
+	// Waited for, not slept for: `/api/screen` answers a query it has not seen
+	// after the full run's other work on the server, and 2.5s was not always
+	// enough (it passed alone and failed in a full run, at any hour).
+	const noMatches = screener.locator('.no-matches');
+	await noMatches.waitFor({ timeout: 20000 }).catch(() => {});
+	const empty = await noMatches.innerText({ timeout: 1000 }).catch(() => '');
+	check(
+		'an empty result names the filter that emptied it',
+		/Chg % > [\d,]+% emptied it/.test(empty),
+		empty ? empty.slice(0, 160) : await screener.locator('main').innerText().then((t) => t.slice(0, 400)).catch(() => 'no main')
+	);
 
 	await assertClean(slog, 'screener', { maxPerEndpoint: 40 });
 	await shot(screener, 'interactions-screener');

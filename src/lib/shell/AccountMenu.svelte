@@ -180,14 +180,18 @@
 		.signin {
 			padding: 0;
 			border-color: transparent;
+			font-size: var(--text-micro);
 		}
 	}
 
-	/* A 44px button on a phone (#209), drawn at the size it is pressed at. */
+	/* A 44px button on a phone (#209), drawn at the size it is pressed at,
+	   and at the micro size beside the session word (`StatusCluster`): the pair
+	   at the row size was 21px wider than a 360px bar when the word was
+	   "After-Hours". */
 	@media (max-width: 767px) {
 		.signin {
 			height: var(--target);
-			padding: 0 6px;
+			padding: 0 4px;
 		}
 	}
 

@@ -86,16 +86,27 @@
 
 	/* Below 1024 the gaps close up — from 768 since the signed-out control
 	   became the words "Sign in", 22px wider than the circle (#189) — and
-	   below 768 the bar's spacer goes too (`TopBar`). */
+	   below 768 the bar's spacer goes too (`TopBar`). The session word is set
+	   at the micro size from here down: "After-Hours" at the row size ran 16px
+	   past a 768px bar with the search field and "Sign in" beside it. The
+	   longest word the exchange sends is the one the bar is drawn for. */
 	@media (max-width: 1023px) {
 		.cluster {
 			gap: 6px;
 		}
+
+		.session {
+			font-size: var(--text-micro);
+		}
 	}
 
 	/* The session word holds a 44px row on a phone, as every control in the
-	   bar does (#209). */
+	   bar does (#209), and the pair closes up again beside "Sign in". */
 	@media (max-width: 767px) {
+		.cluster {
+			gap: 4px;
+		}
+
 		.session {
 			min-height: var(--target);
 		}
