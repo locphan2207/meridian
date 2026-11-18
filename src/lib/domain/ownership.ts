@@ -124,7 +124,7 @@ export function isDiscretionary(kind: TradeKind): boolean {
  * on the price rising and selling is the reverse — the same sense `--up` and
  * `--down` carry everywhere else (design rule 3). A scheduled-plan sale counts:
  * it was decided months earlier, but shares still went to market, and the
- * cyan of an open-market row is what says whether it was a decision. A grant,
+ * fill of `tradeMark` is what says whether it was a decision. A grant,
  * a non-market transfer and an unrecognised word are none of these, so they
  * have no direction rather than a guessed one.
  */
@@ -132,6 +132,36 @@ export function tradeDirection(kind: TradeKind): 'up' | 'down' | undefined {
 	if (kind === 'market-buy') return 'up';
 	if (kind === 'market-sell' || kind === 'scheduled-sell') return 'down';
 	return undefined;
+}
+
+/**
+ * The mark drawn before a transaction's words (#243).
+ *
+ * The insider sentence turns on a scheduled sale against a discretionary one,
+ * so the register draws that difference as a shape rather than leaving it to
+ * one word in a column: a scheduled-plan sale is a hollow ring and any other
+ * sale a filled dot, both in the loss colour; a buy is a filled dot in the
+ * gain colour; a grant, a transfer or an unrecognised word is a short neutral
+ * dash. Filled is the decision taken at market, hollow the timetable, and the
+ * colour is `tradeDirection`'s, so a dash is exactly the kinds with no
+ * direction. The words stay beside it, so the mark is never the only cue.
+ */
+export interface TradeMark {
+	shape: 'ring' | 'dot' | 'dash';
+	tone: 'gain' | 'loss' | 'neutral';
+}
+
+export function tradeMark(kind: TradeKind): TradeMark {
+	switch (kind) {
+		case 'scheduled-sell':
+			return { shape: 'ring', tone: 'loss' };
+		case 'market-sell':
+			return { shape: 'dot', tone: 'loss' };
+		case 'market-buy':
+			return { shape: 'dot', tone: 'gain' };
+		default:
+			return { shape: 'dash', tone: 'neutral' };
+	}
 }
 
 interface Actor {
