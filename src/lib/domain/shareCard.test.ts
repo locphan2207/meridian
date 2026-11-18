@@ -64,12 +64,12 @@ describe('cardCaption — the chart caption', () => {
 		const caption = cardCaption('3M', bars)!;
 		expect(caption.label).toBe('3 months');
 		expect(caption.pct).toBe(rangeSummary({ range: '3M', bars })!.pct);
-		expect(caption.since).toBe('Aug 13');
+		expect(caption.since).toBe('Aug 18'); // 64 sessions back: the 63 the row measures, from the close before them
 		expect(caption.dir).toBe('up');
 	});
 
 	it('gives the year when the window starts in another one', () => {
-		expect(cardCaption('1Y', year())!.since).toBe('Nov 13, 2025');
+		expect(cardCaption('1Y', year())!.since).toBe('Nov 26, 2025');
 	});
 
 	it('is nothing without bars, and a dash with one', () => {
