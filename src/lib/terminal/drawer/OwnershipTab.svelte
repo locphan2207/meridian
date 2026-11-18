@@ -49,12 +49,12 @@
 	 * never a label and never a row's background, so a page of sales is a
 	 * column of red numbers rather than a red table — and on one figure a row:
 	 * a holder's Change is toned and its % is not, since the bar already draws
-	 * the % in colour. Cyan marks one thing, the transaction type: the words
-	 * "open market" on a discretionary row are `--accent-text`, the cyan that
-	 * marks what the "Open market only" control filters to (owner, 2026-11-18,
-	 * reversing the #185 refresh, which had taken the row's cyan out). Never
-	 * the direction, never a figure or a row's wash. And colour is never the
-	 * only cue: the
+	 * the % in colour. Cyan is not used on this tab (#185, principle 4: cyan
+	 * is what can be pressed). What sets an open-market trade apart is ink, not
+	 * hue: the kind words of a market buy or sale are `--ink-body` at weight
+	 * 500, every other kind's (scheduled plan, grant, transfer, other) a step
+	 * quieter in `--ink-secondary` (owner, 2026-11-18; the cyan #263 drew there
+	 * was removed the same day). And colour is never the only cue: the
 	 * sign, the "Buy"/"Sell" word and the change bar's side of the centre rule
 	 * all stay.
 	 *
@@ -99,8 +99,8 @@
 
 	/** Named for the reader, not for the filing. The upstream's own word is kept in the title. */
 	const KIND_LABEL: Record<ApiInsiderTrade['kind'], string> = {
-		'market-buy': 'Buy · ',
-		'market-sell': 'Sell · ',
+		'market-buy': 'Buy · open market',
+		'market-sell': 'Sell · open market',
 		'scheduled-sell': 'Sell · scheduled plan',
 		grant: 'Grant · non-market',
 		disposal: 'Transfer · non-market',
@@ -250,11 +250,9 @@
 								<span class="c-date" role="cell">{monthDayYear(t.date)}</span>
 								<span class="c-kind" role="cell" title={t.type}>
 									<TransactionMark mark={tradeMark(t.kind)} />
-									<span class="kind-words"
-											>{KIND_LABEL[t.kind]}{#if t.kind === 'market-buy' || t.kind === 'market-sell'}<span
-													class="open-market">open market</span
-												>{/if}</span
-										>
+									<span class="kind-words" class:decision={isDiscretionary(t.kind)}
+										>{KIND_LABEL[t.kind]}</span
+									>
 								</span>
 								<span class="c-num" role="cell" class:up={dir === 'up'} class:down={dir === 'down'}
 									>{shares(t.shares)}</span
@@ -697,11 +695,13 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		color: var(--ink-secondary);
 	}
 
-	/* The type, never the direction: --up / --down stay on the figures. */
-	.open-market {
-		color: var(--accent-text);
+	/* The type, by ink and weight, never hue: --up / --down stay on the figures. */
+	.kind-words.decision {
+		color: var(--ink-body);
+		font-weight: 500;
 	}
 
 	.c-num {
