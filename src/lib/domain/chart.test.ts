@@ -15,12 +15,14 @@ import {
 	positions,
 	rangeSummary,
 	priceTicks,
+	RANGE_SESSIONS,
 	timeTicks,
 	trendLine,
 	withExtendedPrint,
 	withLatest,
 	type LivePrint
 } from './chart';
+import { trailingReturn } from './stats';
 
 /**
  * The chart's pure half.
@@ -134,10 +136,43 @@ const sixty = Array.from({ length: 60 }, (_, i) => {
 });
 
 describe('chartWindow', () => {
-	it('cuts the fetched surplus back to the range', () => {
-		const w = chartWindow(sixty, '1M');
-		expect(w[0].date).toBe('2026-08-29');
-		expect(w.at(-1)!.date).toBe('2026-09-29');
+	/** `n` weekday-less consecutive sessions ending 13 Nov 2026, closes 100, 101… */
+	const run = (n: number) =>
+		Array.from({ length: n }, (_, i) =>
+			day(new Date(Date.UTC(2026, 10, 13) - (n - 1 - i) * 864e5).toISOString().slice(0, 10), 100 + i * 0.37 + (i % 7))
+		);
+
+	it('pins each daily range to its Performance row sessions plus the baseline close', () => {
+		const long = run(300);
+		for (const [range, n] of [['1M', 21], ['3M', 63], ['6M', 126], ['1Y', 252]] as const) {
+			expect(RANGE_SESSIONS[range]).toBe(n);
+			const w = chartWindow(long, range);
+			expect(w).toHaveLength(n + 1);
+			expect(w.at(-1)).toBe(long.at(-1));
+			expect(w[0]).toBe(long[long.length - 1 - n]);
+		}
+	});
+
+	it('reads the same move as the Performance row over the same closes', () => {
+		const long = run(300);
+		const closes = long.map((b) => b.close);
+		for (const [range, n] of [['1M', 21], ['3M', 63], ['6M', 126], ['1Y', 252]] as const) {
+			const summary = rangeSummary({ range, bars: long })!;
+			const row = trailingReturn(closes, n)!;
+			expect(summary.pct).toBe(`${row >= 0 ? '+' : ''}${row.toFixed(2)}%`);
+		}
+	});
+
+	it('draws what a short history has, never padded', () => {
+		const young = run(40);
+		expect(chartWindow(young, '3M')).toEqual(young);
+		expect(chartWindow(young, '1M')).toHaveLength(22);
+		expect(chartWindow(run(10), '1Y')).toHaveLength(10);
+	});
+
+	it('leaves 5Y on its calendar reach', () => {
+		const w = chartWindow(sixty, '5Y');
+		expect(w).toHaveLength(60);
 	});
 
 	it('shows five sessions for 5D, and one session as given for 1D', () => {
@@ -290,12 +325,12 @@ describe('rangeSummary', () => {
 
 	it('is what the window did since its first bar, and its high and low', () => {
 		expect(rangeSummary({ range: '3M', bars: threeMonths })).toEqual({
-			since: 'Since Aug 13',
-			pct: '+17.38%',
-			abs: '+53.06',
+			since: 'Since Aug 12',
+			pct: '+23.56%',
+			abs: '+68.32',
 			dir: 'up',
 			high: '360.48',
-			low: '302.05'
+			low: '289.00'
 		});
 	});
 
