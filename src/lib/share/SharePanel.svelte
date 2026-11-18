@@ -26,9 +26,11 @@
 		ready: boolean;
 		card: Snippet;
 		id: string;
+		/** A second sentence after the size line, about what this card is. */
+		note?: string;
 	}
 
-	let { title, link, ready, card, id }: Props = $props();
+	let { title, link, ready, card, id, note }: Props = $props();
 
 	const DONE_MS = 2000;
 
@@ -107,7 +109,7 @@
 			{linkLabel}
 		</button>
 	</div>
-	<p class="note">The image is {CARD_WIDTH} × {CARD_HEIGHT}, the size X shows in full.</p>
+	<p class="note">The image is {CARD_WIDTH} × {CARD_HEIGHT}, the size X shows in full.{note ? ` ${note}` : ''}</p>
 </div>
 
 <style>

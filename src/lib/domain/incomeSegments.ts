@@ -380,8 +380,12 @@ export function withLabels(segments: ApiIncomeSegments, labels: Record<string, s
  */
 export function shortFiler(filer: string | undefined, symbol: string): string {
 	const name = (filer ?? '')
+		// EDGAR's conformed names can end on the state of incorporation: `Rivian Automotive, Inc. / DE`.
+		.replace(/\s*\/\s*[A-Z]{2}\/?$/, '')
 		.replace(/[,.]?\s+(inc|incorporated|corp|corporation|co|company|ltd|limited|plc|n\.?v|s\.?a|ag|holdings?|group)\.?$/i, '')
 		.replace(/[,.]?\s+(inc|corp|co)\.?$/i, '')
+		// `Chase & Co` loses its `Co`, and so its ampersand.
+		.replace(/\s*&$/, '')
 		.trim();
 	if (!name || (name === name.toUpperCase() && /[A-Z]{2}/.test(name) && name.length > 5)) return symbol;
 	return name;

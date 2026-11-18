@@ -488,10 +488,13 @@ export function verdictWord(verdict: EarningsVerdict): string {
  * there is no line.
  */
 export function epsAgainst(actual?: number, estimate?: number): string | undefined {
-	const fig = (v?: number) =>
-		v === undefined || !Number.isFinite(v) ? '—' : `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}`;
-	if (fig(actual) === '—' && fig(estimate) === '—') return undefined;
-	return `EPS ${fig(actual)} vs ${fig(estimate)} est`;
+	if (epsText(actual) === '—' && epsText(estimate) === '—') return undefined;
+	return `EPS ${epsText(actual)} vs ${epsText(estimate)} est`;
+}
+
+/** One EPS figure as the cards print it — `2.05`, `−0.43` — or a dash. */
+export function epsText(v?: number): string {
+	return v === undefined || !Number.isFinite(v) ? '—' : `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}`;
 }
 
 /**
