@@ -818,6 +818,29 @@ export async function dating(
 	};
 }
 
+/**
+ * The last session as each name's own quote page states it, for the names
+ * the screener feed does not carry — the index and sector funds, which are
+ * ETFs: the screener lists common stock only, so the dated join has no row
+ * for them, and the batch quote's previous close cannot stand in for one on
+ * an evening it is a session stale (18 November 2026, every name).
+ *
+ * One quote page a fund, fifteen, read only with the join — outside the
+ * session, at most once in `JOIN_MS` — and cached by `nasdaq.quote` (five
+ * minutes once closed). Against the gate's ten a second that is a second and
+ * a half of its pace a join. Each read is settled apart: a fund whose page
+ * failed has no move, and the rest keep theirs.
+ */
+async function statedCloses(symbols: readonly string[]): Promise<Map<string, nasdaq.SessionClose>> {
+	const out = new Map<string, nasdaq.SessionClose>();
+	const read = await Promise.allSettled(symbols.map((s) => nasdaq.quote(s.replace('/', '.'))));
+	read.forEach((r, i) => {
+		const close = r.status === 'fulfilled' ? r.value?.lastClose : undefined;
+		if (close) out.set(symbols[i], close);
+	});
+	return out;
+}
+
 /* ---- The process's store ------------------------------------------------ */
 
 const nasdaqGate = () => gateFor('https://api.nasdaq.com/');
@@ -835,8 +858,9 @@ export const liveDeps = (): StoreDeps => ({
 		const screener = await nasdaq.screenerRows();
 		const { basis, date, anchor } = await dating(screener);
 		const bySymbol = new Map(screener.map((r) => [r.symbol, { close: r.close, pct: r.pct }]));
+		const stated = await statedCloses(FUNDS.filter((f) => !bySymbol.has(f)));
 		const last = lastSessionDate((await calendar) ?? undefined, easternOf(Date.now()));
-		return { basis, date, anchor, last, screened: (s) => bySymbol.get(s) };
+		return { basis, date, anchor, last, screened: (s) => bySymbol.get(s), stated: (s) => stated.get(s) };
 	},
 	refusal: () => nasdaqGate().refusal(),
 	refuses: (status) => nasdaqGate().refuses(status),

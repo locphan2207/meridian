@@ -1117,7 +1117,14 @@ and the map tile's hover hairline are kept under it; everything else goes.
   whose close its own stamp dates is measured from the batch quote's own
   previous close, once the anchor's quote page confirms both figures to the
   half cent (`previousClosesConfirmed` in `domain/priceStore.ts`); that is also
-  what stamps replay's bases at 16:20. A name neither can establish is drawn
+  what stamps replay's bases at 16:20. The index and sector funds have no
+  screener row (it lists common stock only), so the join also reads each
+  fund's own quote page — fifteen reads, outside the session only, at most
+  once in ten minutes — and a fund's move is that page's "Closed at" change
+  once it is dated to the last session at the row's close, ahead of its
+  previous close, which the batch quote answered a session stale for some
+  rows and not others on 18 November 2026 (`join.stated` in
+  `domain/priceStore.ts` `headline`). A name neither can establish is drawn
   without a colour, never with a guess, and the eyebrow names the close the
   colours belong to. The
   sector averages, breadth and the rail's movers are reductions of these rows.
