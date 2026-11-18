@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import { live, quoteOf, quotesOf } from '$lib/state/live.svelte';
+	import { search } from '$lib/state/search.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 	import { selection } from '$lib/state/selection.svelte';
@@ -12,7 +13,6 @@
 	import IndexFundsBlock from '$lib/terminal/rail/IndexFundsBlock.svelte';
 	import RatesBlock from '$lib/terminal/rail/RatesBlock.svelte';
 	import Logo from '$lib/ui/Logo.svelte';
-	import AddSymbolRow from './AddSymbolRow.svelte';
 	import MarketMovers from './MarketMovers.svelte';
 	import ViewingRow from './ViewingRow.svelte';
 	import WatchlistRow from './WatchlistRow.svelte';
@@ -109,16 +109,12 @@
 			<button
 				class="add-toggle target"
 				aria-label="Add a symbol"
-				aria-expanded={watchlist.addOpen}
-				onclick={() => watchlist.toggleAdd()}
+				aria-haspopup="dialog"
+				onclick={() => search.show(true)}
 			>
 				<Plus size={13} />
 			</button>
 		</div>
-
-		{#if watchlist.addOpen}
-			<AddSymbolRow />
-		{/if}
 
 		<div class="rows">
 			{#if viewing}
