@@ -25,9 +25,12 @@
 		open?: boolean;
 		/** The card: one `<svg data-share-card viewBox="0 0 1600 900">`. */
 		card: Snippet;
+		/** Nothing to share right now (the map while Replay plays, #271): the button is off and no panel shows. */
+		disabled?: boolean;
 	}
 
-	let { title, link, ready = true, open = $bindable(false), card }: Props = $props();
+	let { title, link, ready = true, open = $bindable(false), card, disabled = false }: Props = $props();
+	const shown = $derived(open && !disabled);
 
 	const id = $props.id();
 	let root = $state<HTMLElement>();
@@ -57,8 +60,9 @@
 		type="button"
 		class="button target"
 		bind:this={button}
-		aria-expanded={open}
-		aria-controls={open ? `${id}-panel` : undefined}
+		aria-expanded={shown}
+		aria-controls={shown ? `${id}-panel` : undefined}
+		{disabled}
 		aria-haspopup="dialog"
 		onclick={toggle}
 	>
@@ -67,7 +71,7 @@
 		</svg>
 		Share
 	</button>
-	{#if open}
+	{#if shown}
 		<SharePanel id="{id}-panel" {title} {link} {ready} {card} />
 	{/if}
 </div>
@@ -92,9 +96,14 @@
 		white-space: nowrap;
 	}
 
-	.button:hover,
+	.button:hover:not(:disabled),
 	.button[aria-expanded='true'] {
 		background: var(--ink-rule);
+	}
+
+	.button:disabled {
+		color: var(--ink-tertiary);
+		cursor: default;
 	}
 
 	/* A phone sets it in a line of small caps (Signal Read's eyebrow): the
