@@ -1171,6 +1171,22 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-18 — Share, and the first card** (#268, #269; owner approved the
+  boards "as drawn"). A Share chip in Signal Read's top-right corner opens a
+  glass panel (the search panel's fill, blur and ring at `--r-share`, 16px):
+  the card's preview, **Copy image** in body ink, **Copy link** outlined, and
+  "The image is 1600 × 900, the size X shows in full." No download and no
+  third action; a browser that cannot or will not write an image says so on
+  the button. Below 768 the panel is a sheet above the tab bar, and the chip
+  sits in the eyebrow's row, since the card's corner is "Signal Board →";
+  from 768 the meter starts under the chip, the board's room above it. The
+  company card is one SVG in the app's tokens — header, the read and its
+  meter with the eleven names under it, the chart as the toolbar has it
+  (`1D`, `5D` and `5Y` draw `1Y`), Performance with its row pressed, the
+  52-week range, the analysts, seven key figures and a dated, sourced foot —
+  drawn at the board's measured positions and copied as a PNG by the same
+  path the Earnings and map cards will take (`lib/share/`). Nothing moves.
+
 - **2026-11-18 — Scrollbars go quiet, not away** (owner: the classic scrollbar
   on a laptop browser "makes the website look a bit ugly"). Every view scrolls
   inside itself, so Windows, Linux and macOS-with-always-show-scrollbars drew
