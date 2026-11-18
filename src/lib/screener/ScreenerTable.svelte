@@ -3,7 +3,6 @@
 	import ScreenerRow from './ScreenerRow.svelte';
 	import { live } from '$lib/state/live.svelte';
 	import { screener } from '$lib/state/screener.svelte';
-	import { selection } from '$lib/state/selection.svelte';
 	import type { ScreenColumn } from '$lib/data/api';
 
 	let { onopen }: { onopen: (symbol: string) => void } = $props();
@@ -75,7 +74,6 @@
 		<ScreenerRow
 			{row}
 			index={(screener.result ? (screener.result.page - 1) * screener.result.pageSize : 0) + i + 2}
-			selected={row.sym === selection.symbol}
 			tick={live.tick(row.sym)}
 			{onopen}
 		/>
