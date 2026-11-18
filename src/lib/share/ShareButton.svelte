@@ -25,23 +25,37 @@
 		open?: boolean;
 		/** The card: one `<svg data-share-card viewBox="0 0 1600 900">`. */
 		card: Snippet;
+		/** A second sentence for the panel's size line, about what this card is. */
+		note?: string;
 		/** Nothing to share right now (the map while Replay plays, #271): the button is off and no panel shows. */
 		disabled?: boolean;
+		/**
+		 * There is no card, and why (#270 — a section with nothing to draw):
+		 * the button is `aria-disabled` with this as its title, and no panel
+		 * opens. Not `disabled`, so it keeps its focus and the reason is read.
+		 */
+		unavailable?: string;
 	}
 
-	let { title, link, ready = true, open = $bindable(false), card, disabled = false }: Props = $props();
-	const shown = $derived(open && !disabled);
+	let { title, link, ready = true, open = $bindable(false), card, note, disabled = false, unavailable }: Props = $props();
 
 	const id = $props.id();
+	/** Open, and there is a card to show. */
+	const shown = $derived(open && !disabled && !unavailable);
 	let root = $state<HTMLElement>();
 	let button = $state<HTMLButtonElement>();
 
+	/*
+	 * `aria-disabled` rather than `disabled`, so the button keeps its focus
+	 * and its title — the reason — is still read and still shown on hover.
+	 */
 	function toggle() {
+		if (unavailable) return;
 		open = !open;
 	}
 
 	function onkeydown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') {
+		if (shown && e.key === 'Escape') {
 			open = false;
 			button?.focus();
 		}
@@ -64,6 +78,8 @@
 		aria-controls={shown ? `${id}-panel` : undefined}
 		{disabled}
 		aria-haspopup="dialog"
+		aria-disabled={unavailable ? 'true' : undefined}
+		title={unavailable}
 		onclick={toggle}
 	>
 		<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -72,7 +88,7 @@
 		Share
 	</button>
 	{#if shown}
-		<SharePanel id="{id}-panel" {title} {link} {ready} {card} />
+		<SharePanel id="{id}-panel" {title} {link} {ready} {card} {note} />
 	{/if}
 </div>
 
@@ -96,12 +112,18 @@
 		white-space: nowrap;
 	}
 
-	.button:hover:not(:disabled),
+	.button:hover:not(:disabled):not([aria-disabled='true']),
 	.button[aria-expanded='true'] {
 		background: var(--ink-rule);
 	}
 
-	.button:disabled {
+	/* No card to share: no fill, the label faint — the title says why. */
+	.button[aria-disabled='true'] {
+		background: none;
+	}
+
+	.button:disabled,
+	.button[aria-disabled='true'] {
 		color: var(--ink-tertiary);
 		cursor: default;
 	}

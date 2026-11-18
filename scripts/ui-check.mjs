@@ -1537,6 +1537,56 @@ async function phoneTabs(page, where) {
 			check(`${where}: earnings flow is not clipped at the right edge`, flowCut.length === 0, flowCut.slice(0, 6));
 			await contrastCheck(page, `${where}: earnings flow`);
 			await shot(page, `${where.replace(' ', '-')}-earnings-flow`);
+
+			/*
+			 * Share (#270): on a phone the tab bar scrolls and its caption is
+			 * hidden, so the button heads the panel instead. It is either a
+			 * card — a sheet inside the screen, a 16:9 preview, the size line
+			 * and its note — or disabled with the section's reason as its title.
+			 */
+			const share = page.locator('#drawer-panel .action.phone button[aria-haspopup="dialog"]');
+			check(`${where}: the Earnings tab has a Share button`, (await share.count()) === 1, {});
+			if ((await share.count()) === 1) {
+				await page
+					.waitForFunction(
+						() => !/still loading/.test(document.querySelector('#drawer-panel .action.phone button')?.getAttribute('title') ?? ''),
+						null,
+						{ timeout: 30000 }
+					)
+					.catch(() => {});
+				await share.scrollIntoViewIfNeeded();
+				const box = await share.boundingBox();
+				const vw = await page.evaluate(() => innerWidth);
+				check(`${where}: Share is on screen`, !!box && box.x >= 0 && box.x + box.width <= vw + 0.5, box);
+				const reason = await share.getAttribute('title');
+				if (reason) {
+					check(`${where}: a disabled Share says why`, (await share.getAttribute('aria-disabled')) === 'true', { reason });
+				} else {
+					await share.click();
+					const sheet = page.locator('[role="dialog"][aria-labelledby$="-panel-title"]');
+					await sheet.waitFor({ timeout: 10000 }).catch(() => {});
+					await sleep(500);
+					const s = await page.evaluate(() => {
+						const d = document.querySelector('[role="dialog"]');
+						const card = d?.querySelector('svg[data-share-card]')?.getBoundingClientRect();
+						const r = d?.getBoundingClientRect();
+						return {
+							left: r?.left,
+							right: r?.right,
+							ratio: card ? Math.round((card.width / card.height) * 100) / 100 : 0,
+							note: d?.querySelector('.note')?.textContent ?? '',
+							vw: innerWidth
+						};
+					});
+					check(`${where}: the Share sheet is inside the screen`, s.left >= 0 && s.right <= s.vw + 0.5, s);
+					check(`${where}: the earnings card's preview is 16:9`, s.ratio === 1.78, s);
+					check(`${where}: the Share sheet says what the card is`, /latest filed quarter, as the Flow section draws it/.test(s.note), s);
+					const shareAcross = await sideways(page);
+					check(`${where}: the Share sheet does not scroll sideways`, shareAcross.length === 0, shareAcross.slice(0, 6));
+					await shot(page, `${where.replace(' ', '-')}-earnings-share`);
+					await page.keyboard.press('Escape');
+				}
+			}
 		}
 	}
 }

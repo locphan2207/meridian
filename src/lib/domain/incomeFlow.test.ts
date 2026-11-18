@@ -300,6 +300,7 @@ describe('words', () => {
 		expect(shareText({ value: 0.24, of: 'rate' })).toBe('24% tax rate');
 		expect(changeText({ value: 0.26, unit: 'growth' })).toBe('+26% Y/Y');
 		expect(changeText({ value: -0.2, unit: 'points' })).toBe('−20pp Y/Y');
+		expect(changeText({ value: -0.003, unit: 'points' })).toBe('0pp Y/Y');
 		expect(changeText({ value: 0.001, unit: 'points' })).toBe('0pp Y/Y');
 	});
 
