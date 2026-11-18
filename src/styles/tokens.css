@@ -357,6 +357,13 @@
 
 	--frame-shadow: 0 0 0 1px var(--hairline), 0 16px 40px rgb(0 0 0 / 0.55);
 
+	/* Scrollbars (2026-11-18): a thumb that is there to be found, not looked at.
+	 * Clear at rest, so a classic scrollbar does not draw a grey bar down every
+	 * pane; faint while the pointer is over its scroller; firmer over the thumb
+	 * itself, where the engine lets a page say so. */
+	--scrollbar-thumb: rgb(var(--ink) / 0.22);
+	--scrollbar-thumb-hover: rgb(var(--ink) / 0.4);
+
 	/* ---- Layout ----------------------------------------------------------
 	 * `--frame-w: 1660px` / `--frame-h: 1010px` lived here — the design size the
 	 * app was drawn at, when `AppFrame` was a card of exactly that size centred
