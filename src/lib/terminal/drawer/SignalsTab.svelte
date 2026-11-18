@@ -210,8 +210,33 @@
 		--mark-surface: var(--raised);
 	}
 
+	/*
+	 * One column template for the whole board. Each row used to size its own
+	 * figure column (`max-content`), so a wide figure — the insiders' "3 buy ·
+	 * 2 sell" — moved that row's name, verdict and figure off the others'.
+	 * Groups and rows now take the board's tracks as subgrids, so every row
+	 * shares them and the figure column is as wide as the widest figure.
+	 */
 	.board {
 		padding-bottom: 6px;
+		display: grid;
+		grid-template-columns: 14px minmax(0, 1fr) 76px max-content;
+		column-gap: 14px;
+		--pad: 16px;
+		padding-inline: var(--pad);
+	}
+
+	/* Full-bleed heads: the board's gutter is the grid's, so they reach back out. */
+	.board-head,
+	.group-head {
+		grid-column: 1 / -1;
+		margin-inline: calc(-1 * var(--pad));
+	}
+
+	.group {
+		grid-column: 1 / -1;
+		display: grid;
+		grid-template-columns: subgrid;
 	}
 
 	.board-head {
@@ -263,13 +288,13 @@
 
 	/* Mark | name and finding | verdict | figure. */
 	.signal {
+		grid-column: 1 / -1;
 		display: grid;
-		grid-template-columns: 14px minmax(0, 1fr) 76px minmax(104px, max-content);
+		grid-template-columns: subgrid;
 		grid-template-areas: 'mark what verdict value';
 		align-items: center;
-		gap: 0 14px;
 		min-height: 50px;
-		padding: 4px 16px;
+		padding-block: 4px;
 	}
 
 	.mark {
@@ -364,13 +389,18 @@
 			padding-right: 12px;
 		}
 
+		.board {
+			grid-template-columns: 14px minmax(0, 1fr) max-content;
+			column-gap: 10px;
+			--pad: 12px;
+		}
+
 		.signal {
-			grid-template-columns: 14px minmax(0, 1fr) auto;
 			grid-template-areas:
 				'mark what verdict'
 				'mark what value';
-			gap: 2px 10px;
-			padding: 6px 12px;
+			row-gap: 2px;
+			padding-block: 6px;
 		}
 
 		.verdict {
