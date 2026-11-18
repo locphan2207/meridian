@@ -190,24 +190,31 @@ export function earningsUrl(symbol: string): string {
 /* ---- The flow, laid out for the card -------------------------------------- */
 
 /**
- * The tab's own layout at the desk: across, at the width the tab caps itself
- * at (1100), in the label type at its desk size (12px; the tab's `scale` is
- * that over 11). The card scales the result to its own width. Where those
- * labels would collide at 1100, the same layout at the card's whole width,
- * which is the room the card has — never the phone's top-to-bottom shape.
+ * The tab's own layout, across, in the label type at its desk size (12px;
+ * the tab's `scale` is that over 11), at a width chosen so the result has
+ * the card's proportions: the card then scales it to its whole width.
+ *
+ * A flow's height is mostly its label stacks — Apple's segment callouts are
+ * nine lines over Operating profit — and barely moves with the width, so the
+ * tab's own 1100 would leave a card's flow two-thirds of the width and the
+ * rest empty. The width is the tab's (1100) where that already fits, wider
+ * where the labels make the flow tall, and never narrower than the card where
+ * the labels would collide at 1100. Never the phone's top-to-bottom shape.
  */
 export const FLOW_TYPE_PX = 12;
 const TAB_WIDTH = 1100;
 
-export function cardFlowLayout(graph: FlowGraph, cardWidth: number): FlowLayout {
+export function cardFlowLayout(graph: FlowGraph, box: { width: number; height: number }): FlowLayout {
 	const scale = FLOW_TYPE_PX / 11;
 	const type = {
 		lineHeight: Math.round(13 * scale),
 		glyph: { name: 6.3 * scale, value: 7.2 * scale, detail: 5.6 * scale }
 	};
 	const tab = layout(graph, { orientation: 'across', width: TAB_WIDTH, ...type });
-	if (!tab.crowded) return tab;
-	return layout(graph, { orientation: 'across', width: cardWidth, ...type });
+	const tall = Math.round((box.width * Math.ceil(tab.height)) / box.height);
+	const width = Math.max(TAB_WIDTH, tall, tab.crowded ? box.width : 0);
+	if (width === TAB_WIDTH) return tab;
+	return layout(graph, { orientation: 'across', width, ...type });
 }
 
 /** The label line spacing the layout above set, for the drawing's `tspan`s. */
