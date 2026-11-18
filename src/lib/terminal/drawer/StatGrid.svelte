@@ -8,7 +8,7 @@
 	 * It was a list of label/value rows whose labels sat 300px from their
 	 * values at 1440, so the eye crossed the row to pair them. A tile keeps the
 	 * pair together at any width, and the grid takes as many across as fit:
-	 * five at 1440, one on a phone.
+	 * five at 1440, two on a phone.
 	 *
 	 * Three states, per tile. **Pending**: the read these values come from has
 	 * not settled, and an em dash would be the wrong answer — the dash means "we
@@ -110,5 +110,31 @@
 
 	.aside[data-dir='down'] {
 		color: var(--down-text);
+	}
+
+	/* A phone's two-up (below 768): the column floor drops so two tiles fit
+	   across a 360px screen (a 328px content width is two 148s and a gap), and
+	   the tile tightens to suit. From 768 the floor is 200, as it was. An odd
+	   last tile stays one column wide, never stretched across. */
+	@media (max-width: 767px) {
+		.tiles {
+			grid-template-columns: repeat(auto-fill, minmax(min(148px, 100%), 1fr));
+			gap: 6px;
+		}
+
+		.tile {
+			padding: 10px 12px;
+		}
+
+		dd {
+			font-size: var(--text-body);
+		}
+
+		/* A 52-week bound's distance wraps under its figure rather than
+		   crowding it out of a half-width tile. */
+		.aside {
+			display: block;
+			margin-left: 0;
+		}
 	}
 </style>
