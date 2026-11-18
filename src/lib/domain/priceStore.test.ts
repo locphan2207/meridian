@@ -529,23 +529,22 @@ describe('a fund after the close: no screener row', () => {
 
 	it("takes the session's move from its own quote page, dated and at the row's close", () => {
 		const h = headline(spy, withStated, 'SPY')!;
-		expect(h).toEqual({
-			px: 730.25,
-			pct: -0.3,
-			change: -2.19,
-			session: 'post',
-			basis: 'close',
-			closeDate: '2026-11-18'
-		});
+		expect(h).toMatchObject({ px: 730.25, change: -2.19, session: 'post', basis: 'close', closeDate: '2026-11-18' });
+		// From the stated change, not the page's rounded −0.30%.
+		expect(h.pct).toBeCloseTo((-2.19 / 732.44) * 100, 9);
 	});
 
-	it('with a confirmed previous close, measures from it, with or without the quote page', () => {
-		const right = { ...spy, prevClose: 732.44 };
-		for (const j of [join, withStated]) {
-			const h = headline(right, j, 'SPY', '2026-11-18')!;
-			expect(h.change).toBeCloseTo(-2.19, 9);
-			expect(h.pct).toBeCloseTo((730.25 / 732.44 - 1) * 100, 9);
-		}
+	it('without the quote page, measures from a confirmed previous close, as a stock', () => {
+		const h = headline({ ...spy, prevClose: 732.44 }, join, 'SPY', '2026-11-18')!;
+		expect(h.change).toBeCloseTo(-2.19, 9);
+		expect(h.pct).toBeCloseTo((730.25 / 732.44 - 1) * 100, 9);
+	});
+
+	it("prefers the quote page to a confirmation that was the anchor's row, not this one", () => {
+		// The anchor's row was right, SPY's a session stale: −1.31% would be the 16th to the 18th.
+		const h = headline(spy, withStated, 'SPY', '2026-11-18')!;
+		expect(h.change).toBe(-2.19);
+		expect(h.pct).toBeCloseTo(-0.299, 3);
 	});
 
 	it('never reads a stale session, another close, or the extended print as the move', () => {
@@ -560,14 +559,14 @@ describe('a fund after the close: no screener row', () => {
 		expect(headline(spy, { ...withStated, date: '2026-11-17' }, 'SPY')!.pct).toBeUndefined();
 		// No calendar: the row's own date must be the page's.
 		expect(headline({ ...spy, closeDate: undefined }, { ...withStated, last: undefined }, 'SPY')!.pct).toBeUndefined();
-		expect(headline(spy, { ...withStated, last: undefined }, 'SPY')!.pct).toBe(-0.3);
+		expect(headline(spy, { ...withStated, last: undefined }, 'SPY')!.change).toBe(-2.19);
 		// No row close at all.
 		expect(headline({ ...spy, lastClose: undefined }, withStated, 'SPY')).toBeUndefined();
 	});
 
 	it("pre-market, an undated row is measured once its close is the page's and the page is the last session", () => {
 		const pre: Entry = { ...spy, session: 'pre', closeDate: undefined, prevClose: undefined };
-		expect(headline(pre, withStated, 'SPY')!.pct).toBe(-0.3);
+		expect(headline(pre, withStated, 'SPY')!.change).toBe(-2.19);
 	});
 
 	it('leaves a stock the join priced as the join had it', () => {

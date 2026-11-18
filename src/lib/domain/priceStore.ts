@@ -302,13 +302,15 @@ function changeOf(px: number, pct: number): number {
  * (`previousClosesConfirmed`) and stating its previous close is measured
  * from that: the batch quote's own close over its own previous close.
  *
- * Where neither does — a fund, which has no screener row, on an evening the
- * batch quote's previous close is a session stale (18 November 2026: SPY's
- * `previousClosePrice` $739.95, the 16th's close, not the 17th's $732.44,
- * so nothing was confirmed and all four index funds read a dash) — the
- * name's own quote page's statement of the session (`join.stated`) is the
- * move, once it is dated to the calendar's last session and its close is the
- * row's close to the half cent.
+ * A name the join cannot price because the screener does not carry it — a
+ * fund — takes its own quote page's statement of the session
+ * (`join.stated`) first, once it is dated to the calendar's last session and
+ * its close is the row's close to the half cent; only then its confirmed
+ * previous close. On 18 November 2026 the batch quote's `previousClosePrice`
+ * was a session stale for some rows and not others, read to read (SPY
+ * $739.95, the 16th's close, against the 17th's $732.44), so the funds read
+ * a dash outside the session wherever the anchor's row was stale, and a
+ * wrong move wherever only theirs was.
  *
  * The move is absent, never zero, when it cannot be the last session's: the
  * close is dated to another session than the calendar's last, the join is,
@@ -354,6 +356,31 @@ export function headline(
 	) {
 		pct = undefined;
 	}
+	// The name's own quote page, for a name the join cannot price: dated to
+	// the last session, and stating the close the row holds. Ahead of the
+	// row's previous close, which one anchor's row confirms for the batch but
+	// not for this row: on 18 November 2026 Nasdaq answered SPY's previous
+	// close as $732.44 alone and as $739.95 (the 16th's) in a batch of funds,
+	// within a minute.
+	const stated = pct === undefined && !otherSession ? join?.stated?.(symbol) : undefined;
+	if (
+		stated &&
+		(last !== undefined ? stated.date === last : entry.closeDate === stated.date) &&
+		(entry.closeDate === undefined || entry.closeDate === stated.date) &&
+		entry.lastClose !== undefined &&
+		sameClose(entry.lastClose, stated.px)
+	) {
+		// The page's percentage is rounded to two places; its change is not.
+		const base = stated.px - stated.change;
+		return {
+			px,
+			pct: base > 0 ? (stated.change / base) * 100 : stated.pct,
+			change: stated.change,
+			session: entry.session,
+			basis: 'close',
+			closeDate: closeDate ?? stated.date
+		};
+	}
 	// The row's own previous close, where one quote page confirmed the batch
 	// quote states that session's (6 November 2026: the screener a session
 	// behind at a price that was not its close, and every name uncoloured).
@@ -368,25 +395,6 @@ export function headline(
 		// A previous close that is the close itself is a row rolled forward a
 		// session, not a flat day: left absent rather than drawn as 0.00%.
 		!sameClose(entry.lastClose, entry.prevClose);
-	// The name's own quote page, for a name the join cannot price: dated to
-	// the last session, and stating the close the row holds.
-	const stated = pct === undefined && !fromPrevious && !otherSession ? join?.stated?.(symbol) : undefined;
-	if (
-		stated &&
-		(last !== undefined ? stated.date === last : entry.closeDate === stated.date) &&
-		(entry.closeDate === undefined || entry.closeDate === stated.date) &&
-		entry.lastClose !== undefined &&
-		sameClose(entry.lastClose, stated.px)
-	) {
-		return {
-			px,
-			pct: stated.pct,
-			change: stated.change,
-			session: entry.session,
-			basis: 'close',
-			closeDate: closeDate ?? stated.date
-		};
-	}
 	if (fromPrevious) {
 		const change = entry.lastClose! - entry.prevClose!;
 		return {
