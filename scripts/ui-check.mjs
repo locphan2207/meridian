@@ -1801,13 +1801,25 @@ async function suitePhone(browser) {
 				await share.click();
 				await view.waitForSelector('svg[data-share-card]', { timeout: 10000 }).catch(() => undefined);
 				await sleep(800);
-				const panel = await view.locator('[role=dialog]').boundingBox();
-				check('phone: map\'s share panel opens inside the viewport', !!panel && panel.x >= 0 && panel.x + panel.width <= 390, panel);
+				const panel = await view.evaluate(() => {
+					const d = document.querySelector('[role="dialog"]');
+					if (!d) return undefined;
+					const r = d.getBoundingClientRect();
+					const bar = document.querySelector('.bottom-tabs')?.getBoundingClientRect();
+					return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, barTop: bar?.top };
+				});
+				check(
+					'phone: map\'s share panel is inside the screen and clear of the tab bar',
+					!!panel && panel.left >= 0 && panel.right <= 390 && panel.top >= 0 && (panel.barTop === undefined || panel.bottom <= panel.barTop),
+					panel
+				);
 				check('phone: map\'s share panel draws the card', (await view.locator('svg[data-share-card] rect.tile').count()) > 0);
 				const wide = await sideways(view);
 				check('phone: map share panel does not scroll sideways', wide.length === 0, wide.slice(0, 6));
 				const tiny = await underFloor(view);
 				check('phone: map share panel has no text under 11px', tiny.length === 0, tiny.slice(0, 6));
+				const cut = await clipped(view);
+				check('phone: map share panel is not clipped at the right edge', cut.length === 0, cut.slice(0, 6));
 				await contrastCheck(view, 'phone: map share panel');
 				await shot(view, 'phone-map-share');
 				await view.keyboard.press('Escape');
