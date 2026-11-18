@@ -178,7 +178,6 @@
 		gap: var(--island-gap);
 		min-height: 0;
 		overflow-y: auto;
-		scrollbar-width: thin;
 	}
 
 	/* The rows' fills reach the island's padding, not its edge: pills inside
