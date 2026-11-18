@@ -1,7 +1,7 @@
 # Meridian
 
 An equities terminal: a persistent watchlist rail plus four workspace views
-(Terminal, Market map, Macro, Screener) and a signed-out account screen. Its signature
+(Terminal, Market map, Screener, Macro) and a signed-out account screen. Its signature
 is **Signal Read** — the product states an opinion in a full sentence, derived from
 eleven per-symbol checks, instead of only showing numbers.
 
