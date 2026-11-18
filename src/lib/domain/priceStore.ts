@@ -48,6 +48,7 @@
  */
 
 import { lastSessionMove, sameClose, type ScreenerBasis, type SessionAnchor } from './lastSession';
+import { easternOf } from './intraday';
 import type { TapeSession } from './session';
 
 /** The most symbols Nasdaq's batch quote answers in one request. */
@@ -151,6 +152,15 @@ export interface Quoted {
 export interface Entry extends Quoted {
 	/** Epoch ms the batch that priced it answered. */
 	at: number;
+	/**
+	 * The previous close the regular session's live move was measured from —
+	 * the price less its change, as this store's last regular-session sweep
+	 * of the name read it — and that session's Eastern date. Kept across the
+	 * sweeps after the close, which replace everything else. It is what
+	 * vouches for the row's own `prevClose` after the close (`headline`), and
+	 * a store started after the close has none.
+	 */
+	sessionPrev?: { date: string; close: number };
 }
 
 /** One batch of a sweep: what was asked, and either the answer or the failure. */
@@ -198,11 +208,19 @@ export function merge(held: Map<string, Entry>, results: readonly BatchResult[],
 				count.behind++;
 				continue;
 			}
-			held.set(s, { ...q, at });
+			const sessionPrev = q.session === 'regular' ? sessionPrevOf(q, at) : before?.sessionPrev;
+			held.set(s, { ...q, at, ...(sessionPrev ? { sessionPrev } : {}) });
 			count.priced++;
 		}
 	}
 	return count;
+}
+
+/** A regular-session row's previous close, `px − change`, dated by when it was read. */
+function sessionPrevOf(q: Quoted, at: number): Entry['sessionPrev'] {
+	const change = q.change ?? changeOf(q.px, q.pct);
+	const close = q.px - change;
+	return close > 0 && Number.isFinite(close) ? { date: easternOf(at).date, close } : undefined;
 }
 
 /* ---- Meaning ------------------------------------------------------------ */
@@ -300,7 +318,10 @@ function changeOf(px: number, pct: number): number {
  *
  * Where the join gives no move, a row dated to the session `confirmed` names
  * (`previousClosesConfirmed`) and stating its previous close is measured
- * from that: the batch quote's own close over its own previous close.
+ * from that: the batch quote's own close over its own previous close — once
+ * that previous close is the one the same session's live move was measured
+ * from (`sessionPrev`), because the batch quote states a session-stale
+ * previous close for some rows and not others.
  *
  * A name the join cannot price because the screener does not carry it — a
  * fund — takes its own quote page's statement of the session
@@ -394,7 +415,14 @@ export function headline(
 		entry.prevClose !== undefined &&
 		// A previous close that is the close itself is a row rolled forward a
 		// session, not a flat day: left absent rather than drawn as 0.00%.
-		!sameClose(entry.lastClose, entry.prevClose);
+		!sameClose(entry.lastClose, entry.prevClose) &&
+		// The anchor's row vouches for the batch's date, not for this row's
+		// previous close: on 18 November 2026, 408 of 503 S&P rows stated
+		// the 16th's close as the 17th's, read to read. So the row's own
+		// previous close must be the one its session's live move was
+		// measured from; a row nothing vouches for has no move.
+		entry.sessionPrev?.date === confirmed &&
+		sameClose(entry.prevClose, entry.sessionPrev.close);
 	if (fromPrevious) {
 		const change = entry.lastClose! - entry.prevClose!;
 		return {

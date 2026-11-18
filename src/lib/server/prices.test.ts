@@ -310,23 +310,41 @@ describe('PriceStore', () => {
 		expect(store.status().tiers.fast.next).toBeUndefined();
 	});
 
+	/** 6 November 2026, Eastern: the last regular sweep, then the evening's. */
+	const IN_SESSION = Date.UTC(2026, 10, 6, 20, 59, 40);
+	const EVENING = Date.UTC(2026, 10, 6, 21, 38);
+	/** A clock that runs, from `from()`: the store's lane paces by it. */
+	const running = (from: () => number) => {
+		const t0 = Date.now();
+		return () => from() + (Date.now() - t0);
+	};
+
 	it("after the close, measures each dated row from its own previous close once the anchor's quote page confirms it", async () => {
 		// 6 November 2026, 16:38 ET: the screener could not be dated, the batch
 		// quote stated today's close and the official close before it.
 		let anchorPrev = 344.17;
+		let rowPrev = 98;
+		let at = IN_SESSION;
+		let minutes = 15 * 60 + 59;
 		const f = fakes({
-			clock: () => ({ weekday: 5, minutes: 16 * 60 + 38 }),
+			now: running(() => at),
+			clock: () => ({ weekday: 5, minutes }),
 			quoteBatch: async (asked) =>
-				asked.map((a) => ({
-					symbol: a.symbol,
-					px: a.symbol === 'S0' ? 341.9 : 101,
-					pct: 0.5,
-					change: a.symbol === 'S0' ? -0.47 : 1,
-					session: 'post' as const,
-					lastClose: a.symbol === 'S0' ? 342.37 : 100,
-					closeDate: '2026-11-06',
-					prevClose: a.symbol === 'S0' ? anchorPrev : 98
-				})),
+				asked.map((a) =>
+					minutes < 16 * 60
+						? // The session's live move, from the 5th's close.
+							{ symbol: a.symbol, px: a.symbol === 'S0' ? 342.4 : 100, pct: 0.5, change: a.symbol === 'S0' ? -1.77 : 2, session: 'regular' as const }
+						: {
+								symbol: a.symbol,
+								px: a.symbol === 'S0' ? 341.9 : 101,
+								pct: 0.5,
+								change: a.symbol === 'S0' ? -0.47 : 1,
+								session: 'post' as const,
+								lastClose: a.symbol === 'S0' ? 342.37 : 100,
+								closeDate: '2026-11-06',
+								prevClose: a.symbol === 'S0' ? anchorPrev : rowPrev
+							}
+				),
 			join: async () => ({
 				date: '2026-11-06',
 				last: '2026-11-06',
@@ -336,9 +354,19 @@ describe('PriceStore', () => {
 		});
 		const store = new PriceStore({ ...config }, f.deps);
 		await store.sweep('fast');
+		at = EVENING;
+		minutes = 16 * 60 + 38;
+		await store.sweep('fast');
 		const p = store.price('S2')!;
 		expect(p).toMatchObject({ px: 100, basis: 'close', closeDate: '2026-11-06', change: 2 });
 		expect(p.pct).toBeCloseTo((100 / 98 - 1) * 100, 9);
+
+		// The row states a previous close a session stale (18 November 2026,
+		// 408 of 503 rows): no move for it, never one from the wrong session.
+		rowPrev = 96.5;
+		await store.sweep('fast');
+		expect(store.price('S2')!.pct).toBeUndefined();
+		rowPrev = 98;
 
 		// The anchor's row no longer states the quote page's previous close: no move anywhere.
 		anchorPrev = 349.51;
@@ -347,13 +375,10 @@ describe('PriceStore', () => {
 		expect(store.price('S2')!.change).toBeUndefined();
 	});
 
-	it('does not rest on a capture that left most names without a move', async () => {
-		// 6 November 2026 after the close: a close for every name, dated to the
-		// calendar's last session, and a move for none. Before the guard that
-		// capture was settled and nothing read it again until Monday.
-		let prevClose: number | undefined;
+	it('has no move from a confirmed previous close when the store did not see the session', async () => {
 		const f = fakes({
-			clock: () => ({ weekday: 5, minutes: 16 * 60 + 20 }),
+			now: running(() => EVENING),
+			clock: () => ({ weekday: 5, minutes: 16 * 60 + 38 }),
 			quoteBatch: async (asked) =>
 				asked.map((a) => ({
 					symbol: a.symbol,
@@ -363,7 +388,7 @@ describe('PriceStore', () => {
 					session: 'post' as const,
 					lastClose: 100,
 					closeDate: '2026-11-06',
-					...(prevClose !== undefined ? { prevClose } : {})
+					prevClose: 98
 				})),
 			join: async () => ({
 				date: '2026-11-06',
@@ -373,6 +398,47 @@ describe('PriceStore', () => {
 			})
 		});
 		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+		expect(store.price('S2')).toMatchObject({ px: 100, closeDate: '2026-11-06' });
+		expect(store.price('S2')!.pct).toBeUndefined();
+	});
+
+	it('does not rest on a capture that left most names without a move', async () => {
+		// 6 November 2026 after the close: a close for every name, dated to the
+		// calendar's last session, and a move for none. Before the guard that
+		// capture was settled and nothing read it again until Monday.
+		let prevClose: number | undefined;
+		let at = IN_SESSION;
+		let minutes = 15 * 60 + 59;
+		const f = fakes({
+			now: running(() => at),
+			clock: () => ({ weekday: 5, minutes }),
+			quoteBatch: async (asked) =>
+				asked.map((a) =>
+					minutes < 16 * 60
+						? { symbol: a.symbol, px: 100, pct: 2.04, change: 2, session: 'regular' as const }
+						: {
+								symbol: a.symbol,
+								px: 101,
+								pct: 0.5,
+								change: 1,
+								session: 'post' as const,
+								lastClose: 100,
+								closeDate: '2026-11-06',
+								...(prevClose !== undefined ? { prevClose } : {})
+							}
+				),
+			join: async () => ({
+				date: '2026-11-06',
+				last: '2026-11-06',
+				anchor: { date: '2026-11-06', symbol: 'S0', close: 100, change: 2 },
+				screened: () => ({ close: 345.15 })
+			})
+		});
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+		at = EVENING;
+		minutes = 16 * 60 + 20;
 		const first = await store.sweep('fast');
 		expect(store.price('S2')!.pct).toBeUndefined();
 		expect(first.settled).toBe(false);
