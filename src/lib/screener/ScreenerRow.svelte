@@ -10,7 +10,6 @@
 		row: ScreenerName;
 		/** The row's place in the whole result, for `aria-rowindex`; the head is 1. */
 		index: number;
-		selected: boolean;
 		/**
 		 * This name's last price change, from `live.tick()`.
 		 *
@@ -24,7 +23,7 @@
 		onopen: (symbol: string) => void;
 	}
 
-	let { row, index, selected, tick, onopen }: Props = $props();
+	let { row, index, tick, onopen }: Props = $props();
 
 	const inList = $derived(watchlist.has(row.sym));
 	const track = $derived(rsiTrack(row.rsi));
@@ -58,7 +57,7 @@
 	click is a pointer convenience over the same action, not a second control.
 -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
-<div class="row clickable" class:selected role="row" aria-rowindex={index} onclick={rowClick}>
+<div class="row clickable" role="row" aria-rowindex={index} onclick={rowClick}>
 	<div class="ident" role="cell">
 		<a class="open" href="/terminal/{row.sym}" onclick={follow}>
 			<span class="sym">{row.sym}</span>
@@ -138,11 +137,6 @@
 
 	.row:hover {
 		background: rgb(var(--ink) / 0.05);
-	}
-
-	.row.selected {
-		border-left-color: var(--accent);
-		background: rgb(var(--accent-rgb) / 0.1);
 	}
 
 	.ident {
