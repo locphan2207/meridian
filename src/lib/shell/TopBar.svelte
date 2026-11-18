@@ -277,6 +277,17 @@
 	}
 
 	/*
+	 * 768–1023, with "After-Hours" in the cluster: still 6px past the bar after
+	 * the session word and "Sign in" went to the micro size, so the items give
+	 * back 1px of padding each side. The words keep their 5px gap to the icon.
+	 */
+	@media (min-width: 768px) and (max-width: 1023px) {
+		.nav-item {
+			padding-inline: 4px;
+		}
+	}
+
+	/*
 	 * Below 768 the field collapses to its magnifier rather than disappearing.
 	 *
 	 * It used to be `display: none`, which took search off the product entirely
