@@ -272,6 +272,9 @@ describe('names', () => {
 		expect(shortFiler('Meta Platforms, Inc.', 'META')).toBe('Meta Platforms');
 		expect(shortFiler('NVIDIA CORP', 'NVDA')).toBe('NVDA');
 		expect(shortFiler(undefined, 'XYZ')).toBe('XYZ');
+		expect(shortFiler('Rivian Automotive, Inc. / DE', 'RIVN')).toBe('Rivian Automotive');
+		expect(shortFiler('Lowes Companies Inc /NC/', 'LOW')).toBe('Lowes Companies');
+		expect(shortFiler('J P Morgan Chase & Co', 'JPM')).toBe('J P Morgan Chase');
 	});
 });
 

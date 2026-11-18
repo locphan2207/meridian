@@ -34,6 +34,8 @@
 
 	const eps = $derived(statement ? epsFor(statement, earningsHistory.get(symbol)?.prints) : undefined);
 	const url = $derived(earningsUrl(symbol));
+	/** Nasdaq's listed name where the profile has it ("J P Morgan Chase"), else the filer's, shortened as the section shortens it. */
+	const company = $derived(shortFiler(profile.get(symbol)?.name ?? record?.filer, symbol));
 </script>
 
 <ShareButton
@@ -47,7 +49,7 @@
 		{#if statement && flow?.graph}
 			<FlowCard
 				{symbol}
-				company={shortFiler(record?.filer, symbol)}
+				{company}
 				{statement}
 				graph={flow.graph}
 				{eps}

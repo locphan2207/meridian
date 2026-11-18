@@ -70,7 +70,7 @@
 	const FLOW_TOP = 344;
 	const FLOW_BOTTOM = 828;
 	const FLOW_W = X1 - X0 + 6; // the board runs it to the margin's edge
-	const placed = $derived(cardFlowLayout(graph, FLOW_W));
+	const placed = $derived(cardFlowLayout(graph, { width: FLOW_W, height: FLOW_BOTTOM - FLOW_TOP }));
 	const fit = $derived(Math.min(FLOW_W / placed.width, (FLOW_BOTTOM - FLOW_TOP) / Math.ceil(placed.height)));
 </script>
 

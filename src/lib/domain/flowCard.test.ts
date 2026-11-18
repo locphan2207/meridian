@@ -175,12 +175,21 @@ describe('flowUnavailable — no flow, no card, and the section’s reason', () 
 	});
 });
 
-describe('cardFlowLayout — the tab’s layout, across', () => {
-	it('every fixture is drawn left to right, at the tab’s width or the card’s', () => {
+describe('cardFlowLayout — the tab’s layout, across, in the card’s proportions', () => {
+	const box = { width: 1494, height: 484 };
+	it('every fixture is drawn left to right, filling the box’s width without overrunning its height', () => {
 		for (const s of ['META', 'NVDA', 'AMZN', 'JPM', 'RIVN', 'MSFT']) {
-			const l = cardFlowLayout(graph(real(s)), 1494);
+			const l = cardFlowLayout(graph(real(s)), box);
 			expect(l.orientation, s).toBe('across');
-			expect([1100, 1494], s).toContain(l.width);
+			expect(l.width, s).toBeGreaterThanOrEqual(1100);
+			const fit = Math.min(box.width / l.width, box.height / Math.ceil(l.height));
+			// Within a few percent of the full width: the height barely moves with it.
+			expect(l.width * fit, s).toBeGreaterThan(box.width * 0.9);
 		}
+	});
+
+	it('a short flow keeps the tab’s own 1100', () => {
+		const l = cardFlowLayout(graph(real('JPM')), { width: 1494, height: 900 });
+		expect(l.width).toBe(1100);
 	});
 });
