@@ -846,7 +846,7 @@ map's being "Map" at every width. `topBarFits` in `check:ui` holds the row at
 The layout changes, not just the spacing:
 
 - **The quote header from 1024** (#202) — an anchor, then the grid. The
-  logo on the light plate (46px, `--r-logo`), the symbol in Newsreader with
+  symbol in Newsreader with
   its exchange in the small-caps label style, the name and the industry tag
   under it; the price at `--text-price` (46px) with its move as a pill, the
   percentage in `--up-pill` / `--down-pill` and the points after it; the
@@ -856,7 +856,8 @@ The layout changes, not just the spacing:
   it. The centre column is 1,008 to 1,168px across the desk widths and the
   anchor can be 700 of it, so the price never gives way, the grid keeps
   380px, and the identity takes the rest, its tag dropping under the name
-  where one line does not fit. No logo, no tile.
+  where one line does not fit. No logo: it is Overview's profile block's
+  alone (History, 2026-11-18).
 - **≥1600** — full three-column terminal, with the type a tenth larger (see
   Type). Rails and grids keep their widths; only the screener's name column
   and the Ownership tab's dates grow. The right rail is the
@@ -894,7 +895,7 @@ The layout changes, not just the spacing:
   bar's gap at 8px and the status cluster down to the avatar. Before the lift the bar
   had run 62px past the right edge with "Market map" in full, unseen, because
   the frame clips rather than scrolls. The quote header
-  is two rows — the identity (logo, symbol, name and industry) beside the
+  is two rows — the identity (symbol, name and industry) beside the
   price, then the four-by-two grid across the full width — with the company
   name truncating rather than taking a second line (#202). The
   screener keeps eight of its twelve columns (it drops Sector from 1099 down,
@@ -913,7 +914,7 @@ The layout changes, not just the spacing:
   because the site has to be named somewhere on a phone: the room for the
   wordmark's 95px at its 14px floor comes from the 8px gap, and since November
   2026 from the status chip and countdown being gone from the bar altogether.
-  The quote header is the phone board's (#202): the logo tile (40px), the
+  The quote header is the phone board's (#202): the
   symbol and its exchange, one line of name and industry ending in an
   ellipsis, the price and its pill, then the extended print and the
   freshness line under the price, each on a line of its own. The grid is not
@@ -1169,6 +1170,16 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-11-18 — The logo leaves the quote header** (owner: "the logo should
+  only appear in the overview because they are actually quite small. A lot of
+  white background."). The 46px plate (40 on a phone) read as a mostly white
+  box beside the symbol. Now the header's identity starts at the symbol at
+  every width, in the full header and the condensed bar alike (which never drew
+  one), and the logo is drawn once, on Overview's profile block, as before.
+  `LogoPlate` and `--r-logo` are gone; `--logo-plate` stays for the block. The
+  terminal still reads the profile for every name opened, for that block. This
+  supersedes the logo in 2026-11-15's header anchor.
 
 - **2026-11-16 — A member's page: one header island, the timeline, and the
   filings on the new surfaces** (#247, part of #212 under #185; the owner
