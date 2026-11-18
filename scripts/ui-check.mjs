@@ -1837,6 +1837,46 @@ async function suitePhone(browser) {
 			}
 		}
 
+		/*
+		 * The map's Share (#271): in the header row at 390, and its panel —
+		 * the card's preview, Copy image, Copy link — drawn on a phone with
+		 * the same three checks as the view under it.
+		 */
+		if (name === 'map') {
+			const share = view.getByRole('button', { name: 'Share', exact: true });
+			check('phone: map has a Share button', (await share.count()) === 1);
+			if (await share.count()) {
+				const box = await share.boundingBox();
+				check('phone: map\'s Share sits inside the viewport', !!box && box.x >= 0 && box.x + box.width <= 390, box);
+				await share.click();
+				await view.waitForSelector('svg[data-share-card]', { timeout: 10000 }).catch(() => undefined);
+				await sleep(800);
+				const panel = await view.evaluate(() => {
+					const d = document.querySelector('[role="dialog"]');
+					if (!d) return undefined;
+					const r = d.getBoundingClientRect();
+					const bar = document.querySelector('.bottom-tabs')?.getBoundingClientRect();
+					return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, barTop: bar?.top };
+				});
+				check(
+					'phone: map\'s share panel is inside the screen and clear of the tab bar',
+					!!panel && panel.left >= 0 && panel.right <= 390 && panel.top >= 0 && (panel.barTop === undefined || panel.bottom <= panel.barTop),
+					panel
+				);
+				check('phone: map\'s share panel draws the card', (await view.locator('svg[data-share-card] rect.tile').count()) > 0);
+				const wide = await sideways(view);
+				check('phone: map share panel does not scroll sideways', wide.length === 0, wide.slice(0, 6));
+				const tiny = await underFloor(view);
+				check('phone: map share panel has no text under 11px', tiny.length === 0, tiny.slice(0, 6));
+				const cut = await clipped(view);
+				check('phone: map share panel is not clipped at the right edge', cut.length === 0, cut.slice(0, 6));
+				await contrastCheck(view, 'phone: map share panel');
+				await shot(view, 'phone-map-share');
+				await view.keyboard.press('Escape');
+				await sleep(300);
+			}
+		}
+
 		await dockClear(view, `phone: ${name}`);
 		await shot(view, `phone-${name}`);
 		await view.setViewportSize({ width: 360, height: 780 });

@@ -27,18 +27,21 @@
 		card: Snippet;
 		/** A second sentence for the panel's size line, about what this card is. */
 		note?: string;
+		/** Nothing to share right now (the map while Replay plays, #271): the button is off and no panel shows. */
+		disabled?: boolean;
 		/**
-		 * There is no card, and why: the button is disabled with this as its
-		 * title, and no panel opens (#270 — a section with nothing to draw).
+		 * There is no card, and why (#270 — a section with nothing to draw):
+		 * the button is `aria-disabled` with this as its title, and no panel
+		 * opens. Not `disabled`, so it keeps its focus and the reason is read.
 		 */
 		unavailable?: string;
 	}
 
-	let { title, link, ready = true, open = $bindable(false), card, note, unavailable }: Props = $props();
+	let { title, link, ready = true, open = $bindable(false), card, note, disabled = false, unavailable }: Props = $props();
 
 	const id = $props.id();
 	/** Open, and there is a card to show. */
-	const shown = $derived(open && !unavailable);
+	const shown = $derived(open && !disabled && !unavailable);
 	let root = $state<HTMLElement>();
 	let button = $state<HTMLButtonElement>();
 
@@ -73,6 +76,7 @@
 		bind:this={button}
 		aria-expanded={shown}
 		aria-controls={shown ? `${id}-panel` : undefined}
+		{disabled}
 		aria-haspopup="dialog"
 		aria-disabled={unavailable ? 'true' : undefined}
 		title={unavailable}
@@ -108,7 +112,7 @@
 		white-space: nowrap;
 	}
 
-	.button:hover:not([aria-disabled='true']),
+	.button:hover:not(:disabled):not([aria-disabled='true']),
 	.button[aria-expanded='true'] {
 		background: var(--ink-rule);
 	}
@@ -116,6 +120,10 @@
 	/* No card to share: no fill, the label faint — the title says why. */
 	.button[aria-disabled='true'] {
 		background: none;
+	}
+
+	.button:disabled,
+	.button[aria-disabled='true'] {
 		color: var(--ink-tertiary);
 		cursor: default;
 	}
