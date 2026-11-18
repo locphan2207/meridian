@@ -67,6 +67,8 @@
 	 * bar's test (`SearchOverlay.svelte`). On a phone it is a full-screen
 	 * sheet on `--desk`, not glass. */
 	--r-search: 18px;
+	/* The share panel (#268): the search panel's glass at the board's 16px. */
+	--r-share: 16px;
 	--search-fill: color-mix(in srgb, var(--raised) 78%, transparent);
 	--search-blur: blur(24px) saturate(1.4);
 	--search-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.16), 0 24px 80px rgb(0 0 0 / 0.55);

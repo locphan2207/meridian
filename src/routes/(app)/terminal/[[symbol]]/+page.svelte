@@ -5,6 +5,7 @@
 	import { fiveDay, fiveDaySpark } from '$lib/domain/fiveDay';
 	import { quoteView } from '$lib/domain/quote';
 	import { readFor } from '$lib/domain/signalRead';
+	import { cardRange, terminalUrl } from '$lib/domain/shareCard';
 	import { MEAN_DAYS, drawsOverlays, meanChip, meanHistory, meanSeries, type MeanId } from '$lib/domain/chartOverlays';
 	import { bars } from '$lib/state/bars.svelte';
 	import { chain } from '$lib/state/chain.svelte';
@@ -32,6 +33,8 @@
 	import { tradingViewChart } from '$lib/terminal/chart/source';
 	import Drawer from '$lib/terminal/drawer/Drawer.svelte';
 	import RightRail from '$lib/terminal/RightRail.svelte';
+	import { ShareButton } from '$lib/share';
+	import CompanyCard from '$lib/share/CompanyCard.svelte';
 
 	/** The grey line's re-read in an extended session: the server's hold of the chart read. */
 	const EXTENDED_BARS_REFRESH_MS = 60_000;
@@ -275,6 +278,38 @@
 			: []
 	);
 
+	/*
+	 * The share card (#269): the chart as the toolbar has it, on the four
+	 * ranges a Performance row measures, else a year (`cardRange`). Its bars
+	 * are the toolbar's own where the ranges agree, and the checks' year —
+	 * held for every name — with the same fold where they do not. Its means
+	 * are the toolbar's toggles over the same history, whatever the toolbar's
+	 * range draws. All of it is computed only while the panel is open: the
+	 * card is mounted then, and nothing else reads these.
+	 */
+	let shareOpen = $state(false);
+	const shareRange = $derived(cardRange(terminal.range));
+	const shareBars = $derived(
+		shareRange === terminal.range
+			? shown
+			: withLatest(bars.get(symbol, shareRange), live.get(symbol), shareRange, marketOpen)
+	);
+	const shareMeans = $derived(
+		(['mean20', 'mean200'] as MeanId[])
+			.filter((id) => (id === 'mean20' ? terminal.showMean20 : terminal.showMean200))
+			.map((id) => ({ id, series: meanSeries(meanBars, MEAN_DAYS[id]), chip: meanChips[id] }))
+	);
+	/*
+	 * The card's 200-day line across a year, where the toolbar's range did
+	 * not already ask for the `5Y` read it needs (`1D`, `5D`): only while the
+	 * panel is open, so opening a name on `1D` costs nothing more.
+	 */
+	$effect(() => {
+		if (shareOpen && symbol && terminal.showMean200 && (shareRange === '6M' || shareRange === '1Y')) {
+			bars.load(symbol, '5Y');
+		}
+	});
+
 	/* The chart's line at the bar's size — the same bars, window and baseline. */
 	const trend = $derived(
 		five?.kind === 'intraday' ? fiveDaySpark(five) : trendLine(shown, terminal.range, prevClose)
@@ -378,7 +413,35 @@
 			afterTick={record.extendedTick}
 			afterPollMs={company.extendedPollMs}
 		/>
-		<TheRead read={theRead} pending={readPending} />
+		<TheRead read={theRead} pending={readPending}>
+			{#snippet action()}
+				{#if symbol}
+					<ShareButton
+						title="Share {symbol}"
+						link={terminalUrl(symbol)}
+						ready={!readPending && !q.pricePending && record.settled && shareBars !== undefined}
+						bind:open={shareOpen}
+					>
+						{#snippet card()}
+							<CompanyCard
+								{symbol}
+								{view}
+								quote={q}
+								read={theRead}
+								logo={!!profile.get(symbol)?.logo}
+								range={shareRange}
+								bars={shareBars}
+								means={shareMeans}
+								prints={earningsHistory.get(symbol)?.prints}
+								history={meanBars}
+								hour={view?.company?.earnings?.hour}
+								url={terminalUrl(symbol)}
+							/>
+						{/snippet}
+					</ShareButton>
+				{/if}
+			{/snippet}
+		</TheRead>
 		<!-- The range chips, the readout and the chart are one island: the
 		     chips choose what the line draws. -->
 		<section class="chart-island island" aria-label="Price chart">
