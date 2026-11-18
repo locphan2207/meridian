@@ -437,6 +437,28 @@ export function kindLabel(kind: ApiTradeKind | undefined): string {
 	}
 }
 
+/**
+ * The mark beside the trade's word: an up triangle in the gain colour for a
+ * purchase, a down triangle in the loss colour for a sale or a partial sale
+ * (money in, money out), and a neutral dash for an exchange or a type that
+ * could not be read — an exchange is neither. The amount bar lights in the
+ * same tone, so the mark and the bar cannot disagree.
+ */
+export type TradeTone = 'up' | 'down' | 'none';
+
+export function tradeTone(kind: ApiTradeKind | undefined): TradeTone {
+	return kind === 'purchase' ? 'up' : isSale(kind) ? 'down' : 'none';
+}
+
+/**
+ * The line under a member's name in a row: party, chamber and seat, each only
+ * when known — `R · House · OH-2`; a filer on no current list has no party,
+ * so `House · TX-17`, and with no seat as filed, `House`.
+ */
+export function memberLine(parts: { party?: string; chamber?: string; seat?: string }): string {
+	return [parts.party, parts.chamber, parts.seat].filter(Boolean).join(' · ');
+}
+
 /** `TX17` or a member's state and district → `TX-17`; an at-large seat or a senator, the state alone. */
 export function seatLabel(state: string, district?: number): string {
 	return district ? `${state}-${district}` : state;
