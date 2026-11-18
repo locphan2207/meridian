@@ -100,6 +100,7 @@ describe('changeWords — the flow’s change in the board’s words', () => {
 		expect(changeWords({ value: -0.008, unit: 'points' })).toBe('−1 pt year on year');
 		expect(changeWords({ value: 0.031, unit: 'points' })).toBe('+3 pts year on year');
 		expect(changeWords({ value: 0.001, unit: 'points' })).toBe('0 pts year on year');
+		expect(changeWords({ value: -0.004, unit: 'points' })).toBe('0 pts year on year');
 	});
 
 	it('no change, no words', () => {

@@ -113,7 +113,9 @@
 		background: var(--ink-rule);
 	}
 
+	/* No card to share: no fill, the label faint — the title says why. */
 	.button[aria-disabled='true'] {
+		background: none;
 		color: var(--ink-tertiary);
 		cursor: default;
 	}
