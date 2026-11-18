@@ -2645,14 +2645,21 @@ async function suiteInteractions(browser) {
 		(await screener.locator('.token').count()) === 1 &&
 			(await screener.getByRole('button', { name: 'Remove the filter Market cap > $10B' }).count()) === 1
 	);
-	await open(screener, '/screener?f=sector:is:Finance&f=pct:gt:500');
+	await open(screener, '/screener?f=sector:is:Finance&f=pct:gt:100000');
+	// An impossible move, so the result is empty on any day: +500% was
+	// matched on 17 November 2026 by a real Finance listing ("1 name matches"),
+	// which made this check fail in the full run and pass on others' reruns.
 	// Waited for, not slept for: `/api/screen` answers a query it has not seen
 	// after the full run's other work on the server, and 2.5s was not always
 	// enough (it passed alone and failed in a full run, at any hour).
 	const noMatches = screener.locator('.no-matches');
 	await noMatches.waitFor({ timeout: 20000 }).catch(() => {});
 	const empty = await noMatches.innerText({ timeout: 1000 }).catch(() => '');
-	check('an empty result names the filter that emptied it', /Chg % > 500% emptied it/.test(empty), empty.slice(0, 160));
+	check(
+		'an empty result names the filter that emptied it',
+		/Chg % > [\d,]+% emptied it/.test(empty),
+		empty ? empty.slice(0, 160) : await screener.locator('main').innerText().then((t) => t.slice(0, 400)).catch(() => 'no main')
+	);
 
 	await assertClean(slog, 'screener', { maxPerEndpoint: 40 });
 	await shot(screener, 'interactions-screener');
