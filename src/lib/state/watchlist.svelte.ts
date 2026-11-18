@@ -38,28 +38,8 @@ const SYNC_DEBOUNCE_MS = 750;
  */
 class WatchlistState {
 	symbols = $state<string[]>(['NVDA', 'AAPL', 'MSFT', 'TSLA', 'AMD', 'JPM', 'XOM', 'SPY']);
-	/** Whether the add-symbol row under the header is expanded. */
-	addOpen = $state(false);
-	draft = $state('');
 
 	count = $derived(this.symbols.length);
-
-	/**
-	 * Suggestions from the live universe, largest first.
-	 *
-	 * These used to be the thirteen names in the fixture, which was also the set
-	 * `add()` would accept — so the rail could only ever hold those thirteen. The
-	 * universe is a live snapshot ranked by market cap, so the suggestions are now
-	 * the biggest names not already listed.
-	 */
-	suggestions = $derived.by(() => {
-		const query = this.draft.trim().toUpperCase();
-		return universe.names
-			.map((row) => row.sym)
-			.filter((s) => !this.symbols.includes(s))
-			.filter((s) => !query || s.startsWith(query))
-			.slice(0, 6);
-	});
 
 	has(symbol: string): boolean {
 		return this.symbols.includes(symbol);
@@ -79,7 +59,6 @@ class WatchlistState {
 		// `$state` proxies arrays deeply, so mutating methods are reactive —
 		// no need for the `symbols = [...symbols, s]` dance React requires.
 		this.symbols.push(s);
-		this.draft = '';
 		this.#sync();
 		return true;
 	}
@@ -96,11 +75,6 @@ class WatchlistState {
 	toggle(symbol: string): void {
 		if (this.has(symbol)) this.remove(symbol);
 		else this.add(symbol);
-	}
-
-	toggleAdd(): void {
-		this.addOpen = !this.addOpen;
-		if (!this.addOpen) this.draft = '';
 	}
 
 	/** The empty state's one offered action: the eight largest names on the tape. */
