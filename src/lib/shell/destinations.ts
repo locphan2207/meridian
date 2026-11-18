@@ -50,8 +50,8 @@ export function destinations(symbol: string): Destination[] {
 	return [
 		{ label: 'Terminal', short: 'Terminal', href: `/terminal/${symbol}`, match: '/terminal', icon: ChartLine },
 		{ label: 'Map', short: 'Map', href: '/map', match: '/map', icon: Layout },
-		{ label: 'Macro', short: 'Macro', href: '/macro', match: '/macro', icon: Bank },
 		{ label: 'Screener', short: 'Screener', href: '/screener', match: '/screener', icon: Funnel },
+		{ label: 'Macro', short: 'Macro', href: '/macro', match: '/macro', icon: Bank },
 		{ label: 'Politicians', short: 'Congress', href: '/politicians', match: '/politicians', icon: Gavel }
 	];
 }
