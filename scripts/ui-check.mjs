@@ -2530,20 +2530,24 @@ async function suiteInteractions(browser) {
 		check('watchlist has rows to remove', false, 'no remove controls found');
 	}
 
-	// Adding is the other half and had never been driven: the rail's add row is a
-	// free-text field committed with Enter, which is its own path through the
-	// store rather than a variant of the suggestion chips beside it.
+	// Adding is the other half: the rail's Plus opens the search overlay, and
+	// choosing a name there adds it to the list (and opens it).
+	const railUrl = page.url();
 	const addToggle = page.locator('button[aria-label="Add a symbol"]').first();
 	if (await addToggle.count()) {
 		const start = await rows();
 		await addToggle.click();
 		await sleep(400);
-		const field = page.locator('input[aria-label="Add a symbol to the watchlist"]').first();
+		const field = page.getByRole('dialog', { name: 'Search' }).locator('input').first();
+		check('the rail Plus opens the search overlay', await field.isVisible(), {});
 		await field.fill('KO');
+		await page.locator('[id^="search-result-"]').first().waitFor({ timeout: 15000 });
 		await field.press('Enter');
 		await sleep(1200);
 		const after = await rows();
 		check('watchlist add appends a row', after === start + 1, { start, after });
+		await page.goto(railUrl);
+		await sleep(1500);
 		// And the new row must price, rather than sitting on a dash forever.
 		await sleep(3000);
 		const ko = page.locator('aside.rail').filter({ hasText: 'KO' });
@@ -3023,6 +3027,7 @@ async function suiteA11y(browser) {
 		}).length
 	);
 	check('every input has an accessible name', unlabelledInputs === 0, { unlabelledInputs });
+	await page.keyboard.press('Escape');
 
 	/* Icon-only controls need accessible names. */
 	const unnamed = await page.evaluate(() =>
