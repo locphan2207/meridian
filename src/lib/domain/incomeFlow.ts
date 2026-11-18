@@ -704,7 +704,11 @@ function points(cur: number | undefined, prev: number | undefined): Pick<FlowNod
 
 const MINUS = '−';
 /** A fraction as whole percent or points, signed with a true minus: `−20` from `-0.2`. */
-export const whole = (x: number) => `${x < 0 ? MINUS : ''}${Math.abs(Math.round(x * 100))}`;
+export const whole = (x: number) => {
+	// The sign of what is printed, not of the raw figure: −0.3pp rounds to `0`, never `−0`.
+	const r = Math.round(x * 100);
+	return `${r < 0 ? MINUS : ''}${Math.abs(r)}`;
+};
 
 /**
  * Why there is no statement to draw, as the section says it — and, where it
