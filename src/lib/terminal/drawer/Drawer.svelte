@@ -16,6 +16,7 @@
 	import { crowd } from '$lib/state/crowd.svelte';
 	import { social } from '$lib/state/social.svelte';
 	import { tape } from '$lib/state/tape.svelte';
+	import { viewport } from '$lib/state/viewport.svelte';
 
 	interface Props {
 		symbol: string;
@@ -50,6 +51,13 @@
 		 * page's quote, read and bars; the drawer only gives it a place to sit.
 		 */
 		bar?: Snippet;
+		/**
+		 * The Earnings tab's action — Share (#270) — which the page composes,
+		 * as it does Signal Read's. Beside the tab's caption at the tab bar's
+		 * right; on a phone, where the bar scrolls sideways and the caption is
+		 * hidden, at the top of the panel instead.
+		 */
+		earningsAction?: Snippet;
 		/** The bar is showing, and the tab bar is stuck beneath it. */
 		stuck?: boolean;
 		/** A tab was chosen from the tab bar — after it is selected. */
@@ -67,6 +75,7 @@
 		boardPending,
 		railCollapsed,
 		bar,
+		earningsAction,
 		stuck = false,
 		ontab,
 		element = $bindable()
@@ -166,6 +175,9 @@
 
 		<div class="spacer"></div>
 		<span class="hint">{TAB_HINTS[terminal.tab]}{railCollapsed || !symbol ? '' : ` for ${symbol}`}</span>
+		{#if earningsAction && terminal.tab === 'earnings' && !viewport.compact}
+			<div class="action">{@render earningsAction()}</div>
+		{/if}
 	</div>
 	</div>
 
@@ -197,6 +209,9 @@
 			     the chain tab does: only this tab wants the reported quarters, and
 			     threading them through here would put a fetch the other five tabs
 			     never use on every drawer render. -->
+			{#if earningsAction && viewport.compact}
+				<div class="action phone">{@render earningsAction()}</div>
+			{/if}
 			<EarningsTab {symbol} {record} />
 		{:else if terminal.tab === 'chain'}
 			<OptionChainTab {symbol} {view} />
@@ -338,6 +353,21 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	/* The tab's action, centred in the bar: the bar is 31px at the desk and the
+	   button 32, so it overhangs the rule by a hair rather than growing the bar. */
+	.action {
+		flex: none;
+		align-self: center;
+		display: flex;
+		margin: -1px 0;
+	}
+
+	/* On a phone, its own row at the panel's top right, above the tab's heading. */
+	.action.phone {
+		justify-content: flex-end;
+		margin: 12px 12px 0;
 	}
 
 	/*
