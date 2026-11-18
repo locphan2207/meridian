@@ -347,7 +347,6 @@
 	--r-control: 8px;
 	--r-field: 9px;
 	--r-tile: 10px;
-	--r-logo: 11px; /* the quote header's 46px logo plate (#202); 10 (`--r-tile`) on the phone's 40 */
 	--r-frame: 14px;
 
 	/* Fully round, whatever the element's height. `--r-pill` is a 4px rounding
