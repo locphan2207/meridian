@@ -1116,7 +1116,12 @@ and the map tile's hover hairline are kept under it; everything else goes.
   a price that is not that session's close, as on 6 November 2026 — a row
   whose close its own stamp dates is measured from the batch quote's own
   previous close, once the anchor's quote page confirms both figures to the
-  half cent (`previousClosesConfirmed` in `domain/priceStore.ts`); that is also
+  half cent (`previousClosesConfirmed` in `domain/priceStore.ts`) and that
+  row's previous close is the one the session's live move was measured from,
+  as the store's own sweeps of the session read it (`sessionPrev`) — on 18
+  November 2026, 408 of 503 rows stated the session before's, and 163 changed
+  between two reads; a store that did not see the session moves none this
+  way; that is also
   what stamps replay's bases at 16:20. The index and sector funds have no
   screener row (it lists common stock only), so the join also reads each
   fund's own quote page — fifteen reads, outside the session only, at most
