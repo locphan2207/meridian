@@ -1,21 +1,21 @@
 <script lang="ts">
-	import type { ApiEarningsPrint, ApiIncomeAbsence } from '$lib/data/api';
+	import type { ApiEarningsPrint } from '$lib/data/api';
 	import { monthDayYear, NONE, usd } from '$lib/domain/format';
 	import {
+		ABSENT_TEXT,
 		buildGraph,
-		calloutText,
 		changeText,
 		layout,
 		nameOf,
 		shareText,
 		valueText,
 		type FlowCallout,
-		type FlowNode,
-		type PlacedNode
+		type FlowNode
 	} from '$lib/domain/incomeFlow';
 	import { segmentCaption, segmentNote, shortFiler } from '$lib/domain/incomeSegments';
 	import { income } from '$lib/state/income.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
+	import FlowSankey from './FlowSankey.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	interface Props {
@@ -101,28 +101,9 @@
 		return `The ${latest.period} quarter was reported ${monthDayYear(latest.reported)}; its 10‑Q is not in the SEC’s figures yet, so this is the ${monthYear(statement.period)} quarter.`;
 	});
 
-	const ABSENT: Record<ApiIncomeAbsence, string> = {
-		'no-filer': 'The SEC lists no filer under this ticker, so there is no filed income statement to draw.',
-		'no-facts':
-			'This filer has no financial statements in the SEC’s XBRL data. A fund files holdings reports rather than a 10‑Q, so there is no income statement to draw.',
-		'no-quarters':
-			'No US GAAP quarter on file. A foreign issuer files an annual 20‑F, usually under IFRS, rather than a 10‑Q, so there is no quarterly statement to draw.',
-		stale: 'This filer’s latest quarterly figures are over a year old — it no longer files 10‑Qs — so there is no current quarter to draw.'
-	};
-
 	/** The list's third column: the margin or share, then the change. */
 	function detail(n: FlowNode): string {
 		return [shareText(n.share), changeText(n.change)].filter(Boolean).join(' · ') || NONE;
-	}
-
-	/**
-	 * The part of a bar ribbons fill: all of it, less the end a loss beside it
-	 * matches, which is drawn on its own, outlined.
-	 */
-	function covered(n: PlacedNode) {
-		const m = n.matchedBox;
-		if (!m) return { x: n.x, y: n.y, w: n.w, h: n.h };
-		return down ? { x: n.x + m.w, y: n.y, w: n.w - m.w, h: n.h } : { x: n.x, y: n.y + m.h, w: n.w, h: n.h - m.h };
 	}
 
 	/** A callout as a row of the list: its operating income, and that income's change. */
@@ -148,7 +129,7 @@
 			onretry={() => income.load(symbol, true)}
 		/>
 	{:else if record?.absent || !statement}
-		<p class="stated">{ABSENT[record?.absent ?? 'no-facts']}</p>
+		<p class="stated">{ABSENT_TEXT[record?.absent ?? 'no-facts']}</p>
 	{:else}
 		<div class="caption">
 			<span class="what">
@@ -172,43 +153,11 @@
 			<p class="stated">{flow.refused}</p>
 		{:else if placed && flow?.graph}
 			<div class="chart" class:sideways={placed.overflow} data-sideways={placed.overflow ? '' : undefined}>
-				<svg
-					class="sankey"
-					width={placed.width}
-					height={Math.ceil(placed.height)}
-					viewBox="0 0 {placed.width} {Math.ceil(placed.height)}"
-					role="img"
-					aria-label="{symbol} income statement for the quarter ended {monthDayYear(statement.period)}, drawn as a flow from revenue to {bottom?.role === 'loss' ? 'a net loss' : 'net profit'}"
-				>
-					{#each placed.links as l (l.id)}
-						<path class="ribbon {l.tone}" d={l.d}>
-							<title>{nameOf(placed.nodes.find((n) => n.id === l.from)!)} → {nameOf(placed.nodes.find((n) => n.id === l.to)!)}: {usd(l.value)}</title>
-						</path>
-					{/each}
-					{#each placed.nodes as n (n.id)}
-						{@const b = covered(n)}
-						{#if b.w > 0.5 && b.h > 0.5}
-							<rect class="bar {n.role}" x={b.x} y={b.y} width={Math.max(b.w, 1)} height={Math.max(b.h, 1)} rx="1.5">
-								<title>{nameOf(n)}: {valueText(n)}{n.derived ? ` — ${n.derived}` : ''}{n.callout
-										? ` — operating income by segment: ${n.callout.map(calloutText).join('; ')}`
-										: ''}</title>
-							</rect>
-						{/if}
-						{#if n.matchedBox && n.matched}
-							{@const m = n.matchedBox}
-							<rect class="matched" x={m.x + 0.5} y={m.y + 0.5} width={Math.max(m.w - 1, 1)} height={Math.max(m.h - 1, 1)} rx="1.5">
-								<title>{nameOf(n)}: {usd(n.matched.value)} of it {n.role === 'cost' ? 'nothing covered' : 'cancelled the loss'} — the {placed.nodes
-										.find((l) => l.id === n.matched!.loss)
-										?.label.toLowerCase()} beside it</title>
-							</rect>
-						{/if}
-						<text class="label" x={n.labelBox.x} y={n.labelBox.y} text-anchor={n.labelBox.anchor}>
-							{#each n.labelBox.lines as line, i (i)}
-								<tspan class={line.kind} x={n.labelBox.x} dy={i ? Math.round(13 * scale) : 0}>{line.text}</tspan>
-							{/each}
-						</text>
-					{/each}
-				</svg>
+				<FlowSankey
+					{placed}
+					line={Math.round(13 * scale)}
+					label="{symbol} income statement for the quarter ended {monthDayYear(statement.period)}, drawn as a flow from revenue to {bottom?.role === 'loss' ? 'a net loss' : 'net profit'}"
+				/>
 			</div>
 
 			{#if down}
@@ -353,83 +302,6 @@
 
 	.chart.sideways {
 		overflow-x: auto;
-	}
-
-	.sankey {
-		display: block;
-		overflow: visible;
-	}
-
-	/* ---- Ribbons ---------------------------------------------------------- */
-
-	.ribbon.source {
-		fill: var(--flow-source);
-	}
-
-	.ribbon.kept {
-		fill: var(--flow-kept);
-	}
-
-	.ribbon.cost {
-		fill: var(--flow-cost);
-	}
-
-	.ribbon.loss {
-		fill: var(--flow-lost);
-	}
-
-	.bar.revenue,
-	.bar.source {
-		fill: var(--flow-node-source);
-	}
-
-	.bar.kept {
-		fill: var(--flow-node-kept);
-	}
-
-	.bar.cost {
-		fill: var(--flow-node-cost);
-	}
-
-	.bar.loss {
-		fill: var(--flow-node-lost);
-	}
-
-	/* The end of a bar a loss beside it matches: what nothing covered. */
-	.matched {
-		fill: var(--flow-uncovered);
-		stroke: var(--flow-outline);
-		stroke-width: 1;
-		stroke-dasharray: 2 2;
-	}
-
-	/* ---- Labels ------------------------------------------------------------ */
-
-	.label {
-		font-family: var(--font-ui);
-		font-size: var(--text-small);
-		fill: var(--ink-value);
-	}
-
-	.label .name {
-		font-weight: 600;
-		fill: var(--ink-body);
-	}
-
-	.label .value {
-		font-family: var(--font-num);
-		fill: var(--ink-body);
-	}
-
-	.label .detail {
-		font-size: var(--text-caption);
-		fill: var(--ink-caption);
-	}
-
-	/* A segment's operating income, under Operating profit's own figures. */
-	.label .callout {
-		font-size: var(--text-caption);
-		fill: var(--ink-secondary);
 	}
 
 	/* ---- The phone's list ---------------------------------------------------- */
