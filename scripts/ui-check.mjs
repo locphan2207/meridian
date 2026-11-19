@@ -1551,7 +1551,7 @@ async function phoneTabs(page, where) {
 			 * card — a sheet inside the screen, a 16:9 preview, the size line
 			 * and its note — or disabled with the section's reason as its title.
 			 */
-			const share = page.locator('#drawer-panel .action.phone button[aria-haspopup="dialog"]');
+			const share = page.locator('#drawer-panel .title-action button[aria-haspopup="dialog"]');
 			check(`${where}: the Earnings tab has a Share button`, (await share.count()) === 1, {});
 			if ((await share.count()) === 1) {
 				await page
@@ -1850,7 +1850,7 @@ async function suitePhone(browser) {
 		 * the same three checks as the view under it.
 		 */
 		if (name === 'map') {
-			const share = view.getByRole('button', { name: 'Share', exact: true });
+			const share = view.getByRole('button', { name: /^Share/ });
 			check('phone: map has a Share button', (await share.count()) === 1);
 			if (await share.count()) {
 				const box = await share.boundingBox();
