@@ -1556,7 +1556,7 @@ async function phoneTabs(page, where) {
 			if ((await share.count()) === 1) {
 				await page
 					.waitForFunction(
-						() => !/still loading/.test(document.querySelector('#drawer-panel .action.phone button')?.getAttribute('title') ?? ''),
+						() => !/still loading/.test(document.querySelector('#drawer-panel .title-action button')?.getAttribute('title') ?? ''),
 						null,
 						{ timeout: 30000 }
 					)
@@ -1565,9 +1565,10 @@ async function phoneTabs(page, where) {
 				const box = await share.boundingBox();
 				const vw = await page.evaluate(() => innerWidth);
 				check(`${where}: Share is on screen`, !!box && box.x >= 0 && box.x + box.width <= vw + 0.5, box);
+				/* The title names the button when there is a card (hover), and is the reason when there is not. */
 				const reason = await share.getAttribute('title');
-				if (reason) {
-					check(`${where}: a disabled Share says why`, (await share.getAttribute('aria-disabled')) === 'true', { reason });
+				if ((await share.getAttribute('aria-disabled')) === 'true') {
+					check(`${where}: a disabled Share says why`, !!reason, { reason });
 				} else {
 					await share.click();
 					const sheet = page.locator('[role="dialog"][aria-labelledby$="-panel-title"]');
