@@ -209,10 +209,7 @@
 			     the chain tab does: only this tab wants the reported quarters, and
 			     threading them through here would put a fetch the other five tabs
 			     never use on every drawer render. -->
-			{#if earningsAction && viewport.compact}
-				<div class="action phone">{@render earningsAction()}</div>
-			{/if}
-			<EarningsTab {symbol} {record} />
+			<EarningsTab {symbol} {record} action={viewport.compact ? earningsAction : undefined} />
 		{:else if terminal.tab === 'chain'}
 			<OptionChainTab {symbol} {view} />
 		{:else}
@@ -362,12 +359,6 @@
 		align-self: center;
 		display: flex;
 		margin: -1px 0;
-	}
-
-	/* On a phone, its own row at the panel's top right, above the tab's heading. */
-	.action.phone {
-		justify-content: flex-end;
-		margin: 12px 12px 0;
 	}
 
 	/*
