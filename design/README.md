@@ -1171,15 +1171,16 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
-- **2026-11-19 — Share is icon-only on a phone** (owner, from a phone: the chip
-  "looks so out of place… maybe they can just be the icon only"). Below 768 the
-  Share button is the glyph alone — no fill, no border, the caption ink, a tint
-  when pressed or open — still named "Share" for a screen reader and still a
-  `--target` to press. A bordered chip with a word in it was the loudest thing
-  on a 390px line of small caps, and on the Earnings tab it had a whole row to
-  itself above the heading; there the icon now sits at the right of "The
-  earnings read", on the heading's line. From 768 it is unchanged: icon and
-  the word.
+- **2026-11-19 — Share is icon only at every width** (owner, from a phone: the
+  chip "looks so out of place… maybe they can just be the icon only", then
+  extended to the desk). Share is the glyph alone — no fill, no border, the
+  caption ink, a tint when pressed or open — named "Share NVDA" for a screen
+  reader and by its hover title, and still a `--target` to press. A bordered
+  chip with a word in it was the loudest thing on a line of small caps, and on a
+  phone's Earnings tab it had a whole row to itself above the heading; there
+  the icon now sits at the right of "The earnings read", on the heading's line.
+  On the desk it stays where it was: the tab bar's right, Signal Read's
+  corner, the map header.
 - **2026-11-18 — Share, and the first card** (#268, #269; owner approved the
   boards "as drawn"). A Share chip in Signal Read's top-right corner opens a
   glass panel (the search panel's fill, blur and ring at `--r-share`, 16px):
