@@ -353,12 +353,14 @@
 	}
 
 	/* The tab's action, centred in the bar: the bar is 31px at the desk and the
-	   button 32, so it overhangs the rule by a hair rather than growing the bar. */
+	   button 32, so it overhangs the rule by a hair rather than growing the bar.
+	   Its press area (44px below 1024) is wider than the icon, so it keeps 3px
+	   from the bar's 6px padding rather than push the column sideways. */
 	.action {
 		flex: none;
 		align-self: center;
 		display: flex;
-		margin: -1px 0;
+		margin: -1px 3px -1px 0;
 	}
 
 	/*
