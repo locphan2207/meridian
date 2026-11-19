@@ -1405,13 +1405,20 @@ async function searchGlass(page, where, { opaque = false } = {}) {
  * 2026). Read from the bar's text, shown or not, so it holds at every width.
  */
 async function condensedMove(page, where) {
+	// The move is drawn once the name's price lands; until then the bar holds
+	// a skeleton, and reading it then found nothing (empty text, 18 November
+	// 2026, after hours). Waited for in the DOM, shown or not, as it is read.
+	const drawn = await page
+		.waitForSelector('[data-condensed-bar] .change', { state: 'attached', timeout: 15000 })
+		.then(() => true)
+		.catch(() => false);
 	const text = await page.evaluate(
 		() => document.querySelector('[data-condensed-bar] .change')?.textContent.replace(/\s+/g, ' ').trim() ?? ''
 	);
 	check(
 		`${where}: the condensed bar reads the move as "+0.39% +1.39", no brackets`,
 		/^[+−]\d[\d.,]*% [+−]\d[\d.,]*$/.test(text),
-		{ text }
+		{ text, drawn }
 	);
 }
 

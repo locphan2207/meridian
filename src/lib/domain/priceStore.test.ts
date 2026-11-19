@@ -111,12 +111,28 @@ describe('merge', () => {
 			1000
 		);
 		expect(count).toEqual({ priced: 2, unanswered: 0, failed: 0, behind: 0 });
-		expect(held.get('A')).toEqual({
-			px: 10,
-			pct: 1,
-			session: 'regular',
-			at: 1000
-		});
+		expect(held.get('A')).toMatchObject({ px: 10, pct: 1, session: 'regular', at: 1000 });
+		expect(held.get('A')!.sessionPrev!.close).toBeCloseTo(10 / 1.01, 9);
+	});
+
+	it("keeps the session's previous close, dated, through the sweeps after the close", () => {
+		const held = new Map<string, Entry>();
+		// 18 November 2026, 15:59:40 ET and 16:40 ET.
+		const inSession = Date.UTC(2026, 10, 18, 20, 59, 40);
+		const after = Date.UTC(2026, 10, 18, 21, 40);
+		merge(held, [{ symbols: ['AAPL'], quotes: new Map([['AAPL', q(352.4, 0.14, { change: 0.49 })]]) }], inSession);
+		expect(held.get('AAPL')!.sessionPrev).toEqual({ date: '2026-11-18', close: 352.4 - 0.49 });
+		merge(
+			held,
+			[{ symbols: ['AAPL'], quotes: new Map([['AAPL', q(351.65, -0.23, { change: -0.8, session: 'post', prevClose: 352.78 })]]) }],
+			after
+		);
+		expect(held.get('AAPL')).toMatchObject({ px: 351.65, prevClose: 352.78, at: after });
+		expect(held.get('AAPL')!.sessionPrev!.close).toBeCloseTo(351.91, 9);
+		// A store started after the close has none.
+		const cold = new Map<string, Entry>();
+		merge(cold, [{ symbols: ['AAPL'], quotes: new Map([['AAPL', q(351.65, -0.23, { session: 'post' })]]) }], after);
+		expect(cold.get('AAPL')!.sessionPrev).toBeUndefined();
 	});
 
 	it('keeps the previous value and its time for a failed batch, never blanking it', () => {
@@ -434,6 +450,7 @@ describe('previousClosesConfirmed and the move it allows', () => {
 		lastClose: 186.64,
 		closeDate: '2026-11-06',
 		prevClose: 181.6,
+		sessionPrev: { date: '2026-11-06', close: 181.6 },
 		at: 1
 	};
 	// The screener a session behind at a price that is not that session's close.
@@ -535,7 +552,12 @@ describe('a fund after the close: no screener row', () => {
 	});
 
 	it('without the quote page, measures from a confirmed previous close, as a stock', () => {
-		const h = headline({ ...spy, prevClose: 732.44 }, join, 'SPY', '2026-11-18')!;
+		const h = headline(
+			{ ...spy, prevClose: 732.44, sessionPrev: { date: '2026-11-18', close: 732.44 } },
+			join,
+			'SPY',
+			'2026-11-18'
+		)!;
 		expect(h.change).toBeCloseTo(-2.19, 9);
 		expect(h.pct).toBeCloseTo((730.25 / 732.44 - 1) * 100, 9);
 	});
@@ -573,5 +595,51 @@ describe('a fund after the close: no screener row', () => {
 		const aapl: Entry = { px: 351.65, pct: -0.23, change: -0.8, session: 'post', lastClose: 352.45, closeDate: '2026-11-18', at: 1 };
 		const page: SessionJoin = { ...join, stated: () => ({ date: '2026-11-18', px: 352.45, change: 9, pct: 9 }) };
 		expect(headline(aapl, page, 'AAPL')!.pct).toBe(0.15);
+	});
+});
+
+describe('a row whose own previous close is a session stale', () => {
+	// 18 November 2026 after the close: the anchor's row stated the 17th's
+	// close, confirming the session, while AAPL's stated the 16th's ($352.78)
+	// — as 408 of 503 S&P rows did that evening. The 17th's was $351.91.
+	const anchor = { date: '2026-11-18', symbol: 'MSFT', close: 508.29, change: 2.05 };
+	const undated: SessionJoin = { date: '2026-11-18', last: '2026-11-18', anchor, screened: () => undefined };
+	const aapl: Entry = {
+		px: 351.65,
+		pct: -0.23,
+		change: -0.8,
+		session: 'post',
+		lastClose: 352.45,
+		closeDate: '2026-11-18',
+		prevClose: 352.78,
+		sessionPrev: { date: '2026-11-18', close: 351.91 },
+		at: 1
+	};
+
+	it('has no move, never the 16th-to-18th −0.09%', () => {
+		const h = headline(aapl, undated, 'AAPL', '2026-11-18')!;
+		expect(h).toMatchObject({ px: 352.45, basis: 'close', closeDate: '2026-11-18' });
+		expect(h.pct).toBeUndefined();
+		expect(h.change).toBeUndefined();
+	});
+
+	it("measures the row once its previous close is the one the session's live move used", () => {
+		const h = headline({ ...aapl, prevClose: 351.91 }, undated, 'AAPL', '2026-11-18')!;
+		expect(h.change).toBeCloseTo(0.54, 9);
+		expect(h.pct).toBeCloseTo((352.45 / 351.91 - 1) * 100, 9);
+	});
+
+	it('vouches for nothing without a capture from that session', () => {
+		const right = { ...aapl, prevClose: 351.91 };
+		expect(headline({ ...right, sessionPrev: undefined }, undated, 'AAPL', '2026-11-18')!.pct).toBeUndefined();
+		// Yesterday's capture, the store having slept through today's session.
+		expect(
+			headline({ ...right, sessionPrev: { date: '2026-11-17', close: 351.91 } }, undated, 'AAPL', '2026-11-18')!.pct
+		).toBeUndefined();
+	});
+
+	it('leaves a move the join established as the join had it', () => {
+		const previous: SessionJoin = { ...undated, basis: 'previous', screened: () => ({ close: 351.91 }) };
+		expect(headline(aapl, previous, 'AAPL', '2026-11-18')!.pct).toBeCloseTo((352.45 / 351.91 - 1) * 100, 9);
 	});
 });
