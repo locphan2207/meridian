@@ -12,6 +12,7 @@
 		type EarningsVerdict,
 		type Reaction
 	} from '$lib/domain/earnings';
+	import type { Snippet } from 'svelte';
 	import { cap, monthDayYear, NONE, numOr, pctOr, signedOr, usd } from '$lib/domain/format';
 	import { nextPrintParts } from '$lib/domain/nextReport';
 	import { bars } from '$lib/state/bars.svelte';
@@ -25,9 +26,11 @@
 	interface Props {
 		symbol: string;
 		record: CompanyRecord;
+		/** The tab's Share icon on a phone, set at the right of the read's heading rather than on a row of its own. */
+		action?: Snippet;
 	}
 
-	let { symbol, record }: Props = $props();
+	let { symbol, record, action }: Props = $props();
 
 	const history = $derived(earningsHistory.get(symbol));
 	const next = $derived(record.company?.earnings);
@@ -155,8 +158,13 @@
 	-->
 	<section class="opening" aria-label="The earnings read">
 		<div class="lead">
+			{#if !failed || action}
+				<div class="title-row">
+					{#if !failed}<h2 class="title">The earnings read</h2>{/if}
+					{#if action}<div class="title-action">{@render action()}</div>{/if}
+				</div>
+			{/if}
 			{#if !failed}
-				<h2 class="title">The earnings read</h2>
 				{#if pending}
 					<Skeleton width="80%" height="28px" />
 				{:else}
@@ -502,6 +510,22 @@
 		font-size: var(--text-ui);
 		font-weight: 600;
 		color: var(--ink-body);
+	}
+
+	/* The heading and, on a phone, the Share icon at its right; the icon's
+	   padding is pulled back so it neither grows the row nor leaves the
+	   heading's line. */
+	.title-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.title-action {
+		flex: none;
+		display: flex;
+		margin: -6px -6px -6px 0;
 	}
 
 	.num {

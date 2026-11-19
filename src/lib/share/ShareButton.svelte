@@ -80,12 +80,13 @@
 		aria-haspopup="dialog"
 		aria-disabled={unavailable ? 'true' : undefined}
 		title={unavailable}
+		aria-label={title}
 		onclick={toggle}
 	>
 		<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			<path d="M7 9V1.5M4 4l3-2.5L10 4M2.5 8v3.5h9V8" />
 		</svg>
-		Share
+		<span class="label">Share</span>
 	</button>
 	{#if shown}
 		<SharePanel id="{id}-panel" {title} {link} {ready} {card} {note} />
@@ -128,14 +129,32 @@
 		cursor: default;
 	}
 
-	/* A phone sets it in a line of small caps (Signal Read's eyebrow): the
-	   label's size and a 26px chip, its press still `--target`. */
+	/* A phone: the glyph alone, a quiet icon in the line of chrome it sits in
+	   (no chip, no border), still `--target` to press. A tint on hover and
+	   while its panel is open. The name is the `aria-label`. */
 	@media (max-width: 767px) {
 		.button {
-			height: 26px;
-			padding: 0 9px;
-			gap: 5px;
-			font-size: var(--text-caption);
+			justify-content: center;
+			height: auto;
+			padding: 6px;
+			background: none;
+			box-shadow: none;
+			color: var(--ink-caption);
+		}
+
+		.button:hover:not(:disabled):not([aria-disabled='true']),
+		.button[aria-expanded='true'] {
+			background: var(--ink-hover);
+			color: var(--ink-body);
+		}
+
+		.button:disabled,
+		.button[aria-disabled='true'] {
+			color: var(--ink-tertiary);
+		}
+
+		.label {
+			display: none;
 		}
 	}
 </style>
