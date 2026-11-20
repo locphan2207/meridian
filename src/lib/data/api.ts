@@ -385,6 +385,14 @@ export interface ApiTargets {
 	buy: number;
 	hold: number;
 	sell: number;
+	/**
+	 * `true` when Nasdaq published a target but it is not shown: a recent
+	 * split, and the target could not be shown to be in new shares
+	 * (`domain/splits.ts` `perShareShown`). `low`, `mean` and `high` are then
+	 * absent. Drawn as a dash in the target's slot, never as "no published
+	 * target", which would be false. Absent otherwise.
+	 */
+	withheld?: true;
 }
 
 /**
