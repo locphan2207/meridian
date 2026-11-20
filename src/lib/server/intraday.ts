@@ -59,9 +59,11 @@ import {
 	type SessionPack
 } from '$lib/domain/intraday';
 import { INDEX_FUNDS } from '$lib/domain/relative';
+import { factorAfter } from '$lib/domain/splits';
 import { cached } from './cache';
 import { intradayHistory } from './history/drivers';
 import * as priceStore from './prices';
+import { splitsOf } from './splits';
 import { intradaySession, type AssetClass } from './sources/nasdaq';
 import { SECTOR_FUNDS, sp500 } from './sources/ssga';
 
@@ -289,13 +291,17 @@ export function latest(): Promise<SessionPack[]> {
 
 /**
  * One name's stored sessions, oldest first, and the stored sessions it is a
- * gap in. A store that cannot be read throws — that is not the same answer as
+ * gap in. A session stored before a split the calendar lists as in effect is
+ * read in today's shares — its closes divided by the split's factor — and is
+ * never rewritten: what was stored is what traded. No upstream restates our
+ * own store, so there is nothing to tell here, unlike the daily bars
+ * (`server/splits.ts`). A store that cannot be read throws — that is not the same answer as
  * a store with nothing for the name, and the client labels the two
  * differently.
  */
 export async function sessionsFor(symbol: string): Promise<ApiIntradayHistory> {
 	const store = intradayHistory();
-	const packs = await latest();
+	const [packs, splits] = await Promise.all([latest(), splitsOf(symbol)]);
 	const oldestFirst = [...packs].sort((a, b) => (a.date < b.date ? -1 : 1));
 
 	return {
@@ -307,8 +313,11 @@ export async function sessionsFor(symbol: string): Promise<ApiIntradayHistory> {
 			.map((p) => ({
 				date: p.date,
 				closeAt: easternStamp(easternInstant(p.date, p.closeMinute ?? SESSION_CLOSE_MINUTE)),
+				// In today's shares: divided by any split since the session.
 				points: p.rows[symbol].flatMap((close, i) =>
-					close === null ? [] : [{ at: easternStamp(easternInstant(p.date, bucketMinute(i))), close }]
+					close === null
+						? []
+						: [{ at: easternStamp(easternInstant(p.date, bucketMinute(i))), close: close / factorAfter(p.date, splits) }]
 				)
 			})),
 		gaps: oldestFirst.filter((p) => p.gaps.includes(symbol)).map((p) => p.date)

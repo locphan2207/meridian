@@ -100,6 +100,7 @@ import { UpstreamError } from './http';
 import { price, ready } from './prices';
 import * as cboe from './sources/cboe';
 import * as nasdaq from './sources/nasdaq';
+import { dailyBars } from './splits';
 import { BENCHMARK } from './tape';
 
 /** One listing's columns, with when they were read (`domain/screenColumns.ts`). */
@@ -282,7 +283,7 @@ class Warmer {
 		for (const s of this.#rows.keys()) if (!keep.has(s)) this.#rows.delete(s);
 
 		// Fetched once for the pass. Every relative figure is measured against it.
-		const bench = await nasdaq.bars(BENCHMARK, HISTORY_DAYS).catch(() => [] as nasdaq.Bar[]);
+		const bench = await dailyBars(BENCHMARK, HISTORY_DAYS).catch(() => [] as nasdaq.Bar[]);
 
 		let next = 0;
 		let read = 0;
@@ -356,7 +357,7 @@ export function status(): WarmerStatus {
 
 /** One listing's columns, read now and not held: `scripts/api-check.mjs`'s probe. */
 export async function readColumns(symbol: string): Promise<ScreenRow | null> {
-	const bench = await nasdaq.bars(BENCHMARK, HISTORY_DAYS).catch(() => [] as nasdaq.Bar[]);
+	const bench = await dailyBars(BENCHMARK, HISTORY_DAYS).catch(() => [] as nasdaq.Bar[]);
 	return loadRow(symbol, bench);
 }
 
@@ -385,7 +386,7 @@ async function loadRow(
 			keep ? Promise.resolve(null) : nasdaq.valuation(sym),
 			keep ? Promise.resolve(null) : nasdaq.summary(sym),
 			keep ? Promise.resolve(null) : nasdaq.targets(sym),
-			nasdaq.bars(sym, HISTORY_DAYS),
+			dailyBars(sym, HISTORY_DAYS),
 			cboe.iv30(sym)
 		]);
 
