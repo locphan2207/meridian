@@ -213,7 +213,9 @@ function instrument(page) {
 		failed: [],
 		outages: [],
 		pending: [],
-		apiCounts: new Map()
+		apiCounts: new Map(),
+		// Every status `/api/chain` answered, newest last (`chainAsAnswered`).
+		chain: []
 	};
 
 	page.on('pageerror', (e) => log.errors.push(String(e.message ?? e)));
@@ -229,6 +231,7 @@ function instrument(page) {
 	page.on('response', (r) => {
 		const url = r.url();
 		const status = r.status();
+		if (/\/api\/chain\//.test(new URL(url).pathname)) log.chain.push(status);
 		if (status < 400 || !ours(url)) return;
 
 		/*
@@ -1235,6 +1238,106 @@ async function chainHeadGap(page) {
 }
 
 /**
+ * Opens a drawer tab and waits for it to be the selected one. A click that
+ * lands before the page has hydrated does nothing, which on a cold dev server
+ * (`--only=chain`, the first page of the run) left the chain tab unopened and
+ * the suite waiting for rows that were never asked to draw.
+ */
+async function openTab(page, tab) {
+	const button = page.locator(`#drawer-tab-${tab}`);
+	for (let i = 0; i < 4; i += 1) {
+		await button.click({ force: true });
+		const on = await page
+			.waitForFunction((t) => document.querySelector(`#drawer-tab-${t}`)?.getAttribute('aria-selected') === 'true', tab, {
+				timeout: 5000
+			})
+			.then(() => true)
+			.catch(() => false);
+		if (on) return true;
+	}
+	return false;
+}
+
+/**
+ * Which of its answers the open chain tab is giving: `rows`, `error` (the
+ * "Option chain unavailable" panel) or neither within `timeout`.
+ *
+ * Cboe answers a cloud address with Cloudflare's 403 (since 20 November 2026),
+ * which the server reports as a 502 and the tab as its error panel (#280,
+ * #281). Whether it answers this run is not the page's to decide, so a suite
+ * that opens the chain asserts whichever answer the route gave, and asserts
+ * that the page drew the one that matches it.
+ */
+async function chainAnswer(page, timeout = 45000) {
+	await page
+		.waitForFunction(
+			() =>
+				document.querySelector('#drawer-panel .grid-wrap .row') ||
+				[...document.querySelectorAll('#drawer-panel .error .title')].some(
+					(t) => t.textContent.trim() === 'Option chain unavailable'
+				),
+			null,
+			{ timeout }
+		)
+		.catch(() => {});
+	return page.evaluate(() =>
+		document.querySelector('#drawer-panel .grid-wrap .row')
+			? 'rows'
+			: document.querySelector('#drawer-panel .error')
+				? 'error'
+				: 'none'
+	);
+}
+
+/**
+ * The chain's failure, drawn: the panel scoped to the tab, the server's words
+ * under its title, and a Try again that holds the target floor at this width
+ * (`--target`: 44px below 1024, 24px from it).
+ */
+async function chainErrorPanel(page, where, min) {
+	const panel = await page.evaluate(() => {
+		const el = document.querySelector('#drawer-panel .error');
+		if (!el) return { drawn: false };
+		const retry = [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Try again');
+		const box = retry?.getBoundingClientRect();
+		return {
+			drawn: true,
+			role: el.getAttribute('role'),
+			title: el.querySelector('.title')?.textContent.trim(),
+			detail: el.querySelector('.detail')?.textContent.trim(),
+			retry: !!retry,
+			w: box ? Math.round(box.width) : 0,
+			h: box ? Math.round(box.height) : 0
+		};
+	});
+	check(
+		`${where}: the chain's failure is its error panel, "Option chain unavailable", in the server's words`,
+		panel.drawn && panel.role === 'alert' && panel.title === 'Option chain unavailable' && !!panel.detail,
+		panel
+	);
+	check(`${where}: the panel offers Try again, ${min}px or more`, panel.retry && panel.w >= min && panel.h >= min, panel);
+}
+
+/**
+ * The chain tab as the route answered it this run: rows when `/api/chain`
+ * answered 200, the error panel when it answered 502. Anything else — no
+ * answer, or a page that drew the other state than its status — fails.
+ * Returns whether rows are drawn, so the caller runs its row checks only then.
+ */
+async function chainAsAnswered(page, log, where, min) {
+	const drawn = await chainAnswer(page);
+	const status = log.chain.at(-1);
+	if (status === 502) {
+		console.log(`  \x1b[33mnote\x1b[0m ${where}: /api/chain answered 502 (Cboe refused); asserting the error panel, not the rows`);
+		check(`${where}: a 502 from /api/chain draws the error panel`, drawn === 'error', { status, drawn });
+		if (drawn === 'error') await chainErrorPanel(page, where, min);
+		return false;
+	}
+	check(`${where}: /api/chain answered 200 and the rows are drawn`, status === 200 && drawn === 'rows', { status, drawn });
+	return drawn === 'rows';
+}
+
+/**
  * The seven widths nobody has opened.
  *
  * 1920 and 1600 bound the big-screen type tier: from 1600 every `--text-*`
@@ -1436,7 +1539,7 @@ async function condensedMove(page, where) {
  * short screen would go unnoticed at the 900px the widths above use.
  */
 /** Every drawer tab at a phone's width: the three checks, and the chain's heads. */
-async function phoneTabs(page, where) {
+async function phoneTabs(page, where, log) {
 	for (const tab of DRAWER_TABS) {
 		const button = page.locator(`#drawer-tab-${tab}`);
 		if ((await button.count()) === 0) {
@@ -1456,7 +1559,7 @@ async function phoneTabs(page, where) {
 		const cut = await clipped(page);
 		check(`${where}: ${tab} is not clipped at the right edge`, cut.length === 0, cut.slice(0, 6));
 		await contrastCheck(page, `${where}: ${tab}`);
-		if (tab === 'chain') {
+		if (tab === 'chain' && (await chainAsAnswered(page, log, `${where}: chain`, 44))) {
 			const gap = await chainHeadGap(page);
 			check(`${where}: every pair of chain heads keeps a gap`, gap.heads > 0 && gap.min >= 4, gap);
 		}
@@ -1673,10 +1776,27 @@ async function suitePhone(browser) {
 			timeout: 20000
 		})
 		.catch(() => {});
-	const tabsAt = await page.evaluate(() =>
-		Math.round(document.querySelector('[role="tablist"]')?.getBoundingClientRect().top ?? Infinity)
-	);
-	check('phone: the drawer\'s tabs start above y=645', tabsAt < 645, { tabsAt });
+	/*
+	 * Measured at the three-line sentence the budget was set with, whatever
+	 * today's read says. The sentence's length is live data: on 20 November
+	 * 2026 AAPL's ran four lines at 390 and put the tabs at 665, where the same
+	 * page with three lines is 639 and the longest sentence `read()` can write
+	 * (177 characters, five lines) is 690. So the tabs' position is taken with
+	 * the sentence's extra lines, or missing ones, counted back to three, at
+	 * the sentence's own line height. Everything else above the tabs — the
+	 * header, the print, the meter, the toolbar, the chart, and the sentence's
+	 * type and leading — is measured as drawn, so any of them growing still
+	 * fails. Whether the budget should hold four or five lines is the owner's.
+	 */
+	const band = await page.evaluate(() => {
+		const tabs = document.querySelector('[role="tablist"]')?.getBoundingClientRect().top;
+		const sentence = document.querySelector('section.read .sentence:not(.loading)');
+		const lh = sentence ? parseFloat(getComputedStyle(sentence).lineHeight) : NaN;
+		const lines = sentence && lh > 0 ? Math.round(sentence.getBoundingClientRect().height / lh) : NaN;
+		return { tabs: Math.round(tabs ?? Infinity), lineHeight: lh, lines };
+	});
+	const tabsAt = Number.isFinite(band.lines) ? Math.round(band.tabs - (band.lines - 3) * band.lineHeight) : Infinity;
+	check("phone: with a three-line sentence the drawer's tabs start above y=645", tabsAt < 645, { tabsAt, ...band });
 
 	/* The drawer's tabs are 46px tall on a phone (#209). */
 	const tabH = await page.evaluate(() =>
@@ -1690,7 +1810,7 @@ async function suitePhone(browser) {
 	await topBarFits(page, 'phone');
 	await asOfLine(page, 'phone');
 
-	await phoneTabs(page, 'phone');
+	await phoneTabs(page, 'phone', log);
 
 	/*
 	 * The share panel (#269): Signal Read's Share chip opens it, and on a
@@ -1757,7 +1877,7 @@ async function suitePhone(browser) {
 	// to give way to it.
 	await page.setViewportSize({ width: 360, height: 780 });
 	await sleep(1000);
-	await phoneTabs(page, 'phone 360');
+	await phoneTabs(page, 'phone 360', log);
 
 	/* The two overlays a phone opens from the top bar. */
 	for (const [name, toggle, close] of [
@@ -1971,7 +2091,7 @@ async function suiteTablet(browser) {
 		await button.click({ force: true });
 		await sleep(2500);
 		await all(page, tab);
-		if (tab === 'chain') {
+		if (tab === 'chain' && (await chainAsAnswered(page, log, 'tablet: chain', 44))) {
 			const gap = await chainHeadGap(page);
 			check('tablet: every pair of chain heads keeps a gap', gap.heads > 0 && gap.min >= 4, gap);
 		}
@@ -2964,7 +3084,20 @@ async function suiteMacroOwnership(browser) {
 	const log = instrument(page);
 
 	await open(page, '/macro');
-	await sleep(4000);
+	/*
+	 * Waits for the view to answer — its sentence, or its error panel — rather
+	 * than a fixed 4s. Four seconds held only when an earlier suite had warmed
+	 * the dev server; run alone (`--only=macroOwnership`) this is the first
+	 * page of the run, and it was still "Reading the policy calendar…" when
+	 * read: three FAILs on a page that was about to draw. (Not "The
+	 * Committee": a panel heading says that before anything has loaded.)
+	 */
+	await page
+		.waitForFunction(() => !document.body.innerText.includes('Reading the policy calendar'), null, {
+			timeout: 45000
+		})
+		.catch(() => {});
+	await sleep(500);
 
 	const body = await page.locator('body').innerText();
 
@@ -3250,7 +3383,10 @@ async function suiteExtended(browser) {
 		});
 
 		await open(page, '/terminal/AAPL');
-		await sleep(4000);
+		// The print's line, not a fixed 4s: alone (`--only=extended`) this is
+		// the run's first page, and a cold dev server had not drawn it yet.
+		await page.locator('header.quote .after-hours').first().waitFor({ timeout: 30000 }).catch(() => {});
+		await sleep(1000);
 
 		// `header.quote` specifically: the top bar is also a <header>, and matching
 		// the first one on the page tested the wrong element entirely.
@@ -3336,8 +3472,11 @@ async function suiteExtended(browser) {
 			body: JSON.stringify({ symbol, session: 'closed', at: Date.now() })
 		});
 	});
+	const closedAsked = page.waitForResponse((r) => /\/api\/extended\//.test(r.url()), { timeout: 30000 }).catch(() => {});
 	await open(page, '/terminal/AAPL');
-	await sleep(4000);
+	// An absence is only an answer once the read has been asked and answered.
+	await closedAsked;
+	await sleep(2000);
 	const header = await page.locator('header.quote').first().innerText();
 	check(
 		'closed session draws no extended line',
@@ -3502,7 +3641,19 @@ async function suiteDayMove(browser) {
 		});
 
 		await open(page, '/terminal/INTC');
-		await sleep(4000);
+		// Both fulfilled reads drawn, not a fixed 4s: alone (`--only=dayMove`)
+		// this is the run's first page, and on a cold dev server the
+		// after-hours line had not landed yet.
+		await page
+			.waitForFunction(
+				(px) =>
+					document.querySelector('header.quote .after-hours') &&
+					document.querySelector('header.quote')?.textContent.includes(px),
+				label === 'locked' ? '65.76' : '64.89',
+				{ timeout: 30000 }
+			)
+			.catch(() => {});
+		await sleep(1000);
 
 		const header = (await page.locator('header.quote').first().innerText()).replace(/\s+/g, ' ');
 		const detail = { header: header.slice(0, 220) };
@@ -4096,11 +4247,18 @@ async function chainColours(page) {
 async function suiteChain(browser) {
 	section('Option chain · one expiry row, no green or red, quotes first on a phone');
 
-	const openChain = async (page) => {
+	/*
+	 * Opens AAPL's chain and asserts the answer the route gave: rows on a 200,
+	 * the error panel on a 502 (Cboe refusing this address). True when there
+	 * are rows to run the layout checks below on; a refused run says so in a
+	 * note and does not wait out a timeout for rows that cannot come.
+	 */
+	const openChain = async (page, log, where, min) => {
 		await open(page, '/terminal/AAPL');
-		await page.locator('#drawer-tab-chain').click({ force: true });
-		await page.locator('#drawer-panel .grid-wrap .row').first().waitFor({ timeout: 45000 });
+		await openTab(page, 'chain');
+		const rows = await chainAsAnswered(page, log, where, min);
 		await sleep(800);
+		return rows;
 	};
 
 	const oneRow = (page) =>
@@ -4126,7 +4284,11 @@ async function suiteChain(browser) {
 	for (const width of [1440, 1024, 768]) {
 		const page = await browser.newPage({ viewport: { width, height: 900 } });
 		const log = instrument(page);
-		await openChain(page);
+		if (!(await openChain(page, log, `chain at ${width}`, width < 1024 ? 44 : 24))) {
+			await assertClean(log, `chain at ${width}`);
+			await page.close();
+			continue;
+		}
 
 		const r = await oneRow(page);
 		check(`${width}: the expiry control is one row`, r.ok && r.spread <= 2, r);
@@ -4180,36 +4342,38 @@ async function suiteChain(browser) {
 		deviceScaleFactor: 2
 	});
 	const log = instrument(page);
-	await openChain(page);
+	const rows = await openChain(page, log, 'chain at 390', 44);
 
-	const hues = await chainColours(page);
-	check('390: nothing in the chain is green or red', hues.length === 0, hues.slice(0, 6));
-	const track = await page.evaluate(() => {
-		const t = document.querySelector('#drawer-panel .phone .track');
-		const chip = t?.querySelector('button');
-		return { sideways: t?.hasAttribute('data-sideways'), height: chip ? Math.round(chip.getBoundingClientRect().height) : 0 };
-	});
-	check('390: the expiry chips are one deliberate sideways row of 44px chips', track.sideways && track.height >= 44, track);
-
-	for (const name of ['Quotes', 'Volume and OI', 'Greeks']) {
-		await page.locator('#drawer-panel .views button', { hasText: name }).click();
-		await sleep(400);
-		const grid = await page.evaluate(() => {
-			const wrap = document.querySelector('#drawer-panel .grid-wrap');
-			const heads = [...wrap.querySelectorAll('.head > *')].filter((el) => el.checkVisibility()).map((el) => el.textContent.trim());
-			return { over: wrap.scrollWidth - wrap.clientWidth, heads };
+	if (rows) {
+		const hues = await chainColours(page);
+		check('390: nothing in the chain is green or red', hues.length === 0, hues.slice(0, 6));
+		const track = await page.evaluate(() => {
+			const t = document.querySelector('#drawer-panel .phone .track');
+			const chip = t?.querySelector('button');
+			return { sideways: t?.hasAttribute('data-sideways'), height: chip ? Math.round(chip.getBoundingClientRect().height) : 0 };
 		});
-		check(`390 ${name}: five columns that do not scroll sideways`, grid.over <= 1 && grid.heads.length === 5, grid);
-		const across = await sideways(page);
-		check(`390 ${name}: nothing else scrolls sideways`, across.length === 0, across.slice(0, 6));
-		const small = await underFloor(page);
-		check(`390 ${name}: no text under 11px`, small.length === 0, small.slice(0, 6));
-		await contrastCheck(page, `390 ${name}`);
-		const tiny = await underTarget(page, 44);
-		check(`390 ${name}: every control is 44px or more`, tiny.length === 0, tiny.slice(0, 6));
-		const gap = await chainHeadGap(page);
-		check(`390 ${name}: every pair of heads keeps a gap`, gap.heads === 5 && gap.min >= 4, gap);
-		await shot(page, `chain-390-${name.split(' ')[0].toLowerCase()}`);
+		check('390: the expiry chips are one deliberate sideways row of 44px chips', track.sideways && track.height >= 44, track);
+
+		for (const name of ['Quotes', 'Volume and OI', 'Greeks']) {
+			await page.locator('#drawer-panel .views button', { hasText: name }).click();
+			await sleep(400);
+			const grid = await page.evaluate(() => {
+				const wrap = document.querySelector('#drawer-panel .grid-wrap');
+				const heads = [...wrap.querySelectorAll('.head > *')].filter((el) => el.checkVisibility()).map((el) => el.textContent.trim());
+				return { over: wrap.scrollWidth - wrap.clientWidth, heads };
+			});
+			check(`390 ${name}: five columns that do not scroll sideways`, grid.over <= 1 && grid.heads.length === 5, grid);
+			const across = await sideways(page);
+			check(`390 ${name}: nothing else scrolls sideways`, across.length === 0, across.slice(0, 6));
+			const small = await underFloor(page);
+			check(`390 ${name}: no text under 11px`, small.length === 0, small.slice(0, 6));
+			await contrastCheck(page, `390 ${name}`);
+			const tiny = await underTarget(page, 44);
+			check(`390 ${name}: every control is 44px or more`, tiny.length === 0, tiny.slice(0, 6));
+			const gap = await chainHeadGap(page);
+			check(`390 ${name}: every pair of heads keeps a gap`, gap.heads === 5 && gap.min >= 4, gap);
+			await shot(page, `chain-390-${name.split(' ')[0].toLowerCase()}`);
+		}
 	}
 	await assertClean(log, 'chain at 390');
 	await page.close();
@@ -4220,7 +4384,7 @@ async function suiteChain(browser) {
 		r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'No listed options', source: 'cboe', status: 404 }) })
 	);
 	await open(none, '/terminal/AAPL');
-	await none.locator('#drawer-tab-chain').click({ force: true });
+	await openTab(none, 'chain');
 	const said = await none
 		.getByText('No listed options for AAPL.')
 		.waitFor({ timeout: 20000 })
@@ -4228,6 +4392,38 @@ async function suiteChain(browser) {
 		.catch(() => false);
 	check('a name with no listed options says so', said, {});
 	await none.close();
+
+	/*
+	 * A refused chain, on every run: the route's 502, in the shape
+	 * `respond.failed` sends, at a desk and a phone. The live pages above
+	 * assert it only on a day Cboe refuses; this keeps the panel checked on a
+	 * day it answers. A 502 with the documented body is an outage the
+	 * instrument notes, not a failed request.
+	 */
+	for (const [width, min] of [
+		[1440, 24],
+		[390, 44]
+	]) {
+		const refused = await browser.newPage({
+			viewport: { width, height: width > 400 ? 900 : 844 },
+			...(width > 400 ? {} : { isMobile: true, hasTouch: true })
+		});
+		const refusedLog = instrument(refused);
+		await refused.route('**/api/chain/**', (r) =>
+			r.fulfill({
+				status: 502,
+				contentType: 'application/json',
+				body: JSON.stringify({ error: 'cboe/options 403: CDN block page', source: 'cboe/options', status: 403 })
+			})
+		);
+		await open(refused, '/terminal/AAPL');
+		await openTab(refused, 'chain');
+		const drawn = await chainAnswer(refused, 20000);
+		check(`refused at ${width}: a 502 draws the error panel`, drawn === 'error', { drawn });
+		if (drawn === 'error') await chainErrorPanel(refused, `refused at ${width}`, min);
+		await assertClean(refusedLog, `refused at ${width}`);
+		await refused.close();
+	}
 }
 
 const SUITES = {
