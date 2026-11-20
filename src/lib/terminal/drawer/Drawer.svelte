@@ -555,9 +555,78 @@
 		background: var(--accent-segment);
 	}
 
+	/*
+	 * From 768, where the bar is the head of the drawer's island and was a
+	 * 31px strip of 13px text — the quietest words on the screen, read as
+	 * the chart island's footer. Each option gives it a height and a size of
+	 * its own; no y-budget applies above the phone.
+	 */
 	@media (min-width: 768px) {
+		/* A: the island's header row — taller, a size up, a firmer rule. */
+		.tabbar[data-variant='a'] {
+			height: 45px;
+			padding: 0 8px;
+		}
+
+		.tabbar:is([data-variant='a'], [data-variant='c']) .tab {
+			font-size: var(--text-body);
+			padding: 0 14px;
+		}
+
+		/* B: the island's head is the track, the chosen tab a pill in it. */
 		.tabbar[data-variant='b'] {
+			height: 46px;
+			padding: 0 6px;
 			border-radius: var(--r-frame) var(--r-frame) 0 0;
+		}
+
+		.tabbar[data-variant='b'] .tab {
+			font-size: var(--text-control);
+			padding: 0 14px;
+		}
+
+		.tabbar[data-variant='b'] .tab::before {
+			inset: 7px 1px;
+		}
+
+		/*
+		 * C: the tabs are an island of their own, `--island-gap` of desk
+		 * between them and the panel they choose — a strip that reads as
+		 * the drawer's navigation, not the chart's foot. The drawer's own
+		 * island steps back to a column of two, and the gap under the strip
+		 * is painted desk so the panel's rows do not show through it when
+		 * the strip is stuck.
+		 */
+		.drawer:has(.tabbar[data-variant='c']) {
+			background: transparent;
+			box-shadow: none;
+		}
+
+		.sticky:has(> .tabbar[data-variant='c']) {
+			border-radius: var(--r-frame);
+			box-shadow:
+				var(--island-ring),
+				0 var(--island-gap) 0 var(--desk);
+		}
+
+		.sticky.stuck:has(> .tabbar[data-variant='c']) {
+			box-shadow:
+				var(--island-ring),
+				0 var(--island-gap) 0 var(--desk),
+				var(--stuck-shadow);
+		}
+
+		.tabbar[data-variant='c'] {
+			height: 48px;
+			padding: 0 8px;
+			border-bottom-color: transparent;
+		}
+
+		.drawer:has(.tabbar[data-variant='c']) .body {
+			margin-top: var(--island-gap);
+			background: var(--panel);
+			border-radius: var(--r-frame);
+			box-shadow: var(--island-ring);
 		}
 	}
 
