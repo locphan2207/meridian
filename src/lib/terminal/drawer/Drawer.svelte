@@ -420,6 +420,9 @@
 		.tabbar {
 			/* 46px tabs on a phone (#209), over the rule. */
 			height: calc(var(--drawer-tab-h) + 1px);
+			/* The first tab's word on the page's left edge: a tab carries
+			   13px of its own each side. */
+			padding: 0 calc(var(--phone-gutter) - 13px);
 			overflow-x: auto;
 			scrollbar-width: none;
 		}

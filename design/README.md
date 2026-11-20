@@ -1171,6 +1171,31 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-20 — the phone's terminal has one left edge and one beat**
+  (owner, from an iPhone on NVDA after hours: "the spacing and dividers look
+  so wrong and badly designed in mobile screen"). At 390 the page had five
+  left edges — the quote at 16, Signal Read's card at 10 with its text at 24,
+  the range track and the readout at 10, the drawer's first tab at 19 — and
+  between the quote and the card a hairline *and* the card's rounded edge,
+  two separators stacked. Below 768 two tokens now set the page:
+  `--phone-gutter` (16px), which bare text and every box start on (the
+  quote, the card, the range track, the mean chip, the readout, the plot,
+  the drawer's first tab's word, Overview's card), and `--phone-gap` (8px),
+  the beat above the symbol, under the as-of line, round the card and inside
+  it, and above the range chips. The quote draws no rule along its foot on
+  a phone: the card's surface is the edge, and the only rules left on the
+  page are the top bar's and the drawer's tab bar's. The card's text keeps
+  the 342px it had (its padding went from 14 to the beat as its margin went
+  from 10 to the gutter), so a sentence wraps where it did. The top bar's
+  magnifier is a bare 16px glyph in the toggle's ink, no longer the only
+  bordered box on the bar, and the watchlist glyph sits on the gutter; both
+  keep their 44px press. The mean chips set their word one beat inside the
+  outline (10px before), so both hold one line between the gutters at 360. The extended print's moon runs into the price as
+  the as-of line's runs into the time — a stray space had set the price
+  further from its moon, at every width. The icon stays on both lines, as
+  2026-11-07 has it. The drawer's tabs start at y=640 at 390 with the print
+  and its stamp, as before (the readout gave 4px of its foot back).
+
 - **2026-11-19 — Share is icon only at every width** (owner, from a phone: the
   chip "looks so out of place… maybe they can just be the icon only", then
   extended to the desk). Share is the glyph alone — no fill, no border, the

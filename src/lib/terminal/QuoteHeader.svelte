@@ -197,9 +197,11 @@
 		{#if after}
 			<!-- The print flashes as the headline does when an answer moves
 			     it — the same `.tick-flash`, keyed the same way. -->
+			<!-- The mark runs straight into the price, as it runs into the
+			     time on the as-of line: a space here as well as its margin
+			     set the price further from its moon than the time from its. -->
 			<span class="after-hours">
-				{@render sessionMark(after.session)}
-				{#key afterTick?.seq}<span class="after-last tick-flash" data-tick={afterTick?.dir}>{after.last}</span>{/key}
+				{@render sessionMark(after.session)}{#key afterTick?.seq}<span class="after-last tick-flash" data-tick={afterTick?.dir}>{after.last}</span>{/key}
 				<span class="after-move" data-dir={after.dir}>({after.changePct})</span>
 			</span>
 		{/if}
@@ -557,10 +559,14 @@
 	 */
 	@media (max-width: 767px) {
 		.quote {
-			/* Spaced tighter than the board (6 / 12 / 14) so the drawer's tabs
-			   still start above y=645 with an extended print and its stamp.
-			   Kept as it was when the identity carried a logo's height. */
-			padding: 2px 16px 6px;
+			/* One beat above the symbol and one under the as-of line, the beat
+			   Signal Read's card keeps below it, and no rule along the foot:
+			   the card's surface is the edge between the two, and a hairline
+			   over it was two separators stacked. Spaced tighter than the board
+			   (6 / 12 / 14) so the drawer's tabs still start above y=645 with
+			   an extended print and its stamp. */
+			padding: var(--phone-gap) var(--phone-gutter);
+			box-shadow: none;
 			flex-direction: column;
 			align-items: stretch;
 			flex-wrap: nowrap;
