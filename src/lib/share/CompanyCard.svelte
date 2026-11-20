@@ -512,6 +512,8 @@
 			{#each targetLabels as l (l.t)}
 				<text x={l.x} y="601" font-size="12" class="num secondary">{l.t}</text>
 			{/each}
+		{:else if s.ptWithheld}
+			<text x={RX} y="601" font-size="12" class="num secondary">{NONE}</text>
 		{:else}
 			<text x={RX} y="601" font-size="12" class="label">No published price target</text>
 		{/if}
