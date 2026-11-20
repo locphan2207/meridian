@@ -41,6 +41,7 @@ import type { CompanyNews, NewsCursor, SlotPack } from '$lib/domain/newsArchive'
 import type { ColumnTable } from '$lib/domain/screenColumns';
 import type { ScrapeHeader, ScrapePart } from '$lib/domain/scrape';
 import type { SocialPoint, SocialSnapshot } from '$lib/domain/social';
+import type { Split } from '$lib/domain/splits';
 
 /** One name's series, plus what the store can say about its completeness. */
 export interface StoredSeries {
@@ -285,4 +286,30 @@ export interface ScrapeRunsHistory {
 	 * (`domain/finvizShort.ts`). Two reads: the header, then its parts in one.
 	 */
 	latest(targetId: string): Promise<{ header: ScrapeHeader | null; parts: (ScrapePart | null)[] }>;
+}
+
+/* ---- Splits ------------------------------------------------------------- */
+
+/**
+ * The splits Nasdaq's calendar listed, kept `SPLIT_KEEP_DAYS` after each took
+ * effect (`domain/splits.ts`), the seventh thing this store keeps. Stored
+ * because the calendar forgets a split the day after it takes effect, while
+ * the stored intraday sessions from before it live ten days more and are read
+ * in new shares only while the split is known.
+ *
+ * One document, `splits/recent`, overwritten when the kept set changes —
+ * about once a day — and read once an hour. No TTL: one overwritten
+ * document has nothing to accumulate, and `mergeSplits` drops what has aged
+ * out. Public facts, identical for everyone.
+ */
+export interface SplitsHistory {
+	readonly name: string;
+	/** As `SocialHistory.durable`. */
+	readonly durable: boolean;
+
+	/** The kept splits; empty before any were written. */
+	load(): Promise<Split[]>;
+
+	/** Replaces the kept splits wholesale. */
+	save(splits: readonly Split[]): Promise<void>;
 }

@@ -249,3 +249,132 @@ export function plausibleMove(px: number, close: number): boolean {
 	const r = px / close;
 	return r <= MOVE_BOUND && r >= 1 / MOVE_BOUND;
 }
+
+/* ---- Kept beyond the calendar's window ---------------------------------- */
+
+/**
+ * How long a split is kept once it has taken effect, in calendar days. The
+ * calendar forgets a split the day after it takes effect, but what was read
+ * before it stays in old shares for longer: a stored intraday session lives
+ * ten calendar days past its date (`domain/intraday.ts`), so `5D` can hold a
+ * session from before a split for that long. Fourteen days covers it, and a
+ * long weekend.
+ */
+export const SPLIT_KEEP_DAYS = 14;
+
+/** `YYYY-MM-DD`, `days` calendar days before `date`. */
+export function daysBefore(date: string, days: number): string {
+	return new Date(Date.parse(`${date}T12:00:00Z`) - days * 864e5).toISOString().slice(0, 10);
+}
+
+const keyOf = (s: Split) => `${s.symbol}|${s.date}`;
+
+/**
+ * The splits to keep: the stored ones and the calendar's, effective by
+ * `today` and no older than `SPLIT_KEEP_DAYS`, oldest first. The calendar's
+ * row wins over a stored one for the same name and day. A split still to come
+ * is not kept — the calendar lists it until it is due, and one withdrawn
+ * before then must not be applied from a copy. `changed` says whether that
+ * differs from what was stored, so a write is made only when it does.
+ */
+export function mergeSplits(
+	stored: readonly Split[],
+	listed: readonly Split[],
+	today: string
+): { splits: Split[]; changed: boolean } {
+	const from = daysBefore(today, SPLIT_KEEP_DAYS);
+	const keep = (s: Split) => s.date <= today && s.date >= from;
+	const by = new Map<string, Split>();
+	for (const s of stored) if (keep(s)) by.set(keyOf(s), s);
+	for (const s of listed) if (keep(s)) by.set(keyOf(s), s);
+	const splits = [...by.values()].sort((a, b) =>
+		a.date === b.date ? a.symbol.localeCompare(b.symbol) : a.date < b.date ? -1 : 1
+	);
+	const was = [...stored].map((s) => `${keyOf(s)}|${s.factor}`).sort();
+	const now = splits.map((s) => `${keyOf(s)}|${s.factor}`).sort();
+	return { splits, changed: was.length !== now.length || was.some((k, i) => k !== now[i]) };
+}
+
+/* ---- Per-share figures around a split ----------------------------------- */
+
+/**
+ * What a company record's per-share figures may show while a split is recent.
+ *
+ * Nasdaq's quote, summary, valuation and targets pages were not restated with
+ * its prices: on SNDK's split day (8:1, 20 November 2026) they answered EPS
+ * 116.79 (P/E 0.75 against the post-split price), the analysts' mean target
+ * 2,130.83 (+2157% "upside"), the 52-week range 183–2,354.39 (and, from
+ * another CDN edge minutes later, 22.875–294.30) and a market cap of 12.5B —
+ * the new price times the old share count. So for a name with a split in
+ * effect and kept (`SPLIT_KEEP_DAYS`), each figure is shown only where it can
+ * be **shown** to be in new shares, and is absent otherwise. Never divided:
+ * a figure in old shares is as likely to be restated by the next read as not,
+ * and that is the double adjustment this module exists to prevent.
+ *
+ * - **52-week range**: against the high and low of the year's daily bars,
+ *   already in new shares (`splitAdjust`), by `closeAdjusted`. Both ends
+ *   must pass.
+ * - **Targets**: the mean against the last close in new shares, by
+ *   `closeAdjusted`. A target far from the price cannot be told from a stale
+ *   one, so it is absent until the split ages out — SNDK's real target sat at
+ *   2.8 times its price. The consensus and the analyst counts are not
+ *   per-share and stay.
+ * - **EPS, P/E, dividend, yield, market cap**: nothing in hand restates them
+ *   in new shares, so they are absent until the split ages out.
+ */
+export interface PerShare {
+	week52: boolean;
+	targets: boolean;
+	/** EPS (trailing and forward), the P/E ratios, the dividend and yield, the market cap. */
+	fundamentals: boolean;
+}
+
+export function perShareShown(
+	splits: readonly Split[],
+	evidence: {
+		/** The last close, in new shares. */
+		lastClose?: number;
+		/** The year's high and low from the daily bars, in new shares. */
+		yearHigh?: number;
+		yearLow?: number;
+		week52High?: number;
+		week52Low?: number;
+		targetMean?: number;
+	}
+): PerShare {
+	if (!splits.length) return { week52: true, targets: true, fundamentals: true };
+	const factor = splits.reduce((f, s) => f * s.factor, 1);
+	const shown = (value: number | undefined, anchor: number | undefined) =>
+		value !== undefined && anchor !== undefined && closeAdjusted(value, anchor, factor) === true;
+	return {
+		week52:
+			shown(evidence.week52High, evidence.yearHigh) && shown(evidence.week52Low, evidence.yearLow),
+		targets: shown(evidence.targetMean, evidence.lastClose),
+		fundamentals: false
+	};
+}
+
+/**
+ * A stored close in old shares, or not: the price store's close for a session
+ * before a split, set beside Nasdaq's restatement of the same close (the `rs`
+ * chart's previous close, once its day is the split's or later). The store's
+ * close is the last session's and the chart's day is the one after it, so the
+ * two are one close; a chart day not after the close's date is not used.
+ * Divided when the evidence says old shares, left when it says new, and
+ * `undefined` — nothing to show — when it cannot tell.
+ */
+export function closeInNewShares(
+	close: { px: number; date: string; change?: number },
+	splits: readonly Split[],
+	restated: Restated | undefined
+): { px: number; change?: number } | undefined {
+	const due = splits.filter((s) => close.date < s.date);
+	if (!due.length) return { px: close.px, change: close.change };
+	const factor = due.reduce((f, s) => f * s.factor, 1);
+	if (!restated || restated.day < due[due.length - 1].date || restated.day <= close.date) return undefined;
+	const verdict = closeAdjusted(close.px, restated.px, factor);
+	if (verdict === true) return { px: close.px, change: close.change };
+	if (verdict === false)
+		return { px: close.px / factor, ...(close.change !== undefined ? { change: close.change / factor } : {}) };
+	return undefined;
+}

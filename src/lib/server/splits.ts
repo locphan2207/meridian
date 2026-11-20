@@ -21,19 +21,60 @@
  * the extended print's basis, the bars, the chart, its means, the stored
  * sessions — is in post-split shares, silently, with no label or note.
  *
- * The calendar failing is no split known: the bars as read, and an extended
- * print whose move a split would explain is shown without one
- * (`domain/splits.ts` `plausibleMove`). A ratio is never inferred.
+ * **Which splits are known** is the calendar's rows and the market-data store's
+ * (`history/splits-store.ts`), merged by `mergeSplits`: the calendar forgets a
+ * split the day after it takes effect, and the store keeps each for
+ * `SPLIT_KEEP_DAYS`, so stored `5D` sessions from before it are still read in
+ * new shares, and the company record still withholds per-share figures it
+ * cannot show are restated (`perShareShown`). The store is written only when
+ * the calendar answered and the kept set changed — about once a day — and
+ * read once an hour with the calendar.
+ *
+ * The calendar failing leaves the stored splits; both failing is no split
+ * known: the bars as read, and an extended print whose move a split would
+ * explain is shown without one (`domain/splits.ts` `plausibleMove`). A ratio
+ * is never inferred.
  */
 
 import { easternDate } from '$lib/domain/extendedBasis';
-import { effectiveSplits, splitAdjust, type Split } from '$lib/domain/splits';
+import { effectiveSplits, mergeSplits, splitAdjust, type Split } from '$lib/domain/splits';
+import { cached } from './cache';
+import { splitsHistory } from './history/drivers';
 import * as nasdaq from './sources/nasdaq';
 
-/** The splits in effect today for one name, oldest first; none when the calendar failed. */
+const KNOWN_TTL_MS = 60 * 60_000;
+
+/** Every kept split, the calendar's and the store's. Throws only when both failed. */
+export function knownSplits(now = new Date()): Promise<Split[]> {
+	const today = easternDate(now);
+	return cached(`splits:known:${today}`, { ttl: KNOWN_TTL_MS }, async () => {
+		const [listed, stored] = await Promise.allSettled([
+			Promise.resolve().then(() => nasdaq.splits()),
+			Promise.resolve().then(() => splitsHistory().load())
+		]);
+		if (listed.status === 'rejected' && stored.status === 'rejected') throw listed.reason;
+		if (stored.status === 'rejected') {
+			console.warn(`[splits] stored splits unreadable: ${stored.reason instanceof Error ? stored.reason.message : stored.reason}`);
+		}
+		const merged = mergeSplits(
+			stored.status === 'fulfilled' ? stored.value : [],
+			listed.status === 'fulfilled' ? listed.value : [],
+			today
+		);
+		// Written only from a whole picture: the calendar answered and the store was read.
+		if (merged.changed && listed.status === 'fulfilled' && stored.status === 'fulfilled') {
+			await splitsHistory()
+				.save(merged.splits)
+				.catch((e: unknown) => console.warn(`[splits] saving the kept splits failed: ${e instanceof Error ? e.message : e}`));
+		}
+		return merged.splits;
+	});
+}
+
+/** The kept splits in effect today for one name, oldest first; none when nothing could be read. */
 export async function splitsOf(symbol: string, now = new Date()): Promise<Split[]> {
 	try {
-		return effectiveSplits(await nasdaq.splits(), symbol, easternDate(now));
+		return effectiveSplits(await knownSplits(now), symbol, easternDate(now));
 	} catch {
 		return [];
 	}

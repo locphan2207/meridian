@@ -309,3 +309,19 @@ describe("short interest is finviz's: shares, percent of float, days to cover", 
 		expect(none.note).toBeUndefined();
 	});
 });
+
+describe('a withheld target (a recent split) is a dash, not "no target"', () => {
+	it('flags a withheld target, with nothing to draw', () => {
+		const s = covered({ analystCount: 14, buy: 11, hold: 3, sell: 0, consensus: 'Buy', withheld: true });
+		expect(s.ptWithheld).toBe(true);
+		expect(s.ptAvg).toBeUndefined();
+		expect(s.upside).toBeUndefined();
+		expect(s.consensus).toBe('Buy');
+	});
+	it('a name with no target at all is not withheld', () => {
+		expect(covered({ analystCount: 14, buy: 11, hold: 3, sell: 0 }).ptWithheld).toBe(false);
+	});
+	it('a target that is shown is never withheld', () => {
+		expect(covered({ analystCount: 14, buy: 11, hold: 3, sell: 0, mean: 120, withheld: true }).ptWithheld).toBe(false);
+	});
+});

@@ -197,3 +197,18 @@ group('words', () => {
 		expect(verdictOf(-1, undefined, undefined)).toBe('BEARISH');
 	});
 });
+
+group('a row with no market cap (a name on its split day)', () => {
+	const SPLIT = { symbol: 'SNDK', name: 'Sandisk', sector: 'Technology', px: 94.395, pct: -2.71 } satisfies ApiScreenRow;
+	const rows = [...ROWS, SPLIT];
+
+	it('sorts after every known cap in either direction, and is not checked by a cap filter', () => {
+		expect(runScreen(rows, q('sort=cap&dir=desc')).rows.at(-1)?.symbol).toBe('SNDK');
+		expect(runScreen(rows, q('sort=cap&dir=asc')).rows.at(-1)?.symbol).toBe('SNDK');
+		expect(runScreen(rows, q('f=cap:gt:1000000000')).rows.map((r) => r.symbol)).not.toContain('SNDK');
+	});
+	it('ties on another column put it last, never as zero', () => {
+		const tied = [row('A', 5e9, { pct: 1 }), { ...SPLIT, pct: 1 }, row('B', 6e9, { pct: 1 })];
+		expect(runScreen(tied, q('sort=pct&dir=desc')).rows.map((r) => r.symbol)).toEqual(['B', 'A', 'SNDK']);
+	});
+});
