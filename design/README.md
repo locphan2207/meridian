@@ -1172,6 +1172,20 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-20 — Signal Read's sentence stops at three lines on a phone**
+  (owner's decision). The drawer's tabs have to start above y=645 at 390×844,
+  and the sentence's length is live data: three lines put them at about 639,
+  AAPL's four at 665, and the longest sentence `read()` can write (177
+  characters) is five lines, 690. Below 768 the band's sentence now shows at
+  most three lines and ends in an ellipsis where it is cut (`line-clamp: 3`);
+  from 768 nothing changes. The whole sentence stays in the DOM, so a screen
+  reader hears all of it, and the Signals tab draws it whole. A named check
+  cut away with the end leaves the tab order while it is clipped, and the
+  check's finding card is drawn beside the paragraph, not in it, so the clip
+  does not cut it. The `check:ui` phone check measures the page as drawn and
+  asserts the sentence is at most three lines at 390 and 360; it no longer
+  counts the sentence back to three lines.
+
 - **2026-11-20 — the drawer's tabs read as a control** (owner: "the subtab
   nav bar … is a bit hard to notice. Can we do something to make it stand
   out?"; chosen from three options, C, rendered at 1440, 1024 and 390 —
