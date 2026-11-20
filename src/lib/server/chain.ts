@@ -11,7 +11,6 @@
  */
 
 import { marketToday } from '$lib/domain/intraday';
-import { UpstreamError } from './http';
 import * as cboe from './sources/cboe';
 
 export interface ChainRow {
@@ -59,29 +58,6 @@ export interface ChainView {
 	at: number;
 }
 
-/**
- * "This name has no listed options", told apart from "the feed is down".
- *
- * `sources/cboe.ts` answers `null` only for a root with no options file, and
- * throws for anything else — a refusal (Cloudflare's block page is a `403`,
- * the status a missing file has too: `domain/cboeAnswer.ts`), a timeout, a
- * body of a shape nobody has seen. A thrown read is rethrown as a `502`,
- * keeping the upstream's own words and status in its message, because a
- * failure of Cboe's is not a 4xx of ours. The tab then draws its error panel
- * in those words, where a `404` would tell it there are no options. (The
- * stale banner is the price feed's alone; a chain failure does not raise it.)
- */
-async function chainOrNone(symbol: string): Promise<cboe.CboeChain | null> {
-	try {
-		return await cboe.chain(symbol);
-	} catch (e) {
-		if (e instanceof UpstreamError && e.status > 0 && e.status < 500) {
-			throw new UpstreamError(e.source, 502, e.message, e.answer);
-		}
-		throw e;
-	}
-}
-
 /** Whole days between now and an expiry's close. A same-day expiry is 0. */
 function daysTo(date: string): number {
 	const target = Date.parse(`${date}T20:00:00Z`);
@@ -97,7 +73,10 @@ const STRIKE_WINDOW = 8;
 
 export async function optionChain(symbol: string, expiry?: string): Promise<ChainView | null> {
 	const sym = symbol.toUpperCase();
-	const data = await chainOrNone(sym);
+	// `null` only for a root with no options file (`domain/cboeAnswer.ts`);
+	// anything else — Cloudflare's block page, a timeout, an unknown shape —
+	// throws, and the route answers it as a 502 in Cboe's words and status.
+	const data = await cboe.chain(sym);
 	if (!data || !data.expiries.length) return null;
 
 	const spot = data.quote.px;
