@@ -23,8 +23,9 @@
  * matching letters — roots contain digits often enough to break a `[A-Z]+`.
  */
 
+import { cboeRefusal, cboeShape } from '$lib/domain/cboeAnswer';
 import { cached } from '../cache';
-import { upstream } from '../http';
+import { upstream, UpstreamError } from '../http';
 
 const BASE = 'https://cdn.cboe.com/api/global/delayed_quotes';
 
@@ -81,6 +82,31 @@ interface CboeContract {
 interface CboeOptionsBody {
 	timestamp?: string;
 	data?: CboeUnderlying & { options?: CboeContract[] };
+}
+
+/**
+ * One read of the feed, classified (`domain/cboeAnswer.ts`): the body when it
+ * is the shape the feed sends, `null` when the root has no file, and a thrown
+ * `UpstreamError` — never `null` — for a refusal or a shape nobody has seen,
+ * so a failure is not cached as an absent root.
+ */
+async function read<T>(
+	url: string,
+	source: string,
+	kind: 'quote' | 'chain',
+	timeoutMs?: number
+): Promise<T | null> {
+	let body: unknown;
+	try {
+		body = await upstream<unknown>(url, { source, timeoutMs });
+	} catch (e) {
+		if (e instanceof UpstreamError && cboeRefusal(e.status, e.answer?.body) === 'none') return null;
+		throw e;
+	}
+	if (cboeShape(body, kind) === 'unrecognised') {
+		throw new UpstreamError(source, 502, `${source} sent a body of a shape it has not sent before`);
+	}
+	return body as T;
 }
 
 /**
@@ -141,7 +167,7 @@ function toQuote(symbol: string, d: CboeUnderlying, stamp?: string): CboeQuote |
 	};
 }
 
-/** A delayed quote, or null when Cboe carries no such root. */
+/** A delayed quote, or null when Cboe carries no such root; a refusal throws. */
 export async function quote(symbol: string): Promise<CboeQuote | null> {
 	const root = cboeSymbol(symbol);
 
@@ -149,9 +175,7 @@ export async function quote(symbol: string): Promise<CboeQuote | null> {
 		`cboe:quote:${root}`,
 		{ ttl: QUOTE_TTL_MS, staleWhileRevalidate: QUOTE_SWR_MS },
 		async () => {
-			const body = await upstream<CboeQuoteBody>(`${BASE}/quotes/${root}.json`, {
-				source: 'cboe/quotes'
-			});
+			const body = await read<CboeQuoteBody>(`${BASE}/quotes/${root}.json`, 'cboe/quotes', 'quote');
 			return body?.data ? toQuote(symbol.toUpperCase(), body.data, body.timestamp) : null;
 		}
 	);
@@ -240,7 +264,9 @@ function toLeg(c: CboeContract): ContractLeg {
 }
 
 /**
- * The whole chain for a root, grouped by expiry and strike.
+ * The whole chain for a root, grouped by expiry and strike: `null` when the
+ * root has no options file, a thrown `UpstreamError` when the feed refused us
+ * or answered a shape this does not know.
  *
  * Contracts arrive as one flat list in no useful order, so this is where they
  * become a grid. Expiries and strikes both come out ascending, which is the
@@ -253,11 +279,13 @@ export async function chain(symbol: string): Promise<CboeChain | null> {
 		`cboe:chain:${root}`,
 		{ ttl: CHAIN_TTL_MS, staleWhileRevalidate: CHAIN_SWR_MS },
 		async () => {
-			const body = await upstream<CboeOptionsBody>(`${BASE}/options/${root}.json`, {
-				source: 'cboe/options',
+			const body = await read<CboeOptionsBody>(
+				`${BASE}/options/${root}.json`,
+				'cboe/options',
+				'chain',
 				// The payload runs to megabytes; the default is not always enough.
-				timeoutMs: 25_000
-			});
+				25_000
+			);
 
 			const data = body?.data;
 			if (!data) return null;

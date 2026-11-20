@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCache } from './cache';
 import { resetGates, TooLarge, upstream, upstreamTagged, UpstreamError } from './http';
@@ -92,6 +93,19 @@ describe('describeBody', () => {
 			status: { rCode: 403, bCodeMessage: [{ code: 1, errorMessage: 'Forbidden' }] }
 		});
 		expect(describeBody('application/json', body)).toBe('JSON (rCode 403: Forbidden)');
+	});
+
+	it("names Cloudflare's block page and its Ray ID", () => {
+		const page = readFileSync(new URL('../domain/fixtures/cboe/cloudflare-block.html', import.meta.url), 'utf8');
+		expect(describeBody('text/html; charset=UTF-8', page)).toBe(
+			'CDN block page (Cloudflare, you have been blocked, Ray ID a5d64a99990f3151)'
+		);
+	});
+
+	it("reads an object store's XML error as its code and message", () => {
+		const body =
+			'<?xml version="1.0" encoding="UTF-8"?>\n<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>';
+		expect(describeBody('application/xml', body)).toBe('XML (AccessDenied: Access Denied)');
 	});
 
 	it('says what anything else was, without guessing', () => {

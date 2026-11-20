@@ -30,13 +30,19 @@
  */
 
 import { Gate, GateClosed } from './gate';
-import { describeBody } from './refusal';
+import { BODY_SAMPLE, describeBody } from './refusal';
 
 export class UpstreamError extends Error {
 	constructor(
 		readonly source: string,
 		readonly status: number,
-		message: string
+		message: string,
+		/**
+		 * The start of what the host sent with a status it was not asked for,
+		 * when one came back — so a caller that must tell "no such file" from
+		 * "refused" (`domain/cboeAnswer.ts`) reads the answer, not the number.
+		 */
+		readonly answer?: { contentType: string | null; body: string }
 	) {
 		super(message);
 		this.name = 'UpstreamError';
@@ -265,7 +271,8 @@ export async function upstreamTagged<T>(url: string, options: FetchOptions): Pro
 					throw new UpstreamError(options.source, res.status, words);
 				}
 				gate.observe(res.status, `${options.source} ${res.status}`);
-				if (!res.ok) return { res, body: '' };
+				// A failure's body is kept, a sample of it: it says who answered.
+				if (!res.ok) return { res, body: (await res.text()).slice(0, BODY_SAMPLE) };
 				if (options.maxBytes !== undefined) {
 					const body = await capped(res, options, controller);
 					return { res, body: options.accept === 'binary' ? body : body.toString('utf8') };
@@ -303,7 +310,16 @@ export async function upstreamTagged<T>(url: string, options: FetchOptions): Pro
 			lastModified: res.headers.get('last-modified') ?? undefined
 		});
 		if (!res.ok) {
-			lastError = new UpstreamError(options.source, res.status, `${options.source} ${res.status}`);
+			const contentType = res.headers.get('content-type');
+			const sample = body as string;
+			lastError = new UpstreamError(
+				options.source,
+				res.status,
+				sample
+					? `${options.source} ${res.status}: ${describeBody(contentType, sample)}`
+					: `${options.source} ${res.status}`,
+				{ contentType, body: sample }
+			);
 			if (RETRYABLE.has(res.status)) continue;
 			throw lastError;
 		}
