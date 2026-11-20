@@ -33,8 +33,9 @@
  */
 
 import { hourlyBuzz } from '$lib/domain/buzz';
+import { stocktwitsUnknown } from '$lib/domain/stocktwitsAnswer';
 import { cached } from '../cache';
-import { upstream } from '../http';
+import { upstream, UpstreamError } from '../http';
 
 const BASE = 'https://api.stocktwits.com/api/2/streams/symbol';
 
@@ -83,7 +84,17 @@ export async function crowd(symbol: string): Promise<Crowd | null> {
 
 		for (let page = 0; page < PAGES; page++) {
 			const url = `${BASE}/${encodeURIComponent(sym)}.json${cursor ? `?max=${cursor}` : ''}`;
-			const body = await upstream<Body>(url, { source: 'stocktwits/stream' });
+			let body: Body;
+			try {
+				body = await upstream<Body>(url, { source: 'stocktwits/stream' });
+			} catch (e) {
+				// Stocktwits' own "Symbol not found" is an answer: no such name.
+				// Every other failure is the feed's, and keeps its words.
+				if (page === 0 && e instanceof UpstreamError && stocktwitsUnknown(e.status, e.answer?.body)) {
+					return null;
+				}
+				throw e;
+			}
 
 			// The first page is the one that establishes the symbol exists. A later
 			// page failing is a thinner sample, not a failure.

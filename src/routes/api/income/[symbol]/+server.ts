@@ -6,8 +6,8 @@
  * files no 10-Q and a foreign issuer files a 20-F, and both are ordinary states
  * the Flow view states rather than errors that raise the stale banner. A 404
  * would claim the *symbol* is unknown, which is a different and wrong answer.
- * A malformed symbol is the 404; the SEC down is a 502; the SEC refusing us is
- * its own 403 or 429, in its own words.
+ * A malformed symbol is the 404; the SEC down or refusing us is a 502, with
+ * the SEC's own status (a 403 or 429) and words in the body.
  *
  * Six hours at the edge, matching the server's cache: a filed quarter changes
  * only when the next 10-Q lands, and the SEC publishes it within minutes of

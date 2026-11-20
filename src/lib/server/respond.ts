@@ -49,21 +49,27 @@ export function ok<T>(data: T, cache: CacheSpec): Response {
 /**
  * An upstream failure, translated.
  *
- * The status is carried through rather than flattened to 500, because the
- * difference matters to the caller: a 404 is "no such symbol" and should leave
- * the terminal alone, while a 502 is "the feed is down" and is what raises the
- * stale banner. Anything that isn't an `UpstreamError` is a bug in our own
+ * Every `UpstreamError` is our `502`, whatever the upstream answered: its
+ * `403`, `429` or `404` is not a `403`, `429` or `404` of ours. The difference
+ * matters to the caller — a `404` is "no such thing" and leaves the terminal
+ * alone, while a `502` is "the feed is down" and is what draws the panel's
+ * error — so an upstream refusing us (Nasdaq's CDN, a gate's cool-down,
+ * Cloudflare) must never read as an unknown ticker or as the reader being
+ * forbidden. A genuinely absent thing is a `404` only where a route says so
+ * with `notFound`, after its composition answered `null`; a source that knows
+ * an upstream's `404` means "none" turns it into `null` itself
+ * (`sources/sec.ts`, `wikipedia.ts`, `commons.ts`, `stocktwits.ts`).
+ *
+ * The body keeps the upstream's own words and its own status — `0` when it
+ * never answered (DNS, a refused socket, a reset) — so the panel can say who
+ * refused and how. Anything that isn't an `UpstreamError` is a bug in our own
  * code, so it becomes a 500 and says so.
  */
 export function failed(e: unknown): Response {
 	if (e instanceof UpstreamError) {
-		// 0 means the request never completed — DNS, a refused socket, a reset.
-		const status = e.status === 0 ? 502 : e.status;
 		return json(
-			{ error: e.message, source: e.source, status },
-			// A gateway status is the honest thing to return for an upstream that
-			// refused us; 4xx from them is not a 4xx from us.
-			{ status: status >= 500 || status === 0 ? 502 : status, headers: { 'Cache-Control': 'no-store' } }
+			{ error: e.message, source: e.source, status: e.status },
+			{ status: 502, headers: { 'Cache-Control': 'no-store' } }
 		);
 	}
 
