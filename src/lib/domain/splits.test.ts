@@ -3,6 +3,7 @@ import {
 	adjustBars,
 	closeAdjusted,
 	closeInNewShares,
+	closeMoveOnSplitDay,
 	daysBefore,
 	mergeSplits,
 	perShareShown,
@@ -337,5 +338,28 @@ describe('closeInNewShares (the price store’s close before the open)', () => {
 	it('no restatement, or one for the wrong day: nothing to show', () => {
 		expect(closeInNewShares(CLOSE, SPLIT, undefined)).toBeUndefined();
 		expect(closeInNewShares(CLOSE, SPLIT, { day: '2026-11-19', px: 776.22 })).toBeUndefined();
+	});
+});
+
+describe('closeMoveOnSplitDay (the price store, SNDK’s split evening)', () => {
+	const SPLIT = [{ symbol: 'SNDK', date: '2026-11-20', factor: 8, ratio: '8:1' }];
+	// Production, 20 November 2026 after 16:20 ET: 79.24 −89.51% from 755.16.
+	const STORE = { px: 79.24, change: 79.24 - 755.16, closeDate: '2026-11-20' };
+
+	it('measures the day from the previous close in new shares', () => {
+		const m = closeMoveOnSplitDay(STORE, SPLIT)!;
+		expect(m.change).toBeCloseTo(79.24 - 94.395, 6);
+		expect(m.pct).toBeCloseTo(-16.0549, 3);
+	});
+	it('leaves a move already measured in new shares', () => {
+		expect(closeMoveOnSplitDay({ ...STORE, change: 79.24 - 94.395 }, SPLIT)).toBeNull();
+	});
+	it('a previous close it cannot place: no move, never a guess', () => {
+		expect(closeMoveOnSplitDay({ ...STORE, change: 79.24 - 280 }, SPLIT)).toEqual({});
+	});
+	it('a close on any other day is not its business', () => {
+		expect(closeMoveOnSplitDay({ ...STORE, closeDate: '2026-11-19' }, SPLIT)).toBeNull();
+		expect(closeMoveOnSplitDay({ ...STORE, closeDate: '2026-11-23' }, SPLIT)).toBeNull();
+		expect(closeMoveOnSplitDay({ px: 79.24, closeDate: '2026-11-20' }, SPLIT)).toBeNull();
 	});
 });

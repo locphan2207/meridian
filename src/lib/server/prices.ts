@@ -117,6 +117,8 @@ import { GateClosed } from './gate';
 import { gateFor, UpstreamError } from './http';
 import { FUNDS } from './intraday';
 import * as nasdaq from './sources/nasdaq';
+import { knownSplits } from './splits';
+import { closeMoveOnSplitDay, type Split } from '$lib/domain/splits';
 import * as ssga from './sources/ssga';
 
 /* ---- Configuration ------------------------------------------------------ */
@@ -900,6 +902,42 @@ export function setPriceStore(next: PriceStore | undefined): void {
 /** Starts the sweeps. Idempotent. */
 export function start(): void {
 	instance()?.start();
+	const refresh = () =>
+		knownSplits()
+			.then((k) => (splits = k))
+			.catch(() => {});
+	void refresh();
+	setInterval(refresh, SPLITS_REFRESH_MS).unref?.();
+}
+
+/**
+ * The kept splits (`server/splits.ts`), read hourly from `start` so the two
+ * accessors below stay synchronous. Empty under Vitest and before the first
+ * read, which is no split known.
+ */
+let splits: Split[] = [];
+const SPLITS_REFRESH_MS = 60 * 60_000;
+
+/** Test seam. */
+export function setSplits(next: Split[]): void {
+	splits = next;
+}
+
+/**
+ * A close dated on a split's own day, measured from the session before in the
+ * same shares (`domain/splits.ts` `closeMoveOnSplitDay`): SNDK's split evening
+ * read −89.51% from the old-share close, on the map, the movers, the screener
+ * and the headline. Every other price is returned as held.
+ */
+function onSplitDay(p: StoredPrice | undefined): StoredPrice | undefined {
+	if (!p || p.basis !== 'close' || !splits.length) return p;
+	const app = p.symbol.replace('/', '.');
+	const mine = splits.filter((s) => s.symbol === app);
+	if (!mine.length) return p;
+	const m = closeMoveOnSplitDay(p, mine);
+	if (!m) return p;
+	const { change: _c, pct: _p, ...rest } = p;
+	return { ...rest, ...m };
 }
 
 /** Resolves once the first fast sweep has finished. */
@@ -908,11 +946,14 @@ export function ready(): Promise<void> {
 }
 
 export function price(symbol: string): StoredPrice | undefined {
-	return instance()?.price(symbol);
+	return onSplitDay(instance()?.price(symbol));
 }
 
 export function prices(symbols: readonly string[]): Map<string, StoredPrice> {
-	return instance()?.prices(symbols) ?? new Map();
+	const held = instance()?.prices(symbols) ?? new Map<string, StoredPrice>();
+	if (!splits.length) return held;
+	for (const [sym, p] of held) held.set(sym, onSplitDay(p)!);
+	return held;
 }
 
 /** The last completed session's date, by Nasdaq's calendar, where the store has read it. */
