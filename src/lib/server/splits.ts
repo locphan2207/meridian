@@ -16,6 +16,11 @@
  * same evidence says "adjusted" and nothing here touches it. A split whose
  * state cannot be told is left as read and logged once an hour.
  *
+ * Nothing on screen says a figure was adjusted (owner, 20 November 2026): once
+ * a split is effective every price — the headline's close before the open,
+ * the extended print's basis, the bars, the chart, its means, the stored
+ * sessions — is in post-split shares, silently, with no label or note.
+ *
  * The calendar failing is no split known: the bars as read, and an extended
  * print whose move a split would explain is shown without one
  * (`domain/splits.ts` `plausibleMove`). A ratio is never inferred.
