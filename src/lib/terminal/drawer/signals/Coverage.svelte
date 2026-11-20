@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { numOr, pctOr } from '$lib/domain/format';
+	import { NONE, numOr, pctOr } from '$lib/domain/format';
 	import { firmCount, type Sentiment } from '$lib/domain/sentiment';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
@@ -105,6 +105,9 @@
 			</span>
 			<span>{numOr(s.ptHi, 0)}</span>
 		</div>
+	{:else if s.ptWithheld}
+		<!-- Published, but not shown in shares we can vouch for: absent, a dash. -->
+		<p class="withheld">{NONE}</p>
 	{:else}
 		<p class="none">No published price target.</p>
 	{/if}
@@ -237,7 +240,8 @@
 
 	/* An absence, stated. Same weight as a value so it reads as an answer rather
 	   than an error. */
-	.none {
+	.none,
+	.withheld {
 		margin: 0;
 		font-size: var(--text-row);
 		color: var(--ink-tertiary);

@@ -40,12 +40,13 @@ import type { Tier } from '$lib/domain/priceStore';
 import { sessionOf, type TapeSession } from '$lib/domain/session';
 import { sessionRange, type SessionRange } from '$lib/domain/sessionRange';
 import { sameReport } from '$lib/domain/finvizShort';
+import { perShareShown } from '$lib/domain/splits';
 import { cached } from './cache';
 import { positioningOf, type Positioning } from './chain';
 import * as cboe from './sources/cboe';
 import * as prices from './prices';
 import * as nasdaq from './sources/nasdaq';
-import { dailyBars } from './splits';
+import { dailyBars, splitsOf } from './splits';
 import { shortOf } from './shortFloat';
 import { BENCHMARK, nasdaqSpelling } from './tape';
 
@@ -547,6 +548,8 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	 * summary's sector and industry stand in, so nothing is missing to report.
 	 */
 	const classifying = nasdaq.screenerRow(nasdaqSpelling(sym)).catch(() => undefined);
+	// Never throws: no split known is an empty list.
+	const splitting = splitsOf(sym);
 
 	const settled = await Promise.allSettled([
 		nasdaq.quote(sym),
@@ -590,6 +593,26 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	const closes = history.map((b) => b.close);
 	const px = quote?.px ?? closes.at(-1);
 
+	/*
+	 * Per-share figures around a split. The bars are in new shares
+	 * (`dailyBars`); Nasdaq's quote, summary, valuation and targets pages are
+	 * not restated with them, so each is shown only where it can be shown to
+	 * be in new shares, and is absent otherwise (`domain/splits.ts`
+	 * `perShareShown`). A name with no recent split shows everything.
+	 */
+	const year = history.slice(-252);
+	const week52High = summary?.week52High ?? quote?.week52High;
+	const week52Low = summary?.week52Low ?? quote?.week52Low;
+	const shown = perShareShown(await splitting, {
+		lastClose: closes.at(-1),
+		yearHigh: year.length ? Math.max(...year.map((b) => b.high)) : undefined,
+		yearLow: year.length ? Math.min(...year.map((b) => b.low)) : undefined,
+		week52High,
+		week52Low,
+		targetMean: targetData?.mean
+	});
+	const perShare = shown.fundamentals;
+
 	/* Volatility, implied against realised ------------------------------- */
 
 	const iv30 = chainData?.quote.iv30;
@@ -627,7 +650,7 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 
 	// The summary's cap, else the screener row's — the company cap the map
 	// sizes its industries by — when the summary page failed.
-	const marketCap = summary?.marketCap ?? classified?.marketCap;
+	const marketCap = perShare ? (summary?.marketCap ?? classified?.marketCap) : undefined;
 
 	return {
 		symbol: sym,
@@ -643,22 +666,27 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		// Nasdaq's own P/E where it has one, otherwise price over the trailing
 		// EPS already summed here — same definition, and it covers the names the
 		// dividends page carries no ratio for.
-		peTTM: valuation?.peTTM ?? (px && valuation?.epsTTM ? px / valuation.epsTTM : undefined),
-		peForward: px && valuation?.epsForward ? px / valuation.epsForward : undefined,
-		epsTTM: valuation?.epsTTM,
-		epsForward: valuation?.epsForward,
-		dividendYield: summary?.dividendYield,
-		annualDividend: summary?.annualDividend,
+		...(perShare
+			? {
+					peTTM: valuation?.peTTM ?? (px && valuation?.epsTTM ? px / valuation.epsTTM : undefined),
+					peForward: px && valuation?.epsForward ? px / valuation.epsForward : undefined,
+					epsTTM: valuation?.epsTTM,
+					epsForward: valuation?.epsForward,
+					dividendYield: summary?.dividendYield,
+					annualDividend: summary?.annualDividend
+				}
+			: {}),
 		beta: beta(returns(aligned.a), returns(aligned.b)),
-		week52Low: summary?.week52Low ?? quote?.week52Low,
-		week52High: summary?.week52High ?? quote?.week52High,
+		...(shown.week52 ? { week52Low, week52High } : {}),
 		avgVolume: summary?.avgVolume,
 
 		targets: targetData
 			? {
-					low: targetData.low,
-					mean: targetData.mean,
-					high: targetData.high,
+					...(shown.targets
+						? { low: targetData.low, mean: targetData.mean, high: targetData.high }
+						: targetData.mean !== undefined || targetData.low !== undefined || targetData.high !== undefined
+							? { withheld: true as const }
+							: {}),
 					consensus: targetData.consensus,
 					analystCount: targetData.analystCount,
 					buy: targetData.buy,

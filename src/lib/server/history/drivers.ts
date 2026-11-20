@@ -24,6 +24,7 @@ import { firestoreCongress } from './congress-firestore';
 import { memoryCongress } from './congress-memory';
 import { firestoreScreenColumns } from './screen-firestore';
 import { memoryScreenColumns } from './screen-memory';
+import { firestoreSplits, memorySplits } from './splits-store';
 import { firestoreScrapeRuns } from './scrape-firestore';
 import { memoryScrapeRuns } from './scrape-memory';
 import type {
@@ -32,6 +33,7 @@ import type {
 	NewsHistory,
 	ScrapeRunsHistory,
 	ScreenColumnsHistory,
+	SplitsHistory,
 	SocialHistory
 } from './ports';
 
@@ -210,4 +212,23 @@ export function scrapeRunsHistory(): ScrapeRunsHistory {
 /** Test seam, as `setSocialHistory`. */
 export function setScrapeRunsHistory(next: ScrapeRunsHistory | undefined): void {
 	scrapeRuns = next;
+}
+
+let splits: SplitsHistory | undefined;
+
+/**
+ * The kept splits, on the same driver as the others. With memory, a restart
+ * forgets the splits the calendar no longer lists, and stored sessions from
+ * before them — which the memory driver does not keep across a restart either
+ * — are not read.
+ */
+export function splitsHistory(): SplitsHistory {
+	if (splits) return splits;
+	splits = historyConfig().driver === 'firestore' ? firestoreSplits() : memorySplits();
+	return splits;
+}
+
+/** Test seam, as `setSocialHistory`. */
+export function setSplitsHistory(next: SplitsHistory | undefined): void {
+	splits = next;
 }
