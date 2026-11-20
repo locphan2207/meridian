@@ -26,7 +26,7 @@ export interface ScreenerName {
 	name: string;
 	sector: string;
 	/** Market cap in whole currency units — see `format.cap`, not `marketCap`. */
-	cap: number;
+	cap?: number;
 	px?: number;
 	pct?: number;
 	pe?: number;
@@ -65,6 +65,6 @@ export function toRow(row: ApiScreenRow): ScreenerName {
  * Delegates to `format.cap` rather than doing its own arithmetic, so the
  * screener and the drawer round a trillion the same way.
  */
-export function formatCap(units: number): string {
+export function formatCap(units: number | undefined): string {
 	return formatUnits(units);
 }
