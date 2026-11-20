@@ -21,13 +21,15 @@
  */
 
 import type { ApiMapReplay, ApiMapSessions } from '$lib/data/api';
-import { basesOf, type SessionPack } from '$lib/domain/intraday';
+import { basesOf, type SessionBase, type SessionPack } from '$lib/domain/intraday';
+import { closeMoveOnSplitDay, type Split } from '$lib/domain/splits';
 import { replayOf, replayable, sessionEntries, type ReplaySource } from '$lib/domain/mapReplay';
 import { cached } from './cache';
 import { intradayHistory } from './history/drivers';
 import { latest } from './intraday';
 import { UpstreamError } from './http';
 import { sp500 } from './sources/ssga';
+import { knownSplits } from './splits';
 
 /** A derived replay is held as long as the packs it came from. */
 const READ_TTL_MS = 10 * 60_000;
@@ -42,13 +44,38 @@ export class MissingSession extends Error {
 	}
 }
 
-const sourceOf = (pack: SessionPack): ReplaySource => ({
+const sourceOf = (pack: SessionPack, splits: readonly Split[]): ReplaySource => ({
 	date: pack.date,
 	closeMinute: pack.closeMinute,
 	rows: pack.rows,
-	bases: Object.fromEntries(basesOf(pack)),
+	bases: Object.fromEntries(onSplitDay(basesOf(pack), pack.date, splits)),
 	collectedAt: pack.collectedAt
 });
+
+/**
+ * Bases stamped on a split's own day, in the same shares. SNDK's 20 November
+ * session (8:1) was stamped with the previous close in old shares, 755.16,
+ * and every frame read about −89%. Read, never rewritten: the previous close
+ * is divided where the rule of `closeMoveOnSplitDay` says it is in old shares,
+ * and a base it cannot place is dropped — the tile has no colour.
+ */
+function onSplitDay(
+	bases: Iterable<[string, SessionBase]>,
+	date: string,
+	splits: readonly Split[]
+): [string, SessionBase][] {
+	const today = splits.filter((s) => s.date === date);
+	const out: [string, SessionBase][] = [];
+	for (const [symbol, base] of bases) {
+		const mine = today.filter((s) => s.symbol === symbol.replace('/', '.'));
+		const m = mine.length
+			? closeMoveOnSplitDay({ px: base.close, change: base.close - base.prev, closeDate: date }, mine)
+			: null;
+		if (!m) out.push([symbol, base]);
+		else if (m.change !== undefined) out.push([symbol, { ...base, prev: base.close - m.change }]);
+	}
+	return out;
+}
 
 /** A store failure as a gateway failure, in the store's own words. */
 function storeFailure(e: unknown): never {
@@ -62,8 +89,8 @@ function storeFailure(e: unknown): never {
  * replay sources. No read of its own.
  */
 async function sources(): Promise<ReplaySource[]> {
-	const packs = await latest().catch(storeFailure);
-	return packs.map(sourceOf);
+	const [packs, splits] = await Promise.all([latest().catch(storeFailure), knownSplits().catch(() => [])]);
+	return packs.map((p) => sourceOf(p, splits));
 }
 
 /** The sessions the map can replay, newest first. */
