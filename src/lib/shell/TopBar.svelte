@@ -306,13 +306,36 @@
 		 */
 		.topbar {
 			padding: 0 4px;
+			/* The watchlist glyph on the page's left edge: its 16px sits
+			   centred in the 44px box, so the box starts that much short. */
+			padding-left: calc(var(--phone-gutter) - (var(--target) - 16px) / 2);
 		}
 
+		/*
+		 * A bare glyph, as the watchlist toggle beside it is: the field's
+		 * `--raised` fill and outline drew a 44px box here, the only bordered
+		 * control on the bar, butting the wordmark and the bar's rule. The
+		 * glyph is the toggle's 16px and ink; the box's own room round it is
+		 * the space from the lockup.
+		 */
 		.search {
 			width: var(--target);
 			height: var(--target);
 			justify-content: center;
 			padding: 0;
+			background: none;
+			border-color: transparent;
+			color: var(--ink-tertiary);
+		}
+
+		.search:hover {
+			border-color: transparent;
+			color: var(--ink-body);
+		}
+
+		.search :global(svg) {
+			width: 16px;
+			height: 16px;
 		}
 
 		.placeholder {

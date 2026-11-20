@@ -438,8 +438,17 @@
 		 * the edges, no rule under it. It was a band on the accent wash, which
 		 * `--header-wash` retired with.
 		 */
+		/*
+		 * Its edge on the page's left edge, the edge the quote's text, the
+		 * range track and the drawer's card start on, and its text one beat
+		 * in. The text keeps the 342px it had at 390 (10px of margin, 14 of
+		 * padding), the width the three-line box below was measured at. The
+		 * quote's padding is the beat above it, the range chips' margin the
+		 * beat below.
+		 */
 		.read {
-			margin: 2px 10px 6px;
+			margin: 0 var(--phone-gutter);
+			padding: var(--phone-gap);
 			background: var(--raised);
 			border-radius: var(--r-tile);
 			box-shadow: none;
