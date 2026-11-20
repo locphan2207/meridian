@@ -124,6 +124,38 @@
 	 */
 	let tabButtons = $state<Record<string, HTMLButtonElement | null>>({});
 
+	/*
+	 * TEMPORARY (design/drawer-tabs): three candidate treatments of the tab
+	 * bar for the owner to choose between, picked with `?tabs=a|b|c` and
+	 * defaulting to `TAB_VARIANT`. Removed once one is chosen.
+	 */
+	const TAB_VARIANT: string = 'before';
+	const variant =
+		(typeof location !== 'undefined' && new URLSearchParams(location.search).get('tabs')) || TAB_VARIANT;
+
+	/*
+	 * Which ends of the bar have tabs past them, for the edge fade (option C).
+	 * Measured on scroll and on resize — the bar is an outside system as far
+	 * as the runes are concerned, so an effect is how it is read.
+	 */
+	let tabbar = $state<HTMLElement | null>(null);
+	let moreLeft = $state(false);
+	let moreRight = $state(false);
+
+	function measure() {
+		if (!tabbar) return;
+		const max = tabbar.scrollWidth - tabbar.clientWidth;
+		moreLeft = tabbar.scrollLeft > 1;
+		moreRight = max > 1 && tabbar.scrollLeft < max - 1;
+	}
+
+	$effect(() => {
+		if (!tabbar) return;
+		const observer = new ResizeObserver(measure);
+		observer.observe(tabbar);
+		return () => observer.disconnect();
+	});
+
 	function onTabKeydown(event: KeyboardEvent, index: number) {
 		const last = TABS.length - 1;
 
@@ -155,9 +187,20 @@
 	     scroll beneath. -->
 	<div class="sticky" class:stuck>
 	{@render bar?.()}
-	<div class="tabbar" role="tablist" aria-label="Drawer panels" data-sideways>
+	<div
+		class="tabbar"
+		role="tablist"
+		aria-label="Drawer panels"
+		data-sideways
+		data-variant={variant}
+		data-more-left={moreLeft || undefined}
+		data-more-right={moreRight || undefined}
+		bind:this={tabbar}
+		onscroll={measure}
+	>
 		{#each TABS as tab, i (tab)}
 			<button
+				data-label={label(tab)}
 				bind:this={tabButtons[tab]}
 				class="tab"
 				class:active={terminal.tab === tab}
@@ -434,6 +477,151 @@
 		.tab {
 			flex: none;
 			white-space: nowrap;
+		}
+	}
+
+	/*
+	 * TEMPORARY (design/drawer-tabs): the three candidates. One survives.
+	 */
+
+	/* A and C: the tabs read as a control rather than more axis text —
+	   inactive ink a step up, the chosen tab in body ink at a heavier weight
+	   over a heavier underline. The weight is reserved in an invisible copy
+	   of the label so choosing a tab does not shift its neighbours. */
+	.tabbar:is([data-variant='a'], [data-variant='c']) .tab {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		border-bottom-width: 3px;
+		color: var(--ink-secondary);
+	}
+
+	.tabbar:is([data-variant='a'], [data-variant='c']) .tab::after {
+		content: attr(data-label);
+		font-weight: 600;
+		height: 0;
+		visibility: hidden;
+		overflow: hidden;
+	}
+
+	.tabbar:is([data-variant='a'], [data-variant='c']) .tab:hover,
+	.tabbar:is([data-variant='a'], [data-variant='c']) .tab.active {
+		color: var(--ink-body);
+	}
+
+	.tabbar:is([data-variant='a'], [data-variant='c']) .tab.active {
+		font-weight: 600;
+	}
+
+	.tabbar:is([data-variant='a'], [data-variant='c']) {
+		border-bottom-color: var(--ink-rule);
+	}
+
+	/* B: a segmented track, the range buttons' language — the row is
+	   `--raised`, and the chosen tab is the active segment's tint. The pill is
+	   drawn inside the 46px press area, so the target does not shrink. */
+	.tabbar[data-variant='b'] {
+		background: var(--raised);
+		border-bottom-color: transparent;
+	}
+
+	.tabbar[data-variant='b'] .tab {
+		position: relative;
+		isolation: isolate;
+		border-bottom-color: transparent;
+		color: var(--ink-secondary);
+	}
+
+	.tabbar[data-variant='b'] .tab::before {
+		content: '';
+		position: absolute;
+		inset: 5px 2px 4px;
+		z-index: -1;
+		border-radius: var(--r-chip);
+		transition: background var(--dur-hover) var(--ease);
+	}
+
+	.tabbar[data-variant='b'] .tab:hover {
+		color: var(--ink-body);
+	}
+
+	.tabbar[data-variant='b'] .tab.active {
+		border-bottom-color: transparent;
+		color: var(--accent-text);
+	}
+
+	.tabbar[data-variant='b'] .tab.active::before {
+		background: var(--accent-segment);
+	}
+
+	@media (min-width: 768px) {
+		.tabbar[data-variant='b'] {
+			border-radius: var(--r-frame) var(--r-frame) 0 0;
+		}
+	}
+
+	@media (max-width: 767px) {
+		/* A and C: a firmer edge between the chart's axis and the bar. */
+		.sticky:has(> .tabbar:is([data-variant='a'], [data-variant='c'])) {
+			box-shadow: inset 0 1px 0 var(--ink-border);
+		}
+
+		.sticky.stuck:has(> .tabbar:is([data-variant='a'], [data-variant='c'])) {
+			box-shadow:
+				inset 0 1px 0 var(--ink-border),
+				var(--stuck-shadow);
+		}
+
+		/* B on a phone is the range track's twin: inset to the gutter,
+		   rounded, its pills filling it but for the track's 2px. It still
+		   scrolls, inside its own rounded edge. */
+		.tabbar[data-variant='b'] {
+			margin: 0 var(--phone-gutter);
+			padding: 0 2px;
+			border-radius: var(--r-control);
+		}
+
+		.tabbar[data-variant='b'] .tab::before {
+			inset: 2px 0 1px;
+		}
+
+		/* C: the side with more tabs past it fades out, so a tab cut by the
+		   edge reads as "more this way" rather than as a clipped word. The
+		   bar's rule moves to the block, so the fade does not take it too. */
+		.tabbar[data-variant='c'] {
+			border-bottom-color: transparent;
+		}
+
+		.sticky:has(> .tabbar[data-variant='c']) {
+			box-shadow:
+				inset 0 1px 0 var(--ink-border),
+				inset 0 -1px 0 var(--ink-rule);
+		}
+
+		.sticky.stuck:has(> .tabbar[data-variant='c']) {
+			box-shadow:
+				inset 0 1px 0 var(--ink-border),
+				inset 0 -1px 0 var(--ink-rule),
+				var(--stuck-shadow);
+		}
+
+		.tabbar[data-variant='c'][data-more-right] {
+			mask-image: linear-gradient(to right, var(--panel) calc(100% - 64px), transparent);
+		}
+
+		.tabbar[data-variant='c'][data-more-left] {
+			mask-image: linear-gradient(to left, var(--panel) calc(100% - 40px), transparent);
+		}
+
+		.tabbar[data-variant='c'][data-more-left][data-more-right] {
+			mask-image: linear-gradient(
+				to right,
+				transparent,
+				var(--panel) 40px,
+				var(--panel) calc(100% - 64px),
+				transparent
+			);
 		}
 	}
 </style>
