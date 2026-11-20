@@ -1189,7 +1189,8 @@ decision was made is not recoverable from the code.
   from 10 to the gutter), so a sentence wraps where it did. The top bar's
   magnifier is a bare 16px glyph in the toggle's ink, no longer the only
   bordered box on the bar, and the watchlist glyph sits on the gutter; both
-  keep their 44px press. The extended print's moon runs into the price as
+  keep their 44px press. The mean chips set their word one beat inside the
+  outline (10px before), so both hold one line between the gutters at 360. The extended print's moon runs into the price as
   the as-of line's runs into the time — a stray space had set the price
   further from its moon, at every width. The icon stays on both lines, as
   2026-11-07 has it. The drawer's tabs start at y=640 at 390 with the print
