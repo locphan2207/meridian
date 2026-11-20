@@ -325,15 +325,16 @@
 		.toolbar {
 			flex-wrap: wrap;
 			row-gap: 4px;
-			padding: 0 10px;
+			padding: 0 var(--phone-gutter);
 		}
 
 		/* Seven buttons across the full width, each 44px tall (#209): drawn
 		   at the size they are pressed at, so the track needs no `.target`
-		   overhang and the toggles under it no longer share a press with it. */
+		   overhang and the toggles under it no longer share a press with it.
+		   One beat under Signal Read's card. */
 		.segmented {
 			flex-basis: 100%;
-			margin-top: 2px;
+			margin-top: var(--phone-gap);
 		}
 
 		.segment {
@@ -354,6 +355,14 @@
 			margin-top: 2px;
 		}
 
+		/* A chip's word one beat inside its outline, as the card's text is:
+		   at 10px the two toggles were 347px, past the right edge at 360
+		   once the row starts on the gutter. One line still, so each keeps
+		   the 44px press reaching down from its top. */
+		.mean {
+			padding: 0 var(--phone-gap);
+		}
+
 		.mean.target::after {
 			top: 0;
 			transform: translateX(-50%);
@@ -363,7 +372,8 @@
 			flex-basis: 100%;
 			flex-direction: column;
 			align-items: flex-start;
-			padding-bottom: 6px;
+			/* The chart's own 6px of top padding is the rest of the room. */
+			padding-bottom: 2px;
 		}
 	}
 </style>

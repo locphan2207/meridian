@@ -279,7 +279,9 @@
 	@media (max-width: 767px) {
 		.pane {
 			gap: 10px;
-			padding: 0 6px 0 12px;
+			/* The symbol on the page's left edge, the quote's above it; the
+			   button's word ends the gutter short of the right one. */
+			padding: 0 calc(var(--phone-gutter) - 10px) 0 var(--phone-gutter);
 		}
 
 		.trend,
