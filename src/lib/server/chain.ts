@@ -67,8 +67,9 @@ export interface ChainView {
  * the status a missing file has too: `domain/cboeAnswer.ts`), a timeout, a
  * body of a shape nobody has seen. A thrown read is rethrown as a `502`,
  * keeping the upstream's own words and status in its message, because a
- * failure of Cboe's is not a 4xx of ours: it is what raises the stale banner,
- * where a `404` would tell the tab there are no options.
+ * failure of Cboe's is not a 4xx of ours. The tab then draws its error panel
+ * in those words, where a `404` would tell it there are no options. (The
+ * stale banner is the price feed's alone; a chain failure does not raise it.)
  */
 async function chainOrNone(symbol: string): Promise<cboe.CboeChain | null> {
 	try {
