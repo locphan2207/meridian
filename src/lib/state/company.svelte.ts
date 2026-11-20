@@ -1,5 +1,6 @@
 import type { ApiCompany, ApiExtended } from '$lib/data/api';
 import { provider, type Headline } from '$lib/data/provider';
+import { extendedTick } from '$lib/domain/extendedTick';
 import type { Tick } from './live.svelte';
 
 /**
@@ -207,13 +208,27 @@ class CompanyState {
 		if (wantNews) this.#newsAt.set(symbol, now);
 		if (wantExtended) this.#extendedAt.set(symbol, now);
 
+		const extendedRead = wantExtended && provider.extended ? provider.extended(symbol) : null;
+		// The print lands the moment it is answered. It is the one price on the
+		// page that moves outside the session, and waiting for the pass below
+		// held it behind the company record — six seconds on a cold server with
+		// the print already answered (`check:ui` dayMove, 20 November 2026).
+		// The pass writes it again with the rest; `extendedTick` draws no second
+		// flash for the same answer.
+		extendedRead?.then(
+			(next) => {
+				if (next) this.#landExtended(symbol, next);
+			},
+			() => {}
+		);
+
 		// Settled rather than awaited in sequence. A name with no analyst
 		// coverage, no options and no news is an ordinary state, and one of the
 		// three failing should cost that field rather than the tab.
 		const [record, news, extended] = await Promise.allSettled([
 			wantStatic && provider.company ? provider.company(symbol) : null,
 			wantNews && provider.companyNews ? provider.companyNews(symbol) : null,
-			wantExtended && provider.extended ? provider.extended(symbol) : null
+			extendedRead
 		]);
 
 		const value = <T>(r: PromiseSettledResult<T | null>): T | undefined =>
@@ -222,11 +237,7 @@ class CompanyState {
 		const failure = [record, news, extended].find((r) => r.status === 'rejected');
 		const prev = this.get(symbol);
 		const next = value(extended);
-		const was = prev.extended;
-		const tick: Tick | undefined =
-			next?.px !== undefined && was?.px !== undefined && next.session === was.session && next.px !== was.px
-				? { dir: next.px > was.px ? 'up' : 'down', seq: (prev.extendedTick?.seq ?? 0) + 1 }
-				: prev.extendedTick;
+		const tick: Tick | undefined = extendedTick(prev.extended, next, prev.extendedTick);
 
 		this.#records[symbol] = {
 			symbol,
@@ -252,6 +263,17 @@ class CompanyState {
 		if (wantStatic && !value(record)) this.#staticAt.delete(symbol);
 		if (wantNews && !value(news)) this.#newsAt.delete(symbol);
 		if (wantExtended && !value(extended)) this.#extendedAt.delete(symbol);
+	}
+
+	/** The extended print alone, merged into whatever the record holds. */
+	#landExtended(symbol: string, next: ApiExtended): void {
+		const prev = this.get(symbol);
+		this.#records[symbol] = {
+			...prev,
+			symbol,
+			extended: next,
+			extendedTick: extendedTick(prev.extended, next, prev.extendedTick)
+		};
 	}
 }
 
