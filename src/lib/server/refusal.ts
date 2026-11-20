@@ -33,6 +33,19 @@ export function describeBody(contentType: string | null, body: string): string {
 		return `CDN block page (Access Denied${ref ? `, reference #${ref}` : ''})`;
 	}
 
+	// Cloudflare's WAF page: "Sorry, you have been blocked" under the title
+	// "Attention Required! | Cloudflare", and a Ray ID that names the block.
+	// Cboe's feed answered with it on 20 November 2026 (`domain/cboeAnswer.ts`).
+	if (/cloudflare/i.test(text) && /you have been blocked|attention required/i.test(text)) {
+		const ray = text.match(/ray id:?\s*(?:<[^>]*>\s*)*([0-9a-f]{8,})/i)?.[1];
+		return `CDN block page (Cloudflare, you have been blocked${ray ? `, Ray ID ${ray}` : ''})`;
+	}
+
+	// An object store's own error — S3's `<Error><Code>AccessDenied</Code>…`,
+	// which is what it answers for a key that does not exist.
+	const xml = text.match(/<Error>\s*<Code>([^<]+)<\/Code>(?:\s*<Message>([^<]*)<\/Message>)?/i);
+	if (xml) return `XML (${xml[1]}${xml[2] ? `: ${xml[2]}` : ''})`;
+
 	if (type.includes('json') || /^\s*[{[]/.test(text)) {
 		try {
 			const parsed = JSON.parse(body) as {
