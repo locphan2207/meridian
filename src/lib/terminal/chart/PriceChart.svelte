@@ -566,6 +566,8 @@
 	@media (max-width: 767px) {
 		.chart {
 			height: 168px;
+			/* The plot on the page's left edge, under the readout's text. */
+			padding-inline: var(--phone-gutter);
 		}
 	}
 

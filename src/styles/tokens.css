@@ -25,6 +25,18 @@
 	 * the bar is an island of its own, the gap above the drawer's tab bar. */
 	--island-gap: 8px;
 	--island-ring: inset 0 0 0 1px rgb(var(--ink) / 0.06);
+
+	/* The phone's page geometry (below 768, where the regions run edge to
+	 * edge). `--phone-gutter` is the one left edge: bare text (the quote, the
+	 * readout, the drawer's first tab) starts on it, and so does every box
+	 * (Signal Read's card, the range track, the mean chip, the chart's plot),
+	 * whose own text then sits one `--phone-gap` further in. `--phone-gap` is
+	 * the beat between regions and a card's inset, so the space above the
+	 * symbol, under the as-of line, round the card and above the range chips
+	 * is one figure. The terminal's regions are told apart by that space and
+	 * the card's surface, not by a rule under each. */
+	--phone-gutter: 16px;
+	--phone-gap: 8px;
 	--logo-plate: rgb(var(--ink) / 0.94); /* the light tile a company's logo sits on: Commons marks are drawn for a white page */
 
 	/* The account menu: a lighter panel than the frame, so it reads as
