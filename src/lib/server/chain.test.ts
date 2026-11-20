@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCache } from './cache';
 import { optionChain } from './chain';
 import { resetGates, UpstreamError } from './http';
+import { failed } from './respond';
 
 /*
  * `optionChain` against a fake `fetch`: what each of Cboe's answers becomes.
- * A refusal is a 502 in Cboe's words, never the "no options" 404, and is not
- * held as an absent chain.
+ * A refusal is thrown in Cboe's words and status — which the route answers as
+ * a 502 (`respond.ts` `failed`), never the "no options" 404 — and is not held
+ * as an absent chain.
  */
 
 const CLOUDFLARE = readFileSync(
@@ -61,12 +63,15 @@ afterEach(() => {
 });
 
 describe('optionChain: what Cboe answered', () => {
-	it("is a 502 in Cloudflare's words when the feed blocks us, and is asked again next time", async () => {
+	it("is a failure in Cloudflare's words and status when the feed blocks us, answered as a 502, and is asked again next time", async () => {
 		const f = fakeFetch(() => ({ status: 403, body: CLOUDFLARE, type: 'text/html; charset=UTF-8' }));
 
 		const err = await failure(optionChain('AAPL'));
 		expect(err).toBeInstanceOf(UpstreamError);
-		expect(err.status).toBe(502);
+		expect(err.status).toBe(403);
+		const res = failed(err);
+		expect(res.status).toBe(502);
+		expect(await res.json()).toMatchObject({ source: 'cboe/options', status: 403 });
 		expect(err.source).toBe('cboe/options');
 		expect(err.message).toBe(
 			'cboe/options 403: CDN block page (Cloudflare, you have been blocked, Ray ID a5d64a99990f3151)'
