@@ -985,7 +985,8 @@ The layout changes, not just the spacing:
   pressed there: the top bar's watchlist toggle and magnifier are 44px boxes,
   the lockup and the session word hold a 44px row, and "Sign in" is a 44px
   button; the range is seven buttons across the full width, each 44px tall;
-  the drawer's tabs are 46px and scroll sideways. Signal Read's sentence is
+  the drawer's tabs are 46px and scroll sideways, the side with more tabs
+  past it fading out (History, 2026-11-20). Signal Read's sentence is
   19px on a 25px line (`--text-read-card`). That is 34px more above the drawer,
   and the chart gives 31 of it back (199 → 168), so the tabs start at y=640
   with the extended print showing — under the phone suite's 645, not the
@@ -1184,6 +1185,29 @@ decision was made is not recoverable from the code.
   does not cut it. The `check:ui` phone check measures the page as drawn and
   asserts the sentence is at most three lines at 390 and 360; it no longer
   counts the sentence back to three lines.
+
+- **2026-11-20 — the drawer's tabs read as a control** (owner: "the subtab
+  nav bar … is a bit hard to notice. Can we do something to make it stand
+  out?"; chosen from three options, C, rendered at 1440, 1024 and 390 —
+  https://claude.ai/artifact/J6TrMYr7BmBoQVbJnZFoyJ). On a phone the tabs sat
+  12px under the chart's Sep · Oct · Nov in the labels' own 60% ink, so the row
+  read as more axis text, and "Ownershi" was cut by the edge with no sign the
+  row scrolls. From 768 the bar was a 31px strip of 13px text at the head of
+  the drawer's island, the quietest words on the screen, read as the chart
+  island's footer. Now, at every width, the tabs are in `--ink-secondary`
+  (70%) and the chosen one is body ink at 600 over a 3px accent underline, its
+  weight reserved in an invisible copy of the label so nothing shifts. On a
+  phone the rule above the bar is `--ink-border` (24%, from 12%) and the side
+  of the bar with more tabs past it fades out (a mask on whichever edge
+  continues: the right at rest, both mid-scroll, the left at the end), at the
+  same 46px and the same y=639 with a three-line sentence. From 768 the tabs
+  are an island of their own, 48px at the body size, `--island-gap` of desk
+  above the panel they choose, the gap painted desk so rows do not show
+  through it while the strip is stuck. Turned down: a segmented track on
+  `--raised` with the chosen tab as a pill (B), the loudest of the three but a
+  copy of the 1D–5Y control directly above it, so two controls with different
+  jobs read as one; and the ink and weight alone (A), which left the phone's
+  row giving no sign that it scrolls.
 
 - **2026-11-20 — the phone's terminal has one left edge and one beat**
   (owner, from an iPhone on NVDA after hours: "the spacing and dividers look

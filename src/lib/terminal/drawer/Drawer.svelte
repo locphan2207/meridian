@@ -124,6 +124,32 @@
 	 */
 	let tabButtons = $state<Record<string, HTMLButtonElement | null>>({});
 
+	/*
+	 * Which ends of the bar have tabs past them, for the phone's edge fade:
+	 * the side with more tabs fades out, so a tab cut by the edge reads as
+	 * "more this way" rather than as a clipped word (owner, 20 November
+	 * 2026). Measured on scroll and on resize — the bar's scroll position is
+	 * an outside system as far as the runes are concerned, so an effect is
+	 * how it is read.
+	 */
+	let tabbar = $state<HTMLElement | null>(null);
+	let moreLeft = $state(false);
+	let moreRight = $state(false);
+
+	function measure() {
+		if (!tabbar) return;
+		const max = tabbar.scrollWidth - tabbar.clientWidth;
+		moreLeft = tabbar.scrollLeft > 1;
+		moreRight = max > 1 && tabbar.scrollLeft < max - 1;
+	}
+
+	$effect(() => {
+		if (!tabbar) return;
+		const observer = new ResizeObserver(measure);
+		observer.observe(tabbar);
+		return () => observer.disconnect();
+	});
+
 	function onTabKeydown(event: KeyboardEvent, index: number) {
 		const last = TABS.length - 1;
 
@@ -155,9 +181,19 @@
 	     scroll beneath. -->
 	<div class="sticky" class:stuck>
 	{@render bar?.()}
-	<div class="tabbar" role="tablist" aria-label="Drawer panels" data-sideways>
+	<div
+		class="tabbar"
+		role="tablist"
+		aria-label="Drawer panels"
+		data-sideways
+		data-more-left={moreLeft || undefined}
+		data-more-right={moreRight || undefined}
+		bind:this={tabbar}
+		onscroll={measure}
+	>
 		{#each TABS as tab, i (tab)}
 			<button
+				data-label={label(tab)}
 				bind:this={tabButtons[tab]}
 				class="tab"
 				class:active={terminal.tab === tab}
@@ -282,50 +318,98 @@
 	}
 
 	/*
-	 * From 768 the block is the top of the drawer's island: its corners and
-	 * its edge, top and sides, so the island's outline is whole while the
-	 * panel's rows pass beneath it.
+	 * From 768 the tabs are an island of their own, `--island-gap` of desk
+	 * above the panel they choose (owner, 20 November 2026). As the head of
+	 * the drawer's island they were a 31px strip of 13px text, the quietest
+	 * words on the screen, and read as the chart island's footer; as their
+	 * own strip they read as the drawer's navigation.
+	 *
+	 * The drawer steps back to a column of two islands — this block and the
+	 * panel (`.body`, below) — and the gap under this one is painted desk by
+	 * its own shadow, so the panel's rows do not show through it while the
+	 * strip is stuck over them.
 	 */
 	@media (min-width: 768px) {
+		.drawer {
+			background: transparent;
+			box-shadow: none;
+		}
+
 		.sticky {
-			border-radius: var(--r-frame) var(--r-frame) 0 0;
-			box-shadow: var(--island-ring);
+			border-radius: var(--r-frame);
+			box-shadow:
+				var(--island-ring),
+				0 var(--island-gap) 0 var(--desk);
 		}
 
 		.sticky.stuck {
 			box-shadow:
 				var(--island-ring),
+				0 var(--island-gap) 0 var(--desk),
 				var(--stuck-shadow);
+		}
+
+		.body {
+			margin-top: var(--island-gap);
+			background: var(--panel);
+			border-radius: var(--r-frame);
+			box-shadow: var(--island-ring);
 		}
 	}
 
+	/*
+	 * 48px from 768, which also clears the 44px touch floor (`--target`)
+	 * the tablet needs. The 1px rule under the tabs is transparent at every
+	 * width: from 768 the strip is its own island, and below it the block
+	 * draws the rule so the phone's edge fade does not take it too. It stays
+	 * as a border so the tabs' height comes out the same either way.
+	 */
 	.tabbar {
 		flex: none;
-		height: 31px;
+		height: 48px;
 		display: flex;
 		align-items: stretch;
 		gap: 0;
-		padding: 0 6px;
-		border-bottom: 1px solid var(--ink-rule-soft);
+		padding: 0 8px;
+		border-bottom: 1px solid transparent;
 	}
 
-	/* A tab's label is one line at every width, and the hint is what gives way.
-	 * With the tablet's lifted type the six tabs and the Earnings hint no longer
-	 * fit 768 side by side, and the bar shrank "Option chain" onto two lines in
-	 * a 31px bar; now the hint ends in an ellipsis instead. */
+	/*
+	 * A tab's label is one line at every width, and the hint is what gives
+	 * way: with the tablet's lifted type the six tabs and the Earnings hint
+	 * do not fit 768 side by side, so the hint ends in an ellipsis.
+	 *
+	 * The tabs read as a control, not as more of the chart's axis text above
+	 * them (owner, 20 November 2026): the body size from 768, ink a step
+	 * above the labels', and the chosen tab in body ink at 600 over a 3px
+	 * underline. The weight is reserved in an invisible copy of the label
+	 * (`::after`), so choosing a tab does not shift its neighbours.
+	 */
 	.tab {
 		flex: none;
+		display: inline-flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
 		white-space: nowrap;
-		font-size: var(--text-figure);
-		padding: 0 13px;
-		border-bottom: 2px solid transparent;
+		font-size: var(--text-body);
+		padding: 0 14px;
+		border-bottom: 3px solid transparent;
 		/* Anything that scrolls a tab into view (the band's meter opening
 		   Signals) stops with the tab under the bar, not behind it. */
 		scroll-margin-top: calc(var(--condensed-h) + var(--island-gap));
-		color: var(--ink-label);
+		color: var(--ink-secondary);
 		transition:
 			color var(--dur-hover) var(--ease),
 			border-color var(--dur-hover) var(--ease);
+	}
+
+	.tab::after {
+		content: attr(data-label);
+		font-weight: 600;
+		height: 0;
+		visibility: hidden;
+		overflow: hidden;
 	}
 
 	.tab:hover {
@@ -335,6 +419,7 @@
 	.tab.active {
 		border-bottom-color: var(--accent);
 		color: var(--ink-body);
+		font-weight: 600;
 	}
 
 	.spacer {
@@ -352,15 +437,14 @@
 		white-space: nowrap;
 	}
 
-	/* The tab's action, centred in the bar: the bar is 31px at the desk and the
-	   button 32, so it overhangs the rule by a hair rather than growing the bar.
-	   Its press area (44px below 1024) is wider than the icon, so it keeps 3px
-	   from the bar's 6px padding rather than push the column sideways. */
+	/* The tab's action, centred in the bar. Its press area (44px below 1024)
+	   is wider than the icon, so it keeps 3px from the bar's padding rather
+	   than push the column sideways. */
 	.action {
 		flex: none;
 		align-self: center;
 		display: flex;
-		margin: -1px 3px -1px 0;
+		margin-right: 3px;
 	}
 
 	/*
@@ -386,20 +470,6 @@
 		overflow-y: visible;
 	}
 
-	/*
-	 * 44px, the touch floor (`--target`), from 1023 down: it was the phone's
-	 * alone until #189, and at 820 the tabs were 30px tall.
-	 *
-	 * 45, not 44: `box-sizing: border-box` is global, the bar carries a 1px
-	 * bottom rule, and the tabs stretch to the content box — so 44px here
-	 * would leave the thing a thumb actually hits at 43.
-	 */
-	@media (max-width: 1023px) {
-		.tabbar {
-			height: calc(var(--target) + 1px);
-		}
-	}
-
 	/* Below 768 the hint goes and the tabs scroll horizontally rather than
 	   wrapping — a wrapped tab bar changes the drawer's height. */
 	@media (max-width: 767px) {
@@ -408,7 +478,7 @@
 		}
 
 		/*
-		 * The 44px bar (above) does double duty here: a row of tap targets
+		 * The 46px bar does double duty here: a row of tap targets
 		 * *and* the scroller that reaches the last of them, so the tabs off
 		 * the right edge — Option chain is always one — are dragged for as
 		 * well as tapped.
@@ -432,8 +502,48 @@
 		}
 
 		.tab {
-			flex: none;
-			white-space: nowrap;
+			font-size: var(--text-figure);
+			padding: 0 13px;
+		}
+
+		/*
+		 * The phone's edge fade (owner, 20 November 2026): the side of the
+		 * bar with more tabs past it fades out — the right at rest, both
+		 * mid-scroll, the left at the end — so "Ownership" cut by the edge
+		 * reads as a row that goes on. The mask takes the bar's own rule
+		 * with it, so the rules are the block's: a firmer one on top, which
+		 * is what parts the tabs from the chart's axis labels, and the
+		 * bar's under it.
+		 */
+		.sticky {
+			box-shadow:
+				inset 0 1px 0 var(--ink-border),
+				inset 0 -1px 0 var(--ink-rule);
+		}
+
+		.sticky.stuck {
+			box-shadow:
+				inset 0 1px 0 var(--ink-border),
+				inset 0 -1px 0 var(--ink-rule),
+				var(--stuck-shadow);
+		}
+
+		.tabbar[data-more-right] {
+			mask-image: linear-gradient(to right, var(--panel) calc(100% - 64px), transparent);
+		}
+
+		.tabbar[data-more-left] {
+			mask-image: linear-gradient(to left, var(--panel) calc(100% - 40px), transparent);
+		}
+
+		.tabbar[data-more-left][data-more-right] {
+			mask-image: linear-gradient(
+				to right,
+				transparent,
+				var(--panel) 40px,
+				var(--panel) calc(100% - 64px),
+				transparent
+			);
 		}
 	}
 </style>
