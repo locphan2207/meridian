@@ -62,22 +62,21 @@ export interface ChainView {
 /**
  * "This name has no listed options", told apart from "the feed is down".
  *
- * Cboe serves its chains as static files per options root, so a symbol without
- * one — most listings, every unknown ticker — comes back `403` rather than
- * `404`. Left alone that surfaces as an upstream failure, and the difference
- * matters downstream: an absent chain should leave the tab saying there are no
- * options, while a genuine outage is what raises the stale banner over the
- * whole terminal.
- *
- * The interpretation lives here rather than in `sources/cboe.ts` on purpose.
- * The source's job is to report what the upstream said; deciding that a
- * particular status means "none" rather than "broken" is composition.
+ * `sources/cboe.ts` answers `null` only for a root with no options file, and
+ * throws for anything else — a refusal (Cloudflare's block page is a `403`,
+ * the status a missing file has too: `domain/cboeAnswer.ts`), a timeout, a
+ * body of a shape nobody has seen. A thrown read is rethrown as a `502`,
+ * keeping the upstream's own words and status in its message, because a
+ * failure of Cboe's is not a 4xx of ours: it is what raises the stale banner,
+ * where a `404` would tell the tab there are no options.
  */
-async function noOptions(work: Promise<cboe.CboeChain | null>): Promise<cboe.CboeChain | null> {
+async function chainOrNone(symbol: string): Promise<cboe.CboeChain | null> {
 	try {
-		return await work;
+		return await cboe.chain(symbol);
 	} catch (e) {
-		if (e instanceof UpstreamError && (e.status === 403 || e.status === 404)) return null;
+		if (e instanceof UpstreamError && e.status > 0 && e.status < 500) {
+			throw new UpstreamError(e.source, 502, e.message, e.answer);
+		}
 		throw e;
 	}
 }
@@ -97,7 +96,7 @@ const STRIKE_WINDOW = 8;
 
 export async function optionChain(symbol: string, expiry?: string): Promise<ChainView | null> {
 	const sym = symbol.toUpperCase();
-	const data = await noOptions(cboe.chain(sym));
+	const data = await chainOrNone(sym);
 	if (!data || !data.expiries.length) return null;
 
 	const spot = data.quote.px;
