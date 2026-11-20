@@ -247,7 +247,10 @@ cannot tell.
 an unknown ticker, a name with no listed options — and must leave the terminal
 alone. `502` is "the feed is down" and is what raises the stale banner. Failures
 answer `{ error, source, status }` in the upstream's own words, and those words
-get rendered.
+get rendered. An upstream's status is never ours: its `403`, `429` or `404` is
+our `502`, with its own status in the body (`respond.ts` `failed`); a `404` is
+only a route's `notFound`, after a source turned an upstream's "no such thing"
+into `null` itself.
 
 **One upstream is authoritative per fact, and they are not swapped.** The
 Federal Reserve publishes its own meeting calendar; Nasdaq's economic feed
