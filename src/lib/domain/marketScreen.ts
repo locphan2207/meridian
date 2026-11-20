@@ -296,7 +296,10 @@ function compare(column: ScreenColumn, dir: 'asc' | 'desc') {
 			if (cmp) return cmp * sign;
 		}
 		// A stable, meaningful tie-break: the larger company first, then the ticker.
-		return b.marketCap - a.marketCap || a.symbol.localeCompare(b.symbol);
+		// An absent cap sorts after every known one, never as zero.
+		const ca = a.marketCap ?? -Infinity;
+		const cb = b.marketCap ?? -Infinity;
+		return (ca === cb ? 0 : cb > ca ? 1 : -1) || a.symbol.localeCompare(b.symbol);
 	};
 }
 

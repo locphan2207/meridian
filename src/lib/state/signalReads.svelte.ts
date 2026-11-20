@@ -4,6 +4,7 @@ import { provider } from '$lib/data/provider';
 import { emptyView, withCompany } from '$lib/data/view';
 import type { Failure } from '$lib/domain/failure';
 import { meterOf, readFor, type MeterRead, type ReadInputs } from '$lib/domain/signalRead';
+import { partialRetryDelay } from '$lib/domain/partialBackoff';
 import { nextRead } from '$lib/domain/readQueue';
 import type { Read } from '$lib/domain/theRead';
 import { bars } from './bars.svelte';
@@ -57,8 +58,14 @@ import { Resource } from './resource.svelte';
  * and the open name's row is the band's read whatever this says.
  */
 const TTL_MS = 15 * 60_000;
-/** A read with a failed input is asked again sooner — an outage is not "no data". */
-const PARTIAL_TTL_MS = 60_000;
+/**
+ * A read with a failed input is asked again sooner — an outage is not "no
+ * data" — but each consecutive partial answer doubles the wait up to `TTL_MS`
+ * (`domain/partialBackoff.ts`), so a lasting outage is not asked every minute.
+ * Per symbol: the answer's time last counted, and how many partials in a row.
+ * Plain bookkeeping, read only in `want`; nothing draws from it.
+ */
+const partials = new Map<string, { at: number; n: number }>();
 
 /** One composition at a time — see above. */
 let running = false;
@@ -193,8 +200,16 @@ class SignalReadsState {
 		for (const symbol of order) {
 			const key = symbol.toUpperCase();
 			const held = peek(() => reads.get(key));
-			const retry =
-				held !== undefined && held.partial.length > 0 && Date.now() - held.at > PARTIAL_TTL_MS;
+			let retry = false;
+			if (held === undefined || held.partial.length === 0) partials.delete(key);
+			else {
+				let seen = partials.get(key);
+				if (seen === undefined || seen.at !== held.at) {
+					seen = { at: held.at, n: (seen?.n ?? 0) + 1 };
+					partials.set(key, seen);
+				}
+				retry = Date.now() - held.at > partialRetryDelay(seen.n, TTL_MS);
+			}
 			reads.load(key, retry);
 		}
 	}

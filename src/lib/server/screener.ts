@@ -18,6 +18,15 @@
  * join itself is rebuilt at most every `INDEX_MS`, since nothing it reads
  * moves faster than the store's twenty-second tier.
  *
+ * ## Around a split
+ *
+ * For a name with a split in effect and kept (`server/splits.ts`), the store's
+ * close from a session before it is put in new shares only where Nasdaq's
+ * restated close shows it is in old (`closeInNewShares`), and has no price
+ * where that cannot be told; the market cap, P/E and yield are absent, as on
+ * the company record (`perShareShown`), because nothing shows Nasdaq has
+ * restated them. A name filtered on those columns is not checked, never zero.
+ *
  * ## Failure
  *
  * The roster is the one read that must succeed: without it there is no list
@@ -29,6 +38,9 @@
 
 import type { ApiScreen, ApiScreenRow } from '$lib/data/api';
 import { runScreen, verdictOf, type ScreenQuery } from '$lib/domain/marketScreen';
+import { closeInNewShares, effectiveSplits, type Split } from '$lib/domain/splits';
+import { easternDate } from '$lib/domain/extendedBasis';
+import { knownSplits } from './splits';
 import * as prices from './prices';
 import * as screen from './screen';
 import * as nasdaq from './sources/nasdaq';
@@ -62,13 +74,16 @@ async function build(): Promise<Index> {
 	await Promise.race([prices.ready(), new Promise((r) => setTimeout(r, READY_WAIT_MS).unref?.())]);
 
 	const priced = prices.prices(roster.map((r) => r.symbol));
+	const split = await splitNames(roster.map((r) => r.symbol), priced);
 	const bases = new Map<string, number>();
 	let closeDate: string | undefined;
 	let asOf: number | undefined;
 
 	const rows = roster.map((r): ApiScreenRow => {
-		const p = priced.get(r.symbol);
-		const c = screen.columns(r.symbol);
+		const s = split.get(r.symbol);
+		const held = priced.get(r.symbol);
+		const p = s ? (s.px === undefined ? undefined : held && { ...held, px: s.px }) : held;
+		const c = s ? screen.columns(r.symbol) && { ...screen.columns(r.symbol), peTTM: undefined, dividendYield: undefined } : screen.columns(r.symbol);
 		const exchange = exchanges.get(r.symbol);
 		if (p) {
 			bases.set(p.basis, (bases.get(p.basis) ?? 0) + 1);
@@ -83,7 +98,7 @@ async function build(): Promise<Index> {
 			...(r.industry ? { industry: r.industry } : {}),
 			...(exchange ? { exchange } : {}),
 			...(r.country ? { country: r.country } : {}),
-			marketCap: r.marketCap,
+			...(s ? {} : { marketCap: r.marketCap }),
 			...(p ? { px: p.px } : {}),
 			...(pct !== undefined ? { pct } : {}),
 			...(c?.peTTM !== undefined ? { peTTM: c.peTTM } : {}),
@@ -112,6 +127,45 @@ async function build(): Promise<Index> {
 		},
 		sectors: [...new Set(rows.map((r) => r.sector))].sort((a, b) => a.localeCompare(b))
 	};
+}
+
+/**
+ * The roster's names with a split in effect, and each one's price in new
+ * shares — `px` absent where the store's close is from before the split and
+ * whether it is in old shares cannot be told. A few names at most; the chart
+ * read behind the evidence is cached a minute.
+ */
+async function splitNames(
+	symbols: readonly string[],
+	priced: ReturnType<typeof prices.prices>
+): Promise<Map<string, { px?: number }>> {
+	const out = new Map<string, { px?: number }>();
+	let known: Split[];
+	try {
+		known = await knownSplits();
+	} catch {
+		return out;
+	}
+	if (!known.length) return out;
+	const today = easternDate(new Date());
+	const listed = new Set(symbols);
+	await Promise.all(
+		[...new Set(known.map((k) => k.symbol))].map(async (app) => {
+			const sym = app.replace('.', '/');
+			if (!listed.has(sym)) return;
+			const splits = effectiveSplits(known, app, today);
+			if (!splits.length) return;
+			const p = priced.get(sym);
+			if (!p) return void out.set(sym, {});
+			if (p.basis !== 'close' || !p.closeDate || splits.every((x) => p.closeDate! >= x.date)) {
+				return void out.set(sym, { px: p.px });
+			}
+			const restated = await nasdaq.restatedPrevClose(app).catch(() => undefined);
+			const c = closeInNewShares({ px: p.px, date: p.closeDate }, splits, restated);
+			out.set(sym, c ? { px: c.px } : {});
+		})
+	);
+	return out;
 }
 
 async function index(): Promise<Index> {
