@@ -378,3 +378,38 @@ export function closeInNewShares(
 		return { px: close.px / factor, ...(close.change !== undefined ? { change: close.change / factor } : {}) };
 	return undefined;
 }
+
+/* ---- The price store's close on a split's first day --------------------- */
+
+/**
+ * The move of a close on the first session in new shares, measured from the
+ * session before it.
+ *
+ * Measured on SNDK's split evening (8:1, 20 November 2026, after 16:20 ET):
+ * the price store's close read 79.24 −89.51%, its previous close 755.16 — the
+ * day's close in new shares against the day before's in old. Every reader of
+ * the store took it: the headline (whose daily bars did not yet hold the day),
+ * the map's tile and its sector's average, the movers and the screener.
+ *
+ * Only a close dated on a split's own day is affected: its previous session is
+ * the last in old shares. Whether the store's previous close is in old shares
+ * is told as the daily bars are (`closeAdjusted`, the earlier close beside the
+ * later): 755.16 against 79.24 is 8 within a fifth, so it is divided, and the
+ * move is −16.05%. Already in new shares, the move stands. Neither, and the
+ * move is absent — no colour, never a guess. `null` when no split bears on it.
+ */
+export function closeMoveOnSplitDay(
+	close: { px: number; change?: number; closeDate?: string },
+	splits: readonly Split[]
+): { change?: number; pct?: number } | null {
+	if (!close.closeDate || close.change === undefined) return null;
+	const due = splits.filter((s) => s.date === close.closeDate);
+	if (!due.length) return null;
+	const factor = due.reduce((f, s) => f * s.factor, 1);
+	const prev = close.px - close.change;
+	const verdict = closeAdjusted(prev, close.px, factor);
+	if (verdict === true) return null;
+	if (verdict === undefined) return {};
+	const restated = prev / factor;
+	return { change: close.px - restated, pct: (close.px / restated - 1) * 100 };
+}
