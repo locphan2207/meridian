@@ -45,6 +45,7 @@ import { positioningOf, type Positioning } from './chain';
 import * as cboe from './sources/cboe';
 import * as prices from './prices';
 import * as nasdaq from './sources/nasdaq';
+import { dailyBars } from './splits';
 import { shortOf } from './shortFloat';
 import { BENCHMARK, nasdaqSpelling } from './tape';
 
@@ -217,7 +218,7 @@ async function officialClose(
 ): Promise<ClosedHeadline | undefined> {
 	const [calendar, daily] = await Promise.all([
 		nasdaq.marketCalendar().catch(() => null),
-		nasdaq.bars(sym, CONFIRM_DAYS).catch(() => undefined)
+		dailyBars(sym, CONFIRM_DAYS).catch(() => undefined)
 	]);
 	const last = lastSessionDate(calendar ?? undefined, easternOf(Date.now()));
 	const c = confirmClose(last, daily, held);
@@ -351,11 +352,19 @@ const RANGE_DAYS: Record<string, number> = {
  * historical endpoint has no notion of today-so-far — so it forks here rather
  * than at the route. See `nasdaq.intraday` for what that costs: aggregated
  * OHLC, and no volume.
+ *
+ * The daily ranges are in today's shares: a split Nasdaq's calendar lists, that
+ * the history does not yet carry, is applied here (`server/splits.ts`), so the
+ * chart, its means and the checks never read a split as a crash. The same
+ * adjusted bars confirm the headline's close outside the session
+ * (`officialClose`), which is how SNDK's last close before its 8:1 reads
+ * 94.395 −2.71% rather than 755.16, and how the extended print is measured
+ * from it.
  */
 export async function bars(symbol: string, range: string): Promise<Bar[]> {
 	const sym = symbol.toUpperCase();
 	if (range === '1D') return nasdaq.intraday(sym);
-	return nasdaq.bars(sym, RANGE_DAYS[range] ?? RANGE_DAYS['3M']);
+	return dailyBars(sym, RANGE_DAYS[range] ?? RANGE_DAYS['3M']);
 }
 
 /**
@@ -544,8 +553,8 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		nasdaq.summary(sym),
 		nasdaq.valuation(sym),
 		nasdaq.targets(sym),
-		nasdaq.bars(sym, 400),
-		nasdaq.bars(BENCHMARK, 400),
+		dailyBars(sym, 400),
+		dailyBars(BENCHMARK, 400),
 		cboe.chain(sym)
 	]);
 
