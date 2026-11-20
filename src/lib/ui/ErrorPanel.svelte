@@ -52,6 +52,9 @@
 		margin-top: 8px;
 		font-size: var(--text-row);
 		padding: 5px 11px;
+		/* A tap target's floor on touch (`--target`, tokens.css). */
+		min-height: var(--target);
+		min-width: var(--target);
 		border-radius: var(--r-control);
 		border: 1px solid var(--accent);
 		color: var(--accent-text);
