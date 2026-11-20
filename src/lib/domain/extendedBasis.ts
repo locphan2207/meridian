@@ -14,12 +14,17 @@
  * paired with the wrong calendar day, would be a plausible number under a label
  * that disagrees with it. So the close carries its date and is used only when
  * that date is the one this print's session follows. When it cannot be shown to
- * be, the change is absent — a dash — never a substitute.
+ * be, the change is absent — a dash — never a substitute. The same holds for a
+ * print under a third of the close or over three times it (`plausibleMove` in
+ * `domain/splits.ts`): that is a split the close was not adjusted for far more
+ * often than it is a session, as SNDK's 8:1 read −88% before the open on
+ * 20 November 2026.
  *
  * Pure: the clock is an argument.
  */
 
 import { easternInstant } from './intraday';
+import { plausibleMove } from './splits';
 
 export type ExtendedSession = 'pre' | 'post';
 
@@ -111,6 +116,9 @@ export function extendedMove(
 ): { change?: number; pct?: number } {
 	if (px === undefined || !close || !(close.px > 0)) return {};
 	if (!followsPrint(session, close.date, now)) return {};
+	// A move past `MOVE_BOUND` is a split nobody told us of, more likely than a
+	// session: the price stands and the move is a dash (`domain/splits.ts`).
+	if (!plausibleMove(px, close.px)) return {};
 	return { change: round(px - close.px, 4), pct: round((px / close.px - 1) * 100, 2) };
 }
 

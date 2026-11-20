@@ -35,6 +35,7 @@ import { closeDateOf, type MarketCalendar } from '$lib/domain/lastSession';
 import { feedDateFor, feedStamp } from '$lib/domain/macro';
 import { envelopeVerdict, type EnvelopeStatus } from '$lib/domain/nasdaqEnvelope';
 import { isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
+import { splitRows, type Restated, type Split, type SplitRow } from '$lib/domain/splits';
 import { cached } from '../cache';
 import { isoDate, money, positive, upstream, UpstreamError } from '../http';
 
@@ -325,6 +326,23 @@ export async function marketCalendar(): Promise<MarketCalendar | null> {
 			previousTradeDate: d.previousTradeDate ?? undefined,
 			isBusinessDay: typeof d.isBusinessDay === 'boolean' ? d.isBusinessDay : undefined
 		};
+	});
+}
+
+/* ---- Split calendar ----------------------------------------------------- */
+
+/**
+ * Nasdaq's split calendar: the splits announced, from the day before today
+ * onward (`domain/splits.ts` has the shape, the window and what each other read
+ * does across a split). One request for every name; held an hour, because a
+ * split is announced days ahead and the window moves once a day.
+ */
+const SPLITS_TTL_MS = 60 * 60_000;
+
+export async function splits(): Promise<Split[]> {
+	return cached('nasdaq:splits', { ttl: SPLITS_TTL_MS }, async () => {
+		const d = await get<{ rows?: SplitRow[] | null }>('/calendar/splits', 'splits');
+		return splitRows(d?.rows);
 	});
 }
 
@@ -785,6 +803,10 @@ export function fromEasternWall(x: number): number {
 
 interface ChartBody {
 	chart?: { x?: number; y?: number }[];
+	/** The close of the session before the chart's day, in that day's shares. */
+	chartPrevClose?: number;
+	/** The regular session's open, wall-clock written as UTC like `x`: the chart's day. */
+	chartOpenTime?: number;
 	/** The regular session's close, wall-clock written as UTC like `x`. */
 	chartCloseTime?: number;
 }
@@ -891,7 +913,7 @@ export function intradayBars(
 async function intradayDay(
 	symbol: string,
 	known?: AssetClass
-): Promise<IntradaySession & { lastExtended?: ExtendedPoint }> {
+): Promise<IntradaySession & { lastExtended?: ExtendedPoint; restated?: Restated }> {
 	const klass = known ?? (await assetClass(symbol));
 	if (!klass) return { bars: [], closeMinute: SESSION_CLOSE_MIN };
 
@@ -907,7 +929,8 @@ async function intradayDay(
 		return {
 			bars: intradayBars(d?.chart, closeMinute),
 			closeMinute,
-			lastExtended: lastExtendedPoint(d?.chart, closeMinute)
+			lastExtended: lastExtendedPoint(d?.chart, closeMinute),
+			restated: restatedClose(d)
 		};
 	});
 }
@@ -922,6 +945,25 @@ export async function extendedLast(
 ): Promise<{ closeMinute: number; last?: ExtendedPoint; refreshMs: number }> {
 	const day = await intradayDay(symbol);
 	return { closeMinute: day.closeMinute, last: day.lastExtended, refreshMs: INTRADAY_TTL_MS };
+}
+
+/**
+ * The chart read's previous close and its day: Nasdaq restating the last close
+ * in the shares the chart's day trades in. Read only to tell whether the daily
+ * history carries a split (`domain/splits.ts` `splitAdjusted`) — on SNDK's
+ * split day it read 94.395 beside the history's 755.16. Absent when either
+ * field is.
+ */
+function restatedClose(d: ChartBody | null): Restated | undefined {
+	const px = d?.chartPrevClose;
+	const open = d?.chartOpenTime;
+	if (typeof px !== 'number' || !(px > 0) || typeof open !== 'number' || !Number.isFinite(open)) return undefined;
+	return { day: new Date(open).toISOString().slice(0, 10), px };
+}
+
+/** The `rs` chart's restated previous close, from the same cached read as `1D`. */
+export async function restatedPrevClose(symbol: string): Promise<Restated | undefined> {
+	return (await intradayDay(symbol)).restated;
 }
 
 /** The regular session. What `/api/bars?range=1D` answers. */

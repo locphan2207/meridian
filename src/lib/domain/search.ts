@@ -309,7 +309,7 @@ function universeRows(rows: readonly ScreenerName[], ql: string): ScreenerName[]
 			const aExact = a.sym.toLowerCase() === ql;
 			const bExact = b.sym.toLowerCase() === ql;
 			if (aExact !== bExact) return aExact ? -1 : 1;
-			return b.cap - a.cap;
+			return (b.cap ?? -Infinity) - (a.cap ?? -Infinity) || 0;
 		});
 }
 
