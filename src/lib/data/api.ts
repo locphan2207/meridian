@@ -1181,7 +1181,8 @@ export interface ApiScreenRow {
 	industry?: string;
 	exchange?: 'NYSE' | 'Nasdaq' | 'NYSE American';
 	country?: string;
-	marketCap: number;
+	/** Absent for a name whose split is recent, until Nasdaq's can be shown restated (`domain/splits.ts`). */
+	marketCap?: number;
 	px?: number;
 	/** In percent. */
 	pct?: number;
