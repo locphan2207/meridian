@@ -353,6 +353,11 @@
 		   does not meet the chips above. */
 		.means {
 			margin-top: 2px;
+			/* Both toggles hold one line from 375 (347px of the gutters'
+			   358 at 390); a narrower phone puts the second under the first
+			   rather than past the right edge. */
+			flex-wrap: wrap;
+			row-gap: 4px;
 		}
 
 		.mean.target::after {
