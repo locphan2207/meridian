@@ -682,7 +682,11 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 
 		targets: targetData
 			? {
-					...(shown.targets ? { low: targetData.low, mean: targetData.mean, high: targetData.high } : {}),
+					...(shown.targets
+						? { low: targetData.low, mean: targetData.mean, high: targetData.high }
+						: targetData.mean !== undefined || targetData.low !== undefined || targetData.high !== undefined
+							? { withheld: true as const }
+							: {}),
 					consensus: targetData.consensus,
 					analystCount: targetData.analystCount,
 					buy: targetData.buy,

@@ -56,6 +56,8 @@ export interface Sentiment {
 	ptLo?: number;
 	ptAvg?: number;
 	ptHi?: number;
+	/** A target was published but is not shown (`ApiTargets.withheld`): a dash, not "no target". */
+	ptWithheld: boolean;
 	upside?: number;
 	/** Positions along the target scale, in percent. Absent without a range. */
 	nowPct?: number;
@@ -274,6 +276,7 @@ function targetOf(targets: ApiTargets | undefined, px: number | undefined) {
 		ptLo: lo,
 		ptAvg: avg,
 		ptHi: hi,
+		ptWithheld: targets?.withheld === true && avg === undefined,
 		upside,
 		nowPct: position(px),
 		avgPct: position(avg)
