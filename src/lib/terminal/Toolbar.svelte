@@ -353,11 +353,14 @@
 		   does not meet the chips above. */
 		.means {
 			margin-top: 2px;
-			/* Both toggles hold one line from 375 (347px of the gutters'
-			   358 at 390); a narrower phone puts the second under the first
-			   rather than past the right edge. */
-			flex-wrap: wrap;
-			row-gap: 4px;
+		}
+
+		/* A chip's word one beat inside its outline, as the card's text is:
+		   at 10px the two toggles were 347px, past the right edge at 360
+		   once the row starts on the gutter. One line still, so each keeps
+		   the 44px press reaching down from its top. */
+		.mean {
+			padding: 0 var(--phone-gap);
 		}
 
 		.mean.target::after {
