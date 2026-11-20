@@ -32,6 +32,46 @@
 	const active = $derived(hovered ?? focused);
 	const findings = $derived(new Map(read.checks.map((c) => [c.name, c.detail])));
 
+	/*
+	 * Where the active check's finding card sits, in the sentence's box: under
+	 * the check's first line. The card is drawn beside the paragraph, not in
+	 * it, because below 768 the paragraph is clamped to three lines and clips
+	 * what overflows it — a card inside would be cut off on the last line.
+	 */
+	let anchor = $state<{ left: number; top: number }>();
+	let sentenceEl = $state<HTMLParagraphElement>();
+
+	function place(e: Event) {
+		const box = (e.currentTarget as HTMLElement).getClientRects()[0];
+		const from = sentenceEl?.getBoundingClientRect();
+		if (box && from) anchor = { left: box.left - from.left, top: box.bottom - from.top + 4 };
+	}
+
+	/*
+	 * Below 768 the sentence is cut after three lines (owner, 20 November
+	 * 2026), the whole of it still in the DOM. A named check cut away with it
+	 * is a button nobody can see, so it leaves the tab order while it is
+	 * clipped — and returns when the width does and the sentence fits.
+	 */
+	$effect(() => {
+		const el = sentenceEl;
+		if (!el) return;
+		read.parts;
+		const sync = () => {
+			const limit = el.getBoundingClientRect().top + el.clientHeight;
+			const cut = el.scrollHeight > el.clientHeight + 1;
+			for (const b of el.querySelectorAll<HTMLButtonElement>('button.check')) {
+				const clipped = cut && b.getClientRects()[0].top >= limit - 1;
+				if (clipped) b.tabIndex = -1;
+				else b.removeAttribute('tabindex');
+			}
+		};
+		sync();
+		const ro = new ResizeObserver(sync);
+		ro.observe(el);
+		return () => ro.disconnect();
+	});
+
 	/* Where the stance's mark sits, 0 to 1 from the bearish end; none without a step. */
 	const at = $derived(read.step === undefined ? undefined : (read.step + 3) / 6);
 
@@ -89,7 +129,12 @@
 				sentence from the target size); `aria-hidden`, and read out as the
 				button's description instead of a second name.
 			-->
-			<p class="sentence">{#each read.parts as part, i (i)}{#if part.kind === 'stance'}<em class="stance" data-tone={part.tone}>{part.text}</em>{:else if part.kind === 'check'}<button type="button" class="check" aria-describedby={active === part.check ? `read-finding-${i}` : undefined} onpointerenter={(e) => { if (e.pointerType !== 'touch') hovered = part.check; }} onpointerleave={() => (hovered = undefined)} onfocus={() => (focused = part.check)} onblur={() => (focused = undefined)} onclick={() => open(part.check)}>{part.text}{#if active === part.check && findings.get(part.check)}<span class="finding" id="read-finding-{i}" aria-hidden="true">{findings.get(part.check)}</span>{/if}</button>{:else if part.kind === 'basis'}<span class="basis">{part.text}</span>{:else}{part.text}{/if}{/each}</p>
+			<div class="sentence-box">
+			<p class="sentence" bind:this={sentenceEl}>{#each read.parts as part, i (i)}{#if part.kind === 'stance'}<em class="stance" data-tone={part.tone}>{part.text}</em>{:else if part.kind === 'check'}<button type="button" class="check" aria-describedby={active === part.check ? `read-finding-${i}` : undefined} onpointerenter={(e) => { if (e.pointerType !== 'touch') { hovered = part.check; place(e); } }} onpointerleave={() => (hovered = undefined)} onfocus={(e) => { focused = part.check; place(e); }} onblur={() => (focused = undefined)} onclick={() => open(part.check)}>{part.text}</button>{:else if part.kind === 'basis'}<span class="basis">{part.text}</span>{:else}{part.text}{/if}{/each}</p>
+			{#if anchor && active && findings.get(active)}
+				<span class="finding" id="read-finding-{read.parts.findIndex((p) => p.kind === 'check' && p.check === active)}" aria-hidden="true" style:left="{anchor.left}px" style:top="{anchor.top}px">{findings.get(active)}</span>
+			{/if}
+			</div>
 		{/if}
 
 		<!--
@@ -192,6 +237,10 @@
 		color: var(--accent);
 	}
 
+	.sentence-box {
+		position: relative;
+	}
+
 	.sentence {
 		margin: 0;
 		font-family: var(--font-display);
@@ -224,6 +273,23 @@
 			.sentence {
 				min-height: 3lh;
 			}
+		}
+	}
+
+	/*
+	 * On a phone the sentence is cut after three lines, ending in an ellipsis
+	 * (owner, 20 November 2026): the drawer's tabs have to start on the first
+	 * screen, and the sentence's length is live data — a fourth line is 25px
+	 * the budget does not have. The full sentence is still in the DOM, so it is
+	 * all read aloud, and the Signals tab draws it whole.
+	 */
+	@media (max-width: 767px) {
+		.sentence:not(.loading) {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 3;
+			line-clamp: 3;
+			overflow: hidden;
 		}
 	}
 
@@ -287,8 +353,6 @@
 	.finding {
 		position: absolute;
 		z-index: 3;
-		left: 0;
-		top: calc(100% + 4px);
 		width: max-content;
 		max-width: min(320px, 70vw);
 		padding: 6px 9px;
