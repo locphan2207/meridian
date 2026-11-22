@@ -128,13 +128,14 @@
 	const LINE = 31;
 	const sentenceFont = (s: RunStyle) => display(SENTENCE, 400, s.startsWith('stance'), -0.005);
 	/**
-	 * The measure the sentence is broken at: the column less 5%. The words of a
-	 * line flow as the image's renderer sets them (`wrapRuns`), so a renderer
+	 * The measure the sentence is broken at: the column less 10%. The words of
+	 * a line flow as the image's renderer sets them (`wrapRuns`), so a renderer
 	 * that sets the face wider than the canvas measured it runs the line long
-	 * rather than into itself; this is the room it runs long into, short of the
-	 * rule before Performance (10% past it) and of Performance itself (15%).
+	 * rather than into itself; this is the room it runs long into. A line set
+	 * 10% wider than measured still ends inside the column, and one 15% wider
+	 * crosses the gutter's rule but stops short of Performance.
 	 */
-	const SENTENCE_W = Math.floor(LEFT_W * 0.95);
+	const SENTENCE_W = Math.floor(LEFT_W * 0.9);
 	const lines = $derived(
 		faces.ready
 			? wrapRuns<RunStyle>(
