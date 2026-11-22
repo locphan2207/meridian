@@ -224,6 +224,11 @@ describe('cardGraph — the tab’s graph, one level coarser', () => {
 		expect(card.nodes.some((n) => n.callout)).toBe(false);
 	});
 
+	it('AAPL: the segments are ordered largest first, as the board draws them', () => {
+		const segs = cardGraph(withSegments('AAPL')).nodes.filter((n) => n.id.startsWith('seg:'));
+		expect(segs.map((n) => n.value)).toEqual([...segs.map((n) => n.value)].sort((a, b) => b - a));
+	});
+
 	it('RIVN: a loss keeps #270’s shape — the red nodes carry on rightward to the net loss', () => {
 		for (const s of [real('RIVN'), yearAgo('RIVN')]) {
 			const tab = graph(s);
