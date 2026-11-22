@@ -23,31 +23,41 @@ export interface CheckName {
 	label: string;
 	/** In the sentence, mid-clause: lower case except where the name is an acronym. */
 	spoken: string;
+	/**
+	 * Beside the check's cell on the Signals share card (#294): the meter's
+	 * short form with the window it reads where one word would not say it —
+	 * "Trend (20-day)", "vs S&P (5 days)". Each contains its `label`, so a
+	 * row on the card is found on the meter beside it by its word.
+	 */
+	card: string;
 	plural: boolean;
 }
 
 export const CHECK_NAMES: Record<string, CheckName> = {
-	'Trend · MA20': { label: 'Trend', spoken: 'trend', plural: false },
-	'Momentum · RSI 14': { label: 'RSI', spoken: 'RSI', plural: false },
-	'MACD 12/26/9': { label: 'MACD', spoken: 'MACD', plural: false },
+	'Trend · MA20': { label: 'Trend', spoken: 'trend', card: 'Trend (20-day)', plural: false },
+	'Momentum · RSI 14': { label: 'RSI', spoken: 'RSI', card: 'RSI', plural: false },
+	'MACD 12/26/9': { label: 'MACD', spoken: 'MACD', card: 'MACD', plural: false },
 	'Relative strength': {
 		label: 'vs S&P',
 		spoken: 'the move vs S&P',
+		card: 'vs S&P (5 days)',
 		plural: false
 	},
-	'Long trend · MA200': { label: '200-day', spoken: 'the 200-day trend', plural: false },
-	'Analyst consensus': { label: 'Analysts', spoken: 'analysts', plural: true },
-	Earnings: { label: 'Earnings', spoken: 'earnings', plural: true },
+	'Long trend · MA200': { label: '200-day', spoken: 'the 200-day trend', card: '200-day trend', plural: false },
+	'Analyst consensus': { label: 'Analysts', spoken: 'analysts', card: 'Analysts', plural: true },
+	Earnings: { label: 'Earnings', spoken: 'earnings', card: 'Earnings', plural: true },
 	'Options positioning': {
 		label: 'Options',
 		spoken: 'options positioning',
+		card: 'Options',
 		plural: false
 	},
-	'Short interest': { label: 'Short', spoken: 'short interest', plural: false },
-	'Insider activity': { label: 'Insiders', spoken: 'insiders', plural: true },
+	'Short interest': { label: 'Short', spoken: 'short interest', card: 'Short interest', plural: false },
+	'Insider activity': { label: 'Insiders', spoken: 'insiders', card: 'Insiders', plural: true },
 	'Retail sentiment': {
 		label: 'Retail',
 		spoken: 'retail sentiment',
+		card: 'Retail',
 		plural: false
 	}
 };
@@ -138,6 +148,7 @@ export function nameOf(check: Pick<Check, 'name'>): CheckName {
 		CHECK_NAMES[check.name] ?? {
 			label: check.name,
 			spoken: check.name.toLowerCase(),
+			card: check.name,
 			plural: false
 		}
 	);

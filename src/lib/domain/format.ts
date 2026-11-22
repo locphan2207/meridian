@@ -6,7 +6,7 @@
  * does not.
  */
 
-const MINUS = '−';
+export const MINUS = '−';
 
 /** Fixed-decimal number with thousands separators. 1234.5 -> "1,234.50" */
 export function num(value: number, decimals = 2): string {

@@ -58,6 +58,12 @@
 		 * hidden, at the top of the panel instead.
 		 */
 		earningsAction?: Snippet;
+		/**
+		 * The Signals tab's action — Share (#294) — placed as the Earnings
+		 * tab's is: beside the caption at the tab bar's right, and at the top
+		 * of the panel on a phone.
+		 */
+		signalsAction?: Snippet;
 		/** The bar is showing, and the tab bar is stuck beneath it. */
 		stuck?: boolean;
 		/** A tab was chosen from the tab bar — after it is selected. */
@@ -76,6 +82,7 @@
 		railCollapsed,
 		bar,
 		earningsAction,
+		signalsAction,
 		stuck = false,
 		ontab,
 		element = $bindable()
@@ -213,6 +220,8 @@
 		<span class="hint">{TAB_HINTS[terminal.tab]}{railCollapsed || !symbol ? '' : ` for ${symbol}`}</span>
 		{#if earningsAction && terminal.tab === 'earnings' && !viewport.compact}
 			<div class="action">{@render earningsAction()}</div>
+		{:else if signalsAction && terminal.tab === 'signals' && !viewport.compact}
+			<div class="action">{@render signalsAction()}</div>
 		{/if}
 	</div>
 	</div>
@@ -221,6 +230,9 @@
 		{#if terminal.tab === 'overview'}
 			<OverviewTab {symbol} {view} {record} {quote} />
 		{:else if terminal.tab === 'signals'}
+			{#if signalsAction && viewport.compact}
+				<div class="panel-action">{@render signalsAction()}</div>
+			{/if}
 			<!-- The board's flag, then four independent reads for the evidence:
 			     holding the whole tab on the slowest of them would blank columns
 			     that had already answered. -->
@@ -445,6 +457,13 @@
 		align-self: center;
 		display: flex;
 		margin-right: 3px;
+	}
+
+	/* On a phone the tab bar has no caption to sit beside, so Share heads the panel. */
+	.panel-action {
+		display: flex;
+		justify-content: flex-end;
+		margin-bottom: 12px;
 	}
 
 	/*
