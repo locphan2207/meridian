@@ -127,6 +127,14 @@
 	const SENTENCE = 23;
 	const LINE = 31;
 	const sentenceFont = (s: RunStyle) => display(SENTENCE, 400, s.startsWith('stance'), -0.005);
+	/**
+	 * The measure the sentence is broken at: the column less 5%. The words of a
+	 * line flow as the image's renderer sets them (`wrapRuns`), so a renderer
+	 * that sets the face wider than the canvas measured it runs the line long
+	 * rather than into itself; this is the room it runs long into, short of the
+	 * rule before Performance (10% past it) and of Performance itself (15%).
+	 */
+	const SENTENCE_W = Math.floor(LEFT_W * 0.95);
 	const lines = $derived(
 		faces.ready
 			? wrapRuns<RunStyle>(
@@ -134,7 +142,7 @@
 						text: p.text,
 						style: p.kind === 'stance' ? (`stance-${p.tone}` as RunStyle) : p.kind === 'basis' ? 'basis' : 'text'
 					})),
-					LEFT_W,
+					SENTENCE_W,
 					(t, s) => textWidth(t, sentenceFont(s))
 				)
 			: []
@@ -395,10 +403,11 @@
 
 	<!-- Signal Read: the page's sentence, its meter and its tally. -->
 	<text x={X0} y="201" font-size="12" letter-spacing="0.08em" class="num label">SIGNAL READ</text>
+	<!-- A line is one text at the column's edge; its runs flow, each carrying the space before it (`wrapRuns`), kept by `xml:space` in the image too. -->
 	{#each lines as row, i (i)}
-		<text y={236.5 + i * LINE} font-size={SENTENCE} letter-spacing="-0.005em" class="display">
-			{#each row as word, j (j)}<tspan x={X0 + word.x} class="run" data-run={word.style}>{word.text}</tspan>{/each}
-		</text>
+		<text x={X0} y={236.5 + i * LINE} font-size={SENTENCE} letter-spacing="-0.005em" xml:space="preserve" class="display"
+			>{#each row as run, j (j)}<tspan class="run" data-run={run.style}>{run.text}</tspan>{/each}</text
+		>
 	{/each}
 
 	<line x1={X0} x2={X0 + LEFT_W} y1={meterY + 27.5 + 0.5} y2={meterY + 27.5 + 0.5} class="meter-line" />
