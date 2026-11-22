@@ -124,14 +124,6 @@ export const CARD: MeterScale = { height: 36, bar: 14, offset: 2, pill: 5, gap: 
 export const SHARE: MeterScale = { height: 92, bar: 36, offset: 2, pill: 6, gap: 8, group: 28 };
 
 /**
- * The company share card's meter once the stance scale left it (owner, 22
- * November 2026): `SHARE`'s cells, gaps and pill, its bars grown to 54px so
- * the meter fills the left column from the stance line to the tally, as
- * the five Performance rows fill the right one (`CompanyCard.svelte`).
- */
-export const SHARE_COMPANY: MeterScale = { height: 128, bar: 54, offset: 2, pill: 6, gap: 8, group: 28 };
-
-/**
  * The Signals share card's meter (#294): 104px, 41px bars 2px off the line,
  * a 6px pill on it, 9px apart and 31px between groups, the cells sharing its
  * 640px as `SHARE`'s do — `project/Share-Signals-X.dc.html`'s measurements.

@@ -5,7 +5,6 @@
 	import { chartWindow, positions } from '$lib/domain/chart';
 	import { earningsMarks, groupMarks, meanAt, priceDomain, ticksClearOfTag, type MeanId } from '$lib/domain/chartOverlays';
 	import { NONE, num } from '$lib/domain/format';
-	import { SHARE_COMPANY } from '$lib/domain/meterCell';
 	import { barScale } from '$lib/domain/overview';
 	import { performance as performanceOf, statistics, type PerformanceRow, type QuoteView } from '$lib/domain/quote';
 	import {
@@ -25,6 +24,7 @@
 	import CardFooter from './CardFooter.svelte';
 	import CardHeader from './CardHeader.svelte';
 	import CardMeter from './CardMeter.svelte';
+	import StanceScale from './StanceScale.svelte';
 	import { faces, loadFaces, textWidth, token, type TextFont } from './text.svelte';
 
 	/**
@@ -32,20 +32,14 @@
 	 * terminal shows it, at 1600 × 900, readable at the 390px X draws it in a
 	 * phone's feed — no text under 28px (`CARD_TYPE_MIN`).
 	 *
-	 * The header (`CardHeader`); the stance line, the meter (`CardMeter`) and
-	 * the tally on the left; five Performance rows on the right; the chart
-	 * across the width under both; the foot (`CardFooter`). The positions below
-	 * are the owner's boards of 22 November 2026
-	 * (`project/Share-Company-X.dc.html` and its `-3M` twin), measured: the
-	 * geometry of a fixed-size image, as the meter's are in `meterCell.ts`, not
-	 * the UI's type ramp. Every colour and face is a token, by class, and
-	 * `cardPng` resolves them when copying.
-	 *
-	 * **No stance scale** (owner, 22 November 2026): the Signals card carries
-	 * it. The left column is set against the right one instead — the stance
-	 * line's capitals stand level with "Today", the tally sits on "1 year"'s
-	 * baseline, and the meter (`SHARE_COMPANY`, 128px) is centred between
-	 * them, so the gaps above and below it are equal.
+	 * The header (`CardHeader`); the stance line, its scale (`StanceScale`),
+	 * the meter (`CardMeter`) and the tally on the left; five Performance rows
+	 * on the right; the chart across the width under both; the foot
+	 * (`CardFooter`). The positions below are the owner's boards of 22
+	 * November 2026 (`project/Share-Company-X.dc.html` and its `-3M` twin),
+	 * measured: the geometry of a fixed-size image, as the meter's are in
+	 * `meterCell.ts`, not the UI's type ramp. Every colour and face is a token,
+	 * by class, and `cardPng` resolves them when copying.
 	 *
 	 * Nothing here is computed for the card. The stance is the page's `Read`
 	 * (never `checks()` again); the meter is `meterCell`'s boxes; the chart is
@@ -57,8 +51,7 @@
 	 *
 	 * Cut by #291, against #269: the eyebrows, the sentence, the check names
 	 * under the meter, the 52-week range, the analysts, the key figures, the
-	 * 5-session and vs-S&P rows, the means' values and the header's wordmark;
-	 * and since, the stance scale.
+	 * 5-session and vs-S&P rows, the means' values and the header's wordmark.
 	 */
 	interface Props {
 		symbol: string;
@@ -137,17 +130,6 @@
 	/** Each row's label baseline: 59px apart from 244.5; its bar's middle 9px above. */
 	const rowBase = (i: number) => 244.5 + i * 59;
 	const BAR = 18;
-
-	/* ---- The signals column, set against the rows ----------------------- */
-
-	/** Cap height per em, measured on both faces at card size: Onest's "T" and Newsreader's "S" stand 0.7em. */
-	const CAP = 0.7;
-	/** The stance line's baseline: its capitals' tops level with the "Today" row's. */
-	const STANCE_Y = rowBase(0) - CAP * T.floor + CAP * T.stance;
-	/** The tally's baseline: the "1 year" row's. */
-	const TALLY_Y = rowBase(4);
-	/** The meter's box, its line midway between the stance's baseline and the tally's capitals. */
-	const METER_Y = (STANCE_Y + TALLY_Y - CAP * T.floor) / 2 - SHARE_COMPANY.height / 2;
 
 	/** A bar from zero, rounded on its far end only, as the Overview row draws it. */
 	function barPath(mid: number, value: number | undefined): string | undefined {
@@ -265,12 +247,13 @@
 		tone={tone(quote.dir)}
 	/>
 
-	<!-- Signals: the stance, the meter and the tally. -->
-	<text x={X0} y={STANCE_Y} font-size={T.stance} class="display"
+	<!-- Signals: the stance, its scale, the meter and the tally. -->
+	<text x={X0} y="250" font-size={T.stance} class="display"
 		>{stance.lead} <tspan class="stance" data-tone={stance.tone}>{stance.stance}</tspan></text
 	>
-	<CardMeter meter={read.meter} x={X0} y={METER_Y} width={LEFT_W} scale={SHARE_COMPANY} />
-	<text x={X0} y={TALLY_Y} font-size={T.floor} class="secondary">
+	<StanceScale step={read.step} stance={read.stance} x={X0} y={304} />
+	<CardMeter meter={read.meter} x={X0} y={346} width={LEFT_W} />
+	<text x={X0} y="480" font-size={T.floor} class="secondary">
 		{#each tally as t, i (t.word)}<tspan dx={i ? 26 : 0} class="num" data-tone={t.tone}>{t.n}</tspan><tspan>{` ${t.word}`}</tspan>{/each}
 	</text>
 
