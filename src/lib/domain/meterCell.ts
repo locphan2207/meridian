@@ -125,10 +125,10 @@ export const SHARE: MeterScale = { height: 92, bar: 36, offset: 2, pill: 6, gap:
 
 /**
  * The Signals share card's meter (#294): 104px, 41px bars 2px off the line,
- * a 6px pill on it, 9px apart and 22px between groups, the cells sharing its
+ * a 6px pill on it, 9px apart and 31px between groups, the cells sharing its
  * 640px as `SHARE`'s do — `project/Share-Signals-X.dc.html`'s measurements.
  */
-export const SHARE_SIGNALS: MeterScale = { height: 104, bar: 41, offset: 2, pill: 6, gap: 9, group: 22 };
+export const SHARE_SIGNALS: MeterScale = { height: 104, bar: 41, offset: 2, pill: 6, gap: 9, group: 31 };
 
 /**
  * One check's cell beside its row on the Signals share card (#294): the

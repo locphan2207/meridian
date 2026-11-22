@@ -182,7 +182,7 @@ describe('the Signals share card’s cells (#294)', () => {
 		expect(cellBox('above', SHARE_SIGNALS)).toMatchObject({ top: 9, height: 41 });
 		expect(cellBox('below', SHARE_SIGNALS)).toMatchObject({ top: 54, height: 41 });
 		expect(cellBox('on', SHARE_SIGNALS)).toMatchObject({ top: 49, height: 6 });
-		// Five, two, three and one in 640px: 7 gaps of 9 and 3 of 22, so each cell is 44px.
+		// Five, two, three and one in 640px: 7 gaps of 9 and 3 of 31, so each cell is 44px.
 		expect((640 - gapsTotal(SHARE_SIGNALS, [5, 2, 3, 1])) / 11).toBe(44);
 	});
 
