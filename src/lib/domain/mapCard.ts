@@ -3,9 +3,9 @@ import { SITE } from './shareCard';
 import type { Rect } from './treemap';
 
 /**
- * The map's share card (#271): the S&P 500 as the Map draws it, at 1600 × 900
- * — its title, each sector's strip and each tile's label. The card's
- * decisions, none of its figures.
+ * The map's share card (#271, revised for the feed in #293): the S&P 500 as
+ * the Map draws it, at 1600 × 900 — its header, each sector's strip and each
+ * tile's label. The card's decisions, none of its figures.
  *
  * The figures are the Map's. The tree is `heatGroups` over the same live
  * overview, the rectangles are `mapLayout` at the card's size, each fill is
@@ -15,21 +15,26 @@ import type { Rect } from './treemap';
  * the card measured (`textWidth` in the browser, any function in a test), so
  * the rules stay pure and testable.
  *
- * ## The rules (owner's board of 18 November 2026, "Share cards")
+ * ## The rules (owner's board of 22 November 2026, `Share-Map-X.dc.html`)
  *
- * A tile's ticker is set at the smallest of 30px, the tile's width ÷ 3.4, its
- * height ÷ 2.2 and the size at which the ticker fits with 3px clear each
- * side, and not at all under 8.5px. Its move goes under it at 0.74 of the
- * ticker, only at 8px or more and only where it too fits with 3px clear. The
- * width and height in the first two terms are the tile's treemap cell; the
- * clearance is measured inside the drawn tile, which is the cell less the
+ * X draws the card about 390px wide in a phone's feed, a quarter of its size,
+ * so a label is only worth drawing where a quarter of it can still be read.
+ * #271 labelled as many tiles as would take a ticker, down to 8.5px; #293
+ * reverses that and labels only the tiles that can carry 26px.
+ *
+ * A tile's ticker is set at the smallest of 54px, the tile's width ÷ 3.4, its
+ * height ÷ 2.2 and the size at which the ticker fits with 5px clear each
+ * side, and not at all under 26px. Its move goes under it at 0.74 of the
+ * ticker, only at 22px or more and only where it too fits with 5px clear.
+ * The width and height in the first two terms are the tile's treemap cell;
+ * the clearance is measured inside the drawn tile, which is the cell less the
  * 1px seam each side the Map's tiles leave — so no label reaches its edge.
  *
- * A sector's strip carries its name in capitals and its average move beside
- * it; where that does not fit, a short form with the move; then the full
- * name alone, then the short form alone; then the short form cut with an
- * ellipsis; then nothing. Never past its own island, so never over a
- * neighbour's strip.
+ * A sector's strip carries its name in capitals: the full name at 22px; where
+ * that does not fit, the short form at 22px; where that does not, the short
+ * form at 18px; else nothing. The average move follows the name, at the
+ * name's size, only where both fit. Never past its own island, so never over
+ * a neighbour's strip.
  */
 
 /** Copy link, for the map. */
@@ -38,15 +43,15 @@ export const MAP_LINK = `${SITE}/map`;
 /* ---- Tile labels -------------------------------------------------------- */
 
 /** The largest ticker, px. */
-export const TICKER_MAX = 30;
-/** No ticker under this, px. */
-export const TICKER_MIN = 8.5;
+export const TICKER_MAX = 54;
+/** No ticker under this, px: about 6.5px in the feed. */
+export const TICKER_MIN = 26;
 /** No move under this, px. */
-export const MOVE_MIN = 8;
+export const MOVE_MIN = 22;
 /** The move's size against the ticker's. */
 export const MOVE_RATIO = 0.74;
-/** Clear space either side of a line, px. */
-export const LABEL_CLEAR = 3;
+/** Clear space either side of a line, px (#293). */
+export const LABEL_CLEAR = 5;
 /** The seam between two tiles: each tile is drawn its cell less this, each side. */
 export const TILE_SEAM = 1;
 /** The width and height divisors: a ticker is at most width ÷ 3.4 and height ÷ 2.2. */
@@ -143,23 +148,29 @@ export const SECTOR_SHORT: Record<string, string> = {
 export const STRIP_PAD = 8;
 /** Between the name and the move, px. */
 export const STRIP_GAP = 7;
+/** A sector name's size, px, and the one size it may step down to for the short form. */
+export const STRIP_PX = 22;
+export const STRIP_SMALL_PX = 18;
 
 export interface SectorStrip {
 	/** The name as set, in capitals. */
 	name: string;
+	/** The size both are set at, px. */
+	size: number;
 	/** The move beside it, formatted; absent where it was dropped. */
 	move?: string;
 }
 
 /**
  * What a sector's strip says in `width` px of island, or nothing.
- * `measureName` and `measureMove` are the card's (`textWidth` in its faces).
+ * `measureName` and `measureMove` are the card's (`textWidth` in its faces),
+ * taking the text and the size it is set at.
  */
 export function sectorStrip(
 	sector: { name: string; move: string },
 	width: number,
-	measureName: (text: string) => number,
-	measureMove: (text: string) => number
+	measureName: (text: string, size: number) => number,
+	measureMove: (text: string, size: number) => number
 ): SectorStrip | undefined {
 	// A hundredth of a pixel for the arithmetic, which nothing on screen resolves.
 	const room = width - 2 * STRIP_PAD + 0.01;
@@ -168,18 +179,16 @@ export function sectorStrip(
 	const short = (SECTOR_SHORT[sector.name] ?? sector.name).toUpperCase();
 	// A sector with no average is a dash, as the Map's header says it.
 	const move = sector.move || NONE;
-	const moveW = measureMove(move) + STRIP_GAP;
 
-	const names = full === short ? [full] : [full, short];
-	for (const name of names) if (measureName(name) + moveW <= room) return { name, move };
-	for (const name of names) if (measureName(name) <= room) return { name };
-
-	// Cut, as the Map's header ellipsises: never a different word, never past the edge.
-	for (let n = short.length - 1; n >= 2; n--) {
-		const cut = `${short.slice(0, n).trimEnd()}…`;
-		if (measureName(cut) <= room) return { name: cut };
-	}
-	return undefined;
+	const tries: [string, number][] = [
+		[full, STRIP_PX],
+		[short, STRIP_PX],
+		[short, STRIP_SMALL_PX]
+	];
+	const pick = tries.find(([name, size]) => measureName(name, size) <= room);
+	if (!pick) return undefined;
+	const [name, size] = pick;
+	return measureName(name, size) + STRIP_GAP + measureMove(move, size) <= room ? { name, size, move } : { name, size };
 }
 
 /* ---- Title -------------------------------------------------------------- */
@@ -212,26 +221,45 @@ export function sessionLong(iso: string | undefined): string | undefined {
 	return `${WEEKDAYS[day]}, ${MONTHS[mo - 1]} ${d} ${y}`;
 }
 
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** `2026-11-13` → "Nov 13 2026", the header's date. A calendar date: split, never moved by a zone. */
+export function sessionShort(iso: string | undefined): string | undefined {
+	const m = iso && /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+	if (!m) return undefined;
+	const mo = Number(m[2]);
+	const d = Number(m[3]);
+	if (mo < 1 || mo > 12 || d < 1 || d > 31) return undefined;
+	return `${SHORT_MONTHS[mo - 1]} ${d} ${m[1]}`;
+}
+
 export interface MapCardTitle {
+	/** "S&P 500", set large. */
 	title: string;
-	/** The session's date beside a close's title; absent in the session, or when undated. */
+	/** When the colours are from, beside it ("at the close · Nov 13 2026"); absent when there is nothing to say. */
+	when?: string;
+	/** The session's date, long, for the card's accessible label; absent in the session, or when undated. */
 	date?: string;
 }
 
 /**
- * The card's title. In the session the Map's colours are today's moves at the
- * tape's reading, so it says that time on the reader's clock ("The S&P 500 at
- * 2:32 PM PST", `time` from `readingTime`). Outside it they are the last
- * regular close, so it says so with that session's date — a market date,
- * which no zone moves. An undated close is said without a date, and a session
- * with no reading time without a time — never a guess.
+ * The card's one-line header (#293). In the session the Map's colours are
+ * today's moves at the tape's reading, so it says that time on the reader's
+ * clock ("at 2:32 PM PST", `time` from `readingTime`). Outside it they are
+ * the last regular close, so it says so with that session's date — a market
+ * date, which no zone moves. An undated close is said without a date, and a
+ * session with no reading time without a time — never a guess.
  */
 export function mapCardTitle(
 	session: string | undefined,
 	lastSession: string | undefined,
 	time: string | undefined
 ): MapCardTitle {
-	// In the session with no reading time there is no time to state: the index, unstamped.
-	if (session === 'regular') return { title: time ? `The S&P 500 at ${time}` : 'The S&P 500' };
-	return { title: 'The S&P 500 at the close', date: sessionLong(lastSession) };
+	const title = 'S&P 500';
+	if (session === 'regular') return time ? { title, when: `at ${time}` } : { title };
+	const short = sessionShort(lastSession);
+	return { title, when: short ? `at the close · ${short}` : 'at the close', date: sessionLong(lastSession) };
 }
+
+/** The index funds the header names, in order (#293: DIA and IWM are not on the card). */
+export const HEADER_FUNDS = ['SPY', 'QQQ'] as const;
