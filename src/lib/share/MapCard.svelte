@@ -15,7 +15,7 @@
 		STRIP_PX
 	} from '$lib/domain/mapCard';
 	import { readingTime } from '$lib/domain/priceStamp';
-	import { printedUrl } from '$lib/domain/shareCard';
+	import CardFooter from './CardFooter.svelte';
 	import { faces, loadFaces, textWidth, token, type TextFont } from './text.svelte';
 
 	/**
@@ -24,7 +24,8 @@
 	 *
 	 * One line of header — the index and when, SPY, QQQ and the breadth — the
 	 * map, and the footer: the owner's board of 22 November 2026 ("Share
-	 * cards", `Share-Map-X.dc.html`), whose positions are the numbers below.
+	 * cards", `Share-Map-X.dc.html`), whose positions are the numbers below;
+	 * the footer is the shared `CardFooter`.
 	 * Nothing outside the tiles and strips is under 28px, because X draws the
 	 * card about 390px wide in a phone's feed (#290).
 	 *
@@ -61,14 +62,11 @@
 
 	const X0 = 44;
 	const X1 = 1556;
-	/** The header's baseline, and the footer's; the footer's middle, for the mark. */
+	/** The header's baseline. */
 	const HEAD_BASE = 65;
 	const MAP = { x: 50, y: 100, w: 1500, h: 728 };
-	const FOOT_BASE = 860;
-	const FOOT_MID = 852;
-	/** Between the header's and the footer's items, px. */
+	/** Between the header's items, px. */
 	const HEAD_GAP = 22;
-	const FOOT_GAP = 18;
 
 	/* ---- Header -------------------------------------------------------- */
 
@@ -129,16 +127,6 @@
 	const tone = (pct: number | undefined) =>
 		pct === undefined || pct === 0 ? 'flat' : pct > 0 ? 'up' : 'down';
 
-	/* ---- Footer (#293; the shared footer of #291 replaces this block) --- */
-
-	const FOOT = 28;
-	const MARK = 30;
-	const markStroke = Math.max(1.5, MARK * 0.075); // `Logo.svelte`'s rule
-	const WORD_X = X0 + MARK + FOOT_GAP;
-	const WORD_TRACK = 0.18;
-	/** The link after the wordmark, measured, the wordmark's trailing tracking included as the board sets it. */
-	const linkX = $derived(WORD_X + w('MERIDIAN', { family: faces.ready ? token('--font-display') : '', size: FOOT, tracking: WORD_TRACK }) + FOOT_GAP);
-
 	/** A dated close says its date in full here, where the header says it short. */
 	const label = $derived.by(() => {
 		const when = heading.date ? 'at the close' : heading.when;
@@ -191,18 +179,14 @@
 		{/each}
 	{/each}
 
-	<!-- Footer: the mark, MERIDIAN and the link; the sources. -->
-	<g data-card-footer>
-		<circle cx={X0 + MARK / 2} cy={FOOT_MID} r={(MARK - markStroke) / 2} stroke-width={markStroke} class="mark" />
-		<rect x={X0 + markStroke} y={FOOT_MID - markStroke / 2} width={MARK - 2 * markStroke} height={markStroke} class="mark-bar" />
-		<text x={WORD_X} y={FOOT_BASE} font-size={FOOT} letter-spacing="{WORD_TRACK}em" class="base display">MERIDIAN</text>
-		<text x={linkX} y={FOOT_BASE} font-size={FOOT} class="base num secondary">{printedUrl(MAP_LINK)}</text>
-		<text x={X1} y={FOOT_BASE} font-size={FOOT} text-anchor="end" class="base label">State Street · Nasdaq</text>
-	</g>
+	<!-- Footer: the shared one (#290), with the map's sources on the right; the date is the header's.
+	     On 860 and across 44–1556, the board's line and edges for this card (`Share-Map-X.dc.html`),
+	     so it clears the map's 728px frame and lines up with the header above it. -->
+	<CardFooter url={MAP_LINK} source="State Street · Nasdaq" baseline={860} x0={X0} x1={X1} />
 </svg>
 
 <style>
-	/* Strips set on the centre line; the header, footer and tile labels on their measured baselines. */
+	/* Strips set on the centre line; the header and tile labels on their measured baselines. */
 	svg :global(text) {
 		dominant-baseline: central;
 		font-family: var(--font-ui);
@@ -210,7 +194,7 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	/* The header and footer on their measured baselines, as the board sets them. */
+	/* The header on its measured baseline, as the board sets it. */
 	text.base {
 		dominant-baseline: alphabetic;
 	}
@@ -219,16 +203,6 @@
 		fill: var(--panel);
 	}
 
-	.mark {
-		fill: none;
-		stroke: var(--accent);
-	}
-
-	.mark-bar {
-		fill: var(--accent);
-	}
-
-	text.display,
 	tspan.display {
 		font-family: var(--font-display);
 	}
@@ -240,10 +214,6 @@
 
 	.secondary {
 		fill: var(--ink-secondary);
-	}
-
-	.label {
-		fill: var(--ink-label);
 	}
 
 	/* The Map's island and its header (`MarketMap.svelte`). */
