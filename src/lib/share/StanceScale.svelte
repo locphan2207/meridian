@@ -18,8 +18,10 @@
 	 * ```
 	 *
 	 * `x` is where "bearish" starts and `y` the line's middle, in card units.
-	 * `width` is the line's length: the company card's 420 unless a board
-	 * measured another (the Signals card's is 380, #294).
+	 * `width` is the line's length: 420 unless a board measured another (the
+	 * Signals card's is 380, #294). The Signals card is the one that draws it;
+	 * the company card drew it from #291 until the owner removed it there on
+	 * 22 November 2026.
 	 */
 	interface Props {
 		/** `read.step`, −3 to 3; undefined draws nothing. */

@@ -1172,6 +1172,15 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-22 — Company card: stance scale removed** (owner, 22 Nov 2026) —
+  the Signals card carries it. Under the RIVN card posted to X the owner wrote
+  that the ruler made no sense there and repeated the Signals card's. The left
+  column is now the stance line, the meter and the tally, set against the five
+  Performance rows: the stance's capitals level with "Today", the tally on
+  "1 year"'s baseline, and the meter centred between them at 128px
+  (`SHARE_COMPANY`: 54px bars where `SHARE`'s were 36), so the gaps above and
+  below it are equal. The header, chart and footer did not move; the Signals
+  card renders byte for byte as before.
 - **2026-11-22 — the earnings card reads in the feed** (#292, part of #290;
   owner's board `Share-Flow-X`, approved as drawn). X draws the 1600 × 900
   card about 390px wide in a phone's feed, where #270's 12px flow labels were

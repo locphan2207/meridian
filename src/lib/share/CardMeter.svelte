@@ -15,7 +15,8 @@
 	 * ```
 	 *
 	 * `scale` is `SHARE` unless a card's board measured another: the Signals
-	 * card's meter is `SHARE_SIGNALS`, 104px tall (#294).
+	 * card's meter is `SHARE_SIGNALS`, 104px tall (#294), and the company
+	 * card's `SHARE_COMPANY`, 128px, since its stance scale was removed.
 	 */
 	interface Props {
 		/** `read.meter`, one verdict a check, in check order. */

@@ -7,6 +7,8 @@ import {
 	GLYPH,
 	GLYPH_LINE,
 	MINI,
+	SHARE,
+	SHARE_COMPANY,
 	SHARE_ROW,
 	SHARE_SIGNALS,
 	cellBox,
@@ -184,6 +186,13 @@ describe('the Signals share card’s cells (#294)', () => {
 		expect(cellBox('on', SHARE_SIGNALS)).toMatchObject({ top: 49, height: 6 });
 		// Five, two, three and one in 640px: 7 gaps of 9 and 3 of 31, so each cell is 44px.
 		expect((640 - gapsTotal(SHARE_SIGNALS, [5, 2, 3, 1])) / 11).toBe(44);
+	});
+
+	it('draws the company card’s meter at 128px: 54px bars 2px off its line, SHARE’s pill and gaps', () => {
+		expect(cellBox('above', SHARE_COMPANY)).toMatchObject({ top: 8, height: 54 });
+		expect(cellBox('below', SHARE_COMPANY)).toMatchObject({ top: 66, height: 54 });
+		expect(cellBox('on', SHARE_COMPANY)).toMatchObject({ top: 61, height: 6 });
+		expect(gapsTotal(SHARE_COMPANY, [5, 2, 3, 1])).toBe(gapsTotal(SHARE, [5, 2, 3, 1]));
 	});
 
 	it('draws a row’s cell as the board does: a 14px bar from y 1 or 21, a 5px pill, an 18×9 outline', () => {
