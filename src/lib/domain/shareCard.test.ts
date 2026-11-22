@@ -5,17 +5,29 @@ import type { SymbolView } from '$lib/data/view';
 import { rangeSummary } from './chart';
 import { performance } from './quote';
 import {
+	CARD_ROWS,
+	CARD_TYPE,
+	CARD_TYPE_MIN,
 	MATCHED_ROW,
 	cardCaption,
-	cardFooter,
 	cardRange,
+	cardRows,
 	cardStamp,
+	cardTickStep,
+	cardTicks,
+	identityLine,
 	matchedRow,
+	moveLine,
 	printedUrl,
-	spaceBetween,
+	stanceAt,
+	stanceLine,
 	terminalUrl,
-	wrapRuns
+	wrapRuns,
+	type CardRange
 } from './shareCard';
+import { trailingReturn } from './stats';
+import type { Check } from './checks';
+import { read as readOf, type ReadPart } from './theRead';
 
 /** A year of weekday sessions ending on Friday 13 November 2026, rising a cent a session. */
 function year(): ApiBar[] {
@@ -59,17 +71,11 @@ describe('matchedRow — the Performance row the card marks', () => {
 });
 
 describe('cardCaption — the chart caption', () => {
-	it('is the toolbar readout over the same window, from its first session', () => {
+	it('is the range and the toolbar readout over the same window', () => {
 		const bars = year();
 		const caption = cardCaption('3M', bars)!;
-		expect(caption.label).toBe('3 months');
-		expect(caption.pct).toBe(rangeSummary({ range: '3M', bars })!.pct);
-		expect(caption.since).toBe('Aug 18'); // 64 sessions back: the 63 the row measures, from the close before them
-		expect(caption.dir).toBe('up');
-	});
-
-	it('gives the year when the window starts in another one', () => {
-		expect(cardCaption('1Y', year())!.since).toBe('Nov 26, 2025');
+		expect(caption).toEqual({ label: '3 months', pct: rangeSummary({ range: '3M', bars })!.pct, dir: 'up' });
+		expect(Object.keys(caption)).not.toContain('since');
 	});
 
 	it('is nothing without bars, and a dash with one', () => {
@@ -78,12 +84,125 @@ describe('cardCaption — the chart caption', () => {
 	});
 });
 
+/*
+ * #291's acceptance: the marked row's figure is the caption's change. The
+ * row is the server's `trailingReturn` over the record's closes (21, 63, 126,
+ * 252 sessions, `server/market.ts`); the caption is the toolbar's readout
+ * over the card range's bars. Same closes, same window, same figure.
+ */
+describe('the marked row equals the caption on every card range', () => {
+	const SESSIONS: Record<CardRange, number> = { '1M': 21, '3M': 63, '6M': 126, '1Y': 252 };
+	const KEY: Record<CardRange, 'm1' | 'm3' | 'm6' | 'y1'> = { '1M': 'm1', '3M': 'm3', '6M': 'm6', '1Y': 'y1' };
+
+	for (const range of ['1M', '3M', '6M', '1Y'] as const) {
+		it(range, () => {
+			// A walk, so no two windows share a return by accident.
+			const bars = year().map((b, i) => ({ ...b, close: 100 + 20 * Math.sin(i / 17) + i * 0.1 }));
+			const closes = bars.map((b) => b.close);
+			const view = {
+				symbol: 'AAPL',
+				pending: false,
+				stale: false,
+				company: { returns: { [KEY[range]]: trailingReturn(closes, SESSIONS[range]) } }
+			} as unknown as SymbolView;
+			const row = cardRows(performance(view).horizons).find((r) => r.k === matchedRow(range))!;
+			expect(row.v).not.toBe('—');
+			expect(row.v).toBe(cardCaption(range, bars)!.pct);
+		});
+	}
+});
+
+describe('the type floor', () => {
+	it('is 28px, and every size on the ramp is at or over it', () => {
+		expect(CARD_TYPE_MIN).toBe(28);
+		for (const px of Object.values(CARD_TYPE)) expect(px).toBeGreaterThanOrEqual(CARD_TYPE_MIN);
+	});
+});
+
+describe('the header lines', () => {
+	it('names the company and its cap and P/E as Overview prints them', () => {
+		expect(identityLine('Apple Inc.', '5.18T', '39.7')).toBe('Apple Inc. · Mkt cap 5.18T · P/E 39.7');
+		expect(identityLine('SPDR S&P 500 ETF Trust', '—', '—')).toBe('SPDR S&P 500 ETF Trust · Mkt cap — · P/E —');
+		expect(identityLine(undefined, '—', '—')).toBe('Mkt cap — · P/E —');
+	});
+
+	it('sets the move as percent then change, one dash when neither is known', () => {
+		expect(moveLine('+0.39%', '+1.39')).toBe('+0.39% · +1.39');
+		expect(moveLine('—', '—')).toBe('—');
+	});
+});
+
+describe('the stance', () => {
+	const read = (stance: string, tone?: 'bull' | 'bear' | 'ink') => ({
+		stance,
+		parts: (tone ? [{ kind: 'stance', text: stance, tone }] : [{ kind: 'text', text: 'x' }]) as ReadPart[]
+	});
+
+	it('is "Signals" and the read’s own stance, in the stance part’s tone', () => {
+		expect(stanceLine(read('lean bullish', 'bull'))).toEqual({ lead: 'Signals', stance: 'lean bullish', tone: 'bull' });
+		expect(stanceLine(read('are strongly bearish', 'bear')).tone).toBe('bear');
+		expect(stanceLine(read('are neutral', 'ink')).tone).toBe('ink');
+		expect(stanceLine(read('not yet readable')).stance).toBe('are not yet readable');
+	});
+
+	it('puts the mark on the read’s step, and nowhere without one', () => {
+		expect(stanceAt(-3)).toBe(0);
+		expect(stanceAt(0)).toBe(0.5);
+		expect(stanceAt(2)).toBeCloseTo(5 / 6);
+		expect(stanceAt(3)).toBe(1);
+		expect(stanceAt(undefined)).toBeUndefined();
+	});
+
+	it('follows theRead: a sided read has a step and a mark, a neutral one neither', () => {
+		const check = (name: string, verdict: Check['verdict']) => ({ name, verdict, detail: '', value: '' }) as Check;
+		const aapl = { symbol: 'AAPL' } as SymbolView;
+		const sided = readOf([check('trend', 'BULLISH'), check('macd', 'BULLISH'), check('rsi', 'NEUTRAL')], aapl);
+		expect(sided.step).toBeDefined();
+		expect(stanceAt(sided.step)).toBe((sided.step! + 3) / 6);
+		expect(stanceLine(sided).stance).toBe(sided.stance);
+		const flat = readOf([check('rsi', 'NEUTRAL')], aapl);
+		expect(flat.step).toBeUndefined();
+		expect(stanceAt(flat.step)).toBeUndefined();
+	});
+});
+
+describe('cardRows — the five Performance rows', () => {
+	it('keeps Today and the four card ranges, in order, and drops 5 sessions and vs S&P', () => {
+		const rows = cardRows(performance(undefined).horizons).map((r) => r.k);
+		expect(rows).toEqual([...CARD_ROWS]);
+		expect(rows).not.toContain('5 sessions');
+		for (const label of Object.values(MATCHED_ROW)) expect(rows).toContain(label);
+	});
+});
+
+describe('the price axis', () => {
+	it('steps every $50 on AAPL’s year and every $25 on its quarter, as the boards draw', () => {
+		// The boards: $50 is 60.4px on 1Y; $25 is 52.5px on 3M.
+		expect(cardTickStep(60.4 / 50)).toBe(50);
+		expect(cardTickStep(52.5 / 25)).toBe(25);
+	});
+
+	it('keeps 28px labels apart on any price', () => {
+		for (const ppu of [0.05, 0.3, 1, 4, 17, 120]) {
+			const step = cardTickStep(ppu)!;
+			expect(step * ppu).toBeGreaterThanOrEqual(44);
+		}
+		expect(cardTickStep(0)).toBeUndefined();
+	});
+
+	it('lists the multiples inside the span', () => {
+		expect(cardTicks(232, 371, 50)).toEqual([250, 300, 350]);
+		expect(cardTicks(10.1, 14.9, 2.5)).toEqual([12.5]);
+		expect(cardTicks(1, 0, 5)).toEqual([]);
+	});
+});
+
 describe('cardStamp — the foot', () => {
 	const now = Date.parse('2026-11-14T15:00:00Z');
 
 	it('names the close it shows outside the session, as a market date', () => {
 		expect(cardStamp({ basis: 'close', closeDate: '2026-11-13', at: now, now, timeZone: 'Asia/Tokyo' })).toBe(
-			'At the close, Fri Nov 13 2026'
+			'At the close · Nov 13 2026'
 		);
 	});
 
@@ -97,10 +216,6 @@ describe('cardStamp — the foot', () => {
 	it('says nothing it cannot date', () => {
 		expect(cardStamp({ now })).toBeUndefined();
 		expect(cardStamp({ basis: 'close', closeDate: '13/11/2026', now })).toBeUndefined();
-		expect(cardFooter(undefined)).toBe('Nasdaq, Cboe · vs S&P is against SPY');
-		expect(cardFooter('At the close, Fri Nov 13 2026')).toBe(
-			'At the close, Fri Nov 13 2026 · Nasdaq, Cboe · vs S&P is against SPY'
-		);
 	});
 });
 
@@ -174,13 +289,6 @@ describe('wrapRuns — setting a sentence in SVG lines', () => {
 			expect(line.map((p) => p.text).join('').length).toBeLessThanOrEqual(60);
 		}
 		expect(lines.map((l) => l.map((p) => p.text).join('')).join(' ')).toBe(sentence);
-	});
-});
-
-describe('spaceBetween', () => {
-	it('puts the first at the start, the last at the end, the middle between', () => {
-		expect(spaceBetween([10, 20, 10], 100)).toEqual([0, 40, 90]);
-		expect(spaceBetween([10], 100)).toEqual([0]);
 	});
 });
 
