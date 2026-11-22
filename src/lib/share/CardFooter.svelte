@@ -4,7 +4,9 @@
 	/**
 	 * Every share card's foot (#290): the Meridian mark, MERIDIAN and the
 	 * page's link on the left; when the figures are from, and where, on the
-	 * right — all at the 28px floor, on the frame's baseline (851 of 900).
+	 * right — all at the 28px floor, on the frame's baseline (851 of 900)
+	 * unless a card's board sets its own (`baseline`, `x0`, `x1`; the map's
+	 * are 860, 44 and 1556).
 	 * The wordmark lives here, not in a card's header.
 	 *
 	 * Drawn inside the card's own `<svg>` in its 1600 × 900 units, so a card
@@ -25,16 +27,20 @@
 		stamp?: string;
 		/** Where from: "Nasdaq", "SEC EDGAR". */
 		source?: string;
+		/** The line's baseline, in the card's units; the frame's (851) unless a card's board sets its own. */
+		baseline?: number;
+		/** The line's left and right edges; the frame's unless a card's board sets its own. */
+		x0?: number;
+		x1?: number;
 	}
 
-	let { url, stamp, source }: Props = $props();
+	let { url, stamp, source, baseline = CARD_FRAME.footBaseline, x0 = CARD_FRAME.x0, x1 = CARD_FRAME.x1 }: Props = $props();
 
-	const { x0, x1, footBaseline: BASE } = CARD_FRAME;
 	const SIZE = CARD_TYPE.floor;
 	/** The mark at the board's 29.9px, centred on the line's middle; its stroke and bar are `Logo.svelte`'s 7.5%. */
 	const MARK = 29.9;
 	const stroke = MARK * 0.075;
-	const cy = BASE - 9;
+	const cy = $derived(baseline - 9);
 	const right = $derived([stamp, source].filter(Boolean).join(' · '));
 </script>
 
@@ -42,11 +48,11 @@
 	<circle cx={x0 + MARK / 2} {cy} r={(MARK - stroke) / 2} stroke-width={stroke} class="mark" />
 	<rect x={x0 + stroke} y={cy - stroke / 2} width={MARK - 2 * stroke} height={stroke} class="mark-bar" />
 	<!-- The link follows the wordmark in one text, so the renderer spaces them (`share/index.ts`). -->
-	<text x={x0 + MARK + 18} y={BASE} font-size={SIZE} class="foot"
+	<text x={x0 + MARK + 18} y={baseline} font-size={SIZE} class="foot"
 		><tspan letter-spacing="0.18em" class="word">MERIDIAN</tspan><tspan dx="18" class="link">{printedUrl(url)}</tspan></text
 	>
 	{#if right}
-		<text x={x1} y={BASE} font-size={SIZE} text-anchor="end" class="foot stamp">{right}</text>
+		<text x={x1} y={baseline} font-size={SIZE} text-anchor="end" class="foot stamp">{right}</text>
 	{/if}
 </g>
 
