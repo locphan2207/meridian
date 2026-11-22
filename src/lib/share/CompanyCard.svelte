@@ -17,13 +17,13 @@
 		identityLine,
 		MATCHED_ROW,
 		moveLine,
+		stanceAt,
 		stanceLine,
 		type CardRange
 	} from '$lib/domain/shareCard';
 	import type { Read } from '$lib/domain/theRead';
 	import CardFooter from './CardFooter.svelte';
 	import CardHeader from './CardHeader.svelte';
-	import CardMeter from './CardMeter.svelte';
 	import StanceScale from './StanceScale.svelte';
 	import { faces, loadFaces, textWidth, token, type TextFont } from './text.svelte';
 
@@ -32,17 +32,23 @@
 	 * terminal shows it, at 1600 × 900, readable at the 390px X draws it in a
 	 * phone's feed — no text under 28px (`CARD_TYPE_MIN`).
 	 *
-	 * The header (`CardHeader`); the stance line, its scale (`StanceScale`),
-	 * the meter (`CardMeter`) and the tally on the left; five Performance rows
-	 * on the right; the chart across the width under both; the foot
-	 * (`CardFooter`). The positions below are the owner's boards of 22
-	 * November 2026 (`project/Share-Company-X.dc.html` and its `-3M` twin),
-	 * measured: the geometry of a fixed-size image, as the meter's are in
-	 * `meterCell.ts`, not the UI's type ramp. Every colour and face is a token,
-	 * by class, and `cardPng` resolves them when copying.
+	 * The header (`CardHeader`); the stance line and its scale
+	 * (`StanceScale`) on the left; five Performance rows on the right; the
+	 * chart across the width under both; the foot (`CardFooter`). The
+	 * positions below are the owner's boards of 22 November 2026
+	 * (`project/Share-Company-X.dc.html` and its `-3M` twin), measured: the
+	 * geometry of a fixed-size image, not the UI's type ramp. Every colour and
+	 * face is a token, by class, and `cardPng` resolves them when copying.
+	 *
+	 * **No meter and no tally** (owner, 22 November 2026): the Signals card
+	 * carries them. What is left on the left is two lines, so they are set
+	 * larger — the stance at 64px over the ramp's 50, the scale's line 640px
+	 * over its 420 — and the pair is centred between the "Today" row's
+	 * capitals and the "1 year" row's baseline, a block beside a list. The
+	 * header, the chart and the foot did not move.
 	 *
 	 * Nothing here is computed for the card. The stance is the page's `Read`
-	 * (never `checks()` again); the meter is `meterCell`'s boxes; the chart is
+	 * (never `checks()` again); the chart is
 	 * `domain/chart.ts` and `domain/chartOverlays.ts` over the bars the page
 	 * folded the live price into, with the means the toolbar has on; the rows
 	 * are `performance()` on `barScale`; the cap and P/E are `statistics()`,
@@ -51,7 +57,8 @@
 	 *
 	 * Cut by #291, against #269: the eyebrows, the sentence, the check names
 	 * under the meter, the 52-week range, the analysts, the key figures, the
-	 * 5-session and vs-S&P rows, the means' values and the header's wordmark.
+	 * 5-session and vs-S&P rows, the means' values and the header's wordmark;
+	 * and since, the meter and the tally.
 	 */
 	interface Props {
 		symbol: string;
@@ -92,7 +99,6 @@
 
 	const X0 = 64;
 	const X1 = 1536;
-	const LEFT_W = 908;
 	const RX = 1036; // Performance's left edge
 
 	const tone = (dir: 'up' | 'down' | undefined) => dir ?? 'flat';
@@ -109,12 +115,6 @@
 	/* ---- Signals ------------------------------------------------------- */
 
 	const stance = $derived(stanceLine(read));
-	const tally = $derived([
-		{ n: read.bullishCount, word: 'bullish', tone: read.bullishCount ? 'up' : 'flat' },
-		{ n: read.bearishCount, word: 'bearish', tone: read.bearishCount ? 'down' : 'flat' },
-		{ n: read.neutralCount, word: 'neutral', tone: 'flat' },
-		{ n: read.absentCount, word: 'no data', tone: 'flat' }
-	]);
 
 	/* ---- Performance --------------------------------------------------- */
 
@@ -130,6 +130,25 @@
 	/** Each row's label baseline: 59px apart from 244.5; its bar's middle 9px above. */
 	const rowBase = (i: number) => 244.5 + i * 59;
 	const BAR = 18;
+
+	/* ---- The signals block, set against the rows ----------------------- */
+
+	/** Cap height per em, measured on both faces at card size: Onest's "T" and Newsreader's "S" stand 0.7em. */
+	const CAP = 0.7;
+	/** The stance line on this card, over the ramp's 50: the block is two lines now, so it carries the column. */
+	const STANCE = 64;
+	/** The scale's line runs so "bullish" ends on the column's right edge (`StanceScale`: 113.9 before it, 18 and the word after). */
+	const SCALE_W = 640;
+	/** The block: the stance's capitals, a gap, the scale's 36px mark. */
+	const GAP = 56;
+	const RING = 36;
+	/** The block is centred between the "Today" row's capitals and the "1 year" row's baseline. */
+	const MIDDLE = (rowBase(0) - CAP * T.floor + rowBase(4)) / 2;
+	/** A read with no step has no scale (`StanceScale`), so its stance line is centred alone. */
+	const scaled = $derived(stanceAt(read.step) !== undefined);
+	const blockH = $derived(CAP * STANCE + (scaled ? GAP + RING : 0));
+	const STANCE_Y = $derived(MIDDLE - blockH / 2 + CAP * STANCE);
+	const SCALE_Y = $derived(STANCE_Y + GAP + RING / 2);
 
 	/** A bar from zero, rounded on its far end only, as the Overview row draws it. */
 	function barPath(mid: number, value: number | undefined): string | undefined {
@@ -247,15 +266,11 @@
 		tone={tone(quote.dir)}
 	/>
 
-	<!-- Signals: the stance, its scale, the meter and the tally. -->
-	<text x={X0} y="250" font-size={T.stance} class="display"
+	<!-- Signals: the stance and its scale. -->
+	<text x={X0} y={STANCE_Y} font-size={STANCE} class="display"
 		>{stance.lead} <tspan class="stance" data-tone={stance.tone}>{stance.stance}</tspan></text
 	>
-	<StanceScale step={read.step} stance={read.stance} x={X0} y={304} />
-	<CardMeter meter={read.meter} x={X0} y={346} width={LEFT_W} />
-	<text x={X0} y="480" font-size={T.floor} class="secondary">
-		{#each tally as t, i (t.word)}<tspan dx={i ? 26 : 0} class="num" data-tone={t.tone}>{t.n}</tspan><tspan>{` ${t.word}`}</tspan>{/each}
-	</text>
+	<StanceScale step={read.step} stance={read.stance} x={X0} y={SCALE_Y} width={SCALE_W} />
 
 	<!-- Performance: five rows, the chart's marked. -->
 	{#each rows as r, i (r.k)}

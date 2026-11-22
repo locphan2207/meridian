@@ -11,11 +11,13 @@
 	 * counts sets the tally beside it.
 	 *
 	 * ```svelte
-	 * <CardMeter meter={read.meter} x={64} y={346} width={908} />
+	 * <CardMeter meter={read.meter} x={896} y={209} width={640} scale={SHARE_SIGNALS} />
 	 * ```
 	 *
 	 * `scale` is `SHARE` unless a card's board measured another: the Signals
-	 * card's meter is `SHARE_SIGNALS`, 104px tall (#294).
+	 * card's meter is `SHARE_SIGNALS`, 104px tall (#294), and the Signals card
+	 * is the one that draws it. The company card drew it at `SHARE` from #291
+	 * until the owner removed it there, with its tally, on 22 November 2026.
 	 */
 	interface Props {
 		/** `read.meter`, one verdict a check, in check order. */
