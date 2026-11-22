@@ -18,6 +18,8 @@
 	 * ```
 	 *
 	 * `x` is where "bearish" starts and `y` the line's middle, in card units.
+	 * `width` is the line's length: the company card's 420 unless a board
+	 * measured another (the Signals card's is 380, #294).
 	 */
 	interface Props {
 		/** `read.step`, −3 to 3; undefined draws nothing. */
@@ -26,13 +28,13 @@
 		stance: string;
 		x: number;
 		y: number;
+		width?: number;
 	}
 
-	let { step, stance, x, y }: Props = $props();
+	let { step, stance, x, y, width: W = 420 }: Props = $props();
 
-	/** The board's measures: "bearish" and its 18px gap, the 420px line, a 36px ring with a 3px stroke. */
+	/** The board's measures: "bearish" and its 18px gap, a 36px ring with a 3px stroke. */
 	const LEAD = 113.9;
-	const W = 420;
 	const GAP = 18;
 	const RING = 36;
 	const STROKE = 3;
