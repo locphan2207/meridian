@@ -180,8 +180,9 @@
 	{/each}
 
 	<!-- Footer: the shared one (#290), with the map's sources on the right; the date is the header's.
-	     On 860, the board's baseline for this card (`Share-Map-X.dc.html`), so it clears the map's 728px frame. -->
-	<CardFooter url={MAP_LINK} source="State Street · Nasdaq" baseline={860} />
+	     On 860 and across 44–1556, the board's line and edges for this card (`Share-Map-X.dc.html`),
+	     so it clears the map's 728px frame and lines up with the header above it. -->
+	<CardFooter url={MAP_LINK} source="State Street · Nasdaq" baseline={860} x0={X0} x1={X1} />
 </svg>
 
 <style>
