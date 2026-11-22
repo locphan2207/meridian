@@ -1172,6 +1172,20 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-22 — the map's share card is read in the feed** (#293, part of
+  #290; owner's board `Share-Map-X.dc.html`, approved as drawn). X draws a
+  1600 × 900 card about 390px wide in a phone's feed, and #271's labels ran
+  down to 8–8.5px there, 2px on a phone. This reverses #271's "more labels":
+  a tile's ticker is 26–54px and its move at least 22px, each 5px clear of
+  its tile's sides, so on the Nov 20 close 18 tiles are labelled (11 with
+  their move) instead of most of them. A sector's strip is its full name at
+  22px, else its short form at 22px, else the short form at 18px, else
+  nothing — no ellipsis — with the move after it only where both fit. The
+  header is one line (S&P 500 at 48px, when at 32px; SPY, QQQ and the
+  breadth as "114↑ 336↓" at 32px; DIA and IWM are gone), and the footer is
+  the mark, MERIDIAN and the link with "State Street · Nasdaq", all 28px.
+  Colours, moves and the layout are the Map's, unchanged.
+
 - **2026-11-20 — Signal Read's sentence stops at three lines on a phone**
   (owner's decision). The drawer's tabs have to start above y=645 at 390×844,
   and the sentence's length is live data: three lines put them at about 639,
