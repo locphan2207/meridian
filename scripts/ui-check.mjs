@@ -4483,8 +4483,7 @@ const SHARE_CARDS = [
 		name: 'map',
 		path: '/map',
 		open: (page) => page.locator('button[aria-haspopup="dialog"][aria-label^="Share"]').click(),
-		exclude: ['text.tile-label', 'text.strip'],
-		expectFail: '#293'
+		exclude: ['text.tile-label', 'text.strip']
 	}
 ];
 
