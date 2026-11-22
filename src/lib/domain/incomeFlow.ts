@@ -796,6 +796,8 @@ export interface PlacedLabel {
 	y: number;
 	anchor: 'start' | 'middle' | 'end';
 	lines: LabelLine[];
+	/** The share card's segment labels (#292): the figure set on the name's last line, after it, rather than under it. */
+	inline?: boolean;
 }
 
 export interface PlacedNode extends FlowNode {

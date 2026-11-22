@@ -4476,8 +4476,7 @@ const SHARE_CARDS = [
 				)
 				.catch(() => {});
 			await button.click();
-		},
-		expectFail: '#292'
+		}
 	},
 	{
 		name: 'map',
