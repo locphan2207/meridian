@@ -62,7 +62,7 @@
 	aria-label={label}
 >
 	{#each placed.links as l (l.id)}
-		<path class="ribbon {l.tone}" d={l.d}>
+		<path class="ribbon {l.tone}" d={l.d} data-from={card ? l.from : undefined} data-to={card ? l.to : undefined}>
 			<title>{nameOf(placed.nodes.find((n) => n.id === l.from)!)} → {nameOf(placed.nodes.find((n) => n.id === l.to)!)}: {usd(l.value)}</title>
 		</path>
 	{/each}
@@ -86,6 +86,7 @@
 		{#if card}
 			<text
 				class="label"
+				data-node={n.id}
 				data-bottom={n.id === 'net' ? n.role : undefined}
 				x={n.labelBox.x}
 				y={n.labelBox.y}
