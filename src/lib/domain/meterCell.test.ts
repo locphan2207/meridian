@@ -7,6 +7,8 @@ import {
 	GLYPH,
 	GLYPH_LINE,
 	MINI,
+	SHARE_ROW,
+	SHARE_SIGNALS,
 	cellBox,
 	gapAfter,
 	gapsTotal,
@@ -172,5 +174,22 @@ describe('the Signal Board row’s glyph (#201)', () => {
 			expect(box.top).toBeGreaterThanOrEqual(0);
 			expect(box.top + box.height).toBeLessThanOrEqual(GLYPH.height);
 		}
+	});
+});
+
+describe('the Signals share card’s cells (#294)', () => {
+	it('draws the meter as the board does: 41px bars 2px off the line of a 104px box', () => {
+		expect(cellBox('above', SHARE_SIGNALS)).toMatchObject({ top: 9, height: 41 });
+		expect(cellBox('below', SHARE_SIGNALS)).toMatchObject({ top: 54, height: 41 });
+		expect(cellBox('on', SHARE_SIGNALS)).toMatchObject({ top: 49, height: 6 });
+		// Five, two, three and one in 640px: 7 gaps of 9 and 3 of 31, so each cell is 44px.
+		expect((640 - gapsTotal(SHARE_SIGNALS, [5, 2, 3, 1])) / 11).toBe(44);
+	});
+
+	it('draws a row’s cell as the board does: a 14px bar from y 1 or 21, a 5px pill, an 18×9 outline', () => {
+		expect(cellBox('above', SHARE_ROW)).toMatchObject({ top: 1, height: 14 });
+		expect(cellBox('below', SHARE_ROW)).toMatchObject({ top: 21, height: 14 });
+		expect(cellBox('on', SHARE_ROW)).toMatchObject({ top: 15.5, height: 5 });
+		expect(cellBox('hollow', SHARE_ROW)).toMatchObject({ top: 13.5, height: 9, inset: 0 });
 	});
 });
