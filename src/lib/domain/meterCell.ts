@@ -123,6 +123,32 @@ export const CARD: MeterScale = { height: 36, bar: 14, offset: 2, pill: 5, gap: 
  */
 export const SHARE: MeterScale = { height: 92, bar: 36, offset: 2, pill: 6, gap: 8, group: 28 };
 
+/**
+ * The Signals share card's meter (#294): 104px, 41px bars 2px off the line,
+ * a 6px pill on it, 9px apart and 22px between groups, the cells sharing its
+ * 640px as `SHARE`'s do — `project/Share-Signals-X.dc.html`'s measurements.
+ */
+export const SHARE_SIGNALS: MeterScale = { height: 104, bar: 41, offset: 2, pill: 6, gap: 9, group: 22 };
+
+/**
+ * One check's cell beside its row on the Signals share card (#294): the
+ * glyph at card size — 18×36, a 14px bar 3px off the line's middle, a 5px
+ * pill on it, and a no-data cell an 18×9 outline. Its line runs 2px past the
+ * cell each side (`SHARE_ROW_LINE`).
+ */
+export const SHARE_ROW: MeterScale = {
+	height: 36,
+	bar: 14,
+	offset: 3,
+	pill: 5,
+	gap: 0,
+	cell: 18,
+	hollow: { width: 18, height: 9 }
+};
+
+/** The row cell's line on the Signals card: 22px, 2px past the 18px cell each side. */
+export const SHARE_ROW_LINE = 22;
+
 /** The glyph's line: wider than its cell by 3px each side, so the cell sits on a line, not a dash. */
 export const GLYPH_LINE = 14;
 
