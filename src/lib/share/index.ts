@@ -48,8 +48,9 @@
  * - `StanceScale` — `{ step, stance, x, y }`: the terminal's seven-step
  *   line at card size, nothing without a step. `stanceLine(read)` is the
  *   "Signals *lean bullish*" line above it.
- * - `CardMeter` — `{ meter, x, y, width }`: the conviction meter at the
- *   `SHARE` scale (`meterCell.ts`), no check names under it.
+ * - `CardMeter` — `{ meter, x, y, width, scale? }`: the conviction meter at
+ *   the `SHARE` scale (`meterCell.ts`) or a card's own (`SHARE_SIGNALS`,
+ *   `SHARE_COMPANY`), no check names under it.
  *
  * ## What a card must be
  *
