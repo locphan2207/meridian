@@ -101,7 +101,7 @@ describe('words', () => {
 	it('the header and the footer, in the board’s words', () => {
 		expect(flowTitle('Apple')).toBe('How Apple made its money');
 		expect(flowSubtitle('aapl', AAPL)).toBe('AAPL · quarter to Sep 26 2026 · as filed');
-		expect(flowFiled(AAPL)).toBe('10-K filed Nov 3 2026 · SEC');
+		expect(flowFiled(AAPL)).toBe('10-K filed Nov 3 2026');
 		expect(cardDate('2026-11-03')).toBe('Nov 3 2026');
 		expect(cardDate('2026-09-26')).toBe('Sep 26 2026');
 	});

@@ -1189,8 +1189,10 @@ decision was made is not recoverable from the code.
   their margin), beside the bar. A label too wide for its gap breaks at a
   space or a hyphen, and labels in one column are spaced apart. None is set
   smaller. `FlowSankey` draws it with `density: 'card'`; the tab does not pass
-  it and draws exactly as before. The wordmark moves to a 28px footer with
+  it and draws exactly as before. The wordmark moves to the shared 28px
+  footer (`CardFooter`, #291) with
   the link, and "10-K filed Nov 3 2026 · SEC" on the right.
+
 - **2026-11-22 — Share cards read in the feed; the company card first**
   (#290, #291; owner approved the boards "as drawn"). X draws a 1600 × 900
   card about 390px wide in a phone's feed, so #269's 12–23px text landed at
