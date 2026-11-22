@@ -1172,6 +1172,26 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-22 — the earnings card reads in the feed** (#292, part of #290;
+  owner's board `Share-Flow-X`, approved as drawn). X draws the 1600 × 900
+  card about 390px wide in a phone's feed, where #270's 12px flow labels were
+  3px. Now no text on the card is under 28px. The row of five figures is gone:
+  the flow carries revenue and the margins itself. The header is the title at
+  60px (stepping down, never under 40, only where a long name would meet the
+  corner), "AAPL · quarter to Sep 26 2026 · as filed" at 32px, and EPS against
+  its estimate in the corner, still only for the statement's own quarter. The
+  flow is the tab's `FlowGraph` one level coarser (`cardGraph`): the operating
+  cost breakdown and the products nested in a segment fold back into the nodes
+  the graph already has, and the segments' operating-income callouts go. A
+  loss keeps its shape. `cardFlowLayout` places that graph with the tab's own
+  `layout()`, spreads its columns evenly over the card and sets every label in
+  two 28px lines (name in 600, figure in mono; gross and operating profit add
+  their margin), beside the bar. A label too wide for its gap breaks at a
+  space or a hyphen, and labels in one column are spaced apart. None is set
+  smaller. `FlowSankey` draws it with `density: 'card'`; the tab does not pass
+  it and draws exactly as before. The wordmark moves to a 28px footer with
+  the link, and "10-K filed Nov 3 2026 · SEC" on the right.
+
 - **2026-11-20 — Signal Read's sentence stops at three lines on a phone**
   (owner's decision). The drawer's tabs have to start above y=645 at 390×844,
   and the sentence's length is live data: three lines put them at about 639,

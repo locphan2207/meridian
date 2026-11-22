@@ -2,18 +2,23 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ApiEarningsPrint, ApiIncomeStatement } from '$lib/data/api';
 import {
+	cardDate,
+	cardFigure,
 	cardFlowLayout,
-	changeWords,
+	cardGraph,
+	cardName,
+	CARD_LINE,
 	earningsUrl,
+	epsCorner,
 	epsFor,
-	flowFigures,
-	flowSource,
+	flowFiled,
 	flowSubtitle,
 	flowTitle,
 	flowUnavailable,
 	samePeriod
 } from './flowCard';
-import { ABSENT_TEXT, buildGraph, type FlowGraph } from './incomeFlow';
+import { ABSENT_TEXT, buildGraph, valueText, type FlowGraph } from './incomeFlow';
+import { segmentsOf } from './incomeSegments';
 import { incomeStatementOf, type CompanyFacts } from './incomeStatement';
 
 const NOW = Date.parse('2026-10-28T12:00:00Z');
@@ -92,66 +97,38 @@ describe('epsFor — the same fiscal quarter, or none', () => {
 	});
 });
 
-describe('changeWords — the flow’s change in the board’s words', () => {
-	it('growth and points, rounded as the flow’s labels round them', () => {
-		expect(changeWords({ value: 0.1204, unit: 'growth' })).toBe('+12% year on year');
-		expect(changeWords({ value: -0.081, unit: 'growth' })).toBe('−8% year on year');
-		expect(changeWords({ value: 0.012, unit: 'points' })).toBe('+1 pt year on year');
-		expect(changeWords({ value: -0.008, unit: 'points' })).toBe('−1 pt year on year');
-		expect(changeWords({ value: 0.031, unit: 'points' })).toBe('+3 pts year on year');
-		expect(changeWords({ value: 0.001, unit: 'points' })).toBe('0 pts year on year');
-		expect(changeWords({ value: -0.004, unit: 'points' })).toBe('0 pts year on year');
-	});
-
-	it('no change, no words', () => {
-		expect(changeWords(undefined)).toBeUndefined();
-	});
-});
-
-describe('flowFigures — the row, from the flow’s own nodes', () => {
-	it('META: revenue, both margins, the bottom line and EPS, each with its change', () => {
-		const g = graph(real('META'));
-		const f = flowFigures(g, { actual: 7.25, estimate: 6.7, verdict: 'BEAT' });
-		expect(f.map((x) => x.label)).toEqual(['Revenue', 'Gross margin', 'Operating margin', 'Net profit', 'EPS']);
-		expect(f[0]).toMatchObject({ value: '$64.6B', sub: '+26% year on year' });
-		expect(f[1].value).toMatch(/^\d+%$/);
-		expect(f[1].sub).toMatch(/pts? year on year$/);
-		expect(f[2].value).toBe('20%');
-		expect(f[3]).toMatchObject({ tone: 'up' });
-		expect(f[3].sub).toMatch(/% margin$/);
-		expect(f[4]).toMatchObject({ value: '7.25', sub: 'vs 6.70 est', verdict: { lean: 'up', word: 'Beat' } });
-	});
-
-	it('JPM, a bank: no gross or operating line, so those cells are dashes — never a zero', () => {
-		const f = flowFigures(graph(real('JPM')));
-		expect(f).toHaveLength(4);
-		expect(f[1]).toEqual({ label: 'Gross margin', value: '—' });
-		expect(f[2]).toEqual({ label: 'Operating margin', value: '—' });
-		expect(f[3].label).toBe('Net profit');
-	});
-
-	it('RIVN: a loss is the net loss, red, with its sign and a negative margin', () => {
-		const f = flowFigures(graph(real('RIVN')));
-		expect(f[2].value).toBe('−50%');
-		expect(f[3]).toMatchObject({ label: 'Net loss', value: '−$833M', tone: 'down', sub: '−50% margin' });
-	});
-
-	it('EPS with no estimate is a dash beside it, and no verdict mark', () => {
-		const f = flowFigures(graph(real('META')), { actual: 7.25, verdict: 'ABSENT' });
-		expect(f[4]).toEqual({ label: 'EPS', value: '7.25', sub: 'vs — est', verdict: undefined });
-	});
-});
-
 describe('words', () => {
-	it('the header, the subtitle and the foot', () => {
+	it('the header and the footer, in the board’s words', () => {
 		expect(flowTitle('Apple')).toBe('How Apple made its money');
-		expect(flowSubtitle('aapl', AAPL)).toBe('AAPL · quarter ended Sep 26 2026 · as filed, not adjusted');
-		expect(flowSource('Apple', AAPL, true)).toBe('Apple’s 10-K, filed Nov 03 2026 · SEC EDGAR · EPS estimate from Nasdaq');
-		expect(flowSource('Apple', AAPL, false)).toBe('Apple’s 10-K, filed Nov 03 2026 · SEC EDGAR');
+		expect(flowSubtitle('aapl', AAPL)).toBe('AAPL · quarter to Sep 26 2026 · as filed');
+		expect(flowFiled(AAPL)).toBe('10-K filed Nov 3 2026 · SEC');
+		expect(cardDate('2026-11-03')).toBe('Nov 3 2026');
+		expect(cardDate('2026-09-26')).toBe('Sep 26 2026');
 	});
 
 	it('the link opens the Earnings tab', () => {
 		expect(earningsUrl('brk.b')).toBe('https://meridianstock.app/terminal/BRK.B/earnings');
+	});
+});
+
+describe('epsCorner — the print against its estimate, or no corner', () => {
+	it('a beat: the figure, the verdict in lower case, the estimate', () => {
+		expect(epsCorner({ actual: 2.05, estimate: 1.98, verdict: 'BEAT' })).toEqual({
+			label: 'EPS vs estimate',
+			actual: '2.05',
+			verdict: { lean: 'up', word: 'beat' },
+			estimate: '1.98'
+		});
+		expect(epsCorner({ actual: -0.7, estimate: -0.62, verdict: 'MISS' })?.verdict).toEqual({ lean: 'down', word: 'miss' });
+	});
+
+	it('no estimate: the figure alone, under “EPS” — never a zero estimate', () => {
+		expect(epsCorner({ actual: 2.05, verdict: 'ABSENT' })).toEqual({ label: 'EPS', actual: '2.05' });
+	});
+
+	it('no reported EPS, or a print that is not the statement’s quarter, is no corner', () => {
+		expect(epsCorner({ estimate: 1.98, verdict: 'ABSENT' })).toBeUndefined();
+		expect(epsCorner(undefined)).toBeUndefined();
 	});
 });
 
@@ -176,21 +153,163 @@ describe('flowUnavailable — no flow, no card, and the section’s reason', () 
 	});
 });
 
-describe('cardFlowLayout — the tab’s layout, across, in the card’s proportions', () => {
-	const box = { width: 1494, height: 484 };
-	it('every fixture is drawn left to right, filling the box’s width without overrunning its height', () => {
-		for (const s of ['META', 'NVDA', 'AMZN', 'JPM', 'RIVN', 'MSFT']) {
-			const l = cardFlowLayout(graph(real(s)), box);
-			expect(l.orientation, s).toBe('across');
-			expect(l.width, s).toBeGreaterThanOrEqual(1100);
-			const fit = Math.min(box.width / l.width, box.height / Math.ceil(l.height));
-			// Within a few percent of the full width: the height barely moves with it.
-			expect(l.width * fit, s).toBeGreaterThan(box.width * 0.9);
+const withSegments = (symbol: string) => {
+	const f = JSON.parse(readFileSync(new URL(`./fixtures/segments/${symbol}.json`, import.meta.url), 'utf8'));
+	const segments = segmentsOf(f.statement, f.facts).segments!;
+	const flow = buildGraph(f.statement, segments);
+	if (!flow.graph) throw new Error(`refused: ${flow.refused}`);
+	return flow.graph;
+};
+const yearAgo = (symbol: string): ApiIncomeStatement => {
+	const s = real(symbol);
+	return { ...s, lines: s.prev!.lines, prev: undefined };
+};
+const FIXTURES: [string, () => FlowGraph][] = [
+	...['META', 'NVDA', 'AMZN', 'JPM', 'RIVN', 'MSFT'].map((s) => [s, () => graph(real(s))] as [string, () => FlowGraph]),
+	...['AAPL', 'META', 'MSFT', 'GOOGL', 'NVDA', 'AMZN', 'NFLX', 'TSLA'].map(
+		(s) => [`${s} with segments`, () => withSegments(s)] as [string, () => FlowGraph]
+	),
+	['RIVN a year earlier', () => graph(yearAgo('RIVN'))]
+];
+const BOX = { width: 1472, height: 540 };
+
+describe('cardGraph — the tab’s graph, one level coarser', () => {
+	it('AAPL: operating expenses are one node, and it is the sum of the tab’s expense nodes', () => {
+		const tab = withSegments('AAPL');
+		const card = cardGraph(tab);
+		const kids = tab.links.filter((l) => l.from === 'opex').map((l) => tab.nodes.find((n) => n.id === l.to)!);
+		expect(kids.map((n) => n.label)).toEqual(['R&D', 'Sales & marketing', 'G&A']);
+		const opex = card.nodes.find((n) => n.id === 'opex')!;
+		expect(opex.value).toBeCloseTo(kids.reduce((a, n) => a + n.value, 0), -6);
+		expect(card.nodes.some((n) => kids.includes(n))).toBe(false);
+		expect(card.links.some((l) => l.from === 'opex')).toBe(false);
+	});
+
+	it('every fixture: the opex node is the tab’s own, equal to its children within the tab’s rounding — no remainder added', () => {
+		for (const [name, g] of FIXTURES) {
+			const tab = g();
+			const opex = tab.nodes.find((n) => n.id === 'opex');
+			if (!opex) continue;
+			const kids = tab.links.filter((l) => l.from === 'opex');
+			const card = cardGraph(tab).nodes.find((n) => n.id === 'opex')!;
+			expect(card.value, name).toBe(opex.value);
+			if (kids.length) expect(Math.abs(kids.reduce((a, l) => a + l.value, 0) - opex.value), name).toBeLessThanOrEqual(0.005 * opex.value);
 		}
 	});
 
-	it('a short flow keeps the tab’s own 1100', () => {
-		const l = cardFlowLayout(graph(real('JPM')), { width: 1494, height: 900 });
-		expect(l.width).toBe(1100);
+	it('nothing is invented: every card node and ribbon is the tab’s, figure for figure', () => {
+		for (const [name, g] of FIXTURES) {
+			const tab = g();
+			const card = cardGraph(tab);
+			for (const n of card.nodes) {
+				const t = tab.nodes.find((m) => m.id === n.id);
+				expect(t, `${name} ${n.id}`).toBeDefined();
+				expect({ ...n }, `${name} ${n.id}`).toEqual((({ callout: _c, ...rest }) => rest)(t!));
+			}
+			for (const l of card.links) expect(tab.links, `${name} ${l.from}>${l.to}`).toContainEqual(l);
+			// Only the opex breakdown and nested products go.
+			const gone = tab.nodes.filter((n) => !card.nodes.some((m) => m.id === n.id));
+			for (const n of gone) expect(n.nested || tab.links.some((l) => l.from === 'opex' && l.to === n.id), `${name} ${n.id}`).toBe(true);
+		}
+	});
+
+	it('META: the segments stay, the products nested inside them fold in, the callouts go', () => {
+		const tab = withSegments('META');
+		const card = cardGraph(tab);
+		expect(tab.nodes.some((n) => n.nested)).toBe(true);
+		expect(card.nodes.some((n) => n.nested)).toBe(false);
+		const segs = card.nodes.filter((n) => n.id.startsWith('seg:'));
+		expect(segs.length).toBeGreaterThan(1);
+		expect(segs.reduce((a, n) => a + n.value, 0)).toBeCloseTo(card.nodes.find((n) => n.id === 'revenue')!.value, -8);
+		expect(card.nodes.some((n) => n.callout)).toBe(false);
+	});
+
+	it('RIVN: a loss keeps #270’s shape — the red nodes carry on rightward to the net loss', () => {
+		for (const s of [real('RIVN'), yearAgo('RIVN')]) {
+			const tab = graph(s);
+			const card = cardGraph(tab);
+			const losses = card.nodes.filter((n) => n.role === 'loss').map((n) => n.id);
+			expect(losses).toEqual(tab.nodes.filter((n) => n.role === 'loss').map((n) => n.id));
+			expect(losses).toContain('net');
+			expect(card.nodes.find((n) => n.id === 'opex')?.matched).toEqual(tab.nodes.find((n) => n.id === 'opex')?.matched);
+			const chain = card.links.filter((l) => losses.includes(l.from) && losses.includes(l.to));
+			expect(chain.length).toBeGreaterThan(0);
+		}
+	});
+});
+
+describe('cardName and cardFigure — the board’s two lines', () => {
+	it('the board’s short names, the tab’s figures, the margin on gross and operating profit only', () => {
+		const card = cardGraph(withSegments('AAPL'));
+		const node = (id: string) => card.nodes.find((n) => n.id === id)!;
+		expect(cardName(node('operating'))).toBe('Operating');
+		expect(cardName(node('opex'))).toBe('Expenses');
+		expect(cardName(node('gross'))).toBe('Gross profit');
+		expect(cardFigure(node('gross'))).toMatch(/^\$[\d.]+B · \d+%$/);
+		expect(cardFigure(node('operating'))).toMatch(/ · \d+%$/);
+		expect(cardFigure(node('net'))).toBe(valueText(node('net')));
+		expect(cardFigure(node('revenue'))).toBe(valueText(node('revenue')));
+	});
+
+	it('a loss keeps its sign and takes no margin', () => {
+		const card = cardGraph(graph(real('RIVN')));
+		const op = card.nodes.find((n) => n.id === 'operating')!;
+		expect(cardName(op)).toBe('Operating loss');
+		expect(cardFigure(op)).toMatch(/^−\$/);
+	});
+});
+
+describe('cardFlowLayout — the coarser graph at the card’s size', () => {
+	it('fills the box, inside it, with every label at two lines or one — never a smaller type', () => {
+		for (const [name, g] of FIXTURES) {
+			const l = cardFlowLayout(g(), BOX);
+			expect(l.orientation, name).toBe('across');
+			expect([l.width, l.height], name).toEqual([BOX.width, BOX.height]);
+			const bottom = Math.max(...l.nodes.map((n) => n.y + n.h));
+			expect(bottom, name).toBeLessThanOrEqual(BOX.height + 0.5);
+			expect(bottom, name).toBeGreaterThan(BOX.height * 0.9);
+			for (const n of l.nodes) {
+				expect(n.x, `${name} ${n.id}`).toBeGreaterThanOrEqual(0);
+				expect(n.x + n.w, `${name} ${n.id}`).toBeLessThanOrEqual(BOX.width + 0.5);
+				const top = n.labelBox.y - CARD_LINE / 2 - 10;
+				const lines = n.labelBox.lines.length - (n.labelBox.inline ? 1 : 0);
+				expect(top, `${name} ${n.id}`).toBeGreaterThanOrEqual(-0.5);
+				expect(top + lines * CARD_LINE, `${name} ${n.id}`).toBeLessThanOrEqual(BOX.height + 0.5);
+				expect(n.labelBox.lines.filter((x) => x.kind === 'name').length, `${name} ${n.id}`).toBeGreaterThan(0);
+				expect(n.labelBox.lines.filter((x) => x.kind === 'value').length, `${name} ${n.id}`).toBeGreaterThan(0);
+			}
+		}
+	});
+
+	it('AAPL, JPM and RIVN are drawn with no label meeting another, or a bar', () => {
+		for (const g of [withSegments('AAPL'), graph(real('JPM')), graph(real('RIVN'))])
+			expect(cardFlowLayout(g, BOX).crowded).toBe(false);
+	});
+
+	it('the columns are evenly spaced, segments left of their bars with the figure on the name’s line, everything else right of its bar', () => {
+		const l = cardFlowLayout(withSegments('AAPL'), BOX);
+		const xs = [...new Set(l.nodes.map((n) => Math.round(n.x * 10) / 10))].sort((a, b) => a - b);
+		expect(xs.length).toBeGreaterThanOrEqual(5);
+		const steps = xs.slice(1).map((x, i) => x - xs[i]);
+		for (const s of steps) expect(s).toBeCloseTo(steps[0], 0);
+		for (const n of l.nodes) {
+			if (n.id.startsWith('seg:')) expect(n.labelBox).toMatchObject({ anchor: 'end', inline: true });
+			else expect(n.labelBox.anchor).toBe('start');
+		}
+	});
+
+	it('a bar too short for its label keeps it beside it, spaced from its neighbour rather than shrunk', () => {
+		const l = cardFlowLayout(withSegments('AAPL'), BOX);
+		const tax = l.nodes.find((n) => n.id === 'tax')!;
+		expect(tax.h).toBeLessThan(2 * CARD_LINE);
+		expect(tax.labelBox.lines.map((x) => x.kind)).toEqual(['name', 'value']);
+		expect(tax.labelBox.x).toBeGreaterThan(tax.x + tax.w);
+	});
+
+	it('the ribbons are the tab layout’s, moved along the flow only', () => {
+		const tab = cardGraph(withSegments('AAPL'));
+		const l = cardFlowLayout(withSegments('AAPL'), BOX);
+		expect(l.links.map((x) => x.id).sort()).toEqual(tab.links.map((x) => `${x.from}>${x.to}`).sort());
+		for (const link of l.links) expect(link.width).toBeGreaterThan(0);
 	});
 });
