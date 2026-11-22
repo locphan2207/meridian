@@ -171,20 +171,25 @@ export function earningsUrl(symbol: string): string {
  * graph with their own filed figures, so folding is dropping the children
  * and the ribbons to them; no figure is added, summed anew or invented. The
  * segments' operating-income callouts go too: the card states no figure
- * beside a node. A loss keeps its shape, because the nodes and ribbons that
+ * beside a node, and the segments are ordered largest first, as the board
+ * draws them. A loss keeps its shape, because the nodes and ribbons that
  * carry it — the loss, the matched ends — are not touched.
  */
 export function cardGraph(graph: FlowGraph): FlowGraph {
 	const breakdown = new Set(graph.links.filter((l) => l.from === 'opex').map((l) => l.to));
 	const folded = new Set(graph.nodes.filter((n) => n.nested || breakdown.has(n.id)).map((n) => n.id));
+	const kept = graph.nodes
+		.filter((n) => !folded.has(n.id))
+		.map((n) => {
+			const { callout: _callout, ...rest } = n;
+			return rest;
+		});
+	// The segments largest first, as the board draws them; the order is the only change.
+	const segment = (n: FlowNode) => n.id.startsWith('seg:');
+	const bySize = kept.filter(segment).sort((a, b) => b.value - a.value);
 	return {
 		...graph,
-		nodes: graph.nodes
-			.filter((n) => !folded.has(n.id))
-			.map((n) => {
-				const { callout: _callout, ...rest } = n;
-				return rest;
-			}),
+		nodes: kept.map((n) => (segment(n) ? bySize.shift()! : n)),
 		links: graph.links.filter((l) => !folded.has(l.from) && !folded.has(l.to))
 	};
 }
