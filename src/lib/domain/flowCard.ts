@@ -122,9 +122,9 @@ export function flowSubtitle(symbol: string, statement: ApiIncomeStatement): str
 	return `${symbol.toUpperCase()} · quarter to ${cardDate(statement.period)} · as filed`;
 }
 
-/** The footer's right-hand side: "10-K filed Nov 3 2026 · SEC". */
+/** The footer's stamp, before its source ("· SEC"): "10-K filed Nov 3 2026". */
 export function flowFiled(statement: ApiIncomeStatement): string {
-	return `${statement.form} filed ${cardDate(statement.filed)} · SEC`;
+	return `${statement.form} filed ${cardDate(statement.filed)}`;
 }
 
 /**

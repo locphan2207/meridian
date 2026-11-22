@@ -14,8 +14,8 @@
 		type Measure
 	} from '$lib/domain/flowCard';
 	import type { FlowGraph } from '$lib/domain/incomeFlow';
-	import { printedUrl } from '$lib/domain/shareCard';
 	import FlowSankey from '$lib/terminal/drawer/FlowSankey.svelte';
+	import CardFooter from './CardFooter.svelte';
 	import { faces, loadFaces, textWidth, token } from './text.svelte';
 
 	/**
@@ -27,7 +27,8 @@
 	 * against its estimate in the corner when the print is the statement's
 	 * quarter; the Earnings tab's Flow, one level coarser (`cardFlowLayout`
 	 * over the tab's graph), drawn by the tab's own `FlowSankey`; and a
-	 * footer — the mark, the wordmark and the link, and which filing it is.
+	 * footer (`CardFooter`) — the mark, the wordmark and the link, and which
+	 * filing it is.
 	 * The positions are the owner's board ("Share cards", `Share-Flow-X`),
 	 * the geometry of a fixed-size image. Colours and faces are tokens, by
 	 * class.
@@ -111,11 +112,8 @@
 	const FLOW_H = 540;
 	const placed = $derived(cardFlowLayout(graph, { width: FLOW_W, height: FLOW_H }, measure));
 
-	/* ---- The footer (the shared one replaces this block after #291) ------ */
+	/* ---- The footer ----------------------------------------------------- */
 
-	const FOOT_MID = 843;
-	const MARK = 30;
-	const markStroke = MARK * 0.075; // `Logo.svelte`'s rule, the board's 1.5 of 20
 	const filed = $derived(flowFiled(statement));
 </script>
 
@@ -176,16 +174,7 @@
 	</g>
 
 	<!-- The footer: the mark, the wordmark and the link; which filing, from where. -->
-	<g data-card-footer>
-		<circle cx={X0 + MARK / 2} cy={FOOT_MID} r={(MARK - markStroke) / 2} stroke-width={markStroke} class="mark" />
-		<rect x={X0 + markStroke} y={FOOT_MID - markStroke / 2} width={MARK - 2 * markStroke} height={markStroke} class="mark-bar" />
-		<text x={X0 + MARK + 18} y={FOOT_MID} font-size="28" class="t"
-			><tspan letter-spacing="0.18em" class="display ink">MERIDIAN</tspan><tspan dx="13" class="num secondary"
-				>{printedUrl(url)}</tspan
-			></text
-		>
-		<text x={X1} y={FOOT_MID} font-size="28" text-anchor="end" class="t label">{filed}</text>
-	</g>
+	<CardFooter {url} stamp={filed} source="SEC" />
 </svg>
 
 <style>
@@ -201,26 +190,15 @@
 		fill: var(--panel);
 	}
 
-	.mark {
-		fill: none;
-		stroke: var(--accent);
-	}
-
-	.mark-bar {
-		fill: var(--accent);
-	}
-
 	.plate {
 		fill: var(--logo-plate);
 	}
 
-	.t.display,
-	tspan.display {
+	.t.display {
 		font-family: var(--font-display);
 	}
 
-	.t.num,
-	tspan.num {
+	.t.num {
 		font-family: var(--font-num);
 	}
 
