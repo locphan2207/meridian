@@ -10,8 +10,7 @@ import type { Read } from './theRead';
  * it draws, which Performance rows it keeps, the caption over its chart, the
  * line at its foot and its link — the card's decisions, none of its figures.
  * The pieces every card shares (#290) are here too: the type floor, the
- * stance line, the stance scale's position (the Signals card draws the
- * scale; the company card no longer does), the stamp and the link.
+ * stance line and scale's position, the stamp and the link.
  *
  * Every figure on the card is one the terminal already shows, from the
  * function that shows it: the caption's change is `rangeSummary`'s, the
