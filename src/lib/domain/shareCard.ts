@@ -166,8 +166,19 @@ export function printedUrl(url: string): string {
  * SVG text does not wrap, so a card sets its own lines: the runs are cut at
  * spaces into words that keep their run's style, and words are laid onto a
  * line until the next would pass `width`. `measure` is the browser's
- * (`share/measure.ts`, a canvas over the loaded faces); here it is any
+ * (`share/text.svelte.ts`, a canvas over the loaded faces); here it is any
  * function, so the cutting can be tested.
+ *
+ * Measurement decides **where a line breaks and nothing else**. Within a line
+ * the words are not placed at measured x's: each line is one `<text>` at the
+ * column's edge and its runs follow one another as the renderer sets them,
+ * the space before a word carried in that word's own text. A card is drawn
+ * twice — once by the page, once as an SVG image into a canvas — and the
+ * second need not set a face at the widths the first measured (iOS Safari
+ * drew the words of one shared sentence wider than the gaps measured for
+ * them, and they ran into one another). Flowed runs cannot collide whatever
+ * the measurement said; a line that sets a little wider than measured runs a
+ * little long, which is what the card's slack under `width` is for.
  */
 export interface Run<S = unknown> {
 	text: string;
@@ -175,10 +186,9 @@ export interface Run<S = unknown> {
 }
 
 export interface Placed<S = unknown> {
+	/** The run's text, with the space before it when one belongs there (" bearish"); a line's first never has one. */
 	text: string;
 	style: S;
-	/** From the line's left edge. */
-	x: number;
 }
 
 export function wrapRuns<S>(
@@ -233,12 +243,9 @@ export function wrapRuns<S>(
 			x = 0;
 			lead = false;
 		}
-		let at = x + (lead && line.length ? spaceW : 0);
-		for (const p of word) {
-			line.push({ text: p.text, style: p.style, x: at });
-			at += measure(p.text, p.style);
-		}
-		x = at;
+		const spaced = lead && line.length > 0;
+		word.forEach((p, k) => line.push({ text: k === 0 && spaced ? ` ${p.text}` : p.text, style: p.style }));
+		x += (spaced ? spaceW : 0) + wordW;
 		i = j;
 	}
 	if (line.length) lines.push(line);
