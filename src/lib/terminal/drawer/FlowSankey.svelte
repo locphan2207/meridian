@@ -11,20 +11,30 @@
 	 * the card's width, so the card's flow is the tab's and nothing is drawn
 	 * twice. Paint is by class, in the flow tokens; the label type is
 	 * `--text-small` and `--text-caption`, which the card fixes for itself.
+	 *
+	 * `density: 'card'` is the card's reading of the same layout (#292): the
+	 * card's `cardFlowLayout` places the labels, a segment's figure on its
+	 * name's last line (`inline`); the figures are set secondary, the bottom line in its
+	 * colour, and the bars' corners are rounder at the card's size. The tab
+	 * never passes it, and draws exactly as it did.
 	 */
 	interface Props {
 		placed: FlowLayout;
 		/** The gap between a label's lines, in the layout's px. */
 		line: number;
+		/** Card only: between a name and its figure on one line. */
+		inlineGap?: number;
 		label: string;
 		/** Where and how large, inside a parent `<svg>`; the layout's own size by default. */
 		x?: number;
 		y?: number;
 		width?: number;
 		height?: number;
+		density?: 'desk' | 'card';
 	}
 
-	let { placed, line, label, x, y, width, height }: Props = $props();
+	let { placed, line, inlineGap = 0, label, x, y, width, height, density = 'desk' }: Props = $props();
+	const card = $derived(density === 'card');
 
 	const down = $derived(placed.orientation === 'down');
 	const tall = $derived(Math.ceil(placed.height));
@@ -42,6 +52,7 @@
 
 <svg
 	class="sankey"
+	class:card
 	{x}
 	{y}
 	width={width ?? placed.width}
@@ -58,7 +69,7 @@
 	{#each placed.nodes as n (n.id)}
 		{@const b = covered(n)}
 		{#if b.w > 0.5 && b.h > 0.5}
-			<rect class="bar {n.role}" x={b.x} y={b.y} width={Math.max(b.w, 1)} height={Math.max(b.h, 1)} rx="1.5">
+			<rect class="bar {n.role}" x={b.x} y={b.y} width={Math.max(b.w, 1)} height={Math.max(b.h, 1)} rx={card ? 3 : 1.5}>
 				<title>{nameOf(n)}: {valueText(n)}{n.derived ? ` — ${n.derived}` : ''}{n.callout
 						? ` — operating income by segment: ${n.callout.map(calloutText).join('; ')}`
 						: ''}</title>
@@ -72,11 +83,29 @@
 						?.label.toLowerCase()} beside it</title>
 			</rect>
 		{/if}
-		<text class="label" x={n.labelBox.x} y={n.labelBox.y} text-anchor={n.labelBox.anchor}>
-			{#each n.labelBox.lines as ln, i (i)}
-				<tspan class={ln.kind} x={n.labelBox.x} dy={i ? line : 0}>{ln.text}</tspan>
-			{/each}
-		</text>
+		{#if card}
+			<text
+				class="label"
+				data-bottom={n.id === 'net' ? n.role : undefined}
+				x={n.labelBox.x}
+				y={n.labelBox.y}
+				text-anchor={n.labelBox.anchor}
+			>
+				{#each n.labelBox.lines as ln, i (i)}
+					{#if n.labelBox.inline && ln.kind === 'value'}
+						<tspan class={ln.kind} dx={inlineGap}>{ln.text}</tspan>
+					{:else}
+						<tspan class={ln.kind} x={n.labelBox.x} dy={i ? line : 0}>{ln.text}</tspan>
+					{/if}
+				{/each}
+			</text>
+		{:else}
+			<text class="label" x={n.labelBox.x} y={n.labelBox.y} text-anchor={n.labelBox.anchor}>
+				{#each n.labelBox.lines as ln, i (i)}
+					<tspan class={ln.kind} x={n.labelBox.x} dy={i ? line : 0}>{ln.text}</tspan>
+				{/each}
+			</text>
+		{/if}
 	{/each}
 </svg>
 
@@ -150,6 +179,21 @@
 	.label .detail {
 		font-size: var(--text-caption);
 		fill: var(--ink-caption);
+	}
+
+	/* ---- The share card's reading (#292) ------------------------------------ */
+
+	.card .label .value {
+		font-weight: 400;
+		fill: var(--ink-secondary);
+	}
+
+	.card .label[data-bottom='kept'] .name {
+		fill: var(--up-text);
+	}
+
+	.card .label[data-bottom='loss'] .name {
+		fill: var(--down-text);
 	}
 
 	/* A segment's operating income, under Operating profit's own figures. */
