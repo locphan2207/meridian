@@ -1172,6 +1172,24 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-22 — Share cards read in the feed; the company card first**
+  (#290, #291; owner approved the boards "as drawn"). X draws a 1600 × 900
+  card about 390px wide in a phone's feed, so #269's 12–23px text landed at
+  3–5px. The rule for every card is now **no text under 28px**
+  (`CARD_TYPE_MIN`, about 7px in the feed) — only the map's tile labels go
+  under it — and fewer things rather than smaller ones. The company card
+  keeps a header (88px plate, the ticker at 74px, "Apple Inc. · Mkt cap ·
+  P/E" at 32px; the price at 78px and its move under it, no pill), "Signals
+  *lean bullish*" at 50px over the terminal's stance scale at card size and
+  the meter with no names under it, five Performance rows, and the chart
+  across the width with a 32px caption, a 28px key, $50 or $25 ticks and no
+  month labels. Cut: the eyebrows, the sentence, the check names, the 52-week
+  range, the analysts, the key figures, 5 sessions and vs S&P, the means'
+  values, and the header's wordmark, which moves to a shared foot (mark,
+  MERIDIAN, the link; the date on the right). The foot, header, stance scale
+  and meter are shared pieces in `lib/share/` for the other cards, and
+  `check:ui`'s `shareCards` suite measures every card against the floor. The
+  boards' "E" in a badge was 18–19px; it is set at the floor instead.
 - **2026-11-22 — the map's share card is read in the feed** (#293, part of
   #290; owner's board `Share-Map-X.dc.html`, approved as drawn). X draws a
   1600 × 900 card about 390px wide in a phone's feed, and #271's labels ran

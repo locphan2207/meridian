@@ -115,6 +115,14 @@ export const GLYPH: MeterScale = { height: 28, bar: 10, offset: 2, pill: 5, gap:
  */
 export const CARD: MeterScale = { height: 36, bar: 14, offset: 2, pill: 5, gap: 3, group: 9 };
 
+/**
+ * The share cards' meter (#291, #290): 92px, 36px bars 2px off the line, a
+ * 6px pill on it, 8px apart and 28px between groups, the cells sharing the
+ * column's width as the band's do — `project/Share-Company-X.dc.html`'s
+ * measurements, at the size a phone's feed can still read (a quarter).
+ */
+export const SHARE: MeterScale = { height: 92, bar: 36, offset: 2, pill: 6, gap: 8, group: 28 };
+
 /** The glyph's line: wider than its cell by 3px each side, so the cell sits on a line, not a dash. */
 export const GLYPH_LINE = 14;
 
