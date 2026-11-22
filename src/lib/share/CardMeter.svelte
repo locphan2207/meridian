@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { CHECK_GROUPS } from '$lib/domain/checkNames';
-	import { cellBox, gapAfter, placeOf, SHARE } from '$lib/domain/meterCell';
+	import { cellBox, gapAfter, placeOf, SHARE, type MeterScale } from '$lib/domain/meterCell';
 	import type { Read } from '$lib/domain/theRead';
 
 	/**
@@ -13,33 +13,37 @@
 	 * ```svelte
 	 * <CardMeter meter={read.meter} x={64} y={346} width={908} />
 	 * ```
+	 *
+	 * `scale` is `SHARE` unless a card's board measured another: the Signals
+	 * card's meter is `SHARE_SIGNALS`, 104px tall (#294).
 	 */
 	interface Props {
 		/** `read.meter`, one verdict a check, in check order. */
 		meter: Read['meter'];
 		x: number;
-		/** The meter box's top; its line is 46px under it. */
+		/** The meter box's top; its line is half the scale's height under it (46px at `SHARE`). */
 		y: number;
 		width: number;
+		scale?: MeterScale;
 	}
 
-	let { meter, x, y, width }: Props = $props();
+	let { meter, x, y, width, scale = SHARE }: Props = $props();
 
 	const runs = CHECK_GROUPS.map((g) => g.checks.length);
 	const cells = $derived.by(() => {
 		const n = meter.length;
 		let gaps = 0;
-		for (let i = 0; i < n - 1; i++) gaps += gapAfter(SHARE, runs, i);
+		for (let i = 0; i < n - 1; i++) gaps += gapAfter(scale, runs, i);
 		const cw = (width - gaps) / Math.max(1, n);
 		let at = x;
 		return meter.map((verdict, i) => {
 			const place = placeOf(verdict);
-			const cell = { x: at, w: cw, place, box: cellBox(place, SHARE) };
-			at += cw + gapAfter(SHARE, runs, i);
+			const cell = { x: at, w: cw, place, box: cellBox(place, scale) };
+			at += cw + gapAfter(scale, runs, i);
 			return cell;
 		});
 	});
-	const lineY = $derived(y + SHARE.height / 2 - 0.5);
+	const lineY = $derived(y + scale.height / 2 - 0.5);
 </script>
 
 <g data-card-meter>
