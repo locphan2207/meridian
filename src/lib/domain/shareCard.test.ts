@@ -116,7 +116,7 @@ describe('wrapRuns — setting a sentence in SVG lines', () => {
 	// One unit a character, so widths are lengths.
 	const measure = (t: string) => t.length;
 
-	it('breaks at spaces, keeping each word’s style and its x', () => {
+	it('breaks at spaces, keeping each word’s style and the space before it', () => {
 		const lines = wrapRuns(
 			[
 				{ text: 'AAPL’s signals ', style: 'text' },
@@ -127,12 +127,13 @@ describe('wrapRuns — setting a sentence in SVG lines', () => {
 			measure
 		);
 		expect(lines.map((l) => l.map((p) => p.text).join('|'))).toEqual([
-			'AAPL’s|signals|lean',
-			'bullish|—|trend|is',
+			'AAPL’s| signals| lean',
+			'bullish| —| trend| is',
 			'bullish'
 		]);
-		expect(lines[0][2]).toEqual({ text: 'lean', style: 'stance', x: 15 });
-		expect(lines[1][0]).toEqual({ text: 'bullish', style: 'stance', x: 0 });
+		expect(lines[0][2]).toEqual({ text: ' lean', style: 'stance' });
+		// A line's first word carries no space, so the line starts at the column's edge.
+		expect(lines[1][0]).toEqual({ text: 'bullish', style: 'stance' });
 	});
 
 	it('keeps a run that starts mid-word with the word before it', () => {
@@ -146,13 +147,33 @@ describe('wrapRuns — setting a sentence in SVG lines', () => {
 		);
 		const last = lines[lines.length - 1];
 		expect(last.map((p) => p.text)).toEqual(['checks)', '.']);
-		expect(last[1].x).toBe(7);
 	});
 
 	it('never leaves a line empty for a word wider than the measure', () => {
 		expect(wrapRuns([{ text: 'supercalifragilistic', style: 0 }], 5, measure)).toEqual([
-			[{ text: 'supercalifragilistic', style: 0, x: 0 }]
+			[{ text: 'supercalifragilistic', style: 0 }]
 		]);
+	});
+
+	it('places no word: a line is its runs in order, and its text is the sentence’s', () => {
+		const sentence = 'NVDA’s signals tilt bearish — trend, MACD and two more are bearish; RSI, analysts and one more are bullish (on 10 of 11 checks).';
+		const lines = wrapRuns(
+			[
+				{ text: 'NVDA’s signals ', style: 'text' },
+				{ text: 'tilt bearish', style: 'stance' },
+				{ text: ' — trend, MACD and two more are bearish; RSI, analysts and one more are bullish ', style: 'text' },
+				{ text: '(on 10 of 11 checks)', style: 'basis' },
+				{ text: '.', style: 'text' }
+			],
+			60,
+			measure
+		);
+		for (const line of lines) {
+			for (const p of line) expect(Object.keys(p).sort()).toEqual(['style', 'text']);
+			expect(line[0].text.startsWith(' ')).toBe(false);
+			expect(line.map((p) => p.text).join('').length).toBeLessThanOrEqual(60);
+		}
+		expect(lines.map((l) => l.map((p) => p.text).join('')).join(' ')).toBe(sentence);
 	});
 });
 
