@@ -459,11 +459,13 @@
 		margin-right: 3px;
 	}
 
-	/* On a phone the tab bar has no caption to sit beside, so Share heads the panel. */
+	/* On a phone the tab bar has no caption to sit beside, so Share heads the
+	   panel, inset as the tab's own content is (12px there) so its 44px
+	   target stays inside the column. */
 	.panel-action {
 		display: flex;
 		justify-content: flex-end;
-		margin-bottom: 12px;
+		padding: 12px 12px 0;
 	}
 
 	/*
