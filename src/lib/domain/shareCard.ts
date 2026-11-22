@@ -2,11 +2,15 @@ import type { ApiBar, BarRange } from '$lib/data/api';
 import { chartWindow, rangeSummary } from './chart';
 import { NONE } from './format';
 import { readingTime } from './priceStamp';
+import type { PerformanceRow } from './quote';
+import type { Read } from './theRead';
 
 /**
- * The company share card (#269): which range it draws, which Performance row
- * that range is, the caption under its chart, the line at its foot and its
- * link — the card's decisions, none of its figures.
+ * The company share card (#269, revised for the feed by #291): which range
+ * it draws, which Performance rows it keeps, the caption over its chart, the
+ * line at its foot and its link — the card's decisions, none of its figures.
+ * The pieces every card shares (#290) are here too: the type floor, the
+ * stance line and scale's position, the stamp and the link.
  *
  * Every figure on the card is one the terminal already shows, from the
  * function that shows it: the caption's change is `rangeSummary`'s, the
@@ -58,48 +62,155 @@ export function matchedRow(range: BarRange): string {
 	return MATCHED_ROW[cardRange(range)];
 }
 
+/* ---- Feed size (#290) ---------------------------------------------- */
+
+/**
+ * The smallest text on any share card, in the card's own pixels (owner, 22
+ * November 2026). X draws a 1600 × 900 image about 390px wide in a phone's
+ * feed, a quarter of its size, so 28px lands near 7px there — the least that
+ * reads. Only the map's tile labels go under it (#293). `check:ui`'s
+ * `shareCards` suite measures every card's text against this number.
+ */
+export const CARD_TYPE_MIN = 28;
+
+/**
+ * The card type ramp (#290): the floor, the one size above it for lines and
+ * figures, the stance line, the ticker and the price. Pixels of a fixed-size
+ * image, as `meterCell`'s scales are, not the UI's responsive ramp.
+ */
+export const CARD_TYPE = {
+	floor: CARD_TYPE_MIN,
+	line: 32,
+	stance: 50,
+	ticker: 74,
+	price: 78
+} as const;
+
+/**
+ * The card's frame, from the boards: 64px either side, the header's top at
+ * 46 and the footer's baseline at 851.
+ */
+export const CARD_FRAME = { x0: 64, x1: 1536, top: 46, footBaseline: 851 } as const;
+
+/* ---- The header ---------------------------------------------------- */
+
+/**
+ * The line under the ticker: "Apple Inc. · Mkt cap 5.18T · P/E 39.7", the
+ * figures as Overview's tiles print them (`statistics`), so an absent one is
+ * already an em dash. The name is left out when there is none.
+ */
+export function identityLine(name: string | undefined, cap: string, pe: string): string {
+	return [name?.trim() || undefined, `Mkt cap ${cap}`, `P/E ${pe}`].filter(Boolean).join(' · ');
+}
+
+/** The move under the price: "+0.39% · +1.39", or one dash when neither is known. */
+export function moveLine(pct: string, change: string): string {
+	if (pct === NONE && change === NONE) return NONE;
+	return `${pct} · ${change}`;
+}
+
+/* ---- The stance ---------------------------------------------------- */
+
+export interface StanceLine {
+	/** "Signals". */
+	lead: string;
+	/** The read's own stance, with a verb: "lean bullish", "are neutral". */
+	stance: string;
+	tone: 'bull' | 'bear' | 'ink';
+}
+
+/**
+ * "Signals *lean bullish*": the read's stance after the word for what it
+ * describes, as the sentence's stance is set — italic, in its side's tone,
+ * which is the stance part's own (`read.parts`). The stances carry their verb
+ * ("lean", "are"), so they read after "Signals"; the one that does not, a read
+ * with nothing answered yet, takes "are".
+ */
+export function stanceLine(read: Pick<Read, 'stance' | 'parts'>): StanceLine {
+	const part = read.parts.find((p) => p.kind === 'stance');
+	const tone = part?.kind === 'stance' ? part.tone : 'ink';
+	const stance = read.stance === 'not yet readable' ? 'are not yet readable' : read.stance;
+	return { lead: 'Signals', stance, tone };
+}
+
+/**
+ * Where the stance scale's mark sits, 0 at the bearish end to 1 at the
+ * bullish, as the terminal's scale places it (#200, `TheRead.svelte`).
+ * Undefined without a step — "are neutral" and "not yet readable" are not on
+ * the scale, and no scale is drawn for them.
+ */
+export function stanceAt(step: number | undefined): number | undefined {
+	if (step === undefined || !Number.isFinite(step)) return undefined;
+	return (Math.max(-3, Math.min(3, step)) + 3) / 6;
+}
+
+/* ---- Performance ----------------------------------------------------- */
+
+/**
+ * The five Performance rows the card keeps, by `performance()`'s labels:
+ * the day and the four rows a card range marks. 5 sessions and vs S&P are
+ * not on it (#291).
+ */
+export const CARD_ROWS = ['Today', '1 month', '3 months', '6 months', '1 year'] as const;
+
+/** `performance().horizons` cut to the card's rows, in its order. */
+export function cardRows(horizons: readonly PerformanceRow[]): PerformanceRow[] {
+	return CARD_ROWS.map((k) => horizons.find((r) => r.k === k)).filter((r): r is PerformanceRow => !!r);
+}
+
+/* ---- The chart ------------------------------------------------------ */
+
 export interface CardCaption {
 	/** The matched row's own label: "1 year". */
 	label: string;
-	/** The window's first session: "Nov 12, 2025", the year shown when it is not the last session's. */
-	since: string;
 	/** The toolbar's readout over the window: "+30.28%", or a dash. */
 	pct: string;
 	dir?: 'up' | 'down';
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** `2025-11-12` -> `Nov 12, 2025`; the year left off when it is `year`'s. Split, never parsed. */
-function captionDate(iso: string, year: string): string {
-	const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
-	if (!y || !m || !d || m < 1 || m > 12) return NONE;
-	const day = `${MONTHS[m - 1]} ${d}`;
-	return String(y) === year ? day : `${day}, ${y}`;
-}
-
 /**
- * "1 year · from the Nov 12, 2025 close +30.28%": the chart's window, from
- * its first close to its last, as the toolbar's readout measures it
- * (`rangeSummary` over the bars the page folded the live price into).
- * Undefined with no bars.
+ * "1 year +30.28%": the chart's window, from its first close to its last, as
+ * the toolbar's readout measures it (`rangeSummary` over the bars the page
+ * folded the live price into), which is the marked row's window. Undefined
+ * with no bars.
  */
 export function cardCaption(range: CardRange, bars: ApiBar[] | undefined): CardCaption | undefined {
 	const window = chartWindow(bars, range);
 	const summary = rangeSummary({ range, bars });
 	if (!window.length || !summary) return undefined;
-	const first = window[0].date;
-	const last = window[window.length - 1].date;
-	return {
-		label: MATCHED_ROW[range],
-		since: captionDate(first, last.slice(0, 4)),
-		pct: summary.pct,
-		dir: summary.dir
-	};
+	return { label: MATCHED_ROW[range], pct: summary.pct, dir: summary.dir };
 }
 
-/** The sources every company card names, and what its relative row is against. */
-export const CARD_SOURCES = 'Nasdaq, Cboe · vs S&P is against SPY';
+/** The steps a card's price axis may take, in price units before scaling by a power of ten. */
+const STEPS = [1, 2.5, 5, 10];
+
+/**
+ * The card's price axis: the finest round step whose labels, at 28px, stand
+ * at least `minGap` card pixels apart. On AAPL's year that is every $50 and
+ * on its shorter ranges every $25, as the boards draw them (#291); a $12
+ * name gets $1 or $2.50, a $4,000 one $250. `pxPerUnit` is the plot's height
+ * over its price span.
+ */
+export function cardTickStep(pxPerUnit: number, minGap = 44): number | undefined {
+	if (!(pxPerUnit > 0) || !Number.isFinite(pxPerUnit)) return undefined;
+	const raw = minGap / pxPerUnit;
+	const power = 10 ** Math.floor(Math.log10(raw));
+	for (const k of [...STEPS, 25, 50].map((m) => m * power)) if (k >= raw - 1e-9) return k;
+	return 10 * power;
+}
+
+/** The multiples of `step` inside `lo`–`hi`, rounded to the step's own precision. */
+export function cardTicks(lo: number, hi: number, step: number | undefined): number[] {
+	if (!step || !(hi > lo)) return [];
+	const decimals = Math.max(0, 2 - Math.floor(Math.log10(step)));
+	const out: number[] = [];
+	for (let k = Math.ceil(lo / step - 1e-9); k * step <= hi + step * 1e-9; k++) out.push(Number((k * step).toFixed(decimals)));
+	return out;
+}
+
+/* ---- The foot ------------------------------------------------------- */
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export interface CardStampInput {
 	/** `live` in the session; `close` for the last regular close (`ApiSnapshot.basis`). */
@@ -116,33 +227,25 @@ export interface CardStampInput {
 }
 
 /**
- * When the card's figures are from, at its foot, so a screenshot stays true
- * after they move.
+ * When the card's figures are from, on the right of its foot, so a
+ * screenshot stays true after they move.
  *
  * Outside the session the headline is a close, so the card names the session:
- * "At the close, Fri Nov 13 2026" — a market date, not converted to the
- * reader's zone, as the header's "Close · <date>" is not. In the session it is
- * the reading's time on the reader's clock, the header's as-of line without
- * its cadence: "As of 2:32 PM PST" (`readingTime`). With neither there is no
- * time to state, and nothing is said rather than something guessed.
+ * "At the close · Nov 13 2026" — a market date, not converted to the reader's
+ * zone, as the header's "Close · <date>" is not. In the session it is the
+ * reading's time on the reader's clock, the header's as-of line without its
+ * cadence: "As of 2:32 PM PST" (`readingTime`). With neither there is no time
+ * to state, and nothing is said rather than something guessed.
  */
 export function cardStamp(input: CardStampInput): string | undefined {
 	const { basis, closeDate, at, now, timeZone, locale } = input;
 	if (basis === 'close' && closeDate) {
 		const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(closeDate);
-		if (!m) return undefined;
-		// Noon UTC, formatted in UTC: a calendar date, which no zone may move.
-		const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
-		const weekday = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short' }).format(d);
-		return `At the close, ${weekday} ${MONTHS[Number(m[2]) - 1]} ${Number(m[3])} ${m[1]}`;
+		if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return undefined;
+		return `At the close · ${MONTHS[Number(m[2]) - 1]} ${Number(m[3])} ${m[1]}`;
 	}
 	if (at === undefined || !Number.isFinite(at)) return undefined;
 	return `As of ${readingTime(at, now, { seconds: false, timeZone, locale })}`;
-}
-
-/** The card's foot: the stamp, then the sources. */
-export function cardFooter(stamp: string | undefined): string {
-	return stamp ? `${stamp} · ${CARD_SOURCES}` : CARD_SOURCES;
 }
 
 /** The site every card links to. */
@@ -250,23 +353,4 @@ export function wrapRuns<S>(
 	}
 	if (line.length) lines.push(line);
 	return lines;
-}
-
-/**
- * Where three labels sit across a span, as `justify-content: space-between`
- * would put them: the first at the start, the last ending at the end, the
- * middle one with equal room either side. Left edges, from the span's start.
- */
-export function spaceBetween(widths: readonly number[], span: number): number[] {
-	if (!widths.length) return [];
-	if (widths.length === 1) return [0];
-	const free = span - widths.reduce((a, b) => a + b, 0);
-	const gap = free / (widths.length - 1);
-	const out: number[] = [];
-	let x = 0;
-	for (const w of widths) {
-		out.push(x);
-		x += w + gap;
-	}
-	return out;
 }

@@ -32,6 +32,23 @@
  *   for a card that must measure its words before placing them.
  * - `MapCard` — the map's card (#271), composed by the map's route.
  *
+ * ## The shared pieces (#290, #291)
+ *
+ * Drawn inside a card's own `<svg>`, in its 1600 × 900 units, each at or
+ * over the 28px floor (`CARD_TYPE_MIN` in `domain/shareCard.ts`, with the
+ * ramp `CARD_TYPE` and the frame `CARD_FRAME`):
+ *
+ * - `CardFooter` — `{ url, stamp?, source? }`: the mark, MERIDIAN and the
+ *   link on the left; the stamp and source on the right. Every card's foot.
+ * - `CardHeader` — `{ symbol, logo?, line, price, move, tone }`: the logo's
+ *   plate, the ticker at 74px and a 32px line; the price at 78px and its
+ *   move. `identityLine` and `moveLine` make the two lines.
+ * - `StanceScale` — `{ step, stance, x, y }`: the terminal's seven-step
+ *   line at card size, nothing without a step. `stanceLine(read)` is the
+ *   "Signals *lean bullish*" line above it.
+ * - `CardMeter` — `{ meter, x, y, width }`: the conviction meter at the
+ *   `SHARE` scale (`meterCell.ts`), no check names under it.
+ *
  * ## What a card must be
  *
  * One `<svg data-share-card viewBox="0 0 1600 900" role="img" aria-label=…>`
@@ -44,6 +61,9 @@
  *   so the PNG is the theme as the page resolved it at the moment of copying.
  *   Only those properties are carried (`PROPS` in `raster.ts`); position and
  *   size go in attributes.
+ * - **No text under 28px** (`CARD_TYPE_MIN`): X shows the card a quarter
+ *   size in a phone's feed. `check:ui`'s `shareCards` suite measures it;
+ *   a new card is one entry in its `SHARE_CARDS`.
  * - **Text is SVG `<text>`** in `--font-display`, `--font-ui` or
  *   `--font-num`; the Latin subsets of those three faces are embedded
  *   (`fonts.ts`). SVG text does not wrap: measure with `textWidth` once
@@ -63,6 +83,10 @@
 export { default as ShareButton } from './ShareButton.svelte';
 export { default as SharePanel } from './SharePanel.svelte';
 export { default as MapCard } from './MapCard.svelte';
+export { default as CardFooter } from './CardFooter.svelte';
+export { default as CardHeader } from './CardHeader.svelte';
+export { default as CardMeter } from './CardMeter.svelte';
+export { default as StanceScale } from './StanceScale.svelte';
 export { CARD_HEIGHT, CARD_WIDTH, cardPng } from './raster';
 export { canCopyImages, copyImage, copyText, type CopyOutcome } from './clipboard';
 export { faces, loadFaces, textWidth, token, type TextFont } from './text.svelte';
