@@ -117,12 +117,12 @@
 		return funds.map((f) => {
 			const move = pctOr(f.pct);
 			const at = x;
-			const symW = w(f.symbol, ui(FOOT, 600));
-			x += symW + 6 + w(move, mono(FOOT)) + 24;
-			return { ...f, move, x: at, moveX: at + symW + 6 };
+			x += w(f.symbol, ui(FOOT, 600)) + 6 + w(move, mono(FOOT)) + 24;
+			return { ...f, move, x: at, next: x };
 		});
 	});
-	const ruleX = $derived(fundRow.length ? fundRow[fundRow.length - 1].moveX + w(fundRow[fundRow.length - 1].move, mono(FOOT)) + 24 : X0);
+	/** Where the funds end, measured, with 24px a mismeasure runs into before the rule. */
+	const ruleX = $derived(fundRow.length ? fundRow[fundRow.length - 1].next : X0);
 	const label = $derived(
 		`${heading.title}${heading.date ? `, ${heading.date}` : ''}: every member by sector, sized by index weight and coloured by the session's move`
 	);
@@ -170,8 +170,10 @@
 
 	<!-- Foot: the funds and the breadth; the sources and the link. -->
 	{#each fundRow as f (f.symbol)}
-		<text x={f.x} y={FOOT_Y} font-size={FOOT} font-weight="600">{f.symbol}</text>
-		<text x={f.moveX} y={FOOT_Y} font-size={FOOT} class="num" data-tone={f.move === NONE ? 'flat' : tone(f.pct)}>{f.move}</text>
+		<!-- The move follows its symbol as the renderer sets it, never at a measured x. -->
+		<text x={f.x} y={FOOT_Y} font-size={FOOT}
+			><tspan font-weight="600">{f.symbol}</tspan><tspan dx="6" class="num" data-tone={f.move === NONE ? 'flat' : tone(f.pct)}>{f.move}</tspan></text
+		>
 	{/each}
 	<line x1={ruleX + 0.5} x2={ruleX + 0.5} y1={FOOT_Y - 12} y2={FOOT_Y + 12} class="rule" />
 	<text x={ruleX + 24} y={FOOT_Y} font-size={FOOT}

@@ -48,6 +48,11 @@
  *   `--font-num`; the Latin subsets of those three faces are embedded
  *   (`fonts.ts`). SVG text does not wrap: measure with `textWidth` once
  *   `faces.ready`, and set lines with `wrapRuns` (`domain/shareCard.ts`).
+ *   Measure to break lines and to leave room, never to put one run of text
+ *   after another: text that follows text is a `<tspan>` in the same
+ *   `<text>`, so the renderer spaces it. The image's renderer need not set a
+ *   face at the page's measured widths (iOS Safari did not), and a run placed
+ *   at a measured x then lands on the one before it.
  * - **Images** (`<image href>`) are fetched and embedded when copied; wrap a
  *   plate in an element with `data-image-frame` and it is left out with an
  *   image that will not load.
