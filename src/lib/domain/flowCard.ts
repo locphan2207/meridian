@@ -4,7 +4,6 @@ import { monthDayYear } from './format';
 import {
 	ABSENT_TEXT,
 	layout,
-	nameOf,
 	valueText,
 	whole,
 	type Flow,
@@ -194,15 +193,21 @@ export function cardGraph(graph: FlowGraph): FlowGraph {
 	};
 }
 
-/** What the card calls a node: the tab's name, shortened where the board shortened it. */
+/**
+ * What the card calls a node: the tab's name, shortened where the board
+ * shortened it, and without the tab's asterisk. On the tab the asterisk
+ * points at a note under the chart saying how a computed line was computed
+ * ("Gross profit less operating income; the filer reports no operating-expense
+ * total"); the card has no room for that note at 28px, and an asterisk that
+ * points at nothing tells a reader nothing. The figure is the tab's either way.
+ */
 const CARD_NAMES: Record<string, string> = {
 	'Operating profit': 'Operating',
 	'Operating expenses': 'Expenses'
 };
 
 export function cardName(node: FlowNode): string {
-	const name = CARD_NAMES[node.label];
-	return name ? nameOf({ ...node, label: name }) : nameOf(node);
+	return CARD_NAMES[node.label] ?? node.label;
 }
 
 /** The figure line: the node's figure, and the margin on gross and operating profit — `$54.8B · 48%`. */
@@ -223,8 +228,12 @@ export const CARD_NODE = 22;
 const LABEL_PAD = 14;
 /** Between a segment's name and its figure, on one line. */
 export const INLINE_GAP = 10;
-/** Between two labels stacked in a column. */
-const LABEL_GAP = 4;
+/** How far a label may sit from its bar, at most, when nothing nearer is free: five lines. */
+const REACH = 5 * 34;
+/** The least gap between two columns, for the ribbons to turn in. */
+const RIBBON_GAP = 110;
+/** Between two labels stacked in a column, or beside each other. */
+const LABEL_GAP = 6;
 /** Between bars in one column. */
 const NODE_GAP = 14;
 /** A label left of its bar wider than this breaks its name, the figure on its last line where it fits. */
@@ -247,13 +256,14 @@ export const estimate: Measure = (text, kind) => text.length * CARD_TYPE_PX * (k
  * The labels are the card's (the board's, `Share-Flow-X`): two lines at
  * 28px, the name in 600 and the figure in mono, right of the bar and centred
  * on it; a segment's (any source before revenue) on one line left of its
- * bar, "iPhone $57.6B". **Never smaller:** a bar too short for its two lines
- * keeps its label beside it, centred where it can be, and labels that would
- * meet in a column are spaced apart; a line too wide for the gap to the next
- * column breaks — the name at its spaces (or after a hyphen), the figure
- * before its margin —
- * rather than shrinking. `crowded` reports any label that still meets
- * another, or a bar, by `measure`.
+ * bar, "iPhone $57.6B". **Never smaller, never split:** the figure line
+ * ("$54.8B · 48%") is one line, and each gap between columns is first given
+ * the room its column's figure lines need (`level`). **Never on another
+ * node's ribbon or bar** (#292 review, RIVN): each label takes the nearest
+ * place beside its node that meets no other label, no other bar and no
+ * ribbon that does not start or end at its node (`ribbonMeets`) — sliding
+ * along the bar, its name broken at a space or after a hyphen, or on the
+ * bar's left. `crowded` reports a label that found no such place.
  */
 export function cardFlowLayout(
 	graph: FlowGraph,
@@ -340,24 +350,32 @@ export function cardFlowLayout(
 		}
 		return lines;
 	};
-	/** A right label: name, figure; each broken only if it is wider than `room`. */
-	const rightLines = (n: PlacedNode, room: number): LabelLine[] => {
-		const figure = cardFigure(n);
-		// Too wide, the margin takes a line of its own, as the board marks it: "· 48%".
-		const figures = valueW(figure) > room && figure !== valueText(n) ? [valueText(n), figure.slice(valueText(n).length + 1)] : [figure];
-		return [
-			...breakName(cardName(n), room).map((text) => ({ text, kind: 'name' as const })),
-			...figures.map((text) => ({ text, kind: 'value' as const }))
-		];
-	};
+	/** A right label: the name, broken only where it is wider than `room`, over the figure line, which never breaks. */
+	const rightLines = (n: PlacedNode, room: number): LabelLine[] => [
+		...breakName(cardName(n), room).map((text) => ({ text, kind: 'name' as const })),
+		{ text: cardFigure(n), kind: 'value' as const }
+	];
 
 	// Room for the outer labels, then the columns spread evenly between.
 	const lefts = new Map(base.nodes.filter(leftOf).map((n) => [n.id, leftLines(n)]));
 	const leftRoom = lefts.size ? Math.max(...[...lefts.values()].map((l) => l.width)) + LABEL_PAD : 0;
 	const lastNodes = base.nodes.filter((n) => depthAt.get(n.x) === last);
 	const rightRoom = Math.max(...lastNodes.map((n) => linesW(rightLines(n, Infinity)))) + LABEL_PAD;
-	const step = last > 0 ? (box.width - leftRoom - rightRoom - CARD_NODE) / last : 0;
-	const newCols = oldCols.map((_, d) => leftRoom + d * step);
+	// Each gap is at least what its column's labels need unbroken where they
+	// can't break — the figure line, and the name's longest word — or the
+	// room a ribbon needs to turn; what is left over levels the gaps as evenly
+	// as it can (the narrowest raised first), so a column is given the room a
+	// figure needs rather than the figure being split.
+	const span = box.width - leftRoom - rightRoom - CARD_NODE;
+	const minLabel = (n: PlacedNode) =>
+		Math.max(valueW(cardFigure(n)), ...breakName(cardName(n), 0).map(nameW));
+	const needs = oldCols.slice(0, -1).map((x) => {
+		const here = base.nodes.filter((n) => n.x === x && !leftOf(n));
+		return Math.max(RIBBON_GAP, ...here.map((n) => CARD_NODE + LABEL_PAD + minLabel(n) + 8));
+	});
+	const gaps = level(needs, span);
+	const newCols = oldCols.map((_, d) => leftRoom + gaps.slice(0, d).reduce((a, g) => a + g, 0));
+	const gapAfter = (n: PlacedNode) => gaps[depthAt.get(base.nodes.find((m) => m.id === n.id)!.x)!] ?? Infinity;
 
 	/** `layout()`'s flow axis to the card's: linear between each bar's edges, so a ribbon's turn stays at its gap's middle. */
 	const keys = oldCols.flatMap((x, d) => [
@@ -386,71 +404,123 @@ export function cardFlowLayout(
 		width: byId.get(l.to)!.x - (byId.get(l.from)!.x + CARD_NODE)
 	}));
 
-	// Labels: placed beside their bars, then spaced apart within each side of
-	// each column. A right label takes the room to the box's edge at first;
-	// one that runs past the next column's bar and meets a bar or a label
-	// there is broken to the gap before that bar, and the columns are spaced
-	// again.
-	type Box = { x: number; y: number; w: number; h: number };
-	type Slot = { node: PlacedNode; lines: LabelLine[]; inline: boolean; anchor: 'start' | 'end'; x: number; top: number; h: number; w: number; centre: number; room: number };
-	const tight = step - CARD_NODE - LABEL_PAD - 8;
-	const setRight = (s: Slot, room: number) => {
-		s.room = room;
-		s.lines = rightLines(s.node, room);
-		s.h = s.lines.length * CARD_LINE;
-		s.w = linesW(s.lines);
-		s.top = s.centre - s.h / 2;
-	};
-	const slots: Slot[] = nodes.map((n) => {
-		const centre = n.y + n.h / 2;
-		const left = lefts.get(n.id);
-		if (left) {
-			const h = left.rows * CARD_LINE;
-			return { node: n, lines: left.lines, inline: left.inline, anchor: 'end', x: n.x - LABEL_PAD, top: centre - h / 2, h, w: left.width, centre, room: LEFT_MAX };
-		}
-		const x = n.x + CARD_NODE + LABEL_PAD;
-		const slot: Slot = { node: n, lines: [], inline: false, anchor: 'start', x, top: 0, h: 0, w: 0, centre, room: 0 };
-		setRight(slot, box.width - x + 1);
-		return slot;
-	});
-	const rect = (s: Slot): Box => ({ x: s.anchor === 'start' ? s.x : s.x - s.w, y: s.top, w: s.w, h: s.h });
-	const meet = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-	const meets = (s: Slot) =>
-		slots.some((t) => t !== s && meet(rect(s), rect(t))) ||
-		nodes.some((n) => n !== s.node && meet(rect(s), { x: n.x, y: n.y, w: n.w, h: n.h }));
-	const columns = new Map<string, Slot[]>();
-	for (const s of slots) {
-		const key = `${s.anchor}:${Math.round(s.node.x)}`;
-		columns.set(key, [...(columns.get(key) ?? []), s]);
+	// Labels. A segment's (left of revenue) are stacked in the left margin,
+	// where no ribbon runs. Every other label is placed in turn, column by
+	// column from the top, at the first place that meets nothing it does not
+	// belong to — no other label, no other node's bar, no ribbon that does
+	// not start or end at its own node: right of its bar first, centred and
+	// then a half line at a time up or down along it; then with its name
+	// broken to the gap; then left of its bar the same way. Its own ribbons
+	// it may sit on, as the board's do. A label with no such place takes the
+	// first and the layout is `crowded`.
+	const ribbons = links.map((l) => ({ link: l, geometry: ribbonGeometry(l.d) }));
+	const placedBoxes: { id: string; box: Box }[] = [];
+	const labels = new Map<string, { lines: LabelLine[]; inline: boolean; anchor: 'start' | 'end'; x: number; top: number }>();
+	let crowded = false;
+
+	// The left margin: segments, stacked by `spread`.
+	const leftSlots = nodes
+		.filter((n) => lefts.has(n.id))
+		.map((n) => {
+			const l = lefts.get(n.id)!;
+			const h = l.rows * CARD_LINE;
+			return { n, l, h, top: n.y + n.h / 2 - h / 2 };
+		});
+	spread(leftSlots, box.height);
+	for (const { n, l, h, top } of leftSlots) {
+		labels.set(n.id, { lines: l.lines, inline: l.inline, anchor: 'end', x: n.x - LABEL_PAD, top });
+		placedBoxes.push({ id: n.id, box: { x: n.x - LABEL_PAD - l.width, y: top, w: l.width, h } });
 	}
-	const spaceAll = () => {
-		for (const s of slots) s.top = s.centre - s.h / 2;
-		for (const group of columns.values()) spread(group, box.height);
+
+	/** What a label at `b` would sit on that is not its own: a count, 0 being clear. */
+	const faults = (id: string, b: Box): number => {
+		const g = { x: b.x, y: b.y - LABEL_GAP, w: b.w, h: b.h + 2 * LABEL_GAP };
+		let n = b.x < 0 || b.x + b.w > box.width + 1 || b.y < 0 || b.y + b.h > box.height ? 100 : 0;
+		n += placedBoxes.filter((p) => meet(g, p.box)).length;
+		n += nodes.filter((m) => m.id !== id && meet(b, { x: m.x, y: m.y, w: m.w, h: m.h })).length;
+		n += ribbons.filter((r) => r.link.from !== id && r.link.to !== id && ribbonMeets(b, r.geometry)).length;
+		return n;
 	};
-	spaceAll();
-	const overruns = (s: Slot) => s.node.x < newCols[last] - 0.5 && s.x + s.w > s.node.x + step - 8;
-	// Breaking one label can move its neighbours into another's way, so again until none changes.
-	for (let pass = 0; pass < 4; pass++) {
-		const broken = slots.filter((s) => s.anchor === 'start' && s.room > tight && overruns(s) && meets(s));
-		if (!broken.length) break;
-		for (const s of broken) setRight(s, tight);
-		spaceAll();
+
+	/**
+	 * Where a label of height `h` may sit along its bar: centred, then a half
+	 * line at a time up and down, nearest first, while it still overlaps the
+	 * bar's span by half a line, or is at most `REACH` clear of it — a thin
+	 * bar's label in a busy column takes the nearest free place beside it.
+	 */
+	const along = (n: PlacedNode, h: number): number[] => {
+		const step = CARD_LINE / 2;
+		const centred = n.y + n.h / 2 - h / 2;
+		const lo = Math.min(centred, n.y - h + step) - REACH;
+		const hi = Math.max(centred, n.y + n.h - step) + REACH;
+		const tops = [centred];
+		for (let k = 1; centred - k * step >= lo || centred + k * step <= hi; k++) {
+			if (centred - k * step >= lo) tops.push(centred - k * step);
+			if (centred + k * step <= hi) tops.push(centred + k * step);
+		}
+		return tops;
+	};
+
+	const order = nodes.filter((n) => !lefts.has(n.id)).sort((a, b) => a.x - b.x || a.y - b.y);
+	for (const n of order) {
+		const centre = n.y + n.h / 2;
+		const variants = [rightLines(n, Infinity), rightLines(n, gapAfter(n) - CARD_NODE - LABEL_PAD - 8)].filter(
+			(v, i, all) => i === 0 || v.length !== all[0].length
+		);
+		// Every place, nearest first — a broken name costs half a line of
+		// distance, the left side two lines, running past the next column's
+		// bar three — and the first clear one;
+		// failing that, the one that meets least.
+		type Place = { lines: LabelLine[]; anchor: 'start' | 'end'; x: number; top: number; box: Box; cost: number };
+		const places: Place[] = [];
+		for (const anchor of ['start', 'end'] as const)
+			variants.forEach((lines, broken) => {
+				const h = lines.length * CARD_LINE;
+				const w = linesW(lines);
+				const x = anchor === 'start' ? n.x + CARD_NODE + LABEL_PAD : n.x - LABEL_PAD;
+				const centred = centre - h / 2;
+				for (const top of along(n, h))
+					places.push({
+						lines,
+						anchor,
+						x,
+						top,
+						box: { x: anchor === 'start' ? x : x - w, y: top, w, h },
+						cost:
+							Math.abs(top - centred) +
+							(broken ? CARD_LINE / 2 : 0) +
+							(anchor === 'end' ? 2 * CARD_LINE : 0) +
+							// Past the next column's bar is that column's room, wanted by its own labels.
+							(anchor === 'start' && x + w > n.x + gapAfter(n) ? 3 * CARD_LINE : 0)
+					});
+			});
+		places.sort((p, q) => p.cost - q.cost);
+		let chosen = places[0];
+		let fewest = Infinity;
+		for (const p of places) {
+			const f = faults(n.id, p.box);
+			if (f < fewest) {
+				fewest = f;
+				chosen = p;
+				if (!f) break;
+			}
+		}
+		if (fewest) crowded = true;
+		labels.set(n.id, { lines: chosen.lines, inline: false, anchor: chosen.anchor, x: chosen.x, top: chosen.top });
+		placedBoxes.push({ id: n.id, box: chosen.box });
 	}
 
 	const placed = nodes.map((n) => {
-		const s = slots.find((x) => x.node === n)!;
+		const l = labels.get(n.id)!;
 		const labelBox: PlacedLabel = {
-			x: s.x,
-			y: s.top + CARD_LINE / 2 + BASELINE,
-			anchor: s.anchor,
-			lines: s.lines,
-			...(s.inline ? { inline: true } : {})
+			x: l.x,
+			y: l.top + CARD_LINE / 2 + BASELINE,
+			anchor: l.anchor,
+			lines: l.lines,
+			...(l.inline ? { inline: true } : {})
 		};
 		return { ...n, labelBox };
 	});
-
-	// Crowded: a label that still meets another label, or a bar not its own.
-	const crowded = slots.some(meets);
 
 	return { orientation: 'across', width: box.width, height: box.height, nodes: placed, links, overflow: false, crowded };
 }
@@ -473,4 +543,70 @@ function spread(group: { top: number; h: number }[], height: number): void {
 		s.top = Math.max(0, Math.min(s.top, ceiling - s.h));
 		ceiling = s.top - LABEL_GAP;
 	}
+}
+
+type Box = { x: number; y: number; w: number; h: number };
+
+const meet = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/**
+ * A ribbon as `layout()` draws it across: a band of constant thickness
+ * between two columns, whose top edge is one cubic from (x0, s) to (x1, t)
+ * turning at `m`. Read back from its path, so the check is of what is drawn.
+ */
+export interface RibbonGeometry {
+	x0: number;
+	x1: number;
+	m: number;
+	s: number;
+	t: number;
+	w: number;
+}
+
+export function ribbonGeometry(d: string): RibbonGeometry {
+	const n = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+	// M x0,s C m,s m,t x1,t L x1,t+w C m,t+w m,s+w x0,s+w Z
+	const [x0, s, m, , , t, x1, , , tw] = n;
+	return { x0, x1, m, s, t, w: tw - t };
+}
+
+/**
+ * Whether a box sits on a ribbon: the band sampled along its length, and
+ * any sample inside the box's columns whose span meets the box's rows.
+ */
+export function ribbonMeets(b: Box, r: RibbonGeometry): boolean {
+	if (b.x >= r.x1 || b.x + b.w <= r.x0) return false;
+	for (let i = 0; i <= 48; i++) {
+		const u = i / 48;
+		const v = 1 - u;
+		const x = v * v * v * r.x0 + 3 * v * v * u * r.m + 3 * v * u * u * r.m + u * u * u * r.x1;
+		if (x < b.x || x > b.x + b.w) continue;
+		const y = v * v * v * r.s + 3 * v * v * u * r.s + 3 * v * u * u * r.t + u * u * u * r.t;
+		if (y < b.y + b.h && b.y < y + r.w) return true;
+	}
+	return false;
+}
+
+/**
+ * Gaps from their least widths and the span they share: the narrowest raised
+ * together to one level until the span is used, so the gaps are as even as
+ * their labels allow. Where even the least widths do not fit, each is scaled
+ * down by the same factor — the layout is then crowded, and says so.
+ */
+export function level(needs: number[], span: number): number[] {
+	if (!needs.length) return [];
+	const total = needs.reduce((a, n) => a + n, 0);
+	if (total >= span) return needs.map((n) => (n * span) / total);
+	const sorted = [...needs].sort((a, b) => a - b);
+	let fixed = total;
+	let level = 0;
+	for (let i = 0; i < sorted.length; i++) {
+		fixed -= sorted[i];
+		const candidate = (span - fixed) / (i + 1);
+		if (i === sorted.length - 1 || candidate <= sorted[i + 1]) {
+			level = candidate;
+			break;
+		}
+	}
+	return needs.map((n) => Math.max(n, level));
 }

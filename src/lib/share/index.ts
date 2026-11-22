@@ -31,6 +31,8 @@
  * - `faces`, `loadFaces()`, `textWidth()`, `token()` (`text.svelte.ts`) —
  *   for a card that must measure its words before placing them.
  * - `MapCard` — the map's card (#271), composed by the map's route.
+ * - `SignalsCard` — the Signals tab's card (#294), composed by the terminal
+ *   page into the drawer's slot beside the tab's caption.
  *
  * ## The shared pieces (#290, #291)
  *
@@ -83,6 +85,7 @@
 export { default as ShareButton } from './ShareButton.svelte';
 export { default as SharePanel } from './SharePanel.svelte';
 export { default as MapCard } from './MapCard.svelte';
+export { default as SignalsCard } from './SignalsCard.svelte';
 export { default as CardFooter } from './CardFooter.svelte';
 export { default as CardHeader } from './CardHeader.svelte';
 export { default as CardMeter } from './CardMeter.svelte';

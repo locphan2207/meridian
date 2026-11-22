@@ -4483,6 +4483,19 @@ const SHARE_CARDS = [
 		path: '/map',
 		open: (page) => page.locator('button[aria-haspopup="dialog"][aria-label^="Share"]').click(),
 		exclude: ['text.tile-label', 'text.strip']
+	},
+	{
+		name: 'signals',
+		path: '/terminal/AAPL/signals',
+		open: async (page) => {
+			const button = page.locator('button[aria-haspopup="dialog"][aria-label$="signals"]');
+			await page
+				.waitForFunction(() => document.querySelector('button[aria-haspopup="dialog"][aria-label$="signals"]')?.disabled === false, null, {
+					timeout: 45000
+				})
+				.catch(() => {});
+			await button.click();
+		}
 	}
 ];
 

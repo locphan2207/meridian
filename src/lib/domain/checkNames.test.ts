@@ -44,10 +44,28 @@ describe('the check names', () => {
 		}
 	});
 
+	it('puts each label inside the name the Signals card prints (#294)', () => {
+		for (const name of Object.values(CHECK_NAMES)) expect(name.card).toContain(name.label);
+		expect(checks.map((c) => nameOf(c).card)).toEqual([
+			'Trend (20-day)',
+			'RSI',
+			'MACD',
+			'vs S&P (5 days)',
+			'200-day trend',
+			'Analysts',
+			'Earnings',
+			'Options',
+			'Short interest',
+			'Insiders',
+			'Retail'
+		]);
+	});
+
 	it('falls back to the full name for a check outside the table', () => {
 		expect(nameOf({ name: 'Breadth' })).toEqual({
 			label: 'Breadth',
 			spoken: 'breadth',
+			card: 'Breadth',
 			plural: false
 		});
 	});

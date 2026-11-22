@@ -1186,13 +1186,34 @@ decision was made is not recoverable from the code.
   loss keeps its shape. `cardFlowLayout` places that graph with the tab's own
   `layout()`, spreads its columns evenly over the card and sets every label in
   two 28px lines (name in 600, figure in mono; gross and operating profit add
-  their margin), beside the bar. A label too wide for its gap breaks at a
+  their margin), beside the bar. A name too wide for its gap breaks at a
   space or a hyphen, and labels in one column are spaced apart. None is set
-  smaller. `FlowSankey` draws it with `density: 'card'`; the tab does not pass
+  smaller. No label sits on another node's ribbon or bar: each takes the
+  nearest clear place beside its node (owner's review of RIVN, where gross
+  profit's ribbon down to the uncovered expenses ran through "Cost of
+  revenue"). A figure line never splits; the gap is given its room. The tab's
+  asterisk is dropped on the card, which has no room for its note at 28px.
+  `FlowSankey` draws it with `density: 'card'`; the tab does not pass
   it and draws exactly as before. The wordmark moves to the shared 28px
   footer (`CardFooter`, #291) with
   the link, and "10-K filed Nov 3 2026 · SEC" on the right.
 
+- **2026-11-22 — The Signals card** (#294, part of #290; owner approved the
+  board "as drawn", asking for both the Signal Board and the meridian line on
+  one card). A fourth share card, from the Signals tab: the company card's
+  header, its line "Apple Inc. · 11 checks on the Nov 13 close" ("as of" a
+  time in the session); "Signals *lean bullish*" at 54px over the stance
+  scale (380px here); the meter at 640 × 104 (`SHARE_SIGNALS`) with the
+  tally under it; then all eleven checks in two columns, six and five in the
+  meter's order, each a 58px row of its meter cell (`SHARE_ROW`), its card
+  name (`card` in `domain/checkNames.ts`: "Trend (20-day)", "vs S&P (5
+  days)"…), its verdict word and its figure. The figure is the check's own
+  `value`, worded only where the tab's finding line carried the meaning —
+  "Beat +3.5%", "P/C 0.90", "0 buys", "56% bull" (`cardFigure`,
+  `domain/signalsCard.ts`). No findings line: it cannot be read in the feed.
+  The rows are the page's `read.checks`, never `checks()` again; Share sits
+  beside the tab's caption, is off while the read is pending, and links
+  `/terminal/<SYMBOL>/signals`, which opens the tab.
 - **2026-11-22 — Share cards read in the feed; the company card first**
   (#290, #291; owner approved the boards "as drawn"). X draws a 1600 × 900
   card about 390px wide in a phone's feed, so #269's 12–23px text landed at

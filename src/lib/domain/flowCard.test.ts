@@ -8,6 +8,9 @@ import {
 	cardGraph,
 	cardName,
 	CARD_LINE,
+	estimate,
+	ribbonGeometry,
+	ribbonMeets,
 	earningsUrl,
 	epsCorner,
 	epsFor,
@@ -15,6 +18,7 @@ import {
 	flowSubtitle,
 	flowTitle,
 	flowUnavailable,
+	level,
 	samePeriod
 } from './flowCard';
 import { ABSENT_TEXT, buildGraph, valueText, type FlowGraph } from './incomeFlow';
@@ -264,6 +268,15 @@ describe('cardName and cardFigure — the board’s two lines', () => {
 	});
 });
 
+/** A label's box as the layout set it, by the same estimate. */
+const labelRect = (n: { labelBox: { x: number; y: number; anchor: string; inline?: boolean; lines: { text: string; kind: string }[] } }) => {
+	const lb = n.labelBox;
+	const w = Math.max(...lb.lines.map((x) => estimate(x.text, x.kind === 'name' ? 'name' : 'value')));
+	const rows = lb.lines.length - (lb.inline ? 1 : 0);
+	const top = lb.y - CARD_LINE / 2 - 10;
+	return { x: lb.anchor === 'end' ? lb.x - w : lb.x, y: top, w, h: rows * CARD_LINE };
+};
+
 describe('cardFlowLayout — the coarser graph at the card’s size', () => {
 	it('fills the box, inside it, with every label at two lines or one — never a smaller type', () => {
 		for (const [name, g] of FIXTURES) {
@@ -286,21 +299,71 @@ describe('cardFlowLayout — the coarser graph at the card’s size', () => {
 		}
 	});
 
-	it('AAPL, JPM and RIVN are drawn with no label meeting another, or a bar', () => {
-		for (const g of [withSegments('AAPL'), graph(real('JPM')), graph(real('RIVN'))])
+	it('AAPL, JPM and RIVN are drawn with no label meeting another label, a bar or a ribbon not its own', () => {
+		for (const g of [withSegments('AAPL'), graph(real('JPM')), graph(real('RIVN')), graph(yearAgo('RIVN'))])
 			expect(cardFlowLayout(g, BOX).crowded).toBe(false);
 	});
 
-	it('the columns are evenly spaced, segments left of their bars with the figure on the name’s line, everything else right of its bar', () => {
-		const l = cardFlowLayout(withSegments('AAPL'), BOX);
-		const xs = [...new Set(l.nodes.map((n) => Math.round(n.x * 10) / 10))].sort((a, b) => a - b);
-		expect(xs.length).toBeGreaterThanOrEqual(5);
-		const steps = xs.slice(1).map((x, i) => x - xs[i]);
-		for (const s of steps) expect(s).toBeCloseTo(steps[0], 0);
-		for (const n of l.nodes) {
-			if (n.id.startsWith('seg:')) expect(n.labelBox).toMatchObject({ anchor: 'end', inline: true });
-			else expect(n.labelBox.anchor).toBe('start');
+	it('RIVN: no label sits on a ribbon it does not belong to — gross profit’s ribbon down to the uncovered expenses included', () => {
+		// The ribbon the check is for: gross profit covers part of the expenses, and runs down to them past cost of revenue.
+		expect(cardGraph(graph(real('RIVN'))).links.some((x) => x.from === 'gross' && x.to === 'opex')).toBe(true);
+		for (const s of [real('RIVN'), yearAgo('RIVN')]) {
+			const l = cardFlowLayout(graph(s), BOX);
+			const ribbons = l.links.map((x) => ({ link: x, g: ribbonGeometry(x.d) }));
+			for (const n of l.nodes) {
+				const b = labelRect(n);
+				const foreign = ribbons.filter((r) => r.link.from !== n.id && r.link.to !== n.id && ribbonMeets(b, r.g));
+				expect(foreign.map((r) => r.link.id), n.id).toEqual([]);
+			}
 		}
+	});
+
+	it('ribbonMeets reads the drawn band: a box on it meets it, one beside it does not', () => {
+		const g = ribbonGeometry('M100.0,0.0 C200.0,0.0 200.0,300.0 300.0,300.0 L300.0,340.0 C200.0,340.0 200.0,40.0 100.0,40.0 Z');
+		expect(g).toEqual({ x0: 100, x1: 300, m: 200, s: 0, t: 300, w: 40 });
+		expect(ribbonMeets({ x: 180, y: 130, w: 40, h: 40 }, g)).toBe(true);
+		expect(ribbonMeets({ x: 110, y: 200, w: 40, h: 40 }, g)).toBe(false);
+		expect(ribbonMeets({ x: 320, y: 300, w: 40, h: 40 }, g)).toBe(false);
+	});
+
+	it('a figure line never breaks: one line, the whole figure and its margin', () => {
+		for (const [name, g] of FIXTURES) {
+			const l = cardFlowLayout(g(), BOX);
+			for (const n of l.nodes) {
+				const values = n.labelBox.lines.filter((x) => x.kind === 'value');
+				expect(values.map((x) => x.text), `${name} ${n.id}`).toEqual([cardFigure(n)]);
+			}
+		}
+	});
+
+	it('the card drops the tab’s asterisk: its note is not on the card', () => {
+		const tab = graph(real('META'));
+		const derived = tab.nodes.filter((n) => n.derived);
+		expect(derived.length).toBeGreaterThan(0);
+		for (const n of derived) expect(cardName(n)).not.toMatch(/\*$/);
+	});
+
+	it('segments left of their bars with the figure on the name’s line; every figure line fits its gap unbroken', () => {
+		for (const [name, g] of FIXTURES) {
+			const l = cardFlowLayout(g(), BOX);
+			const xs = [...new Set(l.nodes.map((n) => n.x))].sort((a, b) => a - b);
+			for (const n of l.nodes) {
+				if (n.id.startsWith('seg:')) {
+					expect(n.labelBox.anchor, `${name} ${n.id}`).toBe('end');
+					continue;
+				}
+				const next = xs.find((x) => x > n.x + 1);
+				if (next === undefined || n.labelBox.anchor !== 'start') continue;
+				expect(n.labelBox.x + estimate(cardFigure(n), 'value'), `${name} ${n.id}`).toBeLessThanOrEqual(next + 0.5);
+			}
+		}
+	});
+
+	it('level: the narrowest gaps raised together, as even as the needs allow', () => {
+		expect(level([100, 160, 250, 250], 900)).toEqual([200, 200, 250, 250]);
+		expect(level([100, 100], 400)).toEqual([200, 200]);
+		// Needs that do not fit are scaled down alike.
+		expect(level([300, 300], 300)).toEqual([150, 150]);
 	});
 
 	it('a bar too short for its label keeps it beside it, spaced from its neighbour rather than shrunk', () => {

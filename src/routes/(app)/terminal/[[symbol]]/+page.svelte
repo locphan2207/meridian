@@ -6,6 +6,7 @@
 	import { quoteView } from '$lib/domain/quote';
 	import { readFor } from '$lib/domain/signalRead';
 	import { cardRange, terminalUrl } from '$lib/domain/shareCard';
+	import { signalsUrl } from '$lib/domain/signalsCard';
 	import { MEAN_DAYS, drawsOverlays, meanChip, meanHistory, meanSeries, type MeanId } from '$lib/domain/chartOverlays';
 	import { bars } from '$lib/state/bars.svelte';
 	import { chain } from '$lib/state/chain.svelte';
@@ -35,6 +36,7 @@
 	import RightRail from '$lib/terminal/RightRail.svelte';
 	import { ShareButton } from '$lib/share';
 	import CompanyCard from '$lib/share/CompanyCard.svelte';
+	import SignalsCard from '$lib/share/SignalsCard.svelte';
 	import EarningsShare from '$lib/share/EarningsShare.svelte';
 
 	/** The grey line's re-read in an extended session: the server's hold of the chart read. */
@@ -496,6 +498,28 @@
 			{#snippet earningsAction()}
 				{#if symbol}
 					<EarningsShare {symbol} />
+				{/if}
+			{/snippet}
+			{#snippet signalsAction()}
+				<!-- The read the band and the board draw, never `checks()` again; off while it is pending (#294). -->
+				{#if symbol}
+					<ShareButton
+						title="Share {symbol}’s signals"
+						link={signalsUrl(symbol)}
+						ready={!q.pricePending && record.settled}
+						disabled={readPending}
+					>
+						{#snippet card()}
+							<SignalsCard
+								{symbol}
+								{view}
+								quote={q}
+								read={theRead}
+								logo={!!profile.get(symbol)?.logo}
+								url={signalsUrl(symbol)}
+							/>
+						{/snippet}
+					</ShareButton>
 				{/if}
 			{/snippet}
 			{#snippet bar()}
