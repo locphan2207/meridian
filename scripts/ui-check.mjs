@@ -4428,6 +4428,131 @@ async function suiteChain(browser) {
 	}
 }
 
+/* ---- Share cards at feed size (#290) ---------------------------------- */
+
+/**
+ * The card type floor, read out of `domain/shareCard.ts` rather than restated,
+ * for the reason `DRAWER_TABS` is: a second copy is the one that drifts.
+ */
+const CARD_TYPE_MIN = (() => {
+	const source = readFileSync(join(ROOT_DIR, 'src/lib/domain/shareCard.ts'), 'utf8');
+	const n = Number(source.match(/export const CARD_TYPE_MIN = (\d+(?:\.\d+)?);/)?.[1]);
+	if (!n) throw new Error('CARD_TYPE_MIN not found in src/lib/domain/shareCard.ts');
+	return n;
+})();
+
+/**
+ * Every share card, and how to open it. A new card is one entry.
+ *
+ * - `path` — the page that has the card's Share button.
+ * - `open(page)` — presses it; the suite then waits for the dialog's card.
+ * - `exclude` — selectors, inside the card, for text the floor does not
+ *   cover: only the map's tile labels and its sector strip (#290, #293).
+ * - `expectFail` — the issue that brings the card to the floor. The card is
+ *   still measured and its small text listed, but it does not fail the run;
+ *   once it passes, the suite fails until the mark is removed, so a card
+ *   that reaches the floor is held there.
+ */
+const SHARE_CARDS = [
+	{
+		name: 'company',
+		path: '/terminal/AAPL',
+		open: (page) => page.locator('section.read button[aria-haspopup="dialog"][aria-label^="Share"]').click()
+	},
+	{
+		name: 'flow',
+		path: '/terminal/AAPL',
+		open: async (page) => {
+			await openTab(page, 'earnings');
+			const button = page.locator('button[aria-haspopup="dialog"][aria-label$="earnings"]');
+			await page
+				.waitForFunction(
+					() => {
+						const b = document.querySelector('button[aria-haspopup="dialog"][aria-label$="earnings"]');
+						return b && b.getAttribute('aria-disabled') !== 'true';
+					},
+					null,
+					{ timeout: 45000 }
+				)
+				.catch(() => {});
+			await button.click();
+		},
+		expectFail: '#292'
+	},
+	{
+		name: 'map',
+		path: '/map',
+		open: (page) => page.locator('button[aria-haspopup="dialog"][aria-label^="Share"]').click(),
+		exclude: ['text.tile-label', 'text.strip'],
+		expectFail: '#293'
+	}
+];
+
+/**
+ * Every visible text in the open share card under `min` card pixels.
+ *
+ * Measured in the card's own units — its 1600 × 900 viewBox — not the
+ * preview's: a text's computed size times the scale from its own user space
+ * to the card's (the ratio of the two screen CTMs), so a `<g transform=
+ * scale()>` inside a card counts, and the panel's preview scale does not.
+ */
+async function cardUnderFloor(page, min, exclude = []) {
+	return page.evaluate(
+		({ min, exclude }) => {
+			const svg = document.querySelector('[role="dialog"] svg[data-share-card]');
+			if (!svg) return { missing: true, small: [], count: 0 };
+			const root = svg.getScreenCTM();
+			const unit = Math.hypot(root.a, root.b);
+			const small = [];
+			let count = 0;
+			for (const t of svg.querySelectorAll('text')) {
+				const text = t.textContent.trim();
+				if (!text) continue;
+				if (exclude.some((sel) => t.matches(sel) || t.closest(sel))) continue;
+				const cs = getComputedStyle(t);
+				if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+				count += 1;
+				const m = t.getScreenCTM();
+				const px = (parseFloat(cs.fontSize) * Math.hypot(m.a, m.b)) / unit;
+				if (px < min - 0.01) small.push({ text: text.slice(0, 32), px: Math.round(px * 100) / 100 });
+			}
+			return { missing: false, small, count };
+		},
+		{ min, exclude }
+	);
+}
+
+async function suiteShareCards(browser) {
+	section(`share cards: no text under ${CARD_TYPE_MIN}px of the 1600 × 900 card (#290)`);
+	for (const card of SHARE_CARDS) {
+		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+		const page = await ctx.newPage();
+		const log = instrument(page);
+		const where = `share card: ${card.name}`;
+		await open(page, card.path);
+		await page.waitForSelector('button[aria-haspopup="dialog"][aria-label^="Share"]', { timeout: 45000 }).catch(() => {});
+		await card.open(page).catch(() => {});
+		await page.waitForSelector('[role="dialog"] svg[data-share-card]', { timeout: 20000 }).catch(() => {});
+		// The card lays out again once its faces land and its reads settle.
+		await sleep(2500);
+		const r = await cardUnderFloor(page, CARD_TYPE_MIN, card.exclude);
+		check(`${where} opens`, !r.missing, {});
+		if (!r.missing) {
+			const label = `${where}: no text under ${CARD_TYPE_MIN}px (${r.count} texts)`;
+			if (!card.expectFail) {
+				check(label, r.small.length === 0, r.small.slice(0, 8));
+			} else if (r.small.length) {
+				console.log(`  \x1b[33mxfail\x1b[0m ${label} — expected until ${card.expectFail}: ${r.small.length} under, ${JSON.stringify(r.small.slice(0, 4))}`);
+			} else {
+				check(`${where} reaches the floor: remove its expectFail (${card.expectFail}) from SHARE_CARDS`, false, {});
+			}
+		}
+		await shot(page, `share-card-${card.name}`);
+		await assertClean(log, where);
+		await ctx.close();
+	}
+}
+
 const SUITES = {
 	baseline: suiteBaseline,
 	pending: suitePending,
@@ -4449,7 +4574,8 @@ const SUITES = {
 	a11y: suiteA11y,
 	topBar: suiteTopBar,
 	railContext: suiteRailContext,
-	chain: suiteChain
+	chain: suiteChain,
+	shareCards: suiteShareCards
 };
 
 const server = await serve();
