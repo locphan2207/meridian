@@ -4490,7 +4490,8 @@ const SHARE_CARDS = [
 /**
  * Every visible text in the open share card under `min` card pixels.
  *
- * Measured in the card's own units — its 1600 × 900 viewBox — not the
+ * Every run of text is measured at the element that sets it — a `<tspan>`
+ * with its own size is that size, not its `<text>`'s. Measured in the card's own units — its 1600 × 900 viewBox — not the
  * preview's: a text's computed size times the scale from its own user space
  * to the card's (the ratio of the two screen CTMs), so a `<g transform=
  * scale()>` inside a card counts, and the panel's preview scale does not.
@@ -4504,14 +4505,17 @@ async function cardUnderFloor(page, min, exclude = []) {
 			const unit = Math.hypot(root.a, root.b);
 			const small = [];
 			let count = 0;
-			for (const t of svg.querySelectorAll('text')) {
-				const text = t.textContent.trim();
-				if (!text) continue;
-				if (exclude.some((sel) => t.matches(sel) || t.closest(sel))) continue;
+			// Each run of text at the element that sets it: a `<tspan>` carries its own size.
+			const walker = document.createTreeWalker(svg, NodeFilter.SHOW_TEXT);
+			for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+				const text = node.textContent.trim();
+				const t = node.parentElement;
+				if (!text || !t || !t.closest('text')) continue;
+				if (exclude.some((sel) => t.closest(sel))) continue;
 				const cs = getComputedStyle(t);
 				if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
 				count += 1;
-				const m = t.getScreenCTM();
+				const m = t.getScreenCTM() ?? t.closest('text').getScreenCTM();
 				const px = (parseFloat(cs.fontSize) * Math.hypot(m.a, m.b)) / unit;
 				if (px < min - 0.01) small.push({ text: text.slice(0, 32), px: Math.round(px * 100) / 100 });
 			}
@@ -4537,7 +4541,7 @@ async function suiteShareCards(browser) {
 		const r = await cardUnderFloor(page, CARD_TYPE_MIN, card.exclude);
 		check(`${where} opens`, !r.missing, {});
 		if (!r.missing) {
-			const label = `${where}: no text under ${CARD_TYPE_MIN}px (${r.count} texts)`;
+			const label = `${where}: no text under ${CARD_TYPE_MIN}px (${r.count} runs)`;
 			if (!card.expectFail) {
 				check(label, r.small.length === 0, r.small.slice(0, 8));
 			} else if (r.small.length) {
