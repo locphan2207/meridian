@@ -10,16 +10,18 @@
 	 * and "bearish" and "bullish" at its ends at the 28px floor.
 	 *
 	 * **No step, no scale**, as in the terminal: "are neutral" and "not yet
-	 * readable" are not on it, and nothing is drawn — the card keeps the row's
-	 * room, so the meter does not move up under a neutral read.
+	 * readable" are not on it, and nothing is drawn. The Signals card keeps the
+	 * row's room, so its band does not move under a neutral read; the company
+	 * card centres its stance line alone.
 	 *
 	 * ```svelte
-	 * <StanceScale step={read.step} stance={read.stance} x={64} y={304} />
+	 * <StanceScale step={read.step} stance={read.stance} x={64} y={403} width={640} />
 	 * ```
 	 *
 	 * `x` is where "bearish" starts and `y` the line's middle, in card units.
-	 * `width` is the line's length: the company card's 420 unless a board
-	 * measured another (the Signals card's is 380, #294).
+	 * `width` is the line's length: 420 unless a card measured another (the
+	 * Signals card's is 380, #294; the company card's 640, since its meter
+	 * left it on 22 November 2026).
 	 */
 	interface Props {
 		/** `read.step`, −3 to 3; undefined draws nothing. */

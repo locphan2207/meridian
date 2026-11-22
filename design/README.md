@@ -1172,6 +1172,15 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-22 — Company card: conviction meter and tally removed** (owner,
+  22 Nov 2026) — the Signals card carries them. Under the RIVN card posted to
+  X the owner wrote that the measurement was already on the Signals card. The
+  left column is now the stance line and its scale, set larger — the stance at
+  64px over the ramp's 50, the scale's line 640px over 420 — and centred
+  between the "Today" row's capitals and the "1 year" row's baseline, a block
+  beside the five Performance rows. A read with no step has no scale, and its
+  stance line is centred alone. The header, the chart and the footer did not
+  move; the Signals card renders byte for byte as before.
 - **2026-11-22 — the earnings card reads in the feed** (#292, part of #290;
   owner's board `Share-Flow-X`, approved as drawn). X draws the 1600 × 900
   card about 390px wide in a phone's feed, where #270's 12px flow labels were
