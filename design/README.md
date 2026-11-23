@@ -1172,6 +1172,21 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-23 — Company card: 1D is drawn, marking "Today"** (owner, 23 Nov
+  2026). Asked why the 1D chart could not be shared: the card drew a year on
+  1D because the header's day pill already stated the day, and #291 cut that
+  pill, leaving the "Today" row. Now the card follows the toolbar on 1D as on
+  1M–1Y: the regular session on the clock, from 09:30 to 16:00 or to an early
+  close, measured from the previous close (the caption and the line's
+  colour; the terminal's dashed reference is not drawn, since unlabelled it
+  read as a rule), captioned "Today" with the toolbar's 1D readout and marking the
+  "Today" row — the three the header's day move. No grey extended hours, no
+  means and no earnings badges: those are the terminal's 1D's too, or daily
+  evidence. The price ticks step in cents a day moves by (every $2 on a $4
+  day, every 10¢ on a 30¢ one). After the close the line ends on the
+  official close from the daily bars rather than the feed's 15:59 minute, as
+  5D ends each session, so "Today" is the header's figure to the cent. 5D and
+  5Y still draw 1Y: #291 cut the 5-session row, and 5Y never had one.
 - **2026-11-22 — Company card: conviction meter and tally removed** (owner,
   22 Nov 2026) — the Signals card carries them. Under the RIVN card posted to
   X the owner wrote that the measurement was already on the Signals card. The

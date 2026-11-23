@@ -282,7 +282,7 @@
 	);
 
 	/*
-	 * The share card (#269): the chart as the toolbar has it, on the four
+	 * The share card (#269): the chart as the toolbar has it, on the five
 	 * ranges a Performance row measures, else a year (`cardRange`). Its bars
 	 * are the toolbar's own where the ranges agree, and the checks' year —
 	 * held for every name — with the same fold where they do not. Its means
@@ -422,7 +422,7 @@
 					<ShareButton
 						title="Share {symbol}"
 						link={terminalUrl(symbol)}
-						ready={!readPending && !q.pricePending && record.settled && shareBars !== undefined}
+						ready={!readPending && !q.pricePending && record.settled && shareBars !== undefined && (shareRange !== '1D' || daily !== undefined)}
 						bind:open={shareOpen}
 					>
 						{#snippet card()}
@@ -434,6 +434,7 @@
 								logo={!!profile.get(symbol)?.logo}
 								range={shareRange}
 								bars={shareBars}
+								{daily}
 								means={shareMeans}
 								prints={earningsHistory.get(symbol)?.prints}
 								history={meanBars}
