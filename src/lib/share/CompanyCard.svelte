@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { API, type ApiBar, type ApiEarningsPrint } from '$lib/data/api';
 	import type { SymbolView } from '$lib/data/view';
-	import { chartWindow, positions } from '$lib/domain/chart';
+	import { baselineOf, chartWindow, positions } from '$lib/domain/chart';
 	import { earningsMarks, groupMarks, meanAt, priceDomain, ticksClearOfTag, type MeanId } from '$lib/domain/chartOverlays';
 	import { NONE, num } from '$lib/domain/format';
 	import { barScale } from '$lib/domain/overview';
@@ -10,8 +10,11 @@
 	import {
 		CARD_TYPE,
 		cardCaption,
+		cardDay,
+		cardDayTickStep,
 		cardRows,
 		cardStamp,
+		cardTickDecimals,
 		cardTicks,
 		cardTickStep,
 		identityLine,
@@ -59,6 +62,12 @@
 	 * under the meter, the 52-week range, the analysts, the key figures, the
 	 * 5-session and vs-S&P rows, the means' values and the header's wordmark;
 	 * and since, the meter and the tally.
+	 *
+	 * **`1D`** (owner, 23 November 2026) is the regular session on the clock,
+	 * measured from the previous close and drawn as the terminal draws it —
+	 * the line, its wash and the dashed previous close — without the grey
+	 * extended hours, the means or the earnings badges, under "Today", the
+	 * row it marks (`cardDay`, and "## The day" in `domain/shareCard.ts`).
 	 */
 	interface Props {
 		symbol: string;
@@ -70,6 +79,8 @@
 		range: CardRange;
 		/** The card range's bars with the live price folded in (`withLatest`), as the chart's are. */
 		bars: ApiBar[] | undefined;
+		/** The checks' daily bars: `1D`'s previous close and, after the session, its official close. */
+		daily?: ApiBar[];
 		/** The means the toolbar has on: each one's series and its chip. */
 		means: { id: MeanId; series: Map<string, number>; chip: string }[];
 		prints?: ApiEarningsPrint[];
@@ -79,7 +90,7 @@
 		url: string;
 	}
 
-	let { symbol, view, quote, read, logo, range, bars, means, prints, history, hour, url }: Props = $props();
+	let { symbol, view, quote, read, logo, range, bars, daily, means, prints, history, hour, url }: Props = $props();
 
 	const gradient = $props.id();
 
@@ -168,7 +179,14 @@
 
 	/* ---- The chart ----------------------------------------------------- */
 
-	const caption = $derived(cardCaption(range, bars));
+	/** `1D` is the session alone, from the previous close, ending on the official close once it is over (`cardDay`). */
+	const day = $derived(range === '1D' ? cardDay(bars, daily, view?.basis === 'close') : undefined);
+	const drawn = $derived(day ? day.bars : bars);
+	const prevClose = $derived(day?.prevClose);
+	/** The means and the prints are daily evidence: not on `1D`, as the terminal's `1D` draws neither. */
+	const evidence = $derived(range !== '1D');
+
+	const caption = $derived(cardCaption(range, drawn, prevClose));
 
 	/** The chart box: 1472 × 236 at (64, 571), drawn at 1:1; the plot is 1322 wide, the axis right of it. */
 	const CHART_Y = 571;
@@ -177,13 +195,16 @@
 	const TOP = 48;
 	const BOTTOM = 228;
 
-	const points = $derived(chartWindow(bars, range));
+	const points = $derived(chartWindow(drawn, range));
 	const xs = $derived(positions(points, range));
-	const meanLines = $derived(means.map((m) => ({ id: m.id, values: meanAt(points, m.series) })));
+	const meanLines = $derived(evidence ? means.map((m) => ({ id: m.id, values: meanAt(points, m.series) })) : []);
+	/** The line's colour and `1D`'s dashed reference: the previous close there, the window's first close elsewhere. */
+	const baseline = $derived(baselineOf(points, range, prevClose));
+	const reference = $derived(range === '1D' ? baseline : undefined);
 	const bounds = $derived(
 		priceDomain(
 			points.map((b) => b.close),
-			meanLines.flatMap((m) => m.values)
+			[reference, ...meanLines.flatMap((m) => m.values)]
 		)
 	);
 	const xAt = (f: number) => f * PLOT_W;
@@ -196,7 +217,7 @@
 			: ''
 	);
 	const last = $derived(points[points.length - 1]);
-	const up = $derived(last !== undefined && points[0] !== undefined && last.close >= points[0].close);
+	const up = $derived(last !== undefined && baseline !== undefined && last.close >= baseline);
 
 	const meanPath = (values: (number | undefined)[]) => {
 		let d = '';
@@ -213,21 +234,26 @@
 	};
 
 	/** Every $50 on AAPL's year, $25 on its shorter ranges: the finest round step whose 28px labels stay apart. */
-	const yTicks = $derived(cardTicks(bounds.lo, bounds.hi, cardTickStep((BOTTOM - TOP) / (bounds.hi - bounds.lo))));
+	const tickStep = $derived((range === '1D' ? cardDayTickStep : cardTickStep)((BOTTOM - TOP) / (bounds.hi - bounds.lo)));
+	const yTicks = $derived(cardTicks(bounds.lo, bounds.hi, tickStep));
+	/** Whole dollars on the daily ranges, as before; cents on `1D`'s finer steps. */
+	const tickDecimals = $derived(range === '1D' ? cardTickDecimals(tickStep) : 0);
 	const TAG_H = 38;
 	const tagY = $derived(last ? yAt(last.close) : undefined);
 	const tickLabels = $derived(tagY === undefined ? yTicks : ticksClearOfTag(yTicks, yAt, tagY, TAG_H / 2 + 14));
 	const tagText = $derived(last ? num(last.close) : '');
 	const tagW = $derived(Math.max(144, w(tagText, mono(T.floor, 600)) + 24));
 
-	const marks = $derived(earningsMarks(prints, points, history, hour).map((m) => ({ ...m, x: xAt(xs[m.index]) })));
+	const marks = $derived(
+		evidence ? earningsMarks(prints, points, history, hour).map((m) => ({ ...m, x: xAt(xs[m.index]) })) : []
+	);
 	const BADGE = 32;
 	const badges = $derived(groupMarks(marks, BADGE + 4).map((g) => g[g.length - 1]));
 
 	/** The key on the caption's line, set from the right edge: a dash for each mean the toolbar has on, then the prints' badge. The means' values are not on the card (#291). */
 	const keys = $derived.by(() => {
 		type Key = { kind: 'mean'; id: MeanId; swatch: number; label: string } | { kind: 'earnings'; swatch: number; label: string };
-		const items: Key[] = means.map((m) =>
+		const items: Key[] = meanLines.map((m) =>
 			m.id === 'mean20'
 				? { kind: 'mean', id: m.id, swatch: 40, label: '20-day' }
 				: { kind: 'mean', id: m.id, swatch: 44, label: '200-day' }
@@ -320,8 +346,11 @@
 			<line x1="0" x2={PLOT_W} y1={yAt(t)} y2={yAt(t)} class="grid" />
 		{/each}
 		{#each tickLabels as t (t)}
-			<text x={PLOT_W + 10} y={yAt(t) + 9.8} font-size={T.floor} class="num label">{num(t, 0)}</text>
+			<text x={PLOT_W + 10} y={yAt(t) + 9.8} font-size={T.floor} class="num label">{num(t, tickDecimals)}</text>
 		{/each}
+		{#if reference !== undefined}
+			<line x1="0" x2={PLOT_W} y1={yAt(reference)} y2={yAt(reference)} class="reference" />
+		{/if}
 		{#if area}<path d={area} fill="url(#{gradient})" />{/if}
 		{#each meanLines as m (m.id)}
 			<path d={meanPath(m.values)} class="mean-line" data-mean={m.id} />
@@ -446,6 +475,13 @@
 
 	.key-dash[data-mean='mean200'] {
 		stroke-dasharray: 14 6;
+	}
+
+	/* `1D`'s previous close, dashed as the terminal's chart draws it. */
+	.reference {
+		stroke: var(--ink-border);
+		stroke-width: 2;
+		stroke-dasharray: 6 8;
 	}
 
 	.earnings-rule {

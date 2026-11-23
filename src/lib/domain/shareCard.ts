@@ -1,5 +1,5 @@
 import type { ApiBar, BarRange } from '$lib/data/api';
-import { chartWindow, rangeSummary } from './chart';
+import { chartWindow, closeBefore, closeOn, intradayDay, rangeSummary } from './chart';
 import { NONE } from './format';
 import { readingTime } from './priceStamp';
 import type { PerformanceRow } from './quote';
@@ -21,10 +21,13 @@ import type { Read } from './theRead';
  * ## The range
  *
  * The card is a picture of a name to post, at one size, so it draws one of
- * the four ranges a Performance row also measures — `1M`, `3M`, `6M`, `1Y`
- * — and marks that row. On those the card follows the toolbar. `1D` and `5D`
- * are minutes and a day's move already has its pill in the header; `5Y` has
- * no row. Each of the three draws `1Y`, the default (owner, 18 November 2026).
+ * the five ranges a Performance row also measures — `1D`, `1M`, `3M`, `6M`,
+ * `1Y` — and marks that row. On those the card follows the toolbar. `1D`
+ * marks "Today" (owner, 23 November 2026): it was drawn as a year while the
+ * header carried a day pill, and since #291 cut the pill the day's row is the
+ * only place the card states the day. `5D` and `5Y` still draw `1Y`, the
+ * default (owner, 18 November 2026): #291 cut the 5-session row, so `5D`
+ * has no row to mark, and `5Y` never had one.
  *
  * The caption's change and the marked row are then the same window measured
  * twice — the chart's bars from the window's first close, the record's
@@ -34,14 +37,33 @@ import type { Read } from './theRead';
  * so its window ends a session after the row's and the two differ by that
  * session (accepted, #267); the caption names its own first close, so the
  * card says which window its figure is.
+ *
+ * ## The day
+ *
+ * `1D` is the regular session alone, as `/api/bars?range=1D` answers it with
+ * the page's live fold (`withLatest`), measured from the previous session's
+ * close (`closeBefore`), on the clock from 09:30 to 16:00 (`intradayDay`,
+ * `positions`): no grey extended line, no means and no earnings badges, which
+ * are daily evidence. Its caption is "Today" and the toolbar's `1D` readout
+ * (`rangeSummary`), which is the header's day move and the "Today" row —
+ * both the snapshot's price over the previous close.
+ *
+ * Outside the session the line's last point is the session's official close
+ * from the daily bars (`closeOn`), not the feed's 15:59 minute — the rule `5D`
+ * already draws each finished session by (`domain/fiveDay.ts`) — because the
+ * header's figure is that close, and the feed's last minute missed it by a few
+ * cents (NVDA 214.125 against 214.13, 16 October 2026), which would put a
+ * second figure under the label "Today". In the session the line ends on the
+ * live price, which is the header's; the two can differ only for the seconds
+ * when the snapshot is older than the bar the chart read, by that bar's move.
  */
 
 /** The ranges the card draws. */
-export type CardRange = '1M' | '3M' | '6M' | '1Y';
+export type CardRange = '1D' | '1M' | '3M' | '6M' | '1Y';
 
 /** The range the card draws for the toolbar's: the toolbar's where it has a row, else a year. */
 export function cardRange(range: BarRange): CardRange {
-	return range === '1M' || range === '3M' || range === '6M' ? range : '1Y';
+	return range === '1D' || range === '1M' || range === '3M' || range === '6M' ? range : '1Y';
 }
 
 /**
@@ -51,6 +73,7 @@ export function cardRange(range: BarRange): CardRange {
  * test.
  */
 export const MATCHED_ROW: Record<CardRange, string> = {
+	'1D': 'Today',
 	'1M': '1 month',
 	'3M': '3 months',
 	'6M': '6 months',
@@ -171,14 +194,40 @@ export interface CardCaption {
 /**
  * "1 year +30.28%": the chart's window, from its first close to its last, as
  * the toolbar's readout measures it (`rangeSummary` over the bars the page
- * folded the live price into), which is the marked row's window. Undefined
- * with no bars.
+ * folded the live price into), which is the marked row's window. On `1D`,
+ * "Today" from `prevClose`, the toolbar's `1D` readout. Undefined with no
+ * bars.
  */
-export function cardCaption(range: CardRange, bars: ApiBar[] | undefined): CardCaption | undefined {
+export function cardCaption(range: CardRange, bars: ApiBar[] | undefined, prevClose?: number): CardCaption | undefined {
 	const window = chartWindow(bars, range);
-	const summary = rangeSummary({ range, bars });
+	const summary = rangeSummary({ range, bars, prevClose });
 	if (!window.length || !summary) return undefined;
 	return { label: MATCHED_ROW[range], pct: summary.pct, dir: summary.dir };
+}
+
+export interface CardDay {
+	/** The regular session's bars, ending on the official close once the session is over. */
+	bars: ApiBar[];
+	/** The previous session's close, which the day is measured from. */
+	prevClose?: number;
+}
+
+/**
+ * The card's `1D`: the session's bars (`intradayDay`'s regular, so never the
+ * extended hours), measured from the close before them (`closeBefore`), and —
+ * once the session is `closed` — ending on its official close from the daily
+ * bars (`closeOn`), the figure the header shows. See "## The day" above.
+ * `bars` is the page's `1D` read with the live price folded in; `daily` the
+ * daily closes the checks read.
+ */
+export function cardDay(bars: ApiBar[] | undefined, daily: ApiBar[] | undefined, closed: boolean): CardDay {
+	const session = intradayDay(bars, undefined).regular;
+	const prevClose = closeBefore(daily, session);
+	const official = closed ? closeOn(daily, session) : undefined;
+	const last = session[session.length - 1];
+	if (!last || official === undefined || !(official > 0)) return { bars: session, prevClose };
+	const end = { ...last, close: official, high: Math.max(last.high, official), low: Math.min(last.low, official) };
+	return { bars: [...session.slice(0, -1), end], prevClose };
 }
 
 /** The steps a card's price axis may take, in price units before scaling by a power of ten. */
@@ -197,6 +246,32 @@ export function cardTickStep(pxPerUnit: number, minGap = 44): number | undefined
 	const power = 10 ** Math.floor(Math.log10(raw));
 	for (const k of [...STEPS, 25, 50].map((m) => m * power)) if (k >= raw - 1e-9) return k;
 	return 10 * power;
+}
+
+/**
+ * The card's price axis on `1D`: `cardTickStep`'s rule — the finest round
+ * step whose 28px labels stand `minGap` apart — over steps a price prints in
+ * cents. A day moves a name a few dollars or a few cents, so the step runs
+ * below a dollar, and there `cardTickStep`'s 0.025 or 0.0025 would need a
+ * third or fourth decimal; here the steps are 1, 2, 2.5 and 5 of a power of
+ * ten and never under a cent. AAPL's day of $4 is every $2; RIVN's of 30¢
+ * every 10¢.
+ */
+export function cardDayTickStep(pxPerUnit: number, minGap = 44): number | undefined {
+	if (!(pxPerUnit > 0) || !Number.isFinite(pxPerUnit)) return undefined;
+	const raw = Math.max(minGap / pxPerUnit, 0.01);
+	const power = 10 ** Math.floor(Math.log10(raw));
+	for (const m of [1, 2, 2.5, 5, 10]) {
+		const k = Number((m * power).toPrecision(12));
+		if (k < 0.01 || (m === 2.5 && power < 0.1)) continue;
+		if (k >= raw - 1e-9) return k;
+	}
+	return Number((10 * power).toPrecision(12));
+}
+
+/** The decimals a tick's label is printed with: none on whole-dollar steps, cents under them. */
+export function cardTickDecimals(step: number | undefined): number {
+	return step === undefined || Number.isInteger(step) ? 0 : 2;
 }
 
 /** The multiples of `step` inside `lo`–`hi`, rounded to the step's own precision. */
