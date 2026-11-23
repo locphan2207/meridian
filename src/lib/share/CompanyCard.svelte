@@ -64,10 +64,12 @@
 	 * and since, the meter and the tally.
 	 *
 	 * **`1D`** (owner, 23 November 2026) is the regular session on the clock,
-	 * measured from the previous close and drawn as the terminal draws it —
-	 * the line, its wash and the dashed previous close — without the grey
-	 * extended hours, the means or the earnings badges, under "Today", the
-	 * row it marks (`cardDay`, and "## The day" in `domain/shareCard.ts`).
+	 * measured from the previous close — the caption and the line's colour —
+	 * without the grey extended hours, the means or the earnings badges, under
+	 * "Today", the row it marks (`cardDay`, and "## The day" in
+	 * `domain/shareCard.ts`). The terminal's dashed previous close is not drawn:
+	 * unlabelled at this size it read as a rule across the card, and it pulled
+	 * the day's line into half the plot.
 	 */
 	interface Props {
 		symbol: string;
@@ -198,13 +200,12 @@
 	const points = $derived(chartWindow(drawn, range));
 	const xs = $derived(positions(points, range));
 	const meanLines = $derived(evidence ? means.map((m) => ({ id: m.id, values: meanAt(points, m.series) })) : []);
-	/** The line's colour and `1D`'s dashed reference: the previous close there, the window's first close elsewhere. */
+	/** What the line's colour is measured from: the previous close on `1D`, the window's first close elsewhere. */
 	const baseline = $derived(baselineOf(points, range, prevClose));
-	const reference = $derived(range === '1D' ? baseline : undefined);
 	const bounds = $derived(
 		priceDomain(
 			points.map((b) => b.close),
-			[reference, ...meanLines.flatMap((m) => m.values)]
+			meanLines.flatMap((m) => m.values)
 		)
 	);
 	const xAt = (f: number) => f * PLOT_W;
@@ -348,9 +349,6 @@
 		{#each tickLabels as t (t)}
 			<text x={PLOT_W + 10} y={yAt(t) + 9.8} font-size={T.floor} class="num label">{num(t, tickDecimals)}</text>
 		{/each}
-		{#if reference !== undefined}
-			<line x1="0" x2={PLOT_W} y1={yAt(reference)} y2={yAt(reference)} class="reference" />
-		{/if}
 		{#if area}<path d={area} fill="url(#{gradient})" />{/if}
 		{#each meanLines as m (m.id)}
 			<path d={meanPath(m.values)} class="mean-line" data-mean={m.id} />
@@ -475,13 +473,6 @@
 
 	.key-dash[data-mean='mean200'] {
 		stroke-dasharray: 14 6;
-	}
-
-	/* `1D`'s previous close, dashed as the terminal's chart draws it. */
-	.reference {
-		stroke: var(--ink-border);
-		stroke-width: 2;
-		stroke-dasharray: 6 8;
 	}
 
 	.earnings-rule {

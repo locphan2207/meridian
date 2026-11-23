@@ -4460,6 +4460,15 @@ const SHARE_CARDS = [
 		open: (page) => page.locator('section.read button[aria-haspopup="dialog"][aria-label^="Share"]').click()
 	},
 	{
+		// The same card on the toolbar's 1D: the session, under "Today" (2026-11-23).
+		name: 'company-1d',
+		path: '/terminal/AAPL',
+		open: async (page) => {
+			await page.locator('button', { hasText: /^1D$/ }).first().click();
+			await page.locator('section.read button[aria-haspopup="dialog"][aria-label^="Share"]').click();
+		}
+	},
+	{
 		name: 'flow',
 		path: '/terminal/AAPL',
 		open: async (page) => {

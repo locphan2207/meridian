@@ -1177,8 +1177,9 @@ decision was made is not recoverable from the code.
   1D because the header's day pill already stated the day, and #291 cut that
   pill, leaving the "Today" row. Now the card follows the toolbar on 1D as on
   1M–1Y: the regular session on the clock, from 09:30 to 16:00 or to an early
-  close, measured from the previous close with the terminal's dashed
-  reference, captioned "Today" with the toolbar's 1D readout and marking the
+  close, measured from the previous close (the caption and the line's
+  colour; the terminal's dashed reference is not drawn, since unlabelled it
+  read as a rule), captioned "Today" with the toolbar's 1D readout and marking the
   "Today" row — the three the header's day move. No grey extended hours, no
   means and no earnings badges: those are the terminal's 1D's too, or daily
   evidence. The price ticks step in cents a day moves by (every $2 on a $4
