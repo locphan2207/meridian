@@ -605,11 +605,10 @@ async function suiteError(browser) {
 		await open(page, '/terminal/AAPL');
 		await sleep(3000);
 
-		const chainTab = page.getByRole('tab', { name: /option chain/i }).first();
-		if (await chainTab.count()) {
-			await chainTab.click();
-			await sleep(3000);
-		}
+		// A failed nearest-expiry read drops the tab (`domain/drawerTabs.ts`).
+		const chainTabs = await page.getByRole('tab', { name: /option chain/i }).count();
+		check('a failed chain read hides the Option Chain tab', chainTabs === 0, { chainTabs });
+		check('the other drawer tabs remain', (await page.getByRole('tab').count()) >= 5);
 
 		check('partial failure does not throw', log.errors.length === 0, log.errors.slice(0, 3));
 		// The quote header is fed by a different read and must be unaffected.
@@ -1319,6 +1318,19 @@ async function chainErrorPanel(page, where, min) {
 }
 
 /**
+ * A failed nearest-expiry chain read takes the Option Chain tab out of the bar
+ * (`domain/drawerTabs.ts`), so with Cboe refusing this address the tab is
+ * rightly absent — and a 404, a name with no listed options, takes it out too. True — and a passing check — when that is why it is missing.
+ */
+function chainHiddenAsAnswered(tab, log, where) {
+	const status = log.chain.at(-1);
+	if (tab !== 'chain' || status === undefined || status === 200) return false;
+	console.log(`  \x1b[33mnote\x1b[0m ${where}: /api/chain answered ${status}; the Option Chain tab is hidden, as it should be`);
+	check(`${where}: a failed /api/chain read hides the chain tab`, true);
+	return true;
+}
+
+/**
  * The chain tab as the route answered it this run: rows when `/api/chain`
  * answered 200, the error panel when it answered 502. Anything else — no
  * answer, or a page that drew the other state than its status — fails.
@@ -1543,7 +1555,7 @@ async function phoneTabs(page, where, log) {
 	for (const tab of DRAWER_TABS) {
 		const button = page.locator(`#drawer-tab-${tab}`);
 		if ((await button.count()) === 0) {
-			check(`${where}: ${tab} tab exists`, false, {});
+			if (!chainHiddenAsAnswered(tab, log, `${where}`)) check(`${where}: ${tab} tab exists`, false, {});
 			continue;
 		}
 
@@ -2086,7 +2098,7 @@ async function suiteTablet(browser) {
 	for (const tab of DRAWER_TABS) {
 		const button = page.locator(`#drawer-tab-${tab}`);
 		if ((await button.count()) === 0) {
-			check(`tablet: ${tab} tab exists`, false, {});
+			if (!chainHiddenAsAnswered(tab, log, `tablet`)) check(`tablet: ${tab} tab exists`, false, {});
 			continue;
 		}
 
@@ -2244,6 +2256,8 @@ async function suiteTargets(browser) {
 
 			if (name === 'terminal' && phone) {
 				for (const tab of DRAWER_TABS.filter((t) => t !== 'overview')) {
+					// A failed chain read has taken its tab out of the bar.
+					if ((await page.locator(`#drawer-tab-${tab}`).count()) === 0 && tab === 'chain') continue;
 					await page.locator(`#drawer-tab-${tab}`).click({ force: true });
 					await sleep(2500);
 					const inTab = await underTarget(page, min);
@@ -2356,7 +2370,7 @@ async function suiteDesk(browser) {
 		for (const tab of DRAWER_TABS) {
 			const button = page.locator(`#drawer-tab-${tab}`);
 			if ((await button.count()) === 0) {
-				check(`${at}: ${tab} tab exists`, false, {});
+				if (!chainHiddenAsAnswered(tab, log, `${at}`)) check(`${at}: ${tab} tab exists`, false, {});
 				continue;
 			}
 
@@ -2456,7 +2470,7 @@ async function suiteShort(browser) {
 		for (const tab of DRAWER_TABS) {
 			const button = page.locator(`#drawer-tab-${tab}`);
 			if ((await button.count()) === 0) {
-				check(`${where}: ${tab} tab exists`, false, {});
+				if (!chainHiddenAsAnswered(tab, log, `${where}`)) check(`${where}: ${tab} tab exists`, false, {});
 				continue;
 			}
 			await button.click({ force: true });
@@ -3247,7 +3261,10 @@ async function suiteA11y(browser) {
 	const drawn = await page
 		.locator('[role="tablist"][aria-label="Drawer panels"] [role="tab"]')
 		.evaluateAll((tabs) => tabs.map((t) => t.id.replace('drawer-tab-', '')));
-	check('drawer tabs are DRAWER_TABS, in order', drawn.join() === DRAWER_TABS.join(), { drawn });
+	// Cboe refusing this address takes the chain tab out of the bar, so the
+	// list the keys walk is the wire's less that one (`domain/drawerTabs.ts`).
+	const order = DRAWER_TABS.filter((t) => t !== 'chain' || drawn.includes(t));
+	check('drawer tabs are DRAWER_TABS, in order', drawn.join() === order.join(), { drawn });
 
 	/*
 	 * The keys follow that order: right steps forward, left from the first wraps
@@ -3260,17 +3277,17 @@ async function suiteA11y(browser) {
 			selected: document.querySelector('[role="tab"][aria-selected="true"]')?.id ?? ''
 		}));
 	const id = (tab) => `drawer-tab-${tab}`;
-	const last = DRAWER_TABS[DRAWER_TABS.length - 1];
+	const last = order[order.length - 1];
 
-	await page.locator(`#${id(DRAWER_TABS[0])}`).click();
-	await page.locator(`#${id(DRAWER_TABS[0])}`).focus();
+	await page.locator(`#${id(order[0])}`).click();
+	await page.locator(`#${id(order[0])}`).focus();
 	for (const [key, want] of [
-		['ArrowRight', DRAWER_TABS[1]],
-		['ArrowLeft', DRAWER_TABS[0]],
+		['ArrowRight', order[1]],
+		['ArrowLeft', order[0]],
 		['ArrowLeft', last],
-		['ArrowRight', DRAWER_TABS[0]],
+		['ArrowRight', order[0]],
 		['End', last],
-		['Home', DRAWER_TABS[0]]
+		['Home', order[0]]
 	]) {
 		await page.keyboard.press(key);
 		await sleep(300);
@@ -3840,7 +3857,7 @@ async function suiteContrast(browser) {
 	for (const tab of DRAWER_TABS) {
 		const button = page.locator(`#drawer-tab-${tab}`);
 		if ((await button.count()) === 0) {
-			check(`desk: ${tab} tab exists`, false, {});
+			if (!chainHiddenAsAnswered(tab, log, `desk`)) check(`desk: ${tab} tab exists`, false, {});
 			continue;
 		}
 		await button.click({ force: true });
@@ -4257,6 +4274,12 @@ async function suiteChain(browser) {
 	 */
 	const openChain = async (page, log, where, min) => {
 		await open(page, '/terminal/AAPL');
+		await sleep(2500);
+		if ((await page.locator('#drawer-tab-chain').count()) === 0) {
+			const status = log.chain.at(-1);
+			check(`${where}: the chain tab is absent only when /api/chain failed`, status !== undefined && status !== 200, { status });
+			return false;
+		}
 		await openTab(page, 'chain');
 		const rows = await chainAsAnswered(page, log, where, min);
 		await sleep(800);
@@ -4380,32 +4403,32 @@ async function suiteChain(browser) {
 	await assertClean(log, 'chain at 390');
 	await page.close();
 
-	// No listed options: an ordinary fact about the name, as before.
+	// No listed options: the route's 404, settled empty. No tab either.
 	const none = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 	await none.route('**/api/chain/**', (r) =>
 		r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'No listed options', source: 'cboe', status: 404 }) })
 	);
 	await open(none, '/terminal/AAPL');
-	await openTab(none, 'chain');
-	const said = await none
-		.getByText('No listed options for AAPL.')
-		.waitFor({ timeout: 20000 })
-		.then(() => true)
-		.catch(() => false);
-	check('a name with no listed options says so', said, {});
+	await none.locator('#drawer-tab-overview').waitFor({ timeout: 20000 });
+	await sleep(2500);
+	// Settled with no chain is hidden like a failure (owner, 25 November 2026).
+	const noneTabs = await none.locator('[role="tab"]').count();
+	check(
+		'a name with no listed options has no Option Chain tab',
+		(await none.locator('#drawer-tab-chain').count()) === 0 && noneTabs === DRAWER_TABS.length - 1,
+		{ noneTabs }
+	);
 	await none.close();
 
 	/*
-	 * A refused chain, on every run: the route's 502, in the shape
-	 * `respond.failed` sends, at a desk and a phone. The live pages above
-	 * assert it only on a day Cboe refuses; this keeps the panel checked on a
-	 * day it answers. A 502 with the documented body is an outage the
-	 * instrument notes, not a failed request.
+	 * A failed chain, on every run: the route's 502, in the shape
+	 * `respond.failed` sends, at a desk and a phone. The nearest-expiry read
+	 * failing takes the tab out of the bar (`domain/drawerTabs.ts`), so there
+	 * is no panel to open: the bar is the other five tabs, one in the tab
+	 * order, and the arrows cycle those alone. A 502 with the documented body
+	 * is an outage the instrument notes, not a failed request.
 	 */
-	for (const [width, min] of [
-		[1440, 24],
-		[390, 44]
-	]) {
+	for (const width of [1440, 390]) {
 		const refused = await browser.newPage({
 			viewport: { width, height: width > 400 ? 900 : 844 },
 			...(width > 400 ? {} : { isMobile: true, hasTouch: true })
@@ -4419,11 +4442,24 @@ async function suiteChain(browser) {
 			})
 		);
 		await open(refused, '/terminal/AAPL');
-		await openTab(refused, 'chain');
-		const drawn = await chainAnswer(refused, 20000);
-		check(`refused at ${width}: a 502 draws the error panel`, drawn === 'error', { drawn });
-		if (drawn === 'error') await chainErrorPanel(refused, `refused at ${width}`, min);
-		await assertClean(refusedLog, `refused at ${width}`);
+		await refused.locator('#drawer-tab-overview').waitFor({ timeout: 20000 });
+		await sleep(2500);
+		const tabs = await refused.locator('[role="tab"]').evaluateAll((els) => els.map((e) => ({ id: e.id, tabindex: e.tabIndex })));
+		check(`failed at ${width}: the Option Chain tab is not in the bar`, !tabs.some((t) => t.id === 'drawer-tab-chain'), tabs);
+		check(`failed at ${width}: the other five tabs are`, tabs.length === DRAWER_TABS.length - 1, tabs);
+		check(`failed at ${width}: exactly one tab is in the tab order`, tabs.filter((t) => t.tabindex === 0).length === 1, tabs);
+		await refused.locator('#drawer-tab-overview').focus();
+		const seen = [];
+		for (let i = 0; i < tabs.length; i += 1) {
+			await refused.keyboard.press('ArrowRight');
+			seen.push(await refused.evaluate(() => document.activeElement?.id));
+		}
+		check(
+			`failed at ${width}: ArrowRight cycles the visible tabs and wraps`,
+			seen.length === tabs.length && new Set(seen).size === tabs.length && seen.at(-1) === 'drawer-tab-overview',
+			seen
+		);
+		await assertClean(refusedLog, `failed at ${width}`);
 		await refused.close();
 	}
 }

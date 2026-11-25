@@ -1185,6 +1185,12 @@ and the map tile's hover hairline are kept under it; everything else goes.
   warrants and units are dropped by name, because the feed has no
   security-type field and prices each at its parent's market cap
   (`domain/equity.ts`).
+- **The Option Chain tab is drawn only where there is a chain.** It is hidden
+  once the nearest-expiry read has settled with none — Cboe down, a refusal, or
+  "no listed options" — and shown while that read is pending (owner, 25
+  November 2026; `domain/drawerTabs.ts`). The drawer then shows Overview if the
+  chain was the chosen tab, without overwriting the choice. A dated expiry the
+  reader chose later failing stays inside the tab, as before.
 - **The chain reads, it doesn't trade.** No ticket, no leg selection, no order
   path, and nothing in `domain/options.ts` prices a position.
 - **The Earnings tab is two sections, both open, and the history opens on
