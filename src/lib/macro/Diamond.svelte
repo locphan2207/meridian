@@ -3,14 +3,14 @@
 	 * The projections mark (#241): a small diamond, then the words beside it.
 	 *
 	 * It replaced the asterisk on the meeting list and the boxed chips under
-	 * Next decision. `accent` on the next meeting, which is the one the reader
+	 * Next decision. `ink` (body ink, never cyan) on the next meeting, which is the one the reader
 	 * is looking toward; `muted` on every other, where it is a legend entry and
 	 * not a call to attention. Decorative unless `label` is given — the words
 	 * beside it carry the meaning — and the footnote, where it stands for those
 	 * words, gives it one.
 	 */
 	interface Props {
-		tone?: 'accent' | 'muted';
+		tone?: 'ink' | 'muted';
 		label?: string;
 	}
 
@@ -33,8 +33,8 @@
 		display: inline-block;
 	}
 
-	.accent {
-		fill: var(--accent);
+	.ink {
+		fill: var(--ink-body);
 	}
 
 	.muted {
