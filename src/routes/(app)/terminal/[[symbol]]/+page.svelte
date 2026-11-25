@@ -100,7 +100,10 @@
 		if (terminal.showMean200 && (terminal.range === '6M' || terminal.range === '1Y')) {
 			bars.load(symbol, '5Y');
 		}
-		chain.load(symbol, terminal.expiry);
+		// The nearest expiry's read decides whether the drawer draws the chain
+		// tab at all, so it is asked for even when a dated one is open.
+		chain.load(symbol);
+		if (terminal.expiry) chain.load(symbol, terminal.expiry);
 		// Six-hour TTL and two upstream reads, so it is started here with the
 		// rest rather than gated on the tab being open — the same call this
 		// effect makes for the chain, and for the same reason.
