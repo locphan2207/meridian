@@ -330,55 +330,41 @@
 	}
 
 	/*
-	 * From 768 the tabs are an island of their own, `--island-gap` of desk
-	 * above the panel they choose (owner, 20 November 2026). As the head of
-	 * the drawer's island they were a 31px strip of 13px text, the quietest
-	 * words on the screen, and read as the chart island's footer; as their
-	 * own strip they read as the drawer's navigation.
-	 *
-	 * The drawer steps back to a column of two islands — this block and the
-	 * panel (`.body`, below) — and the gap under this one is painted desk by
-	 * its own shadow, so the panel's rows do not show through it while the
-	 * strip is stuck over them.
+	 * From 768 the tabs are the head row of the drawer's island (owner, 25
+	 * November 2026: "Maybe A looks better?", after a month as an island of
+	 * their own). The block is the top of the island — its corners and its
+	 * edge, top and sides — so the outline is whole while the panel's rows
+	 * pass beneath it, and there is no desk between the row and its panel.
+	 * The row is 45px at the body size, 44 of tab over a firm 1px rule, which
+	 * also clears the touch floor (`--target`) on a tablet.
 	 */
 	@media (min-width: 768px) {
-		.drawer {
-			background: transparent;
-			box-shadow: none;
-		}
-
 		.sticky {
-			border-radius: var(--r-frame);
-			box-shadow:
-				var(--island-ring),
-				0 var(--island-gap) 0 var(--desk);
+			border-radius: var(--r-frame) var(--r-frame) 0 0;
+			box-shadow: var(--island-ring);
 		}
 
 		.sticky.stuck {
 			box-shadow:
 				var(--island-ring),
-				0 var(--island-gap) 0 var(--desk),
 				var(--stuck-shadow);
 		}
 
-		.body {
-			margin-top: var(--island-gap);
-			background: var(--panel);
-			border-radius: var(--r-frame);
-			box-shadow: var(--island-ring);
+		.tabbar {
+			border-bottom-color: var(--ink-rule);
 		}
 	}
 
 	/*
-	 * 48px from 768, which also clears the 44px touch floor (`--target`)
-	 * the tablet needs. The 1px rule under the tabs is transparent at every
-	 * width: from 768 the strip is its own island, and below it the block
-	 * draws the rule so the phone's edge fade does not take it too. It stays
-	 * as a border so the tabs' height comes out the same either way.
+	 * 45px: `box-sizing: border-box` is global and the bar carries a 1px rule, so
+	 * the tabs, which stretch to the content box, are 44px — the touch floor.
+	 * The rule is transparent below 768: there the block draws it, so the
+	 * phone's edge fade does not take it too. It stays a border so the tabs'
+	 * height comes out the same either way.
 	 */
 	.tabbar {
 		flex: none;
-		height: 48px;
+		height: 45px;
 		display: flex;
 		align-items: stretch;
 		gap: 0;
