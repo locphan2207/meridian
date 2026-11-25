@@ -10,9 +10,11 @@
 	import type { SymbolView } from '$lib/data/view';
 	import type { Check } from '$lib/domain/checks';
 	import type { QuoteView } from '$lib/domain/quote';
+	import { displayedTab, visibleTabs } from '$lib/domain/drawerTabs';
 	import { sentiment } from '$lib/domain/sentiment';
 	import type { Read } from '$lib/domain/theRead';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
+	import { chain } from '$lib/state/chain.svelte';
 	import { crowd } from '$lib/state/crowd.svelte';
 	import { social } from '$lib/state/social.svelte';
 	import { tape } from '$lib/state/tape.svelte';
@@ -88,6 +90,22 @@
 		element = $bindable()
 	}: Props = $props();
 
+	/*
+	 * The chain tab is dropped from the bar while the nearest-expiry read has
+	 * failed (`domain/drawerTabs.ts`). `shown` is derived: `terminal.tab` is the
+	 * reader's choice and is never rewritten, so it stays the saved preference.
+	 */
+	const tabs = $derived(visibleTabs(TABS, chain.get(symbol) !== undefined, chain.failure(symbol)));
+	const shown = $derived<TabId>(
+		displayedTab({
+			tabs: TABS,
+			selected: terminal.tab,
+			hasChain: chain.get(symbol) !== undefined,
+			chainFailure: chain.failure(symbol),
+			fallback: 'overview'
+		})
+	);
+
 	function choose(tab: TabId) {
 		terminal.selectTab(tab);
 		ontab?.();
@@ -158,13 +176,13 @@
 	});
 
 	function onTabKeydown(event: KeyboardEvent, index: number) {
-		const last = TABS.length - 1;
+		const last = tabs.length - 1;
 
 		const next =
 			event.key === 'ArrowRight'
-				? (index + 1) % TABS.length
+				? (index + 1) % tabs.length
 				: event.key === 'ArrowLeft'
-					? (index + last) % TABS.length
+					? (index + last) % tabs.length
 					: event.key === 'Home'
 						? 0
 						: event.key === 'End'
@@ -174,7 +192,7 @@
 		if (next < 0) return;
 
 		event.preventDefault();
-		const tab = TABS[next];
+		const tab = tabs[next];
 		choose(tab);
 		// Selection follows focus, so the newly selected tab has to take it —
 		// otherwise focus is left on a tab that is no longer the selected one.
@@ -198,17 +216,17 @@
 		bind:this={tabbar}
 		onscroll={measure}
 	>
-		{#each TABS as tab, i (tab)}
+		{#each tabs as tab, i (tab)}
 			<button
 				data-label={label(tab)}
 				bind:this={tabButtons[tab]}
 				class="tab"
-				class:active={terminal.tab === tab}
+				class:active={shown === tab}
 				id="drawer-tab-{tab}"
 				role="tab"
-				aria-selected={terminal.tab === tab}
+				aria-selected={shown === tab}
 				aria-controls="drawer-panel"
-				tabindex={terminal.tab === tab ? 0 : -1}
+				tabindex={shown === tab ? 0 : -1}
 				onclick={() => choose(tab)}
 				onkeydown={(e) => onTabKeydown(e, i)}
 			>
@@ -217,19 +235,19 @@
 		{/each}
 
 		<div class="spacer"></div>
-		<span class="hint">{TAB_HINTS[terminal.tab]}{railCollapsed || !symbol ? '' : ` for ${symbol}`}</span>
-		{#if earningsAction && terminal.tab === 'earnings' && !viewport.compact}
+		<span class="hint">{TAB_HINTS[shown]}{railCollapsed || !symbol ? '' : ` for ${symbol}`}</span>
+		{#if earningsAction && shown === 'earnings' && !viewport.compact}
 			<div class="action">{@render earningsAction()}</div>
-		{:else if signalsAction && terminal.tab === 'signals' && !viewport.compact}
+		{:else if signalsAction && shown === 'signals' && !viewport.compact}
 			<div class="action">{@render signalsAction()}</div>
 		{/if}
 	</div>
 	</div>
 
-	<div class="body" id="drawer-panel" role="tabpanel" data-reading aria-labelledby="drawer-tab-{terminal.tab}">
-		{#if terminal.tab === 'overview'}
+	<div class="body" id="drawer-panel" role="tabpanel" data-reading aria-labelledby="drawer-tab-{shown}">
+		{#if shown === 'overview'}
 			<OverviewTab {symbol} {view} {record} {quote} />
-		{:else if terminal.tab === 'signals'}
+		{:else if shown === 'signals'}
 			{#if signalsAction && viewport.compact}
 				<div class="panel-action">{@render signalsAction()}</div>
 			{/if}
@@ -247,18 +265,18 @@
 				crowdFailure={crowd.failure(symbol)}
 				socialFailure={social.failure(symbol)}
 			/>
-		{:else if terminal.tab === 'ownership'}
+		{:else if shown === 'ownership'}
 			<!-- Reads its own store, as the earnings tab does and for the same
 			     reason: one tab wants the register, and threading it through here
 			     would put a fetch the other five never use on every drawer render. -->
 			<OwnershipTab {symbol} />
-		{:else if terminal.tab === 'earnings'}
+		{:else if shown === 'earnings'}
 			<!-- Reads its own two stores rather than taking them as props, the way
 			     the chain tab does: only this tab wants the reported quarters, and
 			     threading them through here would put a fetch the other five tabs
 			     never use on every drawer render. -->
 			<EarningsTab {symbol} {record} action={viewport.compact ? earningsAction : undefined} />
-		{:else if terminal.tab === 'chain'}
+		{:else if shown === 'chain'}
 			<OptionChainTab {symbol} {view} />
 		{:else}
 			<NewsTab {symbol} {record} />
