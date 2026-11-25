@@ -47,7 +47,7 @@
 	 *
 	 * ## Marks, and the phone's two lines (#241)
 	 *
-	 * A release that prints a figure has a filled accent dot; a speech — the
+	 * A release that prints a figure has a filled ink dot; a speech — the
 	 * Committee talking, with no figure on the row — a hollow grey dot and the
 	 * secondary ink (`releaseMark`). The speech rows used to be set in the
 	 * accent text colour, and they are not links. At 390 the row is two lines:
@@ -406,7 +406,7 @@
 	}
 
 	.dot.figures {
-		background: var(--accent);
+		background: var(--ink-body);
 	}
 
 	.dot.speech {

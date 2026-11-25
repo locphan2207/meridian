@@ -1172,6 +1172,18 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-25 — Macro's next-meeting row and release marks move off cyan**
+  (owner: bring Macro in line with Ownership, "Go ahead"). The rule is that the
+  accent marks what can be pressed and a series that has no direction, and
+  #241 had put it on three marks that state a fact. The next meeting is a
+  neutral wash (`--ink-hover`) with body ink at weight 500, the way
+  Ownership's open-market rows stand out (2026-11-18); the 2px edge is gone.
+  A release that prints a figure is a filled ink dot (`--ink-body`), a speech
+  still the hollow grey ring; the projections diamond on the next meeting and
+  in the legend is body ink. The median path, its target band and the Treasury
+  curve keep the accent: they are series with no direction. The rail's rates
+  block keeps its accent hover and "open" link, because it is a link.
+
 - **2026-11-25 — the Option Chain tab is hidden when there is no chain**
   (owner: "hide option chain subtab if it returns error", then "hide it for no
   listed options too"). The tab is in the bar while the chain read for the
