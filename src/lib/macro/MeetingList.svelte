@@ -86,7 +86,7 @@
 						{#if m.note}
 							{m.note}
 						{:else if status === 'next'}
-							{#if m.projections}<Diamond tone="accent" />{/if}
+							{#if m.projections}<Diamond tone="ink" />{/if}
 							<span
 								>Decision {monthDay(m.end)} · {m.projections
 									? 'projections and press conference'
@@ -203,11 +203,13 @@
 		color: var(--ink-caption);
 	}
 
-	/* The next meeting: the accent row wash and a 2px accent edge (#241). */
+	/* The next meeting stands out by ink, not cyan: a neutral wash and the
+	   body ink at weight 500, as Ownership's open-market rows do. Cyan marks
+	   what can be pressed and this row cannot (#241, 25 November 2026). */
 	.row.next {
 		padding: 8px 12px;
-		background: var(--accent-hover);
-		box-shadow: inset 2px 0 0 var(--accent);
+		background: var(--ink-hover);
+		font-weight: 500;
 	}
 
 	.month {

@@ -417,7 +417,7 @@ export function isMarketMoving(tier: ReleaseTier): boolean {
  * its name.
  *
  * - `figures` — a market-moving release that prints a number: the headline
- *   prints, and the Committee's decision and projections. A filled accent dot.
+ *   prints, and the Committee's decision and projections. A filled ink dot.
  * - `speech` — the Committee speaking rather than printing: a speech, a press
  *   conference, the minutes, the statement, testimony. A hollow grey dot and
  *   the secondary ink, because there is no figure on the row to read.

@@ -89,8 +89,8 @@
 	     nothing here is drawn as a control. -->
 	<ul class="marks">
 		{#if next?.projections}
-			<li><Diamond tone="accent" />Carries projections</li>
-			<li><Diamond tone="accent" />Press conference</li>
+			<li><Diamond tone="ink" />Carries projections</li>
+			<li><Diamond tone="ink" />Press conference</li>
 		{:else if next}
 			<li class="plain">Decision only</li>
 		{/if}
