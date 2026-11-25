@@ -1172,6 +1172,20 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-25 — the Option Chain tab is hidden when there is no chain**
+  (owner: "hide option chain subtab if it returns error", then "hide it for no
+  listed options too"). The tab is in the bar while the chain read for the
+  open name's nearest expiry is pending and once it has returned a chain, and
+  out of it when that read settled with none — the feed down, a refusal, or
+  the route's 404 for a name with no listed options. The other five tabs stay;
+  the arrow, Home and End keys and the one-in-the-tab-order rule run over the
+  tabs drawn. If the chain was the chosen tab the drawer shows Overview, but
+  the choice is not overwritten, so the next name with a chain opens on Option
+  Chain. A dated expiry the reader chose later failing does not hide it: they
+  are already inside, and the expiry row and its error state stay. The tab
+  returns when a read succeeds. The error panel's Retry is no longer reachable
+  for the nearest expiry. `domain/drawerTabs.ts` decides.
+
 - **2026-11-25 — the drawer's tabs on a desk go from C to A** (owner, looking
   again at the 20 November options: "Maybe A looks better?"; then, asked
   whether the phone should follow: A on desktop, C's edge fade on phones).

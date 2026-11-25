@@ -1,27 +1,30 @@
 /**
  * Which drawer tabs are drawn, and which one is showing.
  *
- * The Option Chain tab is hidden while the chain read for the open name's
- * nearest expiry has failed — feed down, or a refusal — because a tab that can
- * only say "unavailable" is a place to go for nothing (owner, November 2026).
+ * The Option Chain tab is shown only while the chain read for the open name's
+ * nearest expiry is pending, or once it has returned a chain. A read that
+ * settled with none — the feed down, a refusal, or the route's 404 for a name
+ * with no listed options — hides it, because a tab that can only say
+ * "unavailable" or "no listed options" is a place to go for nothing (owner,
+ * 25 November 2026; the 404 was added to the failures the same day).
  *
- * - **Only a failure hides it.** Pending shows it, data shows it, and "no
- *   listed options" (a 404, settled empty, no failure) shows it: that one is
- *   an answer about the name, and the sentence stays inside the tab.
- * - **Data in hand wins**, as in `outcome()`: a refresh that failed behind a
- *   chain already drawn does not hide it.
+ * - **Settled with nothing is hidden, whatever the reason.** The caller needs
+ *   no failure and no "no options" distinction: both leave `settled` true and
+ *   no chain, and that is the whole test.
+ * - **Data in hand wins**: a refresh that failed behind a chain already drawn
+ *   does not hide it.
  * - **A retry in flight does not bring it back.** `pending` is deliberately not
- *   read once there is a failure, or the tab would flicker in at every TTL
- *   reload of a feed that is still down; it returns when a read succeeds.
+ *   an input: the tab would flicker in at every TTL reload of a feed that is
+ *   still down. It returns when a read succeeds. A name not asked about yet is
+ *   not settled, so it is shown until its first answer.
  * - **Only the nearest expiry decides.** A dated read the reader chose later
  *   failing leaves the tab, since the reader is already inside it; the caller
- *   passes `chain.failure(symbol)` with no expiry.
+ *   passes `chain.get/settled(symbol)` with no expiry.
  *
  * `displayed` is derived, never written back: the reader's chosen tab (and so
- * the saved preference) is left alone when one name's chain fails, and the
- * next name with a working chain lands on Option Chain again.
+ * the saved preference) is left alone when one name's chain is absent, and the
+ * next name with a chain lands on Option Chain again.
  */
-import { outcome, type Failure } from './failure';
 
 export interface DrawerTabInputs<T extends string> {
 	tabs: readonly T[];
@@ -29,26 +32,25 @@ export interface DrawerTabInputs<T extends string> {
 	selected: T;
 	/** Does the nearest-expiry chain read hold a chain. */
 	hasChain: boolean;
-	/** `chain.failure(symbol)`, nearest expiry. */
-	chainFailure: Failure | undefined;
+	/** Has that read settled — answered, failed or refused. */
+	settled: boolean;
 	/** The tab that stands in when the selected one is hidden. */
 	fallback: T;
 }
 
-export function chainHidden(hasChain: boolean, failure: Failure | undefined): boolean {
-	const o = outcome(hasChain, false, failure);
-	return o === 'failed' || o === 'refused';
+export function chainHidden(hasChain: boolean, settled: boolean): boolean {
+	return !hasChain && settled;
 }
 
 export function visibleTabs<T extends string>(
 	tabs: readonly T[],
 	hasChain: boolean,
-	chainFailure: Failure | undefined
+	settled: boolean
 ): T[] {
-	return chainHidden(hasChain, chainFailure) ? tabs.filter((t) => t !== 'chain') : [...tabs];
+	return chainHidden(hasChain, settled) ? tabs.filter((t) => t !== 'chain') : [...tabs];
 }
 
 export function displayedTab<T extends string>(i: DrawerTabInputs<T>): T {
-	const visible = visibleTabs(i.tabs, i.hasChain, i.chainFailure);
+	const visible = visibleTabs(i.tabs, i.hasChain, i.settled);
 	return visible.includes(i.selected) ? i.selected : i.fallback;
 }

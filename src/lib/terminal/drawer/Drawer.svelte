@@ -91,17 +91,18 @@
 	}: Props = $props();
 
 	/*
-	 * The chain tab is dropped from the bar while the nearest-expiry read has
-	 * failed (`domain/drawerTabs.ts`). `shown` is derived: `terminal.tab` is the
+	 * The chain tab is dropped from the bar once the nearest-expiry read has
+	 * settled with no chain — failed, refused or no listed options
+	 * (`domain/drawerTabs.ts`). `shown` is derived: `terminal.tab` is the
 	 * reader's choice and is never rewritten, so it stays the saved preference.
 	 */
-	const tabs = $derived(visibleTabs(TABS, chain.get(symbol) !== undefined, chain.failure(symbol)));
+	const tabs = $derived(visibleTabs(TABS, chain.get(symbol) !== undefined, chain.settled(symbol)));
 	const shown = $derived<TabId>(
 		displayedTab({
 			tabs: TABS,
 			selected: terminal.tab,
 			hasChain: chain.get(symbol) !== undefined,
-			chainFailure: chain.failure(symbol),
+			settled: chain.settled(symbol),
 			fallback: 'overview'
 		})
 	);
