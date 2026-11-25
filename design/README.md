@@ -1172,6 +1172,20 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-25 — the drawer's tabs on a desk go from C to A** (owner, looking
+  again at the 20 November options: "Maybe A looks better?"; then, asked
+  whether the phone should follow: A on desktop, C's edge fade on phones).
+  From 768 the tabs are the head row of the drawer's own island again, not an
+  island of their own: 45px (44 of tab over a 1px `--ink-rule`), labels at the
+  body size, the same `--ink-secondary` ink, 600 weight and 3px accent
+  underline for the chosen tab, and no desk between the row and its panel. The
+  block is the top of the island, so its ring and corners are the drawer's and
+  the stuck row stays opaque over the rows passing beneath it, with the
+  condensed bar's 44/40px thresholds unmoved. Every width from 768 clears the
+  44px touch floor. Below 768 nothing changes: C's fade stays because A alone
+  left no sign that the phone's row scrolls ("Ownershi" cut by the edge).
+  Supersedes the 20 November entry's desktop paragraph below.
+
 - **2026-11-23 — Company card: 1D is drawn, marking "Today"** (owner, 23 Nov
   2026). Asked why the 1D chart could not be shared: the card drew a year on
   1D because the header's day pill already stated the day, and #291 cut that
@@ -1299,9 +1313,9 @@ decision was made is not recoverable from the code.
   of the bar with more tabs past it fades out (a mask on whichever edge
   continues: the right at rest, both mid-scroll, the left at the end), at the
   same 46px and the same y=639 with a three-line sentence. From 768 the tabs
-  are an island of their own, 48px at the body size, `--island-gap` of desk
+  were an island of their own, 48px at the body size, `--island-gap` of desk
   above the panel they choose, the gap painted desk so rows do not show
-  through it while the strip is stuck. Turned down: a segmented track on
+  through it while the strip is stuck (replaced by A on 25 November, above). Turned down: a segmented track on
   `--raised` with the chosen tab as a pill (B), the loudest of the three but a
   copy of the 1D–5Y control directly above it, so two controls with different
   jobs read as one; and the ink and weight alone (A), which left the phone's
