@@ -107,7 +107,7 @@ verify() {
 			| jq -r '"    /api/company/NVDA    \(.name) · cap \(.marketCap) · partial \(.partial)"' \
 			|| warn "company record did not parse"
 
-		# A liquid chain is ~1.6 MB from Cboe — the single heaviest read.
+		# The chain is one of the heavier reads.
 		curl -sS "$url/api/chain/AAPL" \
 			| jq -r '"    /api/chain/AAPL      \(.expiry) · \(.rows|length) rows · maxPain \(.maxPain)"' \
 			|| warn "chain did not parse"

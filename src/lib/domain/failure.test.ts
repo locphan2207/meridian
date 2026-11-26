@@ -10,7 +10,7 @@ import { isRefusal, outcome } from './failure';
  * failed. Before failures were kept, a 502 and a 402 both arrived there.
  */
 
-const outage = { message: 'cboe 502', status: 502 };
+const outage = { message: 'nasdaq/chain 502', status: 502 };
 const paywall = { message: 'The option chain is part of Meridian Pro', status: 402 };
 
 describe('outcome', () => {
