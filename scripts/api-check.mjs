@@ -232,7 +232,7 @@ try {
 		check('trailing P/E', optNum(aapl?.peTTM), aapl?.peTTM);
 		check('price target', optNum(aapl?.targets?.mean), aapl?.targets);
 		check('short interest', optNum(aapl?.shortInterest?.percentOfFloat), aapl?.shortInterest);
-		check('implied vol', optNum(aapl?.volatility?.iv30), aapl?.volatility);
+		check('no implied vol on the record', aapl?.volatility === undefined, aapl?.volatility);
 		check('options positioning', optNum(aapl?.positioning?.putCallOI), aapl?.positioning);
 		check('trailing returns', optNum(aapl?.returns?.d5), aapl?.returns);
 		check('relative strength', optNum(aapl?.returns?.relative5d), aapl?.returns?.relative5d);

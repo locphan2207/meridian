@@ -34,7 +34,7 @@ export const prerender = false;
 const WARMED = Object.entries(COLUMNS)
 	.filter(([, spec]) => spec.warmed)
 	.map(([key]) => key);
-const WARMED_FIELDS = ['peTTM', 'dividendYield', 'beta', 'rsi14', 'ivRank', 'relative5d', 'consensus', 'analystCount'] as const;
+const WARMED_FIELDS = ['peTTM', 'dividendYield', 'beta', 'rsi14', 'relative5d', 'consensus', 'analystCount'] as const;
 
 export const GET: RequestHandler = async ({ url, locals }) => {
 	const parsed = parseQuery(url.searchParams);

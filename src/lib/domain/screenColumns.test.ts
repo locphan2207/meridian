@@ -24,7 +24,6 @@ const full: ColumnRow = {
 	dividendYield: 0.41,
 	beta: 1.119034,
 	rsi14: 58.31274,
-	ivRank: 42.5,
 	consensus: 'Strong Buy',
 	analystCount: 41,
 	relative5d: -0.0081234
@@ -48,7 +47,6 @@ describe('a row', () => {
 			dividendYield: 0.41,
 			beta: 1.11903,
 			rsi14: 58.3127,
-			ivRank: 42.5,
 			consensus: 'Strong Buy',
 			analystCount: 41,
 			relative5d: -0.00812340
@@ -57,7 +55,7 @@ describe('a row', () => {
 
 	it('keeps an absent value absent, never zero', () => {
 		const s = packRow({ symbol: 'BRK/B', at: NOW });
-		expect(s).toBe(`BRK/B|${NOW / 1000}|||||||||`);
+		expect(s).toBe(`BRK/B|${NOW / 1000}||||||||`);
 		const back = unpackRow(s)!;
 		expect(back).toEqual({ symbol: 'BRK/B', at: NOW });
 		expect('peTTM' in back).toBe(false);
@@ -76,9 +74,53 @@ describe('a row', () => {
 		});
 	});
 
+	it('writes ten fields, with no IV rank', () => {
+		const s = packRow(full);
+		expect(s.split('|')).toHaveLength(10);
+		expect(s).toBe(`AAPL|${(NOW - 60_000) / 1000}|${(NOW - 3_600_000) / 1000}|35.2104|0.41|1.11903|58.3127|Strong Buy|41|-0.0081234`);
+	});
+
+	it('reads an eleven-field row saved with an IV rank, dropping the rank', () => {
+		const legacy = `AAPL|${NOW / 1000}|${NOW / 1000}|35.2104|0.41|1.11903|58.3127|42.5|Buy|41|-0.00812`;
+		const back = unpackRow(legacy)!;
+		expect(back).toEqual({
+			symbol: 'AAPL',
+			at: NOW,
+			fundamentalsAt: NOW,
+			peTTM: 35.2104,
+			dividendYield: 0.41,
+			beta: 1.11903,
+			rsi14: 58.3127,
+			consensus: 'Buy',
+			analystCount: 41,
+			relative5d: -0.00812
+		});
+		expect('ivRank' in back).toBe(false);
+		// Read back, it is written as ten.
+		expect(packRow(back).split('|')).toHaveLength(10);
+	});
+
+	it('loads a saved table of eleven-field rows warm', () => {
+		const legacy = {
+			v: 1 as const,
+			savedAt: NOW,
+			floor: 2e9,
+			eligible: 2,
+			part: 0,
+			parts: 1,
+			rows: [`AAPL|${NOW / 1000}||35.2|||58|42.5|Buy|41|`, `MSFT|${NOW / 1000}|||||||||`]
+		};
+		const back = unpackColumns([legacy], NOW);
+		expect(back?.rows).toEqual([
+			{ symbol: 'AAPL', at: NOW, peTTM: 35.2, rsi14: 58, consensus: 'Buy', analystCount: 41 },
+			{ symbol: 'MSFT', at: NOW }
+		]);
+	});
+
 	it('reads a malformed field as absent and a malformed row as nothing', () => {
-		expect(unpackRow(`X|${NOW / 1000}||abc|||||||`)).toEqual({ symbol: 'X', at: NOW });
-		expect(unpackRow('X|notatime||||||||||')).toBeNull();
+		expect(unpackRow(`X|${NOW / 1000}||abc||||||`)).toEqual({ symbol: 'X', at: NOW });
+		expect(unpackRow('X|notatime||||||||')).toBeNull();
+		expect(unpackRow(`X|${NOW / 1000}||||||||||`)).toBeNull();
 		expect(unpackRow('X|1')).toBeNull();
 		expect(unpackRow(42)).toBeNull();
 	});

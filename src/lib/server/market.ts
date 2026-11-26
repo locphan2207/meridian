@@ -7,13 +7,13 @@
  *
  * 1. **Prefer.** One upstream is authoritative per fact. The price is Nasdaq's,
  *    read from the price store (`prices.ts`) that every feature shares; Cboe
- *    answers implied volatility and the option chain and is never asked for a
- *    price. Callers shouldn't have to know which read answered which field.
+ *    answers the option chain and is never asked for a price. Nothing here is
+ *    implied volatility: no keyless source publishes it. Callers shouldn't
+ *    have to know which read answered which field.
  *
- * 2. **Derive.** Beta, relative strength, realised volatility, where implied
- *    vol sits in its own range — none of these is an endpoint anywhere. They
- *    are computed from real closes against a real benchmark, which is the whole
- *    difference between this and the hashed dataset it replaced.
+ * 2. **Derive.** Beta, relative strength, trailing returns — none of these is
+ *    an endpoint anywhere. They are computed from real closes against a real
+ *    benchmark, which is the whole difference between this and the hashed dataset it replaced.
  *
  * 3. **Degrade honestly.** Every field is optional and every upstream is
  *    settled rather than awaited in series. A name with no analyst coverage, no
@@ -25,10 +25,7 @@
 import {
 	alignClosings,
 	beta,
-	percentileRank,
-	realisedVol,
 	returns,
-	rollingVol,
 	trailingReturn
 } from '$lib/domain/stats';
 import { clockSession, dayMove } from '$lib/domain/dayMove';
@@ -43,7 +40,6 @@ import { sameReport } from '$lib/domain/finvizShort';
 import { perShareShown } from '$lib/domain/splits';
 import { cached } from './cache';
 import { positioningOf, type Positioning } from './chain';
-import * as cboe from './sources/cboe';
 import * as prices from './prices';
 import * as nasdaq from './sources/nasdaq';
 import { dailyBars, splitsOf } from './splits';
@@ -64,8 +60,6 @@ export interface Snapshot {
 	low?: number;
 	prevClose?: number;
 	volume?: number;
-	/** 30-day implied volatility as a fraction. Cboe's, so options names only. */
-	iv30?: number;
 	/** Which upstream priced it: Nasdaq, always. */
 	source: 'nasdaq';
 	/** When Nasdaq answered for the price, epoch ms. */
@@ -108,13 +102,11 @@ async function rangeOf(sym: string, px: number, day: string | undefined): Promis
  * One name's price, from the price store (`server/prices.ts`), locked to the
  * regular session at every hour: the store's `live` basis in the session, its
  * `close` basis — the last regular close and its move, by the map's dated join
- * — outside it. Nasdaq is the only price source; Cboe is read for implied
- * volatility and nothing else.
+ * — outside it. Nasdaq is the only price source.
  *
  * Around the price, each read is settled apart and each costs only its own
  * field: the volume (the batch quote's in the session, else the quote page's),
- * the open, high and low (`domain/sessionRange.ts`, from the cached `1D` read),
- * and `iv30`.
+ * and the open, high and low (`domain/sessionRange.ts`, from the cached `1D` read).
  *
  * A name the store does not hold — just promoted, or a fund outside the
  * roster — waits for the store's first sweep, is promoted so the next sweeps
@@ -127,23 +119,20 @@ async function snapshot(
 	session: () => Promise<TapeSession | undefined>
 ): Promise<Snapshot | null> {
 	const sym = symbol.toUpperCase();
-	const iv = cboe.iv30(sym).catch(() => undefined);
-
 	await prices.ready();
 	const stored = prices.price(sym);
 	if (stored) {
 		const closed = stored.basis === 'close' ? await officialClose(sym, storedClose(stored)) : undefined;
 		const px = closed?.px ?? stored.px;
 		const day = stored.basis === 'live' ? easternOf(stored.at).date : closed?.date;
-		const [range, volume, iv30] = await Promise.all([
+		const [range, volume] = await Promise.all([
 			rangeOf(sym, px, day),
 			stored.volume ??
 				closed?.volume ??
 				nasdaq
 					.quote(sym)
 					.then((q) => q?.volume)
-					.catch(() => undefined),
-			iv
+					.catch(() => undefined)
 		]);
 		return {
 			symbol: sym,
@@ -156,7 +145,6 @@ async function snapshot(
 					? undefined
 					: round4(stored.px - stored.change),
 			volume,
-			iv30,
 			source: 'nasdaq',
 			at: stored.at,
 			tier: stored.tier,
@@ -167,7 +155,7 @@ async function snapshot(
 	}
 
 	prices.promote(sym);
-	const [q, now, iv30] = await Promise.all([nasdaq.quote(sym).catch(() => null), session(), iv]);
+	const [q, now] = await Promise.all([nasdaq.quote(sym).catch(() => null), session()]);
 	if (!q) return null;
 	// The name's own status over the benchmark's: either side of 16:00 the two
 	// caches can disagree by a few seconds, and this is the one the close came with.
@@ -189,7 +177,6 @@ async function snapshot(
 		...range,
 		prevClose: closed ? closed.prevClose : move.prevClose,
 		volume: closed?.volume ?? q.volume,
-		iv30,
 		source: 'nasdaq',
 		at: Date.now(),
 		basis: closed ? 'close' : 'live',
@@ -382,24 +369,6 @@ export type EarningsDate = nasdaq.NextEarnings;
 
 /* ---- The company record ------------------------------------------------- */
 
-export interface Volatility {
-	/** Implied, 30-day, as a fraction. */
-	iv30?: number;
-	/** Realised over the last 30 sessions, annualised, as a fraction. */
-	realised30?: number;
-	/**
-	 * Where `iv30` sits inside the last year of realised volatility, 0–100.
-	 *
-	 * Not the "IV rank" of a paid options terminal, which ranks implied vol
-	 * against its *own* history — no free source carries an IV time series.
-	 * This ranks it against realised, which is a real and comparable quantity,
-	 * and the UI labels it as that rather than borrowing the other name.
-	 */
-	rankVsRealised?: number;
-	realisedYearLow?: number;
-	realisedYearHigh?: number;
-}
-
 /** finviz's short interest, with Nasdaq's date and change for the same report (`ApiShortInterest`). */
 export interface ShortInterest {
 	shares: number;
@@ -455,7 +424,6 @@ export interface CompanyRecord {
 
 	targets?: Targets;
 	shortInterest?: ShortInterest;
-	volatility?: Volatility;
 	positioning?: Positioning;
 	returns?: TrailingReturns;
 	earnings?: EarningsDate;
@@ -613,27 +581,6 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	});
 	const perShare = shown.fundamentals;
 
-	/* Volatility, implied against realised ------------------------------- */
-
-	// Nasdaq's chain carries no implied vol, and Cboe's went with Cboe.
-	const iv30: number | undefined = undefined;
-	const realised30 = realisedVol(closes, 30);
-	const volHistory = rollingVol(closes, 30);
-
-	const volatility: Volatility | undefined =
-		iv30 !== undefined || realised30 !== undefined
-			? {
-					iv30,
-					realised30,
-					rankVsRealised:
-						iv30 !== undefined && volHistory.length >= 30
-							? percentileRank(iv30, volHistory)
-							: undefined,
-					realisedYearLow: volHistory.length ? Math.min(...volHistory) : undefined,
-					realisedYearHigh: volHistory.length ? Math.max(...volHistory) : undefined
-				}
-			: undefined;
-
 	/* Beta and relative strength, against the benchmark ------------------ */
 
 	const aligned = alignClosings(history, bench);
@@ -695,7 +642,6 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 					sell: targetData.sell
 				}
 			: undefined,
-		volatility,
 		positioning: chainData ? positioningOf(chainData) : undefined,
 		returns: trailing,
 

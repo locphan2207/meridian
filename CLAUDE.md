@@ -422,7 +422,7 @@ swept from Nasdaq's batch quote on a schedule: **one source and one shared
 read** for every feature, instead of each feature pricing what it draws. The
 load on Nasdaq is flat — about 3.3 requests a second in the session, the same
 for one reader or ten thousand — and known in advance, which is what a CDN that
-refuses bursts rewards. Cboe stays for the option chain and implied vol only.
+refuses bursts rewards. Cboe stays for the option chain only.
 Nothing is written anywhere; a restart refills it in about two minutes. It
 always runs, in dev and production, started from `hooks.server.ts` `init`;
 there is no switch and no second price path (owner, 5 November 2026 — one user,
@@ -807,7 +807,7 @@ tile is not built; paper reports are one line and their links.
 
 ### The screener's columns
 
-The per-company columns — P/E, yield, beta, RSI, IV rank, consensus, analyst
+The per-company columns — P/E, yield, beta, RSI, consensus, analyst
 count, 5-day relative — are read by the column warmer (`server/screen.ts`)
 for every listing over **$2B** (owner, 5 November 2026; 2,013 names that
 day), one name every two seconds, two in flight, so a pass is about an hour
@@ -840,7 +840,7 @@ cache's: `cache.ts` holds 2,000 entries and the warmer needs five a name, so
 the cache never held them from one pass to the next. A row carries when its
 fundamentals were last read in full, and a pass inside six hours of that reads
 only the name's daily bars (two Nasdaq requests, with the asset-class read)
-and Cboe's `iv30` — so the pass after a restart is as cheap as the one before
+— so the pass after a restart is as cheap as the one before
 it. Measured: a cold pass is 8 Nasdaq requests a name, ~4.0 a second for 67
 minutes; a pass inside six hours, ~1.0 a second. Fundamentals come due every
 fourth or fifth pass, so steady state is ~103,000–113,000 Nasdaq requests a
@@ -1161,7 +1161,7 @@ and the map tile's hover hairline are kept under it; everything else goes.
   **Cboe is not a price source** (owner, 5 November 2026): it has no batch
   endpoint, so a 1,024-name fast tier would be about 51 requests a second
   against it, and one price source is what makes every feature agree. It is
-  read for the option chain and `iv30` alone (`cboe.iv30`). The extended
+  read for the option chain alone. The extended
   print is never the headline: a delayed quote that follows the extended
   session answered INTC on a Saturday at Friday's after-hours trade beside a
   previous close already rolled to Friday's regular close, and read its
@@ -1174,10 +1174,10 @@ and the map tile's hover hairline are kept under it; everything else goes.
   per-exchange lists) is joined in memory to the price store's price — the
   regular session's at every hour, so outside it the last close and its move,
   dated in the eyebrow — and to the per-company columns (P/E, yield, beta, RSI,
-  IV rank, consensus), which a column warmer reads every ninety minutes for
+  consensus), which a column warmer reads every ninety minutes for
   listings over $2B only, backed up to the market-data store so a restart
   does not lose them (owner, 5 November 2026; `server/screen.ts`, and "The
-  screener's columns" above; IV stays Cboe's `iv30`, no Cboe price). `GET /api/screen` filters on any column, sorts and
+  screener's columns" above). `GET /api/screen` filters on any column, sorts and
   pages fifty rows, and answers the total; the URL carries the whole query, and
   a malformed one is a 404. A name with no value in a filter's column fails it
   and is counted as not checked, never as zero, and an empty result names the
@@ -1280,8 +1280,11 @@ and the map tile's hover hairline are kept under it; everything else goes.
   of anyone running it. They were first drawn disabled with a label saying so;
   the owner had the buttons removed in October 2026, because a control that
   does nothing is a lie on the screen whose whole job is to be believed.
-- **"IV rank" is ranked against realised vol**, because no free source carries an
-  implied-vol time series. Labelled as what it is rather than borrowing the name.
+- **Nothing on screen is implied volatility** (owner, 26 November 2026): no
+  keyless source publishes it, and computing it from delayed mids would look
+  exactly like the published figure and be ours (`design/chain-from-nasdaq.md`,
+  section 4). The Positioning card, the options-positioning check and the
+  screener carry none.
 - The root `README.md` has the full list under "Known gaps, all deliberate".
 
 ## Where the detail lives
