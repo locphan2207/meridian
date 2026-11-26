@@ -1172,6 +1172,21 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-26 — the option chain moves to Nasdaq, and implied vol leaves
+  the product** (owner: "Approve", all eight decisions as recommended;
+  `design/chain-from-nasdaq.md`). Cboe's delayed-quotes feed went behind a
+  Cloudflare block on 25 November, and getting past it is not on the table.
+  The chain becomes one whole-chain read of Nasdaq's option chain a name,
+  held five minutes, serving the tab and the company record's put/call. The
+  IV and greek columns, the Greeks view and `showGreeks` go; Last and Change
+  join the grid; the expected move (S × IV × √T) becomes the at-the-money
+  straddle, two published mids added, with the bracket at spot ± straddle;
+  max pain and put/call stay. Implied vol leaves everywhere — the Signals
+  tab's tile, the screener's IV rank column, the options check's note —
+  because no keyless source publishes it and computing it from delayed mids
+  would be rule 2's invented figure. Signal Read stays at eleven checks. Cboe
+  is deleted.
+
 - **2026-11-25 — Macro's next-meeting row and release marks move off cyan**
   (owner: bring Macro in line with Ownership, "Go ahead"). The rule is that the
   accent marks what can be pressed and a series that has no direction, and
