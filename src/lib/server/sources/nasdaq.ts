@@ -1755,7 +1755,7 @@ export function watchlistAnswer(asked: string[], body: Envelope<WatchlistRow[]> 
  *
  * Before the open and after the close this endpoint follows the extended
  * session, and what a row's move means depends on whether the name has traded
- * in it. Checked against Cboe's closes at 06:09 ET on 20 October, twenty names
+ * in it. Checked against another feed's closes at 06:09 ET on 20 October, twenty names
  * of twenty:
  *
  * - **Traded since the close** (a time in `lastTradeTimestamp`): the move is

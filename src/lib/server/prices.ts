@@ -13,8 +13,7 @@
  * replaces that with **one source and one shared read**: Nasdaq's batch quote,
  * swept on a schedule whether anyone is looking or not, so the load on Nasdaq
  * is flat and known in advance (~3.3 requests a second in the session) however
- * many people have the app open. Cboe stays for the option chain and implied
- * volatility; it is no longer a price source once phase 2 moves the readers.
+ * many people have the app open. Nothing else prices a name once phase 2 moves the readers.
  *
  * The tiers, the merge, the scheduling rules and what a price means in each
  * session are `domain/priceStore.ts`; this module is the I/O around them.

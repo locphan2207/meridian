@@ -8,6 +8,13 @@ and in the regular session (14:36–15:43 UTC, 09:36–10:43 ET). **Estimates**
 say how they were reached. An earlier proposal for sentence search was not
 pursued; this is the screener on its own.
 
+> **Superseded in part, 26 November 2026 — see `design/chain-from-nasdaq.md`.**
+> Cboe went behind Cloudflare on 25 November: the option chain moved to
+> Nasdaq, implied volatility (and the screener's IV rank column) left the
+> product, and `sources/cboe.ts` is deleted. Wherever this document says Cboe
+> is kept for the chain, for implied vol or for IV rank, read it as history.
+> It is not rewritten.
+
 ## In plain language
 
 Today the Screener shows the 250 largest listings, which start at about $70B,

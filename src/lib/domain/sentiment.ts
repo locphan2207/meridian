@@ -17,7 +17,7 @@ import { clamp, duration, monthDay, NONE, pctOr, shares } from './format';
  * documented that as permanent: price targets needed a premium endpoint, crowd
  * sentiment needed another, and put/call needed an options chain the vendor did
  * not carry at any price. All three are now read from sources that charge
- * nothing — Nasdaq publishes targets and short interest, Cboe publishes the
+ * nothing — Nasdaq publishes targets and short interest, Nasdaq publishes the
  * chain, CNN publishes fear & greed, and Stocktwits publishes the crowd.
  *
  * ## Two corrections that are more than plumbing

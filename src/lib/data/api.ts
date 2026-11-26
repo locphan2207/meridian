@@ -9,8 +9,8 @@
  *
  * ## Why there is a server at all
  *
- * Every upstream the terminal reads — Cboe for options, Nasdaq for
- * prices, fundamentals and bars, CNN for fear & greed, Stocktwits for the crowd —
+ * Every upstream the terminal reads — Nasdaq for
+ * prices, fundamentals, bars and the option chain, CNN for fear & greed, Stocktwits for the crowd —
  * answers without an API key and *without CORS headers*, and CNN refuses a
  * request carrying an `Origin` outright. A browser cannot call any of them. So
  * the server is not an indirection added for tidiness: it is the only way this
