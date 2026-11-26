@@ -99,6 +99,9 @@
 	}
 
 	.dismiss {
+		/* Over `.body`, whose opacity makes it a layer of its own that would
+		   otherwise paint across the lower half of the hit area. */
+		z-index: 1;
 		display: grid;
 		place-items: center;
 		opacity: 0.35;
