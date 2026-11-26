@@ -68,7 +68,10 @@
 <style>
 	.viewing {
 		margin-bottom: 4px;
-		padding: 6px 10px 7px;
+		/* 10px above and none under the eyebrow, not 6 and 4: the rail's scroller
+		   clips the dismiss's 24px hit area, so its centre needs 12px of room
+		   above it. The row's height is the same. */
+		padding: 10px 10px 7px;
 		/* Dashed, not solid: the selected-row rail is a commitment, this isn't. */
 		border-left: 2px dashed var(--accent);
 		background: rgb(var(--accent-rgb) / 0.05);
@@ -78,7 +81,6 @@
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		padding-bottom: 4px;
 	}
 
 	.label {
@@ -101,13 +103,6 @@
 		place-items: center;
 		opacity: 0.35;
 		transition: opacity var(--dur-hover) var(--ease);
-	}
-
-	/* The eyebrow is the first thing in the rail's scroller, which clips the
-	   hit area's top edge: centred, it reads 24×21. Shifting it down into the
-	   row's own free space (no control is there) gives it the rest. */
-	.dismiss::after {
-		transform: translate(-50%, calc(-50% + 4px));
 	}
 
 	.dismiss:hover {
