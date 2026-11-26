@@ -14,7 +14,7 @@ describe('failed', () => {
 		[403, 'nasdaq/quote 403: Akamai "Access Denied" page'],
 		[429, 'stocktwits/stream 429: Rate limit exceeded'],
 		[404, 'commons 404'],
-		[0, 'cboe/options unreachable'],
+		[0, 'nasdaq/chain unreachable'],
 		[503, 'sec 503: Service Unavailable'],
 		[504, 'nasdaq/chart timed out']
 	])('answers an upstream %i as our 502, with its status and words in the body', async (status, words) => {

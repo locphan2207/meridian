@@ -262,7 +262,7 @@ function instrument(page) {
 		 * `{ error, source, status }`, in the upstream's own words — is an
 		 * upstream outage reported honestly, which is what `respond.failed` is
 		 * for and what CLAUDE.md asks of every route. This suite renders the
-		 * app; whether Nasdaq or Cboe are answering is `check:api`'s question,
+		 * app; whether Nasdaq is answering is `check:api`'s question,
 		 * and red here on a day an upstream is down says nothing about the
 		 * page. So it is noted rather than failed, and the note is printed so
 		 * the outage stays on screen.
@@ -1262,8 +1262,8 @@ async function openTab(page, tab) {
  * Which of its answers the open chain tab is giving: `rows`, `error` (the
  * "Option chain unavailable" panel) or neither within `timeout`.
  *
- * Cboe answers a cloud address with Cloudflare's 403 (since 20 November 2026),
- * which the server reports as a 502 and the tab as its error panel (#280,
+ * The chain's upstream may refuse a cloud address (Cboe, the earlier source, did
+ * with Cloudflare's 403 from 20 November 2026), which the server reports as a 502 and the tab as its error panel (#280,
  * #281). Whether it answers this run is not the page's to decide, so a suite
  * that opens the chain asserts whichever answer the route gave, and asserts
  * that the page drew the one that matches it.
@@ -1320,7 +1320,7 @@ async function chainErrorPanel(page, where, min) {
 
 /**
  * A failed nearest-expiry chain read takes the Option Chain tab out of the bar
- * (`domain/drawerTabs.ts`), so with Cboe refusing this address the tab is
+ * (`domain/drawerTabs.ts`), so with the upstream refusing this address the tab is
  * rightly absent — and a 404, a name with no listed options, takes it out too. True — and a passing check — when that is why it is missing.
  */
 function chainHiddenAsAnswered(tab, log, where) {
@@ -1341,7 +1341,7 @@ async function chainAsAnswered(page, log, where, min) {
 	const drawn = await chainAnswer(page);
 	const status = log.chain.at(-1);
 	if (status === 502) {
-		console.log(`  \x1b[33mnote\x1b[0m ${where}: /api/chain answered 502 (Cboe refused); asserting the error panel, not the rows`);
+		console.log(`  \x1b[33mnote\x1b[0m ${where}: /api/chain answered 502 (upstream refused); asserting the error panel, not the rows`);
 		check(`${where}: a 502 from /api/chain draws the error panel`, drawn === 'error', { status, drawn });
 		if (drawn === 'error') await chainErrorPanel(page, where, min);
 		return false;
@@ -3262,7 +3262,7 @@ async function suiteA11y(browser) {
 	const drawn = await page
 		.locator('[role="tablist"][aria-label="Drawer panels"] [role="tab"]')
 		.evaluateAll((tabs) => tabs.map((t) => t.id.replace('drawer-tab-', '')));
-	// Cboe refusing this address takes the chain tab out of the bar, so the
+	// The upstream refusing this address takes the chain tab out of the bar, so the
 	// list the keys walk is the wire's less that one (`domain/drawerTabs.ts`).
 	const order = DRAWER_TABS.filter((t) => t !== 'chain' || drawn.includes(t));
 	check('drawer tabs are DRAWER_TABS, in order', drawn.join() === order.join(), { drawn });
@@ -4269,7 +4269,7 @@ async function suiteChain(browser) {
 
 	/*
 	 * Opens AAPL's chain and asserts the answer the route gave: rows on a 200,
-	 * the error panel on a 502 (Cboe refusing this address). True when there
+	 * the error panel on a 502 (upstream refusing this address). True when there
 	 * are rows to run the layout checks below on; a refused run says so in a
 	 * note and does not wait out a timeout for rows that cannot come.
 	 */
@@ -4407,7 +4407,7 @@ async function suiteChain(browser) {
 	// No listed options: the route's 404, settled empty. No tab either.
 	const none = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 	await none.route('**/api/chain/**', (r) =>
-		r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'No listed options', source: 'cboe', status: 404 }) })
+		r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'No listed options', source: 'nasdaq/chain', status: 404 }) })
 	);
 	await open(none, '/terminal/AAPL');
 	await none.locator('#drawer-tab-overview').waitFor({ timeout: 20000 });
@@ -4439,7 +4439,7 @@ async function suiteChain(browser) {
 			r.fulfill({
 				status: 502,
 				contentType: 'application/json',
-				body: JSON.stringify({ error: 'cboe/options 403: CDN block page', source: 'cboe/options', status: 403 })
+				body: JSON.stringify({ error: 'nasdaq/chain 403: CDN block page', source: 'nasdaq/chain', status: 403 })
 			})
 		);
 		await open(refused, '/terminal/AAPL');

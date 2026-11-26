@@ -2,13 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * `snapshots()` over a price store built on fake sources (`setPriceStore`):
- * the headline is the store's, Nasdaq's, at every hour; Cboe is never read
+ * the headline is the store's, Nasdaq's, at every hour,
  * and nothing is implied vol; the range is the `1D` read's. No test reaches an upstream.
  */
 
-const reads = { iv30: vi.fn(), quote: vi.fn(), intraday: vi.fn(), calendar: vi.fn(), bars: vi.fn() };
+const reads = { quote: vi.fn(), intraday: vi.fn(), calendar: vi.fn(), bars: vi.fn() };
 
-vi.mock('./sources/cboe', () => ({ iv30: (s: string) => reads.iv30(s) }));
 vi.mock('./sources/nasdaq', () => ({
 	quote: (s: string) => reads.quote(s),
 	intraday: (s: string) => reads.intraday(s),
@@ -75,13 +74,12 @@ beforeEach(() => {
 afterEach(() => setPriceStore(undefined));
 
 describe('snapshots, from the price store', () => {
-	it('in the session: the store live price, its time and tier, the 1D range, no Cboe and no iv30', async () => {
+	it('in the session: the store live price, its time and tier, the 1D range, no iv30', async () => {
 		const store = storeOf({
 			INTC: { px: 67.1, pct: 2.0377, change: 1.34, volume: 41_000_000, session: 'regular' }
 		});
 		await store.sweep('fast');
 		setPriceStore(store);
-		reads.iv30.mockResolvedValue(0.59);
 		reads.intraday.mockResolvedValue(day);
 
 		const [snap] = await snapshots(['INTC']);
@@ -100,8 +98,6 @@ describe('snapshots, from the price store', () => {
 		expect(snap.at - NOW).toBeLessThan(5_000);
 		// The batch carried the volume, so the quote page was not asked.
 		expect(reads.quote).not.toHaveBeenCalled();
-		// Cboe is not asked, even when it would answer an implied vol.
-		expect(reads.iv30).not.toHaveBeenCalled();
 		expect(snap).not.toHaveProperty('iv30');
 	});
 
@@ -221,7 +217,7 @@ describe('snapshots, from the price store', () => {
 		]);
 	});
 
-	it('a name the store does not hold: promoted, and priced by one Nasdaq quote read, never Cboe', async () => {
+	it('a name the store does not hold: promoted, and priced by one Nasdaq quote read', async () => {
 		const store = storeOf({ AAPL: { px: 270, pct: 0.5, session: 'regular' } });
 		await store.sweep('fast');
 		setPriceStore(store);
@@ -238,7 +234,6 @@ describe('snapshots, from the price store', () => {
 		expect(snap.tier).toBeUndefined();
 		expect(snap.refreshMs).toBeUndefined();
 		expect(snap.basis).toBe('live');
-		expect(reads.iv30).not.toHaveBeenCalled();
 		expect(snap).not.toHaveProperty('iv30');
 	});
 

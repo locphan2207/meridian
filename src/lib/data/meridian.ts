@@ -2,7 +2,7 @@
  * The provider that reads Meridian's own API.
  *
  * Every method here is one `fetch` against a route on this origin, and the
- * routes do the work: reaching Cboe, Nasdaq, CNN and Stocktwits, composing
+ * routes do the work: reaching Nasdaq, CNN and Stocktwits, composing
  * their answers, and caching the result for every tab at once.
  *
  * ## Why the browser cannot skip the middle
@@ -10,7 +10,7 @@
  * None of those upstreams sends CORS headers, and CNN answers `418` unless the
  * `Referer` names one of its own pages — a browser only ever sends a page on our
  * own origin there, or nothing. So this is not indirection for its own
- * sake — a `fetch` from the page to `cdn.cboe.com` fails, and no amount of
+ * sake — a `fetch` from the page to `api.nasdaq.com` fails, and no amount of
  * client code fixes that. The server is the only place this data is reachable,
  * which is also, conveniently, the only place a cache can be shared.
  *

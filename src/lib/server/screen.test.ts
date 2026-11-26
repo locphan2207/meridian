@@ -19,12 +19,8 @@ const nasdaq = vi.hoisted(() => ({
 	targets: vi.fn(),
 	bars: vi.fn()
 }));
-// Every Cboe read a spy, so a pass that reached Cboe would show here: the
-// warmer reads Nasdaq only since the IV rank column went (November 2026).
-const cboe = vi.hoisted(() => ({ iv30: vi.fn(), chain: vi.fn(), quote: vi.fn() }));
 
 vi.mock('./sources/nasdaq', () => nasdaq);
-vi.mock('./sources/cboe', () => cboe);
 vi.mock('./prices', () => ({ price: () => undefined, ready: () => Promise.resolve() }));
 
 const { COLUMN_FLOOR, Warmer } = await import('./screen');
@@ -134,10 +130,9 @@ describe('a pass', () => {
 		expect(back?.rows[0].fundamentalsAt).toBeTypeOf('number');
 	});
 
-	it('makes no Cboe request and keeps no IV rank', async () => {
+	it('keeps no IV rank', async () => {
 		const w = new Warmer(0);
 		await w.pass();
-		for (const read of Object.values(cboe)) expect(read).not.toHaveBeenCalled();
 		expect(w.row('AAA')).not.toHaveProperty('ivRank');
 	});
 

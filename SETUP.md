@@ -6,8 +6,7 @@ current the prices are, and what to check when something looks wrong.
 
 | Service | Account | Key | Cost | Needed |
 | --- | --- | --- | --- | --- |
-| **Cboe** — option chains, implied vol | no | no | free | no setup |
-| **Nasdaq** — fundamentals, targets, short interest, bars, calendar, search, news, extended hours | no | no | free | no setup |
+| **Nasdaq** — fundamentals, targets, short interest, bars, option chains, calendar, search, news, extended hours | no | no | free | no setup |
 | **CNN** — Fear & Greed | no | no | free | no setup |
 | **Stocktwits** — retail positioning | no | no | free | no setup |
 | **SEC EDGAR** — filed income statements and headquarters, behind `SEC_USER_AGENT` | no | no | free | **recommended** in production |
@@ -37,7 +36,7 @@ time zone — and a failed refresh raises the stale banner, whose tooltip
 carries the reason. Prices are Nasdaq's, swept by the server's price store
 every 20 seconds for the fast tier and every five minutes for the rest
 (`PRICE_STORE_FAST_MS` / `PRICE_STORE_SLOW_MS`, which the header's interval
-reads), and Cboe's chains are delayed at source anyway.
+reads), and Nasdaq's option chains are delayed at source anyway.
 
 ### The price store
 
@@ -164,7 +163,7 @@ it as blocked — see [CLAUDE.md](CLAUDE.md#the-daily-scrape).
 | --- | --- |
 | A snapshot refresh | 1 request per symbol, cached 15–20s server-side |
 | Opening a terminal | 8 upstream reads for the company record, then held an hour |
-| The option chain | ~1.6 MB from Cboe for a liquid name — fetched server-side and cached, which is why this cannot be a browser fetch |
+| The option chain | ~700 KB from Nasdaq for a liquid name (AAPL's whole chain; ~2.5 MB for SPY) — fetched server-side and cached, which is why this cannot be a browser fetch |
 | The screener's search | Nothing per search: every listing is joined in memory from the roster (1 read, 10 min), three exchange lists (6 h) and the price store |
 | Screener columns | Nothing per visitor: a warmer reads ~8 requests a company for listings over $10B, hourly; fundamentals are held six hours, so later passes are mostly the daily bars |
 | The crowd | 3 pages of 30 messages, cached 5 minutes |
@@ -183,7 +182,7 @@ banner's tooltip and search's footer both show it.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Option chain says "No listed options" | Most listings genuinely have none; Cboe serves chains per options root | Expected. Try `AAPL`, `NVDA`, `TSLA`. |
+| Option chain says "No listed options" | Most listings genuinely have none; Nasdaq answers "Options are not available for this symbol" for the rest | Expected. Try `AAPL`, `NVDA`, `TSLA`. |
 | Crowd panel says "No tagged messages" | Nobody is posting about that ticker | Expected for a quiet name. |
 | Screener P/E and RSI columns are dashes | Below $10B they are never read; above it, the warmer has not reached the name yet after a restart | Expected — the footnote counts how many are read so far. |
 | A stat is a dash and stays one | That upstream has no value for this listing | Expected. An ETF has no P/E; a young listing has no beta. |
