@@ -1,5 +1,5 @@
 /**
- * Nasdaq — everything about a company that isn't the option chain.
+ * Nasdaq — everything about a company, the option chain included.
  *
  * `api.nasdaq.com` is the feed behind nasdaq.com's own quote pages. Free, no
  * key, no CORS. It answers for every US listing, not just Nasdaq-listed ones,
@@ -33,11 +33,12 @@ import { extendedMove, tableTradeTime } from '$lib/domain/extendedBasis';
 import { closeMinuteOf } from '$lib/domain/intraday';
 import { closeDateOf, type MarketCalendar } from '$lib/domain/lastSession';
 import { feedDateFor, feedStamp } from '$lib/domain/macro';
+import { chainAnswer, type NasdaqChain } from '$lib/domain/nasdaqChain';
 import { envelopeVerdict, type EnvelopeStatus } from '$lib/domain/nasdaqEnvelope';
 import { isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
 import { splitRows, type Restated, type Split, type SplitRow } from '$lib/domain/splits';
 import { cached } from '../cache';
-import { isoDate, money, positive, upstream, UpstreamError } from '../http';
+import { isoDate, money, positive, TooLarge, upstream, UpstreamError } from '../http';
 
 const BASE = 'https://api.nasdaq.com/api';
 
@@ -555,6 +556,61 @@ export async function targets(symbol: string): Promise<NasdaqTargets | null> {
 			analystCount: counted ? Number(counted[1]) : buy + hold + sell
 		} satisfies NasdaqTargets;
 	});
+}
+
+/* ---- The option chain --------------------------------------------------- */
+
+const CHAIN_TTL_MS = 5 * 60_000;
+const CHAIN_SWR_MS = 10 * 60_000;
+/** SPY's whole chain decodes to 2.5 MB; four times that is room, not a target. */
+const CHAIN_MAX_BYTES = 8 * 1024 * 1024;
+/** Measured 1.6–4.8 s for a whole chain; the default 12 s left too little room for SPY. */
+const CHAIN_TIMEOUT_MS = 20_000;
+
+/** A name's whole chain, and when we read it — the answer carries no time of its own. */
+export interface OptionChainRead extends NasdaqChain {
+	at: number;
+}
+
+/**
+ * Every listed expiry of a name in one read (`design/chain-from-nasdaq.md`,
+ * decision 1): the tab's every expiry and the company record's put/call both
+ * come from this one cache entry, so changing expiry reads nothing.
+ *
+ * `null` is "no listed options" or "no such listing under this class" —
+ * Nasdaq's own two words for none. Anything else that is not a chain — `1000`,
+ * a `400` for a parameter, rows that do not read — throws as a 502 in
+ * Nasdaq's words (`domain/nasdaqChain.ts` `chainAnswer`), and `cached` holds
+ * nothing for it, so a flaky vendor is asked again rather than remembered as
+ * a name with no options.
+ */
+export async function optionChain(symbol: string): Promise<OptionChainRead | null> {
+	const sym = symbol.toUpperCase();
+	return cached(
+		`nasdaq:chain:${sym}`,
+		{ ttl: CHAIN_TTL_MS, staleWhileRevalidate: CHAIN_SWR_MS },
+		async () => {
+			const klass = await assetClass(sym);
+			if (!klass || klass === 'index') return null;
+			const source = 'nasdaq/option-chain';
+			let body: unknown;
+			try {
+				body = await upstream<unknown>(
+					`${BASE}/quote/${encodeURIComponent(sym)}/option-chain?assetclass=${klass}&fromdate=all&limit=10000`,
+					{ source, timeoutMs: CHAIN_TIMEOUT_MS, maxBytes: CHAIN_MAX_BYTES }
+				);
+			} catch (e) {
+				// Too large is the host answering more than we will read: a feed
+				// failure to the route, with its own words, never a 500.
+				if (e instanceof TooLarge) throw new UpstreamError(source, 502, e.message);
+				throw e;
+			}
+			const answer = chainAnswer(body);
+			if (answer.kind === 'fault') throw new VendorFault(source, 502, answer.message);
+			if (answer.kind === 'none') return null;
+			return { ...answer.chain, at: Date.now() };
+		}
+	);
 }
 
 /* ---- Short interest ----------------------------------------------------- */

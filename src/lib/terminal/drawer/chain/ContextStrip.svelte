@@ -4,29 +4,39 @@
 	let { data }: { data: ChainData } = $props();
 
 	/*
-	 * The four readings in one raised card, under the expiry row (#244).
+	 * The three readings in one raised card, under the expiry row (#244).
 	 *
 	 * The readings are this expiry's — the put/call
 	 * ratio here is this expiry's open interest, where Signals' tile is every
 	 * expiry's.
 	 *
+	 * The straddle is the call's and the put's bid/ask mids added at the
+	 * strike nearest spot: what the market charges for a move either way by
+	 * expiry, two published quotes and no model (`domain/nasdaqChain.ts`
+	 * `atmStraddle`). It replaced the expected move, S × IV × √T, when the
+	 * chain lost its implied vol (26 November 2026).
+	 *
 	 * Two of the readings carry a small picture under their figure, and neither
-	 * has a direction: the expected move on a track spanning the strikes this
+	 * has a direction: spot ± the straddle on a track spanning the strikes this
 	 * expiry lists, with the spot as a tick, and the open interest split between
 	 * calls and puts in two strengths of the accent. Every contract has a buyer
 	 * and a seller, so a call is not a bet up and a put is not a bet down — no
 	 * green, no red (owner, 16 November 2026).
+	 *
+	 * Under the card, when we read the chain: Nasdaq's answer carries no time
+	 * of its own, so the line says ours, on the reader's clock. It says nothing
+	 * about a delay, which has not been measured.
 	 */
 	const pct = (fraction: number) => `${(fraction * 100).toFixed(1)}%`;
 </script>
 
 <div class="card">
 	<div class="stat">
-		<div class="k">Expected move</div>
-		<div class="v">{data.em} <span class="aside">· {data.emPct}</span></div>
+		<div class="k">At-the-money straddle</div>
+		<div class="v">{data.straddle} <span class="aside">· {data.straddlePct}</span></div>
 		<div class="sub">
-			<span class="fig">{data.emLo} – {data.emHi}</span>
 			{#if data.track}
+				<span class="fig">{data.straddleLo} – {data.straddleHi}</span>{#if data.straddleAt}<span> · {data.straddleAt}</span>{/if}
 				<span class="track" role="img" aria-label={data.trackLabel}>
 					<span class="band" style:left={pct(data.track.left)} style:width={pct(data.track.width)}
 					></span>
@@ -36,14 +46,12 @@
 					<span>{data.track.from.toLocaleString('en-US')}</span>
 					<span>{data.track.to.toLocaleString('en-US')}</span>
 				</span>
+			{:else if data.straddleAt}
+				<span class="fig">{data.straddleLo} – {data.straddleHi}</span> · {data.straddleAt}
+			{:else}
+				{data.S === undefined ? 'No spot price to center it on' : 'No two-sided market at the money'}
 			{/if}
 		</div>
-	</div>
-
-	<div class="stat">
-		<div class="k">IV · at the money</div>
-		<div class="v">{data.iv}</div>
-		<div class="sub">this expiry</div>
 	</div>
 
 	<div class="stat">
@@ -74,6 +82,7 @@
 		<div class="sub">{data.dte}d to expiry</div>
 	</div>
 </div>
+<p class="read">{data.provenance}</p>
 
 <style>
 	.card {
@@ -184,13 +193,27 @@
 		background: var(--chain-split-put);
 	}
 
-	/* A phone: the four readings as a 2×2 grid. */
+	.read {
+		margin: -8px 0 0;
+		font-size: var(--text-caption);
+		color: var(--ink-caption);
+	}
+
+	/* A phone: the straddle across the top, the other two beside each other. */
 	@media (max-width: 767px) {
 		.card {
 			display: grid;
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: 16px 12px;
 			padding: 16px;
+		}
+
+		.stat:first-child {
+			grid-column: 1 / -1;
+		}
+
+		.read {
+			margin-top: -4px;
 		}
 	}
 </style>

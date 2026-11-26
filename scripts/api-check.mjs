@@ -4,7 +4,7 @@
  *   npm run check:api
  *
  * `npm run check` proves the code typechecks and `npm run build` proves it
- * ships. Neither says whether Cboe, Nasdaq, CNN, Stocktwits and State Street
+ * ships. Neither says whether Nasdaq, CNN, Stocktwits and State Street
  * still answer the way the adapters believe they do, and that is the one thing
  * a stub can never tell you: an upstream renaming a field is invisible to a
  * test that supplies the field itself.
@@ -43,9 +43,12 @@ const section = (name) => console.log(`\n\x1b[1m${name}\x1b[0m`);
 
 let upstreamCalls = 0;
 const nativeFetch = globalThis.fetch;
+/** Every option-chain URL put on the wire, to count how many reads a chain costs. */
+const chainUrls = [];
 globalThis.fetch = (url, init) => {
 	const host = String(url);
 	if (!host.startsWith('/')) upstreamCalls += 1;
+	if (/\/option-chain\?/.test(host)) chainUrls.push(host);
 	return nativeFetch(url, init);
 };
 
@@ -630,22 +633,65 @@ try {
 
 	section('Option chain');
 	await guarded('Option chain', async () => {
+		const chainReads = () => chainUrls.length;
+		const before = chainReads();
 		const ch = await chain.optionChain('AAPL');
-		check('spot and expiries', num(ch?.spot) && ch?.expiries.length > 0, ch?.expiries?.length);
-		check('rows around the money', (ch?.rows.length ?? 0) > 4, ch?.rows.length);
-		check('at-the-money implied vol', optNum(ch?.atmIv), ch?.atmIv);
-		check('max pain', optNum(ch?.maxPain), ch?.maxPain);
-		const withIv = ch?.rows.find((r) => r.callIv !== undefined || r.putIv !== undefined);
-		check('per-leg implied vol is carried', withIv !== undefined, ch?.rows?.[0]);
-		check(
-			'greeks are per leg, not shared',
-			ch?.rows.every((r) => optNum(r.callGamma) && optNum(r.putGamma)),
-			ch?.rows?.[0]
-		);
+		check('spot is the store\'s, expiries are listed', optNum(ch?.spot) && ch?.expiries.length > 0, {
+			spot: ch?.spot,
+			expiries: ch?.expiries?.length
+		});
+		check('one whole-chain read, every expiry', chainReads() - before === 1 && ch?.expiries.length > 4, {
+			reads: chainReads() - before,
+			url: chainUrls.at(-1)
+		});
+		check('rows around the money, ascending', (ch?.rows.length ?? 0) > 4 &&
+			ch.rows.every((r, i) => i === 0 || r.strike > ch.rows[i - 1].strike), ch?.rows?.map((r) => r.strike));
+		const fields = ['callLast', 'callChange', 'callBid', 'callAsk', 'callVolume', 'callOI',
+			'putLast', 'putChange', 'putBid', 'putAsk', 'putVolume', 'putOI'];
+		check('every figure a number or absent, never a string', ch?.rows.every((r) => fields.every((f) => optNum(r[f]))), ch?.rows?.[0]);
+		check('quotes are carried', ch?.rows.some((r) => num(r.callBid) && num(r.putAsk)), ch?.rows?.[0]);
+		check('no implied vol and no greek', ch?.rows.every((r) => !('callIv' in r) && !('callDelta' in r)) && !('atmIv' in (ch ?? {})), ch?.rows?.[0]);
+		check('straddle, max pain and put/call', optNum(ch?.straddle) && optNum(ch?.maxPain) && optNum(ch?.putCallOI), {
+			straddle: ch?.straddle,
+			at: ch?.straddleStrike,
+			maxPain: ch?.maxPain,
+			pcr: ch?.putCallOI
+		});
 
-		// Most listings have no options root. That must read as absence, not error.
-		const none = await chain.optionChain('BRK.A');
+		const later = ch?.expiries.at(-1)?.date;
+		const again = await chain.optionChain('AAPL', later);
+		check('another expiry reads nothing upstream', again?.expiry === later && chainReads() - before === 1, {
+			expiry: again?.expiry,
+			reads: chainReads() - before
+		});
+		let unlisted;
+		try {
+			await chain.optionChain('AAPL', '2026-02-30');
+		} catch (e) {
+			unlisted = e;
+		}
+		check('an expiry the chain does not list is refused, never the nearest', unlisted?.name === 'UnlistedExpiry', unlisted?.message);
+
+		const spy = await chain.optionChain('SPY');
+		check('an ETF is asked as an ETF', spy?.expiries.length > 4 && chainUrls.some((u) => /\/SPY\/option-chain\?assetclass=etf/.test(u)), spy?.expiries?.length);
+
+		// "Options are not available for this symbol" must read as absence, not error.
+		const none = await chain.optionChain('SEB');
 		check('a name with no options returns null', none === null, none);
+		check('an unknown name returns null', (await chain.optionChain('ZZZZQX')) === null);
+
+		// BRK.B answered 1000 on every read on 25 November 2026: a failure, never null.
+		let brk;
+		try {
+			brk = await chain.optionChain('BRK.B');
+		} catch (e) {
+			brk = e;
+		}
+		check(
+			"BRK.B is a chain or a 502 in Nasdaq's words, never null",
+			brk !== null && (Array.isArray(brk?.expiries) || brk?.status === 502),
+			brk?.expiries ? `chain, ${brk.expiries.length} expiries` : `${brk?.source} ${brk?.status}: ${brk?.message}`
+		);
 	});
 
 	/* ---- The tape -------------------------------------------------------- */

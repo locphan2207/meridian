@@ -1,19 +1,22 @@
 /**
  * `GET /api/chain/AAPL?expiry=2026-08-14` — one expiry of the option chain.
  *
- * The upstream payload is ~1.6 MB and 3,600 contracts for a liquid name, which
- * is the whole reason this is a route rather than a browser fetch: the window
- * around the money is applied here, and what crosses the wire is the twenty or
- * so strikes the grid draws.
+ * Nasdaq's whole chain is ~700 KB and 1,800 strikes for a liquid name (2.5 MB
+ * for SPY), which is the whole reason this is a route rather than a browser
+ * fetch: the window around the money is applied here, and what crosses the
+ * wire is the seventeen strikes the grid draws. One read serves every expiry,
+ * so asking for another expiry reads nothing upstream (`server/chain.ts`).
  *
  * `null` means the symbol has no listed options. That is a normal state for
  * most listings and is reported as a 404 so the tab can say so plainly rather
- * than rendering an empty grid that looks like a failure.
+ * than rendering an empty grid that looks like a failure. So is an expiry the
+ * chain does not list: answering the nearest instead would put one expiry's
+ * figures under another's date.
  */
 
 import type { ApiChain } from '$lib/data/api';
 import { billingFailure, requireFeature } from '$lib/server/billing';
-import { optionChain } from '$lib/server/chain';
+import { optionChain, UnlistedExpiry } from '$lib/server/chain';
 import { failed, notFound, ok } from '$lib/server/respond';
 import type { RequestHandler } from './$types';
 
@@ -31,8 +34,8 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 		return notFound(`expiry ${expiry}`);
 	}
 
-	// Before the upstream read, not after: a refusal should not cost Cboe a
-	// 1.6 MB fetch. It is also a no-op on a deployment that sells nothing.
+	// Before the upstream read, not after: a refusal should not cost Nasdaq a
+	// whole-chain fetch. It is also a no-op on a deployment that sells nothing.
 	try {
 		await requireFeature(locals.session, 'chain');
 	} catch (e) {
@@ -46,6 +49,7 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 		// subscriber's chain to the next caller. See `CacheSpec.private`.
 		return ok(view satisfies ApiChain, { maxAge: 120, swr: 600, private: true });
 	} catch (e) {
+		if (e instanceof UnlistedExpiry) return notFound(`expiry ${e.expiry} for ${symbol}`);
 		return failed(e);
 	}
 };

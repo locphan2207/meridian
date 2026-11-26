@@ -24,9 +24,10 @@ vi.mock('./sources/nasdaq', () => ({
 	bars: (s: string, d: number) => reads.bars(s, d),
 	screenerRow: (s: string) => reads.screenerRow(s),
 	earningsDate: (s: string) => reads.earningsDate(s),
-	shortInterest: async () => null
+	shortInterest: async () => null,
+	optionChain: (s: string) => reads.chain(s)
 }));
-vi.mock('./sources/cboe', () => ({ chain: (s: string) => reads.chain(s) }));
+vi.mock('./sources/cboe', () => ({}));
 vi.mock('./shortFloat', () => ({ shortOf: () => undefined }));
 vi.mock('./tape', () => ({ BENCHMARK: 'SPY', nasdaqSpelling: (s: string) => s }));
 
@@ -113,5 +114,37 @@ describe('company() with the quote and summary pages failing', () => {
 		const res = await call(`${sym}Y`);
 		expect(res.status).toBe(404);
 		expect(await res.json()).toEqual({ error: `${sym}Y not found` });
+	});
+});
+
+describe("company() reads positioning from Nasdaq's whole chain", () => {
+	const leg = (oi?: number, volume?: number) => ({ ...(oi !== undefined ? { oi } : {}), ...(volume !== undefined ? { volume } : {}) });
+
+	it('sums every expiry, a `--` adding nothing', async () => {
+		reads.chain.mockResolvedValue({
+			at: 0,
+			expiries: [
+				{ date: '2026-12-18', strikes: [{ strike: 100, call: leg(100, 10), put: leg(50) }] },
+				{ date: '2027-01-15', strikes: [{ strike: 100, call: leg(100), put: leg(150, 30) }] }
+			]
+		});
+		const r = await company(sym);
+		expect(r!.partial).toEqual([]);
+		expect(r!.positioning).toEqual({
+			putCallOI: 1,
+			putCallVolume: 3,
+			totalCallOI: 200,
+			totalPutOI: 200,
+			expiryCount: 2
+		});
+	});
+
+	it("names the chain in partial when Nasdaq's vendor fails (BRK.B), and draws no positioning", async () => {
+		reads.chain.mockRejectedValue(
+			new UpstreamError('nasdaq/option-chain', 502, 'Nasdaq: 1000 Something went wrong.Please try again later.')
+		);
+		const r = await company(sym);
+		expect(r!.partial).toEqual(['chain']);
+		expect(r!.positioning).toBeUndefined();
 	});
 });

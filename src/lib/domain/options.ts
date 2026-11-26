@@ -1,5 +1,6 @@
 import type { ApiChain, ApiChainRow } from '$lib/data/api';
-import { clamp, NONE, num, numOr, volPct } from './format';
+import { clamp, NONE, num, numOr } from './format';
+import { readingTime } from './priceStamp';
 import { putCallNote } from './sentiment';
 
 /**
@@ -17,11 +18,14 @@ import { putCallNote } from './sentiment';
  * surface was then cached per `(symbol, expiry)` in an unbounded map, so it
  * never moved again.
  *
- * None of that survives. Cboe publishes the chain its own quote pages are built
- * from — every listed contract, with the bid, ask, implied volatility, greeks
- * and open interest it marks them at — free and without a key. So nothing here
- * is solved or modelled: this module only *reshapes* a real chain into the
- * mirrored layout the grid draws.
+ * None of that survives. Nasdaq publishes the chain its own quote pages are
+ * built from — every listed contract's last trade, change, bid, ask, volume
+ * and open interest — free and without a key (`server/chain.ts`). So nothing
+ * here is solved or modelled: this module only *reshapes* a real chain into
+ * the mirrored layout the grid draws. Implied volatility and the greeks are
+ * not shown at all, because no keyless source publishes them honestly
+ * (`design/chain-from-nasdaq.md`, section 4), and the expected move that was
+ * built on IV is now the at-the-money straddle — two published mids added.
  *
  * The chain is a reading surface, so nothing here prices a position: the ticket
  * that used to sit under the grid, and the payoff maths behind it, are gone.
@@ -30,32 +34,25 @@ import { putCallNote } from './sentiment';
 /**
  * One strike, both sides.
  *
- * Every price and greek is optional, and that is a property of real chains
- * rather than defensiveness: a strike far from the money has no two-sided
- * market, and Cboe reports an implied volatility of zero where it could not
- * solve one — which is not a volatility, so it arrives as absent.
+ * Every figure is optional, and that is a property of real chains rather
+ * than defensiveness: a strike far from the money has no two-sided market,
+ * and Nasdaq prints `--` — never zero — where it has no figure, volume and
+ * open interest included. A missing cell prints a dash and draws no bar.
  */
 export interface ChainRow {
 	K: number;
+	clast?: number;
+	cchg?: number;
 	cbid?: number;
 	cask?: number;
+	plast?: number;
+	pchg?: number;
 	pbid?: number;
 	pask?: number;
-	/** Per leg. The put side is never derived from the call side — see `api.ts`. */
-	civ?: number;
-	piv?: number;
-	cdelta?: number;
-	pdelta?: number;
-	cgamma?: number;
-	pgamma?: number;
-	cvega?: number;
-	pvega?: number;
-	ctheta?: number;
-	ptheta?: number;
-	cvol: number;
-	pvol: number;
-	coi: number;
-	poi: number;
+	cvol?: number;
+	pvol?: number;
+	coi?: number;
+	poi?: number;
 }
 
 export interface ExpiryChip {
@@ -70,13 +67,13 @@ export interface ExpiryChip {
 
 /** What the strike column marks on one row. */
 export interface StrikeMark {
-	/** Inside spot ± the expected move: the accent bracket. */
+	/** Inside spot ± the at-the-money straddle: the accent bracket. */
 	inMove: boolean;
 	/** The max-pain strike: the diamond. */
 	maxPain: boolean;
 }
 
-/** The expected move's track under its figure, as fractions of the listed strikes' span. */
+/** The straddle's range on a track under its figure, as fractions of the listed strikes' span. */
 export interface MoveTrack {
 	/** The lowest and highest strike this expiry lists on screen. */
 	from: number;
@@ -96,20 +93,22 @@ export interface ChainData {
 	maxOI: number;
 	/** The largest volume on screen, either side, for scaling the volume bars. */
 	maxVol: number;
-	/** Spot. */
-	S: number;
+	/** Spot, the price store's. Absent: no spot rule, no shading, no straddle. */
+	S?: number;
 	step: number;
 	dte: number;
 	expiry: string;
 	expiries: ExpiryChip[];
-	/** At-the-money implied vol for this expiry. An em dash without one. */
-	iv: string;
-	/** Expected move: S × IV × √T. */
-	em: string;
-	emPct: string;
-	emLo: string;
-	emHi: string;
-	/** The expected move on the listed strikes. Absent without a move or two strikes. */
+	/** The at-the-money straddle, `18.00`, or an em dash. */
+	straddle: string;
+	/** The straddle as a share of spot, `5.1% of spot`, or an em dash. */
+	straddlePct: string;
+	/** `355 strike`: where the straddle was read. Absent without one. */
+	straddleAt?: string;
+	/** Spot less and plus the straddle, or em dashes. */
+	straddleLo: string;
+	straddleHi: string;
+	/** The straddle's range on the listed strikes. Absent without one or two strikes. */
 	track?: MoveTrack;
 	/** The track's accessible name. */
 	trackLabel?: string;
@@ -123,8 +122,10 @@ export interface ChainData {
 	callOI: string;
 	putOI: string;
 	maxPain: string;
-	/** Index of the last strike at or below spot — the dashed rule goes after it. */
+	/** Index of the last strike at or below spot — the dashed rule goes after it. `-1` without spot. */
 	spotIndex: number;
+	/** `Nasdaq · read 5:23 PM PST`: when we read the chain, on the reader's clock. */
+	provenance: string;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -150,8 +151,8 @@ function longLabel(date: string): string {
  * colour says how much and where the stock is, never which way. Every contract
  * has a buyer and a seller, so volume and open interest have no direction —
  * they get a bar in the accent, drawn against the largest on screen. Where the
- * stock is gets the spot rule, and where it is expected to be by expiry gets
- * the bracket on the strike column.
+ * stock is gets the spot rule, and spot ± what the at-the-money straddle
+ * costs gets the bracket on the strike column.
  */
 
 /**
@@ -161,31 +162,31 @@ function longLabel(date: string): string {
  * interest is real, and dividing by its zero would draw every bar full, or
  * `NaN` wide. A negative or non-finite count is drawn as no bar.
  */
-export function barShare(value: number, max: number): number {
-	if (!(max > 0) || !(value > 0) || !Number.isFinite(value) || !Number.isFinite(max)) return 0;
+export function barShare(value: number | undefined, max: number): number {
+	if (value === undefined || !(max > 0) || !(value > 0) || !Number.isFinite(value) || !Number.isFinite(max)) return 0;
 	return clamp(value / max, 0, 1);
 }
 
-/** Spot ± the expected move, or absent without one. */
+/** Spot ± the straddle, or absent without either. */
 export function moveRange(
-	spot: number,
-	expectedMove: number | undefined
+	spot: number | undefined,
+	straddle: number | undefined
 ): { lo: number; hi: number } | undefined {
-	if (expectedMove === undefined || !Number.isFinite(expectedMove) || expectedMove < 0) return undefined;
-	if (!Number.isFinite(spot)) return undefined;
-	return { lo: spot - expectedMove, hi: spot + expectedMove };
+	if (straddle === undefined || !Number.isFinite(straddle) || straddle < 0) return undefined;
+	if (spot === undefined || !Number.isFinite(spot)) return undefined;
+	return { lo: spot - straddle, hi: spot + straddle };
 }
 
-/** Whether a strike is inside the expected move, ends included. */
+/** Whether a strike is inside spot ± the straddle, ends included. */
 export function inMove(strike: number, range: { lo: number; hi: number } | undefined): boolean {
 	return !!range && strike >= range.lo && strike <= range.hi;
 }
 
 /**
- * The expected move and the spot on a track spanning the listed strikes.
+ * Spot ± the straddle, and the spot, on a track spanning the listed strikes.
  *
  * The span is the strikes this expiry lists on screen, so the band says how
- * much of the grid below it the move covers. Clamped to the track: a move wider
+ * much of the grid below it the range covers. Clamped to the track: a move wider
  * than the listed strikes fills it rather than running off its ends. Absent
  * without a move, or with fewer than two distinct strikes to span.
  */
@@ -270,19 +271,24 @@ export function laterLabel(later: { date: string }[]): string {
 
 /**
  * The sentence under the grid: what the shading, the bars, the bracket and the
- * diamond mean — naming only the marks that are drawn.
+ * diamond mean — naming only the marks that are drawn. No spot, no shading.
  */
-export function chainFootnote(drawn: { bars: boolean; bracket: boolean; diamond: boolean }): string {
-	const parts = ['Shaded cells are in the money.'];
+export function chainFootnote(
+	drawn: { bars: boolean; bracket: boolean; diamond: boolean },
+	shading = true
+): string {
+	const parts = shading ? ['Shaded cells are in the money.'] : [];
 	if (drawn.bars) {
 		parts.push(
 			'The bars behind volume and open interest are each drawn against the largest in this expiry.'
 		);
 	}
 	if (drawn.bracket && drawn.diamond) {
-		parts.push('The bracket on the strike column is the expected move, and the diamond marks max pain.');
+		parts.push(
+			'The bracket on the strike column is spot ± the at-the-money straddle, and the diamond marks max pain.'
+		);
 	} else if (drawn.bracket) {
-		parts.push('The bracket on the strike column is the expected move.');
+		parts.push('The bracket on the strike column is spot ± the at-the-money straddle.');
 	} else if (drawn.diamond) {
 		parts.push('The diamond on the strike column marks max pain.');
 	}
@@ -315,25 +321,23 @@ export function strikeLabel(K: number, step: number): string {
 
 const toRow = (r: ApiChainRow): ChainRow => ({
 	K: r.strike,
+	clast: r.callLast,
+	cchg: r.callChange,
 	cbid: r.callBid,
 	cask: r.callAsk,
+	plast: r.putLast,
+	pchg: r.putChange,
 	pbid: r.putBid,
 	pask: r.putAsk,
-	civ: r.callIv,
-	piv: r.putIv,
-	cdelta: r.callDelta,
-	pdelta: r.putDelta,
-	cgamma: r.callGamma,
-	pgamma: r.putGamma,
-	cvega: r.callVega,
-	pvega: r.putVega,
-	ctheta: r.callTheta,
-	ptheta: r.putTheta,
 	cvol: r.callVolume,
 	pvol: r.putVolume,
 	coi: r.callOI,
 	poi: r.putOI
 });
+
+/** The largest of the figures given; an absent cell is not a zero, it is skipped. */
+const largest = (values: (number | undefined)[]): number =>
+	values.reduce<number>((max, v) => (v !== undefined && Number.isFinite(v) && v > max ? v : max), 0);
 
 /** The expiry chips a chain lists, for the expiry row. */
 export function expiryChips(api: Pick<ApiChain, 'expiries'>): ExpiryChip[] {
@@ -352,56 +356,65 @@ export function expiryChips(api: Pick<ApiChain, 'expiries'>): ExpiryChip[] {
  * used to be one: still loading, no listed options for this name, and a chain in
  * hand. The simulated version could only ever be the third.
  */
-export function chainView(api: ApiChain | undefined): ChainData | undefined {
+export function chainView(
+	api: ApiChain | undefined,
+	clock: { now?: number; timeZone?: string; locale?: string } = {}
+): ChainData | undefined {
 	if (!api) return undefined;
 
 	const rows = api.rows.map(toRow);
 	const step = stepOf(rows);
-	const maxOI = rows.reduce((max, r) => Math.max(max, r.coi, r.poi), 0);
-	const maxVol = rows.reduce((max, r) => Math.max(max, r.cvol, r.pvol), 0);
+	const maxOI = largest(rows.flatMap((r) => [r.coi, r.poi]));
+	const maxVol = largest(rows.flatMap((r) => [r.cvol, r.pvol]));
+	const S = api.spot;
 
 	// The dashed rule sits after the last strike at or below spot. `-1` when spot
-	// is below every listed strike, which the grid reads as "before the first row".
+	// is below every listed strike, or there is no spot, and then no rule is drawn.
 	let spotIndex = -1;
-	for (let i = 0; i < rows.length; i++) {
-		if (rows[i].K <= api.spot) spotIndex = i;
+	if (S !== undefined) {
+		for (let i = 0; i < rows.length; i++) {
+			if (rows[i].K <= S) spotIndex = i;
+		}
 	}
 
-	const em = api.expectedMove;
-	const range = moveRange(api.spot, em);
+	const st = S === undefined ? undefined : api.straddle;
+	const range = moveRange(S, st);
 	const marks = rows.map((r) => ({
 		inMove: inMove(r.K, range),
 		maxPain: api.maxPain !== undefined && Math.abs(r.K - api.maxPain) < 1e-9
 	}));
-	const track = moveTrack(
-		rows.map((r) => r.K),
-		api.spot,
-		range
-	);
+	const track =
+		S === undefined
+			? undefined
+			: moveTrack(
+					rows.map((r) => r.K),
+					S,
+					range
+				);
 
 	return {
 		rows,
 		marks,
 		maxOI,
 		maxVol,
-		S: api.spot,
+		S,
 		step,
 		dte: api.dte,
 		expiry: api.expiry,
 		expiries: expiryChips(api),
-		// At-the-money for this expiry, or a dash. It used to fall back to the
-		// underlying's 30-day figure under the same "at the money" label — a
-		// different quantity passed off as this one.
-		iv: volPct(api.atmIv),
-		em: em === undefined ? NONE : num(em),
-		emPct: em === undefined || !api.spot ? NONE : `${((em / api.spot) * 100).toFixed(1)}%`,
-		emLo: em === undefined ? NONE : num(api.spot - em),
-		emHi: em === undefined ? NONE : num(api.spot + em),
+		straddle: st === undefined ? NONE : num(st),
+		straddlePct: st === undefined || !S ? NONE : `${((st / S) * 100).toFixed(1)}% of spot`,
+		straddleAt:
+			st === undefined || api.straddleStrike === undefined
+				? undefined
+				: `${strikeLabel(api.straddleStrike, step)} strike`,
+		straddleLo: range ? num(range.lo) : NONE,
+		straddleHi: range ? num(range.hi) : NONE,
 		track,
 		trackLabel:
-			track && range
-				? `The expected move, ${num(range.lo)} to ${num(range.hi)}, on the listed strikes from ` +
-					`${strikeLabel(track.from, step)} to ${strikeLabel(track.to, step)}, with the spot at ${num(api.spot)}`
+			track && range && S !== undefined
+				? `Spot plus or minus the straddle, ${num(range.lo)} to ${num(range.hi)}, on the listed strikes from ` +
+					`${strikeLabel(track.from, step)} to ${strikeLabel(track.to, step)}, with the spot at ${num(S)}`
 				: undefined,
 		pcr: numOr(api.putCallOI),
 		pcrNote: putCallNote(api.putCallOI),
@@ -409,6 +422,11 @@ export function chainView(api: ApiChain | undefined): ChainData | undefined {
 		callOI: api.totalCallOI.toLocaleString('en-US'),
 		putOI: api.totalPutOI.toLocaleString('en-US'),
 		maxPain: api.maxPain === undefined ? NONE : num(api.maxPain, 0),
-		spotIndex
+		spotIndex,
+		provenance: `Nasdaq · read ${readingTime(api.at, clock.now ?? Date.now(), {
+			seconds: false,
+			timeZone: clock.timeZone,
+			locale: clock.locale
+		})}`
 	};
 }

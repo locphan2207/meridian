@@ -925,48 +925,31 @@ export interface ApiProfile {
 /* ---- The option chain --------------------------------------------------- */
 
 /**
- * One strike, both sides.
+ * One strike, both sides, as Nasdaq publishes them.
  *
- * Nothing here is solved: Cboe publishes the implied volatility and the greeks
- * it marks each contract at, so this is a reduction of real quotes rather than
- * a model's output. Every price is optional because a strike far from the money
- * genuinely has no two-sided market, and `iv` is absent rather than zero when
- * the upstream could not solve one — a zero volatility is not a volatility.
+ * Every figure is optional, and that is a property of real chains rather
+ * than defensiveness: a strike far from the money has no two-sided market,
+ * and Nasdaq prints `--` where it has no figure — for volume and open
+ * interest as much as for a quote, and never a literal zero — so `--` arrives
+ * as absent. There is no implied vol and no greek: no keyless source
+ * publishes either honestly (`design/chain-from-nasdaq.md`, section 4).
  */
 export interface ApiChainRow {
 	strike: number;
 
+	callLast?: number;
+	callChange?: number;
 	callBid?: number;
 	callAsk?: number;
+	putLast?: number;
+	putChange?: number;
 	putBid?: number;
 	putAsk?: number;
 
-	/*
-	 * Greeks and implied vol are carried **per leg**, not per strike.
-	 *
-	 * Gamma and vega are equal for a call and a put at the same strike by
-	 * put-call parity, so collapsing them looks harmless — but theta is not, and
-	 * implied vol is routinely not: skew is precisely the difference between the
-	 * two, and it is one of the things a chain is read for. An earlier version of
-	 * this shape carried one set and the grid rendered the put side as
-	 * `theta * 0.94` and `iv * 1.03`, which invented a skew rather than reporting
-	 * one. The upstream publishes both sides; this carries both sides.
-	 */
-	callIv?: number;
-	putIv?: number;
-	callDelta?: number;
-	putDelta?: number;
-	callGamma?: number;
-	putGamma?: number;
-	callVega?: number;
-	putVega?: number;
-	callTheta?: number;
-	putTheta?: number;
-
-	callVolume: number;
-	putVolume: number;
-	callOI: number;
-	putOI: number;
+	callVolume?: number;
+	putVolume?: number;
+	callOI?: number;
+	putOI?: number;
 }
 
 export interface ApiExpiry {
@@ -979,31 +962,40 @@ export interface ApiExpiry {
 /**
  * One expiry's chain, windowed around the money.
  *
- * A real chain runs to thousands of contracts — AAPL's payload is 1.6 MB — so
- * the strike window is applied server-side. The ratios and `maxPain` are
- * computed over the *whole* expiry before windowing, because open interest far
- * from the money is exactly what moves them.
+ * Nasdaq's whole chain runs to thousands of contracts — 1,799 strikes for
+ * AAPL — so the strike window is applied server-side. The ratios and
+ * `maxPain` are computed over the *whole* expiry before windowing, because
+ * open interest far from the money is exactly what moves them.
  */
 export interface ApiChain {
 	symbol: string;
-	spot: number;
+	/**
+	 * The price store's price, as the terminal header shows it. Absent when no
+	 * snapshot answered: then there is no spot rule, no in-the-money shading
+	 * and no straddle, and the window sits on the middle strikes.
+	 */
+	spot?: number;
 	/** Every listed expiry, ascending. What the expiry chips render. */
 	expiries: ApiExpiry[];
 	/** The expiry these rows belong to. */
 	expiry: string;
 	dte: number;
 	rows: ApiChainRow[];
-	/** At-the-money implied vol for this expiry, as a fraction. */
-	atmIv?: number;
-	/** The underlying's 30-day implied vol, as a fraction. */
-	iv30?: number;
-	/** S × IV × √T for this expiry, in currency units. */
-	expectedMove?: number;
+	/**
+	 * The at-the-money straddle: the call's and put's bid/ask mids added, at
+	 * the listed strike nearest spot. Absent without spot, or without a
+	 * two-sided market on both legs there — never filled from the last trade.
+	 */
+	straddle?: number;
+	/** The strike `straddle` was read at. */
+	straddleStrike?: number;
 	maxPain?: number;
 	putCallOI?: number;
 	putCallVolume?: number;
+	/** Sums of the open interest published; a `--` adds nothing. */
 	totalCallOI: number;
 	totalPutOI: number;
+	/** When we read the chain: Nasdaq's answer carries no time of its own. */
 	at: number;
 }
 
@@ -2059,7 +2051,6 @@ export interface ApiPrefs {
 	defaultSymbol?: string;
 	chartRange: BarRange;
 	drawerTab: DrawerTab;
-	showGreeks: boolean;
 	/**
 	 * The chart's dashed mean overlays (#205): the 20-day and 200-day means the
 	 * two trend checks read. View choices, like the range. A document written
@@ -2217,7 +2208,6 @@ export interface ApiPrefsPatch {
 	chartRange?: BarRange;
 	/** Unused — the drawer always opens on Overview. See `ApiPrefs`. */
 	drawerTab?: DrawerTab;
-	showGreeks?: boolean;
 	showMean20?: boolean;
 	showMean200?: boolean;
 	refreshSeconds?: number;
