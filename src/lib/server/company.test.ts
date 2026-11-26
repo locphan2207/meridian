@@ -27,7 +27,6 @@ vi.mock('./sources/nasdaq', () => ({
 	shortInterest: async () => null,
 	optionChain: (s: string) => reads.chain(s)
 }));
-vi.mock('./sources/cboe', () => ({}));
 vi.mock('./shortFloat', () => ({ shortOf: () => undefined }));
 vi.mock('./tape', () => ({ BENCHMARK: 'SPY', nasdaqSpelling: (s: string) => s }));
 

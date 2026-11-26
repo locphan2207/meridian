@@ -235,7 +235,7 @@ describe('parseWatchlist', () => {
 
 /**
  * Rows from one live answer at 06:09 ET on 20 October 2026, before the open.
- * Each was checked against Cboe's closes: GEV's move runs from Monday's
+ * Each was checked against another feed's closes: GEV's move runs from Monday's
  * $908.44 close; AEE has not traded, so its price is Monday's close and its
  * move is Monday's whole session against Friday.
  */

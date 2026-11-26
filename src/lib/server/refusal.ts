@@ -35,7 +35,7 @@ export function describeBody(contentType: string | null, body: string): string {
 
 	// Cloudflare's WAF page: "Sorry, you have been blocked" under the title
 	// "Attention Required! | Cloudflare", and a Ray ID that names the block.
-	// Cboe's feed answered with it on 20 November 2026 (`domain/cboeAnswer.ts`).
+	// An upstream's feed answered with it on 20 November 2026.
 	if (/cloudflare/i.test(text) && /you have been blocked|attention required/i.test(text)) {
 		const ray = text.match(/ray id:?\s*(?:<[^>]*>\s*)*([0-9a-f]{8,})/i)?.[1];
 		return `CDN block page (Cloudflare, you have been blocked${ray ? `, Ray ID ${ray}` : ''})`;

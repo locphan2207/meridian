@@ -156,7 +156,7 @@ try {
 				num(s.px) && num(s.prevClose) && num(s.pct),
 				s
 			);
-			check(`${s.symbol} names its source`, s.source === 'cboe' || s.source === 'nasdaq', s.source);
+			check(`${s.symbol} names its source`, s.source === 'nasdaq', s.source);
 		}
 	});
 

@@ -10,8 +10,7 @@ comes from a public source that charges nothing and asks for no account:
 
 | Source | What it fills |
 | --- | --- |
-| **Cboe** delayed quotes | The option chain — every listed contract with its real bid/ask, implied volatility, greeks and open interest — plus 30-day implied vol |
-| **Nasdaq** | The company's name and website on Overview's profile, fundamentals, analyst ratings and price targets, short interest's settlement date and change (when its report is the one finviz printed), daily and intraday bars, the next earnings date, the reported earnings history, extended-hours prints, listing search, the news wire, a ~5,800-name universe for the screener, the batch quotes behind every price on screen (the server's price store), and the map's industry labels |
+| **Nasdaq** | The company's name and website on Overview's profile, fundamentals, analyst ratings and price targets, short interest's settlement date and change (when its report is the one finviz printed), daily and intraday bars, the next earnings date, the reported earnings history, extended-hours prints, the option chain (every listed contract with its bid, ask, last, volume and open interest — no implied volatility or greeks), listing search, the news wire, a ~5,800-name universe for the screener, the batch quotes behind every price on screen (the server's price store), and the map's industry labels |
 | **finviz** | Short interest on the Signals tab and in its check: shares short, percent of float, days to cover and the float, from its quote page as a daily morning scrape reads it (`scrape/targets.json`) |
 | **State Street** | The market map's population: the S&P 500's members, index weights and GICS sectors, from the daily holdings of SPY and the eleven Select Sector SPDRs |
 | **CNN** | The Fear & Greed index |
@@ -131,9 +130,10 @@ right, in rough order of how much they mattered:
   they could never disagree — one check counted twice, inflating conviction.
 - **The option chain is real contracts.** Prices came from what the code called
   "a caricature of Black–Scholes", with a fake volatility smile, ramped deltas
-  and seeded open interest. The put-side greeks were the call-side values times
-  0.94, 0.98 and 1.03 — an invented skew, which is one of the few things a chain
-  is read to discover.
+  and seeded open interest — an invented skew, which is one of the few things a
+  chain is read to discover. It is now what Nasdaq lists: bid, ask, last, volume
+  and open interest, and no implied volatility or greeks, which no keyless source
+  publishes (`design/chain-from-nasdaq.md`).
 - **The map and screener can update at all.** Both were module-level constants
   evaluated once at import. The map's day moves were also a *second, independent*
   set of hand-written numbers, so TSLA could render green in the watchlist and red
@@ -248,8 +248,8 @@ mark that can never be set still makes a claim by existing.
   counts them. The figures are Nasdaq's at each hour: from 20:00 ET it reports
   the official close, which can differ by a few cents from the 4:00 PM print it
   showed after hours (BRK.B $540.46, then $539.82, on 20 October 2026).
-- **Screener columns cover listings over $10B only.** P/E, yield, beta, RSI, IV
-  rank and consensus are eight upstream reads a company, so a warmer reads them
+- **Screener columns cover listings over $10B only.** P/E, yield, beta, RSI
+  and consensus are eight upstream reads a company, so a warmer reads them
   hourly for the ~920 listings over $10B, and nothing below. A filter or sort
   on one of those columns says how many names it could not check — "RSI < 30
   could not check 4,402" — because a name with no value is never counted as
