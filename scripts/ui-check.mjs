@@ -1207,10 +1207,11 @@ async function contrastCheck(page, where) {
 /**
  * The narrowest gap between two neighbouring heads of the option grid.
  *
- * With the greeks shown the grid is eighteen 1fr columns, and each side's
- * heads align to the same edge, so a column only as wide as "OPEN INT" put it
- * flush against the head beside it: "OPEN INTVOLUME" at 390 and at 820, with
- * no rule broken and nothing clipped. This measures the text, not the cells —
+ * When the grid carried the greeks it was eighteen 1fr columns, and each
+ * side's heads align to the same edge, so a column only as wide as "OPEN INT"
+ * put it flush against the head beside it: "OPEN INTVOLUME" at 390 and at
+ * 820, with no rule broken and nothing clipped. It is twelve now, and the
+ * check stays. This measures the text, not the cells —
  * a `.th` spills into its padding by design — so it is the gap a reader sees.
  */
 async function chainHeadGap(page) {
@@ -4222,7 +4223,7 @@ async function suiteRailContext(browser) {
  *   after choosing one from the menu, which is driven by the keyboard alone.
  * - Nothing in the tab is green or red: every drawn colour is read and any
  *   saturated one in the gain or loss hues fails, at 1440 and at 390.
- * - At 390 each of the three views (Quotes, Volume and OI, Greeks) is five
+ * - At 390 each of the three views (Quotes, Last, Volume and OI) is five
  *   columns that do not scroll sideways, and holds the floor, contrast and
  *   44px targets; at 1440, the floor, contrast and 24px targets.
  * - A name with no listed options still says so.
@@ -4379,7 +4380,7 @@ async function suiteChain(browser) {
 		});
 		check('390: the expiry chips are one deliberate sideways row of 44px chips', track.sideways && track.height >= 44, track);
 
-		for (const name of ['Quotes', 'Volume and OI', 'Greeks']) {
+		for (const name of ['Quotes', 'Last', 'Volume and OI']) {
 			await page.locator('#drawer-panel .views button', { hasText: name }).click();
 			await sleep(400);
 			const grid = await page.evaluate(() => {
