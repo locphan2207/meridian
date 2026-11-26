@@ -251,14 +251,6 @@ describe('the chain strip', () => {
 		...over
 	});
 
-	it('prints ATM IV for this expiry', () => {
-		expect(chainView(chain({ atmIv: 0.25, iv30: 0.3 }))?.iv).toBe('25.0%');
-	});
-
-	it('is a dash without ATM IV, never the 30-day figure', () => {
-		expect(chainView(chain({ iv30: 0.3 }))?.iv).toBe('—');
-	});
-
 	it('bands put/call as Signals does, and has no note under a dash', () => {
 		expect(chainView(chain({ putCallOI: 0.82 }))?.pcrNote).toBe('Balanced');
 		const none = chainView(chain());

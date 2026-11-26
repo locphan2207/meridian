@@ -181,7 +181,7 @@ describe('the account', () => {
 
 		const account = await accounts.readAccount(await sessionOf(ada.store));
 		expect(account.user.email).toBe(ACCOUNT.email);
-		expect(account.prefs.showGreeks).toBe(true);
+		expect(account.prefs.showMean20).toBe(true);
 	});
 
 	it('patches a name and a preference, and answers with the settled state', async () => {

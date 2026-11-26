@@ -1172,6 +1172,22 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-26 — the chain tab on Nasdaq** (PR A of
+  `design/chain-from-nasdaq.md`). One whole-chain read a name, held five
+  minutes; switching expiry reads nothing upstream. Desk grid is six a side,
+  mirrored — Last, Change, Volume, OI, Bid, Ask | Strike | Bid, Ask, OI,
+  Volume, Change, Last — and the phone's views are Quotes, Last, and Volume
+  and OI. The strip is three tiles: the at-the-money straddle ("4.71 · 1.3%
+  of spot", with spot ± it under the figure and the strike it was read at),
+  put/call OI and max pain, which now prints as its strike does (352.5, not
+  353). Under it, "Nasdaq · read 9:25 PM PST" on the reader's clock; no
+  "delayed" wording, because the delay has not been measured (the session
+  was closed for Thanksgiving). With no spot the grid draws no rule, no
+  shading and no straddle, and the footnote drops "Shaded cells are in the
+  money". `showGreeks` is gone from the preferences; a `PATCH` still naming
+  it is ignored, as any unknown key already was, so an old tab's range is
+  not lost with it.
+
 - **2026-11-26 — implied vol leaves the product, shipped** (owner approved
   `design/chain-from-nasdaq.md`, decisions 4–7; PR B). Cboe's delayed-quotes
   API went behind Cloudflare, and no keyless source publishes implied vol:

@@ -24,7 +24,7 @@
 	 * grid. Real chains exist for a minority of listings, and a real read can
 	 * fail, so the tab has to say which is true — and the two that leave nothing
 	 * behind are the ones that must not be confused. "No listed options" is a
-	 * claim about the name; a Cboe outage or a paywall refusal makes no claim
+	 * claim about the name; a Nasdaq failure or a paywall refusal makes no claim
 	 * about it at all. `domain/failure.ts` holds the order.
 	 */
 	const api = $derived(chainStore.get(symbol, terminal.expiry));
@@ -96,8 +96,8 @@
 		onretry={() => chainStore.load(symbol, terminal.expiry, true)}
 	/>
 {:else}
-	<!-- Settled with nothing and nothing failed: Cboe serves chains per options
-	     root, and most listings have none. An ordinary fact about the symbol. -->
+	<!-- Settled with nothing and nothing failed: Nasdaq says "Options are not
+	     available for this symbol" for most listings. An ordinary fact about it. -->
 	<div class="placeholder">
 		<p class="none">No listed options for {symbol}.</p>
 	</div>

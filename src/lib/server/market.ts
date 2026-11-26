@@ -40,7 +40,6 @@ import { sameReport } from '$lib/domain/finvizShort';
 import { perShareShown } from '$lib/domain/splits';
 import { cached } from './cache';
 import { positioningOf, type Positioning } from './chain';
-import * as cboe from './sources/cboe';
 import * as prices from './prices';
 import * as nasdaq from './sources/nasdaq';
 import { dailyBars, splitsOf } from './splits';
@@ -527,7 +526,7 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		nasdaq.targets(sym),
 		dailyBars(sym, 400),
 		dailyBars(BENCHMARK, 400),
-		cboe.chain(sym)
+		nasdaq.optionChain(sym)
 	]);
 
 	const classified = await classifying;
@@ -541,7 +540,7 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	const targetData = ok(settled[3] as PromiseSettledResult<nasdaq.NasdaqTargets | null>);
 	const history = ok(settled[4] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
 	const bench = ok(settled[5] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
-	const chainData = ok(settled[6] as PromiseSettledResult<cboe.CboeChain | null>);
+	const chainData = ok(settled[6] as PromiseSettledResult<nasdaq.OptionChainRead | null>);
 
 	// Every identity read *failed*: that is the feed down or refusing us, not
 	// a symbol nobody has heard of, and it keeps its status rather than being

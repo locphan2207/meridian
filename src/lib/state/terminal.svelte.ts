@@ -27,7 +27,7 @@ export const TAB_HINTS: Record<TabId, string> = {
 	// The other half of "who is positioned": Signals reads it from what people
 	// say and trade, this from what they filed.
 	ownership: 'Who owns it, and who has been trading it',
-	chain: 'Strikes, quotes and greeks by expiry'
+	chain: 'Strikes, quotes and open interest by expiry'
 };
 
 class TerminalState {
@@ -48,9 +48,6 @@ class TerminalState {
 	 * anything knows which expiries this symbol lists.
 	 */
 	expiry = $state<string | undefined>(undefined);
-
-	/** Design tweak: hides the option chain's greek columns. */
-	showGreeks = $state(true);
 
 	/**
 	 * The chart's dashed mean overlays (#205), drawn on the daily ranges: the
