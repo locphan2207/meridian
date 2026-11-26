@@ -158,8 +158,15 @@ describe('applyPrefsPatch', () => {
 		expect(() => applyPrefsPatch(base(), { refreshSeconds: MIN_REFRESH_SECONDS - 1 })).toThrow();
 		expect(() => applyPrefsPatch(base(), { refreshSeconds: MAX_REFRESH_SECONDS + 1 })).toThrow();
 		expect(() => applyPrefsPatch(base(), { refreshSeconds: 20.5 })).toThrow();
-		expect(() => applyPrefsPatch(base(), { showGreeks: 'yes' as never })).toThrow();
+		expect(() => applyPrefsPatch(base(), { showMean20: 'yes' as never })).toThrow();
 		expect(() => applyPrefsPatch(base(), { chartRange: '2W' as never })).toThrow();
+	});
+
+	it('ignores showGreeks, which left with the chain\'s greeks, so an old tab\'s range still lands', () => {
+		const next = applyPrefsPatch(base(), { chartRange: '1Y', showGreeks: false } as never);
+		expect(next.chartRange).toBe('1Y');
+		expect(next).not.toHaveProperty('showGreeks');
+		expect(prefsFromStore({ showGreeks: false }, 1)).not.toHaveProperty('showGreeks');
 	});
 
 	it('names the offending field, because a form has to mark one', () => {

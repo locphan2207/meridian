@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { envelopeVerdict } from './nasdaqEnvelope';
 
@@ -72,6 +73,16 @@ describe('envelopeVerdict', () => {
 		expect(envelopeVerdict({ data: null, status: { rCode: 503, bCodeMessage: null } })).toEqual({
 			kind: 'fault',
 			message: 'Nasdaq answered rCode 503 with no data'
+		});
+	});
+
+	it('reads "Something went wrong" (1000) as a fault, the chain\'s BRK.B answer', () => {
+		const body = JSON.parse(
+			readFileSync(new URL('./fixtures/nasdaq/option-chain-BRKB-vendor-fault.json', import.meta.url), 'utf8')
+		);
+		expect(envelopeVerdict(body)).toEqual({
+			kind: 'fault',
+			message: 'Nasdaq: Something went wrong.Please try again later.'
 		});
 	});
 });

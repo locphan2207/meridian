@@ -49,9 +49,6 @@ class TerminalState {
 	 */
 	expiry = $state<string | undefined>(undefined);
 
-	/** Design tweak: hides the option chain's greek columns. */
-	showGreeks = $state(true);
-
 	/**
 	 * The chart's dashed mean overlays (#205), drawn on the daily ranges: the
 	 * 20-day and 200-day means the two trend checks judge the price against.

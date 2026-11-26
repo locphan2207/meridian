@@ -558,7 +558,7 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		nasdaq.targets(sym),
 		dailyBars(sym, 400),
 		dailyBars(BENCHMARK, 400),
-		cboe.chain(sym)
+		nasdaq.optionChain(sym)
 	]);
 
 	const classified = await classifying;
@@ -572,7 +572,7 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	const targetData = ok(settled[3] as PromiseSettledResult<nasdaq.NasdaqTargets | null>);
 	const history = ok(settled[4] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
 	const bench = ok(settled[5] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
-	const chainData = ok(settled[6] as PromiseSettledResult<cboe.CboeChain | null>);
+	const chainData = ok(settled[6] as PromiseSettledResult<nasdaq.OptionChainRead | null>);
 
 	// Every identity read *failed*: that is the feed down or refusing us, not
 	// a symbol nobody has heard of, and it keeps its status rather than being
@@ -615,7 +615,8 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 
 	/* Volatility, implied against realised ------------------------------- */
 
-	const iv30 = chainData?.quote.iv30;
+	// Nasdaq's chain carries no implied vol, and Cboe's went with Cboe.
+	const iv30: number | undefined = undefined;
 	const realised30 = realisedVol(closes, 30);
 	const volHistory = rollingVol(closes, 30);
 

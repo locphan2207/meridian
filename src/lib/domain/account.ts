@@ -237,7 +237,7 @@ export const MAX_REFRESH_SECONDS = 300;
  * What a new account gets.
  *
  * These mirror the app's own initial state — `terminal.range` opens on `3M`,
- * `showGreeks` true, the feed polling every 20 seconds — so signing up changes
+ * the 20-day mean on, the feed polling every 20 seconds — so signing up changes
  * nothing about how the terminal behaves. The settings a reader first sees are
  * a description of what they already had.
  *
@@ -249,7 +249,6 @@ export const DEFAULT_PREFS: Omit<ApiPrefs, 'updatedAt'> = {
 	defaultView: 'terminal',
 	chartRange: '3M',
 	drawerTab: 'overview',
-	showGreeks: true,
 	showMean20: true,
 	showMean200: false,
 	refreshSeconds: 20
@@ -280,8 +279,8 @@ const knownOr = <T extends string>(value: unknown, allowed: readonly T[], fallba
  * Signals rather than fall back to Overview — that is where its figures went.
  * The patch path needs the same mapping for a different reader: a browser
  * still running the bundle from before the deploy sends `'sentiment'`, and
- * rejecting it would fail that whole `PATCH` as `pref_invalid`, the range and
- * greeks riding in it lost too — the bug `DRAWER_TABS` describes.
+ * rejecting it would fail that whole `PATCH` as `pref_invalid`, the range
+ * riding in it lost too — the bug `DRAWER_TABS` describes.
  *
  * An alias, not a default. Only the ids listed here are rewritten; anything
  * else unknown still falls back on read and still rejects on write.
@@ -311,7 +310,6 @@ export function prefsFromStore(data: Record<string, unknown> | undefined, at: nu
 		defaultView: knownOr(stored.defaultView, VIEWS, DEFAULT_PREFS.defaultView),
 		chartRange: knownOr(stored.chartRange, BAR_RANGES, DEFAULT_PREFS.chartRange),
 		drawerTab: knownOr(drawerTabAlias(stored.drawerTab), DRAWER_TABS, DEFAULT_PREFS.drawerTab),
-		showGreeks: typeof stored.showGreeks === 'boolean' ? stored.showGreeks : DEFAULT_PREFS.showGreeks,
 		showMean20: typeof stored.showMean20 === 'boolean' ? stored.showMean20 : DEFAULT_PREFS.showMean20,
 		showMean200: typeof stored.showMean200 === 'boolean' ? stored.showMean200 : DEFAULT_PREFS.showMean200,
 		refreshSeconds: number(stored.refreshSeconds, DEFAULT_PREFS.refreshSeconds),
@@ -355,6 +353,11 @@ export function chartMeansFromLocal(raw: string | null | undefined): ChartMeans 
  * is explicitly `null`: absent means "leave it", and `null` on `defaultSymbol`
  * means "there is none". Without the second there would be no way to unpin a
  * symbol, since the empty string is not a value this contract admits.
+ *
+ * A key this contract does not carry is ignored, as it always was. That now
+ * includes `showGreeks`, which left with the chain's greeks (26 November
+ * 2026): a tab still running the bundle from before the deploy sends it, and
+ * rejecting it would lose the range riding in the same `PATCH`.
  */
 export function applyPrefsPatch(
 	current: Omit<ApiPrefs, 'updatedAt'>,
@@ -367,7 +370,6 @@ export function applyPrefsPatch(
 	if ('drawerTab' in patch) {
 		next.drawerTab = oneOf(drawerTabAlias(patch.drawerTab), DRAWER_TABS, 'drawerTab');
 	}
-	if ('showGreeks' in patch) next.showGreeks = flag(patch.showGreeks, 'showGreeks');
 	if ('showMean20' in patch) next.showMean20 = flag(patch.showMean20, 'showMean20');
 	if ('showMean200' in patch) next.showMean200 = flag(patch.showMean200, 'showMean200');
 

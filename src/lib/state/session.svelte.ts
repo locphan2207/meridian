@@ -138,7 +138,6 @@ class SessionState {
 
 	#applyPrefs(prefs: ApiPrefs): void {
 		terminal.range = prefs.chartRange;
-		terminal.showGreeks = prefs.showGreeks;
 		terminal.showMean20 = prefs.showMean20;
 		terminal.showMean200 = prefs.showMean200;
 		this.#watchPrefs();
@@ -196,7 +195,6 @@ class SessionState {
 				// Read each so the effect depends on each.
 				const snapshot = [
 					terminal.range,
-					terminal.showGreeks,
 					terminal.showMean20,
 					terminal.showMean200
 				];
@@ -229,7 +227,6 @@ class SessionState {
 			void account.patchAccount({
 				prefs: {
 					chartRange: terminal.range,
-					showGreeks: terminal.showGreeks,
 					showMean20: terminal.showMean20,
 					showMean200: terminal.showMean200
 				}
