@@ -36,7 +36,7 @@
 		<div class="v">{data.straddle} <span class="aside">· {data.straddlePct}</span></div>
 		<div class="sub">
 			{#if data.track}
-				<span class="fig">{data.straddleLo} – {data.straddleHi}</span>{#if data.straddleAt}<span> · {data.straddleAt}</span>{/if}
+				<span class="fig">{data.straddleLo} – {data.straddleHi}</span>{#if data.straddleAt}&nbsp;· {data.straddleAt}{/if}
 				<span class="track" role="img" aria-label={data.trackLabel}>
 					<span class="band" style:left={pct(data.track.left)} style:width={pct(data.track.width)}
 					></span>
@@ -47,7 +47,7 @@
 					<span>{data.track.to.toLocaleString('en-US')}</span>
 				</span>
 			{:else if data.straddleAt}
-				<span class="fig">{data.straddleLo} – {data.straddleHi}</span> · {data.straddleAt}
+				<span class="fig">{data.straddleLo} – {data.straddleHi}</span>&nbsp;· {data.straddleAt}
 			{:else}
 				{data.S === undefined ? 'No spot price to center it on' : 'No two-sided market at the money'}
 			{/if}

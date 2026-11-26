@@ -238,6 +238,10 @@ describe('chainView', () => {
 		expect(tokyo.provenance).toBe('Nasdaq · read 10:23 AM GMT+9');
 	});
 
+	it('prints max pain as its strike is printed, never rounded off it (352.5, not 353)', () => {
+		expect(chainView(chain({ maxPain: 352.5 }))!.maxPain).toBe('352.5');
+	});
+
 	it('gives the menu a year', () => {
 		expect(chainView(chain())!.expiries[1].long).toBe('Jan 19, 2029');
 	});

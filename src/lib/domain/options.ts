@@ -421,7 +421,7 @@ export function chainView(
 		split: oiSplit(api.totalCallOI, api.totalPutOI),
 		callOI: api.totalCallOI.toLocaleString('en-US'),
 		putOI: api.totalPutOI.toLocaleString('en-US'),
-		maxPain: api.maxPain === undefined ? NONE : num(api.maxPain, 0),
+		maxPain: api.maxPain === undefined ? NONE : strikeLabel(api.maxPain, step),
 		spotIndex,
 		provenance: `Nasdaq · read ${readingTime(api.at, clock.now ?? Date.now(), {
 			seconds: false,
