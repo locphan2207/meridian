@@ -18,7 +18,7 @@ npm run design:snapshot
 
 ## Why there is a server at all
 
-Cboe, Nasdaq, CNN and Stocktwits all answer without a key. None sends CORS
+Nasdaq, CNN and Stocktwits all answer without a key. None sends CORS
 headers, and CNN answers `418` unless the `Referer` names one of its own pages —
 a web page can only send its own address there. The browser therefore cannot
 read a single upstream, and `src/routes/api/` exists solely to
@@ -59,7 +59,7 @@ the screener's RSI column and the drawer's RSI check cannot disagree.
 ```
 routes/api/              forty-two endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
-    lib/server/sources/{cboe,nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,wikipedia,commons}.ts
+    lib/server/sources/{nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,wikipedia,commons}.ts
       lib/server/{http,cache,respond}.ts
         lib/domain/      the same pure logic, shared
 
@@ -422,7 +422,7 @@ swept from Nasdaq's batch quote on a schedule: **one source and one shared
 read** for every feature, instead of each feature pricing what it draws. The
 load on Nasdaq is flat — about 3.3 requests a second in the session, the same
 for one reader or ten thousand — and known in advance, which is what a CDN that
-refuses bursts rewards. Cboe stays for the option chain only.
+refuses bursts rewards. The option chain is Nasdaq's too; nothing on screen is implied volatility.
 Nothing is written anywhere; a restart refills it in about two minutes. It
 always runs, in dev and production, started from `hooks.server.ts` `init`;
 there is no switch and no second price path (owner, 5 November 2026 — one user,
@@ -1158,10 +1158,10 @@ and the map tile's hover hairline are kept under it; everything else goes.
   another session's; the volume is the batch quote's, else the quote page's.
   A name the store does not hold yet waits for its first sweep, is promoted,
   and is priced meanwhile by one Nasdaq quote read (`domain/dayMove.ts`).
-  **Cboe is not a price source** (owner, 5 November 2026): it has no batch
-  endpoint, so a 1,024-name fast tier would be about 51 requests a second
-  against it, and one price source is what makes every feature agree. It is
-  read for the option chain alone. The extended
+  Nasdaq is the one price source (owner, 5 November 2026), so every feature
+  agrees. Cboe, which once answered the option chain, went behind Cloudflare
+  on 25 November 2026: the chain moved to Nasdaq, implied vol left the
+  product, and `sources/cboe.ts` is deleted. The extended
   print is never the headline: a delayed quote that follows the extended
   session answered INTC on a Saturday at Friday's after-hours trade beside a
   previous close already rolled to Friday's regular close, and read its
@@ -1186,7 +1186,7 @@ and the map tile's hover hairline are kept under it; everything else goes.
   security-type field and prices each at its parent's market cap
   (`domain/equity.ts`).
 - **The Option Chain tab is drawn only where there is a chain.** It is hidden
-  once the nearest-expiry read has settled with none — Cboe down, a refusal, or
+  once the nearest-expiry read has settled with none — Nasdaq failing, a refusal, or
   "no listed options" — and shown while that read is pending (owner, 25
   November 2026; `domain/drawerTabs.ts`). The drawer then shows Overview if the
   chain was the chosen tab, without overwriting the choice. A dated expiry the
@@ -1280,11 +1280,12 @@ and the map tile's hover hairline are kept under it; everything else goes.
   of anyone running it. They were first drawn disabled with a label saying so;
   the owner had the buttons removed in October 2026, because a control that
   does nothing is a lie on the screen whose whole job is to be believed.
-- **Nothing on screen is implied volatility** (owner, 26 November 2026): no
-  keyless source publishes it, and computing it from delayed mids would look
-  exactly like the published figure and be ours (`design/chain-from-nasdaq.md`,
-  section 4). The Positioning card, the options-positioning check and the
-  screener carry none.
+- **The chain has no implied vol and no greeks, and nothing on screen is
+  implied volatility** (owner, 26 November 2026): Nasdaq's chain carries
+  neither, its greeks endpoint answers an IV of zero on every row, and
+  computing either from delayed mids would look exactly like the published
+  figure and be ours (`design/chain-from-nasdaq.md`, section 4). The
+  Positioning card, the options-positioning check and the screener carry none.
 - The root `README.md` has the full list under "Known gaps, all deliberate".
 
 ## Where the detail lives

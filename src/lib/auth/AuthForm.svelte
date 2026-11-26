@@ -28,8 +28,8 @@
 		<h2>{title}</h2>
 		<!--
 			This read "Simulated data · no live brokerage connection." Half of it
-			stopped being true: every figure in the app now comes from Cboe, Nasdaq,
-			CNN and Stocktwits, and the status chip a route away says so in as many
+			stopped being true: every figure in the app now comes from Nasdaq, CNN
+			and Stocktwits, and the status chip a route away says so in as many
 			words — "no API key, nothing simulated". A disclaimer that understates
 			what the product does is still a false disclaimer, and this is the one
 			screen whose entire purpose is to be taken at face value.

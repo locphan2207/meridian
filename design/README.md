@@ -173,7 +173,7 @@ Every figure has **three** states, and they are three different answers:
 | Failed — we asked, the source refused | A scoped `ErrorPanel` on that panel only |
 
 Never a zero, never a plausible substitute, never a spinner. A fund has no P/E; a
-name with no listed options has no implied volatility; a listing younger than a
+name with no listed options has no put/call ratio; a listing younger than a
 year has no 52-week low. Those are facts, and drawing them as `0.00` is a lie the
 reader cannot detect.
 
@@ -545,9 +545,10 @@ any of them: the Ownership tab's two date columns are 6.8 and 8.4 of
 `--text-row`, and the
 option grid's floor the strike's 74px plus every column at its widest head
 ("OPEN INT", 6 of `--text-tag` in Geist Mono since #198) and 8px of air. That last floor holds at
-every width since #195: with the greeks shown the eighteen heads no longer fit
-the drawer at 11px, so the grid scrolls sideways at the desk as it does on a
-tablet, its head moving with its rows. Fixed widths that are not text keep
+every width since #195: below 1280 the twelve heads no longer fit the drawer
+at 11px, so the grid scrolls sideways as it does on a tablet, its head moving
+with its rows (with the eighteen heads of the greeks, until they went on 26
+November 2026, it did so at the desk too). Fixed widths that are not text keep
 their pixels; the screener's figure columns are those, and since #208 the
 name (from 140, 180 from 1600) and the sector (from 100, 124 from 1600) take
 the width beside the grid as fractions. The top bar's search field grew 220 → 242 there until #203 made it 190
@@ -899,7 +900,7 @@ The layout changes, not just the spacing:
   price, then the four-by-two grid across the full width — with the company
   name truncating rather than taking a second line (#202). The
   screener keeps eight of its twelve columns (it drops Sector from 1099 down,
-  and RSI, IV rank and Yield below 1024), the option chain's expiries are one
+  and RSI and Yield below 1024), the option chain's expiries are one
   row — as many as fit, the rest behind an "N later" menu, the chosen one
   always drawn — over a card of four readings, and the drawer's hint is what
   truncates when the tabs need the room.
@@ -1171,6 +1172,16 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-11-26 — Cboe deleted, the docs made true** (PR C of
+  `design/chain-from-nasdaq.md`; no design change). `sources/cboe.ts`, its
+  answer classifier and fixture are gone; Cloudflare's block page, which
+  `server/refusal.ts` still names, is kept as a fixture of its own. The
+  responsive notes lose the greeks and the IV rank column: the chain's twelve
+  heads scroll sideways below 1280, and the screener drops RSI and Yield, not
+  IV rank, below 1024. The screener's legacy eleven-field backup row stays
+  readable until after 4 December 2026, when every saved row will have been
+  rewritten.
 
 - **2026-11-26 — the chain tab on Nasdaq** (PR A of
   `design/chain-from-nasdaq.md`). One whole-chain read a name, held five

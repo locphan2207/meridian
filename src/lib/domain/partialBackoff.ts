@@ -3,7 +3,7 @@
  *
  * A read with a failed input is asked again sooner than a complete one, since
  * a one-off upstream blip should heal within about a minute. But an outage
- * that lasts (Cboe refusing our server answers every company `partial:
+ * that lasts (Nasdaq refusing our server answers every company `partial:
  * ['chain']`) must not be asked for every row every minute: each further
  * consecutive partial answer for the same name doubles the wait, up to the
  * complete read's own TTL. A complete answer resets the count to zero.

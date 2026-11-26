@@ -8,7 +8,7 @@
  *
  * ## On the headers
  *
- * Nasdaq and Cboe serve these paths to their own front ends, and Nasdaq in
+ * Nasdaq serves these paths to its own front end, and in
  * particular returns an empty body to a request with no `User-Agent`. Sending
  * a normal browser's headers is what makes the response parse rather than a
  * disguise — we are asking for the same public JSON their own pages ask for.
@@ -40,7 +40,7 @@ export class UpstreamError extends Error {
 		/**
 		 * The start of what the host sent with a status it was not asked for,
 		 * when one came back — so a caller that must tell "no such file" from
-		 * "refused" (`domain/cboeAnswer.ts`) reads the answer, not the number.
+		 * "refused" (`server/refusal.ts`) reads the answer, not the number.
 		 */
 		readonly answer?: { contentType: string | null; body: string }
 	) {

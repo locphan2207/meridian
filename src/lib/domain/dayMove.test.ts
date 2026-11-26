@@ -5,15 +5,15 @@ import { extendedMove } from './extendedBasis';
 /**
  * INTC on Saturday 31 October 2026. Friday's session closed at 65.76, down
  * 26.31 from Thursday's 92.07 (−28.58%); the last after-hours trade was 64.89
- * on Cboe and 64.88 on Nasdaq's extended-trading row.
+ * on a delayed quote and 64.88 on Nasdaq's extended-trading row.
  */
-const INTC_CBOE = { px: 64.89, prevClose: 65.76 };
+const INTC_DELAYED = { px: 64.89, prevClose: 65.76 };
 const INTC_CLOSE = { date: '2026-10-30', px: 65.76, change: -26.31, pct: -28.58 };
 const SATURDAY = new Date('2026-10-31T06:57:00Z');
 
 describe('dayMove', () => {
 	it("INTC on Saturday: Friday's close and Friday's move, not the after-hours trade", () => {
-		expect(dayMove('closed', INTC_CBOE, INTC_CLOSE)).toEqual({
+		expect(dayMove('closed', INTC_DELAYED, INTC_CLOSE)).toEqual({
 			px: 65.76,
 			pct: -28.58,
 			prevClose: 92.07,
@@ -29,7 +29,7 @@ describe('dayMove', () => {
 	});
 
 	it('after hours and before the open lock the same way', () => {
-		expect(dayMove('post', INTC_CBOE, INTC_CLOSE).px).toBe(65.76);
+		expect(dayMove('post', INTC_DELAYED, INTC_CLOSE).px).toBe(65.76);
 		expect(dayMove('pre', { px: 66.1, prevClose: 65.76 }, INTC_CLOSE)).toMatchObject({
 			px: 65.76,
 			pct: -28.58,
@@ -49,19 +49,19 @@ describe('dayMove', () => {
 		expect(dayMove('regular', { px: 67.1, prevClose: 65.76 }, INTC_CLOSE).px).toBe(67.1);
 	});
 
-	it('outside the session with no close, the move is absent rather than Cboe\'s', () => {
-		const m = dayMove('closed', INTC_CBOE, undefined);
+	it('outside the session with no close, the move is absent rather than a delayed quote\'s', () => {
+		const m = dayMove('closed', INTC_DELAYED, undefined);
 		expect(m).toEqual({ px: 64.89, closed: false });
 		expect(m.pct).toBeUndefined();
 		expect(m.prevClose).toBeUndefined();
 	});
 
 	it('an unknown session never reports a move', () => {
-		expect(dayMove(undefined, INTC_CBOE, INTC_CLOSE)).toEqual({ px: 64.89, closed: false });
+		expect(dayMove(undefined, INTC_DELAYED, INTC_CLOSE)).toEqual({ px: 64.89, closed: false });
 	});
 
 	it('an unchanged session is a zero, not an absence', () => {
-		const m = dayMove('closed', INTC_CBOE, { date: '2026-10-30', px: 65.76, change: 0, pct: 0 });
+		const m = dayMove('closed', INTC_DELAYED, { date: '2026-10-30', px: 65.76, change: 0, pct: 0 });
 		expect(m).toMatchObject({ pct: 0, prevClose: 65.76 });
 	});
 

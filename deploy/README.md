@@ -29,7 +29,7 @@ because the question will come up again.
 **The server has to be one long-lived process.** `server/cache.ts` holds every
 upstream answer in memory, coalesces identical requests, and refreshes stale
 entries in the background *after* the response has gone. That is what keeps
-Nasdaq and Cboe, neither of which publishes a rate limit, from seeing one
+Nasdaq, which publishes no rate limit, from seeing one
 request per visitor. The hourly collector and the market-hours warmers also need
 a server that is already up when the scheduler calls. Anything that starts a
 fresh process per request, or freezes one between requests, breaks the cache
