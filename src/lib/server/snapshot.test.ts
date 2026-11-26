@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * `snapshots()` over a price store built on fake sources (`setPriceStore`):
- * the headline is the store's, Nasdaq's, at every hour; Cboe answers `iv30`
- * and nothing else; the range is the `1D` read's. No test reaches an upstream.
+ * the headline is the store's, Nasdaq's, at every hour; Cboe is never read
+ * and nothing is implied vol; the range is the `1D` read's. No test reaches an upstream.
  */
 
 const reads = { iv30: vi.fn(), quote: vi.fn(), intraday: vi.fn(), calendar: vi.fn(), bars: vi.fn() };
@@ -67,7 +67,6 @@ function storeOf(
 
 beforeEach(() => {
 	for (const r of Object.values(reads)) r.mockReset();
-	reads.iv30.mockResolvedValue(undefined);
 	reads.intraday.mockResolvedValue([]);
 	reads.quote.mockResolvedValue(null);
 	reads.calendar.mockResolvedValue(null);
@@ -76,7 +75,7 @@ beforeEach(() => {
 afterEach(() => setPriceStore(undefined));
 
 describe('snapshots, from the price store', () => {
-	it('in the session: the store live price, its time and tier, the 1D range, Cboe for iv30 only', async () => {
+	it('in the session: the store live price, its time and tier, the 1D range, no Cboe and no iv30', async () => {
 		const store = storeOf({
 			INTC: { px: 67.1, pct: 2.0377, change: 1.34, volume: 41_000_000, session: 'regular' }
 		});
@@ -92,7 +91,6 @@ describe('snapshots, from the price store', () => {
 			pct: 2.0377,
 			prevClose: 65.76,
 			volume: 41_000_000,
-			iv30: 0.59,
 			source: 'nasdaq',
 			tier: 'fast',
 			open: 66,
@@ -102,6 +100,9 @@ describe('snapshots, from the price store', () => {
 		expect(snap.at - NOW).toBeLessThan(5_000);
 		// The batch carried the volume, so the quote page was not asked.
 		expect(reads.quote).not.toHaveBeenCalled();
+		// Cboe is not asked, even when it would answer an implied vol.
+		expect(reads.iv30).not.toHaveBeenCalled();
+		expect(snap).not.toHaveProperty('iv30');
 	});
 
 	it('outside the session: the last close and its move, the volume from the quote page', async () => {
@@ -237,7 +238,8 @@ describe('snapshots, from the price store', () => {
 		expect(snap.tier).toBeUndefined();
 		expect(snap.refreshMs).toBeUndefined();
 		expect(snap.basis).toBe('live');
-		expect(reads.iv30).toHaveBeenCalledWith('ARKK');
+		expect(reads.iv30).not.toHaveBeenCalled();
+		expect(snap).not.toHaveProperty('iv30');
 	});
 
 	it('nothing answering is no row: absent, never a zero', async () => {

@@ -39,7 +39,6 @@ const NOTHING: CheckInput = {
 	view: undefined,
 	daily: undefined,
 	positioning: undefined,
-	volatility: undefined,
 	targets: undefined,
 	crowd: undefined,
 	ownership: undefined,
@@ -232,6 +231,19 @@ describe('options positioning', () => {
 		expect(verdictAt(0.749)).toBe('NEUTRAL');
 		expect(verdictAt(1.004)).toBe('NEUTRAL');
 		expect(verdictAt(1.2)).toBe('BEARISH');
+	});
+
+	it('states the ratio alone, with no implied-vol note, and is still one of eleven', () => {
+		const checks = checksFor({ ...NOTHING, positioning: { putCallOI: 0.93 } as CheckInput['positioning'] });
+		expect(checks).toHaveLength(11);
+		const c = byName(checks, 'positioning');
+		expect(c.detail).toBe('Put/call 0.93 on open interest');
+		expect(c.value).toBe('0.93');
+		expect(c.detail).not.toMatch(/IV|realised/);
+	});
+
+	it('is ABSENT with no listed options', () => {
+		expect(byName(checksFor(NOTHING), 'positioning').detail).toBe('No listed options');
 	});
 });
 

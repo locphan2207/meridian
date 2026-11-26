@@ -29,13 +29,20 @@
  * `|` between fields, because a consensus has a space in it ("Strong Buy"):
  *
  * ```
- * AAPL|1762354800|1762340400|35.2104|0.41|1.11903|58.3127|42.5|Buy|41|-0.00812
- * symbol|at|fundamentalsAt|peTTM|dividendYield|beta|rsi14|ivRank|consensus|analystCount|relative5d
+ * AAPL|1762354800|1762340400|35.2104|0.41|1.11903|58.3127|Buy|41|-0.00812
+ * symbol|at|fundamentalsAt|peTTM|dividendYield|beta|rsi14|consensus|analystCount|relative5d
  * ```
+ *
+ * Until November 2026 a row had eleven fields, an IV rank eighth, between
+ * `rsi14` and `consensus`. Implied vol left the product when Cboe went behind
+ * Cloudflare, and the column with it; `unpackRow` still reads an eleven-field
+ * row and drops its eighth field, so the first load after that release is
+ * warm. Every row is rewritten within `MAX_AGE_MS`, so that branch can go a
+ * week after it ships.
  *
  * An empty field is a value the read did not have — absent, never zero. Times
  * are whole epoch seconds. Figures keep six significant digits, which is more
- * than any column draws (P/E to one decimal, RSI and IV rank to none) and a
+ * than any column draws (P/E to one decimal, RSI to none) and a
  * third shorter than a double's seventeen.
  *
  * Measured on the pass of 5 November 2026 — every listing over $2B — the
@@ -58,9 +65,9 @@
  * count — were last read in full. They are Nasdaq's six-hour figures, and the
  * warmer re-reads them only once they are that old (`FUNDAMENTALS_MS`), so a
  * pass after the first costs a name two Nasdaq requests (its daily bars and
- * the asset-class read beneath them) and Cboe's quote, rather than eight. That reuse is the warmer's, not a cache's: the
- * shared cache holds 2,000 entries and the warmer alone needs five a name, so
- * it never held them from one pass to the next. Kept in the backup, it makes
+ * the asset-class read beneath them) rather than eight. That reuse is the
+ * warmer's, not a cache's: the shared cache holds 2,000 entries and the
+ * warmer alone needs five a name, so it never held them from one pass to the next. Kept in the backup, it makes
  * the pass after a restart as cheap as the one before it.
  */
 
@@ -77,7 +84,6 @@ export interface ColumnRow {
 	dividendYield?: number;
 	beta?: number;
 	rsi14?: number;
-	ivRank?: number;
 	consensus?: string;
 	analystCount?: number;
 	relative5d?: number;
@@ -141,7 +147,6 @@ export function packRow(row: ColumnRow): string {
 		figure(row.dividendYield),
 		figure(row.beta),
 		figure(row.rsi14),
-		figure(row.ivRank),
 		(row.consensus ?? '').replaceAll(SEP, ' ').trim(),
 		figure(row.analystCount),
 		figure(row.relative5d)
@@ -152,8 +157,11 @@ export function packRow(row: ColumnRow): string {
 export function unpackRow(raw: unknown): ColumnRow | null {
 	if (typeof raw !== 'string') return null;
 	const f = raw.split(SEP);
-	if (f.length !== 11) return null;
-	const [symbol, at, fundamentalsAt, pe, dy, beta, rsi14, ivRank, consensus, analysts, rel] = f;
+	// Eleven fields is a row saved before the IV rank was removed: its eighth
+	// field is that rank, and it is dropped. Any other count is not a row.
+	if (f.length === 11) f.splice(7, 1);
+	if (f.length !== 10) return null;
+	const [symbol, at, fundamentalsAt, pe, dy, beta, rsi14, consensus, analysts, rel] = f;
 	const time = (s: string) => (/^\d+$/.test(s) ? Number(s) * 1000 : undefined);
 	// Empty is absent. A field that does not parse is absent too — never zero.
 	const num = (s: string) => {
@@ -173,7 +181,6 @@ export function unpackRow(raw: unknown): ColumnRow | null {
 	set('dividendYield', num(dy));
 	set('beta', num(beta));
 	set('rsi14', num(rsi14));
-	set('ivRank', num(ivRank));
 	set('consensus', consensus || undefined);
 	set('analystCount', num(analysts));
 	set('relative5d', num(rel));

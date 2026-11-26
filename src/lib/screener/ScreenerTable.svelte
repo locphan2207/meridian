@@ -16,7 +16,6 @@
 		{ key: 'pe', label: 'P/E', align: 'right' },
 		{ key: 'dy', label: 'Yield', align: 'right' },
 		{ key: 'rsi', label: 'RSI', align: 'right' },
-		{ key: 'ivr', label: 'IV rank', align: 'right' },
 		{ key: 'cons', label: 'Consensus', align: 'left' },
 		{ key: 'verdict', label: 'Signal', align: 'left' }
 	];
@@ -92,7 +91,7 @@
 	.header {
 		flex: none;
 		display: grid;
-		grid-template-columns: minmax(140px, 1.35fr) minmax(100px, 1fr) 80px 72px 72px 58px 62px 80px 60px 80px 84px 36px;
+		grid-template-columns: minmax(140px, 1.35fr) minmax(100px, 1fr) 80px 72px 72px 58px 62px 80px 80px 84px 36px;
 		align-items: stretch;
 		gap: 0 10px;
 		/* 40px on a desk (#208), the touch floor and its rule below 1024. */
@@ -172,7 +171,7 @@
 	 */
 	@media (min-width: 1600px) {
 		.header {
-			grid-template-columns: minmax(180px, 1.35fr) minmax(124px, 1fr) 80px 72px 72px 58px 62px 80px 60px 80px 84px 36px;
+			grid-template-columns: minmax(180px, 1.35fr) minmax(124px, 1fr) 80px 72px 72px 58px 62px 80px 80px 84px 36px;
 		}
 	}
 
@@ -180,7 +179,7 @@
 	 * Below 1100 the table drops columns rather than running off the edge.
 	 * `ScreenerRow` carries the same templates and hides the same cells.
 	 *
-	 * Twelve fixed columns and their gaps come to 1,108px, and nothing answered
+	 * Twelve fixed columns and their gaps came to 1,108px, and nothing answered
 	 * for the widths between the phone and 1100: at 768 `.rows` scrolled 326px
 	 * sideways, at 1000 94px and at 1024 70px, while the header — `flex: none`,
 	 * not part of that scroller — had the right-hand labels off the edge with no
@@ -194,7 +193,7 @@
 	 */
 	@media (max-width: 1099px) {
 		.header {
-			grid-template-columns: minmax(140px, 1fr) 80px 72px 72px 58px 62px 80px 60px 80px 84px 36px;
+			grid-template-columns: minmax(140px, 1fr) 80px 72px 72px 58px 62px 80px 80px 84px 36px;
 		}
 
 		.head:nth-child(2) {
@@ -203,13 +202,13 @@
 	}
 
 	/*
-	 * 768–1023 keeps eight of the twelve: the name, the last, the move, market
+	 * 768–1023 keeps eight of the eleven: the name, the last, the move, market
 	 * cap, P/E, consensus, the signal and the watch toggle.
 	 *
-	 * RSI and IV rank are two of the inputs the Signal column already reduces,
-	 * and the drawer's Signals tab shows each in full one tap away; Yield is the
-	 * least-read fundamental beside P/E. Three of the six Pro columns stay, so
-	 * the paid table still looks like itself on a tablet. The name takes what is
+	 * RSI is one of the inputs the Signal column already reduces, and the
+	 * drawer's Signals tab shows it in full one tap away; Yield is the
+	 * least-read fundamental beside P/E. (An IV rank column went with implied
+	 * vol in November 2026.) The name takes what is
 	 * left, as on the phone.
 	 */
 	@media (max-width: 1023px) {
@@ -218,17 +217,17 @@
 		}
 
 		.head:nth-child(2),
-		.head:nth-child(n + 7):nth-child(-n + 9) {
+		.head:nth-child(n + 7):nth-child(-n + 8) {
 			display: none;
 		}
 	}
 
 	/*
 	 * Below 768 the table keeps four columns: the name, the last, the move, and
-	 * the watch toggle. `ScreenerRow` hides the same eight and must stay in step
+	 * the watch toggle. `ScreenerRow` hides the same seven and must stay in step
 	 * with the template here — see its own note on why they are not one file.
 	 *
-	 * Twelve fixed columns come to 966px. On a 390px screen that ran the header
+	 * Twelve fixed columns came to 966px. On a 390px screen that ran the header
 	 * off the right edge with no way to scroll it (the header is `flex: none`,
 	 * only `.rows` scrolls), so the labels above the visible cells were the
 	 * wrong ones and everything from Mkt cap rightwards was unreachable. Sorting
@@ -262,7 +261,7 @@
 		}
 
 		.head:nth-child(2),
-		.head:nth-child(n + 5):nth-child(-n + 11) {
+		.head:nth-child(n + 5):nth-child(-n + 10) {
 			display: none;
 		}
 	}

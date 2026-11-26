@@ -12,8 +12,10 @@
 	let { s, pending }: Props = $props();
 </script>
 
-<!-- The evidence behind the board's Options positioning check. A listing with
-     no options has no put/call and no implied vol, and each tile says so. -->
+<!-- The evidence behind the board's Options positioning check: put/call on
+     open interest and short interest. A listing with no options has no
+     put/call, and the tile says so. There is no implied-vol tile: no keyless
+     source publishes implied vol (design/chain-from-nasdaq.md, section 4). -->
 <span class="section-label">Positioning</span>
 
 <div class="tile">
@@ -52,19 +54,6 @@
 		     the price — then the source and its day. -->
 		<span class="tile-note">
 			{shortNote(s) ?? 'Not reported'}
-		</span>
-	{/if}
-</div>
-
-<div class="tile">
-	<span class="tile-label">Implied vol · 30d</span>
-	{#if pending}
-		<Skeleton width="62px" height="20px" />
-		<Skeleton width="76%" height="9px" />
-	{:else}
-		<span class="tile-value">{s.iv30 ?? NONE}</span>
-		<span class="tile-note">
-			{s.ivRank === undefined ? 'No listed options' : `${s.ivRank.toFixed(0)}% vs realised`}
 		</span>
 	{/if}
 </div>

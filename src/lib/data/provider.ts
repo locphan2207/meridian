@@ -442,7 +442,6 @@ export type {
 	ApiTargets,
 	ApiScreen,
 	ApiScreenRow,
-	ApiVolatility,
 	BarRange
 } from './api';
 
