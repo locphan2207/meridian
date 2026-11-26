@@ -105,7 +105,6 @@ async function build(): Promise<Index> {
 			...(c?.dividendYield !== undefined ? { dividendYield: c.dividendYield } : {}),
 			...(c?.beta !== undefined ? { beta: c.beta } : {}),
 			...(c?.rsi14 !== undefined ? { rsi14: c.rsi14 } : {}),
-			...(c?.ivRank !== undefined ? { ivRank: c.ivRank } : {}),
 			...(c?.relative5d !== undefined ? { relative5d: c.relative5d } : {}),
 			...(c?.consensus ? { consensus: c.consensus } : {}),
 			...(c?.analystCount !== undefined ? { analystCount: c.analystCount } : {}),

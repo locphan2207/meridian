@@ -148,7 +148,7 @@
 		<p class="footnote" class:desk-only={!closeDay}>
 			{#if closeDay}<span>Last and Chg % are the {closeDay} close and its move</span>{/if}{#if screener.result}<span
 					class="desk-only"
-					>{closeDay ? ' · ' : ''}P/E, yield, RSI, IV rank and consensus are read for listings over ${screener.result
+					>{closeDay ? ' · ' : ''}P/E, yield, RSI and consensus are read for listings over ${screener.result
 						.columns.floor / 1e9}B · {n(screener.result.columns.warmed)} of {n(screener.result.columns.eligible)} read so
 					far</span
 				>{/if}

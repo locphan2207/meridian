@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ApiChain, ApiCompany, ApiSymbolSocial, ApiTargets } from '$lib/data/api';
 import type { SymbolView } from '$lib/data/view';
 import { chainView } from './options';
-import { putCallBand, putCallNote, sentiment, sentimentRows, shortNote } from './sentiment';
+import { putCallBand, putCallNote, sentiment, shortNote } from './sentiment';
 
 /**
  * The Reddit half of the Sentiment tab's view model.
@@ -292,8 +292,6 @@ describe("short interest is finviz's: shares, percent of float, days to cover", 
 		expect(s.shortShares).toBe('164.1M');
 		expect(s.shortFloat).toBe('17.26% of float');
 		expect(shortNote(s)).toBe('6.5 days to cover · settled Oct 15 · finviz, Nov 06');
-		const row = sentimentRows(s).find((r) => r.k === 'Short interest')!;
-		expect(row.v).toBe('164.1M sh · 17.26% of float');
 	});
 
 	it('leaves the settlement out when no Nasdaq report matched, and days to cover when finviz printed none', () => {
@@ -304,9 +302,8 @@ describe("short interest is finviz's: shares, percent of float, days to cover", 
 	it('is a dash and no note with no finviz row', () => {
 		const s = of(undefined);
 		expect(shortNote(s)).toBeUndefined();
-		const none = sentimentRows(s).find((r) => r.k === 'Short interest')!;
-		expect(none.v).toBe('—');
-		expect(none.note).toBeUndefined();
+		expect(s.shortShares).toBeUndefined();
+		expect(s.shortFloat).toBeUndefined();
 	});
 });
 

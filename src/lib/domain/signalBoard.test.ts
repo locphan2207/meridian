@@ -8,7 +8,6 @@ const NOTHING = {
 	view: undefined,
 	daily: undefined,
 	positioning: undefined,
-	volatility: undefined,
 	targets: undefined,
 	crowd: undefined,
 	ownership: undefined,
