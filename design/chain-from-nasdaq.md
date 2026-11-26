@@ -1,6 +1,7 @@
 # The option chain from Nasdaq
 
-Status: design, for the owner's approval. No product code yet.
+Status: **approved** by the owner on 26 November 2026 ("Approve"), all eight
+decisions as recommended. No product code yet.
 Measured 25 November 2026, 22:15–22:40 UTC (after the close), from a cloud
 container, with the headers `http.ts` already sends to `api.nasdaq.com`.
 About seventy requests, each paced at least a second apart. Every claim about
