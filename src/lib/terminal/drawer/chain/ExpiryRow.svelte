@@ -35,8 +35,12 @@
 	let widths = $state<number[]>([]);
 
 	// The label's own right margin is 8px, so its share of the row is that more.
+	// The row's own gaps (label | chips | spacer | menu) are two more than
+	// `expiryRow` counts, less the 4px the chips' negative margin gives back:
+	// without them the chosen chip ran 4px past the row's edge at 1024 when the
+	// menu's last expiry was chosen.
 	const fitted = $derived(
-		expiryRow(expiries, selected, widths, rowWidth - labelWidth - 8, GAP, menuWidth)
+		expiryRow(expiries, selected, widths, rowWidth - labelWidth - 8 - 2 * GAP, GAP, menuWidth)
 	);
 	// The widest the menu's face can be, so the fit does not flip as its count changes.
 	const widestLater = $derived(laterLabel(expiries.slice(1)));

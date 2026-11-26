@@ -1,61 +1,76 @@
 /**
  * The option chain, as the grid reads it.
  *
- * Everything here is measured off real listed contracts. The version this
- * replaced computed a caricature of Black–Scholes to invent a surface; nothing
- * is solved here at all, because Cboe publishes the greeks and the implied
- * volatility it marks each contract at. What this module does instead is
- * *reduce*: pick an expiry, window it around the money, and derive the four
- * figures the context strip states — expected move, max pain, the put/call
- * ratio, and at-the-money implied vol.
+ * Everything here is measured off real listed contracts, and nothing is
+ * solved: Nasdaq publishes each contract's last, change, bid, ask, volume and
+ * open interest, and no keyless source publishes an implied volatility or a
+ * greek honestly (`design/chain-from-nasdaq.md`, section 4), so neither is
+ * shown. What this module does is *reduce*: pick an expiry, window it around
+ * the money, and derive the three figures the context strip states — the
+ * at-the-money straddle, max pain and the put/call ratio.
+ *
+ * One read serves every expiry: `nasdaq.optionChain` holds the whole chain
+ * for five minutes, so changing expiry is a reshape of what is already in
+ * memory. Spot is the price store's, through the same composition the
+ * terminal header reads (`market.ts` `snapshots`), so the chain's spot rule
+ * and the header cannot disagree. Without it there is no spot rule, no
+ * in-the-money shading and no straddle — never Nasdaq's `lastTrade` string.
  */
 
 import { marketToday } from '$lib/domain/intraday';
-import * as cboe from './sources/cboe';
+import {
+	atmStraddle,
+	maxPainOf,
+	strikeWindow,
+	totalsOf,
+	type ChainLeg,
+	type NasdaqChain
+} from '$lib/domain/nasdaqChain';
+import { snapshots } from './market';
+import * as nasdaq from './sources/nasdaq';
 
 export interface ChainRow {
 	strike: number;
+	callLast?: number;
+	callChange?: number;
 	callBid?: number;
 	callAsk?: number;
+	putLast?: number;
+	putChange?: number;
 	putBid?: number;
 	putAsk?: number;
-	/** Per leg, not per strike — see the note in `api.ts` on why skew matters. */
-	callIv?: number;
-	putIv?: number;
-	callDelta?: number;
-	putDelta?: number;
-	callGamma?: number;
-	putGamma?: number;
-	callVega?: number;
-	putVega?: number;
-	callTheta?: number;
-	putTheta?: number;
-	callVolume: number;
-	putVolume: number;
-	callOI: number;
-	putOI: number;
+	callVolume?: number;
+	putVolume?: number;
+	callOI?: number;
+	putOI?: number;
 }
 
 export interface ChainView {
 	symbol: string;
-	spot: number;
+	spot?: number;
 	/** Every listed expiry, ascending, with days to expiry. */
 	expiries: { date: string; dte: number }[];
 	expiry: string;
 	dte: number;
 	rows: ChainRow[];
-	/** At-the-money implied volatility for this expiry, as a fraction. */
-	atmIv?: number;
-	/** The underlying's 30-day implied volatility, as a fraction. */
-	iv30?: number;
-	/** S × IV × √T for this expiry. */
-	expectedMove?: number;
+	/** The call's and put's mids added, at the strike nearest spot. */
+	straddle?: number;
+	/** The strike the straddle was read at. */
+	straddleStrike?: number;
 	maxPain?: number;
 	putCallOI?: number;
 	putCallVolume?: number;
 	totalCallOI: number;
 	totalPutOI: number;
 	at: number;
+}
+
+/** A well-formed expiry the chain does not list: a 404, never the nearest one instead. */
+export class UnlistedExpiry extends Error {
+	constructor(readonly expiry: string) {
+		super(`expiry ${expiry} is not listed`);
+		this.name = 'UnlistedExpiry';
+	}
 }
 
 /** Whole days between now and an expiry's close. A same-day expiry is 0. */
@@ -71,15 +86,38 @@ function daysTo(date: string): number {
  */
 const STRIKE_WINDOW = 8;
 
+const toRow = (strike: number, c: ChainLeg, p: ChainLeg): ChainRow => ({
+	strike,
+	callLast: c.last,
+	callChange: c.change,
+	callBid: c.bid,
+	callAsk: c.ask,
+	callVolume: c.volume,
+	callOI: c.oi,
+	putLast: p.last,
+	putChange: p.change,
+	putBid: p.bid,
+	putAsk: p.ask,
+	putVolume: p.volume,
+	putOI: p.oi
+});
+
+/** The spot the header shows, or none when no snapshot answers. Never thrown. */
+async function spotOf(symbol: string): Promise<number | undefined> {
+	try {
+		const [snap] = await snapshots([symbol]);
+		return snap && Number.isFinite(snap.px) && snap.px > 0 ? snap.px : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 export async function optionChain(symbol: string, expiry?: string): Promise<ChainView | null> {
 	const sym = symbol.toUpperCase();
-	// `null` only for a root with no options file (`domain/cboeAnswer.ts`);
-	// anything else — Cloudflare's block page, a timeout, an unknown shape —
-	// throws, and the route answers it as a 502 in Cboe's words and status.
-	const data = await cboe.chain(sym);
+	// `null` for "no listed options" or "no such listing"; a vendor fault, a
+	// refusal or a timeout throws, and the route answers it as a 502.
+	const [data, spot] = await Promise.all([nasdaq.optionChain(sym), spotOf(sym)]);
 	if (!data || !data.expiries.length) return null;
-
-	const spot = data.quote.px;
 
 	// Contracts linger in the payload on the day they settle; an expiry already
 	// past is not a market anyone is looking at.
@@ -87,110 +125,33 @@ export async function optionChain(symbol: string, expiry?: string): Promise<Chai
 	const live = data.expiries.filter((e) => e.date >= today);
 	const usable = live.length ? live : data.expiries;
 
-	const chosen = usable.find((e) => e.date === expiry) ?? usable[0];
+	const chosen = expiry === undefined ? usable[0] : usable.find((e) => e.date === expiry);
+	if (!chosen) throw new UnlistedExpiry(expiry!);
 
-	// Nearest the money, then back into ascending order for display.
-	const windowed = [...chosen.strikes]
-		.sort((a, b) => Math.abs(a.strike - spot) - Math.abs(b.strike - spot))
-		.slice(0, STRIKE_WINDOW * 2 + 1)
-		.sort((a, b) => a.strike - b.strike);
+	const rows = strikeWindow(chosen.strikes, spot, STRIKE_WINDOW).map((s) => toRow(s.strike, s.call, s.put));
 
-	const rows: ChainRow[] = windowed.map((s) => ({
-		strike: s.strike,
-		callBid: s.call?.bid,
-		callAsk: s.call?.ask,
-		putBid: s.put?.bid,
-		putAsk: s.put?.ask,
-		// Cboe sends 0 for an IV it could not solve — a strike with no two-sided
-		// market. Zero is not a volatility, so it reads as absent.
-		callIv: s.call?.iv || undefined,
-		putIv: s.put?.iv || undefined,
-		callDelta: s.call?.delta,
-		putDelta: s.put?.delta,
-		callGamma: s.call?.gamma,
-		putGamma: s.put?.gamma,
-		callVega: s.call?.vega,
-		putVega: s.put?.vega,
-		callTheta: s.call?.theta,
-		putTheta: s.put?.theta,
-		callVolume: s.call?.volume ?? 0,
-		putVolume: s.put?.volume ?? 0,
-		callOI: s.call?.oi ?? 0,
-		putOI: s.put?.oi ?? 0
-	}));
-
-	// At-the-money IV: the strike closest to spot that actually carries one. Either
-	// leg will do — at the money the two are within a fraction of each other, and
-	// requiring the call side would drop a strike that only quotes puts.
-	const atmIv = [...rows]
-		.sort((a, b) => Math.abs(a.strike - spot) - Math.abs(b.strike - spot))
-		.map((r) => r.callIv ?? r.putIv)
-		.find((iv) => iv !== undefined);
-
-	const dte = daysTo(chosen.date);
-	// √T in years. A same-day expiry still has hours of life in it, so T is
-	// floored rather than collapsing the expected move to zero.
-	const t = Math.max(dte, 0.5) / 365;
-
-	let callOI = 0;
-	let putOI = 0;
-	let callVol = 0;
-	let putVol = 0;
-	for (const s of chosen.strikes) {
-		callOI += s.call?.oi ?? 0;
-		putOI += s.put?.oi ?? 0;
-		callVol += s.call?.volume ?? 0;
-		putVol += s.put?.volume ?? 0;
-	}
+	// Max pain and the ratios are over the *whole* expiry rather than the
+	// displayed window: open interest far from the money is exactly what moves
+	// both, and windowing first would bias them toward spot.
+	const t = totalsOf(chosen.strikes);
+	const straddle = atmStraddle(chosen.strikes, spot);
 
 	return {
 		symbol: sym,
-		spot,
+		...(spot !== undefined ? { spot } : {}),
 		expiries: usable.map((e) => ({ date: e.date, dte: daysTo(e.date) })),
 		expiry: chosen.date,
-		dte,
+		dte: daysTo(chosen.date),
 		rows,
-		atmIv,
-		iv30: data.quote.iv30,
-		expectedMove: atmIv ? spot * atmIv * Math.sqrt(t) : undefined,
-		// Max pain and the ratios are computed over the *whole* expiry rather
-		// than the displayed window: open interest far from the money is exactly
-		// what moves both, and windowing first would bias them toward spot.
+		straddle: straddle?.value,
+		straddleStrike: straddle?.strike,
 		maxPain: maxPainOf(chosen.strikes),
-		putCallOI: callOI ? putOI / callOI : undefined,
-		putCallVolume: callVol ? putVol / callVol : undefined,
-		totalCallOI: callOI,
-		totalPutOI: putOI,
-		at: data.quote.at
+		putCallOI: t.callOI ? t.putOI / t.callOI : undefined,
+		putCallVolume: t.callVol ? t.putVol / t.callVol : undefined,
+		totalCallOI: t.callOI,
+		totalPutOI: t.putOI,
+		at: data.at
 	} satisfies ChainView;
-}
-
-/**
- * The strike at which option holders collectively receive the least.
- *
- * Evaluated at every listed strike: for a candidate settlement price K, calls
- * struck below K pay K−strike per contract and puts struck above K pay
- * strike−K. The minimum of that total is max pain.
- */
-function maxPainOf(strikes: cboe.ChainStrike[]): number | undefined {
-	if (!strikes.length) return undefined;
-
-	let best: number | undefined;
-	let least = Infinity;
-
-	for (const candidate of strikes) {
-		let payout = 0;
-		for (const s of strikes) {
-			payout += Math.max(candidate.strike - s.strike, 0) * (s.call?.oi ?? 0);
-			payout += Math.max(s.strike - candidate.strike, 0) * (s.put?.oi ?? 0);
-		}
-		if (payout < least) {
-			least = payout;
-			best = candidate.strike;
-		}
-	}
-
-	return best;
 }
 
 /** Put/call and open-interest totals across every listed expiry. */
@@ -202,26 +163,15 @@ export interface Positioning {
 	expiryCount?: number;
 }
 
-export function positioningOf(data: cboe.CboeChain): Positioning {
-	let callOI = 0;
-	let putOI = 0;
-	let callVol = 0;
-	let putVol = 0;
-
-	for (const expiry of data.expiries) {
-		for (const strike of expiry.strikes) {
-			callOI += strike.call?.oi ?? 0;
-			putOI += strike.put?.oi ?? 0;
-			callVol += strike.call?.volume ?? 0;
-			putVol += strike.put?.volume ?? 0;
-		}
-	}
-
+export function positioningOf(data: NasdaqChain): Positioning {
+	const t = totalsOf(data.expiries.flatMap((e) => e.strikes));
 	return {
-		putCallOI: callOI ? putOI / callOI : undefined,
-		putCallVolume: callVol ? putVol / callVol : undefined,
-		totalCallOI: callOI,
-		totalPutOI: putOI,
+		putCallOI: t.callOI ? t.putOI / t.callOI : undefined,
+		putCallVolume: t.callVol ? t.putVol / t.callVol : undefined,
+		totalCallOI: t.callOI,
+		totalPutOI: t.putOI,
 		expiryCount: data.expiries.length
 	};
 }
+
+export { maxPainOf };

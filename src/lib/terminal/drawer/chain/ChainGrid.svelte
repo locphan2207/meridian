@@ -1,45 +1,45 @@
 <script lang="ts">
-	import { NONE, num, numOr, volPct } from '$lib/domain/format';
+	import { NONE, num, signedOr } from '$lib/domain/format';
 	import { barShare, chainFootnote, strikeLabel, type ChainData } from '$lib/domain/options';
-	import { terminal } from '$lib/state/terminal.svelte';
 
 	let { data, symbol }: { data: ChainData; symbol: string } = $props();
 
 	/*
 	 * The grid (#244). No green or red anywhere on it: colour says how much and
-	 * where the stock is, never which way (owner, 16 November 2026).
+	 * where the stock is, never which way (owner, 16 November 2026). That holds
+	 * for Change too — a contract's change is printed with its sign, in ink.
 	 *
 	 * - Bid and ask are ink at weight 500. The bid was green on both sides,
 	 *   and green means gain everywhere else in Meridian; a bid is not a gain.
 	 * - Volume and open interest carry a bar behind the figure in the accent,
 	 *   open interest the stronger, each against the largest on screen — call
 	 *   bars grow toward the strike from the left, put bars from the right.
-	 * - In the money is a neutral ink shading, the same on both sides.
-	 * - Strikes inside spot ± the expected move are bracketed in the accent,
-	 *   and the max-pain strike carries a diamond.
+	 * - In the money is a neutral ink shading, the same on both sides, and
+	 *   only where there is a spot to be in the money against.
+	 * - Strikes inside spot ± the at-the-money straddle are bracketed in the
+	 *   accent, and the max-pain strike carries a diamond.
 	 *
-	 * One grid at every width; CSS picks the columns. On a desk, every column
-	 * in the order it always had. Below 768, two a side — the segmented control
-	 * swaps which two, on the same strikes — so the Quotes view, the one a
-	 * reader came for, opens without scrolling sideways.
+	 * Every figure is Nasdaq's as published (`server/chain.ts`); there is no
+	 * implied vol and no greek, because no keyless source publishes either
+	 * honestly (`design/chain-from-nasdaq.md`, section 4).
+	 *
+	 * One grid at every width; CSS picks the columns. On a desk, six a side,
+	 * mirrored so bid and ask sit against the strike. Below 768, two a side —
+	 * the segmented control swaps which two, on the same strikes — so the
+	 * Quotes view, the one a reader came for, opens without scrolling sideways.
 	 */
-	type View = 'quotes' | 'flow' | 'greeks';
+	type View = 'quotes' | 'last' | 'flow';
 	const VIEWS: { id: View; label: string }[] = [
 		{ id: 'quotes', label: 'Quotes' },
-		{ id: 'flow', label: 'Volume and OI' },
-		{ id: 'greeks', label: 'Greeks' }
+		{ id: 'last', label: 'Last' },
+		{ id: 'flow', label: 'Volume and OI' }
 	];
 	let view = $state<View>('quotes');
 
-	const greeks = $derived(terminal.showGreeks);
-
-	type Col = 'iv' | 'vega' | 'theta' | 'gamma' | 'delta' | 'vol' | 'oi' | 'bid' | 'ask';
+	type Col = 'last' | 'chg' | 'vol' | 'oi' | 'bid' | 'ask';
 	const HEAD: Record<Col, string> = {
-		iv: 'IV',
-		vega: 'Vega',
-		theta: 'Theta',
-		gamma: 'Gamma',
-		delta: 'Delta',
+		last: 'Last',
+		chg: 'Change',
 		vol: 'Volume',
 		oi: 'Open int',
 		bid: 'Bid',
@@ -47,33 +47,34 @@
 	};
 	/* A phone's column is about 74px, and "OPEN INT" at its type ran past it
 	 * into the strike's head: two words there, named in full to a reader. */
-	const SHORT: Partial<Record<Col, string>> = { vol: 'Vol', oi: 'OI' };
-	const CALL_COLS: Col[] = ['iv', 'vega', 'theta', 'gamma', 'delta', 'vol', 'oi', 'bid', 'ask'];
-	const PUT_COLS: Col[] = ['bid', 'ask', 'oi', 'vol', 'delta', 'gamma', 'theta', 'vega', 'iv'];
+	const SHORT: Partial<Record<Col, string>> = { vol: 'Vol', oi: 'OI', chg: 'Chg' };
+	const CALL_COLS: Col[] = ['last', 'chg', 'vol', 'oi', 'bid', 'ask'];
+	const PUT_COLS: Col[] = ['bid', 'ask', 'oi', 'vol', 'chg', 'last'];
 
 	/*
-	 * Far strikes genuinely have no two-sided market, so a missing quote prints a
-	 * dash rather than a zero.
+	 * Far strikes genuinely have no two-sided market, and Nasdaq prints `--`
+	 * where it has no figure, so a missing cell prints a dash rather than a zero.
 	 */
 	const dash = (v: number | undefined) => (v === undefined ? NONE : num(v));
-	const count = (v: number) => v.toLocaleString('en-US');
+	const count = (v: number | undefined) => (v === undefined ? NONE : v.toLocaleString('en-US'));
 	const width = (share: number) => `${(share * 100).toFixed(1)}%`;
+	const itmCall = (K: number) => data.S !== undefined && K < data.S;
+	const itmPut = (K: number) => data.S !== undefined && K > data.S;
 
 	const drawn = $derived({
 		bars: data.maxOI > 0 || data.maxVol > 0,
 		bracket: data.marks.some((m) => m.inMove),
 		diamond: data.marks.some((m) => m.maxPain)
 	});
-	const footDesk = $derived(chainFootnote(drawn));
+	const shading = $derived(data.S !== undefined);
+	const footDesk = $derived(chainFootnote(drawn, shading));
 	const footPhone = $derived(
-		chainFootnote({ ...drawn, bars: drawn.bars && view === 'flow' }) +
-			(view === 'quotes'
-				? ' Volume, open interest and the greeks are one tap away, on the same strikes.'
-				: '')
+		chainFootnote({ ...drawn, bars: drawn.bars && view === 'flow' }, shading) +
+			(view === 'quotes' ? ' The last trades, volume and open interest are one tap away, on the same strikes.' : '')
 	);
 </script>
 
-{#snippet bar(kind: 'vol' | 'oi', value: number, max: number)}
+{#snippet bar(kind: 'vol' | 'oi', value: number | undefined, max: number)}
 	{@const share = barShare(value, max)}
 	{#if share > 0}<span class="bar {kind}" style:width={width(share)}></span>{/if}<span class="fig"
 		>{count(value)}</span
@@ -82,12 +83,9 @@
 
 {#snippet cell(col: Col, side: 'call' | 'put', row: ChainData['rows'][number], itm: boolean)}
 	{@const c = side === 'call'}
-	<span class="td {side}" class:itm class:quote={col === 'bid' || col === 'ask'} class:second={col === 'iv' || col === 'vega' || col === 'theta' || col === 'gamma'} data-col={col} role="cell">
-		{#if col === 'iv'}{volPct(c ? row.civ : row.piv)}
-		{:else if col === 'vega'}{numOr(c ? row.cvega : row.pvega)}
-		{:else if col === 'theta'}{numOr(c ? row.ctheta : row.ptheta)}
-		{:else if col === 'gamma'}{numOr(c ? row.cgamma : row.pgamma, 3)}
-		{:else if col === 'delta'}{numOr(c ? row.cdelta : row.pdelta, 3)}
+	<span class="td {side}" class:itm class:quote={col === 'bid' || col === 'ask'} data-col={col} role="cell">
+		{#if col === 'last'}{dash(c ? row.clast : row.plast)}
+		{:else if col === 'chg'}{signedOr(c ? row.cchg : row.pchg)}
 		{:else if col === 'vol'}{@render bar('vol', c ? row.cvol : row.pvol, data.maxVol)}
 		{:else if col === 'oi'}{@render bar('oi', c ? row.coi : row.poi, data.maxOI)}
 		{:else if col === 'bid'}{dash(c ? row.cbid : row.pbid)}
@@ -101,13 +99,7 @@
 	{/each}
 </div>
 
-<div
-	class="grid-wrap"
-	data-sideways
-	data-view={view}
-	data-greeks={greeks ? 'on' : 'off'}
-	style:--chain-columns={greeks ? 18 : 8}
->
+<div class="grid-wrap" data-sideways data-view={view} style:--chain-columns={CALL_COLS.length + PUT_COLS.length}>
 	<!-- Inside the scroller, so "Puts" moves with the put side. -->
 	<div class="sides" aria-hidden="true">
 		<span>Calls</span>
@@ -131,10 +123,10 @@
 		<div class="rows" role="rowgroup">
 			{#each data.rows as row, i (row.K)}
 				{@const mark = data.marks[i]}
-				{@const atm = Math.abs(row.K - data.S) <= data.step / 2}
+				{@const atm = data.S !== undefined && Math.abs(row.K - data.S) <= data.step / 2}
 				<div class="row" role="row">
 					{#each CALL_COLS as col (col)}
-						{@render cell(col, 'call', row, row.K < data.S)}
+						{@render cell(col, 'call', row, itmCall(row.K))}
 					{/each}
 
 					<span class="strike" class:atm class:in-move={mark.inMove} role="rowheader">
@@ -147,12 +139,12 @@
 					</span>
 
 					{#each PUT_COLS as col (col)}
-						{@render cell(col, 'put', row, row.K > data.S)}
+						{@render cell(col, 'put', row, itmPut(row.K))}
 					{/each}
 				</div>
 
 				<!-- Spot is a rule *between* the two strikes that straddle it, not on a row. -->
-				{#if i === data.spotIndex}
+				{#if data.S !== undefined && i === data.spotIndex}
 					<div class="spot" role="row">
 						<span class="spot-label" role="cell">{symbol} {num(data.S)} · spot</span>
 					</div>
@@ -187,19 +179,7 @@
 	.head,
 	.row {
 		display: grid;
-		grid-template-columns: repeat(9, minmax(0, 1fr)) 76px repeat(9, minmax(0, 1fr));
-	}
-
-	/* The greeks preference is a desk's: a phone has its own Greeks view. */
-	@media (min-width: 768px) {
-		.grid-wrap[data-greeks='off'] :is(.head, .row) {
-			grid-template-columns: repeat(4, minmax(0, 1fr)) 76px repeat(4, minmax(0, 1fr));
-		}
-
-		.grid-wrap[data-greeks='off']
-			:is([data-col='iv'], [data-col='vega'], [data-col='theta'], [data-col='gamma'], [data-col='delta']) {
-			display: none;
-		}
+		grid-template-columns: repeat(6, minmax(0, 1fr)) 76px repeat(6, minmax(0, 1fr));
 	}
 
 	.head {
@@ -254,10 +234,6 @@
 
 	.td.quote {
 		font-weight: 500;
-	}
-
-	.td.second {
-		color: var(--ink-secondary);
 	}
 
 	.bar {
@@ -355,7 +331,8 @@
 	 * its own pane rather than crushing columns: no narrower than every column
 	 * holding its widest head ("OPEN INT", 6em of the head's size with the
 	 * cell's padding, #198) with 8px of air, and below 1280 no narrower than
-	 * 1000px plus 100 for each pixel of the type lift.
+	 * 720px plus 100 for each pixel of the type lift — the 1000px that held
+	 * eighteen columns, for the twelve there are now.
 	 */
 	.sides,
 	.head,
@@ -370,7 +347,7 @@
 		.row,
 		.spot {
 			min-width: max(
-				calc(1000px + 100 * var(--type-lift)),
+				calc(720px + 100 * var(--type-lift)),
 				calc(76px + var(--chain-columns) * (6 * var(--text-tag) + 8px))
 			);
 		}
@@ -378,8 +355,8 @@
 
 	/*
 	 * A phone: Bid, Ask | Strike | Bid, Ask, and no sideways scroll. The
-	 * control swaps the two columns either side for Volume and OI, or for IV
-	 * and Delta, on the same strikes.
+	 * control swaps the two columns either side for Last and Change, or for
+	 * Volume and OI, on the same strikes.
 	 */
 	@media (max-width: 767px) {
 		.views {
@@ -418,8 +395,7 @@
 
 		.head,
 		.row,
-		.spot,
-		.grid-wrap[data-greeks] :is(.head, .row) {
+		.spot {
 			min-width: 0;
 			grid-template-columns: repeat(2, minmax(0, 1fr)) 68px repeat(2, minmax(0, 1fr));
 		}
@@ -455,8 +431,8 @@
 		}
 
 		.grid-wrap[data-view='quotes'] :is([data-col='bid'], [data-col='ask']),
-		.grid-wrap[data-view='flow'] :is([data-col='vol'], [data-col='oi']),
-		.grid-wrap[data-view='greeks'] :is([data-col='iv'], [data-col='delta']) {
+		.grid-wrap[data-view='last'] :is([data-col='last'], [data-col='chg']),
+		.grid-wrap[data-view='flow'] :is([data-col='vol'], [data-col='oi']) {
 			display: block;
 		}
 

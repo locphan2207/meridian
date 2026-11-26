@@ -228,20 +228,6 @@ export function signedOr(value: number | undefined | null, decimals = 2): string
 }
 
 /**
- * A volatility, from the fraction every source quotes it as to the percent
- * every screen shows it as. `0.2346` -> `23.5%`.
- *
- * Its own function because the conversion is the entire bug surface: implied
- * vol arrives as a fraction, realised vol is computed as a fraction, and both
- * are displayed as percentages. A call site that forgets the ×100 renders
- * `0.23%` for a 23% volatility — a plausible-looking number that is wrong.
- */
-export function volPct(fraction: number | undefined | null, decimals = 1): string {
-	if (fraction === undefined || fraction === null || !Number.isFinite(fraction)) return NONE;
-	return `${(fraction * 100).toFixed(decimals)}%`;
-}
-
-/**
  * A market cap or other large currency figure: `4.57T`, `273.1B`, `812.0M`.
  *
  * **Takes whole currency units** — `4572794419400` — which is what Meridian's

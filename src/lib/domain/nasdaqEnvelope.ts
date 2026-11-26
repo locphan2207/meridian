@@ -16,8 +16,13 @@
  *   while `/historical` answered normally. Read as "nothing", it made
  *   `assetClass()` cache "no such listing" for a day and `/api/company` a 404
  *   for every symbol.
+ * - **Something went wrong**: `rCode: 200`, `{ code: 1000, errorMessage:
+ *   "Something went wrong.Please try again later." }`. The option chain
+ *   answered this for BRK.B five reads in five and for BF.B two in four
+ *   before answering, 25 November 2026 (`design/chain-from-nasdaq.md`). Read
+ *   as "nothing", a flaky chain would be held as "no listed options".
  *
- * A failure is not an absence, so the second is a `fault` in Nasdaq's own
+ * A failure is not an absence, so the second and third are a `fault` in Nasdaq's own
  * words, which `get` throws as a 502. The class check runs before the vendor
  * is called — the wrong class answers 1001 while the right one answers 3004 —
  * so a fault still says the listing exists under the class asked
@@ -38,6 +43,8 @@ export type EnvelopeVerdict =
 const NO_SUCH_SYMBOL = 1001;
 /** Nasdaq's "Error while calling vendor." */
 const VENDOR_FAULT = 3004;
+/** Nasdaq's "Something went wrong.Please try again later." */
+const SOMETHING_WRONG = 1000;
 
 export function envelopeVerdict(body: { data?: unknown; status?: EnvelopeStatus | null } | null): EnvelopeVerdict {
 	if (body?.data !== null && body?.data !== undefined) return { kind: 'data' };
@@ -48,7 +55,7 @@ export function envelopeVerdict(body: { data?: unknown; status?: EnvelopeStatus 
 	}
 
 	const rCode = body?.status?.rCode;
-	const fault = messages.find((m) => m.code === VENDOR_FAULT || /vendor/i.test(m.errorMessage ?? ''));
+	const fault = messages.find((m) => m.code === VENDOR_FAULT || m.code === SOMETHING_WRONG || /vendor/i.test(m.errorMessage ?? ''));
 	if (fault || (rCode !== undefined && rCode >= 500)) {
 		const said = fault?.errorMessage ?? messages.map((m) => m.errorMessage).find(Boolean);
 		return { kind: 'fault', message: said ? `Nasdaq: ${said}` : `Nasdaq answered rCode ${rCode} with no data` };
