@@ -640,9 +640,12 @@ try {
 			spot: ch?.spot,
 			expiries: ch?.expiries?.length
 		});
-		check('one whole-chain read, every expiry', chainReads() - before === 1 && ch?.expiries.length > 4, {
-			reads: chainReads() - before,
-			url: chainUrls.at(-1)
+		// At most one: the company section above may already have read AAPL's
+		// chain for its put/call, and the tab shares that cache entry.
+		const firstReads = chainReads() - before;
+		check('at most one whole-chain read, every expiry', firstReads <= 1 && ch?.expiries.length > 4, {
+			reads: firstReads,
+			expiries: ch?.expiries?.length
 		});
 		check('rows around the money, ascending', (ch?.rows.length ?? 0) > 4 &&
 			ch.rows.every((r, i) => i === 0 || r.strike > ch.rows[i - 1].strike), ch?.rows?.map((r) => r.strike));
@@ -660,9 +663,9 @@ try {
 
 		const later = ch?.expiries.at(-1)?.date;
 		const again = await chain.optionChain('AAPL', later);
-		check('another expiry reads nothing upstream', again?.expiry === later && chainReads() - before === 1, {
+		check('another expiry reads nothing upstream', again?.expiry === later && chainReads() - before === firstReads, {
 			expiry: again?.expiry,
-			reads: chainReads() - before
+			reads: chainReads() - before - firstReads
 		});
 		let unlisted;
 		try {
