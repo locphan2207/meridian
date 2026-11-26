@@ -35,7 +35,7 @@
 	<div class="eyebrow">
 		<span class="label">Viewing</span>
 		<span class="rule"></span>
-		<button class="dismiss" aria-label="Stop viewing {quote.symbol}" onclick={ondismiss}>
+		<button class="dismiss target" aria-label="Stop viewing {quote.symbol}" onclick={ondismiss}>
 			<X size={11} />
 		</button>
 	</div>
@@ -68,7 +68,10 @@
 <style>
 	.viewing {
 		margin-bottom: 4px;
-		padding: 6px 10px 7px;
+		/* 10px above and none under the eyebrow, not 6 and 4: the rail's scroller
+		   clips the dismiss's 24px hit area, so its centre needs 12px of room
+		   above it. The row's height is the same. */
+		padding: 10px 10px 7px;
 		/* Dashed, not solid: the selected-row rail is a commitment, this isn't. */
 		border-left: 2px dashed var(--accent);
 		background: rgb(var(--accent-rgb) / 0.05);
@@ -78,7 +81,6 @@
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		padding-bottom: 4px;
 	}
 
 	.label {
@@ -97,6 +99,9 @@
 	}
 
 	.dismiss {
+		/* Over `.body`, whose opacity makes it a layer of its own that would
+		   otherwise paint across the lower half of the hit area. */
+		z-index: 1;
 		display: grid;
 		place-items: center;
 		opacity: 0.35;
