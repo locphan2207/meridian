@@ -98,7 +98,7 @@ reasoning lives in docblocks beside the code.
 
 **Absent means absent.** Every optional field that is missing means "we asked and
 there is none" — never zero, never a plausible substitute. A fund has no P/E, a
-name with no listed options has no implied volatility, a listing younger than a
+name with no listed options has no put/call ratio, a listing younger than a
 year has no 52-week low. Those render as an em dash.
 
 **"Loading" and "none" are different answers.** One means ask again, the other
@@ -164,8 +164,8 @@ failed refresh raises the stale banner, whose tooltip carries the reason.
 
 Per-field marks moved the same way. The dotted underline that meant "this figure
 is simulated" now means "this figure is real but not current" — a short-interest
-report is published fortnightly and carries its settlement date; implied vol is
-delayed. The `sim` pill that marked a whole block is gone rather than unused: a
+report is published fortnightly and carries its settlement date; option quotes
+are delayed. The `sim` pill that marked a whole block is gone rather than unused: a
 mark that can never be set still makes a claim by existing.
 
 ## Known gaps, all deliberate
@@ -226,10 +226,6 @@ mark that can never be set still makes a claim by existing.
   or so of recent messages whose authors tagged one — not a survey. The panel
   reports `tagged of sampled`, because 90% bullish over nine messages and over
   nine hundred are different claims.
-- **"IV rank" is ranked against realised vol.** No free source carries an
-  implied-vol time series, so implied vol is placed inside a year of *realised*
-  vol. That is a real, comparable statistic and a different one, so it is labelled
-  as what it is rather than borrowing the usual name.
 - **Intraday bars are aggregated, not exchange bars.** The `1D` feed is a
   one-minute price line with no volume, so its OHLC is reduced from real prints
   rather than reported. `ApiBar.volume` is absent there rather than zero.

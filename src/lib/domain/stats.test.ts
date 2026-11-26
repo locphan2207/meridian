@@ -5,17 +5,14 @@ import {
 	alignClosings,
 	beta,
 	mean,
-	percentileRank,
-	realisedVol,
 	returns,
-	rollingVol,
 	sma,
 	stdev,
 	trailingReturn
 } from './stats';
 
 /**
- * The statistics behind the checks, the IV rank and the screener's columns.
+ * The statistics behind the checks and the screener's columns.
  *
  * The theme running through these: **too little history returns `undefined`,
  * never a number computed from what happened to be there.** A 20-day mean of
@@ -68,53 +65,6 @@ describe('sma', () => {
 
 	it('averages only the last period', () => {
 		expect(sma([1, 1, 1, 10, 20, 30], 3)).toBe(20);
-	});
-});
-
-describe('realisedVol', () => {
-	it('needs a full window plus the bar that seeds the first return', () => {
-		expect(realisedVol(ramp(30, 100, 1), 30)).toBeUndefined();
-		expect(realisedVol(ramp(31, 100, 1), 30)).toBeDefined();
-	});
-
-	/*
-	 * Annualised as a fraction — the same units implied vol is quoted in. The
-	 * two are only comparable if they are scaled the same way, which is what
-	 * makes the IV-vs-realised rank meaningful at all.
-	 */
-	it('returns a fraction, not a percentage', () => {
-		const noisy = Array.from({ length: 200 }, (_, i) => 100 * (1 + 0.02 * Math.sin(i)));
-		const vol = realisedVol(noisy, 30);
-		expect(vol).toBeDefined();
-		expect(vol!).toBeGreaterThan(0);
-		expect(vol!).toBeLessThan(5);
-	});
-
-	it('is flat for a series that never moves', () => {
-		expect(realisedVol(Array(60).fill(100), 30)).toBeCloseTo(0);
-	});
-});
-
-describe('rollingVol', () => {
-	it('yields one observation per completed window', () => {
-		// 100 closes -> 99 returns -> 99 − 30 + 1 windows.
-		expect(rollingVol(ramp(100, 100, 1), 30)).toHaveLength(70);
-	});
-
-	it('is empty when the series is shorter than one window', () => {
-		expect(rollingVol(ramp(10, 100, 1), 30)).toHaveLength(0);
-	});
-});
-
-describe('percentileRank', () => {
-	it('places a value inside a sample', () => {
-		expect(percentileRank(5, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])).toBe(50);
-		expect(percentileRank(0, [1, 2, 3, 4])).toBe(0);
-		expect(percentileRank(99, [1, 2, 3, 4])).toBe(100);
-	});
-
-	it('has no rank against an empty sample', () => {
-		expect(percentileRank(5, [])).toBeUndefined();
 	});
 });
 

@@ -33,8 +33,6 @@ export interface ScreenerName {
 	/** Dividend yield, percent. */
 	dy?: number;
 	rsi?: number;
-	/** Implied vol against a year of realised vol. Not a vendor "IV rank". */
-	ivr?: number;
 	cons?: string;
 	/** 0–3, ranking the consensus word for the colour ramp. */
 	ci?: number;
@@ -52,7 +50,6 @@ export function toRow(row: ApiScreenRow): ScreenerName {
 		pe: row.peTTM,
 		dy: row.dividendYield,
 		rsi: row.rsi14,
-		ivr: row.ivRank,
 		cons: row.consensus,
 		ci: consensusRank(row.consensus),
 		verdict: row.verdict
