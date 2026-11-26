@@ -4,9 +4,8 @@
  * The screener searches every common-stock listing on the server
  * (`server/screener.ts`). Price, move, cap, sector, industry, exchange and
  * country arrive for all of them in a handful of bulk reads. Everything else
- * it shows — P/E, yield, beta, RSI, implied-vol rank, analyst consensus — is a
- * *per-company* read, seven Nasdaq requests and one Cboe request a name, and
- * that difference is the whole design of this module.
+ * it shows — P/E, yield, beta, RSI, analyst consensus — is a *per-company*
+ * read, seven Nasdaq requests a name and no other upstream, and that difference is the whole design of this module.
  *
  * ## The warmer
  *
@@ -35,17 +34,18 @@
  * ## What a pass costs
  *
  * A name is eight requests the first time — Nasdaq's asset-class, summary,
- * three valuation and two analyst reads, and its daily bars — and Cboe's
- * quote. The fundamentals among them are six-hour figures, and the warmer
+ * three valuation and two analyst reads, and its daily bars. The fundamentals among them are six-hour figures, and the warmer
  * keeps them for six hours itself (`fundamentalsFresh`) rather than leaving
  * that to `cache.ts`: the shared cache holds 2,000 entries, and the warmer
  * alone needs five a name, so the cache had always evicted them before the
  * next pass asked. A pass inside those six hours is a name's daily bars, the
- * asset-class read beneath them, and Cboe's quote.
+ * asset-class read beneath them.
  *
  * Measured on 5 November 2026, during the session: a cold pass was 8 Nasdaq
- * requests a name, 16,030 in 67 minutes, ~4.0 a second, and Cboe's ~0.5; a
- * pass inside six hours was 2 Nasdaq requests a name, ~1.0 a second. The
+ * requests a name, 16,030 in 67 minutes, ~4.0 a second, and Cboe's ~0.5 for
+ * the implied-vol rank the screener carried until Cboe went behind Cloudflare
+ * (November 2026; no keyless source publishes implied vol, so the column and
+ * its read are gone); a pass inside six hours was 2 Nasdaq requests a name, ~1.0 a second. The
  * fundamentals come due every fourth or fifth pass, so a day of sixteen
  * passes is ~103,000–113,000 Nasdaq requests — computed from those rates.
  * (The old hourly passes over ~920 names, whose fundamentals the cache had
@@ -70,10 +70,9 @@
  *
  * ## Why not just call `market.company()`
  *
- * That composition fetches the full Cboe option chain — 1.6 MB for a liquid
- * name — to derive positioning. So this reads the cheap half deliberately:
- * Cboe's quote endpoint for its 30-day implied volatility alone (`cboe.iv30`,
- * 520 bytes; IV stays on Cboe, no Cboe price), plus the small Nasdaq documents.
+ * That composition fetches the full option chain — hundreds of kilobytes for a
+ * liquid name — to derive positioning, which no column shows. So this reads
+ * only the small Nasdaq documents the columns need.
  *
  * ## Why the RSI is computed here rather than taken from anywhere
  *
@@ -89,16 +88,13 @@ import { fundamentalsFresh, type ColumnRow, type ColumnTable } from '$lib/domain
 import {
 	alignClosings,
 	beta as computeBeta,
-	percentileRank,
 	returns,
-	rollingVol,
 	trailingReturn
 } from '$lib/domain/stats';
 import { GateClosed } from './gate';
 import { screenColumnsHistory } from './history/drivers';
 import { UpstreamError } from './http';
 import { price, ready } from './prices';
-import * as cboe from './sources/cboe';
 import * as nasdaq from './sources/nasdaq';
 import { dailyBars } from './splits';
 import { BENCHMARK } from './tape';
@@ -109,7 +105,7 @@ export type ScreenRow = ColumnRow;
 /** Listings over this market cap have their per-company columns read. */
 export const COLUMN_FLOOR = 2e9;
 
-/** Enough history for a beta and a year of rolling volatility to rank against. */
+/** A year and a half of sessions: enough for a beta and the trailing returns. */
 const HISTORY_DAYS = 400;
 /** Names in flight at once. */
 const WORKERS = 2;
@@ -377,7 +373,7 @@ async function loadRow(
 	 * saved table's — are kept rather than read again: they are the same
 	 * figures Nasdaq would answer (`domain/screenColumns.ts`). A pass after the
 	 * first then costs a name its daily bars (two Nasdaq requests, with the
-	 * asset-class read) and Cboe's quote.
+	 * asset-class read).
 	 */
 	const keep = fundamentalsFresh(prior, now) ? prior : undefined;
 
@@ -386,13 +382,12 @@ async function loadRow(
 			keep ? Promise.resolve(null) : nasdaq.valuation(sym),
 			keep ? Promise.resolve(null) : nasdaq.summary(sym),
 			keep ? Promise.resolve(null) : nasdaq.targets(sym),
-			dailyBars(sym, HISTORY_DAYS),
-			cboe.iv30(sym)
+			dailyBars(sym, HISTORY_DAYS)
 		]);
 
 		// Nasdaq refused every read it was asked for: an outage, not a name
 		// with no columns.
-		const fromNasdaq = keep ? settled.slice(3, 4) : settled.slice(0, 4);
+		const fromNasdaq = keep ? settled.slice(3, 4) : settled;
 		if (fromNasdaq.every((r) => r.status === 'rejected')) {
 			throw (fromNasdaq[0] as PromiseRejectedResult).reason;
 		}
@@ -403,7 +398,6 @@ async function loadRow(
 		const summary = ok(settled[1] as PromiseSettledResult<nasdaq.NasdaqSummary | null>);
 		const targets = ok(settled[2] as PromiseSettledResult<nasdaq.NasdaqTargets | null>);
 		const history = ok(settled[3] as PromiseSettledResult<nasdaq.Bar[]>) ?? [];
-		const iv30 = ok(settled[4] as PromiseSettledResult<number | undefined>);
 		// All three answered — a `null` is "nobody has this", an answer too.
 		const fundamentalsRead = !keep && settled.slice(0, 3).every((r) => r.status === 'fulfilled');
 
@@ -416,20 +410,13 @@ async function loadRow(
 		/*
 		 * The store's price — the regular session's, the one the screener shows —
 		 * or the last daily close. It is here only to feed the P/E fallback
-		 * below; Cboe's quote is read for its implied vol alone.
+		 * below.
 		 */
 		const px = price(sym)?.px ?? closes.at(-1);
 
 		/* RSI, over the same closes and the same function the drawer uses. */
 		const rsiSeries = closes.length ? rsi(closes, 14) : [];
 		const rsi14 = rsiSeries.length ? rsiSeries[rsiSeries.length - 1] : undefined;
-
-		/* Implied vol placed inside a year of realised vol. */
-		const volHistory = rollingVol(closes, 30);
-		const ivRank =
-			iv30 !== undefined && volHistory.length >= 30
-				? percentileRank(iv30, volHistory)
-				: undefined;
 
 		/* Beta and relative strength, on the sessions the two series share. */
 		const aligned = alignClosings(history, bench);
@@ -470,7 +457,6 @@ async function loadRow(
 			...fundamentals,
 			beta: computeBeta(returns(aligned.a), returns(aligned.b)),
 			rsi14,
-			ivRank,
 			relative5d: own5 !== undefined && bench5 !== undefined ? own5 - bench5 : undefined
 		} satisfies ScreenRow);
 	}

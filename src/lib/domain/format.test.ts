@@ -18,7 +18,6 @@ import {
 	slowPriceTime,
 	tickDirection,
 	usd,
-	volPct,
 	yieldPct
 } from './format';
 
@@ -96,23 +95,6 @@ describe('shares', () => {
 		expect(shares(1_200_000_000)).toBe('1.20B');
 		expect(shares(59_400_000)).toBe('59.4M');
 		expect(shares(4_300)).toBe('4.3K');
-	});
-});
-
-describe('volPct', () => {
-	/*
-	 * Implied vol arrives as a fraction everywhere and is displayed as a percent
-	 * everywhere. A call site that forgets the ×100 renders `0.23%` for a 23%
-	 * volatility, which looks like an unusually calm stock rather than a bug.
-	 */
-	it('converts a fraction to a percent', () => {
-		expect(volPct(0.2346)).toBe('23.5%');
-		expect(volPct(1.053)).toBe('105.3%');
-	});
-
-	it('keeps a genuine zero and rejects absence', () => {
-		expect(volPct(0)).toBe('0.0%');
-		expect(volPct(undefined)).toBe(NONE);
 	});
 });
 

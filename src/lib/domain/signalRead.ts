@@ -21,7 +21,7 @@ import { read, type Read } from './theRead';
  * after `meterOf` copies it.
  *
  * The view supplies the symbol and the company record, and nothing else here
- * reads it — the checks take positioning, volatility, targets, returns, short
+ * reads it — the checks take positioning, targets, returns, short
  * interest and the reporting slot all from `view.company`. That is what lets the
  * server build a view out of the record alone and still get the band's answer;
  * `signalRead.test.ts` pins it against a view carrying a live price.
@@ -44,7 +44,6 @@ export function readFor(view: SymbolView | undefined, inputs: ReadInputs): Read 
 		view,
 		daily: inputs.daily,
 		positioning: company?.positioning,
-		volatility: company?.volatility,
 		targets: company?.targets,
 		crowd: inputs.crowd,
 		ownership: inputs.ownership,

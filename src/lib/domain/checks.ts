@@ -5,8 +5,7 @@ import type {
 	ApiEarningsPrint,
 	ApiOwnership,
 	ApiPositioning,
-	ApiTargets,
-	ApiVolatility
+	ApiTargets
 } from '$lib/data/api';
 import type { SymbolView } from '$lib/data/view';
 import { reactionFor, surpriseOf } from './earnings';
@@ -101,7 +100,6 @@ export interface CheckInput {
 	/** Daily bars. Never the toolbar's range — see the RSI check below. */
 	daily: ApiBar[] | undefined;
 	positioning: ApiPositioning | undefined;
-	volatility: ApiVolatility | undefined;
 	targets: ApiTargets | undefined;
 	crowd: ApiCrowd | undefined;
 	/** The Ownership tab's record — the Form 4 rows the insider check reads. */
@@ -142,7 +140,7 @@ export function checksFor(input: CheckInput): Check[] {
 		longTrend(closes),
 		consensus(input.targets),
 		earningsCheck(input, today),
-		positioningCheck(input.positioning, input.volatility),
+		positioningCheck(input.positioning),
 		shortInterestCheck(input.view),
 		insiderCheck(input.ownership, input.ownershipFailure, today),
 		retail(input.crowd)
@@ -312,24 +310,17 @@ function consensus(targets: ApiTargets | undefined): Check {
 }
 
 /**
- * Options positioning — the put/call ratio and where implied vol sits.
+ * Options positioning — the put/call ratio on open interest, across every
+ * listed expiry.
  *
- * `rankVsRealised` is deliberately not called "IV rank". A paid terminal ranks
- * implied vol against its own history, and no free source carries an implied-vol
- * time series; this ranks it against a year of *realised* vol, which is a real
- * and comparable quantity and a different one. The label says so rather than
- * borrowing the other name. See `ApiVolatility` in `api.ts`.
+ * It once carried a note of where implied vol sat against realised. Implied
+ * vol left the product when Cboe went behind Cloudflare (November 2026): no
+ * keyless source publishes it, and the verdict never read it.
  */
-function positioningCheck(
-	positioning: ApiPositioning | undefined,
-	volatility: ApiVolatility | undefined
-): Check {
+function positioningCheck(positioning: ApiPositioning | undefined): Check {
 	const name = 'Options positioning';
 	const ratio = positioning?.putCallOI;
 	if (ratio === undefined) return absent(name, 'No listed options');
-
-	const rank = volatility?.rankVsRealised;
-	const rankNote = rank === undefined ? '' : ` · IV ${rank.toFixed(0)}% vs realised`;
 
 	// The bands every printed put/call note uses — see `putCallBand`.
 	const band = putCallBand(ratio);
@@ -337,7 +328,7 @@ function positioningCheck(
 	return {
 		name,
 		verdict: band === 'put' ? 'BEARISH' : band === 'call' ? 'BULLISH' : 'NEUTRAL',
-		detail: `Put/call ${ratio.toFixed(2)} on open interest${rankNote}`,
+		detail: `Put/call ${ratio.toFixed(2)} on open interest`,
 		value: ratio.toFixed(2)
 	};
 }
