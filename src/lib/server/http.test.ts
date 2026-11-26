@@ -96,7 +96,7 @@ describe('describeBody', () => {
 	});
 
 	it("names Cloudflare's block page and its Ray ID", () => {
-		const page = readFileSync(new URL('../domain/fixtures/cboe/cloudflare-block.html', import.meta.url), 'utf8');
+		const page = readFileSync(new URL('../domain/fixtures/cloudflare-block.html', import.meta.url), 'utf8');
 		expect(describeBody('text/html; charset=UTF-8', page)).toBe(
 			'CDN block page (Cloudflare, you have been blocked, Ray ID a5d64a99990f3151)'
 		);
@@ -150,8 +150,8 @@ describe('upstream: a refusal from Nasdaq', () => {
 		}
 
 		// Another host is not affected.
-		await upstream('https://cdn.cboe.com/api/global/delayed_quotes/quotes/AAPL.json', {
-			source: 'cboe'
+		await upstream('https://feed.example.com/quotes/AAPL.json', {
+			source: 'feed'
 		}).catch(() => {});
 		expect(f.calls).toHaveLength(2);
 
@@ -190,9 +190,9 @@ describe('upstream: a refusal from Nasdaq', () => {
 
 	it('leaves a host that does not refuse alone: a 403 there is just a 403', async () => {
 		const f = fakeFetch(() => ({ status: 403, body: 'no', type: 'text/plain' }));
-		const cboe = 'https://cdn.cboe.com/api/global/delayed_quotes/options/AAPL.json';
-		await expect(upstream(cboe, { source: 'cboe' })).rejects.toThrow('cboe 403');
-		await expect(upstream(cboe, { source: 'cboe' })).rejects.toThrow('cboe 403');
+		const feed = 'https://feed.example.com/options/AAPL.json';
+		await expect(upstream(feed, { source: 'feed' })).rejects.toThrow('feed 403');
+		await expect(upstream(feed, { source: 'feed' })).rejects.toThrow('feed 403');
 		expect(f.calls).toHaveLength(2);
 	});
 });
@@ -229,7 +229,7 @@ describe('upstream: the concurrency cap', () => {
 				upstream(`https://api.nasdaq.com/api/x/${i}`, { source: 'nasdaq' })
 			),
 			...Array.from({ length: 20 }, (_, i) =>
-				upstream(`https://cdn.cboe.com/x/${i}`, { source: 'cboe' })
+				upstream(`https://feed.example.com/x/${i}`, { source: 'feed' })
 			)
 		]);
 		expect(f.peak()).toBe(8 + 8);
@@ -238,7 +238,7 @@ describe('upstream: the concurrency cap', () => {
 	it("sends nasdaq.com's own Origin and Referer to its API, and to nothing else", async () => {
 		const f = fakeFetch(() => ({ status: 200, body: '{}' }));
 		await upstream(NASDAQ, { source: 'nasdaq/chart' });
-		await upstream('https://cdn.cboe.com/x', { source: 'cboe' });
+		await upstream('https://feed.example.com/x', { source: 'feed' });
 		expect(f.calls[0].headers).toMatchObject({
 			Origin: 'https://www.nasdaq.com',
 			Referer: 'https://www.nasdaq.com/'

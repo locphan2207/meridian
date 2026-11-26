@@ -21,7 +21,7 @@ import { Resource } from './resource.svelte';
  * empty grid for both was the old behaviour and it read as a bug either way.
  *
  * A third settles empty too and must not say "no listed options": a read that
- * *failed* — Cboe down, or a `402` from the paywall. `failure()` carries it.
+ * *failed* — Nasdaq failing, or a `402` from the paywall. `failure()` carries it.
  */
 
 const TTL_MS = 2 * 60_000;

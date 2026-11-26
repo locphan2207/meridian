@@ -5,7 +5,7 @@
  * Most names are priced by the server's price store, whose `headline`
  * (`priceStore.ts`) makes the same lock. This is the other path: a name the
  * store does not hold yet — just promoted, or a fund outside the roster —
- * read once from Nasdaq's quote page while the store picks it up. Never Cboe.
+ * read once from Nasdaq's quote page while the store picks it up. No other price source.
  *
  * The lesson both paths keep is INTC's. On Saturday 31 October 2026 a delayed
  * quote answered INTC at 64.89 — Friday's last after-hours trade — beside a

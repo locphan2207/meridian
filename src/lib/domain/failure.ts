@@ -4,7 +4,7 @@
  * Every keyed store answers three questions — what is known, is a request out,
  * has one settled — and for a long time that was taken to be enough. It is not:
  * "settled with nothing" was the only shape a failure could leave behind, so a
- * Cboe outage, a paywall refusal and a name with genuinely no listed options
+ * upstream outage, a paywall refusal and a name with genuinely no listed options
  * all reached the same branch and the same sentence. The reader was told
  * something false about the stock in two cases out of three.
  *

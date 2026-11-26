@@ -12,7 +12,7 @@ export default defineConfig({
 			},
 
 			// Meridian needs a server now, and it is the data that decided so.
-			// Every upstream the terminal reads — Cboe, Nasdaq, CNN — answers
+			// Every upstream the terminal reads — Nasdaq, CNN — answers
 			// without an API key but *without CORS headers too*, so a browser
 			// cannot call any of them directly. `src/routes/api/` is that server:
 			// it fetches upstream, normalises, and caches, which is also the only

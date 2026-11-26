@@ -6,8 +6,8 @@
  * knows all of them, and exists to do the three things none can do alone:
  *
  * 1. **Prefer.** One upstream is authoritative per fact. The price is Nasdaq's,
- *    read from the price store (`prices.ts`) that every feature shares; Cboe
- *    answers the option chain and is never asked for a price. Nothing here is
+ *    read from the price store (`prices.ts`) that every feature shares; the
+ *    option chain is Nasdaq's too. Nothing here is
  *    implied volatility: no keyless source publishes it. Callers shouldn't
  *    have to know which read answered which field.
  *
@@ -111,7 +111,7 @@ async function rangeOf(sym: string, px: number, day: string | undefined): Promis
  * A name the store does not hold — just promoted, or a fund outside the
  * roster — waits for the store's first sweep, is promoted so the next sweeps
  * carry it, and meanwhile is priced by one Nasdaq quote read
- * (`domain/dayMove.ts`). Never Cboe. Nothing answering is `null`: absent, a
+ * (`domain/dayMove.ts`). No other price source. Nothing answering is `null`: absent, a
  * dash on screen, never a zero.
  */
 async function snapshot(

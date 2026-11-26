@@ -15,7 +15,6 @@ vi.mock('./sources/nasdaq', () => ({
 	extendedLast: (s: string) => reads.chart(s),
 	currentSession: () => reads.session()
 }));
-vi.mock('./sources/cboe', () => ({}));
 vi.mock('./tape', () => ({ BENCHMARK: 'SPY' }));
 
 const { extendedHours } = await import('./market');
