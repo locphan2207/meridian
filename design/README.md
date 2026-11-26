@@ -1172,6 +1172,21 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-11-26 — implied vol leaves the product** (owner approved
+  `design/chain-from-nasdaq.md`, decisions 4–7; PR B). Cboe's delayed-quotes
+  API went behind Cloudflare, and no keyless source publishes implied vol:
+  Nasdaq's chain carries none and its greeks endpoint answers an IV of zero
+  on every row. Nothing on screen or on the wire is implied vol now. The
+  Signals tab's Positioning card is two tiles, Put / call OI and Short
+  interest; the "Implied vol · 30d" tile is gone. The options-positioning
+  check keeps its put/call verdict and drops its "IV N% vs realised" note, so
+  Signal Read is still eleven checks with the same conviction count. The
+  screener loses its IV rank column, filter and sort, and a URL naming `ivr`
+  is a 404 like any unknown column; the 768–1023 table hides Yield and RSI,
+  the phone still four columns. The snapshot and the company record stop
+  carrying `iv30` and `volatility`, and the screener's warmer makes no Cboe
+  request.
+
 - **2026-11-25 — Macro's next-meeting row and release marks move off cyan**
   (owner: bring Macro in line with Ownership, "Go ahead"). The rule is that the
   accent marks what can be pressed and a series that has no direction, and
