@@ -35,7 +35,7 @@
 	<div class="eyebrow">
 		<span class="label">Viewing</span>
 		<span class="rule"></span>
-		<button class="dismiss" aria-label="Stop viewing {quote.symbol}" onclick={ondismiss}>
+		<button class="dismiss target" aria-label="Stop viewing {quote.symbol}" onclick={ondismiss}>
 			<X size={11} />
 		</button>
 	</div>
@@ -101,6 +101,13 @@
 		place-items: center;
 		opacity: 0.35;
 		transition: opacity var(--dur-hover) var(--ease);
+	}
+
+	/* The eyebrow is the first thing in the rail's scroller, which clips the
+	   hit area's top edge: centred, it reads 24×21. Shifting it down into the
+	   row's own free space (no control is there) gives it the rest. */
+	.dismiss::after {
+		transform: translate(-50%, calc(-50% + 4px));
 	}
 
 	.dismiss:hover {
