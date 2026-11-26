@@ -28,7 +28,7 @@
 	 * day's move by four constants and called the results trailing returns.
 	 *
 	 * No figure appears twice on this tab. Nor does the tab repeat another one:
-	 * short interest and implied vol are Signals → Positioning's, the next
+	 * put/call and short interest are Signals → Positioning's, the next
 	 * report date is the Earnings tab's and the header strip's — save on a
 	 * phone, where the strip is not drawn and the date is the line atop the
 	 * session stats (#209), the strip's own cell restated. The Range block

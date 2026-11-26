@@ -85,8 +85,7 @@ export type PriceTier = 'fast' | 'slow';
  * The price and move are Nasdaq's, from the server's price store
  * (`server/prices.ts`), which every feature reads. The session's open, high
  * and low come from the `1D` intraday read, and are absent rather than
- * collapsed onto `px` when that read is not the price's session. `iv30` is
- * Cboe's, and it is the only figure here Cboe answers.
+ * collapsed onto `px` when that read is not the price's session.
  */
 export interface ApiSnapshot {
 	symbol: string;
@@ -112,8 +111,6 @@ export interface ApiSnapshot {
 	/** The regular close before the session `px` belongs to. */
 	prevClose?: number;
 	volume?: number;
-	/** 30-day implied volatility as a fraction (`0.235` is 23.5%). Cboe's, options names only. */
-	iv30?: number;
 	source: SnapshotSource;
 	/**
 	 * The price's time, epoch ms: when Nasdaq answered the sweep that priced it.
@@ -424,26 +421,6 @@ export interface ApiShortInterest {
 	changePct?: number;
 }
 
-/**
- * Implied against realised volatility.
- *
- * `rankVsRealised` is deliberately not called "IV rank". A paid terminal ranks
- * implied vol against its own history and no free source carries an IV time
- * series, so this ranks it against a year of *realised* vol instead. That is a
- * real, comparable statistic — and a different one, so it gets a different
- * name and the UI labels it accordingly.
- */
-export interface ApiVolatility {
-	/** Implied, 30-day, as a fraction. */
-	iv30?: number;
-	/** Realised over the last 30 sessions, annualised, as a fraction. */
-	realised30?: number;
-	/** Where `iv30` sits inside the last year of realised vol, 0–100. */
-	rankVsRealised?: number;
-	realisedYearLow?: number;
-	realisedYearHigh?: number;
-}
-
 /** Open-interest and volume ratios across every listed expiry. */
 export interface ApiPositioning {
 	putCallOI?: number;
@@ -538,7 +515,6 @@ export interface ApiCompany {
 
 	targets?: ApiTargets;
 	shortInterest?: ApiShortInterest;
-	volatility?: ApiVolatility;
 	positioning?: ApiPositioning;
 	returns?: ApiReturns;
 	earnings?: ApiEarningsDate;
@@ -1156,7 +1132,6 @@ export type ScreenColumn =
 	| 'dy'
 	| 'beta'
 	| 'rsi'
-	| 'ivr'
 	| 'rel5d'
 	| 'cons'
 	| 'verdict';
@@ -1200,8 +1175,6 @@ export interface ApiScreenRow {
 	beta?: number;
 	/** Daily RSI 14 — the same definition the Signals tab uses. */
 	rsi14?: number;
-	/** Implied vol ranked against a year of realised. See `ApiVolatility`. */
-	ivRank?: number;
 	/** 5-session return minus the benchmark's, in percent. */
 	relative5d?: number;
 	/** The upstream's consensus word, e.g. "Buy". */

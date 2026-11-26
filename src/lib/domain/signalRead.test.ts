@@ -51,7 +51,6 @@ const company = {
 	targets: { mean: 250, consensus: 'Strong Buy', analystCount: 40, buy: 35, hold: 4, sell: 1 },
 	shortInterest: { shares: 1e8, percentOfFloat: 1.2, source: 'finviz', asOf: '2026-11-06', settlementDate: '2026-09-30', changePct: -25 },
 	positioning: { putCallOI: 1.4 },
-	volatility: { iv30: 0.5, rankVsRealised: 60 },
 	returns: { relative5d: -2.5 },
 	earnings: { date: '2026-11-19', hour: 'after' },
 	partial: [],
@@ -118,7 +117,6 @@ describe('readFor', () => {
 				view,
 				daily: inputs.daily,
 				positioning: view.company?.positioning,
-				volatility: view.company?.volatility,
 				targets: view.company?.targets,
 				crowd: inputs.crowd,
 				ownership: inputs.ownership,
@@ -150,7 +148,6 @@ describe('readFor', () => {
 				low: 139,
 				prevClose: 144.6,
 				volume: 1e7,
-				iv30: 0.55,
 				source: 'nasdaq',
 				at: NOW,
 				basis: 'live'

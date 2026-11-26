@@ -2,9 +2,10 @@
  * Statistics over a real price series.
  *
  * These are the functions that replaced the seeded generators. Every figure the
- * terminal used to hash out of a symbol name — beta, volatility, relative
- * strength, where implied vol sits in its range — is computed here from actual
- * closes instead.
+ * terminal used to hash out of a symbol name — beta, relative strength,
+ * trailing returns — is computed here from actual closes instead. (Realised
+ * volatility and its rank against implied vol lived here too, until implied
+ * vol left the product in November 2026.)
  *
  * Pure and array-only, like `indicators.ts` beside it, so both the server
  * (composing a company record) and the browser (deriving a check) can call
@@ -35,50 +36,6 @@ export function stdev(values: number[]): number {
 	const m = mean(values);
 	const sum = values.reduce((acc, v) => acc + (v - m) ** 2, 0);
 	return Math.sqrt(sum / (values.length - 1));
-}
-
-/** Trading days in a year. The annualisation constant for daily data. */
-const YEAR = 252;
-
-/**
- * Annualised realised volatility, as a fraction — `0.31` is 31%.
- *
- * The same units implied volatility is quoted in, which is the whole point:
- * these two numbers are only comparable if they are scaled the same way.
- */
-export function realisedVol(closes: number[], window = 30): number | undefined {
-	if (closes.length < window + 1) return undefined;
-	const r = returns(closes.slice(-(window + 1)));
-	if (r.length < 2) return undefined;
-	return stdev(r) * Math.sqrt(YEAR);
-}
-
-/**
- * Realised volatility computed at every point in the series.
- *
- * What makes an implied-vol rank possible without a vendor's IV history: the
- * range this series covers over a year is a real, observed range, and placing
- * today's implied vol inside it is a real statistic rather than a guess.
- */
-export function rollingVol(closes: number[], window = 30): number[] {
-	const r = returns(closes);
-	const out: number[] = [];
-	for (let i = window; i <= r.length; i++) {
-		out.push(stdev(r.slice(i - window, i)) * Math.sqrt(YEAR));
-	}
-	return out;
-}
-
-/**
- * Where `value` sits inside `sample`, 0–100.
- *
- * The fraction of observations at or below it — so 0 means nothing has ever
- * been lower and 100 means nothing has ever been higher.
- */
-export function percentileRank(value: number, sample: number[]): number | undefined {
-	if (!sample.length) return undefined;
-	const below = sample.filter((v) => v <= value).length;
-	return (below / sample.length) * 100;
 }
 
 /**

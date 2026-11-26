@@ -26,7 +26,7 @@ import type {
  *
  * A filter is `column:op:value`, split on the first two colons only. Numbers
  * are plain numbers in the column's own unit — whole dollars for `cap`,
- * percent for `pct`, `dy`, `ivr` and `rel5d` — because the URL is the
+ * percent for `pct`, `dy` and `rel5d` — because the URL is the
  * canonical form; `parseAmount` is what turns a reader's "10B" into one.
  * Categories take `is`/`not` with `|` between alternatives; text takes `has`
  * (contains) and `is`. Every filter must hold (AND).
@@ -88,7 +88,6 @@ export const COLUMNS: Readonly<Record<ScreenColumn, ColumnSpec>> = {
 	dy: { kind: 'number', label: 'Yield', read: (r) => r.dividendYield, warmed: true, unit: '%' },
 	beta: { kind: 'number', label: 'Beta', read: (r) => r.beta, warmed: true },
 	rsi: { kind: 'number', label: 'RSI', read: (r) => r.rsi14, warmed: true },
-	ivr: { kind: 'number', label: 'IV rank', read: (r) => r.ivRank, warmed: true, unit: '%' },
 	rel5d: { kind: 'number', label: '5D vs SPY', read: (r) => r.relative5d, warmed: true, unit: '%' },
 	cons: { kind: 'set', label: 'Consensus', read: (r) => r.consensus, warmed: true },
 	verdict: {

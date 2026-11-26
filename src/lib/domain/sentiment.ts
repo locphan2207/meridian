@@ -6,7 +6,7 @@ import type {
 	ApiTargets
 } from '$lib/data/api';
 import type { SymbolView } from '$lib/data/view';
-import { clamp, duration, monthDay, NONE, numOr, pctOr, shares, volPct } from './format';
+import { clamp, duration, monthDay, NONE, pctOr, shares } from './format';
 
 /**
  * The evidence under the Signals tab's board: coverage, targets, the crowd,
@@ -101,8 +101,6 @@ export interface Sentiment {
 	shortSettled?: string;
 	/** Where and when the figures were read: `finviz, Nov 06`. */
 	shortFrom?: string;
-	iv30?: string;
-	ivRank?: number;
 }
 
 export interface SentimentInput {
@@ -496,9 +494,7 @@ function positioningOf(view: SymbolView | undefined) {
 		// publishes it about eight business days later, so the figure is
 		// legitimately weeks old rather than wrong.
 		shortSettled: si?.settlementDate,
-		shortFrom: si ? shortSource(si) : undefined,
-		iv30: c?.volatility?.iv30 === undefined ? undefined : volPct(c.volatility.iv30),
-		ivRank: c?.volatility?.rankVsRealised
+		shortFrom: si ? shortSource(si) : undefined
 	};
 }
 
@@ -518,24 +514,4 @@ export function shortNote(s: Sentiment): string | undefined {
 	return [s.shortCover, s.shortSettled && `settled ${monthDay(s.shortSettled)}`, s.shortFrom]
 		.filter(Boolean)
 		.join(' · ');
-}
-
-/** The right rail's compact six-row summary. */
-export function sentimentRows(s: Sentiment): { k: string; v: string; note?: string }[] {
-	return [
-		{ k: 'Analyst consensus', v: s.consensus ?? NONE, note: s.ratingCount ? firmCount(s.ratingCount) : undefined },
-		{ k: 'Fear / greed', v: s.fg === undefined ? NONE : s.fg.toFixed(0), note: 'market-wide' },
-		{
-			k: 'Retail crowd',
-			v: s.bull === undefined ? NONE : `${s.bull.toFixed(0)}% bull`,
-			note: s.crowdTagged ? `${s.crowdTagged} tagged` : undefined
-		},
-		{ k: 'Put / call', v: numOr(s.pcr), note: s.pcrNote },
-		{
-			k: 'Short interest',
-			v: s.shortShares ? `${s.shortShares} sh${s.shortFloat ? ` · ${s.shortFloat}` : ''}` : NONE,
-			note: shortNote(s)
-		},
-		{ k: 'Implied vol', v: s.iv30 ?? NONE, note: s.ivRank === undefined ? undefined : `${s.ivRank.toFixed(0)}% vs realised` }
-	];
 }

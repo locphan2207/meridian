@@ -48,6 +48,9 @@ group('parseQuery', () => {
 
 	it.each([
 		['f=nope:gt:1', /No column/],
+		// IV rank left with implied vol (November 2026): a URL naming it is any unknown column.
+		['f=ivr:gt:50', /No column/],
+		['sort=ivr', /No column/],
 		['f=cap:is:1', /does not take/],
 		['f=sector:gt:1', /does not take/],
 		['f=cap:gt:ten', /needs a number/],

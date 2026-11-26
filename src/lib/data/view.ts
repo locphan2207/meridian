@@ -76,8 +76,6 @@ export interface SymbolView {
 	low?: number;
 	prevClose?: number;
 	volume?: number;
-	/** 30-day implied vol as a fraction. Options names only — Cboe carries it. */
-	iv30?: number;
 	/** Which upstream priced it: Nasdaq, through the server's price store. */
 	source?: SnapshotSource;
 	/** When Nasdaq answered for the price, epoch ms. */
@@ -148,7 +146,6 @@ export function withSnapshot(view: SymbolView, snap: ApiSnapshot): SymbolView {
 		low: snap.low,
 		prevClose: snap.prevClose,
 		volume: snap.volume,
-		iv30: snap.iv30,
 		source: snap.source,
 		pricedAt: snap.at,
 		tier: snap.tier,

@@ -38,7 +38,6 @@ const NOTHING: CheckInput = {
 	view: undefined,
 	daily: undefined,
 	positioning: undefined,
-	volatility: undefined,
 	targets: undefined,
 	crowd: undefined,
 	ownership: undefined,

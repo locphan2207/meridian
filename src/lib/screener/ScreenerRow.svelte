@@ -71,7 +71,7 @@
 	{/key}
 	<span class="n" role="cell" data-dir={row.pct === undefined ? undefined : direction(row.pct)}>{pctOr(row.pct)}</span>
 	<span class="n" role="cell">{formatCap(row.cap)}</span>
-	<!-- These five are the column warmer's, read for listings over $2B only.
+	<!-- These four are the column warmer's, read for listings over $2B only.
 	     A dash is "not read" below that, or "this listing has none" above it. -->
 	<span class="n" role="cell" data-absent={row.pe === undefined || undefined}>{numOr(row.pe, 1)}</span>
 	<span class="n" role="cell" data-absent={row.dy === undefined || undefined}
@@ -94,9 +94,6 @@
 			{NONE}
 		{/if}
 	</span>
-	<span class="n" role="cell" data-absent={row.ivr === undefined || undefined}
-		>{row.ivr === undefined ? NONE : `${row.ivr.toFixed(0)}%`}</span
-	>
 	<span class="cons" role="cell" data-absent={row.cons ? undefined : true}>{row.cons ?? NONE}</span>
 
 	<span class="signal" role="cell"><SignalPill verdict={row.verdict ?? 'ABSENT'} /></span>
@@ -120,7 +117,7 @@
 <style>
 	.row {
 		display: grid;
-		grid-template-columns: minmax(140px, 1.35fr) minmax(100px, 1fr) 80px 72px 72px 58px 62px 80px 60px 80px 84px 36px;
+		grid-template-columns: minmax(140px, 1.35fr) minmax(100px, 1fr) 80px 72px 72px 58px 62px 80px 80px 84px 36px;
 		align-items: center;
 		gap: 0 10px;
 		/* 44px (#208); a row is a target, and below 1024 the touch floor (#189). */
@@ -302,16 +299,16 @@
 	/* The wide-desk name column; see `ScreenerTable`. */
 	@media (min-width: 1600px) {
 		.row {
-			grid-template-columns: minmax(180px, 1.35fr) minmax(124px, 1fr) 80px 72px 72px 58px 62px 80px 60px 80px 84px 36px;
+			grid-template-columns: minmax(180px, 1.35fr) minmax(124px, 1fr) 80px 72px 72px 58px 62px 80px 80px 84px 36px;
 		}
 	}
 
-	/* Below 1100, eleven columns, and from 768 to 1023 eight. `ScreenerTable`'s
+	/* Below 1100, ten columns, and from 768 to 1023 eight. `ScreenerTable`'s
 	 * header carries the identical templates and hides the identical cells, and
 	 * says why these go. */
 	@media (max-width: 1099px) {
 		.row {
-			grid-template-columns: minmax(140px, 1fr) 80px 72px 72px 58px 62px 80px 60px 80px 84px 36px;
+			grid-template-columns: minmax(140px, 1fr) 80px 72px 72px 58px 62px 80px 80px 84px 36px;
 		}
 
 		.row > :nth-child(2) {
@@ -325,7 +322,7 @@
 		}
 
 		.row > :nth-child(2),
-		.row > :nth-child(n + 7):nth-child(-n + 9) {
+		.row > :nth-child(n + 7):nth-child(-n + 8) {
 			display: none;
 		}
 	}
@@ -347,7 +344,7 @@
 		}
 
 		.row > :nth-child(2),
-		.row > :nth-child(n + 5):nth-child(-n + 11) {
+		.row > :nth-child(n + 5):nth-child(-n + 10) {
 			display: none;
 		}
 	}

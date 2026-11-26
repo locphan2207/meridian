@@ -3628,7 +3628,7 @@ async function suiteDayMove(browser) {
 
 	const intc = {
 		symbol: 'INTC', px: 65.76, pct: -28.58, open: 68.34, high: 68.77, low: 63.2001,
-		prevClose: 92.07, volume: 455_599_430, iv30: 0.59094, source: 'cboe',
+		prevClose: 92.07, volume: 455_599_430, source: 'nasdaq',
 		at: Date.parse('2026-10-31T06:13:17Z')
 	};
 
