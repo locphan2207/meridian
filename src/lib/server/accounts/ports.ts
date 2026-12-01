@@ -15,7 +15,14 @@
  * repository still runs.
  */
 
-import type { ApiAppliedMode, ApiList, ApiPrefs, SubscriptionStatus } from '$lib/data/api';
+import type {
+	ApiAppliedMode,
+	ApiList,
+	ApiNote,
+	ApiNoteIndexRow,
+	ApiPrefs,
+	SubscriptionStatus
+} from '$lib/data/api';
 
 /**
  * A failure with a status attached.
@@ -243,13 +250,34 @@ export interface AccountStore {
 		at: number
 	): Promise<StoredAccount>;
 
-	/** Replaces a list's symbols wholesale. Creates it if it does not exist. */
+	/** Replaces a list's symbols wholesale, and its name when one is given. */
 	putList(
 		uid: string,
 		id: string,
 		input: { name?: string; symbols: string[] },
 		at: number
 	): Promise<ApiList>;
+
+	/**
+	 * Adds a list after the others, with the id the caller set (#317).
+	 *
+	 * The cap is checked inside the write (`assertRoomForList`), against the
+	 * count the write itself reads, so two tabs creating at once cannot both
+	 * pass on a stale one. Throws `InvalidInput('lists_full')` past it.
+	 */
+	createList(
+		uid: string,
+		input: { id: string; name: string; symbols: string[] },
+		at: number,
+		max: number
+	): Promise<ApiList>;
+
+	/**
+	 * Removes a list. `false` when the account has no such list; throws
+	 * `InvalidInput('list_last')` rather than remove the account's last one,
+	 * checked inside the write as `createList` checks the cap.
+	 */
+	deleteList(uid: string, id: string): Promise<boolean>;
 
 	/**
 	 * The account a Stripe customer belongs to, or `null`.
@@ -274,4 +302,30 @@ export interface AccountStore {
 
 	/** Deletes the profile and everything under it. */
 	deleteAll(uid: string): Promise<void>;
+
+	/* ---- Notes (`design/notes.md`, section 9) ----------------------------
+	 *
+	 * One record per account per symbol, holding that name's notes (at most
+	 * `NOTES_PER_SYMBOL`). Every change is one atomic read-modify-write of that
+	 * record, made with `withNote` / `withoutNote` from `domain/notes.ts` so
+	 * both drivers keep the same order, cap and emptiness rule. `symbol` is
+	 * already checked against `SYMBOL` by the caller.
+	 */
+
+	/** One name's notes, newest first by `writtenAt`; `[]` for none. */
+	readNotes(uid: string, symbol: string): Promise<ApiNote[]>;
+
+	/** Every name with notes: its count and its newest note, the newest name first. */
+	listNoteSymbols(uid: string): Promise<ApiNoteIndexRow[]>;
+
+	/**
+	 * Adds a note (`expect: 'new'`; past the cap throws `InvalidInput`) or
+	 * replaces the one with its id (`'existing'`). Answers the note as stored,
+	 * or `null` when an edit's note is not there — so an edit racing a delete
+	 * never brings the note back.
+	 */
+	putNote(uid: string, symbol: string, note: ApiNote, expect: 'new' | 'existing'): Promise<ApiNote | null>;
+
+	/** Removes a note; `false` when it was not there. A name's last note takes its record with it. */
+	deleteNote(uid: string, symbol: string, id: string): Promise<boolean>;
 }
