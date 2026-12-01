@@ -31,7 +31,8 @@ import {
 	InvalidInput,
 	normaliseEmail,
 	normaliseName,
-	normaliseSymbols
+	normaliseSymbols,
+	seedList
 } from '$lib/domain/account';
 import { entitlementsFor, subscriptionFor } from '$lib/server/billing/entitlements';
 import { screenerUniverse } from '$lib/server/tape';
@@ -193,12 +194,13 @@ export function toAccount(stored: StoredAccount, authAt: number): ApiAccount {
 /* ---- Sign-up and sign-in ------------------------------------------------ */
 
 /**
- * The eight names a new account starts on.
+ * The eight names a new account starts on when it brings no list of its own.
  *
- * `watchlist.svelte.ts` opens on eight hard-coded tickers; the design asks for
- * the eight largest names on the *live* tape instead — the same gesture the
- * rail's empty state already offers, so a new account opens onto the market as
- * it is rather than as it was when a constant was typed.
+ * A sign-up that sends this browser's list starts from it (`seedList`); one
+ * that sends none, or only entries that are not tickers, starts here. The
+ * design asks for the eight largest names on the *live* tape rather than
+ * eight typed into a constant — the same gesture the rail's empty state
+ * already offers, so a new account opens onto the market as it is.
  *
  * It reads through the same cache every market route uses, so this is usually
  * free. A failure seeds nothing: a sign-up must not fail because Nasdaq was
@@ -211,6 +213,16 @@ async function seedSymbols(): Promise<string[]> {
 	} catch {
 		return [];
 	}
+}
+
+/**
+ * A new account's first list: the browser's, when it brings one with a
+ * ticker in it, else the tape's eight. Never an error — a sign-up is not
+ * refused over its seed, and nothing about it depends on the address.
+ */
+async function seedOf(browser: unknown): Promise<string[]> {
+	const seed = seedList(browser);
+	return seed.length ? seed : seedSymbols();
 }
 
 async function establish(
@@ -236,7 +248,13 @@ async function establish(
 }
 
 export async function signUp(
-	body: { fullName?: unknown; email?: unknown; password?: unknown; remember?: unknown },
+	body: {
+		fullName?: unknown;
+		email?: unknown;
+		password?: unknown;
+		remember?: unknown;
+		watchlist?: unknown;
+	},
 	caller: Caller
 ): Promise<ApiAccount> {
 	throttle(`signup:${caller.ip}`, SIGNUP_PER_IP);
@@ -255,7 +273,7 @@ export async function signUp(
 		displayName,
 		emailVerified: credentials.user.emailVerified,
 		createdAt: Date.now(),
-		seed: await seedSymbols()
+		seed: await seedOf(body.watchlist)
 	});
 
 	await establish(caller, credentials, body.remember === true);

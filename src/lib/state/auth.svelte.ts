@@ -18,6 +18,7 @@ import * as account from '$lib/data/account';
 import { passwordMeetsRule } from '$lib/domain/account';
 import { safeReturn } from '$lib/domain/accountPage';
 import { session } from './session.svelte';
+import { watchlist } from './watchlist.svelte';
 
 class AuthState {
 	fullName = $state('');
@@ -83,7 +84,8 @@ class AuthState {
 							fullName: this.fullName,
 							email: this.email,
 							password: this.password,
-							remember: this.remember
+							remember: this.remember,
+							watchlist: watchlist.browserList()
 						})
 					: await account.signIn({
 							email: this.email,
