@@ -40,6 +40,7 @@ import {
 	normaliseEmail,
 	normaliseName,
 	normaliseSymbols,
+	reauthDue,
 	seedList
 } from '$lib/domain/account';
 import { entitlementsFor, subscriptionFor } from '$lib/server/billing/entitlements';
@@ -56,7 +57,9 @@ import {
 	SIGNIN_PER_IP,
 	SIGNUP_PER_IP,
 	throttle,
-	Throttled
+	Throttled,
+	VERIFY_PER_ACCOUNT,
+	EMAIL_CHANGE_PER_ACCOUNT
 } from './throttle';
 
 /** What a route hands the operations: the cookie jar and who is calling. */
@@ -172,6 +175,7 @@ function toUser(stored: StoredAccount, authAt: number): ApiUser {
 		authAt
 	};
 	if (stored.displayName) user.displayName = stored.displayName;
+	if (stored.verifySentAt !== undefined) user.verifySentAt = stored.verifySentAt;
 	return user;
 }
 
@@ -415,8 +419,35 @@ export async function applyActionCode(
 	const code = actionCode(body.oobCode);
 	if (!code) throw new AccountError(400, actionFailure(mode), 'action_link_invalid');
 
-	const { email } = await accounts().identity.applyActionCode(mode, code);
+	const { email, uid, emailVerified } = await accounts().identity.applyActionCode(mode, code);
+	if (uid) await syncEmail(uid, { email, emailVerified });
 	return email ? { mode, email } : { mode };
+}
+
+/**
+ * Writes an applied code's outcome into the store's copy (#328).
+ *
+ * `/api/me` reads the address and "confirmed" from the store, not from
+ * Identity Platform — a round trip on every read of the account to learn two
+ * facts that change a few times in its life. The copy is therefore written
+ * wherever the original changes, and a mail's link is the only place either
+ * changes. By uid, because the link is opened signed out.
+ *
+ * The code is already spent when this runs, so a failed write is logged, not
+ * thrown: the change happened, and the page must say so.
+ */
+async function syncEmail(
+	uid: string,
+	{ email, emailVerified }: { email?: string; emailVerified?: boolean }
+): Promise<void> {
+	try {
+		await accounts().store.setEmail(uid, {
+			...(email ? { email } : {}),
+			...(emailVerified !== undefined ? { emailVerified } : {})
+		});
+	} catch (e) {
+		console.error('[meridian] applied an email code but could not update the stored address', e);
+	}
 }
 
 /* ---- The account itself ------------------------------------------------- */
@@ -517,4 +548,91 @@ export async function deleteAccount(caller: Caller, session: Session | null): Pr
 	await store.deleteAll(stored.uid);
 	await identity.deleteUser(stored.uid);
 	clearSessionCookie(caller.cookies);
+}
+
+/* ---- Confirm and change the email (#328) -------------------------------- */
+
+/**
+ * The current password, when the session's sign-in is too old to act on alone.
+ *
+ * Decision 7: a change to the password or the email asks again after
+ * `REAUTH_AFTER_MS`. A wrong password is the sign-in form's 401 in its words,
+ * counted against the same throttle keys, so this form is not a second,
+ * unthrottled place to guess at a password. Answers the ID token the check
+ * produced, for the one call that follows, or `undefined` when none was due.
+ */
+async function reauthenticate(
+	stored: StoredAccount,
+	session: Session,
+	current: unknown,
+	caller: Caller
+): Promise<string | undefined> {
+	if (!reauthDue(session.authAt)) return undefined;
+
+	throttle(`signin-ip:${caller.ip}`, SIGNIN_PER_IP);
+	throttle(`signin-email:${stored.email}`, SIGNIN_PER_EMAIL);
+
+	const wrong = new AccountError(401, 'Email or password is incorrect', 'bad_credentials', 'current');
+	if (typeof current !== 'string' || !current) throw wrong;
+
+	const credentials = await accounts().identity.signIn(stored.email, current);
+	// The uid check is the point: the password must be *this* account's.
+	if (!credentials || credentials.user.uid !== stored.uid) throw wrong;
+
+	forget(`signin-email:${stored.email}`);
+	return credentials.idToken;
+}
+
+/**
+ * `POST /api/me/email` `{ current?, email }`: sends the change link to the
+ * new address. Resolves — the route's 204 — whether that address is free or
+ * already has an account, so the form cannot be asked who has one. A
+ * malformed address is a 422; a wrong current password, when one was due, the
+ * sign-in form's 401. The address does not change until the link is followed,
+ * and then the store's copy follows it (`applyActionCode`).
+ */
+export async function requestEmailChange(
+	session: Session | null,
+	body: { current?: unknown; email?: unknown },
+	caller: Caller
+): Promise<void> {
+	const stored = await require_(session);
+	const email = normaliseEmail(body.email);
+	const idToken = await reauthenticate(stored, session!, body.current, caller);
+
+	// Per account, not per address: a cap on how often this form sends mail
+	// to strangers, which says nothing about the address it was given.
+	throttle(`email-change:${stored.uid}`, EMAIL_CHANGE_PER_ACCOUNT);
+	if (email === stored.email) return;
+
+	await accounts().identity.requestEmailChange(stored.uid, email, idToken);
+}
+
+/**
+ * `POST /api/me/email/verify`: sends the confirmation link again.
+ *
+ * At most once a minute per account, and always resolves: a call inside the
+ * minute sends nothing and answers like one that sent, so the button cannot
+ * be used to fill someone's inbox and has nothing to say about it either. An
+ * address already confirmed sends nothing. The send is recorded so the
+ * banner can say when (`ApiUser.verifySentAt`); a failed record is logged,
+ * because the mail is already on its way.
+ */
+export async function sendVerification(session: Session | null): Promise<void> {
+	const stored = await require_(session);
+	if (stored.emailVerified) return;
+
+	try {
+		throttle(`verify:${stored.uid}`, VERIFY_PER_ACCOUNT);
+	} catch (e) {
+		if (e instanceof Throttled) return;
+		throw e;
+	}
+
+	await accounts().identity.sendVerification(stored.uid);
+	try {
+		await accounts().store.setEmail(stored.uid, { verifySentAt: Date.now() });
+	} catch (e) {
+		console.error('[meridian] sent a confirmation but could not record when', e);
+	}
 }

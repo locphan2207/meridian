@@ -50,8 +50,8 @@ export interface ActionCodeRequest {
 export interface MemoryIdentity extends Identity {
 	/**
 	 * Mints the code a mail would carry and logs its link, or returns `null`
-	 * when `email` has no account. Nothing sends these mails yet (#328), so
-	 * this is how a test, or a developer, gets one.
+	 * when `email` has no account. `requestEmailChange` and `sendVerification`
+	 * log the same links (#328); this is how a test mints one directly.
 	 */
 	mintActionCode(request: ActionCodeRequest): string | null;
 }
@@ -72,6 +72,21 @@ export function memoryIdentity(now: () => number = Date.now): MemoryIdentity {
 		string,
 		{ uid: string; mode: ApiAppliedMode; email: string; to?: string; expiresAt: number }
 	>();
+
+	/**
+	 * Holds a confirm, change or undo code and logs its link, as the mail to
+	 * `recipient` would carry it — the new address, for a change.
+	 */
+	const issue = (record: Record_, request: ActionCodeRequest, recipient: string): string => {
+		const code = randomBytes(24).toString('base64url');
+		const { mode, email, to } = request;
+		actions.set(code, { uid: record.user.uid, mode, email, to, expiresAt: now() + ACTION_CODE_MS });
+		console.info(
+			`[meridian] ${mode} mail for ${recipient}: /account/action?mode=${mode}&oobCode=${code} ` +
+				'No mail transport is configured on the in-memory driver — Identity Platform sends this in the real one.'
+		);
+		return code;
+	};
 
 	const issueIdToken = (uid: string, authAt: number): string => {
 		const token = randomBytes(24).toString('base64url');
@@ -211,13 +226,7 @@ export function memoryIdentity(now: () => number = Date.now): MemoryIdentity {
 		mintActionCode({ mode, email, to }) {
 			const record = byEmail.get(email);
 			if (!record) return null;
-			const code = randomBytes(24).toString('base64url');
-			actions.set(code, { uid: record.user.uid, mode, email, to, expiresAt: now() + ACTION_CODE_MS });
-			console.info(
-				`[meridian] ${mode} mail for ${email}: /account/action?mode=${mode}&oobCode=${code} ` +
-					'No mail transport is configured on the in-memory driver — Identity Platform sends this in the real one.'
-			);
-			return code;
+			return issue(record, { mode, email, to }, email);
 		},
 
 		async applyActionCode(mode, code) {
@@ -233,7 +242,7 @@ export function memoryIdentity(now: () => number = Date.now): MemoryIdentity {
 				if (record.user.email !== action.email) throw refused;
 				actions.delete(code);
 				record.user.emailVerified = true;
-				return { email: record.user.email };
+				return { email: record.user.email, uid: record.user.uid, emailVerified: true };
 			}
 
 			const to = action.to;
@@ -245,7 +254,25 @@ export function memoryIdentity(now: () => number = Date.now): MemoryIdentity {
 			// Following the link is proof the address receives mail.
 			record.user.emailVerified = true;
 			byEmail.set(to, record);
-			return { email: to };
+			return { email: to, uid: record.user.uid, emailVerified: true };
+		},
+
+		async requestEmailChange(uid, newEmail, idToken) {
+			// A re-authentication's token is spent here, as the real driver
+			// spends it on `sendOobCode`, rather than left to pile up.
+			if (idToken) pending.delete(idToken);
+			const record = byUid.get(uid);
+			if (!record || newEmail === record.user.email) return;
+			// Taken: nothing is sent, and the answer is the same as for a free
+			// address — as Identity Platform's `EMAIL_EXISTS` is swallowed.
+			if (byEmail.has(newEmail)) return;
+			issue(record, { mode: 'verifyAndChangeEmail', email: record.user.email, to: newEmail }, newEmail);
+		},
+
+		async sendVerification(uid) {
+			const record = byUid.get(uid);
+			if (!record || record.user.emailVerified) return;
+			issue(record, { mode: 'verifyEmail', email: record.user.email }, record.user.email);
 		}
 	} satisfies MemoryIdentity;
 }

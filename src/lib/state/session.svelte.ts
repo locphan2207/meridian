@@ -322,6 +322,28 @@ class SessionState {
 	}
 
 	/**
+	 * Sends the change-email link (#328). The address on screen stays until
+	 * the link is followed; the answer is the same for a free and a taken one.
+	 */
+	async changeEmail(email: string, current?: string): Promise<ApiError | undefined> {
+		const result = await account.changeEmail(email, current);
+		return isApiError(result) ? result : undefined;
+	}
+
+	/**
+	 * Sends the confirmation link again (#328), then re-reads the account so
+	 * the banner's date is the one the server recorded, never this browser's
+	 * guess — a resend inside the minute sends nothing and records nothing.
+	 */
+	async sendVerification(): Promise<ApiError | undefined> {
+		const result = await account.sendVerification();
+		if (isApiError(result)) return result;
+		const loaded = await account.loadAccount();
+		if (loaded && !isApiError(loaded)) this.user = loaded.user;
+		return undefined;
+	}
+
+	/**
 	 * After `DELETE /api/me`: the deleted account's list leaves the screen,
 	 * and the browser's own list, which the account never touched, returns.
 	 */
