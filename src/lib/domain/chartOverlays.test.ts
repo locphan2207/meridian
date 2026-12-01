@@ -11,8 +11,18 @@ import {
 	meanChip,
 	meanHistory,
 	meanSeries,
+	earlierLabel,
+	noteStance,
+	notePins,
+	pinClock,
+	pinHangs,
+	pinLabel,
+	pointNote,
 	priceDomain,
-	ticksClearOfTag
+	stackLabel,
+	stackPins,
+	ticksClearOfTag,
+	type PinNote
 } from './chartOverlays';
 import { chartWindow } from './chart';
 import { NONE } from './format';
@@ -213,5 +223,220 @@ describe('groupMarks', () => {
 	it('groups badges closer than the target, and leaves the rest alone', () => {
 		const groups = groupMarks([{ x: 300 }, { x: 10 }, { x: 30 }, { x: 70 }], 24);
 		expect(groups.map((g) => g.map((m) => m.x))).toEqual([[10, 30], [70], [300]]);
+	});
+});
+
+/* ---- Notes on the chart (#319) ----------------------------------------- */
+
+let noteSeq = 0;
+/** A note about `about`, written at `writtenAt` (default: that day, 12:00 UTC). */
+function note(about: string, extra: Partial<PinNote> = {}): PinNote {
+	return {
+		id: `n${++noteSeq}`,
+		text: 'A view.',
+		about,
+		writtenAt: Date.parse(`${about}T17:00:00Z`),
+		...extra
+	};
+}
+
+/** One session of minute bars, Eastern 09:30 to 16:00 every `step` minutes (November: UTC−5). */
+function minutes(day: string, step = 30): ApiBar[] {
+	const out: ApiBar[] = [];
+	for (let m = 9 * 60 + 30; m <= 16 * 60; m += step) {
+		const at = Date.parse(`${day}T00:00:00Z`) + (m + 5 * 60) * 60_000;
+		const close = 350 + m / 100;
+		out.push({ date: new Date(at).toISOString(), open: close, high: close, low: close, close });
+	}
+	return out;
+}
+
+describe('notePins: daily ranges', () => {
+	// Nov 2 to Nov 27, 2026: weekdays, Thanksgiving (Nov 26) included as a plain session here.
+	const month = sessions(wander(20), '2026-11-02');
+	const dayAt = (i: number) => month[i].date;
+
+	it('puts a note on its day, at its price', () => {
+		const n = note(dayAt(5), { price: 201.5 });
+		const { pins, earlier } = notePins([n], month, 'daily', '1M');
+		expect(earlier).toBe(0);
+		expect(pins).toEqual([{ index: 5, price: 201.5, line: month[5].close, about: dayAt(5), notes: [n] }]);
+	});
+
+	it('puts a note with no price on the line', () => {
+		const { pins } = notePins([note(dayAt(3))], month, 'daily', '1M');
+		expect(pins[0].price).toBe(month[3].close);
+	});
+
+	it('puts a note about a day with no session on the next session', () => {
+		// Nov 7 2026 is a Saturday; the next session drawn is Monday Nov 9.
+		const { pins } = notePins([note('2026-11-07')], month, 'daily', '1M');
+		expect(month[pins[0].index].date).toBe('2026-11-09');
+	});
+
+	it('stacks two notes on one day into one pin, oldest first, on the line', () => {
+		const later = note(dayAt(4), { price: 300, writtenAt: Date.parse(`${dayAt(4)}T20:00:00Z`) });
+		const sooner = note(dayAt(4), { price: 290, writtenAt: Date.parse(`${dayAt(4)}T15:00:00Z`) });
+		const { pins } = notePins([later, sooner], month, 'daily', '1M');
+		expect(pins).toHaveLength(1);
+		expect(pins[0].notes.map((n) => n.id)).toEqual([sooner.id, later.id]);
+		expect(pins[0].price).toBe(month[4].close);
+	});
+
+	it('counts the notes before the window, and draws none after it', () => {
+		const notes = [note('2026-10-01'), note('2026-10-30'), note(dayAt(0)), note('2026-12-20')];
+		const { pins, earlier } = notePins(notes, month, 'daily', '1M');
+		expect(earlier).toBe(2);
+		expect(pins.map((p) => p.index)).toEqual([0]);
+	});
+
+	it('draws the same note on every range that includes its day', () => {
+		const year = sessions(wander(260), '2025-12-01');
+		const n = note('2026-11-12');
+		for (const range of ['1M', '3M', '6M', '1Y'] as const) {
+			const points = chartWindow(year, range);
+			const { pins } = notePins([n], points, 'daily', range);
+			expect(points[pins[0].index].date).toBe('2026-11-12');
+		}
+		// `5D`'s five daily closes end on the window's last session; Nov 12 is before them.
+		const five = chartWindow(year, '5D');
+		expect(notePins([n], five, 'daily', '5D')).toMatchObject({ pins: [], earlier: 1 });
+	});
+
+	it('draws nothing with no notes or no points', () => {
+		expect(notePins(undefined, month, 'daily', '1M')).toEqual({ pins: [], earlier: 0 });
+		expect(notePins([note(dayAt(1))], [], 'daily', '1M')).toEqual({ pins: [], earlier: 0 });
+	});
+});
+
+describe('notePins: 1D and 5D', () => {
+	const day = '2026-11-19';
+	const bars = minutes(day);
+	/** 11:02 ET on the 19th. */
+	const at1102 = Date.parse(`${day}T16:02:00Z`);
+
+	it('puts a note on 1D at the minute it was written', () => {
+		const n = note(day, { writtenAt: at1102, price: 352.4 });
+		const { pins } = notePins([n], bars, 'intraday', '1D');
+		// 11:00 is the last bar at or before 11:02.
+		expect(bars[pins[0].index].date).toBe(`${day}T16:00:00.000Z`);
+		expect(pins[0].price).toBe(352.4);
+	});
+
+	it('leaves a note about the day off 1D when it was written outside the day drawn', () => {
+		const evening = note(day, { writtenAt: Date.parse('2026-11-20T03:00:00Z') });
+		expect(notePins([evening], bars, 'intraday', '1D')).toEqual({ pins: [], earlier: 0 });
+	});
+
+	it('leaves a note about another day off 1D, and counts the older ones as earlier', () => {
+		// Written during the 19th's session, but about the 12th: a chart note about a past day.
+		const past = note('2026-11-12', { writtenAt: at1102 });
+		const before = note(day, { writtenAt: Date.parse(`${day}T13:00:00Z`) }); // 08:00 ET
+		const { pins, earlier } = notePins([past, before], bars, 'intraday', '1D');
+		expect(pins).toEqual([]);
+		expect(earlier).toBe(2);
+	});
+
+	it('stacks notes written in one bar on 1D, and keeps others apart', () => {
+		const a = note(day, { writtenAt: at1102 });
+		const b = note(day, { writtenAt: at1102 + 60_000 });
+		const c = note(day, { writtenAt: Date.parse(`${day}T19:45:00Z`) });
+		const { pins } = notePins([c, a, b], bars, 'intraday', '1D');
+		expect(pins.map((p) => p.notes.length)).toEqual([2, 1]);
+	});
+
+	it('puts a note on 5D at its minute, or else on its session’s close', () => {
+		const prior = minutes('2026-11-18');
+		const five = [...prior, ...bars];
+		const written = note(day, { writtenAt: at1102 });
+		const fromTab = note('2026-11-18', { writtenAt: Date.parse('2026-11-19T15:00:00Z') });
+		const { pins } = notePins([written, fromTab], five, 'intraday', '5D');
+		expect(pins.map((p) => five[p.index].date)).toEqual([
+			prior[prior.length - 1].date,
+			`${day}T16:00:00.000Z`
+		]);
+	});
+
+	it('takes its clock from the range', () => {
+		expect(pinClock('1D', false)).toBe('intraday');
+		expect(pinClock('5D', true)).toBe('intraday');
+		expect(pinClock('5D', false)).toBe('daily');
+		expect(pinClock('1Y', false)).toBe('daily');
+	});
+});
+
+describe('stackPins', () => {
+	const pin = (x: number, about: string, line = 100) => ({
+		x,
+		index: x,
+		price: 101,
+		line,
+		about,
+		notes: [note(about)]
+	});
+
+	it('merges pins closer than a press into one stack at the newest, on the line', () => {
+		const stacked = stackPins([pin(100, '2026-11-13', 99), pin(90, '2026-11-12'), pin(200, '2026-11-20')], 22);
+		expect(stacked.map((p) => [p.x, p.notes.length, p.about, p.price])).toEqual([
+			[100, 2, '2026-11-12', 99],
+			[200, 1, '2026-11-20', 101]
+		]);
+		expect(stacked[0].notes.map((n) => n.about)).toEqual(['2026-11-12', '2026-11-13']);
+	});
+});
+
+describe('pin words', () => {
+	it('names a note by its tag and its day', () => {
+		expect(pinLabel({ text: 'Holding. #bullish', about: '2026-11-12' })).toBe('Note · #bullish · Nov 12');
+		expect(pinLabel({ text: 'No view yet.', about: '2026-11-12' })).toBe('Note · Nov 12');
+		// The last tag counts, in any case.
+		expect(pinLabel({ text: '#bullish then #BEARISH', about: '2026-11-05' })).toBe('Note · #bearish · Nov 05');
+	});
+
+	it('names a stack by its count and its days', () => {
+		const a = { text: 'a #bullish', about: '2026-11-12' };
+		expect(stackLabel([a])).toBe('Note · #bullish · Nov 12');
+		expect(stackLabel([a, { text: 'b', about: '2026-11-12' }])).toBe('2 notes · Nov 12');
+		expect(stackLabel([a, { text: 'b', about: '2026-11-14' }])).toBe('2 notes · Nov 12 – Nov 14');
+	});
+
+	it('counts the earlier notes', () => {
+		expect(earlierLabel(3)).toBe('‹ 3 earlier notes');
+		expect(earlierLabel(1)).toBe('‹ 1 earlier note');
+	});
+
+	it('hangs a pin below its point only when standing would reach the "E" row', () => {
+		expect(pinHangs(80, 34, 26)).toBe(false);
+		expect(pinHangs(40, 34, 26)).toBe(true);
+	});
+});
+
+describe('pointNote', () => {
+	it('saves a daily point as that day’s close', () => {
+		const bar = { date: '2026-11-19', close: 352.4 };
+		expect(pointNote(bar, 'daily', { last: false })).toEqual({ about: '2026-11-19', price: 352.4, basis: 'close' });
+		// The last bar carries the live price while the market is open: the header's basis.
+		expect(pointNote(bar, 'daily', { last: true, headerBasis: 'live' }).basis).toBe('live');
+	});
+
+	it('saves an intraday point as its minute’s price, on New York’s day', () => {
+		// 20:30 ET on the 19th is 01:30 UTC on the 20th.
+		const post = { date: '2026-11-20T01:30:00Z', close: 351, session: 'post' as const };
+		expect(pointNote(post, 'intraday', { last: true, headerBasis: 'close' })).toEqual({
+			about: '2026-11-19',
+			price: 351,
+			basis: 'post'
+		});
+		const minute = { date: '2026-11-19T16:00:00Z', close: 352 };
+		expect(pointNote(minute, 'intraday', { last: false }).basis).toBe('live');
+		expect(pointNote(minute, 'intraday', { last: true, headerBasis: 'close' }).basis).toBe('close');
+		expect(pointNote(minute, 'intraday', { last: false, sessionEnd: true }).basis).toBe('close');
+	});
+
+	it('keeps the stance without its verb, and none when there is none', () => {
+		expect(noteStance('lean bullish')).toBe('lean bullish');
+		expect(noteStance('are evenly split')).toBe('evenly split');
+		expect(noteStance('not yet readable')).toBeUndefined();
+		expect(noteStance(undefined)).toBeUndefined();
 	});
 });
