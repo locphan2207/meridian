@@ -132,6 +132,11 @@ routes/api/{auth,me}/    the account half — no cache, no public upstream
     lib/server/accounts/ports.ts               identity · store, two drivers each
       lib/domain/account.ts                    the rules, pure
 
+routes/api/me/notes/     one reader's notes, a timeline a name; index · read · write
+  lib/server/accounts/index.ts                 the operations; id, writtenAt, editedAt
+    lib/server/accounts/ports.ts               users/{uid}/notes/{SYMBOL}, a transaction a write
+      lib/domain/notes.ts                      validation, the cap, the order, the index row
+
 routes/api/billing/      dormant paid-tier machinery — checkout, portal, one signed webhook
   lib/server/billing/index.ts                  the operations, and the gate
     lib/server/billing/ports.ts                payments, two drivers
@@ -468,6 +473,14 @@ and is spent only on writes under `/api/me`. The residual is stated rather than
 hidden: a stolen cookie can read profile data until it expires or a write is
 attempted. `hooks.server.ts` resolves it once into `locals.session`; no route
 reads a cookie itself.
+
+**Notes are private data in the same store** (`design/notes.md`, section 9):
+`users/{uid}/notes/{SYMBOL}`, one document a name holding at most 100 notes,
+each save, edit or delete one transaction on it, `deleteAll`'s
+`recursiveDelete` taking them with the account; `/api/me/notes` is 401 signed
+out, 404 for a malformed symbol or an unknown id, 422 naming the field, and
+the index reads each name's `count` and `latest` through a field mask, never
+its notes.
 
 **A failed sign-in says "Email or password is incorrect", for both, always** —
 and an unknown address still costs a full password derivation, so the two cannot

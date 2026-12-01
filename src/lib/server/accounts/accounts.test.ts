@@ -588,6 +588,7 @@ describe('notes (#314)', () => {
 		expect(read.symbol).toBe('AAPL');
 		expect(read.notes.map((n) => n.id)).toEqual([second.id, first.id]);
 
+		await new Promise((r) => setTimeout(r, 2));
 		await accounts.createNote(session, 'NVDA', { text: 'Watching', about: '2026-11-28' });
 		const index = await accounts.readNoteIndex(session);
 		expect(index.rows.map((r) => [r.symbol, r.count])).toEqual([
