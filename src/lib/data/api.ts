@@ -2301,3 +2301,38 @@ export const API = {
 
 /** The list every account starts with, and the only one phase two writes. */
 export const PRIMARY_LIST = 'watchlist';
+
+/* ---- Download your data (#326) -------------------------------------------
+ *
+ * `GET /api/me/export`: everything the account holds, in the wire's own
+ * shapes, as one JSON file (design/account.md §7, Decision 10). The CSV per
+ * list is built in the browser from this same body (`domain/accountExport.ts`),
+ * so the two cannot disagree.
+ * ------------------------------------------------------------------------ */
+
+/**
+ * One name's notes in the export.
+ *
+ * `notes` is `ApiNote[]` once the notes wire types (#311) are on main; until
+ * the notes store (#314) exists the export carries none at all, so the element
+ * type is left open here rather than copied ahead of the real one.
+ */
+export interface ApiExportedNotes {
+	symbol: string;
+	notes: readonly unknown[];
+}
+
+/** The downloaded file, exactly as the server answered it. */
+export interface ApiAccountExport {
+	/** Epoch ms the server read the account. The file's date is this, on the reader's clock. */
+	exportedAt: number;
+	/** No `authAt` is meaningful in a file kept for later, but it is the wire's shape, so it stays. */
+	user: ApiUser;
+	prefs: ApiPrefs;
+	lists: ApiList[];
+	/** Every name with notes, `[]` for none. */
+	notes: ApiExportedNotes[];
+}
+
+/** Where the export is read; beside its own block so the shared `API` object is left to other work. */
+export const ACCOUNT_EXPORT_URL = '/api/me/export';

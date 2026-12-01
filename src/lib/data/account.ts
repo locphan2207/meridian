@@ -30,6 +30,7 @@ import {
 	type ApiList,
 	type ApiProfilePatch
 } from './api';
+import { ACCOUNT_EXPORT_URL, type ApiAccountExport } from './api';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -129,3 +130,6 @@ export const putList = (id: string, symbols: string[]) =>
 	});
 
 export const deleteAccount = () => call<void>(API.me(), { method: 'DELETE' });
+
+/** Download your data (#326): the export as JSON, for the page to save as a file. */
+export const exportAccount = () => call<ApiAccountExport>(ACCOUNT_EXPORT_URL);
