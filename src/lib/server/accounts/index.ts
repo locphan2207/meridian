@@ -39,6 +39,7 @@ import {
 	InvalidInput,
 	normaliseEmail,
 	normaliseName,
+	requireName,
 	normaliseSymbols,
 	reauthDue,
 	seedList
@@ -484,7 +485,7 @@ export async function patchAccount(
 	}
 
 	const changes: { displayName?: string; prefs?: Omit<typeof stored.prefs, 'updatedAt'> } = {};
-	if ('displayName' in body) changes.displayName = normaliseName(body.displayName);
+	if ('displayName' in body) changes.displayName = requireName(body.displayName);
 	if (body.prefs) {
 		const { updatedAt, ...current } = stored.prefs;
 		void updatedAt;
@@ -523,7 +524,7 @@ export async function putList(
 		'symbols',
 		entitlementsFor(stored.subscription).watchlistSize
 	);
-	const name = typeof body.name === 'string' ? normaliseName(body.name) : undefined;
+	const name = typeof body.name === 'string' ? requireName(body.name) : undefined;
 
 	return accounts().store.putList(
 		stored.uid,

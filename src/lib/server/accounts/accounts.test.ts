@@ -95,6 +95,16 @@ describe('signing up', () => {
 		expect(ada.store.get(sessionCookieName())).toBeTruthy();
 	});
 
+	it('needs no name: absent stays absent, initials come from the address', async () => {
+		for (const fullName of [undefined, '', '   ']) {
+			resetThrottles();
+			setDrivers({ identity: memoryIdentity(), store: memoryStore() });
+			const account = await accounts.signUp({ ...ACCOUNT, fullName }, caller().caller);
+			expect(account.user.displayName).toBeUndefined();
+			expect(account.user.initials).toBe('A');
+		}
+	});
+
 	it('starts from the browser’s list when the sign-up brings one', async () => {
 		const account = await accounts.signUp(
 			{ ...ACCOUNT, watchlist: ['TSLA', 'JPM', 'BRK.B'] },

@@ -218,19 +218,22 @@ export function gcpIdentity(): Identity {
 		async createUser({ email, password, displayName }) {
 			const created = await rest<SignInResponse>('signUp', { email, password });
 
-			// The display name is a second call because `signUp` does not take one.
+			// The display name is a second call because `signUp` does not take one,
+			// and no call at all when there is no name to set.
 			// Failing here would leave an account that exists and cannot be named,
 			// so the update is best-effort and the name is carried locally either
 			// way — a missing display name is cosmetic; a failed sign-up is not.
-			try {
-				await rest('update', { idToken: created.idToken, displayName });
-			} catch {
-				// Deliberately swallowed. `store.create` records the name too, and
-				// that copy is the one `/api/me` reads.
+			if (displayName) {
+				try {
+					await rest('update', { idToken: created.idToken, displayName });
+				} catch {
+					// Deliberately swallowed. `store.create` records the name too, and
+					// that copy is the one `/api/me` reads.
+				}
 			}
 
 			return {
-				user: { ...toUser(created, Date.now()), displayName },
+				user: { ...toUser(created, Date.now()), ...(displayName ? { displayName } : {}) },
 				idToken: created.idToken
 			};
 		},
