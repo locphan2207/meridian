@@ -604,11 +604,7 @@ describe('download your data (#326)', () => {
 
 	it('exports no displayName for an account without one, never ""', async () => {
 		const ada = caller();
-		await accounts.signUp({ ...ACCOUNT }, ada.caller);
-		const uid = (await sessionOf(ada.store))!.uid;
-		// Sign-up still asks for a name until #325; take it off in the store,
-		// as an account created without one is stored.
-		await drivers().store.patch(uid, { displayName: '' }, Date.now());
+		await accounts.signUp({ ...ACCOUNT, fullName: '' }, ada.caller);
 
 		const { data } = await accounts.exportAccount(await sessionOf(ada.store));
 		expect(data.user).not.toHaveProperty('displayName');
