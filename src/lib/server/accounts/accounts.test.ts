@@ -33,7 +33,7 @@ const { sessionCookieName } = await import('./session');
 const { resetThrottles, SIGNIN_PER_EMAIL } = await import('./throttle');
 const accounts = await import('./index');
 const tape = await import('$lib/server/tape');
-const { MAX_WATCHLIST } = await import('$lib/domain/account');
+const { InvalidInput, LIST_ID, MAX_LISTS, MAX_WATCHLIST } = await import('$lib/domain/account');
 const { accounts: drivers } = await import('./drivers');
 
 /** A cookie jar with the two behaviours the operations use: set and delete. */
@@ -346,6 +346,122 @@ describe('the watchlist', () => {
 			laptop.caller
 		);
 		expect(account.lists[0]?.symbols).toEqual(['BRK.B', 'SPY']);
+	});
+});
+
+describe('two watchlists (#317)', () => {
+	it('creates a list with a server-set id, up to the cap and no further', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const session = await sessionOf(ada.store);
+
+		const semis = await accounts.createList(session, {
+			name: '  Semis ',
+			id: 'chosen-by-client',
+			symbols: ['nvda', 'AMD']
+		} as never);
+		expect(semis.name).toBe('Semis');
+		expect(semis.id).not.toBe('chosen-by-client');
+		expect(semis.id).toMatch(LIST_ID);
+		expect(semis.symbols).toEqual(['NVDA', 'AMD']);
+
+		const lists = (await accounts.readAccount(session)).lists;
+		expect(lists.map((l) => l.id)).toEqual(['watchlist', semis.id]);
+		expect(lists).toHaveLength(MAX_LISTS);
+
+		await expect(accounts.createList(session, { name: 'Third' })).rejects.toMatchObject({
+			code: 'lists_full',
+			field: 'lists'
+		});
+	});
+
+	it('refuses a blank or overlong name as a 422 naming the field', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const session = await sessionOf(ada.store);
+
+		for (const name of [undefined, '   ', 'x'.repeat(41)]) {
+			const failed = await accounts.createList(session, { name }).catch((e) => e);
+			expect(failed).toBeInstanceOf(InvalidInput);
+			expect(failed).toMatchObject({ field: 'name' });
+			expect(accounts.accountFailure(failed).status).toBe(422);
+		}
+	});
+
+	it('renames through the list write, keeping its symbols in the same PUT', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const session = await sessionOf(ada.store);
+
+		const renamed = await accounts.putList(session, 'watchlist', {
+			name: 'Core',
+			symbols: ['SPY']
+		});
+		expect(renamed).toMatchObject({ id: 'watchlist', name: 'Core', symbols: ['SPY'] });
+
+		// Absent name keeps it; a blank one is refused.
+		expect((await accounts.putList(session, 'watchlist', { symbols: [] })).name).toBe('Core');
+		await expect(
+			accounts.putList(session, 'watchlist', { name: ' ', symbols: [] })
+		).rejects.toMatchObject({ code: 'list_name_required', field: 'name' });
+	});
+
+	it('deletes a list, never the last one, and 404s one the account lacks', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const session = await sessionOf(ada.store);
+		const semis = await accounts.createList(session, { name: 'Semis' });
+
+		await expect(accounts.deleteList(session, 'nope')).rejects.toMatchObject({ status: 404 });
+
+		await accounts.deleteList(session, 'watchlist');
+		expect((await accounts.readAccount(session)).lists.map((l) => l.id)).toEqual([semis.id]);
+
+		const last = await accounts.deleteList(session, semis.id).catch((e) => e);
+		expect(last).toMatchObject({ code: 'list_last', field: 'id' });
+		expect(accounts.accountFailure(last).status).toBe(422);
+
+		// A deleted list cannot be written back into existence by a late PUT.
+		await expect(
+			accounts.putList(session, 'watchlist', { symbols: ['SPY'] })
+		).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('keeps prefs.activeList, and lets null forget it', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const session = await sessionOf(ada.store);
+		const semis = await accounts.createList(session, { name: 'Semis' });
+
+		const set = await accounts.patchAccount(session, { prefs: { activeList: semis.id } });
+		expect(set.prefs.activeList).toBe(semis.id);
+
+		await expect(
+			accounts.patchAccount(session, { prefs: { activeList: '../x' } })
+		).rejects.toMatchObject({ code: 'pref_invalid', field: 'activeList' });
+
+		const cleared = await accounts.patchAccount(session, { prefs: { activeList: null } });
+		expect(cleared.prefs.activeList).toBeUndefined();
+	});
+
+	it('is private to its owner', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const semis = await accounts.createList(await sessionOf(ada.store), { name: 'Semis' });
+
+		const grace = caller('192.0.2.44');
+		await accounts.signUp({ ...ACCOUNT, email: 'grace@desk.com' }, grace.caller);
+		const graceSession = await sessionOf(grace.store);
+
+		await expect(accounts.deleteList(graceSession, semis.id)).rejects.toMatchObject({ status: 404 });
+		await expect(
+			accounts.putList(graceSession, semis.id, { symbols: [] })
+		).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('needs a session', async () => {
+		await expect(accounts.createList(null, { name: 'Semis' })).rejects.toMatchObject({ status: 401 });
+		await expect(accounts.deleteList(null, 'watchlist')).rejects.toMatchObject({ status: 401 });
 	});
 });
 

@@ -121,11 +121,17 @@ export const patchAccount = (patch: ApiProfilePatch) =>
 		body: JSON.stringify(patch)
 	});
 
-export const putList = (id: string, symbols: string[]) =>
+/** The whole list: its symbols, and its name, which a rename rides in. */
+export const putList = (id: string, list: { name: string; symbols: string[] }) =>
 	call<ApiList>(API.list(id), {
 		method: 'PUT',
 		headers: JSON_HEADERS,
-		body: JSON.stringify({ symbols })
+		body: JSON.stringify(list)
 	});
+
+/** A new list (#317); the server sets its id. */
+export const createList = (name: string) => post<ApiList>(API.lists(), { name });
+
+export const deleteList = (id: string) => call<void>(API.list(id), { method: 'DELETE' });
 
 export const deleteAccount = () => call<void>(API.me(), { method: 'DELETE' });
