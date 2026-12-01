@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { PRIMARY_LIST } from '$lib/data/api';
 	import { confirmsEmail, erasedLine } from '$lib/domain/accountPage';
 	import { session } from '$lib/state/session.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
@@ -17,8 +16,9 @@
 	 * stays disabled until it matches, trimmed and in any case
 	 * (`confirmsEmail`). Keep my account takes focus, so a stray Enter keeps it.
 	 *
-	 * The count reads the rail for the primary list, because the rail is the
-	 * render source of truth and the server's copy trails it by a debounce.
+	 * The count reads the rail's lists (`watchlist.lists`), every one of them,
+	 * because the rail is the render source of truth and the server's copy
+	 * trails it by a debounce.
 	 */
 	interface Props {
 		status: 'loading' | 'failed' | 'ready';
@@ -29,9 +29,7 @@
 	let { status, onretry, leave }: Props = $props();
 
 	const user = $derived(session.user);
-	const lists = $derived(
-		session.lists.map((l) => (l.id === PRIMARY_LIST ? { symbols: watchlist.symbols } : l))
-	);
+	const lists = $derived(watchlist.lists);
 
 	let asking = $state(false);
 	let typed = $state('');
