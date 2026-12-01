@@ -2205,6 +2205,77 @@ export interface ApiProfilePatch {
 	prefs?: ApiPrefsPatch;
 }
 
+/* ---- Notes -------------------------------------------------------------- */
+
+/**
+ * What a note's `price` is, worded as the terminal header labels it: the
+ * session's live quote, the last regular close, or a pre-market or after-hours
+ * print. `design/notes.md`, section 1.
+ */
+export type NoteBasis = 'live' | 'close' | 'pre' | 'post';
+
+/** Every basis, in one place, so the validator and the type cannot drift. */
+export const NOTE_BASES = ['live', 'close', 'pre', 'post'] as const satisfies readonly NoteBasis[];
+
+/**
+ * One note a reader wrote on a name — private data, read only through
+ * `/api/me/notes` and kept only in the accounts store.
+ *
+ * **Sentiment is not a field.** It is the last `#bullish` / `#neutral` /
+ * `#bearish` in `text`, read by `domain/notes.ts` `sentimentOf`; storing it
+ * apart would let the two disagree. Only `text` is editable — what the note
+ * records about the moment it was written (`writtenAt`, `about`, `price`,
+ * `basis`, `meridian`) is kept as saved.
+ */
+export interface ApiNote {
+	id: string;
+	/** Plain text, at most 2,000 characters; sentiment is a #tag inside it. */
+	text: string;
+	/** Epoch ms, set by the server. */
+	writtenAt: number;
+	/** `YYYY-MM-DD`, the session the note is about. */
+	about: string;
+	/** The price on screen when written. Absent means none was on screen. */
+	price?: number;
+	basis?: NoteBasis;
+	/** Meridian's stance word when written; absent if the read had not answered. */
+	meridian?: string;
+	/** The latest edit, epoch ms. Absent if never edited. */
+	editedAt?: number;
+}
+
+/** One name in `GET /api/me/notes`: how many notes, and the newest. */
+export interface ApiNoteIndexRow {
+	symbol: string;
+	count: number;
+	latest: ApiNote;
+}
+
+/** `GET /api/me/notes`. */
+export interface ApiNoteIndex {
+	rows: ApiNoteIndexRow[];
+}
+
+/** `GET /api/me/notes/{SYMBOL}` — newest first by `writtenAt`. */
+export interface ApiSymbolNotes {
+	symbol: string;
+	notes: ApiNote[];
+}
+
+/** `POST /api/me/notes/{SYMBOL}`. The server sets `id` and `writtenAt`. */
+export interface ApiNoteCreate {
+	text: string;
+	about: string;
+	price?: number;
+	basis?: NoteBasis;
+	meridian?: string;
+}
+
+/** `PATCH /api/me/notes/{SYMBOL}/{id}` — the text and nothing else; any other field is a 422. */
+export interface ApiNotePatch {
+	text: string;
+}
+
 /**
  * The `mode` Identity Platform puts on every account mail's link (#324).
  *
@@ -2297,6 +2368,13 @@ export const API = {
 	me: () => '/api/me',
 	list: (id: string) => `/api/me/lists/${encodeURIComponent(id)}`,
 	lists: () => '/api/me/lists',
+	/** Every name with notes (`ApiNoteIndex`). */
+	notes: () => '/api/me/notes',
+	/** One name's notes (`GET`, `ApiSymbolNotes`), and where a new one is `POST`ed. */
+	symbolNotes: (symbol: string) => `/api/me/notes/${encodeURIComponent(symbol.toUpperCase())}`,
+	/** One note: `PATCH` its text, or `DELETE` it. */
+	note: (symbol: string, id: string) =>
+		`/api/me/notes/${encodeURIComponent(symbol.toUpperCase())}/${encodeURIComponent(id)}`,
 
 	/*
 	 * Billing. Two entries rather than three: `/api/billing/webhook` is Stripe
