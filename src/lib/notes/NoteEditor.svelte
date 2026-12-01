@@ -359,7 +359,7 @@
 	}
 
 	/* A touch screen has no ⌘. */
-	@media (hover: none) {
+	@media (hover: none), (pointer: coarse) {
 		.save kbd {
 			display: none;
 		}
