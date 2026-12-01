@@ -52,6 +52,8 @@ import { easternDate } from '$lib/domain/extendedBasis';
 import { parseNoteCreate, parseNotePatch } from '$lib/domain/notes';
 import { entitlementsFor, subscriptionFor } from '$lib/server/billing/entitlements';
 import { screenerUniverse } from '$lib/server/tape';
+import type { ApiAccountExport, ApiExportedNotes } from '$lib/data/api';
+import { exportFileName, fileDate, SERVER_FILE_ZONE } from '$lib/domain/accountExport';
 import { accountsConfig } from './config';
 import { accounts } from './drivers';
 import { AccountError } from './ports';
@@ -595,4 +597,50 @@ export async function deleteNote(session: Session | null, rawSymbol: string, id:
 	const stored = await require_(session);
 	const symbol = noteSymbol(rawSymbol);
 	if (!(await accounts().store.deleteNote(stored.uid, symbol, id))) throw noNote();
+}
+
+/* ---- Download your data (#326) ------------------------------------------ */
+
+/**
+ * Every note the account holds, by name: each name with any, its notes newest
+ * first, read from the notes store (#314) in the index's order.
+ *
+ * One index read and one document read a name (`listNoteSymbols`, then
+ * `readNotes`); #321 shows the same notes on the page. The export and the done
+ * line count whatever this answers, and nothing else in the export changes.
+ */
+async function exportedNotes(uid: string): Promise<ApiExportedNotes[]> {
+	const { store } = accounts();
+	const rows = await store.listNoteSymbols(uid);
+	return Promise.all(rows.map(async ({ symbol }) => ({ symbol, notes: await store.readNotes(uid, symbol) })));
+}
+
+/**
+ * Everything the account holds, in the wire's own shapes (design §7): the
+ * profile, the preferences, every list and every note.
+ *
+ * A read, so no `checkRevoked`: CLAUDE.md spends that round trip on writes
+ * under `/api/me`, and `GET /api/me` already answers the same profile, prefs
+ * and lists to the same cookie. The residual the Accounts section states — a
+ * stolen cookie can read profile data until it expires — is unchanged by this
+ * route; it reads nothing `/api/me` does not, plus the notes.
+ *
+ * `fileName` is New York's date, for the `Content-Disposition` of a direct
+ * `GET`; the browser names its own copy by the reader's date
+ * (`domain/accountExport.ts`).
+ */
+export async function exportAccount(
+	session: Session | null
+): Promise<{ data: ApiAccountExport; fileName: string }> {
+	const stored = await require_(session);
+	const { user, prefs, lists } = toAccount(stored, session!.authAt);
+	const exportedAt = Date.now();
+	const data: ApiAccountExport = {
+		exportedAt,
+		user,
+		prefs,
+		lists,
+		notes: await exportedNotes(stored.uid)
+	};
+	return { data, fileName: exportFileName(fileDate(exportedAt, SERVER_FILE_ZONE)) };
 }
