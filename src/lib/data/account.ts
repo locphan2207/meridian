@@ -30,6 +30,7 @@ import {
 	type ApiList,
 	type ApiProfilePatch
 } from './api';
+import { ACCOUNT_EXPORT_URL, type ApiAccountExport } from './api';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -136,3 +137,6 @@ export const changeEmail = (email: string, current?: string) =>
 
 /** Sends the confirmation link again (#328). Always 204; at most one mail a minute. */
 export const sendVerification = () => post<void>(API.sendVerification(), {});
+
+/** Download your data (#326): the export as JSON, for the page to save as a file. */
+export const exportAccount = () => call<ApiAccountExport>(ACCOUNT_EXPORT_URL);
