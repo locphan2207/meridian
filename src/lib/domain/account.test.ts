@@ -15,7 +15,6 @@ import {
 	MAX_NAME_LENGTH,
 	MAX_REFRESH_SECONDS,
 	MAX_WATCHLIST,
-	mergeLists,
 	MIN_REFRESH_SECONDS,
 	normaliseEmail,
 	normaliseName,
@@ -23,7 +22,8 @@ import {
 	normaliseSymbols,
 	openingSymbol,
 	passwordMeetsRule,
-	prefsFromStore
+	prefsFromStore,
+	seedList
 } from './account';
 import { DRAWER_TABS } from '$lib/data/api';
 
@@ -299,38 +299,42 @@ describe('prefsFromStore', () => {
 	});
 });
 
-describe('mergeLists', () => {
-	it('puts the anonymous list first and keeps the stored remainder', () => {
-		expect(mergeLists(['TSLA', 'NVDA'], ['NVDA', 'AAPL'])).toEqual(['TSLA', 'NVDA', 'AAPL']);
+describe('seedList', () => {
+	it('keeps a browser list as it is, in its order', () => {
+		expect(seedList(['TSLA', 'NVDA', 'BRK.B'])).toEqual(['TSLA', 'NVDA', 'BRK.B']);
 	});
 
-	it('is a no-op when the local list is empty', () => {
-		expect(mergeLists([], ['NVDA', 'AAPL'])).toEqual(['NVDA', 'AAPL']);
+	it('is empty for an empty list, or for anything that is not a list', () => {
+		expect(seedList([])).toEqual([]);
+		expect(seedList(undefined)).toEqual([]);
+		expect(seedList('NVDA')).toEqual([]);
+		expect(seedList({ 0: 'NVDA' })).toEqual([]);
 	});
 
-	it('drops anything malformed and stops at the cap', () => {
-		// Lower case is malformed by the time a list reaches here — the rail
-		// upper-cases on the way in, so anything that did not is not a ticker.
-		expect(mergeLists(['nvda', 'NVDA'], [])).toEqual(['NVDA']);
+	it('drops malformed entries rather than refusing the list', () => {
+		expect(seedList(['NVDA', 'not a ticker', 42, null, 'TOOLONGX', 'AAPL'])).toEqual([
+			'NVDA',
+			'AAPL'
+		]);
+		// Only junk is no list, and the server then seeds from the tape.
+		expect(seedList(['$$$', 7])).toEqual([]);
+	});
 
+	it('trims and upper-cases, and keeps the first of a repeat', () => {
+		expect(seedList([' nvda ', 'AAPL', 'NVDA'])).toEqual(['NVDA', 'AAPL']);
+	});
+
+	it('stops at the cap', () => {
 		const letters = 'ABCDEFGHIJ';
 		const many = [...letters].flatMap((a) => [...letters].map((b) => a + b));
 		expect(many.length).toBeGreaterThan(MAX_WATCHLIST);
-		expect(mergeLists(many, []).length).toBe(MAX_WATCHLIST);
+		const seed = seedList(many);
+		expect(seed.length).toBe(MAX_WATCHLIST);
+		expect(seed).toEqual(many.slice(0, MAX_WATCHLIST));
 	});
 
-	/*
-	 * The cap is a parameter because a Pro account holds more, and the caller
-	 * *writes back* what this returns. Merging a 200-symbol rail against the free
-	 * limit would not be a refused write — it would silently delete the overflow
-	 * on the next sign-in.
-	 */
-	it('honours a raised cap instead of truncating a larger stored list', () => {
-		const letters = 'ABCDEFGHIJ';
-		const many = [...letters].flatMap((a) => [...letters].map((b) => a + b));
-
-		expect(mergeLists([], many, 100).length).toBe(100);
-		expect(mergeLists(['ZZ'], many, 100)[0]).toBe('ZZ');
+	it('counts the cap in kept symbols, not in entries read', () => {
+		expect(seedList(['bad entry', 'NVDA', 'AAPL', 'MSFT'], 2)).toEqual(['NVDA', 'AAPL']);
 	});
 });
 
