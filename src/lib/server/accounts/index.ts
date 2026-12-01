@@ -22,7 +22,15 @@
 
 import { json } from '@sveltejs/kit';
 import type { Cookies, RequestEvent } from '@sveltejs/kit';
-import type { ApiAccount, ApiError, ApiList, ApiProfilePatch, ApiUser } from '$lib/data/api';
+import type {
+	ApiAccount,
+	ApiActionResult,
+	ApiError,
+	ApiList,
+	ApiProfilePatch,
+	ApiUser
+} from '$lib/data/api';
+import { actionCode, actionFailure, appliedMode } from '$lib/domain/accountAction';
 import { PRIMARY_LIST } from '$lib/data/api';
 import {
 	applyPrefsPatch,
@@ -380,6 +388,31 @@ export async function confirmPasswordReset(
 	}
 
 	await accounts().identity.confirmPasswordReset(code, password);
+}
+
+/**
+ * Applies a confirm, change-email or undo code from a mail's link (#324).
+ *
+ * Signed out by design — the link is opened from a mail, often on another
+ * device — so there is no session to `checkRevoked`; the code is the
+ * credential, one use, and the throttle bounds guessing at it. A mode that is
+ * not one of the three is a 404 (a reset has its own route), and every failure
+ * of the code itself is one 400 in the page's words, whatever the cause.
+ */
+export async function applyActionCode(
+	body: { mode?: unknown; oobCode?: unknown },
+	caller: Caller
+): Promise<ApiActionResult> {
+	throttle(`action-ip:${caller.ip}`, SIGNUP_PER_IP);
+
+	const mode = appliedMode(body.mode);
+	if (!mode) throw new AccountError(404, 'That is not a link Meridian sends', 'action_unknown');
+
+	const code = actionCode(body.oobCode);
+	if (!code) throw new AccountError(400, actionFailure(mode), 'action_link_invalid');
+
+	const { email } = await accounts().identity.applyActionCode(mode, code);
+	return email ? { mode, email } : { mode };
 }
 
 /* ---- The account itself ------------------------------------------------- */

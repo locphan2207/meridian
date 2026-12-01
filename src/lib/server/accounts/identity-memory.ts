@@ -14,6 +14,8 @@
  */
 
 import { randomBytes, randomUUID } from 'node:crypto';
+import type { ApiAppliedMode } from '$lib/data/api';
+import { actionFailure } from '$lib/domain/accountAction';
 import { AccountError } from './ports';
 import type { Identity, IdentityUser } from './ports';
 import { fakeVerify, hashPassword, verifyPassword } from './password';
@@ -31,7 +33,33 @@ interface Handle {
 	expiresAt: number;
 }
 
-export function memoryIdentity(now: () => number = Date.now): Identity {
+/**
+ * A confirm, change or undo code, as a mail's link would carry it.
+ *
+ * `email` is the address the code was sent for; `to` is the address it sets —
+ * the new one for a change, the old one for an undo — and is ignored for a
+ * confirmation.
+ */
+export interface ActionCodeRequest {
+	mode: ApiAppliedMode;
+	email: string;
+	to?: string;
+}
+
+/** The port, plus the one thing the real driver gets from Identity Platform's mail. */
+export interface MemoryIdentity extends Identity {
+	/**
+	 * Mints the code a mail would carry and logs its link, or returns `null`
+	 * when `email` has no account. Nothing sends these mails yet (#328), so
+	 * this is how a test, or a developer, gets one.
+	 */
+	mintActionCode(request: ActionCodeRequest): string | null;
+}
+
+/** Codes from confirm and change mails live a day, as the design's §4 says. */
+const ACTION_CODE_MS = 24 * 60 * 60 * 1000;
+
+export function memoryIdentity(now: () => number = Date.now): MemoryIdentity {
 	const byEmail = new Map<string, Record_>();
 	const byUid = new Map<string, Record_>();
 	const sessions = new Map<string, Handle>();
@@ -39,6 +67,11 @@ export function memoryIdentity(now: () => number = Date.now): Identity {
 	const pending = new Map<string, { uid: string; authAt: number }>();
 	/** Reset codes, one use each, an hour long like Identity Platform's. */
 	const resets = new Map<string, { uid: string; expiresAt: number }>();
+	/** Confirm, change and undo codes, one use each. */
+	const actions = new Map<
+		string,
+		{ uid: string; mode: ApiAppliedMode; email: string; to?: string; expiresAt: number }
+	>();
 
 	const issueIdToken = (uid: string, authAt: number): string => {
 		const token = randomBytes(24).toString('base64url');
@@ -141,7 +174,7 @@ export function memoryIdentity(now: () => number = Date.now): Identity {
 			const code = randomBytes(24).toString('base64url');
 			resets.set(code, { uid: record.user.uid, expiresAt: now() + 60 * 60 * 1000 });
 			console.info(
-				`[meridian] password reset requested for ${email}: /reset?mode=resetPassword&oobCode=${code} ` +
+				`[meridian] password reset requested for ${email}: /account/action?mode=resetPassword&oobCode=${code} ` +
 					'No mail transport is configured on the in-memory driver — Identity Platform sends this in the real one.'
 			);
 		},
@@ -173,6 +206,46 @@ export function memoryIdentity(now: () => number = Date.now): Identity {
 			for (const [cookie, handle] of sessions) {
 				if (handle.uid === uid) sessions.delete(cookie);
 			}
+		},
+
+		mintActionCode({ mode, email, to }) {
+			const record = byEmail.get(email);
+			if (!record) return null;
+			const code = randomBytes(24).toString('base64url');
+			actions.set(code, { uid: record.user.uid, mode, email, to, expiresAt: now() + ACTION_CODE_MS });
+			console.info(
+				`[meridian] ${mode} mail for ${email}: /account/action?mode=${mode}&oobCode=${code} ` +
+					'No mail transport is configured on the in-memory driver — Identity Platform sends this in the real one.'
+			);
+			return code;
+		},
+
+		async applyActionCode(mode, code) {
+			const action = actions.get(code);
+			const record = action && byUid.get(action.uid);
+			// One refusal for every cause, as the port requires.
+			const refused = new AccountError(400, actionFailure(mode), 'action_link_invalid');
+			if (!action || !record || action.mode !== mode || action.expiresAt <= now()) throw refused;
+
+			if (mode === 'verifyEmail') {
+				// A confirmation is for the address it was sent to, not whatever
+				// the account has since moved to.
+				if (record.user.email !== action.email) throw refused;
+				actions.delete(code);
+				record.user.emailVerified = true;
+				return { email: record.user.email };
+			}
+
+			const to = action.to;
+			const holder = to ? byEmail.get(to) : undefined;
+			if (!to || (holder && holder !== record)) throw refused;
+			actions.delete(code);
+			byEmail.delete(record.user.email);
+			record.user.email = to;
+			// Following the link is proof the address receives mail.
+			record.user.emailVerified = true;
+			byEmail.set(to, record);
+			return { email: to };
 		}
-	} satisfies Identity;
+	} satisfies MemoryIdentity;
 }

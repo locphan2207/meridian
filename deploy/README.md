@@ -246,11 +246,15 @@ curl -X PATCH \
 Don't add a character requirement. A policy stricter than the form rejects a
 password the form has just marked as acceptable.
 
-Point the reset mail at the site's own `/reset` page once the domain serves
-HTTPS. Left at its default, the mail links to Google's hosted page, where only
-the policy applies, so a reset could set ten letters. `/reset` sends the new
-password through `POST /api/auth/reset/confirm`, which holds it to the whole
-rule:
+Point every account mail at the site's own action page, `/account/action`,
+once the domain serves HTTPS. Identity Platform has **one** action URL per
+project and links every mail to it — the password reset, the email
+confirmation, the email change and its undo — telling them apart only by
+`mode` on the query; the page dispatches on it (#324). Left at its default,
+the mails link to Google's hosted page, where only the policy applies, so a
+reset could set ten letters. The reset form sends the new password through
+`POST /api/auth/reset/confirm`, which holds it to the whole rule; the other
+three apply their code through `POST /api/auth/action`:
 
 ```bash
 curl -X PATCH \
@@ -258,12 +262,29 @@ curl -X PATCH \
   -H "x-goog-user-project: $PROJECT_ID" \
   -H 'Content-Type: application/json' \
   "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT_ID/config?updateMask=notification.sendEmail.callbackUri" \
-  -d '{"notification":{"sendEmail":{"callbackUri":"https://meridian.example.com/reset"}}}'
+  -d '{"notification":{"sendEmail":{"callbackUri":"https://meridian.example.com/account/action"}}}'
 ```
 
 Identity Platform adds `mode`, `oobCode`, `apiKey` and `lang` to that address;
-the page reads only `oobCode`. Undo it by setting the old value back,
+the page reads `mode` and `oobCode`, and a missing or unknown `mode` is a 404.
+`/reset`, the address before this one, redirects to `/account/action` with its
+query, and a `/reset` link with no `mode` is taken as a reset, so mails already
+sent still land. Undo it by setting the old value back,
 `https://$PROJECT_ID.firebaseapp.com/__/auth/action`.
+
+The mail text is the console's (Identity Platform → Settings → Templates, or
+Firebase's Authentication → Templates for the same project). Three templates
+carry the four links; check each is on, its sender reads "Meridian", and its
+action URL is the one above:
+
+| Template | Sent to | `mode` on its link |
+| --- | --- | --- |
+| Password reset | the account's address | `resetPassword` |
+| Email address verification | the address to confirm — the account's, or a new one before a change | `verifyEmail`, `verifyAndChangeEmail` |
+| Email address change | the *old* address, after a change | `recoverEmail` (the undo) |
+
+Nothing sends the confirmation or change mails yet (#328); the page that
+lands their links is already here.
 
 The first release needs the Web API key:
 
