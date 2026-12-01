@@ -1,0 +1,182 @@
+/**
+ * The account page's rules, pure (design/account.md §2–§7, §10).
+ *
+ * Everything the page decides that is not drawing: which section a hash names,
+ * the session's "signed in … · ends …" line, what a delete erases, whether the
+ * typed email confirms it, the preferences a reset returns to, where a sign-in
+ * may send the reader back to, and the ⌘ , shortcut. Kept here, beside
+ * `account.ts` rather than in it, because that file's merge and seed code is
+ * another task's and this one only reads its defaults.
+ */
+
+import type { ApiList, ApiPrefs, ApiPrefsPatch } from '$lib/data/api';
+import { DEFAULT_PREFS } from './account';
+import { readerClock } from './format';
+
+/* ---- Sections ------------------------------------------------------------ */
+
+export const ACCOUNT_SECTIONS = [
+	{ id: 'profile', label: 'Profile' },
+	{ id: 'security', label: 'Security' },
+	{ id: 'preferences', label: 'Preferences' },
+	{ id: 'lists', label: 'Lists and notes' },
+	{ id: 'data', label: 'Your data' }
+] as const;
+
+export type AccountSection = (typeof ACCOUNT_SECTIONS)[number]['id'];
+
+/** `#security` → `security`; anything that is not a section is Profile, the first. */
+export function sectionFromHash(hash: string | null | undefined): AccountSection {
+	const id = (hash ?? '').replace(/^#/, '');
+	return ACCOUNT_SECTIONS.find((s) => s.id === id)?.id ?? 'profile';
+}
+
+/* ---- Dates on the reader's clock ----------------------------------------- */
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** `2026-11-03` → `Nov 3`, with `, 2026` when asked. */
+function dayWords(isoDate: string, withYear: boolean): string {
+	const [y, m, d] = isoDate.split('-').map(Number);
+	return `${MONTHS[m - 1]} ${d}${withYear ? `, ${y}` : ''}`;
+}
+
+/** `21:14` → `9:14 PM`. */
+function twelveHour(minutes: number): string {
+	const h = Math.floor(minutes / 60);
+	const m = minutes % 60;
+	return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** "Nov 3, 2026": the account's creation, on the reader's calendar. */
+export function memberSince(createdAt: number, timeZone?: string): string {
+	return dayWords(readerClock(createdAt, timeZone).date, true);
+}
+
+/**
+ * The session cookie's lifetime when "Remember me" was ticked, the sign-in
+ * form's default: `SESSION_DAYS` on the server, five unless configured.
+ */
+export const SESSION_DAYS = 5;
+
+/**
+ * "Signed in Nov 28, 9:14 PM PST" and "ends Dec 3", from `ApiUser.authAt`.
+ *
+ * Every time is the reader's clock (CLAUDE.md, Provenance). The year is said
+ * only when either date is not in the reader's current year.
+ */
+export function sessionLine(
+	authAt: number,
+	now: number = Date.now(),
+	timeZone?: string
+): { signedIn: string; ends: string } {
+	const at = readerClock(authAt, timeZone);
+	const end = readerClock(authAt + SESSION_DAYS * 86_400_000, timeZone);
+	const year = readerClock(now, timeZone).date.slice(0, 4);
+	const atYear = at.date.slice(0, 4) !== year;
+	const endYear = end.date.slice(0, 4) !== year;
+	return {
+		signedIn: `Signed in ${dayWords(at.date, atYear)}, ${twelveHour(at.minutes)} ${at.zone}`,
+		ends: `ends ${dayWords(end.date, endYear)}`
+	};
+}
+
+/* ---- Delete -------------------------------------------------------------- */
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * What a delete erases, counted from what exists: "1 watchlist, 14 names · your
+ * preferences and sign-in". Notes join the line when there is a store for them.
+ */
+export function erasedLine(lists: readonly Pick<ApiList, 'symbols'>[]): string {
+	const names = lists.reduce((sum, list) => sum + list.symbols.length, 0);
+	const parts: string[] = [];
+	if (lists.length > 0) {
+		parts.push(`${count(lists.length, 'watchlist', 'watchlists')}, ${count(names, 'name', 'names')}`);
+	}
+	parts.push('your preferences and sign-in');
+	return parts.join(' · ');
+}
+
+/**
+ * Whether the typed address confirms a delete (Decision 9): the account's own
+ * email, trimmed and in any case. An empty field never matches, even against an
+ * empty address.
+ */
+export function confirmsEmail(typed: string, email: string): boolean {
+	const a = typed.trim().toLowerCase();
+	return a.length > 0 && a === email.trim().toLowerCase();
+}
+
+/* ---- Preferences --------------------------------------------------------- */
+
+/** The four preferences the page shows, as they stand. */
+export type ShownPrefs = Pick<ApiPrefs, 'defaultView' | 'chartRange' | 'showMean20' | 'showMean200'>;
+
+/** "Reset to Meridian's defaults": the patch that puts the four back. */
+export function defaultsPatch(): Required<Pick<ApiPrefsPatch, keyof ShownPrefs>> {
+	return {
+		defaultView: DEFAULT_PREFS.defaultView,
+		chartRange: DEFAULT_PREFS.chartRange,
+		showMean20: DEFAULT_PREFS.showMean20,
+		showMean200: DEFAULT_PREFS.showMean200
+	};
+}
+
+/** True when the four already are the defaults, so the reset has nothing to do. */
+export function atDefaults(prefs: ShownPrefs): boolean {
+	const d = defaultsPatch();
+	return (
+		prefs.defaultView === d.defaultView &&
+		prefs.chartRange === d.chartRange &&
+		prefs.showMean20 === d.showMean20 &&
+		prefs.showMean200 === d.showMean200
+	);
+}
+
+/* ---- Navigation ---------------------------------------------------------- */
+
+/**
+ * Where a sign-in may return to: a path on this origin, and nothing else.
+ *
+ * `//evil.example` and `/\evil.example` are paths to a browser's parser and
+ * hosts to its navigation, so both are refused, as is anything with a scheme.
+ */
+export function safeReturn(next: string | null | undefined): string | undefined {
+	if (!next || !next.startsWith('/')) return undefined;
+	if (next.startsWith('//') || next.startsWith('/\\')) return undefined;
+	if (/[\u0000-\u001f]/.test(next)) return undefined;
+	return next;
+}
+
+/** The sign-in URL that comes back to `here` after. */
+export function signInReturning(here: string): string {
+	return `/signin?next=${encodeURIComponent(here)}`;
+}
+
+/* ---- ⌘ , ----------------------------------------------------------------- */
+
+/** Whether the platform string reads as a Mac (or an iPad, which takes ⌘). */
+export function isApplePlatform(platform: string | undefined): boolean {
+	return /mac|iphone|ipad|ipod/i.test(platform ?? '');
+}
+
+/** The menu item's hint: "⌘ ," on a Mac, "Ctrl ," elsewhere (Decision 11). */
+export function settingsHint(platform: string | undefined): string {
+	return isApplePlatform(platform) ? '⌘ ,' : 'Ctrl ,';
+}
+
+/**
+ * Whether a keydown is the settings shortcut: ⌘ , on a Mac and Ctrl , off one,
+ * with no other modifier, so Ctrl-⌘-, or a shifted `<` is not it.
+ */
+export function isSettingsShortcut(
+	event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
+	platform: string | undefined
+): boolean {
+	if (event.key !== ',' || event.altKey || event.shiftKey) return false;
+	return isApplePlatform(platform)
+		? event.metaKey && !event.ctrlKey
+		: event.ctrlKey && !event.metaKey;
+}

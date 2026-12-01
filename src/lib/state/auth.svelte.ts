@@ -12,9 +12,11 @@
  */
 
 import { goto } from '$app/navigation';
+import { page } from '$app/state';
 import { isApiError } from '$lib/data/api';
 import * as account from '$lib/data/account';
 import { passwordMeetsRule } from '$lib/domain/account';
+import { safeReturn } from '$lib/domain/accountPage';
 import { session } from './session.svelte';
 import { watchlist } from './watchlist.svelte';
 
@@ -61,7 +63,9 @@ class AuthState {
 	}
 
 	/**
-	 * Signs up or signs in, then lands on the terminal.
+	 * Signs up or signs in, then lands where `?next=` says — the page that sent
+	 * a signed-out reader here, such as `/account` — or else on the account's
+	 * "Opens on" view (`ApiPrefs.defaultView`), the terminal unless changed.
 	 *
 	 * The response carries the whole account, so the shell is hydrated before
 	 * the navigation rather than after it — no signed-out flash, and the rail
@@ -99,7 +103,8 @@ class AuthState {
 			// The password does not stay in memory a moment longer than the
 			// request that needed it.
 			this.password = '';
-			await goto('/terminal');
+			const next = safeReturn(page.url.searchParams.get('next'));
+			await goto(next ?? `/${result.prefs.defaultView}`);
 		} finally {
 			this.pending = false;
 		}

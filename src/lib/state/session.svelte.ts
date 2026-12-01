@@ -22,9 +22,19 @@
  * The rail's symbols are different, and `watchlist.svelte.ts` explains why.
  */
 
-import { PRIMARY_LIST, type ApiAccount, type ApiPrefs, type ApiUser } from '$lib/data/api';
+import {
+	isApiError,
+	PRIMARY_LIST,
+	type ApiAccount,
+	type ApiError,
+	type ApiList,
+	type ApiPrefs,
+	type ApiUser,
+	type ViewId
+} from '$lib/data/api';
 import * as account from '$lib/data/account';
-import { chartMeansFromLocal, openingSymbol } from '$lib/domain/account';
+import { chartMeansFromLocal, DEFAULT_PREFS, openingSymbol } from '$lib/domain/account';
+import { defaultsPatch } from '$lib/domain/accountPage';
 import { selection } from './selection.svelte';
 import { terminal } from './terminal.svelte';
 import { watchlist } from './watchlist.svelte';
@@ -44,6 +54,29 @@ const LOCAL_MEANS_KEY = 'meridian.chartMeans';
 class SessionState {
 	user = $state<ApiUser | null>(null);
 	status = $state<Status>('unknown');
+
+	/**
+	 * The `/api/me` read failed — not a 401, which is "signed out", but a fault.
+	 * The shell carries on signed out as it always has; the account page says
+	 * "Your account did not load" and offers `retry` instead of a sign-in form.
+	 */
+	readFailed = $state(false);
+
+	/**
+	 * The account's lists as last read, for what the account page counts before
+	 * a delete. The rail's own list is `watchlist.symbols`; this is the server's.
+	 */
+	lists = $state<ApiList[]>([]);
+
+	/** Where a sign-in lands (`ApiPrefs.defaultView`), shown as "Opens on". */
+	defaultView = $state<ViewId>(DEFAULT_PREFS.defaultView);
+
+	/**
+	 * One sentence for the shell to show once, after something ended the
+	 * session on purpose — "Your account is deleted. …" — dismissed by the
+	 * reader or by the next sign-in.
+	 */
+	notice = $state<string | null>(null);
 
 	/** True once `restore()` has settled, whichever way it went. */
 	settled = $derived(this.status !== 'unknown');
@@ -69,7 +102,8 @@ class SessionState {
 		const loaded = await account.loadAccount();
 		if (this.signedIn) return;
 
-		if (!loaded) {
+		this.readFailed = isApiError(loaded);
+		if (!loaded || isApiError(loaded)) {
 			this.user = null;
 			this.status = 'anonymous';
 			watchlist.restoreLocal();
@@ -81,6 +115,13 @@ class SessionState {
 		selection.suggest(this.#adopt(loaded));
 	}
 
+	/** After a failed read: ask again, with the page's skeletons meanwhile. */
+	async retry(): Promise<void> {
+		if (this.signedIn) return;
+		this.status = 'unknown';
+		await this.restore();
+	}
+
 	/**
 	 * Applies a signed-in account to the app's state, and answers with the
 	 * symbol it opens on — left to each caller, since only one of them may
@@ -88,7 +129,10 @@ class SessionState {
 	 */
 	#adopt(loaded: ApiAccount): string | undefined {
 		this.user = loaded.user;
+		this.lists = loaded.lists;
 		this.status = 'signed-in';
+		this.readFailed = false;
+		this.notice = null;
 
 		// A watcher started signed out is primed already, so applying the
 		// account's prefs under it would PATCH them straight back. Start over.
@@ -119,6 +163,7 @@ class SessionState {
 	}
 
 	#applyPrefs(prefs: ApiPrefs): void {
+		this.defaultView = prefs.defaultView;
 		terminal.range = prefs.chartRange;
 		terminal.showMean20 = prefs.showMean20;
 		terminal.showMean200 = prefs.showMean200;
@@ -176,6 +221,7 @@ class SessionState {
 			$effect(() => {
 				// Read each so the effect depends on each.
 				const snapshot = [
+					this.defaultView,
 					terminal.range,
 					terminal.showMean20,
 					terminal.showMean200
@@ -208,6 +254,7 @@ class SessionState {
 		this.#prefsTimer = setTimeout(() => {
 			void account.patchAccount({
 				prefs: {
+					defaultView: this.defaultView,
 					chartRange: terminal.range,
 					showMean20: terminal.showMean20,
 					showMean200: terminal.showMean200
@@ -216,8 +263,51 @@ class SessionState {
 		}, PREFS_DEBOUNCE_MS);
 	}
 
-	async signOut(everywhere = false): Promise<void> {
-		await account.signOut(everywhere);
+	/**
+	 * "Reset to Meridian's defaults": the four the account page shows. Written
+	 * by the watcher, like any other change to them.
+	 */
+	resetPrefs(): void {
+		const d = defaultsPatch();
+		this.defaultView = d.defaultView;
+		terminal.range = d.chartRange;
+		terminal.showMean20 = d.showMean20;
+		terminal.showMean200 = d.showMean200;
+	}
+
+	/**
+	 * Renames the account. Unlike a preference this waits for the answer, and a
+	 * failure is handed back for the row to say so with what was typed kept.
+	 */
+	async rename(displayName: string): Promise<ApiError | undefined> {
+		const result = await account.patchAccount({ displayName });
+		if (isApiError(result)) return result;
+		this.user = result.user;
+		return undefined;
+	}
+
+	/**
+	 * Erases the account (`DELETE /api/me`). On success the session is
+	 * forgotten and the shell says so once; on failure nothing changes here.
+	 */
+	async deleteAccount(): Promise<ApiError | undefined> {
+		const result = await account.deleteAccount();
+		if (isApiError(result)) return result;
+		this.forget();
+		this.notice = 'Your account is deleted. Everything in Meridian is still open to you without one.';
+		return undefined;
+	}
+
+	/**
+	 * Ends this session, or every session the account has.
+	 *
+	 * The server clears this browser's cookie before it revokes, so this
+	 * browser is signed out whatever the answer; a failed revoke is handed back
+	 * because the other devices may still be signed in, which the reader must
+	 * be told rather than shown a sign-in form as if it had worked.
+	 */
+	async signOut(everywhere = false): Promise<ApiError | undefined> {
+		const result = await account.signOut(everywhere);
 		this.user = null;
 		this.status = 'anonymous';
 		this.#stopWatching?.();
@@ -227,6 +317,8 @@ class SessionState {
 		// The rail goes back to this browser's own list, which the account
 		// never touched. `watchlist.detach` says why.
 		watchlist.detach();
+		this.lists = [];
+		return isApiError(result) ? result : undefined;
 	}
 
 	/**
@@ -235,6 +327,7 @@ class SessionState {
 	 */
 	forget(): void {
 		this.user = null;
+		this.lists = [];
 		this.status = 'anonymous';
 		watchlist.detach();
 	}
