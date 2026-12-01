@@ -27,6 +27,10 @@
 	let { row, index, tick, onopen }: Props = $props();
 
 	const inList = $derived(watchlist.has(row.sym));
+	// The + adds to the list on show in the rail (#317), and says which.
+	const listName = $derived(
+		watchlist.active.name === 'Watchlist' ? 'the watchlist' : watchlist.active.name
+	);
 	const track = $derived(rsiTrack(row.rsi));
 
 	/*
@@ -118,8 +122,8 @@
 		<button
 			class="watch target"
 			class:on={inList}
-			title={inList ? `Remove ${row.sym} from the watchlist` : `Add ${row.sym} to the watchlist`}
-			aria-label={inList ? `Remove ${row.sym} from the watchlist` : `Add ${row.sym} to the watchlist`}
+			title={inList ? `Remove ${row.sym} from ${listName}` : `Add ${row.sym} to ${listName}`}
+			aria-label={inList ? `Remove ${row.sym} from ${listName}` : `Add ${row.sym} to ${listName}`}
 			aria-pressed={inList}
 			onclick={toggleWatch}
 		>

@@ -11,15 +11,23 @@
  * direction for a substitute to differ in.
  */
 
-import { DEFAULT_PREFS } from '$lib/domain/account';
+import { assertNotLastList, assertRoomForList, DEFAULT_PREFS } from '$lib/domain/account';
 import { PRIMARY_LIST } from '$lib/data/api';
-import type { ApiList, ApiPrefs } from '$lib/data/api';
+import type { ApiList, ApiNote, ApiPrefs } from '$lib/data/api';
+import { newestFirst, noteIndexRow, sortNoteIndex, withNote, withoutNote } from '$lib/domain/notes';
 import type { AccountStore, StoredAccount } from './ports';
 
 const clone = <T>(value: T): T => structuredClone(value);
 
 export function memoryStore(): AccountStore {
 	const accounts = new Map<string, StoredAccount>();
+	/** uid → symbol → that name's notes: Firestore's `users/{uid}/notes/{SYMBOL}`, one entry a name. */
+	const notes = new Map<string, Map<string, ApiNote[]>>();
+	const notesOf = (uid: string): Map<string, ApiNote[]> => {
+		let names = notes.get(uid);
+		if (!names) notes.set(uid, (names = new Map()));
+		return names;
+	};
 
 	const require_ = (uid: string): StoredAccount => {
 		const account = accounts.get(uid);
@@ -104,8 +112,52 @@ export function memoryStore(): AccountStore {
 			return clone(list);
 		},
 
+		async createList(uid, input, at, max) {
+			const account = require_(uid);
+			assertRoomForList(account.lists.length, max);
+			const list: ApiList = { ...input, symbols: [...input.symbols], updatedAt: at };
+			account.lists.push(list);
+			return clone(list);
+		},
+
+		async deleteList(uid, id) {
+			const account = require_(uid);
+			const index = account.lists.findIndex((entry) => entry.id === id);
+			if (index === -1) return false;
+			assertNotLastList(account.lists.length);
+			account.lists.splice(index, 1);
+			return true;
+		},
+
 		async deleteAll(uid) {
 			accounts.delete(uid);
+			notes.delete(uid);
+		},
+
+		async readNotes(uid, symbol) {
+			return clone(newestFirst(notes.get(uid)?.get(symbol) ?? []));
+		},
+
+		async listNoteSymbols(uid) {
+			const rows = [...(notes.get(uid) ?? [])].flatMap(([symbol, list]) => noteIndexRow(symbol, list) ?? []);
+			return clone(sortNoteIndex(rows));
+		},
+
+		async putNote(uid, symbol, note, expect) {
+			const names = notesOf(uid);
+			const next = withNote(names.get(symbol) ?? [], clone(note), expect);
+			if (!next) return null;
+			names.set(symbol, next);
+			return clone(note);
+		},
+
+		async deleteNote(uid, symbol, id) {
+			const names = notes.get(uid);
+			const next = withoutNote(names?.get(symbol) ?? [], id);
+			if (!next) return false;
+			if (next.length) names!.set(symbol, next);
+			else names!.delete(symbol);
+			return true;
 		}
 	} satisfies AccountStore;
 }
