@@ -41,11 +41,14 @@ import {
 	InvalidInput,
 	normaliseEmail,
 	normaliseName,
+	requireName,
 	normaliseSymbols,
 	seedList
 } from '$lib/domain/account';
 import { entitlementsFor, subscriptionFor } from '$lib/server/billing/entitlements';
 import { screenerUniverse } from '$lib/server/tape';
+import type { ApiAccountExport, ApiExportedNotes } from '$lib/data/api';
+import { exportFileName, fileDate, SERVER_FILE_ZONE } from '$lib/domain/accountExport';
 import { accountsConfig } from './config';
 import { accounts } from './drivers';
 import { AccountError } from './ports';
@@ -492,7 +495,7 @@ export async function patchAccount(
 	}
 
 	const changes: { displayName?: string; prefs?: Omit<typeof stored.prefs, 'updatedAt'> } = {};
-	if ('displayName' in body) changes.displayName = normaliseName(body.displayName);
+	if ('displayName' in body) changes.displayName = requireName(body.displayName);
 	if (body.prefs) {
 		const { updatedAt, ...current } = stored.prefs;
 		void updatedAt;
@@ -534,7 +537,7 @@ export async function putList(
 		'symbols',
 		entitlementsFor(stored.subscription).watchlistSize
 	);
-	const name = typeof body.name === 'string' ? normaliseName(body.name) : undefined;
+	const name = typeof body.name === 'string' ? requireName(body.name) : undefined;
 
 	return accounts().store.putList(
 		stored.uid,
@@ -624,4 +627,49 @@ export async function changePassword(
 	}
 	const { shortSessionMs } = accountsConfig();
 	await establish(caller, fresh, sessionWasRemembered(session.authAt, session.expiresAt, shortSessionMs));
+}
+
+/* ---- Download your data (#326) ------------------------------------------ */
+
+/**
+ * Every note the account holds, by name: none until the notes store exists.
+ *
+ * The seam for #314 (and #321, which shows the same notes on the page): when
+ * the store has notes, read them here for `uid`, one `{ symbol, notes }` per
+ * name with any, each note as `ApiNote` — the export and the done line count
+ * whatever this answers, and nothing else in the export changes.
+ */
+async function exportedNotes(uid: string): Promise<ApiExportedNotes[]> {
+	void uid;
+	return [];
+}
+
+/**
+ * Everything the account holds, in the wire's own shapes (design §7): the
+ * profile, the preferences, every list and every note.
+ *
+ * A read, so no `checkRevoked`: CLAUDE.md spends that round trip on writes
+ * under `/api/me`, and `GET /api/me` already answers the same profile, prefs
+ * and lists to the same cookie. The residual the Accounts section states — a
+ * stolen cookie can read profile data until it expires — is unchanged by this
+ * route; it reads nothing `/api/me` does not, plus the notes.
+ *
+ * `fileName` is New York's date, for the `Content-Disposition` of a direct
+ * `GET`; the browser names its own copy by the reader's date
+ * (`domain/accountExport.ts`).
+ */
+export async function exportAccount(
+	session: Session | null
+): Promise<{ data: ApiAccountExport; fileName: string }> {
+	const stored = await require_(session);
+	const { user, prefs, lists } = toAccount(stored, session!.authAt);
+	const exportedAt = Date.now();
+	const data: ApiAccountExport = {
+		exportedAt,
+		user,
+		prefs,
+		lists,
+		notes: await exportedNotes(stored.uid)
+	};
+	return { data, fileName: exportFileName(fileDate(exportedAt, SERVER_FILE_ZONE)) };
 }

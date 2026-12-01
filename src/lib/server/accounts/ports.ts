@@ -82,7 +82,8 @@ export interface Identity {
 	createUser(input: {
 		email: string;
 		password: string;
-		displayName: string;
+		/** Absent when the person gave none; never an empty string. */
+		displayName?: string;
 	}): Promise<Credentials>;
 
 	/**
