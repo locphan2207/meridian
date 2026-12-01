@@ -82,17 +82,21 @@ export function sessionLine(
 /* ---- Password ------------------------------------------------------------ */
 
 /**
- * How close Identity Platform's `passwordUpdatedAt` may sit to the account's
- * creation and still be the password it was created with. The two are not
- * one stamp: `ApiUser.createdAt` is written by our store after Identity
- * Platform's sign-up and a second call to name the account have answered, so
- * it trails the password's own time by those round trips — a second or two,
- * at most two ten-second timeouts. A minute covers that with room, and a
- * reader who changes a password in the account's first minute is told
- * "Never changed" about a password they chose a minute ago, which is close
- * to true.
+ * The window around the account's creation in which Identity Platform's
+ * `passwordUpdatedAt` is still the password the account was created with.
+ *
+ * The two are not one stamp. Identity Platform stamps the password when it
+ * handles the sign-up; `ApiUser.createdAt` is written by our store after that
+ * answer and a second call that names the account have both come back — so
+ * the password's time is *before* the creation by those round trips, up to
+ * twenty seconds with both at their ten-second timeout. A change can only come
+ * after the creation, by at least a sign-up's answer, a page load and a typed
+ * password, so two seconds after allows for the two servers' clocks and no
+ * more. A symmetric minute was tried first and said "Never changed" about a
+ * password changed thirty seconds after sign-up.
  */
-export const NEVER_CHANGED_WITHIN_MS = 60_000;
+export const NEVER_CHANGED_BEFORE_MS = 20_000;
+export const NEVER_CHANGED_AFTER_MS = 2_000;
 
 /**
  * The Password row's value line: "Changed Oct 31, 2026" on the reader's
@@ -105,7 +109,8 @@ export function passwordLine(
 	timeZone?: string
 ): string {
 	if (passwordUpdatedAt === undefined || !Number.isFinite(passwordUpdatedAt)) return '—';
-	if (Math.abs(passwordUpdatedAt - createdAt) <= NEVER_CHANGED_WITHIN_MS) return 'Never changed';
+	const offset = passwordUpdatedAt - createdAt;
+	if (offset >= -NEVER_CHANGED_BEFORE_MS && offset <= NEVER_CHANGED_AFTER_MS) return 'Never changed';
 	return `Changed ${dayWords(readerClock(passwordUpdatedAt, timeZone).date, true)}`;
 }
 
