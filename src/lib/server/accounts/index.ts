@@ -20,6 +20,7 @@
  * mysteriously. The mitigation there is the throttle.
  */
 
+import { randomUUID } from 'node:crypto';
 import { json } from '@sveltejs/kit';
 import type { Cookies, RequestEvent } from '@sveltejs/kit';
 import type {
@@ -27,7 +28,10 @@ import type {
 	ApiActionResult,
 	ApiError,
 	ApiList,
+	ApiNote,
+	ApiNoteIndex,
 	ApiProfilePatch,
+	ApiSymbolNotes,
 	ApiUser
 } from '$lib/data/api';
 import { actionCode, actionFailure, appliedMode } from '$lib/domain/accountAction';
@@ -42,8 +46,11 @@ import {
 	requireName,
 	normaliseSymbols,
 	reauthDue,
-	seedList
+	seedList,
+	SYMBOL
 } from '$lib/domain/account';
+import { easternDate } from '$lib/domain/extendedBasis';
+import { parseNoteCreate, parseNotePatch } from '$lib/domain/notes';
 import { entitlementsFor, subscriptionFor } from '$lib/server/billing/entitlements';
 import { screenerUniverse } from '$lib/server/tape';
 import type { ApiAccountExport, ApiExportedNotes } from '$lib/data/api';
@@ -553,6 +560,76 @@ export async function deleteAccount(caller: Caller, session: Session | null): Pr
 	clearSessionCookie(caller.cookies);
 }
 
+/* ---- Notes -------------------------------------------------------------- *
+ *
+ * One reader's notes on a name (`design/notes.md`, section 9), under
+ * `/api/me/notes`. Signed out is a 401 before anything else is looked at, so
+ * no answer here says anything about an address. A symbol that is not
+ * `SYMBOL`-shaped and a note id that is not there are both 404s; validation is
+ * `domain/notes.ts`'s, a 422 naming the field. The server sets `id`,
+ * `writtenAt` and `editedAt`; nothing else a note records ever changes.
+ */
+
+/** The symbol in a notes route, upper-cased, or a 404 — "no such thing", as for any route. */
+function noteSymbol(raw: string): string {
+	const symbol = raw.toUpperCase();
+	if (!SYMBOL.test(symbol)) throw new AccountError(404, 'No such symbol', 'symbol_not_found');
+	return symbol;
+}
+
+const noNote = () => new AccountError(404, 'No such note', 'note_not_found');
+
+/** `GET /api/me/notes` — every name with notes, the newest name first. */
+export async function readNoteIndex(session: Session | null): Promise<ApiNoteIndex> {
+	const stored = await require_(session);
+	return { rows: await accounts().store.listNoteSymbols(stored.uid) };
+}
+
+/** `GET /api/me/notes/{SYMBOL}` — newest first; a name with none is an empty list, not a 404. */
+export async function readSymbolNotes(session: Session | null, rawSymbol: string): Promise<ApiSymbolNotes> {
+	const stored = await require_(session);
+	const symbol = noteSymbol(rawSymbol);
+	return { symbol, notes: await accounts().store.readNotes(stored.uid, symbol) };
+}
+
+/** `POST /api/me/notes/{SYMBOL}`. The 101st note on a name is a 422, checked inside the store's write. */
+export async function createNote(session: Session | null, rawSymbol: string, body: unknown): Promise<ApiNote> {
+	const stored = await require_(session);
+	const symbol = noteSymbol(rawSymbol);
+	const now = new Date();
+	const input = parseNoteCreate(body, easternDate(now));
+
+	const note: ApiNote = { id: randomUUID(), writtenAt: now.getTime(), ...input };
+	return (await accounts().store.putNote(stored.uid, symbol, note, 'new'))!;
+}
+
+/** `PATCH /api/me/notes/{SYMBOL}/{id}` — the text only, and `editedAt`; the note keeps its place. */
+export async function editNote(
+	session: Session | null,
+	rawSymbol: string,
+	id: string,
+	body: unknown
+): Promise<ApiNote> {
+	const stored = await require_(session);
+	const symbol = noteSymbol(rawSymbol);
+	const { text } = parseNotePatch(body);
+
+	const { store } = accounts();
+	const current = (await store.readNotes(stored.uid, symbol)).find((n) => n.id === id);
+	if (!current) throw noNote();
+
+	const edited = await store.putNote(stored.uid, symbol, { ...current, text, editedAt: Date.now() }, 'existing');
+	if (!edited) throw noNote();
+	return edited;
+}
+
+/** `DELETE /api/me/notes/{SYMBOL}/{id}`. A name's last note takes the name out of the index. */
+export async function deleteNote(session: Session | null, rawSymbol: string, id: string): Promise<void> {
+	const stored = await require_(session);
+	const symbol = noteSymbol(rawSymbol);
+	if (!(await accounts().store.deleteNote(stored.uid, symbol, id))) throw noNote();
+}
+
 /* ---- Confirm and change the email (#328) -------------------------------- */
 
 /**
@@ -643,16 +720,17 @@ export async function sendVerification(session: Session | null): Promise<void> {
 /* ---- Download your data (#326) ------------------------------------------ */
 
 /**
- * Every note the account holds, by name: none until the notes store exists.
+ * Every note the account holds, by name: each name with any, its notes newest
+ * first, read from the notes store (#314) in the index's order.
  *
- * The seam for #314 (and #321, which shows the same notes on the page): when
- * the store has notes, read them here for `uid`, one `{ symbol, notes }` per
- * name with any, each note as `ApiNote` — the export and the done line count
- * whatever this answers, and nothing else in the export changes.
+ * One index read and one document read a name (`listNoteSymbols`, then
+ * `readNotes`); #321 shows the same notes on the page. The export and the done
+ * line count whatever this answers, and nothing else in the export changes.
  */
 async function exportedNotes(uid: string): Promise<ApiExportedNotes[]> {
-	void uid;
-	return [];
+	const { store } = accounts();
+	const rows = await store.listNoteSymbols(uid);
+	return Promise.all(rows.map(async ({ symbol }) => ({ symbol, notes: await store.readNotes(uid, symbol) })));
 }
 
 /**

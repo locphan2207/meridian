@@ -826,6 +826,187 @@ describe('confirm and change the email: our own failures keep their status (#328
 	});
 });
 
+describe('notes (#314)', () => {
+	const NOTE = { text: 'Breaking out of the base #bullish', about: '2026-11-27', price: 355.58, basis: 'close' };
+
+	async function signedUp(ip = '198.51.100.7', email = ACCOUNT.email) {
+		const who = caller(ip);
+		await accounts.signUp({ ...ACCOUNT, email }, who.caller);
+		return sessionOf(who.store);
+	}
+
+	it('needs a session for every route, before looking at anything else', async () => {
+		const unauthenticated = { status: 401, code: 'unauthenticated' };
+		await expect(accounts.readNoteIndex(null)).rejects.toMatchObject(unauthenticated);
+		await expect(accounts.readSymbolNotes(null, '../x')).rejects.toMatchObject(unauthenticated);
+		await expect(accounts.createNote(null, 'AAPL', NOTE)).rejects.toMatchObject(unauthenticated);
+		await expect(accounts.editNote(null, 'AAPL', 'x', { text: 'a' })).rejects.toMatchObject(unauthenticated);
+		await expect(accounts.deleteNote(null, 'AAPL', 'x')).rejects.toMatchObject(unauthenticated);
+	});
+
+	it('creates a note with the id and time the server set, and lists newest first', async () => {
+		const session = await signedUp();
+		const before = Date.now();
+		const first = await accounts.createNote(session, 'aapl', NOTE);
+		expect(first).toMatchObject({ ...NOTE });
+		expect(first.id).toBeTruthy();
+		expect(first.writtenAt).toBeGreaterThanOrEqual(before);
+		expect(first.editedAt).toBeUndefined();
+
+		await new Promise((r) => setTimeout(r, 2));
+		const second = await accounts.createNote(session, 'AAPL', { text: 'Too rich here', about: '2026-11-28' });
+		// Absent means absent: no price, basis or meridian key was sent, so none is stored.
+		expect(Object.keys(second).sort()).toEqual(['about', 'id', 'text', 'writtenAt']);
+
+		const read = await accounts.readSymbolNotes(session, 'aapl');
+		expect(read.symbol).toBe('AAPL');
+		expect(read.notes.map((n) => n.id)).toEqual([second.id, first.id]);
+
+		await new Promise((r) => setTimeout(r, 2));
+		await accounts.createNote(session, 'NVDA', { text: 'Watching', about: '2026-11-28' });
+		const index = await accounts.readNoteIndex(session);
+		expect(index.rows.map((r) => [r.symbol, r.count])).toEqual([
+			['NVDA', 1],
+			['AAPL', 2]
+		]);
+		expect(index.rows[1]?.latest.id).toBe(second.id);
+	});
+
+	it('answers an empty list for a name with no notes', async () => {
+		const session = await signedUp();
+		expect(await accounts.readSymbolNotes(session, 'MSFT')).toEqual({ symbol: 'MSFT', notes: [] });
+		expect(await accounts.readNoteIndex(session)).toEqual({ rows: [] });
+	});
+
+	it('refuses a body domain/notes.ts refuses, naming the field', async () => {
+		const session = await signedUp();
+		await expect(accounts.createNote(session, 'AAPL', { ...NOTE, text: '' })).rejects.toMatchObject({ field: 'text' });
+		await expect(accounts.createNote(session, 'AAPL', { ...NOTE, about: '2999-01-01' })).rejects.toMatchObject({
+			field: 'about'
+		});
+		await expect(accounts.createNote(session, 'AAPL', { ...NOTE, writtenAt: 1 })).rejects.toMatchObject({
+			field: 'writtenAt'
+		});
+		expect((await accounts.readSymbolNotes(session, 'AAPL')).notes).toEqual([]);
+	});
+
+	it('edits the text only, sets editedAt, and keeps the note in its place', async () => {
+		const session = await signedUp();
+		const older = await accounts.createNote(session, 'AAPL', NOTE);
+		await new Promise((r) => setTimeout(r, 2));
+		const newer = await accounts.createNote(session, 'AAPL', { text: 'Later', about: '2026-11-28' });
+
+		const edited = await accounts.editNote(session, 'AAPL', older.id, { text: 'Changed my mind #bearish' });
+		expect(edited).toEqual({ ...older, text: 'Changed my mind #bearish', editedAt: edited.editedAt });
+		expect(edited.editedAt).toBeGreaterThanOrEqual(older.writtenAt);
+
+		const notes = (await accounts.readSymbolNotes(session, 'AAPL')).notes;
+		expect(notes.map((n) => n.id)).toEqual([newer.id, older.id]);
+		expect(notes[1]?.text).toBe('Changed my mind #bearish');
+	});
+
+	it('refuses an edit to anything but the text with a 422 naming the field', async () => {
+		const session = await signedUp();
+		const note = await accounts.createNote(session, 'AAPL', NOTE);
+		for (const field of ['price', 'about', 'basis', 'meridian', 'writtenAt', 'id']) {
+			const failure = await accounts.editNote(session, 'AAPL', note.id, { text: 'x', [field]: 1 }).catch((e) => e);
+			expect(accountsFailureStatus(failure)).toBe(422);
+			expect(failure.field).toBe(field);
+		}
+		expect((await accounts.readSymbolNotes(session, 'AAPL')).notes[0]).toEqual(note);
+	});
+
+	it('deletes a note, and a name’s last note takes the name out of the index', async () => {
+		const session = await signedUp();
+		const one = await accounts.createNote(session, 'AAPL', NOTE);
+		const two = await accounts.createNote(session, 'AAPL', { text: 'Second', about: '2026-11-28' });
+
+		await accounts.deleteNote(session, 'AAPL', one.id);
+		expect((await accounts.readSymbolNotes(session, 'AAPL')).notes.map((n) => n.id)).toEqual([two.id]);
+		expect((await accounts.readNoteIndex(session)).rows[0]?.count).toBe(1);
+
+		await accounts.deleteNote(session, 'AAPL', two.id);
+		expect(await accounts.readNoteIndex(session)).toEqual({ rows: [] });
+		await expect(accounts.deleteNote(session, 'AAPL', two.id)).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('holds a name to 100 notes; the 101st is a 422 and another name is unaffected', async () => {
+		const session = await signedUp();
+		for (let i = 0; i < 100; i++) await accounts.createNote(session, 'AAPL', { text: `n${i}`, about: '2026-11-28' });
+
+		const full = await accounts.createNote(session, 'AAPL', { text: 'one more', about: '2026-11-28' }).catch((e) => e);
+		expect(accountsFailureStatus(full)).toBe(422);
+		expect(full.code).toBe('notes_full');
+		expect((await accounts.readSymbolNotes(session, 'AAPL')).notes).toHaveLength(100);
+
+		await accounts.createNote(session, 'NVDA', { text: 'fine', about: '2026-11-28' });
+		const notes = (await accounts.readSymbolNotes(session, 'AAPL')).notes;
+		await accounts.deleteNote(session, 'AAPL', notes[0]!.id);
+		await accounts.createNote(session, 'AAPL', { text: 'room again', about: '2026-11-28' });
+	});
+
+	it('answers 404 for a malformed symbol and an unknown note id', async () => {
+		const session = await signedUp();
+		const note = await accounts.createNote(session, 'AAPL', NOTE);
+		const notFound = { status: 404 };
+
+		for (const bad of ['', '../etc', 'TOOLONGSYM', 'A B', 'BRK.BBB']) {
+			await expect(accounts.readSymbolNotes(session, bad)).rejects.toMatchObject(notFound);
+			await expect(accounts.createNote(session, bad, NOTE)).rejects.toMatchObject(notFound);
+			await expect(accounts.editNote(session, bad, note.id, { text: 'x' })).rejects.toMatchObject(notFound);
+			await expect(accounts.deleteNote(session, bad, note.id)).rejects.toMatchObject(notFound);
+		}
+		await expect(accounts.editNote(session, 'AAPL', 'nope', { text: 'x' })).rejects.toMatchObject({
+			status: 404,
+			code: 'note_not_found'
+		});
+		await expect(accounts.deleteNote(session, 'AAPL', 'nope')).rejects.toMatchObject({ status: 404 });
+		// A real id on another name is not that name's note.
+		await expect(accounts.deleteNote(session, 'NVDA', note.id)).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('is private to its owner', async () => {
+		const ada = await signedUp();
+		const note = await accounts.createNote(ada, 'AAPL', NOTE);
+		const grace = await signedUp('192.0.2.44', 'grace@desk.com');
+
+		expect((await accounts.readSymbolNotes(grace, 'AAPL')).notes).toEqual([]);
+		expect((await accounts.readNoteIndex(grace)).rows).toEqual([]);
+		await expect(accounts.deleteNote(grace, 'AAPL', note.id)).rejects.toMatchObject({ status: 404 });
+		await expect(accounts.editNote(grace, 'AAPL', note.id, { text: 'mine' })).rejects.toMatchObject({ status: 404 });
+		expect((await accounts.readSymbolNotes(ada, 'AAPL')).notes).toEqual([note]);
+	});
+
+	it('goes with the account when it is deleted', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const session = await sessionOf(ada.store);
+		await accounts.createNote(session, 'AAPL', NOTE);
+
+		await accounts.deleteAccount(ada.caller, session);
+
+		const again = await signedUp('192.0.2.91');
+		expect((await accounts.readNoteIndex(again)).rows).toEqual([]);
+		// And the store itself holds nothing under the deleted uid.
+		expect(await drivers().store.listNoteSymbols(session!.uid)).toEqual([]);
+		expect(await drivers().store.readNotes(session!.uid, 'AAPL')).toEqual([]);
+	});
+
+	it('answers every failure as the account layer’s private JSON', async () => {
+		const response = accounts.accountFailure(
+			await accounts.createNote(await signedUp(), 'AAPL', { text: 'x' }).catch((e) => e)
+		);
+		expect(response.status).toBe(422);
+		expect(response.headers.get('cache-control')).toBe('no-store, private');
+		expect(await response.json()).toMatchObject({ field: 'about' });
+	});
+});
+
+/** The status a thrown failure becomes, through the one place the routes turn it into a response. */
+function accountsFailureStatus(e: unknown): number {
+	return accounts.accountFailure(e).status;
+}
+
 describe('download your data (#326)', () => {
 	it('needs a session, and the route answers 401 without one', async () => {
 		await expect(accounts.exportAccount(null)).rejects.toMatchObject({
@@ -864,6 +1045,28 @@ describe('download your data (#326)', () => {
 		const text = JSON.stringify(data);
 		expect(text).not.toContain(ACCOUNT.password);
 		expect(text).not.toContain('entitlements');
+	});
+
+	it('carries every note, by name, each name newest first (#314)', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const session = await sessionOf(ada.store);
+		const first = await accounts.createNote(session, 'AAPL', {
+			text: 'Breaking out #bullish',
+			about: '2026-11-27',
+			price: 355.58,
+			basis: 'close'
+		});
+		await new Promise((r) => setTimeout(r, 2));
+		const second = await accounts.createNote(session, 'AAPL', { text: 'Too rich', about: '2026-11-28' });
+		await new Promise((r) => setTimeout(r, 2));
+		const nvda = await accounts.createNote(session, 'NVDA', { text: 'Watching', about: '2026-11-28' });
+
+		const { data } = await accounts.exportAccount(session);
+		expect(data.notes).toEqual([
+			{ symbol: 'NVDA', notes: [nvda] },
+			{ symbol: 'AAPL', notes: [second, first] }
+		]);
 	});
 
 	it('exports no displayName for an account without one, never ""', async () => {

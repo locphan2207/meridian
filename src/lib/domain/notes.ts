@@ -28,7 +28,14 @@
  * answers 401 to anyone signed out, whoever they are.
  */
 
-import { NOTE_BASES, type ApiNote, type ApiNoteCreate, type ApiNotePatch, type NoteBasis } from '$lib/data/api';
+import {
+	NOTE_BASES,
+	type ApiNote,
+	type ApiNoteCreate,
+	type ApiNoteIndexRow,
+	type ApiNotePatch,
+	type NoteBasis
+} from '$lib/data/api';
 import { InvalidInput } from './account';
 
 /** The longest a note's text may be, in UTF-16 code units — what a textarea's `maxlength` counts. */
@@ -334,4 +341,74 @@ function refuseUnknown(input: Record<string, unknown>, allowed: Set<string>): vo
 	for (const key of Object.keys(input)) {
 		if (!allowed.has(key)) throw new InvalidInput('That is not a field a note has', 'note_field_unknown', key);
 	}
+}
+
+/* ---- One name's notes, as stored ----------------------------------------
+ *
+ * Both account stores keep a name's notes as one array (`design/notes.md`,
+ * section 9) and change it with these, so the memory driver and Firestore
+ * cannot disagree about the order, the cap or what deleting the last note
+ * leaves behind.
+ * ----------------------------------------------------------------------- */
+
+/** Newest first by `writtenAt`; an edit does not move a note. A copy, never in place. */
+export function newestFirst<T extends Pick<ApiNote, 'writtenAt'>>(notes: readonly T[]): T[] {
+	return [...notes].sort((a, b) => b.writtenAt - a.writtenAt);
+}
+
+/**
+ * A name's notes with `note` added (`expect: 'new'`) or put in place of the
+ * one with its id (`'existing'`). `null` when an edit's note is not there —
+ * deleted meanwhile — so an edit never brings a deleted note back. Adding
+ * past `NOTES_PER_SYMBOL` throws `assertRoomForNote`'s 422.
+ */
+export function withNote(notes: readonly ApiNote[], note: ApiNote, expect: 'new' | 'existing'): ApiNote[] | null {
+	const at = notes.findIndex((n) => n.id === note.id);
+	if (expect === 'existing') {
+		if (at < 0) return null;
+		return newestFirst(notes.map((n, i) => (i === at ? note : n)));
+	}
+	if (at >= 0) throw new Error(`note ${note.id} already exists`);
+	assertRoomForNote(notes.length);
+	return newestFirst([note, ...notes]);
+}
+
+/** A name's notes without the one with `id`, or `null` when it is not there. Empty means the name has none left. */
+export function withoutNote(notes: readonly ApiNote[], id: string): ApiNote[] | null {
+	const kept = notes.filter((n) => n.id !== id);
+	return kept.length === notes.length ? null : kept;
+}
+
+/** A name's row in the notes index: how many, and the newest. `undefined` for none — a name with no notes has no row. */
+export function noteIndexRow(symbol: string, notes: readonly ApiNote[]): ApiNoteIndexRow | undefined {
+	const latest = newestFirst(notes)[0];
+	return latest ? { symbol, count: notes.length, latest } : undefined;
+}
+
+/** The index, the name with the newest note first. */
+export function sortNoteIndex(rows: readonly ApiNoteIndexRow[]): ApiNoteIndexRow[] {
+	return [...rows].sort((a, b) => b.latest.writtenAt - a.latest.writtenAt || a.symbol.localeCompare(b.symbol));
+}
+
+/**
+ * A stored note read back, or `undefined` for one that is not a note. The
+ * Firestore driver reads documents through this so a field written by a later
+ * version, or a damaged one, cannot reach the wire; absent optionals stay
+ * absent rather than coming back as `null`.
+ */
+export function noteFromStore(raw: unknown): ApiNote | undefined {
+	if (typeof raw !== 'object' || raw === null) return undefined;
+	const r = raw as Record<string, unknown>;
+	if (typeof r.id !== 'string' || !r.id || typeof r.text !== 'string') return undefined;
+	if (typeof r.writtenAt !== 'number' || !Number.isFinite(r.writtenAt)) return undefined;
+	if (typeof r.about !== 'string' || !ISO_DATE.test(r.about)) return undefined;
+
+	const note: ApiNote = { id: r.id, text: r.text, writtenAt: r.writtenAt, about: r.about };
+	if (isPrice(r.price)) note.price = r.price;
+	if (note.price !== undefined && typeof r.basis === 'string' && (NOTE_BASES as readonly string[]).includes(r.basis)) {
+		note.basis = r.basis as NoteBasis;
+	}
+	if (typeof r.meridian === 'string' && r.meridian) note.meridian = r.meridian;
+	if (typeof r.editedAt === 'number' && Number.isFinite(r.editedAt)) note.editedAt = r.editedAt;
+	return note;
 }
