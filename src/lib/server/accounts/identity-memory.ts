@@ -106,7 +106,7 @@ export function memoryIdentity(now: () => number = Date.now): MemoryIdentity {
 			const user: IdentityUser = {
 				uid: randomUUID(),
 				email,
-				displayName,
+				...(displayName ? { displayName } : {}),
 				// Nothing here can send a verification mail, so nothing here may
 				// claim an address is verified.
 				emailVerified: false,
