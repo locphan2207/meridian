@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Note from 'phosphor-svelte/lib/Note';
 	import { TABS, TAB_HINTS, TAB_LABELS, terminal, type TabId } from '$lib/state/terminal.svelte';
 	import OverviewTab from './OverviewTab.svelte';
 	import SignalsTab from './SignalsTab.svelte';
@@ -7,15 +8,18 @@
 	import EarningsTab from './EarningsTab.svelte';
 	import NewsTab from './NewsTab.svelte';
 	import OptionChainTab from './chain/OptionChainTab.svelte';
+	import NotesTab from './NotesTab.svelte';
 	import type { SymbolView } from '$lib/data/view';
 	import type { Check } from '$lib/domain/checks';
 	import type { QuoteView } from '$lib/domain/quote';
 	import { displayedTab, visibleTabs } from '$lib/domain/drawerTabs';
+	import { tabCount, type NoteHeadline } from '$lib/domain/notesTab';
 	import { sentiment } from '$lib/domain/sentiment';
 	import type { Read } from '$lib/domain/theRead';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
 	import { chain } from '$lib/state/chain.svelte';
 	import { crowd } from '$lib/state/crowd.svelte';
+	import { notes } from '$lib/state/notes.svelte';
 	import { social } from '$lib/state/social.svelte';
 	import { tape } from '$lib/state/tape.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
@@ -66,6 +70,15 @@
 		 * of the panel on a phone.
 		 */
 		signalsAction?: Snippet;
+		/**
+		 * What a note written in the Notes tab saves with: the header's
+		 * headline and basis, and the band's stance word — the page's own
+		 * figures, handed on rather than read again (#318).
+		 */
+		noteHeadline: NoteHeadline;
+		noteStance?: string;
+		/** The note `?tab=notes&note=<id>` named, to mark in the timeline. */
+		noteHighlight?: string;
 		/** The bar is showing, and the tab bar is stuck beneath it. */
 		stuck?: boolean;
 		/** A tab was chosen from the tab bar — after it is selected. */
@@ -85,6 +98,9 @@
 		bar,
 		earningsAction,
 		signalsAction,
+		noteHeadline,
+		noteStance,
+		noteHighlight,
 		stuck = false,
 		ontab,
 		element = $bindable()
@@ -131,6 +147,20 @@
 
 	function label(tab: TabId): string {
 		return TAB_LABELS[tab];
+	}
+
+	/* The Notes tab's count: drawn only when known and above zero (`tabCount`). */
+	const noteCount = $derived(tabCount(notes.count(symbol)));
+
+	/*
+	 * The hint names the open symbol beside the rail, " for AAPL"; the Notes
+	 * tab's is its subtitle, "Private to you · AAPL", at every width, since
+	 * whose notes these are is the point of it.
+	 */
+	function hint(tab: TabId): string {
+		if (!symbol) return TAB_HINTS[tab];
+		if (tab === 'notes') return `${TAB_HINTS[tab]} · ${symbol}`;
+		return railCollapsed ? TAB_HINTS[tab] : `${TAB_HINTS[tab]} for ${symbol}`;
 	}
 
 	/*
@@ -231,12 +261,21 @@
 				onclick={() => choose(tab)}
 				onkeydown={(e) => onTabKeydown(e, i)}
 			>
-				{label(tab)}
+				{#if tab === 'notes'}
+					<span class="tab-face">
+						<Note size="1.1em" aria-hidden="true" />{label(tab)}{#if noteCount}<span
+								class="tab-count"
+								aria-label="{noteCount} {noteCount === 1 ? 'note' : 'notes'}">{noteCount}</span
+							>{/if}
+					</span>
+				{:else}
+					{label(tab)}
+				{/if}
 			</button>
 		{/each}
 
 		<div class="spacer"></div>
-		<span class="hint">{TAB_HINTS[shown]}{railCollapsed || !symbol ? '' : ` for ${symbol}`}</span>
+		<span class="hint">{hint(shown)}</span>
 		{#if earningsAction && shown === 'earnings' && !viewport.compact}
 			<div class="action">{@render earningsAction()}</div>
 		{:else if signalsAction && shown === 'signals' && !viewport.compact}
@@ -279,6 +318,12 @@
 			<EarningsTab {symbol} {record} action={viewport.compact ? earningsAction : undefined} />
 		{:else if shown === 'chain'}
 			<OptionChainTab {symbol} {view} />
+		{:else if shown === 'notes'}
+			<!-- Keyed by name, so an open edit, menu or failure line belongs to
+			     the name it was made on and goes with it. -->
+			{#key symbol}
+				<NotesTab {symbol} headline={noteHeadline} stance={noteStance} highlight={noteHighlight} />
+			{/key}
 		{:else}
 			<NewsTab {symbol} {record} />
 		{/if}
@@ -431,6 +476,21 @@
 
 	.tab:hover {
 		color: var(--ink-body);
+	}
+
+	/* Notes: the icon, the word and the count on one line. The weight is
+	   reserved by the button's own copy of the word, as for every tab. */
+	.tab-face {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.tab-count {
+		font-family: var(--font-num);
+		font-size: var(--text-label);
+		font-weight: 400;
+		color: var(--ink-label);
 	}
 
 	.tab.active {

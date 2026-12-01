@@ -1,5 +1,10 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { page } from '$app/state';
+	import { replaceState } from '$app/navigation';
+	import { notesLinkOf, withoutNotesLink } from '$lib/domain/drawerTabs';
+	import { noteStance } from '$lib/domain/notesTab';
+	import { notes } from '$lib/state/notes.svelte';
 	import { emptyView } from '$lib/data/view';
 	import { barReadout, closeBefore, closeOn, intradayDay, rangeSummary, trendLine, withExtendedPrint, withLatest, type HoverBar } from '$lib/domain/chart';
 	import { fiveDay, fiveDaySpark } from '$lib/domain/fiveDay';
@@ -94,6 +99,10 @@
 		company.focus(symbol);
 		crowd.load(symbol);
 		social.load(symbol);
+		// The Notes tab's count is on its label before it is opened, so the
+		// name's notes are asked for with the rest. Reading `signedIn` reruns
+		// this once the session resolves; signed out the store asks for nothing.
+		if (session.signedIn) notes.load(symbol);
 		bars.load(symbol, terminal.range);
 		// The 200-day line across all of `6M` or `1Y` needs sessions from
 		// before the checks' year; `5Y` is the same daily read, cached.
@@ -400,6 +409,36 @@
 		centre.scrollTop += m.top - m.bar;
 	}
 
+	/*
+	 * `?tab=notes&note=<id>` (`notesHref`): the link from search, the account
+	 * page and a chart pin into a name's Notes tab. Syncing the URL into state
+	 * — the selection effect's pattern, and the first of `$effect`'s two jobs:
+	 * the tab is selected, the drawer brought under the bar's place (instant,
+	 * as every move the reader asked for is), the note named kept to mark in
+	 * the timeline, and the two parameters taken back out of the address, so
+	 * a reload lands on the name and not on the mark again.
+	 */
+	let noteMark = $state<{ symbol: string; id: string } | undefined>(undefined);
+
+	$effect(() => {
+		const link = notesLinkOf(page.url.searchParams);
+		const target = page.params.symbol?.toUpperCase();
+		if (!link || !target) return;
+		terminal.selectTab('notes');
+		noteMark = link.note ? { symbol: target, id: link.note } : undefined;
+		const rest = withoutNotesLink(page.url);
+		void tick().then(() => {
+			replaceState(rest, page.state);
+			revealDrawer();
+		});
+	});
+
+	/** The drawer's tab bar under the condensed bar's place, at once. */
+	function revealDrawer() {
+		const m = measure();
+		if (m && centre) centre.scrollTop += m.top - m.bar;
+	}
+
 	/* Instant, as every click-driven move is: the design animates no click. */
 	function back() {
 		centre?.scrollTo({ top: 0 });
@@ -496,6 +535,9 @@
 			boardPending={readPending}
 			railCollapsed={viewport.railCollapsed}
 			stuck={condensed}
+			noteHeadline={{ price: view?.px, basis: view?.basis, closeDate: view?.closeDate }}
+			noteStance={noteStance(theRead.stance, readPending)}
+			noteHighlight={noteMark?.symbol === symbol ? noteMark.id : undefined}
 			{ontab}
 			bind:element={drawer}
 		>
