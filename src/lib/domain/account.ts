@@ -108,9 +108,19 @@ export function normaliseEmail(raw: unknown): string {
 	return email.toLowerCase();
 }
 
-export function normaliseName(raw: unknown): string {
+/**
+ * A display name, or `undefined` for none. Sign-up does not ask for one, so
+ * empty and whitespace-only both mean "no name" — stored absent, never `""`.
+ * A name that is given still has to pass every rule below.
+ */
+export function normaliseName(raw: unknown): string | undefined {
+	if (raw === undefined || raw === null) return undefined;
 	if (typeof raw !== 'string') {
-		throw new InvalidInput('Enter your name', 'name_required', 'fullName');
+		throw new InvalidInput(
+			'That name contains characters we cannot store',
+			'name_invalid',
+			'fullName'
+		);
 	}
 
 	// Collapse runs of whitespace: a name pasted out of a spreadsheet arrives
@@ -119,7 +129,7 @@ export function normaliseName(raw: unknown): string {
 	// injection, which is why the control check below is about the rest.
 	const name = raw.replace(/\s+/g, ' ').trim();
 
-	if (!name) throw new InvalidInput('Enter your name', 'name_required', 'fullName');
+	if (!name) return undefined;
 	if (name.length > MAX_NAME_LENGTH) {
 		throw new InvalidInput(
 			`Names are limited to ${MAX_NAME_LENGTH} characters`,
@@ -135,6 +145,13 @@ export function normaliseName(raw: unknown): string {
 		);
 	}
 
+	return name;
+}
+
+/** `normaliseName` for the places a name is still required: renaming, naming a list. */
+export function requireName(raw: unknown): string {
+	const name = normaliseName(raw);
+	if (!name) throw new InvalidInput('Enter your name', 'name_required', 'fullName');
 	return name;
 }
 
@@ -162,28 +179,22 @@ export function assertPassword(raw: unknown, field = 'password'): string {
 }
 
 /**
- * Two letters for the rail's avatar: `Ada Lovelace` -> `AL`.
+ * Two letters for the avatar: `Ada Lovelace` -> `AL`.
  *
  * Derived rather than stored, so it cannot drift out of step with the name.
- * The first character of the whole string is the fallback, which is what makes
- * it work for a mononym, a script with no case, or an address someone typed
- * into the name field.
+ * Without a name it is the first letter of the address (`ada.lovelace@desk.com`
+ * -> `A`): an address has no first and last name to take two from.
  */
 export function initialsOf(name: string | undefined, fallback = ''): string {
-	const named = (name ?? '').trim();
-	// Falling back to an address uses its *local part* only: the domain is not
-	// part of anyone's name, and `ada.lovelace@desk.com` should read `AL` rather
-	// than `AC` for "ada … com".
-	const words = named
-		? named.split(/\s+/).filter(Boolean)
-		: (fallback.trim().split('@')[0] ?? '').split(/[._-]+/).filter(Boolean);
-
+	const words = (name ?? '').trim().split(/\s+/).filter(Boolean);
 	const first = words[0];
-	if (!first) return '?';
+	if (!first) {
+		// `[...s][0]` iterates code points, so a letter outside the BMP survives.
+		const letter = [...fallback.trim()][0];
+		return letter ? letter.toUpperCase() : '?';
+	}
 
 	const last = words.length > 1 ? words[words.length - 1] : undefined;
-	// `[...word]` iterates code points, so an initial outside the BMP survives
-	// instead of being cut in half.
 	const head = [...first][0] ?? '';
 	const tail = last ? ([...last][0] ?? '') : '';
 	return (head + tail).toUpperCase();
