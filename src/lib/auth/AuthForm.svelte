@@ -57,7 +57,12 @@
 	{/if}
 
 	{#if isSignup}
-		<Field label="Full name" placeholder="Ada Lovelace" autocomplete="name" bind:value={auth.fullName} />
+		<Field
+			label="Name · optional"
+			placeholder="What should we call you?"
+			autocomplete="name"
+			bind:value={auth.fullName}
+		/>
 	{/if}
 
 	{#if !isReset}
