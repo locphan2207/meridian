@@ -11,6 +11,7 @@
 
 import type { ApiList, ApiPrefs, ApiPrefsPatch } from '$lib/data/api';
 import { DEFAULT_PREFS } from './account';
+import { sentimentOf, type NoteTag } from './notes';
 import { readerClock } from './format';
 
 /* ---- Sections ------------------------------------------------------------ */
@@ -179,4 +180,51 @@ export function isSettingsShortcut(
 	return isApplePlatform(platform)
 		? event.metaKey && !event.ctrlKey
 		: event.ctrlKey && !event.metaKey;
+}
+
+/* ---- Lists and notes (§6) ------------------------------------------------ */
+
+/** A list's count: "No names", "1 name", "14 names". */
+export function namesCount(n: number): string {
+	return n === 0 ? 'No names' : count(n, 'name', 'names');
+}
+
+/** A name's notes: "1 note", "3 notes". A name in the index has at least one. */
+export function notesCount(n: number): string {
+	return count(n, 'note', 'notes');
+}
+
+/**
+ * The notes index row's line: the latest note's first line that has words on
+ * it, trimmed, and its counted tag.
+ *
+ * The tag that counts is the last in the whole note (`sentimentOf`), which may
+ * sit on a later line. When it is on the first line the line is drawn as it
+ * is, with that tag as its token; when it is not, `tag` names it so the row
+ * can draw the token after the line — and the line is then drawn plain,
+ * because any tag on it was superseded, and only what is counted is coloured.
+ */
+export interface NotePreview {
+	line: string;
+	/** The counted tag when it is not on `line`, to draw after it. */
+	tag?: NoteTag;
+}
+
+export function notePreview(text: string): NotePreview {
+	const lines = text.split(/\r\n|\r|\n/);
+	const at = lines.findIndex((l) => l.trim() !== '');
+	const line = at === -1 ? '' : lines[at].trim();
+	const tag = sentimentOf(text);
+	if (!tag) return { line };
+	const onLine = sentimentOf(line) !== undefined && lines.slice(at + 1).every((l) => sentimentOf(l) === undefined);
+	return onLine ? { line } : { line, tag };
+}
+
+/**
+ * The day a note was written, on the reader's calendar: "Nov 28", with the
+ * year when it is not the reader's current one.
+ */
+export function writtenDay(writtenAt: number, now: number = Date.now(), timeZone?: string): string {
+	const day = readerClock(writtenAt, timeZone).date;
+	return dayWords(day, day.slice(0, 4) !== readerClock(now, timeZone).date.slice(0, 4));
 }

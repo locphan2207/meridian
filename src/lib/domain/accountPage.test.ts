@@ -6,11 +6,15 @@ import {
 	erasedLine,
 	isSettingsShortcut,
 	memberSince,
+	namesCount,
+	notePreview,
+	notesCount,
 	safeReturn,
 	sectionFromHash,
 	sessionLine,
 	settingsHint,
-	signInReturning
+	signInReturning,
+	writtenDay
 } from './accountPage';
 
 const LA = 'America/Los_Angeles';
@@ -148,5 +152,49 @@ describe('⌘ ,', () => {
 	it('labels the hint for the platform', () => {
 		expect(settingsHint('MacIntel')).toBe('⌘ ,');
 		expect(settingsHint('Win32')).toBe('Ctrl ,');
+	});
+});
+
+describe('namesCount and notesCount', () => {
+	it('says an empty list in words', () => {
+		expect(namesCount(0)).toBe('No names');
+	});
+	it('gets the plural right', () => {
+		expect(namesCount(1)).toBe('1 name');
+		expect(namesCount(6)).toBe('6 names');
+		expect(notesCount(1)).toBe('1 note');
+		expect(notesCount(3)).toBe('3 notes');
+	});
+});
+
+describe('notePreview', () => {
+	it('is the first line with words, trimmed', () => {
+		expect(notePreview('  Margins held  \nsecond line')).toEqual({ line: 'Margins held' });
+		expect(notePreview('\n\n  \nAfter blanks\r\nmore')).toEqual({ line: 'After blanks' });
+		expect(notePreview('one line')).toEqual({ line: 'one line' });
+	});
+	it('keeps a counted tag on the first line in the line', () => {
+		expect(notePreview('Services beat #bullish\nmore')).toEqual({ line: 'Services beat #bullish' });
+	});
+	it('names a counted tag from a later line, to draw after the line', () => {
+		expect(notePreview('Guidance cut\nwait for it #bearish')).toEqual({ line: 'Guidance cut', tag: 'bearish' });
+	});
+	it('treats a first-line tag a later one supersedes as plain, and names the later one', () => {
+		expect(notePreview('Was #bullish\nnow #neutral')).toEqual({ line: 'Was #bullish', tag: 'neutral' });
+	});
+	it('has no tag when the note has none', () => {
+		expect(notePreview('no tag here\n#bullishness is not one')).toEqual({ line: 'no tag here' });
+	});
+});
+
+describe('writtenDay', () => {
+	const now = Date.UTC(2026, 11, 1, 18);
+	it('is the day on the reader\'s calendar', () => {
+		// 03:30 UTC on Nov 29 is still Nov 28 in Los Angeles.
+		expect(writtenDay(Date.UTC(2026, 10, 29, 3, 30), now, LA)).toBe('Nov 28');
+		expect(writtenDay(Date.UTC(2026, 10, 29, 3, 30), now, 'UTC')).toBe('Nov 29');
+	});
+	it('says the year only when it is not this one', () => {
+		expect(writtenDay(Date.UTC(2025, 11, 31, 20), now, LA)).toBe('Dec 31, 2025');
 	});
 });
