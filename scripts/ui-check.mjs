@@ -3947,6 +3947,18 @@ async function suiteAccount(browser) {
 		await contrastCheck(page, 'desk: account');
 		await assertClean(log, 'desk: account');
 		await shot(page, 'account-desk');
+
+		// Download your data (#326), from the avatar menu: the same file, saved
+		// from wherever the reader is, and the row reports it.
+		await page.locator('.avatar').click();
+		await sleep(200);
+		const fromMenu = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
+		await page.getByRole('menuitem', { name: 'Download your data' }).click();
+		const saved = await fromMenu;
+		const named = saved?.suggestedFilename() ?? null;
+		check('desk: the menu downloads meridian-account-YYYY-MM-DD.json', /^meridian-account-\d{4}-\d{2}-\d{2}\.json$/.test(named ?? ''), { named });
+		const doneLine = await page.locator('#data [role=status] .done').innerText().catch(() => null);
+		check('desk: the row says what the download held', !!named && doneLine?.startsWith(`${named} · your profile, preferences`) === true, { doneLine });
 		await context.close();
 	}
 
@@ -3973,6 +3985,13 @@ async function suiteAccount(browser) {
 			await contrastCheck(page, `phone: ${where}`);
 		};
 		await phone('account');
+		const download = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
+		await page.locator('#data').getByRole('button', { name: 'Download', exact: true }).click();
+		check('phone: Download saves the JSON', !!(await download));
+		await page.waitForSelector('#data [role=status]', { timeout: 5000 }).catch(() => {});
+		const csvLinks = await page.locator('#data [role=status] button').count();
+		check('phone: a CSV is offered for each list', csvLinks >= 1, { csvLinks });
+		await phone('account, after a download');
 		await page.getByRole('button', { name: 'Sign out everywhere' }).click();
 		await page.locator('#data').getByRole('button', { name: 'Delete account' }).click();
 		await sleep(300);
