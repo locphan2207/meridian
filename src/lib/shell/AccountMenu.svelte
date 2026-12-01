@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { isSettingsShortcut, settingsHint } from '$lib/domain/accountPage';
+	import { accountExport } from '$lib/state/accountExport.svelte';
 	import { session as account } from '$lib/state/session.svelte';
 
 	/**
@@ -19,7 +20,8 @@
 	 *
 	 * Three items: Account settings (⌘ , — Ctrl , off a Mac — opens it from
 	 * anywhere in the app, design/account.md Decision 11), Download your data
-	 * (`/account#data`, where the download goes), and Sign out, last. There is
+	 * (the same download as the account page's row, saved from wherever the
+	 * reader is: `state/accountExport.svelte.ts`), and Sign out, last. There is
 	 * one tier and no billing call on the client, so no upgrade or portal item
 	 * — an entry that did nothing would be a lie. Sign out everywhere is left
 	 * off on purpose and lives on the account page, confirmed in place: focus
@@ -68,6 +70,13 @@
 			await tick();
 			items()[0]?.focus();
 		}
+	}
+
+	// A failure started from the menu would have nowhere to say so; the
+	// account page's row says it in place, so the reader is taken there.
+	async function downloadData() {
+		close(true);
+		if (!(await accountExport.download())) await goto('/account#data');
 	}
 
 	async function signOut() {
@@ -162,8 +171,8 @@
 				onclick={() => close(false)}
 				>Account settings<kbd class="hint">{hint}</kbd></a
 			>
-			<a class="item" role="menuitem" tabindex="-1" href="/account#data" onclick={() => close(false)}
-				>Download your data</a
+			<button class="item" role="menuitem" tabindex="-1" onclick={() => void downloadData()}
+				>Download your data</button
 			>
 			<div class="rule" role="separator"></div>
 			<button class="item" role="menuitem" tabindex="-1" onclick={signOut}
