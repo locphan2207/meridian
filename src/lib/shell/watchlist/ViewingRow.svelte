@@ -18,18 +18,20 @@
 		pending?: boolean;
 		/** This row's last price change — see `WatchlistRow`. */
 		tick?: Tick;
+		/** The list on show, as "Keep on …" says it (`listPhrase`). */
+		list?: string;
 		onkeep: (symbol: string) => void;
 		ondismiss: () => void;
 	}
 
-	let { quote, pending = false, tick, onkeep, ondismiss }: Props = $props();
+	let { quote, pending = false, tick, list = 'watchlist', onkeep, ondismiss }: Props = $props();
 
 	const dir = $derived(quote.pct === undefined ? undefined : direction(quote.pct));
 </script>
 
 <!--
 	Provisional by construction: browsing pins the open symbol here, and only
-	"Keep on watchlist" commits it to the list. Nothing else writes to the rail.
+	"Keep on <list>" commits it to the list on show. Nothing else writes to the rail.
 -->
 <div class="viewing">
 	<div class="eyebrow">
@@ -61,7 +63,7 @@
 	</div>
 
 	<button class="keep" onclick={() => onkeep(quote.symbol)}>
-		<Plus size={11} />Keep on watchlist
+		<Plus size={11} /><span class="keep-on">Keep on {list}</span>
 	</button>
 </div>
 
@@ -183,6 +185,13 @@
 		font-size: var(--text-small);
 		font-weight: 600;
 		transition: background var(--dur-hover) var(--ease);
+	}
+
+	.keep-on {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.keep:hover {
