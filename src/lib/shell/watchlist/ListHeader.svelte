@@ -251,6 +251,7 @@
 				maxlength={MAX_LIST_NAME}
 				autocomplete="off"
 				spellcheck="false"
+				oninput={() => (renameError = '')}
 				onkeydown={onrenamekey}
 				onblur={onrenameblur}
 			/>
