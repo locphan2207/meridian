@@ -184,6 +184,24 @@ describe('the account', () => {
 		expect(account.prefs.showMean20).toBe(true);
 	});
 
+	it("answers with this session's sign-in time, not the account's creation", async () => {
+		const ada = caller();
+		const before = Date.now();
+		const signedUp = await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		expect(signedUp.user.authAt).toBeGreaterThanOrEqual(before);
+
+		const session = await sessionOf(ada.store);
+		const read = await accounts.readAccount(session);
+		expect(read.user.authAt).toBe(session!.authAt);
+		const patched = await accounts.patchAccount(session, { displayName: 'Ada' });
+		expect(patched.user.authAt).toBe(session!.authAt);
+
+		const later = caller('198.51.100.8');
+		const signedIn = await accounts.signIn({ email: ACCOUNT.email, password: ACCOUNT.password }, later.caller);
+		const second = await sessionOf(later.store);
+		expect(signedIn.user.authAt).toBeGreaterThanOrEqual(second!.authAt);
+	});
+
 	it('patches a name and a preference, and answers with the settled state', async () => {
 		const ada = caller();
 		await accounts.signUp({ ...ACCOUNT }, ada.caller);

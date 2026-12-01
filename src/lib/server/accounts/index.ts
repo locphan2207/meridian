@@ -153,13 +153,14 @@ export async function readBody<T>(request: Request): Promise<T> {
 
 /* ---- Shaping ------------------------------------------------------------ */
 
-function toUser(stored: StoredAccount): ApiUser {
+function toUser(stored: StoredAccount, authAt: number): ApiUser {
 	const user: ApiUser = {
 		uid: stored.uid,
 		email: stored.email,
 		emailVerified: stored.emailVerified,
 		initials: initialsOf(stored.displayName, stored.email),
-		createdAt: stored.createdAt
+		createdAt: stored.createdAt,
+		authAt
 	};
 	if (stored.displayName) user.displayName = stored.displayName;
 	return user;
@@ -171,10 +172,13 @@ function toUser(stored: StoredAccount): ApiUser {
  * `entitlementsFor` is imported from the billing layer rather than computed here
  * so that what `/api/me` reports and what the route layer enforces are the same
  * table. A second copy would be a paywall that disagrees with itself.
+ *
+ * `authAt` is the session's, not the account's: the verified cookie's sign-in
+ * time, or now for the sign-in or sign-up that is answering.
  */
-export function toAccount(stored: StoredAccount): ApiAccount {
+export function toAccount(stored: StoredAccount, authAt: number): ApiAccount {
 	const account: ApiAccount = {
-		user: toUser(stored),
+		user: toUser(stored, authAt),
 		prefs: stored.prefs,
 		lists: stored.lists,
 		entitlements: entitlementsFor(stored.subscription)
@@ -243,6 +247,7 @@ export async function signUp(
 
 	const { identity, store } = accounts();
 	const credentials = await identity.createUser({ email, password, displayName });
+	const authAt = Date.now();
 
 	const stored = await store.create({
 		uid: credentials.user.uid,
@@ -254,7 +259,7 @@ export async function signUp(
 	});
 
 	await establish(caller, credentials, body.remember === true);
-	return toAccount(stored);
+	return toAccount(stored, authAt);
 }
 
 export async function signIn(
@@ -298,7 +303,7 @@ export async function signIn(
 	await establish(caller, credentials, body.remember === true);
 	void store.touch(credentials.user.uid, at);
 
-	return toAccount(stored);
+	return toAccount(stored, at);
 }
 
 /**
@@ -383,7 +388,7 @@ export async function readAccount(session: Session | null): Promise<ApiAccount> 
 	// Fire-and-forget: `lastSeenAt` drives one line on a profile screen and is
 	// not worth a round trip in front of the response.
 	void accounts().store.touch(stored.uid, Date.now());
-	return toAccount(stored);
+	return toAccount(stored, session!.authAt);
 }
 
 export async function patchAccount(
@@ -405,7 +410,7 @@ export async function patchAccount(
 	}
 
 	const updated = await accounts().store.patch(stored.uid, changes, Date.now());
-	return toAccount(updated);
+	return toAccount(updated, session!.authAt);
 }
 
 /**
