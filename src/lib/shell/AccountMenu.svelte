@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { isSettingsShortcut, settingsHint } from '$lib/domain/accountPage';
 	import { session as account } from '$lib/state/session.svelte';
 
 	/**
@@ -16,11 +17,17 @@
 	 * second before `/api/me` answers is exactly what that third state exists
 	 * to prevent.
 	 *
-	 * Sign out is the one action. There is one tier and no billing call on the client, so no
-	 * upgrade or portal item — an entry that did nothing would be a lie. Sign
-	 * out everywhere is left off on purpose: focus lands on the first item, so
-	 * Enter on the avatar and Enter again would end every session the account
-	 * has — the accidental sign-out this menu exists to prevent, made worse.
+	 * Three items: Account settings (⌘ , — Ctrl , off a Mac — opens it from
+	 * anywhere in the app, design/account.md Decision 11), Download your data
+	 * (`/account#data`, where the download goes), and Sign out, last. There is
+	 * one tier and no billing call on the client, so no upgrade or portal item
+	 * — an entry that did nothing would be a lie. Sign out everywhere is left
+	 * off on purpose and lives on the account page, confirmed in place: focus
+	 * lands on the first item here, so if it were on the menu Enter on the
+	 * avatar and Enter again could end every session the account has — the
+	 * accidental sign-out this menu exists to prevent, made worse. The first
+	 * item is Account settings, so Enter-Enter opens a page and ends nothing,
+	 * and Sign out stays the only way to end a session from the menu.
 	 *
 	 * No animation on open. The ⌘K panel's open animation was removed under
 	 * "Animation is rare and specified", and a menu is a click acknowledged.
@@ -86,12 +93,25 @@
 		} else if (event.key === 'Tab') close(false);
 	}
 
+	const platform = typeof navigator === 'undefined' ? undefined : navigator.platform;
+	const hint = settingsHint(platform);
+
+	// ⌘ , from anywhere in the app. Signed out the page sends the reader to
+	// sign in and back, so the shortcut does not need to know.
+	function onDocumentKey(event: KeyboardEvent) {
+		if (!isSettingsShortcut(event, platform)) return;
+		event.preventDefault();
+		if (open) close(false);
+		void goto('/account');
+	}
+
 	function onWindowPointer(event: PointerEvent) {
 		if (shown && root && !root.contains(event.target as Node)) close(false);
 	}
 </script>
 
 <svelte:window onpointerdown={onWindowPointer} />
+<svelte:document onkeydown={onDocumentKey} />
 
 <div class="account" bind:this={root}>
 	{#if account.signedIn}
@@ -132,6 +152,19 @@
 				<span class="caption">Signed in as</span>
 				<span class="email" title={account.user?.email}>{account.user?.email}</span>
 			</div>
+			<div class="rule" role="separator"></div>
+			<a
+				class="item"
+				role="menuitem"
+				tabindex="-1"
+				href="/account"
+				aria-keyshortcuts={hint === '⌘ ,' ? 'Meta+,' : 'Control+,'}
+				onclick={() => close(false)}
+				>Account settings<kbd class="hint">{hint}</kbd></a
+			>
+			<a class="item" role="menuitem" tabindex="-1" href="/account#data" onclick={() => close(false)}
+				>Download your data</a
+			>
 			<div class="rule" role="separator"></div>
 			<button class="item" role="menuitem" tabindex="-1" onclick={signOut}
 				>Sign out</button
@@ -258,7 +291,12 @@
 	}
 
 	.item {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
 		text-align: left;
+		text-decoration: none;
 		padding: 7px 8px;
 		border-radius: var(--r-chip);
 		color: var(--ink-secondary);
@@ -269,5 +307,15 @@
 	.item:focus-visible {
 		background: var(--ink-hover);
 		color: var(--ink-body);
+	}
+
+	.hint {
+		font-family: var(--font-num);
+		font-size: var(--text-label);
+		color: var(--ink-label);
+	}
+
+	.item + .rule {
+		margin-top: 4px;
 	}
 </style>

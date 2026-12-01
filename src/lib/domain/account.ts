@@ -19,8 +19,8 @@
  * non-Latin password a non-letter and waves ten letters straight through.
  */
 
-import { BAR_RANGES, DRAWER_TABS, VIEWS } from "$lib/data/api";
-import type { ApiPrefs, ApiPrefsPatch, DrawerTab } from "$lib/data/api";
+import { BAR_RANGES, DRAWER_TABS, VIEWS } from '$lib/data/api';
+import type { ApiPrefs, ApiPrefsPatch, DrawerTab } from '$lib/data/api';
 
 /**
  * A rejected input, with enough on it to render.
@@ -33,15 +33,15 @@ import type { ApiPrefs, ApiPrefsPatch, DrawerTab } from "$lib/data/api";
  * never has to match against prose that might be reworded.
  */
 export class InvalidInput extends Error {
-  code: string;
-  field: string | undefined;
+	code: string;
+	field: string | undefined;
 
-  constructor(message: string, code: string, field?: string) {
-    super(message);
-    this.name = "InvalidInput";
-    this.code = code;
-    this.field = field;
-  }
+	constructor(message: string, code: string, field?: string) {
+		super(message);
+		this.name = 'InvalidInput';
+		this.code = code;
+		this.field = field;
+	}
 }
 
 export const MIN_PASSWORD_LENGTH = 10;
@@ -66,7 +66,7 @@ export const MAX_WATCHLIST = 50;
  * Platform, which is the thing that will actually try to mail it.
  */
 const EMAIL =
-  /^[^\s@,;:<>"'()[\]\\]{1,64}@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i;
+	/^[^\s@,;:<>"'()[\]\\]{1,64}@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i;
 
 /**
  * Letters with at most one dotted or hyphenated class suffix — `BRK.B`,
@@ -81,11 +81,11 @@ export const SYMBOL = /^[A-Z]{1,6}([.-][A-Z]{1,2})?$/;
  * passes through, including the one reviewing this file.
  */
 function hasControlCharacter(text: string): boolean {
-  for (const char of text) {
-    const code = char.codePointAt(0) ?? 0;
-    if (code < 0x20 || code === 0x7f) return true;
-  }
-  return false;
+	for (const char of text) {
+		const code = char.codePointAt(0) ?? 0;
+		if (code < 0x20 || code === 0x7f) return true;
+	}
+	return false;
 }
 
 /**
@@ -96,24 +96,16 @@ function hasControlCharacter(text: string): boolean {
  * world considers separate people.
  */
 export function normaliseEmail(raw: unknown): string {
-  if (typeof raw !== "string" || !raw.trim()) {
-    throw new InvalidInput(
-      "Enter your email address",
-      "email_required",
-      "email",
-    );
-  }
+	if (typeof raw !== 'string' || !raw.trim()) {
+		throw new InvalidInput('Enter your email address', 'email_required', 'email');
+	}
 
-  const email = raw.trim();
-  if (email.length > MAX_EMAIL_LENGTH || !EMAIL.test(email)) {
-    throw new InvalidInput(
-      "That does not look like an email address",
-      "email_invalid",
-      "email",
-    );
-  }
+	const email = raw.trim();
+	if (email.length > MAX_EMAIL_LENGTH || !EMAIL.test(email)) {
+		throw new InvalidInput('That does not look like an email address', 'email_invalid', 'email');
+	}
 
-  return email.toLowerCase();
+	return email.toLowerCase();
 }
 
 /**
@@ -122,73 +114,68 @@ export function normaliseEmail(raw: unknown): string {
  * A name that is given still has to pass every rule below.
  */
 export function normaliseName(raw: unknown): string | undefined {
-  if (raw === undefined || raw === null) return undefined;
-  if (typeof raw !== "string") {
-    throw new InvalidInput(
-      "That name contains characters we cannot store",
-      "name_invalid",
-      "fullName",
-    );
-  }
+	if (raw === undefined || raw === null) return undefined;
+	if (typeof raw !== 'string') {
+		throw new InvalidInput(
+			'That name contains characters we cannot store',
+			'name_invalid',
+			'fullName'
+		);
+	}
 
-  // Collapse runs of whitespace: a name pasted out of a spreadsheet arrives
-  // with a tab in it more often than you would think. This also removes the
-  // newline that would otherwise be the interesting half of a header
-  // injection, which is why the control check below is about the rest.
-  const name = raw.replace(/\s+/g, " ").trim();
+	// Collapse runs of whitespace: a name pasted out of a spreadsheet arrives
+	// with a tab in it more often than you would think. This also removes the
+	// newline that would otherwise be the interesting half of a header
+	// injection, which is why the control check below is about the rest.
+	const name = raw.replace(/\s+/g, ' ').trim();
 
-  if (!name) return undefined;
-  if (name.length > MAX_NAME_LENGTH) {
-    throw new InvalidInput(
-      `Names are limited to ${MAX_NAME_LENGTH} characters`,
-      "name_too_long",
-      "fullName",
-    );
-  }
-  if (hasControlCharacter(name)) {
-    throw new InvalidInput(
-      "That name contains characters we cannot store",
-      "name_invalid",
-      "fullName",
-    );
-  }
+	if (!name) return undefined;
+	if (name.length > MAX_NAME_LENGTH) {
+		throw new InvalidInput(
+			`Names are limited to ${MAX_NAME_LENGTH} characters`,
+			'name_too_long',
+			'fullName'
+		);
+	}
+	if (hasControlCharacter(name)) {
+		throw new InvalidInput(
+			'That name contains characters we cannot store',
+			'name_invalid',
+			'fullName'
+		);
+	}
 
-  return name;
+	return name;
 }
 
 /** `normaliseName` for the places a name is still required: renaming, naming a list. */
 export function requireName(raw: unknown): string {
-  const name = normaliseName(raw);
-  if (!name)
-    throw new InvalidInput("Enter your name", "name_required", "fullName");
-  return name;
+	const name = normaliseName(raw);
+	if (!name) throw new InvalidInput('Enter your name', 'name_required', 'fullName');
+	return name;
 }
 
 /** Whether a password satisfies the rule the form states. The hint reads this. */
 export function passwordMeetsRule(password: string): boolean {
-  return password.length >= MIN_PASSWORD_LENGTH && /[^\p{L}]/u.test(password);
+	return password.length >= MIN_PASSWORD_LENGTH && /[^\p{L}]/u.test(password);
 }
 
 /** The same rule, as an assertion, for the server side of the same form. */
-export function assertPassword(raw: unknown, field = "password"): string {
-  if (typeof raw !== "string" || !raw) {
-    throw new InvalidInput("Enter a password", "password_required", field);
-  }
-  if (raw.length > MAX_PASSWORD_LENGTH) {
-    throw new InvalidInput(
-      "That password is too long",
-      "password_too_long",
-      field,
-    );
-  }
-  if (!passwordMeetsRule(raw)) {
-    throw new InvalidInput(
-      "Use at least 10 characters, one of them not a letter",
-      "password_weak",
-      field,
-    );
-  }
-  return raw;
+export function assertPassword(raw: unknown, field = 'password'): string {
+	if (typeof raw !== 'string' || !raw) {
+		throw new InvalidInput('Enter a password', 'password_required', field);
+	}
+	if (raw.length > MAX_PASSWORD_LENGTH) {
+		throw new InvalidInput('That password is too long', 'password_too_long', field);
+	}
+	if (!passwordMeetsRule(raw)) {
+		throw new InvalidInput(
+			'Use at least 10 characters, one of them not a letter',
+			'password_weak',
+			field
+		);
+	}
+	return raw;
 }
 
 /**
@@ -198,32 +185,28 @@ export function assertPassword(raw: unknown, field = "password"): string {
  * Without a name it is the first letter of the address (`ada.lovelace@desk.com`
  * -> `A`): an address has no first and last name to take two from.
  */
-export function initialsOf(name: string | undefined, fallback = ""): string {
-  const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
-  const first = words[0];
-  if (!first) {
-    // `[...s][0]` iterates code points, so a letter outside the BMP survives.
-    const letter = [...fallback.trim()][0];
-    return letter ? letter.toUpperCase() : "?";
-  }
+export function initialsOf(name: string | undefined, fallback = ''): string {
+	const words = (name ?? '').trim().split(/\s+/).filter(Boolean);
+	const first = words[0];
+	if (!first) {
+		// `[...s][0]` iterates code points, so a letter outside the BMP survives.
+		const letter = [...fallback.trim()][0];
+		return letter ? letter.toUpperCase() : '?';
+	}
 
-  const last = words.length > 1 ? words[words.length - 1] : undefined;
-  const head = [...first][0] ?? "";
-  const tail = last ? ([...last][0] ?? "") : "";
-  return (head + tail).toUpperCase();
+	const last = words.length > 1 ? words[words.length - 1] : undefined;
+	const head = [...first][0] ?? '';
+	const tail = last ? ([...last][0] ?? '') : '';
+	return (head + tail).toUpperCase();
 }
 
 /** `' brk.b '` -> `'BRK.B'`. */
-export function normaliseSymbol(raw: unknown, field = "symbol"): string {
-  const symbol = typeof raw === "string" ? raw.trim().toUpperCase() : "";
-  if (!SYMBOL.test(symbol)) {
-    throw new InvalidInput(
-      "That is not a ticker we can store",
-      "symbol_invalid",
-      field,
-    );
-  }
-  return symbol;
+export function normaliseSymbol(raw: unknown, field = 'symbol'): string {
+	const symbol = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+	if (!SYMBOL.test(symbol)) {
+		throw new InvalidInput('That is not a ticker we can store', 'symbol_invalid', field);
+	}
+	return symbol;
 }
 
 /**
@@ -239,32 +222,20 @@ export function normaliseSymbol(raw: unknown, field = "symbol"): string {
  * watchlist you cannot edit while a data source is down would be a worse
  * product than one that briefly holds a ticker nobody trades.
  */
-export function normaliseSymbols(
-  raw: unknown,
-  field = "symbols",
-  max = MAX_WATCHLIST,
-): string[] {
-  if (!Array.isArray(raw)) {
-    throw new InvalidInput(
-      "Send the list as an array of symbols",
-      "symbols_invalid",
-      field,
-    );
-  }
-  if (raw.length > max) {
-    // The number is in the sentence rather than "your plan's limit", because a
-    // Pro account and a free one get different limits and a message that made
-    // the reader go and look it up would be a worse message.
-    throw new InvalidInput(
-      `A watchlist holds up to ${max} symbols`,
-      "watchlist_full",
-      field,
-    );
-  }
+export function normaliseSymbols(raw: unknown, field = 'symbols', max = MAX_WATCHLIST): string[] {
+	if (!Array.isArray(raw)) {
+		throw new InvalidInput('Send the list as an array of symbols', 'symbols_invalid', field);
+	}
+	if (raw.length > max) {
+		// The number is in the sentence rather than "your plan's limit", because a
+		// Pro account and a free one get different limits and a message that made
+		// the reader go and look it up would be a worse message.
+		throw new InvalidInput(`A watchlist holds up to ${max} symbols`, 'watchlist_full', field);
+	}
 
-  const seen = new Set<string>();
-  for (const entry of raw) seen.add(normaliseSymbol(entry, field));
-  return [...seen];
+	const seen = new Set<string>();
+	for (const entry of raw) seen.add(normaliseSymbol(entry, field));
+	return [...seen];
 }
 
 /* ---- Preferences -------------------------------------------------------- */
@@ -285,54 +256,32 @@ export const MAX_REFRESH_SECONDS = 300;
  * reads or writes it: the drawer always opens on Overview, because a refresh
  * starts the reading over at the fundamentals.
  */
-export const DEFAULT_PREFS: Omit<ApiPrefs, "updatedAt"> = {
-  defaultView: "terminal",
-  chartRange: "3M",
-  drawerTab: "overview",
-  showMean20: true,
-  showMean200: false,
-  refreshSeconds: 20,
+export const DEFAULT_PREFS: Omit<ApiPrefs, 'updatedAt'> = {
+	defaultView: 'terminal',
+	chartRange: '3M',
+	drawerTab: 'overview',
+	showMean20: true,
+	showMean200: false,
+	refreshSeconds: 20
 };
 
-function oneOf<T extends string>(
-  value: unknown,
-  allowed: readonly T[],
-  field: string,
-): T {
-  if (
-    typeof value === "string" &&
-    (allowed as readonly string[]).includes(value)
-  )
-    return value as T;
-  throw new InvalidInput(
-    `Must be one of: ${allowed.join(", ")}`,
-    "pref_invalid",
-    field,
-  );
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], field: string): T {
+	if (typeof value === 'string' && (allowed as readonly string[]).includes(value)) return value as T;
+	throw new InvalidInput(`Must be one of: ${allowed.join(', ')}`, 'pref_invalid', field);
 }
 
 function flag(value: unknown, field: string): boolean {
-  if (typeof value !== "boolean") {
-    throw new InvalidInput(
-      "That setting is either true or false",
-      "pref_invalid",
-      field,
-    );
-  }
-  return value;
+	if (typeof value !== 'boolean') {
+		throw new InvalidInput('That setting is either true or false', 'pref_invalid', field);
+	}
+	return value;
 }
 
 const number = (value: unknown, fallback: number): number =>
-  typeof value === "number" && Number.isFinite(value) ? value : fallback;
+	typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 
-const knownOr = <T extends string>(
-  value: unknown,
-  allowed: readonly T[],
-  fallback: T,
-): T =>
-  typeof value === "string" && (allowed as readonly string[]).includes(value)
-    ? (value as T)
-    : fallback;
+const knownOr = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
+	typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
 
 /**
  * Drawer tabs that no longer exist, and the tab their content moved to.
@@ -347,12 +296,10 @@ const knownOr = <T extends string>(
  * An alias, not a default. Only the ids listed here are rewritten; anything
  * else unknown still falls back on read and still rejects on write.
  */
-const LEGACY_DRAWER_TABS: ReadonlyMap<string, DrawerTab> = new Map([
-  ["sentiment", "signals"],
-]);
+const LEGACY_DRAWER_TABS: ReadonlyMap<string, DrawerTab> = new Map([['sentiment', 'signals']]);
 
 const drawerTabAlias = (value: unknown): unknown =>
-  typeof value === "string" ? (LEGACY_DRAWER_TABS.get(value) ?? value) : value;
+	typeof value === 'string' ? (LEGACY_DRAWER_TABS.get(value) ?? value) : value;
 
 /**
  * A stored preferences document, as `ApiPrefs`.
@@ -368,42 +315,25 @@ const drawerTabAlias = (value: unknown): unknown =>
  * Passed through, it would select nothing on the tab bar and be rejected by
  * `applyPrefsPatch` on the next write, taking the rest of that write with it.
  */
-export function prefsFromStore(
-  data: Record<string, unknown> | undefined,
-  at: number,
-): ApiPrefs {
-  const stored = data ?? {};
-  const prefs: ApiPrefs = {
-    defaultView: knownOr(stored.defaultView, VIEWS, DEFAULT_PREFS.defaultView),
-    chartRange: knownOr(
-      stored.chartRange,
-      BAR_RANGES,
-      DEFAULT_PREFS.chartRange,
-    ),
-    drawerTab: knownOr(
-      drawerTabAlias(stored.drawerTab),
-      DRAWER_TABS,
-      DEFAULT_PREFS.drawerTab,
-    ),
-    showMean20:
-      typeof stored.showMean20 === "boolean"
-        ? stored.showMean20
-        : DEFAULT_PREFS.showMean20,
-    showMean200:
-      typeof stored.showMean200 === "boolean"
-        ? stored.showMean200
-        : DEFAULT_PREFS.showMean200,
-    refreshSeconds: number(stored.refreshSeconds, DEFAULT_PREFS.refreshSeconds),
-    updatedAt: number(stored.updatedAt, at),
-  };
-  if (typeof stored.defaultSymbol === "string" && stored.defaultSymbol) {
-    prefs.defaultSymbol = stored.defaultSymbol;
-  }
-  return prefs;
+export function prefsFromStore(data: Record<string, unknown> | undefined, at: number): ApiPrefs {
+	const stored = data ?? {};
+	const prefs: ApiPrefs = {
+		defaultView: knownOr(stored.defaultView, VIEWS, DEFAULT_PREFS.defaultView),
+		chartRange: knownOr(stored.chartRange, BAR_RANGES, DEFAULT_PREFS.chartRange),
+		drawerTab: knownOr(drawerTabAlias(stored.drawerTab), DRAWER_TABS, DEFAULT_PREFS.drawerTab),
+		showMean20: typeof stored.showMean20 === 'boolean' ? stored.showMean20 : DEFAULT_PREFS.showMean20,
+		showMean200: typeof stored.showMean200 === 'boolean' ? stored.showMean200 : DEFAULT_PREFS.showMean200,
+		refreshSeconds: number(stored.refreshSeconds, DEFAULT_PREFS.refreshSeconds),
+		updatedAt: number(stored.updatedAt, at)
+	};
+	if (typeof stored.defaultSymbol === 'string' && stored.defaultSymbol) {
+		prefs.defaultSymbol = stored.defaultSymbol;
+	}
+	return prefs;
 }
 
 /** The chart's two mean toggles — the view choices a signed-out reader keeps in `localStorage`. */
-export type ChartMeans = Pick<ApiPrefs, "showMean20" | "showMean200">;
+export type ChartMeans = Pick<ApiPrefs, 'showMean20' | 'showMean200'>;
 
 /**
  * The mean toggles as a signed-out browser stored them, read as defensively
@@ -411,28 +341,20 @@ export type ChartMeans = Pick<ApiPrefs, "showMean20" | "showMean200">;
  * entry, a private window, JSON from some other version — is the default for
  * that toggle, never an error and never `undefined` reaching the toolbar.
  */
-export function chartMeansFromLocal(
-  raw: string | null | undefined,
-): ChartMeans {
-  let stored: Record<string, unknown> = {};
-  try {
-    const parsed: unknown = raw ? JSON.parse(raw) : {};
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      stored = parsed as Record<string, unknown>;
-    }
-  } catch {
-    // Unreadable is the same as absent.
-  }
-  return {
-    showMean20:
-      typeof stored.showMean20 === "boolean"
-        ? stored.showMean20
-        : DEFAULT_PREFS.showMean20,
-    showMean200:
-      typeof stored.showMean200 === "boolean"
-        ? stored.showMean200
-        : DEFAULT_PREFS.showMean200,
-  };
+export function chartMeansFromLocal(raw: string | null | undefined): ChartMeans {
+	let stored: Record<string, unknown> = {};
+	try {
+		const parsed: unknown = raw ? JSON.parse(raw) : {};
+		if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+			stored = parsed as Record<string, unknown>;
+		}
+	} catch {
+		// Unreadable is the same as absent.
+	}
+	return {
+		showMean20: typeof stored.showMean20 === 'boolean' ? stored.showMean20 : DEFAULT_PREFS.showMean20,
+		showMean200: typeof stored.showMean200 === 'boolean' ? stored.showMean200 : DEFAULT_PREFS.showMean200
+	};
 }
 
 /**
@@ -449,54 +371,46 @@ export function chartMeansFromLocal(
  * rejecting it would lose the range riding in the same `PATCH`.
  */
 export function applyPrefsPatch(
-  current: Omit<ApiPrefs, "updatedAt">,
-  patch: ApiPrefsPatch,
-): Omit<ApiPrefs, "updatedAt"> {
-  const next = { ...current };
+	current: Omit<ApiPrefs, 'updatedAt'>,
+	patch: ApiPrefsPatch
+): Omit<ApiPrefs, 'updatedAt'> {
+	const next = { ...current };
 
-  if ("defaultView" in patch)
-    next.defaultView = oneOf(patch.defaultView, VIEWS, "defaultView");
-  if ("chartRange" in patch)
-    next.chartRange = oneOf(patch.chartRange, BAR_RANGES, "chartRange");
-  if ("drawerTab" in patch) {
-    next.drawerTab = oneOf(
-      drawerTabAlias(patch.drawerTab),
-      DRAWER_TABS,
-      "drawerTab",
-    );
-  }
-  if ("showMean20" in patch)
-    next.showMean20 = flag(patch.showMean20, "showMean20");
-  if ("showMean200" in patch)
-    next.showMean200 = flag(patch.showMean200, "showMean200");
+	if ('defaultView' in patch) next.defaultView = oneOf(patch.defaultView, VIEWS, 'defaultView');
+	if ('chartRange' in patch) next.chartRange = oneOf(patch.chartRange, BAR_RANGES, 'chartRange');
+	if ('drawerTab' in patch) {
+		next.drawerTab = oneOf(drawerTabAlias(patch.drawerTab), DRAWER_TABS, 'drawerTab');
+	}
+	if ('showMean20' in patch) next.showMean20 = flag(patch.showMean20, 'showMean20');
+	if ('showMean200' in patch) next.showMean200 = flag(patch.showMean200, 'showMean200');
 
-  if ("defaultSymbol" in patch) {
-    const raw = patch.defaultSymbol;
-    if (raw === null || raw === "") delete next.defaultSymbol;
-    else next.defaultSymbol = normaliseSymbol(raw, "defaultSymbol");
-  }
+	if ('defaultSymbol' in patch) {
+		const raw = patch.defaultSymbol;
+		if (raw === null || raw === '') delete next.defaultSymbol;
+		else next.defaultSymbol = normaliseSymbol(raw, 'defaultSymbol');
+	}
 
-  if ("refreshSeconds" in patch) {
-    const seconds = patch.refreshSeconds;
-    if (
-      typeof seconds !== "number" ||
-      !Number.isInteger(seconds) ||
-      seconds < MIN_REFRESH_SECONDS ||
-      seconds > MAX_REFRESH_SECONDS
-    ) {
-      // Clamping silently would be the friendlier-looking choice and the
-      // wrong one: the screen would show 10 after someone typed 2, with no
-      // account of what became of their number.
-      throw new InvalidInput(
-        `Refresh every ${MIN_REFRESH_SECONDS}–${MAX_REFRESH_SECONDS} seconds`,
-        "pref_invalid",
-        "refreshSeconds",
-      );
-    }
-    next.refreshSeconds = seconds;
-  }
+	if ('refreshSeconds' in patch) {
+		const seconds = patch.refreshSeconds;
+		if (
+			typeof seconds !== 'number' ||
+			!Number.isInteger(seconds) ||
+			seconds < MIN_REFRESH_SECONDS ||
+			seconds > MAX_REFRESH_SECONDS
+		) {
+			// Clamping silently would be the friendlier-looking choice and the
+			// wrong one: the screen would show 10 after someone typed 2, with no
+			// account of what became of their number.
+			throw new InvalidInput(
+				`Refresh every ${MIN_REFRESH_SECONDS}–${MAX_REFRESH_SECONDS} seconds`,
+				'pref_invalid',
+				'refreshSeconds'
+			);
+		}
+		next.refreshSeconds = seconds;
+	}
 
-  return next;
+	return next;
 }
 
 /**
@@ -516,15 +430,15 @@ export function applyPrefsPatch(
  * reads as "seed from the tape".
  */
 export function seedList(raw: unknown, max = MAX_WATCHLIST): string[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  for (const entry of raw) {
-    if (seen.size >= max) break;
-    if (typeof entry !== "string") continue;
-    const symbol = entry.trim().toUpperCase();
-    if (SYMBOL.test(symbol)) seen.add(symbol);
-  }
-  return [...seen];
+	if (!Array.isArray(raw)) return [];
+	const seen = new Set<string>();
+	for (const entry of raw) {
+		if (seen.size >= max) break;
+		if (typeof entry !== 'string') continue;
+		const symbol = entry.trim().toUpperCase();
+		if (SYMBOL.test(symbol)) seen.add(symbol);
+	}
+	return [...seen];
 }
 
 /**
@@ -545,8 +459,8 @@ export function seedList(raw: unknown, max = MAX_WATCHLIST): string[] {
  * "this account has no opinion" for "this account chose NVDA".
  */
 export function openingSymbol(
-  prefs: Pick<ApiPrefs, "defaultSymbol">,
-  list: readonly string[],
+	prefs: Pick<ApiPrefs, 'defaultSymbol'>,
+	list: readonly string[]
 ): string | undefined {
-  return prefs.defaultSymbol || list[0] || undefined;
+	return prefs.defaultSymbol || list[0] || undefined;
 }

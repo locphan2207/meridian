@@ -5,6 +5,7 @@
 	import { rsiTrack } from '$lib/domain/rsiTrack';
 	import type { Tick } from '$lib/state/live.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
+	import { signInNudge } from '$lib/state/signInNudge.svelte';
 
 	interface Props {
 		row: ScreenerName;
@@ -48,9 +49,24 @@
 
 	function toggleWatch(event: MouseEvent) {
 		event.stopPropagation();
+		const adding = !watchlist.has(row.sym);
 		watchlist.toggle(row.sym);
+		// The tip belongs to the visit's first add; it goes on the next click
+		// anywhere (this one's own bubble is stopped above) or after a few seconds.
+		if (adding && signInNudge.noteAdd()) {
+			tip = true;
+			clearTimeout(tipTimer);
+			tipTimer = setTimeout(() => (tip = false), TIP_MS);
+		}
 	}
+
+	const TIP_MS = 4000;
+	let tip = $state(false);
+	let tipTimer: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => () => clearTimeout(tipTimer));
 </script>
+
+<svelte:window onclick={() => (tip = false)} />
 
 <!--
 	The keyboard reaches the row through its symbol link, so the row's own
@@ -111,6 +127,11 @@
 				<path d={inList ? 'M3.5 8.5 6.5 11.5 12.5 4.5' : 'M8 3.5v9M3.5 8h9'} />
 			</svg>
 		</button>
+		{#if tip}
+			<span class="tip" role="note">
+				<a href="/signin">Sign in</a> to save to your watchlist.
+			</span>
+		{/if}
 	</span>
 </div>
 
@@ -259,8 +280,32 @@
 	}
 
 	.watch-cell {
+		position: relative;
 		display: flex;
 		justify-content: center;
+	}
+
+	/* Beside the pressed button, inside its own row's height: it never covers
+	   another row. Glass, because it floats over this row's figures. */
+	.tip {
+		position: absolute;
+		right: calc(100% + 4px);
+		top: 50%;
+		transform: translateY(-50%);
+		z-index: 2;
+		padding: 6px 10px;
+		white-space: nowrap;
+		font-size: var(--text-small);
+		color: var(--ink-body);
+		background: var(--glass);
+		-webkit-backdrop-filter: var(--glass-blur);
+		backdrop-filter: var(--glass-blur);
+		border-radius: var(--r-control);
+		box-shadow: var(--glass-shadow);
+	}
+
+	.tip a {
+		color: var(--accent-text);
 	}
 
 	/* 32px (#208): an accent tick on the watchlist, a plus off it. `.target`

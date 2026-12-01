@@ -93,14 +93,19 @@ export const applyActionCode = (mode: ApiAppliedMode, oobCode: string) =>
 	post<ApiActionResult>(API.applyAction(), { mode, oobCode });
 
 /**
- * The signed-in account, or `null` for a visitor without one.
+ * The signed-in account, `null` for a visitor without one, or the `ApiError`
+ * of a read that failed.
  *
  * Called once when the shell mounts. A 401 is the expected answer for most
  * visitors — the terminal is public — so it is not logged and not surfaced.
+ * Anything else is a read that failed, and is told apart from "signed out" so
+ * the account page can say "Your account did not load" rather than sending a
+ * signed-in reader to the sign-in form.
  */
-export async function loadAccount(): Promise<ApiAccount | null> {
+export async function loadAccount(): Promise<ApiAccount | ApiError | null> {
 	const result = await call<ApiAccount>(API.me());
-	return isApiError(result) ? null : result;
+	if (isApiError(result)) return result.status === 401 ? null : result;
+	return result;
 }
 
 /*

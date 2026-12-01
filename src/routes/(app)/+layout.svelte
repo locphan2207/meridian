@@ -7,6 +7,7 @@
 	import AppFrame from '$lib/shell/AppFrame.svelte';
 	import TopBar from '$lib/shell/TopBar.svelte';
 	import StaleBanner from '$lib/shell/StaleBanner.svelte';
+	import AccountNotice from '$lib/shell/AccountNotice.svelte';
 	import BottomTabs from '$lib/shell/BottomTabs.svelte';
 	import WatchlistRail from '$lib/shell/watchlist/WatchlistRail.svelte';
 	import SearchOverlay from '$lib/shell/search/SearchOverlay.svelte';
@@ -91,6 +92,7 @@
 <AppFrame>
 	<TopBar />
 	<StaleBanner />
+	<AccountNotice />
 
 	<div class="workspace" class:stale={feed.stale}>
 		{#if viewport.watchlistOverlay}
