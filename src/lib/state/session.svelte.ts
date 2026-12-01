@@ -87,18 +87,15 @@ class SessionState {
 	/**
 	 * Asks the server who this is. Called once, when the app shell mounts.
 	 *
-	 * Signed out, this is where the anonymous watchlist comes back from
+	 * Signed out, this is where the browser's watchlist comes back from
 	 * `localStorage` — which is what makes a visitor's curated rail survive a
-	 * refresh without an account, and what there is to merge if they later make
-	 * one.
+	 * refresh without an account, and what seeds one if they later make one.
 	 *
 	 * Skipped once an account is held. Signing in ends in a navigation that
-	 * mounts the shell, so this runs straight after `adoptAfterAuth` — and the
-	 * answer it fetched was the stored list, which replaced the merged rail
-	 * before the merge's debounced `PUT` went out, so the server ended up with
-	 * the stored list too and the anonymous one was gone. The sign-in response
-	 * already carried the whole account; there is nothing to ask for. Checked
-	 * again after the request, because a sign-in can land while it is in flight.
+	 * mounts the shell, so this runs straight after `adoptAfterAuth`, and the
+	 * sign-in response already carried the whole account; there is nothing to
+	 * ask for. Checked again after the request, because a sign-in can land
+	 * while it is in flight.
 	 */
 	async restore(): Promise<void> {
 		if (this.signedIn) return;
@@ -144,10 +141,7 @@ class SessionState {
 		this.#applyPrefs(loaded.prefs);
 
 		const stored = loaded.lists.find((list) => list.id === PRIMARY_LIST)?.symbols ?? [];
-		// The cap travels with the account: `mergeLocal` writes back what it
-		// merged, so merging a Pro rail against the free limit would delete the
-		// overflow rather than refuse it.
-		watchlist.adopt(stored, loaded.entitlements.watchlistSize);
+		watchlist.adopt(stored);
 
 		return openingSymbol(loaded.prefs, stored);
 	}
@@ -155,28 +149,16 @@ class SessionState {
 	/**
 	 * Takes an account from a sign-in or sign-up response.
 	 *
-	 * Separate from `restore` because the merge only happens here: what is on
-	 * the rail at the moment of signing in is what an anonymous visitor
-	 * curated, and it should not be discarded by the account they just made.
+	 * The rail shows the account's list, as stored. Nothing from this browser
+	 * is merged into it (owner, 30 November 2026): a sign-up already carried
+	 * the browser's list as its seed, and a sign-in to an existing account
+	 * leaves the browser's list in `localStorage` for after sign-out.
 	 *
 	 * Signing in is itself the choice of where to land, so the account's
-	 * symbol replaces whatever was open rather than deferring to it. It is read
-	 * from the account's stored list, not the merged one: an anonymous rail
-	 * nobody curated is the eight defaults, and merging puts those first.
-	 *
-	 * The anonymous rail is read back from `localStorage` first: arriving at the
-	 * sign-in page by its URL never mounts the shell, so `restore` never ran and
-	 * the rail in memory is the defaults rather than what the visitor curated.
-	 *
-	 * Only a curated rail is merged. A visitor who never touched it holds the
-	 * eight defaults, and merging those would prepend them to the account's
-	 * list and write that back — on every fresh device signed into.
+	 * symbol replaces whatever was open rather than deferring to it.
 	 */
 	adoptAfterAuth(loaded: ApiAccount): void {
-		watchlist.restoreLocal();
-		const local = watchlist.curatedLocal();
 		const opening = this.#adopt(loaded);
-		if (local) watchlist.mergeLocal(local);
 		if (opening) selection.select(opening);
 	}
 
@@ -332,20 +314,22 @@ class SessionState {
 		this.#stopWatching = undefined;
 		// Signed out from here on: the toggles go to this browser again.
 		this.#watchPrefs();
-		// The rail keeps what is on it rather than emptying, but only for this
-		// page: it is not stored, and is not merged into the next account
-		// signed into unless it is edited first. `watchlist.detach` says why.
+		// The rail goes back to this browser's own list, which the account
+		// never touched. `watchlist.detach` says why.
 		watchlist.detach();
 		this.lists = [];
 		return isApiError(result) ? result : undefined;
 	}
 
-	/** After `DELETE /api/me`, where keeping the list would be the wrong answer. */
+	/**
+	 * After `DELETE /api/me`: the deleted account's list leaves the screen,
+	 * and the browser's own list, which the account never touched, returns.
+	 */
 	forget(): void {
 		this.user = null;
 		this.lists = [];
 		this.status = 'anonymous';
-		watchlist.clearLocal();
+		watchlist.detach();
 	}
 }
 
