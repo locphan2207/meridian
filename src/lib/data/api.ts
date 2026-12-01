@@ -2045,6 +2045,11 @@ export interface ApiPrefs {
 	showMean200: boolean;
 	/** Seconds between polls when there is no stream. The app's own default is 20. */
 	refreshSeconds: number;
+	/**
+	 * The list the rail shows (#317), remembered per account. Absent, or an id
+	 * the account no longer has, is its first list (`activeListOf`).
+	 */
+	activeList?: string;
 	updatedAt: number;
 }
 
@@ -2053,8 +2058,8 @@ export interface ApiPrefs {
  *
  * `symbols` is an array because order is part of the value — the rail renders
  * top to bottom in the order its owner arranged, and a client that sorted it
- * would be overruling them. Phase two ships exactly one list, named
- * `watchlist`; the shape already carries the id that lets there be more.
+ * would be overruling them. An account keeps up to `MAX_LISTS` (two); the
+ * first is `watchlist`, and the server sets every later list's id.
  */
 export interface ApiList {
 	id: string;
@@ -2196,6 +2201,8 @@ export interface ApiPrefsPatch {
 	showMean20?: boolean;
 	showMean200?: boolean;
 	refreshSeconds?: number;
+	/** `null` forgets it, and the rail opens on the first list. */
+	activeList?: string | null;
 }
 
 /** `PATCH /api/me`. */
@@ -2366,6 +2373,7 @@ export const API = {
 	applyAction: () => '/api/auth/action',
 	me: () => '/api/me',
 	list: (id: string) => `/api/me/lists/${encodeURIComponent(id)}`,
+	lists: () => '/api/me/lists',
 	/** Every name with notes (`ApiNoteIndex`). */
 	notes: () => '/api/me/notes',
 	/** One name's notes (`GET`, `ApiSymbolNotes`), and where a new one is `POST`ed. */
@@ -2387,7 +2395,7 @@ export const API = {
 	sendVerification: () => '/api/me/email/verify'
 } as const;
 
-/** The list every account starts with, and the only one phase two writes. */
+/** The list every account starts with, and the one a signed-out rail is. */
 export const PRIMARY_LIST = 'watchlist';
 
 /* ---- Download your data (#326) -------------------------------------------

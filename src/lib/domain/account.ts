@@ -329,6 +329,9 @@ export function prefsFromStore(data: Record<string, unknown> | undefined, at: nu
 	if (typeof stored.defaultSymbol === 'string' && stored.defaultSymbol) {
 		prefs.defaultSymbol = stored.defaultSymbol;
 	}
+	if (typeof stored.activeList === 'string' && LIST_ID.test(stored.activeList)) {
+		prefs.activeList = stored.activeList;
+	}
 	return prefs;
 }
 
@@ -388,6 +391,15 @@ export function applyPrefsPatch(
 		const raw = patch.defaultSymbol;
 		if (raw === null || raw === '') delete next.defaultSymbol;
 		else next.defaultSymbol = normaliseSymbol(raw, 'defaultSymbol');
+	}
+
+	if ('activeList' in patch) {
+		// Shape only: whether the list still exists is answered on read, by
+		// `activeListOf`, since another tab can delete it after this is stored.
+		const raw = patch.activeList;
+		if (raw === null || raw === '') delete next.activeList;
+		else if (typeof raw === 'string' && LIST_ID.test(raw)) next.activeList = raw;
+		else throw new InvalidInput('That is not a list id', 'pref_invalid', 'activeList');
 	}
 
 	if ('refreshSeconds' in patch) {
@@ -484,4 +496,105 @@ export const REAUTH_AFTER_MS = 10 * 60_000;
 export function reauthDue(authAt: number, now: number = Date.now()): boolean {
 	if (!Number.isFinite(authAt)) return true;
 	return now - authAt > REAUTH_AFTER_MS;
+}
+
+/* ---- Lists (#317) --------------------------------------------------------- */
+
+/**
+ * How many watchlists an account may keep: two (owner, design/notes.md,
+ * "Decided in the same round").
+ *
+ * One constant, enforced by the store and mirrored by the rail's switcher
+ * ("New list · 2 of 2"). A paid tier would raise it to **10**, the way
+ * `PRO_WATCHLIST` in `domain/billing.ts` raises `MAX_WATCHLIST` — nothing is
+ * gated today, so no second figure is wired.
+ */
+export const MAX_LISTS = 2;
+
+/** The rename field's limit, as the design draws it ("40 characters"). */
+export const MAX_LIST_NAME = 40;
+
+/**
+ * A list id as the server sets it: the first list's `watchlist`, or a short
+ * random token. Lower-case letters, digits and hyphens, so an id is safe in a
+ * path segment and a Firestore document name without escaping.
+ */
+export const LIST_ID = /^[a-z0-9-]{1,40}$/;
+
+/** A list's name: whitespace collapsed, not blank, at most `MAX_LIST_NAME`. */
+export function normaliseListName(raw: unknown, field = 'name'): string {
+	const name = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+	if (!name) throw new InvalidInput('Name the list', 'list_name_required', field);
+	if ([...name].length > MAX_LIST_NAME) {
+		throw new InvalidInput(
+			`List names are limited to ${MAX_LIST_NAME} characters`,
+			'list_name_too_long',
+			field
+		);
+	}
+	if (hasControlCharacter(name)) {
+		throw new InvalidInput('That name contains characters we cannot store', 'list_name_invalid', field);
+	}
+	return name;
+}
+
+/** Whether one more list fits. The switcher's "New list" reads this. */
+export function canAddList(count: number, max = MAX_LISTS): boolean {
+	return count < max;
+}
+
+/**
+ * Refuses a create past the cap. Thrown by the stores inside their write, so
+ * two tabs creating at once cannot both pass on a stale count.
+ */
+export function assertRoomForList(count: number, max = MAX_LISTS): void {
+	if (!canAddList(count, max)) {
+		throw new InvalidInput(`You can keep up to ${max} watchlists`, 'lists_full', 'lists');
+	}
+}
+
+/**
+ * An account always has a list to add to, so the last one is never deleted —
+ * the rail draws no delete icon on it, and the server refuses it the same way.
+ */
+export function canDeleteList(count: number): boolean {
+	return count > 1;
+}
+
+export function assertNotLastList(count: number): void {
+	if (!canDeleteList(count)) {
+		throw new InvalidInput('Your last watchlist cannot be deleted', 'list_last', 'id');
+	}
+}
+
+/**
+ * The list the rail shows: `prefs.activeList` when the account still has it,
+ * else the first. `undefined` only for an account with no lists, which the
+ * store never writes.
+ */
+export function activeListOf<L extends { id: string }>(
+	prefs: Pick<ApiPrefs, 'activeList'>,
+	lists: readonly L[]
+): L | undefined {
+	return lists.find((list) => list.id === prefs.activeList) ?? lists[0];
+}
+
+/**
+ * A new list's first name, before its owner types one: "List 2", or the next
+ * number no list is already called. The switcher opens it straight into the
+ * rename field.
+ */
+export function nextListName(lists: readonly { name: string }[]): string {
+	const taken = new Set(lists.map((list) => list.name.toLowerCase()));
+	let n = lists.length + 1;
+	while (taken.has(`list ${n}`)) n++;
+	return `List ${n}`;
+}
+
+/**
+ * How the rail's adds name a list: "Keep on Semis". The first list's stored
+ * name, "Watchlist", reads as the common noun it was before there were two.
+ */
+export function listPhrase(name: string): string {
+	return name === 'Watchlist' ? 'watchlist' : name;
 }
