@@ -8,6 +8,7 @@
 	import { search } from '$lib/state/search.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
+	import { signInNudge } from '$lib/state/signInNudge.svelte';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import { screener } from '$lib/state/screener.svelte';
 	import { trapStep } from '$lib/domain/focusTrap';
@@ -77,7 +78,7 @@
 		// name joins the list (`add` ignores one already there) and then opens.
 		const symbol = search.adding ? watchlistAddOf(action) : undefined;
 		search.close();
-		if (symbol) watchlist.add(symbol);
+		if (symbol && watchlist.add(symbol)) signInNudge.noteAdd();
 
 		switch (action.to) {
 			case 'symbol':
@@ -230,6 +231,10 @@
 				<span class="key"><kbd>↵</kbd>open</span>
 				<span class="key"><kbd>esc</kbd>dismiss</span>
 				<div class="spacer"></div>
+
+				{#if search.adding && signInNudge.applies}
+					<span class="nudge"><a href="/signin" onclick={() => search.close()}>Sign in</a> to save to your watchlist.</span>
+				{/if}
 
 				<!--
 					The local universe answers instantly and the lookup follows, so
@@ -468,6 +473,10 @@
 
 	.spacer {
 		flex: 1;
+	}
+
+	.nudge a {
+		color: var(--accent-text);
 	}
 
 	.working {
