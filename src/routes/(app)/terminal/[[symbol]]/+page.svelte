@@ -114,8 +114,9 @@
 		// Same call, same reasoning: an hour-long TTL over two upstream reads, so
 		// it starts here rather than waiting for the tab to be opened.
 		ownership.load(symbol);
-		// The band's note count reads the index (a no-op signed out).
-		notes.loadIndex();
+		// The band's note count reads the index. Reading `signedIn` reruns this
+		// when the session resolves, which can be after the first run.
+		if (session.signedIn) notes.loadIndex();
 
 		// Fear & greed is market-wide, and the drawer shows it. Cheap to ask for
 		// here because the store is reference-counted and the shell already
@@ -570,6 +571,13 @@
 		display: flex;
 		align-items: center;
 		gap: 2px;
+	}
+
+	/* Two 44px hit areas side by side need their centres 44px apart. */
+	@media (max-width: 1023px) {
+		.corner {
+			gap: 19px;
+		}
 	}
 
 	.terminal {
