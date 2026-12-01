@@ -139,6 +139,9 @@
 	}
 
 	.link {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--target);
 		color: var(--accent-text);
 	}
 
@@ -148,6 +151,11 @@
 		gap: 6px;
 		font-size: var(--text-caption);
 		color: var(--ink-label);
+	}
+
+	/* In a column, the field's row basis would be its height. */
+	.typed .input {
+		flex: none;
 	}
 
 	.failure {

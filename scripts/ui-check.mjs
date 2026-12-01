@@ -3841,6 +3841,146 @@ async function suiteAuth(browser) {
 }
 
 /**
+ * The account page (#323, design/account.md): signed in at 1280 and at 390,
+ * the phone's three checks on every section and on both in-place confirms,
+ * and the states of §10 — skeletons with the navigation already working, a
+ * failed read said per section and never read as "signed out", and the
+ * signed-out redirect to `/signin` that comes back after.
+ *
+ * Its own account, so the delete and sign-out-everywhere it does not perform
+ * cannot touch the auth suite's; signed in first, signed up only if that fails.
+ */
+async function suiteAccount(browser) {
+	section('Account page');
+
+	const email = 'check-ui-account@example.com';
+	const password = 'check-ui-password-1';
+	const signIn = async (context) => {
+		const r = await context.request.post(`${BASE}/api/auth/signin`, {
+			data: { email, password, remember: true }
+		});
+		if (r.ok()) return;
+		const up = await context.request.post(`${BASE}/api/auth/signup`, {
+			data: { fullName: 'Check Account', email, password, remember: true }
+		});
+		check('account: the test account can be created', up.ok(), { status: up.status() });
+	};
+	const ids = ['profile', 'security', 'preferences', 'lists', 'data'];
+
+	// Signed out, the page goes to sign in and names itself as the way back.
+	{
+		const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+		const page = await context.newPage();
+		await open(page, '/account#data');
+		await page.waitForURL(/\/signin/, { timeout: 15000 }).catch(() => {});
+		check('account: signed out goes to /signin?next=/account#data', page.url().endsWith('/signin?next=%2Faccount%23data'), {
+			url: page.url()
+		});
+		await context.close();
+	}
+
+	// 1280: islands, every section, the navigation following the hash.
+	{
+		const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+		await signIn(context);
+		const page = await context.newPage();
+		const log = instrument(page);
+		await open(page, '/account#preferences');
+		await page.waitForSelector('#preferences [role=radiogroup]', { timeout: 15000 }).catch(() => {});
+		await sleep(800);
+		for (const id of ids) check(`desk: account has #${id}`, (await page.locator(`section#${id}`).count()) === 1);
+		const current = await page.locator('nav[aria-label="Account sections"] [aria-current]').innerText().catch(() => null);
+		check('desk: the hash picks the open section', current === 'Preferences', { current });
+		const small = await underTarget(page, 24);
+		check('desk: account has no control under 24×24', small.length === 0, small.slice(0, 6));
+		await contrastCheck(page, 'desk: account');
+		await assertClean(log, 'desk: account');
+		await shot(page, 'account-desk');
+		await context.close();
+	}
+
+	// 390: the phone's checks, at rest and with both confirms open.
+	{
+		const context = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			isMobile: true,
+			hasTouch: true
+		});
+		await signIn(context);
+		const page = await context.newPage();
+		const log = instrument(page);
+		await open(page, '/account');
+		await page.waitForSelector('#data button', { timeout: 15000 }).catch(() => {});
+		await sleep(800);
+		const phone = async (where) => {
+			const across = await sideways(page);
+			check(`phone: ${where} does not scroll sideways`, across.length === 0, across.slice(0, 6));
+			const tiny = await underFloor(page);
+			check(`phone: ${where} has no text under 11px`, tiny.length === 0, tiny.slice(0, 6));
+			const small = await underTarget(page, 44);
+			check(`phone: ${where} has no control under 44×44`, small.length === 0, small.slice(0, 6));
+			await contrastCheck(page, `phone: ${where}`);
+		};
+		await phone('account');
+		await page.getByRole('button', { name: 'Sign out everywhere' }).click();
+		await page.locator('#data').getByRole('button', { name: 'Delete account' }).click();
+		await sleep(300);
+		await phone('account, both confirms open');
+		const focused = await page.evaluate(() => document.activeElement?.textContent?.trim());
+		check('phone: Keep my account takes focus', focused === 'Keep my account', { focused });
+		const del = page.locator('#data button', { hasText: /^Delete account$/ });
+		await page.locator('#data input').fill('someone@else.com');
+		check('phone: Delete stays disabled until the email matches', await del.isDisabled());
+		await page.locator('#data input').fill(` ${email.toUpperCase()} `);
+		check('phone: the account email, in any case, enables Delete', await del.isEnabled());
+		await shot(page, 'account-phone');
+		await assertClean(log, 'phone: account');
+		await context.close();
+	}
+
+	// §10: loading, then a read that failed.
+	{
+		const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+		await signIn(context);
+		const page = await context.newPage();
+		let release;
+		const held = new Promise((r) => (release = r));
+		await page.route('**/api/me', async (route) => {
+			await held;
+			await route.continue().catch(() => {});
+		});
+		await open(page, '/account');
+		await sleep(600);
+		check('loading: rows are skeletons', (await page.locator('section#profile [aria-busy="true"]').count()) === 1);
+		await page.locator('a[href="#data"]').click();
+		await sleep(200);
+		check('loading: the navigation works at once', page.url().endsWith('/account#data'), { url: page.url() });
+		release();
+		await page.unroute('**/api/me');
+		await sleep(800);
+
+		const failing = await context.newPage();
+		await failing.route('**/api/me', (route) =>
+			route.fulfill({
+				status: 500,
+				contentType: 'application/json',
+				body: JSON.stringify({ error: 'Something went wrong — try again', status: 500 })
+			})
+		);
+		await open(failing, '/account');
+		await sleep(1500);
+		const said = await failing.getByText('Your account did not load.').count();
+		check('failed read: said in every section', said === ids.length, { said });
+		check('failed read: not sent to sign in', /\/account$/.test(failing.url()), { url: failing.url() });
+		await failing.unroute('**/api/me');
+		await failing.getByRole('button', { name: 'Retry' }).first().click();
+		await failing.waitForSelector('#profile button', { timeout: 15000 }).catch(() => {});
+		check('failed read: Retry loads the account', (await failing.getByText('Your account did not load.').count()) === 0);
+		await context.close();
+	}
+}
+
+/**
  * Contrast at desk width: 1440, where the right rail folds into the drawer's
  * tabs and the type is at `1`, the size #187 measured. Every drawer tab, the
  * search palette, and every view but the map (see `contrast()`); the phone and
@@ -4631,6 +4771,7 @@ const SUITES = {
 	chartExtended: suiteChartExtended,
 	dayMove: suiteDayMove,
 	auth: suiteAuth,
+	account: suiteAccount,
 	contrast: suiteContrast,
 	a11y: suiteA11y,
 	topBar: suiteTopBar,

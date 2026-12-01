@@ -76,11 +76,22 @@
 		document.getElementById(fromHash)?.scrollIntoView({ block: 'start' });
 	});
 
-	/** After a scroll by hand: the last section whose top has reached the scroller's. */
+	/**
+	 * After a scroll: the last section whose top has reached the scroller's.
+	 * While the hash's own section is still on screen it stays the open one,
+	 * so a jump that ends at the bottom of a short page does not move the
+	 * selection past what was asked for.
+	 */
 	function spy(event: Event) {
 		const scroller = event.currentTarget as HTMLElement;
 		if (scroller.scrollHeight <= scroller.clientHeight) return;
-		const top = scroller.getBoundingClientRect().top + 24;
+		const box = scroller.getBoundingClientRect();
+		const asked = document.getElementById(fromHash)?.getBoundingClientRect();
+		if (asked && asked.top >= box.top - 1 && asked.top < box.bottom - 40) {
+			spied = null;
+			return;
+		}
+		const top = box.top + 24;
 		let at: AccountSection = ACCOUNT_SECTIONS[0].id;
 		for (const s of ACCOUNT_SECTIONS) {
 			const el = document.getElementById(s.id);
