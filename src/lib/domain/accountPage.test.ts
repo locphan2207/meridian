@@ -6,6 +6,8 @@ import {
 	erasedLine,
 	isSettingsShortcut,
 	memberSince,
+	NEVER_CHANGED_WITHIN_MS,
+	passwordLine,
 	safeReturn,
 	sectionFromHash,
 	sessionLine,
@@ -53,25 +55,60 @@ describe('memberSince', () => {
 });
 
 describe('sessionLine', () => {
-	it('says the sign-in on the reader’s clock and the five-day end', () => {
+	const DAY = 86_400_000;
+
+	it('says the sign-in on the reader’s clock and the cookie’s own end', () => {
 		const authAt = Date.UTC(2026, 10, 29, 5, 14); // Nov 28 9:14 PM PST
 		const now = Date.UTC(2026, 10, 30);
-		expect(sessionLine(authAt, now, LA)).toEqual({
+		expect(sessionLine(authAt, authAt + 5 * DAY, now, LA)).toEqual({
 			signedIn: 'Signed in Nov 28, 9:14 PM PST',
 			ends: 'ends Dec 3'
+		});
+	});
+	it('ends a day later for a session that was not kept', () => {
+		const authAt = Date.UTC(2026, 10, 29, 5, 14);
+		expect(sessionLine(authAt, authAt + DAY, authAt, LA).ends).toBe('ends Nov 29');
+	});
+	it('leaves the end out when the session’s expiry is not known', () => {
+		const authAt = Date.UTC(2026, 10, 29, 5, 14);
+		expect(sessionLine(authAt, undefined, authAt, LA)).toEqual({
+			signedIn: 'Signed in Nov 28, 9:14 PM PST'
 		});
 	});
 	it('names the year only when it is not this one', () => {
 		const authAt = Date.UTC(2026, 11, 30, 12);
 		const now = Date.UTC(2026, 11, 31);
-		expect(sessionLine(authAt, now, 'UTC')).toEqual({
+		expect(sessionLine(authAt, authAt + 5 * DAY, now, 'UTC')).toEqual({
 			signedIn: 'Signed in Dec 30, 12:00 PM UTC',
 			ends: 'ends Jan 4, 2027'
 		});
 	});
 	it('midnight is 12 AM', () => {
 		const authAt = Date.UTC(2026, 10, 2, 0, 5);
-		expect(sessionLine(authAt, authAt, 'UTC').signedIn).toBe('Signed in Nov 2, 12:05 AM UTC');
+		expect(sessionLine(authAt, undefined, authAt, 'UTC').signedIn).toBe('Signed in Nov 2, 12:05 AM UTC');
+	});
+});
+
+describe('passwordLine', () => {
+	const created = Date.UTC(2026, 9, 1, 15);
+
+	it('says when it was changed, on the reader’s calendar', () => {
+		// 2026-11-01 03:00 UTC is still Oct 31 in Los Angeles.
+		expect(passwordLine(Date.UTC(2026, 10, 1, 3), created, LA)).toBe('Changed Oct 31, 2026');
+		expect(passwordLine(Date.UTC(2026, 10, 1, 3), created, 'UTC')).toBe('Changed Nov 1, 2026');
+	});
+	it('is never changed at the creation time, within the tolerance either side', () => {
+		expect(passwordLine(created, created, 'UTC')).toBe('Never changed');
+		expect(passwordLine(created - 1_500, created, 'UTC')).toBe('Never changed');
+		expect(passwordLine(created + NEVER_CHANGED_WITHIN_MS, created, 'UTC')).toBe('Never changed');
+		expect(passwordLine(created - NEVER_CHANGED_WITHIN_MS, created, 'UTC')).toBe('Never changed');
+	});
+	it('is changed one millisecond past the tolerance', () => {
+		expect(passwordLine(created + NEVER_CHANGED_WITHIN_MS + 1, created, 'UTC')).toBe('Changed Oct 1, 2026');
+	});
+	it('is a dash when Identity Platform did not say, never a made-up date', () => {
+		expect(passwordLine(undefined, created, 'UTC')).toBe('—');
+		expect(passwordLine(Number.NaN, created, 'UTC')).toBe('—');
 	});
 });
 

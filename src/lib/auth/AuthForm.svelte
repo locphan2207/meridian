@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Check from 'phosphor-svelte/lib/Check';
 	import Field from '$lib/ui/Field.svelte';
+	import PasswordHint from './PasswordHint.svelte';
 	import { auth } from '$lib/state/auth.svelte';
 
 	/** `code` is the reset link's, and only `reset` reads it. */
@@ -85,9 +86,7 @@
 
 		{#snippet hint()}
 			{#if isSignup || isReset}
-				<span class:met={auth.passwordHintMet}>
-					At least 10 characters, one of them not a letter.
-				</span>
+				<PasswordHint password={auth.password} />
 			{/if}
 		{/snippet}
 	</Field>
@@ -281,10 +280,6 @@
 		font-size: var(--text-small);
 		line-height: 1.5;
 		color: var(--ink-label);
-	}
-
-	.met {
-		color: var(--up-text);
 	}
 
 	/*

@@ -66,6 +66,12 @@ export interface Session {
 	email: string;
 	/** When the underlying sign-in happened, epoch ms. */
 	authAt: number;
+	/**
+	 * When this session's cookie expires, epoch ms: the decoded claims' `exp`
+	 * in Identity Platform, the handle's expiry in memory. Absent when the
+	 * driver cannot say.
+	 */
+	expiresAt?: number;
 }
 
 export interface Identity {
@@ -134,6 +140,26 @@ export interface Identity {
 	 * for every cause, so the link cannot be used to learn who has an account.
 	 */
 	applyActionCode(mode: ApiAppliedMode, code: string): Promise<{ email?: string }>;
+
+	/**
+	 * Sets a signed-in account's password (#327): Identity Platform's
+	 * `accounts:update`.
+	 *
+	 * The caller has already proved the session (`checkRevoked`), re-asked the
+	 * current password when that was due, and held the new one to the form's
+	 * rule. Ending the other sessions is the caller's next step, not this
+	 * method's, so that the order — change, revoke, re-mint this one — is
+	 * written in one place.
+	 */
+	changePassword(uid: string, password: string): Promise<void>;
+
+	/**
+	 * When the account's password was last set, epoch ms (#327), or
+	 * `undefined` when the provider does not say. Never throws: the value
+	 * only fills a line on the account page, and a read that failed shows a
+	 * dash there rather than failing `/api/me`.
+	 */
+	passwordUpdatedAt(uid: string): Promise<number | undefined>;
 }
 
 /**
