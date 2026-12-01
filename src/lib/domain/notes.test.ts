@@ -9,13 +9,20 @@ import {
 	assertRoomForNote,
 	insertTag,
 	moveSince,
+	newestFirst,
+	noteFromStore,
+	noteIndexRow,
 	parseNoteCreate,
 	parseNotePatch,
 	removeTag,
 	sentimentOf,
+	sortNoteIndex,
 	tagCounts,
-	tagSpans
+	tagSpans,
+	withNote,
+	withoutNote
 } from './notes';
+import type { ApiNote } from '$lib/data/api';
 
 /** The field an `InvalidInput` names, or a failure if nothing was thrown. */
 function fieldOf(run: () => unknown): string | undefined {
@@ -360,5 +367,59 @@ describe('parseNotePatch', () => {
 	it('refuses empty text', () => {
 		expect(fieldOf(() => parseNotePatch({ text: '   ' }))).toBe('text');
 		expect(fieldOf(() => parseNotePatch({}))).toBe('text');
+	});
+});
+
+describe('one name’s notes, as stored', () => {
+	const note = (id: string, writtenAt: number): ApiNote => ({ id, text: id, writtenAt, about: '2026-11-28' });
+
+	it('orders newest first by writtenAt, without touching the input', () => {
+		const input = [note('a', 1), note('c', 3), note('b', 2)];
+		expect(newestFirst(input).map((n) => n.id)).toEqual(['c', 'b', 'a']);
+		expect(input.map((n) => n.id)).toEqual(['a', 'c', 'b']);
+	});
+
+	it('adds a new note in order, and refuses a 101st or a repeated id', () => {
+		expect(withNote([note('a', 1), note('c', 3)], note('b', 2), 'new')?.map((n) => n.id)).toEqual(['c', 'b', 'a']);
+		const full = Array.from({ length: NOTES_PER_SYMBOL }, (_, i) => note(`n${i}`, i));
+		expect(fieldOf(() => withNote(full, note('x', 999), 'new'))).toBe('notes');
+		expect(() => withNote([note('a', 1)], note('a', 2), 'new')).toThrow();
+	});
+
+	it('replaces an existing note in place, and answers null for one that is gone', () => {
+		const edited = { ...note('a', 1), text: 'new', editedAt: 9 };
+		expect(withNote([note('b', 2), note('a', 1)], edited, 'existing')).toEqual([note('b', 2), edited]);
+		expect(withNote([note('b', 2)], edited, 'existing')).toBeNull();
+	});
+
+	it('removes by id, answers null for an unknown id, and empties', () => {
+		expect(withoutNote([note('a', 1), note('b', 2)], 'a')).toEqual([note('b', 2)]);
+		expect(withoutNote([note('a', 1)], 'z')).toBeNull();
+		expect(withoutNote([note('a', 1)], 'a')).toEqual([]);
+	});
+
+	it('makes an index row from the newest note, and none for no notes', () => {
+		expect(noteIndexRow('AAPL', [note('a', 1), note('b', 2)])).toEqual({ symbol: 'AAPL', count: 2, latest: note('b', 2) });
+		expect(noteIndexRow('AAPL', [])).toBeUndefined();
+		const rows = [
+			{ symbol: 'MSFT', count: 1, latest: note('m', 1) },
+			{ symbol: 'AAPL', count: 1, latest: note('a', 5) }
+		];
+		expect(sortNoteIndex(rows).map((r) => r.symbol)).toEqual(['AAPL', 'MSFT']);
+	});
+
+	it('reads a stored note back, leaving absent fields absent and refusing what is not a note', () => {
+		const stored = { id: 'a', text: 't', writtenAt: 1, about: '2026-11-28', price: 10, basis: 'close', meridian: 'lean bullish', editedAt: 2 };
+		expect(noteFromStore(stored)).toEqual(stored);
+		expect(noteFromStore({ id: 'a', text: 't', writtenAt: 1, about: '2026-11-28', price: null, basis: null })).toEqual({
+			id: 'a',
+			text: 't',
+			writtenAt: 1,
+			about: '2026-11-28'
+		});
+		expect(noteFromStore({ ...stored, basis: 'later' })?.basis).toBeUndefined();
+		expect(noteFromStore({ ...stored, writtenAt: '1' })).toBeUndefined();
+		expect(noteFromStore({ ...stored, about: 'Nov 28' })).toBeUndefined();
+		expect(noteFromStore(null)).toBeUndefined();
 	});
 });

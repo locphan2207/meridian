@@ -15,7 +15,14 @@
  * repository still runs.
  */
 
-import type { ApiAppliedMode, ApiList, ApiPrefs, SubscriptionStatus } from '$lib/data/api';
+import type {
+	ApiAppliedMode,
+	ApiList,
+	ApiNote,
+	ApiNoteIndexRow,
+	ApiPrefs,
+	SubscriptionStatus
+} from '$lib/data/api';
 
 /**
  * A failure with a status attached.
@@ -272,6 +279,32 @@ export interface AccountStore {
 
 	/** Deletes the profile and everything under it. */
 	deleteAll(uid: string): Promise<void>;
+
+	/* ---- Notes (`design/notes.md`, section 9) ----------------------------
+	 *
+	 * One record per account per symbol, holding that name's notes (at most
+	 * `NOTES_PER_SYMBOL`). Every change is one atomic read-modify-write of that
+	 * record, made with `withNote` / `withoutNote` from `domain/notes.ts` so
+	 * both drivers keep the same order, cap and emptiness rule. `symbol` is
+	 * already checked against `SYMBOL` by the caller.
+	 */
+
+	/** One name's notes, newest first by `writtenAt`; `[]` for none. */
+	readNotes(uid: string, symbol: string): Promise<ApiNote[]>;
+
+	/** Every name with notes: its count and its newest note, the newest name first. */
+	listNoteSymbols(uid: string): Promise<ApiNoteIndexRow[]>;
+
+	/**
+	 * Adds a note (`expect: 'new'`; past the cap throws `InvalidInput`) or
+	 * replaces the one with its id (`'existing'`). Answers the note as stored,
+	 * or `null` when an edit's note is not there — so an edit racing a delete
+	 * never brings the note back.
+	 */
+	putNote(uid: string, symbol: string, note: ApiNote, expect: 'new' | 'existing'): Promise<ApiNote | null>;
+
+	/** Removes a note; `false` when it was not there. A name's last note takes its record with it. */
+	deleteNote(uid: string, symbol: string, id: string): Promise<boolean>;
 
 	/**
 	 * Writes the address facts the identity provider owns (#328): the address
