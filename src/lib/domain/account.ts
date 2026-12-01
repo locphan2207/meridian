@@ -403,21 +403,31 @@ export function applyPrefsPatch(
 }
 
 /**
- * Merges an anonymous list into a stored one, in that order.
+ * The watchlist a new account starts from, out of this browser's list.
  *
- * Someone who curated a watchlist before creating an account should not be
- * punished for the order of operations, so first sign-in merges rather than
- * overwrites. Local entries lead because they are what is on screen at the
- * moment of signing in, and having the rail reorder itself under the cursor is
- * a worse surprise than an unexpected order further down.
+ * Accounts are not merged (owner, 30 November 2026): signing in shows the
+ * account's own list and leaves the browser's alone. The one moment the
+ * browser's list crosses over is sign-up, where it becomes the new account's
+ * first list — curating names before making an account should not be lost
+ * by making one.
+ *
+ * Unlike `normaliseSymbols`, nothing here rejects: the list comes from
+ * `localStorage`, which a reader can hand-edit, and a sign-up must not fail
+ * over one stale entry. A malformed entry is dropped, the first occurrence of
+ * a repeat is kept (the array is an order), and the list is cut at `max`.
+ * Anything that is not an array is no list at all — `[]`, which the server
+ * reads as "seed from the tape".
  */
-export function mergeLists(local: string[], stored: string[], max = MAX_WATCHLIST): string[] {
-	const merged = new Set<string>();
-	for (const symbol of [...local, ...stored]) {
-		if (SYMBOL.test(symbol)) merged.add(symbol);
-		if (merged.size >= max) break;
+export function seedList(raw: unknown, max = MAX_WATCHLIST): string[] {
+	if (!Array.isArray(raw)) return [];
+	const seen = new Set<string>();
+	for (const entry of raw) {
+		if (seen.size >= max) break;
+		if (typeof entry !== 'string') continue;
+		const symbol = entry.trim().toUpperCase();
+		if (SYMBOL.test(symbol)) seen.add(symbol);
 	}
-	return [...merged];
+	return [...seen];
 }
 
 /**

@@ -1,11 +1,19 @@
 import { PRIMARY_LIST } from '$lib/data/api';
 import { isApiError } from '$lib/data/api';
 import { putList } from '$lib/data/account';
-import { MAX_WATCHLIST, mergeLists } from '$lib/domain/account';
+import { seedList } from '$lib/domain/account';
 import { universe } from './universe.svelte';
 
-/** Where an anonymous visitor's rail lives between refreshes. */
+/**
+ * This browser's own list, kept between refreshes while signed out.
+ *
+ * It is never the account's: signed in, writes go to the server and this key
+ * is left as it was, so signing out brings the browser's list back.
+ */
 const LOCAL_KEY = 'meridian:watchlist';
+
+/** What a visitor who never edited the rail is handed. */
+const DEFAULTS = ['NVDA', 'AAPL', 'MSFT', 'TSLA', 'AMD', 'JPM', 'XOM', 'SPY'];
 
 /**
  * Rapid edits collapse into one request. The number is the design's: long
@@ -35,9 +43,16 @@ const SYNC_DEBOUNCE_MS = 750;
  * is the difference between this and preferences, which are allowed to fail
  * quietly: a watchlist that silently disagrees with the server is one a reader
  * will curate twice, and discover on another machine.
+ *
+ * ## The browser's list and the account's are never merged
+ *
+ * (Owner, 30 November 2026.) Signing in shows the account's list and leaves
+ * the browser's in `localStorage` untouched; signing out shows the browser's
+ * again. The one crossing is sign-up: `browserList` is sent as the new
+ * account's seed, so a list curated before making an account is its first.
  */
 class WatchlistState {
-	symbols = $state<string[]>(['NVDA', 'AAPL', 'MSFT', 'TSLA', 'AMD', 'JPM', 'XOM', 'SPY']);
+	symbols = $state<string[]>([...DEFAULTS]);
 
 	count = $derived(this.symbols.length);
 
@@ -99,14 +114,15 @@ class WatchlistState {
 	 * Whether the anonymous rail is a list someone chose, rather than the eight
 	 * defaults a visitor is handed.
 	 *
-	 * Only a chosen list is merged on sign-in. The defaults are not one, and
-	 * merging them prepends eight names nobody picked to an account's stored
-	 * list and writes the result back, on every fresh device.
+	 * Only a chosen list seeds a new account. The defaults are not one: sent as
+	 * a seed they would replace the live tape's eight largest names, which is
+	 * what an account with no list of its own starts from, with eight names
+	 * typed into a constant.
 	 *
 	 * A flag rather than "the `localStorage` key exists", because the key is
 	 * only a copy: where storage throws, an anonymous edit is kept in memory
 	 * and nowhere else, and is no less chosen for it. Set by any anonymous edit
-	 * and by a list read back from storage; cleared when the anonymous list is.
+	 * and by a list read back from storage.
 	 */
 	#curated = false;
 	/** The last state the server acknowledged, for rolling back a failed write. */
@@ -114,69 +130,45 @@ class WatchlistState {
 	#timer: ReturnType<typeof setTimeout> | undefined;
 
 	/**
-	 * How many symbols this account may hold, from `ApiEntitlements`.
+	 * Replaces the rail with a signed-in account's stored list.
 	 *
-	 * It matters in exactly one place — `mergeLocal`, which *writes back* what it
-	 * merged. Capping that at the free limit for a Pro account holding more would
-	 * not be a refused write, it would be a silent deletion of the overflow on
-	 * the next sign-in. The free cap is the right default because signed out is
-	 * the free plan by definition.
+	 * Nothing is merged and nothing is written: the account's list is shown as
+	 * stored, and the browser's stays in `localStorage` for after sign-out.
 	 */
-	#limit = MAX_WATCHLIST;
-
-	/** Replaces the rail with a signed-in account's stored list. */
-	adopt(stored: string[], limit = MAX_WATCHLIST): void {
+	adopt(stored: string[]): void {
 		this.#signedIn = true;
-		this.#limit = limit;
 		this.symbols = [...stored];
 		this.#acknowledged = [...stored];
-		this.#curated = false;
 	}
 
 	/**
-	 * The anonymous rail, if a visitor curated it — what `mergeLocal` is given
-	 * on sign-in. `undefined` for the untouched defaults, so there is nothing
-	 * to merge and nothing is written.
-	 */
-	curatedLocal(): string[] | undefined {
-		return this.#curated ? [...this.symbols] : undefined;
-	}
-
-	/**
-	 * Folds an anonymous rail into the account just signed into.
+	 * This browser's list, if a visitor curated it — what sign-up sends as the
+	 * new account's seed. Empty for the untouched defaults, and when signed in.
 	 *
-	 * Called only on sign-in, never on a page load: someone who curated a list
-	 * before creating an account should not be punished for the order of
-	 * operations. If the merge changes nothing, nothing is written.
+	 * Read back from `localStorage` first: arriving at the sign-up page by its
+	 * URL never mounts the shell, so the rail in memory may still be the
+	 * defaults rather than what the visitor curated.
 	 */
-	mergeLocal(local: string[]): void {
-		const merged = mergeLists(local, this.symbols, this.#limit);
-		if (merged.length === this.symbols.length && merged.every((s, i) => s === this.symbols[i])) {
-			this.clearLocal();
-			return;
-		}
-
-		this.symbols = merged;
-		this.clearLocal();
-		this.#sync();
+	browserList(): string[] {
+		if (this.#signedIn) return [];
+		this.restoreLocal();
+		return this.#curated ? [...this.symbols] : [];
 	}
 
 	/**
-	 * Signing out: the rail stays on screen for this page, and becomes the
-	 * visitor's only once they edit it.
-	 *
-	 * It is not persisted and not curated. It is the account's private list,
-	 * and whoever signs in next on this browser may be someone else — merging
-	 * it would hand one account's watchlist to another. Not writing it is what
-	 * makes a reload agree: the next load starts from the defaults rather than
-	 * reading back a list that would then count as curated.
+	 * Signing out, or the account deleted: the rail goes back to this
+	 * browser's own list, which signing in left untouched, or to the defaults
+	 * where the browser has none.
 	 */
 	detach(): void {
+		// A write still waiting is the account's, and there is no session left
+		// to send it with; its failure would roll the browser's list back.
+		clearTimeout(this.#timer);
 		this.#signedIn = false;
-		// Back to the free cap — signed out is the free plan by definition.
-		this.#limit = MAX_WATCHLIST;
 		this.#acknowledged = [];
-		this.clearLocal();
+		this.#curated = false;
+		this.symbols = [...DEFAULTS];
+		this.restoreLocal();
 	}
 
 	/** Reads the anonymous rail back after a refresh. */
@@ -190,10 +182,7 @@ class WatchlistState {
 			if (!Array.isArray(parsed)) return;
 			// Validated on the way in: this is the one input to the rail that a
 			// user can hand-edit, and a malformed entry would reach a URL later.
-			const symbols = mergeLists(
-				parsed.filter((s): s is string => typeof s === 'string').map((s) => s.toUpperCase()),
-				[]
-			);
+			const symbols = seedList(parsed);
 			if (symbols.length) {
 				this.symbols = symbols;
 				this.#curated = true;
@@ -201,16 +190,6 @@ class WatchlistState {
 		} catch {
 			// A corrupt or unreadable key is not worth an error state — the rail
 			// keeps its defaults, which is where an anonymous visitor starts.
-		}
-	}
-
-	clearLocal(): void {
-		this.#curated = false;
-		if (typeof localStorage === 'undefined') return;
-		try {
-			localStorage.removeItem(LOCAL_KEY);
-		} catch {
-			// Private mode, or a full quota. Nothing here is worth failing over.
 		}
 	}
 

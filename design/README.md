@@ -745,7 +745,7 @@ Two more were rejected before being built, for the second rule's reasons rather
 than the first's. A count-up on the fear & greed score: the arc is a shape and
 can be drawn, but the score is a figure, and a figure that rolls to its value is
 one you cannot read until it stops. Watchlist rows on add: an add is chosen and
-would have qualified, but sign-in merges a whole stored list at once, so every
+would have qualified, but sign-in puts a whole stored list on the rail at once, so every
 row would animate on restore — rule 2's condition failing in the open.
 
 ### Reduced motion
