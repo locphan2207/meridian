@@ -1,6 +1,8 @@
-import type { ApiBar, ApiEarningsPrint, BarRange } from '$lib/data/api';
+import type { ApiBar, ApiEarningsPrint, ApiNote, BarRange, NoteBasis } from '$lib/data/api';
 import { LONG_TREND_DAYS, TREND_DAYS, printFinding } from './checks';
+import { easternDate } from './extendedBasis';
 import { NONE, monthDay, num } from './format';
+import { sentimentOf } from './notes';
 import { sma, type DatedClose } from './stats';
 
 /**
@@ -188,4 +190,248 @@ export function groupMarks<T extends { x: number }>(marks: readonly T[], gap: nu
 		else groups.push([mark]);
 	}
 	return groups;
+}
+
+/* ---- Notes on the chart (#319, `design/notes.md` §3) -------------------- */
+
+/**
+ * A reader's notes, drawn as pins on the line, on the same x-scale as the
+ * earnings marks: each pin is an index into the drawn points, so the chart
+ * places it exactly where it places that point.
+ *
+ * - **Daily ranges** (`1M` to `5Y`, and `5D`'s five daily closes): a note sits
+ *   on the session its `about` names — a date with no session drawn (a
+ *   holiday) on the next one, as an earnings print does.
+ * - **`1D`**: at the minute it was written, when that minute is inside the
+ *   day the chart draws and the note is about that day; otherwise it is not
+ *   on `1D` at all. A note about Nov 19 written today is Nov 19's, not
+ *   today's 11:02.
+ * - **`5D` intraday**: at the minute written on the same terms, else at the
+ *   last point of the session it is about — that session's close.
+ *
+ * Height is the note's own `price`; a note saved without one sits on the
+ * line's value for its point. Two or more notes on one point stack into one
+ * pin with a count (`stackPins` merges pins closer than a press, as
+ * `groupMarks` does for the "E"). Every pin is the same ink: sentiment is
+ * named in the tip, never coloured (decision 4).
+ *
+ * Notes about days before the first drawn point are counted, not drawn — the
+ * chip on the left edge ("‹ 3 earlier notes"). Notes the chart cannot place
+ * for any other reason (about a day after the window; on `1D`, about the day
+ * but written outside its hours) are neither.
+ */
+
+/** What the pins need of a note: what it is about, when, and at what. */
+export type PinNote = Pick<ApiNote, 'id' | 'text' | 'about' | 'writtenAt' | 'price'>;
+
+/** How a range's points are dated: by session (`daily`) or by instant (`intraday`). */
+export type PinClock = 'daily' | 'intraday';
+
+/** The clock a range draws on: `1D`, and `5D` when it is five intraday sessions. */
+export function pinClock(range: BarRange, fiveDayIntraday: boolean): PinClock {
+	return range === '1D' || (range === '5D' && fiveDayIntraday) ? 'intraday' : 'daily';
+}
+
+/** One pin: where it sits and the notes in it, oldest first. */
+export interface NotePin<N extends PinNote = PinNote> {
+	/** The index into the drawn points it sits on. */
+	index: number;
+	/** The height it sits at: the note's price, else the line's value there. */
+	price: number;
+	/** The line's value at its point, where a stack sits. */
+	line: number;
+	/** `YYYY-MM-DD`, the session it is about (the first, for a merged stack). */
+	about: string;
+	/** Oldest first, by the day they are about and then the minute written. */
+	notes: N[];
+}
+
+export interface NotePins<N extends PinNote = PinNote> {
+	pins: NotePin<N>[];
+	/** Notes about a day before the window's first point. */
+	earlier: number;
+}
+
+/** A point's session date: the day itself on a daily range, New York's day of the instant intraday. */
+export function pointDay(date: string, clock: PinClock): string {
+	return clock === 'daily' ? dayOf(date) : easternDate(new Date(date));
+}
+
+/** Oldest first, as the chart reads left to right: by `about`, then by the minute written. */
+export function chronological<N extends PinNote>(a: N, b: N): number {
+	return a.about < b.about ? -1 : a.about > b.about ? 1 : a.writtenAt - b.writtenAt;
+}
+
+/**
+ * The pins for the drawn points, and how many notes fall before them.
+ *
+ * `range` decides the intraday rule: `1D` drops a note it cannot place at a
+ * minute, `5D` puts it on its session's last point.
+ */
+export function notePins<N extends PinNote>(
+	notes: readonly N[] | undefined,
+	points: readonly Pick<ApiBar, 'date' | 'close'>[],
+	clock: PinClock,
+	range: BarRange
+): NotePins<N> {
+	if (!notes?.length || !points.length) return { pins: [], earlier: 0 };
+	const days = points.map((p) => pointDay(p.date, clock));
+	const times = clock === 'intraday' ? points.map((p) => Date.parse(p.date)) : [];
+	const first = days[0];
+	const last = days[days.length - 1];
+
+	let earlier = 0;
+	const byIndex = new Map<number, N[]>();
+	for (const note of [...notes].sort(chronological)) {
+		const index = clock === 'daily' ? dailyIndex(note, days) : intradayIndex(note, days, times, range);
+		if (index === undefined) {
+			if (note.about < first || (clock === 'intraday' && note.about === first && note.writtenAt < times[0])) {
+				earlier += 1;
+			}
+			continue;
+		}
+		if (note.about > last) continue;
+		const at = byIndex.get(index);
+		if (at) at.push(note);
+		else byIndex.set(index, [note]);
+	}
+
+	const pins = [...byIndex.entries()]
+		.sort(([a], [b]) => a - b)
+		.map(([index, list]) => ({
+			index,
+			// A stack sits on the line: its notes may each hold another price.
+			price: list.length === 1 && isPrice(list[0].price) ? list[0].price : points[index].close,
+			line: points[index].close,
+			about: list[0].about,
+			notes: list
+		}));
+	return { pins, earlier };
+}
+
+const isPrice = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+
+function dailyIndex(note: PinNote, days: string[]): number | undefined {
+	if (note.about < days[0] || note.about > days[days.length - 1]) return undefined;
+	const index = days.findIndex((d) => d >= note.about);
+	return index < 0 ? undefined : index;
+}
+
+/** A bar's span past its own stamp: a written minute inside the last bar still lands on it. */
+const LAST_BAR_SLACK_MS = 15 * 60_000;
+
+function intradayIndex(note: PinNote, days: string[], times: number[], range: BarRange): number | undefined {
+	const written = note.writtenAt;
+	const inside =
+		easternDate(new Date(written)) === note.about &&
+		written >= times[0] &&
+		written <= times[times.length - 1] + LAST_BAR_SLACK_MS;
+	if (inside) {
+		// The last point at or before the minute written, on the note's own day.
+		let best: number | undefined;
+		for (let i = 0; i < times.length; i++) {
+			if (days[i] !== note.about) continue;
+			if (times[i] <= written || best === undefined) best = i;
+			if (times[i] > written) break;
+		}
+		if (best !== undefined) return best;
+	}
+	if (range === '1D') return undefined;
+	const close = days.lastIndexOf(note.about);
+	return close < 0 ? undefined : close;
+}
+
+/**
+ * Pins merged so no two heads are closer than `gap` pixels — a head takes a
+ * press (`--target`), and two that overlapped could not both be pressed. On
+ * `1Y` a session is three or four pixels, so neighbouring days' notes become
+ * one stack, its count the notes in it, held at its newest pin. Each merged
+ * pin keeps its notes oldest first.
+ */
+export function stackPins<N extends PinNote, P extends NotePin<N> & { x: number }>(
+	pins: readonly P[],
+	gap: number
+): P[] {
+	const out: P[] = [];
+	for (const pin of [...pins].sort((a, b) => a.x - b.x)) {
+		const open = out[out.length - 1];
+		if (open && pin.x - open.x < gap) {
+			const notes = [...open.notes, ...pin.notes].sort(chronological);
+			out[out.length - 1] = { ...pin, about: open.about, notes, price: pin.line };
+		} else out.push(pin);
+	}
+	return out;
+}
+
+/** "Note · #bullish · Nov 12", or "Note · Nov 12" with no tag. */
+export function pinLabel(note: Pick<ApiNote, 'text' | 'about'>): string {
+	const tag = sentimentOf(note.text);
+	return `Note · ${tag ? `#${tag} · ` : ''}${monthDay(note.about)}`;
+}
+
+/** A pin's tooltip and accessible name: its note's label, or "3 notes · Nov 12" ("Nov 10 – Nov 12" across days). */
+export function stackLabel(notes: readonly Pick<ApiNote, 'text' | 'about'>[]): string {
+	if (notes.length === 1) return pinLabel(notes[0]);
+	const first = notes[0].about;
+	const last = notes[notes.length - 1].about;
+	const when = first === last ? monthDay(first) : `${monthDay(first)} – ${monthDay(last)}`;
+	return `${notes.length} notes · ${when}`;
+}
+
+/** "‹ 3 earlier notes", "‹ 1 earlier note". */
+export function earlierLabel(count: number): string {
+	return `‹ ${count} earlier ${count === 1 ? 'note' : 'notes'}`;
+}
+
+/**
+ * Whether a pin hangs below its point rather than standing above it: when
+ * standing would reach into the top edge the earnings "E" holds, so a pin and
+ * a badge never share a place. `reach` is the pin's height above its point;
+ * `ceiling` the lowest the "E" row reaches.
+ */
+export function pinHangs(y: number, reach: number, ceiling: number): boolean {
+	return y - reach < ceiling;
+}
+
+/* ---- Writing from the chart -------------------------------------------- */
+
+/** What a note written on a point saves with: the day, the price drawn there, and what that price is. */
+export interface PointNote {
+	about: string;
+	price: number;
+	basis: NoteBasis;
+}
+
+/**
+ * The record a note written by clicking a point keeps (`design/notes.md` §1).
+ *
+ * - On a daily range the point is that day's close as the chart draws it,
+ *   `close` — save the last point while the market is open, which is the live
+ *   price folded into the session's bar and takes the header's basis.
+ * - Intraday, it is that minute's price: `pre` or `post` in the extended
+ *   hours; in the session the header's basis for the last point, which is the
+ *   header's price, else `live` — a traded price inside a session, worded as
+ *   the bare figure. A `5D` session's last point is that session's close.
+ */
+export function pointNote(
+	point: Pick<ApiBar, 'date' | 'close' | 'session'>,
+	clock: PinClock,
+	opts: { last: boolean; sessionEnd?: boolean; headerBasis?: 'live' | 'close' }
+): PointNote {
+	const about = pointDay(point.date, clock);
+	const price = point.close;
+	if (clock === 'daily') return { about, price, basis: opts.last ? (opts.headerBasis ?? 'close') : 'close' };
+	if (point.session) return { about, price, basis: point.session };
+	if (opts.last) return { about, price, basis: opts.headerBasis ?? 'live' };
+	return { about, price, basis: opts.sessionEnd ? 'close' : 'live' };
+}
+
+/**
+ * Meridian's stance as a note keeps it: "lean bullish", "evenly split",
+ * "neutral" — the read's stance without its verb. Absent while the read is
+ * pending or has nothing to say ("not yet readable").
+ */
+export function noteStance(stance: string | undefined): string | undefined {
+	if (!stance || stance === 'not yet readable') return undefined;
+	return stance.replace(/^are /, '');
 }
