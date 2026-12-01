@@ -393,3 +393,95 @@ describe('password reset', () => {
 		).rejects.toMatchObject({ status: 400, code: 'reset_link_invalid' });
 	});
 });
+
+describe('the email action link (#324)', () => {
+	/** The memory driver stands in for the mail Identity Platform would send. */
+	function mint(request: Parameters<ReturnType<typeof memoryIdentity>['mintActionCode']>[0]) {
+		const identity = drivers().identity as ReturnType<typeof memoryIdentity>;
+		const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+		const code = identity.mintActionCode(request);
+		log.mockRestore();
+		return code ?? '';
+	}
+
+	const apply = (mode: unknown, oobCode: unknown, ip = '203.0.113.9') =>
+		accounts.applyActionCode({ mode, oobCode }, caller(ip).caller);
+
+	it('confirms an email, once', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const code = mint({ mode: 'verifyEmail', email: ACCOUNT.email });
+
+		await expect(apply('verifyEmail', code)).resolves.toEqual({ mode: 'verifyEmail', email: ACCOUNT.email });
+		expect((await sessionOf(ada.store))?.email).toBe(ACCOUNT.email);
+
+		await expect(apply('verifyEmail', code)).rejects.toMatchObject({
+			status: 400,
+			code: 'action_link_invalid',
+			message: "That link can't be used. Your email is not confirmed yet."
+		});
+	});
+
+	it('changes the email, and the new address signs in', async () => {
+		await accounts.signUp({ ...ACCOUNT }, caller().caller);
+		const code = mint({ mode: 'verifyAndChangeEmail', email: ACCOUNT.email, to: 'ada@analytical.engine' });
+
+		await expect(apply('verifyAndChangeEmail', code)).resolves.toEqual({
+			mode: 'verifyAndChangeEmail',
+			email: 'ada@analytical.engine'
+		});
+		await expect(
+			accounts.signIn({ email: 'ada@analytical.engine', password: ACCOUNT.password }, caller().caller)
+		).resolves.toBeDefined();
+		await expect(
+			accounts.signIn({ email: ACCOUNT.email, password: ACCOUNT.password }, caller().caller)
+		).rejects.toMatchObject({ status: 401 });
+	});
+
+	it('undoes a change, back to the old address', async () => {
+		await accounts.signUp({ ...ACCOUNT }, caller().caller);
+		const change = mint({ mode: 'verifyAndChangeEmail', email: ACCOUNT.email, to: 'mallory@desk.com' });
+		await apply('verifyAndChangeEmail', change);
+		const undo = mint({ mode: 'recoverEmail', email: 'mallory@desk.com', to: ACCOUNT.email });
+
+		await expect(apply('recoverEmail', undo)).resolves.toEqual({ mode: 'recoverEmail', email: ACCOUNT.email });
+		await expect(
+			accounts.signIn({ email: ACCOUNT.email, password: ACCOUNT.password }, caller().caller)
+		).resolves.toBeDefined();
+	});
+
+	it('fails a change to a taken address exactly as it fails a made-up code', async () => {
+		await accounts.signUp({ ...ACCOUNT }, caller().caller);
+		await accounts.signUp({ ...ACCOUNT, email: 'babbage@desk.com' }, caller('192.0.2.50').caller);
+		const taken = mint({ mode: 'verifyAndChangeEmail', email: ACCOUNT.email, to: 'babbage@desk.com' });
+
+		const a = await apply('verifyAndChangeEmail', taken).catch((e) => e);
+		const b = await apply('verifyAndChangeEmail', 'made-up').catch((e) => e);
+		expect([a.status, a.code, a.message]).toEqual([b.status, b.code, b.message]);
+		expect(a.message).toBe("That link can't be used. Your email is unchanged.");
+	});
+
+	it('refuses a code used under another mode, and a reset code', async () => {
+		await accounts.signUp({ ...ACCOUNT }, caller().caller);
+		const confirm = mint({ mode: 'verifyEmail', email: ACCOUNT.email });
+		await expect(apply('recoverEmail', confirm)).rejects.toMatchObject({ status: 400 });
+		// Not spent by the wrong mode.
+		await expect(apply('verifyEmail', confirm)).resolves.toMatchObject({ mode: 'verifyEmail' });
+	});
+
+	it('answers an unknown or missing mode, and the reset, with a 404', async () => {
+		for (const mode of ['bogus', undefined, 'resetPassword']) {
+			await expect(apply(mode, 'whatever')).rejects.toMatchObject({ status: 404, code: 'action_unknown' });
+		}
+	});
+
+	it('answers a missing code with the failure line', async () => {
+		await expect(apply('verifyEmail', '')).rejects.toMatchObject({ status: 400, code: 'action_link_invalid' });
+	});
+
+	it('is throttled like the other signed-out routes', async () => {
+		const ip = '198.51.100.99';
+		for (let i = 0; i < 10; i++) await apply('verifyEmail', 'nope', ip).catch(() => {});
+		await expect(apply('verifyEmail', 'nope', ip)).rejects.toMatchObject({ name: 'Throttled' });
+	});
+});
