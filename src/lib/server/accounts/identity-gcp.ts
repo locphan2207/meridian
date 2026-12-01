@@ -190,8 +190,11 @@ async function idTokenFor(uid: string): Promise<string> {
 	try {
 		token = await (await admin()).createCustomToken(uid);
 	} catch (e) {
+		// Our own failure, never a 204 that sent nothing: a missing grant must
+		// look like an outage, not like a working feature (lead, #328).
+		const words = e instanceof Error ? e.message : String(e);
 		console.error('[meridian] custom token could not be signed', e);
-		throw new AccountError(503, 'Email is unavailable — try again later', 'identity_unreachable');
+		throw new AccountError(502, `Email is unavailable — ${words}`, 'identity_unreachable');
 	}
 	const { idToken } = await rest<{ idToken: string }>('signInWithCustomToken', { token });
 	return idToken;
@@ -340,7 +343,8 @@ export function gcpIdentity(): Identity {
 			} catch (e) {
 				// A taken address answers `EMAIL_EXISTS` (measured against the
 				// Auth emulator, #328). Swallowed: the answer must be the same as
-				// for a free one, and nothing is sent either way.
+				// for a free one, and nothing is sent either way. Only that: the
+				// exchange failing, a 5xx, a 429 or a timeout keep their status.
 				if (e instanceof AccountError && e.code === 'email_taken') return;
 				throw e;
 			}

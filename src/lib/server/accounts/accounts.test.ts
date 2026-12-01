@@ -27,6 +27,7 @@ vi.mock('$lib/server/tape', () => ({
 }));
 
 const { setDrivers } = await import('./drivers');
+const { AccountError } = await import('./ports');
 const { memoryIdentity } = await import('./identity-memory');
 const { memoryStore } = await import('./store-memory');
 const { sessionCookieName } = await import('./session');
@@ -752,5 +753,65 @@ describe('confirm and change the email (#328)', () => {
 		mail.restore();
 		expect(response.status).toBe(204);
 		expect(mail.lines).toHaveLength(0);
+	});
+});
+
+describe('confirm and change the email: our own failures keep their status (#328)', () => {
+	function event(session: Awaited<ReturnType<typeof sessionOf>>, body: unknown) {
+		return {
+			request: new Request('http://localhost/api', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(body)
+			}),
+			locals: { session },
+			cookies: jar().cookies,
+			getClientAddress: () => '198.51.100.7'
+		} as never;
+	}
+
+	async function signedUpWith(fail: Error) {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const identity = drivers().identity;
+		identity.sendVerification = async () => {
+			throw fail;
+		};
+		identity.requestEmailChange = async () => {
+			throw fail;
+		};
+		return (await sessionOf(ada.store))!;
+	}
+
+	it('answers a failed token signing as a 502, never a 204', async () => {
+		const unsigned = new AccountError(502, 'Email is unavailable — Permission iam.serviceAccounts.signBlob denied', 'identity_unreachable');
+		const ada = await signedUpWith(unsigned);
+
+		for (const response of [
+			await verifyRoute.POST(event(ada, {})),
+			await emailRoute.POST(event(ada, { email: 'ada@analytical.engine' }))
+		]) {
+			expect(response.status).toBe(502);
+			expect(await response.json()).toMatchObject({
+				status: 502,
+				code: 'identity_unreachable',
+				error: expect.stringContaining('signBlob denied')
+			});
+		}
+	});
+
+	it('keeps Identity Platform’s 429 and an outage’s status', async () => {
+		const busy = await signedUpWith(new AccountError(429, 'Too many attempts — wait a moment', 'rate_limited'));
+		expect((await emailRoute.POST(event(busy, { email: 'ada@analytical.engine' }))).status).toBe(429);
+
+		setDrivers({ identity: memoryIdentity(), store: memoryStore() });
+		const down = await signedUpWith(new AccountError(503, 'Sign-in timed out — try again', 'identity_unreachable'));
+		expect((await verifyRoute.POST(event(down, {}))).status).toBe(503);
+	});
+
+	it('answers an unexpected throw as a 500, never a 204', async () => {
+		const ada = await signedUpWith(new Error('socket hang up'));
+		expect((await verifyRoute.POST(event(ada, {}))).status).toBe(500);
+		expect((await emailRoute.POST(event(ada, { email: 'ada@analytical.engine' }))).status).toBe(500);
 	});
 });
