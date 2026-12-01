@@ -507,14 +507,19 @@ acknowledged state *unless the rail was edited since*; preferences are allowed t
 fail quietly, a watchlist is not, because one that silently disagrees with the
 server is one you curate twice.
 
-Signed out, the same path writes `localStorage`, and first sign-in **merges**
-rather than overwrites: curating a list before making an account should not
-punish you for the order of operations.
+Signed out, the same path writes `localStorage`, and that is **the browser's
+list, never merged with an account's** (owner, 30 November 2026). Signing in
+shows the account's list as stored, writes nothing back and leaves the
+browser's list untouched, so signing out shows it again.
 
-**A new account seeds from the live tape** — the eight largest names, which is
-the gesture the rail's empty state already offers — rather than from eight
-tickers typed into a constant. If the tape read fails the list starts empty,
-because a sign-up must not fail because Nasdaq was slow.
+**A new account seeds from the browser's list** when the visitor curated one:
+sign-up sends it, and the server keeps what `seedList` in `domain/account.ts`
+accepts — `SYMBOL`-shaped, deduplicated, at most `MAX_WATCHLIST`, malformed
+entries dropped rather than refused. No list, or nothing left of it, and the
+account seeds from the live tape — the eight largest names, the gesture the
+rail's empty state already offers — rather than eight tickers typed into a
+constant. If the tape read fails the list starts empty, because a sign-up must
+not fail because Nasdaq was slow.
 
 ## Billing
 
