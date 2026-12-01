@@ -366,13 +366,17 @@ Effects must not depend on state they don't mean to track — an earlier version
 passed `watchlist.symbols` into the feed-start effect, so adding one symbol tore
 the feed down and rebuilt it.
 
-`session.svelte.ts` holds the one **`$effect.root`**: it writes the terminal's
+Two state modules hold an **`$effect.root`**, a root because a state module
+has no component to own the effect. `session.svelte.ts`'s writes the terminal's
 view choices back to the account when they change. An effect rather than a call
 inside each setter, because the toolbar assigns `terminal.range` directly and
-there is no method to hook; a root because a state module has no component to
-own the effect. Its first run is swallowed, since an effect fires once on
-creation and that run would `PATCH` the preferences straight back to the server
-immediately after reading them from it.
+there is no method to hook. Its first run is swallowed, since an effect fires
+once on creation and that run would `PATCH` the preferences straight back to
+the server immediately after reading them from it. `notes.svelte.ts`'s resets
+the notes store when the signed-in account changes and removes the drafts it
+keeps in `localStorage` when the session turns anonymous — job 1, synchronising
+an outside system. It watches `session` rather than being called by it because
+`notes` already imports `session`, and the reverse import would be a cycle.
 
 **Selection is not derived from the URL.** The watchlist rail keeps showing a
 selection on `/map` and `/screener`, where the route carries no symbol. The
