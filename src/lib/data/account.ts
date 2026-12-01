@@ -129,3 +129,10 @@ export const putList = (id: string, symbols: string[]) =>
 	});
 
 export const deleteAccount = () => call<void>(API.me(), { method: 'DELETE' });
+
+/** Sends the change-email link to `email` (#328). Answers 204 for a free and a taken address alike. */
+export const changeEmail = (email: string, current?: string) =>
+	post<void>(API.changeEmail(), current ? { email, current } : { email });
+
+/** Sends the confirmation link again (#328). Always 204; at most one mail a minute. */
+export const sendVerification = () => post<void>(API.sendVerification(), {});

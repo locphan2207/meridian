@@ -453,3 +453,24 @@ export function openingSymbol(
 ): string | undefined {
 	return prefs.defaultSymbol || list[0] || undefined;
 }
+
+/**
+ * How old a session's sign-in may be before a change to the password or the
+ * email asks for the current password again (design/account.md, Decision 7,
+ * confirmed 1 December 2026). Shared with #327's password change: one
+ * constant, so the two forms cannot disagree about when to ask.
+ */
+export const REAUTH_AFTER_MS = 10 * 60_000;
+
+/**
+ * Whether the current password must be asked for, from `Session.authAt`.
+ *
+ * Strictly older than the window: a sign-in exactly ten minutes ago still
+ * counts as recent. An `authAt` in the future (a clock skewed between the
+ * identity provider and this server) is recent, never an error. An `authAt`
+ * that is not a finite number is due — an unknown sign-in is not a recent one.
+ */
+export function reauthDue(authAt: number, now: number = Date.now()): boolean {
+	if (!Number.isFinite(authAt)) return true;
+	return now - authAt > REAUTH_AFTER_MS;
+}

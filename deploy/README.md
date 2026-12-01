@@ -283,8 +283,24 @@ action URL is the one above:
 | Email address verification | the address to confirm — the account's, or a new one before a change | `verifyEmail`, `verifyAndChangeEmail` |
 | Email address change | the *old* address, after a change | `recoverEmail` (the undo) |
 
-Nothing sends the confirmation or change mails yet (#328); the page that
-lands their links is already here.
+The confirmation and change mails (#328) are sent from the account page's
+banner and Email row, and Identity Platform sends them only for an ID token,
+which the server, holding no password at that point, gets by minting a custom
+token as the VM's service account and exchanging it. Signing that token needs
+the IAM Credentials API and Token Creator on the account itself, which
+`bootstrap.sh` grants; on a project bootstrapped before #328, run its two
+lines once:
+
+```bash
+SA="meridian-run@$PROJECT_ID.iam.gserviceaccount.com"
+gcloud services enable iamcredentials.googleapis.com
+gcloud iam service-accounts add-iam-policy-binding "$SA" \
+  --member="serviceAccount:$SA" --role=roles/iam.serviceAccountTokenCreator
+```
+
+Without them "Send again" and "Send confirmation" answer 503 ("Email is
+unavailable") and the server logs `custom token could not be signed`;
+nothing else in the account layer needs either.
 
 The first release needs the Web API key:
 

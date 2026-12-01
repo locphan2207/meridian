@@ -2011,6 +2011,12 @@ export interface ApiUser {
 	 * The account page's "Signed in … · ends …" line reads it.
 	 */
 	authAt: number;
+	/**
+	 * When a confirmation link was last sent to this address, epoch ms (#328).
+	 * Absent when none was recorded — the banner then names no date rather
+	 * than inventing one.
+	 */
+	verifySentAt?: number;
 }
 
 /**
@@ -2296,7 +2302,11 @@ export const API = {
 	 * browser builds URLs from.
 	 */
 	checkout: () => '/api/billing/checkout',
-	billingPortal: () => '/api/billing/portal'
+	billingPortal: () => '/api/billing/portal',
+
+	/* The email row and the confirm banner (#328). */
+	changeEmail: () => '/api/me/email',
+	sendVerification: () => '/api/me/email/verify'
 } as const;
 
 /** The list every account starts with, and the only one phase two writes. */

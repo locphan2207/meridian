@@ -106,6 +106,14 @@ export function memoryStore(): AccountStore {
 
 		async deleteAll(uid) {
 			accounts.delete(uid);
+		},
+
+		async setEmail(uid, changes) {
+			const account = accounts.get(uid);
+			if (!account) return;
+			if (changes.email !== undefined) account.email = changes.email;
+			if (changes.emailVerified !== undefined) account.emailVerified = changes.emailVerified;
+			if (changes.verifySentAt !== undefined) account.verifySentAt = changes.verifySentAt;
 		}
 	} satisfies AccountStore;
 }
