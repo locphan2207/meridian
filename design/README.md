@@ -1173,6 +1173,25 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-01 — The account page, designed** (`design/account.md`; no
+  product code). `/account`, reached from the avatar menu: Profile, Security
+  (change password and email with re-authentication, confirm email, sign out
+  everywhere), Preferences made visible, Lists and notes, and Your data
+  (download as JSON, delete confirmed by typing the email). It gives controls
+  to operations the server already had (rename, sign out everywhere, delete),
+  and adds an action page that dispatches Identity Platform's mail links on
+  `mode`, because `/reset` was the only action URL and ignored it. No devices
+  list: session cookies cannot be enumerated.
+- **2026-12-01 — Notes, designed** (`design/notes.md`; no product code). A
+  private timeline of notes per name, written and read in a seventh drawer tab
+  and on the chart, where a note is a pin on the line at its date and price.
+  Each note keeps the price it is about and Meridian's stance when written.
+  Sentiment is a `#bullish` / `#neutral` / `#bearish` tag in the text, and the
+  tags are the only colour it gets: pins and timeline dots are one ink, after
+  the owner found a coloured dot on an icon read as a notification. Signal
+  Read gains a note button beside Share. Signed in only. The same round
+  settled two watchlists, no merge on sign-in, and a one-line signed-out
+  nudge.
 - **2026-11-26 — Cboe deleted, the docs made true** (PR C of
   `design/chain-from-nasdaq.md`; no design change). `sources/cboe.ts`, its
   answer classifier and fixture are gone; Cloudflare's block page, which
