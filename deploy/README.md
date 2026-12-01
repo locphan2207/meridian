@@ -298,8 +298,8 @@ gcloud iam service-accounts add-iam-policy-binding "$SA" \
   --member="serviceAccount:$SA" --role=roles/iam.serviceAccountTokenCreator
 ```
 
-Without them "Send again" and "Send confirmation" answer 503 ("Email is
-unavailable") and the server logs `custom token could not be signed`;
+Without them "Send again" and "Send confirmation" answer 502 ("Email is
+unavailable", with the signing error's words) and the server logs `custom token could not be signed`;
 nothing else in the account layer needs either.
 
 The first release needs the Web API key:
