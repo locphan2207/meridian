@@ -181,17 +181,13 @@
 		gap: 10px;
 	}
 
+	/* A grid, not a flex column: the page's `.input` carries a row's flex
+	   basis, which in a column would become its height. */
 	.field {
-		display: flex;
-		flex-direction: column;
+		display: grid;
 		gap: 6px;
 		font-size: var(--text-caption);
 		color: var(--ink-label);
-	}
-
-	/* In a column, the field's row basis would be its height. */
-	.field .input {
-		flex: none;
 	}
 
 	.sent p {
