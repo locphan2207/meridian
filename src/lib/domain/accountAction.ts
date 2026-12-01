@@ -111,7 +111,7 @@ export function actionWords(result: ApiActionResult): ActionWords {
 				line: email
 					? `Your email change was undone. Your email is ${email} again.`
 					: 'Your email change was undone.',
-				nudge: 'If you did not ask for that change, someone may know your password. Change it now.'
+				nudge: 'If you did not ask for that change, someone may know your password.'
 			};
 	}
 }
