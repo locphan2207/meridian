@@ -35,12 +35,14 @@ import type {
 	ApiUser
 } from '$lib/data/api';
 import { actionCode, actionFailure, appliedMode } from '$lib/domain/accountAction';
-import { PRIMARY_LIST } from '$lib/data/api';
 import {
 	applyPrefsPatch,
 	assertPassword,
 	initialsOf,
 	InvalidInput,
+	LIST_ID,
+	MAX_LISTS,
+	normaliseListName,
 	normaliseEmail,
 	normaliseName,
 	requireName,
@@ -475,11 +477,12 @@ export async function patchAccount(
 }
 
 /**
- * Replaces a list's symbols wholesale.
+ * Replaces a list's symbols wholesale, and renames it when `name` is sent.
  *
  * `PUT` rather than a per-symbol patch: the payload is tiny, order is part of
  * the value, and a whole-array write is idempotent — which is what makes the
- * client's debounce and its retries safe by construction.
+ * client's debounce and its retries safe by construction. A rename rides the
+ * same write (#317), so a list's name and its symbols cannot be saved apart.
  */
 export async function putList(
 	session: Session | null,
@@ -488,9 +491,9 @@ export async function putList(
 ): Promise<ApiList> {
 	const stored = await require_(session);
 
-	// Phase two ships exactly one list. Accepting an arbitrary id would create
-	// documents the UI cannot show and cannot delete.
-	if (id !== PRIMARY_LIST) {
+	// Only a list the account has. Writing to any other id would create a list
+	// past the cap, with an id the client chose.
+	if (!stored.lists.some((list) => list.id === id)) {
 		throw new AccountError(404, 'No such list', 'list_not_found');
 	}
 
@@ -502,7 +505,7 @@ export async function putList(
 		'symbols',
 		entitlementsFor(stored.subscription).watchlistSize
 	);
-	const name = typeof body.name === 'string' ? requireName(body.name) : undefined;
+	const name = body.name === undefined ? undefined : normaliseListName(body.name);
 
 	return accounts().store.putList(
 		stored.uid,
@@ -510,6 +513,52 @@ export async function putList(
 		{ symbols, ...(name ? { name } : {}) },
 		Date.now()
 	);
+}
+
+/**
+ * A list's id, set here and never by the client: twelve hex characters, so it
+ * is `LIST_ID`-shaped and cannot collide with `watchlist`.
+ */
+function newListId(): string {
+	const id = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+	if (!LIST_ID.test(id)) throw new Error('list id out of shape');
+	return id;
+}
+
+/**
+ * `POST /api/me/lists` — a new list, after the others (#317).
+ *
+ * Past `MAX_LISTS` the store refuses it as a 422 naming `lists`, checked in
+ * the same write that would add it.
+ */
+export async function createList(
+	session: Session | null,
+	body: { name?: unknown; symbols?: unknown }
+): Promise<ApiList> {
+	const stored = await require_(session);
+	const name = normaliseListName(body.name);
+	const symbols =
+		body.symbols === undefined
+			? []
+			: normaliseSymbols(body.symbols, 'symbols', entitlementsFor(stored.subscription).watchlistSize);
+
+	return accounts().store.createList(
+		stored.uid,
+		{ id: newListId(), name, symbols },
+		Date.now(),
+		MAX_LISTS
+	);
+}
+
+/**
+ * `DELETE /api/me/lists/{id}`. The account's last list is a 422 naming `id`;
+ * one it does not have is a 404. `prefs.activeList` is left as it was: an id
+ * the account no longer has reads as its first list.
+ */
+export async function deleteList(session: Session | null, id: string): Promise<void> {
+	const stored = await require_(session);
+	const removed = await accounts().store.deleteList(stored.uid, id);
+	if (!removed) throw new AccountError(404, 'No such list', 'list_not_found');
 }
 
 /**
