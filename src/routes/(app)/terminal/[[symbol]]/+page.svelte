@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { emptyView } from '$lib/data/view';
 	import { barReadout, closeBefore, closeOn, intradayDay, rangeSummary, trendLine, withExtendedPrint, withLatest, type HoverBar } from '$lib/domain/chart';
@@ -18,6 +19,7 @@
 	import { ownership } from '$lib/state/ownership.svelte';
 	import { social } from '$lib/state/social.svelte';
 	import { live, quoteOf } from '$lib/state/live.svelte';
+	import { notes } from '$lib/state/notes.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { session } from '$lib/state/session.svelte';
 	import { bandInputs, bandPending } from '$lib/state/signalReads.svelte';
@@ -34,6 +36,7 @@
 	import { tradingViewChart } from '$lib/terminal/chart/source';
 	import Drawer from '$lib/terminal/drawer/Drawer.svelte';
 	import RightRail from '$lib/terminal/RightRail.svelte';
+	import NotesButton from '$lib/terminal/NotesButton.svelte';
 	import { ShareButton } from '$lib/share';
 	import CompanyCard from '$lib/share/CompanyCard.svelte';
 	import SignalsCard from '$lib/share/SignalsCard.svelte';
@@ -111,6 +114,8 @@
 		// Same call, same reasoning: an hour-long TTL over two upstream reads, so
 		// it starts here rather than waiting for the tab to be opened.
 		ownership.load(symbol);
+		// The band's note count reads the index (a no-op signed out).
+		notes.loadIndex();
 
 		// Fear & greed is market-wide, and the drawer shows it. Cheap to ask for
 		// here because the store is reference-counted and the shell already
@@ -400,6 +405,18 @@
 		centre.scrollTop += m.top - m.bar;
 	}
 
+	/*
+	 * The band's Notes button: bring the drawer into view, under the condensed
+	 * bar's place. The seam for #318, which adds the Notes tab: select it here
+	 * (`terminal.selectTab('notes')`) before the scroll. Instant, like every
+	 * click-driven move.
+	 */
+	async function openNotes() {
+		await tick();
+		const m = measure();
+		if (m && centre) centre.scrollTop += m.top - m.bar;
+	}
+
 	/* Instant, as every click-driven move is: the design animates no click. */
 	function back() {
 		centre?.scrollTo({ top: 0 });
@@ -422,6 +439,8 @@
 		<TheRead read={theRead} pending={readPending}>
 			{#snippet action()}
 				{#if symbol}
+					<span class="corner">
+					<NotesButton {symbol} onopen={openNotes} />
 					<ShareButton
 						title="Share {symbol}"
 						link={terminalUrl(symbol)}
@@ -446,6 +465,7 @@
 							/>
 						{/snippet}
 					</ShareButton>
+					</span>
 				{/if}
 			{/snippet}
 		</TheRead>
@@ -545,6 +565,13 @@
 </div>
 
 <style>
+	/* Notes beside Share in the band's corner. */
+	.corner {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+	}
+
 	.terminal {
 		flex: 1;
 		display: flex;
