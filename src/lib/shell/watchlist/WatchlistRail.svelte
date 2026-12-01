@@ -2,6 +2,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Plus from 'phosphor-svelte/lib/Plus';
+	import X from 'phosphor-svelte/lib/X';
+	import { signInNudge } from '$lib/state/signInNudge.svelte';
 	import { live, quoteOf, quotesOf } from '$lib/state/live.svelte';
 	import { search } from '$lib/state/search.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
@@ -152,6 +154,22 @@
 				</div>
 			{/each}
 		</div>
+
+		{#if signInNudge.railShown}
+			<!-- Said once a visit, after the first add; no motion on arrival. -->
+			<div class="nudge" role="note">
+				<p>
+					<a href="/signin">Sign in</a> to save to your watchlist.
+				</p>
+				<button
+					class="nudge-x target"
+					aria-label="Dismiss"
+					onclick={() => signInNudge.dismissRail()}
+				>
+					<X size={12} />
+				</button>
+			</div>
+		{/if}
 	</section>
 
 	{#if context}
@@ -220,6 +238,51 @@
 	@media (max-width: 767px) {
 		.rail {
 			padding-bottom: var(--dock-clear);
+		}
+	}
+
+	.nudge {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 6px 0 0;
+		padding: 8px 4px 8px 12px;
+		background: var(--raised);
+		border-radius: var(--r-tile);
+	}
+
+	.nudge p {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+		font-size: var(--text-small);
+		line-height: 1.4;
+		color: var(--ink-secondary);
+	}
+
+	.nudge a {
+		color: var(--accent-text);
+	}
+
+	.nudge-x {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border-radius: var(--r-control);
+		color: var(--ink-label);
+	}
+
+	.nudge-x:hover {
+		color: var(--ink-body);
+		background: var(--ink-hover);
+	}
+
+	@media (max-width: 1023px) {
+		.nudge-x {
+			width: var(--target);
+			height: var(--target);
 		}
 	}
 
