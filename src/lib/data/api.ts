@@ -2005,6 +2005,12 @@ export interface ApiUser {
 	/** Uppercase initials, one or two letters, derived from the name. */
 	initials: string;
 	createdAt: number;
+	/**
+	 * When this session's sign-in happened, epoch ms: the verified cookie's
+	 * `auth_time`, or the moment of a sign-in or sign-up that answers with it.
+	 * The account page's "Signed in … · ends …" line reads it.
+	 */
+	authAt: number;
 }
 
 /**
