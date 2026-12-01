@@ -2,10 +2,12 @@
 	import { goto } from '$app/navigation';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 
-	import { type SearchResult } from '$lib/domain/search';
+	import { NOTE_QUERY_MIN, NOTES_WORD, type SearchResult } from '$lib/domain/search';
+	import { notesHref } from '$lib/domain/notesLink';
 	import { watchlistAddOf } from '$lib/domain/watchlistAdd';
 	import { listPhrase } from '$lib/domain/account';
 	import { lookup } from '$lib/state/lookup.svelte';
+	import { notes } from '$lib/state/notes.svelte';
 	import { search } from '$lib/state/search.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
@@ -73,6 +75,13 @@
 		const action = result.action;
 		if (!action) return;
 
+		// The Try row fills the box and stays open.
+		if (action.to === 'query') {
+			search.setQuery(action.query);
+			input?.focus();
+			return;
+		}
+
 		// Only symbol results are written to Recent.
 		if (action.to === 'symbol') search.pushRecent(action.symbol);
 		// Read before close() clears it: opened from the rail's Plus, the chosen
@@ -102,6 +111,10 @@
 				terminal.selectTab('chain');
 				terminal.expiry = action.expiry;
 				openSymbol(action.symbol);
+				break;
+			case 'note':
+				selection.select(action.symbol);
+				goto(notesHref(action.symbol, action.id));
 				break;
 			case 'article':
 				// A wire item lives on the publisher's site — the terminal has no
@@ -157,6 +170,21 @@
 			}
 		};
 	}
+
+	/*
+	 * Kicks the notes' reads (#320): the index when the panel opens, and a name's
+	 * full list once a query could search note text — only names with more than
+	 * one note, since the index's latest is the whole list of a name with one.
+	 * Every loader is idempotent and TTL-gated, and does nothing signed out, so
+	 * most opens send nothing; a first search sends 1 + the names with 2+ notes.
+	 */
+	$effect(() => {
+		if (!search.open) return;
+		notes.loadIndex();
+		const q = search.q.trim().toLowerCase();
+		if (q.length < NOTE_QUERY_MIN && q !== NOTES_WORD) return;
+		for (const row of notes.index ?? []) if (row.count > 1) notes.load(row.symbol);
+	});
 
 	// Keeping the cursor visible is DOM state, not app state — the one thing
 	// here that genuinely has to reach outside Svelte.
