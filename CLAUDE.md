@@ -132,6 +132,11 @@ routes/api/{auth,me}/    the account half — no cache, no public upstream
     lib/server/accounts/ports.ts               identity · store, two drivers each
       lib/domain/account.ts                    the rules, pure
 
+routes/api/me/notes/     one reader's notes, a timeline a name; index · read · write
+  lib/server/accounts/index.ts                 the operations; id, writtenAt, editedAt
+    lib/server/accounts/ports.ts               users/{uid}/notes/{SYMBOL}, a transaction a write
+      lib/domain/notes.ts                      validation, the cap, the order, the index row
+
 routes/api/billing/      dormant paid-tier machinery — checkout, portal, one signed webhook
   lib/server/billing/index.ts                  the operations, and the gate
     lib/server/billing/ports.ts                payments, two drivers
@@ -469,6 +474,14 @@ hidden: a stolen cookie can read profile data until it expires or a write is
 attempted. `hooks.server.ts` resolves it once into `locals.session`; no route
 reads a cookie itself.
 
+**Notes are private data in the same store** (`design/notes.md`, section 9):
+`users/{uid}/notes/{SYMBOL}`, one document a name holding at most 100 notes,
+each save, edit or delete one transaction on it, `deleteAll`'s
+`recursiveDelete` taking them with the account; `/api/me/notes` is 401 signed
+out, 404 for a malformed symbol or an unknown id, 422 naming the field, and
+the index reads each name's `count` and `latest` through a field mask, never
+its notes.
+
 **A failed sign-in says "Email or password is incorrect", for both, always** —
 and an unknown address still costs a full password derivation, so the two cannot
 be told apart with a stopwatch either. Whether a given person has an account on a
@@ -510,6 +523,18 @@ produce an order nobody asked for. A failed write rolls back to the last
 acknowledged state *unless the rail was edited since*; preferences are allowed to
 fail quietly, a watchlist is not, because one that silently disagrees with the
 server is one you curate twice.
+
+**An account keeps up to two lists** (`MAX_LISTS` in `domain/account.ts`; a
+paid tier would raise it to ten, as `PRO_WATCHLIST` raises the symbols), and
+`watchlist.lists` is the one copy of them on the client: the rail draws the
+active one (`watchlist.symbols`, where every add goes — the Viewing row's
+"Keep on Semis", search opened from the +, the screener's +) and the account
+page counts all of them, so neither trails the other. `prefs.activeList`
+remembers the list on show; an id the account no longer has is its first.
+`POST /api/me/lists` creates one with a server-set id, `DELETE
+/api/me/lists/{id}` removes one, and a rename rides the list's own `PUT`;
+past the cap, or the last list, is a 422, checked by each store inside the
+write. Signed out there is one list, the browser's, and no switcher.
 
 Signed out, the same path writes `localStorage`, and that is **the browser's
 list, never merged with an account's** (owner, 30 November 2026). Signing in
