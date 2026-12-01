@@ -7,6 +7,16 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+	activeListOf,
+	assertNotLastList,
+	assertRoomForList,
+	canAddList,
+	canDeleteList,
+	listPhrase,
+	MAX_LIST_NAME,
+	MAX_LISTS,
+	nextListName,
+	normaliseListName,
 	applyPrefsPatch,
 	chartMeansFromLocal,
 	assertPassword,
@@ -357,5 +367,82 @@ describe('openingSymbol', () => {
 
 	it('pins a symbol even when the list is empty', () => {
 		expect(openingSymbol({ defaultSymbol: 'TSLA' }, [])).toBe('TSLA');
+	});
+});
+
+describe('two watchlists (#317)', () => {
+	it('caps an account at MAX_LISTS, two', () => {
+		expect(MAX_LISTS).toBe(2);
+		expect(canAddList(0)).toBe(true);
+		expect(canAddList(1)).toBe(true);
+		expect(canAddList(2)).toBe(false);
+		expect(() => assertRoomForList(1)).not.toThrow();
+		expect(() => assertRoomForList(2)).toThrow(expect.objectContaining({ code: 'lists_full', field: 'lists' }));
+		// The figure a paid tier would pass.
+		expect(canAddList(9, 10)).toBe(true);
+		expect(canAddList(10, 10)).toBe(false);
+	});
+
+	it('never deletes the last list', () => {
+		expect(canDeleteList(2)).toBe(true);
+		expect(canDeleteList(1)).toBe(false);
+		expect(canDeleteList(0)).toBe(false);
+		expect(() => assertNotLastList(2)).not.toThrow();
+		expect(() => assertNotLastList(1)).toThrow(expect.objectContaining({ code: 'list_last', field: 'id' }));
+	});
+
+	it('validates a name: collapsed, not blank, at most 40 characters', () => {
+		expect(normaliseListName('  Semis\t  long ')).toBe('Semis long');
+		expect(normaliseListName('x'.repeat(MAX_LIST_NAME))).toHaveLength(40);
+		// Counted in characters, not UTF-16 units.
+		expect(normaliseListName('📈'.repeat(MAX_LIST_NAME))).toBe('📈'.repeat(40));
+		expect(() => normaliseListName('x'.repeat(41))).toThrow(
+			expect.objectContaining({ code: 'list_name_too_long', field: 'name' })
+		);
+		for (const blank of ['', '   ', undefined, 4]) {
+			expect(() => normaliseListName(blank)).toThrow(
+				expect.objectContaining({ code: 'list_name_required', field: 'name' })
+			);
+		}
+		expect(() => normaliseListName('a\u0000b')).toThrow(expect.objectContaining({ code: 'list_name_invalid' }));
+	});
+
+	it('names a new list after the ones it has', () => {
+		expect(nextListName([{ name: 'Watchlist' }])).toBe('List 2');
+		expect(nextListName([{ name: 'list 2' }])).toBe('List 3');
+	});
+
+	it('says the first list as the common noun, any other by its name', () => {
+		expect(listPhrase('Watchlist')).toBe('watchlist');
+		expect(listPhrase('Semis')).toBe('Semis');
+	});
+});
+
+describe('prefs.activeList (#317)', () => {
+	const lists = [{ id: 'watchlist' }, { id: 'a1b2c3' }];
+
+	it('opens the remembered list, and the first for an unknown or absent id', () => {
+		expect(activeListOf({ activeList: 'a1b2c3' }, lists)?.id).toBe('a1b2c3');
+		expect(activeListOf({ activeList: 'deleted' }, lists)?.id).toBe('watchlist');
+		expect(activeListOf({}, lists)?.id).toBe('watchlist');
+		expect(activeListOf({ activeList: 'a1b2c3' }, [])).toBeUndefined();
+	});
+
+	it('is patched by shape, and null forgets it', () => {
+		const set = applyPrefsPatch(DEFAULT_PREFS, { activeList: 'a1b2c3' });
+		expect(set.activeList).toBe('a1b2c3');
+		expect(applyPrefsPatch(set, { activeList: null }).activeList).toBeUndefined();
+		expect(applyPrefsPatch(set, { chartRange: '1Y' }).activeList).toBe('a1b2c3');
+		for (const bad of ['../x', 'UPPER', 'x'.repeat(41), 7]) {
+			expect(() => applyPrefsPatch(DEFAULT_PREFS, { activeList: bad as never })).toThrow(
+				expect.objectContaining({ code: 'pref_invalid', field: 'activeList' })
+			);
+		}
+	});
+
+	it('is read back from a stored document only when it is list-shaped', () => {
+		expect(prefsFromStore({ activeList: 'a1b2c3' }, 0).activeList).toBe('a1b2c3');
+		expect(prefsFromStore({ activeList: '../x' }, 0).activeList).toBeUndefined();
+		expect(prefsFromStore({}, 0).activeList).toBeUndefined();
 	});
 });

@@ -4,6 +4,7 @@
 
 	import { type SearchResult } from '$lib/domain/search';
 	import { watchlistAddOf } from '$lib/domain/watchlistAdd';
+	import { listPhrase } from '$lib/domain/account';
 	import { lookup } from '$lib/state/lookup.svelte';
 	import { search } from '$lib/state/search.svelte';
 	import { selection } from '$lib/state/selection.svelte';
@@ -234,6 +235,9 @@
 
 				{#if search.adding && signInNudge.applies}
 					<span class="nudge"><a href="/signin" onclick={() => search.close()}>Sign in</a> to save to your watchlist.</span>
+				{:else if search.adding && watchlist.switchable}
+					<!-- Opened from the rail's +: the list a choice is added to (#317). -->
+					<span class="adding">Adding to <b>{listPhrase(watchlist.active.name)}</b></span>
 				{/if}
 
 				<!--
@@ -477,6 +481,18 @@
 
 	.nudge a {
 		color: var(--accent-text);
+	}
+
+	.adding {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.adding b {
+		color: var(--ink-body);
+		font-weight: 500;
 	}
 
 	.working {

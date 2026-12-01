@@ -33,10 +33,12 @@
  *
  * Two tabs reordering the same list is last-write-wins on `updatedAt`, and that
  * is the correct trade: a watchlist is a preference, not a ledger, and a
- * transaction to protect it would cost more than the conflict does.
+ * transaction to protect it would cost more than the conflict does. Creating
+ * and deleting a list are the exception (#317): each is a transaction over the
+ * `lists` subcollection, because the cap and the last-list rule are counts.
  */
 
-import { DEFAULT_PREFS, prefsFromStore } from '$lib/domain/account';
+import { assertNotLastList, assertRoomForList, DEFAULT_PREFS, prefsFromStore } from '$lib/domain/account';
 import { isSubscriptionStatus } from '$lib/domain/billing';
 import { PRIMARY_LIST } from '$lib/data/api';
 import type { ApiList, ApiPrefs } from '$lib/data/api';
@@ -280,6 +282,39 @@ export function firestoreStore(): AccountStore {
 			);
 
 			return list;
+		},
+
+		async createList(uid, input, at, max) {
+			const store = await db();
+			const lists = store.collection('users').doc(uid).collection('lists');
+
+			// A transaction, so the count the cap is checked against is the one the
+			// write commits over: a second tab's create retries and then refuses.
+			return store.runTransaction(async (tx) => {
+				const existing = await tx.get(lists);
+				assertRoomForList(existing.size, max);
+				const order = existing.docs.reduce((top, doc) => Math.max(top, number(doc.data().order, 0)), -1) + 1;
+				tx.set(lists.doc(input.id), {
+					name: input.name,
+					order,
+					symbols: input.symbols,
+					updatedAt: at
+				});
+				return { ...input, updatedAt: at } satisfies ApiList;
+			});
+		},
+
+		async deleteList(uid, id) {
+			const store = await db();
+			const lists = store.collection('users').doc(uid).collection('lists');
+
+			return store.runTransaction(async (tx) => {
+				const existing = await tx.get(lists);
+				if (!existing.docs.some((doc) => doc.id === id)) return false;
+				assertNotLastList(existing.size);
+				tx.delete(lists.doc(id));
+				return true;
+			});
 		},
 
 		async deleteAll(uid) {
