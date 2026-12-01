@@ -1,9 +1,9 @@
 # The account page
 
-Status: **designed, partly confirmed**. The mockups were made 29–30 November
-2026, and the owner answered "everything makes sense" to the first round on 29
-November. Decisions the owner gave in their own words are marked **agreed**;
-the rest are **proposed** and listed under "To confirm". No product code yet.
+Status: **designed and confirmed**. The mockups were made 29–30 November
+2026; the owner answered "everything makes sense" to the first round on 29
+November and confirmed decisions 6–11 as proposed on 1 December 2026. No
+product code yet.
 The mockups, in the app's own tokens, are the private Artifact page
 [Meridian Account Journeys](https://claude.ai/artifact/7VZCYNM3JRn1ZNfXX9Crxy),
 sections 1, 2, 7 and 8 (the owner opens it and shares it from its Share menu).
@@ -40,7 +40,7 @@ Agreed:
    work), a plan or billing tab, public profiles, an onboarding tour, a
    "since you last looked" view, email digests.
 
-To confirm (proposed in round one, not yet answered one by one):
+Confirmed by the owner on 1 December 2026, as proposed:
 
 6. **"Name" becomes optional at sign-up**, asked as "What should we call you?".
    It only fills the avatar's initials; without it they are the address's first
@@ -165,7 +165,7 @@ existing order holds: billing is cancelled first and may fail the delete
 
 ## 8. Sign-up
 
-If decision 6 is confirmed: "Full name" becomes "Name · optional" with the
+"Full name" becomes "Name · optional" with the
 placeholder "What should we call you?". The aside under the form stays true as
 is. The new-account seed from this browser's list is `design/notes.md`.
 
@@ -237,4 +237,4 @@ account from one without.
 4. Change password.
 5. Confirm email and change email.
 6. Lists and notes (after the two-watchlists and notes work).
-7. Optional name at sign-up, if confirmed.
+7. Optional name at sign-up.
