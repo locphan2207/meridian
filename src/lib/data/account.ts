@@ -38,7 +38,7 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
  * refused request from a rejected one — the sentence differs, the handling
  * does not.
  */
-async function call<T>(url: string, init: RequestInit = {}): Promise<T | ApiError> {
+export async function call<T>(url: string, init: RequestInit = {}): Promise<T | ApiError> {
 	let response: Response;
 	try {
 		response = await fetch(url, init);
