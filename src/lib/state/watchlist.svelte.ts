@@ -1,7 +1,15 @@
 import { PRIMARY_LIST } from '$lib/data/api';
-import { isApiError } from '$lib/data/api';
-import { putList } from '$lib/data/account';
-import { seedList } from '$lib/domain/account';
+import { isApiError, type ApiError, type ApiList } from '$lib/data/api';
+import { createList, deleteList, putList } from '$lib/data/account';
+import {
+	activeListOf,
+	canAddList,
+	canDeleteList,
+	InvalidInput,
+	nextListName,
+	normaliseListName,
+	seedList
+} from '$lib/domain/account';
 import { universe } from './universe.svelte';
 
 /**
@@ -14,6 +22,12 @@ const LOCAL_KEY = 'meridian:watchlist';
 
 /** What a visitor who never edited the rail is handed. */
 const DEFAULTS = ['NVDA', 'AAPL', 'MSFT', 'TSLA', 'AMD', 'JPM', 'XOM', 'SPY'];
+
+/** A list as the rail holds it: the wire's, less the server's timestamp. */
+export type RailList = Pick<ApiList, 'id' | 'name' | 'symbols'>;
+
+/** The one list a signed-out rail has, named as the first list of an account is. */
+const browserRail = (symbols: string[]): RailList => ({ id: PRIMARY_LIST, name: 'Watchlist', symbols });
 
 /**
  * Rapid edits collapse into one request. The number is the design's: long
@@ -50,11 +64,48 @@ const SYNC_DEBOUNCE_MS = 750;
  * the browser's in `localStorage` untouched; signing out shows the browser's
  * again. The one crossing is sign-up: `browserList` is sent as the new
  * account's seed, so a list curated before making an account is its first.
+ *
+ * ## Two lists, one source of truth (#317)
+ *
+ * `lists` is every list the account has, as the rail holds it, and `symbols`
+ * is the active one's — the list on show, which every add goes to. The account
+ * page counts `lists` too, so its "2 watchlists, 14 names" follows a rail edit
+ * in the same frame rather than trailing it by a debounce, or by a reload.
+ * Signed out there is one list, the browser's, and nothing to switch to.
  */
 class WatchlistState {
-	symbols = $state<string[]>([...DEFAULTS]);
+	/**
+	 * Where writes go, and whether there can be more than one list. Set by
+	 * `session.svelte.ts` when an account is adopted. Declared first because
+	 * the fields derived below read it.
+	 */
+	#signedIn = $state(false);
 
-	count = $derived(this.symbols.length);
+	lists = $state<RailList[]>([browserRail([...DEFAULTS])]);
+
+	/** The list on show, as chosen; `active` is what it resolves to. */
+	activeId = $state(PRIMARY_LIST);
+
+	/** An id the account no longer has resolves to the first list. */
+	active = $derived(activeListOf({ activeList: this.activeId }, this.lists) ?? this.lists[0]!);
+
+	/** The active list's symbols — the rail's rows, and where adds go. */
+	get symbols(): string[] {
+		return this.active.symbols;
+	}
+
+	set symbols(next: string[]) {
+		this.active.symbols = next;
+	}
+
+	count = $derived(this.active.symbols.length);
+
+	/** Signed in: more than one list is possible, so the header switches. */
+	switchable = $derived(this.#signedIn);
+	/** Whether "New list" is offered — signed in and under `MAX_LISTS`. */
+	canAdd = $derived(this.#signedIn && canAddList(this.lists.length));
+	/** Whether the rail draws a delete icon: never on the last list. */
+	canDelete = $derived(this.#signedIn && canDeleteList(this.lists.length));
 
 	has(symbol: string): boolean {
 		return this.symbols.includes(symbol);
@@ -108,8 +159,6 @@ class WatchlistState {
 	 * mutation and always will be.
 	 * ------------------------------------------------------------------- */
 
-	/** Where writes go. Set by `session.svelte.ts` when an account is adopted. */
-	#signedIn = false;
 	/**
 	 * Whether the anonymous rail is a list someone chose, rather than the eight
 	 * defaults a visitor is handed.
@@ -125,20 +174,87 @@ class WatchlistState {
 	 * and by a list read back from storage.
 	 */
 	#curated = false;
-	/** The last state the server acknowledged, for rolling back a failed write. */
-	#acknowledged: string[] = [];
-	#timer: ReturnType<typeof setTimeout> | undefined;
+	/** Each list's last state the server acknowledged, for rolling back a failed write. */
+	#acknowledged = new Map<string, RailList>();
+	/** One debounce per list, so an edit to one never delays or drops the other's. */
+	#timers = new Map<string, ReturnType<typeof setTimeout>>();
 
 	/**
-	 * Replaces the rail with a signed-in account's stored list.
+	 * Replaces the rail with a signed-in account's stored lists, on the one
+	 * `prefs.activeList` names, or the first.
 	 *
-	 * Nothing is merged and nothing is written: the account's list is shown as
+	 * Nothing is merged and nothing is written: the account's lists are shown as
 	 * stored, and the browser's stays in `localStorage` for after sign-out.
 	 */
-	adopt(stored: string[]): void {
+	adopt(stored: readonly ApiList[], activeList?: string): void {
+		this.#cancelWrites();
 		this.#signedIn = true;
-		this.symbols = [...stored];
-		this.#acknowledged = [...stored];
+		const lists = stored.map(({ id, name, symbols }) => ({ id, name, symbols: [...symbols] }));
+		// The store never writes an account with no list; were one read, the
+		// rail still has somewhere to add to, and the first write creates nothing.
+		this.lists = lists.length ? lists : [browserRail([])];
+		this.#acknowledged = new Map(lists.map((list) => [list.id, { ...list, symbols: [...list.symbols] }]));
+		this.activeId = activeListOf({ activeList }, this.lists)?.id ?? PRIMARY_LIST;
+	}
+
+	/** Shows another of the account's lists. Remembered by the prefs watcher. */
+	select(id: string): void {
+		if (this.lists.some((list) => list.id === id)) this.activeId = id;
+	}
+
+	/**
+	 * Renames the active list in place. Answers the reason when the name is
+	 * refused (blank, too long), for the field to say, and writes nothing then.
+	 * The write is the list's own whole-list `PUT`, debounced with its symbols.
+	 */
+	rename(raw: string): string | undefined {
+		let name: string;
+		try {
+			name = normaliseListName(raw);
+		} catch (e) {
+			if (e instanceof InvalidInput) return e.message;
+			throw e;
+		}
+		if (name === this.active.name) return undefined;
+		this.active.name = name;
+		this.#sync();
+		return undefined;
+	}
+
+	/**
+	 * A new, empty list, made active. Waits for the server, which sets the id
+	 * and refuses past `MAX_LISTS`; the failure is handed back to be said.
+	 */
+	async create(): Promise<ApiError | RailList> {
+		if (!this.canAdd) return { error: 'You have as many watchlists as you can keep', code: 'lists_full' };
+		const result = await createList(nextListName(this.lists));
+		if (isApiError(result)) return result;
+		const list = { id: result.id, name: result.name, symbols: [...result.symbols] };
+		this.lists.push(list);
+		this.#acknowledged.set(list.id, { ...list, symbols: [...list.symbols] });
+		this.activeId = list.id;
+		return list;
+	}
+
+	/**
+	 * Deletes a list once its confirm is answered. Waits for the server; on
+	 * success a deleted active list hands the rail to the other one.
+	 */
+	async delete(id: string): Promise<ApiError | undefined> {
+		const result = await deleteList(id);
+		if (isApiError(result)) return result;
+		clearTimeout(this.#timers.get(id));
+		this.#timers.delete(id);
+		this.#acknowledged.delete(id);
+		const index = this.lists.findIndex((list) => list.id === id);
+		if (index !== -1) this.lists.splice(index, 1);
+		if (this.activeId === id) this.activeId = this.lists[0]?.id ?? PRIMARY_LIST;
+		return undefined;
+	}
+
+	#cancelWrites(): void {
+		for (const timer of this.#timers.values()) clearTimeout(timer);
+		this.#timers.clear();
 	}
 
 	/**
@@ -163,11 +279,12 @@ class WatchlistState {
 	detach(): void {
 		// A write still waiting is the account's, and there is no session left
 		// to send it with; its failure would roll the browser's list back.
-		clearTimeout(this.#timer);
+		this.#cancelWrites();
 		this.#signedIn = false;
-		this.#acknowledged = [];
+		this.#acknowledged = new Map();
 		this.#curated = false;
-		this.symbols = [...DEFAULTS];
+		this.lists = [browserRail([...DEFAULTS])];
+		this.activeId = PRIMARY_LIST;
 		this.restoreLocal();
 	}
 
@@ -217,13 +334,17 @@ class WatchlistState {
 			return;
 		}
 
-		clearTimeout(this.#timer);
-		this.#timer = setTimeout(() => void this.#push(), SYNC_DEBOUNCE_MS);
+		const id = this.active.id;
+		clearTimeout(this.#timers.get(id));
+		this.#timers.set(id, setTimeout(() => void this.#push(id), SYNC_DEBOUNCE_MS));
 	}
 
-	async #push(): Promise<void> {
-		const attempted = [...this.symbols];
-		const result = await putList(PRIMARY_LIST, attempted);
+	async #push(id: string): Promise<void> {
+		this.#timers.delete(id);
+		const list = this.lists.find((entry) => entry.id === id);
+		if (!list) return;
+		const attempted = { name: list.name, symbols: [...list.symbols] };
+		const result = await putList(id, attempted);
 
 		if (isApiError(result)) {
 			// Roll back to what the server last confirmed — but only if nothing
@@ -231,14 +352,19 @@ class WatchlistState {
 			// reader made half a second ago would be a worse surprise than the
 			// failed write itself.
 			const unchanged =
-				this.symbols.length === attempted.length &&
-				this.symbols.every((s, i) => s === attempted[i]);
-			if (unchanged) this.symbols = [...this.#acknowledged];
+				list.name === attempted.name &&
+				list.symbols.length === attempted.symbols.length &&
+				list.symbols.every((s, i) => s === attempted.symbols[i]);
+			const acknowledged = this.#acknowledged.get(id);
+			if (unchanged && acknowledged && this.lists.includes(list)) {
+				list.name = acknowledged.name;
+				list.symbols = [...acknowledged.symbols];
+			}
 			console.warn('[meridian] watchlist did not save:', result.error);
 			return;
 		}
 
-		this.#acknowledged = result.symbols;
+		this.#acknowledged.set(id, { id, name: result.name, symbols: result.symbols });
 	}
 }
 
