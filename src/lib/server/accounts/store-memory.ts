@@ -11,7 +11,7 @@
  * direction for a substitute to differ in.
  */
 
-import { DEFAULT_PREFS } from '$lib/domain/account';
+import { assertNotLastList, assertRoomForList, DEFAULT_PREFS } from '$lib/domain/account';
 import { PRIMARY_LIST } from '$lib/data/api';
 import type { ApiList, ApiNote, ApiPrefs } from '$lib/data/api';
 import { newestFirst, noteIndexRow, sortNoteIndex, withNote, withoutNote } from '$lib/domain/notes';
@@ -110,6 +110,23 @@ export function memoryStore(): AccountStore {
 			else account.lists.push(list);
 
 			return clone(list);
+		},
+
+		async createList(uid, input, at, max) {
+			const account = require_(uid);
+			assertRoomForList(account.lists.length, max);
+			const list: ApiList = { ...input, symbols: [...input.symbols], updatedAt: at };
+			account.lists.push(list);
+			return clone(list);
+		},
+
+		async deleteList(uid, id) {
+			const account = require_(uid);
+			const index = account.lists.findIndex((entry) => entry.id === id);
+			if (index === -1) return false;
+			assertNotLastList(account.lists.length);
+			account.lists.splice(index, 1);
+			return true;
 		},
 
 		async deleteAll(uid) {

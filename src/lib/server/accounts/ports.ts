@@ -224,13 +224,34 @@ export interface AccountStore {
 		at: number
 	): Promise<StoredAccount>;
 
-	/** Replaces a list's symbols wholesale. Creates it if it does not exist. */
+	/** Replaces a list's symbols wholesale, and its name when one is given. */
 	putList(
 		uid: string,
 		id: string,
 		input: { name?: string; symbols: string[] },
 		at: number
 	): Promise<ApiList>;
+
+	/**
+	 * Adds a list after the others, with the id the caller set (#317).
+	 *
+	 * The cap is checked inside the write (`assertRoomForList`), against the
+	 * count the write itself reads, so two tabs creating at once cannot both
+	 * pass on a stale one. Throws `InvalidInput('lists_full')` past it.
+	 */
+	createList(
+		uid: string,
+		input: { id: string; name: string; symbols: string[] },
+		at: number,
+		max: number
+	): Promise<ApiList>;
+
+	/**
+	 * Removes a list. `false` when the account has no such list; throws
+	 * `InvalidInput('list_last')` rather than remove the account's last one,
+	 * checked inside the write as `createList` checks the cap.
+	 */
+	deleteList(uid: string, id: string): Promise<boolean>;
 
 	/**
 	 * The account a Stripe customer belongs to, or `null`.

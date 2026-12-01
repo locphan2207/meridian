@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import Plus from 'phosphor-svelte/lib/Plus';
 	import X from 'phosphor-svelte/lib/X';
+	import { listPhrase } from '$lib/domain/account';
 	import { signInNudge } from '$lib/state/signInNudge.svelte';
 	import { live, quoteOf, quotesOf } from '$lib/state/live.svelte';
 	import { search } from '$lib/state/search.svelte';
@@ -15,6 +15,7 @@
 	import IndexFundsBlock from '$lib/terminal/rail/IndexFundsBlock.svelte';
 	import RatesBlock from '$lib/terminal/rail/RatesBlock.svelte';
 	import Logo from '$lib/ui/Logo.svelte';
+	import ListHeader from './ListHeader.svelte';
 	import MarketMovers from './MarketMovers.svelte';
 	import ViewingRow from './ViewingRow.svelte';
 	import WatchlistRow from './WatchlistRow.svelte';
@@ -105,18 +106,8 @@
 	the overlay holds this same column.
 -->
 <aside class="rail" aria-label="Watchlist and markets">
-	<section class="list island" aria-label="Watchlist">
-		<div class="header">
-			<span class="section-label">Watchlist · {watchlist.count}</span>
-			<button
-				class="add-toggle target"
-				aria-label="Add a symbol"
-				aria-haspopup="dialog"
-				onclick={() => search.show(true)}
-			>
-				<Plus size={13} />
-			</button>
-		</div>
+	<section class="list island" aria-label={watchlist.switchable ? watchlist.active.name : 'Watchlist'}>
+		<ListHeader onadd={() => search.show(true)} />
 
 		<div class="rows">
 			{#if viewing}
@@ -124,6 +115,7 @@
 					quote={viewing}
 					pending={live.pending(viewing.symbol)}
 					tick={live.tick(viewing.symbol)}
+					list={listPhrase(watchlist.active.name)}
 					{onkeep}
 					{ondismiss}
 				/>
@@ -203,34 +195,6 @@
 	.list {
 		flex: none;
 		padding: 0 6px 6px;
-	}
-
-	.header {
-		height: 36px;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 0 4px 0 6px;
-	}
-
-	.add-toggle {
-		display: grid;
-		place-items: center;
-		color: var(--accent);
-	}
-
-	/* Touch: the header is the add control's 44px (#189), and the reserved
-	   column under the remove control is its box (`WatchlistRow`). */
-	@media (max-width: 1023px) {
-		.header {
-			height: var(--target);
-			padding-right: 0;
-		}
-
-		.add-toggle {
-			width: var(--target);
-			height: var(--target);
-		}
 	}
 
 	/* On a phone the rail is the watchlist's overlay, which runs under the

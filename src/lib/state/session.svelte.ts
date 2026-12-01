@@ -24,10 +24,8 @@
 
 import {
 	isApiError,
-	PRIMARY_LIST,
 	type ApiAccount,
 	type ApiError,
-	type ApiList,
 	type ApiPrefs,
 	type ApiUser,
 	type ViewId
@@ -61,12 +59,6 @@ class SessionState {
 	 * "Your account did not load" and offers `retry` instead of a sign-in form.
 	 */
 	readFailed = $state(false);
-
-	/**
-	 * The account's lists as last read, for what the account page counts before
-	 * a delete. The rail's own list is `watchlist.symbols`; this is the server's.
-	 */
-	lists = $state<ApiList[]>([]);
 
 	/** Where a sign-in lands (`ApiPrefs.defaultView`), shown as "Opens on". */
 	defaultView = $state<ViewId>(DEFAULT_PREFS.defaultView);
@@ -129,7 +121,6 @@ class SessionState {
 	 */
 	#adopt(loaded: ApiAccount): string | undefined {
 		this.user = loaded.user;
-		this.lists = loaded.lists;
 		this.status = 'signed-in';
 		this.readFailed = false;
 		this.notice = null;
@@ -138,12 +129,12 @@ class SessionState {
 		// account's prefs under it would PATCH them straight back. Start over.
 		this.#stopWatching?.();
 		this.#stopWatching = undefined;
+		// The lists first, so the watcher `#applyPrefs` starts is primed on the
+		// account's active list rather than on the browser's.
+		watchlist.adopt(loaded.lists, loaded.prefs.activeList);
 		this.#applyPrefs(loaded.prefs);
 
-		const stored = loaded.lists.find((list) => list.id === PRIMARY_LIST)?.symbols ?? [];
-		watchlist.adopt(stored);
-
-		return openingSymbol(loaded.prefs, stored);
+		return openingSymbol(loaded.prefs, watchlist.symbols);
 	}
 
 	/**
@@ -199,7 +190,7 @@ class SessionState {
 
 	/**
 	 * Writes the terminal's view choices back when they change — the range, the
-	 * greeks and the chart's two mean toggles, not the open tab: the drawer
+	 * chart's two mean toggles and the rail's active list, not the open tab: the drawer
 	 * always opens on Overview, so a tab click is nothing to remember and must
 	 * not cost a `PATCH`. Signed out it runs too, and `syncPrefs` keeps the
 	 * mean toggles in `localStorage`.
@@ -224,7 +215,8 @@ class SessionState {
 					this.defaultView,
 					terminal.range,
 					terminal.showMean20,
-					terminal.showMean200
+					terminal.showMean200,
+					watchlist.active.id
 				];
 				void snapshot;
 
@@ -257,7 +249,8 @@ class SessionState {
 					defaultView: this.defaultView,
 					chartRange: terminal.range,
 					showMean20: terminal.showMean20,
-					showMean200: terminal.showMean200
+					showMean200: terminal.showMean200,
+					activeList: watchlist.active.id
 				}
 			});
 		}, PREFS_DEBOUNCE_MS);
@@ -317,7 +310,6 @@ class SessionState {
 		// The rail goes back to this browser's own list, which the account
 		// never touched. `watchlist.detach` says why.
 		watchlist.detach();
-		this.lists = [];
 		return isApiError(result) ? result : undefined;
 	}
 
@@ -327,7 +319,6 @@ class SessionState {
 	 */
 	forget(): void {
 		this.user = null;
-		this.lists = [];
 		this.status = 'anonymous';
 		watchlist.detach();
 	}
