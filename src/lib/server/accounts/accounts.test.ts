@@ -742,3 +742,90 @@ describe('notes (#314)', () => {
 function accountsFailureStatus(e: unknown): number {
 	return accounts.accountFailure(e).status;
 }
+
+describe('download your data (#326)', () => {
+	it('needs a session, and the route answers 401 without one', async () => {
+		await expect(accounts.exportAccount(null)).rejects.toMatchObject({
+			status: 401,
+			code: 'unauthenticated'
+		});
+
+		const { GET } = await import('../../../routes/api/me/export/+server');
+		const response = await GET({ locals: { session: null } } as never);
+		expect(response.status).toBe(401);
+		expect(response.headers.get('Cache-Control')).toBe('no-store, private');
+		expect(response.headers.get('Content-Disposition')).toBeNull();
+	});
+
+	it('is the account in the wire’s own shapes, and no notes yet', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT, watchlist: ['MSFT', 'AAPL'] }, ada.caller);
+		const session = await sessionOf(ada.store);
+		await accounts.patchAccount(session, { prefs: { chartRange: '1Y' } });
+
+		const before = Date.now();
+		const { data, fileName } = await accounts.exportAccount(session);
+		const read = await accounts.readAccount(session);
+
+		expect(Object.keys(data).sort()).toEqual(['exportedAt', 'lists', 'notes', 'prefs', 'user']);
+		expect(data.exportedAt).toBeGreaterThanOrEqual(before);
+		expect(data.user).toEqual(read.user);
+		expect(data.prefs).toEqual(read.prefs);
+		expect(data.prefs.chartRange).toBe('1Y');
+		expect(data.lists).toEqual(read.lists);
+		expect(data.lists[0].symbols).toEqual(['MSFT', 'AAPL']);
+		expect(data.notes).toEqual([]);
+		expect(fileName).toMatch(/^meridian-account-\d{4}-\d{2}-\d{2}\.json$/);
+
+		// Nothing that is not the reader's own: no entitlements, no credential.
+		const text = JSON.stringify(data);
+		expect(text).not.toContain(ACCOUNT.password);
+		expect(text).not.toContain('entitlements');
+	});
+
+	it('carries every note, by name, each name newest first (#314)', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const session = await sessionOf(ada.store);
+		const first = await accounts.createNote(session, 'AAPL', {
+			text: 'Breaking out #bullish',
+			about: '2026-11-27',
+			price: 355.58,
+			basis: 'close'
+		});
+		await new Promise((r) => setTimeout(r, 2));
+		const second = await accounts.createNote(session, 'AAPL', { text: 'Too rich', about: '2026-11-28' });
+		await new Promise((r) => setTimeout(r, 2));
+		const nvda = await accounts.createNote(session, 'NVDA', { text: 'Watching', about: '2026-11-28' });
+
+		const { data } = await accounts.exportAccount(session);
+		expect(data.notes).toEqual([
+			{ symbol: 'NVDA', notes: [nvda] },
+			{ symbol: 'AAPL', notes: [second, first] }
+		]);
+	});
+
+	it('exports no displayName for an account without one, never ""', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT, fullName: '' }, ada.caller);
+
+		const { data } = await accounts.exportAccount(await sessionOf(ada.store));
+		expect(data.user).not.toHaveProperty('displayName');
+		expect(data.user.initials).toBe('A');
+	});
+
+	it('is served private, no-store, as an attachment', async () => {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const { GET } = await import('../../../routes/api/me/export/+server');
+		const response = await GET({ locals: { session: await sessionOf(ada.store) } } as never);
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('Cache-Control')).toBe('no-store, private');
+		expect(response.headers.get('Content-Disposition')).toMatch(
+			/^attachment; filename="meridian-account-\d{4}-\d{2}-\d{2}\.json"$/
+		);
+		const body = await response.json();
+		expect(body.user.email).toBe(ACCOUNT.email);
+	});
+});
