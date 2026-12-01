@@ -241,6 +241,22 @@ not use any of the sources above.
   reactive API, so switching 1D→5D tears down and re-mounts. A brief flash is
   expected.
 
+## Account mail
+
+Accounts need no setup in development: the in-memory driver logs each mail's
+link to the server console instead of sending it. In production Identity
+Platform sends the mails, and two console settings decide where they land and
+what they say ([deploy/README.md](deploy/README.md) has the commands):
+
+- **The action URL** is `https://<your host>/account/action`. Identity Platform
+  has one per project and links every account mail to it; the page dispatches
+  on `mode` (`resetPassword`, `verifyEmail`, `verifyAndChangeEmail`,
+  `recoverEmail`) and answers any other with a 404. The old action URL,
+  `/reset`, redirects there with its query, so mails already sent still work.
+- **The templates to enable:** *Password reset*, *Email address verification*
+  (also sent to a new address before an email change) and *Email address
+  change* (sent to the old address, carrying the link that reverts it).
+
 ## Deploying
 
 `npm run build` produces a Node server (`adapter-node`). It must actually run —
