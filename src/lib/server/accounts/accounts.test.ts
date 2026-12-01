@@ -17,7 +17,7 @@ import type { Cookies } from '@sveltejs/kit';
 
 // The tape is what a new account's watchlist is seeded from, and it is a live
 // upstream read. Stubbed so the suite stays offline; `seedSymbols` swallowing a
-// failure is covered by the case where this returns nothing.
+// failure is covered by the case where this rejects.
 vi.mock('$lib/server/tape', () => ({
 	screenerUniverse: vi.fn(async (limit: number) =>
 		['NVDA', 'AAPL', 'MSFT', 'AMZN', 'META', 'AVGO', 'TSLA', 'BRK.B']
@@ -32,6 +32,8 @@ const { memoryStore } = await import('./store-memory');
 const { sessionCookieName } = await import('./session');
 const { resetThrottles, SIGNIN_PER_EMAIL } = await import('./throttle');
 const accounts = await import('./index');
+const tape = await import('$lib/server/tape');
+const { MAX_WATCHLIST } = await import('$lib/domain/account');
 const { accounts: drivers } = await import('./drivers');
 
 /** A cookie jar with the two behaviours the operations use: set and delete. */
@@ -90,6 +92,52 @@ describe('signing up', () => {
 			'BRK.B'
 		]);
 		expect(ada.store.get(sessionCookieName())).toBeTruthy();
+	});
+
+	it('starts from the browser’s list when the sign-up brings one', async () => {
+		const account = await accounts.signUp(
+			{ ...ACCOUNT, watchlist: ['TSLA', 'JPM', 'BRK.B'] },
+			caller().caller
+		);
+		expect(account.lists[0]?.symbols).toEqual(['TSLA', 'JPM', 'BRK.B']);
+	});
+
+	it('drops what is not a ticker from the browser’s list, and caps it', async () => {
+		const letters = 'ABCDEFGHIJ';
+		const many = [...letters].flatMap((a) => [...letters].map((b) => a + b));
+		const account = await accounts.signUp(
+			{ ...ACCOUNT, watchlist: ['not a ticker', 'tsla', 7, 'TSLA', ...many] },
+			caller().caller
+		);
+		const symbols = account.lists[0]?.symbols ?? [];
+		expect(symbols.length).toBe(MAX_WATCHLIST);
+		expect(symbols.slice(0, 3)).toEqual(['TSLA', 'AA', 'AB']);
+	});
+
+	it('falls back to the tape for an empty or junk browser list', async () => {
+		const empty = await accounts.signUp({ ...ACCOUNT, watchlist: [] }, caller().caller);
+		expect(empty.lists[0]?.symbols).toHaveLength(8);
+		expect(empty.lists[0]?.symbols[0]).toBe('NVDA');
+
+		const junk = await accounts.signUp(
+			{ ...ACCOUNT, email: 'grace@desk.com', watchlist: ['$$$', null] },
+			caller().caller
+		);
+		expect(junk.lists[0]?.symbols[0]).toBe('NVDA');
+	});
+
+	it('starts empty, and still signs up, when the tape read fails', async () => {
+		vi.mocked(tape.screenerUniverse).mockRejectedValueOnce(new Error('Nasdaq is slow'));
+		const ada = caller();
+		const account = await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		expect(account.lists[0]?.symbols ?? []).toEqual([]);
+		expect(ada.store.get(sessionCookieName())).toBeTruthy();
+	});
+
+	it('does not read the tape when the browser’s list seeds the account', async () => {
+		vi.mocked(tape.screenerUniverse).mockClear();
+		await accounts.signUp({ ...ACCOUNT, watchlist: ['AMD'] }, caller().caller);
+		expect(tape.screenerUniverse).not.toHaveBeenCalled();
 	});
 
 	it('never puts a credential in the response', async () => {
