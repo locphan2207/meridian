@@ -215,8 +215,11 @@
 		gap: 6px;
 	}
 
-	/* The page's field grows along a row; in this column it keeps its height. */
-	.field .input {
+	/*
+	 * The page's field grows along a row (`flex: 1 1 220px`); in this column
+	 * that basis would be its height. One class more than the page's rule.
+	 */
+	.change .field .input {
 		flex: none;
 	}
 

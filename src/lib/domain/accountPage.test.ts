@@ -6,7 +6,8 @@ import {
 	erasedLine,
 	isSettingsShortcut,
 	memberSince,
-	NEVER_CHANGED_WITHIN_MS,
+	NEVER_CHANGED_AFTER_MS,
+	NEVER_CHANGED_BEFORE_MS,
 	passwordLine,
 	safeReturn,
 	sectionFromHash,
@@ -97,14 +98,18 @@ describe('passwordLine', () => {
 		expect(passwordLine(Date.UTC(2026, 10, 1, 3), created, LA)).toBe('Changed Oct 31, 2026');
 		expect(passwordLine(Date.UTC(2026, 10, 1, 3), created, 'UTC')).toBe('Changed Nov 1, 2026');
 	});
-	it('is never changed at the creation time, within the tolerance either side', () => {
+	it('is never changed at the creation time, and in the window that stamp can trail it', () => {
 		expect(passwordLine(created, created, 'UTC')).toBe('Never changed');
 		expect(passwordLine(created - 1_500, created, 'UTC')).toBe('Never changed');
-		expect(passwordLine(created + NEVER_CHANGED_WITHIN_MS, created, 'UTC')).toBe('Never changed');
-		expect(passwordLine(created - NEVER_CHANGED_WITHIN_MS, created, 'UTC')).toBe('Never changed');
+		expect(passwordLine(created - NEVER_CHANGED_BEFORE_MS, created, 'UTC')).toBe('Never changed');
+		expect(passwordLine(created + NEVER_CHANGED_AFTER_MS, created, 'UTC')).toBe('Never changed');
 	});
-	it('is changed one millisecond past the tolerance', () => {
-		expect(passwordLine(created + NEVER_CHANGED_WITHIN_MS + 1, created, 'UTC')).toBe('Changed Oct 1, 2026');
+	it('is changed just past either edge, so a change soon after sign-up says so', () => {
+		expect(passwordLine(created + NEVER_CHANGED_AFTER_MS + 1, created, 'UTC')).toBe('Changed Oct 1, 2026');
+		expect(passwordLine(created + 30_000, created, 'UTC')).toBe('Changed Oct 1, 2026');
+		// Set well before the store's creation: a profile repaired at a later
+		// sign-in, whose password is older than its record.
+		expect(passwordLine(created - NEVER_CHANGED_BEFORE_MS - 1, created, 'UTC')).toBe('Changed Oct 1, 2026');
 	});
 	it('is a dash when Identity Platform did not say, never a made-up date', () => {
 		expect(passwordLine(undefined, created, 'UTC')).toBe('—');
