@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import {
+	atDefaults,
+	confirmsEmail,
+	defaultsPatch,
+	erasedLine,
+	isSettingsShortcut,
+	memberSince,
+	safeReturn,
+	sectionFromHash,
+	sessionLine,
+	settingsHint,
+	signInReturning
+} from './accountPage';
+
+const LA = 'America/Los_Angeles';
+
+describe('sectionFromHash', () => {
+	it('reads each section', () => {
+		expect(sectionFromHash('#security')).toBe('security');
+		expect(sectionFromHash('#preferences')).toBe('preferences');
+		expect(sectionFromHash('#lists')).toBe('lists');
+		expect(sectionFromHash('#data')).toBe('data');
+	});
+	it('falls back to Profile', () => {
+		expect(sectionFromHash('')).toBe('profile');
+		expect(sectionFromHash('#billing')).toBe('profile');
+		expect(sectionFromHash(undefined)).toBe('profile');
+	});
+});
+
+describe('confirmsEmail', () => {
+	it('matches trimmed and in any case', () => {
+		expect(confirmsEmail('  Ada@Desk.com ', 'ada@desk.com')).toBe(true);
+	});
+	it('refuses another address and a prefix', () => {
+		expect(confirmsEmail('ada@desk.co', 'ada@desk.com')).toBe(false);
+		expect(confirmsEmail('bob@desk.com', 'ada@desk.com')).toBe(false);
+	});
+	it('never matches empty', () => {
+		expect(confirmsEmail('', '')).toBe(false);
+		expect(confirmsEmail('   ', 'ada@desk.com')).toBe(false);
+	});
+});
+
+describe('memberSince', () => {
+	it('is the reader’s calendar day', () => {
+		// 2026-11-04 03:00 UTC is still Nov 3 in Los Angeles.
+		const at = Date.UTC(2026, 10, 4, 3);
+		expect(memberSince(at, LA)).toBe('Nov 3, 2026');
+		expect(memberSince(at, 'UTC')).toBe('Nov 4, 2026');
+	});
+});
+
+describe('sessionLine', () => {
+	it('says the sign-in on the reader’s clock and the five-day end', () => {
+		const authAt = Date.UTC(2026, 10, 29, 5, 14); // Nov 28 9:14 PM PST
+		const now = Date.UTC(2026, 10, 30);
+		expect(sessionLine(authAt, now, LA)).toEqual({
+			signedIn: 'Signed in Nov 28, 9:14 PM PST',
+			ends: 'ends Dec 3'
+		});
+	});
+	it('names the year only when it is not this one', () => {
+		const authAt = Date.UTC(2026, 11, 30, 12);
+		const now = Date.UTC(2026, 11, 31);
+		expect(sessionLine(authAt, now, 'UTC')).toEqual({
+			signedIn: 'Signed in Dec 30, 12:00 PM UTC',
+			ends: 'ends Jan 4, 2027'
+		});
+	});
+	it('midnight is 12 AM', () => {
+		const authAt = Date.UTC(2026, 10, 2, 0, 5);
+		expect(sessionLine(authAt, authAt, 'UTC').signedIn).toBe('Signed in Nov 2, 12:05 AM UTC');
+	});
+});
+
+describe('erasedLine', () => {
+	it('counts lists and names', () => {
+		expect(erasedLine([{ symbols: ['A', 'B'] }, { symbols: ['C'] }])).toBe(
+			'2 watchlists, 3 names · your preferences and sign-in'
+		);
+	});
+	it('is singular for one', () => {
+		expect(erasedLine([{ symbols: ['A'] }])).toBe('1 watchlist, 1 name · your preferences and sign-in');
+	});
+	it('says no list when there is none', () => {
+		expect(erasedLine([])).toBe('your preferences and sign-in');
+	});
+});
+
+describe('preferences reset', () => {
+	it('returns the four to Meridian’s defaults', () => {
+		expect(defaultsPatch()).toEqual({
+			defaultView: 'terminal',
+			chartRange: '3M',
+			showMean20: true,
+			showMean200: false
+		});
+	});
+	it('knows when there is nothing to reset', () => {
+		expect(atDefaults(defaultsPatch())).toBe(true);
+		expect(atDefaults({ ...defaultsPatch(), chartRange: '1Y' })).toBe(false);
+		expect(atDefaults({ ...defaultsPatch(), showMean200: true })).toBe(false);
+	});
+});
+
+describe('safeReturn', () => {
+	it('keeps a path on this origin', () => {
+		expect(safeReturn('/account#security')).toBe('/account#security');
+	});
+	it('refuses anything that leaves it', () => {
+		expect(safeReturn('//evil.example')).toBeUndefined();
+		expect(safeReturn('/\\evil.example')).toBeUndefined();
+		expect(safeReturn('https://evil.example')).toBeUndefined();
+		expect(safeReturn('javascript:alert(1)')).toBeUndefined();
+		expect(safeReturn('/a\nb')).toBeUndefined();
+		expect(safeReturn(null)).toBeUndefined();
+	});
+	it('round-trips through the sign-in URL', () => {
+		const url = new URL(signInReturning('/account#data'), 'https://x.test');
+		expect(url.pathname).toBe('/signin');
+		expect(safeReturn(url.searchParams.get('next'))).toBe('/account#data');
+	});
+});
+
+describe('⌘ ,', () => {
+	const key = (over: Partial<KeyboardEvent>) => ({
+		key: ',',
+		metaKey: false,
+		ctrlKey: false,
+		altKey: false,
+		shiftKey: false,
+		...over
+	});
+	it('is ⌘ on a Mac and Ctrl elsewhere', () => {
+		expect(isSettingsShortcut(key({ metaKey: true }), 'MacIntel')).toBe(true);
+		expect(isSettingsShortcut(key({ ctrlKey: true }), 'MacIntel')).toBe(false);
+		expect(isSettingsShortcut(key({ ctrlKey: true }), 'Win32')).toBe(true);
+		expect(isSettingsShortcut(key({ metaKey: true }), 'Linux x86_64')).toBe(false);
+	});
+	it('refuses other modifiers and other keys', () => {
+		expect(isSettingsShortcut(key({ metaKey: true, shiftKey: true }), 'MacIntel')).toBe(false);
+		expect(isSettingsShortcut(key({ metaKey: true, altKey: true }), 'MacIntel')).toBe(false);
+		expect(isSettingsShortcut(key({ key: '.', metaKey: true }), 'MacIntel')).toBe(false);
+		expect(isSettingsShortcut(key({}), 'MacIntel')).toBe(false);
+	});
+	it('labels the hint for the platform', () => {
+		expect(settingsHint('MacIntel')).toBe('⌘ ,');
+		expect(settingsHint('Win32')).toBe('Ctrl ,');
+	});
+});
