@@ -507,6 +507,19 @@ acknowledged state *unless the rail was edited since*; preferences are allowed t
 fail quietly, a watchlist is not, because one that silently disagrees with the
 server is one you curate twice.
 
+
+**An account keeps up to two lists** (`MAX_LISTS` in `domain/account.ts`; a
+paid tier would raise it to ten, as `PRO_WATCHLIST` raises the symbols), and
+`watchlist.lists` is the one copy of them on the client: the rail draws the
+active one (`watchlist.symbols`, where every add goes — the Viewing row's
+"Keep on Semis", search opened from the +, the screener's +) and the account
+page counts all of them, so neither trails the other. `prefs.activeList`
+remembers the list on show; an id the account no longer has is its first.
+`POST /api/me/lists` creates one with a server-set id, `DELETE
+/api/me/lists/{id}` removes one, and a rename rides the list's own `PUT`;
+past the cap, or the last list, is a 422, checked by each store inside the
+write. Signed out there is one list, the browser's, and no switcher.
+
 Signed out, the same path writes `localStorage`, and that is **the browser's
 list, never merged with an account's** (owner, 30 November 2026). Signing in
 shows the account's list as stored, writes nothing back and leaves the
