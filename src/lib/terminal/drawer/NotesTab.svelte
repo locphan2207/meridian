@@ -231,7 +231,7 @@
 			</span>
 		</div>
 	{:else}
-		<div class="layout">
+		<div class="layout" class:split={status !== 'failed'}>
 			<div class="main">
 				<section class="box" aria-label="New note on {symbol}">
 					<NoteEditor
@@ -286,7 +286,7 @@
 								<div class="body">
 									<div class="top">
 										<span class="date"
-											>{writtenLabel(note.writtenAt)}{#if edited}<span class="edited"> · {edited}</span>{/if}</span
+											>{writtenLabel(note.writtenAt)}{#if edited}<span class="edited">{` · ${edited}`}</span>{/if}</span
 										>
 										{#if editing === note.id}
 											<span class="editing">Editing</span>
@@ -397,9 +397,11 @@
 	}
 
 	/* From 1024 the side card stands beside the box and the timeline; below
-	   it, it follows them. */
+	   it, it follows them. The column is kept while the notes load, so the
+	   box does not change width under someone already typing; a failed read
+	   has no card, and the failure takes the width. */
 	@media (min-width: 1024px) {
-		.layout {
+		.layout.split {
 			grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
 		}
 	}
