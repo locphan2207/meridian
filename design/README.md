@@ -1181,7 +1181,10 @@ decision was made is not recoverable from the code.
   to operations the server already had (rename, sign out everywhere, delete),
   and adds an action page that dispatches Identity Platform's mail links on
   `mode`, because `/reset` was the only action URL and ignored it. No devices
-  list: session cookies cannot be enumerated.
+  list: session cookies cannot be enumerated. The owner confirmed the six open decisions
+  as proposed the same day: optional name, re-authentication after ten
+  minutes, a new password signing out other sessions, delete by typing the
+  email, JSON plus a CSV per list, and ⌘ ,.
 - **2026-12-01 — Notes, designed** (`design/notes.md`; no product code). A
   private timeline of notes per name, written and read in a seventh drawer tab
   and on the chart, where a note is a pin on the line at its date and price.
