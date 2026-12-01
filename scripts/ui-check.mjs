@@ -4054,7 +4054,7 @@ async function suiteAccount(browser) {
 		const n = await rows.count();
 		check(`${where}: notes eyebrow counts the names`, eyebrows[1] === `Notes · ${n} ${n === 1 ? 'name' : 'names'}`, { eyebrows, n });
 		const hrefs = await rows.evaluateAll((as) => as.map((a) => a.getAttribute('href')));
-		check(`${where}: a notes row links to its Notes tab`, n > 0 && hrefs.every((h) => /^\/terminal\/[A-Z.]+\/notes$/.test(h)), { hrefs });
+		check(`${where}: a notes row links to its Notes tab`, n > 0 && hrefs.every((h) => /^\/terminal\/[A-Z.]+\?tab=notes$/.test(h)), { hrefs });
 		const cut = await page.locator('#lists .index a', { hasText: 'MSFT' }).locator('.line').evaluate((el) => el.scrollWidth > el.clientWidth).catch(() => null);
 		check(`${where}: a long first line is cut, not wrapped`, cut === true, { cut });
 		if (width === 390) {

@@ -10,7 +10,6 @@ import {
 	insertTag,
 	moveSince,
 	newestFirst,
-	notesHref,
 	noteFromStore,
 	noteIndexRow,
 	parseNoteCreate,
@@ -422,15 +421,5 @@ describe('one name’s notes, as stored', () => {
 		expect(noteFromStore({ ...stored, writtenAt: '1' })).toBeUndefined();
 		expect(noteFromStore({ ...stored, about: 'Nov 28' })).toBeUndefined();
 		expect(noteFromStore(null)).toBeUndefined();
-	});
-});
-
-describe('notesHref', () => {
-	it('is the terminal address with the Notes tab, as /earnings and /signals are', () => {
-		expect(notesHref('AAPL')).toBe('/terminal/AAPL/notes');
-	});
-	it('upper-cases and trims, and encodes a class separator safely', () => {
-		expect(notesHref(' brk.b ')).toBe('/terminal/BRK.B/notes');
-		expect(notesHref('a/b')).toBe('/terminal/A%2FB/notes');
 	});
 });

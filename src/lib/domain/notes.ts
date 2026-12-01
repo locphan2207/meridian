@@ -412,14 +412,3 @@ export function noteFromStore(raw: unknown): ApiNote | undefined {
 	if (typeof r.editedAt === 'number' && Number.isFinite(r.editedAt)) note.editedAt = r.editedAt;
 	return note;
 }
-
-/**
- * Where a name opens on its Notes tab: `/terminal/AAPL/notes`, the address
- * form `/terminal/AAPL/earnings` and `/terminal/AAPL/signals` already use for
- * their tabs — a route that selects the tab and hands over to the terminal's
- * own address. One function so the account page's index, the Notes tab (#318)
- * and search's "Your notes" (#320) cannot spell it three ways.
- */
-export function notesHref(symbol: string): string {
-	return `/terminal/${encodeURIComponent(symbol.trim().toUpperCase())}/notes`;
-}

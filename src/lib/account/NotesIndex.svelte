@@ -2,7 +2,8 @@
 	import NoteText from '$lib/notes/NoteText.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { notePreview, notesCount, writtenDay } from '$lib/domain/accountPage';
-	import { notesHref, sortNoteIndex } from '$lib/domain/notes';
+	import { sortNoteIndex } from '$lib/domain/notes';
+	import { notesHref } from '$lib/domain/notesLink';
 	import { notes } from '$lib/state/notes.svelte';
 
 	/**
