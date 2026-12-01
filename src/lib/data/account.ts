@@ -24,6 +24,8 @@ import {
 	API,
 	isApiError,
 	type ApiAccount,
+	type ApiActionResult,
+	type ApiAppliedMode,
 	type ApiError,
 	type ApiList,
 	type ApiProfilePatch
@@ -85,6 +87,10 @@ export const requestPasswordReset = (email: string) => post<void>(API.resetPassw
 
 export const confirmPasswordReset = (code: string, password: string) =>
 	post<void>(API.confirmPasswordReset(), { code, password });
+
+/** A confirm, change-email or undo code from a mail's link, applied (#324). */
+export const applyActionCode = (mode: ApiAppliedMode, oobCode: string) =>
+	post<ApiActionResult>(API.applyAction(), { mode, oobCode });
 
 /**
  * The signed-in account, `null` for a visitor without one, or the `ApiError`

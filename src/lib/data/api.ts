@@ -2198,6 +2198,29 @@ export interface ApiProfilePatch {
 	prefs?: ApiPrefsPatch;
 }
 
+/**
+ * The `mode` Identity Platform puts on every account mail's link (#324).
+ *
+ * One action URL serves all four, so the page dispatches on this. Anything else
+ * is not a link Meridian sends and is a 404, never a guess.
+ */
+export const ACTION_MODES = ['resetPassword', 'verifyEmail', 'verifyAndChangeEmail', 'recoverEmail'] as const;
+export type ApiActionMode = (typeof ACTION_MODES)[number];
+
+/** The three modes `POST /api/auth/action` applies; a reset keeps its own route. */
+export type ApiAppliedMode = Exclude<ApiActionMode, 'resetPassword'>;
+
+/**
+ * `POST /api/auth/action` `{ mode, oobCode }`, answered.
+ *
+ * `email` is the address the account has now: confirmed, changed to, or
+ * restored. Absent only when the identity provider did not say.
+ */
+export interface ApiActionResult {
+	mode: ApiAppliedMode;
+	email?: string;
+}
+
 /* ---- Where each of those lives ------------------------------------------ */
 
 const list = (symbols: string[]) => symbols.map((s) => s.toUpperCase()).join(',');
@@ -2263,6 +2286,7 @@ export const API = {
 	signout: () => '/api/auth/signout',
 	resetPassword: () => '/api/auth/reset',
 	confirmPasswordReset: () => '/api/auth/reset/confirm',
+	applyAction: () => '/api/auth/action',
 	me: () => '/api/me',
 	list: (id: string) => `/api/me/lists/${encodeURIComponent(id)}`,
 

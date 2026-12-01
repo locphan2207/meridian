@@ -15,7 +15,7 @@
  * repository still runs.
  */
 
-import type { ApiList, ApiPrefs, SubscriptionStatus } from '$lib/data/api';
+import type { ApiAppliedMode, ApiList, ApiPrefs, SubscriptionStatus } from '$lib/data/api';
 
 /**
  * A failure with a status attached.
@@ -123,6 +123,17 @@ export interface Identity {
 	confirmPasswordReset(code: string, password: string): Promise<void>;
 
 	deleteUser(uid: string): Promise<void>;
+
+	/**
+	 * Applies a confirm, change-email or undo code from a mail's link (#324).
+	 *
+	 * Resolves with the address the account has afterwards, when the provider
+	 * says. A code that is unknown, used, expired, of another mode — or a change
+	 * to an address another account has taken since — throws one
+	 * `AccountError(400, actionFailure(mode), 'action_link_invalid')`, the same
+	 * for every cause, so the link cannot be used to learn who has an account.
+	 */
+	applyActionCode(mode: ApiAppliedMode, code: string): Promise<{ email?: string }>;
 }
 
 /**
