@@ -1946,7 +1946,11 @@ async function suitePhone(browser) {
 		['politicians', '/politicians'],
 		['politician', '/politicians/P000197'],
 		['signin', '/signin'],
-		['signup', '/signup']
+		['signup', '/signup'],
+		// The email action page (#324): the reset form, and a link it cannot use
+		// (no code, so the page says so without a request).
+		['action-reset', '/account/action?mode=resetPassword&oobCode=check-ui'],
+		['action', '/account/action?mode=verifyAndChangeEmail']
 	]) {
 		const view = await browser.newPage({
 			viewport: { width: 390, height: 844 },
@@ -3745,6 +3749,53 @@ async function suiteAuth(browser) {
 	}
 
 	/*
+	 * The email action page (#324): one landing page for every account mail,
+	 * dispatched on `mode`, with `/reset` redirecting to it.
+	 */
+	{
+		const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+		const log = instrument(page);
+		const heading = () => page.locator('h2').first().textContent().catch(() => null);
+
+		for (const path of ['/account/action?mode=bogus&oobCode=x', '/account/action?oobCode=x']) {
+			await open(page, path);
+			await sleep(800);
+			check(`${path}: an unknown or missing mode is a 404`, (await heading()) === 'Link not recognised', {
+				heading: await heading()
+			});
+		}
+
+		await open(page, '/reset?oobCode=check-ui&lang=en');
+		await sleep(800);
+		const landed = new URL(page.url());
+		check(
+			'an old /reset link lands on the action page as a reset, its query kept',
+			landed.pathname === '/account/action' &&
+				landed.searchParams.get('mode') === 'resetPassword' &&
+				landed.searchParams.get('oobCode') === 'check-ui' &&
+				landed.searchParams.get('lang') === 'en',
+			{ url: page.url() }
+		);
+		check('the reset form is drawn there', (await heading()) === 'Choose a new password', {
+			heading: await heading()
+		});
+
+		await assertClean(log, 'action page');
+
+		// Refused on purpose, so its 400 is not checked as a fault.
+		await open(page, '/account/action?mode=verifyAndChangeEmail&oobCode=check-ui-unknown');
+		await sleep(1500);
+		const refused = await page.getByRole('alert').textContent().catch(() => null);
+		check(
+			'a change link that cannot be used says so in the design’s words',
+			refused === "That link can't be used. Your email is unchanged." || /Too many attempts/.test(refused ?? ''),
+			{ refused }
+		);
+		await shot(page, 'auth-action-refused');
+		await page.close();
+	}
+
+	/*
 	 * Signing in, against a real account.
 	 *
 	 * This used to click "Sign in" on an empty form and expect the terminal,
@@ -3917,7 +3968,8 @@ async function suiteContrast(browser) {
 		['politician', '/politicians/P000197'],
 		['signin', '/signin'],
 		['signup', '/signup'],
-		['reset', '/reset']
+		['reset', '/reset'],
+		['action', '/account/action?mode=verifyAndChangeEmail']
 	]) {
 		const view = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 		const viewLog = instrument(view);

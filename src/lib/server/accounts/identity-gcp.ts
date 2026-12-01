@@ -31,9 +31,18 @@
  * defence this architecture switches off.
  */
 
+import type { ApiAppliedMode } from '$lib/data/api';
+import { actionFailure, addressAfter } from '$lib/domain/accountAction';
 import { AccountError } from './ports';
 import type { Identity, IdentityUser, Session } from './ports';
 import { accountsConfig } from './config';
+
+/** Identity Platform's `requestType` for each mode the action page applies. */
+const REQUEST_TYPE: Record<ApiAppliedMode, string> = {
+	verifyEmail: 'VERIFY_EMAIL',
+	verifyAndChangeEmail: 'VERIFY_AND_CHANGE_EMAIL',
+	recoverEmail: 'RECOVER_EMAIL'
+};
 
 const IDENTITY_REST = 'https://identitytoolkit.googleapis.com/v1/accounts';
 
@@ -55,7 +64,11 @@ interface SignInResponse {
  * mapping of those codes onto ours is the only interesting part of this file —
  * see `translate`.
  */
-async function rest<T>(method: string, body: Record<string, unknown>): Promise<T> {
+async function rest<T>(
+	method: string,
+	body: Record<string, unknown>,
+	{ token = true }: { token?: boolean } = {}
+): Promise<T> {
 	const { apiKey } = accountsConfig();
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -65,7 +78,8 @@ async function rest<T>(method: string, body: Record<string, unknown>): Promise<T
 		response = await fetch(`${IDENTITY_REST}:${method}?key=${encodeURIComponent(apiKey)}`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ ...body, returnSecureToken: true }),
+			// `token: false` for a call whose tokens would only be thrown away.
+			body: JSON.stringify(token ? { ...body, returnSecureToken: true } : body),
 			signal: controller.signal
 		});
 	} catch (e) {
@@ -250,6 +264,36 @@ export function gcpIdentity(): Identity {
 		async deleteUser(uid) {
 			const auth = await admin();
 			await auth.deleteUser(uid);
+		},
+
+		async applyActionCode(mode, code) {
+			// Every refusal is the one sentence: a used code and a change to an
+			// address taken since (`EMAIL_EXISTS`) must not be told apart. A
+			// throttle or an outage keeps its own status and words.
+			const refused = () => new AccountError(400, actionFailure(mode), 'action_link_invalid');
+			const keep = (e: unknown) =>
+				e instanceof AccountError && (e.status === 429 || e.status >= 500) ? e : refused();
+
+			// `resetPassword` with a code and no password only reads it — the
+			// REST half of the SDK's `checkActionCode` — so a code of another
+			// kind is refused here, before anything is applied.
+			let checked: { requestType?: string; email?: string; newEmail?: string };
+			try {
+				checked = await rest('resetPassword', { oobCode: code }, { token: false });
+			} catch (e) {
+				throw keep(e);
+			}
+			if (checked.requestType !== REQUEST_TYPE[mode]) throw refused();
+
+			let applied: { email?: string };
+			try {
+				applied = await rest('update', { oobCode: code }, { token: false });
+			} catch (e) {
+				throw keep(e);
+			}
+
+			const email = addressAfter(mode, checked) ?? applied.email;
+			return email ? { email } : {};
 		}
 	} satisfies Identity;
 }
