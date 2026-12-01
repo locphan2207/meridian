@@ -2389,15 +2389,12 @@ export const PRIMARY_LIST = 'watchlist';
  * ------------------------------------------------------------------------ */
 
 /**
- * One name's notes in the export.
- *
- * `notes` is `ApiNote[]` once the notes wire types (#311) are on main; until
- * the notes store (#314) exists the export carries none at all, so the element
- * type is left open here rather than copied ahead of the real one.
+ * One name's notes in the export, each as the wire's `ApiNote`. Until the
+ * notes store (#314) exists the export carries none.
  */
 export interface ApiExportedNotes {
 	symbol: string;
-	notes: readonly unknown[];
+	notes: ApiNote[];
 }
 
 /** The downloaded file, exactly as the server answered it. */

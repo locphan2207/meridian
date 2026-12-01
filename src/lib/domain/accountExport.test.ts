@@ -9,8 +9,9 @@ import {
 } from './accountExport';
 
 const list = (id: string, symbols: string[]) => ({ id, name: id, symbols, updatedAt: 0 });
+const note = (j: number) => ({ id: `n${j}`, text: '', writtenAt: 0, about: '2026-11-29' });
 const notes = (...counts: number[]) =>
-	counts.map((n, i) => ({ symbol: `S${i}`, notes: Array.from({ length: n }, () => ({})) }));
+	counts.map((n, i) => ({ symbol: `S${i}`, notes: Array.from({ length: n }, (_, j) => note(j)) }));
 
 describe('the file names', () => {
 	it('dates the JSON', () => {
