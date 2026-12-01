@@ -7,8 +7,8 @@
 	 *
 	 * "since" is the move from the note's price to `headline`, signed and drawn
 	 * in `--up-text` / `--down-text`: the one place a gain or loss colour
-	 * belongs on a note. `kept` is edit mode's record: "since" is left out,
-	 * because it is not part of what the note keeps.
+	 * belongs on a note. `kept` is edit mode's record, dimmed: "since" is left
+	 * out, because it is not part of what the note keeps.
 	 */
 	import type { ApiNote } from '$lib/data/api';
 	import { noteMetaParts } from '$lib/domain/noteView';
@@ -28,7 +28,7 @@
 </script>
 
 {#if parts.length}
-	<p class="meta">
+	<p class="meta" class:kept>
 		{#each parts as part (part.kind)}
 			<span class="part">{part.label}
 				<b class:up={part.kind === 'since' && part.direction === 'up'} class:down={part.kind === 'since' && part.direction === 'down'}
@@ -54,6 +54,11 @@
 	b {
 		font-weight: 400;
 		color: var(--ink-value);
+	}
+
+	/* Edit mode's record, dimmed by ink rather than opacity, so it keeps AA. */
+	.kept b {
+		color: var(--ink-label);
 	}
 
 	b.up {
