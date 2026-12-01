@@ -28,6 +28,7 @@ import {
 	MIN_REFRESH_SECONDS,
 	normaliseEmail,
 	normaliseName,
+	requireName,
 	normaliseSymbol,
 	normaliseSymbols,
 	openingSymbol,
@@ -75,10 +76,24 @@ describe('normaliseName', () => {
 		expect(normaliseName('Ada\nKing')).toBe('Ada King');
 	});
 
-	it('refuses blank, over-long, and non-whitespace control characters', () => {
-		expect(codeOf(() => normaliseName('  '))).toBe('name_required');
+	it('treats none, empty and whitespace-only as no name, never ""', () => {
+		expect(normaliseName(undefined)).toBeUndefined();
+		expect(normaliseName(null)).toBeUndefined();
+		expect(normaliseName('')).toBeUndefined();
+		expect(normaliseName(' \t\n ')).toBeUndefined();
+	});
+
+	it('refuses over-long and control characters in a name that is given', () => {
 		expect(codeOf(() => normaliseName('x'.repeat(MAX_NAME_LENGTH + 1)))).toBe('name_too_long');
 		expect(codeOf(() => normaliseName(`Ada${String.fromCharCode(0)}King`))).toBe('name_invalid');
+	});
+});
+
+describe('requireName', () => {
+	it('keeps the rule where a name is still required', () => {
+		expect(requireName(' Ada  King ')).toBe('Ada King');
+		expect(codeOf(() => requireName('  '))).toBe('name_required');
+		expect(codeOf(() => requireName(undefined))).toBe('name_required');
 	});
 });
 
@@ -111,11 +126,15 @@ describe('initialsOf', () => {
 		expect(initialsOf('Prince')).toBe('P');
 	});
 
-	it('falls back to the email when there is no name', () => {
-		// The local part, not the domain: `ada.lovelace@desk.com` is a person
-		// called Ada Lovelace, not one called Ada Com.
-		expect(initialsOf(undefined, 'ada.lovelace@desk.com')).toBe('AL');
+	it('falls back to the first letter of the address when there is no name', () => {
+		expect(initialsOf(undefined, 'ada.lovelace@desk.com')).toBe('A');
 		expect(initialsOf('', 'grace@desk.com')).toBe('G');
+		expect(initialsOf('   ', 'zed@desk.com')).toBe('Z');
+		expect(initialsOf(undefined, '')).toBe('?');
+	});
+
+	it('leaves a given name as it was', () => {
+		expect(initialsOf('Ada Lovelace', 'zed@desk.com')).toBe('AL');
 	});
 });
 
