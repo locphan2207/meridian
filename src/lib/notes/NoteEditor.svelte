@@ -22,6 +22,7 @@
 	 */
 	import type { Snippet } from 'svelte';
 	import { NOTE_MAX_CHARS, type TagEdit } from '$lib/domain/notes';
+	import { tagQuery } from '$lib/domain/noteView';
 	import NoteText from './NoteText.svelte';
 	import TagButtons from './TagButtons.svelte';
 	import TagSuggest from './TagSuggest.svelte';
@@ -66,6 +67,16 @@
 	let area = $state<HTMLTextAreaElement>();
 	let suggest = $state<ReturnType<typeof TagSuggest>>();
 	let cursor = $state(0);
+	let field = $state<HTMLDivElement>();
+	let marker = $state<HTMLSpanElement>();
+	/** Where the `#` list hangs: under the `#` being typed, kept inside the box. */
+	let place = $state({ top: 0, left: 0 });
+
+	/** The `#` list's `min-width` and its inset, so it is kept inside the box. */
+	const SUGGEST_WIDTH = 188;
+
+	/** Where the tag being typed starts; the `#` list opens under it. */
+	const hash = $derived(tagQuery(text, cursor)?.start);
 
 	const blank = $derived(!text.trim());
 	const canSave = $derived(!blank && !pending);
@@ -82,6 +93,15 @@
 	$effect(() => {
 		// Synchronising an outside system: focus, once, when asked to.
 		if (autofocus && area) focus();
+	});
+
+	$effect(() => {
+		// Synchronising an outside system: the layout says where the `#` sits.
+		if (hash === undefined || !marker || !field) return;
+		void text;
+		const line = parseFloat(getComputedStyle(marker).lineHeight) || 0;
+		const room = field.clientWidth - SUGGEST_WIDTH;
+		place = { top: marker.offsetTop + line + 2, left: Math.max(0, Math.min(marker.offsetLeft - 4, room)) };
 	});
 
 	function track() {
@@ -112,8 +132,12 @@
 </script>
 
 <div class="editor" class:pending>
-	<div class="field">
+	<div class="field" bind:this={field}>
 		<div class="mirror" aria-hidden="true"><NoteText text={`${text}\n`} mirror /></div>
+		{#if hash !== undefined}
+			<!-- The text up to the `#`, laid out as the mirror lays it out, to find where the `#` is. -->
+			<div class="mirror measure" aria-hidden="true">{text.slice(0, hash)}<span bind:this={marker}>#</span></div>
+		{/if}
 		<textarea
 			bind:this={area}
 			bind:value={text}
@@ -137,15 +161,10 @@
 			onfocus={track}
 			{onkeydown}
 		></textarea>
-		<TagSuggest bind:this={suggest} {text} {cursor} id="{id}-tags" onpick={apply} />
-	</div>
-
-	{#if kept}
-		<div class="kept">
-			{@render kept()}
-			<span class="kept-word">kept as saved</span>
+		<div class="anchor" style:top="{place.top}px" style:left="{place.left}px">
+			<TagSuggest bind:this={suggest} {text} {cursor} id="{id}-tags" onpick={apply} />
 		</div>
-	{/if}
+	</div>
 
 	<div class="foot">
 		<TagButtons {text} {cursor} disabled={pending} onchange={apply} />
@@ -170,6 +189,13 @@
 			</button>
 		</span>
 	</div>
+
+	{#if kept}
+		<div class="kept">
+			{@render kept()}
+			<span class="kept-word">kept as saved</span>
+		</div>
+	{/if}
 
 	{#if failed}
 		<p class="failure" id="{id}-failed" role="alert">
@@ -243,13 +269,13 @@
 		color: transparent;
 	}
 
-	.field :global(.suggest) {
-		top: calc(100% + 4px);
-		left: 8px;
+	.measure {
+		visibility: hidden;
 	}
 
-	.pending .field {
-		opacity: 0.6;
+	.anchor {
+		position: absolute;
+		z-index: 5;
 	}
 
 	.kept {
@@ -257,7 +283,6 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 4px 14px;
-		opacity: 0.75;
 	}
 
 	.kept-word {

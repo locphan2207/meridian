@@ -122,7 +122,8 @@
 		<div class="grid">
 			<div class="card" data-case="rest">
 				<span class="k">at rest · live</span>
-				<p class="dim"><NoteText text="Holding through the March print. Out on a close under the 200-day. #bullish" /></p>
+				<!-- The note under a delete question dims (design §6): not the text being read. -->
+				<p class="dim" data-contrast-exempt><NoteText text="Holding through the March print. Out on a close under the 200-day. #bullish" /></p>
 				{#if confirmOpen}
 					<DeleteConfirm
 						onkeep={() => {
@@ -141,7 +142,7 @@
 			</div>
 			<div class="card" data-case="failed">
 				<span class="k">failed</span>
-				<p class="dim"><NoteText text="Holding through the March print. #bullish" /></p>
+				<p class="dim" data-contrast-exempt><NoteText text="Holding through the March print. #bullish" /></p>
 				<DeleteConfirm failed onkeep={() => {}} ondelete={() => {}} />
 			</div>
 		</div>

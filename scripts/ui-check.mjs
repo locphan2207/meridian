@@ -1950,7 +1950,10 @@ async function suitePhone(browser) {
 		// The email action page (#324): the reset form, and a link it cannot use
 		// (no code, so the page says so without a request).
 		['action-reset', '/account/action?mode=resetPassword&oobCode=check-ui'],
-		['action', '/account/action?mode=verifyAndChangeEmail']
+		['action', '/account/action?mode=verifyAndChangeEmail'],
+		// The shared note components (#315), every state, on the dev-only
+		// fixture page — what the Notes tab and the chart draw them from.
+		['notes-components', '/dev/notes']
 	]) {
 		const view = await browser.newPage({
 			viewport: { width: 390, height: 844 },
@@ -4109,7 +4112,10 @@ async function suiteContrast(browser) {
 		['signin', '/signin'],
 		['signup', '/signup'],
 		['reset', '/reset'],
-		['action', '/account/action?mode=verifyAndChangeEmail']
+		['action', '/account/action?mode=verifyAndChangeEmail'],
+		// The shared note components (#315), every state, on the dev-only
+		// fixture page — what the Notes tab and the chart draw them from.
+		['notes-components', '/dev/notes']
 	]) {
 		const view = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 		const viewLog = instrument(view);

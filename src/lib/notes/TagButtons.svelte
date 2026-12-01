@@ -2,7 +2,8 @@
 	/**
 	 * The three sentiment tags as buttons under a note's box (`design/notes.md`,
 	 * section 5), drawn exactly as the tokens look in the text, dimmed until
-	 * hovered; the selected one carries a 1.5px cyan ring.
+	 * hovered — the fill, not the word, so the word keeps its contrast — and
+	 * the selected one carries a 1.5px cyan ring.
 	 *
 	 * The selection is not state: it is `sentimentOf(text)`, so typing a whole
 	 * tag selects its button and deleting it clears it. A click writes the tag
@@ -38,7 +39,7 @@
 	/** The one button in the tab order: the selected tag, else the first. */
 	const stop = $derived(selected ?? NOTE_TAGS[0]);
 
-	const buttons: HTMLButtonElement[] = [];
+	let group = $state<HTMLDivElement>();
 
 	function pick(tag: NoteTag) {
 		if (disabled) return;
@@ -55,14 +56,13 @@
 		const next = stepTag(index, event.key);
 		if (next === undefined) return;
 		event.preventDefault();
-		buttons[next]?.focus();
+		group?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus();
 	}
 </script>
 
-<div class="tags" role="radiogroup" aria-label={label} aria-disabled={disabled || undefined}>
+<div class="tags" bind:this={group} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined}>
 	{#each NOTE_TAGS as tag, i (tag)}
 		<button
-			bind:this={buttons[i]}
 			type="button"
 			role="radio"
 			class="tag"
@@ -94,11 +94,10 @@
 		font-size: var(--text-ui);
 		line-height: 1.4;
 		white-space: nowrap;
-		background: var(--tag-fill);
+		background: color-mix(in srgb, var(--tag-fill) 55%, transparent);
 		color: var(--tag-ink);
-		opacity: 0.72;
 		cursor: pointer;
-		transition: opacity var(--dur-hover) var(--ease);
+		transition: background-color var(--dur-hover) var(--ease);
 	}
 
 	/* The hit area reaches `--target` without growing the token. */
@@ -115,7 +114,7 @@
 	.tag:hover:not(:disabled),
 	.tag:focus-visible,
 	.tag[aria-checked='true'] {
-		opacity: 1;
+		background: var(--tag-fill);
 	}
 
 	.tag[aria-checked='true'] {
