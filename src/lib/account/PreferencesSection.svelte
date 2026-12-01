@@ -108,6 +108,7 @@
 	}
 
 	.segment {
+		min-width: var(--target);
 		min-height: var(--target);
 		padding: 3px 10px;
 		border-radius: var(--r-chip);
