@@ -129,3 +129,10 @@ export const putList = (id: string, symbols: string[]) =>
 	});
 
 export const deleteAccount = () => call<void>(API.me(), { method: 'DELETE' });
+
+/**
+ * Changes the password, signed in (#327). `current` only when re-auth is due;
+ * 204 with this browser's cookie renewed and every other session ended.
+ */
+export const changePassword = (input: { current?: string; next: string }) =>
+	post<void>(API.password(), input);

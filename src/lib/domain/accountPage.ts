@@ -54,31 +54,59 @@ export function memberSince(createdAt: number, timeZone?: string): string {
 }
 
 /**
- * The session cookie's lifetime when "Remember me" was ticked, the sign-in
- * form's default: `SESSION_DAYS` on the server, five unless configured.
- */
-export const SESSION_DAYS = 5;
-
-/**
- * "Signed in Nov 28, 9:14 PM PST" and "ends Dec 3", from `ApiUser.authAt`.
+ * "Signed in Nov 28, 9:14 PM PST" and "ends Dec 3", from `ApiUser.authAt` and
+ * `ApiUser.sessionEndsAt`.
+ *
+ * The end is the verified cookie's own expiry, never the sign-in plus an
+ * assumed lifetime: a sign-in without "Keep me signed in" lasts a day, and
+ * the server's lifetime is configurable. Absent, the line says when the
+ * session began and nothing about when it ends.
  *
  * Every time is the reader's clock (CLAUDE.md, Provenance). The year is said
  * only when either date is not in the reader's current year.
  */
 export function sessionLine(
 	authAt: number,
+	endsAt: number | undefined,
 	now: number = Date.now(),
 	timeZone?: string
-): { signedIn: string; ends: string } {
+): { signedIn: string; ends?: string } {
 	const at = readerClock(authAt, timeZone);
-	const end = readerClock(authAt + SESSION_DAYS * 86_400_000, timeZone);
 	const year = readerClock(now, timeZone).date.slice(0, 4);
-	const atYear = at.date.slice(0, 4) !== year;
-	const endYear = end.date.slice(0, 4) !== year;
-	return {
-		signedIn: `Signed in ${dayWords(at.date, atYear)}, ${twelveHour(at.minutes)} ${at.zone}`,
-		ends: `ends ${dayWords(end.date, endYear)}`
-	};
+	const signedIn = `Signed in ${dayWords(at.date, at.date.slice(0, 4) !== year)}, ${twelveHour(at.minutes)} ${at.zone}`;
+	if (endsAt === undefined || !Number.isFinite(endsAt)) return { signedIn };
+	const end = readerClock(endsAt, timeZone);
+	return { signedIn, ends: `ends ${dayWords(end.date, end.date.slice(0, 4) !== year)}` };
+}
+
+/* ---- Password ------------------------------------------------------------ */
+
+/**
+ * How close Identity Platform's `passwordUpdatedAt` may sit to the account's
+ * creation and still be the password it was created with. The two are not
+ * one stamp: `ApiUser.createdAt` is written by our store after Identity
+ * Platform's sign-up and a second call to name the account have answered, so
+ * it trails the password's own time by those round trips — a second or two,
+ * at most two ten-second timeouts. A minute covers that with room, and a
+ * reader who changes a password in the account's first minute is told
+ * "Never changed" about a password they chose a minute ago, which is close
+ * to true.
+ */
+export const NEVER_CHANGED_WITHIN_MS = 60_000;
+
+/**
+ * The Password row's value line: "Changed Oct 31, 2026" on the reader's
+ * calendar, "Never changed" while the password is the one the account was
+ * created with, and an em dash when Identity Platform did not say.
+ */
+export function passwordLine(
+	passwordUpdatedAt: number | undefined,
+	createdAt: number,
+	timeZone?: string
+): string {
+	if (passwordUpdatedAt === undefined || !Number.isFinite(passwordUpdatedAt)) return '—';
+	if (Math.abs(passwordUpdatedAt - createdAt) <= NEVER_CHANGED_WITHIN_MS) return 'Never changed';
+	return `Changed ${dayWords(readerClock(passwordUpdatedAt, timeZone).date, true)}`;
 }
 
 /* ---- Delete -------------------------------------------------------------- */

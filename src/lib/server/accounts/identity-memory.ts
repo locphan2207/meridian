@@ -25,6 +25,8 @@ interface Record_ {
 	passwordHash: string;
 	/** Sessions minted before this instant no longer verify. */
 	revokedBefore: number;
+	/** When the password was last set, epoch ms — the creation, a reset, a change. */
+	passwordUpdatedAt: number;
 }
 
 interface Handle {
@@ -100,7 +102,8 @@ export function memoryIdentity(now: () => number = Date.now): MemoryIdentity {
 			const record: Record_ = {
 				user,
 				passwordHash: await hashPassword(password),
-				revokedBefore: 0
+				revokedBefore: 0,
+				passwordUpdatedAt: at
 			};
 			byEmail.set(email, record);
 			byUid.set(user.uid, record);
@@ -151,7 +154,12 @@ export function memoryIdentity(now: () => number = Date.now): MemoryIdentity {
 			if (!record) return null;
 			if (checkRevoked && handle.authAt < record.revokedBefore) return null;
 
-			return { uid: handle.uid, email: record.user.email, authAt: handle.authAt };
+			return {
+				uid: handle.uid,
+				email: record.user.email,
+				authAt: handle.authAt,
+				expiresAt: handle.expiresAt
+			};
 		},
 
 		async revokeSessions(uid) {
@@ -191,6 +199,7 @@ export function memoryIdentity(now: () => number = Date.now): MemoryIdentity {
 			}
 			resets.delete(code);
 			record.passwordHash = await hashPassword(password);
+			record.passwordUpdatedAt = now();
 			// A new password ends the old sessions, as Identity Platform's does.
 			record.revokedBefore = now();
 			for (const [cookie, handle] of sessions) {
@@ -246,6 +255,17 @@ export function memoryIdentity(now: () => number = Date.now): MemoryIdentity {
 			record.user.emailVerified = true;
 			byEmail.set(to, record);
 			return { email: to };
+		},
+
+		async changePassword(uid, password) {
+			const record = byUid.get(uid);
+			if (!record) throw new AccountError(401, 'Sign in again', 'unauthenticated');
+			record.passwordHash = await hashPassword(password);
+			record.passwordUpdatedAt = now();
+		},
+
+		async passwordUpdatedAt(uid) {
+			return byUid.get(uid)?.passwordUpdatedAt;
 		}
 	} satisfies MemoryIdentity;
 }

@@ -146,7 +146,11 @@ describe('signing up', () => {
 		const serialised = JSON.stringify(account);
 
 		expect(serialised).not.toContain(ACCOUNT.password);
-		expect(serialised).not.toMatch(/scrypt|idToken|refreshToken|password/i);
+		// `passwordUpdatedAt` is a time, the one key allowed to name the password.
+		expect(typeof account.user.passwordUpdatedAt).toBe('number');
+		expect(serialised.replace('"passwordUpdatedAt"', '')).not.toMatch(
+			/scrypt|idToken|refreshToken|password/i
+		);
 	});
 
 	it('holds the password to the rule the form states', async () => {
@@ -549,5 +553,167 @@ describe('the email action link (#324)', () => {
 		const ip = '198.51.100.99';
 		for (let i = 0; i < 10; i++) await apply('verifyEmail', 'nope', ip).catch(() => {});
 		await expect(apply('verifyEmail', 'nope', ip)).rejects.toMatchObject({ name: 'Throttled' });
+	});
+});
+
+describe('changing the password, signed in (#327)', () => {
+	const NEXT = 'difference-engine-2';
+	let skew = 0;
+
+	beforeEach(() => {
+		// The identity's clock, so a session can be signed in "eleven minutes
+		// ago" while the operation reads the real one.
+		skew = 0;
+		setDrivers({ identity: memoryIdentity(() => Date.now() - skew), store: memoryStore() });
+	});
+
+	/** Ada, signed in on this browser `ageMs` ago, with the session the hooks would resolve. */
+	async function signedIn(ageMs = 0, ip = '198.51.100.20', remember = true) {
+		const desk = caller(ip);
+		skew = ageMs;
+		await accounts.signUp({ ...ACCOUNT, remember }, desk.caller);
+		skew = 0;
+		return { ...desk, session: await revoked(desk.store) };
+	}
+
+	/** The session a cookie jar holds, verified as a write would: with `checkRevoked`. */
+	async function revoked(store: Map<string, string>) {
+		const raw = store.get(sessionCookieName());
+		return raw ? drivers().identity.verifySession(raw, true) : null;
+	}
+
+	it('needs no current password inside ten minutes', async () => {
+		const ada = await signedIn(9 * 60_000);
+		await expect(accounts.changePassword({ next: NEXT }, ada.caller, ada.session)).resolves.toBeUndefined();
+		await expect(
+			accounts.signIn({ email: ACCOUNT.email, password: NEXT }, caller('192.0.2.60').caller)
+		).resolves.toBeDefined();
+	});
+
+	it('asks for it once the sign-in is over ten minutes old, with the sign-in failure’s words', async () => {
+		const ada = await signedIn(11 * 60_000);
+
+		const missing = await accounts.changePassword({ next: NEXT }, ada.caller, ada.session).catch((e) => e);
+		expect(missing).toMatchObject({ status: 401, code: 'bad_credentials', field: 'current' });
+		expect(missing.message).toBe('Email or password is incorrect');
+
+		const wrong = await accounts
+			.changePassword({ current: 'not-the-password-1', next: NEXT }, ada.caller, ada.session)
+			.catch((e) => e);
+		expect(wrong).toMatchObject({ status: 401, code: 'bad_credentials', field: 'current' });
+		expect(wrong.message).toBe(missing.message);
+
+		// Neither changed anything.
+		await expect(
+			accounts.signIn({ email: ACCOUNT.email, password: ACCOUNT.password }, caller('192.0.2.61').caller)
+		).resolves.toBeDefined();
+
+		await expect(
+			accounts.changePassword({ current: ACCOUNT.password, next: NEXT }, ada.caller, ada.session)
+		).resolves.toBeUndefined();
+	});
+
+	it('holds the new password to the rule, naming the field', async () => {
+		const ada = await signedIn();
+		for (const next of ['short-1', 'onlylettersinhere', '', undefined]) {
+			await expect(accounts.changePassword({ next }, ada.caller, ada.session)).rejects.toMatchObject({
+				field: 'next'
+			});
+		}
+		const weak = await accounts.changePassword({ next: 'onlylettersinhere' }, ada.caller, ada.session).catch((e) => e);
+		expect(weak).toMatchObject({ code: 'password_weak', field: 'next' });
+		const response = accounts.accountFailure(weak);
+		expect(response.status).toBe(422);
+
+		// The old password still works: a refusal changes nothing.
+		await expect(
+			accounts.signIn({ email: ACCOUNT.email, password: ACCOUNT.password }, caller('192.0.2.62').caller)
+		).resolves.toBeDefined();
+	});
+
+	it('checks the current password before the rule when re-auth is due', async () => {
+		const ada = await signedIn(11 * 60_000);
+		await expect(
+			accounts.changePassword({ current: 'wrong-guess-1', next: 'weak' }, ada.caller, ada.session)
+		).rejects.toMatchObject({ status: 401, field: 'current' });
+	});
+
+	it('signs out every other session and keeps this one', async () => {
+		const ada = await signedIn();
+		const laptop = caller('192.0.2.63');
+		await accounts.signIn({ email: ACCOUNT.email, password: ACCOUNT.password }, laptop.caller);
+		expect(await revoked(laptop.store)).not.toBeNull();
+		const before = ada.store.get(sessionCookieName());
+
+		await accounts.changePassword({ next: NEXT }, ada.caller, ada.session);
+
+		// The other browser's cookie fails the write path's check, and the read path's.
+		expect(await revoked(laptop.store)).toBeNull();
+		expect(await sessionOf(laptop.store)).toBeNull();
+
+		// This browser holds a new cookie, and it passes `checkRevoked`.
+		const after = ada.store.get(sessionCookieName());
+		expect(after).toBeDefined();
+		expect(after).not.toBe(before);
+		const kept = await revoked(ada.store);
+		expect(kept?.uid).toBe(ada.session?.uid);
+
+		// The old password is gone; the new one signs in.
+		await expect(
+			accounts.signIn({ email: ACCOUNT.email, password: ACCOUNT.password }, caller('192.0.2.64').caller)
+		).rejects.toMatchObject({ status: 401 });
+		await expect(
+			accounts.signIn({ email: ACCOUNT.email, password: NEXT }, caller('192.0.2.65').caller)
+		).resolves.toBeDefined();
+	});
+
+	it('keeps this browser’s "Keep me signed in" choice', async () => {
+		const kept = await signedIn(0, '198.51.100.21', true);
+		await accounts.changePassword({ next: NEXT }, kept.caller, kept.session);
+		const long = await revoked(kept.store);
+		expect(long!.expiresAt! - long!.authAt).toBeGreaterThan(86_400_000);
+
+		setDrivers({ identity: memoryIdentity(), store: memoryStore() });
+		const brief = await signedIn(0, '198.51.100.22', false);
+		await accounts.changePassword({ next: NEXT }, brief.caller, brief.session);
+		const short = await revoked(brief.store);
+		expect(short!.expiresAt! - short!.authAt).toBeLessThanOrEqual(86_400_000);
+	});
+
+	it('throttles the current password as a sign-in is, by address and by email', async () => {
+		const ada = await signedIn(11 * 60_000);
+		let last: unknown;
+		for (let i = 0; i <= SIGNIN_PER_EMAIL.limit; i++) {
+			last = await accounts
+				.changePassword({ current: `wrong-guess-${i}`, next: NEXT }, ada.caller, ada.session)
+				.catch((e) => e);
+		}
+		const response = accounts.accountFailure(last);
+		expect(response.status).toBe(429);
+		expect((await response.json()).error).toBe('Too many attempts — wait a moment and try again');
+
+		// The same budget a sign-in for the address spends, from anywhere.
+		await expect(
+			accounts.signIn({ email: ACCOUNT.email, password: ACCOUNT.password }, caller('192.0.2.66').caller)
+		).rejects.toMatchObject({ name: 'Throttled' });
+	});
+
+	it('needs a session', async () => {
+		await expect(accounts.changePassword({ next: NEXT }, caller().caller, null)).rejects.toMatchObject({
+			status: 401
+		});
+	});
+
+	it('reports when the password was set, and the session’s own end', async () => {
+		const ada = await signedIn();
+		const first = await accounts.readAccount(ada.session);
+		expect(first.user.passwordUpdatedAt).toBeDefined();
+		expect(Math.abs(first.user.passwordUpdatedAt! - first.user.createdAt)).toBeLessThan(60_000);
+		expect(first.user.sessionEndsAt).toBe(ada.session!.expiresAt);
+
+		const at = Date.now();
+		await accounts.changePassword({ next: NEXT }, ada.caller, ada.session);
+		const second = await accounts.readAccount(await revoked(ada.store));
+		expect(second.user.passwordUpdatedAt).toBeGreaterThanOrEqual(at);
 	});
 });

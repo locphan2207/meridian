@@ -35,6 +35,8 @@ import { PRIMARY_LIST } from '$lib/data/api';
 import {
 	applyPrefsPatch,
 	assertPassword,
+	reauthDue,
+	sessionWasRemembered,
 	initialsOf,
 	InvalidInput,
 	normaliseEmail,
@@ -162,7 +164,17 @@ export async function readBody<T>(request: Request): Promise<T> {
 
 /* ---- Shaping ------------------------------------------------------------ */
 
-function toUser(stored: StoredAccount, authAt: number): ApiUser {
+/**
+ * What the account page says about this session and this password, beside
+ * the stored account: the cookie's expiry, and Identity Platform's
+ * `passwordUpdatedAt` (#327). Either may be absent, and is then left off.
+ */
+export interface SessionFacts {
+	sessionEndsAt?: number;
+	passwordUpdatedAt?: number;
+}
+
+function toUser(stored: StoredAccount, authAt: number, facts: SessionFacts = {}): ApiUser {
 	const user: ApiUser = {
 		uid: stored.uid,
 		email: stored.email,
@@ -172,6 +184,8 @@ function toUser(stored: StoredAccount, authAt: number): ApiUser {
 		authAt
 	};
 	if (stored.displayName) user.displayName = stored.displayName;
+	if (facts.sessionEndsAt !== undefined) user.sessionEndsAt = facts.sessionEndsAt;
+	if (facts.passwordUpdatedAt !== undefined) user.passwordUpdatedAt = facts.passwordUpdatedAt;
 	return user;
 }
 
@@ -185,9 +199,13 @@ function toUser(stored: StoredAccount, authAt: number): ApiUser {
  * `authAt` is the session's, not the account's: the verified cookie's sign-in
  * time, or now for the sign-in or sign-up that is answering.
  */
-export function toAccount(stored: StoredAccount, authAt: number): ApiAccount {
+export function toAccount(
+	stored: StoredAccount,
+	authAt: number,
+	facts: SessionFacts = {}
+): ApiAccount {
 	const account: ApiAccount = {
-		user: toUser(stored, authAt),
+		user: toUser(stored, authAt, facts),
 		prefs: stored.prefs,
 		lists: stored.lists,
 		entitlements: entitlementsFor(stored.subscription)
@@ -233,17 +251,19 @@ async function seedOf(browser: unknown): Promise<string[]> {
 	return seed.length ? seed : seedSymbols();
 }
 
+/** Mints this browser's session, and answers with when it ends, epoch ms. */
 async function establish(
 	caller: Caller,
 	credentials: Awaited<ReturnType<ReturnType<typeof accounts>['identity']['signIn']>>,
 	remember: boolean
-): Promise<void> {
+): Promise<number> {
 	if (!credentials) throw new AccountError(401, 'Email or password is incorrect', 'bad_credentials');
 
 	const { identity } = accounts();
 	const { sessionMs, shortSessionMs } = accountsConfig();
 	const lifetime = remember ? sessionMs : shortSessionMs;
 
+	const minted = Date.now();
 	const cookie = await identity.createSession(credentials, lifetime);
 
 	setSessionCookie(caller.cookies, {
@@ -253,6 +273,7 @@ async function establish(
 	// The refresh token Identity Platform returned is not stored anywhere and
 	// goes out of scope here. Keeping one would mean keeping the ability to mint
 	// credentials for someone else's account.
+	return minted + lifetime;
 }
 
 export async function signUp(
@@ -284,8 +305,11 @@ export async function signUp(
 		seed: await seedOf(body.watchlist)
 	});
 
-	await establish(caller, credentials, body.remember === true);
-	return toAccount(stored, authAt);
+	const [sessionEndsAt, passwordUpdatedAt] = await Promise.all([
+		establish(caller, credentials, body.remember === true),
+		identity.passwordUpdatedAt(credentials.user.uid)
+	]);
+	return toAccount(stored, authAt, { sessionEndsAt, passwordUpdatedAt });
 }
 
 export async function signIn(
@@ -326,10 +350,13 @@ export async function signIn(
 			seed: await seedSymbols()
 		}));
 
-	await establish(caller, credentials, body.remember === true);
+	const [sessionEndsAt, passwordUpdatedAt] = await Promise.all([
+		establish(caller, credentials, body.remember === true),
+		identity.passwordUpdatedAt(credentials.user.uid)
+	]);
 	void store.touch(credentials.user.uid, at);
 
-	return toAccount(stored, at);
+	return toAccount(stored, at, { sessionEndsAt, passwordUpdatedAt });
 }
 
 /**
@@ -434,12 +461,24 @@ async function require_(session: Session | null): Promise<StoredAccount> {
 	return stored;
 }
 
+/** The session's facts for the account page; the password's read never fails it. */
+async function factsOf(session: Session): Promise<SessionFacts> {
+	const passwordUpdatedAt = await accounts().identity.passwordUpdatedAt(session.uid);
+	return {
+		...(session.expiresAt !== undefined ? { sessionEndsAt: session.expiresAt } : {}),
+		...(passwordUpdatedAt !== undefined ? { passwordUpdatedAt } : {})
+	};
+}
+
 export async function readAccount(session: Session | null): Promise<ApiAccount> {
-	const stored = await require_(session);
+	const [stored, facts] = await Promise.all([
+		require_(session),
+		session ? factsOf(session) : Promise.resolve({})
+	]);
 	// Fire-and-forget: `lastSeenAt` drives one line on a profile screen and is
 	// not worth a round trip in front of the response.
 	void accounts().store.touch(stored.uid, Date.now());
-	return toAccount(stored, session!.authAt);
+	return toAccount(stored, session!.authAt, facts);
 }
 
 export async function patchAccount(
@@ -460,8 +499,11 @@ export async function patchAccount(
 		changes.prefs = applyPrefsPatch(current, body.prefs);
 	}
 
-	const updated = await accounts().store.patch(stored.uid, changes, Date.now());
-	return toAccount(updated, session!.authAt);
+	const [updated, facts] = await Promise.all([
+		accounts().store.patch(stored.uid, changes, Date.now()),
+		factsOf(session!)
+	]);
+	return toAccount(updated, session!.authAt, facts);
 }
 
 /**
@@ -517,4 +559,69 @@ export async function deleteAccount(caller: Caller, session: Session | null): Pr
 	await store.deleteAll(stored.uid);
 	await identity.deleteUser(stored.uid);
 	clearSessionCookie(caller.cookies);
+}
+
+/* ---- Changing the password (#327) --------------------------------------- */
+
+/**
+ * Sets a new password for a signed-in account, keeps this browser signed in,
+ * and signs out every other session (Decision 8).
+ *
+ * The route's `POST` has already paid `checkRevoked` in the hooks, so a
+ * session signed out everywhere cannot reach here. Then, in order:
+ *
+ * 1. **Re-auth, when due** (Decision 7, `reauthDue`). The current password is
+ *    checked by signing in with it, counted against the same two throttle
+ *    buckets a sign-in spends — this is a password guess like any other —
+ *    and a missing or wrong one is the sign-in failure's own 401.
+ * 2. **The rule**, the form's, to the character; a 422 naming `next`.
+ * 3. **`changePassword`**, Identity Platform's `accounts:update`.
+ * 4. **Every session revoked, then this one minted again** from a sign-in
+ *    with the new password, so its sign-in time is after the revocation and
+ *    it passes the next `checkRevoked`. It keeps this browser's "Keep me
+ *    signed in" choice, read from the old session's lifetime.
+ *
+ * Nothing here says anything about any account but the caller's own.
+ */
+export async function changePassword(
+	body: { current?: unknown; next?: unknown },
+	caller: Caller,
+	session: Session | null
+): Promise<void> {
+	if (!session) throw new AccountError(401, 'Sign in to continue', 'unauthenticated');
+	const { identity } = accounts();
+
+	if (reauthDue(session.authAt, Date.now())) {
+		const email = session.email.trim().toLowerCase();
+		throttle(`signin-ip:${caller.ip}`, SIGNIN_PER_IP);
+		if (email) throttle(`signin-email:${email}`, SIGNIN_PER_EMAIL);
+
+		const wrong = new AccountError(401, 'Email or password is incorrect', 'bad_credentials', 'current');
+		if (!email || typeof body.current !== 'string' || !body.current) throw wrong;
+		const proved = await identity.signIn(email, body.current);
+		if (!proved || proved.user.uid !== session.uid) throw wrong;
+
+		forget(`signin-ip:${caller.ip}`);
+		forget(`signin-email:${email}`);
+	}
+
+	const next = assertPassword(body.next, 'next');
+
+	await identity.changePassword(session.uid, next);
+	await identity.revokeSessions(session.uid);
+
+	// The only way back to a session after a revocation is a sign-in after
+	// it; the password was set a moment ago, so this one cannot be wrong
+	// unless the provider itself failed.
+	const fresh = await identity.signIn(session.email.trim().toLowerCase(), next);
+	if (!fresh) {
+		clearSessionCookie(caller.cookies);
+		throw new AccountError(
+			503,
+			'Your password was changed, but this session could not be renewed. Sign in with the new password.',
+			'session_failed'
+		);
+	}
+	const { shortSessionMs } = accountsConfig();
+	await establish(caller, fresh, sessionWasRemembered(session.authAt, session.expiresAt, shortSessionMs));
 }
