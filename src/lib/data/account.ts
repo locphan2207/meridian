@@ -72,6 +72,8 @@ export interface SignUpInput {
 	email: string;
 	password: string;
 	remember: boolean;
+	/** This browser's curated list, the new account's seed; empty for none. */
+	watchlist: string[];
 }
 
 export const signUp = (input: SignUpInput) => post<ApiAccount>(API.signup(), input);

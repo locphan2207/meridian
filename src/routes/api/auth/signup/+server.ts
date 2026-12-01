@@ -1,6 +1,10 @@
 /**
  * `POST /api/auth/signup` — create an account, seed its watchlist, sign in.
  *
+ * The body may carry `watchlist`, this browser's list: the new account starts
+ * from it when it holds a ticker (`seedList` drops what is not one), else from
+ * the eight largest names on the tape.
+ *
  * 201 with the same `ApiAccount` shape `/api/me` returns, so the client has one
  * hydration path rather than a sign-up path and a separate load.
  */
