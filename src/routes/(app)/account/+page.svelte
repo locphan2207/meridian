@@ -13,6 +13,7 @@
 		signInReturning,
 		type AccountSection
 	} from '$lib/domain/accountPage';
+	import { notes } from '$lib/state/notes.svelte';
 	import { session } from '$lib/state/session.svelte';
 
 	/**
@@ -42,8 +43,14 @@
 		session.signedIn ? 'ready' : session.readFailed ? 'failed' : 'loading'
 	);
 
+	// Signed in, the reads the sections draw beyond the account's own: the
+	// notes index (idempotent and TTL-gated). Signed out, to sign in.
 	$effect(() => {
-		if (leaving || !session.settled || session.signedIn || session.readFailed) return;
+		if (session.signedIn) {
+			notes.loadIndex();
+			return;
+		}
+		if (leaving || !session.settled || session.readFailed) return;
 		void goto(signInReturning(`/account${page.url.hash}`), { replaceState: true });
 	});
 

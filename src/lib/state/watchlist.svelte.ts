@@ -203,11 +203,14 @@ class WatchlistState {
 	}
 
 	/**
-	 * Renames the active list in place. Answers the reason when the name is
+	 * Renames a list in place — the active one unless `id` names another (the
+	 * account page renames either). Answers the reason when the name is
 	 * refused (blank, too long), for the field to say, and writes nothing then.
 	 * The write is the list's own whole-list `PUT`, debounced with its symbols.
 	 */
-	rename(raw: string): string | undefined {
+	rename(raw: string, id: string = this.active.id): string | undefined {
+		const list = this.lists.find((entry) => entry.id === id);
+		if (!list) return undefined;
 		let name: string;
 		try {
 			name = normaliseListName(raw);
@@ -215,9 +218,9 @@ class WatchlistState {
 			if (e instanceof InvalidInput) return e.message;
 			throw e;
 		}
-		if (name === this.active.name) return undefined;
-		this.active.name = name;
-		this.#sync();
+		if (name === list.name) return undefined;
+		list.name = name;
+		this.#sync(id);
 		return undefined;
 	}
 
@@ -327,14 +330,13 @@ class WatchlistState {
 	 * idempotent, so a retry or an overlapping write cannot produce an order
 	 * nobody asked for.
 	 */
-	#sync(): void {
+	#sync(id: string = this.active.id): void {
 		if (!this.#signedIn) {
 			this.#curated = true;
 			this.#writeLocal();
 			return;
 		}
 
-		const id = this.active.id;
 		clearTimeout(this.#timers.get(id));
 		this.#timers.set(id, setTimeout(() => void this.#push(id), SYNC_DEBOUNCE_MS));
 	}
