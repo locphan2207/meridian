@@ -22,7 +22,21 @@
  * users/{uid}                  email, displayName, emailVerified, createdAt, lastSeenAt
  * users/{uid}/prefs/terminal   one document, merged on write
  * users/{uid}/lists/{listId}   name, order, symbols[], updatedAt
+ * users/{uid}/notes/{SYMBOL}   notes[], count, latest, updatedAt
  * ```
+ *
+ * A name's notes are one document (`design/notes.md`, section 9): at most
+ * 100 notes of 2,000 characters, about 200 KB against the 1 MiB ceiling, read
+ * whole by the Notes tab and changed by one transaction each, so two tabs
+ * saving at once both land and the cap cannot be passed by a race. `count` and
+ * `latest` repeat what `notes` holds, rewritten by every transaction, so the
+ * index (`listNoteSymbols`) reads them alone through a field mask: one billed
+ * document read per name with notes, and about one note's bytes a name rather
+ * than up to a hundred. A name whose last note is deleted loses its document,
+ * so the index never lists a name with none.
+ *
+ * `deleteAll`'s `recursiveDelete` takes the notes with the account, as it
+ * takes the lists; `store-firestore.test.ts` holds that to a test.
  *
  * A watchlist's symbols are an array field rather than a subcollection: the
  * list is ordered and read whole, so one document read reconstructs the rail
@@ -39,7 +53,8 @@
 import { DEFAULT_PREFS, prefsFromStore } from '$lib/domain/account';
 import { isSubscriptionStatus } from '$lib/domain/billing';
 import { PRIMARY_LIST } from '$lib/data/api';
-import type { ApiList, ApiPrefs } from '$lib/data/api';
+import type { ApiList, ApiNote, ApiNoteIndexRow, ApiPrefs } from '$lib/data/api';
+import { newestFirst, noteFromStore, sortNoteIndex, withNote, withoutNote } from '$lib/domain/notes';
 import { accountsConfig } from './config';
 import type { AccountStore, StoredAccount, StoredSubscription } from './ports';
 
@@ -120,6 +135,17 @@ function readList(id: string,data: Record<string, unknown> | undefined): ApiList
 		symbols: Array.isArray(stored.symbols) ? stored.symbols.filter((s) => typeof s === 'string') : [],
 		updatedAt: number(stored.updatedAt, 0)
 	};
+}
+
+/** A name's notes off its document, newest first; a damaged entry is left out rather than sent. */
+function readNoteList(data: Record<string, unknown> | undefined): ApiNote[] {
+	const raw = Array.isArray(data?.notes) ? data.notes : [];
+	return newestFirst(raw.flatMap((entry) => noteFromStore(entry) ?? []));
+}
+
+/** The document a name's notes are written as. Every optional is absent rather than `null`. */
+function notesWrite(notes: ApiNote[], at: number): Record<string, unknown> {
+	return { notes: notes.map((n) => ({ ...n })), count: notes.length, latest: { ...notes[0] }, updatedAt: at };
 }
 
 async function readAll(store: Firestore, uid: string): Promise<StoredAccount | null> {
@@ -289,6 +315,52 @@ export function firestoreStore(): AccountStore {
 			// user is the classic Firestore footgun, and it means "delete my
 			// account" quietly leaving the data behind.
 			await store.recursiveDelete(store.collection('users').doc(uid));
+		},
+
+		async readNotes(uid, symbol) {
+			const store = await db();
+			const doc = await store.collection('users').doc(uid).collection('notes').doc(symbol).get();
+			return doc.exists ? readNoteList(doc.data()) : [];
+		},
+
+		async listNoteSymbols(uid) {
+			const store = await db();
+			// The field mask is the point: `notes` is up to a hundred notes a name,
+			// and the index needs one of them.
+			const found = await store.collection('users').doc(uid).collection('notes').select('count', 'latest').get();
+			const rows: ApiNoteIndexRow[] = [];
+			for (const doc of found.docs) {
+				const data = doc.data();
+				const latest = noteFromStore(data.latest);
+				const count = number(data.count, 0);
+				if (latest && count > 0) rows.push({ symbol: doc.id, count, latest });
+			}
+			return sortNoteIndex(rows);
+		},
+
+		async putNote(uid, symbol, note, expect) {
+			const store = await db();
+			const ref = store.collection('users').doc(uid).collection('notes').doc(symbol);
+			return store.runTransaction(async (tx) => {
+				const current = await tx.get(ref);
+				const next = withNote(readNoteList(current.data()), note, expect);
+				if (!next) return null;
+				tx.set(ref, notesWrite(next, Date.now()));
+				return note;
+			});
+		},
+
+		async deleteNote(uid, symbol, id) {
+			const store = await db();
+			const ref = store.collection('users').doc(uid).collection('notes').doc(symbol);
+			return store.runTransaction(async (tx) => {
+				const current = await tx.get(ref);
+				const next = withoutNote(readNoteList(current.data()), id);
+				if (!next) return false;
+				if (next.length) tx.set(ref, notesWrite(next, Date.now()));
+				else tx.delete(ref);
+				return true;
+			});
 		}
 	} satisfies AccountStore;
 }
