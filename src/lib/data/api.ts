@@ -1975,8 +1975,8 @@ export interface ApiPolitician {
  * the product's own feature and carries its evidence too — the eleven checks,
  * then the coverage, positioning and crowd they were read from — so it is the
  * detail of Signal Read's sentence above the drawer rather than a side panel.
- * News follows it, then Earnings, Ownership after that, and the chain, the one
- * Pro tab, goes last. Sentiment was a tab of its own until its figures moved under the
+ * News follows it, then Earnings, Ownership after that, then the chain, the one
+ * Pro tab, and Notes last (#318): the reader's own words, after Meridian's. Sentiment was a tab of its own until its figures moved under the
  * board; `prefsFromStore` and `applyPrefsPatch` still accept its id as an
  * alias for Signals (see `LEGACY_DRAWER_TABS` in `domain/account.ts`).
  */
@@ -1986,7 +1986,8 @@ export const DRAWER_TABS = [
 	'news',
 	'earnings',
 	'ownership',
-	'chain'
+	'chain',
+	'notes'
 ] as const;
 export type DrawerTab = (typeof DRAWER_TABS)[number];
 

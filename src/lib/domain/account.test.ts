@@ -304,7 +304,8 @@ describe('the drawer tab preference', () => {
 			'news',
 			'earnings',
 			'ownership',
-			'chain'
+			'chain',
+			'notes'
 		]);
 		expect(DRAWER_TABS[0]).toBe(DEFAULT_PREFS.drawerTab);
 	});
