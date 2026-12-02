@@ -280,6 +280,22 @@ class SessionState {
 	}
 
 	/**
+	 * Changes the password (#327) and, once it is changed, reads the account
+	 * again for the user alone — the new `passwordUpdatedAt`, and this
+	 * session's new sign-in and end — leaving the rail, lists and preferences
+	 * as they are. A failure is handed back for the row to say, with what was
+	 * typed kept. A re-read that fails leaves the old user: the change itself
+	 * succeeded, and the row says so.
+	 */
+	async changePassword(input: { current?: string; next: string }): Promise<ApiError | undefined> {
+		const result = await account.changePassword(input);
+		if (isApiError(result)) return result;
+		const loaded = await account.loadAccount();
+		if (loaded && !isApiError(loaded)) this.user = loaded.user;
+		return undefined;
+	}
+
+	/**
 	 * Erases the account (`DELETE /api/me`). On success the session is
 	 * forgotten and the shell says so once; on failure nothing changes here.
 	 */
@@ -311,6 +327,28 @@ class SessionState {
 		// never touched. `watchlist.detach` says why.
 		watchlist.detach();
 		return isApiError(result) ? result : undefined;
+	}
+
+	/**
+	 * Sends the change-email link (#328). The address on screen stays until
+	 * the link is followed; the answer is the same for a free and a taken one.
+	 */
+	async changeEmail(email: string, current?: string): Promise<ApiError | undefined> {
+		const result = await account.changeEmail(email, current);
+		return isApiError(result) ? result : undefined;
+	}
+
+	/**
+	 * Sends the confirmation link again (#328), then re-reads the account so
+	 * the banner's date is the one the server recorded, never this browser's
+	 * guess — a resend inside the minute sends nothing and records nothing.
+	 */
+	async sendVerification(): Promise<ApiError | undefined> {
+		const result = await account.sendVerification();
+		if (isApiError(result)) return result;
+		const loaded = await account.loadAccount();
+		if (loaded && !isApiError(loaded)) this.user = loaded.user;
+		return undefined;
 	}
 
 	/**

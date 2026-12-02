@@ -1975,8 +1975,8 @@ export interface ApiPolitician {
  * the product's own feature and carries its evidence too — the eleven checks,
  * then the coverage, positioning and crowd they were read from — so it is the
  * detail of Signal Read's sentence above the drawer rather than a side panel.
- * News follows it, then Earnings, Ownership after that, and the chain, the one
- * Pro tab, goes last. Sentiment was a tab of its own until its figures moved under the
+ * News follows it, then Earnings, Ownership after that, then the chain, the one
+ * Pro tab, and Notes last (#318): the reader's own words, after Meridian's. Sentiment was a tab of its own until its figures moved under the
  * board; `prefsFromStore` and `applyPrefsPatch` still accept its id as an
  * alias for Signals (see `LEGACY_DRAWER_TABS` in `domain/account.ts`).
  */
@@ -1986,7 +1986,8 @@ export const DRAWER_TABS = [
 	'news',
 	'earnings',
 	'ownership',
-	'chain'
+	'chain',
+	'notes'
 ] as const;
 export type DrawerTab = (typeof DRAWER_TABS)[number];
 
@@ -2011,6 +2012,25 @@ export interface ApiUser {
 	 * The account page's "Signed in … · ends …" line reads it.
 	 */
 	authAt: number;
+	/**
+	 * When this session ends, epoch ms: the verified cookie's own expiry (its
+	 * `exp`), so a one-day session says a day and a configured lifetime says
+	 * what it is. Absent when the server could not tell; the line then leaves
+	 * the end out rather than guessing it.
+	 */
+	sessionEndsAt?: number;
+	/**
+	 * When the password was last set, epoch ms, as Identity Platform records
+	 * it (`passwordUpdatedAt`) — at sign-up, a reset, or a change. Absent when
+	 * it did not answer; the Password row then shows a dash.
+	 */
+	passwordUpdatedAt?: number;
+	/**
+	 * When a confirmation link was last sent to this address, epoch ms (#328).
+	 * Absent when none was recorded — the banner then names no date rather
+	 * than inventing one.
+	 */
+	verifySentAt?: number;
 }
 
 /**
@@ -2367,6 +2387,8 @@ export const API = {
 	applyAction: () => '/api/auth/action',
 	me: () => '/api/me',
 	list: (id: string) => `/api/me/lists/${encodeURIComponent(id)}`,
+	/** Change the password, signed in (#327). */
+	password: () => '/api/me/password',
 	lists: () => '/api/me/lists',
 	/** Every name with notes (`ApiNoteIndex`). */
 	notes: () => '/api/me/notes',
@@ -2382,7 +2404,11 @@ export const API = {
 	 * browser builds URLs from.
 	 */
 	checkout: () => '/api/billing/checkout',
-	billingPortal: () => '/api/billing/portal'
+	billingPortal: () => '/api/billing/portal',
+
+	/* The email row and the confirm banner (#328). */
+	changeEmail: () => '/api/me/email',
+	sendVerification: () => '/api/me/email/verify'
 } as const;
 
 /** The list every account starts with, and the one a signed-out rail is. */
