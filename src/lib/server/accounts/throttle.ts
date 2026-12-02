@@ -38,6 +38,10 @@ export const SIGNIN_PER_EMAIL: Limit = { limit: 10, windowMs: 15 * MINUTE };
 export const SIGNUP_PER_IP: Limit = { limit: 10, windowMs: 60 * MINUTE };
 /** Password reset is a mail send to someone else's inbox — cheaper to abuse. */
 export const RESET_PER_EMAIL: Limit = { limit: 5, windowMs: 60 * MINUTE };
+/** "Send again" on the confirm banner: once a minute per account (#328). */
+export const VERIFY_PER_ACCOUNT: Limit = { limit: 1, windowMs: MINUTE };
+/** Change-email links an account may send to other addresses, an hour (#328). */
+export const EMAIL_CHANGE_PER_ACCOUNT: Limit = { limit: 5, windowMs: 60 * MINUTE };
 
 interface Window {
 	count: number;

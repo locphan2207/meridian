@@ -147,7 +147,29 @@ export interface Identity {
 	 * `AccountError(400, actionFailure(mode), 'action_link_invalid')`, the same
 	 * for every cause, so the link cannot be used to learn who has an account.
 	 */
-	applyActionCode(mode: ApiAppliedMode, code: string): Promise<{ email?: string }>;
+	applyActionCode(
+		mode: ApiAppliedMode,
+		code: string
+	): Promise<{ email?: string; uid?: string; emailVerified?: boolean }>;
+
+	/**
+	 * Sends the change-email link to `newEmail` (#328): Identity Platform's
+	 * `sendOobCode` with `VERIFY_AND_CHANGE_EMAIL`. The address does not change
+	 * until the link is followed.
+	 *
+	 * Resolves whether `newEmail` is free or already has an account — the
+	 * second sends nothing — because the form must not answer who has one.
+	 * `idToken` is the re-authentication's, when the caller just made one;
+	 * without it the driver obtains its own for `uid`.
+	 */
+	requestEmailChange(uid: string, newEmail: string, idToken?: string): Promise<void>;
+
+	/**
+	 * Sends the confirmation link to the account's current address (#328):
+	 * `sendOobCode` with `VERIFY_EMAIL`. Needs an ID token, and the server holds
+	 * no password at that point, so the driver obtains one for `uid` itself.
+	 */
+	sendVerification(uid: string): Promise<void>;
 
 	/**
 	 * Sets a signed-in account's password (#327): Identity Platform's
@@ -217,6 +239,8 @@ export interface StoredAccount {
 	 * most of them. Absent means free — see `planOf`.
 	 */
 	subscription?: StoredSubscription;
+	/** When a confirmation link was last sent, epoch ms; absent when none was recorded (#328). */
+	verifySentAt?: number;
 }
 
 export interface AccountStore {
@@ -328,4 +352,16 @@ export interface AccountStore {
 
 	/** Removes a note; `false` when it was not there. A name's last note takes its record with it. */
 	deleteNote(uid: string, symbol: string, id: string): Promise<boolean>;
+
+	/**
+	 * Writes the address facts the identity provider owns (#328): the address
+	 * and whether it is confirmed after a mail's link applied, or when a
+	 * confirmation was sent. A copy, kept so `/api/me` needs no round trip to
+	 * Identity Platform; it is written whenever the original changes. Does
+	 * nothing for an account with no profile.
+	 */
+	setEmail(
+		uid: string,
+		changes: { email?: string; emailVerified?: boolean; verifySentAt?: number }
+	): Promise<void>;
 }

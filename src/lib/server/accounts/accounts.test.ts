@@ -27,6 +27,7 @@ vi.mock('$lib/server/tape', () => ({
 }));
 
 const { setDrivers } = await import('./drivers');
+const { AccountError } = await import('./ports');
 const { memoryIdentity } = await import('./identity-memory');
 const { memoryStore } = await import('./store-memory');
 const { sessionCookieName } = await import('./session');
@@ -679,6 +680,269 @@ describe('the email action link (#324)', () => {
 		const ip = '198.51.100.99';
 		for (let i = 0; i < 10; i++) await apply('verifyEmail', 'nope', ip).catch(() => {});
 		await expect(apply('verifyEmail', 'nope', ip)).rejects.toMatchObject({ name: 'Throttled' });
+	});
+});
+
+const emailRoute = await import('../../../routes/api/me/email/+server');
+const verifyRoute = await import('../../../routes/api/me/email/verify/+server');
+const actionRoute = await import('../../../routes/api/auth/action/+server');
+const meRoute = await import('../../../routes/api/me/+server');
+
+describe('confirm and change the email (#328)', () => {
+
+	/** The mails the memory driver "sent": its console lines, with each link's code. */
+	function outbox() {
+		const lines: string[] = [];
+		const spy = vi.spyOn(console, 'info').mockImplementation((line: string) => void lines.push(line));
+		return {
+			lines,
+			codes: () => lines.map((line) => /oobCode=([\w-]+)/.exec(line)?.[1] ?? ''),
+			restore: () => spy.mockRestore()
+		};
+	}
+
+	/** A request event, as the hooks would hand a route one. */
+	function event(
+		session: Awaited<ReturnType<typeof sessionOf>>,
+		body?: unknown,
+		ip = '198.51.100.7'
+	) {
+		const { cookies } = jar();
+		return {
+			request: new Request('http://localhost/api', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(body ?? {})
+			}),
+			locals: { session },
+			cookies,
+			getClientAddress: () => ip
+		} as never;
+	}
+
+	async function signedUp(email = ACCOUNT.email, ip = '198.51.100.7') {
+		const who = caller(ip);
+		await accounts.signUp({ ...ACCOUNT, email }, who.caller);
+		return (await sessionOf(who.store))!;
+	}
+
+	async function answer(response: Response) {
+		return { status: response.status, body: await response.text() };
+	}
+
+	const me = async (session: Awaited<ReturnType<typeof sessionOf>>) =>
+		(await (await meRoute.GET(event(session) as never)).json()).user;
+
+	it('answers a taken and a free address identically, and mails only the free one', async () => {
+		const ada = await signedUp();
+		await signedUp('babbage@desk.com', '192.0.2.50');
+		const mail = outbox();
+
+		const taken = await answer(await emailRoute.POST(event(ada, { email: 'babbage@desk.com' })));
+		const free = await answer(await emailRoute.POST(event(ada, { email: 'ada@analytical.engine' })));
+		mail.restore();
+
+		expect(taken).toEqual({ status: 204, body: '' });
+		expect(free).toEqual(taken);
+		expect(mail.lines).toHaveLength(1);
+		expect(mail.lines[0]).toContain('verifyAndChangeEmail mail for ada@analytical.engine');
+	});
+
+	it('refuses a malformed address with a 422, before anything is sent', async () => {
+		const ada = await signedUp();
+		const mail = outbox();
+		const response = await emailRoute.POST(event(ada, { email: 'not an address' }));
+		mail.restore();
+		expect(response.status).toBe(422);
+		expect(await response.json()).toMatchObject({ field: 'email', code: 'email_invalid' });
+		expect(mail.lines).toHaveLength(0);
+	});
+
+	it('needs no password inside ten minutes of signing in', async () => {
+		const ada = await signedUp();
+		const mail = outbox();
+		const response = await emailRoute.POST(event(ada, { email: 'ada@analytical.engine' }));
+		mail.restore();
+		expect(response.status).toBe(204);
+		expect(mail.lines).toHaveLength(1);
+	});
+
+	it('asks for the current password after ten minutes, and a wrong one is the sign-in 401', async () => {
+		const fresh = await signedUp();
+		const stale = { ...fresh, authAt: fresh.authAt - 11 * 60_000 };
+		const mail = outbox();
+
+		const none = await emailRoute.POST(event(stale, { email: 'ada@analytical.engine' }));
+		const wrong = await emailRoute.POST(
+			event(stale, { email: 'ada@analytical.engine', current: 'not the password1' })
+		);
+		expect(mail.lines).toHaveLength(0);
+		const right = await emailRoute.POST(
+			event(stale, { email: 'ada@analytical.engine', current: ACCOUNT.password })
+		);
+		mail.restore();
+
+		for (const refused of [none, wrong]) {
+			expect(refused.status).toBe(401);
+			expect(await refused.json()).toMatchObject({
+				error: 'Email or password is incorrect',
+				code: 'bad_credentials',
+				field: 'current'
+			});
+		}
+		expect(right.status).toBe(204);
+		expect(mail.lines).toHaveLength(1);
+	});
+
+	it('counts wrong current passwords against the sign-in throttle', async () => {
+		const fresh = await signedUp();
+		const stale = { ...fresh, authAt: fresh.authAt - 11 * 60_000 };
+		const statuses: number[] = [];
+		for (let i = 0; i < SIGNIN_PER_EMAIL.limit + 1; i++) {
+			const response = await emailRoute.POST(
+				event(stale, { email: 'ada@analytical.engine', current: 'wrong guess 1' }, `203.0.113.${i}`)
+			);
+			statuses.push(response.status);
+		}
+		expect(statuses.slice(0, -1).every((s) => s === 401)).toBe(true);
+		expect(statuses.at(-1)).toBe(429);
+	});
+
+	it('is signed-in only', async () => {
+		expect((await emailRoute.POST(event(null, { email: 'a@b.co' }))).status).toBe(401);
+		expect((await verifyRoute.POST(event(null))).status).toBe(401);
+	});
+
+	it('sends the confirmation at most once a minute, and answers 204 either way', async () => {
+		const ada = await signedUp();
+		const mail = outbox();
+		const first = await answer(await verifyRoute.POST(event(ada)));
+		const second = await answer(await verifyRoute.POST(event(ada)));
+		mail.restore();
+
+		expect(first).toEqual({ status: 204, body: '' });
+		expect(second).toEqual(first);
+		expect(mail.lines).toHaveLength(1);
+		expect(mail.lines[0]).toContain(`verifyEmail mail for ${ACCOUNT.email}`);
+	});
+
+	it('records when it sent, and /api/me says so; an account that never asked has no date', async () => {
+		const ada = await signedUp();
+		expect((await me(ada)).verifySentAt).toBeUndefined();
+
+		const before = Date.now();
+		const mail = outbox();
+		await verifyRoute.POST(event(ada));
+		mail.restore();
+		expect((await me(ada)).verifySentAt).toBeGreaterThanOrEqual(before);
+	});
+
+	it('shows the address confirmed on /api/me once the confirmation link is followed', async () => {
+		const ada = await signedUp();
+		const mail = outbox();
+		await verifyRoute.POST(event(ada));
+		mail.restore();
+
+		const applied = await actionRoute.POST(
+			event(null, { mode: 'verifyEmail', oobCode: mail.codes()[0] }, '203.0.113.200')
+		);
+		expect(applied.status).toBe(200);
+		expect(await me(ada)).toMatchObject({ email: ACCOUNT.email, emailVerified: true });
+	});
+
+	it('shows the new address, confirmed, on /api/me once the change link is followed', async () => {
+		const ada = await signedUp();
+		const mail = outbox();
+		await emailRoute.POST(event(ada, { email: 'ada@analytical.engine' }));
+		mail.restore();
+
+		// Unchanged until the link is followed.
+		expect(await me(ada)).toMatchObject({ email: ACCOUNT.email, emailVerified: false });
+
+		const applied = await actionRoute.POST(
+			event(null, { mode: 'verifyAndChangeEmail', oobCode: mail.codes()[0] }, '203.0.113.201')
+		);
+		expect(await applied.json()).toEqual({ mode: 'verifyAndChangeEmail', email: 'ada@analytical.engine' });
+		expect(await me(ada)).toMatchObject({ email: 'ada@analytical.engine', emailVerified: true });
+
+		// And a change asked for now starts from the new address.
+		const again = outbox();
+		await emailRoute.POST(event(ada, { email: 'ada@desk.com' }));
+		again.restore();
+		expect(again.lines[0]).toContain('verifyAndChangeEmail mail for ada@desk.com');
+	});
+
+	it('sends nothing for an address that is already confirmed, and still answers 204', async () => {
+		const ada = await signedUp();
+		const mail = outbox();
+		await verifyRoute.POST(event(ada));
+		await actionRoute.POST(event(null, { mode: 'verifyEmail', oobCode: mail.codes()[0] }, '203.0.113.202'));
+		mail.lines.length = 0;
+		resetThrottles();
+		const response = await verifyRoute.POST(event(ada));
+		mail.restore();
+		expect(response.status).toBe(204);
+		expect(mail.lines).toHaveLength(0);
+	});
+});
+
+describe('confirm and change the email: our own failures keep their status (#328)', () => {
+	function event(session: Awaited<ReturnType<typeof sessionOf>>, body: unknown) {
+		return {
+			request: new Request('http://localhost/api', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(body)
+			}),
+			locals: { session },
+			cookies: jar().cookies,
+			getClientAddress: () => '198.51.100.7'
+		} as never;
+	}
+
+	async function signedUpWith(fail: Error) {
+		const ada = caller();
+		await accounts.signUp({ ...ACCOUNT }, ada.caller);
+		const identity = drivers().identity;
+		identity.sendVerification = async () => {
+			throw fail;
+		};
+		identity.requestEmailChange = async () => {
+			throw fail;
+		};
+		return (await sessionOf(ada.store))!;
+	}
+
+	it('answers a failed token signing as a 502, never a 204', async () => {
+		const unsigned = new AccountError(502, 'Email is unavailable — Permission iam.serviceAccounts.signBlob denied', 'identity_unreachable');
+		const ada = await signedUpWith(unsigned);
+
+		for (const response of [
+			await verifyRoute.POST(event(ada, {})),
+			await emailRoute.POST(event(ada, { email: 'ada@analytical.engine' }))
+		]) {
+			expect(response.status).toBe(502);
+			expect(await response.json()).toMatchObject({
+				status: 502,
+				code: 'identity_unreachable',
+				error: expect.stringContaining('signBlob denied')
+			});
+		}
+	});
+
+	it('keeps Identity Platform’s 429 and an outage’s status', async () => {
+		const busy = await signedUpWith(new AccountError(429, 'Too many attempts — wait a moment', 'rate_limited'));
+		expect((await emailRoute.POST(event(busy, { email: 'ada@analytical.engine' }))).status).toBe(429);
+
+		setDrivers({ identity: memoryIdentity(), store: memoryStore() });
+		const down = await signedUpWith(new AccountError(503, 'Sign-in timed out — try again', 'identity_unreachable'));
+		expect((await verifyRoute.POST(event(down, {}))).status).toBe(503);
+	});
+
+	it('answers an unexpected throw as a 500, never a 204', async () => {
+		const ada = await signedUpWith(new Error('socket hang up'));
+		expect((await verifyRoute.POST(event(ada, {}))).status).toBe(500);
+		expect((await emailRoute.POST(event(ada, { email: 'ada@analytical.engine' }))).status).toBe(500);
 	});
 });
 
