@@ -1,6 +1,8 @@
 <script lang="ts">
+	import NoteIcon from 'phosphor-svelte/lib/Note';
 	import { BAR_RANGES } from '$lib/data/api';
 	import { terminal } from '$lib/state/terminal.svelte';
+	import { viewport } from '$lib/state/viewport.svelte';
 	import type { BarReadout, RangeSummary } from '$lib/domain/chart';
 	import type { MeanId } from '$lib/domain/chartOverlays';
 	import { NONE } from '$lib/domain/format';
@@ -38,10 +40,24 @@
 		 * embed, which draws its own chart and none of Meridian's overlays.
 		 */
 		offerMeans?: boolean;
+		/**
+		 * How many notes the reader has on this name, for the Notes chip that
+		 * shows and hides the chart's pins (#319). Absent hides the chip:
+		 * signed out, not loaded, failed, or no notes at all.
+		 */
+		notes?: number;
 	}
 
-	let { summary, hover, pending = false, means, meansPending = false, overlays, offerMeans = true }: Props =
-		$props();
+	let {
+		summary,
+		hover,
+		pending = false,
+		means,
+		meansPending = false,
+		overlays,
+		offerMeans = true,
+		notes
+	}: Props = $props();
 
 	/*
 	 * The two overlay toggles (#205). Each is a view choice held on `terminal`
@@ -81,6 +97,23 @@
 	// header one row up.
 </script>
 
+{#snippet notesChip(count: number)}
+	<!-- The pins are the reader's own, on every range: never disabled. -->
+	<button
+		type="button"
+		class="mean notes target"
+		class:on={terminal.showNotes}
+		aria-pressed={terminal.showNotes}
+		aria-label="Notes {count}"
+		title="{terminal.showNotes ? 'Hide' : 'Show'} your notes on the chart"
+		onclick={() => (terminal.showNotes = !terminal.showNotes)}
+	>
+		<NoteIcon size="14" aria-hidden="true" />
+		<span class="notes-word">Notes</span>
+		<span class="mean-value">{count}</span>
+	</button>
+{/snippet}
+
 <div class="toolbar">
 	<div class="segmented">
 		{#each RANGES as range (range)}
@@ -95,7 +128,7 @@
 	</div>
 
 	{#if offerMeans}
-	<div class="means" role="group" aria-label="Moving means">
+	<div class="means" role="group" aria-label="Chart overlays">
 		{#each TOGGLES as t (t.id)}
 			{@const on = isOn(t.id)}
 			<button
@@ -120,6 +153,7 @@
 				{/if}
 			</button>
 		{/each}
+		{#if notes && !viewport.compact}{@render notesChip(notes)}{/if}
 	</div>
 	{/if}
 
@@ -158,6 +192,7 @@
 				<span><span class="label">Low</span> {shown.low}</span>
 			</span>
 		{/if}
+		{#if notes && viewport.compact}{@render notesChip(notes)}{/if}
 	</div>
 </div>
 
@@ -233,6 +268,14 @@
 
 	.mean:disabled {
 		cursor: default;
+	}
+
+	/* The Notes chip's word, where the row has room for it beside the two
+	   means and the readout; narrower, the icon and the count say it. */
+	@media (max-width: 1439px) {
+		.notes-word {
+			display: none;
+		}
 	}
 
 	.mean-value {
@@ -366,6 +409,27 @@
 		.mean.target::after {
 			top: 0;
 			transform: translateX(-50%);
+		}
+
+		/* The Notes chip has no room beside the two means at 390: it is drawn
+		   at the right of the readout's lines instead (#319). Placed by the
+		   grid, not positioned, so the readout stays unpositioned and the
+		   mean toggles' presses, which reach down over it, still paint
+		   above it. */
+		.readout:has(> .notes) {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			justify-items: start;
+		}
+
+		.readout > :not(.notes) {
+			grid-column: 1;
+		}
+
+		.readout > .notes {
+			grid-column: 2;
+			grid-row: 1 / span 2;
+			align-self: start;
 		}
 
 		.readout {

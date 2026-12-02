@@ -204,6 +204,19 @@
 	});
 
 	/*
+	 * The chart's pins and the toolbar's chip (#319), from the name's notes
+	 * loaded above for the Notes tab. The pins: only once the notes answered — not while loading, and not
+	 * after a failure, which would claim there are none — and only while the
+	 * toolbar's chip has them on. The chip itself is offered only when there
+	 * are notes to show.
+	 */
+	const noteList = $derived(symbol && notes.status(symbol) === 'ready' ? notes.notes(symbol) : undefined);
+	const noteChip = $derived(noteList?.length || undefined);
+	const noteWrite = $derived(
+		!symbol || !session.settled ? undefined : session.signedIn ? ('write' as const) : ('signin' as const)
+	);
+
+	/*
 	 * While the symbol is unknown the header is handed a view that is only
 	 * pending, which is what it draws its skeletons from. `quoteOf('')` is
 	 * `undefined`, and the header reads that as an answer: dashes, not a wait.
@@ -521,6 +534,7 @@
 			meansPending={!symbol || (daily === undefined && !bars.settled(symbol, '1Y'))}
 			{overlays}
 			offerMeans={!tradingViewChart}
+			notes={noteChip}
 		/>
 		<!-- With no symbol yet, the embed has nothing to draw; our own chart's
 		     skeleton stands in for it, at the same height. -->
@@ -544,6 +558,11 @@
 				prints={earningsHistory.get(symbol)?.prints}
 				history={meanBars}
 				hour={view?.company?.earnings?.hour}
+				notes={terminal.showNotes ? noteList : undefined}
+				{noteWrite}
+				headerBasis={live.get(symbol)?.basis}
+				stance={noteStance(theRead.stance, readPending)}
+				headline={live.get(symbol)?.px}
 			/>
 		{/if}
 		</section>
