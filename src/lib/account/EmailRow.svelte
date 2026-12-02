@@ -42,7 +42,7 @@
 		next = '';
 		current = '';
 		failure = null;
-		askPassword = reauthDue(user.authAt);
+		askPassword = reauthDue(user.authAt, Date.now());
 		step = 'form';
 		await tick();
 		emailField?.focus();

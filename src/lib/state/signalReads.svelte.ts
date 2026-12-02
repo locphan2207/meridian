@@ -12,6 +12,7 @@ import { company } from './company.svelte';
 import { crowd } from './crowd.svelte';
 import { earningsHistory } from './earningsHistory.svelte';
 import { ownership } from './ownership.svelte';
+import { notes } from './notes.svelte';
 import { Resource } from './resource.svelte';
 
 /**
@@ -192,6 +193,10 @@ class SignalReadsState {
 	 * an effect and a timer freely.
 	 */
 	want(symbols: string[], selected?: string): void {
+		// The rail's rows draw a Note icon from the notes index; this is the
+		// rail's load starter, so the index is asked for here (TTL-gated, and a
+		// no-op signed out).
+		notes.loadIndex();
 		open = selected?.toUpperCase() ?? '';
 		const order =
 			selected && symbols.includes(selected)

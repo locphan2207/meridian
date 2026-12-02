@@ -11,13 +11,14 @@
 	 * Security (design §4): this session, and every session.
 	 *
 	 * "Signed in Nov 28, 9:14 PM PST · ends Dec 3" is `ApiUser.authAt` and the
-	 * five-day cookie on the reader's clock. Sign out everywhere asks in place —
+	 * cookie's own expiry (`sessionEndsAt`) on the reader's clock; without the
+	 * expiry, the end is left out. Sign out everywhere asks in place —
 	 * never a dialog — with Keep focused, so Enter on the button and Enter again
 	 * keeps every session: the accident the avatar menu keeps this action off
 	 * its list to prevent.
 	 *
-	 * The password row is #327's and the confirm-your-email banner #328's; both
-	 * go here.
+	 * The password row is `PasswordRow` (#327); the confirm-your-email banner
+	 * is #328's and goes here.
 	 */
 	interface Props {
 		status: 'loading' | 'failed' | 'ready';
@@ -29,7 +30,7 @@
 	let { status, onretry, leave }: Props = $props();
 
 	const user = $derived(session.user);
-	const line = $derived(user ? sessionLine(user.authAt) : undefined);
+	const line = $derived(user ? sessionLine(user.authAt, user.sessionEndsAt) : undefined);
 
 	let asking = $state(false);
 	let keep = $state<HTMLButtonElement>();
@@ -71,9 +72,9 @@
 	{#if user && line}
 		{#if !user.emailVerified}<VerifyBanner {user} />{/if}
 
-		<PasswordRow />
+		<PasswordRow {user} />
 
-		<SettingRow label="This session" value="{line.signedIn} · {line.ends}">
+		<SettingRow label="This session" value={line.ends ? `${line.signedIn} · ${line.ends}` : line.signedIn}>
 			{#snippet control()}
 				<button class="action" onclick={signOut}>Sign out</button>
 			{/snippet}
