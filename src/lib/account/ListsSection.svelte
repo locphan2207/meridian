@@ -1,24 +1,42 @@
 <script lang="ts">
+	import { MAX_LISTS } from '$lib/domain/account';
 	import { watchlist } from '$lib/state/watchlist.svelte';
+	import ListRow from './ListRow.svelte';
+	import NotesIndex from './NotesIndex.svelte';
 	import SectionFrame from './SectionFrame.svelte';
-	import SettingRow from './SettingRow.svelte';
 
 	/**
-	 * Lists and notes (design §6) — the shell #321 fills.
+	 * Lists and notes (design/account.md §6): every watchlist the account
+	 * keeps, "2 of 2" against `MAX_LISTS`, each renamed or deleted here as in
+	 * the rail (`ListRow`); then every name with notes (`NotesIndex`).
 	 *
-	 * Until two watchlists and notes exist (#310) there is one list and no
-	 * notes, so the section says what is true today: the one watchlist and how
-	 * many names it holds, edited from the rail. #321 replaces this body with
-	 * every list (rename, delete, "opens first") and every name with notes.
+	 * The lists are `watchlist.lists`, the one copy the rail draws too, so an
+	 * edit on either side is on the other in the same frame. The section's own
+	 * state is the account read's; the notes half has its own under it, so a
+	 * failed index never takes the lists with it.
 	 */
 	let { status, onretry }: { status: 'loading' | 'failed' | 'ready'; onretry: () => void } = $props();
-
-	const n = $derived(watchlist.symbols.length);
 </script>
 
-<SectionFrame id="lists" title="Lists and notes" {status} rows={1} {onretry}>
-	<SettingRow
-		label="Watchlist"
-		value="{n === 0 ? 'No names' : `${n} ${n === 1 ? 'name' : 'names'}`} · edited from the rail"
-	/>
+<SectionFrame id="lists" title="Lists and notes" {status} rows={3} {onretry}>
+	<div class="half">
+		<h3 class="section-label eyebrow">Watchlists · {watchlist.lists.length} of {MAX_LISTS}</h3>
+		{#each watchlist.lists as list (list.id)}
+			<ListRow {list} />
+		{/each}
+	</div>
+	<NotesIndex />
 </SectionFrame>
+
+<style>
+	.half {
+		display: flex;
+		flex-direction: column;
+		padding-top: 6px;
+	}
+
+	.eyebrow {
+		margin: 0 0 4px;
+		font-weight: 400;
+	}
+</style>
