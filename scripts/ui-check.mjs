@@ -4011,6 +4011,96 @@ async function suiteAccount(browser) {
 		await context.close();
 	}
 
+	/*
+	 * Lists and notes (#321, design/account.md §6), at both widths: every list
+	 * against "of 2", no delete on the last one, the rename field in place;
+	 * the notes index with a row a link to the name's Notes tab, its first
+	 * line under the symbol at 390; and the index failing in its own half,
+	 * the lists above it untouched. Notes are written only when the account
+	 * has none, so a reused dev server never fills a name's hundred.
+	 */
+	for (const width of [1280, 390]) {
+		const where = width === 390 ? 'phone' : 'desk';
+		const context = await browser.newContext(
+			width === 390
+				? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+				: { viewport: { width: 1280, height: 860 } }
+		);
+		await signIn(context);
+		const index = await context.request.get(`${BASE}/api/me/notes`).then((r) => r.json()).catch(() => ({}));
+		if (!index.rows?.length) {
+			const about = new Date().toISOString().slice(0, 10);
+			for (const [symbol, text] of [
+				['NVDA', 'Data center carries it\nwatch the margins #bullish'],
+				['MSFT', 'A first line long enough that the row has to cut it with an ellipsis at any width at all #neutral']
+			]) {
+				const r = await context.request.post(`${BASE}/api/me/notes/${symbol}`, { data: { text, about } });
+				check(`${where}: a note can be written for ${symbol}`, r.ok(), { status: r.status() });
+			}
+		}
+		const page = await context.newPage();
+		const log = instrument(page);
+		await open(page, '/account#lists');
+		await page.waitForSelector('#lists .index a', { timeout: 15000 }).catch(() => {});
+		await sleep(600);
+
+		const eyebrows = await page.locator('#lists h3').allTextContents();
+		const lists = await page.locator('#lists .row').count();
+		check(`${where}: lists eyebrow counts against two`, eyebrows[0] === `Watchlists · ${lists} of 2`, { eyebrows, lists });
+		check(`${where}: one list says "opens first"`, (await page.locator('#lists .row', { hasText: 'opens first' }).count()) === 1);
+		const trash = await page.locator('#lists button[title="Delete list"]').count();
+		check(`${where}: no delete on the last list`, lists > 1 ? trash === lists : trash === 0, { lists, trash });
+		const rows = page.locator('#lists .index a');
+		const n = await rows.count();
+		check(`${where}: notes eyebrow counts the names`, eyebrows[1] === `Notes · ${n} ${n === 1 ? 'name' : 'names'}`, { eyebrows, n });
+		const hrefs = await rows.evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+		check(`${where}: a notes row links to its Notes tab`, n > 0 && hrefs.every((h) => /^\/terminal\/[A-Z.]+\?tab=notes$/.test(h)), { hrefs });
+		const cut = await page.locator('#lists .index a', { hasText: 'MSFT' }).locator('.line').evaluate((el) => el.scrollWidth > el.clientWidth).catch(() => null);
+		check(`${where}: a long first line is cut, not wrapped`, cut === true, { cut });
+		if (width === 390) {
+			const under = await rows.first().evaluate((a) => {
+				const s = a.querySelector('.symbol').getBoundingClientRect();
+				const l = a.querySelector('.first').getBoundingClientRect();
+				return l.top >= s.bottom - 1;
+			});
+			check('phone: a note row puts its first line under the symbol', under === true);
+		}
+		const across = await sideways(page);
+		check(`${where}: lists and notes do not scroll sideways`, across.length === 0, across.slice(0, 6));
+		const small = await underTarget(page, width === 390 ? 44 : 24);
+		check(`${where}: lists and notes have no control under the target`, small.length === 0, small.slice(0, 6));
+		await page.locator('#lists button[title="Rename list"]').first().click();
+		await sleep(150);
+		const field = page.locator('#lists input[aria-label="List name"]');
+		check(`${where}: rename opens a focused field`, await field.evaluate((el) => el === document.activeElement).catch(() => false));
+		const box = await field.boundingBox();
+		check(`${where}: the rename field is one line high`, !!box && box.height <= 60, { box });
+		const blocked = await sideways(page);
+		check(`${where}: rename open does not scroll sideways`, blocked.length === 0, blocked.slice(0, 6));
+		await contrastCheck(page, `${where}: lists and notes`);
+		await shot(page, `account-lists-${where}`);
+		await field.press('Escape');
+		await assertClean(log, `${where}: lists and notes`);
+
+		// The index failing: said in its half, with Retry; the lists stay.
+		const failing = await context.newPage();
+		await failing.route('**/api/me/notes', (route) =>
+			route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'down', status: 500 }) })
+		);
+		await open(failing, '/account#lists');
+		await failing.waitForSelector('#lists .row', { timeout: 15000 }).catch(() => {});
+		await sleep(800);
+		check(`${where}: a failed index says "Your notes did not load."`, (await failing.locator('#lists').getByText('Your notes did not load.').count()) === 1);
+		check(`${where}: a failed index is never "No notes yet"`, (await failing.getByText('No notes yet').count()) === 0);
+		check(`${where}: a failed index leaves the lists`, (await failing.locator('#lists .row').count()) === lists);
+		check(`${where}: a failed index is not the account's failure`, (await failing.getByText('Your account did not load.').count()) === 0);
+		await failing.unroute('**/api/me/notes');
+		await failing.locator('#lists').getByRole('button', { name: 'Retry' }).click();
+		await failing.waitForSelector('#lists .index a', { timeout: 10000 }).catch(() => {});
+		check(`${where}: Retry loads the index`, (await failing.locator('#lists .index a').count()) === n);
+		await context.close();
+	}
+
 	// §10: loading, then a read that failed.
 	{
 		const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
@@ -4831,6 +4921,100 @@ async function suiteShareCards(browser) {
 	}
 }
 
+/**
+ * The Notes tab (#318), signed in, at 1280 and 390: it comes after Option
+ * chain and is the last tab; `?tab=notes` opens it and leaves the address;
+ * a note written in the box heads the timeline with one grey dot, counts on
+ * the tab's label and in the side card; and at a phone's width nothing
+ * scrolls sideways, is clipped or is set under 11px. Signed out, every tab
+ * including this one is walked by the phone suite.
+ */
+async function suiteNotes(browser) {
+	section('Notes tab · 1280 and 390');
+
+	for (const width of [1280, 390]) {
+		const context = await browser.newContext();
+		const email = `check-ui-notes-${width}@example.com`;
+		const password = 'check-ui-password-1';
+		const r = await context.request.post(`${BASE}/api/auth/signin`, { data: { email, password, remember: false } });
+		if (!r.ok()) {
+			await context.request.post(`${BASE}/api/auth/signup`, {
+				data: { fullName: 'Check UI', email, password, remember: false }
+			});
+		}
+		const page = await context.newPage();
+		const log = instrument(page);
+		await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
+		await open(page, '/terminal/AAPL?tab=notes');
+
+		const ready = await page
+			.waitForFunction(() => document.querySelector('[data-notes-state]')?.getAttribute('data-notes-state') === 'ready', null, {
+				timeout: 45000
+			})
+			.then(() => true)
+			.catch(() => false);
+		check(`${width}: ?tab=notes opens the Notes tab, and it loads`, ready, {});
+		if (!ready) {
+			await page.close();
+			await context.close();
+			continue;
+		}
+		await sleep(500);
+
+		const tabs = await page.evaluate(() => [...document.querySelectorAll('[role="tab"]')].map((t) => t.id.replace('drawer-tab-', '')));
+		check(`${width}: Notes is the last tab, after Option chain`, tabs.at(-1) === 'notes' && (!tabs.includes('chain') || tabs.at(-2) === 'chain'), tabs);
+		check(
+			`${width}: the Notes tab is selected`,
+			(await page.locator('#drawer-tab-notes').getAttribute('aria-selected')) === 'true'
+		);
+		check(`${width}: the link's query is taken back out of the address`, !new URL(page.url()).search, page.url());
+		if (width >= 768) {
+			const hint = (await page.locator('.tabbar .hint').innerText()).trim();
+			check(`${width}: the subtitle reads "Private to you · AAPL"`, hint === 'Private to you · AAPL', hint);
+		}
+
+		const before = await page.locator('.timeline .entry').count();
+		const text = `check:ui note ${Date.now()} #neutral`;
+		await page.getByRole('combobox', { name: 'Note on AAPL' }).fill(text);
+		await page.keyboard.press('Control+Enter');
+		const saved = await page
+			.waitForFunction((t) => document.querySelector('.timeline .entry .text')?.textContent?.includes(t.slice(0, 24)), text, { timeout: 15000 })
+			.then(() => true)
+			.catch(() => false);
+		check(`${width}: a saved note heads the timeline`, saved, {});
+
+		const after = await page.evaluate(() => ({
+			entries: document.querySelectorAll('.timeline .entry').length,
+			dots: [...new Set([...document.querySelectorAll('.timeline .entry .dot')].map((d) => getComputedStyle(d).backgroundColor))],
+			label: document.querySelector('#drawer-tab-notes .tab-count')?.textContent?.trim(),
+			card: document.querySelector('aside.card')?.textContent ?? ''
+		}));
+		check(`${width}: the timeline grew by one`, after.entries === before + 1, { before, after: after.entries });
+		check(`${width}: every dot on the spine is one ink`, after.dots.length === 1, after.dots);
+		check(`${width}: the tab's label counts the notes`, after.label === String(after.entries), after.label);
+		check(`${width}: the side card counts them`, after.card.includes(`· ${after.entries} note`), after.card.slice(0, 80));
+
+		if (width < 768) {
+			const across = await sideways(page);
+			check(`${width}: notes do not scroll sideways`, across.length === 0, across.slice(0, 6));
+			const small = await underFloor(page);
+			check(`${width}: notes have no text under 11px`, small.length === 0, small.slice(0, 6));
+			const cut = await clipped(page);
+			check(`${width}: notes are not clipped at the right edge`, cut.length === 0, cut.slice(0, 6));
+		}
+		await contrastCheck(page, `${width}: notes`);
+		await shot(page, `notes-${width}`);
+
+		// Tidy up, so a rerun's counts start where this one's did.
+		const id = await page.locator('.timeline .entry').first().getAttribute('data-note-id');
+		if (id) await context.request.delete(`${BASE}/api/me/notes/AAPL/${id}`);
+
+		await assertClean(log, `notes ${width}`, { maxPerEndpoint: 24 });
+		await page.close();
+		await context.close();
+	}
+}
+
 const SUITES = {
 	baseline: suiteBaseline,
 	pending: suitePending,
@@ -4854,7 +5038,8 @@ const SUITES = {
 	topBar: suiteTopBar,
 	railContext: suiteRailContext,
 	chain: suiteChain,
-	shareCards: suiteShareCards
+	shareCards: suiteShareCards,
+	notes: suiteNotes
 };
 
 const server = await serve();

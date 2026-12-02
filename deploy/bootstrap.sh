@@ -75,7 +75,8 @@ gcloud services enable \
 	logging.googleapis.com \
 	monitoring.googleapis.com \
 	firestore.googleapis.com \
-	identitytoolkit.googleapis.com
+	identitytoolkit.googleapis.com \
+	iamcredentials.googleapis.com
 
 # ---- 2. Image registry -------------------------------------------------------
 
@@ -127,6 +128,16 @@ for ROLE in \
 		--condition=None >/dev/null
 	info "${ROLE} granted"
 done
+
+# Token Creator on *itself*, not on the project: the Admin SDK signs a custom
+# token through the IAM Credentials API's signBlob as this account, and the
+# server exchanges it for the ID token Identity Platform asks for before it
+# sends a confirm or change-email mail (#328). Bound on the account, so it can
+# sign as itself and as no other.
+gcloud iam service-accounts add-iam-policy-binding "$SA" \
+	--member="serviceAccount:${SA}" \
+	--role=roles/iam.serviceAccountTokenCreator >/dev/null
+info "roles/iam.serviceAccountTokenCreator granted on ${SA_NAME} itself"
 
 # ---- 4. Firestore and Identity Platform --------------------------------------
 

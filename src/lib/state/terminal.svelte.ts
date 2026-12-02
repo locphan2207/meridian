@@ -11,7 +11,8 @@ export const TAB_LABELS: Record<TabId, string> = {
 	news: 'News',
 	earnings: 'Earnings',
 	ownership: 'Ownership',
-	chain: 'Option chain'
+	chain: 'Option chain',
+	notes: 'Notes'
 };
 
 /** Right-aligned contextual hint in the drawer's tab bar. */
@@ -27,7 +28,9 @@ export const TAB_HINTS: Record<TabId, string> = {
 	// The other half of "who is positioned": Signals reads it from what people
 	// say and trade, this from what they filed.
 	ownership: 'Who owns it, and who has been trading it',
-	chain: 'Strikes, quotes and open interest by expiry'
+	chain: 'Strikes, quotes and open interest by expiry',
+	// The drawer adds " · AAPL", always: who can read these is the point.
+	notes: 'Private to you'
 };
 
 class TerminalState {

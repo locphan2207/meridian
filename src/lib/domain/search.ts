@@ -14,12 +14,22 @@
  * time a keystroke re-derives it, and renders again when more lands.
  */
 
+import type { ApiNote } from '$lib/data/api';
 import type { Headline, SymbolMatch } from '$lib/data/provider';
 import { live } from '$lib/state/live.svelte';
-import { ago, num, numOr } from './format';
+import { ago, monthDay, monthDayYear, num, numOr, readerClock } from './format';
 import { toRow, type ScreenerName } from './screenerQuery';
 
-export type ResultKind = 'symbol' | 'listing' | 'action' | 'option' | 'sector' | 'news' | 'hint';
+export type ResultKind =
+	| 'symbol'
+	| 'listing'
+	| 'action'
+	| 'option'
+	| 'sector'
+	| 'news'
+	| 'hint'
+	| 'note'
+	| 'more';
 
 /** What running a result does. */
 export type SearchAction =
@@ -29,7 +39,11 @@ export type SearchAction =
 	| { to: 'movers' }
 	| { to: 'sector'; sector: string }
 	| { to: 'option'; symbol: string; expiry?: string }
-	| { to: 'article'; url: string };
+	| { to: 'article'; url: string }
+	/** A note: the name's Notes tab, that note highlighted. */
+	| { to: 'note'; symbol: string; id: string }
+	/** Fills the box with a query, and stays open. */
+	| { to: 'query'; query: string };
 
 export interface SearchResult {
 	key: string;
@@ -47,6 +61,8 @@ export interface SearchResult {
 	 * listings, which the terminal has no data for.
 	 */
 	action?: SearchAction;
+	/** A note row: the text to draw (`NoteText`) and the query to mark in it. */
+	note?: { text: string; highlight: string };
 }
 
 export interface SearchGroup {
@@ -83,6 +99,16 @@ export interface RemoteData {
 	available: boolean;
 }
 
+/**
+ * The signed-in reader's notes, as search sees them (#320). Built by the
+ * state layer from what has answered: a name's full list once read, else the
+ * index's latest note. Absent when signed out or when the index failed — no
+ * group then, rather than a claim of no notes.
+ */
+export interface NotesData {
+	entries: readonly { symbol: string; notes: readonly ApiNote[] }[];
+}
+
 /** Seeded so the first open has something to show. */
 export const DEFAULT_RECENTS = ['NVDA', 'TSLA', 'XOM'] as const;
 
@@ -105,7 +131,8 @@ export function searchModel(
 	query: string,
 	recents: readonly string[],
 	remote: RemoteData,
-	rows: readonly ScreenerName[] = []
+	rows: readonly ScreenerName[] = [],
+	notes?: NotesData
 ): SearchModel {
 	const q = query.trim();
 	const ql = q.toLowerCase();
@@ -118,7 +145,7 @@ export function searchModel(
 	if (!q) {
 		add('Recent', 'Last three you opened', recentResults(recents));
 		add('Jump to', 'Views and tools', jumpTo());
-		add('Try', 'Search understands more than tickers', TRY_HINTS);
+		add('Try', 'Search understands more than tickers', notes ? [...TRY_HINTS, NOTES_TRY] : TRY_HINTS);
 	} else {
 		// Order matters: the most specific reading of the query wins the top slot,
 		// which is also what ↵ runs by default.
@@ -158,6 +185,8 @@ export function searchModel(
 		// hand-written set when no key was configured — no key is needed now, so
 		// the fallback would only ever hide a real result behind an invented one.
 		add('News', 'Live wire — opens the article', wireResults(ql, remote.headlines));
+
+		if (notes) add('Your notes', 'Opens the name on its Notes tab', noteResults(q, notes));
 	}
 
 	const flat = groups.flatMap((g) => g.items);
@@ -257,6 +286,109 @@ const TRY_HINTS: SearchResult[] = [
 		meta: 'News'
 	}
 ];
+
+/** The Try row's word: typed alone, it lists the newest note of every name. */
+export const NOTES_WORD = 'notes';
+
+const NOTES_TRY: SearchResult = {
+	key: 't:notes',
+	kind: 'hint',
+	lead: 'notes',
+	sub: 'Every name you have written about',
+	meta: 'Notes',
+	action: { to: 'query', query: NOTES_WORD }
+};
+
+/* -------------------------------------------------------------------------
+ * Your notes
+ * ---------------------------------------------------------------------- */
+
+/** The shortest query that searches note text. */
+export const NOTE_QUERY_MIN = 2;
+
+/** Rows the group draws; the rest is a count. */
+export const NOTE_LIMIT = 5;
+
+export interface NoteHit {
+	symbol: string;
+	note: ApiNote;
+	/** The match starts a word (`bull` in `#bullish` does: the `#` is not a letter). */
+	atWordStart: boolean;
+}
+
+/**
+ * The notes a query finds: a case-insensitive substring of the text (a tag is
+ * text, so `#bull` finds `#bullish`), at least two characters. A match at a
+ * word start leads; within each tier the newest note first. The query
+ * `notes` alone is the Try row's: no matching, the newest note of each name.
+ */
+export function matchNotes(query: string, data: NotesData): NoteHit[] {
+	const q = query.trim().toLowerCase();
+	const hits: NoteHit[] = [];
+	const browse = q === NOTES_WORD;
+	if (!browse && q.length < NOTE_QUERY_MIN) return hits;
+
+	for (const { symbol, notes } of data.entries) {
+		if (browse) {
+			const newest = notes.reduce<ApiNote | undefined>(
+				(a, n) => (!a || n.writtenAt > a.writtenAt ? n : a),
+				undefined
+			);
+			if (newest) hits.push({ symbol, note: newest, atWordStart: false });
+			continue;
+		}
+		for (const note of notes) {
+			const at = note.text.toLowerCase().indexOf(q);
+			if (at === -1) continue;
+			hits.push({ symbol, note, atWordStart: at === 0 || !/[\p{L}\p{N}]/u.test(note.text[at - 1]) });
+		}
+	}
+
+	return hits.toSorted(
+		(a, b) => Number(b.atWordStart) - Number(a.atWordStart) || b.note.writtenAt - a.note.writtenAt
+	);
+}
+
+/**
+ * The line of a note a row draws: the first line that holds the match, cut so
+ * a match deep in a long line is still on screen. CSS ellipsises the rest.
+ */
+export function noteSnippet(text: string, query: string): string {
+	const q = query.trim().toLowerCase();
+	const lines = text.split('\n');
+	const line = lines.find((l) => q && l.toLowerCase().includes(q)) ?? lines.find((l) => l.trim()) ?? '';
+	const at = q ? line.toLowerCase().indexOf(q) : -1;
+	return at > 40 ? `…${line.slice(at - 24)}` : line;
+}
+
+/** A note's day on the reader's clock; the year only when it is not this one. */
+export function noteDateLabel(writtenAt: number, now: number = Date.now(), timeZone?: string): string {
+	const day = readerClock(writtenAt, timeZone).date;
+	return day.slice(0, 4) === readerClock(now, timeZone).date.slice(0, 4) ? monthDay(day) : monthDayYear(day);
+}
+
+function noteResults(q: string, data: NotesData): SearchResult[] {
+	const hits = matchNotes(q, data);
+	// The Try row's word lists notes rather than matching them: nothing to mark.
+	const mark = q.trim().toLowerCase() === NOTES_WORD ? '' : q.trim();
+	const shown: SearchResult[] = hits.slice(0, NOTE_LIMIT).map(({ symbol, note }) => ({
+		key: `n:${symbol}:${note.id}`,
+		kind: 'note' as const,
+		lead: symbol,
+		sub: '',
+		meta: noteDateLabel(note.writtenAt),
+		action: { to: 'note' as const, symbol, id: note.id },
+		note: {
+			text: noteSnippet(note.text, mark),
+			highlight: mark
+		}
+	}));
+	const rest = hits.length - shown.length;
+	if (rest > 0) {
+		shown.push({ key: 'n:more', kind: 'more', lead: `${rest} more in your notes`, sub: '' });
+	}
+	return shown;
+}
 
 /* -------------------------------------------------------------------------
  * Query parsing

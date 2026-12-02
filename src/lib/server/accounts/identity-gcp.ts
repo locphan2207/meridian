@@ -167,6 +167,39 @@ async function admin() {
 	return getAuth(app);
 }
 
+/**
+ * An ID token for `uid`, without the password (#328).
+ *
+ * `sendOobCode` sends `VERIFY_EMAIL` and `VERIFY_AND_CHANGE_EMAIL` only for an
+ * ID token; a service account's credential can make the link
+ * (`returnOobLink`) but not send it, and Meridian has no mail transport of
+ * its own. So the Admin SDK mints a custom token and it is exchanged here,
+ * server-side, for an ID token that lives for this one call. Its refresh token
+ * is discarded with the response, as a sign-in's is.
+ *
+ * The minted token's `auth_time` is now, so Identity Platform's own
+ * recent-login check is satisfied by construction: `reauthDue` on the
+ * session's sign-in, in `index.ts`, is the recency check, and runs first.
+ *
+ * Signing needs `iam.serviceAccounts.signBlob` on the VM's own service account
+ * and the IAM Credentials API (`deploy/bootstrap.sh`). A refusal there is an
+ * outage of this one feature, said as one.
+ */
+async function idTokenFor(uid: string): Promise<string> {
+	let token: string;
+	try {
+		token = await (await admin()).createCustomToken(uid);
+	} catch (e) {
+		// Our own failure, never a 204 that sent nothing: a missing grant must
+		// look like an outage, not like a working feature (lead, #328).
+		const words = e instanceof Error ? e.message : String(e);
+		console.error('[meridian] custom token could not be signed', e);
+		throw new AccountError(502, `Email is unavailable — ${words}`, 'identity_unreachable');
+	}
+	const { idToken } = await rest<{ idToken: string }>('signInWithCustomToken', { token });
+	return idToken;
+}
+
 function toUser(response: SignInResponse, createdAt: number, emailVerified = false): IdentityUser {
 	const user: IdentityUser = {
 		uid: response.localId,
@@ -176,6 +209,56 @@ function toUser(response: SignInResponse, createdAt: number, emailVerified = fal
 	};
 	if (response.displayName) user.displayName = response.displayName;
 	return user;
+}
+
+/**
+ * The service account's OAuth token, held until a minute before it expires.
+ *
+ * Only `passwordUpdatedAt` needs it: the Admin SDK reads an account through
+ * `accounts:lookup` and drops that field from the `UserRecord` it builds, so
+ * the lookup is made here, as the project's admin, with the credential the SDK
+ * itself was initialised with.
+ */
+let adminToken: { value: string; until: number } | undefined;
+
+async function adminAccessToken(): Promise<string> {
+	if (adminToken && adminToken.until > Date.now()) return adminToken.value;
+	await admin();
+	const { getApps } = await import('firebase-admin/app');
+	const credential = getApps()[0]?.options.credential;
+	if (!credential) throw new Error('No Admin SDK credential to read the account with');
+	const token = await credential.getAccessToken();
+	adminToken = {
+		value: token.access_token,
+		until: Date.now() + Math.max(0, token.expires_in - 60) * 1000
+	};
+	return adminToken.value;
+}
+
+/** `accounts:lookup` as the project's admin, for the fields the SDK leaves out. */
+async function lookupAccount(uid: string): Promise<{ passwordUpdatedAt?: unknown } | undefined> {
+	const { projectId } = accountsConfig();
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+	try {
+		const response = await fetch(
+			`https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/accounts:lookup`,
+			{
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					Authorization: `Bearer ${await adminAccessToken()}`
+				},
+				body: JSON.stringify({ localId: [uid] }),
+				signal: controller.signal
+			}
+		);
+		if (!response.ok) return undefined;
+		const payload = (await response.json()) as { users?: { passwordUpdatedAt?: unknown }[] };
+		return payload.users?.[0];
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 export function gcpIdentity(): Identity {
@@ -233,7 +316,10 @@ export function gcpIdentity(): Identity {
 				return {
 					uid: claims.uid,
 					email: typeof claims.email === 'string' ? claims.email : '',
-					authAt: (claims.auth_time ?? 0) * 1000
+					authAt: (claims.auth_time ?? 0) * 1000,
+					// The cookie's own expiry, so the account page says when this
+					// session ends rather than assuming the five-day kind.
+					...(typeof claims.exp === 'number' ? { expiresAt: claims.exp * 1000 } : {})
 				} satisfies Session;
 			} catch {
 				// Expired, revoked, malformed, or signed by another project. All of
@@ -288,15 +374,62 @@ export function gcpIdentity(): Identity {
 			}
 			if (checked.requestType !== REQUEST_TYPE[mode]) throw refused();
 
-			let applied: { email?: string };
+			let applied: { email?: string; localId?: string; emailVerified?: boolean };
 			try {
 				applied = await rest('update', { oobCode: code }, { token: false });
 			} catch (e) {
 				throw keep(e);
 			}
 
+			// `localId` and `emailVerified` are what the store's copy is synced
+			// from (#328): the route is signed out, so the code is the only
+			// thing that says whose account just changed.
 			const email = addressAfter(mode, checked) ?? applied.email;
-			return email ? { email } : {};
+			return {
+				...(email ? { email } : {}),
+				...(applied.localId ? { uid: applied.localId } : {}),
+				...(typeof applied.emailVerified === 'boolean' ? { emailVerified: applied.emailVerified } : {})
+			};
+		},
+
+		async requestEmailChange(uid, newEmail, idToken) {
+			const token = idToken ?? (await idTokenFor(uid));
+			try {
+				await rest('sendOobCode', { requestType: 'VERIFY_AND_CHANGE_EMAIL', idToken: token, newEmail }, { token: false });
+			} catch (e) {
+				// A taken address answers `EMAIL_EXISTS` (measured against the
+				// Auth emulator, #328). Swallowed: the answer must be the same as
+				// for a free one, and nothing is sent either way. Only that: the
+				// exchange failing, a 5xx, a 429 or a timeout keep their status.
+				if (e instanceof AccountError && e.code === 'email_taken') return;
+				throw e;
+			}
+		},
+
+		async sendVerification(uid) {
+			const idToken = await idTokenFor(uid);
+			await rest('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken }, { token: false });
+		},
+
+		async changePassword(uid, password) {
+			// The Admin SDK's `updateUser` is `accounts:update` as the project's
+			// admin, which needs no ID token — so a session inside the re-auth
+			// window can change its password without one. Identity Platform
+			// marks the account's tokens invalid as of now, which the caller's
+			// `revokeSessions` then makes certain of.
+			const auth = await admin();
+			await auth.updateUser(uid, { password });
+		},
+
+		async passwordUpdatedAt(uid) {
+			try {
+				// Milliseconds, as a number, in `accounts:lookup`'s answer.
+				const at = Number((await lookupAccount(uid))?.passwordUpdatedAt);
+				return Number.isFinite(at) && at > 0 ? at : undefined;
+			} catch (e) {
+				console.warn('[meridian] passwordUpdatedAt lookup failed', e);
+				return undefined;
+			}
 		}
 	} satisfies Identity;
 }
