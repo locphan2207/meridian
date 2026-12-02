@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NoteIcon from 'phosphor-svelte/lib/Note';
 	import { BAR_RANGES } from '$lib/data/api';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import type { BarReadout, RangeSummary } from '$lib/domain/chart';
@@ -38,10 +39,24 @@
 		 * embed, which draws its own chart and none of Meridian's overlays.
 		 */
 		offerMeans?: boolean;
+		/**
+		 * How many notes the reader has on this name, for the Notes chip that
+		 * shows and hides the chart's pins (#319). Absent hides the chip:
+		 * signed out, not loaded, failed, or no notes at all.
+		 */
+		notes?: number;
 	}
 
-	let { summary, hover, pending = false, means, meansPending = false, overlays, offerMeans = true }: Props =
-		$props();
+	let {
+		summary,
+		hover,
+		pending = false,
+		means,
+		meansPending = false,
+		overlays,
+		offerMeans = true,
+		notes
+	}: Props = $props();
 
 	/*
 	 * The two overlay toggles (#205). Each is a view choice held on `terminal`
@@ -95,7 +110,7 @@
 	</div>
 
 	{#if offerMeans}
-	<div class="means" role="group" aria-label="Moving means">
+	<div class="means" role="group" aria-label="Chart overlays">
 		{#each TOGGLES as t (t.id)}
 			{@const on = isOn(t.id)}
 			<button
@@ -120,6 +135,22 @@
 				{/if}
 			</button>
 		{/each}
+		{#if notes}
+			<!-- The pins are the reader's own, on every range: never disabled. -->
+			<button
+				type="button"
+				class="mean notes target"
+				class:on={terminal.showNotes}
+				aria-pressed={terminal.showNotes}
+				aria-label="Notes {notes}"
+				title="{terminal.showNotes ? 'Hide' : 'Show'} your notes on the chart"
+				onclick={() => (terminal.showNotes = !terminal.showNotes)}
+			>
+				<NoteIcon size="14" aria-hidden="true" />
+				<span class="notes-word">Notes</span>
+				<span class="mean-value">{notes}</span>
+			</button>
+		{/if}
 	</div>
 	{/if}
 
@@ -233,6 +264,14 @@
 
 	.mean:disabled {
 		cursor: default;
+	}
+
+	/* The Notes chip's word, where the row has room for it beside the two
+	   means and the readout; narrower, the icon and the count say it. */
+	@media (max-width: 1439px) {
+		.notes-word {
+			display: none;
+		}
 	}
 
 	.mean-value {
