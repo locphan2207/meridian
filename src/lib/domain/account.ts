@@ -477,6 +477,54 @@ export function openingSymbol(
 	return prefs.defaultSymbol || list[0] || undefined;
 }
 
+/* ---- Re-authentication (Decision 7) -------------------------------------- */
+
+/**
+ * How old a session's sign-in may be before a sensitive change — the
+ * password (#327), the email (#328) — asks for the current password again:
+ * ten minutes, the owner's choice of 1 December 2026.
+ *
+ * One constant for both changes, so they cannot drift apart. A sign-in this
+ * recent is a reader who just typed the password; one older is a browser
+ * someone may have walked away from.
+ */
+export const REAUTH_AFTER_MS = 10 * 60_000;
+
+/**
+ * Whether a change must first prove the current password: the session's
+ * sign-in (`Session.authAt`, epoch ms) is more than `REAUTH_AFTER_MS` old.
+ * Exactly ten minutes is still inside. A sign-in time that is not a number,
+ * or is in the future by a clock's disagreement, is never trusted to skip it.
+ */
+export function reauthDue(authAt: number, now: number): boolean {
+	if (!Number.isFinite(authAt) || authAt <= 0 || authAt > now) return true;
+	return now - authAt > REAUTH_AFTER_MS;
+}
+
+/**
+ * Slack in reading a session's lifetime: its expiry is stamped when the
+ * cookie is minted, a moment after the sign-in it measures from, so a one-day
+ * session measures a day and a few milliseconds. Lifetimes are whole days
+ * (`SESSION_DAYS`), so an hour tells them apart with room.
+ */
+const LIFETIME_SLACK_MS = 60 * 60_000;
+
+/**
+ * Whether a session was minted as a "Keep me signed in" one, read from its
+ * own lifetime: from its sign-in to its expiry, longer than the short
+ * session's. A password change re-mints this browser's session and keeps the
+ * reader's choice; a session whose expiry is unknown is taken as the short
+ * kind, the one that forgets sooner.
+ */
+export function sessionWasRemembered(
+	authAt: number,
+	endsAt: number | undefined,
+	shortSessionMs: number
+): boolean {
+	if (endsAt === undefined || !Number.isFinite(endsAt)) return false;
+	return endsAt - authAt > shortSessionMs + LIFETIME_SLACK_MS;
+}
+
 /* ---- Lists (#317) --------------------------------------------------------- */
 
 /**
