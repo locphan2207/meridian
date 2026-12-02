@@ -4921,6 +4921,100 @@ async function suiteShareCards(browser) {
 	}
 }
 
+/**
+ * The Notes tab (#318), signed in, at 1280 and 390: it comes after Option
+ * chain and is the last tab; `?tab=notes` opens it and leaves the address;
+ * a note written in the box heads the timeline with one grey dot, counts on
+ * the tab's label and in the side card; and at a phone's width nothing
+ * scrolls sideways, is clipped or is set under 11px. Signed out, every tab
+ * including this one is walked by the phone suite.
+ */
+async function suiteNotes(browser) {
+	section('Notes tab · 1280 and 390');
+
+	for (const width of [1280, 390]) {
+		const context = await browser.newContext();
+		const email = `check-ui-notes-${width}@example.com`;
+		const password = 'check-ui-password-1';
+		const r = await context.request.post(`${BASE}/api/auth/signin`, { data: { email, password, remember: false } });
+		if (!r.ok()) {
+			await context.request.post(`${BASE}/api/auth/signup`, {
+				data: { fullName: 'Check UI', email, password, remember: false }
+			});
+		}
+		const page = await context.newPage();
+		const log = instrument(page);
+		await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
+		await open(page, '/terminal/AAPL?tab=notes');
+
+		const ready = await page
+			.waitForFunction(() => document.querySelector('[data-notes-state]')?.getAttribute('data-notes-state') === 'ready', null, {
+				timeout: 45000
+			})
+			.then(() => true)
+			.catch(() => false);
+		check(`${width}: ?tab=notes opens the Notes tab, and it loads`, ready, {});
+		if (!ready) {
+			await page.close();
+			await context.close();
+			continue;
+		}
+		await sleep(500);
+
+		const tabs = await page.evaluate(() => [...document.querySelectorAll('[role="tab"]')].map((t) => t.id.replace('drawer-tab-', '')));
+		check(`${width}: Notes is the last tab, after Option chain`, tabs.at(-1) === 'notes' && (!tabs.includes('chain') || tabs.at(-2) === 'chain'), tabs);
+		check(
+			`${width}: the Notes tab is selected`,
+			(await page.locator('#drawer-tab-notes').getAttribute('aria-selected')) === 'true'
+		);
+		check(`${width}: the link's query is taken back out of the address`, !new URL(page.url()).search, page.url());
+		if (width >= 768) {
+			const hint = (await page.locator('.tabbar .hint').innerText()).trim();
+			check(`${width}: the subtitle reads "Private to you · AAPL"`, hint === 'Private to you · AAPL', hint);
+		}
+
+		const before = await page.locator('.timeline .entry').count();
+		const text = `check:ui note ${Date.now()} #neutral`;
+		await page.getByRole('combobox', { name: 'Note on AAPL' }).fill(text);
+		await page.keyboard.press('Control+Enter');
+		const saved = await page
+			.waitForFunction((t) => document.querySelector('.timeline .entry .text')?.textContent?.includes(t.slice(0, 24)), text, { timeout: 15000 })
+			.then(() => true)
+			.catch(() => false);
+		check(`${width}: a saved note heads the timeline`, saved, {});
+
+		const after = await page.evaluate(() => ({
+			entries: document.querySelectorAll('.timeline .entry').length,
+			dots: [...new Set([...document.querySelectorAll('.timeline .entry .dot')].map((d) => getComputedStyle(d).backgroundColor))],
+			label: document.querySelector('#drawer-tab-notes .tab-count')?.textContent?.trim(),
+			card: document.querySelector('aside.card')?.textContent ?? ''
+		}));
+		check(`${width}: the timeline grew by one`, after.entries === before + 1, { before, after: after.entries });
+		check(`${width}: every dot on the spine is one ink`, after.dots.length === 1, after.dots);
+		check(`${width}: the tab's label counts the notes`, after.label === String(after.entries), after.label);
+		check(`${width}: the side card counts them`, after.card.includes(`· ${after.entries} note`), after.card.slice(0, 80));
+
+		if (width < 768) {
+			const across = await sideways(page);
+			check(`${width}: notes do not scroll sideways`, across.length === 0, across.slice(0, 6));
+			const small = await underFloor(page);
+			check(`${width}: notes have no text under 11px`, small.length === 0, small.slice(0, 6));
+			const cut = await clipped(page);
+			check(`${width}: notes are not clipped at the right edge`, cut.length === 0, cut.slice(0, 6));
+		}
+		await contrastCheck(page, `${width}: notes`);
+		await shot(page, `notes-${width}`);
+
+		// Tidy up, so a rerun's counts start where this one's did.
+		const id = await page.locator('.timeline .entry').first().getAttribute('data-note-id');
+		if (id) await context.request.delete(`${BASE}/api/me/notes/AAPL/${id}`);
+
+		await assertClean(log, `notes ${width}`, { maxPerEndpoint: 24 });
+		await page.close();
+		await context.close();
+	}
+}
+
 const SUITES = {
 	baseline: suiteBaseline,
 	pending: suitePending,
@@ -4944,7 +5038,8 @@ const SUITES = {
 	topBar: suiteTopBar,
 	railContext: suiteRailContext,
 	chain: suiteChain,
-	shareCards: suiteShareCards
+	shareCards: suiteShareCards,
+	notes: suiteNotes
 };
 
 const server = await serve();
