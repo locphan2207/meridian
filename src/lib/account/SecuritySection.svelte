@@ -5,6 +5,7 @@
 	import PasswordRow from './PasswordRow.svelte';
 	import SectionFrame from './SectionFrame.svelte';
 	import SettingRow from './SettingRow.svelte';
+	import VerifyBanner from './VerifyBanner.svelte';
 
 	/**
 	 * Security (design §4): this session, and every session.
@@ -69,6 +70,8 @@
 
 <SectionFrame id="security" title="Security" {status} rows={2} {onretry}>
 	{#if user && line}
+		{#if !user.emailVerified}<VerifyBanner {user} />{/if}
+
 		<PasswordRow {user} />
 
 		<SettingRow label="This session" value={line.ends ? `${line.signedIn} · ${line.ends}` : line.signedIn}>

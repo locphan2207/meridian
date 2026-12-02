@@ -167,6 +167,39 @@ async function admin() {
 	return getAuth(app);
 }
 
+/**
+ * An ID token for `uid`, without the password (#328).
+ *
+ * `sendOobCode` sends `VERIFY_EMAIL` and `VERIFY_AND_CHANGE_EMAIL` only for an
+ * ID token; a service account's credential can make the link
+ * (`returnOobLink`) but not send it, and Meridian has no mail transport of
+ * its own. So the Admin SDK mints a custom token and it is exchanged here,
+ * server-side, for an ID token that lives for this one call. Its refresh token
+ * is discarded with the response, as a sign-in's is.
+ *
+ * The minted token's `auth_time` is now, so Identity Platform's own
+ * recent-login check is satisfied by construction: `reauthDue` on the
+ * session's sign-in, in `index.ts`, is the recency check, and runs first.
+ *
+ * Signing needs `iam.serviceAccounts.signBlob` on the VM's own service account
+ * and the IAM Credentials API (`deploy/bootstrap.sh`). A refusal there is an
+ * outage of this one feature, said as one.
+ */
+async function idTokenFor(uid: string): Promise<string> {
+	let token: string;
+	try {
+		token = await (await admin()).createCustomToken(uid);
+	} catch (e) {
+		// Our own failure, never a 204 that sent nothing: a missing grant must
+		// look like an outage, not like a working feature (lead, #328).
+		const words = e instanceof Error ? e.message : String(e);
+		console.error('[meridian] custom token could not be signed', e);
+		throw new AccountError(502, `Email is unavailable — ${words}`, 'identity_unreachable');
+	}
+	const { idToken } = await rest<{ idToken: string }>('signInWithCustomToken', { token });
+	return idToken;
+}
+
 function toUser(response: SignInResponse, createdAt: number, emailVerified = false): IdentityUser {
 	const user: IdentityUser = {
 		uid: response.localId,
@@ -341,15 +374,41 @@ export function gcpIdentity(): Identity {
 			}
 			if (checked.requestType !== REQUEST_TYPE[mode]) throw refused();
 
-			let applied: { email?: string };
+			let applied: { email?: string; localId?: string; emailVerified?: boolean };
 			try {
 				applied = await rest('update', { oobCode: code }, { token: false });
 			} catch (e) {
 				throw keep(e);
 			}
 
+			// `localId` and `emailVerified` are what the store's copy is synced
+			// from (#328): the route is signed out, so the code is the only
+			// thing that says whose account just changed.
 			const email = addressAfter(mode, checked) ?? applied.email;
-			return email ? { email } : {};
+			return {
+				...(email ? { email } : {}),
+				...(applied.localId ? { uid: applied.localId } : {}),
+				...(typeof applied.emailVerified === 'boolean' ? { emailVerified: applied.emailVerified } : {})
+			};
+		},
+
+		async requestEmailChange(uid, newEmail, idToken) {
+			const token = idToken ?? (await idTokenFor(uid));
+			try {
+				await rest('sendOobCode', { requestType: 'VERIFY_AND_CHANGE_EMAIL', idToken: token, newEmail }, { token: false });
+			} catch (e) {
+				// A taken address answers `EMAIL_EXISTS` (measured against the
+				// Auth emulator, #328). Swallowed: the answer must be the same as
+				// for a free one, and nothing is sent either way. Only that: the
+				// exchange failing, a 5xx, a 429 or a timeout keep their status.
+				if (e instanceof AccountError && e.code === 'email_taken') return;
+				throw e;
+			}
+		},
+
+		async sendVerification(uid) {
+			const idToken = await idTokenFor(uid);
+			await rest('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken }, { token: false });
 		},
 
 		async changePassword(uid, password) {

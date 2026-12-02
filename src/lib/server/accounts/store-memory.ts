@@ -158,6 +158,14 @@ export function memoryStore(): AccountStore {
 			if (next.length) names!.set(symbol, next);
 			else names!.delete(symbol);
 			return true;
+		},
+
+		async setEmail(uid, changes) {
+			const account = accounts.get(uid);
+			if (!account) return;
+			if (changes.email !== undefined) account.email = changes.email;
+			if (changes.emailVerified !== undefined) account.emailVerified = changes.emailVerified;
+			if (changes.verifySentAt !== undefined) account.verifySentAt = changes.verifySentAt;
 		}
 	} satisfies AccountStore;
 }

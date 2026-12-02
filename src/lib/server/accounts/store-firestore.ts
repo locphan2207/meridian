@@ -19,7 +19,8 @@
  * ## The layout
  *
  * ```
- * users/{uid}                  email, displayName, emailVerified, createdAt, lastSeenAt
+ * users/{uid}                  email, displayName, emailVerified, createdAt, lastSeenAt,
+ *                              verifySentAt (#328)
  * users/{uid}/prefs/terminal   one document, merged on write
  * users/{uid}/lists/{listId}   name, order, symbols[], updatedAt
  * users/{uid}/notes/{SYMBOL}   notes[], count, latest, updatedAt
@@ -171,6 +172,9 @@ async function readAll(store: Firestore, uid: string): Promise<StoredAccount | n
 		lists: lists.docs.map((doc) => readList(doc.id, doc.data()))
 	};
 	if (typeof data.displayName === 'string' && data.displayName) account.displayName = data.displayName;
+	if (typeof data.verifySentAt === 'number' && Number.isFinite(data.verifySentAt)) {
+		account.verifySentAt = data.verifySentAt;
+	}
 
 	const subscription = readSubscription(data.subscription as Record<string, unknown> | undefined);
 	if (subscription) account.subscription = subscription;
@@ -396,6 +400,24 @@ export function firestoreStore(): AccountStore {
 				else tx.delete(ref);
 				return true;
 			});
+		},
+
+		async setEmail(uid, changes) {
+			const store = await db();
+			const fields: Record<string, unknown> = {};
+			if (changes.email !== undefined) fields.email = changes.email;
+			if (changes.emailVerified !== undefined) fields.emailVerified = changes.emailVerified;
+			if (changes.verifySentAt !== undefined) fields.verifySentAt = changes.verifySentAt;
+			if (!Object.keys(fields).length) return;
+			// `update`, like `touch`: a link applied after the account was deleted
+			// must not bring back a profile with nothing else in it.
+			await store
+				.collection('users')
+				.doc(uid)
+				.update(fields)
+				.catch((e: { code?: number }) => {
+					if (e?.code !== 5) throw e; // NOT_FOUND: no profile, nothing to write
+				});
 		}
 	} satisfies AccountStore;
 }
