@@ -1,10 +1,12 @@
 <script lang="ts">
+	import Note from 'phosphor-svelte/lib/Note';
 	import X from 'phosphor-svelte/lib/X';
 	import type { SymbolView } from '$lib/data/view';
 	import type { MeterRead } from '$lib/domain/signalRead';
 	import { direction, NONE, numOr, pctOr, slowPriceTime } from '$lib/domain/format';
 	import { priceStamp } from '$lib/domain/priceStamp';
 	import type { Tick } from '$lib/state/live.svelte';
+	import { notes } from '$lib/state/notes.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import RowMeter from './RowMeter.svelte';
 
@@ -53,6 +55,9 @@
 		onremove
 	}: Props = $props();
 
+	/* A decorative mark: the name says it, the icon only draws it. Absent counts draw nothing. */
+	const hasNotes = $derived((notes.count(quote.symbol) ?? 0) > 0);
+
 	const dir = $derived(quote.pct === undefined ? undefined : direction(quote.pct));
 
 	/**
@@ -90,6 +95,7 @@
 		<span class="ident">
 			<span class="name">
 				<span class="symbol">{quote.symbol}</span>
+				{#if hasNotes}<Note class="notes" size={11} aria-hidden="true" /><span class="sr">, has notes</span>{/if}
 				{#if pricedTime}<span class="priced">{pricedTime}</span>{/if}
 			</span>
 			<RowMeter
@@ -182,6 +188,21 @@
 		font-size: var(--text-control);
 		font-weight: 600;
 		letter-spacing: 0.01em;
+	}
+
+	.name :global(.notes) {
+		flex: none;
+		align-self: center;
+		color: var(--ink-mark);
+	}
+
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
 	}
 
 	.priced {

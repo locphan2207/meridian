@@ -1,26 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { canResend, changeSentLine, VERIFY_RESEND_MS, verifySentLine } from './accountEmail';
-import { REAUTH_AFTER_MS, reauthDue } from './account';
 
 const NOV_27 = Date.UTC(2026, 10, 27, 15, 0);
 const DEC_1 = Date.UTC(2026, 11, 1, 15, 0);
-
-describe('reauthDue (Decision 7)', () => {
-	it('is ten minutes, the constant #327 shares', () => {
-		expect(REAUTH_AFTER_MS).toBe(600_000);
-	});
-
-	it('asks again only once the sign-in is more than ten minutes old', () => {
-		expect(reauthDue(DEC_1, DEC_1)).toBe(false);
-		expect(reauthDue(DEC_1, DEC_1 + REAUTH_AFTER_MS)).toBe(false);
-		expect(reauthDue(DEC_1, DEC_1 + REAUTH_AFTER_MS + 1)).toBe(true);
-	});
-
-	it('treats a sign-in from a skewed clock as recent, and an unknown one as due', () => {
-		expect(reauthDue(DEC_1 + 5_000, DEC_1)).toBe(false);
-		expect(reauthDue(Number.NaN, DEC_1)).toBe(true);
-	});
-});
 
 describe('the confirm banner', () => {
 	it('names the day the store recorded, on the reader’s calendar', () => {

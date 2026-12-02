@@ -137,6 +137,13 @@ export const deleteList = (id: string) => call<void>(API.list(id), { method: 'DE
 
 export const deleteAccount = () => call<void>(API.me(), { method: 'DELETE' });
 
+/**
+ * Changes the password, signed in (#327). `current` only when re-auth is due;
+ * 204 with this browser's cookie renewed and every other session ended.
+ */
+export const changePassword = (input: { current?: string; next: string }) =>
+	post<void>(API.password(), input);
+
 /** Sends the change-email link to `email` (#328). Answers 204 for a free and a taken address alike. */
 export const changeEmail = (email: string, current?: string) =>
 	post<void>(API.changeEmail(), current ? { email, current } : { email });
