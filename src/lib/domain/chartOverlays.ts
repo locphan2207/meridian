@@ -425,13 +425,3 @@ export function pointNote(
 	if (opts.last) return { about, price, basis: opts.headerBasis ?? 'live' };
 	return { about, price, basis: opts.sessionEnd ? 'close' : 'live' };
 }
-
-/**
- * Meridian's stance as a note keeps it: "lean bullish", "evenly split",
- * "neutral" — the read's stance without its verb. Absent while the read is
- * pending or has nothing to say ("not yet readable").
- */
-export function noteStance(stance: string | undefined): string | undefined {
-	if (!stance || stance === 'not yet readable') return undefined;
-	return stance.replace(/^are /, '');
-}

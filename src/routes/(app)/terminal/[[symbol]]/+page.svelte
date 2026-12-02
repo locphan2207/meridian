@@ -11,7 +11,7 @@
 	import { readFor } from '$lib/domain/signalRead';
 	import { cardRange, terminalUrl } from '$lib/domain/shareCard';
 	import { signalsUrl } from '$lib/domain/signalsCard';
-	import { MEAN_DAYS, drawsOverlays, meanChip, meanHistory, meanSeries, noteStance, type MeanId } from '$lib/domain/chartOverlays';
+	import { MEAN_DAYS, drawsOverlays, meanChip, meanHistory, meanSeries, type MeanId } from '$lib/domain/chartOverlays';
 	import { bars } from '$lib/state/bars.svelte';
 	import { chain } from '$lib/state/chain.svelte';
 	import { company } from '$lib/state/company.svelte';
@@ -204,15 +204,8 @@
 	});
 
 	/*
-	 * The reader's notes on the name, for the chart's pins and the toolbar's
-	 * chip (#319). Signed out the store asks for nothing, and its reads are
-	 * untracked, so the session is read here to ask again once it signs in.
-	 */
-	$effect(() => {
-		if (symbol && session.user?.uid) notes.load(symbol);
-	});
-	/*
-	 * The pins: only once the notes answered — not while loading, and not
+	 * The chart's pins and the toolbar's chip (#319), from the name's notes
+	 * loaded above for the Notes tab. The pins: only once the notes answered — not while loading, and not
 	 * after a failure, which would claim there are none — and only while the
 	 * toolbar's chip has them on. The chip itself is offered only when there
 	 * are notes to show.
@@ -568,7 +561,7 @@
 				notes={terminal.showNotes ? noteList : undefined}
 				{noteWrite}
 				headerBasis={live.get(symbol)?.basis}
-				stance={readPending ? undefined : noteStance(theRead.stance)}
+				stance={noteStance(theRead.stance, readPending)}
 				headline={live.get(symbol)?.px}
 			/>
 		{/if}
