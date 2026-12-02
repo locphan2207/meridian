@@ -2,6 +2,7 @@
 	import NoteIcon from 'phosphor-svelte/lib/Note';
 	import { BAR_RANGES } from '$lib/data/api';
 	import { terminal } from '$lib/state/terminal.svelte';
+	import { viewport } from '$lib/state/viewport.svelte';
 	import type { BarReadout, RangeSummary } from '$lib/domain/chart';
 	import type { MeanId } from '$lib/domain/chartOverlays';
 	import { NONE } from '$lib/domain/format';
@@ -96,6 +97,23 @@
 	// header one row up.
 </script>
 
+{#snippet notesChip(count: number)}
+	<!-- The pins are the reader's own, on every range: never disabled. -->
+	<button
+		type="button"
+		class="mean notes target"
+		class:on={terminal.showNotes}
+		aria-pressed={terminal.showNotes}
+		aria-label="Notes {count}"
+		title="{terminal.showNotes ? 'Hide' : 'Show'} your notes on the chart"
+		onclick={() => (terminal.showNotes = !terminal.showNotes)}
+	>
+		<NoteIcon size="14" aria-hidden="true" />
+		<span class="notes-word">Notes</span>
+		<span class="mean-value">{count}</span>
+	</button>
+{/snippet}
+
 <div class="toolbar">
 	<div class="segmented">
 		{#each RANGES as range (range)}
@@ -135,22 +153,7 @@
 				{/if}
 			</button>
 		{/each}
-		{#if notes}
-			<!-- The pins are the reader's own, on every range: never disabled. -->
-			<button
-				type="button"
-				class="mean notes target"
-				class:on={terminal.showNotes}
-				aria-pressed={terminal.showNotes}
-				aria-label="Notes {notes}"
-				title="{terminal.showNotes ? 'Hide' : 'Show'} your notes on the chart"
-				onclick={() => (terminal.showNotes = !terminal.showNotes)}
-			>
-				<NoteIcon size="14" aria-hidden="true" />
-				<span class="notes-word">Notes</span>
-				<span class="mean-value">{notes}</span>
-			</button>
-		{/if}
+		{#if notes && !viewport.compact}{@render notesChip(notes)}{/if}
 	</div>
 	{/if}
 
@@ -189,6 +192,7 @@
 				<span><span class="label">Low</span> {shown.low}</span>
 			</span>
 		{/if}
+		{#if notes && viewport.compact}{@render notesChip(notes)}{/if}
 	</div>
 </div>
 
@@ -407,7 +411,16 @@
 			transform: translateX(-50%);
 		}
 
+		/* The Notes chip has no room beside the two means at 390: it is drawn
+		   at the right of the readout's lines instead (#319). */
+		.readout > :global(.notes) {
+			position: absolute;
+			top: 0;
+			right: 0;
+		}
+
 		.readout {
+			position: relative;
 			flex-basis: 100%;
 			flex-direction: column;
 			align-items: flex-start;
