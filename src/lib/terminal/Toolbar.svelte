@@ -412,15 +412,27 @@
 		}
 
 		/* The Notes chip has no room beside the two means at 390: it is drawn
-		   at the right of the readout's lines instead (#319). */
-		.readout > :global(.notes) {
-			position: absolute;
-			top: 0;
-			right: 0;
+		   at the right of the readout's lines instead (#319). Placed by the
+		   grid, not positioned, so the readout stays unpositioned and the
+		   mean toggles' presses, which reach down over it, still paint
+		   above it. */
+		.readout:has(> .notes) {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			justify-items: start;
+		}
+
+		.readout > :not(.notes) {
+			grid-column: 1;
+		}
+
+		.readout > .notes {
+			grid-column: 2;
+			grid-row: 1 / span 2;
+			align-self: start;
 		}
 
 		.readout {
-			position: relative;
 			flex-basis: 100%;
 			flex-direction: column;
 			align-items: flex-start;
