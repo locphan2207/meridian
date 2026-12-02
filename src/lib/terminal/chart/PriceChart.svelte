@@ -448,7 +448,7 @@
 	function onwindowdown(e: PointerEvent) {
 		const target = e.target as Element | null;
 		if (!target?.closest) return;
-		if (target.closest('[data-note-float]') || target.closest('.pin') || target.closest('.tip-wrap')) return;
+		if (target.closest('[data-note-float]') || target.closest('[data-note-layer]') || target.closest('.pin') || target.closest('.tip-wrap')) return;
 		if (open && !target.closest('.hit')) open = null;
 		if (held && !plotEl?.contains(target)) release();
 	}

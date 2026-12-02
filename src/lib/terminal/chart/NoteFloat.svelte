@@ -72,7 +72,7 @@
 {/snippet}
 
 {#if sheet}
-	<div class="sheet-layer" use:portal>
+	<div class="sheet-layer" data-note-layer use:portal>
 		<button type="button" class="scrim" aria-label="Close" tabindex="-1" onclick={onclose}></button>
 		{@render surface()}
 	</div>
