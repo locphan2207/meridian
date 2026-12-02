@@ -60,6 +60,15 @@ class TerminalState {
 	showMean200 = $state(DEFAULT_PREFS.showMean200);
 
 	/**
+	 * Whether the chart draws the reader's notes as pins (#319), the toolbar's
+	 * Notes chip. On by default and held for this visit only, not written back:
+	 * a pin is the reader's own writing, so drawing it is the default, and the
+	 * chip is for clearing the line for a moment. Saving it would make it a
+	 * preference in `ApiPrefs`, which nothing has asked for.
+	 */
+	showNotes = $state(true);
+
+	/**
 	 * Which way the Earnings tab draws its history — the same reported quarters
 	 * as a table of columns, or as one bar card per print. The latest filed
 	 * quarter's income statement is not a third choice here: it is a different

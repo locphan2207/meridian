@@ -7,7 +7,7 @@
 	import { readFor } from '$lib/domain/signalRead';
 	import { cardRange, terminalUrl } from '$lib/domain/shareCard';
 	import { signalsUrl } from '$lib/domain/signalsCard';
-	import { MEAN_DAYS, drawsOverlays, meanChip, meanHistory, meanSeries, type MeanId } from '$lib/domain/chartOverlays';
+	import { MEAN_DAYS, drawsOverlays, meanChip, meanHistory, meanSeries, noteStance, type MeanId } from '$lib/domain/chartOverlays';
 	import { bars } from '$lib/state/bars.svelte';
 	import { chain } from '$lib/state/chain.svelte';
 	import { company } from '$lib/state/company.svelte';
@@ -18,6 +18,7 @@
 	import { ownership } from '$lib/state/ownership.svelte';
 	import { social } from '$lib/state/social.svelte';
 	import { live, quoteOf } from '$lib/state/live.svelte';
+	import { notes } from '$lib/state/notes.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { session } from '$lib/state/session.svelte';
 	import { bandInputs, bandPending } from '$lib/state/signalReads.svelte';
@@ -189,6 +190,26 @@
 	$effect(() => {
 		if (symbol) profile.load(symbol);
 	});
+
+	/*
+	 * The reader's notes on the name, for the chart's pins and the toolbar's
+	 * chip (#319). Signed out the store asks for nothing, and its reads are
+	 * untracked, so the session is read here to ask again once it signs in.
+	 */
+	$effect(() => {
+		if (symbol && session.user?.uid) notes.load(symbol);
+	});
+	/*
+	 * The pins: only once the notes answered — not while loading, and not
+	 * after a failure, which would claim there are none — and only while the
+	 * toolbar's chip has them on. The chip itself is offered only when there
+	 * are notes to show.
+	 */
+	const noteList = $derived(symbol && notes.status(symbol) === 'ready' ? notes.notes(symbol) : undefined);
+	const noteChip = $derived(noteList?.length || undefined);
+	const noteWrite = $derived(
+		!symbol || !session.settled ? undefined : session.signedIn ? ('write' as const) : ('signin' as const)
+	);
 
 	/*
 	 * While the symbol is unknown the header is handed a view that is only
@@ -460,6 +481,7 @@
 			meansPending={!symbol || (daily === undefined && !bars.settled(symbol, '1Y'))}
 			{overlays}
 			offerMeans={!tradingViewChart}
+			notes={noteChip}
 		/>
 		<!-- With no symbol yet, the embed has nothing to draw; our own chart's
 		     skeleton stands in for it, at the same height. -->
@@ -483,6 +505,11 @@
 				prints={earningsHistory.get(symbol)?.prints}
 				history={meanBars}
 				hour={view?.company?.earnings?.hour}
+				notes={terminal.showNotes ? noteList : undefined}
+				{noteWrite}
+				headerBasis={live.get(symbol)?.basis}
+				stance={readPending ? undefined : noteStance(theRead.stance)}
+				headline={live.get(symbol)?.px}
 			/>
 		{/if}
 		</section>

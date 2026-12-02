@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
-	import type { ApiBar, ApiBarSession, ApiEarningsPrint, BarRange } from '$lib/data/api';
+	import { goto } from '$app/navigation';
+	import NoteIcon from 'phosphor-svelte/lib/Note';
+	import type { ApiBar, ApiBarSession, ApiEarningsPrint, ApiNote, BarRange } from '$lib/data/api';
 	import {
 		type ChartPoint,
 		type HoverBar,
@@ -16,17 +18,31 @@
 	} from '$lib/domain/chart';
 	import {
 		type MeanId,
+		type PointNote,
 		drawsOverlays,
+		earlierLabel,
 		earningsMarks,
 		groupMarks,
 		meanAt,
+		notePins,
+		pinClock,
+		pinHangs,
+		pointDay,
+		pointNote,
 		priceDomain,
+		stackLabel,
+		stackPins,
 		ticksClearOfTag
 	} from '$lib/domain/chartOverlays';
 	import { fiveDayTicks, sessionArea, sessionPath, type FiveDay } from '$lib/domain/fiveDay';
 	import { num, signed } from '$lib/domain/format';
+	import { notesHref } from '$lib/domain/notesLink';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import ChartComposer from './ChartComposer.svelte';
+	import NoteFloat from './NoteFloat.svelte';
+	import PinCard from './PinCard.svelte';
+	import PinList from './PinList.svelte';
 
 	interface Props {
 		symbol: string;
@@ -73,6 +89,23 @@
 		history?: ApiBar[];
 		/** The report slot the next print carries, which the reaction's anchor follows. */
 		hour?: string;
+		/**
+		 * The reader's notes on this name, drawn as pins (#319) — absent draws
+		 * none: signed out, not loaded, failed (rather than claim there are
+		 * none), or the toolbar's Notes chip off.
+		 */
+		notes?: ApiNote[];
+		/**
+		 * What a click on the line does: `write` opens the composer, `signin`
+		 * only says "Sign in to add a note". Absent, nothing.
+		 */
+		noteWrite?: 'write' | 'signin';
+		/** The header's basis, which a note written on the latest point saves with. */
+		headerBasis?: 'live' | 'close';
+		/** Meridian's stance word now (`noteStance`), saved with a note written here. */
+		stance?: string;
+		/** The header's price now, for a pin card's "since". */
+		headline?: number;
 	}
 
 	let {
@@ -91,7 +124,12 @@
 		means = [],
 		prints,
 		history,
-		hour
+		hour,
+		notes,
+		noteWrite,
+		headerBasis,
+		stance,
+		headline
 	}: Props = $props();
 
 	/**
@@ -199,14 +237,23 @@
 		overlays ? means.map((m) => ({ id: m.id, values: meanAt(points, m.series) })) : []
 	);
 
+	/** The reader's notes on the drawn points (#319); placed with the pins below. */
+	const clock = $derived(pinClock(range, sessions !== undefined));
+	const pinSet = $derived(waiting ? { pins: [], earlier: 0 } : notePins(notes, points, clock, range));
+
 	/**
 	 * The price span, padded so nothing touches the top or bottom edge: the
-	 * closes, `1D`'s previous close, and every mean drawn (`priceDomain`).
+	 * closes, `1D`'s previous close, every mean drawn and every note's price
+	 * (`priceDomain`).
 	 */
 	const bounds = $derived(
 		priceDomain(
 			points.map((b) => b.close),
-			[...(range === '1D' ? [baseline] : []), ...meanLines.flatMap((m) => m.values)]
+			[
+				...(range === '1D' ? [baseline] : []),
+				...meanLines.flatMap((m) => m.values),
+				...pinSet.pins.map((p) => p.price)
+			]
 		)
 	);
 
@@ -301,6 +348,111 @@
 	let openBadge = $state<string | null>(null);
 	const openGroup = $derived(badges.find((b) => b.key === openBadge));
 
+	/* ---- Notes (#319) --------------------------------------------------- */
+
+	/*
+	 * The reader's notes as pins on the line, from `notePins` on the drawn
+	 * points — the "E"'s x-scale — and merged where two heads would share a
+	 * press (`stackPins`). One ink for every pin: a pin's tag is named in its
+	 * tip, never coloured. A pin stands on its point, a 7px ring, an 8px stem
+	 * and a 22px head, and hangs below it where standing would reach the top
+	 * edge the "E" holds. They appear when the notes arrive, with no entrance.
+	 */
+	const PIN_RING = 7;
+	const PIN_STEM = 8;
+	const PIN_HEAD = 22;
+	const PIN_REACH = PIN_RING / 2 + PIN_STEM + PIN_HEAD;
+	const PIN_CEILING = BADGE_TOP + BADGE + 4;
+
+	const pins = $derived(
+		stackPins(
+			pinSet.pins.map((p) => ({ ...p, x: xAt(xs[p.index]) })),
+			touch.current ? 44 : PIN_HEAD + 4
+		).map((p) => {
+			const y = yAt(p.price);
+			return { ...p, y, key: p.notes[0].id, hangs: pinHangs(y, PIN_REACH, PIN_CEILING), label: stackLabel(p.notes) };
+		})
+	);
+	/** Every note drawn, oldest first, for the card's ‹ ›. */
+	const inView = $derived(pins.flatMap((p) => p.notes));
+
+	/*
+	 * What is open over the chart: the composer on a point, a pin's card, or
+	 * a stack's list. Held with the name and range it was opened on, so a
+	 * switch of either closes it without an effect.
+	 */
+	type Open =
+		| { kind: 'compose'; scope: string; x: number; y: number; record: PointNote; sheet: boolean }
+		| { kind: 'card'; scope: string; id: string; sheet: boolean }
+		| { kind: 'list'; scope: string; key: string; sheet: boolean };
+	let open = $state<Open | null>(null);
+	const scope = $derived(`${symbol}|${range}`);
+	const phone = new MediaQuery('max-width: 767px');
+
+	const compose = $derived(
+		open?.kind === 'compose' && open.scope === scope && noteWrite === 'write' ? open : undefined
+	);
+	const card = $derived.by(() => {
+		if (open?.kind !== 'card' || open.scope !== scope) return undefined;
+		const id = open.id;
+		const pin = pins.find((p) => p.notes.some((n) => n.id === id));
+		const at = inView.findIndex((n) => n.id === id);
+		return pin && at >= 0 ? { pin, note: inView[at], position: at + 1, sheet: open.sheet } : undefined;
+	});
+	const list = $derived.by(() => {
+		if (open?.kind !== 'list' || open.scope !== scope) return undefined;
+		const key = open.key;
+		const pin = pins.find((p) => p.key === key && p.notes.length > 1);
+		return pin ? { pin, sheet: open.sheet } : undefined;
+	});
+	/** The pin whose card or list is open: it takes the cyan ring. */
+	const selected = $derived(card?.pin.key ?? list?.pin.key);
+
+	/** Whether a float anchored at `x` opens to its left. */
+	const flipAt = (x: number) => x > LEFT + plotW - 350;
+
+	let pinPointer = 'mouse';
+	function openPin(pin: (typeof pins)[number]) {
+		const sheet = pinPointer !== 'mouse' || phone.current;
+		openBadge = null;
+		if (selected === pin.key) open = null;
+		else if (pin.notes.length > 1) open = { kind: 'list', scope, key: pin.key, sheet };
+		else open = { kind: 'card', scope, id: pin.notes[0].id, sheet };
+	}
+
+	function step(by: -1 | 1) {
+		if (!card) return;
+		const next = inView[card.position - 1 + by];
+		if (next) open = { kind: 'card', scope, id: next.id, sheet: card.sheet };
+	}
+
+	function close() {
+		open = null;
+	}
+
+	/** Opens the composer on the drawn point at `index`. */
+	function write(index: number, sheet: boolean) {
+		const point = points[index];
+		if (!point) return;
+		const next = points[index + 1];
+		const record = pointNote(point, clock, {
+			last: index === points.length - 1,
+			sessionEnd: sessions !== undefined && next !== undefined && pointDay(next.date, clock) !== pointDay(point.date, clock),
+			headerBasis
+		});
+		open = { kind: 'compose', scope, x: xAt(xs[index]), y: yAt(point.close), record, sheet };
+		release();
+	}
+
+	/** A press outside the chart's floats and pins closes them, and lets go of a held crosshair. */
+	function onwindowdown(e: PointerEvent) {
+		const target = e.target as Element | null;
+		if (!target?.closest) return;
+		if (target.closest('[data-note-float]') || target.closest('.pin') || target.closest('.tip-wrap')) return;
+		if (open && !target.closest('.hit')) open = null;
+		if (held && !plotEl?.contains(target)) release();
+	}
+
 	/**
 	 * Date labels, thinned so none crowds the one before it at this width. A
 	 * label at either edge is anchored inward rather than centred, so it stays
@@ -326,6 +478,18 @@
 	/* ---- Hover ---------------------------------------------------------- */
 
 	let pointer = $state<number | null>(null);
+	/** The pointer's height in the plot, to tell a point on the line from empty plot. */
+	let pointerY = $state<number | null>(null);
+	/**
+	 * A touch keeps its crosshair after the finger lifts, while a note can be
+	 * written or the reader told how: the tip then carries "Add note", since
+	 * a touch screen has no hover. Released by a press anywhere else.
+	 */
+	let held = $state(false);
+	let lastPointer = $state('mouse');
+	let plotEl = $state<HTMLElement>();
+	/** How near the line, in pixels, the pointer counts as on it. */
+	const LINE_REACH = 18;
 
 	/** The bar nearest the pointer — the crosshair snaps to data, not to pixels. */
 	const hovered = $derived.by(() => {
@@ -341,13 +505,39 @@
 	function track(e: PointerEvent) {
 		const box = (e.currentTarget as Element).getBoundingClientRect();
 		pointer = e.clientX - box.left + LEFT;
+		pointerY = e.clientY - box.top;
+		lastPointer = e.pointerType;
+		held = false;
 		// `5D`'s intraday points are dated to the minute, as `1D`'s are.
 		if (hovered) onhover?.({ bar: hovered.bar, range: sessions ? '1D' : range });
 	}
 
-	function leave() {
+	function leave(e: PointerEvent) {
+		if (e.pointerType !== 'mouse' && noteWrite && pointer !== null) {
+			held = true;
+			return;
+		}
+		release();
+	}
+
+	function release() {
+		held = false;
 		pointer = null;
+		pointerY = null;
 		onhover?.(null);
+	}
+
+	/** The index of the point under the crosshair. */
+	const hoveredIndex = $derived(hovered ? points.indexOf(hovered.bar) : -1);
+	/** A mouse over a price point, where a click writes a note. */
+	const onLine = $derived(
+		hovered !== null && pointerY !== null && lastPointer === 'mouse' && Math.abs(pointerY - hovered.y) <= LINE_REACH
+	);
+	const cyan = $derived(noteWrite === 'write' && (onLine || held));
+
+	function click() {
+		if (noteWrite !== 'write' || !onLine || hoveredIndex < 0) return;
+		write(hoveredIndex, phone.current);
 	}
 
 	/* A bar's move from its own basis: an after-hours bar from the session's
@@ -366,12 +556,14 @@
 	);
 </script>
 
+<svelte:window onpointerdown={onwindowdown} />
+
 <div class="chart">
 	{#if note}
 		<p class="note">{note}</p>
 	{/if}
 	<!-- Measured here rather than on `.chart`, whose padding clientWidth counts. -->
-	<div class="plot" bind:clientWidth={width} bind:clientHeight={H}>
+	<div class="plot" bind:clientWidth={width} bind:clientHeight={H} bind:this={plotEl}>
 		{#if points.length && width > 0 && H > 0}
 			<svg {width} height={H} role="img" aria-label={summary}>
 				<defs>
@@ -445,15 +637,16 @@
 				{/if}
 
 				{#if hovered}
-					<line x1={hovered.x} y1={TOP} x2={hovered.x} y2={plotBottom} class="crosshair" />
+					<line x1={hovered.x} y1={TOP} x2={hovered.x} y2={plotBottom} class="crosshair" class:cyan />
 					<circle
 						cx={hovered.x}
 						cy={hovered.y}
 						r="4"
 						class="dot"
-						class:extended={hovered.bar.session !== undefined}
-						class:up={hovered.bar.session === undefined && up}
-						class:down={hovered.bar.session === undefined && !up}
+						class:cyan
+						class:extended={!cyan && hovered.bar.session !== undefined}
+						class:up={!cyan && hovered.bar.session === undefined && up}
+						class:down={!cyan && hovered.bar.session === undefined && !up}
 					/>
 				{/if}
 
@@ -463,10 +656,12 @@
 					width={plotW}
 					height={H}
 					class="hit"
+					class:writes={onLine && noteWrite === 'write'}
 					role="presentation"
 					onpointermove={track}
 					onpointerdown={track}
 					onpointerleave={leave}
+					onclick={click}
 				/>
 			</svg>
 
@@ -508,18 +703,103 @@
 				</div>
 			{/if}
 
+			{#each pins as pin (pin.key)}
+				<!-- A pin is a button, as the "E" is: its title and name are its note's. -->
+				<button
+					type="button"
+					class="pin"
+					class:hangs={pin.hangs}
+					class:selected={selected === pin.key}
+					style:--x="{pin.x}px"
+					style:--y="{pin.y}px"
+					title={pin.label}
+					aria-label={pin.label}
+					aria-haspopup="dialog"
+					aria-expanded={selected === pin.key}
+					onpointerdown={(e) => (pinPointer = e.pointerType)}
+					onclick={() => openPin(pin)}
+				>
+					<span class="pin-head target" class:stack={pin.notes.length > 1}>
+						<NoteIcon size="13" aria-hidden="true" />
+						{#if pin.notes.length > 1}<b>{pin.notes.length}</b>{/if}
+					</span>
+					<span class="pin-stem" aria-hidden="true"></span>
+					<span class="pin-ring" aria-hidden="true"></span>
+				</button>
+			{/each}
+
+			{#if notes && pinSet.earlier}
+				<button type="button" class="earlier target" onclick={() => goto(notesHref(symbol))}>
+					{earlierLabel(pinSet.earlier)}
+				</button>
+			{/if}
+
 			{#if hovered}
 				{@const flip = hovered.x > LEFT + plotW - 150}
 				{@const move = change(hovered.bar)}
-				<div class="tip" class:flip style:--x="{hovered.x}px" aria-hidden="true">
-					<span class="tip-price">{num(hovered.bar.close)}</span>
-					{#if move}
-						<span class="tip-move" class:up={move.startsWith('+')} class:down={!move.startsWith('+')}>
-							{move}
-						</span>
+				<div class="tip-wrap" class:flip style:--x="{hovered.x}px">
+					<div class="tip" aria-hidden="true">
+						<span class="tip-price">{num(hovered.bar.close)}</span>
+						{#if move}
+							<span class="tip-move" class:up={move.startsWith('+')} class:down={!move.startsWith('+')}>
+								{move}
+							</span>
+						{/if}
+						<span class="tip-date">{pointLabel(hovered.bar, sessions ? '1D' : range)}</span>
+						{#if noteWrite === 'signin'}
+							<span class="tip-hint">Sign in to add a note</span>
+						{:else if noteWrite === 'write' && onLine}
+							<span class="tip-add">+ Click to add a note</span>
+						{/if}
+					</div>
+					{#if held && noteWrite === 'write' && hoveredIndex >= 0}
+						<button type="button" class="add-note" onclick={() => write(hoveredIndex, true)}>
+							+ Add note
+						</button>
 					{/if}
-					<span class="tip-date">{pointLabel(hovered.bar, sessions ? '1D' : range)}</span>
 				</div>
+			{/if}
+
+			{#if compose}
+				<NoteFloat label="New note on {symbol}" sheet={compose.sheet} x={compose.x} y={compose.y} flip={flipAt(compose.x)} onclose={close}>
+					<ChartComposer {symbol} record={compose.record} {stance} onclose={close} />
+				</NoteFloat>
+			{:else if card}
+				<NoteFloat
+					label="Note {card.position} of {inView.length} on {symbol}"
+					sheet={card.sheet}
+					x={card.pin.x}
+					y={card.pin.hangs ? card.pin.y : card.pin.y - PIN_REACH}
+					flip={flipAt(card.pin.x)}
+					onclose={close}
+				>
+					{#key card.note.id}
+						<PinCard
+							{symbol}
+							note={card.note}
+							position={card.position}
+							total={inView.length}
+							{headline}
+							onstep={step}
+							onclose={close}
+						/>
+					{/key}
+				</NoteFloat>
+			{:else if list}
+				<NoteFloat
+					label={list.pin.label}
+					sheet={list.sheet}
+					x={list.pin.x}
+					y={list.pin.hangs ? list.pin.y : list.pin.y - PIN_REACH}
+					flip={flipAt(list.pin.x)}
+					width={260}
+					onclose={close}
+				>
+					<PinList
+						notes={list.pin.notes}
+						onpick={(id) => (open = { kind: 'card', scope, id, sheet: list.sheet })}
+					/>
+				</NoteFloat>
 			{/if}
 		{:else if !points.length}
 			<div class="state">
@@ -673,6 +953,13 @@
 		stroke-width: 1;
 	}
 
+	/* Over a price point where a click writes a note: the control's cyan,
+	   never a direction. */
+	.crosshair.cyan,
+	.dot.cyan {
+		stroke: var(--accent);
+	}
+
 	.hit {
 		fill: transparent;
 		cursor: crosshair;
@@ -698,6 +985,160 @@
 	.tip.flip {
 		left: auto;
 		right: calc(100% - var(--x) + 12px);
+	}
+
+	/* The hover tip, and under it on touch the "Add note" button. The wrap
+	   takes the tip's place; the tip inside it is laid out in it. */
+	.tip-wrap {
+		position: absolute;
+		top: 4px;
+		left: calc(var(--x) + 12px);
+		z-index: 3;
+		display: grid;
+		justify-items: start;
+		gap: 4px;
+		pointer-events: none;
+	}
+
+	.tip-wrap.flip {
+		left: auto;
+		right: calc(100% - var(--x) + 12px);
+		justify-items: end;
+	}
+
+	.tip-wrap .tip {
+		position: static;
+	}
+
+	.tip-add {
+		font-size: var(--text-small);
+		color: var(--accent-text);
+	}
+
+	.tip-hint {
+		font-size: var(--text-small);
+		color: var(--ink-label);
+	}
+
+	.add-note {
+		pointer-events: auto;
+		min-height: var(--target);
+		padding: 0 12px;
+		border-radius: var(--r-control);
+		background: var(--accent-chip);
+		color: var(--accent-text);
+		font-size: var(--text-ui);
+		white-space: nowrap;
+	}
+
+	.hit.writes {
+		cursor: pointer;
+	}
+
+	/* A note's pin (#319): a 7px ring on the line, an 8px stem and a 22px
+	   head holding the Note icon — one ink for every note, on the panel with
+	   an ink ring. The button's foot is the ring's centre, so the ring sits
+	   on the point; a hanging pin turns over below it, clear of the "E" row. */
+	.pin {
+		position: absolute;
+		left: var(--x);
+		top: calc(var(--y) + var(--pin-ring) / 2);
+		z-index: 2;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		transform: translate(-50%, -100%);
+		--pin-ring: 7px;
+		color: var(--ink-body);
+	}
+
+	.pin.hangs {
+		flex-direction: column-reverse;
+		top: calc(var(--y) - var(--pin-ring) / 2);
+		transform: translate(-50%, 0);
+	}
+
+	.pin-head {
+		width: 22px;
+		height: 22px;
+		display: inline-grid;
+		grid-auto-flow: column;
+		place-items: center;
+		gap: 2px;
+		border-radius: var(--r-pill);
+		background: var(--panel);
+		box-shadow: inset 0 0 0 1px var(--ink-border);
+	}
+
+	.pin-head.stack {
+		width: auto;
+		padding: 0 5px;
+	}
+
+	.pin-head b {
+		font-family: var(--font-num);
+		font-size: var(--text-tag);
+		font-weight: 500;
+	}
+
+	.pin-head.target::after {
+		transform: translate(-50%, -50%);
+	}
+
+	.pin-stem {
+		width: 1px;
+		height: 8px;
+		background: var(--ink-border);
+	}
+
+	.pin-ring {
+		width: var(--pin-ring);
+		height: var(--pin-ring);
+		box-sizing: border-box;
+		border-radius: var(--r-round);
+		background: var(--panel);
+		box-shadow: inset 0 0 0 1.5px var(--ink-body);
+	}
+
+	.pin:hover .pin-head {
+		box-shadow: inset 0 0 0 1px var(--ink-mark);
+	}
+
+	/* The open pin: the cyan selected ring, as a selected row is tinted. */
+	.pin.selected .pin-head {
+		background: var(--accent-selected);
+		box-shadow: inset 0 0 0 1.5px var(--accent);
+		color: var(--accent-text);
+	}
+
+	.pin.selected .pin-stem {
+		background: var(--accent);
+	}
+
+	.pin.selected .pin-ring {
+		box-shadow: inset 0 0 0 1.5px var(--accent);
+	}
+
+	/* Notes before the range: a chip on the left edge that opens the Notes tab. */
+	.earlier {
+		position: absolute;
+		left: 0;
+		top: 4px;
+		z-index: 2;
+		display: inline-flex;
+		align-items: center;
+		height: 22px;
+		padding: 0 8px;
+		border-radius: var(--r-chip);
+		background: var(--raised);
+		box-shadow: inset 0 0 0 1px var(--ink-border-faint);
+		font-size: var(--text-small);
+		color: var(--ink-secondary);
+		white-space: nowrap;
+	}
+
+	.earlier:hover {
+		color: var(--ink-body);
 	}
 
 	/* An earnings badge's tip opens under the badge, beside its rule. */
