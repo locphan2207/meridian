@@ -12,7 +12,6 @@ import {
 	meanHistory,
 	meanSeries,
 	earlierLabel,
-	noteStance,
 	notePins,
 	pinClock,
 	pinHangs,
@@ -431,12 +430,5 @@ describe('pointNote', () => {
 		expect(pointNote(minute, 'intraday', { last: false }).basis).toBe('live');
 		expect(pointNote(minute, 'intraday', { last: true, headerBasis: 'close' }).basis).toBe('close');
 		expect(pointNote(minute, 'intraday', { last: false, sessionEnd: true }).basis).toBe('close');
-	});
-
-	it('keeps the stance without its verb, and none when there is none', () => {
-		expect(noteStance('lean bullish')).toBe('lean bullish');
-		expect(noteStance('are evenly split')).toBe('evenly split');
-		expect(noteStance('not yet readable')).toBeUndefined();
-		expect(noteStance(undefined)).toBeUndefined();
 	});
 });
