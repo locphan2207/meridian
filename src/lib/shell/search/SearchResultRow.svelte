@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { SearchResult } from '$lib/domain/search';
 	import { direction, pct } from '$lib/domain/format';
+	import NoteText from '$lib/notes/NoteText.svelte';
 
 	interface Props {
 		result: SearchResult;
@@ -20,7 +21,11 @@
 {#snippet body()}
 	<span class="text">
 		<span class="lead">{result.lead}</span>
-		{#if result.sub}<span class="sub">{result.sub}</span>{/if}
+		{#if result.note}
+			<span class="sub note"><NoteText text={result.note.text} highlight={result.note.highlight} /></span>
+		{:else if result.sub}
+			<span class="sub">{result.sub}</span>
+		{/if}
 	</span>
 
 	{#if hasChange}
@@ -116,6 +121,18 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	/* A note's line is one line: the text's own wrapping gives way to the ellipsis. */
+	.sub.note :global(.note-text) {
+		white-space: nowrap;
+		overflow-wrap: normal;
+	}
+
+	.row.more .lead {
+		font-size: var(--text-row);
+		font-weight: 400;
+		color: var(--ink-secondary);
 	}
 
 	.row.hint .lead {
