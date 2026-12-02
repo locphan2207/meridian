@@ -437,10 +437,15 @@
 		});
 	});
 
-	/** The drawer's tab bar under the condensed bar's place, at once. */
+	/*
+	 * The drawer's tab bar under the condensed bar's place, at once, and the
+	 * Notes tab inside it: on a phone the bar scrolls sideways and Notes is
+	 * past its right edge, so the tab chosen would otherwise be out of sight.
+	 */
 	function revealDrawer() {
 		const m = measure();
 		if (m && centre) centre.scrollTop += m.top - m.bar;
+		document.getElementById('drawer-tab-notes')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 	}
 
 	/*
