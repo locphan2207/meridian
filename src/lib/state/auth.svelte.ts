@@ -15,7 +15,6 @@ import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { isApiError } from '$lib/data/api';
 import * as account from '$lib/data/account';
-import { passwordMeetsRule } from '$lib/domain/account';
 import { safeReturn } from '$lib/domain/accountPage';
 import { session } from './session.svelte';
 import { watchlist } from './watchlist.svelte';
@@ -35,18 +34,6 @@ class AuthState {
 	errorField = $state('');
 	/** Set after a password reset is requested, since nothing else changes. */
 	notice = $state('');
-
-	/**
-	 * The 11px rule hint under the password field.
-	 *
-	 * This checked `length >= 10` while the sentence beside it promised "at
-	 * least 10 characters, one of them not a letter" — so the hint turned green
-	 * on `onlylettersinhere` and the server, which enforces the real rule,
-	 * rejected it. The hint now checks what it says.
-	 */
-	get passwordHintMet(): boolean {
-		return passwordMeetsRule(this.password);
-	}
 
 	reset(): void {
 		this.fullName = '';
