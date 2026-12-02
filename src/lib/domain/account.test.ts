@@ -34,7 +34,10 @@ import {
 	openingSymbol,
 	passwordMeetsRule,
 	prefsFromStore,
-	seedList
+	reauthDue,
+	REAUTH_AFTER_MS,
+	seedList,
+	sessionWasRemembered
 } from './account';
 import { DRAWER_TABS } from '$lib/data/api';
 
@@ -387,6 +390,45 @@ describe('openingSymbol', () => {
 
 	it('pins a symbol even when the list is empty', () => {
 		expect(openingSymbol({ defaultSymbol: 'TSLA' }, [])).toBe('TSLA');
+	});
+});
+
+describe('re-authentication', () => {
+	const at = Date.UTC(2026, 11, 1, 12);
+
+	it('is not due inside ten minutes, and exactly ten is still inside', () => {
+		expect(REAUTH_AFTER_MS).toBe(600_000);
+		expect(reauthDue(at, at)).toBe(false);
+		expect(reauthDue(at, at + 9 * 60_000)).toBe(false);
+		expect(reauthDue(at, at + REAUTH_AFTER_MS)).toBe(false);
+	});
+
+	it('is due once the sign-in is more than ten minutes old', () => {
+		expect(reauthDue(at, at + REAUTH_AFTER_MS + 1)).toBe(true);
+		expect(reauthDue(at, at + 5 * 86_400_000)).toBe(true);
+	});
+
+	it('is due for a sign-in time it cannot trust', () => {
+		expect(reauthDue(0, at)).toBe(true);
+		expect(reauthDue(Number.NaN, at)).toBe(true);
+		expect(reauthDue(at + 60_000, at)).toBe(true);
+	});
+});
+
+describe('sessionWasRemembered', () => {
+	const DAY = 86_400_000;
+	const at = Date.UTC(2026, 11, 1, 12);
+
+	it('reads a five-day session as remembered and a one-day one as not', () => {
+		expect(sessionWasRemembered(at, at + 5 * DAY, DAY)).toBe(true);
+		expect(sessionWasRemembered(at, at + DAY, DAY)).toBe(false);
+		// Minted a moment after the sign-in it measures from.
+		expect(sessionWasRemembered(at, at + DAY + 250, DAY)).toBe(false);
+		expect(sessionWasRemembered(at, at + 2 * DAY, DAY)).toBe(true);
+	});
+
+	it('takes an unknown expiry as the short kind', () => {
+		expect(sessionWasRemembered(at, undefined, DAY)).toBe(false);
 	});
 });
 

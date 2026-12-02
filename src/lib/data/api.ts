@@ -2012,6 +2012,19 @@ export interface ApiUser {
 	 * The account page's "Signed in … · ends …" line reads it.
 	 */
 	authAt: number;
+	/**
+	 * When this session ends, epoch ms: the verified cookie's own expiry (its
+	 * `exp`), so a one-day session says a day and a configured lifetime says
+	 * what it is. Absent when the server could not tell; the line then leaves
+	 * the end out rather than guessing it.
+	 */
+	sessionEndsAt?: number;
+	/**
+	 * When the password was last set, epoch ms, as Identity Platform records
+	 * it (`passwordUpdatedAt`) — at sign-up, a reset, or a change. Absent when
+	 * it did not answer; the Password row then shows a dash.
+	 */
+	passwordUpdatedAt?: number;
 }
 
 /**
@@ -2368,6 +2381,8 @@ export const API = {
 	applyAction: () => '/api/auth/action',
 	me: () => '/api/me',
 	list: (id: string) => `/api/me/lists/${encodeURIComponent(id)}`,
+	/** Change the password, signed in (#327). */
+	password: () => '/api/me/password',
 	lists: () => '/api/me/lists',
 	/** Every name with notes (`ApiNoteIndex`). */
 	notes: () => '/api/me/notes',
