@@ -280,6 +280,22 @@ class SessionState {
 	}
 
 	/**
+	 * Changes the password (#327) and, once it is changed, reads the account
+	 * again for the user alone — the new `passwordUpdatedAt`, and this
+	 * session's new sign-in and end — leaving the rail, lists and preferences
+	 * as they are. A failure is handed back for the row to say, with what was
+	 * typed kept. A re-read that fails leaves the old user: the change itself
+	 * succeeded, and the row says so.
+	 */
+	async changePassword(input: { current?: string; next: string }): Promise<ApiError | undefined> {
+		const result = await account.changePassword(input);
+		if (isApiError(result)) return result;
+		const loaded = await account.loadAccount();
+		if (loaded && !isApiError(loaded)) this.user = loaded.user;
+		return undefined;
+	}
+
+	/**
 	 * Erases the account (`DELETE /api/me`). On success the session is
 	 * forgotten and the shell says so once; on failure nothing changes here.
 	 */
