@@ -373,6 +373,8 @@
 			return { ...p, y, key: p.notes[0].id, hangs: pinHangs(y, PIN_REACH, PIN_CEILING), label: stackLabel(p.notes) };
 		})
 	);
+	/** The earlier-notes chip's width, so `1D`'s "Prev close" label can start past it. */
+	let earlierW = $state(0);
 	/** Every note drawn, oldest first, for the card's ‹ ›. */
 	const inView = $derived(pins.flatMap((p) => p.notes));
 
@@ -603,7 +605,8 @@
 						y2={yAt(baseline)}
 						class="baseline"
 					/>
-					<text x={LEFT + 4} y={yAt(baseline) - 5} class="baseline-label">
+					<!-- Past the earlier-notes chip where it is drawn, which would cover it. -->
+					<text x={LEFT + 4 + (notes && pinSet.earlier ? earlierW + 8 : 0)} y={yAt(baseline) - 5} class="baseline-label">
 						Prev close {num(baseline)}
 					</text>
 				{/if}
@@ -729,7 +732,7 @@
 			{/each}
 
 			{#if notes && pinSet.earlier}
-				<button type="button" class="earlier target" onclick={() => goto(notesHref(symbol))}>
+				<button type="button" class="earlier target" bind:clientWidth={earlierW} onclick={() => goto(notesHref(symbol))}>
 					{earlierLabel(pinSet.earlier)}
 				</button>
 			{/if}
