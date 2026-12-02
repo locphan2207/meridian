@@ -1,5 +1,6 @@
 import { DEFAULT_RECENTS, RECENTS_KEPT, searchModel, type SearchResult } from '$lib/domain/search';
 import { lookup } from './lookup.svelte';
+import { notes } from './notes.svelte';
 import { universe } from './universe.svelte';
 
 /**
@@ -24,6 +25,18 @@ class SearchState {
 	/** Symbols opened from search, most recent first. */
 	recents = $state<string[]>([...DEFAULT_RECENTS]);
 
+	/**
+	 * The reader's notes as search reads them: a name's full list once it has
+	 * answered, else the index's latest note, so rows appear at once and fill
+	 * in. `undefined` signed out, while the index is out, when it failed, or
+	 * when there are no notes at all: no group and no Try row, never a claim.
+	 */
+	notesData = $derived.by(() => {
+		const rows = notes.index;
+		if (!rows?.length) return undefined;
+		return { entries: rows.map((row) => ({ symbol: row.symbol, notes: notes.notes(row.symbol) ?? [row.latest] })) };
+	});
+
 	model = $derived(
 		searchModel(
 			this.q,
@@ -38,7 +51,8 @@ class SearchState {
 			// The head of the rows the screener searches, priced from the same
 			// store, so a ticker found here carries the price the screener shows.
 			// A pure read: the shell loads it.
-			universe.names
+			universe.names,
+			this.notesData
 		)
 	);
 	count = $derived(this.model.count);
