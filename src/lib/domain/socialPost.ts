@@ -161,8 +161,10 @@ export interface PostRecord {
 	date: string;
 	/** When it was posted, epoch ms. */
 	at: number;
-	/** The post's id on X; absent for a dry run, which is never recorded. */
+	/** The post's id on X; absent for a draft sent to Discord. A dry run is never recorded. */
 	id?: string;
+	/** Where it went: posted to X, or sent to Discord as a draft to post by hand. */
+	via?: 'x' | 'discord';
 	symbol?: string;
 	member?: string;
 	filing?: string;

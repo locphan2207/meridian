@@ -642,10 +642,13 @@ Signal Read on the stock Reddit mentions most — and every rule and word is
 statements, $10B+ names, never a key twice, six posts a day at most, the link
 in a reply. OAuth 1.0a is signed by hand (`domain/oauth1.ts`, tested against
 X's worked example). The record is `posted.json` on the `social-state` branch.
-The repository variable `X_POSTING=on` is the switch; without it every run is a
-dry run whose drafts are listed on the run's page and its cards are the run's
-artifact — which is how it runs today (owner, 3 December 2026: drafts posted by
-hand first, the X API later). Setup is `scripts/README.md`.
+The repository variable `X_POSTING=on` is the switch; without it nothing is
+posted, and with the `DISCORD_WEBHOOK_URL` secret each draft — the text with its
+card, then the reply — is sent to the owner's Discord channel and recorded like a
+post, so it arrives once — which is how it runs today (owner, 3 December 2026:
+drafts posted by hand first, the X API later, delivered to Discord). With
+neither it is a dry run whose drafts are the run's page and artifact. Setup is
+`scripts/README.md`.
 
 ## What we store rather than fetch: chatter history, news coverage, intraday sessions, congressional trades, the screener's columns and the daily scrape
 
