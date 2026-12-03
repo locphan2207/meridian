@@ -221,6 +221,18 @@ export function postLength(text: string): number {
 	return n + [...rest].length;
 }
 
+/**
+ * X's compose page with `text` already in the box: a draft's "Post on X"
+ * link, which opens the X app on a phone. X's intent takes no image, so the
+ * card is still saved and attached by hand. Parentheses, `!`, `'` and `*` are
+ * escaped too, though `encodeURIComponent` leaves them, because the link is
+ * written inside Markdown's `[label](url)` and a `)` would end it early.
+ */
+export function composeUrl(text: string): string {
+	const q = encodeURIComponent(text).replace(/[()!'*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+	return `https://x.com/intent/tweet?text=${q}`;
+}
+
 const fits = (p: Post): Post | Skip =>
 	postLength(p.text) <= POST_LIMIT && postLength(p.reply) <= POST_LIMIT
 		? p

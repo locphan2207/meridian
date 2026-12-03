@@ -360,14 +360,22 @@ async function discord(payload, file) {
 /** Suppress the link's preview, so the reply is a line to copy, not a card. */
 const SUPPRESS_EMBEDS = 1 << 2;
 
+/** Discord's limit on a message's text. */
+const DISCORD_LIMIT = 2000;
+
 /**
- * A draft as two messages, each exactly what goes into X so a long-press
- * copies it whole: the post's text with its card, then the reply. The
- * sender's name says which kind it is.
+ * A draft as two messages. The first is the post's text with its card and a
+ * **Post on X** link that opens X's compose box with the text already in it
+ * (`composeUrl`; X's link carries no image, so the card is saved from Discord
+ * and attached — Discord offers no Copy Image outside its desktop app). The
+ * second is the reply, exactly, to paste under the post once it is up. Link
+ * previews are suppressed on both. The sender's name says which kind it is.
  */
 async function deliver(post, png, slug) {
 	const username = `Meridian draft · ${post.kind}`;
-	await discord({ username, content: post.text }, png ? { name: `${slug}.png`, bytes: png } : undefined);
+	const withLink = `${post.text}\n\n**[Post on X ↗](${social.composeUrl(post.text)})**${png ? ' · then attach the card' : ''}`;
+	const content = withLink.length <= DISCORD_LIMIT ? withLink : post.text;
+	await discord({ username, content, flags: SUPPRESS_EMBEDS }, png ? { name: `${slug}.png`, bytes: png } : undefined);
 	await discord({ username, content: post.reply, flags: SUPPRESS_EMBEDS });
 }
 
