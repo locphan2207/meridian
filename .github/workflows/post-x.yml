@@ -1,0 +1,113 @@
+# Meridian's X account, posted on a schedule: `scripts/post/run.mjs`, whose
+# rules are `src/lib/domain/socialPost.ts`. Setup and the kill switch are in
+# `scripts/README.md`, under "Posting to X".
+#
+# GitHub's cron is UTC and ignores daylight saving, so each slot runs twice an
+# hour apart; the script posts only inside each kind's New York hours, and the
+# state file makes the second run a no-op. A schedule runs only from the
+# default branch.
+#
+# Live only when the repository variable X_POSTING is "on" and the four X
+# secrets are set. Otherwise every run is a dry run, and its drafts — each
+# post's text, reply and card — are this run's `drafts` artifact.
+
+name: Post to X
+
+on:
+  schedule:
+    - cron: '45 13,14 * * *' # 08:45 / 09:45 New York — congress after the morning ingest; flow
+    - cron: '30 16,17 * * 1-5' # 12:30 / 13:30 — signals; flow
+    - cron: '40 20,21 * * 1-5' # 16:40 / 17:40 — the map at the close; flow
+    - cron: '50 0,1 * * *' # 20:50 / 21:50 — congress after the evening ingest
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Draft only, post nothing
+        type: boolean
+        default: true
+      force:
+        description: Ignore each kind's hours
+        type: boolean
+        default: false
+      only:
+        description: Kinds, comma-separated (map, congress, flow, signals); empty for all
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: post-x
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install the browser
+        working-directory: /tmp
+        run: |
+          npm init -y >/dev/null
+          npm install --no-save --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium
+
+      # What has been posted lives on its own branch, one JSON file, so a post
+      # is never made twice and the record is reviewable.
+      - name: Check out the record
+        run: |
+          if git ls-remote --exit-code --heads origin social-state >/dev/null; then
+            git fetch --depth=1 origin social-state:social-state
+            git worktree add state social-state
+          else
+            git worktree add --orphan -b social-state state
+          fi
+
+      - name: Post
+        env:
+          X_POSTING: ${{ vars.X_POSTING }}
+          MERIDIAN_BASE: ${{ vars.MERIDIAN_BASE }}
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          FORCE: ${{ inputs.force }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          set -- --state=state/posted.json --out=out
+          [ "$DRY_RUN" = "true" ] && set -- "$@" --dry-run
+          [ "$FORCE" = "true" ] && set -- "$@" --force
+          [ -n "$ONLY" ] && set -- "$@" "--only=$ONLY"
+          node scripts/post/run.mjs "$@"
+
+      - name: Save the record
+        if: always()
+        working-directory: state
+        run: |
+          if [ -f posted.json ] && [ -n "$(git status --porcelain)" ]; then
+            git add posted.json
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "Posted to X"
+            git push origin social-state
+          fi
+
+      - name: Keep the drafts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: drafts
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 14
