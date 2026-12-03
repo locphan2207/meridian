@@ -1,6 +1,6 @@
 # `scripts/`
 
-Four drivers that run the real thing. None is part of `npm run build`, and that
+Four drivers that run the real thing, and the X poster. None is part of `npm run build`, and that
 is the point — each catches something the build cannot see, or produces something
 the build does not.
 
@@ -12,6 +12,7 @@ the build does not.
 | `house-check.mjs` | `npm run check:house` | The House Clerk's index still parses and its newest electronic PTRs still read: rows equal to each filing's `Filing Status` lines, and a readable filer block. `--count=N` reads N (default 20). |
 | `ui-check.mjs` | `npm run check:ui` | The app actually renders, in a real engine, in the states a user hits. |
 | `design-snapshot.mjs` | `npm run design:snapshot` | Captures of every view plus a resolved token dump — what the product currently looks like. |
+| `post/run.mjs` | `npm run post:x` | Meridian's posts to X: the map at the close, a House trade just filed, a large company's statement once its 10-Q lands, the Signal Read on the stock Reddit mentions most. Run on a schedule by `.github/workflows/post-x.yml`. See *Posting to X* below. |
 
 ## Why they exist at all
 
@@ -156,3 +157,120 @@ carries the session, the counts, the gaps and the document's size. A second run
 reads one name and writes nothing. Past sessions cannot be read, so showing a
 full `5D` locally means answering `/api/bars/{SYM}/sessions` with fixtures via
 `page.route`, the way the `pending` and `error` suites manufacture their states.
+
+## Posting to X
+
+`post/run.mjs` posts to Meridian's X account, fully automatically (owner, 3
+December 2026), from `.github/workflows/post-x.yml` — a GitHub runner, not the
+VM, which has no browser and no room for one. It reads the public site like
+any reader: `/api/*` to decide what to post, and the page whose share card it
+attaches, opened in Chromium on New York's clock, Share pressed, **Copy
+image** pressed, the PNG taken off the clipboard. The card is the one the
+owner designed for X (`src/lib/share/`); nothing is drawn for the bot.
+
+| Kind | When (New York) | What | Card |
+| --- | --- | --- | --- |
+| map | weekdays 16:20–19:30, once a session | breadth, best and worst sector, Fear & Greed | the map |
+| congress | 08:40–12:00 and 20:40–24:00, every day | one House stock trade of $50K or more filed in the last three days, the largest band first | none |
+| flow | weekdays 08:00–20:00, two a run | a $50B+ company's quarter, once the 10-Q for the quarter it just reported is filed (within five days) | the Earnings flow |
+| signals | weekdays 12:00–15:30, once a day | the $10B+ stock Reddit mentions most, not posted in a week, and its Signal Read sentence | Signals |
+
+Every rule and every word is `src/lib/domain/socialPost.ts`, tested. The link
+goes in a reply, since X shows a post with a link to fewer people. At most six
+posts a day across every kind. What was posted is `posted.json` on the
+`social-state` branch, written after every post, so nothing is posted twice.
+The earnings flow finds who reported through `GET /api/reports/[date]`, one day
+of Nasdaq's earnings calendar, the read the Earnings tab's history already
+makes.
+
+```bash
+npm run post:x -- --dry-run --force                       # every kind now, drafts in out/
+npm run post:x -- --dry-run --force --only=map            # one kind
+npm run post:x -- --card=flow:/terminal/MSFT/earnings     # one card, into out/
+```
+
+### Why it runs on GitHub Actions, not the VM
+
+A GitHub Actions run is a fresh Linux machine that GitHub starts for the job,
+runs the workflow's steps on, and deletes when they finish — a few minutes,
+nothing kept between runs but what the run saves back. That is the shape of
+this job, and three things put it there rather than on the VM:
+
+1. **The cards need a real browser.** A share card is drawn by the page: its
+   colours are the design tokens the page resolves, its text is measured in
+   the page's own fonts (`src/lib/share/`), and Copy image turns that into the
+   PNG. The only way to post exactly what a reader would copy is to open the
+   page in Chromium and press the button. The VM runs no browser, and adding
+   one would put ~400 MB on its image and a few hundred MB of memory on a 2 GB
+   machine that already holds the price store and the caches. Re-drawing the
+   cards on the server instead would be a second copy of every card to keep in
+   step with the first.
+2. **The schedule is free there.** The project's three free Cloud Scheduler
+   jobs are spent on the warmers and collectors; GitHub's cron costs nothing,
+   and about eight runs of three minutes a day fit inside a private
+   repository's free monthly minutes.
+3. **The X keys stay off the public server.** When the API is turned on, its
+   four keys live in the repository's Actions secrets, never on the machine
+   that serves meridianstock.app.
+
+What it costs: the schedule runs only from the default branch, GitHub's cron
+can start 5 to 30 minutes late when it is busy — harmless for a post — and
+the poster reads the public site, so a site that is down posts nothing. If the
+project ever leaves GitHub, the job moves with `scripts/post/run.mjs`
+unchanged: any machine with Node, Chromium and a timer can run it.
+
+### Drafts, posted by hand (how it runs today)
+
+With no X keys nothing is posted (owner, 3 December 2026: drafts first, the
+API later). The drafts are delivered to a **Discord channel** instead: each is
+two messages, sent by "Meridian draft · map" (or `congress`, `flow`,
+`signals`) — the post's text with its card attached, then the reply, its link
+preview suppressed. Each message is exactly what goes into X, so the post is:
+save the image, copy the first message into a new post with it, post, then
+copy the second as a reply. A draft sent is recorded on `social-state` like a
+post, so it arrives once, and the six-a-day cap and the one-trade-a-member
+rule hold for drafts too. A run with nothing to post sends nothing.
+
+Setting it up is one secret:
+
+1. In Discord, on the channel the drafts should land in: **Edit Channel →
+   Integrations → Webhooks → New Webhook**, then **Copy Webhook URL**. It reads
+   `https://discord.com/api/webhooks/…`. A server invite (`discord.gg/…`) is
+   not a webhook and the run refuses it by name.
+2. In the repository's **Settings → Secrets and variables → Actions**, add the
+   secret `DISCORD_WEBHOOK_URL` with that URL. Anyone holding it can post to
+   the channel, so it is a secret, never a variable or a file.
+3. Run **Actions → Post to X → Run workflow** with *dry run* unticked and
+   *force* ticked: whatever has data right now arrives in the channel.
+
+Without the secret a run is a plain dry run: its page under **Actions → Post
+to X** lists the drafts, text and reply, its `drafts` artifact holds the
+cards, and since nothing is recorded a later run can draft the same post again.
+Every run, whatever it sends, keeps that page and artifact.
+
+Once X posting is on, the webhook stays useful: each post's link is sent to
+the channel as it goes out.
+
+### Turning it on
+
+1. In the X developer portal, create an app for the account with **Read and
+   write** permission, then generate the account's **access token and
+   secret** (after setting the permission, or the token is read-only). X's API
+   prices and post limits change; at six posts and six replies a day this is
+   about 360 writes a month — check the portal for what that costs today.
+2. In the repository's **Settings → Secrets and variables → Actions**, add the
+   secrets `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET`.
+3. Run **Actions → Post to X → Run workflow** with *dry run* and *force*
+   ticked, and read the `drafts` artifact: each post's text, reply and card.
+4. Add the repository **variable** `X_POSTING` = `on`. That is the switch:
+   unset, or anything else, and nothing is posted — the drafts go to Discord,
+   or nowhere. Set it back to `off` to stop posting at once.
+5. In the X account's settings, label it **automated** and name the account
+   that runs it, as X's rules ask of an account that posts by itself. Put
+   "Not investment advice" in its bio: a Signal Read is a summary of checks,
+   not a recommendation.
+
+The schedule runs from the default branch only, so it starts once this is
+merged. A run that cannot copy a card posts nothing for that card. A `401`,
+`403` or `429` from X — or a `401`, `403`, `404` or `429` from the Discord
+webhook — stops the run, and a failed run is a red ✗ in Actions.

@@ -99,6 +99,10 @@ routes/api/earnings/     the reported quarters behind the drawer's Earnings tab
                                                past calendar) joined to the income statement
       lib/domain/{earnings,reportDay}.ts       the windows and verdicts; which days to read
 
+routes/api/reports/[date]/  one day of Nasdaq's earnings calendar, for the X poster
+  lib/server/sources/nasdaq.ts                 `earningsCalendar`: the history's own cached day
+    lib/domain/socialPost.ts                   the date's range; what the poster does with it
+
 routes/api/income/       the filed income statement behind the Earnings tab's Flow section
   lib/server/income.ts                         ticker -> filer -> facts, reduced and cached;
                                                the segments settled beside it, not chained
@@ -618,6 +622,33 @@ that stopped working on `git clone`. `ApiEntitlements.billable` is how the clien
 would tell "you could upgrade" from "this build sells nothing" (no client code reads it today; the answer is always the second), the same job `durable`
 does for chatter history. The `memory` billing driver, which would grant Pro to anyone who
 asks, refuses to start under `NODE_ENV=production`.
+
+## Posting to X
+
+Meridian posts to its X account by itself (owner, 3 December 2026: fully
+automatic, the owner's share cards rather than screenshots). The poster is
+`scripts/post/run.mjs`, run by `.github/workflows/post-x.yml` on a GitHub
+Actions runner — a machine GitHub starts for each run and deletes after —
+never on the VM: the cards are drawn by the page and only a browser can copy
+them, the VM has neither a browser nor the memory for one, the free Cloud
+Scheduler jobs are spent, and the X keys stay off the public server (the full
+reasoning is `scripts/README.md`, "Why it runs on GitHub Actions"). It is a
+reader of the public site: it reads `/api/*`, opens the page whose share card
+it attaches, presses Copy image and posts that PNG, so every image on X is the
+card a reader would paste (`src/lib/share/`). Four kinds — the map at the close,
+a House trade just filed, a large company's statement once its 10-Q lands, the
+Signal Read on the stock Reddit mentions most — and every rule and word is
+`domain/socialPost.ts`: today's figures or nothing, $50K+ trades, $50B+
+statements, $10B+ names, never a key twice, six posts a day at most, the link
+in a reply. OAuth 1.0a is signed by hand (`domain/oauth1.ts`, tested against
+X's worked example). The record is `posted.json` on the `social-state` branch.
+The repository variable `X_POSTING=on` is the switch; without it nothing is
+posted, and with the `DISCORD_WEBHOOK_URL` secret each draft — the text with its
+card, then the reply — is sent to the owner's Discord channel and recorded like a
+post, so it arrives once — which is how it runs today (owner, 3 December 2026:
+drafts posted by hand first, the X API later, delivered to Discord). With
+neither it is a dry run whose drafts are the run's page and artifact. Setup is
+`scripts/README.md`.
 
 ## What we store rather than fetch: chatter history, news coverage, intraday sessions, congressional trades, the screener's columns and the daily scrape
 
