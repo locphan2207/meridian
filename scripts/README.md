@@ -173,7 +173,7 @@ owner designed for X (`src/lib/share/`); nothing is drawn for the bot.
 | map | weekdays 16:20–19:30, once a session | breadth, best and worst sector, Fear & Greed | the map |
 | congress | 08:40–12:00 and 20:40–24:00, every day | one House stock trade of $50K or more filed in the last three days, the largest band first | none |
 | flow | weekdays 08:00–20:00, two a run | a $50B+ company's quarter, once the 10-Q for the quarter it just reported is filed (within five days) | the Earnings flow |
-| signals | weekdays 12:00–15:30, once a day | the $10B+ stock Reddit mentions most, not posted in a week, and its Signal Read sentence | Signals |
+| signals | weekdays 12:00–15:30, once a day | the $10B+ stock Reddit mentions most, not posted in a week: its Signal Read sentence first, then the mention count | Signals |
 
 Every rule and every word is `src/lib/domain/socialPost.ts`, tested. The link
 goes in a reply, since X shows a post with a link to fewer people. At most six

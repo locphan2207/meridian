@@ -273,9 +273,13 @@ describe('signals', () => {
 
 	it('posts the read’s own sentence', () => {
 		const p = signalsPost(social.rows[3], read, TODAY) as Post;
-		expect(p.text).toBe("$NVDA: 622 Reddit mentions in the last 24 hours.\n\nNVDA's signals are evenly split (on 10 of 11 checks).");
+		expect(p.text).toBe("$NVDA's signals are evenly split (on 10 of 11 checks).\n\n622 Reddit mentions in the last 24 hours.");
 		expect(p.reply).toBe('All eleven checks: https://meridianstock.app/terminal/NVDA/signals');
 		expect(p.card).toEqual({ kind: 'signals', path: '/terminal/NVDA/signals' });
+	});
+	it('cashtags a sentence that does not open on the symbol', () => {
+		const p = signalsPost(social.rows[3], { ...read, sentence: 'NVDAX is not it.' }, TODAY) as Post;
+		expect(p.text.startsWith('$NVDA: NVDAX is not it.')).toBe(true);
 	});
 	it('posts nothing on a partial or thin read', () => {
 		expect(isSkip(signalsPost(social.rows[3], { ...read, partial: ['chart'] }, TODAY))).toBe(true);
