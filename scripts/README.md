@@ -224,12 +224,10 @@ unchanged: any machine with Node, Chromium and a timer can run it.
 With no X keys nothing is posted (owner, 3 December 2026: drafts first, the
 API later). The drafts are delivered to a **Discord channel** instead: each is
 two messages, sent by "Meridian draft · map" (or `congress`, `flow`,
-`signals`) — the post's text with its card attached and a **Post on X** link,
-then the reply, link previews suppressed. The link opens X's compose box
-(the app, on a phone) with the text already in it; X's link carries no image,
-and Discord offers Copy Image only in its desktop app, so the post is: save
-the card, tap **Post on X**, attach the card, post, then copy the second
-message as a reply. A draft sent is recorded on `social-state` like a
+`signals`) — the post's text with its card attached, then the reply, its link
+preview suppressed. Each message is exactly what goes into X, so the post is:
+save the image, copy the first message into a new post with it, post, then
+copy the second as a reply. A draft sent is recorded on `social-state` like a
 post, so it arrives once, and the six-a-day cap and the one-trade-a-member
 rule hold for drafts too. A run with nothing to post sends nothing.
 
