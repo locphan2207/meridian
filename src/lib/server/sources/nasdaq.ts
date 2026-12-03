@@ -2526,6 +2526,16 @@ async function calendarDay(date: string, today: string): Promise<CalendarPrint[]
 }
 
 /**
+ * Every company on one day of the earnings calendar, through the same cache
+ * entry the histories read (`calendarDay`): a past day held a week, today's
+ * half an hour. `GET /api/reports/[date]` answers it, for the X poster
+ * (`scripts/post/`) to learn which large companies have reported lately.
+ */
+export function earningsCalendar(date: string): Promise<CalendarPrint[]> {
+	return calendarDay(date, easternToday());
+}
+
+/**
  * One calendar day's rows, reduced to what the history reads.
  *
  * A day lists up to a few hundred companies; the market cap, name, surprise

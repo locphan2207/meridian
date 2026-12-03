@@ -15,7 +15,8 @@
 		"check:api": "node scripts/api-check.mjs",
 		"check:ui": "node scripts/ui-check.mjs",
 		"design:snapshot": "node scripts/design-snapshot.mjs",
-		"check:house": "node scripts/house-check.mjs"
+		"check:house": "node scripts/house-check.mjs",
+		"post:x": "node scripts/post/run.mjs"
 	},
 	"devDependencies": {
 		"@sveltejs/kit": "^2.63.0",

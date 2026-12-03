@@ -9,3 +9,7 @@ node_modules
 # Captures of the running app, written by "npm run design:snapshot".
 # Regenerated, never edited — committing them is how the last set went stale.
 /design/current
+
+# The X poster's drafts and record when run by hand (scripts/post/run.mjs).
+/out
+/state
