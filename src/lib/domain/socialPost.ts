@@ -452,6 +452,21 @@ export function signalsCandidates(social: ApiMarketSocial, caps: ReadonlyMap<str
  * A read with a failed input (`partial`) or fewer than `SIGNALS_MIN_CHECKS`
  * answers posts nothing.
  */
+/**
+ * The read's sentence, leading the post, with its ticker as X's cashtag: the
+ * sentence opens on the symbol ("NVDA's signals…"), so that becomes
+ * "$NVDA's signals…"; one that does not is prefixed "$NVDA: ".
+ */
+function cashtagged(sentence: string, symbol: string): string {
+	const opens = sentence.startsWith(symbol) && !/[A-Za-z0-9]/.test(sentence.charAt(symbol.length));
+	return opens ? `$${sentence}` : `$${symbol}: ${sentence}`;
+}
+
+/**
+ * The Signal Read post. Reddit's count chose the name and closes the post as
+ * context; the read leads (owner, 3 December 2026: the count is the trigger,
+ * not the first sentence).
+ */
 export function signalsPost(row: ApiMarketSocial['rows'][number], read: ApiSignalRead, today: string): Post | Skip {
 	if (read.partial.length) return { skip: `${row.symbol}'s read is partial: ${read.partial.join(', ')}` };
 	if (!read.sentence) return { skip: `${row.symbol}'s read has no sentence` };
@@ -463,7 +478,7 @@ export function signalsPost(row: ApiMarketSocial['rows'][number], read: ApiSigna
 		kind: 'signals',
 		date: today,
 		symbol: row.symbol,
-		text: `$${row.symbol}: ${row.mentions} Reddit mentions in the last 24 hours.\n\n${read.sentence}`,
+		text: `${cashtagged(read.sentence, row.symbol)}\n\n${row.mentions} Reddit mentions in the last 24 hours.`,
 		reply: `All eleven checks: ${SITE}/terminal/${row.symbol}/signals`,
 		card: { kind: 'signals', path: `/terminal/${row.symbol}/signals` }
 	});
