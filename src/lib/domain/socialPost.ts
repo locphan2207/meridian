@@ -8,6 +8,7 @@ import type {
 	ApiReportDay,
 	ApiSignalRead
 } from '$lib/data/api';
+import { CHECK_GROUPS, CHECK_NAMES } from './checkNames';
 import { amountLabel, longDate, seatLabel } from './congressFeed';
 import { epsText } from './earnings';
 import { epsFor, samePeriod } from './flowCard';
@@ -24,8 +25,8 @@ import { SITE } from './shareCard';
  * - **congress** — one House trade just filed, the largest band first;
  * - **flow** — a large company's income statement once its 10-Q for the
  *   quarter it just reported is filed, as the Earnings tab's flow card;
- * - **signals** — the Signal Read sentence on the stock Reddit mentions most,
- *   as the Signals card.
+ * - **signals** — every Signal Read check, by side, on the stock Reddit
+ *   mentions most, as the Signals card.
  *
  * Everything here is pure: the poster reads the public API, hands the answers
  * in, and gets back a `Post` or the reason there is none. Nothing is worded
@@ -446,24 +447,50 @@ export function signalsCandidates(social: ApiMarketSocial, caps: ReadonlyMap<str
 		.sort((a, b) => b.mentions - a.mentions);
 }
 
+/** The order the meter's cells come in: the groups' checks, read in order. */
+const METER_ORDER: readonly string[] = CHECK_GROUPS.flatMap((g) => g.checks);
+
+const SIDES: readonly { verdict: ApiSignalRead['meter'][number]; label: string }[] = [
+	{ verdict: 'BULLISH', label: 'Bullish' },
+	{ verdict: 'BEARISH', label: 'Bearish' },
+	{ verdict: 'NEUTRAL', label: 'Neutral' },
+	{ verdict: 'ABSENT', label: 'No data' }
+];
+
 /**
- * The Signal Read on a stock Reddit is talking about: "$NVDA: 622 Reddit
- * mentions in the last 24 hours." then the read's own sentence, word for word.
- * A read with a failed input (`partial`) or fewer than `SIGNALS_MIN_CHECKS`
- * answers posts nothing.
+ * The Signal Read on a stock Reddit is talking about, as all of its checks
+ * (owner, 3 December 2026: Reddit's count chooses the name and is not in the
+ * post; the content is the signals). The stance, then every check by side, each
+ * by the name the Signals card beside it prints (`CHECK_NAMES[…].card`):
+ *
+ *   $NVDA's signals are evenly split (on 10 of 11 checks).
+ *
+ *   Bullish: MACD, Analysts, Retail
+ *   Bearish: Trend (20-day), vs S&P (5 days), 200-day trend
+ *   Neutral: RSI, Earnings, Options, Insiders
+ *   No data: Short interest
+ *
+ * A side with no checks is left out. A read with a failed input (`partial`),
+ * fewer than `SIGNALS_MIN_CHECKS` answers, or a meter that is not one cell a
+ * check posts nothing.
  */
 export function signalsPost(row: ApiMarketSocial['rows'][number], read: ApiSignalRead, today: string): Post | Skip {
 	if (read.partial.length) return { skip: `${row.symbol}'s read is partial: ${read.partial.join(', ')}` };
-	if (!read.sentence) return { skip: `${row.symbol}'s read has no sentence` };
+	if (read.meter.length !== METER_ORDER.length) return { skip: `${row.symbol}'s meter has ${read.meter.length} cells` };
 	const answered = read.bullish + read.bearish + read.neutral;
 	if (answered < SIGNALS_MIN_CHECKS) return { skip: `${row.symbol}'s read answered ${answered} checks` };
 
+	const lines = SIDES.flatMap(({ verdict, label }) => {
+		const names = METER_ORDER.filter((_, i) => read.meter[i] === verdict).map((n) => CHECK_NAMES[n]?.card ?? n);
+		return names.length ? [`${label}: ${names.join(', ')}`] : [];
+	});
+	const head = `$${row.symbol}'s signals ${read.stance} (on ${answered} of ${METER_ORDER.length} checks).`;
 	return fits({
 		key: `signals:${today}`,
 		kind: 'signals',
 		date: today,
 		symbol: row.symbol,
-		text: `$${row.symbol}: ${row.mentions} Reddit mentions in the last 24 hours.\n\n${read.sentence}`,
+		text: `${head}\n\n${lines.join('\n')}`,
 		reply: `All eleven checks: ${SITE}/terminal/${row.symbol}/signals`,
 		card: { kind: 'signals', path: `/terminal/${row.symbol}/signals` }
 	});
