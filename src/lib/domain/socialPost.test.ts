@@ -12,6 +12,7 @@ import {
 	parseState,
 	postLength,
 	postedOn,
+	composeUrl,
 	posted,
 	recorded,
 	reportDayInRange,
@@ -82,6 +83,16 @@ describe('state', () => {
 		expect(s.posts[0].via).toBe('discord');
 		expect(posted(s, 'map:t')).toBe(true);
 		expect(postedOn(s, TODAY)).toBe(1);
+	});
+});
+
+describe('composeUrl', () => {
+	it('puts the whole text in X’s compose link, safe inside a Markdown link', () => {
+		const text = "$NVDA's signals are evenly split (on 10 of 11 checks).\n\nBullish: MACD, Analysts";
+		const url = composeUrl(text);
+		expect(url.startsWith('https://x.com/intent/tweet?text=')).toBe(true);
+		expect(url).not.toMatch(/[()\s']/);
+		expect(new URL(url).searchParams.get('text')).toBe(text);
 	});
 });
 
