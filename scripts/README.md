@@ -221,12 +221,35 @@ unchanged: any machine with Node, Chromium and a timer can run it.
 
 ### Drafts, posted by hand (how it runs today)
 
-With no X keys, every scheduled run is a dry run (owner, 3 December 2026:
-drafts first, the API later). Each run's page under **Actions → Post to X**
-lists its drafts, text and reply, ready to copy, and its `drafts` artifact
-holds the cards under the names the page gives. A run with nothing to post
-lists nothing. Because a dry run records nothing, a later run can draft the
-same post again; post one of them.
+With no X keys nothing is posted (owner, 3 December 2026: drafts first, the
+API later). The drafts are delivered to a **Discord channel** instead: each is
+two messages, sent by "Meridian draft · map" (or `congress`, `flow`,
+`signals`) — the post's text with its card attached, then the reply, its link
+preview suppressed. Each message is exactly what goes into X, so the post is:
+save the image, copy the first message into a new post with it, post, then
+copy the second as a reply. A draft sent is recorded on `social-state` like a
+post, so it arrives once, and the six-a-day cap and the one-trade-a-member
+rule hold for drafts too. A run with nothing to post sends nothing.
+
+Setting it up is one secret:
+
+1. In Discord, on the channel the drafts should land in: **Edit Channel →
+   Integrations → Webhooks → New Webhook**, then **Copy Webhook URL**. It reads
+   `https://discord.com/api/webhooks/…`. A server invite (`discord.gg/…`) is
+   not a webhook and the run refuses it by name.
+2. In the repository's **Settings → Secrets and variables → Actions**, add the
+   secret `DISCORD_WEBHOOK_URL` with that URL. Anyone holding it can post to
+   the channel, so it is a secret, never a variable or a file.
+3. Run **Actions → Post to X → Run workflow** with *dry run* unticked and
+   *force* ticked: whatever has data right now arrives in the channel.
+
+Without the secret a run is a plain dry run: its page under **Actions → Post
+to X** lists the drafts, text and reply, its `drafts` artifact holds the
+cards, and since nothing is recorded a later run can draft the same post again.
+Every run, whatever it sends, keeps that page and artifact.
+
+Once X posting is on, the webhook stays useful: each post's link is sent to
+the channel as it goes out.
 
 ### Turning it on
 
@@ -240,8 +263,8 @@ same post again; post one of them.
 3. Run **Actions → Post to X → Run workflow** with *dry run* and *force*
    ticked, and read the `drafts` artifact: each post's text, reply and card.
 4. Add the repository **variable** `X_POSTING` = `on`. That is the switch:
-   unset, or anything else, and every scheduled run is a dry run. Set it back
-   to `off` to stop posting at once.
+   unset, or anything else, and nothing is posted — the drafts go to Discord,
+   or nowhere. Set it back to `off` to stop posting at once.
 5. In the X account's settings, label it **automated** and name the account
    that runs it, as X's rules ask of an account that posts by itself. Put
    "Not investment advice" in its bio: a Signal Read is a summary of checks,
@@ -249,4 +272,5 @@ same post again; post one of them.
 
 The schedule runs from the default branch only, so it starts once this is
 merged. A run that cannot copy a card posts nothing for that card. A `401`,
-`403` or `429` from X stops the run, and a failed run is a red ✗ in Actions.
+`403` or `429` from X — or a `401`, `403`, `404` or `429` from the Discord
+webhook — stops the run, and a failed run is a red ✗ in Actions.

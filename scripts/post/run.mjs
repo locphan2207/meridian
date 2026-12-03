@@ -1,8 +1,9 @@
 /**
- * The X poster: what Meridian posts to its X account, posted.
+ * The X poster: what Meridian posts to its X account, posted — or, until the
+ * X API is set up, sent to a Discord channel as drafts to post by hand.
  *
- *   node scripts/post/run.mjs                 # live only with X_POSTING=on and the four keys
- *   node scripts/post/run.mjs --dry-run       # never posts; writes each post to --out
+ *   node scripts/post/run.mjs                 # X with X_POSTING=on and the keys; else Discord with its webhook
+ *   node scripts/post/run.mjs --dry-run       # never sends; writes each post to --out
  *   node scripts/post/run.mjs --force --only=map,signals --dry-run   # ignore the hours, two kinds
  *
  * Run by `.github/workflows/post-x.yml` on a schedule; nothing on the VM runs
@@ -15,10 +16,16 @@
  *
  * ## Options
  *
- * - `--dry-run` never posts and records nothing. Without it the run is live
- *   only when `X_POSTING=on` and `X_API_KEY`, `X_API_SECRET`,
- *   `X_ACCESS_TOKEN` and `X_ACCESS_SECRET` are all set; otherwise it is a
- *   dry run and says so. `X_POSTING` is the kill switch.
+ * - Where a run sends its posts, the first that applies:
+ *   1. `--dry-run`: nowhere. Each post is written to `--out`; nothing is recorded.
+ *   2. **X**, when `X_POSTING=on` and `X_API_KEY`, `X_API_SECRET`,
+ *      `X_ACCESS_TOKEN` and `X_ACCESS_SECRET` are all set. `X_POSTING` is
+ *      the kill switch. With a Discord webhook too, each post's link is sent there.
+ *   3. **Discord**, when `DISCORD_WEBHOOK_URL` is set: each draft is two
+ *      messages in the webhook's channel — the post's text with its card,
+ *      then the reply — ready to copy into X by hand. A draft sent is
+ *      recorded like a post, so it is never sent twice and the daily cap holds.
+ *   4. Otherwise nowhere, as `--dry-run`.
  * - `--force` ignores each kind's hours (`WINDOWS`). Every other rule holds.
  * - `--only=map,congress,flow,signals` limits the kinds.
  * - `--base=` the site (`MERIDIAN_BASE`, default https://meridianstock.app).
@@ -64,10 +71,23 @@ const CREDS = {
 	tokenSecret: process.env.X_ACCESS_SECRET
 };
 const haveCreds = Object.values(CREDS).every(Boolean);
-const LIVE = !args['dry-run'] && process.env.X_POSTING === 'on' && haveCreds;
 if (!args['dry-run'] && process.env.X_POSTING === 'on' && !haveCreds) {
 	fail('X_POSTING is on but the X keys are not all set: X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET');
 }
+
+/**
+ * A channel's webhook: `https://discord.com/api/webhooks/{id}/{token}`. An
+ * invite (`discord.gg/…`) or anything else is refused by name, so a pasted
+ * invite fails the run at once rather than every draft one by one.
+ */
+const DISCORD = process.env.DISCORD_WEBHOOK_URL?.trim() || undefined;
+if (DISCORD && !/^https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(DISCORD)) {
+	fail('DISCORD_WEBHOOK_URL is not a webhook URL (https://discord.com/api/webhooks/…): an invite link will not do — make one under the channel\'s Edit Channel → Integrations → Webhooks');
+}
+
+/** Where this run sends its posts: see the docblock. */
+const MODE = args['dry-run'] ? 'dry' : process.env.X_POSTING === 'on' && haveCreds ? 'x' : DISCORD ? 'discord' : 'dry';
+const LIVE = MODE === 'x';
 
 /** Flow posts a run, at most, and statements checked a run. */
 const FLOW_PER_RUN = 2;
@@ -308,6 +328,49 @@ async function publish(post, png) {
 	return id;
 }
 
+/* ---- Discord ------------------------------------------------------------------------- */
+
+/** One webhook message, with a PNG if given; mentions off; a 429 waits as told, twice at most. */
+async function discord(payload, file) {
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const form = new FormData();
+		form.append(
+			'payload_json',
+			JSON.stringify({ allowed_mentions: { parse: [] }, ...payload, ...(file ? { attachments: [{ id: 0, filename: file.name }] } : {}) })
+		);
+		if (file) form.append('files[0]', new Blob([file.bytes], { type: 'image/png' }), file.name);
+		const r = await fetch(`${DISCORD}?wait=true`, { method: 'POST', body: form });
+		if (r.status === 429) {
+			const body = await r.json().catch(() => ({}));
+			await new Promise((resolve) => setTimeout(resolve, Math.ceil((body.retry_after ?? 1) * 1000)));
+			continue;
+		}
+		if (!r.ok) {
+			const e = new Error(`Discord answered ${r.status}: ${(await r.text().catch(() => '')).slice(0, 200)}`);
+			e.status = r.status;
+			throw e;
+		}
+		return;
+	}
+	const e = new Error('Discord kept answering 429');
+	e.status = 429;
+	throw e;
+}
+
+/** Suppress the link's preview, so the reply is a line to copy, not a card. */
+const SUPPRESS_EMBEDS = 1 << 2;
+
+/**
+ * A draft as two messages, each exactly what goes into X so a long-press
+ * copies it whole: the post's text with its card, then the reply. The
+ * sender's name says which kind it is.
+ */
+async function deliver(post, png, slug) {
+	const username = `Meridian draft · ${post.kind}`;
+	await discord({ username, content: post.text }, png ? { name: `${slug}.png`, bytes: png } : undefined);
+	await discord({ username, content: post.reply, flags: SUPPRESS_EMBEDS });
+}
+
 /* ---- The run ----------------------------------------------------------------------- */
 
 if (args.card) {
@@ -335,8 +398,8 @@ function readText(path) {
 	}
 }
 
-log(`${LIVE ? 'LIVE' : 'dry run'} · ${BASE} · New York ${today} ${String(Math.floor(now.minutes / 60)).padStart(2, '0')}:${String(now.minutes % 60).padStart(2, '0')} · ${social.postedOn(state, today)} posted today`);
-if (!LIVE && !args['dry-run']) log('not live: X_POSTING is not "on" (or --dry-run)');
+log(`${{ x: 'LIVE to X', discord: 'drafts to Discord', dry: 'dry run' }[MODE]} · ${BASE} · New York ${today} ${String(Math.floor(now.minutes / 60)).padStart(2, '0')}:${String(now.minutes % 60).padStart(2, '0')} · ${social.postedOn(state, today)} posted today`);
+if (MODE === 'dry' && !args['dry-run']) log('sending nowhere: X_POSTING is not "on" and DISCORD_WEBHOOK_URL is not set');
 
 run: for (const kind of KINDS) {
 	if (!ONLY.has(kind)) continue;
@@ -384,26 +447,37 @@ run: for (const kind of KINDS) {
 			);
 		}
 
-		if (!LIVE) {
+		if (MODE === 'dry') {
 			log(`${post.key}: would post (${social.postLength(post.text)} chars${png ? `, card ${png.length} bytes` : ''}) → ${slug}`);
 			continue;
 		}
 		try {
-			const id = await publish(post, png);
+			let id;
+			if (MODE === 'x') id = await publish(post, png);
+			else await deliver(post, png, slug);
 			const { key, kind: k, date, symbol, member, filing } = post;
-			state = social.recorded(state, { key, kind: k, date, symbol, member, filing, id, at: Date.now() }, today);
+			state = social.recorded(state, { key, kind: k, date, symbol, member, filing, id, via: MODE, at: Date.now() }, today);
 			mkdirSync(dirname(STATE), { recursive: true });
 			writeFileSync(STATE, `${JSON.stringify(state, null, '\t')}\n`);
-			log(`${post.key}: posted https://x.com/i/status/${id}`);
+			if (MODE === 'x') {
+				log(`${post.key}: posted https://x.com/i/status/${id}`);
+				if (DISCORD) {
+					await discord({ username: `Meridian · ${post.kind}`, content: `Posted to X: https://x.com/i/status/${id}` }).catch((e) =>
+						log(`${post.key}: the Discord note failed — ${e.message}`)
+					);
+				}
+			} else {
+				log(`${post.key}: sent to Discord → ${slug}`);
+			}
 		} catch (e) {
 			log(`${post.key}: ${e.message}`);
 			failures++;
-			// A refusal of the account (401/403) or its rate (429) is not this post's fault: stop.
-			if (e.status === 401 || e.status === 403 || e.status === 429) break run;
+			// A refusal of the account or webhook (401/403/404) or its rate (429) is not this post's fault: stop.
+			if ([401, 403, 404, 429].includes(e.status)) break run;
 		}
 	}
 }
 
 if (browserOpen) await (await browserOpen).close();
-log(`done: ${made} ${LIVE ? 'posted' : 'drafted'}, ${failures} failed`);
+log(`done: ${made} ${{ x: 'posted', discord: 'sent to Discord', dry: 'drafted' }[MODE]}, ${failures} failed`);
 process.exit(failures ? 1 : 0);

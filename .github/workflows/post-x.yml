@@ -7,9 +7,11 @@
 # state file makes the second run a no-op. A schedule runs only from the
 # default branch.
 #
-# Live only when the repository variable X_POSTING is "on" and the four X
-# secrets are set. Otherwise every run is a dry run, and its drafts — each
-# post's text, reply and card — are this run's `drafts` artifact.
+# Posts to X only when the repository variable X_POSTING is "on" and the four
+# X secrets are set. Otherwise, with the DISCORD_WEBHOOK_URL secret set, each
+# draft — the post's text with its card, then the reply — is sent to that
+# Discord channel to post by hand, and recorded so it is sent once. With
+# neither it is a dry run. Every run's drafts are also its `drafts` artifact.
 
 name: Post to X
 
@@ -82,6 +84,7 @@ jobs:
           X_API_SECRET: ${{ secrets.X_API_SECRET }}
           X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
           X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DRY_RUN: ${{ inputs.dry_run }}
           FORCE: ${{ inputs.force }}
           ONLY: ${{ inputs.only }}
@@ -99,7 +102,7 @@ jobs:
           if [ -f posted.json ] && [ -n "$(git status --porcelain)" ]; then
             git add posted.json
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -m "Posted to X"
+              commit -m "Record the posts and drafts sent"
             git push origin social-state
           fi
 

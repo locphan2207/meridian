@@ -12,6 +12,7 @@ import {
 	parseState,
 	postLength,
 	postedOn,
+	posted,
 	recorded,
 	reportDayInRange,
 	signalsCandidates,
@@ -73,6 +74,14 @@ describe('state', () => {
 		expect(s.posts.map((p) => p.key)).toEqual(['map:t']);
 		expect(postedOn(s, TODAY)).toBe(1);
 		expect(DAILY_CAP).toBeGreaterThan(1);
+	});
+	it('counts a draft sent to Discord as a post: once, and against the cap', () => {
+		const s = parseState(
+			JSON.stringify(recorded(empty, { key: 'map:t', kind: 'map', date: TODAY, via: 'discord', at: 1 }, TODAY))
+		);
+		expect(s.posts[0].via).toBe('discord');
+		expect(posted(s, 'map:t')).toBe(true);
+		expect(postedOn(s, TODAY)).toBe(1);
 	});
 });
 
