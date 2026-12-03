@@ -566,6 +566,25 @@ export interface ApiEarningsPrint {
 }
 
 /**
+ * `GET /api/reports/2026-11-19` — every company on one day of Nasdaq's
+ * earnings calendar: who reported (or is scheduled to), for which fiscal
+ * quarter, and the EPS estimate and actual where the calendar carries them.
+ * The X poster reads it to find the large companies that reported lately
+ * (`domain/socialPost.ts`); nothing on screen does.
+ */
+export interface ApiReportDay {
+	/** `YYYY-MM-DD`, Eastern — the calendar's own day. */
+	date: string;
+	prints: {
+		symbol: string;
+		/** The fiscal quarter as the surprise table words it: `Sep 2026`. */
+		period: string;
+		epsEstimate?: number;
+		epsActual?: number;
+	}[];
+}
+
+/**
  * The reported quarters behind the drawer's Earnings tab, newest first.
  *
  * **Four is the number, and the panel says four.** Nasdaq answers with exactly
