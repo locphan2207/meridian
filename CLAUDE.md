@@ -57,7 +57,7 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              forty-two endpoints — validate, call one function, respond
+routes/api/              fifty-four endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,wikipedia,commons}.ts
       lib/server/{http,cache,respond}.ts
@@ -102,6 +102,10 @@ routes/api/earnings/     the reported quarters behind the drawer's Earnings tab
 routes/api/reports/[date]/  one day of Nasdaq's earnings calendar, for the X poster
   lib/server/sources/nasdaq.ts                 `earningsCalendar`: the history's own cached day
     lib/domain/socialPost.ts                   the date's range; what the poster does with it
+
+routes/api/x/callback/   X's redirect after Approve, held for the Approve X runner
+  lib/server/xCallback.ts                      one box in memory; no keys, no code logged
+    lib/domain/xCallback.ts                    the state's shape; two minutes, twenty, once
 
 routes/api/income/       the filed income statement behind the Earnings tab's Flow section
   lib/server/income.ts                         ticker -> filer -> facts, reduced and cached;
@@ -641,16 +645,24 @@ Signal Read on the stock Reddit mentions most — and every rule and word is
 `domain/socialPost.ts`: today's figures or nothing, $50K+ trades, $50B+
 statements, $10B+ names, never a key twice, one post a day at most (owner, 4 December 2026: "1 post (with reply) per day for now"; the first kind with a post takes the day), the link
 in a reply. It signs in with OAuth 2.0 (`domain/xAuth.ts`; X turned OAuth 1.0a
-off for apps made from 1 December 2026): the owner approves the app once with
-`scripts/post/x-authorize.mjs`, and every run that posts trades the refresh
-token for an access token and commits the next one, sealed, to `social-state`
+off for apps made from 1 December 2026), and the owner runs nothing (owner,
+4 December 2026): the **Approve X** workflow (`.github/workflows/x-authorize.yml`,
+`scripts/post/x-approve.mjs`) sends X's approval link to Discord, the owner taps
+Approve, X redirects to `GET /api/x/callback` — which holds no keys and keeps
+the code two minutes under its 256-bit state for the runner polling
+`/api/x/callback/{state}` (`domain/xCallback.ts`) — and the runner trades it
+and seals the refresh token into `x-token.json` on `social-state`.
+`scripts/post/x-authorize.mjs` is the terminal alternative. Every run that
+posts trades the refresh token for an access token and commits the next one
 before posting. The record is `posted.json` on the `social-state` branch.
-The repository variable `X_POSTING=on` is the switch; without it nothing is
-posted, and with the `DISCORD_WEBHOOK_URL` secret each draft — the text with its
-card, then the reply — is sent to the owner's Discord channel and recorded like a
-post, so it arrives once — which is how it runs today (owner, 3 December 2026:
-drafts posted by hand first, the X API later, delivered to Discord). With
-neither it is a dry run whose drafts are the run's page and artifact. Setup is
+**Approved is on**: once that token exists, every run that is not a dry run
+posts to X, and the repository variable `X_POSTING=off` is the kill switch
+(owner, 4 December 2026). Before approval, or switched off, with the
+`DISCORD_WEBHOOK_URL` secret each draft — the text with its card, then the
+reply — is sent to the owner's Discord channel and recorded like a post, so it
+arrives once (owner, 3 December 2026: drafts posted by hand first, the X API
+later, delivered to Discord). With neither it is a dry run whose drafts are the
+run's page and artifact. Setup is
 `scripts/README.md`.
 
 ## What we store rather than fetch: chatter history, news coverage, intraday sessions, congressional trades, the screener's columns and the daily scrape
