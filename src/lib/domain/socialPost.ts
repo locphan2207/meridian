@@ -166,17 +166,20 @@ export const fallbackKind = (day: Pick<IndexDay, 'big'> | undefined): 'map' | 's
  * (`fallbackKind` of `day`, the index moves; none read is not a big day) in
  * its hours. `force` ignores the hours, weekends included, but not which
  * fallback the day has; `named` — the kind asked for by name (`--only`) —
- * ignores that too, so either can be drafted on any day. Whether today was a
+ * ignores that too, so either can be drafted on any day. `extra` (a manual
+ * run's `--extra`) counts the posts made before this run as none, so the run
+ * may make `DAILY_CAP` more — one — and `madeInRun`, the posts this run has made
+ * so far, is what stops it there; every other rule holds. Whether today was a
  * session at all is the post's own check (`closedToday`), on the site's read.
  */
 export function mayPost(
 	kind: PostKind,
 	at: { date: string; minutes: number },
 	state: PostState,
-	opts: { day?: Pick<IndexDay, 'big'>; force?: boolean; named?: boolean } = {}
+	opts: { day?: Pick<IndexDay, 'big'>; force?: boolean; named?: boolean; extra?: boolean; madeInRun?: number } = {}
 ): true | Skip {
-	const n = postedOn(state, at.date);
-	if (n >= DAILY_CAP) return { skip: `${n} ${n === 1 ? 'post' : 'posts'} today already` };
+	const n = opts.extra ? (opts.madeInRun ?? 0) : postedOn(state, at.date);
+	if (n >= DAILY_CAP) return { skip: `${n} ${n === 1 ? 'post' : 'posts'} ${opts.extra ? 'this run' : 'today'} already` };
 	if (kind !== 'flow' && !opts.named) {
 		const day = weekday(at.date);
 		if (day === 0 || day === 6) return { skip: 'no fallback at a weekend' };
