@@ -4,8 +4,9 @@
  *
  *   node scripts/post/x-token.mjs --state=state/x-token.json
  *
- * Reads X_CLIENT_ID, X_CLIENT_SECRET and X_REFRESH_TOKEN (the seed from
- * `x-authorize.mjs`). Writes the new refresh token, sealed, to --state — the
+ * Reads X_CLIENT_ID, X_CLIENT_SECRET and, when set, X_REFRESH_TOKEN (the seed
+ * from `x-authorize.mjs`; the Approve X workflow needs none, it seals its token
+ * into --state itself). Writes the new refresh token, sealed, to --state — the
  * workflow commits it at once, since the one just spent no longer works — and
  * the access token to $GITHUB_ENV as X_OAUTH2_TOKEN, masked, for the poster.
  * Node 22.18 or newer; nothing installed.
@@ -53,9 +54,10 @@ try {
 	tokens = xa.readToken(r.status, await r.json().catch(() => ({})));
 } catch (e) {
 	if (/invalid_client/.test(e.message)) fail(`${e.message} — check the secrets X_CLIENT_ID and X_CLIENT_SECRET: the app's OAuth 2.0 keys`);
+	const shadowed = choice.from === 'secret' && xa.parseStored(text) ? ' X_REFRESH_TOKEN is set and wins over the kept token: delete that secret if Approve X was run since.' : '';
 	fail(
-		`${e.message} — the refresh token (from ${choice.from === 'state' ? 'social-state' : 'X_REFRESH_TOKEN'}) was refused. ` +
-			'Run `node scripts/post/x-authorize.mjs` and save what it prints as X_REFRESH_TOKEN.'
+		`${e.message} — the refresh token (from ${choice.from === 'state' ? 'social-state' : 'X_REFRESH_TOKEN'}) was refused.${shadowed} ` +
+			'Run Actions → Approve X and tap Approve on the link it sends to Discord.'
 	);
 }
 
