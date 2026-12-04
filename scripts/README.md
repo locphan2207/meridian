@@ -198,7 +198,7 @@ makes.
 ```bash
 npm run post:x -- --dry-run --force                       # flow, then today's fallback, ignoring the hours
 npm run post:x -- --dry-run --force --only=map            # one kind, whatever today's fallback is
-npm run post:x -- --dry-run --force --extra               # one post past today's cap (manual runs only; the workflow's *extra* box)
+npm run post:x -- --dry-run --force --manual              # a manual run: one post, whatever today's count
 npm run post:x -- --card=flow:/terminal/MSFT/earnings     # one card, into out/
 ```
 
@@ -302,8 +302,9 @@ December 2026).
    to X instead of sending drafts to Discord. For a first post now, run
    **Actions → Post to X → Run workflow** with *dry run* unticked (and *force*
    ticked to ignore each kind's hours; *only* names a kind to post it whatever
-   the day's fallback is; *extra* makes one post past a day's met cap, this
-   run only, every other rule holding). To stop posting at once, add the
+   the day's fallback is). The schedule posts one a day; each manual run posts
+   one more, whatever the day's count, every other rule holding (a manual
+   post before the close means no scheduled fallback that day). To stop posting at once, add the
    repository **variable** `X_POSTING` = `off`: drafts go to Discord again,
    and the kept token is left alone. Delete the variable to start again.
 5. *The terminal route*, if a machine with a browser is to hand instead: in a

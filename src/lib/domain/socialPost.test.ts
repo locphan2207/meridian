@@ -193,26 +193,26 @@ describe('the day’s plan', () => {
 		const house: PostState = { posts: [{ key: 'congress:H-1#0', kind: 'congress', date: WEEK.fri, at: 0 }] };
 		expect(ok('signals', WEEK.fri, CLOSE, house)).toBe(false);
 	});
-	it('lets --extra make one post past a met cap, and no second', () => {
+	it('lets a manual run make one post past a met cap, and no second; the schedule is still refused', () => {
 		const date = WEEK.fri;
-		const opts = { day: SMALL, extra: true };
+		const opts = { day: SMALL, manual: true };
 		expect(mayPost('signals', { date, minutes: CLOSE }, flowToday(date), { day: SMALL })).toEqual({ skip: '1 post today already' });
 		expect(mayPost('signals', { date, minutes: CLOSE }, flowToday(date), { ...opts, madeInRun: 0 })).toBe(true);
 		expect(mayPost('signals', { date, minutes: CLOSE }, flowToday(date), opts)).toBe(true);
 		const two: PostState = { posts: [...flowToday(date).posts, { key: `signals:${date}`, kind: 'signals', date, at: 1 }] };
 		expect(mayPost('signals', { date, minutes: CLOSE }, two, { ...opts, madeInRun: 1 })).toEqual({ skip: '1 post this run already' });
 	});
-	it('keeps every other rule under --extra', () => {
+	it('keeps every other rule in a manual run', () => {
 		const date = WEEK.fri;
 		const state = flowToday(date);
-		expect(ok('map', date, CLOSE, state, { day: SMALL, extra: true })).toBe(false); // the fallback is the signals
-		expect(ok('signals', date, MORNING, state, { day: SMALL, extra: true })).toBe(false); // the hours
-		expect(ok('signals', date, MORNING, state, { day: SMALL, extra: true, force: true })).toBe(true);
-		expect(ok('signals', WEEK.sat, CLOSE, state, { day: SMALL, extra: true })).toBe(false); // a weekend
+		expect(ok('map', date, CLOSE, state, { day: SMALL, manual: true })).toBe(false); // the fallback is the signals
+		expect(ok('signals', date, MORNING, state, { day: SMALL, manual: true })).toBe(false); // the hours
+		expect(ok('signals', date, MORNING, state, { day: SMALL, manual: true, force: true })).toBe(true);
+		expect(ok('signals', WEEK.sat, CLOSE, state, { day: SMALL, manual: true })).toBe(false); // a weekend
 	});
-	it('treats --extra with nothing posted today as a normal run', () => {
-		expect(ok('signals', WEEK.fri, CLOSE, empty, { day: SMALL, extra: true, madeInRun: 0 })).toBe(true);
-		expect(mayPost('signals', { date: WEEK.fri, minutes: CLOSE }, empty, { day: SMALL, extra: true, madeInRun: 1 })).toEqual({ skip: '1 post this run already' });
+	it('treats a manual run with nothing posted today as a normal one', () => {
+		expect(ok('signals', WEEK.fri, CLOSE, empty, { day: SMALL, manual: true, madeInRun: 0 })).toBe(true);
+		expect(mayPost('signals', { date: WEEK.fri, minutes: CLOSE }, empty, { day: SMALL, manual: true, madeInRun: 1 })).toEqual({ skip: '1 post this run already' });
 	});
 	it('posts nothing at the weekend', () => {
 		for (const date of [WEEK.sat, WEEK.sun]) {
