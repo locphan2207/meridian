@@ -176,8 +176,10 @@ owner designed for X (`src/lib/share/`); nothing is drawn for the bot.
 | signals | weekdays 12:00–15:30, once a day | the $10B+ stock Reddit mentions most, not posted in a week: its stance, then every check by side (bullish, bearish, neutral, no data); no Reddit count | Signals |
 
 Every rule and every word is `src/lib/domain/socialPost.ts`, tested. The link
-goes in a reply, since X shows a post with a link to fewer people. At most six
-posts a day across every kind. What was posted is `posted.json` on the
+goes in a reply, since X shows a post with a link to fewer people. At most one
+post a day (with its reply; owner, 4 December 2026) across every kind: the
+first kind with a post that New York day takes it, so the morning's congress
+or flow, else the noon signals, else the map at the close. What was posted is `posted.json` on the
 `social-state` branch, written after every post, so nothing is posted twice.
 The earnings flow finds who reported through `GET /api/reports/[date]`, one day
 of Nasdaq's earnings calendar, the read the Earnings tab's history already
@@ -229,7 +231,7 @@ two messages, sent by "Meridian draft · map" (or `congress`, `flow`,
 preview suppressed. Each message is exactly what goes into X, so the post is:
 save the image, copy the first message into a new post with it, post, then
 copy the second as a reply. A draft sent is recorded on `social-state` like a
-post, so it arrives once, and the six-a-day cap and the one-trade-a-member
+post, so it arrives once, and the one-a-day cap and the one-trade-a-member
 rule hold for drafts too. A run with nothing to post sends nothing.
 
 Setting it up is one secret:
@@ -256,7 +258,8 @@ the channel as it goes out.
 
 X's API is pay-per-use: credits bought in advance in console.x.com, spent per
 request. On 4 December 2026 a post was $0.015 and a post with a link $0.20 —
-so each post here, whose reply carries the link, is about $0.22. The console
+so each post here, whose reply carries the link, is about $0.22. At one post a day that is about $0.22 a day, ~$5 a month of
+weekdays. The console
 has the current prices and a spending limit; set one.
 
 X turned OAuth 1.0a off for apps created from 1 December 2026, so the poster

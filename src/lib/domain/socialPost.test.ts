@@ -73,7 +73,6 @@ describe('state', () => {
 		const s = recorded({ posts: [{ key: 'old', kind: 'map', date: '2026-01-01', at: 0 }] }, { key: 'map:t', kind: 'map', date: TODAY, at: 1 }, TODAY);
 		expect(s.posts.map((p) => p.key)).toEqual(['map:t']);
 		expect(postedOn(s, TODAY)).toBe(1);
-		expect(DAILY_CAP).toBeGreaterThan(1);
 	});
 	it('counts a draft sent to Discord as a post: once, and against the cap', () => {
 		const s = parseState(
@@ -82,6 +81,18 @@ describe('state', () => {
 		expect(s.posts[0].via).toBe('discord');
 		expect(posted(s, 'map:t')).toBe(true);
 		expect(postedOn(s, TODAY)).toBe(1);
+	});
+});
+
+describe('daily cap', () => {
+	it('is one post a day, its reply not counted apart', () => {
+		expect(DAILY_CAP).toBe(1);
+	});
+	it('is reached by one post recorded today, and not by one from yesterday', () => {
+		const rec = (date: string) => recorded(empty, { key: `map:${date}`, kind: 'map', date, at: 1 }, TODAY);
+		expect(postedOn(rec(TODAY), TODAY) >= DAILY_CAP).toBe(true);
+		expect(postedOn(empty, TODAY) >= DAILY_CAP).toBe(false);
+		expect(postedOn(rec('2026-12-01'), TODAY) >= DAILY_CAP).toBe(false);
 	});
 });
 

@@ -48,7 +48,9 @@ import { SITE } from './shareCard';
  *   `congress:H-20035340#0`, `flow:NVDA:Oct 2026`, `signals:2026-12-03`), the
  *   state remembers it, and a key already posted is never posted again. No
  *   member twice in a day, no filing twice, no name's signals twice in a week.
- * - **At most `DAILY_CAP` posts a day**, across every kind.
+ * - **At most `DAILY_CAP` posts a day** (one, with its reply; owner, 4 December
+ *   2026), across every kind: the first kind with a post that New York day
+ *   takes it, in the schedule's order, with no priority between kinds.
  */
 
 /* ---- Posts ----------------------------------------------------------------- */
@@ -175,8 +177,8 @@ export interface PostState {
 	posts: PostRecord[];
 }
 
-/** Posts a day, across every kind. */
-export const DAILY_CAP = 6;
+/** Posts a day, across every kind; its reply is part of the post. First come, first served. */
+export const DAILY_CAP = 1;
 /** How long a record is kept: past every rule that reads one. */
 export const KEEP_DAYS = 60;
 /** No name's signals twice inside this many days. */
