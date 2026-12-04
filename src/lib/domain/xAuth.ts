@@ -6,12 +6,19 @@
  * OAuth 2.0 user token: the Authorization Code flow with PKCE, once, then a
  * refresh token for every run.
  *
- * 1. **Once, by hand** (`scripts/post/x-authorize.mjs`, on the owner's own
- *    machine): the owner, signed in to X as the account that posts, approves
- *    the app; X redirects to `REDIRECT_URI` with a code, which must be traded
- *    for tokens within thirty seconds — which is why this step runs where the
- *    browser is and not on a runner. The refresh token it prints is saved as
- *    the repository secret `X_REFRESH_TOKEN`.
+ * 1. **Once, approved from a phone** (`.github/workflows/x-authorize.yml`,
+ *    "Approve X", running `scripts/post/x-approve.mjs`): the runner makes the
+ *    verifier and the state and sends the authorize link to the owner's
+ *    Discord; the owner, signed in to X as the account that posts, taps
+ *    Approve; X redirects to the site's `/api/x/callback` with a code, which
+ *    must be traded for tokens within thirty seconds. The site holds no keys:
+ *    it keeps the code two minutes for the runner, which polls every second,
+ *    trades it, and seals the refresh token straight into `x-token.json` with
+ *    an `approvalSeed` — no secret to save (owner, 4 December 2026: "why are
+ *    you asking me to run?"). The terminal route is kept:
+ *    `scripts/post/x-authorize.mjs` catches the redirect on
+ *    `REDIRECT_URI` where the browser is, and prints a refresh token to save
+ *    as the repository secret `X_REFRESH_TOKEN`.
  * 2. **Every run that posts** (`scripts/post/x-token.mjs`): the refresh token
  *    is traded for a two-hour access token and, as X does, a new refresh
  *    token. The old one is spent, so the new one is kept for the next run —
@@ -19,10 +26,14 @@
  *    `social-state` branch beside `posted.json` (`x-token.json`), committed
  *    before anything is posted.
  *
- * The secret is the seed: the stored token carries a fingerprint of the
- * secret it descends from, so saving a new `X_REFRESH_TOKEN` (after a second
- * authorization) is noticed and wins over the stored chain without anyone
- * deleting a file (`chooseRefresh`).
+ * A secret, when there is one, is the seed: the stored token carries a
+ * fingerprint of the secret it descends from, so saving a new
+ * `X_REFRESH_TOKEN` (after a second authorization) is noticed and wins over
+ * the stored chain without anyone deleting a file (`chooseRefresh`). A chain
+ * the Approve X workflow started carries an `approvalSeed`, which no
+ * fingerprint equals, so it is spent while no secret is set — and a secret
+ * left from the terminal route would win over it, which is why that secret
+ * is deleted when the workflow takes over.
  *
  * Web Crypto only, and no imports, so the module runs in Vitest, in Node
  * directly (the two scripts import this file with Node's own type
@@ -31,8 +42,15 @@
 
 export const AUTHORIZE_URL = 'https://x.com/i/oauth2/authorize';
 export const TOKEN_URL = 'https://api.x.com/2/oauth2/token';
-/** The app's callback, as set in its user-authentication settings. Nothing needs to listen there but the authorize script. */
+/** The terminal route's callback (`x-authorize.mjs`), as set in the app's user-authentication settings. */
 export const REDIRECT_URI = 'http://127.0.0.1:8789/callback';
+/** The site's callback for the Approve X workflow, under `MERIDIAN_BASE`; also set in the app's settings. */
+export const SITE_CALLBACK_PATH = '/api/x/callback';
+
+export function siteCallback(base: string): string {
+	return `${base.replace(/\/+$/, '')}${SITE_CALLBACK_PATH}`;
+}
+
 /** Post, attach an image, and keep the grant: `tweet.write` needs the two reads beside it. */
 export const SCOPES = ['tweet.read', 'tweet.write', 'users.read', 'media.write', 'offline.access'] as const;
 
@@ -126,11 +144,19 @@ export function readToken(status: number, body: unknown): Tokens {
 /** `x-token.json` on `social-state`. */
 export interface StoredToken {
 	v: 1;
-	/** `fingerprint` of the `X_REFRESH_TOKEN` this chain started from. */
+	/** `fingerprint` of the `X_REFRESH_TOKEN` this chain started from, or an `approvalSeed`. */
 	seed: string;
 	savedAt: string;
 	iv: string;
 	data: string;
+}
+
+/**
+ * The seed of a chain the Approve X workflow started: no secret, so nothing to
+ * fingerprint; never 64 hex characters, so no secret's fingerprint equals it.
+ */
+export function approvalSeed(now: Date): string {
+	return `approved ${now.toISOString()}`;
 }
 
 /** SHA-256, hex: names a secret without holding it. */
@@ -193,5 +219,5 @@ export async function chooseRefresh(o: { stored?: StoredToken; secret?: string; 
 		if (token) return { token, seed: o.stored.seed, from: 'state' };
 	}
 	if (o.secret && seed) return { token: o.secret, seed, from: 'secret' };
-	return { error: 'no refresh token: run `node scripts/post/x-authorize.mjs` and save what it prints as the secret X_REFRESH_TOKEN' };
+	return { error: 'no refresh token: run Actions → Approve X and tap Approve on the link it sends to Discord' };
 }

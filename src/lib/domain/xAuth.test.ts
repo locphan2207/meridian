@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	approvalSeed,
 	authorizeUrl,
 	basicAuth,
 	challengeOf,
@@ -11,6 +12,7 @@ import {
 	readToken,
 	refreshForm,
 	seal,
+	siteCallback,
 	unseal
 } from './xAuth';
 
@@ -96,6 +98,22 @@ describe('the kept refresh token', () => {
 	});
 	it('starts from the secret, and says what to do with neither', async () => {
 		expect(await chooseRefresh({ secret: 'R1', clientSecret: 'cs' })).toMatchObject({ token: 'R1', from: 'secret' });
-		expect(await chooseRefresh({ clientSecret: 'cs' })).toEqual({ error: expect.stringContaining('x-authorize.mjs') });
+		expect(await chooseRefresh({ clientSecret: 'cs' })).toEqual({ error: expect.stringContaining('Approve X') });
+	});
+	it('spends a chain the Approve X workflow started while no secret is set, and a secret over it', async () => {
+		const seed = approvalSeed(NOW);
+		expect(seed).not.toMatch(/^[0-9a-f]{64}$/);
+		const stored = parseStored(await seal('R1', seed, 'cs', NOW))!;
+		expect(await chooseRefresh({ stored, clientSecret: 'cs' })).toEqual({ token: 'R1', seed, from: 'state' });
+		expect(await chooseRefresh({ stored, secret: 'OLD', clientSecret: 'cs' })).toMatchObject({ token: 'OLD', from: 'secret' });
+	});
+});
+
+describe('the site’s callback', () => {
+	it('is under the site, whatever its trailing slash, and travels in both the link and the trade', () => {
+		const uri = siteCallback('https://meridianstock.app/');
+		expect(uri).toBe('https://meridianstock.app/api/x/callback');
+		expect(new URL(authorizeUrl({ clientId: 'a', state: 's', challenge: 'c', redirectUri: uri })).searchParams.get('redirect_uri')).toBe(uri);
+		expect(codeForm({ code: 'C', verifier: 'V', clientId: 'a', redirectUri: uri }).get('redirect_uri')).toBe(uri);
 	});
 });

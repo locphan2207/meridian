@@ -7,10 +7,11 @@
 # state file makes the second run a no-op. A schedule runs only from the
 # default branch.
 #
-# Posts to X only when the repository variable X_POSTING is "on": the "Sign in
-# to X" step trades the kept refresh token (X_CLIENT_ID, X_CLIENT_SECRET,
-# X_REFRESH_TOKEN; `src/lib/domain/xAuth.ts`) for the run's access token and
-# commits the new refresh token before anything is posted. Otherwise, with the DISCORD_WEBHOOK_URL secret set, each
+# Posts to X only when the repository variable X_POSTING is "on", or on a manual
+# run with `post_to_x` ticked and `dry_run` not: the "Sign in to X" step trades
+# the kept refresh token (X_CLIENT_ID, X_CLIENT_SECRET, the token the Approve X
+# workflow kept or X_REFRESH_TOKEN; `src/lib/domain/xAuth.ts`) for the run's
+# access token and commits the new refresh token before anything is posted. Otherwise, with the DISCORD_WEBHOOK_URL secret set, each
 # draft — the post's text with its card, then the reply — is sent to that
 # Discord channel to post by hand, and recorded so it is sent once. With
 # neither it is a dry run. Every run's drafts are also its `drafts` artifact.
@@ -31,6 +32,10 @@ on:
         default: true
       force:
         description: Ignore each kind's hours
+        type: boolean
+        default: false
+      post_to_x:
+        description: Post this run to X, even with X_POSTING off (needs dry run unticked)
         type: boolean
         default: false
       only:
@@ -81,7 +86,7 @@ jobs:
       # X spends a refresh token as it issues the next one, so the new one is
       # committed here, before the post step can fail, or the chain is lost.
       - name: Sign in to X
-        if: vars.X_POSTING == 'on' && inputs.dry_run != true
+        if: (vars.X_POSTING == 'on' || inputs.post_to_x == true) && inputs.dry_run != true
         env:
           X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
           X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
@@ -96,12 +101,12 @@ jobs:
             sleep "$wait"
             git push -q origin social-state && exit 0
           done
-          echo "::error::The new X refresh token could not be pushed; run x-authorize.mjs again if the next run cannot sign in"
+          echo "::error::The new X refresh token could not be pushed; run Approve X again if the next run cannot sign in"
           exit 1
 
       - name: Post
         env:
-          X_POSTING: ${{ vars.X_POSTING }}
+          X_POSTING: ${{ inputs.post_to_x == true && 'on' || vars.X_POSTING }}
           MERIDIAN_BASE: ${{ vars.MERIDIAN_BASE }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DRY_RUN: ${{ inputs.dry_run }}

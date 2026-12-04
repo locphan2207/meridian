@@ -1,0 +1,83 @@
+# Sign Meridian in to X, with nothing to run by hand: `scripts/post/x-approve.mjs`
+# (`src/lib/domain/xAuth.ts`). Setup is `scripts/README.md`, "Turning it on".
+#
+# Run it from Actions → Approve X → Run workflow (the phone app will do). The
+# link to X's approval page arrives in Discord (DISCORD_WEBHOOK_URL) and on
+# this run's summary; sign in to X as the account that should post and tap
+# Approve. X sends the browser to the site's /api/x/callback, which keeps the
+# code for this runner — the site holds no X keys — and the runner trades it,
+# seals the refresh token into x-token.json on `social-state` and says in
+# Discord which account it approved. The Post to X workflow spends that token
+# from its next run; no X_REFRESH_TOKEN secret is needed, and one left from the
+# terminal route (`x-authorize.mjs`) would win over it, so delete it.
+
+name: Approve X
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: x-approve
+  cancel-in-progress: true
+
+jobs:
+  approve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check out the record
+        run: |
+          if git ls-remote --exit-code --heads origin social-state >/dev/null; then
+            git fetch --depth=1 origin social-state:social-state
+            git worktree add state social-state
+          else
+            git worktree add --orphan -b social-state state
+          fi
+
+      - name: Wait for Approve
+        id: approve
+        env:
+          X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          MERIDIAN_BASE: ${{ vars.MERIDIAN_BASE }}
+        run: node scripts/post/x-approve.mjs --state=state/x-token.json
+
+      # The token is the only copy: kept before anything says it worked. A
+      # posting run may have pushed the record meanwhile, so each retry
+      # rebases onto it first.
+      - name: Keep the token
+        working-directory: state
+        run: |
+          git add x-token.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Keep the X refresh token Approve X was given"
+          for wait in 0 5 10 20; do
+            sleep "$wait"
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              pull -q --rebase origin social-state 2>/dev/null || true
+            git push -q origin HEAD:social-state && exit 0
+          done
+          echo "::error::The X refresh token could not be pushed to social-state; run Approve X again"
+          exit 1
+
+      - name: Say so
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          HANDLE: ${{ steps.approve.outputs.handle }}
+        run: node scripts/post/x-approve.mjs "--done=$HANDLE"
+
+      - name: Say it failed
+        if: failure() && env.X_APPROVE_NOTIFIED != '1'
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: node scripts/post/x-approve.mjs "--failed=the run stopped before the token was kept"
