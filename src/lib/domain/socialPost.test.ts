@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { ApiCongressTrade, ApiEarningsHistory, ApiIncome, ApiMarketSocial, ApiOverview, ApiPoliticians, ApiSignalRead } from '$lib/data/api';
+import type { ApiEarningsHistory, ApiIncome, ApiMarketSocial, ApiOverview, ApiSignalRead } from '$lib/data/api';
 import {
 	DAILY_CAP,
-	amountWords,
-	congressPost,
+	ORDER,
+	closedToday,
+	fallbackKind,
 	flowCandidates,
 	flowPost,
 	inWindow,
 	isSkip,
 	mapPost,
+	mayPost,
 	parseState,
 	postLength,
 	postedOn,
@@ -49,10 +51,10 @@ describe('windows', () => {
 		expect(inWindow('map', { date: TODAY, minutes: 16 * 60 + 40 })).toBe(true);
 		expect(inWindow('map', { date: '2026-12-05', minutes: 16 * 60 + 40 })).toBe(false);
 	});
-	it('posts congress on weekends, after each ingest', () => {
-		expect(inWindow('congress', { date: '2026-12-05', minutes: 8 * 60 + 45 })).toBe(true);
-		expect(inWindow('congress', { date: TODAY, minutes: 20 * 60 + 39 })).toBe(false);
-		expect(inWindow('congress', { date: TODAY, minutes: 21 * 60 })).toBe(true);
+	it('posts the signals at the close, as the map, not at noon', () => {
+		expect(inWindow('signals', { date: TODAY, minutes: 12 * 60 + 30 })).toBe(false);
+		expect(inWindow('signals', { date: TODAY, minutes: 16 * 60 + 40 })).toBe(true);
+		expect(inWindow('signals', { date: TODAY, minutes: 19 * 60 + 30 })).toBe(false);
 	});
 	it('bounds the report days a caller can ask for', () => {
 		expect(reportDayInRange('2026-11-19', TODAY)).toBe(true);
@@ -64,6 +66,13 @@ describe('windows', () => {
 });
 
 describe('state', () => {
+	it('still reads an old House trade’s record, and counts it', () => {
+		const s = parseState(
+			'{"posts":[{"key":"congress:H-1#0","kind":"congress","date":"2026-12-03","at":1,"member":"D000617","filing":"H-1"}]}'
+		);
+		expect(posted(s, 'congress:H-1#0')).toBe(true);
+		expect(postedOn(s, TODAY)).toBe(1);
+	});
 	it('reads anything that is not a state as empty', () => {
 		expect(parseState(undefined)).toEqual(empty);
 		expect(parseState('nope')).toEqual(empty);
@@ -96,6 +105,87 @@ describe('daily cap', () => {
 	});
 });
 
+describe('the day’s plan', () => {
+	// 30 November 2026 is a Monday.
+	const WEEK = { mon: '2026-11-30', tue: '2026-12-01', wed: '2026-12-02', thu: '2026-12-03', fri: '2026-12-04', sat: '2026-12-05', sun: '2026-12-06' };
+	const CLOSE = 16 * 60 + 40;
+	const MORNING = 8 * 60 + 45;
+	const ok = (kind: 'map' | 'flow' | 'signals', date: string, minutes: number, state = empty, opts = {}) =>
+		mayPost(kind, { date, minutes }, state, opts) === true;
+	const flowToday = (date: string): PostState => ({ posts: [{ key: 'flow:NVDA:Oct 2026', kind: 'flow', date, at: 0, symbol: 'NVDA' }] });
+
+	it('tries earnings first', () => {
+		expect(ORDER[0]).toBe('flow');
+		expect([...ORDER].sort()).toEqual(['flow', 'map', 'signals']);
+	});
+	it('falls back to the map on Monday, Wednesday and Friday, the signals on Tuesday and Thursday, nothing at weekends', () => {
+		expect(Object.values(WEEK).map(fallbackKind)).toEqual(['map', 'signals', 'map', 'signals', 'map', undefined, undefined]);
+	});
+	it('posts a flow on any weekday in its hours, morning or close', () => {
+		for (const date of [WEEK.mon, WEEK.tue, WEEK.wed, WEEK.thu, WEEK.fri]) {
+			expect(ok('flow', date, MORNING)).toBe(true);
+			expect(ok('flow', date, CLOSE)).toBe(true);
+			expect(ok('flow', date, 20 * 60)).toBe(false);
+		}
+	});
+	it('posts the day’s fallback at the close when there was no flow, and only that kind', () => {
+		for (const [date, kind, other] of [
+			[WEEK.mon, 'map', 'signals'],
+			[WEEK.tue, 'signals', 'map'],
+			[WEEK.wed, 'map', 'signals'],
+			[WEEK.thu, 'signals', 'map'],
+			[WEEK.fri, 'map', 'signals']
+		] as const) {
+			expect(ok(kind, date, CLOSE)).toBe(true);
+			expect(ok(other, date, CLOSE)).toBe(false);
+			expect(ok(kind, date, 12 * 60 + 30)).toBe(false);
+			expect(ok(kind, date, MORNING)).toBe(false);
+		}
+	});
+	it('posts no fallback, and no second flow, once a flow was posted that day', () => {
+		for (const date of [WEEK.mon, WEEK.tue, WEEK.wed, WEEK.thu, WEEK.fri]) {
+			const kind = fallbackKind(date)!;
+			expect(mayPost(kind, { date, minutes: CLOSE }, flowToday(date))).toEqual({ skip: '1 post today already' });
+			expect(ok('flow', date, CLOSE, flowToday(date))).toBe(false);
+			expect(ok(kind, date, CLOSE, flowToday(WEEK.sun))).toBe(true);
+		}
+	});
+	it('posts nothing a second time on a day the fallback posted, nor once the cap is met by an old House trade', () => {
+		const map: PostState = { posts: [{ key: `map:${WEEK.fri}`, kind: 'map', date: WEEK.fri, at: 0 }] };
+		expect(ok('flow', WEEK.fri, 17 * 60 + 40, map)).toBe(false);
+		const house: PostState = { posts: [{ key: 'congress:H-1#0', kind: 'congress', date: WEEK.fri, at: 0 }] };
+		expect(ok('map', WEEK.fri, CLOSE, house)).toBe(false);
+	});
+	it('posts nothing at the weekend', () => {
+		for (const date of [WEEK.sat, WEEK.sun]) {
+			for (const kind of ORDER) {
+				expect(ok(kind, date, MORNING)).toBe(false);
+				expect(ok(kind, date, CLOSE)).toBe(false);
+			}
+		}
+	});
+	it('lets the site’s read say a holiday was no session, for either fallback', () => {
+		// Thanksgiving, 26 November 2026, a Thursday: the hours allow the signals…
+		expect(ok('signals', '2026-11-26', CLOSE)).toBe(true);
+		// …and the read, its moves still Wednesday's, does not.
+		expect(closedToday({ session: 'closed', lastSession: '2026-11-25' }, '2026-11-26')).toEqual({
+			skip: 'the last session is 2026-11-25, not 2026-11-26'
+		});
+		expect(isSkip(mapPost(overview({ lastSession: '2026-11-25' }), '2026-11-26'))).toBe(true);
+		expect(closedToday({ session: 'post', lastSession: TODAY }, TODAY)).toBeUndefined();
+		expect(closedToday({ session: 'regular' }, TODAY)).toEqual({ skip: 'the session is still open' });
+	});
+	it('with --force ignores the hours but keeps the day’s fallback; a kind named by --only ignores the fallback too', () => {
+		expect(ok('signals', WEEK.thu, MORNING, empty, { force: true })).toBe(true);
+		expect(ok('map', WEEK.thu, MORNING, empty, { force: true })).toBe(false);
+		expect(ok('map', WEEK.thu, MORNING, empty, { force: true, named: true })).toBe(true);
+		expect(ok('map', WEEK.thu, CLOSE, empty, { named: true })).toBe(true);
+		expect(ok('map', WEEK.sat, CLOSE, empty, { force: true })).toBe(false);
+		expect(ok('flow', WEEK.sat, MORNING, empty, { force: true })).toBe(true);
+		expect(ok('map', WEEK.thu, MORNING, flowToday(WEEK.thu), { force: true, named: true })).toBe(false);
+	});
+});
+
 describe('postLength', () => {
 	it('counts a link as 23', () => {
 		expect(postLength('see https://meridianstock.app/terminal/NVDA/signals')).toBe(4 + 23);
@@ -121,74 +211,6 @@ describe('mapPost', () => {
 	it('leaves out what was not answered', () => {
 		const p = mapPost(overview({ fearGreed: undefined, sectors: [] }), TODAY) as Post;
 		expect(p.text).toBe('S&P 500 at the December 3 close: 190 names up, 312 down.');
-	});
-});
-
-function trade(over: Partial<ApiCongressTrade> = {}): ApiCongressTrade {
-	return {
-		id: 'H-1#0',
-		chamber: 'house',
-		filing: 'H-1',
-		url: 'https://example.invalid/1.pdf',
-		filer: 'Suzan K. DelBene',
-		member: 'D000617',
-		filed: '2026-12-01',
-		traded: '2026-11-06',
-		kind: 'sale',
-		band: 6,
-		amount: '$1,000,001 - $5,000,000',
-		asset: 'Microsoft Corporation (MSFT) [ST]',
-		symbol: 'MSFT',
-		...over
-	};
-}
-
-function feed(trades: ApiCongressTrade[], over: Partial<ApiPoliticians> = {}): ApiPoliticians {
-	return {
-		window: '14D',
-		today: TODAY,
-		since: '2026-11-20',
-		trades,
-		members: {
-			D000617: { id: 'D000617', name: 'Suzan K. DelBene', party: 'D', chamber: 'house', state: 'WA', district: 1 },
-			T000490: { id: 'T000490', name: 'David J. Taylor', party: 'R', chamber: 'house', state: 'OH', district: 2 }
-		},
-		chambers: { house: { state: 'ok' }, senate: { state: 'absent' } },
-		durable: true,
-		at: 0,
-		...over
-	} as ApiPoliticians;
-}
-
-describe('congressPost', () => {
-	it('words the largest fresh stock trade', () => {
-		const small = trade({ id: 'H-2#0', filing: 'H-2', member: 'T000490', band: 2, symbol: 'AAPL' });
-		const p = congressPost(feed([small, trade()]), empty, TODAY) as Post;
-		expect(p.text).toBe('Rep. Suzan K. DelBene (D-WA) sold $1M–$5M of $MSFT on November 6 and disclosed it December 1, 25 days later.');
-		expect(p.reply).toBe('Every trade Suzan K. DelBene has filed, WA-1: https://meridianstock.app/politicians/D000617');
-		expect(p.card).toBeUndefined();
-		expect(p).toMatchObject({ key: 'congress:H-1#0', member: 'D000617', filing: 'H-1' });
-	});
-	it('says whose trade a spouse’s is, and words the top bands', () => {
-		const p = congressPost(feed([trade({ owner: 'spouse', kind: 'purchase', band: 10 })]), empty, TODAY) as Post;
-		expect(p.text.startsWith('Rep. Suzan K. DelBene (D-WA)’s spouse bought over $1M of $MSFT')).toBe(true);
-		expect(amountWords({ band: 9, amount: '' })).toBe('over $50M');
-		expect(amountWords({ amount: '$12,000' })).toBe('$12,000');
-	});
-	it('skips stale, unresolved, exchanged and already-posted trades', () => {
-		const stale = trade({ filed: '2026-11-25' });
-		const noSymbol = trade({ id: 'H-3#0', filing: 'H-3', symbol: undefined });
-		const exchange = trade({ id: 'H-4#0', filing: 'H-4', kind: 'exchange' });
-		const small = trade({ id: 'H-5#0', filing: 'H-5', band: 1 });
-		expect(isSkip(congressPost(feed([stale, noSymbol, exchange, small]), empty, TODAY))).toBe(true);
-		const done: PostState = { posts: [{ key: 'congress:H-1#0', kind: 'congress', date: '2026-12-02', at: 0, filing: 'H-1' }] };
-		expect(isSkip(congressPost(feed([trade(), trade({ id: 'H-1#1' })]), done, TODAY))).toBe(true);
-	});
-	it('posts no member twice in a day, and nothing when the House read is not ok', () => {
-		const today: PostState = { posts: [{ key: 'congress:H-9#0', kind: 'congress', date: TODAY, at: 0, member: 'D000617', filing: 'H-9' }] };
-		expect(isSkip(congressPost(feed([trade()]), today, TODAY))).toBe(true);
-		const failed = feed([trade()], { chambers: { house: { state: 'failed' }, senate: { state: 'absent' } } });
-		expect(isSkip(congressPost(failed, empty, TODAY))).toBe(true);
 	});
 });
 
