@@ -18,9 +18,11 @@
  *
  * - Where a run sends its posts, the first that applies:
  *   1. `--dry-run`: nowhere. Each post is written to `--out`; nothing is recorded.
- *   2. **X**, when `X_POSTING=on` and `X_API_KEY`, `X_API_SECRET`,
- *      `X_ACCESS_TOKEN` and `X_ACCESS_SECRET` are all set. `X_POSTING` is
- *      the kill switch. With a Discord webhook too, each post's link is sent there.
+ *   2. **X**, when `X_POSTING=on` and `X_OAUTH2_TOKEN` is set: an OAuth 2.0
+ *      access token for the account, which the workflow's "Sign in to X" step
+ *      makes from the refresh token (`x-token.mjs`, `domain/xAuth.ts`).
+ *      `X_POSTING` is the kill switch. With a Discord webhook too, each
+ *      post's link is sent there.
  *   3. **Discord**, when `DISCORD_WEBHOOK_URL` is set: each draft is two
  *      messages in the webhook's channel — the post's text with its card,
  *      then the reply — ready to copy into X by hand. A draft sent is
@@ -64,15 +66,10 @@ const KINDS = ['congress', 'map', 'flow', 'signals'];
 const ONLY = args.only ? new Set(String(args.only).split(',')) : new Set(KINDS);
 for (const k of ONLY) if (!KINDS.includes(k)) fail(`--only: no kind "${k}"; the kinds are ${KINDS.join(', ')}`);
 
-const CREDS = {
-	consumerKey: process.env.X_API_KEY,
-	consumerSecret: process.env.X_API_SECRET,
-	token: process.env.X_ACCESS_TOKEN,
-	tokenSecret: process.env.X_ACCESS_SECRET
-};
-const haveCreds = Object.values(CREDS).every(Boolean);
-if (!args['dry-run'] && process.env.X_POSTING === 'on' && !haveCreds) {
-	fail('X_POSTING is on but the X keys are not all set: X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET');
+/** The account's OAuth 2.0 access token, two hours long: `x-token.mjs` makes it. */
+const TOKEN = process.env.X_OAUTH2_TOKEN?.trim() || undefined;
+if (!args['dry-run'] && process.env.X_POSTING === 'on' && !TOKEN) {
+	fail('X_POSTING is on but X_OAUTH2_TOKEN is not set: the workflow\'s "Sign in to X" step makes it from X_CLIENT_ID, X_CLIENT_SECRET and X_REFRESH_TOKEN');
 }
 
 /**
@@ -86,7 +83,7 @@ if (DISCORD && !/^https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhoo
 }
 
 /** Where this run sends its posts: see the docblock. */
-const MODE = args['dry-run'] ? 'dry' : process.env.X_POSTING === 'on' && haveCreds ? 'x' : DISCORD ? 'discord' : 'dry';
+const MODE = args['dry-run'] ? 'dry' : process.env.X_POSTING === 'on' && TOKEN ? 'x' : DISCORD ? 'discord' : 'dry';
 const LIVE = MODE === 'x';
 
 /** Flow posts a run, at most, and statements checked a run. */
@@ -106,7 +103,6 @@ const log = (line) => console.log(`[post] ${line}`);
 const { createServer } = require('vite');
 const vite = await createServer({ configFile: join(ROOT, 'vite.config.ts'), server: { middlewareMode: true }, logLevel: 'error' });
 const social = await vite.ssrLoadModule('/src/lib/domain/socialPost.ts');
-const oauth = await vite.ssrLoadModule('/src/lib/domain/oauth1.ts');
 const { easternOf } = await vite.ssrLoadModule('/src/lib/domain/intraday.ts');
 await vite.close();
 
@@ -285,7 +281,7 @@ async function capture(card) {
 const X = 'https://api.x.com/2';
 
 async function x(method, url, body, contentType) {
-	const headers = { authorization: await oauth.authorization(method, url, CREDS) };
+	const headers = { authorization: `Bearer ${TOKEN}` };
 	if (contentType) headers['content-type'] = contentType;
 	const r = await fetch(url, { method, headers, body });
 	const answer = await r.json().catch(() => ({}));
@@ -472,8 +468,8 @@ run: for (const kind of KINDS) {
 		} catch (e) {
 			log(`${post.key}: ${e.message}`);
 			failures++;
-			// A refusal of the account or webhook (401/403/404) or its rate (429) is not this post's fault: stop.
-			if ([401, 403, 404, 429].includes(e.status)) break run;
+			// A refusal of the account or webhook (401/403/404), no credit left (402) or its rate (429) is not this post's fault: stop.
+			if ([401, 402, 403, 404, 429].includes(e.status)) break run;
 		}
 	}
 }

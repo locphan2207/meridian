@@ -640,8 +640,11 @@ a House trade just filed, a large company's statement once its 10-Q lands, the
 Signal Read on the stock Reddit mentions most — and every rule and word is
 `domain/socialPost.ts`: today's figures or nothing, $50K+ trades, $50B+
 statements, $10B+ names, never a key twice, six posts a day at most, the link
-in a reply. OAuth 1.0a is signed by hand (`domain/oauth1.ts`, tested against
-X's worked example). The record is `posted.json` on the `social-state` branch.
+in a reply. It signs in with OAuth 2.0 (`domain/xAuth.ts`; X turned OAuth 1.0a
+off for apps made from 1 December 2026): the owner approves the app once with
+`scripts/post/x-authorize.mjs`, and every run that posts trades the refresh
+token for an access token and commits the next one, sealed, to `social-state`
+before posting. The record is `posted.json` on the `social-state` branch.
 The repository variable `X_POSTING=on` is the switch; without it nothing is
 posted, and with the `DISCORD_WEBHOOK_URL` secret each draft — the text with its
 card, then the reply — is sent to the owner's Discord channel and recorded like a

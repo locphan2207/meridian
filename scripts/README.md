@@ -209,9 +209,10 @@ this job, and three things put it there rather than on the VM:
    jobs are spent on the warmers and collectors; GitHub's cron costs nothing,
    and about eight runs of three minutes a day fit inside a private
    repository's free monthly minutes.
-3. **The X keys stay off the public server.** When the API is turned on, its
-   four keys live in the repository's Actions secrets, never on the machine
-   that serves meridianstock.app.
+3. **The X keys stay off the public server.** The app's OAuth 2.0 keys and
+   the account's refresh token live in the repository's Actions secrets and,
+   sealed, on the `social-state` branch — never on the machine that serves
+   meridianstock.app.
 
 What it costs: the schedule runs only from the default branch, GitHub's cron
 can start 5 to 30 minutes late when it is busy — harmless for a post — and
@@ -221,8 +222,8 @@ unchanged: any machine with Node, Chromium and a timer can run it.
 
 ### Drafts, posted by hand (how it runs today)
 
-With no X keys nothing is posted (owner, 3 December 2026: drafts first, the
-API later). The drafts are delivered to a **Discord channel** instead: each is
+Until `X_POSTING` is on nothing is posted (owner, 3 December 2026: drafts
+first, the API later). The drafts are delivered to a **Discord channel** instead: each is
 two messages, sent by "Meridian draft · map" (or `congress`, `flow`,
 `signals`) — the post's text with its card attached, then the reply, its link
 preview suppressed. Each message is exactly what goes into X, so the post is:
@@ -253,24 +254,41 @@ the channel as it goes out.
 
 ### Turning it on
 
-1. In the X developer portal, create an app for the account with **Read and
-   write** permission, then generate the account's **access token and
-   secret** (after setting the permission, or the token is read-only). X's API
-   prices and post limits change; at six posts and six replies a day this is
-   about 360 writes a month — check the portal for what that costs today.
+X's API is pay-per-use: credits bought in advance in console.x.com, spent per
+request. On 4 December 2026 a post was $0.015 and a post with a link $0.20 —
+so each post here, whose reply carries the link, is about $0.22. The console
+has the current prices and a spending limit; set one.
+
+X turned OAuth 1.0a off for apps created from 1 December 2026, so the poster
+signs in with **OAuth 2.0** (`src/lib/domain/xAuth.ts`): you approve the app
+once, and every run trades a refresh token for a two-hour access token and
+keeps the next refresh token, sealed, as `x-token.json` on `social-state`.
+
+1. In **console.x.com**, create an app. Under **Keys & Tokens → User
+   authentication settings → Set up**: permissions **Read and write**, type
+   **Web App, Automated App or Bot**, callback
+   `http://127.0.0.1:8789/callback`, website `https://meridianstock.app`.
+   Save, and copy the **OAuth 2.0 Client ID and Client Secret** — shown once.
 2. In the repository's **Settings → Secrets and variables → Actions**, add the
-   secrets `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET`.
-3. Run **Actions → Post to X → Run workflow** with *dry run* and *force*
+   secrets `X_CLIENT_ID` and `X_CLIENT_SECRET`.
+3. On your own machine, in a checkout of this repository (Node 22.18 or
+   newer, nothing to install), with a browser signed in to X **as the account
+   that should post**: `node scripts/post/x-authorize.mjs`. Open the link it
+   prints and approve; it prints the account it approved and a refresh token.
+   Add that as the secret `X_REFRESH_TOKEN`. To sign in again later — another
+   account, a revoked app, a lost chain — run it again and replace the secret:
+   a new secret wins over the kept token.
+4. Run **Actions → Post to X → Run workflow** with *dry run* and *force*
    ticked, and read the `drafts` artifact: each post's text, reply and card.
-4. Add the repository **variable** `X_POSTING` = `on`. That is the switch:
+5. Add the repository **variable** `X_POSTING` = `on`. That is the switch:
    unset, or anything else, and nothing is posted — the drafts go to Discord,
    or nowhere. Set it back to `off` to stop posting at once.
-5. In the X account's settings, label it **automated** and name the account
+6. In the X account's settings, label it **automated** and name the account
    that runs it, as X's rules ask of an account that posts by itself. Put
    "Not investment advice" in its bio: a Signal Read is a summary of checks,
    not a recommendation.
 
 The schedule runs from the default branch only, so it starts once this is
 merged. A run that cannot copy a card posts nothing for that card. A `401`,
-`403` or `429` from X — or a `401`, `403`, `404` or `429` from the Discord
+`402` (no credit left), `403` or `429` from X — or a `401`, `403`, `404` or `429` from the Discord
 webhook — stops the run, and a failed run is a red ✗ in Actions.
