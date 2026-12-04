@@ -6,6 +6,7 @@ import {
 	closedToday,
 	fallbackKind,
 	flowCandidates,
+	indexDay,
 	flowPost,
 	inWindow,
 	isSkip,
@@ -108,66 +109,106 @@ describe('daily cap', () => {
 describe('the day’s plan', () => {
 	// 30 November 2026 is a Monday.
 	const WEEK = { mon: '2026-11-30', tue: '2026-12-01', wed: '2026-12-02', thu: '2026-12-03', fri: '2026-12-04', sat: '2026-12-05', sun: '2026-12-06' };
+	const WEEKDAYS = [WEEK.mon, WEEK.tue, WEEK.wed, WEEK.thu, WEEK.fri];
 	const CLOSE = 16 * 60 + 40;
 	const MORNING = 8 * 60 + 45;
+	const BIG = { big: true };
+	const SMALL = { big: false };
 	const ok = (kind: 'map' | 'flow' | 'signals', date: string, minutes: number, state = empty, opts = {}) =>
 		mayPost(kind, { date, minutes }, state, opts) === true;
 	const flowToday = (date: string): PostState => ({ posts: [{ key: 'flow:NVDA:Oct 2026', kind: 'flow', date, at: 0, symbol: 'NVDA' }] });
+	const snap = (symbol: string, pct: number | undefined, closeDate = TODAY, basis: 'close' | 'live' = 'close') => ({ symbol, pct, basis, closeDate });
 
 	it('tries earnings first', () => {
 		expect(ORDER[0]).toBe('flow');
 		expect([...ORDER].sort()).toEqual(['flow', 'map', 'signals']);
 	});
-	it('falls back to the map on Monday, Wednesday and Friday, the signals on Tuesday and Thursday, nothing at weekends', () => {
-		expect(Object.values(WEEK).map(fallbackKind)).toEqual(['map', 'signals', 'map', 'signals', 'map', undefined, undefined]);
+
+	describe('a big day', () => {
+		it('is SPY 1.5% or more either way', () => {
+			expect(indexDay([snap('SPY', 1.5), snap('QQQ', 0.2)], TODAY)).toEqual({ spy: 1.5, qqq: 0.2, big: true });
+			expect(indexDay([snap('SPY', -1.62), snap('QQQ', -0.9)], TODAY).big).toBe(true);
+			expect(indexDay([snap('SPY', 1.49), snap('QQQ', 1.99)], TODAY).big).toBe(false);
+		});
+		it('is QQQ 2.0% or more either way', () => {
+			expect(indexDay([snap('SPY', 0.8), snap('QQQ', 2)], TODAY).big).toBe(true);
+			expect(indexDay([snap('SPY', -0.8), snap('QQQ', -2.4)], TODAY).big).toBe(true);
+			expect(indexDay([snap('SPY', -1.4), snap('QQQ', -1.9)], TODAY).big).toBe(false);
+		});
+		it('is not a move that cannot be read or is another session’s', () => {
+			expect(indexDay([], TODAY)).toEqual({ big: false });
+			expect(indexDay([snap('SPY', undefined), snap('QQQ', Number.NaN)], TODAY)).toEqual({ big: false });
+			expect(indexDay([snap('SPY', 3, '2026-12-02'), snap('QQQ', 4, '2026-12-02')], TODAY)).toEqual({ big: false });
+			expect(indexDay([snap('SPY', 3, TODAY, 'live'), snap('QQQ', 4, TODAY, 'live')], TODAY)).toEqual({ big: false });
+			// One fund read, the other not: the read one decides.
+			expect(indexDay([snap('QQQ', 2.5)], TODAY)).toEqual({ qqq: 2.5, big: true });
+		});
+		it('chooses the map, and anything else the signals', () => {
+			expect(fallbackKind(BIG)).toBe('map');
+			expect(fallbackKind(SMALL)).toBe('signals');
+			expect(fallbackKind(undefined)).toBe('signals');
+		});
 	});
-	it('posts a flow on any weekday in its hours, morning or close', () => {
-		for (const date of [WEEK.mon, WEEK.tue, WEEK.wed, WEEK.thu, WEEK.fri]) {
-			expect(ok('flow', date, MORNING)).toBe(true);
-			expect(ok('flow', date, CLOSE)).toBe(true);
-			expect(ok('flow', date, 20 * 60)).toBe(false);
+
+	it('posts a flow on any weekday in its hours, morning or close, big day or not', () => {
+		for (const date of WEEKDAYS) {
+			for (const day of [BIG, SMALL]) {
+				expect(ok('flow', date, MORNING, empty, { day })).toBe(true);
+				expect(ok('flow', date, CLOSE, empty, { day })).toBe(true);
+				expect(ok('flow', date, 20 * 60, empty, { day })).toBe(false);
+			}
 		}
 	});
-	it('posts the day’s fallback at the close when there was no flow, and only that kind', () => {
-		for (const [date, kind, other] of [
-			[WEEK.mon, 'map', 'signals'],
-			[WEEK.tue, 'signals', 'map'],
-			[WEEK.wed, 'map', 'signals'],
-			[WEEK.thu, 'signals', 'map'],
-			[WEEK.fri, 'map', 'signals']
-		] as const) {
-			expect(ok(kind, date, CLOSE)).toBe(true);
-			expect(ok(other, date, CLOSE)).toBe(false);
-			expect(ok(kind, date, 12 * 60 + 30)).toBe(false);
-			expect(ok(kind, date, MORNING)).toBe(false);
+	it('posts the map at the close on a big day, the signals on any other, and only that kind', () => {
+		for (const date of WEEKDAYS) {
+			expect(ok('map', date, CLOSE, empty, { day: BIG })).toBe(true);
+			expect(ok('signals', date, CLOSE, empty, { day: BIG })).toBe(false);
+			expect(ok('signals', date, CLOSE, empty, { day: SMALL })).toBe(true);
+			expect(ok('map', date, CLOSE, empty, { day: SMALL })).toBe(false);
+			// Unread is not big.
+			expect(ok('signals', date, CLOSE)).toBe(true);
+			expect(ok('map', date, CLOSE)).toBe(false);
+			for (const day of [BIG, SMALL]) {
+				expect(ok(fallbackKind(day), date, 12 * 60 + 30, empty, { day })).toBe(false);
+				expect(ok(fallbackKind(day), date, MORNING, empty, { day })).toBe(false);
+			}
 		}
+		expect(mayPost('map', { date: WEEK.thu, minutes: CLOSE }, empty, { day: SMALL })).toEqual({
+			skip: "today's fallback is the signals (not a big day)"
+		});
 	});
 	it('posts no fallback, and no second flow, once a flow was posted that day', () => {
-		for (const date of [WEEK.mon, WEEK.tue, WEEK.wed, WEEK.thu, WEEK.fri]) {
-			const kind = fallbackKind(date)!;
-			expect(mayPost(kind, { date, minutes: CLOSE }, flowToday(date))).toEqual({ skip: '1 post today already' });
-			expect(ok('flow', date, CLOSE, flowToday(date))).toBe(false);
-			expect(ok(kind, date, CLOSE, flowToday(WEEK.sun))).toBe(true);
+		for (const date of WEEKDAYS) {
+			for (const day of [BIG, SMALL]) {
+				const kind = fallbackKind(day);
+				expect(mayPost(kind, { date, minutes: CLOSE }, flowToday(date), { day })).toEqual({ skip: '1 post today already' });
+				expect(ok('flow', date, CLOSE, flowToday(date), { day })).toBe(false);
+				expect(ok(kind, date, CLOSE, flowToday(WEEK.sun), { day })).toBe(true);
+			}
 		}
 	});
 	it('posts nothing a second time on a day the fallback posted, nor once the cap is met by an old House trade', () => {
 		const map: PostState = { posts: [{ key: `map:${WEEK.fri}`, kind: 'map', date: WEEK.fri, at: 0 }] };
 		expect(ok('flow', WEEK.fri, 17 * 60 + 40, map)).toBe(false);
 		const house: PostState = { posts: [{ key: 'congress:H-1#0', kind: 'congress', date: WEEK.fri, at: 0 }] };
-		expect(ok('map', WEEK.fri, CLOSE, house)).toBe(false);
+		expect(ok('signals', WEEK.fri, CLOSE, house)).toBe(false);
 	});
 	it('posts nothing at the weekend', () => {
 		for (const date of [WEEK.sat, WEEK.sun]) {
 			for (const kind of ORDER) {
-				expect(ok(kind, date, MORNING)).toBe(false);
-				expect(ok(kind, date, CLOSE)).toBe(false);
+				for (const day of [BIG, SMALL]) {
+					expect(ok(kind, date, MORNING, empty, { day })).toBe(false);
+					expect(ok(kind, date, CLOSE, empty, { day })).toBe(false);
+				}
 			}
 		}
 	});
-	it('lets the site’s read say a holiday was no session, for either fallback', () => {
-		// Thanksgiving, 26 November 2026, a Thursday: the hours allow the signals…
-		expect(ok('signals', '2026-11-26', CLOSE)).toBe(true);
-		// …and the read, its moves still Wednesday's, does not.
+	it('posts nothing on a holiday: no index move is today’s, and the read says no session', () => {
+		// Thanksgiving, 26 November 2026: the funds' closes are Wednesday's…
+		const day = indexDay([snap('SPY', 2.1, '2026-11-25'), snap('QQQ', 2.6, '2026-11-25')], '2026-11-26');
+		expect(fallbackKind(day)).toBe('signals');
+		expect(ok('signals', '2026-11-26', CLOSE, empty, { day })).toBe(true);
+		// …and the signals' own check, the map's read, stops it.
 		expect(closedToday({ session: 'closed', lastSession: '2026-11-25' }, '2026-11-26')).toEqual({
 			skip: 'the last session is 2026-11-25, not 2026-11-26'
 		});
@@ -176,11 +217,12 @@ describe('the day’s plan', () => {
 		expect(closedToday({ session: 'regular' }, TODAY)).toEqual({ skip: 'the session is still open' });
 	});
 	it('with --force ignores the hours but keeps the day’s fallback; a kind named by --only ignores the fallback too', () => {
-		expect(ok('signals', WEEK.thu, MORNING, empty, { force: true })).toBe(true);
-		expect(ok('map', WEEK.thu, MORNING, empty, { force: true })).toBe(false);
-		expect(ok('map', WEEK.thu, MORNING, empty, { force: true, named: true })).toBe(true);
+		expect(ok('signals', WEEK.thu, MORNING, empty, { force: true, day: SMALL })).toBe(true);
+		expect(ok('map', WEEK.thu, MORNING, empty, { force: true, day: SMALL })).toBe(false);
+		expect(ok('map', WEEK.thu, MORNING, empty, { force: true, day: BIG })).toBe(true);
+		expect(ok('map', WEEK.thu, MORNING, empty, { force: true, named: true, day: SMALL })).toBe(true);
 		expect(ok('map', WEEK.thu, CLOSE, empty, { named: true })).toBe(true);
-		expect(ok('map', WEEK.sat, CLOSE, empty, { force: true })).toBe(false);
+		expect(ok('signals', WEEK.sat, CLOSE, empty, { force: true })).toBe(false);
 		expect(ok('flow', WEEK.sat, MORNING, empty, { force: true })).toBe(true);
 		expect(ok('map', WEEK.thu, MORNING, flowToday(WEEK.thu), { force: true, named: true })).toBe(false);
 	});

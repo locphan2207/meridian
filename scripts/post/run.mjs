@@ -30,14 +30,16 @@
  *      recorded like a post, so it is never sent twice and the daily cap holds.
  *   4. Otherwise nowhere, as `--dry-run`.
  * - Which kind may post is `mayPost`: a flow first, whenever there is one; at
- *   the close, with nothing posted, the day's fallback — the map on Monday,
- *   Wednesday and Friday, the signals on Tuesday and Thursday; at most one
- *   post a day; nothing at weekends (owner, 4 December 2026).
+ *   the close, with nothing posted, the day's fallback — the map when SPY
+ *   moved 1.5% or QQQ 2.0% either way in today's session (`indexDay`, read
+ *   from `/api/snapshots` as the map card's header reads them), else the
+ *   signals; at most one post a day; nothing at weekends (owner, 4 December
+ *   2026).
  * - `--force` ignores each kind's hours (`WINDOWS`), but not which fallback
  *   the day has. Every other rule holds.
  * - `--only=map,flow,signals` limits the kinds. A fallback named here posts
  *   whatever the day's fallback is, so `--force --only=map` drafts the map on
- *   a Thursday.
+ *   a quiet day.
  * - `--base=` the site (`MERIDIAN_BASE`, default https://meridianstock.app).
  * - `--state=` the record of what was posted (default `state/posted.json`),
  *   written after every live post so a run that dies never posts twice.
@@ -408,9 +410,20 @@ function readText(path) {
 log(`${{ x: 'LIVE to X', discord: 'drafts to Discord', dry: 'dry run' }[MODE]} · ${BASE} · New York ${today} ${String(Math.floor(now.minutes / 60)).padStart(2, '0')}:${String(now.minutes % 60).padStart(2, '0')} · ${social.postedOn(state, today)} posted today`);
 if (MODE === 'dry' && !args['dry-run']) log(`sending nowhere: ${X_OFF ? 'X_POSTING is off' : 'X is not approved yet (no X_OAUTH2_TOKEN)'} and DISCORD_WEBHOOK_URL is not set`);
 
+/** Today's index moves, which choose the fallback; a failed read is not a big day. */
+let day;
+try {
+	day = social.indexDay(await api('/api/snapshots?symbols=SPY,QQQ'), today);
+} catch (e) {
+	day = { big: false };
+	log(`index moves: ${e.message}`);
+}
+const fmt = (v) => (v === undefined ? 'not today’s' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`);
+log(`index moves: SPY ${fmt(day.spy)}, QQQ ${fmt(day.qqq)} · ${day.big ? 'a big day' : 'not a big day'}: the fallback is the ${social.fallbackKind(day)}`);
+
 run: for (const kind of KINDS) {
 	if (!ONLY.has(kind)) continue;
-	const may = social.mayPost(kind, now, state, { force: FORCE, named: NAMED.has(kind) });
+	const may = social.mayPost(kind, now, state, { day, force: FORCE, named: NAMED.has(kind) });
 	if (may !== true) {
 		log(`${kind}: ${may.skip}`);
 		continue;
