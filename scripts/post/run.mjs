@@ -37,6 +37,10 @@
  *   2026).
  * - `--force` ignores each kind's hours (`WINDOWS`), but not which fallback
  *   the day has. Every other rule holds.
+ * - `--manual` is a run someone started by hand (the workflow passes it for
+ *   `workflow_dispatch`): the day's cap does not stop it, and it stops after
+ *   one post — one a day is the schedule's rule, each manual run posts one
+ *   more. Every other rule holds; the post is recorded, so the schedule counts it.
  * - `--only=map,flow,signals` limits the kinds. A fallback named here posts
  *   whatever the day's fallback is, so `--force --only=map` drafts the map on
  *   a quiet day.
@@ -72,6 +76,7 @@ const BASE = (args.base || process.env.MERIDIAN_BASE || 'https://meridianstock.a
 const STATE = args.state || join(ROOT, 'state/posted.json');
 const OUT = args.out || join(ROOT, 'out');
 const FORCE = Boolean(args.force);
+const MANUAL = Boolean(args.manual);
 /** The kinds, in the order a run tries them: `ORDER` in `socialPost.ts`, checked below. */
 const KINDS = ['flow', 'map', 'signals'];
 const NAMED = args.only ? new Set(String(args.only).split(',')) : new Set();
@@ -423,7 +428,7 @@ log(`index moves: SPY ${fmt(day.spy)}, QQQ ${fmt(day.qqq)} · ${day.big ? 'a big
 
 run: for (const kind of KINDS) {
 	if (!ONLY.has(kind)) continue;
-	const may = social.mayPost(kind, now, state, { day, force: FORCE, named: NAMED.has(kind) });
+	const may = social.mayPost(kind, now, state, { day, force: FORCE, named: NAMED.has(kind), manual: MANUAL, madeInRun: made });
 	if (may !== true) {
 		log(`${kind}: ${may.skip}`);
 		continue;
@@ -441,8 +446,8 @@ run: for (const kind of KINDS) {
 			log(`${kind}: ${post.skip}`);
 			continue;
 		}
-		if (social.postedOn(state, today) >= social.DAILY_CAP) {
-			log(`stopping: ${social.DAILY_CAP} posts today already`);
+		if ((MANUAL ? made : social.postedOn(state, today)) >= social.DAILY_CAP) {
+			log(`stopping: ${social.DAILY_CAP} posts ${MANUAL ? 'this run' : 'today'} already`);
 			break run;
 		}
 		let png;

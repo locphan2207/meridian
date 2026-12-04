@@ -166,17 +166,22 @@ export const fallbackKind = (day: Pick<IndexDay, 'big'> | undefined): 'map' | 's
  * (`fallbackKind` of `day`, the index moves; none read is not a big day) in
  * its hours. `force` ignores the hours, weekends included, but not which
  * fallback the day has; `named` — the kind asked for by name (`--only`) —
- * ignores that too, so either can be drafted on any day. Whether today was a
+ * ignores that too, so either can be drafted on any day. `manual` (a
+ * manually started run, `--manual`) is not stopped by how many were posted
+ * today — one post a day is the schedule's rule, and each manual run posts one
+ * more — so it counts only `madeInRun`, the posts this run has made so far,
+ * which stops it after one; every other rule holds. The schedule still counts
+ * a manual post made today. Whether today was a
  * session at all is the post's own check (`closedToday`), on the site's read.
  */
 export function mayPost(
 	kind: PostKind,
 	at: { date: string; minutes: number },
 	state: PostState,
-	opts: { day?: Pick<IndexDay, 'big'>; force?: boolean; named?: boolean } = {}
+	opts: { day?: Pick<IndexDay, 'big'>; force?: boolean; named?: boolean; manual?: boolean; madeInRun?: number } = {}
 ): true | Skip {
-	const n = postedOn(state, at.date);
-	if (n >= DAILY_CAP) return { skip: `${n} ${n === 1 ? 'post' : 'posts'} today already` };
+	const n = opts.manual ? (opts.madeInRun ?? 0) : postedOn(state, at.date);
+	if (n >= DAILY_CAP) return { skip: `${n} ${n === 1 ? 'post' : 'posts'} ${opts.manual ? 'this run' : 'today'} already` };
 	if (kind !== 'flow' && !opts.named) {
 		const day = weekday(at.date);
 		if (day === 0 || day === 6) return { skip: 'no fallback at a weekend' };
@@ -244,7 +249,7 @@ export interface PostState {
 	posts: PostRecord[];
 }
 
-/** Posts a day, across every kind; its reply is part of the post. Earnings first: `mayPost`. */
+/** Posts a day on the schedule, across every kind; its reply is part of the post. Earnings first: `mayPost`. */
 export const DAILY_CAP = 1;
 /** How long a record is kept: past every rule that reads one. */
 export const KEEP_DAYS = 60;
