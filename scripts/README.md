@@ -12,7 +12,7 @@ the build does not.
 | `house-check.mjs` | `npm run check:house` | The House Clerk's index still parses and its newest electronic PTRs still read: rows equal to each filing's `Filing Status` lines, and a readable filer block. `--count=N` reads N (default 20). |
 | `ui-check.mjs` | `npm run check:ui` | The app actually renders, in a real engine, in the states a user hits. |
 | `design-snapshot.mjs` | `npm run design:snapshot` | Captures of every view plus a resolved token dump — what the product currently looks like. |
-| `post/run.mjs` | `npm run post:x` | Meridian's posts to X: the map at the close, a House trade just filed, a large company's statement once its 10-Q lands, the Signal Read on the stock Reddit mentions most. Run on a schedule by `.github/workflows/post-x.yml`. See *Posting to X* below. |
+| `post/run.mjs` | `npm run post:x` | Meridian's posts to X, one a day: a large company's statement once its 10-Q lands, else at the close the map on a big index day or the Signal Read on the stock Reddit mentions most. Run on a schedule by `.github/workflows/post-x.yml`. See *Posting to X* below. |
 
 ## Why they exist at all
 
@@ -170,24 +170,34 @@ owner designed for X (`src/lib/share/`); nothing is drawn for the bot.
 
 | Kind | When (New York) | What | Card |
 | --- | --- | --- | --- |
-| map | weekdays 16:20–19:30, once a session | breadth, best and worst sector, Fear & Greed | the map |
-| congress | 08:40–12:00 and 20:40–24:00, every day | one House stock trade of $50K or more filed in the last three days, the largest band first | none |
-| flow | weekdays 08:00–20:00, two a run | a $50B+ company's quarter, once the 10-Q for the quarter it just reported is filed (within five days) | the Earnings flow |
-| signals | weekdays 12:00–15:30, once a day | the $10B+ stock Reddit mentions most, not posted in a week: its stance, then every check by side (bullish, bearish, neutral, no data); no Reddit count | Signals |
+| flow | weekdays 08:00–20:00, first | a $50B+ company's quarter, once the 10-Q for the quarter it just reported is filed (within five days) | the Earnings flow |
+| map | weekdays 16:20–19:30, if nothing was posted and SPY moved ±1.5% or QQQ ±2.0% today | breadth, best and worst sector, Fear & Greed, only when the moves are today's | the map |
+| signals | weekdays 16:20–19:30, if nothing was posted on any other day | the $10B+ stock Reddit mentions most, not posted in a week: its stance, then every check by side (bullish, bearish, neutral, no data); no Reddit count; only on a session day | Signals |
 
 Every rule and every word is `src/lib/domain/socialPost.ts`, tested. The link
 goes in a reply, since X shows a post with a link to fewer people. At most one
-post a day (with its reply; owner, 4 December 2026) across every kind: the
-first kind with a post that New York day takes it, so the morning's congress
-or flow, else the noon signals, else the map at the close. What was posted is `posted.json` on the
+post a day (with its reply; owner, 4 December 2026), and **earnings first**
+(owner, 4 December 2026: "I don't like the House trade. I think House trades
+are late reports, and it's not driving attention. Earnings do."): a large
+company's statement posts whenever one is there, in the 08:45 or 16:40 run. With
+nothing posted by the close, the 16:40 run posts the day's fallback (owner, 4
+December 2026: "we should post market map when the SP500 or NASDAQ has a very
+big move day. If not, we check stock signal."): the map when today's session
+moved SPY 1.5% or more, or QQQ 2.0% or more, either way — the two funds the
+map card's header prints, read from `/api/snapshots` and counted only when
+dated to today's close — else the Signal Read (`indexDay`, `mayPost`). A move
+that cannot be read is not a big day. A fallback with nothing to post (no
+complete read in five names; moves not dated today, as on a holiday) posts
+nothing that day, never the other kind. Weekends post nothing. House trades are no longer posted;
+the site's Congress feed is unchanged. What was posted is `posted.json` on the
 `social-state` branch, written after every post, so nothing is posted twice.
 The earnings flow finds who reported through `GET /api/reports/[date]`, one day
 of Nasdaq's earnings calendar, the read the Earnings tab's history already
 makes.
 
 ```bash
-npm run post:x -- --dry-run --force                       # every kind now, drafts in out/
-npm run post:x -- --dry-run --force --only=map            # one kind
+npm run post:x -- --dry-run --force                       # flow, then today's fallback, ignoring the hours
+npm run post:x -- --dry-run --force --only=map            # one kind, whatever today's fallback is
 npm run post:x -- --card=flow:/terminal/MSFT/earnings     # one card, into out/
 ```
 
@@ -209,7 +219,7 @@ this job, and three things put it there rather than on the VM:
    step with the first.
 2. **The schedule is free there.** The project's three free Cloud Scheduler
    jobs are spent on the warmers and collectors; GitHub's cron costs nothing,
-   and about eight runs of three minutes a day fit inside a private
+   and about four runs of three minutes a weekday fit inside a private
    repository's free monthly minutes.
 3. **The X keys stay off the public server.** The app's OAuth 2.0 keys and
    the account's refresh token live in the repository's Actions secrets and,
@@ -226,13 +236,11 @@ unchanged: any machine with Node, Chromium and a timer can run it.
 
 Until the X account is approved (below) nothing is posted (owner, 3 December
 2026: drafts first, the API later). The drafts are delivered to a **Discord channel** instead: each is
-two messages, sent by "Meridian draft · map" (or `congress`, `flow`,
-`signals`) — the post's text with its card attached, then the reply, its link
+two messages, sent by "Meridian draft · map" (or `flow`, `signals`) — the post's text with its card attached, then the reply, its link
 preview suppressed. Each message is exactly what goes into X, so the post is:
 save the image, copy the first message into a new post with it, post, then
 copy the second as a reply. A draft sent is recorded on `social-state` like a
-post, so it arrives once, and the one-a-day cap and the one-trade-a-member
-rule hold for drafts too. A run with nothing to post sends nothing.
+post, so it arrives once, and the one-a-day cap holds for drafts too. A run with nothing to post sends nothing.
 
 Setting it up is one secret:
 
@@ -292,7 +300,8 @@ December 2026).
 4. **That is the switch: approved is on.** From the next run the poster posts
    to X instead of sending drafts to Discord. For a first post now, run
    **Actions → Post to X → Run workflow** with *dry run* unticked (and *force*
-   ticked to ignore each kind's hours). To stop posting at once, add the
+   ticked to ignore each kind's hours; *only* names a kind to post it whatever
+   the day's fallback is). To stop posting at once, add the
    repository **variable** `X_POSTING` = `off`: drafts go to Discord again,
    and the kept token is left alone. Delete the variable to start again.
 5. *The terminal route*, if a machine with a browser is to hand instead: in a

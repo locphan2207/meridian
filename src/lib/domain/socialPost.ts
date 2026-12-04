@@ -1,15 +1,6 @@
-import type {
-	ApiCongressTrade,
-	ApiEarningsHistory,
-	ApiIncome,
-	ApiMarketSocial,
-	ApiOverview,
-	ApiPoliticians,
-	ApiReportDay,
-	ApiSignalRead
-} from '$lib/data/api';
+import type { ApiEarningsHistory, ApiIncome, ApiMarketSocial, ApiOverview, ApiReportDay, ApiSignalRead, ApiSnapshot } from '$lib/data/api';
 import { CHECK_GROUPS, CHECK_NAMES } from './checkNames';
-import { amountLabel, longDate, seatLabel } from './congressFeed';
+import { longDate } from './congressFeed';
 import { epsText } from './earnings';
 import { epsFor, samePeriod } from './flowCard';
 import { pct, usd } from './format';
@@ -17,12 +8,11 @@ import { SITE } from './shareCard';
 
 /**
  * Meridian's posts to X: what the poster (`scripts/post/run.mjs`) posts, when,
- * and in which words. Four kinds, each a figure the app already shows and a
+ * and in which words. Three kinds, each a figure the app already shows and a
  * card the app already draws:
  *
  * - **map** — the S&P 500 map at the close, once a session, with breadth,
  *   the best and worst sector and CNN's Fear & Greed;
- * - **congress** — one House trade just filed, the largest band first;
  * - **flow** — a large company's income statement once its 10-Q for the
  *   quarter it just reported is filed, as the Earnings tab's flow card;
  * - **signals** — every Signal Read check, by side, on the stock Reddit
@@ -30,32 +20,41 @@ import { SITE } from './shareCard';
  *
  * Everything here is pure: the poster reads the public API, hands the answers
  * in, and gets back a `Post` or the reason there is none. Nothing is worded
- * that the app does not print: the sentence is `/api/read`'s, the amounts are
- * the feed's bands (`amountLabel`'s), the statement lines are the filing's.
+ * that the app does not print: the sentence is `/api/read`'s, the statement
+ * lines are the filing's.
  * Absent stays absent: a figure the read did not carry is left out of the
  * sentence, never filled in, and a read that came back `partial` posts nothing.
  *
+ * House trades are not posted any more (owner, 4 December 2026: "I think House
+ * trades are late reports, and it's not driving attention. Earnings do."). Old
+ * `congress:` records in the state are still read, and still count.
+ *
  * ## The rules a post must pass
  *
- * - **Today's, or nothing.** The map posts only when its moves are dated to
- *   today's session (a holiday posts nothing); a congress trade only when it
- *   was filed in the last three days; a flow only when its 10-Q was filed in
- *   the last five and is the quarter the latest print reported.
+ * - **Today's, or nothing.** The map and the signals post only on a session
+ *   day, after its close (`closedToday`: a holiday posts nothing); a flow only
+ *   when its 10-Q was filed in the last five days and is the quarter the
+ *   latest print reported.
  * - **Large companies only** for flow and signals (`FLOW_MIN_CAP`,
  *   `SIGNALS_MIN_CAP`), so the account never amplifies a thinly traded name
  *   Reddit happens to be pushing.
  * - **Never twice.** Each post has a key (`map:2026-12-03`,
- *   `congress:H-20035340#0`, `flow:NVDA:Oct 2026`, `signals:2026-12-03`), the
- *   state remembers it, and a key already posted is never posted again. No
- *   member twice in a day, no filing twice, no name's signals twice in a week.
+ *   `flow:NVDA:Oct 2026`, `signals:2026-12-03`), the state remembers it, and a
+ *   key already posted is never posted again. No name's signals twice in a week.
  * - **At most `DAILY_CAP` posts a day** (one, with its reply; owner, 4 December
- *   2026), across every kind: the first kind with a post that New York day
- *   takes it, in the schedule's order, with no priority between kinds.
+ *   2026), across every kind.
+ * - **Earnings first, then the day's fallback at the close** (owner, 4 December
+ *   2026; `mayPost`). A flow posts whenever one is there, in any weekday run in
+ *   its hours, and is tried first in a run that could post either. With nothing
+ *   posted by the close, the run after it (16:20–19:30) posts the day's
+ *   fallback: the map on a big day — SPY ±1.5% or QQQ ±2.0% (`indexDay`) —
+ *   else the signals (`fallbackKind`). A fallback with nothing to post posts
+ *   nothing; the other kind is never put in its place. Weekends post nothing.
  */
 
 /* ---- Posts ----------------------------------------------------------------- */
 
-export type PostKind = 'map' | 'congress' | 'flow' | 'signals';
+export type PostKind = 'map' | 'flow' | 'signals';
 
 /** Which share card a post carries; the poster knows each one's page and button. */
 export type CardKind = 'map' | 'flow' | 'signals';
@@ -73,8 +72,6 @@ export interface Post {
 	/** The NY date the post is for. */
 	date: string;
 	symbol?: string;
-	member?: string;
-	filing?: string;
 }
 
 /** Why a kind posts nothing this run, in words for the run's log. */
@@ -92,22 +89,18 @@ export const isSkip = (p: Post | Skip): p is Skip => 'skip' in p;
  * of daylight saving; a run outside every window posts nothing, so the run an
  * hour off is a no-op rather than a post at the wrong hour.
  *
- * - map: after the intraday store has the session (16:20) and before the
- *   evening, weekdays.
- * - congress: after each House ingest (08:20 and 20:20, `collect-politicians`),
- *   every day — the Clerk files on weekends too.
  * - flow: the working day, weekdays; filings land overnight and through it.
- * - signals: midday, weekdays, when the day's chatter has built up.
+ * - map and signals, the fallbacks: after the close, once the intraday store
+ *   has the session (16:20), and before the evening, weekdays.
  */
 export const WINDOWS: Record<PostKind, { from: number; to: number; weekends: boolean }[]> = {
 	map: [{ from: 16 * 60 + 20, to: 19 * 60 + 30, weekends: false }],
-	congress: [
-		{ from: 8 * 60 + 40, to: 12 * 60, weekends: true },
-		{ from: 20 * 60 + 40, to: 24 * 60, weekends: true }
-	],
 	flow: [{ from: 8 * 60, to: 20 * 60, weekends: false }],
-	signals: [{ from: 12 * 60, to: 15 * 60 + 30, weekends: false }]
+	signals: [{ from: 16 * 60 + 20, to: 19 * 60 + 30, weekends: false }]
 };
+
+/** The order a run tries the kinds in: earnings first. */
+export const ORDER: readonly PostKind[] = ['flow', 'map', 'signals'];
 
 /** 0 Sunday … 6 Saturday, for a `YYYY-MM-DD` — split, never parsed in a zone. */
 export function weekday(date: string): number {
@@ -120,6 +113,78 @@ export function inWindow(kind: PostKind, at: { date: string; minutes: number }):
 	const day = weekday(at.date);
 	const weekend = day === 0 || day === 6;
 	return WINDOWS[kind].some((w) => (w.weekends || !weekend) && at.minutes >= w.from && at.minutes < w.to);
+}
+
+/**
+ * A big day, by which the map is the day's fallback (owner, 4 December 2026:
+ * "we should post market map when the SP500 or NASDAQ has a very big move
+ * day. If not, we check stock signal."): the S&P 500's fund moved at least
+ * `MAP_SPY_MOVE` percent either way, or the Nasdaq-100's at least
+ * `MAP_QQQ_MOVE` — the two funds the map card's header prints
+ * (`HEADER_FUNDS` in `domain/mapCard.ts`). Percent, and reaching it counts.
+ */
+export const MAP_SPY_MOVE = 1.5;
+/** See `MAP_SPY_MOVE`. */
+export const MAP_QQQ_MOVE = 2.0;
+
+/** A fund's move as `/api/snapshots` answers it: the price store's, the card header's own. */
+type FundSnapshot = Pick<ApiSnapshot, 'symbol' | 'pct' | 'basis' | 'closeDate'>;
+
+export interface IndexDay {
+	/** Today's session moves, percent, where the store dated them to today's close; absent otherwise. */
+	spy?: number;
+	qqq?: number;
+	big: boolean;
+}
+
+/**
+ * Whether today's session was a big one, from SPY's and QQQ's snapshots: each
+ * move counts only once it is the close's (`basis: 'close'`) and that close is
+ * today's. A move that cannot be read, or belongs to another session, is not
+ * a big day — so the fallback is the signals, which a holiday then stops
+ * (`closedToday`).
+ */
+export function indexDay(snaps: readonly FundSnapshot[], today: string): IndexDay {
+	const move = (symbol: string) => {
+		const s = snaps.find((x) => x.symbol === symbol);
+		return s && s.basis === 'close' && s.closeDate === today && s.pct !== undefined && Number.isFinite(s.pct) ? s.pct : undefined;
+	};
+	const spy = move('SPY');
+	const qqq = move('QQQ');
+	const big = (spy !== undefined && Math.abs(spy) >= MAP_SPY_MOVE) || (qqq !== undefined && Math.abs(qqq) >= MAP_QQQ_MOVE);
+	return { ...(spy !== undefined ? { spy } : {}), ...(qqq !== undefined ? { qqq } : {}), big };
+}
+
+/** The day's fallback at the close: the map on a big day, else the signals. */
+export const fallbackKind = (day: Pick<IndexDay, 'big'> | undefined): 'map' | 'signals' => (day?.big ? 'map' : 'signals');
+
+/**
+ * Whether `kind` may post now, New York time, given what was posted, or why
+ * not — the run's whole choice of kind. Nothing at weekends (a flow forced
+ * by `force` aside); nothing once
+ * `DAILY_CAP` posts were made today; a flow in its hours; the day's fallback
+ * (`fallbackKind` of `day`, the index moves; none read is not a big day) in
+ * its hours. `force` ignores the hours, weekends included, but not which
+ * fallback the day has; `named` — the kind asked for by name (`--only`) —
+ * ignores that too, so either can be drafted on any day. Whether today was a
+ * session at all is the post's own check (`closedToday`), on the site's read.
+ */
+export function mayPost(
+	kind: PostKind,
+	at: { date: string; minutes: number },
+	state: PostState,
+	opts: { day?: Pick<IndexDay, 'big'>; force?: boolean; named?: boolean } = {}
+): true | Skip {
+	const n = postedOn(state, at.date);
+	if (n >= DAILY_CAP) return { skip: `${n} ${n === 1 ? 'post' : 'posts'} today already` };
+	if (kind !== 'flow' && !opts.named) {
+		const day = weekday(at.date);
+		if (day === 0 || day === 6) return { skip: 'no fallback at a weekend' };
+		const fallback = fallbackKind(opts.day);
+		if (fallback !== kind) return { skip: `today's fallback is the ${fallback}${opts.day?.big ? ' (a big day)' : ' (not a big day)'}` };
+	}
+	if (!opts.force && !inWindow(kind, at)) return { skip: 'outside its hours' };
+	return true;
 }
 
 /** `YYYY-MM-DD` plus `days`, on the calendar alone. */
@@ -160,7 +225,8 @@ export function reportDayInRange(date: string, today: string): boolean {
 
 export interface PostRecord {
 	key: string;
-	kind: PostKind;
+	/** `congress` on records from before House trades stopped being posted. */
+	kind: PostKind | 'congress';
 	date: string;
 	/** When it was posted, epoch ms. */
 	at: number;
@@ -169,6 +235,7 @@ export interface PostRecord {
 	/** Where it went: posted to X, or sent to Discord as a draft to post by hand. */
 	via?: 'x' | 'discord';
 	symbol?: string;
+	/** On a House trade's record, from before House trades stopped being posted. */
 	member?: string;
 	filing?: string;
 }
@@ -177,7 +244,7 @@ export interface PostState {
 	posts: PostRecord[];
 }
 
-/** Posts a day, across every kind; its reply is part of the post. First come, first served. */
+/** Posts a day, across every kind; its reply is part of the post. Earnings first: `mayPost`. */
 export const DAILY_CAP = 1;
 /** How long a record is kept: past every rule that reads one. */
 export const KEEP_DAYS = 60;
@@ -231,17 +298,29 @@ const fits = (p: Post): Post | Skip =>
 /* ---- The map ----------------------------------------------------------------------- */
 
 /**
+ * Whether today was a session and it has closed, by the map's own read: the
+ * overview's moves dated to today, and the tape out of the regular session.
+ * On a holiday they are the last session's, so neither fallback posts. The
+ * map reads it of its overview, and the signals of the same read, made for it.
+ */
+export function closedToday(o: Pick<ApiOverview, 'session' | 'lastSession'>, today: string): Skip | undefined {
+	if (o.session === 'regular') return { skip: 'the session is still open' };
+	if (o.lastSession !== today) return { skip: `the last session is ${o.lastSession ?? 'undated'}, not ${today}` };
+	return undefined;
+}
+
+/**
  * The map at the close: once a session, only when the overview's moves are
  * dated to today's session — never during it, and never on a holiday, when
- * they are the last session's.
+ * they are the last session's (`closedToday`).
  *
  * "S&P 500 at the December 3 close: 190 names up, 312 down." then the best
  * and worst sector by the map's own averages, then Fear & Greed's score and
  * rating where CNN answered. A sector without an average is not ranked.
  */
 export function mapPost(o: ApiOverview, today: string): Post | Skip {
-	if (o.session === 'regular') return { skip: 'the session is still open' };
-	if (o.lastSession !== today) return { skip: `the map's moves are ${o.lastSession ?? 'undated'}, not ${today}` };
+	const closed = closedToday(o, today);
+	if (closed) return closed;
 	if (o.mapError) return { skip: `the map failed: ${o.mapError.error}` };
 	if (o.advancing + o.declining === 0) return { skip: 'the map has no moves' };
 
@@ -263,86 +342,6 @@ export function mapPost(o: ApiOverview, today: string): Post | Skip {
 		text: lines.join('\n'),
 		reply: `The live map: ${SITE}/map`,
 		card: { kind: 'map', path: '/map' }
-	});
-}
-
-/* ---- Congress -------------------------------------------------------------------- */
-
-/** How recently a trade must have been filed to be posted, in days. */
-export const CONGRESS_FRESH_DAYS = 3;
-/**
- * The smallest band posted: $50,001–$100,000. Most House trades are in the
- * first two bands, and a $1K–$15K sale is a line in a table, not a post.
- */
-export const CONGRESS_MIN_BAND = 2;
-
-const VERB: Partial<Record<NonNullable<ApiCongressTrade['kind']>, string>> = {
-	purchase: 'bought',
-	sale: 'sold',
-	'partial-sale': 'sold'
-};
-
-/** A band in a sentence: `$1M–$5M`, `over $50M`; an exact figure as filed. */
-export function amountWords(t: Pick<ApiCongressTrade, 'band' | 'amount'>): string {
-	// The form's separate box for a spouse's or child's asset over $1,000,000.
-	if (t.band === 10) return 'over $1M';
-	return amountLabel(t).replace(/^Over /, 'over ');
-}
-
-/**
- * One House trade just filed, or none: a stock trade (a purchase or a sale,
- * with a ticker the ingest resolved and a member it matched) of at least
- * `CONGRESS_MIN_BAND`, filed in the last `CONGRESS_FRESH_DAYS`, from a filing and a member not already posted today,
- * the largest band first, then the latest filed.
- *
- * "Rep. Suzan K. DelBene (D-WA) sold $1M–$5M of $MSFT on November 6 and
- * disclosed it December 1, 25 days later." A spouse's or child's trade says
- * whose it was. The House must have answered (`chambers.house.state` ok):
- * a stale or failed read posts nothing.
- */
-export function congressPost(feed: ApiPoliticians, state: PostState, today: string): Post | Skip {
-	if (feed.chambers.house?.state !== 'ok') return { skip: `the House read is ${feed.chambers.house?.state ?? 'absent'}` };
-	const since = addDays(today, -CONGRESS_FRESH_DAYS);
-	const todays = state.posts.filter((p) => p.kind === 'congress' && p.date === today);
-	const recentFilings = new Set(state.posts.filter((p) => p.filing).map((p) => p.filing));
-
-	const pick = feed.trades
-		.filter(
-			(t) =>
-				t.chamber === 'house' &&
-				t.symbol &&
-				t.member &&
-				feed.members[t.member] &&
-				t.kind &&
-				VERB[t.kind] &&
-				t.band !== undefined &&
-				t.band >= CONGRESS_MIN_BAND &&
-				t.filed >= since &&
-				t.filed <= today &&
-				!posted(state, `congress:${t.id}`) &&
-				!recentFilings.has(t.filing) &&
-				!todays.some((p) => p.member === t.member)
-		)
-		.sort((a, b) => b.band! - a.band! || b.filed.localeCompare(a.filed) || a.id.localeCompare(b.id))[0];
-	if (!pick) return { skip: `no new House stock trade filed since ${since}` };
-
-	const m = feed.members[pick.member!];
-	const who = `Rep. ${m.name} (${m.party}-${m.state})`;
-	const whose = pick.owner === 'spouse' ? `${who}’s spouse` : pick.owner === 'child' ? `${who}’s dependent child` : who;
-	const traded = pick.traded ? ` on ${longDate(pick.traded)}` : '';
-	const delay = pick.traded ? daysBetween(pick.traded, pick.filed) : undefined;
-	const after = delay !== undefined && delay > 0 ? `, ${delay} ${delay === 1 ? 'day' : 'days'} later` : '';
-	const partial = pick.kind === 'partial-sale' ? ' (a partial sale)' : '';
-
-	return fits({
-		key: `congress:${pick.id}`,
-		kind: 'congress',
-		date: today,
-		member: pick.member,
-		filing: pick.filing,
-		symbol: pick.symbol,
-		text: `${whose} ${VERB[pick.kind!]} ${amountWords(pick)} of $${pick.symbol}${traded}${partial} and disclosed it ${longDate(pick.filed)}${after}.`,
-		reply: `Every trade ${m.name} has filed, ${seatLabel(m.state, m.district)}: ${SITE}/politicians/${pick.member}`
 	});
 }
 

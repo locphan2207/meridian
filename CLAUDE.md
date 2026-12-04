@@ -639,12 +639,21 @@ Scheduler jobs are spent, and the X keys stay off the public server (the full
 reasoning is `scripts/README.md`, "Why it runs on GitHub Actions"). It is a
 reader of the public site: it reads `/api/*`, opens the page whose share card
 it attaches, presses Copy image and posts that PNG, so every image on X is the
-card a reader would paste (`src/lib/share/`). Four kinds — the map at the close,
-a House trade just filed, a large company's statement once its 10-Q lands, the
-Signal Read on the stock Reddit mentions most — and every rule and word is
-`domain/socialPost.ts`: today's figures or nothing, $50K+ trades, $50B+
-statements, $10B+ names, never a key twice, one post a day at most (owner, 4 December 2026: "1 post (with reply) per day for now"; the first kind with a post takes the day), the link
-in a reply. It signs in with OAuth 2.0 (`domain/xAuth.ts`; X turned OAuth 1.0a
+card a reader would paste (`src/lib/share/`). Three kinds — a large company's
+statement once its 10-Q lands, the map at the close, the Signal Read on the
+stock Reddit mentions most — and every rule and word is `domain/socialPost.ts`:
+today's figures or nothing, $50B+ statements, $10B+ names, never a key twice,
+one post a day at most (owner, 4 December 2026: "1 post (with reply) per day
+for now"), the link in a reply. **Earnings first** (owner, 4 December 2026: "I
+don't like the House trade. I think House trades are late reports, and it's not
+driving attention. Earnings do."): a statement posts whenever one is there; with
+nothing posted by the close, the 16:40 New York run posts the day's fallback —
+the map on a big day, the Signal Read otherwise (owner, 4 December 2026: "we
+should post market map when the SP500 or NASDAQ has a very big move day. If
+not, we check stock signal."; SPY ±1.5% or QQQ ±2.0% in today's session, the
+card header's funds, `indexDay`) — and a fallback with nothing to post (a holiday included) posts
+nothing, never the other kind; weekends post nothing (`mayPost`). House trades
+are no longer posted; the Congress feed on the site is unchanged. It signs in with OAuth 2.0 (`domain/xAuth.ts`; X turned OAuth 1.0a
 off for apps made from 1 December 2026), and the owner runs nothing (owner,
 4 December 2026): the **Approve X** workflow (`.github/workflows/x-authorize.yml`,
 `scripts/post/x-approve.mjs`) sends X's approval link to Discord, the owner taps
