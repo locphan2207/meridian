@@ -2,7 +2,7 @@
  * The X poster: what Meridian posts to its X account, posted — or, until the
  * X API is set up, sent to a Discord channel as drafts to post by hand.
  *
- *   node scripts/post/run.mjs                 # X with X_POSTING=on and the keys; else Discord with its webhook
+ *   node scripts/post/run.mjs                 # X once approved, unless X_POSTING=off; else Discord with its webhook
  *   node scripts/post/run.mjs --dry-run       # never sends; writes each post to --out
  *   node scripts/post/run.mjs --force --only=map,signals --dry-run   # ignore the hours, two kinds
  *
@@ -18,10 +18,11 @@
  *
  * - Where a run sends its posts, the first that applies:
  *   1. `--dry-run`: nowhere. Each post is written to `--out`; nothing is recorded.
- *   2. **X**, when `X_POSTING=on` and `X_OAUTH2_TOKEN` is set: an OAuth 2.0
- *      access token for the account, which the workflow's "Sign in to X" step
- *      makes from the refresh token (`x-token.mjs`, `domain/xAuth.ts`).
- *      `X_POSTING` is the kill switch. With a Discord webhook too, each
+ *   2. **X**, when `X_OAUTH2_TOKEN` is set and `X_POSTING` is not `off`: an
+ *      OAuth 2.0 access token for the account, which the workflow's "Sign in
+ *      to X" step makes from the refresh token Approve X kept (`x-token.mjs`,
+ *      `domain/xAuth.ts`) — so posting is on once the owner has approved.
+ *      `X_POSTING=off` is the kill switch (owner, 4 December 2026). With a Discord webhook too, each
  *      post's link is sent there.
  *   3. **Discord**, when `DISCORD_WEBHOOK_URL` is set: each draft is two
  *      messages in the webhook's channel — the post's text with its card,
@@ -68,9 +69,8 @@ for (const k of ONLY) if (!KINDS.includes(k)) fail(`--only: no kind "${k}"; the 
 
 /** The account's OAuth 2.0 access token, two hours long: `x-token.mjs` makes it. */
 const TOKEN = process.env.X_OAUTH2_TOKEN?.trim() || undefined;
-if (!args['dry-run'] && process.env.X_POSTING === 'on' && !TOKEN) {
-	fail('X_POSTING is on but X_OAUTH2_TOKEN is not set: the workflow\'s "Sign in to X" step makes it from X_CLIENT_ID, X_CLIENT_SECRET and X_REFRESH_TOKEN');
-}
+/** The kill switch: `X_POSTING=off` posts nothing to X, approved or not. */
+const X_OFF = process.env.X_POSTING?.trim() === 'off';
 
 /**
  * A channel's webhook: `https://discord.com/api/webhooks/{id}/{token}`. An
@@ -83,7 +83,7 @@ if (DISCORD && !/^https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhoo
 }
 
 /** Where this run sends its posts: see the docblock. */
-const MODE = args['dry-run'] ? 'dry' : process.env.X_POSTING === 'on' && TOKEN ? 'x' : DISCORD ? 'discord' : 'dry';
+const MODE = args['dry-run'] ? 'dry' : TOKEN && !X_OFF ? 'x' : DISCORD ? 'discord' : 'dry';
 const LIVE = MODE === 'x';
 
 /** Flow posts a run, at most, and statements checked a run. */
@@ -395,7 +395,7 @@ function readText(path) {
 }
 
 log(`${{ x: 'LIVE to X', discord: 'drafts to Discord', dry: 'dry run' }[MODE]} · ${BASE} · New York ${today} ${String(Math.floor(now.minutes / 60)).padStart(2, '0')}:${String(now.minutes % 60).padStart(2, '0')} · ${social.postedOn(state, today)} posted today`);
-if (MODE === 'dry' && !args['dry-run']) log('sending nowhere: X_POSTING is not "on" and DISCORD_WEBHOOK_URL is not set');
+if (MODE === 'dry' && !args['dry-run']) log(`sending nowhere: ${X_OFF ? 'X_POSTING is off' : 'X is not approved yet (no X_OAUTH2_TOKEN)'} and DISCORD_WEBHOOK_URL is not set`);
 
 run: for (const kind of KINDS) {
 	if (!ONLY.has(kind)) continue;

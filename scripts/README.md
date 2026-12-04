@@ -224,8 +224,8 @@ unchanged: any machine with Node, Chromium and a timer can run it.
 
 ### Drafts, posted by hand (how it runs today)
 
-Until `X_POSTING` is on nothing is posted (owner, 3 December 2026: drafts
-first, the API later). The drafts are delivered to a **Discord channel** instead: each is
+Until the X account is approved (below) nothing is posted (owner, 3 December
+2026: drafts first, the API later). The drafts are delivered to a **Discord channel** instead: each is
 two messages, sent by "Meridian draft · map" (or `congress`, `flow`,
 `signals`) — the post's text with its card attached, then the reply, its link
 preview suppressed. Each message is exactly what goes into X, so the post is:
@@ -251,7 +251,7 @@ to X** lists the drafts, text and reply, its `drafts` artifact holds the
 cards, and since nothing is recorded a later run can draft the same post again.
 Every run, whatever it sends, keeps that page and artifact.
 
-Once X posting is on, the webhook stays useful: each post's link is sent to
+Once the account is approved, the webhook stays useful: each post's link is sent to
 the channel as it goes out.
 
 ### Turning it on
@@ -263,29 +263,43 @@ weekdays. The console
 has the current prices and a spending limit; set one.
 
 X turned OAuth 1.0a off for apps created from 1 December 2026, so the poster
-signs in with **OAuth 2.0** (`src/lib/domain/xAuth.ts`): you approve the app
-once, and every run trades a refresh token for a two-hour access token and
-keeps the next refresh token, sealed, as `x-token.json` on `social-state`.
+signs in with **OAuth 2.0** (`src/lib/domain/xAuth.ts`): the account approves
+the app once, and every run trades a refresh token for a two-hour access token
+and keeps the next refresh token, sealed, as `x-token.json` on `social-state`.
+Approving is a tap on X's page from a phone; nothing is run by hand (owner, 4
+December 2026).
 
 1. In **console.x.com**, create an app. Under **Keys & Tokens → User
    authentication settings → Set up**: permissions **Read and write**, type
-   **Web App, Automated App or Bot**, callback
-   `http://127.0.0.1:8789/callback`, website `https://meridianstock.app`.
-   Save, and copy the **OAuth 2.0 Client ID and Client Secret** — shown once.
+   **Web App, Automated App or Bot**, website `https://meridianstock.app`, and
+   the callback `https://meridianstock.app/api/x/callback` (X takes several:
+   add `http://127.0.0.1:8789/callback` too if the terminal route below may
+   ever be used). Save, and copy the **OAuth 2.0 Client ID and Client
+   Secret** — shown once.
 2. In the repository's **Settings → Secrets and variables → Actions**, add the
-   secrets `X_CLIENT_ID` and `X_CLIENT_SECRET`.
-3. On your own machine, in a checkout of this repository (Node 22.18 or
-   newer, nothing to install), with a browser signed in to X **as the account
-   that should post**: `node scripts/post/x-authorize.mjs`. Open the link it
-   prints and approve; it prints the account it approved and a refresh token.
-   Add that as the secret `X_REFRESH_TOKEN`. To sign in again later — another
-   account, a revoked app, a lost chain — run it again and replace the secret:
-   a new secret wins over the kept token.
-4. Run **Actions → Post to X → Run workflow** with *dry run* and *force*
-   ticked, and read the `drafts` artifact: each post's text, reply and card.
-5. Add the repository **variable** `X_POSTING` = `on`. That is the switch:
-   unset, or anything else, and nothing is posted — the drafts go to Discord,
-   or nowhere. Set it back to `off` to stop posting at once.
+   secrets `X_CLIENT_ID` and `X_CLIENT_SECRET` (and `DISCORD_WEBHOOK_URL`, if
+   it is not there yet).
+3. Run **Actions → Approve X → Run workflow**. The link to X's approval page
+   arrives in Discord (and on the run's page): sign in to X **as the account
+   that should post** and tap **Approve** within ten minutes. X sends the
+   browser to the site's `/api/x/callback`, which holds the code for the
+   runner and no keys; the runner trades it, keeps the refresh token on
+   `social-state` and says in Discord which account it approved — "X approved
+   as @handle. Posting can start." To sign in again later (another account, a
+   revoked app, a lost chain), run it again: the new token replaces the kept
+   one. It needs no `X_REFRESH_TOKEN` secret, and one left from the terminal
+   route would win over its token, so delete that secret.
+4. **That is the switch: approved is on.** From the next run the poster posts
+   to X instead of sending drafts to Discord. For a first post now, run
+   **Actions → Post to X → Run workflow** with *dry run* unticked (and *force*
+   ticked to ignore each kind's hours). To stop posting at once, add the
+   repository **variable** `X_POSTING` = `off`: drafts go to Discord again,
+   and the kept token is left alone. Delete the variable to start again.
+5. *The terminal route*, if a machine with a browser is to hand instead: in a
+   checkout (Node 22.18 or newer, nothing to install),
+   `node scripts/post/x-authorize.mjs`; approve on the link it prints, and save
+   the refresh token it prints as the secret `X_REFRESH_TOKEN`. A new secret
+   wins over the kept token.
 6. In the X account's settings, label it **automated** and name the account
    that runs it, as X's rules ask of an account that posts by itself. Put
    "Not investment advice" in its bio: a Signal Read is a summary of checks,
