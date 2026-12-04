@@ -17,7 +17,7 @@
  * ## Options
  *
  * - Where a run sends its posts, the first that applies:
- *   1. `--dry-run`: nowhere. Each post is written to `--out`; nothing is recorded.
+ *   1. `--dry-run`: nowhere. Each post is written to `--out`; nothing is recorded, though the run counts its drafts against the day's cap as a live run counts its posts.
  *   2. **X**, when `X_OAUTH2_TOKEN` is set and `X_POSTING` is not `off`: an
  *      OAuth 2.0 access token for the account, which the workflow's "Sign in
  *      to X" step makes from the refresh token Approve X kept (`x-token.mjs`,
@@ -457,6 +457,8 @@ run: for (const kind of KINDS) {
 
 		if (MODE === 'dry') {
 			log(`${post.key}: would post (${social.postLength(post.text)} chars${png ? `, card ${png.length} bytes` : ''}) → ${slug}`);
+			// Held in memory only, so the rest of the run decides as a live one would.
+			state = social.recorded(state, { key: post.key, kind: post.kind, date: post.date, symbol: post.symbol, at: Date.now() }, today);
 			continue;
 		}
 		try {
