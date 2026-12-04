@@ -10,6 +10,9 @@
 # else the Signal Read; one post a day; nothing at weekends (owner, 4 December
 # 2026).
 #
+# A manual run with *extra* ticked makes one post past today's cap (the cap
+# stays the daily rule; the post is recorded, so the schedule posts no more).
+#
 # Posts to X once the account is approved (the Approve X workflow,
 # `x-authorize.yml`), unless the repository variable X_POSTING is "off" — the
 # kill switch (owner, 4 December 2026) — or the run is a dry run: the "Sign in
@@ -36,6 +39,10 @@ on:
         default: true
       force:
         description: Ignore each kind's hours (not the day's fallback)
+        type: boolean
+        default: false
+      extra:
+        description: "One post past today's cap: this manual run only"
         type: boolean
         default: false
       only:
@@ -112,11 +119,13 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DRY_RUN: ${{ inputs.dry_run }}
           FORCE: ${{ inputs.force }}
+          EXTRA: ${{ inputs.extra }}
           ONLY: ${{ inputs.only }}
         run: |
           set -- --state=state/posted.json --out=out
           [ "$DRY_RUN" = "true" ] && set -- "$@" --dry-run
           [ "$FORCE" = "true" ] && set -- "$@" --force
+          [ "$EXTRA" = "true" ] && set -- "$@" --extra
           [ -n "$ONLY" ] && set -- "$@" "--only=$ONLY"
           node scripts/post/run.mjs "$@"
 
