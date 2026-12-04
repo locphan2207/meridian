@@ -29,8 +29,15 @@
  *      then the reply — ready to copy into X by hand. A draft sent is
  *      recorded like a post, so it is never sent twice and the daily cap holds.
  *   4. Otherwise nowhere, as `--dry-run`.
- * - `--force` ignores each kind's hours (`WINDOWS`). Every other rule holds.
- * - `--only=map,congress,flow,signals` limits the kinds.
+ * - Which kind may post is `mayPost`: a flow first, whenever there is one; at
+ *   the close, with nothing posted, the day's fallback — the map on Monday,
+ *   Wednesday and Friday, the signals on Tuesday and Thursday; at most one
+ *   post a day; nothing at weekends (owner, 4 December 2026).
+ * - `--force` ignores each kind's hours (`WINDOWS`), but not which fallback
+ *   the day has. Every other rule holds.
+ * - `--only=map,flow,signals` limits the kinds. A fallback named here posts
+ *   whatever the day's fallback is, so `--force --only=map` drafts the map on
+ *   a Thursday.
  * - `--base=` the site (`MERIDIAN_BASE`, default https://meridianstock.app).
  * - `--state=` the record of what was posted (default `state/posted.json`),
  *   written after every live post so a run that dies never posts twice.
@@ -63,8 +70,10 @@ const BASE = (args.base || process.env.MERIDIAN_BASE || 'https://meridianstock.a
 const STATE = args.state || join(ROOT, 'state/posted.json');
 const OUT = args.out || join(ROOT, 'out');
 const FORCE = Boolean(args.force);
-const KINDS = ['congress', 'map', 'flow', 'signals'];
-const ONLY = args.only ? new Set(String(args.only).split(',')) : new Set(KINDS);
+/** The kinds, in the order a run tries them: `ORDER` in `socialPost.ts`, checked below. */
+const KINDS = ['flow', 'map', 'signals'];
+const NAMED = args.only ? new Set(String(args.only).split(',')) : new Set();
+const ONLY = args.only ? NAMED : new Set(KINDS);
 for (const k of ONLY) if (!KINDS.includes(k)) fail(`--only: no kind "${k}"; the kinds are ${KINDS.join(', ')}`);
 
 /** The account's OAuth 2.0 access token, two hours long: `x-token.mjs` makes it. */
@@ -105,6 +114,7 @@ const vite = await createServer({ configFile: join(ROOT, 'vite.config.ts'), serv
 const social = await vite.ssrLoadModule('/src/lib/domain/socialPost.ts');
 const { easternOf } = await vite.ssrLoadModule('/src/lib/domain/intraday.ts');
 await vite.close();
+if (social.ORDER.join() !== KINDS.join()) fail(`KINDS (${KINDS}) is not socialPost's ORDER (${social.ORDER})`);
 
 /* ---- Reading the site -------------------------------------------------------------- */
 
@@ -143,8 +153,6 @@ async function plan(kind, state) {
 	switch (kind) {
 		case 'map':
 			return [social.mapPost(await api('/api/overview'), today)];
-		case 'congress':
-			return [social.congressPost(await api('/api/politicians?window=14D'), state, today)];
 		case 'flow': {
 			const { cap, name } = await caps();
 			const dates = [];
@@ -174,6 +182,9 @@ async function plan(kind, state) {
 			return out.length ? out : [{ skip: 'no large company reported in the window' }];
 		}
 		case 'signals': {
+			// A holiday is no session: the map's own read says so (`closedToday`).
+			const closed = social.closedToday(await api('/api/overview'), today);
+			if (closed) return [closed];
 			const { cap } = await caps();
 			const rows = social.signalsCandidates(await api('/api/social'), cap, state, today);
 			const out = [];
@@ -399,8 +410,9 @@ if (MODE === 'dry' && !args['dry-run']) log(`sending nowhere: ${X_OFF ? 'X_POSTI
 
 run: for (const kind of KINDS) {
 	if (!ONLY.has(kind)) continue;
-	if (!FORCE && !social.inWindow(kind, now)) {
-		log(`${kind}: outside its hours`);
+	const may = social.mayPost(kind, now, state, { force: FORCE, named: NAMED.has(kind) });
+	if (may !== true) {
+		log(`${kind}: ${may.skip}`);
 		continue;
 	}
 	let posts;
@@ -451,8 +463,8 @@ run: for (const kind of KINDS) {
 			let id;
 			if (MODE === 'x') id = await publish(post, png);
 			else await deliver(post, png, slug);
-			const { key, kind: k, date, symbol, member, filing } = post;
-			state = social.recorded(state, { key, kind: k, date, symbol, member, filing, id, via: MODE, at: Date.now() }, today);
+			const { key, kind: k, date, symbol } = post;
+			state = social.recorded(state, { key, kind: k, date, symbol, id, via: MODE, at: Date.now() }, today);
 			mkdirSync(dirname(STATE), { recursive: true });
 			writeFileSync(STATE, `${JSON.stringify(state, null, '\t')}\n`);
 			if (MODE === 'x') {

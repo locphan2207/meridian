@@ -5,7 +5,9 @@
 # GitHub's cron is UTC and ignores daylight saving, so each slot runs twice an
 # hour apart; the script posts only inside each kind's New York hours, and the
 # state file makes the second run a no-op. A schedule runs only from the
-# default branch.
+# default branch. Earnings first, whenever one is there; at the close, with
+# nothing posted that day, the map (Mon, Wed, Fri) or the Signal Read (Tue,
+# Thu); one post a day; nothing at weekends (owner, 4 December 2026).
 #
 # Posts to X once the account is approved (the Approve X workflow,
 # `x-authorize.yml`), unless the repository variable X_POSTING is "off" — the
@@ -23,10 +25,8 @@ name: Post to X
 
 on:
   schedule:
-    - cron: '45 13,14 * * *' # 08:45 / 09:45 New York — congress after the morning ingest; flow
-    - cron: '30 16,17 * * 1-5' # 12:30 / 13:30 — signals; flow
-    - cron: '40 20,21 * * 1-5' # 16:40 / 17:40 — the map at the close; flow
-    - cron: '50 0,1 * * *' # 20:50 / 21:50 — congress after the evening ingest
+    - cron: '45 13,14 * * 1-5' # 08:45 / 09:45 New York — flow
+    - cron: '40 20,21 * * 1-5' # 16:40 / 17:40 — flow, else the day's fallback: the map or the signals
   workflow_dispatch:
     inputs:
       dry_run:
@@ -34,11 +34,11 @@ on:
         type: boolean
         default: true
       force:
-        description: Ignore each kind's hours
+        description: Ignore each kind's hours (not the day's fallback)
         type: boolean
         default: false
       only:
-        description: Kinds, comma-separated (map, congress, flow, signals); empty for all
+        description: Kinds, comma-separated (flow, map, signals); one named here posts whatever the day's fallback; empty for all
         type: string
         default: ''
 
