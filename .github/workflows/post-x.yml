@@ -6,8 +6,9 @@
 # hour apart; the script posts only inside each kind's New York hours, and the
 # state file makes the second run a no-op. A schedule runs only from the
 # default branch. Earnings first, whenever one is there; at the close, with
-# nothing posted that day, the map (Mon, Wed, Fri) or the Signal Read (Tue,
-# Thu); one post a day; nothing at weekends (owner, 4 December 2026).
+# nothing posted that day, the map on a big index day (SPY ±1.5%, QQQ ±2.0%),
+# else the Signal Read; one post a day; nothing at weekends (owner, 4 December
+# 2026).
 #
 # Posts to X once the account is approved (the Approve X workflow,
 # `x-authorize.yml`), unless the repository variable X_POSTING is "off" — the

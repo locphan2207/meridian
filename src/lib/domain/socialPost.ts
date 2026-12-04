@@ -1,4 +1,4 @@
-import type { ApiEarningsHistory, ApiIncome, ApiMarketSocial, ApiOverview, ApiReportDay, ApiSignalRead } from '$lib/data/api';
+import type { ApiEarningsHistory, ApiIncome, ApiMarketSocial, ApiOverview, ApiReportDay, ApiSignalRead, ApiSnapshot } from '$lib/data/api';
 import { CHECK_GROUPS, CHECK_NAMES } from './checkNames';
 import { longDate } from './congressFeed';
 import { epsText } from './earnings';
@@ -47,8 +47,8 @@ import { SITE } from './shareCard';
  *   2026; `mayPost`). A flow posts whenever one is there, in any weekday run in
  *   its hours, and is tried first in a run that could post either. With nothing
  *   posted by the close, the run after it (16:20–19:30) posts the day's
- *   fallback: the map on Monday, Wednesday and Friday, the signals on Tuesday
- *   and Thursday (`fallbackKind`). A fallback with nothing to post posts
+ *   fallback: the map on a big day — SPY ±1.5% or QQQ ±2.0% (`indexDay`) —
+ *   else the signals (`fallbackKind`). A fallback with nothing to post posts
  *   nothing; the other kind is never put in its place. Weekends post nothing.
  */
 
@@ -116,35 +116,72 @@ export function inWindow(kind: PostKind, at: { date: string; minutes: number }):
 }
 
 /**
- * The day's fallback, posted at the close when nothing else was: the map on
- * Monday, Wednesday and Friday, the signals on Tuesday and Thursday (owner,
- * 4 December 2026). None on a weekend.
+ * A big day, by which the map is the day's fallback (owner, 4 December 2026:
+ * "we should post market map when the SP500 or NASDAQ has a very big move
+ * day. If not, we check stock signal."): the S&P 500's fund moved at least
+ * `MAP_SPY_MOVE` percent either way, or the Nasdaq-100's at least
+ * `MAP_QQQ_MOVE` — the two funds the map card's header prints
+ * (`HEADER_FUNDS` in `domain/mapCard.ts`). Percent, and reaching it counts.
  */
-export function fallbackKind(date: string): 'map' | 'signals' | undefined {
-	const day = weekday(date);
-	return day === 1 || day === 3 || day === 5 ? 'map' : day === 2 || day === 4 ? 'signals' : undefined;
+export const MAP_SPY_MOVE = 1.5;
+/** See `MAP_SPY_MOVE`. */
+export const MAP_QQQ_MOVE = 2.0;
+
+/** A fund's move as `/api/snapshots` answers it: the price store's, the card header's own. */
+type FundSnapshot = Pick<ApiSnapshot, 'symbol' | 'pct' | 'basis' | 'closeDate'>;
+
+export interface IndexDay {
+	/** Today's session moves, percent, where the store dated them to today's close; absent otherwise. */
+	spy?: number;
+	qqq?: number;
+	big: boolean;
 }
 
 /**
+ * Whether today's session was a big one, from SPY's and QQQ's snapshots: each
+ * move counts only once it is the close's (`basis: 'close'`) and that close is
+ * today's. A move that cannot be read, or belongs to another session, is not
+ * a big day — so the fallback is the signals, which a holiday then stops
+ * (`closedToday`).
+ */
+export function indexDay(snaps: readonly FundSnapshot[], today: string): IndexDay {
+	const move = (symbol: string) => {
+		const s = snaps.find((x) => x.symbol === symbol);
+		return s && s.basis === 'close' && s.closeDate === today && s.pct !== undefined && Number.isFinite(s.pct) ? s.pct : undefined;
+	};
+	const spy = move('SPY');
+	const qqq = move('QQQ');
+	const big = (spy !== undefined && Math.abs(spy) >= MAP_SPY_MOVE) || (qqq !== undefined && Math.abs(qqq) >= MAP_QQQ_MOVE);
+	return { ...(spy !== undefined ? { spy } : {}), ...(qqq !== undefined ? { qqq } : {}), big };
+}
+
+/** The day's fallback at the close: the map on a big day, else the signals. */
+export const fallbackKind = (day: Pick<IndexDay, 'big'> | undefined): 'map' | 'signals' => (day?.big ? 'map' : 'signals');
+
+/**
  * Whether `kind` may post now, New York time, given what was posted, or why
- * not — the run's whole choice of kind. A flow in its hours; the day's
- * fallback in its hours; nothing once `DAILY_CAP` posts were made today.
- * `force` ignores the hours (weekends included) but not the day's fallback;
- * `named` — the kind asked for by name (`--only`) — ignores which fallback
- * the day has, so either can be drafted on any day. Whether today was a
+ * not — the run's whole choice of kind. Nothing at weekends (a flow forced
+ * by `force` aside); nothing once
+ * `DAILY_CAP` posts were made today; a flow in its hours; the day's fallback
+ * (`fallbackKind` of `day`, the index moves; none read is not a big day) in
+ * its hours. `force` ignores the hours, weekends included, but not which
+ * fallback the day has; `named` — the kind asked for by name (`--only`) —
+ * ignores that too, so either can be drafted on any day. Whether today was a
  * session at all is the post's own check (`closedToday`), on the site's read.
  */
 export function mayPost(
 	kind: PostKind,
 	at: { date: string; minutes: number },
 	state: PostState,
-	opts: { force?: boolean; named?: boolean } = {}
+	opts: { day?: Pick<IndexDay, 'big'>; force?: boolean; named?: boolean } = {}
 ): true | Skip {
 	const n = postedOn(state, at.date);
 	if (n >= DAILY_CAP) return { skip: `${n} ${n === 1 ? 'post' : 'posts'} today already` };
 	if (kind !== 'flow' && !opts.named) {
-		const fallback = fallbackKind(at.date);
-		if (fallback !== kind) return { skip: fallback ? `today's fallback is the ${fallback}` : 'no fallback on a weekend' };
+		const day = weekday(at.date);
+		if (day === 0 || day === 6) return { skip: 'no fallback at a weekend' };
+		const fallback = fallbackKind(opts.day);
+		if (fallback !== kind) return { skip: `today's fallback is the ${fallback}${opts.day?.big ? ' (a big day)' : ' (not a big day)'}` };
 	}
 	if (!opts.force && !inWindow(kind, at)) return { skip: 'outside its hours' };
 	return true;
