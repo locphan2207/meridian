@@ -7,8 +7,10 @@
 # state file makes the second run a no-op. A schedule runs only from the
 # default branch.
 #
-# Posts to X only when the repository variable X_POSTING is "on" and the four
-# X secrets are set. Otherwise, with the DISCORD_WEBHOOK_URL secret set, each
+# Posts to X only when the repository variable X_POSTING is "on": the "Sign in
+# to X" step trades the kept refresh token (X_CLIENT_ID, X_CLIENT_SECRET,
+# X_REFRESH_TOKEN; `src/lib/domain/xAuth.ts`) for the run's access token and
+# commits the new refresh token before anything is posted. Otherwise, with the DISCORD_WEBHOOK_URL secret set, each
 # draft — the post's text with its card, then the reply — is sent to that
 # Discord channel to post by hand, and recorded so it is sent once. With
 # neither it is a dry run. Every run's drafts are also its `drafts` artifact.
@@ -76,14 +78,31 @@ jobs:
             git worktree add --orphan -b social-state state
           fi
 
+      # X spends a refresh token as it issues the next one, so the new one is
+      # committed here, before the post step can fail, or the chain is lost.
+      - name: Sign in to X
+        if: vars.X_POSTING == 'on' && inputs.dry_run != true
+        env:
+          X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
+        run: |
+          node scripts/post/x-token.mjs --state=state/x-token.json
+          cd state
+          git add x-token.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Keep X's newest refresh token"
+          for wait in 0 5 10 20; do
+            sleep "$wait"
+            git push -q origin social-state && exit 0
+          done
+          echo "::error::The new X refresh token could not be pushed; run x-authorize.mjs again if the next run cannot sign in"
+          exit 1
+
       - name: Post
         env:
           X_POSTING: ${{ vars.X_POSTING }}
           MERIDIAN_BASE: ${{ vars.MERIDIAN_BASE }}
-          X_API_KEY: ${{ secrets.X_API_KEY }}
-          X_API_SECRET: ${{ secrets.X_API_SECRET }}
-          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
-          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DRY_RUN: ${{ inputs.dry_run }}
           FORCE: ${{ inputs.force }}
