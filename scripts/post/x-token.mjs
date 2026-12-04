@@ -1,5 +1,5 @@
 /**
- * Every run that posts, before it posts: trade the kept refresh token for an
+ * Every run that may post, before it posts: trade the kept refresh token for an
  * access token and keep the new refresh token (`src/lib/domain/xAuth.ts`).
  *
  *   node scripts/post/x-token.mjs --state=state/x-token.json
@@ -9,7 +9,9 @@
  * into --state itself). Writes the new refresh token, sealed, to --state — the
  * workflow commits it at once, since the one just spent no longer works — and
  * the access token to $GITHUB_ENV as X_OAUTH2_TOKEN, masked, for the poster.
- * Node 22.18 or newer; nothing installed.
+ * With neither a kept token nor the secret — Approve X never run — it sets no
+ * token and exits 0, and the run sends drafts to Discord; a token X refuses
+ * fails loudly. Node 22.18 or newer; nothing installed.
  */
 
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -33,14 +35,18 @@ function fail(message) {
 	process.exit(2);
 }
 
-if (!clientId || !clientSecret) fail('X_CLIENT_ID and X_CLIENT_SECRET must both be set: the app’s OAuth 2.0 keys');
-
 let text;
 try {
 	text = readFileSync(STATE, 'utf8');
 } catch {
 	text = undefined;
 }
+if (!text && !secret) {
+	// Nobody has run Approve X yet: no token, so the poster sends drafts to Discord.
+	console.log('[x-token] not approved yet: drafts go to Discord');
+	process.exit(0);
+}
+if (!clientId || !clientSecret) fail('X_CLIENT_ID and X_CLIENT_SECRET must both be set: the app’s OAuth 2.0 keys');
 const choice = await xa.chooseRefresh({ stored: xa.parseStored(text), secret, clientSecret });
 if ('error' in choice) fail(choice.error);
 
