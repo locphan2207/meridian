@@ -639,7 +639,7 @@ card a reader would paste (`src/lib/share/`). Four kinds — the map at the clos
 a House trade just filed, a large company's statement once its 10-Q lands, the
 Signal Read on the stock Reddit mentions most — and every rule and word is
 `domain/socialPost.ts`: today's figures or nothing, $50K+ trades, $50B+
-statements, $10B+ names, never a key twice, six posts a day at most, the link
+statements, $10B+ names, never a key twice, one post a day at most (owner, 4 December 2026: "1 post (with reply) per day for now"; the first kind with a post takes the day), the link
 in a reply. It signs in with OAuth 2.0 (`domain/xAuth.ts`; X turned OAuth 1.0a
 off for apps made from 1 December 2026): the owner approves the app once with
 `scripts/post/x-authorize.mjs`, and every run that posts trades the refresh
