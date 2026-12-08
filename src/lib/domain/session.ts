@@ -35,6 +35,10 @@ export function sessionOf(status: string | undefined): TapeSession | undefined {
 	if (/^pre[\s-]?market$/.test(s)) return 'pre';
 	if (/^(after[\s-]?hours|post[\s-]?market)$/.test(s)) return 'post';
 	if (/^(market\s)?open$/.test(s)) return 'regular';
+	// The per-symbol quote's word for the regular session since 8 December 2026.
+	// Its other new word, "Global Trading Session", is sent after the close and
+	// says nothing about which session, so it stays unknown.
+	if (/^u\.?s\.?\s+trading\s+session$/.test(s)) return 'regular';
 	if (/^(market\s)?closed$/.test(s)) return 'closed';
 	return undefined;
 }
@@ -53,12 +57,18 @@ export function sessionOf(status: string | undefined): TapeSession | undefined {
  */
 export function sessionWord(status: string | undefined, session: TapeSession | undefined): string {
 	const word = (status ?? '').trim();
-	if (sessionOf(word)) return word;
-	if (session === 'regular') return 'Open';
-	if (session === 'pre') return 'Pre Market';
-	if (session === 'post') return 'After Hours';
-	if (session === 'closed') return 'Closed';
-	return word;
+	const known = session ?? sessionOf(word);
+	if (!known || (sessionOf(word) && !/trading session/i.test(word))) return word;
+	return { regular: 'Open', pre: 'Pre Market', post: 'After Hours', closed: 'Closed' }[known];
+}
+
+/**
+ * Whether the regular session is on, for the readers that fold the live price
+ * in while it is: the tape's own session where it has one (read from the batch
+ * quote, whose words have not changed), else Nasdaq's word for it.
+ */
+export function isRegularSession(status: string | undefined, session: TapeSession | undefined): boolean {
+	return (session ?? sessionOf(status)) === 'regular';
 }
 
 /** True for the sessions whose moves run from the last close rather than over a day. */

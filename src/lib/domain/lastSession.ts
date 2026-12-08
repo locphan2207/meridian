@@ -185,6 +185,8 @@ export interface MarketCalendar {
 	/** `"Nov 5, 2026"`. */
 	previousTradeDate?: string;
 	isBusinessDay?: boolean;
+	/** `"Market Open"`, `"After Hours"`: the session, in the words `sessionOf` reads. */
+	indicator?: string;
 }
 
 /**
