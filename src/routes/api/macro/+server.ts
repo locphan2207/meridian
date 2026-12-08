@@ -16,19 +16,26 @@
  * and the header has to be the shorter of the two or a CDN would serve a band
  * the server already considers stale. Five minutes is also about how long it
  * should take for a release that just printed to reach the panel.
+ *
+ * **Plus** (`macro`). Not entitled is the free slice: the next decision, with
+ * its press-conference and projections tags, and the current target range
+ * (`macroPreview`). `private` while billing is on.
  */
 
-import type { ApiMacro } from '$lib/data/api';
+import type { ApiMacroAnswer } from '$lib/data/api';
+import { macroPreview } from '$lib/domain/previews';
+import { access, gatedCache } from '$lib/server/billing';
 import { macro } from '$lib/server/macro';
 import { failed, ok } from '$lib/server/respond';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
 
-export const GET: RequestHandler = async () => {
+export const GET: RequestHandler = async ({ locals }) => {
 	try {
 		const view = await macro();
-		return ok(view satisfies ApiMacro, { maxAge: 300, swr: 1800 });
+		const answer: ApiMacroAnswer = (await access(locals, 'macro')) === 'whole' ? view : macroPreview(view);
+		return ok(answer, gatedCache({ maxAge: 300, swr: 1800 }));
 	} catch (e) {
 		return failed(e);
 	}

@@ -12,7 +12,7 @@
  * reach another's list, and that deleting takes the data with it.
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Cookies } from '@sveltejs/kit';
 
 // The tape is what a new account's watchlist is seeded from, and it is a live
@@ -34,7 +34,27 @@ const { sessionCookieName } = await import('./session');
 const { resetThrottles, SIGNIN_PER_EMAIL } = await import('./throttle');
 const accounts = await import('./index');
 const tape = await import('$lib/server/tape');
-const { InvalidInput, LIST_ID, MAX_LISTS, MAX_WATCHLIST } = await import('$lib/domain/account');
+const { InvalidInput, LIST_ID, PLUS_LISTS, MAX_WATCHLIST } = await import('$lib/domain/account');
+const { resetBillingConfig } = await import('$lib/server/billing/config');
+import {
+	isLockedList,
+	isPreview,
+	type ApiList,
+	type ApiLockedList,
+	type ApiNoteIndexAnswer,
+	type ApiSymbolNotesAnswer
+} from '$lib/data/api';
+
+/** An open list's symbols; `undefined` for a missing or locked one. */
+const notesOf = (answer: ApiSymbolNotesAnswer) => {
+	if (isPreview(answer)) throw new Error('a preview where the whole was expected');
+	return answer.notes;
+};
+const rowsOf = (answer: ApiNoteIndexAnswer) => {
+	if (isPreview(answer)) throw new Error('a preview where the whole was expected');
+	return answer.rows;
+};
+const symbolsOf = (list: ApiList | ApiLockedList | undefined) => (list && !isLockedList(list) ? list.symbols : undefined);
 const { accounts: drivers } = await import('./drivers');
 
 /** A cookie jar with the two behaviours the operations use: set and delete. */
@@ -82,7 +102,7 @@ describe('signing up', () => {
 		expect(account.prefs.chartRange).toBe('3M');
 		// The eight largest names on the tape, not eight names typed into a
 		// constant — the whole point of seeding from `screenerUniverse`.
-		expect(account.lists[0]?.symbols).toEqual([
+		expect(symbolsOf(account.lists[0])).toEqual([
 			'NVDA',
 			'AAPL',
 			'MSFT',
@@ -110,7 +130,7 @@ describe('signing up', () => {
 			{ ...ACCOUNT, watchlist: ['TSLA', 'JPM', 'BRK.B'] },
 			caller().caller
 		);
-		expect(account.lists[0]?.symbols).toEqual(['TSLA', 'JPM', 'BRK.B']);
+		expect(symbolsOf(account.lists[0])).toEqual(['TSLA', 'JPM', 'BRK.B']);
 	});
 
 	it('drops what is not a ticker from the browser’s list, and caps it', async () => {
@@ -120,28 +140,28 @@ describe('signing up', () => {
 			{ ...ACCOUNT, watchlist: ['not a ticker', 'tsla', 7, 'TSLA', ...many] },
 			caller().caller
 		);
-		const symbols = account.lists[0]?.symbols ?? [];
+		const symbols = symbolsOf(account.lists[0]) ?? [];
 		expect(symbols.length).toBe(MAX_WATCHLIST);
 		expect(symbols.slice(0, 3)).toEqual(['TSLA', 'AA', 'AB']);
 	});
 
 	it('falls back to the tape for an empty or junk browser list', async () => {
 		const empty = await accounts.signUp({ ...ACCOUNT, watchlist: [] }, caller().caller);
-		expect(empty.lists[0]?.symbols).toHaveLength(8);
-		expect(empty.lists[0]?.symbols[0]).toBe('NVDA');
+		expect(symbolsOf(empty.lists[0])).toHaveLength(8);
+		expect(symbolsOf(empty.lists[0])?.[0]).toBe('NVDA');
 
 		const junk = await accounts.signUp(
 			{ ...ACCOUNT, email: 'grace@desk.com', watchlist: ['$$$', null] },
 			caller().caller
 		);
-		expect(junk.lists[0]?.symbols[0]).toBe('NVDA');
+		expect(symbolsOf(junk.lists[0])?.[0]).toBe('NVDA');
 	});
 
 	it('starts empty, and still signs up, when the tape read fails', async () => {
 		vi.mocked(tape.screenerUniverse).mockRejectedValueOnce(new Error('Nasdaq is slow'));
 		const ada = caller();
 		const account = await accounts.signUp({ ...ACCOUNT }, ada.caller);
-		expect(account.lists[0]?.symbols ?? []).toEqual([]);
+		expect(symbolsOf(account.lists[0]) ?? []).toEqual([]);
 		expect(ada.store.get(sessionCookieName())).toBeTruthy();
 	});
 
@@ -206,7 +226,7 @@ describe('signing in', () => {
 		);
 
 		expect(account.user.email).toBe(ACCOUNT.email);
-		expect(account.lists[0]?.symbols.length).toBe(8);
+		expect(symbolsOf(account.lists[0])?.length).toBe(8);
 		expect(laptop.store.get(sessionCookieName())).toBeTruthy();
 	});
 
@@ -343,8 +363,8 @@ describe('the watchlist', () => {
 
 		await accounts.putList(graceSession, 'watchlist', { symbols: ['TSLA'] });
 
-		expect((await accounts.readAccount(adaSession)).lists[0]?.symbols).toEqual(['NVDA']);
-		expect((await accounts.readAccount(graceSession)).lists[0]?.symbols).toEqual(['TSLA']);
+		expect(symbolsOf((await accounts.readAccount(adaSession)).lists[0])).toEqual(['NVDA']);
+		expect(symbolsOf((await accounts.readAccount(graceSession)).lists[0])).toEqual(['TSLA']);
 	});
 
 	it('survives a sign-out and a sign-in on another browser', async () => {
@@ -360,7 +380,7 @@ describe('the watchlist', () => {
 			{ email: ACCOUNT.email, password: ACCOUNT.password },
 			laptop.caller
 		);
-		expect(account.lists[0]?.symbols).toEqual(['BRK.B', 'SPY']);
+		expect(symbolsOf(account.lists[0])).toEqual(['BRK.B', 'SPY']);
 	});
 });
 
@@ -382,9 +402,12 @@ describe('two watchlists (#317)', () => {
 
 		const lists = (await accounts.readAccount(session)).lists;
 		expect(lists.map((l) => l.id)).toEqual(['watchlist', semis.id]);
-		expect(lists).toHaveLength(MAX_LISTS);
 
-		await expect(accounts.createList(session, { name: 'Third' })).rejects.toMatchObject({
+		// Billing off, nothing is gated: the cap is Plus's ten.
+		for (let n = 3; n <= PLUS_LISTS; n++) await accounts.createList(session, { name: `List ${n}` });
+		expect((await accounts.readAccount(session)).lists).toHaveLength(PLUS_LISTS);
+
+		await expect(accounts.createList(session, { name: 'Eleventh' })).rejects.toMatchObject({
 			code: 'lists_full',
 			field: 'lists'
 		});
@@ -1143,16 +1166,16 @@ describe('notes (#314)', () => {
 
 		const read = await accounts.readSymbolNotes(session, 'aapl');
 		expect(read.symbol).toBe('AAPL');
-		expect(read.notes.map((n) => n.id)).toEqual([second.id, first.id]);
+		expect(notesOf(read).map((n) => n.id)).toEqual([second.id, first.id]);
 
 		await new Promise((r) => setTimeout(r, 2));
 		await accounts.createNote(session, 'NVDA', { text: 'Watching', about: '2026-11-28' });
 		const index = await accounts.readNoteIndex(session);
-		expect(index.rows.map((r) => [r.symbol, r.count])).toEqual([
+		expect(rowsOf(index).map((r) => [r.symbol, r.count])).toEqual([
 			['NVDA', 1],
 			['AAPL', 2]
 		]);
-		expect(index.rows[1]?.latest.id).toBe(second.id);
+		expect(rowsOf(index)[1]?.latest.id).toBe(second.id);
 	});
 
 	it('answers an empty list for a name with no notes', async () => {
@@ -1170,7 +1193,7 @@ describe('notes (#314)', () => {
 		await expect(accounts.createNote(session, 'AAPL', { ...NOTE, writtenAt: 1 })).rejects.toMatchObject({
 			field: 'writtenAt'
 		});
-		expect((await accounts.readSymbolNotes(session, 'AAPL')).notes).toEqual([]);
+		expect(notesOf(await accounts.readSymbolNotes(session, 'AAPL'))).toEqual([]);
 	});
 
 	it('edits the text only, sets editedAt, and keeps the note in its place', async () => {
@@ -1183,7 +1206,7 @@ describe('notes (#314)', () => {
 		expect(edited).toEqual({ ...older, text: 'Changed my mind #bearish', editedAt: edited.editedAt });
 		expect(edited.editedAt).toBeGreaterThanOrEqual(older.writtenAt);
 
-		const notes = (await accounts.readSymbolNotes(session, 'AAPL')).notes;
+		const notes = notesOf(await accounts.readSymbolNotes(session, 'AAPL'));
 		expect(notes.map((n) => n.id)).toEqual([newer.id, older.id]);
 		expect(notes[1]?.text).toBe('Changed my mind #bearish');
 	});
@@ -1196,7 +1219,7 @@ describe('notes (#314)', () => {
 			expect(accountsFailureStatus(failure)).toBe(422);
 			expect(failure.field).toBe(field);
 		}
-		expect((await accounts.readSymbolNotes(session, 'AAPL')).notes[0]).toEqual(note);
+		expect(notesOf(await accounts.readSymbolNotes(session, 'AAPL'))[0]).toEqual(note);
 	});
 
 	it('deletes a note, and a name’s last note takes the name out of the index', async () => {
@@ -1205,8 +1228,8 @@ describe('notes (#314)', () => {
 		const two = await accounts.createNote(session, 'AAPL', { text: 'Second', about: '2026-11-28' });
 
 		await accounts.deleteNote(session, 'AAPL', one.id);
-		expect((await accounts.readSymbolNotes(session, 'AAPL')).notes.map((n) => n.id)).toEqual([two.id]);
-		expect((await accounts.readNoteIndex(session)).rows[0]?.count).toBe(1);
+		expect(notesOf(await accounts.readSymbolNotes(session, 'AAPL')).map((n) => n.id)).toEqual([two.id]);
+		expect(rowsOf(await accounts.readNoteIndex(session))[0]?.count).toBe(1);
 
 		await accounts.deleteNote(session, 'AAPL', two.id);
 		expect(await accounts.readNoteIndex(session)).toEqual({ rows: [] });
@@ -1220,10 +1243,10 @@ describe('notes (#314)', () => {
 		const full = await accounts.createNote(session, 'AAPL', { text: 'one more', about: '2026-11-28' }).catch((e) => e);
 		expect(accountsFailureStatus(full)).toBe(422);
 		expect(full.code).toBe('notes_full');
-		expect((await accounts.readSymbolNotes(session, 'AAPL')).notes).toHaveLength(100);
+		expect(notesOf(await accounts.readSymbolNotes(session, 'AAPL'))).toHaveLength(100);
 
 		await accounts.createNote(session, 'NVDA', { text: 'fine', about: '2026-11-28' });
-		const notes = (await accounts.readSymbolNotes(session, 'AAPL')).notes;
+		const notes = notesOf(await accounts.readSymbolNotes(session, 'AAPL'));
 		await accounts.deleteNote(session, 'AAPL', notes[0]!.id);
 		await accounts.createNote(session, 'AAPL', { text: 'room again', about: '2026-11-28' });
 	});
@@ -1253,11 +1276,11 @@ describe('notes (#314)', () => {
 		const note = await accounts.createNote(ada, 'AAPL', NOTE);
 		const grace = await signedUp('192.0.2.44', 'grace@desk.com');
 
-		expect((await accounts.readSymbolNotes(grace, 'AAPL')).notes).toEqual([]);
-		expect((await accounts.readNoteIndex(grace)).rows).toEqual([]);
+		expect(notesOf(await accounts.readSymbolNotes(grace, 'AAPL'))).toEqual([]);
+		expect(rowsOf(await accounts.readNoteIndex(grace))).toEqual([]);
 		await expect(accounts.deleteNote(grace, 'AAPL', note.id)).rejects.toMatchObject({ status: 404 });
 		await expect(accounts.editNote(grace, 'AAPL', note.id, { text: 'mine' })).rejects.toMatchObject({ status: 404 });
-		expect((await accounts.readSymbolNotes(ada, 'AAPL')).notes).toEqual([note]);
+		expect(notesOf(await accounts.readSymbolNotes(ada, 'AAPL'))).toEqual([note]);
 	});
 
 	it('goes with the account when it is deleted', async () => {
@@ -1269,7 +1292,7 @@ describe('notes (#314)', () => {
 		await accounts.deleteAccount(ada.caller, session);
 
 		const again = await signedUp('192.0.2.91');
-		expect((await accounts.readNoteIndex(again)).rows).toEqual([]);
+		expect(rowsOf(await accounts.readNoteIndex(again))).toEqual([]);
 		// And the store itself holds nothing under the deleted uid.
 		expect(await drivers().store.listNoteSymbols(session!.uid)).toEqual([]);
 		expect(await drivers().store.readNotes(session!.uid, 'AAPL')).toEqual([]);
@@ -1379,5 +1402,129 @@ describe('download your data (#326)', () => {
 		);
 		const body = await response.json();
 		expect(body.user.email).toBe(ACCOUNT.email);
+	});
+});
+
+/* ---- Plus: lists and notes, kept but locked (#357) ----------------------- */
+
+describe('Plus gates on lists and notes (#357)', () => {
+	const NOTE = { text: 'Kept for later #bullish', about: '2026-12-01' };
+
+	beforeEach(() => {
+		process.env.BILLING_DRIVER = 'memory';
+		resetBillingConfig();
+	});
+
+	afterEach(() => {
+		delete process.env.BILLING_DRIVER;
+		resetBillingConfig();
+	});
+
+	async function signedUp() {
+		const who = caller();
+		const account = await accounts.signUp({ ...ACCOUNT, watchlist: ['NVDA'] }, who.caller);
+		return { session: (await sessionOf(who.store))!, uid: account.user.uid };
+	}
+
+	const subscribe = (uid: string, status: 'active' | 'canceled', at: number) =>
+		drivers().store.putSubscription(uid, { customerId: 'cus_test', status, cancelAtPeriodEnd: false, updatedAt: at });
+
+	/** Plus, then three more lists and a note, then Plus ends. */
+	async function lapsedWithFiveLists() {
+		const { session, uid } = await signedUp();
+		await subscribe(uid, 'active', 1);
+		const made = [];
+		for (const name of ['Semis', 'Banks', 'Dividend', 'Energy']) {
+			made.push(await accounts.createList(session, { name, symbols: ['XOM'] }));
+		}
+		await accounts.createNote(session, 'NVDA', NOTE);
+		await accounts.patchAccount(session, { prefs: { activeList: made[2].id } });
+		await subscribe(uid, 'canceled', 2);
+		return { session, uid, made };
+	}
+
+	it('refuses a third list on Free with a 402 in the repo’s shape', async () => {
+		const { session } = await signedUp();
+		await accounts.createList(session, { name: 'Semis' });
+		const refused = await accounts.createList(session, { name: 'Third' }).catch((e) => e);
+		const response = accounts.accountFailure(refused);
+		expect(response.status).toBe(402);
+		expect(await response.json()).toEqual({
+			error: 'Free keeps two watchlists — Plus keeps ten',
+			source: 'plus',
+			status: 402,
+			code: 'payment_required'
+		});
+	});
+
+	it('lets Plus keep ten, and answers the eleventh with the 422 it always did', async () => {
+		const { session, uid } = await signedUp();
+		await subscribe(uid, 'active', 1);
+		for (let n = 2; n <= PLUS_LISTS; n++) await accounts.createList(session, { name: `List ${n}` });
+		await expect(accounts.createList(session, { name: 'Eleventh' })).rejects.toMatchObject({ code: 'lists_full' });
+	});
+
+	it('keeps lists 3–10 after Plus ends: listed with name and count, symbols withheld', async () => {
+		const { session, made } = await lapsedWithFiveLists();
+		const read = await accounts.readAccount(session);
+		expect(read.entitlements).toMatchObject({ plan: 'free', lists: 2, features: [] });
+		expect(read.lists.map((l) => isLockedList(l))).toEqual([false, false, true, true, true]);
+		const locked = read.lists[2] as ApiLockedList;
+		expect(locked).toEqual({ id: made[1].id, name: 'Banks', count: 1, updatedAt: expect.any(Number), locked: true });
+		expect('symbols' in locked).toBe(false);
+		// The remembered list is locked; it is not rewritten, so renewing returns to it.
+		expect(read.prefs.activeList).toBe(made[2].id);
+	});
+
+	it('refuses a write to a locked list and allows deleting it, which opens the next', async () => {
+		const { session, made } = await lapsedWithFiveLists();
+		const refused = await accounts.putList(session, made[1].id, { symbols: ['AAPL'] }).catch((e) => e);
+		expect(accounts.accountFailure(refused).status).toBe(402);
+		// An open list still writes.
+		await expect(accounts.putList(session, made[0].id, { symbols: ['AAPL'] })).resolves.toMatchObject({ symbols: ['AAPL'] });
+
+		await accounts.deleteList(session, made[0].id);
+		const read = await accounts.readAccount(session);
+		expect(read.lists.map((l) => [l.id, isLockedList(l)])).toEqual([
+			['watchlist', false],
+			[made[1].id, false],
+			[made[2].id, true],
+			[made[3].id, true]
+		]);
+	});
+
+	it('answers notes reads with the dated preview and refuses writes, never deleting', async () => {
+		const { session } = await lapsedWithFiveLists();
+		const read = await accounts.readSymbolNotes(session, 'NVDA');
+		expect(isPreview(read)).toBe(true);
+		expect(JSON.stringify(read)).not.toContain('Kept for later');
+		expect(read).toMatchObject({ symbol: 'NVDA', preview: { feature: 'notes', total: 1 } });
+		const index = await accounts.readNoteIndex(session);
+		expect(index).toEqual({ rows: [{ symbol: 'NVDA', count: 1, latestAt: expect.any(Number) }], preview: { feature: 'notes' } });
+
+		// Checked before validation, so the 402 is what is said even for a body that would fail.
+		const post = await accounts.createNote(session, 'NVDA', {}).catch((e) => e);
+		expect(accounts.accountFailure(post).status).toBe(402);
+		const id = isPreview(read) ? read.kept[0].id : '';
+		const patch = await accounts.editNote(session, 'NVDA', id, { text: 'edited' }).catch((e) => e);
+		expect(accounts.accountFailure(patch).status).toBe(402);
+
+		await accounts.deleteNote(session, 'NVDA', id);
+		expect(await accounts.readNoteIndex(session)).toEqual({ rows: [], preview: { feature: 'notes' } });
+	});
+
+	it('still answers 401 signed out and 404 for a malformed symbol before the 402', async () => {
+		await expect(accounts.createNote(null, 'NVDA', NOTE)).rejects.toMatchObject({ status: 401 });
+		const { session } = await signedUp();
+		await expect(accounts.createNote(session, '../x', NOTE)).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('downloads every list’s symbols and every note’s text, locked or not', async () => {
+		const { session, made } = await lapsedWithFiveLists();
+		const { data } = await accounts.exportAccount(session);
+		expect(data.lists.map((l) => l.id)).toEqual(['watchlist', ...made.map((m) => m.id)]);
+		expect(data.lists.every((l) => Array.isArray(l.symbols))).toBe(true);
+		expect(data.lists[4].symbols).toEqual(['XOM']);
+		expect(data.notes[0].notes[0].text).toBe('Kept for later #bullish');
 	});
 });

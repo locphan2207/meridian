@@ -1,4 +1,4 @@
-import type { ApiEarningsHistory } from '$lib/data/api';
+import { isPreview, type ApiEarningsAnswer, type ApiEarningsHistory } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
 import type { Failure } from '$lib/domain/failure';
 import { Resource } from './resource.svelte';
@@ -22,11 +22,16 @@ import { Resource } from './resource.svelte';
  * from the daily bars the terminal already holds, so this store carries the
  * accounting and nothing else — one fetch, not two, and no second copy of the
  * bars to fall out of step with the checks.
+ *
+ * **Plus** (#357). The route answers the whole record or, for a reader who
+ * is not entitled, a free slice marked `preview`. The store holds whichever
+ * came (`answer`); `get` is the whole only, so a panel handed a slice stays
+ * in its loading or empty state until the lock UI draws it (#360, #361).
  */
 
 const TTL_MS = 6 * 60 * 60_000;
 
-const histories = new Resource<ApiEarningsHistory>(
+const histories = new Resource<ApiEarningsAnswer>(
 	(symbol, signal) => {
 		if (!provider.earningsHistory) return Promise.resolve(null);
 		return provider.earningsHistory(symbol, signal);
@@ -35,8 +40,14 @@ const histories = new Resource<ApiEarningsHistory>(
 );
 
 class EarningsHistoryState {
-	/** What is known for this symbol right now. Never starts a request. */
+	/** The whole history known for this symbol right now; never a slice. Never starts a request. */
 	get(symbol: string): ApiEarningsHistory | undefined {
+		const answer = histories.get(symbol.toUpperCase());
+		return answer && !isPreview(answer) ? answer : undefined;
+	}
+
+	/** Whatever the route answered — the whole or the free slice. Signal Read reads this. */
+	answer(symbol: string): ApiEarningsAnswer | undefined {
 		return histories.get(symbol.toUpperCase());
 	}
 

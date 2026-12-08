@@ -26,10 +26,13 @@
  * 4. **Retention is six months**, and the feed's windows are 14D, 30D and 90D
  *    (`WINDOWS` — there is no 1Y). A member's holdings come from the latest
  *    annual report whatever its age.
- * 5. **Never gated.** `politicians` stays out of `PRO_FEATURES` for good:
- *    § 13107(c) forbids using these reports for a commercial purpose other
- *    than news dissemination to the public, and Meridian should not earn from
- *    them even if a paid tier is ever switched on.
+ * 5. **Congress is Meridian Plus** (`congress` in `PLUS_FEATURES`; owner,
+ *    4–8 December 2026), which reverses this point's earlier "never gated".
+ *    Free readers get a real slice — every row of the three newest filings —
+ *    and member pages are a 402. The earlier reason is kept here because it
+ *    still applies to the decision: § 13107(c) forbids using these reports for
+ *    a commercial purpose other than news dissemination to the public. Whether
+ *    a paid tier over them is that is the owner's call, raised with #357.
  * 6. **A fifth scheduled job**, twice a day, collects them.
  * 7. **No community legislators dataset.** A former member neither chamber's
  *    current list carries is shown as filed, with no member page.

@@ -28,11 +28,13 @@ import type {
 	ApiActionResult,
 	ApiError,
 	ApiList,
+	ApiLockedList,
 	ApiNote,
-	ApiNoteIndex,
+	ApiNoteIndexAnswer,
 	ApiProfilePatch,
-	ApiSymbolNotes,
-	ApiUser
+	ApiSymbolNotesAnswer,
+	ApiUser,
+	PlusFeature
 } from '$lib/data/api';
 import { actionCode, actionFailure, appliedMode } from '$lib/domain/accountAction';
 import {
@@ -42,8 +44,8 @@ import {
 	sessionWasRemembered,
 	initialsOf,
 	InvalidInput,
+	FREE_LISTS,
 	LIST_ID,
-	MAX_LISTS,
 	normaliseListName,
 	normaliseEmail,
 	normaliseName,
@@ -54,7 +56,10 @@ import {
 } from '$lib/domain/account';
 import { easternDate } from '$lib/domain/extendedBasis';
 import { parseNoteCreate, parseNotePatch } from '$lib/domain/notes';
-import { entitlementsFor, subscriptionFor } from '$lib/server/billing/entitlements';
+import { denialFor, openLists } from '$lib/domain/billing';
+import { noteIndexPreview, symbolNotesPreview } from '$lib/domain/previews';
+import { entitlementsFor, forgetPlan, subscriptionFor } from '$lib/server/billing/entitlements';
+import { BillingError } from '$lib/server/billing/ports';
 import { screenerUniverse } from '$lib/server/tape';
 import type { ApiAccountExport, ApiExportedNotes } from '$lib/data/api';
 import { exportFileName, fileDate, SERVER_FILE_ZONE } from '$lib/domain/accountExport';
@@ -125,6 +130,12 @@ export function privateJson<T>(data: T, status = 200): Response {
 export function accountFailure(e: unknown): Response {
 	if (e instanceof InvalidInput) {
 		return privateJson<ApiError>({ error: e.message, status: 422, code: e.code, field: e.field }, 422);
+	}
+
+	// A Plus refusal — a note write, a third list, a locked list — in the
+	// repo's `{ error, source, status }` with the code beside it.
+	if (e instanceof BillingError && e.status === 402) {
+		return privateJson<ApiError>({ error: e.message, source: 'plus', status: 402, code: e.code }, 402);
 	}
 
 	if (e instanceof AccountError) {
@@ -219,17 +230,34 @@ export function toAccount(
 	authAt: number,
 	facts: SessionFacts = {}
 ): ApiAccount {
+	const entitlements = entitlementsFor(stored.subscription);
+	const open = openLists(stored.lists, entitlements.lists);
 	const account: ApiAccount = {
 		user: toUser(stored, authAt, facts),
 		prefs: stored.prefs,
-		lists: stored.lists,
-		entitlements: entitlementsFor(stored.subscription)
+		// Lists past the plan's cap are kept, not deleted (owner, 7 December
+		// 2026): their names and counts are listed so the switcher can draw the
+		// lock, and their symbols are withheld — the server is the gate.
+		lists: stored.lists.map((list) => (open.has(list.id) ? list : lockedList(list))),
+		entitlements
 	};
 
 	const subscription = subscriptionFor(stored.subscription);
 	if (subscription) account.subscription = subscription;
 
 	return account;
+}
+
+/** A list kept behind the lock: its name, count and date, never its symbols. */
+function lockedList(list: ApiList): ApiLockedList {
+	return { id: list.id, name: list.name, count: list.symbols.length, updatedAt: list.updatedAt, locked: true };
+}
+
+/** Refuses a Plus feature this account's plan does not carry; nothing at all while billing is off. */
+function requirePlus(stored: StoredAccount, feature: PlusFeature): void {
+	if (!entitlementsFor(stored.subscription).features.includes(feature)) {
+		throw new BillingError(402, denialFor(feature), 'payment_required');
+	}
 }
 
 /* ---- Sign-up and sign-in ------------------------------------------------ */
@@ -319,6 +347,7 @@ export async function signUp(
 		createdAt: Date.now(),
 		seed: await seedOf(body.watchlist)
 	});
+	forgetPlan(stored.uid);
 
 	const [sessionEndsAt, passwordUpdatedAt] = await Promise.all([
 		establish(caller, credentials, body.remember === true),
@@ -569,13 +598,19 @@ export async function putList(
 		throw new AccountError(404, 'No such list', 'list_not_found');
 	}
 
-	// The cap is the plan's, not a constant: Pro holds more. Read from the same
-	// table `/api/me` reported it from, so the number the client was told and the
-	// number enforced here are one number.
+	// A list kept past the plan's cap is locked: deletable, never writable,
+	// until Plus opens it again (`openLists`, the same rule `/api/me` drew).
+	const entitlements = entitlementsFor(stored.subscription);
+	if (!openLists(stored.lists, entitlements.lists).has(id)) {
+		throw new BillingError(402, denialFor('lists'), 'payment_required');
+	}
+
+	// The size cap is read from the same table `/api/me` reported it from, so
+	// the number the client was told and the number enforced are one number.
 	const symbols = normaliseSymbols(
 		body.symbols,
 		'symbols',
-		entitlementsFor(stored.subscription).watchlistSize
+		entitlements.watchlistSize
 	);
 	const name = body.name === undefined ? undefined : normaliseListName(body.name);
 
@@ -600,32 +635,38 @@ function newListId(): string {
 /**
  * `POST /api/me/lists` — a new list, after the others (#317).
  *
- * Past `MAX_LISTS` the store refuses it as a 422 naming `lists`, checked in
- * the same write that would add it.
+ * A Free account already holding `FREE_LISTS` is a 402 — the third list is
+ * Plus. Otherwise the store refuses past the plan's `lists` (ten, or two for
+ * a race on Free) as a 422 naming `lists`, checked in the same write that
+ * would add it.
  */
 export async function createList(
 	session: Session | null,
 	body: { name?: unknown; symbols?: unknown }
 ): Promise<ApiList> {
 	const stored = await require_(session);
+	const entitlements = entitlementsFor(stored.subscription);
+	if (!entitlements.features.includes('lists') && stored.lists.length >= FREE_LISTS) {
+		throw new BillingError(402, denialFor('lists'), 'payment_required');
+	}
 	const name = normaliseListName(body.name);
 	const symbols =
-		body.symbols === undefined
-			? []
-			: normaliseSymbols(body.symbols, 'symbols', entitlementsFor(stored.subscription).watchlistSize);
+		body.symbols === undefined ? [] : normaliseSymbols(body.symbols, 'symbols', entitlements.watchlistSize);
 
 	return accounts().store.createList(
 		stored.uid,
 		{ id: newListId(), name, symbols },
 		Date.now(),
-		MAX_LISTS
+		entitlements.lists
 	);
 }
 
 /**
  * `DELETE /api/me/lists/{id}`. The account's last list is a 422 naming `id`;
  * one it does not have is a 404. `prefs.activeList` is left as it was: an id
- * the account no longer has reads as its first list.
+ * the account no longer has reads as its first list. A list locked after Plus
+ * ended may be deleted (lead, 8 December 2026: for privacy), which opens the
+ * next one.
  */
 export async function deleteList(session: Session | null, id: string): Promise<void> {
 	const stored = await require_(session);
@@ -723,6 +764,12 @@ export async function changePassword(
  * `SYMBOL`-shaped and a note id that is not there are both 404s; validation is
  * `domain/notes.ts`'s, a 422 naming the field. The server sets `id`,
  * `writtenAt` and `editedAt`; nothing else a note records ever changes.
+ *
+ * **Plus** (`notes`). Not entitled, the reads answer the preview — the notes
+ * kept, dated, never their text — and `POST` and `PATCH` are a 402, checked
+ * before validation so the 402 is what is said. `DELETE` of a kept note is
+ * allowed (lead, 8 December 2026: for privacy). Nothing is deleted when Plus
+ * ends.
  */
 
 /** The symbol in a notes route, upper-cased, or a 404 — "no such thing", as for any route. */
@@ -735,22 +782,25 @@ function noteSymbol(raw: string): string {
 const noNote = () => new AccountError(404, 'No such note', 'note_not_found');
 
 /** `GET /api/me/notes` — every name with notes, the newest name first. */
-export async function readNoteIndex(session: Session | null): Promise<ApiNoteIndex> {
+export async function readNoteIndex(session: Session | null): Promise<ApiNoteIndexAnswer> {
 	const stored = await require_(session);
-	return { rows: await accounts().store.listNoteSymbols(stored.uid) };
+	const whole = { rows: await accounts().store.listNoteSymbols(stored.uid) };
+	return entitlementsFor(stored.subscription).features.includes('notes') ? whole : noteIndexPreview(whole);
 }
 
 /** `GET /api/me/notes/{SYMBOL}` — newest first; a name with none is an empty list, not a 404. */
-export async function readSymbolNotes(session: Session | null, rawSymbol: string): Promise<ApiSymbolNotes> {
+export async function readSymbolNotes(session: Session | null, rawSymbol: string): Promise<ApiSymbolNotesAnswer> {
 	const stored = await require_(session);
 	const symbol = noteSymbol(rawSymbol);
-	return { symbol, notes: await accounts().store.readNotes(stored.uid, symbol) };
+	const whole = { symbol, notes: await accounts().store.readNotes(stored.uid, symbol) };
+	return entitlementsFor(stored.subscription).features.includes('notes') ? whole : symbolNotesPreview(whole);
 }
 
 /** `POST /api/me/notes/{SYMBOL}`. The 101st note on a name is a 422, checked inside the store's write. */
 export async function createNote(session: Session | null, rawSymbol: string, body: unknown): Promise<ApiNote> {
 	const stored = await require_(session);
 	const symbol = noteSymbol(rawSymbol);
+	requirePlus(stored, 'notes');
 	const now = new Date();
 	const input = parseNoteCreate(body, easternDate(now));
 
@@ -767,6 +817,7 @@ export async function editNote(
 ): Promise<ApiNote> {
 	const stored = await require_(session);
 	const symbol = noteSymbol(rawSymbol);
+	requirePlus(stored, 'notes');
 	const { text } = parseNotePatch(body);
 
 	const { store } = accounts();
@@ -901,18 +952,23 @@ async function exportedNotes(uid: string): Promise<ApiExportedNotes[]> {
  * `fileName` is New York's date, for the `Content-Disposition` of a direct
  * `GET`; the browser names its own copy by the reader's date
  * (`domain/accountExport.ts`).
+ *
+ * **It reads the store, never `/api/me`'s view.** On Free after Plus ended,
+ * `toAccount` withholds the symbols of lists 3–10 and the notes routes their
+ * text; the download holds every list's symbols and every note's text, always
+ * (owner, 7 December 2026). `accounts.test.ts` pins it.
  */
 export async function exportAccount(
 	session: Session | null
 ): Promise<{ data: ApiAccountExport; fileName: string }> {
 	const stored = await require_(session);
-	const { user, prefs, lists } = toAccount(stored, session!.authAt);
+	const { user, prefs } = toAccount(stored, session!.authAt);
 	const exportedAt = Date.now();
 	const data: ApiAccountExport = {
 		exportedAt,
 		user,
 		prefs,
-		lists,
+		lists: stored.lists,
 		notes: await exportedNotes(stored.uid)
 	};
 	return { data, fileName: exportFileName(fileDate(exportedAt, SERVER_FILE_ZONE)) };

@@ -233,6 +233,17 @@ export function reactionFor(bars: ApiBar[], reported: string, hour?: string): Re
 /* ---- The accounting ----------------------------------------------------- */
 
 /**
+ * The newest reported print — by report date, newest first — or `undefined`.
+ *
+ * One function for the Earnings check and the free slice of `/api/earnings`
+ * (`domain/previews.ts`), so the card a Free reader sees and the print the
+ * check judges cannot be two different prints.
+ */
+export function newestPrint<P extends { reported: string }>(prints: readonly P[]): P | undefined {
+	return [...prints].sort((a, b) => b.reported.localeCompare(a.reported))[0];
+}
+
+/**
  * Percent difference from consensus.
  *
  * Divided by the *magnitude* of the estimate, so a loss that came in smaller

@@ -11,18 +11,18 @@ import {
 	API,
 	type ApiNote,
 	type ApiNoteCreate,
-	type ApiNoteIndex,
+	type ApiNoteIndexAnswer,
 	type ApiNotePatch,
-	type ApiSymbolNotes
+	type ApiSymbolNotesAnswer
 } from './api';
 import { call } from './account';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
-export const fetchNoteIndex = (signal?: AbortSignal) => call<ApiNoteIndex>(API.notes(), { signal });
+export const fetchNoteIndex = (signal?: AbortSignal) => call<ApiNoteIndexAnswer>(API.notes(), { signal });
 
 export const fetchNotes = (symbol: string, signal?: AbortSignal) =>
-	call<ApiSymbolNotes>(API.symbolNotes(symbol), { signal });
+	call<ApiSymbolNotesAnswer>(API.symbolNotes(symbol), { signal });
 
 export const postNote = (symbol: string, body: ApiNoteCreate) =>
 	call<ApiNote>(API.symbolNotes(symbol), {

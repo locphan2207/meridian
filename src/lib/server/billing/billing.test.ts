@@ -46,6 +46,7 @@ const accountOps = await import('$lib/server/accounts');
 const { setPayments } = await import('./drivers');
 const { memoryPayments, MEMORY_WEBHOOK_SECRET } = await import('./payments-memory');
 const { resetBillingConfig } = await import('./config');
+const { resetPlanMemo } = await import('./entitlements');
 const { signPayload } = await import('./signature');
 const billing = await import('./index');
 
@@ -134,6 +135,7 @@ beforeEach(() => {
 	setDrivers({ identity: memoryIdentity(), store: memoryStore() });
 	setPayments(memoryPayments());
 	resetThrottles();
+	resetPlanMemo();
 
 	process.env.BILLING_DRIVER = 'memory';
 	delete process.env.STRIPE_WEBHOOK_SECRET;
@@ -168,10 +170,10 @@ describe('startCheckout', () => {
 	 * A second checkout opens a second subscription against the same customer and
 	 * bills for both.
 	 */
-	it('refuses when the account is already Pro', async () => {
+	it('refuses when the account is already Plus', async () => {
 		const { session, uid } = await signedUp();
 		await billing.startCheckout(session);
-		expect(await planOf(uid)).toBe('pro');
+		expect(await planOf(uid)).toBe('plus');
 
 		await expect(billing.startCheckout(session)).rejects.toMatchObject({
 			status: 409,
@@ -232,11 +234,11 @@ describe('handleWebhook', () => {
 		await billing.startCheckout(session);
 		const customerId = (await customerOf(uid))!;
 
-		expect(await planOf(uid)).toBe('pro');
+		expect(await planOf(uid)).toBe('plus');
 
 		// Renewal fails; Stripe is still retrying, so the product keeps serving.
 		await deliver(eventBody({ customerId, status: 'past_due', at: NOW + 1000 }), NOW + 1000);
-		expect(await planOf(uid)).toBe('pro');
+		expect(await planOf(uid)).toBe('plus');
 
 		// Retries exhausted.
 		await deliver(eventBody({ customerId, status: 'unpaid', at: NOW + 2000 }), NOW + 2000);
@@ -244,7 +246,7 @@ describe('handleWebhook', () => {
 
 		// Paid again.
 		await deliver(eventBody({ customerId, status: 'active', at: NOW + 3000 }), NOW + 3000);
-		expect(await planOf(uid)).toBe('pro');
+		expect(await planOf(uid)).toBe('plus');
 
 		await deliver(
 			eventBody({
@@ -272,7 +274,7 @@ describe('handleWebhook', () => {
 			NOW + 1000
 		);
 
-		expect(await planOf(uid)).toBe('pro');
+		expect(await planOf(uid)).toBe('plus');
 		expect(billing.subscriptionFor((await drivers().store.read(uid))?.subscription)).toMatchObject({
 			status: 'active',
 			cancelAtPeriodEnd: true
@@ -315,7 +317,7 @@ describe('handleWebhook', () => {
 		await deliver(body, NOW + 1000);
 		await deliver(body, NOW + 1000);
 
-		expect(await planOf(uid)).toBe('pro');
+		expect(await planOf(uid)).toBe('plus');
 	});
 
 	it('ignores an event for a customer with no account, without throwing', async () => {
@@ -347,15 +349,17 @@ describe('handleWebhook', () => {
 		await deliver(eventBody({ customerId, status: 'transcended', at: NOW + 1000 }), NOW + 1000);
 
 		// Unreadable, so the stored record is left exactly as it was.
-		expect(await planOf(uid)).toBe('pro');
+		expect(await planOf(uid)).toBe('plus');
 	});
 });
 
 /* ---- The gate ------------------------------------------------------------ */
 
+const locals = (session: Session | null, poster = false): App.Locals => ({ session, poster });
+
 describe('requireFeature', () => {
 	it('refuses a signed-out caller', async () => {
-		await expect(billing.requireFeature(null, 'chain')).rejects.toMatchObject({
+		await expect(billing.requireFeature(locals(null), 'earnings')).rejects.toMatchObject({
 			status: 402,
 			code: 'payment_required'
 		});
@@ -363,32 +367,87 @@ describe('requireFeature', () => {
 
 	it('refuses a free account and names what is behind the wall', async () => {
 		const { session } = await signedUp();
-		await expect(billing.requireFeature(session, 'chain')).rejects.toMatchObject({
+		await expect(billing.requireFeature(locals(session), 'earnings')).rejects.toMatchObject({
 			status: 402,
-			message: expect.stringContaining('option chain')
+			message: expect.stringContaining('income statement')
 		});
 	});
 
-	it('serves a Pro account every gated feature', async () => {
+	it('serves a Plus account every feature', async () => {
 		const { session } = await signedUp();
 		await billing.startCheckout(session);
 
-		for (const feature of ['chain', 'screener-columns', 'extended-hours', 'chatter-history'] as const) {
-			await expect(billing.requireFeature(session, feature)).resolves.toBeUndefined();
+		for (const feature of ['earnings', 'ownership', 'macro', 'congress', 'notes', 'lists'] as const) {
+			await expect(billing.requireFeature(locals(session), feature)).resolves.toBeUndefined();
 		}
 	});
 
-	it('closes again when the subscription lapses', async () => {
+	it('closes again when the subscription lapses, without waiting out the memo', async () => {
 		const { session, uid } = await signedUp();
 		await billing.startCheckout(session);
-		await expect(billing.requireFeature(session, 'chain')).resolves.toBeUndefined();
+		await expect(billing.requireFeature(locals(session), 'earnings')).resolves.toBeUndefined();
 
 		await deliver(
 			eventBody({ customerId: (await customerOf(uid))!, status: 'canceled', at: NOW + 9000 }),
 			NOW + 9000
 		);
 
-		await expect(billing.requireFeature(session, 'chain')).rejects.toMatchObject({ status: 402 });
+		await expect(billing.requireFeature(locals(session), 'earnings')).rejects.toMatchObject({ status: 402 });
+	});
+
+	it('answers a 402 in the repo\'s shape, with source plus', async () => {
+		let response: Response | undefined;
+		try {
+			await billing.requireFeature(locals(null), 'congress');
+		} catch (e) {
+			response = billing.billingFailure(e);
+		}
+		expect(response!.status).toBe(402);
+		expect(response!.headers.get('Cache-Control')).toBe('no-store, private');
+		expect(await response!.json()).toEqual({
+			error: 'Congress member pages are part of Meridian Plus',
+			source: 'plus',
+			status: 402,
+			code: 'payment_required'
+		});
+	});
+});
+
+describe('access', () => {
+	it('gives a signed-out caller the slice, without a store read', async () => {
+		const read = vi.spyOn(drivers().store, 'read');
+		expect(await billing.access(locals(null), 'ownership')).toBe('preview');
+		expect(read).not.toHaveBeenCalled();
+		read.mockRestore();
+	});
+
+	it('gives a free account the slice and a Plus account the whole', async () => {
+		const { session } = await signedUp();
+		expect(await billing.access(locals(session), 'macro')).toBe('preview');
+		await billing.startCheckout(session);
+		expect(await billing.access(locals(session), 'macro')).toBe('whole');
+	});
+
+	it('reads the plan once a minute per reader, not once a request', async () => {
+		const { session } = await signedUp();
+		const read = vi.spyOn(drivers().store, 'read');
+		await billing.access(locals(session), 'earnings');
+		await billing.access(locals(session), 'ownership');
+		await billing.access(locals(session), 'earnings');
+		expect(read).toHaveBeenCalledTimes(1);
+		read.mockRestore();
+	});
+
+	it('gives the poster\'s token the four market features and never notes or lists', async () => {
+		for (const feature of ['earnings', 'ownership', 'macro', 'congress'] as const) {
+			expect(await billing.access(locals(null, true), feature)).toBe('whole');
+		}
+		expect(await billing.access(locals(null, true), 'notes')).toBe('preview');
+		expect(await billing.access(locals(null, true), 'lists')).toBe('preview');
+	});
+
+	it('marks a gated answer private while billing is on', () => {
+		expect(billing.gatedCache({ maxAge: 60 })).toEqual({ maxAge: 60, private: true });
 	});
 });
 
@@ -401,20 +460,24 @@ describe('with no payment provider configured', () => {
 	});
 
 	/*
-	 * There is no checkout page, so nobody can become Pro. Gating here would not
+	 * There is no checkout page, so nobody can become Plus. Gating here would not
 	 * be a paywall — it would be a feature that stopped working on `git clone`.
 	 */
 	it('gates nothing, for anyone, signed in or not', async () => {
 		const { session } = await signedUp();
-		await expect(billing.requireFeature(session, 'chain')).resolves.toBeUndefined();
-		await expect(billing.requireFeature(null, 'chain')).resolves.toBeUndefined();
+		await expect(billing.requireFeature(locals(session), 'earnings')).resolves.toBeUndefined();
+		await expect(billing.requireFeature(locals(null), 'congress')).resolves.toBeUndefined();
+		expect(await billing.access(locals(null), 'ownership')).toBe('whole');
+		// And says so to the edge: the same answer for everyone is `public`.
+		expect(billing.gatedCache({ maxAge: 60 }).private).toBe(false);
 	});
 
 	it('reports every feature, on the free plan, and says it is not billable', () => {
 		const view = billing.entitlementsFor(undefined);
 		expect(view.billable).toBe(false);
 		expect(view.plan).toBe('free');
-		expect(view.features).toContain('chain');
+		expect(view.features).toContain('earnings');
+		expect(view.lists).toBe(10);
 	});
 
 	it('leaves account deletion alone', async () => {
