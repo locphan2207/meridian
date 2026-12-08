@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiNote } from '$lib/data/api';
 import { applyPrefsPatch, DEFAULT_PREFS } from '$lib/domain/account';
 import { NOTES_PER_SYMBOL } from '$lib/domain/notes';
-import { firestoreStore, prefsWrite } from './store-firestore';
+import { firestoreStore, prefsWrite, readSubscription } from './store-firestore';
 
 const REMOVE = Symbol('delete');
 
@@ -43,13 +43,34 @@ const fake = vi.hoisted(() => {
 		return { id: path.split('/').pop()!, exists: data !== undefined, data: () => (masked ? clone(masked) : undefined) };
 	};
 
-	type Ref = { path: string; id: string; get: () => Promise<ReturnType<typeof snap>>; collection: (n: string) => Coll };
+	type Ref = {
+		path: string;
+		id: string;
+		get: () => Promise<ReturnType<typeof snap>>;
+		update: (data: Record<string, unknown>) => Promise<void>;
+		collection: (n: string) => Coll;
+	};
 	type Coll = ReturnType<typeof coll>;
 
 	const ref = (path: string): Ref => ({
 		path,
 		id: path.split('/').pop()!,
 		get: async () => snap(path),
+		// Firestore's `update`: dotted keys are field paths into nested maps, and
+		// a missing document is an error.
+		update: async (data: Record<string, unknown>) => {
+			const doc = docs.get(path);
+			if (!doc) throw new Error('NOT_FOUND');
+			for (const [key, value] of Object.entries(data)) {
+				const parts = key.split('.');
+				let target = doc as Record<string, unknown>;
+				for (const part of parts.slice(0, -1)) {
+					if (typeof target[part] !== 'object' || target[part] === null) target[part] = {};
+					target = target[part] as Record<string, unknown>;
+				}
+				target[parts[parts.length - 1]] = clone(value);
+			}
+		},
 		collection: (name: string) => coll(`${path}/${name}`)
 	});
 
@@ -178,5 +199,106 @@ describe('firestoreStore notes', () => {
 		expect(await ada.readNotes('ada', 'AAPL')).toEqual([]);
 		expect(await ada.listNoteSymbols('ada')).toEqual([]);
 		expect((await grace.readNotes('grace', 'AAPL')).map((n) => n.id)).toEqual(['g']);
+	});
+});
+
+describe('firestoreStore subscription (#358)', () => {
+	beforeEach(() => fake.docs.clear());
+
+	async function account(uid: string) {
+		const store = firestoreStore();
+		await store.create({ uid, email: `${uid}@desk.com`, emailVerified: false, createdAt: 1, seed: [] });
+		return store;
+	}
+
+	const trial = {
+		customerId: 'cus_1',
+		subscriptionId: 'sub_1',
+		status: 'trialing' as const,
+		priceId: 'price_m',
+		interval: 'month' as const,
+		trialEnd: 9_000,
+		currentPeriodEnd: 9_000,
+		cancelAtPeriodEnd: false,
+		cardOnFile: false,
+		updatedAt: 1_000
+	};
+
+	it('round-trips every field, with trialUsedAt in the same write', async () => {
+		const store = await account('ada');
+		await store.putSubscription('ada', trial, { trialUsedAt: 1_000 });
+
+		const read = await store.read('ada');
+		expect(read?.subscription).toEqual(trial);
+		expect(read?.trialUsedAt).toBe(1_000);
+		expect(fake.docs.get('users/ada')).toMatchObject({ stripeCustomerId: 'cus_1', trialUsedAt: 1_000 });
+	});
+
+	it('writes each half without touching the other', async () => {
+		const store = await account('ada');
+		await store.putSubscription('ada', trial);
+		await store.putCard('ada', { cardOnFile: true, cardUpdatedAt: 2_000 });
+		// A subscription write carrying a stale card fact leaves the stored one alone.
+		await store.putSubscription('ada', { ...trial, status: 'active', cardOnFile: false, updatedAt: 3_000 });
+
+		expect((await store.read('ada'))?.subscription).toMatchObject({
+			status: 'active',
+			cardOnFile: true,
+			cardUpdatedAt: 2_000,
+			updatedAt: 3_000
+		});
+	});
+
+	it('clears a field the subscription no longer has', async () => {
+		const store = await account('ada');
+		await store.putSubscription('ada', trial);
+		const { trialEnd: _gone, ...converted } = trial;
+		await store.putSubscription('ada', { ...converted, status: 'active', updatedAt: 2_000 });
+		expect((await store.read('ada'))?.subscription).not.toHaveProperty('trialEnd');
+	});
+
+	it('will not create a user document for a deleted account', async () => {
+		await expect(firestoreStore().putSubscription('gone', trial)).rejects.toThrow();
+		await expect(firestoreStore().putCard('gone', { cardOnFile: true, cardUpdatedAt: 1 })).rejects.toThrow();
+		expect(fake.docs.has('users/gone')).toBe(false);
+	});
+});
+
+describe('readSubscription', () => {
+	it('reads a document written before #358 as no card on file', () => {
+		expect(
+			readSubscription({
+				customerId: 'cus_1',
+				subscriptionId: 'sub_1',
+				status: 'active',
+				currentPeriodEnd: 5,
+				cancelAtPeriodEnd: false,
+				updatedAt: 1
+			})
+		).toEqual({
+			customerId: 'cus_1',
+			subscriptionId: 'sub_1',
+			status: 'active',
+			currentPeriodEnd: 5,
+			cancelAtPeriodEnd: false,
+			cardOnFile: false,
+			updatedAt: 1
+		});
+	});
+
+	it('fails closed: an unknown status is no subscription; odd fields are absent', () => {
+		expect(readSubscription({ customerId: 'cus_1', status: 'suspended', updatedAt: 1 })).toBeUndefined();
+		expect(readSubscription({ status: 'active' })).toBeUndefined();
+		const read = readSubscription({
+			customerId: 'cus_1',
+			status: 'trialing',
+			interval: 'week',
+			trialEnd: '9000',
+			endedAt: null,
+			cardOnFile: 'yes',
+			priceId: '',
+			updatedAt: 1
+		});
+		expect(read).toEqual({ customerId: 'cus_1', status: 'trialing', cancelAtPeriodEnd: false, cardOnFile: false, updatedAt: 1 });
 	});
 });
