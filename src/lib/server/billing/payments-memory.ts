@@ -27,9 +27,12 @@
  * mail.
  */
 
+import { TRIAL_DAYS } from '$lib/domain/billing';
+import type { PlusPriceIds } from '$lib/domain/stripe';
 import { billingConfig } from './config';
 import { readStripeEvent } from './event';
 import type { CheckoutResult, Payments } from './ports';
+
 
 /**
  * The secret this driver verifies webhooks against when none is configured.
@@ -40,14 +43,29 @@ import type { CheckoutResult, Payments } from './ports';
  */
 export const MEMORY_WEBHOOK_SECRET = 'whsec_memory';
 
-/** A month, which is what the price this stands in for is assumed to bill at. */
-const PERIOD_MS = 30 * 86_400_000;
+/** The two periods, as long as the prices this stands in for bill at. */
+const PERIOD_MS = { month: 30 * 86_400_000, year: 365 * 86_400_000 } as const;
+
+/**
+ * The price ids this driver subscribes to, unless real ones are configured
+ * beside it — what a signed test webhook names to be read as monthly or
+ * yearly.
+ */
+export const MEMORY_PRICES: PlusPriceIds = { month: 'price_memory_month', year: 'price_memory_year' };
+
+/** What the memory driver says Plus costs: $2 a month, $20 a year, in cents. */
+export const MEMORY_AMOUNTS = { month: 200, year: 2000 } as const;
 
 export function memoryPayments(): Payments {
 	let sequence = 0;
+	const trials = new Map<string, Awaited<ReturnType<Payments['createTrial']>>>();
 	const next = () => `${Date.now().toString(36)}${(sequence++).toString(36)}`;
 
 	const secret = () => billingConfig().webhookSecret || MEMORY_WEBHOOK_SECRET;
+	const priceIds = (): PlusPriceIds => {
+		const configured = billingConfig().prices;
+		return configured.month && configured.year ? configured : MEMORY_PRICES;
+	};
 
 	return {
 		name: 'memory',
@@ -59,7 +77,11 @@ export function memoryPayments(): Payments {
 			return existing ?? `cus_memory_${uid}`;
 		},
 
-		async checkoutUrl({ customerId, uid, successUrl }): Promise<CheckoutResult> {
+		async updateCustomerEmail() {
+			// No customer object to follow the address onto.
+		},
+
+		async checkoutUrl({ customerId, uid, interval, successUrl }): Promise<CheckoutResult> {
 			const at = Date.now();
 			return {
 				url: successUrl,
@@ -69,10 +91,43 @@ export function memoryPayments(): Payments {
 					customerId,
 					subscriptionId: `sub_memory_${next()}`,
 					status: 'active',
-					currentPeriodEnd: at + PERIOD_MS,
+					priceId: priceIds()[interval],
+					interval,
+					currentPeriodEnd: at + PERIOD_MS[interval],
 					cancelAtPeriodEnd: false,
 					uid
 				}
+			};
+		},
+
+		async createTrial({ customerId, uid }) {
+			// Keyed by uid, as Stripe's idempotency key is: a second call for the
+			// same account answers the first trial, never a second one.
+			const held = trials.get(uid);
+			if (held) return held;
+
+			const at = Date.now();
+			const trial = {
+				kind: 'subscription' as const,
+				at,
+				customerId,
+				subscriptionId: `sub_memory_trial_${next()}`,
+				status: 'trialing' as const,
+				priceId: priceIds().month,
+				interval: 'month' as const,
+				trialEnd: at + TRIAL_DAYS * 86_400_000,
+				currentPeriodEnd: at + TRIAL_DAYS * 86_400_000,
+				cancelAtPeriodEnd: false,
+				uid
+			};
+			trials.set(uid, trial);
+			return trial;
+		},
+
+		async prices() {
+			return {
+				month: { amount: MEMORY_AMOUNTS.month, currency: 'usd' },
+				year: { amount: MEMORY_AMOUNTS.year, currency: 'usd' }
 			};
 		},
 
@@ -89,7 +144,7 @@ export function memoryPayments(): Payments {
 		},
 
 		readEvent(raw, signature, now) {
-			return readStripeEvent({ raw, signature, secret: secret(), now });
+			return readStripeEvent({ raw, signature, secret: secret(), now, prices: priceIds() });
 		}
 	} satisfies Payments;
 }

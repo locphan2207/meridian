@@ -17,7 +17,8 @@
  * Every method is here because a route needs it.
  */
 
-import type { SubscriptionStatus } from '$lib/data/api';
+import type { ApiPrice } from '$lib/data/api';
+import type { BillingInterval, SubscriptionFacts } from '$lib/domain/billing';
 
 /** A failure with a status attached, mirroring `AccountError`. */
 export class BillingError extends Error {
@@ -44,24 +45,30 @@ export class BillingError extends Error {
  * to be answered 2xx or Stripe will retry it for days.
  */
 export type BillingEvent =
-	| {
+	| ({
 			kind: 'subscription';
-			/** The *event's* timestamp, epoch ms. What ordering is judged on. */
-			at: number;
-			customerId: string;
-			subscriptionId: string;
-			status: SubscriptionStatus;
-			currentPeriodEnd?: number;
-			cancelAtPeriodEnd: boolean;
 			/**
-			 * The uid we stamped on the subscription's metadata at checkout, when it
-			 * survived. A cross-check, never the primary key: `customerId` is what
-			 * the account is found by, because metadata can be edited in the Stripe
-			 * dashboard and the customer mapping cannot.
+			 * The uid we stamped on the subscription's metadata at checkout or at
+			 * the trial, when it survived. A cross-check, never the primary key:
+			 * `customerId` is what the account is found by, because metadata can be
+			 * edited in the Stripe dashboard and the customer mapping cannot.
 			 */
 			uid?: string;
+	  } & SubscriptionFacts)
+	| {
+			/** `customer.updated`: only whether a default payment method is set. */
+			kind: 'customer';
+			at: number;
+			customerId: string;
+			cardOnFile: boolean;
 	  }
 	| { kind: 'ignored'; at: number; type: string };
+
+/** A subscription event, or our own API call's answer in the same shape. */
+export type SubscriptionEvent = Extract<BillingEvent, { kind: 'subscription' }>;
+
+/** The one portal flow the app opens directly. */
+export type PortalFlow = 'payment_method_update';
 
 /**
  * Where to send the browser, and — for a driver with no webhook to send — what
@@ -77,7 +84,13 @@ export type BillingEvent =
  */
 export interface CheckoutResult {
 	url: string;
-	settled?: Extract<BillingEvent, { kind: 'subscription' }>;
+	settled?: SubscriptionEvent;
+}
+
+/** The two Plus prices as Stripe publishes them. */
+export interface PlusPrices {
+	month: ApiPrice;
+	year: ApiPrice;
 }
 
 export interface Payments {
@@ -100,16 +113,46 @@ export interface Payments {
 		existing?: string;
 	}): Promise<string>;
 
-	/** A Checkout URL to send the browser to. */
+	/**
+	 * Follows the account's email onto its customer, so receipts and the
+	 * address Checkout shows (locked, because Checkout is opened on the
+	 * customer) are the account's current one.
+	 */
+	updateCustomerEmail(customerId: string, email: string): Promise<void>;
+
+	/**
+	 * A Checkout URL to send the browser to, for the Plus price billed at
+	 * `interval`. The driver knows its own two price ids; the caller names
+	 * the interval the reader chose.
+	 */
 	checkoutUrl(input: {
 		customerId: string;
 		uid: string;
+		interval: BillingInterval;
 		successUrl: string;
 		cancelUrl: string;
 	}): Promise<CheckoutResult>;
 
-	/** A Customer Portal URL — where a card is changed and a plan is cancelled. */
-	portalUrl(input: { customerId: string; returnUrl: string }): Promise<string>;
+	/**
+	 * The launch trial (#366's offer; created here): a 90-day subscription on
+	 * the monthly price with no payment method, cancelled by Stripe at
+	 * `trial_end` if none is added by then. Idempotent per uid — a retry after
+	 * a call Stripe completed answers the same subscription, never a second.
+	 *
+	 * Answers the subscription as an event stamped with its `created`, which
+	 * the operations layer stores through the same merge as the webhook.
+	 */
+	createTrial(input: { customerId: string; uid: string }): Promise<SubscriptionEvent>;
+
+	/** The two Plus prices, read from the provider's own price objects. */
+	prices(): Promise<PlusPrices>;
+
+	/**
+	 * A Customer Portal URL — where a card is changed and a plan is cancelled.
+	 * `flow: 'payment_method_update'` opens straight on adding a card: the
+	 * trial's "Keep Plus" and a past-due renewal.
+	 */
+	portalUrl(input: { customerId: string; returnUrl: string; flow?: PortalFlow }): Promise<string>;
 
 	/**
 	 * Cancels immediately, for account deletion.

@@ -9,8 +9,13 @@ import {
 	isSubscriptionStatus,
 	openLists,
 	planOf,
+	returnPath,
 	statusEntitles,
-	supersedes
+	supersedes,
+	withCard,
+	withSubscription,
+	type SubscriptionFacts,
+	type SubscriptionRecord
 } from './billing';
 
 /**
@@ -192,5 +197,170 @@ describe('supersedes', () => {
 	 */
 	it('treats a redelivery as applying the same state again, not as a rollback', () => {
 		expect(supersedes(1000, 1000)).toBe(true);
+	});
+});
+
+/* ---- #358: the two halves of the record ---------------------------------- */
+
+const facts = (at: number, extra: Partial<SubscriptionFacts> = {}): SubscriptionFacts => ({
+	at,
+	customerId: 'cus_1',
+	subscriptionId: 'sub_1',
+	status: 'active',
+	cancelAtPeriodEnd: false,
+	...extra
+});
+
+const record = (extra: Partial<SubscriptionRecord> = {}): SubscriptionRecord => ({
+	customerId: 'cus_1',
+	subscriptionId: 'sub_1',
+	status: 'trialing',
+	cancelAtPeriodEnd: false,
+	cardOnFile: false,
+	updatedAt: 1000,
+	...extra
+});
+
+describe('withSubscription', () => {
+	it('writes every field the event carries', () => {
+		const next = withSubscription(
+			record(),
+			facts(2000, {
+				status: 'trialing',
+				priceId: 'price_m',
+				interval: 'month',
+				trialEnd: 9000,
+				currentPeriodEnd: 9000,
+				endedAt: 8000
+			})
+		);
+		expect(next).toEqual({
+			customerId: 'cus_1',
+			subscriptionId: 'sub_1',
+			status: 'trialing',
+			priceId: 'price_m',
+			interval: 'month',
+			trialEnd: 9000,
+			currentPeriodEnd: 9000,
+			endedAt: 8000,
+			cancelAtPeriodEnd: false,
+			cardOnFile: false,
+			updatedAt: 2000
+		});
+	});
+
+	it('drops a field the subscription no longer has, rather than keeping an older event\'s', () => {
+		const next = withSubscription(record({ trialEnd: 5000, interval: 'month' }), facts(2000));
+		expect(next).not.toHaveProperty('trialEnd');
+		expect(next).not.toHaveProperty('interval');
+	});
+
+	it('keeps the card\'s half exactly as stored', () => {
+		const next = withSubscription(record({ cardOnFile: true, cardUpdatedAt: 3000 }), facts(2000));
+		expect(next).toMatchObject({ cardOnFile: true, cardUpdatedAt: 3000, updatedAt: 2000 });
+	});
+
+	it('is null for a stale event, judged on the subscription\'s stamp alone', () => {
+		// A card written later must not make an older subscription event look new,
+		// nor an older card make a stale one look current.
+		expect(withSubscription(record({ updatedAt: 5000, cardUpdatedAt: 1 }), facts(4000))).toBeNull();
+		expect(withSubscription(record({ updatedAt: 1000, cardUpdatedAt: 9000 }), facts(2000))).not.toBeNull();
+	});
+
+	it('starts a card-less record when nothing is stored', () => {
+		expect(withSubscription(undefined, facts(1))).toMatchObject({ cardOnFile: false, updatedAt: 1 });
+	});
+});
+
+describe('withCard', () => {
+	it('writes only the card\'s half, under its own stamp', () => {
+		const stored = record({ status: 'trialing', trialEnd: 9000, updatedAt: 5000 });
+		expect(withCard(stored, { at: 2000, cardOnFile: true })).toEqual({
+			...stored,
+			cardOnFile: true,
+			cardUpdatedAt: 2000
+		});
+	});
+
+	/*
+	 * The race the separate stamp exists for: adding a card in the portal sends
+	 * `customer.updated` and `customer.subscription.updated` in the same second,
+	 * in either order. Neither may undo the other.
+	 */
+	it('applies a card event older than the subscription\'s stamp — the stamps are separate', () => {
+		const stored = record({ updatedAt: 9000 });
+		expect(withCard(stored, { at: 2000, cardOnFile: true })?.cardOnFile).toBe(true);
+	});
+
+	it('is null for a card event older than the stored card fact', () => {
+		const stored = record({ cardOnFile: false, cardUpdatedAt: 3000 });
+		expect(withCard(stored, { at: 2000, cardOnFile: true })).toBeNull();
+	});
+
+	it('takes a redelivered card event as a tie, which changes nothing', () => {
+		const stored = record({ cardOnFile: true, cardUpdatedAt: 3000 });
+		expect(withCard(stored, { at: 3000, cardOnFile: true })).toEqual(stored);
+	});
+
+	it('writes nothing on an account with no record to carry it', () => {
+		expect(withCard(undefined, { at: 1, cardOnFile: true })).toBeNull();
+	});
+
+	it('survives both orders of the portal\'s two events', () => {
+		const start = record({ updatedAt: 1000 });
+		const sub = facts(2000, { status: 'trialing', trialEnd: 9000 });
+		const card = { at: 2000, cardOnFile: true };
+
+		const subFirst = withCard(withSubscription(start, sub)!, card)!;
+		const cardFirst = withSubscription(withCard(start, card)!, sub)!;
+		expect(subFirst).toEqual(cardFirst);
+		expect(subFirst).toMatchObject({ cardOnFile: true, status: 'trialing', trialEnd: 9000 });
+	});
+});
+
+/* ---- #358: where a checkout returns to ----------------------------------- */
+
+describe('returnPath', () => {
+	it.each([
+		['/terminal', '/terminal'],
+		['/terminal/', '/terminal'],
+		['/terminal/NVDA', '/terminal/NVDA'],
+		['/terminal/nvda', '/terminal/NVDA'],
+		['/terminal/BRK.B', '/terminal/BRK.B'],
+		['/terminal/NVDA/earnings', '/terminal/NVDA/earnings'],
+		['/terminal/AAPL/signals', '/terminal/AAPL/signals'],
+		['/macro', '/macro'],
+		['/politicians', '/politicians'],
+		['/politicians/P000197', '/politicians/P000197'],
+		['/plus', '/plus'],
+		['/account', '/account'],
+		['/map', '/map'],
+		['/screener', '/screener']
+	])('keeps the app route %s as %s', (raw, expected) => {
+		expect(returnPath(raw)).toBe(expected);
+	});
+
+	it.each([
+		['an absolute URL', 'https://evil.example/terminal'],
+		['a protocol-relative URL', '//evil.example/terminal'],
+		['a backslash host', '/\\evil.example'],
+		['a scheme', 'javascript:alert(1)'],
+		['a query', '/terminal?x=1'],
+		['a fragment', '/account#billing'],
+		['a dot segment', '/terminal/../plus'],
+		['an encoded slash', '/terminal/NVDA%2F..'],
+		['a route that does not exist', '/admin'],
+		['a tab that is not a route', '/terminal/NVDA/ownership'],
+		['a malformed symbol', '/terminal/NV<DA'],
+		['a malformed bioguide', '/politicians/pelosi'],
+		['a page under a plain route', '/macro/2026'],
+		['too deep', '/terminal/NVDA/earnings/x'],
+		['an empty string', ''],
+		['no leading slash', 'terminal'],
+		['not a string', 42],
+		['missing', undefined],
+		['very long', `/terminal/${'A'.repeat(80)}`]
+	])('turns %s into /terminal', (_, raw) => {
+		expect(returnPath(raw)).toBe('/terminal');
 	});
 });
