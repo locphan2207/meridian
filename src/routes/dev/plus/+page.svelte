@@ -106,7 +106,7 @@
 		{#each STATES as s (s.state)}
 			<div class="case" data-case={s.state}>
 				<span class="k">{s.caption}</span>
-				<PlusLock feature="earnings" state={s.state} {...EARNINGS} slice={earningsSlice} />
+				<PlusLock heading="h3" feature="earnings" state={s.state} {...EARNINGS} slice={earningsSlice} />
 			</div>
 		{/each}
 	</section>
@@ -116,18 +116,18 @@
 		{#each STATES as s (s.state)}
 			<div class="case" data-case={s.state}>
 				<span class="k">{s.caption}</span>
-				<PlusLock feature="congress" state={s.state} {...CONGRESS} />
+				<PlusLock heading="h3" feature="congress" state={s.state} {...CONGRESS} />
 			</div>
 		{/each}
 		<div class="case" data-case="macro">
 			<span class="k">Same card · Macro</span>
-			<PlusLock feature="macro" state="trial" {...MACRO} />
+			<PlusLock heading="h3" feature="macro" state="trial" {...MACRO} />
 		</div>
 	</section>
 
 	<section data-state="live">
 		<h2>LockCard · this reader ({plus.action})</h2>
-		<PlusLock feature="ownership" question="Who owns NVDA, and who's been selling?" line="Free: the five largest holders, as filed. Plus: the whole 13F register, its change quarter on quarter, and insiders' Form 4s with plan sales told apart from decisions." />
+		<PlusLock heading="h3" feature="ownership" question="Who owns NVDA, and who's been selling?" line="Free: the five largest holders, as filed. Plus: the whole 13F register, its change quarter on quarter, and insiders' Form 4s with plan sales told apart from decisions." />
 		<p class="dim">features: [{plus.features.join(', ')}] · billable: {plus.terms?.billable ?? '…'} · offer: {plus.terms?.offer ? 'on' : 'off'}</p>
 	</section>
 </main>
@@ -296,6 +296,10 @@
 	}
 
 	@media (max-width: 767px) {
+		.figs b {
+			font-size: var(--text-figure);
+		}
+
 		.tiles {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
