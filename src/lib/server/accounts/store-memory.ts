@@ -90,9 +90,29 @@ export function memoryStore(): AccountStore {
 			return null;
 		},
 
-		async putSubscription(uid, subscription) {
+		async putSubscription(uid, subscription, extra) {
 			const account = require_(uid);
-			account.subscription = clone(subscription);
+			// The subscription's half only, as the Firestore driver writes it: the
+			// card's two fields stay as stored.
+			const { cardOnFile: _card, cardUpdatedAt: _cardAt, ...half } = clone(subscription);
+			const card = account.subscription;
+			account.subscription = {
+				...half,
+				cardOnFile: card?.cardOnFile ?? false,
+				...(card?.cardUpdatedAt !== undefined ? { cardUpdatedAt: card.cardUpdatedAt } : {})
+			};
+			if (extra?.trialUsedAt !== undefined) account.trialUsedAt = extra.trialUsedAt;
+		},
+
+		async putCard(uid, card) {
+			const account = require_(uid);
+			// `update` on Firestore creates the nested fields on a document with no
+			// subscription map; here there is always one, since a card event is
+			// only applied to an account found by its customer.
+			if (account.subscription) {
+				account.subscription.cardOnFile = card.cardOnFile;
+				account.subscription.cardUpdatedAt = card.cardUpdatedAt;
+			}
 		},
 
 		async putList(uid, id, input, at) {

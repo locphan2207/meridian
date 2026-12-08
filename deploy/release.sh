@@ -15,7 +15,7 @@
 # metadata key, and only the ones set in YOUR environment when you run this are
 # written. To change one, export it; to remove one, export it empty.
 #
-#   STRIPE_PRICE_PRO=price_... ./deploy/release.sh
+#   STRIPE_PRICE_PLUS_YEARLY=price_... ./deploy/release.sh
 #   PUBLIC_TRADINGVIEW_CHART= ./deploy/release.sh       (removes it)
 #   CF_BEACON_TOKEN=<32 hex> ./deploy/release.sh        (Cloudflare Web Analytics)
 #   SEC_USER_AGENT="Meridian ops@…" ./deploy/release.sh  (SEC fair access: a contact)
@@ -167,7 +167,10 @@ MANAGED=(
 	INGEST_TOKEN
 	STRIPE_SECRET_KEY
 	STRIPE_WEBHOOK_SECRET
+	STRIPE_PRICE_PLUS_MONTHLY
+	STRIPE_PRICE_PLUS_YEARLY
 	STRIPE_PRICE_PRO
+	POSTER_TOKEN
 	SITE_URL
 	PUBLIC_TRADINGVIEW_CHART
 	CF_BEACON_TOKEN
@@ -215,24 +218,28 @@ if [ -z "$(effective IDENTITY_PLATFORM_API_KEY)" ]; then
 	exit 1
 fi
 
-# All three, or none. A key with no webhook secret is a release that can charge
-# a card and can never be told that it did, and the config layer refuses to
-# start that way — better to say so here than to watch it crash-loop.
+# All four, or none. A key with no webhook secret is a release that can charge
+# a card and can never be told that it did; one price without the other is an
+# upgrade sheet with a button that fails. Refused here rather than deployed as
+# a release that quietly sells nothing.
+#
+# STRIPE_PRICE_PRO is retired (#358): still managed, so exporting it empty
+# removes it from the VM, but it counts for nothing and the app ignores it.
 STRIPE_SET=0
-for var in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO; do
+for var in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PLUS_MONTHLY STRIPE_PRICE_PLUS_YEARLY; do
 	[ -n "$(effective "$var")" ] && STRIPE_SET=$((STRIPE_SET + 1))
 done
 
 if [ "$STRIPE_SET" -eq 0 ]; then
-	info "No Stripe configuration. Meridian Pro is off and nothing is gated."
-elif [ "$STRIPE_SET" -lt 3 ]; then
+	info "No Stripe configuration. Meridian Plus is off and nothing is gated."
+elif [ "$STRIPE_SET" -lt 4 ]; then
 	cat >&2 <<-EOF
 
-	  Stripe is partly configured, and the app would refuse to start.
+	  Stripe is partly configured, and the app would sell nothing.
 
-	  STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_PRO are all
-	  required together — see .env.example. Set the missing ones, or export all
-	  three empty to turn the paid tier off.
+	  STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PLUS_MONTHLY and
+	  STRIPE_PRICE_PLUS_YEARLY are all required together — see .env.example.
+	  Set the missing ones, or export all four empty to turn Plus off.
 
 	EOF
 	exit 1

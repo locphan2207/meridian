@@ -54,7 +54,7 @@
  */
 
 import { assertNotLastList, assertRoomForList, DEFAULT_PREFS, prefsFromStore } from '$lib/domain/account';
-import { isSubscriptionStatus } from '$lib/domain/billing';
+import { isBillingInterval, isSubscriptionStatus } from '$lib/domain/billing';
 import { PRIMARY_LIST } from '$lib/data/api';
 import type { ApiList, ApiNote, ApiNoteIndexRow, ApiPrefs } from '$lib/data/api';
 import { newestFirst, noteFromStore, sortNoteIndex, withNote, withoutNote } from '$lib/domain/notes';
@@ -95,8 +95,8 @@ const number = (value: unknown, fallback: number): number =>
  * cost someone their paid features until it is fixed rather than hand out the
  * product on the strength of a string nobody validated.
  */
-function readSubscription(data: Record<string, unknown> | undefined): StoredSubscription | undefined {
-	const stored = (data ?? {}) as Partial<StoredSubscription>;
+export function readSubscription(data: Record<string, unknown> | undefined): StoredSubscription | undefined {
+	const stored = (data ?? {}) as Record<string, unknown>;
 	if (typeof stored.customerId !== 'string' || !stored.customerId) return undefined;
 	if (!isSubscriptionStatus(stored.status)) return undefined;
 
@@ -104,11 +104,18 @@ function readSubscription(data: Record<string, unknown> | undefined): StoredSubs
 		customerId: stored.customerId,
 		status: stored.status,
 		cancelAtPeriodEnd: stored.cancelAtPeriodEnd === true,
+		// A document written before #358 has no card fact, and a card nobody has
+		// said is on file is not on file.
+		cardOnFile: stored.cardOnFile === true,
 		updatedAt: number(stored.updatedAt, 0)
 	};
 	if (typeof stored.subscriptionId === 'string') subscription.subscriptionId = stored.subscriptionId;
-	if (typeof stored.currentPeriodEnd === 'number') {
-		subscription.currentPeriodEnd = stored.currentPeriodEnd;
+	if (typeof stored.priceId === 'string' && stored.priceId) subscription.priceId = stored.priceId;
+	// An interval we do not know is no interval: it only labels the plan.
+	if (isBillingInterval(stored.interval)) subscription.interval = stored.interval;
+	for (const field of ['trialEnd', 'currentPeriodEnd', 'endedAt', 'cardUpdatedAt'] as const) {
+		const value = stored[field];
+		if (typeof value === 'number' && Number.isFinite(value)) subscription[field] = value;
 	}
 	return subscription;
 }
@@ -178,8 +185,32 @@ async function readAll(store: Firestore, uid: string): Promise<StoredAccount | n
 
 	const subscription = readSubscription(data.subscription as Record<string, unknown> | undefined);
 	if (subscription) account.subscription = subscription;
+	if (typeof data.trialUsedAt === 'number' && Number.isFinite(data.trialUsedAt)) {
+		account.trialUsedAt = data.trialUsedAt;
+	}
 
 	return account;
+}
+
+/**
+ * The subscription's half of the record as `subscription.*` field paths —
+ * every field but the card's two, an absent one written `null` so a field the
+ * subscription no longer has (a trial's end after it converted) does not
+ * linger from an earlier write.
+ */
+export function subscriptionFields(subscription: StoredSubscription): Record<string, unknown> {
+	return {
+		'subscription.customerId': subscription.customerId,
+		'subscription.subscriptionId': subscription.subscriptionId ?? null,
+		'subscription.status': subscription.status,
+		'subscription.priceId': subscription.priceId ?? null,
+		'subscription.interval': subscription.interval ?? null,
+		'subscription.trialEnd': subscription.trialEnd ?? null,
+		'subscription.currentPeriodEnd': subscription.currentPeriodEnd ?? null,
+		'subscription.endedAt': subscription.endedAt ?? null,
+		'subscription.cancelAtPeriodEnd': subscription.cancelAtPeriodEnd,
+		'subscription.updatedAt': subscription.updatedAt
+	};
 }
 
 export function firestoreStore(): AccountStore {
@@ -265,12 +296,16 @@ export function firestoreStore(): AccountStore {
 			return doc ? readAll(store, doc.id) : null;
 		},
 
-		async putSubscription(uid, subscription) {
+		async putSubscription(uid, subscription, extra) {
 			const store = await db();
 			// `update` rather than `set`: a webhook arriving just after someone
 			// deleted their account must not recreate a bare user document holding
 			// nothing but a subscription. It throws for a missing document, and the
 			// caller already treats an unknown customer as nothing to do.
+			//
+			// Field paths, not a `subscription` map: replacing the map would put
+			// back whatever `cardOnFile` this process read before a concurrent
+			// `customer.updated` wrote it. Each half writes its own fields only.
 			await store
 				.collection('users')
 				.doc(uid)
@@ -278,15 +313,17 @@ export function firestoreStore(): AccountStore {
 					// Duplicated to the top level so `readByCustomer` can query it —
 					// the nested copy is what `readSubscription` reads back.
 					stripeCustomerId: subscription.customerId,
-					subscription: {
-						customerId: subscription.customerId,
-						subscriptionId: subscription.subscriptionId ?? null,
-						status: subscription.status,
-						currentPeriodEnd: subscription.currentPeriodEnd ?? null,
-						cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
-						updatedAt: subscription.updatedAt
-					}
+					...subscriptionFields(subscription),
+					...(extra?.trialUsedAt !== undefined ? { trialUsedAt: extra.trialUsedAt } : {})
 				});
+		},
+
+		async putCard(uid, card) {
+			const store = await db();
+			await store.collection('users').doc(uid).update({
+				'subscription.cardOnFile': card.cardOnFile,
+				'subscription.cardUpdatedAt': card.cardUpdatedAt
+			});
 		},
 
 		async putList(uid, id, input, at) {
