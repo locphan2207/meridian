@@ -282,16 +282,21 @@ export interface ApiCheckFinding { verdict: ApiVerdict; detail: string; value: s
 
 ```ts
 export interface ApiMacroPreview extends Pick<ApiMacro, 'today' | 'next' | 'sessions' | 'partial' | 'at'> {
-  rates?: Pick<ApiPolicyRates, 'targetLow' | 'targetHigh' | 'effectiveDate'>;
+  rates?: Pick<ApiPolicyRates, 'targetLow' | 'targetHigh' | 'effectiveDate' | 'rangeSince'>;
   preview: { feature: 'macro' };
 }
 ```
 
 `next` already carries `projections` (press conference and projections). EFFR
 and SOFR, meetings, releases, projections, the curve and `sentence` are
-withheld. `partial` is cut to the reads the slice uses (`fed`, `nyfed`). The
-screen's "Set [date of last change]" has no fact behind it today — see Open
-risks.
+withheld. `partial` is cut to the reads the slice uses (`fed`, `nyfed`).
+
+**"Set [date]".** `ApiPolicyRates` gains `rangeSince?: string` (`YYYY-MM-DD`,
+#357 adds the field): the first day of the current range, derived by #361 from
+the New York Fed's reference-rate history — the source `rates` already reads —
+as the day the published target range last differed from today's. Absent when
+the history it reads cannot establish it, and then the card reads "Effective
+{effectiveDate}" (lead's call, 8 December 2026). Never a guess.
 
 ### Congress feed — `GET /api/politicians?window=`
 
@@ -416,6 +421,10 @@ client_reference_id=<uid>  subscription_data[metadata][uid]=<uid>
 customer_update[name]=never   (the email is the customer's, shown and not editable)
 ```
 
+No `automatic_tax`, and no "tax added at checkout" line on any screen (lead's
+call, 8 December 2026). Stripe Tax is an optional step on the owner's #358
+dashboard checklist; turning it on later is its own small change.
+
 Passing `customer` is what locks the email: Checkout shows the customer's
 address and does not let it be changed. #358 also updates the customer's
 email when the account's email changes (`POST /v1/customers/{id}`), so the
@@ -447,7 +456,15 @@ applies it as a no-op or an update. This is what lets sign-up return
 
 If Stripe fails, the sign-up still succeeds as a Free account and the failure
 is logged — a sign-up must not fail because a payment provider was slow, the
-same rule as the tape seed. `trialUsedAt` is then not written.
+same rule as the tape seed. `trialUsedAt` is then not written, and the trial
+is **retried** (lead's call, 8 December 2026: a new account must not lose the
+launch offer to a transient failure): on the next sign-in or the next
+`GET /api/me`, while `offerOn`, `trialUsedAt` is unset and the account has no
+subscription, the same three steps run again with the same idempotency key
+`trial:<uid>`, so a retry after a call Stripe did complete returns that
+subscription rather than a second one. A retry that fails again is logged and
+leaves the read answering Free; it never fails the sign-in or `/api/me`.
+Single-flight per uid in process, so a burst of `/api/me` reads is one call.
 
 **One per account.** `StoredAccount.trialUsedAt?: number`. Sign-up happens
 once per uid, so it is structurally one already; the field makes it a stored
@@ -549,7 +566,7 @@ choosing it opens the lock card.
 
 **Refused while locked:** `PUT` on a locked list, `POST` a third list,
 `POST`/`PATCH` a note — 402. **Allowed:** `DELETE` of a locked list or a
-kept note (see Open risks), deleting the account, the download.
+kept note (Settled, 2), deleting the account, the download.
 
 **Active list.** `activeListOf(prefs, openLists)` — a `prefs.activeList`
 naming a locked list reads as the first open list. `prefs.activeList` is
@@ -573,7 +590,8 @@ An outline; the text is written in #357 with the owner's dates.
   API call as the second allowed writer; `LAUNCH_OFFER`; kept-but-locked. The
   surviving paragraphs (no SDK, subscription in the accounts store, no `plan`
   field, `past_due` entitles, gate only in `routes/api/`, `private`, signed
-  webhook, delete cancels first, `off` gates nothing) stay, renamed.
+  webhook, delete cancels first, `off` gates nothing) stay, renamed. It says
+  that the 60-second plan memo assumes one server process, as production runs.
 - **"Things that are deliberate", "Meridian has one tier"** — replaced by
   "Plus holds six things and every lock shows a real slice"; the four
   formerly-gated features named as free.
@@ -651,7 +669,11 @@ then it navigates to `/plus`); chips and dots in `lib/shell/TopBar.svelte`,
 tokens in `src/styles/tokens.css` if the chip needs one. Phone check in
 `check:ui`.
 
-### Wave 3 — six in parallel, after #357, #358 and #359
+### Wave 3 — two groups, each starting when its dependencies have merged
+
+Following the owner's order in #367: **#360, #361, #362** start once #357
+and #359 have merged; **#363, #364, #365** start once #358 has merged (and
+#359, for `state/plus`). The groups may overlap in time; their files do not.
 
 | Issue | Owns | Notes |
 | --- | --- | --- |
@@ -672,40 +694,44 @@ in the drawer and nav is #359's, not #360/#361's; `api.ts` is #357's alone.
 `trialReminder` — from 7 days before `trialEnd`, trialing, no card;
 `cornerCardDue` — signed out, offer on, second stock opened, not on a lock,
 not dismissed; + tests), `server/billing/terms.ts` (offer), the trial in
-`accounts/index.ts` `signUp` (calling #358's `startTrial`), the sign-up box in
+`accounts/index.ts` `signUp` and its retry in `signIn` / `readAccount`
+(calling #358's `startTrial`), the sign-up box in
 `routes/(auth)/signup/+page.svelte`, the lock button's offer state in
 `lib/ui/LockCard` consumers via `state/plus`, new
 `lib/plus/OfferCorner.svelte` mounted in `routes/(app)/+layout.svelte`, the
 reminder in `lib/shell/AccountNotice.svelte`.
 
-## Open risks and calls not made here
+## Settled (lead, 8 December 2026)
 
-1. **Macro's "Set [date of last change]".** No upstream Meridian reads
-   publishes when the target range last moved; `effectiveDate` is the
-   session a rate is effective for. #361 checks whether the New York Fed's
-   reference-rate history (the source `rates` already reads) gives the last
-   day the range changed; if not, the card says "Effective {date}" and the
-   screen's wording needs the owner's nod.
-2. **Deleting locked data.** "Writes are refused while locked" is read as
-   create and edit. Deleting a kept note or a locked list is allowed, so a
-   person can remove a piece of their own private data without paying.
-   Refusing it would leave only whole-account deletion.
-3. **Which two lists are open** on Free: the first two in stored order.
-   Deleting one opens the next.
-4. **E badges.** `earlier` gives a free reader each older print's EPS against
-   its estimate, because the badges' words say so — the owner kept the badges
-   (#360). If the badges were meant to drop to the newest print on Free, drop
-   `earlier`.
-5. **The trial when Stripe is down at sign-up**: the account is Free and is
-   not offered the trial again. Alternative: retry on next sign-in while the
-   offer runs.
-6. **Card on file** depends on `customer.updated`; the portal sets the
-   default payment method, so it arrives. If it is missed, a reminder shows
-   for a trial that will in fact convert — harmless, and the account page's
-   trial state reads Stripe's status either way.
-7. **Tax.** The plans page says "tax added at checkout where it applies";
-   that needs Stripe Tax (`automatic_tax[enabled]=true`) switched on in the
-   dashboard, or the line comes out. #358 asks the owner.
-8. **Plan reads** cost a Firestore read per signed-in gated request, memoised
-   60 s per process — sound on one VM, wrong if production ever runs two.
-9. **The insider check's "today"** on a slice is the server's New York date.
+1. **Macro "Set [date]"** is `rangeSince`, derived by #361 from the New York
+   Fed's reference-rate history; where that cannot establish it, the card
+   reads "Effective {date}". No owner wording needed.
+2. **Deleting** a kept note or a locked list is allowed, for privacy. Create
+   and edit are refused with 402.
+3. **Free's open lists** are the first two in stored order; deleting one
+   opens the next.
+4. **E badges** stay for older prints through `earlier` — intended, per #360.
+5. **Stripe down at sign-up**: the account is Free and logged, and the trial
+   is retried on the next sign-in or `GET /api/me` while the offer runs,
+   `trialUsedAt` is unset and no subscription exists, with the same
+   idempotency key (§4).
+6. **Tax**: built without `automatic_tax` and without the "tax added at
+   checkout" line; Stripe Tax is an optional owner step in #358.
+7. **The 60-second plan memo** on one VM is accepted; CLAUDE.md says it
+   assumes one process.
+8. **The insider check's "today"** on a slice is the server's New York date,
+   accepted.
+9. **Wave timing** follows the owner's order (§8).
+
+## Risks that remain
+
+1. **Card on file** depends on `customer.updated`. The portal sets the
+   customer's default payment method, so it arrives; if one were missed, the
+   trial reminder would show for a trial that will in fact convert. The
+   account page's trial state reads Stripe's status either way.
+2. **One process.** The plan memo and the trial retry's single-flight are
+   in-process; a second production instance would need both moved, and
+   CLAUDE.md will say so.
+3. **`rangeSince`'s source.** If the New York Fed's history read is shorter
+   than the time since the last change, the date cannot be established and the
+   card falls back to "Effective {date}" — correct, but less than the screen.
