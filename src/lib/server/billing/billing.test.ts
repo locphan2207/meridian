@@ -542,3 +542,387 @@ describe('openPortal', () => {
 		await expect(billing.openPortal(session)).resolves.toMatchObject({ url: expect.any(String) });
 	});
 });
+
+/* ---- #358: two prices, the trial, the card ------------------------------- */
+
+const { MEMORY_PRICES } = await import('./payments-memory');
+const { plusTerms } = await import('./terms');
+
+/** A subscription event naming a price, a trial and an end, as Stripe sends it. */
+function fullBody(input: {
+	type?: string;
+	customerId: string;
+	status: string;
+	at: number;
+	priceId?: string;
+	interval?: string;
+	trialEnd?: number;
+	endedAt?: number;
+}): string {
+	return JSON.stringify({
+		id: `evt_${input.at}_full`,
+		type: input.type ?? 'customer.subscription.updated',
+		created: Math.floor(input.at / 1000),
+		data: {
+			object: {
+				id: 'sub_full',
+				object: 'subscription',
+				customer: input.customerId,
+				status: input.status,
+				cancel_at_period_end: false,
+				trial_end: input.trialEnd ? Math.floor(input.trialEnd / 1000) : null,
+				ended_at: input.endedAt ? Math.floor(input.endedAt / 1000) : null,
+				items: {
+					data: [
+						{
+							current_period_end: Math.floor((input.at + 30 * 86_400_000) / 1000),
+							price: { id: input.priceId ?? MEMORY_PRICES.month, recurring: { interval: input.interval ?? 'month' } }
+						}
+					]
+				}
+			}
+		}
+	});
+}
+
+/** A `customer.updated`, with or without a default payment method. */
+function customerBody(customerId: string, at: number, card: boolean): string {
+	return JSON.stringify({
+		id: `evt_${at}_cus`,
+		type: 'customer.updated',
+		created: Math.floor(at / 1000),
+		data: {
+			object: {
+				id: customerId,
+				object: 'customer',
+				invoice_settings: { default_payment_method: card ? 'pm_card_visa' : null }
+			}
+		}
+	});
+}
+
+const stored = async (uid: string) => (await drivers().store.read(uid))!;
+
+describe('startCheckout (#358)', () => {
+	it.each([undefined, 'weekly', 'MONTH', 1])('refuses interval %s with a 422 naming interval', async (interval) => {
+		const { session } = await signedUp();
+		await expect(billing.startCheckout(session, { interval, returnTo: '/macro' })).rejects.toMatchObject({
+			name: 'InvalidInput',
+			field: 'interval'
+		});
+		// Nothing was created on the way to the refusal.
+		expect((await stored(session.uid)).subscription).toBeUndefined();
+	});
+
+	it('answers the 422 in the repo\'s shape', async () => {
+		const { session } = await signedUp();
+		const response = await billing
+			.startCheckout(session, { interval: 'fortnight' })
+			.then(() => new Response(), billing.billingFailure);
+		expect(response.status).toBe(422);
+		expect(await response.json()).toMatchObject({ status: 422, field: 'interval', code: 'interval_invalid' });
+	});
+
+	it.each(['month', 'year'] as const)('subscribes on the %sly price, returning to the welcome page', async (interval) => {
+		const { session, uid } = await signedUp();
+		const { url } = await billing.startCheckout(session, { interval, returnTo: '/politicians/P000197' });
+		// The memory driver sends the browser straight to `success_url`.
+		expect(url).toBe('http://localhost:5173/plus/welcome?return=%2Fpoliticians%2FP000197');
+		expect((await stored(uid)).subscription).toMatchObject({
+			status: 'active',
+			interval,
+			priceId: MEMORY_PRICES[interval]
+		});
+	});
+
+	it('hands Stripe a same-site path or /terminal, never a URL', async () => {
+		const checkoutUrl = vi.fn(memoryPayments().checkoutUrl);
+		setPayments({ ...memoryPayments(), checkoutUrl } satisfies Payments);
+		const { session } = await signedUp();
+
+		await billing.startCheckout(session, { interval: 'month', returnTo: 'https://evil.example/' });
+		expect(checkoutUrl.mock.calls[0][0]).toMatchObject({
+			successUrl: 'http://localhost:5173/plus/welcome?return=%2Fterminal',
+			cancelUrl: 'http://localhost:5173/terminal?checkout=closed'
+		});
+	});
+
+	it('cancels back to the page the sheet opened on', async () => {
+		const checkoutUrl = vi.fn(memoryPayments().checkoutUrl);
+		setPayments({ ...memoryPayments(), checkoutUrl } satisfies Payments);
+		const { session } = await signedUp();
+
+		await billing.startCheckout(session, { interval: 'year', returnTo: '/terminal/nvda/earnings' });
+		expect(checkoutUrl.mock.calls[0][0]).toMatchObject({
+			interval: 'year',
+			cancelUrl: 'http://localhost:5173/terminal/NVDA/earnings?checkout=closed'
+		});
+	});
+
+	it('refuses a trialing account with 409 — it keeps Plus through the portal', async () => {
+		const { session, uid } = await signedUp();
+		await billing.startTrial(uid);
+		await expect(billing.startCheckout(session, MONTHLY)).rejects.toMatchObject({
+			status: 409,
+			code: 'already_subscribed'
+		});
+	});
+});
+
+describe('startTrial (#358, for #366)', () => {
+	it('stores a 90-day trial on the monthly price and trialUsedAt in the same write', async () => {
+		const { uid } = await signedUp();
+		const put = vi.spyOn(drivers().store, 'putSubscription');
+
+		const view = await billing.startTrial(uid, 1_000);
+
+		expect(put).toHaveBeenLastCalledWith(uid, expect.objectContaining({ status: 'trialing' }), { trialUsedAt: 1_000 });
+		const account = await stored(uid);
+		expect(account.trialUsedAt).toBe(1_000);
+		expect(account.subscription).toMatchObject({
+			status: 'trialing',
+			interval: 'month',
+			priceId: MEMORY_PRICES.month,
+			cardOnFile: false
+		});
+		const days = (account.subscription!.trialEnd! - account.subscription!.updatedAt) / 86_400_000;
+		expect(days).toBe(90);
+		expect(view).toMatchObject({ status: 'trialing', interval: 'month', cardOnFile: false });
+		expect(await planOf(uid)).toBe('plus');
+	});
+
+	it('gives one trial an account: a second call creates nothing', async () => {
+		const { uid } = await signedUp();
+		const createTrial = vi.fn(memoryPayments().createTrial);
+		setPayments({ ...memoryPayments(), createTrial } satisfies Payments);
+
+		await billing.startTrial(uid);
+		await billing.startTrial(uid);
+		expect(createTrial).toHaveBeenCalledOnce();
+	});
+
+	it('creates none for an account that has held a subscription', async () => {
+		const { session, uid } = await signedUp();
+		await billing.startCheckout(session, MONTHLY);
+		const createTrial = vi.fn(memoryPayments().createTrial);
+		setPayments({ ...memoryPayments(), createTrial } satisfies Payments);
+
+		await billing.startTrial(uid);
+		expect(createTrial).not.toHaveBeenCalled();
+	});
+
+	it('writes nothing when the provider fails, so the account stays Free', async () => {
+		const { uid } = await signedUp();
+		setPayments({
+			...memoryPayments(),
+			createTrial: async () => {
+				throw new billing.BillingError(503, 'Payments are unavailable — try again', 'stripe_unreachable');
+			}
+		} satisfies Payments);
+
+		await expect(billing.startTrial(uid)).rejects.toMatchObject({ status: 503 });
+		const account = await stored(uid);
+		expect(account.trialUsedAt).toBeUndefined();
+		expect(await planOf(uid)).toBe('free');
+	});
+
+	it('lets the webhook for the same trial land on it as an update', async () => {
+		const { uid } = await signedUp();
+		await billing.startTrial(uid);
+		const customerId = (await customerOf(uid))!;
+
+		const trialEnd = NOW + 90 * 86_400_000;
+		await deliver(fullBody({ type: 'customer.subscription.created', customerId, status: 'trialing', at: NOW, trialEnd }));
+		expect((await stored(uid)).subscription).toMatchObject({ status: 'trialing', trialEnd: Math.floor(trialEnd / 1000) * 1000 });
+		expect((await stored(uid)).trialUsedAt).toBeDefined();
+	});
+});
+
+describe('handleWebhook (#358 fields)', () => {
+	async function trialing() {
+		const { session, uid } = await signedUp();
+		await billing.startTrial(uid);
+		return { session, uid, customerId: (await customerOf(uid))! };
+	}
+
+	it('stores trial_end, ended_at, interval and the price', async () => {
+		const { uid, customerId } = await trialing();
+		const trialEnd = NOW + 10 * 86_400_000;
+		const endedAt = NOW + 1_000;
+
+		await deliver(fullBody({ customerId, status: 'trialing', at: NOW, trialEnd, interval: 'month' }));
+		expect((await stored(uid)).subscription).toMatchObject({
+			trialEnd: Math.floor(trialEnd / 1000) * 1000,
+			interval: 'month',
+			priceId: MEMORY_PRICES.month
+		});
+
+		await deliver(
+			fullBody({
+				type: 'customer.subscription.deleted',
+				customerId,
+				status: 'canceled',
+				at: NOW + 2_000,
+				endedAt,
+				priceId: MEMORY_PRICES.year,
+				interval: 'year'
+			}),
+			NOW + 2_000
+		);
+		expect((await stored(uid)).subscription).toMatchObject({
+			status: 'canceled',
+			endedAt: Math.floor(endedAt / 1000) * 1000,
+			interval: 'year'
+		});
+		expect((await stored(uid)).subscription).not.toHaveProperty('trialEnd');
+	});
+
+	it('stores no interval for a price that is neither configured price', async () => {
+		const { uid, customerId } = await trialing();
+		await deliver(fullBody({ customerId, status: 'active', at: NOW, priceId: 'price_made_by_hand', interval: 'month' }));
+		const subscription = (await stored(uid)).subscription!;
+		expect(subscription.priceId).toBe('price_made_by_hand');
+		expect(subscription).not.toHaveProperty('interval');
+	});
+
+	it('stores cardOnFile from customer.updated, and /api/me reports it', async () => {
+		const { uid, customerId } = await trialing();
+		await deliver(customerBody(customerId, NOW, true));
+
+		const account = await stored(uid);
+		expect(account.subscription).toMatchObject({ cardOnFile: true, cardUpdatedAt: Math.floor(NOW / 1000) * 1000 });
+		const view = accountOps.toAccount(account, 0);
+		expect(view.subscription).toMatchObject({ status: 'trialing', interval: 'month', cardOnFile: true });
+		expect(view.subscription?.trialEnd).toEqual(expect.any(Number));
+		// What the browser never sees.
+		expect(view.subscription).not.toHaveProperty('priceId');
+		expect(view.subscription).not.toHaveProperty('customerId');
+	});
+
+	it('keeps the card when a subscription event lands after it, and the reverse', async () => {
+		const { uid, customerId } = await trialing();
+		await deliver(customerBody(customerId, NOW, true));
+		await deliver(fullBody({ customerId, status: 'active', at: NOW }));
+		expect((await stored(uid)).subscription).toMatchObject({ status: 'active', cardOnFile: true });
+
+		// A subscription event stamped later does not make an older card event stale…
+		await deliver(fullBody({ customerId, status: 'active', at: NOW + 5_000 }), NOW + 5_000);
+		await deliver(customerBody(customerId, NOW + 1_000, false), NOW + 1_000);
+		expect((await stored(uid)).subscription).toMatchObject({ status: 'active', cardOnFile: false });
+	});
+
+	it('drops a stale card event, and a redelivered one changes nothing', async () => {
+		const { uid, customerId } = await trialing();
+		await deliver(customerBody(customerId, NOW + 2_000, true), NOW + 2_000);
+		await deliver(customerBody(customerId, NOW, false));
+		expect((await stored(uid)).subscription?.cardOnFile).toBe(true);
+		await deliver(customerBody(customerId, NOW + 2_000, true), NOW + 2_000);
+		expect((await stored(uid)).subscription?.cardOnFile).toBe(true);
+	});
+
+	it('ignores customer.updated for a customer with no account, and acknowledges trial_will_end', async () => {
+		await expect(deliver(customerBody('cus_nobody', NOW, true))).resolves.toBeUndefined();
+		const body = JSON.stringify({ id: 'evt_t', type: 'customer.subscription.trial_will_end', created: 1, data: { object: {} } });
+		await expect(deliver(body)).resolves.toBeUndefined();
+	});
+
+	it('refuses a forged customer.updated', async () => {
+		const { uid, customerId } = await trialing();
+		const body = customerBody(customerId, NOW, true);
+		await expect(billing.handleWebhook(body, signPayload(body, 'whsec_forged', NOW), NOW)).rejects.toMatchObject({
+			status: 400
+		});
+		expect((await stored(uid)).subscription?.cardOnFile).toBe(false);
+	});
+});
+
+describe('openPortal (#358)', () => {
+	it('returns to Account › Plan & billing, with or without the card flow', async () => {
+		const portalUrl = vi.fn(memoryPayments().portalUrl);
+		setPayments({ ...memoryPayments(), portalUrl } satisfies Payments);
+		const { session } = await signedUp();
+		await billing.startCheckout(session, MONTHLY);
+
+		await billing.openPortal(session);
+		await billing.openPortal(session, { flow: 'payment_method_update' });
+		expect(portalUrl.mock.calls[0][0]).toEqual({
+			customerId: expect.any(String),
+			returnUrl: 'http://localhost:5173/account#billing'
+		});
+		expect(portalUrl.mock.calls[1][0]).toMatchObject({ flow: 'payment_method_update' });
+	});
+
+	it.each(['cancel', '', null, 7])('refuses flow %s with a 422 naming flow', async (flow) => {
+		const { session } = await signedUp();
+		await billing.startCheckout(session, MONTHLY);
+		await expect(billing.openPortal(session, { flow })).rejects.toMatchObject({ name: 'InvalidInput', field: 'flow' });
+	});
+});
+
+describe('plusTerms (#358)', () => {
+	it('answers the memory driver\'s prices, USD 200 and 2000', async () => {
+		expect(await plusTerms()).toEqual({
+			billable: true,
+			prices: { month: { amount: 200, currency: 'usd' }, year: { amount: 2000, currency: 'usd' } }
+		});
+	});
+
+	it('leaves prices out when the read fails — never a literal', async () => {
+		setPayments({
+			...memoryPayments(),
+			prices: async () => {
+				throw new billing.BillingError(502, 'Prices are unavailable', 'stripe_price');
+			}
+		} satisfies Payments);
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		expect(await plusTerms()).toEqual({ billable: true });
+		warn.mockRestore();
+	});
+
+	it('is billable: false and carries no prices while billing is off', async () => {
+		process.env.BILLING_DRIVER = 'off';
+		resetBillingConfig();
+		expect(await plusTerms()).toEqual({ billable: false });
+	});
+});
+
+describe('the account email follows onto the customer (#358)', () => {
+	it('updates the customer when a change-email link is applied, and only then', async () => {
+		const updateCustomerEmail = vi.fn(async (_c: string, _e: string) => {});
+		setPayments({ ...memoryPayments(), updateCustomerEmail } satisfies Payments);
+		const { session, caller } = await signedUp();
+		await billing.startCheckout(session, MONTHLY);
+
+		const identity = drivers().identity as ReturnType<typeof memoryIdentity>;
+		const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+		const confirm = identity.mintActionCode({ mode: 'verifyEmail', email: ACCOUNT.email })!;
+		await accountOps.applyActionCode({ mode: 'verifyEmail', oobCode: confirm }, caller);
+		// A confirmation does not change the address: nothing to follow.
+		expect(updateCustomerEmail).not.toHaveBeenCalled();
+
+		const change = identity.mintActionCode({ mode: 'verifyAndChangeEmail', email: ACCOUNT.email, to: 'ada@engine.org' })!;
+		await accountOps.applyActionCode({ mode: 'verifyAndChangeEmail', oobCode: change }, caller);
+		log.mockRestore();
+
+		expect(updateCustomerEmail).toHaveBeenCalledWith(await customerOf(session.uid), 'ada@engine.org');
+	});
+
+	it('never fails the change when the provider does', async () => {
+		setPayments({
+			...memoryPayments(),
+			updateCustomerEmail: async () => {
+				throw new Error('down');
+			}
+		} satisfies Payments);
+		const { session, caller } = await signedUp();
+		await billing.startCheckout(session, MONTHLY);
+
+		const identity = drivers().identity as ReturnType<typeof memoryIdentity>;
+		const quiet = [vi.spyOn(console, 'info'), vi.spyOn(console, 'error')].map((s) => s.mockImplementation(() => {}));
+		const change = identity.mintActionCode({ mode: 'verifyAndChangeEmail', email: ACCOUNT.email, to: 'ada@engine.org' })!;
+		await expect(
+			accountOps.applyActionCode({ mode: 'verifyAndChangeEmail', oobCode: change }, caller)
+		).resolves.toMatchObject({ email: 'ada@engine.org' });
+		quiet.forEach((s) => s.mockRestore());
+	});
+});
