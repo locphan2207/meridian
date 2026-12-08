@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { sessionOf, sessionWord } from '$lib/domain/session';
 	import { tape } from '$lib/state/tape.svelte';
 	import AccountMenu from './AccountMenu.svelte';
 
@@ -36,8 +37,10 @@
 	 * read as today's date, and a reader took it for wrong. The session word
 	 * and its dot are all the bar says, on one line at every width.
 	 */
-	const session = $derived(tape.overview?.status ?? '');
-	const marketOpen = $derived(session.toLowerCase() === 'open');
+	const session = $derived(sessionWord(tape.overview?.status, tape.overview?.session));
+	const marketOpen = $derived(
+		(tape.overview?.session ?? sessionOf(tape.overview?.status)) === 'regular'
+	);
 </script>
 
 <div class="cluster">

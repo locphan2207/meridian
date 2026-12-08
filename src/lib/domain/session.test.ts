@@ -8,7 +8,8 @@ import {
 	prevailing,
 	sessionDay,
 	sessionOf,
-	sessionTag
+	sessionTag,
+	sessionWord
 } from './session';
 
 describe('sessionOf', () => {
@@ -99,5 +100,25 @@ describe('the map: closeTag, closeBasis and sessionDay', () => {
 	it('still says it is a close when the session could not be dated', () => {
 		expect(closeTag('post', undefined)).toBe('Last close');
 		expect(closeBasis('post', undefined)).toBe("the last session's move");
+	});
+});
+
+describe('sessionWord', () => {
+	it('keeps the exchange\'s own word where it is one we know', () => {
+		expect(sessionWord('Open', 'regular')).toBe('Open');
+		expect(sessionWord('After-Hours', 'post')).toBe('After-Hours');
+		expect(sessionWord('Pre Market', 'pre')).toBe('Pre Market');
+	});
+
+	it('gives the short word for a long one that names no session', () => {
+		expect(sessionWord('U.S. Trading Session', 'regular')).toBe('Open');
+		expect(sessionWord('Global Trading Session', 'post')).toBe('After Hours');
+		expect(sessionWord('Global Trading Session', 'pre')).toBe('Pre Market');
+		expect(sessionWord('Global Trading Session', 'closed')).toBe('Closed');
+	});
+
+	it('prints the word as sent when no session is known, and nothing for none', () => {
+		expect(sessionWord('U.S. Trading Session', undefined)).toBe('U.S. Trading Session');
+		expect(sessionWord(undefined, undefined)).toBe('');
 	});
 });

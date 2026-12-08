@@ -39,6 +39,28 @@ export function sessionOf(status: string | undefined): TapeSession | undefined {
 	return undefined;
 }
 
+/**
+ * The word the top bar prints for the session: Nasdaq's own when `sessionOf`
+ * knows it ("Open", "Pre Market", "After Hours", "Closed"), else the short word
+ * for the session the tape was measured in.
+ *
+ * The per-symbol quote began answering "U.S. Trading Session" in the regular
+ * session and "Global Trading Session" outside it (8 December 2026) — words
+ * that name no session and ran 13px past a 390px bar. Printed as sent they
+ * overflowed the row, so an unrecognised word gives way to the same short word
+ * the exchange sends for that session. With neither a known word nor a known
+ * session there is nothing honest to print but the word as sent.
+ */
+export function sessionWord(status: string | undefined, session: TapeSession | undefined): string {
+	const word = (status ?? '').trim();
+	if (sessionOf(word)) return word;
+	if (session === 'regular') return 'Open';
+	if (session === 'pre') return 'Pre Market';
+	if (session === 'post') return 'After Hours';
+	if (session === 'closed') return 'Closed';
+	return word;
+}
+
 /** True for the sessions whose moves run from the last close rather than over a day. */
 export const isExtended = (session: TapeSession | undefined): boolean =>
 	session === 'pre' || session === 'post';
