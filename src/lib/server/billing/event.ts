@@ -12,48 +12,21 @@
  * guesses, because the thing being guessed at is whether someone is paying.
  */
 
-import { isSubscriptionStatus } from '$lib/domain/billing';
+import { customerFacts, subscriptionFacts, toMs } from '$lib/domain/stripe';
+import type { PlusPriceIds } from '$lib/domain/stripe';
 import { BillingError } from './ports';
 import type { BillingEvent } from './ports';
 import { verifySignature } from './signature';
 
-/** Stripe sends ids as strings, or as expanded objects when asked to. */
-function idOf(value: unknown): string {
-	if (typeof value === 'string') return value;
-	if (value && typeof value === 'object' && typeof (value as { id?: unknown }).id === 'string') {
-		return (value as { id: string }).id;
-	}
-	return '';
-}
-
-/** Unix seconds to epoch ms, or `undefined` for anything that is not a number. */
-export function toMs(value: unknown): number | undefined {
-	return typeof value === 'number' && Number.isFinite(value) ? value * 1000 : undefined;
-}
-
-interface StripeSubscription {
-	id?: unknown;
-	customer?: unknown;
-	status?: unknown;
-	cancel_at_period_end?: unknown;
-	current_period_end?: unknown;
-	items?: { data?: { current_period_end?: unknown }[] };
-	metadata?: { uid?: unknown };
-}
-
 /**
- * The period end, from wherever this API version keeps it.
+ * The four event types this app acts on — and the four the dashboard's
+ * webhook endpoint subscribes to, exactly.
  *
- * It was a field on the subscription, and in later versions it moved onto the
- * subscription's items. Reading both means neither driver cares which version
- * the Stripe account is pinned to.
- */
-function periodEnd(subscription: StripeSubscription): number | undefined {
-	return toMs(subscription.current_period_end) ?? toMs(subscription.items?.data?.[0]?.current_period_end);
-}
-
-/**
- * The three event types this app acts on.
+ * The three subscription events write the subscription's half of the record;
+ * `customer.updated` writes the card's half (`cardOnFile`), under its own
+ * stamp so the two cannot overwrite each other (`withCard` in
+ * `domain/billing.ts`). `customer.subscription.trial_will_end` is not here:
+ * the trial reminder is in-app, computed from `trialEnd`.
  *
  * `checkout.session.completed` is deliberately not among them. It would be the
  * obvious place to learn that someone subscribed, but the customer-to-account
@@ -65,7 +38,8 @@ function periodEnd(subscription: StripeSubscription): number | undefined {
 const HANDLED = new Set([
 	'customer.subscription.created',
 	'customer.subscription.updated',
-	'customer.subscription.deleted'
+	'customer.subscription.deleted',
+	'customer.updated'
 ]);
 
 export function readStripeEvent(input: {
@@ -73,6 +47,8 @@ export function readStripeEvent(input: {
 	signature: string;
 	secret: string;
 	now: number;
+	/** The configured Plus prices: a subscription on any other price stores no `interval`. */
+	prices: PlusPriceIds;
 }): BillingEvent {
 	const failure = verifySignature({
 		raw: input.raw,
@@ -103,31 +79,25 @@ export function readStripeEvent(input: {
 
 	if (!HANDLED.has(type)) return { kind: 'ignored', at, type };
 
-	const object = (event.data?.object ?? {}) as StripeSubscription;
-	const customerId = idOf(object.customer);
-	const subscriptionId = idOf(object.id);
-	const status = object.status;
+	const object = event.data?.object;
+
+	if (type === 'customer.updated') {
+		const customer = customerFacts(object);
+		if (!customer) {
+			console.warn(`[meridian] unreadable ${type}`);
+			return { kind: 'ignored', at, type };
+		}
+		return { kind: 'customer', at, ...customer };
+	}
 
 	// A subscription event we cannot read is not one to guess at. Ignoring it
 	// leaves the stored record exactly as it was, which is the state we already
 	// believed and the only safe thing to believe about someone's money.
-	if (!customerId || !subscriptionId || !isSubscriptionStatus(status)) {
-		console.warn(`[meridian] unreadable ${type} — customer ${customerId || '?'}`);
+	const facts = subscriptionFacts(object, at, input.prices);
+	if (!facts) {
+		console.warn(`[meridian] unreadable ${type}`);
 		return { kind: 'ignored', at, type };
 	}
 
-	const signal: Extract<BillingEvent, { kind: 'subscription' }> = {
-		kind: 'subscription',
-		at,
-		customerId,
-		subscriptionId,
-		status,
-		cancelAtPeriodEnd: object.cancel_at_period_end === true
-	};
-
-	const ends = periodEnd(object);
-	if (ends !== undefined) signal.currentPeriodEnd = ends;
-	if (typeof object.metadata?.uid === 'string') signal.uid = object.metadata.uid;
-
-	return signal;
+	return { kind: 'subscription', ...facts };
 }

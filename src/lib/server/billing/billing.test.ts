@@ -92,6 +92,9 @@ async function signedUp(email = ACCOUNT.email) {
  */
 const NOW = Date.now() + 60_000;
 
+/** A checkout body as the upgrade sheet sends it. */
+const MONTHLY = { interval: 'month', returnTo: '/terminal/NVDA/earnings' } as const;
+
 /** A Stripe `customer.subscription.*` body, as Stripe would send it. */
 function eventBody(input: {
 	type?: string;
@@ -159,9 +162,9 @@ describe('startCheckout', () => {
 		const { uid } = await signedUp();
 		expect(await customerOf(uid)).toBeUndefined();
 
-		await billing.startCheckout((await signedUp('two@desk.com')).session);
+		await billing.startCheckout((await signedUp('two@desk.com')).session, MONTHLY);
 		const { session, uid: mine } = await signedUp('three@desk.com');
-		await billing.startCheckout(session);
+		await billing.startCheckout(session, MONTHLY);
 
 		expect(await customerOf(mine)).toBeTruthy();
 	});
@@ -172,10 +175,10 @@ describe('startCheckout', () => {
 	 */
 	it('refuses when the account is already Plus', async () => {
 		const { session, uid } = await signedUp();
-		await billing.startCheckout(session);
+		await billing.startCheckout(session, MONTHLY);
 		expect(await planOf(uid)).toBe('plus');
 
-		await expect(billing.startCheckout(session)).rejects.toMatchObject({
+		await expect(billing.startCheckout(session, MONTHLY)).rejects.toMatchObject({
 			status: 409,
 			code: 'already_subscribed'
 		});
@@ -187,7 +190,7 @@ describe('startCheckout', () => {
 		// a response — so the class name is what identifies it here.
 		const outcomes = await Promise.all(
 			Array.from({ length: 12 }, () =>
-				billing.startCheckout(session).then(
+				billing.startCheckout(session, MONTHLY).then(
 					() => 'ok',
 					(e: Error) => e.name
 				)
@@ -217,7 +220,7 @@ describe('handleWebhook', () => {
 	 */
 	it('grants nothing on a forged upgrade', async () => {
 		const { session, uid } = await signedUp();
-		await billing.startCheckout(session);
+		await billing.startCheckout(session, MONTHLY);
 		await deliver(eventBody({ customerId: (await customerOf(uid))!, status: 'canceled', at: NOW }));
 		expect(await planOf(uid)).toBe('free');
 
@@ -231,7 +234,7 @@ describe('handleWebhook', () => {
 
 	it('drives the subscription lifecycle', async () => {
 		const { session, uid } = await signedUp();
-		await billing.startCheckout(session);
+		await billing.startCheckout(session, MONTHLY);
 		const customerId = (await customerOf(uid))!;
 
 		expect(await planOf(uid)).toBe('plus');
@@ -266,7 +269,7 @@ describe('handleWebhook', () => {
 	 */
 	it('keeps serving a subscription cancelled at period end', async () => {
 		const { session, uid } = await signedUp();
-		await billing.startCheckout(session);
+		await billing.startCheckout(session, MONTHLY);
 		const customerId = (await customerOf(uid))!;
 
 		await deliver(
@@ -287,7 +290,7 @@ describe('handleWebhook', () => {
 	 */
 	it('refuses a stale event that would revive a cancelled subscription', async () => {
 		const { session, uid } = await signedUp();
-		await billing.startCheckout(session);
+		await billing.startCheckout(session, MONTHLY);
 		const customerId = (await customerOf(uid))!;
 
 		await deliver(
@@ -309,7 +312,7 @@ describe('handleWebhook', () => {
 	/* Stripe retries anything it does not get a 2xx for. */
 	it('is idempotent under redelivery', async () => {
 		const { session, uid } = await signedUp();
-		await billing.startCheckout(session);
+		await billing.startCheckout(session, MONTHLY);
 		const customerId = (await customerOf(uid))!;
 
 		const body = eventBody({ customerId, status: 'active', at: NOW + 1000 });
@@ -343,7 +346,7 @@ describe('handleWebhook', () => {
 	/* A status we cannot recognise must cost access, never grant it. */
 	it('ignores a subscription carrying an unknown status', async () => {
 		const { session, uid } = await signedUp();
-		await billing.startCheckout(session);
+		await billing.startCheckout(session, MONTHLY);
 		const customerId = (await customerOf(uid))!;
 
 		await deliver(eventBody({ customerId, status: 'transcended', at: NOW + 1000 }), NOW + 1000);
@@ -375,7 +378,7 @@ describe('requireFeature', () => {
 
 	it('serves a Plus account every feature', async () => {
 		const { session } = await signedUp();
-		await billing.startCheckout(session);
+		await billing.startCheckout(session, MONTHLY);
 
 		for (const feature of ['earnings', 'ownership', 'macro', 'congress', 'notes', 'lists'] as const) {
 			await expect(billing.requireFeature(locals(session), feature)).resolves.toBeUndefined();
@@ -384,7 +387,7 @@ describe('requireFeature', () => {
 
 	it('closes again when the subscription lapses, without waiting out the memo', async () => {
 		const { session, uid } = await signedUp();
-		await billing.startCheckout(session);
+		await billing.startCheckout(session, MONTHLY);
 		await expect(billing.requireFeature(locals(session), 'earnings')).resolves.toBeUndefined();
 
 		await deliver(
@@ -424,7 +427,7 @@ describe('access', () => {
 	it('gives a free account the slice and a Plus account the whole', async () => {
 		const { session } = await signedUp();
 		expect(await billing.access(locals(session), 'macro')).toBe('preview');
-		await billing.startCheckout(session);
+		await billing.startCheckout(session, MONTHLY);
 		expect(await billing.access(locals(session), 'macro')).toBe('whole');
 	});
 
@@ -500,7 +503,7 @@ describe('stopBillingForDeletion', () => {
 		setPayments({ ...base, cancelSubscription } satisfies Payments);
 
 		const { session } = await signedUp();
-		await billing.startCheckout(session);
+		await billing.startCheckout(session, MONTHLY);
 		await billing.stopBillingForDeletion(session);
 
 		expect(cancelSubscription).toHaveBeenCalledOnce();
@@ -535,7 +538,7 @@ describe('openPortal', () => {
 
 	it('opens once there is a customer to manage', async () => {
 		const { session } = await signedUp();
-		await billing.startCheckout(session);
+		await billing.startCheckout(session, MONTHLY);
 		await expect(billing.openPortal(session)).resolves.toMatchObject({ url: expect.any(String) });
 	});
 });

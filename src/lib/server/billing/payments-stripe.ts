@@ -2,8 +2,8 @@
  * Stripe, driven from this server over its REST API.
  *
  * No SDK, for the reason `identity-gcp.ts` calls Identity Platform's REST
- * endpoints by hand: everything this app needs is four form-encoded `POST`s and
- * one HMAC, and a dependency that ships a retry policy, a telemetry client and a
+ * endpoints by hand: everything this app needs is a handful of form-encoded
+ * `POST`s, two price reads and one HMAC, and a dependency that ships a retry policy, a telemetry client and a
  * pinned HTTP stack is a large thing to take on for that.
  *
  * ## The browser never talks to Stripe with anything we gave it
@@ -25,12 +25,25 @@
  * (the subscription, and its items in later versions), so either answer works.
  */
 
+import { TRIAL_DAYS } from '$lib/domain/billing';
+import { priceFacts, subscriptionFacts } from '$lib/domain/stripe';
+import { cached } from '$lib/server/cache';
 import { billingConfig } from './config';
 import { readStripeEvent } from './event';
 import { BillingError } from './ports';
-import type { Payments } from './ports';
+import type { Payments, PlusPrices } from './ports';
+
+/** How long a price is held: it changes when the owner edits the dashboard, which is rarely. */
+const PRICE_TTL_MS = 3_600_000;
+
 
 const API = 'https://api.stripe.com/v1';
+
+/** Test seam: the `fetch` this driver calls, so a suite can assert every request body. */
+let send: typeof fetch = (...args) => fetch(...args);
+export function setStripeFetch(next: typeof fetch | undefined): void {
+	send = next ?? ((...args) => fetch(...args));
+}
 
 /** Long enough to fail a hung socket, short enough not to hold a handler open. */
 const TIMEOUT_MS = 10_000;
@@ -88,9 +101,11 @@ async function call<T>(
 	};
 	if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
 
+	if (options.body === undefined && (options.method ?? 'POST') === 'GET') delete headers['Content-Type'];
+
 	let response: Response;
 	try {
-		response = await fetch(`${API}${path}`, {
+		response = await send(`${API}${path}`, {
 			method: options.method ?? 'POST',
 			headers,
 			body: options.body,
@@ -152,24 +167,31 @@ export function stripePayments(): Payments {
 			return created.id;
 		},
 
-		async checkoutUrl({ customerId, uid, successUrl, cancelUrl }) {
-			const { priceId } = billingConfig();
+		async updateCustomerEmail(customerId, email) {
+			await call(`/customers/${encodeURIComponent(customerId)}`, { body: form({ email }) });
+		},
+
+		async checkoutUrl({ customerId, uid, interval, successUrl, cancelUrl }) {
+			const price = billingConfig().prices[interval];
 
 			const session = await call<{ url?: string }>('/checkout/sessions', {
 				body: form({
 					mode: 'subscription',
+					// Opening on the customer is what locks the email: Checkout shows
+					// the customer's address and does not let it be changed, so the
+					// receipt goes to the account's address (design §4).
 					customer: customerId,
-					line_items: [{ price: priceId, quantity: 1 }],
+					line_items: [{ price, quantity: 1 }],
 					success_url: successUrl,
 					cancel_url: cancelUrl,
 					client_reference_id: uid,
 					// Stamped on the subscription itself, so every later webhook about
 					// it carries the uid even though the customer id is what resolves it.
 					subscription_data: { metadata: { uid } },
-					// Without this, a second click after an abandoned checkout can leave
-					// a customer with two active subscriptions for the same product.
-					// Stripe refuses the second one when this is set.
+					customer_update: { name: 'never' },
 					allow_promotion_codes: false
+					// No `automatic_tax` (lead, 8 December 2026): Stripe Tax is an
+					// optional dashboard step, and turning it on is its own change.
 				})
 				// No idempotency key: a fresh click after abandoning a checkout is a
 				// genuinely new session, and replaying an expired one is worse UX than
@@ -185,9 +207,63 @@ export function stripePayments(): Payments {
 			return { url: session.url };
 		},
 
-		async portalUrl({ customerId, returnUrl }) {
+		async createTrial({ customerId, uid }) {
+			const { prices } = billingConfig();
+
+			const created = await call<Record<string, unknown>>('/subscriptions', {
+				body: form({
+					customer: customerId,
+					items: [{ price: prices.month }],
+					trial_period_days: TRIAL_DAYS,
+					// No card is asked for. With none on file at `trial_end`, Stripe
+					// cancels rather than invoicing a customer who cannot pay.
+					trial_settings: { end_behavior: { missing_payment_method: 'cancel' } },
+					payment_settings: { save_default_payment_method: 'on_subscription' },
+					metadata: { uid }
+				}),
+				// One trial an account: a retry after a call Stripe completed answers
+				// that subscription, never a second.
+				idempotencyKey: `trial:${uid}`
+			});
+
+			// Our own authenticated call's answer, read by the same mapping as the
+			// webhook, stamped with the subscription's `created` so the webhook
+			// for it (stamped no earlier) supersedes it or matches it.
+			const at = typeof created.created === 'number' ? created.created * 1000 : Date.now();
+			const facts = subscriptionFacts(created, at, prices);
+			if (!facts) {
+				throw new BillingError(502, 'Payments are unavailable — try again', 'stripe_error');
+			}
+			return { kind: 'subscription', ...facts };
+		},
+
+		async prices() {
+			const { prices } = billingConfig();
+			const read = (interval: 'month' | 'year') =>
+				cached(`stripe:price:${prices[interval]}`, { ttl: PRICE_TTL_MS }, async () => {
+					const object = await call<unknown>(`/prices/${encodeURIComponent(prices[interval])}`, {
+						method: 'GET'
+					});
+					const facts = priceFacts(object, interval);
+					if (!facts) {
+						// The id names a price, but not a recurring one at this interval:
+						// configuration, said in the log and never printed as a figure.
+						console.error(`[meridian] stripe price ${prices[interval]} is not a ${interval}ly recurring price`);
+						throw new BillingError(502, 'Prices are unavailable', 'stripe_price');
+					}
+					return facts;
+				});
+			const [month, year] = await Promise.all([read('month'), read('year')]);
+			return { month, year } satisfies PlusPrices;
+		},
+
+		async portalUrl({ customerId, returnUrl, flow }) {
 			const session = await call<{ url?: string }>('/billing_portal/sessions', {
-				body: form({ customer: customerId, return_url: returnUrl })
+				body: form({
+					customer: customerId,
+					return_url: returnUrl,
+					...(flow ? { flow_data: { type: flow } } : {})
+				})
 			});
 
 			if (!session.url) {
@@ -211,7 +287,8 @@ export function stripePayments(): Payments {
 		},
 
 		readEvent(raw, signature, now) {
-			return readStripeEvent({ raw, signature, secret: billingConfig().webhookSecret, now });
+			const { webhookSecret, prices } = billingConfig();
+			return readStripeEvent({ raw, signature, secret: webhookSecret, now, prices });
 		}
 	} satisfies Payments;
 }

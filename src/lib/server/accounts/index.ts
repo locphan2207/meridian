@@ -59,6 +59,7 @@ import { parseNoteCreate, parseNotePatch } from '$lib/domain/notes';
 import { denialFor, openLists } from '$lib/domain/billing';
 import { noteIndexPreview, symbolNotesPreview } from '$lib/domain/previews';
 import { entitlementsFor, forgetPlan, subscriptionFor } from '$lib/server/billing/entitlements';
+import { syncCustomerEmail } from '$lib/server/billing/customer';
 import { BillingError } from '$lib/server/billing/ports';
 import { screenerUniverse } from '$lib/server/tape';
 import type { ApiAccountExport, ApiExportedNotes } from '$lib/data/api';
@@ -501,13 +502,16 @@ export async function applyActionCode(
  * changes. By uid, because the link is opened signed out.
  *
  * The code is already spent when this runs, so a failed write is logged, not
- * thrown: the change happened, and the page must say so.
+ * thrown: the change happened, and the page must say so. A Stripe customer,
+ * when the account has one, takes the new address too (`syncCustomerEmail`).
  */
 async function syncEmail(
 	uid: string,
 	{ email, emailVerified }: { email?: string; emailVerified?: boolean }
 ): Promise<void> {
+	let before: StoredAccount | null = null;
 	try {
+		before = email ? await accounts().store.read(uid) : null;
 		await accounts().store.setEmail(uid, {
 			...(email ? { email } : {}),
 			...(emailVerified !== undefined ? { emailVerified } : {})
@@ -515,6 +519,9 @@ async function syncEmail(
 	} catch (e) {
 		console.error('[meridian] applied an email code but could not update the stored address', e);
 	}
+	// The receipt address follows the account (#358): Checkout opens on the
+	// Stripe customer and shows its email, locked. Logged, never thrown.
+	await syncCustomerEmail(before?.subscription?.customerId, before?.email, email);
 }
 
 /* ---- The account itself ------------------------------------------------- */
