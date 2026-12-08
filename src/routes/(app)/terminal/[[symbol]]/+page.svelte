@@ -4,6 +4,7 @@
 	import { replaceState } from '$app/navigation';
 	import { notesLinkOf, withoutNotesLink } from '$lib/domain/drawerTabs';
 	import { noteStance } from '$lib/domain/notesTab';
+	import { isRegularSession } from '$lib/domain/session';
 	import { emptyView } from '$lib/data/view';
 	import { barReadout, closeBefore, closeOn, intradayDay, rangeSummary, trendLine, withExtendedPrint, withLatest, type HoverBar } from '$lib/domain/chart';
 	import { fiveDay, fiveDaySpark } from '$lib/domain/fiveDay';
@@ -232,7 +233,7 @@
 	 * toolbar's readout (`rangeSummary`, below), so the line and the figures above it are the same
 	 * numbers. The market status is Nasdaq's, the one the top bar shows.
 	 */
-	const marketOpen = $derived(tape.overview?.status?.toLowerCase() === 'open');
+	const marketOpen = $derived(isRegularSession(tape.overview?.status, tape.overview?.session));
 	const shown = $derived(
 		withLatest(bars.get(symbol, terminal.range), live.get(symbol), terminal.range, marketOpen)
 	);
