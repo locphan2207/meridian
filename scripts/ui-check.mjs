@@ -1953,7 +1953,10 @@ async function suitePhone(browser) {
 		['action', '/account/action?mode=verifyAndChangeEmail'],
 		// The shared note components (#315), every state, on the dev-only
 		// fixture page — what the Notes tab and the chart draw them from.
-		['notes-components', '/dev/notes']
+		['notes-components', '/dev/notes'],
+		// The Plus lock UI (#359): the chip, the dot, the locked tile and the
+		// lock card in its three button states, on its dev-only page.
+		['plus-components', '/dev/plus']
 	]) {
 		const view = await browser.newPage({
 			viewport: { width: 390, height: 844 },
@@ -4227,7 +4230,10 @@ async function suiteContrast(browser) {
 		['action', '/account/action?mode=verifyAndChangeEmail'],
 		// The shared note components (#315), every state, on the dev-only
 		// fixture page — what the Notes tab and the chart draw them from.
-		['notes-components', '/dev/notes']
+		['notes-components', '/dev/notes'],
+		// The Plus lock UI (#359): the chip, the dot, the locked tile and the
+		// lock card in its three button states, on its dev-only page.
+		['plus-components', '/dev/plus']
 	]) {
 		const view = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 		const viewLog = instrument(view);

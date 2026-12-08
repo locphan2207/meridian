@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { selection } from '$lib/state/selection.svelte';
+	import { plus } from '$lib/state/plus.svelte';
+	import PlusChip from '$lib/ui/PlusChip.svelte';
 	import { destinations } from './destinations';
 
 	const pathname = $derived(page.url.pathname);
@@ -27,6 +29,10 @@
 	`--accent-chip` fill it gives `.nav-item.active` at desk width, behind the
 	icon and the label.
 
+	A Plus view the reader lacks — Macro, Congress — carries an accent dot at
+	its icon's shoulder (#359), and says "Plus" in its label for a screen
+	reader. Entitled, and while billing is off, there is none.
+
 	The watchlist is not a tab. It is the toggle before the logo in the top bar,
 	as it is from 1024 to 1279: on the left, where the rail is at desk width, and
 	out of a bar whose tabs replace the view rather than open over it.
@@ -34,8 +40,16 @@
 <nav class="bottom-tabs">
 	{#each items as item (item.href)}
 		{@const active = pathname.startsWith(item.match)}
-		<a href={item.href} class:active aria-current={active ? 'page' : undefined}>
-			<span class="mark"><item.icon size={20} aria-hidden="true" /></span>
+		{@const locked = plus.locked(item.feature)}
+		<a
+			href={item.href}
+			class:active
+			aria-current={active ? 'page' : undefined}
+			aria-label={locked ? `${item.short}, Plus` : undefined}
+		>
+			<span class="mark"
+				><item.icon size={20} aria-hidden="true" />{#if locked}<span class="dot"><PlusChip form="dot" /></span>{/if}</span
+			>
 			<span class="label">{item.short}</span>
 		</a>
 	{/each}
@@ -89,10 +103,19 @@
 	}
 
 	.mark {
+		position: relative;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		height: 24px;
+	}
+
+	/* A Plus view the reader lacks (#359): a dot at the icon's shoulder, where
+	   a word has no room under five tabs at 360. The tab keeps its place. */
+	.dot {
+		position: absolute;
+		top: 1px;
+		right: -6px;
 	}
 
 	/* 11px at every width: the bar's own size, not the type ladder's lifted

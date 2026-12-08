@@ -4,6 +4,7 @@ import Funnel from 'phosphor-svelte/lib/Funnel';
 import Gavel from 'phosphor-svelte/lib/Gavel';
 import Layout from 'phosphor-svelte/lib/Layout';
 import ListBullets from 'phosphor-svelte/lib/ListBullets';
+import type { PlusFeature } from '$lib/data/api';
 
 /**
  * The app's five top-level views, drawn by both the top bar and the phone's
@@ -36,6 +37,12 @@ export interface Destination {
 	/** A pathname starting with this is "on" the view. */
 	match: string;
 	icon: typeof ChartLine;
+	/**
+	 * The Meridian Plus feature the view is (#359): the bars mark it PLUS —
+	 * a chip beside the word, a dot on the phone's icon — where the reader
+	 * lacks it (`plus.locked`). It keeps its place either way.
+	 */
+	feature?: PlusFeature;
 }
 
 /**
@@ -51,7 +58,7 @@ export function destinations(symbol: string): Destination[] {
 		{ label: 'Terminal', short: 'Terminal', href: `/terminal/${symbol}`, match: '/terminal', icon: ChartLine },
 		{ label: 'Map', short: 'Map', href: '/map', match: '/map', icon: Layout },
 		{ label: 'Screener', short: 'Screener', href: '/screener', match: '/screener', icon: Funnel },
-		{ label: 'Macro', short: 'Macro', href: '/macro', match: '/macro', icon: Bank },
-		{ label: 'Politicians', short: 'Congress', href: '/politicians', match: '/politicians', icon: Gavel }
+		{ label: 'Macro', short: 'Macro', href: '/macro', match: '/macro', icon: Bank, feature: 'macro' },
+		{ label: 'Politicians', short: 'Congress', href: '/politicians', match: '/politicians', icon: Gavel, feature: 'congress' }
 	];
 }

@@ -7,6 +7,8 @@
 	import { search } from '$lib/state/search.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
+	import { plus } from '$lib/state/plus.svelte';
+	import PlusChip from '$lib/ui/PlusChip.svelte';
 	import { WATCHLIST_ICON, destinations } from './destinations';
 
 	const nav = $derived(destinations(selection.symbol));
@@ -41,15 +43,17 @@
 	{#if !viewport.compact}
 		<nav>
 			{#each nav as item (item.href)}
+				{@const locked = plus.locked(item.feature)}
 				<a
 					href={item.href}
 					class="nav-item target"
 					class:active={pathname.startsWith(item.match)}
-					aria-label={item.label}
+					aria-label={locked ? `${item.label}, Plus` : item.label}
 				>
 					<item.icon size="1.2em" aria-hidden="true" />
 					<span class="long">{item.label}</span>
 					<span class="short">{item.short}</span>
+					{#if locked}<span class="plus-chip"><PlusChip /></span><span class="plus-dot"><PlusChip form="dot" /></span>{/if}
 				</a>
 			{/each}
 		</nav>
@@ -155,6 +159,17 @@
 		color: var(--accent-text);
 	}
 
+	/* A Plus view the reader lacks (#359): the PLUS chip after the word from
+	   1024. Below that the five items already give up their padding to fit,
+	   so the mark is the phone bar's dot, beside the short word. */
+	.plus-chip {
+		display: inline-flex;
+	}
+
+	.plus-dot {
+		display: none;
+	}
+
 	.spacer {
 		flex: 1;
 	}
@@ -255,6 +270,16 @@
 
 		.short {
 			display: inline;
+		}
+
+		.plus-chip {
+			display: none;
+		}
+
+		.plus-dot {
+			display: block;
+			align-self: flex-start;
+			margin: 2px 0 0 -2px;
 		}
 
 		.search {
