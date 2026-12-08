@@ -127,7 +127,7 @@ visitor ──HTTPS──▶ static IP ──▶ meridian-web  (e2-small, Contai
                                    │    └──▶ meridian:3000       Docker network only
                                    ├─ meridian        the app image, from Artifact Registry
                                    └─ meridian-watch  waits on the metadata server
-Cloud Scheduler ──HTTPS──▶ the same site    (two warmers, four collectors)
+Cloud Scheduler ──HTTPS──▶ the same site    (two warmers, four collectors, the X poster)
 ```
 
 `provision.sh` hands the VM `vm/cloud-init.yaml`, which installs
@@ -347,6 +347,7 @@ PROJECT_ID=meridian-staging ./deploy/release.sh
 | `collect-news.sh` | The 15-minute GDELT news collection, on the same token, and the TTL policies that expire it. |
 | `collect-intraday.sh` | The after-the-close intraday collection behind `5D`, on the same token, and the TTL policy that expires it. |
 | `collect-politicians.sh` | The twice-daily House PTR collection behind the Politicians tab, on the same token, and the TTL policies that expire it. |
+| `schedule-x.sh` | The X poster's schedule: one job, 08:45 and 16:45 New York on weekdays, that dispatches the `post-x.yml` workflow on GitHub. Needs a fine-grained GitHub token (`X_DISPATCH_TOKEN`); see its header and `scripts/README.md`. |
 | `import-cloud-run.sh` | One-time: copies a Cloud Run service's environment onto the VM. |
 
 The root `Dockerfile`, `.dockerignore` and `cloudbuild.yaml` are the other half:
@@ -569,6 +570,21 @@ is rebuilt from its filings, so a rerun writes the same documents. It is the
 **sixth** scheduler job, $0.10 a month. The Clerk sees 1–3 requests a normal
 run and at most forty PDFs at two a second; Firestore under thirty writes a
 day, a few hundred during the backfill.
+
+### The X poster's schedule
+
+`schedule-x.sh` is the **seventh** scheduler job, $0.10 a month. Unlike the
+others it does not call this site: it POSTs to GitHub's workflow-dispatch API
+to start `.github/workflows/post-x.yml` (the poster runs on a GitHub runner,
+not the VM), at 08:45 and 16:45 New York time, weekdays, with
+`scheduled=true` so the run is the schedule's and not a manual one. It
+replaced GitHub's own cron, which started Monday 7 December 2026's runs 5 to 8
+hours late and skipped the morning ones (owner, 8 December 2026: "Go with
+google cloud scheduler entirely"). The only secret is a fine-grained GitHub
+token (this repository, Actions: Read and write), held in the job's
+`Authorization` header; it expires, and posting stops when it does. The
+token's steps are in the script's header. Without `X_DISPATCH_TOKEN` the job
+is created paused.
 
 ### The daily scrape
 

@@ -634,9 +634,15 @@ automatic, the owner's share cards rather than screenshots). The poster is
 `scripts/post/run.mjs`, run by `.github/workflows/post-x.yml` on a GitHub
 Actions runner — a machine GitHub starts for each run and deletes after —
 never on the VM: the cards are drawn by the page and only a browser can copy
-them, the VM has neither a browser nor the memory for one, the free Cloud
-Scheduler jobs are spent, and the X keys stay off the public server (the full
-reasoning is `scripts/README.md`, "Why it runs on GitHub Actions"). It is a
+them, the VM has neither a browser nor the memory for one, and the X keys stay
+off the public server. **Google Cloud Scheduler starts it**, not GitHub's cron:
+the job `meridian-post-x` (`deploy/schedule-x.sh`) dispatches the workflow at
+08:45 and 16:45 New York time on weekdays with `scheduled=true`, which keeps
+the run from being a `--manual` one; GitHub's own `schedule:` started Monday 7
+December 2026's runs 5–8 hours late and skipped the morning ones (owner, 8
+December 2026: "Go with google cloud scheduler entirely"). The dispatch token
+is a fine-grained GitHub token in the job's header, and it expires. The full
+reasoning is `scripts/README.md`, "Why it runs on GitHub Actions". It is a
 reader of the public site: it reads `/api/*`, opens the page whose share card
 it attaches, presses Copy image and posts that PNG, so every image on X is the
 card a reader would paste (`src/lib/share/`). Three kinds — a large company's
