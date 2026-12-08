@@ -2,18 +2,23 @@
 # rules are `src/lib/domain/socialPost.ts`. Setup and the kill switch are in
 # `scripts/README.md`, under "Posting to X".
 #
-# GitHub's cron is UTC and ignores daylight saving, so each slot runs twice an
-# hour apart; the script posts only inside each kind's New York hours, and the
-# state file makes the second run a no-op. A schedule runs only from the
-# default branch. Earnings first, whenever one is there; at the close, with
-# nothing posted that day, the map on a big index day (SPY ±1.5%, QQQ ±2.0%),
-# else the Signal Read; one post a day; nothing at weekends (owner, 4 December
-# 2026).
+# Started by Google Cloud Scheduler, not by GitHub's cron: the job
+# `meridian-post-x` (`deploy/schedule-x.sh`) calls this workflow's dispatch API
+# at 08:45 and 16:45 New York time on weekdays with `scheduled=true`. GitHub's
+# own `schedule:` started Monday 7 December 2026's runs 5 to 8 hours late and
+# skipped the morning ones, and it documents scheduled runs as best-effort
+# (owner, 8 December 2026: "Go with google cloud scheduler entirely"). The
+# dispatch runs from `main`. Earnings first, whenever one is there; at the
+# close, with nothing posted that day, the map on a big index day (SPY ±1.5%,
+# QQQ ±2.0%), else the Signal Read; one post a day; nothing at weekends (owner,
+# 4 December 2026).
 #
-# One post a day on the schedule; each manual run (workflow_dispatch) posts one
-# more, whatever the day's count — the same choice of kind and every other rule.
-# The post is recorded, so a manual post before the close means no scheduled
-# fallback that day (owner, 4 December 2026).
+# One post a day on the schedule: a run with `scheduled` true behaves as the
+# old cron did and posts at most that one. A run started by hand (`scheduled`
+# false) is passed `--manual` and posts one more, whatever the day's count —
+# the same choice of kind and every other rule. The post is recorded, so a
+# manual post before the close means no scheduled fallback that day (owner,
+# 4 December 2026).
 #
 # Posts to X once the account is approved (the Approve X workflow,
 # `x-authorize.yml`), unless the repository variable X_POSTING is "off" — the
@@ -30,11 +35,12 @@
 name: Post to X
 
 on:
-  schedule:
-    - cron: '45 13,14 * * 1-5' # 08:45 / 09:45 New York — flow
-    - cron: '40 20,21 * * 1-5' # 16:40 / 17:40 — flow, else the day's fallback: the map or the signals
   workflow_dispatch:
     inputs:
+      scheduled:
+        description: Run as the schedule (Cloud Scheduler sets this) — no extra manual post
+        type: boolean
+        default: false
       dry_run:
         description: Draft only, post nothing
         type: boolean
@@ -117,14 +123,15 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DRY_RUN: ${{ inputs.dry_run }}
           FORCE: ${{ inputs.force }}
-          EVENT: ${{ github.event_name }}
+          SCHEDULED: ${{ inputs.scheduled }}
           ONLY: ${{ inputs.only }}
         run: |
           set -- --state=state/posted.json --out=out
           [ "$DRY_RUN" = "true" ] && set -- "$@" --dry-run
           [ "$FORCE" = "true" ] && set -- "$@" --force
-          [ "$EVENT" = "workflow_dispatch" ] && set -- "$@" --manual
+          [ "$SCHEDULED" = "true" ] || set -- "$@" --manual
           [ -n "$ONLY" ] && set -- "$@" "--only=$ONLY"
+          echo "run.mjs $*"
           node scripts/post/run.mjs "$@"
 
       - name: Save the record
