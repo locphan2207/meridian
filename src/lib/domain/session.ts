@@ -35,8 +35,40 @@ export function sessionOf(status: string | undefined): TapeSession | undefined {
 	if (/^pre[\s-]?market$/.test(s)) return 'pre';
 	if (/^(after[\s-]?hours|post[\s-]?market)$/.test(s)) return 'post';
 	if (/^(market\s)?open$/.test(s)) return 'regular';
+	// The per-symbol quote's word for the regular session since 8 December 2026.
+	// Its other new word, "Global Trading Session", is sent after the close and
+	// says nothing about which session, so it stays unknown.
+	if (/^u\.?s\.?\s+trading\s+session$/.test(s)) return 'regular';
 	if (/^(market\s)?closed$/.test(s)) return 'closed';
 	return undefined;
+}
+
+/**
+ * The word the top bar prints for the session: Nasdaq's own when `sessionOf`
+ * knows it ("Open", "Pre Market", "After Hours", "Closed"), else the short word
+ * for the session the tape was measured in.
+ *
+ * The per-symbol quote began answering "U.S. Trading Session" in the regular
+ * session and "Global Trading Session" outside it (8 December 2026) — words
+ * that name no session and ran 13px past a 390px bar. Printed as sent they
+ * overflowed the row, so an unrecognised word gives way to the same short word
+ * the exchange sends for that session. With neither a known word nor a known
+ * session there is nothing honest to print but the word as sent.
+ */
+export function sessionWord(status: string | undefined, session: TapeSession | undefined): string {
+	const word = (status ?? '').trim();
+	const known = session ?? sessionOf(word);
+	if (!known || (sessionOf(word) && !/trading session/i.test(word))) return word;
+	return { regular: 'Open', pre: 'Pre Market', post: 'After Hours', closed: 'Closed' }[known];
+}
+
+/**
+ * Whether the regular session is on, for the readers that fold the live price
+ * in while it is: the tape's own session where it has one (read from the batch
+ * quote, whose words have not changed), else Nasdaq's word for it.
+ */
+export function isRegularSession(status: string | undefined, session: TapeSession | undefined): boolean {
+	return (session ?? sessionOf(status)) === 'regular';
 }
 
 /** True for the sessions whose moves run from the last close rather than over a day. */
