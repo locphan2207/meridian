@@ -20,9 +20,9 @@ import type {
 	ApiList,
 	ApiNote,
 	ApiNoteIndexRow,
-	ApiPrefs,
-	SubscriptionStatus
+	ApiPrefs
 } from '$lib/data/api';
+import type { SubscriptionRecord } from '$lib/domain/billing';
 
 /**
  * A failure with a status attached.
@@ -208,21 +208,15 @@ export interface Identity {
  *
  * `customerId` is the join key: a webhook names a Stripe customer, not a uid, so
  * it is what `readByCustomer` looks an account up by.
+ *
+ * Two halves under two stamps (`SubscriptionRecord` in `domain/billing.ts`):
+ * the subscription's fields, written from `customer.subscription.*` and our
+ * own trial call under `updatedAt`, and `cardOnFile`, written from
+ * `customer.updated` under `cardUpdatedAt`. The store writes each half
+ * without touching the other (`putSubscription`, `putCard`), so two events
+ * landing in the same second cannot overwrite each other's facts.
  */
-export interface StoredSubscription {
-	customerId: string;
-	subscriptionId?: string;
-	status: SubscriptionStatus;
-	/** When the current paid period ends, epoch ms. */
-	currentPeriodEnd?: number;
-	cancelAtPeriodEnd: boolean;
-	/**
-	 * The *event's* timestamp this record was written from, epoch ms — not when
-	 * we wrote it. Stripe delivers out of order, and this is what lets a stale
-	 * event be recognised and dropped. See `supersedes` in `domain/billing.ts`.
-	 */
-	updatedAt: number;
-}
+export type StoredSubscription = SubscriptionRecord;
 
 /** Profile, preferences and lists, as stored. */
 export interface StoredAccount {
@@ -241,6 +235,12 @@ export interface StoredAccount {
 	subscription?: StoredSubscription;
 	/** When a confirmation link was last sent, epoch ms; absent when none was recorded (#328). */
 	verifySentAt?: number;
+	/**
+	 * When the launch trial was created for this account, epoch ms (#358, for
+	 * #366). One trial an account: written in the same write as the trial's
+	 * subscription, and never cleared.
+	 */
+	trialUsedAt?: number;
 }
 
 export interface AccountStore {
@@ -315,14 +315,28 @@ export interface AccountStore {
 	readByCustomer(customerId: string): Promise<StoredAccount | null>;
 
 	/**
-	 * Writes the subscription, wholesale.
+	 * Writes the subscription's half of the record, wholesale — every field but
+	 * `cardOnFile` and `cardUpdatedAt`, which it leaves as stored.
 	 *
-	 * Wholesale rather than patched because a webhook carries the subscription's
+	 * Wholesale within its half because a webhook carries the subscription's
 	 * complete state, and merging fields from two events delivered out of order
 	 * would produce a record that never existed at Stripe. The caller decides
-	 * whether the write should happen at all — see `supersedes`.
+	 * whether the write should happen at all — see `withSubscription`.
+	 *
+	 * `trialUsedAt`, when given, is written on the account in the same write:
+	 * the trial and the fact that it was used land together or not at all.
 	 */
-	putSubscription(uid: string, subscription: StoredSubscription): Promise<void>;
+	putSubscription(
+		uid: string,
+		subscription: StoredSubscription,
+		extra?: { trialUsedAt?: number }
+	): Promise<void>;
+
+	/**
+	 * Writes the card's half — `cardOnFile` and `cardUpdatedAt` — and nothing
+	 * else. The caller decides whether it should happen — see `withCard`.
+	 */
+	putCard(uid: string, card: { cardOnFile: boolean; cardUpdatedAt: number }): Promise<void>;
 
 	/** Deletes the profile and everything under it. */
 	deleteAll(uid: string): Promise<void>;
