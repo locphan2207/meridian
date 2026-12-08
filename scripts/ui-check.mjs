@@ -4046,7 +4046,10 @@ async function suiteAccount(browser) {
 
 		const eyebrows = await page.locator('#lists h3').allTextContents();
 		const lists = await page.locator('#lists .row').count();
-		check(`${where}: lists eyebrow counts against two`, eyebrows[0] === `Watchlists · ${lists} of 2`, { eyebrows, lists });
+		// The cap is the account's own (`entitlements.lists`, #357): two on Free,
+		// ten on Plus, and ten while billing is off, when nothing is gated.
+		const cap = (await (await context.request.get(`${BASE}/api/me`)).json()).entitlements?.lists;
+		check(`${where}: lists eyebrow counts against the plan's cap`, eyebrows[0] === `Watchlists · ${lists} of ${cap}`, { eyebrows, lists, cap });
 		check(`${where}: one list says "opens first"`, (await page.locator('#lists .row', { hasText: 'opens first' }).count()) === 1);
 		const trash = await page.locator('#lists button[title="Delete list"]').count();
 		check(`${where}: no delete on the last list`, lists > 1 ? trash === lists : trash === 0, { lists, trash });
