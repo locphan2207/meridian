@@ -24,11 +24,19 @@
 #
 # ## The slots, New York time, weekdays
 #
-# 08:45  the morning's earnings run: a statement filed overnight or before the
-#        open. `flow`'s hours are 08:00-20:00 (`WINDOWS` in `socialPost.ts`).
-# 16:45  the close run: flow, else the day's fallback, the map on a big index
-#        day or the Signal Read. `map` and `signals` are open 16:20-19:30, so
-#        16:45 is inside them, after the close's figures have settled.
+# One cron, `10,45 8,16`, so four runs from one job:
+#
+# 08:10  the morning's earnings runs: a statement filed overnight or before the
+# 08:45  open. `flow`'s hours are 08:00-20:00 (`WINDOWS` in `socialPost.ts`).
+#        08:10 is only there because one cron cannot say 08:45 and 16:10 alone;
+#        it posts a filed statement half an hour sooner, else nothing.
+# 16:10  the close run, right after the close (owner, 8 December 2026): flow,
+#        else the day's fallback, the map on a big index day or the Signal
+#        Read. `map` and `signals` open at 16:05. It posts the fallback only
+#        once SPY's and QQQ's moves are both dated to today, so a big day not
+#        yet dated is never taken for a small one (`FALLBACK_SETTLED`).
+# 16:45  the backstop: if 16:10 found the figures not in yet, this posts; if
+#        16:10 posted, the day's one post is spent and this posts nothing.
 #
 # Cloud Scheduler takes a time zone, so daylight saving needs no doubled
 # crons as GitHub's UTC cron did. A run that fails to start is retried up to
@@ -75,8 +83,8 @@ REPO=locphan2207/meridian
 WORKFLOW=post-x.yml
 URI="https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches"
 
-# 08:45 and 16:45 New York, Monday to Friday.
-SCHEDULE='45 8,16 * * 1-5'
+# 08:10, 08:45, 16:10 and 16:45 New York, Monday to Friday.
+SCHEDULE='10,45 8,16 * * 1-5'
 
 # GitHub documents workflow inputs as strings in this API, so the booleans are
 # the strings "false" and "true", which a boolean input accepts.
@@ -160,7 +168,7 @@ STEPS
 fi
 
 state="$(gcloud scheduler jobs describe "$JOB" --location="$REGION" --format='value(state)' 2>/dev/null || true)"
-info "weekdays 08:45 and 16:45 New York, retried up to 3 times; job is ${state:-unknown}"
+info "weekdays 08:10, 08:45, 16:10 and 16:45 New York, retried up to 3 times; job is ${state:-unknown}"
 if [ "$state" = PAUSED ] && [ -n "$TOKEN" ]; then
 	info "it is paused: ./deploy/schedule-x.sh --on to start it"
 fi

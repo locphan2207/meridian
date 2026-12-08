@@ -12,6 +12,7 @@ import {
 	isSkip,
 	mapPost,
 	mayPost,
+	FALLBACK_SETTLED,
 	parseState,
 	postLength,
 	postedOn,
@@ -47,8 +48,9 @@ function overview(over: Partial<ApiOverview> = {}): ApiOverview {
 }
 
 describe('windows', () => {
-	it('posts the map after 16:20 on a weekday only', () => {
-		expect(inWindow('map', { date: TODAY, minutes: 16 * 60 + 19 })).toBe(false);
+	it('posts the map from 16:05 on a weekday only', () => {
+		expect(inWindow('map', { date: TODAY, minutes: 16 * 60 + 4 })).toBe(false);
+		expect(inWindow('map', { date: TODAY, minutes: 16 * 60 + 5 })).toBe(true);
 		expect(inWindow('map', { date: TODAY, minutes: 16 * 60 + 40 })).toBe(true);
 		expect(inWindow('map', { date: '2026-12-05', minutes: 16 * 60 + 40 })).toBe(false);
 	});
@@ -176,6 +178,24 @@ describe('the day’s plan', () => {
 		expect(mayPost('map', { date: WEEK.thu, minutes: CLOSE }, empty, { day: SMALL })).toEqual({
 			skip: "today's fallback is the signals (not a big day)"
 		});
+	});
+	it('waits, just after the close, until both index moves are today’s', () => {
+		const EARLY = 16 * 60 + 10;
+		const date = WEEK.thu;
+		// Neither read, or one: a big day not dated yet must not read as small.
+		expect(mayPost('signals', { date, minutes: EARLY }, empty, { day: SMALL })).toEqual({ skip: 'the index moves are not today’s yet' });
+		expect(mayPost('signals', { date, minutes: EARLY }, empty, { day: { spy: 0.4, big: false } })).toEqual({
+			skip: 'the index moves are not today’s yet'
+		});
+		expect(mayPost('signals', { date, minutes: EARLY }, empty)).toEqual({ skip: 'the index moves are not today’s yet' });
+		// Both read and small: the signals. One read and big already: the map.
+		expect(ok('signals', date, EARLY, empty, { day: { spy: 0.4, qqq: 0.9, big: false } })).toBe(true);
+		expect(ok('map', date, EARLY, empty, { day: { spy: -1.8, big: true } })).toBe(true);
+		// From FALLBACK_SETTLED an unread fund is not a big day, as before.
+		expect(ok('signals', date, FALLBACK_SETTLED, empty, { day: SMALL })).toBe(true);
+		expect(ok('signals', date, FALLBACK_SETTLED - 1, empty, { day: SMALL })).toBe(false);
+		// force drafts it whenever, as it always has.
+		expect(ok('signals', date, EARLY, empty, { day: SMALL, force: true })).toBe(true);
 	});
 	it('posts no fallback, and no second flow, once a flow was posted that day', () => {
 		for (const date of WEEKDAYS) {
