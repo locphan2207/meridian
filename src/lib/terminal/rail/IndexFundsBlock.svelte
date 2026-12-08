@@ -8,7 +8,7 @@
 	import { closeBefore, withLatest } from '$lib/domain/chart';
 	import { NONE, numOr, pctOr } from '$lib/domain/format';
 	import { contextTag, sparkline } from '$lib/domain/relative';
-	import { isExtended, moveBasis } from '$lib/domain/session';
+	import { isExtended, isRegularSession, moveBasis } from '$lib/domain/session';
 	import { bars } from '$lib/state/bars.svelte';
 	import { INDEX_SYMBOLS, indexFunds } from '$lib/state/indexFunds.svelte';
 	import { live } from '$lib/state/live.svelte';
@@ -78,7 +78,7 @@
 
 	// Nasdaq's own market status, the gate the price chart folds the live price
 	// in under — so a sparkline and the chart of the same fund agree.
-	const marketOpen = $derived(tape.overview?.status?.toLowerCase() === 'open');
+	const marketOpen = $derived(isRegularSession(tape.overview?.status, tape.overview?.session));
 
 	const rows = $derived(
 		indexFunds.rows.map((row) => {

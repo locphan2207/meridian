@@ -317,7 +317,7 @@ export async function quote(symbol: string): Promise<NasdaqQuote | null> {
  */
 export async function marketCalendar(): Promise<MarketCalendar | null> {
 	return cached('nasdaq:market-info', { ttl: CLOSED_TTL_MS }, async () => {
-		const d = await get<{ closeRaw?: string; previousTradeDate?: string; isBusinessDay?: boolean }>(
+		const d = await get<{ closeRaw?: string; previousTradeDate?: string; isBusinessDay?: boolean; marketIndicator?: string }>(
 			'/market-info',
 			'market-info'
 		);
@@ -325,7 +325,8 @@ export async function marketCalendar(): Promise<MarketCalendar | null> {
 		return {
 			closeRaw: d.closeRaw ?? undefined,
 			previousTradeDate: d.previousTradeDate ?? undefined,
-			isBusinessDay: typeof d.isBusinessDay === 'boolean' ? d.isBusinessDay : undefined
+			isBusinessDay: typeof d.isBusinessDay === 'boolean' ? d.isBusinessDay : undefined,
+			indicator: d.marketIndicator || undefined
 		};
 	});
 }

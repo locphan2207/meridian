@@ -5,8 +5,9 @@
  * provider configured" is a legitimate way to run this app and "no identity
  * provider configured" is not.
  *
- * - **`stripe`** — a real secret key, a real webhook secret, a real price. What
- *   deploys, and the only one that can take money.
+ * - **`stripe`** — a real secret key, a real webhook secret and the two Plus
+ *   prices, monthly and yearly. What deploys, and the only one that can take
+ *   money.
  * - **`memory`** — an in-process substitute that grants Plus without charging
  *   for it, so the paywall can be exercised in development and in tests.
  * - **`off`** — nothing configured. **Nothing is gated.** Every feature is free,
@@ -44,8 +45,8 @@ export interface BillingConfig {
 	secretKey: string;
 	/** `whsec_…`, used to verify that a webhook actually came from Stripe. */
 	webhookSecret: string;
-	/** The recurring price Checkout subscribes people to. */
-	priceId: string;
+	/** The two recurring prices: $2 a month, $20 a year (owner, 7 December 2026). */
+	prices: { month: string; year: string };
 	/** Origin Stripe returns the browser to, with no trailing slash. */
 	siteUrl: string;
 }
@@ -78,6 +79,14 @@ function siteUrlOf(raw: string): string {
 
 let cached: BillingConfig | undefined;
 
+/** The four names the `stripe` driver needs, in the order a refusal lists them. */
+const STRIPE_VARS = [
+	'STRIPE_SECRET_KEY',
+	'STRIPE_WEBHOOK_SECRET',
+	'STRIPE_PRICE_PLUS_MONTHLY',
+	'STRIPE_PRICE_PLUS_YEARLY'
+] as const;
+
 export function billingConfig(): BillingConfig {
 	if (cached) return cached;
 
@@ -85,11 +94,30 @@ export function billingConfig(): BillingConfig {
 	const requested = env('BILLING_DRIVER').toLowerCase();
 	const secretKey = env('STRIPE_SECRET_KEY');
 	const webhookSecret = env('STRIPE_WEBHOOK_SECRET');
-	const priceId = env('STRIPE_PRICE_PRO');
+	const month = env('STRIPE_PRICE_PLUS_MONTHLY');
+	const year = env('STRIPE_PRICE_PLUS_YEARLY');
 
-	// All three, or none. A key without a webhook secret is a deployment that
-	// can charge a card and can never be told that it did.
-	const configured = Boolean(secretKey && webhookSecret && priceId);
+	// The single price of the dormant layer, replaced by the two Plus prices
+	// (#358). Said once rather than read: a deployment that still sets it would
+	// otherwise sell whatever that price was and never say so.
+	if (env('STRIPE_PRICE_PRO')) {
+		console.warn(
+			'[meridian] STRIPE_PRICE_PRO is retired and ignored — set STRIPE_PRICE_PLUS_MONTHLY and ' +
+				'STRIPE_PRICE_PLUS_YEARLY instead.'
+		);
+	}
+
+	// All four, or none. A key without a webhook secret is a deployment that
+	// can charge a card and can never be told that it did; one price without
+	// the other is an upgrade sheet with a button that fails.
+	const values: Record<(typeof STRIPE_VARS)[number], string> = {
+		STRIPE_SECRET_KEY: secretKey,
+		STRIPE_WEBHOOK_SECRET: webhookSecret,
+		STRIPE_PRICE_PLUS_MONTHLY: month,
+		STRIPE_PRICE_PLUS_YEARLY: year
+	};
+	const missing = STRIPE_VARS.filter((name) => !values[name]);
+	const configured = missing.length === 0;
 
 	const driver: BillingDriverName =
 		requested === 'off'
@@ -101,11 +129,6 @@ export function billingConfig(): BillingConfig {
 					: 'off';
 
 	if (driver === 'stripe' && !configured) {
-		const missing = [
-			secretKey ? '' : 'STRIPE_SECRET_KEY',
-			webhookSecret ? '' : 'STRIPE_WEBHOOK_SECRET',
-			priceId ? '' : 'STRIPE_PRICE_PRO'
-		].filter(Boolean);
 		throw new Error(`BILLING_DRIVER=stripe needs ${missing.join(', ')} — see .env.example`);
 	}
 
@@ -125,7 +148,8 @@ export function billingConfig(): BillingConfig {
 		throw new Error(
 			'Refusing to start: billing is the in-memory driver and NODE_ENV=production. ' +
 				'It grants Meridian Plus to anyone who asks and forgets every subscription at the ' +
-				'next restart. Set STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_PRO, ' +
+				'next restart. Set STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PLUS_MONTHLY ' +
+				'and STRIPE_PRICE_PLUS_YEARLY, ' +
 				'or unset BILLING_DRIVER to run with nothing gated.'
 		);
 	}
@@ -134,7 +158,7 @@ export function billingConfig(): BillingConfig {
 		driver,
 		secretKey,
 		webhookSecret,
-		priceId,
+		prices: { month, year },
 		// Only the driving states need somewhere to return to; `off` never builds
 		// a redirect, so it must not fail to start over a variable it cannot use.
 		siteUrl: driver === 'off' ? '' : siteUrlOf(env('SITE_URL') || 'http://localhost:5173')
