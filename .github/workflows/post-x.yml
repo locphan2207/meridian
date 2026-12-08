@@ -4,7 +4,8 @@
 #
 # Started by Google Cloud Scheduler, not by GitHub's cron: the job
 # `meridian-post-x` (`deploy/schedule-x.sh`) calls this workflow's dispatch API
-# at 08:45 and 16:45 New York time on weekdays with `scheduled=true`. GitHub's
+# at 08:10, 08:45, 16:10 and 16:45 New York time on weekdays with
+# `scheduled=true`; 16:10 posts right after the close, 16:45 is its backstop. GitHub's
 # own `schedule:` started Monday 7 December 2026's runs 5 to 8 hours late and
 # skipped the morning ones, and it documents scheduled runs as best-effort
 # (owner, 8 December 2026: "Go with google cloud scheduler entirely"). The
