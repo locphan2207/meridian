@@ -86,7 +86,14 @@ async function marketSession(): Promise<TapeSession | undefined> {
 		.quote(BENCHMARK)
 		.then((q) => q?.marketStatus)
 		.catch(() => undefined);
-	return sessionOf(status) ?? clockSession(new Date());
+	if (sessionOf(status)) return sessionOf(status);
+	// The quote page's word can be one that names no session ("Global Trading
+	// Session"); the calendar still says it in the batch quote's words.
+	const indicator = await nasdaq
+		.marketCalendar()
+		.then((c) => c?.indicator)
+		.catch(() => undefined);
+	return sessionOf(indicator) ?? clockSession(new Date());
 }
 
 const round4 = (n: number) => Math.round(n * 10_000) / 10_000 + 0;

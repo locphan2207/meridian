@@ -4,6 +4,7 @@ import {
 	closeBasis,
 	closeTag,
 	isExtended,
+	isRegularSession,
 	moveBasis,
 	prevailing,
 	sessionDay,
@@ -118,7 +119,27 @@ describe('sessionWord', () => {
 	});
 
 	it('prints the word as sent when no session is known, and nothing for none', () => {
-		expect(sessionWord('U.S. Trading Session', undefined)).toBe('U.S. Trading Session');
+		expect(sessionWord('Global Trading Session', undefined)).toBe('Global Trading Session');
+		expect(sessionWord('U.S. Trading Session', undefined)).toBe('Open');
 		expect(sessionWord(undefined, undefined)).toBe('');
+	});
+});
+
+describe('the per-symbol quote\'s new words (8 December 2026)', () => {
+	it('reads "U.S. Trading Session" as the regular session', () => {
+		expect(sessionOf('U.S. Trading Session')).toBe('regular');
+		expect(sessionOf('US Trading Session')).toBe('regular');
+	});
+
+	it('leaves "Global Trading Session" unknown, as it names no session', () => {
+		expect(sessionOf('Global Trading Session')).toBeUndefined();
+	});
+
+	it('isRegularSession follows the tape\'s session, then the word', () => {
+		expect(isRegularSession('U.S. Trading Session', 'regular')).toBe(true);
+		expect(isRegularSession('U.S. Trading Session', undefined)).toBe(true);
+		expect(isRegularSession('Global Trading Session', 'post')).toBe(false);
+		expect(isRegularSession('Global Trading Session', undefined)).toBe(false);
+		expect(isRegularSession('Open', undefined)).toBe(true);
 	});
 });

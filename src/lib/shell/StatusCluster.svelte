@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { sessionOf, sessionWord } from '$lib/domain/session';
+	import { isRegularSession, sessionWord } from '$lib/domain/session';
 	import { tape } from '$lib/state/tape.svelte';
 	import AccountMenu from './AccountMenu.svelte';
 
@@ -38,9 +38,7 @@
 	 * and its dot are all the bar says, on one line at every width.
 	 */
 	const session = $derived(sessionWord(tape.overview?.status, tape.overview?.session));
-	const marketOpen = $derived(
-		(tape.overview?.session ?? sessionOf(tape.overview?.status)) === 'regular'
-	);
+	const marketOpen = $derived(isRegularSession(tape.overview?.status, tape.overview?.session));
 </script>
 
 <div class="cluster">
