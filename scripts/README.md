@@ -310,7 +310,9 @@ account, so it carries a token instead:
 
 1. Make a random value of at least 32 characters (`openssl rand -hex 32`); a
    shorter one is logged by the server and treated as unset.
-2. Put it in the VM's `.env` as `POSTER_TOKEN=…` and restart the app.
+2. Put it on the VM: `POSTER_TOKEN=… ./deploy/release.sh` writes the metadata
+   key `env-POSTER_TOKEN`, and the VM restarts the app with it
+   (`deploy/README.md`).
 3. Add the same value as the repository secret `POSTER_TOKEN` (**Settings →
    Secrets and variables → Actions**). `post-x.yml` passes it to the run step.
 

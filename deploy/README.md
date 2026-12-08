@@ -161,7 +161,7 @@ what the VM has; anything you leave unset carries over. Export one empty to
 remove it.
 
 ```bash
-STRIPE_PRICE_PRO=price_... ./deploy/release.sh
+STRIPE_PRICE_PLUS_YEARLY=price_... ./deploy/release.sh
 PUBLIC_TRADINGVIEW_CHART= ./deploy/release.sh      # removes it
 CF_BEACON_TOKEN=<32 hex> ./deploy/release.sh        # Cloudflare Web Analytics
 SEC_USER_AGENT="Meridian ops@…" ./deploy/release.sh  # the SEC's fair-access contact
@@ -421,23 +421,37 @@ one. Run it by hand to see what it would do:
 PROJECT_ID=meridian-prod ./deploy/release-agent.sh --check
 ```
 
-## Turning on billing (dormant — do not, today)
+## Turning on billing — Meridian Plus
 
-Meridian has one free tier and no monetization plan (owner, 2026-10-31); production
-runs with no Stripe keys, and nothing is gated. This is the procedure *if* a paid
-tier is ever turned on.
+Meridian has two tiers, Free and Plus, $2 a month or $20 a year (owner, 4–8
+December 2026). Production runs with **no Stripe keys**, and therefore with
+nothing gated and `/api/billing/*` answering 404, until the owner adds them
+(#358). Test-mode keys first — `SETUP.md` has the dashboard steps and the
+round trip to check — then live.
 
 ```bash
 STRIPE_SECRET_KEY=sk_live_... STRIPE_WEBHOOK_SECRET=whsec_... \
-STRIPE_PRICE_PRO=price_... ./deploy/release.sh
+STRIPE_PRICE_PLUS_MONTHLY=price_... STRIPE_PRICE_PLUS_YEARLY=price_... \
+./deploy/release.sh
 ```
 
-All three or none: `release.sh` refuses a partial set, because the billing layer
-will not start with one. The webhook endpoint to register in the Stripe
-dashboard is `https://<your domain>/api/billing/webhook`, subscribed to
-`customer.subscription.created`, `.updated` and `.deleted`. Its signing secret is
-what `STRIPE_WEBHOOK_SECRET` holds, and it is the whole of that endpoint's
-authentication.
+All four or none: `release.sh` refuses a partial set. Each becomes a metadata
+key, `env-STRIPE_SECRET_KEY` and so on, like every other variable;
+`SITE_URL` needs nothing, the VM derives it from the domain. A set
+`STRIPE_PRICE_PRO` is retired — the app logs it and ignores it — so export it
+empty once to remove it.
+
+The webhook endpoint to register in the Stripe dashboard is
+`https://<your domain>/api/billing/webhook`, subscribed to exactly four event
+types: `customer.subscription.created`, `.updated`, `.deleted`, and
+`customer.updated`. Its signing secret is what `STRIPE_WEBHOOK_SECRET` holds,
+and it is the whole of that endpoint's authentication. Test mode and live mode
+have separate endpoints, separate signing secrets and separate price ids:
+switching to live replaces all four values.
+
+`POSTER_TOKEN` (the X poster's entitlement while billing is on) is set the
+same way, `POSTER_TOKEN=<32+ characters> ./deploy/release.sh`, and the same
+value is the GitHub Actions secret `POSTER_TOKEN` (`scripts/README.md`).
 
 ## The collection, and why it is not a warmer
 

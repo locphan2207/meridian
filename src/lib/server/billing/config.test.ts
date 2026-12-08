@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { billable, billingConfig, resetBillingConfig } from './config';
 
@@ -11,7 +11,7 @@ import { billable, billingConfig, resetBillingConfig } from './config';
  * because the alternative failure is silent:
  *
  * - a key with no webhook secret can charge a card and never be told that it did
- * - the memory driver in production hands Pro to whoever asks
+ * - the memory driver in production hands Plus to whoever asks
  * - Stripe with no `SITE_URL` returns paying customers to `localhost`
  *
  * The fourth behaviour is the one that fails *open* on purpose: nothing
@@ -25,6 +25,8 @@ const VARS = [
 	'STRIPE_SECRET_KEY',
 	'STRIPE_WEBHOOK_SECRET',
 	'STRIPE_PRICE_PRO',
+	'STRIPE_PRICE_PLUS_MONTHLY',
+	'STRIPE_PRICE_PLUS_YEARLY',
 	'SITE_URL',
 	'NODE_ENV'
 ] as const;
@@ -49,7 +51,8 @@ afterEach(() => {
 function configureStripe() {
 	process.env.STRIPE_SECRET_KEY = 'sk_test_x';
 	process.env.STRIPE_WEBHOOK_SECRET = 'whsec_x';
-	process.env.STRIPE_PRICE_PRO = 'price_x';
+	process.env.STRIPE_PRICE_PLUS_MONTHLY = 'price_month_x';
+	process.env.STRIPE_PRICE_PLUS_YEARLY = 'price_year_x';
 	process.env.SITE_URL = 'https://meridian.example.com';
 }
 
@@ -59,10 +62,32 @@ describe('driver selection', () => {
 		expect(billable()).toBe(false);
 	});
 
-	it('is stripe once all three variables are present', () => {
+	it('is stripe once all four variables are present, with both prices', () => {
 		configureStripe();
 		expect(billingConfig().driver).toBe('stripe');
+		expect(billingConfig().prices).toEqual({ month: 'price_month_x', year: 'price_year_x' });
 		expect(billable()).toBe(true);
+	});
+
+	it.each(['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PRICE_PLUS_MONTHLY', 'STRIPE_PRICE_PLUS_YEARLY'])(
+		'is off with %s missing and no driver asked for — nothing sold, nothing gated',
+		(name) => {
+			configureStripe();
+			delete process.env[name];
+			expect(billingConfig().driver).toBe('off');
+		}
+	);
+
+	it('logs a set STRIPE_PRICE_PRO as retired and ignores it', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		process.env.STRIPE_SECRET_KEY = 'sk_test_x';
+		process.env.STRIPE_WEBHOOK_SECRET = 'whsec_x';
+		process.env.STRIPE_PRICE_PRO = 'price_old';
+		// The old single price does not complete a configuration…
+		expect(billingConfig().driver).toBe('off');
+		// …and is said to be retired.
+		expect(warn.mock.calls.flat().join(' ')).toMatch(/STRIPE_PRICE_PRO is retired/);
+		warn.mockRestore();
 	});
 
 	it('takes an explicit driver over what the variables imply', () => {
@@ -91,6 +116,15 @@ describe('refusals', () => {
 		process.env.BILLING_DRIVER = 'stripe';
 
 		expect(() => billingConfig()).toThrow(/STRIPE_WEBHOOK_SECRET/);
+	});
+
+	it('refuses BILLING_DRIVER=stripe with a price missing, naming every missing name', () => {
+		configureStripe();
+		delete process.env.STRIPE_PRICE_PLUS_YEARLY;
+		delete process.env.STRIPE_PRICE_PLUS_MONTHLY;
+		process.env.BILLING_DRIVER = 'stripe';
+
+		expect(() => billingConfig()).toThrow(/STRIPE_PRICE_PLUS_MONTHLY, STRIPE_PRICE_PLUS_YEARLY/);
 	});
 
 	/*

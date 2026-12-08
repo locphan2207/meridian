@@ -15,12 +15,13 @@ current the prices are, and what to check when something looks wrong.
 | **The pages in `scrape/targets.json`** — finviz's quote page for every listing, scraped daily | no | no | free, the targets' own terms | no setup: the server schedules it in production; `SCRAPE_SCHEDULE=off` stops it |
 | **TradingView** — the old chart widget, behind `PUBLIC_TRADINGVIEW_CHART` | no | no | free embed | **optional** |
 | **Cloudflare Web Analytics** — page views, behind `CF_BEACON_TOKEN` | yes | site token | free | **optional**, production only |
-| **Stripe** — dormant paid-tier machinery; unused, there is one free tier | yes | yes | per charge | **leave unset** |
+| **Stripe** — Meridian Plus: two prices, Checkout, the Customer Portal, one webhook | yes | yes | per charge | **optional**: unset, nothing is gated; [steps below](#meridian-plus--stripe) |
 
-Meridian has a single tier: every feature is free to everyone, and there is no
-monetization plan yet. Leave the Stripe keys unset and billing stays off —
-**nothing is gated**. See [CLAUDE.md](CLAUDE.md#billing) and the `.env.example`
-section for how the dormant machinery would work if a paid tier is ever turned on.
+Meridian has two tiers, Free and Plus, $2 a month or $20 a year. Leave the
+Stripe keys unset and billing stays off — **nothing is gated** and every
+feature is free, which is how a clone runs and how production runs until the
+owner adds the keys. See [Meridian Plus — Stripe](#meridian-plus--stripe)
+below, [CLAUDE.md](CLAUDE.md#billing-meridian-plus) and `design/plus.md` §4.
 
 ## How current prices are
 
@@ -256,6 +257,74 @@ what they say ([deploy/README.md](deploy/README.md) has the commands):
 - **The templates to enable:** *Password reset*, *Email address verification*
   (also sent to a new address before an email change) and *Email address
   change* (sent to the old address, carrying the link that reverts it).
+
+## Meridian Plus — Stripe
+
+**Test mode first.** Every step below is done in Stripe's test mode (the
+dashboard's *Test mode* toggle, keys starting `sk_test_`) and the round trip
+checked before any live value is made. Live mode repeats the dashboard steps —
+the product, prices, webhook endpoint and portal settings are separate per
+mode — and replaces all four variables. No key belongs in a file in this
+repository, in a commit, or in a log.
+
+**Without Stripe**, `BILLING_DRIVER=memory npm run dev` sells Plus to anyone who
+asks: checkout settles in place, `/api/plus` answers USD 200 / 2000, and the
+webhook verifies against the secret `whsec_memory`, so a signed test event can
+be sent by hand. It refuses to start under `NODE_ENV=production`.
+
+### In the Stripe dashboard
+
+1. **Product** "Meridian Plus" with two recurring prices: **$2.00 / month** and
+   **$20.00 / year** (USD). Copy each `price_…` id.
+2. **Checkout branding** (Settings › Branding): name "Meridian", the wordmark
+   as the logo, accent `#4fd6e8`, background `#151513`.
+3. **Customer Portal** (Settings › Billing › Customer portal): allow updating
+   the payment method, viewing invoices, switching between the two Plus
+   prices, and cancelling **at the end of the billing period**. Default return
+   URL `https://<your domain>/account#billing` (the app sends this on every
+   session anyway).
+4. **Webhook endpoint** `https://<your domain>/api/billing/webhook`, subscribed
+   to exactly four events: `customer.subscription.created`,
+   `customer.subscription.updated`, `customer.subscription.deleted` and
+   `customer.updated`. Copy its signing secret (`whsec_…`). Locally,
+   `stripe listen --forward-to localhost:5173/api/billing/webhook` prints a
+   secret of its own.
+5. **Stripe Tax is optional.** The app sends no `automatic_tax` and draws no
+   tax line; turning tax on later is its own small change.
+
+### The variables
+
+| Variable | Value | Where |
+| --- | --- | --- |
+| `STRIPE_SECRET_KEY` | `sk_test_…`, later `sk_live_…` | `.env` locally; VM metadata `env-STRIPE_SECRET_KEY` |
+| `STRIPE_WEBHOOK_SECRET` | the endpoint's `whsec_…` | `.env`; `env-STRIPE_WEBHOOK_SECRET` |
+| `STRIPE_PRICE_PLUS_MONTHLY` | the $2 price's `price_…` | `.env`; `env-STRIPE_PRICE_PLUS_MONTHLY` |
+| `STRIPE_PRICE_PLUS_YEARLY` | the $20 price's `price_…` | `.env`; `env-STRIPE_PRICE_PLUS_YEARLY` |
+| `SITE_URL` | the origin Stripe returns to | derived by the VM from its domain; `http://localhost:5173` in dev |
+| `POSTER_TOKEN` | 32+ random characters | `env-POSTER_TOKEN`, **and** the GitHub Actions secret of the same name |
+
+All four Stripe variables, or the driver is `off`. `BILLING_DRIVER=stripe`
+with any missing refuses to start and names them. `STRIPE_PRICE_PRO`, the old
+single price, is logged as retired and ignored. On the VM each is set with
+`deploy/release.sh` ([deploy/README.md](deploy/README.md#turning-on-billing--meridian-plus)),
+which refuses a partial set.
+
+### Checking the round trip (test mode)
+
+With the test values set and the webhook endpoint (or `stripe listen`)
+pointed at the server:
+
+1. `GET /api/plus` answers `billable: true` and both prices from Stripe.
+2. Signed in, Upgrade → monthly: Checkout shows the account's email, locked;
+   card `4242 4242 4242 4242`. After paying, `/api/me` shows
+   `subscription.status: "active"`, `interval: "month"` once the webhook has
+   landed — not before.
+3. The same with yearly, on a second account.
+4. Portal → cancel: `cancelAtPeriodEnd: true`, access until the period end.
+5. A failed renewal (the test clock, card `4000 0000 0000 0341`): `past_due`,
+   and access kept.
+6. Portal with `{ "flow": "payment_method_update" }` adds a card;
+   `customer.updated` sets `cardOnFile: true`.
 
 ## Deploying
 
