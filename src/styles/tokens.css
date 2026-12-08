@@ -276,6 +276,17 @@
 	 * though it shares the hover's strength. */
 	--accent-band: rgb(var(--accent-rgb) / 0.09);
 
+	/* ---- Meridian Plus (#359) ----------------------------------------------
+	 * The PLUS chip beside a locked nav item or drawer tab, and the phone
+	 * bar's dot. Chrome, so the accent: it marks where a feature lives, never
+	 * a direction. The chip is accent text in a half-strength accent outline,
+	 * no fill, so it reads as a label on the item rather than a second
+	 * control beside it. A lock card's primary button is the accent itself,
+	 * with `--desk` as its ink, as the sign-in form's is. */
+	--plus-chip-ink: var(--accent-text);
+	--plus-chip-edge: rgb(var(--accent-rgb) / 0.5);
+	--plus-dot: var(--accent);
+
 	/* ---- The option chain (#244) -----------------------------------------
 	 * No green or red on the chain: colour says how much and where the stock
 	 * is, never which way (owner, 16 November 2026). Volume and open interest

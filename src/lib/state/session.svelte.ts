@@ -25,6 +25,7 @@
 import {
 	isApiError,
 	type ApiAccount,
+	type ApiEntitlements,
 	type ApiError,
 	type ApiPrefs,
 	type ApiUser,
@@ -52,6 +53,12 @@ const LOCAL_MEANS_KEY = 'meridian.chartMeans';
 class SessionState {
 	user = $state<ApiUser | null>(null);
 	status = $state<Status>('unknown');
+	/**
+	 * What the signed-in account may reach, as `/api/me` last answered it;
+	 * `null` signed out. Read by `state/plus` for the chrome's PLUS chips
+	 * (#359) — never by a panel, which draws from its own response.
+	 */
+	entitlements = $state<ApiEntitlements | null>(null);
 
 	/**
 	 * The `/api/me` read failed — not a 401, which is "signed out", but a fault.
@@ -97,6 +104,7 @@ class SessionState {
 		this.readFailed = isApiError(loaded);
 		if (!loaded || isApiError(loaded)) {
 			this.user = null;
+			this.entitlements = null;
 			this.status = 'anonymous';
 			watchlist.restoreLocal();
 			this.#restoreLocalMeans();
@@ -121,6 +129,7 @@ class SessionState {
 	 */
 	#adopt(loaded: ApiAccount): string | undefined {
 		this.user = loaded.user;
+		this.entitlements = loaded.entitlements;
 		this.status = 'signed-in';
 		this.readFailed = false;
 		this.notice = null;
@@ -318,6 +327,7 @@ class SessionState {
 	async signOut(everywhere = false): Promise<ApiError | undefined> {
 		const result = await account.signOut(everywhere);
 		this.user = null;
+		this.entitlements = null;
 		this.status = 'anonymous';
 		this.#stopWatching?.();
 		this.#stopWatching = undefined;
@@ -357,6 +367,7 @@ class SessionState {
 	 */
 	forget(): void {
 		this.user = null;
+		this.entitlements = null;
 		this.status = 'anonymous';
 		watchlist.detach();
 	}

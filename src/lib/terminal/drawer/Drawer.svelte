@@ -9,6 +9,7 @@
 	import NewsTab from './NewsTab.svelte';
 	import OptionChainTab from './chain/OptionChainTab.svelte';
 	import NotesTab from './NotesTab.svelte';
+	import type { PlusFeature } from '$lib/data/api';
 	import type { SymbolView } from '$lib/data/view';
 	import type { Check } from '$lib/domain/checks';
 	import type { QuoteView } from '$lib/domain/quote';
@@ -20,6 +21,8 @@
 	import { chain } from '$lib/state/chain.svelte';
 	import { crowd } from '$lib/state/crowd.svelte';
 	import { notes } from '$lib/state/notes.svelte';
+	import { plus } from '$lib/state/plus.svelte';
+	import PlusChip from '$lib/ui/PlusChip.svelte';
 	import { social } from '$lib/state/social.svelte';
 	import { tape } from '$lib/state/tape.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
@@ -149,6 +152,18 @@
 		return TAB_LABELS[tab];
 	}
 
+	/*
+	 * The Plus feature behind a tab (#359): Earnings, Ownership and Notes
+	 * carry a PLUS chip after the word where the reader lacks the feature.
+	 * The tab keeps its place and opens as any other; the panel draws its own
+	 * lock from its own answer (#360, #362).
+	 */
+	const TAB_FEATURES: Partial<Record<TabId, PlusFeature>> = {
+		earnings: 'earnings',
+		ownership: 'ownership',
+		notes: 'notes'
+	};
+
 	/* The Notes tab's count: drawn only when known and above zero (`tabCount`). */
 	const noteCount = $derived(tabCount(notes.count(symbol)));
 
@@ -248,6 +263,7 @@
 		onscroll={measure}
 	>
 		{#each tabs as tab, i (tab)}
+			{@const locked = plus.locked(TAB_FEATURES[tab])}
 			<button
 				data-label={label(tab)}
 				bind:this={tabButtons[tab]}
@@ -266,8 +282,10 @@
 						<Note size="1.1em" aria-hidden="true" />{label(tab)}{#if noteCount}<span
 								class="tab-count"
 								aria-label="{noteCount} {noteCount === 1 ? 'note' : 'notes'}">{noteCount}</span
-							>{/if}
+							>{/if}{#if locked}<PlusChip />{/if}
 					</span>
+				{:else if locked}
+					<span class="tab-face">{label(tab)}<PlusChip /></span>
 				{:else}
 					{label(tab)}
 				{/if}
