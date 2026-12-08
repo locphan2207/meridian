@@ -7,7 +7,7 @@ import { parseSignatureHeader, signPayload, TOLERANCE_MS, verifySignature } from
  *
  * `POST /api/billing/webhook` carries no session and no cookie — Stripe calls it
  * from its own servers — and the body it accepts says who is now a paying
- * customer. If this function can be fooled, granting yourself Meridian Pro is
+ * customer. If this function can be fooled, granting yourself Meridian Plus is
  * one `curl`. So these tests are mostly attacks:
  *
  * - a body edited after signing

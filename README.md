@@ -343,16 +343,20 @@ mark that can never be set still makes a claim by existing.
   of anyone running it. They were first drawn disabled with a label saying so;
   the owner had the buttons removed in October 2026, because a control that
   does nothing is a lie on the screen whose whole job is to be believed.
-- **There is one tier, and it is free.** Every feature — the option chain, the
-  screener's per-symbol columns, extended-hours prices, chatter history —
-  is available to everyone. There is no monetization plan yet (owner, October
-  2026), so no screen draws a plan, a price or an Upgrade control.
-- **The billing code is kept, dormant.** Checkout, the customer portal, a signed
-  webhook and server-side gating exist, and stay off while `STRIPE_SECRET_KEY`,
-  `STRIPE_WEBHOOK_SECRET` and `STRIPE_PRICE_PRO` are unset — the state
-  production runs in, and a state in which nothing is gated. They are not
-  documented as a product; see [CLAUDE.md](CLAUDE.md#billing) for how they
-  would work if a paid tier is ever turned on.
+- **Meridian Plus is built, and off until the Stripe keys are set.** Two
+  tiers, Free and Plus (owner, 4–8 December 2026, reversing the one-tier
+  decision of October 2026): the Earnings tab, the Ownership tab, Macro,
+  Congress, Notes and ten watchlists are Plus, and every lock shows a real
+  slice trimmed on the server — the newest print, the five largest holders,
+  the next decision and the target range, the three newest filings. The option
+  chain, the screener's columns, extended-hours prices, chatter history and
+  Signal Read, whole, are free to everyone. Production runs with
+  `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and the price unset, a state in
+  which nothing is gated. See [CLAUDE.md](CLAUDE.md#billing-meridian-plus) and
+  `design/plus.md`.
+- **The Plus screens are not drawn yet.** A free slice reads, for now, as its
+  panel's loading or empty state; the lock cards, the plans page and checkout
+  are #359–#366.
 - **There is still no brokerage connection**, which is the half of the account
   screen's disclosure that stays true.
 - **The chart is a line, not candles.** One line of closes with a crosshair and,
