@@ -1427,7 +1427,7 @@ describe('Plus gates on lists and notes (#357)', () => {
 	}
 
 	const subscribe = (uid: string, status: 'active' | 'canceled', at: number) =>
-		drivers().store.putSubscription(uid, { customerId: 'cus_test', status, cancelAtPeriodEnd: false, updatedAt: at });
+		drivers().store.putSubscription(uid, { customerId: 'cus_test', status, cancelAtPeriodEnd: false, cardOnFile: false, updatedAt: at });
 
 	/** Plus, then three more lists and a note, then Plus ends. */
 	async function lapsedWithFiveLists() {

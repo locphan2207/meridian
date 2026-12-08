@@ -37,11 +37,12 @@ export function payments(): Payments {
 		console.warn(
 			'[meridian] billing is in-memory: Meridian Plus is granted to anyone who asks and every ' +
 				'subscription is lost when this process stops. Set STRIPE_SECRET_KEY, ' +
-				'STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_PRO to charge for it.'
+				'STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PLUS_MONTHLY and STRIPE_PRICE_PLUS_YEARLY to charge for it.'
 		);
 	} else {
 		console.info(
-			`[meridian] billing on ${driver.name}, price ${config.priceId}, returning to ${config.siteUrl}`
+			`[meridian] billing on ${driver.name}, prices ${config.prices.month} (month) and ` +
+				`${config.prices.year} (year), returning to ${config.siteUrl}`
 		);
 	}
 

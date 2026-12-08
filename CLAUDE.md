@@ -674,8 +674,13 @@ anyone can visit, so reaching it proves nothing and writes nothing. The HMAC in
 route has no session, because Stripe calls it from its own servers. Stripe
 delivers unordered and at-least-once, so every write is guarded by the *event's*
 timestamp (`supersedes`); that is also what makes redelivery idempotent without a
-processed-event table. (The launch trial, #366, adds the second allowed writer:
-our server's own authenticated call to Stripe at sign-up.)
+processed-event table. The second allowed writer is our server's own authenticated call to Stripe
+that creates the launch trial (`startTrial`, built in #358, called from sign-up
+by #366): an answer as trustworthy as the webhook — our secret key, Stripe's
+TLS — stored through the webhook's own merge and stamped with the
+subscription's `created`, so the webhook for it lands as a no-op or an update.
+`cardOnFile`, from `customer.updated`, carries its own stamp, so a card event
+and a subscription event cannot overwrite each other.
 
 **Deleting an account cancels the subscription first, and may fail the delete.**
 The customer id lives in the record the deletion erases, and once it is gone

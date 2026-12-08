@@ -79,7 +79,7 @@ export function entitlementsFor(subscription: StoredSubscription | undefined): A
 /**
  * The subscription as its owner sees it.
  *
- * No customer id and no subscription id. The browser has no use for either — it
+ * No customer id, subscription id or price id. The browser has no use for any — it
  * asks our server for a portal URL rather than addressing Stripe itself — and
  * every identifier left out of a response is one that cannot leak from it.
  */
@@ -88,15 +88,16 @@ export function subscriptionFor(
 ): ApiSubscription | undefined {
 	if (!subscription) return undefined;
 
-	// `cardOnFile` is false until #358 stores it from `customer.updated`: a
-	// subscription nobody has said has a card is one without a card on file.
 	const view: ApiSubscription = {
 		status: subscription.status,
 		cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
-		cardOnFile: false
+		cardOnFile: subscription.cardOnFile
 	};
+	if (subscription.interval !== undefined) view.interval = subscription.interval;
+	if (subscription.trialEnd !== undefined) view.trialEnd = subscription.trialEnd;
 	if (subscription.currentPeriodEnd !== undefined) {
 		view.currentPeriodEnd = subscription.currentPeriodEnd;
 	}
+	if (subscription.endedAt !== undefined) view.endedAt = subscription.endedAt;
 	return view;
 }

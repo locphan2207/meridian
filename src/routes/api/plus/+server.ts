@@ -14,4 +14,5 @@ import type { RequestHandler } from './$types';
 
 export const prerender = false;
 
-export const GET: RequestHandler = async () => ok(plusTerms() satisfies ApiPlusTerms, { maxAge: 300, swr: 300 });
+export const GET: RequestHandler = async () =>
+	ok((await plusTerms()) satisfies ApiPlusTerms, { maxAge: 300, swr: 300 });

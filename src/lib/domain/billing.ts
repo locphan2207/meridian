@@ -30,7 +30,7 @@
 
 import { PLUS_FEATURES, SUBSCRIPTION_STATUSES } from '$lib/data/api';
 import type { Plan, PlusFeature, SubscriptionStatus } from '$lib/data/api';
-import { FREE_LISTS, MAX_WATCHLIST, PLUS_LISTS } from './account';
+import { FREE_LISTS, MAX_WATCHLIST, PLUS_LISTS, SYMBOL } from './account';
 
 /**
  * The wire's `ApiEntitlements` minus `billable`, which is a fact about the
@@ -177,4 +177,164 @@ export function openLists(lists: readonly { id: string }[], cap: number): Set<st
  */
 export function supersedes(eventAt: number, storedAt: number | undefined): boolean {
 	return storedAt === undefined || eventAt >= storedAt;
+}
+
+/**
+ * The card's facts beside the subscription's, each half under its own stamp.
+ *
+ * `customer.updated` says whether the customer has a default payment method;
+ * `customer.subscription.*` says everything else. They are separate events,
+ * delivered unordered, often in the same second — adding a card in the portal
+ * sends both — so each half is guarded by its own event time: `updatedAt` for
+ * the subscription's fields, `cardUpdatedAt` for `cardOnFile`. A late
+ * subscription event can never put back a card the customer removed, and a
+ * late customer event can never revive a cancelled subscription.
+ *
+ * The record's shape is `StoredSubscription` in `server/accounts/ports.ts`,
+ * which is this type: declared here because the merge is a decision worth a
+ * test, and `lib/domain/` imports nothing from the server.
+ */
+export interface SubscriptionRecord {
+	customerId: string;
+	subscriptionId?: string;
+	status: SubscriptionStatus;
+	/** The subscription's first item's price. */
+	priceId?: string;
+	/** Only when `priceId` is one of the two configured Plus prices. */
+	interval?: BillingInterval;
+	/** Stripe's `trial_end`, epoch ms. */
+	trialEnd?: number;
+	/** When the current paid period ends, epoch ms. */
+	currentPeriodEnd?: number;
+	/** Stripe's `ended_at`, epoch ms. */
+	endedAt?: number;
+	cancelAtPeriodEnd: boolean;
+	/** The customer has a default payment method. False until a `customer.updated` says so. */
+	cardOnFile: boolean;
+	/** The event time the subscription's fields were written from, epoch ms. */
+	updatedAt: number;
+	/** The event time `cardOnFile` was written from, epoch ms; absent until one was. */
+	cardUpdatedAt?: number;
+}
+
+/** What one subscription event (or our own API call's answer) says. */
+export interface SubscriptionFacts {
+	/** The event's time, epoch ms — or, for an API answer, the subscription's `created`. */
+	at: number;
+	customerId: string;
+	subscriptionId: string;
+	status: SubscriptionStatus;
+	priceId?: string;
+	interval?: BillingInterval;
+	trialEnd?: number;
+	currentPeriodEnd?: number;
+	endedAt?: number;
+	cancelAtPeriodEnd: boolean;
+}
+
+/**
+ * The record after a subscription event, or `null` when the event is stale.
+ *
+ * Every subscription field comes from the event — a field the event does not
+ * carry is absent afterwards, because the subscription no longer has it (a
+ * trial that converted has no `trial_end` worth showing; Stripe keeps sending
+ * it, so this is the event's word, not ours). The card's half is carried over
+ * from what is stored, untouched.
+ */
+export function withSubscription(
+	stored: SubscriptionRecord | undefined,
+	facts: SubscriptionFacts
+): SubscriptionRecord | null {
+	if (!supersedes(facts.at, stored?.updatedAt)) return null;
+
+	const record: SubscriptionRecord = {
+		customerId: facts.customerId,
+		subscriptionId: facts.subscriptionId,
+		status: facts.status,
+		cancelAtPeriodEnd: facts.cancelAtPeriodEnd,
+		cardOnFile: stored?.cardOnFile ?? false,
+		updatedAt: facts.at
+	};
+	if (facts.priceId !== undefined) record.priceId = facts.priceId;
+	if (facts.interval !== undefined) record.interval = facts.interval;
+	if (facts.trialEnd !== undefined) record.trialEnd = facts.trialEnd;
+	if (facts.currentPeriodEnd !== undefined) record.currentPeriodEnd = facts.currentPeriodEnd;
+	if (facts.endedAt !== undefined) record.endedAt = facts.endedAt;
+	if (stored?.cardUpdatedAt !== undefined) record.cardUpdatedAt = stored.cardUpdatedAt;
+	return record;
+}
+
+/**
+ * The record after a `customer.updated`, or `null` when there is nothing to
+ * write: no record to write it on (the customer mapping lives in the record,
+ * so an account found by customer always has one), or an event older than the
+ * card fact already stored. Only the card's half changes.
+ */
+export function withCard(
+	stored: SubscriptionRecord | undefined,
+	card: { at: number; cardOnFile: boolean }
+): SubscriptionRecord | null {
+	if (!stored) return null;
+	if (!supersedes(card.at, stored.cardUpdatedAt)) return null;
+	return { ...stored, cardOnFile: card.cardOnFile, cardUpdatedAt: card.at };
+}
+
+/** The launch trial's length, in days (design §4; the offer that creates it is #366's). */
+export const TRIAL_DAYS = 90;
+
+/* ---- Checkout's inputs --------------------------------------------------- */
+
+/** The two ways Plus is billed: $2 a month, $20 a year (owner, 7 December 2026). */
+export const BILLING_INTERVALS = ['month', 'year'] as const;
+export type BillingInterval = (typeof BILLING_INTERVALS)[number];
+
+export function isBillingInterval(value: unknown): value is BillingInterval {
+	return typeof value === 'string' && (BILLING_INTERVALS as readonly string[]).includes(value);
+}
+
+/** Where a checkout returns to when `returnTo` is not one of the app's own routes. */
+export const DEFAULT_RETURN = '/terminal';
+
+/** The terminal's tab routes that exist (`routes/(app)/terminal/[symbol]/…`). */
+const TERMINAL_TAB_ROUTES = new Set(['earnings', 'signals']);
+
+/** A bioguide ID — `BIOGUIDE` in `congressMembers.ts`, not imported so this file stays light for the client. */
+const BIOGUIDE = /^[A-Z]\d{6}$/;
+
+/** Routes that are a single segment and take nothing after it. */
+const PLAIN_ROUTES = new Set(['terminal', 'macro', 'politicians', 'plus', 'account', 'map', 'screener']);
+
+/**
+ * The page a checkout returns to, from what the browser said it opened on.
+ *
+ * It is handed to Stripe as part of `success_url` and `cancel_url`, so it is
+ * never a URL: only a path naming one of the app's own routes —
+ * `/terminal`, `/terminal/{SYMBOL}`, `/terminal/{SYMBOL}/{earnings|signals}`,
+ * `/macro`, `/politicians`, `/politicians/{bioguide}`, `/plus`, `/account`,
+ * `/map`, `/screener` — and anything else, a host, a scheme, `//`, a query, a
+ * fragment, `..`, or a route that does not exist, is `/terminal`. Matched
+ * against the routes rather than sanitised, because a redirect target that is
+ * cleaned up is one a cleverer string gets past.
+ */
+export function returnPath(raw: unknown): string {
+	if (typeof raw !== 'string' || raw.length > 64 || !raw.startsWith('/')) return DEFAULT_RETURN;
+
+	const segments = raw.split('/').slice(1);
+	if (segments.length && segments[segments.length - 1] === '') segments.pop();
+	const [head, second, third, ...rest] = segments;
+
+	if (!head || rest.length) return DEFAULT_RETURN;
+
+	if (head === 'terminal' && second !== undefined) {
+		const symbol = second.toUpperCase();
+		if (!SYMBOL.test(symbol)) return DEFAULT_RETURN;
+		if (third === undefined) return `/terminal/${symbol}`;
+		return TERMINAL_TAB_ROUTES.has(third) ? `/terminal/${symbol}/${third}` : DEFAULT_RETURN;
+	}
+
+	if (head === 'politicians' && second !== undefined) {
+		return third === undefined && BIOGUIDE.test(second) ? `/politicians/${second}` : DEFAULT_RETURN;
+	}
+
+	return second === undefined && PLAIN_ROUTES.has(head) ? `/${head}` : DEFAULT_RETURN;
 }
