@@ -181,7 +181,7 @@ export function stripePayments(): Payments {
 			}
 			// No `settled`. Reaching `success_url` is not proof of payment — a
 			// browser can be pointed at it directly — so the only thing that grants
-			// Pro here is a signed `customer.subscription.*` webhook.
+			// Plus here is a signed `customer.subscription.*` webhook.
 			return { url: session.url };
 		},
 

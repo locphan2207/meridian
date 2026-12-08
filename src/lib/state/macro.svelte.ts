@@ -1,6 +1,6 @@
 import { untrack as peek } from 'svelte';
 
-import type { ApiMacro } from '$lib/data/api';
+import { isPreview, type ApiMacro, type ApiMacroAnswer } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
 
 /**
@@ -19,12 +19,24 @@ import { provider } from '$lib/data/provider';
  * catch that would spend a request a minute to be handed the same rows all day.
  * A `load()` on mount plus the TTL below is the honest cadence, and `at` is on
  * the wire so the panel can stamp what it has rather than implying it is live.
+ *
+ * **Plus** (#357). The route answers the whole record or, for a reader who
+ * is not entitled, a free slice marked `preview`. The store holds whichever
+ * came (`answer`); `get` is the whole only, so a panel handed a slice stays
+ * in its loading or empty state until the lock UI draws it (#361).
  */
 
 const TTL_MS = 5 * 60_000;
 
+function whole(answer: ApiMacroAnswer | undefined): ApiMacro | undefined {
+	return answer && !isPreview(answer) ? answer : undefined;
+}
+
 class MacroState {
-	view = $state<ApiMacro | undefined>(undefined);
+	/** Whatever the route answered — the whole view or the free slice. */
+	answer = $state<ApiMacroAnswer | undefined>(undefined);
+	/** The whole view; never a slice. */
+	view = $derived(whole(this.answer));
 	pending = $state(false);
 	error = $state<string | null>(null);
 
@@ -55,7 +67,7 @@ class MacroState {
 		void provider
 			.macro()
 			.then((view) => {
-				if (view) this.view = view;
+				if (view) this.answer = view;
 				this.error = null;
 			})
 			.catch((e: unknown) => {

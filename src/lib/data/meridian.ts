@@ -38,16 +38,16 @@ import {
 	type ApiChain,
 	type ApiCompany,
 	type ApiCrowd,
-	type ApiEarningsHistory,
+	type ApiEarningsAnswer,
 	type ApiExtended,
 	type ApiIncome,
-	type ApiMacro,
+	type ApiMacroAnswer,
 	type ApiMatch,
 	type ApiNews,
 	type ApiOverview,
-	type ApiOwnership,
+	type ApiOwnershipAnswer,
 	type ApiPolitician,
-	type ApiPoliticians,
+	type ApiPoliticiansAnswer,
 	type ApiPoliticiansWindow,
 	type ApiProfile,
 	type ApiSignalRead,
@@ -163,8 +163,8 @@ export const meridian: MarketDataProvider = {
 	async earningsHistory(
 		symbol: string,
 		signal?: AbortSignal
-	): Promise<ApiEarningsHistory | null> {
-		return orNull(get<ApiEarningsHistory>(API.earnings(symbol), signal));
+	): Promise<ApiEarningsAnswer | null> {
+		return orNull(get<ApiEarningsAnswer>(API.earnings(symbol), signal));
 	},
 
 	async income(symbol: string, signal?: AbortSignal): Promise<ApiIncome | null> {
@@ -195,8 +195,8 @@ export const meridian: MarketDataProvider = {
 	 * that from a failed upstream through `partial` rather than through an
 	 * exception.
 	 */
-	async ownership(symbol: string, signal?: AbortSignal): Promise<ApiOwnership | null> {
-		return orNull(get<ApiOwnership>(API.ownership(symbol), signal));
+	async ownership(symbol: string, signal?: AbortSignal): Promise<ApiOwnershipAnswer | null> {
+		return orNull(get<ApiOwnershipAnswer>(API.ownership(symbol), signal));
 	},
 
 	/**
@@ -212,13 +212,13 @@ export const meridian: MarketDataProvider = {
 	},
 
 	/** The policy view. No symbol — it is a fact about rates, not about a listing. */
-	async macro(signal?: AbortSignal): Promise<ApiMacro | null> {
-		return orNull(get<ApiMacro>(API.macro(), signal));
+	async macro(signal?: AbortSignal): Promise<ApiMacroAnswer | null> {
+		return orNull(get<ApiMacroAnswer>(API.macro(), signal));
 	},
 
 	/** The Politicians feed for one window. Any failure throws, with its words. */
-	async politicians(window: ApiPoliticiansWindow, signal?: AbortSignal): Promise<ApiPoliticians | null> {
-		return await get<ApiPoliticians>(API.politicians(window), signal);
+	async politicians(window: ApiPoliticiansWindow, signal?: AbortSignal): Promise<ApiPoliticiansAnswer | null> {
+		return await get<ApiPoliticiansAnswer>(API.politicians(window), signal);
 	},
 
 	/** A member page. `null` for a 404 — a malformed ID, or no sitting member — anything else throws. */

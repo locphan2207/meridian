@@ -13,23 +13,35 @@
  * documents and each is reported as its own part, so one failing never takes
  * the other down (`server/congress.ts`, `politician`). Five minutes at the
  * edge under the reads' ten; a minute when any read failed.
+ *
+ * **Plus** (`congress`). A malformed bioguide is still a 404; then a full
+ * `402` **before** the read, so a free reader following any old link —
+ * those posted to X included — lands on the lock, never on a 404 for a
+ * member the store would have found. `private` while billing is on.
  */
 
 import { BIOGUIDE } from '$lib/domain/congressMembers';
+import { billingFailure, gatedCache, requireFeature } from '$lib/server/billing';
 import { politician } from '$lib/server/congress';
 import { failed, notFound, ok } from '$lib/server/respond';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
 
-export const GET: RequestHandler = async ({ params }) => {
+export const GET: RequestHandler = async ({ params, locals }) => {
 	const id = params.member ?? '';
 	if (!BIOGUIDE.test(id)) return notFound(id || 'member');
 
 	try {
+		await requireFeature(locals, 'congress');
+	} catch (e) {
+		return billingFailure(e);
+	}
+
+	try {
 		const answer = await politician(id);
 		if (!answer) return notFound(id);
-		return ok(answer.view, answer.degraded ? { maxAge: 60, swr: 60 } : { maxAge: 300, swr: 300 });
+		return ok(answer.view, gatedCache(answer.degraded ? { maxAge: 60, swr: 60 } : { maxAge: 300, swr: 300 }));
 	} catch (e) {
 		return failed(e);
 	}

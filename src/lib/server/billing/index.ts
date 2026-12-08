@@ -14,7 +14,7 @@
  * back to `success_url` writes no subscription either — that URL is a redirect
  * target anyone can visit, and treating it as proof of payment is the classic
  * way to give a product away. The only thing in this file that can make somebody
- * Pro is `applyEvent`, reached from a body whose HMAC verified against the
+ * Plus is `applyEvent`, reached from a body whose HMAC verified against the
  * webhook secret.
  *
  * The one exception is the memory driver, which has no Stripe behind it to call
@@ -24,12 +24,12 @@
  *
  * ## Where the plan comes from
  *
- * Nowhere in this file decides what Pro is worth. `domain/billing.ts` owns that
+ * Nowhere in this file decides what Plus is worth. `domain/billing.ts` owns that
  * table and this layer reads it, so the refusal in `requireFeature` and the
  * entitlements reported by `/api/me` cannot drift apart.
  */
 
-import type { ApiRedirect, ProFeature } from '$lib/data/api';
+import type { ApiRedirect, PlusFeature } from '$lib/data/api';
 import { allows, denialFor, planOf, supersedes } from '$lib/domain/billing';
 import { accountFailure, privateJson } from '$lib/server/accounts';
 import { accounts } from '$lib/server/accounts/drivers';
@@ -38,11 +38,12 @@ import type { Session, StoredAccount, StoredSubscription } from '$lib/server/acc
 import { throttle, Throttled } from '$lib/server/accounts/throttle';
 import type { Limit } from '$lib/server/accounts/throttle';
 import { billable, billingConfig } from './config';
+import { forgetPlan, memoPlan } from './entitlements';
 import { payments } from './drivers';
 import { BillingError } from './ports';
 import type { BillingEvent } from './ports';
 
-export { entitlementsFor, subscriptionFor } from './entitlements';
+export { entitlementsFor, forgetPlan, subscriptionFor } from './entitlements';
 
 /**
  * Opening a checkout or a portal session is a call to Stripe on someone else's
@@ -62,9 +63,12 @@ const CHECKOUT_PER_ACCOUNT: Limit = { limit: 10, windowMs: 3_600_000 };
  * `no-store`, same refusal to put a stack frame in a response body.
  */
 export function billingFailure(e: unknown): Response {
-	if (e instanceof BillingError) {
+	if (e instanceof BillingError && e.status !== 402) {
 		return privateJson({ error: e.message, status: e.status, code: e.code }, e.status);
 	}
+	// A 402 is rendered by `accountFailure`, which the list and note gates in
+	// the accounts layer throw through too: `{ error, source: 'plus', status:
+	// 402, code: 'payment_required' }`, one shape wherever it is refused.
 	return accountFailure(e);
 }
 
@@ -79,39 +83,63 @@ async function require_(session: Session | null): Promise<StoredAccount> {
 	return stored;
 }
 
+/** The features the X poster's token reaches. Never notes or lists: it has no account. */
+const POSTER_FEATURES: readonly PlusFeature[] = ['earnings', 'ownership', 'macro', 'congress'];
+
 /**
- * Refuses a request for a feature this account's plan does not carry.
+ * What a caller gets of a Plus feature: the whole answer or the free slice.
  *
- * **This is the paywall.** The app is `ssr = false`, so anything the client does
- * with `ApiEntitlements` is presentation — a hidden button is a hidden button,
- * not a locked door, and `/api/chain/AAPL` is one `curl` away regardless. The
- * enforcement can only live in the route layer, and this is it.
+ * **This is the paywall**, with `requireFeature` below. The app is
+ * `ssr = false`, so anything the client does with `ApiEntitlements` is
+ * presentation — a hidden button is a hidden button, not a locked door, and
+ * `/api/ownership/NVDA` is one `curl` away regardless. The enforcement can
+ * only live in the route layer, and routes ask here.
  *
- * Two shortcuts, in order, both of which avoid a store read:
+ * In order, the first three without a store read:
  *
- * 1. **Nothing configured, nothing gated.** A deployment that cannot sell
- *    anything must not withhold anything, and a fresh clone pays nothing for
- *    this call.
- * 2. **No session is a refusal, not a lookup.** Signed out is free by
- *    definition, so there is no account to go and read.
+ * 1. **Billing off** — nothing configured, nothing gated. A deployment that
+ *    cannot sell anything must not withhold anything.
+ * 2. **The poster's token on a GET** (`locals.poster`) — whole, for the four
+ *    market features only.
+ * 3. **No session** — the slice. Signed out is free by definition.
+ * 4. **A session** — the plan from the accounts store, through the sixty-second
+ *    memo (`memoPlan`, which assumes one server process).
+ *
+ * Routes call this **after** their cached full read and trim with
+ * `domain/previews.ts`, so `cache.ts` still single-flights one composition
+ * per key for every caller.
  */
-export async function requireFeature(
-	session: Session | null,
-	feature: ProFeature
-): Promise<void> {
-	if (!billable()) return;
+export async function access(locals: App.Locals, feature: PlusFeature): Promise<'whole' | 'preview'> {
+	if (!billable()) return 'whole';
+	if (locals.poster && POSTER_FEATURES.includes(feature)) return 'whole';
+	if (!locals.session) return 'preview';
 
-	const refuse = () => {
-		// 402 rather than 403: the request was understood and the caller is who
-		// they say they are — what is missing is a payment, which is precisely
-		// what this status was reserved for.
-		throw new BillingError(402, denialFor(feature), 'payment_required');
-	};
+	const uid = locals.session.uid;
+	const plan = await memoPlan(uid, async () => planOf((await accounts().store.read(uid))?.subscription));
+	return allows(plan, feature) ? 'whole' : 'preview';
+}
 
-	if (!session) refuse();
+/**
+ * Refuses outright what has no honest slice — the income statement, a
+ * Congress member page: `402 payment_required`. Called **before** the read,
+ * so a refusal costs Nasdaq, the SEC and Firestore nothing.
+ */
+export async function requireFeature(locals: App.Locals, feature: PlusFeature): Promise<void> {
+	if ((await access(locals, feature)) === 'whole') return;
+	// 402 rather than 403: the request was understood and the caller is who
+	// they say they are — what is missing is a payment, which is precisely
+	// what this status was reserved for.
+	throw new BillingError(402, denialFor(feature), 'payment_required');
+}
 
-	const stored = await accounts().store.read(session!.uid);
-	if (!allows(planOf(stored?.subscription), feature)) refuse();
+/**
+ * A gated route's cache header: `private` whenever billing is on — entitled
+ * or not, since the answer depends on who asked and a CDN must not hand one
+ * reader's whole answer to the next reader's slice — and `public` as before
+ * while it is off. `cache.ts` underneath is untouched either way.
+ */
+export function gatedCache<T extends { maxAge: number; swr?: number }>(spec: T): T & { private: boolean } {
+	return { ...spec, private: billable() };
 }
 
 /* ---- Checkout and the portal -------------------------------------------- */
@@ -155,11 +183,11 @@ export async function startCheckout(session: Session | null): Promise<ApiRedirec
 	const stored = await require_(session);
 	throttle(`checkout:${stored.uid}`, CHECKOUT_PER_ACCOUNT);
 
-	if (planOf(stored.subscription) === 'pro') {
+	if (planOf(stored.subscription) === 'plus') {
 		// A second checkout would open a second subscription against the same
 		// customer and bill for both. The client shows "Manage subscription" in
 		// this state; the code says so too rather than trusting it to.
-		throw new BillingError(409, 'This account already has Meridian Pro', 'already_subscribed');
+		throw new BillingError(409, 'This account already has Meridian Plus', 'already_subscribed');
 	}
 
 	const { siteUrl } = billingConfig();
@@ -266,6 +294,7 @@ async function applyEvent(event: Extract<BillingEvent, { kind: 'subscription' }>
 	if (event.currentPeriodEnd !== undefined) subscription.currentPeriodEnd = event.currentPeriodEnd;
 
 	await store.putSubscription(stored.uid, subscription);
+	forgetPlan(stored.uid);
 }
 
 /**

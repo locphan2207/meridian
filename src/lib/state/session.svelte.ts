@@ -131,7 +131,7 @@ class SessionState {
 		this.#stopWatching = undefined;
 		// The lists first, so the watcher `#applyPrefs` starts is primed on the
 		// account's active list rather than on the browser's.
-		watchlist.adopt(loaded.lists, loaded.prefs.activeList);
+		watchlist.adopt(loaded.lists, loaded.prefs.activeList, loaded.entitlements.lists);
 		this.#applyPrefs(loaded.prefs);
 
 		return openingSymbol(loaded.prefs, watchlist.symbols);

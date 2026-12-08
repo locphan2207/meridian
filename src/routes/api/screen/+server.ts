@@ -14,29 +14,20 @@
  * empty page with the count, because a filter can shrink the result under a
  * reader holding it.
  *
- * The per-company columns are `screener-columns` in the dormant billing
- * layer. With billing off — how Meridian ships — nothing is gated. If it were
- * on, a caller without them would get the rows without those fields, a filter
- * or sort on one would be refused, and the answer would be `private`.
+ * Free to everyone, the per-company columns included (owner, December 2026),
+ * so the same answer for every caller and `public`.
  */
 
 import { json } from '@sveltejs/kit';
 import type { ApiScreen } from '$lib/data/api';
-import { COLUMNS, parseQuery } from '$lib/domain/marketScreen';
-import { billingFailure, requireFeature } from '$lib/server/billing';
-import { billable } from '$lib/server/billing/config';
+import { parseQuery } from '$lib/domain/marketScreen';
 import { failed, ok } from '$lib/server/respond';
 import { search } from '$lib/server/screener';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
 
-const WARMED = Object.entries(COLUMNS)
-	.filter(([, spec]) => spec.warmed)
-	.map(([key]) => key);
-const WARMED_FIELDS = ['peTTM', 'dividendYield', 'beta', 'rsi14', 'relative5d', 'consensus', 'analystCount'] as const;
-
-export const GET: RequestHandler = async ({ url, locals }) => {
+export const GET: RequestHandler = async ({ url }) => {
 	const parsed = parseQuery(url.searchParams);
 	if (!parsed.ok) {
 		return json(
@@ -46,30 +37,11 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 	}
 	const q = parsed.value;
 
-	const gated = billable();
-	let columns = true;
-	if (gated) {
-		try {
-			await requireFeature(locals.session, 'screener-columns');
-		} catch (e) {
-			const asks = q.filters.some((f) => WARMED.includes(f.column)) || WARMED.includes(q.sort);
-			if (asks) return billingFailure(e);
-			columns = false;
-		}
-	}
-
 	try {
 		const result: ApiScreen = await search(q);
-		if (!columns) {
-			result.rows = result.rows.map((r) => {
-				const copy = { ...r };
-				for (const k of WARMED_FIELDS) delete copy[k];
-				return copy;
-			});
-		}
 		// Under the store's twenty-second tier, so no edge holds a page longer
 		// than the prices under it.
-		return ok(result, { maxAge: 15, swr: 60, private: gated });
+		return ok(result, { maxAge: 15, swr: 60 });
 	} catch (e) {
 		return failed(e);
 	}

@@ -14,22 +14,34 @@
  * error status: the other chamber's rows still stand (`server/congress.ts`).
  * Five minutes at the edge, under the composition's ten; a minute when a read
  * failed, so a recovered store is seen soon.
+ *
+ * **Plus** (`congress`). Not entitled is the free slice: every row of the
+ * three newest filings, cut from the **90D** view whatever window was asked
+ * (the same cached month packs an entitled 90D read uses), so a quiet
+ * fortnight still previews three filings (`politiciansPreview`). A window
+ * that is not one of the three is still a 404 first. `private` while billing
+ * is on.
  */
 
 import { isFeedWindow } from '$lib/domain/congressFeed';
+import type { ApiPoliticiansAnswer } from '$lib/data/api';
+import { politiciansPreview } from '$lib/domain/previews';
+import { access, gatedCache } from '$lib/server/billing';
 import { politicians } from '$lib/server/congress';
 import { failed, notFound, ok } from '$lib/server/respond';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
 
-export const GET: RequestHandler = async ({ url }) => {
+export const GET: RequestHandler = async ({ url, locals }) => {
 	const window = url.searchParams.get('window');
 	if (!isFeedWindow(window)) return notFound(`window ${window ?? '(none)'}`);
 
 	try {
-		const { view, degraded } = await politicians(window);
-		return ok(view, degraded ? { maxAge: 60, swr: 60 } : { maxAge: 300, swr: 300 });
+		const whole = (await access(locals, 'congress')) === 'whole';
+		const { view, degraded } = await politicians(whole ? window : '90D');
+		const answer: ApiPoliticiansAnswer = whole ? view : politiciansPreview(view);
+		return ok(answer, gatedCache(degraded ? { maxAge: 60, swr: 60 } : { maxAge: 300, swr: 300 }));
 	} catch (e) {
 		return failed(e);
 	}

@@ -7,7 +7,7 @@
  *
  * - **`stripe`** — a real secret key, a real webhook secret, a real price. What
  *   deploys, and the only one that can take money.
- * - **`memory`** — an in-process substitute that grants Pro without charging
+ * - **`memory`** — an in-process substitute that grants Plus without charging
  *   for it, so the paywall can be exercised in development and in tests.
  * - **`off`** — nothing configured. **Nothing is gated.** Every feature is free,
  *   exactly as the app behaved before any of this existed.
@@ -16,7 +16,7 @@
  *
  * A gate is a promise that there is a way through it. With no provider
  * configured there is no checkout page, no card form and no way for anyone to
- * become Pro — so gating would not be a paywall, it would be a feature that
+ * become Plus — so gating would not be a paywall, it would be a feature that
  * silently stopped working on `git clone`. The failure has to land on the side
  * that keeps a fresh clone whole, and this is the only deployment state where
  * the answer is not obvious, so it is written down rather than inferred.
@@ -28,7 +28,7 @@
  *
  * ## The two rules around `memory`
  *
- * **It announces itself**, once at startup, in a sentence saying it grants Pro
+ * **It announces itself**, once at startup, in a sentence saying it grants Plus
  * to anybody who asks — the same reason the accounts layer announces its own.
  *
  * **It refuses to run in production.** A deployment that hands out the paid tier
@@ -124,7 +124,7 @@ export function billingConfig(): BillingConfig {
 	if (driver === 'memory' && production) {
 		throw new Error(
 			'Refusing to start: billing is the in-memory driver and NODE_ENV=production. ' +
-				'It grants Meridian Pro to anyone who asks and forgets every subscription at the ' +
+				'It grants Meridian Plus to anyone who asks and forgets every subscription at the ' +
 				'next restart. Set STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_PRO, ' +
 				'or unset BILLING_DRIVER to run with nothing gated.'
 		);

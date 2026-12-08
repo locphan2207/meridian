@@ -14,7 +14,8 @@ import {
 	canDeleteList,
 	listPhrase,
 	MAX_LIST_NAME,
-	MAX_LISTS,
+	FREE_LISTS,
+	PLUS_LISTS,
 	nextListName,
 	normaliseListName,
 	applyPrefsPatch,
@@ -433,16 +434,17 @@ describe('sessionWasRemembered', () => {
 });
 
 describe('two watchlists (#317)', () => {
-	it('caps an account at MAX_LISTS, two', () => {
-		expect(MAX_LISTS).toBe(2);
+	it('caps a free account at FREE_LISTS, two, by default', () => {
+		expect(FREE_LISTS).toBe(2);
+		expect(PLUS_LISTS).toBe(10);
 		expect(canAddList(0)).toBe(true);
 		expect(canAddList(1)).toBe(true);
 		expect(canAddList(2)).toBe(false);
 		expect(() => assertRoomForList(1)).not.toThrow();
 		expect(() => assertRoomForList(2)).toThrow(expect.objectContaining({ code: 'lists_full', field: 'lists' }));
-		// The figure a paid tier would pass.
-		expect(canAddList(9, 10)).toBe(true);
-		expect(canAddList(10, 10)).toBe(false);
+		// Plus's figure.
+		expect(canAddList(9, PLUS_LISTS)).toBe(true);
+		expect(canAddList(10, PLUS_LISTS)).toBe(false);
 	});
 
 	it('never deletes the last list', () => {
@@ -488,6 +490,13 @@ describe('prefs.activeList (#317)', () => {
 		expect(activeListOf({ activeList: 'deleted' }, lists)?.id).toBe('watchlist');
 		expect(activeListOf({}, lists)?.id).toBe('watchlist');
 		expect(activeListOf({ activeList: 'a1b2c3' }, [])).toBeUndefined();
+	});
+
+	it('reads a remembered list that is locked as the first open one, and leaves the pref alone', () => {
+		const prefs = { activeList: 'locked3' };
+		const open = [{ id: 'watchlist' }, { id: 'a1b2c3' }];
+		expect(activeListOf(prefs, open)?.id).toBe('watchlist');
+		expect(prefs.activeList).toBe('locked3');
 	});
 
 	it('is patched by shape, and null forgets it', () => {
