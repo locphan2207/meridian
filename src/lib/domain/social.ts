@@ -209,31 +209,6 @@ export function missingHours(points: SocialPoint[]): number {
 	return Math.max(0, span - points.length);
 }
 
-/**
- * One name's reading with the accumulated history taken out, for a caller whose
- * plan does not carry it.
- *
- * What is sold is the *history* — the series `deploy/collect.sh` pays to build
- * an hour at a time. The current hour is not: the free `/api/social` already
- * publishes every name's mentions market-wide, so refusing them here would hide
- * on one route what another hands out. The counts, the rank and the delta stay;
- * the series goes, and `gaps` with it, since it describes a series the caller
- * no longer has.
- *
- * `delta` stays although it is computed from the series. It is one figure
- * about the latest hour, of the kind `/api/social` answers for the whole
- * market, and not the trajectory being sold.
- *
- * `withheld` carries the refusal's sentence so the panel can say why there is
- * no history rather than implying none was collected.
- */
-export function withholdHistory<T extends { series: SocialPoint[]; gaps: number }>(
-	reading: T,
-	sentence: string
-): T & { withheld: string } {
-	return { ...reading, series: [], gaps: 0, withheld: sentence };
-}
-
 /* ---- Packing ------------------------------------------------------------ */
 
 /** A packed row: `"symbol mentions upvotes"`, plus `score comments` where tone exists. */

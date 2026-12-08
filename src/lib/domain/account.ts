@@ -53,9 +53,8 @@ export const MAX_EMAIL_LENGTH = 254;
 /**
  * Every symbol on the rail is a row that polls, so the cap is a real cost.
  *
- * This is the **free** cap and the default every caller gets. Pro raises it —
- * see `PRO_WATCHLIST` in `domain/billing.ts`, which derives its free figure from
- * this one so the two cannot drift.
+ * Fifty a list on both plans (owner, 4 December 2026): Plus raises the number
+ * of lists, never the size of one.
  */
 export const MAX_WATCHLIST = 50;
 
@@ -228,7 +227,7 @@ export function normaliseSymbols(raw: unknown, field = 'symbols', max = MAX_WATC
 	}
 	if (raw.length > max) {
 		// The number is in the sentence rather than "your plan's limit", because a
-		// Pro account and a free one get different limits and a message that made
+		// limit can differ by caller (a seed, a list) and a message that made
 		// the reader go and look it up would be a worse message.
 		throw new InvalidInput(`A watchlist holds up to ${max} symbols`, 'watchlist_full', field);
 	}
@@ -528,15 +527,16 @@ export function sessionWasRemembered(
 /* ---- Lists (#317) --------------------------------------------------------- */
 
 /**
- * How many watchlists an account may keep: two (owner, design/notes.md,
- * "Decided in the same round").
+ * How many watchlists an account may keep open: two on Free, ten on Plus
+ * (owner, 4 December 2026; `entitlements` in `domain/billing.ts` reads both).
  *
- * One constant, enforced by the store and mirrored by the rail's switcher
- * ("New list · 2 of 2"). A paid tier would raise it to **10**, the way
- * `PRO_WATCHLIST` in `domain/billing.ts` raises `MAX_WATCHLIST` — nothing is
- * gated today, so no second figure is wired.
+ * Enforced by the store inside its write, against the plan's figure, and
+ * mirrored by the rail's switcher ("New list · 2 of 2"). Lists past the
+ * plan's cap that an account kept from Plus are not deleted — they are
+ * locked (`openLists`).
  */
-export const MAX_LISTS = 2;
+export const FREE_LISTS = 2;
+export const PLUS_LISTS = 10;
 
 /** The rename field's limit, as the design draws it ("40 characters"). */
 export const MAX_LIST_NAME = 40;
@@ -566,7 +566,7 @@ export function normaliseListName(raw: unknown, field = 'name'): string {
 }
 
 /** Whether one more list fits. The switcher's "New list" reads this. */
-export function canAddList(count: number, max = MAX_LISTS): boolean {
+export function canAddList(count: number, max = FREE_LISTS): boolean {
 	return count < max;
 }
 
@@ -574,7 +574,7 @@ export function canAddList(count: number, max = MAX_LISTS): boolean {
  * Refuses a create past the cap. Thrown by the stores inside their write, so
  * two tabs creating at once cannot both pass on a stale count.
  */
-export function assertRoomForList(count: number, max = MAX_LISTS): void {
+export function assertRoomForList(count: number, max = FREE_LISTS): void {
 	if (!canAddList(count, max)) {
 		throw new InvalidInput(`You can keep up to ${max} watchlists`, 'lists_full', 'lists');
 	}
@@ -598,6 +598,10 @@ export function assertNotLastList(count: number): void {
  * The list the rail shows: `prefs.activeList` when the account still has it,
  * else the first. `undefined` only for an account with no lists, which the
  * store never writes.
+ *
+ * Callers pass the **open** lists (`openLists`), so a `prefs.activeList`
+ * naming a list locked after Plus ended reads as the first open one — and
+ * `prefs.activeList` is not rewritten, so renewing returns the reader to it.
  */
 export function activeListOf<L extends { id: string }>(
 	prefs: Pick<ApiPrefs, 'activeList'>,

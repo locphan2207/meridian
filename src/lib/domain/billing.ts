@@ -4,10 +4,10 @@
  * Plain TypeScript over plain arguments, like everything else in this folder —
  * no `fetch`, no Stripe client, no cookies. The billing routes are thin because
  * the judgement lives here, and it lives here because "does this account get the
- * option chain" is a question that must have exactly one answer, callable from a
+ * Earnings tab" is a question that must have exactly one answer, callable from a
  * test, from the route that enforces it and from the response that reports it.
  *
- * The vocabulary — `Plan`, `SubscriptionStatus`, `ProFeature` — comes from
+ * The vocabulary — `Plan`, `SubscriptionStatus`, `PlusFeature` — comes from
  * `data/api.ts`, because all three cross the wire. This file is the part that
  * cannot: the mapping from a Stripe status to access, and the table of what each
  * plan may reach.
@@ -22,15 +22,15 @@
  *
  * ## The plan is derived, never stored
  *
- * There is no `plan: 'pro'` field that a webhook sets and something else has to
+ * There is no `plan: 'plus'` field that a webhook sets and something else has to
  * remember to clear. There is a Stripe subscription status, and `planOf()` is
  * the only thing that turns one into access. A subscription that lapses stops
  * entitling the moment its status changes, with no second write to forget.
  */
 
-import { PRO_FEATURES, SUBSCRIPTION_STATUSES } from '$lib/data/api';
-import type { Plan, ProFeature, SubscriptionStatus } from '$lib/data/api';
-import { MAX_WATCHLIST } from './account';
+import { PLUS_FEATURES, SUBSCRIPTION_STATUSES } from '$lib/data/api';
+import type { Plan, PlusFeature, SubscriptionStatus } from '$lib/data/api';
+import { FREE_LISTS, MAX_WATCHLIST, PLUS_LISTS } from './account';
 
 /**
  * The wire's `ApiEntitlements` minus `billable`, which is a fact about the
@@ -38,8 +38,9 @@ import { MAX_WATCHLIST } from './account';
  */
 interface Entitlements {
 	plan: Plan;
+	features: PlusFeature[];
+	lists: number;
 	watchlistSize: number;
-	features: ProFeature[];
 }
 
 /**
@@ -84,10 +85,10 @@ export function statusEntitles(status: SubscriptionStatus): boolean {
  * every account starts in and most stay in.
  */
 export function planOf(subscription: { status: SubscriptionStatus } | undefined | null): Plan {
-	return subscription && statusEntitles(subscription.status) ? 'pro' : 'free';
+	return subscription && statusEntitles(subscription.status) ? 'plus' : 'free';
 }
 
-/* ---- What Pro would buy (dormant: with no Stripe keys nothing is gated) --- */
+/* ---- What Plus holds (owner, 4–8 December 2026) ------------------------ */
 
 /**
  * The sentence a refusal renders, per feature.
@@ -97,52 +98,60 @@ export function planOf(subscription: { status: SubscriptionStatus } | undefined 
  * thing the reader was reaching for, because a paywall that does not say what it
  * is guarding reads as a bug.
  *
- * Which features are gated, and why these: the core of the terminal — a quote, a
- * chart, the company record, the map, fear & greed, search and news — stays
- * free. What is charged for is the expensive and the differentiated: the option
- * chain, which is a 1.6 MB upstream read reduced per request; the screener's
- * per-symbol columns, which are five upstream reads *each*; extended-hours
- * prints; and the accumulated chatter history, which is the one dataset this app
- * pays to collect around the clock.
+ * Which features are Plus is the owner's table (#367): the Earnings tab, the
+ * Ownership tab, Macro, Congress, Notes and ten watchlists. Everything else —
+ * a quote, the chart, the company record, the map, the screener and its
+ * columns, the option chain, extended hours, chatter history, news, and
+ * Signal Read whole — is free to everyone. Where a feature has a free slice
+ * (`domain/previews.ts`) the reader meets the slice, not this sentence; it is
+ * what a full refusal says — the income statement, a member page, a note
+ * write, a third list.
  *
- * Note what is deliberately **not** gated. The poll interval is the obvious perk
- * to sell and is not sold: `MIN_REFRESH_SECONDS` exists to protect upstreams
- * that publish no rate limit of their own, and selling permission to hammer
- * Nasdaq harder would be charging money for someone else's bandwidth.
+ * Note what is deliberately **not** sold. The poll interval is the obvious perk
+ * and is not: `MIN_REFRESH_SECONDS` exists to protect upstreams that publish no
+ * rate limit of their own, and selling permission to hammer Nasdaq harder would
+ * be charging money for someone else's bandwidth.
  */
-const DENIALS: Record<ProFeature, string> = {
-	chain: 'The option chain is part of Meridian Pro',
-	'screener-columns': 'Screener columns are part of Meridian Pro',
-	'extended-hours': 'Extended-hours prices are part of Meridian Pro',
-	'chatter-history': 'Chatter history is part of Meridian Pro'
+const DENIALS: Record<PlusFeature, string> = {
+	earnings: 'The income statement is part of Meridian Plus',
+	ownership: 'The full ownership register is part of Meridian Plus',
+	macro: 'The full macro view is part of Meridian Plus',
+	congress: 'Congress member pages are part of Meridian Plus',
+	notes: 'Notes are part of Meridian Plus',
+	lists: 'Free keeps two watchlists — Plus keeps ten'
 };
 
-export function denialFor(feature: ProFeature): string {
+export function denialFor(feature: PlusFeature): string {
 	return DENIALS[feature];
 }
 
 /**
- * How many symbols one watchlist may hold, per plan.
- *
- * The free figure is `MAX_WATCHLIST` itself — the cap the app already shipped
- * with — rather than a second number that happens to match it today. Raising a
- * limit for Pro is additive; *lowering* the free one to make room for it would
- * take something away from every account that already exists, which is a
- * different and much worse thing to do to people, and deriving the constant is
- * how that stays true when someone edits one of them.
+ * What each plan may do. Lists are the one figure that differs: two open on
+ * Free, ten on Plus, and fifty names a list on both (owner, 4 December 2026 —
+ * the old `PRO_WATCHLIST` of 250 is gone).
  */
-export const FREE_WATCHLIST = MAX_WATCHLIST;
-export const PRO_WATCHLIST = 250;
-
 export function entitlements(plan: Plan): Entitlements {
-	return plan === 'pro'
-		? { plan, watchlistSize: PRO_WATCHLIST, features: [...PRO_FEATURES] }
-		: { plan, watchlistSize: FREE_WATCHLIST, features: [] };
+	return plan === 'plus'
+		? { plan, features: [...PLUS_FEATURES], lists: PLUS_LISTS, watchlistSize: MAX_WATCHLIST }
+		: { plan, features: [], lists: FREE_LISTS, watchlistSize: MAX_WATCHLIST };
 }
 
 /** Whether a plan may reach a feature. The one question the route layer asks. */
-export function allows(plan: Plan, feature: ProFeature): boolean {
+export function allows(plan: Plan, feature: PlusFeature): boolean {
 	return entitlements(plan).features.includes(feature);
+}
+
+/**
+ * Which lists are open — writable and shown with their symbols — for a cap.
+ *
+ * The first `cap` **in stored order** (the first is always `watchlist`), so on
+ * Free after Plus ends lists 3–10 are kept behind the lock and deleting an open
+ * list opens the next: Free keeps two, whichever two are first (lead, 8
+ * December 2026). Nothing is deleted when Plus ends; this is computed on
+ * every read.
+ */
+export function openLists(lists: readonly { id: string }[], cap: number): Set<string> {
+	return new Set(lists.slice(0, Math.max(0, cap)).map((list) => list.id));
 }
 
 /* ---- Ordering ------------------------------------------------------------ */

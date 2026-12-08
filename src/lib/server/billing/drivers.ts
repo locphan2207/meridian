@@ -3,8 +3,8 @@
  *
  * The selection is in `config.ts`; this is where it is acted on, and where the
  * one line of startup logging lives. That line matters for the same reason the
- * accounts one does: the difference between "this deployment charges for Pro",
- * "this deployment gives Pro to anyone who asks" and "this deployment gates
+ * accounts one does: the difference between "this deployment charges for Plus",
+ * "this deployment gives Plus to anyone who asks" and "this deployment gates
  * nothing" is invisible from the outside — the app serves either way — so the
  * process says which it is rather than leaving it to be discovered.
  *
@@ -35,7 +35,7 @@ export function payments(): Payments {
 
 	if (config.driver === 'memory') {
 		console.warn(
-			'[meridian] billing is in-memory: Meridian Pro is granted to anyone who asks and every ' +
+			'[meridian] billing is in-memory: Meridian Plus is granted to anyone who asks and every ' +
 				'subscription is lost when this process stops. Set STRIPE_SECRET_KEY, ' +
 				'STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_PRO to charge for it.'
 		);

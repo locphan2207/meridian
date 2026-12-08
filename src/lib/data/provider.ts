@@ -3,18 +3,18 @@ import type {
 	ApiChain,
 	ApiCompany,
 	ApiCrowd,
-	ApiEarningsHistory,
+	ApiEarningsAnswer,
 	ApiIntradayHistory,
 	ApiMapReplay,
 	ApiMapSessions,
 	ApiIncome,
 	ApiExtended,
-	ApiMacro,
+	ApiMacroAnswer,
 	ApiPolitician,
-	ApiPoliticians,
+	ApiPoliticiansAnswer,
 	ApiPoliticiansWindow,
 	ApiOverview,
-	ApiOwnership,
+	ApiOwnershipAnswer,
 	ApiProfile,
 	ApiSignalRead,
 	ApiSymbolSocial,
@@ -302,7 +302,7 @@ export interface MarketDataProvider {
 	 * Empty is an ordinary answer. A listing that has never reported has no
 	 * quarters, and a fund never will.
 	 */
-	earningsHistory?(symbol: string, signal?: AbortSignal): Promise<ApiEarningsHistory | null>;
+	earningsHistory?(symbol: string, signal?: AbortSignal): Promise<ApiEarningsAnswer | null>;
 
 	/**
 	 * The latest filed quarter's income statement and its year-ago quarter —
@@ -321,7 +321,7 @@ export interface MarketDataProvider {
 	 * original vendor could not answer for. An empty register is an ordinary
 	 * answer rather than a failure: nobody files a Form 4 on a fund.
 	 */
-	ownership?(symbol: string, signal?: AbortSignal): Promise<ApiOwnership | null>;
+	ownership?(symbol: string, signal?: AbortSignal): Promise<ApiOwnershipAnswer | null>;
 
 	/**
 	 * What the company is — its description, headquarters, inception,
@@ -347,13 +347,13 @@ export interface MarketDataProvider {
 	 * The one method here that takes no symbol. It is a fact about the rates
 	 * everything else is priced off, not about any one listing.
 	 */
-	macro?(signal?: AbortSignal): Promise<ApiMacro | null>;
+	macro?(signal?: AbortSignal): Promise<ApiMacroAnswer | null>;
 
 	/**
 	 * The congressional trades disclosed in a window, with each chamber's
 	 * standing. Like `macro`, about no listing: the window is the only key.
 	 */
-	politicians?(window: ApiPoliticiansWindow, signal?: AbortSignal): Promise<ApiPoliticians | null>;
+	politicians?(window: ApiPoliticiansWindow, signal?: AbortSignal): Promise<ApiPoliticiansAnswer | null>;
 
 	/** One sitting member's page, by bioguide ID; `null` when the ID has no page (a 404). */
 	politician?(id: string, signal?: AbortSignal): Promise<ApiPolitician | null>;

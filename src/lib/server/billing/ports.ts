@@ -128,7 +128,7 @@ export interface Payments {
 	 * the exact bytes Stripe sent, and `JSON.parse` followed by `JSON.stringify`
 	 * does not reliably reproduce them. Throws `BillingError` when the signature
 	 * does not verify — which is the only thing standing between this endpoint
-	 * and anyone on the internet granting themselves Pro.
+	 * and anyone on the internet granting themselves Plus.
 	 */
 	readEvent(raw: string, signature: string, now: number): BillingEvent;
 }

@@ -8,14 +8,52 @@
  * so the cycle does not exist rather than merely being survivable.
  */
 
-import type { ApiEntitlements, ApiSubscription } from '$lib/data/api';
+import type { ApiEntitlements, ApiSubscription, Plan } from '$lib/data/api';
 import { entitlements, planOf } from '$lib/domain/billing';
 import type { StoredSubscription } from '$lib/server/accounts/ports';
 import { billable } from './config';
 
+/* ---- The plan memo -------------------------------------------------------- */
+
+/**
+ * A signed-in reader's plan, held sixty seconds per uid, so a terminal that
+ * opens a name — earnings, ownership and the Flow at once — costs one
+ * accounts-store read rather than three (`design/plus.md` §2).
+ *
+ * **It assumes one server process**, which is how production runs (one VM,
+ * `deploy/README.md`). A second instance would hold its own memo, and a
+ * webhook landing on one would leave the other a minute behind; moving to two
+ * means moving this (lead, 8 December 2026).
+ *
+ * Dropped by the webhook's write (`applyEvent`) and by sign-up, so a change
+ * Stripe reports is seen on the next request, not a minute later. Here rather
+ * than in `index.ts` because `accounts/index.ts` imports this module and must
+ * not import the billing layer whole.
+ */
+export const PLAN_MEMO_MS = 60_000;
+const memo = new Map<string, { plan: Plan; at: number }>();
+
+export async function memoPlan(uid: string, read: () => Promise<Plan>, now = Date.now()): Promise<Plan> {
+	const held = memo.get(uid);
+	if (held && now - held.at < PLAN_MEMO_MS) return held.plan;
+	const plan = await read();
+	memo.set(uid, { plan, at: now });
+	return plan;
+}
+
+/** Forgets one reader's plan; the next request reads the store. */
+export function forgetPlan(uid: string): void {
+	memo.delete(uid);
+}
+
+/** Test seam. */
+export function resetPlanMemo(): void {
+	memo.clear();
+}
+
 /**
  * The subtle case is a deployment with **no payment provider configured**. There
- * is no checkout page, so nobody can become Pro, so gating would not be a
+ * is no checkout page, so nobody can become Plus, so gating would not be a
  * paywall — it would be a feature that stopped working on `git clone`. In that
  * state every feature is handed out and `billable` is `false`.
  *
@@ -27,12 +65,13 @@ import { billable } from './config';
 export function entitlementsFor(subscription: StoredSubscription | undefined): ApiEntitlements {
 	const selling = billable();
 	const plan = planOf(subscription);
-	const table = entitlements(selling ? plan : 'pro');
+	const table = entitlements(selling ? plan : 'plus');
 
 	return {
 		plan,
-		watchlistSize: table.watchlistSize,
 		features: table.features,
+		lists: table.lists,
+		watchlistSize: table.watchlistSize,
 		billable: selling
 	};
 }
@@ -49,9 +88,12 @@ export function subscriptionFor(
 ): ApiSubscription | undefined {
 	if (!subscription) return undefined;
 
+	// `cardOnFile` is false until #358 stores it from `customer.updated`: a
+	// subscription nobody has said has a card is one without a card on file.
 	const view: ApiSubscription = {
 		status: subscription.status,
-		cancelAtPeriodEnd: subscription.cancelAtPeriodEnd
+		cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+		cardOnFile: false
 	};
 	if (subscription.currentPeriodEnd !== undefined) {
 		view.currentPeriodEnd = subscription.currentPeriodEnd;

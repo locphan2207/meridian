@@ -2,7 +2,7 @@
  * Payments, in this process, for development and tests.
  *
  * It exists so that a clone of this repository can exercise the paywall — click
- * Upgrade, become Pro, open the portal, cancel, watch the features close again —
+ * Upgrade, become Plus, open the portal, cancel, watch the features close again —
  * with no Stripe account, no keys and no tunnel forwarding webhooks to a laptop.
  * `npm test` drives the whole subscription lifecycle through it in about a
  * second, which is the entire reason `ports.ts` exists.

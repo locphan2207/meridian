@@ -1,7 +1,9 @@
 import type {
 	ApiBar,
+	ApiCheckFinding,
 	ApiCrowd,
 	ApiEarningsHistory,
+	ApiEarningsPreview,
 	ApiOwnership,
 	ApiSignalRead
 } from '$lib/data/api';
@@ -31,8 +33,10 @@ export interface ReadInputs {
 	daily: ApiBar[] | undefined;
 	crowd: ApiCrowd | undefined;
 	ownership: ApiOwnership | undefined;
+	/** The insider finding a free slice of the ownership record carries — see `CheckInput.insider`. */
+	insider?: ApiCheckFinding;
 	ownershipFailure?: Failure;
-	earnings: ApiEarningsHistory | undefined;
+	earnings: ApiEarningsHistory | ApiEarningsPreview | undefined;
 	earningsFailure?: Failure;
 	/** For the windows the insider and earnings checks count back over. Tests pin it. */
 	now?: number;
@@ -47,6 +51,7 @@ export function readFor(view: SymbolView | undefined, inputs: ReadInputs): Read 
 		targets: company?.targets,
 		crowd: inputs.crowd,
 		ownership: inputs.ownership,
+		insider: inputs.insider,
 		ownershipFailure: inputs.ownershipFailure,
 		earnings: inputs.earnings,
 		earningsFailure: inputs.earningsFailure,

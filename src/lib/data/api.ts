@@ -1412,10 +1412,8 @@ export interface ApiMarketSocial {
 /**
  * `GET /api/social/AAPL` — one name now, and its accumulated history.
  *
- * The history is Meridian Pro; the current hour is not. A caller without it
- * gets the same 200 with `series` empty, `gaps` 0 and `withheld` set, never a
- * `402` for the whole reading — `/api/social` already publishes this hour's
- * mentions for every name, so refusing them here would gate nothing.
+ * Free to everyone, the history included (owner, December 2026: chatter
+ * history is not one of the six Plus features).
  */
 export interface ApiSymbolSocial {
 	symbol: string;
@@ -1434,8 +1432,7 @@ export interface ApiSymbolSocial {
 	/** 1-based position in the full snapshot. */
 	rank?: number;
 	/**
-	 * Hourly, oldest first. Empty when none has been collected — see `durable` —
-	 * or when it was withheld — see `withheld`.
+	 * Hourly, oldest first. Empty when none has been collected — see `durable`.
 	 */
 	series: ApiSocialPoint[];
 	/** Latest hour against the mean of the prior ones, percent. */
@@ -1452,13 +1449,6 @@ export interface ApiSymbolSocial {
 	gaps: number;
 	origin: ApiSocialOrigin;
 	durable: boolean;
-	/**
-	 * Present only when the caller's plan does not carry chatter history, and
-	 * then it is the refusal's sentence (`denialFor('chatter-history')`), which
-	 * the panel prints verbatim in place of the history. Absent means the series
-	 * is everything collected — including, legitimately, nothing.
-	 */
-	withheld?: string;
 }
 
 /* ---- Ownership ----------------------------------------------------------- */
@@ -1732,6 +1722,13 @@ export interface ApiPolicyRates {
 	sofr?: number;
 	/** The session these are effective for. They are published a day in arrears. */
 	effectiveDate?: string;
+	/**
+	 * The first day of the current target range, `YYYY-MM-DD` — the card's
+	 * "Set {date}". Filled by #361 from the New York Fed's history; absent
+	 * when that history cannot establish it, and then the card reads
+	 * "Effective {effectiveDate}". Never a guess.
+	 */
+	rangeSince?: string;
 }
 
 /**
@@ -2091,8 +2088,9 @@ export interface ApiPrefs {
  *
  * `symbols` is an array because order is part of the value — the rail renders
  * top to bottom in the order its owner arranged, and a client that sorted it
- * would be overruling them. An account keeps up to `MAX_LISTS` (two); the
- * first is `watchlist`, and the server sets every later list's id.
+ * would be overruling them. An account keeps up to `FREE_LISTS` (two) open on
+ * Free and `PLUS_LISTS` (ten) on Plus, fifty names each; the first is
+ * `watchlist`, and the server sets every later list's id.
  */
 export interface ApiList {
 	id: string;
@@ -2101,13 +2099,18 @@ export interface ApiList {
 	updatedAt: number;
 }
 
-/* ---- The paid tier (dormant) ---------------------------------------------
+/* ---- Meridian Plus ----------------------------------------------------------
  *
- * Meridian has one tier and nothing is gated while no Stripe keys are set
- * (owner, 2026-10-31); this is the vocabulary for if that changes. The vocabulary lives here because it crosses the wire; the
- * judgement — which statuses entitle, what each plan may reach — lives in
- * `domain/billing.ts`, which reads these the same way `domain/account.ts` reads
- * `BAR_RANGES`.
+ * Meridian has two tiers, Free and Plus (owner, 4–8 December 2026, reversing
+ * the "one tier, nothing for sale" decision of 2026-10-31). Plus holds six
+ * things — the Earnings tab, the Ownership tab, Macro, Congress, Notes and ten
+ * watchlists — and every lock shows a real free slice, trimmed on the server
+ * (`domain/previews.ts`). Billing stays off, and nothing is gated, until the
+ * Stripe keys are set. `design/plus.md` is the design.
+ *
+ * The vocabulary lives here because it crosses the wire; the judgement — which
+ * statuses entitle, what each plan may reach — lives in `domain/billing.ts`,
+ * which reads these the same way `domain/account.ts` reads `BAR_RANGES`.
  *
  * **Nothing here is a credential and nothing here is an identifier Stripe would
  * accept.** No customer id, no subscription id, no payment method, no card. The
@@ -2118,7 +2121,7 @@ export interface ApiList {
  * ------------------------------------------------------------------------ */
 
 /** The two plans. Every account is `free` until Stripe says otherwise. */
-export const PLANS = ['free', 'pro'] as const;
+export const PLANS = ['free', 'plus'] as const;
 export type Plan = (typeof PLANS)[number];
 
 /**
@@ -2126,7 +2129,7 @@ export type Plan = (typeof PLANS)[number];
  *
  * Carried through to the client rather than flattened to a boolean, because the
  * difference is something a reader needs to see: `past_due` still serves the
- * product but wants a card updated, and a UI that only knew "pro: true" could
+ * product but wants a card updated, and a UI that only knew "plus: true" could
  * not say so.
  */
 export const SUBSCRIPTION_STATUSES = [
@@ -2142,19 +2145,15 @@ export const SUBSCRIPTION_STATUSES = [
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
 /**
- * The features a `free` account may not reach.
+ * What Plus holds (owner, 4 December 2026). Everything else is free to
+ * everyone, Signal Read whole included — the option chain, the screener's
+ * columns, extended-hours prices and the chatter history among it.
  *
- * On the wire because the client draws from the same list the server refuses
- * from — see `ApiEntitlements`. Which features these are, and why these, is
- * argued in `domain/billing.ts`.
+ * On the wire because the client draws its chips from the same list the server
+ * refuses from — see `ApiEntitlements`.
  */
-export const PRO_FEATURES = [
-	'chain',
-	'screener-columns',
-	'extended-hours',
-	'chatter-history'
-] as const;
-export type ProFeature = (typeof PRO_FEATURES)[number];
+export const PLUS_FEATURES = ['earnings', 'ownership', 'macro', 'congress', 'notes', 'lists'] as const;
+export type PlusFeature = (typeof PLUS_FEATURES)[number];
 
 /**
  * The subscription behind a plan, as its owner sees it.
@@ -2162,14 +2161,24 @@ export type ProFeature = (typeof PRO_FEATURES)[number];
  * Present only when one has ever been created. `cancelAtPeriodEnd` is the state
  * that needs both fields to read correctly: a cancelled-but-not-yet-expired
  * subscription is still `active` and still serving, and the date is when that
- * stops.
+ * stops. `interval`, `trialEnd`, `endedAt` and `cardOnFile` are filled from
+ * the webhook by #358; until then a stored subscription answers none of the
+ * optional three and `cardOnFile: false`.
  */
 export interface ApiSubscription {
 	status: SubscriptionStatus;
+	/** The price's billing interval; absent when it could not be read. */
+	interval?: 'month' | 'year';
+	/** Stripe's `trial_end`, epoch ms. */
+	trialEnd?: number;
 	/** When the current paid period ends, epoch ms. */
 	currentPeriodEnd?: number;
 	/** Set when it will not renew. Access continues until `currentPeriodEnd`. */
 	cancelAtPeriodEnd: boolean;
+	/** Stripe's `ended_at`, epoch ms — "Plus ended on …". */
+	endedAt?: number;
+	/** The customer has a default payment method. */
+	cardOnFile: boolean;
 }
 
 /**
@@ -2182,13 +2191,18 @@ export interface ApiSubscription {
  * It is not a security boundary and is not meant to be one: the app is
  * `ssr = false`, so anything the client does with this is presentation. The
  * enforcement is in `src/routes/api/`, which is the only place it can be.
+ *
+ * Chips and nav read `features`; a panel draws from its own response
+ * (`preview`, a 402, or the whole), never from this.
  */
 export interface ApiEntitlements {
 	plan: Plan;
-	/** Symbols one watchlist may hold. */
+	/** Every Plus feature this account may reach: empty on `free` while billing is on, all of them while it is off. */
+	features: PlusFeature[];
+	/** Lists this account may keep open: `FREE_LISTS` (2) or `PLUS_LISTS` (10). */
+	lists: number;
+	/** Symbols one watchlist may hold: `MAX_WATCHLIST` (50) on both plans. */
 	watchlistSize: number;
-	/** Every gated feature this plan may reach. Empty on `free`. */
-	features: ProFeature[];
 	/**
 	 * Whether this deployment sells anything at all.
 	 *
@@ -2200,6 +2214,137 @@ export interface ApiEntitlements {
 	 * collect".
 	 */
 	billable: boolean;
+}
+
+/** A price as Stripe publishes it: minor units (`200`) and a currency (`usd`). */
+export interface ApiPrice {
+	amount: number;
+	currency: string;
+}
+
+/**
+ * `GET /api/plus` — the terms, the same for everyone, so `public`.
+ *
+ * `prices` are #358's (read from Stripe's own price objects) and `offer` is
+ * #366's; both are absent until those land, and absent whenever billing is
+ * off or the read failed.
+ */
+export interface ApiPlusTerms {
+	billable: boolean;
+	prices?: { month: ApiPrice; year: ApiPrice };
+	/** Present only while the launch offer runs. The one field every offer surface reads. */
+	offer?: {
+		trialDays: 90;
+		/** `YYYY-MM-DD`, New York, inclusive. Absent: no end date, and no "Offer ends" sentence. */
+		until?: string;
+	};
+}
+
+/**
+ * The marker on a free slice: the route answered `200` with real data, cut
+ * on the server, and the client draws the lock beside it. A slice type omits
+ * the withheld fields rather than emptying them, so an empty list on a whole
+ * body keeps meaning "none".
+ */
+export interface ApiPreview {
+	feature: PlusFeature;
+	/** How many of the thing the slice is cut from, where counted: prints, holders, filings in 90 days, notes kept. */
+	total?: number;
+}
+
+/** A whole body: never carries `preview`. */
+export type Whole<T> = T & { preview?: never };
+
+/** Whether an answer is a free slice. */
+export function isPreview<T extends { preview?: unknown }>(x: T): x is Extract<T, { preview: ApiPreview }> {
+	const preview = (x as { preview?: unknown } | null)?.preview;
+	return typeof preview === 'object' && preview !== null;
+}
+
+/** A check's finding, judged on the server where the slice withholds its input. */
+export interface ApiCheckFinding {
+	verdict: ApiVerdict;
+	detail: string;
+	value: string;
+	/** The read the check needed failed — never a lock standing in for "none". */
+	failed?: true;
+}
+
+/** What a chart "E" badge reads off an older print on a slice, and nothing more. */
+export interface ApiEarningsMark {
+	period: string;
+	reported: string;
+	epsEstimate?: number;
+	epsActual?: number;
+}
+
+/** `GET /api/earnings/{s}` not entitled: the newest print, and the others as badges. */
+export interface ApiEarningsPreview extends Pick<ApiEarningsHistory, 'symbol' | 'quarters' | 'origin' | 'missing' | 'at'> {
+	/** The newest print only (`newestPrint`); empty when there is none. */
+	prints: ApiEarningsPrint[];
+	/** The other prints, for the chart's badges. */
+	earlier: ApiEarningsMark[];
+	preview: { feature: 'earnings'; total: number };
+}
+export type ApiEarningsAnswer = Whole<ApiEarningsHistory> | ApiEarningsPreview;
+
+/** `GET /api/ownership/{s}` not entitled: the five largest holders and the insider check's finding. */
+export interface ApiOwnershipPreview extends Pick<ApiOwnership, 'symbol' | 'modalFiling' | 'partial' | 'at'> {
+	/** The five largest by `sharesHeld`, each with its own `filed`. */
+	holders: ApiHolder[];
+	/** The insider check, judged on the whole record (`insiderCheck`). */
+	insider: ApiCheckFinding;
+	preview: { feature: 'ownership'; total?: number };
+}
+export type ApiOwnershipAnswer = Whole<ApiOwnership> | ApiOwnershipPreview;
+
+/** `GET /api/macro` not entitled: the next decision and the target range. */
+export interface ApiMacroPreview extends Pick<ApiMacro, 'today' | 'next' | 'sessions' | 'partial' | 'at'> {
+	rates?: Pick<ApiPolicyRates, 'targetLow' | 'targetHigh' | 'effectiveDate' | 'rangeSince'>;
+	preview: { feature: 'macro' };
+}
+export type ApiMacroAnswer = Whole<ApiMacro> | ApiMacroPreview;
+
+/** `GET /api/politicians?window=` not entitled: every row of the three newest filings in 90 days. */
+export interface ApiPoliticiansPreview extends Pick<ApiPoliticians, 'today' | 'chambers' | 'durable' | 'at'> {
+	trades: ApiCongressTrade[];
+	members: Record<string, ApiCongressMember>;
+	preview: { feature: 'congress'; total: number };
+}
+export type ApiPoliticiansAnswer = Whole<ApiPoliticians> | ApiPoliticiansPreview;
+
+/** `GET /api/me/notes/{s}` not entitled: the notes kept, dated, never their text. */
+export interface ApiSymbolNotesPreview {
+	symbol: string;
+	/** Newest first; empty for someone who never had Plus. */
+	kept: { id: string; writtenAt: number }[];
+	preview: { feature: 'notes'; total: number };
+}
+export type ApiSymbolNotesAnswer = Whole<ApiSymbolNotes> | ApiSymbolNotesPreview;
+
+/** `GET /api/me/notes` not entitled: counts and dates only. */
+export interface ApiNoteIndexPreview {
+	rows: { symbol: string; count: number; latestAt: number }[];
+	preview: { feature: 'notes' };
+}
+export type ApiNoteIndexAnswer = Whole<ApiNoteIndex> | ApiNoteIndexPreview;
+
+/**
+ * A list kept past the plan's `lists` — lists 3–10 on Free after Plus ends.
+ * Its symbols are withheld (the server is the gate); its name and count are
+ * not, so the switcher can draw it behind the lock. Nothing is deleted.
+ */
+export interface ApiLockedList {
+	id: string;
+	name: string;
+	count: number;
+	updatedAt: number;
+	locked: true;
+}
+
+/** Whether a list in `ApiAccount.lists` is one kept behind the lock. */
+export function isLockedList(list: ApiList | ApiLockedList): list is ApiLockedList {
+	return (list as ApiLockedList).locked === true;
 }
 
 /** `POST /api/billing/checkout` and `/portal` — a URL to send the browser to. */
@@ -2217,7 +2362,11 @@ export interface ApiRedirect {
 export interface ApiAccount {
 	user: ApiUser;
 	prefs: ApiPrefs;
-	lists: ApiList[];
+	/**
+	 * Every list in stored order. On Free with more than `FREE_LISTS` kept, the
+	 * lists past the open ones are `ApiLockedList`s (`openLists`).
+	 */
+	lists: (ApiList | ApiLockedList)[];
 	/** What this account may do. Always present — a free account has one too. */
 	entitlements: ApiEntitlements;
 	/** Absent for an account that has never subscribed. */

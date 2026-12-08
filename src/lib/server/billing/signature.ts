@@ -4,7 +4,7 @@
  * This function is the entire authentication of `POST /api/billing/webhook`. The
  * endpoint is public — it has to be, Stripe calls it from its own servers with
  * no session and no cookie — and the body it accepts says who is now a paying
- * customer. Without this check, granting yourself Meridian Pro is one `curl`.
+ * customer. Without this check, granting yourself Meridian Plus is one `curl`.
  *
  * ## The scheme
  *

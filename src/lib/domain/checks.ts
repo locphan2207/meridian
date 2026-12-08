@@ -1,14 +1,16 @@
 import type {
 	ApiBar,
+	ApiCheckFinding,
 	ApiCrowd,
 	ApiEarningsHistory,
+	ApiEarningsPreview,
 	ApiEarningsPrint,
 	ApiOwnership,
 	ApiPositioning,
 	ApiTargets
 } from '$lib/data/api';
 import type { SymbolView } from '$lib/data/view';
-import { reactionFor, surpriseOf } from './earnings';
+import { newestPrint, reactionFor, surpriseOf } from './earnings';
 import type { Failure } from './failure';
 import { NONE, monthDay, num, pct, shares } from './format';
 import { macd as computeMacd, rsi as computeRsi } from './indicators';
@@ -104,10 +106,20 @@ export interface CheckInput {
 	crowd: ApiCrowd | undefined;
 	/** The Ownership tab's record — the Form 4 rows the insider check reads. */
 	ownership: ApiOwnership | undefined;
+	/**
+	 * The insider check's finding, judged on the server over the whole record,
+	 * when the ownership answer was a free slice (`ApiOwnershipPreview.insider`).
+	 * Used verbatim when `ownership` is absent, so the sentence does not change
+	 * by plan.
+	 */
+	insider?: ApiCheckFinding;
 	/** Why the ownership read failed, if it did. Never drawn as "no filings". */
 	ownershipFailure?: Failure;
-	/** The Earnings tab's reported quarters, newest first. */
-	earnings: ApiEarningsHistory | undefined;
+	/**
+	 * The Earnings tab's reported quarters. A free slice (`ApiEarningsPreview`)
+	 * carries the newest print and `missing`, which is all this check reads.
+	 */
+	earnings: ApiEarningsHistory | ApiEarningsPreview | undefined;
 	/** Why the earnings read failed, if it did. Never drawn as "no prints". */
 	earningsFailure?: Failure;
 	/** For the windows the insider and earnings checks count back over. Tests pin it. */
@@ -142,7 +154,9 @@ export function checksFor(input: CheckInput): Check[] {
 		earningsCheck(input, today),
 		positioningCheck(input.positioning),
 		shortInterestCheck(input.view),
-		insiderCheck(input.ownership, input.ownershipFailure, today),
+		input.ownership === undefined && input.insider
+			? { name: 'Insider activity', ...input.insider }
+			: insiderCheck(input.ownership, input.ownershipFailure, today),
 		retail(input.crowd)
 	];
 }
@@ -417,7 +431,7 @@ function earningsCheck(input: CheckInput, today: string): Check {
 			: absent(name, 'No reported quarters on file');
 	}
 
-	const newest = [...history.prints].sort((a, b) => b.reported.localeCompare(a.reported))[0];
+	const newest = newestPrint(history.prints);
 	if (!newest) {
 		return history.missing?.length
 			? absent(name, `${history.missing[0]} is reported but could not be dated`)
@@ -597,7 +611,7 @@ function shortInterestCheck(view: SymbolView | undefined): Check {
 export const INSIDER_ROWS = 50;
 export const INSIDER_WINDOW_DAYS = 90;
 
-function insiderCheck(
+export function insiderCheck(
 	record: ApiOwnership | undefined,
 	failure: Failure | undefined,
 	today: string
