@@ -7,6 +7,8 @@
 	import { search } from '$lib/state/search.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
+	import { plus } from '$lib/state/plus.svelte';
+	import PlusChip from '$lib/ui/PlusChip.svelte';
 	import { WATCHLIST_ICON, destinations } from './destinations';
 
 	const nav = $derived(destinations(selection.symbol));
@@ -41,15 +43,17 @@
 	{#if !viewport.compact}
 		<nav>
 			{#each nav as item (item.href)}
+				{@const locked = plus.locked(item.feature)}
 				<a
 					href={item.href}
 					class="nav-item target"
 					class:active={pathname.startsWith(item.match)}
-					aria-label={item.label}
+					aria-label={locked ? `${item.label}, Plus` : item.label}
 				>
 					<item.icon size="1.2em" aria-hidden="true" />
 					<span class="long">{item.label}</span>
 					<span class="short">{item.short}</span>
+					{#if locked}<span class="plus-chip"><PlusChip /></span><span class="plus-dot"><PlusChip form="dot" /></span>{/if}
 				</a>
 			{/each}
 		</nav>
@@ -155,6 +159,22 @@
 		color: var(--accent-text);
 	}
 
+	/* A Plus view the reader lacks (#359): the PLUS chip after the word from
+	   1280. Below that the bar has no room to give — measured, it had none at
+	   1024 or 768 before the chips, and they ran it 117px and 73px past its
+	   edge — so the mark is the phone bar's dot, placed over the item's
+	   corner where it takes no width from the row. */
+	.plus-chip {
+		display: inline-flex;
+	}
+
+	.plus-dot {
+		display: none;
+		position: absolute;
+		top: 3px;
+		right: 2px;
+	}
+
 	.spacer {
 		flex: 1;
 	}
@@ -188,6 +208,14 @@
 		/* Five views since Politicians: the items give up 2px a side. */
 		.nav-item {
 			padding: 5px 8px;
+		}
+
+		.plus-chip {
+			display: none;
+		}
+
+		.plus-dot {
+			display: block;
 		}
 
 		.hotkey {

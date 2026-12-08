@@ -18,6 +18,7 @@
 	import { universe } from '$lib/state/universe.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
 	import { session } from '$lib/state/session.svelte';
+	import { plus } from '$lib/state/plus.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -60,6 +61,13 @@
 	// open. Idempotent and TTL-gated.
 	$effect(() => {
 		universe.load();
+	});
+
+	// Meridian Plus's terms (`GET /api/plus`): whether this build sells
+	// anything, and the launch offer. The chrome's PLUS chips and every lock
+	// card's button read them, on every route. Idempotent and TTL-gated.
+	$effect(() => {
+		plus.load();
 	});
 
 	// The rail's membership changes as symbols are added and removed, and those
