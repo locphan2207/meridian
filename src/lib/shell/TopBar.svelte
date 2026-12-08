@@ -160,14 +160,19 @@
 	}
 
 	/* A Plus view the reader lacks (#359): the PLUS chip after the word from
-	   1024. Below that the five items already give up their padding to fit,
-	   so the mark is the phone bar's dot, beside the short word. */
+	   1280. Below that the bar has no room to give — measured, it had none at
+	   1024 or 768 before the chips, and they ran it 117px and 73px past its
+	   edge — so the mark is the phone bar's dot, placed over the item's
+	   corner where it takes no width from the row. */
 	.plus-chip {
 		display: inline-flex;
 	}
 
 	.plus-dot {
 		display: none;
+		position: absolute;
+		top: 3px;
+		right: 2px;
 	}
 
 	.spacer {
@@ -203,6 +208,14 @@
 		/* Five views since Politicians: the items give up 2px a side. */
 		.nav-item {
 			padding: 5px 8px;
+		}
+
+		.plus-chip {
+			display: none;
+		}
+
+		.plus-dot {
+			display: block;
 		}
 
 		.hotkey {
@@ -270,16 +283,6 @@
 
 		.short {
 			display: inline;
-		}
-
-		.plus-chip {
-			display: none;
-		}
-
-		.plus-dot {
-			display: block;
-			align-self: flex-start;
-			margin: 2px 0 0 -2px;
 		}
 
 		.search {
