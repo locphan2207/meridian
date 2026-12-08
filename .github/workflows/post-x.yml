@@ -131,6 +131,7 @@ jobs:
           [ "$FORCE" = "true" ] && set -- "$@" --force
           [ "$SCHEDULED" = "true" ] || set -- "$@" --manual
           [ -n "$ONLY" ] && set -- "$@" "--only=$ONLY"
+          echo "run.mjs $*"
           node scripts/post/run.mjs "$@"
 
       - name: Save the record
