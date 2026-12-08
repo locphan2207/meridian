@@ -2536,6 +2536,7 @@ export const API = {
 	ownership: (symbol: string) => `/api/ownership/${encodeURIComponent(symbol.toUpperCase())}`,
 	signalRead: (symbol: string) => `/api/read/${encodeURIComponent(symbol.toUpperCase())}`,
 	macro: () => '/api/macro',
+	plus: () => '/api/plus',
 	politicians: (window: ApiPoliticiansWindow) => `/api/politicians?window=${window}`,
 	politician: (id: string) => `/api/politicians/${encodeURIComponent(id)}`,
 	portrait: (id: string) => `/api/politicians/${encodeURIComponent(id)}/portrait`,
