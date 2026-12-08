@@ -46,9 +46,11 @@ import { SITE } from './shareCard';
  * - **Earnings first, then the day's fallback at the close** (owner, 4 December
  *   2026; `mayPost`). A flow posts whenever one is there, in any weekday run in
  *   its hours, and is tried first in a run that could post either. With nothing
- *   posted by the close, the run after it (16:20–19:30) posts the day's
+ *   posted by the close, the run after it (16:05–19:30) posts the day's
  *   fallback: the map on a big day — SPY ±1.5% or QQQ ±2.0% (`indexDay`) —
- *   else the signals (`fallbackKind`). A fallback with nothing to post posts
+ *   else the signals (`fallbackKind`). Before `FALLBACK_SETTLED` (16:40) a
+ *   run waits until both funds' moves are today's, so a run just after the
+ *   close never takes a big day it cannot see yet for a small one. A fallback with nothing to post posts
  *   nothing; the other kind is never put in its place. Weekends post nothing.
  */
 
@@ -90,13 +92,16 @@ export const isSkip = (p: Post | Skip): p is Skip => 'skip' in p;
  * hour off is a no-op rather than a post at the wrong hour.
  *
  * - flow: the working day, weekdays; filings land overnight and through it.
- * - map and signals, the fallbacks: after the close, once the intraday store
- *   has the session (16:20), and before the evening, weekdays.
+ * - map and signals, the fallbacks: from just after the close (16:05) to the
+ *   evening, weekdays. Whether today's figures are in yet is not the window's
+ *   to guess: `closedToday` and `mayPost`'s wait for the index moves decide,
+ *   and a run too early posts nothing and leaves the day to the next run
+ *   (owner, 8 December 2026: the fallback "right after market closes").
  */
 export const WINDOWS: Record<PostKind, { from: number; to: number; weekends: boolean }[]> = {
-	map: [{ from: 16 * 60 + 20, to: 19 * 60 + 30, weekends: false }],
+	map: [{ from: 16 * 60 + 5, to: 19 * 60 + 30, weekends: false }],
 	flow: [{ from: 8 * 60, to: 20 * 60, weekends: false }],
-	signals: [{ from: 16 * 60 + 20, to: 19 * 60 + 30, weekends: false }]
+	signals: [{ from: 16 * 60 + 5, to: 19 * 60 + 30, weekends: false }]
 };
 
 /** The order a run tries the kinds in: earnings first. */
@@ -155,6 +160,15 @@ export function indexDay(snaps: readonly FundSnapshot[], today: string): IndexDa
 	return { ...(spy !== undefined ? { spy } : {}), ...(qqq !== undefined ? { qqq } : {}), big };
 }
 
+/**
+ * From this minute, New York time, a fallback no longer waits for the index
+ * moves: a fund still unread is not a big day, as it always was. Before it, a
+ * run that has not read both moves as today's posts no fallback, because a big
+ * day not dated yet would read as a small one and spend the day's one post on
+ * the signals. The 16:45 run is after it and is the day's backstop.
+ */
+export const FALLBACK_SETTLED = 16 * 60 + 40;
+
 /** The day's fallback at the close: the map on a big day, else the signals. */
 export const fallbackKind = (day: Pick<IndexDay, 'big'> | undefined): 'map' | 'signals' => (day?.big ? 'map' : 'signals');
 
@@ -178,13 +192,18 @@ export function mayPost(
 	kind: PostKind,
 	at: { date: string; minutes: number },
 	state: PostState,
-	opts: { day?: Pick<IndexDay, 'big'>; force?: boolean; named?: boolean; manual?: boolean; madeInRun?: number } = {}
+	opts: { day?: Partial<IndexDay> & Pick<IndexDay, 'big'>; force?: boolean; named?: boolean; manual?: boolean; madeInRun?: number } = {}
 ): true | Skip {
 	const n = opts.manual ? (opts.madeInRun ?? 0) : postedOn(state, at.date);
 	if (n >= DAILY_CAP) return { skip: `${n} ${n === 1 ? 'post' : 'posts'} ${opts.manual ? 'this run' : 'today'} already` };
 	if (kind !== 'flow' && !opts.named) {
 		const day = weekday(at.date);
 		if (day === 0 || day === 6) return { skip: 'no fallback at a weekend' };
+		// Just after the close, a small day is only known once both moves are in.
+		const unread = opts.day?.spy === undefined || opts.day?.qqq === undefined;
+		if (!opts.force && !opts.day?.big && unread && at.minutes < FALLBACK_SETTLED) {
+			return { skip: 'the index moves are not today’s yet' };
+		}
 		const fallback = fallbackKind(opts.day);
 		if (fallback !== kind) return { skip: `today's fallback is the ${fallback}${opts.day?.big ? ' (a big day)' : ' (not a big day)'}` };
 	}
