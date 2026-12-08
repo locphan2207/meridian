@@ -163,7 +163,7 @@ full `5D` locally means answering `/api/bars/{SYM}/sessions` with fixtures via
 `post/run.mjs` posts to Meridian's X account, fully automatically (owner, 3
 December 2026), from `.github/workflows/post-x.yml` — a GitHub runner, not the
 VM, which has no browser and no room for one. Google Cloud Scheduler only
-*starts* that runner, at 08:45 and 16:45 New York time on weekdays
+*starts* that runner, at 08:10, 08:45, 16:10 and 16:45 New York time on weekdays
 (`deploy/schedule-x.sh`, "The schedule" below). It reads the public site like
 any reader: `/api/*` to decide what to post, and the page whose share card it
 attaches, opened in Chromium on New York's clock, Share pressed, **Copy
@@ -173,16 +173,18 @@ owner designed for X (`src/lib/share/`); nothing is drawn for the bot.
 | Kind | When (New York) | What | Card |
 | --- | --- | --- | --- |
 | flow | weekdays 08:00–20:00, first | a $50B+ company's quarter, once the 10-Q for the quarter it just reported is filed (within five days) | the Earnings flow |
-| map | weekdays 16:20–19:30, if nothing was posted and SPY moved ±1.5% or QQQ ±2.0% today | breadth, best and worst sector, Fear & Greed, only when the moves are today's | the map |
-| signals | weekdays 16:20–19:30, if nothing was posted on any other day | the $10B+ stock Reddit mentions most, not posted in a week: its stance, then every check by side (bullish, bearish, neutral, no data); no Reddit count; only on a session day | Signals |
+| map | weekdays 16:05–19:30, if nothing was posted and SPY moved ±1.5% or QQQ ±2.0% today | breadth, best and worst sector, Fear & Greed, only when the moves are today's | the map |
+| signals | weekdays 16:05–19:30, if nothing was posted on any other day | the $10B+ stock Reddit mentions most, not posted in a week: its stance, then every check by side (bullish, bearish, neutral, no data); no Reddit count; only on a session day | Signals |
 
 Every rule and every word is `src/lib/domain/socialPost.ts`, tested. The link
 goes in a reply, since X shows a post with a link to fewer people. At most one
 post a day (with its reply; owner, 4 December 2026), and **earnings first**
 (owner, 4 December 2026: "I don't like the House trade. I think House trades
 are late reports, and it's not driving attention. Earnings do."): a large
-company's statement posts whenever one is there, in the 08:45 or 16:40 run. With
-nothing posted by the close, the 16:40 run posts the day's fallback (owner, 4
+company's statement posts whenever one is there, in any run. With nothing
+posted by the close, the 16:10 run — right after the close (owner, 8 December
+2026) — posts the day's fallback once SPY's and QQQ's moves are both dated to
+today, and the 16:45 run posts it if they were not yet (owner, 4
 December 2026: "we should post market map when the SP500 or NASDAQ has a very
 big move day. If not, we check stock signal."): the map when today's session
 moved SPY 1.5% or more, or QQQ 2.0% or more, either way — the two funds the
@@ -242,8 +244,10 @@ poster's own hours (so each rightly posted nothing); Friday's close run was
 about five hours late (owner, 8 December 2026: "Go with google cloud scheduler
 entirely"). `post-x.yml` therefore has no `schedule:`. One Cloud Scheduler job,
 `meridian-post-x`, calls GitHub's workflow-dispatch API with `scheduled=true`
-at **08:45** (the morning's earnings run) and **16:45** (the close: flow, else
-the day's fallback) New York time, Monday to Friday. The runner still does all
+at **08:10** and **08:45** (the morning's earnings runs), **16:10** (the close,
+right after it: flow, else the day's fallback once both index moves are today's)
+and **16:45** (its backstop) New York time, Monday to Friday — one cron,
+`10,45 8,16`. The runner still does all
 the work; Scheduler only starts it, and fires to the minute.
 
 `scheduled=true` means the run behaves as the cron did: `--manual` is not

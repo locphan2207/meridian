@@ -701,7 +701,7 @@ never on the VM: the cards are drawn by the page and only a browser can copy
 them, the VM has neither a browser nor the memory for one, and the X keys stay
 off the public server. **Google Cloud Scheduler starts it**, not GitHub's cron:
 the job `meridian-post-x` (`deploy/schedule-x.sh`) dispatches the workflow at
-08:45 and 16:45 New York time on weekdays with `scheduled=true`, which keeps
+08:10, 08:45, 16:10 and 16:45 New York time on weekdays with `scheduled=true`, which keeps
 the run from being a `--manual` one; GitHub's own `schedule:` started Monday 7
 December 2026's runs 5–8 hours late and skipped the morning ones (owner, 8
 December 2026: "Go with google cloud scheduler entirely"). The dispatch token
@@ -725,7 +725,9 @@ one post a day at most (owner, 4 December 2026: "1 post (with reply) per day
 for now"), the link in a reply. **Earnings first** (owner, 4 December 2026: "I
 don't like the House trade. I think House trades are late reports, and it's not
 driving attention. Earnings do."): a statement posts whenever one is there; with
-nothing posted by the close, the 16:40 New York run posts the day's fallback —
+nothing posted by the close, the 16:10 New York run posts the day's fallback
+right after the close once SPY's and QQQ's moves are both today's, the 16:45
+run if they were not yet (owner, 8 December 2026) —
 the map on a big day, the Signal Read otherwise (owner, 4 December 2026: "we
 should post market map when the SP500 or NASDAQ has a very big move day. If
 not, we check stock signal."; SPY ±1.5% or QQQ ±2.0% in today's session, the
