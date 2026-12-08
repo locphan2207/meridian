@@ -5,7 +5,7 @@
 	import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import Trash from 'phosphor-svelte/lib/Trash';
-	import { MAX_LIST_NAME, MAX_LISTS } from '$lib/domain/account';
+	import { MAX_LIST_NAME } from '$lib/domain/account';
 	import { viewport } from '$lib/state/viewport.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
 
@@ -17,7 +17,7 @@
 	 * Signed in, the active list's name carries a caret that opens the
 	 * switcher — a glass menu under it, or a glass sheet from the bottom on a
 	 * phone — holding each list with its count, then "New list", disabled at
-	 * `MAX_LISTS` and saying "2 of 2". Rename (`PencilSimple`) and delete
+	 * the plan's cap (`watchlist.cap`) and saying "2 of 2". Rename (`PencilSimple`) and delete
 	 * (`Trash`) are icons beside the +, and both happen in place: rename turns
 	 * the name into a field, delete asks in a small glass confirm under its
 	 * icon with Keep focused. The last list draws no delete icon.
@@ -230,7 +230,7 @@
 		{#if watchlist.canAdd}
 			<span class="num"><Plus size={12} /></span>
 		{:else}
-			<span class="num">{watchlist.lists.length} of {MAX_LISTS}</span>
+			<span class="num">{watchlist.lists.length} of {watchlist.cap}</span>
 		{/if}
 	</button>
 	{#if failure && menuOpen}

@@ -43,7 +43,7 @@
  */
 
 import { untrack as peek } from 'svelte';
-import { isApiError, type ApiError, type ApiNote, type ApiNoteCreate, type ApiNoteIndexRow } from '$lib/data/api';
+import { isApiError, isPreview, type ApiError, type ApiNote, type ApiNoteCreate, type ApiNoteIndexRow } from '$lib/data/api';
 import { deleteNote, fetchNoteIndex, fetchNotes, patchNote, postNote } from '$lib/data/notes';
 import type { Failure } from '$lib/domain/failure';
 import { session } from './session.svelte';
@@ -169,7 +169,9 @@ class NotesState {
 		void fetchNotes(k).then((result) => {
 			if (generation !== this.#generation) return;
 			delete this.#inFlight[k];
-			this.#lists[k] = settle(this.#lists[k], result, (body) => body.notes);
+			// A free slice (#357) is not a list of notes: held as not-yet-read
+			// until the lock UI draws it (#362), never as "no notes".
+			this.#lists[k] = settle(this.#lists[k], result, (body) => (isPreview(body) ? undefined : body.notes));
 		});
 	}
 
@@ -183,7 +185,7 @@ class NotesState {
 		void fetchNoteIndex().then((result) => {
 			if (generation !== this.#generation) return;
 			delete this.#inFlight[INDEX];
-			this.#index = settle(this.#index, result, (body) => body.rows);
+			this.#index = settle(this.#index, result, (body) => (isPreview(body) ? undefined : body.rows));
 		});
 	}
 
@@ -385,7 +387,11 @@ const SIGNED_OUT: ApiError = {
 const key = (symbol: string) => symbol.trim().toUpperCase();
 
 /** A settled read: the new value, or the old one kept beside the failure. */
-function settle<B, T>(previous: Entry<T> | undefined, result: B | ApiError, pick: (body: B) => T): Entry<T> {
+function settle<B, T>(
+	previous: Entry<T> | undefined,
+	result: B | ApiError,
+	pick: (body: B) => T | undefined
+): Entry<T> {
 	if (isApiError(result)) {
 		return {
 			value: previous?.value,

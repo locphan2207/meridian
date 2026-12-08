@@ -1,10 +1,11 @@
 import { PRIMARY_LIST } from '$lib/data/api';
-import { isApiError, type ApiError, type ApiList } from '$lib/data/api';
+import { isApiError, isLockedList, type ApiError, type ApiList, type ApiLockedList } from '$lib/data/api';
 import { createList, deleteList, putList } from '$lib/data/account';
 import {
 	activeListOf,
 	canAddList,
 	canDeleteList,
+	FREE_LISTS,
 	InvalidInput,
 	nextListName,
 	normaliseListName,
@@ -83,6 +84,17 @@ class WatchlistState {
 
 	lists = $state<RailList[]>([browserRail([...DEFAULTS])]);
 
+	/**
+	 * Lists the account keeps past its plan's cap — lists 3–10 on Free after
+	 * Plus ended (`ApiLockedList`): a name and a count, no symbols, never
+	 * shown on the rail and never written. Carried here for the lock UI
+	 * (#362) to draw; nothing reads them yet but the cap below.
+	 */
+	locked = $state<ApiLockedList[]>([]);
+
+	/** How many lists the plan keeps open — `ApiEntitlements.lists`, set on adopt. */
+	cap = $state(FREE_LISTS);
+
 	/** The list on show, as chosen; `active` is what it resolves to. */
 	activeId = $state(PRIMARY_LIST);
 
@@ -102,8 +114,11 @@ class WatchlistState {
 
 	/** Signed in: more than one list is possible, so the header switches. */
 	switchable = $derived(this.#signedIn);
-	/** Whether "New list" is offered — signed in and under `MAX_LISTS`. */
-	canAdd = $derived(this.#signedIn && canAddList(this.lists.length));
+	/**
+	 * Whether "New list" is offered — signed in and under the plan's cap,
+	 * counting the lists kept behind the lock, as the server does.
+	 */
+	canAdd = $derived(this.#signedIn && canAddList(this.lists.length + this.locked.length, this.cap));
 	/** Whether the rail draws a delete icon: never on the last list. */
 	canDelete = $derived(this.#signedIn && canDeleteList(this.lists.length));
 
@@ -185,11 +200,17 @@ class WatchlistState {
 	 *
 	 * Nothing is merged and nothing is written: the account's lists are shown as
 	 * stored, and the browser's stays in `localStorage` for after sign-out.
+	 *
+	 * Only the open lists reach the rail; a `prefs.activeList` naming a locked
+	 * one resolves to the first open list without being rewritten, so renewing
+	 * Plus returns the reader to it.
 	 */
-	adopt(stored: readonly ApiList[], activeList?: string): void {
+	adopt(stored: readonly (ApiList | ApiLockedList)[], activeList?: string, cap = FREE_LISTS): void {
 		this.#cancelWrites();
 		this.#signedIn = true;
-		const lists = stored.map(({ id, name, symbols }) => ({ id, name, symbols: [...symbols] }));
+		this.cap = cap;
+		this.locked = stored.filter(isLockedList);
+		const lists = stored.filter((list): list is ApiList => !isLockedList(list)).map(({ id, name, symbols }) => ({ id, name, symbols: [...symbols] }));
 		// The store never writes an account with no list; were one read, the
 		// rail still has somewhere to add to, and the first write creates nothing.
 		this.lists = lists.length ? lists : [browserRail([])];
@@ -226,7 +247,8 @@ class WatchlistState {
 
 	/**
 	 * A new, empty list, made active. Waits for the server, which sets the id
-	 * and refuses past `MAX_LISTS`; the failure is handed back to be said.
+	 * and refuses past the plan's cap (a 402 on Free, a 422 past ten); the
+	 * failure is handed back to be said.
 	 */
 	async create(): Promise<ApiError | RailList> {
 		if (!this.canAdd) return { error: 'You have as many watchlists as you can keep', code: 'lists_full' };
@@ -286,6 +308,8 @@ class WatchlistState {
 		this.#signedIn = false;
 		this.#acknowledged = new Map();
 		this.#curated = false;
+		this.locked = [];
+		this.cap = FREE_LISTS;
 		this.lists = [browserRail([...DEFAULTS])];
 		this.activeId = PRIMARY_LIST;
 		this.restoreLocal();

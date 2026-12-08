@@ -583,3 +583,24 @@ describe('insider activity', () => {
 		expect(half.detail).toMatch(/^Insider filings unavailable/);
 	});
 });
+
+describe('the insider check on a free slice (#357)', () => {
+	const byName = (checks: Check[], name: string) => checks.find((c) => c.name === name)!;
+
+	it('uses the server\'s finding verbatim when the ownership record is a slice', () => {
+		const insider = { verdict: 'BEARISH' as const, detail: '0 insiders bought, 2 sold on the open market · 90 days', value: '0 buy · 2 sell' };
+		const check = byName(checksFor({ ...NOTHING, insider }), 'Insider activity');
+		expect(check).toEqual({ name: 'Insider activity', ...insider });
+	});
+
+	it('keeps a failed finding failed', () => {
+		const insider = { verdict: 'ABSENT' as const, detail: 'Insider filings unavailable · the upstream did not answer', value: '—', failed: true as const };
+		expect(byName(checksFor({ ...NOTHING, insider }), 'Insider activity').failed).toBe(true);
+	});
+
+	it('reads the whole record over a finding when it has one', () => {
+		const insider = { verdict: 'BULLISH' as const, detail: 'x', value: 'y' };
+		const own = { symbol: 'X', insiderSentence: '', insiderSummary: {}, trades: [], institutionalSentence: '', institutional: {}, holders: [], partial: [], at: 0 };
+		expect(byName(checksFor({ ...NOTHING, ownership: own, insider }), 'Insider activity').verdict).toBe('ABSENT');
+	});
+});

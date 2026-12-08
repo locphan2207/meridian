@@ -1,4 +1,4 @@
-import type { ApiOwnership } from '$lib/data/api';
+import { isPreview, type ApiOwnership, type ApiOwnershipAnswer } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
 import type { Failure } from '$lib/domain/failure';
 import { Resource } from './resource.svelte';
@@ -19,11 +19,16 @@ import { Resource } from './resource.svelte';
  *
  * Read by one tab, so it is its own store rather than four more fields on the
  * company record every symbol loads.
+ *
+ * **Plus** (#357). The route answers the whole record or, for a reader who
+ * is not entitled, a free slice marked `preview`. The store holds whichever
+ * came (`answer`); `get` is the whole only, so a panel handed a slice stays
+ * in its loading or empty state until the lock UI draws it (#360, #361).
  */
 
 const TTL_MS = 60 * 60_000;
 
-const records = new Resource<ApiOwnership>(
+const records = new Resource<ApiOwnershipAnswer>(
 	(symbol, signal) => {
 		if (!provider.ownership) return Promise.resolve(null);
 		return provider.ownership(symbol, signal);
@@ -32,8 +37,14 @@ const records = new Resource<ApiOwnership>(
 );
 
 class OwnershipState {
-	/** What is known for this symbol right now. Never starts a request. */
+	/** The whole record known for this symbol right now; never a slice. Never starts a request. */
 	get(symbol: string): ApiOwnership | undefined {
+		const answer = records.get(symbol.toUpperCase());
+		return answer && !isPreview(answer) ? answer : undefined;
+	}
+
+	/** Whatever the route answered — the whole or the free slice. Signal Read reads this. */
+	answer(symbol: string): ApiOwnershipAnswer | undefined {
 		return records.get(symbol.toUpperCase());
 	}
 

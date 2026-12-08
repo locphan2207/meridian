@@ -27,6 +27,7 @@ import { env } from '$env/dynamic/private';
 import { accounts } from '$lib/server/accounts/drivers';
 import { readSessionCookie } from '$lib/server/accounts/session';
 import { BEACON_MARKER, beaconTag } from '$lib/server/beacon';
+import { posterAllowed, posterTokenConfigured } from '$lib/server/billing/poster';
 import { start as startPriceStore } from '$lib/server/prices';
 import { start as startColumnWarmer } from '$lib/server/screen';
 import { loadTargets, start as startScrapeSchedule } from '$lib/server/scrape';
@@ -42,6 +43,9 @@ import { start as loadShortFloat } from '$lib/server/shortFloat';
  */
 export const init: ServerInit = async () => {
 	loadTargets();
+	// Resolves POSTER_TOKEN once, so one under 32 characters is logged at start
+	// rather than on the poster's first request.
+	posterTokenConfigured();
 	startPriceStore();
 	startColumnWarmer();
 	startScrapeSchedule();
@@ -76,6 +80,14 @@ const page: ResolveOptions = {
 };
 
 export const handle: Handle = async ({ event, resolve }) => {
+	// The X poster's token, beside the session, so no route can forget it
+	// (`design/plus.md` §3). One line a request it entitles: the path, never
+	// the token.
+	event.locals.poster = posterAllowed(event.request);
+	if (event.locals.poster && event.url.pathname.startsWith('/api/')) {
+		console.log(`[meridian] poster token entitles GET ${event.url.pathname}`);
+	}
+
 	const cookie = readSessionCookie(event.cookies);
 
 	if (!cookie) {

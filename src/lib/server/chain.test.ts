@@ -147,11 +147,11 @@ describe('optionChain: a chain', () => {
 		expect(view.rows[0].strike).toBe(10.5);
 	});
 
-	it('answers 200 at the route, private and shorter than the server holds it', async () => {
+	it('answers 200 at the route, public (free to everyone) and shorter than the server holds it', async () => {
 		fakeNasdaq(() => fixture('F-all-2026-11-25'));
 		const res = await route('F');
 		expect(res.status).toBe(200);
-		expect(res.headers.get('cache-control')).toMatch(/private.*max-age=120/);
+		expect(res.headers.get('cache-control')).toMatch(/^public, max-age=120/);
 		const body = await res.json();
 		expect(body.rows).toHaveLength(17);
 		expect(body).not.toHaveProperty('expectedMove');

@@ -21,13 +21,14 @@ interface CacheSpec {
 	/** Seconds a stale response may still be served while revalidating. */
 	swr?: number;
 	/**
-	 * Set on anything behind the paywall.
+	 * Set on anything behind the paywall while billing is on (`gatedCache` in
+	 * `server/billing`).
 	 *
 	 * A gated route answers different things to different callers, so its
-	 * response must never reach a shared cache. `public` on `/api/chain` would
-	 * let a CDN take one Pro subscriber's option chain and hand it to every free
-	 * account that asked next — a paywall defeated by a cache header rather than
-	 * by an attack.
+	 * response must never reach a shared cache. `public` on `/api/ownership`
+	 * would let a CDN take one Plus reader's whole register and hand it to the
+	 * next free reader, or a free reader's slice to a subscriber — a paywall
+	 * defeated by a cache header rather than by an attack.
 	 *
 	 * The cost is only the *edge* cache. `lib/server/cache.ts` still holds the
 	 * upstream read and still single-flights it across every open tab, so the

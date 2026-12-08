@@ -57,7 +57,7 @@ the other way: it reads `lib/domain/` for the same statistics the client uses, s
 the screener's RSI column and the drawer's RSI check cannot disagree.
 
 ```
-routes/api/              fifty-four endpoints — validate, call one function, respond
+routes/api/              fifty-five endpoints — validate, call one function, respond
   lib/server/{market,chain,screen,tape,social}.ts   composition
     lib/server/sources/{nasdaq,cnn,stocktwits,apewisdom,tradestie,ssga,sec,gdelt,wikidata,wikipedia,commons}.ts
       lib/server/{http,cache,respond}.ts
@@ -145,10 +145,15 @@ routes/api/me/notes/     one reader's notes, a timeline a name; index · read ·
     lib/server/accounts/ports.ts               users/{uid}/notes/{SYMBOL}, a transaction a write
       lib/domain/notes.ts                      validation, the cap, the order, the index row
 
-routes/api/billing/      dormant paid-tier machinery — checkout, portal, one signed webhook
-  lib/server/billing/index.ts                  the operations, and the gate
-    lib/server/billing/ports.ts                payments, two drivers
-      lib/domain/billing.ts                    plans and entitlements, pure
+routes/api/billing/      Meridian Plus — checkout, portal, one signed webhook; off until
+                         the Stripe keys are set
+routes/api/plus/         the terms, public: billable (prices #358, the offer #366)
+  lib/server/billing/index.ts                  the operations, and the gate: access ·
+                                               requireFeature · gatedCache · the plan memo
+    lib/server/billing/{ports,poster,terms}.ts payments, two drivers; the poster's token;
+                                               the terms
+      lib/domain/{billing,previews}.ts         plans, entitlements and open lists; the
+                                               free slices, pure
 
 routes/api/{social,ingest}/   the first dataset we store rather than read through
   lib/server/social.ts                         collect · ingest · answer
@@ -532,8 +537,13 @@ acknowledged state *unless the rail was edited since*; preferences are allowed t
 fail quietly, a watchlist is not, because one that silently disagrees with the
 server is one you curate twice.
 
-**An account keeps up to two lists** (`MAX_LISTS` in `domain/account.ts`; a
-paid tier would raise it to ten, as `PRO_WATCHLIST` raises the symbols), and
+**An account keeps two lists on Free and ten on Plus, fifty names each on
+both** (`FREE_LISTS`, `PLUS_LISTS` and `MAX_WATCHLIST` in `domain/account.ts`,
+read through `entitlements`; owner, 4 December 2026). Lists past the plan's
+cap — lists 3–10 after Plus ends — are kept, never deleted: `GET /api/me`
+lists them as `ApiLockedList` (name, count, date, no symbols), a `PUT` on one
+or a third list on Free is a 402, a `DELETE` is allowed and opens the next
+(`openLists`: the first two in stored order). And
 `watchlist.lists` is the one copy of them on the client: the rail draws the
 active one (`watchlist.symbols`, where every add goes — the Viewing row's
 "Keep on Semis", search opened from the +, the screener's +) and the account
@@ -541,8 +551,9 @@ page counts all of them, so neither trails the other. `prefs.activeList`
 remembers the list on show; an id the account no longer has is its first.
 `POST /api/me/lists` creates one with a server-set id, `DELETE
 /api/me/lists/{id}` removes one, and a rename rides the list's own `PUT`;
-past the cap, or the last list, is a 422, checked by each store inside the
-write. Signed out there is one list, the browser's, and no switcher.
+past ten, or the last list, is a 422, checked by each store inside the
+write. A `prefs.activeList` naming a locked list reads as the first open one
+and is not rewritten, so renewing returns the reader to it. Signed out there is one list, the browser's, and no switcher.
 
 Signed out, the same path writes `localStorage`, and that is **the browser's
 list, never merged with an account's** (owner, 30 November 2026). Signing in
@@ -558,19 +569,68 @@ rail's empty state already offers — rather than eight tickers typed into a
 constant. If the tape read fails the list starts empty, because a sign-up must
 not fail because Nasdaq was slow.
 
-## Billing
+## Billing: Meridian Plus
 
-**Meridian has a single tier. Every feature is available to everyone, signed in
-or not, and nothing is for sale.** There is no monetization plan yet (owner,
-2026-10-31: "treat everything the same tier for now"). The billing machinery was
-built and is kept, **dormant**: it stays off for as long as the Stripe keys
-(`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`) are unset,
-which is how production runs. Nothing on screen mentions a plan, a price or an
-upgrade, and `/api/billing/*` answers 404. The rest of this section describes
-how that machinery works **if a paid tier is ever turned on** — it is not a
-description of the product today. The four features it would withhold
-(`PRO_FEATURES`: the option chain, the screener's per-symbol columns,
-extended-hours prices, the accumulated chatter history) are free today.
+**Meridian has two tiers, Free and Plus** — $2 a month or $20 a year (owner,
+4–8 December 2026). This **reverses** the owner's decision of 2026-10-31
+("treat everything the same tier for now"), under which the billing machinery
+was built and kept dormant. The design is `design/plus.md`; the plan is #367
+and its issues #357–#366. Production keeps billing **off** — nothing gated,
+`/api/billing/*` answering 404 — until the owner adds the Stripe keys (#358).
+
+**Plus holds six things** (`PLUS_FEATURES` in `data/api.ts`): the Earnings tab
+(its four prints and the income-statement Flow), the Ownership tab (the whole
+13F register, its changes, the insider counters and Form 4 rows), Macro
+(meetings, the median path, releases, the curve, EFFR and SOFR), Congress
+(every window, member pages, holdings), Notes (up to 100 a name), and ten
+watchlists (Free keeps two; fifty names each either way). **Everything else is
+free to everyone**, including the four things the dormant layer once named —
+the option chain, the screener's per-symbol columns, extended-hours prices and
+the chatter history — and **Signal Read, whole**: its sentence does not change
+by plan.
+
+**Every lock shows a real free slice, trimmed on the server** — never a fake,
+never a blur, never a trim done only in the browser (owner, 4 December 2026).
+A gated route reads its full composition through `cache.ts` as before, then
+asks `access(locals, feature)` and, for a caller who is not entitled, cuts the
+slice with a pure function in `domain/previews.ts`: a `200` whose body carries
+`preview` (`ApiPreview`) and **omits** the withheld fields rather than emptying
+them, so an empty list on a whole body still means "none". The slices: the
+newest print (the others as chart badges); the five largest holders and the
+insider check's finding; the next decision and the target range; every row of
+the three newest filings in ninety days; notes kept, dated, without their text.
+`partial` survives the trim — a feed that is down reads as down, never as a
+lock. Where no slice is honest — the income statement, a Congress member page
+— the route refuses **before** its read with `402`, `{ error, source: 'plus',
+status: 402, code: 'payment_required' }`. Note writes and a third list are the
+same 402. Because the trim is after the cache, the rail's `/api/read` still
+reads the whole, and the two checks that would lose their input stay whole:
+the Earnings check reads the newest print (`newestPrint`, shared with the
+slice), and the insider finding is judged on the server and travels in the
+slice (`CheckInput.insider`). `previews.test.ts` proves the sentence is the
+same by plan.
+
+**When Plus ends, nothing is deleted** (owner, 7 December 2026). Notes and
+lists 3–10 stay in the store; the lock is computed on every read from
+`planOf`. Reads answer the dated preview and the locked lists; writes are a
+402; deleting a kept note or a locked list is allowed (lead, 8 December 2026);
+the account download reads the store directly and always holds everything
+(`exportAccount`, pinned by a test).
+
+**Who is entitled.** Billing off: everyone, to everything. A signed-out caller:
+the slice — Plus needs an account. A session: its plan, read from the accounts
+store through a **sixty-second in-process memo** keyed by uid, dropped by the
+webhook's write and by sign-up. **The memo assumes one server process**, which
+is how production runs (one VM); a second instance would need it moved. The X
+poster: `POSTER_TOKEN` (below, and `## Posting to X`).
+
+**Gated responses are `private` while billing is on, entitled or not, and
+`public` while it is off** (`gatedCache`). A gated route answers different
+things to different callers, so `public` on `/api/ownership` would let a CDN
+hand one reader's whole register to the next reader's slice — a paywall
+defeated by a cache header. Only the *edge* cache is lost; `cache.ts` still
+holds and single-flights the upstream read. `/api/plus`, the terms, is the
+same for everyone and `public`.
 
 Stripe for subscriptions, driven from `lib/server/billing/` over its REST API —
 no SDK, for the reason `identity-gcp.ts` calls Identity Platform by hand. The
@@ -587,23 +647,26 @@ billing layer drives Stripe and has no database.
 **There is no `plan` field.** There is a Stripe status, and `planOf` in
 `domain/billing.ts` is the only thing that turns one into access — so a lapsed
 subscription stops entitling the moment its status changes, with no second write
-to forget. `past_due` deliberately still entitles: Stripe retries a failed
-renewal for about two weeks, the usual cause is an expired card, and cutting
-someone off on the first failed attempt costs more than two weeks of service.
-`unpaid` is what it becomes when those retries are exhausted, and that does not.
+to forget. `trialing` entitles. `past_due` deliberately still entitles: Stripe
+retries a failed renewal for about two weeks, the usual cause is an expired
+card, and cutting someone off on the first failed attempt costs more than two
+weeks of service. `unpaid` is what it becomes when those retries are exhausted,
+and that does not.
 
-**If switched on, the gate is in `routes/api/`, and can only be there.** The app is
+**The gate is in `routes/api/`, and can only be there.** The app is
 `ssr = false`, so anything the client does with `ApiEntitlements` is
 presentation — a hidden button is a hidden button, not a locked door, and
-`/api/chain/AAPL` is one `curl` away regardless. `requireFeature` is the paywall;
-the wire's `features` list exists so the UI draws from the same table the server
-refuses from, not so it can enforce anything.
+`/api/ownership/NVDA` is one `curl` away regardless. `access` and
+`requireFeature` are the paywall; the wire's `features` list exists so the UI
+draws its chips from the same table the server refuses from, and a panel draws
+from its own response (`preview`, a 402, or the whole), never from `features`.
 
-**Gated responses are `private`, never `public`.** A gated route answers
-different things to different callers, so `public, max-age=120` on `/api/chain`
-would let a CDN hand one subscriber's option chain to the next free account that
-asked — a paywall defeated by a cache header. Only the *edge* cache is lost;
-`cache.ts` still holds and single-flights the upstream read.
+**The X poster's token.** `POSTER_TOKEN` (at least 32 characters; shorter is
+logged and treated as unset), sent as `x-meridian-poster`, turns into
+`locals.poster` in `hooks.server.ts` — GET and HEAD only, compared in constant
+time over SHA-256 digests — and entitles the four market features (earnings,
+ownership, macro, congress), never notes or lists. No account, no Stripe
+record; one log line a request it entitles, never the token.
 
 **Only a signed webhook grants access.** `success_url` is a redirect target
 anyone can visit, so reaching it proves nothing and writes nothing. The HMAC in
@@ -611,21 +674,22 @@ anyone can visit, so reaching it proves nothing and writes nothing. The HMAC in
 route has no session, because Stripe calls it from its own servers. Stripe
 delivers unordered and at-least-once, so every write is guarded by the *event's*
 timestamp (`supersedes`); that is also what makes redelivery idempotent without a
-processed-event table.
+processed-event table. (The launch trial, #366, adds the second allowed writer:
+our server's own authenticated call to Stripe at sign-up.)
 
 **Deleting an account cancels the subscription first, and may fail the delete.**
 The customer id lives in the record the deletion erases, and once it is gone
 nothing can reach the portal to stop the charges. It is the one ordered pair of
 operations in the private API.
 
-**With no Stripe keys configured, nothing is gated — and that is the state
-Meridian ships in** — the opposite of the
+**With no Stripe keys configured, nothing is gated** — the opposite of the
 accounts layer's refusal, and deliberate. A gate is a promise there is a way
 through it; with no checkout page, gating would not be a paywall but a feature
-that stopped working on `git clone`. `ApiEntitlements.billable` is how the client
-would tell "you could upgrade" from "this build sells nothing" (no client code reads it today; the answer is always the second), the same job `durable`
-does for chatter history. The `memory` billing driver, which would grant Pro to anyone who
-asks, refuses to start under `NODE_ENV=production`.
+that stopped working on `git clone`. `ApiEntitlements.billable` and
+`ApiPlusTerms.billable` are how the client tells "you could upgrade" from "this
+build sells nothing", the same job `durable` does for chatter history. The
+`memory` billing driver, which grants Plus to anyone who asks, refuses to start
+under `NODE_ENV=production`.
 
 ## Posting to X
 
@@ -645,7 +709,15 @@ is a fine-grained GitHub token in the job's header, and it expires. The full
 reasoning is `scripts/README.md`, "Why it runs on GitHub Actions". It is a
 reader of the public site: it reads `/api/*`, opens the page whose share card
 it attaches, presses Copy image and posts that PNG, so every image on X is the
-card a reader would paste (`src/lib/share/`). Three kinds — a large company's
+card a reader would paste (`src/lib/share/`). The Flow card and its reads are
+Meridian Plus while billing is on, so the poster carries `POSTER_TOKEN` (a
+server variable and an Actions secret of the same value, at least 32
+characters) as `x-meridian-poster` on its own reads and, in the browser, on
+this site's `/api/**` only (`ctx.route`, never `extraHTTPHeaders`, which would
+send it to every host the page touches); the server entitles its GETs to the
+four market features, and each run logs at start whether billing is off, on
+with the token, or on without it — when flow posts are refused (#357,
+`scripts/README.md`). Three kinds — a large company's
 statement once its 10-Q lands, the map at the close, the Signal Read on the
 stock Reddit mentions most — and every rule and word is `domain/socialPost.ts`:
 today's figures or nothing, $50B+ statements, $10B+ names, never a key twice,
@@ -1362,14 +1434,15 @@ and the map tile's hover hairline are kept under it; everything else goes.
   agree with the other. Signal Read's insider check counts the rows, never the
   counters, because only the rows can tell a scheduled-plan sale from a
   decision.
-- **Meridian has one tier: everything is free to everyone.** Quotes, the chart,
-  the company record, the map, fear & greed, search, news — and the option
-  chain, the screener's per-symbol columns, extended-hours prices and the
-  accumulated chatter history, which the dormant billing layer *could* gate as
-  "Meridian Pro" but does not (owner's decision, 2026-10-31: no monetization
-  plan yet). No client code draws a plan, price, lock or upgrade control. See
-  `## Billing` — it describes the machinery for if a paid tier is ever turned
-  on, including why the gate would be in `routes/api/` and nowhere else.
+- **Plus holds six things and every lock shows a real slice** (owner, 4–8
+  December 2026, reversing the one-tier decision of 2026-10-31): the Earnings
+  tab, the Ownership tab, Macro, Congress, Notes and ten watchlists, each lock
+  drawn beside real data trimmed on the server. Quotes, the chart, the company
+  record, the map, fear & greed, search, news, Signal Read whole — and the
+  option chain, the screener's per-symbol columns, extended-hours prices and
+  the chatter history, which the dormant layer once named — are free to
+  everyone. See `## Billing: Meridian Plus`, including why the gate is in
+  `routes/api/` and nowhere else.
 - **There is no Google or SSO sign-in.** Both would need a registered client
   with a third party, which is the one thing this repository has never required
   of anyone running it. They were first drawn disabled with a label saying so;

@@ -16,16 +16,24 @@
  * Six hours, because a reported quarter is a settled fact and the only thing
  * that changes this answer is the next print landing. A partial answer — one
  * with `missing` — is held five minutes.
+ *
+ * **Plus** (`earnings`). A caller who is not entitled gets the free slice —
+ * the newest print, the others as chart badges, `preview` set
+ * (`domain/previews.ts` `earningsPreview`) — cut **after** the cached full
+ * read, so the rail's Signal Read and an entitled reader share one entry.
+ * `private` while billing is on, `public` while it is off.
  */
 
-import type { ApiEarningsHistory } from '$lib/data/api';
+import type { ApiEarningsAnswer } from '$lib/data/api';
+import { earningsPreview } from '$lib/domain/previews';
+import { access, gatedCache } from '$lib/server/billing';
 import { earningsHistory } from '$lib/server/market';
 import { failed, notFound, ok } from '$lib/server/respond';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
 
-export const GET: RequestHandler = async ({ params }) => {
+export const GET: RequestHandler = async ({ params, locals }) => {
 	const symbol = params.symbol?.toUpperCase() ?? '';
 	if (!/^[A-Z]{1,6}([.\-][A-Z]{1,2})?$/.test(symbol)) return notFound(symbol || 'symbol');
 
@@ -35,7 +43,9 @@ export const GET: RequestHandler = async ({ params }) => {
 		// read, so the edge holds it minutes rather than the six hours a whole
 		// one earns.
 		const ttl = history.missing ? { maxAge: 300, swr: 0 } : { maxAge: 21600, swr: 43200 };
-		return ok(history satisfies ApiEarningsHistory, ttl);
+		const answer: ApiEarningsAnswer =
+			(await access(locals, 'earnings')) === 'whole' ? history : earningsPreview(history);
+		return ok(answer, gatedCache(ttl));
 	} catch (e) {
 		return failed(e);
 	}

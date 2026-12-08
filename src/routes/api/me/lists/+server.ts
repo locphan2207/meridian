@@ -2,7 +2,8 @@
  * `POST /api/me/lists` — a new watchlist (#317).
  *
  * `{ name, symbols? }`; the server sets the id. Answers 201 with the list. An
- * account already holding `MAX_LISTS` lists is a 422 naming `lists`, and a
+ * account on Free already holding two lists is a 402 (the third is Plus); past
+ * the plan's `lists` (ten) is a 422 naming `lists`, and a
  * blank or overlong name a 422 naming `name`. Under `/api/me`, so the write
  * pays `checkRevoked` in `hooks.server.ts`.
  */

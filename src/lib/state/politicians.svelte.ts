@@ -1,4 +1,12 @@
-import type { ApiChamber, ApiParty, ApiPolitician, ApiPoliticians, ApiPoliticiansWindow } from '$lib/data/api';
+import {
+	isPreview,
+	type ApiChamber,
+	type ApiParty,
+	type ApiPolitician,
+	type ApiPoliticians,
+	type ApiPoliticiansAnswer,
+	type ApiPoliticiansWindow
+} from '$lib/data/api';
 import { provider } from '$lib/data/provider';
 import type { Failure } from '$lib/domain/failure';
 import { Resource } from './resource.svelte';
@@ -15,11 +23,16 @@ import { Resource } from './resource.svelte';
  *
  * Five minutes, the route's own header. The collection runs twice a day, so
  * nothing here moves faster; it does not poll.
+ *
+ * **Plus** (#357). The route answers the whole record or, for a reader who
+ * is not entitled, a free slice marked `preview`. The store holds whichever
+ * came (`answer`); `get` is the whole only, so a panel handed a slice stays
+ * in its loading or empty state until the lock UI draws it (#361).
  */
 
 const TTL_MS = 5 * 60_000;
 
-const feeds = new Resource<ApiPoliticians>(
+const feeds = new Resource<ApiPoliticiansAnswer>(
 	(window, signal) => {
 		if (!provider.politicians) return Promise.resolve(null);
 		return provider.politicians(window as ApiPoliticiansWindow, signal);
@@ -47,8 +60,14 @@ class PoliticiansState {
 	/** The member page's Transactions / Holdings switch; kept across members, as the filters are. */
 	record = $state<'transactions' | 'holdings'>('transactions');
 
-	/** What is known for this window right now. Never starts a request. */
+	/** The whole feed known for this window right now; never a slice. Never starts a request. */
 	get(window: ApiPoliticiansWindow): ApiPoliticians | undefined {
+		const answer = feeds.get(window);
+		return answer && !isPreview(answer) ? answer : undefined;
+	}
+
+	/** Whatever the route answered for this window — the whole feed or the free slice. */
+	answer(window: ApiPoliticiansWindow): ApiPoliticiansAnswer | undefined {
 		return feeds.get(window);
 	}
 
