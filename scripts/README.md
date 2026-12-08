@@ -12,7 +12,7 @@ the build does not.
 | `house-check.mjs` | `npm run check:house` | The House Clerk's index still parses and its newest electronic PTRs still read: rows equal to each filing's `Filing Status` lines, and a readable filer block. `--count=N` reads N (default 20). |
 | `ui-check.mjs` | `npm run check:ui` | The app actually renders, in a real engine, in the states a user hits. |
 | `design-snapshot.mjs` | `npm run design:snapshot` | Captures of every view plus a resolved token dump — what the product currently looks like. |
-| `post/run.mjs` | `npm run post:x` | Meridian's posts to X, one a day: a large company's statement once its 10-Q lands, else at the close the map on a big index day or the Signal Read on the stock Reddit mentions most. Run on a schedule by `.github/workflows/post-x.yml`. See *Posting to X* below. |
+| `post/run.mjs` | `npm run post:x` | Meridian's posts to X, one a day: a large company's statement once its 10-Q lands, else at the close the map on a big index day or the Signal Read on the stock Reddit mentions most. Run by `.github/workflows/post-x.yml`, which Cloud Scheduler starts on a schedule. See *Posting to X* below. |
 
 ## Why they exist at all
 
@@ -162,7 +162,9 @@ full `5D` locally means answering `/api/bars/{SYM}/sessions` with fixtures via
 
 `post/run.mjs` posts to Meridian's X account, fully automatically (owner, 3
 December 2026), from `.github/workflows/post-x.yml` — a GitHub runner, not the
-VM, which has no browser and no room for one. It reads the public site like
+VM, which has no browser and no room for one. Google Cloud Scheduler only
+*starts* that runner, at 08:45 and 16:45 New York time on weekdays
+(`deploy/schedule-x.sh`, "The schedule" below). It reads the public site like
 any reader: `/api/*` to decide what to post, and the page whose share card it
 attaches, opened in Chromium on New York's clock, Share pressed, **Copy
 image** pressed, the PNG taken off the clipboard. The card is the one the
@@ -218,20 +220,56 @@ this job, and three things put it there rather than on the VM:
    machine that already holds the price store and the caches. Re-drawing the
    cards on the server instead would be a second copy of every card to keep in
    step with the first.
-2. **The schedule is free there.** The project's three free Cloud Scheduler
-   jobs are spent on the warmers and collectors; GitHub's cron costs nothing,
-   and about four runs of three minutes a weekday fit inside a private
-   repository's free monthly minutes.
+2. **The minutes are cheap there.** About two runs of three minutes a
+   weekday fit inside a private repository's free monthly minutes. (What
+   *starts* the run is not GitHub's cron: see "The schedule" below.)
 3. **The X keys stay off the public server.** The app's OAuth 2.0 keys and
    the account's refresh token live in the repository's Actions secrets and,
    sealed, on the `social-state` branch — never on the machine that serves
    meridianstock.app.
 
-What it costs: the schedule runs only from the default branch, GitHub's cron
-can start 5 to 30 minutes late when it is busy — harmless for a post — and
-the poster reads the public site, so a site that is down posts nothing. If the
-project ever leaves GitHub, the job moves with `scripts/post/run.mjs`
-unchanged: any machine with Node, Chromium and a timer can run it.
+What it costs: the dispatch runs from `main`, and the poster reads the public
+site, so a site that is down posts nothing. If the project ever leaves GitHub,
+the job moves with `scripts/post/run.mjs` unchanged: any machine with Node,
+Chromium and a timer can run it.
+
+### The schedule: Google Cloud Scheduler, not GitHub's cron
+
+GitHub documents scheduled workflows as best-effort, and they were not good
+enough: on Monday 7 December 2026 it never started the 08:45 and 09:45 runs
+and started the 16:40 and 17:40 ones at 22:10 and 01:54, hours after the
+poster's own hours (so each rightly posted nothing); Friday's close run was
+about five hours late (owner, 8 December 2026: "Go with google cloud scheduler
+entirely"). `post-x.yml` therefore has no `schedule:`. One Cloud Scheduler job,
+`meridian-post-x`, calls GitHub's workflow-dispatch API with `scheduled=true`
+at **08:45** (the morning's earnings run) and **16:45** (the close: flow, else
+the day's fallback) New York time, Monday to Friday. The runner still does all
+the work; Scheduler only starts it, and fires to the minute.
+
+`scheduled=true` means the run behaves as the cron did: `--manual` is not
+passed, so it posts at most the day's one. A run started by hand (Actions → Run
+workflow) leaves *scheduled* unticked and is the manual run described below.
+
+Create or update the job with `./deploy/schedule-x.sh` (`--off`, `--on`,
+`--now` pause, resume and start one real run). It needs a GitHub token that may
+start workflows:
+
+1. github.com → **Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → Generate new token**.
+2. Repository access: **Only select repositories** → `locphan2207/meridian`.
+3. Repository permissions: **Actions: Read and write**, nothing else.
+4. Choose an expiry. **Posting stops when the token expires** (the dispatch
+   answers 401): note the date and make a new token before it.
+5. `X_DISPATCH_TOKEN=github_pat_… ./deploy/schedule-x.sh`, then
+   `./deploy/schedule-x.sh --on` if the job was created paused. Or, without
+   the variable, the job is created paused and the token is added in the
+   Cloud console: Cloud Scheduler → `meridian-post-x` → Edit → Configure the
+   execution → Headers → `Authorization` = `Bearer <token>` → Update → Resume.
+   Re-running the script without the variable leaves that header alone.
+
+A dispatch the runner never starts (GitHub down) is retried by Scheduler up to
+three times; a double start is harmless, since runs queue one at a time and
+the record makes the second a no-op.
 
 ### Drafts, posted by hand (how it runs today)
 
@@ -317,7 +355,7 @@ December 2026).
    "Not investment advice" in its bio: a Signal Read is a summary of checks,
    not a recommendation.
 
-The schedule runs from the default branch only, so it starts once this is
-merged. A run that cannot copy a card posts nothing for that card. A `401`,
+The schedule is the Cloud Scheduler job, which dispatches `main`, so it
+starts once this is merged and `deploy/schedule-x.sh` has run. A run that cannot copy a card posts nothing for that card. A `401`,
 `402` (no credit left), `403` or `429` from X — or a `401`, `403`, `404` or `429` from the Discord
 webhook — stops the run, and a failed run is a red ✗ in Actions.
