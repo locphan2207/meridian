@@ -125,9 +125,26 @@ if (social.ORDER.join() !== KINDS.join()) fail(`KINDS (${KINDS}) is not socialPo
 
 /* ---- Reading the site -------------------------------------------------------------- */
 
+/**
+ * The poster's token (`design/plus.md` §3). The Flow — `/api/income` and the
+ * Earnings tab's card — is Meridian Plus while billing is on, and the poster
+ * has no account: `POSTER_TOKEN` in the `x-meridian-poster` header entitles
+ * its GETs to the four market features and nothing else. Sent on its own
+ * fetches and, in the browser, only to this site's `/api/**` (`capture`), never
+ * to the fonts or images the page loads from other hosts. Unset, it is not
+ * sent; under 32 characters, the server treats it as unset.
+ */
+const POSTER_TOKEN = process.env.POSTER_TOKEN?.trim() || '';
+const POSTER_HEADER = 'x-meridian-poster';
+
 async function api(path) {
-	const r = await fetch(`${BASE}${path}`, { headers: { accept: 'application/json', 'user-agent': 'MeridianPoster/1.0' } });
+	const headers = { accept: 'application/json', 'user-agent': 'MeridianPoster/1.0' };
+	if (POSTER_TOKEN) headers[POSTER_HEADER] = POSTER_TOKEN;
+	const r = await fetch(`${BASE}${path}`, { headers });
 	const body = await r.json().catch(() => ({}));
+	if (r.status === 402) {
+		throw new Error(`${path} answered 402 (${body.error ?? 'payment required'}): POSTER_TOKEN is ${POSTER_TOKEN ? 'not accepted' : 'missing'}`);
+	}
 	if (!r.ok) throw new Error(`${path} answered ${r.status}: ${body.error ?? r.statusText}`);
 	return body;
 }
@@ -181,6 +198,10 @@ async function plan(kind, state) {
 				if (out.filter((p) => !social.isSkip(p)).length >= FLOW_PER_RUN) break;
 				try {
 					const [income, history] = await Promise.all([api(`/api/income/${c.symbol}`), api(`/api/earnings/${c.symbol}`)]);
+					// A free slice is not the history a post is written from.
+					if (history.preview) {
+						throw new Error(`/api/earnings/${c.symbol} answered the free slice: POSTER_TOKEN is ${POSTER_TOKEN ? 'not accepted' : 'missing'}`);
+					}
 					out.push(social.flowPost(c, name.get(c.symbol), income, history, today));
 				} catch (e) {
 					out.push({ skip: `${c.symbol}: ${e.message}` });
@@ -255,6 +276,13 @@ async function capture(card) {
 		locale: 'en-US',
 		permissions: ['clipboard-read', 'clipboard-write']
 	});
+	// The token rides only this site's API reads — not `extraHTTPHeaders`,
+	// which Playwright sends to every host the page touches.
+	if (POSTER_TOKEN) {
+		await ctx.route(`${BASE}/api/**`, (route) =>
+			route.continue({ headers: { ...route.request().headers(), [POSTER_HEADER]: POSTER_TOKEN } })
+		);
+	}
 	try {
 		const page = await ctx.newPage();
 		await page.goto(`${BASE}${card.path}`, { waitUntil: 'domcontentloaded' });
@@ -387,6 +415,19 @@ async function deliver(post, png, slug) {
 
 /* ---- The run ----------------------------------------------------------------------- */
 
+// What the site sells, and whether this run can read the Flow (§3 of design/plus.md).
+try {
+	const terms = await api('/api/plus');
+	log(
+		!terms.billable
+			? 'billing off — nothing gated'
+			: POSTER_TOKEN
+				? 'billing on, POSTER_TOKEN set'
+				: 'billing on, POSTER_TOKEN unset — flow posts will be refused'
+	);
+} catch (e) {
+	log(`plan terms: ${e.message}`);
+}
 if (args.card) {
 	const [kind, ...path] = String(args.card).split(':');
 	if (!SHARE_BUTTON[kind]) fail(`--card: no card "${kind}"; the cards are ${Object.keys(SHARE_BUTTON).join(', ')}`);

@@ -26,8 +26,10 @@ account, should also let someone stop having one.
 
 Agreed:
 
-1. **One tier.** Nothing here is for sale or hints at a plan (CLAUDE.md,
-   Billing).
+1. ~~**One tier.** Nothing here is for sale or hints at a plan (CLAUDE.md,
+   Billing).~~ **Reversed by the owner, 4–8 December 2026:** Meridian has two
+   tiers, Free and Plus ($2 a month or $20 a year). The account page gains
+   *Plan & billing* (#365); the design is `design/plus.md`.
 2. **No Google, Apple or SSO sign-in.** Each needs a registered client with a
    third party (October 2026).
 3. **An unconfirmed email never expires the account.** Unconfirmed accounts
@@ -37,8 +39,10 @@ Agreed:
    cookies, so the list would be invented. "Sign out everywhere" is the
    truthful control.
 5. **Not doing:** an avatar upload (storage and moderation for initials that
-   work), a plan or billing tab, public profiles, an onboarding tour, a
-   "since you last looked" view, email digests.
+   work), ~~a plan or billing tab,~~ public profiles, an onboarding tour, a
+   "since you last looked" view, email digests. (The plan and billing tab is
+   now built, by the owner's reversal of 4–8 December 2026: Account › Plan &
+   billing, #365, `design/plus.md`.)
 
 Confirmed by the owner on 1 December 2026, as proposed:
 
@@ -136,9 +140,17 @@ a failed save is allowed to be quiet, as preferences are today.
 
 ## 6. Lists and notes
 
-- **Watchlists · 2 of 2**: each list, its count, "opens first" on the active
-  one, and the rail's rename (`PencilSimple`) and delete (`Trash`) icons, with
-  no delete on the last list (`design/notes.md`, "Decided in the same round").
+- **Watchlists · 2 of 2** on Free, **n of 10** on Plus (owner, 4 December
+  2026; fifty names each on both): each list, its count, "opens first" on the
+  active one, and the rail's rename (`PencilSimple`) and delete (`Trash`)
+  icons, with no delete on the last list (`design/notes.md`, "Decided in the
+  same round").
+- **After Plus ends, nothing is deleted** (owner, 7 December 2026): lists 3–10
+  are kept and listed behind the lock with their names and counts, never their
+  symbols (`ApiLockedList`); they can be deleted, not edited, and renewing opens
+  them as they were. The open two are the first two in stored order. Notes are
+  kept the same way: listed with counts and dates, their text withheld, new
+  notes and edits refused, deletes allowed (#357, #362).
 - **Notes**: every name with notes, its latest note's first line with its tag,
   the date and the count; a row opens the name on its Notes tab
   (`design/notes.md` §7).
@@ -147,7 +159,10 @@ a failed save is allowed to be quiet, as preferences are today.
 
 **Download your data** gives `meridian-account-YYYY-MM-DD.json`: the profile,
 the preferences, every list and every note, in the wire's own shapes, plus one
-CSV per list (a header and a symbol a line). Done: "meridian-account-2026-11-29.json
+CSV per list (a header and a symbol a line). **Locked data included, always**
+(owner, 7 December 2026): after Plus ends the download still holds lists 3–10
+with their symbols and every note's text — the export reads the store, never
+`/api/me`'s trimmed view (`exportAccount`, pinned by a test). Done: "meridian-account-2026-11-29.json
 · your profile, preferences, 2 lists and 7 notes."
 
 **Delete account** asks in place, not in a dialog over the page:

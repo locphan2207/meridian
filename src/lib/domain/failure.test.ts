@@ -11,7 +11,7 @@ import { isRefusal, outcome } from './failure';
  */
 
 const outage = { message: 'nasdaq/chain 502', status: 502 };
-const paywall = { message: 'The option chain is part of Meridian Pro', status: 402 };
+const paywall = { message: 'The income statement is part of Meridian Plus', status: 402 };
 
 describe('outcome', () => {
 	it('draws data in hand even when a refresh behind it failed', () => {

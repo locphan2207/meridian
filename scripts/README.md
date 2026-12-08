@@ -301,6 +301,30 @@ Every run, whatever it sends, keeps that page and artifact.
 Once the account is approved, the webhook stays useful: each post's link is sent to
 the channel as it goes out.
 
+### The poster's token: `POSTER_TOKEN` (Meridian Plus)
+
+The Flow is Meridian Plus while billing is on (`design/plus.md` §3): the
+statement behind `/api/income` answers a `402` to a reader who is not
+entitled, and `/api/earnings` answers the free slice. The poster has no
+account, so it carries a token instead:
+
+1. Make a random value of at least 32 characters (`openssl rand -hex 32`); a
+   shorter one is logged by the server and treated as unset.
+2. Put it in the VM's `.env` as `POSTER_TOKEN=…` and restart the app.
+3. Add the same value as the repository secret `POSTER_TOKEN` (**Settings →
+   Secrets and variables → Actions**). `post-x.yml` passes it to the run step.
+
+The run sends it as `x-meridian-poster` on its own reads and, in the browser
+that copies the card, only on this site's `/api/**` requests — never to the
+fonts and images the page loads from other hosts. The server honours it on
+`GET` and `HEAD` only, for the earnings, ownership, macro and Congress reads
+and never notes or lists, and answers them `private`. Each run says at start
+which state it is in — `billing off — nothing gated`, `billing on,
+POSTER_TOKEN set`, or `billing on, POSTER_TOKEN unset — flow posts will be
+refused` — and a Flow candidate refused for the token is skipped with that
+reason, as any other failed read is. While billing is off (no Stripe keys)
+nothing is gated and the token changes nothing.
+
 ### Turning it on
 
 X's API is pay-per-use: credits bought in advance in console.x.com, spent per

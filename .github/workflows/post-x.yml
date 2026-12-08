@@ -121,6 +121,9 @@ jobs:
           X_POSTING: ${{ vars.X_POSTING }}
           MERIDIAN_BASE: ${{ vars.MERIDIAN_BASE }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          # Entitles the poster's reads of the Flow while Meridian Plus is on
+          # (design/plus.md §3); the VM's .env holds the same value.
+          POSTER_TOKEN: ${{ secrets.POSTER_TOKEN }}
           DRY_RUN: ${{ inputs.dry_run }}
           FORCE: ${{ inputs.force }}
           SCHEDULED: ${{ inputs.scheduled }}
