@@ -351,7 +351,7 @@ mark that can never be set still makes a claim by existing.
   the next decision and the target range, the three newest filings. The option
   chain, the screener's columns, extended-hours prices, chatter history and
   Signal Read, whole, are free to everyone. Production runs with
-  `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and the price unset, a state in
+  `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and the two prices unset, a state in
   which nothing is gated. See [CLAUDE.md](CLAUDE.md#billing-meridian-plus) and
   `design/plus.md`.
 - **The Plus screens are not drawn yet.** A free slice reads, for now, as its
