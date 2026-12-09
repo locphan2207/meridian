@@ -6,7 +6,8 @@
  * in `meridian.ts` do, so the `Resource` holding it records the status.
  */
 
-import { API, isApiError, type ApiPlusTerms } from './api';
+import { API, isApiError, type ApiPlusTerms, type ApiRedirect } from './api';
+import { call } from './account';
 import { NotOk } from './meridian';
 
 export async function plusTerms(signal?: AbortSignal): Promise<ApiPlusTerms> {
@@ -17,3 +18,16 @@ export async function plusTerms(signal?: AbortSignal): Promise<ApiPlusTerms> {
 	}
 	return (await response.json()) as ApiPlusTerms;
 }
+
+/**
+ * `POST /api/billing/checkout` — the Stripe Checkout URL for the chosen
+ * period, opening on the account's customer (#358). The upgrade sheet's one
+ * write; the browser follows the URL itself. An `ApiError` carries the
+ * route's own sentence (`409` for an account that already has Plus).
+ */
+export const startCheckout = (interval: 'month' | 'year', returnTo: string) =>
+	call<ApiRedirect>(API.checkout(), {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ interval, returnTo })
+	});
