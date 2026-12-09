@@ -1,5 +1,8 @@
 <script lang="ts">
-	import type { ApiHolder, ApiInsiderTrade } from '$lib/data/api';
+	import { isPreview, type ApiHolder, type ApiInsiderTrade } from '$lib/data/api';
+	import { PREVIEW_HOLDERS } from '$lib/domain/previews';
+	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import LockedTile from '$lib/ui/LockedTile.svelte';
 	import { NONE, cap, monthDayYear, num, numOr, pctOr, shares } from '$lib/domain/format';
 	import {
 		changeDirection,
@@ -87,6 +90,16 @@
 	const openMarketOnly = $derived(terminal.ownershipOpenMarketOnly);
 
 	const record = $derived(ownership.get(symbol));
+	/*
+	 * What the route answered: the whole record, or — for a reader without
+	 * Meridian Plus — the free slice (#360, canvas screen 4b): the five
+	 * largest holders, with the rest of the tab locked.
+	 */
+	const answer = $derived(ownership.answer(symbol));
+	const free = $derived(answer && isPreview(answer) ? answer : undefined);
+
+	/** What the lock card withholds, as the issue names it. */
+	const LOCKED = ['Institutional ownership', 'Holders this quarter', 'Insider trades · 12M', 'Form 4 filings'];
 	// No symbol is the terminal waiting to learn which one to open: a wait, not an answer.
 	const pending = $derived(!symbol || ownership.pending(symbol));
 	const settled = $derived(ownership.settled(symbol));
@@ -119,17 +132,75 @@
 	}
 
 	function isStale(holder: ApiHolder): boolean {
-		return staleAgainst(holder, record?.modalFiling);
+		return staleAgainst(holder, answer?.modalFiling);
 	}
 </script>
 
 <div class="tab">
-	{#if failure && !record && !pending}
+	{#if failure && !answer && !pending}
 		<ErrorPanel
 			title="Ownership is unavailable"
 			detail={failure.message}
 			onretry={() => ownership.load(symbol, true)}
 		/>
+	{:else if free}
+		<section class="free" aria-labelledby="free-holders">
+			<div class="free-head">
+				<h2 id="free-holders" class="free-label">
+					Free · Institutional holders{free.holders.length >= PREVIEW_HOLDERS ? ', largest five' : ''}
+				</h2>
+				{#if free.modalFiling}
+					<span class="free-when">13F filings, as of {monthDayYear(free.modalFiling)}</span>
+				{/if}
+			</div>
+			{#if free.holders.length}
+				<div class="top" role="table" aria-label="The largest institutional holders">
+					<div class="top-row top-header" role="row">
+						<span class="t-name" role="columnheader">Owner</span>
+						<span class="t-num" role="columnheader">Shares held</span>
+						<span class="t-num" role="columnheader">Change</span>
+						<span class="t-num" role="columnheader">Value</span>
+						<span class="t-date" role="columnheader">Filed</span>
+					</div>
+					{#each free.holders as h (h.name)}
+						{@const sharesDir = changeDirection(h.sharesChange)}
+						<div class="top-row" role="row">
+							<span class="t-name" role="cell">{h.name}</span>
+							<span class="t-num" role="cell">{shares(h.sharesHeld)}</span>
+							<span class="t-num" role="cell" class:up={sharesDir === 'up'} class:down={sharesDir === 'down'}>
+								{#if h.sharesChange === undefined}
+									{NONE}
+								{:else if h.sharesChange === 0}
+									0
+								{:else}
+									{h.sharesChange >= 0 ? '+' : '−'}{shares(Math.abs(h.sharesChange))}
+								{/if}
+							</span>
+							<span class="t-num" role="cell">{cap(h.value)}</span>
+							<span class="t-date" role="cell" class:stale={isStale(h)}>
+								{#if isStale(h)}<span class="stale-dot"></span>{/if}
+								{monthDayYear(h.filed)}
+							</span>
+						</div>
+					{/each}
+				</div>
+			{:else}
+				<!-- None is an answer about the name, and the lock below never stands in for it. -->
+				<p class="empty">No institutional holdings are on file for {symbol}.</p>
+			{/if}
+		</section>
+
+		<PlusLock
+			feature="ownership"
+			question="Who else owns {symbol}, and who's been selling?"
+			line="The whole register, how it moved this quarter, and every insider's Form 4 — with scheduled plan sales told apart from decisions."
+		>
+			{#snippet slice()}
+				<div class="locked-grid">
+					{#each LOCKED as label (label)}<LockedTile {label} />{/each}
+				</div>
+			{/snippet}
+		</PlusLock>
 	{:else}
 		<div class="head">
 			<div class="segmented" role="tablist" aria-label="Ownership register">
@@ -669,7 +740,8 @@
 		font-size: inherit;
 	}
 
-	.c-date.stale {
+	.c-date.stale,
+	.t-date.stale {
 		color: var(--ink-body);
 	}
 
@@ -930,6 +1002,117 @@
 		.tab {
 			gap: 16px;
 			padding: 16px 12px;
+		}
+	}
+
+	/* The free slice (#360): the five largest holders, then the lock card. */
+	.free {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.free-head {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 4px 16px;
+	}
+
+	.free-label {
+		margin: 0;
+		font-size: var(--text-micro);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		font-weight: 600;
+		color: var(--ink-secondary);
+	}
+
+	.free-when {
+		font-size: var(--text-caption);
+		color: var(--ink-caption);
+	}
+
+	.top-row {
+		display: grid;
+		grid-template-columns: minmax(0, 2.4fr) repeat(3, minmax(0, 1fr)) minmax(0, 1.1fr);
+		gap: 12px;
+		align-items: baseline;
+		padding: 11px 0;
+		border-top: 1px solid var(--ink-rule-faint);
+		font-size: var(--text-row);
+		color: var(--ink-value);
+	}
+
+	.top-header {
+		border-top: 0;
+		font-size: var(--text-caption);
+		color: var(--ink-caption);
+	}
+
+	.t-name {
+		min-width: 0;
+		overflow-wrap: anywhere;
+		color: var(--ink-body);
+	}
+
+	.top-header .t-name {
+		color: inherit;
+	}
+
+	.t-num,
+	.t-date {
+		font-family: var(--font-num);
+		text-align: right;
+		white-space: nowrap;
+	}
+
+	.top-header .t-num,
+	.top-header .t-date {
+		font-family: inherit;
+	}
+
+	.locked-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px;
+	}
+
+	/*
+	 * A phone (#360, screen 8): each holder on two lines — the owner and the
+	 * date filed, then the three figures under their heads — so no column
+	 * runs off the edge.
+	 */
+	@container ownership (max-width: 559px) {
+		.top-row {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) max-content;
+			grid-template-areas:
+				'name name date'
+				'held change value';
+			row-gap: 4px;
+		}
+
+		.top-row .t-name {
+			grid-area: name;
+		}
+
+		.top-row .t-date {
+			grid-area: date;
+		}
+
+		.top-row .t-num:nth-child(2) {
+			grid-area: held;
+			text-align: left;
+		}
+
+		.top-row .t-num:nth-child(3) {
+			grid-area: change;
+		}
+
+		.top-row .t-num:nth-child(4) {
+			grid-area: value;
 		}
 	}
 </style>
