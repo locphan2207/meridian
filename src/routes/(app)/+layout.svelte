@@ -13,6 +13,7 @@
 	import WatchlistRail from '$lib/shell/watchlist/WatchlistRail.svelte';
 	import SearchOverlay from '$lib/shell/search/SearchOverlay.svelte';
 	import UpgradeSheet from '$lib/plus/UpgradeSheet.svelte';
+	import X from 'phosphor-svelte/lib/X';
 	import { CHECKOUT_CLOSED, closedCheckout } from '$lib/domain/upgrade';
 	import { TAB_LABELS, terminal, type TabId } from '$lib/state/terminal.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
@@ -78,9 +79,16 @@
 	// sheet opened on with `?checkout=closed`. One line says nothing was
 	// charged, the marker leaves the address, and the tab the sheet was opened
 	// on — kept in the browser for the round trip — is the one showing again.
-	// After a navigation rather than in an effect: on a fresh load an effect
-	// runs before the router can take `replaceState`.
+	// Waits for the router (an effect on a fresh load runs before it can take
+	// `replaceState`) and for the terms: billing off, nothing sells, so the
+	// marker means nothing and is left alone, as it always was.
+	let routed = $state(false);
 	afterNavigate(() => {
+		routed = true;
+	});
+
+	$effect(() => {
+		if (!routed || !plus.terms?.billable) return;
 		const rest = closedCheckout(page.url);
 		if (!rest) return;
 		const kept = plus.takeReturn(rest.pathname);
@@ -170,7 +178,9 @@
 	{#if plus.toast}
 		<div class="toast" role="status">
 			<span>{plus.toast}</span>
-			<button type="button" class="toast-close" onclick={() => (plus.toast = null)}>Dismiss</button>
+			<button type="button" class="toast-close" aria-label="Dismiss" onclick={() => (plus.toast = null)}>
+				<X size="14" aria-hidden="true" />
+			</button>
 		</div>
 	{/if}
 </AppFrame>
@@ -256,15 +266,17 @@
 	/* E · one line over the bottom of the frame, above the phone's tab bar. */
 	.toast {
 		position: fixed;
-		left: 50%;
+		left: 0;
+		right: 0;
 		bottom: calc(var(--dock-clear) + 16px);
-		transform: translateX(-50%);
+		width: max-content;
+		margin-inline: auto;
 		z-index: 30;
 		display: flex;
 		align-items: center;
 		gap: 12px;
 		max-width: calc(100vw - 32px);
-		padding: 6px 6px 6px 16px;
+		padding: 4px 4px 4px 14px;
 		border-radius: var(--r-control);
 		background: var(--overlay);
 		box-shadow: var(--overlay-shadow);
@@ -274,13 +286,16 @@
 
 	.toast-close {
 		flex: none;
-		min-height: 36px;
-		padding: 0 10px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		padding: 0;
 		border: 0;
 		border-radius: var(--r-control);
 		background: transparent;
-		color: var(--accent-text);
-		font: inherit;
+		color: var(--ink-secondary);
 		cursor: pointer;
 	}
 
