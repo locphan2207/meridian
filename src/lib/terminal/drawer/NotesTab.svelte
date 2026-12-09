@@ -40,6 +40,7 @@
 	import { NOTE_TAGS, tagCounts } from '$lib/domain/notes';
 	import { notesHref } from '$lib/domain/notesLink';
 	import { keptNoteLabel, notesLock } from '$lib/domain/plusKept';
+	import { dayOf } from '$lib/domain/plan';
 	import {
 		editedLabel,
 		newNoteBody,
@@ -78,7 +79,8 @@
 	const contextLine = $derived(noteContext(headline, stance));
 	const here = $derived(notesHref(symbol));
 	const kept = $derived(notes.kept(symbol) ?? []);
-	const lock = $derived(notesLock(symbol, kept.length));
+	const endedAt = $derived(session.subscription?.endedAt);
+	const lock = $derived(notesLock(symbol, kept.length, endedAt !== undefined ? dayOf(endedAt) : undefined));
 
 	/** The account's download, as the avatar menu runs it: a failure is said on the account page. */
 	async function download() {

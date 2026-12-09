@@ -56,6 +56,8 @@ describe('the words', () => {
 		expect(notesLock('NVDA', 3).question).toBe('Your 3 notes on NVDA are kept');
 		expect(notesLock('NVDA', 1).question).toBe('Your note on NVDA is kept');
 		expect(notesLock('NVDA', 3).line).toMatch(/^Saved, not deleted\./);
+		expect(notesLock('NVDA', 3, 'Dec 9').line).toContain('Plus ended on Dec 9; renew it');
+		expect(notesLock('NVDA', 3).line).not.toContain('ended on');
 	});
 
 	it('dates a kept note and says nothing else of it', () => {
