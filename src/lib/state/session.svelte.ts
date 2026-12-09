@@ -28,6 +28,7 @@ import {
 	type ApiEntitlements,
 	type ApiError,
 	type ApiPrefs,
+	type ApiSubscription,
 	type ApiUser,
 	type ViewId
 } from '$lib/data/api';
@@ -59,6 +60,12 @@ class SessionState {
 	 * (#359) — never by a panel, which draws from its own response.
 	 */
 	entitlements = $state<ApiEntitlements | null>(null);
+
+	/**
+	 * The account's subscription as `/api/me` last answered it; `null` signed
+	 * out or never subscribed. Read by Account › Plan & billing (#365) only.
+	 */
+	subscription = $state<ApiSubscription | null>(null);
 
 	/**
 	 * The `/api/me` read failed — not a 401, which is "signed out", but a fault.
@@ -105,6 +112,7 @@ class SessionState {
 		if (!loaded || isApiError(loaded)) {
 			this.user = null;
 			this.entitlements = null;
+			this.subscription = null;
 			this.status = 'anonymous';
 			watchlist.restoreLocal();
 			this.#restoreLocalMeans();
@@ -130,6 +138,7 @@ class SessionState {
 	#adopt(loaded: ApiAccount): string | undefined {
 		this.user = loaded.user;
 		this.entitlements = loaded.entitlements;
+		this.subscription = loaded.subscription ?? null;
 		this.status = 'signed-in';
 		this.readFailed = false;
 		this.notice = null;
@@ -338,6 +347,7 @@ class SessionState {
 		const result = await account.signOut(everywhere);
 		this.user = null;
 		this.entitlements = null;
+		this.subscription = null;
 		this.status = 'anonymous';
 		this.#stopWatching?.();
 		this.#stopWatching = undefined;
@@ -378,6 +388,7 @@ class SessionState {
 	forget(): void {
 		this.user = null;
 		this.entitlements = null;
+		this.subscription = null;
 		this.status = 'anonymous';
 		watchlist.detach();
 	}

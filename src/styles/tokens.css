@@ -286,6 +286,12 @@
 	--plus-chip-ink: var(--accent-text);
 	--plus-chip-edge: rgb(var(--accent-rgb) / 0.5);
 	--plus-dot: var(--accent);
+	/* Account › Plan & billing's past-due alert (#365): a notice, amber, never
+	 * `--down` — red there means a price loss, and a failed card is neither.
+	 * The edge and wash are the icon's hue at reduced strength on `--panel`. */
+	--notice: oklch(0.83 0.11 75);
+	--notice-edge: color-mix(in srgb, var(--notice) 45%, transparent);
+	--notice-wash: color-mix(in srgb, var(--notice) 10%, transparent);
 
 	/* ---- The option chain (#244) -----------------------------------------
 	 * No green or red on the chain: colour says how much and where the stock
