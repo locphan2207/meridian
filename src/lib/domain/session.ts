@@ -45,8 +45,8 @@ export function sessionOf(status: string | undefined): TapeSession | undefined {
 
 /**
  * The word the top bar prints for the session: Nasdaq's own when `sessionOf`
- * knows it ("Open", "Pre Market", "After Hours", "Closed"), else the short word
- * for the session the tape was measured in.
+ * reads it as `session` ("Open", "Pre Market", "After Hours", "Closed"), else
+ * the short word for `session` — the session now (`sessionNow`).
  *
  * The per-symbol quote began answering "U.S. Trading Session" in the regular
  * session and "Global Trading Session" outside it (8 December 2026) — words
@@ -67,7 +67,9 @@ export function sessionWord(status: string | undefined, session: TapeSession | u
 		if (!word) return '';
 		return word.length > LONGEST_WORD || /trading session/i.test(word) ? UNKNOWN_SESSION_WORD : word;
 	}
-	if (sessionOf(word) && !/trading session/i.test(word)) return word;
+	// Nasdaq's word as sent only where it names the same session: the quote it
+	// comes from is held minutes, and the session it names can be over.
+	if (sessionOf(word) === known && !/trading session/i.test(word)) return word;
 	return { regular: 'Open', pre: 'Pre Market', post: 'After Hours', closed: 'Closed' }[known];
 }
 
@@ -80,6 +82,100 @@ export function sessionFromCalendar(
 	c: { indicator?: string; isBusinessDay?: boolean } | null | undefined
 ): TapeSession | undefined {
 	return sessionOf(c?.indicator) ?? (c?.isBusinessDay === false ? 'closed' : undefined);
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * A time on Nasdaq's market calendar as `YYYY-MM-DDTHH:MM`, Eastern wall
+ * clock, from either of its spellings — `"2026-12-09T09:30:00"` or
+ * `"Dec 9, 2026 04:00 AM ET"`. Nothing for anything else.
+ */
+export function calendarWall(raw: string | undefined): string | undefined {
+	const iso = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(raw ?? '');
+	if (iso) return `${iso[1]}T${iso[2]}:${iso[3]}`;
+	const us = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{4}) (\d{1,2}):(\d{2}) (AM|PM)\b/.exec((raw ?? '').trim());
+	const month = us ? MONTHS.indexOf(us[1]) + 1 : 0;
+	if (!us || !month) return undefined;
+	const hour = (Number(us[4]) % 12) + (us[6] === 'PM' ? 12 : 0);
+	return `${us[3]}-${pad(month)}-${pad(Number(us[2]))}T${pad(hour)}:${us[5]}`;
+}
+
+/** The calendar fields `sessionAt` reads: `MarketCalendar`'s, in `calendarWall`'s form or raw. */
+export interface CalendarDay {
+	indicator?: string;
+	isBusinessDay?: boolean;
+	preOpen?: string;
+	open?: string;
+	closeRaw?: string;
+	afterClose?: string;
+}
+
+/**
+ * The session now, by Nasdaq's market calendar: the session its stated hours
+ * put `now` in, else its indicator (`sessionFromCalendar`).
+ *
+ * The hours come first because they are compared with the moment of asking,
+ * where the indicator is as old as the calendar's five-minute hold — at 09:31
+ * the held indicator can still say "Pre Market". They are the calendar's own
+ * statement for the day, an early close included, not a clock's guess: a day
+ * it says is no business day is closed whatever its hours, and hours that
+ * cannot place `now` — a day already over, read on another date — say nothing,
+ * so the indicator decides.
+ *
+ * - pre-market open to the open: `pre`;
+ * - open to close: `regular`;
+ * - close to the after-hours close: `post`;
+ * - earlier the same day or the evening before, or later the same day: `closed`.
+ */
+export function sessionAt(
+	c: CalendarDay | null | undefined,
+	now: { date: string; minutes: number }
+): TapeSession | undefined {
+	if (!c) return undefined;
+	if (c.isBusinessDay === false) return 'closed';
+	const [preOpen, open, close, afterClose] = [c.preOpen, c.open, c.closeRaw, c.afterClose].map(calendarWall);
+	const at = `${now.date}T${pad(Math.floor(now.minutes / 60))}:${pad(now.minutes % 60)}`;
+	if (preOpen && open && close && afterClose && preOpen <= open && open <= close && close <= afterClose) {
+		if (at >= preOpen && at < open) return 'pre';
+		if (at >= open && at < close) return 'regular';
+		if (at >= close && at < afterClose) return 'post';
+		const day = open.slice(0, 10);
+		// Before the day's pre-market — that morning, or the evening before,
+		// once the calendar has rolled to the next day — or after its close.
+		if (at < preOpen && (now.date === day || now.date === previousDate(day))) return 'closed';
+		if (at >= afterClose && now.date === afterClose.slice(0, 10)) return 'closed';
+	}
+	return sessionFromCalendar(c);
+}
+
+/** `YYYY-MM-DD` the day before, by the calendar alone. */
+function previousDate(date: string): string {
+	const [y, m, d] = date.split('-').map(Number);
+	const t = new Date(Date.UTC(y, m - 1, d - 1));
+	return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
+}
+
+/**
+ * The session the top bar names: the session now, not the session the tape's
+ * prices were read in (`ApiOverview.session`).
+ *
+ * Outside the regular session the price store captures the close once and
+ * rests until the next morning's window (`nextDue` in `priceStore.ts`), so its
+ * rows still say `post` at 09:12 the next day and all weekend — true of how
+ * those prices were measured, false of the moment. The calendar is asked
+ * first (`sessionAt`). Without it, the store's `regular` alone is believed,
+ * because in the session the store sweeps every 20 seconds and its answer is
+ * current; its other answers can be a night old, and give nothing — the bar
+ * then falls back to Nasdaq's own word, or claims nothing (`sessionWord`).
+ */
+export function sessionNow(
+	calendar: TapeSession | undefined,
+	stored: TapeSession | undefined
+): TapeSession | undefined {
+	return calendar ?? (stored === 'regular' ? 'regular' : undefined);
 }
 
 /**
