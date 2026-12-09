@@ -9,7 +9,10 @@ import {
 	prevailing,
 	sessionDay,
 	sessionOf,
+	calendarWall,
+	sessionAt,
 	sessionFromCalendar,
+	sessionNow,
 	sessionTag,
 	sessionWord
 } from './session';
@@ -164,5 +167,110 @@ describe('sessionFromCalendar', () => {
 		expect(sessionFromCalendar({ indicator: 'Global Trading Session', isBusinessDay: true })).toBeUndefined();
 		expect(sessionFromCalendar({})).toBeUndefined();
 		expect(sessionFromCalendar(null)).toBeUndefined();
+	});
+});
+
+/** Wednesday 9 December 2026's calendar, as `/market-info` answered it. */
+const DEC9 = {
+	indicator: 'Market Open',
+	isBusinessDay: true,
+	preOpen: 'Dec 9, 2026 04:00 AM ET',
+	open: '2026-12-09T09:30:00',
+	closeRaw: '2026-12-09T16:00:00',
+	afterClose: '2026-12-09T20:00:00'
+};
+const at = (date: string, hh: number, mm = 0) => ({ date, minutes: hh * 60 + mm });
+
+describe('calendarWall', () => {
+	it("reads both of the calendar's spellings as Eastern wall clock", () => {
+		expect(calendarWall('2026-12-09T09:30:00')).toBe('2026-12-09T09:30');
+		expect(calendarWall('Dec 9, 2026 04:00 AM ET')).toBe('2026-12-09T04:00');
+		expect(calendarWall('Dec 8, 2026 09:00 PM ET')).toBe('2026-12-08T21:00');
+		expect(calendarWall('Dec 9, 2026 12:00 AM ET')).toBe('2026-12-09T00:00');
+		expect(calendarWall('Dec 9, 2026 12:30 PM ET')).toBe('2026-12-09T12:30');
+		expect(calendarWall('soon')).toBeUndefined();
+		expect(calendarWall(undefined)).toBeUndefined();
+	});
+});
+
+describe('sessionAt', () => {
+	it("puts the moment in the calendar's stated hours, whatever its held indicator says", () => {
+		// 09:12 New York, 14:12 UTC: the morning the top bar said "After Hours".
+		expect(sessionAt({ ...DEC9, indicator: 'Market Closed' }, at('2026-12-09', 9, 12))).toBe('pre');
+		expect(sessionAt({ ...DEC9, indicator: 'Pre Market' }, at('2026-12-09', 9, 31))).toBe('regular');
+		expect(sessionAt(DEC9, at('2026-12-09', 15, 59))).toBe('regular');
+		expect(sessionAt(DEC9, at('2026-12-09', 16, 0))).toBe('post');
+		expect(sessionAt(DEC9, at('2026-12-09', 19, 59))).toBe('post');
+	});
+
+	it('is closed overnight, before the pre-market and after the after-hours close', () => {
+		expect(sessionAt(DEC9, at('2026-12-09', 20, 30))).toBe('closed');
+		expect(sessionAt(DEC9, at('2026-12-09', 3, 59))).toBe('closed');
+		// The evening before, once the calendar has rolled to the next day.
+		expect(sessionAt(DEC9, at('2026-12-08', 22, 0))).toBe('closed');
+	});
+
+	it('follows an early close the calendar states', () => {
+		const dayAfterThanksgiving = {
+			isBusinessDay: true,
+			preOpen: 'Nov 27, 2026 04:00 AM ET',
+			open: '2026-11-27T09:30:00',
+			closeRaw: '2026-11-27T13:00:00',
+			afterClose: '2026-11-27T17:00:00'
+		};
+		expect(sessionAt(dayAfterThanksgiving, at('2026-11-27', 12, 59))).toBe('regular');
+		expect(sessionAt(dayAfterThanksgiving, at('2026-11-27', 13, 0))).toBe('post');
+		expect(sessionAt(dayAfterThanksgiving, at('2026-11-27', 17, 30))).toBe('closed');
+	});
+
+	it('is closed on a weekend or a holiday, whatever hours it carries', () => {
+		// Saturday 12 December, the calendar stating Monday's hours.
+		const monday = {
+			isBusinessDay: false,
+			preOpen: 'Dec 14, 2026 04:00 AM ET',
+			open: '2026-12-14T09:30:00',
+			closeRaw: '2026-12-14T16:00:00',
+			afterClose: '2026-12-14T20:00:00'
+		};
+		expect(sessionAt(monday, at('2026-12-12', 11, 0))).toBe('closed');
+		// Christmas Day, a Friday.
+		expect(sessionAt({ isBusinessDay: false, indicator: 'Market Closed' }, at('2026-12-25', 10, 0))).toBe('closed');
+	});
+
+	it("leaves hours that cannot place the moment to the indicator", () => {
+		// Yesterday's hours read on Thursday morning: they say nothing about now.
+		expect(sessionAt({ ...DEC9, indicator: 'Pre Market' }, at('2026-12-10', 8, 0))).toBe('pre');
+		expect(sessionAt({ ...DEC9, indicator: 'Global Trading Session' }, at('2026-12-10', 8, 0))).toBeUndefined();
+		// No hours at all: the indicator alone, as before.
+		expect(sessionAt({ indicator: 'After Hours' }, at('2026-12-09', 17, 0))).toBe('post');
+		expect(sessionAt(null, at('2026-12-09', 17, 0))).toBeUndefined();
+	});
+});
+
+describe('sessionNow', () => {
+	it("is the calendar's session, not the session the store's rows were read in", () => {
+		// Pre-market with the store resting on last night's `post` capture.
+		expect(sessionNow('pre', 'post')).toBe('pre');
+		expect(sessionNow('closed', 'post')).toBe('closed');
+		expect(sessionNow('regular', 'regular')).toBe('regular');
+		expect(sessionNow('post', 'regular')).toBe('post');
+	});
+
+	it("believes the store's `regular` alone without a calendar, since only then is it sweeping", () => {
+		expect(sessionNow(undefined, 'regular')).toBe('regular');
+		expect(sessionNow(undefined, 'post')).toBeUndefined();
+		expect(sessionNow(undefined, 'closed')).toBeUndefined();
+		expect(sessionNow(undefined, undefined)).toBeUndefined();
+	});
+
+	it('gives the top bar the word for the session now', () => {
+		// Live, 14:12 UTC 9 December: SPY's quote said "Global Trading Session",
+		// the store's rows `post`, the calendar's hours `pre`.
+		expect(sessionWord('Global Trading Session', sessionNow('pre', 'post'))).toBe('Pre Market');
+		expect(sessionWord('U.S. Trading Session', sessionNow('regular', 'regular'))).toBe('Open');
+		expect(sessionWord('Global Trading Session', sessionNow('post', 'regular'))).toBe('After Hours');
+		expect(sessionWord('Global Trading Session', sessionNow('closed', 'post'))).toBe('Closed');
+		// A held quote word naming a session that is over gives way.
+		expect(sessionWord('After Hours', 'pre')).toBe('Pre Market');
 	});
 });

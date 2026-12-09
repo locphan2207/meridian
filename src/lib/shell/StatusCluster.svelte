@@ -37,8 +37,11 @@
 	 * read as today's date, and a reader took it for wrong. The session word
 	 * and its dot are all the bar says, on one line at every width.
 	 */
-	const session = $derived(sessionWord(tape.overview?.status, tape.overview?.session));
-	const marketOpen = $derived(isRegularSession(tape.overview?.status, tape.overview?.session));
+	// The session now, not the session the tape's prices were read in: the
+	// store rests on the last close overnight, so its rows still say `post` in
+	// the next morning's pre-market (`sessionNow` in `domain/session.ts`).
+	const session = $derived(sessionWord(tape.overview?.status, tape.overview?.sessionNow));
+	const marketOpen = $derived(isRegularSession(tape.overview?.status, tape.overview?.sessionNow));
 </script>
 
 <div class="cluster">
