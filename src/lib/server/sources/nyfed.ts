@@ -19,10 +19,19 @@
  * would notice it.
  */
 
+import type { RangeDay } from '$lib/domain/macro';
 import { cached } from '../cache';
 import { upstream } from '../http';
 
 const LATEST = 'https://markets.newyorkfed.org/api/rates/all/latest.json';
+
+/**
+ * The last 500 published EFFR days — about two years, ~140 KB — for the
+ * day the current target range was set (#361, `rangeSince` in
+ * `domain/macro.ts`). A range held longer than that is not dated, and the
+ * card says "Effective" instead.
+ */
+const HISTORY = 'https://markets.newyorkfed.org/api/rates/unsecured/effr/last/500.json';
 
 const TTL_MS = 30 * 60_000;
 const SWR_MS = 6 * 60 * 60_000;
@@ -58,6 +67,11 @@ export interface PolicyRates {
 	 * which night would be claiming it was current.
 	 */
 	effectiveDate?: string;
+	/**
+	 * The first day of the current target range, `YYYY-MM-DD`. Not read
+	 * here: `server/macro.ts` adds it from `rangeHistory` (#361).
+	 */
+	rangeSince?: string;
 }
 
 /**
@@ -84,5 +98,23 @@ export async function policyRates(): Promise<PolicyRates> {
 			sofr: sofr?.percentRate,
 			effectiveDate: effr?.effectiveDate ?? sofr?.effectiveDate
 		};
+	});
+}
+
+/**
+ * The target range on each published day, newest first as the desk lists
+ * them. A row without both bounds keeps them absent — `rangeSince` reads
+ * that as a day it cannot vouch for, never as a change.
+ *
+ * The same half hour as the latest rates, so the two cannot disagree for
+ * long after a decision: until the history carries the new range,
+ * `rangeSince` sees its newest day differ and answers nothing.
+ */
+export async function rangeHistory(): Promise<RangeDay[]> {
+	return cached('nyfed:effr-history', { ttl: TTL_MS, staleWhileRevalidate: SWR_MS }, async () => {
+		const body = await upstream<Body>(HISTORY, { source: 'nyfed/effr-history' });
+		return (body?.refRates ?? [])
+			.filter((r) => r.type?.toUpperCase() === 'EFFR' && typeof r.effectiveDate === 'string')
+			.map((r) => ({ date: r.effectiveDate as string, low: r.targetRateFrom, high: r.targetRateTo }));
 	});
 }

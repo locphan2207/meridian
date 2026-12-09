@@ -1,13 +1,15 @@
 <script lang="ts">
-	import type { ApiChamber, ApiParty, ApiPoliticiansWindow } from '$lib/data/api';
+	import { isPreview, type ApiChamber, type ApiParty, type ApiPoliticiansWindow } from '$lib/data/api';
 	import {
 		WINDOW_DAYS,
 		emptySentence,
 		feedSentence,
 		isSale,
 		longDate,
-		matchesMember
+		matchesMember,
+		previewSentence
 	} from '$lib/domain/congressFeed';
+	import PlusLock from '$lib/plus/PlusLock.svelte';
 	import ChamberNotice from '$lib/politicians/ChamberNotice.svelte';
 	import Segmented from '$lib/politicians/Segmented.svelte';
 	import SidePanel from '$lib/politicians/SidePanel.svelte';
@@ -38,10 +40,20 @@
 	 *
 	 * Paper filings are not here (owner, 1 November 2026): they are not
 	 * itemised, so the table, the counts and the sentence leave them out.
+	 *
+	 * ## Plus (#361)
+	 *
+	 * A reader without `congress` is answered the free slice: every row of the
+	 * three newest filings in 90 days, whatever window was asked, and the
+	 * chambers whole. It draws those rows under "Free preview", the window
+	 * chips disabled, and the lock — never in place of the House's `absent`
+	 * or `failed` standing, which shows as it does for everyone.
 	 */
 
 	const window = $derived(politicians.window);
 	const view = $derived(politicians.get(window));
+	const answer = $derived(politicians.answer(window));
+	const slice = $derived(answer && isPreview(answer) ? answer : undefined);
 	const pending = $derived(politicians.pending(window));
 	const failure = $derived(politicians.failure(window));
 
@@ -54,8 +66,8 @@
 
 	const members = $derived(view?.members ?? {});
 	const trades = $derived(view?.trades ?? []);
-	const house = $derived(view?.chambers.house);
-	const senate = $derived(view?.chambers.senate);
+	const house = $derived((view ?? slice)?.chambers.house);
+	const senate = $derived((view ?? slice)?.chambers.senate);
 	const days = $derived(WINDOW_DAYS[window]);
 	const span = $derived(`${days} days`);
 
@@ -71,7 +83,7 @@
 	);
 
 	const nothingCollected = $derived(
-		!!view && house?.state === 'absent' && (senate?.state ?? 'absent') === 'absent'
+		!!(view ?? slice) && house?.state === 'absent' && (senate?.state ?? 'absent') === 'absent'
 	);
 
 	const sentence = $derived.by(() => {
@@ -81,6 +93,13 @@
 				return 'House filings could not be read, and the Senate’s are not collected.';
 			}
 			return feedSentence({ trades, members, since: view.since, chambers: view.chambers });
+		}
+		if (slice) {
+			if (nothingCollected) return 'No congressional trades have been collected yet.';
+			if (house?.state === 'failed' && !slice.trades.length) {
+				return 'House filings could not be read, and the Senate’s are not collected.';
+			}
+			return previewSentence(slice.preview.total, new Set(slice.trades.map((t) => t.filing)).size);
 		}
 		if (failure) return 'Congressional trades are unavailable.';
 		return 'Reading the latest disclosures…';
@@ -163,6 +182,52 @@
 	);
 </script>
 
+{#snippet search()}
+	<label class="search">
+		<span class="search-label">Member</span>
+		<input type="search" placeholder="Name, state or district" bind:value={politicians.query} autocomplete="off" />
+	</label>
+{/snippet}
+
+<!-- The House's standing, drawn the same over the whole feed and the free slice. -->
+{#snippet houseNotice()}
+	{#if house?.state === 'failed'}
+		<div class="notices">
+			<ChamberNotice
+				title={houseTitle}
+				words={house.message}
+				note={house.through
+					? `The newest House filing stored is from ${longDate(house.through)}. The rows below are real filings; the feed is short of whatever came after.`
+					: 'The Senate is unaffected.'}
+				onretry={() => politicians.load(window, true)}
+			/>
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet notCollected()}
+	<div class="state">
+		<p class="state-line">Nothing collected yet.</p>
+		<p class="state-note">
+			{#if (view ?? slice)?.durable}
+				The House’s periodic transaction reports are read twice a day; the first collection has not run.
+			{:else}
+				This build keeps filings in memory, not in a database, so the feed fills only once a collection has
+				run in this process — and empties when it stops.
+			{/if}
+		</p>
+	</div>
+{/snippet}
+
+{#snippet disclosure()}
+	<p class="disclosure">
+		From the Periodic Transaction Reports filed with the Clerk of the U.S. House of Representatives. Amounts are
+		the ranges the filer ticked. Federal law (5 U.S.C. § 13107(c)) prohibits using these reports for any unlawful
+		or commercial purpose other than news dissemination to the general public, to determine anyone’s credit
+		rating, or to solicit money.
+	</p>
+{/snippet}
+
 <!--
 	One scroller on a phone, header and filters included — see `ViewScroll`.
 	Nothing is pinned here: every control is one flick up the page.
@@ -171,14 +236,12 @@
 	<!-- The headline island: the eyebrow, the sentence and the member search.
 	     The filters sit on the table they filter, in the feed's island (#246). -->
 	<section class="island query" aria-label="Politicians">
-		<ViewHeader eyebrow="Politicians · Congress · last {span}" {sentence}>
-			{#snippet action()}
-				<label class="search">
-					<span class="search-label">Member</span>
-					<input type="search" placeholder="Name, state or district" bind:value={politicians.query} autocomplete="off" />
-				</label>
-			{/snippet}
-		</ViewHeader>
+		<!-- The slice has nothing to search: three filings, and the search is the feed's. -->
+		<ViewHeader
+			eyebrow={slice ? 'Politicians · Congress · House' : `Politicians · Congress · last ${span}`}
+			{sentence}
+			action={slice ? undefined : search}
+		/>
 	</section>
 
 	<div class="workspace">
@@ -189,6 +252,50 @@
 					detail={failure.message}
 					onretry={() => politicians.load(window, true)}
 				/>
+			</div>
+		{:else if slice}
+			<!-- The free slice (#361): real rows, the window chips drawn and
+			     disabled, then the lock. No side panel — most active and the
+			     filing delay are the feed's. -->
+			<div class="body">
+				<main class="feed island">
+					<div class="filters">
+						<div class="window-filter">
+							<Segmented
+								label="Window"
+								options={windowOptions}
+								value={window}
+								onpick={() => {}}
+								disabled
+								title="Every window is in Meridian Plus"
+							/>
+						</div>
+						<span class="order">Newest filing first</span>
+					</div>
+
+					{@render houseNotice()}
+
+					{#if nothingCollected}
+						{@render notCollected()}
+					{:else if slice.trades.length}
+						<p class="free">Free preview · the three newest filings</p>
+						<TradeTable trades={slice.trades} members={slice.members} pending={false} />
+					{:else if house?.state !== 'failed'}
+						<div class="state">
+							<p class="state-line">No trades disclosed in the last 90 days.</p>
+						</div>
+					{/if}
+
+					<div class="lock">
+						<PlusLock
+							feature="congress"
+							question="What has the House been trading?"
+							line="Every periodic transaction report in 14, 30 or 90 days, read from the Clerk’s PDFs — the most active members, the filing delay, and a page for each sitting member with their latest annual holdings."
+						/>
+					</div>
+
+					{@render disclosure()}
+				</main>
 			</div>
 		{:else}
 			<div class="body">
@@ -217,18 +324,7 @@
 						<span class="order">Newest filing first</span>
 					</div>
 
-					{#if house?.state === 'failed'}
-						<div class="notices">
-							<ChamberNotice
-								title={houseTitle}
-								words={house.message}
-								note={house.through
-									? `The newest House filing stored is from ${longDate(house.through)}. The rows below are real filings; the feed is short of whatever came after.`
-									: 'The Senate is unaffected.'}
-								onretry={() => politicians.load(window, true)}
-							/>
-						</div>
-					{/if}
+					{@render houseNotice()}
 
 					{#if senateAbsent}
 						<div class="state">
@@ -239,17 +335,7 @@
 							</p>
 						</div>
 					{:else if nothingCollected}
-						<div class="state">
-							<p class="state-line">Nothing collected yet.</p>
-							<p class="state-note">
-								{#if view?.durable}
-									The House’s periodic transaction reports are read twice a day; the first collection has not run.
-								{:else}
-									This build keeps filings in memory, not in a database, so the feed fills only once a collection has
-									run in this process — and empties when it stops.
-								{/if}
-							</p>
-						</div>
+						{@render notCollected()}
 					{:else if !pending && view && !filtered.length && (filtering || house?.state !== 'failed')}
 						<div class="state">
 							<p class="state-line">{filtering ? empty : `No trades disclosed in the last ${days} days.`}</p>
@@ -263,12 +349,7 @@
 						<TradeTable trades={filtered} {members} {pending} />
 					{/if}
 
-					<p class="disclosure">
-						From the Periodic Transaction Reports filed with the Clerk of the U.S. House of Representatives. Amounts are
-						the ranges the filer ticked. Federal law (5 U.S.C. § 13107(c)) prohibits using these reports for any unlawful
-						or commercial purpose other than news dissemination to the general public, to determine anyone’s credit
-						rating, or to solicit money.
-					</p>
+					{@render disclosure()}
 				</main>
 
 				<!-- A House that could not be read leaves nothing to summarise: the
@@ -413,6 +494,22 @@
 
 	.clear:hover {
 		background: var(--accent-hover);
+	}
+
+	/* Over the free slice's rows (#361): the canvas's eyebrow, in the accent's
+	   text ink — chrome, not a direction. */
+	.free {
+		margin: 0;
+		padding: 0 6px 8px;
+		font-size: var(--text-label);
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--accent-text);
+	}
+
+	.lock {
+		padding: 12px 0 16px;
 	}
 
 	/* Word for word, at the caption step or larger, about 96 characters a line. */
