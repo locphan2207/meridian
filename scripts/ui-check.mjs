@@ -1956,7 +1956,10 @@ async function suitePhone(browser) {
 		['notes-components', '/dev/notes'],
 		// The Plus lock UI (#359): the chip, the dot, the locked tile and the
 		// lock card in its three button states, on its dev-only page.
-		['plus-components', '/dev/plus']
+		['plus-components', '/dev/plus'],
+		// The plans page (#363): the cards, and the side-by-side table in its
+		// own sideways box. With billing off the route is the terminal.
+		['plans', '/plus']
 	]) {
 		const view = await browser.newPage({
 			viewport: { width: 390, height: 844 },
@@ -4233,7 +4236,9 @@ async function suiteContrast(browser) {
 		['notes-components', '/dev/notes'],
 		// The Plus lock UI (#359): the chip, the dot, the locked tile and the
 		// lock card in its three button states, on its dev-only page.
-		['plus-components', '/dev/plus']
+		['plus-components', '/dev/plus'],
+		// The plans page (#363), at desk width.
+		['plans', '/plus']
 	]) {
 		const view = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 		const viewLog = instrument(view);
