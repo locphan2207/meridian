@@ -2,7 +2,8 @@
 	import { tick } from 'svelte';
 	import Trash from 'phosphor-svelte/lib/Trash';
 	import type { ApiLockedList } from '$lib/data/api';
-	import { listNames, lockedListLock } from '$lib/domain/plusKept';
+	import { endedOn, listNames, lockedListLock } from '$lib/domain/plusKept';
+	import { session } from '$lib/state/session.svelte';
 	import { plus } from '$lib/state/plus.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
 	import LockCard from '$lib/ui/LockCard.svelte';
@@ -26,7 +27,7 @@
 	let keep = $state<HTMLButtonElement>();
 	let trash = $state<HTMLButtonElement>();
 
-	const lock = $derived(lockedListLock(list.name, list.count));
+	const lock = $derived(lockedListLock(list.name, list.count, endedOn(session.subscription?.endedAt)));
 
 	async function askDelete() {
 		open = false;

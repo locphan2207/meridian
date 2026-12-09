@@ -18,6 +18,7 @@
 
 import { FREE_LISTS, MAX_WATCHLIST, PLUS_LISTS } from './account';
 import { writtenLabel } from './notesTab';
+import { dayOf } from './plan';
 
 /* ---- Lists ---------------------------------------------------------------- */
 
@@ -55,11 +56,16 @@ export function listNames(count: number): string {
 	return `${count} ${count === 1 ? 'name' : 'names'}`;
 }
 
-/** The lock card a locked list opens: its name and count, never its symbols. */
-export function lockedListLock(name: string, count: number): { question: string; line: string } {
+/**
+ * The lock card a locked list opens: its name and count, never its symbols.
+ * `endedOn`, as for `notesLock`, only when the subscription says.
+ */
+export function lockedListLock(name: string, count: number, endedOn?: string): { question: string; line: string } {
 	return {
 		question: `${name} is kept`,
-		line: `Saved, not deleted — ${listNames(count)}. Free keeps ${word(FREE_LISTS)} lists; renew Plus and it comes back as it was.`
+		line: endedOn
+			? `Saved, not deleted — ${listNames(count)}. Plus ended on ${endedOn}; renew it and the list comes back as it was.`
+			: `Saved, not deleted — ${listNames(count)}. Free keeps ${word(FREE_LISTS)} lists; renew Plus and it comes back as it was.`
 	};
 }
 
@@ -89,6 +95,11 @@ export function notesLock(symbol: string, kept: number, endedOn?: string): { que
 }
 
 /** A kept note's locked row: its date and nothing of its text. "Note · Nov 12, 2026 · 4:41 PM". */
+/** The day Plus ended, worded as the account page words it, or `undefined` when not known. */
+export function endedOn(endedAt: number | undefined, timeZone?: string): string | undefined {
+	return endedAt !== undefined && Number.isFinite(endedAt) ? dayOf(endedAt, timeZone) : undefined;
+}
+
 export function keptNoteLabel(writtenAt: number, timeZone?: string): string {
 	return `Note · ${writtenLabel(writtenAt, timeZone)}`;
 }
