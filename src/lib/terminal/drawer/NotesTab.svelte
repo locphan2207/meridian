@@ -20,15 +20,26 @@
 	 * the tag tokens themselves, the only colour sentiment gets; cyan for
 	 * controls, never for direction; confirms in place, never a dialog. Every
 	 * failure is this tab's alone.
+	 *
+	 * The Plus lock (#362; canvas screen 6, B and C). When the name's read
+	 * answers a preview (`notes.status` is `locked`), the tab is the lock and
+	 * nothing else: for a reader who never had notes here, "Keep a notebook on
+	 * NVDA" with the box drawn disabled under it, so nothing is typed into a
+	 * box that cannot save; for one whose Plus ended, "Your 3 notes on NVDA are
+	 * kept" with Renew Plus and Download your data, and one locked row a kept
+	 * note showing only its date — each still deletable, in place.
 	 */
 	import { tick } from 'svelte';
 	import DotsThree from 'phosphor-svelte/lib/DotsThree';
 	import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
 	import Trash from 'phosphor-svelte/lib/Trash';
+	import Lock from 'phosphor-svelte/lib/Lock';
+	import { goto } from '$app/navigation';
 	import { isApiError, type ApiNote } from '$lib/data/api';
 	import { signInReturning } from '$lib/domain/accountPage';
 	import { NOTE_TAGS, tagCounts } from '$lib/domain/notes';
 	import { notesHref } from '$lib/domain/notesLink';
+	import { endedOn, keptNoteLabel, notesLock } from '$lib/domain/plusKept';
 	import {
 		editedLabel,
 		newNoteBody,
@@ -39,6 +50,10 @@
 	} from '$lib/domain/notesTab';
 	import { editSlot, NEW_NOTE, notes } from '$lib/state/notes.svelte';
 	import { session } from '$lib/state/session.svelte';
+	import { accountExport } from '$lib/state/accountExport.svelte';
+	import { plus } from '$lib/state/plus.svelte';
+	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import LockCard from '$lib/ui/LockCard.svelte';
 	import NoteEditor from '$lib/notes/NoteEditor.svelte';
 	import NoteMeta from '$lib/notes/NoteMeta.svelte';
 	import NoteText from '$lib/notes/NoteText.svelte';
@@ -62,6 +77,13 @@
 	const counts = $derived(tagCounts(list ?? []));
 	const contextLine = $derived(noteContext(headline, stance));
 	const here = $derived(notesHref(symbol));
+	const kept = $derived(notes.kept(symbol) ?? []);
+	const lock = $derived(notesLock(symbol, kept.length, endedOn(session.subscription?.endedAt)));
+
+	/** The account's download, as the avatar menu runs it: a failure is said on the account page. */
+	async function download() {
+		if (!(await accountExport.download())) await goto('/account#data');
+	}
 
 	/* ---- The box ---------------------------------------------------------- */
 
@@ -229,6 +251,57 @@
 				<a class="primary" href="/signup?next={encodeURIComponent(here)}">Create account</a>
 				<a class="secondary" href={signInReturning(here)}>Sign in</a>
 			</span>
+		</div>
+	{:else if status === 'locked'}
+		<div class="locked">
+			{#if kept.length === 0}
+				<PlusLock feature="notes" question={lock.question} line={lock.line} heading="h3">
+					{#snippet slice()}
+						<label class="composer-off">
+							<span>New note</span>
+							<!-- Disabled: an inactive control, exempt from text contrast (WCAG 1.4.3), drawn dimmed on purpose. -->
+							<textarea disabled placeholder="Write a note on {symbol}…" data-contrast-exempt></textarea>
+						</label>
+					{/snippet}
+				</PlusLock>
+			{:else}
+				<LockCard
+					question={lock.question}
+					line={lock.line}
+					heading="h3"
+					action={{ label: 'Renew Plus', onclick: () => plus.openSheet('notes') }}
+					secondary={{ label: 'Download your data', onclick: () => void download() }}
+				/>
+				<ol class="kept" aria-label="Kept notes on {symbol}, locked">
+					{#each kept as note (note.id)}
+						<li class="kept-row">
+							<div class="kept-line">
+								<span class="kept-date">{keptNoteLabel(note.writtenAt)}</span>
+								<Lock size={12} aria-hidden="true" />
+								{#if confirming !== note.id}
+									<button
+										type="button"
+										class="kept-delete"
+										bind:this={menuButtons[note.id]}
+										aria-label="Delete the note of {keptNoteLabel(note.writtenAt)}"
+										onclick={() => askDelete(note.id)}
+									>
+										<Trash size={14} aria-hidden="true" />
+									</button>
+								{/if}
+							</div>
+							{#if confirming === note.id}
+								<DeleteConfirm
+									pending={deleting}
+									failed={deleteFailed}
+									onkeep={() => keep(note.id)}
+									ondelete={() => remove(note.id)}
+								/>
+							{/if}
+						</li>
+					{/each}
+				</ol>
+			{/if}
 		</div>
 	{:else}
 		<div class="layout" class:split={status !== 'failed'}>
@@ -658,6 +731,82 @@
 		margin: 0;
 		font-size: var(--text-caption);
 		color: var(--ink-label);
+	}
+
+	/* ---- The Plus lock (#362) ----------------------------------------------- */
+
+	.locked {
+		display: grid;
+		gap: 12px;
+		min-width: 0;
+	}
+
+	/* The box, drawn as it would be and disabled: what the reader would get. */
+	.composer-off {
+		display: grid;
+		gap: 6px;
+		font-size: var(--text-caption);
+		color: var(--ink-label);
+	}
+
+	.composer-off textarea {
+		height: 96px;
+		resize: none;
+		padding: 12px;
+		border: 0;
+		border-radius: var(--r-field);
+		background: var(--panel);
+		color: var(--ink-body);
+		font: inherit;
+		font-size: var(--text-body);
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
+	.kept {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 6px;
+	}
+
+	.kept-row {
+		display: grid;
+		gap: 6px;
+		padding: 0 4px 4px 12px;
+		border-radius: var(--r-control);
+		box-shadow: inset 0 0 0 1px var(--ink-rule);
+		color: var(--ink-label);
+		font-size: var(--text-ui);
+	}
+
+	.kept-line {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: var(--target);
+	}
+
+	.kept-date {
+		flex: 1;
+		min-width: 0;
+		font-family: var(--font-num);
+		font-size: var(--text-caption);
+	}
+
+	.kept-delete {
+		display: grid;
+		place-items: center;
+		width: var(--target);
+		height: var(--target);
+		border-radius: var(--r-chip);
+		color: var(--ink-mark);
+	}
+
+	.kept-delete:hover {
+		background: var(--ink-hover);
+		color: var(--ink-body);
 	}
 
 	/* ---- States ------------------------------------------------------------ */

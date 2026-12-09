@@ -6,6 +6,10 @@
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import Trash from 'phosphor-svelte/lib/Trash';
 	import { MAX_LIST_NAME } from '$lib/domain/account';
+	import { endedOn, listNames, lockedListLock, NEW_LIST_REASON } from '$lib/domain/plusKept';
+	import { session } from '$lib/state/session.svelte';
+	import { plus } from '$lib/state/plus.svelte';
+	import PlusChip from '$lib/ui/PlusChip.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
 
@@ -21,6 +25,13 @@
 	 * (`Trash`) are icons beside the +, and both happen in place: rename turns
 	 * the name into a field, delete asks in a small glass confirm under its
 	 * icon with Keep focused. The last list draws no delete icon.
+	 *
+	 * Plus (#362; canvas screen 6, A and C). At Free's cap "New list" keeps
+	 * its place with a PLUS chip (`watchlist.newList`), and choosing it opens
+	 * the reason under it — "Free keeps two lists" — never a modal. Lists kept
+	 * past the cap after Plus ended follow the open ones, each with its count
+	 * and a PLUS chip; choosing one opens the same lock under it, never its
+	 * symbols, with Renew Plus and a delete that asks in place.
 	 *
 	 * Nothing here animates: the menu, sheet and confirm appear without an
 	 * entrance, as the search panel does.
@@ -38,6 +49,10 @@
 	let confirming = $state(false);
 	let busy = $state(false);
 	let failure = $state('');
+	/** What is open under its item: `new` for "New list"'s reason, or a locked list's id. */
+	let expanded = $state<string | null>(null);
+	/** A locked list whose delete is being asked, in place under its lock. */
+	let dropping = $state<string | null>(null);
 
 	let root = $state<HTMLElement>();
 	let switchButton = $state<HTMLButtonElement>();
@@ -60,6 +75,8 @@
 	async function openMenu() {
 		confirming = false;
 		failure = '';
+		expanded = null;
+		dropping = null;
 		menuOpen = true;
 		await tick();
 		const items = menuItems();
@@ -98,7 +115,35 @@
 		closeMenu();
 	}
 
+	function toggle(what: string) {
+		failure = '';
+		dropping = null;
+		expanded = expanded === what ? null : what;
+	}
+
+	function renew() {
+		closeMenu(false);
+		plus.openSheet('lists');
+	}
+
+	async function dropLocked(id: string) {
+		if (busy) return;
+		busy = true;
+		failure = '';
+		const result = await watchlist.delete(id);
+		busy = false;
+		if (result) {
+			failure = 'Not deleted. Try again.';
+			return;
+		}
+		expanded = null;
+		dropping = null;
+		await tick();
+		menuItems()[0]?.focus();
+	}
+
 	async function newList() {
+		if (watchlist.newList === 'plus') return toggle('new');
 		if (!watchlist.canAdd || busy) return;
 		busy = true;
 		failure = '';
@@ -224,15 +269,61 @@
 			</span>
 		</button>
 	{/each}
+	{#each watchlist.locked as list (list.id)}
+		{@const lock = lockedListLock(list.name, list.count, endedOn(session.subscription?.endedAt))}
+		<button
+			class="item locked"
+			role="menuitem"
+			aria-expanded={expanded === list.id}
+			aria-controls={expanded === list.id ? `list-lock-${list.id}` : undefined}
+			aria-label="{list.name}, {listNames(list.count)}, Plus"
+			onclick={() => toggle(list.id)}
+		>
+			<span class="item-name">{list.name}</span>
+			<span class="num">{list.count} <PlusChip /></span>
+		</button>
+		{#if expanded === list.id}
+			<div class="why" id="list-lock-{list.id}">
+				<span class="why-title">{lock.question}</span>
+				<span class="why-line">{lock.line}</span>
+				<button class="why-go" role="menuitem" onclick={renew}>Renew Plus</button>
+				{#if dropping === list.id}
+					<p class="why-line">Delete <b>{list.name}</b> and its {listNames(list.count)}?</p>
+					<div class="actions">
+						<button class="keep" role="menuitem" onclick={() => (dropping = null)}>Keep</button>
+						<button class="delete" role="menuitem" disabled={busy} onclick={() => dropLocked(list.id)}>Delete</button>
+					</div>
+				{:else}
+					<button class="why-drop" role="menuitem" onclick={() => (dropping = list.id)}>Delete list</button>
+				{/if}
+			</div>
+		{/if}
+	{/each}
 	<div class="sep" role="separator"></div>
-	<button class="item" role="menuitem" disabled={!watchlist.canAdd || busy} onclick={newList}>
+	<button
+		class="item"
+		role="menuitem"
+		disabled={(watchlist.newList !== 'plus' && !watchlist.canAdd) || busy}
+		aria-expanded={watchlist.newList === 'plus' ? expanded === 'new' : undefined}
+		aria-controls={expanded === 'new' ? 'list-why' : undefined}
+		onclick={newList}
+	>
 		<span>New list</span>
-		{#if watchlist.canAdd}
+		{#if watchlist.newList === 'plus'}
+			<PlusChip />
+		{:else if watchlist.canAdd}
 			<span class="num"><Plus size={12} /></span>
 		{:else}
 			<span class="num">{watchlist.lists.length} of {watchlist.cap}</span>
 		{/if}
 	</button>
+	{#if expanded === 'new' && watchlist.newList === 'plus'}
+		<div class="why" id="list-why">
+			<span class="why-title">{NEW_LIST_REASON.title}</span>
+			<span class="why-line">{NEW_LIST_REASON.line}</span>
+			<button class="why-go" role="menuitem" onclick={renew}>Unlock with Plus</button>
+		</div>
+	{/if}
 	{#if failure && menuOpen}
 		<p class="fail" role="alert">{failure}</p>
 	{/if}
@@ -547,6 +638,66 @@
 
 	.item.on .num {
 		color: var(--accent-text);
+	}
+
+	.item.locked {
+		color: var(--ink-secondary);
+	}
+
+	/* What opens under an item — the reason, a locked list's lock — in place, never a modal. */
+	.why {
+		margin: 2px 2px 4px;
+		padding: 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		border-radius: var(--r-control);
+		background: var(--raised);
+	}
+
+	.why-title {
+		font-size: var(--text-control);
+		font-weight: 600;
+		color: var(--ink-body);
+	}
+
+	.why-line {
+		margin: 0;
+		font-size: var(--text-ui);
+		line-height: 1.5;
+		color: var(--ink-secondary);
+	}
+
+	.why-line b {
+		color: var(--ink-body);
+		font-weight: 500;
+	}
+
+	.why-go {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: max(36px, var(--target));
+		border-radius: var(--r-control);
+		background: var(--accent);
+		color: var(--desk);
+		font-size: var(--text-ui);
+		font-weight: 600;
+	}
+
+	.why-go:hover {
+		background: var(--accent-text);
+	}
+
+	.why-drop {
+		align-self: flex-start;
+		min-height: var(--target);
+		font-size: var(--text-ui);
+		color: var(--ink-label);
+	}
+
+	.why-drop:hover {
+		color: var(--ink-body);
 	}
 
 	.sep {

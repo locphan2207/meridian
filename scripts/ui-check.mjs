@@ -35,6 +35,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -2170,7 +2171,98 @@ async function suitePhone(browser) {
 		await view.close();
 	}
 
+	await phonePlusLocks(browser);
 	await phoneBilling(browser);
+}
+
+/**
+ * The Notes and watchlist locks at 390 (#362; canvas screen 6), signed in:
+ * a Free account's Notes tab and "New list" reason, then the same account
+ * after a Plus that ended — kept notes, a kept list in the switcher, and the
+ * account page's kept lists. Only where billing is on: with it off there is no
+ * lock to draw, and ending Plus needs the memory driver's webhook secret.
+ */
+async function phonePlusLocks(browser) {
+	const terms = await fetch(`${BASE}/api/plus`).then((r) => r.json()).catch(() => ({}));
+	if (!terms.billable) {
+		console.log('  · phone: Plus locks skipped — billing is off (BILLING_DRIVER=memory draws them)');
+		return;
+	}
+	const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+	const req = context.request;
+	const email = `check-ui-plus-${Date.now()}@example.com`;
+	await req.post(`${BASE}/api/auth/signup`, { data: { fullName: 'Check Plus', email, password: 'check-ui-password-1', remember: false } });
+	const uid = (await (await req.get(`${BASE}/api/me`)).json()).user?.uid;
+	await req.post(`${BASE}/api/me/lists`, { data: { name: 'Semis' } });
+
+	const page = await context.newPage();
+	const log = instrument(page);
+	const three = async (where) => {
+		const across = await sideways(page);
+		check(`${where} does not scroll sideways`, across.length === 0, across.slice(0, 6));
+		const small = await underFloor(page);
+		check(`${where} has no text under 11px`, small.length === 0, small.slice(0, 6));
+		await contrastCheck(page, where);
+		await shot(page, where.replace(/[: ]+/g, '-'));
+	};
+	const switcher = async () => {
+		await page.locator('button[aria-label="Open watchlist"]').click();
+		await sleep(800);
+		await page.locator('button.switch:visible').first().click();
+		await sleep(500);
+	};
+
+	await open(page, '/terminal/NVDA?tab=notes');
+	await page.waitForSelector('[data-notes-state="locked"]', { timeout: 20000 }).catch(() => {});
+	check('phone: Free notes draw the lock', (await page.locator('[data-notes-state="locked"]').count()) === 1);
+	check('phone: the locked composer is disabled', await page.locator('.composer-off textarea').isDisabled().catch(() => false));
+	await three('phone: notes lock');
+
+	await switcher();
+	await page.getByRole('menuitem', { name: /New list/ }).click();
+	await sleep(400);
+	check('phone: "New list" opens the reason under it', (await page.locator('#list-why').count()) === 1);
+	await three('phone: new list reason');
+	await page.keyboard.press('Escape');
+
+	// Plus, three lists and a note; then Plus ends.
+	await req.post(`${BASE}/api/billing/checkout`, { data: { interval: 'month' } });
+	await req.post(`${BASE}/api/me/lists`, { data: { name: 'Dividend' } });
+	await req.post(`${BASE}/api/me/notes/NVDA`, { data: { text: 'Kept through the lapse', about: new Date().toISOString().slice(0, 10) } });
+	const seconds = Math.floor(Date.now() / 1000) + 5;
+	const body = JSON.stringify({
+		id: `evt_check_${seconds}`,
+		type: 'customer.subscription.deleted',
+		created: seconds,
+		data: { object: { id: 'sub_check_ui', customer: `cus_memory_${uid}`, status: 'canceled', cancel_at_period_end: false, current_period_end: seconds, metadata: { uid } } }
+	});
+	const signature = `t=${seconds},v1=${createHmac('sha256', 'whsec_memory').update(`${seconds}.${body}`).digest('hex')}`;
+	const ended = await req.post(`${BASE}/api/billing/webhook`, { data: body, headers: { 'stripe-signature': signature, 'content-type': 'application/json' } });
+	check('phone: Plus ends by its webhook (memory driver)', ended.ok(), { status: ended.status() });
+
+	await open(page, '/terminal/NVDA?tab=notes');
+	await page.waitForSelector('.kept-row', { timeout: 20000 }).catch(() => {});
+	check('phone: kept notes are listed, dated, locked', (await page.locator('.kept-row').count()) === 1);
+	await three('phone: kept notes');
+
+	await switcher();
+	await page.getByRole('menuitem', { name: /Dividend/ }).click();
+	await sleep(400);
+	check('phone: a kept list opens its lock, not its symbols', (await page.locator('[id^="list-lock-"]').count()) === 1);
+	await three('phone: kept list');
+	await page.keyboard.press('Escape');
+
+	await open(page, '/account#lists');
+	await sleep(3000);
+	await page.getByRole('button', { name: /Dividend, 0 names, kept/ }).click().catch(() => {});
+	await sleep(400);
+	check('phone: account lists show the kept list', (await page.locator('#lists', { hasText: 'Dividend' }).count()) === 1);
+	await three('phone: account kept lists');
+
+	// Four full page loads (two terminals, the account page, each with the rail's
+	// rows), so the per-endpoint ceiling is four pages' worth, not one's.
+	await assertClean(log, 'phone: Plus locks', { maxPerEndpoint: 48 });
+	await context.close();
 }
 
 /**
