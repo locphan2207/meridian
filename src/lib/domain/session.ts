@@ -53,13 +53,33 @@ export function sessionOf(status: string | undefined): TapeSession | undefined {
  * that name no session and ran 13px past a 390px bar. Printed as sent they
  * overflowed the row, so an unrecognised word gives way to the same short word
  * the exchange sends for that session. With neither a known word nor a known
- * session there is nothing honest to print but the word as sent.
+ * session, a word that names no session or is too long for the bar prints
+ * `UNKNOWN_SESSION_WORD`, which claims nothing; a short unrecognised word
+ * ("Halted") is still printed as sent.
  */
+export const UNKNOWN_SESSION_WORD = 'Market';
+const LONGEST_WORD = 14;
+
 export function sessionWord(status: string | undefined, session: TapeSession | undefined): string {
 	const word = (status ?? '').trim();
 	const known = session ?? sessionOf(word);
-	if (!known || (sessionOf(word) && !/trading session/i.test(word))) return word;
+	if (!known) {
+		if (!word) return '';
+		return word.length > LONGEST_WORD || /trading session/i.test(word) ? UNKNOWN_SESSION_WORD : word;
+	}
+	if (sessionOf(word) && !/trading session/i.test(word)) return word;
 	return { regular: 'Open', pre: 'Pre Market', post: 'After Hours', closed: 'Closed' }[known];
+}
+
+/**
+ * The session Nasdaq's market calendar states: its indicator where `sessionOf`
+ * reads it, else "closed" on a day it says is not a business day (weekends and
+ * holidays). Nothing when it says neither — never a guess from the clock.
+ */
+export function sessionFromCalendar(
+	c: { indicator?: string; isBusinessDay?: boolean } | null | undefined
+): TapeSession | undefined {
+	return sessionOf(c?.indicator) ?? (c?.isBusinessDay === false ? 'closed' : undefined);
 }
 
 /**
