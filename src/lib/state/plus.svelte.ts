@@ -49,12 +49,20 @@ class PlusState {
 		})
 	);
 
+	/** Why the terms read failed, with nothing in hand: the plans page says so, with Retry (#363). */
+	termsFailure = $derived(this.terms ? undefined : this.#terms.failure(TERMS)?.message);
+
 	/** The lock card's button for this reader: `unlock`, `trial` or `join`. */
 	action = $derived(lockAction(session.signedIn, this.terms));
 
 	/** Idempotent and TTL-gated: safe from an `$effect` on every render. */
 	load(): void {
 		this.#terms.load(TERMS);
+	}
+
+	/** Try the terms again, past the TTL — the plans page's Retry (#363). */
+	retryTerms(): void {
+		this.#terms.load(TERMS, true);
 	}
 
 	/** Whether the chrome marks this feature PLUS — false for an entitled reader. */
