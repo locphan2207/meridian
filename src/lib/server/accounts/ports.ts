@@ -241,6 +241,15 @@ export interface StoredAccount {
 	 * subscription, and never cleared.
 	 */
 	trialUsedAt?: number;
+	/**
+	 * When the account was created while the launch offer ran, epoch ms
+	 * (#366). The trial that sign-up owes it: a Stripe failure at sign-up
+	 * leaves this without `trialUsedAt`, and the next sign-in or `/api/me`
+	 * retries while the offer still runs. An account created before the
+	 * offer, or after it, never carries it — so a retry can never hand an
+	 * older account a trial.
+	 */
+	trialOwedAt?: number;
 }
 
 export interface AccountStore {
@@ -263,6 +272,8 @@ export interface AccountStore {
 		emailVerified: boolean;
 		createdAt: number;
 		seed: string[];
+		/** Set when the launch offer runs at sign-up (#366): `StoredAccount.trialOwedAt`. */
+		trialOwedAt?: number;
 	}): Promise<StoredAccount>;
 
 	/** Records that the account was seen, at minute granularity. */

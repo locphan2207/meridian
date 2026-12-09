@@ -653,6 +653,14 @@ card, and cutting someone off on the first failed attempt costs more than two
 weeks of service. `unpaid` is what it becomes when those retries are exhausted,
 and that does not.
 
+**The launch offer** (#366): while `LAUNCH_OFFER=on` runs (through
+`LAUNCH_OFFER_UNTIL`, a New York date) and billing sells, an account created
+then gets 90 days of Plus with no card — `startTrial` from `signUp`, retried
+on the next sign-in or `/api/me` while it still runs and only for accounts
+created during it (`trialOwedAt`) — and `ApiPlusTerms.offer` is the one field
+the sign-up box, the lock buttons, the plans page and the corner card read
+(`domain/offer.ts`; reminder in-app only, from seven days before the end).
+
 **The gate is in `routes/api/`, and can only be there.** The app is
 `ssr = false`, so anything the client does with `ApiEntitlements` is
 presentation — a hidden button is a hidden button, not a locked door, and

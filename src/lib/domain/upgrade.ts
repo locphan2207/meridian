@@ -183,6 +183,16 @@ export function returnTarget(pathname: string, tab?: string): string {
 }
 
 /**
+ * The page a sheet or a lock was opened on, as `returnTarget` keeps it: on
+ * the terminal, the open name and its drawer tab (the route may carry no
+ * symbol); anywhere else, the path.
+ */
+export function returnFrom(pathname: string, symbol: string, tab?: string): string {
+	const onTerminal = pathname === '/terminal' || pathname.startsWith('/terminal/');
+	return onTerminal ? returnTarget(`/terminal/${symbol}`, tab) : returnTarget(pathname);
+}
+
+/**
  * Kept in `sessionStorage` while the reader is on Stripe's page, so the
  * return can reopen the tab the sheet was opened on — a tab without a route
  * (Ownership, Notes) included. Thirty minutes, then it is stale.

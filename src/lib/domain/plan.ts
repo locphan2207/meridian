@@ -87,10 +87,16 @@ export interface PlanInputs {
 	prices: ApiPlusTerms['prices'];
 	now: number;
 	timeZone?: string;
+	/**
+	 * The launch trial's reminder (#366; `trialReminder` and `reminderText`
+	 * in `offer.ts`): from seven days before a no-card trial ends, the trial's
+	 * line is this sentence, the same the account notice shows.
+	 */
+	reminder?: string;
 }
 
 /** Everything the section draws but the feature list and the email. */
-export function planView({ subscription: sub, prices, now, timeZone }: PlanInputs): PlanView {
+export function planView({ subscription: sub, prices, now, timeZone, reminder }: PlanInputs): PlanView {
 	const state = billingState(sub);
 	const day = (ms: number | undefined) => (ms !== undefined && ms > now ? dayOf(ms, timeZone) : undefined);
 	const dated = (label: string, ms: number | undefined) => {
@@ -127,7 +133,8 @@ export function planView({ subscription: sub, prices, now, timeZone }: PlanInput
 				// "nothing is charged" would no longer be true.
 				line: sub.cardOnFile
 					? `Free until the date below${charge ? `, then ${charge} on the card you added` : ', then billed to the card you added'}.`
-					: 'Free for your first 3 months. Nothing is charged — when it ends you move to Free, unless you choose a plan.',
+					: (reminder ??
+						'Free for your first 3 months. Nothing is charged — when it ends you move to Free, unless you choose a plan.'),
 				...(sub.cardOnFile ? {} : { primary: { label: 'Keep Plus after the trial', to: 'card' } as const }),
 				billing: 'Free trial',
 				...dated('Trial ends', sub.trialEnd)
