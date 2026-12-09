@@ -3,6 +3,7 @@
 	import { fly } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { page } from '$app/state';
+	import { afterNavigate, replaceState } from '$app/navigation';
 
 	import AppFrame from '$lib/shell/AppFrame.svelte';
 	import TopBar from '$lib/shell/TopBar.svelte';
@@ -11,6 +12,10 @@
 	import BottomTabs from '$lib/shell/BottomTabs.svelte';
 	import WatchlistRail from '$lib/shell/watchlist/WatchlistRail.svelte';
 	import SearchOverlay from '$lib/shell/search/SearchOverlay.svelte';
+	import UpgradeSheet from '$lib/plus/UpgradeSheet.svelte';
+	import X from 'phosphor-svelte/lib/X';
+	import { CHECKOUT_CLOSED, closedCheckout } from '$lib/domain/upgrade';
+	import { TAB_LABELS, terminal, type TabId } from '$lib/state/terminal.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 	import { feed } from '$lib/state/feed.svelte';
 	import { live } from '$lib/state/live.svelte';
@@ -68,6 +73,35 @@
 	// card's button read them, on every route. Idempotent and TTL-gated.
 	$effect(() => {
 		plus.load();
+	});
+
+	// E · a closed checkout (#364): Stripe's cancel_url is the page the upgrade
+	// sheet opened on with `?checkout=closed`. One line says nothing was
+	// charged, the marker leaves the address, and the tab the sheet was opened
+	// on — kept in the browser for the round trip — is the one showing again.
+	// Waits for the router (an effect on a fresh load runs before it can take
+	// `replaceState`) and for the terms: billing off, nothing sells, so the
+	// marker means nothing and is left alone, as it always was.
+	let routed = $state(false);
+	afterNavigate(() => {
+		routed = true;
+	});
+
+	$effect(() => {
+		if (!routed || !plus.terms?.billable) return;
+		const rest = closedCheckout(page.url);
+		if (!rest) return;
+		const kept = plus.takeReturn(rest.pathname);
+		if (kept?.tab && kept.tab in TAB_LABELS) terminal.selectTab(kept.tab as TabId);
+		plus.toast = CHECKOUT_CLOSED;
+		replaceState(rest, page.state);
+	});
+
+	// The toast goes by itself after a few seconds; the reader can close it sooner.
+	$effect(() => {
+		if (!plus.toast) return;
+		const timer = setTimeout(() => (plus.toast = null), 6000);
+		return () => clearTimeout(timer);
 	});
 
 	// The rail's membership changes as symbols are added and removed, and those
@@ -137,6 +171,18 @@
 		frame when it is. Search is app chrome — the (auth) group has none.
 	-->
 	<SearchOverlay />
+
+	<!-- The upgrade sheet (#364): drawn only while `plus.sheet` is set. -->
+	<UpgradeSheet />
+
+	{#if plus.toast}
+		<div class="toast" role="status">
+			<span>{plus.toast}</span>
+			<button type="button" class="toast-close" aria-label="Dismiss" onclick={() => (plus.toast = null)}>
+				<X size="14" aria-hidden="true" />
+			</button>
+		</div>
+	{/if}
 </AppFrame>
 
 <style>
@@ -215,6 +261,51 @@
 		.overlay > :global(*) {
 			width: 100%;
 		}
+	}
+
+	/* E · one line over the bottom of the frame, above the phone's tab bar. */
+	.toast {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: calc(var(--dock-clear) + 16px);
+		width: max-content;
+		margin-inline: auto;
+		z-index: 30;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		max-width: calc(100vw - 32px);
+		padding: 4px 4px 4px 14px;
+		border-radius: var(--r-control);
+		background: var(--overlay);
+		box-shadow: var(--overlay-shadow);
+		color: var(--ink-body);
+		font-size: var(--text-ui);
+	}
+
+	.toast-close {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		padding: 0;
+		border: 0;
+		border-radius: var(--r-control);
+		background: transparent;
+		color: var(--ink-secondary);
+		cursor: pointer;
+	}
+
+	.toast-close:hover {
+		background: var(--surface-hover);
+	}
+
+	.toast-close:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
 	}
 
 	.scrim {

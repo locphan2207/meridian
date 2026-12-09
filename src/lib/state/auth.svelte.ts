@@ -16,6 +16,8 @@ import { page } from '$app/state';
 import { isApiError } from '$lib/data/api';
 import * as account from '$lib/data/account';
 import { safeReturn } from '$lib/domain/accountPage';
+import { continuationOf } from '$lib/domain/upgrade';
+import { plus } from './plus.svelte';
 import { session } from './session.svelte';
 import { watchlist } from './watchlist.svelte';
 
@@ -54,6 +56,9 @@ class AuthState {
 	 * a signed-out reader here, such as `/account` — or else on the account's
 	 * "Opens on" view (`ApiPrefs.defaultView`), the terminal unless changed.
 	 *
+	 * Opened from the upgrade sheet (`?plus=month&return=…`), it lands back on
+	 * that page instead and opens Stripe's checkout for the chosen period.
+	 *
 	 * The response carries the whole account, so the shell is hydrated before
 	 * the navigation rather than after it — no signed-out flash, and the rail
 	 * arrives already holding the right symbols.
@@ -90,6 +95,18 @@ class AuthState {
 			// The password does not stay in memory a moment longer than the
 			// request that needed it.
 			this.password = '';
+
+			// Opened from the upgrade sheet signed out (#364): back to the page
+			// the lock was on, with checkout opening for the period chosen there.
+			// An account that already has Plus is told so by the sheet, in the
+			// route's words, rather than sent to pay twice.
+			const continuation = continuationOf(page.url.searchParams);
+			if (continuation) {
+				plus.resume(continuation);
+				await goto(continuation.returnTo);
+				return;
+			}
+
 			const next = safeReturn(page.url.searchParams.get('next'));
 			await goto(next ?? `/${result.prefs.defaultView}`);
 		} finally {

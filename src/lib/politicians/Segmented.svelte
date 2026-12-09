@@ -12,23 +12,28 @@
 		options: Option[];
 		value: T;
 		onpick: (value: T) => void;
+		/** Drawn and not pressable — the window chips over the free slice (#361). */
+		disabled?: boolean;
+		/** Said on hover over the whole group while it is disabled. */
+		title?: string;
 	}
 
-	let { label, options, value, onpick }: Props = $props();
+	let { label, options, value, onpick, disabled = false, title }: Props = $props();
 </script>
 
 <!--
 	One pick-one filter: the toolbar's segmented control, as a labelled group of
 	pressed/unpressed buttons. Four of them make the feed's filter row.
 -->
-<div class="segmented" role="group" aria-label={label}>
+<div class="segmented" class:disabled role="group" aria-label={label} title={disabled ? title : undefined}>
 	{#each options as option (option.value)}
 		<button
 			type="button"
 			class="segment"
 			class:active={option.value === value}
 			aria-pressed={option.value === value}
-			title={option.title}
+			title={disabled ? undefined : option.title}
+			{disabled}
 			onclick={() => onpick(option.value)}
 		>
 			{option.label}
@@ -61,7 +66,15 @@
 			color var(--dur-hover) var(--ease);
 	}
 
-	.segment:hover:not(.active) {
+	.segmented.disabled {
+		opacity: 0.5;
+	}
+
+	.segment:disabled {
+		cursor: default;
+	}
+
+	.segment:hover:not(.active):not(:disabled) {
 		color: var(--ink-body);
 	}
 

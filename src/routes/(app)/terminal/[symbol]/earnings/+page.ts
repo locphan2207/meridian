@@ -9,8 +9,11 @@ import { terminal } from '$lib/state/terminal.svelte';
  * switch), so this selects it and hands over to the terminal's own address.
  * The pages render in the browser only, so this runs there, before the
  * terminal page reads the tab.
+ *
+ * The query rides along, so Stripe's cancel_url (`…/earnings?checkout=closed`,
+ * #364) still reaches the terminal with its marker.
  */
-export function load({ params }) {
+export function load({ params, url }) {
 	terminal.selectTab('earnings');
-	redirect(307, `/terminal/${encodeURIComponent(params.symbol.toUpperCase())}`);
+	redirect(307, `/terminal/${encodeURIComponent(params.symbol.toUpperCase())}${url.search}`);
 }

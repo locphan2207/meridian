@@ -152,9 +152,15 @@ export async function requireFeature(locals: App.Locals, feature: PlusFeature): 
  * or not, since the answer depends on who asked and a CDN must not hand one
  * reader's whole answer to the next reader's slice — and `public` as before
  * while it is off. `cache.ts` underneath is untouched either way.
+ *
+ * While billing is on it is also `max-age=0`: the answer depends on the
+ * reader's plan, and the plan changes. Held in the browser for its TTL (six
+ * hours for Earnings), the slice a Free reader saw kept drawing the lock
+ * after they paid, until the hour passed (#364). Revalidating costs one
+ * request to our own server; `cache.ts` still holds the upstream read.
  */
 export function gatedCache<T extends { maxAge: number; swr?: number }>(spec: T): T & { private: boolean } {
-	return { ...spec, private: billable() };
+	return billable() ? { ...spec, maxAge: 0, swr: 0, private: true } : { ...spec, private: false };
 }
 
 /* ---- Checkout and the portal -------------------------------------------- */

@@ -4,9 +4,12 @@
 	import PolicyPanel from '$lib/macro/PolicyPanel.svelte';
 	import ReleaseList from '$lib/macro/ReleaseList.svelte';
 	import YieldCurve from '$lib/macro/YieldCurve.svelte';
+	import { isPreview } from '$lib/data/api';
 	import { macroSources } from '$lib/domain/macro';
+	import PlusLock from '$lib/plus/PlusLock.svelte';
 	import { macro } from '$lib/state/macro.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
+	import LockedTile from '$lib/ui/LockedTile.svelte';
 	import ViewHeader from '$lib/ui/ViewHeader.svelte';
 	import ViewScroll from '$lib/ui/ViewScroll.svelte';
 
@@ -32,9 +35,17 @@
 	 * the block that lost its source — `ErrorPanel` is a component here rather
 	 * than a route-level `+error.svelte` precisely so one bad upstream cannot
 	 * take the view down.
+	 *
+	 * ## Plus (#361)
+	 *
+	 * A reader without `macro` is answered the free slice (`ApiMacroPreview`):
+	 * the next decision and the target range, drawn as real cards, then the
+	 * lock with the four things it withheld as locked tiles. Nothing here
+	 * decides who is entitled — the page draws whichever answer came.
 	 */
 
 	const view = $derived(macro.view);
+	const slice = $derived(macro.answer && isPreview(macro.answer) ? macro.answer : undefined);
 	const pending = $derived(macro.pending);
 
 	// The page starts the load; no `$derived` below ever triggers a request.
@@ -44,17 +55,30 @@
 	});
 
 	const sentence = $derived(
-		view?.sentence ?? (pending ? 'Reading the policy calendar…' : 'The policy view is unavailable.')
+		view?.sentence ??
+			(slice
+				? 'Policy and the calendar.'
+				: pending
+					? 'Reading the policy calendar…'
+					: 'The policy view is unavailable.')
 	);
 
-	const failedAll = $derived(!view && macro.settled);
+	const failedAll = $derived(!view && !slice && macro.settled);
+
+	const LOCKED = ['FOMC meetings', 'Median path', 'Releases', 'Treasury curve'];
 
 	/**
 	 * The four sources as one quiet line under the sentence (#241), replacing
 	 * the right-aligned uppercase stack. A source that failed is named, in a
 	 * brighter ink, rather than hidden.
 	 */
-	const sources = $derived(macroSources(view?.partial ?? []));
+	const sources = $derived(
+		slice
+			? // The slice's two reads only — the schedule and the rates; the
+				// other two were not asked of a reader without Plus.
+				macroSources(slice.partial).filter((s) => /^(fed|nyfed)\//.test(s.key))
+			: macroSources(view?.partial ?? [])
+	);
 </script>
 
 <!-- One scroller on a phone, header included — see `ViewScroll`. -->
@@ -73,6 +97,25 @@
 			detail={macro.error ?? 'No upstream answered.'}
 			onretry={() => macro.load(true)}
 		/>
+	{:else if slice}
+		<div class="workspace">
+			<div class="top">
+				<PolicyPanel rates={slice.rates} next={slice.next} sessions={slice.sessions} {pending} preview />
+			</div>
+			<div class="island lock">
+				<PlusLock
+					feature="macro"
+					question="What is the Fed scheduled to do, and what’s out this week?"
+					line="Every meeting this year and next, the Committee’s own median path, the release calendar with its figures as they land, and the curve the market trades — with EFFR and SOFR beside it."
+				>
+					{#snippet slice()}
+						<ul class="tiles" aria-label="In Plus">
+							{#each LOCKED as label (label)}<li><LockedTile {label} /></li>{/each}
+						</ul>
+					{/snippet}
+				</PlusLock>
+			</div>
+		</div>
 	{:else}
 		<div class="workspace">
 			<!-- Three islands in a row that wraps (#241); two-up on a phone. -->
@@ -176,6 +219,21 @@
 		flex: 1;
 	}
 
+	/* The lock under the free cards (#361): its four tiles four-up, two-up
+	   on a phone. */
+	.lock {
+		flex: none;
+	}
+
+	.tiles {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 8px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
 	@media (max-width: 1179px) {
 		/*
 		 * Stacked, each panel is exactly as tall as it needs and the workspace
@@ -195,6 +253,10 @@
 	@media (max-width: 767px) {
 		.sources {
 			padding: 0 16px 12px;
+		}
+
+		.tiles {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 
 		/* Target range and Next decision two-up, the median path under them. */

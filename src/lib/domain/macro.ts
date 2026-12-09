@@ -640,3 +640,47 @@ const WORDS = [
 function spell(n: number): string {
 	return WORDS[n] ?? String(n);
 }
+
+/* ---- When the range was set ---------------------------------------------- */
+
+/** One published day of the target range, as the New York Fed's EFFR history carries it. */
+export interface RangeDay {
+	/** `YYYY-MM-DD`, the session the rate is effective for. */
+	date: string;
+	low?: number;
+	high?: number;
+}
+
+/**
+ * The first day of the current target range — the card's "Set {date}" —
+ * from the New York Fed's own history of it (#361).
+ *
+ * Walks back from the newest published day while the range equals today's;
+ * the earliest such day is the answer, but only once an older day with a
+ * *different* range has been read. That last condition is the whole rule:
+ * a history that holds today's range all the way to its oldest row says
+ * only that the range was set before the window, never when, and a day
+ * whose range is not published inside the run is a day we cannot vouch
+ * for, so both are absent rather than a plausible date (`design/plus.md`,
+ * "Set [date]"; the card then reads "Effective {date}").
+ *
+ * Days are taken as the history lists them: a holiday has no row and
+ * is not a gap. The newest day must carry today's range — a history a day
+ * behind a change has not seen the change, and its run belongs to the old
+ * range.
+ */
+export function rangeSince(
+	history: readonly RangeDay[],
+	low: number | undefined,
+	high: number | undefined
+): string | undefined {
+	if (low === undefined || high === undefined) return undefined;
+	const days = [...history].sort((a, b) => b.date.localeCompare(a.date));
+	let since: string | undefined;
+	for (const day of days) {
+		if (day.low === undefined || day.high === undefined) return undefined;
+		if (day.low !== low || day.high !== high) return since;
+		since = day.date;
+	}
+	return undefined;
+}
