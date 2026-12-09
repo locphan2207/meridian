@@ -5,6 +5,7 @@
 	import { notesLinkOf, withoutNotesLink } from '$lib/domain/drawerTabs';
 	import { noteStance } from '$lib/domain/notesTab';
 	import { isRegularSession } from '$lib/domain/session';
+	import { isPreview } from '$lib/data/api';
 	import { emptyView } from '$lib/data/view';
 	import { barReadout, closeBefore, closeOn, intradayDay, rangeSummary, trendLine, withExtendedPrint, withLatest, type HoverBar } from '$lib/domain/chart';
 	import { fiveDay, fiveDaySpark } from '$lib/domain/fiveDay';
@@ -12,7 +13,7 @@
 	import { readFor } from '$lib/domain/signalRead';
 	import { cardRange, terminalUrl } from '$lib/domain/shareCard';
 	import { signalsUrl } from '$lib/domain/signalsCard';
-	import { MEAN_DAYS, drawsOverlays, meanChip, meanHistory, meanSeries, type MeanId } from '$lib/domain/chartOverlays';
+	import { MEAN_DAYS, chartPrints, drawsOverlays, meanChip, meanHistory, meanSeries, type MeanId } from '$lib/domain/chartOverlays';
 	import { bars } from '$lib/state/bars.svelte';
 	import { chain } from '$lib/state/chain.svelte';
 	import { company } from '$lib/state/company.svelte';
@@ -159,9 +160,18 @@
 	 * a megabyte, under a published per-agent limit — and nothing outside the
 	 * tab reads it, so browsing names does not spend it.
 	 * Its own effect so a tab switch does not rerun the loads above.
+	 *
+	 * Meridian Plus (#360): the statement is the earnings feature, and the
+	 * history's own answer says whether this reader has it — a free slice
+	 * means the route would refuse, so it is not asked. It waits for that
+	 * answer (or its failure) rather than for `plus.features`, because the
+	 * response is the authority: the poster's token draws the whole while
+	 * signed out. Should a 402 come anyway, the section draws its lock.
 	 */
 	$effect(() => {
-		if (symbol && terminal.tab === 'earnings') income.load(symbol);
+		if (!symbol || terminal.tab !== 'earnings' || !earningsHistory.settled(symbol)) return;
+		const answer = earningsHistory.answer(symbol);
+		if (!answer || !isPreview(answer)) income.load(symbol);
 	});
 
 	/*
@@ -521,7 +531,7 @@
 								bars={shareBars}
 								{daily}
 								means={shareMeans}
-								prints={earningsHistory.get(symbol)?.prints}
+								prints={chartPrints(earningsHistory.answer(symbol))}
 								history={meanBars}
 								hour={view?.company?.earnings?.hour}
 								url={terminalUrl(symbol)}
@@ -564,7 +574,7 @@
 				onretry={() => bars.retry(symbol, terminal.range)}
 				onhover={(bar) => (hoverBar = bar)}
 				means={meansDrawn}
-				prints={earningsHistory.get(symbol)?.prints}
+				prints={chartPrints(earningsHistory.answer(symbol))}
 				history={meanBars}
 				hour={view?.company?.earnings?.hour}
 				notes={terminal.showNotes ? noteList : undefined}

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ApiBar, ApiEarningsHistory, ApiEarningsPrint } from '$lib/data/api';
+import { earningsPreview } from './previews';
 import { checksFor, type CheckInput } from './checks';
 import {
 	MEAN_DAYS,
+	chartPrints,
 	drawsOverlays,
 	earningsMarks,
 	groupMarks,
@@ -430,5 +432,45 @@ describe('pointNote', () => {
 		expect(pointNote(minute, 'intraday', { last: false }).basis).toBe('live');
 		expect(pointNote(minute, 'intraday', { last: true, headerBasis: 'close' }).basis).toBe('close');
 		expect(pointNote(minute, 'intraday', { last: false, sessionEnd: true }).basis).toBe('close');
+	});
+});
+
+describe('chartPrints: the badges are the same for every reader (#360)', () => {
+	const bars = sessions(wander(260), '2025-11-03');
+	const whole: ApiEarningsHistory = {
+		symbol: 'TEST',
+		quarters: 4,
+		origin: 'surprise',
+		at: 0,
+		prints: [
+			{ period: 'Sep 2026', reported: bars[255].date, epsEstimate: 2, epsActual: 2.07, revenueActual: 5e10 },
+			{ period: 'Jun 2026', reported: bars[192].date, epsEstimate: 1.8, epsActual: 1.7, revenueActual: 4.6e10 },
+			{ period: 'Mar 2026', reported: bars[129].date, epsEstimate: 1.5, epsActual: 1.62 },
+			{ period: 'Dec 2025', reported: bars[66].date, epsActual: 1.3 }
+		]
+	} as ApiEarningsHistory;
+
+	it('nothing answered is nothing to badge', () => {
+		expect(chartPrints(undefined)).toBeUndefined();
+	});
+
+	it('a whole history is its own prints', () => {
+		expect(chartPrints(whole)).toBe(whole.prints);
+	});
+
+	it('a slice badges the newest print and every earlier one, with the same words', () => {
+		const slice = earningsPreview(whole);
+		const prints = chartPrints(slice)!;
+		expect(prints.map((p) => p.reported).sort()).toEqual(whole.prints.map((p) => p.reported).sort());
+		const window = bars.slice(-252);
+		const words = (ps: ApiEarningsPrint[]) =>
+			earningsMarks(ps, window, bars, 'amc').map((m) => [m.reported, m.finding]);
+		expect(words(prints)).toEqual(words(whole.prints));
+		expect(words(prints)).toHaveLength(4);
+	});
+
+	it('a slice of a name that never reported badges nothing', () => {
+		const slice = earningsPreview({ ...whole, prints: [], quarters: 0 });
+		expect(chartPrints(slice)).toEqual([]);
 	});
 });

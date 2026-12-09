@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	rangeSince,
 	curveSpread,
 	feedDateFor,
 	feedStamp,
@@ -398,5 +399,55 @@ describe('the release feed: the day before, on UTC−5', () => {
 		expect(feedStamp('2026-11-11', 'All Day')).toEqual({ date: '2026-11-10', time: 'All Day' });
 		expect(feedStamp('2026-11-11', '')).toEqual({ date: '2026-11-10', time: '' });
 		expect(feedStamp('2026-11-11', '25:00')).toEqual({ date: '2026-11-10', time: '25:00' });
+	});
+});
+
+describe('rangeSince', () => {
+	const day = (date: string, low?: number, high?: number) => ({ date, low, high });
+
+	it('is the first day of a range set inside the history', () => {
+		const history = [
+			day('2026-12-07', 3.75, 4),
+			day('2026-12-04', 3.75, 4),
+			day('2026-09-17', 3.75, 4),
+			day('2026-09-16', 3.5, 3.75),
+			day('2026-09-15', 3.5, 3.75)
+		];
+		expect(rangeSince(history, 3.75, 4)).toBe('2026-09-17');
+	});
+
+	it('reads the history in date order, whatever order it came in', () => {
+		const history = [day('2026-09-16', 3.5, 3.75), day('2026-12-07', 3.75, 4), day('2026-09-17', 3.75, 4)];
+		expect(rangeSince(history, 3.75, 4)).toBe('2026-09-17');
+	});
+
+	it('is absent when the range was set before the history begins', () => {
+		const history = [day('2026-12-07', 3.75, 4), day('2026-12-04', 3.75, 4), day('2026-09-17', 3.75, 4)];
+		expect(rangeSince(history, 3.75, 4)).toBeUndefined();
+	});
+
+	it('is absent when a day inside the run has no published range', () => {
+		const history = [
+			day('2026-12-07', 3.75, 4),
+			day('2026-10-01'),
+			day('2026-09-17', 3.75, 4),
+			day('2026-09-16', 3.5, 3.75)
+		];
+		expect(rangeSince(history, 3.75, 4)).toBeUndefined();
+	});
+
+	it('does not need a day past the change to be published', () => {
+		const history = [day('2026-12-07', 3.75, 4), day('2026-09-17', 3.75, 4), day('2026-09-16')];
+		expect(rangeSince(history, 3.75, 4)).toBeUndefined();
+	});
+
+	it('is absent when the newest day is a different range — a history behind a change', () => {
+		const history = [day('2026-12-07', 3.5, 3.75), day('2026-12-04', 3.25, 3.5)];
+		expect(rangeSince(history, 3.75, 4)).toBeUndefined();
+	});
+
+	it('is absent with no range today, or no history', () => {
+		expect(rangeSince([day('2026-12-07', 3.75, 4), day('2026-12-04', 3.5, 3.75)], undefined, 4)).toBeUndefined();
+		expect(rangeSince([], 3.75, 4)).toBeUndefined();
 	});
 });
