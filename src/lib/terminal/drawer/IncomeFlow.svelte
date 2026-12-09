@@ -14,7 +14,9 @@
 	} from '$lib/domain/incomeFlow';
 	import { segmentCaption, segmentNote, shortFiler } from '$lib/domain/incomeSegments';
 	import { income } from '$lib/state/income.svelte';
+	import { isRefusal } from '$lib/domain/failure';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
+	import LockedTile from '$lib/ui/LockedTile.svelte';
 	import FlowSankey from './FlowSankey.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
@@ -31,6 +33,14 @@
 	const pending = $derived(!symbol || (income.pending(symbol) && !record));
 	const failure = $derived(income.failure(symbol));
 	const failed = $derived(!record && !pending && !!failure);
+	/*
+	 * A `402` is a fact about the reader's plan, not about the SEC (#360): the
+	 * statement is Meridian Plus. The page does not ask for it once the
+	 * earnings answer is a free slice, so this is the race — a plan that
+	 * lapsed between the two reads — and it draws the locked tile, never an
+	 * error panel with a Retry that cannot change the answer.
+	 */
+	const refused = $derived(failed && isRefusal(failure));
 
 	/*
 	 * One computation, two renderings: the chart and the list under it are the
@@ -122,6 +132,8 @@
 			<Skeleton width="60%" height="14px" />
 			<Skeleton width="100%" height="320px" />
 		</div>
+	{:else if refused}
+		<div class="refused"><LockedTile label="Income flow" /></div>
 	{:else if failed}
 		<ErrorPanel
 			title="The filed statement is unavailable"
@@ -385,5 +397,9 @@
 		.notes {
 			grid-template-columns: minmax(0, 1fr);
 		}
+	}
+
+	.refused {
+		max-width: 240px;
 	}
 </style>
