@@ -5,11 +5,12 @@
  *
  * **Prices are Stripe's, never typed here.** Every figure comes from
  * `ApiPlusTerms.prices`, which the server reads from Stripe's own price
- * objects (the memory driver answers USD 200 / 2000). "Two months free
- * against monthly" is computed from the two prices, so a price change in
- * Stripe changes the sentence too. With `prices` absent — the price read
- * failed — the cards draw without a figure: `price` answers `undefined` and
- * the page leaves the slot empty rather than guessing.
+ * objects (the memory driver answers USD 200 / 2000), and are worded by
+ * `formatPrice` in `domain/upgrade.ts` — the one formatter the sheet and the
+ * account page use too. "Two months free against monthly" is that file's
+ * `yearlySaving`, so a price change in Stripe changes the sentence too. With
+ * `prices` absent — the price read failed — the cards draw without a figure
+ * rather than a guess.
  *
  * **The launch offer is #366's.** The page draws it only when `terms.offer`
  * is present, in the board's words, with its end date from `offer.until`
@@ -19,8 +20,9 @@
  * upgrade sheet's (`plus.openSheet`, #364).
  */
 
-import type { ApiPlusTerms, ApiPrice, Plan } from '$lib/data/api';
+import type { ApiPlusTerms, Plan } from '$lib/data/api';
 import { TRIAL_HREF } from './plusLock';
+import { yearlySaving } from './upgrade';
 
 export type Period = 'month' | 'year';
 
@@ -34,58 +36,11 @@ export function plansReader(settled: boolean, signedIn: boolean, plan: Plan | un
 	return plan === 'plus' ? 'plus' : 'free';
 }
 
-/** How many decimal places a currency's minor unit has: 2 for USD, 0 for JPY. */
-function minorDigits(currency: string): number | undefined {
-	try {
-		return new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits;
-	} catch {
-		return undefined;
-	}
-}
-
-/**
- * A Stripe price as the card prints it: `{ amount: 200, currency: 'usd' }` →
- * `$2`, `{ amount: 250, … }` → `$2.50`. Whole amounts drop the cents. A
- * currency the browser does not know, or an amount that is not a whole
- * number of minor units, is no figure rather than a wrong one.
- */
-export function price(p: ApiPrice | undefined): string | undefined {
-	if (!p || !Number.isInteger(p.amount) || p.amount < 0) return undefined;
-	const currency = p.currency.toUpperCase();
-	const digits = minorDigits(currency);
-	if (digits === undefined) return undefined;
-	const value = p.amount / 10 ** digits;
-	const whole = Number.isInteger(value);
-	return new Intl.NumberFormat('en-US', {
-		style: 'currency',
-		currency,
-		minimumFractionDigits: whole ? 0 : digits,
-		maximumFractionDigits: digits
-	}).format(value);
-}
-
-const COUNT_WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven'];
-
-/**
- * Whole months a yearly plan saves against twelve monthly payments:
- * USD 200 a month and 2000 a year → 2. Absent when the two are in different
- * currencies, when the year saves nothing, or when the saving is not a whole
- * number of months — the sentence is then left out rather than rounded.
- */
-export function monthsFree(prices: ApiPlusTerms['prices']): number | undefined {
-	if (!prices) return undefined;
-	const { month, year } = prices;
-	if (month.currency.toLowerCase() !== year.currency.toLowerCase() || month.amount <= 0) return undefined;
-	const months = (12 * month.amount - year.amount) / month.amount;
-	if (!Number.isInteger(months) || months < 1 || months > 11) return undefined;
-	return months;
-}
-
 /** The line under the figure, for the period shown. */
 export function priceNote(period: Period, prices: ApiPlusTerms['prices']): string {
 	if (period === 'month') return 'Billed monthly. Renews on the same day each month unless you cancel.';
-	const free = monthsFree(prices);
-	const lead = free ? `${COUNT_WORDS[free]} month${free === 1 ? '' : 's'} free against monthly. ` : '';
+	const saving = prices ? yearlySaving(prices) : undefined;
+	const lead = saving ? `${saving} against monthly. ` : '';
 	return `${lead}Billed once a year; renews on the same date unless you cancel.`;
 }
 

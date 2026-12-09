@@ -113,17 +113,22 @@ export function alsoSentence(intent: SheetIntent): string {
 
 /** "$2", "$20", "$2.50" — whole amounts without cents, in the price's own currency. */
 export function formatPrice(price: ApiPrice): string {
-	const major = price.amount / 100;
+	const currency = price.currency.toUpperCase();
 	try {
+		// Stripe's minor units: cents for USD, whole yen for JPY — the currency says how many places.
+		const digits = new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions()
+			.maximumFractionDigits ?? 2;
+		const major = price.amount / 10 ** digits;
 		return new Intl.NumberFormat('en-US', {
 			style: 'currency',
-			currency: price.currency.toUpperCase(),
-			minimumFractionDigits: Number.isInteger(major) ? 0 : 2,
-			maximumFractionDigits: 2
+			currency,
+			minimumFractionDigits: Number.isInteger(major) ? 0 : digits,
+			maximumFractionDigits: digits
 		}).format(major);
 	} catch {
 		// A currency code Intl does not know: the figure and the code, never a guess at a symbol.
-		return `${major.toFixed(Number.isInteger(major) ? 0 : 2)} ${price.currency.toUpperCase()}`;
+		const major = price.amount / 100;
+		return `${major.toFixed(Number.isInteger(major) ? 0 : 2)} ${currency}`;
 	}
 }
 

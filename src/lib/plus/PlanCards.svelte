@@ -9,7 +9,8 @@
 	import Check from 'phosphor-svelte/lib/Check';
 	import Lock from 'phosphor-svelte/lib/Lock';
 	import type { ApiPlusTerms } from '$lib/data/api';
-	import { PER, price, priceNote, type CardAction, type Period, type PlanCtas } from '$lib/domain/plusPlans';
+	import { PER, priceNote, type CardAction, type Period, type PlanCtas } from '$lib/domain/plusPlans';
+	import { formatPrice } from '$lib/domain/upgrade';
 
 	interface Props {
 		prices: ApiPlusTerms['prices'];
@@ -22,8 +23,8 @@
 
 	let { prices, period, ctas, onsheet }: Props = $props();
 
-	const free = $derived(price(prices ? { amount: 0, currency: prices.month.currency } : undefined));
-	const figure = $derived(price(prices?.[period]));
+	const free = $derived(prices ? formatPrice({ amount: 0, currency: prices.month.currency }) : undefined);
+	const figure = $derived(prices ? formatPrice(prices[period]) : undefined);
 	const note = $derived(priceNote(period, prices));
 
 	const FREE_ITEMS = [
