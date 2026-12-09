@@ -273,6 +273,25 @@ function instrument(page) {
 		 * The body is read asynchronously, and `assertClean` waits for it.
 		 */
 		const path = new URL(url).pathname;
+
+		/*
+		 * A 402 from our own `/api/*` with the Plus body — `{ source: 'plus',
+		 * code: 'payment_required' }`, `requireFeature`'s — is the paywall
+		 * answering a reader who is not entitled, which the page draws as the
+		 * lock (a member page, the income statement). Not a failure; any other
+		 * 402 still is. Only reachable with billing on (#361).
+		 */
+		if (status === 402 && path.startsWith('/api/')) {
+			log.pending.push(
+				r
+					.json()
+					.then((body) => {
+						if (body?.source !== 'plus' || body?.code !== 'payment_required') log.failed.push(`${status} ${url}`);
+					})
+					.catch(() => log.failed.push(`${status} ${url}`))
+			);
+			return;
+		}
 		if (status === 502 && path.startsWith('/api/')) {
 			log.pending.push(
 				r
