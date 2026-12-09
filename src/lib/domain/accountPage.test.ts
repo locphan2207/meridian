@@ -13,6 +13,7 @@ import {
 	notesCount,
 	passwordLine,
 	safeReturn,
+	accountSections,
 	sectionFromHash,
 	sessionLine,
 	settingsHint,
@@ -33,6 +34,8 @@ describe('sectionFromHash', () => {
 		expect(sectionFromHash('')).toBe('profile');
 		expect(sectionFromHash('#billing')).toBe('profile');
 		expect(sectionFromHash(undefined)).toBe('profile');
+		// Plan & billing is a section only while billing is on (#365).
+		expect(sectionFromHash('#billing', true)).toBe('billing');
 	});
 });
 
@@ -238,5 +241,19 @@ describe('writtenDay', () => {
 	});
 	it('says the year only when it is not this one', () => {
 		expect(writtenDay(Date.UTC(2025, 11, 31, 20), now, LA)).toBe('Dec 31, 2025');
+	});
+});
+
+describe('accountSections', () => {
+	it('draws Plan & billing before Your data only while billing is on (#365)', () => {
+		expect(accountSections(false).map((s) => s.id)).toEqual(['profile', 'security', 'preferences', 'lists', 'data']);
+		expect(accountSections(true).map((s) => s.id)).toEqual([
+			'profile',
+			'security',
+			'preferences',
+			'lists',
+			'billing',
+			'data'
+		]);
 	});
 });

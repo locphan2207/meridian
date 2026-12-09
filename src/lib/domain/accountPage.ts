@@ -21,15 +21,25 @@ export const ACCOUNT_SECTIONS = [
 	{ id: 'security', label: 'Security' },
 	{ id: 'preferences', label: 'Preferences' },
 	{ id: 'lists', label: 'Lists and notes' },
+	/* Only while billing is on (#365): the page leaves it out otherwise. */
+	{ id: 'billing', label: 'Plan & billing' },
 	{ id: 'data', label: 'Your data' }
 ] as const;
 
 export type AccountSection = (typeof ACCOUNT_SECTIONS)[number]['id'];
 
-/** `#security` → `security`; anything that is not a section is Profile, the first. */
-export function sectionFromHash(hash: string | null | undefined): AccountSection {
+/**
+ * The sections this build draws: Plan & billing only while billing is on
+ * (#365), so with it off the page and its links are exactly as before.
+ */
+export function accountSections(billable = false): readonly (typeof ACCOUNT_SECTIONS)[number][] {
+	return billable ? ACCOUNT_SECTIONS : ACCOUNT_SECTIONS.filter((s) => s.id !== 'billing');
+}
+
+/** `#security` → `security`; anything that is not a drawn section is Profile, the first. */
+export function sectionFromHash(hash: string | null | undefined, billable = false): AccountSection {
 	const id = (hash ?? '').replace(/^#/, '');
-	return ACCOUNT_SECTIONS.find((s) => s.id === id)?.id ?? 'profile';
+	return accountSections(billable).find((s) => s.id === id)?.id ?? 'profile';
 }
 
 /* ---- Dates on the reader's clock ----------------------------------------- */
