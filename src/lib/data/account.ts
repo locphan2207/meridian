@@ -30,7 +30,7 @@ import {
 	type ApiList,
 	type ApiProfilePatch
 } from './api';
-import { ACCOUNT_EXPORT_URL, type ApiAccountExport } from './api';
+import { ACCOUNT_EXPORT_URL, type ApiAccountExport, type ApiRedirect } from './api';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -136,6 +136,13 @@ export const createList = (name: string) => post<ApiList>(API.lists(), { name })
 export const deleteList = (id: string) => call<void>(API.list(id), { method: 'DELETE' });
 
 export const deleteAccount = () => call<void>(API.me(), { method: 'DELETE' });
+
+/**
+ * Stripe's Customer Portal, as a URL to follow (#365) — on adding a card when
+ * `flow` asks for it. It returns to `/account#billing`.
+ */
+export const billingPortal = (flow?: 'payment_method_update') =>
+	post<ApiRedirect>(API.billingPortal(), flow ? { flow } : {});
 
 /**
  * Changes the password, signed in (#327). `current` only when re-auth is due;
