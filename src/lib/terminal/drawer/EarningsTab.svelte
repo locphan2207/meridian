@@ -5,6 +5,7 @@
 		daysUntil,
 		earningsCaveats,
 		epsAgainst,
+		epsText,
 		summarise,
 		verdictLean,
 		verdictWord,
@@ -15,6 +16,10 @@
 	import type { Snippet } from 'svelte';
 	import { cap, monthDayYear, NONE, numOr, pctOr, signedOr, usd } from '$lib/domain/format';
 	import { nextPrintParts } from '$lib/domain/nextReport';
+	import { printCard } from '$lib/domain/printCard';
+	import { isPreview } from '$lib/data/api';
+	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import LockedTile from '$lib/ui/LockedTile.svelte';
 	import { bars } from '$lib/state/bars.svelte';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
 	import { earningsHistory } from '$lib/state/earningsHistory.svelte';
@@ -32,7 +37,14 @@
 
 	let { symbol, record, action }: Props = $props();
 
-	const history = $derived(earningsHistory.get(symbol));
+	/*
+	 * The whole history, or — for a reader without Meridian Plus — the free
+	 * slice the server cut (#360). Both carry `prints`, `missing` and
+	 * `origin`, so everything below reads either; a slice holds the newest
+	 * print alone.
+	 */
+	const history = $derived(earningsHistory.answer(symbol));
+	const free = $derived(history && isPreview(history) ? history : undefined);
 	const next = $derived(record.company?.earnings);
 	/** The date's own read failed — distinct from a company with none announced. */
 	const dateFailed = $derived(!!record.company?.partial.includes('earnings-date'));
@@ -89,13 +101,22 @@
 	/** The next print's date, slot, period and countdown, after "Next earnings". */
 	const nextParts = $derived(nextPrintParts(next, away));
 
+	/*
+	 * The slice's newest print as one card, measured by the tab's own
+	 * `summarise`. None when the slice has no print: then the tab keeps its
+	 * empty state, and only the statement below it is locked.
+	 */
+	const card = $derived(free ? printCard(free, bars.daily(symbol), next?.hour) : undefined);
+	/** "the three before it", counted from what the slice withheld. */
+	const before = $derived(free?.earlier.length ? `the ${countWord(free.earlier.length)} before it — the surprise, the gap, the week after — and ` : '');
+
 	/** The five windows, in the order the design reads them left to right. */
-	const WINDOWS: { key: keyof Reaction; label: string }[] = [
-		{ key: 'd3Before', label: '−3d' },
-		{ key: 'd1Before', label: '−1d' },
-		{ key: 'gap', label: 'Gap' },
-		{ key: 'd1After', label: '+1d' },
-		{ key: 'w1After', label: '+1w' }
+	const WINDOWS: { key: keyof Reaction; label: string; long: string }[] = [
+		{ key: 'd3Before', label: '−3d', long: '3 days before' },
+		{ key: 'd1Before', label: '−1d', long: 'Day before' },
+		{ key: 'gap', label: 'Gap', long: 'Gap' },
+		{ key: 'd1After', label: '+1d', long: '+1 day' },
+		{ key: 'w1After', label: '+1w', long: '+1 week' }
 	];
 
 	/** The height of one half of a bar card's axis, in pixels. */
@@ -148,6 +169,64 @@
 	}
 </script>
 
+{#if card}
+<!--
+	The free slice (#360, canvas screen 4): the lock card with the newest
+	print beside it, real figures, and the rest of the tab as locked tiles.
+	Without the other prints the read, the tiles and the medians above would
+	describe one quarter as if it were four, so they are not drawn.
+-->
+<div class="tab">
+	<PlusLock
+		feature="earnings"
+		question="How did the tape take {symbol}'s prints?"
+		line="The newest report is free. Plus adds {before}the filed income statement as a flow, from revenue by segment to net profit."
+	>
+		{#snippet slice()}
+			{@const row = card.row}
+			<div class="free">
+				<div class="free-head">
+					<span class="free-label">Free · the newest print</span>
+					<span class="free-when">{card.when}</span>
+				</div>
+				<article class="print" aria-label="The newest print, {row.period || monthDayYear(row.reported)}">
+					<div class="figures">
+						<div class="figure">
+							<span class="figure-label">EPS</span>
+							<span class="figure-value">{epsText(row.epsActual)}</span>
+							<span class="figure-sub">vs {epsText(row.epsEstimate)}</span>
+						</div>
+						<div class="figure">
+							<span class="figure-label">Surprise</span>
+							<span class="figure-value {tone(row.epsSurprise)}">{pctOr(row.epsSurprise, 1)}</span>
+						</div>
+						<div class="figure">
+							<span class="figure-label">Revenue</span>
+							<span class="figure-value">{usd(row.revenueActual)}</span>
+						</div>
+					</div>
+					<div class="windows">
+						{#each WINDOWS as w (w.key)}
+							<div class="window">
+								<span class="window-label">
+									<span class="long">{w.long}</span><span class="short">{w.label}</span>
+								</span>
+								<span class="window-value {tone(row.reaction[w.key])}">{pctOr(row.reaction[w.key], 1)}</span>
+							</div>
+						{/each}
+					</div>
+				</article>
+				<div class="locked-row">
+					{#each card.locked as label (label)}<LockedTile {label} />{/each}
+				</div>
+				<p class="free-note">
+					Moves are closing prices around the print, from the last close before it, aligned to {card.aligned}
+				</p>
+			</div>
+		{/snippet}
+	</PlusLock>
+</div>
+{:else}
 <div class="tab">
 	<!--
 		The read leads (#242): the sentence under its heading, the next print as
@@ -420,9 +499,27 @@
 
 		<!-- The newest print is passed in so the flow can say when the filed
 		     quarter is behind it; with no prints there is nothing to be behind. -->
-		<IncomeFlow {symbol} latest={history?.prints[0]} />
+		{#if free}
+			<!--
+				A reader without Plus whose name has no print to show: the
+				reactions above keep their empty state, and only the statement
+				is locked. The route refuses it before reading, so whether this
+				name files one is not known here, and the line says so.
+			-->
+			<PlusLock
+				feature="earnings"
+				heading="h3"
+				question="{symbol}'s income statement, as a flow"
+				line="Where {symbol} files one with the SEC, Plus draws its latest income statement as a flow, from revenue by segment to net profit."
+			>
+				{#snippet slice()}<LockedTile label="Income flow" />{/snippet}
+			</PlusLock>
+		{:else}
+			<IncomeFlow {symbol} latest={history?.prints[0]} />
+		{/if}
 	</section>
 </div>
+{/if}
 
 {#snippet tile(label: string, t: { count: number; of: number } | undefined)}
 	<div class="tile">
@@ -1184,6 +1281,149 @@
 
 		.row {
 			min-width: 900px;
+		}
+	}
+
+	/*
+	 * The free slice (#360): the newest print's card and the locked tiles,
+	 * inside the lock card's slice column. Measured against its own box, as
+	 * the lock card measures itself: the slice is a column of a drawer on a
+	 * desktop and the whole width on a phone.
+	 */
+	.free {
+		container: free / inline-size;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		min-width: 0;
+	}
+
+	.free-head {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 4px 12px;
+	}
+
+	.free-label {
+		font-size: var(--text-micro);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		font-weight: 600;
+		color: var(--ink-secondary);
+	}
+
+	.free-when {
+		font-size: var(--text-caption);
+		color: var(--ink-caption);
+	}
+
+	.print {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		padding: 16px;
+		border-radius: var(--r-tile);
+		background: var(--panel);
+	}
+
+	.figures {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 12px;
+	}
+
+	.figure,
+	.window {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.figure-label,
+	.figure-sub,
+	.window-label {
+		font-size: var(--text-caption);
+		color: var(--ink-caption);
+	}
+
+	.figure-value {
+		font-family: var(--font-num);
+		font-size: var(--text-hero-stat);
+		color: var(--ink-body);
+	}
+
+	.windows {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		gap: 10px;
+	}
+
+	.window {
+		gap: 4px;
+		padding-top: 8px;
+		border-top: 1px solid var(--ink-rule-faint);
+	}
+
+	.window-value {
+		font-family: var(--font-num);
+		font-size: var(--text-small);
+		color: var(--ink-body);
+	}
+
+	.window-label .short {
+		display: none;
+	}
+
+	/* The tone over the slice's own ink: a gain or a loss reads as one here too. */
+	.free .up {
+		color: var(--up-text);
+	}
+
+	.free .down {
+		color: var(--down-text);
+	}
+
+	/* Four tiles in a row at every width — on a phone, the compact row (screen 8). */
+	.locked-row {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 8px;
+	}
+
+	.free-note {
+		margin: 0;
+		font-size: var(--text-caption);
+		line-height: 1.5;
+		color: var(--ink-caption);
+	}
+
+	@container free (max-width: 420px) {
+		.print {
+			padding: 12px;
+			gap: 10px;
+		}
+
+		.windows {
+			gap: 6px;
+		}
+
+		.figure-value {
+			font-size: var(--text-control);
+		}
+
+		.window-label .long {
+			display: none;
+		}
+
+		.window-label .short {
+			display: inline;
+		}
+
+		.locked-row {
+			gap: 6px;
 		}
 	}
 </style>
