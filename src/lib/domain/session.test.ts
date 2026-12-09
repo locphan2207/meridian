@@ -9,6 +9,7 @@ import {
 	prevailing,
 	sessionDay,
 	sessionOf,
+	sessionFromCalendar,
 	sessionTag,
 	sessionWord
 } from './session';
@@ -118,8 +119,11 @@ describe('sessionWord', () => {
 		expect(sessionWord('Global Trading Session', 'closed')).toBe('Closed');
 	});
 
-	it('prints the word as sent when no session is known, and nothing for none', () => {
-		expect(sessionWord('Global Trading Session', undefined)).toBe('Global Trading Session');
+	it('prints a short word that claims no session when none is known', () => {
+		expect(sessionWord('Global Trading Session', undefined)).toBe('Market');
+		expect(sessionWord('Some Brand New Long Phrase', undefined)).toBe('Market');
+		expect(sessionWord('Halted', undefined)).toBe('Halted');
+		expect(sessionWord('', undefined)).toBe('');
 		expect(sessionWord('U.S. Trading Session', undefined)).toBe('Open');
 		expect(sessionWord(undefined, undefined)).toBe('');
 	});
@@ -141,5 +145,24 @@ describe('the per-symbol quote\'s new words (8 December 2026)', () => {
 		expect(isRegularSession('Global Trading Session', 'post')).toBe(false);
 		expect(isRegularSession('Global Trading Session', undefined)).toBe(false);
 		expect(isRegularSession('Open', undefined)).toBe(true);
+	});
+});
+
+describe('sessionFromCalendar', () => {
+	it("reads the calendar's indicator, in the batch quote's words", () => {
+		expect(sessionFromCalendar({ indicator: 'Pre Market' })).toBe('pre');
+		expect(sessionFromCalendar({ indicator: 'After Hours', isBusinessDay: true })).toBe('post');
+		expect(sessionFromCalendar({ indicator: 'Market Closed' })).toBe('closed');
+	});
+
+	it('is closed on a day the calendar says is not a business day', () => {
+		expect(sessionFromCalendar({ isBusinessDay: false })).toBe('closed');
+		expect(sessionFromCalendar({ indicator: 'Global Trading Session', isBusinessDay: false })).toBe('closed');
+	});
+
+	it('is nothing when the calendar names no session and the day is a business day', () => {
+		expect(sessionFromCalendar({ indicator: 'Global Trading Session', isBusinessDay: true })).toBeUndefined();
+		expect(sessionFromCalendar({})).toBeUndefined();
+		expect(sessionFromCalendar(null)).toBeUndefined();
 	});
 });

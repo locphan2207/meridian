@@ -21,7 +21,7 @@
 
 import type { ApiError } from '$lib/data/api';
 import { reduceTape, type TapeRow } from '$lib/domain/heat';
-import { prevailing, sessionOf, type TapeSession } from '$lib/domain/session';
+import { prevailing, sessionFromCalendar, sessionOf, type TapeSession } from '$lib/domain/session';
 import { UpstreamError } from './http';
 import * as prices from './prices';
 import * as cnn from './sources/cnn';
@@ -171,6 +171,17 @@ function asApiError(e: unknown): ApiError {
 	return { error: e instanceof Error ? e.message : String(e), status: 502 };
 }
 
+/**
+ * The session Nasdaq's market calendar states, for when neither the store nor
+ * the quote page's word ("Global Trading Session", overnight) names one. The
+ * calendar is held five minutes in `cache.ts`; a failed read is no session.
+ */
+const calendarSession = () =>
+	nasdaq
+		.marketCalendar()
+		.then(sessionFromCalendar)
+		.catch(() => undefined);
+
 /** The tape: sectors by weight, their moves, and the breadth behind them. */
 export async function overview(): Promise<MarketOverview> {
 	const [mapRes, fgRes, statusRes] = await Promise.allSettled([
@@ -188,7 +199,7 @@ export async function overview(): Promise<MarketOverview> {
 	return {
 		fearGreed: fgRes.status === 'fulfilled' ? (fgRes.value ?? undefined) : undefined,
 		status,
-		session: map?.session ?? sessionOf(status),
+		session: map?.session ?? sessionOf(status) ?? (await calendarSession()),
 		lastSession: map?.lastSession,
 		membersAsOf: map?.asOf,
 		// Over the whole index rather than the drawn tiles — see `reduceTape`.
