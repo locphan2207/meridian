@@ -291,11 +291,24 @@ export interface ClosedHeadline {
  * it is dated `last`; one dated to another session keeps its price and its
  * date but loses its move, and the header dashes it rather than show a day
  * it does not belong to. With no calendar, the held figure is taken as it is.
+ *
+ * A held close of the last session with no move takes its move from the
+ * name's own quote page (`stated`, its "Closed at" block) — Nasdaq's
+ * statement of that session — once the page is dated to the same session and
+ * states the same close to the half cent. That is the evening the bars do not
+ * hold yet and the store cannot measure: 9 December 2026 at 16:47 ET the
+ * daily bars ended on the 8th, the screener read the 8th at AAPL $354.03
+ * (not the 8th's $354.05 close, so the join could not be dated), and a store
+ * restarted after the close had no session's previous close to vouch for the
+ * batch quote's own, so every header read "— —" beside a dated close. The
+ * page said $352.50, −1.55. A page dated to another session, or stating
+ * another close, gives nothing, and the close keeps no move.
  */
 export function confirmClose(
 	last: string | undefined,
 	daily: readonly DailyClose[] | undefined,
-	held: ClosedHeadline | undefined
+	held: ClosedHeadline | undefined,
+	stated?: StatedSession
 ): ClosedHeadline | undefined {
 	if (last && daily?.length) {
 		const i = daily.findIndex((b) => b.date === last);
@@ -314,6 +327,34 @@ export function confirmClose(
 		}
 	}
 	if (!held) return undefined;
-	if (!last || held.date === last) return held;
+	if (!last || held.date === last) return held.pct === undefined ? statedMove(held, stated) ?? held : held;
 	return { px: held.px, date: held.date };
+}
+
+/** One name's last session as its own quote page states it: `nasdaq.SessionClose`. */
+export interface StatedSession {
+	/** `YYYY-MM-DD`. */
+	date: string;
+	px: number;
+	change: number;
+	pct: number;
+}
+
+/**
+ * `held`'s move from the quote page's statement of the same session, or
+ * `undefined` where the page is not that session's or not that close. The
+ * page's percentage is rounded to two places and its change is not, so the
+ * percentage is the change over the close before.
+ */
+function statedMove(held: ClosedHeadline, stated: StatedSession | undefined): ClosedHeadline | undefined {
+	if (!stated || held.date === undefined || stated.date !== held.date) return undefined;
+	if (!sameClose(held.px, stated.px)) return undefined;
+	const prevClose = stated.px - stated.change;
+	if (!(prevClose > 0)) return undefined;
+	return {
+		...held,
+		pct: (stated.change / prevClose) * 100,
+		change: stated.change,
+		prevClose
+	};
 }
