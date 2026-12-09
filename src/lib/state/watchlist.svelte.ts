@@ -1,6 +1,6 @@
 import { PRIMARY_LIST } from '$lib/data/api';
 import { isApiError, isLockedList, type ApiError, type ApiList, type ApiLockedList } from '$lib/data/api';
-import { createList, deleteList, putList } from '$lib/data/account';
+import { createList, deleteList, loadAccount, putList } from '$lib/data/account';
 import {
 	activeListOf,
 	canAddList,
@@ -11,6 +11,7 @@ import {
 	normaliseListName,
 	seedList
 } from '$lib/domain/account';
+import { newListOffer, type NewListOffer } from '$lib/domain/plusKept';
 import { universe } from './universe.svelte';
 
 /**
@@ -87,8 +88,9 @@ class WatchlistState {
 	/**
 	 * Lists the account keeps past its plan's cap — lists 3–10 on Free after
 	 * Plus ended (`ApiLockedList`): a name and a count, no symbols, never
-	 * shown on the rail and never written. Carried here for the lock UI
-	 * (#362) to draw; nothing reads them yet but the cap below.
+	 * shown on the rail and never written. The switcher and the account page
+	 * draw them behind the lock with their counts (#362); choosing one opens
+	 * the lock card, never its symbols. Deleting one is allowed.
 	 */
 	locked = $state<ApiLockedList[]>([]);
 
@@ -119,6 +121,15 @@ class WatchlistState {
 	 * counting the lists kept behind the lock, as the server does.
 	 */
 	canAdd = $derived(this.#signedIn && canAddList(this.lists.length + this.locked.length, this.cap));
+	/**
+	 * What "New list" is (#362): `open` makes one; `plus` keeps its place with
+	 * a PLUS chip at Free's cap and opens the reason under it; `full` is the
+	 * most any plan keeps. `undefined` signed out. While billing is off the
+	 * cap is ten, so it is never `plus`.
+	 */
+	newList = $derived<NewListOffer | undefined>(
+		newListOffer(this.#signedIn, this.lists.length + this.locked.length, this.cap)
+	);
 	/** Whether the rail draws a delete icon: never on the last list. */
 	canDelete = $derived(this.#signedIn && canDeleteList(this.lists.length));
 
@@ -268,13 +279,31 @@ class WatchlistState {
 	async delete(id: string): Promise<ApiError | undefined> {
 		const result = await deleteList(id);
 		if (isApiError(result)) return result;
+		const lockedAt = this.locked.findIndex((list) => list.id === id);
+		if (lockedAt !== -1) {
+			// A list kept behind the lock: it goes, and nothing on the rail changes.
+			this.locked.splice(lockedAt, 1);
+			return undefined;
+		}
 		clearTimeout(this.#timers.get(id));
 		this.#timers.delete(id);
 		this.#acknowledged.delete(id);
 		const index = this.lists.findIndex((list) => list.id === id);
 		if (index !== -1) this.lists.splice(index, 1);
 		if (this.activeId === id) this.activeId = this.lists[0]?.id ?? PRIMARY_LIST;
+		// On Free, deleting an open list opens the next kept one (Settled, 3),
+		// whose symbols only the server holds: read the lists again.
+		if (this.locked.length) void this.#reopen();
 		return undefined;
+	}
+
+	/** Re-reads the account's lists after the open set changed on the server. */
+	async #reopen(): Promise<void> {
+		const loaded = await loadAccount();
+		// An edit still waiting to be written is not dropped for it: the lists
+		// are read again on the next account read instead.
+		if (!loaded || isApiError(loaded) || !this.#signedIn || this.#timers.size) return;
+		this.adopt(loaded.lists, this.activeId, loaded.entitlements.lists);
 	}
 
 	#cancelWrites(): void {
