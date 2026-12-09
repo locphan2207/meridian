@@ -46,6 +46,7 @@ const accountOps = await import('$lib/server/accounts');
 const { setPayments } = await import('./drivers');
 const { memoryPayments, MEMORY_WEBHOOK_SECRET } = await import('./payments-memory');
 const { resetBillingConfig } = await import('./config');
+const { resetOfferConfig } = await import('./offer');
 const { resetPlanMemo } = await import('./entitlements');
 const { signPayload } = await import('./signature');
 const billing = await import('./index');
@@ -142,7 +143,10 @@ beforeEach(() => {
 
 	process.env.BILLING_DRIVER = 'memory';
 	delete process.env.STRIPE_WEBHOOK_SECRET;
+	delete process.env.LAUNCH_OFFER;
+	delete process.env.LAUNCH_OFFER_UNTIL;
 	resetBillingConfig();
+	resetOfferConfig();
 });
 
 /* ---- Checkout ------------------------------------------------------------ */
@@ -925,5 +929,165 @@ describe('the account email follows onto the customer (#358)', () => {
 			accountOps.applyActionCode({ mode: 'verifyAndChangeEmail', oobCode: change }, caller)
 		).resolves.toMatchObject({ email: 'ada@engine.org' });
 		quiet.forEach((s) => s.mockRestore());
+	});
+});
+
+describe('the launch offer (#366)', () => {
+	const offer = (on: string | undefined, until?: string) => {
+		if (on === undefined) delete process.env.LAUNCH_OFFER;
+		else process.env.LAUNCH_OFFER = on;
+		if (until === undefined) delete process.env.LAUNCH_OFFER_UNTIL;
+		else process.env.LAUNCH_OFFER_UNTIL = until;
+		resetOfferConfig();
+	};
+	const quiet = () => [vi.spyOn(console, 'log'), vi.spyOn(console, 'warn')].map((s) => s.mockImplementation(() => {}));
+	const FUTURE = '2099-12-31';
+	const PAST = '2020-01-01';
+
+	it('puts the offer on the terms only while it runs', async () => {
+		const q = quiet();
+		offer('on');
+		expect((await plusTerms()).offer).toEqual({ trialDays: 90 });
+		offer('on', FUTURE);
+		expect((await plusTerms()).offer).toEqual({ trialDays: 90, until: FUTURE });
+		offer('on', PAST);
+		expect((await plusTerms()).offer).toBeUndefined();
+		offer(undefined);
+		expect((await plusTerms()).offer).toBeUndefined();
+		offer('true');
+		expect((await plusTerms()).offer).toBeUndefined();
+		offer('on', '2027-02-30');
+		expect((await plusTerms()).offer).toBeUndefined();
+		q.forEach((s) => s.mockRestore());
+	});
+
+	it('changes nothing with billing off, LAUNCH_OFFER=on or not', async () => {
+		const q = quiet();
+		process.env.BILLING_DRIVER = 'off';
+		resetBillingConfig();
+		offer('on');
+		expect(await plusTerms()).toEqual({ billable: false });
+
+		const { cookies } = jar();
+		const account = await accountOps.signUp(ACCOUNT, { cookies, ip: '198.51.100.9' });
+		expect(account.subscription).toBeUndefined();
+		expect((await stored(account.user.uid)).trialOwedAt).toBeUndefined();
+		q.forEach((s) => s.mockRestore());
+	});
+
+	it('starts the trial at sign-up: an entitled account, trialing, with its end date', async () => {
+		const q = quiet();
+		offer('on', FUTURE);
+		const { cookies } = jar();
+		const before = Date.now();
+		const account = await accountOps.signUp(ACCOUNT, { cookies, ip: '198.51.100.9' });
+
+		expect(account.subscription).toMatchObject({ status: 'trialing', cardOnFile: false });
+		const days = (account.subscription!.trialEnd! - before) / 86_400_000;
+		expect(days).toBeGreaterThanOrEqual(90);
+		expect(days).toBeLessThan(90.01);
+		expect(account.entitlements.plan).toBe('plus');
+		expect((await stored(account.user.uid)).trialUsedAt).toBeDefined();
+		q.forEach((s) => s.mockRestore());
+	});
+
+	it('makes a Free account after the end date', async () => {
+		const q = quiet();
+		offer('on', PAST);
+		const { uid } = await signedUp();
+		expect(await planOf(uid)).toBe('free');
+		expect((await stored(uid)).trialOwedAt).toBeUndefined();
+		q.forEach((s) => s.mockRestore());
+	});
+
+	it('never fails a sign-up when Stripe does — Free, logged, retried on the next sign-in', async () => {
+		offer('on');
+		const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const down = async () => {
+			throw new billing.BillingError(503, 'Payments are unavailable — try again', 'stripe_unreachable');
+		};
+		setPayments({ ...memoryPayments(), createTrial: down } satisfies Payments);
+
+		const { cookies } = jar();
+		const account = await accountOps.signUp(ACCOUNT, { cookies, ip: '198.51.100.9' });
+		expect(account.entitlements.plan).toBe('free');
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining('launch trial did not start'), expect.anything());
+		const uid = account.user.uid;
+		expect((await stored(uid)).trialUsedAt).toBeUndefined();
+		expect((await stored(uid)).trialOwedAt).toBeDefined();
+
+		// Still down: the sign-in succeeds, Free.
+		const again = await accountOps.signIn(ACCOUNT, { cookies: jar().cookies, ip: '198.51.100.9' });
+		expect(again.entitlements.plan).toBe('free');
+
+		// Back: the next sign-in starts it.
+		setPayments(memoryPayments());
+		const later = await accountOps.signIn(ACCOUNT, { cookies: jar().cookies, ip: '198.51.100.9' });
+		expect(later.subscription).toMatchObject({ status: 'trialing' });
+		expect(later.entitlements.plan).toBe('plus');
+		log.mockRestore();
+		warn.mockRestore();
+	});
+
+	it('retries on GET /api/me too, once for a burst of reads', async () => {
+		offer('on');
+		const q = quiet();
+		setPayments({
+			...memoryPayments(),
+			createTrial: async () => {
+				throw new billing.BillingError(503, 'down', 'stripe_unreachable');
+			}
+		} satisfies Payments);
+		const { session } = await signedUp();
+
+		const createTrial = vi.fn(memoryPayments().createTrial);
+		setPayments({ ...memoryPayments(), createTrial } satisfies Payments);
+		const reads = await Promise.all([1, 2, 3].map(() => accountOps.readAccount(session)));
+		expect(createTrial).toHaveBeenCalledOnce();
+		for (const r of reads) expect(r.subscription?.status).toBe('trialing');
+		q.forEach((s) => s.mockRestore());
+	});
+
+	it('does not retry once the offer has ended', async () => {
+		offer('on');
+		const q = quiet();
+		setPayments({
+			...memoryPayments(),
+			createTrial: async () => {
+				throw new billing.BillingError(503, 'down', 'stripe_unreachable');
+			}
+		} satisfies Payments);
+		const { session } = await signedUp();
+		setPayments(memoryPayments());
+		offer('on', PAST);
+		const read = await accountOps.readAccount(session);
+		expect(read.entitlements.plan).toBe('free');
+		expect(read.subscription?.status).not.toBe('trialing');
+		q.forEach((s) => s.mockRestore());
+	});
+
+	it('never hands an account made before the offer a trial', async () => {
+		const { session } = await signedUp();
+		const q = quiet();
+		offer('on');
+		const createTrial = vi.fn(memoryPayments().createTrial);
+		setPayments({ ...memoryPayments(), createTrial } satisfies Payments);
+		expect((await accountOps.readAccount(session)).entitlements.plan).toBe('free');
+		expect(createTrial).not.toHaveBeenCalled();
+		q.forEach((s) => s.mockRestore());
+	});
+
+	it('gives one trial an account: a trial that lapsed is not started again', async () => {
+		offer('on');
+		const q = quiet();
+		const { session, uid } = await signedUp();
+		const customerId = (await customerOf(uid))!;
+		await deliver(eventBody({ customerId, subscriptionId: 'sub_x', status: 'canceled', at: NOW }));
+		const createTrial = vi.fn(memoryPayments().createTrial);
+		setPayments({ ...memoryPayments(), createTrial } satisfies Payments);
+		expect((await accountOps.readAccount(session)).entitlements.plan).toBe('free');
+		expect(createTrial).not.toHaveBeenCalled();
+		q.forEach((s) => s.mockRestore());
 	});
 });

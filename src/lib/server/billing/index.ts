@@ -55,10 +55,12 @@ import type { Limit } from '$lib/server/accounts/throttle';
 import { billable, billingConfig } from './config';
 import { forgetPlan, memoPlan, subscriptionFor } from './entitlements';
 import { payments } from './drivers';
+import { customerFor } from './trial';
 import { BillingError } from './ports';
 import type { BillingEvent, PortalFlow, SubscriptionEvent } from './ports';
 
 export { entitlementsFor, forgetPlan, subscriptionFor } from './entitlements';
+export { launchTrial, startTrial } from './trial';
 
 /**
  * Opening a checkout or a portal session is a call to Stripe on someone else's
@@ -166,42 +168,6 @@ export function gatedCache<T extends { maxAge: number; swr?: number }>(spec: T):
 /* ---- Checkout and the portal -------------------------------------------- */
 
 /**
- * The Stripe customer for an account, created and recorded if there is not one.
- *
- * Recorded **before** the browser is sent to Stripe, which is what guarantees
- * the customer-to-account mapping exists before any webhook can refer to it. The
- * alternative — learning it from `checkout.session.completed` — leaves a window
- * where `customer.subscription.created` arrives for a customer nothing can
- * resolve, and the subscription is then silently dropped.
- *
- * The placeholder written here has status `incomplete`, which entitles nothing.
- * It is a mapping, not a grant.
- */
-async function customerFor(stored: StoredAccount): Promise<string> {
-	const existing = stored.subscription?.customerId;
-
-	const customerId = await payments().ensureCustomer({
-		uid: stored.uid,
-		email: stored.email,
-		...(stored.displayName ? { displayName: stored.displayName } : {}),
-		...(existing ? { existing } : {})
-	});
-
-	if (!existing) {
-		await accounts().store.putSubscription(stored.uid, {
-			customerId,
-			status: 'incomplete',
-			cancelAtPeriodEnd: false,
-			cardOnFile: false,
-			// Zero, so the first real event from Stripe always supersedes it.
-			updatedAt: 0
-		});
-	}
-
-	return customerId;
-}
-
-/**
  * `POST /api/billing/checkout` `{ interval, returnTo }`.
  *
  * `interval` is `month` or `year`, or a 422 naming it — never a default,
@@ -290,53 +256,6 @@ export async function openPortal(
 	});
 
 	return { url };
-}
-
-/* ---- The launch trial (#366 calls it) ------------------------------------ */
-
-/**
- * Creates the launch trial for an account: 90 days of Plus on the monthly
- * price, no card, cancelled by Stripe at `trial_end` unless one is added.
- *
- * **Not called from sign-up here.** Wiring it into `signUp`, the offer
- * switch and the retry on the next sign-in are #366's; this is the plumbing
- * it calls (design §4).
- *
- * 1. The customer, created and mapped first (`customerFor`, idempotency key
- *    `customer:<uid>`).
- * 2. The subscription, created by our own authenticated call (idempotency key
- *    `trial:<uid>`, so a retry after a call Stripe completed answers the same
- *    one).
- * 3. Its answer stored through `withSubscription`, the webhook's merge, with
- *    `trialUsedAt` in the same write.
- *
- * One trial an account: an account that has used one, or has ever held a
- * subscription, gets nothing new — it answers what is stored.
- * Throws `BillingError` when Stripe fails, and writes nothing then: the
- * caller (sign-up) logs it and the account stays Free.
- */
-export async function startTrial(uid: string, now = Date.now()): Promise<ApiSubscription | undefined> {
-	if (!billable()) throw new BillingError(404, 'This deployment does not sell subscriptions', 'billing_off');
-
-	const stored = await accounts().store.read(uid);
-	if (!stored) throw new AccountError(404, 'No such account', 'not_found');
-	// A placeholder customer mapping (no `subscriptionId`) is not a subscription.
-	if (stored.trialUsedAt !== undefined || stored.subscription?.subscriptionId) {
-		return subscriptionFor(stored.subscription);
-	}
-
-	const customerId = await customerFor(stored);
-	const trial = await payments().createTrial({ customerId, uid });
-
-	// Read again: `customerFor` may just have written the placeholder, and a
-	// webhook for this very subscription may already have landed.
-	const current = (await accounts().store.read(uid))?.subscription;
-	const record = withSubscription(current, trial) ?? current;
-	if (!record) throw new AccountError(404, 'No such account', 'not_found');
-
-	await accounts().store.putSubscription(uid, record, { trialUsedAt: now });
-	forgetPlan(uid);
-	return subscriptionFor(record);
 }
 
 /* ---- The terms ----------------------------------------------------------- */
