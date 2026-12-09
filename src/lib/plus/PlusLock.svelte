@@ -5,7 +5,7 @@
 	 * panel answered `preview` or `402`; the copy and the slice are theirs.
 	 *
 	 * - `unlock` and `join` open the upgrade sheet for this feature
-	 *   (`plus.openSheet`, which goes to `/plus` until #364 builds the sheet).
+	 *   (`plus.openSheet`, the upgrade sheet #364 mounts in the app layout).
 	 * - `trial` is a link to sign-up, with the offer's line; #366 carries the
 	 *   offer through it.
 	 *

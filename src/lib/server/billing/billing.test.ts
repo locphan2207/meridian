@@ -449,8 +449,9 @@ describe('access', () => {
 		expect(await billing.access(locals(null, true), 'lists')).toBe('preview');
 	});
 
-	it('marks a gated answer private while billing is on', () => {
-		expect(billing.gatedCache({ maxAge: 60 })).toEqual({ maxAge: 60, private: true });
+	it('marks a gated answer private, and not to be reused, while billing is on', () => {
+		// A plan changes: a slice the browser held would outlive the upgrade (#364).
+		expect(billing.gatedCache({ maxAge: 60, swr: 600 })).toEqual({ maxAge: 0, swr: 0, private: true });
 	});
 });
 
