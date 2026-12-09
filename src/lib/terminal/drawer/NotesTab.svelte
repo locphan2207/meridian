@@ -259,7 +259,8 @@
 					{#snippet slice()}
 						<label class="composer-off">
 							<span>New note</span>
-							<textarea disabled placeholder="Write a note on {symbol}…"></textarea>
+							<!-- Disabled: an inactive control, exempt from text contrast (WCAG 1.4.3), drawn dimmed on purpose. -->
+							<textarea disabled placeholder="Write a note on {symbol}…" data-contrast-exempt></textarea>
 						</label>
 					{/snippet}
 				</PlusLock>
