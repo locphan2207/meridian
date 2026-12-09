@@ -3,7 +3,9 @@
 	import { ownerLabel } from '$lib/domain/congress';
 	import { longDate, seatLabel } from '$lib/domain/congressFeed';
 	import { memberSentence, memberStats, mostTraded, paperLine } from '$lib/domain/congressMember';
+	import { isRefusal } from '$lib/domain/failure';
 	import { monthDay } from '$lib/domain/format';
+	import PlusLock from '$lib/plus/PlusLock.svelte';
 	import ChamberNotice from '$lib/politicians/ChamberNotice.svelte';
 	import HoldingsList from '$lib/politicians/HoldingsList.svelte';
 	import MemberMark from '$lib/politicians/MemberMark.svelte';
@@ -31,6 +33,12 @@
 	 * No dollar total anywhere: amounts are the ranges as filed
 	 * (`domain/congressMember.ts`), so the board's "Value as filed" tile is
 	 * not built.
+	 *
+	 * **Plus** (#361). The route refuses a reader without `congress` with a
+	 * `402` before its read, so the page draws the lock in its place — an old
+	 * link, one posted to X included, lands on the lock and never on "No
+	 * member page". A malformed or former member's ID is still the route's
+	 * 404 first, and still the absent state.
 	 */
 
 	const id = $derived(page.params.member ?? '');
@@ -95,7 +103,16 @@
 	Below 768 the side column stacks under the record.
 -->
 <div class="workspace">
-	{#if !view && failure}
+	{#if !view && isRefusal(failure)}
+		<div class="island refused">
+			<a class="back" href="/politicians">{BACK}</a>
+			<PlusLock
+				feature="congress"
+				question="What has this member been trading?"
+				line="A page for each sitting member of the House: six months of trades as a timeline and a table, the filings behind them, and the holdings on their latest annual report."
+			/>
+		</div>
+	{:else if !view && failure}
 		<div class="island">
 			<ErrorPanel title="This member’s page is unavailable" detail={failure.message} onretry={retry} />
 		</div>
@@ -559,6 +576,14 @@
 
 	.absent {
 		margin: 16px;
+	}
+
+	/* The lock in the page's place (#361): the back link, then the card. */
+	.refused {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding: 16px;
 	}
 
 	.state-line {
