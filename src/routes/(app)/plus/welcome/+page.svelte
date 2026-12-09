@@ -96,6 +96,7 @@
 <svelte:head><title>Meridian Plus</title></svelte:head>
 
 <ViewScroll>
+	<div class="island">
 	<section class="welcome" data-state={phase} aria-live="polite">
 		{#if signedOut}
 			<span class="cap">Meridian Plus</span>
@@ -136,9 +137,24 @@
 			</p>
 		{/if}
 	</section>
+	</div>
 </ViewScroll>
 
 <style>
+	.island {
+		flex: 1;
+		display: flex;
+		min-width: 0;
+		border-radius: var(--r-frame);
+		background: var(--panel);
+	}
+
+	@media (max-width: 767px) {
+		.island {
+			border-radius: 0;
+		}
+	}
+
 	.welcome {
 		flex: 1;
 		display: flex;

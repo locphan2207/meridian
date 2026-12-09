@@ -3,7 +3,7 @@
 	import { fly } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { page } from '$app/state';
-	import { replaceState } from '$app/navigation';
+	import { afterNavigate, replaceState } from '$app/navigation';
 
 	import AppFrame from '$lib/shell/AppFrame.svelte';
 	import TopBar from '$lib/shell/TopBar.svelte';
@@ -78,8 +78,9 @@
 	// sheet opened on with `?checkout=closed`. One line says nothing was
 	// charged, the marker leaves the address, and the tab the sheet was opened
 	// on — kept in the browser for the round trip — is the one showing again.
-	// Job 1: the URL is an outside system.
-	$effect(() => {
+	// After a navigation rather than in an effect: on a fresh load an effect
+	// runs before the router can take `replaceState`.
+	afterNavigate(() => {
 		const rest = closedCheckout(page.url);
 		if (!rest) return;
 		const kept = plus.takeReturn(rest.pathname);
