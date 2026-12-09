@@ -27,7 +27,8 @@
  *   upgrade sheet.
  * - `trial` — signed out while the launch offer runs (`terms.offer`
  *   present): **Start 3 months free**, with the offer's line under it. It
- *   leads to sign-up, where #366 starts the trial.
+ *   leads to sign-up and back (`trialHref`); the server starts the trial
+ *   on the new account (#366).
  * - `join` — signed out with no offer: the upgrade sheet's signed-out path.
  *   Plus needs an account (owner, 8 December 2026), so the sheet asks for
  *   one first; the button says what the reader is after, not that step.
@@ -87,5 +88,17 @@ export const LOCK_BUTTONS: Record<LockAction, LockButton> = {
 
 /** "What's in Plus" — the plans page, #363's. */
 export const PLANS_HREF = '/plus';
-/** Where `trial` leads until #366 wires the offer into sign-up. */
+/**
+ * Where `trial` leads: sign-up, which draws the offer's box while
+ * `terms.offer` runs and whose account the server starts the trial on
+ * (#366). The plans page links here bare; a lock passes its own page.
+ */
 export const TRIAL_HREF = '/signup';
+
+/**
+ * `trial`'s link from a lock: sign-up, then back to the page and tab the
+ * lock was on (`returnTarget` in `upgrade.ts`), now open on the trial.
+ */
+export function trialHref(returnTo?: string): string {
+	return returnTo ? `${TRIAL_HREF}?next=${encodeURIComponent(returnTo)}` : TRIAL_HREF;
+}

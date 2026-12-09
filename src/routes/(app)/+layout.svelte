@@ -13,6 +13,7 @@
 	import WatchlistRail from '$lib/shell/watchlist/WatchlistRail.svelte';
 	import SearchOverlay from '$lib/shell/search/SearchOverlay.svelte';
 	import UpgradeSheet from '$lib/plus/UpgradeSheet.svelte';
+	import OfferCorner from '$lib/plus/OfferCorner.svelte';
 	import X from 'phosphor-svelte/lib/X';
 	import { CHECKOUT_CLOSED, closedCheckout } from '$lib/domain/upgrade';
 	import { TAB_LABELS, terminal, type TabId } from '$lib/state/terminal.svelte';
@@ -24,6 +25,7 @@
 	import { watchlist } from '$lib/state/watchlist.svelte';
 	import { session } from '$lib/state/session.svelte';
 	import { plus } from '$lib/state/plus.svelte';
+	import { offer } from '$lib/state/offer.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -83,8 +85,15 @@
 	// `replaceState`) and for the terms: billing off, nothing sells, so the
 	// marker means nothing and is left alone, as it always was.
 	let routed = $state(false);
-	afterNavigate(() => {
+	afterNavigate((nav) => {
 		routed = true;
+		// The launch offer's corner card counts the stocks this browser opens
+		// (#366). The route the page loaded on is remembered but is not an
+		// open, so the card can never appear as a page loads.
+		const symbol = nav.to?.params?.symbol;
+		if (nav.to?.route.id?.startsWith('/(app)/terminal') && symbol) {
+			offer.opened(symbol.toUpperCase(), nav.type === 'enter');
+		}
 	});
 
 	$effect(() => {
@@ -174,6 +183,9 @@
 
 	<!-- The upgrade sheet (#364): drawn only while `plus.sheet` is set. -->
 	<UpgradeSheet />
+
+	<!-- The launch offer's corner card (#366): drawn only while `offer.corner`. -->
+	<OfferCorner />
 
 	{#if plus.toast}
 		<div class="toast" role="status">
