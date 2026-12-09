@@ -60,6 +60,8 @@ import { denialFor, openLists } from '$lib/domain/billing';
 import { noteIndexPreview, symbolNotesPreview } from '$lib/domain/previews';
 import { entitlementsFor, forgetPlan, subscriptionFor } from '$lib/server/billing/entitlements';
 import { syncCustomerEmail } from '$lib/server/billing/customer';
+import { launchOffer } from '$lib/server/billing/offer';
+import { launchTrial } from '$lib/server/billing/trial';
 import { BillingError } from '$lib/server/billing/ports';
 import { screenerUniverse } from '$lib/server/tape';
 import type { ApiAccountExport, ApiExportedNotes } from '$lib/data/api';
@@ -340,15 +342,23 @@ export async function signUp(
 	const credentials = await identity.createUser({ email, password, displayName });
 	const authAt = Date.now();
 
-	const stored = await store.create({
+	const createdAt = Date.now();
+	const created = await store.create({
 		uid: credentials.user.uid,
 		email,
 		displayName,
 		emailVerified: credentials.user.emailVerified,
-		createdAt: Date.now(),
-		seed: await seedOf(body.watchlist)
+		createdAt,
+		seed: await seedOf(body.watchlist),
+		// Decided here, on the server, by the same switch `/api/plus` reads: a
+		// form loaded before the offer's last day and sent after it makes a
+		// Free account (#366).
+		...(launchOffer(createdAt) ? { trialOwedAt: createdAt } : {})
 	});
-	forgetPlan(stored.uid);
+	forgetPlan(created.uid);
+	// The launch trial, after the account exists. Never throws: a Stripe
+	// failure leaves the account Free, logged, and the next sign-in retries.
+	const stored = await launchTrial(created, createdAt);
 
 	const [sessionEndsAt, passwordUpdatedAt] = await Promise.all([
 		establish(caller, credentials, body.remember === true),
@@ -384,7 +394,7 @@ export async function signIn(
 	// A profile can be missing here only if a sign-up failed between creating
 	// the credential and writing the document. Creating it now is the repair,
 	// and it is cheaper than an account that can authenticate and has no data.
-	const stored =
+	const found =
 		(await store.read(credentials.user.uid)) ??
 		(await store.create({
 			uid: credentials.user.uid,
@@ -394,6 +404,9 @@ export async function signIn(
 			createdAt: at,
 			seed: await seedSymbols()
 		}));
+	// The retry for a launch trial a sign-up could not start (#366); nothing
+	// unless the account is owed one and the offer still runs.
+	const stored = await launchTrial(found, at);
 
 	const [sessionEndsAt, passwordUpdatedAt] = await Promise.all([
 		establish(caller, credentials, body.remember === true),
@@ -549,10 +562,13 @@ async function factsOf(session: Session): Promise<SessionFacts> {
 }
 
 export async function readAccount(session: Session | null): Promise<ApiAccount> {
-	const [stored, facts] = await Promise.all([
+	const [found, facts] = await Promise.all([
 		require_(session),
 		session ? factsOf(session) : Promise.resolve({})
 	]);
+	// The launch trial's retry (#366): a no-op unless sign-up owed one that
+	// Stripe did not start and the offer still runs.
+	const stored = await launchTrial(found);
 	// Fire-and-forget: `lastSeenAt` drives one line on a profile screen and is
 	// not worth a round trip in front of the response.
 	void accounts().store.touch(stored.uid, Date.now());

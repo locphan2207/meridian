@@ -62,6 +62,7 @@ export function memoryStore(): AccountStore {
 				lists: [list]
 			};
 			if (input.displayName) account.displayName = input.displayName;
+			if (input.trialOwedAt !== undefined) account.trialOwedAt = input.trialOwedAt;
 
 			accounts.set(input.uid, account);
 			return clone(account);
