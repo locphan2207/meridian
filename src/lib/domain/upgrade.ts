@@ -113,17 +113,22 @@ export function alsoSentence(intent: SheetIntent): string {
 
 /** "$2", "$20", "$2.50" — whole amounts without cents, in the price's own currency. */
 export function formatPrice(price: ApiPrice): string {
-	const major = price.amount / 100;
+	const currency = price.currency.toUpperCase();
 	try {
+		// Stripe's minor units: cents for USD, whole yen for JPY — the currency says how many places.
+		const digits = new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions()
+			.maximumFractionDigits ?? 2;
+		const major = price.amount / 10 ** digits;
 		return new Intl.NumberFormat('en-US', {
 			style: 'currency',
-			currency: price.currency.toUpperCase(),
-			minimumFractionDigits: Number.isInteger(major) ? 0 : 2,
-			maximumFractionDigits: 2
+			currency,
+			minimumFractionDigits: Number.isInteger(major) ? 0 : digits,
+			maximumFractionDigits: digits
 		}).format(major);
 	} catch {
 		// A currency code Intl does not know: the figure and the code, never a guess at a symbol.
-		return `${major.toFixed(Number.isInteger(major) ? 0 : 2)} ${price.currency.toUpperCase()}`;
+		const major = price.amount / 100;
+		return `${major.toFixed(Number.isInteger(major) ? 0 : 2)} ${currency}`;
 	}
 }
 
@@ -132,14 +137,16 @@ const COUNT_WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 
 /**
  * "Two months free": how many whole months a year at the yearly price saves
  * against twelve at the monthly, from the two prices. Nothing when the
- * currencies differ or the year saves less than a month — the label is only
- * ever a sum someone can check.
+ * currencies differ, the year saves less than a month, or the saving is not a
+ * whole number of months — the label is only ever a sum someone can check.
  */
 export function yearlySaving(prices: { month: ApiPrice; year: ApiPrice }): string | undefined {
 	const { month, year } = prices;
-	if (month.currency !== year.currency || month.amount <= 0) return undefined;
-	const months = Math.floor((12 * month.amount - year.amount) / month.amount);
-	if (months < 1 || months > 11) return undefined;
+	if (month.currency.toLowerCase() !== year.currency.toLowerCase() || month.amount <= 0) return undefined;
+	// Whole months only: a saving of a month and a half is not "One month free",
+	// and is left unsaid rather than rounded.
+	const months = (12 * month.amount - year.amount) / month.amount;
+	if (!Number.isInteger(months) || months < 1 || months > 11) return undefined;
 	return `${COUNT_WORDS[months]} month${months === 1 ? '' : 's'} free`;
 }
 
