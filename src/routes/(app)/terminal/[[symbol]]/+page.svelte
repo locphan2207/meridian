@@ -213,8 +213,16 @@
 	 */
 	const noteList = $derived(symbol && notes.status(symbol) === 'ready' ? notes.notes(symbol) : undefined);
 	const noteChip = $derived(noteList?.length || undefined);
+	// A name whose notes answered the Plus lock (#362) offers no composer on
+	// the chart: a box that cannot save is drawn only in the Notes tab, disabled.
 	const noteWrite = $derived(
-		!symbol || !session.settled ? undefined : session.signedIn ? ('write' as const) : ('signin' as const)
+		!symbol || !session.settled
+			? undefined
+			: !session.signedIn
+				? ('signin' as const)
+				: notes.status(symbol) === 'locked'
+					? undefined
+					: ('write' as const)
 	);
 
 	/*

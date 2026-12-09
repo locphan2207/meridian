@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { watchlist } from '$lib/state/watchlist.svelte';
 	import ListRow from './ListRow.svelte';
+	import LockedListRow from './LockedListRow.svelte';
 	import NotesIndex from './NotesIndex.svelte';
 	import SectionFrame from './SectionFrame.svelte';
 
@@ -13,6 +14,10 @@
 	 * edit on either side is on the other in the same frame. The section's own
 	 * state is the account read's; the notes half has its own under it, so a
 	 * failed index never takes the lists with it.
+	 *
+	 * Lists kept past the plan's cap after Plus ended follow the open ones,
+	 * each with its count and a PLUS chip, never its symbols (#362,
+	 * `LockedListRow`).
 	 */
 	let { status, onretry }: { status: 'loading' | 'failed' | 'ready'; onretry: () => void } = $props();
 </script>
@@ -22,6 +27,9 @@
 		<h3 class="section-label eyebrow">Watchlists · {watchlist.lists.length} of {watchlist.cap}</h3>
 		{#each watchlist.lists as list (list.id)}
 			<ListRow {list} />
+		{/each}
+		{#each watchlist.locked as list (list.id)}
+			<LockedListRow {list} />
 		{/each}
 	</div>
 	<NotesIndex />
