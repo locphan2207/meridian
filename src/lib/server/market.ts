@@ -129,7 +129,18 @@ async function snapshot(
 	await prices.ready();
 	const stored = prices.price(sym);
 	if (stored) {
-		const closed = stored.basis === 'close' ? await officialClose(sym, storedClose(stored)) : undefined;
+		// A close the store holds without a move — a store started after the
+		// close, before the screener rolls — is measured by the name's own quote
+		// page, the read the volume below makes anyway (`confirmClose`).
+		const stated =
+			stored.basis === 'close' && stored.pct === undefined
+				? nasdaq
+						.quote(sym)
+						.then((q) => q?.lastClose)
+						.catch(() => undefined)
+				: undefined;
+		const closed =
+			stored.basis === 'close' ? await officialClose(sym, storedClose(stored), await stated) : undefined;
 		const px = closed?.px ?? stored.px;
 		const day = stored.basis === 'live' ? easternOf(stored.at).date : closed?.date;
 		const [range, volume] = await Promise.all([
@@ -198,8 +209,9 @@ const CONFIRM_DAYS = 45;
  * The headline outside the session, confirmed against the official record:
  * the daily bars' close of the calendar's last session and its move from the
  * close before, when the bars hold it; otherwise `held` if it is dated to
- * that session, and its price and date with no move if it is another's
- * (`domain/lastSession.ts` `confirmClose`).
+ * that session — its move, where it has none, from the quote page's
+ * `stated` close of the same session — and its price and date with no move
+ * if it is another's (`domain/lastSession.ts` `confirmClose`).
  *
  * The cost is one daily-bars read a name, the `1M` chart's own cache entry
  * (thirty minutes), and the market calendar, one request every five minutes
@@ -209,14 +221,15 @@ const CONFIRM_DAYS = 45;
  */
 async function officialClose(
 	sym: string,
-	held: ClosedHeadline | undefined
+	held: ClosedHeadline | undefined,
+	stated?: nasdaq.SessionClose
 ): Promise<ClosedHeadline | undefined> {
 	const [calendar, daily] = await Promise.all([
 		nasdaq.marketCalendar().catch(() => null),
 		dailyBars(sym, CONFIRM_DAYS).catch(() => undefined)
 	]);
 	const last = lastSessionDate(calendar ?? undefined, easternOf(Date.now()));
-	const c = confirmClose(last, daily, held);
+	const c = confirmClose(last, daily, held, stated);
 	return (
 		c && {
 			...c,
