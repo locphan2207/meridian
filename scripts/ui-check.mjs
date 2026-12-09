@@ -1585,6 +1585,27 @@ async function phoneTabs(page, where, log) {
 		 * and contrast of its own, and the view is put back so the next pass
 		 * opens where this one did.
 		 */
+		/*
+		 * Meridian Plus (#360): a reader without Ownership sees the five
+		 * largest holders and the lock card, with no Insider or Institutional
+		 * view to switch to. The checks above covered the panel; this one says
+		 * the slice is the one the server sent, every row on screen.
+		 */
+		if (tab === 'ownership' && (await page.locator('#drawer-panel section.lock').count()) > 0) {
+			const top = await page.evaluate(() => {
+				const rows = [...document.querySelectorAll('#drawer-panel .top-row:not(.top-header)')];
+				const empty = !!document.querySelector('#drawer-panel .free .empty');
+				const off = rows.filter((r) => r.getBoundingClientRect().right > innerWidth + 0.5).length;
+				return { rows: rows.length, empty, off };
+			});
+			check(
+				`${where}: the ownership slice draws its holders, or says there are none`,
+				((top.rows > 0 && top.rows <= 5) || top.empty) && top.off === 0,
+				top
+			);
+			continue;
+		}
+
 		if (tab === 'ownership') {
 			const institutional = page.getByRole('tab', { name: 'Institutional', exact: true });
 			if ((await institutional.count()) === 0) {
@@ -1613,6 +1634,26 @@ async function phoneTabs(page, where, log) {
 		 * where it stands, scrolls it into view, and runs the same three
 		 * checks over it rather than riding on the history's.
 		 */
+		/*
+		 * Meridian Plus (#360): a reader without Earnings sees the newest
+		 * print's card inside the lock card, and the other prints and the flow
+		 * as locked tiles — one compact row on a phone (screen 8), all on
+		 * screen. There is no history section, statement or Share to check.
+		 */
+		if (tab === 'earnings' && (await page.locator('#drawer-panel .free .print').count()) > 0) {
+			await page.locator('#drawer-panel .locked-row').scrollIntoViewIfNeeded();
+			await sleep(500);
+			const row = await page.evaluate(() => {
+				const tiles = [...document.querySelectorAll('#drawer-panel .locked-row > *')];
+				const tops = new Set(tiles.map((t) => Math.round(t.getBoundingClientRect().top)));
+				const off = tiles.filter((t) => t.getBoundingClientRect().right > innerWidth + 0.5).length;
+				return { tiles: tiles.length, rows: tops.size, off };
+			});
+			check(`${where}: the earnings slice's locked tiles are one row, on screen`, row.tiles > 0 && row.rows === 1 && row.off === 0, row);
+			await shot(page, `${where.replace(' ', '-')}-earnings-lock`);
+			continue;
+		}
+
 		if (tab === 'earnings') {
 			/*
 			 * Below 768 the four bar cards are a 2×2 grid (#242), not a strip
@@ -1646,7 +1687,7 @@ async function phoneTabs(page, where, log) {
 			);
 			await page
 				.waitForSelector(
-					'section[aria-label="Income statement"] :is(.sankey, .stated, [role="alert"])',
+					'section[aria-label="Income statement"] :is(.sankey, .stated, [role="alert"], .lock)',
 					{ timeout: 30000 }
 				)
 				.catch(() => {});
