@@ -1,6 +1,7 @@
 <script lang="ts">
 	import NoteText from '$lib/notes/NoteText.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import PlusChip from '$lib/ui/PlusChip.svelte';
 	import { notePreview, notesCount, writtenDay } from '$lib/domain/accountPage';
 	import { sortNoteIndex } from '$lib/domain/notes';
 	import { notesHref } from '$lib/domain/notesLink';
@@ -21,13 +22,20 @@
 	 *
 	 * The page's load effect asks for the index (`notes.loadIndex()`); this
 	 * draws whatever has answered.
+	 *
+	 * Behind the Plus lock (#362) the index answers counts and dates only
+	 * (`notes.lockedIndex`): each name is drawn with its day and count and a
+	 * PLUS chip where its first line was — kept, never shown — and links to
+	 * the name's Notes tab, which draws the lock.
 	 */
 
 	const status = $derived(notes.indexStatus);
 	const rows = $derived(notes.index ? sortNoteIndex(notes.index) : undefined);
+	const lockedRows = $derived(notes.lockedIndex ? [...notes.lockedIndex].sort((a, b) => b.latestAt - a.latestAt) : undefined);
 	const now = Date.now();
 	/** "Notes · 3 names"; just "Notes" until there is a name to count. */
-	const eyebrow = $derived(rows?.length ? `Notes · ${rows.length} ${rows.length === 1 ? 'name' : 'names'}` : 'Notes');
+	const named = $derived(rows?.length ?? lockedRows?.length ?? 0);
+	const eyebrow = $derived(named ? `Notes · ${named} ${named === 1 ? 'name' : 'names'}` : 'Notes');
 </script>
 
 <div class="half">
@@ -52,6 +60,23 @@
 								{/if}
 							</span>
 							<span class="day">{writtenDay(row.latest.writtenAt, now)}</span>
+							<span class="count">{notesCount(row.count)}</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	{:else if lockedRows}
+		{#if lockedRows.length === 0}
+			<p class="quiet">No notes yet.</p>
+		{:else}
+			<ul class="index">
+				{#each lockedRows as row (row.symbol)}
+					<li>
+						<a class="note" href={notesHref(row.symbol)}>
+							<span class="symbol">{row.symbol}</span>
+							<span class="first"><span class="line kept">Kept</span><PlusChip /></span>
+							<span class="day">{writtenDay(row.latestAt, now)}</span>
 							<span class="count">{notesCount(row.count)}</span>
 						</a>
 					</li>
@@ -158,6 +183,10 @@
 
 	.tag {
 		flex: none;
+	}
+
+	.line.kept {
+		color: var(--ink-label);
 	}
 
 	.day,
