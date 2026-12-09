@@ -6,7 +6,8 @@
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import Trash from 'phosphor-svelte/lib/Trash';
 	import { MAX_LIST_NAME } from '$lib/domain/account';
-	import { listNames, lockedListLock, NEW_LIST_REASON } from '$lib/domain/plusKept';
+	import { endedOn, listNames, lockedListLock, NEW_LIST_REASON } from '$lib/domain/plusKept';
+	import { session } from '$lib/state/session.svelte';
 	import { plus } from '$lib/state/plus.svelte';
 	import PlusChip from '$lib/ui/PlusChip.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
@@ -269,7 +270,7 @@
 		</button>
 	{/each}
 	{#each watchlist.locked as list (list.id)}
-		{@const lock = lockedListLock(list.name, list.count)}
+		{@const lock = lockedListLock(list.name, list.count, endedOn(session.subscription?.endedAt))}
 		<button
 			class="item locked"
 			role="menuitem"

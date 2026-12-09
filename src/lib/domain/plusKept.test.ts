@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FREE_LISTS, PLUS_LISTS } from './account';
-import { keptNoteLabel, listNames, lockedListLock, NEW_LIST_REASON, newListOffer, notesLock } from './plusKept';
+import { endedOn, keptNoteLabel, listNames, lockedListLock, NEW_LIST_REASON, newListOffer, notesLock } from './plusKept';
 
 const LA = 'America/Los_Angeles';
 
@@ -46,6 +46,7 @@ describe('the words', () => {
 		const lock = lockedListLock('Dividend', 12);
 		expect(lock.question).toBe('Dividend is kept');
 		expect(lock.line).toContain('12 names');
+		expect(lockedListLock('Dividend', 12, 'Dec 09 2026').line).toContain('Plus ended on Dec 09 2026');
 	});
 
 	it('offers a notebook to a reader who never had notes', () => {
@@ -58,6 +59,11 @@ describe('the words', () => {
 		expect(notesLock('NVDA', 3).line).toMatch(/^Saved, not deleted\./);
 		expect(notesLock('NVDA', 3, 'Dec 9').line).toContain('Plus ended on Dec 9; renew it');
 		expect(notesLock('NVDA', 3).line).not.toContain('ended on');
+	});
+
+	it('words the end day only when there is one', () => {
+		expect(endedOn(undefined)).toBeUndefined();
+		expect(endedOn(Date.UTC(2026, 11, 9, 18), LA)).toBe('Dec 09 2026');
 	});
 
 	it('dates a kept note and says nothing else of it', () => {
