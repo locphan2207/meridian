@@ -63,6 +63,9 @@ describe('the prices', () => {
 		expect(formatPrice(usd(2000))).toBe('$20');
 		expect(formatPrice(usd(250))).toBe('$2.50');
 		expect(formatPrice({ amount: 200, currency: 'zzz' })).toMatch(/2/);
+		// Zero-decimal currencies are whole units in Stripe's minor units.
+		expect(formatPrice({ amount: 300, currency: 'jpy' })).toBe('¥300');
+		expect(formatPrice({ amount: 499, currency: 'EUR' })).toBe('€4.99');
 	});
 
 	it('computes "Two months free" from the two prices, never states it', () => {

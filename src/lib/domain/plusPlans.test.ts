@@ -4,51 +4,14 @@ import {
 	BILLING_HREF,
 	currencyLine,
 	longDate,
-	monthsFree,
 	planCtas,
 	plansReader,
-	price,
 	priceNote,
 	SIGNUP_HREF
 } from './plusPlans';
 import { TRIAL_HREF } from './plusLock';
 
 const USD = { month: { amount: 200, currency: 'usd' }, year: { amount: 2000, currency: 'usd' } };
-
-describe('price', () => {
-	it("prints Stripe's minor units, dropping whole cents", () => {
-		expect(price(USD.month)).toBe('$2');
-		expect(price(USD.year)).toBe('$20');
-		expect(price({ amount: 250, currency: 'usd' })).toBe('$2.50');
-		expect(price({ amount: 499, currency: 'EUR' })).toBe('€4.99');
-	});
-
-	it('reads a zero-decimal currency in whole units', () => {
-		expect(price({ amount: 300, currency: 'jpy' })).toBe('¥300');
-	});
-
-	it('is no figure rather than a wrong one', () => {
-		expect(price(undefined)).toBeUndefined();
-		expect(price({ amount: 2.5, currency: 'usd' })).toBeUndefined();
-		expect(price({ amount: -1, currency: 'usd' })).toBeUndefined();
-		expect(price({ amount: 200, currency: 'not-a-currency' })).toBeUndefined();
-	});
-});
-
-describe('monthsFree', () => {
-	it('is computed from the two prices', () => {
-		expect(monthsFree(USD)).toBe(2);
-		expect(monthsFree({ month: { amount: 500, currency: 'usd' }, year: { amount: 5000, currency: 'usd' } })).toBe(2);
-		expect(monthsFree({ month: { amount: 300, currency: 'usd' }, year: { amount: 3300, currency: 'usd' } })).toBe(1);
-	});
-
-	it('is absent when it is not a whole saving in one currency', () => {
-		expect(monthsFree(undefined)).toBeUndefined();
-		expect(monthsFree({ month: USD.month, year: { amount: 2400, currency: 'usd' } })).toBeUndefined();
-		expect(monthsFree({ month: USD.month, year: { amount: 2100, currency: 'usd' } })).toBeUndefined();
-		expect(monthsFree({ month: USD.month, year: { amount: 2000, currency: 'eur' } })).toBeUndefined();
-	});
-});
 
 describe('priceNote', () => {
 	it("says the yearly saving in words, from the prices", () => {
