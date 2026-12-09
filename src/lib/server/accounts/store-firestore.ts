@@ -188,6 +188,9 @@ async function readAll(store: Firestore, uid: string): Promise<StoredAccount | n
 	if (typeof data.trialUsedAt === 'number' && Number.isFinite(data.trialUsedAt)) {
 		account.trialUsedAt = data.trialUsedAt;
 	}
+	if (typeof data.trialOwedAt === 'number' && Number.isFinite(data.trialOwedAt)) {
+		account.trialOwedAt = data.trialOwedAt;
+	}
 
 	return account;
 }
@@ -235,7 +238,8 @@ export function firestoreStore(): AccountStore {
 				displayName: input.displayName ?? null,
 				emailVerified: input.emailVerified,
 				createdAt: input.createdAt,
-				lastSeenAt: input.createdAt
+				lastSeenAt: input.createdAt,
+				...(input.trialOwedAt !== undefined ? { trialOwedAt: input.trialOwedAt } : {})
 			});
 			batch.set(user.collection('prefs').doc(PREFS_DOC), {
 				...DEFAULT_PREFS,

@@ -2233,9 +2233,10 @@ export interface ApiPrice {
 /**
  * `GET /api/plus` — the terms, the same for everyone, so `public`.
  *
- * `prices` are #358's (read from Stripe's own price objects) and `offer` is
- * #366's; both are absent until those land, and absent whenever billing is
- * off or the read failed.
+ * `prices` are #358's (read from Stripe's own price objects), absent when
+ * billing is off or the read failed. `offer` is #366's launch offer, present
+ * only while `LAUNCH_OFFER=on` runs (through `LAUNCH_OFFER_UNTIL`) and
+ * billing sells (`server/billing/offer.ts`).
  */
 export interface ApiPlusTerms {
 	billable: boolean;
