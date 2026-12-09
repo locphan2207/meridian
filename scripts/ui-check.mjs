@@ -2063,6 +2063,9 @@ async function suitePhone(browser) {
 		// The Plus lock UI (#359): the chip, the dot, the locked tile and the
 		// lock card in its three button states, on its dev-only page.
 		['plus-components', '/dev/plus'],
+		// The plans page (#363): the cards, and the side-by-side table in its
+		// own sideways box. With billing off the route is the terminal.
+		['plans', '/plus'],
 		// Stripe's success_url (#364): signed out it asks for a sign-in; billing
 		// off it goes straight back to the page it names.
 		['plus-welcome', '/plus/welcome?return=%2Fterminal%2FNVDA%2Fearnings']
@@ -4509,7 +4512,9 @@ async function suiteContrast(browser) {
 		['notes-components', '/dev/notes'],
 		// The Plus lock UI (#359): the chip, the dot, the locked tile and the
 		// lock card in its three button states, on its dev-only page.
-		['plus-components', '/dev/plus']
+		['plus-components', '/dev/plus'],
+		// The plans page (#363), at desk width.
+		['plans', '/plus']
 	]) {
 		const view = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 		const viewLog = instrument(view);

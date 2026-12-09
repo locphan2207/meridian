@@ -29,6 +29,7 @@ import type { ApiPlusTerms, ApiPrice, ApiSubscription } from '$lib/data/api';
 import { planOf } from './billing';
 import { FREE_LISTS, PLUS_LISTS } from './account';
 import { monthDayYear, readerClock } from './format';
+import { formatPrice } from './upgrade';
 
 export type BillingState = 'active' | 'trial' | 'past_due' | 'ending' | 'free';
 
@@ -44,14 +45,9 @@ export function billingState(subscription: Pick<ApiSubscription, 'status' | 'can
 	return subscription.status === 'trialing' ? 'trial' : 'active';
 }
 
-/** `{ amount: 200, currency: 'usd' }` → `$2`; `$2.50` when there are cents. */
+/** `{ amount: 200, currency: 'usd' }` → `$2`; `$2.50` when there are cents — `formatPrice`'s words, the one formatter. */
 export function priceWords(price: ApiPrice): string {
-	const major = price.amount / 100;
-	return new Intl.NumberFormat('en-US', {
-		style: 'currency',
-		currency: price.currency.toUpperCase(),
-		minimumFractionDigits: Number.isInteger(major) ? 0 : 2
-	}).format(major);
+	return formatPrice(price);
 }
 
 /** An instant as the reader's day: `Mar 09 2027`. */

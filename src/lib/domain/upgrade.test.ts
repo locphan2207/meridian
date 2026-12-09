@@ -63,12 +63,17 @@ describe('the prices', () => {
 		expect(formatPrice(usd(2000))).toBe('$20');
 		expect(formatPrice(usd(250))).toBe('$2.50');
 		expect(formatPrice({ amount: 200, currency: 'zzz' })).toMatch(/2/);
+		// Zero-decimal currencies are whole units in Stripe's minor units.
+		expect(formatPrice({ amount: 300, currency: 'jpy' })).toBe('¥300');
+		expect(formatPrice({ amount: 499, currency: 'EUR' })).toBe('€4.99');
 	});
 
 	it('computes "Two months free" from the two prices, never states it', () => {
 		expect(yearlySaving({ month: usd(200), year: usd(2000) })).toBe('Two months free');
 		expect(yearlySaving({ month: usd(200), year: usd(2200) })).toBe('One month free');
 		expect(yearlySaving({ month: usd(200), year: usd(2400) })).toBeUndefined();
+		// A month and a half is not rounded down to "One month free".
+		expect(yearlySaving({ month: usd(200), year: usd(2100) })).toBeUndefined();
 		expect(yearlySaving({ month: usd(200), year: { amount: 2000, currency: 'eur' } })).toBeUndefined();
 	});
 
