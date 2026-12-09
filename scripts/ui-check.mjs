@@ -274,6 +274,25 @@ function instrument(page) {
 		 * The body is read asynchronously, and `assertClean` waits for it.
 		 */
 		const path = new URL(url).pathname;
+
+		/*
+		 * A 402 from our own `/api/*` with the Plus body — `{ source: 'plus',
+		 * code: 'payment_required' }`, `requireFeature`'s — is the paywall
+		 * answering a reader who is not entitled, which the page draws as the
+		 * lock (a member page, the income statement). Not a failure; any other
+		 * 402 still is. Only reachable with billing on (#361).
+		 */
+		if (status === 402 && path.startsWith('/api/')) {
+			log.pending.push(
+				r
+					.json()
+					.then((body) => {
+						if (body?.source !== 'plus' || body?.code !== 'payment_required') log.failed.push(`${status} ${url}`);
+					})
+					.catch(() => log.failed.push(`${status} ${url}`))
+			);
+			return;
+		}
 		if (status === 502 && path.startsWith('/api/')) {
 			log.pending.push(
 				r
@@ -1586,6 +1605,27 @@ async function phoneTabs(page, where, log) {
 		 * and contrast of its own, and the view is put back so the next pass
 		 * opens where this one did.
 		 */
+		/*
+		 * Meridian Plus (#360): a reader without Ownership sees the five
+		 * largest holders and the lock card, with no Insider or Institutional
+		 * view to switch to. The checks above covered the panel; this one says
+		 * the slice is the one the server sent, every row on screen.
+		 */
+		if (tab === 'ownership' && (await page.locator('#drawer-panel section.lock').count()) > 0) {
+			const top = await page.evaluate(() => {
+				const rows = [...document.querySelectorAll('#drawer-panel .top-row:not(.top-header)')];
+				const empty = !!document.querySelector('#drawer-panel .free .empty');
+				const off = rows.filter((r) => r.getBoundingClientRect().right > innerWidth + 0.5).length;
+				return { rows: rows.length, empty, off };
+			});
+			check(
+				`${where}: the ownership slice draws its holders, or says there are none`,
+				((top.rows > 0 && top.rows <= 5) || top.empty) && top.off === 0,
+				top
+			);
+			continue;
+		}
+
 		if (tab === 'ownership') {
 			const institutional = page.getByRole('tab', { name: 'Institutional', exact: true });
 			if ((await institutional.count()) === 0) {
@@ -1614,6 +1654,26 @@ async function phoneTabs(page, where, log) {
 		 * where it stands, scrolls it into view, and runs the same three
 		 * checks over it rather than riding on the history's.
 		 */
+		/*
+		 * Meridian Plus (#360): a reader without Earnings sees the newest
+		 * print's card inside the lock card, and the other prints and the flow
+		 * as locked tiles — one compact row on a phone (screen 8), all on
+		 * screen. There is no history section, statement or Share to check.
+		 */
+		if (tab === 'earnings' && (await page.locator('#drawer-panel .free .print').count()) > 0) {
+			await page.locator('#drawer-panel .locked-row').scrollIntoViewIfNeeded();
+			await sleep(500);
+			const row = await page.evaluate(() => {
+				const tiles = [...document.querySelectorAll('#drawer-panel .locked-row > *')];
+				const tops = new Set(tiles.map((t) => Math.round(t.getBoundingClientRect().top)));
+				const off = tiles.filter((t) => t.getBoundingClientRect().right > innerWidth + 0.5).length;
+				return { tiles: tiles.length, rows: tops.size, off };
+			});
+			check(`${where}: the earnings slice's locked tiles are one row, on screen`, row.tiles > 0 && row.rows === 1 && row.off === 0, row);
+			await shot(page, `${where.replace(' ', '-')}-earnings-lock`);
+			continue;
+		}
+
 		if (tab === 'earnings') {
 			/*
 			 * Below 768 the four bar cards are a 2×2 grid (#242), not a strip
@@ -1647,7 +1707,7 @@ async function phoneTabs(page, where, log) {
 			);
 			await page
 				.waitForSelector(
-					'section[aria-label="Income statement"] :is(.sankey, .stated, [role="alert"])',
+					'section[aria-label="Income statement"] :is(.sankey, .stated, [role="alert"], .lock)',
 					{ timeout: 30000 }
 				)
 				.catch(() => {});
@@ -1932,6 +1992,51 @@ async function suitePhone(browser) {
 	}
 
 	/*
+	 * The upgrade sheet (#364) on a phone: a bottom sheet with "Not now",
+	 * opened as a lock opens it (`plus.openSheet`, read from the dev server's
+	 * own module). Billing on, the three checks; billing off, it must not
+	 * open at all — a build that sells nothing draws no price.
+	 */
+	{
+		const sheetPage = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+		const sheetLog = instrument(sheetPage);
+		await open(sheetPage, '/terminal/NVDA');
+		await sleep(3500);
+		const billable = await sheetPage.evaluate(async () => {
+			const { plus } = await import('/src/lib/state/plus.svelte.ts');
+			for (let i = 0; i < 40 && !plus.terms; i++) await new Promise((r) => setTimeout(r, 250));
+			plus.openSheet('earnings');
+			return plus.terms?.billable === true;
+		});
+		await sleep(600);
+		const open_ = await sheetPage.evaluate(() => !!document.querySelector('dialog.sheet[open]'));
+		if (!billable) {
+			check('phone: billing off, the upgrade sheet does not open', !open_, {});
+		} else {
+			check('phone: the upgrade sheet opens from a lock', open_, {});
+			const sheet = await sheetPage.evaluate(() => {
+				const d = document.querySelector('dialog.sheet[open]');
+				const r = d?.getBoundingClientRect();
+				const notNow = [...(d?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === 'Not now');
+				return r && { left: r.left, right: r.right, bottom: Math.round(r.bottom), notNow: !!notNow && notNow.getClientRects().length > 0 };
+			});
+			check('phone: the upgrade sheet is a bottom sheet across the screen', !!sheet && sheet.left === 0 && sheet.right === 390 && sheet.bottom === 844, sheet);
+			check('phone: the upgrade sheet offers "Not now"', !!sheet?.notNow, sheet);
+			const across = await sideways(sheetPage);
+			check('phone: the upgrade sheet does not scroll sideways', across.length === 0, across.slice(0, 6));
+			const small = await underFloor(sheetPage);
+			check('phone: the upgrade sheet has no text under 11px', small.length === 0, small.slice(0, 6));
+			await contrastCheck(sheetPage, 'phone: upgrade sheet');
+			await shot(sheetPage, 'phone-upgrade-sheet');
+			await sheetPage.keyboard.press('Escape');
+			await sleep(300);
+			check('phone: Escape closes the upgrade sheet', !(await sheetPage.$('dialog.sheet[open]')), {});
+		}
+		await assertClean(sheetLog, 'phone: upgrade sheet');
+		await sheetPage.close();
+	}
+
+	/*
 	 * The other four views, and the two overlays that only exist on a phone.
 	 *
 	 * Macro is the one that had never been drawn narrow at all — it stacks its
@@ -1957,7 +2062,10 @@ async function suitePhone(browser) {
 		['notes-components', '/dev/notes'],
 		// The Plus lock UI (#359): the chip, the dot, the locked tile and the
 		// lock card in its three button states, on its dev-only page.
-		['plus-components', '/dev/plus']
+		['plus-components', '/dev/plus'],
+		// Stripe's success_url (#364): signed out it asks for a sign-in; billing
+		// off it goes straight back to the page it names.
+		['plus-welcome', '/plus/welcome?return=%2Fterminal%2FNVDA%2Fearnings']
 	]) {
 		const view = await browser.newPage({
 			viewport: { width: 390, height: 844 },

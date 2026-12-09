@@ -13,13 +13,31 @@
 	 * the institution that publishes it.
 	 */
 	interface Props {
-		rates: ApiPolicyRates | undefined;
+		rates: Partial<ApiPolicyRates> | undefined;
 		next: ApiFomcMeeting | undefined;
 		sessions: number | undefined;
 		pending: boolean;
+		/**
+		 * The free slice (#361): the band dated by the day it was set, and no
+		 * EFFR or SOFR, which the server withheld — not drawn as dashes, which
+		 * would say the desk published none.
+		 */
+		preview?: boolean;
 	}
 
-	let { rates, next, sessions, pending }: Props = $props();
+	let { rates, next, sessions, pending, preview = false }: Props = $props();
+
+	/**
+	 * "Set Sep 17", from the New York Fed's history (`rangeSince`); the year
+	 * too when it is not the effective date's. Absent, the card keeps
+	 * "Effective {date}" — never a guessed date.
+	 */
+	const set = $derived.by(() => {
+		const since = rates?.rangeSince;
+		if (!preview || !since) return undefined;
+		const year = since.slice(0, 4);
+		return rates?.effectiveDate?.startsWith(year) ? monthDay(since) : `${monthDay(since)}, ${year}`;
+	});
 
 	const band = $derived(
 		rates?.targetLow !== undefined && rates?.targetHigh !== undefined
@@ -53,17 +71,21 @@
 		</p>
 	{/if}
 	<p class="caption">
-		{#if rates?.effectiveDate}
+		{#if set}
+			Set {set}
+		{:else if rates?.effectiveDate}
 			Effective {monthDay(rates.effectiveDate)}
 		{:else}
 			&nbsp;
 		{/if}
 	</p>
 
-	<dl class="rates">
-		<div><dt class="mini">EFFR</dt><dd class="figure">{numOr(rates?.effr)}%</dd></div>
-		<div><dt class="mini">SOFR</dt><dd class="figure">{numOr(rates?.sofr)}%</dd></div>
-	</dl>
+	{#if !preview}
+		<dl class="rates">
+			<div><dt class="mini">EFFR</dt><dd class="figure">{numOr(rates?.effr)}%</dd></div>
+			<div><dt class="mini">SOFR</dt><dd class="figure">{numOr(rates?.sofr)}%</dd></div>
+		</dl>
+	{/if}
 </section>
 
 <section class="block island" aria-labelledby="macro-next">
