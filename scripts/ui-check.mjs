@@ -2037,6 +2037,117 @@ async function suitePhone(browser) {
 	}
 
 	/*
+	 * The launch offer (#366) on a phone. The sign-up form's box and its
+	 * button; the corner card after a second stock is opened, inside the
+	 * screen and clear of the tab bar, closed and remembered across a
+	 * reload. With no offer — `LAUNCH_OFFER` unset, or billing off — the form
+	 * reads as before and no card is drawn after two stocks.
+	 * `BILLING_DRIVER=memory LAUNCH_OFFER=on npm run check:ui -- --only=phone`
+	 * draws the offer.
+	 */
+	{
+		const termsOffer = async (pg) =>
+			pg.evaluate(async () => {
+				const { plus } = await import('/src/lib/state/plus.svelte.ts');
+				for (let i = 0; i < 40 && !plus.terms; i++) await new Promise((r) => setTimeout(r, 250));
+				return plus.terms?.offer ?? null;
+			});
+
+		const signup = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+		const signupLog = instrument(signup);
+		await open(signup, '/signup');
+		await sleep(2500);
+		const offerOn = (await termsOffer(signup)) !== null;
+		await sleep(300);
+		const form = await signup.evaluate(() => {
+			const box = document.querySelector('form .offer');
+			const submit = document.querySelector('form button[type="submit"]');
+			return { box: box?.textContent?.replace(/\s+/g, ' ').trim() ?? null, submit: submit?.textContent?.trim() };
+		});
+		if (offerOn) {
+			check(
+				'phone: sign-up draws the launch offer box, dated, with no placeholder',
+				!!form.box && /^Your first 3 months of Plus are free No card\. On [A-Z][a-z]+ \d{1,2}, \d{4} you move to Free, unless you choose a plan\./.test(form.box) && !/\[|\]/.test(form.box),
+				form
+			);
+			check('phone: sign-up\'s button reads "Create account — start free months"', form.submit === 'Create account — start free months', form);
+			const across = await sideways(signup);
+			check('phone: the sign-up offer box does not scroll sideways', across.length === 0, across.slice(0, 6));
+			const small = await underFloor(signup);
+			check('phone: the sign-up offer box has no text under 11px', small.length === 0, small.slice(0, 6));
+			await contrastCheck(signup, 'phone: sign-up offer box');
+			await shot(signup, 'phone-signup-offer');
+		} else {
+			check('phone: no offer, sign-up draws no offer box and its own button', form.box === null && form.submit === 'Create account', form);
+		}
+		await assertClean(signupLog, 'phone: sign-up offer');
+		await signup.close();
+
+		const corner = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+		const cornerLog = instrument(corner);
+		// A client-side open, as a watchlist row or a search result makes one.
+		const openStock = async (symbol) => {
+			await corner.evaluate((s) => {
+				const a = document.createElement('a');
+				a.href = `/terminal/${s}`;
+				document.body.append(a);
+				a.click();
+				a.remove();
+			}, symbol);
+			await sleep(2500);
+		};
+		const drawn = () => corner.evaluate(() => !!document.querySelector('section.corner'));
+
+		await open(corner, '/terminal/AAPL');
+		await sleep(3500);
+		await termsOffer(corner);
+		check('phone: the corner card is not drawn as the page loads', !(await drawn()), {});
+		await openStock('NVDA');
+		if (offerOn) {
+			check('phone: the corner card appears after a second stock is opened', await drawn(), {});
+			const box = await corner.evaluate(() => {
+				const c = document.querySelector('section.corner');
+				const r = c?.getBoundingClientRect();
+				const bar = document.querySelector('.bottom-tabs')?.getBoundingClientRect();
+				return r && {
+					left: Math.round(r.left),
+					right: Math.round(r.right),
+					bottom: Math.round(r.bottom),
+					barTop: bar ? Math.round(bar.top) : undefined,
+					modal: !!c.closest('dialog') || c.getAttribute('aria-modal') === 'true',
+					text: c.textContent.replace(/\s+/g, ' ').trim()
+				};
+			});
+			check(
+				'phone: the corner card sits inside the 16px gutters and clear of the tab bar',
+				!!box && box.left >= 16 && box.right <= 374 && (box.barTop === undefined || box.bottom <= box.barTop),
+				box
+			);
+			check('phone: the corner card is not modal', !!box && !box.modal, box);
+			check('phone: the corner card reads its one line and Create account', !!box && /3 months of Plus, free with an account/.test(box.text) && /Create account$/.test(box.text), box);
+			const across = await sideways(corner);
+			check('phone: the corner card does not scroll sideways', across.length === 0, across.slice(0, 6));
+			const small = await underFloor(corner);
+			check('phone: the corner card has no text under 11px', small.length === 0, small.slice(0, 6));
+			await contrastCheck(corner, 'phone: corner card');
+			await shot(corner, 'phone-offer-corner');
+
+			await corner.locator('section.corner button[aria-label="Dismiss the offer"]').click();
+			await sleep(300);
+			check('phone: dismissing the corner card closes it', !(await drawn()), {});
+			await corner.reload();
+			await sleep(3500);
+			await openStock('MSFT');
+			await openStock('AMZN');
+			check('phone: a dismissed corner card stays gone after a reload and two more stocks', !(await drawn()), {});
+		} else {
+			check('phone: no offer, no corner card after two stocks', !(await drawn()), {});
+		}
+		await assertClean(cornerLog, 'phone: corner card');
+		await corner.close();
+	}
+
+	/*
 	 * The other four views, and the two overlays that only exist on a phone.
 	 *
 	 * Macro is the one that had never been drawn narrow at all — it stacks its
@@ -2196,6 +2307,22 @@ async function phonePlusLocks(browser) {
 	const email = `check-ui-plus-${Date.now()}@example.com`;
 	await req.post(`${BASE}/api/auth/signup`, { data: { fullName: 'Check Plus', email, password: 'check-ui-password-1', remember: false } });
 	const uid = (await (await req.get(`${BASE}/api/me`)).json()).user?.uid;
+	// While the launch offer runs (#366) the sign-up is a trial; it ends by
+	// its webhook first, so this is the Free account the locks are drawn for.
+	// Stamped the second after the trial and waited out, so the checkout
+	// below is newer still.
+	if (terms.offer) {
+		const at = Math.ceil(Date.now() / 1000) + 1;
+		const end = JSON.stringify({
+			id: `evt_check_trial_${at}`,
+			type: 'customer.subscription.deleted',
+			created: at,
+			data: { object: { id: 'sub_check_trial', customer: `cus_memory_${uid}`, status: 'canceled', cancel_at_period_end: false, current_period_end: at, metadata: { uid } } }
+		});
+		const signed = `t=${at},v1=${createHmac('sha256', 'whsec_memory').update(`${at}.${end}`).digest('hex')}`;
+		await req.post(`${BASE}/api/billing/webhook`, { data: end, headers: { 'stripe-signature': signed, 'content-type': 'application/json' } });
+		await sleep(2200);
+	}
 	await req.post(`${BASE}/api/me/lists`, { data: { name: 'Semis' } });
 
 	const page = await context.newPage();
@@ -2307,7 +2434,9 @@ async function phoneBilling(browser) {
 		active: { status: 'active', interval: 'month', currentPeriodEnd: now + 30 * DAY, cancelAtPeriodEnd: false, cardOnFile: true },
 		trial: { status: 'trialing', interval: 'month', trialEnd: now + 90 * DAY, currentPeriodEnd: now + 90 * DAY, cancelAtPeriodEnd: false, cardOnFile: false },
 		past_due: { status: 'past_due', interval: 'year', currentPeriodEnd: now + 300 * DAY, cancelAtPeriodEnd: false, cardOnFile: true },
-		ending: { status: 'active', interval: 'month', currentPeriodEnd: now + 12 * DAY, cancelAtPeriodEnd: true, cardOnFile: true }
+		ending: { status: 'active', interval: 'month', currentPeriodEnd: now + 12 * DAY, cancelAtPeriodEnd: true, cardOnFile: true },
+		// The launch trial's last week (#366): the reminder in the trial's line.
+		'trial-reminder': { status: 'trialing', interval: 'month', trialEnd: now + 5 * DAY, currentPeriodEnd: now + 5 * DAY, cancelAtPeriodEnd: false, cardOnFile: false }
 	};
 	for (const [state, subscription] of Object.entries(states)) {
 		const page = await context.newPage();
@@ -2328,6 +2457,13 @@ async function phoneBilling(browser) {
 		const text = await page.locator('#billing').innerText().catch(() => '');
 		check(`phone: ${where} is drawn`, text.length > 0);
 		check(`phone: ${where} has no bracketed placeholder`, !/\[[A-Za-z ]+\]/.test(text), { text: text.slice(0, 200) });
+		if (state === 'trial-reminder') {
+			check(
+				'phone: a trial in its last week says when it ends and what keeping it costs',
+				/Your free Plus ends on [A-Z][a-z]+ \d{1,2}, \d{4}\. Keep it for \$2 a month or \$20 a year\./.test(text),
+				{ text: text.slice(0, 300) }
+			);
+		}
 		const across = await sideways(page);
 		check(`phone: ${where} does not scroll sideways`, across.length === 0, across.slice(0, 6));
 		const tiny = await underFloor(page);
@@ -2337,6 +2473,38 @@ async function phoneBilling(browser) {
 		await contrastCheck(page, `phone: ${where}`);
 		await assertClean(log, `phone: ${where}`);
 		await shot(page, `phone-account-billing-${state}`);
+
+		/*
+		 * The account notice's reminder (#366), on the terminal: from seven
+		 * days before a no-card trial ends, with Keep Plus; dismissed, gone
+		 * for the rest of the day, a reload included.
+		 */
+		if (state === 'trial-reminder' || state === 'trial') {
+			await open(page, '/terminal/NVDA');
+			await page.waitForSelector('.notice.reminder', { timeout: 10000 }).catch(() => {});
+			const notice = await page.evaluate(() => {
+				const n = document.querySelector('.notice.reminder');
+				return n && { text: n.textContent.replace(/\s+/g, ' ').trim(), keep: !!n.querySelector('button.keep') };
+			});
+			if (state === 'trial') {
+				check('phone: a trial ninety days from its end shows no reminder', notice === null, notice);
+			} else {
+				check('phone: the account notice reminds a trial in its last week, with Keep Plus', !!notice?.keep && /^Your free Plus ends on .+\. Keep it for \$2 a month or \$20 a year\. Keep Plus$/.test(notice.text), notice);
+				const across = await sideways(page);
+				check('phone: the trial reminder does not scroll sideways', across.length === 0, across.slice(0, 6));
+				const tiny = await underFloor(page);
+				check('phone: the trial reminder has no text under 11px', tiny.length === 0, tiny.slice(0, 6));
+				const small = await underTarget(page, 44);
+				check('phone: the trial reminder has no control under 44×44', small.length === 0, small.slice(0, 6));
+				await contrastCheck(page, 'phone: trial reminder');
+				await shot(page, 'phone-trial-reminder');
+				await page.locator('.notice.reminder button[aria-label="Dismiss until tomorrow"]').click();
+				await sleep(300);
+				await page.reload();
+				await sleep(3000);
+				check('phone: a dismissed reminder stays gone for the day', (await page.locator('.notice.reminder').count()) === 0, {});
+			}
+		}
 		await page.close();
 	}
 	await context.close();

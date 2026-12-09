@@ -27,7 +27,7 @@
 	import { page } from '$app/state';
 
 	import type { BillingInterval } from '$lib/domain/billing';
-	import { PLANS_HREF } from '$lib/domain/plusLock';
+	import { PLANS_HREF, trialHref } from '$lib/domain/plusLock';
 	import {
 		accountHref,
 		alsoOpens,
@@ -35,11 +35,12 @@
 		continueLabel,
 		handoffLine,
 		perPeriod,
-		returnTarget,
+		returnFrom,
 		sheetWords,
 		yearlySaving,
 		type SheetIntent
 	} from '$lib/domain/upgrade';
+	import { SIGNUP_OFFER_BUTTON } from '$lib/domain/offer';
 	import { plus } from '$lib/state/plus.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { session } from '$lib/state/session.svelte';
@@ -54,9 +55,8 @@
 
 	/** The page the sheet opened on, as the server will keep it, and the drawer's tab. */
 	const onTerminal = $derived(page.url.pathname === '/terminal' || page.url.pathname.startsWith('/terminal/'));
-	const here = $derived(onTerminal ? `/terminal/${selection.symbol}` : page.url.pathname);
 	const tab = $derived(onTerminal ? terminal.tab : undefined);
-	const returnTo = $derived(returnTarget(here, tab));
+	const returnTo = $derived(returnFrom(page.url.pathname, selection.symbol, tab));
 
 	const DRAWER: readonly SheetIntent[] = ['earnings', 'ownership', 'notes'];
 	const words = $derived(
@@ -205,7 +205,7 @@
 				<button type="button" class="btn primary" onclick={retry}>Try again</button>
 				<button type="button" class="btn quiet not-now" onclick={() => dialog?.close()}>Not now</button>
 			{:else if !session.signedIn && offer}
-				<!-- Signed out, the launch offer (#366 turns it on). -->
+				<!-- Signed out, the launch offer (#366): sign-up, and back to this page on the trial. -->
 				<div class="head">
 					<div class="words">
 						<span class="cap">Meridian Plus</span>
@@ -219,7 +219,7 @@
 						<X size="16" aria-hidden="true" />
 					</button>
 				</div>
-				<a class="btn primary" href="/signup" onclick={toAccount}>Create account — start free months</a>
+				<a class="btn primary" href={trialHref(returnTo)} onclick={toAccount}>{SIGNUP_OFFER_BUTTON}</a>
 				<a class="btn outline" href="/signin" onclick={toAccount}>I have an account — sign in</a>
 				<p class="small">Already have an account? The offer is for new ones; sign in to see Plus and its prices.</p>
 				<button type="button" class="btn quiet not-now" onclick={() => dialog?.close()}>Not now</button>

@@ -1,8 +1,12 @@
 <script lang="ts">
 	import Check from 'phosphor-svelte/lib/Check';
+	import Gift from 'phosphor-svelte/lib/Gift';
 	import Field from '$lib/ui/Field.svelte';
 	import PasswordHint from './PasswordHint.svelte';
+	import { signupOffer } from '$lib/domain/offer';
 	import { auth } from '$lib/state/auth.svelte';
+	import { plus } from '$lib/state/plus.svelte';
+	import { session } from '$lib/state/session.svelte';
 
 	/** `code` is the reset link's, and only `reset` reads it. */
 	let { mode, code = '' }: { mode: 'signin' | 'signup' | 'reset'; code?: string } = $props();
@@ -12,7 +16,14 @@
 	const title = $derived(
 		isReset ? 'Choose a new password' : isSignup ? 'Create your account' : 'Sign in to Meridian'
 	);
-	const cta = $derived(isReset ? 'Set password' : isSignup ? 'Create account' : 'Sign in');
+	// The launch offer's box (#366, screen 10): signed out, while the terms
+	// carry the offer. The dates are today's and the reader's.
+	const offer = $derived(
+		isSignup && !session.signedIn && plus.terms?.offer ? signupOffer(plus.terms.offer, Date.now()) : undefined
+	);
+	const cta = $derived(
+		isReset ? 'Set password' : isSignup ? (offer?.button ?? 'Create account') : 'Sign in'
+	);
 	const working = $derived(isReset ? 'Saving…' : isSignup ? 'Creating…' : 'Signing in…');
 	const busy = $derived(auth.pending ? working : cta);
 
@@ -55,6 +66,16 @@
 		<p class="failure" role="alert">{auth.error}</p>
 	{:else if auth.notice}
 		<p class="notice" role="status">{auth.notice}</p>
+	{/if}
+
+	{#if offer}
+		<div class="offer" role="note">
+			<Gift size={18} aria-hidden="true" />
+			<div class="offer-words">
+				<strong>{offer.title}</strong>
+				<span>{offer.text}</span>
+			</div>
+		</div>
 	{/if}
 
 	{#if isSignup}
@@ -139,6 +160,40 @@
 </form>
 
 <style>
+	/* The launch offer's box: an accent outline, the accent's icon, no fill. */
+	.offer {
+		display: flex;
+		gap: 12px;
+		padding: 14px;
+		border-radius: var(--r-control);
+		box-shadow: inset 0 0 0 1px var(--plus-chip-edge);
+		color: var(--accent);
+	}
+
+	.offer :global(svg) {
+		flex: none;
+		margin-top: 1px;
+	}
+
+	.offer-words {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+		color: var(--ink-body);
+		font-size: var(--text-control);
+	}
+
+	.offer-words strong {
+		font-weight: 600;
+	}
+
+	.offer-words span {
+		font-size: var(--text-ui);
+		line-height: 1.5;
+		color: var(--ink-secondary);
+	}
+
 	form {
 		display: flex;
 		flex-direction: column;
