@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { PLUS_FEATURES, isApiError, type PlusFeature } from '$lib/data/api';
 	import { billingPortal } from '$lib/data/account';
+	import { reminderText, trialReminder } from '$lib/domain/offer';
 	import { listUse, planView, type PlanAction } from '$lib/domain/plan';
 	import { PLANS_HREF } from '$lib/domain/plusLock';
 	import { plus } from '$lib/state/plus.svelte';
@@ -35,8 +36,14 @@
 		lists: 'Watchlists'
 	};
 
+	// From seven days before a no-card trial ends, its line is the reminder
+	// the account notice shows (#366).
+	const reminder = $derived.by(() => {
+		const end = trialReminder(session.subscription, Date.now());
+		return end === undefined ? undefined : reminderText(end, plus.terms?.prices);
+	});
 	const view = $derived(
-		planView({ subscription: session.subscription, prices: plus.terms?.prices, now: Date.now() })
+		planView({ subscription: session.subscription, prices: plus.terms?.prices, now: Date.now(), reminder })
 	);
 	const plusOn = $derived(view.state !== 'free');
 	const lists = $derived(listUse(watchlist.lists.length, session.entitlements?.lists ?? 0));
