@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * of the same rows, so they follow.
  */
 
-const reads = { quotes: vi.fn(), quoteBatch: vi.fn() };
+const reads = { quotes: vi.fn(), quoteBatch: vi.fn(), calendar: vi.fn(async (): Promise<unknown> => null) };
 
 vi.mock('./sources/ssga', async (importOriginal) => ({
 	...(await importOriginal<typeof import('./sources/ssga')>()),
@@ -28,6 +28,7 @@ vi.mock('./sources/nasdaq', () => ({
 		{ symbol: 'BRK/B', name: 'Berkshire Hathaway Inc.', close: 500, pct: 0.5, marketCap: 1e12, industry: 'Insurance' }
 	],
 	quote: async () => ({ marketStatus: 'Open' }),
+	marketCalendar: () => reads.calendar(),
 	// The map's old read. Any call is a failure of this change.
 	quotes: (...a: unknown[]) => reads.quotes(...a),
 	quoteBatch: (...a: unknown[]) => reads.quoteBatch(...a)
@@ -65,6 +66,9 @@ function storeOver(quotes: Record<string, Quoted>, deps: Partial<StoreDeps> = {}
 afterEach(() => {
 	setPriceStore(undefined);
 	reads.quotes.mockReset();
+	reads.calendar.mockReset();
+	reads.calendar.mockImplementation(async () => null);
+	vi.useRealTimers();
 });
 
 const tile = (o: Awaited<ReturnType<typeof overview>>, symbol: string) =>
@@ -141,5 +145,46 @@ describe('overview: the map reads the price store', () => {
 		expect(o.sectors.flatMap((s) => s.names)).toHaveLength(4);
 		expect(o.unpriced).toBe(4);
 		expect(reads.quotes).not.toHaveBeenCalled();
+	});
+
+	it("names the session now for the top bar, while the moves keep the store's capture", async () => {
+		// 09:12 New York, Wednesday 9 December 2026: the store still holds last
+		// night's capture, read after hours.
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2026-12-09T14:12:00Z'));
+		reads.calendar.mockImplementation(async () => ({
+			indicator: 'Market Closed',
+			isBusinessDay: true,
+			preOpen: '2026-12-09T04:00',
+			open: '2026-12-09T09:30',
+			closeRaw: '2026-12-09T16:00:00',
+			afterClose: '2026-12-09T20:00'
+		}));
+		const store = storeOver(
+			{
+				AAPL: { px: 270, pct: 0, change: 0, session: 'post', lastClose: 270, closeMove: -1 },
+				NVDA: { px: 196, pct: -2, change: -4, session: 'post', lastClose: 196, closeMove: -2 }
+			},
+			{ clock: () => ({ weekday: 3, minutes: 9 * 60 + 12 }) }
+		);
+		await store.sweep('fast');
+		const o = await overview();
+
+		expect(o.session).toBe('post');
+		expect(o.sessionNow).toBe('pre');
+	});
+
+	it('names no session now when the calendar fails and the store is resting', async () => {
+		reads.calendar.mockImplementation(async () => {
+			throw new Error('market-info: 503');
+		});
+		const store = storeOver(
+			{ AAPL: { px: 270, pct: 0, session: 'post', lastClose: 270, closeMove: -1 } },
+			{ clock: () => ({ weekday: 3, minutes: 18 * 60 }) }
+		);
+		await store.sweep('fast');
+		const o = await overview();
+		expect(o.session).toBe('post');
+		expect(o.sessionNow).toBeUndefined();
 	});
 });

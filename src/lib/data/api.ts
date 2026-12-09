@@ -1090,6 +1090,14 @@ export interface ApiOverview {
 	 */
 	session?: TapeSession;
 	/**
+	 * The session now, by Nasdaq's market calendar (`sessionNow` in
+	 * `domain/session.ts`): the top bar's word and dot, and nothing else.
+	 * Differs from `session` outside the regular session, when the store's
+	 * prices are a capture of the last close — `post` the next morning and all
+	 * weekend. Absent when neither the calendar nor a sweeping store says.
+	 */
+	sessionNow?: TapeSession;
+	/**
 	 * Outside the regular session, the `YYYY-MM-DD` of the completed session
 	 * the map's moves describe. Absent during the session, when they are
 	 * today's, and absent if Nasdaq's quote page did not date it.
