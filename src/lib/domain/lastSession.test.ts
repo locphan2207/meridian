@@ -188,6 +188,56 @@ describe('the evening the quotes rolled back', () => {
 		expect(c).toEqual({ px: 200.13, date: '2026-11-04' });
 	});
 
+	/**
+	 * 9 December 2026 at 16:47 ET, recorded: the daily bars end on the 8th
+	 * ($354.05), the store was restarted after the close so it holds AAPL's
+	 * close with no move, and the quote page states "Closed at Dec 9, 2026
+	 * 4:00 PM ET", $352.50, −1.55.
+	 */
+	describe('the evening a restarted store holds a close and no move', () => {
+		const bars = [
+			{ date: '2026-12-04', close: 345.87 },
+			{ date: '2026-12-07', close: 349.46 },
+			{ date: '2026-12-08', close: 354.05 }
+		];
+		const held = { px: 352.5, date: '2026-12-09' };
+		const page = { date: '2026-12-09', px: 352.5, change: -1.55, pct: -0.44 };
+
+		it('takes the move from the quote page that states the same session and close', () => {
+			const c = confirmClose('2026-12-09', bars, held, page)!;
+			expect(c).toMatchObject({ px: 352.5, date: '2026-12-09', change: -1.55 });
+			expect(c.prevClose).toBeCloseTo(354.05, 6);
+			// The change over the close before, not the page's rounded −0.44.
+			expect(c.pct).toBeCloseTo(-0.43779, 4);
+		});
+
+		it('without the page, the close keeps no move', () => {
+			expect(confirmClose('2026-12-09', bars, held)).toBe(held);
+			expect(confirmClose('2026-12-09', bars, held, undefined)).toEqual({ px: 352.5, date: '2026-12-09' });
+		});
+
+		it("a page dated to another session, or stating another close, gives no move", () => {
+			const yesterday = { date: '2026-12-08', px: 354.05, change: 4.59, pct: 1.31 };
+			expect(confirmClose('2026-12-09', bars, held, yesterday)).toEqual(held);
+			const other = { ...page, px: 352.6 };
+			expect(confirmClose('2026-12-09', bars, held, other)).toEqual(held);
+		});
+
+		it('a held close already carrying a move is kept, and a close of another session gains none', () => {
+			const moved = { ...held, pct: -0.44, change: -1.55, prevClose: 354.05 };
+			expect(confirmClose('2026-12-09', bars, moved, { ...page, change: -9 })).toBe(moved);
+			expect(confirmClose('2026-12-10', bars, held, page)).toEqual({ px: 352.5, date: '2026-12-09' });
+		});
+
+		it('the bars, once they hold the session, win over the page', () => {
+			const c = confirmClose('2026-12-09', [...bars, { date: '2026-12-09', close: 352.5 }], held, {
+				...page,
+				change: -9
+			})!;
+			expect(c.change).toBeCloseTo(-1.55, 6);
+		});
+	});
+
 	it('keeps a held close of the last session as it was, and takes it as it is without a calendar', () => {
 		const held = { px: 182.3, date: '2026-11-05', pct: -8.9, prevClose: 200.13 };
 		expect(confirmClose('2026-11-05', nvda, held)).toBe(held);
