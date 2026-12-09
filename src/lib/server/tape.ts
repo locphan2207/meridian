@@ -21,7 +21,8 @@
 
 import type { ApiError } from '$lib/data/api';
 import { reduceTape, type TapeRow } from '$lib/domain/heat';
-import { prevailing, sessionFromCalendar, sessionOf, type TapeSession } from '$lib/domain/session';
+import { prevailing, sessionAt, sessionNow, sessionOf, type TapeSession } from '$lib/domain/session';
+import { easternOf } from '$lib/domain/intraday';
 import { UpstreamError } from './http';
 import * as prices from './prices';
 import * as cnn from './sources/cnn';
@@ -55,6 +56,8 @@ export interface MarketOverview {
 	status: string;
 	/** The session the tape is in, from the quotes that priced it. */
 	session?: TapeSession;
+	/** The session now, by Nasdaq's calendar: the top bar's word (`sessionNow`). */
+	sessionNow?: TapeSession;
 	/**
 	 * Outside the regular session, the date of the completed session whose
 	 * moves colour the map. Absent during the session, and absent if no quote
@@ -172,23 +175,25 @@ function asApiError(e: unknown): ApiError {
 }
 
 /**
- * The session Nasdaq's market calendar states, for when neither the store nor
- * the quote page's word ("Global Trading Session", overnight) names one. The
+ * The session Nasdaq's market calendar puts this moment in (`sessionAt`). The
  * calendar is held five minutes in `cache.ts`; a failed read is no session.
  */
 const calendarSession = () =>
 	nasdaq
 		.marketCalendar()
-		.then(sessionFromCalendar)
+		.then((c) => sessionAt(c, easternOf(Date.now())))
 		.catch(() => undefined);
 
 /** The tape: sectors by weight, their moves, and the breadth behind them. */
 export async function overview(): Promise<MarketOverview> {
+	// Never rejects: a failed calendar read is no session.
+	const calendarRead = calendarSession();
 	const [mapRes, fgRes, statusRes] = await Promise.allSettled([
 		sp500(),
 		cnn.fearGreed(),
 		nasdaq.quote(BENCHMARK)
 	]);
+	const calendar = await calendarRead;
 
 	const map = mapRes.status === 'fulfilled' ? mapRes.value : undefined;
 	const rows = map?.rows ?? [];
@@ -199,7 +204,12 @@ export async function overview(): Promise<MarketOverview> {
 	return {
 		fearGreed: fgRes.status === 'fulfilled' ? (fgRes.value ?? undefined) : undefined,
 		status,
-		session: map?.session ?? sessionOf(status) ?? (await calendarSession()),
+		// How the moves were measured: the store's session, which outside the
+		// session is the capture's and can be a night old. The map, its
+		// eyebrow, the movers and the live folds read this.
+		session: map?.session ?? sessionOf(status) ?? calendar,
+		// The session now, for the top bar's word and dot alone.
+		sessionNow: sessionNow(calendar, map?.session),
 		lastSession: map?.lastSession,
 		membersAsOf: map?.asOf,
 		// Over the whole index rather than the drawn tiles — see `reduceTape`.
