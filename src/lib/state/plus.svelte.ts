@@ -103,10 +103,14 @@ class PlusState {
 	/** The one-line notice after a closed checkout (E), shown by the layout. */
 	toast = $state<string | null>(null);
 
-	/** The upgrade sheet, over the page. Nothing while this build sells nothing. */
-	openSheet(intent: SheetIntent): void {
+	/**
+	 * The upgrade sheet, over the page. Nothing while this build sells nothing.
+	 * It opens on `interval` — Monthly unless the caller says otherwise, as the
+	 * plans page does with the period its toggle shows (#363).
+	 */
+	openSheet(intent: SheetIntent, interval: BillingInterval = 'month'): void {
 		if (!this.terms?.billable) return;
-		this.sheet = { intent, interval: 'month', phase: 'choose' };
+		this.sheet = { intent, interval, phase: 'choose' };
 	}
 
 	closeSheet(): void {

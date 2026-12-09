@@ -72,6 +72,8 @@ describe('the prices', () => {
 		expect(yearlySaving({ month: usd(200), year: usd(2000) })).toBe('Two months free');
 		expect(yearlySaving({ month: usd(200), year: usd(2200) })).toBe('One month free');
 		expect(yearlySaving({ month: usd(200), year: usd(2400) })).toBeUndefined();
+		// A month and a half is not rounded down to "One month free".
+		expect(yearlySaving({ month: usd(200), year: usd(2100) })).toBeUndefined();
 		expect(yearlySaving({ month: usd(200), year: { amount: 2000, currency: 'eur' } })).toBeUndefined();
 	});
 

@@ -91,7 +91,7 @@
 					</div>
 				{/if}
 
-				<PlanCards prices={terms.prices} {period} {ctas} onsheet={() => plus.openSheet('plans')} />
+				<PlanCards prices={terms.prices} {period} {ctas} onsheet={() => plus.openSheet('plans', period)} />
 
 				<PlanTable />
 
