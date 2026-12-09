@@ -1,8 +1,8 @@
-import { goto } from '$app/navigation';
-
-import type { ApiPlusTerms, PlusFeature } from '$lib/data/api';
-import { plusTerms } from '$lib/data/plus';
-import { lockAction, marked, plusFeatures, PLANS_HREF } from '$lib/domain/plusLock';
+import { isApiError, type ApiPlusTerms, type PlusFeature } from '$lib/data/api';
+import { plusTerms, startCheckout } from '$lib/data/plus';
+import type { BillingInterval } from '$lib/domain/billing';
+import { lockAction, marked, plusFeatures } from '$lib/domain/plusLock';
+import { PENDING_RETURN_KEY, pendingFor, type Continuation, type PendingReturn, type SheetIntent } from '$lib/domain/upgrade';
 import { Resource } from './resource.svelte';
 import { session } from './session.svelte';
 
@@ -25,14 +25,41 @@ import { session } from './session.svelte';
  * `features`: it draws from its own answer (`preview`, a `402`, or the
  * whole), so a chip and a panel cannot be made to disagree by this module.
  *
- * **`openSheet(intent)`** is the seam #364 fills with the upgrade sheet.
- * Until then it goes to the plans page, `/plus`, which #363 builds.
+ * **The upgrade sheet** (#364). `openSheet(intent)` opens it over whatever
+ * is on screen; `lib/plus/UpgradeSheet.svelte`, mounted once in the app
+ * layout, draws it from `sheet`. `checkout` asks our server for Stripe's
+ * Checkout URL and sends the browser there — the one write the sheet makes,
+ * and never a grant: only the signed webhook turns a payment into Plus, and
+ * `/plus/welcome` waits for it. Before leaving, the page and the drawer's tab
+ * are kept in `sessionStorage` (`PendingReturn`), so the return reopens the
+ * tab the lock was on even where the tab has no route of its own.
+ *
+ * Billing off, `openSheet` does nothing: no lock calls it then, and a call
+ * that slipped through must not draw a price in a build that sells nothing.
  */
 
 const TERMS = 'terms';
 
-/** Why the sheet was opened: the feature whose lock was pressed, or the plans in general. */
-export type SheetIntent = PlusFeature | 'plans';
+export type { SheetIntent } from '$lib/domain/upgrade';
+
+/** The sheet as drawn: what was pressed, the chosen period, and how far the hand-off got. */
+export interface SheetState {
+	intent: SheetIntent;
+	interval: BillingInterval;
+	/** `choose` — the sheet; `opening` — A, asking for the URL and leaving; `failed` — the route's sentence. */
+	phase: 'choose' | 'opening' | 'failed';
+	/** Stripe's URL, once the server answered: the "Open checkout" link if nothing happens. */
+	url?: string;
+	error?: string;
+}
+
+function storage(): Storage | undefined {
+	try {
+		return typeof sessionStorage === 'undefined' ? undefined : sessionStorage;
+	} catch {
+		return undefined;
+	}
+}
 
 class PlusState {
 	#terms = new Resource<ApiPlusTerms>((_, signal) => plusTerms(signal), { ttl: 5 * 60_000 });
@@ -70,10 +97,85 @@ class PlusState {
 		return marked(this.features, feature);
 	}
 
-	/** The upgrade sheet (#364). Until it exists, the plans page. */
+	/** The open upgrade sheet; `null` when none is. */
+	sheet = $state<SheetState | null>(null);
+
+	/** The one-line notice after a closed checkout (E), shown by the layout. */
+	toast = $state<string | null>(null);
+
+	/** The upgrade sheet, over the page. Nothing while this build sells nothing. */
 	openSheet(intent: SheetIntent): void {
-		void intent;
-		void goto(PLANS_HREF);
+		if (!this.terms?.billable) return;
+		this.sheet = { intent, interval: 'month', phase: 'choose' };
+	}
+
+	closeSheet(): void {
+		this.sheet = null;
+	}
+
+	/** Remembers where the sheet was opened, for the return from Stripe or sign-up. */
+	keepReturn(path: string, tab?: string): void {
+		const pending: PendingReturn = { path, tab, at: Date.now() };
+		try {
+			storage()?.setItem(PENDING_RETURN_KEY, JSON.stringify(pending));
+		} catch {
+			// Private mode or a full quota: the path alone still comes back.
+		}
+	}
+
+	/** The kept return for `path`, if fresh; read once and cleared. */
+	takeReturn(path: string): PendingReturn | undefined {
+		const store = storage();
+		let raw: string | null = null;
+		try {
+			raw = store?.getItem(PENDING_RETURN_KEY) ?? null;
+		} catch {
+			return undefined;
+		}
+		const pending = pendingFor(raw, path, Date.now());
+		if (pending) {
+			try {
+				store?.removeItem(PENDING_RETURN_KEY);
+			} catch {
+				// Left to go stale on its own.
+			}
+		}
+		return pending;
+	}
+
+	/** The kept return for `path` without clearing it — the welcome page's label. */
+	peekReturn(path: string): PendingReturn | undefined {
+		try {
+			return pendingFor(storage()?.getItem(PENDING_RETURN_KEY) ?? null, path, Date.now());
+		} catch {
+			return undefined;
+		}
+	}
+
+	/**
+	 * Hand-off A: asks our server for the Checkout URL and follows it. A `409`
+	 * (the account already has Plus) and every other refusal stay on the sheet
+	 * in the route's own words.
+	 */
+	async checkout(interval: BillingInterval, returnTo: string): Promise<void> {
+		const intent = this.sheet?.intent ?? 'plans';
+		if (this.sheet?.phase === 'opening') return;
+		this.sheet = { intent, interval, phase: 'opening' };
+
+		const result = await startCheckout(interval, returnTo);
+		if (!this.sheet || this.sheet.phase !== 'opening') return;
+		if (isApiError(result)) {
+			this.sheet = { intent, interval, phase: 'failed', error: result.error };
+			return;
+		}
+		this.sheet = { ...this.sheet, url: result.url };
+		window.location.assign(result.url);
+	}
+
+	/** After sign-up or sign-in from the sheet: checkout opens with the period chosen before. */
+	resume(c: Continuation): void {
+		this.sheet = { intent: 'plans', interval: c.interval, phase: 'choose' };
+		void this.checkout(c.interval, c.returnTo);
 	}
 }
 

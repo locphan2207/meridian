@@ -527,3 +527,17 @@ export function matchesMember(
 	// Words match from their start; a number matches whole.
 	return words.every((w) => hay.includes(/^\d+$/.test(w) ? ` ${w} ` : ` ${w}`));
 }
+
+/**
+ * The header over the free slice (#361): how many filings the 90 days hold,
+ * a count the server answers (`preview.total`), and that the three newest are
+ * drawn. It names no member and counts no trade — those are the feed's, and
+ * the feed is Plus.
+ */
+export function previewSentence(total: number, shown: number): string {
+	if (total === 0) return 'No House filings in the last 90 days.';
+	const filings = `${total} House ${total === 1 ? 'filing' : 'filings'} in the last 90 days`;
+	if (shown >= total) return `${filings}; ${total === 1 ? 'it is' : 'all are'} below.`;
+	const count = ['', 'one', 'two', 'three'][shown] ?? String(shown);
+	return `${filings}; the ${shown === 1 ? 'newest is' : `${count} newest are`} below.`;
+}
