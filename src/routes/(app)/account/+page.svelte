@@ -4,16 +4,18 @@
 	import AccountNav from '$lib/account/AccountNav.svelte';
 	import DataSection from '$lib/account/DataSection.svelte';
 	import ListsSection from '$lib/account/ListsSection.svelte';
+	import PlanSection from '$lib/account/PlanSection.svelte';
 	import PreferencesSection from '$lib/account/PreferencesSection.svelte';
 	import ProfileSection from '$lib/account/ProfileSection.svelte';
 	import SecuritySection from '$lib/account/SecuritySection.svelte';
 	import {
-		ACCOUNT_SECTIONS,
+		accountSections,
 		sectionFromHash,
 		signInReturning,
 		type AccountSection
 	} from '$lib/domain/accountPage';
 	import { notes } from '$lib/state/notes.svelte';
+	import { plus } from '$lib/state/plus.svelte';
 	import { session } from '$lib/state/session.svelte';
 
 	/**
@@ -22,7 +24,8 @@
 	 * Islands like the terminal: from 1024 a navigation island beside a content
 	 * island; below it one column, each section under its eyebrow, the links a
 	 * row above them. Every section is drawn at once and the hash
-	 * (`#profile #security #preferences #lists #data`) is where the page
+	 * (`#profile #security #preferences #lists #data`, and `#billing` while
+	 * billing is on) is where the page
 	 * scrolls to, so a section change is a scroll, never a transition, and a
 	 * link can open any one. The open section in the navigation follows the
 	 * hash, then the scroll.
@@ -65,7 +68,11 @@
 
 	/* ---- Which section is open ------------------------------------------ */
 
-	const fromHash = $derived(sectionFromHash(page.url.hash));
+	// Plan & billing (#365) only while this build sells Plus: with billing off
+	// the page, its links and `#billing` are exactly as before.
+	const billable = $derived(plus.terms?.billable === true);
+	const sections = $derived(accountSections(billable));
+	const fromHash = $derived(sectionFromHash(page.url.hash, billable));
 	let spied = $state<AccountSection | null>(null);
 	const current = $derived(spied ?? fromHash);
 
@@ -99,14 +106,14 @@
 			return;
 		}
 		const top = box.top + 24;
-		let at: AccountSection = ACCOUNT_SECTIONS[0].id;
-		for (const s of ACCOUNT_SECTIONS) {
+		let at: AccountSection = sections[0].id;
+		for (const s of sections) {
 			const el = document.getElementById(s.id);
 			if (el && el.getBoundingClientRect().top <= top) at = s.id;
 		}
 		// At the very end the last section is the one being read, however short.
 		if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) {
-			at = ACCOUNT_SECTIONS[ACCOUNT_SECTIONS.length - 1].id;
+			at = sections[sections.length - 1].id;
 		}
 		spied = at === fromHash ? null : at;
 	}
@@ -116,7 +123,7 @@
 
 <div class="account-page" onscroll={spy}>
 	<div class="island nav-island">
-		<AccountNav {current} />
+		<AccountNav {current} {sections} />
 	</div>
 
 	<div class="island content" bind:this={content} onscroll={spy}>
@@ -124,6 +131,9 @@
 		<SecuritySection status={sectionState} onretry={retry} {leave} />
 		<PreferencesSection status={sectionState} onretry={retry} />
 		<ListsSection status={sectionState} onretry={retry} />
+		{#if billable}
+			<PlanSection status={sectionState} onretry={retry} />
+		{/if}
 		<DataSection status={sectionState} onretry={retry} {leave} />
 	</div>
 </div>
