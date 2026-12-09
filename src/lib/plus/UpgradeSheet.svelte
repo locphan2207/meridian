@@ -14,8 +14,8 @@
 	 *   (`terms.offer`, #366's switch) it is the offer's three months instead.
 	 * - **Phone**: a bottom sheet with "Not now", the list as one sentence.
 	 *
-	 * A native modal `<dialog>`: the page behind is inert while it is open, so
-	 * focus cannot leave it, and Escape closes it. Focus goes back to the
+	 * A native modal `<dialog>`: the page behind is inert while it is open,
+	 * Tab wraps inside it, and Escape closes it. Focus goes back to the
 	 * button that opened it.
 	 *
 	 * Prices are Stripe's (`terms.prices`); without them the radios carry no
@@ -110,6 +110,27 @@
 		if (plus.sheet?.phase === 'opening' && plus.sheet.url) event.preventDefault();
 	}
 
+	/**
+	 * The modal makes the page inert, but Tab past the last control would
+	 * still leave for the browser's own chrome; it wraps instead, both ways.
+	 */
+	function onkeydown(event: KeyboardEvent) {
+		if (event.key !== 'Tab' || !dialog) return;
+		const focusable = [...dialog.querySelectorAll<HTMLElement>('a[href], button, input:checked, input:not([type=radio])')].filter(
+			(el) => !el.hasAttribute('disabled') && el.getClientRects().length > 0
+		);
+		if (!focusable.length) return;
+		const first = focusable[0];
+		const last = focusable[focusable.length - 1];
+		if (event.shiftKey && document.activeElement === first) {
+			event.preventDefault();
+			last.focus();
+		} else if (!event.shiftKey && document.activeElement === last) {
+			event.preventDefault();
+			first.focus();
+		}
+	}
+
 	/** A press on the backdrop — the dialog box itself, outside its content — closes it. */
 	function onclick(event: MouseEvent) {
 		if (event.target === dialog) dialog?.close();
@@ -156,7 +177,7 @@
 	</div>
 {/snippet}
 
-<dialog bind:this={dialog} class="sheet" aria-labelledby="upgrade-title" {onclose} {oncancel} {onclick}>
+<dialog bind:this={dialog} class="sheet" aria-labelledby="upgrade-title" {onclose} {oncancel} {onclick} {onkeydown}>
 	{#if sheet && words}
 		<div class="body">
 			<span class="handle" aria-hidden="true"></span>
@@ -275,7 +296,7 @@
 	}
 
 	.handle,
-	.not-now,
+	.btn.not-now,
 	.narrow {
 		display: none;
 	}
@@ -565,7 +586,7 @@
 			display: none;
 		}
 
-		.not-now {
+		.btn.not-now {
 			display: flex;
 		}
 

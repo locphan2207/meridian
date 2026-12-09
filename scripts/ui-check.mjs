@@ -1931,6 +1931,51 @@ async function suitePhone(browser) {
 	}
 
 	/*
+	 * The upgrade sheet (#364) on a phone: a bottom sheet with "Not now",
+	 * opened as a lock opens it (`plus.openSheet`, read from the dev server's
+	 * own module). Billing on, the three checks; billing off, it must not
+	 * open at all — a build that sells nothing draws no price.
+	 */
+	{
+		const sheetPage = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+		const sheetLog = instrument(sheetPage);
+		await open(sheetPage, '/terminal/NVDA');
+		await sleep(3500);
+		const billable = await sheetPage.evaluate(async () => {
+			const { plus } = await import('/src/lib/state/plus.svelte.ts');
+			for (let i = 0; i < 40 && !plus.terms; i++) await new Promise((r) => setTimeout(r, 250));
+			plus.openSheet('earnings');
+			return plus.terms?.billable === true;
+		});
+		await sleep(600);
+		const open_ = await sheetPage.evaluate(() => !!document.querySelector('dialog.sheet[open]'));
+		if (!billable) {
+			check('phone: billing off, the upgrade sheet does not open', !open_, {});
+		} else {
+			check('phone: the upgrade sheet opens from a lock', open_, {});
+			const sheet = await sheetPage.evaluate(() => {
+				const d = document.querySelector('dialog.sheet[open]');
+				const r = d?.getBoundingClientRect();
+				const notNow = [...(d?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === 'Not now');
+				return r && { left: r.left, right: r.right, bottom: Math.round(r.bottom), notNow: !!notNow && notNow.getClientRects().length > 0 };
+			});
+			check('phone: the upgrade sheet is a bottom sheet across the screen', !!sheet && sheet.left === 0 && sheet.right === 390 && sheet.bottom === 844, sheet);
+			check('phone: the upgrade sheet offers "Not now"', !!sheet?.notNow, sheet);
+			const across = await sideways(sheetPage);
+			check('phone: the upgrade sheet does not scroll sideways', across.length === 0, across.slice(0, 6));
+			const small = await underFloor(sheetPage);
+			check('phone: the upgrade sheet has no text under 11px', small.length === 0, small.slice(0, 6));
+			await contrastCheck(sheetPage, 'phone: upgrade sheet');
+			await shot(sheetPage, 'phone-upgrade-sheet');
+			await sheetPage.keyboard.press('Escape');
+			await sleep(300);
+			check('phone: Escape closes the upgrade sheet', !(await sheetPage.$('dialog.sheet[open]')), {});
+		}
+		await assertClean(sheetLog, 'phone: upgrade sheet');
+		await sheetPage.close();
+	}
+
+	/*
 	 * The other four views, and the two overlays that only exist on a phone.
 	 *
 	 * Macro is the one that had never been drawn narrow at all — it stacks its
@@ -1956,7 +2001,10 @@ async function suitePhone(browser) {
 		['notes-components', '/dev/notes'],
 		// The Plus lock UI (#359): the chip, the dot, the locked tile and the
 		// lock card in its three button states, on its dev-only page.
-		['plus-components', '/dev/plus']
+		['plus-components', '/dev/plus'],
+		// Stripe's success_url (#364): signed out it asks for a sign-in; billing
+		// off it goes straight back to the page it names.
+		['plus-welcome', '/plus/welcome?return=%2Fterminal%2FNVDA%2Fearnings']
 	]) {
 		const view = await browser.newPage({
 			viewport: { width: 390, height: 844 },
