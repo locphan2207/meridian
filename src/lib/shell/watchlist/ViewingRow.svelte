@@ -114,8 +114,11 @@
 		opacity: 1;
 	}
 
+	/* 0.85, not 0.78 (#317): at 0.78 `--down-text` over this row's wash is 4.29:1,
+	   under AA's 4.5. 0.85 is 4.88 down and 7.25 up, and still quieter than a
+	   selected row's full ink. */
 	.body {
-		opacity: 0.78;
+		opacity: 0.85;
 	}
 
 	/* The watchlist row's layout (#204): the symbol at 14px, the price over
