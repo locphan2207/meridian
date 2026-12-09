@@ -17,6 +17,7 @@ import { isApiError } from '$lib/data/api';
 import * as account from '$lib/data/account';
 import { safeReturn } from '$lib/domain/accountPage';
 import { continuationOf } from '$lib/domain/upgrade';
+import { offer } from './offer.svelte';
 import { plus } from './plus.svelte';
 import { session } from './session.svelte';
 import { watchlist } from './watchlist.svelte';
@@ -92,6 +93,8 @@ class AuthState {
 			}
 
 			session.adoptAfterAuth(result);
+			// The launch offer's corner card is done in this browser (#366).
+			if (mode === 'signup') offer.signedUp();
 			// The password does not stay in memory a moment longer than the
 			// request that needed it.
 			this.password = '';

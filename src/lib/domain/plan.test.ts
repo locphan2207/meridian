@@ -182,3 +182,14 @@ describe('listUse', () => {
 		expect(listUse(1, 2)).toBe('1 of 2');
 	});
 });
+
+describe('planView — the launch trial reminder (#366)', () => {
+	it('puts the reminder in the trial line, and only there', () => {
+		const reminder = 'Your free Plus ends on December 14, 2026. Keep it for $2 a month or $20 a year.';
+		const trial = sub('trialing', { trialEnd: NOW + 5 * DAY });
+		expect(planView({ subscription: trial, prices: PRICES, now: NOW, timeZone: TZ, reminder }).line).toBe(reminder);
+		expect(view(trial).line).toContain('Free for your first 3 months');
+		const carded = sub('trialing', { trialEnd: NOW + 5 * DAY, cardOnFile: true });
+		expect(planView({ subscription: carded, prices: PRICES, now: NOW, timeZone: TZ, reminder }).line).not.toBe(reminder);
+	});
+});
