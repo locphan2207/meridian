@@ -162,6 +162,16 @@ class SessionState {
 		if (opening) selection.select(opening);
 	}
 
+	/**
+	 * Takes a fresh `/api/me` read that changed what the account may reach —
+	 * the welcome page's, once Stripe's webhook has turned Plus on (#364) — so
+	 * the chips, the rail's lists and every lock follow it without a reload.
+	 * What is open stays open.
+	 */
+	adoptRefreshed(loaded: ApiAccount): void {
+		this.#adopt(loaded);
+	}
+
 	#applyPrefs(prefs: ApiPrefs): void {
 		this.defaultView = prefs.defaultView;
 		terminal.range = prefs.chartRange;
