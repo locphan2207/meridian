@@ -302,12 +302,23 @@ be sent by hand. It refuses to start under `NODE_ENV=production`.
 | `STRIPE_PRICE_PLUS_YEARLY` | the $20 price's `price_…` | `.env`; `env-STRIPE_PRICE_PLUS_YEARLY` |
 | `SITE_URL` | the origin Stripe returns to | derived by the VM from its domain; `http://localhost:5173` in dev |
 | `POSTER_TOKEN` | 32+ random characters | `env-POSTER_TOKEN`, **and** the GitHub Actions secret of the same name |
+| `LAUNCH_OFFER` | `on`, or unset / `off` | `.env`; `env-LAUNCH_OFFER` |
+| `LAUNCH_OFFER_UNTIL` | optional, `YYYY-MM-DD` — the offer's last day, New York, inclusive | `.env`; `env-LAUNCH_OFFER_UNTIL` |
 
 All four Stripe variables, or the driver is `off`. `BILLING_DRIVER=stripe`
 with any missing refuses to start and names them. `STRIPE_PRICE_PRO`, the old
 single price, is logged as retired and ignored. On the VM each is set with
 `deploy/release.sh` ([deploy/README.md](deploy/README.md#turning-on-billing--meridian-plus)),
 which refuses a partial set.
+
+**The launch offer** (#366): `LAUNCH_OFFER=on` gives every account created
+while it runs 90 days of Plus free with no card — a Stripe trial our server
+creates at sign-up, cancelled by Stripe at its end unless a card is added. It
+runs only while billing is on; with billing off the switch changes nothing.
+`LAUNCH_OFFER_UNTIL` ends it after that New York date; unset, it has no end
+and no screen says when it ends. Any other `LAUNCH_OFFER` value, or an end
+date that is not a real `YYYY-MM-DD`, is logged and the offer is **off**.
+Locally: `BILLING_DRIVER=memory LAUNCH_OFFER=on npm run dev`.
 
 ### Checking the round trip (test mode)
 
