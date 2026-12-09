@@ -2061,6 +2061,82 @@ async function suitePhone(browser) {
 		await shot(view, 'phone-reduced-transparency');
 		await view.close();
 	}
+
+	await phoneBilling(browser);
+}
+
+/**
+ * Account › Plan & billing at 390 (#365), in each of its five states.
+ *
+ * Only while the server sells Plus (`BILLING_DRIVER=memory` locally): the
+ * account's own `/api/me` is answered with each subscription in turn, so the
+ * states are drawn without a webhook apiece. With billing off the section and
+ * its link must not exist at all.
+ */
+async function phoneBilling(browser) {
+	const terms = await fetch(`${BASE}/api/plus`).then((r) => r.json()).catch(() => null);
+	const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+	const email = 'check-ui-billing@example.com';
+	const password = 'check-ui-password-1';
+	const r = await context.request.post(`${BASE}/api/auth/signin`, { data: { email, password, remember: false } });
+	if (!r.ok()) {
+		await context.request.post(`${BASE}/api/auth/signup`, { data: { fullName: 'Check Billing', email, password, remember: false } });
+	}
+
+	if (!terms?.billable) {
+		const page = await context.newPage();
+		await open(page, '/account#billing');
+		await page.waitForSelector('#data', { timeout: 15000 }).catch(() => {});
+		await sleep(800);
+		const drawn = await page.evaluate(() => ({
+			section: document.querySelectorAll('section#billing').length,
+			link: [...document.querySelectorAll('nav[aria-label="Account sections"] a')].some((a) => a.textContent?.includes('Plan'))
+		}));
+		check('phone: billing off, the account page has no Plan & billing', drawn.section === 0 && !drawn.link, drawn);
+		await context.close();
+		return;
+	}
+
+	const DAY = 86_400_000;
+	const now = Date.now();
+	const states = {
+		free: undefined,
+		active: { status: 'active', interval: 'month', currentPeriodEnd: now + 30 * DAY, cancelAtPeriodEnd: false, cardOnFile: true },
+		trial: { status: 'trialing', interval: 'month', trialEnd: now + 90 * DAY, currentPeriodEnd: now + 90 * DAY, cancelAtPeriodEnd: false, cardOnFile: false },
+		past_due: { status: 'past_due', interval: 'year', currentPeriodEnd: now + 300 * DAY, cancelAtPeriodEnd: false, cardOnFile: true },
+		ending: { status: 'active', interval: 'month', currentPeriodEnd: now + 12 * DAY, cancelAtPeriodEnd: true, cardOnFile: true }
+	};
+	for (const [state, subscription] of Object.entries(states)) {
+		const page = await context.newPage();
+		const log = instrument(page);
+		await page.route('**/api/me', async (route) => {
+			if (route.request().method() !== 'GET') return route.continue();
+			const real = await route.fetch();
+			const body = await real.json();
+			const plus = state !== 'free';
+			body.subscription = subscription;
+			body.entitlements = { ...body.entitlements, plan: plus ? 'plus' : 'free', lists: plus ? 10 : 2 };
+			await route.fulfill({ response: real, json: body });
+		});
+		await open(page, '/account#billing');
+		await page.waitForSelector('#billing .card', { timeout: 15000 }).catch(() => {});
+		await sleep(800);
+		const where = `account billing, ${state}`;
+		const text = await page.locator('#billing').innerText().catch(() => '');
+		check(`phone: ${where} is drawn`, text.length > 0);
+		check(`phone: ${where} has no bracketed placeholder`, !/\[[A-Za-z ]+\]/.test(text), { text: text.slice(0, 200) });
+		const across = await sideways(page);
+		check(`phone: ${where} does not scroll sideways`, across.length === 0, across.slice(0, 6));
+		const tiny = await underFloor(page);
+		check(`phone: ${where} has no text under 11px`, tiny.length === 0, tiny.slice(0, 6));
+		const small = await underTarget(page, 44);
+		check(`phone: ${where} has no control under 44×44`, small.length === 0, small.slice(0, 6));
+		await contrastCheck(page, `phone: ${where}`);
+		await assertClean(log, `phone: ${where}`);
+		await shot(page, `phone-account-billing-${state}`);
+		await page.close();
+	}
+	await context.close();
 }
 
 /**
