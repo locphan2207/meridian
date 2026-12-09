@@ -187,6 +187,14 @@ export interface MarketCalendar {
 	isBusinessDay?: boolean;
 	/** `"Market Open"`, `"After Hours"`: the session, in the words `sessionOf` reads. */
 	indicator?: string;
+	/**
+	 * The stated day's hours, Eastern wall-clock time as `YYYY-MM-DDTHH:MM`
+	 * (`calendarWall`): the pre-market's open, the regular open and the
+	 * after-hours close. `closeRaw` is the regular close. Read by `sessionAt`.
+	 */
+	preOpen?: string;
+	open?: string;
+	afterClose?: string;
 }
 
 /**

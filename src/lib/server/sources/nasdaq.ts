@@ -35,7 +35,7 @@ import { closeDateOf, type MarketCalendar } from '$lib/domain/lastSession';
 import { feedDateFor, feedStamp } from '$lib/domain/macro';
 import { chainAnswer, type NasdaqChain } from '$lib/domain/nasdaqChain';
 import { envelopeVerdict, type EnvelopeStatus } from '$lib/domain/nasdaqEnvelope';
-import { isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
+import { calendarWall, isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
 import { splitRows, type Restated, type Split, type SplitRow } from '$lib/domain/splits';
 import { cached } from '../cache';
 import { isoDate, money, positive, TooLarge, upstream, UpstreamError } from '../http';
@@ -317,7 +317,15 @@ export async function quote(symbol: string): Promise<NasdaqQuote | null> {
  */
 export async function marketCalendar(): Promise<MarketCalendar | null> {
 	return cached('nasdaq:market-info', { ttl: CLOSED_TTL_MS }, async () => {
-		const d = await get<{ closeRaw?: string; previousTradeDate?: string; isBusinessDay?: boolean; marketIndicator?: string }>(
+		const d = await get<{
+			closeRaw?: string;
+			previousTradeDate?: string;
+			isBusinessDay?: boolean;
+			marketIndicator?: string;
+			preMarketOpeningTime?: string;
+			openRaw?: string;
+			ahCloseRaw?: string;
+		}>(
 			'/market-info',
 			'market-info'
 		);
@@ -326,7 +334,10 @@ export async function marketCalendar(): Promise<MarketCalendar | null> {
 			closeRaw: d.closeRaw ?? undefined,
 			previousTradeDate: d.previousTradeDate ?? undefined,
 			isBusinessDay: typeof d.isBusinessDay === 'boolean' ? d.isBusinessDay : undefined,
-			indicator: d.marketIndicator || undefined
+			indicator: d.marketIndicator || undefined,
+			preOpen: calendarWall(d.preMarketOpeningTime),
+			open: calendarWall(d.openRaw),
+			afterClose: calendarWall(d.ahCloseRaw)
 		};
 	});
 }
