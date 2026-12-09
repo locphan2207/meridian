@@ -68,9 +68,12 @@ export function lockedListLock(name: string, count: number): { question: string;
 /**
  * The notes lock's words. `kept` is how many notes the account keeps on the
  * name — `0` for a reader who never had Plus ("Keep a notebook"), more for
- * one whose Plus ended ("Your 3 notes on NVDA are kept").
+ * one whose Plus ended ("Your 3 notes on NVDA are kept"). `endedOn` is the
+ * day Plus ended, as the account page words it (`dayOf`), when the
+ * subscription says; without it the sentence leaves the date out rather
+ * than guess one.
  */
-export function notesLock(symbol: string, kept: number): { question: string; line: string } {
+export function notesLock(symbol: string, kept: number, endedOn?: string): { question: string; line: string } {
 	if (kept <= 0) {
 		return {
 			question: `Keep a notebook on ${symbol}`,
@@ -79,7 +82,9 @@ export function notesLock(symbol: string, kept: number): { question: string; lin
 	}
 	return {
 		question: kept === 1 ? `Your note on ${symbol} is kept` : `Your ${kept} notes on ${symbol} are kept`,
-		line: "Saved, not deleted. Renew Plus to read and write them again. They're always in your download in Account."
+		line: endedOn
+			? `Saved, not deleted. Plus ended on ${endedOn}; renew it to read and write them again. They're always in your download in Account.`
+			: "Saved, not deleted. Renew Plus to read and write them again. They're always in your download in Account."
 	};
 }
 
