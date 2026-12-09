@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ACCOUNT_SECTIONS, type AccountSection } from '$lib/domain/accountPage';
+	import { accountSections, type AccountSection } from '$lib/domain/accountPage';
 
 	/**
 	 * The account page's sections, as links to their hashes (design §2).
@@ -13,11 +13,14 @@
 	 * section change is the browser's jump to an id — a scroll, not a
 	 * transition.
 	 */
-	let { current }: { current: AccountSection } = $props();
+	let {
+		current,
+		sections = accountSections()
+	}: { current: AccountSection; sections?: ReturnType<typeof accountSections> } = $props();
 </script>
 
 <nav class="nav" aria-label="Account sections" data-sideways>
-	{#each ACCOUNT_SECTIONS as s (s.id)}
+	{#each sections as s (s.id)}
 		<a
 			class="item"
 			class:selected={s.id === current}
