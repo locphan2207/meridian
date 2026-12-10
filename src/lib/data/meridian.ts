@@ -57,6 +57,7 @@ import {
 	type ApiScreenRow,
 	type BarRange
 } from './api';
+import { previewInit } from './preview';
 import type { Headline, MarketDataProvider, Snapshot, SymbolMatch } from './provider';
 
 /**
@@ -72,7 +73,8 @@ import type { Headline, MarketDataProvider, Snapshot, SymbolMatch } from './prov
  * someone types, so an abort rethrows as-is and callers check for it.
  */
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
-	const response = await fetch(path, { signal });
+	// `no-store` only in a browser previewing Plus (`data/preview.ts`).
+	const response = await fetch(path, previewInit(signal));
 
 	if (!response.ok) {
 		// A 404 is "no such symbol", which several callers turn into `null`
