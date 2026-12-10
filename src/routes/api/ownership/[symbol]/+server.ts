@@ -12,14 +12,14 @@
  * the point at which a new filing is worth going back for; the longer server
  * cache is what keeps that from becoming an upstream request per viewer.
  *
- * **Plus** (`ownership`). Not entitled is the free slice: the five largest
- * holders and the insider check's finding, judged here on the whole record so
- * Signal Read's sentence does not change by plan (`ownershipPreview`).
- * `partial` survives the trim. `private` while billing is on.
+ * **Plus** (`ownership`). The tab is locked whole for a caller who is not
+ * entitled; what travels is Signal Read's: the insider check's finding,
+ * judged here on the whole record so the sentence does not change by plan,
+ * and `partial` (`ownershipLocked`). `private` while billing is on.
  */
 
 import type { ApiOwnershipAnswer } from '$lib/data/api';
-import { ownershipPreview } from '$lib/domain/previews';
+import { ownershipLocked } from '$lib/domain/lockedAnswers';
 import { access, gatedCache } from '$lib/server/billing';
 import { ownership } from '$lib/server/ownership';
 import { failed, notFound, ok } from '$lib/server/respond';
@@ -38,7 +38,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		const answer: ApiOwnershipAnswer =
 			(await access(locals, 'ownership')) === 'whole'
 				? record
-				: ownershipPreview(record, new Date().toISOString().slice(0, 10));
+				: ownershipLocked(record, new Date().toISOString().slice(0, 10));
 		return ok(answer, gatedCache(locals, { maxAge: 3600, swr: 21600 }));
 	} catch (e) {
 		return failed(e);

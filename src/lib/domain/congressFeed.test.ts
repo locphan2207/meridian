@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { ApiChamber, ApiChamberState, ApiCongressMember, ApiCongressTrade } from '$lib/data/api';
 import { emptyLedger, type FilingEntry, type MonthPack, type PackRow } from './congressArchive';
 import {
-	previewSentence,
 	SENATE_ABSENT,
 	activityLabel,
 	amountLabel,
@@ -373,14 +372,5 @@ describe('the member search', () => {
 
 	it('searches an unmatched filer as filed', () => {
 		expect(matchesMember({ filer: 'Kathy Manning', seat: 'NC06' }, undefined, 'manning nc-6')).toBe(true);
-	});
-});
-
-describe('the free slice\'s sentence', () => {
-	it('counts the 90 days and says how many are drawn', () => {
-		expect(previewSentence(41, 3)).toBe('41 House filings in the last 90 days; the three newest are below.');
-		expect(previewSentence(2, 2)).toBe('2 House filings in the last 90 days; all are below.');
-		expect(previewSentence(1, 1)).toBe('1 House filing in the last 90 days; it is below.');
-		expect(previewSentence(0, 0)).toBe('No House filings in the last 90 days.');
 	});
 });

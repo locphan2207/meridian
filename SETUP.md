@@ -329,9 +329,9 @@ billing were on — whatever the Stripe keys say — and a "Preview" chip in the
 bottom-left corner picks the state it answers for: **Free** (the locks, two
 lists), **Plus**, **Trial** (with a last day, so the seven-day reminder can be
 seen), **Past due**, **Plus ended** (lists 3–10 and notes kept behind the
-lock) and **Visitor** (a signed-out reader's slices and buttons, while you stay
-signed in), each with the launch offer on or off. The locks and slices are the
-real ones, cut on the server by the same code; the prices are the memory
+lock) and **Visitor** (a signed-out reader's locks and buttons, while you stay
+signed in), each with the launch offer on or off. The locks are the real
+ones, answered by the server's same code; the prices are the memory
 driver's $2 and $20.
 
 It is safe to set in production, which is what it is for:

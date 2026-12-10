@@ -3,7 +3,7 @@ import type {
 	ApiCheckFinding,
 	ApiCrowd,
 	ApiEarningsHistory,
-	ApiEarningsPreview,
+	ApiEarningsLocked,
 	ApiOwnership,
 	ApiSignalRead
 } from '$lib/data/api';
@@ -33,10 +33,10 @@ export interface ReadInputs {
 	daily: ApiBar[] | undefined;
 	crowd: ApiCrowd | undefined;
 	ownership: ApiOwnership | undefined;
-	/** The insider finding a free slice of the ownership record carries — see `CheckInput.insider`. */
+	/** The insider finding a locked ownership answer carries — see `CheckInput.insider`. */
 	insider?: ApiCheckFinding;
 	ownershipFailure?: Failure;
-	earnings: ApiEarningsHistory | ApiEarningsPreview | undefined;
+	earnings: ApiEarningsHistory | ApiEarningsLocked | undefined;
 	earningsFailure?: Failure;
 	/** For the windows the insider and earnings checks count back over. Tests pin it. */
 	now?: number;

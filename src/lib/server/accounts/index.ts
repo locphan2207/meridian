@@ -32,7 +32,7 @@ import type {
 	ApiNote,
 	ApiNoteIndexAnswer,
 	ApiProfilePatch,
-	ApiSymbolNotesAnswer,
+	ApiSymbolNotes,
 	ApiUser,
 	PlusFeature
 } from '$lib/data/api';
@@ -58,7 +58,7 @@ import { easternDate } from '$lib/domain/extendedBasis';
 import { parseNoteCreate, parseNotePatch } from '$lib/domain/notes';
 import { lookupDue, repairsTo } from '$lib/domain/verifiedSync';
 import { denialFor, openLists } from '$lib/domain/billing';
-import { noteIndexPreview, symbolNotesPreview } from '$lib/domain/previews';
+import { noteIndexLocked } from '$lib/domain/lockedAnswers';
 import { entitlementsFor, forgetPlan, subscriptionFor } from '$lib/server/billing/entitlements';
 import { syncCustomerEmail } from '$lib/server/billing/customer';
 import { launchOffer } from '$lib/server/billing/offer';
@@ -856,11 +856,13 @@ export async function changePassword(
  * `domain/notes.ts`'s, a 422 naming the field. The server sets `id`,
  * `writtenAt` and `editedAt`; nothing else a note records ever changes.
  *
- * **Plus** (`notes`). Not entitled, the reads answer the preview — the notes
- * kept, dated, never their text — and `POST` and `PATCH` are a 402, checked
- * before validation so the 402 is what is said. `DELETE` of a kept note is
- * allowed (lead, 8 December 2026: for privacy). Nothing is deleted when Plus
- * ends.
+ * **Plus** (`notes`). Not entitled, the whole feature is locked (owner, 10
+ * December 2026): one name's read is a 402 before the store is read, as
+ * `POST` and `PATCH` are (checked before validation, so the 402 is what is
+ * said), and the index answers each name's count alone — no note, no date —
+ * so the account page can list what is kept and delete it. `DELETE` of a
+ * kept note, or of a name's notes, is allowed whatever the plan (lead, 8
+ * December 2026: for privacy). Nothing is deleted when Plus ends.
  */
 
 /** The symbol in a notes route, upper-cased, or a 404 — "no such thing", as for any route. */
@@ -876,15 +878,15 @@ const noNote = () => new AccountError(404, 'No such note', 'note_not_found');
 export async function readNoteIndex(session: Session | null): Promise<ApiNoteIndexAnswer> {
 	const stored = await require_(session);
 	const whole = { rows: await accounts().store.listNoteSymbols(stored.uid) };
-	return entitlementsFor(stored.subscription, session!.preview).features.includes('notes') ? whole : noteIndexPreview(whole);
+	return entitlementsFor(stored.subscription, session!.preview).features.includes('notes') ? whole : noteIndexLocked(whole);
 }
 
 /** `GET /api/me/notes/{SYMBOL}` — newest first; a name with none is an empty list, not a 404. */
-export async function readSymbolNotes(session: Session | null, rawSymbol: string): Promise<ApiSymbolNotesAnswer> {
+export async function readSymbolNotes(session: Session | null, rawSymbol: string): Promise<ApiSymbolNotes> {
 	const stored = await require_(session);
 	const symbol = noteSymbol(rawSymbol);
-	const whole = { symbol, notes: await accounts().store.readNotes(stored.uid, symbol) };
-	return entitlementsFor(stored.subscription, session!.preview).features.includes('notes') ? whole : symbolNotesPreview(whole);
+	requirePlus(stored, 'notes', session!.preview);
+	return { symbol, notes: await accounts().store.readNotes(stored.uid, symbol) };
 }
 
 /** `POST /api/me/notes/{SYMBOL}`. The 101st note on a name is a 422, checked inside the store's write. */
@@ -925,6 +927,17 @@ export async function deleteNote(session: Session | null, rawSymbol: string, id:
 	const stored = await require_(session);
 	const symbol = noteSymbol(rawSymbol);
 	if (!(await accounts().store.deleteNote(stored.uid, symbol, id))) throw noNote();
+}
+
+/**
+ * `DELETE /api/me/notes/{SYMBOL}` — every note on the name, whatever the plan:
+ * how the account page removes a name's kept notes without showing them. A
+ * name with none is a 404.
+ */
+export async function deleteSymbolNotes(session: Session | null, rawSymbol: string): Promise<void> {
+	const stored = await require_(session);
+	const symbol = noteSymbol(rawSymbol);
+	if (!(await accounts().store.deleteNotes(stored.uid, symbol))) throw new AccountError(404, 'No notes on this name', 'note_not_found');
 }
 
 /* ---- Confirm and change the email (#328) -------------------------------- */

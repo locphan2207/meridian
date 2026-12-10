@@ -1173,6 +1173,20 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-10 — Plus locks the whole feature** (`design/plus.md`, §2
+  revised). The owner: "I want to lock the entire feature. Rather than now
+  some pages would show a little sneak peek." The free slices of 4 December
+  are gone: a reader without Plus sees the lock card — its question, what
+  Plus holds, the button for their state — and nothing of the feature. No
+  newest print or locked tiles on Earnings, no five largest holders on
+  Ownership, no target range or next decision on Macro, no three newest
+  filings on Congress (now a 402, as member pages were), no dated kept notes
+  or disabled composer on Notes. The card lost its slice column; `LockedTile`
+  and the Macro card's "Set [date]" went with it. What still travels from a
+  gated route is only what a free surface reads — Signal Read's inputs, the
+  chart's "E" badges, the rail's Rates block (which now fills for a Free
+  reader, where the slice had left it dashed) — and kept notes are listed by
+  name and count on the account page, to delete.
 - **2026-12-01 — The account page, designed** (`design/account.md`; no
   product code). `/account`, reached from the avatar menu: Profile, Security
   (change password and email with re-authentication, confirm email, sign out

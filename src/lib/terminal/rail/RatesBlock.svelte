@@ -12,6 +12,9 @@
 	 * decision, from `/api/macro` — the curve and the Board's schedule. The
 	 * whole block is the way to the macro view. One implementation for the
 	 * right rail from 1600 and the watchlist rail below it (#204).
+	 *
+	 * Free to everyone, Macro or not: it reads whatever `/api/macro` answered,
+	 * and a locked answer carries exactly these figures (`macroLocked`).
 	 */
 
 	// Kicking off the fetch — idempotent and TTL-gated.
@@ -19,7 +22,7 @@
 		macro.load();
 	});
 
-	const m = $derived(macro.view);
+	const m = $derived(macro.answer);
 	const curve = $derived(m?.curve?.latest);
 	const tenYear = $derived(yieldAt(curve?.points, '10Y'));
 	const twoYear = $derived(yieldAt(curve?.points, '2Y'));
