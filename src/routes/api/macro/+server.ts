@@ -35,7 +35,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 	try {
 		const view = await macro();
 		const answer: ApiMacroAnswer = (await access(locals, 'macro')) === 'whole' ? view : macroPreview(view);
-		return ok(answer, gatedCache({ maxAge: 300, swr: 1800 }));
+		return ok(answer, gatedCache(locals, { maxAge: 300, swr: 1800 }));
 	} catch (e) {
 		return failed(e);
 	}

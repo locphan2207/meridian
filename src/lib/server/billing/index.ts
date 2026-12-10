@@ -36,6 +36,7 @@
  */
 
 import type { ApiPlusTerms, ApiRedirect, ApiSubscription, PlusFeature } from '$lib/data/api';
+import { previewPlan } from '$lib/domain/plusPreview';
 import {
 	allows,
 	denialFor,
@@ -115,7 +116,10 @@ const POSTER_FEATURES: readonly PlusFeature[] = ['earnings', 'ownership', 'macro
  * In order, the first three without a store read:
  *
  * 1. **Billing off** — nothing configured, nothing gated. A deployment that
- *    cannot sell anything must not withhold anything.
+ *    cannot sell anything must not withhold anything. The one exception is
+ *    the owner's preview (`locals.preview`, `PLUS_PREVIEW`), answered as if
+ *    billing were on in the state its reader chose; Visitor has no session
+ *    and meets the slice at step 3.
  * 2. **The poster's token on a GET** (`locals.poster`) — whole, for the four
  *    market features only.
  * 3. **No session** — the slice. Signed out is free by definition.
@@ -127,9 +131,12 @@ const POSTER_FEATURES: readonly PlusFeature[] = ['earnings', 'ownership', 'macro
  * per key for every caller.
  */
 export async function access(locals: App.Locals, feature: PlusFeature): Promise<'whole' | 'preview'> {
-	if (!billable()) return 'whole';
+	if (!billable() && !locals.preview) return 'whole';
 	if (locals.poster && POSTER_FEATURES.includes(feature)) return 'whole';
 	if (!locals.session) return 'preview';
+	// The owner's preview (`PLUS_PREVIEW`): the plan its chosen state stands
+	// for, through the same `allows` — no store read, no memo.
+	if (locals.session.preview) return allows(previewPlan(locals.session.preview, Date.now()), feature) ? 'whole' : 'preview';
 
 	const uid = locals.session.uid;
 	const plan = await memoPlan(uid, async () => planOf((await accounts().store.read(uid))?.subscription));
@@ -160,8 +167,18 @@ export async function requireFeature(locals: App.Locals, feature: PlusFeature): 
  * hours for Earnings), the slice a Free reader saw kept drawing the lock
  * after they paid, until the hour passed (#364). Revalidating costs one
  * request to our own server; `cache.ts` still holds the upstream read.
+ *
+ * For the owner's preview (`locals.preview`) it is `private, no-store`,
+ * whatever billing is: nothing may keep a body whose shape is a cookie's
+ * choice. Everyone else's header is exactly what it was.
  */
-export function gatedCache<T extends { maxAge: number; swr?: number }>(spec: T): T & { private: boolean } {
+export function gatedCache<T extends { maxAge: number; swr?: number }>(
+	locals: Pick<App.Locals, 'preview'>,
+	spec: T
+): T & { private: boolean; store?: false } {
+	// A preview body is never stored at all, by anything: the state behind it
+	// changes at a click, and it must reach no one but the reader who chose it.
+	if (locals.preview) return { ...spec, maxAge: 0, swr: 0, private: true, store: false };
 	return billable() ? { ...spec, maxAge: 0, swr: 0, private: true } : { ...spec, private: false };
 }
 

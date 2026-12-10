@@ -39,7 +39,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 			(await access(locals, 'ownership')) === 'whole'
 				? record
 				: ownershipPreview(record, new Date().toISOString().slice(0, 10));
-		return ok(answer, gatedCache({ maxAge: 3600, swr: 21600 }));
+		return ok(answer, gatedCache(locals, { maxAge: 3600, swr: 21600 }));
 	} catch (e) {
 		return failed(e);
 	}

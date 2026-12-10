@@ -20,6 +20,7 @@ import type {
 	ApiList,
 	ApiNote,
 	ApiNoteIndexRow,
+	ApiPlusPreview,
 	ApiPrefs
 } from '$lib/data/api';
 import type { SubscriptionRecord } from '$lib/domain/billing';
@@ -79,6 +80,13 @@ export interface Session {
 	 * driver cannot say.
 	 */
 	expiresAt?: number;
+	/**
+	 * The state a `PLUS_PREVIEW` account is viewing as, set by `hooks.server.ts`
+	 * and nowhere else (`billing/preview.ts`). Entitlements and the subscription
+	 * this session is answered with are built from it rather than read from the
+	 * store; it is never written anywhere. Absent for everyone else.
+	 */
+	preview?: ApiPlusPreview;
 }
 
 export interface Identity {

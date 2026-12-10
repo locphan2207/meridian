@@ -362,7 +362,7 @@ describe('handleWebhook', () => {
 
 /* ---- The gate ------------------------------------------------------------ */
 
-const locals = (session: Session | null, poster = false): App.Locals => ({ session, poster });
+const locals = (session: Session | null, poster = false): App.Locals => ({ session, poster, preview: null });
 
 describe('requireFeature', () => {
 	it('refuses a signed-out caller', async () => {
@@ -455,7 +455,7 @@ describe('access', () => {
 
 	it('marks a gated answer private, and not to be reused, while billing is on', () => {
 		// A plan changes: a slice the browser held would outlive the upgrade (#364).
-		expect(billing.gatedCache({ maxAge: 60, swr: 600 })).toEqual({ maxAge: 0, swr: 0, private: true });
+		expect(billing.gatedCache(locals(null), { maxAge: 60, swr: 600 })).toEqual({ maxAge: 0, swr: 0, private: true });
 	});
 });
 
@@ -477,7 +477,7 @@ describe('with no payment provider configured', () => {
 		await expect(billing.requireFeature(locals(null), 'congress')).resolves.toBeUndefined();
 		expect(await billing.access(locals(null), 'ownership')).toBe('whole');
 		// And says so to the edge: the same answer for everyone is `public`.
-		expect(billing.gatedCache({ maxAge: 60 }).private).toBe(false);
+		expect(billing.gatedCache(locals(null), { maxAge: 60 }).private).toBe(false);
 	});
 
 	it('reports every feature, on the free plan, and says it is not billable', () => {

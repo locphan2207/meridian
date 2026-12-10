@@ -42,7 +42,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	try {
 		const income = await incomeStatement(symbol);
 		const maxAge = Math.round(ttlOf(income) / 1000);
-		return ok(income satisfies ApiIncome, gatedCache({ maxAge, swr: maxAge * 2 }));
+		return ok(income satisfies ApiIncome, gatedCache(locals, { maxAge, swr: maxAge * 2 }));
 	} catch (e) {
 		return failed(e);
 	}

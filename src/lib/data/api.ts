@@ -2250,6 +2250,25 @@ export interface ApiPlusTerms {
 }
 
 /**
+ * The owner's preview of Plus without Stripe (`domain/plusPreview.ts`): the
+ * states the "View as" control picks, answered by `GET /api/me/preview` and
+ * written by its `POST` — for an account `PLUS_PREVIEW` names, and a `404` for
+ * everyone else. Kept in the reader's own browser, never in the accounts store.
+ */
+export const PREVIEW_STATES = ['free', 'plus', 'trial', 'past_due', 'ended', 'visitor'] as const;
+export type PreviewAs = (typeof PREVIEW_STATES)[number];
+
+export interface ApiPlusPreview {
+	as: PreviewAs;
+	/** `YYYY-MM-DD`, the trial's last day; absent, the launch trial's ninety days from today. */
+	trialEnd?: string;
+	/** The launch offer runs in this preview. */
+	offer: boolean;
+	/** `YYYY-MM-DD`, the offer's last day, New York; absent, no end date. */
+	offerUntil?: string;
+}
+
+/**
  * The marker on a free slice: the route answered `200` with real data, cut
  * on the server, and the client draws the lock beside it. A slice type omits
  * the withheld fields rather than emptying them, so an empty list on a whole
@@ -2546,6 +2565,7 @@ export const API = {
 	signalRead: (symbol: string) => `/api/read/${encodeURIComponent(symbol.toUpperCase())}`,
 	macro: () => '/api/macro',
 	plus: () => '/api/plus',
+	plusPreview: () => '/api/me/preview',
 	politicians: (window: ApiPoliticiansWindow) => `/api/politicians?window=${window}`,
 	politician: (id: string) => `/api/politicians/${encodeURIComponent(id)}`,
 	portrait: (id: string) => `/api/politicians/${encodeURIComponent(id)}/portrait`,
