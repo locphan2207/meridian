@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { nextMeeting } from '$lib/domain/macro';
 import { parseFomcCalendar } from './fed';
 
 /*
@@ -83,5 +85,32 @@ describe('parseFomcCalendar', () => {
 		expect(parseFomcCalendar('<html><body><p>Under maintenance</p></body></html>')).toEqual([]);
 		// Rows with no year heading above them cannot be dated, so they are skipped.
 		expect(parseFomcCalendar(PAGE.replace(/\d{4} FOMC Meetings/g, 'FOMC Meetings'))).toEqual([]);
+	});
+});
+
+/*
+ * The real page on 10 December 2026, trimmed to three panels in the order the
+ * Board prints them: 2026, then the past years down to 2021, then 2027 *last*.
+ * The year a row belongs to is the heading above it, not the panel's place on
+ * the page — and the next decision is January 2027's.
+ */
+describe('the recorded page at the year end', () => {
+	const page = readFileSync(
+		new URL('../fixtures/fomccalendars-2026-12-10.html', import.meta.url),
+		'utf8'
+	);
+	const meetings = parseFomcCalendar(page);
+
+	it('reads 2027 under its own heading though it is printed after 2021', () => {
+		expect(meetings.map((m) => m.end)).toEqual([
+			'2021-12-15',
+			'2026-12-09',
+			'2027-01-27',
+			'2027-03-17'
+		]);
+	});
+
+	it('takes January 2027 as next on 10 December 2026', () => {
+		expect(nextMeeting(meetings, '2026-12-10')?.start).toBe('2027-01-26');
 	});
 });

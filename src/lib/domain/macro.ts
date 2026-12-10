@@ -333,6 +333,37 @@ export function scheduleYears(meetings: FomcMeeting[]): number[] {
 	);
 }
 
+/**
+ * The year the schedule opens on: the one the next meeting is in.
+ *
+ * Not today's year. After the year's last decision — 9 December 2026, with
+ * January 2027's the next — today's year holds nothing but past rows, and the
+ * one row the view is opened for sat behind a chip nobody had pressed. The
+ * year a meeting is filed under is the year it starts, as the list filters
+ * it, so a meeting spanning December into January opens on December's.
+ *
+ * With no meeting ahead it is the latest year published, the most recent
+ * decisions; absent only for an empty calendar.
+ */
+export function openingYear(meetings: FomcMeeting[], today: string): number | undefined {
+	const next = nextMeeting(meetings, today);
+	if (next) return Number(next.start.slice(0, 4));
+	const years = scheduleYears(meetings);
+	return years[years.length - 1];
+}
+
+/**
+ * The year chips offered: today's year and any the Board has published
+ * ahead, plus the opening year should it be earlier (a meeting started in
+ * December and deciding in January). In December after the last decision
+ * that is this year and next — the next decision one tap from the year just
+ * finished, which keeps its own chip.
+ */
+export function offeredYears(meetings: FomcMeeting[], today: string): number[] {
+	const from = Math.min(Number(today.slice(0, 4)), openingYear(meetings, today) ?? Infinity);
+	return scheduleYears(meetings).filter((y) => y >= from);
+}
+
 /* ---- Releases ------------------------------------------------------------ */
 
 /**
