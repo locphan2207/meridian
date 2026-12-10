@@ -304,6 +304,7 @@ be sent by hand. It refuses to start under `NODE_ENV=production`.
 | `POSTER_TOKEN` | 32+ random characters | `env-POSTER_TOKEN`, **and** the GitHub Actions secret of the same name |
 | `LAUNCH_OFFER` | `on`, or unset / `off` | `.env`; `env-LAUNCH_OFFER` |
 | `LAUNCH_OFFER_UNTIL` | optional, `YYYY-MM-DD` — the offer's last day, New York, inclusive | `.env`; `env-LAUNCH_OFFER_UNTIL` |
+| `PLUS_PREVIEW` | optional, comma-separated email addresses — the owner's preview of Plus without Stripe (below) | `.env`; `env-PLUS_PREVIEW` |
 
 All four Stripe variables, or the driver is `off`. `BILLING_DRIVER=stripe`
 with any missing refuses to start and names them. `STRIPE_PRICE_PRO`, the old
@@ -319,6 +320,37 @@ runs only while billing is on; with billing off the switch changes nothing.
 and no screen says when it ends. Any other `LAUNCH_OFFER` value, or an end
 date that is not a real `YYYY-MM-DD`, is logged and the offer is **off**.
 Locally: `BILLING_DRIVER=memory LAUNCH_OFFER=on npm run dev`.
+
+### Seeing Plus without Stripe
+
+`PLUS_PREVIEW` is a comma-separated list of email addresses. Signed in as one
+of them, **with the address verified**, the server answers that account as if
+billing were on — whatever the Stripe keys say — and a "Preview" chip in the
+bottom-left corner picks the state it answers for: **Free** (the locks, two
+lists), **Plus**, **Trial** (with a last day, so the seven-day reminder can be
+seen), **Past due**, **Plus ended** (lists 3–10 and notes kept behind the
+lock) and **Visitor** (a signed-out reader's slices and buttons, while you stay
+signed in), each with the launch offer on or off. The locks and slices are the
+real ones, cut on the server by the same code; the prices are the memory
+driver's $2 and $20.
+
+It is safe to set in production, which is what it is for:
+
+- Everyone else — signed out, unlisted, unverified — gets exactly today's
+  answers, headers and cookies. `/api/billing/*` stays 404 while billing is
+  off, and the memory driver still refuses production.
+- The chosen state is a cookie in your browser (`plus-preview`), never the
+  account: no subscription, no trial, no list or note is written.
+  Unsetting the variable leaves the account as it was.
+- Every answer the preview changes is `private, no-store`.
+- Checkout never reaches Stripe: the upgrade sheet's continue switches the
+  preview to Plus and shows the welcome page; Manage subscription and Keep
+  Plus open a page that says it stands in for Stripe's portal.
+
+Locally: `PLUS_PREVIEW=you@example.com npm run dev`, sign up as that address,
+then open the verification link the memory driver logs to the console. On the
+VM: `PLUS_PREVIEW=you@example.com ./deploy/release.sh`; export it empty to turn
+it off.
 
 ### Checking the round trip (test mode)
 
