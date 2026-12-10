@@ -41,7 +41,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	try {
 		const answer = await politician(id);
 		if (!answer) return notFound(id);
-		return ok(answer.view, gatedCache(answer.degraded ? { maxAge: 60, swr: 60 } : { maxAge: 300, swr: 300 }));
+		return ok(answer.view, gatedCache(locals, answer.degraded ? { maxAge: 60, swr: 60 } : { maxAge: 300, swr: 300 }));
 	} catch (e) {
 		return failed(e);
 	}

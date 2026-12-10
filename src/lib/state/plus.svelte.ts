@@ -4,6 +4,7 @@ import type { BillingInterval } from '$lib/domain/billing';
 import { lockAction, marked, plusFeatures } from '$lib/domain/plusLock';
 import { PENDING_RETURN_KEY, pendingFor, type Continuation, type PendingReturn, type SheetIntent } from '$lib/domain/upgrade';
 import { Resource } from './resource.svelte';
+import { preview } from './preview.svelte';
 import { session } from './session.svelte';
 
 /**
@@ -165,6 +166,15 @@ class PlusState {
 		const intent = this.sheet?.intent ?? 'plans';
 		if (this.sheet?.phase === 'opening') return;
 		this.sheet = { intent, interval, phase: 'opening' };
+
+		// The owner's preview (`PLUS_PREVIEW`) never reaches Stripe: the state
+		// turns to Plus and the welcome page follows, as the memory driver's
+		// settlement in place does.
+		if (preview.active) {
+			await preview.checkout(returnTo);
+			if (preview.error && this.sheet) this.sheet = { intent, interval, phase: 'failed', error: preview.error };
+			return;
+		}
 
 		const result = await startCheckout(interval, returnTo);
 		if (!this.sheet || this.sheet.phase !== 'opening') return;

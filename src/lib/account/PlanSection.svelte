@@ -6,6 +6,7 @@
 	import { listUse, planView, type PlanAction } from '$lib/domain/plan';
 	import { PLANS_HREF } from '$lib/domain/plusLock';
 	import { plus } from '$lib/state/plus.svelte';
+	import { preview, PORTAL_STAND_IN } from '$lib/state/preview.svelte';
 	import { session } from '$lib/state/session.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
 	import SectionFrame from './SectionFrame.svelte';
@@ -58,6 +59,11 @@
 			return;
 		}
 		if (opening) return;
+		// The owner's preview has no Stripe behind it: a page that says so.
+		if (preview.active) {
+			void goto(PORTAL_STAND_IN);
+			return;
+		}
 		opening = true;
 		failure = '';
 		const result = await billingPortal(action.to === 'card' ? 'payment_method_update' : undefined);

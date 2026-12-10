@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { preview, PORTAL_STAND_IN } from '$lib/state/preview.svelte';
 	import X from 'phosphor-svelte/lib/X';
 	import { isApiError } from '$lib/data/api';
 	import { billingPortal } from '$lib/data/account';
@@ -37,6 +38,11 @@
 
 	async function keep() {
 		if (opening) return;
+		// The owner's preview has no Stripe behind it: a page that says so.
+		if (preview.active) {
+			window.location.assign(PORTAL_STAND_IN);
+			return;
+		}
 		opening = true;
 		failure = '';
 		const result = await billingPortal('payment_method_update');

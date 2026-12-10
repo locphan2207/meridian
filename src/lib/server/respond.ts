@@ -36,9 +36,16 @@ interface CacheSpec {
 	 * CDN hop the gated routes were never entitled to.
 	 */
 	private?: boolean;
+	/**
+	 * `false`: `private, no-store` — kept by no cache at all, the browser's
+	 * included. Only the owner's preview of Plus sets it (`gatedCache`,
+	 * `/api/plus`): its body is a cookie's choice and changes at a click.
+	 */
+	store?: false;
 }
 
 export function ok<T>(data: T, cache: CacheSpec): Response {
+	if (cache.store === false) return json(data, { headers: { 'Cache-Control': 'private, no-store' } });
 	const scope = cache.private ? 'private' : 'public';
 	return json(data, {
 		headers: {
