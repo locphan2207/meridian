@@ -412,7 +412,7 @@ describe('requireFeature', () => {
 		expect(response!.status).toBe(402);
 		expect(response!.headers.get('Cache-Control')).toBe('no-store, private');
 		expect(await response!.json()).toEqual({
-			error: 'Congress member pages are part of Meridian Plus',
+			error: 'Congressional trades are part of Meridian Plus',
 			source: 'plus',
 			status: 402,
 			code: 'payment_required'

@@ -116,7 +116,7 @@ const DENIALS: Record<PlusFeature, string> = {
 	earnings: 'The income statement is part of Meridian Plus',
 	ownership: 'The full ownership register is part of Meridian Plus',
 	macro: 'The full macro view is part of Meridian Plus',
-	congress: 'Congress member pages are part of Meridian Plus',
+	congress: 'Congressional trades are part of Meridian Plus',
 	notes: 'Notes are part of Meridian Plus',
 	lists: 'Free keeps two watchlists — Plus keeps ten'
 };
