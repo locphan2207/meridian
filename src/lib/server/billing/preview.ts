@@ -66,16 +66,21 @@ export function resetPreview(): void {
 	verified.clear();
 }
 
-/** Whether a listed account's address is verified, held a minute per uid. */
+/**
+ * Whether a listed account's address is verified. A yes is held a minute per
+ * uid; a no is not held, so the request after the owner opens the
+ * verification mail is already previewed. Only listed accounts are read.
+ */
 const VERIFIED_MS = 60_000;
-const verified = new Map<string, { ok: boolean; at: number }>();
+const verified = new Map<string, number>();
 
 async function verifiedAccount(uid: string, now: number): Promise<boolean> {
-	const held = verified.get(uid);
-	if (held && now - held.at < VERIFIED_MS) return held.ok;
+	const at = verified.get(uid);
+	if (at !== undefined && now - at < VERIFIED_MS) return true;
 	const stored = await accounts().store.read(uid);
 	const ok = !!stored && previewMatches(previewList(), stored);
-	verified.set(uid, { ok, at: now });
+	if (ok) verified.set(uid, now);
+	else verified.delete(uid);
 	return ok;
 }
 

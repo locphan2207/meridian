@@ -9,9 +9,10 @@
 import { API, isApiError, type ApiPlusTerms, type ApiRedirect } from './api';
 import { call } from './account';
 import { NotOk } from './meridian';
+import { previewInit } from './preview';
 
 export async function plusTerms(signal?: AbortSignal): Promise<ApiPlusTerms> {
-	const response = await fetch(API.plus(), { signal });
+	const response = await fetch(API.plus(), previewInit(signal));
 	if (!response.ok) {
 		const body = await response.json().catch(() => null);
 		throw new NotOk(isApiError(body) ? body.error : `${response.status} ${response.statusText}`, response.status);
