@@ -45,7 +45,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		const ttl = history.missing ? { maxAge: 300, swr: 0 } : { maxAge: 21600, swr: 43200 };
 		const answer: ApiEarningsAnswer =
 			(await access(locals, 'earnings')) === 'whole' ? history : earningsPreview(history);
-		return ok(answer, gatedCache(ttl));
+		return ok(answer, gatedCache(locals, ttl));
 	} catch (e) {
 		return failed(e);
 	}

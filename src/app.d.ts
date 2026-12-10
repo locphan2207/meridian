@@ -1,6 +1,7 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
 import type { Session } from '$lib/server/accounts/ports';
+import type { PreviewGrant } from '$lib/server/billing/preview';
 
 declare global {
 	namespace App {
@@ -20,6 +21,13 @@ declare global {
 			 * features and nothing else; set by `hooks.server.ts` on every request.
 			 */
 			poster: boolean;
+			/**
+			 * The owner's preview of Plus without Stripe (`PLUS_PREVIEW`,
+			 * `lib/server/billing/preview.ts`): set only for a signed-in account
+			 * the switch names, with a verified address; `null` for everyone else.
+			 * Kept when the state is Visitor, where `session` is `null`.
+			 */
+			preview: PreviewGrant | null;
 		}
 		// interface PageData {}
 		// interface PageState {}

@@ -231,9 +231,12 @@ function toUser(stored: StoredAccount, authAt: number, facts: SessionFacts = {})
 export function toAccount(
 	stored: StoredAccount,
 	authAt: number,
-	facts: SessionFacts = {}
+	facts: SessionFacts = {},
+	preview?: Session['preview']
 ): ApiAccount {
-	const entitlements = entitlementsFor(stored.subscription);
+	// `preview`: a `PLUS_PREVIEW` account's chosen state, answered in place of
+	// the stored subscription and never written (`billing/preview.ts`).
+	const entitlements = entitlementsFor(stored.subscription, preview);
 	const open = openLists(stored.lists, entitlements.lists);
 	const account: ApiAccount = {
 		user: toUser(stored, authAt, facts),
@@ -245,7 +248,7 @@ export function toAccount(
 		entitlements
 	};
 
-	const subscription = subscriptionFor(stored.subscription);
+	const subscription = subscriptionFor(stored.subscription, preview);
 	if (subscription) account.subscription = subscription;
 
 	return account;
@@ -257,8 +260,8 @@ function lockedList(list: ApiList): ApiLockedList {
 }
 
 /** Refuses a Plus feature this account's plan does not carry; nothing at all while billing is off. */
-function requirePlus(stored: StoredAccount, feature: PlusFeature): void {
-	if (!entitlementsFor(stored.subscription).features.includes(feature)) {
+function requirePlus(stored: StoredAccount, feature: PlusFeature, preview?: Session['preview']): void {
+	if (!entitlementsFor(stored.subscription, preview).features.includes(feature)) {
 		throw new BillingError(402, denialFor(feature), 'payment_required');
 	}
 }
@@ -572,7 +575,7 @@ export async function readAccount(session: Session | null): Promise<ApiAccount> 
 	// Fire-and-forget: `lastSeenAt` drives one line on a profile screen and is
 	// not worth a round trip in front of the response.
 	void accounts().store.touch(stored.uid, Date.now());
-	return toAccount(stored, session!.authAt, facts);
+	return toAccount(stored, session!.authAt, facts, session!.preview);
 }
 
 export async function patchAccount(
@@ -597,7 +600,7 @@ export async function patchAccount(
 		accounts().store.patch(stored.uid, changes, Date.now()),
 		factsOf(session!)
 	]);
-	return toAccount(updated, session!.authAt, facts);
+	return toAccount(updated, session!.authAt, facts, session!.preview);
 }
 
 /**
@@ -623,7 +626,7 @@ export async function putList(
 
 	// A list kept past the plan's cap is locked: deletable, never writable,
 	// until Plus opens it again (`openLists`, the same rule `/api/me` drew).
-	const entitlements = entitlementsFor(stored.subscription);
+	const entitlements = entitlementsFor(stored.subscription, session!.preview);
 	if (!openLists(stored.lists, entitlements.lists).has(id)) {
 		throw new BillingError(402, denialFor('lists'), 'payment_required');
 	}
@@ -668,7 +671,7 @@ export async function createList(
 	body: { name?: unknown; symbols?: unknown }
 ): Promise<ApiList> {
 	const stored = await require_(session);
-	const entitlements = entitlementsFor(stored.subscription);
+	const entitlements = entitlementsFor(stored.subscription, session!.preview);
 	if (!entitlements.features.includes('lists') && stored.lists.length >= FREE_LISTS) {
 		throw new BillingError(402, denialFor('lists'), 'payment_required');
 	}
@@ -808,7 +811,7 @@ const noNote = () => new AccountError(404, 'No such note', 'note_not_found');
 export async function readNoteIndex(session: Session | null): Promise<ApiNoteIndexAnswer> {
 	const stored = await require_(session);
 	const whole = { rows: await accounts().store.listNoteSymbols(stored.uid) };
-	return entitlementsFor(stored.subscription).features.includes('notes') ? whole : noteIndexPreview(whole);
+	return entitlementsFor(stored.subscription, session!.preview).features.includes('notes') ? whole : noteIndexPreview(whole);
 }
 
 /** `GET /api/me/notes/{SYMBOL}` — newest first; a name with none is an empty list, not a 404. */
@@ -816,14 +819,14 @@ export async function readSymbolNotes(session: Session | null, rawSymbol: string
 	const stored = await require_(session);
 	const symbol = noteSymbol(rawSymbol);
 	const whole = { symbol, notes: await accounts().store.readNotes(stored.uid, symbol) };
-	return entitlementsFor(stored.subscription).features.includes('notes') ? whole : symbolNotesPreview(whole);
+	return entitlementsFor(stored.subscription, session!.preview).features.includes('notes') ? whole : symbolNotesPreview(whole);
 }
 
 /** `POST /api/me/notes/{SYMBOL}`. The 101st note on a name is a 422, checked inside the store's write. */
 export async function createNote(session: Session | null, rawSymbol: string, body: unknown): Promise<ApiNote> {
 	const stored = await require_(session);
 	const symbol = noteSymbol(rawSymbol);
-	requirePlus(stored, 'notes');
+	requirePlus(stored, 'notes', session!.preview);
 	const now = new Date();
 	const input = parseNoteCreate(body, easternDate(now));
 
@@ -840,7 +843,7 @@ export async function editNote(
 ): Promise<ApiNote> {
 	const stored = await require_(session);
 	const symbol = noteSymbol(rawSymbol);
-	requirePlus(stored, 'notes');
+	requirePlus(stored, 'notes', session!.preview);
 	const { text } = parseNotePatch(body);
 
 	const { store } = accounts();

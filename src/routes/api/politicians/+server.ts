@@ -41,7 +41,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 		const whole = (await access(locals, 'congress')) === 'whole';
 		const { view, degraded } = await politicians(whole ? window : '90D');
 		const answer: ApiPoliticiansAnswer = whole ? view : politiciansPreview(view);
-		return ok(answer, gatedCache(degraded ? { maxAge: 60, swr: 60 } : { maxAge: 300, swr: 300 }));
+		return ok(answer, gatedCache(locals, degraded ? { maxAge: 60, swr: 60 } : { maxAge: 300, swr: 300 }));
 	} catch (e) {
 		return failed(e);
 	}

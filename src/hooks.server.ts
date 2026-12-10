@@ -28,6 +28,7 @@ import { accounts } from '$lib/server/accounts/drivers';
 import { readSessionCookie } from '$lib/server/accounts/session';
 import { BEACON_MARKER, beaconTag } from '$lib/server/beacon';
 import { posterAllowed, posterTokenConfigured } from '$lib/server/billing/poster';
+import { previewFor, previewList } from '$lib/server/billing/preview';
 import { start as startPriceStore } from '$lib/server/prices';
 import { start as startColumnWarmer } from '$lib/server/screen';
 import { loadTargets, start as startScrapeSchedule } from '$lib/server/scrape';
@@ -46,6 +47,8 @@ export const init: ServerInit = async () => {
 	// Resolves POSTER_TOKEN once, so one under 32 characters is logged at start
 	// rather than on the poster's first request.
 	posterTokenConfigured();
+	// Parses PLUS_PREVIEW once and logs how many addresses it names, never which.
+	previewList();
 	startPriceStore();
 	startColumnWarmer();
 	startScrapeSchedule();
@@ -89,17 +92,27 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	const cookie = readSessionCookie(event.cookies);
+	event.locals.session = cookie ? await verified(cookie, event) : null;
 
-	if (!cookie) {
-		event.locals.session = null;
-		return resolve(event, page);
+	// The owner's preview of Plus (`PLUS_PREVIEW`, `billing/preview.ts`). For
+	// everyone it does not name this sets `null` and touches nothing. Visitor
+	// answers the account as a signed-out reader: no session past this line,
+	// the grant kept so the "View as" control can still be reached.
+	event.locals.preview = await previewFor(event.locals.session, event.cookies, event.url);
+	if (event.locals.preview && event.locals.session) {
+		event.locals.session =
+			event.locals.preview.view.as === 'visitor' ? null : { ...event.locals.session, preview: event.locals.preview.view };
 	}
 
+	return resolve(event, page);
+};
+
+async function verified(cookie: string, event: Parameters<Handle>[0]['event']) {
 	const write =
 		MUTATIONS.has(event.request.method) && GUARDED.some((prefix) => event.url.pathname.startsWith(prefix));
 
 	try {
-		event.locals.session = await accounts().identity.verifySession(cookie, write);
+		return await accounts().identity.verifySession(cookie, write);
 	} catch (e) {
 		// The drivers already return `null` for every "this cookie is not valid"
 		// case, so reaching here means the *identity service* failed — a network
@@ -107,8 +120,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 		// the right answer to that, and it must not take the market routes down
 		// with it, which is why this is caught rather than thrown.
 		console.error('[meridian] session verification failed', e);
-		event.locals.session = null;
+		return null;
 	}
-
-	return resolve(event, page);
-};
+}

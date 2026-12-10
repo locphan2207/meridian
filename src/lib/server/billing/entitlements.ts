@@ -8,8 +8,9 @@
  * so the cycle does not exist rather than merely being survivable.
  */
 
-import type { ApiEntitlements, ApiSubscription, Plan } from '$lib/data/api';
+import type { ApiEntitlements, ApiPlusPreview, ApiSubscription, Plan } from '$lib/data/api';
 import { entitlements, planOf } from '$lib/domain/billing';
+import { previewSubscription } from '$lib/domain/plusPreview';
 import type { StoredSubscription } from '$lib/server/accounts/ports';
 import { billable } from './config';
 
@@ -62,9 +63,18 @@ export function resetPlanMemo(): void {
  * nothing is gated. It is also why clients must branch on `features` rather than
  * on `plan`, and why `features` is on the wire at all.
  */
-export function entitlementsFor(subscription: StoredSubscription | undefined): ApiEntitlements {
-	const selling = billable();
-	const plan = planOf(subscription);
+/**
+ * `preview` is a `PLUS_PREVIEW` account's chosen state (`session.preview`):
+ * the answer is then built from the subscription that state stands for, as if
+ * billing were on — never from the stored one, and never written.
+ */
+export function entitlementsFor(
+	subscription: StoredSubscription | undefined,
+	preview?: ApiPlusPreview,
+	now = Date.now()
+): ApiEntitlements {
+	const selling = billable() || preview !== undefined;
+	const plan = planOf(preview ? previewSubscription(preview, now) : subscription);
 	const table = entitlements(selling ? plan : 'plus');
 
 	return {
@@ -84,8 +94,11 @@ export function entitlementsFor(subscription: StoredSubscription | undefined): A
  * every identifier left out of a response is one that cannot leak from it.
  */
 export function subscriptionFor(
-	subscription: StoredSubscription | undefined
+	stored: StoredSubscription | undefined,
+	preview?: ApiPlusPreview,
+	now = Date.now()
 ): ApiSubscription | undefined {
+	const subscription = preview ? previewSubscription(preview, now) : stored;
 	if (!subscription) return undefined;
 
 	const view: ApiSubscription = {
