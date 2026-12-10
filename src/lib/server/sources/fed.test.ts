@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { nextMeeting } from '$lib/domain/macro';
+import { latestRound, nextMeeting } from '$lib/domain/macro';
 import { parseFomcCalendar } from './fed';
 
 /*
@@ -93,24 +93,99 @@ describe('parseFomcCalendar', () => {
  * Board prints them: 2026, then the past years down to 2021, then 2027 *last*.
  * The year a row belongs to is the heading above it, not the panel's place on
  * the page — and the next decision is January 2027's.
+ *
+ * 2027 is the year published ahead: no row carries an asterisk, and its
+ * footer names the projections meetings instead — "The March, June,
+ * September, and November meetings are associated with a Summary of Economic
+ * Projections unless otherwise decided by the Committee."
  */
 describe('the recorded page at the year end', () => {
 	const page = readFileSync(
 		new URL('../fixtures/fomccalendars-2026-12-10.html', import.meta.url),
 		'utf8'
 	);
-	const meetings = parseFomcCalendar(page);
+	const unmarked: number[] = [];
+	const meetings = parseFomcCalendar(page, (y) => unmarked.push(y));
+	const of = (year: number) => meetings.filter((m) => m.start.startsWith(`${year}-`));
 
 	it('reads 2027 under its own heading though it is printed after 2021', () => {
 		expect(meetings.map((m) => m.end)).toEqual([
 			'2021-12-15',
 			'2026-12-09',
 			'2027-01-27',
-			'2027-03-17'
+			'2027-03-17',
+			'2027-04-28',
+			'2027-06-09',
+			'2027-07-28',
+			'2027-09-15',
+			'2027-10-27',
+			'2027-11-17'
 		]);
 	});
 
 	it('takes January 2027 as next on 10 December 2026', () => {
 		expect(nextMeeting(meetings, '2026-12-10')?.start).toBe('2027-01-26');
+	});
+
+	it('marks 2027 from the footer: March, June, September and November', () => {
+		expect(of(2027).filter((m) => m.projections).map((m) => m.start.slice(5, 7))).toEqual([
+			'03',
+			'06',
+			'09',
+			'11'
+		]);
+	});
+
+	it('still marks 2026 and 2021 by their asterisks', () => {
+		expect(of(2026).map((m) => m.projections)).toEqual([true]);
+		expect(of(2021).map((m) => m.projections)).toEqual([true]);
+	});
+
+	it('reports no year as unmarked', () => {
+		expect(unmarked).toEqual([]);
+	});
+
+	it('late January 2027: January decides alone, then March is next with projections', () => {
+		// The decision day: January is next and decision only; December's round is in force.
+		expect(nextMeeting(meetings, '2027-01-27')?.end).toBe('2027-01-27');
+		expect(nextMeeting(meetings, '2027-01-27')?.projections).toBe(false);
+		expect(latestRound(meetings, '2027-01-27')?.end).toBe('2026-12-09');
+		// The day after: March is next, and it carries projections.
+		expect(nextMeeting(meetings, '2027-01-28')?.end).toBe('2027-03-17');
+		expect(nextMeeting(meetings, '2027-01-28')?.projections).toBe(true);
+		expect(latestRound(meetings, '2027-01-28')?.end).toBe('2026-12-09');
+		// After March decides, its round is the one in force.
+		expect(latestRound(meetings, '2027-03-18')?.end).toBe('2027-03-17');
+	});
+});
+
+describe('a year with no projections marker', () => {
+	const panel = (year: number, footer: string) => `
+<div class="panel panel-default">
+  <div class="panel-heading"><h4><a>${year} FOMC Meetings</a></h4></div>
+  <div class="row fomc-meeting">
+    <div class="fomc-meeting__month col-xs-5"><strong>March</strong></div>
+    <div class="fomc-meeting__date col-xs-4">16-17</div>
+  </div>
+  <div class="panel-footer">${footer}</div>
+</div>`;
+
+	it('leaves its meetings unmarked and says which year, never guessing from the month', () => {
+		const told: number[] = [];
+		const meetings = parseFomcCalendar(
+			panel(2028, '* Meeting associated with a Summary of Economic Projections.') +
+				panel(2027, '* The March meeting is associated with a Summary of Economic Projections.'),
+			(y) => told.push(y)
+		);
+		expect(meetings.map((m) => [m.start, m.projections])).toEqual([
+			['2027-03-16', true],
+			['2028-03-16', false]
+		]);
+		expect(told).toEqual([2028]);
+	});
+
+	it('reads a footer that names months without the projections phrase as naming none', () => {
+		const meetings = parseFomcCalendar(panel(2027, 'Note: the March meeting may move.'));
+		expect(meetings[0].projections).toBe(false);
 	});
 });
