@@ -88,6 +88,7 @@ beforeEach(() => {
 	resetBillingConfig();
 	resetOfferConfig();
 	resetPreview();
+	accountOps.resetVerifiedLookups();
 });
 
 describe('unset changes nothing', () => {
@@ -255,5 +256,42 @@ describe('a preview account, billing off', () => {
 	it('the poster’s token path is untouched', async () => {
 		const poster = { session: null, poster: true, preview: null } as App.Locals;
 		expect(await billing.access(poster, 'earnings')).toBe('whole');
+	});
+});
+
+describe('confirmed on Google\'s hosted page, not ours', () => {
+	beforeEach(() => {
+		process.env.PLUS_PREVIEW = 'owner@example.com';
+		resetPreview();
+	});
+
+	it('is previewed once Identity Platform says confirmed, and the store copy is repaired', async () => {
+		const { uid, session } = await signedUp('owner@example.com', false);
+		expect((await request(session)).locals.preview).toBeNull();
+
+		// The hosted page applies the code in Identity Platform only.
+		const identity = drivers().identity as ReturnType<typeof memoryIdentity>;
+		const quiet = vi.spyOn(console, 'info').mockImplementation(() => {});
+		const code = identity.mintActionCode({ mode: 'verifyEmail', email: 'owner@example.com' })!;
+		quiet.mockRestore();
+		await identity.applyActionCode('verifyEmail', code);
+
+		// Inside the minute since the last lookup: not yet.
+		expect((await request(session)).locals.preview).toBeNull();
+
+		accountOps.resetVerifiedLookups();
+		const { locals } = await request(session);
+		expect(locals.preview?.view).toEqual({ as: 'free', offer: false });
+		expect((await drivers().store.read(uid))?.emailVerified).toBe(true);
+	});
+
+	it('a failed lookup is no preview, never a failed request', async () => {
+		const { session } = await signedUp('owner@example.com', false);
+		drivers().identity.lookupEmail = async () => {
+			throw new Error('identitytoolkit unreachable');
+		};
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		expect((await request(session)).locals.preview).toBeNull();
+		warn.mockRestore();
 	});
 });
