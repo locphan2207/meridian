@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ApiFomcMeeting } from '$lib/data/api';
 	import { NONE, monthDay } from '$lib/domain/format';
-	import { scheduleYears, statusOf } from '$lib/domain/macro';
+	import { nextMeeting, offeredYears, openingYear, statusOf } from '$lib/domain/macro';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import Diamond from './Diamond.svelte';
 
@@ -33,26 +33,26 @@
 
 	let { meetings, today, pending }: Props = $props();
 
-	const years = $derived(scheduleYears(meetings));
-
 	/**
 	 * Which year is shown.
 	 *
-	 * `undefined` until a year is picked, so the derived below can fall back to
-	 * the year the *next* meeting is in rather than to a constant — on the 2nd of
-	 * January the interesting year is this one, and a chip that had defaulted to
-	 * last year's schedule would be showing eight meetings that have all happened.
+	 * `undefined` until a year is picked, so the list opens on the year the
+	 * *next* meeting is in (`openingYear`) rather than on a constant or on
+	 * today's year — on the 10th of December, after the year's last decision,
+	 * today's year is eight meetings that have all happened and January's is
+	 * the row a reader came for.
 	 */
 	let picked = $state<number | undefined>(undefined);
 
-	const year = $derived(
-		picked ?? years.find((y) => y >= Number(today.slice(0, 4))) ?? years[years.length - 1]
-	);
+	const year = $derived(picked ?? openingYear(meetings, today));
 
 	const shown = $derived(meetings.filter((m) => Number(m.start.slice(0, 4)) === year));
 
 	/** Only the years worth offering: this one and anything the Board has published ahead. */
-	const chips = $derived(years.filter((y) => y >= Number(today.slice(0, 4))));
+	const chips = $derived(offeredYears(meetings, today));
+
+	/** No meeting ahead on a calendar that did load: said, never left to an unmarked list. */
+	const runOut = $derived(meetings.length > 0 && !nextMeeting(meetings, today));
 </script>
 
 <section class="panel island" aria-labelledby="macro-meetings">
@@ -105,6 +105,9 @@
 					</span>
 				</div>
 			{/each}
+			{#if runOut}
+				<p class="empty">No further meeting is on the Board's published calendar.</p>
+			{/if}
 		{/if}
 	</div>
 
