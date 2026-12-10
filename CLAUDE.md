@@ -152,8 +152,10 @@ routes/api/plus/         the terms, public: billable (prices #358, the offer #36
                                                requireFeature · gatedCache · the plan memo
     lib/server/billing/{ports,poster,terms}.ts payments, two drivers; the poster's token;
                                                the terms
+    lib/server/billing/preview.ts              PLUS_PREVIEW: the owner's view-as, no Stripe
       lib/domain/{billing,previews}.ts         plans, entitlements and open lists; the
                                                free slices, pure
+      lib/domain/plusPreview.ts                the switch, the cookie, a state's record
 
 routes/api/{social,ingest}/   the first dataset we store rather than read through
   lib/server/social.ts                         collect · ingest · answer
@@ -703,6 +705,17 @@ that stopped working on `git clone`. `ApiEntitlements.billable` and
 build sells nothing", the same job `durable` does for chatter history. The
 `memory` billing driver, which grants Plus to anyone who asks, refuses to start
 under `NODE_ENV=production`.
+
+**The owner's preview** (`PLUS_PREVIEW`, a list of email addresses;
+`server/billing/preview.ts`, `domain/plusPreview.ts`) lets the owner see Plus in
+production before Stripe: a signed-in account whose listed address is verified
+is answered as if billing were on, in the state a "View as" chip picks (Free,
+Plus, Trial, Past due, Plus ended, Visitor; the offer on or off), through the
+same `access`, slices and entitlements. It is safe because it is per request
+and per account: everyone else's answers, headers and cookies are unchanged,
+`billable()` and `/api/billing/*` are untouched, the state is the owner's own
+cookie and is never written to the account, and every answer it changes is
+`private, no-store`.
 
 ## Posting to X
 

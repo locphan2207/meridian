@@ -122,10 +122,6 @@
 			top: calc(var(--topbar-h) + 12px);
 			bottom: auto;
 		}
-
-		.panel {
-			width: calc(100vw - 2 * var(--phone-gutter));
-		}
 	}
 
 	.chip {
@@ -160,6 +156,12 @@
 		box-shadow: var(--overlay-shadow);
 		color: var(--ink-body);
 		font-size: var(--text-ui);
+	}
+
+	@media (max-width: 767px) {
+		.panel {
+			width: calc(100vw - 2 * var(--phone-gutter));
+		}
 	}
 
 	.head {
