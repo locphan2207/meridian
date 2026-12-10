@@ -102,10 +102,10 @@ export function planOf(subscription: { status: SubscriptionStatus } | undefined 
  * Ownership tab, Macro, Congress, Notes and ten watchlists. Everything else —
  * a quote, the chart, the company record, the map, the screener and its
  * columns, the option chain, extended hours, chatter history, news, and
- * Signal Read whole — is free to everyone. Where a feature has a free slice
- * (`domain/previews.ts`) the reader meets the slice, not this sentence; it is
- * what a full refusal says — the income statement, a member page, a note
- * write, a third list.
+ * Signal Read whole — is free to everyone. This sentence is what a refusal
+ * says — the income statement, the Congress feed and a member page, a name's
+ * notes, a note write, a third list; a route that answers a locked body
+ * (`domain/lockedAnswers.ts`) says nothing, and its panel draws the lock.
  *
  * Note what is deliberately **not** sold. The poll interval is the obvious perk
  * and is not: `MIN_REFRESH_SECONDS` exists to protect upstreams that publish no
@@ -116,7 +116,7 @@ const DENIALS: Record<PlusFeature, string> = {
 	earnings: 'The income statement is part of Meridian Plus',
 	ownership: 'The full ownership register is part of Meridian Plus',
 	macro: 'The full macro view is part of Meridian Plus',
-	congress: 'Congress member pages are part of Meridian Plus',
+	congress: 'Congressional trades are part of Meridian Plus',
 	notes: 'Notes are part of Meridian Plus',
 	lists: 'Free keeps two watchlists — Plus keeps ten'
 };

@@ -105,7 +105,7 @@ async function require_(session: Session | null): Promise<StoredAccount> {
 const POSTER_FEATURES: readonly PlusFeature[] = ['earnings', 'ownership', 'macro', 'congress'];
 
 /**
- * What a caller gets of a Plus feature: the whole answer or the free slice.
+ * What a caller gets of a Plus feature: the whole answer, or `locked`.
  *
  * **This is the paywall**, with `requireFeature` below. The app is
  * `ssr = false`, so anything the client does with `ApiEntitlements` is
@@ -119,33 +119,35 @@ const POSTER_FEATURES: readonly PlusFeature[] = ['earnings', 'ownership', 'macro
  *    cannot sell anything must not withhold anything. The one exception is
  *    the owner's preview (`locals.preview`, `PLUS_PREVIEW`), answered as if
  *    billing were on in the state its reader chose; Visitor has no session
- *    and meets the slice at step 3.
+ *    and is locked at step 3.
  * 2. **The poster's token on a GET** (`locals.poster`) — whole, for the four
  *    market features only.
- * 3. **No session** — the slice. Signed out is free by definition.
+ * 3. **No session** — locked. Plus needs an account.
  * 4. **A session** — the plan from the accounts store, through the sixty-second
  *    memo (`memoPlan`, which assumes one server process).
  *
- * Routes call this **after** their cached full read and trim with
- * `domain/previews.ts`, so `cache.ts` still single-flights one composition
- * per key for every caller.
+ * A route a free feature also reads calls this **after** its cached full
+ * read and, when locked, answers only that feature's inputs
+ * (`domain/lockedAnswers.ts`), so `cache.ts` still single-flights one
+ * composition per key for every caller. A route nothing free reads refuses
+ * before its read with `requireFeature`.
  */
-export async function access(locals: App.Locals, feature: PlusFeature): Promise<'whole' | 'preview'> {
+export async function access(locals: App.Locals, feature: PlusFeature): Promise<'whole' | 'locked'> {
 	if (!billable() && !locals.preview) return 'whole';
 	if (locals.poster && POSTER_FEATURES.includes(feature)) return 'whole';
-	if (!locals.session) return 'preview';
+	if (!locals.session) return 'locked';
 	// The owner's preview (`PLUS_PREVIEW`): the plan its chosen state stands
 	// for, through the same `allows` — no store read, no memo.
-	if (locals.session.preview) return allows(previewPlan(locals.session.preview, Date.now()), feature) ? 'whole' : 'preview';
+	if (locals.session.preview) return allows(previewPlan(locals.session.preview, Date.now()), feature) ? 'whole' : 'locked';
 
 	const uid = locals.session.uid;
 	const plan = await memoPlan(uid, async () => planOf((await accounts().store.read(uid))?.subscription));
-	return allows(plan, feature) ? 'whole' : 'preview';
+	return allows(plan, feature) ? 'whole' : 'locked';
 }
 
 /**
- * Refuses outright what has no honest slice — the income statement, a
- * Congress member page: `402 payment_required`. Called **before** the read,
+ * Refuses outright what no free feature reads — the income statement, the
+ * Congress feed and a member page: `402 payment_required`. Called **before** the read,
  * so a refusal costs Nasdaq, the SEC and Firestore nothing.
  */
 export async function requireFeature(locals: App.Locals, feature: PlusFeature): Promise<void> {
@@ -159,12 +161,12 @@ export async function requireFeature(locals: App.Locals, feature: PlusFeature): 
 /**
  * A gated route's cache header: `private` whenever billing is on — entitled
  * or not, since the answer depends on who asked and a CDN must not hand one
- * reader's whole answer to the next reader's slice — and `public` as before
+ * reader's whole answer to the next reader's locked one — and `public` as before
  * while it is off. `cache.ts` underneath is untouched either way.
  *
  * While billing is on it is also `max-age=0`: the answer depends on the
  * reader's plan, and the plan changes. Held in the browser for its TTL (six
- * hours for Earnings), the slice a Free reader saw kept drawing the lock
+ * hours for Earnings), the locked answer a Free reader saw kept drawing the lock
  * after they paid, until the hour passed (#364). Revalidating costs one
  * request to our own server; `cache.ts` still holds the upstream read.
  *

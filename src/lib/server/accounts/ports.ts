@@ -399,6 +399,9 @@ export interface AccountStore {
 	/** Removes a note; `false` when it was not there. A name's last note takes its record with it. */
 	deleteNote(uid: string, symbol: string, id: string): Promise<boolean>;
 
+	/** Removes a name's every note, and its record; `false` when it had none. */
+	deleteNotes(uid: string, symbol: string): Promise<boolean>;
+
 	/**
 	 * Writes the address facts the identity provider owns (#328): the address
 	 * and whether it is confirmed after a mail's link applied, or when a

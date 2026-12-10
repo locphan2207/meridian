@@ -412,7 +412,7 @@ describe('requireFeature', () => {
 		expect(response!.status).toBe(402);
 		expect(response!.headers.get('Cache-Control')).toBe('no-store, private');
 		expect(await response!.json()).toEqual({
-			error: 'Congress member pages are part of Meridian Plus',
+			error: 'Congressional trades are part of Meridian Plus',
 			source: 'plus',
 			status: 402,
 			code: 'payment_required'
@@ -421,16 +421,16 @@ describe('requireFeature', () => {
 });
 
 describe('access', () => {
-	it('gives a signed-out caller the slice, without a store read', async () => {
+	it('locks a signed-out caller, without a store read', async () => {
 		const read = vi.spyOn(drivers().store, 'read');
-		expect(await billing.access(locals(null), 'ownership')).toBe('preview');
+		expect(await billing.access(locals(null), 'ownership')).toBe('locked');
 		expect(read).not.toHaveBeenCalled();
 		read.mockRestore();
 	});
 
-	it('gives a free account the slice and a Plus account the whole', async () => {
+	it('locks a free account and gives a Plus account the whole', async () => {
 		const { session } = await signedUp();
-		expect(await billing.access(locals(session), 'macro')).toBe('preview');
+		expect(await billing.access(locals(session), 'macro')).toBe('locked');
 		await billing.startCheckout(session, MONTHLY);
 		expect(await billing.access(locals(session), 'macro')).toBe('whole');
 	});
@@ -449,12 +449,12 @@ describe('access', () => {
 		for (const feature of ['earnings', 'ownership', 'macro', 'congress'] as const) {
 			expect(await billing.access(locals(null, true), feature)).toBe('whole');
 		}
-		expect(await billing.access(locals(null, true), 'notes')).toBe('preview');
-		expect(await billing.access(locals(null, true), 'lists')).toBe('preview');
+		expect(await billing.access(locals(null, true), 'notes')).toBe('locked');
+		expect(await billing.access(locals(null, true), 'lists')).toBe('locked');
 	});
 
 	it('marks a gated answer private, and not to be reused, while billing is on', () => {
-		// A plan changes: a slice the browser held would outlive the upgrade (#364).
+		// A plan changes: a locked answer the browser held would outlive the upgrade (#364).
 		expect(billing.gatedCache(locals(null), { maxAge: 60, swr: 600 })).toEqual({ maxAge: 0, swr: 0, private: true });
 	});
 });

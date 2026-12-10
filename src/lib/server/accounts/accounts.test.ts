@@ -38,22 +38,19 @@ const { InvalidInput, LIST_ID, PLUS_LISTS, MAX_WATCHLIST } = await import('$lib/
 const { resetBillingConfig } = await import('$lib/server/billing/config');
 import {
 	isLockedList,
-	isPreview,
+	isLocked,
 	type ApiList,
 	type ApiLockedList,
 	type ApiNoteIndexAnswer,
-	type ApiSymbolNotesAnswer
+	type ApiSymbolNotes
 } from '$lib/data/api';
 
-/** An open list's symbols; `undefined` for a missing or locked one. */
-const notesOf = (answer: ApiSymbolNotesAnswer) => {
-	if (isPreview(answer)) throw new Error('a preview where the whole was expected');
-	return answer.notes;
-};
+const notesOf = (answer: ApiSymbolNotes) => answer.notes;
 const rowsOf = (answer: ApiNoteIndexAnswer) => {
-	if (isPreview(answer)) throw new Error('a preview where the whole was expected');
+	if (isLocked(answer)) throw new Error('a locked index where the whole was expected');
 	return answer.rows;
 };
+/** An open list's symbols; `undefined` for a missing or locked one. */
 const symbolsOf = (list: ApiList | ApiLockedList | undefined) => (list && !isLockedList(list) ? list.symbols : undefined);
 const { accounts: drivers } = await import('./drivers');
 
@@ -1494,24 +1491,38 @@ describe('Plus gates on lists and notes (#357)', () => {
 		]);
 	});
 
-	it('answers notes reads with the dated preview and refuses writes, never deleting', async () => {
+	it('refuses a name’s notes, answers the index as counts alone, and refuses writes, never deleting', async () => {
 		const { session } = await lapsedWithFiveLists();
-		const read = await accounts.readSymbolNotes(session, 'NVDA');
-		expect(isPreview(read)).toBe(true);
-		expect(JSON.stringify(read)).not.toContain('Kept for later');
-		expect(read).toMatchObject({ symbol: 'NVDA', preview: { feature: 'notes', total: 1 } });
+		const read = await accounts.readSymbolNotes(session, 'NVDA').catch((e) => e);
+		expect(accounts.accountFailure(read).status).toBe(402);
 		const index = await accounts.readNoteIndex(session);
-		expect(index).toEqual({ rows: [{ symbol: 'NVDA', count: 1, latestAt: expect.any(Number) }], preview: { feature: 'notes' } });
+		expect(index).toEqual({ rows: [{ symbol: 'NVDA', count: 1 }], locked: 'notes' });
 
 		// Checked before validation, so the 402 is what is said even for a body that would fail.
 		const post = await accounts.createNote(session, 'NVDA', {}).catch((e) => e);
 		expect(accounts.accountFailure(post).status).toBe(402);
-		const id = isPreview(read) ? read.kept[0].id : '';
+		const id = (await accounts.exportAccount(session)).data.notes[0].notes[0].id;
 		const patch = await accounts.editNote(session, 'NVDA', id, { text: 'edited' }).catch((e) => e);
 		expect(accounts.accountFailure(patch).status).toBe(402);
 
+		// Still there: the download holds it, as it always does.
+		expect((await accounts.exportAccount(session)).data.notes[0].notes[0].text).toBe('Kept for later #bullish');
+	});
+
+	it('deletes a kept name’s notes whatever the plan, and 404s a name with none', async () => {
+		const { session } = await lapsedWithFiveLists();
+		await accounts.deleteSymbolNotes(session, 'NVDA');
+		expect(await accounts.readNoteIndex(session)).toEqual({ rows: [], locked: 'notes' });
+		expect((await accounts.exportAccount(session)).data.notes).toEqual([]);
+		const again = await accounts.deleteSymbolNotes(session, 'NVDA').catch((e) => e);
+		expect(accounts.accountFailure(again).status).toBe(404);
+	});
+
+	it('deletes a kept note by id whatever the plan', async () => {
+		const { session } = await lapsedWithFiveLists();
+		const id = (await accounts.exportAccount(session)).data.notes[0].notes[0].id;
 		await accounts.deleteNote(session, 'NVDA', id);
-		expect(await accounts.readNoteIndex(session)).toEqual({ rows: [], preview: { feature: 'notes' } });
+		expect(await accounts.readNoteIndex(session)).toEqual({ rows: [], locked: 'notes' });
 	});
 
 	it('still answers 401 signed out and 404 for a malformed symbol before the 402', async () => {

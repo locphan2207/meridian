@@ -235,9 +235,9 @@ export function reactionFor(bars: ApiBar[], reported: string, hour?: string): Re
 /**
  * The newest reported print — by report date, newest first — or `undefined`.
  *
- * One function for the Earnings check and the free slice of `/api/earnings`
- * (`domain/previews.ts`), so the card a Free reader sees and the print the
- * check judges cannot be two different prints.
+ * The Earnings check's choice, and the Earnings tab's: a locked answer from
+ * `/api/earnings` carries every print as a mark and the check picks from it
+ * here exactly as from a whole history, so the verdict is the same by plan.
  */
 export function newestPrint<P extends { reported: string }>(prints: readonly P[]): P | undefined {
 	return [...prints].sort((a, b) => b.reported.localeCompare(a.reported))[0];

@@ -179,6 +179,17 @@ describe('firestoreStore notes', () => {
 		expect(await store.listNoteSymbols('ada')).toEqual([]);
 	});
 
+	it('deletes a name’s every note with its record, and says when there were none', async () => {
+		const store = await account('ada');
+		await store.putNote('ada', 'AAPL', note('a', 1), 'new');
+		await store.putNote('ada', 'AAPL', note('b', 2), 'new');
+		await store.putNote('ada', 'NVDA', note('n', 3), 'new');
+		expect(await store.deleteNotes('ada', 'AAPL')).toBe(true);
+		expect(fake.docs.has('users/ada/notes/AAPL')).toBe(false);
+		expect((await store.listNoteSymbols('ada')).map((r) => r.symbol)).toEqual(['NVDA']);
+		expect(await store.deleteNotes('ada', 'AAPL')).toBe(false);
+	});
+
 	it('holds a name to the cap inside the transaction', async () => {
 		const store = await account('ada');
 		for (let i = 0; i < NOTES_PER_SYMBOL; i++) await store.putNote('ada', 'AAPL', note(`n${i}`, i), 'new');

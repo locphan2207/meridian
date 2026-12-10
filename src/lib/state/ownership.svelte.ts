@@ -1,4 +1,4 @@
-import { isPreview, type ApiOwnership, type ApiOwnershipAnswer } from '$lib/data/api';
+import { isLocked, type ApiOwnership, type ApiOwnershipAnswer } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
 import type { Failure } from '$lib/domain/failure';
 import { Resource } from './resource.svelte';
@@ -20,10 +20,11 @@ import { Resource } from './resource.svelte';
  * Read by one tab, so it is its own store rather than four more fields on the
  * company record every symbol loads.
  *
- * **Plus** (#357). The route answers the whole record or, for a reader who
- * is not entitled, a free slice marked `preview`. The store holds whichever
- * came (`answer`); `get` is the whole only, so a panel handed a slice stays
- * in its loading or empty state until the lock UI draws it (#360, #361).
+ * **Plus**. The route answers the whole record or, for a reader who is not
+ * entitled, a locked answer marked `locked`, carrying only what a free
+ * feature reads (`domain/lockedAnswers.ts`). The store holds whichever came
+ * (`answer`); `get` is the whole only, and the panel draws the lock card
+ * alone over a locked answer (owner, 10 December 2026).
  */
 
 const TTL_MS = 60 * 60_000;
@@ -37,13 +38,13 @@ const records = new Resource<ApiOwnershipAnswer>(
 );
 
 class OwnershipState {
-	/** The whole record known for this symbol right now; never a slice. Never starts a request. */
+	/** The whole record known for this symbol right now; never a locked answer. Never starts a request. */
 	get(symbol: string): ApiOwnership | undefined {
 		const answer = records.get(symbol.toUpperCase());
-		return answer && !isPreview(answer) ? answer : undefined;
+		return answer && !isLocked(answer) ? answer : undefined;
 	}
 
-	/** Whatever the route answered — the whole or the free slice. Signal Read reads this. */
+	/** Whatever the route answered — the whole or the locked answer. Signal Read reads this. */
 	answer(symbol: string): ApiOwnershipAnswer | undefined {
 		return records.get(symbol.toUpperCase());
 	}
