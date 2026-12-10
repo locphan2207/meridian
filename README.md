@@ -346,17 +346,14 @@ mark that can never be set still makes a claim by existing.
 - **Meridian Plus is built, and off until the Stripe keys are set.** Two
   tiers, Free and Plus (owner, 4–8 December 2026, reversing the one-tier
   decision of October 2026): the Earnings tab, the Ownership tab, Macro,
-  Congress, Notes and ten watchlists are Plus, and every lock shows a real
-  slice trimmed on the server — the newest print, the five largest holders,
-  the next decision and the target range, the three newest filings. The option
+  Congress, Notes and ten watchlists are Plus, and each is locked whole: a
+  reader without Plus sees the lock card and nothing of the feature (owner, 10
+  December 2026, replacing the free slices of 4 December). The option
   chain, the screener's columns, extended-hours prices, chatter history and
   Signal Read, whole, are free to everyone. Production runs with
   `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and the two prices unset, a state in
   which nothing is gated. See [CLAUDE.md](CLAUDE.md#billing-meridian-plus) and
   `design/plus.md`.
-- **The Plus screens are not drawn yet.** A free slice reads, for now, as its
-  panel's loading or empty state; the lock cards, the plans page and checkout
-  are #359–#366.
 - **There is still no brokerage connection**, which is the half of the account
   screen's disclosure that stays true.
 - **The chart is a line, not candles.** One line of closes with a crosshair and,

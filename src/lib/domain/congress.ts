@@ -28,8 +28,8 @@
  *    annual report whatever its age.
  * 5. **Congress is Meridian Plus** (`congress` in `PLUS_FEATURES`; owner,
  *    4–8 December 2026), which reverses this point's earlier "never gated".
- *    Free readers get a real slice — every row of the three newest filings —
- *    and member pages are a 402. The earlier reason is kept here because it
+ *    Free readers are refused the feed and member pages alike with a 402 (owner,
+ *    10 December 2026: the whole feature is locked). The earlier reason is kept here because it
  *    still applies to the decision: § 13107(c) forbids using these reports for
  *    a commercial purpose other than news dissemination to the public. Whether
  *    a paid tier over them is that is the owner's call, raised with #357.

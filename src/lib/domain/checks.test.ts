@@ -584,10 +584,10 @@ describe('insider activity', () => {
 	});
 });
 
-describe('the insider check on a free slice (#357)', () => {
+describe('the insider check on a locked ownership answer', () => {
 	const byName = (checks: Check[], name: string) => checks.find((c) => c.name === name)!;
 
-	it('uses the server\'s finding verbatim when the ownership record is a slice', () => {
+	it('uses the server\'s finding verbatim when the ownership answer is locked', () => {
 		const insider = { verdict: 'BEARISH' as const, detail: '0 insiders bought, 2 sold on the open market · 90 days', value: '0 buy · 2 sell' };
 		const check = byName(checksFor({ ...NOTHING, insider }), 'Insider activity');
 		expect(check).toEqual({ name: 'Insider activity', ...insider });

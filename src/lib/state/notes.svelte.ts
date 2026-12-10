@@ -36,17 +36,20 @@
  * lives in `draft(symbol, slot)`, written through to `localStorage` on every
  * change, and is cleared only by a save of that slot that succeeded.
  *
- * ## Locked: a preview, drawn as the lock (#362)
+ * ## Locked: the whole feature (owner, 10 December 2026)
  *
- * Without Plus a read answers a preview (`design/plus.md` §2): the notes kept
- * on the name, dated, without their text — none for a reader who never had
- * Plus. `status` is then `locked` and `kept(symbol)` holds the dated rows; it
- * is never "no notes", and the name's whole list is never shown. A tab that
- * cannot save keeps no draft: `setDraft` writes nothing for a locked name, and
- * a preview landing drops the drafts already held for it, here and in
- * `localStorage`. A write the server refuses with `402` (Plus ended while the
- * tab was open) reads the name again, so the refusal is drawn as the lock, not
- * as an error. Deleting a kept note stays allowed (Settled, 2).
+ * Without Plus a name's read is a `402` (`design/plus.md` §2). `status` is
+ * then `locked` — never "no notes", never a failure — and nothing of the
+ * name is held: no notes, no count, so the chart draws no pin and the tab no
+ * figure. A tab that cannot save keeps no draft: `setDraft` writes nothing
+ * for a locked name, and a refusal landing drops the drafts already held for
+ * it, here and in `localStorage`. A write the server refuses with `402` (Plus
+ * ended while the tab was open) reads the name again, so the refusal is drawn
+ * as the lock, not as an error.
+ *
+ * The index answers each kept name's count alone (`lockedIndex`), for the
+ * account page, which lists those names and deletes one whole
+ * (`removeName`) — allowed whatever the plan (Settled, 2).
  *
  * Design rules for the feature, which the components honour and this module
  * does not get in the way of: no new motion; sentiment's only colour is the
@@ -55,8 +58,8 @@
  */
 
 import { untrack as peek } from 'svelte';
-import { isApiError, isPreview, type ApiError, type ApiNote, type ApiNoteCreate, type ApiNoteIndexRow } from '$lib/data/api';
-import { deleteNote, fetchNoteIndex, fetchNotes, patchNote, postNote } from '$lib/data/notes';
+import { isApiError, isLocked, type ApiError, type ApiNote, type ApiNoteCreate, type ApiNoteIndexRow } from '$lib/data/api';
+import { deleteNote, deleteSymbolNotes, fetchNoteIndex, fetchNotes, patchNote, postNote } from '$lib/data/notes';
 import { isRefusal, type Failure } from '$lib/domain/failure';
 import { session } from './session.svelte';
 
@@ -80,21 +83,14 @@ export const editSlot = (id: string) => `edit:${id}`;
  * - `loading`: the first read is out (or a retry with nothing in hand).
  * - `ready`: a read answered — possibly with no notes.
  * - `failed`: the read failed and nothing is in hand.
- * - `locked`: the read answered a preview — the notes kept, dated, or none (#362).
+ * - `locked`: the read was refused `402` — the reader has no Plus.
  */
 export type NotesStatus = 'signed-out' | 'idle' | 'loading' | 'ready' | 'failed' | 'locked';
 
-/** A note kept behind the lock: its id and when it was written, never its text. */
-export interface KeptNote {
-	id: string;
-	writtenAt: number;
-}
-
-/** A name in a locked index: how many notes are kept, and when the newest was written. */
+/** A name in a locked index: how many notes are kept on it — no note, no date. */
 export interface LockedIndexRow {
 	symbol: string;
 	count: number;
-	latestAt: number;
 }
 
 interface Entry<T> {
@@ -109,9 +105,9 @@ class NotesState {
 	/** One name's notes, newest first, by upper-cased symbol. */
 	#lists = $state<Record<string, Entry<ApiNote[]>>>({});
 	#index = $state<Entry<ApiNoteIndexRow[]> | undefined>(undefined);
-	/** A name's preview: the notes kept, dated, by upper-cased symbol. Present only while locked. */
-	#kept = $state<Record<string, KeptNote[]>>({});
-	/** The index's preview: counts and dates only. Present only while locked. */
+	/** The names whose read was refused `402`, by upper-cased symbol. */
+	#locked = $state<Record<string, true>>({});
+	/** The locked index: names and counts only. Present only while locked. */
 	#lockedIndex = $state<LockedIndexRow[] | undefined>(undefined);
 	#inFlight = $state<Record<string, true>>({});
 	/** `symbol` → `slot` → text. Mirrors `localStorage`. */
@@ -145,18 +141,13 @@ class NotesState {
 
 	status(symbol: string): NotesStatus {
 		const k = key(symbol);
-		if (this.#current() && this.#lists[k]?.value === undefined && this.#kept[k]) return 'locked';
+		if (this.#current() && this.#lists[k]?.value === undefined && this.#locked[k]) return 'locked';
 		return this.#statusOf(this.#lists[k], k);
 	}
 
-	/** A locked name's kept notes, newest first — `[]` for a reader who never had Plus; `undefined` unless locked. */
-	kept(symbol: string): KeptNote[] | undefined {
-		return this.#current() ? this.#kept[key(symbol)] : undefined;
-	}
-
-	/** Whether a name's notes can be written: not while its read answered the lock. */
+	/** Whether a name's notes can be written: not while its read was refused. */
 	writable(symbol: string): boolean {
-		return !this.#kept[key(symbol)];
+		return !this.#locked[key(symbol)];
 	}
 
 	/** Why the last read of this name failed, or `undefined`. */
@@ -174,7 +165,7 @@ class NotesState {
 		return this.#statusOf(this.#index, INDEX);
 	}
 
-	/** A locked index's rows — counts and dates, no text; `undefined` unless locked. */
+	/** A locked index's rows — names and counts, no note and no date; `undefined` unless locked. */
 	get lockedIndex(): LockedIndexRow[] | undefined {
 		return this.#current() ? this.#lockedIndex : undefined;
 	}
@@ -186,15 +177,15 @@ class NotesState {
 	/**
 	 * How many notes a name has — from its own list when read, else the index.
 	 * `undefined` when neither has answered (or both failed): the band's dot
-	 * and the rail's icon draw nothing rather than claim there are none.
+	 * and the rail's icon draw nothing rather than claim there are none. Locked
+	 * is `undefined` too: a count is the feature's, and the feature is Plus.
 	 */
 	count(symbol: string): number | undefined {
 		if (!this.#current()) return undefined;
 		const own = this.#lists[key(symbol)]?.value;
 		if (own) return own.length;
-		const kept = this.#kept[key(symbol)];
-		if (kept) return kept.length;
-		const rows = this.#index?.value ?? this.#lockedIndex;
+		if (this.#locked[key(symbol)]) return undefined;
+		const rows = this.#index?.value;
 		if (!rows) return undefined;
 		return rows.find((row) => row.symbol === key(symbol))?.count ?? 0;
 	}
@@ -219,15 +210,16 @@ class NotesState {
 		void fetchNotes(k).then((result) => {
 			if (generation !== this.#generation) return;
 			delete this.#inFlight[k];
-			// A free slice (#357) is not a list of notes: the kept rows are held
-			// apart and the name reads `locked`, never "no notes" (#362).
-			if (!isApiError(result)) {
-				if (isPreview(result)) {
-					this.#kept[k] = result.kept.map(({ id, writtenAt }) => ({ id, writtenAt }));
-					this.#dropDrafts(k);
-				} else delete this.#kept[k];
+			// A refusal is not a failure and not "no notes": the name reads
+			// `locked`, and holds nothing (owner, 10 December 2026).
+			if (isApiError(result) && isRefusal({ message: result.error, status: result.status })) {
+				this.#locked[k] = true;
+				this.#lists[k] = { at: Date.now() };
+				this.#dropDrafts(k);
+				return;
 			}
-			this.#lists[k] = settle(this.#lists[k], result, (body) => (isPreview(body) ? undefined : body.notes));
+			if (!isApiError(result)) delete this.#locked[k];
+			this.#lists[k] = settle(this.#lists[k], result, (body) => body.notes);
 		});
 	}
 
@@ -241,8 +233,8 @@ class NotesState {
 		void fetchNoteIndex().then((result) => {
 			if (generation !== this.#generation) return;
 			delete this.#inFlight[INDEX];
-			if (!isApiError(result)) this.#lockedIndex = isPreview(result) ? result.rows.map((row) => ({ ...row })) : undefined;
-			this.#index = settle(this.#index, result, (body) => (isPreview(body) ? undefined : body.rows));
+			if (!isApiError(result)) this.#lockedIndex = isLocked(result) ? result.rows.map((row) => ({ ...row })) : undefined;
+			this.#index = settle(this.#index, result, (body) => (isLocked(body) ? undefined : body.rows));
 		});
 	}
 
@@ -255,7 +247,7 @@ class NotesState {
 	setDraft(symbol: string, text: string, slot: string = NEW_NOTE): void {
 		const k = key(symbol);
 		if (!k || !this.#adoptCurrent()) return;
-		if (text && peek(() => this.#kept[k])) return;
+		if (text && peek(() => this.#locked[k])) return;
 		const slots = { ...(this.#drafts[k] ?? {}) };
 		if (text) slots[slot] = text;
 		else delete slots[slot];
@@ -328,15 +320,6 @@ class NotesState {
 		if (isApiError(result)) return result;
 		if (generation !== this.#generation) return true;
 
-		const kept = this.#kept[k];
-		if (kept) {
-			// A kept note deleted behind the lock: its row goes, and so does its count.
-			const left = kept.filter((note) => note.id !== id);
-			this.#kept[k] = left;
-			this.#lockedIndexAfter(k, left);
-			return true;
-		}
-
 		const list = this.#lists[k];
 		const remaining = list?.value?.filter((note) => note.id !== id);
 		if (list && remaining) this.#lists[k] = { ...list, value: remaining };
@@ -355,11 +338,32 @@ class NotesState {
 		return true;
 	}
 
+	/**
+	 * Deletes every note on a name — the account page's delete of what Plus
+	 * kept, allowed whatever the plan. `true` once the server has; on failure
+	 * the name stays.
+	 */
+	async removeName(symbol: string): Promise<true | ApiError> {
+		const k = key(symbol);
+		if (!this.#adoptCurrent()) return SIGNED_OUT;
+		const generation = this.#generation;
+
+		const result = await deleteSymbolNotes(k);
+		if (isApiError(result)) return result;
+		if (generation !== this.#generation) return true;
+
+		if (this.#lockedIndex) this.#lockedIndex = this.#lockedIndex.filter((row) => row.symbol !== k);
+		this.#indexAfter(k, () => undefined);
+		const list = this.#lists[k];
+		if (list?.value) this.#lists[k] = { ...list, value: [] };
+		return true;
+	}
+
 	/* ---- Internals ------------------------------------------------------- */
 
 	/**
 	 * A write refused with `402`: the plan no longer covers notes, so the name
-	 * is read again and its answer — the preview — draws the lock in place of
+	 * is read again and its answer — the `402` — draws the lock in place of
 	 * the box. Any other failure is handed back to be said, as before.
 	 */
 	#refused(k: string, result: ApiError): ApiError {
@@ -372,15 +376,6 @@ class NotesState {
 		if (!peek(() => this.#drafts[k])) return;
 		delete this.#drafts[k];
 		this.#writeDrafts();
-	}
-
-	/** A locked index's row after a kept note is deleted. */
-	#lockedIndexAfter(k: string, left: KeptNote[]): void {
-		const rows = this.#lockedIndex;
-		if (!rows) return;
-		this.#lockedIndex = left.length
-			? rows.map((row) => (row.symbol === k ? { ...row, count: left.length, latestAt: left[0]!.writtenAt } : row))
-			: rows.filter((row) => row.symbol !== k);
 	}
 
 	/** The account, if the session has one — reactive, for reads. */
@@ -416,7 +411,7 @@ class NotesState {
 		this.#generation += 1;
 		this.#lists = {};
 		this.#index = undefined;
-		this.#kept = {};
+		this.#locked = {};
 		this.#lockedIndex = undefined;
 		this.#inFlight = {};
 		this.#drafts = {};

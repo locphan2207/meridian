@@ -17,15 +17,17 @@
  * that changes this answer is the next print landing. A partial answer — one
  * with `missing` — is held five minutes.
  *
- * **Plus** (`earnings`). A caller who is not entitled gets the free slice —
- * the newest print, the others as chart badges, `preview` set
- * (`domain/previews.ts` `earningsPreview`) — cut **after** the cached full
- * read, so the rail's Signal Read and an entitled reader share one entry.
- * `private` while billing is on, `public` while it is off.
+ * **Plus** (`earnings`). The tab is locked whole for a caller who is not
+ * entitled, but Signal Read's Earnings check and the chart's "E" badges are
+ * free and read this route, so it answers them their inputs and nothing else:
+ * each print's period, date and EPS, and `missing`, marked `locked`
+ * (`domain/lockedAnswers.ts` `earningsLocked`) — cut **after** the cached
+ * full read, so the rail's Signal Read and an entitled reader share one
+ * entry. `private` while billing is on, `public` while it is off.
  */
 
 import type { ApiEarningsAnswer } from '$lib/data/api';
-import { earningsPreview } from '$lib/domain/previews';
+import { earningsLocked } from '$lib/domain/lockedAnswers';
 import { access, gatedCache } from '$lib/server/billing';
 import { earningsHistory } from '$lib/server/market';
 import { failed, notFound, ok } from '$lib/server/respond';
@@ -44,7 +46,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		// one earns.
 		const ttl = history.missing ? { maxAge: 300, swr: 0 } : { maxAge: 21600, swr: 43200 };
 		const answer: ApiEarningsAnswer =
-			(await access(locals, 'earnings')) === 'whole' ? history : earningsPreview(history);
+			(await access(locals, 'earnings')) === 'whole' ? history : earningsLocked(history);
 		return ok(answer, gatedCache(locals, ttl));
 	} catch (e) {
 		return failed(e);

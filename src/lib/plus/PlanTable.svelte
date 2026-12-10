@@ -1,7 +1,8 @@
 <script lang="ts">
 	/**
-	 * "Side by side" (#363, canvas screen 1): what each plan holds, the Free
-	 * column naming the slice each lock shows (`domain/previews.ts`). Three
+	 * "Side by side" (#363, canvas screen 1): what each plan holds. A Plus
+	 * feature is locked whole on Free (owner, 10 December 2026), so its Free
+	 * cell is a dash. Three
 	 * columns never fit a phone with room to read, so the table scrolls inside
 	 * its own box there — `data-sideways`, the deliberate kind — and nothing
 	 * else on the page does.
@@ -10,10 +11,10 @@
 		{ feature: 'Quotes, chart, Signal Read', free: 'Yes', plus: 'Yes' },
 		{ feature: 'Market map, replay, screener', free: 'Yes', plus: 'Yes' },
 		{ feature: 'Option chain, news, chatter history', free: 'Yes', plus: 'Yes' },
-		{ feature: 'Earnings tab', free: 'Newest print', plus: 'Yes', muted: true },
-		{ feature: 'Ownership tab', free: 'Top 5 holders', plus: 'Yes', muted: true },
-		{ feature: 'Macro', free: 'Next decision', plus: 'Yes', muted: true },
-		{ feature: 'Congress — feed and member pages', free: '3 newest filings', plus: 'Yes', muted: true },
+		{ feature: 'Earnings tab', free: '—', plus: 'Yes', muted: true },
+		{ feature: 'Ownership tab', free: '—', plus: 'Yes', muted: true },
+		{ feature: 'Macro', free: '—', plus: 'Yes', muted: true },
+		{ feature: 'Congress — feed and member pages', free: '—', plus: 'Yes', muted: true },
 		{ feature: 'Notes', free: '—', plus: 'Up to 100 a name', muted: true },
 		{ feature: 'Watchlists', free: '2', plus: '10', num: true }
 	];

@@ -1,14 +1,7 @@
 <script lang="ts">
-	import { isPreview, type ApiChamber, type ApiParty, type ApiPoliticiansWindow } from '$lib/data/api';
-	import {
-		WINDOW_DAYS,
-		emptySentence,
-		feedSentence,
-		isSale,
-		longDate,
-		matchesMember,
-		previewSentence
-	} from '$lib/domain/congressFeed';
+	import type { ApiChamber, ApiParty, ApiPoliticiansWindow } from '$lib/data/api';
+	import { WINDOW_DAYS, emptySentence, feedSentence, isSale, longDate, matchesMember } from '$lib/domain/congressFeed';
+	import { isRefusal } from '$lib/domain/failure';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
 	import ChamberNotice from '$lib/politicians/ChamberNotice.svelte';
 	import Segmented from '$lib/politicians/Segmented.svelte';
@@ -41,21 +34,18 @@
 	 * Paper filings are not here (owner, 1 November 2026): they are not
 	 * itemised, so the table, the counts and the sentence leave them out.
 	 *
-	 * ## Plus (#361)
+	 * ## Plus
 	 *
-	 * A reader without `congress` is answered the free slice: every row of the
-	 * three newest filings in 90 days, whatever window was asked, and the
-	 * chambers whole. It draws those rows under "Free preview", the window
-	 * chips disabled, and the lock — never in place of the House's `absent`
-	 * or `failed` standing, which shows as it does for everyone.
+	 * A reader without `congress` is refused `402` before the read, and the
+	 * view is the lock card alone — no header, no rows, no counts (owner, 10
+	 * December 2026: the whole feature is locked), as on a member page.
 	 */
 
 	const window = $derived(politicians.window);
 	const view = $derived(politicians.get(window));
-	const answer = $derived(politicians.answer(window));
-	const slice = $derived(answer && isPreview(answer) ? answer : undefined);
 	const pending = $derived(politicians.pending(window));
 	const failure = $derived(politicians.failure(window));
+	const refused = $derived(!view && isRefusal(failure));
 
 	// The page starts the load; nothing below triggers a request. `load()` is
 	// idempotent and TTL-gated, so this reruns freely — on a window change it
@@ -66,8 +56,8 @@
 
 	const members = $derived(view?.members ?? {});
 	const trades = $derived(view?.trades ?? []);
-	const house = $derived((view ?? slice)?.chambers.house);
-	const senate = $derived((view ?? slice)?.chambers.senate);
+	const house = $derived(view?.chambers.house);
+	const senate = $derived(view?.chambers.senate);
 	const days = $derived(WINDOW_DAYS[window]);
 	const span = $derived(`${days} days`);
 
@@ -83,7 +73,7 @@
 	);
 
 	const nothingCollected = $derived(
-		!!(view ?? slice) && house?.state === 'absent' && (senate?.state ?? 'absent') === 'absent'
+		!!view && house?.state === 'absent' && (senate?.state ?? 'absent') === 'absent'
 	);
 
 	const sentence = $derived.by(() => {
@@ -93,13 +83,6 @@
 				return 'House filings could not be read, and the Senate’s are not collected.';
 			}
 			return feedSentence({ trades, members, since: view.since, chambers: view.chambers });
-		}
-		if (slice) {
-			if (nothingCollected) return 'No congressional trades have been collected yet.';
-			if (house?.state === 'failed' && !slice.trades.length) {
-				return 'House filings could not be read, and the Senate’s are not collected.';
-			}
-			return previewSentence(slice.preview.total, new Set(slice.trades.map((t) => t.filing)).size);
 		}
 		if (failure) return 'Congressional trades are unavailable.';
 		return 'Reading the latest disclosures…';
@@ -189,7 +172,7 @@
 	</label>
 {/snippet}
 
-<!-- The House's standing, drawn the same over the whole feed and the free slice. -->
+<!-- The House's standing, over the feed. -->
 {#snippet houseNotice()}
 	{#if house?.state === 'failed'}
 		<div class="notices">
@@ -209,7 +192,7 @@
 	<div class="state">
 		<p class="state-line">Nothing collected yet.</p>
 		<p class="state-note">
-			{#if (view ?? slice)?.durable}
+			{#if view?.durable}
 				The House’s periodic transaction reports are read twice a day; the first collection has not run.
 			{:else}
 				This build keeps filings in memory, not in a database, so the feed fills only once a collection has
@@ -233,15 +216,20 @@
 	Nothing is pinned here: every control is one flick up the page.
 -->
 <ViewScroll>
+	{#if refused}
+		<!-- Locked: the lock card alone, as on a member page. -->
+		<div class="island refused">
+			<PlusLock
+				feature="congress"
+				question="What has the House been trading?"
+				line="Every periodic transaction report in 14, 30 or 90 days, read from the Clerk’s PDFs — the most active members, the filing delay, and a page for each sitting member with their latest annual holdings."
+			/>
+		</div>
+	{:else}
 	<!-- The headline island: the eyebrow, the sentence and the member search.
 	     The filters sit on the table they filter, in the feed's island (#246). -->
 	<section class="island query" aria-label="Politicians">
-		<!-- The slice has nothing to search: three filings, and the search is the feed's. -->
-		<ViewHeader
-			eyebrow={slice ? 'Politicians · Congress · House' : `Politicians · Congress · last ${span}`}
-			{sentence}
-			action={slice ? undefined : search}
-		/>
+		<ViewHeader eyebrow="Politicians · Congress · last {span}" {sentence} action={search} />
 	</section>
 
 	<div class="workspace">
@@ -252,50 +240,6 @@
 					detail={failure.message}
 					onretry={() => politicians.load(window, true)}
 				/>
-			</div>
-		{:else if slice}
-			<!-- The free slice (#361): real rows, the window chips drawn and
-			     disabled, then the lock. No side panel — most active and the
-			     filing delay are the feed's. -->
-			<div class="body">
-				<main class="feed island">
-					<div class="filters">
-						<div class="window-filter">
-							<Segmented
-								label="Window"
-								options={windowOptions}
-								value={window}
-								onpick={() => {}}
-								disabled
-								title="Every window is in Meridian Plus"
-							/>
-						</div>
-						<span class="order">Newest filing first</span>
-					</div>
-
-					{@render houseNotice()}
-
-					{#if nothingCollected}
-						{@render notCollected()}
-					{:else if slice.trades.length}
-						<p class="free">Free preview · the three newest filings</p>
-						<TradeTable trades={slice.trades} members={slice.members} pending={false} />
-					{:else if house?.state !== 'failed'}
-						<div class="state">
-							<p class="state-line">No trades disclosed in the last 90 days.</p>
-						</div>
-					{/if}
-
-					<div class="lock">
-						<PlusLock
-							feature="congress"
-							question="What has the House been trading?"
-							line="Every periodic transaction report in 14, 30 or 90 days, read from the Clerk’s PDFs — the most active members, the filing delay, and a page for each sitting member with their latest annual holdings."
-						/>
-					</div>
-
-					{@render disclosure()}
-				</main>
 			</div>
 		{:else}
 			<div class="body">
@@ -362,6 +306,7 @@
 			</div>
 		{/if}
 	</div>
+	{/if}
 </ViewScroll>
 
 <style>
@@ -496,20 +441,9 @@
 		background: var(--accent-hover);
 	}
 
-	/* Over the free slice's rows (#361): the canvas's eyebrow, in the accent's
-	   text ink — chrome, not a direction. */
-	.free {
-		margin: 0;
-		padding: 0 6px 8px;
-		font-size: var(--text-label);
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--accent-text);
-	}
-
-	.lock {
-		padding: 12px 0 16px;
+	/* Locked: the lock card is the view. */
+	.refused {
+		padding: 16px;
 	}
 
 	/* Word for word, at the caption step or larger, about 96 characters a line. */

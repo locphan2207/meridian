@@ -1730,13 +1730,6 @@ export interface ApiPolicyRates {
 	sofr?: number;
 	/** The session these are effective for. They are published a day in arrears. */
 	effectiveDate?: string;
-	/**
-	 * The first day of the current target range, `YYYY-MM-DD` — the card's
-	 * "Set {date}". Filled by #361 from the New York Fed's history; absent
-	 * when that history cannot establish it, and then the card reads
-	 * "Effective {effectiveDate}". Never a guess.
-	 */
-	rangeSince?: string;
 }
 
 /**
@@ -2112,9 +2105,11 @@ export interface ApiList {
  * Meridian has two tiers, Free and Plus (owner, 4–8 December 2026, reversing
  * the "one tier, nothing for sale" decision of 2026-10-31). Plus holds six
  * things — the Earnings tab, the Ownership tab, Macro, Congress, Notes and ten
- * watchlists — and every lock shows a real free slice, trimmed on the server
- * (`domain/previews.ts`). Billing stays off, and nothing is gated, until the
- * Stripe keys are set. `design/plus.md` is the design.
+ * watchlists — and a reader without Plus sees each locked whole, the lock card
+ * and nothing of the feature (owner, 10 December 2026, reversing the free
+ * slices of 4 December); what still travels is only what a free feature reads
+ * (`domain/lockedAnswers.ts`). Billing stays off, and nothing is gated, until
+ * the Stripe keys are set. `design/plus.md` is the design.
  *
  * The vocabulary lives here because it crosses the wire; the judgement — which
  * statuses entitle, what each plan may reach — lives in `domain/billing.ts`,
@@ -2201,7 +2196,7 @@ export interface ApiSubscription {
  * enforcement is in `src/routes/api/`, which is the only place it can be.
  *
  * Chips and nav read `features`; a panel draws from its own response
- * (`preview`, a 402, or the whole), never from this.
+ * (`locked`, a 402, or the whole), never from this.
  */
 export interface ApiEntitlements {
 	plan: Plan;
@@ -2269,27 +2264,25 @@ export interface ApiPlusPreview {
 }
 
 /**
- * The marker on a free slice: the route answered `200` with real data, cut
- * on the server, and the client draws the lock beside it. A slice type omits
- * the withheld fields rather than emptying them, so an empty list on a whole
- * body keeps meaning "none".
+ * A locked answer (owner, 10 December 2026: "lock the entire feature"). A
+ * caller who is not entitled to a Plus feature sees the lock card and nothing
+ * else, so where a gated route still answers `200` it is because a **free**
+ * feature reads the same response — Signal Read's checks, the price chart's
+ * "E" badges, the rail's Rates block — and the body carries exactly what
+ * those read, marked `locked` with the feature's name. Nothing only the
+ * locked surface would draw travels. A locked type **omits** what it
+ * withholds rather than emptying it, so an empty list on a whole body keeps
+ * meaning "none"; `partial` survives, so a feed that is down reads as down.
+ * A route with no free reader refuses before its read instead (`402`).
  */
-export interface ApiPreview {
-	feature: PlusFeature;
-	/** How many of the thing the slice is cut from, where counted: prints, holders, filings in 90 days, notes kept. */
-	total?: number;
+export type Whole<T> = T & { locked?: never };
+
+/** Whether an answer is a locked one. */
+export function isLocked<T extends { locked?: unknown }>(x: T): x is Extract<T, { locked: PlusFeature }> {
+	return typeof (x as { locked?: unknown } | null)?.locked === 'string';
 }
 
-/** A whole body: never carries `preview`. */
-export type Whole<T> = T & { preview?: never };
-
-/** Whether an answer is a free slice. */
-export function isPreview<T extends { preview?: unknown }>(x: T): x is Extract<T, { preview: ApiPreview }> {
-	const preview = (x as { preview?: unknown } | null)?.preview;
-	return typeof preview === 'object' && preview !== null;
-}
-
-/** A check's finding, judged on the server where the slice withholds its input. */
+/** A check's finding, judged on the server where the locked answer withholds its input. */
 export interface ApiCheckFinding {
 	verdict: ApiVerdict;
 	detail: string;
@@ -2298,64 +2291,41 @@ export interface ApiCheckFinding {
 	failed?: true;
 }
 
-/** What a chart "E" badge reads off an older print on a slice, and nothing more. */
-export interface ApiEarningsMark {
-	period: string;
-	reported: string;
-	epsEstimate?: number;
-	epsActual?: number;
-}
+/** What the Earnings check and a chart "E" badge read off a print, and nothing more. */
+export type ApiEarningsMark = Pick<ApiEarningsPrint, 'period' | 'reported' | 'epsEstimate' | 'epsActual'>;
 
-/** `GET /api/earnings/{s}` not entitled: the newest print, and the others as badges. */
-export interface ApiEarningsPreview extends Pick<ApiEarningsHistory, 'symbol' | 'quarters' | 'origin' | 'missing' | 'at'> {
-	/** The newest print only (`newestPrint`); empty when there is none. */
-	prints: ApiEarningsPrint[];
-	/** The other prints, for the chart's badges. */
-	earlier: ApiEarningsMark[];
-	preview: { feature: 'earnings'; total: number };
+/** `GET /api/earnings/{s}` not entitled: every print as a mark, and `missing`, for the check and the badges. */
+export interface ApiEarningsLocked extends Pick<ApiEarningsHistory, 'symbol' | 'missing'> {
+	prints: ApiEarningsMark[];
+	locked: 'earnings';
 }
-export type ApiEarningsAnswer = Whole<ApiEarningsHistory> | ApiEarningsPreview;
+export type ApiEarningsAnswer = Whole<ApiEarningsHistory> | ApiEarningsLocked;
 
-/** `GET /api/ownership/{s}` not entitled: the five largest holders and the insider check's finding. */
-export interface ApiOwnershipPreview extends Pick<ApiOwnership, 'symbol' | 'modalFiling' | 'partial' | 'at'> {
-	/** The five largest by `sharesHeld`, each with its own `filed`. */
-	holders: ApiHolder[];
-	/** The insider check, judged on the whole record (`insiderCheck`). */
+/** `GET /api/ownership/{s}` not entitled: the insider check's finding, judged on the whole record. */
+export interface ApiOwnershipLocked extends Pick<ApiOwnership, 'symbol' | 'partial'> {
 	insider: ApiCheckFinding;
-	preview: { feature: 'ownership'; total?: number };
+	locked: 'ownership';
 }
-export type ApiOwnershipAnswer = Whole<ApiOwnership> | ApiOwnershipPreview;
+export type ApiOwnershipAnswer = Whole<ApiOwnership> | ApiOwnershipLocked;
 
-/** `GET /api/macro` not entitled: the next decision and the target range. */
-export interface ApiMacroPreview extends Pick<ApiMacro, 'today' | 'next' | 'sessions' | 'partial' | 'at'> {
-	rates?: Pick<ApiPolicyRates, 'targetLow' | 'targetHigh' | 'effectiveDate' | 'rangeSince'>;
-	preview: { feature: 'macro' };
+/**
+ * `GET /api/macro` not entitled: what the rail's Rates block draws — the 2- and
+ * 10-year par yields on the latest curve, its date, and the next decision's days.
+ */
+export interface ApiMacroLocked extends Pick<ApiMacro, 'today' | 'partial'> {
+	next?: Pick<ApiFomcMeeting, 'start' | 'end'>;
+	/** The latest curve, its `2Y` and `10Y` points only. */
+	curve?: { latest?: ApiCurveDay };
+	locked: 'macro';
 }
-export type ApiMacroAnswer = Whole<ApiMacro> | ApiMacroPreview;
+export type ApiMacroAnswer = Whole<ApiMacro> | ApiMacroLocked;
 
-/** `GET /api/politicians?window=` not entitled: every row of the three newest filings in 90 days. */
-export interface ApiPoliticiansPreview extends Pick<ApiPoliticians, 'today' | 'chambers' | 'durable' | 'at'> {
-	trades: ApiCongressTrade[];
-	members: Record<string, ApiCongressMember>;
-	preview: { feature: 'congress'; total: number };
+/** `GET /api/me/notes` not entitled: each name's count, for the account page to delete by — no note, no date. */
+export interface ApiNoteIndexLocked {
+	rows: { symbol: string; count: number }[];
+	locked: 'notes';
 }
-export type ApiPoliticiansAnswer = Whole<ApiPoliticians> | ApiPoliticiansPreview;
-
-/** `GET /api/me/notes/{s}` not entitled: the notes kept, dated, never their text. */
-export interface ApiSymbolNotesPreview {
-	symbol: string;
-	/** Newest first; empty for someone who never had Plus. */
-	kept: { id: string; writtenAt: number }[];
-	preview: { feature: 'notes'; total: number };
-}
-export type ApiSymbolNotesAnswer = Whole<ApiSymbolNotes> | ApiSymbolNotesPreview;
-
-/** `GET /api/me/notes` not entitled: counts and dates only. */
-export interface ApiNoteIndexPreview {
-	rows: { symbol: string; count: number; latestAt: number }[];
-	preview: { feature: 'notes' };
-}
-export type ApiNoteIndexAnswer = Whole<ApiNoteIndex> | ApiNoteIndexPreview;
+export type ApiNoteIndexAnswer = Whole<ApiNoteIndex> | ApiNoteIndexLocked;
 
 /**
  * A list kept past the plan's `lists` — lists 3–10 on Free after Plus ends.
@@ -2590,7 +2560,7 @@ export const API = {
 	lists: () => '/api/me/lists',
 	/** Every name with notes (`ApiNoteIndex`). */
 	notes: () => '/api/me/notes',
-	/** One name's notes (`GET`, `ApiSymbolNotes`), and where a new one is `POST`ed. */
+	/** One name's notes (`GET`, `ApiSymbolNotes`), where a new one is `POST`ed, and `DELETE` for all of them. */
 	symbolNotes: (symbol: string) => `/api/me/notes/${encodeURIComponent(symbol.toUpperCase())}`,
 	/** One note: `PATCH` its text, or `DELETE` it. */
 	note: (symbol: string, id: string) =>

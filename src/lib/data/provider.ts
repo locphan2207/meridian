@@ -11,7 +11,7 @@ import type {
 	ApiExtended,
 	ApiMacroAnswer,
 	ApiPolitician,
-	ApiPoliticiansAnswer,
+	ApiPoliticians,
 	ApiPoliticiansWindow,
 	ApiOverview,
 	ApiOwnershipAnswer,
@@ -353,7 +353,7 @@ export interface MarketDataProvider {
 	 * The congressional trades disclosed in a window, with each chamber's
 	 * standing. Like `macro`, about no listing: the window is the only key.
 	 */
-	politicians?(window: ApiPoliticiansWindow, signal?: AbortSignal): Promise<ApiPoliticiansAnswer | null>;
+	politicians?(window: ApiPoliticiansWindow, signal?: AbortSignal): Promise<ApiPoliticians | null>;
 
 	/** One sitting member's page, by bioguide ID; `null` when the ID has no page (a 404). */
 	politician?(id: string, signal?: AbortSignal): Promise<ApiPolitician | null>;

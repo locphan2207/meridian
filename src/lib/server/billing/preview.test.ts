@@ -175,7 +175,7 @@ describe('a preview account, billing off', () => {
 
 	it('Free: the slices, two lists, billable — private and no-store', async () => {
 		const { locals } = await request(session, view('free'));
-		expect(await billing.access(locals, 'ownership')).toBe('preview');
+		expect(await billing.access(locals, 'ownership')).toBe('locked');
 		await expect(billing.requireFeature(locals, 'earnings')).rejects.toMatchObject({ status: 402 });
 		expect(billing.gatedCache(locals, { maxAge: 3600 })).toMatchObject({ private: true, store: false });
 
@@ -225,16 +225,16 @@ describe('a preview account, billing off', () => {
 		const me = await accountOps.readAccount(locals.session);
 		expect(me.lists.filter((list) => 'locked' in list && list.locked)).toHaveLength(2); // four lists, the first two open
 		expect(me.subscription).toMatchObject({ status: 'canceled' });
-		const notes = await accountOps.readSymbolNotes(locals.session, 'NVDA');
-		expect(notes.preview).toBeDefined();
+		await expect(accountOps.readSymbolNotes(locals.session, 'NVDA')).rejects.toMatchObject({ status: 402 });
+		expect(await accountOps.readNoteIndex(locals.session)).toEqual({ rows: [{ symbol: 'NVDA', count: 1 }], locked: 'notes' });
 		await expect(accountOps.createNote(locals.session, 'NVDA', { text: 'no', about: '2026-12-01' })).rejects.toMatchObject({ status: 402 });
 	});
 
-	it('Visitor: no session, the slice, the offer as chosen', async () => {
+	it('Visitor: no session, locked, the offer as chosen', async () => {
 		const { locals } = await request(session, view('visitor', { offer: true, offerUntil: '2099-12-31' }));
 		expect(locals.session).toBeNull();
 		expect(locals.preview).not.toBeNull();
-		expect(await billing.access(locals, 'ownership')).toBe('preview');
+		expect(await billing.access(locals, 'ownership')).toBe('locked');
 		await expect(accountOps.readAccount(locals.session)).rejects.toMatchObject({ status: 401 });
 		expect((await plusTerms(Date.now(), locals.preview?.view)).offer).toEqual({ trialDays: 90, until: '2099-12-31' });
 	});

@@ -5,15 +5,14 @@
 	 * else on the page reads an upstream. Each state is a `section` with a
 	 * `data-state` the checks and the screenshots address.
 	 *
-	 * The free slice drawn here is a stand-in: bracketed placeholders, as on
-	 * the canvas, because the real slice is each panel's own answer (#360–#362).
+	 * Every lock is the card alone (owner, 10 December 2026: the whole
+	 * feature is locked), so there is no free slice to stand in for.
 	 */
 	import ChartLine from 'phosphor-svelte/lib/ChartLine';
 	import Bank from 'phosphor-svelte/lib/Bank';
 	import Gavel from 'phosphor-svelte/lib/Gavel';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
 	import PlusChip from '$lib/ui/PlusChip.svelte';
-	import LockedTile from '$lib/ui/LockedTile.svelte';
 	import { plus } from '$lib/state/plus.svelte';
 	import { session } from '$lib/state/session.svelte';
 	import type { LockAction } from '$lib/domain/plusLock';
@@ -26,15 +25,15 @@
 
 	const EARNINGS = {
 		question: "How did the tape take NVDA's prints?",
-		line: 'The newest report is free. Plus adds the three before it — the surprise, the gap, the week after — and the filed income statement as a flow, from revenue by segment to net profit.'
+		line: 'Each of the last four reports — the surprise, the gap, the week after — and the filed income statement as a flow, from revenue by segment to net profit.'
 	};
 	const CONGRESS = {
 		question: 'What has the House been trading?',
 		line: "Every periodic transaction report in 14, 30 or 90 days, read from the Clerk's PDFs — the most active members, the filing delay, and a page for each sitting member with their latest annual holdings."
 	};
 	const MACRO = {
-		question: 'What is the Fed scheduled to do next?',
-		line: "Free: the next decision's date and today's target range. Plus: the full meeting calendar, the Committee's median path, the release calendar and the Treasury curve."
+		question: 'What is the Fed scheduled to do, and what’s out this week?',
+		line: 'The target range with EFFR and SOFR, every meeting this year and next, the Committee’s own median path, the release calendar with its figures as they land, and the curve the market trades.'
 	};
 
 	$effect(() => {
@@ -44,25 +43,6 @@
 </script>
 
 <svelte:head><title>Plus lock UI · dev</title></svelte:head>
-
-{#snippet earningsSlice()}
-	<div class="slice">
-		<div class="slice-head"><span class="k">Free · the newest print</span><span class="when">Reported [DATE]</span></div>
-		<article class="print" aria-label="Newest print (placeholder)">
-			<div class="figs">
-				<span><span class="k">EPS</span><b>[ACTUAL]</b></span>
-				<span><span class="k">Surprise</span><b>[±%]</b></span>
-				<span><span class="k">Revenue</span><b>[ACTUAL]</b></span>
-			</div>
-		</article>
-		<div class="tiles">
-			<LockedTile label="Print 2" />
-			<LockedTile label="Print 3" />
-			<LockedTile label="Print 4" />
-			<LockedTile label="Income flow" />
-		</div>
-	</div>
-{/snippet}
 
 <main class="page">
 	<h1>Plus lock UI <span>#359 · dev only</span></h1>
@@ -89,30 +69,18 @@
 		</div>
 	</section>
 
-	<section data-state="tile">
-		<h2>LockedTile</h2>
-		<div class="card">
-			<div class="tiles">
-				<LockedTile label="Print 2" />
-				<LockedTile label="Print 3" />
-				<LockedTile label="Print 4" />
-				<LockedTile label="Income flow" />
-			</div>
-		</div>
-	</section>
-
 	<section data-state="drawer">
-		<h2>LockCard · in a drawer, with its slice (screen 4)</h2>
+		<h2>LockCard · in a drawer</h2>
 		{#each STATES as s (s.state)}
 			<div class="case" data-case={s.state}>
 				<span class="k">{s.caption}</span>
-				<PlusLock heading="h3" feature="earnings" state={s.state} {...EARNINGS} slice={earningsSlice} />
+				<PlusLock heading="h3" feature="earnings" state={s.state} {...EARNINGS} />
 			</div>
 		{/each}
 	</section>
 
 	<section data-state="view">
-		<h2>LockCard · on a whole view (screen 5)</h2>
+		<h2>LockCard · on a whole view</h2>
 		{#each STATES as s (s.state)}
 			<div class="case" data-case={s.state}>
 				<span class="k">{s.caption}</span>
@@ -127,7 +95,7 @@
 
 	<section data-state="live">
 		<h2>LockCard · this reader ({plus.action})</h2>
-		<PlusLock heading="h3" feature="ownership" question="Who owns NVDA, and who's been selling?" line="Free: the five largest holders, as filed. Plus: the whole 13F register, its change quarter on quarter, and insiders' Form 4s with plan sales told apart from decisions." />
+		<PlusLock heading="h3" feature="ownership" question="Who owns NVDA, and who's been selling?" line="The whole 13F register, how it moved this quarter, and every insider's Form 4 — with scheduled plan sales told apart from decisions." />
 		<p class="dim">features: [{plus.features.join(', ')}] · billable: {plus.terms?.billable ?? '…'} · offer: {plus.terms?.offer ? 'on' : 'off'}</p>
 	</section>
 </main>
@@ -243,65 +211,9 @@
 		right: -6px;
 	}
 
-	.tiles {
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 8px;
-	}
-
-	.slice {
-		display: grid;
-		gap: 10px;
-	}
-
-	.slice-head {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		gap: 12px;
-	}
-
-	.when {
-		font-size: var(--text-caption);
-		color: var(--ink-caption);
-	}
-
-	.print {
-		padding: 16px;
-		border-radius: var(--r-control);
-		background: var(--panel);
-	}
-
-	.figs {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 12px;
-	}
-
-	.figs > span {
-		display: grid;
-		gap: 2px;
-	}
-
-	.figs b {
-		font-family: var(--font-num);
-		font-weight: 400;
-		font-size: var(--text-hero-stat);
-	}
-
 	.dim {
 		margin: 0;
 		font-size: var(--text-caption);
 		color: var(--ink-caption);
-	}
-
-	@media (max-width: 767px) {
-		.figs b {
-			font-size: var(--text-figure);
-		}
-
-		.tiles {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
 	}
 </style>

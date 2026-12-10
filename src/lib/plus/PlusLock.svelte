@@ -1,8 +1,9 @@
 <script lang="ts">
 	/**
 	 * The lock card wired to the reader (#359): `ui/LockCard` with the button
-	 * this reader is offered, from `state/plus`. What #360–#362 put where a
-	 * panel answered `preview` or `402`; the copy and the slice are theirs.
+	 * this reader is offered, from `state/plus`. What a panel draws, and all
+	 * it draws, where its route answered `locked` or `402` (owner, 10 December
+	 * 2026: the whole feature is locked); the copy is the panel's.
 	 *
 	 * - `unlock` and `join` open the upgrade sheet for this feature
 	 *   (`plus.openSheet`, the upgrade sheet #364 mounts in the app layout).
@@ -16,7 +17,7 @@
 	 * `state` overrides the reader's own, for the dev showcase alone — a panel
 	 * never passes it.
 	 */
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import type { PlusFeature } from '$lib/data/api';
 	import { LOCK_BUTTONS, PLANS_HREF, trialHref, type LockAction } from '$lib/domain/plusLock';
@@ -31,12 +32,11 @@
 		feature: PlusFeature;
 		question: string;
 		line: string;
-		slice?: Snippet;
 		heading?: 'h2' | 'h3';
 		state?: LockAction;
 	}
 
-	let { feature, question, line, slice, heading, state }: Props = $props();
+	let { feature, question, line, heading, state }: Props = $props();
 
 	const shown = $derived(state ?? plus.action);
 	const button = $derived(LOCK_BUTTONS[shown]);
@@ -55,6 +55,5 @@
 	{action}
 	secondary={{ label: "What's in Plus", href: PLANS_HREF }}
 	note={button.note}
-	{slice}
 	{heading}
 />

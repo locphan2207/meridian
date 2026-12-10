@@ -309,7 +309,8 @@ the channel as it goes out.
 
 The Flow is Meridian Plus while billing is on (`design/plus.md` §3): the
 statement behind `/api/income` answers a `402` to a reader who is not
-entitled, and `/api/earnings` answers the free slice. The poster has no
+entitled, and `/api/earnings` answers a locked body (marks for Signal Read
+and the chart, never the history a post is written from). The poster has no
 account, so it carries a token instead:
 
 1. Make a random value of at least 32 characters (`openssl rand -hex 32`); a
