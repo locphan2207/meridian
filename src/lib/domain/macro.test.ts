@@ -13,6 +13,8 @@ import {
 	macroSources,
 	releaseMark,
 	nextMeeting,
+	offeredYears,
+	openingYear,
 	scheduleYears,
 	sessionsUntil,
 	statusOf,
@@ -116,6 +118,50 @@ describe('nextMeeting and statusOf', () => {
 
 	it('lists the years covered', () => {
 		expect(scheduleYears(MEETINGS)).toEqual([2026]);
+	});
+});
+
+/*
+ * The year end, as the Board's page stood on 10 December 2026: 2026's last
+ * decision the 9th, 2027's first two meetings published. Parsed from the
+ * recorded page in `server/sources/fed.test.ts`; these are its dates.
+ */
+const YEAR_END: FomcMeeting[] = [
+	...MEETINGS,
+	{ start: '2027-01-26', end: '2027-01-27', projections: false },
+	{ start: '2027-03-16', end: '2027-03-17', projections: false }
+];
+
+describe('across the year boundary', () => {
+	it('marks January next once December has decided', () => {
+		expect(nextMeeting(YEAR_END, '2026-12-10')?.end).toBe('2027-01-27');
+		const next = YEAR_END.filter((m) => statusOf(m, '2026-12-10', YEAR_END) === 'next');
+		expect(next.map((m) => m.end)).toEqual(['2027-01-27']);
+	});
+
+	it('opens on the next meeting’s year, not today’s', () => {
+		expect(openingYear(YEAR_END, '2026-12-10')).toBe(2027);
+		expect(openingYear(YEAR_END, '2026-12-09')).toBe(2026);
+		expect(openingYear(YEAR_END, '2026-08-29')).toBe(2026);
+	});
+
+	it('offers the year just finished beside the next', () => {
+		expect(offeredYears(YEAR_END, '2026-12-10')).toEqual([2026, 2027]);
+		expect(offeredYears(YEAR_END, '2027-01-04')).toEqual([2027]);
+	});
+
+	it('opens on December’s year for a meeting that decides in January', () => {
+		const wrap: FomcMeeting[] = [{ start: '2026-12-31', end: '2027-01-01', projections: false }];
+		expect(openingYear(wrap, '2027-01-01')).toBe(2026);
+		expect(offeredYears(wrap, '2027-01-01')).toEqual([2026]);
+	});
+
+	it('opens on the latest year when nothing is ahead, and on nothing when nothing is published', () => {
+		expect(nextMeeting(MEETINGS, '2026-12-10')).toBeUndefined();
+		expect(openingYear(MEETINGS, '2026-12-10')).toBe(2026);
+		expect(offeredYears(MEETINGS, '2026-12-10')).toEqual([2026]);
+		expect(openingYear([], '2026-12-10')).toBeUndefined();
+		expect(offeredYears([], '2026-12-10')).toEqual([]);
 	});
 });
 
