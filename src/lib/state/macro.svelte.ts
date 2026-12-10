@@ -1,6 +1,6 @@
 import { untrack as peek } from 'svelte';
 
-import { isPreview, type ApiMacro, type ApiMacroAnswer } from '$lib/data/api';
+import { isLocked, type ApiMacro, type ApiMacroAnswer } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
 
 /**
@@ -20,22 +20,23 @@ import { provider } from '$lib/data/provider';
  * A `load()` on mount plus the TTL below is the honest cadence, and `at` is on
  * the wire so the panel can stamp what it has rather than implying it is live.
  *
- * **Plus** (#357). The route answers the whole record or, for a reader who
- * is not entitled, a free slice marked `preview`. The store holds whichever
- * came (`answer`); `get` is the whole only, so a panel handed a slice stays
- * in its loading or empty state until the lock UI draws it (#361).
+ * **Plus**. The route answers the whole record or, for a reader who is not
+ * entitled, a locked answer marked `locked`, carrying only what a free
+ * feature reads (`domain/lockedAnswers.ts`). The store holds whichever came
+ * (`answer`); `get` is the whole only, and the panel draws the lock card
+ * alone over a locked answer (owner, 10 December 2026).
  */
 
 const TTL_MS = 5 * 60_000;
 
 function whole(answer: ApiMacroAnswer | undefined): ApiMacro | undefined {
-	return answer && !isPreview(answer) ? answer : undefined;
+	return answer && !isLocked(answer) ? answer : undefined;
 }
 
 class MacroState {
-	/** Whatever the route answered — the whole view or the free slice. */
+	/** Whatever the route answered — the whole view or the locked one. The rail's Rates block reads this. */
 	answer = $state<ApiMacroAnswer | undefined>(undefined);
-	/** The whole view; never a slice. */
+	/** The whole view; never a locked answer. */
 	view = $derived(whole(this.answer));
 	pending = $state(false);
 	error = $state<string | null>(null);

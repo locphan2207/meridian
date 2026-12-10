@@ -17,13 +17,14 @@
  * the server already considers stale. Five minutes is also about how long it
  * should take for a release that just printed to reach the panel.
  *
- * **Plus** (`macro`). Not entitled is the free slice: the next decision, with
- * its press-conference and projections tags, and the current target range
- * (`macroPreview`). `private` while billing is on.
+ * **Plus** (`macro`). The view is locked whole for a caller who is not
+ * entitled; what travels is the free rail's Rates block — the 2- and 10-year
+ * yields on the latest curve, its date, and the next decision's days
+ * (`macroLocked`). `private` while billing is on.
  */
 
 import type { ApiMacroAnswer } from '$lib/data/api';
-import { macroPreview } from '$lib/domain/previews';
+import { macroLocked } from '$lib/domain/lockedAnswers';
 import { access, gatedCache } from '$lib/server/billing';
 import { macro } from '$lib/server/macro';
 import { failed, ok } from '$lib/server/respond';
@@ -34,7 +35,7 @@ export const prerender = false;
 export const GET: RequestHandler = async ({ locals }) => {
 	try {
 		const view = await macro();
-		const answer: ApiMacroAnswer = (await access(locals, 'macro')) === 'whole' ? view : macroPreview(view);
+		const answer: ApiMacroAnswer = (await access(locals, 'macro')) === 'whole' ? view : macroLocked(view);
 		return ok(answer, gatedCache(locals, { maxAge: 300, swr: 1800 }));
 	} catch (e) {
 		return failed(e);

@@ -6,15 +6,25 @@ are the private Design artifact "Meridian Plus canvas". Every product decision
 in this file is the owner's (4–8 December 2026) or the lead's call named in
 the brief; nothing here reopens one.
 
+**Revised 10 December 2026: the whole feature is locked.** The owner: "for
+the Plus feature lock UI. I want to lock the entire feature. Rather than now
+some pages would show a little sneak peek." This reverses the free slices of
+4 December. A reader without a Plus feature sees the lock card and nothing
+else; a gated route answers `200` only where a **free** feature reads the
+same response, and then carries only that feature's inputs, marked `locked`
+(`domain/lockedAnswers.ts`). §1's table and marker and §2 are rewritten to
+that; the rest of this file is the design as built on 8 December, and where
+it still says "slice" (§6–§8, Settled 1, 4 and 8, Risks 3) it is history.
+
 **In one paragraph.** The dormant billing layer turns on with a new feature
 table — `earnings`, `ownership`, `macro`, `congress`, `notes`, `lists` — and
 the four features it gates today come off. Every gated route reads its full,
 cached composition exactly as now and then, for a caller who is not entitled,
-either trims it to the free slice (a `200` whose body carries `preview`) or
-refuses with `402 payment_required`. Signal Read keeps reading the whole,
-because the trim happens in the route, after the cache, and the one check
-that would lose its input (insider activity) travels in the preview already
-judged. The X poster gets a `POSTER_TOKEN` that entitles its GETs. Stripe
+either answers only what a free feature reads from it (a `200` whose body
+carries `locked`) or refuses with `402 payment_required`, and the panel draws
+the lock card alone. Signal Read keeps reading the whole, because the cut
+happens in the route, after the cache, and the one check that would lose its
+input (insider activity) travels in the locked answer already judged. The X poster gets a `POSTER_TOKEN` that entitles its GETs. Stripe
 gets two prices, Checkout with the account's email, a 90-day no-card trial
 created by our server at sign-up, and three more fields from the webhook.
 Lists 3–10 and notes outlive Plus in the store, listed but locked.
@@ -46,21 +56,21 @@ export type PlusFeature = (typeof PLUS_FEATURES)[number];
 
 | Feature | Routes | Free answer | Entitled answer |
 | --- | --- | --- | --- |
-| `earnings` | `GET /api/earnings/{s}` | 200, newest print + `preview` | whole |
+| `earnings` | `GET /api/earnings/{s}` | 200, every print's period, date and EPS + `missing` + `locked` (Signal Read, the chart's badges) | whole |
 | `earnings` | `GET /api/income/{s}` (Flow) | **402** | whole |
-| `ownership` | `GET /api/ownership/{s}` | 200, five largest holders + `preview` | whole |
-| `macro` | `GET /api/macro` | 200, next decision + target range + `preview` | whole |
-| `congress` | `GET /api/politicians?window=` | 200, three newest filings + `preview` | whole |
+| `ownership` | `GET /api/ownership/{s}` | 200, the insider check's finding + `partial` + `locked` (Signal Read) | whole |
+| `macro` | `GET /api/macro` | 200, the 2Y and 10Y on the latest curve, its date, the next decision's days + `locked` (the rail's Rates block) | whole |
+| `congress` | `GET /api/politicians?window=` | **402** | whole |
 | `congress` | `GET /api/politicians/{bioguide}` | **402** | whole |
-| `notes` | `GET /api/me/notes…` | 200, counts and dates only + `preview` | whole |
+| `notes` | `GET /api/me/notes/{s}` | **402** | whole |
+| `notes` | `GET /api/me/notes` | 200, each name and its count + `locked` (the account page, to delete by) | whole |
 | `notes` | `POST`, `PATCH /api/me/notes/{s}…` | **402** | as today |
+| `notes` | `DELETE /api/me/notes/{s}`, `…/{s}/{id}` | allowed | allowed |
 | `lists` | `POST /api/me/lists` past two | **402** | 422 past ten |
 | `lists` | `PUT /api/me/lists/{id}` on list 3–10 | **402** | as today |
 
 Income rides `earnings`: the Flow is drawn on the Earnings tab and the lock
-card names it there. It is a full 402, not a slice — the screen draws "Income
-flow" as a locked tile with no figures, and there is no "newest" piece of a
-statement that would be honest on its own.
+card names it there. It is a full 402 — nothing free reads it.
 
 Opened up (gates removed, `requireFeature` calls deleted, `Cache-Control`
 back to `public`): `api/chain/[symbol]`, `api/screen` (its column-stripping
@@ -141,41 +151,29 @@ literals" — and the memory driver answers USD 200 / 2000. On the client,
 `billable`, else every feature; signed in, it is `/api/me`'s.
 
 **Two readers, two jobs.** Chips, nav dots and the upgrade sheet read
-`features`. A **panel** draws from its own response: `preview` present → the
-free slice and the lock; `402` → the lock alone; neither → the whole. Panels
+`features`. A **panel** draws from its own response: `locked` present or a
+`402` → the lock card alone; neither → the whole. Panels
 always request. That is what lets the X poster's signed-out browser, carrying
 the token, draw the whole Flow, and what keeps a lock from ever standing in
 for "none" (#360's acceptance).
 
-### The `preview` marker (lead's call 2)
+### The `locked` marker (lead's call 2, revised 10 December 2026)
 
 ```ts
-export interface ApiPreview {
-  feature: PlusFeature;
-  /** How many of the thing the slice is cut from, where counted: prints on file,
-   *  holders on the register, filings in 90 days, notes kept. */
-  total?: number;
-}
+export type Whole<T> = T & { locked?: never };
+export function isLocked<T extends { locked?: unknown }>(x: T): x is Extract<T, { locked: PlusFeature }>;
+
+export type ApiEarningsAnswer  = Whole<ApiEarningsHistory> | ApiEarningsLocked;
+export type ApiOwnershipAnswer = Whole<ApiOwnership>       | ApiOwnershipLocked;
+export type ApiMacroAnswer     = Whole<ApiMacro>           | ApiMacroLocked;
+export type ApiNoteIndexAnswer = Whole<ApiNoteIndex>       | ApiNoteIndexLocked;
 ```
 
-Each gated response becomes a union of the whole body and a slice type that
-**omits** the withheld fields rather than emptying them — an empty `trades`
-on the whole type keeps meaning "nobody filed", which is the rule "absent
-means absent" protects:
-
-```ts
-type Whole<T> = T & { preview?: never };
-export type ApiEarningsAnswer  = Whole<ApiEarningsHistory> | ApiEarningsPreview;
-export type ApiOwnershipAnswer = Whole<ApiOwnership>       | ApiOwnershipPreview;
-export type ApiMacroAnswer     = Whole<ApiMacro>           | ApiMacroPreview;
-export type ApiPoliticiansAnswer = Whole<ApiPoliticians>   | ApiPoliticiansPreview;
-export type ApiSymbolNotesAnswer = Whole<ApiSymbolNotes>   | ApiSymbolNotesPreview;
-export type ApiNoteIndexAnswer   = Whole<ApiNoteIndex>     | ApiNoteIndexPreview;
-export function isPreview<T extends { preview?: unknown }>(x: T): x is T & { preview: ApiPreview } { … }
-```
-
-The slice shapes are in §2. All of `api.ts`'s Plus changes land in #357, so
-no later issue edits the contract file in parallel.
+Each locked type carries `locked: '<feature>'` and **omits** what it
+withholds rather than emptying it — an empty `trades` on the whole type keeps
+meaning "nobody filed", which is the rule "absent means absent" protects.
+No count of what was withheld travels (the slices' `total` is gone). The
+Congress feed and one name's notes have no locked type: they are 402s.
 
 ## 2. The gated routes
 
@@ -183,32 +181,39 @@ no later issue edits the contract file in parallel.
 
 ```ts
 // src/lib/server/billing/index.ts
-export async function access(locals: App.Locals, feature: PlusFeature): Promise<'whole' | 'preview'>;
+export async function access(locals: App.Locals, feature: PlusFeature): Promise<'whole' | 'locked'>;
 export async function requireFeature(locals: App.Locals, feature: PlusFeature): Promise<void>; // 402
-export function gatedCache(spec: CacheSpec): CacheSpec; // private: billable()
+export function gatedCache(locals, spec: CacheSpec): CacheSpec; // private: billable()
 ```
 
 - **Billing off** → `'whole'`, no store read, `public` as today.
 - **Poster token on a GET** (`locals.poster`, §3) → `'whole'` for `earnings`,
   `ownership`, `macro`, `congress`; never for `notes` or `lists`.
-- **No session** → `'preview'` / 402, no store read.
+- **No session** → `'locked'` / 402, no store read.
 - **Session** → the plan from the account store, through a 60-second
   in-process memo keyed by uid, dropped by `applyEvent` and by sign-up. One
   VM serves production (`deploy/README.md`), so the memo cannot disagree with
-  another process; it keeps a terminal open from costing three Firestore
-  reads (earnings, ownership, and the Flow).
+  another process.
 
-Routes trim **after** the cached full read: `cache.ts` still single-flights
-one full composition per key, `server/read.ts` (the rail's `/api/read`) still
-calls `earningsHistory` and `ownership` directly and sees the whole, and the
-poster and Plus readers share the same entry. Full refusals (income, member
-page) check **before** the read, as `api/chain` does today, so a refusal costs
-Nasdaq, SEC and Firestore nothing. Every gated route answers
-`Cache-Control: private` whenever `billable()` — entitled or not — and
-`public` when billing is off. A 402 is `billingFailure`'s `no-store`.
+**The rule (owner, 10 December 2026): the whole feature is locked.** A
+reader who is not entitled sees the lock card — its question, what Plus
+holds, the button for their state — and nothing of the feature: no figure,
+row, date, count or "N more". So a route has two answers for that reader:
 
-The trims are pure, in a new **`src/lib/domain/previews.ts`**, tested in
-`previews.test.ts`; each takes the whole body and returns the slice.
+- **Something free reads it** → `200` with that free feature's inputs and
+  nothing else, cut **after** the cached full read by a pure function in
+  **`src/lib/domain/lockedAnswers.ts`** (tested in `lockedAnswers.test.ts`,
+  which also proves Signal Read's sentence is the same by plan). `cache.ts`
+  still single-flights one composition per key, `server/read.ts` (the rail's
+  `/api/read`) still sees the whole, and the poster and Plus readers share
+  the entry.
+- **Nothing free reads it** → `402` **before** the read (`requireFeature`),
+  so a refusal costs Nasdaq, the SEC and Firestore nothing.
+
+Every gated route answers `Cache-Control: private` whenever `billable()` —
+entitled or not — and `public` when billing is off. A 402 is
+`billingFailure`'s `no-store`. `partial` survives every locked answer, cut to
+the reads it still carries, so a feed that is down reads as down.
 
 ### 402 body
 
@@ -222,99 +227,71 @@ The trims are pure, in a new **`src/lib/domain/previews.ts`**, tested in
 ### Earnings — `GET /api/earnings/{s}`
 
 ```ts
-export interface ApiEarningsMark {         // what a chart "E" badge reads, nothing more
-  period: string; reported: string; epsEstimate?: number; epsActual?: number;
-}
-export interface ApiEarningsPreview
-  extends Pick<ApiEarningsHistory, 'symbol' | 'quarters' | 'origin' | 'missing' | 'at'> {
-  prints: ApiEarningsPrint[];   // the newest print only (none when none)
-  earlier: ApiEarningsMark[];   // the other prints, for the chart's badges
-  preview: { feature: 'earnings'; total: number };
+export type ApiEarningsMark = Pick<ApiEarningsPrint, 'period' | 'reported' | 'epsEstimate' | 'epsActual'>;
+export interface ApiEarningsLocked extends Pick<ApiEarningsHistory, 'symbol' | 'missing'> {
+  prints: ApiEarningsMark[];   // every print, in the history's order
+  locked: 'earnings';
 }
 ```
 
-- **Newest** is chosen by the function the Earnings check already uses
-  (`newestPrint`, factored out of `earningsCheck` in `domain/checks.ts` into
-  `domain/earnings.ts`), so the card and the check cannot pick different
-  prints. `missing` is kept, so the check's "reported but could not be dated"
-  rule still fires. The Earnings check therefore reads the slice and reaches
-  the same verdict — no server-side help needed.
-- The five reaction windows are computed on the client from daily bars, as
-  today; the slice withholds no bar.
-- **The chart's badges stay** (#360): `earlier` carries exactly what
-  `printFinding` reads. `domain/chartOverlays.ts` gains `chartPrints(answer)`
-  — `prints` on a whole body, `prints ∪ earlier` on a slice.
-- Cache: unchanged TTLs (six hours; five minutes when `missing`), scope via
-  `gatedCache`.
+- **Two free readers.** Signal Read's Earnings check judges the newest print
+  (`newestPrint`) on its period, date and EPS, and fires "reported but could
+  not be dated" from `missing`; the price chart's "E" badges and their tips
+  run the same `printFinding` over every print (`chartPrints`). A mark is
+  exactly those four fields, and is assignable to `ApiEarningsPrint`, so both
+  read a locked answer as they read a whole one.
+- Withheld: revenue, the span (`quarters`), `origin`, `at` — and the tab
+  draws none of it.
+- Cache: unchanged TTLs (six hours; five minutes when `missing`).
 
 ### Income (the Flow) — `GET /api/income/{s}`
 
-Full 402 before `incomeStatement` is called. The Earnings tab draws the
-"Income flow" locked tile on a 402 and keeps today's states for every other
-answer. Signal Read does not read income.
+Full 402 before `incomeStatement` is called. The page does not ask once the
+earnings answer is locked; a 402 in the race draws the same lock card.
 
 ### Ownership — `GET /api/ownership/{s}`
 
 ```ts
-export interface ApiOwnershipPreview
-  extends Pick<ApiOwnership, 'symbol' | 'modalFiling' | 'partial' | 'at'> {
-  holders: ApiHolder[];          // the five largest by sharesHeld, each with its own `filed`
+export interface ApiOwnershipLocked extends Pick<ApiOwnership, 'symbol' | 'partial'> {
   insider: ApiCheckFinding;      // the insider check, judged on the whole record
-  preview: { feature: 'ownership'; total?: number /* institutional.holders */ };
+  locked: 'ownership';
 }
-export interface ApiCheckFinding { verdict: ApiVerdict; detail: string; value: string; failed?: boolean }
+export interface ApiCheckFinding { verdict: ApiVerdict; detail: string; value: string; failed?: true }
 ```
 
-- Withheld: `trades`, `insiderSummary`, `institutional`, both sentences, `net`.
-- **Signal Read.** The terminal band builds its read in the browser from
-  `ownership.get(symbol)` (`state/signalReads.svelte.ts` `bandInputs`), and the
-  insider check counts `trades`. So the server runs the same `insiderCheck`
-  (exported from `domain/checks.ts`) over the whole record and ships its
-  finding; `CheckInput` gains `insider?: ApiCheckFinding`, which `checksFor`
-  uses verbatim when the ownership input is a slice. The sentence, the
-  meter and the Signals board are then identical by plan. The one difference
-  is whose "today" the 90-day window is counted to — the server's New York
-  date rather than the browser's — which can differ for a few hours a night.
-- `partial` is kept: a failed Form 4 read must still read as "failed" in the
-  check, never as a lock.
+- **Signal Read.** The insider check counts the Form 4 rows, which are
+  withheld, so the server runs the same `insiderCheck` over the whole record
+  and ships its finding; `checksFor` uses it verbatim when the ownership
+  input is locked. `partial` is kept: a failed Form 4 read still reads as
+  "failed" in the check, never as a lock.
+- Withheld: holders, `trades`, `insiderSummary`, `institutional`, both
+  sentences, `net`, `modalFiling`, `at`.
 
 ### Macro — `GET /api/macro`
 
 ```ts
-export interface ApiMacroPreview extends Pick<ApiMacro, 'today' | 'next' | 'sessions' | 'partial' | 'at'> {
-  rates?: Pick<ApiPolicyRates, 'targetLow' | 'targetHigh' | 'effectiveDate' | 'rangeSince'>;
-  preview: { feature: 'macro' };
+export interface ApiMacroLocked extends Pick<ApiMacro, 'today' | 'partial'> {
+  next?: Pick<ApiFomcMeeting, 'start' | 'end'>;
+  curve?: { latest?: ApiCurveDay };  // its 2Y and 10Y points only
+  locked: 'macro';
 }
 ```
 
-`next` already carries `projections` (press conference and projections). EFFR
-and SOFR, meetings, releases, projections, the curve and `sentence` are
-withheld. `partial` is cut to the reads the slice uses (`fed`, `nyfed`).
-
-**"Set [date]".** `ApiPolicyRates` gains `rangeSince?: string` (`YYYY-MM-DD`,
-#357 adds the field): the first day of the current range, derived by #361 from
-the New York Fed's reference-rate history — the source `rates` already reads —
-as the day the published target range last differed from today's. Absent when
-the history it reads cannot establish it, and then the card reads "Effective
-{effectiveDate}" (lead's call, 8 December 2026). Never a guess.
+- **One free reader: the rail's Rates block** (right rail from 1600, the
+  watchlist rail below it), the doorway to Macro. It draws the 10- and 2-year
+  par yields, the curve's date and the next decision with its countdown from
+  `today` — exactly these fields. (Before this, the block read the whole view
+  only and drew dashes for a Free reader, since the slice withheld the curve.)
+- Withheld: the target range, EFFR and SOFR, the meetings, releases, median
+  path, the comparison curve, `sessions` and the sentence. `partial` is cut to
+  `fed/` and `treasury/`.
+- `rangeSince` ("Set [date]", the free card's only reader) and its New York
+  Fed history read are removed.
 
 ### Congress feed — `GET /api/politicians?window=`
 
-```ts
-export interface ApiPoliticiansPreview
-  extends Pick<ApiPoliticians, 'today' | 'chambers' | 'durable' | 'at'> {
-  trades: ApiCongressTrade[];                    // every row of the three newest filings
-  members: Record<string, ApiCongressMember>;    // the members those rows name
-  preview: { feature: 'congress'; total: number /* filings in 90 days */ };
-}
-```
-
-- A window that is not `14D`/`30D`/`90D` is still a 404 first.
-- The slice is cut from the **90D** view whatever window was asked (the same
-  cached month packs an entitled 90D read uses), so a quiet fortnight still
-  previews three filings. "Newest" is by filing date, then the feed's order.
-- `chambers` is whole: `absent` and `failed` show as today, never as a lock.
-- Held as today (five minutes, one when degraded), `gatedCache`.
+Nothing free reads the feed, so it is **402 before the read**, as the member
+page is. A window that is not `14D`/`30D`/`90D` is still a 404 first.
 
 ### Member page — `GET /api/politicians/{bioguide}`
 
@@ -326,25 +303,26 @@ stays free.
 ### Notes — `/api/me/notes…`
 
 ```ts
-export interface ApiSymbolNotesPreview {
-  symbol: string;
-  kept: { id: string; writtenAt: number }[];     // newest first; dates only
-  preview: { feature: 'notes'; total: number };
-}
-export interface ApiNoteIndexPreview {
-  rows: { symbol: string; count: number; latestAt: number }[];
-  preview: { feature: 'notes' };
+export interface ApiNoteIndexLocked {
+  rows: { symbol: string; count: number }[];     // no note, no date
+  locked: 'notes';
 }
 ```
 
 - Signed out stays 401, malformed symbol 404, as today.
-- Not entitled: reads answer the preview (empty `kept` for someone who never
-  had Plus — the "Keep a notebook" card; `kept` for someone whose Plus ended —
-  "Your N notes on NVDA are kept", one dated locked row each). `POST` and
+- `GET /api/me/notes/{s}`: **402** before the store is read. The Notes tab
+  draws the lock card, the same for a reader who never had Plus and one whose
+  Plus ended; the chart draws no pin and the tab no count.
+- `GET /api/me/notes`: the names and counts, for the account page, which
+  lists each kept name ("NVDA · 3 notes · kept") with Delete.
+- `DELETE /api/me/notes/{s}` (new) removes every note on a name, and
+  `DELETE …/{s}/{id}` one note, whatever the plan (Settled, 2). `POST` and
   `PATCH` answer 402, checked before validation so the 402 is what is said.
 - `no-store, private` as every `/api/me` answer is.
 
 ### Lists — `/api/me/lists`, `/api/me`
+
+Unchanged: account management, not a preview.
 
 - `POST /api/me/lists`: not entitled and already holding `FREE_LISTS` →
   **402**; otherwise the store's own transaction caps at `entitlements.lists`
@@ -577,7 +555,8 @@ directly, never the trimmed `/api/me` view, so it always holds every list's
 symbols and every note's text. A test pins this.
 
 **Drafts.** `state/notes.svelte.ts` keeps no `localStorage` draft for a
-symbol whose notes answer is a preview, and the composer is drawn disabled.
+symbol whose notes read is refused (revised 10 December 2026: the tab is the
+lock card alone, with no composer).
 
 ## 7. CLAUDE.md, `design/account.md` and the README (#357)
 

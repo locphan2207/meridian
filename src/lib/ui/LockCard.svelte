@@ -11,9 +11,9 @@
 	/**
 	 * The one lock card (#359), wherever a Plus feature is: a PLUS eyebrow
 	 * with a lock, a question about this name in the display face, one line
-	 * on what the feature shows, a primary button and "What's in Plus" — and,
-	 * beside them, the free slice the server cut, with the rest as locked
-	 * tiles (`slice`).
+	 * on what the feature shows, a primary button and "What's in Plus". It is
+	 * the whole of a locked feature's surface — nothing of the feature is
+	 * drawn beside it (owner, 10 December 2026: the whole feature is locked).
 	 *
 	 * **The layout never changes; only the copy does.** No product knowledge
 	 * comes in except as words and a snippet: the question, the line, the
@@ -24,12 +24,9 @@
 	 * How it sits is the width it is given, not a prop: a container query on
 	 * the card's own box, so the same card in a drawer, across a whole view
 	 * and on a phone needs no size argument. Narrow, everything stacks — the
-	 * words, the slice, the offer's note, then the buttons at full width. From
-	 * 720px with a slice, the words and buttons are one column and the slice
-	 * the other (the drawer, canvas screen 4); without one, the buttons stand
-	 * in a column to the right of the words (a whole view, screen 5).
+	 * words, the offer's note, then the buttons at full width. From 720px the
+	 * buttons stand in a column to the right of the words.
 	 */
-	import type { Snippet } from 'svelte';
 	import Lock from 'phosphor-svelte/lib/Lock';
 
 	interface Props {
@@ -44,13 +41,11 @@
 		secondary?: LockCardAction;
 		/** One line under the buttons with an eyebrow of its own — the launch offer's. */
 		note?: { eyebrow: string; text: string };
-		/** The free slice and the locked tiles. */
-		slice?: Snippet;
 		/** The question's level in the page's outline. */
 		heading?: 'h2' | 'h3';
 	}
 
-	let { eyebrow = 'Plus', question, line, action, secondary, note, slice, heading = 'h2' }: Props = $props();
+	let { eyebrow = 'Plus', question, line, action, secondary, note, heading = 'h2' }: Props = $props();
 
 	const id = $props.id();
 </script>
@@ -64,16 +59,12 @@
 {/snippet}
 
 <div class="host">
-	<section class="lock" aria-labelledby="{id}-q" data-slice={slice ? '' : undefined}>
+	<section class="lock" aria-labelledby="{id}-q">
 		<div class="words">
 			<span class="eyebrow"><Lock size="1.1em" weight="bold" aria-hidden="true" />{eyebrow}</span>
 			<svelte:element this={heading} id="{id}-q" class="question">{question}</svelte:element>
 			<p class="line">{line}</p>
 		</div>
-
-		{#if slice}
-			<div class="slice">{@render slice()}</div>
-		{/if}
 
 		<div class="act">
 			<div class="buttons">
@@ -97,7 +88,7 @@
 	.lock {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas: 'words' 'slice' 'act';
+		grid-template-areas: 'words' 'act';
 		gap: 12px;
 		padding: 20px;
 		border-radius: var(--r-tile);
@@ -109,11 +100,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-		min-width: 0;
-	}
-
-	.slice {
-		grid-area: slice;
 		min-width: 0;
 	}
 
@@ -258,30 +244,21 @@
 		}
 	}
 
-	/* A drawer's width with a slice (screen 4): words and buttons, then the slice beside them. */
+	/* From 720: the buttons in a column on the right of the words. */
 	@container (min-width: 720px) {
-		.lock[data-slice] {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-			grid-template-areas: 'words slice' 'act slice';
-			grid-template-rows: auto 1fr;
-			column-gap: 36px;
-			align-items: start;
-		}
-
-		/* A whole view, no slice in the card (screen 5): the buttons in a column on the right. */
-		.lock:not([data-slice]) {
+		.lock {
 			grid-template-columns: minmax(0, 1fr) 220px;
 			grid-template-areas: 'words act';
 			column-gap: 40px;
 			align-items: center;
 		}
 
-		.lock:not([data-slice]) .words {
+		.lock .words {
 			max-width: 640px;
 			gap: 10px;
 		}
 
-		.lock:not([data-slice]) .buttons {
+		.lock .buttons {
 			flex-direction: column;
 		}
 	}

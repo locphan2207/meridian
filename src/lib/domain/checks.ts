@@ -3,7 +3,7 @@ import type {
 	ApiCheckFinding,
 	ApiCrowd,
 	ApiEarningsHistory,
-	ApiEarningsPreview,
+	ApiEarningsLocked,
 	ApiEarningsPrint,
 	ApiOwnership,
 	ApiPositioning,
@@ -108,7 +108,7 @@ export interface CheckInput {
 	ownership: ApiOwnership | undefined;
 	/**
 	 * The insider check's finding, judged on the server over the whole record,
-	 * when the ownership answer was a free slice (`ApiOwnershipPreview.insider`).
+	 * when the ownership answer was a locked one (`ApiOwnershipLocked.insider`).
 	 * Used verbatim when `ownership` is absent, so the sentence does not change
 	 * by plan.
 	 */
@@ -116,10 +116,10 @@ export interface CheckInput {
 	/** Why the ownership read failed, if it did. Never drawn as "no filings". */
 	ownershipFailure?: Failure;
 	/**
-	 * The Earnings tab's reported quarters. A free slice (`ApiEarningsPreview`)
-	 * carries the newest print and `missing`, which is all this check reads.
+	 * The Earnings tab's reported quarters. A locked answer (`ApiEarningsLocked`)
+	 * carries each print's period, date and EPS, and `missing` — all this check reads.
 	 */
-	earnings: ApiEarningsHistory | ApiEarningsPreview | undefined;
+	earnings: ApiEarningsHistory | ApiEarningsLocked | undefined;
 	/** Why the earnings read failed, if it did. Never drawn as "no prints". */
 	earningsFailure?: Failure;
 	/** For the windows the insider and earnings checks count back over. Tests pin it. */

@@ -1,5 +1,5 @@
 import { untrack as peek } from 'svelte';
-import { isPreview, type ApiSignalRead } from '$lib/data/api';
+import { isLocked, type ApiSignalRead } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
 import { emptyView, withCompany } from '$lib/data/view';
 import type { Failure } from '$lib/domain/failure';
@@ -145,16 +145,17 @@ const reads = new Resource<ApiSignalRead>(
 
 /** What the band's read is built from, for one symbol. Pure reads. */
 export function bandInputs(symbol: string): ReadInputs {
-	// A free slice of the ownership record withholds the Form 4 rows the
-	// insider check counts, and carries that check's finding instead, judged
-	// on the server over the whole record; the earnings slice keeps the newest
-	// print the Earnings check reads. So the sentence does not change by plan.
+	// A locked ownership answer withholds the Form 4 rows the insider check
+	// counts, and carries that check's finding instead, judged on the server
+	// over the whole record; the locked earnings answer keeps each print's
+	// period, date and EPS, all the Earnings check reads. So the sentence does
+	// not change by plan.
 	const owned = ownership.answer(symbol);
 	return {
 		daily: bars.daily(symbol),
 		crowd: crowd.get(symbol),
-		ownership: owned && !isPreview(owned) ? owned : undefined,
-		...(owned && isPreview(owned) ? { insider: owned.insider } : {}),
+		ownership: owned && !isLocked(owned) ? owned : undefined,
+		...(owned && isLocked(owned) ? { insider: owned.insider } : {}),
 		ownershipFailure: ownership.failure(symbol),
 		earnings: earningsHistory.answer(symbol),
 		earningsFailure: earningsHistory.failure(symbol)

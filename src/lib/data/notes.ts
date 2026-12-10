@@ -13,7 +13,7 @@ import {
 	type ApiNoteCreate,
 	type ApiNoteIndexAnswer,
 	type ApiNotePatch,
-	type ApiSymbolNotesAnswer
+	type ApiSymbolNotes
 } from './api';
 import { call } from './account';
 
@@ -22,7 +22,7 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
 export const fetchNoteIndex = (signal?: AbortSignal) => call<ApiNoteIndexAnswer>(API.notes(), { signal });
 
 export const fetchNotes = (symbol: string, signal?: AbortSignal) =>
-	call<ApiSymbolNotesAnswer>(API.symbolNotes(symbol), { signal });
+	call<ApiSymbolNotes>(API.symbolNotes(symbol), { signal });
 
 export const postNote = (symbol: string, body: ApiNoteCreate) =>
 	call<ApiNote>(API.symbolNotes(symbol), {
@@ -40,3 +40,6 @@ export const patchNote = (symbol: string, id: string, body: ApiNotePatch) =>
 
 /** 204 on success, which `call` answers as `undefined`. */
 export const deleteNote = (symbol: string, id: string) => call<void>(API.note(symbol, id), { method: 'DELETE' });
+
+/** Every note on a name, whatever the plan — the account page's delete of what Plus kept. 204 on success. */
+export const deleteSymbolNotes = (symbol: string) => call<void>(API.symbolNotes(symbol), { method: 'DELETE' });

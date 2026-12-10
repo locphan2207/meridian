@@ -198,9 +198,9 @@ async function plan(kind, state) {
 				if (out.filter((p) => !social.isSkip(p)).length >= FLOW_PER_RUN) break;
 				try {
 					const [income, history] = await Promise.all([api(`/api/income/${c.symbol}`), api(`/api/earnings/${c.symbol}`)]);
-					// A free slice is not the history a post is written from.
-					if (history.preview) {
-						throw new Error(`/api/earnings/${c.symbol} answered the free slice: POSTER_TOKEN is ${POSTER_TOKEN ? 'not accepted' : 'missing'}`);
+					// A locked answer is not the history a post is written from.
+					if (history.locked) {
+						throw new Error(`/api/earnings/${c.symbol} answered locked: POSTER_TOKEN is ${POSTER_TOKEN ? 'not accepted' : 'missing'}`);
 					}
 					out.push(social.flowPost(c, name.get(c.symbol), income, history, today));
 				} catch (e) {
