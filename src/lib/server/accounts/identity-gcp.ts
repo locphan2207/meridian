@@ -411,6 +411,18 @@ export function gcpIdentity(): Identity {
 			await rest('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken }, { token: false });
 		},
 
+		async lookupEmail(uid) {
+			// The Admin SDK's `getUser` is `accounts:lookup` as the project's
+			// admin. An unknown uid is "no such account", not a failure.
+			try {
+				const user = await (await admin()).getUser(uid);
+				return { email: user.email ?? '', emailVerified: user.emailVerified === true };
+			} catch (e) {
+				if ((e as { code?: unknown })?.code === 'auth/user-not-found') return undefined;
+				throw e;
+			}
+		},
+
 		async changePassword(uid, password) {
 			// The Admin SDK's `updateUser` is `accounts:update` as the project's
 			// admin, which needs no ID token — so a session inside the re-auth

@@ -180,6 +180,19 @@ export interface Identity {
 	sendVerification(uid: string): Promise<void>;
 
 	/**
+	 * The account's address and whether the provider holds it as confirmed:
+	 * one admin lookup by uid. `undefined` when it has no such account.
+	 * Throws when the lookup fails, and the caller keeps the store's copy.
+	 *
+	 * The store's `emailVerified` is a copy, written when our action page
+	 * applies a code; a link opened on Google's hosted page confirms the
+	 * address here and nowhere else. This is how that copy is repaired
+	 * (`domain/verifiedSync.ts`), only from `false` toward `true`, and only
+	 * when the address is the one the store holds.
+	 */
+	lookupEmail(uid: string): Promise<{ email: string; emailVerified: boolean } | undefined>;
+
+	/**
 	 * Sets a signed-in account's password (#327): Identity Platform's
 	 * `accounts:update`.
 	 *

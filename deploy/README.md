@@ -272,6 +272,13 @@ query, and a `/reset` link with no `mode` is taken as a reset, so mails already
 sent still land. Undo it by setting the old value back,
 `https://$PROJECT_ID.firebaseapp.com/__/auth/action`.
 
+While the default is set, a confirmation opened on Google's hosted page
+confirms the address in Identity Platform and writes nothing to the store.
+The server repairs that copy on the next sign-in, or on `/api/me` within a
+minute (`domain/verifiedSync.ts`), so the account is not left "unconfirmed";
+a reset opened there is still held only to the policy, which is why the
+action URL must be ours.
+
 The mail text is the console's (Identity Platform → Settings → Templates, or
 Firebase's Authentication → Templates for the same project). Three templates
 carry the four links; check each is on, its sender reads "Meridian", and its
