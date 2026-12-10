@@ -14,6 +14,7 @@
 	import SearchOverlay from '$lib/shell/search/SearchOverlay.svelte';
 	import UpgradeSheet from '$lib/plus/UpgradeSheet.svelte';
 	import OfferCorner from '$lib/plus/OfferCorner.svelte';
+	import PreviewControl from '$lib/plus/PreviewControl.svelte';
 	import X from 'phosphor-svelte/lib/X';
 	import { CHECKOUT_CLOSED, closedCheckout } from '$lib/domain/upgrade';
 	import { TAB_LABELS, terminal, type TabId } from '$lib/state/terminal.svelte';
@@ -26,6 +27,7 @@
 	import { session } from '$lib/state/session.svelte';
 	import { plus } from '$lib/state/plus.svelte';
 	import { offer } from '$lib/state/offer.svelte';
+	import { preview } from '$lib/state/preview.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -75,6 +77,12 @@
 	// card's button read them, on every route. Idempotent and TTL-gated.
 	$effect(() => {
 		plus.load();
+	});
+
+	// The owner's preview of Plus (`PLUS_PREVIEW`): read only in a browser the
+	// server marked, which no other reader's ever is. Idempotent.
+	$effect(() => {
+		preview.load();
 	});
 
 	// E · a closed checkout (#364): Stripe's cancel_url is the page the upgrade
@@ -186,6 +194,9 @@
 
 	<!-- The launch offer's corner card (#366): drawn only while `offer.corner`. -->
 	<OfferCorner />
+
+	<!-- The owner's "View as" control: drawn only while previewing Plus. -->
+	<PreviewControl />
 
 	{#if plus.toast}
 		<div class="toast" role="status">

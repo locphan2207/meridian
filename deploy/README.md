@@ -453,6 +453,17 @@ switching to live replaces all four values.
 same way, `POSTER_TOKEN=<32+ characters> ./deploy/release.sh`, and the same
 value is the GitHub Actions secret `POSTER_TOKEN` (`scripts/README.md`).
 
+**To see Plus before Stripe is set up**, name your account:
+`PLUS_PREVIEW=you@example.com ./deploy/release.sh` (comma-separated for more
+than one). Signed in as a listed address that is verified, you are answered as
+if billing were on, and a "Preview" chip in the bottom-left corner picks the
+state — Free, Plus, Trial, Past due, Plus ended, Visitor, the launch offer on
+or off. Nobody else's answers, headers or cookies change, every answer the
+preview changes is `private, no-store`, and nothing is written to your
+account. The app logs how many addresses are set at start, never which.
+`PLUS_PREVIEW= ./deploy/release.sh` removes it. Nothing caches in front of the
+VM: Caddy proxies and compresses, and the Cloudflare record is DNS-only.
+
 ## The collection, and why it is not a warmer
 
 `warm.sh` sends traffic at public read routes and changes nothing, which is why

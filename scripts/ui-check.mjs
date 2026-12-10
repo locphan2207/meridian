@@ -161,6 +161,9 @@ async function alive() {
  * child with it — a bare `spawn().kill()` leaves the actual server orphaned
  * holding the port, and the next run then silently tests the *previous* build.
  */
+/** What a dev server this run started has printed, newest last; empty when one was reused. */
+const serverLog = [];
+
 async function serve() {
 	if (await alive()) {
 		console.log(`  reusing dev server on ${BASE}`);
@@ -184,8 +187,17 @@ async function serve() {
 			String(PORT),
 			'--strictPort'
 		],
-		{ cwd: ROOT_DIR, detached: process.platform !== 'win32', stdio: 'ignore' }
+		{ cwd: ROOT_DIR, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] }
 	);
+	// The server's own lines, kept for the preview suite, which reads the
+	// memory driver's verification link from them (`phonePreview`).
+	for (const stream of [proc.stdout, proc.stderr]) {
+		stream.setEncoding('utf8');
+		stream.on('data', (chunk) => {
+			serverLog.push(chunk);
+			if (serverLog.length > 400) serverLog.splice(0, serverLog.length - 400);
+		});
+	}
 
 	for (let i = 0; i < 60; i += 1) {
 		await sleep(500);
@@ -2287,6 +2299,7 @@ async function suitePhone(browser) {
 
 	await phonePlusLocks(browser);
 	await phoneBilling(browser);
+	await phonePreview(browser);
 }
 
 /**
@@ -2393,6 +2406,130 @@ async function phonePlusLocks(browser) {
 	// rows), so the per-endpoint ceiling is four pages' worth, not one's.
 	await assertClean(log, 'phone: Plus locks', { maxPerEndpoint: 48 });
 	await context.close();
+}
+
+/**
+ * The owner's preview of Plus (`PLUS_PREVIEW`) at 390: the "View as" chip and
+ * its panel, a lock drawn in the Free state and gone in Plus, the preview's
+ * `private, no-store` header — and an unlisted account beside it, with no chip
+ * and the header a signed-out reader gets.
+ *
+ * Only when this run started the dev server with `PLUS_PREVIEW` set
+ * (`PLUS_PREVIEW=preview-check@example.com npm run check:ui`): the account has
+ * to be verified, and the memory driver prints the link to the server's console.
+ */
+async function phonePreview(browser) {
+	const email = (process.env.PLUS_PREVIEW ?? '').split(',')[0].trim().toLowerCase();
+	if (!email) {
+		console.log('  · phone: Plus preview skipped — PLUS_PREVIEW is not set');
+		return;
+	}
+	const password = 'check-ui-password-1';
+	const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+	const req = context.request;
+	const signedIn = await req.post(`${BASE}/api/auth/signin`, { data: { email, password, remember: false } });
+	if (!signedIn.ok()) {
+		await req.post(`${BASE}/api/auth/signup`, { data: { fullName: 'Check Preview', email, password, remember: false } });
+	}
+	const me = await (await req.get(`${BASE}/api/me`)).json().catch(() => ({}));
+	if (!me.user?.emailVerified) {
+		await req.post(`${BASE}/api/me/email/verify`);
+		await sleep(500);
+		const code = serverLog.join('').match(/verifyEmail&oobCode=([A-Za-z0-9_-]+)/g)?.pop()?.split('=').pop();
+		if (!code) {
+			console.log('  · phone: Plus preview skipped — no verification link in the server log (a reused dev server?)');
+			await context.close();
+			return;
+		}
+		await req.post(`${BASE}/api/auth/action`, { data: { mode: 'verifyEmail', oobCode: code } });
+	}
+
+	const chose = await req.post(`${BASE}/api/me/preview`, { data: { as: 'free', offer: false } });
+	check('phone: a listed, verified account may choose a preview state', chose.ok(), { status: chose.status() });
+
+	const ownership = await req.get(`${BASE}/api/ownership/NVDA`);
+	check(
+		'phone: a previewed gated answer is private, no-store',
+		ownership.headers()['cache-control'] === 'private, no-store',
+		ownership.headers()['cache-control']
+	);
+
+	const page = await context.newPage();
+	const log = instrument(page);
+	const three = async (where) => {
+		const across = await sideways(page);
+		check(`${where} does not scroll sideways`, across.length === 0, across.slice(0, 6));
+		const small = await underFloor(page);
+		check(`${where} has no text under 11px`, small.length === 0, small.slice(0, 6));
+		await contrastCheck(page, where);
+		await shot(page, where.replace(/[: ]+/g, '-'));
+	};
+	const within = async (selector) =>
+		page.locator(selector).first().evaluate((el) => {
+			const r = el.getBoundingClientRect();
+			const dock = document.querySelector('nav.dock, .bottom-tabs, [data-dock]')?.getBoundingClientRect();
+			return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, dockTop: dock?.top ?? innerHeight, width: innerWidth };
+		});
+
+	await open(page, '/terminal/NVDA');
+	await page.waitForSelector('[data-preview-control]', { timeout: 20000 }).catch(() => {});
+	check('phone: the preview chip is drawn for a preview account', (await page.locator('[data-preview-control]').count()) === 1);
+	const chip = await within('[data-preview-control] button');
+	check(
+		'phone: the preview chip is on screen and clear of the tab bar',
+		chip.left >= 0 && chip.right <= chip.width && chip.bottom <= chip.dockTop,
+		chip
+	);
+	await page.getByRole('tab', { name: /Ownership/ }).first().click();
+	await page.waitForSelector('section.lock', { timeout: 30000 }).catch(() => {});
+	check('phone: Free in preview draws the Ownership lock, server-cut', (await page.locator('section.lock').count()) >= 1);
+	await three('phone: preview free lock');
+
+	await page.locator('[data-preview-control] button').first().click();
+	await sleep(300);
+	const panel = await within('[data-preview-control] form');
+	check(
+		'phone: the View as panel fits the screen above the tab bar',
+		panel.left >= 0 && panel.right <= panel.width && panel.top >= 0 && panel.bottom <= panel.dockTop,
+		panel
+	);
+	await three('phone: preview panel');
+
+	await page.locator('[data-preview-control]').getByRole('radio', { name: 'Plus', exact: true }).check();
+	await Promise.all([
+		page.waitForEvent('load', { timeout: 20000 }).catch(() => {}),
+		page.getByRole('button', { name: 'Apply' }).click()
+	]);
+	await page.waitForSelector('[data-preview-control]', { timeout: 20000 }).catch(() => {});
+	check(
+		'phone: Apply reloads into the chosen state',
+		/Plus/.test((await page.locator('[data-preview-control] button').first().textContent().catch(() => '')) ?? '')
+	);
+	await page.getByRole('tab', { name: /Ownership/ }).first().click();
+	await sleep(4000);
+	check('phone: Plus in preview opens the Ownership tab whole', (await page.locator('section.lock').count()) === 0);
+	await assertClean(log, 'phone: Plus preview', { maxPerEndpoint: 24 });
+	await context.close();
+
+	// An unlisted account beside it: today's site, byte for byte where it shows.
+	const other = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+	await other.request.post(`${BASE}/api/auth/signup`, {
+		data: { fullName: 'Check Unlisted', email: `check-ui-unlisted-${Date.now()}@example.com`, password, remember: false }
+	});
+	const plain = await fetch(`${BASE}/api/ownership/NVDA`);
+	const theirs = await other.request.get(`${BASE}/api/ownership/NVDA`);
+	check(
+		'phone: an unlisted account gets the signed-out header, and no preview cookie',
+		theirs.headers()['cache-control'] === plain.headers.get('cache-control') &&
+			!(theirs.headers()['set-cookie'] ?? '').includes('plus-preview'),
+		{ theirs: theirs.headers()['cache-control'], plain: plain.headers.get('cache-control') }
+	);
+	check('phone: an unlisted account cannot read a preview state', (await other.request.get(`${BASE}/api/me/preview`)).status() === 404);
+	const otherPage = await other.newPage();
+	await open(otherPage, '/terminal/NVDA');
+	await sleep(3000);
+	check('phone: an unlisted account draws no preview chip', (await otherPage.locator('[data-preview-control]').count()) === 0);
+	await other.close();
 }
 
 /**
