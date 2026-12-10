@@ -2495,7 +2495,7 @@ async function phonePreview(browser) {
 	);
 	await three('phone: preview panel');
 
-	await page.locator('[data-preview-control] label.state', { hasText: /^Plus$/ }).click();
+	await page.locator('[data-preview-control]').getByRole('radio', { name: 'Plus', exact: true }).check();
 	await Promise.all([
 		page.waitForEvent('load', { timeout: 20000 }).catch(() => {}),
 		page.getByRole('button', { name: 'Apply' }).click()
