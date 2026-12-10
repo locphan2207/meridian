@@ -711,7 +711,12 @@ under `NODE_ENV=production`.
 production before Stripe: a signed-in account whose listed address is verified
 is answered as if billing were on, in the state a "View as" chip picks (Free,
 Plus, Trial, Past due, Plus ended, Visitor; the offer on or off), through the
-same `access`, slices and entitlements. It is safe because it is per request
+same `access`, slices and entitlements. "Verified" is the store's copy,
+which only our `/account/action` page writes; a stored `false` is checked
+against Identity Platform (one lookup by uid, on sign-in and at most once a
+minute on reads, `domain/verifiedSync.ts`) and repaired toward `true` only,
+because a link opened on Google's hosted page confirms the address there
+alone. It is safe because it is per request
 and per account: everyone else's answers, headers and cookies are unchanged,
 `billable()` and `/api/billing/*` are untouched, the state is the owner's own
 cookie and is never written to the account, and every answer it changes is

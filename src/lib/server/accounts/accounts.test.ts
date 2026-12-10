@@ -89,6 +89,7 @@ beforeEach(() => {
 	// A fresh pair per test: two suites in one process must not share accounts.
 	setDrivers({ identity: memoryIdentity(), store: memoryStore() });
 	resetThrottles();
+	accounts.resetVerifiedLookups();
 });
 
 describe('signing up', () => {
@@ -1526,5 +1527,106 @@ describe('Plus gates on lists and notes (#357)', () => {
 		expect(data.lists.every((l) => Array.isArray(l.symbols))).toBe(true);
 		expect(data.lists[4].symbols).toEqual(['XOM']);
 		expect(data.notes[0].notes[0].text).toBe('Kept for later #bullish');
+	});
+});
+
+describe('a confirmation applied somewhere other than our action page', () => {
+	/**
+	 * What Google's hosted action page does: applies the code in Identity
+	 * Platform and nothing else — the port's `applyActionCode`, never the
+	 * operation's, so the store's copy is left `false`.
+	 */
+	async function confirmedOnHostedPage(uid: string) {
+		const identity = drivers().identity as ReturnType<typeof memoryIdentity>;
+		const record = await identity.lookupEmail(uid);
+		const spy = vi.spyOn(console, 'info').mockImplementation(() => {});
+		const code = identity.mintActionCode({ mode: 'verifyEmail', email: record!.email })!;
+		spy.mockRestore();
+		await identity.applyActionCode('verifyEmail', code);
+	}
+
+	async function signedUp() {
+		const who = caller();
+		const account = await accounts.signUp({ ...ACCOUNT }, who.caller);
+		return { uid: account.user.uid, session: (await sessionOf(who.store))! };
+	}
+
+	it('is repaired by the next /api/me: the store copy flips to true', async () => {
+		const { uid, session } = await signedUp();
+		await confirmedOnHostedPage(uid);
+		expect((await drivers().store.read(uid))?.emailVerified).toBe(false);
+
+		expect((await accounts.readAccount(session)).user.emailVerified).toBe(true);
+		expect((await drivers().store.read(uid))?.emailVerified).toBe(true);
+	});
+
+	it('is repaired on sign-in, with no minute to wait', async () => {
+		const { uid, session } = await signedUp();
+		// A read inside the minute has just looked, and found nothing yet.
+		expect((await accounts.readAccount(session)).user.emailVerified).toBe(false);
+		await confirmedOnHostedPage(uid);
+
+		const signedIn = await accounts.signIn(ACCOUNT, caller('198.51.100.8').caller);
+		expect(signedIn.user.emailVerified).toBe(true);
+		expect((await drivers().store.read(uid))?.emailVerified).toBe(true);
+	});
+
+	it('asks at most once a minute on /api/me, and never for a confirmed account', async () => {
+		const { uid, session } = await signedUp();
+		const lookup = vi.spyOn(drivers().identity, 'lookupEmail');
+
+		await accounts.readAccount(session);
+		await accounts.readAccount(session);
+		expect(lookup).toHaveBeenCalledTimes(1);
+
+		// Confirmed inside the minute: the read waits for the next lookup.
+		await confirmedOnHostedPage(uid);
+		expect((await accounts.readAccount(session)).user.emailVerified).toBe(false);
+
+		vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ['Date'] });
+		try {
+			expect((await accounts.readAccount(session)).user.emailVerified).toBe(true);
+			expect(lookup).toHaveBeenCalledTimes(3);
+
+			await accounts.readAccount(session);
+			await accounts.signIn(ACCOUNT, caller('198.51.100.9').caller);
+			expect(lookup).toHaveBeenCalledTimes(3);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('a failed lookup is logged and the stored copy answers', async () => {
+		const { uid, session } = await signedUp();
+		await confirmedOnHostedPage(uid);
+		drivers().identity.lookupEmail = async () => {
+			throw new Error('identitytoolkit unreachable');
+		};
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+		expect((await accounts.readAccount(session)).user.emailVerified).toBe(false);
+		expect((await accounts.signIn(ACCOUNT, caller('198.51.100.10').caller)).user.emailVerified).toBe(false);
+		expect(warn).toHaveBeenCalled();
+		expect(warn.mock.calls.flat().join(' ')).not.toContain(ACCOUNT.email);
+		warn.mockRestore();
+		expect((await drivers().store.read(uid))?.emailVerified).toBe(false);
+	});
+
+	it('never writes false over a stored true', async () => {
+		const { uid, session } = await signedUp();
+		await drivers().store.setEmail(uid, { emailVerified: true });
+		const lookup = vi.spyOn(drivers().identity, 'lookupEmail');
+
+		expect((await accounts.readAccount(session)).user.emailVerified).toBe(true);
+		expect(lookup).not.toHaveBeenCalled();
+		expect((await drivers().store.read(uid))?.emailVerified).toBe(true);
+	});
+
+	it('a different address confirmed in Identity Platform does not confirm the stored one', async () => {
+		const { uid, session } = await signedUp();
+		drivers().identity.lookupEmail = async () => ({ email: 'ada@analytical.engine', emailVerified: true });
+
+		expect((await accounts.readAccount(session)).user).toMatchObject({ email: ACCOUNT.email, emailVerified: false });
+		expect((await drivers().store.read(uid))?.emailVerified).toBe(false);
 	});
 });

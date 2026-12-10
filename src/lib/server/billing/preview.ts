@@ -16,8 +16,9 @@
  *   header, no field. A browser that carries the preview cookie without a
  *   matched session has it deleted, and nothing else.
  * - **Listed is not enough.** The account's address must be verified, read
- *   from the accounts store (held a minute per uid), because anyone can sign
- *   up with an address they do not own.
+ *   from the accounts store (held a minute per uid) through `previewAccount`,
+ *   which repairs a stale "unconfirmed" from Identity Platform, because anyone
+ *   can sign up with an address they do not own.
  * - **Nothing is stored.** The chosen state is the reader's own cookie; the
  *   subscription it stands for is built per request and never written. No
  *   Stripe call, no `trialOwedAt`, no list or note touched.
@@ -40,7 +41,7 @@ import {
 	previewMatches,
 	type PreviewList
 } from '$lib/domain/plusPreview';
-import { accounts } from '$lib/server/accounts/drivers';
+import { previewAccount } from '$lib/server/accounts';
 import type { Session } from '$lib/server/accounts/ports';
 
 /** A request from a preview account: who, and the state it is viewing as. */
@@ -69,7 +70,9 @@ export function resetPreview(): void {
 /**
  * Whether a listed account's address is verified. A yes is held a minute per
  * uid; a no is not held, so the request after the owner opens the
- * verification mail is already previewed. Only listed accounts are read.
+ * verification mail is already previewed — on our action page at once, on
+ * Google's hosted page within the accounts layer's minute between lookups.
+ * Only listed accounts are read.
  */
 const VERIFIED_MS = 60_000;
 const verified = new Map<string, number>();
@@ -77,8 +80,11 @@ const verified = new Map<string, number>();
 async function verifiedAccount(uid: string, now: number): Promise<boolean> {
 	const at = verified.get(uid);
 	if (at !== undefined && now - at < VERIFIED_MS) return true;
-	const stored = await accounts().store.read(uid);
-	const ok = !!stored && previewMatches(previewList(), stored);
+	// The stored copy, repaired from Identity Platform when it says
+	// unconfirmed (at most once a minute): a link opened on Google's hosted
+	// page confirms the address there and not in the store.
+	const account = await previewAccount(uid);
+	const ok = !!account && previewMatches(previewList(), account);
 	if (ok) verified.set(uid, now);
 	else verified.delete(uid);
 	return ok;
