@@ -66,6 +66,35 @@ const ROW =
 /** `>2026 FOMC Meetings<` — the heading each block of rows sits under. */
 const YEAR_HEADING = />(\d{4})\s+FOMC\s+Meetings</g;
 
+/** A panel's footnote: `* Meeting associated with…`, or the months spelled out. */
+const FOOTER = /panel-footer[^>]*>([\s\S]*?)<\/div>/;
+
+/** A month by its full, capitalised name — the footer's own spelling. */
+const MONTH_NAME =
+	/\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/g;
+
+/**
+ * The months a year's footer names as carrying projections.
+ *
+ * For a year the Board has published ahead, it marks no row with an
+ * asterisk; the footer says it instead — on 10 December 2026, 2027's read
+ * "The March, June, September, and November meetings are associated with a
+ * Summary of Economic Projections unless otherwise decided by the
+ * Committee." A footer that names no month (`* Meeting associated with…`, the
+ * asterisk's legend) names none here. Only what the footer spells out is
+ * read: the projections months are never assumed from the calendar.
+ */
+function footerMonths(footer: string): Set<number> {
+	const months = new Set<number>();
+	if (!/Summary of Economic Projections/i.test(footer)) return months;
+	MONTH_NAME.lastIndex = 0;
+	for (let m = MONTH_NAME.exec(footer); m; m = MONTH_NAME.exec(footer)) {
+		const n = monthNumber(m[1]);
+		if (n) months.add(n);
+	}
+	return months;
+}
+
 /** `(Released August 19, 2026)`, in the row's minutes cell. */
 const RELEASED = /\(Released\s+([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})\)/;
 
@@ -101,17 +130,32 @@ function parseDateCell(
  * Pure and exported so the parse can be tested against real markup — the part
  * of this module most likely to break is the only part with no network in it.
  *
+ * A meeting carries projections when its row has the asterisk or its month
+ * is named in its year's footer, which is how the Board marks a year it has
+ * published ahead. `unmarked` is told of each year where neither parsed.
+ *
  * A meeting running across a month end carries both months in its cell
  * (`Apr/May`, `30-1`), so the end date takes the second month, and when that
  * wraps December into January it takes the following year too.
  */
-export function parseFomcCalendar(html: string): FomcMeeting[] {
+export function parseFomcCalendar(
+	html: string,
+	unmarked?: (year: number) => void
+): FomcMeeting[] {
 	const marks: { at: number; year: number }[] = [];
 	YEAR_HEADING.lastIndex = 0;
 	for (let m = YEAR_HEADING.exec(html); m; m = YEAR_HEADING.exec(html)) {
 		marks.push({ at: m.index, year: Number(m[1]) });
 	}
 	marks.sort((a, b) => a.at - b.at);
+
+	/** Each year's footer months: the first footer after its heading, before the next heading. */
+	const footers = new Map<number, Set<number>>();
+	marks.forEach((mark, i) => {
+		const end = marks[i + 1]?.at ?? html.length;
+		const footer = html.slice(mark.at, end).match(FOOTER)?.[1];
+		footers.set(mark.year, footer ? footerMonths(footer) : new Set());
+	});
 
 	/** Which year heading this row sits under — the last one before it. */
 	const yearAt = (index: number): number | undefined => {
@@ -139,10 +183,15 @@ export function parseFomcCalendar(html: string): FomcMeeting[] {
 		// December into January is the one wrap that changes the year.
 		const endYear = endMonth < startMonth ? year + 1 : year;
 
+		// Either mark is enough: the row's asterisk, or its month in the footer.
+		const named = footers.get(year);
+		const projections =
+			days.projections || !!named?.has(startMonth) || !!named?.has(endMonth);
+
 		const meeting: FomcMeeting = {
 			start: `${year}-${pad(startMonth)}-${pad(days.first)}`,
 			end: `${endYear}-${pad(endMonth)}-${pad(days.last)}`,
-			projections: days.projections
+			projections
 		};
 		if (days.note) meeting.note = days.note;
 
@@ -164,8 +213,26 @@ export function parseFomcCalendar(html: string): FomcMeeting[] {
 		meetings.push(meeting);
 	}
 
+	/*
+	 * A year whose rows carry no asterisk and whose footer names no month has
+	 * no projections marker that parsed. Its meetings are left as read — none
+	 * marked — and the caller is told, because a page restyled under the
+	 * parser looks exactly like this, and a guess from the month would not.
+	 */
+	if (unmarked) {
+		const years = [...new Set(meetings.map((m) => Number(m.start.slice(0, 4))))];
+		for (const year of years) {
+			if (footers.get(year)?.size) continue;
+			if (meetings.some((m) => m.projections && m.start.startsWith(`${year}-`))) continue;
+			unmarked(year);
+		}
+	}
+
 	return meetings.sort((a, b) => a.start.localeCompare(b.start));
 }
+
+/** Years already logged as unmarked, so a day's re-reads say it once. */
+const loggedUnmarked = new Set<number>();
 
 /** The published FOMC calendar, ascending. */
 export async function fomcCalendar(): Promise<FomcMeeting[]> {
@@ -174,6 +241,12 @@ export async function fomcCalendar(): Promise<FomcMeeting[]> {
 			source: 'fed/fomc-calendar',
 			accept: 'text'
 		});
-		return parseFomcCalendar(html);
+		return parseFomcCalendar(html, (year) => {
+			if (loggedUnmarked.has(year)) return;
+			loggedUnmarked.add(year);
+			console.warn(
+				`[fed] ${year}: no projections marker parsed (no asterisk, no footer months); meetings left unmarked`
+			);
+		});
 	});
 }
