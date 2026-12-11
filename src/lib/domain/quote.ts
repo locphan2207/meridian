@@ -190,7 +190,9 @@ function afterHoursOf(extended: ApiExtended | undefined): AfterHours | undefined
 	if (!extended || extended.session === 'closed' || extended.px === undefined) return undefined;
 
 	return {
-		session: extended.session,
+		// The Night Session's answer is the evening's after-hours print, and is
+		// drawn as one (`ApiExtended.session`).
+		session: extended.session === 'night' ? 'post' : extended.session,
 		last: numOr(extended.px),
 		change: signedOr(extended.change),
 		changePct: pctOr(extended.pct),
