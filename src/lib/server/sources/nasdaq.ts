@@ -30,6 +30,7 @@ import {
 	searchDays
 } from '$lib/domain/reportDay';
 import { extendedMove, tableTradeTime } from '$lib/domain/extendedBasis';
+import type { MinutePoint } from '$lib/domain/extendedPrint';
 import { closeMinuteOf } from '$lib/domain/intraday';
 import { closeDateOf, nightTrade, type MarketCalendar } from '$lib/domain/lastSession';
 import { feedDateFor, feedStamp } from '$lib/domain/macro';
@@ -43,6 +44,8 @@ import { isoDate, money, positive, TooLarge, upstream, UpstreamError } from '../
 const BASE = 'https://api.nasdaq.com/api';
 
 const QUOTE_TTL_MS = 30_000;
+/** How long a quote page's read is held: what the night print's refresh states. */
+export const QUOTE_HOLD_MS = QUOTE_TTL_MS;
 const QUOTE_SWR_MS = 90_000;
 /** Fundamentals, targets and short interest move on a filing cadence, not a tick. */
 const STATIC_TTL_MS = 6 * 60 * 60_000;
@@ -173,6 +176,12 @@ export interface NasdaqQuote {
 	 * the session, when there is no such block.
 	 */
 	lastClose?: SessionClose;
+	/**
+	 * `primaryData`'s own stamp, as sent: `"Dec 10, 2026 9:40 PM ET"` for a
+	 * trade, a bare date once closed. Read only for the night print
+	 * (`domain/extendedPrint` `pickNightPrint`), which judges it.
+	 */
+	stamp?: string;
 }
 
 /** A completed regular session's close and move, for one name. */
@@ -304,7 +313,8 @@ export async function quote(symbol: string): Promise<NasdaqQuote | null> {
 				week52High: high,
 				marketStatus: d.marketStatus ?? '',
 				assetClass: klass,
-				lastClose: closeBlock(d)
+				lastClose: closeBlock(d),
+				...(d.primaryData?.lastTradeTimestamp ? { stamp: d.primaryData.lastTradeTimestamp } : {})
 			} satisfies NasdaqQuote;
 		}
 	);
@@ -705,9 +715,12 @@ export interface Bar {
 	volume?: number;
 	/**
 	 * Set on an intraday bar outside the regular session: `pre` for 04:00–09:30
-	 * ET, `post` for 16:00–20:00. Absent on every regular and every daily bar.
+	 * ET, `post` for 16:00–20:00, `night` for the Night Session, 21:00–04:00.
+	 * Absent on every regular and every daily bar — so a night bar is always
+	 * marked, and `intradaySession`, which keeps the unmarked bars, never
+	 * stores one.
 	 */
-	session?: 'pre' | 'post';
+	session?: 'pre' | 'post' | 'night';
 }
 
 interface HistoricalBody {
@@ -827,12 +840,19 @@ const SESSION_OPEN_MIN = 9 * 60 + 30;
 const SESSION_CLOSE_MIN = 16 * 60;
 const POST_CLOSE_MIN = 20 * 60;
 
+/** The Night Session opens at 21:00 ET; it runs to the pre-market's 04:00. */
+const NIGHT_OPEN_MIN = 21 * 60;
+
 /**
- * Which session a minute of the Eastern day is in, or none outside 04:00–20:00.
- * `closeMinute` is the regular session's close: 16:00, or 13:00 on a half-day.
+ * Which session a minute of the Eastern day is in: `night` from 21:00 to
+ * 04:00 (from 6 December 2026, the chart read's day opens at 21:00 the
+ * evening before; `design/overnight-session.md`, B4), none in the 20:00–21:00
+ * pause. `closeMinute` is the regular session's close: 16:00, or 13:00 on a
+ * half-day.
  */
-function sessionAt(minute: number, closeMinute: number): 'pre' | 'regular' | 'post' | undefined {
-	if (minute < PRE_OPEN_MIN || minute >= POST_CLOSE_MIN) return undefined;
+function sessionAt(minute: number, closeMinute: number): 'night' | 'pre' | 'regular' | 'post' | undefined {
+	if (minute >= NIGHT_OPEN_MIN || minute < PRE_OPEN_MIN) return 'night';
+	if (minute >= POST_CLOSE_MIN) return undefined;
 	if (minute < SESSION_OPEN_MIN) return 'pre';
 	if (minute < closeMinute) return 'regular';
 	return 'post';
@@ -918,8 +938,27 @@ export function lastExtendedPoint(
 }
 
 /**
+ * The chart read's newest Night Session minutes, oldest first, each at its own
+ * minute — what the quote page's night print is checked against and, where
+ * it has none, what the print is (`domain/extendedPrint` `pickNightPrint`).
+ * The last `NIGHT_MINUTES_KEPT` only: the check looks a minute either side of
+ * a stamp, and the stamp is never older than the read by much more.
+ */
+const NIGHT_MINUTES_KEPT = 30;
+
+export function nightMinutes(chart: ChartBody['chart']): MinutePoint[] {
+	const out: MinutePoint[] = [];
+	for (const p of chart ?? []) {
+		if (typeof p.x !== 'number' || typeof p.y !== 'number' || !Number.isFinite(p.x) || !(p.y > 0)) continue;
+		if (sessionAt(Math.floor(p.x / 60_000) % 1440, SESSION_CLOSE_MIN) !== 'night') continue;
+		out.push({ at: fromEasternWall(p.x), px: p.y });
+	}
+	return out.sort((a, b) => a.at - b.at).slice(-NIGHT_MINUTES_KEPT);
+}
+
+/**
  * Nasdaq's chart points as five-minute bars, every session, oldest first.
- * A bar outside the regular session is marked `pre` or `post`.
+ * A bar outside the regular session is marked `pre`, `post` or `night`.
  *
  * Exported for the test: the reduction is the part with a reason, and the
  * fetch around it is not.
@@ -984,7 +1023,7 @@ export function intradayBars(
 async function intradayDay(
 	symbol: string,
 	known?: AssetClass
-): Promise<IntradaySession & { lastExtended?: ExtendedPoint; restated?: Restated }> {
+): Promise<IntradaySession & { lastExtended?: ExtendedPoint; night?: MinutePoint[]; restated?: Restated }> {
 	const klass = known ?? (await assetClass(symbol));
 	if (!klass) return { bars: [], closeMinute: SESSION_CLOSE_MIN };
 
@@ -1001,6 +1040,7 @@ async function intradayDay(
 			bars: intradayBars(d?.chart, closeMinute),
 			closeMinute,
 			lastExtended: lastExtendedPoint(d?.chart, closeMinute),
+			night: nightMinutes(d?.chart),
 			restated: restatedClose(d)
 		};
 	});
@@ -1013,9 +1053,9 @@ async function intradayDay(
  */
 export async function extendedLast(
 	symbol: string
-): Promise<{ closeMinute: number; last?: ExtendedPoint; refreshMs: number }> {
+): Promise<{ closeMinute: number; last?: ExtendedPoint; night: MinutePoint[]; refreshMs: number }> {
 	const day = await intradayDay(symbol);
-	return { closeMinute: day.closeMinute, last: day.lastExtended, refreshMs: INTRADAY_TTL_MS };
+	return { closeMinute: day.closeMinute, last: day.lastExtended, night: day.night ?? [], refreshMs: INTRADAY_TTL_MS };
 }
 
 /**

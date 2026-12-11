@@ -7,11 +7,13 @@ import { monthDay, num } from './format';
  *
  * Since 6 December 2026 Nasdaq trades a Night Session from 21:00 to 04:00
  * New York time, and at 21:00 the chart feed behind `/api/bars?range=1D`
- * rolls to the next trade date, which holds only night minutes. The server
- * keeps only 04:00–20:00, so from 21:00 until the first pre-market bar the
- * read answers `[]` (`design/overnight-session.md`, A3; AAPL at 21:45 and
- * 01:32 on 10–11 December). Before the Night Session the feed went on
- * serving the evening's day until the pre-market.
+ * rolls to the next trade date, which holds only night minutes. Those are
+ * marked `night` and drawn as the grey line (`domain/chart.ts` `intradayDay`),
+ * so the session read answers `[]` from 21:00 until the open and the
+ * extended read holds nothing either until the feed's first night minute —
+ * twenty minutes behind at 21:40 on 10 December (`design/overnight-session.md`,
+ * A3 and B4). Before the Night Session the feed went on serving the evening's
+ * day until the pre-market.
  *
  * `/api/bars?range=1D` stays Nasdaq's read and never invents a bar. The
  * session is composed here, on the client, from the reads `5D` is already
@@ -28,11 +30,11 @@ import { monthDay, num } from './format';
  *   name outside the stored population, a session not collected, the memory
  *   driver, or a store that did not answer.
  *
- * Both apply only while the `1D` day has no regular bar and no pre-market
- * bar, checked on `session` explicitly: a bar marked anything else — a
- * `post` bar, or the `night` bars a later change may add — does not count as
- * the day having begun. From 04:00, once the pre-market has a bar, `1D` is
- * exactly what it was.
+ * Both apply only while the `1D` day has no regular, pre-market or night bar,
+ * checked on `session` explicitly: a `post` bar — the evening's, before the
+ * roll — does not count as the day having begun. Once night bars exist they
+ * replace the stored session, which `5D` then carries (owner, 11 December
+ * 2026, decision 3); from 04:00 the pre-market joins them.
  */
 
 /** One fifteen-minute close: an ISO instant, and no open, high or low. */
@@ -65,12 +67,12 @@ const positive = (n: unknown): n is number => typeof n === 'number' && Number.is
 
 /**
  * Whether the `1D` day has not begun: the read answered, and nothing in it is
- * a regular-session bar (`session` absent) or a pre-market one. `undefined`
- * (a read still out) is not "not begun".
+ * a regular-session bar (`session` absent), a pre-market one or a night one.
+ * `undefined` (a read still out) is not "not begun".
  */
 export function dayNotBegun(day: readonly Pick<ApiBar, 'session'>[] | undefined): boolean {
 	if (!day) return false;
-	return !day.some((b) => b.session === undefined || b.session === 'pre');
+	return !day.some((b) => b.session === undefined || b.session === 'pre' || b.session === 'night');
 }
 
 /** The newest daily bar, the last session the exchange traded. */

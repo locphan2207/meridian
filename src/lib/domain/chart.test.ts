@@ -679,3 +679,105 @@ describe('withExtendedPrint', () => {
 		expect(out).toEqual([ext('16:00:00', 100, 'post')]);
 	});
 });
+
+/**
+ * The Night Session on `1D` (`design/overnight-session.md`, B4): from 21:00 the
+ * chart feed's day is the next trade date's, and its night minutes are one
+ * grey line with the pre-market, on an axis from 21:00 the evening before to
+ * 16:00. December is EST (UTC−5).
+ */
+describe('intradayDay — the Night Session', () => {
+	const est = (date: string, time: string) => new Date(Date.parse(`${date}T${time}-05:00`)).toISOString();
+	const nb = (date: string, time: string, close: number, session?: 'pre' | 'post' | 'night'): ApiBar => ({
+		date: est(date, time),
+		open: close,
+		high: close,
+		low: close,
+		close,
+		...(session ? { session } : {})
+	});
+	// AAPL at 21:40 Thursday: the read's night minutes, 21:00–21:20, for Friday.
+	const night = [nb('2026-12-10', '21:00:00', 341.1, 'night'), nb('2026-12-10', '21:20:00', 340.66, 'night')];
+	const after = [nb('2026-12-11', '01:25:00', 341.81, 'night')];
+	const pre = [nb('2026-12-11', '04:00:00', 342, 'pre')];
+
+	it('draws the night alone from 21:00, on the next trade date, the axis to 16:00', () => {
+		const d = intradayDay([], night);
+		expect(d.pre).toEqual(night);
+		expect(d.regular).toEqual([]);
+		expect(d.window).toEqual({ from: -180, to: 960, day: '2026-12-11' });
+		const xs = positions(d.bars, '1D', d.window);
+		expect(xs[0]).toBe(0);
+		expect(xs[1]).toBeCloseTo(20 / 1140);
+	});
+
+	it('runs the night across midnight and into the pre-market as one line', () => {
+		const d = intradayDay([], [...night, ...after, ...pre]);
+		expect(d.pre).toEqual([...night, ...after, ...pre]);
+		const xs = positions(d.bars, '1D', d.window);
+		expect(xs[2]).toBeCloseTo((180 + 85) / 1140);
+		expect(xs[3]).toBeCloseTo((180 + 240) / 1140);
+	});
+
+	it('falls away with the pre-market once the session has a bar', () => {
+		const regular = [nb('2026-12-11', '09:30:00', 343)];
+		const d = intradayDay(regular, [...night, ...pre]);
+		expect(d.pre).toEqual([]);
+		expect(d.window).toEqual({ from: 570, to: 960 });
+	});
+
+	it('the evening’s after hours is not the next day’s night', () => {
+		const post = [nb('2026-12-10', '19:55:00', 341.2, 'post')];
+		expect(intradayDay([], [...post, ...night]).bars).toEqual(night);
+	});
+
+	it('labels the reader’s hours from 21:00 the evening before', () => {
+		const ticks = timeTicks(night, '1D', { from: -180, to: 960, day: '2026-12-11' }, 'America/New_York');
+		expect(ticks.map((t) => t.label)).toEqual(['22:00', '00:00', '02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00']);
+		expect(ticks[1].x).toBeCloseTo(180 / 1140);
+	});
+
+	it('names an overnight bar on hover', () => {
+		expect(pointLabel(night[1], '1D', 'America/New_York')).toBe('Dec 10 · 21:20 EST · Overnight');
+	});
+
+	it('measures the night from the close before its trade date, not before the evening’s', () => {
+		const daily = [day('2026-12-09', 352.27), day('2026-12-10', 341.43)];
+		expect(closeBefore(daily, night)).toBe(341.43);
+		expect(moveBasis(night[1], { regular: [] }, 341.43)).toBe(341.43);
+	});
+});
+
+describe('withExtendedPrint — the night', () => {
+	const t = (iso: string) => Date.parse(iso);
+	const nb = (iso: string, close: number): ApiBar => ({
+		date: new Date(t(iso)).toISOString(),
+		open: close,
+		high: close,
+		low: close,
+		close,
+		session: 'night'
+	});
+	const line = [nb('2026-12-11T01:20:00-05:00', 341.7), nb('2026-12-11T01:25:00-05:00', 341.75)];
+
+	it('moves the night line’s last bucket to the print', () => {
+		const out = withExtendedPrint(line, { session: 'night', px: 341.81, tradedAt: t('2026-12-11T01:29:00-05:00') })!;
+		expect(out).toHaveLength(2);
+		expect(out[1]).toMatchObject({ close: 341.81, high: 341.81, session: 'night' });
+	});
+
+	it('opens a new night bucket for a later print, and crosses midnight within one night', () => {
+		const evening = [nb('2026-12-10T23:55:00-05:00', 340.9)];
+		const out = withExtendedPrint(evening, { session: 'night', px: 341, tradedAt: t('2026-12-11T00:02:00-05:00') })!;
+		expect(out.map((b) => b.close)).toEqual([340.9, 341]);
+	});
+
+	it('is not folded before the night line has a minute: the stored session stands', () => {
+		expect(withExtendedPrint([], { session: 'night', px: 341, tradedAt: t('2026-12-10T21:40:00-05:00') })).toEqual([]);
+	});
+
+	it('a pre-market print follows the night line', () => {
+		const out = withExtendedPrint(line, { session: 'pre', px: 342, tradedAt: t('2026-12-11T04:02:00-05:00') })!;
+		expect(out.map((b) => b.session)).toEqual(['night', 'night', 'pre']);
+	});
+});
