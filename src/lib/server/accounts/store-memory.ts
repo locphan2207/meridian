@@ -181,6 +181,10 @@ export function memoryStore(): AccountStore {
 			return true;
 		},
 
+		async deleteNotes(uid, symbol) {
+			return notes.get(uid)?.delete(symbol) ?? false;
+		},
+
 		async setEmail(uid, changes) {
 			const account = accounts.get(uid);
 			if (!account) return;

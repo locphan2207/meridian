@@ -31,7 +31,6 @@ import {
 	latestRound,
 	macroSentence,
 	nextMeeting,
-	rangeSince,
 	sessionsUntil,
 	type CurvePoint,
 	type FomcMeeting
@@ -39,7 +38,7 @@ import {
 import { marketToday } from '$lib/domain/intraday';
 import { fomcCalendar } from './sources/fed';
 import { economicEventsOn, type EconomicEvent } from './sources/nasdaq';
-import { policyRates, rangeHistory, type PolicyRates } from './sources/nyfed';
+import { policyRates, type PolicyRates } from './sources/nyfed';
 import { yieldCurve, type CurveDay } from './sources/treasury';
 
 const DAY_MS = 86_400_000;
@@ -175,25 +174,10 @@ export async function macro(): Promise<MacroView> {
 	const today = marketToday(Date.now());
 	const partial: string[] = [];
 
-	const [calendarRes, ratesRes, curveRes, historyRes] = await Promise.allSettled([
-		fomcCalendar(),
-		policyRates(),
-		yieldCurve(),
-		rangeHistory()
-	]);
+	const [calendarRes, ratesRes, curveRes] = await Promise.allSettled([fomcCalendar(), policyRates(), yieldCurve()]);
 
 	const meetings = settled(calendarRes) ?? [];
-	const latest = settled(ratesRes);
-	/*
-	 * When the range was set, from the desk's own history (#361). Settled
-	 * apart: a history that failed or cannot date the range leaves
-	 * `rangeSince` absent and the band itself untouched — it is not a
-	 * source the view lost, so it is not in `partial`.
-	 */
-	const since = latest
-		? rangeSince(settled(historyRes) ?? [], latest.targetLow, latest.targetHigh)
-		: undefined;
-	const rates: PolicyRates | undefined = latest && since ? { ...latest, rangeSince: since } : latest;
+	const rates = settled(ratesRes);
 	const curve = settled(curveRes);
 
 	if (calendarRes.status === 'rejected') partial.push('fed/fomc-calendar');

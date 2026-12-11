@@ -5,7 +5,7 @@
 	import { notesLinkOf, withoutNotesLink } from '$lib/domain/drawerTabs';
 	import { noteStance } from '$lib/domain/notesTab';
 	import { isRegularSession } from '$lib/domain/session';
-	import { isPreview } from '$lib/data/api';
+	import { isLocked } from '$lib/data/api';
 	import { emptyView } from '$lib/data/view';
 	import { barReadout, closeBefore, closeOn, intradayDay, rangeSummary, trendLine, withExtendedPrint, withLatest, type HoverBar } from '$lib/domain/chart';
 	import { fiveDay, fiveDaySpark } from '$lib/domain/fiveDay';
@@ -162,7 +162,7 @@
 	 * Its own effect so a tab switch does not rerun the loads above.
 	 *
 	 * Meridian Plus (#360): the statement is the earnings feature, and the
-	 * history's own answer says whether this reader has it — a free slice
+	 * history's own answer says whether this reader has it — a locked answer
 	 * means the route would refuse, so it is not asked. It waits for that
 	 * answer (or its failure) rather than for `plus.features`, because the
 	 * response is the authority: the poster's token draws the whole while
@@ -170,8 +170,13 @@
 	 */
 	$effect(() => {
 		if (!symbol || terminal.tab !== 'earnings' || !earningsHistory.settled(symbol)) return;
-		const answer = earningsHistory.answer(symbol);
-		if (!answer || !isPreview(answer)) income.load(symbol);
+		if (!earningsLocked) income.load(symbol);
+	});
+
+	/** The Earnings tab is the lock card alone, so it offers no Share. */
+	const earningsLocked = $derived.by(() => {
+		const answer = symbol ? earningsHistory.answer(symbol) : undefined;
+		return !!answer && isLocked(answer);
 	});
 
 	/*
@@ -602,7 +607,7 @@
 			bind:element={drawer}
 		>
 			{#snippet earningsAction()}
-				{#if symbol}
+				{#if symbol && !earningsLocked}
 					<EarningsShare {symbol} />
 				{/if}
 			{/snippet}

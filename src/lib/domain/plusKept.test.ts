@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FREE_LISTS, PLUS_LISTS } from './account';
-import { endedOn, keptNoteLabel, listNames, lockedListLock, NEW_LIST_REASON, newListOffer, notesLock } from './plusKept';
+import { endedOn, listNames, lockedListLock, NEW_LIST_REASON, newListOffer, notesLock } from './plusKept';
 
 const LA = 'America/Los_Angeles';
 
@@ -49,16 +49,9 @@ describe('the words', () => {
 		expect(lockedListLock('Dividend', 12, 'Dec 09 2026').line).toContain('Plus ended on Dec 09 2026');
 	});
 
-	it('offers a notebook to a reader who never had notes', () => {
-		expect(notesLock('NVDA', 0).question).toBe('Keep a notebook on NVDA');
-	});
-
-	it('says kept notes are kept, singular and plural', () => {
-		expect(notesLock('NVDA', 3).question).toBe('Your 3 notes on NVDA are kept');
-		expect(notesLock('NVDA', 1).question).toBe('Your note on NVDA is kept');
-		expect(notesLock('NVDA', 3).line).toMatch(/^Saved, not deleted\./);
-		expect(notesLock('NVDA', 3, 'Dec 9').line).toContain('Plus ended on Dec 9; renew it');
-		expect(notesLock('NVDA', 3).line).not.toContain('ended on');
+	it('offers a notebook, and says nothing of what is kept', () => {
+		expect(notesLock('NVDA').question).toBe('Keep a notebook on NVDA');
+		expect(notesLock('NVDA').line).not.toMatch(/\d/);
 	});
 
 	it('words the end day only when there is one', () => {
@@ -66,12 +59,8 @@ describe('the words', () => {
 		expect(endedOn(Date.UTC(2026, 11, 9, 18), LA)).toBe('Dec 09 2026');
 	});
 
-	it('dates a kept note and says nothing else of it', () => {
-		expect(keptNoteLabel(Date.UTC(2026, 10, 13, 0, 41), LA)).toBe('Note · Nov 12, 2026 · 4:41 PM');
-	});
-
 	it('never ships a bracketed placeholder', () => {
-		const all = [NEW_LIST_REASON.title, NEW_LIST_REASON.line, ...Object.values(notesLock('A', 2)), ...Object.values(lockedListLock('L', 2))];
+		const all = [NEW_LIST_REASON.title, NEW_LIST_REASON.line, ...Object.values(notesLock('A')), ...Object.values(lockedListLock('L', 2))];
 		for (const text of all) expect(text).not.toMatch(/\[|\]/);
 	});
 });

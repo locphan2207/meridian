@@ -4,7 +4,7 @@
  * the notes lock in its two states.
  *
  * **Nothing here decides access.** The server trims and refuses
- * (`/api/me/notes` answers a preview or 402, `/api/me` answers locked lists);
+ * (`/api/me/notes` answers 402 or a locked index, `/api/me` answers locked lists);
  * the client draws what came back. The one input that is the plan's rather
  * than a response's is `cap` — `ApiEntitlements.lists`, which is ten while
  * billing is off — so a build that sells nothing never draws a PLUS chip on
@@ -12,12 +12,11 @@
  *
  * **Kept, never deleted.** Lists 3–10 and every note stay in the store when
  * Plus ends (owner, 7 December 2026: "Just keep them. But we will show UI
- * locks"); what is locked is drawn as locked — a name and a count, a date —
- * never a blurred or invented figure.
+ * locks"); a locked list is drawn as its name and count, a locked notebook
+ * as the lock alone — never a blurred or invented figure.
  */
 
 import { FREE_LISTS, MAX_WATCHLIST, PLUS_LISTS } from './account';
-import { writtenLabel } from './notesTab';
 import { dayOf } from './plan';
 
 /* ---- Lists ---------------------------------------------------------------- */
@@ -72,34 +71,19 @@ export function lockedListLock(name: string, count: number, endedOn?: string): {
 /* ---- Notes ---------------------------------------------------------------- */
 
 /**
- * The notes lock's words. `kept` is how many notes the account keeps on the
- * name — `0` for a reader who never had Plus ("Keep a notebook"), more for
- * one whose Plus ended ("Your 3 notes on NVDA are kept"). `endedOn` is the
- * day Plus ended, as the account page words it (`dayOf`), when the
- * subscription says; without it the sentence leaves the date out rather
- * than guess one.
+ * The notes lock's words — the same for every reader without Plus, whether
+ * or not they keep notes on the name (owner, 10 December 2026: the whole
+ * feature is locked, so the lock says what Plus holds and nothing of what
+ * is kept; the account page lists kept names to delete).
  */
-export function notesLock(symbol: string, kept: number, endedOn?: string): { question: string; line: string } {
-	if (kept <= 0) {
-		return {
-			question: `Keep a notebook on ${symbol}`,
-			line: 'Why you bought, what would change your mind. A private timeline per name, stamped with the price when you wrote it.'
-		};
-	}
+export function notesLock(symbol: string): { question: string; line: string } {
 	return {
-		question: kept === 1 ? `Your note on ${symbol} is kept` : `Your ${kept} notes on ${symbol} are kept`,
-		line: endedOn
-			? `Saved, not deleted. Plus ended on ${endedOn}; renew it to read and write them again. They're always in your download in Account.`
-			: "Saved, not deleted. Renew Plus to read and write them again. They're always in your download in Account."
+		question: `Keep a notebook on ${symbol}`,
+		line: 'Why you bought, what would change your mind. A private timeline per name, stamped with the price when you wrote it.'
 	};
 }
 
-/** A kept note's locked row: its date and nothing of its text. "Note · Nov 12, 2026 · 4:41 PM". */
 /** The day Plus ended, worded as the account page words it, or `undefined` when not known. */
 export function endedOn(endedAt: number | undefined, timeZone?: string): string | undefined {
 	return endedAt !== undefined && Number.isFinite(endedAt) ? dayOf(endedAt, timeZone) : undefined;
-}
-
-export function keptNoteLabel(writtenAt: number, timeZone?: string): string {
-	return `Note · ${writtenLabel(writtenAt, timeZone)}`;
 }

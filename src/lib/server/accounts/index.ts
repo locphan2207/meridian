@@ -32,7 +32,7 @@ import type {
 	ApiNote,
 	ApiNoteIndexAnswer,
 	ApiProfilePatch,
-	ApiSymbolNotesAnswer,
+	ApiSymbolNotes,
 	ApiUser,
 	PlusFeature
 } from '$lib/data/api';
@@ -56,8 +56,9 @@ import {
 } from '$lib/domain/account';
 import { easternDate } from '$lib/domain/extendedBasis';
 import { parseNoteCreate, parseNotePatch } from '$lib/domain/notes';
+import { lookupDue, repairsTo } from '$lib/domain/verifiedSync';
 import { denialFor, openLists } from '$lib/domain/billing';
-import { noteIndexPreview, symbolNotesPreview } from '$lib/domain/previews';
+import { noteIndexLocked } from '$lib/domain/lockedAnswers';
 import { entitlementsFor, forgetPlan, subscriptionFor } from '$lib/server/billing/entitlements';
 import { syncCustomerEmail } from '$lib/server/billing/customer';
 import { launchOffer } from '$lib/server/billing/offer';
@@ -409,7 +410,7 @@ export async function signIn(
 		}));
 	// The retry for a launch trial a sign-up could not start (#366); nothing
 	// unless the account is owed one and the offer still runs.
-	const stored = await launchTrial(found, at);
+	const stored = await launchTrial(await confirmed(found, false, at), at);
 
 	const [sessionEndsAt, passwordUpdatedAt] = await Promise.all([
 		establish(caller, credentials, body.remember === true),
@@ -555,6 +556,70 @@ async function require_(session: Session | null): Promise<StoredAccount> {
 	return stored;
 }
 
+/**
+ * The stored account with its "confirmed" copy checked against Identity
+ * Platform, when the store says `false` (`domain/verifiedSync.ts`).
+ *
+ * The copy goes stale when a confirmation link is opened on Google's hosted
+ * action page rather than ours: Identity Platform confirms the address and
+ * nothing writes the store. One admin lookup by uid repairs it, `false` to
+ * `true` only. `throttled` (the read paths) asks at most once a minute per
+ * account; sign-in asks every time, behind its own throttle. A confirmed
+ * account never pays for this. A lookup or write that fails is logged —
+ * no address, no token — and the request goes on with what it has.
+ */
+const verifiedLookups = new Map<string, number>();
+
+async function confirmed(stored: StoredAccount, throttled: boolean, now = Date.now()): Promise<StoredAccount> {
+	if (!lookupDue(stored.emailVerified, verifiedLookups.get(stored.uid), now, throttled)) return stored;
+	// Recorded before the call, so the requests a page load makes at once ask once.
+	verifiedLookups.set(stored.uid, now);
+	if (verifiedLookups.size > 10_000) {
+		for (const [uid, at] of verifiedLookups) if (now - at >= 60_000) verifiedLookups.delete(uid);
+	}
+
+	let provider: { email: string; emailVerified: boolean } | undefined;
+	try {
+		provider = await accounts().identity.lookupEmail(stored.uid);
+	} catch (e) {
+		console.warn(
+			'[meridian] could not ask the identity provider whether an address is confirmed; the stored copy stands —',
+			e instanceof Error ? e.message : e
+		);
+		return stored;
+	}
+	if (!repairsTo(stored, provider)) return stored;
+
+	verifiedLookups.delete(stored.uid);
+	try {
+		await accounts().store.setEmail(stored.uid, { emailVerified: true });
+	} catch (e) {
+		// Answered as confirmed all the same: it is, and the next read repairs the copy.
+		console.error(
+			'[meridian] an address is confirmed but the stored copy could not be updated —',
+			e instanceof Error ? e.message : e
+		);
+	}
+	return { ...stored, emailVerified: true };
+}
+
+/** Test seam: forgets when each account was last looked up. */
+export function resetVerifiedLookups(): void {
+	verifiedLookups.clear();
+}
+
+/**
+ * Whether a `PLUS_PREVIEW` account's address is confirmed, for
+ * `billing/preview.ts`: the stored account, repaired as `/api/me` repairs it,
+ * or `null` when there is none. The preview layer reads nothing else.
+ */
+export async function previewAccount(uid: string): Promise<{ email: string; emailVerified: boolean } | null> {
+	const stored = await accounts().store.read(uid);
+	if (!stored) return null;
+	const { email, emailVerified } = await confirmed(stored, true);
+	return { email, emailVerified };
+}
+
 /** The session's facts for the account page; the password's read never fails it. */
 async function factsOf(session: Session): Promise<SessionFacts> {
 	const passwordUpdatedAt = await accounts().identity.passwordUpdatedAt(session.uid);
@@ -571,7 +636,7 @@ export async function readAccount(session: Session | null): Promise<ApiAccount> 
 	]);
 	// The launch trial's retry (#366): a no-op unless sign-up owed one that
 	// Stripe did not start and the offer still runs.
-	const stored = await launchTrial(found);
+	const stored = await launchTrial(await confirmed(found, true));
 	// Fire-and-forget: `lastSeenAt` drives one line on a profile screen and is
 	// not worth a round trip in front of the response.
 	void accounts().store.touch(stored.uid, Date.now());
@@ -791,11 +856,13 @@ export async function changePassword(
  * `domain/notes.ts`'s, a 422 naming the field. The server sets `id`,
  * `writtenAt` and `editedAt`; nothing else a note records ever changes.
  *
- * **Plus** (`notes`). Not entitled, the reads answer the preview — the notes
- * kept, dated, never their text — and `POST` and `PATCH` are a 402, checked
- * before validation so the 402 is what is said. `DELETE` of a kept note is
- * allowed (lead, 8 December 2026: for privacy). Nothing is deleted when Plus
- * ends.
+ * **Plus** (`notes`). Not entitled, the whole feature is locked (owner, 10
+ * December 2026): one name's read is a 402 before the store is read, as
+ * `POST` and `PATCH` are (checked before validation, so the 402 is what is
+ * said), and the index answers each name's count alone — no note, no date —
+ * so the account page can list what is kept and delete it. `DELETE` of a
+ * kept note, or of a name's notes, is allowed whatever the plan (lead, 8
+ * December 2026: for privacy). Nothing is deleted when Plus ends.
  */
 
 /** The symbol in a notes route, upper-cased, or a 404 — "no such thing", as for any route. */
@@ -811,15 +878,15 @@ const noNote = () => new AccountError(404, 'No such note', 'note_not_found');
 export async function readNoteIndex(session: Session | null): Promise<ApiNoteIndexAnswer> {
 	const stored = await require_(session);
 	const whole = { rows: await accounts().store.listNoteSymbols(stored.uid) };
-	return entitlementsFor(stored.subscription, session!.preview).features.includes('notes') ? whole : noteIndexPreview(whole);
+	return entitlementsFor(stored.subscription, session!.preview).features.includes('notes') ? whole : noteIndexLocked(whole);
 }
 
 /** `GET /api/me/notes/{SYMBOL}` — newest first; a name with none is an empty list, not a 404. */
-export async function readSymbolNotes(session: Session | null, rawSymbol: string): Promise<ApiSymbolNotesAnswer> {
+export async function readSymbolNotes(session: Session | null, rawSymbol: string): Promise<ApiSymbolNotes> {
 	const stored = await require_(session);
 	const symbol = noteSymbol(rawSymbol);
-	const whole = { symbol, notes: await accounts().store.readNotes(stored.uid, symbol) };
-	return entitlementsFor(stored.subscription, session!.preview).features.includes('notes') ? whole : symbolNotesPreview(whole);
+	requirePlus(stored, 'notes', session!.preview);
+	return { symbol, notes: await accounts().store.readNotes(stored.uid, symbol) };
 }
 
 /** `POST /api/me/notes/{SYMBOL}`. The 101st note on a name is a 422, checked inside the store's write. */
@@ -860,6 +927,17 @@ export async function deleteNote(session: Session | null, rawSymbol: string, id:
 	const stored = await require_(session);
 	const symbol = noteSymbol(rawSymbol);
 	if (!(await accounts().store.deleteNote(stored.uid, symbol, id))) throw noNote();
+}
+
+/**
+ * `DELETE /api/me/notes/{SYMBOL}` — every note on the name, whatever the plan:
+ * how the account page removes a name's kept notes without showing them. A
+ * name with none is a 404.
+ */
+export async function deleteSymbolNotes(session: Session | null, rawSymbol: string): Promise<void> {
+	const stored = await require_(session);
+	const symbol = noteSymbol(rawSymbol);
+	if (!(await accounts().store.deleteNotes(stored.uid, symbol))) throw new AccountError(404, 'No notes on this name', 'note_not_found');
 }
 
 /* ---- Confirm and change the email (#328) -------------------------------- */
@@ -931,7 +1009,7 @@ export async function requestEmailChange(
  * because the mail is already on its way.
  */
 export async function sendVerification(session: Session | null): Promise<void> {
-	const stored = await require_(session);
+	const stored = await confirmed(await require_(session), true);
 	if (stored.emailVerified) return;
 
 	try {

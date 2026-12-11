@@ -284,6 +284,11 @@ export function memoryIdentity(now: () => number = Date.now): MemoryIdentity {
 			issue(record, { mode: 'verifyEmail', email: record.user.email }, record.user.email);
 		},
 
+		async lookupEmail(uid) {
+			const user = byUid.get(uid)?.user;
+			return user ? { email: user.email, emailVerified: user.emailVerified } : undefined;
+		},
+
 		async changePassword(uid, password) {
 			const record = byUid.get(uid);
 			if (!record) throw new AccountError(401, 'Sign in again', 'unauthenticated');
