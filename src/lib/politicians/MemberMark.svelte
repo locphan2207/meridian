@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { API } from '$lib/data/api';
 	import { initials } from '$lib/domain/congressFeed';
+	import { inSample } from '$lib/plus/sampleContext';
 
 	interface Props {
 		name: string;
@@ -15,6 +16,8 @@
 	/** Set when the portrait route answers 404 (no portrait Wikidata can be sure of) or fails. */
 	let broken = $state(false);
 	const letters = $derived(initials(name));
+	/** A Plus screenshot asks for nothing: its members are made up, initials only. */
+	const sample = inSample();
 </script>
 
 <!--
@@ -26,7 +29,7 @@
 -->
 <span class="mark" data-size={size} aria-hidden="true">
 	<span class="letters">{letters}</span>
-	{#if id && !broken}
+	{#if id && !broken && !sample}
 		<img src={API.portrait(id)} alt="" loading="lazy" decoding="async" onerror={() => (broken = true)} />
 	{/if}
 </span>

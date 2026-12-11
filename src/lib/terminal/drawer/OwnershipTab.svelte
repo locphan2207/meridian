@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { isLocked, type ApiHolder, type ApiInsiderTrade } from '$lib/data/api';
+	import type { ApiOwnership } from '$lib/data/api';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import PlusShot from '$lib/plus/PlusShot.svelte';
 	import { NONE, cap, monthDayYear, num, numOr, pctOr, shares } from '$lib/domain/format';
 	import {
 		changeDirection,
@@ -78,29 +80,37 @@
 	 */
 	interface Props {
 		symbol: string;
+		/**
+		 * Draw this instead of the store's — the Plus screenshot's example data
+		 * (`/dev/plus-shots`, from `data/samples.ts`), in the register named.
+		 * No page passes it.
+		 */
+		sample?: { record: ApiOwnership; view: 'insider' | 'institutional' };
 	}
 
-	let { symbol }: Props = $props();
+	let { symbol, sample }: Props = $props();
 
 	// Held on `terminal`, not here: the drawer unmounts this tab on every switch.
-	const view = $derived(terminal.ownershipView);
-	/** Insider view only: whether the scheduled and non-market rows are drawn. */
-	const openMarketOnly = $derived(terminal.ownershipOpenMarketOnly);
-
-	const record = $derived(ownership.get(symbol));
+	const view = $derived(sample ? sample.view : terminal.ownershipView);
 	/*
 	 * What the route answered: the whole record, or — for a reader without
 	 * Meridian Plus — a locked answer carrying only Signal Read's insider
-	 * finding. Locked, the tab is the lock card and nothing else (owner, 10
-	 * December 2026: the whole feature is locked).
+	 * finding. Locked, the tab is the lock card and a product screenshot of
+	 * the tab under it (owner, 11 December 2026): a picture of example data,
+	 * never this name's (`PlusShot`).
 	 */
-	const answer = $derived(ownership.answer(symbol));
+	const answer = $derived(sample ? undefined : ownership.answer(symbol));
 	const locked = $derived(!!answer && isLocked(answer));
+	const record = $derived(sample ? sample.record : ownership.get(symbol));
+	/** The name the registers are about: the open one, or the example's. */
+	const about = $derived(sample ? sample.record.symbol : symbol);
+	/** Insider view only: whether the scheduled and non-market rows are drawn. */
+	const openMarketOnly = $derived(!sample && terminal.ownershipOpenMarketOnly);
 	// No symbol is the terminal waiting to learn which one to open: a wait, not an answer.
-	const pending = $derived(!symbol || ownership.pending(symbol));
-	const settled = $derived(ownership.settled(symbol));
+	const pending = $derived(!sample && (!symbol || ownership.pending(symbol)));
+	const settled = $derived(!!sample || ownership.settled(symbol));
 	// This symbol's failure, not the store's last one — see `Resource.failure`.
-	const failure = $derived(ownership.failure(symbol));
+	const failure = $derived(sample ? undefined : ownership.failure(symbol));
 
 	const trades = $derived(record?.trades ?? []);
 	const shown = $derived(openMarketOnly ? trades.filter((t) => isDiscretionary(t.kind)) : trades);
@@ -144,6 +154,10 @@
 			feature="ownership"
 			question="Who else owns {symbol}, and who's been selling?"
 			line="The whole 13F register, how it moved this quarter, and every insider's Form 4 — with scheduled plan sales told apart from decisions."
+		/>
+		<PlusShot
+			shot="ownership"
+			alt="The Ownership tab for an example company: insider buy and sell counters and the Form 4 rows, scheduled plan sales marked apart."
 		/>
 	{:else}
 		<div class="head">
@@ -253,7 +267,7 @@
 								No open-market transactions in the filings on file — every one was a grant or a
 								scheduled-plan sale.
 							{:else}
-								No insider transactions are on file for {symbol}.
+								No insider transactions are on file for {about}.
 							{/if}
 						</p>
 					{:else}
@@ -380,7 +394,7 @@
 						{/each}
 					{:else if !holders.length}
 						<p class="empty">
-							{settled ? `No institutional holdings are on file for ${symbol}.` : ' '}
+							{settled ? `No institutional holdings are on file for ${about}.` : ' '}
 						</p>
 					{:else}
 						{#each holders as h (h.name)}

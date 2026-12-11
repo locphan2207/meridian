@@ -23,9 +23,11 @@
 	 *
 	 * The Plus lock (owner, 10 December 2026: the whole feature is locked).
 	 * When the name's read is refused (`notes.status` is `locked`), the tab is
-	 * the lock card and nothing else — the same for a reader who never had
-	 * notes and one whose Plus ended: no box, no count, no date. Kept notes
-	 * are listed by name on the account page, where they can be deleted.
+	 * the lock card and a product screenshot of the tab under it (owner, 11
+	 * December 2026: a picture of example data, `PlusShot`) — the same for a
+	 * reader who never had notes and one whose Plus ended: none of their own
+	 * notes, no count, no date. Kept notes are listed by name on the account
+	 * page, where they can be deleted.
 	 */
 	import { tick } from 'svelte';
 	import DotsThree from 'phosphor-svelte/lib/DotsThree';
@@ -47,6 +49,7 @@
 	import { editSlot, NEW_NOTE, notes } from '$lib/state/notes.svelte';
 	import { session } from '$lib/state/session.svelte';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import PlusShot from '$lib/plus/PlusShot.svelte';
 	import NoteEditor from '$lib/notes/NoteEditor.svelte';
 	import NoteMeta from '$lib/notes/NoteMeta.svelte';
 	import NoteText from '$lib/notes/NoteText.svelte';
@@ -61,14 +64,22 @@
 		stance?: string;
 		/** A note to mark, from `?tab=notes&note=<id>` (`domain/drawerTabs.ts`). */
 		highlight?: string;
+		/**
+		 * Draw these instead of the reader's — the Plus screenshot's example
+		 * notes (`/dev/plus-shots`, from `data/samples.ts`). No page passes it.
+		 */
+		sample?: { notes: ApiNote[]; headline: NoteHeadline };
 	}
 
-	let { symbol, headline, stance, highlight }: Props = $props();
+	let { symbol, headline, stance, highlight, sample }: Props = $props();
 
-	const status = $derived(notes.status(symbol));
-	const list = $derived(notes.notes(symbol));
+	const sampled = $derived(!!sample);
+	/** A screenshot's notes are a ready list. */
+	const status = $derived(sample ? 'ready' : notes.status(symbol));
+	const shownHeadline = $derived<NoteHeadline>(sample ? sample.headline : headline);
+	const list = $derived(sample ? sample.notes : notes.notes(symbol));
 	const counts = $derived(tagCounts(list ?? []));
-	const contextLine = $derived(noteContext(headline, stance));
+	const contextLine = $derived(sample ? noteContext(sample.headline, undefined) : noteContext(headline, stance));
 	const here = $derived(notesHref(symbol));
 	const lock = $derived(notesLock(symbol));
 
@@ -241,12 +252,18 @@
 		</div>
 	{:else if status === 'locked'}
 		<PlusLock feature="notes" question={lock.question} line={lock.line} heading="h3" />
+		<PlusShot
+			shot="notes"
+			alt="The Notes tab for an example company: a private timeline of notes, each stamped with the price when written, and the tag counts beside it."
+		/>
 	{:else}
 		<div class="layout" class:split={status !== 'failed'}>
 			<div class="main">
 				<section class="box" aria-label="New note on {symbol}">
 					<NoteEditor
-						bind:text={() => notes.draft(symbol, NEW_NOTE), (text) => notes.setDraft(symbol, text, NEW_NOTE)}
+						bind:text={() => (sampled ? '' : notes.draft(symbol, NEW_NOTE)), (text) => {
+							if (!sampled) notes.setDraft(symbol, text, NEW_NOTE);
+						}}
 						label="Note on {symbol}"
 						placeholder="What do you think about {symbol}, and what would change your mind?"
 						pending={saving}
@@ -288,7 +305,7 @@
 							<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 							<li
 								class="entry"
-								class:highlighted={note.id === highlight}
+								class:highlighted={!sampled && note.id === highlight}
 								data-note-id={note.id}
 								bind:this={entries[note.id]}
 								onkeydown={(e) => onEntryKey(e, note)}
@@ -356,7 +373,7 @@
 										<p class="text" class:dim={confirming === note.id} data-contrast-exempt={confirming === note.id || undefined}>
 											<NoteText text={note.text} />
 										</p>
-										<NoteMeta {note} headline={headline.price} />
+										<NoteMeta {note} headline={shownHeadline.price} />
 										{#if confirming === note.id}
 											<DeleteConfirm
 												pending={deleting}

@@ -19,7 +19,7 @@ import { Resource } from './resource.svelte';
  * **Plus**. Nothing free reads the feed, so a reader who is not entitled is
  * refused `402` before the read, as on a member page (owner, 10 December
  * 2026: the whole feature is locked); `failure` carries it and the page
- * draws the lock card alone (`isRefusal`).
+ * draws the lock card and its fictional sample (`isRefusal`).
  */
 
 const TTL_MS = 5 * 60_000;
