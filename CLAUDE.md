@@ -347,7 +347,10 @@ reader's date when its instant is another day there. The top bar's
 2026) because they read as true of every name when the 20-second cadence is
 the fast tier's alone. A feed that stops answering raises the stale banner.
 Nothing on screen is generated — the old fixture, `symbolHash.ts` and `random.ts`
-are gone, and their absence is the point.
+are gone, and their absence is the point. One dated exception (owner, 10
+December 2026): a Plus lock may show a fictional sample preview of its feature
+under the card — always labelled "Sample data", never a real name, never real
+data, fixed values from `data/samples.ts` (see `## Billing: Meridian Plus`).
 
 ## State: `$derived` by default, `$effect` for two jobs only
 
@@ -593,11 +596,22 @@ the option chain, the screener's per-symbol columns, extended-hours prices and
 the chatter history — and **Signal Read, whole**: its sentence does not change
 by plan.
 
-**A locked feature is the lock card and nothing else** (owner, 10 December
+**A locked feature is the lock card and a fictional sample** (owner, 10 December
 2026: "I want to lock the entire feature. Rather than now some pages would show
 a little sneak peek." — reversing the free slices of 4 December). A reader who
 is not entitled sees the card's question, what Plus holds and the button for
-their state — no figure, row, date, count or "N more" from the feature. The
+their state — no figure, row, date, count or "N more" from the feature. Under
+the card is a **sample preview** (owner, same day: "I still want the fake
+screenshot to be shown … that should just be fake screenshots rather than real
+data"): the feature's own components drawn from `data/samples.ts` — one
+fictional company, Example Corp (`EXMPL`), made-up holders, insiders and
+members of Congress, every date in a 2029–2031 sample year, fixed values with
+no clock or randomness, typed by the `Api*` wire types — `inert`,
+`aria-hidden`, dimmed, and labelled "Sample data" (`plus/SamplePreview.svelte`).
+Never a real name, never the open name's data, and no publisher is named
+under it (no "From the SEC", no Clerk disclosure, no sources line). It makes no
+request — a sample member has initials, never a portrait — and the server is
+unchanged by it. The
 trim is still the server's, never the browser's, and a route has two answers
 for that reader. **Where a free feature reads the same response, it answers
 `200` with that feature's inputs and nothing else**: the route reads its full
@@ -1481,7 +1495,8 @@ and the map tile's hover hairline are kept under it; everything else goes.
   2026, reversing the one-tier decision of 2026-10-31; locked whole, the free
   slices removed, owner, 10 December 2026): the Earnings tab, the Ownership
   tab, Macro, Congress, Notes and ten watchlists. Without Plus each is the lock
-  card alone; what still travels from a gated route is only what a free
+  card with a fictional sample preview under it, labelled "Sample data", never
+  a real name or real data (owner, 10 December 2026); what still travels from a gated route is only what a free
   feature reads — Signal Read's inputs, the chart's "E" badges, the rail's
   Rates block, the account page's kept notes to delete. Quotes, the chart, the company
   record, the map, fear & greed, search, news, Signal Read whole — and the
