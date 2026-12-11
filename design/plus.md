@@ -22,7 +22,7 @@ the four features it gates today come off. Every gated route reads its full,
 cached composition exactly as now and then, for a caller who is not entitled,
 either answers only what a free feature reads from it (a `200` whose body
 carries `locked`) or refuses with `402 payment_required`, and the panel draws
-the lock card, with a fictional sample under it. Signal Read keeps reading the whole, because the cut
+the lock card, with a screenshot of example data under it. Signal Read keeps reading the whole, because the cut
 happens in the route, after the cache, and the one check that would lose its
 input (insider activity) travels in the locked answer already judged. The X poster gets a `POSTER_TOKEN` that entitles its GETs. Stripe
 gets two prices, Checkout with the account's email, a 90-day no-card trial
@@ -152,7 +152,7 @@ literals" — and the memory driver answers USD 200 / 2000. On the client,
 
 **Two readers, two jobs.** Chips, nav dots and the upgrade sheet read
 `features`. A **panel** draws from its own response: `locked` present or a
-`402` → the lock card and its fictional sample; neither → the whole. Panels
+`402` → the lock card and its screenshot; neither → the whole. Panels
 always request. That is what lets the X poster's signed-out browser, carrying
 the token, draw the whole Flow, and what keeps a lock from ever standing in
 for "none" (#360's acceptance).
@@ -198,15 +198,18 @@ export function gatedCache(locals, spec: CacheSpec): CacheSpec; // private: bill
 **The rule (owner, 10 December 2026): the whole feature is locked.** A
 reader who is not entitled sees the lock card — its question, what Plus
 holds, the button for their state — and nothing of the feature: no figure,
-row, date, count or "N more". Under the card the client draws a **sample
-preview** (owner, 10 December 2026: "I still want the fake screenshot to be
-shown … that should just be fake screenshots rather than real data"): the
-feature's own components over `src/lib/data/samples.ts` — Example Corp
-(`EXMPL`), fictional holders, insiders and members, a 2029–2031 sample year,
-fixed values — inert, `aria-hidden`, dimmed and labelled "Sample data"
-(`plus/SamplePreview.svelte`). It is presentation only: nothing in it comes
-from the route, and nothing below changes for it. So a route has two answers
-for that reader:
+row, date, count or "N more". Under the card the client shows a **product
+screenshot** of the feature (owner, 10 December 2026: "I still want the fake
+screenshot to be shown … that should just be fake screenshots rather than real
+data"; 11 December: "the pictures that is like a product advertisement
+screenshots"): `plus/PlusShot.svelte`, a desktop and a phone picture from
+`static/plus/`, captioned "What Plus shows · example data". The pictures are
+the feature's own components drawn from `src/lib/data/samples.ts` — Example
+Corp (`EXMPL`), fictional holders, insiders and members, a 2029–2031 sample
+year, no publisher credited — on the dev page `/dev/plus-shots`, retaken by
+`npm run plus:shots`. They are static files: nothing in them comes from the
+route, and nothing below changes for them. So a route has two answers for that
+reader:
 
 - **Something free reads it** → `200` with that free feature's inputs and
   nothing else, cut **after** the cached full read by a pure function in
@@ -564,7 +567,7 @@ symbols and every note's text. A test pins this.
 
 **Drafts.** `state/notes.svelte.ts` keeps no `localStorage` draft for a
 symbol whose notes read is refused (revised 10 December 2026: the tab is the
-lock card and the sample, whose composer is inert and reads no draft).
+lock card and a picture of the tab, with no composer).
 
 ## 7. CLAUDE.md, `design/account.md` and the README (#357)
 
