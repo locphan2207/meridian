@@ -328,7 +328,7 @@ every 20s"; `domain/priceStamp.ts`) and the watchlist rail's slow-row time.
 Outside the session every headline is the same market-wide close; the top bar
 says only the session word and its dot ("After-Hours", one line at every width;
 "Overnight" from 21:00 to 04:00, the Night Session's, by the calendar's
-`pmOpenRaw`, an interim word until the owner names it).
+`pmOpenRaw`; owner, 11 December 2026).
 It carried that close's date beside the word until the owner removed it on
 8 November 2026, because a weekend reader read the last session's date as
 today's. The header keeps "Close · <date>" only for a name whose close is
