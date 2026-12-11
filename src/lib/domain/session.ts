@@ -125,6 +125,8 @@ export interface CalendarDay {
 	open?: string;
 	closeRaw?: string;
 	afterClose?: string;
+	/** The Night Session's open, the evening before the stated day (`pmOpenRaw`). */
+	nightOpen?: string;
 }
 
 /**
@@ -139,20 +141,49 @@ export interface CalendarDay {
  * cannot place `now` — a day already over, read on another date — say nothing,
  * so the indicator decides.
  *
+ * - the Night Session's open (`nightOpen`, 21:00 the evening before) to the
+ *   pre-market open: `night`;
  * - pre-market open to the open: `pre`;
  * - open to close: `regular`;
  * - close to the after-hours close: `post`;
- * - earlier the same day or the evening before, or later the same day: `closed`.
+ * - earlier the same day or the evening before, or later the same day: `closed`
+ *   — the 20:00–21:00 pause included, which the calendar answers before it
+ *   rolls to the next day at 21:00.
+ *
+ * The night is read from the calendar's own `nightOpen` before its
+ * `isBusinessDay`, so a night is never inferred from a weekday rule: a
+ * calendar that states none, or states one that is not the evening before its
+ * pre-market, has no night (`design/overnight-session.md`, A4 and B6).
  */
 export function sessionAt(
 	c: CalendarDay | null | undefined,
 	now: { date: string; minutes: number }
 ): TapeSession | undefined {
 	if (!c) return undefined;
-	if (c.isBusinessDay === false) return 'closed';
-	const [preOpen, open, close, afterClose] = [c.preOpen, c.open, c.closeRaw, c.afterClose].map(calendarWall);
+	const [preOpen, open, close, afterClose, nightOpen] = [c.preOpen, c.open, c.closeRaw, c.afterClose, c.nightOpen].map(
+		calendarWall
+	);
 	const at = `${now.date}T${pad(Math.floor(now.minutes / 60))}:${pad(now.minutes % 60)}`;
-	if (preOpen && open && close && afterClose && preOpen <= open && open <= close && close <= afterClose) {
+	if (
+		nightOpen &&
+		preOpen &&
+		nightOpen < preOpen &&
+		nightOpen.slice(0, 10) === previousDate(preOpen.slice(0, 10)) &&
+		at >= nightOpen &&
+		at < preOpen
+	) {
+		return 'night';
+	}
+	if (c.isBusinessDay === false) return 'closed';
+	if (
+		preOpen &&
+		open &&
+		close &&
+		afterClose &&
+		preOpen <= open &&
+		open <= close &&
+		close <= afterClose
+	) {
 		if (at >= preOpen && at < open) return 'pre';
 		if (at >= open && at < close) return 'regular';
 		if (at >= close && at < afterClose) return 'post';

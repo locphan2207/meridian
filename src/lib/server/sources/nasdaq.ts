@@ -325,6 +325,7 @@ export async function marketCalendar(): Promise<MarketCalendar | null> {
 			preMarketOpeningTime?: string;
 			openRaw?: string;
 			ahCloseRaw?: string;
+			pmOpenRaw?: string;
 		}>(
 			'/market-info',
 			'market-info'
@@ -337,7 +338,9 @@ export async function marketCalendar(): Promise<MarketCalendar | null> {
 			indicator: d.marketIndicator || undefined,
 			preOpen: calendarWall(d.preMarketOpeningTime),
 			open: calendarWall(d.openRaw),
-			afterClose: calendarWall(d.ahCloseRaw)
+			afterClose: calendarWall(d.ahCloseRaw),
+			// The Night Session's open, 21:00 the evening before the stated day.
+			nightOpen: calendarWall(d.pmOpenRaw)
 		};
 	});
 }

@@ -231,6 +231,13 @@ export interface MarketCalendar {
 	preOpen?: string;
 	open?: string;
 	afterClose?: string;
+	/**
+	 * The Night Session's open for the stated day (`pmOpenRaw`), 21:00 ET the
+	 * evening before it, in the same form. The calendar rolls to the next
+	 * trade date at that minute (10 December 2026, 21:40 ET: `pmOpenRaw`
+	 * `2026-12-10T21:00:00` over Friday's hours).
+	 */
+	nightOpen?: string;
 }
 
 /**
