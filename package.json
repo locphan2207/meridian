@@ -16,6 +16,7 @@
 		"check:ui": "node scripts/ui-check.mjs",
 		"design:snapshot": "node scripts/design-snapshot.mjs",
 		"check:house": "node scripts/house-check.mjs",
+		"plus:shots": "node scripts/plus-shots.mjs",
 		"post:x": "node scripts/post/run.mjs"
 	},
 	"devDependencies": {

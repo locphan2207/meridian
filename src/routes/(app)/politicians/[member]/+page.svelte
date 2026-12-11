@@ -5,7 +5,9 @@
 	import { memberSentence, memberStats, mostTraded, paperLine } from '$lib/domain/congressMember';
 	import { isRefusal } from '$lib/domain/failure';
 	import { monthDay } from '$lib/domain/format';
+	import type { ApiPolitician } from '$lib/data/api';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import PlusShot from '$lib/plus/PlusShot.svelte';
 	import ChamberNotice from '$lib/politicians/ChamberNotice.svelte';
 	import HoldingsList from '$lib/politicians/HoldingsList.svelte';
 	import MemberMark from '$lib/politicians/MemberMark.svelte';
@@ -38,18 +40,26 @@
 	 * `402` before its read, so the page draws the lock in its place — an old
 	 * link, one posted to X included, lands on the lock and never on "No
 	 * member page". A malformed or former member's ID is still the route's
-	 * 404 first, and still the absent state.
+	 * 404 first, and still the absent state. Under the lock is a product
+	 * screenshot of a member page (owner, 11 December 2026: a picture of a
+	 * made-up member, `PlusShot`) — never the member whose link this is.
+	 *
+	 * `sample` is the screenshot's made-up member, handed in by
+	 * `/dev/plus-shots`; the router never passes it. With it the page reads no
+	 * store, asks for nothing (initials, no portrait) and cites no Clerk.
 	 */
+	let { sample }: { sample?: ApiPolitician } = $props();
 
-	const id = $derived(page.params.member ?? '');
-	const view = $derived(politicians.member(id));
-	const pending = $derived(politicians.memberPending(id));
-	const settled = $derived(politicians.memberSettled(id));
-	const failure = $derived(politicians.memberFailure(id));
+	const id = $derived(sample ? sample.member.id : (page.params.member ?? ''));
+	const view = $derived(sample ?? politicians.member(id));
+	const pending = $derived(!sample && politicians.memberPending(id));
+	const settled = $derived(!!sample || politicians.memberSettled(id));
+	const failure = $derived(sample ? undefined : politicians.memberFailure(id));
+	const refused = $derived(!view && isRefusal(failure));
 
 	// The page starts the load; `loadMember` is idempotent and TTL-gated.
 	$effect(() => {
-		politicians.loadMember(id);
+		if (!sample) politicians.loadMember(id);
 	});
 
 	const member = $derived(view?.member);
@@ -68,7 +78,7 @@
 			: ''
 	);
 
-	const tab = $derived(politicians.record);
+	const tab = $derived(sample ? 'transactions' : politicians.record);
 	const tabs: { value: 'transactions' | 'holdings'; label: string }[] = [
 		{ value: 'transactions', label: 'Transactions' },
 		{ value: 'holdings', label: 'Holdings' }
@@ -103,13 +113,17 @@
 	Below 768 the side column stacks under the record.
 -->
 <div class="workspace">
-	{#if !view && isRefusal(failure)}
+	{#if refused}
 		<div class="island refused">
 			<a class="back" href="/politicians">{BACK}</a>
 			<PlusLock
 				feature="congress"
 				question="What has this member been trading?"
 				line="A page for each sitting member of the House: six months of trades as a timeline and a table, the filings behind them, and the holdings on their latest annual report."
+			/>
+			<PlusShot
+				shot="member"
+				alt="A member page for a made-up member of the House: six months of trades as a timeline and a table, the most traded issuers and the filings."
 			/>
 		</div>
 	{:else if !view && failure}
@@ -270,12 +284,15 @@
 						{/if}
 					{/if}
 
+					<!-- A screenshot cites no Clerk: its filings are nobody's. -->
+					{#if !sample}
 					<p class="disclosure">
 						From the reports filed with the Clerk of the U.S. House of Representatives. Amounts are the ranges the filer
 						ticked; owners are as stated, and a blank is “{ownerLabel(undefined)}”. Portrait from Wikimedia Commons.
 						Federal law (5 U.S.C. § 13107(c)) prohibits using these reports for any unlawful or commercial purpose other
 						than news dissemination to the general public, to determine anyone’s credit rating, or to solicit money.
 					</p>
+					{/if}
 				</section>
 			</div>
 
@@ -334,9 +351,11 @@
 							</ol>
 							{#if paper.length}<p class="rest">{paperLine(filings)}.</p>{/if}
 						{/if}
-						<a class="clerk" href="https://disclosures-clerk.house.gov/FinancialDisclosure" target="_blank" rel="noopener"
-							>Original filings at the House Clerk ↗</a
-						>
+						{#if !sample}
+							<a class="clerk" href="https://disclosures-clerk.house.gov/FinancialDisclosure" target="_blank" rel="noopener"
+								>Original filings at the House Clerk ↗</a
+							>
+						{/if}
 					</section>
 				</aside>
 			{/if}
@@ -578,7 +597,7 @@
 		margin: 16px;
 	}
 
-	/* The lock in the page's place (#361): the back link, then the card. */
+	/* The lock in the page's place (#361): the back link, the card, then a picture of a member page. */
 	.refused {
 		display: flex;
 		flex-direction: column;

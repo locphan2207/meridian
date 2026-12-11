@@ -1173,6 +1173,25 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-11 — A product screenshot under every lock** (`design/plus.md`,
+  §2; `plus/PlusShot.svelte`, `src/lib/data/samples.ts`,
+  `scripts/plus-shots.mjs`). Two rounds with the owner. The first, the same
+  day as the whole-feature lock: "I still want the fake screenshot to be
+  shown. Same as earning tab before. But that should just be fake
+  screenshots rather than real data." It was built as the live panel drawn
+  from fictional data, dimmed and inert under a "Sample data" badge. The
+  second, on 11 December, reworded the ask: "Sample data here means the
+  pictures that is like a product advertisement screenshots." So a lock
+  shows a picture: the card, then a screenshot of the feature with rounded
+  corners and the frame shadow, undimmed, a phone shot under 768
+  (`<picture>`), and the caption "What Plus shows · example data". The
+  pictures are still the app's own components and the fictional data —
+  Example Corp (`EXMPL`), made-up holders, insiders and House members, a
+  2029–2031 sample year, no publisher credited — drawn on a dev-only page
+  and photographed by `npm run plus:shots`, so they keep step with the
+  design by one command rather than by hand. Under, not beside, on every
+  surface, so the card's button is on a phone's first screen. The server
+  still sends nothing of a locked feature.
 - **2026-12-10 — Plus locks the whole feature** (`design/plus.md`, §2
   revised). The owner: "I want to lock the entire feature. Rather than now
   some pages would show a little sneak peek." The free slices of 4 December

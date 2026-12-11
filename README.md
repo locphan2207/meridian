@@ -348,7 +348,9 @@ mark that can never be set still makes a claim by existing.
   decision of October 2026): the Earnings tab, the Ownership tab, Macro,
   Congress, Notes and ten watchlists are Plus, and each is locked whole: a
   reader without Plus sees the lock card and nothing of the feature (owner, 10
-  December 2026, replacing the free slices of 4 December). The option
+  December 2026, replacing the free slices of 4 December) — only, under the
+  card, a product screenshot of fictional example data (`static/plus/`,
+  `npm run plus:shots`; owner, 10–11 December 2026). The option
   chain, the screener's columns, extended-hours prices, chatter history and
   Signal Read, whole, are free to everyone. Production runs with
   `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and the two prices unset, a state in

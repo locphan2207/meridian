@@ -2,7 +2,9 @@
 	import type { ApiChamber, ApiParty, ApiPoliticiansWindow } from '$lib/data/api';
 	import { WINDOW_DAYS, emptySentence, feedSentence, isSale, longDate, matchesMember } from '$lib/domain/congressFeed';
 	import { isRefusal } from '$lib/domain/failure';
+	import type { ApiPoliticians } from '$lib/data/api';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import PlusShot from '$lib/plus/PlusShot.svelte';
 	import ChamberNotice from '$lib/politicians/ChamberNotice.svelte';
 	import Segmented from '$lib/politicians/Segmented.svelte';
 	import SidePanel from '$lib/politicians/SidePanel.svelte';
@@ -37,21 +39,30 @@
 	 * ## Plus
 	 *
 	 * A reader without `congress` is refused `402` before the read, and the
-	 * view is the lock card alone — no header, no rows, no counts (owner, 10
-	 * December 2026: the whole feature is locked), as on a member page.
+	 * view is the lock card and a product screenshot of the feed under it, as
+	 * on a member page (owner, 11 December 2026: a picture of example data,
+	 * `PlusShot`).
+	 *
+	 * `sample` is the screenshot's example feed — made-up members, handed in
+	 * by `/dev/plus-shots`; the router never passes it. With it the page reads
+	 * no store and no filter, asks for nothing and cites no Clerk.
 	 */
+	let { sample }: { sample?: ApiPoliticians } = $props();
 
-	const window = $derived(politicians.window);
-	const view = $derived(politicians.get(window));
-	const pending = $derived(politicians.pending(window));
-	const failure = $derived(politicians.failure(window));
+	/** The window the reader asked for, which the load reads. */
+	const asked = $derived(politicians.window);
+	const view = $derived(sample ?? politicians.get(asked));
+	const failure = $derived(sample ? undefined : politicians.failure(asked));
 	const refused = $derived(!view && isRefusal(failure));
+	/** The window drawn: the reader's, or the example's. */
+	const window = $derived(sample ? sample.window : asked);
+	const pending = $derived(!sample && politicians.pending(asked));
 
 	// The page starts the load; nothing below triggers a request. `load()` is
 	// idempotent and TTL-gated, so this reruns freely — on a window change it
 	// asks for the new window, once.
 	$effect(() => {
-		politicians.load(window);
+		if (!sample) politicians.load(asked);
 	});
 
 	const members = $derived(view?.members ?? {});
@@ -61,14 +72,20 @@
 	const days = $derived(WINDOW_DAYS[window]);
 	const span = $derived(`${days} days`);
 
+	/** The reader's filters, or none for a screenshot. */
+	const chamber = $derived(sample ? 'all' : politicians.chamber);
+	const party = $derived(sample ? 'all' : politicians.party);
+	const side = $derived(sample ? 'all' : politicians.side);
+	const query = $derived(sample ? '' : politicians.query);
+
 	const filtered = $derived(
 		trades.filter((t) => {
-			if (politicians.chamber !== 'all' && t.chamber !== politicians.chamber) return false;
+			if (chamber !== 'all' && t.chamber !== chamber) return false;
 			const m = t.member ? members[t.member] : undefined;
-			if (politicians.party !== 'all' && m?.party !== politicians.party) return false;
-			if (politicians.side === 'purchase' && t.kind !== 'purchase') return false;
-			if (politicians.side === 'sale' && !isSale(t.kind)) return false;
-			return matchesMember(t, m, politicians.query);
+			if (party !== 'all' && m?.party !== party) return false;
+			if (side === 'purchase' && t.kind !== 'purchase') return false;
+			if (side === 'sale' && !isSale(t.kind)) return false;
+			return matchesMember(t, m, query);
 		})
 	);
 
@@ -89,7 +106,7 @@
 	});
 
 	/** The Senate chosen while it is not collected: say so, rather than an empty table. */
-	const senateAbsent = $derived(politicians.chamber === 'senate' && senate?.state === 'absent');
+	const senateAbsent = $derived(chamber === 'senate' && senate?.state === 'absent');
 
 	const chamberOptions = $derived([
 		{ value: 'all' as const, label: 'All' },
@@ -119,19 +136,14 @@
 
 	const empty = $derived(
 		emptySentence({
-			chamber: politicians.chamber === 'all' ? undefined : (politicians.chamber as ApiChamber),
-			party: politicians.party === 'all' ? undefined : politicians.party,
-			side: politicians.side === 'all' ? undefined : politicians.side,
-			query: politicians.query,
+			chamber: chamber === 'all' ? undefined : (chamber as ApiChamber),
+			party: party === 'all' ? undefined : party,
+			side: side === 'all' ? undefined : side,
+			query,
 			days
 		})
 	);
-	const filtering = $derived(
-		politicians.chamber !== 'all' ||
-			politicians.party !== 'all' ||
-			politicians.side !== 'all' ||
-			politicians.query.trim() !== ''
-	);
+	const filtering = $derived(chamber !== 'all' || party !== 'all' || side !== 'all' || query.trim() !== '');
 
 	function clearFilters() {
 		politicians.chamber = 'all';
@@ -149,8 +161,8 @@
 	let chamberMenu = $state(false);
 	const chamberPartyPicked = $derived(
 		[
-			politicians.chamber === 'all' ? undefined : chamberOptions.find((o) => o.value === politicians.chamber)?.label,
-			politicians.party === 'all' ? undefined : politicians.party
+			chamber === 'all' ? undefined : chamberOptions.find((o) => o.value === chamber)?.label,
+			party === 'all' ? undefined : party
 		]
 			.filter(Boolean)
 			.join(' · ')
@@ -182,7 +194,7 @@
 				note={house.through
 					? `The newest House filing stored is from ${longDate(house.through)}. The rows below are real filings; the feed is short of whatever came after.`
 					: 'The Senate is unaffected.'}
-				onretry={() => politicians.load(window, true)}
+				onretry={() => politicians.load(asked, true)}
 			/>
 		</div>
 	{/if}
@@ -217,12 +229,16 @@
 -->
 <ViewScroll>
 	{#if refused}
-		<!-- Locked: the lock card alone, as on a member page. -->
+		<!-- Locked: the lock card, and a picture of the feed under it, as on a member page. -->
 		<div class="island refused">
 			<PlusLock
 				feature="congress"
 				question="What has the House been trading?"
 				line="Every periodic transaction report in 14, 30 or 90 days, read from the Clerk’s PDFs — the most active members, the filing delay, and a page for each sitting member with their latest annual holdings."
+			/>
+			<PlusShot
+				shot="politicians"
+				alt="The Congress feed with made-up members: their trades with amounts as filed, the most active members and the filing delay."
 			/>
 		</div>
 	{:else}
@@ -238,7 +254,7 @@
 				<ErrorPanel
 					title="Congressional trades are unavailable"
 					detail={failure.message}
-					onretry={() => politicians.load(window, true)}
+					onretry={() => politicians.load(asked, true)}
 				/>
 			</div>
 		{:else}
@@ -246,11 +262,11 @@
 				<main class="feed island">
 					<div class="filters">
 						<div class="chamber-party" id="chamber-party" class:open={chamberMenu}>
-							<Segmented label="Chamber" options={chamberOptions} value={politicians.chamber} onpick={(v) => (politicians.chamber = v)} />
-							<Segmented label="Party" options={partyOptions} value={politicians.party} onpick={(v) => (politicians.party = v)} />
+							<Segmented label="Chamber" options={chamberOptions} value={chamber} onpick={(v) => (politicians.chamber = v)} />
+							<Segmented label="Party" options={partyOptions} value={party} onpick={(v) => (politicians.party = v)} />
 						</div>
 						<div class="trade-filter">
-							<Segmented label="Trade" options={sideOptions} value={politicians.side} onpick={(v) => (politicians.side = v)} />
+							<Segmented label="Trade" options={sideOptions} value={side} onpick={(v) => (politicians.side = v)} />
 						</div>
 						<div class="window-filter">
 							<Segmented label="Window" options={windowOptions} value={window} onpick={(v) => (politicians.window = v)} />
@@ -293,7 +309,8 @@
 						<TradeTable trades={filtered} {members} {pending} />
 					{/if}
 
-					{@render disclosure()}
+					<!-- A screenshot cites no Clerk: its filings are nobody's. -->
+					{#if !sample}{@render disclosure()}{/if}
 				</main>
 
 				<!-- A House that could not be read leaves nothing to summarise: the
@@ -308,6 +325,8 @@
 	</div>
 	{/if}
 </ViewScroll>
+
+
 
 <style>
 	/* Never narrower than its placeholder: at 820 the sentence took all but
@@ -442,8 +461,22 @@
 	}
 
 	/* Locked: the lock card is the view. */
+	/* Locked: the lock card and the picture under it, scrolling here from
+	   768, where the view itself does not scroll. */
 	.refused {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
 		padding: 16px;
+	}
+
+	@media (min-width: 768px) {
+		.refused {
+			flex: 0 1 auto;
+			min-height: 0;
+			overflow-y: auto;
+		}
 	}
 
 	/* Word for word, at the caption step or larger, about 96 characters a line. */
