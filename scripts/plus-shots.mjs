@@ -53,13 +53,13 @@ if (!chromium) {
 
 /**
  * Each picture: the capture page it is taken from, what on it is photographed
- * (`from` the frame's top, to `to`'s bottom), and the tallest it may be, in
- * CSS pixels, per form factor. Earnings is the read and the bar cards; the
+ * (`from` the frame's top, to `to`'s bottom, with `pad` of the panel around
+ * it), and the tallest it may be, in CSS pixels, per form factor. Earnings is the read and the bar cards; the
  * Flow is the same page's income statement.
  */
 const SHOTS = [
 	{ key: 'earnings', page: 'earnings', from: '[data-shot-frame]', to: 'section[aria-label="Reaction history"]', cap: { desktop: 1000, phone: 1300 } },
-	{ key: 'flow', page: 'earnings', from: 'section[aria-label="Income statement"]', to: 'section[aria-label="Income statement"]', cap: { desktop: 1000, phone: 1300 } },
+	{ key: 'flow', page: 'earnings', from: 'section[aria-label="Income statement"]', to: 'section[aria-label="Income statement"]', pad: 20, cap: { desktop: 1000, phone: 1300 } },
 	{ key: 'ownership', page: 'ownership', from: '[data-shot-frame]', to: '[data-shot-frame]', cap: { desktop: 860, phone: 1100 } },
 	{ key: 'notes', page: 'notes', from: '[data-shot-frame]', to: '[data-shot-frame]', cap: { desktop: 760, phone: 1100 } },
 	{ key: 'macro', page: 'macro', from: '[data-shot-frame]', to: '[data-shot-frame]', cap: { desktop: 980, phone: 1100 } },
@@ -120,7 +120,14 @@ try {
 				{ from: shot.from, to: shot.to }
 			);
 			if (!box) throw new Error(`${shot.key}: nothing to photograph on /dev/plus-shots/${shot.page}`);
-			const clip = { x: box.x, y: box.y, width: Math.round(box.width), height: Math.round(Math.min(box.height, shot.cap[form])) };
+			const pad = shot.pad ?? 0;
+			const x = Math.max(0, box.x - pad);
+			const clip = {
+				x,
+				y: Math.max(0, box.y - pad),
+				width: Math.round(Math.min(box.width + 2 * pad, viewport.width - x)),
+				height: Math.round(Math.min(box.height + 2 * pad, shot.cap[form]))
+			};
 
 			const png = await page.screenshot({ clip, fullPage: true });
 			const webp = await page.evaluate(async (b64) => {
