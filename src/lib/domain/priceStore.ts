@@ -177,6 +177,8 @@ export interface MergeCount {
 	failed: number;
 	/** Names answered with a close older than the one held. The held one is kept. */
 	behind: number;
+	/** Names answered in the Night Session over a close already held. The held one is kept. */
+	kept: number;
 }
 
 /**
@@ -188,7 +190,7 @@ export interface MergeCount {
  * its time.
  */
 export function merge(held: Map<string, Entry>, results: readonly BatchResult[], at: number): MergeCount {
-	const count: MergeCount = { priced: 0, unanswered: 0, failed: 0, behind: 0 };
+	const count: MergeCount = { priced: 0, unanswered: 0, failed: 0, behind: 0, kept: 0 };
 	for (const r of results) {
 		if ('error' in r) {
 			count.failed += r.symbols.length;
@@ -208,12 +210,27 @@ export function merge(held: Map<string, Entry>, results: readonly BatchResult[],
 				count.behind++;
 				continue;
 			}
+			// A Night Session row never replaces a close already held: the store
+			// holds the regular session's price, and a night row carries at most
+			// the same close with less beside it — no previous close, no stated
+			// move, and often no close at all (`nightTrade`). Only a close dated
+			// later than the held one replaces it. The entry keeps its time.
+			if (q.session === 'night' && keepsClose(before, q)) {
+				count.kept++;
+				continue;
+			}
 			const sessionPrev = q.session === 'regular' ? sessionPrevOf(q, at) : before?.sessionPrev;
 			held.set(s, { ...q, at, ...(sessionPrev ? { sessionPrev } : {}) });
 			count.priced++;
 		}
 	}
 	return count;
+}
+
+/** Whether a held entry's close outranks a Night Session row's: held, outside the session, and not older. */
+function keepsClose(before: Entry | undefined, q: Quoted): boolean {
+	if (!before || before.session === 'regular' || before.lastClose === undefined) return false;
+	return !(q.closeDate && q.lastClose !== undefined && (!before.closeDate || q.closeDate > before.closeDate));
 }
 
 /** A regular-session row's previous close, `px − change`, dated by when it was read. */

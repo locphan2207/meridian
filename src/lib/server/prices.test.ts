@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GateClosed } from './gate';
 import { UpstreamError } from './http';
+import { parseWatchlist } from './sources/nasdaq';
+import { NIGHT_0132, NIGHT_2142, NIGHT_SYMBOLS, PAUSE_2030, THURSDAY_CLOSE } from './sources/nasdaqNight.fixture';
 import {
 	Lane,
 	PriceStore,
@@ -491,3 +493,114 @@ describe('the process store', () => {
 		expect(store.price('S1')).toBeUndefined();
 	});
 });
+
+describe('PriceStore in the Night Session (10–11 December 2026)', () => {
+	/** Thursday 10 December 2026, 20:30 ET, then the night. */
+	const PAUSE = Date.UTC(2026, 11, 11, 1, 30);
+	const NIGHT = Date.UTC(2026, 11, 11, 2, 42);
+	const AFTER_MIDNIGHT = Date.UTC(2026, 11, 11, 6, 32);
+
+	function nightStore(first: 'pause' | 'night') {
+		let rows = first === 'pause' ? PAUSE_2030 : NIGHT_2142;
+		let at = first === 'pause' ? PAUSE : NIGHT;
+		let clock =
+			first === 'pause'
+				? { weekday: 4, minutes: 20 * 60 + 30 }
+				: { weekday: 4, minutes: 21 * 60 + 42 };
+		const f = fakes({
+			roster: async () => NIGHT_SYMBOLS.filter((s) => s !== 'SPY' && s !== 'QQQ'),
+			members: async () => ['AAPL', 'NVDA', 'TSLA'],
+			funds: ['SPY', 'QQQ'],
+			// Running from `at`, as the store's lane paces by its clock.
+			now: (() => {
+				const t0 = Date.now();
+				return () => at + (Date.now() - t0);
+			})(),
+			clock: () => clock,
+			quoteBatch: async (asked) => {
+				f.calls.push(asked);
+				return parseWatchlist(
+					asked.map((a) => a.symbol),
+					rows.filter((r) => asked.some((a) => a.symbol === r.symbol))
+				);
+			},
+			join: async () => ({
+				date: '2026-12-10',
+				last: '2026-12-10',
+				screened: () => undefined
+			})
+		});
+		const store = new PriceStore({ ...config }, f.deps);
+		const night = (r: typeof rows, ms: number, minutes: number, weekday = 4) => {
+			rows = r;
+			at = ms;
+			clock = { weekday, minutes };
+		};
+		return { store, f, night };
+	}
+
+	it('keeps the close it captured through a night sweep, and rests', async () => {
+		const { store, f, night } = nightStore('pause');
+		const capture = await store.sweep('fast');
+		expect(capture).toMatchObject({ session: 'closed', settled: true });
+		expect(store.status().tiers.fast.next).toBeUndefined();
+		const captured = store.price('AAPL')!;
+		expect(captured).toMatchObject({
+			px: 341.39,
+			basis: 'close',
+			closeDate: '2026-12-10',
+			pct: -3.09
+		});
+
+		// A restart's first read, or the 15-minute re-read, landing at 21:42.
+		night(NIGHT_2142, NIGHT, 21 * 60 + 42);
+		const report = await store.sweep('fast');
+		expect(report).toMatchObject({ session: 'night', priced: 0, kept: 8 });
+		expect(f.logs.at(-1)).toMatch(/session night, .*kept 8 closes over night rows/);
+		// Every name keeps Thursday's close, its date and its move — the thin
+		// ones too, whose night rows hold no close at all.
+		// The entry keeps its time, as a close answered behind the held one does.
+		const { ageMs: _age, stale: _stale, ...held } = captured;
+		expect(store.price('AAPL')).toMatchObject(held);
+		expect(store.price('KRUS')).toMatchObject({
+			px: 19.41,
+			basis: 'close',
+			closeDate: '2026-12-10',
+			pct: -4.67
+		});
+		expect(store.price('SPY')).toMatchObject({
+			px: 703.43,
+			basis: 'close',
+			closeDate: '2026-12-10'
+		});
+		// And nothing is due: the store rests until the window opens.
+		expect(store.status().tiers.fast.next).toBeUndefined();
+
+		// After midnight, the same.
+		night(NIGHT_0132, AFTER_MIDNIGHT, 60 + 32, 5);
+		await store.sweep('fast');
+		expect(store.price('AAPL')).toMatchObject(held);
+		expect(store.status().tiers.fast.next).toBeUndefined();
+	});
+
+	it('started in the night, holds the official close the night rows state and rests', async () => {
+		const { store } = nightStore('night');
+		const report = await store.sweep('fast');
+		expect(report).toMatchObject({ session: 'night', priced: 8 });
+		for (const [symbol, close] of Object.entries(THURSDAY_CLOSE)) {
+			const p = store.price(symbol)!;
+			expect(p).toMatchObject({
+				basis: 'close',
+				closeDate: '2026-12-10',
+				session: 'night'
+			});
+			// Never the night print.
+			expect(p.px).toBeCloseTo(close, 6);
+		}
+		// A thin name whose night row states no close of Thursday's has no headline
+		// rather than Wednesday's close (the snapshot then reads its quote page).
+		expect(store.price('KRUS')).toBeUndefined();
+		expect(store.status().tiers.fast.next).not.toBe(report.startedAt + config.fastMs);
+	});
+});
+

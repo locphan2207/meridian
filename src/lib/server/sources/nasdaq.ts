@@ -31,7 +31,7 @@ import {
 } from '$lib/domain/reportDay';
 import { extendedMove, tableTradeTime } from '$lib/domain/extendedBasis';
 import { closeMinuteOf } from '$lib/domain/intraday';
-import { closeDateOf, type MarketCalendar } from '$lib/domain/lastSession';
+import { closeDateOf, nightTrade, type MarketCalendar } from '$lib/domain/lastSession';
 import { feedDateFor, feedStamp } from '$lib/domain/macro';
 import { chainAnswer, type NasdaqChain } from '$lib/domain/nasdaqChain';
 import { envelopeVerdict, type EnvelopeStatus } from '$lib/domain/nasdaqEnvelope';
@@ -325,6 +325,7 @@ export async function marketCalendar(): Promise<MarketCalendar | null> {
 			preMarketOpeningTime?: string;
 			openRaw?: string;
 			ahCloseRaw?: string;
+			pmOpenRaw?: string;
 		}>(
 			'/market-info',
 			'market-info'
@@ -337,7 +338,9 @@ export async function marketCalendar(): Promise<MarketCalendar | null> {
 			indicator: d.marketIndicator || undefined,
 			preOpen: calendarWall(d.preMarketOpeningTime),
 			open: calendarWall(d.openRaw),
-			afterClose: calendarWall(d.ahCloseRaw)
+			afterClose: calendarWall(d.ahCloseRaw),
+			// The Night Session's open, 21:00 the evening before the stated day.
+			nightOpen: calendarWall(d.pmOpenRaw)
 		};
 	});
 }
@@ -1108,7 +1111,13 @@ export async function intradayExtended(symbol: string): Promise<Bar[]> {
  * empty by definition.
  */
 
-export type Session = 'pre' | 'post' | 'closed';
+/**
+ * `night` is the Night Session, 21:00–04:00 ET. Until its own print is shown
+ * (`design/overnight-session.md`, Part B) it is answered from the evening's
+ * `post` table, under its own name so the page knows nothing more will trade
+ * there tonight and stops asking every 20 s.
+ */
+export type Session = 'pre' | 'post' | 'night' | 'closed';
 
 export interface Extended {
 	symbol: string;
@@ -1164,15 +1173,34 @@ function easternMinutes(now = new Date()): number {
  *
  * Pre-market runs 04:00–09:30 ET and post-market 16:00–20:00. Between 09:30 and
  * 16:00 the regular session is the price and there is no extended print worth
- * showing; overnight, the evening's post-market close is still the last thing
- * that traded, so it stays on screen rather than blanking.
+ * showing. In the 20:00–21:00 pause the evening's post-market print is still
+ * the last thing that traded, so it stays on screen rather than blanking. From
+ * 21:00 to 04:00 it is the Night Session (`night`), which is still answered
+ * from that evening's `post` table — the night's own print is not shown yet —
+ * but named apart, because the table cannot change until morning.
  */
 export function currentSession(now = new Date()): Session {
 	const m = easternMinutes(now);
 	if (m >= 4 * 60 && m < 9 * 60 + 30) return 'pre';
+	if (m >= 21 * 60 || m < 4 * 60) return 'night';
 	if (m >= 16 * 60) return 'post';
-	if (m < 4 * 60) return 'post';
 	return 'closed';
+}
+
+/**
+ * The extended-trading page's print: the consolidated cell's price, else the
+ * trades table's first row's.
+ *
+ * From 20:00 Nasdaq empties the cell while the trades table still starts with
+ * the session's last trade (10 December 2026, 20:30 and 21:40 ET: AAPL's row
+ * empty, its first trade 19:59:56 at $341.20; NVDA, TSLA, RIVN, SPY and QQQ
+ * the same). That row *is* the consolidated last trade — ten of ten names,
+ * price for price, on 5 November 2026 — and carries its own time, so the
+ * after-hours print stays on screen through the pause and the night.
+ */
+export function tablePrint(consolidated: string | null | undefined, firstTrade: string | null | undefined): number | undefined {
+	const fromCell = consolidated ? positive(parseConsolidated(consolidated).px) : undefined;
+	return fromCell ?? positive(money(firstTrade ?? undefined));
 }
 
 /** `"$313.25 +0.84 (+0.27%)"` -> the three numbers in it. */
@@ -1206,6 +1234,9 @@ export async function extendedHours(
 	if (session === 'closed') {
 		return { symbol, session, at: Date.now() };
 	}
+	// The table read: the Night Session's is the evening's `post` table, read
+	// and measured as after hours (`currentSession`). Nasdaq has no night table.
+	const table = session === 'night' ? 'post' : session;
 
 	// `retry` marks a print whose basis read *failed*, so it is held for seconds
 	// rather than a minute: a failure is not cached as an absence.
@@ -1215,7 +1246,7 @@ export async function extendedHours(
 		async () => {
 			const d = await get<ExtendedBody>(
 				`/quote/${encodeURIComponent(symbol)}/extended-trading` +
-					`?assetclass=${klass}&markettype=${session}&time=0`,
+					`?assetclass=${klass}&markettype=${table}&time=0`,
 				'extended-trading'
 			);
 
@@ -1232,27 +1263,29 @@ export async function extendedHours(
 			const refreshMs = retry ? EXTENDED_RETRY_MS : EXTENDED_TTL_MS;
 
 			const row = d?.infoTable?.rows?.[0];
+			const last = d?.tradeDetailTable?.rows?.[0];
+			// Only the price is taken from the consolidated string. Its change and
+			// percent run from the close *before* the one that just ended — see
+			// `domain/extendedBasis`. From 20:00 the cell is empty while the trades
+			// table still starts with the session's last trade, which is the print
+			// (`tablePrint`); the trade's own time then dates it as before.
+			const px = tablePrint(row?.consolidated, last?.price);
 			// No row is the normal state for a name that hasn't traded outside hours,
 			// and a null price the first quarter-hour of the delayed table. Both are
 			// an absence, not a failure: a session with no price.
-			if (!row?.consolidated) {
+			if (px === undefined) {
 				return { print: { symbol, session, close, at: now.getTime(), refreshMs } satisfies Extended, retry };
 			}
 
-			// Only the price is taken from this string. Its change and percent run
-			// from the close *before* the one that just ended — see `domain/extendedBasis`.
-			const { px } = parseConsolidated(row.consolidated);
-
-			const last = d?.tradeDetailTable?.rows?.[0];
 			return {
 				print: {
 					symbol,
 					session,
 					px,
-					...extendedMove(session, px, close, now),
-					volume: money(row.volume),
+					...extendedMove(table, px, close, now),
+					volume: money(row?.volume),
 					tradedAt: tableTradeTime(
-						session,
+						table,
 						last && { time: last.time, price: money(last.price) },
 						px,
 						close?.date,
@@ -1624,11 +1657,11 @@ export interface BatchQuote {
 	prevClose?: number;
 }
 
-interface WatchlistRow {
+export interface WatchlistRow {
 	symbol?: string;
 	lastSalePrice?: string;
 	netChange?: string;
-	/** "Pre Market", "Market Closed" — this endpoint's words. */
+	/** "Pre Market", "Market Closed", "PRE_MID_GT" — this endpoint's words. */
 	marketStatus?: string;
 	/** `"Oct 20, 2026 6:09 AM ET"` once it has traded this session, `"Oct 20, 2026"` before. */
 	lastTradeTimestamp?: string;
@@ -1818,13 +1851,19 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 		if (!symbol || px === undefined || pct === undefined) continue;
 
 		const outside = session !== undefined && session !== 'regular';
+		// A night row holds the last close only where its last trade is a
+		// night trade; otherwise its change runs from the close before (`nightTrade`).
 		const lastClose = !outside
 			? undefined
-			: tradedSince
-				? change === undefined
-					? undefined
-					: px - change
-				: px;
+			: session === 'night'
+				? nightTrade(r.lastTradeTimestamp) && change !== undefined
+					? px - change
+					: undefined
+				: tradedSince
+					? change === undefined
+						? undefined
+						: px - change
+					: px;
 		const closeDate = outside ? closeDateOf(r.lastTradeTimestamp, session) : undefined;
 		const prevClose = closeDate ? positive(r.previousClosePrice) : undefined;
 		out.push({
@@ -1835,7 +1874,7 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 			volume: extended ? undefined : positive(r.volume),
 			session,
 			lastClose: lastClose !== undefined && lastClose > 0 ? lastClose : undefined,
-			closeMove: outside && !tradedSince ? stated : undefined,
+			closeMove: outside && session !== 'night' && !tradedSince ? stated : undefined,
 			...(closeDate ? { closeDate } : {}),
 			...(prevClose !== undefined ? { prevClose } : {})
 		});

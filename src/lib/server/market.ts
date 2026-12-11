@@ -87,8 +87,8 @@ async function marketSession(): Promise<TapeSession | undefined> {
 		.then((q) => q?.marketStatus)
 		.catch(() => undefined);
 	if (sessionOf(status)) return sessionOf(status);
-	// The quote page's word can be one that names no session ("Global Trading
-	// Session"); the calendar still says it in the batch quote's words.
+	// The quote page's word can be one `sessionOf` does not know; the calendar
+	// may still say it in the batch quote's words.
 	const indicator = await nasdaq
 		.marketCalendar()
 		.then((c) => c?.indicator)
@@ -292,13 +292,16 @@ export async function extendedHours(symbol: string): Promise<nasdaq.Extended | n
 
 	const { close } = read;
 	const rest: nasdaq.Extended = { symbol: read.symbol, session: read.session, at: read.at, refreshMs: read.refreshMs };
+	// The Night Session's answer is the evening's after-hours print, weighed as
+	// one (`nasdaq.currentSession`); only its name on the wire is the night's.
+	const measured = read.session === 'night' ? 'post' : read.session;
 	const day = chart.status === 'fulfilled' ? chart.value : undefined;
 	const now = new Date();
 	const picked = pickExtendedPrint({
-		session: read.session,
+		session: measured,
 		table: { px: read.px, tradedAt: read.tradedAt },
 		chart: day?.last && { px: day.last.px, tradedAt: day.last.at, session: day.last.session },
-		sessionDate: extendedSessionDate(read.session, close?.date, now),
+		sessionDate: extendedSessionDate(measured, close?.date, now),
 		closeMinute: day?.closeMinute,
 		now
 	});
@@ -307,7 +310,7 @@ export async function extendedHours(symbol: string): Promise<nasdaq.Extended | n
 	return {
 		...rest,
 		px: picked.px,
-		...extendedMove(read.session, picked.px, close, now),
+		...extendedMove(measured, picked.px, close, now),
 		volume: read.volume,
 		tradedAt: picked.tradedAt,
 		refreshMs: picked.from === 'chart' && day ? Math.max(day.refreshMs, read.refreshMs ?? 0) : read.refreshMs

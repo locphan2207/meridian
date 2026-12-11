@@ -23,7 +23,10 @@
  * - `price(symbol)` → `StoredPrice | undefined`. The regular session's price
  *   and move (`basis: 'live'` in the session; `'close'` outside it, the last
  *   regular close and its move by the map's dated join, never the extended
- *   print), `at` (when Nasdaq answered for it), `tier`, `ageMs` and `stale`.
+ *   print — the Night Session's, 21:00–04:00 ET, included: it is read as a
+ *   non-regular session, `night`, and a night row never replaces a held close
+ *   (`domain/priceStore.ts` `merge`)), `at` (when Nasdaq answered for it),
+ *   `tier`, `ageMs` and `stale`.
  *   `undefined` means never priced — absent, not zero. Accepts `BRK.B` or
  *   `BRK/B`.
  * - `prices(symbols)` → `Map` of the same, leaving out what is not held.
@@ -295,6 +298,8 @@ export interface SweepReport {
 	firstFailure?: string;
 	/** Names answered with an older close than the one held, which was kept. */
 	behind?: number;
+	/** Names answered in the Night Session over a close already held, which was kept (`merge`). */
+	kept?: number;
 	/** Outside the session: whether the capture holds the last session's closes. */
 	settled?: boolean;
 }
@@ -736,6 +741,7 @@ export class PriceStore {
 					report.priced += count.priced;
 					report.unanswered += count.unanswered;
 					if (count.behind) report.behind = (report.behind ?? 0) + count.behind;
+					if (count.kept) report.kept = (report.kept ?? 0) + count.kept;
 					if ('error' in result) {
 						if (this.#refused(result.error)) report.refused += result.symbols.length;
 						else report.failed += result.symbols.length;
@@ -755,7 +761,8 @@ export class PriceStore {
 		state.last = report;
 		// Only a sweep that heard from Nasdaq says which session it is; one that
 		// was refused or failed outright leaves the last answer standing.
-		if (report.priced > 0) {
+		// A night sweep that kept every held close heard from Nasdaq too.
+		if (report.priced + (report.kept ?? 0) > 0) {
 			state.lastSession = report.session;
 			state.lastCompleteStart = startedAt;
 			// Outside the session, whether this capture can be rested on: the
@@ -778,6 +785,7 @@ export class PriceStore {
 				`priced ${report.priced}, unanswered ${report.unanswered}, failed ${report.failed}, refused ${report.refused}` +
 				`, session ${report.session ?? 'unknown'}, held ${this.#held.size}` +
 				(report.behind ? `, behind ${report.behind}` : '') +
+				(report.kept ? `, kept ${report.kept} closes over night rows` : '') +
 				(report.settled === false ? `, not settled: re-read in ${RESETTLE_MS / 60_000} min` : '') +
 				(report.firstFailure ? `, first failure ${report.firstFailure}` : '') +
 				(refusal

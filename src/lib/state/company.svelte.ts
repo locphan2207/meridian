@@ -50,7 +50,8 @@ const EXTENDED_TTL_MS = 60_000;
  * cadence. The server holds each read a minute (`sources/nasdaq.ts`), so this
  * costs Nasdaq nothing more; it only stops a print landing on the server from
  * waiting up to a minute more to reach the screen. At other hours every third
- * tick, the old minute.
+ * tick, the old minute — the Night Session's (`night`) included, whose answer
+ * is the evening's after-hours print and cannot change before morning.
  */
 const EXTENDED_LIVE_MS = 20_000;
 const IDLE_TICKS = Math.round(EXTENDED_TTL_MS / EXTENDED_LIVE_MS);
