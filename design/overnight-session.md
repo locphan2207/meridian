@@ -1,7 +1,7 @@
 # Overnight: the Night Session and what Meridian shows
 
-Status: **Part A is a fix list, for the lead. Part B is a proposal, for the
-owner's approval.** Nothing here is built. Probed 10–11 December 2026; the raw
+Status: **Part A is a fix list, handed to the lead. Part B was approved by the owner on 11
+December 2026, with all five recommendations (section 4).** Nothing here is built. Probed 10–11 December 2026; the raw
 answers are in the appendix.
 
 ## 1. The question
@@ -224,7 +224,7 @@ latent and severe, because a deploy after 21:00 triggers it, so it goes first.
 
 ---
 
-# Part B — the night print (for the owner)
+# Part B — the night print (approved by the owner, 11 December 2026)
 
 Nothing below changes the headline: it stays the regular close and its move at
 every hour, as do the map, the screener, breadth, movers and 5D. The night
@@ -342,7 +342,18 @@ cases (`extendedPrint`, `extendedBasis`, `chart`, `priceStamp`, `session`), the
 source reads, the header's icon, and a 390px check of the header and 1D at night.
 Then one night and one Sunday-evening live check.
 
-## 4. Decisions for the owner
+## 4. Decisions (owner, 11 December 2026)
+
+The owner approved Part B and took every recommendation:
+
+- **Show the night print**, as Part B describes.
+- **"Overnight", with stars.**
+- **1D overnight:** the stored session, dated, before the night trades, then the grey night line.
+- **The rail** shows the close only.
+- **The basis** is the official close the headline shows.
+
+The options as they were put to the owner:
+
 
 1. **Show the night print?** Recommended: yes (Part B). The alternative is to
    "show nothing overnight and say so": Part A only, and the as-of line says
