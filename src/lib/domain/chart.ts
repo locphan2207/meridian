@@ -1,6 +1,7 @@
 import type { ApiBar, ApiExtended, ApiSnapshot, BarRange } from '$lib/data/api';
 import { NONE, monthDay, monthDayYear, num, numOr, pct, readerClock, signed } from './format';
 import type { FiveDay } from './fiveDay';
+import type { OvernightDay } from './overnightDay';
 import { easternInstant } from './intraday';
 import type { Spark } from './relative';
 
@@ -417,7 +418,7 @@ const FIVE_DAYS = 5;
  * sessions plus the baseline close before them; a name with fewer bars than
  * that draws what it has, never padded.
  */
-export function chartWindow(bars: ApiBar[] | undefined, range: BarRange): ApiBar[] {
+export function chartWindow<T extends Pick<ApiBar, 'date'>>(bars: T[] | undefined, range: BarRange): T[] {
 	if (!bars?.length) return [];
 	if (range === '5D') return bars.slice(-FIVE_DAYS);
 
@@ -507,7 +508,7 @@ export function baselineOf(
  * line already starts from. Nothing for a range with no bars.
  */
 export function trendLine(
-	bars: ApiBar[] | undefined,
+	bars: ChartPoint[] | undefined,
 	range: BarRange,
 	prevClose?: number
 ): Spark | undefined {
@@ -663,6 +664,9 @@ export function pointLabel(
  *   `baselineOf`'s rule, and the dashed line's level. Without that close yet
  *   it is measured from the session's first bar, as the line is coloured, and
  *   the label names that bar's time on the reader's clock.
+ *   Overnight, when `1D` draws the stored session (`domain/overnightDay.ts`),
+ *   it is that session's closes, from the same previous close, and its high
+ *   and low are dashes: closes have none.
  * - **`5D` intraday** is the fifteen-minute line `fiveDay` assembled, from its
  *   first point; its high and low are those five sessions' daily bars, whose
  *   range the closes cannot see.
@@ -695,11 +699,13 @@ export interface RangeSummaryInput {
 	prevClose?: number;
 	/** `5D`'s chart (`fiveDay`); `undefined` there while its reads are out. */
 	fiveDay?: FiveDay;
+	/** `1D` overnight: the stored session drawn in place of an empty read (`overnightDay`). */
+	overnight?: Pick<OvernightDay, 'points'>;
 	timeZone?: string;
 }
 
 export function rangeSummary(input: RangeSummaryInput): RangeSummary | undefined {
-	const { range, bars, prevClose, fiveDay, timeZone } = input;
+	const { range, bars, prevClose, fiveDay, overnight, timeZone } = input;
 	if (!bars) return undefined;
 	if (range === '5D' && !fiveDay) return undefined;
 
@@ -709,8 +715,11 @@ export function rangeSummary(input: RangeSummaryInput): RangeSummary | undefined
 	let from: number | undefined;
 
 	if (range === '1D') {
-		const session = intradayDay(bars, undefined).regular;
-		closes = span = session;
+		const regular = overnight ? [] : intradayDay(bars, undefined).regular;
+		const session = overnight ? overnight.points : regular;
+		closes = session;
+		// Fifteen-minute closes have no high or low: a dash, never the highest close.
+		span = regular;
 		if (positive(prevClose)) {
 			from = prevClose;
 			since = 'Since prev close';
