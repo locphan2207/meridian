@@ -31,6 +31,9 @@ import { Resource } from './resource.svelte';
  * still what the toolbar's readout shows on that range. So loading `5D` loads
  * all three; the `1D` read is the one the `1D` chart makes, which is what keeps
  * the two ranges agreeing on today.
+ *
+ * `1D` loads the stored sessions too, but only overnight, when its own read
+ * came back with nothing the day has traded (`loadSessions`).
  */
 
 /** The window the indicators are computed over. A year seeds every one of them. */
@@ -96,6 +99,11 @@ class BarsState {
 		return extended.get(symbol.toUpperCase());
 	}
 
+	/** Whether the extended-hours read has come back, whatever it answered. */
+	extendedSettled(symbol: string): boolean {
+		return extended.settled(symbol.toUpperCase());
+	}
+
 	/** Starts the extended-hours read. Only the page calls it, and only on `1D`. */
 	loadExtended(symbol: string): void {
 		if (!symbol) return;
@@ -126,6 +134,22 @@ class BarsState {
 	/** The intraday sessions stored for `5D`. Pure read. */
 	sessions(symbol: string): ApiIntradayHistory | undefined {
 		return stored.get(symbol.toUpperCase());
+	}
+
+	/**
+	 * Starts the stored-sessions read on `1D`, the read `5D` makes: the page
+	 * calls it only once the `1D` day came back with no regular or pre-market
+	 * bar, overnight, to draw the session that closed (`domain/overnightDay.ts`).
+	 * The same resource and TTL, so a switch to `5D` asks nothing more.
+	 */
+	loadSessions(symbol: string): void {
+		if (!symbol) return;
+		stored.load(symbol.toUpperCase());
+	}
+
+	/** Whether the stored-sessions request has come back, whatever it answered. */
+	sessionsSettled(symbol: string): boolean {
+		return stored.settled(symbol.toUpperCase());
 	}
 
 	/** Whether the stored-sessions request settled with a failure rather than an answer. */
