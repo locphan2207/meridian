@@ -275,7 +275,7 @@ export const SAMPLE_NOTES: ApiNote[] = [
 export const SAMPLE_MACRO: ApiMacro = {
 	today: '2030-06-12',
 	sentence:
-		'The next decision is June 18–19, four sessions away, with the target range at 3.00–3.25% and the Committee’s median path half a point lower by year-end.',
+		'The next decision is June 18–19, four sessions away, with the target range at 3.00–3.25% and the Committee’s median path a quarter point higher by year-end.',
 	rates: { targetLow: 3, targetHigh: 3.25, effr: 3.08, sofr: 3.06, effectiveDate: '2030-06-11' },
 	meetings: [
 		{ start: '2030-01-29', end: '2030-01-30', projections: false, minutes: '2030-02-19' },
@@ -298,10 +298,10 @@ export const SAMPLE_MACRO: ApiMacro = {
 		{ date: '2030-06-19', time: '14:00', eventName: 'Fed Interest Rate Decision', consensus: '3.25%', previous: '3.25%' }
 	],
 	projections: [
-		{ horizon: '2030', percent: 2.625, reported: true },
-		{ horizon: '2031', percent: 2.375, reported: true },
-		{ horizon: '2032', percent: 2.375, reported: true },
-		{ horizon: 'Longer run', percent: 2.875, reported: true }
+		{ horizon: '2030', percent: 3.375, reported: true },
+		{ horizon: '2031', percent: 3.625, reported: true },
+		{ horizon: '2032', percent: 3.625, reported: true },
+		{ horizon: 'Longer run', percent: 3.375, reported: true }
 	],
 	curve: {
 		latest: {
