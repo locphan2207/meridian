@@ -170,7 +170,7 @@
 	}
 </script>
 
-<div class="tab">
+<div class="tab" class:sampled={locked}>
 	{#if locked}
 		<PlusLock
 			feature="earnings"
@@ -525,6 +525,15 @@
 {/snippet}
 
 <style>
+	/*
+	 * Locked, the tab holds the lock card and a sample, and the column
+	 * scrolls them: the tab's own box must not be a scroller, or the
+	 * sample's "Sample data" label would stick to a box that never moves.
+	 */
+	.tab.sampled {
+		overflow: visible;
+	}
+
 	/*
 	 * The tab, as drawn on the canvas (#242): the read and its tiles, the
 	 * reaction history, the income statement, 24px apart inside the drawer's

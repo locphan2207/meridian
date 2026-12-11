@@ -137,7 +137,7 @@
 	}
 </script>
 
-<div class="tab">
+<div class="tab" class:sampled={locked}>
 	{#if failure && !answer && !pending}
 		<ErrorPanel
 			title="Ownership is unavailable"
@@ -453,6 +453,15 @@
 {/snippet}
 
 <style>
+	/*
+	 * Locked, the tab holds the lock card and a sample, and the column
+	 * scrolls them: the tab's own box must not be a scroller, or the
+	 * sample's "Sample data" label would stick to a box that never moves.
+	 */
+	.tab.sampled {
+		overflow: visible;
+	}
+
 	/* Measured against the tab, not the window: see "Width" above. */
 	.tab {
 		container: ownership / inline-size;
