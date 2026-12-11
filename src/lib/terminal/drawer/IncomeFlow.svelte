@@ -16,8 +16,7 @@
 	import { income } from '$lib/state/income.svelte';
 	import { isRefusal } from '$lib/domain/failure';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
-	import PlusLock from '$lib/plus/PlusLock.svelte';
-	import PlusShot from '$lib/plus/PlusShot.svelte';
+	import PlusShowcase from '$lib/plus/PlusShowcase.svelte';
 	import FlowSankey from './FlowSankey.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
@@ -147,16 +146,7 @@
 			<Skeleton width="100%" height="320px" />
 		</div>
 	{:else if refused}
-		<PlusLock
-			feature="earnings"
-			heading="h3"
-			question="{symbol}'s income statement, as a flow"
-			line="The filed income statement as a flow, from revenue by segment to net profit."
-		/>
-		<PlusShot
-			shot="flow"
-			alt="The income statement as a flow for an example company, from revenue by segment through gross and operating profit to net profit."
-		/>
+		<PlusShowcase surface="flow" heading="h3" />
 	{:else if failed}
 		<ErrorPanel
 			title="The filed statement is unavailable"

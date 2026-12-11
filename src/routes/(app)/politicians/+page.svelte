@@ -3,8 +3,7 @@
 	import { WINDOW_DAYS, emptySentence, feedSentence, isSale, longDate, matchesMember } from '$lib/domain/congressFeed';
 	import { isRefusal } from '$lib/domain/failure';
 	import type { ApiPoliticians } from '$lib/data/api';
-	import PlusLock from '$lib/plus/PlusLock.svelte';
-	import PlusShot from '$lib/plus/PlusShot.svelte';
+	import PlusShowcase from '$lib/plus/PlusShowcase.svelte';
 	import ChamberNotice from '$lib/politicians/ChamberNotice.svelte';
 	import Segmented from '$lib/politicians/Segmented.svelte';
 	import SidePanel from '$lib/politicians/SidePanel.svelte';
@@ -39,9 +38,9 @@
 	 * ## Plus
 	 *
 	 * A reader without `congress` is refused `402` before the read, and the
-	 * view is the lock card and a product screenshot of the feed under it, as
-	 * on a member page (owner, 11 December 2026: a picture of example data,
-	 * `PlusShot`).
+	 * view is the Plus showcase, as on a member page (owner, 11 December
+	 * 2026: what the feed is for and product shots of example data,
+	 * `PlusShowcase`).
 	 *
 	 * `sample` is the screenshot's example feed — made-up members, handed in
 	 * by `/dev/plus-shots`; the router never passes it. With it the page reads
@@ -229,17 +228,9 @@
 -->
 <ViewScroll>
 	{#if refused}
-		<!-- Locked: the lock card, and a picture of the feed under it, as on a member page. -->
+		<!-- Locked: the Plus showcase is the view, as on a member page. -->
 		<div class="island refused">
-			<PlusLock
-				feature="congress"
-				question="What has the House been trading?"
-				line="Every periodic transaction report in 14, 30 or 90 days, read from the Clerk’s PDFs — the most active members, the filing delay, and a page for each sitting member with their latest annual holdings."
-			/>
-			<PlusShot
-				shot="politicians"
-				alt="The Congress feed with made-up members: their trades with amounts as filed, the most active members and the filing delay."
-			/>
+			<PlusShowcase surface="politicians" />
 		</div>
 	{:else}
 	<!-- The headline island: the eyebrow, the sentence and the member search.
@@ -460,8 +451,7 @@
 		background: var(--accent-hover);
 	}
 
-	/* Locked: the lock card is the view. */
-	/* Locked: the lock card and the picture under it, scrolling here from
+	/* Locked: the Plus showcase, scrolling here from
 	   768, where the view itself does not scroll. */
 	.refused {
 		flex: none;

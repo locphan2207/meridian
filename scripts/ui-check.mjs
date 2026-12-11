@@ -1589,37 +1589,43 @@ async function condensedMove(page, where) {
  * short screen would go unnoticed at the 900px the widths above use.
  */
 /**
- * What a locked surface must be (owner, 10–11 December 2026): the lock card,
- * and under it a product screenshot of the feature — an `<img>` from
- * `/plus/` (`plus/PlusShot`, taken by `npm run plus:shots` from example
- * data), with `alt` text, lazy, captioned "example data" — and nothing else
- * of the feature: no figure, row or date of the open name. Returns what is
- * wrong, empty when nothing is. `auto` is a whole view, whose lock island
- * holds both.
+ * What a locked surface must be (owner, 10–11 December 2026): the Plus
+ * showcase (`plus/PlusShowcase`) — a headline, the lock's buttons (the
+ * primary and "What's in Plus") and the product shots framed on their stage:
+ * a desktop `<img>` from `/plus/` in the browser window and a phone `<img>`
+ * from `/plus/` in the phone, each with `alt` text and lazy, and the
+ * "Preview · example data" chip — and nothing else of the feature: no
+ * figure, row or date of the open name. Returns what is wrong, empty when
+ * nothing is. `auto` is a whole view, whose island holds the showcase.
  */
-async function lockedWithShot(page, root) {
+async function lockedShowcase(page, root) {
 	return page.evaluate((sel) => {
-		const panel = sel === 'auto' ? document.querySelector('[data-plus-shot]')?.closest('.island') : document.querySelector(sel);
-		const lock = panel?.querySelector('section.lock');
-		if (!panel || !lock) return ['no lock card'];
-		const shots = [...panel.querySelectorAll('figure[data-plus-shot]')];
-		if (!shots.length) return ['no product screenshot'];
+		const panel = sel === 'auto' ? document.querySelector('[data-plus-showcase]')?.closest('.island') : document.querySelector(sel);
+		const lock = panel?.querySelector('section[data-plus-showcase]');
+		if (!panel || !lock) return ['no showcase'];
 		const out = [];
-		for (const shot of shots) {
-			const img = shot.querySelector('picture > img');
-			const name = shot.dataset.plusShot;
-			if (!img || !/^\/plus\/[a-z]+-desktop\.webp$/.test(img.getAttribute('src') ?? '')) out.push(`${name}: no <img> from /plus/`);
-			if (!shot.querySelector('picture > source[srcset^="/plus/"][srcset$="-phone.webp"]')) out.push(`${name}: no phone shot`);
-			if (!img?.alt?.trim()) out.push(`${name}: no alt text`);
-			if (img?.loading !== 'lazy') out.push(`${name}: not lazy`);
-			if (!/example data/i.test(shot.querySelector('figcaption')?.textContent ?? '')) out.push(`${name}: no "example data" caption`);
+		if (!lock.querySelector('h2, h3')?.textContent?.trim()) out.push('no headline');
+		if (!lock.querySelector('.btn.primary')) out.push('no primary button');
+		if (!lock.querySelector('a.btn.secondary[href="/plus"], a.btn.secondary[href^="/plus"]')) out.push('no "What\'s in Plus"');
+		const stage = lock.querySelector('figure.stage[data-plus-shot]');
+		if (!stage) return [...out, 'no product shot'];
+		const desk = stage.querySelector('.window img');
+		const phone = stage.querySelector('.device img');
+		if (!stage.querySelector('.window .bar')) out.push('no browser window frame');
+		if (!desk || !/^\/plus\/[a-z]+-desktop\.webp$/.test(desk.getAttribute('src') ?? '')) out.push('no desktop shot from /plus/');
+		if (!phone || !/^\/plus\/[a-z]+-phone\.webp$/.test(phone.getAttribute('src') ?? '')) out.push('no phone shot from /plus/');
+		for (const img of [desk, phone].filter(Boolean)) {
+			if (!img.alt?.trim()) out.push(`${img.getAttribute('src')}: no alt text`);
+			if (img.loading !== 'lazy') out.push(`${img.getAttribute('src')}: not lazy`);
 		}
+		const chip = stage.querySelector('figcaption')?.textContent ?? '';
+		if (!/preview/i.test(chip) || !/example data/i.test(chip)) out.push('no "Preview · example data" chip');
 		const walk = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
 		while (walk.nextNode()) {
 			const node = walk.currentNode;
 			const text = node.textContent?.trim();
 			const el = node.parentElement;
-			if (!text || !el || lock.contains(node) || el.closest('figure[data-plus-shot], [aria-hidden="true"]')) continue;
+			if (!text || !el || lock.contains(node) || el.closest('[aria-hidden="true"]')) continue;
 			// The member page's way back to the feed stands beside its lock.
 			if (el.closest('a.back')) continue;
 			if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
@@ -1630,9 +1636,9 @@ async function lockedWithShot(page, root) {
 }
 
 /**
- * Every screenshot on the page, scrolled to and loaded: the file each one
- * drew (the phone's under 768) and whether it decoded. Lazy images load only
- * near the viewport, so each is brought into view first.
+ * Every product shot on the page, scrolled to and loaded: the file each one
+ * drew and whether it decoded. Lazy images load only near the viewport, so
+ * each is brought into view first.
  */
 async function shotsLoaded(page) {
 	const figures = page.locator('figure[data-plus-shot] img');
@@ -1644,6 +1650,11 @@ async function shotsLoaded(page) {
 		out.push(await img.evaluate((el) => ({ src: el.currentSrc.replace(location.origin, ''), ok: el.complete && el.naturalWidth > 0 })));
 	}
 	return out;
+}
+
+/** Both frames drew: the browser window's desktop shot and the phone's. */
+function bothFrames(drawn) {
+	return drawn.length === 2 && drawn.every((d) => d.ok) && drawn[0].src.endsWith('-desktop.webp') && drawn[1].src.endsWith('-phone.webp');
 }
 
 /** Every drawer tab at a phone's width: the three checks, and the chain's heads. */
@@ -1687,15 +1698,13 @@ async function phoneTabs(page, where, log) {
 		 * no live Insider or Institutional view, history section, statement or
 		 * Share to check.
 		 */
-		if (['earnings', 'ownership', 'notes'].includes(tab) && (await page.locator('#drawer-panel section.lock').count()) > 0) {
-			const wrong = await lockedWithShot(page, '#drawer-panel');
-			check(`${where}: the locked ${tab} tab is the lock card and its product screenshot`, wrong.length === 0, wrong.slice(0, 6));
+		if (['earnings', 'ownership', 'notes'].includes(tab) && (await page.locator('#drawer-panel section[data-plus-showcase]').count()) > 0) {
+			const wrong = await lockedShowcase(page, '#drawer-panel');
+			check(`${where}: the locked ${tab} tab is the Plus showcase and its framed shots`, wrong.length === 0, wrong.slice(0, 6));
 			const drawn = await shotsLoaded(page);
-			check(
-				`${where}: the locked ${tab} tab's screenshots load, the phone's at this width`,
-				drawn.length > 0 && drawn.every((d) => d.ok && d.src.endsWith('-phone.webp')),
-				drawn
-			);
+			check(`${where}: the locked ${tab} tab's shots load, the window's and the phone's`, bothFrames(drawn), drawn);
+			const across = await sideways(page);
+			check(`${where}: the locked ${tab} tab does not scroll sideways`, across.length === 0, across.slice(0, 6));
 			await shot(page, `${where.replace(' ', '-')}-${tab}-lock`);
 			continue;
 		}
@@ -2401,13 +2410,13 @@ async function phonePlusLocks(browser) {
 	await open(page, '/terminal/NVDA?tab=notes');
 	await page.waitForSelector('[data-notes-state="locked"]', { timeout: 20000 }).catch(() => {});
 	check('phone: Free notes draw the lock', (await page.locator('[data-notes-state="locked"]').count()) === 1);
-	const freeNotes = await lockedWithShot(page, '#drawer-panel');
-	check('phone: Free notes are the lock card and its product screenshot', freeNotes.length === 0, freeNotes.slice(0, 6));
+	const freeNotes = await lockedShowcase(page, '#drawer-panel');
+	check('phone: Free notes are the Plus showcase and its framed shots', freeNotes.length === 0, freeNotes.slice(0, 6));
 	await three('phone: notes lock');
 
-	// The three views, locked for Free: the lock card and the picture, the
-	// phone's shot, the button on the first screen; and no feature read is
-	// asked for beyond the route's own refusal.
+	// The three views, locked for Free: the showcase and its framed shots,
+	// the button on the first screen; and no feature read is asked for
+	// beyond the route's own refusal.
 	const featureReads = [];
 	page.on('request', (r) => {
 		if (/\/api\/(income|politicians\/[A-Z]\d{6}\/portrait)/.test(r.url())) featureReads.push(r.url());
@@ -2419,12 +2428,12 @@ async function phonePlusLocks(browser) {
 	]) {
 		await open(page, path);
 		await page.waitForSelector('figure[data-plus-shot]', { timeout: 20000 }).catch(() => {});
-		const wrong = await lockedWithShot(page, 'auto');
-		check(`phone: Free ${name} is the lock card and its product screenshot`, wrong.length === 0, wrong.slice(0, 6));
-		const first = await page.locator('section.lock .btn.primary').first().boundingBox();
+		const wrong = await lockedShowcase(page, 'auto');
+		check(`phone: Free ${name} is the Plus showcase and its framed shots`, wrong.length === 0, wrong.slice(0, 6));
+		const first = await page.locator('section[data-plus-showcase] .btn.primary').first().boundingBox();
 		check(`phone: the ${name} lock's button is on the first screen`, !!first && first.y + first.height <= 844, { first });
 		const drawn = await shotsLoaded(page);
-		check(`phone: the ${name} lock's screenshot loads, the phone's`, drawn.length === 1 && drawn[0].ok && drawn[0].src.endsWith('-phone.webp'), drawn);
+		check(`phone: the ${name} showcase's shots load, the window's and the phone's`, bothFrames(drawn), drawn);
 		await three(`phone: ${name} lock`);
 	}
 	check('phone: a lock asks for no feature data of its own', featureReads.length === 0, featureReads.slice(0, 4));
@@ -2453,8 +2462,8 @@ async function phonePlusLocks(browser) {
 
 	await open(page, '/terminal/NVDA?tab=notes');
 	await page.waitForSelector('[data-notes-state="locked"]', { timeout: 20000 }).catch(() => {});
-	const keptAlone = await lockedWithShot(page, '#drawer-panel');
-	check('phone: kept notes stay behind the lock — only the screenshot, no count, no date', keptAlone.length === 0, keptAlone.slice(0, 6));
+	const keptAlone = await lockedShowcase(page, '#drawer-panel');
+	check('phone: kept notes stay behind the lock — only the showcase, no count, no date', keptAlone.length === 0, keptAlone.slice(0, 6));
 	check('phone: no kept note text on the lock', (await page.locator('#drawer-panel', { hasText: 'Kept through the lapse' }).count()) === 0);
 	await three('phone: kept notes');
 
@@ -2562,8 +2571,8 @@ async function phonePreview(browser) {
 		chip
 	);
 	await page.getByRole('tab', { name: /Ownership/ }).first().click();
-	await page.waitForSelector('section.lock', { timeout: 30000 }).catch(() => {});
-	check('phone: Free in preview draws the Ownership lock, server-cut', (await page.locator('section.lock').count()) >= 1);
+	await page.waitForSelector('section[data-plus-showcase]', { timeout: 30000 }).catch(() => {});
+	check('phone: Free in preview draws the Ownership lock, server-cut', (await page.locator('section[data-plus-showcase]').count()) >= 1);
 	await three('phone: preview free lock');
 
 	await page.locator('[data-preview-control] button').first().click();
@@ -2588,7 +2597,7 @@ async function phonePreview(browser) {
 	);
 	await page.getByRole('tab', { name: /Ownership/ }).first().click();
 	await sleep(4000);
-	check('phone: Plus in preview opens the Ownership tab whole', (await page.locator('section.lock').count()) === 0);
+	check('phone: Plus in preview opens the Ownership tab whole', (await page.locator('section[data-plus-showcase]').count()) === 0);
 	await assertClean(log, 'phone: Plus preview', { maxPerEndpoint: 24 });
 	await context.close();
 

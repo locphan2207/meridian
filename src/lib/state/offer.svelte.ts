@@ -21,7 +21,7 @@ import { session } from './session.svelte';
  * terminal shows, by the layout's `afterNavigate`: the page's first route is
  * `initial` and is remembered without counting as "opened since load", so
  * the card can never appear as a page loads. A lock card on screen holds it
- * back (`lockShown`, from `PlusLock`). The first time it is due it is
+ * back (`lockShown`, from `PlusShowcase`). The first time it is due it is
  * recorded as `shown`, so it is once per browser; it stays for this page's
  * life until closed or a sign-up.
  *

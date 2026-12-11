@@ -4,9 +4,9 @@
 	 * `data/samples.ts` — Example Corp (`EXMPL`), made-up holders, insiders
 	 * and House members, a 2029–2031 sample year — for
 	 * `scripts/plus-shots.mjs` to photograph (`npm run plus:shots`). The
-	 * pictures are what a lock shows under its card (`plus/PlusShot`; owner,
-	 * 11 December 2026: "the pictures that is like a product advertisement
-	 * screenshots").
+	 * pictures are what a locked feature's showcase frames in a browser window
+	 * and a phone (`plus/PlusShowcase`; owner, 11 December 2026: "the
+	 * pictures that is like a product advertisement screenshots").
 	 *
 	 * The features are the app's own components and pages, handed the sample
 	 * through their `sample` prop, so a picture is the product as it is drawn
@@ -49,7 +49,7 @@
 		income: SAMPLE_INCOME
 	};
 	const record = { symbol: SAMPLE_SYMBOL, settled: true, newsSettled: true };
-	const tab = $derived(['earnings', 'ownership', 'notes'].includes(data.shot));
+	const tab = $derived(['earnings', 'ownership', 'holders', 'notes'].includes(data.shot));
 </script>
 
 <svelte:head>
@@ -62,6 +62,8 @@
 			<EarningsTab symbol={SAMPLE_SYMBOL} {record} sample={earnings} />
 		{:else if data.shot === 'ownership'}
 			<OwnershipTab symbol={SAMPLE_SYMBOL} sample={{ record: SAMPLE_OWNERSHIP, view: 'insider' }} />
+		{:else if data.shot === 'holders'}
+			<OwnershipTab symbol={SAMPLE_SYMBOL} sample={{ record: SAMPLE_OWNERSHIP, view: 'institutional' }} />
 		{:else if data.shot === 'notes'}
 			<NotesTab symbol={SAMPLE_SYMBOL} headline={SAMPLE_HEADLINE} sample={{ notes: SAMPLE_NOTES, headline: SAMPLE_HEADLINE }} />
 		{:else if data.shot === 'macro'}
@@ -86,8 +88,10 @@
 		min-width: 0;
 	}
 
-	/* A drawer tab sits on the panel, as in the drawer. */
+	/* A drawer tab sits on the panel, as in the drawer — to the foot of the
+	   picture, when the tab is shorter than its frame. */
 	.frame.tab {
+		min-height: 100vh;
 		background: var(--panel);
 	}
 
