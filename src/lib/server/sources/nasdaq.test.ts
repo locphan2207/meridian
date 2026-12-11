@@ -4,6 +4,7 @@ import { UpstreamError } from '../http';
 import {
 	calendarPrints,
 	closeBlock,
+	currentSession,
 	earningsDateAnswer,
 	fromEasternWall,
 	historyPlan,
@@ -16,6 +17,7 @@ import {
 	searchPlan,
 	statementQuarters,
 	summaryOf,
+	tablePrint,
 	watchlistAnswer
 } from './nasdaq';
 import { NIGHT_0132, NIGHT_2142, PAUSE_2030, THURSDAY_CLOSE } from './nasdaqNight.fixture';
@@ -202,6 +204,46 @@ describe('parseWatchlist in the Night Session (10–11 December 2026)', () => {
 			lastClose: 19.41,
 			closeDate: '2026-12-10'
 		});
+	});
+});
+
+describe('currentSession', () => {
+	// Thursday 10 December 2026 and the night after, Eastern (UTC−5).
+	const et = (day: number, hh: number, mm = 0) => new Date(Date.UTC(2026, 11, day, hh + 5, mm));
+
+	it('is the evening\'s after hours through the 20:00–21:00 pause', () => {
+		expect(currentSession(et(10, 16, 0))).toBe('post');
+		expect(currentSession(et(10, 20, 30))).toBe('post');
+		expect(currentSession(et(10, 20, 59))).toBe('post');
+	});
+
+	it('is the night from 21:00 to 04:00, then the pre-market', () => {
+		expect(currentSession(et(10, 21, 0))).toBe('night');
+		expect(currentSession(et(10, 21, 42))).toBe('night');
+		expect(currentSession(et(11, 1, 30))).toBe('night');
+		expect(currentSession(et(11, 3, 59))).toBe('night');
+		expect(currentSession(et(11, 4, 0))).toBe('pre');
+		expect(currentSession(et(11, 9, 30))).toBe('closed');
+	});
+});
+
+describe('tablePrint', () => {
+	it("takes the consolidated cell's price while it has one", () => {
+		expect(tablePrint('$349.0493 +4.7593 (+1.38%)', '$349.0493')).toBe(349.0493);
+		expect(tablePrint('$20.7', '$20.7')).toBe(20.7);
+	});
+
+	it("takes the trades table's first row once the cell is empty, from 20:00 (10 December 2026, 20:30 ET)", () => {
+		// AAPL: the row empty, the first trade 19:59:56 at $341.20.
+		expect(tablePrint(undefined, '$341.2')).toBe(341.2);
+		expect(tablePrint('', '$ 125.15')).toBe(125.15);
+		expect(tablePrint(null, '$341.2')).toBe(341.2);
+	});
+
+	it('is nothing with neither', () => {
+		expect(tablePrint(undefined, undefined)).toBeUndefined();
+		expect(tablePrint('', '')).toBeUndefined();
+		expect(tablePrint(null, '$0')).toBeUndefined();
 	});
 });
 
