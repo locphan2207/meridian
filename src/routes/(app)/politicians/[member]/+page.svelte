@@ -121,11 +121,11 @@
 				question="What has this member been trading?"
 				line="A page for each sitting member of the House: six months of trades as a timeline and a table, the filings behind them, and the holdings on their latest annual report."
 			/>
+			<PlusShot
+				shot="member"
+				alt="A member page for a made-up member of the House: six months of trades as a timeline and a table, the most traded issuers and the filings."
+			/>
 		</div>
-		<PlusShot
-			shot="member"
-			alt="A member page for a made-up member of the House: six months of trades as a timeline and a table, the most traded issuers and the filings."
-		/>
 	{:else if !view && failure}
 		<div class="island">
 			<ErrorPanel title="This member’s page is unavailable" detail={failure.message} onretry={retry} />
@@ -597,7 +597,7 @@
 		margin: 16px;
 	}
 
-	/* The lock in the page's place (#361): the back link, then the card. */
+	/* The lock in the page's place (#361): the back link, the card, then a picture of a member page. */
 	.refused {
 		display: flex;
 		flex-direction: column;
