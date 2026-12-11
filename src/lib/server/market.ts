@@ -31,10 +31,10 @@ import {
 import { clockSession, dayMove } from '$lib/domain/dayMove';
 import { easternOf } from '$lib/domain/intraday';
 import { extendedMove } from '$lib/domain/extendedBasis';
-import { extendedSessionDate, pickExtendedPrint } from '$lib/domain/extendedPrint';
+import { extendedSessionDate, pickExtendedPrint, pickNightPrint } from '$lib/domain/extendedPrint';
 import { confirmClose, lastSessionDate, type ClosedHeadline } from '$lib/domain/lastSession';
 import type { Tier } from '$lib/domain/priceStore';
-import { sessionOf, type TapeSession } from '$lib/domain/session';
+import { sessionAt, sessionOf, type TapeSession } from '$lib/domain/session';
 import { sessionRange, type SessionRange } from '$lib/domain/sessionRange';
 import { sameReport } from '$lib/domain/finvizShort';
 import { perShareShown } from '$lib/domain/splits';
@@ -267,10 +267,22 @@ function quoteClose(q: nasdaq.NasdaqQuote): ClosedHeadline | undefined {
  * read is the one whose failure fails the answer, because it also carries the
  * close; the chart's failing leaves the table's print, judged against a 16:00
  * close.
+ *
+ * **The Night Session** (21:00–04:00 ET; owner, 11 December 2026,
+ * `design/overnight-session.md` Part B) has no table. Its print is the quote
+ * page's `primaryData`, under its own stamp and checked against the chart's
+ * night minutes, else the chart's newest night minute (`pickNightPrint`) —
+ * and only on a night the market calendar states (`sessionAt`, from its
+ * `pmOpenRaw`), so Sunday 21:00 needs no rule and a wrong inference reads as
+ * no night. It is measured from the same official close as after hours, the
+ * headline's. Before the first night trade, on a night the calendar does not
+ * state, or with any of those reads failed, the evening's after-hours print
+ * stays, answered as `post`.
  */
 export async function extendedHours(symbol: string): Promise<nasdaq.Extended | null> {
 	const sym = symbol.toUpperCase();
-	const [table, chart] = await Promise.allSettled([
+	const night = nasdaq.currentSession() === 'night';
+	const [table, chart, page, calendar] = await Promise.allSettled([
 		nasdaq.extendedHours(sym, async () => {
 			await prices.ready();
 			const stored = prices.price(sym);
@@ -284,19 +296,45 @@ export async function extendedHours(symbol: string): Promise<nasdaq.Extended | n
 			return c?.date ? { date: c.date, px: c.px } : undefined;
 		}),
 		// Between 09:30 and 16:00 there is no print to weigh, and no read is made.
-		nasdaq.currentSession() === 'closed' ? Promise.resolve(undefined) : nasdaq.extendedLast(sym)
+		nasdaq.currentSession() === 'closed' ? Promise.resolve(undefined) : nasdaq.extendedLast(sym),
+		// The night print's reads: the quote page (held 30 s) and the calendar
+		// (five minutes, shared), only in the Night Session's hours.
+		night ? nasdaq.quote(sym) : Promise.resolve(undefined),
+		night ? nasdaq.marketCalendar() : Promise.resolve(undefined)
 	]);
 	if (table.status === 'rejected') throw table.reason;
 	const read = table.value;
 	if (!read || read.session === 'closed') return read;
 
 	const { close } = read;
-	const rest: nasdaq.Extended = { symbol: read.symbol, session: read.session, at: read.at, refreshMs: read.refreshMs };
-	// The Night Session's answer is the evening's after-hours print, weighed as
-	// one (`nasdaq.currentSession`); only its name on the wire is the night's.
-	const measured = read.session === 'night' ? 'post' : read.session;
 	const day = chart.status === 'fulfilled' ? chart.value : undefined;
 	const now = new Date();
+
+	if (read.session === 'night') {
+		const stated = calendar.status === 'fulfilled' ? calendar.value : undefined;
+		const q = page.status === 'fulfilled' ? page.value : undefined;
+		const print =
+			sessionAt(stated, easternOf(now.getTime())) === 'night'
+				? pickNightPrint({ quote: q ? { status: q.marketStatus, px: q.px, stamp: q.stamp } : undefined, chart: day?.night, now })
+				: undefined;
+		if (print) {
+			return {
+				symbol: read.symbol,
+				session: 'night',
+				at: read.at,
+				px: print.px,
+				...extendedMove('night', print.px, close, now),
+				tradedAt: print.tradedAt,
+				// The read it came from: the quote page's 30 s hold, or the chart's minute.
+				refreshMs: print.from === 'chart' && day ? day.refreshMs : nasdaq.QUOTE_HOLD_MS
+			};
+		}
+	}
+
+	// The Night Session before its first trade keeps the evening's after-hours
+	// print, weighed and answered as one (`nasdaq.currentSession`).
+	const measured = read.session === 'night' ? 'post' : read.session;
+	const rest: nasdaq.Extended = { symbol: read.symbol, session: measured, at: read.at, refreshMs: read.refreshMs };
 	const picked = pickExtendedPrint({
 		session: measured,
 		table: { px: read.px, tradedAt: read.tradedAt },
@@ -376,6 +414,16 @@ export async function bars(symbol: string, range: string): Promise<Bar[]> {
 	const sym = symbol.toUpperCase();
 	if (range === '1D') return nasdaq.intraday(sym);
 	return dailyBars(sym, RANGE_DAYS[range] ?? RANGE_DAYS['3M']);
+}
+
+/**
+ * Whether Nasdaq lists `symbol` at all — its asset-class read, cached and
+ * already made by any chart read of it. For `/api/bars`, which notes a name
+ * that answered no bars (`1D` from 21:00, before its first night minute) only
+ * when it is a real listing.
+ */
+export async function isListing(symbol: string): Promise<boolean> {
+	return (await nasdaq.assetClass(symbol.toUpperCase())) !== null;
 }
 
 /**

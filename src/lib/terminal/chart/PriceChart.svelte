@@ -585,7 +585,13 @@
 		points.length && last
 			? `${symbol}, ${range}: ${num(points[0].close)} to ${num(last.close)}` +
 					(change(last) ? `, ${change(last)}` : '') +
-					(last.session === 'post' ? ' after hours' : last.session === 'pre' ? ' pre-market' : '')
+					(last.session === 'post'
+						? ' after hours'
+						: last.session === 'pre'
+							? ' pre-market'
+							: last.session === 'night'
+								? ' overnight'
+								: '')
 			: closeOnly
 				? `${symbol}, ${range}: ${closeOnly.note}`
 				: `${symbol} price chart`

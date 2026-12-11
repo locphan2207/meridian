@@ -45,10 +45,10 @@ describe('dayNotBegun', () => {
 		expect(dayNotBegun([minute('2026-12-11', 250, 'pre')])).toBe(false);
 	});
 
-	it('reads `session` explicitly: a post bar, or a night bar a later change adds, is not the day begun', () => {
+	it('reads `session` explicitly: a post bar is not the day begun; a night bar is (B4)', () => {
 		expect(dayNotBegun([minute('2026-12-10', 1000, 'post')])).toBe(true);
-		const night = { ...minute('2026-12-10', 1290), session: 'night' } as unknown as ApiBar;
-		expect(dayNotBegun([night])).toBe(true);
+		const night: ApiBar = { ...minute('2026-12-10', 1290), session: 'night' };
+		expect(dayNotBegun([night])).toBe(false);
 	});
 });
 
@@ -80,9 +80,11 @@ describe('overnightDay', () => {
 		expect(overnightDay([minute('2026-12-11', 600)], store, DAILY)).toBeUndefined();
 	});
 
-	it('still applies beside post or night bars', () => {
-		const night = { ...minute('2026-12-10', 1290), session: 'night' } as unknown as ApiBar;
-		expect(overnightDay([night], store, DAILY)?.date).toBe('2026-12-10');
+	it('still applies beside post bars, and gives way once the night has a bar (owner, decision 3)', () => {
+		expect(overnightDay([minute('2026-12-10', 1000, 'post')], store, DAILY)?.date).toBe('2026-12-10');
+		const night: ApiBar = { ...minute('2026-12-10', 1290), session: 'night' };
+		expect(overnightDay([night], store, DAILY)).toBeUndefined();
+		expect(overnightClose([night], DAILY)).toBeUndefined();
 	});
 
 	it('is undefined while a read is out', () => {

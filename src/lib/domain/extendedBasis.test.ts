@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extendedMove, tableTradeTime } from './extendedBasis';
+import { extendedMove, nightDateOf, tableTradeTime } from './extendedBasis';
 
 // October 2026 is EDT (UTC-4). Tue 27 Oct, 20:00 ET = 2026-10-28T00:00Z.
 const at = (iso: string) => new Date(iso);
@@ -131,5 +131,63 @@ describe('tableTradeTime', () => {
 		expect(tableTradeTime('post', { time: '17:30:00', price: 10 }, 10, '2026-11-05', NOV5)).toBeUndefined();
 		expect(tableTradeTime('post', { time: '4:30 PM', price: 10 }, 10, '2026-11-05', NOV5)).toBeUndefined();
 		expect(tableTradeTime('post', undefined, 10, '2026-11-05', NOV5)).toBeUndefined();
+	});
+});
+
+/**
+ * The night print's basis (`design/overnight-session.md`, B1): the last
+ * official close — today's before midnight, the last before today after it
+ * and on Sunday night — and never Nasdaq's own change. AAPL, 10–11 December
+ * 2026: Thursday's official close $341.43, the night print $340.53 at 21:40
+ * and $341.81 at 01:30 (Nasdaq: −0.90 and +0.38 from the same close).
+ */
+describe('extendedMove — the night', () => {
+	const THU = { date: '2026-12-10', px: 341.43 };
+
+	it('21:40 Thursday: from Thursday’s close', () => {
+		expect(extendedMove('night', 340.53, THU, new Date('2026-12-10T21:40:00-05:00'))).toEqual({ change: -0.9, pct: -0.26 });
+	});
+
+	it('01:30 Friday: from Thursday’s close, the last before today', () => {
+		expect(extendedMove('night', 341.81, THU, new Date('2026-12-11T01:30:00-05:00'))).toEqual({ change: 0.38, pct: 0.11 });
+	});
+
+	it('21:40 with a close a session stale is a dash, never Wednesday’s', () => {
+		expect(extendedMove('night', 340.53, { date: '2026-12-09', px: 352.27 }, new Date('2026-12-10T21:40:00-05:00'))).toEqual({});
+	});
+
+	it('Sunday 21:30: from Friday’s close', () => {
+		expect(extendedMove('night', 343.4, { date: '2026-12-11', px: 340 }, new Date('2026-12-13T21:30:00-05:00'))).toEqual({
+			change: 3.4,
+			pct: 1
+		});
+	});
+});
+
+describe('nightDateOf', () => {
+	it('dates a night by its own stamp: the evening is the next day’s night, Sunday’s Monday’s', () => {
+		expect(nightDateOf(new Date('2026-12-10T21:00:00-05:00'))).toBe('2026-12-11');
+		expect(nightDateOf(new Date('2026-12-11T03:59:00-05:00'))).toBe('2026-12-11');
+		expect(nightDateOf(new Date('2026-12-13T21:30:00-05:00'))).toBe('2026-12-14');
+		expect(nightDateOf(new Date('2026-12-31T23:00:00-05:00'))).toBe('2027-01-01');
+		expect(nightDateOf(new Date('2026-12-10T20:30:00-05:00'))).toBeUndefined();
+		expect(nightDateOf(new Date('2026-12-11T04:00:00-05:00'))).toBeUndefined();
+	});
+});
+
+describe('tableTradeTime — the night', () => {
+	it('dates a night time by the night it is in, Sunday’s included', () => {
+		const sunday = new Date('2026-12-13T21:45:00-05:00');
+		expect(tableTradeTime('night', { time: '21:30:05', price: 343.4 }, 343.4, undefined, sunday)).toBe(
+			Date.parse('2026-12-13T21:30:05-05:00')
+		);
+		const friday = new Date('2026-12-11T01:30:00-05:00');
+		expect(tableTradeTime('night', { time: '23:10:00', price: 1 }, 1, undefined, friday)).toBe(
+			Date.parse('2026-12-10T23:10:00-05:00')
+		);
+		expect(tableTradeTime('night', { time: '01:29:00', price: 1 }, 1, undefined, friday)).toBe(
+			Date.parse('2026-12-11T01:29:00-05:00')
+		);
+		expect(tableTradeTime('night', { time: '19:59:56', price: 1 }, 1, undefined, friday)).toBeUndefined();
 	});
 });

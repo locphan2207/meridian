@@ -28,6 +28,7 @@ const BASIS_WORDS: Record<NoteBasis, string | undefined> = {
   close: "close",
   post: "after hours",
   pre: "pre-market",
+  night: "overnight",
 };
 
 /**

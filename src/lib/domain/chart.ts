@@ -90,6 +90,37 @@ function eastern(ms: number): Eastern {
 
 const inSession = (minutes: number) => minutes >= SESSION_OPEN && minutes <= SESSION_CLOSE;
 
+/** The Night Session opens at 21:00 ET, the evening before the day it trades for. */
+const NIGHT_OPEN = 21 * 60;
+/** Where 21:00 the evening before sits on a trade day's clock: three hours before its midnight. */
+const NIGHT_FROM = NIGHT_OPEN - 24 * 60;
+
+/** `YYYY-MM-DD` one calendar day on, or back. */
+function shiftDate(date: string, days: number): string {
+	const [y, m, d] = date.split('-').map(Number);
+	return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/**
+ * The trade date an intraday instant belongs to: its own Eastern date, except
+ * from 21:00, which is the Night Session of the next calendar day's trade
+ * date — Sunday 21:30 is Monday's (`design/overnight-session.md`, B4).
+ */
+function tradeDay(ms: number): string {
+	const e = eastern(ms);
+	return e.minutes >= NIGHT_OPEN ? shiftDate(e.date, 1) : e.date;
+}
+
+/**
+ * An instant's place on its trade day's clock, in minutes after that day's
+ * midnight — negative for the evening before (21:00 is −180), so a night line
+ * and the session that follows it share one axis.
+ */
+function dayMinutes(ms: number, day: string): number {
+	const e = eastern(ms);
+	return e.date === day ? e.minutes : e.date === shiftDate(day, -1) ? e.minutes - 24 * 60 : e.minutes;
+}
+
 /* ---- Folding in the live price ----------------------------------------- */
 
 /** What `withLatest` needs from a snapshot. */
@@ -198,8 +229,11 @@ export function withLatest(
 
 /** The stretch of the Eastern clock a `1D` chart spans, in minutes after midnight. */
 export interface DayWindow {
+	/** Negative from the evening before: 21:00 is −180 (`NIGHT_FROM`). */
 	from: number;
 	to: number;
+	/** The trade date the window is on, `YYYY-MM-DD`, when a night widens it to the evening before. */
+	day?: string;
 }
 
 /** The regular session alone: what `1D` spans with no extended bars to draw. */
@@ -210,7 +244,11 @@ export interface IntradayDay {
 	bars: ApiBar[];
 	/** The regular session — coloured, washed, and the only part the readout reads. */
 	regular: ApiBar[];
-	/** Pre-market bars drawn grey to the left. Empty once the session has opened. */
+	/**
+	 * The grey line to the left: the Night Session's bars (from 21:00 the
+	 * evening before) and the pre-market's, in that order. Empty once the
+	 * session has opened.
+	 */
 	pre: ApiBar[];
 	/** After-hours bars drawn grey to the right. */
 	post: ApiBar[];
@@ -243,7 +281,7 @@ export function withExtendedPrint(
 ): ApiBar[] | undefined {
 	if (!extended || !print || !positive(print.px) || print.tradedAt === undefined) return extended;
 	const session = print.session;
-	if (session !== 'pre' && session !== 'post') return extended;
+	if (session !== 'pre' && session !== 'post' && session !== 'night') return extended;
 	if (!Number.isFinite(print.tradedAt)) return extended;
 
 	const at = eastern(print.tradedAt);
@@ -255,19 +293,25 @@ export function withExtendedPrint(
 		}
 	}
 	const last = index >= 0 ? extended[index] : undefined;
+	// The night print joins a night line the chart feed has begun; before its
+	// first minute the stored session stands on `1D` (`domain/overnightDay.ts`),
+	// and one folded point must not replace it.
+	if (session === 'night' && !last) return extended;
 
 	// Its session's hours, on the Eastern clock. After an early close the
 	// chart feed already marks bars from 13:00 as `post`; a print at or after
 	// such a bar is in the same session.
 	const inHours =
-		session === 'pre'
+		session === 'night'
+			? at.minutes >= NIGHT_OPEN || at.minutes < PRE_OPEN
+			: session === 'pre'
 			? at.minutes >= PRE_OPEN && at.minutes < SESSION_OPEN
 			: at.minutes < POST_CLOSE &&
 				(at.minutes >= SESSION_CLOSE || (last !== undefined && print.tradedAt >= Date.parse(last.date)));
 	if (!inHours) return extended;
 
 	const reference = last ?? extended[extended.length - 1];
-	if (reference && eastern(Date.parse(reference.date)).date !== at.date) return extended;
+	if (reference && tradeDay(Date.parse(reference.date)) !== tradeDay(print.tradedAt)) return extended;
 
 	const bucket = Math.floor(print.tradedAt / INTRADAY_BUCKET_MS) * INTRADAY_BUCKET_MS;
 	const px = print.px;
@@ -282,7 +326,10 @@ export function withExtendedPrint(
 	}
 
 	const bar: ApiBar = { date: new Date(bucket).toISOString(), open: px, high: px, low: px, close: px, session };
-	const after = index >= 0 ? index + 1 : session === 'pre' ? 0 : extended.length;
+	// With no bar of its session yet, a pre-market print follows the night's
+	// line and a night print opens it; an after-hours one goes last.
+	const nightEnd = extended.findLastIndex((b) => b.session === 'night') + 1;
+	const after = index >= 0 ? index + 1 : session === 'post' ? extended.length : session === 'pre' ? nightEnd : 0;
 	return [...extended.slice(0, after), bar, ...extended.slice(after)];
 }
 
@@ -297,6 +344,12 @@ export function withExtendedPrint(
  * - **One day.** The day drawn is the regular session's; with no regular bar
  *   yet, the newest extended bar's. Extended bars from any other day are
  *   dropped rather than drawn beside the wrong session.
+ * - **The Night Session with the pre-market, before the open.** From 21:00
+ *   the chart feed's day is the next trade date's, and its night minutes
+ *   belong to it (`tradeDay`): one grey line runs through the night and the
+ *   pre-market, the axis from 21:00 the evening before to 16:00, and both
+ *   fall away at the open exactly as the pre-market alone does
+ *   (`design/overnight-session.md`, B4; owner, 11 December 2026).
  * - **Pre-market only before the open.** Once the regular session has a bar,
  *   the open itself carries what the pre-market said — the gap from the
  *   previous close the dashed line marks — and keeping five and a half grey
@@ -316,14 +369,15 @@ export function intradayDay(
 ): IntradayDay {
 	const session = (regular ?? []).filter((b) => b.session === undefined);
 	const outside = (extended ?? []).filter((b) => b.session !== undefined);
-	const dayOf = (b: ApiBar) => eastern(Date.parse(b.date)).date;
+	const dayOf = (b: ApiBar) => tradeDay(Date.parse(b.date));
 
 	const anchor = session[session.length - 1] ?? outside[outside.length - 1];
 	if (!anchor) return { bars: [], regular: [], pre: [], post: [], window: REGULAR_WINDOW };
 	const day = dayOf(anchor);
 
 	const sameDay = outside.filter((b) => dayOf(b) === day);
-	const pre = session.length ? [] : sameDay.filter((b) => b.session === 'pre');
+	const night = session.length ? [] : sameDay.filter((b) => b.session === 'night');
+	const pre = [...night, ...(session.length ? [] : sameDay.filter((b) => b.session === 'pre'))];
 	const post = sameDay.filter((b) => b.session === 'post');
 
 	return {
@@ -332,8 +386,9 @@ export function intradayDay(
 		pre,
 		post,
 		window: {
-			from: pre.length ? PRE_OPEN : SESSION_OPEN,
-			to: post.length ? POST_CLOSE : SESSION_CLOSE
+			from: night.length ? NIGHT_FROM : pre.length ? PRE_OPEN : SESSION_OPEN,
+			to: post.length ? POST_CLOSE : SESSION_CLOSE,
+			...(night.length ? { day } : {})
 		}
 	};
 }
@@ -452,7 +507,10 @@ export function positions(
 ): number[] {
 	if (range === '1D') {
 		const span = window.to - window.from;
-		return bars.map((b) => (eastern(Date.parse(b.date)).minutes - window.from) / span);
+		const day = window.day;
+		return bars.map(
+			(b) => ((day ? dayMinutes(Date.parse(b.date), day) : eastern(Date.parse(b.date)).minutes) - window.from) / span
+		);
 	}
 	if (bars.length === 1) return [0.5];
 	return bars.map((_, i) => i / (bars.length - 1));
@@ -473,7 +531,8 @@ export function closeBefore(
 	const first = intraday?.[0];
 	if (!first || !daily?.length) return undefined;
 
-	const session = eastern(Date.parse(first.date)).date;
+	// The trade date's: a night bar at 21:00 is the next day's session.
+	const session = tradeDay(Date.parse(first.date));
 	for (let i = daily.length - 1; i >= 0; i--) {
 		if (daily[i].date < session) return daily[i].close;
 	}
@@ -588,8 +647,9 @@ export function timeTicks(
 		const span = window.to - window.from;
 		const step = span > SESSION_CLOSE - SESSION_OPEN ? 2 : 1;
 		const last = bars[bars.length - 1];
-		const day = eastern(last ? Date.parse(last.date) : now).date;
-		const start = easternInstant(day, window.from);
+		const day = window.day ?? eastern(last ? Date.parse(last.date) : now).date;
+		const start =
+			window.from < 0 ? easternInstant(shiftDate(day, -1), window.from + 24 * 60) : easternInstant(day, window.from);
 		const spanMs = span * 60_000;
 		const first = start + (60 - (readerClock(start, timeZone).minutes % 60)) * 60_000;
 		const out: TimeTick[] = [];
@@ -642,6 +702,7 @@ export function pointLabel(
 	const at = `${monthDay(c.date)} · ${c.time} ${c.zone}`;
 	if (bar.session === 'pre') return `${at} · Pre-market`;
 	if (bar.session === 'post') return `${at} · After hours`;
+	if (bar.session === 'night') return `${at} · Overnight`;
 	return at;
 }
 

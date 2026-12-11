@@ -180,7 +180,7 @@ export function priceStamp(input: StampInput): PriceStamp | undefined {
 /* ---- The extended-hours print ------------------------------------------ */
 
 export interface ExtendedStampInput {
-	session: 'pre' | 'post';
+	session: 'pre' | 'post' | 'night';
 	/** When the print traded, epoch ms (`ApiExtended.tradedAt`). Never when it was fetched. */
 	tradedAt: number | undefined;
 	now: number;
@@ -195,8 +195,16 @@ export interface ExtendedStampInput {
 const positiveMs = (n: number | undefined): n is number => n !== undefined && Number.isFinite(n) && n > 0;
 
 /**
- * The words after the pre-market or after-hours price: when it traded, and
- * how often it is re-read — "7:19 PM PST · refreshes every 1 min".
+ * The words after the pre-market, after-hours or overnight price: when it
+ * traded, and how often it is re-read — "7:19 PM PST · refreshes every 1 min".
+ *
+ * **The overnight print** (`night`, Nasdaq's Night Session, 21:00–04:00 ET;
+ * owner, 11 December 2026) is the quote page's, or else the chart read's
+ * newest night minute (`domain/extendedPrint` `pickNightPrint`) — there is no
+ * delayed table at night — so its title names the quote: "Last overnight
+ * trade 1:28 AM EST, from Nasdaq's quote. Re-read every 30s." Its cadence is
+ * the same slower-of-two rule: the quote read's 30-second hold against the
+ * page's 20 seconds.
  *
  * Outside the session the headline is the regular close and its stamp names
  * the close's session, so this print is the one price on the terminal that
@@ -221,7 +229,8 @@ const positiveMs = (n: number | undefined): n is number => n !== undefined && Nu
  */
 export function extendedStamp(input: ExtendedStampInput): PriceStamp | undefined {
 	const { session, tradedAt, now, refreshMs, pollMs, timeZone, locale } = input;
-	const label = session === 'pre' ? 'pre-market' : 'after-hours';
+	const label = session === 'pre' ? 'pre-market' : session === 'night' ? 'overnight' : 'after-hours';
+	const source = session === 'night' ? "Nasdaq's quote" : "Nasdaq's delayed extended-hours tape";
 	const time =
 		tradedAt !== undefined && Number.isFinite(tradedAt)
 			? readingTime(tradedAt, now, { seconds: false, timeZone, locale })
@@ -232,11 +241,11 @@ export function extendedStamp(input: ExtendedStampInput): PriceStamp | undefined
 	if (time && every) {
 		return {
 			text: `${time} · refreshes every ${every}`,
-			title: `Last ${label} trade ${time}, from Nasdaq's delayed extended-hours tape. Re-read every ${every}.`,
+			title: `Last ${label} trade ${time}, from ${source}. Re-read every ${every}.`,
 			time
 		};
 	}
-	if (time) return { text: time, title: `Last ${label} trade ${time}, from Nasdaq's delayed extended-hours tape.`, time };
+	if (time) return { text: time, title: `Last ${label} trade ${time}, from ${source}.`, time };
 	if (every) {
 		return {
 			text: `refreshes every ${every}`,
@@ -251,12 +260,13 @@ export function extendedStamp(input: ExtendedStampInput): PriceStamp | undefined
  * own stamp, with the session it belongs to. Away from the print it describes,
  * the bare time would read as the headline's, so the line marks it — with an
  * icon the component draws from `session` (a moon, a sunrise; owner, 7 November
- * 2026), not with the words, which the icon carries as its name. The text is
- * the bare stamp: "7:19 PM PST · refreshes every 1 min".
+ * 2026; stars for the overnight print, owner, 11 December 2026), not with the
+ * words, which the icon carries as its name. The text is the bare stamp:
+ * "7:19 PM PST · refreshes every 1 min", "1:28 AM EST · refreshes every 30s".
  */
 export function extendedAsOf(
-	session: 'pre' | 'post',
+	session: 'pre' | 'post' | 'night',
 	stamp: PriceStamp
-): PriceStamp & { session: 'pre' | 'post' } {
+): PriceStamp & { session: 'pre' | 'post' | 'night' } {
 	return { session, text: stamp.text, title: stamp.title, ...(stamp.time ? { time: stamp.time } : {}) };
 }
