@@ -87,8 +87,8 @@ async function marketSession(): Promise<TapeSession | undefined> {
 		.then((q) => q?.marketStatus)
 		.catch(() => undefined);
 	if (sessionOf(status)) return sessionOf(status);
-	// The quote page's word can be one that names no session ("Global Trading
-	// Session"); the calendar still says it in the batch quote's words.
+	// The quote page's word can be one `sessionOf` does not know; the calendar
+	// may still say it in the batch quote's words.
 	const indicator = await nasdaq
 		.marketCalendar()
 		.then((c) => c?.indicator)

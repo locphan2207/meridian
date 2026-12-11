@@ -82,3 +82,34 @@ describe('clockSession', () => {
 		expect(clockSession(SATURDAY)).toBeUndefined();
 	});
 });
+
+describe('dayMove in the Night Session', () => {
+	// ARKK at 01:47 ET on 11 December 2026, read live: the quote page's
+	// primaryData was the night print, $68.10 at 1:22 AM; its secondaryData
+	// "Closed at Dec 10, 2026 4:00 PM ET", $68.90 −3.16 (−4.39%). Its status,
+	// "Global Trading Session", names no session, so the calendar's
+	// "POST_MID_GT" decides: `night`.
+	const ARKK_CLOSE = {
+		date: '2026-12-10',
+		px: 68.9,
+		change: -3.16,
+		pct: -4.39
+	};
+
+	it('is the close and its move, never the night print (A1)', () => {
+		expect(dayMove('night', { px: 68.1 }, ARKK_CLOSE)).toEqual({
+			px: 68.9,
+			pct: -4.39,
+			prevClose: 72.06,
+			closed: true
+		});
+	});
+
+	it('with no close to lock to, is the last trade with no move, as after hours', () => {
+		expect(dayMove('night', { px: 68.1 }, undefined)).toEqual({
+			px: 68.1,
+			closed: false
+		});
+	});
+});
+
