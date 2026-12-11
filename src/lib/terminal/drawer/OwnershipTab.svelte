@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { isLocked, type ApiHolder, type ApiInsiderTrade } from '$lib/data/api';
 	import type { ApiOwnership } from '$lib/data/api';
-	import PlusLock from '$lib/plus/PlusLock.svelte';
-	import PlusShot from '$lib/plus/PlusShot.svelte';
+	import PlusShowcase from '$lib/plus/PlusShowcase.svelte';
 	import { NONE, cap, monthDayYear, num, numOr, pctOr, shares } from '$lib/domain/format';
 	import {
 		changeDirection,
@@ -95,9 +94,9 @@
 	/*
 	 * What the route answered: the whole record, or — for a reader without
 	 * Meridian Plus — a locked answer carrying only Signal Read's insider
-	 * finding. Locked, the tab is the lock card and a product screenshot of
-	 * the tab under it (owner, 11 December 2026): a picture of example data,
-	 * never this name's (`PlusShot`).
+	 * finding. Locked, the tab is the Plus showcase (owner, 11 December
+	 * 2026): what the feature is for and product shots of example data,
+	 * never this name's (`PlusShowcase`).
 	 */
 	const answer = $derived(sample ? undefined : ownership.answer(symbol));
 	const locked = $derived(!!answer && isLocked(answer));
@@ -150,15 +149,7 @@
 			onretry={() => ownership.load(symbol, true)}
 		/>
 	{:else if locked}
-		<PlusLock
-			feature="ownership"
-			question="Who else owns {symbol}, and who's been selling?"
-			line="The whole 13F register, how it moved this quarter, and every insider's Form 4 — with scheduled plan sales told apart from decisions."
-		/>
-		<PlusShot
-			shot="ownership"
-			alt="The Ownership tab for an example company: insider buy and sell counters and the Form 4 rows, scheduled plan sales marked apart."
-		/>
+		<PlusShowcase surface="ownership" />
 	{:else}
 		<div class="head">
 			<div class="segmented" role="tablist" aria-label="Ownership register">

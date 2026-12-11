@@ -7,8 +7,7 @@
 	import { isLocked } from '$lib/data/api';
 	import { macroSources } from '$lib/domain/macro';
 	import type { ApiMacro } from '$lib/data/api';
-	import PlusLock from '$lib/plus/PlusLock.svelte';
-	import PlusShot from '$lib/plus/PlusShot.svelte';
+	import PlusShowcase from '$lib/plus/PlusShowcase.svelte';
 	import { macro } from '$lib/state/macro.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import ViewHeader from '$lib/ui/ViewHeader.svelte';
@@ -41,8 +40,8 @@
 	 *
 	 * A reader without `macro` is answered a locked view (`ApiMacroLocked`),
 	 * which carries only what the free rail's Rates block reads, and the page
-	 * is the lock card and a product screenshot of the view under it (owner,
-	 * 11 December 2026: a picture of example data, `PlusShot`). Nothing here
+	 * is the Plus showcase (owner, 11 December 2026: what the view is for and
+	 * product shots of example data, `PlusShowcase`). Nothing here
 	 * decides who is entitled — the page draws whichever answer came.
 	 *
 	 * `sample` is the screenshot's example data, handed in by
@@ -78,17 +77,9 @@
 <!-- One scroller on a phone, header included — see `ViewScroll`. -->
 <ViewScroll>
 	{#if locked}
-		<!-- Locked: the lock card, and a picture of the view under it. -->
+		<!-- Locked: the Plus showcase is the view. -->
 		<div class="island lock">
-			<PlusLock
-				feature="macro"
-				question="What is the Fed scheduled to do, and what’s out this week?"
-				line="The target range with EFFR and SOFR, every meeting this year and next, the Committee’s own median path, the release calendar with its figures as they land, and the curve the market trades."
-			/>
-			<PlusShot
-				shot="macro"
-				alt="The Macro view with example figures: the target range with EFFR and SOFR, the next decision, the Committee's median path, the meeting list, the release calendar and the yield curve."
-			/>
+			<PlusShowcase surface="macro" />
 		</div>
 	{:else}
 	<div class="island head">

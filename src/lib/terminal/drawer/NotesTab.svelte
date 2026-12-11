@@ -23,8 +23,8 @@
 	 *
 	 * The Plus lock (owner, 10 December 2026: the whole feature is locked).
 	 * When the name's read is refused (`notes.status` is `locked`), the tab is
-	 * the lock card and a product screenshot of the tab under it (owner, 11
-	 * December 2026: a picture of example data, `PlusShot`) — the same for a
+	 * the Plus showcase (owner, 11 December 2026: what the feature is for and
+	 * product shots of example data, `PlusShowcase`) — the same for a
 	 * reader who never had notes and one whose Plus ended: none of their own
 	 * notes, no count, no date. Kept notes are listed by name on the account
 	 * page, where they can be deleted.
@@ -37,7 +37,6 @@
 	import { signInReturning } from '$lib/domain/accountPage';
 	import { NOTE_TAGS, tagCounts } from '$lib/domain/notes';
 	import { notesHref } from '$lib/domain/notesLink';
-	import { notesLock } from '$lib/domain/plusKept';
 	import {
 		editedLabel,
 		newNoteBody,
@@ -48,8 +47,7 @@
 	} from '$lib/domain/notesTab';
 	import { editSlot, NEW_NOTE, notes } from '$lib/state/notes.svelte';
 	import { session } from '$lib/state/session.svelte';
-	import PlusLock from '$lib/plus/PlusLock.svelte';
-	import PlusShot from '$lib/plus/PlusShot.svelte';
+	import PlusShowcase from '$lib/plus/PlusShowcase.svelte';
 	import NoteEditor from '$lib/notes/NoteEditor.svelte';
 	import NoteMeta from '$lib/notes/NoteMeta.svelte';
 	import NoteText from '$lib/notes/NoteText.svelte';
@@ -81,7 +79,6 @@
 	const counts = $derived(tagCounts(list ?? []));
 	const contextLine = $derived(sample ? noteContext(sample.headline, undefined) : noteContext(headline, stance));
 	const here = $derived(notesHref(symbol));
-	const lock = $derived(notesLock(symbol));
 
 	/* ---- The box ---------------------------------------------------------- */
 
@@ -251,11 +248,7 @@
 			</span>
 		</div>
 	{:else if status === 'locked'}
-		<PlusLock feature="notes" question={lock.question} line={lock.line} heading="h3" />
-		<PlusShot
-			shot="notes"
-			alt="The Notes tab for an example company: a private timeline of notes, each stamped with the price when written, and the tag counts beside it."
-		/>
+		<PlusShowcase surface="notes" heading="h3" />
 	{:else}
 		<div class="layout" class:split={status !== 'failed'}>
 			<div class="main">

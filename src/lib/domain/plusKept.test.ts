@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FREE_LISTS, PLUS_LISTS } from './account';
-import { endedOn, listNames, lockedListLock, NEW_LIST_REASON, newListOffer, notesLock } from './plusKept';
+import { endedOn, listNames, lockedListLock, NEW_LIST_REASON, newListOffer } from './plusKept';
 
 const LA = 'America/Los_Angeles';
 
@@ -49,18 +49,13 @@ describe('the words', () => {
 		expect(lockedListLock('Dividend', 12, 'Dec 09 2026').line).toContain('Plus ended on Dec 09 2026');
 	});
 
-	it('offers a notebook, and says nothing of what is kept', () => {
-		expect(notesLock('NVDA').question).toBe('Keep a notebook on NVDA');
-		expect(notesLock('NVDA').line).not.toMatch(/\d/);
-	});
-
 	it('words the end day only when there is one', () => {
 		expect(endedOn(undefined)).toBeUndefined();
 		expect(endedOn(Date.UTC(2026, 11, 9, 18), LA)).toBe('Dec 09 2026');
 	});
 
 	it('never ships a bracketed placeholder', () => {
-		const all = [NEW_LIST_REASON.title, NEW_LIST_REASON.line, ...Object.values(notesLock('A')), ...Object.values(lockedListLock('L', 2))];
+		const all = [NEW_LIST_REASON.title, NEW_LIST_REASON.line, ...Object.values(lockedListLock('L', 2))];
 		for (const text of all) expect(text).not.toMatch(/\[|\]/);
 	});
 });
