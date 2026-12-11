@@ -29,9 +29,11 @@
 		meetings: ApiFomcMeeting[];
 		today: string;
 		pending: boolean;
+		/** A Plus screenshot's example meetings, which are no publisher's: the source line is left out. */
+		sample?: boolean;
 	}
 
-	let { meetings, today, pending }: Props = $props();
+	let { meetings, today, pending, sample = false }: Props = $props();
 
 	/**
 	 * Which year is shown.
@@ -118,7 +120,9 @@
 			<Diamond label="A meeting marked with a diamond" />
 			<span>carries a Summary of Economic Projections and a press conference.</span>
 		</p>
-		<p>Dates are the Federal Reserve's own calendar; the release feed is read for figures only.</p>
+		{#if !sample}
+			<p>Dates are the Federal Reserve's own calendar; the release feed is read for figures only.</p>
+		{/if}
 		<p>A meeting with no minutes has either not happened or is still inside the three-week embargo.</p>
 	</div>
 </section>

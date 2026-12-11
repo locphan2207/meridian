@@ -17,9 +17,9 @@
 	import { cap, monthDayYear, NONE, numOr, pctOr, signedOr, usd } from '$lib/domain/format';
 	import { nextPrintParts } from '$lib/domain/nextReport';
 	import { isLocked } from '$lib/data/api';
-	import { SAMPLE_EARNINGS, SAMPLE_INCOME, SAMPLE_NEXT_EARNINGS, SAMPLE_SYMBOL, sampleBars } from '$lib/data/samples';
+	import type { ApiBar, ApiEarningsDate, ApiEarningsHistory, ApiIncome } from '$lib/data/api';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
-	import SamplePreview from '$lib/plus/SamplePreview.svelte';
+	import PlusShot from '$lib/plus/PlusShot.svelte';
 	import { bars } from '$lib/state/bars.svelte';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
 	import { earningsHistory } from '$lib/state/earningsHistory.svelte';
@@ -33,26 +33,30 @@
 		record: CompanyRecord;
 		/** The tab's Share icon on a phone, set at the right of the read's heading rather than on a row of its own. */
 		action?: Snippet;
+		/**
+		 * Draw this instead of the stores' — the Plus screenshot's example
+		 * data (`/dev/plus-shots`, from `data/samples.ts`). No page passes it.
+		 */
+		sample?: { history: ApiEarningsHistory; next: ApiEarningsDate; bars: ApiBar[]; income: ApiIncome };
 	}
 
-	let { symbol, record, action }: Props = $props();
+	let { symbol, record, action, sample }: Props = $props();
 
 	/*
 	 * The whole history, or — for a reader without Meridian Plus — a locked
 	 * answer, which carries only what Signal Read and the chart's badges read.
-	 * Locked, the tab is the lock card with a sample under it (owner, 10
-	 * December 2026): the tab below, drawn from `data/samples.ts` — Example
-	 * Corp, never this name — inert and labelled. Nothing below reads the
-	 * locked answer, and nothing of this name's is drawn in the sample.
+	 * Locked, the tab is the lock card and a product screenshot of the tab
+	 * under it (owner, 11 December 2026): a picture of example data, never
+	 * this name's (`PlusShot`). Nothing below reads the locked answer.
 	 */
 	const answer = $derived(earningsHistory.answer(symbol));
-	const locked = $derived(!!answer && isLocked(answer));
-	/** The name the tab is about: the open one, or the sample's. */
-	const shown = $derived(locked ? SAMPLE_SYMBOL : symbol);
-	const history = $derived(locked ? SAMPLE_EARNINGS : earningsHistory.get(symbol));
-	const next = $derived(locked ? SAMPLE_NEXT_EARNINGS : record.company?.earnings);
+	const locked = $derived(!sample && !!answer && isLocked(answer));
+	/** The name the tab is about: the open one, or the screenshot's. */
+	const shown = $derived(sample ? sample.history.symbol : symbol);
+	const history = $derived(sample ? sample.history : earningsHistory.get(symbol));
+	const next = $derived(sample ? sample.next : record.company?.earnings);
 	/** The date's own read failed — distinct from a company with none announced. */
-	const dateFailed = $derived(!locked && !!record.company?.partial.includes('earnings-date'));
+	const dateFailed = $derived(!sample && !!record.company?.partial.includes('earnings-date'));
 
 	/*
 	 * One computation, several consumers — the pattern `SignalsTab` keeps.
@@ -76,15 +80,15 @@
 	 * says that instead.
 	 */
 	const summary = $derived(
-		summarise(shown, history?.prints ?? [], (locked ? sampleBars() : bars.daily(symbol)) ?? [], next?.hour)
+		summarise(shown, history?.prints ?? [], (sample ? sample.bars : bars.daily(symbol)) ?? [], next?.hour)
 	);
 
 	// No symbol is the terminal waiting to learn which one to open: a wait, not an answer.
-	const pending = $derived(!locked && (!symbol || (earningsHistory.pending(symbol) && !history)));
-	const empty = $derived(!locked && earningsHistory.settled(symbol) && summary.quarters === 0);
+	const pending = $derived(!sample && (!symbol || (earningsHistory.pending(symbol) && !history)));
+	const empty = $derived(!sample && earningsHistory.settled(symbol) && summary.quarters === 0);
 	// This symbol's failure, not the store's last one: a store-wide error let one
 	// name's outage paint the next name's tab, and the next name's answer erase it.
-	const failure = $derived(locked ? undefined : earningsHistory.failure(symbol));
+	const failure = $derived(sample ? undefined : earningsHistory.failure(symbol));
 	const failed = $derived(!history && !pending && !!failure);
 	/** Reported quarters the calendar search could not place — see `ApiEarningsHistory`. */
 	const missing = $derived(history?.missing ?? []);
@@ -101,12 +105,12 @@
 		earningsCaveats(alignmentText(fromVolume, unread), history?.origin === 'calendar')
 	);
 
-	/** Days to the next report. Absent once it is past, or with none scheduled — and in the sample, which reads no clock. */
-	const away = $derived(!locked && next?.date ? daysUntil(next.date) : undefined);
+	/** Days to the next report. Absent once it is past, or with none scheduled — and in a screenshot, which reads no clock. */
+	const away = $derived(!sample && next?.date ? daysUntil(next.date) : undefined);
 	/** Whether the company record, which holds the next date, has answered. */
-	const nextSettled = $derived(locked || record.settled);
-	/** The sample draws the bars, the view the lock card stands for. */
-	const view = $derived(locked ? 'bars' : terminal.earningsView);
+	const nextSettled = $derived(!!sample || record.settled);
+	/** A screenshot draws the bars. */
+	const view = $derived(sample ? 'bars' : terminal.earningsView);
 	/** The next print's date, slot, period and countdown, after "Next earnings". */
 	const nextParts = $derived(nextPrintParts(next, away));
 
@@ -170,20 +174,22 @@
 	}
 </script>
 
-<div class="tab" class:sampled={locked}>
+<div class="tab">
 	{#if locked}
 		<PlusLock
 			feature="earnings"
 			question="How did the tape take {symbol}'s prints?"
 			line="Each of the last four reports — the surprise, the gap, the week after — and the filed income statement as a flow, from revenue by segment to net profit."
 		/>
-		<SamplePreview what="the Earnings tab">{@render content()}</SamplePreview>
+		<PlusShot
+			shot="earnings"
+			alt="The Earnings tab for an example company: the read, the beat tallies, and four quarters of reactions as bar cards."
+		/>
+		<PlusShot
+			shot="flow"
+			alt="The income statement as a flow for an example company, from revenue by segment through gross and operating profit to net profit."
+		/>
 	{:else}
-		{@render content()}
-	{/if}
-</div>
-
-{#snippet content()}
 	<!--
 		The read leads (#242): the sentence under its heading, the next print as
 		one line under it, and the three tiles beside it as raised cards. The
@@ -193,10 +199,10 @@
 	-->
 	<section class="opening" aria-label="The earnings read">
 		<div class="lead">
-			{#if !failed || (action && !locked)}
+			{#if !failed || (action && !sample)}
 				<div class="title-row">
 					{#if !failed}<h2 class="title">The earnings read</h2>{/if}
-					{#if action && !locked}<div class="title-action">{@render action()}</div>{/if}
+					{#if action && !sample}<div class="title-action">{@render action()}</div>{/if}
 				</div>
 			{/if}
 			{#if !failed}
@@ -450,14 +456,16 @@
 				<span class="piece">Income statement</span>
 				<span class="piece">· latest filed quarter</span>
 			</h2>
-			{#if !locked}<span class="sub">From the SEC</span>{/if}
+			{#if !sample}<span class="sub">From the SEC</span>{/if}
 		</div>
 
 		<!-- The newest print is passed in so the flow can say when the filed
 		     quarter is behind it; with no prints there is nothing to be behind. -->
-		<IncomeFlow symbol={shown} latest={history?.prints[0]} sample={locked ? SAMPLE_INCOME : undefined} />
+		<IncomeFlow symbol={shown} latest={history?.prints[0]} sample={sample?.income} />
 	</section>
-{/snippet}
+	{/if}
+</div>
+
 
 {#snippet tile(label: string, t: { count: number; of: number } | undefined)}
 	<div class="tile">
@@ -525,15 +533,6 @@
 {/snippet}
 
 <style>
-	/*
-	 * Locked, the tab holds the lock card and a sample, and the column
-	 * scrolls them: the tab's own box must not be a scroller, or the
-	 * sample's "Sample data" label would stick to a box that never moves.
-	 */
-	.tab.sampled {
-		overflow: visible;
-	}
-
 	/*
 	 * The tab, as drawn on the canvas (#242): the read and its tiles, the
 	 * reaction history, the income statement, 24px apart inside the drawer's

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { isLocked, type ApiHolder, type ApiInsiderTrade } from '$lib/data/api';
-	import { SAMPLE_OWNERSHIP, SAMPLE_SYMBOL } from '$lib/data/samples';
+	import type { ApiOwnership } from '$lib/data/api';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
-	import SamplePreview from '$lib/plus/SamplePreview.svelte';
+	import PlusShot from '$lib/plus/PlusShot.svelte';
 	import { NONE, cap, monthDayYear, num, numOr, pctOr, shares } from '$lib/domain/format';
 	import {
 		changeDirection,
@@ -80,32 +80,37 @@
 	 */
 	interface Props {
 		symbol: string;
+		/**
+		 * Draw this instead of the store's — the Plus screenshot's example data
+		 * (`/dev/plus-shots`, from `data/samples.ts`), in the register named.
+		 * No page passes it.
+		 */
+		sample?: { record: ApiOwnership; view: 'insider' | 'institutional' };
 	}
 
-	let { symbol }: Props = $props();
+	let { symbol, sample }: Props = $props();
 
 	// Held on `terminal`, not here: the drawer unmounts this tab on every switch.
-	const view = $derived(terminal.ownershipView);
+	const view = $derived(sample ? sample.view : terminal.ownershipView);
 	/*
 	 * What the route answered: the whole record, or — for a reader without
 	 * Meridian Plus — a locked answer carrying only Signal Read's insider
-	 * finding. Locked, the tab is the lock card with a sample under it
-	 * (owner, 10 December 2026): both registers drawn from `data/samples.ts`
-	 * — Example Corp and its made-up holders and insiders, never this name's —
-	 * inert and labelled.
+	 * finding. Locked, the tab is the lock card and a product screenshot of
+	 * the tab under it (owner, 11 December 2026): a picture of example data,
+	 * never this name's (`PlusShot`).
 	 */
-	const answer = $derived(ownership.answer(symbol));
+	const answer = $derived(sample ? undefined : ownership.answer(symbol));
 	const locked = $derived(!!answer && isLocked(answer));
-	const record = $derived(locked ? SAMPLE_OWNERSHIP : ownership.get(symbol));
-	/** The name the registers are about: the open one, or the sample's. */
-	const about = $derived(locked ? SAMPLE_SYMBOL : symbol);
+	const record = $derived(sample ? sample.record : ownership.get(symbol));
+	/** The name the registers are about: the open one, or the example's. */
+	const about = $derived(sample ? sample.record.symbol : symbol);
 	/** Insider view only: whether the scheduled and non-market rows are drawn. */
-	const openMarketOnly = $derived(!locked && terminal.ownershipOpenMarketOnly);
+	const openMarketOnly = $derived(!sample && terminal.ownershipOpenMarketOnly);
 	// No symbol is the terminal waiting to learn which one to open: a wait, not an answer.
-	const pending = $derived(!locked && (!symbol || ownership.pending(symbol)));
-	const settled = $derived(locked || ownership.settled(symbol));
+	const pending = $derived(!sample && (!symbol || ownership.pending(symbol)));
+	const settled = $derived(!!sample || ownership.settled(symbol));
 	// This symbol's failure, not the store's last one — see `Resource.failure`.
-	const failure = $derived(ownership.failure(symbol));
+	const failure = $derived(sample ? undefined : ownership.failure(symbol));
 
 	const trades = $derived(record?.trades ?? []);
 	const shown = $derived(openMarketOnly ? trades.filter((t) => isDiscretionary(t.kind)) : trades);
@@ -137,7 +142,7 @@
 	}
 </script>
 
-<div class="tab" class:sampled={locked}>
+<div class="tab">
 	{#if failure && !answer && !pending}
 		<ErrorPanel
 			title="Ownership is unavailable"
@@ -150,16 +155,11 @@
 			question="Who else owns {symbol}, and who's been selling?"
 			line="The whole 13F register, how it moved this quarter, and every insider's Form 4 — with scheduled plan sales told apart from decisions."
 		/>
-		<SamplePreview what="the Ownership tab, both registers">
-			{@render register('insider')}
-			{@render register('institutional')}
-		</SamplePreview>
+		<PlusShot
+			shot="ownership"
+			alt="The Ownership tab for an example company: insider buy and sell counters and the Form 4 rows, scheduled plan sales marked apart."
+		/>
 	{:else}
-		{@render register(view)}
-	{/if}
-</div>
-
-{#snippet register(view: 'insider' | 'institutional')}
 		<div class="head">
 			<div class="segmented" role="tablist" aria-label="Ownership register">
 				<button
@@ -450,18 +450,10 @@
 				</ul>
 			</div>
 		{/if}
-{/snippet}
+	{/if}
+</div>
 
 <style>
-	/*
-	 * Locked, the tab holds the lock card and a sample, and the column
-	 * scrolls them: the tab's own box must not be a scroller, or the
-	 * sample's "Sample data" label would stick to a box that never moves.
-	 */
-	.tab.sampled {
-		overflow: visible;
-	}
-
 	/* Measured against the tab, not the window: see "Width" above. */
 	.tab {
 		container: ownership / inline-size;
