@@ -274,3 +274,107 @@ describe('sessionNow', () => {
 		expect(sessionWord('After Hours', 'pre')).toBe('Pre Market');
 	});
 });
+
+/**
+ * Thursday 10 December 2026's calendar in the 20:00–21:00 pause, and the one it
+ * rolled to at 21:00, as `/market-info` answered them (20:30 and 21:40 ET, and
+ * read again at 01:38 ET: the same but for the indicator, "POST_MID_GT"). Its
+ * `preMidOpeningTime` is "Dec 10, 2026 09:00 PM ET", `pmOpenRaw` the same.
+ */
+const DEC10_PAUSE = {
+	indicator: 'Market Closed',
+	isBusinessDay: true,
+	preOpen: 'Dec 10, 2026 04:00 AM ET',
+	open: '2026-12-10T09:30:00',
+	closeRaw: '2026-12-10T16:00:00',
+	afterClose: '2026-12-10T20:00:00',
+	nightOpen: '2026-12-09T21:00:00'
+};
+const DEC11_NIGHT = {
+	indicator: 'PRE_MID_GT',
+	isBusinessDay: true,
+	preOpen: 'Dec 11, 2026 04:00 AM ET',
+	open: '2026-12-11T09:30:00',
+	closeRaw: '2026-12-11T16:00:00',
+	afterClose: '2026-12-11T20:00:00',
+	nightOpen: '2026-12-10T21:00:00'
+};
+
+describe('the Night Session (from 6 December 2026)', () => {
+	it("reads the batch quote's and the calendar's night words, before and after midnight", () => {
+		expect(sessionOf('PRE_MID_GT')).toBe('night');
+		expect(sessionOf('POST_MID_GT')).toBe('night');
+		expect(sessionOf('pre_mid_gt')).toBe('night');
+		expect(sessionFromCalendar({ indicator: 'POST_MID_GT', isBusinessDay: true })).toBe('night');
+	});
+
+	it('leaves "Global Trading Session" unknown: the quote page says it in the pre-market too', () => {
+		expect(sessionOf('Global Trading Session')).toBeUndefined();
+	});
+
+	it('is outside the session, measured from the last close, as after hours is', () => {
+		expect(isExtended('night')).toBe(true);
+		expect(isRegularSession('POST_MID_GT', undefined)).toBe(false);
+		expect(sessionTag('night')).toBe('Overnight');
+		expect(moveBasis('night')).toBe(moveBasis('post'));
+		// The map's tag names the close its colours are, as at every hour outside the session.
+		expect(closeTag('night', '2026-12-10')).toBe('Thu Dec 10 close');
+	});
+
+	it('gives the top bar a word as short as "After Hours", never the feed\'s own', () => {
+		expect(sessionWord('Global Trading Session', 'night')).toBe('Overnight');
+		expect(sessionWord('PRE_MID_GT', undefined)).toBe('Overnight');
+		expect(sessionWord('POST_MID_GT', 'night')).toBe('Overnight');
+		expect('Overnight'.length).toBeLessThanOrEqual('After Hours'.length);
+	});
+
+	it('is the pause, closed, from 20:00 to 21:00 on the calendar before it rolls (20:30 ET)', () => {
+		expect(sessionAt(DEC10_PAUSE, at('2026-12-10', 20, 30))).toBe('closed');
+		expect(sessionAt(DEC10_PAUSE, at('2026-12-10', 20, 59))).toBe('closed');
+		// Held five minutes, the unrolled calendar still says closed a minute into
+		// the night; it says nothing it does not state.
+		expect(sessionAt(DEC10_PAUSE, at('2026-12-10', 21, 2))).toBe('closed');
+	});
+
+	it("is night from the rolled calendar's `pmOpenRaw` to its 04:00 pre-market (21:42, 01:30, 04:01 ET)", () => {
+		expect(sessionAt(DEC11_NIGHT, at('2026-12-10', 21, 0))).toBe('night');
+		expect(sessionAt(DEC11_NIGHT, at('2026-12-10', 21, 42))).toBe('night');
+		expect(sessionAt({ ...DEC11_NIGHT, indicator: 'POST_MID_GT' }, at('2026-12-11', 1, 30))).toBe(
+			'night'
+		);
+		expect(sessionAt({ ...DEC11_NIGHT, indicator: 'POST_MID_GT' }, at('2026-12-11', 3, 59))).toBe(
+			'night'
+		);
+		// The held indicator still says night; the hours say the pre-market has opened.
+		expect(sessionAt({ ...DEC11_NIGHT, indicator: 'POST_MID_GT' }, at('2026-12-11', 4, 1))).toBe(
+			'pre'
+		);
+		expect(sessionAt(DEC11_NIGHT, at('2026-12-11', 9, 31))).toBe('regular');
+	});
+
+	it('takes the night from the calendar alone, never from a weekday rule', () => {
+		// No `pmOpenRaw`: the evening before the pre-market is closed, as before.
+		const { nightOpen: _, ...stated } = DEC11_NIGHT;
+		expect(sessionAt({ ...stated, indicator: 'Market Closed' }, at('2026-12-10', 21, 42))).toBe(
+			'closed'
+		);
+		// A night open that is not the evening before the pre-market is no night.
+		expect(
+			sessionAt({ ...DEC11_NIGHT, nightOpen: '2026-12-08T21:00:00' }, at('2026-12-10', 21, 42))
+		).not.toBe('night');
+		// The calendar's own statement of the night is read before `isBusinessDay`
+		// (Sunday 21:00, inferred: design/overnight-session.md, B6).
+		const sunday = {
+			...DEC11_NIGHT,
+			isBusinessDay: false,
+			preOpen: 'Dec 14, 2026 04:00 AM ET',
+			open: '2026-12-14T09:30:00',
+			closeRaw: '2026-12-14T16:00:00',
+			afterClose: '2026-12-14T20:00:00',
+			nightOpen: '2026-12-13T21:00:00'
+		};
+		expect(sessionAt(sunday, at('2026-12-13', 21, 30))).toBe('night');
+		expect(sessionAt(sunday, at('2026-12-13', 20, 30))).toBe('closed');
+	});
+});
+
