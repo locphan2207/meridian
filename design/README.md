@@ -1173,6 +1173,33 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-11 — The lock becomes a showcase** (`design/plus.md`, §2;
+  `plus/PlusShowcase.svelte`, `src/lib/data/plusShowcase.ts`,
+  `scripts/plus-shots.mjs`). The owner, the same evening as the screenshots
+  below: "i think the sneak peak looks confusing because people might think
+  they are real actual data or content. You need to make it clear visually
+  that they are just like a product sneak peak. Also, in the big screen, the
+  pictures look too big, text are big in the pictures … Think of this
+  similarly to product marketing page … Make it nice." A full-width picture of
+  a panel, at the panel's own size, on the panel's own colour, *is* the panel
+  to anyone who glances. So each locked surface is now a small landing-page
+  section: an eyebrow ("Meridian Plus" with the lock), a headline about what
+  the reader gets ("See how the tape took every print", never "this is
+  locked"), a lede, three points with phosphor icons, the lock's buttons
+  unchanged — and the pictures as a composition rather than a panel: the
+  desktop shot in a browser window (three dots, "meridianstock.app"), the
+  phone shot in a phone over its lower-right corner, on an accent-lit stage
+  (`--showcase-*`) no panel of the app uses, with a "Preview · example data"
+  chip. The pictures are cut to their frames (16:10, 390×800), and the stage
+  is capped at 560px, so a 1280px view's text lands at about a third of its
+  size — a thumbnail, never legible as the reader's own figures. Copy left
+  and visual right from 720px of the section's own box (a container query,
+  so the drawer and a whole view need no prop); copy, buttons, then the
+  visual below it, so the button stays on a phone's first screen. All seven
+  surfaces' words are one table, written in the product's voice. No tilt and
+  no motion: the shots stay crisp and the section is simply there. Pairs
+  show more than one picture would — the Insider register on the desk and
+  the 13F register on the phone, the feed beside a member page.
 - **2026-12-11 — A product screenshot under every lock** (`design/plus.md`,
   §2; `plus/PlusShot.svelte`, `src/lib/data/samples.ts`,
   `scripts/plus-shots.mjs`). Two rounds with the owner. The first, the same
