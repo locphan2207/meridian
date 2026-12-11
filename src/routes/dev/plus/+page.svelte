@@ -5,14 +5,14 @@
 	 * else on the page reads an upstream. Each state is a `section` with a
 	 * `data-state` the checks and the screenshots address.
 	 *
-	 * The card is drawn alone here: the sample a panel draws under it
-	 * (`plus/SamplePreview`, owner, 10 December 2026) is the panel's, and
-	 * there is no free slice to stand in for.
+	 * The showcase (owner, 11 December 2026) is what every locked surface
+	 * draws; here each surface once, and the three button states on one.
 	 */
 	import ChartLine from 'phosphor-svelte/lib/ChartLine';
 	import Bank from 'phosphor-svelte/lib/Bank';
 	import Gavel from 'phosphor-svelte/lib/Gavel';
-	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import PlusShowcase from '$lib/plus/PlusShowcase.svelte';
+	import { SHOWCASES, type ShowcaseKey } from '$lib/data/plusShowcase';
 	import PlusChip from '$lib/ui/PlusChip.svelte';
 	import { plus } from '$lib/state/plus.svelte';
 	import { session } from '$lib/state/session.svelte';
@@ -24,18 +24,7 @@
 		{ state: 'join', caption: 'Signed out, no offer' }
 	];
 
-	const EARNINGS = {
-		question: "How did the tape take NVDA's prints?",
-		line: 'Each of the last four reports — the surprise, the gap, the week after — and the filed income statement as a flow, from revenue by segment to net profit.'
-	};
-	const CONGRESS = {
-		question: 'What has the House been trading?',
-		line: "Every periodic transaction report in 14, 30 or 90 days, read from the Clerk's PDFs — the most active members, the filing delay, and a page for each sitting member with their latest annual holdings."
-	};
-	const MACRO = {
-		question: 'What is the Fed scheduled to do, and what’s out this week?',
-		line: 'The target range with EFFR and SOFR, every meeting this year and next, the Committee’s own median path, the release calendar with its figures as they land, and the curve the market trades.'
-	};
+	const SURFACES = Object.keys(SHOWCASES) as ShowcaseKey[];
 
 	$effect(() => {
 		void session.restore();
@@ -70,33 +59,29 @@
 		</div>
 	</section>
 
-	<section data-state="drawer">
-		<h2>LockCard · in a drawer</h2>
+	<section data-state="buttons">
+		<h2>PlusShowcase · the three buttons</h2>
 		{#each STATES as s (s.state)}
 			<div class="case" data-case={s.state}>
 				<span class="k">{s.caption}</span>
-				<PlusLock heading="h3" feature="earnings" state={s.state} {...EARNINGS} />
+				<PlusShowcase heading="h3" surface="earnings" state={s.state} />
 			</div>
 		{/each}
 	</section>
 
-	<section data-state="view">
-		<h2>LockCard · on a whole view</h2>
-		{#each STATES as s (s.state)}
-			<div class="case" data-case={s.state}>
-				<span class="k">{s.caption}</span>
-				<PlusLock heading="h3" feature="congress" state={s.state} {...CONGRESS} />
+	<section data-state="surfaces">
+		<h2>PlusShowcase · every surface</h2>
+		{#each SURFACES as surface (surface)}
+			<div class="case" data-case={surface}>
+				<span class="k">{surface}</span>
+				<PlusShowcase heading="h3" {surface} state="unlock" />
 			</div>
 		{/each}
-		<div class="case" data-case="macro">
-			<span class="k">Same card · Macro</span>
-			<PlusLock heading="h3" feature="macro" state="trial" {...MACRO} />
-		</div>
 	</section>
 
 	<section data-state="live">
-		<h2>LockCard · this reader ({plus.action})</h2>
-		<PlusLock heading="h3" feature="ownership" question="Who owns NVDA, and who's been selling?" line="The whole 13F register, how it moved this quarter, and every insider's Form 4 — with scheduled plan sales told apart from decisions." />
+		<h2>PlusShowcase · this reader ({plus.action})</h2>
+		<PlusShowcase heading="h3" surface="ownership" />
 		<p class="dim">features: [{plus.features.join(', ')}] · billable: {plus.terms?.billable ?? '…'} · offer: {plus.terms?.offer ? 'on' : 'off'}</p>
 	</section>
 </main>

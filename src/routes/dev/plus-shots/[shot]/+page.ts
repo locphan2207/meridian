@@ -7,7 +7,7 @@ import { error } from '@sveltejs/kit';
  * photograph into `static/plus/`. It exists only under `vite dev` — a
  * production build answers 404 — and nothing links to it.
  */
-const SHOTS = ['earnings', 'ownership', 'notes', 'macro', 'politicians', 'member'] as const;
+const SHOTS = ['earnings', 'ownership', 'holders', 'notes', 'macro', 'politicians', 'member'] as const;
 export type CaptureShot = (typeof SHOTS)[number];
 
 export function load({ params }) {

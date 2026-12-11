@@ -6,8 +6,7 @@
 	import { isRefusal } from '$lib/domain/failure';
 	import { monthDay } from '$lib/domain/format';
 	import type { ApiPolitician } from '$lib/data/api';
-	import PlusLock from '$lib/plus/PlusLock.svelte';
-	import PlusShot from '$lib/plus/PlusShot.svelte';
+	import PlusShowcase from '$lib/plus/PlusShowcase.svelte';
 	import ChamberNotice from '$lib/politicians/ChamberNotice.svelte';
 	import HoldingsList from '$lib/politicians/HoldingsList.svelte';
 	import MemberMark from '$lib/politicians/MemberMark.svelte';
@@ -40,9 +39,9 @@
 	 * `402` before its read, so the page draws the lock in its place — an old
 	 * link, one posted to X included, lands on the lock and never on "No
 	 * member page". A malformed or former member's ID is still the route's
-	 * 404 first, and still the absent state. Under the lock is a product
-	 * screenshot of a member page (owner, 11 December 2026: a picture of a
-	 * made-up member, `PlusShot`) — never the member whose link this is.
+	 * 404 first, and still the absent state. The lock is the Plus
+	 * showcase (owner, 11 December 2026: product shots of a made-up member,
+	 * `PlusShowcase`) — never the member whose link this is.
 	 *
 	 * `sample` is the screenshot's made-up member, handed in by
 	 * `/dev/plus-shots`; the router never passes it. With it the page reads no
@@ -116,15 +115,7 @@
 	{#if refused}
 		<div class="island refused">
 			<a class="back" href="/politicians">{BACK}</a>
-			<PlusLock
-				feature="congress"
-				question="What has this member been trading?"
-				line="A page for each sitting member of the House: six months of trades as a timeline and a table, the filings behind them, and the holdings on their latest annual report."
-			/>
-			<PlusShot
-				shot="member"
-				alt="A member page for a made-up member of the House: six months of trades as a timeline and a table, the most traded issuers and the filings."
-			/>
+			<PlusShowcase surface="member" />
 		</div>
 	{:else if !view && failure}
 		<div class="island">

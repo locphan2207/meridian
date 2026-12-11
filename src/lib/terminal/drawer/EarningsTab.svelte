@@ -18,8 +18,7 @@
 	import { nextPrintParts } from '$lib/domain/nextReport';
 	import { isLocked } from '$lib/data/api';
 	import type { ApiBar, ApiEarningsDate, ApiEarningsHistory, ApiIncome } from '$lib/data/api';
-	import PlusLock from '$lib/plus/PlusLock.svelte';
-	import PlusShot from '$lib/plus/PlusShot.svelte';
+	import PlusShowcase from '$lib/plus/PlusShowcase.svelte';
 	import { bars } from '$lib/state/bars.svelte';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
 	import { earningsHistory } from '$lib/state/earningsHistory.svelte';
@@ -45,9 +44,10 @@
 	/*
 	 * The whole history, or — for a reader without Meridian Plus — a locked
 	 * answer, which carries only what Signal Read and the chart's badges read.
-	 * Locked, the tab is the lock card and a product screenshot of the tab
-	 * under it (owner, 11 December 2026): a picture of example data, never
-	 * this name's (`PlusShot`). Nothing below reads the locked answer.
+	 * Locked, the tab is the Plus showcase (owner, 11 December 2026): what
+	 * the feature is for, the lock's buttons and product shots of example
+	 * data, never this name's (`PlusShowcase`). Nothing below reads the
+	 * locked answer.
 	 */
 	const answer = $derived(earningsHistory.answer(symbol));
 	const locked = $derived(!sample && !!answer && isLocked(answer));
@@ -176,19 +176,7 @@
 
 <div class="tab">
 	{#if locked}
-		<PlusLock
-			feature="earnings"
-			question="How did the tape take {symbol}'s prints?"
-			line="Each of the last four reports — the surprise, the gap, the week after — and the filed income statement as a flow, from revenue by segment to net profit."
-		/>
-		<PlusShot
-			shot="earnings"
-			alt="The Earnings tab for an example company: the read, the beat tallies, and four quarters of reactions as bar cards."
-		/>
-		<PlusShot
-			shot="flow"
-			alt="The income statement as a flow for an example company, from revenue by segment through gross and operating profit to net profit."
-		/>
+		<PlusShowcase surface="earnings" />
 	{:else}
 	<!--
 		The read leads (#242): the sentence under its heading, the next print as
