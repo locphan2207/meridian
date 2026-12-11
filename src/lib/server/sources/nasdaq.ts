@@ -31,7 +31,7 @@ import {
 } from '$lib/domain/reportDay';
 import { extendedMove, tableTradeTime } from '$lib/domain/extendedBasis';
 import { closeMinuteOf } from '$lib/domain/intraday';
-import { closeDateOf, type MarketCalendar } from '$lib/domain/lastSession';
+import { closeDateOf, nightTrade, type MarketCalendar } from '$lib/domain/lastSession';
 import { feedDateFor, feedStamp } from '$lib/domain/macro';
 import { chainAnswer, type NasdaqChain } from '$lib/domain/nasdaqChain';
 import { envelopeVerdict, type EnvelopeStatus } from '$lib/domain/nasdaqEnvelope';
@@ -1624,11 +1624,11 @@ export interface BatchQuote {
 	prevClose?: number;
 }
 
-interface WatchlistRow {
+export interface WatchlistRow {
 	symbol?: string;
 	lastSalePrice?: string;
 	netChange?: string;
-	/** "Pre Market", "Market Closed" — this endpoint's words. */
+	/** "Pre Market", "Market Closed", "PRE_MID_GT" — this endpoint's words. */
 	marketStatus?: string;
 	/** `"Oct 20, 2026 6:09 AM ET"` once it has traded this session, `"Oct 20, 2026"` before. */
 	lastTradeTimestamp?: string;
@@ -1818,13 +1818,19 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 		if (!symbol || px === undefined || pct === undefined) continue;
 
 		const outside = session !== undefined && session !== 'regular';
+		// A night row holds the last close only where its last trade is a
+		// night trade; otherwise its change runs from the close before (`nightTrade`).
 		const lastClose = !outside
 			? undefined
-			: tradedSince
-				? change === undefined
-					? undefined
-					: px - change
-				: px;
+			: session === 'night'
+				? nightTrade(r.lastTradeTimestamp) && change !== undefined
+					? px - change
+					: undefined
+				: tradedSince
+					? change === undefined
+						? undefined
+						: px - change
+					: px;
 		const closeDate = outside ? closeDateOf(r.lastTradeTimestamp, session) : undefined;
 		const prevClose = closeDate ? positive(r.previousClosePrice) : undefined;
 		out.push({
@@ -1835,7 +1841,7 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 			volume: extended ? undefined : positive(r.volume),
 			session,
 			lastClose: lastClose !== undefined && lastClose > 0 ? lastClose : undefined,
-			closeMove: outside && !tradedSince ? stated : undefined,
+			closeMove: outside && session !== 'night' && !tradedSince ? stated : undefined,
 			...(closeDate ? { closeDate } : {}),
 			...(prevClose !== undefined ? { prevClose } : {})
 		});

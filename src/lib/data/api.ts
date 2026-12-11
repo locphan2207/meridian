@@ -1126,7 +1126,7 @@ export interface ApiOverview {
  * `domain/session.ts` reads it from Nasdaq and says what it means; it is spelled
  * out here because this file imports nothing.
  */
-export type TapeSession = 'regular' | 'pre' | 'post' | 'closed';
+export type TapeSession = 'regular' | 'pre' | 'post' | 'night' | 'closed';
 
 /* ---- The screener ------------------------------------------------------- */
 

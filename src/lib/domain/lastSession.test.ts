@@ -4,6 +4,7 @@ import {
 	captureSettled,
 	closeDateOf,
 	confirmClose,
+	nightTrade,
 	lastSessionDate,
 	lastSessionMove,
 	sameClose,
@@ -263,3 +264,41 @@ describe('captureSettled and the moves a capture gave', () => {
 		expect(captureSettled(dates, '2026-11-06', '2026-11-06')).toBe(true);
 	});
 });
+
+describe('closeDateOf in the Night Session (10–11 December 2026)', () => {
+	it("dates a night trade before midnight to that day's close: AAPL, 9:42 PM", () => {
+		expect(closeDateOf('Dec 10, 2026 9:42 PM ET', 'night')).toBe('2026-12-10');
+		expect(closeDateOf('Dec 10, 2026 10:37 PM ET', 'night')).toBe('2026-12-10');
+	});
+
+	it('leaves a night trade after midnight undated: it is stamped the next day', () => {
+		expect(closeDateOf('Dec 11, 2026 1:32 AM ET', 'night')).toBeUndefined();
+		expect(closeDateOf('Dec 11, 2026 12:16 AM ET', 'night')).toBeUndefined();
+	});
+
+	it("leaves the evening's trade undated: its row's change runs from the close before", () => {
+		// KRUS $19.38 −0.98 at 7:30 PM, from Wednesday's $20.36.
+		expect(closeDateOf('Dec 10, 2026 7:30 PM ET', 'night')).toBeUndefined();
+		expect(closeDateOf('Dec 10, 2026 4:10 PM ET', 'night')).toBeUndefined();
+		expect(closeDateOf('Dec 10, 2026', 'night')).toBeUndefined();
+	});
+});
+
+describe('nightTrade', () => {
+	it('is a trade from 21:00 to 04:00', () => {
+		expect(nightTrade('Dec 10, 2026 9:42 PM ET')).toBe(true);
+		expect(nightTrade('Dec 10, 2026 9:00 PM ET')).toBe(true);
+		expect(nightTrade('Dec 11, 2026 1:32 AM ET')).toBe(true);
+		expect(nightTrade('Dec 11, 2026 12:16 AM ET')).toBe(true);
+		expect(nightTrade('Dec 11, 2026 3:59 AM ET')).toBe(true);
+	});
+
+	it("is not the evening's trade, the pre-market's, a bare date or nothing", () => {
+		expect(nightTrade('Dec 10, 2026 7:30 PM ET')).toBe(false);
+		expect(nightTrade('Dec 10, 2026 8:59 PM ET')).toBe(false);
+		expect(nightTrade('Dec 11, 2026 4:00 AM ET')).toBe(false);
+		expect(nightTrade('Dec 10, 2026')).toBe(false);
+		expect(nightTrade(undefined)).toBe(false);
+	});
+});
+

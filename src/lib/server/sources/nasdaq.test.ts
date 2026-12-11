@@ -18,6 +18,7 @@ import {
 	summaryOf,
 	watchlistAnswer
 } from './nasdaq';
+import { NIGHT_0132, NIGHT_2142, PAUSE_2030, THURSDAY_CLOSE } from './nasdaqNight.fixture';
 
 /**
  * Nasdaq's intraday chart writes Eastern wall-clock time as if it were UTC: the
@@ -143,6 +144,67 @@ describe('lastExtendedPoint', () => {
  * share class answered as `BRK.B` when it was asked for as `BRK/B`. Copied from
  * a live response on 19 October 2026.
  */
+describe('parseWatchlist in the Night Session (10–11 December 2026)', () => {
+	const asked = PAUSE_2030.map((r) => r.symbol!);
+	const bySymbol = (rows: ReturnType<typeof parseWatchlist>) =>
+		new Map(rows.map((q) => [q.symbol, q]));
+
+	it("reads a night trade before midnight as following that day's close, dated to it (21:42 ET)", () => {
+		const q = bySymbol(parseWatchlist(asked, NIGHT_2142));
+		for (const [symbol, close] of Object.entries(THURSDAY_CLOSE)) {
+			expect(q.get(symbol)).toMatchObject({
+				session: 'night',
+				closeDate: '2026-12-10'
+			});
+			expect(q.get(symbol)!.lastClose).toBeCloseTo(close, 6);
+		}
+		// The night print is the price; the move is no closing move, and there is no session volume.
+		expect(q.get('AAPL')).toMatchObject({ px: 340.55, change: -0.88 });
+		expect(q.get('AAPL')!.closeMove).toBeUndefined();
+		expect(q.get('AAPL')!.volume).toBeUndefined();
+		// Dated, so the row's previous close is kept, as for an after-hours row.
+		expect(q.get('AAPL')!.prevClose).toBe(352.27);
+	});
+
+	it('reads a night trade after midnight as following the last close, undated (01:32 ET)', () => {
+		const q = bySymbol(parseWatchlist(asked, NIGHT_0132));
+		for (const [symbol, close] of Object.entries(THURSDAY_CLOSE)) {
+			expect(q.get(symbol)!.session).toBe('night');
+			expect(q.get(symbol)!.lastClose).toBeCloseTo(close, 6);
+			expect(q.get(symbol)!.closeDate).toBeUndefined();
+			expect(q.get(symbol)!.prevClose).toBeUndefined();
+		}
+	});
+
+	it("holds no close for a row whose last trade is the evening's, whose change runs from the close before", () => {
+		// KRUS $19.38 −0.98 at 7:30 PM: $20.36 is Wednesday's close; Thursday's was $19.41.
+		for (const rows of [NIGHT_2142, NIGHT_0132]) {
+			const q = bySymbol(parseWatchlist(asked, rows));
+			for (const symbol of ['KRUS', 'ALTO']) {
+				expect(q.get(symbol)).toMatchObject({ session: 'night' });
+				expect(q.get(symbol)!.lastClose).toBeUndefined();
+				expect(q.get(symbol)!.closeDate).toBeUndefined();
+				expect(q.get(symbol)!.closeMove).toBeUndefined();
+			}
+		}
+	});
+
+	it('still reads the pause before the night as the closed market it is (20:30 ET)', () => {
+		const q = bySymbol(parseWatchlist(asked, PAUSE_2030));
+		expect(q.get('AAPL')).toMatchObject({
+			session: 'closed',
+			lastClose: 341.39,
+			closeDate: '2026-12-10',
+			closeMove: -3.09
+		});
+		expect(q.get('KRUS')).toMatchObject({
+			session: 'closed',
+			lastClose: 19.41,
+			closeDate: '2026-12-10'
+		});
+	});
+});
+
 describe('parseWatchlist', () => {
 	const row = (symbol: string, lastSalePrice: string, percentageChange: string, volume = '1,000') => ({
 		symbol,
