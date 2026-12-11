@@ -92,10 +92,13 @@
 {#snippet policy()}
 	<div class="island head">
 		<ViewHeader eyebrow="Macro" {sentence} />
-		<p class="sources">
-			{#each sources as s, i (s.key)}{#if i > 0}{' · '}{/if}<span class:down={!s.ok}>{s.words}</span
-				>{/each}
-		</p>
+		<!-- The sample names no publisher: its figures are nobody's. -->
+		{#if !locked}
+			<p class="sources">
+				{#each sources as s, i (s.key)}{#if i > 0}{' · '}{/if}<span class:down={!s.ok}>{s.words}</span
+					>{/each}
+			</p>
+		{/if}
 	</div>
 
 	{#if failedAll}

@@ -450,7 +450,7 @@
 				<span class="piece">Income statement</span>
 				<span class="piece">· latest filed quarter</span>
 			</h2>
-			<span class="sub">From the SEC</span>
+			{#if !locked}<span class="sub">From the SEC</span>{/if}
 		</div>
 
 		<!-- The newest print is passed in so the flow can say when the filed

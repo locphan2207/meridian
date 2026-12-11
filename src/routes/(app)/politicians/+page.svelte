@@ -308,7 +308,8 @@
 						<TradeTable trades={filtered} {members} {pending} />
 					{/if}
 
-					{@render disclosure()}
+					<!-- The sample cites no Clerk: its filings are nobody's. -->
+					{#if !refused}{@render disclosure()}{/if}
 				</main>
 
 				<!-- A House that could not be read leaves nothing to summarise: the
