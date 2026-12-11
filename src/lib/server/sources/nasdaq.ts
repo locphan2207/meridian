@@ -1152,10 +1152,10 @@ export async function intradayExtended(symbol: string): Promise<Bar[]> {
  */
 
 /**
- * `night` is the Night Session, 21:00–04:00 ET. Until its own print is shown
- * (`design/overnight-session.md`, Part B) it is answered from the evening's
- * `post` table, under its own name so the page knows nothing more will trade
- * there tonight and stops asking every 20 s.
+ * `night` is the Night Session, 21:00–04:00 ET. This read answers it from the
+ * evening's `post` table, which is the print until the night's first trade;
+ * `server/market.ts` `extendedHours` replaces it with the night's own print
+ * (`design/overnight-session.md`, Part B) or answers it as `post`.
  */
 export type Session = 'pre' | 'post' | 'night' | 'closed';
 
@@ -1215,9 +1215,13 @@ function easternMinutes(now = new Date()): number {
  * 16:00 the regular session is the price and there is no extended print worth
  * showing. In the 20:00–21:00 pause the evening's post-market print is still
  * the last thing that traded, so it stays on screen rather than blanking. From
- * 21:00 to 04:00 it is the Night Session (`night`), which is still answered
- * from that evening's `post` table — the night's own print is not shown yet —
- * but named apart, because the table cannot change until morning.
+ * 21:00 to 04:00 it is the Night Session (`night`). Nasdaq has no night table,
+ * so this read answers that evening's `post` table under the night's name;
+ * `server/market.ts` `extendedHours` then looks for the night's own print on
+ * the quote page and the chart read, and keeps this one until there is one
+ * (`design/overnight-session.md`, B1–B2). By the clock, with no weekday rule:
+ * whether a night trades is the market calendar's to say, and that caller
+ * asks it.
  */
 export function currentSession(now = new Date()): Session {
 	const m = easternMinutes(now);
