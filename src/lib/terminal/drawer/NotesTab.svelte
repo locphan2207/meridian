@@ -23,9 +23,12 @@
 	 *
 	 * The Plus lock (owner, 10 December 2026: the whole feature is locked).
 	 * When the name's read is refused (`notes.status` is `locked`), the tab is
-	 * the lock card and nothing else — the same for a reader who never had
-	 * notes and one whose Plus ended: no box, no count, no date. Kept notes
-	 * are listed by name on the account page, where they can be deleted.
+	 * the lock card with a sample under it — the same for a reader who never
+	 * had notes and one whose Plus ended: none of their own notes, no count,
+	 * no date. The sample is the tab drawn from `data/samples.ts` (owner, 10
+	 * December 2026): three made-up notes on Example Corp in a sample year,
+	 * inert and labelled. Kept notes are listed by name on the account page,
+	 * where they can be deleted.
 	 */
 	import { tick } from 'svelte';
 	import DotsThree from 'phosphor-svelte/lib/DotsThree';
@@ -46,7 +49,9 @@
 	} from '$lib/domain/notesTab';
 	import { editSlot, NEW_NOTE, notes } from '$lib/state/notes.svelte';
 	import { session } from '$lib/state/session.svelte';
+	import { SAMPLE_HEADLINE, SAMPLE_NOTES, SAMPLE_SYMBOL } from '$lib/data/samples';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import SamplePreview from '$lib/plus/SamplePreview.svelte';
 	import NoteEditor from '$lib/notes/NoteEditor.svelte';
 	import NoteMeta from '$lib/notes/NoteMeta.svelte';
 	import NoteText from '$lib/notes/NoteText.svelte';
@@ -66,9 +71,16 @@
 	let { symbol, headline, stance, highlight }: Props = $props();
 
 	const status = $derived(notes.status(symbol));
-	const list = $derived(notes.notes(symbol));
+	/** Locked: the tab under the card is the sample's, never this reader's. */
+	const sampled = $derived(status === 'locked');
+	/** The name the notebook is about: the open one, or the sample's. */
+	const about = $derived(sampled ? SAMPLE_SYMBOL : symbol);
+	/** What the notebook below draws as: the sample is a ready list. */
+	const shownStatus = $derived(sampled ? 'ready' : status);
+	const shownHeadline = $derived<NoteHeadline>(sampled ? SAMPLE_HEADLINE : headline);
+	const list = $derived(sampled ? SAMPLE_NOTES : notes.notes(symbol));
 	const counts = $derived(tagCounts(list ?? []));
-	const contextLine = $derived(noteContext(headline, stance));
+	const contextLine = $derived(sampled ? noteContext(SAMPLE_HEADLINE, undefined) : noteContext(headline, stance));
 	const here = $derived(notesHref(symbol));
 	const lock = $derived(notesLock(symbol));
 
@@ -241,14 +253,22 @@
 		</div>
 	{:else if status === 'locked'}
 		<PlusLock feature="notes" question={lock.question} line={lock.line} heading="h3" />
+		<SamplePreview what="the Notes tab">{@render notebook()}</SamplePreview>
 	{:else}
-		<div class="layout" class:split={status !== 'failed'}>
+		{@render notebook()}
+	{/if}
+</div>
+
+{#snippet notebook()}
+		<div class="layout" class:split={shownStatus !== 'failed'}>
 			<div class="main">
-				<section class="box" aria-label="New note on {symbol}">
+				<section class="box" aria-label="New note on {about}">
 					<NoteEditor
-						bind:text={() => notes.draft(symbol, NEW_NOTE), (text) => notes.setDraft(symbol, text, NEW_NOTE)}
-						label="Note on {symbol}"
-						placeholder="What do you think about {symbol}, and what would change your mind?"
+						bind:text={() => (sampled ? '' : notes.draft(symbol, NEW_NOTE)), (text) => {
+							if (!sampled) notes.setDraft(symbol, text, NEW_NOTE);
+						}}
+						label="Note on {about}"
+						placeholder="What do you think about {about}, and what would change your mind?"
 						pending={saving}
 						failed={saveFailed}
 						onsave={save}
@@ -258,17 +278,17 @@
 							{#if contextLine.meridian}<span class="line">{contextLine.meridian}</span>{/if}
 						{/snippet}
 					</NoteEditor>
-					{#if status === 'ready' && list?.length === 0}
+					{#if shownStatus === 'ready' && list?.length === 0}
 						<p class="hint">Or click a price on the chart to write about that day.</p>
 					{/if}
 				</section>
 
-				{#if status === 'failed'}
+				{#if shownStatus === 'failed'}
 					<div class="failed" role="alert">
 						<p>Your notes did not load.</p>
 						<button type="button" class="retry" onclick={() => notes.load(symbol, true)}>Retry</button>
 					</div>
-				{:else if status !== 'ready' || !list}
+				{:else if shownStatus !== 'ready' || !list}
 					<ol class="timeline" aria-busy="true" aria-label="Your notes, loading">
 						{#each [0, 1, 2] as i (i)}
 							<li class="entry">
@@ -282,13 +302,13 @@
 						{/each}
 					</ol>
 				{:else if list.length}
-					<ol class="timeline" aria-label="Your notes on {symbol}, newest first">
+					<ol class="timeline" aria-label="Your notes on {about}, newest first">
 						{#each list as note (note.id)}
 							{@const edited = editedLabel(note.editedAt)}
 							<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 							<li
 								class="entry"
-								class:highlighted={note.id === highlight}
+								class:highlighted={!sampled && note.id === highlight}
 								data-note-id={note.id}
 								bind:this={entries[note.id]}
 								onkeydown={(e) => onEntryKey(e, note)}
@@ -356,7 +376,7 @@
 										<p class="text" class:dim={confirming === note.id} data-contrast-exempt={confirming === note.id || undefined}>
 											<NoteText text={note.text} />
 										</p>
-										<NoteMeta {note} headline={headline.price} />
+										<NoteMeta {note} headline={shownHeadline.price} />
 										{#if confirming === note.id}
 											<DeleteConfirm
 												pending={deleting}
@@ -373,9 +393,9 @@
 				{/if}
 			</div>
 
-			{#if status === 'ready' && list}
+			{#if shownStatus === 'ready' && list}
 				<aside class="card" aria-label="Your sentiment">
-					<p class="card-head"><b>Your sentiment</b> <span>{sentimentSubtitle(symbol, list.length)}</span></p>
+					<p class="card-head"><b>Your sentiment</b> <span>{sentimentSubtitle(about, list.length)}</span></p>
 					<div class="tiles">
 						{#each NOTE_TAGS as tag (tag)}
 							<div class="tile">
@@ -388,8 +408,7 @@
 				</aside>
 			{/if}
 		</div>
-	{/if}
-</div>
+{/snippet}
 
 <style>
 	.tab {

@@ -5,7 +5,9 @@
 	import { memberSentence, memberStats, mostTraded, paperLine } from '$lib/domain/congressMember';
 	import { isRefusal } from '$lib/domain/failure';
 	import { monthDay } from '$lib/domain/format';
+	import { SAMPLE_POLITICIAN } from '$lib/data/samples';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import SamplePreview from '$lib/plus/SamplePreview.svelte';
 	import ChamberNotice from '$lib/politicians/ChamberNotice.svelte';
 	import HoldingsList from '$lib/politicians/HoldingsList.svelte';
 	import MemberMark from '$lib/politicians/MemberMark.svelte';
@@ -38,14 +40,19 @@
 	 * `402` before its read, so the page draws the lock in its place — an old
 	 * link, one posted to X included, lands on the lock and never on "No
 	 * member page". A malformed or former member's ID is still the route's
-	 * 404 first, and still the absent state.
+	 * 404 first, and still the absent state. Under the lock is a sample
+	 * (owner, 10 December 2026): this page drawn from `data/samples.ts` for a
+	 * member who does not exist — never the member whose link this is —
+	 * inert and labelled.
 	 */
 
 	const id = $derived(page.params.member ?? '');
-	const view = $derived(politicians.member(id));
-	const pending = $derived(politicians.memberPending(id));
-	const settled = $derived(politicians.memberSettled(id));
 	const failure = $derived(politicians.memberFailure(id));
+	const answered = $derived(politicians.member(id));
+	const refused = $derived(!answered && isRefusal(failure));
+	const view = $derived(refused ? SAMPLE_POLITICIAN : answered);
+	const pending = $derived(!refused && politicians.memberPending(id));
+	const settled = $derived(refused || politicians.memberSettled(id));
 
 	// The page starts the load; `loadMember` is idempotent and TTL-gated.
 	$effect(() => {
@@ -68,7 +75,7 @@
 			: ''
 	);
 
-	const tab = $derived(politicians.record);
+	const tab = $derived(refused ? 'transactions' : politicians.record);
 	const tabs: { value: 'transactions' | 'holdings'; label: string }[] = [
 		{ value: 'transactions', label: 'Transactions' },
 		{ value: 'holdings', label: 'Holdings' }
@@ -103,7 +110,7 @@
 	Below 768 the side column stacks under the record.
 -->
 <div class="workspace">
-	{#if !view && isRefusal(failure)}
+	{#if refused}
 		<div class="island refused">
 			<a class="back" href="/politicians">{BACK}</a>
 			<PlusLock
@@ -112,6 +119,7 @@
 				line="A page for each sitting member of the House: six months of trades as a timeline and a table, the filings behind them, and the holdings on their latest annual report."
 			/>
 		</div>
+		<SamplePreview what="a member's page" note="a made-up member">{@render memberPage()}</SamplePreview>
 	{:else if !view && failure}
 		<div class="island">
 			<ErrorPanel title="This member’s page is unavailable" detail={failure.message} onretry={retry} />
@@ -128,6 +136,11 @@
 			</section>
 		</div>
 	{:else}
+		{@render memberPage()}
+	{/if}
+</div>
+
+{#snippet memberPage()}
 		<section class="head island" aria-label="Member">
 			<a class="back" href="/politicians">{BACK}</a>
 			<div class="who">
@@ -341,8 +354,7 @@
 				</aside>
 			{/if}
 		</div>
-	{/if}
-</div>
+{/snippet}
 
 <style>
 	.workspace {

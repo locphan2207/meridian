@@ -248,6 +248,13 @@
 	--ink-mark-faint: rgb(var(--ink) / 0.45);
 	--ink-mark-dim: rgb(var(--ink) / 0.42);
 
+	/* A Plus lock's sample preview (`plus/SamplePreview.svelte`; owner, 10
+	 * December 2026): the feature drawn from made-up data, dimmed so it reads
+	 * as an illustration of the feature rather than a reading, and faded out
+	 * over its last stretch. Its "Sample data" label is not dimmed. */
+	--sample-dim: 0.45;
+	--sample-fade: 160px;
+
 	--ink-border: rgb(var(--ink) / 0.24);
 	--ink-border-soft: rgb(var(--ink) / 0.2);
 	--ink-border-faint: rgb(var(--ink) / 0.16);

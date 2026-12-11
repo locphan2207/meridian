@@ -6,7 +6,9 @@
 	import YieldCurve from '$lib/macro/YieldCurve.svelte';
 	import { isLocked } from '$lib/data/api';
 	import { macroSources } from '$lib/domain/macro';
+	import { SAMPLE_MACRO } from '$lib/data/samples';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import SamplePreview from '$lib/plus/SamplePreview.svelte';
 	import { macro } from '$lib/state/macro.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import ViewHeader from '$lib/ui/ViewHeader.svelte';
@@ -39,14 +41,16 @@
 	 *
 	 * A reader without `macro` is answered a locked view (`ApiMacroLocked`),
 	 * which carries only what the free rail's Rates block reads, and the page
-	 * is the lock card alone (owner, 10 December 2026: the whole feature is
-	 * locked). Nothing here decides who is entitled — the page draws whichever
-	 * answer came.
+	 * is the lock card with a sample under it (owner, 10 December 2026): the
+	 * view below drawn from `data/samples.ts` — a sample year's meetings,
+	 * rates, releases and curve, none of them real — inert and labelled.
+	 * Nothing here decides who is entitled — the page draws whichever answer
+	 * came.
 	 */
 
-	const view = $derived(macro.view);
 	const locked = $derived(!!macro.answer && isLocked(macro.answer));
-	const pending = $derived(macro.pending);
+	const view = $derived(locked ? SAMPLE_MACRO : macro.view);
+	const pending = $derived(!locked && macro.pending);
 
 	// The page starts the load; no `$derived` below ever triggers a request.
 	// `load()` is idempotent and TTL-gated, so this is safe to rerun.
@@ -71,7 +75,7 @@
 <!-- One scroller on a phone, header included — see `ViewScroll`. -->
 <ViewScroll>
 	{#if locked}
-		<!-- Locked: the lock card alone. -->
+		<!-- Locked: the lock card, and the view under it from the sample. -->
 		<div class="island lock">
 			<PlusLock
 				feature="macro"
@@ -79,7 +83,13 @@
 				line="The target range with EFFR and SOFR, every meeting this year and next, the Committee’s own median path, the release calendar with its figures as they land, and the curve the market trades."
 			/>
 		</div>
+		<SamplePreview what="the Macro view" note="illustrative rates and dates" fill>{@render policy()}</SamplePreview>
 	{:else}
+		{@render policy()}
+	{/if}
+</ViewScroll>
+
+{#snippet policy()}
 	<div class="island head">
 		<ViewHeader eyebrow="Macro" {sentence} />
 		<p class="sources">
@@ -124,8 +134,7 @@
 			<YieldCurve latest={view?.curve?.latest} comparison={view?.curve?.comparison} />
 		</div>
 	{/if}
-	{/if}
-</ViewScroll>
+{/snippet}
 
 <style>
 	.head {

@@ -17,7 +17,9 @@
 	import { cap, monthDayYear, NONE, numOr, pctOr, signedOr, usd } from '$lib/domain/format';
 	import { nextPrintParts } from '$lib/domain/nextReport';
 	import { isLocked } from '$lib/data/api';
+	import { SAMPLE_EARNINGS, SAMPLE_INCOME, SAMPLE_NEXT_EARNINGS, SAMPLE_SYMBOL, sampleBars } from '$lib/data/samples';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import SamplePreview from '$lib/plus/SamplePreview.svelte';
 	import { bars } from '$lib/state/bars.svelte';
 	import type { CompanyRecord } from '$lib/state/company.svelte';
 	import { earningsHistory } from '$lib/state/earningsHistory.svelte';
@@ -38,15 +40,19 @@
 	/*
 	 * The whole history, or — for a reader without Meridian Plus — a locked
 	 * answer, which carries only what Signal Read and the chart's badges read.
-	 * Locked, the tab is the lock card and nothing else (owner, 10 December
-	 * 2026: the whole feature is locked), so nothing below reads it.
+	 * Locked, the tab is the lock card with a sample under it (owner, 10
+	 * December 2026): the tab below, drawn from `data/samples.ts` — Example
+	 * Corp, never this name — inert and labelled. Nothing below reads the
+	 * locked answer, and nothing of this name's is drawn in the sample.
 	 */
 	const answer = $derived(earningsHistory.answer(symbol));
 	const locked = $derived(!!answer && isLocked(answer));
-	const history = $derived(earningsHistory.get(symbol));
-	const next = $derived(record.company?.earnings);
+	/** The name the tab is about: the open one, or the sample's. */
+	const shown = $derived(locked ? SAMPLE_SYMBOL : symbol);
+	const history = $derived(locked ? SAMPLE_EARNINGS : earningsHistory.get(symbol));
+	const next = $derived(locked ? SAMPLE_NEXT_EARNINGS : record.company?.earnings);
 	/** The date's own read failed — distinct from a company with none announced. */
-	const dateFailed = $derived(!!record.company?.partial.includes('earnings-date'));
+	const dateFailed = $derived(!locked && !!record.company?.partial.includes('earnings-date'));
 
 	/*
 	 * One computation, several consumers — the pattern `SignalsTab` keeps.
@@ -70,15 +76,15 @@
 	 * says that instead.
 	 */
 	const summary = $derived(
-		summarise(symbol, history?.prints ?? [], bars.daily(symbol) ?? [], next?.hour)
+		summarise(shown, history?.prints ?? [], (locked ? sampleBars() : bars.daily(symbol)) ?? [], next?.hour)
 	);
 
 	// No symbol is the terminal waiting to learn which one to open: a wait, not an answer.
-	const pending = $derived(!symbol || (earningsHistory.pending(symbol) && !history));
-	const empty = $derived(earningsHistory.settled(symbol) && summary.quarters === 0);
+	const pending = $derived(!locked && (!symbol || (earningsHistory.pending(symbol) && !history)));
+	const empty = $derived(!locked && earningsHistory.settled(symbol) && summary.quarters === 0);
 	// This symbol's failure, not the store's last one: a store-wide error let one
 	// name's outage paint the next name's tab, and the next name's answer erase it.
-	const failure = $derived(earningsHistory.failure(symbol));
+	const failure = $derived(locked ? undefined : earningsHistory.failure(symbol));
 	const failed = $derived(!history && !pending && !!failure);
 	/** Reported quarters the calendar search could not place — see `ApiEarningsHistory`. */
 	const missing = $derived(history?.missing ?? []);
@@ -95,8 +101,12 @@
 		earningsCaveats(alignmentText(fromVolume, unread), history?.origin === 'calendar')
 	);
 
-	/** Days to the next report. Absent once it is past, or with none scheduled. */
-	const away = $derived(next?.date ? daysUntil(next.date) : undefined);
+	/** Days to the next report. Absent once it is past, or with none scheduled — and in the sample, which reads no clock. */
+	const away = $derived(!locked && next?.date ? daysUntil(next.date) : undefined);
+	/** Whether the company record, which holds the next date, has answered. */
+	const nextSettled = $derived(locked || record.settled);
+	/** The sample draws the bars, the view the lock card stands for. */
+	const view = $derived(locked ? 'bars' : terminal.earningsView);
 	/** The next print's date, slot, period and countdown, after "Next earnings". */
 	const nextParts = $derived(nextPrintParts(next, away));
 
@@ -160,16 +170,20 @@
 	}
 </script>
 
-{#if locked}
 <div class="tab">
-	<PlusLock
-		feature="earnings"
-		question="How did the tape take {symbol}'s prints?"
-		line="Each of the last four reports — the surprise, the gap, the week after — and the filed income statement as a flow, from revenue by segment to net profit."
-	/>
+	{#if locked}
+		<PlusLock
+			feature="earnings"
+			question="How did the tape take {symbol}'s prints?"
+			line="Each of the last four reports — the surprise, the gap, the week after — and the filed income statement as a flow, from revenue by segment to net profit."
+		/>
+		<SamplePreview what="the Earnings tab">{@render content()}</SamplePreview>
+	{:else}
+		{@render content()}
+	{/if}
 </div>
-{:else}
-<div class="tab">
+
+{#snippet content()}
 	<!--
 		The read leads (#242): the sentence under its heading, the next print as
 		one line under it, and the three tiles beside it as raised cards. The
@@ -179,10 +193,10 @@
 	-->
 	<section class="opening" aria-label="The earnings read">
 		<div class="lead">
-			{#if !failed || action}
+			{#if !failed || (action && !locked)}
 				<div class="title-row">
 					{#if !failed}<h2 class="title">The earnings read</h2>{/if}
-					{#if action}<div class="title-action">{@render action()}</div>{/if}
+					{#if action && !locked}<div class="title-action">{@render action()}</div>{/if}
 				</div>
 			{/if}
 			{#if !failed}
@@ -196,7 +210,7 @@
 			<!-- The same facts the box held before it was a line, and no more. -->
 			<p class="next" title={next?.date && next.estimated ? 'Projected by Zacks from past report dates; not announced by the company.' : undefined}>
 				<span class="next-label">Next earnings</span>
-				{#if !record.settled}
+				{#if !nextSettled}
 					<Skeleton width="160px" height="14px" />
 				{:else if nextParts.length}
 					{#each nextParts as part (part)}<span class="sep">·</span>{part}{/each}
@@ -249,20 +263,20 @@
 			     choice between two empty panels offers a choice about nothing. -->
 			{#if !failed && (pending || !empty)}
 				<span class="sub">
-					{terminal.earningsView === 'bars' ? 'Oldest to newest' : 'Newest first'}
+					{view === 'bars' ? 'Oldest to newest' : 'Newest first'}
 				</span>
 				<div class="spacer"></div>
 				<div class="segmented" role="group" aria-label="Reaction history view">
 					<button
 						class="segment target"
-						class:on={terminal.earningsView === 'bars'}
-						aria-pressed={terminal.earningsView === 'bars'}
+						class:on={view === 'bars'}
+						aria-pressed={view === 'bars'}
 						onclick={() => (terminal.earningsView = 'bars')}>Bars</button
 					>
 					<button
 						class="segment target"
-						class:on={terminal.earningsView === 'table'}
-						aria-pressed={terminal.earningsView === 'table'}
+						class:on={view === 'table'}
+						aria-pressed={view === 'table'}
 						onclick={() => (terminal.earningsView = 'table')}>Table</button
 					>
 				</div>
@@ -298,7 +312,7 @@
 			<!-- Said once and short: the read above already says the name has
 			     never reported, and this only says what the section would hold. -->
 			<p class="stated">No reported quarters on file, so there are no reactions to measure.</p>
-		{:else if terminal.earningsView === 'table'}
+		{:else if view === 'table'}
 			<div class="table-wrap" data-sideways>
 				<div class="table">
 					<div class="row head-row">
@@ -441,10 +455,9 @@
 
 		<!-- The newest print is passed in so the flow can say when the filed
 		     quarter is behind it; with no prints there is nothing to be behind. -->
-		<IncomeFlow {symbol} latest={history?.prints[0]} />
+		<IncomeFlow symbol={shown} latest={history?.prints[0]} sample={locked ? SAMPLE_INCOME : undefined} />
 	</section>
-</div>
-{/if}
+{/snippet}
 
 {#snippet tile(label: string, t: { count: number; of: number } | undefined)}
 	<div class="tile">
