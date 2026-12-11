@@ -35,6 +35,7 @@
 		ticksClearOfTag
 	} from '$lib/domain/chartOverlays';
 	import { fiveDayTicks, sessionArea, sessionPath, type FiveDay } from '$lib/domain/fiveDay';
+	import type { OvernightClose, OvernightDay } from '$lib/domain/overnightDay';
 	import { num, signed } from '$lib/domain/format';
 	import { notesHref } from '$lib/domain/notesLink';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
@@ -61,6 +62,16 @@
 		 * any of its three reads is still out.
 		 */
 		fiveDay: FiveDay | undefined;
+		/**
+		 * `1D` overnight, while the day has no regular or pre-market bar
+		 * (`domain/overnightDay.ts`): the stored session that closed, drawn as
+		 * the session with its note; or, with none stored, `overnightNote` —
+		 * the dated note over a dashed line at that close; or
+		 * `overnightWaiting` while the reads that decide are out.
+		 */
+		overnight?: OvernightDay;
+		overnightNote?: OvernightClose;
+		overnightWaiting?: boolean;
 		/** The close before the session `1D` draws (`closeBefore`). `1D` measures from it and draws it. */
 		prevClose: number | undefined;
 		/** The official close of the session `1D` draws (`closeOn`), which after-hours moves run from. */
@@ -114,6 +125,9 @@
 		bars,
 		extended,
 		fiveDay,
+		overnight,
+		overnightNote,
+		overnightWaiting = false,
 		prevClose,
 		sessionClose,
 		settled,
@@ -175,6 +189,14 @@
 	 * overnight, and labelled at its start. Otherwise it is five daily
 	 * closes, with the note `fiveDay` wrote above the plot saying why — never
 	 * some sessions of one and some of the other.
+	 *
+	 * Overnight, from 21:00 until the pre-market's first bar, Nasdaq's `1D`
+	 * read has rolled to a day with nothing in it yet, and `1D` draws the
+	 * session that closed from the intraday store instead: its fifteen-minute
+	 * closes as the session line and wash, from the previous close, under a
+	 * note naming the session — the slot `5D`'s note takes. With none stored,
+	 * it says so over a dashed line at that session's close, never an empty
+	 * plot with nothing to say (`domain/overnightDay.ts`).
 	 */
 
 	const gradient = $props.id();
@@ -202,24 +224,32 @@
 	let H = $state(0);
 
 	/** `1D`'s bars split by session, and the clock it spans. */
-	const day = $derived(range === '1D' ? intradayDay(bars, extended) : undefined);
+	/** `1D` overnight: the stored session, drawn in place of the empty read. */
+	const night = $derived(range === '1D' ? overnight : undefined);
+	/** `1D` overnight with nothing stored: the dated note over the last close alone. */
+	const closeOnly = $derived(range === '1D' && !night ? overnightNote : undefined);
+	const day = $derived(range === '1D' && !night ? intradayDay(bars, extended) : undefined);
 	const clockWindow = $derived(day?.window ?? REGULAR_WINDOW);
 
 	/** The intraday `5D`, when that is what is drawn. */
 	const sessions = $derived(range === '5D' && fiveDay?.kind === 'intraday' ? fiveDay : undefined);
 	/** The fallback's note, when `5D` is five daily closes. */
-	const note = $derived(range === '5D' && fiveDay?.kind === 'daily' ? fiveDay.note : undefined);
-	/** `5D` with its reads still out: a skeleton, not the daily line for a moment. */
-	const waiting = $derived(range === '5D' && bars !== undefined && fiveDay === undefined);
+	const note = $derived(
+		range === '5D' && fiveDay?.kind === 'daily' ? fiveDay.note : (night?.note ?? closeOnly?.note)
+	);
+	/** `5D` with its reads still out, or `1D` overnight's: a skeleton, not the daily line for a moment. */
+	const waiting = $derived(
+		(range === '5D' && bars !== undefined && fiveDay === undefined) || (range === '1D' && overnightWaiting)
+	);
 
 	/** Every point drawn, oldest first — what the hover snaps to and the axes span. */
 	const points: ChartPoint[] = $derived(
-		day ? day.bars : sessions ? sessions.points : waiting ? [] : chartWindow(bars, range)
+		night ? night.points : day ? day.bars : sessions ? sessions.points : waiting ? [] : chartWindow(bars, range)
 	);
 	/** The regular session: the coloured line, its wash and its colour. On `1D` the extended bars are not in it. */
 	const session = $derived(day ? day.regular : points);
 	const xs = $derived(sessions ? sessions.xs : positions(points, range, clockWindow));
-	const baseline = $derived(baselineOf(points, range, prevClose));
+	const baseline = $derived(closeOnly ? closeOnly.close : baselineOf(points, range, prevClose));
 	const last = $derived(points[points.length - 1]);
 	const sessionLast = $derived(session[session.length - 1]);
 	const up = $derived(
@@ -462,6 +492,8 @@
 	 */
 	const xTicks = $derived.by(() => {
 		const kept: { x: number; label: string; anchor: 'start' | 'middle' | 'end'; mid: number }[] = [];
+		// No hours under a plot with nothing on it: overnight's close-only note.
+		if (!points.length) return kept;
 		for (const t of sessions ? fiveDayTicks(sessions) : timeTicks(points, range, clockWindow)) {
 			const x = xAt(t.x);
 			// A session's label starts where the session does, so each reads as
@@ -554,7 +586,9 @@
 			? `${symbol}, ${range}: ${num(points[0].close)} to ${num(last.close)}` +
 					(change(last) ? `, ${change(last)}` : '') +
 					(last.session === 'post' ? ' after hours' : last.session === 'pre' ? ' pre-market' : '')
-			: `${symbol} price chart`
+			: closeOnly
+				? `${symbol}, ${range}: ${closeOnly.note}`
+				: `${symbol} price chart`
 	);
 </script>
 
@@ -566,7 +600,7 @@
 	{/if}
 	<!-- Measured here rather than on `.chart`, whose padding clientWidth counts. -->
 	<div class="plot" bind:clientWidth={width} bind:clientHeight={H} bind:this={plotEl}>
-		{#if points.length && width > 0 && H > 0}
+		{#if (points.length || closeOnly) && width > 0 && H > 0}
 			<svg {width} height={H} role="img" aria-label={summary}>
 				<defs>
 					<linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
@@ -607,7 +641,7 @@
 					/>
 					<!-- Past the earlier-notes chip where it is drawn, which would cover it. -->
 					<text x={LEFT + 4 + (notes && pinSet.earlier ? earlierW + 8 : 0)} y={yAt(baseline) - 5} class="baseline-label">
-						Prev close {num(baseline)}
+						{closeOnly ? 'Close' : 'Prev close'} {num(baseline)}
 					</text>
 				{/if}
 
