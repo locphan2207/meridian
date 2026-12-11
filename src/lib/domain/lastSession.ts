@@ -166,16 +166,52 @@ function dateOf(m: RegExpExecArray | null): string | undefined {
  *   Thursday closed at $344.17. Undated, that row was taken for Thursday's.
  * - **A trade at or after 16:00** (`"Nov 5, 2026 7:59 PM ET"`) is the
  *   evening after that day's session, so its close is that day's.
+ * - **In the Night Session** (21:00–04:00 ET, from 6 December 2026) only a
+ *   night trade dates anything (`nightTrade`): one before midnight
+ *   (`"Dec 10, 2026 9:42 PM ET"`) follows that day's close, so the close is
+ *   that day's; one after midnight (`"Dec 11, 2026 1:32 AM ET"`) is stamped
+ *   the next day and says nothing — the join's date, the calendar's last
+ *   session, stands in.
  * - **Anything else** — a pre-market trade, or the pre-market's bare date,
  *   which is *today's* stamped over yesterday's price — says nothing.
  */
 export function closeDateOf(stamp: string | undefined, session: TapeSession | undefined): string | undefined {
-	const m = /^\s*([A-Z][a-z]{2}) (\d{1,2}), (\d{4})(?:\s+(\d{1,2}):(\d{2})\s*([AP]M))?/i.exec(stamp ?? '');
+	const m = STAMP.exec(stamp ?? '');
 	const date = dateOf(m);
 	if (!m || !date) return undefined;
 	if (m[4] === undefined) return session === 'closed' ? date : undefined;
-	const hour = (Number(m[4]) % 12) + (/pm/i.test(m[6]) ? 12 : 0);
+	const hour = hourOf(m);
+	if (session === 'night') return hour >= NIGHT_OPEN_HOUR ? date : undefined;
 	return (session === 'post' || session === 'closed') && hour >= 16 ? date : undefined;
+}
+
+const STAMP = /^\s*([A-Z][a-z]{2}) (\d{1,2}), (\d{4})(?:\s+(\d{1,2}):(\d{2})\s*([AP]M))?/i;
+const hourOf = (m: RegExpExecArray) => (Number(m[4]) % 12) + (/pm/i.test(m[6]) ? 12 : 0);
+
+/** The Night Session runs 21:00 to 04:00 ET. */
+const NIGHT_OPEN_HOUR = 21;
+const NIGHT_CLOSE_HOUR = 4;
+
+/**
+ * Whether a batch-quote row's `lastTradeTimestamp` is a trade in the Night
+ * Session: 21:00–24:00, or 00:00–04:00 stamped the next day.
+ *
+ * It decides whether a night row's change runs from the last close. Read at
+ * 01:38 ET on 11 December 2026, a row whose last trade is a night trade states
+ * its change from the last close — AAPL $341.61 +0.18 at 1:38 AM, from
+ * $341.43, Thursday's official close; RMCF at 10:37 PM, from Thursday's too.
+ * A row whose last trade is the evening's after-hours one, or the close's
+ * itself, states its change from the close *before* that — KRUS $19.38 −0.98
+ * at 7:30 PM, from Wednesday's $20.36 (its `previousClosePrice`), where
+ * Thursday closed at $19.41; AAME, CPSS, SGC and a dozen thin names likewise.
+ * So only a night trade's row holds the last close, as its price less its
+ * change; any other night row holds none (`parseWatchlist`).
+ */
+export function nightTrade(stamp: string | undefined): boolean {
+	const m = STAMP.exec(stamp ?? '');
+	if (!m || m[4] === undefined) return false;
+	const hour = hourOf(m);
+	return hour >= NIGHT_OPEN_HOUR || hour < NIGHT_CLOSE_HOUR;
 }
 
 /** Nasdaq's `/market-info`, the fields that date the last session. */

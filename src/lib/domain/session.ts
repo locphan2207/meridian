@@ -19,7 +19,13 @@
 
 import { monthDay } from './format';
 
-export type TapeSession = 'regular' | 'pre' | 'post' | 'closed';
+/**
+ * `night` is Nasdaq's Night Session, 21:00–04:00 ET from Sunday 6 December
+ * 2026. It is read as a session outside the regular one, as `post` is: its
+ * prices are measured from the last regular close, and nothing here shows them
+ * as a headline (`design/overnight-session.md`, Part A).
+ */
+export type TapeSession = 'regular' | 'pre' | 'post' | 'night' | 'closed';
 
 /**
  * Nasdaq's word for a session as one of ours, or nothing for a word it has not
@@ -36,9 +42,14 @@ export function sessionOf(status: string | undefined): TapeSession | undefined {
 	if (/^(after[\s-]?hours|post[\s-]?market)$/.test(s)) return 'post';
 	if (/^(market\s)?open$/.test(s)) return 'regular';
 	// The per-symbol quote's word for the regular session since 8 December 2026.
-	// Its other new word, "Global Trading Session", is sent after the close and
-	// says nothing about which session, so it stays unknown.
+	// Its other new word, "Global Trading Session", is sent in the pre-market
+	// (09:12 ET, 9 December) and in the Night Session alike, so it says nothing
+	// about which session and stays unknown.
 	if (/^u\.?s\.?\s+trading\s+session$/.test(s)) return 'regular';
+	// The Night Session, 21:00–04:00 ET (from 6 December 2026): the batch
+	// quote's and the calendar's "PRE_MID_GT" before midnight and
+	// "POST_MID_GT" after it (probed 10–11 December 2026, 21:40 and 01:30 ET).
+	if (/^(pre|post)_mid_gt$/.test(s)) return 'night';
 	if (/^(market\s)?closed$/.test(s)) return 'closed';
 	return undefined;
 }
@@ -50,7 +61,8 @@ export function sessionOf(status: string | undefined): TapeSession | undefined {
  *
  * The per-symbol quote began answering "U.S. Trading Session" in the regular
  * session and "Global Trading Session" outside it (8 December 2026) — words
- * that name no session and ran 13px past a 390px bar. Printed as sent they
+ * that name no session and ran 13px past a 390px bar, as the calendar's
+ * "PRE_MID_GT" in the Night Session would. Printed as sent they
  * overflowed the row, so an unrecognised word gives way to the same short word
  * the exchange sends for that session. With neither a known word nor a known
  * session, a word that names no session or is too long for the bar prints
@@ -69,8 +81,10 @@ export function sessionWord(status: string | undefined, session: TapeSession | u
 	}
 	// Nasdaq's word as sent only where it names the same session: the quote it
 	// comes from is held minutes, and the session it names can be over.
-	if (sessionOf(word) === known && !/trading session/i.test(word)) return word;
-	return { regular: 'Open', pre: 'Pre Market', post: 'After Hours', closed: 'Closed' }[known];
+	if (sessionOf(word) === known && !/trading session|_mid_gt/i.test(word)) return word;
+	// "Overnight" for the Night Session is an interim word, the length of
+	// "After Hours"; the final one is the owner's (design/overnight-session.md, decision 2).
+	return { regular: 'Open', pre: 'Pre Market', post: 'After Hours', night: 'Overnight', closed: 'Closed' }[known];
 }
 
 /**
@@ -187,9 +201,13 @@ export function isRegularSession(status: string | undefined, session: TapeSessio
 	return (session ?? sessionOf(status)) === 'regular';
 }
 
-/** True for the sessions whose moves run from the last close rather than over a day. */
+/**
+ * True for the sessions whose moves run from the last close rather than over a
+ * day — the Night Session's among them, so every reader that treats `post` as
+ * outside the session treats `night` the same.
+ */
 export const isExtended = (session: TapeSession | undefined): boolean =>
-	session === 'pre' || session === 'post';
+	session === 'pre' || session === 'post' || session === 'night';
 
 /**
  * The session most of the rows were measured in.
@@ -215,6 +233,7 @@ export function prevailing(sessions: (TapeSession | undefined)[]): TapeSession |
 export function sessionTag(session: TapeSession | undefined): string | undefined {
 	if (session === 'pre') return 'Pre-market';
 	if (session === 'post') return 'After hours';
+	if (session === 'night') return 'Overnight';
 	if (session === 'closed') return 'Market closed';
 	return undefined;
 }
