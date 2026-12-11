@@ -5,8 +5,9 @@
 	 * else on the page reads an upstream. Each state is a `section` with a
 	 * `data-state` the checks and the screenshots address.
 	 *
-	 * Every lock is the card alone (owner, 10 December 2026: the whole
-	 * feature is locked), so there is no free slice to stand in for.
+	 * The card is drawn alone here: the sample a panel draws under it
+	 * (`plus/SamplePreview`, owner, 10 December 2026) is the panel's, and
+	 * there is no free slice to stand in for.
 	 */
 	import ChartLine from 'phosphor-svelte/lib/ChartLine';
 	import Bank from 'phosphor-svelte/lib/Bank';

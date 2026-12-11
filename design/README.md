@@ -1173,6 +1173,23 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-10 — A fictional sample under every lock** (`design/plus.md`,
+  §2; `src/lib/data/samples.ts`, `plus/SamplePreview.svelte`). The owner,
+  the same day as the whole-feature lock: "I still want the fake screenshot
+  to be shown. Same as earning tab before. But that should just be fake
+  screenshots rather than real data." Under each lock card the feature's own
+  components are drawn from a fixed sample — Example Corp (`EXMPL`),
+  made-up holders, insiders and House members, a 2029–2031 sample year —
+  rather than from image files, so the sample keeps step with the design and
+  draws at 390 and 1440. It is `inert` and `aria-hidden`, dimmed
+  (`--sample-dim`) and faded out (`--sample-fade`), with a "Sample data"
+  label kept in view as it scrolls; a screen reader hears the card and one
+  line saying a sample is shown. Under, not beside: the drawer's tabs and the
+  whole views alike put the card first, so its button is on a phone's first
+  screen, and the sample after it. No publisher is named under a sample, and
+  its members ask for no portrait. The exception to "nothing on screen is
+  generated" is this one, dated and labelled; the server still sends nothing
+  of a locked feature.
 - **2026-12-10 — Plus locks the whole feature** (`design/plus.md`, §2
   revised). The owner: "I want to lock the entire feature. Rather than now
   some pages would show a little sneak peek." The free slices of 4 December
