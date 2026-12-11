@@ -82,8 +82,8 @@ export function sessionWord(status: string | undefined, session: TapeSession | u
 	// Nasdaq's word as sent only where it names the same session: the quote it
 	// comes from is held minutes, and the session it names can be over.
 	if (sessionOf(word) === known && !/trading session|_mid_gt/i.test(word)) return word;
-	// "Overnight" for the Night Session is an interim word, the length of
-	// "After Hours"; the final one is the owner's (design/overnight-session.md, decision 2).
+	// "Overnight" for the Night Session, the length of "After Hours" (owner, 11
+	// December 2026; design/overnight-session.md, decision 2).
 	return { regular: 'Open', pre: 'Pre Market', post: 'After Hours', night: 'Overnight', closed: 'Closed' }[known];
 }
 
