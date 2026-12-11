@@ -9,6 +9,7 @@
 	import { emptyView } from '$lib/data/view';
 	import { barReadout, closeBefore, closeOn, intradayDay, rangeSummary, trendLine, withExtendedPrint, withLatest, type HoverBar } from '$lib/domain/chart';
 	import { fiveDay, fiveDaySpark } from '$lib/domain/fiveDay';
+	import { dayNotBegun, overnightClose, overnightDay } from '$lib/domain/overnightDay';
 	import { quoteView } from '$lib/domain/quote';
 	import { readFor } from '$lib/domain/signalRead';
 	import { cardRange, terminalUrl } from '$lib/domain/shareCard';
@@ -270,13 +271,46 @@
 		terminal.range === '1D' ? withExtendedPrint(bars.extended(symbol), record.extended) : undefined
 	);
 	/*
+	 * `1D` overnight (`domain/overnightDay.ts`). From 21:00 Nasdaq's chart read
+	 * rolls to the next trade date, which holds only night minutes, and answers
+	 * nothing `1D` draws until the pre-market. The day's bars are both reads
+	 * together once both have come back — a session read that failed is the
+	 * chart's error, not a quiet night — and while nothing in them is a regular
+	 * or pre-market bar, `1D` draws the session that closed from the intraday
+	 * store, or says it has none, over the dashed close.
+	 */
+	const dayBars = $derived(
+		terminal.range === '1D' && shown !== undefined && bars.extendedSettled(symbol)
+			? [...shown, ...(extendedShown ?? [])]
+			: undefined
+	);
+	const quietDay = $derived(dayNotBegun(dayBars));
+	/* The stored sessions, asked for on `1D` only on a quiet day — the read `5D` makes, TTL-gated. */
+	$effect(() => {
+		if (symbol && quietDay) bars.loadSessions(symbol);
+	});
+	const overnight = $derived(
+		quietDay ? overnightDay(dayBars, bars.sessions(symbol), bars.daily(symbol)) : undefined
+	);
+	const overnightNote = $derived(
+		quietDay && !overnight && bars.sessionsSettled(symbol) ? overnightClose(dayBars, bars.daily(symbol)) : undefined
+	);
+	/* A quiet day whose stored sessions or daily bars are still out: a skeleton, not "no history". */
+	const overnightWaiting = $derived(
+		quietDay &&
+			!overnight &&
+			(!bars.sessionsSettled(symbol) || (bars.daily(symbol) === undefined && !bars.settled(symbol, '1Y')))
+	);
+	/*
 	 * The close `1D` is measured from and draws: the chart's, and the bar's.
 	 * Read against the day the chart draws, which before the open is the
 	 * pre-market's rather than a regular session's.
 	 */
 	const prevClose = $derived(
 		terminal.range === '1D'
-			? closeBefore(bars.daily(symbol), intradayDay(shown, extendedShown).bars)
+			? overnight
+				? overnight.prevClose
+				: closeBefore(bars.daily(symbol), intradayDay(shown, extendedShown).bars)
 			: undefined
 	);
 	/* The official close after-hours moves on the chart are measured from. */
@@ -306,7 +340,7 @@
 	 * draws, from the same baseline the line is coloured by — or, while the
 	 * chart is hovered, the bar under the pointer (`domain/chart.ts`).
 	 */
-	const summary = $derived(rangeSummary({ range: terminal.range, bars: shown, prevClose, fiveDay: five }));
+	const summary = $derived(rangeSummary({ range: terminal.range, bars: shown, prevClose, fiveDay: five, overnight }));
 	let hoverBar = $state<HoverBar | null>(null);
 	const hover = $derived(hoverBar ? barReadout(hoverBar.bar, hoverBar.range) : undefined);
 
@@ -368,7 +402,7 @@
 
 	/* The chart's line at the bar's size — the same bars, window and baseline. */
 	const trend = $derived(
-		five?.kind === 'intraday' ? fiveDaySpark(five) : trendLine(shown, terminal.range, prevClose)
+		five?.kind === 'intraday' ? fiveDaySpark(five) : trendLine(overnight?.points ?? shown, terminal.range, prevClose)
 	);
 
 	/*
@@ -571,6 +605,9 @@
 				bars={shown}
 				extended={extendedShown}
 				fiveDay={five}
+				{overnight}
+				{overnightNote}
+				{overnightWaiting}
 				{prevClose}
 				{sessionClose}
 				settled={bars.settled(symbol, terminal.range)}

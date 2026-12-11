@@ -332,7 +332,12 @@ function instrument(page) {
 		// An image is keyed by its whole path: the feed's portraits are one
 		// image per member on screen, not one endpoint asked again — but the
 		// same portrait asked twice still counts against itself.
-		const endpoint = r.resourceType() === 'image' ? pathname : pathname.split('/').slice(0, 3).join('/');
+		// The bars' two sub-routes, `/api/bars/{SYM}/extended` and `/sessions`,
+		// are routes of their own with their own resources, and `1D` overnight
+		// reads both beside the bars themselves, so each is counted apart.
+		const parts = pathname.split('/');
+		const sub = parts[2] === 'bars' && (parts[4] === 'extended' || parts[4] === 'sessions') ? `/*/${parts[4]}` : '';
+		const endpoint = r.resourceType() === 'image' ? pathname : parts.slice(0, 3).join('/') + sub;
 		log.apiCounts.set(endpoint, (log.apiCounts.get(endpoint) ?? 0) + 1);
 	});
 

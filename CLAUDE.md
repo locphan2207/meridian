@@ -1315,6 +1315,14 @@ and the map tile's hover hairline are kept under it; everything else goes.
   — or, until five sessions have been collected for the name, five daily
   closes with a note saying why (see "Intraday sessions for 5D" above). `5D`
   draws no extended hours.
+  Overnight, from 21:00, when Nasdaq's read has rolled to the Night Session's
+  day and `1D` answers no regular or pre-market bar, `1D` draws the session
+  that closed from the intraday store — its fifteen-minute closes ending on
+  the daily close, from the previous close, under "Dec 10 session · 15-minute
+  closes", with no open, high or low — or, with none stored, "No intraday
+  chart overnight · Dec 10 closed at $341.43" over a dashed line at that
+  close. Composed on the client (`domain/overnightDay.ts`); `/api/bars` stays
+  Nasdaq's read, and from the pre-market's first bar `1D` is as above.
 - **The map is finviz's default: the S&P 500 by GICS sector, coloured by the
   last regular session's move at every hour.** Membership, weight and sector
   are State Street's — SPY's daily holdings and the eleven Select Sector SPDRs,
