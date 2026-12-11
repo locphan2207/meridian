@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { isLocked, type ApiHolder, type ApiInsiderTrade } from '$lib/data/api';
+	import { SAMPLE_OWNERSHIP, SAMPLE_SYMBOL } from '$lib/data/samples';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import SamplePreview from '$lib/plus/SamplePreview.svelte';
 	import { NONE, cap, monthDayYear, num, numOr, pctOr, shares } from '$lib/domain/format';
 	import {
 		changeDirection,
@@ -84,21 +86,24 @@
 
 	// Held on `terminal`, not here: the drawer unmounts this tab on every switch.
 	const view = $derived(terminal.ownershipView);
-	/** Insider view only: whether the scheduled and non-market rows are drawn. */
-	const openMarketOnly = $derived(terminal.ownershipOpenMarketOnly);
-
-	const record = $derived(ownership.get(symbol));
 	/*
 	 * What the route answered: the whole record, or — for a reader without
 	 * Meridian Plus — a locked answer carrying only Signal Read's insider
-	 * finding. Locked, the tab is the lock card and nothing else (owner, 10
-	 * December 2026: the whole feature is locked).
+	 * finding. Locked, the tab is the lock card with a sample under it
+	 * (owner, 10 December 2026): both registers drawn from `data/samples.ts`
+	 * — Example Corp and its made-up holders and insiders, never this name's —
+	 * inert and labelled.
 	 */
 	const answer = $derived(ownership.answer(symbol));
 	const locked = $derived(!!answer && isLocked(answer));
+	const record = $derived(locked ? SAMPLE_OWNERSHIP : ownership.get(symbol));
+	/** The name the registers are about: the open one, or the sample's. */
+	const about = $derived(locked ? SAMPLE_SYMBOL : symbol);
+	/** Insider view only: whether the scheduled and non-market rows are drawn. */
+	const openMarketOnly = $derived(!locked && terminal.ownershipOpenMarketOnly);
 	// No symbol is the terminal waiting to learn which one to open: a wait, not an answer.
-	const pending = $derived(!symbol || ownership.pending(symbol));
-	const settled = $derived(ownership.settled(symbol));
+	const pending = $derived(!locked && (!symbol || ownership.pending(symbol)));
+	const settled = $derived(locked || ownership.settled(symbol));
 	// This symbol's failure, not the store's last one — see `Resource.failure`.
 	const failure = $derived(ownership.failure(symbol));
 
@@ -145,7 +150,16 @@
 			question="Who else owns {symbol}, and who's been selling?"
 			line="The whole 13F register, how it moved this quarter, and every insider's Form 4 — with scheduled plan sales told apart from decisions."
 		/>
+		<SamplePreview what="the Ownership tab, both registers">
+			{@render register('insider')}
+			{@render register('institutional')}
+		</SamplePreview>
 	{:else}
+		{@render register(view)}
+	{/if}
+</div>
+
+{#snippet register(view: 'insider' | 'institutional')}
 		<div class="head">
 			<div class="segmented" role="tablist" aria-label="Ownership register">
 				<button
@@ -253,7 +267,7 @@
 								No open-market transactions in the filings on file — every one was a grant or a
 								scheduled-plan sale.
 							{:else}
-								No insider transactions are on file for {symbol}.
+								No insider transactions are on file for {about}.
 							{/if}
 						</p>
 					{:else}
@@ -380,7 +394,7 @@
 						{/each}
 					{:else if !holders.length}
 						<p class="empty">
-							{settled ? `No institutional holdings are on file for ${symbol}.` : ' '}
+							{settled ? `No institutional holdings are on file for ${about}.` : ' '}
 						</p>
 					{:else}
 						{#each holders as h (h.name)}
@@ -436,8 +450,7 @@
 				</ul>
 			</div>
 		{/if}
-	{/if}
-</div>
+{/snippet}
 
 <style>
 	/* Measured against the tab, not the window: see "Width" above. */

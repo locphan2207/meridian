@@ -2,7 +2,9 @@
 	import type { ApiChamber, ApiParty, ApiPoliticiansWindow } from '$lib/data/api';
 	import { WINDOW_DAYS, emptySentence, feedSentence, isSale, longDate, matchesMember } from '$lib/domain/congressFeed';
 	import { isRefusal } from '$lib/domain/failure';
+	import { SAMPLE_POLITICIANS } from '$lib/data/samples';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import SamplePreview from '$lib/plus/SamplePreview.svelte';
 	import ChamberNotice from '$lib/politicians/ChamberNotice.svelte';
 	import Segmented from '$lib/politicians/Segmented.svelte';
 	import SidePanel from '$lib/politicians/SidePanel.svelte';
@@ -37,21 +39,27 @@
 	 * ## Plus
 	 *
 	 * A reader without `congress` is refused `402` before the read, and the
-	 * view is the lock card alone — no header, no rows, no counts (owner, 10
-	 * December 2026: the whole feature is locked), as on a member page.
+	 * view is the lock card with a sample under it, as on a member page
+	 * (owner, 10 December 2026): the feed below drawn from `data/samples.ts` —
+	 * made-up members trading Example Corp and made-up assets in a sample
+	 * year, never a real member's name — unfiltered, inert and labelled.
 	 */
 
-	const window = $derived(politicians.window);
-	const view = $derived(politicians.get(window));
-	const pending = $derived(politicians.pending(window));
-	const failure = $derived(politicians.failure(window));
-	const refused = $derived(!view && isRefusal(failure));
+	/** The window the reader asked for, which the load reads. */
+	const asked = $derived(politicians.window);
+	const answered = $derived(politicians.get(asked));
+	const failure = $derived(politicians.failure(asked));
+	const refused = $derived(!answered && isRefusal(failure));
+	const view = $derived(refused ? SAMPLE_POLITICIANS : answered);
+	/** The window drawn: the reader's, or the sample's. */
+	const window = $derived(refused ? SAMPLE_POLITICIANS.window : asked);
+	const pending = $derived(!refused && politicians.pending(asked));
 
 	// The page starts the load; nothing below triggers a request. `load()` is
 	// idempotent and TTL-gated, so this reruns freely — on a window change it
 	// asks for the new window, once.
 	$effect(() => {
-		politicians.load(window);
+		politicians.load(asked);
 	});
 
 	const members = $derived(view?.members ?? {});
@@ -61,14 +69,20 @@
 	const days = $derived(WINDOW_DAYS[window]);
 	const span = $derived(`${days} days`);
 
+	/** The reader's filters, or none for the sample. */
+	const chamber = $derived(refused ? 'all' : politicians.chamber);
+	const party = $derived(refused ? 'all' : politicians.party);
+	const side = $derived(refused ? 'all' : politicians.side);
+	const query = $derived(refused ? '' : politicians.query);
+
 	const filtered = $derived(
 		trades.filter((t) => {
-			if (politicians.chamber !== 'all' && t.chamber !== politicians.chamber) return false;
+			if (chamber !== 'all' && t.chamber !== chamber) return false;
 			const m = t.member ? members[t.member] : undefined;
-			if (politicians.party !== 'all' && m?.party !== politicians.party) return false;
-			if (politicians.side === 'purchase' && t.kind !== 'purchase') return false;
-			if (politicians.side === 'sale' && !isSale(t.kind)) return false;
-			return matchesMember(t, m, politicians.query);
+			if (party !== 'all' && m?.party !== party) return false;
+			if (side === 'purchase' && t.kind !== 'purchase') return false;
+			if (side === 'sale' && !isSale(t.kind)) return false;
+			return matchesMember(t, m, query);
 		})
 	);
 
@@ -89,7 +103,7 @@
 	});
 
 	/** The Senate chosen while it is not collected: say so, rather than an empty table. */
-	const senateAbsent = $derived(politicians.chamber === 'senate' && senate?.state === 'absent');
+	const senateAbsent = $derived(chamber === 'senate' && senate?.state === 'absent');
 
 	const chamberOptions = $derived([
 		{ value: 'all' as const, label: 'All' },
@@ -119,19 +133,14 @@
 
 	const empty = $derived(
 		emptySentence({
-			chamber: politicians.chamber === 'all' ? undefined : (politicians.chamber as ApiChamber),
-			party: politicians.party === 'all' ? undefined : politicians.party,
-			side: politicians.side === 'all' ? undefined : politicians.side,
-			query: politicians.query,
+			chamber: chamber === 'all' ? undefined : (chamber as ApiChamber),
+			party: party === 'all' ? undefined : party,
+			side: side === 'all' ? undefined : side,
+			query,
 			days
 		})
 	);
-	const filtering = $derived(
-		politicians.chamber !== 'all' ||
-			politicians.party !== 'all' ||
-			politicians.side !== 'all' ||
-			politicians.query.trim() !== ''
-	);
+	const filtering = $derived(chamber !== 'all' || party !== 'all' || side !== 'all' || query.trim() !== '');
 
 	function clearFilters() {
 		politicians.chamber = 'all';
@@ -149,8 +158,8 @@
 	let chamberMenu = $state(false);
 	const chamberPartyPicked = $derived(
 		[
-			politicians.chamber === 'all' ? undefined : chamberOptions.find((o) => o.value === politicians.chamber)?.label,
-			politicians.party === 'all' ? undefined : politicians.party
+			chamber === 'all' ? undefined : chamberOptions.find((o) => o.value === chamber)?.label,
+			party === 'all' ? undefined : party
 		]
 			.filter(Boolean)
 			.join(' · ')
@@ -182,7 +191,7 @@
 				note={house.through
 					? `The newest House filing stored is from ${longDate(house.through)}. The rows below are real filings; the feed is short of whatever came after.`
 					: 'The Senate is unaffected.'}
-				onretry={() => politicians.load(window, true)}
+				onretry={() => politicians.load(asked, true)}
 			/>
 		</div>
 	{/if}
@@ -217,7 +226,7 @@
 -->
 <ViewScroll>
 	{#if refused}
-		<!-- Locked: the lock card alone, as on a member page. -->
+		<!-- Locked: the lock card, and the feed under it from the sample, as on a member page. -->
 		<div class="island refused">
 			<PlusLock
 				feature="congress"
@@ -225,7 +234,13 @@
 				line="Every periodic transaction report in 14, 30 or 90 days, read from the Clerk’s PDFs — the most active members, the filing delay, and a page for each sitting member with their latest annual holdings."
 			/>
 		</div>
+		<SamplePreview what="the Congress feed" note="made-up members" fill>{@render feed()}</SamplePreview>
 	{:else}
+		{@render feed()}
+	{/if}
+</ViewScroll>
+
+{#snippet feed()}
 	<!-- The headline island: the eyebrow, the sentence and the member search.
 	     The filters sit on the table they filter, in the feed's island (#246). -->
 	<section class="island query" aria-label="Politicians">
@@ -238,7 +253,7 @@
 				<ErrorPanel
 					title="Congressional trades are unavailable"
 					detail={failure.message}
-					onretry={() => politicians.load(window, true)}
+					onretry={() => politicians.load(asked, true)}
 				/>
 			</div>
 		{:else}
@@ -246,11 +261,11 @@
 				<main class="feed island">
 					<div class="filters">
 						<div class="chamber-party" id="chamber-party" class:open={chamberMenu}>
-							<Segmented label="Chamber" options={chamberOptions} value={politicians.chamber} onpick={(v) => (politicians.chamber = v)} />
-							<Segmented label="Party" options={partyOptions} value={politicians.party} onpick={(v) => (politicians.party = v)} />
+							<Segmented label="Chamber" options={chamberOptions} value={chamber} onpick={(v) => (politicians.chamber = v)} />
+							<Segmented label="Party" options={partyOptions} value={party} onpick={(v) => (politicians.party = v)} />
 						</div>
 						<div class="trade-filter">
-							<Segmented label="Trade" options={sideOptions} value={politicians.side} onpick={(v) => (politicians.side = v)} />
+							<Segmented label="Trade" options={sideOptions} value={side} onpick={(v) => (politicians.side = v)} />
 						</div>
 						<div class="window-filter">
 							<Segmented label="Window" options={windowOptions} value={window} onpick={(v) => (politicians.window = v)} />
@@ -306,8 +321,7 @@
 			</div>
 		{/if}
 	</div>
-	{/if}
-</ViewScroll>
+{/snippet}
 
 <style>
 	/* Never narrower than its placeholder: at 820 the sentence took all but

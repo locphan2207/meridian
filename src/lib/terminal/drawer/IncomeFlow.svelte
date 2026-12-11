@@ -1,5 +1,6 @@
 <script lang="ts">
-	import type { ApiEarningsPrint } from '$lib/data/api';
+	import type { ApiEarningsPrint, ApiIncome } from '$lib/data/api';
+	import { SAMPLE_INCOME, SAMPLE_SYMBOL } from '$lib/data/samples';
 	import { monthDayYear, NONE, usd } from '$lib/domain/format';
 	import {
 		ABSENT_TEXT,
@@ -17,6 +18,7 @@
 	import { isRefusal } from '$lib/domain/failure';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
+	import SamplePreview from '$lib/plus/SamplePreview.svelte';
 	import FlowSankey from './FlowSankey.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
@@ -24,15 +26,19 @@
 		symbol: string;
 		/** The newest reported quarter, which says whether the filed one is behind it. */
 		latest?: ApiEarningsPrint;
+		/**
+		 * The statement to draw instead of the store's: the Plus sample, when
+		 * the Earnings tab draws its locked preview (`data/samples.ts`).
+		 */
+		sample?: ApiIncome;
 	}
 
-	let { symbol, latest }: Props = $props();
+	let { symbol, latest, sample }: Props = $props();
 
-	const record = $derived(income.get(symbol));
-	const statement = $derived(record?.statement);
-	const pending = $derived(!symbol || (income.pending(symbol) && !record));
-	const failure = $derived(income.failure(symbol));
-	const failed = $derived(!record && !pending && !!failure);
+	const stored = $derived(sample ? undefined : income.get(symbol));
+	const pending = $derived(!sample && (!symbol || (income.pending(symbol) && !stored)));
+	const failure = $derived(sample ? undefined : income.failure(symbol));
+	const failed = $derived(!stored && !pending && !!failure);
 	/*
 	 * A `402` is a fact about the reader's plan, not about the SEC (#360): the
 	 * statement is Meridian Plus. The page does not ask for it once the
@@ -42,6 +48,12 @@
 	 */
 	const refused = $derived(failed && isRefusal(failure));
 
+	/** What is drawn: the store's, or — handed in, or under this section's own lock — the sample. */
+	const record = $derived(sample ?? (refused ? SAMPLE_INCOME : stored));
+	const statement = $derived(record?.statement);
+	/** The name the flow is about: the open one, or the sample's. */
+	const shown = $derived(sample || refused ? SAMPLE_SYMBOL : symbol);
+
 	/*
 	 * One computation, two renderings: the chart and the list under it are the
 	 * same graph, so a figure in the list cannot disagree with its ribbon.
@@ -49,7 +61,7 @@
 	const flow = $derived(statement ? buildGraph(statement, record?.segments) : undefined);
 
 	/* Which breakdown the column is, or why there is none — said once, in the filer's name. */
-	const filer = $derived(shortFiler(record?.filer, symbol));
+	const filer = $derived(shortFiler(record?.filer, shown));
 	const segmentsBy = $derived(record?.segments ? segmentCaption(record.segments, filer) : undefined);
 	const segmentsWhy = $derived(record?.segmentsAbsent ? segmentNote(record.segmentsAbsent, filer) : undefined);
 
@@ -105,7 +117,8 @@
 	 * to notice that "the latest quarter" is not the one on the news.
 	 */
 	const behind = $derived.by(() => {
-		if (!statement || !latest?.period || !latest.reported) return undefined;
+		// The sample under this section's own lock is never measured against the open name's print.
+		if (refused || !statement || !latest?.period || !latest.reported) return undefined;
 		if (latest.reported <= statement.filed) return undefined;
 		if (latest.period === monthYear(statement.period)) return undefined;
 		return `The ${latest.period} quarter was reported ${monthDayYear(latest.reported)}; its 10‑Q is not in the SEC’s figures yet, so this is the ${monthYear(statement.period)} quarter.`;
@@ -139,6 +152,7 @@
 			question="{symbol}'s income statement, as a flow"
 			line="The filed income statement as a flow, from revenue by segment to net profit."
 		/>
+		<SamplePreview what="the income statement's flow">{@render drawn()}</SamplePreview>
 	{:else if failed}
 		<ErrorPanel
 			title="The filed statement is unavailable"
@@ -148,6 +162,12 @@
 	{:else if record?.absent || !statement}
 		<p class="stated">{ABSENT_TEXT[record?.absent ?? 'no-facts']}</p>
 	{:else}
+		{@render drawn()}
+	{/if}
+</div>
+
+{#snippet drawn()}
+	{#if statement}
 		<div class="caption">
 			<span class="what">
 				Quarter ended {monthDayYear(statement.period)}{statement.fiscalQuarter && statement.fiscalYear
@@ -173,7 +193,7 @@
 				<FlowSankey
 					{placed}
 					line={Math.round(13 * scale)}
-					label="{symbol} income statement for the quarter ended {monthDayYear(statement.period)}, drawn as a flow from revenue to {bottom?.role === 'loss' ? 'a net loss' : 'net profit'}"
+					label="{shown} income statement for the quarter ended {monthDayYear(statement.period)}, drawn as a flow from revenue to {bottom?.role === 'loss' ? 'a net loss' : 'net profit'}"
 				/>
 			</div>
 
@@ -225,7 +245,7 @@
 			</ul>
 		{/if}
 	{/if}
-</div>
+{/snippet}
 
 <style>
 	/*
