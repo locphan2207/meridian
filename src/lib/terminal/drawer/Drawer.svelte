@@ -196,12 +196,14 @@
 	let tabButtons = $state<Record<string, HTMLButtonElement | null>>({});
 
 	/*
-	 * Which ends of the bar have tabs past them, for the phone's edge fade:
-	 * the side with more tabs fades out, so a tab cut by the edge reads as
-	 * "more this way" rather than as a clipped word (owner, 20 November
+	 * Which ends of the bar have tabs past them, for the edge fade below
+	 * 1024: the side with more tabs fades out, so a tab cut by the edge reads
+	 * as "more this way" rather than as a clipped word (owner, 20 November
 	 * 2026). Measured on scroll and on resize — the bar's scroll position is
 	 * an outside system as far as the runes are concerned, so an effect is
-	 * how it is read.
+	 * how it is read. The tabs are watched as well as the bar: a PLUS chip
+	 * arriving with the reader's entitlements widens three tabs without
+	 * resizing the bar, and on a tablet that is what makes the row overflow.
 	 */
 	let tabbar = $state<HTMLElement | null>(null);
 	let moreLeft = $state(false);
@@ -218,6 +220,10 @@
 		if (!tabbar) return;
 		const observer = new ResizeObserver(measure);
 		observer.observe(tabbar);
+		for (const tab of tabs) {
+			const button = tabButtons[tab];
+			if (button) observer.observe(button);
+		}
 		return () => observer.disconnect();
 	});
 
@@ -574,8 +580,76 @@
 		overflow-y: visible;
 	}
 
-	/* Below 768 the hint goes and the tabs scroll horizontally rather than
-	   wrapping — a wrapped tab bar changes the drawer's height. */
+	/*
+	 * Below 1024 the tabs scroll horizontally rather than wrapping — a
+	 * wrapped tab bar changes the drawer's height — and the side of the bar
+	 * with more tabs past it fades out (owner, 20 November 2026), so a tab
+	 * cut by the edge reads as "more this way" rather than as a clipped word:
+	 * the right at rest, both mid-scroll, the left at the end.
+	 *
+	 * The tablet is included because it carries the phone's lifted type
+	 * (`--type-lift`) in the desk's layout. There the tabs, the hint and the
+	 * Earnings or Signals action fit 768–1023 only until three tabs carry a
+	 * PLUS chip (billing on, a reader without Plus): the row then needs about
+	 * 870px, 905 with Signals' action, and a bar that did not scroll spilled
+	 * them into the terminal's centre column, which scrolled sideways under
+	 * them by 66px at 820 with no sign it did. Where the row fits nothing
+	 * scrolls and no edge fades, so the bar is drawn as before.
+	 */
+	@media (max-width: 1023px) {
+		.tabbar {
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+
+		.tabbar::-webkit-scrollbar {
+			display: none;
+		}
+
+		.tabbar[data-more-right] {
+			mask-image: linear-gradient(to right, var(--panel) calc(100% - 64px), transparent);
+		}
+
+		.tabbar[data-more-left] {
+			mask-image: linear-gradient(to left, var(--panel) calc(100% - 40px), transparent);
+		}
+
+		.tabbar[data-more-left][data-more-right] {
+			mask-image: linear-gradient(
+				to right,
+				transparent,
+				var(--panel) 40px,
+				var(--panel) calc(100% - 64px),
+				transparent
+			);
+		}
+	}
+
+	/*
+	 * The fade would take the bar's own rule with it, so on the tablet the
+	 * rule is the block's, drawn in the same pixel row, as the phone's is.
+	 */
+	@media (min-width: 768px) and (max-width: 1023px) {
+		.tabbar {
+			border-bottom-color: transparent;
+		}
+
+		.sticky {
+			box-shadow:
+				var(--island-ring),
+				inset 0 -1px 0 var(--ink-rule);
+		}
+
+		.sticky.stuck {
+			box-shadow:
+				var(--island-ring),
+				inset 0 -1px 0 var(--ink-rule),
+				var(--stuck-shadow);
+		}
+	}
+
+	/* Below 768 the hint goes, and the bar is the phone's: taller tabs on
+	   the figure size, the first tab's word on the page's left edge. */
 	@media (max-width: 767px) {
 		.hint {
 			display: none;
@@ -597,12 +671,6 @@
 			/* The first tab's word on the page's left edge: a tab carries
 			   13px of its own each side. */
 			padding: 0 calc(var(--phone-gutter) - 13px);
-			overflow-x: auto;
-			scrollbar-width: none;
-		}
-
-		.tabbar::-webkit-scrollbar {
-			display: none;
 		}
 
 		.tab {
@@ -611,13 +679,10 @@
 		}
 
 		/*
-		 * The phone's edge fade (owner, 20 November 2026): the side of the
-		 * bar with more tabs past it fades out — the right at rest, both
-		 * mid-scroll, the left at the end — so "Ownership" cut by the edge
-		 * reads as a row that goes on. The mask takes the bar's own rule
-		 * with it, so the rules are the block's: a firmer one on top, which
-		 * is what parts the tabs from the chart's axis labels, and the
-		 * bar's under it.
+		 * The edge fade takes the bar's own rule with it, so on the phone
+		 * the rules are the block's: a firmer one on top, which is what
+		 * parts the tabs from the chart's axis labels, and the bar's under
+		 * it.
 		 */
 		.sticky {
 			box-shadow:
@@ -630,24 +695,6 @@
 				inset 0 1px 0 var(--ink-border),
 				inset 0 -1px 0 var(--ink-rule),
 				var(--stuck-shadow);
-		}
-
-		.tabbar[data-more-right] {
-			mask-image: linear-gradient(to right, var(--panel) calc(100% - 64px), transparent);
-		}
-
-		.tabbar[data-more-left] {
-			mask-image: linear-gradient(to left, var(--panel) calc(100% - 40px), transparent);
-		}
-
-		.tabbar[data-more-left][data-more-right] {
-			mask-image: linear-gradient(
-				to right,
-				transparent,
-				var(--panel) 40px,
-				var(--panel) calc(100% - 64px),
-				transparent
-			);
 		}
 	}
 </style>
