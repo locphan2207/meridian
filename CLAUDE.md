@@ -326,7 +326,9 @@ per name beside the price it describes, not once for the whole screen: the
 terminal header's line under the headline ("As of 11:32:05 AM PST · refreshes
 every 20s"; `domain/priceStamp.ts`) and the watchlist rail's slow-row time.
 Outside the session every headline is the same market-wide close; the top bar
-says only the session word and its dot ("After-Hours", one line at every width).
+says only the session word and its dot ("After-Hours", one line at every width;
+"Overnight" from 21:00 to 04:00, the Night Session's, by the calendar's
+`pmOpenRaw`, an interim word until the owner names it).
 It carried that close's date beside the word until the owner removed it on
 8 November 2026, because a weekend reader read the last session's date as
 today's. The header keeps "Close · <date>" only for a name whose close is
@@ -463,7 +465,14 @@ cool-down holds them. A failed batch keeps its names' last prices **and their
 times**, so they age rather than blank. During the session a price is the live
 quote; outside it, the last regular close and its move by the map's dated join,
 never the extended print — and outside the session the tiers capture that
-close once and rest. ~1.5 MB of heap for 5,300 names.
+close once and rest. Nasdaq's Night Session (21:00–04:00 ET, from 6 December
+2026; the batch quote's "PRE_MID_GT" and "POST_MID_GT") is read as a
+non-regular session, `night`, as after hours is: a night row never replaces a
+close the store holds (`merge`), holds one itself only when its last trade is a
+night trade (`nightTrade`; a thin name's evening row states its change from the
+close before), and the store rests through the night as before
+(`design/overnight-session.md`, Part A). The night print is not shown. ~1.5 MB
+of heap for 5,300 names.
 
 One log line a sweep. A failed batch is retried once as two halves, so one
 name Nasdaq's vendor chokes on costs its half, not twenty. The interface and

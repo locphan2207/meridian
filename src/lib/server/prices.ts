@@ -23,7 +23,10 @@
  * - `price(symbol)` → `StoredPrice | undefined`. The regular session's price
  *   and move (`basis: 'live'` in the session; `'close'` outside it, the last
  *   regular close and its move by the map's dated join, never the extended
- *   print), `at` (when Nasdaq answered for it), `tier`, `ageMs` and `stale`.
+ *   print — the Night Session's, 21:00–04:00 ET, included: it is read as a
+ *   non-regular session, `night`, and a night row never replaces a held close
+ *   (`domain/priceStore.ts` `merge`)), `at` (when Nasdaq answered for it),
+ *   `tier`, `ageMs` and `stale`.
  *   `undefined` means never priced — absent, not zero. Accepts `BRK.B` or
  *   `BRK/B`.
  * - `prices(symbols)` → `Map` of the same, leaving out what is not held.
