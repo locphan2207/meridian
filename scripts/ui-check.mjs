@@ -1589,27 +1589,61 @@ async function condensedMove(page, where) {
  * short screen would go unnoticed at the 900px the widths above use.
  */
 /**
- * The text inside `root` that is drawn and is not the lock card's — what a
- * locked surface must not have (owner, 10 December 2026). Empty when the
- * lock card is all there is.
+ * What a locked surface must be (owner, 10–11 December 2026): the lock card,
+ * and under it a product screenshot of the feature — an `<img>` from
+ * `/plus/` (`plus/PlusShot`, taken by `npm run plus:shots` from example
+ * data), with `alt` text, lazy, captioned "example data" — and nothing else
+ * of the feature: no figure, row or date of the open name. Returns what is
+ * wrong, empty when nothing is. `auto` is a whole view, whose lock island
+ * holds both.
  */
-async function lockedAlone(page, root) {
+async function lockedWithShot(page, root) {
 	return page.evaluate((sel) => {
-		const panel = document.querySelector(sel);
+		const panel = sel === 'auto' ? document.querySelector('[data-plus-shot]')?.closest('.island') : document.querySelector(sel);
 		const lock = panel?.querySelector('section.lock');
 		if (!panel || !lock) return ['no lock card'];
+		const shots = [...panel.querySelectorAll('figure[data-plus-shot]')];
+		if (!shots.length) return ['no product screenshot'];
 		const out = [];
+		for (const shot of shots) {
+			const img = shot.querySelector('picture > img');
+			const name = shot.dataset.plusShot;
+			if (!img || !/^\/plus\/[a-z]+-desktop\.webp$/.test(img.getAttribute('src') ?? '')) out.push(`${name}: no <img> from /plus/`);
+			if (!shot.querySelector('picture > source[srcset^="/plus/"][srcset$="-phone.webp"]')) out.push(`${name}: no phone shot`);
+			if (!img?.alt?.trim()) out.push(`${name}: no alt text`);
+			if (img?.loading !== 'lazy') out.push(`${name}: not lazy`);
+			if (!/example data/i.test(shot.querySelector('figcaption')?.textContent ?? '')) out.push(`${name}: no "example data" caption`);
+		}
 		const walk = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
 		while (walk.nextNode()) {
 			const node = walk.currentNode;
 			const text = node.textContent?.trim();
 			const el = node.parentElement;
-			if (!text || !el || lock.contains(node) || el.closest('[aria-hidden="true"]')) continue;
+			if (!text || !el || lock.contains(node) || el.closest('figure[data-plus-shot], [aria-hidden="true"]')) continue;
+			// The member page's way back to the feed stands beside its lock.
+			if (el.closest('a.back')) continue;
 			if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
 			out.push(text.slice(0, 32));
 		}
 		return out;
 	}, root);
+}
+
+/**
+ * Every screenshot on the page, scrolled to and loaded: the file each one
+ * drew (the phone's under 768) and whether it decoded. Lazy images load only
+ * near the viewport, so each is brought into view first.
+ */
+async function shotsLoaded(page) {
+	const figures = page.locator('figure[data-plus-shot] img');
+	const out = [];
+	for (let i = 0; i < (await figures.count()); i += 1) {
+		const img = figures.nth(i);
+		await img.scrollIntoViewIfNeeded().catch(() => {});
+		await page.waitForFunction((el) => el.complete && el.naturalWidth > 0, await img.elementHandle(), { timeout: 10000 }).catch(() => {});
+		out.push(await img.evaluate((el) => ({ src: el.currentSrc.replace(location.origin, ''), ok: el.complete && el.naturalWidth > 0 })));
+	}
+	return out;
 }
 
 /** Every drawer tab at a phone's width: the three checks, and the chain's heads. */
@@ -1647,14 +1681,21 @@ async function phoneTabs(page, where, log) {
 		 * opens where this one did.
 		 */
 		/*
-		 * Meridian Plus: a reader without the feature sees the lock card and
-		 * nothing else (owner, 10 December 2026: the whole feature is locked)
-		 * — no holder, print, date or count beside it, and so no Insider or
-		 * Institutional view, history section, statement or Share to check.
+		 * Meridian Plus: a reader without the feature sees the lock card and a
+		 * product screenshot of example data under it (owner, 10–11 December
+		 * 2026) — none of this name's holders, prints, dates or counts, and so
+		 * no live Insider or Institutional view, history section, statement or
+		 * Share to check.
 		 */
 		if (['earnings', 'ownership', 'notes'].includes(tab) && (await page.locator('#drawer-panel section.lock').count()) > 0) {
-			const outside = await lockedAlone(page, '#drawer-panel');
-			check(`${where}: the locked ${tab} tab is the lock card alone`, outside.length === 0, outside.slice(0, 6));
+			const wrong = await lockedWithShot(page, '#drawer-panel');
+			check(`${where}: the locked ${tab} tab is the lock card and its product screenshot`, wrong.length === 0, wrong.slice(0, 6));
+			const drawn = await shotsLoaded(page);
+			check(
+				`${where}: the locked ${tab} tab's screenshots load, the phone's at this width`,
+				drawn.length > 0 && drawn.every((d) => d.ok && d.src.endsWith('-phone.webp')),
+				drawn
+			);
 			await shot(page, `${where.replace(' ', '-')}-${tab}-lock`);
 			continue;
 		}
@@ -2360,8 +2401,33 @@ async function phonePlusLocks(browser) {
 	await open(page, '/terminal/NVDA?tab=notes');
 	await page.waitForSelector('[data-notes-state="locked"]', { timeout: 20000 }).catch(() => {});
 	check('phone: Free notes draw the lock', (await page.locator('[data-notes-state="locked"]').count()) === 1);
-	check('phone: Free notes are the lock card alone', (await lockedAlone(page, '#drawer-panel')).length === 0);
+	const freeNotes = await lockedWithShot(page, '#drawer-panel');
+	check('phone: Free notes are the lock card and its product screenshot', freeNotes.length === 0, freeNotes.slice(0, 6));
 	await three('phone: notes lock');
+
+	// The three views, locked for Free: the lock card and the picture, the
+	// phone's shot, the button on the first screen; and no feature read is
+	// asked for beyond the route's own refusal.
+	const featureReads = [];
+	page.on('request', (r) => {
+		if (/\/api\/(income|politicians\/[A-Z]\d{6}\/portrait)/.test(r.url())) featureReads.push(r.url());
+	});
+	for (const [name, path] of [
+		['macro', '/macro'],
+		['politicians', '/politicians'],
+		['member page', '/politicians/P000197']
+	]) {
+		await open(page, path);
+		await page.waitForSelector('figure[data-plus-shot]', { timeout: 20000 }).catch(() => {});
+		const wrong = await lockedWithShot(page, 'auto');
+		check(`phone: Free ${name} is the lock card and its product screenshot`, wrong.length === 0, wrong.slice(0, 6));
+		const first = await page.locator('section.lock .btn.primary').first().boundingBox();
+		check(`phone: the ${name} lock's button is on the first screen`, !!first && first.y + first.height <= 844, { first });
+		const drawn = await shotsLoaded(page);
+		check(`phone: the ${name} lock's screenshot loads, the phone's`, drawn.length === 1 && drawn[0].ok && drawn[0].src.endsWith('-phone.webp'), drawn);
+		await three(`phone: ${name} lock`);
+	}
+	check('phone: a lock asks for no feature data of its own', featureReads.length === 0, featureReads.slice(0, 4));
 
 	await switcher();
 	await page.getByRole('menuitem', { name: /New list/ }).click();
@@ -2387,8 +2453,9 @@ async function phonePlusLocks(browser) {
 
 	await open(page, '/terminal/NVDA?tab=notes');
 	await page.waitForSelector('[data-notes-state="locked"]', { timeout: 20000 }).catch(() => {});
-	const keptAlone = await lockedAlone(page, '#drawer-panel');
-	check('phone: kept notes stay behind the lock card alone — no count, no date', keptAlone.length === 0, keptAlone.slice(0, 6));
+	const keptAlone = await lockedWithShot(page, '#drawer-panel');
+	check('phone: kept notes stay behind the lock — only the screenshot, no count, no date', keptAlone.length === 0, keptAlone.slice(0, 6));
+	check('phone: no kept note text on the lock', (await page.locator('#drawer-panel', { hasText: 'Kept through the lapse' }).count()) === 0);
 	await three('phone: kept notes');
 
 	await switcher();
@@ -2415,9 +2482,10 @@ async function phonePlusLocks(browser) {
 	await sleep(1500);
 	check('phone: kept notes can be deleted from the account page', (await page.locator('#lists', { hasText: '1 note · kept' }).count()) === 0);
 
-	// Four full page loads (two terminals, the account page, each with the rail's
-	// rows), so the per-endpoint ceiling is four pages' worth, not one's.
-	await assertClean(log, 'phone: Plus locks', { maxPerEndpoint: 48 });
+	// Seven full page loads (two terminals, the three locked views, the account
+	// page, each with the rail's rows), so the per-endpoint ceiling is seven
+	// pages' worth, not one's.
+	await assertClean(log, 'phone: Plus locks', { maxPerEndpoint: 84 });
 	await context.close();
 }
 

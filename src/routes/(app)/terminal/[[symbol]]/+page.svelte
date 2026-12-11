@@ -174,7 +174,7 @@
 		if (!earningsLocked) income.load(symbol);
 	});
 
-	/** The Earnings tab is the lock card alone, so it offers no Share. */
+	/** The Earnings tab is the lock card and a sample, so it offers no Share. */
 	const earningsLocked = $derived.by(() => {
 		const answer = symbol ? earningsHistory.answer(symbol) : undefined;
 		return !!answer && isLocked(answer);

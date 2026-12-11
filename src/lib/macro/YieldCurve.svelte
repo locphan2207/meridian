@@ -32,9 +32,11 @@
 	interface Props {
 		latest: ApiCurveDay | undefined;
 		comparison: ApiCurveDay | undefined;
+		/** A Plus screenshot's example yields, which are not the Treasury's: the curve is not named for it. */
+		sample?: boolean;
 	}
 
-	let { latest, comparison }: Props = $props();
+	let { latest, comparison, sample = false }: Props = $props();
 
 	let width = $state(0);
 
@@ -104,7 +106,7 @@
 
 <section class="panel island" aria-labelledby="macro-curve">
 	<header>
-		<h2 class="heading" id="macro-curve">Treasury curve</h2>
+		<h2 class="heading" id="macro-curve">{sample ? 'Yield curve' : 'Treasury curve'}</h2>
 		<p class="sentence">{sentence}</p>
 		<div class="legend">
 			<span class="key"
@@ -121,7 +123,7 @@
 		{#if !points.length}
 			<p class="empty">The Treasury curve is unavailable.</p>
 		{:else if width > 0}
-			<svg {width} height={H} role="img" aria-label="Treasury par yield curve">
+			<svg {width} height={H} role="img" aria-label={sample ? 'Example yield curve' : 'Treasury par yield curve'}>
 				{#each [bounds.lo, (bounds.lo + bounds.hi) / 2, bounds.hi] as tick (tick)}
 					<line x1={LEFT} y1={y(tick)} x2={x(points.length - 1)} y2={y(tick)} class="grid" />
 					<text x={LEFT - 8} y={y(tick) + 3} class="tick">{tick.toFixed(2)}</text>
