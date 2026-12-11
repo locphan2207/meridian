@@ -1,1 +1,72 @@
-{"earnings":{"desktop":[1200,900],"phone":[390,844]},"flow":{"desktop":[1200,900],"phone":[390,844]},"ownership":{"desktop":[1200,900],"phone":[390,844]},"notes":{"desktop":[1200,900],"phone":[390,844]},"macro":{"desktop":[1200,900],"phone":[390,844]},"politicians":{"desktop":[1200,900],"phone":[390,844]},"member":{"desktop":[1200,900],"phone":[390,844]}}
+{
+	"earnings": {
+		"desktop": [
+			1120,
+			580
+		],
+		"phone": [
+			390,
+			1253
+		]
+	},
+	"flow": {
+		"desktop": [
+			1080,
+			595
+		],
+		"phone": [
+			358,
+			1300
+		]
+	},
+	"ownership": {
+		"desktop": [
+			1120,
+			609
+		],
+		"phone": [
+			390,
+			1099
+		]
+	},
+	"notes": {
+		"desktop": [
+			1120,
+			594
+		],
+		"phone": [
+			390,
+			1036
+		]
+	},
+	"macro": {
+		"desktop": [
+			1280,
+			980
+		],
+		"phone": [
+			390,
+			1100
+		]
+	},
+	"politicians": {
+		"desktop": [
+			1280,
+			668
+		],
+		"phone": [
+			390,
+			1100
+		]
+	},
+	"member": {
+		"desktop": [
+			1280,
+			974
+		],
+		"phone": [
+			390,
+			1100
+		]
+	}
+}
