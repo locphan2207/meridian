@@ -12,7 +12,7 @@ the build does not.
 | `house-check.mjs` | `npm run check:house` | The House Clerk's index still parses and its newest electronic PTRs still read: rows equal to each filing's `Filing Status` lines, and a readable filer block. `--count=N` reads N (default 20). |
 | `ui-check.mjs` | `npm run check:ui` | The app actually renders, in a real engine, in the states a user hits. |
 | `design-snapshot.mjs` | `npm run design:snapshot` | Captures of every view plus a resolved token dump — what the product currently looks like. |
-| `plus-shots.mjs` | `npm run plus:shots` | The product screenshots a Plus lock shows under its card, from fictional example data, written to `static/plus/` and committed. See *The Plus screenshots* below. |
+| `plus-shots.mjs` | `npm run plus:shots` | The product shots a locked Plus feature's showcase frames, from fictional example data, written to `static/plus/` and committed. See *The Plus screenshots* below. |
 | `post/run.mjs` | `npm run post:x` | Meridian's posts to X, one a day: a large company's statement once its 10-Q lands, else at the close the map on a big index day or the Signal Read on the stock Reddit mentions most. Run by `.github/workflows/post-x.yml`, which Cloud Scheduler starts on a schedule. See *Posting to X* below. |
 
 ## Why they exist at all
@@ -123,9 +123,10 @@ anyone remembering to add it.
 
 ## The Plus screenshots: `plus:shots` is a producer too
 
-A locked Plus feature shows its lock card and a picture of the feature under
-it (owner, 11 December 2026: "the pictures that is like a product
-advertisement screenshots"; `src/lib/plus/PlusShot.svelte`). The pictures are
+A locked Plus feature is a showcase: what it is for, and pictures of it in a
+browser window and a phone (owner, 11 December 2026: "the pictures that is like
+a product advertisement screenshots"; `src/lib/plus/PlusShowcase.svelte`, and
+which two pictures each surface pairs in `src/lib/data/plusShowcase.ts`). The pictures are
 not drawn by hand: they are the app's own components, drawn from the fictional
 data in `src/lib/data/samples.ts` (Example Corp, `EXMPL`; made-up holders,
 insiders and House members; a 2029–2031 sample year; no publisher credited) on
@@ -139,16 +140,18 @@ npm run plus:shots
 It starts `vite dev` on port 5187 unless one already answers there
 (`PLUS_SHOTS_PORT`), takes a desktop shot (a drawer's width for the three
 tabs, a workspace's for the three views) and a phone shot at 390 of each
-feature at twice the pixels, encodes them as WebP in the browser (no image
-library to install), and writes:
+feature at twice the pixels, each cut to its frame's shape — 16:10 from the
+top of the feature for the browser window, 390×800 for the phone's screen —
+encodes them as WebP in the browser (no image library to install), and writes:
 
-- `static/plus/{earnings,flow,ownership,notes,macro,politicians,member}-{desktop,phone}.webp`
+- `static/plus/{earnings,flow,ownership,holders,notes,macro,politicians,member}-{desktop,phone}.webp`
+  (`holders` is the Ownership tab's 13F register, the Ownership showcase's phone)
 - `src/lib/data/plusShots.json`, each picture's size, so the `<img>` reserves its box.
 
 Run it after a design change to any of those features, or a change to the
 sample, look at the pictures, and commit them with the change. Nothing checks
-that they are current; `check:ui` checks only that each lock draws one and
-that it loads.
+that they are current; `check:ui` checks only that each showcase frames both
+and that they load.
 
 ### Playwright is not a dependency
 

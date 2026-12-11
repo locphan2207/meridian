@@ -14,7 +14,7 @@ npm run test           # vitest — $lib/domain, and accounts against in-memory 
 npm run check:api      # live upstreams — ~200 real requests, never in CI
 npm run check:ui       # renders the app in a real engine
 npm run design:snapshot
-npm run plus:shots     # the Plus locks' screenshots, into static/plus/
+npm run plus:shots     # the Plus showcases' product shots, into static/plus/
 ```
 
 ## Why there is a server at all
@@ -351,10 +351,10 @@ reader's date when its instant is another day there. The top bar's
 the fast tier's alone. A feed that stops answering raises the stale banner.
 Nothing on screen is generated — the old fixture, `symbolHash.ts` and `random.ts`
 are gone, and their absence is the point. One dated exception (owner, 10–11
-December 2026): a Plus lock shows a product screenshot of its feature under the
-card — a picture of fictional example data from `data/samples.ts`, captioned
-"example data", never a real name, never real data, crediting no publisher
-(see `## Billing: Meridian Plus`).
+December 2026): a locked Plus feature is a showcase whose product shots are
+pictures of fictional example data from `data/samples.ts`, framed in a browser
+window and a phone and chipped "Preview · example data", never a real name,
+never real data, crediting no publisher (see `## Billing: Meridian Plus`).
 
 ## State: `$derived` by default, `$effect` for two jobs only
 
@@ -607,17 +607,22 @@ the option chain, the screener's per-symbol columns, extended-hours prices and
 the chatter history — and **Signal Read, whole**: its sentence does not change
 by plan.
 
-**A locked feature is the lock card and a picture of it** (owner, 10 December
-2026: "I want to lock the entire feature. Rather than now some pages would show
-a little sneak peek." — reversing the free slices of 4 December). A reader who
-is not entitled sees the card's question, what Plus holds and the button for
-their state — no figure, row, date, count or "N more" from the feature. Under
-the card is a **product screenshot** of the feature (owner, same day: "I still
-want the fake screenshot to be shown … that should just be fake screenshots
-rather than real data"; 11 December: "Sample data here means the pictures that
-is like a product advertisement screenshots"): `plus/PlusShot.svelte`, a
-`<picture>` with a desktop and a phone shot from `static/plus/`, lazy, with
-`alt` text and the caption "What Plus shows · example data". The pictures are
+**A locked feature is a showcase of it** (owner, 10 December 2026: "I want to
+lock the entire feature. Rather than now some pages would show a little sneak
+peek." — reversing the free slices of 4 December; 11 December: "Think of this
+similarly to product marketing page … A product marketing page, a landing
+page. Make it nice."). A reader who is not entitled sees
+`plus/PlusShowcase.svelte`, a small landing-page section for the feature: a
+"Meridian Plus" eyebrow with the lock, a headline about what the reader gets, a
+lede, three points with icons, and the button for their state — no figure,
+row, date, count or "N more" from the feature. Every word of it, for all seven
+surfaces, is one table, `data/plusShowcase.ts`. Beside the copy (from 720px of
+its own box; under it, narrower) are the **product shots** (owner: "the
+pictures that is like a product advertisement screenshots"), framed so they
+never read as the page's content: the desktop shot in a browser window, the
+phone shot in a phone over its corner, on a stage of their own
+(`--showcase-*` in `tokens.css`), capped so their text is thumbnail-sized, with
+a "Preview · example data" chip; both lazy, with `alt` text. The pictures are
 the app's own components drawn from `data/samples.ts` — one fictional company,
 Example Corp (`EXMPL`), made-up holders, insiders and members of Congress,
 every date in a 2029–2031 sample year, fixed values typed by the `Api*` wire
@@ -626,7 +631,7 @@ component's `sample` prop, which no app page passes; `npm run plus:shots`
 (`scripts/plus-shots.mjs`) retakes them after a design change and they are
 committed. No picture names a real company, fund, member or person, and none
 credits a publisher (no "From the SEC", no Clerk disclosure, no sources line,
-no "Treasury curve"). The lock asks for nothing but the image, and the server
+no "Treasury curve"). The lock asks for nothing but its two images, and the server
 is unchanged by it. The
 trim is still the server's, never the browser's, and a route has two answers
 for that reader. **Where a free feature reads the same response, it answers
@@ -1518,9 +1523,10 @@ and the map tile's hover hairline are kept under it; everything else goes.
 - **Plus holds six things, and each is locked whole** (owner, 4–8 December
   2026, reversing the one-tier decision of 2026-10-31; locked whole, the free
   slices removed, owner, 10 December 2026): the Earnings tab, the Ownership
-  tab, Macro, Congress, Notes and ten watchlists. Without Plus each is the lock
-  card with a product screenshot of fictional example data under it, captioned,
-  never a real name or real data (owner, 10–11 December 2026); what still
+  tab, Macro, Congress, Notes and ten watchlists. Without Plus each is its
+  showcase — what the feature is for, the lock's buttons and framed product
+  shots of fictional example data, never a real name or real data (owner,
+  10–11 December 2026); what still
   travels from a gated route is only what a free
   feature reads — Signal Read's inputs, the chart's "E" badges, the rail's
   Rates block, the account page's kept notes to delete. Quotes, the chart, the company
