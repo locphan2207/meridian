@@ -53,6 +53,8 @@
 	const statement = $derived(record?.statement);
 	/** The name the flow is about: the open one, or the sample's. */
 	const shown = $derived(sample || refused ? SAMPLE_SYMBOL : symbol);
+	/** Whether the flow drawn is the sample's, which names no filing. */
+	const sampled = $derived(!!sample || refused);
 
 	/*
 	 * One computation, two renderings: the chart and the list under it are the
@@ -174,10 +176,12 @@
 					? ` · ${QUARTER[statement.fiscalQuarter]} FY${statement.fiscalYear}`
 					: ''}
 			</span>
+			{#if !sampled}
 			<span class="source">
 				From the {statement.form} filed {monthDayYear(statement.filed)} · GAAP, as filed · Y/Y against
 				{statement.prev ? `the quarter ended ${monthDayYear(statement.prev.period)}` : 'nothing: no year-ago quarter on file'}
 			</span>
+			{/if}
 			{#if segmentsBy && !flow?.refused}
 				<span class="source">{segmentsBy}</span>
 			{/if}

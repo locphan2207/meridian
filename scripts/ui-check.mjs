@@ -1584,27 +1584,44 @@ async function condensedMove(page, where) {
  * short screen would go unnoticed at the 900px the widths above use.
  */
 /**
- * The text inside `root` that is drawn and is not the lock card's — what a
- * locked surface must not have (owner, 10 December 2026). Empty when the
- * lock card is all there is.
+ * What a locked surface must be (owner, 10 December 2026): the lock card,
+ * and under it a sample preview of the feature — `inert`, `aria-hidden`,
+ * labelled "Sample data", drawn from `data/samples.ts` and so carrying none
+ * of the open name's text — and nothing else. Returns what is wrong, empty
+ * when nothing is. `real` is a ticker or name the reader has open, which
+ * must not appear inside the preview: the sample is Example Corp's, never
+ * a real name's.
  */
-async function lockedAlone(page, root) {
-	return page.evaluate((sel) => {
-		const panel = document.querySelector(sel);
-		const lock = panel?.querySelector('section.lock');
-		if (!panel || !lock) return ['no lock card'];
-		const out = [];
-		const walk = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
-		while (walk.nextNode()) {
-			const node = walk.currentNode;
-			const text = node.textContent?.trim();
-			const el = node.parentElement;
-			if (!text || !el || lock.contains(node) || el.closest('[aria-hidden="true"]')) continue;
-			if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
-			out.push(text.slice(0, 32));
-		}
-		return out;
-	}, root);
+async function lockedWithSample(page, root, real = []) {
+	return page.evaluate(
+		({ sel, real }) => {
+			// `auto`: a whole view, whose lock island and preview share a parent.
+			const panel = sel === 'auto' ? document.querySelector('[data-sample-preview]')?.parentElement : document.querySelector(sel);
+			const lock = panel?.querySelector('section.lock');
+			if (!panel || !lock) return ['no lock card'];
+			const out = [];
+			const preview = panel.querySelector('[data-sample-preview]');
+			if (!preview) return ['no sample preview'];
+			const frame = preview.querySelector(':scope > [inert][aria-hidden="true"]');
+			if (!frame) out.push('the preview is not inert and aria-hidden');
+			if (!/Sample data/i.test(frame?.textContent ?? '')) out.push('no "Sample data" label');
+			const said = frame?.textContent ?? '';
+			for (const word of real) {
+				if (new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(said)) out.push(`real text in the preview: ${word}`);
+			}
+			const walk = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+			while (walk.nextNode()) {
+				const node = walk.currentNode;
+				const text = node.textContent?.trim();
+				const el = node.parentElement;
+				if (!text || !el || lock.contains(node) || preview.contains(node) || el.closest('[aria-hidden="true"]')) continue;
+				if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
+				out.push(text.slice(0, 32));
+			}
+			return out;
+		},
+		{ sel: root, real }
+	);
 }
 
 /** Every drawer tab at a phone's width: the three checks, and the chain's heads. */
@@ -1642,14 +1659,15 @@ async function phoneTabs(page, where, log) {
 		 * opens where this one did.
 		 */
 		/*
-		 * Meridian Plus: a reader without the feature sees the lock card and
-		 * nothing else (owner, 10 December 2026: the whole feature is locked)
-		 * — no holder, print, date or count beside it, and so no Insider or
+		 * Meridian Plus: a reader without the feature sees the lock card and a
+		 * fictional sample under it (owner, 10 December 2026) — none of this
+		 * name's holders, prints, dates or counts, and so no live Insider or
 		 * Institutional view, history section, statement or Share to check.
 		 */
 		if (['earnings', 'ownership', 'notes'].includes(tab) && (await page.locator('#drawer-panel section.lock').count()) > 0) {
-			const outside = await lockedAlone(page, '#drawer-panel');
-			check(`${where}: the locked ${tab} tab is the lock card alone`, outside.length === 0, outside.slice(0, 6));
+			const symbol = new URL(page.url()).pathname.split('/')[2] ?? '';
+			const wrong = await lockedWithSample(page, '#drawer-panel', symbol ? [symbol] : []);
+			check(`${where}: the locked ${tab} tab is the lock card and a labelled, inert sample`, wrong.length === 0, wrong.slice(0, 6));
 			await shot(page, `${where.replace(' ', '-')}-${tab}-lock`);
 			continue;
 		}
@@ -2355,8 +2373,30 @@ async function phonePlusLocks(browser) {
 	await open(page, '/terminal/NVDA?tab=notes');
 	await page.waitForSelector('[data-notes-state="locked"]', { timeout: 20000 }).catch(() => {});
 	check('phone: Free notes draw the lock', (await page.locator('[data-notes-state="locked"]').count()) === 1);
-	check('phone: Free notes are the lock card alone', (await lockedAlone(page, '#drawer-panel')).length === 0);
+	const freeNotes = await lockedWithSample(page, '#drawer-panel', ['NVDA']);
+	check('phone: Free notes are the lock card and a labelled, inert sample', freeNotes.length === 0, freeNotes.slice(0, 6));
 	await three('phone: notes lock');
+
+	// The three views, locked for Free: the lock card and the sample, and the
+	// sample's made-up members ask for no portrait.
+	const portraits = [];
+	page.on('request', (r) => {
+		if (/\/api\/politicians\/X\d{6}/.test(r.url())) portraits.push(r.url());
+	});
+	for (const [name, path, real] of [
+		['macro', '/macro', []],
+		['politicians', '/politicians', []],
+		['member page', '/politicians/P000197', ['P000197']]
+	]) {
+		await open(page, path);
+		await page.waitForSelector('[data-sample-preview]', { timeout: 20000 }).catch(() => {});
+		const wrong = await lockedWithSample(page, 'auto', real);
+		check(`phone: Free ${name} is the lock card and a labelled, inert sample`, wrong.length === 0, wrong.slice(0, 6));
+		const first = await page.locator('section.lock .btn.primary').first().boundingBox();
+		check(`phone: the ${name} lock's button is on the first screen`, !!first && first.y + first.height <= 844, { first });
+		await three(`phone: ${name} lock`);
+	}
+	check('phone: the samples ask the server for nothing of their own', portraits.length === 0, portraits.slice(0, 4));
 
 	await switcher();
 	await page.getByRole('menuitem', { name: /New list/ }).click();
@@ -2382,8 +2422,8 @@ async function phonePlusLocks(browser) {
 
 	await open(page, '/terminal/NVDA?tab=notes');
 	await page.waitForSelector('[data-notes-state="locked"]', { timeout: 20000 }).catch(() => {});
-	const keptAlone = await lockedAlone(page, '#drawer-panel');
-	check('phone: kept notes stay behind the lock card alone — no count, no date', keptAlone.length === 0, keptAlone.slice(0, 6));
+	const keptAlone = await lockedWithSample(page, '#drawer-panel', ['NVDA', 'Kept through the lapse']);
+	check('phone: kept notes stay behind the lock — only the sample, no count, no date', keptAlone.length === 0, keptAlone.slice(0, 6));
 	await three('phone: kept notes');
 
 	await switcher();
@@ -2410,9 +2450,10 @@ async function phonePlusLocks(browser) {
 	await sleep(1500);
 	check('phone: kept notes can be deleted from the account page', (await page.locator('#lists', { hasText: '1 note · kept' }).count()) === 0);
 
-	// Four full page loads (two terminals, the account page, each with the rail's
-	// rows), so the per-endpoint ceiling is four pages' worth, not one's.
-	await assertClean(log, 'phone: Plus locks', { maxPerEndpoint: 48 });
+	// Seven full page loads (two terminals, the three locked views, the account
+	// page, each with the rail's rows), so the per-endpoint ceiling is seven
+	// pages' worth, not one's.
+	await assertClean(log, 'phone: Plus locks', { maxPerEndpoint: 84 });
 	await context.close();
 }
 

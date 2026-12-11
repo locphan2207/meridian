@@ -142,7 +142,8 @@
 
 {#snippet memberPage()}
 		<section class="head island" aria-label="Member">
-			<a class="back" href="/politicians">{BACK}</a>
+			<!-- The sample, under the lock's own link, has none: nothing to go back from twice. -->
+			{#if !refused}<a class="back" href="/politicians">{BACK}</a>{/if}
 			<div class="who">
 				{#if member}
 					<MemberMark name={member.name} id={member.id} size="header" />
@@ -283,12 +284,15 @@
 						{/if}
 					{/if}
 
+					<!-- The sample cites no Clerk: its filings are nobody's. -->
+					{#if !refused}
 					<p class="disclosure">
 						From the reports filed with the Clerk of the U.S. House of Representatives. Amounts are the ranges the filer
 						ticked; owners are as stated, and a blank is “{ownerLabel(undefined)}”. Portrait from Wikimedia Commons.
 						Federal law (5 U.S.C. § 13107(c)) prohibits using these reports for any unlawful or commercial purpose other
 						than news dissemination to the general public, to determine anyone’s credit rating, or to solicit money.
 					</p>
+					{/if}
 				</section>
 			</div>
 
@@ -347,9 +351,11 @@
 							</ol>
 							{#if paper.length}<p class="rest">{paperLine(filings)}.</p>{/if}
 						{/if}
-						<a class="clerk" href="https://disclosures-clerk.house.gov/FinancialDisclosure" target="_blank" rel="noopener"
-							>Original filings at the House Clerk ↗</a
-						>
+						{#if !refused}
+							<a class="clerk" href="https://disclosures-clerk.house.gov/FinancialDisclosure" target="_blank" rel="noopener"
+								>Original filings at the House Clerk ↗</a
+							>
+						{/if}
 					</section>
 				</aside>
 			{/if}
