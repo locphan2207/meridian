@@ -5,9 +5,9 @@
 	import { memberSentence, memberStats, mostTraded, paperLine } from '$lib/domain/congressMember';
 	import { isRefusal } from '$lib/domain/failure';
 	import { monthDay } from '$lib/domain/format';
-	import { SAMPLE_POLITICIAN } from '$lib/data/samples';
+	import type { ApiPolitician } from '$lib/data/api';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
-	import SamplePreview from '$lib/plus/SamplePreview.svelte';
+	import PlusShot from '$lib/plus/PlusShot.svelte';
 	import ChamberNotice from '$lib/politicians/ChamberNotice.svelte';
 	import HoldingsList from '$lib/politicians/HoldingsList.svelte';
 	import MemberMark from '$lib/politicians/MemberMark.svelte';
@@ -40,23 +40,26 @@
 	 * `402` before its read, so the page draws the lock in its place — an old
 	 * link, one posted to X included, lands on the lock and never on "No
 	 * member page". A malformed or former member's ID is still the route's
-	 * 404 first, and still the absent state. Under the lock is a sample
-	 * (owner, 10 December 2026): this page drawn from `data/samples.ts` for a
-	 * member who does not exist — never the member whose link this is —
-	 * inert and labelled.
+	 * 404 first, and still the absent state. Under the lock is a product
+	 * screenshot of a member page (owner, 11 December 2026: a picture of a
+	 * made-up member, `PlusShot`) — never the member whose link this is.
+	 *
+	 * `sample` is the screenshot's made-up member, handed in by
+	 * `/dev/plus-shots`; the router never passes it. With it the page reads no
+	 * store, asks for nothing (initials, no portrait) and cites no Clerk.
 	 */
+	let { sample }: { sample?: ApiPolitician } = $props();
 
-	const id = $derived(page.params.member ?? '');
-	const failure = $derived(politicians.memberFailure(id));
-	const answered = $derived(politicians.member(id));
-	const refused = $derived(!answered && isRefusal(failure));
-	const view = $derived(refused ? SAMPLE_POLITICIAN : answered);
-	const pending = $derived(!refused && politicians.memberPending(id));
-	const settled = $derived(refused || politicians.memberSettled(id));
+	const id = $derived(sample ? sample.member.id : (page.params.member ?? ''));
+	const view = $derived(sample ?? politicians.member(id));
+	const pending = $derived(!sample && politicians.memberPending(id));
+	const settled = $derived(!!sample || politicians.memberSettled(id));
+	const failure = $derived(sample ? undefined : politicians.memberFailure(id));
+	const refused = $derived(!view && isRefusal(failure));
 
 	// The page starts the load; `loadMember` is idempotent and TTL-gated.
 	$effect(() => {
-		politicians.loadMember(id);
+		if (!sample) politicians.loadMember(id);
 	});
 
 	const member = $derived(view?.member);
@@ -75,7 +78,7 @@
 			: ''
 	);
 
-	const tab = $derived(refused ? 'transactions' : politicians.record);
+	const tab = $derived(sample ? 'transactions' : politicians.record);
 	const tabs: { value: 'transactions' | 'holdings'; label: string }[] = [
 		{ value: 'transactions', label: 'Transactions' },
 		{ value: 'holdings', label: 'Holdings' }
@@ -119,7 +122,10 @@
 				line="A page for each sitting member of the House: six months of trades as a timeline and a table, the filings behind them, and the holdings on their latest annual report."
 			/>
 		</div>
-		<SamplePreview what="a member's page" note="a made-up member">{@render memberPage()}</SamplePreview>
+		<PlusShot
+			shot="member"
+			alt="A member page for a made-up member of the House: six months of trades as a timeline and a table, the most traded issuers and the filings."
+		/>
 	{:else if !view && failure}
 		<div class="island">
 			<ErrorPanel title="This member’s page is unavailable" detail={failure.message} onretry={retry} />
@@ -136,14 +142,8 @@
 			</section>
 		</div>
 	{:else}
-		{@render memberPage()}
-	{/if}
-</div>
-
-{#snippet memberPage()}
 		<section class="head island" aria-label="Member">
-			<!-- The sample, under the lock's own link, has none: nothing to go back from twice. -->
-			{#if !refused}<a class="back" href="/politicians">{BACK}</a>{/if}
+			<a class="back" href="/politicians">{BACK}</a>
 			<div class="who">
 				{#if member}
 					<MemberMark name={member.name} id={member.id} size="header" />
@@ -284,8 +284,8 @@
 						{/if}
 					{/if}
 
-					<!-- The sample cites no Clerk: its filings are nobody's. -->
-					{#if !refused}
+					<!-- A screenshot cites no Clerk: its filings are nobody's. -->
+					{#if !sample}
 					<p class="disclosure">
 						From the reports filed with the Clerk of the U.S. House of Representatives. Amounts are the ranges the filer
 						ticked; owners are as stated, and a blank is “{ownerLabel(undefined)}”. Portrait from Wikimedia Commons.
@@ -351,7 +351,7 @@
 							</ol>
 							{#if paper.length}<p class="rest">{paperLine(filings)}.</p>{/if}
 						{/if}
-						{#if !refused}
+						{#if !sample}
 							<a class="clerk" href="https://disclosures-clerk.house.gov/FinancialDisclosure" target="_blank" rel="noopener"
 								>Original filings at the House Clerk ↗</a
 							>
@@ -360,7 +360,8 @@
 				</aside>
 			{/if}
 		</div>
-{/snippet}
+	{/if}
+</div>
 
 <style>
 	.workspace {

@@ -6,9 +6,9 @@
 	import YieldCurve from '$lib/macro/YieldCurve.svelte';
 	import { isLocked } from '$lib/data/api';
 	import { macroSources } from '$lib/domain/macro';
-	import { SAMPLE_MACRO } from '$lib/data/samples';
+	import type { ApiMacro } from '$lib/data/api';
 	import PlusLock from '$lib/plus/PlusLock.svelte';
-	import SamplePreview from '$lib/plus/SamplePreview.svelte';
+	import PlusShot from '$lib/plus/PlusShot.svelte';
 	import { macro } from '$lib/state/macro.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import ViewHeader from '$lib/ui/ViewHeader.svelte';
@@ -41,28 +41,31 @@
 	 *
 	 * A reader without `macro` is answered a locked view (`ApiMacroLocked`),
 	 * which carries only what the free rail's Rates block reads, and the page
-	 * is the lock card with a sample under it (owner, 10 December 2026): the
-	 * view below drawn from `data/samples.ts` — a sample year's meetings,
-	 * rates, releases and curve, none of them real — inert and labelled.
-	 * Nothing here decides who is entitled — the page draws whichever answer
-	 * came.
+	 * is the lock card and a product screenshot of the view under it (owner,
+	 * 11 December 2026: a picture of example data, `PlusShot`). Nothing here
+	 * decides who is entitled — the page draws whichever answer came.
+	 *
+	 * `sample` is the screenshot's example data, handed in by
+	 * `/dev/plus-shots`; the router never passes it. With it the page reads no
+	 * store, asks for nothing and names no publisher.
 	 */
+	let { sample }: { sample?: ApiMacro } = $props();
 
-	const locked = $derived(!!macro.answer && isLocked(macro.answer));
-	const view = $derived(locked ? SAMPLE_MACRO : macro.view);
-	const pending = $derived(!locked && macro.pending);
+	const locked = $derived(!sample && !!macro.answer && isLocked(macro.answer));
+	const view = $derived(sample ?? macro.view);
+	const pending = $derived(!sample && macro.pending);
 
 	// The page starts the load; no `$derived` below ever triggers a request.
 	// `load()` is idempotent and TTL-gated, so this is safe to rerun.
 	$effect(() => {
-		macro.load();
+		if (!sample) macro.load();
 	});
 
 	const sentence = $derived(
 		view?.sentence ?? (pending ? 'Reading the policy calendar…' : 'The policy view is unavailable.')
 	);
 
-	const failedAll = $derived(!view && !locked && macro.settled);
+	const failedAll = $derived(!sample && !view && !locked && macro.settled);
 
 	/**
 	 * The four sources as one quiet line under the sentence (#241), replacing
@@ -75,25 +78,23 @@
 <!-- One scroller on a phone, header included — see `ViewScroll`. -->
 <ViewScroll>
 	{#if locked}
-		<!-- Locked: the lock card, and the view under it from the sample. -->
+		<!-- Locked: the lock card, and a picture of the view under it. -->
 		<div class="island lock">
 			<PlusLock
 				feature="macro"
 				question="What is the Fed scheduled to do, and what’s out this week?"
 				line="The target range with EFFR and SOFR, every meeting this year and next, the Committee’s own median path, the release calendar with its figures as they land, and the curve the market trades."
 			/>
+			<PlusShot
+				shot="macro"
+				alt="The Macro view with example figures: the target range with EFFR and SOFR, the next decision, the Committee's median path, the meeting list, the release calendar and the yield curve."
+			/>
 		</div>
-		<SamplePreview what="the Macro view" note="illustrative rates and dates" fill>{@render policy()}</SamplePreview>
 	{:else}
-		{@render policy()}
-	{/if}
-</ViewScroll>
-
-{#snippet policy()}
 	<div class="island head">
 		<ViewHeader eyebrow="Macro" {sentence} />
-		<!-- The sample names no publisher: its figures are nobody's. -->
-		{#if !locked}
+		<!-- A screenshot names no publisher: its figures are nobody's. -->
+		{#if !sample}
 			<p class="sources">
 				{#each sources as s, i (s.key)}{#if i > 0}{' · '}{/if}<span class:down={!s.ok}>{s.words}</span
 					>{/each}
@@ -124,6 +125,7 @@
 					meetings={view?.meetings ?? []}
 					today={view?.today ?? ''}
 					{pending}
+					sample={!!sample}
 				/>
 				<div class="releases">
 					<ReleaseList
@@ -134,10 +136,13 @@
 				</div>
 			</div>
 
-			<YieldCurve latest={view?.curve?.latest} comparison={view?.curve?.comparison} />
+			<YieldCurve latest={view?.curve?.latest} comparison={view?.curve?.comparison} sample={!!sample} />
 		</div>
 	{/if}
-{/snippet}
+	{/if}
+</ViewScroll>
+
+
 
 <style>
 	.head {
@@ -210,10 +215,22 @@
 		flex: 1;
 	}
 
-	/* Locked: the lock card is the view. */
+	/* Locked: the lock card and the picture under it are the view, and from
+	   768 — where the view itself does not scroll — they scroll here. */
 	.lock {
 		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
 		padding: 16px;
+	}
+
+	@media (min-width: 768px) {
+		.lock {
+			flex: 0 1 auto;
+			min-height: 0;
+			overflow-y: auto;
+		}
 	}
 
 	@media (max-width: 1179px) {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { API } from '$lib/data/api';
 	import { initials } from '$lib/domain/congressFeed';
-	import { inSample } from '$lib/plus/SamplePreview.svelte';
+	import { inSample } from '$lib/plus/sampleContext';
 
 	interface Props {
 		name: string;
@@ -16,7 +16,7 @@
 	/** Set when the portrait route answers 404 (no portrait Wikidata can be sure of) or fails. */
 	let broken = $state(false);
 	const letters = $derived(initials(name));
-	/** A Plus lock's sample asks for nothing: its members are made up, initials only. */
+	/** A Plus screenshot asks for nothing: its members are made up, initials only. */
 	const sample = inSample();
 </script>
 
