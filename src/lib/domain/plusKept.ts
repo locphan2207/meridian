@@ -57,7 +57,7 @@ export function listNames(count: number): string {
 
 /**
  * The lock card a locked list opens: its name and count, never its symbols.
- * `endedOn`, as for `notesLock`, only when the subscription says.
+ * The day Plus ended (`endedOn`) only when the subscription says.
  */
 export function lockedListLock(name: string, count: number, endedOn?: string): { question: string; line: string } {
 	return {
@@ -65,21 +65,6 @@ export function lockedListLock(name: string, count: number, endedOn?: string): {
 		line: endedOn
 			? `Saved, not deleted — ${listNames(count)}. Plus ended on ${endedOn}; renew it and the list comes back as it was.`
 			: `Saved, not deleted — ${listNames(count)}. Free keeps ${word(FREE_LISTS)} lists; renew Plus and it comes back as it was.`
-	};
-}
-
-/* ---- Notes ---------------------------------------------------------------- */
-
-/**
- * The notes lock's words — the same for every reader without Plus, whether
- * or not they keep notes on the name (owner, 10 December 2026: the whole
- * feature is locked, so the lock says what Plus holds and nothing of what
- * is kept; the account page lists kept names to delete).
- */
-export function notesLock(symbol: string): { question: string; line: string } {
-	return {
-		question: `Keep a notebook on ${symbol}`,
-		line: 'Why you bought, what would change your mind. A private timeline per name, stamped with the price when you wrote it.'
 	};
 }
 

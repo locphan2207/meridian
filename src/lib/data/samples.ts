@@ -4,8 +4,9 @@
  * screenshots rather than real data"; 11 December: "the pictures that is like
  * a product advertisement screenshots").
  *
- * A reader without a Plus feature sees the lock card and a picture of the
- * feature under it (`plus/PlusShot`). The picture is the feature's own
+ * A reader without a Plus feature sees its showcase: what the feature is
+ * for, and pictures of it in a browser window and a phone
+ * (`plus/PlusShowcase`). A picture is the feature's own
  * components drawn from this module on the dev-only page `/dev/plus-shots`
  * and photographed by `npm run plus:shots` into `static/plus/`. That page is
  * the only importer, so no app page carries this data, and the server is
