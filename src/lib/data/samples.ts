@@ -1,13 +1,15 @@
 /**
- * The sample a Plus lock shows beside its card (owner, 10 December 2026: "I
+ * The example data behind the Plus screenshots (owner, 10 December 2026: "I
  * still want the fake screenshot to be shown … that should just be fake
- * screenshots rather than real data").
+ * screenshots rather than real data"; 11 December: "the pictures that is like
+ * a product advertisement screenshots").
  *
- * A reader without a Plus feature sees the lock card and, under it, the
- * feature's own components drawn from this module — dimmed, inert, hidden
- * from assistive technology and labelled "Sample data" (`plus/SamplePreview`).
- * The server is unchanged: nothing real of a locked feature reaches that
- * reader, and nothing here is ever sent anywhere.
+ * A reader without a Plus feature sees the lock card and a picture of the
+ * feature under it (`plus/PlusShot`). The picture is the feature's own
+ * components drawn from this module on the dev-only page `/dev/plus-shots`
+ * and photographed by `npm run plus:shots` into `static/plus/`. That page is
+ * the only importer, so no app page carries this data, and the server is
+ * unchanged: nothing real of a locked feature reaches that reader.
  *
  * ## The rules this file keeps
  *
@@ -17,13 +19,14 @@
  *   has open. Assets other than Example Corp carry no ticker.
  * - **A sample year.** Every date is in 2029–2031, so nothing reads as this
  *   week's calendar, a real meeting or a real release. Rates, yields and
- *   releases are illustrative and the preview says so.
+ *   releases are illustrative, and the pictures credit no publisher.
  * - **Fixed.** No randomness and no clock: the sample is the same on every
  *   load. The daily bars are computed, from fixed numbers, by a pure function.
  * - **The wire's own types.** Each sample is the `Api*` shape its components
  *   take, so a change to a component's input that the sample no longer fits
  *   fails `npm run check`, and `samples.test.ts` checks the sample still
- *   draws (four measured prints, a flow that balances).
+ *   draws (four measured prints, a flow that balances). After a design
+ *   change, `npm run plus:shots` retakes the pictures.
  *
  * Presentation, not domain: it holds values, not decisions, which is why it
  * sits in `lib/data/` beside the wire contract it is typed by.
