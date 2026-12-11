@@ -111,7 +111,9 @@
 	 */
 	.label-row {
 		position: sticky;
-		top: 0;
+		/* Under whatever the panel pins above it — the drawer's tab bar sets
+		   this — else the scroller's top. */
+		top: var(--sample-top, 0px);
 		z-index: 2;
 		height: 0;
 		display: flex;
@@ -126,8 +128,8 @@
 		margin-top: 8px;
 		padding: 4px 10px;
 		border-radius: var(--r-round);
-		background: var(--raised);
-		box-shadow: var(--island-ring);
+		background: var(--desk);
+		box-shadow: inset 0 0 0 1px var(--ink-border-soft);
 		color: var(--ink-secondary);
 		font-size: var(--text-tag);
 		white-space: nowrap;

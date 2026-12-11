@@ -204,6 +204,8 @@
 	 * how it is read.
 	 */
 	let tabbar = $state<HTMLElement | null>(null);
+	/** The stuck block's height, so a Plus sample's label can stick just under it (`--sample-top`). */
+	let stickyHeight = $state(0);
 	let moreLeft = $state(false);
 	let moreRight = $state(false);
 
@@ -250,7 +252,7 @@
 	<!-- The bar and the tab bar stick together: the bar is drawn on this
 	     block's top edge, and the tab bar under it is what the panel's rows
 	     scroll beneath. -->
-	<div class="sticky" class:stuck>
+	<div class="sticky" class:stuck bind:clientHeight={stickyHeight}>
 	{@render bar?.()}
 	<div
 		class="tabbar"
@@ -302,7 +304,14 @@
 	</div>
 	</div>
 
-	<div class="body" id="drawer-panel" role="tabpanel" data-reading aria-labelledby="drawer-tab-{shown}">
+	<div
+		class="body"
+		id="drawer-panel"
+		role="tabpanel"
+		data-reading
+		aria-labelledby="drawer-tab-{shown}"
+		style:--sample-top="calc(var(--condensed-h) + var(--island-gap) + {stickyHeight}px)"
+	>
 		{#if shown === 'overview'}
 			<OverviewTab {symbol} {view} {record} {quote} />
 		{:else if shown === 'signals'}
