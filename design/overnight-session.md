@@ -28,16 +28,16 @@ ALTO, plus one read each of ARKK and of production. About forty requests a probe
 
 | Read | Day Session | Pause | Night Session |
 | --- | --- | --- | --- |
-| `market-info` indicator | "Market Open" | "Market Closed" | **"PRE_MID_GT"**, shown as "Global Trading Session" |
+| `market-info` indicator | "Market Open" | "Market Closed" | **"PRE_MID_GT"** before midnight, **"POST_MID_GT"** after; shown as "Global Trading Session" |
 | `market-info` calendar | today's; `pmOpenRaw` is **21:00 the evening before** | unchanged | **rolls to the next trade date at 21:00** |
 | `quote/info` `marketStatus` | "U.S. Trading Session" | "Closed" | **"Global Trading Session"** |
 | `quote/info` `primaryData` | the live price | the close, a bare date | **the night print**, `isRealTime: true`, a minute stamp with its date |
 | `quote/info` `secondaryData` | none | none | the session's close: "Closed at Dec 10, 2026 4:00 PM ET" |
-| batch quote `marketStatus` | "Market Open" | "Market Closed" | **"PRE_MID_GT"** |
+| batch quote `marketStatus` | "Market Open" | "Market Closed" | **"PRE_MID_GT"**, then **"POST_MID_GT"** after midnight |
 | batch quote price | live | the close | **the night print**, with its time |
-| `extended-trading` `pre`, `post` | as before | `post` row empty | **no night trades**: `post` ends at 19:59 |
+| `extended-trading` `pre`, `post` | as before | `post` row empty | **no night trades**: `post` ends at 19:59; `pre` is emptied at midnight |
 | other `markettype` values | `overnight`, `night`, `globex`, `ah` all **400** | | |
-| chart `rs` | the whole trade date, **21:00 the evening before** → now | the whole day | the new trade date: **night minutes only, ~20 min behind** |
+| chart `rs` | the whole trade date, **21:00 the evening before** → now | the whole day | the new trade date: **night minutes only**; 20 min behind at 21:40, current to the minute at 01:30 |
 
 What decides the design:
 
@@ -87,11 +87,12 @@ absent, a failure keeps its status. They share one change, a session for the nig
 in the tape model. Part B builds on it.
 
 **The shared change: `TapeSession` gains `'night'`.** `sessionOf` reads
-"PRE_MID_GT" and "Global Trading Session" as `night`. The pair is unambiguous:
-the day's word is "U.S. Trading Session". `isExtended(night)` is true, so
+"PRE_MID_GT", "POST_MID_GT" (the batch quote's and the calendar's words before
+and after midnight) and "Global Trading Session" (the quote page's) as `night`.
+They are unambiguous: the day's word is "U.S. Trading Session". `isExtended(night)` is true, so
 every reader that treats `post` as "outside the session, measured from the last
 close" treats `night` the same. Pure, in `domain/session.ts`, with Vitest cases
-for both words.
+for every word.
 
 ### A1. A name the store does not hold shows its night print as its headline — confirmed in production
 
@@ -147,7 +148,7 @@ steps above, on the real 21:42 rows. Files: `domain/session.ts`,
 
 ### A3. The 1D chart is empty from 21:00 until the pre-market — confirmed in production
 
-`/api/bars/AAPL?range=1D` answered `[]` at 21:45. At 21:00 the `rs` read
+`/api/bars/AAPL?range=1D` answered `[]` at 21:45 and again at 01:32. At 21:00 the `rs` read
 rolls to the next trade date, which holds only night minutes, and `intradayBars`
 drops all of them. The toolbar readout and the header's open, high and low
 (`sessionRange`, from the same read) are absent with it. Before 6 December the read
@@ -257,8 +258,9 @@ after hours. Its basis is the same official close in any case.
    carries "Closed at", so the close it follows is dated. The stamp carries its own date and
    minute ("Dec 10, 2026 9:40 PM ET"). The snapshot already makes this read for every open
    name, held 30 s.
-2. **The `rs` chart's newest night minute**, about 20 minutes behind, only where
-   (1) answers no night print, and never when older than (1).
+2. **The `rs` chart's newest night minute**, only where (1) answers no night
+   print, and never when older than (1). It ran 20 minutes behind at 21:40 and was current to the
+   minute at 01:30.
 
 CLAUDE.md records that `primaryData` after hours once held the regular close
 under the current minute (TSLA, 5 November). That is why after hours reads the
@@ -266,8 +268,9 @@ trades table, and overnight there is no table. The guard: a `primaryData` print 
 taken only when its stamp is inside the night window, not after the time of
 asking, and, where the chart has a minute for it, within that minute's range. Anything
 else is absent, never shown undated (`extendedPrint`'s rule). The 21:40 and 01:30
-probes support the stamp: liquid names stamped within a minute of asking, thin
-names at their last trade.
+probes support the stamp. Liquid names were stamped within a minute of asking, and at
+01:30 AAPL's print ($341.81, 1:29 AM) was the chart's 1:30 minute to the cent. Thin
+names were stamped at their last trade (KRUS, 7:30 PM).
 
 ### B3. The as-of line and icon
 
@@ -287,7 +290,7 @@ as one grey line through the night and the pre-market, the axis running **21:00 
 a pre-market morning runs 04:00 → 16:00 now. The previous close is the dashed line.
 Once the session opens they fall away, exactly as the pre-market does now.
 
-Before the first night minute arrives (~20 minutes behind), or all night for a
+Before the first night minute arrives (at 21:40 the read was 20 minutes behind), or all night for a
 name nothing traded in, A3's stored session or note stands. Once night bars exist they
 replace it: the evening's session is then on 5D.
 
@@ -295,8 +298,8 @@ replace it: the evening's session is then on 5D.
 
 - The print: the quote read's 30-second hold and the page's 20 s, stated as the
   slower of the two, as now.
-- The grey line: the existing one-minute timer, widened to `night`. The read
-  lags 20 minutes, so five would lose nothing. One line either way.
+- The grey line: the existing one-minute timer, widened to `night`. The read was
+  current to the minute by 01:30, so a minute is right.
 - The price store does not change cadence (B7).
 
 ### B6. Sunday 21:00, inferred from the calendar (not yet observed)
@@ -361,3 +364,83 @@ All times are ET. Each probe ran `market-info`, then for each name `quote/info`,
 `extended-trading` with `pre` and `post` (`time=0`), the `rs` chart, then one
 batch quote and the `overnight` markettype. Fields are trimmed to the relevant ones.
 The full outputs are kept with the session's working files.
+
+Production, read the same night: `/api/snapshots?symbols=AAPL,NVDA,KRUS` at 21:45 gave
+AAPL `px 341.43, pct −3.08, basis close, closeDate 2026-12-10, at 16:09:59`.
+`/api/snapshots?symbols=ARKK,TQQQ,SOXL` at 21:46 gave ARKK `px 67.78, basis live`,
+no `pct`, `volume 945.83`, against Nasdaq's ARKK `primaryData $67.78 · 9:41 PM` and
+`secondaryData $68.90 · Closed at 4:00 PM`. `/api/extended/AAPL` gave `{session: post}`, no
+price, at 21:45 and 01:32. `/api/bars/AAPL?range=1D` gave `[]` at 21:45 and 01:32.
+`/api/overview` gave `status: Global Trading Session, sessionNow: closed`.
+
+### 12:35 Thu (Day Session)
+
+`market-info`: marketIndicator: `Market Open`, uiMarketIndicator: `Open`, pmOpenRaw: `2026-12-09T21:00:00`, openRaw: `2026-12-10T09:30:00`, previousTradeDate: `Dec 9, 2026`, nextTradeDate: `Dec 11, 2026`, isBusinessDay: `True`
+
+| Name | `marketStatus` | `primaryData` | `secondaryData` | `post` table | `rs` read |
+| --- | --- | --- | --- | --- | --- |
+| AAPL | U.S. Trading Session | $344.71 -7.56 · Dec 10, 2026 12:34 PM ET · real-time | — | row $349.0493 +4.7593 (+1.38%); first trade 19:59:55 $349.0493 | 886 pts, 12-09 21:00 → 12-10 12:33; prev close 352.27 |
+| NVDA | U.S. Trading Session | $126.96 -5.86 · Dec 10, 2026 12:35 PM ET · real-time | — | row $134.4 +7.525 (+5.93%); first trade 19:59:59 $134.4 | 935 pts, 12-09 21:00 → 12-10 12:34; prev close 132.82 |
+| TSLA | U.S. Trading Session | $351.34 +2.32 · Dec 10, 2026 12:35 PM ET · real-time | — | row $351.46 +1.16 (+0.33%); first trade 19:59:58 $351.46 | 936 pts, 12-09 21:00 → 12-10 12:35; prev close 349.02 |
+| RIVN | U.S. Trading Session | $11.10 +0.29 · Dec 10, 2026 12:35 PM ET · real-time | — | row $11.06 +0.005 (+0.05%); first trade 19:59:59 $11.06 | 730 pts, 12-09 21:00 → 12-10 12:35; prev close 10.81 |
+| SPY | U.S. Trading Session | $709.44 -15.31 · Dec 10, 2026 12:35 PM ET · real-time | — | row $723.7496 +13.9396 (+1.96%); first trade 19:59:58 $723.7496 | 910 pts, 12-09 21:00 → 12-10 12:35; prev close 724.75 |
+| QQQ | U.S. Trading Session | $639.32 -14.37 · Dec 10, 2026 12:36 PM ET · real-time | — | row $651.9248 +10.9748 (+1.71%); first trade 19:59:59 $651.9248 | 932 pts, 12-09 21:00 → 12-10 12:35; prev close 653.69 |
+| KRUS | U.S. Trading Session | $19.89 -0.47 · Dec 10, 2026 12:36 PM ET · real-time | — | row $20.7 +0.69 (+3.45%); first trade 19:30:01 $20.7 | 86 pts, 12-10 09:30 → 12-10 12:34; prev close 20.36 |
+| ALTO | U.S. Trading Session | $3.045 -0.055 · Dec 10, 2026 12:36 PM ET · real-time | — | row $3.14 +0.095 (+3.12%); first trade 19:49:16 $3.14 | 135 pts, 12-10 07:47 → 12-10 12:35; prev close 3.1 |
+
+Batch quote: AAPL $344.42 -7.85 `Market Open` Dec 10, 2026 12:37 PM ET; NVDA $126.795 -6.025 `Market Open` Dec 10, 2026 12:37 PM ET; TSLA $350.9399 +1.9199 `Market Open` Dec 10, 2026 12:37 PM ET; RIVN $11.11 +0.30 `Market Open` Dec 10, 2026 12:37 PM ET; KRUS $19.89 -0.47 `Market Open` Dec 10, 2026 12:37 PM ET; ALTO $3.045 -0.055 `Market Open` Dec 10, 2026 12:37 PM ET; SPY $709.24 -15.51 `Market Open` Dec 10, 2026 12:37 PM ET; QQQ $639.17 -14.52 `Market Open` Dec 10, 2026 12:37 PM ET.
+
+
+### 20:30 Thu (pause)
+
+`market-info`: marketIndicator: `Market Closed`, uiMarketIndicator: `Market Closed`, pmOpenRaw: `2026-12-09T21:00:00`, openRaw: `2026-12-10T09:30:00`, previousTradeDate: `Dec 9, 2026`, nextTradeDate: `Dec 11, 2026`, isBusinessDay: `True`
+
+| Name | `marketStatus` | `primaryData` | `secondaryData` | `post` table | `rs` read |
+| --- | --- | --- | --- | --- | --- |
+| AAPL | Closed | $341.39 -10.88 · Dec 10, 2026 | — | row empty; first trade 19:59:56 $341.2 | 1332 pts, 12-09 21:00 → 12-10 19:59; night 167+205; prev close 352.27 |
+| NVDA | Closed | $125.51 -7.31 · Dec 10, 2026 | — | row empty; first trade 19:59:59 $125.15 | 1380 pts, 12-09 21:00 → 12-10 19:59; night 180+240; prev close 132.82 |
+| TSLA | Closed | $347.80 -1.22 · Dec 10, 2026 | — | row empty; first trade 19:59:59 $346.37 | 1380 pts, 12-09 21:00 → 12-10 19:59; night 180+240; prev close 349.02 |
+| RIVN | Closed | $11.015 +0.205 · Dec 10, 2026 | — | row empty; first trade 19:59:54 $10.9397 | 1160 pts, 12-09 21:00 → 12-10 19:59; night 147+133; prev close 10.81 |
+| SPY | Closed | $703.43 -21.32 · Dec 10, 2026 | — | row empty; first trade 19:59:58 $702.82 | 1354 pts, 12-09 21:00 → 12-10 19:59; night 175+223; prev close 724.75 |
+| QQQ | Closed | $632.42 -21.27 · Dec 10, 2026 | — | row empty; first trade 19:59:55 $630.14 | 1376 pts, 12-09 21:00 → 12-10 19:59; night 180+236; prev close 653.69 |
+| KRUS | Closed | $19.41 -0.95 · Dec 10, 2026 | — | row $19.38 -0.98 (-4.81%); first trade 19:30:02 $19.38 | 199 pts, 12-10 09:30 → 12-10 19:30; night 0+0; prev close 20.36 |
+| ALTO | Closed | $2.935 -0.165 · Dec 10, 2026 | — | row $2.94 -0.16 (-5.16%); first trade 19:30:02 $2.94 | 258 pts, 12-10 07:47 → 12-10 19:30; night 0+0; prev close 3.1 |
+
+Batch quote: AAPL $341.39 -10.88 `Market Closed` Dec 10, 2026; NVDA $125.51 -7.31 `Market Closed` Dec 10, 2026; TSLA $347.80 -1.22 `Market Closed` Dec 10, 2026; RIVN $11.015 +0.205 `Market Closed` Dec 10, 2026; KRUS $19.41 -0.95 `Market Closed` Dec 10, 2026; ALTO $2.935 -0.165 `Market Closed` Dec 10, 2026; SPY $703.43 -21.32 `Market Closed` Dec 10, 2026; QQQ $632.42 -21.27 `Market Closed` Dec 10, 2026.
+
+
+### 21:40 Thu (Night Session)
+
+`market-info`: marketIndicator: `PRE_MID_GT`, uiMarketIndicator: `Global Trading Session`, pmOpenRaw: `2026-12-10T21:00:00`, openRaw: `2026-12-11T09:30:00`, previousTradeDate: `Dec 10, 2026`, nextTradeDate: `Dec 14, 2026`, isBusinessDay: `True`
+
+| Name | `marketStatus` | `primaryData` | `secondaryData` | `post` table | `rs` read |
+| --- | --- | --- | --- | --- | --- |
+| AAPL | Global Trading Session | $340.53 -0.90 · Dec 10, 2026 9:40 PM ET · real-time | $341.39 · Closed at Dec 10, 2026 4:00 PM ET | row empty; first trade 19:59:56 $341.2 | 21 pts, 12-10 21:00 → 12-10 21:20; night 21+0; prev close 341.43 |
+| NVDA | Global Trading Session | $124.39 -1.18 · Dec 10, 2026 9:40 PM ET · real-time | $125.51 · Closed at Dec 10, 2026 4:00 PM ET | row empty; first trade 19:59:59 $125.15 | 21 pts, 12-10 21:00 → 12-10 21:20; night 21+0; prev close 125.57 |
+| TSLA | Global Trading Session | $342.90 -4.97 · Dec 10, 2026 9:40 PM ET · real-time | $347.80 · Closed at Dec 10, 2026 4:00 PM ET | row empty; first trade 19:59:59 $346.37 | 22 pts, 12-10 21:00 → 12-10 21:21; night 22+0; prev close 347.87 |
+| RIVN | Global Trading Session | $10.91 -0.10 · Dec 10, 2026 9:39 PM ET · real-time | $11.015 · Closed at Dec 10, 2026 4:00 PM ET | row empty; first trade 19:59:54 $10.9397 | 11 pts, 12-10 21:00 → 12-10 21:21; night 11+0; prev close 11.01 |
+| SPY | Global Trading Session | $700.73 -2.77 · Dec 10, 2026 9:41 PM ET · real-time | $703.43 · Closed at Dec 10, 2026 4:00 PM ET | row empty; first trade 19:59:58 $702.82 | 22 pts, 12-10 21:00 → 12-10 21:21; night 22+0; prev close 703.5 |
+| QQQ | Global Trading Session | $626.83 -5.77 · Dec 10, 2026 9:41 PM ET · real-time | $632.42 · Closed at Dec 10, 2026 4:00 PM ET | row empty; first trade 19:59:55 $630.14 | 21 pts, 12-10 21:00 → 12-10 21:20; night 21+0; prev close 632.6 |
+| KRUS | Global Trading Session | $19.38 -0.98 · Dec 10, 2026 7:30 PM ET · real-time | $19.41 · Closed at Dec 10, 2026 4:00 PM ET | row $19.38; first trade 19:30:02 $19.38 | no chart (null) |
+| ALTO | Global Trading Session | $2.94 -0.16 · Dec 10, 2026 7:30 PM ET · real-time | $2.935 · Closed at Dec 10, 2026 4:00 PM ET | row $2.94; first trade 19:30:02 $2.94 | no chart (null) |
+
+Batch quote: AAPL $340.55 -0.88 `PRE_MID_GT` Dec 10, 2026 9:42 PM ET; NVDA $124.17 -1.40 `PRE_MID_GT` Dec 10, 2026 9:42 PM ET; TSLA $342.60 -5.27 `PRE_MID_GT` Dec 10, 2026 9:42 PM ET; RIVN $10.91 -0.10 `PRE_MID_GT` Dec 10, 2026 9:42 PM ET; KRUS $19.38 -0.98 `PRE_MID_GT` Dec 10, 2026 7:30 PM ET; ALTO $2.94 -0.16 `PRE_MID_GT` Dec 10, 2026 7:30 PM ET; SPY $700.74 -2.76 `PRE_MID_GT` Dec 10, 2026 9:42 PM ET; QQQ $626.70 -5.90 `PRE_MID_GT` Dec 10, 2026 9:42 PM ET.
+
+
+### 01:30 Fri (Night Session)
+
+`market-info`: marketIndicator: `POST_MID_GT`, uiMarketIndicator: `Global Trading Session`, pmOpenRaw: `2026-12-10T21:00:00`, openRaw: `2026-12-11T09:30:00`, previousTradeDate: `Dec 10, 2026`, nextTradeDate: `Dec 14, 2026`, isBusinessDay: `True`
+
+| Name | `marketStatus` | `primaryData` | `secondaryData` | `post` table | `rs` read |
+| --- | --- | --- | --- | --- | --- |
+| AAPL | Global Trading Session | $341.81 +0.38 · Dec 11, 2026 1:29 AM ET · real-time | $341.39 · Closed at Dec 10, 2026 4:00 PM ET | row empty; first trade 19:59:56 $341.2 | 256 pts, 12-10 21:00 → 12-11 01:30; night 173+83; prev close 341.43 |
+| NVDA | Global Trading Session | $124.30 -1.27 · Dec 11, 2026 1:30 AM ET · real-time | $125.51 · Closed at Dec 10, 2026 4:00 PM ET | row empty; first trade 19:59:59 $125.15 | 271 pts, 12-10 21:00 → 12-11 01:30; night 180+91; prev close 125.57 |
+| TSLA | Global Trading Session | $343.89 -3.98 · Dec 11, 2026 1:30 AM ET · real-time | $347.80 · Closed at Dec 10, 2026 4:00 PM ET | row empty; first trade 19:59:59 $346.37 | 270 pts, 12-10 21:00 → 12-11 01:29; night 180+90; prev close 347.87 |
+| RIVN | Global Trading Session | $10.88 -0.13 · Dec 11, 2026 1:29 AM ET · real-time | $11.015 · Closed at Dec 10, 2026 4:00 PM ET | row empty; first trade 19:59:54 $10.9397 | 105 pts, 12-10 21:00 → 12-11 01:29; night 71+34; prev close 11.01 |
+| SPY | Global Trading Session | $700.63 -2.87 · Dec 11, 2026 1:31 AM ET · real-time | $703.43 · Closed at Dec 10, 2026 4:00 PM ET | row empty; first trade 19:59:58 $702.82 | 266 pts, 12-10 21:00 → 12-11 01:29; night 177+89; prev close 703.5 |
+| QQQ | Global Trading Session | $627.6239 -4.9761 · Dec 11, 2026 1:31 AM ET · real-time | $632.42 · Closed at Dec 10, 2026 4:00 PM ET | row empty; first trade 19:59:55 $630.14 | 271 pts, 12-10 21:00 → 12-11 01:30; night 180+91; prev close 632.6 |
+| KRUS | Global Trading Session | $19.38 -0.98 · Dec 10, 2026 7:30 PM ET · real-time | $19.41 · Closed at Dec 10, 2026 4:00 PM ET | row $19.38; first trade 19:30:02 $19.38 | no chart (null) |
+| ALTO | Global Trading Session | $2.94 -0.16 · Dec 10, 2026 7:30 PM ET · real-time | $2.935 · Closed at Dec 10, 2026 4:00 PM ET | row $2.94; first trade 19:30:02 $2.94 | no chart (null) |
+
+Batch quote: AAPL $341.93 +0.50 `POST_MID_GT` Dec 11, 2026 1:32 AM ET; NVDA $124.33 -1.24 `POST_MID_GT` Dec 11, 2026 1:32 AM ET; TSLA $344.18 -3.69 `POST_MID_GT` Dec 11, 2026 1:32 AM ET; RIVN $10.88 -0.13 `POST_MID_GT` Dec 11, 2026 1:29 AM ET; KRUS $19.38 -0.98 `POST_MID_GT` Dec 10, 2026 7:30 PM ET; ALTO $2.94 -0.16 `POST_MID_GT` Dec 10, 2026 7:30 PM ET; SPY $700.73 -2.77 `POST_MID_GT` Dec 11, 2026 1:32 AM ET; QQQ $627.80 -4.80 `POST_MID_GT` Dec 11, 2026 1:32 AM ET.
+
