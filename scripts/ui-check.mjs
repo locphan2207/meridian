@@ -1615,6 +1615,8 @@ async function lockedWithSample(page, root, real = []) {
 				const text = node.textContent?.trim();
 				const el = node.parentElement;
 				if (!text || !el || lock.contains(node) || preview.contains(node) || el.closest('[aria-hidden="true"]')) continue;
+				// The member page's way back to the feed stands beside its lock.
+				if (el.closest('a.back')) continue;
 				if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
 				out.push(text.slice(0, 32));
 			}
