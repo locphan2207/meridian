@@ -110,7 +110,7 @@ describe('merge', () => {
 			],
 			1000
 		);
-		expect(count).toEqual({ priced: 2, unanswered: 0, failed: 0, behind: 0 });
+		expect(count).toEqual({ priced: 2, unanswered: 0, failed: 0, behind: 0, kept: 0 });
 		expect(held.get('A')).toMatchObject({ px: 10, pct: 1, session: 'regular', at: 1000 });
 		expect(held.get('A')!.sessionPrev!.close).toBeCloseTo(10 / 1.01, 9);
 	});
@@ -138,7 +138,7 @@ describe('merge', () => {
 	it('keeps the previous value and its time for a failed batch, never blanking it', () => {
 		const held = new Map<string, Entry>([['A', { ...q(10, 1), at: 1000 }]]);
 		const count = merge(held, [{ symbols: ['A', 'C'], error: new Error('refused') }], 2000);
-		expect(count).toEqual({ priced: 0, unanswered: 0, failed: 2, behind: 0 });
+		expect(count).toEqual({ priced: 0, unanswered: 0, failed: 2, behind: 0, kept: 0 });
 		expect(held.get('A')).toEqual({ ...q(10, 1), at: 1000 });
 		// Never priced, still absent rather than zero.
 		expect(held.has('C')).toBe(false);
@@ -147,7 +147,7 @@ describe('merge', () => {
 	it('keeps a name an answering batch left out, at its old time', () => {
 		const held = new Map<string, Entry>([['A', { ...q(10, 1), at: 1000 }]]);
 		const count = merge(held, [{ symbols: ['A', 'B'], quotes: new Map([['B', q(5, 0)]]) }], 2000);
-		expect(count).toEqual({ priced: 1, unanswered: 1, failed: 0, behind: 0 });
+		expect(count).toEqual({ priced: 1, unanswered: 1, failed: 0, behind: 0, kept: 0 });
 		expect(held.get('A')!.at).toBe(1000);
 		expect(held.get('B')!.at).toBe(2000);
 	});
@@ -162,7 +162,7 @@ describe('merge', () => {
 			],
 			5
 		);
-		expect(count).toEqual({ priced: 1, unanswered: 0, failed: 1, behind: 0 });
+		expect(count).toEqual({ priced: 1, unanswered: 0, failed: 1, behind: 0, kept: 0 });
 		expect(held.get('X')!.at).toBe(1);
 	});
 });
@@ -410,7 +410,7 @@ describe('the evening the quotes rolled back', () => {
 		const held = new Map<string, Entry>([['AAPL', thursdayClose]]);
 		const rolledBack = new Map([['AAPL', { ...aapl, closeDate: '2026-11-04' }]]);
 		const count = merge(held, [{ symbols: ['AAPL'], quotes: rolledBack }], 9);
-		expect(count).toEqual({ priced: 0, unanswered: 0, failed: 0, behind: 1 });
+		expect(count).toEqual({ priced: 0, unanswered: 0, failed: 0, behind: 1, kept: 0 });
 		expect(held.get('AAPL')).toMatchObject({ lastClose: 344.17, closeDate: '2026-11-05', at: 5 });
 	});
 
@@ -643,3 +643,133 @@ describe('a row whose own previous close is a session stale', () => {
 		expect(headline(aapl, previous, 'AAPL', '2026-11-18')!.pct).toBeCloseTo((352.45 / 351.91 - 1) * 100, 9);
 	});
 });
+
+describe('the Night Session (10–11 December 2026)', () => {
+	/** AAPL as the store captured it after the close, and the night rows' readings of it. */
+	const captured: Entry = {
+		px: 341.39,
+		pct: -3.09,
+		change: -10.88,
+		session: 'closed',
+		lastClose: 341.39,
+		closeMove: -3.09,
+		closeDate: '2026-12-10',
+		prevClose: 352.27,
+		at: 1000
+	};
+	// 21:42 ET: the night print, dated by its stamp to Thursday's close.
+	const at2142: Quoted = {
+		px: 340.55,
+		pct: -0.26,
+		change: -0.88,
+		session: 'night',
+		lastClose: 341.43,
+		closeDate: '2026-12-10',
+		prevClose: 352.27
+	};
+	// 01:32 ET: after midnight, undated.
+	const at0132: Quoted = {
+		px: 341.93,
+		pct: 0.15,
+		change: 0.5,
+		session: 'night',
+		lastClose: 341.43
+	};
+	// KRUS at either: its last trade the evening's, so no close at all.
+	const krus: Quoted = {
+		px: 19.38,
+		pct: -4.81,
+		change: -0.98,
+		session: 'night'
+	};
+
+	it('a night row never replaces a held close, or takes it away', () => {
+		for (const q of [at2142, at0132, krus]) {
+			const held = new Map<string, Entry>([['X', { ...captured }]]);
+			const count = merge(held, [{ symbols: ['X'], quotes: new Map([['X', q]]) }], 2000);
+			expect(count).toEqual({
+				priced: 0,
+				unanswered: 0,
+				failed: 0,
+				behind: 0,
+				kept: 1
+			});
+			expect(held.get('X')).toEqual(captured);
+		}
+	});
+
+	it('a night row with a later close does replace it, and one fills a name the store does not hold', () => {
+		const held = new Map<string, Entry>([['X', { ...captured, closeDate: '2026-12-09' }]]);
+		merge(
+			held,
+			[
+				{
+					symbols: ['X', 'Y'],
+					quotes: new Map([
+						['X', at2142],
+						['Y', at0132]
+					])
+				}
+			],
+			2000
+		);
+		expect(held.get('X')).toMatchObject({
+			px: 340.55,
+			lastClose: 341.43,
+			closeDate: '2026-12-10',
+			at: 2000
+		});
+		expect(held.get('Y')).toMatchObject({
+			lastClose: 341.43,
+			session: 'night'
+		});
+	});
+
+	it("headlines a night row's close and never its print", () => {
+		const join: SessionJoin = {
+			date: '2026-12-10',
+			last: '2026-12-10',
+			screened: () => undefined
+		};
+		expect(headline({ ...at0132, at: 1 }, join, 'AAPL')).toMatchObject({
+			px: 341.43,
+			basis: 'close',
+			closeDate: '2026-12-10',
+			session: 'night'
+		});
+		// No close and no join on the last session: no headline, never the print.
+		expect(headline({ ...krus, at: 1 }, join, 'KRUS')).toBeUndefined();
+	});
+
+	it('rests on a captured close through the night, at no cadence (A2)', () => {
+		const cad = { cadenceMs: 20_000, outsideMs: 0 };
+		const thursdayNight = { weekday: 4, minutes: 21 * 60 + 42 };
+		const fridayNight = { weekday: 5, minutes: 60 + 32 };
+		for (const clock of [thursdayNight, fridayNight]) {
+			expect(
+				nextDue(
+					'fast',
+					{ lastStart: 1000, lastSession: 'night', settled: true },
+					cad,
+					clock,
+					'night'
+				)
+			).toBeUndefined();
+			expect(
+				nextDue(
+					'slow',
+					{ lastStart: 1000, lastSession: 'night', settled: true },
+					cad,
+					clock,
+					'night'
+				)
+			).toBeUndefined();
+			expect(isLive(clock, 'night')).toBe(false);
+		}
+		// Before this, a night sweep's session was nothing, and the store swept at cadence all night.
+		expect(
+			nextDue('fast', { lastStart: 1000, lastSession: undefined }, cad, thursdayNight, undefined)
+		).toBe(21_000);
+	});
+});
+

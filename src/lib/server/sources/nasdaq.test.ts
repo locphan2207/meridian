@@ -4,6 +4,7 @@ import { UpstreamError } from '../http';
 import {
 	calendarPrints,
 	closeBlock,
+	currentSession,
 	earningsDateAnswer,
 	fromEasternWall,
 	historyPlan,
@@ -16,8 +17,10 @@ import {
 	searchPlan,
 	statementQuarters,
 	summaryOf,
+	tablePrint,
 	watchlistAnswer
 } from './nasdaq';
+import { NIGHT_0132, NIGHT_2142, PAUSE_2030, THURSDAY_CLOSE } from './nasdaqNight.fixture';
 
 /**
  * Nasdaq's intraday chart writes Eastern wall-clock time as if it were UTC: the
@@ -143,6 +146,107 @@ describe('lastExtendedPoint', () => {
  * share class answered as `BRK.B` when it was asked for as `BRK/B`. Copied from
  * a live response on 19 October 2026.
  */
+describe('parseWatchlist in the Night Session (10–11 December 2026)', () => {
+	const asked = PAUSE_2030.map((r) => r.symbol!);
+	const bySymbol = (rows: ReturnType<typeof parseWatchlist>) =>
+		new Map(rows.map((q) => [q.symbol, q]));
+
+	it("reads a night trade before midnight as following that day's close, dated to it (21:42 ET)", () => {
+		const q = bySymbol(parseWatchlist(asked, NIGHT_2142));
+		for (const [symbol, close] of Object.entries(THURSDAY_CLOSE)) {
+			expect(q.get(symbol)).toMatchObject({
+				session: 'night',
+				closeDate: '2026-12-10'
+			});
+			expect(q.get(symbol)!.lastClose).toBeCloseTo(close, 6);
+		}
+		// The night print is the price; the move is no closing move, and there is no session volume.
+		expect(q.get('AAPL')).toMatchObject({ px: 340.55, change: -0.88 });
+		expect(q.get('AAPL')!.closeMove).toBeUndefined();
+		expect(q.get('AAPL')!.volume).toBeUndefined();
+		// Dated, so the row's previous close is kept, as for an after-hours row.
+		expect(q.get('AAPL')!.prevClose).toBe(352.27);
+	});
+
+	it('reads a night trade after midnight as following the last close, undated (01:32 ET)', () => {
+		const q = bySymbol(parseWatchlist(asked, NIGHT_0132));
+		for (const [symbol, close] of Object.entries(THURSDAY_CLOSE)) {
+			expect(q.get(symbol)!.session).toBe('night');
+			expect(q.get(symbol)!.lastClose).toBeCloseTo(close, 6);
+			expect(q.get(symbol)!.closeDate).toBeUndefined();
+			expect(q.get(symbol)!.prevClose).toBeUndefined();
+		}
+	});
+
+	it("holds no close for a row whose last trade is the evening's, whose change runs from the close before", () => {
+		// KRUS $19.38 −0.98 at 7:30 PM: $20.36 is Wednesday's close; Thursday's was $19.41.
+		for (const rows of [NIGHT_2142, NIGHT_0132]) {
+			const q = bySymbol(parseWatchlist(asked, rows));
+			for (const symbol of ['KRUS', 'ALTO']) {
+				expect(q.get(symbol)).toMatchObject({ session: 'night' });
+				expect(q.get(symbol)!.lastClose).toBeUndefined();
+				expect(q.get(symbol)!.closeDate).toBeUndefined();
+				expect(q.get(symbol)!.closeMove).toBeUndefined();
+			}
+		}
+	});
+
+	it('still reads the pause before the night as the closed market it is (20:30 ET)', () => {
+		const q = bySymbol(parseWatchlist(asked, PAUSE_2030));
+		expect(q.get('AAPL')).toMatchObject({
+			session: 'closed',
+			lastClose: 341.39,
+			closeDate: '2026-12-10',
+			closeMove: -3.09
+		});
+		expect(q.get('KRUS')).toMatchObject({
+			session: 'closed',
+			lastClose: 19.41,
+			closeDate: '2026-12-10'
+		});
+	});
+});
+
+describe('currentSession', () => {
+	// Thursday 10 December 2026 and the night after, Eastern (UTC−5).
+	const et = (day: number, hh: number, mm = 0) => new Date(Date.UTC(2026, 11, day, hh + 5, mm));
+
+	it('is the evening\'s after hours through the 20:00–21:00 pause', () => {
+		expect(currentSession(et(10, 16, 0))).toBe('post');
+		expect(currentSession(et(10, 20, 30))).toBe('post');
+		expect(currentSession(et(10, 20, 59))).toBe('post');
+	});
+
+	it('is the night from 21:00 to 04:00, then the pre-market', () => {
+		expect(currentSession(et(10, 21, 0))).toBe('night');
+		expect(currentSession(et(10, 21, 42))).toBe('night');
+		expect(currentSession(et(11, 1, 30))).toBe('night');
+		expect(currentSession(et(11, 3, 59))).toBe('night');
+		expect(currentSession(et(11, 4, 0))).toBe('pre');
+		expect(currentSession(et(11, 9, 30))).toBe('closed');
+	});
+});
+
+describe('tablePrint', () => {
+	it("takes the consolidated cell's price while it has one", () => {
+		expect(tablePrint('$349.0493 +4.7593 (+1.38%)', '$349.0493')).toBe(349.0493);
+		expect(tablePrint('$20.7', '$20.7')).toBe(20.7);
+	});
+
+	it("takes the trades table's first row once the cell is empty, from 20:00 (10 December 2026, 20:30 ET)", () => {
+		// AAPL: the row empty, the first trade 19:59:56 at $341.20.
+		expect(tablePrint(undefined, '$341.2')).toBe(341.2);
+		expect(tablePrint('', '$ 125.15')).toBe(125.15);
+		expect(tablePrint(null, '$341.2')).toBe(341.2);
+	});
+
+	it('is nothing with neither', () => {
+		expect(tablePrint(undefined, undefined)).toBeUndefined();
+		expect(tablePrint('', '')).toBeUndefined();
+		expect(tablePrint(null, '$0')).toBeUndefined();
+	});
+});
+
 describe('parseWatchlist', () => {
 	const row = (symbol: string, lastSalePrice: string, percentageChange: string, volume = '1,000') => ({
 		symbol,

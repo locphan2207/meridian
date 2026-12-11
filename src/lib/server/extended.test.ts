@@ -110,4 +110,32 @@ describe('extendedHours', () => {
 		expect(await extendedHours('TTWO')).toEqual({ symbol: 'TTWO', session: 'closed', at: et('11:00:00') });
 		expect(reads.chart).not.toHaveBeenCalled();
 	});
+
+	it("the Night Session: the evening's last after-hours trade, kept under the night's name (AAPL, 11 December 2026)", async () => {
+		// Read at 01:52 ET: the post table's cell empty, its first trade 19:59:56 at
+		// $341.20 (`nasdaq.tablePrint`); the chart read rolled to the night, so no point.
+		const at = Date.parse('2026-12-11T01:52:32-05:00');
+		vi.setSystemTime(at);
+		reads.session.mockReturnValue('night');
+		reads.table.mockResolvedValue({
+			symbol: 'AAPL',
+			session: 'night',
+			px: 341.2,
+			tradedAt: Date.parse('2026-12-10T19:59:56-05:00'),
+			close: { date: '2026-12-10', px: 341.43 },
+			at,
+			refreshMs: 60_000
+		});
+		reads.chart.mockResolvedValue({ closeMinute: 960, refreshMs: 60_000 });
+		expect(await extendedHours('AAPL')).toEqual({
+			symbol: 'AAPL',
+			session: 'night',
+			px: 341.2,
+			change: -0.23,
+			pct: -0.07,
+			tradedAt: Date.parse('2026-12-10T19:59:56-05:00'),
+			at,
+			refreshMs: 60_000
+		});
+	});
 });

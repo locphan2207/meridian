@@ -147,7 +147,12 @@ export interface ApiSnapshot {
 
 /* ---- Extended hours ----------------------------------------------------- */
 
-export type Session = 'pre' | 'post' | 'closed';
+/**
+ * `night` is Nasdaq's Night Session, 21:00–04:00 ET. Until its own print is
+ * shown it carries the evening's after-hours print, which cannot change before
+ * morning: the page draws it as after hours and stops asking every 20 s.
+ */
+export type Session = 'pre' | 'post' | 'night' | 'closed';
 
 /**
  * The pre- or post-market print, when there is one.
@@ -1126,7 +1131,7 @@ export interface ApiOverview {
  * `domain/session.ts` reads it from Nasdaq and says what it means; it is spelled
  * out here because this file imports nothing.
  */
-export type TapeSession = 'regular' | 'pre' | 'post' | 'closed';
+export type TapeSession = 'regular' | 'pre' | 'post' | 'night' | 'closed';
 
 /* ---- The screener ------------------------------------------------------- */
 
