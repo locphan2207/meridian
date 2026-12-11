@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ApiBar, ApiEarningsHistory, ApiEarningsPrint } from '$lib/data/api';
-import { earningsPreview } from './previews';
+import { earningsLocked } from './lockedAnswers';
 import { checksFor, type CheckInput } from './checks';
 import {
 	MEAN_DAYS,
@@ -458,9 +458,8 @@ describe('chartPrints: the badges are the same for every reader (#360)', () => {
 		expect(chartPrints(whole)).toBe(whole.prints);
 	});
 
-	it('a slice badges the newest print and every earlier one, with the same words', () => {
-		const slice = earningsPreview(whole);
-		const prints = chartPrints(slice)!;
+	it('a locked answer badges every print, with the same words', () => {
+		const prints = chartPrints(earningsLocked(whole))!;
 		expect(prints.map((p) => p.reported).sort()).toEqual(whole.prints.map((p) => p.reported).sort());
 		const window = bars.slice(-252);
 		const words = (ps: ApiEarningsPrint[]) =>
@@ -469,8 +468,7 @@ describe('chartPrints: the badges are the same for every reader (#360)', () => {
 		expect(words(prints)).toHaveLength(4);
 	});
 
-	it('a slice of a name that never reported badges nothing', () => {
-		const slice = earningsPreview({ ...whole, prints: [], quarters: 0 });
-		expect(chartPrints(slice)).toEqual([]);
+	it('a locked answer for a name that never reported badges nothing', () => {
+		expect(chartPrints(earningsLocked({ ...whole, prints: [], quarters: 0 }))).toEqual([]);
 	});
 });

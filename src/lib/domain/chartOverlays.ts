@@ -1,4 +1,4 @@
-import { isPreview, type ApiBar, type ApiEarningsAnswer, type ApiEarningsPrint, type ApiNote, type BarRange, type NoteBasis } from '$lib/data/api';
+import type { ApiBar, ApiEarningsAnswer, ApiEarningsPrint, ApiNote, BarRange, NoteBasis } from '$lib/data/api';
 import { LONG_TREND_DAYS, TREND_DAYS, printFinding } from './checks';
 import { easternDate } from './extendedBasis';
 import { NONE, monthDay, num } from './format';
@@ -140,15 +140,14 @@ export interface EarningsMark {
 /**
  * The prints the chart badges, from whatever the earnings route answered.
  *
- * A whole history is its prints. A free slice (Meridian Plus, #360) carries
- * the newest print whole and the others as `earlier` — exactly the fields
- * `printFinding` reads — so the badges, and the words under each, are the
- * same for every reader: the Earnings check is Signal Read, and Signal Read
- * is free. Nothing answered yet is nothing to badge.
+ * Either answer carries every print: a whole history in full, and a locked
+ * one (Meridian Plus) as marks — exactly the fields `printFinding` reads — so
+ * the badges, and the words under each, are the same for every reader: the
+ * Earnings check is Signal Read, and Signal Read is free. Nothing answered
+ * yet is nothing to badge.
  */
 export function chartPrints(answer: ApiEarningsAnswer | undefined): ApiEarningsPrint[] | undefined {
-	if (!answer) return undefined;
-	return isPreview(answer) ? [...answer.prints, ...answer.earlier] : answer.prints;
+	return answer?.prints;
 }
 
 /**

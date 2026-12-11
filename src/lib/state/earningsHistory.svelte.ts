@@ -1,4 +1,4 @@
-import { isPreview, type ApiEarningsAnswer, type ApiEarningsHistory } from '$lib/data/api';
+import { isLocked, type ApiEarningsAnswer, type ApiEarningsHistory } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
 import type { Failure } from '$lib/domain/failure';
 import { Resource } from './resource.svelte';
@@ -23,10 +23,11 @@ import { Resource } from './resource.svelte';
  * accounting and nothing else — one fetch, not two, and no second copy of the
  * bars to fall out of step with the checks.
  *
- * **Plus** (#357). The route answers the whole record or, for a reader who
- * is not entitled, a free slice marked `preview`. The store holds whichever
- * came (`answer`); `get` is the whole only, so a panel handed a slice stays
- * in its loading or empty state until the lock UI draws it (#360, #361).
+ * **Plus**. The route answers the whole record or, for a reader who is not
+ * entitled, a locked answer marked `locked`, carrying only what a free
+ * feature reads (`domain/lockedAnswers.ts`). The store holds whichever came
+ * (`answer`); `get` is the whole only, and the panel draws the lock card
+ * alone over a locked answer (owner, 10 December 2026).
  */
 
 const TTL_MS = 6 * 60 * 60_000;
@@ -40,13 +41,13 @@ const histories = new Resource<ApiEarningsAnswer>(
 );
 
 class EarningsHistoryState {
-	/** The whole history known for this symbol right now; never a slice. Never starts a request. */
+	/** The whole history known for this symbol right now; never a locked answer. Never starts a request. */
 	get(symbol: string): ApiEarningsHistory | undefined {
 		const answer = histories.get(symbol.toUpperCase());
-		return answer && !isPreview(answer) ? answer : undefined;
+		return answer && !isLocked(answer) ? answer : undefined;
 	}
 
-	/** Whatever the route answered — the whole or the free slice. Signal Read reads this. */
+	/** Whatever the route answered — the whole or the locked answer. Signal Read and the chart's badges read this. */
 	answer(symbol: string): ApiEarningsAnswer | undefined {
 		return histories.get(symbol.toUpperCase());
 	}

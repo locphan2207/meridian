@@ -140,7 +140,8 @@ routes/api/{auth,me}/    the account half — no cache, no public upstream
     lib/server/accounts/ports.ts               identity · store, two drivers each
       lib/domain/account.ts                    the rules, pure
 
-routes/api/me/notes/     one reader's notes, a timeline a name; index · read · write
+routes/api/me/notes/     one reader's notes, a timeline a name; index · read · write ·
+                         delete one, or a name's all
   lib/server/accounts/index.ts                 the operations; id, writtenAt, editedAt
     lib/server/accounts/ports.ts               users/{uid}/notes/{SYMBOL}, a transaction a write
       lib/domain/notes.ts                      validation, the cap, the order, the index row
@@ -153,8 +154,8 @@ routes/api/plus/         the terms, public: billable (prices #358, the offer #36
     lib/server/billing/{ports,poster,terms}.ts payments, two drivers; the poster's token;
                                                the terms
     lib/server/billing/preview.ts              PLUS_PREVIEW: the owner's view-as, no Stripe
-      lib/domain/{billing,previews}.ts         plans, entitlements and open lists; the
-                                               free slices, pure
+      lib/domain/{billing,lockedAnswers}.ts    plans, entitlements and open lists; what a
+                                               locked answer still carries, pure
       lib/domain/plusPreview.ts                the switch, the cookie, a state's record
 
 routes/api/{social,ingest}/   the first dataset we store rather than read through
@@ -491,7 +492,8 @@ reads a cookie itself.
 
 **Notes are private data in the same store** (`design/notes.md`, section 9):
 `users/{uid}/notes/{SYMBOL}`, one document a name holding at most 100 notes,
-each save, edit or delete one transaction on it, `deleteAll`'s
+each save, edit or delete one transaction on it (a name's every note too,
+`DELETE /api/me/notes/{SYMBOL}`), `deleteAll`'s
 `recursiveDelete` taking them with the account; `/api/me/notes` is 401 signed
 out, 404 for a malformed symbol or an unknown id, 422 naming the field, and
 the index reads each name's `count` and `latest` through a field mask, never
@@ -591,36 +593,44 @@ the option chain, the screener's per-symbol columns, extended-hours prices and
 the chatter history — and **Signal Read, whole**: its sentence does not change
 by plan.
 
-**Every lock shows a real free slice, trimmed on the server** — never a fake,
-never a blur, never a trim done only in the browser (owner, 4 December 2026).
-A gated route reads its full composition through `cache.ts` as before, then
-asks `access(locals, feature)` and, for a caller who is not entitled, cuts the
-slice with a pure function in `domain/previews.ts`: a `200` whose body carries
-`preview` (`ApiPreview`) and **omits** the withheld fields rather than emptying
-them, so an empty list on a whole body still means "none". The slices: the
-newest print (the others as chart badges); the five largest holders and the
-insider check's finding; the next decision and the target range; every row of
-the three newest filings in ninety days; notes kept, dated, without their text.
-`partial` survives the trim — a feed that is down reads as down, never as a
-lock. Where no slice is honest — the income statement, a Congress member page
-— the route refuses **before** its read with `402`, `{ error, source: 'plus',
-status: 402, code: 'payment_required' }`. Note writes and a third list are the
-same 402. Because the trim is after the cache, the rail's `/api/read` still
-reads the whole, and the two checks that would lose their input stay whole:
-the Earnings check reads the newest print (`newestPrint`, shared with the
-slice), and the insider finding is judged on the server and travels in the
-slice (`CheckInput.insider`). `previews.test.ts` proves the sentence is the
-same by plan.
+**A locked feature is the lock card and nothing else** (owner, 10 December
+2026: "I want to lock the entire feature. Rather than now some pages would show
+a little sneak peek." — reversing the free slices of 4 December). A reader who
+is not entitled sees the card's question, what Plus holds and the button for
+their state — no figure, row, date, count or "N more" from the feature. The
+trim is still the server's, never the browser's, and a route has two answers
+for that reader. **Where a free feature reads the same response, it answers
+`200` with that feature's inputs and nothing else**: the route reads its full
+composition through `cache.ts` as before, asks `access(locals, feature)`, and
+cuts with a pure function in `domain/lockedAnswers.ts` — a body marked
+`locked` that **omits** the withheld fields rather than emptying them, so an
+empty list on a whole body still means "none". What travels, and for whom:
+`/api/earnings`, every print's period, date and EPS and `missing` — Signal
+Read's Earnings check and the price chart's "E" badges; `/api/ownership`, the
+insider check's finding, judged on the server over the whole record
+(`CheckInput.insider`) — Signal Read; `/api/macro`, the 2- and 10-year yields
+on the latest curve, its date and the next decision's days — the rail's Rates
+block; `/api/me/notes`, each kept name and its count — the account page, which
+lists them to delete. `partial` survives — a feed that is down reads as down,
+never as a lock. **Where nothing free reads it, the route refuses before its
+read** with `402`, `{ error, source: 'plus', status: 402, code:
+'payment_required' }`: the income statement, the Congress feed and member
+pages, one name's notes. Note writes and a third list are the same 402.
+Because the cut is after the cache, the rail's `/api/read` still reads the
+whole, and `lockedAnswers.test.ts` proves Signal Read's sentence is the same
+by plan.
 
 **When Plus ends, nothing is deleted** (owner, 7 December 2026). Notes and
 lists 3–10 stay in the store; the lock is computed on every read from
-`planOf`. Reads answer the dated preview and the locked lists; writes are a
-402; deleting a kept note or a locked list is allowed (lead, 8 December 2026);
+`planOf`. Reads answer the lock — a name's notes a 402, the index each kept
+name and its count, `/api/me` the locked lists by name and count; writes are a
+402; deleting a kept note, a name's kept notes (the account page's Delete) or
+a locked list is allowed (lead, 8 December 2026);
 the account download reads the store directly and always holds everything
 (`exportAccount`, pinned by a test).
 
 **Who is entitled.** Billing off: everyone, to everything. A signed-out caller:
-the slice — Plus needs an account. A session: its plan, read from the accounts
+locked — Plus needs an account. A session: its plan, read from the accounts
 store through a **sixty-second in-process memo** keyed by uid, dropped by the
 webhook's write and by sign-up. **The memo assumes one server process**, which
 is how production runs (one VM); a second instance would need it moved. The X
@@ -629,7 +639,7 @@ poster: `POSTER_TOKEN` (below, and `## Posting to X`).
 **Gated responses are `private` while billing is on, entitled or not, and
 `public` while it is off** (`gatedCache`). A gated route answers different
 things to different callers, so `public` on `/api/ownership` would let a CDN
-hand one reader's whole register to the next reader's slice — a paywall
+hand one reader's whole register to the next reader's lock — a paywall
 defeated by a cache header. Only the *edge* cache is lost; `cache.ts` still
 holds and single-flights the upstream read. `/api/plus`, the terms, is the
 same for everyone and `public`.
@@ -669,7 +679,7 @@ presentation — a hidden button is a hidden button, not a locked door, and
 `/api/ownership/NVDA` is one `curl` away regardless. `access` and
 `requireFeature` are the paywall; the wire's `features` list exists so the UI
 draws its chips from the same table the server refuses from, and a panel draws
-from its own response (`preview`, a 402, or the whole), never from `features`.
+from its own response (`locked`, a 402, or the whole), never from `features`.
 
 **The X poster's token.** `POSTER_TOKEN` (at least 32 characters; shorter is
 logged and treated as unset), sent as `x-meridian-poster`, turns into
@@ -711,7 +721,12 @@ under `NODE_ENV=production`.
 production before Stripe: a signed-in account whose listed address is verified
 is answered as if billing were on, in the state a "View as" chip picks (Free,
 Plus, Trial, Past due, Plus ended, Visitor; the offer on or off), through the
-same `access`, slices and entitlements. It is safe because it is per request
+same `access`, locks and entitlements. "Verified" is the store's copy,
+which only our `/account/action` page writes; a stored `false` is checked
+against Identity Platform (one lookup by uid, on sign-in and at most once a
+minute on reads, `domain/verifiedSync.ts`) and repaired toward `true` only,
+because a link opened on Google's hosted page confirms the address there
+alone. It is safe because it is per request
 and per account: everyone else's answers, headers and cookies are unchanged,
 `billable()` and `/api/billing/*` are untouched, the state is the owner's own
 cookie and is never written to the account, and every answer it changes is
@@ -1462,10 +1477,13 @@ and the map tile's hover hairline are kept under it; everything else goes.
   agree with the other. Signal Read's insider check counts the rows, never the
   counters, because only the rows can tell a scheduled-plan sale from a
   decision.
-- **Plus holds six things and every lock shows a real slice** (owner, 4–8
-  December 2026, reversing the one-tier decision of 2026-10-31): the Earnings
-  tab, the Ownership tab, Macro, Congress, Notes and ten watchlists, each lock
-  drawn beside real data trimmed on the server. Quotes, the chart, the company
+- **Plus holds six things, and each is locked whole** (owner, 4–8 December
+  2026, reversing the one-tier decision of 2026-10-31; locked whole, the free
+  slices removed, owner, 10 December 2026): the Earnings tab, the Ownership
+  tab, Macro, Congress, Notes and ten watchlists. Without Plus each is the lock
+  card alone; what still travels from a gated route is only what a free
+  feature reads — Signal Read's inputs, the chart's "E" badges, the rail's
+  Rates block, the account page's kept notes to delete. Quotes, the chart, the company
   record, the map, fear & greed, search, news, Signal Read whole — and the
   option chain, the screener's per-symbol columns, extended-hours prices and
   the chatter history, which the dormant layer once named — are free to

@@ -443,6 +443,16 @@ export function firestoreStore(): AccountStore {
 			});
 		},
 
+		async deleteNotes(uid, symbol) {
+			const store = await db();
+			const ref = store.collection('users').doc(uid).collection('notes').doc(symbol);
+			return store.runTransaction(async (tx) => {
+				if (!(await tx.get(ref)).exists) return false;
+				tx.delete(ref);
+				return true;
+			});
+		},
+
 		async setEmail(uid, changes) {
 			const store = await db();
 			const fields: Record<string, unknown> = {};

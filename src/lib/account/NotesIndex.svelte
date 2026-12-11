@@ -1,11 +1,11 @@
 <script lang="ts">
 	import NoteText from '$lib/notes/NoteText.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
-	import PlusChip from '$lib/ui/PlusChip.svelte';
 	import { notePreview, notesCount, writtenDay } from '$lib/domain/accountPage';
 	import { sortNoteIndex } from '$lib/domain/notes';
 	import { notesHref } from '$lib/domain/notesLink';
 	import { notes } from '$lib/state/notes.svelte';
+	import LockedNotesRow from './LockedNotesRow.svelte';
 
 	/**
 	 * The notes half of Lists and notes (design/account.md §6, design/notes.md
@@ -23,15 +23,16 @@
 	 * The page's load effect asks for the index (`notes.loadIndex()`); this
 	 * draws whatever has answered.
 	 *
-	 * Behind the Plus lock (#362) the index answers counts and dates only
-	 * (`notes.lockedIndex`): each name is drawn with its day and count and a
-	 * PLUS chip where its first line was — kept, never shown — and links to
-	 * the name's Notes tab, which draws the lock.
+	 * Behind the Plus lock the index answers names and counts only
+	 * (`notes.lockedIndex`; owner, 10 December 2026: the whole feature is
+	 * locked): each name is a `LockedNotesRow` — its symbol, how many, a PLUS
+	 * chip and Delete — never a note's text or date, and no link to a Notes
+	 * tab that would draw only the lock.
 	 */
 
 	const status = $derived(notes.indexStatus);
 	const rows = $derived(notes.index ? sortNoteIndex(notes.index) : undefined);
-	const lockedRows = $derived(notes.lockedIndex ? [...notes.lockedIndex].sort((a, b) => b.latestAt - a.latestAt) : undefined);
+	const lockedRows = $derived(notes.lockedIndex ? [...notes.lockedIndex].sort((a, b) => a.symbol.localeCompare(b.symbol)) : undefined);
 	const now = Date.now();
 	/** "Notes · 3 names"; just "Notes" until there is a name to count. */
 	const named = $derived(rows?.length ?? lockedRows?.length ?? 0);
@@ -70,18 +71,9 @@
 		{#if lockedRows.length === 0}
 			<p class="quiet">No notes yet.</p>
 		{:else}
-			<ul class="index">
-				{#each lockedRows as row (row.symbol)}
-					<li>
-						<a class="note" href={notesHref(row.symbol)}>
-							<span class="symbol">{row.symbol}</span>
-							<span class="first"><span class="line kept">Kept</span><PlusChip /></span>
-							<span class="day">{writtenDay(row.latestAt, now)}</span>
-							<span class="count">{notesCount(row.count)}</span>
-						</a>
-					</li>
-				{/each}
-			</ul>
+			{#each lockedRows as row (row.symbol)}
+				<LockedNotesRow {row} />
+			{/each}
 		{/if}
 	{:else if status === 'failed'}
 		<div class="failed" role="alert">
@@ -183,10 +175,6 @@
 
 	.tag {
 		flex: none;
-	}
-
-	.line.kept {
-		color: var(--ink-label);
 	}
 
 	.day,

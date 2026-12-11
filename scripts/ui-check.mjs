@@ -1583,6 +1583,30 @@ async function condensedMove(page, where) {
  * takes the height its content needs, so a panel that overflows its box on a
  * short screen would go unnoticed at the 900px the widths above use.
  */
+/**
+ * The text inside `root` that is drawn and is not the lock card's — what a
+ * locked surface must not have (owner, 10 December 2026). Empty when the
+ * lock card is all there is.
+ */
+async function lockedAlone(page, root) {
+	return page.evaluate((sel) => {
+		const panel = document.querySelector(sel);
+		const lock = panel?.querySelector('section.lock');
+		if (!panel || !lock) return ['no lock card'];
+		const out = [];
+		const walk = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+		while (walk.nextNode()) {
+			const node = walk.currentNode;
+			const text = node.textContent?.trim();
+			const el = node.parentElement;
+			if (!text || !el || lock.contains(node) || el.closest('[aria-hidden="true"]')) continue;
+			if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
+			out.push(text.slice(0, 32));
+		}
+		return out;
+	}, root);
+}
+
 /** Every drawer tab at a phone's width: the three checks, and the chain's heads. */
 async function phoneTabs(page, where, log) {
 	for (const tab of DRAWER_TABS) {
@@ -1618,23 +1642,15 @@ async function phoneTabs(page, where, log) {
 		 * opens where this one did.
 		 */
 		/*
-		 * Meridian Plus (#360): a reader without Ownership sees the five
-		 * largest holders and the lock card, with no Insider or Institutional
-		 * view to switch to. The checks above covered the panel; this one says
-		 * the slice is the one the server sent, every row on screen.
+		 * Meridian Plus: a reader without the feature sees the lock card and
+		 * nothing else (owner, 10 December 2026: the whole feature is locked)
+		 * — no holder, print, date or count beside it, and so no Insider or
+		 * Institutional view, history section, statement or Share to check.
 		 */
-		if (tab === 'ownership' && (await page.locator('#drawer-panel section.lock').count()) > 0) {
-			const top = await page.evaluate(() => {
-				const rows = [...document.querySelectorAll('#drawer-panel .top-row:not(.top-header)')];
-				const empty = !!document.querySelector('#drawer-panel .free .empty');
-				const off = rows.filter((r) => r.getBoundingClientRect().right > innerWidth + 0.5).length;
-				return { rows: rows.length, empty, off };
-			});
-			check(
-				`${where}: the ownership slice draws its holders, or says there are none`,
-				((top.rows > 0 && top.rows <= 5) || top.empty) && top.off === 0,
-				top
-			);
+		if (['earnings', 'ownership', 'notes'].includes(tab) && (await page.locator('#drawer-panel section.lock').count()) > 0) {
+			const outside = await lockedAlone(page, '#drawer-panel');
+			check(`${where}: the locked ${tab} tab is the lock card alone`, outside.length === 0, outside.slice(0, 6));
+			await shot(page, `${where.replace(' ', '-')}-${tab}-lock`);
 			continue;
 		}
 
@@ -1666,26 +1682,6 @@ async function phoneTabs(page, where, log) {
 		 * where it stands, scrolls it into view, and runs the same three
 		 * checks over it rather than riding on the history's.
 		 */
-		/*
-		 * Meridian Plus (#360): a reader without Earnings sees the newest
-		 * print's card inside the lock card, and the other prints and the flow
-		 * as locked tiles — one compact row on a phone (screen 8), all on
-		 * screen. There is no history section, statement or Share to check.
-		 */
-		if (tab === 'earnings' && (await page.locator('#drawer-panel .free .print').count()) > 0) {
-			await page.locator('#drawer-panel .locked-row').scrollIntoViewIfNeeded();
-			await sleep(500);
-			const row = await page.evaluate(() => {
-				const tiles = [...document.querySelectorAll('#drawer-panel .locked-row > *')];
-				const tops = new Set(tiles.map((t) => Math.round(t.getBoundingClientRect().top)));
-				const off = tiles.filter((t) => t.getBoundingClientRect().right > innerWidth + 0.5).length;
-				return { tiles: tiles.length, rows: tops.size, off };
-			});
-			check(`${where}: the earnings slice's locked tiles are one row, on screen`, row.tiles > 0 && row.rows === 1 && row.off === 0, row);
-			await shot(page, `${where.replace(' ', '-')}-earnings-lock`);
-			continue;
-		}
-
 		if (tab === 'earnings') {
 			/*
 			 * Below 768 the four bar cards are a 2×2 grid (#242), not a strip
@@ -2305,8 +2301,9 @@ async function suitePhone(browser) {
 /**
  * The Notes and watchlist locks at 390 (#362; canvas screen 6), signed in:
  * a Free account's Notes tab and "New list" reason, then the same account
- * after a Plus that ended — kept notes, a kept list in the switcher, and the
- * account page's kept lists. Only where billing is on: with it off there is no
+ * after a Plus that ended — the Notes tab still the lock card alone, a kept
+ * list in the switcher, and the account page's kept lists and kept notes
+ * (a name and a count, deletable; owner, 10 December 2026). Only where billing is on: with it off there is no
  * lock to draw, and ending Plus needs the memory driver's webhook secret.
  */
 async function phonePlusLocks(browser) {
@@ -2358,7 +2355,7 @@ async function phonePlusLocks(browser) {
 	await open(page, '/terminal/NVDA?tab=notes');
 	await page.waitForSelector('[data-notes-state="locked"]', { timeout: 20000 }).catch(() => {});
 	check('phone: Free notes draw the lock', (await page.locator('[data-notes-state="locked"]').count()) === 1);
-	check('phone: the locked composer is disabled', await page.locator('.composer-off textarea').isDisabled().catch(() => false));
+	check('phone: Free notes are the lock card alone', (await lockedAlone(page, '#drawer-panel')).length === 0);
 	await three('phone: notes lock');
 
 	await switcher();
@@ -2384,8 +2381,9 @@ async function phonePlusLocks(browser) {
 	check('phone: Plus ends by its webhook (memory driver)', ended.ok(), { status: ended.status() });
 
 	await open(page, '/terminal/NVDA?tab=notes');
-	await page.waitForSelector('.kept-row', { timeout: 20000 }).catch(() => {});
-	check('phone: kept notes are listed, dated, locked', (await page.locator('.kept-row').count()) === 1);
+	await page.waitForSelector('[data-notes-state="locked"]', { timeout: 20000 }).catch(() => {});
+	const keptAlone = await lockedAlone(page, '#drawer-panel');
+	check('phone: kept notes stay behind the lock card alone — no count, no date', keptAlone.length === 0, keptAlone.slice(0, 6));
 	await three('phone: kept notes');
 
 	await switcher();
@@ -2400,7 +2398,17 @@ async function phonePlusLocks(browser) {
 	await page.getByRole('button', { name: /Dividend, 0 names, kept/ }).click().catch(() => {});
 	await sleep(400);
 	check('phone: account lists show the kept list', (await page.locator('#lists', { hasText: 'Dividend' }).count()) === 1);
+	check(
+		'phone: account notes list the kept name and its count, never its text',
+		(await page.locator('#lists', { hasText: '1 note · kept' }).count()) === 1 &&
+			(await page.locator('#lists', { hasText: 'Kept through the lapse' }).count()) === 0
+	);
 	await three('phone: account kept lists');
+	await page.getByRole('button', { name: 'Delete the notes on NVDA' }).click().catch(() => {});
+	await sleep(300);
+	await page.locator('#lists').getByRole('button', { name: 'Delete', exact: true }).click().catch(() => {});
+	await sleep(1500);
+	check('phone: kept notes can be deleted from the account page', (await page.locator('#lists', { hasText: '1 note · kept' }).count()) === 0);
 
 	// Four full page loads (two terminals, the account page, each with the rail's
 	// rows), so the per-endpoint ceiling is four pages' worth, not one's.
