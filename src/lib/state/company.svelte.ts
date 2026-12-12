@@ -34,7 +34,8 @@ import type { Tick } from './live.svelte';
  * - the **record** stands for half an hour (the server holds it an hour);
  * - **news** for ten minutes, being the one part that moves during a session;
  * - the **extended-hours print** for a minute — every 20 seconds while it is a
- *   pre- or post-market print, because then it is the only price that is moving.
+ *   pre-market, after-hours or overnight print, because then it is the only
+ *   price that is moving.
  *
  * That last one is also the only thing here that refreshes on a timer, and only
  * for the symbol currently on screen, while the tab is visible — see `focus`.
@@ -49,9 +50,11 @@ const EXTENDED_TTL_MS = 60_000;
  * close by design — so it is asked for on the price feed's own 20-second
  * cadence. The server holds each read a minute (`sources/nasdaq.ts`), so this
  * costs Nasdaq nothing more; it only stops a print landing on the server from
- * waiting up to a minute more to reach the screen. At other hours every third
- * tick, the old minute — the Night Session's (`night`) included, whose answer
- * is the evening's after-hours print and cannot change before morning.
+ * waiting up to a minute more to reach the screen. The overnight print
+ * (`night`) is live too: it is the quote page's, held 30 s on the server
+ * (`design/overnight-session.md`, B5), and until the night's first trade the
+ * answer is the evening's `post` print, re-asked as one so that first trade
+ * arrives. At other hours every third tick, the old minute.
  */
 const EXTENDED_LIVE_MS = 20_000;
 const IDLE_TICKS = Math.round(EXTENDED_TTL_MS / EXTENDED_LIVE_MS);
@@ -185,7 +188,7 @@ class CompanyState {
 			if (!symbol) return;
 			this.#ticks += 1;
 			const session = this.get(symbol).extended?.session;
-			const live = session === 'pre' || session === 'post';
+			const live = session === 'pre' || session === 'post' || session === 'night';
 			if (live || this.#ticks % IDLE_TICKS === 0) this.load(symbol, true);
 		}, EXTENDED_LIVE_MS);
 	}

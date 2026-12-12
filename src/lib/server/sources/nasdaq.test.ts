@@ -10,6 +10,7 @@ import {
 	historyPlan,
 	intradayBars,
 	lastExtendedPoint,
+	nightMinutes,
 	nasdaqDate,
 	parseWatchlist,
 	printFor,
@@ -63,20 +64,25 @@ describe('intradayBars', () => {
 		{ x: wall(20, 0), y: 9 }
 	];
 
-	it('keeps every session, and marks the extended ones', () => {
+	it('keeps every session, and marks the extended ones — the Night Session as `night`', () => {
 		const bars = intradayBars(chart);
-		expect(bars.map((b) => b.session)).toEqual(['pre', 'pre', undefined, undefined, 'post', 'post']);
+		expect(bars.map((b) => b.session)).toEqual(['night', 'pre', 'pre', undefined, undefined, 'post', 'post']);
 		expect(bars.every((b) => !('session' in b) || b.session !== undefined)).toBe(true);
 	});
 
-	it('drops what falls outside 04:00–20:00', () => {
-		const closes = intradayBars(chart).map((b) => b.close);
-		expect(closes).not.toContain(1);
-		expect(closes).not.toContain(9);
+	it('drops the 20:00–21:00 pause, and keeps 21:00–04:00 as night (design/overnight-session.md, B4)', () => {
+		const bars = intradayBars(chart);
+		expect(bars.map((b) => b.close)).not.toContain(9);
+		expect(bars.find((b) => b.close === 1)?.session).toBe('night');
+		const evening = intradayBars([{ x: wall(20, 59), y: 3 }, { x: wall(21, 0), y: 4 }, { x: wall(23, 59), y: 5 }]);
+		expect(evening.map((b) => [b.close, b.session])).toEqual([
+			[4, 'night'],
+			[5, 'night']
+		]);
 	});
 
 	it('buckets into five minutes, and converts the label to a real instant', () => {
-		const [first] = intradayBars(chart);
+		const first = intradayBars(chart).find((b) => b.session === 'pre');
 		expect(first).toEqual({
 			date: '2026-10-30T08:00:00.000Z',
 			open: 12.36,
@@ -984,5 +990,37 @@ describe('summaryOf', () => {
 		expect(summaryOf('Analysts list key points for the quarter.')).toBe(
 			'Analysts list key points for the quarter.'
 		);
+	});
+});
+
+/**
+ * The chart read's night minutes (`design/overnight-session.md`, B2 and B4):
+ * from 21:00 the `rs` read's day is the next trade date's, and its points are
+ * night minutes — AAPL at 01:30 on 11 December 2026 ran 21:00 → 01:30, 256
+ * points. Wall clock written as UTC, as Nasdaq sends it.
+ */
+describe('nightMinutes', () => {
+	const wall = (d: number, h: number, m: number) => Date.UTC(2026, 11, d, h, m);
+
+	it('keeps 21:00–04:00 at each minute’s real instant, newest last, and nothing from the day', () => {
+		const chart = [
+			{ x: wall(10, 19, 59), y: 341.2 },
+			{ x: wall(10, 21, 0), y: 341.1 },
+			{ x: wall(11, 1, 30), y: 341.81 },
+			{ x: wall(11, 1, 29), y: 341.78 },
+			{ x: wall(11, 4, 0), y: 342 }
+		];
+		expect(nightMinutes(chart)).toEqual([
+			{ at: Date.parse('2026-12-10T21:00:00-05:00'), px: 341.1 },
+			{ at: Date.parse('2026-12-11T01:29:00-05:00'), px: 341.78 },
+			{ at: Date.parse('2026-12-11T01:30:00-05:00'), px: 341.81 }
+		]);
+	});
+
+	it('keeps only the newest thirty', () => {
+		const chart = Array.from({ length: 40 }, (_, i) => ({ x: wall(11, 0, i), y: 100 + i }));
+		const kept = nightMinutes(chart);
+		expect(kept).toHaveLength(30);
+		expect(kept[29].px).toBe(139);
 	});
 });

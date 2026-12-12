@@ -26,7 +26,32 @@
 import { easternInstant } from './intraday';
 import { plausibleMove } from './splits';
 
-export type ExtendedSession = 'pre' | 'post';
+/**
+ * `night` is Nasdaq's Night Session, 21:00–04:00 ET (from 6 December 2026).
+ * Its print is measured from the same last regular close as after hours'
+ * (`followsPrint`), and Nasdaq's own change is not used for it either
+ * (`design/overnight-session.md`, B1).
+ */
+export type ExtendedSession = 'pre' | 'post' | 'night';
+
+/**
+ * The trade date a Night Session minute belongs to, `YYYY-MM-DD`, from the
+ * instant's own Eastern date and time: 21:00–24:00 is the next calendar day's
+ * night, 00:00–04:00 that day's own. Nothing outside 21:00–04:00.
+ *
+ * By the stamp alone, never a weekday rule: Sunday 21:30 is Monday's night,
+ * and whether a night trades at all is the market calendar's to say
+ * (`sessionAt`), not this function's.
+ */
+export function nightDateOf(at: Date): string | undefined {
+	const m = easternMinutes(at);
+	const date = easternDate(at);
+	if (m < 4 * 60) return date;
+	if (m < 21 * 60) return undefined;
+	const [y, mo, d] = date.split('-').map(Number);
+	const next = new Date(Date.UTC(y, mo - 1, d + 1));
+	return next.toISOString().slice(0, 10);
+}
 
 /** `YYYY-MM-DD` on the Eastern calendar, which is the one a US session is dated in. */
 export function easternDate(now: Date): string {
@@ -78,13 +103,18 @@ function easternMinutes(now: Date): number {
  * - A close dated today during either of those is not the one this print
  *   follows, and a close dated after today is not a close at all.
  *
+ * - **The Night Session** follows the same rule as post-market: from 21:00 to
+ *   midnight on a weekday, today's close; after midnight, and on Sunday
+ *   night (Monday's night, which opens Sunday 21:00), the last close before
+ *   today — Friday's.
+ *
  * A weekday evening that is a market holiday still dashes: no session closed
  * today, so the latest close is dated before today and is rejected as a
  * straddle. That is acceptable, and fixing it would need a holiday calendar.
  */
 function followsPrint(session: ExtendedSession, closeDate: string, now: Date): boolean {
 	const today = easternDate(now);
-	if (session === 'post' && easternMinutes(now) >= 16 * 60 && !easternWeekend(now)) {
+	if (session !== 'pre' && easternMinutes(now) >= 16 * 60 && !easternWeekend(now)) {
 		return closeDate === today;
 	}
 	return closeDate < today;
@@ -148,6 +178,11 @@ export function extendedMove(
  *   regular close (`closeDate`) — today's in the evening, yesterday's after
  *   midnight, Friday's on a weekend. No close, no date, no time.
  * - **pre**: today's, on a weekday. A weekend pre-market has no session.
+ * - **night**: the night's own, by the clock alone (`nightDateOf`) — a time at
+ *   or after 21:00 the evening before the night's trade date, one before
+ *   04:00 that date — Sunday's evening included, with no weekday rule.
+ *   Nasdaq publishes no night table (`design/overnight-session.md`, §2); the
+ *   night print is the quote page's, which carries its own dated stamp.
  *
  * And a time later than now is not a trade that has happened: refused.
  */
@@ -171,9 +206,20 @@ export function tableTradeTime(
 	const date =
 		session === 'post'
 			? closeDate && /^\d{4}-\d{2}-\d{2}$/.test(closeDate) ? closeDate : undefined
-			: easternWeekend(now) ? undefined : easternDate(now);
+			: session === 'night'
+				? nightRowDate(hour, now)
+				: easternWeekend(now) ? undefined : easternDate(now);
 	if (!date) return undefined;
 
 	const at = easternInstant(date, hour * 60 + minute) + second * 1000;
 	return at <= now.getTime() + 60_000 ? at : undefined;
+}
+
+/** The calendar date a night time of day `hour` fell on, in the night `now` is in. */
+function nightRowDate(hour: number, now: Date): string | undefined {
+	const night = nightDateOf(now);
+	if (!night || !(hour >= 21 || hour < 4)) return undefined;
+	if (hour < 4) return night;
+	const [y, m, d] = night.split('-').map(Number);
+	return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
 }

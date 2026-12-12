@@ -8,12 +8,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * move from the same close, and the hold the as-of line states.
  */
 
-const reads = { table: vi.fn(), chart: vi.fn(), session: vi.fn() };
+const reads = { table: vi.fn(), chart: vi.fn(), session: vi.fn(), quote: vi.fn(), calendar: vi.fn() };
 
 vi.mock('./sources/nasdaq', () => ({
 	extendedHours: (s: string) => reads.table(s),
 	extendedLast: (s: string) => reads.chart(s),
-	currentSession: () => reads.session()
+	currentSession: () => reads.session(),
+	quote: (s: string) => reads.quote(s),
+	marketCalendar: () => reads.calendar(),
+	QUOTE_HOLD_MS: 30_000
 }));
 vi.mock('./tape', () => ({ BENCHMARK: 'SPY' }));
 
@@ -111,12 +114,15 @@ describe('extendedHours', () => {
 		expect(reads.chart).not.toHaveBeenCalled();
 	});
 
-	it("the Night Session: the evening's last after-hours trade, kept under the night's name (AAPL, 11 December 2026)", async () => {
+	it("the Night Session before a night print: the evening's last after-hours trade, answered as after hours (AAPL, 11 December 2026)", async () => {
 		// Read at 01:52 ET: the post table's cell empty, its first trade 19:59:56 at
-		// $341.20 (`nasdaq.tablePrint`); the chart read rolled to the night, so no point.
+		// $341.20 (`nasdaq.tablePrint`); the chart read rolled to the night, so no
+		// point; the quote page and the calendar did not answer.
 		const at = Date.parse('2026-12-11T01:52:32-05:00');
 		vi.setSystemTime(at);
 		reads.session.mockReturnValue('night');
+		reads.quote.mockRejectedValue(new Error('down'));
+		reads.calendar.mockResolvedValue(NIGHT_CALENDAR);
 		reads.table.mockResolvedValue({
 			symbol: 'AAPL',
 			session: 'night',
@@ -129,13 +135,184 @@ describe('extendedHours', () => {
 		reads.chart.mockResolvedValue({ closeMinute: 960, refreshMs: 60_000 });
 		expect(await extendedHours('AAPL')).toEqual({
 			symbol: 'AAPL',
-			session: 'night',
+			session: 'post',
 			px: 341.2,
 			change: -0.23,
 			pct: -0.07,
 			tradedAt: Date.parse('2026-12-10T19:59:56-05:00'),
 			at,
 			refreshMs: 60_000
+		});
+	});
+});
+
+/**
+ * The night print (`design/overnight-session.md`, Part B), on the appendix's
+ * real answers: AAPL's quote page at 21:40 and 01:30 on 10–11 December 2026,
+ * the `rs` chart's night minutes, and the calendar after its 21:00 roll.
+ */
+const NIGHT_CALENDAR = {
+	indicator: 'PRE_MID_GT',
+	isBusinessDay: true,
+	nightOpen: '2026-12-10T21:00',
+	preOpen: '2026-12-11T04:00',
+	open: '2026-12-11T09:30',
+	closeRaw: '2026-12-11T16:00:00',
+	afterClose: '2026-12-11T20:00',
+	previousTradeDate: 'Dec 10, 2026'
+};
+const AAPL_TABLE = {
+	symbol: 'AAPL',
+	session: 'night',
+	px: 341.2,
+	tradedAt: Date.parse('2026-12-10T19:59:56-05:00'),
+	close: { date: '2026-12-10', px: 341.43 },
+	refreshMs: 60_000
+};
+const nightQuote = (px: number, stamp: string) => ({ symbol: 'AAPL', px, marketStatus: 'Global Trading Session', stamp });
+const minute = (iso: string, px: number) => ({ at: Date.parse(iso), px });
+
+describe('extendedHours — the night print', () => {
+	beforeEach(() => {
+		reads.session.mockReturnValue('night');
+		reads.calendar.mockResolvedValue(NIGHT_CALENDAR);
+	});
+
+	it('21:40: the quote page’s print at 9:40 PM, measured from Thursday’s official close', async () => {
+		const at = Date.parse('2026-12-10T21:40:30-05:00');
+		vi.setSystemTime(at);
+		reads.table.mockResolvedValue({ ...AAPL_TABLE, at });
+		reads.quote.mockResolvedValue(nightQuote(340.53, 'Dec 10, 2026 9:40 PM ET'));
+		// The chart ran twenty minutes behind: its newest minute 21:20.
+		reads.chart.mockResolvedValue({
+			closeMinute: 960,
+			night: [minute('2026-12-10T21:19:00-05:00', 340.7), minute('2026-12-10T21:20:00-05:00', 340.66)],
+			refreshMs: 60_000
+		});
+		expect(await extendedHours('AAPL')).toEqual({
+			symbol: 'AAPL',
+			session: 'night',
+			px: 340.53,
+			change: -0.9,
+			pct: -0.26,
+			tradedAt: Date.parse('2026-12-10T21:40:00-05:00'),
+			at,
+			refreshMs: 30_000
+		});
+	});
+
+	it('01:30: the print at 1:29 AM, from the same close — the last before today', async () => {
+		const at = Date.parse('2026-12-11T01:30:20-05:00');
+		vi.setSystemTime(at);
+		reads.table.mockResolvedValue({ ...AAPL_TABLE, at });
+		reads.quote.mockResolvedValue(nightQuote(341.81, 'Dec 11, 2026 1:29 AM ET'));
+		reads.calendar.mockResolvedValue({ ...NIGHT_CALENDAR, indicator: 'POST_MID_GT' });
+		reads.chart.mockResolvedValue({
+			closeMinute: 960,
+			night: [minute('2026-12-11T01:29:00-05:00', 341.78), minute('2026-12-11T01:30:00-05:00', 341.81)],
+			refreshMs: 60_000
+		});
+		expect(await extendedHours('AAPL')).toMatchObject({
+			session: 'night',
+			px: 341.81,
+			change: 0.38,
+			pct: 0.11,
+			tradedAt: Date.parse('2026-12-11T01:29:00-05:00')
+		});
+	});
+
+	it('a quote price outside the chart’s prices at its minute is refused; the chart’s minute is the print', async () => {
+		const at = Date.parse('2026-12-11T01:30:20-05:00');
+		vi.setSystemTime(at);
+		reads.table.mockResolvedValue({ ...AAPL_TABLE, at });
+		// The regular close under the current minute — TSLA's 5 November case.
+		reads.quote.mockResolvedValue(nightQuote(345.5, 'Dec 11, 2026 1:30 AM ET'));
+		reads.chart.mockResolvedValue({
+			closeMinute: 960,
+			night: [minute('2026-12-11T01:29:00-05:00', 341.78), minute('2026-12-11T01:30:00-05:00', 341.81)],
+			refreshMs: 60_000
+		});
+		expect(await extendedHours('AAPL')).toMatchObject({
+			session: 'night',
+			px: 341.81,
+			tradedAt: Date.parse('2026-12-11T01:30:00-05:00'),
+			refreshMs: 60_000
+		});
+	});
+
+	it('KRUS: a quote stamped 7:30 PM is no night print, and no chart: the after-hours print stays', async () => {
+		const at = Date.parse('2026-12-10T21:40:30-05:00');
+		vi.setSystemTime(at);
+		reads.table.mockResolvedValue({
+			symbol: 'KRUS',
+			session: 'night',
+			px: 19.38,
+			tradedAt: Date.parse('2026-12-10T19:30:02-05:00'),
+			close: { date: '2026-12-10', px: 19.41 },
+			at,
+			refreshMs: 60_000
+		});
+		reads.quote.mockResolvedValue({ symbol: 'KRUS', px: 19.38, marketStatus: 'Global Trading Session', stamp: 'Dec 10, 2026 7:30 PM ET' });
+		reads.chart.mockResolvedValue({ closeMinute: 960, night: [], refreshMs: 60_000 });
+		expect(await extendedHours('KRUS')).toMatchObject({
+			session: 'post',
+			px: 19.38,
+			change: -0.03,
+			tradedAt: Date.parse('2026-12-10T19:30:02-05:00')
+		});
+	});
+
+	it('a night the calendar does not state is no night: Saturday 22:00 keeps Friday’s after-hours print', async () => {
+		const at = Date.parse('2026-12-12T22:00:00-05:00');
+		vi.setSystemTime(at);
+		reads.table.mockResolvedValue({
+			...AAPL_TABLE,
+			tradedAt: Date.parse('2026-12-11T19:59:50-05:00'),
+			close: { date: '2026-12-11', px: 341 },
+			at
+		});
+		// Monday's night opens Sunday 21:00; on Saturday the calendar says closed.
+		reads.calendar.mockResolvedValue({
+			...NIGHT_CALENDAR,
+			indicator: 'Market Closed',
+			isBusinessDay: false,
+			nightOpen: '2026-12-13T21:00',
+			preOpen: '2026-12-14T04:00',
+			open: '2026-12-14T09:30',
+			closeRaw: '2026-12-14T16:00:00',
+			afterClose: '2026-12-14T20:00'
+		});
+		reads.quote.mockResolvedValue(nightQuote(342, 'Dec 12, 2026 9:59 PM ET'));
+		reads.chart.mockResolvedValue({ closeMinute: 960, night: [], refreshMs: 60_000 });
+		expect(await extendedHours('AAPL')).toMatchObject({ session: 'post', px: 341.2 });
+	});
+
+	it('Sunday 21:30, on the calendar’s pmOpenRaw: the night print, measured from Friday’s close', async () => {
+		const at = Date.parse('2026-12-13T21:30:30-05:00');
+		vi.setSystemTime(at);
+		reads.table.mockResolvedValue({
+			...AAPL_TABLE,
+			tradedAt: Date.parse('2026-12-11T19:59:50-05:00'),
+			close: { date: '2026-12-11', px: 340 },
+			at
+		});
+		reads.calendar.mockResolvedValue({
+			...NIGHT_CALENDAR,
+			nightOpen: '2026-12-13T21:00',
+			preOpen: '2026-12-14T04:00',
+			open: '2026-12-14T09:30',
+			closeRaw: '2026-12-14T16:00:00',
+			afterClose: '2026-12-14T20:00',
+			previousTradeDate: 'Dec 11, 2026'
+		});
+		reads.quote.mockResolvedValue(nightQuote(343.4, 'Dec 13, 2026 9:30 PM ET'));
+		reads.chart.mockResolvedValue({ closeMinute: 960, night: [], refreshMs: 60_000 });
+		expect(await extendedHours('AAPL')).toMatchObject({
+			session: 'night',
+			px: 343.4,
+			change: 3.4,
+			pct: 1,
+			tradedAt: Date.parse('2026-12-13T21:30:00-05:00')
 		});
 	});
 });

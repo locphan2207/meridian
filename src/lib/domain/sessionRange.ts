@@ -28,7 +28,7 @@ export interface RangeBar {
 	high: number;
 	low: number;
 	/** Set outside the regular session; those bars are not read. */
-	session?: 'pre' | 'post';
+	session?: 'pre' | 'post' | 'night';
 }
 
 export interface SessionRange {

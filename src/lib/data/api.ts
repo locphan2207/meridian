@@ -148,9 +148,11 @@ export interface ApiSnapshot {
 /* ---- Extended hours ----------------------------------------------------- */
 
 /**
- * `night` is Nasdaq's Night Session, 21:00–04:00 ET. Until its own print is
- * shown it carries the evening's after-hours print, which cannot change before
- * morning: the page draws it as after hours and stops asking every 20 s.
+ * `night` is Nasdaq's Night Session, 21:00–04:00 ET: the night print, from the
+ * quote page or the chart read (`domain/extendedPrint` `pickNightPrint`),
+ * measured from the headline's close. Before the night's first trade, or on a
+ * night the market calendar does not state, the answer is the evening's
+ * after-hours print and says `post` (`design/overnight-session.md`, B1).
  */
 export type Session = 'pre' | 'post' | 'night' | 'closed';
 
@@ -225,15 +227,16 @@ export interface ApiBar {
 	volume?: number;
 	/**
 	 * The extended session an intraday bar belongs to: `pre` is 04:00–09:30 ET,
-	 * `post` 16:00–20:00. Absent on a regular-session bar and on every daily
+	 * `post` 16:00–20:00, `night` the Night Session, 21:00–04:00 — whose
+	 * evening minutes belong to the next trade date. Absent on a regular-session bar and on every daily
 	 * bar, so `/api/bars` never carries it — only `/api/bars/{symbol}/extended`
 	 * does, and every bar that route answers has one.
 	 */
 	session?: ApiBarSession;
 }
 
-/** The two extended sessions an intraday bar can be marked with. */
-export type ApiBarSession = 'pre' | 'post';
+/** The extended sessions an intraday bar can be marked with. */
+export type ApiBarSession = 'pre' | 'post' | 'night';
 
 /**
  * `GET /api/bars/AAPL/sessions` — the intraday sessions this deployment has
@@ -2400,13 +2403,13 @@ export interface ApiProfilePatch {
 
 /**
  * What a note's `price` is, worded as the terminal header labels it: the
- * session's live quote, the last regular close, or a pre-market or after-hours
- * print. `design/notes.md`, section 1.
+ * session's live quote, the last regular close, or a pre-market, after-hours
+ * or overnight print. `design/notes.md`, section 1.
  */
-export type NoteBasis = 'live' | 'close' | 'pre' | 'post';
+export type NoteBasis = 'live' | 'close' | 'pre' | 'post' | 'night';
 
 /** Every basis, in one place, so the validator and the type cannot drift. */
-export const NOTE_BASES = ['live', 'close', 'pre', 'post'] as const satisfies readonly NoteBasis[];
+export const NOTE_BASES = ['live', 'close', 'pre', 'post', 'night'] as const satisfies readonly NoteBasis[];
 
 /**
  * One note a reader wrote on a name — private data, read only through

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extendedSessionDate, inExtendedSession, pickExtendedPrint } from './extendedPrint';
+import { extendedSessionDate, inExtendedSession, pickExtendedPrint, pickNightPrint, stampInstant } from './extendedPrint';
 
 // November 2026 is EST (UTC-5): 16:00 ET on Mon 9 Nov is 21:00Z.
 const et = (date: string, hms: string) => Date.parse(`${date}T${hms}-05:00`);
@@ -174,5 +174,134 @@ describe('extendedSessionDate', () => {
 		expect(extendedSessionDate('post', undefined, now('17:00:00'))).toBeUndefined();
 		expect(extendedSessionDate('pre', undefined, now('07:00:00'))).toBe(MON);
 		expect(extendedSessionDate('pre', undefined, now('07:00:00', '2026-11-08'))).toBeUndefined();
+	});
+});
+
+/**
+ * The night print (`design/overnight-session.md`, B2), on the appendix's
+ * real answers of 10–11 December 2026 (EST, UTC−5).
+ */
+describe('pickNightPrint', () => {
+	const at = (iso: string) => Date.parse(iso);
+	const quote = (px: number, stamp: string, status = 'Global Trading Session') => ({ status, px, stamp });
+	const minute = (iso: string, px: number) => ({ at: at(iso), px });
+
+	it('21:40: AAPL’s quote page, $340.53 at 9:40 PM — the chart twenty minutes behind', () => {
+		expect(
+			pickNightPrint({
+				quote: quote(340.53, 'Dec 10, 2026 9:40 PM ET'),
+				chart: [minute('2026-12-10T21:20:00-05:00', 340.66)],
+				now: new Date(at('2026-12-10T21:40:30-05:00'))
+			})
+		).toEqual({ px: 340.53, tradedAt: at('2026-12-10T21:40:00-05:00'), from: 'quote' });
+	});
+
+	it('01:30: AAPL’s $341.81 at 1:29 AM, the chart’s 1:30 minute to the cent', () => {
+		expect(
+			pickNightPrint({
+				quote: quote(341.81, 'Dec 11, 2026 1:29 AM ET'),
+				chart: [minute('2026-12-11T01:29:00-05:00', 341.77), minute('2026-12-11T01:30:00-05:00', 341.81)],
+				now: new Date(at('2026-12-11T01:30:20-05:00'))
+			})
+		).toEqual({ px: 341.81, tradedAt: at('2026-12-11T01:29:00-05:00'), from: 'quote' });
+	});
+
+	it('KRUS: a thin name stamped at its 7:30 PM trade has no night print', () => {
+		expect(
+			pickNightPrint({ quote: quote(19.38, 'Dec 10, 2026 7:30 PM ET'), now: new Date(at('2026-12-10T21:40:30-05:00')) })
+		).toBeUndefined();
+	});
+
+	it('a price the chart’s minutes do not hold is refused, and the chart’s newest minute is the print', () => {
+		// The regular close under the current minute, as TSLA's page held after hours on 5 November.
+		const picked = pickNightPrint({
+			quote: quote(347.87, 'Dec 11, 2026 1:30 AM ET'),
+			chart: [minute('2026-12-11T01:29:00-05:00', 343.9), minute('2026-12-11T01:30:00-05:00', 343.89)],
+			now: new Date(at('2026-12-11T01:30:20-05:00'))
+		});
+		expect(picked).toEqual({ px: 343.89, tradedAt: at('2026-12-11T01:30:00-05:00'), from: 'chart' });
+	});
+
+	it('with no chart minute near the stamp there is nothing to check against', () => {
+		expect(
+			pickNightPrint({
+				quote: quote(340.53, 'Dec 10, 2026 9:40 PM ET'),
+				chart: [minute('2026-12-10T21:20:00-05:00', 300)],
+				now: new Date(at('2026-12-10T21:40:30-05:00'))
+			})?.from
+		).toBe('quote');
+	});
+
+	it('never an undated price, a bare date, a stamp after the moment of asking, or one from another night', () => {
+		const now = new Date(at('2026-12-11T01:30:20-05:00'));
+		expect(pickNightPrint({ quote: { status: 'Global Trading Session', px: 341.81 }, now })).toBeUndefined();
+		expect(pickNightPrint({ quote: quote(341.39, 'Dec 10, 2026'), now })).toBeUndefined();
+		expect(pickNightPrint({ quote: quote(341.81, 'Dec 11, 2026 1:45 AM ET'), now })).toBeUndefined();
+		// Wednesday night's 1:29 AM is Thursday's night, not Friday's.
+		expect(pickNightPrint({ quote: quote(341.81, 'Dec 10, 2026 1:29 AM ET'), now })).toBeUndefined();
+	});
+
+	it('only under the Night Session’s word: the pre-market’s or the closed page’s print is none', () => {
+		const now = new Date(at('2026-12-11T01:30:20-05:00'));
+		expect(pickNightPrint({ quote: quote(341.81, 'Dec 11, 2026 1:29 AM ET', 'Closed'), now })).toBeUndefined();
+		expect(pickNightPrint({ quote: quote(341.81, 'Dec 11, 2026 1:29 AM ET', 'POST_MID_GT'), now })?.px).toBe(341.81);
+	});
+
+	it('the chart is never older than a night stamp the quote carried', () => {
+		const picked = pickNightPrint({
+			quote: quote(400, 'Dec 11, 2026 1:29 AM ET'),
+			chart: [minute('2026-12-11T01:00:00-05:00', 341.5)],
+			now: new Date(at('2026-12-11T01:30:20-05:00'))
+		});
+		// 400 is far from no chart minute near 1:29, so the quote stands unchecked; the
+		// chart's 1:00 minute is older than its stamp and could not replace it anyway.
+		expect(picked?.from).toBe('quote');
+		const refused = pickNightPrint({
+			quote: quote(400, 'Dec 11, 2026 1:29 AM ET'),
+			chart: [minute('2026-12-11T01:00:00-05:00', 341.5), minute('2026-12-11T01:29:00-05:00', 341.8)],
+			now: new Date(at('2026-12-11T01:30:20-05:00'))
+		});
+		expect(refused).toEqual({ px: 341.8, tradedAt: at('2026-12-11T01:29:00-05:00'), from: 'chart' });
+	});
+
+	it('Sunday 21:30 is Monday’s night, by the stamp’s own date', () => {
+		expect(
+			pickNightPrint({
+				quote: quote(343.4, 'Dec 13, 2026 9:30 PM ET'),
+				now: new Date(at('2026-12-13T21:30:30-05:00'))
+			})?.tradedAt
+		).toBe(at('2026-12-13T21:30:00-05:00'));
+	});
+
+	it('is nothing outside the night', () => {
+		expect(
+			pickNightPrint({ quote: quote(341.81, 'Dec 11, 2026 3:59 AM ET'), now: new Date(at('2026-12-11T04:01:00-05:00')) })
+		).toBeUndefined();
+	});
+});
+
+describe('the night’s dates', () => {
+	it('extendedSessionDate: the trade date of the night now is in, weekends included', () => {
+		expect(extendedSessionDate('night', undefined, new Date('2026-12-10T21:40:00-05:00'))).toBe('2026-12-11');
+		expect(extendedSessionDate('night', undefined, new Date('2026-12-11T01:30:00-05:00'))).toBe('2026-12-11');
+		expect(extendedSessionDate('night', undefined, new Date('2026-12-13T21:30:00-05:00'))).toBe('2026-12-14');
+		expect(extendedSessionDate('night', undefined, new Date('2026-12-11T12:00:00-05:00'))).toBeUndefined();
+	});
+
+	it('inExtendedSession: 21:00 the evening before to 04:00, not the pause', () => {
+		const n = new Date('2026-12-11T03:59:00-05:00');
+		const t = (iso: string) => Date.parse(iso);
+		expect(inExtendedSession('night', t('2026-12-10T21:00:00-05:00'), '2026-12-11', undefined, n)).toBe(true);
+		expect(inExtendedSession('night', t('2026-12-11T03:58:00-05:00'), '2026-12-11', undefined, n)).toBe(true);
+		expect(inExtendedSession('night', t('2026-12-10T20:59:00-05:00'), '2026-12-11', undefined, n)).toBe(false);
+		expect(inExtendedSession('night', t('2026-12-09T22:00:00-05:00'), '2026-12-11', undefined, n)).toBe(false);
+	});
+
+	it('stampInstant reads a minute, and nothing else', () => {
+		expect(stampInstant('Dec 11, 2026 1:29 AM ET')).toBe(Date.parse('2026-12-11T01:29:00-05:00'));
+		expect(stampInstant('Dec 10, 2026 12:05 AM ET')).toBe(Date.parse('2026-12-10T00:05:00-05:00'));
+		expect(stampInstant('Dec 10, 2026')).toBeUndefined();
+		expect(stampInstant('Closed at Dec 10, 2026 4:00 PM ET')).toBeUndefined();
+		expect(stampInstant(undefined)).toBeUndefined();
 	});
 });

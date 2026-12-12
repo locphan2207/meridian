@@ -162,3 +162,30 @@ describe('stampParts', () => {
 		expect(stampParts({ text: 'refreshes every 1 min', time: '9:00 AM' })).toEqual({ before: 'refreshes every 1 min', after: '' });
 	});
 });
+
+describe('extendedStamp — the overnight print', () => {
+	// 1:28 AM in New York on 11 December 2026.
+	const TRADED = Date.parse('2026-12-11T01:28:00-05:00');
+	const NOW = TRADED + 90_000;
+
+	it('“1:28 AM EST · refreshes every 30s”, from Nasdaq’s quote', () => {
+		const s = extendedStamp({
+			session: 'night',
+			tradedAt: TRADED,
+			now: NOW,
+			refreshMs: 30_000,
+			pollMs: 20_000,
+			timeZone: 'America/New_York',
+			locale: 'en-US'
+		});
+		expect(s?.text).toBe('1:28 AM EST · refreshes every 30s');
+		expect(s?.title).toBe("Last overnight trade 1:28 AM EST, from Nasdaq's quote. Re-read every 30s.");
+		expect(extendedAsOf('night', s!)).toMatchObject({ session: 'night', text: s!.text });
+	});
+
+	it('the reader’s clock and zone', () => {
+		expect(
+			extendedStamp({ session: 'night', tradedAt: TRADED, now: NOW, refreshMs: 30_000, pollMs: 20_000, ...LA })?.text
+		).toBe('10:28 PM PST · refreshes every 30s');
+	});
+});
