@@ -228,7 +228,10 @@
 	const night = $derived(range === '1D' ? overnight : undefined);
 	/** `1D` overnight with nothing stored: the dated note over the last close alone. */
 	const closeOnly = $derived(range === '1D' && !night ? overnightNote : undefined);
-	const day = $derived(range === '1D' && !night ? intradayDay(bars, extended) : undefined);
+	// The close-only note is the dashed close alone: the evening's after-hours
+	// print, which the header keeps until the night's first trade, is not
+	// drawn on it as a point from another session.
+	const day = $derived(range === '1D' && !night && !closeOnly ? intradayDay(bars, extended) : undefined);
 	const clockWindow = $derived(day?.window ?? REGULAR_WINDOW);
 
 	/** The intraday `5D`, when that is what is drawn. */
@@ -585,7 +588,13 @@
 		points.length && last
 			? `${symbol}, ${range}: ${num(points[0].close)} to ${num(last.close)}` +
 					(change(last) ? `, ${change(last)}` : '') +
-					(last.session === 'post' ? ' after hours' : last.session === 'pre' ? ' pre-market' : '')
+					(last.session === 'post'
+						? ' after hours'
+						: last.session === 'pre'
+							? ' pre-market'
+							: last.session === 'night'
+								? ' overnight'
+								: '')
 			: closeOnly
 				? `${symbol}, ${range}: ${closeOnly.note}`
 				: `${symbol} price chart`

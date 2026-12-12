@@ -335,7 +335,7 @@ It carried that close's date beside the word until the owner removed it on
 today's. The header keeps "Close · <date>" only for a name whose close is
 another session's, and the map's, movers' and screener's eyebrows keep their
 own dates. The
-pre- or after-hours print says its own trade time and refresh on the header's as-of line. Its interval is the server's
+pre-market, after-hours or overnight print says its own trade time and refresh on the header's as-of line. Its interval is the server's
 (`ApiSnapshot.refreshMs`) and its clock is the reader's. **Every time of day
 on screen follows the reader's clock** (owner, 6 November 2026, superseding
 the earlier carve-out for session hours and release times): the stamps, the
@@ -476,7 +476,8 @@ non-regular session, `night`, as after hours is: a night row never replaces a
 close the store holds (`merge`), holds one itself only when its last trade is a
 night trade (`nightTrade`; a thin name's evening row states its change from the
 close before), and the store rests through the night as before
-(`design/overnight-session.md`, Part A). The night print is not shown. ~1.5 MB
+(`design/overnight-session.md`, Part A). The night print is the header's
+second line only (below), never the store's, the rail's or the map's. ~1.5 MB
 of heap for 5,300 names.
 
 One log line a sweep. A failed batch is retried once as two halves, so one
@@ -1301,10 +1302,12 @@ and the map tile's hover hairline are kept under it; everything else goes.
   previous session's close as the daily bars record it, and it is all
   `/api/bars?range=1D` answers — the toolbar's readout, the live-price fold
   and the `5D` collection read it alone. Nasdaq's intraday feed runs
-  04:00–20:00 and writes Eastern wall-clock time as if it were UTC;
+  from 21:00 the evening before to 20:00 (the Night Session's minutes, from
+  6 December 2026) and writes Eastern wall-clock time as if it were UTC;
   `sources/nasdaq.ts` converts it and marks each bar outside the session
-  `pre` or `post`, served from the same read and cache entry by
-  `/api/bars/{symbol}/extended`. The chart draws them as an unfilled
+  `night`, `pre` or `post`, served from the same read and cache entry by
+  `/api/bars/{symbol}/extended`; `intradaySession` keeps only the unmarked
+  bars, so no night bar reaches `5D` or the intraday store. The chart draws them as an unfilled
   `--chart-extended` line: after hours whenever it exists, the axis running to
   20:00; the pre-market only before the session has a bar, so it never
   squeezes the session into two-fifths of a phone. A day with neither draws
@@ -1348,7 +1351,32 @@ and the map tile's hover hairline are kept under it; everything else goes.
   closes", with no open, high or low — or, with none stored, "No intraday
   chart overnight · Dec 10 closed at $341.43" over a dashed line at that
   close. Composed on the client (`domain/overnightDay.ts`); `/api/bars` stays
-  Nasdaq's read, and from the pre-market's first bar `1D` is as above.
+  Nasdaq's read. **Once the read has a night minute** (owner, 11 December
+  2026; `design/overnight-session.md`, Part B) the night replaces the stored
+  session, which `5D` then carries: one grey unfilled line through the night
+  and the pre-market, its evening minutes dated to the next trade date
+  (`tradeDay` in `domain/chart.ts`), the axis from 21:00 the evening before
+  to 16:00, the previous close dashed — and at the open both fall away, as
+  the pre-market alone does. The line is re-read once a minute in the night
+  as in the other extended sessions.
+  **The overnight print.** From 21:00, once a night trade exists, the
+  header's second line is the Night Session's print, marked with stars in
+  the moon's and sunrise's muted ink: "✦ 1:28 AM EST · refreshes every 30s",
+  titled "Last overnight trade 1:28 AM EST, from Nasdaq's quote. Re-read
+  every 30s." There is no night table, so it is the quote page's
+  `primaryData` — taken only under the Night Session's word, with a stamp
+  inside the night on its own date and not after the moment of asking, and,
+  where the chart read has that minute, within its prices
+  (`pickNightPrint` in `domain/extendedPrint.ts`; `primaryData` once held the
+  regular close under the current minute) — else the chart read's newest
+  night minute; and only on a night the market calendar states from its
+  `pmOpenRaw`, so Sunday 21:00 needs no rule and a wrong inference reads as
+  no night. It is measured from the headline's official close: today's
+  before midnight, the last before today after it and on Sunday night,
+  never Nasdaq's own change. Before the night's first trade, in the
+  20:00–21:00 pause, and from Friday 20:00 to Sunday 21:00, the after-hours
+  print stays at its own time. The headline, the rail, the map, the
+  screener, breadth, movers, Signal Read and `5D` never carry a night move.
 - **The map is finviz's default: the S&P 500 by GICS sector, coloured by the
   last regular session's move at every hour.** Membership, weight and sector
   are State Street's — SPY's daily holdings and the eleven Select Sector SPDRs,

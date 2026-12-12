@@ -1,6 +1,8 @@
 /**
- * `GET /api/bars/AAPL/extended` — the `1D` day's pre-market and after-hours
- * bars, oldest first, each marked `session: 'pre' | 'post'`.
+ * `GET /api/bars/AAPL/extended` — the `1D` day's Night Session, pre-market and
+ * after-hours bars, oldest first, each marked `session: 'night' | 'pre' | 'post'`.
+ * The night's evening minutes (21:00–24:00) belong to the next trade date, as
+ * Nasdaq's read dates them from its 21:00 roll.
  *
  * The chart draws them as its grey line beside the regular session that
  * `/api/bars/AAPL?range=1D` answers. They are a route of their own rather than

@@ -190,7 +190,8 @@
 	});
 
 	/*
-	 * And re-read once a minute while an extended session is trading, so the
+	 * And re-read once a minute while an extended session is trading — the
+	 * Night Session's included, whose minutes the line draws from 21:00 — so the
 	 * grey line keeps up with the header's print. It used to be read once per
 	 * opening and then held: after the close the line stopped wherever it was
 	 * when the name was opened while the header moved on. A minute is how long
@@ -202,7 +203,7 @@
 	const extendedSession = $derived(company.get(symbol).extended?.session);
 	$effect(() => {
 		if (!symbol || terminal.range !== '1D') return;
-		if (extendedSession !== 'pre' && extendedSession !== 'post') return;
+		if (extendedSession !== 'pre' && extendedSession !== 'post' && extendedSession !== 'night') return;
 		const timer = setInterval(() => {
 			if (!document.hidden) bars.refreshExtended(symbol);
 		}, EXTENDED_BARS_REFRESH_MS);
@@ -272,11 +273,12 @@
 	);
 	/*
 	 * `1D` overnight (`domain/overnightDay.ts`). From 21:00 Nasdaq's chart read
-	 * rolls to the next trade date, which holds only night minutes, and answers
-	 * nothing `1D` draws until the pre-market. The day's bars are both reads
+	 * rolls to the next trade date, which holds only night minutes, drawn as
+	 * the grey line once the first arrives; until then it answers nothing `1D`
+	 * draws. The day's bars are both reads
 	 * together once both have come back — a session read that failed is the
-	 * chart's error, not a quiet night — and while nothing in them is a regular
-	 * or pre-market bar, `1D` draws the session that closed from the intraday
+	 * chart's error, not a quiet night — and while nothing in them is a regular,
+	 * pre-market or night bar, `1D` draws the session that closed from the intraday
 	 * store, or says it has none, over the dashed close.
 	 */
 	const dayBars = $derived(

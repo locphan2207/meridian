@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Moon from 'phosphor-svelte/lib/Moon';
+	import Sparkle from 'phosphor-svelte/lib/Sparkle';
 	import SunHorizon from 'phosphor-svelte/lib/SunHorizon';
 	import { extendedAsOf, extendedStamp, priceStamp, stampParts } from '$lib/domain/priceStamp';
 	import { tape } from '$lib/state/tape.svelte';
@@ -129,15 +130,19 @@
 
 <!-- The session an extended print belongs to, as an icon in place of the words
      "After hours" / "Pre-market" (owner, 7 November 2026): a moon after the
-     close, a sunrise before the open. Not decoration: it is the label, so the
+     close, a sunrise before the open, and stars — the night sky — for the
+     overnight print, Nasdaq's Night Session (owner, 11 December 2026). Not
+     decoration: it is the label, so the
      image carries the words as its name and its hover title, and a screen
      reader still hears "After hours 342.88". The glyph is `currentColor`, 1em
      of the text beside it — never --up/--down or the accent. -->
-{#snippet sessionMark(session: 'pre' | 'post')}
-	{@const word = session === 'pre' ? 'Pre-market' : 'After hours'}
+{#snippet sessionMark(session: 'pre' | 'post' | 'night')}
+	{@const word = session === 'pre' ? 'Pre-market' : session === 'night' ? 'Overnight' : 'After hours'}
 	<span class="session-mark" role="img" aria-label={word} title={word}>
 		{#if session === 'pre'}
 			<SunHorizon size="1em" aria-hidden="true" />
+		{:else if session === 'night'}
+			<Sparkle size="1em" aria-hidden="true" />
 		{:else}
 			<Moon size="1em" aria-hidden="true" />
 		{/if}
