@@ -17,6 +17,7 @@ import {
 	SECTOR_HEADER,
 	SECTOR_MOVE_MIN,
 	mapSentence,
+	breadthRemainder,
 	overlayMoves,
 	sectorHeader,
 	reduceTape,
@@ -45,6 +46,7 @@ const name = (
 const TAPE: ApiOverview = {
 	status: 'Open',
 	unpriced: 0,
+	unchanged: 0,
 	advancing: 3200,
 	declining: 1800,
 	at: 0,
@@ -720,7 +722,7 @@ describe('reduceTape — one reduction for the live map and every replayed frame
 	});
 
 	it('counts breadth over the index; a name with no move is neither green nor red, a flat one neither', () => {
-		expect(reduceTape(rows)).toMatchObject({ advancing: 1, declining: 1, unpriced: 1 });
+		expect(reduceTape(rows)).toMatchObject({ advancing: 1, declining: 1, unpriced: 1, unchanged: 1 });
 	});
 
 	it('leaves a sector with no move at all without one, never zero', () => {
@@ -746,5 +748,31 @@ describe('reduceTape — one reduction for the live map and every replayed frame
 		const rects = (o: ApiOverview) =>
 			mapLayout(heatGroups(o), box).flatMap((s) => s.industries.flatMap((i) => i.tiles.map((t) => [t.tile.sym, t.rect])));
 		expect(rects(frame)).toEqual(rects(overview));
+	});
+});
+
+describe('breadth remainder (#406)', () => {
+	it('counts a name that did not move apart from one with no move', () => {
+		const flat = reduceTape([
+			{ symbol: 'A', name: 'A', sector: 'S', fund: 'X', industry: '', weight: 1, pct: 1 },
+			{ symbol: 'B', name: 'B', sector: 'S', fund: 'X', industry: '', weight: 1, pct: 0 },
+			{ symbol: 'C', name: 'C', sector: 'S', fund: 'X', industry: '', weight: 1 }
+		]);
+		expect(flat).toMatchObject({ advancing: 1, declining: 0, unchanged: 1, unpriced: 1 });
+	});
+
+	it('is silent at zero, singular and plural alike, in words', () => {
+		expect(breadthRemainder({ unchanged: 0, unpriced: 0 })).toEqual([]);
+		expect(breadthRemainder({})).toEqual([]);
+		expect(breadthRemainder({ unchanged: 1 })).toEqual(['1 unchanged']);
+		expect(breadthRemainder({ unpriced: 1 })).toEqual(['1 without a move']);
+		expect(breadthRemainder({ unchanged: 1, unpriced: 12 })).toEqual(['1 unchanged', '12 without a move']);
+		expect(breadthRemainder({ unchanged: 1200 })).toEqual(['1,200 unchanged']);
+	});
+
+	it('keeps the sentence over the names that moved and says the flat ones', () => {
+		const o = { ...TAPE, advancing: 79, declining: 423, unchanged: 1 };
+		expect(mapSentence(o)).toContain('79 of 502 names green (1 unchanged)');
+		expect(mapSentence({ ...o, unchanged: 0 })).toContain('79 of 502 names green,');
 	});
 });
