@@ -177,6 +177,18 @@ describe('quoteView grid', () => {
 		expect(cell?.range).toBeUndefined();
 	});
 
+	it('flags a projected earnings date and keeps the date free of the qualifier', () => {
+		const cell = quoteView(view({ earnings: { date: '2027-02-04', hour: '', estimated: true } })).strip.find((c) => c.k === 'Earnings');
+		expect(cell?.v).toBe('Feb 04');
+		expect(cell?.estimated).toBe(true);
+	});
+
+	it('leaves a confirmed earnings date unflagged', () => {
+		const cell = quoteView(view({ earnings: { date: '2027-02-04', hour: 'time-after-hours' } })).strip.find((c) => c.k === 'Earnings');
+		expect(cell?.v).toBe('Feb 04');
+		expect(cell?.estimated).toBeUndefined();
+	});
+
 	it('dashes the earnings date when none is scheduled', () => {
 		expect(quoteView(view({})).strip.find((c) => c.k === 'Earnings')?.v).toBe(NONE);
 	});
