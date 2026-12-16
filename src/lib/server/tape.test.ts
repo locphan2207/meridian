@@ -86,12 +86,16 @@ describe('overview: the map reads the price store', () => {
 		const o = await overview();
 
 		expect(reads.quotes).not.toHaveBeenCalled();
-		expect(tile(o, 'AAPL')).toMatchObject({ pct: 0.4, industry: 'Computer Manufacturing', marketCap: 4e12 });
+		// The cap is the feed's shares (4e12 at its 270 close) at the store's 271 —
+		// the header's and the screener's figure, not the feed's own cap (#405).
+		expect(tile(o, 'AAPL')).toMatchObject({ pct: 0.4, industry: 'Computer Manufacturing', marketCap: 4_014_814_814_865 });
 		expect(tile(o, 'NVDA')!.pct).toBe(-2);
 		// State Street's spelling on the wire, the store's own key behind it.
 		expect(tile(o, 'BRK.B')).toMatchObject({ pct: 1, name: 'Berkshire Hathaway Inc.' });
 		// Absent, not zero: drawn without a colour, counted as unpriced.
 		expect(tile(o, 'JPM')!.pct).toBeUndefined();
+		// No screener row and no price: no cap, never a substitute.
+		expect(tile(o, 'JPM')!.marketCap).toBeUndefined();
 
 		expect(o.session).toBe('regular');
 		expect(o.lastSession).toBeUndefined();
