@@ -1184,7 +1184,6 @@ decision was made is not recoverable from the code.
   shortens from 1024 up. A confirmed date is unchanged; the phone's Earnings tab
   already says "projected".
 
-
 - **2026-12-16 — The rail's session labels** (`terminal/rail/AgainstMarketBlock.svelte`,
   `IndexFundsBlock.svelte`, `domain/relative.ts`; #407, #408). Pre-market the
   "Against its market" label broke at the hyphen of "Pre-market", and every
