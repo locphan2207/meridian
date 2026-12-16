@@ -1180,7 +1180,7 @@ export type ScreenColumn =
 	| 'rsi'
 	| 'rel5d'
 	| 'cons'
-	| 'verdict';
+	| 'today';
 
 export type ScreenOp = 'gt' | 'gte' | 'lt' | 'lte' | 'is' | 'not' | 'has';
 
@@ -1232,8 +1232,14 @@ export interface ApiScreenRow {
 	/** The upstream's consensus word, e.g. "Buy". */
 	consensus?: string;
 	analystCount?: number;
-	/** From the move, sharpened by RSI and consensus where known. Absent with no move. */
-	verdict?: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+	/**
+	 * The screener's Today column (`todayOf` in `domain/marketScreen.ts`): the
+	 * day's move of at least 0.5% either way, kept `UP` or `DOWN` only where RSI
+	 * and the consensus word do not argue against it, else `MIXED`. A screen of
+	 * the day's tape, not Signal Read, and never in its words (#417). Absent
+	 * with no move.
+	 */
+	today?: 'UP' | 'DOWN' | 'MIXED';
 }
 
 /**
