@@ -121,6 +121,16 @@ function run<T>(key: string, load: () => Promise<T>, ttlOf: (value: T) => number
 	return promise;
 }
 
+/**
+ * The value held under `key`, fresh or stale, without loading or waiting —
+ * `undefined` when nothing is held. For a caller that must not reach an
+ * upstream at all (the page shell's unfurl tags, `hooks.server.ts`), and so
+ * takes what is there or nothing.
+ */
+export function held<T>(key: string): T | undefined {
+	return store.get(key)?.value as T | undefined;
+}
+
 /** Age of a cached entry in ms, or undefined if there isn't one. Diagnostics. */
 export function ageOf(key: string): number | undefined {
 	const hit = store.get(key);

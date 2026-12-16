@@ -1,5 +1,6 @@
 <script lang="ts">
 	import IconContext from 'phosphor-svelte/lib/IconContext';
+	import { SITE_TITLE } from '$lib/domain/pageHead';
 
 	import '@fontsource-variable/newsreader';
 	import '@fontsource-variable/onest';
@@ -14,7 +15,7 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<title>Meridian</title>
+	<title>{SITE_TITLE}</title>
 </svelte:head>
 
 <!--

@@ -17,6 +17,7 @@
 		"design:snapshot": "node scripts/design-snapshot.mjs",
 		"check:house": "node scripts/house-check.mjs",
 		"plus:shots": "node scripts/plus-shots.mjs",
+		"brand:images": "node scripts/brand-images.mjs",
 		"post:x": "node scripts/post/run.mjs"
 	},
 	"devDependencies": {
