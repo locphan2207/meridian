@@ -50,7 +50,7 @@
 			<div class="navrow" data-case="nav">
 				<span class="nav"><ChartLine size="1.2em" aria-hidden="true" />Terminal</span>
 				<span class="nav"><Bank size="1.2em" aria-hidden="true" />Macro <PlusChip /></span>
-				<span class="nav"><Gavel size="1.2em" aria-hidden="true" />Politicians <PlusChip /></span>
+				<span class="nav"><Gavel size="1.2em" aria-hidden="true" />Congress <PlusChip /></span>
 			</div>
 			<div class="navrow" data-case="dot">
 				<span class="dock"><span class="icon"><Bank size={20} aria-hidden="true" /><span class="dot"><PlusChip form="dot" /></span></span>Macro</span>

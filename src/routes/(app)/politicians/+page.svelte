@@ -14,7 +14,7 @@
 	import ViewScroll from '$lib/ui/ViewScroll.svelte';
 
 	/**
-	 * The Politicians view — the fifth workspace: the trades members of
+	 * The Congress view — the fifth workspace: the trades members of
 	 * Congress disclosed lately, newest filing first.
 	 *
 	 * The page composes and derives; the components render. The window is the
@@ -235,8 +235,8 @@
 	{:else}
 	<!-- The headline island: the eyebrow, the sentence and the member search.
 	     The filters sit on the table they filter, in the feed's island (#246). -->
-	<section class="island query" aria-label="Politicians">
-		<ViewHeader eyebrow="Politicians · Congress · last {span}" {sentence} action={search} />
+	<section class="island query" aria-label="Congress">
+		<ViewHeader eyebrow="Congress · last {span}" {sentence} action={search} />
 	</section>
 
 	<div class="workspace">
