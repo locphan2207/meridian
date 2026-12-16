@@ -181,7 +181,7 @@
 	}
 
 	.arc[data-tone='accent'] {
-		color: #8ae6f2;
+		color: var(--dial-neutral);
 	}
 
 	.arc[data-tone='neutral'] {
@@ -210,7 +210,7 @@
 	}
 
 	.score[data-tone='accent'] {
-		color: #8ae6f2;
+		color: var(--dial-neutral);
 	}
 
 	.score[data-tone='down'] {

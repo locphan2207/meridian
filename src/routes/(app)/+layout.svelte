@@ -250,7 +250,7 @@
 		inset: 0 auto 0 0;
 		z-index: 2;
 		background: var(--desk);
-		box-shadow: 8px 0 24px rgb(0 0 0 / 0.4);
+		box-shadow: var(--drawer-shadow);
 		display: flex;
 	}
 
@@ -335,7 +335,7 @@
 		position: absolute;
 		inset: 0;
 		z-index: 1;
-		background: rgb(0 0 0 / 0.4);
+		background: var(--drawer-scrim);
 		cursor: default;
 	}
 
