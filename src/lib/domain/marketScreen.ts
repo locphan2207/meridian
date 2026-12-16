@@ -69,10 +69,20 @@ export interface ColumnSpec {
 	unit?: '%' | '$';
 }
 
+/**
+ * The sector column is Nasdaq's own coarse scheme (Technology, Finance,
+ * Consumer Discretionary …), not GICS: the map's sectors are State Street's
+ * GICS, and the two disagree on names (TSLA is Nasdaq's "Industrials" and the
+ * map's Consumer Discretionary). Nothing maps one onto the other (owner,
+ * #404), so the column says whose it is. The URL token stays `sector`.
+ */
+export const SECTOR_LABEL = 'Nasdaq sector';
+export const SECTOR_NOTE = "Nasdaq's sector scheme, not GICS. The map's sectors are GICS, from State Street.";
+
 export const COLUMNS: Readonly<Record<ScreenColumn, ColumnSpec>> = {
 	sym: { kind: 'text', label: 'Symbol', read: (r) => r.symbol },
 	name: { kind: 'text', label: 'Name', read: (r) => r.name },
-	sector: { kind: 'set', label: 'Sector', read: (r) => r.sector },
+	sector: { kind: 'set', label: SECTOR_LABEL, read: (r) => r.sector },
 	industry: { kind: 'set', label: 'Industry', read: (r) => r.industry },
 	exchange: {
 		kind: 'set',
@@ -393,7 +403,7 @@ export function describeParts(f: ApiScreenFilter): { label: string; op: string; 
 	return { label: spec.label, op: OP_LABELS[f.op], value };
 }
 
-/** A filter as its token reads: "Market cap > $10B", "Sector is Technology". */
+/** A filter as its token reads: "Market cap > $10B", "Nasdaq sector is Technology". */
 export function describe(f: ApiScreenFilter): string {
 	const { label, op, value } = describeParts(f);
 	return `${label} ${op} ${value}`;
