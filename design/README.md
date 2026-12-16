@@ -1173,6 +1173,16 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-16 — The screener's sector says whose it is** (#404;
+  `domain/marketScreen.ts` `SECTOR_LABEL`, `ScreenerTable`, `FilterBar`). TSLA
+  read "Industrials" in the screener beside the map's Consumer Discretionary:
+  the column is Nasdaq's coarse scheme, the map's sectors are State Street's
+  GICS, and nothing maps one onto the other. The owner chose to keep Nasdaq's
+  sector on every row and name it: the column head, the filter menu ("All
+  Nasdaq sectors"), its accessible name and the pills and empty-state
+  sentences read "Nasdaq sector", with a title, "Nasdaq's sector scheme, not
+  GICS. The map's sectors are GICS, from State Street." URLs (`sector:is:`)
+  and the wire are unchanged.
 - **2026-12-11 — The lock becomes a showcase** (`design/plus.md`, §2;
   `plus/PlusShowcase.svelte`, `src/lib/data/plusShowcase.ts`,
   `scripts/plus-shots.mjs`). The owner, the same evening as the screenshots
