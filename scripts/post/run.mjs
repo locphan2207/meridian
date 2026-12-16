@@ -137,10 +137,28 @@ if (social.ORDER.join() !== KINDS.join()) fail(`KINDS (${KINDS}) is not socialPo
 const POSTER_TOKEN = process.env.POSTER_TOKEN?.trim() || '';
 const POSTER_HEADER = 'x-meridian-poster';
 
+/**
+ * A read of the site. A failure below HTTP — Node's bare "fetch failed" over a
+ * reset or refused connection, its reason in `cause` — is tried once more
+ * after two seconds, and its cause is named if it fails again: on 15
+ * December 2026 one such blip on the runner cost the day's only post, and
+ * the log said only "fetch failed". An HTTP answer is never retried.
+ */
 async function api(path) {
 	const headers = { accept: 'application/json', 'user-agent': 'MeridianPoster/1.0' };
 	if (POSTER_TOKEN) headers[POSTER_HEADER] = POSTER_TOKEN;
-	const r = await fetch(`${BASE}${path}`, { headers });
+	let r;
+	for (let attempt = 0; ; attempt++) {
+		try {
+			r = await fetch(`${BASE}${path}`, { headers });
+			break;
+		} catch (e) {
+			const cause = e.cause?.code ?? e.cause?.message ?? e.name;
+			if (attempt >= 1) throw new Error(`${path}: ${e.message}${cause && cause !== e.message ? ` (${cause})` : ''}`);
+			log(`${path}: ${e.message}${cause && cause !== e.message ? ` (${cause})` : ''} — trying once more`);
+			await new Promise((resolve) => setTimeout(resolve, 2000));
+		}
+	}
 	const body = await r.json().catch(() => ({}));
 	if (r.status === 402) {
 		throw new Error(`${path} answered 402 (${body.error ?? 'payment required'}): POSTER_TOKEN is ${POSTER_TOKEN ? 'not accepted' : 'missing'}`);
