@@ -4,7 +4,7 @@
 	import { live } from '$lib/state/live.svelte';
 	import { screener } from '$lib/state/screener.svelte';
 	import type { ScreenColumn } from '$lib/data/api';
-	import { SECTOR_LABEL, SECTOR_NOTE } from '$lib/domain/marketScreen';
+	import { SECTOR_LABEL, SECTOR_NOTE, TODAY_NOTE } from '$lib/domain/marketScreen';
 
 	let { onopen }: { onopen: (symbol: string) => void } = $props();
 
@@ -18,7 +18,7 @@
 		{ key: 'dy', label: 'Yield', align: 'right' },
 		{ key: 'rsi', label: 'RSI', align: 'right' },
 		{ key: 'cons', label: 'Consensus', align: 'left' },
-		{ key: 'verdict', label: 'Signal', align: 'left' }
+		{ key: 'today', label: 'Today', align: 'left' }
 	];
 
 	/** The server sorts every match; a click is a new URL. */
@@ -45,7 +45,7 @@
 		>
 			<button
 				class="th"
-				title={col.key === 'sector' ? SECTOR_NOTE : undefined}
+				title={col.key === 'sector' ? SECTOR_NOTE : col.key === 'today' ? TODAY_NOTE : undefined}
 				class:active={sorted} class:end={col.align === 'right'} onclick={() => sortBy(col.key)}>
 				{col.label}
 				{#if sorted}
@@ -187,7 +187,7 @@
 	 * for the widths between the phone and 1100: at 768 `.rows` scrolled 326px
 	 * sideways, at 1000 94px and at 1024 70px, while the header — `flex: none`,
 	 * not part of that scroller — had the right-hand labels off the edge with no
-	 * way to reach them (RSI to Signal at 768, Signal alone at 1024), so the
+	 * way to reach them (RSI to the last column at 768, the last alone at 1024), so the
 	 * labels over the right-hand cells were the wrong ones. The frame clips
 	 * rather than scrolls, so nothing showed it.
 	 *
@@ -207,9 +207,9 @@
 
 	/*
 	 * 768–1023 keeps eight of the eleven: the name, the last, the move, market
-	 * cap, P/E, consensus, the signal and the watch toggle.
+	 * cap, P/E, consensus, Today and the watch toggle.
 	 *
-	 * RSI is one of the inputs the Signal column already reduces, and the
+	 * RSI is one of the inputs the Today column already reduces, and the
 	 * drawer's Signals tab shows it in full one tap away; Yield is the
 	 * least-read fundamental beside P/E. (An IV rank column went with implied
 	 * vol in November 2026.) The name takes what is

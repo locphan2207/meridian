@@ -40,7 +40,7 @@
  */
 
 import type { ApiScreen, ApiScreenRow } from '$lib/data/api';
-import { runScreen, verdictOf, type ScreenQuery } from '$lib/domain/marketScreen';
+import { runScreen, todayOf, type ScreenQuery } from '$lib/domain/marketScreen';
 import { closeInNewShares, effectiveSplits, type Split } from '$lib/domain/splits';
 import { easternDate } from '$lib/domain/extendedBasis';
 import { capAt, sharesOf } from '$lib/domain/marketCap';
@@ -114,7 +114,7 @@ async function build(): Promise<Index> {
 			...(c?.relative5d !== undefined ? { relative5d: c.relative5d } : {}),
 			...(c?.consensus ? { consensus: c.consensus } : {}),
 			...(c?.analystCount !== undefined ? { analystCount: c.analystCount } : {}),
-			...(pct !== undefined ? { verdict: verdictOf(pct, c?.rsi14, c?.consensus) } : {})
+			...(pct !== undefined ? { today: todayOf(pct, c?.rsi14, c?.consensus) } : {})
 		};
 	});
 

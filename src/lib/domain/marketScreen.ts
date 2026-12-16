@@ -38,6 +38,13 @@ import type {
  * reader holding page 9, and the answer to that is an empty page and the count.
  * Absent `sort` is market cap, largest first — absence, not a malformed value.
  *
+ * One old spelling is still read: the Today column was `verdict`, valued
+ * `BULLISH`, `BEARISH` and `NEUTRAL`, until #417 took Signal Read's words off
+ * it. A bookmarked `f=verdict:is:BULLISH` or `sort=verdict` parses as
+ * `today:is:UP` and `sort=today` (`LEGACY_TODAY`), and the screener page
+ * rewrites its address to the new spelling; any other `verdict` value is
+ * still malformed, never a guess.
+ *
  * ## Absent means absent
  *
  * A name with no value in a filter's column fails that filter — it could not
@@ -100,13 +107,36 @@ export const COLUMNS: Readonly<Record<ScreenColumn, ColumnSpec>> = {
 	rsi: { kind: 'number', label: 'RSI', read: (r) => r.rsi14, warmed: true },
 	rel5d: { kind: 'number', label: '5D vs SPY', read: (r) => r.relative5d, warmed: true, unit: '%' },
 	cons: { kind: 'set', label: 'Consensus', read: (r) => r.consensus, warmed: true },
-	verdict: {
+	today: {
 		kind: 'set',
-		label: 'Signal',
-		read: (r) => r.verdict,
-		values: ['BULLISH', 'BEARISH', 'NEUTRAL']
+		label: 'Today',
+		read: (r) => r.today,
+		values: ['UP', 'DOWN', 'MIXED']
 	}
 };
+
+/**
+ * What the Today column measures, for its head's title. It is not Signal
+ * Read, and does not use its words: Signal Read is eleven checks over a year
+ * of bars and five reads, too many to run over every listing (#417).
+ */
+export const TODAY_NOTE =
+	"Today's move, Up or Down at 0.5% or more where RSI and the analysts' consensus don't argue against it; anything else is Mixed.";
+
+/**
+ * The Today column's spelling before #417, read so a bookmarked screen opens
+ * the same screen: the column, and its three values onto the new three.
+ */
+export const LEGACY_TODAY = {
+	column: 'verdict',
+	values: { bullish: 'UP', bearish: 'DOWN', neutral: 'MIXED' } as Readonly<Record<string, string>>
+} as const;
+
+/** Whether a URL spells the Today column the old way, so its address should be rewritten. */
+export function usesLegacySpelling(params: URLSearchParams): boolean {
+	const old = LEGACY_TODAY.column;
+	return params.get('sort') === old || params.getAll('f').some((f) => f.startsWith(`${old}:`));
+}
 
 export const OPS: Readonly<Record<ColumnKind, readonly ScreenOp[]>> = {
 	number: ['gt', 'gte', 'lt', 'lte'],
@@ -154,15 +184,27 @@ export function parseFilter(raw: string): Parsed<ApiScreenFilter> {
 	const second = first < 0 ? -1 : raw.indexOf(':', first + 1);
 	if (second < 0) return { ok: false, error: `Filter "${raw}" is not column:op:value` };
 
-	const column = raw.slice(0, first);
+	const legacy = raw.slice(0, first) === LEGACY_TODAY.column;
+	const column = legacy ? 'today' : raw.slice(0, first);
 	const op = raw.slice(first + 1, second);
-	const value = raw.slice(second + 1).trim();
 
 	if (!isColumn(column)) return { ok: false, error: `No column "${column}"` };
 	const spec = COLUMNS[column];
 	if (!(OPS[spec.kind] as readonly string[]).includes(op)) {
 		return { ok: false, error: `${spec.label} does not take "${op}"` };
 	}
+	const written = raw.slice(second + 1).trim();
+	// The old values onto the new. A value the old spelling never had — the new
+	// `UP` included — is malformed in it, not translated.
+	if (legacy) {
+		const unknown = alternatives(written).find((v) => !Object.hasOwn(LEGACY_TODAY.values, v));
+		if (unknown !== undefined) return { ok: false, error: `${COLUMNS.today.label} has no value "${unknown}"` };
+	}
+	const value = legacy
+		? alternatives(written)
+				.map((v) => LEGACY_TODAY.values[v])
+				.join('|')
+		: written;
 	if (!value) return { ok: false, error: `Filter "${raw}" has no value` };
 
 	if (spec.kind === 'number') {
@@ -197,7 +239,8 @@ export function parseQuery(params: URLSearchParams): Parsed<ScreenQuery> {
 		filters.push(f.value);
 	}
 
-	const sortRaw = params.get('sort');
+	const sortWritten = params.get('sort');
+	const sortRaw = sortWritten === LEGACY_TODAY.column ? 'today' : sortWritten;
 	const dirRaw = params.get('dir');
 	if (sortRaw !== null && !isColumn(sortRaw)) return { ok: false, error: `No column "${sortRaw}" to sort by` };
 	if (dirRaw !== null && dirRaw !== 'asc' && dirRaw !== 'desc') {
@@ -379,9 +422,9 @@ function amount(n: number, unit: ColumnSpec['unit']): string {
 	return String(n);
 }
 
-/** A closed set's value as words: the Signal column's `BULLISH` is "Bullish". */
+/** A closed set's value as words: the Today column's `UP` is "Up". */
 function setWord(column: ScreenColumn, v: string): string {
-	return column === 'verdict' ? v.charAt(0).toUpperCase() + v.slice(1).toLowerCase() : v;
+	return column === 'today' ? v.charAt(0).toUpperCase() + v.slice(1).toLowerCase() : v;
 }
 
 /**
@@ -438,13 +481,13 @@ export const PRESETS: readonly ApiScreenFilter[] = [
 	sf('pct', 'gt', '3'),
 	sf('pct', 'lt', '-3'),
 	sf('cap', 'gt', '10000000000'),
-	sf('verdict', 'is', 'BULLISH'),
-	sf('verdict', 'is', 'BEARISH'),
+	sf('today', 'is', 'UP'),
+	sf('today', 'is', 'DOWN'),
 	sf('rsi', 'lt', '30'),
 	sf('rsi', 'gt', '70')
 ];
 
-/* ---- The signal --------------------------------------------------------- */
+/* ---- Today ------------------------------------------------------------- */
 
 /** Consensus words ranked for the colour ramp, best first. */
 const CONSENSUS_RANK: Record<string, number> = {
@@ -467,21 +510,31 @@ export function consensusRank(word: string | undefined): number | undefined {
 }
 
 /**
- * The Signal column: the day's move, sharpened by RSI and consensus where the
- * warmer has them and not consulted where it has not. No move, no signal.
+ * The Today column: the day's move, kept as `UP` or `DOWN` only where RSI and
+ * consensus — where the warmer has them, and not consulted where it has not —
+ * do not argue against it. No move, no value.
+ *
+ * It is a screen of the day's tape, not Signal Read (`readFor` in
+ * `domain/signalRead.ts`), and until #417 it shared that read's name and
+ * stance words: NVDA was "Neutral" here and "tilts bearish" on its own page
+ * the same afternoon. So its words are a move's, not a stance's. "Up" and
+ * "Down" rather than "Strong up": half a percent is not strong, and what the
+ * nudges add is that nothing contradicts the move. "Mixed" rather than
+ * "Flat": the third value also holds a 4% gain on an RSI over 70, or a fall
+ * the analysts still rate a buy, which are not flat days.
  */
-export function verdictOf(
+export function todayOf(
 	pct: number | undefined,
 	rsi: number | undefined,
 	consensus: string | undefined
-): ApiScreenRow['verdict'] {
+): ApiScreenRow['today'] {
 	if (pct === undefined) return undefined;
 	const ci = consensusRank(consensus);
 	const overbought = rsi !== undefined && rsi > 70;
 	const streetLikes = ci !== undefined && ci <= 1;
 	const streetDislikes = ci !== undefined && ci >= 2;
 
-	if (pct >= 0.5 && !overbought && (ci === undefined || streetLikes)) return 'BULLISH';
-	if (pct <= -0.5 && (rsi === undefined || rsi > 68 || streetDislikes)) return 'BEARISH';
-	return 'NEUTRAL';
+	if (pct >= 0.5 && !overbought && (ci === undefined || streetLikes)) return 'UP';
+	if (pct <= -0.5 && (rsi === undefined || rsi > 68 || streetDislikes)) return 'DOWN';
+	return 'MIXED';
 }
