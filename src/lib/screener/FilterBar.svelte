@@ -161,7 +161,7 @@
 				value={otherSectorFilters ? SEVERAL : (sector ?? '')}
 				onchange={(e) => pickSector(e.currentTarget.value || undefined)}
 			>
-				<option value="">All Nasdaq sectors</option>
+				<option value="">Nasdaq sectors</option>
 				{#if otherSectorFilters}<option value={SEVERAL} disabled>Several Nasdaq sectors</option>{/if}
 				{#each screener.sectors as name (name)}
 					<option value={name}>{name}</option>
