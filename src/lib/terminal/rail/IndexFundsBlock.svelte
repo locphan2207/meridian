@@ -7,7 +7,7 @@
 	import { goto } from '$app/navigation';
 	import { closeBefore, withLatest } from '$lib/domain/chart';
 	import { NONE, numOr, pctOr } from '$lib/domain/format';
-	import { contextTag, sparkline } from '$lib/domain/relative';
+	import { contextTag, dashForNoLine, linesCaption, sparkline } from '$lib/domain/relative';
 	import { isExtended, isRegularSession, moveBasis } from '$lib/domain/session';
 	import { bars } from '$lib/state/bars.svelte';
 	import { INDEX_SYMBOLS, indexFunds } from '$lib/state/indexFunds.svelte';
@@ -65,17 +65,6 @@
 	const session = $derived(tape.overview?.session);
 	const tag = $derived(contextTag(session));
 
-	/*
-	 * Outside the session a quote's move runs from the last close and the `1D`
-	 * line is the regular session alone, as on the chart — so the caption says
-	 * both, in the screener's words for the move.
-	 */
-	const basis = $derived(
-		session && session !== 'regular'
-			? `Chg % is ${isExtended(session) ? 'the move since the last close' : moveBasis(session)}; the lines are the regular session only.`
-			: undefined
-	);
-
 	// Nasdaq's own market status, the gate the price chart folds the live price
 	// in under — so a sparkline and the chart of the same fund agree.
 	const marketOpen = $derived(isRegularSession(tape.overview?.status, tape.overview?.session));
@@ -91,6 +80,20 @@
 		})
 	);
 
+	/*
+	 * Outside the session a quote's move runs from the last close and the `1D`
+	 * line is the regular session alone, as on the chart — so the caption says
+	 * both, in the screener's words for the move; with no line drawn it says
+	 * when the lines start, not that they are the session's only.
+	 */
+	const drawn = $derived(rows.some((r) => r.spark));
+
+	const basis = $derived(
+		session && session !== 'regular'
+			? `Chg % is ${isExtended(session) ? 'the move since the last close' : moveBasis(session)}; ${linesCaption(drawn)}.`
+			: undefined
+	);
+
 	function open(target: string) {
 		selection.select(target);
 		goto(`/terminal/${target}`, { replaceState: true, noScroll: true, keepFocus: true });
@@ -99,7 +102,10 @@
 
 <section class="block island index-funds" aria-label="Index funds">
 	<div class="head">
-		<span class="section-label">Index funds{tag ? ` · ${tag}` : ''}</span>
+		<span class="section-label"
+			>Index funds{#if tag}
+				· <span class="tag">{tag}</span>{/if}</span
+		>
 	</div>
 
 	{#if indexFunds.failed}
@@ -120,7 +126,7 @@
 						<Skeleton width="100%" height="14px" />
 					{:else if row.spark}
 						<Sparkline spark={row.spark} />
-					{:else}
+					{:else if dashForNoLine(session)}
 						<span class="none">{NONE}</span>
 					{/if}
 				</span>
@@ -183,6 +189,10 @@
 		flex-direction: column;
 		gap: 2px;
 		min-width: 0;
+	}
+
+	.tag {
+		white-space: nowrap;
 	}
 
 	.symbol {
