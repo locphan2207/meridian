@@ -52,17 +52,30 @@ describe('statistics', () => {
 	});
 
 	it('dashes every row for a fund, which has no earnings to divide', () => {
-		// A fund answers for size and range but not for P/E, EPS or growth.
-		const fund = statistics(view({ marketCap: 5e11, week52Low: 400, week52High: 600 }));
+		// A fund answers for range but not for P/E, EPS or growth — nor for a
+		// share count, which the screener feed (common stock only) publishes.
+		const fund = statistics(view({ week52Low: 400, week52High: 600 }, { px: 500 }));
 		const v = Object.fromEntries(fund.map((s) => [s.k, s.v]));
-		expect(v['Market cap']).toBe('500.0B');
+		expect(v['Market cap']).toBe(NONE);
 		expect(v['P/E trailing']).toBe(NONE);
 		expect(v['P/E forward']).toBe(NONE);
 		expect(v['PEG, forward growth']).toBe(NONE);
 		expect(v['EPS, trailing 12 months']).toBe(NONE);
 	});
 
-	it('carries the price’s distance from each 52-week bound, coloured by its sign', () => {
+	it('states the cap as Nasdaq’s shares at the headline price, the screener row’s figure (#405)', () => {
+		const c = { sharesOutstanding: 14_532_182_000, marketCap: 4_787_739_257_701 };
+		const at = (px?: number) => statistics(view(c, { px })).find((s) => s.k === 'Market cap')!.v;
+		// Not the record's own figure: the headline's price, whatever it is now.
+		expect(at(327.68)).toBe('4.76T');
+		expect(at(340)).toBe('4.94T');
+		// No price yet, no cap — never the record's figure instead.
+		expect(at(undefined)).toBe(NONE);
+		const strip = quoteView(view(c, { px: 327.68 })).strip.find((s) => s.k === 'Mkt cap')!;
+		expect(strip.v).toBe('4.76T');
+	});
+
+		it('carries the price’s distance from each 52-week bound, coloured by its sign', () => {
 		const t = statistics(view({ week52Low: 243.42, week52High: 359.37 }, { px: 358.33 }));
 		const lo = t.find((s) => s.k === '52-week low')!;
 		const hi = t.find((s) => s.k === '52-week high')!;
@@ -76,10 +89,10 @@ describe('statistics', () => {
 	});
 
 	it('marks a tile failed only when its value is absent and a read behind it failed', () => {
-		const t = statistics(view({ partial: ['summary', 'quote'], peTTM: 30, marketCap: 1e12 }));
+		const t = statistics(view({ partial: ['summary', 'quote'], peTTM: 30 }));
 		const by = Object.fromEntries(t.map((s) => [s.k, s]));
-		// The screener's cap stood in, so the tile has a value and is not failed.
-		expect(by['Market cap'].failed).toBe(false);
+		// The cap reads no upstream that `partial` names: a dash, never failed.
+		expect(by['Market cap']).toMatchObject({ v: NONE, failed: false });
 		expect(by['Dividend yield'].failed).toBe(true);
 		expect(by['52-week low'].failed).toBe(true);
 		expect(by['Average volume'].failed).toBe(true);

@@ -75,7 +75,10 @@ describe('company() with the quote and summary pages failing', () => {
 		expect(r).not.toBeNull();
 		expect(r!.partial).toEqual(['quote', 'summary']);
 		expect(r!.name).toBe('NVIDIA Corporation');
-		expect(r!.marketCap).toBe(4_005_179_000_000);
+		// The screener row's share count stands, whatever the summary did (#405);
+		// no store under Vitest, so no price to state the cap at.
+		expect(r!.sharesOutstanding).toBe(24_594_283_083);
+		expect(r!.marketCap).toBeUndefined();
 		expect(r!.peTTM).toBe(20.6);
 		expect(r!.targets?.analystCount).toBe(39);
 		expect(r!.returns?.d5).toBeCloseTo((189 / 184 - 1) * 100);

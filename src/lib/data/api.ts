@@ -498,6 +498,21 @@ export interface ApiCompany {
 	exchange?: string;
 	assetClass?: string;
 
+	/**
+	 * Shares outstanding, as Nasdaq publishes them: the screener feed's cap
+	 * over the close it was stated at (`domain/marketCap.ts`). The header and
+	 * Key statistics multiply it by the headline price they draw, so the cap
+	 * moves with the price on screen and matches the screener's row (#405).
+	 * Absent for a name the feed does not list (funds) or around a recent
+	 * split (`domain/splits.ts`).
+	 */
+	sharesOutstanding?: number;
+	/**
+	 * `sharesOutstanding` at the price store's price when the record was
+	 * answered, whole currency units. Absent without either. The page draws
+	 * its own `capAt(sharesOutstanding, px)`; this is for callers with no
+	 * snapshot.
+	 */
 	marketCap?: number;
 	peTTM?: number;
 	peForward?: number;
@@ -1191,7 +1206,13 @@ export interface ApiScreenRow {
 	industry?: string;
 	exchange?: 'NYSE' | 'Nasdaq' | 'NYSE American';
 	country?: string;
-	/** Absent for a name whose split is recent, until Nasdaq's can be shown restated (`domain/splits.ts`). */
+	/**
+	 * Nasdaq's share count at `px`, whole currency units (`domain/marketCap.ts`):
+	 * the same figure the terminal header draws at the same price, and the one
+	 * the `cap` filter, sort and presets read. Absent with no `px`, and for a
+	 * name whose split is recent, until Nasdaq's can be shown restated
+	 * (`domain/splits.ts`).
+	 */
 	marketCap?: number;
 	px?: number;
 	/** In percent. */

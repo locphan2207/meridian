@@ -304,7 +304,14 @@ report (`sameReport`); otherwise both are left out, never one report's date besi
 another's number, and the check judges the level without a change. No finviz row,
 no shares short on it, or a run over a week old is no short interest: a dash and
 "Not reported". The SEC's cover-page share count that measured it before (PR #163)
-is no longer read. Overview's profile follows the same rule: the headquarters
+is no longer read. Market cap is Nasdaq's share count times the price store's
+price (#405, `domain/marketCap.ts`): the count is the screener feed's cap over
+that row's own close — the quote summary carries the same count to the share,
+but states its cap at Nasdaq's latest trade, extended and overnight included —
+so the header and Key statistics (`ApiCompany.sharesOutstanding` at the
+headline's price) and the screener's column, filter and presets (the row's
+`marketCap`, at its `px`) state one figure at one price. No count or no price is
+no cap, never the summary's figure. Overview's profile follows the same rule: the headquarters
 is the business address the company files with the SEC, not Wikidata's (which
 for Apple is "Apple Park" beside "Cupertino"), and Wikidata answers only what
 no filing or listing publishes — inception, founders, the current CEO, the
