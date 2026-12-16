@@ -1173,6 +1173,16 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-16 — The rail's session labels** (`terminal/rail/AgainstMarketBlock.svelte`,
+  `IndexFundsBlock.svelte`, `domain/relative.ts`; #407, #408). Pre-market the
+  "Against its market" label broke at the hyphen of "Pre-market", and every
+  Index Funds row showed a lone dash where the session line goes. The tag is now
+  one no-wrap run, so a narrow rail wraps before it and never inside it, and the
+  label drops the symbol, which already heads the block's first row. Outside the
+  session a fund with no line leaves its cell empty (owner's option 2: a slot
+  that is expected to be empty is not an absence); the dash stays for a failed or
+  empty read during the session. The caption says the lines are the regular
+  session's, drawn from the open, when none is drawn.
 - **2026-12-11 — The lock becomes a showcase** (`design/plus.md`, §2;
   `plus/PlusShowcase.svelte`, `src/lib/data/plusShowcase.ts`,
   `scripts/plus-shots.mjs`). The owner, the same evening as the screenshots
