@@ -1183,6 +1183,34 @@ decision was made is not recoverable from the code.
   that is expected to be empty is not an absence); the dash stays for a failed or
   empty read during the session. The caption says the lines are the regular
   session's, drawn from the open, when none is drawn.
+- **2026-12-16 — Three literal colours become tokens** (#409; `--dial-neutral`,
+  `--drawer-shadow`, `--drawer-scrim`, `--chart-tv-grid` in `tokens.css`). The
+  Fear & Greed dial's middle tone, the overlay drawer's shadow and scrim, and the
+  TradingView iframe's background and grid were literals. The owner's call: no
+  visual change, so each token holds today's value (`#8ae6f2`; 0.4 black for
+  both drawer values, not the 0.55–0.6 of `--overlay-shadow` / `--search-scrim`).
+  TradingView, which takes strings, reads `--panel` and the grid token from the
+  computed style at mount. None of the four follows a theme yet; `--dial-neutral`
+  is the one a light theme should re-pick.
+
+- **2026-12-16 — The screener's sector says whose it is** (#404;
+  `domain/marketScreen.ts` `SECTOR_LABEL`, `ScreenerTable`, `FilterBar`). TSLA
+  read "Industrials" in the screener beside the map's Consumer Discretionary:
+  the column is Nasdaq's coarse scheme, the map's sectors are State Street's
+  GICS, and nothing maps one onto the other. The owner chose to keep Nasdaq's
+  sector on every row and name it: the column head, the filter menu
+  ("Nasdaq sectors"), its accessible name and the pills and empty-state
+  sentences read "Nasdaq sector", with a title, "Nasdaq's sector scheme, not
+  GICS. The map's sectors are GICS, from State Street." URLs (`sector:is:`)
+  and the wire are unchanged.
+- **2026-12-16 — The map's counts meet** (`domain/heat.ts` `breadthRemainder`,
+  `mapSentence`; #406). "79 of 502 names green" beside "503 names" was not a
+  name missing a colour: WRB was priced and exactly unchanged, which is neither
+  up nor down, and `unpriced` was 0. Breadth now carries `unchanged`; the
+  footer says "· 1 unchanged" (and "· N without a move" where a close could not
+  be established, each with the symbols in a title) and the sentence says "79
+  of 502 names green (1 unchanged)". The denominator is still the names that
+  moved; a flat name is not coloured as a gain or a loss.
 - **2026-12-11 — The lock becomes a showcase** (`design/plus.md`, §2;
   `plus/PlusShowcase.svelte`, `src/lib/data/plusShowcase.ts`,
   `scripts/plus-shots.mjs`). The owner, the same evening as the screenshots

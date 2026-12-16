@@ -117,6 +117,8 @@ export interface TapeReduction {
 	unpriced: number;
 	advancing: number;
 	declining: number;
+	/** Members whose move is exactly zero: priced, neither up nor down. */
+	unchanged: number;
 }
 
 /**
@@ -163,7 +165,8 @@ export function reduceTape(rows: readonly TapeRow[]): TapeReduction {
 		sectors,
 		unpriced: rows.filter((r) => r.pct === undefined).length,
 		advancing: rows.filter((r) => (r.pct ?? 0) > 0).length,
-		declining: rows.filter((r) => (r.pct ?? 0) < 0).length
+		declining: rows.filter((r) => (r.pct ?? 0) < 0).length,
+		unchanged: rows.filter((r) => r.pct === 0).length
 	};
 }
 
@@ -615,11 +618,28 @@ export function mapSentence(overview: ApiOverview | undefined): string {
 					? 'broadly lower'
 					: 'mixed';
 
+	// The denominator is the names that moved; a flat name is not in it, so it
+	// is said, or 503 members read as 502 names with nothing to explain it.
+	const flat = overview.unchanged ? ` (${overview.unchanged.toLocaleString('en-US')} unchanged)` : '';
 	const count = total
-		? `${overview.advancing.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} names green`
+		? `${overview.advancing.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} names green${flat}`
 		: 'nothing trading';
 
 	return `The tape is ${breadth} — ${count}, ${leader.name.toLowerCase()} leads and ${laggard.name.toLowerCase()} lags.`;
+}
+
+/**
+ * What breadth leaves out, in words, so the member count and `up / down` meet
+ * without a gap: members that closed exactly flat, and members whose move
+ * could not be established. A clause is left out at zero, so up + down + the
+ * clauses is every member.
+ */
+export function breadthRemainder(o: { unchanged?: number; unpriced?: number }): string[] {
+	const n = (v: number) => v.toLocaleString('en-US');
+	const out: string[] = [];
+	if (o.unchanged) out.push(`${n(o.unchanged)} unchanged`);
+	if (o.unpriced) out.push(`${n(o.unpriced)} without a move`);
+	return out;
 }
 
 /* ---- The hover card ----------------------------------------------------- */
