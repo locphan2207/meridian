@@ -139,8 +139,12 @@
 
 <section class="block island against-market" aria-label="Against its market">
 	<div class="head">
+		<!-- The block is about the open name, whose symbol heads its first row, so the
+		     label does not repeat it; the tag is one unbreakable run, so a narrow rail
+		     wraps before "Pre-market", never inside it. -->
 		<span class="section-label"
-			>{symbol ? `${symbol} against its market` : 'Against its market'}{tag ? ` · ${tag}` : ''}</span
+			>Against its market{#if tag}
+				· <span class="tag">{tag}</span>{/if}</span
 		>
 	</div>
 
@@ -205,6 +209,10 @@
 		display: flex;
 		align-items: center;
 		padding: 8px 12px 6px;
+	}
+
+	.tag {
+		white-space: nowrap;
 	}
 
 	.moves {
