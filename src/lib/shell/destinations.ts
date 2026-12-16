@@ -19,10 +19,13 @@ import type { PlusFeature } from '$lib/data/api';
  * The icons, and why these: `Layout` rather than `SquaresFour` for the map,
  * because Phosphor's is a rectangle split into unequal panes, which is what a
  * treemap is, where four equal squares would be a grid — a different picture of
- * a different view. `Gavel` for Politicians, rather than `Bank`, which is
+ * a different view. `Gavel` for Congress, rather than `Bank`, which is
  * Macro's: a gavel is the chamber's own mark, and the view is what its
- * members disclosed. Its `short` is "Congress" because "Politicians" is
- * eleven characters and the phone's bar has five slots at 390px. The map is
+ * members disclosed. It is "Congress" at every width, `label` and `short`
+ * alike (#420): it was "Politicians" in the top bar and "Congress" on a phone
+ * (eleven characters against five slots at 390px), so a reader who learned
+ * one name could not find the other, and "Politicians" promised more than a
+ * House-only feed. The route stays `/politicians`. The map is
  * "Map" at every width since #203 (it was "Market map" from 1024 up): the
  * index-fund strip needed the room in the top bar.
  *
@@ -59,6 +62,6 @@ export function destinations(symbol: string): Destination[] {
 		{ label: 'Map', short: 'Map', href: '/map', match: '/map', icon: Layout },
 		{ label: 'Screener', short: 'Screener', href: '/screener', match: '/screener', icon: Funnel },
 		{ label: 'Macro', short: 'Macro', href: '/macro', match: '/macro', icon: Bank, feature: 'macro' },
-		{ label: 'Politicians', short: 'Congress', href: '/politicians', match: '/politicians', icon: Gavel, feature: 'congress' }
+		{ label: 'Congress', short: 'Congress', href: '/politicians', match: '/politicians', icon: Gavel, feature: 'congress' }
 	];
 }
