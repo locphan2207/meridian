@@ -63,7 +63,7 @@
 			{#if free}
 				<div class="figure"><span class="amount">{free}</span><span class="per">forever</span></div>
 			{/if}
-			<p class="note">Everything Meridian does today, with a first look at each of the six on the right.</p>
+			<p class="note">Everything Meridian does today, except the six Plus features.</p>
 		</div>
 		<ul class="items">
 			{#each FREE_ITEMS as item (item)}
