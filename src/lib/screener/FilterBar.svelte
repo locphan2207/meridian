@@ -7,6 +7,8 @@
 		OPS,
 		OP_LABELS,
 		PRESETS,
+		SECTOR_LABEL,
+		SECTOR_NOTE,
 		describeParts,
 		parseAmount,
 		presetLabel
@@ -153,14 +155,14 @@
 
 		<span class="grow"></span>
 
-		<label class="sector">
-			<span class="sr">Sector</span>
+		<label class="sector" title={SECTOR_NOTE}>
+			<span class="sr">{SECTOR_LABEL}</span>
 			<select
 				value={otherSectorFilters ? SEVERAL : (sector ?? '')}
 				onchange={(e) => pickSector(e.currentTarget.value || undefined)}
 			>
-				<option value="">All sectors</option>
-				{#if otherSectorFilters}<option value={SEVERAL} disabled>Several sectors</option>{/if}
+				<option value="">Nasdaq sectors</option>
+				{#if otherSectorFilters}<option value={SEVERAL} disabled>Several Nasdaq sectors</option>{/if}
 				{#each screener.sectors as name (name)}
 					<option value={name}>{name}</option>
 				{/each}
