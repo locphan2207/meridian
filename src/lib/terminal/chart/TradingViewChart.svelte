@@ -57,6 +57,17 @@
 		script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
 		script.type = 'text/javascript';
 		script.async = true;
+		// The widget takes strings, not `var()`s, so read the tokens' computed
+		// values now. The grid token is an `rgb(var(--ink) / a)`; a probe's
+		// computed `color` resolves it to the `rgba(...)` form.
+		const tokens = getComputedStyle(document.documentElement);
+		const probe = document.createElement('i');
+		probe.style.color = 'var(--chart-tv-grid)';
+		document.documentElement.appendChild(probe);
+		const gridColor = getComputedStyle(probe).color;
+		probe.remove();
+		const backgroundColor = tokens.getPropertyValue('--panel').trim();
+
 		script.innerHTML = JSON.stringify({
 			symbol,
 			range: tf.range,
@@ -88,8 +99,8 @@
 			theme: 'dark',
 			// Panel and grid tokens, so the widget sits on the frame rather than
 			// on top of it.
-			backgroundColor: '#151513',
-			gridColor: 'rgba(240, 237, 230, 0.11)',
+			backgroundColor,
+			gridColor,
 			timezone: 'exchange',
 			locale: 'en',
 			autosize: true
