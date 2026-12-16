@@ -12,6 +12,7 @@ import {
 	shares,
 	signedOr
 } from './format';
+import { capAt } from './marketCap';
 import { rangePosition, rangePositionLabel } from './weekRange';
 import { fromBound } from './overview';
 
@@ -172,7 +173,8 @@ export function quoteView(view: SymbolView | undefined): QuoteView {
 		pricePending: view?.pending === true && view?.px === undefined,
 		strip: [
 			...session,
-			{ k: 'Mkt cap', v: cap(c?.marketCap), from: 'company' },
+			// Nasdaq's shares at the headline price, as the screener's row (#405).
+			{ k: 'Mkt cap', v: cap(capAt(c?.sharesOutstanding, view?.px)), from: 'company' },
 			weekRangeCell(view?.px, c?.week52Low, c?.week52High),
 			{ k: 'Earnings', v: nextDate(c?.earnings), from: 'company' }
 		],
@@ -287,8 +289,9 @@ export function statistics(view: SymbolView | undefined): Tile[] {
 	};
 
 	const rows: Omit<Tile, 'failed'>[] = [
-		// The summary's cap, else the screener row's (`market.ts`).
-		{ k: 'Market cap', v: cap(c?.marketCap), from: ['summary'] },
+		// Nasdaq's shares at the headline price, as the header and the screener (#405).
+		// No upstream in `partial` answers for it: absent is a dash, never "failed".
+		{ k: 'Market cap', v: cap(capAt(c?.sharesOutstanding, view?.px)), from: [] },
 		// Forward P/E is the quote's price over forward EPS.
 		{ k: 'P/E trailing', v: numOr(c?.peTTM, 1), from: ['valuation'] },
 		{ k: 'P/E forward', v: numOr(c?.peForward, 1), from: ['valuation', 'quote'] },

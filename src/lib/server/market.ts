@@ -37,6 +37,7 @@ import type { Tier } from '$lib/domain/priceStore';
 import { sessionAt, sessionOf, type TapeSession } from '$lib/domain/session';
 import { sessionRange, type SessionRange } from '$lib/domain/sessionRange';
 import { sameReport } from '$lib/domain/finvizShort';
+import { capAt, sharesOf } from '$lib/domain/marketCap';
 import { perShareShown } from '$lib/domain/splits';
 import { cached } from './cache';
 import { positioningOf, type Positioning } from './chain';
@@ -481,6 +482,9 @@ export interface CompanyRecord {
 	exchange?: string;
 	assetClass?: string;
 
+	/** Nasdaq's share count, from the screener feed's row (`domain/marketCap.ts`). */
+	sharesOutstanding?: number;
+	/** `sharesOutstanding` at the price store's price, joined when answered. */
 	marketCap?: number;
 	peTTM?: number;
 	peForward?: number;
@@ -555,6 +559,9 @@ export async function company(symbol: string): Promise<CompanyRecord | null> {
 	];
 	const joined: CompanyRecord = {
 		...record.value,
+		// The share count at the store's price now, outside the hour's cache, so
+		// it is the screener row's figure at the same moment (#405).
+		marketCap: capAt(record.value.sharesOutstanding, prices.price(sym)?.px),
 		shortInterest: finviz && {
 			...finviz,
 			...sameReport(finviz.shares, report.status === 'fulfilled' ? report.value : undefined)
@@ -667,9 +674,11 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		relative5d: own5 !== undefined && bench5 !== undefined ? own5 - bench5 : undefined
 	};
 
-	// The summary's cap, else the screener row's — the company cap the map
-	// sizes its industries by — when the summary page failed.
-	const marketCap = perShare ? (summary?.marketCap ?? classified?.marketCap) : undefined;
+	// Nasdaq's share count: the screener row's cap over the close it was stated
+	// at. Not the summary's cap, which is priced at Nasdaq's latest trade —
+	// extended and overnight included — and held six hours (#405). The cap is
+	// priced outside the cache, in `company`, and by the page at its headline.
+	const sharesOutstanding = perShare ? sharesOf(classified?.marketCap, classified?.close) : undefined;
 
 	return {
 		symbol: sym,
@@ -681,7 +690,7 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		exchange: quote?.exchange,
 		assetClass: quote?.assetClass,
 
-		marketCap,
+		sharesOutstanding,
 		// Nasdaq's own P/E where it has one, otherwise price over the trailing
 		// EPS already summed here — same definition, and it covers the names the
 		// dividends page carries no ratio for.
