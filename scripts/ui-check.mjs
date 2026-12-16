@@ -1860,9 +1860,35 @@ async function suitePhone(browser) {
 	 * after-hours print traded more than a day ago on the reader's clock, which
 	 * draws the dated stamp with its cadence. Rendering, not the upstream —
 	 * `check:api` proves the real read's shape (see `suiteExtended`).
+	 *
+	 * Not during the regular session, though: the server answers no extended
+	 * print then, and a pinned one sits beside the headline's own live stamp
+	 * ("7:13:06 AM PST · refreshes every 20s"), which outside the session is
+	 * the market's close and is not drawn. Two stamps do not fit one line at
+	 * 390, so the as-of line wraps to a second: a header 15px taller than any
+	 * a reader can reach, and the tabs at 655 on every weekday from 09:30 to
+	 * 16:00 ET (measured 16 December 2026, AAPL, a three-line sentence; the same
+	 * on 1 December's code, so no commit grew it — it passed only outside the
+	 * session). In the session the real answer, none, is drawn: 622 measured.
+	 * Out of it the print and its dated stamp are the budget's state, 639 on
+	 * the same day with the market's close pinned. This is the one input here
+	 * that depends on the hour, as the sentence's length does.
 	 */
+	const inSession = await page.request
+		.get(`${BASE}/api/overview`)
+		.then((r) => r.json())
+		.then((o) => o?.sessionNow === 'regular')
+		.catch(() => false);
 	await page.route('**/api/extended/**', async (r) => {
 		const symbol = new URL(r.request().url()).pathname.split('/').pop();
+		if (inSession) {
+			await r.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ symbol, session: 'closed', at: Date.now() })
+			});
+			return;
+		}
 		await r.fulfill({
 			status: 200,
 			contentType: 'application/json',
