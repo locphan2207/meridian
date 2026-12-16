@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import ConvictionMeter from './ConvictionMeter.svelte';
-	import { scaleLabel, type Read } from '$lib/domain/theRead';
+	import { glueTails, scaleLabel, type Read, type ReadPart } from '$lib/domain/theRead';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { showSignal } from './drawer/SignalsTab.svelte';
@@ -30,6 +30,8 @@
 	let hovered = $state<string>();
 	let focused = $state<string>();
 	const active = $derived(hovered ?? focused);
+	/* The sentence's parts with each check's trailing punctuation on it (#418). */
+	const parts = $derived(glueTails(read.parts));
 	const findings = $derived(new Map(read.checks.map((c) => [c.name, c.detail])));
 
 	/*
@@ -56,7 +58,7 @@
 	$effect(() => {
 		const el = sentenceEl;
 		if (!el) return;
-		read.parts;
+		parts;
 		const sync = () => {
 			const limit = el.getBoundingClientRect().top + el.clientHeight;
 			const cut = el.scrollHeight > el.clientHeight + 1;
@@ -130,9 +132,10 @@
 				button's description instead of a second name.
 			-->
 			<div class="sentence-box">
-			<p class="sentence" bind:this={sentenceEl}>{#each read.parts as part, i (i)}{#if part.kind === 'stance'}<em class="stance" data-tone={part.tone}>{part.text}</em>{:else if part.kind === 'check'}<button type="button" class="check" aria-describedby={active === part.check ? `read-finding-${i}` : undefined} onpointerenter={(e) => { if (e.pointerType !== 'touch') { hovered = part.check; place(e); } }} onpointerleave={() => (hovered = undefined)} onfocus={(e) => { focused = part.check; place(e); }} onblur={() => (focused = undefined)} onclick={() => open(part.check)}>{part.text}</button>{:else if part.kind === 'basis'}<span class="basis">{part.text}</span>{:else}{part.text}{/if}{/each}</p>
+			{#snippet named(part: Extract<ReadPart, { kind: 'check' }>, i: number)}<button type="button" class="check" aria-describedby={active === part.check ? `read-finding-${i}` : undefined} onpointerenter={(e) => { if (e.pointerType !== 'touch') { hovered = part.check; place(e); } }} onpointerleave={() => (hovered = undefined)} onfocus={(e) => { focused = part.check; place(e); }} onblur={() => (focused = undefined)} onclick={() => open(part.check)}>{part.text}</button>{/snippet}
+			<p class="sentence" bind:this={sentenceEl}>{#each parts as part, i (i)}{#if part.kind === 'stance'}<em class="stance" data-tone={part.tone}>{part.text}</em>{:else if part.kind === 'check'}{#if part.tail}<span class="glue">{@render named(part, i)}{part.tail}</span>{:else}{@render named(part, i)}{/if}{:else if part.kind === 'basis'}<span class="basis">{part.text}</span>{:else}{part.text}{/if}{/each}</p>
 			{#if anchor && active && findings.get(active)}
-				<span class="finding" id="read-finding-{read.parts.findIndex((p) => p.kind === 'check' && p.check === active)}" aria-hidden="true" style:left="{anchor.left}px" style:top="{anchor.top}px">{findings.get(active)}</span>
+				<span class="finding" id="read-finding-{parts.findIndex((p) => p.kind === 'check' && p.check === active)}" aria-hidden="true" style:left="{anchor.left}px" style:top="{anchor.top}px">{findings.get(active)}</span>
 			{/if}
 			</div>
 		{/if}
@@ -322,7 +325,18 @@
 	 * apart by a dotted underline alone. Inline, among the words; the
 	 * keyboard's ring is the global `:focus-visible`.
 	 */
+	.glue {
+		white-space: nowrap;
+	}
+
+	/*
+	 * A button is an inline-block whatever `display` says, so the line may
+	 * break between it and the comma after it. The check and that punctuation
+	 * share this span, which cannot break (#418); the name itself still wraps
+	 * as it did.
+	 */
 	.check {
+		white-space: normal;
 		position: relative;
 		display: inline;
 		margin: 0;
