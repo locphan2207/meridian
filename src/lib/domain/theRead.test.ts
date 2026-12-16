@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { SymbolView } from '$lib/data/view';
 import type { Check, CheckVerdict } from './checks';
-import { joinParts, read as readRaw, scaleLabel, stepFor, type Read } from './theRead';
+import { glueTails, joinParts, read as readRaw, scaleLabel, stepFor, type Read } from './theRead';
 
 /**
  * Every read in this file goes through here, so every sentence case below also
@@ -440,5 +440,51 @@ describe('the sentence in parts (#200)', () => {
 
 	it('was checked against every sentence in this file', () => {
 		expect(partsChecked).toBeGreaterThan(20);
+	});
+});
+
+describe('glueTails (#418)', () => {
+	const r = read(seven('BEARISH', 'BULLISH', 'BEARISH', 'BULLISH', 'BEARISH', 'BULLISH', 'BULLISH'), view);
+
+	it('moves the punctuation after a named check onto the check', () => {
+		const glued = glueTails(r.parts);
+		const tails = glued.flatMap((p) => (p.kind === 'check' && p.tail ? [p.text + p.tail] : []));
+		expect(tails.length).toBeGreaterThan(0);
+		for (const t of tails) expect(t).toMatch(/^[^,;.:]+[,;.:]+$/);
+	});
+
+	it('leaves no text part opening with punctuation after a check', () => {
+		const glued = glueTails(r.parts);
+		glued.forEach((p, i) => {
+			if (p.kind === 'text' && glued[i - 1]?.kind === 'check') expect(p.text).not.toMatch(/^[,;.:]/);
+		});
+	});
+
+	it('still joins to the sentence, and read().parts is untouched', () => {
+		expect(joinParts(glueTails(r.parts))).toBe(r.sentence);
+		expect(r.parts.some((p) => p.kind === 'check' && p.tail !== undefined)).toBe(false);
+	});
+
+	it('does not touch a check followed by a word, or a read with none named', () => {
+		const parts = [
+			{ kind: 'check', text: 'RSI', check: 'RSI' },
+			{ kind: 'text', text: ' and two more' }
+		] as const;
+		expect(glueTails(parts)).toEqual(parts);
+		expect(glueTails([{ kind: 'text', text: 'not yet readable.' }])).toEqual([
+			{ kind: 'text', text: 'not yet readable.' }
+		]);
+	});
+
+	it('splits a text part into its punctuation and the rest', () => {
+		expect(
+			glueTails([
+				{ kind: 'check', text: 'RSI', check: 'RSI' },
+				{ kind: 'text', text: '; trend is bearish.' }
+			])
+		).toEqual([
+			{ kind: 'check', text: 'RSI', check: 'RSI', tail: ';' },
+			{ kind: 'text', text: ' trend is bearish.' }
+		]);
 	});
 });
