@@ -1049,7 +1049,7 @@ filings are left out of the table, its counts and its sentence (owner's
 decision). The Senate is `absent` because the eFD site's firewall (Akamai) refuses the agreement step from our server — tested from production, 2026-11-04, after a cloud container on 2026-11-01 — and getting past it would mean posing as a browser, which this project declines; the Politicians tab stays House-only; the House is
 `absent` before any run, and `failed` when the store read fails or the heartbeat
 is stale, the other chamber unaffected either way. `/politicians` is the fifth
-destination ("Congress" in the phone's bar); chamber, party, trade and the member
+destination, "Congress" at every width (the route and API keep `politicians`); chamber, party, trade and the member
 search are derived on the client from the window's rows. Each sitting member has a page,
 `/politicians/{bioguide}` (`GET /api/politicians/[member]`, anything not a
 bioguide ID or not a sitting member of the House a 404 — former members have no
