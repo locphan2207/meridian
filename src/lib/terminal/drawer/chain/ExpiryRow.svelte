@@ -280,7 +280,7 @@
 		font-family: var(--font-num);
 		font-size: var(--text-tag);
 		font-weight: 400;
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.chip[aria-pressed='true'] .dte {
@@ -408,7 +408,7 @@
 
 		.count {
 			font-size: var(--text-ui);
-			color: var(--ink-caption);
+			color: var(--ink-label);
 		}
 
 		.track {

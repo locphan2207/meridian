@@ -42,7 +42,7 @@
 		height: 30px;
 		border-radius: var(--r-round);
 		background: var(--raised);
-		border: 1px solid var(--ink-border-soft);
+		border: 1px solid var(--ink-line-strong);
 		display: grid;
 		place-items: center;
 		overflow: hidden;
@@ -59,7 +59,7 @@
 	.mark[data-size='header'] {
 		width: 72px;
 		height: 72px;
-		border-color: var(--ink-border);
+		border-color: var(--ink-line-strong);
 		font-size: var(--text-hero-stat);
 		font-family: var(--font-display);
 	}

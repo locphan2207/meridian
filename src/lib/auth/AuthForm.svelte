@@ -237,7 +237,7 @@
 	}
 
 	.notice {
-		border-color: var(--ink-border);
+		border-color: var(--ink-line-strong);
 		background: rgb(var(--ink) / 0.05);
 		color: var(--ink-label);
 	}
@@ -276,8 +276,8 @@
 	.box {
 		width: 18px;
 		height: 18px;
-		border-radius: var(--r-pill);
-		border: 1px solid var(--ink-border);
+		border-radius: var(--r-tag);
+		border: 1px solid var(--ink-line-strong);
 		display: grid;
 		place-items: center;
 		color: var(--desk);
@@ -336,7 +336,7 @@
 	.aside {
 		margin: 8px 0 0;
 		padding-top: 20px;
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 		font-size: var(--text-small);
 		line-height: 1.5;
 		color: var(--ink-label);

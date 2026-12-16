@@ -229,7 +229,7 @@
 		gap: 0 6px;
 		align-items: center;
 		padding: 5px 0;
-		border-bottom: 1px solid var(--ink-rule-faint);
+		border-bottom: 1px solid var(--ink-line-faint);
 	}
 
 	.ident {
@@ -248,7 +248,7 @@
 	/* A sector's name may take a second line rather than be cut short. */
 	.sub {
 		font-size: var(--text-micro);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	.pct {
@@ -275,7 +275,7 @@
 	.track {
 		position: relative;
 		height: 8px;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		background: rgb(var(--ink) / 0.06);
 	}
 
@@ -287,7 +287,7 @@
 		top: -2px;
 		bottom: -2px;
 		width: 1px;
-		background: var(--ink-border);
+		background: var(--ink-line-strong);
 	}
 
 	.track.loading {
@@ -300,7 +300,7 @@
 		position: absolute;
 		top: 0;
 		bottom: 0;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 	}
 
 	.bar[data-dir='up'] {

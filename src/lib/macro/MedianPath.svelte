@@ -180,7 +180,7 @@
 		padding: 28px 0;
 		text-align: center;
 		font-size: var(--text-body);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	svg {

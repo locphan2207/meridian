@@ -357,7 +357,7 @@
 		text-overflow: ellipsis;
 		padding: 2px 7px;
 		border-radius: var(--r-chip);
-		box-shadow: inset 0 0 0 1px var(--ink-border-faint);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
 		font-size: var(--text-small);
 	}
 
@@ -428,7 +428,7 @@
 	.after-hours {
 		font-family: var(--font-num);
 		font-size: var(--text-small);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 		white-space: nowrap;
 	}
 
@@ -496,7 +496,7 @@
 	}
 
 	.v.none {
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	/*
@@ -518,7 +518,7 @@
 	.est {
 		flex: none;
 		font-size: var(--text-label);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.sr {
@@ -549,7 +549,7 @@
 		min-width: 24px;
 		height: 3px;
 		border-radius: var(--r-bar);
-		background: var(--ink-border-soft);
+		background: var(--ink-line-strong);
 	}
 
 	.marker {

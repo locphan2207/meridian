@@ -337,7 +337,7 @@
 		margin: 0;
 		display: flex;
 		flex-direction: column;
-		border-top: 1px solid var(--ink-rule);
+		border-top: 1px solid var(--ink-line);
 	}
 
 	.figure {
@@ -345,7 +345,7 @@
 		grid-template-columns: minmax(0, 1fr) auto;
 		column-gap: 10px;
 		padding: 6px 0;
-		border-bottom: 1px solid var(--ink-rule-faint);
+		border-bottom: 1px solid var(--ink-line-faint);
 	}
 
 	.figure.sub dt {
@@ -372,7 +372,7 @@
 	.figure .detail {
 		grid-column: 1 / -1;
 		font-size: var(--text-label);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.figure.sub .detail {
@@ -397,7 +397,7 @@
 
 	.notes li {
 		padding-top: 10px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		font-size: var(--text-caption);
 		line-height: 1.5;
 		color: var(--ink-secondary);

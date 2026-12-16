@@ -53,7 +53,7 @@
 	.ticks span {
 		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 		text-align: center;
 		/* Each tick owns one swatch's column and is allowed to spill either side
 		 * of it, which is what keeps "−3%" centred on the block it names rather

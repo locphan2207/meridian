@@ -309,7 +309,7 @@
 
 	.orbit circle,
 	.orbit path {
-		stroke: var(--ink-rule-soft);
+		stroke: var(--ink-line);
 	}
 
 	.pitch {

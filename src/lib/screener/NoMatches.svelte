@@ -81,7 +81,7 @@
 		font-size: var(--text-row);
 		padding: 5px 11px;
 		border-radius: var(--r-control);
-		border: 1px solid var(--ink-border-soft);
+		border: 1px solid var(--ink-line-strong);
 		color: var(--ink-value);
 		transition: background var(--dur-hover) var(--ease);
 	}

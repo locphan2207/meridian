@@ -101,7 +101,7 @@
 		/* 40px on a desk (#208), the touch floor and its rule below 1024. */
 		height: max(40px, calc(var(--target) + 1px));
 		padding: 0 16px 0 18px;
-		border-bottom: 1px solid var(--ink-rule);
+		border-bottom: 1px solid var(--ink-line);
 	}
 
 	.head {

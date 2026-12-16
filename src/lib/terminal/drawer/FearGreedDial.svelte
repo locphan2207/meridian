@@ -181,7 +181,7 @@
 	}
 
 	.arc[data-tone='accent'] {
-		color: var(--dial-neutral);
+		color: var(--verdict-neutral);
 	}
 
 	.arc[data-tone='neutral'] {
@@ -210,7 +210,7 @@
 	}
 
 	.score[data-tone='accent'] {
-		color: var(--dial-neutral);
+		color: var(--verdict-neutral);
 	}
 
 	.score[data-tone='down'] {
@@ -222,6 +222,6 @@
 		font-size: var(--text-label);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 </style>
