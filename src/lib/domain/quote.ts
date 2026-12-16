@@ -122,7 +122,8 @@ export interface QuoteView {
 export type StripCell = {
 	k: string;
 	v: string;
-	from: 'snapshot' | 'company';
+	/** `both`: the cell needs the price and the record, and is loading until both land. */
+	from: 'snapshot' | 'company' | 'both';
 	/**
 	 * The 52-week cell's bar: its two ends and where the headline's price sits
 	 * between them (`domain/weekRange.ts`). Absent on every other cell, and on
@@ -181,7 +182,7 @@ export function quoteView(view: SymbolView | undefined): QuoteView {
 		strip: [
 			...session,
 			// Nasdaq's shares at the headline price, as the screener's row (#405).
-			{ k: 'Mkt cap', v: cap(capAt(c?.sharesOutstanding, view?.px)), from: 'company' },
+			{ k: 'Mkt cap', v: cap(capAt(c?.sharesOutstanding, view?.px)), from: 'both' },
 			weekRangeCell(view?.px, c?.week52Low, c?.week52High),
 			{ k: 'Earnings', v: nextDate(c?.earnings), from: 'company', ...estimatedFlag(c?.earnings) }
 		],
