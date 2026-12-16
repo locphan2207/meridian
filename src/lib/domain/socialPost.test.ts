@@ -315,10 +315,19 @@ describe('flow', () => {
 	});
 
 	const candidate = { symbol: 'NVDA', period: 'Oct 2026', reported: '2026-11-19', cap: 4.5e12 };
+	/** A statement the Flow section draws: operating income less tax is net income. */
 	const income = (period: string, filed: string, netIncome = 31.9e9): ApiIncome => ({
 		symbol: 'NVDA',
 		at: 0,
-		statement: { start: '2026-07-27', period, lines: { revenue: 57e9, netIncome }, derived: [], form: '10-Q', filed, accession: 'x' }
+		statement: {
+			start: '2026-07-27',
+			period,
+			lines: { revenue: 57e9, costOfRevenue: 15e9, operatingIncome: netIncome + 4e9, incomeTax: 4e9, netIncome },
+			derived: [],
+			form: '10-Q',
+			filed,
+			accession: 'x'
+		}
 	});
 	const history: ApiEarningsHistory = {
 		symbol: 'NVDA',
@@ -344,6 +353,35 @@ describe('flow', () => {
 		expect(isSkip(flowPost(candidate, 'N', income('2026-07-26', '2026-08-27'), history, TODAY))).toBe(true);
 		expect(isSkip(flowPost(candidate, 'N', income('2026-10-26', '2026-11-20'), history, TODAY))).toBe(true);
 		expect(isSkip(flowPost(candidate, 'N', { symbol: 'NVDA', at: 0, absent: 'no-filer' }, history, TODAY))).toBe(true);
+	});
+	it('skips a statement the Flow section does not draw, with its reason', () => {
+		// ORCL's 10-Q of 15 December 2026: operating income less tax is $6.2B
+		// against net income of $5.0B, so the page draws nothing and its Share
+		// button is disabled — the poster waited a minute on it and failed.
+		const orcl: ApiIncome = {
+			symbol: 'ORCL',
+			at: 0,
+			statement: {
+				start: '2026-09-01',
+				period: '2026-11-30',
+				lines: {
+					revenue: 22.089e9,
+					researchAndDevelopment: 2.524e9,
+					sellingAndMarketing: 1.823e9,
+					generalAndAdministrative: 0.425e9,
+					operatingIncome: 7.43e9,
+					incomeTax: 1.279e9,
+					netIncome: 4.958e9
+				},
+				derived: [],
+				form: '10-Q',
+				filed: '2026-12-01',
+				accession: 'x'
+			}
+		};
+		const p = flowPost({ symbol: 'ORCL', period: 'Nov 2026', reported: '2026-11-19', cap: 6e11 }, 'Oracle', orcl, history, TODAY);
+		expect(isSkip(p)).toBe(true);
+		expect((p as { skip: string }).skip).toMatch(/^ORCL's flow is not drawn: The lines do not add up/);
 	});
 });
 

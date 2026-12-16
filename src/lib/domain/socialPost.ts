@@ -4,6 +4,7 @@ import { longDate } from './congressFeed';
 import { epsText } from './earnings';
 import { epsFor, samePeriod } from './flowCard';
 import { pct, usd } from './format';
+import { buildGraph } from './incomeFlow';
 import { SITE } from './shareCard';
 
 /**
@@ -415,6 +416,10 @@ export const flowKey = (symbol: string, period: string) => `flow:${symbol}:${per
  * print's (`samePeriod`, the card's own test), filed in the last
  * `FLOW_FRESH_DAYS`. Until then the tab draws the quarter before, and a post
  * of last quarter's flow under this quarter's print would be the wrong one.
+ * A statement whose lines the section will not draw (`buildGraph` refuses
+ * it: ORCL's 10-Q of 15 December 2026, net income short of operating income
+ * less tax) is skipped with the section's reason, since its Share button
+ * stays disabled and there is no card to post.
  *
  * "NVIDIA Corporation ($NVDA), the quarter to October 26, 2026, as filed
  * with the SEC: revenue $57.0B, net income $31.9B." and, where the print is
@@ -429,6 +434,10 @@ export function flowPost(c: FlowCandidate, name: string | undefined, income: Api
 	if (age < 0 || age > FLOW_FRESH_DAYS) return { skip: `${c.symbol}'s 10-Q was filed ${s.filed}` };
 	const { revenue, netIncome } = s.lines;
 	if (revenue === undefined || netIncome === undefined) return { skip: `${c.symbol}'s statement has no revenue or net income` };
+	// The card is the Flow section's graph: where the section draws none, its
+	// Share button stays disabled, so there is no card and no post.
+	const flow = buildGraph(s, income.segments);
+	if (flow.refused !== undefined) return { skip: `${c.symbol}'s flow is not drawn: ${flow.refused}` };
 
 	const [y] = s.period.split('-');
 	const who = name ? `${name} ($${c.symbol})` : `$${c.symbol}`;
