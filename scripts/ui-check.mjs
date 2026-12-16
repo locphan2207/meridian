@@ -3041,6 +3041,45 @@ async function suiteTargets(browser) {
 }
 
 /**
+ * Signal Read's sentence never opens a line with punctuation (#418).
+ *
+ * A named check is a button, a button is an inline-block whatever `display` it
+ * is given, and a browser may break the line between it and the comma after
+ * it: on 16 December 2026 at 1440×900, NVDA's sentence wrapped as "…two more
+ * are bearish; RSI" over ", analysts and one more are bullish". The band now
+ * draws a check and its punctuation in one `nowrap` span.
+ *
+ * Measured as drawn, on the text node after each check: its first character
+ * must not sit on a later line than the check's last box, nor start a line
+ * (a rect left of where the check ended on a lower line). Returns each
+ * offender as the check's name and the character.
+ */
+async function sentenceLineStarts(page) {
+	return page.evaluate(() => {
+		const sentence = document.querySelector('section.read .sentence:not(.loading)');
+		if (!sentence) return null;
+		const out = [];
+		for (const check of sentence.querySelectorAll('button.check')) {
+			const walker = document.createTreeWalker(sentence, NodeFilter.SHOW_TEXT);
+			walker.currentNode = check;
+			let next = walker.nextNode();
+			while (next && (check.contains(next) || next.data === '')) next = walker.nextNode();
+			if (!next || !/^[,;.]/.test(next.data)) continue;
+			const at = 0;
+			const range = document.createRange();
+			range.setStart(next, at);
+			range.setEnd(next, at + 1);
+			const mark = range.getClientRects()[0];
+			const box = [...check.getClientRects()].at(-1);
+			if (!mark || !box) continue;
+			const lineBelow = mark.top > box.top + box.height / 2;
+			if (lineBelow && mark.left < box.right) out.push({ check: check.textContent, char: next.data[at] });
+		}
+		return out;
+	});
+}
+
+/**
  * The desk, panel by panel: the type's floor where the mouse is.
  *
  * The phone and the tablet were lifted to an 11px floor in October 2026 and
@@ -3114,6 +3153,35 @@ async function suiteDesk(browser) {
 
 		await assertClean(log, `${at}: terminal`);
 		await page.close();
+
+		/*
+		 * No line of Signal Read's sentence starts with a comma or semicolon
+		 * (#418), at this width and swept from 1100 to 1700 in steps of 4 (both
+		 * widths are on the grid), since where a check lands at a line's end
+		 * depends on the width and the day's data: measured 16 December 2026,
+		 * NVDA put a comma at a line's start at 1165–1174.
+		 */
+		for (const name of ['NVDA', 'MSFT', 'AMZN', 'AAPL']) {
+			const sentencePage = await browser.newPage({ viewport });
+			await open(sentencePage, `/terminal/${name}`);
+			await sentencePage
+				.waitForFunction(() => document.querySelector('section.read .sentence:not(.loading) .check'), null, {
+					timeout: 30000
+				})
+				.catch(() => {});
+			const offenders = [];
+			let read = 0;
+			for (let w = 1100; w <= 1700; w += 4) {
+				await sentencePage.setViewportSize({ width: w, height: viewport.height });
+				const found = await sentenceLineStarts(sentencePage);
+				if (found === null) continue;
+				read++;
+				for (const f of found) offenders.push({ width: w, ...f });
+			}
+			check(`${at}: ${name}: the sentence was read`, read > 0, { read });
+			check(`${at}: ${name}: no line of the Signal Read sentence starts with punctuation`, offenders.length === 0, offenders.slice(0, 6));
+			await sentencePage.close();
+		}
 
 		for (const [name, path] of [
 			['map', '/map'],

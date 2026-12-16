@@ -53,13 +53,15 @@ import type { Check, CheckVerdict } from './checks';
  *   "are evenly split", "are neutral" and "not yet readable".
  * - `check`: one named check, its `spoken` name, and the check's full name,
  *   which is its row on the board and its bar on the meter. "and one more"
- *   names no check and stays `text`.
+ *   names no check and stays `text`. `tail` is only ever set by `glueTails`:
+ *   the punctuation that follows the name, which the band keeps on the
+ *   name's line.
  * - `basis`: "(on 10 of 11 checks)", without the space before it.
  */
 export type ReadPart =
 	| { kind: 'text'; text: string }
 	| { kind: 'stance'; text: string; tone: 'bull' | 'bear' | 'ink' }
-	| { kind: 'check'; text: string; check: string }
+	| { kind: 'check'; text: string; check: string; tail?: string }
 	| { kind: 'basis'; text: string };
 
 export interface Read {
@@ -144,7 +146,36 @@ export function scaleLabel(stance: string, step: number): string {
 
 /** The parts joined: what `sentence` is. */
 export function joinParts(parts: readonly ReadPart[]): string {
-	return parts.map((p) => p.text).join('');
+	return parts.map((p) => (p.kind === 'check' ? p.text + (p.tail ?? '') : p.text)).join('');
+}
+
+/** Punctuation that must stay with the word before it (#418). */
+const TAIL = /^[,;.:]+/;
+
+/**
+ * The parts, with the punctuation after each named check moved onto the
+ * check as its `tail` (#418). A named check is a button, and a button lays
+ * out as an inline-block whatever `display` it is given, so a browser may
+ * break the line between it and the comma after it: "…two more are bearish;
+ * RSI" over ", analysts and one more…". The band draws a check and its tail
+ * in one `nowrap` span, which cannot be broken. Joined, the result is still
+ * exactly `sentence`; `read().parts` itself is unchanged.
+ */
+export function glueTails(parts: readonly ReadPart[]): ReadPart[] {
+	const out: ReadPart[] = [];
+	for (const p of parts) {
+		const last = out[out.length - 1];
+		if (p.kind === 'text' && last?.kind === 'check' && !last.tail) {
+			const tail = TAIL.exec(p.text)?.[0];
+			if (tail) {
+				out[out.length - 1] = { ...last, tail };
+				if (p.text.length > tail.length) out.push(text(p.text.slice(tail.length)));
+				continue;
+			}
+		}
+		out.push(p);
+	}
+	return out;
 }
 
 const text = (t: string): ReadPart => ({ kind: 'text', text: t });
