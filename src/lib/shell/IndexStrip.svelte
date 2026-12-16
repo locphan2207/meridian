@@ -3,6 +3,7 @@
 	import { wholeInside } from '$lib/domain/stripFit';
 	import { INDEX_SYMBOLS, indexFunds } from '$lib/state/indexFunds.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import { feed } from '$lib/state/feed.svelte';
 
 	/*
 	 * The four index funds in the top bar, from 1280 up (#203): each its symbol
@@ -59,7 +60,7 @@
 	});
 </script>
 
-<div class="strip" bind:this={strip} role="group" aria-label="Index funds">
+<div class="strip" class:stale={feed.stale} bind:this={strip} role="group" aria-label="Index funds">
 	{#each funds as fund, i (fund.symbol)}
 		<a
 			href={`/terminal/${fund.symbol}`}
@@ -91,6 +92,11 @@
 		overflow: hidden;
 		font-size: var(--text-caption);
 		white-space: nowrap;
+	}
+
+	/* A lost feed dims the funds with the workspace beneath (#425). */
+	.strip.stale {
+		opacity: var(--opacity-stale);
 	}
 
 	/* 24px tall in the box itself, so the strip's clip never cuts the press. */
