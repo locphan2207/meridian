@@ -4,12 +4,13 @@
 	import { live } from '$lib/state/live.svelte';
 	import { screener } from '$lib/state/screener.svelte';
 	import type { ScreenColumn } from '$lib/data/api';
+	import { SECTOR_LABEL, SECTOR_NOTE } from '$lib/domain/marketScreen';
 
 	let { onopen }: { onopen: (symbol: string) => void } = $props();
 
 	const COLUMNS: { key: ScreenColumn; label: string; align: 'left' | 'right' }[] = [
 		{ key: 'sym', label: 'Symbol', align: 'left' },
-		{ key: 'sector', label: 'Sector', align: 'left' },
+		{ key: 'sector', label: SECTOR_LABEL, align: 'left' },
 		{ key: 'px', label: 'Last', align: 'right' },
 		{ key: 'pct', label: 'Chg %', align: 'right' },
 		{ key: 'cap', label: 'Mkt cap', align: 'right' },
@@ -42,7 +43,10 @@
 			role="columnheader"
 			aria-sort={sorted ? (screener.query.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
 		>
-			<button class="th" class:active={sorted} class:end={col.align === 'right'} onclick={() => sortBy(col.key)}>
+			<button
+				class="th"
+				title={col.key === 'sector' ? SECTOR_NOTE : undefined}
+				class:active={sorted} class:end={col.align === 'right'} onclick={() => sortBy(col.key)}>
 				{col.label}
 				{#if sorted}
 					<svg class="arrow" viewBox="0 0 8 8" aria-hidden="true">
