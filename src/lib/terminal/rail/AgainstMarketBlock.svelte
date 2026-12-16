@@ -143,8 +143,7 @@
 		     label does not repeat it; the tag is one unbreakable run, so a narrow rail
 		     wraps before "Pre-market", never inside it. -->
 		<span class="section-label"
-			>Against its market{#if tag}
-				· <span class="tag">{tag}</span>{/if}</span
+			>Against its market{#if tag}{' '}·{' '}<span class="tag">{tag}</span>{/if}</span
 		>
 	</div>
 

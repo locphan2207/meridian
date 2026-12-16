@@ -103,8 +103,7 @@
 <section class="block island index-funds" aria-label="Index funds">
 	<div class="head">
 		<span class="section-label"
-			>Index funds{#if tag}
-				· <span class="tag">{tag}</span>{/if}</span
+			>Index funds{#if tag}{' '}·{' '}<span class="tag">{tag}</span>{/if}</span
 		>
 	</div>
 
