@@ -100,6 +100,19 @@ describe('company() with the quote and summary pages failing', () => {
 		const r = await company(sym);
 		expect(r!.sharesOutstanding).toBeUndefined();
 		expect(r!.marketCap).toBeUndefined();
+		// No row is absent, not failed: nothing to report, held the hour.
+		expect(r!.partial).not.toContain('screener');
+	});
+
+	it('names a failed screener feed in partial, with no cap — failed, not absent (#405)', async () => {
+		reads.quote.mockResolvedValue({ symbol: sym, name: 'NVIDIA Corporation', px: 180 });
+		reads.summary.mockResolvedValue({ symbol: sym, marketCap: 4_400_000_000_000 });
+		reads.screenerRow.mockRejectedValue(vendorFault('nasdaq/screener'));
+
+		const r = await company(sym);
+		expect(r!.partial).toEqual(['screener']);
+		expect(r!.sharesOutstanding).toBeUndefined();
+		expect(r!.marketCap).toBeUndefined();
 	});
 
 		it('answers 502 in the upstream’s words when every identity read failed, never 404', async () => {
