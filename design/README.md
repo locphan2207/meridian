@@ -1173,6 +1173,17 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-16 — A projected earnings date keeps its "est."** (`StripCell.estimated`
+  in `domain/quote.ts`, `terminal/QuoteHeader.svelte`; #403). The strip's Earnings
+  cell was one string, "Feb 04 est.", and its ellipsis cut the qualifier first:
+  "Feb …" at 1660, "Feb 04 e…" at 1280, a bare date that read as announced. The
+  cell now carries the date and an `estimated` flag apart, and the header draws
+  "est." as its own small muted mark beside the date, with a title and a
+  screen-reader "estimated". If space ever runs out the date's ellipsis goes
+  first, never the qualifier; the fourth column is a little wider so neither
+  shortens from 1024 up. A confirmed date is unchanged; the phone's Earnings tab
+  already says "projected".
+
 - **2026-12-16 — The map's counts meet** (`domain/heat.ts` `breadthRemainder`,
   `mapSentence`; #406). "79 of 502 names green" beside "503 names" was not a
   name missing a colour: WRB was priced and exactly unchanged, which is neither
