@@ -1,6 +1,8 @@
 import { describe as group, expect, it } from 'vitest';
 import type { ApiScreenRow } from '$lib/data/api';
 import {
+	COLUMNS,
+	SECTOR_NOTE,
 	describe,
 	describeParts,
 	PRESETS,
@@ -157,8 +159,11 @@ group('words', () => {
 		expect(describe({ column: 'cap', op: 'gte', value: '1000000000000' })).toBe('Market cap ≥ $1T');
 		expect(describe({ column: 'pct', op: 'lte', value: '-3' })).toBe('Chg % ≤ -3%');
 		expect(describe({ column: 'sector', op: 'is', value: 'Technology|Finance' })).toBe(
-			'Sector is Technology or Finance'
+			'Nasdaq sector is Technology or Finance'
 		);
+		// The URL token stays `sector`; only the words say whose scheme it is (#404).
+		expect(COLUMNS.sector.label).toBe('Nasdaq sector');
+		expect(SECTOR_NOTE).toMatch(/not GICS/);
 		expect(describe({ column: 'verdict', op: 'not', value: 'BEARISH|NEUTRAL' })).toBe(
 			'Signal is not Bearish or Neutral'
 		);

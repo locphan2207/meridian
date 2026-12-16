@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barExtent, contextTag, daysUntil, relativeSentence, sectorOf, sparkline, yieldAt } from './relative';
+import { barExtent, contextTag, dashForNoLine, daysUntil, linesCaption, relativeSentence, sectorOf, sparkline, yieldAt } from './relative';
 
 const name = (symbol: string) => ({ symbol, name: symbol, industry: '', weight: 1 });
 
@@ -180,5 +180,26 @@ describe('contextTag', () => {
 
 	it('says nothing before the tape has answered', () => {
 		expect(contextTag(undefined)).toBeUndefined();
+	});
+});
+
+describe('dashForNoLine', () => {
+	it('dashes a missing line only in the session, where it means absent', () => {
+		expect(dashForNoLine('regular')).toBe(true);
+		expect(dashForNoLine(undefined)).toBe(true);
+	});
+
+	it('leaves the cell empty before the open, after the close and overnight', () => {
+		for (const s of ['pre', 'post', 'night', 'closed'] as const) expect(dashForNoLine(s)).toBe(false);
+	});
+});
+
+describe('linesCaption', () => {
+	it('keeps "regular session only" when lines are drawn', () => {
+		expect(linesCaption(true)).toBe('the lines are the regular session only');
+	});
+
+	it('says where the lines begin when none is drawn', () => {
+		expect(linesCaption(false)).toBe("the lines are the regular session's, drawn from the open");
 	});
 });
