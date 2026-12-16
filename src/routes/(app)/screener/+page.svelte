@@ -7,7 +7,7 @@
 	import FilterBar from '$lib/screener/FilterBar.svelte';
 	import ScreenerTable from '$lib/screener/ScreenerTable.svelte';
 	import NoMatches from '$lib/screener/NoMatches.svelte';
-	import { COLUMNS } from '$lib/domain/marketScreen';
+	import { COLUMNS, usesLegacySpelling } from '$lib/domain/marketScreen';
 	import { sessionDay } from '$lib/domain/session';
 	import { screener } from '$lib/state/screener.svelte';
 	import { selection } from '$lib/state/selection.svelte';
@@ -26,6 +26,10 @@
 		// Tracks the address alone: `fromUrl` and `load` read the state they write.
 		untrack(() => {
 			screener.fromUrl(params);
+			// A bookmark from before #417 spells Today as `verdict`: same screen, new address.
+			if (!screener.invalid && usesLegacySpelling(params)) {
+				void goto(screener.href(screener.query), { replaceState: true, keepFocus: true, noScroll: true });
+			}
 			screener.load();
 		});
 	});

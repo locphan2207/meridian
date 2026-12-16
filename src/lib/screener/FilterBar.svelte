@@ -72,7 +72,7 @@
 	const choices = $derived(
 		column === 'sector'
 			? screener.sectors
-			: column === 'exchange' || column === 'verdict'
+			: column === 'exchange' || column === 'today'
 				? (spec.values ?? [])
 				: undefined
 	);
