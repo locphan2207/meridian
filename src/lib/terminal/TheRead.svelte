@@ -320,20 +320,21 @@
 	}
 
 	/*
-	 * A named check: a word in the sentence that is also a button onto its
-	 * row on the board, so it keeps the sentence's face and size and is told
-	 * apart by a dotted underline alone. Inline, among the words; the
-	 * keyboard's ring is the global `:focus-visible`.
+	 * A button is an inline-block whatever `display` says, so the line may
+	 * break between it and the comma after it. The check and that punctuation
+	 * share this span, which cannot break (#418). The span's `nowrap` is inherited by
+	 * the button's own text, so `.check` sets `white-space: normal` to let a
+	 * multi-word name still wrap as it did.
 	 */
 	.glue {
 		white-space: nowrap;
 	}
 
 	/*
-	 * A button is an inline-block whatever `display` says, so the line may
-	 * break between it and the comma after it. The check and that punctuation
-	 * share this span, which cannot break (#418); the name itself still wraps
-	 * as it did.
+	 * A named check: a word in the sentence that is also a button onto its
+	 * row on the board, so it keeps the sentence's face and size and is told
+	 * apart by a dotted underline alone. Inline, among the words; the
+	 * keyboard's ring is the global `:focus-visible`.
 	 */
 	.check {
 		white-space: normal;
