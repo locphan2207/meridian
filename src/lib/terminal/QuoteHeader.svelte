@@ -472,8 +472,8 @@
 		min-width: 0;
 		margin: 0;
 		display: grid;
-		/* The third column is the range bar's, so it is the wider one. */
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
+		/* The third column is the range bar's, the fourth holds a projected date and its "est." (#403). */
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.3fr);
 		gap: 12px 16px;
 	}
 
