@@ -22,18 +22,18 @@
 		gap: 9px;
 		height: 30px;
 		padding: 0 14px;
-		background: oklch(0.65 0.2 25 / 0.16);
-		border-bottom: 1px solid oklch(0.65 0.2 25 / 0.4);
+		background: var(--notice-wash);
+		border-bottom: 1px solid var(--notice-edge);
 		font-size: var(--text-ui);
 	}
 
-	/* On the desk, a pane like the regions around it (#193): the same tint,
+	/* On the desk, a pane like the regions around it (#193): the same wash,
 	   its edge drawn inside rather than as a rule under the top bar. */
 	@media (min-width: 768px) {
 		.banner {
 			border-bottom: none;
 			border-radius: var(--r-frame);
-			box-shadow: inset 0 0 0 1px oklch(0.65 0.2 25 / 0.4);
+			box-shadow: inset 0 0 0 1px var(--notice-edge);
 		}
 	}
 
@@ -41,10 +41,10 @@
 		width: 7px;
 		height: 7px;
 		border-radius: 50%;
-		background: var(--down);
+		background: var(--notice);
 		display: block;
 		flex: none;
-		animation: pulse 1600ms linear infinite;
+		animation: pulse var(--dur-pulse) linear infinite;
 	}
 
 	@keyframes pulse {
