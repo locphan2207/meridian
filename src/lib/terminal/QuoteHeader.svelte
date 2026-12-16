@@ -242,6 +242,15 @@
 						</span>
 						<span>{stat.range.high}</span>
 					</dd>
+				{:else if stat.estimated}
+					<!-- A projected date: the qualifier is a mark of its own, so an
+					     ellipsis can only ever shorten the date. -->
+					<dd class="v dated">
+						<span class="date">{stat.v}</span>
+						<span class="est" title="Estimated: projected from past report dates, not announced by the company">
+							<span aria-hidden="true">est.</span><span class="sr">estimated</span>
+						</span>
+					</dd>
 				{:else}
 					<dd class="v" class:none={stat.v === NONE}>{stat.v}</dd>
 				{/if}
@@ -488,6 +497,37 @@
 
 	.v.none {
 		color: var(--ink-caption);
+	}
+
+	/*
+	 * A projected date (#403): the date gives way (to "Feb …") before the
+	 * qualifier does, and the qualifier is muted and small, beside it.
+	 */
+	.dated {
+		display: flex;
+		align-items: baseline;
+		gap: 4px;
+	}
+
+	.dated .date {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.est {
+		flex: none;
+		font-size: var(--text-label);
+		color: var(--ink-caption);
+	}
+
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 
 	/*
