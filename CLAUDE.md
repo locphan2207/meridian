@@ -304,7 +304,15 @@ report (`sameReport`); otherwise both are left out, never one report's date besi
 another's number, and the check judges the level without a change. No finviz row,
 no shares short on it, or a run over a week old is no short interest: a dash and
 "Not reported". The SEC's cover-page share count that measured it before (PR #163)
-is no longer read. Overview's profile follows the same rule: the headquarters
+is no longer read. Market cap is Nasdaq's share count times the price store's
+price (#405, `domain/marketCap.ts`): the count is the screener feed's cap over
+that row's own close — the quote summary carries the same count to the share,
+but states its cap at Nasdaq's latest trade, extended and overnight included —
+so the header and Key statistics (`ApiCompany.sharesOutstanding` at the
+headline's price) and the screener's column, filter and presets (the row's
+`marketCap`, at its `px`) and the map's hover card state one figure at one
+price. A fund has no count in that feed, so it has no cap. No count or no price is
+no cap, never the summary's figure. Overview's profile follows the same rule: the headquarters
 is the business address the company files with the SEC, not Wikidata's (which
 for Apple is "Apple Park" beside "Cupertino"), and Wikidata answers only what
 no filing or listing publishes — inception, founders, the current CEO, the
@@ -1389,7 +1397,8 @@ and the map tile's hover hairline are kept under it; everything else goes.
   (owner's report, November 2026). Tiles are sized by index weight, per share class, so Alphabet is
   not counted twice. The prices are the price store's (`prices.prices(members)`,
   every member in its fast tier), so the map makes no price read of its own;
-  the screener feed, cached for hours, gives only the industry and company cap.
+  the screener feed, cached for hours, gives only the industry and the share count
+  behind the hover card's cap (at the store's price, as everywhere; #405).
   In the session a tile is the store's `live` move. Outside it no feed answers
   the last session's move for five hundred names, so the store's `close` basis
   joins two that each hold half — the batch quote's last close and the

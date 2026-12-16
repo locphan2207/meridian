@@ -119,8 +119,8 @@
 				})
 	);
 
-	const cellPending = (from: 'snapshot' | 'company'): boolean =>
-		from === 'company' ? companyPending : pending;
+	const cellPending = (from: 'snapshot' | 'company' | 'both'): boolean =>
+		from === 'company' ? companyPending : from === 'both' ? companyPending || pending : pending;
 </script>
 
 <!-- A stamp's time in the measure's face, its words in the UI's (#198). -->

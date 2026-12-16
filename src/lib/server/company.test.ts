@@ -75,7 +75,10 @@ describe('company() with the quote and summary pages failing', () => {
 		expect(r).not.toBeNull();
 		expect(r!.partial).toEqual(['quote', 'summary']);
 		expect(r!.name).toBe('NVIDIA Corporation');
-		expect(r!.marketCap).toBe(4_005_179_000_000);
+		// The screener row's share count stands, whatever the summary did (#405);
+		// no store under Vitest, so no price to state the cap at.
+		expect(r!.sharesOutstanding).toBe(24_594_283_083);
+		expect(r!.marketCap).toBeUndefined();
 		expect(r!.peTTM).toBe(20.6);
 		expect(r!.targets?.analystCount).toBe(39);
 		expect(r!.returns?.d5).toBeCloseTo((189 / 184 - 1) * 100);
@@ -87,7 +90,32 @@ describe('company() with the quote and summary pages failing', () => {
 		expect(res.status).toBe(200);
 	});
 
-	it('answers 502 in the upstream’s words when every identity read failed, never 404', async () => {
+	it('states no cap for a name the screener feed does not list, whatever the summary says (#405)', async () => {
+		// A fund: the summary prices a cap at Nasdaq's latest trade, a price the
+		// page does not show; the feed (common stock only) has no share count.
+		reads.quote.mockResolvedValue({ symbol: sym, name: 'SPDR S&P 500 ETF Trust', px: 680 });
+		reads.summary.mockResolvedValue({ symbol: sym, marketCap: 597_457_924_462 });
+		reads.screenerRow.mockResolvedValue(undefined);
+
+		const r = await company(sym);
+		expect(r!.sharesOutstanding).toBeUndefined();
+		expect(r!.marketCap).toBeUndefined();
+		// No row is absent, not failed: nothing to report, held the hour.
+		expect(r!.partial).not.toContain('screener');
+	});
+
+	it('names a failed screener feed in partial, with no cap — failed, not absent (#405)', async () => {
+		reads.quote.mockResolvedValue({ symbol: sym, name: 'NVIDIA Corporation', px: 180 });
+		reads.summary.mockResolvedValue({ symbol: sym, marketCap: 4_400_000_000_000 });
+		reads.screenerRow.mockRejectedValue(vendorFault('nasdaq/screener'));
+
+		const r = await company(sym);
+		expect(r!.partial).toEqual(['screener']);
+		expect(r!.sharesOutstanding).toBeUndefined();
+		expect(r!.marketCap).toBeUndefined();
+	});
+
+		it('answers 502 in the upstream’s words when every identity read failed, never 404', async () => {
 		reads.quote.mockRejectedValue(vendorFault('nasdaq/info'));
 		reads.summary.mockRejectedValue(vendorFault('nasdaq/summary'));
 		reads.bars.mockRejectedValue(vendorFault('nasdaq/historical'));
