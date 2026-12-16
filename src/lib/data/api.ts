@@ -1047,8 +1047,10 @@ export interface ApiFearGreed {
  * the Select Sector SPDR that holds each name (`server/sources/ssga.ts`). The
  * industry is Nasdaq's label for the company, nested under the GICS sector it
  * does not belong to a scheme with; and `marketCap` is Nasdaq's whole-company
- * figure, which counts Alphabet's two share classes once each at full size and
- * is therefore not what the tiles are sized by.
+ * share count at the price store's price — the terminal header's and the
+ * screener's figure (`domain/marketCap.ts`, #405) — which counts Alphabet's two
+ * share classes once each at full size and is therefore not what the tiles are
+ * sized by.
  *
  * **`weight` is index weight, in percent of SPY.** It is the tile's area, and
  * per share class, so GOOGL and GOOG are each their own line rather than two
@@ -1088,7 +1090,7 @@ export interface ApiSectorHeat {
 		/** Weight in the index, in percent. The tile's area. */
 		weight: number;
 		pct?: number;
-		/** The whole company's market cap, in whole currency units. */
+		/** The whole company's market cap, whole currency units: shares at the store's price. Absent without either. */
 		marketCap?: number;
 	}[];
 }

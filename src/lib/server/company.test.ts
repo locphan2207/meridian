@@ -90,7 +90,19 @@ describe('company() with the quote and summary pages failing', () => {
 		expect(res.status).toBe(200);
 	});
 
-	it('answers 502 in the upstream’s words when every identity read failed, never 404', async () => {
+	it('states no cap for a name the screener feed does not list, whatever the summary says (#405)', async () => {
+		// A fund: the summary prices a cap at Nasdaq's latest trade, a price the
+		// page does not show; the feed (common stock only) has no share count.
+		reads.quote.mockResolvedValue({ symbol: sym, name: 'SPDR S&P 500 ETF Trust', px: 680 });
+		reads.summary.mockResolvedValue({ symbol: sym, marketCap: 597_457_924_462 });
+		reads.screenerRow.mockResolvedValue(undefined);
+
+		const r = await company(sym);
+		expect(r!.sharesOutstanding).toBeUndefined();
+		expect(r!.marketCap).toBeUndefined();
+	});
+
+		it('answers 502 in the upstream’s words when every identity read failed, never 404', async () => {
 		reads.quote.mockRejectedValue(vendorFault('nasdaq/info'));
 		reads.summary.mockRejectedValue(vendorFault('nasdaq/summary'));
 		reads.bars.mockRejectedValue(vendorFault('nasdaq/historical'));
