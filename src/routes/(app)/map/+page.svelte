@@ -9,7 +9,7 @@
 	import ViewScroll from '$lib/ui/ViewScroll.svelte';
 	import MarketMap from '$lib/map/MarketMap.svelte';
 	import HeatLegend from '$lib/map/HeatLegend.svelte';
-	import { heatGroups, mapSentence, overlayMoves } from '$lib/domain/heat';
+	import { breadthRemainder, heatGroups, mapSentence, overlayMoves } from '$lib/domain/heat';
 	import { closeBasis, closeTag } from '$lib/domain/session';
 	import { monthDay } from '$lib/domain/format';
 	import { MAP_UNIVERSE } from '$lib/data/api';
@@ -115,6 +115,18 @@
 	const advancing = $derived(overview?.advancing ?? 0);
 	const declining = $derived(overview?.declining ?? 0);
 	const unpriced = $derived(overview?.unpriced ?? 0);
+	// What breadth leaves out, and which names: the footer says it in words and
+	// a title lists the symbols, so 503 members and 79 + 423 meet.
+	const remainder = $derived(
+		breadthRemainder({ unchanged: overview?.unchanged, unpriced })
+	);
+	const remainderNames = $derived(
+		(overview?.sectors ?? [])
+			.flatMap((s) => s.names)
+			.filter((n) => n.pct === undefined || n.pct === 0)
+			.map((n) => n.symbol)
+			.join(', ')
+	);
 
 	/*
 	 * What the colours measure: the regular session's move, at every hour.
@@ -219,9 +231,7 @@
 				{MAP_UNIVERSE}, {tileCount < members ? `largest ${tileCount} of ${members}` : `${members}`} names
 				· {sectors.length} sectors · breadth {advancing.toLocaleString(
 					'en-US'
-				)} up / {declining.toLocaleString('en-US')} down{unpriced
-					? ` · ${unpriced} without a move`
-					: ''} · area by index weight, colour by {frame
+				)} up / {declining.toLocaleString('en-US')} down{#each remainder as clause (clause)}{' '}· <span title={remainderNames}>{clause}</span>{/each} · area by index weight, colour by {frame
 					? `${replayBasis(replay.entry?.previous)} · today's members and weights`
 					: basis} · members and sectors from State Street's SPDR
 				holdings{overview?.membersAsOf ? ` of ${monthDay(overview.membersAsOf)}` : ''}, industries as

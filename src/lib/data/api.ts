@@ -1132,6 +1132,8 @@ export interface ApiOverview {
 	unpriced: number;
 	advancing: number;
 	declining: number;
+	/** Members whose move is exactly zero: priced, neither up nor down. */
+	unchanged: number;
 	sectors: ApiSectorHeat[];
 	/**
 	 * Why the map has nothing to draw, in the failing upstream's words — State

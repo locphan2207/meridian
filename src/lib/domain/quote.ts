@@ -129,6 +129,13 @@ export type StripCell = {
 	 * this one when the low or the high is — the cell is then a dash, no bar.
 	 */
 	range?: WeekRange;
+	/**
+	 * The cell's date is a projection, not an announcement. A flag beside `v`
+	 * rather than words inside it, so the header can draw the qualifier as a
+	 * mark of its own and an ellipsis on the date never reaches it. Absent on
+	 * every other cell, and on a confirmed date.
+	 */
+	estimated?: true;
 };
 
 export interface WeekRange {
@@ -176,16 +183,20 @@ export function quoteView(view: SymbolView | undefined): QuoteView {
 			// Nasdaq's shares at the headline price, as the screener's row (#405).
 			{ k: 'Mkt cap', v: cap(capAt(c?.sharesOutstanding, view?.px)), from: 'company' },
 			weekRangeCell(view?.px, c?.week52Low, c?.week52High),
-			{ k: 'Earnings', v: nextDate(c?.earnings), from: 'company' }
+			{ k: 'Earnings', v: nextDate(c?.earnings), from: 'company', ...estimatedFlag(c?.earnings) }
 		],
 		session
 	};
 }
 
-/** The next report's date, marked when it is a projection rather than an announcement. */
+/** The next report's date alone; whether it is a projection travels as `estimated`. */
 function nextDate(earnings: ApiEarningsDate | undefined): string {
-	if (!earnings) return NONE;
-	return earnings.estimated ? `${monthDay(earnings.date)} est.` : monthDay(earnings.date);
+	return earnings ? monthDay(earnings.date) : NONE;
+}
+
+/** `{ estimated: true }` for a projected date, else nothing: never a false flag. */
+function estimatedFlag(earnings: ApiEarningsDate | undefined): { estimated?: true } {
+	return earnings?.estimated ? { estimated: true } : {};
 }
 
 function afterHoursOf(extended: ApiExtended | undefined): AfterHours | undefined {
