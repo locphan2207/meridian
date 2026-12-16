@@ -1173,6 +1173,37 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-16 — A projected earnings date keeps its "est."** (`StripCell.estimated`
+  in `domain/quote.ts`, `terminal/QuoteHeader.svelte`; #403). The strip's Earnings
+  cell was one string, "Feb 04 est.", and its ellipsis cut the qualifier first:
+  "Feb …" at 1660, "Feb 04 e…" at 1280, a bare date that read as announced. The
+  cell now carries the date and an `estimated` flag apart, and the header draws
+  "est." as its own small muted mark beside the date, with a title and a
+  screen-reader "estimated". If space ever runs out the date's ellipsis goes
+  first, never the qualifier; the fourth column is a little wider so neither
+  shortens from 1024 up. A confirmed date is unchanged; the phone's Earnings tab
+  already says "projected".
+
+- **2026-12-16 — The rail's session labels** (`terminal/rail/AgainstMarketBlock.svelte`,
+  `IndexFundsBlock.svelte`, `domain/relative.ts`; #407, #408). Pre-market the
+  "Against its market" label broke at the hyphen of "Pre-market", and every
+  Index Funds row showed a lone dash where the session line goes. The tag is now
+  one no-wrap run, so a narrow rail wraps before it and never inside it, and the
+  label drops the symbol, which already heads the block's first row. Outside the
+  session a fund with no line leaves its cell empty (owner's option 2: a slot
+  that is expected to be empty is not an absence); the dash stays for a failed or
+  empty read during the session. The caption says the lines are the regular
+  session's, drawn from the open, when none is drawn.
+- **2026-12-16 — Three literal colours become tokens** (#409; `--dial-neutral`,
+  `--drawer-shadow`, `--drawer-scrim`, `--chart-tv-grid` in `tokens.css`). The
+  Fear & Greed dial's middle tone, the overlay drawer's shadow and scrim, and the
+  TradingView iframe's background and grid were literals. The owner's call: no
+  visual change, so each token holds today's value (`#8ae6f2`; 0.4 black for
+  both drawer values, not the 0.55–0.6 of `--overlay-shadow` / `--search-scrim`).
+  TradingView, which takes strings, reads `--panel` and the grid token from the
+  computed style at mount. None of the four follows a theme yet; `--dial-neutral`
+  is the one a light theme should re-pick.
+
 - **2026-12-16 — The screener's sector says whose it is** (#404;
   `domain/marketScreen.ts` `SECTOR_LABEL`, `ScreenerTable`, `FilterBar`). TSLA
   read "Industrials" in the screener beside the map's Consumer Discretionary:

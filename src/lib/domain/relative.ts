@@ -45,6 +45,28 @@ export function contextTag(session: TapeSession | undefined): string | undefined
 	return session === 'regular' ? 'Today' : sessionTag(session);
 }
 
+/**
+ * Whether a fund with no line should draw a dash. Only during the session,
+ * where a failed or empty read means "absent"; before the open, after the
+ * close and overnight no line is *expected* for a fund the session has not
+ * traded, so the cell is left empty, not dashed. Before the tape has named
+ * the session, a missing line is still an absence.
+ */
+export function dashForNoLine(session: TapeSession | undefined): boolean {
+	return session === undefined || session === 'regular';
+}
+
+/**
+ * The caption's clause about the lines, outside the session: the lines are
+ * the regular session's, so with none drawn it says when they start rather
+ * than describing a line that is not there.
+ */
+export function linesCaption(drawn: boolean): string {
+	return drawn
+		? 'the lines are the regular session only'
+		: "the lines are the regular session's, drawn from the open";
+}
+
 /** The Select Sector SPDR that holds a name, and the GICS sector it is. */
 export interface SectorOf {
 	fund: string;
