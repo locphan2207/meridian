@@ -382,7 +382,7 @@
 		min-width: 0;
 		margin: 0 auto;
 		padding: 0 10px;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		background: var(--showcase-window-address);
 		color: var(--ink-label);
 		font-size: var(--text-tag);
@@ -450,7 +450,7 @@
 
 		.btn.secondary {
 			color: var(--ink-body);
-			box-shadow: inset 0 0 0 1px var(--ink-border);
+			box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		}
 
 		.btn.secondary:hover {

@@ -144,7 +144,7 @@
 		min-height: 52px;
 		padding-top: 6px;
 		padding-bottom: 6px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		font-size: var(--text-row);
 	}
 

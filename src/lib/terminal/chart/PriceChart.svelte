@@ -881,7 +881,7 @@
 		flex: none;
 		margin: 0 0 2px;
 		font-size: var(--text-label);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	/* A phone: 240 was the chart before #205 put the mean toggles on a line
@@ -911,25 +911,25 @@
 	}
 
 	.grid {
-		stroke: var(--ink-rule-faint);
+		stroke: var(--ink-line-faint);
 		stroke-width: 1;
 	}
 
 	.price-tick {
 		font-family: var(--font-num);
 		font-size: var(--text-label);
-		fill: var(--ink-caption);
+		fill: var(--ink-label);
 		text-anchor: end;
 	}
 
 	.time-tick {
 		font-family: var(--font-num);
 		font-size: var(--text-label);
-		fill: var(--ink-caption);
+		fill: var(--ink-label);
 	}
 
 	.baseline {
-		stroke: var(--ink-border);
+		stroke: var(--ink-line-strong);
 		stroke-width: 1;
 		stroke-dasharray: 3 4;
 	}
@@ -995,7 +995,7 @@
 	}
 
 	.crosshair {
-		stroke: var(--ink-border);
+		stroke: var(--ink-line-strong);
 		stroke-width: 1;
 	}
 
@@ -1022,7 +1022,7 @@
 		gap: 1px;
 		padding: 6px 9px;
 		background: var(--raised);
-		border: 1px solid var(--ink-rule);
+		border: 1px solid var(--ink-line);
 		border-radius: var(--r-chip);
 		pointer-events: none;
 		white-space: nowrap;
@@ -1111,9 +1111,9 @@
 		grid-auto-flow: column;
 		place-items: center;
 		gap: 2px;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		background: var(--panel);
-		box-shadow: inset 0 0 0 1px var(--ink-border);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 	}
 
 	.pin-head.stack {
@@ -1134,7 +1134,7 @@
 	.pin-stem {
 		width: 1px;
 		height: 8px;
-		background: var(--ink-border);
+		background: var(--ink-line-strong);
 	}
 
 	.pin-ring {
@@ -1177,7 +1177,7 @@
 		padding: 0 8px;
 		border-radius: var(--r-chip);
 		background: var(--raised);
-		box-shadow: inset 0 0 0 1px var(--ink-border-faint);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
 		font-size: var(--text-small);
 		color: var(--ink-secondary);
 		white-space: nowrap;
@@ -1250,7 +1250,7 @@
 		place-items: center;
 		border-radius: var(--r-round);
 		background: var(--raised);
-		box-shadow: inset 0 0 0 1px var(--ink-border);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		font-family: var(--font-num);
 		font-size: var(--text-label);
 		font-weight: 500;
@@ -1303,6 +1303,6 @@
 	.empty {
 		margin: 0;
 		font-size: var(--text-ui);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 </style>

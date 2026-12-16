@@ -127,7 +127,7 @@
 		gap: 10px;
 		margin: 0 12px;
 		padding: 5px 0;
-		border-bottom: 1px solid var(--ink-rule-faint);
+		border-bottom: 1px solid var(--ink-line-faint);
 		font-size: var(--text-row);
 	}
 
@@ -151,7 +151,7 @@
 		margin: 0 12px;
 		padding: 4px 0 6px;
 		font-size: var(--text-caption);
-		color: var(--ink-caption-dim);
-		border-bottom: 1px solid var(--ink-rule-faint);
+		color: var(--ink-label);
+		border-bottom: 1px solid var(--ink-line-faint);
 	}
 </style>

@@ -97,9 +97,9 @@
 		width: 190px;
 		padding: 0 8px 0 10px;
 		background: var(--raised);
-		border: 1px solid var(--ink-border-faint);
+		border: 1px solid var(--ink-line);
 		border-radius: var(--r-control);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 		font-size: var(--text-ui);
 		text-align: left;
 		transition: border-color var(--dur-hover) var(--ease);
@@ -120,7 +120,7 @@
 		font-family: var(--font-num);
 		flex: none;
 		padding: 1px 5px;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		background: var(--ink-hover);
 		color: var(--ink-label);
 		font-size: var(--text-micro);

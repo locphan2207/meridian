@@ -325,9 +325,9 @@
 		flex: none;
 		margin: 0;
 		padding: 9px 16px 11px;
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 		font-size: var(--text-caption);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	/*
@@ -379,13 +379,13 @@
 		flex-direction: column;
 		gap: 8px;
 		padding: 10px 16px;
-		border-bottom: 1px solid var(--ink-rule-soft);
+		border-bottom: 1px solid var(--ink-line);
 	}
 
 	.replay-strip {
 		flex: none;
 		padding: 0 12px;
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 		background: var(--panel);
 	}
 

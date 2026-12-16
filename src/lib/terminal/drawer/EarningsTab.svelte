@@ -638,7 +638,7 @@
 
 	.tile-label {
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.tile-value {
@@ -649,12 +649,12 @@
 	}
 
 	.tile-value.absent {
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.tile-of {
 		font-size: var(--text-ui);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	/* ---- Sections ---------------------------------------------------------- */
@@ -676,7 +676,7 @@
 
 	.sub {
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.spacer {
@@ -716,7 +716,7 @@
 		margin: 0 0 12px;
 		font-size: var(--text-caption);
 		line-height: 1.5;
-		color: var(--ink-caption);
+		color: var(--ink-label);
 		text-wrap: pretty;
 	}
 
@@ -749,7 +749,7 @@
 
 	.caveats li {
 		padding-top: 10px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		font-size: var(--text-caption);
 		line-height: 1.5;
 		color: var(--ink-secondary);
@@ -806,7 +806,7 @@
 
 	.reported-on {
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.verdict {
@@ -966,7 +966,7 @@
 		display: flex;
 		gap: 5px;
 		font-size: var(--text-earnings-bar);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.axis-labels span {
@@ -979,12 +979,12 @@
 	.revenue {
 		margin-top: 8px;
 		padding-top: 8px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		display: flex;
 		justify-content: space-between;
 		gap: 8px;
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.revenue .num {
@@ -1009,7 +1009,7 @@
 
 	.head-row {
 		padding: 0 0 5px;
-		border-bottom: 1px solid var(--ink-rule);
+		border-bottom: 1px solid var(--ink-line);
 	}
 
 	/*
@@ -1023,12 +1023,12 @@
 		font-size: var(--text-micro);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.body-row {
 		padding: 9px 0;
-		border-bottom: 1px solid var(--ink-rule-faint);
+		border-bottom: 1px solid var(--ink-line-faint);
 	}
 
 	.body-row:hover {
@@ -1110,7 +1110,7 @@
 	.reported {
 		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	.pair {
@@ -1122,7 +1122,7 @@
 	.est {
 		font-family: var(--font-num);
 		font-size: var(--text-row);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	.act {
@@ -1137,7 +1137,7 @@
 	}
 
 	.dim {
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	/* Direction is semantic and reserved — never the accent, and never applied

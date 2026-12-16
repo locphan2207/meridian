@@ -359,7 +359,7 @@
 	.row {
 		align-items: center;
 		min-height: 34px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		font-size: var(--text-row);
 	}
 
@@ -373,7 +373,7 @@
 	.shift {
 		display: block;
 		font-size: var(--text-label);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.name {
@@ -410,11 +410,11 @@
 	}
 
 	.dot.speech {
-		border: 1.4px solid var(--ink-mark-dim);
+		border: 1.4px solid var(--ink-mark-faint);
 	}
 
 	.dot.quiet {
-		background: var(--ink-mark-dim);
+		background: var(--ink-mark-faint);
 	}
 
 	.figure {
@@ -461,7 +461,7 @@
 		gap: 8px;
 		margin: 14px 12px 0;
 		padding-top: 12px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		font-size: var(--text-caption);
 		line-height: 1.5;
 		color: var(--ink-secondary);

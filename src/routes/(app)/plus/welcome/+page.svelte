@@ -237,7 +237,7 @@
 		height: 11px;
 		margin: 0 2.5px;
 		border-radius: 50%;
-		border: 1.6px solid var(--ink-border);
+		border: 1.6px solid var(--ink-line-strong);
 	}
 
 	.ring.dashed {
@@ -271,7 +271,7 @@
 	.btn.outline {
 		color: var(--ink-body);
 		font-weight: 500;
-		box-shadow: inset 0 0 0 1px var(--ink-border);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 	}
 
 	.btn.outline:hover {

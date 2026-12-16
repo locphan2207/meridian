@@ -77,7 +77,7 @@
 		flex-direction: column;
 		gap: 7px;
 		padding: 16px 0;
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 	}
 
 	.skeleton-row:first-child {

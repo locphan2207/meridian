@@ -141,7 +141,7 @@
 	/* The token, as it will read in the text. */
 	.tag {
 		padding: 0 4px;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		font-size: var(--text-ui);
 		background: var(--tag-fill);
 		color: var(--tag-ink);
@@ -166,7 +166,7 @@
 		font-family: var(--font-num);
 		font-size: var(--text-tag);
 		padding: 1px 5px;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		background: var(--search-kbd);
 		color: var(--ink-secondary);
 	}

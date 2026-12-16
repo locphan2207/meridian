@@ -256,7 +256,7 @@
 
 	.caption {
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.group-head {
@@ -265,7 +265,7 @@
 		flex-wrap: wrap;
 		gap: 2px 10px;
 		padding: 10px 16px 6px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 	}
 
 	.group + .group .group-head {
@@ -318,7 +318,7 @@
 
 	.detail {
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.verdict {
@@ -362,7 +362,7 @@
 
 	.fg-note {
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 		text-align: center;
 	}
 

@@ -85,7 +85,7 @@
 		min-height: 34px;
 		padding: 6px 14px;
 		background: var(--panel);
-		box-shadow: inset 0 -1px 0 var(--ink-rule-soft);
+		box-shadow: inset 0 -1px 0 var(--ink-line);
 		font-size: var(--text-ui);
 		color: var(--ink-body);
 	}

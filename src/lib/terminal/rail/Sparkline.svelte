@@ -39,7 +39,7 @@
 	}
 
 	.base {
-		stroke: var(--ink-border);
+		stroke: var(--ink-line-strong);
 		stroke-width: 1;
 		stroke-dasharray: 2 3;
 		vector-effect: non-scaling-stroke;

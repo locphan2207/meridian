@@ -231,7 +231,7 @@
 		display: flex;
 		justify-content: space-between;
 		font-size: var(--text-label);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	.avg-text {

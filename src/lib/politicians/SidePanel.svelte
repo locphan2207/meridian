@@ -161,15 +161,15 @@
 		position: relative;
 		height: 8px;
 		margin-top: 4px;
-		border-radius: var(--r-pill);
-		background: var(--ink-rule-soft);
+		border-radius: var(--r-tag);
+		background: var(--ink-line);
 	}
 
 	.fill {
 		position: absolute;
 		inset: 0 auto 0 0;
 		width: calc(var(--share) * 100%);
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		background: var(--ink-secondary);
 	}
 

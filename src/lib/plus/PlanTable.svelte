@@ -91,11 +91,11 @@
 	}
 
 	tbody tr {
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 	}
 
 	tbody tr:last-child {
-		border-bottom: 1px solid var(--ink-rule-soft);
+		border-bottom: 1px solid var(--ink-line);
 	}
 
 	tbody th,
