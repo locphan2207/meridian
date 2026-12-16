@@ -8,8 +8,8 @@
 	 * One check's meter cell, alone (#201): a bar above the line for bullish,
 	 * below it for bearish, a pill on it for neutral, the same pill hollow for
 	 * no data — the band's four shapes at `GLYPH`, from the table every meter
-	 * draws from, so a Signal Board row is matched to its bar by shape and the
-	 * screener's verdict is the same mark.
+	 * draws from, so a Signal Board row is matched to its bar by shape. The
+	 * screener draws an arrow instead: its Today column is not Signal Read (#417).
 	 *
 	 * Boxes rather than SVG: the figures are whole or half pixels at a fixed
 	 * size, and a box takes the meter's radius token where an SVG rect would

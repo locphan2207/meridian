@@ -1,6 +1,5 @@
 <script lang="ts">
-	import SignalPill from '$lib/ui/SignalPill.svelte';
-	import { formatCap, type ScreenerName } from '$lib/domain/screenerQuery';
+	import { formatCap, TODAY_WORD, type ScreenerName } from '$lib/domain/screenerQuery';
 	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
 	import { rsiTrack } from '$lib/domain/rsiTrack';
 	import type { Tick } from '$lib/state/live.svelte';
@@ -116,7 +115,25 @@
 	</span>
 	<span class="cons" role="cell" data-absent={row.cons ? undefined : true}>{row.cons ?? NONE}</span>
 
-	<span class="signal" role="cell"><SignalPill verdict={row.verdict ?? 'ABSENT'} /></span>
+	<!-- Today: the day's move as an arrow and a word (#417). Not Signal Read's
+	     mark or words — an arrow in the gain or loss ink, a level dash for
+	     Mixed, a dash alone where there is no move. Decorative; the word says it. -->
+	<span class="today" role="cell" data-today={row.today} data-absent={row.today ? undefined : true}>
+		{#if row.today}
+			<svg class="move" viewBox="0 0 10 10" aria-hidden="true">
+				{#if row.today === 'UP'}
+					<path d="M5 1.5 8.5 6h-2.25v2.5h-2.5V6H1.5z" />
+				{:else if row.today === 'DOWN'}
+					<path d="M5 8.5 1.5 4h2.25V1.5h2.5V4H8.5z" />
+				{:else}
+					<rect x="1.5" y="4.25" width="7" height="1.5" rx="0.75" />
+				{/if}
+			</svg>
+			<span>{TODAY_WORD[row.today]}</span>
+		{:else}
+			{NONE}
+		{/if}
+	</span>
 
 	<span class="watch-cell" role="cell">
 		<button
@@ -278,9 +295,36 @@
 		color: var(--ink-label);
 	}
 
-	.signal {
-		display: flex;
+	.today {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		min-width: 0;
+		color: var(--ink-secondary);
+		white-space: nowrap;
+	}
+
+	.today[data-absent] {
+		color: var(--ink-label);
+	}
+
+	.today[data-today='UP'] {
+		color: var(--up-text);
+	}
+
+	.today[data-today='DOWN'] {
+		color: var(--down-text);
+	}
+
+	.move {
+		flex: none;
+		width: 10px;
+		height: 10px;
+		fill: currentColor;
+	}
+
+	.today[data-today='MIXED'] .move {
+		fill: var(--ink-label);
 	}
 
 	.watch-cell {
@@ -382,7 +426,7 @@
 	 * header is one row of buttons and this is the row component, and Svelte
 	 * scopes styles per file, so the shared template is duplicated rather than
 	 * abstracted. Change one, change the other. Every cell is this file's own
-	 * element now (the Signal cell wraps `SignalPill`), so no `:global()`.
+	 * element now, the Today cell's arrow included, so no `:global()`.
 	 */
 	@media (max-width: 767px) {
 		.row {

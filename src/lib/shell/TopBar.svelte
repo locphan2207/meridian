@@ -205,7 +205,7 @@
 			width: 150px;
 		}
 
-		/* Five views since Politicians: the items give up 2px a side. */
+		/* Five views since Congress: the items give up 2px a side. */
 		.nav-item {
 			padding: 5px 8px;
 		}
