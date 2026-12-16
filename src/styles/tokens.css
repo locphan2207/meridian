@@ -45,6 +45,13 @@
 	--overlay: #1a1a17;
 	--overlay-shadow: 0 0 0 1px var(--hairline), 0 24px 60px rgb(0 0 0 / 0.6);
 
+	/* The rail's overlay drawer below the wide layout, and the scrim behind it
+	 * (#409). Lighter than `--overlay-shadow` / `--search-scrim` (0.4, not
+	 * 0.55–0.6) on purpose: they are today's values, kept so nothing moves.
+	 * Both are black, so neither follows a theme. */
+	--drawer-shadow: 8px 0 24px rgb(0 0 0 / 0.4);
+	--drawer-scrim: rgb(0 0 0 / 0.4);
+
 	/* Glass (#185, first used by the map's hover card in #206): a floating
 	 * element that sits over content rather than over a panel, so what is under
 	 * it shows through blurred. The board's values. The fill is `--raised`'s
@@ -142,6 +149,17 @@
 	 * still: it marks a date, not a price. */
 	--chart-mean: var(--ink-mark);
 	--chart-earnings-rule: rgb(var(--ink) / 0.32);
+
+	/* The Fear & Greed dial's middle tone: the arc and score between the
+	 * greed and fear halves (#409). Not `--accent` (chrome, #4fd6e8) nor
+	 * `--accent-text` (#9fe9f4); a cyan of its own, kept at today's value. It
+	 * is a data colour on `--panel`, so a light theme should re-pick it. */
+	--dial-neutral: #8ae6f2;
+
+	/* The TradingView iframe's grid line (#409), read at mount by
+	 * `TradingViewChart.svelte` since the widget takes a string, not a
+	 * `var()`. Its background is `--panel`. */
+	--chart-tv-grid: rgb(var(--ink) / 0.11);
 
 	/* The ink on the price tag, which is filled in the line's own colour.
 	 * Measured: 9.8:1 on `--up`, 5.8:1 on `--down` (AA wants 4.5);
