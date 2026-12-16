@@ -5,7 +5,7 @@ import { emptyView, withCompany } from '$lib/data/view';
 import type { Failure } from '$lib/domain/failure';
 import { meterOf, readFor, type MeterRead, type ReadInputs } from '$lib/domain/signalRead';
 import { partialRetryDelay } from '$lib/domain/partialBackoff';
-import { nextRead } from '$lib/domain/readQueue';
+import { droppedReads, nextRead } from '$lib/domain/readQueue';
 import type { Read } from '$lib/domain/theRead';
 import { bars } from './bars.svelte';
 import { company } from './company.svelte';
@@ -123,9 +123,30 @@ function pump(delay = 0): void {
 	}, delay);
 }
 
-async function inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
-	await new Promise<void>((go) => {
-		waiting.push({ key, go });
+/**
+ * Waits for the row's turn, then does the work. A row withdrawn while it
+ * waits — its read cancelled because the list no longer shows it (`want`) —
+ * leaves the queue and rejects as an abort, which `Resource` takes as a
+ * question withdrawn: nothing settles, so the row is asked afresh if it is
+ * listed again. A row whose turn has started is not withdrawn here.
+ */
+async function inTurn<T>(key: string, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+	await new Promise<void>((go, stop) => {
+		const turn = {
+			key,
+			go: () => {
+				signal.removeEventListener('abort', withdraw);
+				go();
+			}
+		};
+		const withdraw = () => {
+			const at = waiting.indexOf(turn);
+			if (at !== -1) waiting.splice(at, 1);
+			stop(new DOMException('Withdrawn from the read queue', 'AbortError'));
+		};
+		if (signal.aborted) return withdraw();
+		signal.addEventListener('abort', withdraw, { once: true });
+		waiting.push(turn);
 		pump();
 	});
 	try {
@@ -139,7 +160,7 @@ async function inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
 
 const reads = new Resource<ApiSignalRead>(
 	(symbol, signal) =>
-		inTurn(symbol, () => (provider.signalRead ? provider.signalRead(symbol, signal) : Promise.resolve(null))),
+		inTurn(symbol, signal, () => (provider.signalRead ? provider.signalRead(symbol, signal) : Promise.resolve(null))),
 	{ ttl: TTL_MS }
 );
 
@@ -205,6 +226,10 @@ class SignalReadsState {
 		// no-op signed out).
 		notes.loadIndex();
 		open = selected?.toUpperCase() ?? '';
+		// Rows still waiting from a list the rail no longer draws — the
+		// browser's before the account's answers, or the list switched away
+		// from — are withdrawn before they cost a composition nobody sees.
+		for (const key of droppedReads(waiting.map((w) => w.key), symbols)) reads.cancel(key);
 		const order =
 			selected && symbols.includes(selected)
 				? [selected, ...symbols.filter((s) => s !== selected)]
