@@ -283,8 +283,10 @@ redrawn (#194).
 `--verdict-absent`, and the meter's `--meter-line`), since October 2026, in two
 volumes by the owner's call. The
 **strong** pair has the price colours' values and draws the read band's main
-meter and tally and the bullish / bearish verdicts (the signal board's, and
-the screener's, which is the same component). Since #201 a verdict is a mark
+meter and tally and the bullish / bearish verdicts on the signal board. (The
+screener's last column shared them until #417; it is now Today, an arrow in
+`--up` / `--down` ink and the words Up, Down or Mixed, because it was never
+Signal Read.) Since #201 a verdict is a mark
 and a word, not a boxed pill: the check's meter cell in miniature, then
 "Bullish" or "Bearish" semibold in `--verdict-bull-text` / `--verdict-bear-text`,
 "Neutral" in `--ink-secondary` at regular weight, "No data" in `--ink-label`,
@@ -1172,6 +1174,21 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-12-16 — The screener's Signal column becomes Today** (`domain/marketScreen.ts`
+  `todayOf`, `screener/ScreenerRow.svelte`; #417). NVDA was "Neutral" in the
+  screener's Signal column and "tilts bearish" on its own page the same
+  afternoon: the column was the day's move nudged by RSI and consensus, not
+  Signal Read, under Signal Read's name, words and mark. Running the eleven
+  checks over every listing is outside the request budget, so the computation
+  stays and the words change: the column is **Today**, its values **Up**,
+  **Down** and **Mixed** (not "Strong": half a percent is not strong; not
+  "Flat": a 4% gain on an RSI over 70 is Mixed, not flat), its mark an arrow in
+  the gain or loss text ink and a level dash for Mixed, never the meter cell.
+  The quick filters read "Today is up" and "Today is down". The URL token is
+  `today` (`UP|DOWN|MIXED`); a bookmark's `verdict:is:BULLISH` or `sort=verdict`
+  opens the same screen and the page rewrites its address, and any value the
+  old spelling never had is still a 404.
 
 - **2026-12-16 — A projected earnings date keeps its "est."** (`StripCell.estimated`
   in `domain/quote.ts`, `terminal/QuoteHeader.svelte`; #403). The strip's Earnings
