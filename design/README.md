@@ -1178,8 +1178,7 @@ decision was made is not recoverable from the code.
   read "Industrials" in the screener beside the map's Consumer Discretionary:
   the column is Nasdaq's coarse scheme, the map's sectors are State Street's
   GICS, and nothing maps one onto the other. The owner chose to keep Nasdaq's
-  sector on every row and name it: the column head, the filter menu ("All
-  Nasdaq sectors"), its accessible name and the pills and empty-state
+  sector on every row and name it: the column head, the filter menu ("Nasdaq sectors"), its accessible name and the pills and empty-state
   sentences read "Nasdaq sector", with a title, "Nasdaq's sector scheme, not
   GICS. The map's sectors are GICS, from State Street." URLs (`sector:is:`)
   and the wire are unchanged.
