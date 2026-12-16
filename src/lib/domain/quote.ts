@@ -302,8 +302,8 @@ export function statistics(view: SymbolView | undefined): Tile[] {
 
 	const rows: Omit<Tile, 'failed'>[] = [
 		// Nasdaq's shares at the headline price, as the header and the screener (#405).
-		// No upstream in `partial` answers for it: absent is a dash, never "failed".
-		{ k: 'Market cap', v: cap(capAt(c?.sharesOutstanding, view?.px)), from: [] },
+		// The feed failing is `screener` in `partial`; a fund with no row is a dash.
+		{ k: 'Market cap', v: cap(capAt(c?.sharesOutstanding, view?.px)), from: ['screener'] },
 		// Forward P/E is the quote's price over forward EPS.
 		{ k: 'P/E trailing', v: numOr(c?.peTTM, 1), from: ['valuation'] },
 		{ k: 'P/E forward', v: numOr(c?.peForward, 1), from: ['valuation', 'quote'] },

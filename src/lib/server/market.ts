@@ -591,9 +591,14 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	 * header's tag and the tile cannot word one industry two ways (see
 	 * `nasdaq.screenerRow`). Settled apart and outside `SOURCE_NAMES`: it is
 	 * one shared, long-cached read, and when it fails or lacks the name the
-	 * summary's sector and industry stand in, so nothing is missing to report.
+	 * summary's sector and industry stand in. It is also the share count's only
+	 * source (#405), so a read that *failed* is reported as `screener` in
+	 * `partial`; a feed with no row for the name (a fund) is not a failure.
 	 */
-	const classifying = nasdaq.screenerRow(nasdaqSpelling(sym)).catch(() => undefined);
+	const classifying = nasdaq.screenerRow(nasdaqSpelling(sym)).then(
+		(row) => ({ row, failed: false }),
+		() => ({ row: undefined, failed: true })
+	);
 	// Never throws: no split known is an empty list.
 	const splitting = splitsOf(sym);
 
@@ -607,7 +612,7 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 		nasdaq.optionChain(sym)
 	]);
 
-	const classified = await classifying;
+	const { row: classified, failed: screenerFailed } = await classifying;
 
 	const ok = <T>(r: PromiseSettledResult<T>): T | undefined =>
 		r.status === 'fulfilled' ? (r.value ?? undefined) : undefined;
@@ -635,6 +640,10 @@ async function buildCompany(sym: string): Promise<CompanyRecord | null> {
 	const partial = settled
 		.map((r, i) => (r.status === 'rejected' ? SOURCE_NAMES[i] : null))
 		.filter((n): n is string => n !== null);
+	// The feed is the share count's only source (#405): a read that failed is
+	// `partial`, so the record is held minutes and the cap draws as failed — not
+	// an hour of "no cap". No row for the symbol (a fund) is absent, not failed.
+	if (screenerFailed) partial.push('screener');
 
 	const closes = history.map((b) => b.close);
 	const px = quote?.px ?? closes.at(-1);

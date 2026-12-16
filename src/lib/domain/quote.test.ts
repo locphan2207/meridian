@@ -63,7 +63,15 @@ describe('statistics', () => {
 		expect(v['EPS, trailing 12 months']).toBe(NONE);
 	});
 
-	it('states the cap as Nasdaq’s shares at the headline price, the screener row’s figure (#405)', () => {
+	it('draws the cap as failed when the screener feed failed, and as a dash for a fund (#405)', () => {
+		const capOf = (c: Partial<ApiCompany>) =>
+			statistics(view(c, { px: 500 })).find((s) => s.k === 'Market cap')!;
+		expect(capOf({ partial: ['screener'] })).toMatchObject({ v: NONE, failed: true });
+		// A fund: the feed answered with no row, so nothing failed.
+		expect(capOf({ partial: [] })).toMatchObject({ v: NONE, failed: false });
+	});
+
+		it('states the cap as Nasdaq’s shares at the headline price, the screener row’s figure (#405)', () => {
 		const c = { sharesOutstanding: 14_532_182_000, marketCap: 4_787_739_257_701 };
 		const at = (px?: number) => statistics(view(c, { px })).find((s) => s.k === 'Market cap')!.v;
 		// Not the record's own figure: the headline's price, whatever it is now.
@@ -93,7 +101,7 @@ describe('statistics', () => {
 	it('marks a tile failed only when its value is absent and a read behind it failed', () => {
 		const t = statistics(view({ partial: ['summary', 'quote'], peTTM: 30 }));
 		const by = Object.fromEntries(t.map((s) => [s.k, s]));
-		// The cap reads no upstream that `partial` names: a dash, never failed.
+		// The cap's read is the screener feed's, which answered: a dash, not failed.
 		expect(by['Market cap']).toMatchObject({ v: NONE, failed: false });
 		expect(by['Dividend yield'].failed).toBe(true);
 		expect(by['52-week low'].failed).toBe(true);
