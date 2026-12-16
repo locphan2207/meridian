@@ -23,6 +23,7 @@ import type { ApiError } from '$lib/data/api';
 import { reduceTape, type TapeRow } from '$lib/domain/heat';
 import { prevailing, sessionAt, sessionNow, sessionOf, type TapeSession } from '$lib/domain/session';
 import { easternOf } from '$lib/domain/intraday';
+import { capAt, sharesOf } from '$lib/domain/marketCap';
 import { UpstreamError } from './http';
 import * as prices from './prices';
 import * as cnn from './sources/cnn';
@@ -154,7 +155,9 @@ async function sp500(): Promise<{
 			industry: screened?.industry ?? '',
 			weight: m.weight,
 			pct: held.get(m.symbol)?.pct,
-			marketCap: screened?.marketCap
+			// Nasdaq's shares at the store's price: the header's and the
+			// screener's figure, not the feed's cap at its session-late close (#405).
+			marketCap: capAt(sharesOf(screened?.marketCap, screened?.close), held.get(m.symbol)?.px)
 		};
 	});
 

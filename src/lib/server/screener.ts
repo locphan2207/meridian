@@ -3,8 +3,11 @@
  * from three things this process already holds.
  *
  * - **The roster**, Nasdaq's screener feed (`nasdaq.universe()`): name,
- *   sector, industry, country and market cap, common equity only, re-read
- *   every ten minutes. Its own prices are a session late and are never used.
+ *   sector, industry, country and share count, common equity only, re-read
+ *   every ten minutes. Its own prices are a session late and are never used:
+ *   its cap is read only for the share count it implies (cap over the row's
+ *   own close), and the row's market cap is that count at the store's price
+ *   (`domain/marketCap.ts`), the figure the terminal header draws too (#405).
  *   **Exchange** is the same feed's three per-exchange lists
  *   (`nasdaq.exchanges()`), held six hours.
  * - **The price store** (`server/prices.ts`): price and move, the regular
@@ -40,6 +43,7 @@ import type { ApiScreen, ApiScreenRow } from '$lib/data/api';
 import { runScreen, verdictOf, type ScreenQuery } from '$lib/domain/marketScreen';
 import { closeInNewShares, effectiveSplits, type Split } from '$lib/domain/splits';
 import { easternDate } from '$lib/domain/extendedBasis';
+import { capAt, sharesOf } from '$lib/domain/marketCap';
 import { knownSplits } from './splits';
 import * as prices from './prices';
 import * as screen from './screen';
@@ -91,6 +95,8 @@ async function build(): Promise<Index> {
 			if (asOf === undefined || p.at < asOf) asOf = p.at;
 		}
 		const pct = p?.pct;
+		// Shares at the price drawn in this row; none around a split, none unpriced.
+		const cap = s ? undefined : capAt(sharesOf(r.marketCap, r.px), p?.px);
 		return {
 			symbol: r.symbol,
 			name: r.name,
@@ -98,7 +104,7 @@ async function build(): Promise<Index> {
 			...(r.industry ? { industry: r.industry } : {}),
 			...(exchange ? { exchange } : {}),
 			...(r.country ? { country: r.country } : {}),
-			...(s ? {} : { marketCap: r.marketCap }),
+			...(cap !== undefined ? { marketCap: cap } : {}),
 			...(p ? { px: p.px } : {}),
 			...(pct !== undefined ? { pct } : {}),
 			...(c?.peTTM !== undefined ? { peTTM: c.peTTM } : {}),

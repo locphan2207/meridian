@@ -63,6 +63,7 @@
 	const READ: Record<string, string> = {
 		quote: 'Nasdaq’s quote',
 		summary: 'Nasdaq’s summary',
+		screener: 'Nasdaq’s screener feed',
 		valuation: 'Nasdaq’s valuation figures',
 		history: 'the daily history',
 		benchmark: 'the S&P 500’s history'
