@@ -12,7 +12,9 @@ import {
 	parseQuery,
 	runScreen,
 	serializeQuery,
-	verdictOf,
+	todayOf,
+	TODAY_NOTE,
+	usesLegacySpelling,
 	type ScreenQuery
 } from './marketScreen';
 
@@ -58,7 +60,13 @@ group('parseQuery', () => {
 		['f=cap:gt:ten', /needs a number/],
 		['f=cap:gt:', /no value/],
 		['f=cap', /column:op:value/],
-		['f=verdict:is:SPICY', /no value "spicy"/],
+		['f=today:is:SPICY', /no value "spicy"/],
+		// Signal Read's stance words are not the Today column's values (#417).
+		['f=today:is:BULLISH', /no value "bullish"/],
+		// The old spelling is read, but only its own three values.
+		['f=verdict:is:SPICY', /Today has no value "spicy"/],
+		['f=verdict:is:UP|BULLISH', /no value "up"/],
+		['f=verdict:gt:1', /does not take/],
 		['f=exchange:is:LSE', /no value/],
 		['sort=volume', /No column/],
 		['dir=up', /Direction/],
@@ -164,9 +172,7 @@ group('words', () => {
 		// The URL token stays `sector`; only the words say whose scheme it is (#404).
 		expect(COLUMNS.sector.label).toBe('Nasdaq sector');
 		expect(SECTOR_NOTE).toMatch(/not GICS/);
-		expect(describe({ column: 'verdict', op: 'not', value: 'BEARISH|NEUTRAL' })).toBe(
-			'Signal is not Bearish or Neutral'
-		);
+		expect(describe({ column: 'today', op: 'not', value: 'DOWN|MIXED' })).toBe('Today is not Down or Mixed');
 	});
 
 	it('splits a token into column, operator and value, which join to its words', () => {
@@ -181,8 +187,8 @@ group('words', () => {
 			'Up more than 3%',
 			'Down more than 3%',
 			'Market cap over $10B',
-			'Signal is bullish',
-			'Signal is bearish',
+			'Today is up',
+			'Today is down',
 			'RSI under 30',
 			'RSI over 70'
 		]);
@@ -198,11 +204,58 @@ group('words', () => {
 		for (const f of PRESETS) expect(parseFilter(`${f.column}:${f.op}:${f.value}`)).toEqual({ ok: true, value: f });
 	});
 
-	it('gives no signal without a move', () => {
-		expect(verdictOf(undefined, 30, 'Buy')).toBeUndefined();
-		expect(verdictOf(1, undefined, undefined)).toBe('BULLISH');
-		expect(verdictOf(1, 75, undefined)).toBe('NEUTRAL');
-		expect(verdictOf(-1, undefined, undefined)).toBe('BEARISH');
+	it('gives Today no value without a move', () => {
+		expect(todayOf(undefined, 30, 'Buy')).toBeUndefined();
+		expect(todayOf(1, undefined, undefined)).toBe('UP');
+		expect(todayOf(1, 75, undefined)).toBe('MIXED');
+		expect(todayOf(1, 50, 'Hold')).toBe('MIXED');
+		expect(todayOf(0.2, undefined, undefined)).toBe('MIXED');
+		expect(todayOf(-1, undefined, undefined)).toBe('DOWN');
+		expect(todayOf(-1, 40, 'Buy')).toBe('MIXED');
+	});
+});
+
+group('the Today column (#417)', () => {
+	it('is a closed set of a move\'s words, never Signal Read\'s', () => {
+		expect(COLUMNS.today.label).toBe('Today');
+		expect(COLUMNS.today.values).toEqual(['UP', 'DOWN', 'MIXED']);
+		const words = [
+			COLUMNS.today.label,
+			TODAY_NOTE,
+			...PRESETS.map(presetLabel),
+			...['UP', 'DOWN', 'MIXED'].map((v) => describe({ column: 'today', op: 'is', value: v }))
+		].join(' ');
+		expect(words).not.toMatch(/signal|bullish|bearish|neutral/i);
+	});
+
+	it('reads a bookmark in the old spelling as the same screen in the new', () => {
+		expect(q('f=verdict:is:BULLISH')).toEqual(q('f=today:is:UP'));
+		expect(q('f=verdict:is:BEARISH')).toEqual(q('f=today:is:DOWN'));
+		expect(q('f=verdict:not:bearish|Neutral')).toEqual(q('f=today:not:DOWN|MIXED'));
+		expect(q('sort=verdict&dir=asc')).toEqual(q('sort=today&dir=asc'));
+		expect(q('sort=verdict').dir).toBe('asc');
+		expect(serializeQuery(q('f=verdict:is:BULLISH&sort=verdict&dir=desc'))).toBe(
+			'f=today%3Ais%3AUP&sort=today&dir=desc'
+		);
+	});
+
+	it('filters the old spelling exactly as the new', () => {
+		const rows = [
+			row('UPCO', 1e10, { pct: 2, today: 'UP' }),
+			row('DNCO', 1e10, { pct: -2, today: 'DOWN' }),
+			row('MXCO', 1e10, { pct: 0.1, today: 'MIXED' })
+		];
+		const syms = (s: string) => runScreen(rows, q(s)).rows.map((r) => r.symbol);
+		expect(syms('f=verdict:is:BULLISH')).toEqual(['UPCO']);
+		expect(syms('f=verdict:is:BULLISH')).toEqual(syms('f=today:is:UP'));
+		expect(syms('f=verdict:is:BEARISH')).toEqual(syms('f=today:is:DOWN'));
+	});
+
+	it('says when an address needs rewriting to the new spelling', () => {
+		expect(usesLegacySpelling(new URLSearchParams('f=verdict:is:BULLISH'))).toBe(true);
+		expect(usesLegacySpelling(new URLSearchParams('sort=verdict'))).toBe(true);
+		expect(usesLegacySpelling(new URLSearchParams('f=today:is:UP&sort=today'))).toBe(false);
+		expect(usesLegacySpelling(new URLSearchParams('f=name:has:verdict:'))).toBe(false);
 	});
 });
 

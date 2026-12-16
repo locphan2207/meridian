@@ -19,7 +19,11 @@ import { consensusRank } from './marketScreen';
  * ticker string. Neither could find a mid-cap.
  */
 
-export type Verdict = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+/** The Today column's value: the day's move, nudged by RSI and consensus. */
+export type Today = 'UP' | 'DOWN' | 'MIXED';
+
+/** The Today column's words, as the cell and the filter token write them. */
+export const TODAY_WORD: Readonly<Record<Today, string>> = { UP: 'Up', DOWN: 'Down', MIXED: 'Mixed' };
 
 export interface ScreenerName {
 	sym: string;
@@ -36,7 +40,7 @@ export interface ScreenerName {
 	cons?: string;
 	/** 0–3, ranking the consensus word for the colour ramp. */
 	ci?: number;
-	verdict?: Verdict;
+	today?: Today;
 }
 
 export function toRow(row: ApiScreenRow): ScreenerName {
@@ -52,7 +56,7 @@ export function toRow(row: ApiScreenRow): ScreenerName {
 		rsi: row.rsi14,
 		cons: row.consensus,
 		ci: consensusRank(row.consensus),
-		verdict: row.verdict
+		today: row.today
 	};
 }
 
