@@ -70,6 +70,8 @@ export interface MarketOverview {
 	unpriced: number;
 	advancing: number;
 	declining: number;
+	/** Members whose move is exactly zero. */
+	unchanged: number;
 	sectors: SectorHeat[];
 	/** Why the map has no sectors, in the failing upstream's words. */
 	mapError?: ApiError;
@@ -216,6 +218,7 @@ export async function overview(): Promise<MarketOverview> {
 		unpriced: reduced.unpriced,
 		advancing: reduced.advancing,
 		declining: reduced.declining,
+		unchanged: reduced.unchanged,
 		sectors: reduced.sectors,
 		mapError: mapRes.status === 'rejected' ? asApiError(mapRes.reason) : undefined,
 		at: Date.now()

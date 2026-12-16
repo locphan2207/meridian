@@ -1173,6 +1173,15 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-16 — The map's counts meet** (`domain/heat.ts` `breadthRemainder`,
+  `mapSentence`; #406). "79 of 502 names green" beside "503 names" was not a
+  name missing a colour: WRB was priced and exactly unchanged, which is neither
+  up nor down, and `unpriced` was 0. Breadth now carries `unchanged`; the
+  footer says "· 1 unchanged" (and "· N without a move" where a close could not
+  be established, each with the symbols in a title) and the sentence says "79
+  of 502 names green (1 unchanged)". The denominator is still the names that
+  moved; a flat name is not coloured as a gain or a loss.
+
 - **2026-12-11 — The lock becomes a showcase** (`design/plus.md`, §2;
   `plus/PlusShowcase.svelte`, `src/lib/data/plusShowcase.ts`,
   `scripts/plus-shots.mjs`). The owner, the same evening as the screenshots
