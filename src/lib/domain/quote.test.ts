@@ -73,6 +73,8 @@ describe('statistics', () => {
 		expect(at(undefined)).toBe(NONE);
 		const strip = quoteView(view(c, { px: 327.68 })).strip.find((s) => s.k === 'Mkt cap')!;
 		expect(strip.v).toBe('4.76T');
+		// It waits on both reads: a skeleton until the price lands, not a dash.
+		expect(strip.from).toBe('both');
 	});
 
 		it('carries the price’s distance from each 52-week bound, coloured by its sign', () => {
