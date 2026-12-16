@@ -1173,6 +1173,16 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-16 — Three literal colours become tokens** (#409; `--dial-neutral`,
+  `--drawer-shadow`, `--drawer-scrim`, `--chart-tv-grid` in `tokens.css`). The
+  Fear & Greed dial's middle tone, the overlay drawer's shadow and scrim, and the
+  TradingView iframe's background and grid were literals. The owner's call: no
+  visual change, so each token holds today's value (`#8ae6f2`; 0.4 black for
+  both drawer values, not the 0.55–0.6 of `--overlay-shadow` / `--search-scrim`).
+  TradingView, which takes strings, reads `--panel` and the grid token from the
+  computed style at mount. None of the four follows a theme yet; `--dial-neutral`
+  is the one a light theme should re-pick.
+
 - **2026-12-11 — The lock becomes a showcase** (`design/plus.md`, §2;
   `plus/PlusShowcase.svelte`, `src/lib/data/plusShowcase.ts`,
   `scripts/plus-shots.mjs`). The owner, the same evening as the screenshots
