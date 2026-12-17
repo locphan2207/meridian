@@ -7,7 +7,7 @@
 </script>
 
 <svelte:head>
-	<title>{data.mode === 'resetPassword' ? 'Choose a new Meridian password' : 'Meridian account'}</title>
+	<title>{data.mode === 'resetPassword' ? 'Choose a new password · Meridian' : 'Account · Meridian'}</title>
 </svelte:head>
 
 {#if data.mode === 'resetPassword'}

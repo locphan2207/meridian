@@ -5927,6 +5927,62 @@ async function suiteNotes(browser) {
 	}
 }
 
+/**
+ * What a crawler and a tab see (#423, #424).
+ *
+ * The app is `ssr = false`, so a crawler (X, Slack, Discord, iMessage) reads
+ * the page shell and never the bundle: the served HTML, read here with a plain
+ * fetch before any script runs, must carry the unfurl tags, the server's own
+ * words per route (`domain/pageHead.ts`), the image and the colour; the
+ * manifest and its icons must answer. Then in the browser each view's tab
+ * must name it, the terminal's from its symbol.
+ */
+async function suiteHead(browser) {
+	section('Head · the served shell and the tab');
+
+	const tag = (html, attr, key) =>
+		html.match(new RegExp(`<meta ${attr}="${key}" content="([^"]*)"`))?.[1];
+	for (const [path, title] of [
+		['/', 'Meridian — the stock terminal that tells you what it thinks'],
+		['/terminal/NVDA', 'NVDA · Meridian'],
+		['/map', 'S&amp;P 500 map · Meridian']
+	]) {
+		const res = await fetch(`${BASE}${path}`, { headers: { 'user-agent': 'Twitterbot/1.0' } });
+		const html = await res.text();
+		check(`shell ${path}: answers 200`, res.status === 200, res.status);
+		check(`shell ${path}: og:title is its own`, tag(html, 'property', 'og:title') === title, tag(html, 'property', 'og:title'));
+		check(`shell ${path}: <title> matches`, html.includes(`<title>${title}</title>`));
+		check(`shell ${path}: og:image is absolute`, /^https:\/\/meridianstock\.app\/og\.png$/.test(tag(html, 'property', 'og:image') ?? ''));
+		check(`shell ${path}: theme-color`, /^#[0-9a-f]{6}$/i.test(tag(html, 'name', 'theme-color') ?? ''));
+		check(`shell ${path}: description`, (tag(html, 'name', 'description') ?? '').length > 40);
+	}
+	const odd = await (await fetch(`${BASE}/terminal/NOT_A_SYMBOL!`)).text();
+	check('shell of a malformed symbol: the site-wide tags', odd.includes('<meta property="og:url" content="https://meridianstock.app/" />'));
+
+	const manifest = await fetch(`${BASE}/manifest.webmanifest`);
+	const icons = manifest.ok ? (await manifest.json()).icons ?? [] : [];
+	check('manifest: answers with two icons', manifest.ok && icons.length === 2, manifest.status);
+	for (const src of ['/apple-touch-icon.png', '/og.png', ...icons.map((i) => i.src)]) {
+		const res = await fetch(`${BASE}${src}`);
+		check(`${src}: a PNG`, res.ok && res.headers.get('content-type') === 'image/png', res.status);
+	}
+
+	const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+	await open(page, '/terminal/NVDA');
+	await page.waitForFunction(() => document.title.startsWith('NVDA '), null, { timeout: 30000 }).catch(() => {});
+	const terminalTitle = await page.title();
+	check('tab /terminal/NVDA: starts with the symbol, ends on the site', /^NVDA( [\d,.]+ [+−][\d.]+%)? · Meridian$/.test(terminalTitle), terminalTitle);
+	for (const [path, title] of [
+		['/map', 'S&P 500 map · Meridian'],
+		['/screener', 'Screener · Meridian']
+	]) {
+		await open(page, path);
+		await page.waitForFunction((t) => document.title === t, title, { timeout: 15000 }).catch(() => {});
+		check(`tab ${path}: its own title`, (await page.title()) === title, await page.title());
+	}
+	await page.close();
+}
+
 const SUITES = {
 	baseline: suiteBaseline,
 	pending: suitePending,
@@ -5951,7 +6007,8 @@ const SUITES = {
 	railContext: suiteRailContext,
 	chain: suiteChain,
 	shareCards: suiteShareCards,
-	notes: suiteNotes
+	notes: suiteNotes,
+	head: suiteHead
 };
 
 const server = await serve();

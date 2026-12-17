@@ -1176,6 +1176,25 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-16 — Every page names itself, and a link unfurls** (#423, #424;
+  `domain/pageHead.ts`, `src/app.html`, `hooks.server.ts`). Every view's tab
+  read "Meridian" — a bank's and a fund's name too — and a link pasted in X,
+  Slack, Discord or iMessage unfurled bare. Each title now ends `· Meridian`:
+  `S&P 500 map`, `Screener`, `Macro`, `Congress`, a member's name before
+  `Congress`, and the terminal's `NVDA 122.55 +2.79%` — the header's headline
+  in the header's formatters, from the same snapshot, the symbol alone while
+  pending or with no move, never the extended or overnight print. The root's
+  is `Meridian — the stock terminal that tells you what it thinks`. The app is
+  `ssr = false`, so a crawler only ever reads the shell: `app.html` carries the
+  description, Open Graph and Twitter tags, `theme-color` (`--desk`, copied),
+  an apple-touch-icon and a manifest, and the server swaps the title,
+  description and URL per path from the same table, with a company's name
+  only where the roster is already in memory — no upstream read, no await, no
+  price (a crawler keeps the card for days). The card is the brand alone: the
+  mark, the wordmark and the sign-in page's line on `--desk`, drawn with the
+  favicon's tile at 180/192/512 by `npm run brand:images` from
+  `/dev/brand/{og,icon}`, so a new mark is one command away.
+
 - **2026-12-16 — Labels leave the accent** (#426; `ui/ViewHeader.svelte`,
   `terminal/TheRead.svelte`, `domain/plusLock.ts`, and the check in
   `scripts/ui-check.mjs`). The small uppercase label over each view's sentence
