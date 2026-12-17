@@ -163,6 +163,14 @@ async function alive() {
  */
 /** What a dev server this run started has printed, newest last; empty when one was reused. */
 const serverLog = [];
+/**
+ * How many times that server has told its pages to reload — Vite's `page
+ * reload` line, printed when a file it serves changes under it. Something
+ * else in the same checkout rewriting `.svelte-kit/generated/` does it: a
+ * second dev server starting, or `svelte-kit sync` from `npm run check`.
+ * Counted so a check can say a page was reloaded under it (`assertClean`).
+ */
+let serverReloads = 0;
 
 async function serve() {
 	if (await alive()) {
@@ -195,6 +203,7 @@ async function serve() {
 		stream.setEncoding('utf8');
 		stream.on('data', (chunk) => {
 			serverLog.push(chunk);
+			serverReloads += chunk.match(/\bpage reload\b/g)?.length ?? 0;
 			if (serverLog.length > 400) serverLog.splice(0, serverLog.length - 400);
 		});
 	}
@@ -218,6 +227,16 @@ async function serve() {
  * to catch is a refetch storm — an effect that reads the state it writes will
  * request `/api/company` eighty times while the totals for every other endpoint
  * stay at one, and only a per-endpoint breakdown makes that visible.
+ *
+ * And per document: a storm is one page's effects asking again, and a page
+ * that is loaded again starts every loader cold and asks for everything once
+ * more, which is a first load, not a storm. Summed, a reload doubled the
+ * terminal's ten `/api/bars` reads — four index funds' `1D` and `1Y`, and the
+ * open name's two — to twenty, over the limit of twelve, whenever the dev
+ * server reloaded the page under the check (16 December 2026: Vite's `page
+ * reload .svelte-kit/generated/…` between the two loads in the trace). A new
+ * main-frame document closes the counts so far into `documents` and starts
+ * fresh; `assertClean` judges each document alone.
  */
 function instrument(page) {
 	const log = {
@@ -227,6 +246,10 @@ function instrument(page) {
 		outages: [],
 		pending: [],
 		apiCounts: new Map(),
+		// Each earlier document's `apiCounts`, closed when the next one began.
+		documents: [],
+		// The dev server's reload count when the page was opened.
+		reloadsAtOpen: serverReloads,
 		// Every status `/api/chain` answered, newest last (`chainAsAnswered`).
 		chain: []
 	};
@@ -325,6 +348,11 @@ function instrument(page) {
 	});
 
 	page.on('request', (r) => {
+		if (r.isNavigationRequest() && r.frame() === page.mainFrame()) {
+			if (log.apiCounts.size > 0) log.documents.push(log.apiCounts);
+			log.apiCounts = new Map();
+			return;
+		}
 		const { pathname } = new URL(r.url());
 		if (!pathname.startsWith('/api/')) return;
 		// Collapse to the endpoint: /api/company/AAPL and /api/company/NVDA are
@@ -354,7 +382,11 @@ async function assertClean(log, where, { maxPerEndpoint = 12 } = {}) {
 	check(`${where}: no console warnings`, log.warnings.length === 0, log.warnings.slice(0, 3));
 	check(`${where}: no failed requests`, log.failed.length === 0, log.failed.slice(0, 5));
 
-	const storms = [...log.apiCounts].filter(([, n]) => n > maxPerEndpoint);
+	const reloads = serverReloads - log.reloadsAtOpen;
+	if (reloads > 0 && log.documents.length > 0) {
+		console.log(`  \x1b[33mnote\x1b[0m ${where}: the dev server reloaded the page (${reloads} files changed under it); requests counted per document`);
+	}
+	const storms = [...log.documents, log.apiCounts].flatMap((counts) => [...counts].filter(([, n]) => n > maxPerEndpoint));
 	check(`${where}: no refetch storm`, storms.length === 0, Object.fromEntries(storms));
 }
 
