@@ -129,7 +129,7 @@
 					<a class="btn secondary" href={PLANS_HREF}>What’s in Plus</a>
 				</div>
 				{#if button.note}
-					<p class="note"><span class="note-eyebrow">{button.note.eyebrow}</span>{button.note.text}</p>
+					<p class="note">{button.note}</p>
 				{/if}
 			</div>
 		</div>
@@ -193,8 +193,8 @@
 		gap: 6px;
 		padding: 4px 10px;
 		border-radius: var(--r-round);
-		box-shadow: inset 0 0 0 1px var(--plus-chip-edge);
-		color: var(--plus-chip-ink);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
+		color: var(--ink-label);
 		font-size: var(--text-label);
 		font-weight: 600;
 		letter-spacing: 0.08em;
@@ -247,7 +247,7 @@
 		margin-top: -3px;
 		border-radius: var(--r-control);
 		background: var(--showcase-point-fill);
-		color: var(--accent-text);
+		color: var(--ink-secondary);
 	}
 
 	.act {
@@ -315,15 +315,6 @@
 		font-size: var(--text-caption);
 		line-height: 1.5;
 		color: var(--ink-secondary);
-	}
-
-	.note-eyebrow {
-		display: block;
-		color: var(--accent-text);
-		font-size: var(--text-tag);
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 	}
 
 	/*

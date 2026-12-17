@@ -194,7 +194,7 @@
 			{:else if sheet.phase === 'failed'}
 				<div class="head">
 					<div class="words">
-						<span class="cap accent">Meridian Plus</span>
+						<span class="cap">Meridian Plus</span>
 						<h2 id="upgrade-title" class="title">Checkout didn't open</h2>
 						<p class="line">{sheet.error}</p>
 					</div>
@@ -226,7 +226,7 @@
 			{:else}
 				<div class="head">
 					<div class="words">
-						<span class="cap accent">Meridian Plus</span>
+						<span class="cap">Meridian Plus</span>
 						<h2 id="upgrade-title" class="title">
 							{session.signedIn ? words.heading : 'Plus lives on an account'}
 						</h2>
@@ -327,10 +327,6 @@
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-label);
-	}
-
-	.cap.accent {
-		color: var(--accent-text);
 	}
 
 	.title {
@@ -470,7 +466,6 @@
 	}
 
 	.also li :global(svg) {
-		color: var(--accent);
 		flex: none;
 	}
 
