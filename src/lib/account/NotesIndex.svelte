@@ -118,7 +118,7 @@
 	}
 
 	li + li {
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 	}
 
 	/*
@@ -206,7 +206,7 @@
 	}
 
 	.skeleton-row + .skeleton-row {
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 	}
 
 	.failed {

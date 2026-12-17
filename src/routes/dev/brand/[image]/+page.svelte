@@ -70,7 +70,7 @@
 
 	.orbit circle,
 	.orbit path {
-		stroke: var(--ink-rule-soft);
+		stroke: var(--ink-line);
 		stroke-width: 1.5;
 	}
 
@@ -92,7 +92,7 @@
 		font-family: var(--font-ui);
 		font-size: 22px;
 		letter-spacing: 0.04em;
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.icon {

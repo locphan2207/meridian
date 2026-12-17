@@ -266,7 +266,7 @@
 
 	.empty-body {
 		font-size: var(--text-small);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 		line-height: 1.4;
 		margin: 0 0 14px;
 	}

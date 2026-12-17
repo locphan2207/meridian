@@ -142,7 +142,7 @@
 		width: 36px;
 		height: 4px;
 		border-radius: 2px;
-		background: var(--ink-border);
+		background: var(--ink-line-strong);
 	}
 
 	@media (prefers-reduced-transparency: reduce) {

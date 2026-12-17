@@ -219,7 +219,7 @@
 		display: grid;
 		border-radius: var(--r-field);
 		background: var(--panel);
-		box-shadow: inset 0 0 0 1px var(--ink-border-faint);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
 	}
 
 	.field:focus-within {
@@ -353,7 +353,7 @@
 		font-family: var(--font-num);
 		font-size: var(--text-tag);
 		padding: 1px 5px;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		background: color-mix(in srgb, var(--desk) 16%, transparent);
 		color: inherit;
 	}

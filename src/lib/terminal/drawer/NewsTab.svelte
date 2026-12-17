@@ -90,13 +90,13 @@
 		flex-direction: column;
 		gap: 5px;
 		padding: 14px 12px;
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 	}
 
 	.cite {
 		margin: 0;
 		padding: 14px 12px;
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 		font-size: var(--text-caption);
 		color: var(--ink-secondary);
 	}

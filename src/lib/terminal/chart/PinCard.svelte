@@ -223,7 +223,7 @@
 		align-items: center;
 		gap: 4px 6px;
 		padding-top: 6px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 	}
 
 	.action {

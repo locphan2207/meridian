@@ -38,7 +38,7 @@
 		align-items: flex-start;
 		gap: 14px;
 		padding: 16px;
-		border: 1px solid var(--ink-border-soft);
+		border: 1px solid var(--ink-line-strong);
 		border-radius: var(--r-tile);
 	}
 
@@ -80,7 +80,7 @@
 		flex: none;
 		min-height: 32px;
 		padding: 0 12px;
-		border: 1px solid var(--ink-border);
+		border: 1px solid var(--ink-line-strong);
 		border-radius: var(--r-control);
 		font-size: var(--text-row);
 		color: var(--ink-body);

@@ -145,7 +145,7 @@ input {
 }
 
 .tick-flash[data-tick] {
-	border-radius: var(--r-pill);
+	border-radius: var(--r-tag);
 	/* Layout-neutral: the negative margin gives back exactly what the padding
 	 * takes, so the wash reaches past the digits without moving one of them.
 	 * The design's first rule for this feature is that price digits never
@@ -215,7 +215,7 @@ input {
  */
 .island {
 	background: var(--panel);
-	box-shadow: inset 0 -1px 0 var(--ink-rule-soft);
+	box-shadow: inset 0 -1px 0 var(--ink-line);
 }
 
 @media (min-width: 768px) {

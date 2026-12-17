@@ -13,7 +13,7 @@
  * ## What it measures
  *
  * A text node's colour is rarely a solid: the ink steps are one colour at an
- * alpha (`--ink-caption` is `rgb(var(--ink) / 0.6)`), and a row's selected
+ * alpha (`--ink-label` is `rgb(var(--ink) / 0.6)`), and a row's selected
  * wash is the accent at 12% over the panel. So the text's colour as seen is
  * its colour composited over every ancestor's background, from the page down,
  * and the background as seen is the same stack without the text. An ancestor

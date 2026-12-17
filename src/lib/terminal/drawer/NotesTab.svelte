@@ -480,7 +480,7 @@
 	.spine::after {
 		content: '';
 		width: 1px;
-		background: var(--ink-rule);
+		background: var(--ink-line);
 	}
 
 	.entry:last-child .spine::after {
@@ -594,7 +594,7 @@
 		font-family: var(--font-num);
 		font-size: var(--text-label);
 		padding: 1px 5px;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		background: var(--ink-hover);
 		color: var(--ink-label);
 	}

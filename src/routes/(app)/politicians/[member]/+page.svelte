@@ -614,7 +614,7 @@
 	/* Word for word, at the caption step, about 96 characters a line. */
 	.disclosure {
 		padding: 14px 12px 0;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		font-size: var(--text-caption);
 		line-height: 1.5;
 		color: var(--ink-secondary);
@@ -662,7 +662,7 @@
 		position: relative;
 		height: 6px;
 		border-radius: var(--r-bar);
-		background: var(--ink-rule-soft);
+		background: var(--ink-line);
 	}
 
 	.fill {
@@ -689,7 +689,7 @@
 		justify-content: space-between;
 		gap: 10px;
 		min-height: 40px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		font-size: var(--text-ui);
 		color: var(--ink-body);
 	}

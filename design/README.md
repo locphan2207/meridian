@@ -262,10 +262,13 @@ naming `--up`/`--down`.
 
 **Text clears WCAG AA, and `check:ui` measures it** (#187, November 2026). No
 label or caption is fainter than 60% ink: `--ink-tertiary` is 65% and
-`--ink-label`, `--ink-caption` and `--ink-caption-dim` are all 60% (6.2:1 on
-`--panel`), so two labels that once differed by a few points of grey now
-differ by size and weight instead, and a faint step written as a literal
-`rgb(var(--ink) / 0.4)` is not available. Gain and loss have a **text tone**
+`--ink-label`, the one label and caption step, is 60% (6.2:1 on `--panel`), so
+two labels that once differed by a few points of grey now differ by size and
+weight instead, and a faint step written as a literal `rgb(var(--ink) / 0.4)`
+is not available. What is drawn rather than read takes `--ink-mark` (55%) or
+`--ink-mark-faint` (45%); a border, rule or track takes one of three steps,
+`--ink-line-strong` (24%), `--ink-line` (14%) or `--ink-line-faint` (9%). A
+small tag or badge is rounded `--r-tag` (4px); only `--r-round` is a pill. Gain and loss have a **text tone**
 each: `--up-text` and `--down-text` are what a figure, a word or a pill's
 label is set in, and `--up`/`--down` stay for what is drawn — lines, bars,
 fills, borders and the tick flash's wash — so a bar and the figure beside it
@@ -1175,6 +1178,23 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-12-16 — The near-duplicate tokens merge** (#427; `tokens.css`). Each
+  token a few points from another would have been two decisions under a second
+  palette (the light theme, #210; a colour-blind palette, #211), so they are one
+  now. The Fear & Greed dial's `--dial-neutral` (#8ae6f2, a data colour in the
+  chrome's cyan family) is gone: the arc and score of the 55–69 band, a lesser
+  greed, take `--verdict-bull`, the soft form of the green 70 and up take, and
+  the tone is `bullSoft` rather than `accent` in `domain/sentiment.ts` (the
+  lead's call; the issue's `--verdict-neutral` turned 62 dimmer than 50 and lost
+  the arc against its track). `--ink-caption` and
+  `--ink-caption-dim`, both already 60%, are `--ink-label`. `--ink-mark-dim`
+  (42%) is `--ink-mark-faint` (45%). The six border and rule steps (24, 20, 16,
+  14, 12 and 9%) are three, named as a scale: `--ink-line-strong` 24% (was
+  `--ink-border` and `--ink-border-soft`), `--ink-line` 14% (was
+  `--ink-border-faint`, `--ink-rule` and `--ink-rule-soft`) and
+  `--ink-line-faint` 9% (was `--ink-rule-faint`). `--r-pill`, a 4px rounding,
+  is `--r-tag`. Entries below keep the names they shipped with.
 
 - **2026-12-16 — Every page names itself, and a link unfurls** (#423, #424;
   `domain/pageHead.ts`, `src/app.html`, `hooks.server.ts`). Every view's tab

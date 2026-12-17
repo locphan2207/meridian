@@ -401,7 +401,7 @@
 		padding: 14px;
 		border-radius: var(--r-tile);
 		background: var(--panel);
-		box-shadow: inset 0 0 0 1px var(--ink-border-soft);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		cursor: pointer;
 	}
 
@@ -474,7 +474,7 @@
 		flex-direction: column;
 		gap: 10px;
 		padding-top: 16px;
-		border-top: 1px solid var(--ink-rule);
+		border-top: 1px solid var(--ink-line);
 	}
 
 	.btn {
@@ -508,7 +508,7 @@
 		background: transparent;
 		color: var(--ink-body);
 		font-weight: 500;
-		box-shadow: inset 0 0 0 1px var(--ink-border);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 	}
 
 	.btn.outline:hover {
@@ -572,7 +572,7 @@
 			width: 36px;
 			height: 4px;
 			border-radius: 2px;
-			background: var(--ink-border);
+			background: var(--ink-line-strong);
 		}
 
 		.close,

@@ -163,7 +163,7 @@
 	.preview {
 		overflow: hidden;
 		border-radius: var(--r-tile);
-		box-shadow: 0 0 0 1px var(--ink-border-faint);
+		box-shadow: 0 0 0 1px var(--ink-line);
 		line-height: 0;
 	}
 
@@ -189,7 +189,7 @@
 		height: 38px;
 		padding: 0 10px;
 		border-radius: var(--r-field);
-		box-shadow: inset 0 0 0 1px var(--ink-border-faint);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
 		font-size: var(--text-ui);
 		font-weight: 500;
 		white-space: nowrap;

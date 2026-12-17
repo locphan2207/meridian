@@ -175,7 +175,7 @@
 		min-height: 42px;
 		padding: 4px 10px 4px 12px;
 		text-align: left;
-		border-bottom: 1px solid var(--ink-rule-faint);
+		border-bottom: 1px solid var(--ink-line-faint);
 		transition: background var(--dur-hover) var(--ease);
 	}
 
@@ -202,7 +202,7 @@
 
 	.sub {
 		font-size: var(--text-micro);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -259,6 +259,6 @@
 		padding: 6px 12px 0;
 		font-size: var(--text-caption);
 		line-height: 1.4;
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 </style>

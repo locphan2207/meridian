@@ -46,7 +46,7 @@
 
 	.tag {
 		padding: 0 4px;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		font-size: 0.92em;
 		white-space: nowrap;
 		background: var(--tag-fill);

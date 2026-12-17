@@ -307,7 +307,7 @@
 		grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 		gap: 14px 16px;
 		padding-top: 16px;
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 	}
 
 	.facts div {
@@ -398,14 +398,14 @@
 		gap: 10px;
 		padding: 11px 14px;
 		border-radius: var(--r-control);
-		box-shadow: inset 0 0 0 1px var(--ink-border-soft);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		font-size: var(--text-ui);
 		color: var(--ink-body);
 	}
 
 	.tick {
 		flex: none;
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.count {
@@ -414,7 +414,7 @@
 
 	.deleting {
 		padding-top: 16px;
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 	}
 
 	.deleting p {

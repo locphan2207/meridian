@@ -97,7 +97,7 @@
 	<span class="block-label">Stocktwits</span>
 
 	{#if stocktwits === 'pending'}
-		<Skeleton width="100%" height="22px" radius="var(--r-pill)" />
+		<Skeleton width="100%" height="22px" radius="var(--r-tag)" />
 		<!-- Bars pulse rather than shimmer; a row of them reads as a histogram
 		     waiting rather than as a histogram of zeros. -->
 		<div class="buzz">
@@ -167,7 +167,7 @@
 
 	{#if reddit === 'pending'}
 		<Skeleton width="52%" height="18px" />
-		<Skeleton width="100%" height="28px" radius="var(--r-pill)" />
+		<Skeleton width="100%" height="28px" radius="var(--r-tag)" />
 		<Skeleton width="70%" height="9px" />
 	{:else if reddit === 'data'}
 		<div class="mention-row">
@@ -232,7 +232,7 @@
 	.ruled {
 		padding-top: 11px;
 		margin-top: 3px;
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 	}
 
 	.block-label {
@@ -240,7 +240,7 @@
 		font-size: var(--text-micro);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.sub {
@@ -255,7 +255,7 @@
 	.split {
 		display: flex;
 		height: 22px;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		overflow: hidden;
 	}
 
@@ -291,7 +291,7 @@
 		flex: 1;
 		border-radius: 2px;
 		display: block;
-		background: var(--ink-border);
+		background: var(--ink-line-strong);
 	}
 
 	.bar.recent {
@@ -303,7 +303,7 @@
 		display: flex;
 		justify-content: space-between;
 		font-size: var(--text-label);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	.mention-row {
@@ -344,7 +344,7 @@
 	.tick {
 		flex: 1;
 		border-radius: 1px;
-		background: var(--ink-border);
+		background: var(--ink-line-strong);
 		min-height: 1px;
 	}
 

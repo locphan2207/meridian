@@ -17,7 +17,7 @@
 <style>
 	.password-hint {
 		font-size: var(--text-small);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	.met {
