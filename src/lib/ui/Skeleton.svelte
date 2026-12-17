@@ -86,7 +86,7 @@
 	 * The offsets are negative, so a bar is already part-way round its loop the
 	 * frame it mounts, at its own phase (the table's delay, read as how far in)
 	 * — the scan is under way at once rather than idle for up to 660ms first.
-	 * Greys only, and below the neutral fill (`--ink-border`), so no moment of
+	 * Greys only, and below the neutral fill (`--ink-line-strong`), so no moment of
 	 * the scan can be read as a verdict. The resting tone is the bar's own
 	 * background, so wherever a bar starts it shows the same grey the loop
 	 * returns to, and the meter never flashes as it starts. Colour
@@ -94,7 +94,7 @@
 	 * when the read lands. No overlay, unlike the other two variants.
 	 */
 	.meter {
-		background: var(--ink-rule-faint);
+		background: var(--ink-line-faint);
 	}
 
 	.meter::after {
@@ -114,11 +114,11 @@
 		0%,
 		12%,
 		100% {
-			background-color: var(--ink-rule-faint);
+			background-color: var(--ink-line-faint);
 		}
 		2%,
 		8% {
-			background-color: var(--ink-border-soft);
+			background-color: var(--ink-line-strong);
 		}
 	}
 

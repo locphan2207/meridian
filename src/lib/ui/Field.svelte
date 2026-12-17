@@ -80,7 +80,7 @@
 		height: 48px;
 		padding: 0 14px;
 		background: var(--raised);
-		border: 1px solid var(--ink-border-faint);
+		border: 1px solid var(--ink-line);
 		border-radius: var(--r-tile);
 		font-size: var(--text-input);
 		width: 100%;
@@ -88,7 +88,7 @@
 	}
 
 	input::placeholder {
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	input:focus {
@@ -97,6 +97,6 @@
 
 	.hint {
 		font-size: var(--text-small);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 </style>

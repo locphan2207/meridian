@@ -138,9 +138,9 @@
 		position: relative;
 		width: 36px;
 		height: 20px;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		background: var(--raised);
-		box-shadow: inset 0 0 0 1px var(--ink-border-soft);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		transition: background var(--dur-hover) var(--ease);
 	}
 
@@ -177,6 +177,6 @@
 
 	.reset {
 		padding: 12px 0 10px;
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 	}
 </style>

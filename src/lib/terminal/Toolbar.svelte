@@ -263,7 +263,7 @@
 
 	.mean.on {
 		color: var(--ink-body);
-		box-shadow: inset 0 0 0 1px var(--ink-border-faint);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
 	}
 
 	.mean:disabled {

@@ -39,7 +39,7 @@
 	.step {
 		width: 4px;
 		height: calc(4px + var(--step) * 1px);
-		background: var(--ink-rule);
+		background: var(--ink-line);
 	}
 
 	.bar[data-tone='up'] .lit {

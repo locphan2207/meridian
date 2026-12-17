@@ -207,7 +207,7 @@
 	}
 
 	.then-key {
-		stroke: var(--ink-mark-dim);
+		stroke: var(--ink-mark-faint);
 		stroke-width: 1.5;
 		stroke-dasharray: 4 4;
 	}
@@ -223,7 +223,7 @@
 	}
 
 	.grid {
-		stroke: var(--ink-rule-faint);
+		stroke: var(--ink-line-faint);
 		stroke-width: 1;
 	}
 
@@ -248,7 +248,7 @@
 
 	/* The comparison, dashed and grey (#241): context, not the reading. */
 	.then {
-		stroke: var(--ink-mark-dim);
+		stroke: var(--ink-mark-faint);
 		stroke-width: 1.5;
 		stroke-dasharray: 4 4;
 	}

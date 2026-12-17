@@ -66,7 +66,7 @@ export interface Sentiment {
 	/* ---- The tape ---- */
 	fg?: number;
 	fgLabel: string;
-	fgTone: 'up' | 'accent' | 'neutral' | 'down';
+	fgTone: 'up' | 'bullSoft' | 'neutral' | 'down';
 	/** When CNN last recomputed the index. It is a daily figure. */
 	fgAt?: number;
 
@@ -302,7 +302,7 @@ function fearGreedOf(fearGreed: ApiFearGreed | undefined) {
 		// CNN publishes its own rating word alongside the score. Using it keeps
 		// the label and the number from disagreeing at a threshold.
 		fgLabel: fearGreed?.rating ? titleCase(fearGreed.rating) : derivedFgLabel(score),
-		fgTone: score >= 70 ? ('up' as const) : score >= 55 ? ('accent' as const) : score >= 40 ? ('neutral' as const) : ('down' as const),
+		fgTone: score >= 70 ? ('up' as const) : score >= 55 ? ('bullSoft' as const) : score >= 40 ? ('neutral' as const) : ('down' as const),
 		fgAt: fearGreed?.at
 	};
 }

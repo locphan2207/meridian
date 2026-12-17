@@ -105,7 +105,7 @@
 		font-size: var(--text-control);
 		font-weight: 500;
 		text-decoration: none;
-		box-shadow: inset 0 0 0 1px var(--ink-border);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		transition: background var(--dur-hover) var(--ease);
 	}
 

@@ -437,7 +437,7 @@
 	}
 
 	.grid {
-		stroke: var(--ink-rule-faint);
+		stroke: var(--ink-line-faint);
 	}
 
 	.wash-top {
@@ -506,7 +506,7 @@
 	}
 
 	.zero {
-		fill: var(--ink-border);
+		fill: var(--ink-line-strong);
 	}
 
 	.bar[data-tone='up'] {

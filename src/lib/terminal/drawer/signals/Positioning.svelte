@@ -73,7 +73,7 @@
 		font-size: var(--text-micro);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.tile-value {
@@ -104,6 +104,6 @@
 
 	.tile-note {
 		font-size: var(--text-label);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 </style>

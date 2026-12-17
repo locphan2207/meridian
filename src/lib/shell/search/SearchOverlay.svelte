@@ -360,7 +360,7 @@
 		gap: 12px;
 		height: 58px;
 		padding: 0 18px;
-		border-bottom: 1px solid var(--ink-rule-faint);
+		border-bottom: 1px solid var(--ink-line-faint);
 	}
 
 	.magnifier {
@@ -383,7 +383,7 @@
 	}
 
 	input::placeholder {
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.clear {
@@ -444,7 +444,7 @@
 	}
 
 	.group-hint {
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	/* ---- No results ------------------------------------------------------ */
@@ -492,7 +492,7 @@
 		gap: 16px;
 		height: 42px;
 		padding: 0 18px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		font-size: var(--text-caption);
 		color: var(--ink-secondary);
 	}
@@ -524,7 +524,7 @@
 	}
 
 	.working {
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.working.failed {
@@ -532,7 +532,7 @@
 	}
 
 	.count {
-		color: var(--ink-caption);
+		color: var(--ink-label);
 		font-variant-numeric: tabular-nums;
 	}
 

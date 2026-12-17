@@ -168,7 +168,7 @@
 		margin-left: 8px;
 		padding: 1px 6px;
 		border-radius: var(--r-chip);
-		box-shadow: inset 0 0 0 1px var(--ink-border-faint);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
 		font-size: var(--text-tag);
 		color: var(--ink-secondary);
 		white-space: nowrap;

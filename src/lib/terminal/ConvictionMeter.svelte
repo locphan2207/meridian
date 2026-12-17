@@ -739,7 +739,7 @@
 			left: 50%;
 			translate: -50% 0;
 			padding: 1px 4px;
-			border-radius: var(--r-pill);
+			border-radius: var(--r-tag);
 			background: var(--panel);
 			color: var(--ink-body);
 			font-size: 1em;
@@ -829,11 +829,11 @@
 	}
 
 	.dot {
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	.basis {
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	/* The cells' colours, so a count reads as the bars it counts: the
@@ -847,7 +847,7 @@
 	}
 
 	.absent {
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	.more {

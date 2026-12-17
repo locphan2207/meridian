@@ -236,7 +236,7 @@
 	}
 
 	.why {
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	.error,

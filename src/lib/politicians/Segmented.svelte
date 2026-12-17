@@ -66,7 +66,7 @@
 	}
 
 	.segment.active {
-		background: var(--ink-rule-faint);
+		background: var(--ink-line-faint);
 		color: var(--ink-body);
 		font-weight: 500;
 	}

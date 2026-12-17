@@ -23,7 +23,7 @@
 		border-radius: var(--r-chip);
 		white-space: nowrap;
 		color: var(--ink-tertiary);
-		border: 1px solid var(--ink-rule);
+		border: 1px solid var(--ink-line);
 		transition:
 			background var(--dur-hover) var(--ease),
 			color var(--dur-hover) var(--ease);

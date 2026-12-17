@@ -202,8 +202,8 @@
 		gap: 2px;
 		padding: 8px 10px 6px;
 		margin-bottom: 3px;
-		border-top: 1px solid var(--ink-rule-soft);
-		border-bottom: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
+		border-bottom: 1px solid var(--ink-line);
 	}
 
 	.sector {
@@ -211,7 +211,7 @@
 		font-size: var(--text-tag);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.industry {
@@ -300,6 +300,6 @@
 		margin: 0;
 		padding: 2px 10px;
 		font-size: var(--text-caption);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 </style>

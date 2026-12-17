@@ -202,6 +202,6 @@
 	.dim {
 		margin: 0;
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 </style>
