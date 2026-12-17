@@ -186,8 +186,13 @@ export class Resource<T> {
 			};
 			this.error = message;
 		} finally {
-			delete this.#inFlight[key];
-			this.#controllers.delete(key);
+			// Only this run's own marks. A cancelled run settles a tick after
+			// `cancel` cleared them, and by then a fresh `load` of the key may be
+			// out under a controller of its own.
+			if (this.#controllers.get(key) === controller) {
+				delete this.#inFlight[key];
+				this.#controllers.delete(key);
+			}
 		}
 	}
 }
