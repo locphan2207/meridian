@@ -105,7 +105,7 @@
 			<a class="btn primary" href={signInReturning(page.url.pathname + page.url.search)}>Sign in</a>
 		{:else if phase === 'confirmed'}
 			<!-- D · Active -->
-			<span class="cap accent">Meridian Plus</span>
+			<span class="cap">Meridian Plus</span>
 			<h1 class="title big">You're on Plus.</h1>
 			<p class="line">
 				{#if account?.user.email}Receipt sent to {account.user.email}.{/if}
@@ -183,10 +183,6 @@
 		color: var(--ink-label);
 	}
 
-	.cap.accent {
-		color: var(--accent-text);
-	}
-
 	.title {
 		margin: 0;
 		font-family: var(--font-display);
@@ -221,10 +217,6 @@
 		display: flex;
 		gap: 10px;
 		align-items: center;
-	}
-
-	.steps .done :global(svg) {
-		color: var(--accent);
 	}
 
 	.steps .later {

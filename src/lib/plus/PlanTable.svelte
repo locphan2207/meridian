@@ -87,7 +87,6 @@
 
 	thead th.plus {
 		width: 140px;
-		color: var(--accent-text);
 	}
 
 	tbody tr {
