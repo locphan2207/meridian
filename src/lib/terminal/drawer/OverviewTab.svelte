@@ -210,7 +210,7 @@
 	.unanswered {
 		margin: 0 4px;
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	/* At 768 and up the header's strip shows these figures. */

@@ -90,7 +90,7 @@
 		right: 0;
 		top: 50%;
 		height: 1px;
-		background: var(--ink-border-soft);
+		background: var(--ink-line-strong);
 	}
 
 	/* The last bar's own width and a day's neighbours are kept inside the box. */
@@ -147,7 +147,7 @@
 		height: 16px;
 		margin: 4px 28px 0 0;
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.edge,

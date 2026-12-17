@@ -9,6 +9,6 @@
 	});
 </script>
 
-<svelte:head><title>Create your Meridian account</title></svelte:head>
+<svelte:head><title>Create an account · Meridian</title></svelte:head>
 
 <AuthForm mode="signup" />

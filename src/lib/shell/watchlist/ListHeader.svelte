@@ -566,7 +566,7 @@
 		font-family: var(--font-num);
 		font-size: var(--text-tag);
 		padding: 0 4px;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		background: var(--search-kbd);
 		color: var(--ink-secondary);
 	}
@@ -703,7 +703,7 @@
 	.sep {
 		height: 1px;
 		margin: 4px 2px;
-		background: var(--ink-rule-faint);
+		background: var(--ink-line-faint);
 	}
 
 	.fail {
@@ -796,7 +796,7 @@
 		height: 4px;
 		margin-bottom: 8px;
 		border-radius: 2px;
-		background: var(--ink-border);
+		background: var(--ink-line-strong);
 	}
 
 	.sheet-title {

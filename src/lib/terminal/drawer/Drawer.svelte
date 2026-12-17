@@ -408,12 +408,12 @@
 		   border, so the block's top is the drawer's top (the floor above
 		   comes out to the pixel) and the bar, which hangs off the block's
 		   top edge, meets the column's top with no line of chart above it. */
-		box-shadow: inset 0 1px 0 var(--ink-rule-soft);
+		box-shadow: inset 0 1px 0 var(--ink-line);
 	}
 
 	.sticky.stuck {
 		box-shadow:
-			inset 0 1px 0 var(--ink-rule-soft),
+			inset 0 1px 0 var(--ink-line),
 			var(--stuck-shadow);
 	}
 
@@ -439,7 +439,7 @@
 		}
 
 		.tabbar {
-			border-bottom-color: var(--ink-rule);
+			border-bottom-color: var(--ink-line);
 		}
 	}
 
@@ -530,7 +530,7 @@
 	.hint {
 		align-self: center;
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 		padding-right: 8px;
 		min-width: 0;
 		overflow: hidden;
@@ -637,13 +637,13 @@
 		.sticky {
 			box-shadow:
 				var(--island-ring),
-				inset 0 -1px 0 var(--ink-rule);
+				inset 0 -1px 0 var(--ink-line);
 		}
 
 		.sticky.stuck {
 			box-shadow:
 				var(--island-ring),
-				inset 0 -1px 0 var(--ink-rule),
+				inset 0 -1px 0 var(--ink-line),
 				var(--stuck-shadow);
 		}
 	}
@@ -686,14 +686,14 @@
 		 */
 		.sticky {
 			box-shadow:
-				inset 0 1px 0 var(--ink-border),
-				inset 0 -1px 0 var(--ink-rule);
+				inset 0 1px 0 var(--ink-line-strong),
+				inset 0 -1px 0 var(--ink-line);
 		}
 
 		.sticky.stuck {
 			box-shadow:
-				inset 0 1px 0 var(--ink-border),
-				inset 0 -1px 0 var(--ink-rule),
+				inset 0 1px 0 var(--ink-line-strong),
+				inset 0 -1px 0 var(--ink-line),
 				var(--stuck-shadow);
 		}
 	}

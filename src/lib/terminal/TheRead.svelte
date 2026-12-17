@@ -237,7 +237,7 @@
 		font-size: var(--text-micro);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: var(--accent);
+		color: var(--ink-label);
 	}
 
 	.sentence-box {
@@ -373,7 +373,7 @@
 		padding: 6px 9px;
 		border-radius: var(--r-chip);
 		background: var(--raised);
-		box-shadow: inset 0 0 0 1px var(--ink-border);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		color: var(--ink-body);
 		font-family: var(--font-ui);
 		font-size: var(--text-caption);

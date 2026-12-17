@@ -150,12 +150,6 @@
 	--chart-mean: var(--ink-mark);
 	--chart-earnings-rule: rgb(var(--ink) / 0.32);
 
-	/* The Fear & Greed dial's middle tone: the arc and score between the
-	 * greed and fear halves (#409). Not `--accent` (chrome, #4fd6e8) nor
-	 * `--accent-text` (#9fe9f4); a cyan of its own, kept at today's value. It
-	 * is a data colour on `--panel`, so a light theme should re-pick it. */
-	--dial-neutral: #8ae6f2;
-
 	/* The TradingView iframe's grid line (#409), read at mount by
 	 * `TradingViewChart.svelte` since the widget takes a string, not a
 	 * `var()`. Its background is `--panel`. */
@@ -254,24 +248,23 @@
 	 * few points of grey they differ by size and weight. Nothing set as text is
 	 * fainter than this — `check:ui`'s `contrast()` holds it. */
 	--ink-tertiary: rgb(var(--ink) / 0.65);
-	--ink-label: rgb(var(--ink) / 0.6);
-	--ink-caption: rgb(var(--ink) / 0.6);
-	--ink-caption-dim: var(--ink-caption);
+	--ink-label: rgb(var(--ink) / 0.6); /* every label and caption (#427) */
 
 	/* Neutral ink for what is drawn rather than read — a sparkline, a share
 	 * bar, a status dot, the 1D chart's extended hours. Not text, so not held
 	 * to the floor above; the values the text steps had before #187, so the
-	 * floor did not repaint a line. */
+	 * floor did not repaint a line. Two steps since #427: the 42% step drew
+	 * on 45%. */
 	--ink-mark: rgb(var(--ink) / 0.55);
 	--ink-mark-faint: rgb(var(--ink) / 0.45);
-	--ink-mark-dim: rgb(var(--ink) / 0.42);
 
-	--ink-border: rgb(var(--ink) / 0.24);
-	--ink-border-soft: rgb(var(--ink) / 0.2);
-	--ink-border-faint: rgb(var(--ink) / 0.16);
-	--ink-rule: rgb(var(--ink) / 0.14);
-	--ink-rule-soft: rgb(var(--ink) / 0.12);
-	--ink-rule-faint: rgb(var(--ink) / 0.09);
+	/* Borders, rules and tracks: three steps (#427), where there were six a
+	 * few points apart — 24, 20 and 16% borders, 14, 12 and 9% rules. 20% drew
+	 * on the strong step, 16% and 12% on the middle one; the name says how
+	 * much line, not whether it encloses or divides. */
+	--ink-line-strong: rgb(var(--ink) / 0.24);
+	--ink-line: rgb(var(--ink) / 0.14);
+	--ink-line-faint: rgb(var(--ink) / 0.09);
 
 	--ink-hover: rgb(var(--ink) / 0.1); /* a wash over a surface that is not the panel's */
 
@@ -389,7 +382,7 @@
 	--type-lift: 0px;
 
 	/* ---- Geometry -------------------------------------------------------- */
-	--r-pill: 4px;
+	--r-tag: 4px; /* a tag or badge: 4px, not a pill (#427; was `--r-pill`) */
 	--r-bar: 3px; /* a meter's bars and pills (#196) */
 	--r-tile-heat: 4px; /* a market-map tile, inside its sector's island at `--r-control` (#206) */
 	--r-chip: 6px;
@@ -398,9 +391,8 @@
 	--r-tile: 10px;
 	--r-frame: 14px;
 
-	/* Fully round, whatever the element's height. `--r-pill` is a 4px rounding
-	 * despite the name — it predates anything in the product actually being one.
-	 * The bottom bar's active mark is the first shape here that has to stay a
+	/* Fully round, whatever the element's height: the one pill. The
+	 * bottom bar's active mark is the first shape here that has to stay a
 	 * pill at a height the component owns rather than this file. */
 	--r-round: 999px;
 
@@ -465,6 +457,11 @@
 	--dur-tick: 380ms;
 	--dur-meter: 420ms;
 	--dur-loop: 1400ms;
+	/* The stale banner's dot (`StaleBanner.svelte`). */
+	--dur-pulse: 1600ms;
+	/* How far a stale feed dims what it no longer updates: the workspace and
+	 * the top bar's index strip alike. */
+	--opacity-stale: 0.45;
 
 	/* The conviction meter's wave (`ConvictionMeter.svelte`), and the signal
 	 * board's beat, which has to match it (two renderings of one `read()` land

@@ -93,7 +93,7 @@
 	}
 </script>
 
-<svelte:head><title>Meridian Plus</title></svelte:head>
+<svelte:head><title>Meridian Plus · Meridian</title></svelte:head>
 
 <ViewScroll>
 	<div class="island">
@@ -105,7 +105,7 @@
 			<a class="btn primary" href={signInReturning(page.url.pathname + page.url.search)}>Sign in</a>
 		{:else if phase === 'confirmed'}
 			<!-- D · Active -->
-			<span class="cap accent">Meridian Plus</span>
+			<span class="cap">Meridian Plus</span>
 			<h1 class="title big">You're on Plus.</h1>
 			<p class="line">
 				{#if account?.user.email}Receipt sent to {account.user.email}.{/if}
@@ -183,10 +183,6 @@
 		color: var(--ink-label);
 	}
 
-	.cap.accent {
-		color: var(--accent-text);
-	}
-
 	.title {
 		margin: 0;
 		font-family: var(--font-display);
@@ -223,10 +219,6 @@
 		align-items: center;
 	}
 
-	.steps .done :global(svg) {
-		color: var(--accent);
-	}
-
 	.steps .later {
 		color: var(--ink-label);
 	}
@@ -237,7 +229,7 @@
 		height: 11px;
 		margin: 0 2.5px;
 		border-radius: 50%;
-		border: 1.6px solid var(--ink-border);
+		border: 1.6px solid var(--ink-line-strong);
 	}
 
 	.ring.dashed {
@@ -271,7 +263,7 @@
 	.btn.outline {
 		color: var(--ink-body);
 		font-weight: 500;
-		box-shadow: inset 0 0 0 1px var(--ink-border);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 	}
 
 	.btn.outline:hover {

@@ -119,6 +119,8 @@ const DRAWER_TABS = (() => {
 
 const PORT = Number(process.env.UI_PORT ?? 5199);
 const BASE = `http://localhost:${PORT}`;
+/** New York's date: what the server checks a note's `about` against, not the UTC day. */
+const marketToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
 const SHOT_DIR = '/tmp/meridian-ui';
 
 const argv = process.argv.slice(2);
@@ -1286,8 +1288,97 @@ async function contrast(page) {
 	});
 }
 
+/**
+ * Accent text that cannot be pressed (#426).
+ *
+ * `design/README.md`, rule 3: the accent marks what can be pressed and a
+ * series that has no direction; it never states a verdict or a figure. The
+ * view labels ("MARKET MAP · S&P 500") and "Signal Read" were set in it and
+ * none is a control, so a reader who learned cyan means "press here" was told
+ * otherwise on the first line of every view.
+ *
+ * Every visible element whose computed `color` is `--accent` or
+ * `--accent-text`, and which draws something in it — its own text, or an
+ * inline icon `svg` that paints with `currentColor` — must be, or be inside,
+ * a link, a button, a form control or the `label` for one, or an element
+ * with an interactive ARIA role (a tab, an option, a switch …). A landmark
+ * role such as `region` or `status` is not a control and does not count. The
+ * two tokens are read from the root's computed style at run time, never
+ * copied, so a change to either in `tokens.css` moves the check with it.
+ *
+ * Out of scope: SVG series. A chart's line or a curve is painted with `fill`
+ * and `stroke`, not `color`, and a series with no direction is the accent's
+ * other job; text drawn inside a chart's `svg` is skipped the way `contrast()`
+ * skips it. A disabled control counts as a control. `[data-accent-exempt]` is
+ * the exemption, marked in the markup with the reason beside it, as
+ * `data-contrast-exempt` is — the dev gallery's pictures of tabs, which are
+ * spans standing in for the controls the Plus chip marks.
+ */
+async function accentText(page) {
+	return page.evaluate(() => {
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = 1;
+		const ctx = canvas.getContext('2d', { willReadFrequently: true });
+		const paint = (css) => {
+			ctx.clearRect(0, 0, 1, 1);
+			ctx.fillStyle = 'rgb(0 0 0 / 0)';
+			ctx.fillStyle = css;
+			ctx.fillRect(0, 0, 1, 1);
+			return ctx.getImageData(0, 0, 1, 1).data.join(',');
+		};
+		const root = getComputedStyle(document.documentElement);
+		const accents = new Map(
+			['--accent', '--accent-text']
+				.map((name) => [paint(root.getPropertyValue(name).trim()), name])
+				.filter(([value]) => value !== '0,0,0,0')
+		);
+		const CONTROL = 'a[href], button, input, select, textarea, summary, label';
+		const ROLES = new Set([
+			'button', 'link', 'tab', 'option', 'menuitem', 'menuitemcheckbox', 'menuitemradio',
+			'checkbox', 'radio', 'switch', 'slider', 'spinbutton', 'combobox', 'searchbox',
+			'textbox', 'listbox', 'treeitem', 'gridcell', 'row', 'columnheader', 'scrollbar'
+		]);
+		const pressable = (el) => {
+			if (el.closest(CONTROL)) return true;
+			for (let at = el; at; at = at.parentElement) {
+				const role = at.getAttribute('role');
+				if (role && role.split(/\s+/).some((r) => ROLES.has(r))) return true;
+			}
+			return false;
+		};
+		const label = (el) => {
+			const cls = typeof el.className === 'string' ? el.className : el.getAttribute('class') ?? '';
+			return `${el.tagName.toLowerCase()}.${cls.replace(/svelte-\w+/g, '').trim().replace(/\s+/g, '.')}`;
+		};
+		const draws = (el) => {
+			if (el.tagName.toLowerCase() === 'svg') return !el.parentElement?.closest('svg');
+			if (el.closest('svg')) return false;
+			return [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+		};
+
+		const found = new Map();
+		for (const el of document.body.querySelectorAll('*')) {
+			if (!draws(el) || el.closest('[data-accent-exempt]')) continue;
+			const token = accents.get(paint(getComputedStyle(el).color));
+			if (!token || pressable(el)) continue;
+			const box = el.getBoundingClientRect();
+			if (box.width <= 1 || box.height <= 1) continue;
+			if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+			const text = (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+			const key = `${label(el)} ${token}`;
+			const seen = found.get(key);
+			if (seen) seen.n += 1;
+			else found.set(key, { el: label(el), token, text, n: 1 });
+		}
+		return [...found.values()];
+	});
+}
+
 /** Contrast as a check line, and its figures on the console beside it. */
 async function contrastCheck(page, where) {
+	const accent = await accentText(page);
+	check(`${where} sets no unpressable text in the accent`, accent.length === 0, accent.slice(0, 8));
+	if (process.env.ACCENT_OUT && accent.length) appendFileSync(process.env.ACCENT_OUT, JSON.stringify({ where, accent }) + '\n');
 	const c = await contrast(page);
 	check(`${where} has no text under AA contrast (${c.share}% of ${c.chars} characters)`, c.fails.length === 0, c.fails.slice(0, 8));
 	// Every failure, one JSON line a screen, for a sweep that needs the whole list.
@@ -5848,6 +5939,62 @@ async function suiteNotes(browser) {
 	}
 }
 
+/**
+ * What a crawler and a tab see (#423, #424).
+ *
+ * The app is `ssr = false`, so a crawler (X, Slack, Discord, iMessage) reads
+ * the page shell and never the bundle: the served HTML, read here with a plain
+ * fetch before any script runs, must carry the unfurl tags, the server's own
+ * words per route (`domain/pageHead.ts`), the image and the colour; the
+ * manifest and its icons must answer. Then in the browser each view's tab
+ * must name it, the terminal's from its symbol.
+ */
+async function suiteHead(browser) {
+	section('Head · the served shell and the tab');
+
+	const tag = (html, attr, key) =>
+		html.match(new RegExp(`<meta ${attr}="${key}" content="([^"]*)"`))?.[1];
+	for (const [path, title] of [
+		['/', 'Meridian — the stock terminal that tells you what it thinks'],
+		['/terminal/NVDA', 'NVDA · Meridian'],
+		['/map', 'S&amp;P 500 map · Meridian']
+	]) {
+		const res = await fetch(`${BASE}${path}`, { headers: { 'user-agent': 'Twitterbot/1.0' } });
+		const html = await res.text();
+		check(`shell ${path}: answers 200`, res.status === 200, res.status);
+		check(`shell ${path}: og:title is its own`, tag(html, 'property', 'og:title') === title, tag(html, 'property', 'og:title'));
+		check(`shell ${path}: <title> matches`, html.includes(`<title>${title}</title>`));
+		check(`shell ${path}: og:image is absolute`, /^https:\/\/meridianstock\.app\/og\.png$/.test(tag(html, 'property', 'og:image') ?? ''));
+		check(`shell ${path}: theme-color`, /^#[0-9a-f]{6}$/i.test(tag(html, 'name', 'theme-color') ?? ''));
+		check(`shell ${path}: description`, (tag(html, 'name', 'description') ?? '').length > 40);
+	}
+	const odd = await (await fetch(`${BASE}/terminal/NOT_A_SYMBOL!`)).text();
+	check('shell of a malformed symbol: the site-wide tags', odd.includes('<meta property="og:url" content="https://meridianstock.app/" />'));
+
+	const manifest = await fetch(`${BASE}/manifest.webmanifest`);
+	const icons = manifest.ok ? (await manifest.json()).icons ?? [] : [];
+	check('manifest: answers with two icons', manifest.ok && icons.length === 2, manifest.status);
+	for (const src of ['/apple-touch-icon.png', '/og.png', ...icons.map((i) => i.src)]) {
+		const res = await fetch(`${BASE}${src}`);
+		check(`${src}: a PNG`, res.ok && res.headers.get('content-type') === 'image/png', res.status);
+	}
+
+	const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+	await open(page, '/terminal/NVDA');
+	await page.waitForFunction(() => document.title.startsWith('NVDA '), null, { timeout: 30000 }).catch(() => {});
+	const terminalTitle = await page.title();
+	check('tab /terminal/NVDA: starts with the symbol, ends on the site', /^NVDA( [\d,.]+ [+−][\d.]+%)? · Meridian$/.test(terminalTitle), terminalTitle);
+	for (const [path, title] of [
+		['/map', 'S&P 500 map · Meridian'],
+		['/screener', 'Screener · Meridian']
+	]) {
+		await open(page, path);
+		await page.waitForFunction((t) => document.title === t, title, { timeout: 15000 }).catch(() => {});
+		check(`tab ${path}: its own title`, (await page.title()) === title, await page.title());
+	}
+	await page.close();
+}
+
 const SUITES = {
 	baseline: suiteBaseline,
 	pending: suitePending,
@@ -5872,7 +6019,8 @@ const SUITES = {
 	railContext: suiteRailContext,
 	chain: suiteChain,
 	shareCards: suiteShareCards,
-	notes: suiteNotes
+	notes: suiteNotes,
+	head: suiteHead
 };
 
 const server = await serve();

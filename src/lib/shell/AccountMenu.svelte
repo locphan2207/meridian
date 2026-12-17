@@ -204,7 +204,7 @@
 		padding: 0 10px;
 		display: grid;
 		place-items: center;
-		border: 1px solid var(--ink-border-soft);
+		border: 1px solid var(--ink-line-strong);
 		border-radius: var(--r-control);
 		color: var(--accent-text);
 		font-size: var(--text-row);
@@ -296,7 +296,7 @@
 	.rule {
 		height: 1px;
 		margin: 0 2px 4px;
-		background: var(--ink-rule);
+		background: var(--ink-line);
 	}
 
 	.item {

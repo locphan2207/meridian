@@ -39,8 +39,8 @@
 		action: LockCardAction;
 		/** "What's in Plus". */
 		secondary?: LockCardAction;
-		/** One line under the buttons with an eyebrow of its own — the launch offer's. */
-		note?: { eyebrow: string; text: string };
+		/** One line under the buttons — the launch offer's, named in its own sentence. */
+		note?: string;
 		/** The question's level in the page's outline. */
 		heading?: 'h2' | 'h3';
 	}
@@ -72,7 +72,7 @@
 				{#if secondary}{@render button(secondary, 'secondary')}{/if}
 			</div>
 			{#if note}
-				<p class="note"><span class="note-eyebrow">{note.eyebrow}</span>{note.text}</p>
+				<p class="note">{note}</p>
 			{/if}
 		</div>
 	</section>
@@ -115,7 +115,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		color: var(--accent-text);
+		color: var(--ink-label);
 		font-size: var(--text-label);
 		font-weight: 600;
 		letter-spacing: 0.08em;
@@ -194,15 +194,6 @@
 		color: var(--ink-secondary);
 	}
 
-	.note-eyebrow {
-		display: block;
-		color: var(--accent-text);
-		font-size: var(--text-tag);
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-	}
-
 	/* From 480: the buttons side by side, the outlined secondary, the note under them. */
 	@container (min-width: 480px) {
 		.lock {
@@ -231,7 +222,7 @@
 
 		.btn.secondary {
 			color: var(--ink-body);
-			box-shadow: inset 0 0 0 1px var(--ink-border);
+			box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		}
 
 		.btn.secondary:hover {

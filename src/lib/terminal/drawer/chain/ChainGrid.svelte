@@ -199,7 +199,7 @@
 		text-transform: uppercase;
 		text-align: right;
 		white-space: nowrap;
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.short {
@@ -213,7 +213,7 @@
 
 	.row {
 		height: 32px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 	}
 
 	.td {
@@ -276,16 +276,11 @@
 		color: var(--ink-body);
 	}
 
-	.strike.atm {
-		color: var(--accent-text);
-	}
-
 	.strike.in-move {
 		background: var(--chain-bracket);
 		box-shadow:
 			inset 2px 0 0 var(--accent),
 			inset -2px 0 0 var(--accent);
-		color: var(--accent-text);
 	}
 
 	.diamond {
@@ -311,7 +306,7 @@
 		font-size: var(--text-label);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: var(--accent-text);
+		color: var(--ink-label);
 	}
 
 	.foot {

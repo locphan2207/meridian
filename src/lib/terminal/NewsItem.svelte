@@ -55,7 +55,7 @@
 <style>
 	.item {
 		padding: 14px 12px;
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 		transition: background var(--dur-hover) var(--ease);
 	}
 

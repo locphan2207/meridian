@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { viewTitle } from '$lib/domain/pageHead';
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -88,6 +89,8 @@
 		goto(`/terminal/${symbol}`);
 	}
 </script>
+
+<svelte:head><title>{viewTitle('screener')}</title></svelte:head>
 
 <!--
 	On a phone the whole view is one scroller (`ViewScroll`): the header and
@@ -185,7 +188,7 @@
 		flex: none;
 		margin: 0;
 		padding: 10px 16px 12px;
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 		font-size: var(--text-caption);
 		color: var(--ink-label);
 	}
@@ -198,7 +201,7 @@
 		justify-content: space-between;
 		gap: 10px;
 		padding: 7px 16px;
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 		font-size: var(--text-row);
 		color: var(--ink-tertiary);
 	}
@@ -209,7 +212,7 @@
 	}
 
 	.of {
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	/* Prev and Next: the target's height (#189). */
@@ -218,7 +221,7 @@
 		font-size: var(--text-row);
 		padding: 4px 10px;
 		border-radius: var(--r-control);
-		border: 1px solid var(--ink-border-soft);
+		border: 1px solid var(--ink-line-strong);
 		color: var(--ink-value);
 		white-space: nowrap;
 	}

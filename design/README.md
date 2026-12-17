@@ -253,18 +253,22 @@ one warm near-black ground, one cyan accent, semantic green/red for **gain and
 loss** (a price up or down, a profit or a loss), and verdict tokens of their own.
 **The accent marks what can be pressed and a series that has no direction. It
 never states a verdict or a figure** (refined from #188 by #241, 16 November
-2026): a control, the selected row and chrome take it, and so does a line such
-as the Committee's median path or today's Treasury curve, whose rise is not a
-gain; a number, a word that judges, and up/down data never do — those values are
-ink. A verdict takes the green and red values through its own token rather than
+2026): a control, the selected row and the chrome on a control (the Plus chip
+on the tab it locks) take it, and so does a line such as the Committee's median
+path or today's Treasury curve, whose rise is not a gain; a number, a word that
+judges, up/down data and a label that cannot be pressed — an eyebrow, a view's
+label — never do (#426, which `check:ui` enforces); those are ink. A verdict takes the green and red values through its own token rather than
 naming `--up`/`--down`.
 
 **Text clears WCAG AA, and `check:ui` measures it** (#187, November 2026). No
 label or caption is fainter than 60% ink: `--ink-tertiary` is 65% and
-`--ink-label`, `--ink-caption` and `--ink-caption-dim` are all 60% (6.2:1 on
-`--panel`), so two labels that once differed by a few points of grey now
-differ by size and weight instead, and a faint step written as a literal
-`rgb(var(--ink) / 0.4)` is not available. Gain and loss have a **text tone**
+`--ink-label`, the one label and caption step, is 60% (6.2:1 on `--panel`), so
+two labels that once differed by a few points of grey now differ by size and
+weight instead, and a faint step written as a literal `rgb(var(--ink) / 0.4)`
+is not available. What is drawn rather than read takes `--ink-mark` (55%) or
+`--ink-mark-faint` (45%); a border, rule or track takes one of three steps,
+`--ink-line-strong` (24%), `--ink-line` (14%) or `--ink-line-faint` (9%). A
+small tag or badge is rounded `--r-tag` (4px); only `--r-round` is a pill. Gain and loss have a **text tone**
 each: `--up-text` and `--down-text` are what a figure, a word or a pill's
 label is set in, and `--up`/`--down` stay for what is drawn — lines, bars,
 fills, borders and the tick flash's wash — so a bar and the figure beside it
@@ -774,7 +778,7 @@ Five, and each has a stance rather than just an appearance:
 | **Loading** | Skeletons, never spinners. A spinner says "wait"; a skeleton says "here is the shape of what's coming" |
 | **Empty** | Offer the first action ("Add the top eight"), not an apology |
 | **No matches** | Name the filter causing it and offer to drop *that one filter* |
-| **Stale feed** | Down-coloured banner, pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; Signal Read keeps its last sentence with an "as of" stamp |
+| **Stale feed** | Notice-amber banner (`--notice`; red is a price loss), pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; Signal Read keeps its last sentence with an "as of" stamp |
 | **Error** | Scope it to the panel that failed. The rest of the terminal keeps working |
 
 The last one matters most: a single dead upstream must never take the screen with
@@ -1175,6 +1179,81 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-16 — The near-duplicate tokens merge** (#427; `tokens.css`). Each
+  token a few points from another would have been two decisions under a second
+  palette (the light theme, #210; a colour-blind palette, #211), so they are one
+  now. The Fear & Greed dial's `--dial-neutral` (#8ae6f2, a data colour in the
+  chrome's cyan family) is gone: the arc and score of the 55–69 band, a lesser
+  greed, take `--verdict-bull`, the soft form of the green 70 and up take, and
+  the tone is `bullSoft` rather than `accent` in `domain/sentiment.ts` (the
+  lead's call; the issue's `--verdict-neutral` turned 62 dimmer than 50 and lost
+  the arc against its track). `--ink-caption` and
+  `--ink-caption-dim`, both already 60%, are `--ink-label`. `--ink-mark-dim`
+  (42%) is `--ink-mark-faint` (45%). The six border and rule steps (24, 20, 16,
+  14, 12 and 9%) are three, named as a scale: `--ink-line-strong` 24% (was
+  `--ink-border` and `--ink-border-soft`), `--ink-line` 14% (was
+  `--ink-border-faint`, `--ink-rule` and `--ink-rule-soft`) and
+  `--ink-line-faint` 9% (was `--ink-rule-faint`). `--r-pill`, a 4px rounding,
+  is `--r-tag`. Entries below keep the names they shipped with.
+
+- **2026-12-16 — Every page names itself, and a link unfurls** (#423, #424;
+  `domain/pageHead.ts`, `src/app.html`, `hooks.server.ts`). Every view's tab
+  read "Meridian" — a bank's and a fund's name too — and a link pasted in X,
+  Slack, Discord or iMessage unfurled bare. Each title now ends `· Meridian`:
+  `S&P 500 map`, `Screener`, `Macro`, `Congress`, a member's name before
+  `Congress`, and the terminal's `NVDA 122.55 +2.79%` — the header's headline
+  in the header's formatters, from the same snapshot, the symbol alone while
+  pending or with no move, never the extended or overnight print. The root's
+  is `Meridian — the stock terminal that tells you what it thinks`. The app is
+  `ssr = false`, so a crawler only ever reads the shell: `app.html` carries the
+  description, Open Graph and Twitter tags, `theme-color` (`--desk`, copied),
+  an apple-touch-icon and a manifest, and the server swaps the title,
+  description and URL per path from the same table, with a company's name
+  only where the roster is already in memory — no upstream read, no await, no
+  price (a crawler keeps the card for days). The card is the brand alone: the
+  mark, the wordmark and the sign-in page's line on `--desk`, drawn with the
+  favicon's tile at 180/192/512 by `npm run brand:images` from
+  `/dev/brand/{og,icon}`, so a new mark is one command away.
+
+- **2026-12-16 — Labels leave the accent** (#426; `ui/ViewHeader.svelte`,
+  `terminal/TheRead.svelte`, `domain/plusLock.ts`, and the check in
+  `scripts/ui-check.mjs`). The small uppercase label over each view's sentence
+  ("MARKET MAP · S&P 500", "SCREENER", "MACRO", "POLITICIANS · …") and "SIGNAL
+  READ" were set in the accent, and none can be pressed — rule 3 broken on the
+  first line of every view. They are `--ink-label` now, the column heads' 60%
+  ink; the labels stay (dropping them, the audit's alternative, was not taken).
+  The same sweep moved every other unpressable accent text or icon to the ink
+  its neighbours use: the sign-in panel's "Market map" label, the rail's
+  "Viewing", Notes' "Editing", the screener pill's operator, the chain's spot
+  label and at-the-money strikes (a figure; the bracket and the spot band stay
+  accent, as drawn marks), and on the Plus surfaces the "Meridian Plus" and
+  "Launch offer" eyebrows, the showcase's point icons, the plan cards' Plus
+  name, badge and ticks, the plan table's Plus head, the sheet's and welcome
+  page's caps and ticks, and the account's Plus cap and ticks. The showcase's
+  and the sign-up box's accent outlines became `--ink-border-soft`. "Launch
+  offer" is no longer a label over the lock's line but its first words ("Launch
+  offer: new accounts get 3 months of Plus free. No card — it ends by
+  itself."), one string in `LOCK_BUTTONS`. Kept in the accent: links, buttons,
+  tabs, toggled chips and segments, selected rows and menu items, the Plus chip
+  on the tab, nav item or menu row it marks, and directionless series (the
+  median path, today's curve, the chain's bars). `check:ui` now fails on any
+  visible text or inline icon whose computed colour is `--accent` or
+  `--accent-text` outside a link, a button, a form control or its label, or an
+  element with an interactive role, on every screen it measures for contrast;
+  SVG series (`fill`/`stroke`) are outside it. This supersedes the 2026-11-14
+  entry's "eyebrows" and "at-the-money strike" as accent chrome; rule 3 is
+  edited in place.
+
+- **2026-12-16 — The stale banner is notice amber** (`shell/StaleBanner.svelte`,
+  `tokens.css`; #425). A lost feed drew a red tint, a red edge and a pulsing red
+  dot directly above a name's +2.79%: red means a price loss (rule 5), and the
+  banner says the prices are old, not that they fell. It now takes the notice
+  tokens #365 made for the past-due alert: `--notice-wash` fill, `--notice-edge`
+  edge (the rule under the bar on a phone, the inset edge on the desk), a
+  `--notice` dot. The pulse's 1600ms is `--dur-pulse`, still off under reduced
+  motion; the Retry stays accent, a control. The top bar's index funds now dim
+  with the workspace (`--opacity-stale`, one value for both), where they stayed
+  at full strength beside a frozen feed.
 - **2026-12-16 — The screener's Signal column becomes Today** (`domain/marketScreen.ts`
   `todayOf`, `screener/ScreenerRow.svelte`; #417). NVDA was "Neutral" in the
   screener's Signal column and "tilts bearish" on its own page the same

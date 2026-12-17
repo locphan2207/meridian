@@ -27,6 +27,8 @@ import { env } from '$env/dynamic/private';
 import { accounts } from '$lib/server/accounts/drivers';
 import { readSessionCookie } from '$lib/server/accounts/session';
 import { BEACON_MARKER, beaconTag } from '$lib/server/beacon';
+import { headFor, rewriteHead } from '$lib/domain/pageHead';
+import { heldName } from '$lib/server/sources/nasdaq';
 import { posterAllowed, posterTokenConfigured } from '$lib/server/billing/poster';
 import { previewFor, previewList } from '$lib/server/billing/preview';
 import { start as startPriceStore } from '$lib/server/prices';
@@ -75,12 +77,21 @@ const GUARDED = ['/api/me', '/api/billing'];
  */
 let beacon: string | undefined;
 
-const page: ResolveOptions = {
-	transformPageChunk: ({ html }) => {
-		beacon ??= beaconTag(env.CF_BEACON_TOKEN, (m) => console.warn(`[meridian] ${m}`));
-		return html.replace(BEACON_MARKER, beacon);
-	}
-};
+/**
+ * The page shell for one request: the beacon, and the head's unfurl tags for
+ * this path (`domain/pageHead.ts`, #424) — from the path and the roster the
+ * process already holds (`heldName`), synchronously. A crawler never runs the
+ * bundle, so this is the only place a link's card can be per page; and it
+ * must never wait on, or spend, an upstream.
+ */
+function page(pathname: string): ResolveOptions {
+	return {
+		transformPageChunk: ({ html }) => {
+			beacon ??= beaconTag(env.CF_BEACON_TOKEN, (m) => console.warn(`[meridian] ${m}`));
+			return rewriteHead(html, headFor(pathname, heldName)).replace(BEACON_MARKER, beacon);
+		}
+	};
+}
 
 export const handle: Handle = async ({ event, resolve }) => {
 	// The X poster's token, beside the session, so no route can forget it
@@ -104,7 +115,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 			event.locals.preview.view.as === 'visitor' ? null : { ...event.locals.session, preview: event.locals.preview.view };
 	}
 
-	return resolve(event, page);
+	return resolve(event, page(event.url.pathname));
 };
 
 async function verified(cookie: string, event: Parameters<Handle>[0]['event']) {

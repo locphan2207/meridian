@@ -165,7 +165,7 @@
 		/* 44px (#208); a row is a target, and below 1024 the touch floor (#189). */
 		height: max(44px, var(--target));
 		padding: 0 16px;
-		border-bottom: 1px solid var(--ink-rule-faint);
+		border-bottom: 1px solid var(--ink-line-faint);
 		border-left: 2px solid transparent;
 		font-size: var(--text-ui);
 	}
@@ -259,7 +259,7 @@
 		width: 34px;
 		height: 4px;
 		border-radius: var(--r-round);
-		background: var(--ink-rule-soft);
+		background: var(--ink-line);
 	}
 
 	.band {
@@ -268,7 +268,7 @@
 		bottom: 0;
 		left: var(--band-from);
 		width: var(--band-width);
-		background: var(--ink-border-faint);
+		background: var(--ink-line);
 	}
 
 	.marker {

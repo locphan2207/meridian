@@ -34,7 +34,7 @@
 		flex: none;
 		padding: 0 4px;
 		border: 1px solid var(--plus-chip-edge);
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		color: var(--plus-chip-ink);
 		font-family: var(--font-ui);
 		font-size: var(--text-tag);

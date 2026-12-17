@@ -126,7 +126,7 @@
 		gap: 14px;
 		padding: 0 8px 0 14px;
 		background: var(--panel);
-		border-bottom: 1px solid var(--ink-rule-soft);
+		border-bottom: 1px solid var(--ink-line);
 		overflow: hidden;
 	}
 
@@ -248,7 +248,7 @@
 		height: 30px;
 		padding: 0 11px;
 		border-radius: var(--r-control);
-		border: 1px solid var(--ink-border-soft);
+		border: 1px solid var(--ink-line-strong);
 		font-size: var(--text-ui);
 		font-weight: 500;
 		white-space: nowrap;

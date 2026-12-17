@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { viewTitle } from '$lib/domain/pageHead';
 	import type { ApiChamber, ApiParty, ApiPoliticiansWindow } from '$lib/data/api';
 	import { WINDOW_DAYS, emptySentence, feedSentence, isSale, longDate, matchesMember } from '$lib/domain/congressFeed';
 	import { isRefusal } from '$lib/domain/failure';
@@ -176,6 +177,8 @@
 	);
 </script>
 
+<svelte:head>{#if !sample}<title>{viewTitle('politicians')}</title>{/if}</svelte:head>
+
 {#snippet search()}
 	<label class="search">
 		<span class="search-label">Member</span>
@@ -340,7 +343,7 @@
 		padding: 0 12px;
 		background: var(--raised);
 		border: 0;
-		box-shadow: inset 0 0 0 1px var(--ink-border-faint);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
 		border-radius: var(--r-field);
 		font-size: var(--text-control);
 		color: var(--ink-body);
@@ -348,7 +351,7 @@
 	}
 
 	.search input::placeholder {
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.query {
@@ -473,7 +476,7 @@
 	.disclosure {
 		margin: 0;
 		padding: 14px 12px 0;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		font-size: var(--text-caption);
 		color: var(--ink-secondary);
 		line-height: 1.5;
@@ -538,7 +541,7 @@
 			min-height: 48px;
 			padding: 0 14px;
 			border-radius: var(--r-field);
-			box-shadow: inset 0 0 0 1px var(--ink-border-faint);
+			box-shadow: inset 0 0 0 1px var(--ink-line);
 			font-size: var(--text-control);
 			color: var(--ink-body);
 		}

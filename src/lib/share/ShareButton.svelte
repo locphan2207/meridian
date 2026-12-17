@@ -106,7 +106,7 @@
 		justify-content: center;
 		padding: 6px;
 		border-radius: var(--r-control);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.button:hover:not(:disabled):not([aria-disabled='true']),

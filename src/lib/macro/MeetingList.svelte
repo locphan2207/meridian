@@ -207,7 +207,7 @@
 	.row.past .days,
 	.row.past .detail,
 	.row.past .minutes {
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	/* The next meeting stands out by ink, not cyan: a neutral wash and the
@@ -264,7 +264,7 @@
 		gap: 8px;
 		margin: 12px 12px 0;
 		padding-top: 12px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		font-size: var(--text-caption);
 		line-height: 1.5;
 		color: var(--ink-secondary);

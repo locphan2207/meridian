@@ -179,7 +179,7 @@
 
 	.label .detail {
 		font-size: var(--text-caption);
-		fill: var(--ink-caption);
+		fill: var(--ink-label);
 	}
 
 	/* ---- The share card's reading (#292) ------------------------------------ */

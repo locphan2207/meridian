@@ -175,7 +175,7 @@
 	.meta {
 		flex: none;
 		font-size: var(--text-small);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.enter {
