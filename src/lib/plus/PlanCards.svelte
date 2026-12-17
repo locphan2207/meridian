@@ -150,15 +150,11 @@
 		color: var(--ink-secondary);
 	}
 
-	.plus .name {
-		color: var(--accent-text);
-	}
-
 	.badge {
 		padding: 2px 6px;
 		border-radius: var(--r-pill);
 		background: var(--accent-chip);
-		color: var(--accent-text);
+		color: var(--ink-secondary);
 		font-size: var(--text-tag);
 		letter-spacing: 0.06em;
 	}
@@ -237,10 +233,6 @@
 		display: inline-flex;
 		margin-top: 2px;
 		color: var(--ink-mark);
-	}
-
-	.plus .tick {
-		color: var(--accent);
 	}
 
 	.line {

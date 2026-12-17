@@ -39,7 +39,9 @@
 
 	<section data-state="chip">
 		<h2>PlusChip</h2>
-		<div class="card">
+		<!-- The chip on pictures of the tabs, nav and dock it marks: spans standing in
+		     for controls, so the accent check (#426) does not read them as labels. -->
+		<div class="card" data-accent-exempt>
 			<div class="tabs" data-case="drawer-tabs">
 				<span class="tab">Overview</span>
 				<span class="tab">Signals</span>
