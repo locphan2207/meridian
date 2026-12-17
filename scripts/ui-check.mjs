@@ -456,6 +456,16 @@ async function suiteBaseline(browser) {
 		await sleep(3500);
 
 		await assertClean(log, name);
+		// One icon, the Meridian mark: a second link (the template's, once the
+		// layout mounted) is the one a browser picks, and the tab shows it (#422).
+		const icons = await page.evaluate(() =>
+			[...document.querySelectorAll('link[rel~=icon]')].map((l) => l.getAttribute('href'))
+		);
+		check(
+			`${name}: one icon, /favicon.svg`,
+			icons.length === 1 && icons[0].endsWith('/favicon.svg'),
+			icons
+		);
 		await shot(page, `baseline-${name}`);
 		await page.close();
 	}
