@@ -107,6 +107,8 @@ const DRAWER_TABS = (() => {
 
 const PORT = Number(process.env.UI_PORT ?? 5199);
 const BASE = `http://localhost:${PORT}`;
+/** New York's date: what the server checks a note's `about` against, not the UTC day. */
+const marketToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
 const SHOT_DIR = '/tmp/meridian-ui';
 
 const argv = process.argv.slice(2);
@@ -163,6 +165,14 @@ async function alive() {
  */
 /** What a dev server this run started has printed, newest last; empty when one was reused. */
 const serverLog = [];
+/**
+ * How many times that server has told its pages to reload — Vite's `page
+ * reload` line, printed when a file it serves changes under it. Something
+ * else in the same checkout rewriting `.svelte-kit/generated/` does it: a
+ * second dev server starting, or `svelte-kit sync` from `npm run check`.
+ * Counted so a check can say a page was reloaded under it (`assertClean`).
+ */
+let serverReloads = 0;
 
 async function serve() {
 	if (await alive()) {
@@ -195,6 +205,7 @@ async function serve() {
 		stream.setEncoding('utf8');
 		stream.on('data', (chunk) => {
 			serverLog.push(chunk);
+			serverReloads += chunk.match(/\bpage reload\b/g)?.length ?? 0;
 			if (serverLog.length > 400) serverLog.splice(0, serverLog.length - 400);
 		});
 	}
@@ -218,6 +229,16 @@ async function serve() {
  * to catch is a refetch storm — an effect that reads the state it writes will
  * request `/api/company` eighty times while the totals for every other endpoint
  * stay at one, and only a per-endpoint breakdown makes that visible.
+ *
+ * And per document: a storm is one page's effects asking again, and a page
+ * that is loaded again starts every loader cold and asks for everything once
+ * more, which is a first load, not a storm. Summed, a reload doubled the
+ * terminal's ten `/api/bars` reads — four index funds' `1D` and `1Y`, and the
+ * open name's two — to twenty, over the limit of twelve, whenever the dev
+ * server reloaded the page under the check (16 December 2026: Vite's `page
+ * reload .svelte-kit/generated/…` between the two loads in the trace). A new
+ * main-frame document closes the counts so far into `documents` and starts
+ * fresh; `assertClean` judges each document alone.
  */
 function instrument(page) {
 	const log = {
@@ -227,6 +248,10 @@ function instrument(page) {
 		outages: [],
 		pending: [],
 		apiCounts: new Map(),
+		// Each earlier document's `apiCounts`, closed when the next one began.
+		documents: [],
+		// The dev server's reload count when the page was opened.
+		reloadsAtOpen: serverReloads,
 		// Every status `/api/chain` answered, newest last (`chainAsAnswered`).
 		chain: []
 	};
@@ -325,6 +350,11 @@ function instrument(page) {
 	});
 
 	page.on('request', (r) => {
+		if (r.isNavigationRequest() && r.frame() === page.mainFrame()) {
+			if (log.apiCounts.size > 0) log.documents.push(log.apiCounts);
+			log.apiCounts = new Map();
+			return;
+		}
 		const { pathname } = new URL(r.url());
 		if (!pathname.startsWith('/api/')) return;
 		// Collapse to the endpoint: /api/company/AAPL and /api/company/NVDA are
@@ -354,7 +384,11 @@ async function assertClean(log, where, { maxPerEndpoint = 12 } = {}) {
 	check(`${where}: no console warnings`, log.warnings.length === 0, log.warnings.slice(0, 3));
 	check(`${where}: no failed requests`, log.failed.length === 0, log.failed.slice(0, 5));
 
-	const storms = [...log.apiCounts].filter(([, n]) => n > maxPerEndpoint);
+	const reloads = serverReloads - log.reloadsAtOpen;
+	if (reloads > 0 && log.documents.length > 0) {
+		console.log(`  \x1b[33mnote\x1b[0m ${where}: the dev server reloaded the page (${reloads} files changed under it); requests counted per document`);
+	}
+	const storms = [...log.documents, log.apiCounts].flatMap((counts) => [...counts].filter(([, n]) => n > maxPerEndpoint));
 	check(`${where}: no refetch storm`, storms.length === 0, Object.fromEntries(storms));
 }
 
@@ -1242,8 +1276,97 @@ async function contrast(page) {
 	});
 }
 
+/**
+ * Accent text that cannot be pressed (#426).
+ *
+ * `design/README.md`, rule 3: the accent marks what can be pressed and a
+ * series that has no direction; it never states a verdict or a figure. The
+ * view labels ("MARKET MAP · S&P 500") and "Signal Read" were set in it and
+ * none is a control, so a reader who learned cyan means "press here" was told
+ * otherwise on the first line of every view.
+ *
+ * Every visible element whose computed `color` is `--accent` or
+ * `--accent-text`, and which draws something in it — its own text, or an
+ * inline icon `svg` that paints with `currentColor` — must be, or be inside,
+ * a link, a button, a form control or the `label` for one, or an element
+ * with an interactive ARIA role (a tab, an option, a switch …). A landmark
+ * role such as `region` or `status` is not a control and does not count. The
+ * two tokens are read from the root's computed style at run time, never
+ * copied, so a change to either in `tokens.css` moves the check with it.
+ *
+ * Out of scope: SVG series. A chart's line or a curve is painted with `fill`
+ * and `stroke`, not `color`, and a series with no direction is the accent's
+ * other job; text drawn inside a chart's `svg` is skipped the way `contrast()`
+ * skips it. A disabled control counts as a control. `[data-accent-exempt]` is
+ * the exemption, marked in the markup with the reason beside it, as
+ * `data-contrast-exempt` is — the dev gallery's pictures of tabs, which are
+ * spans standing in for the controls the Plus chip marks.
+ */
+async function accentText(page) {
+	return page.evaluate(() => {
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = 1;
+		const ctx = canvas.getContext('2d', { willReadFrequently: true });
+		const paint = (css) => {
+			ctx.clearRect(0, 0, 1, 1);
+			ctx.fillStyle = 'rgb(0 0 0 / 0)';
+			ctx.fillStyle = css;
+			ctx.fillRect(0, 0, 1, 1);
+			return ctx.getImageData(0, 0, 1, 1).data.join(',');
+		};
+		const root = getComputedStyle(document.documentElement);
+		const accents = new Map(
+			['--accent', '--accent-text']
+				.map((name) => [paint(root.getPropertyValue(name).trim()), name])
+				.filter(([value]) => value !== '0,0,0,0')
+		);
+		const CONTROL = 'a[href], button, input, select, textarea, summary, label';
+		const ROLES = new Set([
+			'button', 'link', 'tab', 'option', 'menuitem', 'menuitemcheckbox', 'menuitemradio',
+			'checkbox', 'radio', 'switch', 'slider', 'spinbutton', 'combobox', 'searchbox',
+			'textbox', 'listbox', 'treeitem', 'gridcell', 'row', 'columnheader', 'scrollbar'
+		]);
+		const pressable = (el) => {
+			if (el.closest(CONTROL)) return true;
+			for (let at = el; at; at = at.parentElement) {
+				const role = at.getAttribute('role');
+				if (role && role.split(/\s+/).some((r) => ROLES.has(r))) return true;
+			}
+			return false;
+		};
+		const label = (el) => {
+			const cls = typeof el.className === 'string' ? el.className : el.getAttribute('class') ?? '';
+			return `${el.tagName.toLowerCase()}.${cls.replace(/svelte-\w+/g, '').trim().replace(/\s+/g, '.')}`;
+		};
+		const draws = (el) => {
+			if (el.tagName.toLowerCase() === 'svg') return !el.parentElement?.closest('svg');
+			if (el.closest('svg')) return false;
+			return [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+		};
+
+		const found = new Map();
+		for (const el of document.body.querySelectorAll('*')) {
+			if (!draws(el) || el.closest('[data-accent-exempt]')) continue;
+			const token = accents.get(paint(getComputedStyle(el).color));
+			if (!token || pressable(el)) continue;
+			const box = el.getBoundingClientRect();
+			if (box.width <= 1 || box.height <= 1) continue;
+			if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+			const text = (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+			const key = `${label(el)} ${token}`;
+			const seen = found.get(key);
+			if (seen) seen.n += 1;
+			else found.set(key, { el: label(el), token, text, n: 1 });
+		}
+		return [...found.values()];
+	});
+}
+
 /** Contrast as a check line, and its figures on the console beside it. */
 async function contrastCheck(page, where) {
+	const accent = await accentText(page);
+	check(`${where} sets no unpressable text in the accent`, accent.length === 0, accent.slice(0, 8));
+	if (process.env.ACCENT_OUT && accent.length) appendFileSync(process.env.ACCENT_OUT, JSON.stringify({ where, accent }) + '\n');
 	const c = await contrast(page);
 	check(`${where} has no text under AA contrast (${c.share}% of ${c.chars} characters)`, c.fails.length === 0, c.fails.slice(0, 8));
 	// Every failure, one JSON line a screen, for a sweep that needs the whole list.
@@ -2484,7 +2607,7 @@ async function phonePlusLocks(browser) {
 	// Plus, three lists and a note; then Plus ends.
 	await req.post(`${BASE}/api/billing/checkout`, { data: { interval: 'month' } });
 	await req.post(`${BASE}/api/me/lists`, { data: { name: 'Dividend' } });
-	await req.post(`${BASE}/api/me/notes/NVDA`, { data: { text: 'Kept through the lapse', about: new Date().toISOString().slice(0, 10) } });
+	await req.post(`${BASE}/api/me/notes/NVDA`, { data: { text: 'Kept through the lapse', about: marketToday() } });
 	const seconds = Math.floor(Date.now() / 1000) + 5;
 	const body = JSON.stringify({
 		id: `evt_check_${seconds}`,
@@ -4810,7 +4933,7 @@ async function suiteAccount(browser) {
 		await signIn(context);
 		const index = await context.request.get(`${BASE}/api/me/notes`).then((r) => r.json()).catch(() => ({}));
 		if (!index.rows?.length) {
-			const about = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+			const about = marketToday();
 			for (const [symbol, text] of [
 				['NVDA', 'Data center carries it\nwatch the margins #bullish'],
 				['MSFT', 'A first line long enough that the row has to cut it with an ellipsis at any width at all #neutral']
