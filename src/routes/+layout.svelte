@@ -5,7 +5,6 @@
 	import '@fontsource-variable/onest';
 	import '@fontsource-variable/geist-mono';
 	import '../styles/global.css';
-	import favicon from '$lib/assets/favicon.svg';
 
 	// `children` is a snippet, Svelte 5's replacement for slots. Rendering it
 	// with {@render} is the equivalent of React's {props.children}.
@@ -13,7 +12,6 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
 	<title>Meridian</title>
 </svelte:head>
 
