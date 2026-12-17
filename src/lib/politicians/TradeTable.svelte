@@ -265,7 +265,7 @@
 
 	td {
 		padding: 6px 7px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		vertical-align: middle;
 		min-width: 0;
 	}
@@ -374,13 +374,13 @@
 
 	.unit,
 	.late-word {
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	/* Late carries a ring and the word, never only a colour. */
 	.late {
 		padding: 0 4px;
-		border: 1px solid var(--ink-border);
+		border: 1px solid var(--ink-line-strong);
 		border-radius: var(--r-round);
 	}
 
@@ -429,8 +429,8 @@
 		flex: none;
 		font-size: var(--text-tag);
 		padding: 1px 5px;
-		border-radius: var(--r-pill);
-		border: 1px solid var(--ink-border-soft);
+		border-radius: var(--r-tag);
+		border: 1px solid var(--ink-line-strong);
 		color: var(--ink-secondary);
 	}
 
@@ -494,7 +494,7 @@
 				'trade amount';
 			column-gap: 10px;
 			padding: 12px 8px;
-			border-top: 1px solid var(--ink-rule-faint);
+			border-top: 1px solid var(--ink-line-faint);
 		}
 
 		/* A member's own page: every row is theirs, so the security leads. */

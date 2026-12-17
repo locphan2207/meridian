@@ -96,7 +96,7 @@
 
 	.delete {
 		color: var(--ink-body);
-		box-shadow: inset 0 0 0 1px var(--ink-border);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 	}
 
 	.delete:hover:not(:disabled) {

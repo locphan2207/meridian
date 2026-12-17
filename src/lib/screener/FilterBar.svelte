@@ -244,7 +244,7 @@
 		padding: 6px 8px;
 		border-radius: var(--r-field);
 		background: var(--raised);
-		box-shadow: inset 0 0 0 1px var(--ink-rule-faint);
+		box-shadow: inset 0 0 0 1px var(--ink-line-faint);
 	}
 
 	.token {
@@ -272,7 +272,7 @@
 
 	.t-op {
 		font-family: var(--font-num);
-		color: var(--accent-text);
+		color: var(--ink-secondary);
 	}
 
 	.t-value {
@@ -387,7 +387,7 @@
 	.reset {
 		font-weight: 500;
 		color: var(--ink-body);
-		box-shadow: inset 0 0 0 1px var(--ink-border-faint);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
 	}
 
 	/* ---- The presets ---------------------------------------------------- */
@@ -453,7 +453,7 @@
 		font-size: var(--text-row);
 		color: var(--ink-value);
 		background: var(--panel);
-		border: 1px solid var(--ink-border-soft);
+		border: 1px solid var(--ink-line-strong);
 		border-radius: var(--r-control);
 		padding: 4px 7px;
 		min-width: 0;

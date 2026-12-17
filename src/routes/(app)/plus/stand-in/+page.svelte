@@ -20,7 +20,7 @@
 	});
 </script>
 
-<svelte:head><title>Meridian Plus</title></svelte:head>
+<svelte:head><title>Meridian Plus · Meridian</title></svelte:head>
 
 <ViewScroll>
 	<div class="island">
@@ -75,7 +75,7 @@
 		font-weight: 600;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: var(--accent-text);
+		color: var(--ink-label);
 	}
 
 	.title {
@@ -105,7 +105,7 @@
 		font-size: var(--text-control);
 		font-weight: 500;
 		text-decoration: none;
-		box-shadow: inset 0 0 0 1px var(--ink-border);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		transition: background var(--dur-hover) var(--ease);
 	}
 

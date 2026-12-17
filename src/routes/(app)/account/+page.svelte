@@ -201,7 +201,7 @@
 		min-height: var(--target);
 		padding: 4px 12px;
 		border-radius: var(--r-control);
-		box-shadow: inset 0 0 0 1px var(--ink-border-soft);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		font-size: var(--text-ui);
 		color: var(--accent-text);
 		white-space: nowrap;
@@ -217,7 +217,7 @@
 	}
 
 	.account-page :global(.action:disabled) {
-		color: var(--ink-caption);
+		color: var(--ink-label);
 		cursor: default;
 	}
 
@@ -228,7 +228,7 @@
 		padding: 6px 10px;
 		border-radius: var(--r-field);
 		background: var(--desk);
-		box-shadow: inset 0 0 0 1px var(--ink-border-soft);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		font-size: var(--text-input);
 		color: var(--ink-body);
 	}

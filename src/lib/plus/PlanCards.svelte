@@ -150,15 +150,11 @@
 		color: var(--ink-secondary);
 	}
 
-	.plus .name {
-		color: var(--accent-text);
-	}
-
 	.badge {
 		padding: 2px 6px;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		background: var(--accent-chip);
-		color: var(--accent-text);
+		color: var(--ink-secondary);
 		font-size: var(--text-tag);
 		letter-spacing: 0.06em;
 	}
@@ -239,10 +235,6 @@
 		color: var(--ink-mark);
 	}
 
-	.plus .tick {
-		color: var(--accent);
-	}
-
 	.line {
 		color: var(--ink-tertiary);
 	}
@@ -282,7 +274,7 @@
 
 	.btn.secondary {
 		color: var(--ink-body);
-		box-shadow: inset 0 0 0 1px var(--ink-border);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 	}
 
 	a.btn.secondary:hover {
@@ -292,7 +284,7 @@
 	/* The plan the reader is on: a box with nothing to press. */
 	.btn.current {
 		color: var(--ink-secondary);
-		box-shadow: inset 0 0 0 1px var(--ink-rule);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
 	}
 
 	.btn:focus-visible {
@@ -307,7 +299,7 @@
 		gap: 8px;
 		margin: 0;
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 		text-align: center;
 	}
 

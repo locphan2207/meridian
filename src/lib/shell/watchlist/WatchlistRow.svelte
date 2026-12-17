@@ -208,7 +208,7 @@
 	.priced {
 		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 		white-space: nowrap;
 	}
 

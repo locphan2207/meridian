@@ -201,8 +201,8 @@
 
 		.block:first-child {
 			box-shadow:
-				inset -1px 0 0 var(--ink-rule-soft),
-				inset 0 -1px 0 var(--ink-rule-soft);
+				inset -1px 0 0 var(--ink-line),
+				inset 0 -1px 0 var(--ink-line);
 		}
 
 		.hero {

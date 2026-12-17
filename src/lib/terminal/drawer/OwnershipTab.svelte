@@ -625,7 +625,7 @@
 		gap: 0 14px;
 		min-height: 40px;
 		padding: 0 12px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		font-size: var(--text-row);
 		color: var(--ink-body);
 	}
@@ -699,7 +699,7 @@
 		height: 5px;
 		margin-right: 4px;
 		border-radius: 50%;
-		background: var(--ink-mark-dim);
+		background: var(--ink-mark-faint);
 		vertical-align: middle;
 	}
 
@@ -754,8 +754,8 @@
 		display: block;
 		position: relative;
 		height: 4px;
-		border-radius: var(--r-pill);
-		background: var(--ink-rule-faint);
+		border-radius: var(--r-tag);
+		background: var(--ink-line-faint);
 	}
 
 	.fill {
@@ -764,7 +764,7 @@
 		bottom: 0;
 		right: 50%;
 		max-width: 50%;
-		border-radius: var(--r-pill);
+		border-radius: var(--r-tag);
 		background: var(--down);
 	}
 
@@ -780,7 +780,7 @@
 		top: -2px;
 		bottom: -2px;
 		width: 1px;
-		background: var(--ink-border);
+		background: var(--ink-line-strong);
 	}
 
 	/*
@@ -799,7 +799,7 @@
 	.empty {
 		margin: 0;
 		padding: 14px 12px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		font-size: var(--text-ui);
 		color: var(--ink-secondary);
 		max-width: 62ch;
@@ -821,7 +821,7 @@
 
 	.footnote li {
 		padding-top: 10px;
-		border-top: 1px solid var(--ink-rule-faint);
+		border-top: 1px solid var(--ink-line-faint);
 		text-wrap: pretty;
 	}
 

@@ -38,6 +38,6 @@
 	}
 
 	.muted {
-		fill: var(--ink-mark-dim);
+		fill: var(--ink-mark-faint);
 	}
 </style>

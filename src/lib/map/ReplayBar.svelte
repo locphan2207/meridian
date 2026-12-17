@@ -162,7 +162,7 @@
 		border-radius: var(--r-chip);
 		white-space: nowrap;
 		color: var(--ink-tertiary);
-		border: 1px solid var(--ink-rule);
+		border: 1px solid var(--ink-line);
 		transition:
 			background var(--dur-hover) var(--ease),
 			color var(--dur-hover) var(--ease);
@@ -210,7 +210,7 @@
 		place-items: center;
 		border-radius: var(--r-control);
 		color: var(--ink-body);
-		border: 1px solid var(--ink-rule);
+		border: 1px solid var(--ink-line);
 		transition: background var(--dur-hover) var(--ease);
 	}
 
@@ -235,7 +235,7 @@
 	}
 
 	.step:disabled {
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.play:hover,
@@ -263,7 +263,7 @@
 		display: flex;
 		justify-content: space-between;
 		font-size: var(--text-caption);
-		color: var(--ink-caption-dim);
+		color: var(--ink-label);
 	}
 
 	.time {

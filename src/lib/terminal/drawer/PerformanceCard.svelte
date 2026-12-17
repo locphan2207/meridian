@@ -110,7 +110,7 @@
 		top: -10px;
 		bottom: -10px;
 		width: 1px;
-		background: var(--ink-border);
+		background: var(--ink-line-strong);
 	}
 
 	.bar {
@@ -161,6 +161,6 @@
 		grid-column: 1 / -1;
 		height: 1px;
 		margin: 8px 0;
-		background: var(--ink-rule-faint);
+		background: var(--ink-line-faint);
 	}
 </style>

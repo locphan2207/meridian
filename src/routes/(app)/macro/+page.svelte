@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { viewTitle } from '$lib/domain/pageHead';
 	import MeetingList from '$lib/macro/MeetingList.svelte';
 	import MedianPath from '$lib/macro/MedianPath.svelte';
 	import PolicyPanel from '$lib/macro/PolicyPanel.svelte';
@@ -73,6 +74,8 @@
 	 */
 	const sources = $derived(macroSources(view?.partial ?? []));
 </script>
+
+<svelte:head>{#if !sample}<title>{viewTitle('macro')}</title>{/if}</svelte:head>
 
 <!-- One scroller on a phone, header included — see `ViewScroll`. -->
 <ViewScroll>

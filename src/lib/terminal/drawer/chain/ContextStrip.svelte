@@ -101,7 +101,7 @@
 
 	.k {
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.v {
@@ -163,7 +163,7 @@
 		margin-top: 4px;
 		font-family: var(--font-num);
 		font-size: var(--text-tag);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.counts {
@@ -196,7 +196,7 @@
 	.read {
 		margin: -8px 0 0;
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	/* A phone: the straddle across the top, the other two beside each other. */

@@ -49,7 +49,7 @@
 		flex-direction: column;
 		gap: 10px;
 		padding: 14px 0;
-		border-top: 1px solid var(--ink-rule-soft);
+		border-top: 1px solid var(--ink-line);
 	}
 
 	.row:first-of-type {

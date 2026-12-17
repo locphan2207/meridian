@@ -390,7 +390,7 @@
 	.attribution {
 		margin: 0;
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.attribution a {
@@ -429,7 +429,7 @@
 	.sources {
 		margin: 0;
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.sources a {

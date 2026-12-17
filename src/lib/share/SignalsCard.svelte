@@ -251,7 +251,7 @@
 
 	.rule,
 	.row-rule {
-		fill: var(--ink-rule-faint);
+		fill: var(--ink-line-faint);
 	}
 
 	/* A row's cell: the meter's four places at row size, so a row is traced to its bar. */

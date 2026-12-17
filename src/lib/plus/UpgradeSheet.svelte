@@ -194,7 +194,7 @@
 			{:else if sheet.phase === 'failed'}
 				<div class="head">
 					<div class="words">
-						<span class="cap accent">Meridian Plus</span>
+						<span class="cap">Meridian Plus</span>
 						<h2 id="upgrade-title" class="title">Checkout didn't open</h2>
 						<p class="line">{sheet.error}</p>
 					</div>
@@ -226,7 +226,7 @@
 			{:else}
 				<div class="head">
 					<div class="words">
-						<span class="cap accent">Meridian Plus</span>
+						<span class="cap">Meridian Plus</span>
 						<h2 id="upgrade-title" class="title">
 							{session.signedIn ? words.heading : 'Plus lives on an account'}
 						</h2>
@@ -329,10 +329,6 @@
 		color: var(--ink-label);
 	}
 
-	.cap.accent {
-		color: var(--accent-text);
-	}
-
 	.title {
 		margin: 0;
 		font-family: var(--font-display);
@@ -405,7 +401,7 @@
 		padding: 14px;
 		border-radius: var(--r-tile);
 		background: var(--panel);
-		box-shadow: inset 0 0 0 1px var(--ink-border-soft);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		cursor: pointer;
 	}
 
@@ -470,7 +466,6 @@
 	}
 
 	.also li :global(svg) {
-		color: var(--accent);
 		flex: none;
 	}
 
@@ -479,7 +474,7 @@
 		flex-direction: column;
 		gap: 10px;
 		padding-top: 16px;
-		border-top: 1px solid var(--ink-rule);
+		border-top: 1px solid var(--ink-line);
 	}
 
 	.btn {
@@ -513,7 +508,7 @@
 		background: transparent;
 		color: var(--ink-body);
 		font-weight: 500;
-		box-shadow: inset 0 0 0 1px var(--ink-border);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 	}
 
 	.btn.outline:hover {
@@ -577,7 +572,7 @@
 			width: 36px;
 			height: 4px;
 			border-radius: 2px;
-			background: var(--ink-border);
+			background: var(--ink-line-strong);
 		}
 
 		.close,

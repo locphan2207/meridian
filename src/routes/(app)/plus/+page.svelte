@@ -162,7 +162,7 @@
 	}
 
 	.eyebrow {
-		color: var(--accent-text);
+		color: var(--ink-label);
 		font-size: var(--text-label);
 		font-weight: 600;
 		letter-spacing: 0.08em;
@@ -218,7 +218,7 @@
 	.segment.on {
 		color: var(--ink-body);
 		background: var(--panel);
-		box-shadow: inset 0 0 0 1px var(--ink-rule);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
 	}
 
 	.segment:focus-visible {
@@ -228,7 +228,7 @@
 
 	.currency {
 		font-size: var(--text-caption);
-		color: var(--ink-caption);
+		color: var(--ink-label);
 	}
 
 	.faq {

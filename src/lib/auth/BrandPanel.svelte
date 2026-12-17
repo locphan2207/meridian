@@ -309,7 +309,7 @@
 
 	.orbit circle,
 	.orbit path {
-		stroke: var(--ink-rule-soft);
+		stroke: var(--ink-line);
 	}
 
 	.pitch {
@@ -368,7 +368,7 @@
 	.what {
 		letter-spacing: 0.1em;
 		text-transform: uppercase;
-		color: var(--accent);
+		color: var(--ink-label);
 	}
 
 	.when {

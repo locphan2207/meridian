@@ -13,6 +13,7 @@ the build does not.
 | `ui-check.mjs` | `npm run check:ui` | The app actually renders, in a real engine, in the states a user hits. |
 | `design-snapshot.mjs` | `npm run design:snapshot` | Captures of every view plus a resolved token dump — what the product currently looks like. |
 | `plus-shots.mjs` | `npm run plus:shots` | The product shots a locked Plus feature's showcase frames, from fictional example data, written to `static/plus/` and committed. See *The Plus screenshots* below. |
+| `brand-images.mjs` | `npm run brand:images` | The link card (`static/og.png`, 1200×630) and the favicon's tile at 180, 192 and 512 (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`), drawn from `/dev/brand/{og,icon}` in the app's own Logo, fonts and tokens, and committed. Rerun when the mark, a font or `--desk`/`--panel`/`--accent` changes. Same `PLAYWRIGHT_ROOT` and `CHROME_PATH` as `check:ui`; port `BRAND_IMAGES_PORT`, default 5188. |
 | `post/run.mjs` | `npm run post:x` | Meridian's posts to X, one a day: a large company's statement once its 10-Q lands, else at the close the map on a big index day or the Signal Read on the stock Reddit mentions most. Run by `.github/workflows/post-x.yml`, which Cloud Scheduler starts on a schedule. See *Posting to X* below. |
 
 ## Why they exist at all
