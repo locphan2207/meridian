@@ -38,7 +38,7 @@ import { chainAnswer, type NasdaqChain } from '$lib/domain/nasdaqChain';
 import { envelopeVerdict, type EnvelopeStatus } from '$lib/domain/nasdaqEnvelope';
 import { calendarWall, isExtended, sessionOf, type TapeSession } from '$lib/domain/session';
 import { splitRows, type Restated, type Split, type SplitRow } from '$lib/domain/splits';
-import { cached } from '../cache';
+import { cached, held } from '../cache';
 import { isoDate, money, positive, TooLarge, upstream, UpstreamError } from '../http';
 
 const BASE = 'https://api.nasdaq.com/api';
@@ -1533,13 +1533,29 @@ const screenerIndexes = new WeakMap<ScreenerRow[], Map<string, ScreenerRow>>();
  * built once per cached copy of the feed.
  */
 export async function screenerRow(symbol: string): Promise<ScreenerRow | undefined> {
-	const rows = await screenerRows();
+	return indexOf(await screenerRows()).get(symbol);
+}
+
+function indexOf(rows: ScreenerRow[]): Map<string, ScreenerRow> {
 	let index = screenerIndexes.get(rows);
 	if (!index) {
 		index = new Map(rows.map((r) => [r.symbol, r]));
 		screenerIndexes.set(rows, index);
 	}
-	return index.get(symbol);
+	return index;
+}
+
+/**
+ * A listing's company name, by the app's spelling (`BRK.B`), from the copy of
+ * the screener feed this process already holds — or `undefined`. Never reads
+ * the feed and never waits: the page shell's unfurl tags (`hooks.server.ts`,
+ * `domain/pageHead.ts`) take the name where it is held and the symbol alone
+ * where it is not. The price store reads the roster from this feed at start
+ * and on its schedule, so in production it is held. A fund is not in it.
+ */
+export function heldName(symbol: string): string | undefined {
+	const rows = held<ScreenerRow[]>('nasdaq:screener');
+	return (rows && indexOf(rows).get(symbol.replace('.', '/'))?.name) || undefined;
 }
 
 /** Which session the screener feed was published for, and one row to check it by. */

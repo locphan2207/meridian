@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cached, clearCache } from './cache';
+import { cached, clearCache, held } from './cache';
 
 beforeEach(() => {
 	clearCache();
@@ -39,5 +39,18 @@ describe('cached: a ttl that depends on the answer', () => {
 			'403'
 		);
 		await expect(cached('c', { ttl: 1_000 }, async () => 'answered')).resolves.toBe('answered');
+	});
+});
+
+describe('held: what is there, or nothing, never a read', () => {
+	beforeEach(() => clearCache());
+
+	it('answers nothing before a read and the value after, stale included', async () => {
+		vi.useFakeTimers();
+		expect(held('h')).toBeUndefined();
+		await cached('h', { ttl: 1_000 }, async () => ['roster']);
+		vi.advanceTimersByTime(60_000);
+		expect(held('h')).toEqual(['roster']);
+		vi.useRealTimers();
 	});
 });

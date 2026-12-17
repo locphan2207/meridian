@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { memberTitle } from '$lib/domain/pageHead';
 	import { page } from '$app/state';
 	import { ownerLabel } from '$lib/domain/congress';
 	import { longDate, seatLabel } from '$lib/domain/congressFeed';
@@ -104,6 +105,8 @@
 	const retry = () => politicians.loadMember(id, true);
 	const FILING_STATE = { read: '', partial: 'partly read', paper: 'on paper', missing: 'PDF not found' } as const;
 </script>
+
+<svelte:head>{#if !sample}<title>{memberTitle(member?.name)}</title>{/if}</svelte:head>
 
 <!--
 	The regions are islands on the desk (#193, #247): the member — back link,
