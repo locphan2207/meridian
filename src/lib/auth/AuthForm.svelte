@@ -160,14 +160,14 @@
 </form>
 
 <style>
-	/* The launch offer's box: an accent outline, the accent's icon, no fill. */
+	/* The launch offer's box: a hairline, the icon in the words' ink, no fill (#426). */
 	.offer {
 		display: flex;
 		gap: 12px;
 		padding: 14px;
 		border-radius: var(--r-control);
-		box-shadow: inset 0 0 0 1px var(--plus-chip-edge);
-		color: var(--accent);
+		box-shadow: inset 0 0 0 1px var(--ink-border-soft);
+		color: var(--ink-secondary);
 	}
 
 	.offer :global(svg) {
