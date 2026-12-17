@@ -107,6 +107,8 @@ const DRAWER_TABS = (() => {
 
 const PORT = Number(process.env.UI_PORT ?? 5199);
 const BASE = `http://localhost:${PORT}`;
+/** New York's date: what the server checks a note's `about` against, not the UTC day. */
+const marketToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
 const SHOT_DIR = '/tmp/meridian-ui';
 
 const argv = process.argv.slice(2);
@@ -2605,7 +2607,7 @@ async function phonePlusLocks(browser) {
 	// Plus, three lists and a note; then Plus ends.
 	await req.post(`${BASE}/api/billing/checkout`, { data: { interval: 'month' } });
 	await req.post(`${BASE}/api/me/lists`, { data: { name: 'Dividend' } });
-	await req.post(`${BASE}/api/me/notes/NVDA`, { data: { text: 'Kept through the lapse', about: new Date().toISOString().slice(0, 10) } });
+	await req.post(`${BASE}/api/me/notes/NVDA`, { data: { text: 'Kept through the lapse', about: marketToday() } });
 	const seconds = Math.floor(Date.now() / 1000) + 5;
 	const body = JSON.stringify({
 		id: `evt_check_${seconds}`,
@@ -4931,7 +4933,7 @@ async function suiteAccount(browser) {
 		await signIn(context);
 		const index = await context.request.get(`${BASE}/api/me/notes`).then((r) => r.json()).catch(() => ({}));
 		if (!index.rows?.length) {
-			const about = new Date().toISOString().slice(0, 10);
+			const about = marketToday();
 			for (const [symbol, text] of [
 				['NVDA', 'Data center carries it\nwatch the margins #bullish'],
 				['MSFT', 'A first line long enough that the row has to cut it with an ellipsis at any width at all #neutral']
