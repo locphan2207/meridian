@@ -180,8 +180,10 @@
 		color: var(--up);
 	}
 
-	.arc[data-tone='accent'] {
-		color: var(--verdict-neutral);
+	/* 55–69, a lesser greed: the soft form of the green 70 and up take (#427,
+	   the lead's call). It was a cyan of its own, `--dial-neutral`. */
+	.arc[data-tone='bullSoft'] {
+		color: var(--verdict-bull);
 	}
 
 	.arc[data-tone='neutral'] {
@@ -209,8 +211,8 @@
 		color: var(--up-text);
 	}
 
-	.score[data-tone='accent'] {
-		color: var(--verdict-neutral);
+	.score[data-tone='bullSoft'] {
+		color: var(--verdict-bull);
 	}
 
 	.score[data-tone='down'] {

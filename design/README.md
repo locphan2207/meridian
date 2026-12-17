@@ -1183,8 +1183,11 @@ decision was made is not recoverable from the code.
   token a few points from another would have been two decisions under a second
   palette (the light theme, #210; a colour-blind palette, #211), so they are one
   now. The Fear & Greed dial's `--dial-neutral` (#8ae6f2, a data colour in the
-  chrome's cyan family) is `--verdict-neutral`, the grey of a reading that takes
-  no side, on the arc and score of the 55–69 band. `--ink-caption` and
+  chrome's cyan family) is gone: the arc and score of the 55–69 band, a lesser
+  greed, take `--verdict-bull`, the soft form of the green 70 and up take, and
+  the tone is `bullSoft` rather than `accent` in `domain/sentiment.ts` (the
+  lead's call; the issue's `--verdict-neutral` turned 62 dimmer than 50 and lost
+  the arc against its track). `--ink-caption` and
   `--ink-caption-dim`, both already 60%, are `--ink-label`. `--ink-mark-dim`
   (42%) is `--ink-mark-faint` (45%). The six border and rule steps (24, 20, 16,
   14, 12 and 9%) are three, named as a scale: `--ink-line-strong` 24% (was
