@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 
 	interface Props {
-		/** 9.5px accent eyebrow, e.g. "SCREENER". */
+		/** 9.5px eyebrow in label ink, e.g. "SCREENER" — not the accent, which marks what can be pressed (#426). */
 		eyebrow: string;
 		/** The generated sentence — Newsreader, 25px; 20px below 768. */
 		sentence: string;
@@ -17,7 +17,7 @@
 
 <!--
 	The header pattern Signal Read established, reused verbatim as the headline of
-	Market map and Screener: accent eyebrow over one Newsreader sentence. Plain:
+	Market map and Screener: an eyebrow in label ink over one Newsreader sentence. Plain:
 	the accent header wash is retired (#193), and the view puts the header in an
 	island of its own, or with the controls it heads.
 -->
@@ -59,7 +59,7 @@
 		font-size: var(--text-micro);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: var(--accent);
+		color: var(--ink-label);
 	}
 
 	.sentence {

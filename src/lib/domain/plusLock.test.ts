@@ -66,7 +66,7 @@ describe('lockAction', () => {
 
 	it('only the trial carries the offer’s line', () => {
 		expect(LOCK_BUTTONS.trial.label).toBe('Start 3 months free');
-		expect(LOCK_BUTTONS.trial.note?.text).toBe('New accounts get 3 months of Plus free. No card — it ends by itself.');
+		expect(LOCK_BUTTONS.trial.note).toBe('Launch offer: new accounts get 3 months of Plus free. No card — it ends by itself.');
 		expect(LOCK_BUTTONS.unlock.note).toBeUndefined();
 		expect(LOCK_BUTTONS.join.note).toBeUndefined();
 	});
