@@ -272,7 +272,7 @@
 
 	.t-op {
 		font-family: var(--font-num);
-		color: var(--accent-text);
+		color: var(--ink-secondary);
 	}
 
 	.t-value {

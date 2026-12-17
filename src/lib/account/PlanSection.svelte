@@ -264,10 +264,6 @@
 		color: var(--ink-label);
 	}
 
-	.cap.on {
-		color: var(--accent-text);
-	}
-
 	.name {
 		font-family: var(--font-display);
 		font-size: var(--text-page-title);
@@ -410,10 +406,6 @@
 	.tick {
 		flex: none;
 		color: var(--ink-caption);
-	}
-
-	.tick.on {
-		color: var(--accent);
 	}
 
 	.count {

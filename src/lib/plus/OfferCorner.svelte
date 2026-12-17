@@ -88,7 +88,7 @@
 	}
 
 	.eyebrow {
-		color: var(--accent-text);
+		color: var(--ink-label);
 		font-size: var(--text-label);
 		font-weight: 600;
 		letter-spacing: 0.08em;
