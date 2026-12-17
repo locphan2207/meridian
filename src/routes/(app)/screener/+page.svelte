@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { viewTitle } from '$lib/domain/pageHead';
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -88,6 +89,8 @@
 		goto(`/terminal/${symbol}`);
 	}
 </script>
+
+<svelte:head><title>{viewTitle('screener')}</title></svelte:head>
 
 <!--
 	On a phone the whole view is one scroller (`ViewScroll`): the header and

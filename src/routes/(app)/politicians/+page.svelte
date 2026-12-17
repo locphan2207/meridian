@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { viewTitle } from '$lib/domain/pageHead';
 	import type { ApiChamber, ApiParty, ApiPoliticiansWindow } from '$lib/data/api';
 	import { WINDOW_DAYS, emptySentence, feedSentence, isSale, longDate, matchesMember } from '$lib/domain/congressFeed';
 	import { isRefusal } from '$lib/domain/failure';
@@ -175,6 +176,8 @@
 			: ''
 	);
 </script>
+
+<svelte:head>{#if !sample}<title>{viewTitle('politicians')}</title>{/if}</svelte:head>
 
 {#snippet search()}
 	<label class="search">

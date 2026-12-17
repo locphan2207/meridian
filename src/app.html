@@ -9,6 +9,32 @@
 		<meta name="color-scheme" content="dark" />
 		<meta name="text-scale" content="scale" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
+		<!-- What a link to Meridian unfurls as (#424). The app is `ssr = false`,
+		     so a crawler never runs the bundle and only this shell reaches it.
+		     The words are `src/lib/domain/pageHead.ts`'s, spelled exactly as
+		     `routeTags(SITE_HEAD)` writes them: `hooks.server.ts` swaps the five
+		     route tags for a page's own (`rewriteHead`), and a test reads this
+		     file for each. -->
+		<title>Meridian — the stock terminal that tells you what it thinks</title>
+		<meta name="description" content="Meridian is a free stock terminal that reads eleven checks on a name into one sentence, beside the S&amp;P 500 map, a screener over every listing and the option chain." />
+		<meta property="og:site_name" content="Meridian" />
+		<meta property="og:type" content="website" />
+		<meta property="og:title" content="Meridian — the stock terminal that tells you what it thinks" />
+		<meta property="og:description" content="Meridian is a free stock terminal that reads eleven checks on a name into one sentence, beside the S&amp;P 500 map, a screener over every listing and the option chain." />
+		<meta property="og:url" content="https://meridianstock.app/" />
+		<meta property="og:image" content="https://meridianstock.app/og.png" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="The Meridian mark and wordmark over the line “A terminal that tells you what it thinks.”" />
+		<meta name="twitter:card" content="summary_large_image" />
+		<!-- The browser bar's tint: `--desk` in src/styles/tokens.css, copied
+		     because this file cannot read tokens (as favicon.svg copies its
+		     two colours). manifest.webmanifest copies it too. -->
+		<meta name="theme-color" content="#0c0c0b" />
+		<!-- The favicon's tile at 180px, for Add to Home Screen on iOS; drawn by
+		     scripts/brand-images.mjs with the manifest's icons and og.png. -->
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
+		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

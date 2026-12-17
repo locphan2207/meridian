@@ -219,7 +219,7 @@
 
 	/* Stale feed: values stay readable but visibly frozen. */
 	.workspace.stale {
-		opacity: 0.45;
+		opacity: var(--opacity-stale);
 	}
 
 	.view {

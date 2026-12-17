@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { terminalTitle } from '$lib/domain/pageHead';
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
@@ -536,6 +537,10 @@
 		centre?.scrollTo({ top: 0 });
 	}
 </script>
+
+<!-- The tab follows the header: the same snapshot, the header's formatters,
+     the symbol alone while the price is pending or the move absent (#423). -->
+<svelte:head><title>{terminalTitle(symbol, view?.px, view?.pct)}</title></svelte:head>
 
 <svelte:window onresize={onscroll} />
 
