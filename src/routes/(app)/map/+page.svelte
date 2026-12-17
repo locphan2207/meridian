@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { viewTitle } from '$lib/domain/pageHead';
 	import { onDestroy, untrack } from 'svelte';
 	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
@@ -174,6 +175,8 @@
 		goto(`/terminal/${symbol}`);
 	}
 </script>
+
+<svelte:head><title>{viewTitle('map')}</title></svelte:head>
 
 <!-- One scroller on a phone, header included — see `ViewScroll`. -->
 <ViewScroll>

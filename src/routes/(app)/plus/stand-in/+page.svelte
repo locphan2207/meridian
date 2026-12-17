@@ -20,7 +20,7 @@
 	});
 </script>
 
-<svelte:head><title>Meridian Plus</title></svelte:head>
+<svelte:head><title>Meridian Plus · Meridian</title></svelte:head>
 
 <ViewScroll>
 	<div class="island">

@@ -778,7 +778,7 @@ Five, and each has a stance rather than just an appearance:
 | **Loading** | Skeletons, never spinners. A spinner says "wait"; a skeleton says "here is the shape of what's coming" |
 | **Empty** | Offer the first action ("Add the top eight"), not an apology |
 | **No matches** | Name the filter causing it and offer to drop *that one filter* |
-| **Stale feed** | Down-coloured banner, pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; Signal Read keeps its last sentence with an "as of" stamp |
+| **Stale feed** | Notice-amber banner (`--notice`; red is a price loss), pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; Signal Read keeps its last sentence with an "as of" stamp |
 | **Error** | Scope it to the panel that failed. The rest of the terminal keeps working |
 
 The last one matters most: a single dead upstream must never take the screen with
@@ -1196,6 +1196,25 @@ decision was made is not recoverable from the code.
   `--ink-line-faint` 9% (was `--ink-rule-faint`). `--r-pill`, a 4px rounding,
   is `--r-tag`. Entries below keep the names they shipped with.
 
+- **2026-12-16 — Every page names itself, and a link unfurls** (#423, #424;
+  `domain/pageHead.ts`, `src/app.html`, `hooks.server.ts`). Every view's tab
+  read "Meridian" — a bank's and a fund's name too — and a link pasted in X,
+  Slack, Discord or iMessage unfurled bare. Each title now ends `· Meridian`:
+  `S&P 500 map`, `Screener`, `Macro`, `Congress`, a member's name before
+  `Congress`, and the terminal's `NVDA 122.55 +2.79%` — the header's headline
+  in the header's formatters, from the same snapshot, the symbol alone while
+  pending or with no move, never the extended or overnight print. The root's
+  is `Meridian — the stock terminal that tells you what it thinks`. The app is
+  `ssr = false`, so a crawler only ever reads the shell: `app.html` carries the
+  description, Open Graph and Twitter tags, `theme-color` (`--desk`, copied),
+  an apple-touch-icon and a manifest, and the server swaps the title,
+  description and URL per path from the same table, with a company's name
+  only where the roster is already in memory — no upstream read, no await, no
+  price (a crawler keeps the card for days). The card is the brand alone: the
+  mark, the wordmark and the sign-in page's line on `--desk`, drawn with the
+  favicon's tile at 180/192/512 by `npm run brand:images` from
+  `/dev/brand/{og,icon}`, so a new mark is one command away.
+
 - **2026-12-16 — Labels leave the accent** (#426; `ui/ViewHeader.svelte`,
   `terminal/TheRead.svelte`, `domain/plusLock.ts`, and the check in
   `scripts/ui-check.mjs`). The small uppercase label over each view's sentence
@@ -1225,6 +1244,16 @@ decision was made is not recoverable from the code.
   entry's "eyebrows" and "at-the-money strike" as accent chrome; rule 3 is
   edited in place.
 
+- **2026-12-16 — The stale banner is notice amber** (`shell/StaleBanner.svelte`,
+  `tokens.css`; #425). A lost feed drew a red tint, a red edge and a pulsing red
+  dot directly above a name's +2.79%: red means a price loss (rule 5), and the
+  banner says the prices are old, not that they fell. It now takes the notice
+  tokens #365 made for the past-due alert: `--notice-wash` fill, `--notice-edge`
+  edge (the rule under the bar on a phone, the inset edge on the desk), a
+  `--notice` dot. The pulse's 1600ms is `--dur-pulse`, still off under reduced
+  motion; the Retry stays accent, a control. The top bar's index funds now dim
+  with the workspace (`--opacity-stale`, one value for both), where they stayed
+  at full strength beside a frozen feed.
 - **2026-12-16 — The screener's Signal column becomes Today** (`domain/marketScreen.ts`
   `todayOf`, `screener/ScreenerRow.svelte`; #417). NVDA was "Neutral" in the
   screener's Signal column and "tilts bearish" on its own page the same

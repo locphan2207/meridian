@@ -15,6 +15,7 @@ npm run check:api      # live upstreams — ~200 real requests, never in CI
 npm run check:ui       # renders the app in a real engine
 npm run design:snapshot
 npm run plus:shots     # the Plus showcases' product shots, into static/plus/
+npm run brand:images   # the link card and home-screen icons, into static/
 ```
 
 ## Why there is a server at all
@@ -1244,6 +1245,15 @@ and the open name's row draws the band's own read once its inputs are in.
 Same principle behind the map's sector averages, its breadth count and the rail's movers being reductions of one set of rows — the S&P 500's
 last-session moves. The screener is a different population on purpose (see
 below), and nothing on the map is computed from it.
+
+**A page's name is one table, for a tab and an unfurl** (#423, #424;
+`domain/pageHead.ts`). Each route's `<svelte:head>` sets its title from it —
+the terminal's is the header's headline, `NVDA 122.55 +2.79% · Meridian` — and
+because the app is `ssr = false` a crawler sees only `src/app.html`, whose
+site-wide description, Open Graph and Twitter tags `hooks.server.ts` rewrites
+per path from the same table (`headFor`, `rewriteHead`): words only, a
+company's name only where the roster is held in memory (`nasdaq.heldName`),
+never an upstream read or an await, never a price.
 
 **Errors are panel-scoped.** `ErrorPanel` is a component, not a route-level
 `+error.svelte`, because a route boundary takes down the whole view when one

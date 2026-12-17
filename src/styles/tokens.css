@@ -457,6 +457,11 @@
 	--dur-tick: 380ms;
 	--dur-meter: 420ms;
 	--dur-loop: 1400ms;
+	/* The stale banner's dot (`StaleBanner.svelte`). */
+	--dur-pulse: 1600ms;
+	/* How far a stale feed dims what it no longer updates: the workspace and
+	 * the top bar's index strip alike. */
+	--opacity-stale: 0.45;
 
 	/* The conviction meter's wave (`ConvictionMeter.svelte`), and the signal
 	 * board's beat, which has to match it (two renderings of one `read()` land
