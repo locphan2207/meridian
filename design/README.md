@@ -775,7 +775,7 @@ Five, and each has a stance rather than just an appearance:
 | **Loading** | Skeletons, never spinners. A spinner says "wait"; a skeleton says "here is the shape of what's coming" |
 | **Empty** | Offer the first action ("Add the top eight"), not an apology |
 | **No matches** | Name the filter causing it and offer to drop *that one filter* |
-| **Stale feed** | Down-coloured banner, pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; Signal Read keeps its last sentence with an "as of" stamp |
+| **Stale feed** | Notice-amber banner (`--notice`; red is a price loss), pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; Signal Read keeps its last sentence with an "as of" stamp |
 | **Error** | Scope it to the panel that failed. The rest of the terminal keeps working |
 
 The last one matters most: a single dead upstream must never take the screen with
@@ -1205,6 +1205,16 @@ decision was made is not recoverable from the code.
   entry's "eyebrows" and "at-the-money strike" as accent chrome; rule 3 is
   edited in place.
 
+- **2026-12-16 — The stale banner is notice amber** (`shell/StaleBanner.svelte`,
+  `tokens.css`; #425). A lost feed drew a red tint, a red edge and a pulsing red
+  dot directly above a name's +2.79%: red means a price loss (rule 5), and the
+  banner says the prices are old, not that they fell. It now takes the notice
+  tokens #365 made for the past-due alert: `--notice-wash` fill, `--notice-edge`
+  edge (the rule under the bar on a phone, the inset edge on the desk), a
+  `--notice` dot. The pulse's 1600ms is `--dur-pulse`, still off under reduced
+  motion; the Retry stays accent, a control. The top bar's index funds now dim
+  with the workspace (`--opacity-stale`, one value for both), where they stayed
+  at full strength beside a frozen feed.
 - **2026-12-16 — The screener's Signal column becomes Today** (`domain/marketScreen.ts`
   `todayOf`, `screener/ScreenerRow.svelte`; #417). NVDA was "Neutral" in the
   screener's Signal column and "tilts bearish" on its own page the same
