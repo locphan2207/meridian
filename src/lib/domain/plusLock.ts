@@ -69,8 +69,12 @@ export function lockAction(signedIn: boolean, terms: Pick<ApiPlusTerms, 'offer'>
 
 export interface LockButton {
 	label: string;
-	/** The line under the buttons, with its eyebrow — the launch offer's alone. */
-	note?: { eyebrow: string; text: string };
+	/**
+	 * The line under the buttons — the launch offer's alone, named inside its
+	 * own sentence rather than by a label above it in the accent, which marks
+	 * what can be pressed (#426).
+	 */
+	note?: string;
 }
 
 /**
@@ -81,7 +85,7 @@ export const LOCK_BUTTONS: Record<LockAction, LockButton> = {
 	unlock: { label: 'Unlock with Plus' },
 	trial: {
 		label: 'Start 3 months free',
-		note: { eyebrow: 'Launch offer', text: 'New accounts get 3 months of Plus free. No card — it ends by itself.' }
+		note: 'Launch offer: new accounts get 3 months of Plus free. No card — it ends by itself.'
 	},
 	join: { label: 'Unlock with Plus' }
 };
