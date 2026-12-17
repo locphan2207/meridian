@@ -4810,7 +4810,7 @@ async function suiteAccount(browser) {
 		await signIn(context);
 		const index = await context.request.get(`${BASE}/api/me/notes`).then((r) => r.json()).catch(() => ({}));
 		if (!index.rows?.length) {
-			const about = new Date().toISOString().slice(0, 10);
+			const about = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
 			for (const [symbol, text] of [
 				['NVDA', 'Data center carries it\nwatch the margins #bullish'],
 				['MSFT', 'A first line long enough that the row has to cut it with an ellipsis at any width at all #neutral']
