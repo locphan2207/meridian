@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { InvalidInput } from './account';
+import { easternDate } from './extendedBasis';
+import { newNoteBody } from './notesTab';
 import {
 	NOTE_MAX_CHARS,
 	NOTES_PER_SYMBOL,
@@ -248,6 +250,34 @@ describe('assertNoteText', () => {
 
 	it('refuses a non-string', () => {
 		expect(fieldOf(() => assertNoteText(42))).toBe('text');
+	});
+});
+
+describe('a note dated by the client is accepted by the server, at any hour', () => {
+	// What the editor sends (`newNoteBody`) against what the server holds it to
+	// (`parseNoteCreate` with `easternDate`). The UTC date is a day ahead of New
+	// York's from 00:00 UTC until its midnight, which a check dating notes with
+	// `toISOString()` hit as `note_about_future`.
+	const accepted = (instant: string) => {
+		const at = new Date(instant);
+		return parseNoteCreate(newNoteBody('x', {}, undefined, at.getTime()), easternDate(at)).about;
+	};
+
+	it('at 01:00 UTC, the evening before in New York', () => {
+		expect(accepted('2026-12-17T01:00:00Z')).toBe('2026-12-16');
+		// the UTC date is the one the server refuses
+		expect(fieldOf(() => assertNoteAbout('2026-12-17', easternDate(new Date('2026-12-17T01:00:00Z'))))).toBe('about');
+	});
+
+	it('at 08:00 in Tokyo, which is the evening before in New York', () => {
+		expect(accepted('2026-12-16T23:00:00Z')).toBe('2026-12-16');
+	});
+
+	it('across the lag: 04:59 UTC in winter and 03:59 UTC in summer are still yesterday', () => {
+		expect(accepted('2026-12-17T04:59:00Z')).toBe('2026-12-16');
+		expect(accepted('2026-12-17T05:00:00Z')).toBe('2026-12-17');
+		expect(accepted('2026-07-17T03:59:00Z')).toBe('2026-07-16');
+		expect(accepted('2026-07-17T04:00:00Z')).toBe('2026-07-17');
 	});
 });
 

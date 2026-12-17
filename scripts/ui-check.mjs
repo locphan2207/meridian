@@ -42,6 +42,18 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+/**
+ * New York's calendar date now: the day the server's `assertNoteAbout` holds a
+ * note's `about` against (`easternDate`, `domain/extendedBasis.ts`), and what
+ * the notes editor sends (`marketToday`). This script is plain Node and cannot
+ * import that TypeScript. The UTC date is wrong from 00:00 UTC until midnight
+ * in New York, when it is already tomorrow there and the server answers 422
+ * `note_about_future`.
+ */
+function marketToday() {
+	return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
 // `fileURLToPath`, not `URL.pathname`: on Windows the latter yields `/C:/…`,
 // which is not a path anything can `cd` to.
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
@@ -2516,7 +2528,7 @@ async function phonePlusLocks(browser) {
 	// Plus, three lists and a note; then Plus ends.
 	await req.post(`${BASE}/api/billing/checkout`, { data: { interval: 'month' } });
 	await req.post(`${BASE}/api/me/lists`, { data: { name: 'Dividend' } });
-	await req.post(`${BASE}/api/me/notes/NVDA`, { data: { text: 'Kept through the lapse', about: new Date().toISOString().slice(0, 10) } });
+	await req.post(`${BASE}/api/me/notes/NVDA`, { data: { text: 'Kept through the lapse', about: marketToday() } });
 	const seconds = Math.floor(Date.now() / 1000) + 5;
 	const body = JSON.stringify({
 		id: `evt_check_${seconds}`,
@@ -4842,7 +4854,7 @@ async function suiteAccount(browser) {
 		await signIn(context);
 		const index = await context.request.get(`${BASE}/api/me/notes`).then((r) => r.json()).catch(() => ({}));
 		if (!index.rows?.length) {
-			const about = new Date().toISOString().slice(0, 10);
+			const about = marketToday();
 			for (const [symbol, text] of [
 				['NVDA', 'Data center carries it\nwatch the margins #bullish'],
 				['MSFT', 'A first line long enough that the row has to cut it with an ellipsis at any width at all #neutral']
