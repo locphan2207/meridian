@@ -253,10 +253,11 @@ one warm near-black ground, one cyan accent, semantic green/red for **gain and
 loss** (a price up or down, a profit or a loss), and verdict tokens of their own.
 **The accent marks what can be pressed and a series that has no direction. It
 never states a verdict or a figure** (refined from #188 by #241, 16 November
-2026): a control, the selected row and chrome take it, and so does a line such
-as the Committee's median path or today's Treasury curve, whose rise is not a
-gain; a number, a word that judges, and up/down data never do — those values are
-ink. A verdict takes the green and red values through its own token rather than
+2026): a control, the selected row and the chrome on a control (the Plus chip
+on the tab it locks) take it, and so does a line such as the Committee's median
+path or today's Treasury curve, whose rise is not a gain; a number, a word that
+judges, up/down data and a label that cannot be pressed — an eyebrow, a view's
+label — never do (#426, which `check:ui` enforces); those are ink. A verdict takes the green and red values through its own token rather than
 naming `--up`/`--down`.
 
 **Text clears WCAG AA, and `check:ui` measures it** (#187, November 2026). No
@@ -1174,6 +1175,35 @@ before it can be built.
 
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
+
+- **2026-12-16 — Labels leave the accent** (#426; `ui/ViewHeader.svelte`,
+  `terminal/TheRead.svelte`, `domain/plusLock.ts`, and the check in
+  `scripts/ui-check.mjs`). The small uppercase label over each view's sentence
+  ("MARKET MAP · S&P 500", "SCREENER", "MACRO", "POLITICIANS · …") and "SIGNAL
+  READ" were set in the accent, and none can be pressed — rule 3 broken on the
+  first line of every view. They are `--ink-label` now, the column heads' 60%
+  ink; the labels stay (dropping them, the audit's alternative, was not taken).
+  The same sweep moved every other unpressable accent text or icon to the ink
+  its neighbours use: the sign-in panel's "Market map" label, the rail's
+  "Viewing", Notes' "Editing", the screener pill's operator, the chain's spot
+  label and at-the-money strikes (a figure; the bracket and the spot band stay
+  accent, as drawn marks), and on the Plus surfaces the "Meridian Plus" and
+  "Launch offer" eyebrows, the showcase's point icons, the plan cards' Plus
+  name, badge and ticks, the plan table's Plus head, the sheet's and welcome
+  page's caps and ticks, and the account's Plus cap and ticks. The showcase's
+  and the sign-up box's accent outlines became `--ink-border-soft`. "Launch
+  offer" is no longer a label over the lock's line but its first words ("Launch
+  offer: new accounts get 3 months of Plus free. No card — it ends by
+  itself."), one string in `LOCK_BUTTONS`. Kept in the accent: links, buttons,
+  tabs, toggled chips and segments, selected rows and menu items, the Plus chip
+  on the tab, nav item or menu row it marks, and directionless series (the
+  median path, today's curve, the chain's bars). `check:ui` now fails on any
+  visible text or inline icon whose computed colour is `--accent` or
+  `--accent-text` outside a link, a button, a form control or its label, or an
+  element with an interactive role, on every screen it measures for contrast;
+  SVG series (`fill`/`stroke`) are outside it. This supersedes the 2026-11-14
+  entry's "eyebrows" and "at-the-money strike" as accent chrome; rule 3 is
+  edited in place.
 
 - **2026-12-16 — The stale banner is notice amber** (`shell/StaleBanner.svelte`,
   `tokens.css`; #425). A lost feed drew a red tint, a red edge and a pulsing red
