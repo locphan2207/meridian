@@ -5073,7 +5073,15 @@ async function suiteAccount(browser) {
 		check('failed read: said in every section', said === ids.length, { said });
 		check('failed read: not sent to sign in', /\/account$/.test(failing.url()), { url: failing.url() });
 		await failing.unroute('**/api/me');
-		await failing.getByRole('button', { name: 'Retry' }).first().click();
+		// The section's own Retry, not the first on the page: the shell's stale
+		// banner, above the content, has a Retry of its own whenever a price
+		// wave fails (as Nasdaq's CDN refusing this address does), and pressing
+		// that one asked the feed again and `/api/me` never (19 December 2026).
+		// Then wait for the account's answer itself, not a time.
+		await Promise.all([
+			failing.waitForResponse((r) => new URL(r.url()).pathname === '/api/me', { timeout: 15000 }).catch(() => {}),
+			failing.locator('#profile').getByRole('button', { name: 'Retry' }).click()
+		]);
 		await failing.waitForSelector('#profile button', { timeout: 15000 }).catch(() => {});
 		check('failed read: Retry loads the account', (await failing.getByText('Your account did not load.').count()) === 0);
 		await context.close();
@@ -5284,6 +5292,45 @@ async function suiteTopBar(browser) {
 		// interactions suite has added KO) can ask for its read more than once.
 		await assertClean(log, `top bar ${signed}`, { maxPerEndpoint: 24 });
 		await page.close();
+		await context.close();
+	}
+
+	/*
+	 * Signed in, the rail queues a Signal Read for each of the browser's
+	 * defaults until `/api/me` answers, held while the open name's band loads.
+	 * An account whose list answers empty withdraws every waiting row under
+	 * the queue's armed timer, which then fired on an empty queue and threw
+	 * "Cannot read properties of undefined (reading 'key')" — the flake of
+	 * "top bar signed in: no uncaught page errors" (19 December 2026). Made
+	 * certain here: KO's bars never answer, and `/api/me` answers late, empty.
+	 */
+	{
+		const context = await browser.newContext({ viewport: { width: 1920, height: 900 } });
+		const email = 'check-ui@example.com';
+		const password = 'check-ui-password-1';
+		const r = await context.request.post(`${BASE}/api/auth/signin`, { data: { email, password, remember: false } });
+		if (!r.ok()) {
+			await context.request.post(`${BASE}/api/auth/signup`, {
+				data: { fullName: 'Check UI', email, password, remember: false }
+			});
+		}
+		const page = await context.newPage();
+		const errors = [];
+		page.on('pageerror', (e) => errors.push(String(e.message ?? e)));
+		await page.route('**/api/bars/KO**', () => {});
+		await page.route('**/api/me', async (route) => {
+			await sleep(2500);
+			const res = await route.fetch().catch(() => null);
+			if (!res) return;
+			const body = await res.json();
+			for (const list of body.lists ?? []) if (Array.isArray(list.symbols)) list.symbols = [];
+			await route.fulfill({ response: res, json: body }).catch(() => {});
+		});
+		const answered = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/me', { timeout: 15000 }).catch(() => {});
+		await open(page, '/terminal/KO');
+		await answered;
+		await sleep(1500);
+		check('signed in, an empty list landing under a held read queue throws nothing', errors.length === 0, errors.slice(0, 3));
 		await context.close();
 	}
 
