@@ -98,13 +98,19 @@ export async function profile(symbol: string): Promise<ApiProfile> {
         return undefined;
       };
 
-      const nasdaqRead = companyProfile(sym);
+      // Nasdaq's read starts beside the SEC's map, and is settled the moment
+      // it starts: a refusal (the gate cooling down rejects at once) must not
+      // sit unheard while the map is awaited, which would be an unhandled
+      // rejection and the end of the process. Its failure still lands below.
+      const nasdaqRead = Promise.allSettled([companyProfile(sym)]);
       const [filerRes] = await Promise.allSettled([filerOf(sym)]);
       const filer: Filer | null | undefined = settle(filerRes, "sec");
-      const [nasdaqRes, recordRes, wikiRes] = await Promise.allSettled([
+      const [[nasdaqRes], [recordRes, wikiRes]] = await Promise.all([
         nasdaqRead,
-        filer ? filerRecord(filer.cik) : Promise.resolve(null),
-        wikidataRecord(filer?.cik, sym),
+        Promise.allSettled([
+          filer ? filerRecord(filer.cik) : Promise.resolve(null),
+          wikidataRecord(filer?.cik, sym),
+        ]),
       ]);
       const nasdaq = settle(nasdaqRes, "nasdaq/profile");
       // One name for the SEC's two reads: the tab says "the SEC", not which file.

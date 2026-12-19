@@ -45,6 +45,7 @@ import { start as loadShortFloat } from '$lib/server/shortFloat';
  * the last finviz run into memory (`$lib/server/shortFloat.ts`).
  */
 export const init: ServerInit = async () => {
+	keepUpOnUnhandledRejection();
 	loadTargets();
 	// Resolves POSTER_TOKEN once, so one under 32 characters is logged at start
 	// rather than on the poster's first request.
@@ -56,6 +57,31 @@ export const init: ServerInit = async () => {
 	startScrapeSchedule();
 	loadShortFloat();
 };
+
+/**
+ * The last resort for a rejection nobody listened to: one log line, with its
+ * stack, and the process stays up. Node's default is to exit, and here that
+ * cost a restart — the price store's two-minute refill, the column warmer's
+ * pass and any scrape run in progress — for what is, in this server, always
+ * an upstream read nobody awaited: `profile.ts` started Nasdaq's read and
+ * awaited the SEC's first, and a refusal from the cooling gate rejected in
+ * between. That was fixed where it was made; this listener is not the fix and
+ * must not become one. Each line names a bug to fix the same way, which is why
+ * it carries the stack. Vitest never runs `init`, so a test still fails on
+ * one. Rejections only: a thrown exception can leave state half-written, and
+ * still ends the process.
+ */
+function keepUpOnUnhandledRejection(): void {
+	const key = Symbol.for('meridian.unhandledRejection');
+	const flags = globalThis as unknown as Record<symbol, true | undefined>;
+	// `init` can run again when the dev server reloads this file.
+	if (flags[key]) return;
+	flags[key] = true;
+	process.on('unhandledRejection', (reason) => {
+		const text = reason instanceof Error ? (reason.stack ?? reason.message) : String(reason);
+		console.error(`[unhandled] a rejection nobody listened to — a bug to fix where it was made: ${text}`);
+	});
+}
 
 const MUTATIONS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 
