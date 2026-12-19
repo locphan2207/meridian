@@ -472,6 +472,9 @@
 
 	.start-over {
 		padding: 5px 12px;
+		/* A tap target's floor on touch (`--target`, tokens.css). */
+		min-height: var(--target);
+		min-width: var(--target);
 		border: 1px solid var(--accent);
 		border-radius: var(--r-control);
 		color: var(--accent);
