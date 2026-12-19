@@ -180,10 +180,11 @@
 		color: var(--up);
 	}
 
-	/* 55–69, a lesser greed: the soft form of the green 70 and up take (#427,
-	   the lead's call). It was a cyan of its own, `--dial-neutral`. */
+	/* 55–69, a lesser greed: a muted form of the green 70 and up take (#427,
+	   the lead's call). It was a cyan of its own, `--dial-neutral`, then the
+	   soft verdict green until verdicts took violet (19 December 2026). */
 	.arc[data-tone='bullSoft'] {
-		color: var(--verdict-bull);
+		color: var(--fg-greed-soft);
 	}
 
 	.arc[data-tone='neutral'] {
@@ -212,7 +213,7 @@
 	}
 
 	.score[data-tone='bullSoft'] {
-		color: var(--verdict-bull);
+		color: var(--fg-greed-soft);
 	}
 
 	.score[data-tone='down'] {
