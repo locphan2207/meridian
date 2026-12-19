@@ -176,23 +176,22 @@
 		}
 	}
 
-	.arc[data-tone='up'] {
-		color: var(--up);
+	.arc[data-tone='bull'] {
+		color: var(--verdict-bull-strong);
 	}
 
-	/* 55–69, a lesser greed: a muted form of the green 70 and up take (#427,
-	   the lead's call). It was a cyan of its own, `--dial-neutral`, then the
-	   soft verdict green until verdicts took violet (19 December 2026). */
+	/* 55–69, a lesser greed: the soft form of the violet 70 and up take (#427).
+	   It was a cyan of its own, `--dial-neutral`, then a muted green. */
 	.arc[data-tone='bullSoft'] {
-		color: var(--fg-greed-soft);
+		color: var(--verdict-bull);
 	}
 
 	.arc[data-tone='neutral'] {
 		color: var(--ink-body);
 	}
 
-	.arc[data-tone='down'] {
-		color: var(--down);
+	.arc[data-tone='bear'] {
+		color: var(--verdict-bear-strong);
 	}
 
 	.readout {
@@ -208,16 +207,16 @@
 		font-weight: 600;
 	}
 
-	.score[data-tone='up'] {
-		color: var(--up-text);
+	.score[data-tone='bull'] {
+		color: var(--verdict-bull-text);
 	}
 
 	.score[data-tone='bullSoft'] {
-		color: var(--fg-greed-soft);
+		color: var(--verdict-bull);
 	}
 
-	.score[data-tone='down'] {
-		color: var(--down-text);
+	.score[data-tone='bear'] {
+		color: var(--verdict-bear-text);
 	}
 
 	.label {

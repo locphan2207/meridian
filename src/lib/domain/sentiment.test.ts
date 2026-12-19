@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ApiChain, ApiCompany, ApiSymbolSocial, ApiTargets } from '$lib/data/api';
 import type { SymbolView } from '$lib/data/view';
 import { chainView } from './options';
-import { putCallBand, putCallNote, sentiment, shortNote } from './sentiment';
+import { fgToneOf, putCallBand, putCallNote, sentiment, shortNote } from './sentiment';
 
 /**
  * The Reddit half of the Sentiment tab's view model.
@@ -298,5 +298,29 @@ describe('a withheld target (a recent split) is a dash, not "no target"', () => 
 	});
 	it('a target that is shown is never withheld', () => {
 		expect(covered({ analystCount: 14, buy: 11, hold: 3, sell: 0, mean: 120, withheld: true }).ptWithheld).toBe(false);
+	});
+});
+
+describe('the fear & greed dial speaks the verdict language', () => {
+	const tone = (score: number) =>
+		sentiment({
+			view: undefined,
+			crowd: undefined,
+			fearGreed: { score, rating: 'x', at: '2026-12-19T00:00:00Z' } as never,
+			social: undefined
+		}).fgTone;
+
+	it('names tones by stance, not by price', () => {
+		expect([80, 70].map(fgToneOf)).toEqual(['bull', 'bull']);
+		expect([69, 55].map(fgToneOf)).toEqual(['bullSoft', 'bullSoft']);
+		expect([54, 40].map(fgToneOf)).toEqual(['neutral', 'neutral']);
+		expect([39, 0].map(fgToneOf)).toEqual(['bear', 'bear']);
+	});
+
+	it('reads the same through sentiment(), and an absent score is neutral', () => {
+		expect([20, 47, 62, 80].map(tone)).toEqual(['bear', 'neutral', 'bullSoft', 'bull']);
+		expect(
+			sentiment({ view: undefined, crowd: undefined, fearGreed: undefined, social: undefined }).fgTone
+		).toBe('neutral');
 	});
 });

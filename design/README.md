@@ -311,9 +311,11 @@ them, the screen was a wall of red and green, and the stance is about the
 the price colours' values; it now has hues of its own, so a verdict can never be
 read as a move. Violet and amber are clear of price green and red and of the
 cyan accent, and stay apart under red-green colour blindness (violet reads as
-blue, amber as yellow). Fear & greed is a mood in the market, not a verdict, and
-keeps `--up`/`--down`; its 55–69 band is `--fg-greed-soft`, the muted green the
-soft verdict pair once held.
+blue, amber as yellow). Fear & greed took the verdict pair on 2026-12-19, the
+owner agreeing: greed reads like bullish and fear like bearish. 70 and up is
+`--verdict-bull-strong` (score `--verdict-bull-text`), 55–69 the soft
+`--verdict-bull`, below 40 `--verdict-bear-strong` (score `--verdict-bear-text`);
+40–54 is the body ink and there is no soft fear.
 A falling yield and a louder mention count stay
 untoned (rule 5). A figure the board already gives a verdict on is not toned a
 second time by a threshold of the panel's own. That is why the put/call figure
@@ -321,8 +323,8 @@ is plain: a second colour on the same number could disagree with its verdict.
 
 An earnings beat or miss keeps `--up`/`--down`: it sits on the Earnings tab
 beside the reaction bars, which are price moves, and is not one of the board's
-checks. Fear & greed keeps its own tones, `--up`/`--down` among them, by the
-owner's call: it is a market-wide index rather than a check on the name.
+checks. Fear & greed is not a check on the name but a market-wide index, and
+draws the verdict pair, not `--up`/`--down` (2026-12-19; see History).
 
 One extension, the owner's call on 2026-10-22: the Ownership tab's share
 changes. An insider's purchase and an institution's addition are `--up`, a sale
@@ -1185,6 +1187,22 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-19 — Fear & greed moves to the verdict pair** (`FearGreedDial.svelte`,
+  `domain/sentiment.ts`, `tokens.css`). The owner agreed that the dial speaks
+  the Signal Read's colour language: greed reads like bullish, fear like
+  bearish. 70 and up is violet, `--verdict-bull-strong` on the arc and
+  `--verdict-bull-text` on the score; 55–69 is the soft `--verdict-bull` on
+  both; 40–54 is unchanged, `--ink-body`; below 40 is amber,
+  `--verdict-bear-strong` and `--verdict-bear-text`. The thresholds are
+  unchanged and there is no soft-fear band. `fgTone` is now
+  `'bull' | 'bullSoft' | 'neutral' | 'bear'`, so the names say the stance, not
+  price, and `--fg-greed-soft` is deleted. This reverses the owner's earlier
+  call, stated under Rule 5's verdict paragraph, that fear & greed "is a mood
+  in the market, not a verdict" and keeps `--up`/`--down`; the 2026-12-19
+  verdict entry below left the dial there as "the owner's open question", and
+  #427 (2026-12-16) had given its 55–69 band the `bullSoft` tone this renames.
+  Prices, moves, the chart, the map and
+  earnings keep green and red. Drawn at 1440 and 390 in all four tones.
 - **2026-12-19 — Verdicts take violet and amber; notices move to yellow**
   (`tokens.css`). The owner asked for bullish and bearish, and the sentiment
   and signals like them, to stop sharing price green and red. A canvas compared
