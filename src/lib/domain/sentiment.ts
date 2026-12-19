@@ -66,7 +66,7 @@ export interface Sentiment {
 	/* ---- The tape ---- */
 	fg?: number;
 	fgLabel: string;
-	fgTone: 'up' | 'bullSoft' | 'neutral' | 'down';
+	fgTone: 'bull' | 'bullSoft' | 'neutral' | 'bear';
 	/** When CNN last recomputed the index. It is a daily figure. */
 	fgAt?: number;
 
@@ -283,6 +283,13 @@ function targetOf(targets: ApiTargets | undefined, px: number | undefined) {
 
 /* ---- The tape ----------------------------------------------------------- */
 
+/** Greed reads like a bullish verdict and fear like a bearish one, so the dial
+ *  takes the verdict pair, not the price's (19 December 2026). 55–69 is a
+ *  lesser greed and has its own soft form; there is no soft fear. */
+export function fgToneOf(score: number): 'bull' | 'bullSoft' | 'neutral' | 'bear' {
+	return score >= 70 ? 'bull' : score >= 55 ? 'bullSoft' : score >= 40 ? 'neutral' : 'bear';
+}
+
 function fearGreedOf(fearGreed: ApiFearGreed | undefined) {
 	const score = fearGreed?.score;
 
@@ -302,7 +309,7 @@ function fearGreedOf(fearGreed: ApiFearGreed | undefined) {
 		// CNN publishes its own rating word alongside the score. Using it keeps
 		// the label and the number from disagreeing at a threshold.
 		fgLabel: fearGreed?.rating ? titleCase(fearGreed.rating) : derivedFgLabel(score),
-		fgTone: score >= 70 ? ('up' as const) : score >= 55 ? ('bullSoft' as const) : score >= 40 ? ('neutral' as const) : ('down' as const),
+		fgTone: fgToneOf(score),
 		fgAt: fearGreed?.at
 	};
 }

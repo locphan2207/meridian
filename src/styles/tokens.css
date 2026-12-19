@@ -179,9 +179,10 @@
 	 *           The rail's mini-meter alone, which sits in rows beside the %
 	 *           column and would otherwise be a wall of violet and amber.
 	 *
-	 * Components say "verdict" and pick a pair. Fear & greed is not a verdict
-	 * and keeps the price colours; its 55–69 band has `--fg-greed-soft`.
-	 * Neutral and absent have one form.
+	 * Components say "verdict" and pick a pair. Fear & greed uses the verdict
+	 * pair too — greed reads as bullish, fear as bearish (19 December 2026):
+	 * strong at 70 and up and below 40, soft for 55–69. Neutral and absent
+	 * have one form.
 	 *
 	 * Measured as text on `--panel` #151513: bull-strong 6.99:1, bear-strong
 	 * 9.56:1, bull-text 9.47:1, bear-text 11.01:1, soft bull 7.20:1, soft
@@ -199,12 +200,6 @@
 	 * takes the verdict hues, never `--up-pill` / `--down-pill`. */
 	--verdict-bull-pill: color-mix(in oklab, var(--verdict-bull-strong) 14%, transparent);
 	--verdict-bear-pill: color-mix(in oklab, var(--verdict-bear-strong) 14%, transparent);
-	/* Fear & greed's 55–69, a lesser greed: the muted green the soft verdict
-	 * pair held until 19 December 2026, kept so the dial did not change when
-	 * verdicts moved to violet and amber (#427; `bullSoft` in
-	 * `domain/sentiment.ts`). Greed is a mood in the market, drawn in the
-	 * price colours by the owner's earlier call, so 70 and up stay `--up`. */
-	--fg-greed-soft: oklch(0.72 0.07 158);
 	/* A reading that takes no side: a pill on the meter's line, in an opaque
 	 * grey so the line does not show through it (#196). 41% ink mixed into the
 	 * panel, #6F6E6A, the board's value, in place of the 24% ink it was —
