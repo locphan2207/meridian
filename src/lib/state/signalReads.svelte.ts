@@ -5,7 +5,7 @@ import { emptyView, withCompany } from '$lib/data/view';
 import type { Failure } from '$lib/domain/failure';
 import { meterOf, readFor, type MeterRead, type ReadInputs } from '$lib/domain/signalRead';
 import { partialRetryDelay } from '$lib/domain/partialBackoff';
-import { droppedReads, nextRead } from '$lib/domain/readQueue';
+import { droppedReads, nextTurn } from '$lib/domain/readQueue';
 import type { Read } from '$lib/domain/theRead';
 import { bars } from './bars.svelte';
 import { company } from './company.svelte';
@@ -111,12 +111,14 @@ function pump(delay = 0): void {
 	if (running || timer !== undefined || waiting.length === 0) return;
 	timer = setTimeout(() => {
 		timer = undefined;
-		const at = nextRead(waiting.map((w) => w.key), open);
-		// The open name's own row is exempt from the hold: it shares every read
-		// with the band through the server's single flight, so it adds nothing
-		// to the band's queue.
-		if (bandLoading() && waiting[at].key !== open) return pump(BAND_WAIT_MS);
-		const [turn] = waiting.splice(at, 1);
+		// Rows withdrawn since the timer was armed can leave nothing waiting
+		// (`nextTurn`). The open name's own row is exempt from the hold: it
+		// shares every read with the band through the server's single flight,
+		// so it adds nothing to the band's queue.
+		const next = nextTurn(waiting.map((w) => w.key), open, bandLoading());
+		if (next.kind === 'none') return;
+		if (next.kind === 'hold') return pump(BAND_WAIT_MS);
+		const [turn] = waiting.splice(next.at, 1);
 		running = true;
 		current = turn.key;
 		turn.go();
