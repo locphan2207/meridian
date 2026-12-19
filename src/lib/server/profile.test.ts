@@ -20,8 +20,15 @@ const reads = {
   wikipedia: vi.fn(),
 };
 
+/**
+ * A read that is not a `vi.fn`, for the one case that needs it: a spy records
+ * every promise it returns, which attaches a handler and so hides a rejection
+ * nobody else is listening to.
+ */
+let bareNasdaq: ((s: string) => Promise<unknown>) | undefined;
+
 vi.mock("./sources/nasdaq", () => ({
-  companyProfile: (s: string) => reads.nasdaq(s),
+  companyProfile: (s: string) => (bareNasdaq ?? reads.nasdaq)(s),
 }));
 vi.mock("./sources/sec", () => ({
   filerOf: (s: string) => reads.filer(s),
@@ -50,6 +57,7 @@ const intel = statementsOf(
 beforeEach(() => {
   clearCache();
   vi.clearAllMocks();
+  bareNasdaq = undefined;
   vi.spyOn(console, "warn").mockImplementation(() => {});
   reads.nasdaq.mockResolvedValue({
     name: "Intel Corporation",
@@ -192,5 +200,30 @@ describe("profile", () => {
     reads.filer.mockRejectedValue(down);
     reads.wikidata.mockRejectedValue(down);
     await expect(profile("INTC")).rejects.toBe(down);
+  });
+
+  it("leaves no rejection unheard while Nasdaq refuses at once and the SEC is still answering", async () => {
+    // The gate cooling down after a 403 rejects the Nasdaq read on the spot,
+    // while the SEC's read takes a round trip. Nobody listening to the first
+    // for that long is an unhandled rejection, which ends a Node process.
+    const unheard: unknown[] = [];
+    const listen = (reason: unknown) => unheard.push(reason);
+    process.on("unhandledRejection", listen);
+    try {
+      const refused = Object.assign(new Error("nasdaq/profile not sent: 403"), { status: 403 });
+      bareNasdaq = () => Promise.reject(refused);
+      reads.filer.mockImplementation(
+        () => new Promise((r) => setTimeout(() => r({ cik: 50863, title: "INTEL CORP" }), 20)),
+      );
+      const p = await profile("INTC");
+      // The refusal still reaches the caller: named, and held for minutes.
+      expect(p.partial).toEqual(["nasdaq/profile"]);
+      expect(ttlOf(p)).toBe(5 * 60_000);
+
+      await new Promise((r) => setTimeout(r, 10));
+      expect(unheard).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", listen);
+    }
   });
 });
