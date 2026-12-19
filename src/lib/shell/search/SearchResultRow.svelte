@@ -43,6 +43,7 @@
 	<button
 		{id}
 		class="row {result.kind}"
+		data-kind={result.kind}
 		class:selected
 		role="option"
 		aria-selected={selected}
@@ -60,6 +61,7 @@
 	<div
 		{id}
 		class="row {result.kind}"
+		data-kind={result.kind}
 		class:selected
 		role="option"
 		aria-selected={selected}
