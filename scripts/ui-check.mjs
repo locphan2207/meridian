@@ -3661,18 +3661,48 @@ async function suiteInteractions(browser) {
 	// The page starts on /terminal/AAPL, so "the URL is a terminal" proved
 	// nothing — it passed with Enter doing nothing at all. The row the cursor is
 	// on names the symbol, and the URL has to become that one.
-	await page.keyboard.press('ArrowDown');
-	await sleep(200);
-	const activeId = await box.getAttribute('aria-activedescendant').catch(() => null);
-	const picked = activeId
-		? (await page.locator(`[id="${activeId}"] .lead`).innerText().catch(() => '')).trim()
-		: '';
-	await page.keyboard.press('Enter');
-	const opened = await page
-		.waitForURL((url) => url.pathname === `/terminal/${picked}`, { timeout: 15000 })
-		.then(() => true)
-		.catch(() => false);
-	check('Enter opens the picked symbol', Boolean(picked) && opened, { picked, url: page.url() });
+	//
+	// The cursor is walked to a symbol row (`data-kind`) by ArrowDown, because
+	// which row sits second is the lookup's to decide: when Nasdaq answers few
+	// listings a news headline follows the symbols, and Enter on a headline opens
+	// the article, correctly. A row that is the page's own AAPL would pass for a
+	// navigation that did nothing, so it is walked past. Bounded, and a miss
+	// fails the check naming what the cursor met instead of passing.
+	const activeRow = async () => {
+		const id = await box.getAttribute('aria-activedescendant').catch(() => null);
+		if (!id) return { kind: '', lead: '' };
+		const row = page.locator(`[id="${id}"]`);
+		return {
+			kind: (await row.getAttribute('data-kind').catch(() => null)) ?? '',
+			lead: (await row.locator('.lead').innerText().catch(() => '')).trim()
+		};
+	};
+	const seen = [];
+	let picked = '';
+	for (let presses = 0; presses <= 10; presses++) {
+		if (presses > 0) {
+			await page.keyboard.press('ArrowDown');
+			await sleep(200);
+		}
+		const row = await activeRow();
+		seen.push(`${row.kind || '?'}:${row.lead.slice(0, 24)}`);
+		if (row.kind === 'symbol' && row.lead && row.lead !== 'AAPL') {
+			picked = row.lead;
+			break;
+		}
+	}
+	if (picked) await page.keyboard.press('Enter');
+	const opened = picked
+		? await page
+				.waitForURL((url) => url.pathname === `/terminal/${picked}`, { timeout: 15000 })
+				.then(() => true)
+				.catch(() => false)
+		: false;
+	check('Enter opens the picked symbol', Boolean(picked) && opened, {
+		picked: picked || 'no symbol row reachable in 10 ArrowDowns',
+		seen,
+		url: page.url()
+	});
 
 	// A query that cannot match anything must say so rather than hang or blank.
 	//
