@@ -92,8 +92,8 @@
 
 	const stance = $derived(stanceLine(read));
 	const tally = $derived([
-		{ n: read.bullishCount, word: 'bullish', tone: read.bullishCount ? 'up' : 'flat' },
-		{ n: read.bearishCount, word: 'bearish', tone: read.bearishCount ? 'down' : 'flat' },
+		{ n: read.bullishCount, word: 'bullish', tone: read.bullishCount ? 'bull' : 'flat' },
+		{ n: read.bearishCount, word: 'bearish', tone: read.bearishCount ? 'bear' : 'flat' },
 		{ n: read.neutralCount, word: 'neutral', tone: 'flat' },
 		{ n: read.absentCount, word: 'no data', tone: 'flat' }
 	]);
@@ -224,12 +224,13 @@
 		fill: var(--ink-secondary);
 	}
 
-	tspan[data-tone='up'] {
-		fill: var(--up-text);
+	/* The tally's counts: the verdict pair, as the band's are. */
+	tspan.num[data-tone='bull'] {
+		fill: var(--verdict-bull-text);
 	}
 
-	tspan[data-tone='down'] {
-		fill: var(--down-text);
+	tspan.num[data-tone='bear'] {
+		fill: var(--verdict-bear-text);
 	}
 
 	/* The stance as the sentence sets it: italic, in its side's tone. */

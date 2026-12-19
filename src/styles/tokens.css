@@ -162,34 +162,43 @@
 
 	/* ---- Verdicts ---------------------------------------------------------
 	 * A check's bullish / bearish / neutral / no-data, wherever it is drawn.
-	 * Two pairs, because the owner chose two volumes (October 2026):
+	 * Bullish is violet and bearish is amber (owner, 19 December 2026):
+	 * a verdict is a claim about the signals, not a price move, so it no
+	 * longer shares `--up` / `--down`. Violet and amber are clear of price
+	 * green and red, clear of the cyan accent (a blue was, and collided with
+	 * it), and stay apart under red-green colour blindness, where violet
+	 * reads as blue and amber as yellow. Two pairs, because the owner chose
+	 * two volumes (October 2026):
 	 *
-	 *   strong  `--verdict-bull-strong` / `--verdict-bear-strong` — the price
-	 *           colours' own values. The band's main meter and tally, the
-	 *           bullish / bearish pills (the signal board's, and the screener's,
-	 *           which is the same component), and the Signals tab's evidence
-	 *           (the Stocktwits split, the analysts' bar and counts).
-	 *   soft    `--verdict-bull` / `--verdict-bear` — a muted green and red.
+	 *   strong  `--verdict-bull-strong` / `--verdict-bear-strong`. The band's
+	 *           main meter and tally, the bullish / bearish pills (the signal
+	 *           board's, and the screener's, which is the same component), the
+	 *           Signals tab's evidence (the Stocktwits split, the analysts' bar
+	 *           and counts), the sign-in page's meter and the share cards.
+	 *   soft    `--verdict-bull` / `--verdict-bear` — the same hues muted.
 	 *           The rail's mini-meter alone, which sits in rows beside the %
-	 *           column and would otherwise be a wall of red and green.
+	 *           column and would otherwise be a wall of violet and amber.
 	 *
-	 * Components say "verdict" and pick a pair; the strong pair borrows `--up`
-	 * and `--down` here so it is one value to retune, and a verdict is still
-	 * named for what it claims (the signals), not for the price. Neutral and
-	 * absent have one form.
+	 * Components say "verdict" and pick a pair. Fear & greed is not a verdict
+	 * and keeps the price colours; its 55–69 band has `--fg-greed-soft`.
+	 * Neutral and absent have one form.
 	 *
-	 * Alternatives drawn for the soft pair (design/proposals/verdict-palette/),
-	 * switched by its two values alone:
-	 *   B blue/amber  bull oklch(0.74 0.1 250)   bear oklch(0.76 0.12 65)
-	 *   C stepped     bull oklch(0.86 0.05 158)  bear oklch(0.64 0.08 25)
-	 * Soft against `--panel`: bull 7.60:1, bear 5.88:1. */
-	--verdict-bull-strong: var(--up);
-	--verdict-bear-strong: var(--down);
+	 * Measured as text on `--panel` #151513: bull-strong 6.99:1, bear-strong
+	 * 9.56:1, bull-text 9.47:1, bear-text 11.01:1, soft bull 7.20:1, soft
+	 * bear 7.84:1. */
+	--verdict-bull-strong: oklch(0.72 0.15 300); /* #b48df4 */
+	--verdict-bear-strong: oklch(0.8 0.14 70); /* #f7ac4d */
 	/* The strong pair as text (a pill's word, the tally's counts). */
-	--verdict-bull-text: var(--up-text);
-	--verdict-bear-text: var(--down-text);
-	--verdict-bull: oklch(0.72 0.07 158);
-	--verdict-bear: oklch(0.67 0.085 25);
+	--verdict-bull-text: oklch(0.8 0.11 300); /* #c8aefa */
+	--verdict-bear-text: oklch(0.84 0.12 72); /* #fbbd6e */
+	--verdict-bull: oklch(0.72 0.075 300); /* #ac9acd */
+	--verdict-bear: oklch(0.74 0.075 70); /* #caa377 */
+	/* Fear & greed's 55–69, a lesser greed: the muted green the soft verdict
+	 * pair held until 19 December 2026, kept so the dial did not change when
+	 * verdicts moved to violet and amber (#427; `bullSoft` in
+	 * `domain/sentiment.ts`). Greed is a mood in the market, drawn in the
+	 * price colours by the owner's earlier call, so 70 and up stay `--up`. */
+	--fg-greed-soft: oklch(0.72 0.07 158);
 	/* A reading that takes no side: a pill on the meter's line, in an opaque
 	 * grey so the line does not show through it (#196). 41% ink mixed into the
 	 * panel, #6F6E6A, the board's value, in place of the 24% ink it was —
@@ -297,10 +306,12 @@
 	--plus-chip-ink: var(--accent-text);
 	--plus-chip-edge: rgb(var(--accent-rgb) / 0.5);
 	--plus-dot: var(--accent);
-	/* Account › Plan & billing's past-due alert (#365): a notice, amber, never
-	 * `--down` — red there means a price loss, and a failed card is neither.
-	 * The edge and wash are the icon's hue at reduced strength on `--panel`. */
-	--notice: oklch(0.83 0.11 75);
+	/* A notice: the stale-feed banner and Account › Plan & billing's
+	 * past-due alert (#365). Yellow (19 December 2026), so a notice is never
+	 * mistaken for a bearish verdict, which is amber; and never `--down` —
+	 * red there means a price loss, and a failed card is neither. 12.89:1 on
+	 * `--panel`. The edge and wash are its hue at reduced strength. */
+	--notice: oklch(0.88 0.12 105); /* #e3dc7b */
 	--notice-edge: color-mix(in srgb, var(--notice) 45%, transparent);
 	--notice-wash: color-mix(in srgb, var(--notice) 10%, transparent);
 

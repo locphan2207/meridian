@@ -153,8 +153,8 @@
 			? [
 					...(read.bullish + read.bearish + read.neutral
 						? [
-								{ n: read.bullish, k: 'bullish', tone: read.bullish ? 'up' : '' },
-								{ n: read.bearish, k: 'bearish', tone: read.bearish ? 'down' : '' },
+								{ n: read.bullish, k: 'bullish', tone: read.bullish ? 'bull' : '' },
+								{ n: read.bearish, k: 'bearish', tone: read.bearish ? 'bear' : '' },
 								{ n: read.neutral, k: 'neutral', tone: 'ink' }
 							]
 						: []),
@@ -451,6 +451,16 @@
 
 	.n[data-tone='down'] {
 		color: var(--down-text);
+	}
+
+	/* The tally's counts, in the verdict pair as the band's are; the breadth
+	   line's up and down above are price, and keep its colours. */
+	.n[data-tone='bull'] {
+		color: var(--verdict-bull-text);
+	}
+
+	.n[data-tone='bear'] {
+		color: var(--verdict-bear-text);
 	}
 
 	.n[data-tone='ink'] {

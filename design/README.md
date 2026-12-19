@@ -257,8 +257,8 @@ never states a verdict or a figure** (refined from #188 by #241, 16 November
 on the tab it locks) take it, and so does a line such as the Committee's median
 path or today's Treasury curve, whose rise is not a gain; a number, a word that
 judges, up/down data and a label that cannot be pressed — an eyebrow, a view's
-label — never do (#426, which `check:ui` enforces); those are ink. A verdict takes the green and red values through its own token rather than
-naming `--up`/`--down`.
+label — never do (#426, which `check:ui` enforces); those are ink. A verdict is
+violet or amber, its own tokens, never `--up`/`--down` (19 December 2026).
 
 **Text clears WCAG AA, and `check:ui` measures it** (#187, November 2026). No
 label or caption is fainter than 60% ink: `--ink-tertiary` is 65% and
@@ -286,8 +286,11 @@ redrawn (#194).
 `--verdict-bull-strong`, `--verdict-bear-strong`, `--verdict-neutral`,
 `--verdict-absent`, and the meter's `--meter-line`), since October 2026, in two
 volumes by the owner's call. The
-**strong** pair has the price colours' values and draws the read band's main
-meter and tally and the bullish / bearish verdicts on the signal board. (The
+**strong** pair is a violet for bullish and an amber for bearish, and draws the
+read band's main meter and tally, the bullish / bearish verdicts on the signal
+board, the Signals tab's evidence — the Stocktwits bull/bear split and the
+analysts' buy/hold/sell bar and counts — the sign-in page's meter and the share
+cards. (The
 screener's last column shared them until #417; it is now Today, an arrow in
 `--up` / `--down` ink and the words Up, Down or Mixed, because it was never
 Signal Read.) Since #201 a verdict is a mark
@@ -295,9 +298,8 @@ and a word, not a boxed pill: the check's meter cell in miniature, then
 "Bullish" or "Bearish" semibold in `--verdict-bull-text` / `--verdict-bear-text`,
 "Neutral" in `--ink-secondary` at regular weight, "No data" in `--ink-label`,
 in sentence case — and a check whose read failed says "Unavailable", never
-"No data". The **soft** pair, a muted green and
-red, draws the rail's mini-meter and the Signals tab's evidence — the Stocktwits
-bull/bear split and the analysts' buy/hold/sell bar and counts. Neutral and
+"No data". The **soft** pair, the same violet and amber muted, draws the rail's
+mini-meter alone. Neutral and
 absent have one form: neutral an opaque grey (41% ink mixed into the panel,
 `#6F6E6A`) so the meter's line stops at it rather than showing through, and
 absent the surface it sits on with a 1px outline at 55% ink. The line is 26%
@@ -305,9 +307,13 @@ ink. Where each sits — above, below, on the line or hollow — is one table,
 `domain/meterCell.ts`, which every meter draws from (#196). Verdicts used to borrow `--up`/`--down` outright; the soft
 pair came in because, with the rail's % column and the quote header beside
 them, the screen was a wall of red and green, and the stance is about the
-**signals, not the price**. The strong pair is a token of its own so a
-component still says "verdict" and not "price": a price figure is `--up`/`--down`,
-and the verdict that happens to share the value is named for what it claims.
+**signals, not the price**. From 2026-10-23 to 2026-12-19 the strong pair held
+the price colours' values; it now has hues of its own, so a verdict can never be
+read as a move. Violet and amber are clear of price green and red and of the
+cyan accent, and stay apart under red-green colour blindness (violet reads as
+blue, amber as yellow). Fear & greed is a mood in the market, not a verdict, and
+keeps `--up`/`--down`; its 55–69 band is `--fg-greed-soft`, the muted green the
+soft verdict pair once held.
 A falling yield and a louder mention count stay
 untoned (rule 5). A figure the board already gives a verdict on is not toned a
 second time by a threshold of the panel's own. That is why the put/call figure
@@ -778,7 +784,7 @@ Five, and each has a stance rather than just an appearance:
 | **Loading** | Skeletons, never spinners. A spinner says "wait"; a skeleton says "here is the shape of what's coming" |
 | **Empty** | Offer the first action ("Add the top eight"), not an apology |
 | **No matches** | Name the filter causing it and offer to drop *that one filter* |
-| **Stale feed** | Notice-amber banner (`--notice`; red is a price loss), pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; Signal Read keeps its last sentence with an "as of" stamp |
+| **Stale feed** | Notice-yellow banner (`--notice`; red is a price loss, amber a bearish verdict), pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; Signal Read keeps its last sentence with an "as of" stamp |
 | **Error** | Scope it to the panel that failed. The rest of the terminal keeps working |
 
 The last one matters most: a single dead upstream must never take the screen with
@@ -1179,6 +1185,29 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-19 — Verdicts take violet and amber; notices move to yellow**
+  (`tokens.css`). The owner asked for bullish and bearish, and the sentiment
+  and signals like them, to stop sharing price green and red. A canvas compared
+  four pairs — green/red, violet/amber, iris/amber and orchid/gold — against the
+  whole palette: a blue collided with the cyan accent, and amber with
+  `--notice`. Bullish is now violet and bearish amber, in both volumes: strong
+  `--verdict-bull-strong` oklch(0.72 0.15 300) / `--verdict-bear-strong`
+  oklch(0.8 0.14 70), as text `--verdict-bull-text` oklch(0.8 0.11 300) /
+  `--verdict-bear-text` oklch(0.84 0.12 72), and soft `--verdict-bull`
+  oklch(0.72 0.075 300) / `--verdict-bear` oklch(0.74 0.075 70) — 6.99, 9.56,
+  9.47, 11.01, 7.20 and 7.84:1 on `--panel`. They reach Signal Read's band,
+  meter and tally, the signal board, the rail's mini-meters, retail sentiment,
+  analysts, the sign-in page's meter and the share cards (whose tallies, like
+  the sign-in page's, had set their counts in `--up-text`/`--down-text`
+  directly). Violet and amber stay apart under red-green colour blindness.
+  `--notice` moves from amber to a yellow, oklch(0.88 0.12 105), so the stale
+  banner and the past-due alert are never read as a bearish verdict; still
+  never `--down`. Unchanged: every price, move and chart, the map's heat scale,
+  earnings beat and miss, the income flow, the option chain, the accent,
+  neutral and absent — and fear & greed, whose 55–69 band keeps the old soft
+  green as `--fg-greed-soft` (moving the dial to the verdict pair is the
+  owner's open question). This reverses the 2026-10-23 entry that returned the
+  strong pair to the price colours' values. The owner's request.
 - **2026-12-16 — The near-duplicate tokens merge** (#427; `tokens.css`). Each
   token a few points from another would have been two decisions under a second
   palette (the light theme, #210; a colour-blind palette, #211), so they are one
