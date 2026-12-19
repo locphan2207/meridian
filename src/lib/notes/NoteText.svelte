@@ -1,8 +1,10 @@
 <script lang="ts">
 	/**
 	 * A note's text with its counted tag drawn as a token (`design/notes.md`,
-	 * section 5): `#bullish` on `--up-pill`, `#neutral` on `--ink-hover`,
-	 * `#bearish` on `--down-pill`, each in its text tone. An earlier,
+	 * section 5): `#bullish` on `--verdict-bull-pill`, `#neutral` on
+	 * `--ink-hover`, `#bearish` on `--verdict-bear-pill`, each in its verdict
+	 * text tone (violet and amber since 19 December 2026, never price green
+	 * and red). An earlier,
 	 * superseded tag is plain text, so what is coloured is what is counted
 	 * (`tagSpans`). This is the only colour sentiment gets anywhere.
 	 *
@@ -54,8 +56,8 @@
 	}
 
 	.tag[data-tag='bullish'] {
-		--tag-fill: var(--up-pill);
-		--tag-ink: var(--up-text);
+		--tag-fill: var(--verdict-bull-pill);
+		--tag-ink: var(--verdict-bull-text);
 	}
 
 	.tag[data-tag='neutral'] {
@@ -64,8 +66,8 @@
 	}
 
 	.tag[data-tag='bearish'] {
-		--tag-fill: var(--down-pill);
-		--tag-ink: var(--down-text);
+		--tag-fill: var(--verdict-bear-pill);
+		--tag-ink: var(--verdict-bear-text);
 	}
 
 	/* Under a textarea: the fill drawn outside the glyphs, not around them, so

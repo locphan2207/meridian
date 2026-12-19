@@ -193,6 +193,12 @@
 	--verdict-bear-text: oklch(0.84 0.12 72); /* #fbbd6e */
 	--verdict-bull: oklch(0.72 0.075 300); /* #ac9acd */
 	--verdict-bear: oklch(0.74 0.075 70); /* #caa377 */
+	/* A note's `#bullish` / `#bearish` tag: the strong pair at 14% as the
+	 * fill, the text pair as its ink, as the quote header's change pill is
+	 * drawn from the price colours. A tag is the reader's own verdict, so it
+	 * takes the verdict hues, never `--up-pill` / `--down-pill`. */
+	--verdict-bull-pill: color-mix(in oklab, var(--verdict-bull-strong) 14%, transparent);
+	--verdict-bear-pill: color-mix(in oklab, var(--verdict-bear-strong) 14%, transparent);
 	/* Fear & greed's 55–69, a lesser greed: the muted green the soft verdict
 	 * pair held until 19 December 2026, kept so the dial did not change when
 	 * verdicts moved to violet and amber (#427; `bullSoft` in

@@ -1199,7 +1199,10 @@ decision was made is not recoverable from the code.
   meter and tally, the signal board, the rail's mini-meters, retail sentiment,
   analysts, the sign-in page's meter and the share cards (whose tallies, like
   the sign-in page's, had set their counts in `--up-text`/`--down-text`
-  directly). Violet and amber stay apart under red-green colour blindness.
+  directly), and a note's `#bullish` / `#bearish` tag, the reader's own
+  verdict, on new `--verdict-bull-pill` / `--verdict-bear-pill` fills in place
+  of `--up-pill` / `--down-pill` (the lead's call). Violet and amber stay apart
+  under red-green colour blindness.
   `--notice` moves from amber to a yellow, oklch(0.88 0.12 105), so the stale
   banner and the past-due alert are never read as a bearish verdict; still
   never `--down`. Unchanged: every price, move and chart, the map's heat scale,

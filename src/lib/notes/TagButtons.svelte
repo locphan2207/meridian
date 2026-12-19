@@ -126,8 +126,8 @@
 	}
 
 	.tag[data-tag='bullish'] {
-		--tag-fill: var(--up-pill);
-		--tag-ink: var(--up-text);
+		--tag-fill: var(--verdict-bull-pill);
+		--tag-ink: var(--verdict-bull-text);
 	}
 
 	.tag[data-tag='neutral'] {
@@ -136,8 +136,8 @@
 	}
 
 	.tag[data-tag='bearish'] {
-		--tag-fill: var(--down-pill);
-		--tag-ink: var(--down-text);
+		--tag-fill: var(--verdict-bear-pill);
+		--tag-ink: var(--verdict-bear-text);
 	}
 
 	@media (prefers-reduced-motion: reduce) {
