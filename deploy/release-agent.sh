@@ -34,41 +34,57 @@ case "${1:-}" in
 	*) echo "Unknown option: $1" >&2; exit 64 ;;
 esac
 
-# Claude Code's cloud containers set a placeholder token that gcloud prefers to
-# any real credential. Harmless to clear anywhere else.
-unset CLOUDSDK_AUTH_ACCESS_TOKEN
-
 # ---- Credentials -------------------------------------------------------------
 #
-# The key is written to a private file only for as long as gcloud takes to read
-# it. Activating it puts the account into gcloud's own config, which belongs to
-# this machine and goes when it does.
+# When token-file auth is already provided by the host (e.g. Antigravity remote
+# environments), use it directly. Otherwise clear any placeholder access token
+# and, if MERIDIAN_RELEASE_KEY is set, activate that service account for this
+# run. The key is written to a private file only for as long as gcloud takes to
+# read it.
 
-if [ -n "${MERIDIAN_RELEASE_KEY:-}" ]; then
-	key="$(umask 077 && mktemp)"
-	trap 'rm -f "$key"' EXIT
-	printf '%s' "$MERIDIAN_RELEASE_KEY" >"$key"
+if [ -n "${CLOUDSDK_AUTH_ACCESS_TOKEN_FILE:-}" ] && [ -r "$CLOUDSDK_AUTH_ACCESS_TOKEN_FILE" ]; then
+	:
+else
+	# Claude Code's cloud containers set a placeholder token that gcloud prefers
+	# to any real credential. Harmless to clear anywhere else.
+	unset CLOUDSDK_AUTH_ACCESS_TOKEN
 
-	# The key names its own project, so the agent cannot release to a project
-	# other than the one its account belongs to.
-	key_project="$(tr -d '\n' <"$key" | sed -n 's/.*"project_id" *: *"\([^"]*\)".*/\1/p')"
-	PROJECT_ID="${PROJECT_ID:-$key_project}"
+	if [ -n "${MERIDIAN_RELEASE_KEY:-}" ]; then
+		key="$(umask 077 && mktemp)"
+		trap 'rm -f "$key"' EXIT
 
-	if ! gcloud auth activate-service-account --key-file="$key" --quiet >/dev/null 2>&1; then
-		echo "MERIDIAN_RELEASE_KEY was refused by Google: the key may have been deleted or mistyped." >&2
-		exit 2
+		# Strip optional surrounding single quotes if pasted from a shell export.
+		raw_key="$MERIDIAN_RELEASE_KEY"
+		case "$raw_key" in
+			\'*\') raw_key="${raw_key#\'}"; raw_key="${raw_key%\'}" ;;
+		esac
+		printf '%s' "$raw_key" >"$key"
+		unset raw_key
+
+		# The key names its own project, so the agent cannot release to a project
+		# other than the one its account belongs to.
+		key_project="$(tr -d '\n' <"$key" | sed -n 's/.*"project_id" *: *"\([^"]*\)".*/\1/p')"
+		PROJECT_ID="${PROJECT_ID:-$key_project}"
+
+		if ! gcloud auth activate-service-account --key-file="$key" --quiet >/dev/null 2>&1; then
+			echo "MERIDIAN_RELEASE_KEY was refused by Google: the key may have been deleted or mistyped." >&2
+			exit 2
+		fi
+		rm -f "$key"
 	fi
-	rm -f "$key"
 fi
 
 # shellcheck source=./config.sh
 source deploy/config.sh
+export PROJECT_ID
 
-if ! gcloud auth list --filter=status:ACTIVE --format='value(account)' 2>/dev/null | grep -q .; then
+if ! gcloud_has_auth; then
 	echo "No credentials: set MERIDIAN_RELEASE_KEY, or sign gcloud in." >&2
 	exit 2
 fi
-gcloud config set project "$PROJECT_ID" >/dev/null 2>&1
+if ! gcloud_uses_token_auth; then
+	gcloud config set project "$PROJECT_ID" >/dev/null 2>&1
+fi
 
 # ---- What is new -------------------------------------------------------------
 #
