@@ -183,8 +183,13 @@
 	}
 
 	.head {
+		position: sticky;
+		top: var(--drawer-sticky-top, calc(var(--condensed-h) + var(--island-gap) + 45px));
+		z-index: 1;
 		height: 26px;
 		align-items: center;
+		background: var(--panel);
+		box-shadow: inset 0 -1px 0 var(--ink-line);
 	}
 
 	/* Each head's name says its side ("Call bid"), for a screen reader, which
@@ -334,6 +339,26 @@
 	.row,
 	.spot {
 		min-width: calc(76px + var(--chain-columns) * (6 * var(--text-tag) + 8px));
+	}
+
+	@media (min-width: 1280px) {
+		/*
+		 * From 1280 up all twelve columns fit inside the drawer with zero
+		 * sideways overflow, so `.grid-wrap` stays `overflow-x: visible` and
+		 * `.head` sticks to the column scroller directly beneath the drawer
+		 * tab bar. Below 1280 (tablet) it keeps `overflow-x: auto` so columns
+		 * scroll sideways rather than crushing.
+		 */
+		.grid-wrap {
+			overflow-x: visible;
+		}
+
+		.sides,
+		.head,
+		.row,
+		.spot {
+			min-width: 0;
+		}
 	}
 
 	@media (max-width: 1279px) {
