@@ -1189,9 +1189,8 @@
 			padding: 0 14px;
 		}
 
-		/* Five windows in half a phone: 28px a column, so a figure of five
-		 * characters ("+26.9") is set a touch tighter than the column's pitch
-		 * and two tall neighbours' figures still part. */
+		/* Five windows in half a phone: tighten card padding and column gaps so
+		 * adjacent figures stay legible without negative tracking. */
 		.card {
 			padding: 12px 8px 10px;
 		}
@@ -1199,10 +1198,6 @@
 		.columns,
 		.axis-labels {
 			gap: 3px;
-		}
-
-		.bar-value {
-			letter-spacing: -0.06em;
 		}
 
 		.caveats {
