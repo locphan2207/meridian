@@ -29,8 +29,10 @@ import { readSessionCookie } from '$lib/server/accounts/session';
 import { BEACON_MARKER, beaconTag } from '$lib/server/beacon';
 import { headFor, rewriteHead } from '$lib/domain/pageHead';
 import { heldName } from '$lib/server/sources/nasdaq';
+import { BILLING_OFF_HREF } from '$lib/domain/plusPlans';
 import { posterAllowed, posterTokenConfigured } from '$lib/server/billing/poster';
 import { previewFor, previewList } from '$lib/server/billing/preview';
+import { plusTerms } from '$lib/server/billing/terms';
 import { start as startPriceStore } from '$lib/server/prices';
 import { start as startColumnWarmer } from '$lib/server/screen';
 import { loadTargets, start as startScrapeSchedule } from '$lib/server/scrape';
@@ -141,7 +143,30 @@ export const handle: Handle = async ({ event, resolve }) => {
 			event.locals.preview.view.as === 'visitor' ? null : { ...event.locals.session, preview: event.locals.preview.view };
 	}
 
-	return resolve(event, page(event.url.pathname));
+	// Direct hits to `/plus` when billing is off (#456). Because `+layout.ts`
+	// sets `ssr = false`, SvelteKit does not run `+page.server.ts` on the initial
+	// document request — it serves the blank SPA shell with 200 and defers the
+	// load to `/plus/__data.json`. Redirecting here returns a real HTTP 302
+	// before any HTML is sent; `+page.server.ts` covers client-side navigation.
+	const method = event.request.method;
+	if ((method === 'GET' || method === 'HEAD') && (event.url.pathname === '/plus' || event.url.pathname === '/plus/')) {
+		const terms = await plusTerms(Date.now(), event.locals.preview?.view);
+		if (!terms.billable) {
+			return new Response(null, {
+				status: 302,
+				headers: {
+					location: BILLING_OFF_HREF,
+					'cache-control': 'private, no-store'
+				}
+			});
+		}
+	}
+
+	const response = await resolve(event, page(event.url.pathname));
+	if (event.locals.preview && (event.url.pathname === '/plus' || event.url.pathname === '/plus/')) {
+		response.headers.set('cache-control', 'private, no-store');
+	}
+	return response;
 };
 
 async function verified(cookie: string, event: Parameters<Handle>[0]['event']) {
