@@ -41,7 +41,9 @@ case "${1:-}" in
 esac
 
 require_gcloud
-gcloud config set project "$PROJECT_ID" >/dev/null 2>&1
+if ! gcloud_uses_token_auth; then
+	gcloud config set project "$PROJECT_ID" >/dev/null 2>&1
+fi
 
 vm_exists || die "No VM yet. Run: DOMAIN=your.domain ./deploy/provision.sh"
 
@@ -63,7 +65,7 @@ verify() {
 	# Cloud Run service, or nothing — so first make sure it is this one. Direct,
 	# not through any proxy, or the address seen would be the proxy's.
 	local vm_ip reached
-	vm_ip="$(gcloud compute instances describe "$VM" --zone="$ZONE" \
+	vm_ip="$(gcloud_project compute instances describe "$VM" --zone="$ZONE" \
 		--format='value(networkInterfaces[0].accessConfigs[0].natIP)')"
 	reached="$(curl --noproxy '*' -sk -o /dev/null --connect-timeout 10 -w '%{remote_ip}' "$url/" 2>/dev/null || true)"
 	if [ "$reached" != "$vm_ip" ]; then
@@ -142,8 +144,8 @@ verify() {
 	# "none", and that looks exactly like a healthy release.
 	step "Recent errors"
 	local id
-	id="$(gcloud compute instances describe "$VM" --zone="$ZONE" --format='value(id)')"
-	gcloud logging read \
+	id="$(gcloud_project compute instances describe "$VM" --zone="$ZONE" --format='value(id)')"
+	gcloud_project logging read \
 		"resource.type=\"gce_instance\" AND resource.labels.instance_id=\"${id}\" AND (jsonPayload.MESSAGE:\"error\" OR jsonPayload.MESSAGE:\"unhandled\" OR jsonPayload.MESSAGE:\"throw\") AND NOT jsonPayload.MESSAGE:\"org.chromium.SessionManager\"" \
 		--freshness=15m --limit=20 --format='value(jsonPayload.MESSAGE)' 2>/dev/null \
 		| grep . || info "none"
@@ -281,13 +283,13 @@ if [ "$MODE" = deploy ]; then
 	fi
 
 	step "Building ${IMAGE}:${TAG}"
-	gcloud builds submit \
+	gcloud_project builds submit \
 		--config=deploy/build.yaml \
 		--region="$REGION" \
 		--substitutions="_IMAGE=${IMAGE},_TAG=${TAG}"
 else
 	step "Using ${IMAGE}:${TAG}"
-	gcloud artifacts docker images describe "${IMAGE}:${TAG}" >/dev/null 2>&1 \
+	gcloud_project artifacts docker images describe "${IMAGE}:${TAG}" >/dev/null 2>&1 \
 		|| die "No image ${IMAGE}:${TAG}. List them: gcloud artifacts docker tags list ${IMAGE}"
 	info "found"
 fi
@@ -306,7 +308,7 @@ else
 	# and again for the rest. Removals are rare; a second restart is cheaper
 	# than a mechanism to avoid it.
 	if [ "${#REMOVE[@]}" -gt 0 ]; then
-		gcloud compute instances remove-metadata "$VM" --zone="$ZONE" \
+		gcloud_project compute instances remove-metadata "$VM" --zone="$ZONE" \
 			--keys="$(IFS=,; echo "${REMOVE[*]}")" >/dev/null
 		info "removed ${REMOVE[*]}"
 	fi
@@ -332,7 +334,7 @@ else
 			die "Release failed."
 		fi
 		sleep 5
-		running="$(gcloud compute instances get-guest-attributes "$VM" --zone="$ZONE" \
+		running="$(gcloud_project compute instances get-guest-attributes "$VM" --zone="$ZONE" \
 			--query-path=meridian/release --format='value(value)' 2>/dev/null || true)"
 	done
 	info "the VM is serving it"

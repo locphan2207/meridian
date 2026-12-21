@@ -44,6 +44,33 @@ SA_NAME="${SA_NAME:-meridian-run}"
 SA="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/${SERVICE}"
 
+# ---- gcloud auth and project helpers ----------------------------------------
+#
+# Supports three auth modes:
+#   1. Token auth (CLOUDSDK_AUTH_ACCESS_TOKEN_FILE or CLOUDSDK_AUTH_ACCESS_TOKEN),
+#      where `gcloud auth list` is empty and project-scoped calls need
+#      `--billing-project` without touching global `billing/quota_project`.
+#   2. Service account activated via MERIDIAN_RELEASE_KEY.
+#   3. Interactive `gcloud auth login` on a developer laptop.
+
+gcloud_uses_token_auth() {
+	{ [ -n "${CLOUDSDK_AUTH_ACCESS_TOKEN_FILE:-}" ] && [ -r "$CLOUDSDK_AUTH_ACCESS_TOKEN_FILE" ]; } \
+		|| [ -n "${CLOUDSDK_AUTH_ACCESS_TOKEN:-}" ]
+}
+
+gcloud_has_auth() {
+	gcloud_uses_token_auth \
+		|| gcloud auth list --filter=status:ACTIVE --format='value(account)' 2>/dev/null | grep -q .
+}
+
+gcloud_project() {
+	if gcloud_uses_token_auth; then
+		gcloud --project="$PROJECT_ID" --billing-project="$PROJECT_ID" "$@"
+	else
+		gcloud --project="$PROJECT_ID" "$@"
+	fi
+}
+
 # ---- The VM's metadata ------------------------------------------------------
 #
 # Releases are metadata writes; deploy/vm/meridian-vm.sh on the VM watches for
@@ -52,12 +79,12 @@ IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/${SERVICE}"
 # touches the rest.
 
 vm_exists() {
-	gcloud compute instances describe "$VM" --zone="$ZONE" >/dev/null 2>&1
+	gcloud_project compute instances describe "$VM" --zone="$ZONE" >/dev/null 2>&1
 }
 
 # One metadata value, or nothing.
 vm_meta() {
-	gcloud compute instances describe "$VM" --zone="$ZONE" \
+	gcloud_project compute instances describe "$VM" --zone="$ZONE" \
 		--format="value(metadata.items.$1)" 2>/dev/null || true
 }
 
@@ -75,7 +102,7 @@ vm_set_meta() {
 		shift 2
 	done
 	local IFS=,
-	gcloud compute instances add-metadata "$VM" --zone="$ZONE" \
+	gcloud_project compute instances add-metadata "$VM" --zone="$ZONE" \
 		--metadata-from-file="${args[*]}" >/dev/null
 	rm -rf "$dir"
 }
@@ -108,6 +135,6 @@ require_gcloud() {
 	command -v gcloud >/dev/null 2>&1 \
 		|| die "gcloud is not installed. https://cloud.google.com/sdk/docs/install"
 
-	gcloud auth list --filter=status:ACTIVE --format='value(account)' 2>/dev/null | grep -q . \
+	gcloud_has_auth \
 		|| die "Not signed in. Run: gcloud auth login"
 }
