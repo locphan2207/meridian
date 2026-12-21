@@ -12,6 +12,7 @@ import {
 	seedList
 } from '$lib/domain/account';
 import { newListOffer, type NewListOffer } from '$lib/domain/plusKept';
+import { restoreSymbolAt, WATCHLIST_UNDO_MS, type WatchlistRemoval } from '$lib/domain/watchlistUndo';
 import { universe } from './universe.svelte';
 
 /**
@@ -137,6 +138,11 @@ class WatchlistState {
 		return this.symbols.includes(symbol);
 	}
 
+	/** Most recent removal eligible for Undo, or `undefined` once cleared or expired. */
+	removed = $state<WatchlistRemoval | undefined>(undefined);
+	#undoSeq = 0;
+	#undoTimer: ReturnType<typeof setTimeout> | undefined = undefined;
+
 	/**
 	 * Adds a symbol. Returns false only if it is malformed or already listed.
 	 *
@@ -151,6 +157,9 @@ class WatchlistState {
 		// `$state` proxies arrays deeply, so mutating methods are reactive —
 		// no need for the `symbols = [...symbols, s]` dance React requires.
 		this.symbols.push(s);
+		if (this.removed?.symbol === s && this.removed.listId === this.active.id) {
+			this.dismissUndo();
+		}
 		this.#sync();
 		return true;
 	}
@@ -158,9 +167,44 @@ class WatchlistState {
 	remove(symbol: string): void {
 		const i = this.symbols.indexOf(symbol);
 		if (i !== -1) {
+			const listId = this.active.id;
 			this.symbols.splice(i, 1);
-			this.#sync();
+			this.#sync(listId);
+			this.#offerUndo({ seq: ++this.#undoSeq, symbol, listId, index: i });
 		}
+	}
+
+	/**
+	 * Restores the most recently removed symbol at its previous position in the
+	 * same list and clears the undo toast immediately.
+	 */
+	undoRemoval(): boolean {
+		const entry = this.removed;
+		if (!entry) return false;
+		this.dismissUndo();
+		const list = this.lists.find((l) => l.id === entry.listId);
+		if (!list) return false;
+		const next = restoreSymbolAt(list.symbols, entry.symbol, entry.index);
+		if (next.length === list.symbols.length) return false;
+		list.symbols = next;
+		this.#sync(entry.listId);
+		return true;
+	}
+
+	/** Clears any open removal undo toast and cancels its auto-dismiss timer. */
+	dismissUndo(): void {
+		clearTimeout(this.#undoTimer);
+		this.#undoTimer = undefined;
+		this.removed = undefined;
+	}
+
+	#offerUndo(entry: WatchlistRemoval): void {
+		clearTimeout(this.#undoTimer);
+		this.removed = entry;
+		this.#undoTimer = setTimeout(() => {
+			this.#undoTimer = undefined;
+			this.removed = undefined;
+		}, WATCHLIST_UNDO_MS);
 	}
 
 	/** Used by the screener's +/✓ column. */
@@ -174,6 +218,9 @@ class WatchlistState {
 		const top = universe.names.slice(0, 8).map((row) => row.sym);
 		if (top.length) {
 			this.symbols = top;
+			if (this.removed && this.removed.listId === this.active.id && top.includes(this.removed.symbol)) {
+				this.dismissUndo();
+			}
 			this.#sync();
 		}
 	}
@@ -218,6 +265,7 @@ class WatchlistState {
 	 */
 	adopt(stored: readonly (ApiList | ApiLockedList)[], activeList?: string, cap = FREE_LISTS): void {
 		this.#cancelWrites();
+		this.dismissUndo();
 		this.#signedIn = true;
 		this.cap = cap;
 		this.locked = stored.filter(isLockedList);
@@ -288,6 +336,7 @@ class WatchlistState {
 		clearTimeout(this.#timers.get(id));
 		this.#timers.delete(id);
 		this.#acknowledged.delete(id);
+		if (this.removed?.listId === id) this.dismissUndo();
 		const index = this.lists.findIndex((list) => list.id === id);
 		if (index !== -1) this.lists.splice(index, 1);
 		if (this.activeId === id) this.activeId = this.lists[0]?.id ?? PRIMARY_LIST;
@@ -334,6 +383,7 @@ class WatchlistState {
 		// A write still waiting is the account's, and there is no session left
 		// to send it with; its failure would roll the browser's list back.
 		this.#cancelWrites();
+		this.dismissUndo();
 		this.#signedIn = false;
 		this.#acknowledged = new Map();
 		this.#curated = false;
