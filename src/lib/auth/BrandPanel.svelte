@@ -180,7 +180,9 @@
 		<path d="M0 280h560" />
 	</svg>
 
-	<Logo size={24} wordmarkSize={17} />
+	<a class="logo target" href="/terminal">
+		<Logo size={24} wordmarkSize={17} />
+	</a>
 
 	<div class="pitch">
 		<h1>A terminal that tells you what it thinks.</h1>
@@ -200,7 +202,7 @@
 					<Skeleton height="8px" />
 				</div>
 			{:else if tapeDrawable && overview}
-				<article class="card">
+				<a class="card card-link" href="/map">
 					<div class="eyebrow">
 						<span class="what">Market map · S&amp;P 500</span>
 						<span class="when">{when(overview.at)}</span>
@@ -222,7 +224,7 @@
 							</div>
 						</div>
 					{/if}
-				</article>
+				</a>
 			{/if}
 
 			{#if readPending}
@@ -233,7 +235,7 @@
 					<Skeleton height="36px" />
 				</div>
 			{:else if readDrawable && read?.parts}
-				<article class="card">
+				<a class="card card-link" href="/terminal/{encodeURIComponent(read.symbol)}">
 					<div class="eyebrow">
 						<span class="what">Signal Read · {read.symbol}</span>
 						<span class="when">{when(read.at)}</span>
@@ -254,7 +256,7 @@
 							{/each}
 						</div>
 					</div>
-				</article>
+				</a>
 			{/if}
 		</div>
 	{/if}
@@ -312,6 +314,21 @@
 		stroke: var(--ink-line);
 	}
 
+	.logo {
+		position: relative;
+		align-self: flex-start;
+		display: inline-flex;
+		align-items: center;
+		color: inherit;
+		text-decoration: none;
+		border-radius: var(--r-chip);
+		transition: opacity var(--dur-hover) var(--ease);
+	}
+
+	.logo:hover {
+		opacity: 0.82;
+	}
+
 	.pitch {
 		position: relative;
 		margin-top: 64px;
@@ -356,6 +373,27 @@
 		background: var(--raised);
 	}
 
+	.card-link {
+		color: inherit;
+		text-decoration: none;
+		transition:
+			background var(--dur-hover) var(--ease),
+			box-shadow var(--dur-hover) var(--ease);
+	}
+
+	.card-link:hover {
+		background: var(--surface-hover);
+		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
+	}
+
+	.card-link:hover .what {
+		color: var(--accent-text);
+	}
+
+	.card-link:hover .cell[data-place='hollow'] {
+		background: var(--surface-hover);
+	}
+
 	.eyebrow {
 		display: flex;
 		align-items: baseline;
@@ -369,6 +407,7 @@
 		letter-spacing: 0.1em;
 		text-transform: uppercase;
 		color: var(--ink-label);
+		transition: color var(--dur-hover) var(--ease);
 	}
 
 	.when {

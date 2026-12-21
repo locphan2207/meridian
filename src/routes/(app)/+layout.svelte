@@ -198,8 +198,16 @@
 	<!-- The owner's "View as" control: drawn only while previewing Plus. -->
 	<PreviewControl />
 
-	{#if plus.toast}
-		<div class="toast" role="status">
+	{#if watchlist.removed}
+		<div class="toast" role="status" aria-live="polite" aria-atomic="true">
+			<span>Removed <strong>{watchlist.removed.symbol}</strong></span>
+			<span class="toast-sep" aria-hidden="true">·</span>
+			<button type="button" class="toast-action" onclick={() => watchlist.undoRemoval()}>
+				Undo
+			</button>
+		</div>
+	{:else if plus.toast}
+		<div class="toast" role="status" aria-live="polite" aria-atomic="true">
 			<span>{plus.toast}</span>
 			<button type="button" class="toast-close" aria-label="Dismiss" onclick={() => (plus.toast = null)}>
 				<X size="14" aria-hidden="true" />
@@ -297,7 +305,7 @@
 		z-index: 30;
 		display: flex;
 		align-items: center;
-		gap: 12px;
+		gap: 8px;
 		max-width: calc(100vw - 32px);
 		padding: 4px 4px 4px 14px;
 		border-radius: var(--r-control);
@@ -305,6 +313,48 @@
 		box-shadow: var(--overlay-shadow);
 		color: var(--ink-body);
 		font-size: var(--text-ui);
+	}
+
+	.toast strong {
+		font-weight: 600;
+	}
+
+	.toast-sep {
+		color: var(--ink-label);
+	}
+
+	.toast-action {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 36px;
+		padding: 0 12px;
+		border: 0;
+		border-radius: var(--r-control);
+		background: transparent;
+		color: var(--accent-text);
+		font-size: var(--text-ui);
+		font-weight: 600;
+		cursor: pointer;
+		transition: background var(--dur-hover) var(--ease);
+	}
+
+	.toast-action:hover {
+		background: var(--accent-hover);
+	}
+
+	.toast-action:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+
+	@media (max-width: 1023px) {
+		.toast-action {
+			min-width: var(--target);
+			min-height: var(--target);
+			padding: 0 14px;
+		}
 	}
 
 	.toast-close {

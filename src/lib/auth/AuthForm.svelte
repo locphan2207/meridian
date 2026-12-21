@@ -36,6 +36,7 @@
 
 <form onsubmit={submit}>
 	<header>
+		<a class="back target" href="/terminal">← Back to terminal</a>
 		<!-- h2: the brand panel's headline is the page's h1. -->
 		<h2>{title}</h2>
 		<!--
@@ -148,13 +149,13 @@
 			{/if}
 		</p>
 		<!--
-			True because Meridian has one tier: every view on the left, and
-			every other, is open signed out (CLAUDE.md, Billing). What an
-			account adds is the watchlist and the view, kept server-side.
+			True because Meridian has one tier: the terminal, map, and Signal
+			Read are open signed out (CLAUDE.md, Billing). What an account adds
+			is the watchlist and the view, kept server-side.
 		-->
 		<p class="aside">
-			Everything on the left is open without an account. Signing in keeps your watchlist and your
-			view across devices.
+			The terminal, map, and Signal Read are open without an account. Signing in keeps your
+			watchlist and your view across devices.
 		</p>
 	{/if}
 </form>
@@ -205,6 +206,21 @@
 		flex-direction: column;
 		gap: 8px;
 		margin-bottom: 12px;
+	}
+
+	.back {
+		align-self: flex-start;
+		display: inline-flex;
+		align-items: center;
+		margin-bottom: 8px;
+		font-size: var(--text-row);
+		color: var(--accent);
+		text-decoration: none;
+		transition: color var(--dur-hover) var(--ease);
+	}
+
+	.back:hover {
+		color: var(--accent-text);
 	}
 
 	h2 {
