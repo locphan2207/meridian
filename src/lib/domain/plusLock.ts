@@ -23,15 +23,16 @@
  * The button (the issue's three states). The card takes the state, never the
  * session, so the three can be drawn side by side on the showcase:
  *
- * - `unlock` — signed in on Free: **Unlock with Plus**, which opens the
+ * - `unlock` — signed in on Free: **Upgrade to Plus**, which opens the
  *   upgrade sheet.
  * - `trial` — signed out while the launch offer runs (`terms.offer`
  *   present): **Start 3 months free**, with the offer's line under it. It
  *   leads to sign-up and back (`trialHref`); the server starts the trial
  *   on the new account (#366).
- * - `join` — signed out with no offer: the upgrade sheet's signed-out path.
- *   Plus needs an account (owner, 8 December 2026), so the sheet asks for
- *   one first; the button says what the reader is after, not that step.
+ * - `join` — signed out with no offer: **Get Meridian Plus**, the upgrade
+ *   sheet's signed-out path. Plus needs an account (owner, 8 December 2026),
+ *   so the sheet asks for one first; the button says what the reader is
+ *   after, not that step.
  */
 
 import { PLUS_FEATURES, type ApiPlusTerms, type PlusFeature } from '$lib/data/api';
@@ -82,12 +83,12 @@ export interface LockButton {
  * character; it names three months because `trialDays` is 90 by type.
  */
 export const LOCK_BUTTONS: Record<LockAction, LockButton> = {
-	unlock: { label: 'Unlock with Plus' },
+	unlock: { label: 'Upgrade to Plus' },
 	trial: {
 		label: 'Start 3 months free',
 		note: 'Launch offer: new accounts get 3 months of Plus free. No card — it ends by itself.'
 	},
-	join: { label: 'Unlock with Plus' }
+	join: { label: 'Get Meridian Plus' }
 };
 
 /** "What's in Plus" — the plans page, #363's. */

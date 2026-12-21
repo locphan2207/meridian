@@ -191,9 +191,6 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		padding: 4px 10px;
-		border-radius: var(--r-round);
-		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		color: var(--ink-label);
 		font-size: var(--text-label);
 		font-weight: 600;
