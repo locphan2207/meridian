@@ -2073,22 +2073,31 @@ async function suitePhone(browser) {
 		})
 		.catch(() => {});
 	/*
-	 * Measured as drawn. The sentence is cut after three lines below 768
-	 * (owner, 20 November 2026) because its length is live data: on that day
-	 * AAPL's ran four lines at 390 and put the tabs at 665, and the longest
-	 * sentence `read()` can write (177 characters) is five, 690. The clamp is
-	 * what holds the budget, so this reads the page as it is, and the sentence
-	 * is checked to be at most three lines tall at 390 here and at 360 below.
+	 * Measured as drawn. Below 768 the sentence wraps to completion rather
+	 * than clamping at three lines (#462) so Meridian's signature editorial
+	 * read is never truncated mid-word. A fourth line adds ~25px over the
+	 * three-line 640px figure (665 out-of-session with extended print; 647 in
+	 * regular session), so the drawer's tabs still start well above the
+	 * bottom bar (y=770) on the first screen. Check that tabs stay above
+	 * y=675 and that the sentence is never clipped at 390 here and 360 below.
 	 */
 	const band = await page.evaluate(() => {
 		const tabs = document.querySelector('[role="tablist"]')?.getBoundingClientRect().top;
 		const sentence = document.querySelector('section.read .sentence:not(.loading)');
 		const lh = sentence ? parseFloat(getComputedStyle(sentence).lineHeight) : NaN;
 		const lines = sentence && lh > 0 ? Math.round(sentence.getBoundingClientRect().height / lh) : NaN;
-		return { tabs: Math.round(tabs ?? Infinity), lineHeight: lh, lines };
+		const unclipped = sentence ? sentence.scrollHeight <= sentence.clientHeight + 1 : false;
+		return {
+			tabs: Math.round(tabs ?? Infinity),
+			lineHeight: lh,
+			lines,
+			scrollHeight: sentence?.scrollHeight,
+			clientHeight: sentence?.clientHeight,
+			unclipped
+		};
 	});
-	check("phone: the drawer's tabs start above y=645", band.tabs < 645, band);
-	check('phone: the Signal Read sentence is at most three lines tall at 390', band.lines <= 3, band);
+	check("phone: the drawer's tabs start above y=675", band.tabs < 675, band);
+	check('phone: the Signal Read sentence is unclipped at 390', band.unclipped, band);
 
 	/* The drawer's tabs are 46px tall on a phone (#209). */
 	const tabH = await page.evaluate(() =>
@@ -2173,9 +2182,15 @@ async function suitePhone(browser) {
 	const lines360 = await page.evaluate(() => {
 		const el = document.querySelector('section.read .sentence:not(.loading)');
 		const lh = el ? parseFloat(getComputedStyle(el).lineHeight) : NaN;
-		return { lineHeight: lh, lines: el && lh > 0 ? Math.round(el.getBoundingClientRect().height / lh) : NaN };
+		return {
+			lineHeight: lh,
+			lines: el && lh > 0 ? Math.round(el.getBoundingClientRect().height / lh) : NaN,
+			scrollHeight: el?.scrollHeight,
+			clientHeight: el?.clientHeight,
+			unclipped: el ? el.scrollHeight <= el.clientHeight + 1 : false
+		};
 	});
-	check('phone 360: the Signal Read sentence is at most three lines tall', lines360.lines <= 3, lines360);
+	check('phone 360: the Signal Read sentence is unclipped', lines360.unclipped, lines360);
 
 	/* The two overlays a phone opens from the top bar. */
 	for (const [name, toggle, close] of [
