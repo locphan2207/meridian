@@ -4,9 +4,11 @@
 	import { live } from '$lib/state/live.svelte';
 	import { screener } from '$lib/state/screener.svelte';
 	import type { ScreenColumn } from '$lib/data/api';
-	import { SECTOR_LABEL, SECTOR_NOTE, TODAY_NOTE } from '$lib/domain/marketScreen';
+	import { mobileActiveColumns, SECTOR_LABEL, SECTOR_NOTE, TODAY_NOTE } from '$lib/domain/marketScreen';
 
 	let { onopen }: { onopen: (symbol: string) => void } = $props();
+
+	const mobileColumns = $derived(mobileActiveColumns(screener.query));
 
 	const COLUMNS: { key: ScreenColumn; label: string; align: 'left' | 'right' }[] = [
 		{ key: 'sym', label: 'Symbol', align: 'left' },
@@ -79,6 +81,7 @@
 			{row}
 			index={(screener.result ? (screener.result.page - 1) * screener.result.pageSize : 0) + i + 2}
 			tick={live.tick(row.sym)}
+			{mobileColumns}
 			{onopen}
 		/>
 	{/each}

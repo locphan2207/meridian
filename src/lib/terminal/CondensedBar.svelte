@@ -105,6 +105,7 @@
 		left: 0;
 		right: 0;
 		bottom: 100%;
+		z-index: 1;
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
@@ -274,25 +275,49 @@
 		.stance {
 			display: none;
 		}
+
+		.read {
+			flex: none;
+		}
 	}
 
 	@media (max-width: 767px) {
 		.pane {
-			gap: 10px;
+			gap: 8px;
 			/* The symbol on the page's left edge, the quote's above it; the
 			   button's word ends the gutter short of the right one. */
-			padding: 0 calc(var(--phone-gutter) - 10px) 0 var(--phone-gutter);
+			padding: 0 calc(var(--phone-gutter) - 8px) 0 var(--phone-gutter);
+		}
+
+		.symbol,
+		.last {
+			font-size: var(--text-body);
+		}
+
+		.price {
+			gap: 5px;
+		}
+
+		.change {
+			font-size: var(--text-small);
+		}
+
+		.read {
+			margin-right: 4px;
 		}
 
 		.trend,
-		.abs {
+		.abs,
+		.spacer {
 			display: none;
 		}
 
 		.back {
+			margin-left: auto;
 			align-self: stretch;
 			height: auto;
-			padding: 0 10px;
+			gap: 4px;
+			padding: 0 8px;
 			border: none;
 		}
 

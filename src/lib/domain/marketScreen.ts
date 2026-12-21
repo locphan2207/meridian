@@ -174,6 +174,57 @@ export function initialDir(column: ScreenColumn): 'asc' | 'desc' {
 	return COLUMNS[column].kind === 'number' ? 'desc' : 'asc';
 }
 
+/**
+ * Columns already drawn in the phone's four-column table (Symbol + Name, Last,
+ * Chg %). Every other `ScreenColumn` is hidden below 768px — or never drawn as
+ * a table column — and surfaces inline under the company name when a filter or
+ * an explicit sort puts it in play (#458).
+ */
+export const MOBILE_VISIBLE_COLUMNS: ReadonlySet<ScreenColumn> = new Set([
+	'sym',
+	'name',
+	'px',
+	'pct'
+]);
+
+const MOBILE_METRIC_LABELS: Readonly<Partial<Record<ScreenColumn, string>>> = {
+	cap: 'Mkt cap',
+	sector: 'Sector'
+};
+
+/** Compact label for a metric surfaced in a mobile row's sub-line. */
+export function mobileMetricLabel(column: ScreenColumn): string {
+	return MOBILE_METRIC_LABELS[column] ?? COLUMNS[column].label;
+}
+
+/**
+ * Hidden mobile columns currently in play from the active filters and sort,
+ * deduplicated in filter order with any non-default hidden sort appended.
+ *
+ * The untouched default sort (`cap desc`) is omitted so an unfiltered mobile
+ * list stays compact; reversing it (`cap asc`), sorting by another hidden
+ * column, or adding any filter on a hidden column surfaces that metric (#458).
+ */
+export function mobileActiveColumns(
+	query: Pick<ScreenQuery, 'filters' | 'sort' | 'dir'>
+): ScreenColumn[] {
+	const seen = new Set<ScreenColumn>();
+	const out: ScreenColumn[] = [];
+
+	const add = (col: ScreenColumn) => {
+		if (MOBILE_VISIBLE_COLUMNS.has(col) || seen.has(col)) return;
+		seen.add(col);
+		out.push(col);
+	};
+
+	for (const f of query.filters) add(f.column);
+
+	const explicitSort = query.sort !== DEFAULT_SORT.sort || query.dir !== DEFAULT_SORT.dir;
+	if (explicitSort) add(query.sort);
+
+	return out;
+}
+
 /* ---- Parsing ------------------------------------------------------------ */
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };

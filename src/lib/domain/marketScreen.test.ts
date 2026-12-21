@@ -5,6 +5,8 @@ import {
 	SECTOR_NOTE,
 	describe,
 	describeParts,
+	mobileActiveColumns,
+	mobileMetricLabel,
 	PRESETS,
 	presetLabel,
 	parseAmount,
@@ -271,5 +273,47 @@ group('a row with no market cap (a name on its split day)', () => {
 	it('ties on another column put it last, never as zero', () => {
 		const tied = [row('A', 5e9, { pct: 1 }), { ...SPLIT, pct: 1 }, row('B', 6e9, { pct: 1 })];
 		expect(runScreen(tied, q('sort=pct&dir=desc')).rows.map((r) => r.symbol)).toEqual(['B', 'A', 'SNDK']);
+	});
+});
+
+group('mobileActiveColumns (#458)', () => {
+	it('returns nothing for the untouched default query or filters on visible columns', () => {
+		expect(mobileActiveColumns(q(''))).toEqual([]);
+		expect(mobileActiveColumns(q('f=pct:gt:3'))).toEqual([]);
+		expect(mobileActiveColumns(q('f=px:gt:100&f=sym:has:AA&sort=pct&dir=desc'))).toEqual([]);
+	});
+
+	it('surfaces each hidden filtered column in order, deduplicated', () => {
+		expect(mobileActiveColumns(q('f=rsi:lt:30'))).toEqual(['rsi']);
+		expect(mobileActiveColumns(q('f=cap:gt:10000000000'))).toEqual(['cap']);
+		expect(mobileActiveColumns(q('f=pe:lt:15'))).toEqual(['pe']);
+		expect(mobileActiveColumns(q('f=cap:gt:10000000000&f=rsi:lt:30&f=rsi:gt:10'))).toEqual(['cap', 'rsi']);
+		expect(mobileActiveColumns(q('f=pct:gt:3&f=today:is:UP&f=sector:is:Technology'))).toEqual([
+			'today',
+			'sector'
+		]);
+	});
+
+	it('surfaces an explicit sort on a hidden column, including reversing the default cap sort', () => {
+		expect(mobileActiveColumns(q('sort=pe&dir=asc'))).toEqual(['pe']);
+		expect(mobileActiveColumns(q('sort=cap&dir=asc'))).toEqual(['cap']);
+		expect(mobileActiveColumns(q('f=rsi:lt:30&sort=pe&dir=asc'))).toEqual(['rsi', 'pe']);
+		expect(mobileActiveColumns(q('f=pe:lt:15&sort=pe&dir=asc'))).toEqual(['pe']);
+	});
+
+	it('surfaces non-table filterable columns added via the filter builder', () => {
+		expect(mobileActiveColumns(q('f=beta:gt:1.5&f=rel5d:gt:5&f=exchange:is:NYSE'))).toEqual([
+			'beta',
+			'rel5d',
+			'exchange'
+		]);
+	});
+
+	it('uses compact labels for mobile sub-lines', () => {
+		expect(mobileMetricLabel('cap')).toBe('Mkt cap');
+		expect(mobileMetricLabel('sector')).toBe('Sector');
+		expect(mobileMetricLabel('rsi')).toBe('RSI');
+		expect(mobileMetricLabel('pe')).toBe('P/E');
+		expect(mobileMetricLabel('today')).toBe('Today');
 	});
 });

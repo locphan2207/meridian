@@ -385,6 +385,8 @@
 	 * bar hangs above this box.
 	 */
 	.drawer {
+		--drawer-tabbar-h: 45px;
+		--drawer-sticky-top: calc(var(--condensed-h) + var(--island-gap) + var(--drawer-tabbar-h));
 		flex: none;
 		display: flex;
 		flex-direction: column;
@@ -418,6 +420,23 @@
 	}
 
 	/*
+	 * Mask the condensed bar's space and a 2px overscan past the scroller's top
+	 * edge (clipped by `.centre`), so scrolled panel rows never bleed above the
+	 * top seam of the condensed bar during its slide transition or under
+	 * subpixel rounding.
+	 */
+	.sticky.stuck::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 100%;
+		height: calc(var(--condensed-h) + var(--island-gap) + 2px);
+		background: var(--panel);
+		pointer-events: none;
+	}
+
+	/*
 	 * From 768 the tabs are the head row of the drawer's island (owner, 25
 	 * November 2026: "Maybe A looks better?", after a month as an island of
 	 * their own). The block is the top of the island — its corners and its
@@ -438,6 +457,10 @@
 				var(--stuck-shadow);
 		}
 
+		.sticky.stuck::before {
+			background: var(--desk);
+		}
+
 		.tabbar {
 			border-bottom-color: var(--ink-line);
 		}
@@ -452,7 +475,7 @@
 	 */
 	.tabbar {
 		flex: none;
-		height: 45px;
+		height: var(--drawer-tabbar-h);
 		display: flex;
 		align-items: stretch;
 		gap: 0;
@@ -651,6 +674,11 @@
 	/* Below 768 the hint goes, and the bar is the phone's: taller tabs on
 	   the figure size, the first tab's word on the page's left edge. */
 	@media (max-width: 767px) {
+		.drawer {
+			/* 46px tabs on a phone (#209), over the rule. */
+			--drawer-tabbar-h: calc(var(--drawer-tab-h) + 1px);
+		}
+
 		.hint {
 			display: none;
 		}
@@ -666,8 +694,6 @@
 		 * position, not a squeezed panel.
 		 */
 		.tabbar {
-			/* 46px tabs on a phone (#209), over the rule. */
-			height: calc(var(--drawer-tab-h) + 1px);
 			/* The first tab's word on the page's left edge: a tab carries
 			   13px of its own each side. */
 			padding: 0 calc(var(--phone-gutter) - 13px);

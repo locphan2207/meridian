@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { formatCap, TODAY_WORD, type ScreenerName } from '$lib/domain/screenerQuery';
+	import type { ScreenColumn } from '$lib/data/api';
+	import {
+		formatCap,
+		formatMobileMetric,
+		TODAY_WORD,
+		type ScreenerName
+	} from '$lib/domain/screenerQuery';
 	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
 	import { rsiTrack } from '$lib/domain/rsiTrack';
 	import type { Tick } from '$lib/state/live.svelte';
@@ -20,10 +26,12 @@
 		 * only polls what the app is actually following.
 		 */
 		tick?: Tick;
+		/** Hidden mobile columns currently in play from active filters/sort (#458). */
+		mobileColumns?: readonly ScreenColumn[];
 		onopen: (symbol: string) => void;
 	}
 
-	let { row, index, tick, onopen }: Props = $props();
+	let { row, index, tick, mobileColumns = [], onopen }: Props = $props();
 
 	const inList = $derived(watchlist.has(row.sym));
 	// The + adds to the list on show in the rail (#317), and says which.
@@ -31,6 +39,7 @@
 		watchlist.active.name === 'Watchlist' ? 'the watchlist' : watchlist.active.name
 	);
 	const track = $derived(rsiTrack(row.rsi));
+	const mobileMetrics = $derived(mobileColumns.map((col) => formatMobileMetric(row, col)));
 
 	/*
 	 * Every row opens. The symbol is the row's link — a real one, so it can be
@@ -76,11 +85,32 @@
 	click is a pointer convenience over the same action, not a second control.
 -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
-<div class="row clickable" role="row" aria-rowindex={index} onclick={rowClick}>
+<div
+	class="row clickable"
+	class:has-mobile-metrics={mobileMetrics.length > 0}
+	role="row"
+	aria-rowindex={index}
+	onclick={rowClick}
+>
 	<div class="ident" role="cell">
 		<a class="open" href="/terminal/{row.sym}" onclick={follow}>
 			<span class="sym">{row.sym}</span>
 			<span class="name">{row.name}</span>
+			{#if mobileMetrics.length}
+				<span class="mobile-metrics">
+					{#each mobileMetrics as m (m.column)}
+						<span class="mobile-metric">
+							<span class="mobile-metric-label">{m.label}</span>
+							<span
+								class="mobile-metric-val"
+								class:num={m.numeric}
+								data-absent={m.absent || undefined}
+								data-dir={m.dir}
+							>{m.value}</span>
+						</span>
+					{/each}
+				</span>
+			{/if}
 		</a>
 	</div>
 
@@ -430,12 +460,70 @@
 	 * abstracted. Change one, change the other. Every cell is this file's own
 	 * element now, the Today cell's arrow included, so no `:global()`.
 	 */
+	.mobile-metrics {
+		display: none;
+	}
+
 	@media (max-width: 767px) {
 		.row {
 			grid-template-columns: minmax(0, 1fr) 76px 70px 36px;
 			gap: 0 8px;
 			padding: 0 12px;
 			height: 46px;
+		}
+
+		.row.has-mobile-metrics {
+			height: auto;
+			min-height: 60px;
+			padding-top: 6px;
+			padding-bottom: 6px;
+		}
+
+		.mobile-metrics {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
+			gap: 2px 10px;
+			margin-top: 2px;
+			font-size: var(--text-caption);
+			line-height: 1.25;
+			min-width: 0;
+		}
+
+		.mobile-metric {
+			display: inline-flex;
+			align-items: baseline;
+			gap: 4px;
+			min-width: 0;
+			max-width: 100%;
+		}
+
+		.mobile-metric-label {
+			color: var(--ink-label);
+			white-space: nowrap;
+		}
+
+		.mobile-metric-val {
+			color: var(--ink-value);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.mobile-metric-val.num {
+			font-family: var(--font-num);
+		}
+
+		.mobile-metric-val[data-absent] {
+			color: var(--ink-label);
+		}
+
+		.mobile-metric-val[data-dir='up'] {
+			color: var(--up-text);
+		}
+
+		.mobile-metric-val[data-dir='down'] {
+			color: var(--down-text);
 		}
 
 		.row > :nth-child(2),
