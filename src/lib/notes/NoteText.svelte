@@ -3,7 +3,7 @@
 	 * A note's text with its counted tag drawn as a token (`design/notes.md`,
 	 * section 5): `#bullish` on `--verdict-bull-pill`, `#neutral` on
 	 * `--ink-hover`, `#bearish` on `--verdict-bear-pill`, each in its verdict
-	 * text tone (violet and amber since 19 December 2026, never price green
+	 * text tone (cobalt and terracotta since 21 December 2026, never price green
 	 * and red). An earlier,
 	 * superseded tag is plain text, so what is coloured is what is counted
 	 * (`tagSpans`). This is the only colour sentiment gets anywhere.

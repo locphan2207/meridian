@@ -258,7 +258,8 @@ on the tab it locks) take it, and so does a line such as the Committee's median
 path or today's Treasury curve, whose rise is not a gain; a number, a word that
 judges, up/down data and a label that cannot be pressed — an eyebrow, a view's
 label — never do (#426, which `check:ui` enforces); those are ink. A verdict is
-violet or amber, its own tokens, never `--up`/`--down` (19 December 2026).
+cobalt or terracotta, its own tokens, never `--up`/`--down` (21 December 2026;
+violet and amber from 19 December 2026).
 
 **Text clears WCAG AA, and `check:ui` measures it** (#187, November 2026). No
 label or caption is fainter than 60% ink: `--ink-tertiary` is 65% and
@@ -286,7 +287,7 @@ redrawn (#194).
 `--verdict-bull-strong`, `--verdict-bear-strong`, `--verdict-neutral`,
 `--verdict-absent`, and the meter's `--meter-line`), since October 2026, in two
 volumes by the owner's call. The
-**strong** pair is a violet for bullish and an amber for bearish, and draws the
+**strong** pair is a cobalt for bullish and a terracotta for bearish, and draws the
 read band's main meter and tally, the bullish / bearish verdicts on the signal
 board, the Signals tab's evidence — the Stocktwits bull/bear split and the
 analysts' buy/hold/sell bar and counts — the sign-in page's meter and the share
@@ -298,7 +299,7 @@ and a word, not a boxed pill: the check's meter cell in miniature, then
 "Bullish" or "Bearish" semibold in `--verdict-bull-text` / `--verdict-bear-text`,
 "Neutral" in `--ink-secondary` at regular weight, "No data" in `--ink-label`,
 in sentence case — and a check whose read failed says "Unavailable", never
-"No data". The **soft** pair, the same violet and amber muted, draws the rail's
+"No data". The **soft** pair, the same cobalt and terracotta muted, draws the rail's
 mini-meter alone. Neutral and
 absent have one form: neutral an opaque grey (41% ink mixed into the panel,
 `#6F6E6A`) so the meter's line stops at it rather than showing through, and
@@ -309,9 +310,10 @@ pair came in because, with the rail's % column and the quote header beside
 them, the screen was a wall of red and green, and the stance is about the
 **signals, not the price**. From 2026-10-23 to 2026-12-19 the strong pair held
 the price colours' values; it now has hues of its own, so a verdict can never be
-read as a move. Violet and amber are clear of price green and red and of the
-cyan accent, and stay apart under red-green colour blindness (violet reads as
-blue, amber as yellow). Fear & greed took the verdict pair on 2026-12-19, the
+read as a move. Cobalt and terracotta sit at equal perceptual lightness
+(`L=0.72`), stay `54°` clear of the cyan accent, stay apart under red-green
+colour blindness (blue vs warm orange-brown), and stop reading as SaaS purple
+plus warning amber. Fear & greed took the verdict pair on 2026-12-19, the
 owner agreeing: greed reads like bullish and fear like bearish. 70 and up is
 `--verdict-bull-strong` (score `--verdict-bull-text`), 55–69 the soft
 `--verdict-bull`, below 40 `--verdict-bear-strong` (score `--verdict-bear-text`);
@@ -793,7 +795,7 @@ Five, and each has a stance rather than just an appearance:
 | **Loading** | Skeletons, never spinners. A spinner says "wait"; a skeleton says "here is the shape of what's coming" |
 | **Empty** | Offer the first action ("Add the top eight"), not an apology |
 | **No matches** | Name the filter causing it and offer to drop *that one filter* |
-| **Stale feed** | Notice-yellow banner (`--notice`; red is a price loss, amber a bearish verdict), pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; Signal Read keeps its last sentence with an "as of" stamp |
+| **Stale feed** | Notice-yellow banner (`--notice`; red is a price loss, terracotta a bearish verdict), pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; Signal Read keeps its last sentence with an "as of" stamp |
 | **Error** | Scope it to the panel that failed. The rest of the terminal keeps working |
 
 The last one matters most: a single dead upstream must never take the screen with
@@ -1207,6 +1209,21 @@ decision was made is not recoverable from the code.
   `--verdict-bear-strong`, and exchanges or unread types stay in ink. Actual
   price moves, returns, earnings beats/misses and income-flow profit/loss keep
   `--up`/`--down`.
+- **2026-12-21 — Verdicts move from violet & amber to cobalt & terracotta**
+  (`tokens.css`, `design/README.md`). The owner approved Option A from the
+  Impeccable colour study: bullish is now cobalt and bearish terracotta across
+  every verdict surface (Signal Read, the rail's mini-meters, Fear & greed,
+  retail sentiment, analysts, note tags, the sign-in meter and share cards).
+  Strong `--verdict-bull-strong` `oklch(0.72 0.13 262)` (`#77a4f6`) /
+  `--verdict-bear-strong` `oklch(0.72 0.135 48)` (`#e88855`), text
+  `--verdict-bull-text` `oklch(0.8 0.095 262)` (`#9cbefc`) /
+  `--verdict-bear-text` `oklch(0.8 0.115 48)` (`#faa77b`), and soft
+  `--verdict-bull` `oklch(0.71 0.065 262)` (`#8ba2cb`) / `--verdict-bear`
+  `oklch(0.71 0.07 48)` (`#c6957c`) — measuring 7.30, 7.04, 9.74, 9.45, 7.08
+  and 6.94:1 on `--panel` `#151513`. Both strong hues sit at equal perceptual
+  lightness (`L=0.72`), stay `54°` clear of cyan chrome, remain CVD-safe, and
+  stop reading as SaaS purple plus warning amber. Pill fills, neutral, absent
+  and `--meter-line` are unchanged.
 - **2026-12-19 — Fear & greed moves to the verdict pair** (`FearGreedDial.svelte`,
   `domain/sentiment.ts`, `tokens.css`). The owner agreed that the dial speaks
   the Signal Read's colour language: greed reads like bullish, fear like
