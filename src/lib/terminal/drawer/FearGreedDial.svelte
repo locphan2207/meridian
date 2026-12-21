@@ -180,7 +180,7 @@
 		color: var(--verdict-bull-strong);
 	}
 
-	/* 55–69, a lesser greed: the soft form of the violet 70 and up take (#427).
+	/* 55–69, a lesser greed: the soft form of the cobalt 70 and up take (#427).
 	   It was a cyan of its own, `--dial-neutral`, then a muted green. */
 	.arc[data-tone='bullSoft'] {
 		color: var(--verdict-bull);

@@ -837,7 +837,7 @@
 	}
 
 	/* The cells' colours, so a count reads as the bars it counts: the
-	   strong verdict pair, violet and amber, never the price colours. */
+	   strong verdict pair, cobalt and terracotta, never the price colours. */
 	.up {
 		color: var(--verdict-bull-text);
 	}

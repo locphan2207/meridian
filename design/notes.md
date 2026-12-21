@@ -165,8 +165,8 @@ the owner objected to on the pins, so it is worth confirming when built.
 - If a note holds two tags, the last one counts and the earlier one is drawn
   as plain text, so what is coloured is always what is counted.
 - The buttons: the tag tokens themselves (`--verdict-bull-pill` /
-  `--ink-hover` / `--verdict-bear-pill` fills, their text tones; violet and
-  amber since 19 December 2026, green and red before), dimmed until hovered, the selected
+  `--ink-hover` / `--verdict-bear-pill` fills, their text tones; cobalt and
+  terracotta since 21 December 2026, violet and amber before), dimmed until hovered, the selected
   one with a 1.5px cyan ring. A radio group: arrows move, Space picks.
 
 Tags are drawn as tokens wherever a note's text is shown: the box, the
