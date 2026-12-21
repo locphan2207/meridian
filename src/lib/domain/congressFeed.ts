@@ -438,11 +438,12 @@ export function kindLabel(kind: ApiTradeKind | undefined): string {
 }
 
 /**
- * The mark beside the trade's word: an up triangle in the gain colour for a
- * purchase, a down triangle in the loss colour for a sale or a partial sale
- * (money in, money out), and a neutral dash for an exchange or a type that
- * could not be read — an exchange is neither. The amount bar lights in the
- * same tone, so the mark and the bar cannot disagree.
+ * The mark beside the trade's word: an up triangle in `--verdict-bull-strong`
+ * for a purchase, a down triangle in `--verdict-bear-strong` for a sale or a
+ * partial sale (buys and sells carry sentiment, not price moves), and a neutral
+ * dash for an exchange or a type that could not be read — an exchange is
+ * neither. The amount bar lights in the same tone, so the mark and the bar
+ * cannot disagree.
  */
 export type TradeTone = 'up' | 'down' | 'none';
 

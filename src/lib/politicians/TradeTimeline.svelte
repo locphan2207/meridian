@@ -35,9 +35,10 @@
 <!--
 	The member's trades by date traded: one bar a trade, as tall as the
 	form's range (eleven steps, the amount bar's), purchases above the line in
-	green and sales below in red — rule 5's money in and out, and the only
-	colour on the page besides the amount bars. An exchange or an unread type
-	stands above the line in ink. A day's trades stand side by side.
+	`--verdict-bull-strong` and sales below in `--verdict-bear-strong` — buys
+	and sells carry sentiment rather than price moves, and are the only colour
+	on the page besides the amount bars. An exchange or an unread type stands
+	above the line in ink. A day's trades stand side by side.
 
 	Drawn once on arrival: each bar grows out of the line, swept left to right
 	on the `--stagger` beat over eight beats in all, so the whole set lands as
@@ -118,11 +119,11 @@
 	.bar[data-side='down'] {
 		top: calc(50% + 1px);
 		transform-origin: top;
-		background: var(--down);
+		background: var(--verdict-bear-strong);
 	}
 
 	.bar[data-side='up'] {
-		background: var(--up);
+		background: var(--verdict-bull-strong);
 	}
 
 	.bar[data-side='none'] {

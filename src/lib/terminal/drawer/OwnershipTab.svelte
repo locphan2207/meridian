@@ -37,26 +37,26 @@
 	 * every switch, so the choice and the open-market filter live on
 	 * `TerminalState` beside `earningsView`, and are not saved to the account.
 	 *
-	 * ## What is green, what is red, and what stays cyan
+	 * ## What takes the verdict pair, and what stays ink
 	 *
-	 * Buying shares is a position on the price rising and selling is the
-	 * reverse, so a figure that bought is `--up` and one that sold is `--down` —
-	 * the owner's call of 2026-10-22, the price sense design rule 3 already
-	 * extends to the board's pills. It reverses the tab's earlier rule, that
-	 * nothing here was toned: the register was monotone, and a reader could not
-	 * see the selling without reading every label. Which kinds count is
-	 * `tradeDirection`, and a grant or transfer has no direction.
+	 * Buying and selling shares are sentiment-related positioning, not price
+	 * moves, so a bought/added figure takes `--verdict-bull-text` (marks and
+	 * change bars `--verdict-bull-strong`) and a sold/trimmed one takes
+	 * `--verdict-bear-text` (`--verdict-bear-strong`) — owner's call of
+	 * 2026-12-21, moving buys and sells off price `--up`/`--down` onto the
+	 * verdict pair. Which kinds count is `tradeDirection`, and a grant or
+	 * transfer has no direction.
 	 *
 	 * Three things hold it in check. Colour is on the figures and the mark,
 	 * never a label and never a row's background, so a page of sales is a
-	 * column of red numbers rather than a red table — and on one figure a row:
-	 * a holder's Change is toned and its % is not, since the bar already draws
-	 * the % in colour. Cyan is not used on this tab (#185, principle 4: cyan
-	 * is what can be pressed). What sets an open-market trade apart is ink, not
-	 * hue: the kind words of a market buy or sale are `--ink-body` at weight
-	 * 500, every other kind's (scheduled plan, grant, transfer, other) a step
-	 * quieter in `--ink-secondary` (owner, 2026-11-18; the cyan #263 drew there
-	 * was removed the same day). And colour is never the only cue: the
+	 * column of toned numbers rather than a tinted table — and on one figure a
+	 * row: a holder's Change is toned and its % is not, since the bar already
+	 * draws the % in colour. Cyan is not used on this tab (#185, principle 4:
+	 * cyan is what can be pressed). What sets an open-market trade apart is
+	 * ink, not hue: the kind words of a market buy or sale are `--ink-body` at
+	 * weight 500, every other kind's (scheduled plan, grant, transfer, other) a
+	 * step quieter in `--ink-secondary` (owner, 2026-11-18; the cyan #263 drew
+	 * there was removed the same day). And colour is never the only cue: the
 	 * sign, the "Buy"/"Sell" word and the change bar's side of the centre rule
 	 * all stay.
 	 *
@@ -65,7 +65,8 @@
 	 * The insider sentence turns on a scheduled sale against a discretionary
 	 * one, and in the table that was only a word. Each row now opens with
 	 * `tradeMark`'s shape: a hollow ring for a scheduled-plan sale, a filled dot
-	 * for any other sale (both loss) or a buy (gain), a neutral dash for a
+	 * for any other sale (both `--verdict-bear-strong`) or a buy
+	 * (`--verdict-bull-strong`), a neutral dash (`--verdict-neutral`) for a
 	 * grant, a transfer or a word the feed used that we do not recognise. The
 	 * words stay beside it.
 	 *
@@ -718,7 +719,7 @@
 		color: var(--ink-secondary);
 	}
 
-	/* The type, by ink and weight, never hue: --up / --down stay on the figures. */
+	/* The type, by ink and weight, never hue: verdict tones stay on the figures. */
 	.kind-words.decision {
 		color: var(--ink-body);
 		font-weight: 500;
@@ -746,9 +747,10 @@
 	 * Direction twice: by position and by colour.
 	 *
 	 * The fill sits right of the centre rule for an addition and left for a
-	 * trim, and takes `--up` or `--down` with it — a mark, not a background, so
-	 * it is the one place the new colours fill rather than set text. Position
-	 * is kept so colour is never the only cue; length still carries magnitude.
+	 * trim, and takes `--verdict-bull-strong` or `--verdict-bear-strong` with
+	 * it — a mark, not a background, so it is the one place the verdict pair
+	 * fills rather than sets text. Position is kept so colour is never the
+	 * only cue; length still carries magnitude.
 	 */
 	.track {
 		display: block;
@@ -765,13 +767,13 @@
 		right: 50%;
 		max-width: 50%;
 		border-radius: var(--r-tag);
-		background: var(--down);
+		background: var(--verdict-bear-strong);
 	}
 
 	.fill.up {
 		right: auto;
 		left: 50%;
-		background: var(--up);
+		background: var(--verdict-bull-strong);
 	}
 
 	.centre {
@@ -789,11 +791,11 @@
 	 * specificity, and never on a label or a row's background.
 	 */
 	.up {
-		color: var(--up-text);
+		color: var(--verdict-bull-text);
 	}
 
 	.down {
-		color: var(--down-text);
+		color: var(--verdict-bear-text);
 	}
 
 	.empty {
