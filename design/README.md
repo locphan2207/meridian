@@ -326,21 +326,27 @@ beside the reaction bars, which are price moves, and is not one of the board's
 checks. Fear & greed is not a check on the name but a market-wide index, and
 draws the verdict pair, not `--up`/`--down` (2026-12-19; see History).
 
-One extension, the owner's call on 2026-10-22: the Ownership tab's share
-changes. An insider's purchase and an institution's addition are `--up`, a sale
-(open-market or scheduled) and a trim are `--down`, because buying shares is a
-position on the price rising and selling is the reverse — the same price sense,
-not "good". Grants and non-market transfers are not buys or sells and stay
-untoned; `tradeDirection` in `domain/ownership.ts` is the list. The colour goes
-on the figures only — never a label, never a row's background — and on one
-figure per row: a holder's Change is toned and the % beside it is not, because
-the change bar already draws that percentage in colour. Since #243 (16
-November 2026) cyan is not used on the tab at all: what told a decision from a
-timetable — cyan's dot, label and wash on an open-market row — is now each
-row's mark, `tradeMark` in `domain/ownership.ts`: a scheduled-plan sale a
-hollow ring and any other sale a filled dot in `--down`, a buy a filled dot in
-`--up`, a grant, transfer or other a short neutral dash. The words stay beside
-it.
+Buy and sell indicators — the Ownership tab's insider and institutional share
+changes and marks, and the Politicians view's purchase/sale marks, amount bars
+and timeline bars — take the strong verdict pair rather than price
+`--up`/`--down` (owner, 2026-12-21): buying and selling are sentiment-related
+positioning, not price moves. An insider's purchase, an institution's addition
+and a member's purchase take `--verdict-bull-strong` on marks and bars
+(`--verdict-bull-text` on figures); a sale (open-market or scheduled), a trim
+and a member's sale take `--verdict-bear-strong` (`--verdict-bear-text` on
+figures). Grants, non-market transfers and exchanges are not buys or sells and
+stay untoned (`--verdict-neutral` / ink); `tradeDirection` in
+`domain/ownership.ts` and `tradeTone` in `domain/congressFeed.ts` are the lists.
+On Ownership, colour goes on the figures and mark only — never a label, never a
+row's background — and on one figure per row: a holder's Change is toned and the
+% beside it is not, because the change bar already draws that percentage in
+colour. Since #243 (16 November 2026) cyan is not used on the tab at all: what
+told a decision from a timetable — cyan's dot, label and wash on an open-market
+row — is now each row's mark, `tradeMark` in `domain/ownership.ts`: a
+scheduled-plan sale a hollow ring and any other sale a filled dot in
+`--verdict-bear-strong`, a buy a filled dot in `--verdict-bull-strong`, a grant,
+transfer or other a short neutral dash (`--verdict-neutral`). The words stay
+beside it.
 
 ### 4. The interesting logic is pure
 
@@ -360,10 +366,11 @@ screen states, and the accent never stands in for either.
 Macro is the one place that does not use them. Its figures have a direction and
 are not obviously a gain: a CPI print against its survey, a yield rising, which
 is a bond price falling. A release is tiered with a filled dot against a ring
-instead, and Macro's UI is unchanged. Ownership tones its share changes
-(`--up` for a purchase or an addition, `--down` for a sale or a trim) on the
-figures only, and keeps the bar's position and the "Buy"/"Sell" word so colour
-is never the only cue.
+instead, and Macro's UI is unchanged. Buy and sell activity on Ownership and
+Politicians moved off `--up`/`--down` onto the verdict pair on 2026-12-21
+(buys and sells are sentiment-related positioning, not price moves; Rule 3),
+keeping the bar's position, the mark's shape and the "Buy"/"Sell" word so
+colour is never the only cue.
 
 The Earnings tab's Flow view is where profit and loss are drawn. Gross,
 operating, pre-tax and net profit are green when positive; a gross, operating,
@@ -1187,6 +1194,19 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-21 — Buy and sell indicators move to the verdict pair**
+  (`OwnershipTab.svelte`, `TransactionMark.svelte`, `TradeTable.svelte`,
+  `TradeTimeline.svelte`, `AmountBar.svelte`). The owner confirmed that buys and
+  sells are sentiment-related positioning rather than price moves, so they take
+  the strong verdict pair instead of `--up`/`--down`. On Ownership, buy and
+  addition marks and change bars take `--verdict-bull-strong`, sell and trim
+  marks and change bars take `--verdict-bear-strong`, and share-change figures
+  take `--verdict-bull-text` / `--verdict-bear-text`; grants and transfers stay
+  `--verdict-neutral` / untoned. On Politicians, purchase marks, amount bars and
+  timeline bars take `--verdict-bull-strong`, sales take
+  `--verdict-bear-strong`, and exchanges or unread types stay in ink. Actual
+  price moves, returns, earnings beats/misses and income-flow profit/loss keep
+  `--up`/`--down`.
 - **2026-12-19 — Fear & greed moves to the verdict pair** (`FearGreedDial.svelte`,
   `domain/sentiment.ts`, `tokens.css`). The owner agreed that the dial speaks
   the Signal Read's colour language: greed reads like bullish, fear like

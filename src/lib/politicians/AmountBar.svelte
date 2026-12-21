@@ -16,10 +16,11 @@
 
 <!--
 	The form's eleven amount ranges as eleven rising steps, lit to the one the
-	filer ticked: green for a purchase, red for a sale (rule 5 — money in, money
-	out), muted ink for an exchange or a type that could not be read. An exact
-	figure has no band and lights nothing. Decorative: the range is printed
-	beside it, so the bar is hidden from a screen reader.
+	filer ticked: the strong verdict pair (bullish for a purchase, bearish for a
+	sale — buys and sells carry sentiment, not price moves), muted ink for an
+	exchange or a type that could not be read. An exact figure has no band and
+	lights nothing. Decorative: the range is printed beside it, so the bar is
+	hidden from a screen reader.
 -->
 <span class="bar" data-tone={tone} aria-hidden="true">
 	{#each steps as i (i)}
@@ -43,11 +44,11 @@
 	}
 
 	.bar[data-tone='up'] .lit {
-		background: var(--up);
+		background: var(--verdict-bull-strong);
 	}
 
 	.bar[data-tone='down'] .lit {
-		background: var(--down);
+		background: var(--verdict-bear-strong);
 	}
 
 	.bar[data-tone='none'] .lit {

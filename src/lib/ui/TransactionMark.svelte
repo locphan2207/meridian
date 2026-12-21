@@ -4,10 +4,11 @@
 	let { mark }: { mark: TradeMark } = $props();
 
 	/*
-	 * A Form 4 row's mark (#243): a ring, a dot or a dash, in the loss, gain
-	 * or neutral colour, at the board's 9px. The shape and tone are
-	 * `tradeMark`'s; this only draws them. Decorative — the words beside it
-	 * say the transaction, so the mark is never the only cue.
+	 * A Form 4 row's mark (#243): a ring, a dot or a dash, in the strong
+	 * verdict pair (bullish for buys, bearish for sells) or neutral colour,
+	 * at the board's 9px. The shape and tone are `tradeMark`'s; this only
+	 * draws them. Decorative — the words beside it say the transaction, so
+	 * the mark is never the only cue.
 	 */
 </script>
 
@@ -27,11 +28,11 @@
 	}
 
 	.mark[data-tone='loss'] {
-		color: var(--down);
+		color: var(--verdict-bear-strong);
 	}
 
 	.mark[data-tone='gain'] {
-		color: var(--up);
+		color: var(--verdict-bull-strong);
 	}
 
 	circle {

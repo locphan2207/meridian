@@ -397,12 +397,13 @@
 		flex: none;
 	}
 
+	/* Purchases and sales take the strong verdict pair — sentiment, not price moves. */
 	.mark-icon[data-tone='up'] {
-		fill: var(--up);
+		fill: var(--verdict-bull-strong);
 	}
 
 	.mark-icon[data-tone='down'] {
-		fill: var(--down);
+		fill: var(--verdict-bear-strong);
 	}
 
 	.mark-icon[data-tone='none'] {
