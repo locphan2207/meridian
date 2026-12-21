@@ -62,7 +62,8 @@
 	const slots = Array.from({ length: CHECK_COUNT }, (_, i) => i);
 	/* The loading bar's box: the hollow cell's height across the whole cell, on the middle. */
 	const wait = cellBox('hollow', MINI);
-	const box = `width: ${meterWidth(MINI, CHECK_COUNT)}px; height: ${MINI.height}px; gap: ${MINI.gap}px; --cell-w: ${MINI.cell}px`;
+	const width = meterWidth(MINI, CHECK_COUNT) ?? 0;
+	const box = `width: ${width}px; height: ${MINI.height}px; gap: ${MINI.gap}px; --cell-w: ${MINI.cell}px`;
 </script>
 
 {#if read}
@@ -89,12 +90,31 @@
 			</span>
 		{/each}
 	</span>
+{:else if failure}
+	<!-- The read failed: draw a quiet dashed meridian rule rather than blank
+	     space (which hides the fault) or eleven hollow outlines (which would
+	     claim every check was asked and had no input). Muted ink only — a
+	     single row's failed read is not an alarm. -->
+	<span
+		class="meter unavailable"
+		style={box}
+		role="img"
+		aria-label="{symbol} signals unavailable"
+		title="{symbol} signals unavailable · {failure}"
+	>
+		<svg
+			class="fault-rule"
+			{width}
+			height={MINI.height}
+			viewBox="0 0 {width} {MINI.height}"
+			aria-hidden="true"
+		>
+			<line x1="0" y1={MINI.height / 2} x2={width} y2={MINI.height / 2} />
+		</svg>
+	</span>
 {:else}
-	<!-- No read and none coming: the line stays so the row keeps its height,
-	     empty rather than eleven outlines, which would claim every check was
-	     asked and had no input. -->
-	<span class="meter" style={box} title={failure ? `${symbol} signals unavailable · ${failure}` : undefined}
-	></span>
+	<!-- Idle / unasked: keep the 86×11 spacer so the row keeps its height. -->
+	<span class="meter" style={box}></span>
 {/if}
 
 <style>
@@ -111,5 +131,16 @@
 		width: var(--cell-w);
 		height: var(--wait-h);
 		margin-top: var(--wait-top);
+	}
+
+	.fault-rule {
+		display: block;
+		flex: none;
+	}
+
+	.fault-rule line {
+		stroke: var(--ink-mark-faint);
+		stroke-width: 1;
+		stroke-dasharray: 3 3;
 	}
 </style>
