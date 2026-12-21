@@ -117,6 +117,29 @@ site_url() {
 	[ -n "$domain" ] && printf 'https://%s' "$domain"
 }
 
+# ---- Secrets ----------------------------------------------------------------
+
+# Latest version of a Secret Manager secret, or nothing.
+secret_val() {
+	gcloud_project secrets versions access latest --secret="$1" --quiet 2>/dev/null || true
+}
+
+# Shared ingest token, resolved in order: caller's environment, Secret Manager
+# (`meridian-ingest-token`), then the VM's `env-INGEST_TOKEN` metadata.
+ingest_token() {
+	if [ -n "${INGEST_TOKEN:-}" ]; then
+		printf '%s' "$INGEST_TOKEN"
+		return 0
+	fi
+	local val
+	val="$(secret_val meridian-ingest-token)"
+	if [ -n "$val" ]; then
+		printf '%s' "$val"
+		return 0
+	fi
+	vm_meta env-INGEST_TOKEN
+}
+
 # ---- Output helpers ---------------------------------------------------------
 
 if [ -t 1 ]; then

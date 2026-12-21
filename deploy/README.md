@@ -510,7 +510,7 @@ metadata. Two variables stand in for what the scripts would read from there:
 
 | Variable | Value |
 | --- | --- |
-| `INGEST_TOKEN` | the token in force; in a cloud session, `"$MERIDIAN_INGEST_TOKEN"` (same value as the VM's `env-INGEST_TOKEN`) |
+| `INGEST_TOKEN` | the token in force; optional when the caller can read `meridian-ingest-token` from Secret Manager (checked before VM metadata), otherwise pass `"$MERIDIAN_INGEST_TOKEN"` (same value as the VM's `env-INGEST_TOKEN`) |
 | `DOMAIN` | `meridianstock.app`; otherwise the scripts read `meridian-domain` from the VM |
 
 ```bash
@@ -524,9 +524,9 @@ INGEST_TOKEN="$MERIDIAN_INGEST_TOKEN" DOMAIN=meridianstock.app \
 gcloud auth revoke --all; rm -rf "$CLOUDSDK_CONFIG"
 ```
 
-With `INGEST_TOKEN` supplied, `collect.sh` treats it as already in force: it neither
-compares it with the VM nor writes it there. The release key cannot enable TTL policies
-or view Scheduler jobs.
+With `INGEST_TOKEN` supplied (or read from Secret Manager), `collect.sh` treats it as
+already in force: it neither compares it with the VM nor writes it there. The release
+key cannot enable TTL policies or view Scheduler jobs.
 
 ### The news collection
 

@@ -55,15 +55,17 @@ INGEST_PATH=/api/ingest/news
 SCHEDULE='5,20,35,50 * * * *'
 
 require_gcloud
-gcloud config set project "$PROJECT_ID" >/dev/null 2>&1
+if ! gcloud_uses_token_auth; then
+	gcloud config set project "$PROJECT_ID" >/dev/null 2>&1
+fi
 
 case "${1:-}" in
 	--off)
-		gcloud scheduler jobs pause "$JOB" --location="$REGION" && info "paused ${JOB}"
+		gcloud_project scheduler jobs pause "$JOB" --location="$REGION" --quiet && info "paused ${JOB}"
 		exit 0
 		;;
 	--on)
-		gcloud scheduler jobs resume "$JOB" --location="$REGION" && info "resumed ${JOB}"
+		gcloud_project scheduler jobs resume "$JOB" --location="$REGION" --quiet && info "resumed ${JOB}"
 		exit 0
 		;;
 esac
@@ -71,8 +73,8 @@ esac
 URL="$(site_url)" || true
 [ -n "$URL" ] || die "No site yet. Run ./deploy/provision.sh and ./deploy/release.sh first."
 
-TOKEN="${INGEST_TOKEN:-$(vm_meta env-INGEST_TOKEN || true)}"
-[ -n "$TOKEN" ] || die "No ingest token on ${VM}. Run ./deploy/collect.sh first; it mints the token both jobs use."
+TOKEN="$(ingest_token)"
+[ -n "$TOKEN" ] || die "No ingest token found. Run ./deploy/collect.sh first; it mints the token both jobs use."
 
 # ---- Run one now, if asked --------------------------------------------------
 
@@ -88,10 +90,11 @@ fi
 
 step "Enabling the fourteen-day expiry on stored news"
 for group in newsCompanies newsSlots; do
-	gcloud firestore fields ttls update expireAt \
+	gcloud_project firestore fields ttls update expireAt \
 		--collection-group="$group" \
 		--enable-ttl \
 		--async \
+		--quiet \
 		>/dev/null
 	info "TTL on ${group}.expireAt"
 done
@@ -102,12 +105,12 @@ step "Scheduling the 15-minute news collection"
 
 verb=create
 headers=--headers
-if gcloud scheduler jobs describe "$JOB" --location="$REGION" >/dev/null 2>&1; then
+if gcloud_project scheduler jobs describe "$JOB" --location="$REGION" --quiet >/dev/null 2>&1; then
 	verb=update
 	headers=--update-headers
 fi
 
-gcloud scheduler jobs "$verb" http "$JOB" \
+gcloud_project scheduler jobs "$verb" http "$JOB" \
 	--location="$REGION" \
 	--schedule="$SCHEDULE" \
 	--time-zone=UTC \
@@ -116,6 +119,7 @@ gcloud scheduler jobs "$verb" http "$JOB" \
 	"${headers}=${HEADER}=${TOKEN}" \
 	--attempt-deadline=300s \
 	--max-retry-attempts=1 \
+	--quiet \
 	>/dev/null
 
 info "${verb}d ${JOB} → ${INGEST_PATH}"
