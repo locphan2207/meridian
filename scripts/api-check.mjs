@@ -162,8 +162,8 @@ try {
 
 	section('Extended hours');
 	await guarded('Extended hours', async () => {
-		const ext = await nasdaq.extendedHours('AAPL');
-		check('answers with a session', ['pre', 'post', 'closed'].includes(ext?.session), ext);
+		const ext = await market.extendedHours('AAPL');
+		check('answers with a session', ['pre', 'post', 'night', 'closed'].includes(ext?.session), ext);
 		check('price is a number when present', optNum(ext?.px), ext);
 	});
 

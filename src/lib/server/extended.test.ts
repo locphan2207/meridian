@@ -47,6 +47,7 @@ beforeEach(() => {
 	vi.setSystemTime(et('16:16:30'));
 	for (const r of Object.values(reads)) r.mockReset();
 	reads.session.mockReturnValue('post');
+	reads.calendar.mockResolvedValue(null);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -100,11 +101,61 @@ describe('extendedHours', () => {
 		expect(await extendedHours('TTWO')).toMatchObject({ px: 207.86, tradedAt: et('16:04:10') });
 	});
 
-	it('the table read failing fails the answer, with its status', async () => {
-		const refusal = Object.assign(new Error('Access Denied'), { status: 502 });
+	it('the table read failing (403) falls back to the chart print measured from the independent close basis', async () => {
+		const refusal = Object.assign(new Error('Access Denied'), { status: 403 });
 		reads.table.mockRejectedValue(refusal);
+		reads.quote.mockResolvedValue({
+			symbol: 'TTWO',
+			px: 207.4,
+			lastClose: { date: '2026-11-09', px: 207.4, change: 1.2, pct: 0.58 }
+		});
+		reads.chart.mockResolvedValue({
+			closeMinute: 960,
+			last: { at: et('16:15:00'), px: 213.15, session: 'post' },
+			refreshMs: 60_000
+		});
+		const out = await extendedHours('TTWO');
+		expect(out).toEqual({
+			symbol: 'TTWO',
+			session: 'post',
+			px: 213.15,
+			change: 5.75,
+			pct: 2.77,
+			volume: undefined,
+			tradedAt: et('16:15:00'),
+			at: et('16:16:30'),
+			refreshMs: 60_000
+		});
+	});
+
+	it('the table read failing with no chart print yet answers an empty session rather than failing', async () => {
+		reads.table.mockRejectedValue(Object.assign(new Error('Access Denied'), { status: 403 }));
+		reads.quote.mockResolvedValue({
+			symbol: 'RIVN',
+			px: 14.01,
+			lastClose: { date: '2026-11-09', px: 14.01, change: 0, pct: 0 }
+		});
 		reads.chart.mockResolvedValue({ closeMinute: 960, refreshMs: 60_000 });
-		await expect(extendedHours('TTWO')).rejects.toBe(refusal);
+		expect(await extendedHours('RIVN')).toEqual({
+			symbol: 'RIVN',
+			session: 'post',
+			at: et('16:16:30'),
+			refreshMs: 60_000
+		});
+	});
+
+	it('both table and chart failing fails the answer, with its status', async () => {
+		const tableRefusal = Object.assign(new Error('extended-trading 403'), { status: 403 });
+		const chartFailure = Object.assign(new Error('chart 502'), { status: 502 });
+		reads.table.mockRejectedValue(tableRefusal);
+		reads.chart.mockRejectedValue(chartFailure);
+		await expect(extendedHours('TTWO')).rejects.toBe(chartFailure);
+	});
+
+	it('an unknown symbol returns null even when the chart read resolves empty', async () => {
+		reads.table.mockResolvedValue(null);
+		reads.chart.mockResolvedValue({ closeMinute: 960, refreshMs: 60_000 });
+		expect(await extendedHours('ZZZZZZ')).toBeNull();
 	});
 
 	it('the regular session: the table read alone, as before', async () => {
@@ -313,6 +364,31 @@ describe('extendedHours — the night print', () => {
 			change: 3.4,
 			pct: 1,
 			tradedAt: Date.parse('2026-12-13T21:30:00-05:00')
+		});
+	});
+
+	it('the table read failing (403) during the Night Session still serves the night print from quote + close basis', async () => {
+		const at = Date.parse('2026-12-10T21:40:30-05:00');
+		vi.setSystemTime(at);
+		reads.table.mockRejectedValue(Object.assign(new Error('Access Denied'), { status: 403 }));
+		reads.quote.mockResolvedValue({
+			...nightQuote(340.53, 'Dec 10, 2026 9:40 PM ET'),
+			lastClose: { date: '2026-12-10', px: 341.43, change: 1.2, pct: 0.35 }
+		});
+		reads.chart.mockResolvedValue({
+			closeMinute: 960,
+			night: [minute('2026-12-10T21:19:00-05:00', 340.7), minute('2026-12-10T21:20:00-05:00', 340.66)],
+			refreshMs: 60_000
+		});
+		expect(await extendedHours('AAPL')).toEqual({
+			symbol: 'AAPL',
+			session: 'night',
+			px: 340.53,
+			change: -0.9,
+			pct: -0.26,
+			tradedAt: Date.parse('2026-12-10T21:40:00-05:00'),
+			at,
+			refreshMs: 30_000
 		});
 	});
 });
