@@ -159,7 +159,7 @@
 <style>
 	.row {
 		display: grid;
-		grid-template-columns: minmax(140px, 1.35fr) minmax(100px, 1fr) 80px 72px 72px 58px 62px 80px 80px 84px 36px;
+		grid-template-columns: minmax(140px, 1.35fr) minmax(100px, 1fr) 80px 72px 72px 58px 62px 72px 96px 84px 36px;
 		align-items: center;
 		gap: 0 10px;
 		/* 44px (#208); a row is a target, and below 1024 the touch floor (#189). */
@@ -282,9 +282,11 @@
 		background: var(--ink-body);
 	}
 
-	/* A plain ink word (#208); the accent clean-up is #188's. */
+	/* A plain ink word (#208); the accent clean-up is #188's. Left gutter keeps
+	   this left-aligned column clear of the right-aligned figure beside it (#449). */
 	.cons {
 		min-width: 0;
+		padding-left: 16px;
 		color: var(--ink-body);
 		white-space: nowrap;
 		overflow: hidden;
@@ -392,7 +394,7 @@
 	/* The wide-desk name column; see `ScreenerTable`. */
 	@media (min-width: 1600px) {
 		.row {
-			grid-template-columns: minmax(180px, 1.35fr) minmax(124px, 1fr) 80px 72px 72px 58px 62px 80px 80px 84px 36px;
+			grid-template-columns: minmax(180px, 1.35fr) minmax(124px, 1fr) 80px 72px 72px 58px 62px 72px 96px 84px 36px;
 		}
 	}
 
@@ -401,7 +403,7 @@
 	 * says why these go. */
 	@media (max-width: 1099px) {
 		.row {
-			grid-template-columns: minmax(140px, 1fr) 80px 72px 72px 58px 62px 80px 80px 84px 36px;
+			grid-template-columns: minmax(140px, 1fr) 80px 72px 72px 58px 62px 72px 96px 84px 36px;
 		}
 
 		.row > :nth-child(2) {
@@ -411,7 +413,7 @@
 
 	@media (max-width: 1023px) {
 		.row {
-			grid-template-columns: minmax(0, 1fr) 80px 72px 72px 58px 80px 84px 36px;
+			grid-template-columns: minmax(0, 1fr) 80px 72px 72px 58px 96px 84px 36px;
 		}
 
 		.row > :nth-child(2),

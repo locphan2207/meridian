@@ -410,16 +410,13 @@
 
 	--frame-shadow: 0 0 0 1px var(--hairline), 0 16px 40px rgb(0 0 0 / 0.55);
 
-	/* The Plus showcase (owner, 11 December 2026): a locked feature is a small
-	 * landing-page section, and its product shots stand on a stage no panel of
-	 * the app uses — an accent glow over a cooler raised fill, outlined in the
-	 * accent — inside a browser window and a phone, so a picture never reads
-	 * as the page's own content (`plus/PlusShowcase.svelte`). */
-	--showcase-stage:
-		radial-gradient(120% 90% at 88% -10%, rgb(var(--accent-rgb) / 0.24), transparent 62%),
-		radial-gradient(80% 70% at 0% 110%, rgb(var(--accent-rgb) / 0.1), transparent 70%),
-		linear-gradient(160deg, #1b2224 0%, var(--raised) 75%);
-	--showcase-stage-edge: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.18);
+	/* The Plus showcase (owner, 11 December 2026; quieted in #448): a locked
+	 * feature is a small landing-page section, and its product shots stand on
+	 * a quiet neutral raised stage, outlined in `--ink-line`, inside a browser
+	 * window and a phone, so the screenshots carry the colour and a picture
+	 * never reads as the page's own content (`plus/PlusShowcase.svelte`). */
+	--showcase-stage: var(--raised);
+	--showcase-stage-edge: inset 0 0 0 1px var(--ink-line);
 	--showcase-window-bar: #232321;
 	--showcase-window-dot: rgb(var(--ink) / 0.24);
 	--showcase-window-address: rgb(var(--ink) / 0.06);

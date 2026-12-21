@@ -40,6 +40,7 @@
 		<div
 			class="head"
 			class:end={col.align === 'right'}
+			class:cons={col.key === 'cons'}
 			role="columnheader"
 			aria-sort={sorted ? (screener.query.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
 		>
@@ -95,7 +96,7 @@
 	.header {
 		flex: none;
 		display: grid;
-		grid-template-columns: minmax(140px, 1.35fr) minmax(100px, 1fr) 80px 72px 72px 58px 62px 80px 80px 84px 36px;
+		grid-template-columns: minmax(140px, 1.35fr) minmax(100px, 1fr) 80px 72px 72px 58px 62px 72px 96px 84px 36px;
 		align-items: stretch;
 		gap: 0 10px;
 		/* 40px on a desk (#208), the touch floor and its rule below 1024. */
@@ -111,6 +112,13 @@
 
 	.head.end {
 		justify-content: flex-end;
+	}
+
+	/* Consensus is left-aligned immediately after a right-aligned figure column
+	   (RSI, or P/E from 768–1023); give the boundary an explicit gutter matching
+	   `.cons` in `ScreenerRow` (#449). */
+	.head.cons {
+		padding-left: 16px;
 	}
 
 	/* Each head fills the strip's height, so the press is the strip's and not
@@ -175,7 +183,7 @@
 	 */
 	@media (min-width: 1600px) {
 		.header {
-			grid-template-columns: minmax(180px, 1.35fr) minmax(124px, 1fr) 80px 72px 72px 58px 62px 80px 80px 84px 36px;
+			grid-template-columns: minmax(180px, 1.35fr) minmax(124px, 1fr) 80px 72px 72px 58px 62px 72px 96px 84px 36px;
 		}
 	}
 
@@ -197,7 +205,7 @@
 	 */
 	@media (max-width: 1099px) {
 		.header {
-			grid-template-columns: minmax(140px, 1fr) 80px 72px 72px 58px 62px 80px 80px 84px 36px;
+			grid-template-columns: minmax(140px, 1fr) 80px 72px 72px 58px 62px 72px 96px 84px 36px;
 		}
 
 		.head:nth-child(2) {
@@ -217,7 +225,7 @@
 	 */
 	@media (max-width: 1023px) {
 		.header {
-			grid-template-columns: minmax(0, 1fr) 80px 72px 72px 58px 80px 84px 36px;
+			grid-template-columns: minmax(0, 1fr) 80px 72px 72px 58px 96px 84px 36px;
 		}
 
 		.head:nth-child(2),
