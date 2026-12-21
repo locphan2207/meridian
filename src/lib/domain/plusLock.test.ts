@@ -64,7 +64,9 @@ describe('lockAction', () => {
 		expect(lockAction(false, undefined)).toBe('join');
 	});
 
-	it('only the trial carries the offer’s line', () => {
+	it('only the trial carries the offer’s line, and paid buttons use plain action copy', () => {
+		expect(LOCK_BUTTONS.unlock.label).toBe('Upgrade to Plus');
+		expect(LOCK_BUTTONS.join.label).toBe('Get Meridian Plus');
 		expect(LOCK_BUTTONS.trial.label).toBe('Start 3 months free');
 		expect(LOCK_BUTTONS.trial.note).toBe('Launch offer: new accounts get 3 months of Plus free. No card — it ends by itself.');
 		expect(LOCK_BUTTONS.unlock.note).toBeUndefined();
