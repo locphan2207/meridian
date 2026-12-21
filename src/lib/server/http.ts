@@ -109,6 +109,11 @@ const WIKIMEDIA = {
 const HOUSE_CLERK = { concurrency: 2, ratePerSecond: 2, burst: 2, refusals: [403, 429] };
 const GATES: Record<string, () => Gate> = {
 	'api.nasdaq.com': () => new Gate(NASDAQ),
+	// Nasdaq's `/extended-trading` endpoint can answer 403 from its CDN while
+	// `/info`, `/chart` and `/historical` on the same host answer 200. Giving
+	// it its own gate keeps its cool-down (30s..300s) from aborting the rest
+	// of `api.nasdaq.com`, while still stopping bursts against the refused path.
+	'api.nasdaq.com:extended-trading': () => new Gate({ ...NASDAQ, concurrency: 2 }),
 	'www.nasdaq.com': () => new Gate({ ...NASDAQ, concurrency: 4 }),
 	sec: () => new Gate(SEC),
 	'query.wikidata.org': () => new Gate(WIKIMEDIA),
@@ -127,9 +132,16 @@ const DEFAULT_CONCURRENCY = 8;
 
 const gates = new Map<string, Gate>();
 
+function gateKey(url: string): string {
+	const u = new URL(url);
+	if (u.host === 'api.nasdaq.com' && /\/extended-trading$/.test(u.pathname)) {
+		return 'api.nasdaq.com:extended-trading';
+	}
+	return SHARED[u.host] ?? u.host;
+}
+
 export function gateFor(url: string): Gate {
-	const host = new URL(url).host;
-	const key = SHARED[host] ?? host;
+	const key = gateKey(url);
 	let gate = gates.get(key);
 	if (!gate) {
 		gate = GATES[key]?.() ?? new Gate({ concurrency: DEFAULT_CONCURRENCY });

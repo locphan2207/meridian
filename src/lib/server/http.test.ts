@@ -195,6 +195,33 @@ describe('upstream: a refusal from Nasdaq', () => {
 		await expect(upstream(feed, { source: 'feed' })).rejects.toThrow('feed 403');
 		expect(f.calls).toHaveLength(2);
 	});
+
+	it('isolates /extended-trading: a 403 there cools down extended-trading without closing chart or info', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		const EXT = 'https://api.nasdaq.com/api/quote/AAPL/extended-trading?assetclass=stocks&markettype=post&time=0';
+		const EXT2 = 'https://api.nasdaq.com/api/quote/NVDA/extended-trading?assetclass=stocks&markettype=post&time=0';
+		const INFO = 'https://api.nasdaq.com/api/quote/AAPL/info?assetclass=stocks';
+		const f = fakeFetch((url) =>
+			url.includes('/extended-trading')
+				? { status: 403, body: BLOCK_PAGE_PLAIN, type: 'text/html' }
+				: { status: 200, body: '{"data":{"ok":true}}' }
+		);
+
+		// First extended-trading read hits 403 and closes only its isolated gate.
+		await expect(upstream(EXT, { source: 'nasdaq/extended-trading' })).rejects.toThrow('403');
+		expect(f.calls).toHaveLength(1);
+
+		// A second extended-trading read during cool-down is stopped without sending.
+		const second = await rejection(upstream(EXT2, { source: 'nasdaq/extended-trading' }));
+		expect(second.status).toBe(403);
+		expect(second.message).toMatch(/^nasdaq\/extended-trading not sent: .*asking again in 30s$/);
+		expect(f.calls).toHaveLength(1);
+
+		// Other api.nasdaq.com endpoints (chart, info) are unaffected and answer 200.
+		await expect(upstream(NASDAQ, { source: 'nasdaq/chart' })).resolves.toEqual({ data: { ok: true } });
+		await expect(upstream(INFO, { source: 'nasdaq/info' })).resolves.toEqual({ data: { ok: true } });
+		expect(f.calls).toHaveLength(3);
+	});
 });
 
 describe('upstream: the concurrency cap', () => {

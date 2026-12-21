@@ -264,10 +264,13 @@ function quoteClose(q: nasdaq.NasdaqQuote): ClosedHeadline | undefined {
  * `domain/extendedPrint`): the extended-trading table's print, about fifteen
  * minutes behind, and the chart read's newest extended point — the grey
  * line's own end, about a minute behind. The newer one inside its session is
- * the print; one timed outside it, or not timed at all, is none. The table's
- * read is the one whose failure fails the answer, because it also carries the
- * close; the chart's failing leaves the table's print, judged against a 16:00
- * close.
+ * the print; one timed outside it, or not timed at all, is none. Both reads
+ * and the close basis settle independently: a failure on `/extended-trading`
+ * (which Nasdaq's CDN has blocked with 403 while `/chart` and `/info` stay
+ * 200) leaves the chart's point and the official close intact, and a failure
+ * on `/chart` leaves the table's print. Only when both extended sources fail
+ * (and no night print answered) does the read throw, preserving honest 502s
+ * when Nasdaq is genuinely down.
  *
  * **The Night Session** (21:00–04:00 ET; owner, 11 December 2026,
  * `design/overnight-session.md` Part B) has no table. Its print is the quote
@@ -282,36 +285,47 @@ function quoteClose(q: nasdaq.NasdaqQuote): ClosedHeadline | undefined {
  */
 export async function extendedHours(symbol: string): Promise<nasdaq.Extended | null> {
 	const sym = symbol.toUpperCase();
-	const night = nasdaq.currentSession() === 'night';
-	const [table, chart, page, calendar] = await Promise.allSettled([
-		nasdaq.extendedHours(sym, async () => {
-			await prices.ready();
-			const stored = prices.price(sym);
-			let held: ClosedHeadline | undefined;
-			if (stored?.basis === 'close') held = storedClose(stored);
-			else if (!stored) {
-				const q = await nasdaq.quote(sym);
-				held = q ? quoteClose(q) : undefined;
-			}
-			const c = await officialClose(sym, held);
-			return c?.date ? { date: c.date, px: c.px } : undefined;
-		}),
-		// Between 09:30 and 16:00 there is no print to weigh, and no read is made.
-		nasdaq.currentSession() === 'closed' ? Promise.resolve(undefined) : nasdaq.extendedLast(sym),
+	const session = nasdaq.currentSession();
+	if (session === 'closed') return nasdaq.extendedHours(sym);
+
+	const night = session === 'night';
+	const quotePromise = night ? nasdaq.quote(sym) : undefined;
+	const closePromise = (async () => {
+		await prices.ready();
+		const stored = prices.price(sym);
+		let held: ClosedHeadline | undefined;
+		if (stored?.basis === 'close') held = storedClose(stored);
+		else if (!stored) {
+			const q = await (quotePromise ?? nasdaq.quote(sym));
+			held = q ? quoteClose(q) : undefined;
+		}
+		const c = await officialClose(sym, held);
+		return c?.date ? { date: c.date, px: c.px } : undefined;
+	})();
+
+	const [table, chart, page, calendar, basis] = await Promise.allSettled([
+		nasdaq.extendedHours(sym, () => closePromise),
+		nasdaq.extendedLast(sym),
 		// The night print's reads: the quote page (held 30 s) and the calendar
 		// (five minutes, shared), only in the Night Session's hours.
-		night ? nasdaq.quote(sym) : Promise.resolve(undefined),
-		night ? nasdaq.marketCalendar() : Promise.resolve(undefined)
+		quotePromise ?? Promise.resolve(undefined),
+		night ? nasdaq.marketCalendar() : Promise.resolve(undefined),
+		closePromise
 	]);
-	if (table.status === 'rejected') throw table.reason;
-	const read = table.value;
-	if (!read || read.session === 'closed') return read;
 
-	const { close } = read;
+	// Unknown symbol (`assetClass` returned `null` before `/extended-trading`),
+	// or regular session.
+	if (table.status === 'fulfilled' && (!table.value || table.value.session === 'closed')) {
+		return table.value;
+	}
+
+	const read = table.status === 'fulfilled' ? table.value ?? undefined : undefined;
 	const day = chart.status === 'fulfilled' ? chart.value : undefined;
+	const close = (basis.status === 'fulfilled' ? basis.value : undefined) ?? read?.close;
 	const now = new Date();
+	const at = read?.at ?? now.getTime();
 
-	if (read.session === 'night') {
+	if (session === 'night' || read?.session === 'night') {
 		const stated = calendar.status === 'fulfilled' ? calendar.value : undefined;
 		const q = page.status === 'fulfilled' ? page.value : undefined;
 		const print =
@@ -320,9 +334,9 @@ export async function extendedHours(symbol: string): Promise<nasdaq.Extended | n
 				: undefined;
 		if (print) {
 			return {
-				symbol: read.symbol,
+				symbol: read?.symbol ?? sym,
 				session: 'night',
-				at: read.at,
+				at,
 				px: print.px,
 				...extendedMove('night', print.px, close, now),
 				tradedAt: print.tradedAt,
@@ -332,13 +346,20 @@ export async function extendedHours(symbol: string): Promise<nasdaq.Extended | n
 		}
 	}
 
+	if (table.status === 'rejected' && chart.status === 'rejected') {
+		throw chart.reason;
+	}
+
 	// The Night Session before its first trade keeps the evening's after-hours
 	// print, weighed and answered as one (`nasdaq.currentSession`).
-	const measured = read.session === 'night' ? 'post' : read.session;
-	const rest: nasdaq.Extended = { symbol: read.symbol, session: measured, at: read.at, refreshMs: read.refreshMs };
+	const rawSession = read && read.session !== 'closed' ? read.session : session;
+	const measured: 'pre' | 'post' = rawSession === 'night' ? 'post' : rawSession;
+	const basisFailed = basis.status === 'rejected' && !close;
+	const baseRefresh = basisFailed ? 5_000 : (read?.refreshMs ?? day?.refreshMs);
+	const rest: nasdaq.Extended = { symbol: read?.symbol ?? sym, session: measured, at, refreshMs: baseRefresh };
 	const picked = pickExtendedPrint({
 		session: measured,
-		table: { px: read.px, tradedAt: read.tradedAt },
+		table: read ? { px: read.px, tradedAt: read.tradedAt } : undefined,
 		chart: day?.last && { px: day.last.px, tradedAt: day.last.at, session: day.last.session },
 		sessionDate: extendedSessionDate(measured, close?.date, now),
 		closeMinute: day?.closeMinute,
@@ -350,9 +371,13 @@ export async function extendedHours(symbol: string): Promise<nasdaq.Extended | n
 		...rest,
 		px: picked.px,
 		...extendedMove(measured, picked.px, close, now),
-		volume: read.volume,
+		volume: read?.volume,
 		tradedAt: picked.tradedAt,
-		refreshMs: picked.from === 'chart' && day ? Math.max(day.refreshMs, read.refreshMs ?? 0) : read.refreshMs
+		refreshMs: basisFailed
+			? 5_000
+			: picked.from === 'chart' && day
+				? Math.max(day.refreshMs, read?.refreshMs ?? 0)
+				: baseRefresh
 	};
 }
 
