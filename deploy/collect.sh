@@ -38,8 +38,9 @@
 # `release.sh` only writes the ones you pass it, so the token survives every
 # deploy. Re-running this script is still safe at any time.
 #
-# An `INGEST_TOKEN` in the environment is taken as already in force on the VM:
-# it is neither compared with the VM's metadata nor written to it, so a caller
+# An `INGEST_TOKEN` in the environment or in Secret Manager
+# (`meridian-ingest-token`) is taken as already in force on the VM: it is
+# neither compared with the VM's metadata nor written to it, so a caller
 # without Compute access can run this. (Before, it was pushed to the VM.)
 
 set -euo pipefail
@@ -56,15 +57,17 @@ INGEST_PATH=/api/ingest/social
 SCHEDULE='0 * * * *'
 
 require_gcloud
-gcloud config set project "$PROJECT_ID" >/dev/null 2>&1
+if ! gcloud_uses_token_auth; then
+	gcloud config set project "$PROJECT_ID" >/dev/null 2>&1
+fi
 
 case "${1:-}" in
 	--off)
-		gcloud scheduler jobs pause "$JOB" --location="$REGION" && info "paused ${JOB}"
+		gcloud_project scheduler jobs pause "$JOB" --location="$REGION" --quiet && info "paused ${JOB}"
 		exit 0
 		;;
 	--on)
-		gcloud scheduler jobs resume "$JOB" --location="$REGION" && info "resumed ${JOB}"
+		gcloud_project scheduler jobs resume "$JOB" --location="$REGION" --quiet && info "resumed ${JOB}"
 		exit 0
 		;;
 esac
@@ -74,11 +77,10 @@ URL="$(site_url)" || true
 
 # ---- The token --------------------------------------------------------------
 #
-# Read what the VM already has, so re-running this does not invalidate a working
-# scheduler job. If there is none we mint one and set both sides, which is the
+# Resolve what is already in force (environment, Secret Manager, then VM
+# metadata), so re-running this does not invalidate a working scheduler job. If
+# there is none anywhere we mint one and set both sides, which is the
 # self-heal. Never fatal.
-
-current_token() { vm_meta env-INGEST_TOKEN; }
 
 mint() {
 	if command -v openssl >/dev/null 2>&1; then
@@ -89,11 +91,7 @@ mint() {
 	fi
 }
 
-# A token handed in through the environment is taken as already in force on the
-# VM: it is neither compared with the VM's metadata nor written to it. That is
-# how a session without Compute access (the jobs account) runs this script.
-SUPPLIED=${INGEST_TOKEN:+yes}
-TOKEN="${INGEST_TOKEN:-$(current_token || true)}"
+TOKEN="$(ingest_token)"
 
 # Reports what is actually in force; it never mints. A caller exporting the
 # output of this needs the token the scheduler is really sending, and printing
@@ -104,12 +102,14 @@ if [ "${1:-}" = "--print-token" ]; then
 	exit 0
 fi
 
+MINTED=''
 if [ -z "$TOKEN" ]; then
 	TOKEN="$(mint)"
+	MINTED=yes
 	info "minted a new ingest token"
 fi
 
-if [ -z "$SUPPLIED" ] && [ "$TOKEN" != "$(current_token)" ]; then
+if [ -n "$MINTED" ]; then
 	step "Setting the ingest token on ${VM}"
 	# One metadata key. The VM restarts the app to pick it up, which takes a
 	# few seconds; nothing else in its environment changes.
@@ -141,12 +141,12 @@ step "Scheduling the hourly collection"
 # neither accepts the other's.
 verb=create
 headers=--headers
-if gcloud scheduler jobs describe "$JOB" --location="$REGION" >/dev/null 2>&1; then
+if gcloud_project scheduler jobs describe "$JOB" --location="$REGION" --quiet >/dev/null 2>&1; then
 	verb=update
 	headers=--update-headers
 fi
 
-gcloud scheduler jobs "$verb" http "$JOB" \
+gcloud_project scheduler jobs "$verb" http "$JOB" \
 	--location="$REGION" \
 	--schedule="$SCHEDULE" \
 	--time-zone=UTC \
@@ -155,6 +155,7 @@ gcloud scheduler jobs "$verb" http "$JOB" \
 	"${headers}=${HEADER}=${TOKEN}" \
 	--attempt-deadline=120s \
 	--max-retry-attempts=3 \
+	--quiet \
 	>/dev/null
 
 info "${verb}d ${JOB} → ${INGEST_PATH}"
