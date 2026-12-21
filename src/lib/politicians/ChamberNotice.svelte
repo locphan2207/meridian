@@ -18,9 +18,9 @@
 	chamber's rows, and the sentence counting only what it has.
 -->
 <div class="notice" role="alert">
-	<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true">
-		<path d="M12 3 2 21h20z"></path>
-		<path d="M12 10v5M12 18v.5"></path>
+	<svg class="icon" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<path d="M9 2.25 1.5 15.75h15z"></path>
+		<path d="M9 7.5v3.75M9 13.5v.375"></path>
 	</svg>
 	<div class="copy">
 		<p class="title">{title}</p>
