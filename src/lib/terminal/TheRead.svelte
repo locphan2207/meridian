@@ -36,9 +36,9 @@
 
 	/*
 	 * Where the active check's finding card sits, in the sentence's box: under
-	 * the check's first line. The card is drawn beside the paragraph, not in
-	 * it, because below 768 the paragraph is clamped to three lines and clips
-	 * what overflows it — a card inside would be cut off on the last line.
+	 * the check's first line. Drawn beside the paragraph rather than inside
+	 * the button so it floats cleanly out of flow without inheriting underline
+	 * or inline layout.
 	 */
 	let anchor = $state<{ left: number; top: number }>();
 	let sentenceEl = $state<HTMLParagraphElement>();
@@ -48,31 +48,6 @@
 		const from = sentenceEl?.getBoundingClientRect();
 		if (box && from) anchor = { left: box.left - from.left, top: box.bottom - from.top + 4 };
 	}
-
-	/*
-	 * Below 768 the sentence is cut after three lines (owner, 20 November
-	 * 2026), the whole of it still in the DOM. A named check cut away with it
-	 * is a button nobody can see, so it leaves the tab order while it is
-	 * clipped — and returns when the width does and the sentence fits.
-	 */
-	$effect(() => {
-		const el = sentenceEl;
-		if (!el) return;
-		parts;
-		const sync = () => {
-			const limit = el.getBoundingClientRect().top + el.clientHeight;
-			const cut = el.scrollHeight > el.clientHeight + 1;
-			for (const b of el.querySelectorAll<HTMLButtonElement>('button.check')) {
-				const clipped = cut && b.getClientRects()[0].top >= limit - 1;
-				if (clipped) b.tabIndex = -1;
-				else b.removeAttribute('tabindex');
-			}
-		};
-		sync();
-		const ro = new ResizeObserver(sync);
-		ro.observe(el);
-		return () => ro.disconnect();
-	});
 
 	/* Where the stance's mark sits, 0 to 1 from the bearish end; none without a step. */
 	const at = $derived(read.step === undefined ? undefined : (read.step + 3) / 6);
@@ -280,21 +255,11 @@
 	}
 
 	/*
-	 * On a phone the sentence is cut after three lines, ending in an ellipsis
-	 * (owner, 20 November 2026): the drawer's tabs have to start on the first
-	 * screen, and the sentence's length is live data — a fourth line is 25px
-	 * the budget does not have. The full sentence is still in the DOM, so it is
-	 * all read aloud, and the Signals tab draws it whole.
+	 * On a phone the sentence wraps to completion (#462) rather than clamping
+	 * at three lines: the sentence is the product's signature editorial read
+	 * and states the basis `(on N of 11 checks)` that the compact meter hides
+	 * below 768, so cutting it mid-word broke both readability and provenance.
 	 */
-	@media (max-width: 767px) {
-		.sentence:not(.loading) {
-			display: -webkit-box;
-			-webkit-box-orient: vertical;
-			-webkit-line-clamp: 3;
-			line-clamp: 3;
-			overflow: hidden;
-		}
-	}
 
 	/*
 	 * The sentence's parts (#200). The stance is the answer: italic, and in
