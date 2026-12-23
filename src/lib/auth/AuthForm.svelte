@@ -217,13 +217,13 @@
 		align-items: center;
 		margin-bottom: 8px;
 		font-size: var(--text-row);
-		color: var(--accent);
+		color: var(--ink-secondary);
 		text-decoration: none;
 		transition: color var(--dur-hover) var(--ease);
 	}
 
 	.back:hover {
-		color: var(--accent-text);
+		color: var(--ink-body);
 	}
 
 	h2 {
@@ -261,13 +261,15 @@
 		color: var(--ink-label);
 	}
 
+	/* The page's accent is its primary button (#446 A2): the links beside it
+	   are ink, brightening under the pointer. */
 	.link {
 		font-size: var(--text-row);
-		color: var(--accent);
+		color: var(--ink-secondary);
 	}
 
 	.link:hover {
-		color: var(--accent-text);
+		color: var(--ink-body);
 	}
 
 	.row {
@@ -307,8 +309,8 @@
 	}
 
 	.checkbox input:checked + .box {
-		background: var(--accent);
-		border-color: var(--accent);
+		background: var(--ink-body);
+		border-color: var(--ink-body);
 	}
 
 	.checkbox input:focus-visible + .box {
@@ -343,13 +345,15 @@
 		color: var(--ink-label);
 	}
 
+	/* Body ink, underlined, inside a sentence in label ink. */
 	.switch a {
-		color: var(--accent);
-		text-decoration: none;
+		color: var(--ink-body);
+		text-decoration: underline;
+		text-decoration-color: var(--ink-line-strong);
 	}
 
 	.switch a:hover {
-		color: var(--accent-text);
+		text-decoration-color: var(--ink-body);
 	}
 
 	.aside {

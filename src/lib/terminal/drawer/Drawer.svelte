@@ -540,8 +540,9 @@
 		color: var(--ink-label);
 	}
 
+	/* An underline in body ink, as the nav's step is ink (#446 A2). */
 	.tab.active {
-		border-bottom-color: var(--accent);
+		border-bottom-color: var(--ink-body);
 		color: var(--ink-body);
 		font-weight: 600;
 	}
