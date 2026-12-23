@@ -68,12 +68,17 @@
 		flex: 1;
 	}
 
+	/* Ink, as ErrorPanel's "Try again" is (#446 A1, A2): the accent is kept
+	   for the selection and the primary action. */
 	.retry {
 		font-size: var(--text-ui);
-		color: var(--accent);
+		color: var(--ink-body);
+		text-decoration: underline;
+		text-decoration-color: var(--ink-line-strong);
+		text-underline-offset: 4px;
 	}
 
 	.retry:hover {
-		color: var(--accent-text);
+		text-decoration-color: currentColor;
 	}
 </style>

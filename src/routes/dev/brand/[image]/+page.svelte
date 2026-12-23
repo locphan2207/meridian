@@ -32,7 +32,7 @@
 			<path d="M0 380h760" />
 		</svg>
 		<Logo size={56} wordmarkSize={34} />
-		<h1>A terminal that tells you what it thinks.</h1>
+		<h1>A terminal that tells you what it thinks</h1>
 		<p class="site">meridianstock.app</p>
 	</div>
 {:else}

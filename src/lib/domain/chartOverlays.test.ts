@@ -391,7 +391,7 @@ describe('pin words', () => {
 		expect(pinLabel({ text: 'Holding. #bullish', about: '2026-11-12' })).toBe('Note · #bullish · Nov 12');
 		expect(pinLabel({ text: 'No view yet.', about: '2026-11-12' })).toBe('Note · Nov 12');
 		// The last tag counts, in any case.
-		expect(pinLabel({ text: '#bullish then #BEARISH', about: '2026-11-05' })).toBe('Note · #bearish · Nov 05');
+		expect(pinLabel({ text: '#bullish then #BEARISH', about: '2026-11-05' })).toBe('Note · #bearish · Nov 5');
 	});
 
 	it('names a stack by its count and its days', () => {

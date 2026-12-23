@@ -260,6 +260,12 @@ judges, up/down data and a label that cannot be pressed — an eyebrow, a view's
 label — never do (#426, which `check:ui` enforces); those are ink. A verdict is
 cobalt or terracotta, its own tokens, never `--up`/`--down` (21 December 2026;
 violet and amber from 19 December 2026).
+Of the things that can be pressed, only two a screen are drawn in it at
+rest (#446 A2, 23 December 2026): **the selection** — the open watchlist row,
+by its tint alone — and **the primary action**. A chosen nav item or range chip
+is `--surface-active` with body ink, an active tab an underline in body ink; links, icon buttons and outlined buttons
+are ink, brightening to body ink on hover; a hovered row is `--surface-hover`.
+Focus rings keep the accent.
 
 **Text clears WCAG AA, and `check:ui` measures it** (#187, November 2026). No
 label or caption is fainter than 60% ink: `--ink-tertiary` is 65% and
@@ -1208,6 +1214,31 @@ decision was made is not recoverable from the code.
   `--ink-line`, with the upstream's words under the title. No error state is
   red, uses `--up`/`--down`, or uses the accent. The banner grows to a second
   line at 390px rather than clipping it.
+- **2026-12-23 — The accent on the selection and the primary action only**
+  (#446 A2; `tokens.css`, `TopBar.svelte`, `BottomTabs.svelte`,
+  `Toolbar.svelte`, `WatchlistRow.svelte`, `ListHeader.svelte`,
+  `MarketMovers.svelte`, `RatesBlock.svelte`, `IndexFundsBlock.svelte`,
+  `ConvictionMeter.svelte`, `AccountMenu.svelte`, `Drawer.svelte`,
+  `AuthForm.svelte`). A review counted eight
+  things in cyan on the terminal — the active nav item, the open watchlist
+  row's bar and tint, the 3M chip, every "Try again", the rail's `+`, "Signal
+  Board →" and the outlined "Sign in" — and with eight, nothing stood out. The
+  accent now stays at rest on two: the open watchlist row, by its
+  `--accent-selected` tint (the 2px bar is gone: a tint across the rounded pill
+  reads at a glance where a bar bent round its corner is a sliver), and the
+  primary action (the rail's empty-state "Add the top eight", a lock's
+  upgrade button). The active nav item, top bar and bottom tabs alike, and the
+  active range chip are a new surface step, `--surface-active`, a step above
+  `--surface-hover`, in body ink; the drawer's active tab keeps its underline,
+  in body ink. The rail's `+`, "Signal Board →", the rail's
+  "Movers →" and "Macro ↗" and "Sign in" are ink, brightening on hover; the
+  rail's row hovers are `--surface-hover` rather than an accent wash, so cyan
+  in the rail means "open". The open rail's toggle is body ink. On the sign-in
+  and sign-up form the filled button is the accent and nothing else is: "Back
+  to terminal", "Show", "Forgot password?" and "Create an account" are ink,
+  and the checked box is body ink. Focus rings
+  keep the accent; "Try again" is A1's (`ErrorPanel`, `StaleBanner`).
+
 - **2026-12-21 — Buy and sell indicators move to the verdict pair**
   (`OwnershipTab.svelte`, `TransactionMark.svelte`, `TradeTable.svelte`,
   `TradeTimeline.svelte`, `AmountBar.svelte`). The owner confirmed that buys and

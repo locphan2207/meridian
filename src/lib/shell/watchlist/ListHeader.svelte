@@ -524,8 +524,9 @@
 		color: var(--ink-body);
 	}
 
+	/* Ink, as the other icons, a step brighter so the + is found (#446 A2). */
 	.icon.add {
-		color: var(--accent);
+		color: var(--ink-secondary);
 	}
 
 	/* ---- Rename -------------------------------------------------------- */

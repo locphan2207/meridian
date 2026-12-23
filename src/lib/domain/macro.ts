@@ -1,4 +1,4 @@
-import { readerClock } from './format';
+import { NONE, monthDay, readerClock } from './format';
 import { easternInstant, easternOf } from './intraday';
 
 /**
@@ -615,6 +615,34 @@ const MONTHS = [
 	'January', 'February', 'March', 'April', 'May', 'June',
 	'July', 'August', 'September', 'October', 'November', 'December'
 ];
+
+/** `2026-04-09` -> `Apr`; `''` when malformed. */
+export function macroMonthShort(iso: string): string {
+	const label = monthDay(iso);
+	return label === NONE ? '' : label.slice(0, 3);
+}
+
+/** The day numbers of a meeting, `5–6` or `9` for one day; `''` when malformed. */
+export function macroDayNumbers(start: string, end: string): string {
+	const s = monthDay(start).slice(4);
+	const e = monthDay(end).slice(4);
+	if (!s || !e || monthDay(start) === NONE || monthDay(end) === NONE) return '';
+	return s === e ? s : `${s}–${e}`;
+}
+
+/**
+ * A meeting's span, month once on the first day: `Sep 15–16`; a span over a
+ * month end carries both, `Apr 30–May 1`; one day is just `Sep 15`. Days are
+ * never zero-padded (`monthDay`).
+ */
+export function macroRange(start: string, end: string): string {
+	const first = monthDay(start);
+	if (first === NONE) return '';
+	if (!end || end === start) return first;
+	const last = monthDay(end);
+	if (last === NONE) return first;
+	return start.slice(5, 7) === end.slice(5, 7) ? `${first}–${last.slice(4)}` : `${first}–${last}`;
+}
 
 function monthOf(date: string): string {
 	return MONTHS[Number(date.slice(5, 7)) - 1] ?? '';
