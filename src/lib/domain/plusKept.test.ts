@@ -46,12 +46,12 @@ describe('the words', () => {
 		const lock = lockedListLock('Dividend', 12);
 		expect(lock.question).toBe('Dividend is kept');
 		expect(lock.line).toContain('12 names');
-		expect(lockedListLock('Dividend', 12, 'Dec 09 2026').line).toContain('Plus ended on Dec 09 2026');
+		expect(lockedListLock('Dividend', 12, 'Dec 9 2026').line).toContain('Plus ended on Dec 9 2026');
 	});
 
 	it('words the end day only when there is one', () => {
 		expect(endedOn(undefined)).toBeUndefined();
-		expect(endedOn(Date.UTC(2026, 11, 9, 18), LA)).toBe('Dec 09 2026');
+		expect(endedOn(Date.UTC(2026, 11, 9, 18), LA)).toBe('Dec 9 2026');
 	});
 
 	it('never ships a bracketed placeholder', () => {

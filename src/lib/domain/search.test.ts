@@ -110,7 +110,7 @@ describe('the Your notes group', () => {
 		const [row] = g.items;
 		expect(row.lead).toBe('NVDA');
 		expect(row.note).toEqual({ text: 'My thesis stands', highlight: 'THESIS' });
-		expect(row.meta).toMatch(/^Nov (29|30)$|^Dec 01$/);
+		expect(row.meta).toMatch(/^Nov (29|30)$|^Dec 1$/);
 		expect(row.action).toEqual({ to: 'note', symbol: 'NVDA', id: expect.any(String) });
 	});
 
@@ -166,7 +166,7 @@ describe('noteDateLabel', () => {
 		expect(noteDateLabel(at, now, 'UTC')).toBe('Nov 30');
 	});
 	it('carries the year only when it is not this one', () => {
-		expect(noteDateLabel(Date.UTC(2025, 5, 3, 12), now, 'UTC')).toBe('Jun 03 2025');
+		expect(noteDateLabel(Date.UTC(2025, 5, 3, 12), now, 'UTC')).toBe('Jun 3 2025');
 	});
 });
 

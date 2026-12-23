@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { ApiFomcMeeting } from '$lib/data/api';
 	import { NONE, monthDay } from '$lib/domain/format';
+	import { macroDayNumbers, macroMonthShort } from '$lib/domain/macro';
 	import { nextMeeting, offeredYears, openingYear, statusOf } from '$lib/domain/macro';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import Diamond from './Diamond.svelte';
@@ -81,9 +82,9 @@
 				{@const status = statusOf(m, today, meetings)}
 				<div class="row" class:past={status === 'past'} class:next={status === 'next'}>
 					<span class="month">
-						{#if status === 'next'}Next{:else}{monthDay(m.start).slice(0, 3)}{/if}
+						{#if status === 'next'}Next{:else}{macroMonthShort(m.start)}{/if}
 					</span>
-					<span class="days">{m.start.slice(8)}{m.end === m.start ? '' : `–${m.end.slice(8)}`}</span>
+					<span class="days">{macroDayNumbers(m.start, m.end)}</span>
 					<span class="detail">
 						{#if m.note}
 							{m.note}

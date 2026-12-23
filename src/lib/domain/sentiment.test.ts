@@ -269,12 +269,12 @@ describe("short interest is finviz's: shares, percent of float, days to cover", 
 		const s = of({ percentOfFloat: 17.26, floatShares: 950.54e6, daysToCover: 6.53, settlementDate: '2026-10-15' });
 		expect(s.shortShares).toBe('164.1M');
 		expect(s.shortFloat).toBe('17.26% of float');
-		expect(shortNote(s)).toBe('6.5 days to cover · settled Oct 15 · finviz, Nov 06');
+		expect(shortNote(s)).toBe('6.5 days to cover · settled Oct 15 · finviz, Nov 6');
 	});
 
 	it('leaves the settlement out when no Nasdaq report matched, and days to cover when finviz printed none', () => {
-		expect(shortNote(of({ percentOfFloat: 17.26, daysToCover: 6.53 }))).toBe('6.5 days to cover · finviz, Nov 06');
-		expect(shortNote(of({}))).toBe('finviz, Nov 06');
+		expect(shortNote(of({ percentOfFloat: 17.26, daysToCover: 6.53 }))).toBe('6.5 days to cover · finviz, Nov 6');
+		expect(shortNote(of({}))).toBe('finviz, Nov 6');
 	});
 
 	it('is a dash and no note with no finviz row', () => {

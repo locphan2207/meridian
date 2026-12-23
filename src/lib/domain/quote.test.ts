@@ -202,13 +202,13 @@ describe('quoteView grid', () => {
 
 	it('flags a projected earnings date and keeps the date free of the qualifier', () => {
 		const cell = quoteView(view({ earnings: { date: '2027-02-04', hour: '', estimated: true } })).strip.find((c) => c.k === 'Earnings');
-		expect(cell?.v).toBe('Feb 04');
+		expect(cell?.v).toBe('Feb 4');
 		expect(cell?.estimated).toBe(true);
 	});
 
 	it('leaves a confirmed earnings date unflagged', () => {
 		const cell = quoteView(view({ earnings: { date: '2027-02-04', hour: 'time-after-hours' } })).strip.find((c) => c.k === 'Earnings');
-		expect(cell?.v).toBe('Feb 04');
+		expect(cell?.v).toBe('Feb 4');
 		expect(cell?.estimated).toBeUndefined();
 	});
 

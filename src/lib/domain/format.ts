@@ -298,7 +298,8 @@ export function yieldPct(percent: number | undefined): string {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /**
- * `2026-08-27` -> `Aug 27`, matching the earnings dates already in the dataset.
+ * `2026-08-27` -> `Aug 27`, `2026-04-09` -> `Apr 9` (never zero-padded, so a day
+ * reads the same wherever it sits), matching the earnings dates already in the dataset.
  *
  * Split rather than parsed. `new Date('2026-08-27')` is midnight *UTC*, so
  * formatting it anywhere west of Greenwich renders the day before — which for a
@@ -307,7 +308,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export function monthDay(isoDate: string): string {
 	const [y, m, d] = (isoDate ?? '').split('-').map(Number);
 	if (!y || !m || !d || m < 1 || m > 12) return NONE;
-	return `${MONTHS[m - 1]} ${String(d).padStart(2, '0')}`;
+	return `${MONTHS[m - 1]} ${d}`;
 }
 
 /**
@@ -326,5 +327,5 @@ export function monthDay(isoDate: string): string {
 export function monthDayYear(isoDate: string): string {
 	const [y, m, d] = (isoDate ?? '').split('-').map(Number);
 	if (!y || !m || !d || m < 1 || m > 12) return NONE;
-	return `${MONTHS[m - 1]} ${String(d).padStart(2, '0')} ${y}`;
+	return `${MONTHS[m - 1]} ${d} ${y}`;
 }
