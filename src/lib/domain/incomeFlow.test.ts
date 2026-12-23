@@ -13,6 +13,7 @@ import {
 	type LabelLine,
 	type PlacedNode
 } from './incomeFlow';
+import { SAMPLE_INCOME } from '$lib/data/samples';
 import { segmentsOf } from './incomeSegments';
 import { incomeStatementOf, type CompanyFacts } from './incomeStatement';
 
@@ -390,6 +391,95 @@ describe('layout', () => {
 		const l = layout(graph(real('JPM')), { orientation: 'down', width: 200, fold: true });
 		expect(l.overflow).toBe(true);
 		expect(l.width).toBeGreaterThan(200);
+	});
+
+	describe('down at 390px: labels keep clear of ribbons, bars and each other (#446)', () => {
+		// The phone's chart box at 390 and its 13px labels, as IncomeFlow.svelte measures them.
+		const W = 334;
+		const sc = 13 / 11;
+		const type = { lineHeight: Math.round(13 * sc), glyph: { name: 6.3 * sc, value: 7.2 * sc, detail: 5.6 * sc } };
+		const glyph: Record<LabelLine['kind'], number> = { ...type.glyph, callout: type.glyph.detail };
+		const lh = type.lineHeight;
+		type Rect = { x: number; y: number; w: number; h: number };
+		const boxOf = (n: PlacedNode): Rect => ({
+			x: n.labelBox.x,
+			y: n.labelBox.y - lh + 3,
+			w: Math.max(...n.labelBox.lines.map((l) => l.text.length * glyph[l.kind])),
+			h: n.labelBox.lines.length * lh
+		});
+		/** Points along both edges of a ribbon's path, its straight runs and its curves. */
+		const along = (d: string): [number, number][] => {
+			const out: [number, number][] = [];
+			let at: [number, number] = [0, 0];
+			for (const [, cmd, args] of d.matchAll(/([MLC])([^MLCZ]*)/g)) {
+				const ps = [...args.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])] as [number, number]);
+				if (cmd === 'M') at = ps[0];
+				else if (cmd === 'L') {
+					for (let t = 0; t <= 1; t += 0.05) out.push([at[0] + (ps[0][0] - at[0]) * t, at[1] + (ps[0][1] - at[1]) * t]);
+					at = ps[0];
+				} else {
+					const [b, c, e] = ps;
+					for (let t = 0; t <= 1; t += 0.02) {
+						const u = 1 - t;
+						const f = (i: 0 | 1) => u * u * u * at[i] + 3 * u * u * t * b[i] + 3 * u * t * t * c[i] + t * t * t * e[i];
+						out.push([f(0), f(1)]);
+					}
+					at = e;
+				}
+			}
+			return out;
+		};
+		const gapTo = (r: Rect, [x, y]: [number, number]) =>
+			Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h));
+		const meet = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+		const renamed = (g: FlowGraph, id: string, label: string): FlowGraph => ({
+			...g,
+			nodes: g.nodes.map((n) => (n.id === id ? { ...n, label } : n))
+		});
+		const sample = buildGraph(SAMPLE_INCOME.statement!, SAMPLE_INCOME.segments).graph!;
+		const phone = [
+			['the Plus sample', sample] as const,
+			['a long cost name', renamed(sample, 'cogs', 'Cost of goods and services sold')] as const,
+			['a very long expense name', renamed(sample, 'opex', 'Selling, general and administrative expenses')] as const,
+			...cases
+		];
+
+		it.each(phone)('%s: no label comes within 8px of a ribbon, or meets a bar or another label', (_, g) => {
+			const l = layout(g, { orientation: 'down', width: W, fold: true, crossLen: 150, ...type });
+			const boxes = l.nodes.map((n) => [n.id, boxOf(n)] as const);
+			const points = l.links.map((k) => along(k.d));
+			for (const [id, box] of boxes) {
+				const nearest = Math.min(...points.flat().map((p) => gapTo(box, p)));
+				expect(nearest, `${id}'s label against the ribbons`).toBeGreaterThanOrEqual(7.9);
+				for (const [other, b] of boxes) if (other !== id) expect(meet(box, b), `${id} and ${other}`).toBe(false);
+				for (const n of l.nodes) expect(meet(box, n), `${id}'s label on ${n.id}'s bar`).toBe(false);
+			}
+		});
+
+		it('a long name takes more lines, never a wider one than its longest word', () => {
+			const l = layout(renamed(sample, 'opex', 'Selling, general and administrative expenses'), {
+				orientation: 'down',
+				width: W,
+				fold: true,
+				crossLen: 150,
+				...type
+			});
+			const names = l.nodes.find((n) => n.id === 'opex')!.labelBox.lines.filter((x) => x.kind === 'name');
+			expect(names.map((x) => x.text)).toEqual(['Selling,', 'general and', 'administrative', 'expenses']);
+		});
+
+		it('a ribbon falls straight past its row\'s labels before it turns', () => {
+			const l = layout(sample, { orientation: 'down', width: W, fold: true, crossLen: 150, ...type });
+			const gross = l.nodes.find((n) => n.id === 'gross')!;
+			const ribbon = l.links.find((k) => k.id === 'gross>opex')!;
+			// M at the bar's foot, then a straight run down to below the label, then the curve.
+			const [, m, line] = ribbon.d.match(/^M([\d.]+,[\d.]+) L([\d.]+,[\d.]+) C/)!;
+			const [mx, my] = m.split(',').map(Number);
+			const [lx, ly] = line.split(',').map(Number);
+			expect(lx).toBe(mx);
+			expect(my).toBe(gross.y + gross.h);
+			expect(ly).toBeGreaterThanOrEqual(boxOf(gross).y + boxOf(gross).h + 8);
+		});
 	});
 
 	it('ribbons are keyed by their ends, so a re-layout keeps the same elements', () => {
