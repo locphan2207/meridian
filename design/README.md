@@ -796,7 +796,7 @@ Five, and each has a stance rather than just an appearance:
 | **Empty** | Offer the first action ("Add the top eight"), not an apology |
 | **No matches** | Name the filter causing it and offer to drop *that one filter* |
 | **Stale feed** | Notice-yellow banner (`--notice`; red is a price loss, terracotta a bearish verdict), pulsing dot, Retry. Values stay visible at reduced opacity and stop updating; Signal Read keeps its last sentence with an "as of" stamp |
-| **Error** | Scope it to the panel that failed. The rest of the terminal keeps working |
+| **Error** | Scope it to the panel that failed. The rest of the terminal keeps working. Never red; under the stale banner a muted line, alone a neutral box (History, 2026-12-23) |
 
 The last one matters most: a single dead upstream must never take the screen with
 it. Every panel degrades on its own.
@@ -1196,6 +1196,18 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-23 — A failure is never red, and the stale banner speaks once**
+  (#446 A1; `ui/ErrorPanel.svelte`, `domain/errorState.ts`). Every failed
+  panel drew a box with a red border from a colour literal, so a failure read
+  as a loss — red means a price went down — and one outage put six boxes on
+  the terminal, all louder than the banner that explained them. The rule now:
+  while the stale banner is up, the banner is the one message and each panel
+  is one muted line (its title, the upstream's words on hover) with a plain
+  "Try again" link; a panel that fails while the banner is down — its own
+  upstream, nothing else on screen to explain it — draws a box in the neutral
+  `--ink-line`, with the upstream's words under the title. No error state is
+  red, uses `--up`/`--down`, or uses the accent. The banner grows to a second
+  line at 390px rather than clipping it.
 - **2026-12-21 — Buy and sell indicators move to the verdict pair**
   (`OwnershipTab.svelte`, `TransactionMark.svelte`, `TradeTable.svelte`,
   `TradeTimeline.svelte`, `AmountBar.svelte`). The owner confirmed that buys and
