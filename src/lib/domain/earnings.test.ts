@@ -413,13 +413,13 @@ describe('the bar cards’ words', () => {
 });
 
 describe('earningsCaveats', () => {
-	it('keeps the four points, word for word, one each', () => {
+	it('keeps the four points, one each, the chain pointing at the straddle', () => {
 		const list = earningsCaveats(alignmentText(true, false), false);
 		expect(list).toEqual([
 			'Moves are closing prices around the print, measured from the last close before it. A gap is that close to the next open.',
 			'Past reports carry no published session, so the windows are aligned to the busier of the report day and the next session, by volume, since none is scheduled.',
 			'No keyless source publishes a revenue consensus, so the next print shows its EPS estimate only.',
-			"Each expiry's expected move is on the Option chain tab."
+			'What the options market charges for a move, the at-the-money straddle, is on the Option chain tab.'
 		]);
 	});
 

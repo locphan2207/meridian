@@ -521,10 +521,14 @@ export function alignmentText(fromVolume: boolean, unread: boolean): string {
 }
 
 /**
- * The tab's caveats, one point each (#242). The words are the paragraph they
- * replace, unchanged: what a move is, which session it is measured from (and,
- * while Nasdaq's surprise table is silent, where the report days came from),
- * why there is no revenue consensus, and where the expected move lives.
+ * The tab's caveats, one sentence or two each: what a move is, which session
+ * it is measured from (and, while Nasdaq's surprise table is silent, where
+ * the report days came from), why there is no revenue consensus, and where
+ * the market's price for a move lives. The tab sets them as one paragraph
+ * under the whole strip (#446), since every one is about all four quarters.
+ * The last pointed at "each expiry's expected move" until the chain lost its
+ * implied vol (26 November 2026); the chain tab now shows the at-the-money
+ * straddle in its place, and the note names that.
  */
 export function earningsCaveats(alignment: string, fromCalendar: boolean): string[] {
 	return [
@@ -534,6 +538,6 @@ export function earningsCaveats(alignment: string, fromCalendar: boolean): strin
 			? ["Report days are read off Nasdaq's earnings calendar, because its surprise table is not answering."]
 			: []),
 		'No keyless source publishes a revenue consensus, so the next print shows its EPS estimate only.',
-		"Each expiry's expected move is on the Option chain tab."
+		'What the options market charges for a move, the at-the-money straddle, is on the Option chain tab.'
 	];
 }
