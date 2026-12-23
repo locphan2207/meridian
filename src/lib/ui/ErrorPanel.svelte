@@ -23,14 +23,14 @@
 -->
 {#if form === 'line'}
 	<!-- The upstream's words ride on the title, as the banner's do. -->
-	<div class="error line" role="status" title={words}>
+	<div class="error line" data-error="line" role="status" title={words}>
 		<span class="title">{title}</span>
 		{#if onretry}
 			<button class="retry" onclick={onretry}>Try again</button>
 		{/if}
 	</div>
 {:else}
-	<div class="error box" role="alert">
+	<div class="error box" data-error="box" role="alert">
 		<p class="title">{title}</p>
 		{#if words}
 			<p class="detail">{words}</p>

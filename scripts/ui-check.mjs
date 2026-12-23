@@ -629,8 +629,11 @@ async function suiteError(browser) {
 		 * which meant it would have gone green for a page whose panels had all
 		 * silently rendered em dashes — the exact failure it exists to catch.
 		 */
-		const banner = await page.locator('[role="status"]').count();
-		const alerts = await page.locator('[role="alert"]').count();
+		// A panel under the stale banner is a quiet `role="status"` line, not an
+		// alert (#446), so the banner is a status that is not an ErrorPanel, and
+		// an ErrorPanel is either of its two forms.
+		const banner = await page.locator('[role="status"]:not([data-error])').count();
+		const alerts = await page.locator('[data-error]').count();
 
 		if (name === 'terminal') {
 			// The shell-level degradation: banner up, values dimmed, chip flipped.
@@ -1903,7 +1906,7 @@ async function phoneTabs(page, where, log) {
 			);
 			await page
 				.waitForSelector(
-					'section[aria-label="Income statement"] :is(.sankey, .stated, [role="alert"], .lock)',
+					'section[aria-label="Income statement"] :is(.sankey, .stated, [data-error], .lock)',
 					{ timeout: 30000 }
 				)
 				.catch(() => {});
@@ -5128,7 +5131,7 @@ async function suiteContrast(browser) {
 		await sleep(2500);
 		if (tab === 'earnings') {
 			await page
-				.waitForSelector('section[aria-label="Income statement"] :is(.sankey, .stated, [role="alert"])', {
+				.waitForSelector('section[aria-label="Income statement"] :is(.sankey, .stated, [data-error])', {
 					timeout: 30000
 				})
 				.catch(() => {});
