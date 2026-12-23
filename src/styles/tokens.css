@@ -340,7 +340,7 @@
 	/* The measure (#198, 14 November 2026): every figure that is not the
 	 * headline price — prices, changes and percentages in rows and tiles,
 	 * counts, volumes, caps, timestamps, axis labels, keyboard hints — and the
-	 * small uppercase labels, eyebrows and column heads. Three roles: the serif
+	 * small labels, eyebrows and column heads. Three roles: the serif
 	 * says the opinion, the mono gives the measurement, the grotesque is
 	 * everything in between. Never a ticker symbol in a row, a sentence, a name
 	 * or a word; the quote header's symbol and price stay `--font-display`.

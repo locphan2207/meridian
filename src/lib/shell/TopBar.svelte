@@ -92,7 +92,7 @@
 	.search {
 		display: flex;
 		align-items: center;
-		gap: 7px;
+		gap: 8px;
 		height: 28px;
 		width: 190px;
 		padding: 0 8px 0 10px;
@@ -119,7 +119,7 @@
 	.hotkey {
 		font-family: var(--font-num);
 		flex: none;
-		padding: 1px 5px;
+		padding: 1px 4px;
 		border-radius: var(--r-tag);
 		background: var(--ink-hover);
 		color: var(--ink-label);
@@ -141,7 +141,7 @@
 		gap: 6px;
 		font-size: var(--text-ui);
 		white-space: nowrap;
-		padding: 5px 10px;
+		padding: 4px 10px;
 		border-radius: var(--r-control);
 		color: var(--ink-tertiary);
 		text-decoration: none;
@@ -207,7 +207,7 @@
 
 		/* Five views since Congress: the items give up 2px a side. */
 		.nav-item {
-			padding: 5px 8px;
+			padding: 4px 8px;
 		}
 
 		.plus-chip {
@@ -273,8 +273,8 @@
 		}
 
 		.nav-item {
-			gap: 5px;
-			padding: 5px 5px;
+			gap: 4px;
+			padding: 4px 4px;
 		}
 
 		.long {

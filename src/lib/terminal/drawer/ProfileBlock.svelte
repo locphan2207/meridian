@@ -301,7 +301,7 @@
 	.titles {
 		display: flex;
 		flex-direction: column;
-		gap: 5px;
+		gap: 4px;
 		min-width: 0;
 	}
 
@@ -342,8 +342,6 @@
 	dt {
 		font-family: var(--font-num);
 		font-size: var(--text-label);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 

@@ -404,8 +404,6 @@
 	}
 
 	.what {
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 		transition: color var(--dur-hover) var(--ease);
 	}

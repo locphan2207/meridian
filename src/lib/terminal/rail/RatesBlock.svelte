@@ -126,7 +126,7 @@
 		justify-content: space-between;
 		gap: 10px;
 		margin: 0 12px;
-		padding: 5px 0;
+		padding: 4px 0;
 		border-bottom: 1px solid var(--ink-line-faint);
 		font-size: var(--text-row);
 	}

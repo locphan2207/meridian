@@ -256,7 +256,7 @@
 		align-items: baseline;
 		gap: 6px;
 		height: 32px;
-		padding: 0 11px;
+		padding: 0 12px;
 		border-radius: var(--r-control);
 		font-size: var(--text-ui);
 		line-height: 32px;
@@ -297,7 +297,7 @@
 		align-items: center;
 		gap: 6px;
 		height: 32px;
-		padding: 0 11px;
+		padding: 0 12px;
 		border-radius: var(--r-control);
 		box-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.16);
 		font-size: var(--text-ui);

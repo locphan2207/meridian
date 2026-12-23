@@ -69,7 +69,7 @@
 
 	/**
 	 * The four sources as one quiet line under the sentence (#241), replacing
-	 * the right-aligned uppercase stack. A source that failed is named, in a
+	 * the right-aligned stack. A source that failed is named, in a
 	 * brighter ink, rather than hidden.
 	 */
 	const sources = $derived(macroSources(view?.partial ?? []));

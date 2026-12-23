@@ -44,21 +44,19 @@
 		display: flex;
 		align-items: flex-end;
 		gap: 24px;
-		padding: 13px 16px 12px;
+		padding: 12px 16px 12px;
 	}
 
 	.copy {
 		display: flex;
 		flex-direction: column;
-		gap: 5px;
+		gap: 4px;
 		min-width: 0;
 	}
 
 	.eyebrow {
 		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 

@@ -490,14 +490,14 @@
 	.dot {
 		width: 8px;
 		height: 8px;
-		margin-top: 5px;
+		margin-top: 4px;
 		border-radius: 50%;
 		background: var(--ink-mark);
 	}
 
 	.body {
 		display: grid;
-		gap: 7px;
+		gap: 8px;
 		min-width: 0;
 		padding-bottom: 18px;
 	}
@@ -529,8 +529,6 @@
 	.editing {
 		font-family: var(--font-num);
 		font-size: var(--text-label);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 
@@ -593,7 +591,7 @@
 		margin-left: auto;
 		font-family: var(--font-num);
 		font-size: var(--text-label);
-		padding: 1px 5px;
+		padding: 1px 4px;
 		border-radius: var(--r-tag);
 		background: var(--ink-hover);
 		color: var(--ink-label);
@@ -730,7 +728,7 @@
 		display: inline-flex;
 		align-items: center;
 		min-height: var(--target);
-		padding: 5px 14px;
+		padding: 4px 14px;
 		border-radius: var(--r-control);
 		font-size: var(--text-control);
 		text-decoration: none;

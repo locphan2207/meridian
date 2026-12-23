@@ -247,7 +247,7 @@
 		align-items: center;
 		gap: 6px;
 		height: 30px;
-		padding: 0 11px;
+		padding: 0 12px;
 		border-radius: var(--r-control);
 		border: 1px solid var(--ink-line-strong);
 		font-size: var(--text-ui);
@@ -295,7 +295,7 @@
 		}
 
 		.price {
-			gap: 5px;
+			gap: 4px;
 		}
 
 		.change {

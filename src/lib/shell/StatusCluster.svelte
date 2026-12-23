@@ -70,7 +70,7 @@
 	.session {
 		display: flex;
 		align-items: center;
-		gap: 5px;
+		gap: 4px;
 		white-space: nowrap;
 	}
 

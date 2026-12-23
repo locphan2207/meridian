@@ -201,7 +201,7 @@
 	.skeleton-row {
 		display: flex;
 		flex-direction: column;
-		gap: 7px;
+		gap: 8px;
 		padding: 16px 0;
 	}
 

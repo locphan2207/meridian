@@ -79,7 +79,7 @@
 	.ghost {
 		min-height: var(--target);
 		font-size: var(--text-row);
-		padding: 5px 11px;
+		padding: 4px 12px;
 		border-radius: var(--r-control);
 		border: 1px solid var(--ink-line-strong);
 		color: var(--ink-value);

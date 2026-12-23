@@ -228,7 +228,7 @@
 		grid-template-columns: minmax(min-content, 1fr) minmax(40px, 96px) 7.5ch;
 		gap: 0 6px;
 		align-items: center;
-		padding: 5px 0;
+		padding: 4px 0;
 		border-bottom: 1px solid var(--ink-line-faint);
 	}
 
@@ -322,7 +322,7 @@
 	   Newsreader, as Signal Read is. */
 	.sentence {
 		margin: 0;
-		padding: 9px 12px 2px;
+		padding: 8px 12px 2px;
 		font-family: var(--font-display);
 		font-size: var(--text-body);
 		line-height: 1.3;

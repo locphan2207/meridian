@@ -689,19 +689,19 @@
 		 * the right edge — Option chain is always one — are dragged for as
 		 * well as tapped.
 		 *
-		 * The 13px is cheap: the panel takes the height its content needs and
+		 * The 12px is cheap: the panel takes the height its content needs and
 		 * the column scrolls past 2,800px anyway — the bar costs scroll
 		 * position, not a squeezed panel.
 		 */
 		.tabbar {
 			/* The first tab's word on the page's left edge: a tab carries
-			   13px of its own each side. */
-			padding: 0 calc(var(--phone-gutter) - 13px);
+			   12px of its own each side. */
+			padding: 0 calc(var(--phone-gutter) - 12px);
 		}
 
 		.tab {
 			font-size: var(--text-figure);
-			padding: 0 13px;
+			padding: 0 12px;
 		}
 
 		/*

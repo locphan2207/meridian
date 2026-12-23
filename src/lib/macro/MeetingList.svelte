@@ -166,7 +166,7 @@
 	.years button {
 		min-width: var(--target);
 		min-height: max(var(--target), 28px);
-		padding: 0 11px;
+		padding: 0 12px;
 		border-radius: var(--r-control);
 		font-size: var(--text-caption);
 		color: var(--ink-secondary);
@@ -236,7 +236,7 @@
 	.detail {
 		display: flex;
 		align-items: center;
-		gap: 7px;
+		gap: 8px;
 		min-width: 0;
 		color: var(--ink-secondary);
 	}

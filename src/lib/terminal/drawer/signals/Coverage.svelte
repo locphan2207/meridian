@@ -124,7 +124,7 @@
 	.verdict-line {
 		display: flex;
 		align-items: baseline;
-		gap: 9px;
+		gap: 8px;
 	}
 
 	.verdict {

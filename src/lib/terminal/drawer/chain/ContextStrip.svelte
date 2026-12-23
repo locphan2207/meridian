@@ -105,7 +105,7 @@
 	}
 
 	.v {
-		margin-top: 5px;
+		margin-top: 4px;
 		font-family: var(--font-num);
 		font-size: var(--text-hero-stat);
 		line-height: 1.1;

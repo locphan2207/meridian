@@ -45,7 +45,7 @@
 		bid: 'Bid',
 		ask: 'Ask'
 	};
-	/* A phone's column is about 74px, and "OPEN INT" at its type ran past it
+	/* A phone's column is about 74px, and "Open int" at its type ran past it
 	 * into the strike's head: two words there, named in full to a reader. */
 	const SHORT: Partial<Record<Col, string>> = { vol: 'Vol', oi: 'OI', chg: 'Chg' };
 	const CALL_COLS: Col[] = ['last', 'chg', 'vol', 'oi', 'bid', 'ask'];
@@ -200,8 +200,6 @@
 		padding: 0 6px;
 		font-family: var(--font-num);
 		font-size: var(--text-tag);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
 		text-align: right;
 		white-space: nowrap;
 		color: var(--ink-label);
@@ -273,7 +271,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: 5px;
+		gap: 4px;
 		font-family: var(--font-num);
 		font-size: var(--text-caption);
 		font-weight: 600;
@@ -309,8 +307,6 @@
 	.spot-label {
 		font-family: var(--font-num);
 		font-size: var(--text-label);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 

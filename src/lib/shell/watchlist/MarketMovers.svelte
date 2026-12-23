@@ -40,7 +40,7 @@
 
 	<div class="cols">
 		<div class="col">
-			<span class="col-label" data-dir="up">GAINERS</span>
+			<span class="col-label" data-dir="up">Gainers</span>
 			{#each gainers as row (row.symbol)}
 				<button class="line" onclick={() => onselect(row.symbol)}>
 					<span>{row.symbol}</span>
@@ -50,7 +50,7 @@
 		</div>
 
 		<div class="col">
-			<span class="col-label" data-dir="down">LOSERS</span>
+			<span class="col-label" data-dir="down">Losers</span>
 			{#each losers as row (row.symbol)}
 				<button class="line" onclick={() => onselect(row.symbol)}>
 					<span>{row.symbol}</span>
@@ -92,7 +92,7 @@
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 0 8px;
-		padding: 0 10px 9px;
+		padding: 0 10px 8px;
 	}
 
 	.col {
@@ -103,7 +103,6 @@
 	.col-label {
 		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
 	}
 
 	.line {

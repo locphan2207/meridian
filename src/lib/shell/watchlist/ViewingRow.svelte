@@ -73,7 +73,7 @@
 		/* 10px above and none under the eyebrow, not 6 and 4: the rail's scroller
 		   clips the dismiss's 24px hit area, so its centre needs 12px of room
 		   above it. The row's height is the same. */
-		padding: 10px 10px 7px;
+		padding: 10px 10px 8px;
 		/* Dashed, not solid: the selected-row rail is a commitment, this isn't. */
 		border-left: 2px dashed var(--accent);
 		background: rgb(var(--accent-rgb) / 0.05);
@@ -89,8 +89,6 @@
 		font-family: var(--font-num);
 		font-size: var(--text-tag);
 		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 
@@ -178,10 +176,10 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: 5px;
+		gap: 4px;
 		width: 100%;
 		height: 24px;
-		margin-top: 7px;
+		margin-top: 8px;
 		border: 1px solid var(--accent);
 		border-radius: var(--r-chip);
 		color: var(--accent);

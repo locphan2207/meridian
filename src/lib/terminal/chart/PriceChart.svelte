@@ -1020,7 +1020,7 @@
 		left: calc(var(--x) + 12px);
 		display: grid;
 		gap: 1px;
-		padding: 6px 9px;
+		padding: 6px 8px;
 		background: var(--raised);
 		border: 1px solid var(--ink-line);
 		border-radius: var(--r-chip);
@@ -1118,7 +1118,7 @@
 
 	.pin-head.stack {
 		width: auto;
-		padding: 0 5px;
+		padding: 0 4px;
 	}
 
 	.pin-head b {

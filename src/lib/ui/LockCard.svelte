@@ -9,7 +9,7 @@
 
 <script lang="ts">
 	/**
-	 * The one lock card (#359), wherever a Plus feature is: a PLUS eyebrow
+	 * The one lock card (#359), wherever a Plus feature is: a Plus eyebrow
 	 * with a lock, a question about this name in the display face, one line
 	 * on what the feature shows, a primary button and "What's in Plus". It is
 	 * the whole of a locked feature's surface — nothing of the feature is
@@ -118,8 +118,6 @@
 		color: var(--ink-label);
 		font-size: var(--text-label);
 		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 	}
 
 	.question {

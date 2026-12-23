@@ -251,7 +251,7 @@
 	   the magnifier's 4. Below 768 the session word is its neighbour, as before. */
 	@media (min-width: 768px) and (max-width: 1023px) {
 		.avatar.named {
-			margin-left: 9px;
+			margin-left: 8px;
 		}
 	}
 
@@ -306,7 +306,7 @@
 		gap: 12px;
 		text-align: left;
 		text-decoration: none;
-		padding: 7px 8px;
+		padding: 8px 8px;
 		border-radius: var(--r-chip);
 		color: var(--ink-secondary);
 		transition: background var(--dur-hover) var(--ease);

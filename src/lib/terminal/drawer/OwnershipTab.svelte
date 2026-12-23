@@ -479,7 +479,7 @@
 
 	.segmented button {
 		height: 28px;
-		padding: 0 11px;
+		padding: 0 12px;
 		border-radius: var(--r-chip);
 		font-size: var(--text-small);
 		white-space: nowrap;
@@ -648,8 +648,6 @@
 		border-top: none;
 		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 
@@ -876,7 +874,7 @@
 		.table.institutional .row {
 			grid-template-columns: minmax(0, 1fr) auto auto;
 			gap: 3px 8px;
-			padding: 9px 4px;
+			padding: 8px 4px;
 		}
 
 		.row.header {

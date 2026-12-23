@@ -51,7 +51,7 @@
 
 	.segment {
 		height: 28px;
-		padding: 0 11px;
+		padding: 0 12px;
 		font-size: var(--text-small);
 		white-space: nowrap;
 		border-radius: var(--r-chip);

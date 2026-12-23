@@ -168,7 +168,7 @@
 	.facts {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
-		gap: 5px 14px;
+		gap: 4px 14px;
 		margin: 10px 0 0;
 		font-size: var(--text-small);
 	}
@@ -209,8 +209,6 @@
 	.sector {
 		font-family: var(--font-num);
 		font-size: var(--text-tag);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 
@@ -249,7 +247,7 @@
 		 * is one. The name beside it is the cell that gives the room back. */
 		grid-template-columns: auto calc(46px * var(--type-scale) + 4 * var(--type-lift)) minmax(0, 1fr) auto;
 		align-items: center;
-		gap: 7px;
+		gap: 8px;
 		padding: 2px 10px;
 	}
 

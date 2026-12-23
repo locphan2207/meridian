@@ -52,14 +52,12 @@
 		padding: 6px 10px 4px;
 		font-family: var(--font-num);
 		font-size: var(--text-label);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 
 	.item {
 		min-height: var(--target);
-		padding: 7px 10px;
+		padding: 8px 10px;
 		border-radius: var(--r-control);
 		text-align: left;
 		font-size: var(--text-ui);

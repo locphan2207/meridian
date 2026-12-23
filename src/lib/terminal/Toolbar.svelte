@@ -220,7 +220,7 @@
 	.segment {
 		font-family: var(--font-num);
 		font-size: var(--text-small);
-		padding: 3px 9px;
+		padding: 3px 8px;
 		border-radius: 6px;
 		color: var(--ink-tertiary);
 		transition:
@@ -247,7 +247,7 @@
 	.mean {
 		display: inline-flex;
 		align-items: center;
-		gap: 7px;
+		gap: 8px;
 		height: 28px;
 		padding: 0 10px;
 		border-radius: var(--r-chip);

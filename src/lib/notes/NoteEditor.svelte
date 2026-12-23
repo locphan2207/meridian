@@ -232,7 +232,7 @@
 		box-sizing: border-box;
 		min-height: 96px;
 		margin: 0;
-		padding: 12px 13px;
+		padding: 12px 12px;
 		border: 0;
 		font-family: var(--font-ui);
 		font-size: var(--text-input);
@@ -336,7 +336,7 @@
 		align-items: center;
 		gap: 8px;
 		min-height: var(--target);
-		padding: 5px 14px;
+		padding: 4px 14px;
 		border-radius: var(--r-control);
 		background: var(--accent);
 		color: var(--desk);
@@ -352,7 +352,7 @@
 	.save kbd {
 		font-family: var(--font-num);
 		font-size: var(--text-tag);
-		padding: 1px 5px;
+		padding: 1px 4px;
 		border-radius: var(--r-tag);
 		background: color-mix(in srgb, var(--desk) 16%, transparent);
 		color: inherit;

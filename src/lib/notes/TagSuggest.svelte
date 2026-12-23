@@ -165,7 +165,7 @@
 	kbd {
 		font-family: var(--font-num);
 		font-size: var(--text-tag);
-		padding: 1px 5px;
+		padding: 1px 4px;
 		border-radius: var(--r-tag);
 		background: var(--search-kbd);
 		color: var(--ink-secondary);

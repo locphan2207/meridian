@@ -327,7 +327,7 @@
 	.footnote {
 		flex: none;
 		margin: 0;
-		padding: 9px 16px 11px;
+		padding: 8px 16px 12px;
 		border-top: 1px solid var(--ink-line);
 		font-size: var(--text-caption);
 		color: var(--ink-label);
@@ -351,7 +351,7 @@
 		/* Inside the scroller it is the end of the content, not a rule under a
 		 * panel — and it keeps the canvas's left edge rather than the view's. */
 		.footnote {
-			padding: 9px 2px 14px;
+			padding: 8px 2px 14px;
 			border-top: none;
 		}
 	}

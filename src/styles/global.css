@@ -225,13 +225,11 @@ input {
 	}
 }
 
-/* Shared utility: the small uppercase section label — 11px, in the measure's
- * face, tracked 0.08em (#198). */
+/* Shared utility: the small section label — 11px, in the measure's face
+ * (#198), sentence case and untracked (#446). */
 .section-label {
 	font-family: var(--font-num);
 	font-size: var(--text-label);
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
 	color: var(--ink-label);
 }
 

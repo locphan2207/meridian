@@ -145,8 +145,6 @@
 		margin: 0;
 		font-size: var(--text-label);
 		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-secondary);
 	}
 
@@ -156,7 +154,6 @@
 		background: var(--accent-chip);
 		color: var(--ink-secondary);
 		font-size: var(--text-tag);
-		letter-spacing: 0.06em;
 	}
 
 	.figure {

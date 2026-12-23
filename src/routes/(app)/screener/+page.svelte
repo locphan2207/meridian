@@ -200,7 +200,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 10px;
-		padding: 7px 16px;
+		padding: 8px 16px;
 		border-top: 1px solid var(--ink-line);
 		font-size: var(--text-row);
 		color: var(--ink-tertiary);
@@ -248,7 +248,7 @@
 		}
 
 		.pager {
-			padding: 7px 12px;
+			padding: 8px 12px;
 		}
 
 		.of {

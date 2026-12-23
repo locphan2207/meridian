@@ -90,7 +90,7 @@
 	}
 
 	.snippet {
-		margin: 5px 0 0;
+		margin: 4px 0 0;
 		max-width: 84ch;
 		font-size: var(--text-ui);
 		line-height: 1.45;

@@ -88,7 +88,7 @@
 	.placeholder {
 		display: flex;
 		flex-direction: column;
-		gap: 5px;
+		gap: 4px;
 		padding: 14px 12px;
 		border-top: 1px solid var(--ink-line);
 	}

@@ -452,7 +452,7 @@
 		width: 400px;
 		display: flex;
 		flex-direction: column;
-		gap: 7px;
+		gap: 8px;
 		/* A button's own chrome, undone: the block reads as part of the band.
 		   Its affordance is the pointer cursor and the bars rising under it —
 		   there is no hover wash, which the owner had removed in October 2026,
@@ -529,7 +529,7 @@
 	}
 
 	/*
-	 * The groups' words: PRICE, STREET, POSITIONING, CROWD, in the small-caps
+	 * The groups' words: Price, Street, Positioning, Crowd, in the small
 	 * label (`.section-label`, #198), each from its group's first bar (the
 	 * last ending at the meter's right edge; `words` in the script).
 	 *
@@ -553,8 +553,6 @@
 		font-family: var(--font-num);
 		font-size: var(--text-label);
 		line-height: 1;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 		container-type: inline-size;
 	}

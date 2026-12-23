@@ -97,8 +97,6 @@
 		margin: 0;
 		font-family: var(--font-num);
 		font-size: var(--text-label);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 </style>

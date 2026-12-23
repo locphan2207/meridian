@@ -443,7 +443,7 @@
 	.clear {
 		margin-top: 4px;
 		font-size: var(--text-row);
-		padding: 5px 11px;
+		padding: 4px 12px;
 		border-radius: var(--r-control);
 		border: 1px solid var(--accent);
 		color: var(--accent-text);
