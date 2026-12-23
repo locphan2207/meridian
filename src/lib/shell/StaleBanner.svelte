@@ -19,9 +19,10 @@
 		flex: none;
 		display: flex;
 		align-items: center;
-		gap: 9px;
-		height: 30px;
-		padding: 0 14px;
+		gap: 8px;
+		/* Grows rather than clips: at 390px the sentence takes two lines. */
+		min-height: 32px;
+		padding: 4px 16px;
 		background: var(--notice-wash);
 		border-bottom: 1px solid var(--notice-edge);
 		font-size: var(--text-ui);
@@ -67,12 +68,17 @@
 		flex: 1;
 	}
 
+	/* Ink, as ErrorPanel's "Try again" is (#446 A1, A2): the accent is kept
+	   for the selection and the primary action. */
 	.retry {
 		font-size: var(--text-ui);
-		color: var(--accent);
+		color: var(--ink-body);
+		text-decoration: underline;
+		text-decoration-color: var(--ink-line-strong);
+		text-underline-offset: 4px;
 	}
 
 	.retry:hover {
-		color: var(--accent-text);
+		text-decoration-color: currentColor;
 	}
 </style>

@@ -26,8 +26,8 @@
 	strip on `--raised` flush on the content.
 
 	The active treatment is the top bar's, not a second invention: the same
-	`--accent-chip` fill it gives `.nav-item.active` at desk width, behind the
-	icon and the label.
+	`--surface-active` fill and body ink it gives `.nav-item.active` at desk
+	width, behind the icon and the label — never the accent (#446 A2).
 
 	A Plus view the reader lacks — Macro, Congress — carries an accent dot at
 	its icon's shoulder (#359), and says "Plus" in its label for a screen
@@ -130,7 +130,7 @@
 	}
 
 	a.active {
-		color: var(--accent-text);
-		background: var(--accent-chip);
+		color: var(--ink-body);
+		background: var(--surface-active);
 	}
 </style>

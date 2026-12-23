@@ -206,14 +206,15 @@
 		place-items: center;
 		border: 1px solid var(--ink-line-strong);
 		border-radius: var(--r-control);
-		color: var(--accent-text);
+		color: var(--ink-body);
 		font-size: var(--text-row);
 		white-space: nowrap;
 		transition: border-color var(--dur-hover) var(--ease);
 	}
 
+	/* Ink, outline and hover both (#446 A2). */
 	.signin:hover {
-		border-color: var(--accent);
+		border-color: var(--ink-mark);
 	}
 
 	/* Below 1024 the words alone: the outline's room is what the bar lacks

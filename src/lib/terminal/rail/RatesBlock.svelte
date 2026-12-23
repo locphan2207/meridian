@@ -110,7 +110,7 @@
 	}
 
 	.rates:hover {
-		background: var(--accent-hover);
+		background: var(--surface-hover);
 	}
 
 	.open-view {
@@ -118,7 +118,11 @@
 		align-items: center;
 		gap: 3px;
 		font-size: var(--text-label);
-		color: var(--accent);
+		color: var(--ink-secondary);
+	}
+
+	.rates:hover .open-view {
+		color: var(--ink-body);
 	}
 
 	.line {

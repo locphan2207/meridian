@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { ApiFomcMeeting, ApiPolicyRates } from '$lib/data/api';
 	import { NONE, monthDay, numOr } from '$lib/domain/format';
+	import { macroRange } from '$lib/domain/macro';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import Diamond from './Diamond.svelte';
 
@@ -73,11 +74,7 @@
 	{:else}
 		<p class="hero">
 			{#if next}
-				<!-- Month once, on the first day: `Sep 15–16`, not `15–Sep 16`. A
-				     meeting spanning a month end carries both. -->
-				{monthDay(next.start)}–{next.start.slice(5, 7) === next.end.slice(5, 7)
-					? next.end.slice(8)
-					: monthDay(next.end)}
+				{macroRange(next.start, next.end)}
 			{:else}
 				{NONE}
 			{/if}

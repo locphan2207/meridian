@@ -232,9 +232,11 @@
 		color: var(--ink-body);
 	}
 
+	/* A surface step in ink (#446 A2): the range is a choice among six,
+	   not the selection, so it does not take the accent. */
 	.segment.active {
-		background: var(--accent-segment);
-		color: var(--accent-text);
+		background: var(--surface-active);
+		color: var(--ink-body);
 	}
 
 	/* The overlay toggles: an outlined chip when on, a quiet word when off —

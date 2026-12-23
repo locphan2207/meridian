@@ -139,8 +139,11 @@
 	 * meter, the price over the move against the right edge, so a six-figure
 	 * price (BRK.A) and a five-digit move ("−10.71%") each have the row's
 	 * width rather than a 62px and a 52px column. Rows are pills inside the
-	 * island, not ruled lines; the open name takes the accent tint and a 2px
-	 * bar inset at its left edge.
+	 * island, not ruled lines. The open name takes the accent tint, and only
+	 * the tint (#446 A2): it is the selection, one of the two things on a
+	 * screen in the accent, and a tint across the whole pill reads at a
+	 * glance where a 2px bar bent round its rounded corner is a sliver.
+	 * Hover is the ink surface step, so the accent means "open" alone.
 	 */
 	.row {
 		position: relative;
@@ -149,12 +152,11 @@
 	}
 
 	.row:hover {
-		background: var(--accent-hover);
+		background: var(--surface-hover);
 	}
 
 	.row.selected {
 		background: var(--accent-selected);
-		box-shadow: inset 2px 0 0 var(--accent);
 	}
 
 	.hit {

@@ -81,11 +81,15 @@
 	}
 
 	.heading:hover {
-		background: var(--accent-hover);
+		background: var(--surface-hover);
 	}
 
 	.more {
-		color: var(--accent);
+		color: var(--ink-secondary);
+	}
+
+	.heading:hover .more {
+		color: var(--ink-body);
 	}
 
 	.cols {
@@ -120,7 +124,7 @@
 	}
 
 	.line:hover {
-		background: var(--accent-hover);
+		background: var(--surface-hover);
 	}
 
 	[data-dir='up'] {

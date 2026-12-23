@@ -149,9 +149,12 @@
 			{/if}
 		</p>
 		<!--
-			True because Meridian has one tier: the terminal, map, and Signal
-			Read are open signed out (CLAUDE.md, Billing). What an account adds
-			is the watchlist and the view, kept server-side.
+			Meridian has Free and Plus, and Plus is bought, never a reason to
+			sign in. The note promises only what is free signed out (the
+			terminal, map and Signal Read; CLAUDE.md, Billing) and what any
+			account adds: the watchlist and the view, kept server-side. It
+			names no side of the screen: on a phone the brand panel is below
+			the form.
 		-->
 		<p class="aside">
 			The terminal, map, and Signal Read are open without an account. Signing in keeps your
@@ -214,13 +217,13 @@
 		align-items: center;
 		margin-bottom: 8px;
 		font-size: var(--text-row);
-		color: var(--accent);
+		color: var(--ink-secondary);
 		text-decoration: none;
 		transition: color var(--dur-hover) var(--ease);
 	}
 
 	.back:hover {
-		color: var(--accent-text);
+		color: var(--ink-body);
 	}
 
 	h2 {
@@ -258,13 +261,15 @@
 		color: var(--ink-label);
 	}
 
+	/* The page's accent is its primary button (#446 A2): the links beside it
+	   are ink, brightening under the pointer. */
 	.link {
 		font-size: var(--text-row);
-		color: var(--accent);
+		color: var(--ink-secondary);
 	}
 
 	.link:hover {
-		color: var(--accent-text);
+		color: var(--ink-body);
 	}
 
 	.row {
@@ -304,8 +309,8 @@
 	}
 
 	.checkbox input:checked + .box {
-		background: var(--accent);
-		border-color: var(--accent);
+		background: var(--ink-body);
+		border-color: var(--ink-body);
 	}
 
 	.checkbox input:focus-visible + .box {
@@ -340,13 +345,15 @@
 		color: var(--ink-label);
 	}
 
+	/* Body ink, underlined, inside a sentence in label ink. */
 	.switch a {
-		color: var(--accent);
-		text-decoration: none;
+		color: var(--ink-body);
+		text-decoration: underline;
+		text-decoration-color: var(--ink-line-strong);
 	}
 
 	.switch a:hover {
-		color: var(--accent-text);
+		text-decoration-color: var(--ink-body);
 	}
 
 	.aside {

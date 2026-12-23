@@ -154,9 +154,10 @@
 		background: var(--surface-hover);
 	}
 
+	/* Ink on a surface step, not the accent (#446 A2). */
 	.nav-item.active {
-		background: var(--accent-chip);
-		color: var(--accent-text);
+		background: var(--surface-active);
+		color: var(--ink-body);
 	}
 
 	/* A Plus view the reader lacks (#359): the PLUS chip after the word from
@@ -191,7 +192,7 @@
 	}
 
 	.rail-toggle[aria-expanded='true'] {
-		color: var(--accent-text);
+		color: var(--ink-body);
 	}
 
 	.short {

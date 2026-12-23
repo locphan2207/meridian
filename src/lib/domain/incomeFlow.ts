@@ -173,6 +173,12 @@ export type Flow = { graph: FlowGraph; refused?: undefined } | { graph?: undefin
 export const TOLERANCE = 0.015;
 /** Non-operating income below this share of revenue is not drawn as its own column. */
 export const MATERIAL = 0.005;
+/**
+ * Down, the phone's: the room, in px, between a label beside its bar and the
+ * bar, and the most a ribbon comes to any label as it turns (#446).
+ */
+const BESIDE = 8;
+const DOWN_CLEAR = 12;
 /** The least gap, in px, between two columns of segments before revenue: room for the ribbons to turn. */
 const SOURCE_GAP = 80;
 /** A remainder of operating expense below this share of it is rounding, not a line. */
@@ -1007,7 +1013,7 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 	const lead = (n: Work) => (!down && side(n) === 'before' ? n.labelCross + 4 : 0);
 	const foot = (n: Work) => {
 		const s = side(n);
-		if (down) return s === 'beside' ? n.len + 6 + n.labelCross : Math.max(n.len, n.labelCross);
+		if (down) return s === 'beside' ? n.len + BESIDE + n.labelCross : Math.max(n.len, n.labelCross);
 		if (s === 'after') return n.len + 4 + n.labelCross;
 		if (s === 'start' || s === 'end') return Math.max(n.len, n.labelCross);
 		return n.len;
@@ -1169,12 +1175,22 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 	let crossPad: number;
 	let crowded = false;
 	let size: { width: number; height: number };
+	/** Down: how far a ribbon leaving a row falls straight before it turns. */
+	let drop: (d: number) => number = () => 0;
 	if (down) {
 		const before = Math.max(0, ...all.filter((n) => side(n) === 'before').map((n) => n.labelFlow + 4));
 		const band = Math.max(0, ...all.filter((n) => side(n) === 'beside').map((n) => n.labelFlow));
-		// A ribbon's S-curve crosses most of its sideways distance around the
-		// middle of the gap, so the gap is twice the tallest label band.
-		const step = nodeT + 2 * band + 8;
+		// A ribbon falls straight past the labels beside its row's bars, and a
+		// clear line more, before it moves sideways (#446): an S-curve that
+		// turned from the bar crept under the label beside it, touching
+		// "Gross profit" and "Pre-tax profit" at 390px. A row with a taller
+		// label holds its ribbons straight for longer.
+		drop = (d) =>
+			Math.max(0, ...all.filter((n) => n.depth === d && side(n) === 'beside').map((n) => n.labelFlow - nodeT)) +
+			DOWN_CLEAR;
+		// The curve then has what is left of the gap: the tallest band again
+		// and a little more, so the turn stays gentle.
+		const step = nodeT + 2 * band + 8 + DOWN_CLEAR;
 		const below = band;
 		flowAt = (d) => before + d * step;
 		crossPad = 0; // flush left: the kept stem is the left edge
@@ -1220,7 +1236,7 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 		if (down) {
 			if (s === 'before') label = { x, y: y - 4 - (n.lines.length - 1) * lh - 3, anchor: 'start', lines: n.lines };
 			else if (s === 'after') label = { x, y: y + h + lh, anchor: 'start', lines: n.lines };
-			else label = { x: x + w + 6, y: y + lh - 3, anchor: 'start', lines: n.lines };
+			else label = { x: x + w + BESIDE, y: y + lh - 3, anchor: 'start', lines: n.lines };
 		} else if (s === 'start' || s === 'end') {
 			// Centred on the bar when the bar is the taller; otherwise from its
 			// top, so a label never reaches up into the footprint of the node
@@ -1313,14 +1329,17 @@ export function layout(graph: FlowGraph, options: LayoutOptions): FlowLayout {
 		const w = l.value * k;
 		const f0 = flowAt(from.depth) + nodeT;
 		const f1 = flowAt(to.depth);
-		// Across, the curve turns at the middle of the gap. Down, it drops
-		// straight first and turns in the lower part, under the band where
-		// the row above keeps its labels beside the bars.
-		const m = down ? f0 + 0.72 * (f1 - f0) : (f0 + f1) / 2;
+		// Across, the curve turns at the middle of the gap. Down, it falls
+		// straight past the band where its row keeps its labels beside the
+		// bars, and turns in what is left of the gap.
+		const fall = down ? Math.min(f0 + drop(from.depth), f0 + 0.6 * (f1 - f0)) : f0;
+		const m = (fall + f1) / 2;
 		const pt = (f: number, c: number) => toXY(f, c).map((v) => v.toFixed(1)).join(',');
+		const straight = (c: number) => (fall > f0 ? `L${pt(fall, c)} ` : '');
+		const back = (c: number) => (fall > f0 ? ` L${pt(f0, c)}` : '');
 		const d =
-			`M${pt(f0, s)} C${pt(m, s)} ${pt(m, t)} ${pt(f1, t)} ` +
-			`L${pt(f1, t + w)} C${pt(m, t + w)} ${pt(m, s + w)} ${pt(f0, s + w)} Z`;
+			`M${pt(f0, s)} ${straight(s)}C${pt(m, s)} ${pt(m, t)} ${pt(f1, t)} ` +
+			`L${pt(f1, t + w)} C${pt(m, t + w)} ${pt(m, s + w)} ${pt(fall, s + w)}${back(s + w)} Z`;
 		const tone: PlacedLink['tone'] =
 			from.role === 'loss' && to.role === 'loss'
 				? 'loss'

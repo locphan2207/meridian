@@ -100,9 +100,9 @@
 		summary.rows.some((r) => r.slot.from === 'unread' && r.reaction.gap !== undefined)
 	);
 
-	/** The caveats under the bars, one point each (#242), in the words they had. */
+	/** The caveats under the bars, one paragraph about the whole strip (#446). */
 	const caveats = $derived(
-		earningsCaveats(alignmentText(fromVolume, unread), history?.origin === 'calendar')
+		earningsCaveats(alignmentText(fromVolume, unread), history?.origin === 'calendar').join(' ')
 	);
 
 	/** Days to the next report. Absent once it is past, or with none scheduled — and in a screenshot, which reads no clock. */
@@ -430,11 +430,7 @@
 		{/if}
 
 		{#if !failed}
-			<ul class="caveats">
-				{#each caveats as point (point)}
-					<li>{point}</li>
-				{/each}
-			</ul>
+			<p class="caveats">{caveats}</p>
 		{/if}
 	</section>
 
@@ -736,19 +732,12 @@
 		margin-top: 8px;
 	}
 
-	/* The caveats, one point each, in columns at desk width and one under the
-	   other on a phone. A rule over each keeps the points apart. */
+	/* The caveats, one paragraph under one rule across the whole strip, at
+	   every width (#446). In columns, each point sat under one quarter's card
+	   and read as a note about that quarter; every one is about all four. */
 	.caveats {
-		margin: 14px 0 0;
-		padding: 0;
-		list-style: none;
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-		gap: 10px 24px;
-	}
-
-	.caveats li {
-		padding-top: 10px;
+		margin: 16px 0 0;
+		padding-top: 12px;
 		border-top: 1px solid var(--ink-line-faint);
 		font-size: var(--text-caption);
 		line-height: 1.5;
@@ -1194,10 +1183,6 @@
 		.columns,
 		.axis-labels {
 			gap: 3px;
-		}
-
-		.caveats {
-			grid-template-columns: minmax(0, 1fr);
 		}
 
 		.table-wrap {

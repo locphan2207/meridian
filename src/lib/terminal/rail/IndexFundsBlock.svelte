@@ -180,7 +180,7 @@
 	}
 
 	.fund:hover {
-		background: var(--accent-hover);
+		background: var(--surface-hover);
 	}
 
 	.ident {

@@ -848,10 +848,16 @@
 		color: var(--ink-label);
 	}
 
+	/* Ink, brightening under the pointer (#446 A2). */
 	.more {
 		font-size: var(--text-label);
-		color: var(--accent);
+		color: var(--ink-secondary);
 		white-space: nowrap;
+		transition: color var(--dur-hover) var(--ease);
+	}
+
+	.conviction:hover .more {
+		color: var(--ink-body);
 	}
 
 	/*

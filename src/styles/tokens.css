@@ -286,6 +286,13 @@
 	 * 60% floor at 5.7:1. */
 	--surface-hover: #232320;
 
+	/* The chosen surface (#446 A2): the active nav item, the active range
+	 * chip — a step above the hover, in ink, so what is chosen among a few
+	 * controls is told by surface and weight, never by the accent. The accent
+	 * stays for the selection (the open watchlist row) and the primary
+	 * action. On `--raised`, the segmented track, it is still a step up. */
+	--surface-active: #2c2c28;
+
 	/* ---- Accent tints ---------------------------------------------------- */
 	--accent-hover: rgb(var(--accent-rgb) / 0.09); /* list row hover */
 	--accent-selected: rgb(var(--accent-rgb) / 0.12); /* selected row */
