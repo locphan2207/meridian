@@ -453,7 +453,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 11px;
+		gap: 12px;
 		padding: 44px 20px 48px;
 		text-align: center;
 	}
@@ -471,7 +471,7 @@
 	}
 
 	.start-over {
-		padding: 5px 12px;
+		padding: 4px 12px;
 		/* A tap target's floor on touch (`--target`, tokens.css). */
 		min-height: var(--target);
 		min-width: var(--target);

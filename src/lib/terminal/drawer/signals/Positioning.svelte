@@ -62,7 +62,7 @@
 	.tile {
 		background: var(--raised);
 		border-radius: var(--r-control);
-		padding: 9px 11px;
+		padding: 8px 12px;
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
@@ -71,8 +71,6 @@
 	.tile-label {
 		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 

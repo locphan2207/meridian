@@ -75,7 +75,7 @@
 	.skeleton-row {
 		display: flex;
 		flex-direction: column;
-		gap: 7px;
+		gap: 8px;
 		padding: 16px 0;
 		border-top: 1px solid var(--ink-line);
 	}

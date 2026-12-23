@@ -315,18 +315,16 @@
 		letter-spacing: 0.01em;
 	}
 
-	/* The small-caps label style the grid's labels use. */
+	/* The small label style the grid's labels use. */
 	.exchange,
 	.k {
 		font-family: var(--font-num);
 		font-size: var(--text-label);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 
 	.sub {
-		margin-top: 7px;
+		margin-top: 8px;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -355,7 +353,7 @@
 		max-width: 48ch;
 		overflow: hidden;
 		text-overflow: ellipsis;
-		padding: 2px 7px;
+		padding: 2px 8px;
 		border-radius: var(--r-chip);
 		box-shadow: inset 0 0 0 1px var(--ink-line);
 		font-size: var(--text-small);
@@ -365,7 +363,7 @@
 		flex: none;
 		display: flex;
 		flex-direction: column;
-		gap: 5px;
+		gap: 4px;
 		min-width: 0;
 	}
 

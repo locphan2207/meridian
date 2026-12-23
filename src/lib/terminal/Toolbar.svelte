@@ -220,7 +220,7 @@
 	.segment {
 		font-family: var(--font-num);
 		font-size: var(--text-small);
-		padding: 3px 9px;
+		padding: 3px 8px;
 		border-radius: 6px;
 		color: var(--ink-tertiary);
 		transition:
@@ -249,6 +249,8 @@
 	.mean {
 		display: inline-flex;
 		align-items: center;
+		/* 7px, off the 4px scale on purpose: at 8 the two toggles are 2px
+		   past the right edge at 360 (#446). */
 		gap: 7px;
 		height: 28px;
 		padding: 0 10px;

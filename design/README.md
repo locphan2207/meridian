@@ -141,7 +141,7 @@ it and one with no data the same pill hollow, so which way a check leans is
 where it sits, and colour only repeats it. The bars are spaced into the four
 groups their order always had (#199) — Price (five), Street (two),
 Positioning (three), Crowd (one) — 8px apart where the bars are 4 (7 and 3
-below 768), and the four group words sit under them in the small-caps label
+below 768), and the four group words sit under them in the small label
 where all four fit, a container query on the meter: from 1280, where it is
 384px. One table, `CHECK_GROUPS` in `domain/checkNames.ts`, groups the meter
 and the Signal Board alike. The sentence is drawn in its parts (#200): the stance italic in
@@ -275,7 +275,9 @@ weight instead, and a faint step written as a literal `rgb(var(--ink) / 0.4)`
 is not available. What is drawn rather than read takes `--ink-mark` (55%) or
 `--ink-mark-faint` (45%); a border, rule or track takes one of three steps,
 `--ink-line-strong` (24%), `--ink-line` (14%) or `--ink-line-faint` (9%). A
-small tag or badge is rounded `--r-tag` (4px); only `--r-round` is a pill. Gain and loss have a **text tone**
+small tag or badge is rounded `--r-tag` (4px); only `--r-round` is a pill.
+Paddings, margins and gaps sit on a 4px scale — 4, 8, 12, 16 — with 1–2px
+nudges inside small controls and pills (#446). Gain and loss have a **text tone**
 each: `--up-text` and `--down-text` are what a figure, a word or a pill's
 label is set in, and `--up`/`--down` stay for what is drawn — lines, bars,
 fills, borders and the tick flash's wash — so a bar and the figure beside it
@@ -437,7 +439,7 @@ Three faces, one role each, and the division between them is the point
 | --- | --- | --- | --- |
 | Voice | Newsreader | `--font-display` | Sentences — Signal Read's, a view's, the rail's — page titles, a company's name, the ticker symbol and the last price in the quote header, and a page's one headline figure (Macro's target range) |
 | Chrome | Onest | `--font-ui` | Words you read or press: names, sentence-case labels, buttons, tabs, the ticker symbol in a row |
-| Measure | Geist Mono | `--font-num` | Every other figure — prices, changes and percentages in rows and tiles, counts, volumes, caps, dates and times, axis labels, keyboard hints — and the small uppercase labels: eyebrows, column heads, tags, at 11px tracked 0.08em |
+| Measure | Geist Mono | `--font-num` | Every other figure — prices, changes and percentages in rows and tiles, counts, volumes, caps, dates and times, axis labels, keyboard hints — and the small labels: eyebrows, column heads, tags, at 11px in sentence case, untracked (#446) |
 
 The pairing became a trio and the thesis extends: a serif for the opinion, a
 mono for the measurement, a grotesque for everything in between. Meridian
@@ -482,7 +484,7 @@ and a phone held sideways. At the desk (#195, 14 November 2026):
 
 | Steps | Size | For |
 | --- | --- | --- |
-| `--text-tag`, `--text-micro`, `--text-label` | 11 | caps, column heads, pills — the floor |
+| `--text-tag`, `--text-micro`, `--text-label` | 11 | labels, column heads, pills — the floor |
 | `--text-caption`, `--text-small` | 12 | captions, chips, readouts |
 | `--text-row`, `--text-figure`, `--text-ui` | 13 | table rows, figures, the interface |
 | `--text-lead`, `--text-control` | 14 | form copy, controls |
@@ -877,7 +879,7 @@ The layout changes, not just the spacing:
 
 - **The quote header from 1024** (#202) — an anchor, then the grid. The
   symbol in Newsreader with
-  its exchange in the small-caps label style, the name and the industry tag
+  its exchange in the small label style, the name and the industry tag
   under it; the price at `--text-price` (46px) with its move as a pill, the
   percentage in `--up-pill` / `--down-pill` and the points after it; the
   extended print and the as-of line under the price. Then Open, High, Low,
@@ -1202,6 +1204,21 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-23 — Labels in sentence case, spacing on a 4px scale** (#446 A4,
+  A5). The 11px labels — `.section-label` in `global.css` and the eyebrows,
+  column heads, tile and group labels of about forty components (the quote
+  header, Signal Read, the meter's group words, Macro's EFFR and SOFR, the
+  rail, the drawer's tabs, the Plus showcases, sheet and plan pages) — drop
+  `text-transform: uppercase` and their 0.06–0.1em tracking, and read as
+  written: "Watchlist · 8", "Prev close", "Signal Read", "Try", "Gainers".
+  The measure's face stays (#198) and so do the sizes; acronyms and tickers
+  (EFFR, SOFR, EPS, OI, 13F, NVDA, 14D) stay upper case because they are
+  written so. The wordmark keeps its caps and tracking; it is the brand, not
+  a label. Spacing written as 5, 7, 9, 11 or 13px is rounded to the
+  neighbouring step of 4 (5→4, 7→8, 9→8, 11→12, 13→12) wherever it is a
+  padding, margin or gap; offsets, sizes, radii and chart geometry are
+  untouched. Earlier entries below that describe labels as caps or tracked
+  0.08em record how they were.
 - **2026-12-23 — A failure is never red, and the stale banner speaks once**
   (#446 A1; `ui/ErrorPanel.svelte`, `domain/errorState.ts`). Every failed
   panel drew a box with a red border from a colour literal, so a failure read

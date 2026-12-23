@@ -222,7 +222,7 @@
 	.block {
 		display: flex;
 		flex-direction: column;
-		gap: 7px;
+		gap: 8px;
 	}
 
 	/*
@@ -230,7 +230,7 @@
 	 * share a group and must not be read as one number.
 	 */
 	.ruled {
-		padding-top: 11px;
+		padding-top: 12px;
 		margin-top: 3px;
 		border-top: 1px solid var(--ink-line);
 	}
@@ -238,8 +238,6 @@
 	.block-label {
 		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 

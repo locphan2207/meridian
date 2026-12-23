@@ -19,7 +19,7 @@
 		min-width: var(--target);
 		min-height: var(--target);
 		font-size: var(--text-small);
-		padding: 3px 9px;
+		padding: 3px 8px;
 		border-radius: var(--r-chip);
 		white-space: nowrap;
 		color: var(--ink-tertiary);

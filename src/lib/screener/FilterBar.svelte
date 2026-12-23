@@ -250,10 +250,10 @@
 	.token {
 		display: inline-flex;
 		align-items: center;
-		gap: 7px;
+		gap: 8px;
 		min-height: 32px;
 		max-width: 100%;
-		padding: 0 3px 0 11px;
+		padding: 0 3px 0 12px;
 		border-radius: var(--r-control);
 		background: var(--accent-chip);
 		font-size: var(--text-ui);
@@ -325,7 +325,7 @@
 		align-items: center;
 		gap: 6px;
 		min-height: max(32px, var(--target));
-		padding: 0 11px;
+		padding: 0 12px;
 		border-radius: var(--r-control);
 		font-size: var(--text-ui);
 		white-space: nowrap;
@@ -403,8 +403,6 @@
 	.try {
 		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 
@@ -455,7 +453,7 @@
 		background: var(--panel);
 		border: 1px solid var(--ink-line-strong);
 		border-radius: var(--r-control);
-		padding: 4px 7px;
+		padding: 4px 8px;
 		min-width: 0;
 		width: 100%;
 	}

@@ -259,8 +259,6 @@
 		font-family: var(--font-num);
 		font-size: var(--text-label);
 		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 
@@ -321,8 +319,6 @@
 		font-family: var(--font-num);
 		font-size: var(--text-label);
 		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 
@@ -396,7 +392,7 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		padding: 11px 14px;
+		padding: 12px 14px;
 		border-radius: var(--r-control);
 		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		font-size: var(--text-ui);

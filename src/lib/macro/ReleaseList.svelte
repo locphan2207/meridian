@@ -266,7 +266,7 @@
 	.filters button {
 		min-width: var(--target);
 		min-height: max(var(--target), 28px);
-		padding: 0 11px;
+		padding: 0 12px;
 		border-radius: var(--r-control);
 		font-size: var(--text-caption);
 		color: var(--ink-secondary);
@@ -450,8 +450,8 @@
 	/* The name and time sit on the first reading's line, not between two. */
 	.row.multi {
 		align-items: baseline;
-		padding-top: 7px;
-		padding-bottom: 7px;
+		padding-top: 8px;
+		padding-bottom: 8px;
 	}
 
 	.footnote {

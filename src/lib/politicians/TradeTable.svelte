@@ -241,11 +241,9 @@
 		font-family: var(--font-num);
 		font-weight: 400;
 		font-size: var(--text-label);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 		text-align: left;
-		padding: 0 7px 8px;
+		padding: 0 8px 8px;
 		white-space: nowrap;
 	}
 
@@ -264,7 +262,7 @@
 	}
 
 	td {
-		padding: 6px 7px;
+		padding: 6px 8px;
 		border-top: 1px solid var(--ink-line-faint);
 		vertical-align: middle;
 		min-width: 0;
@@ -389,7 +387,7 @@
 	.trade-line {
 		display: flex;
 		align-items: center;
-		gap: 7px;
+		gap: 8px;
 		min-width: 0;
 	}
 
@@ -429,7 +427,7 @@
 	.amended {
 		flex: none;
 		font-size: var(--text-tag);
-		padding: 1px 5px;
+		padding: 1px 4px;
 		border-radius: var(--r-tag);
 		border: 1px solid var(--ink-line-strong);
 		color: var(--ink-secondary);

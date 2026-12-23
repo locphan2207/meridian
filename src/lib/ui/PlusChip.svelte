@@ -40,8 +40,6 @@
 		font-size: var(--text-tag);
 		font-weight: 600;
 		line-height: 1.45;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		white-space: nowrap;
 	}
 

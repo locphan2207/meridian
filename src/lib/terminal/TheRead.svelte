@@ -150,7 +150,7 @@
 		display: flex;
 		align-items: center;
 		gap: 28px;
-		padding: 13px 14px 14px;
+		padding: 12px 14px 14px;
 		font-size: var(--text-read);
 	}
 
@@ -210,8 +210,6 @@
 	.eyebrow {
 		font-family: var(--font-num);
 		font-size: var(--text-micro);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--ink-label);
 	}
 
@@ -335,7 +333,7 @@
 		z-index: 3;
 		width: max-content;
 		max-width: min(320px, 70vw);
-		padding: 6px 9px;
+		padding: 6px 8px;
 		border-radius: var(--r-chip);
 		background: var(--raised);
 		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
@@ -437,7 +435,7 @@
 		flex-direction: column;
 		align-items: flex-start;
 		justify-content: center;
-		gap: 7px;
+		gap: 8px;
 	}
 
 	/* Right rail collapses below 1600; the sentence steps down with it, to
@@ -472,8 +470,8 @@
 			position: relative;
 			flex-direction: column;
 			align-items: stretch;
-			gap: 7px;
-			padding: 9px 14px 10px;
+			gap: 8px;
+			padding: 8px 14px 10px;
 		}
 
 		/*
