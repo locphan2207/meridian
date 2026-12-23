@@ -247,7 +247,9 @@
 	.mean {
 		display: inline-flex;
 		align-items: center;
-		gap: 8px;
+		/* 7px, off the 4px scale on purpose: at 8 the two toggles are 2px
+		   past the right edge at 360 (#446). */
+		gap: 7px;
 		height: 28px;
 		padding: 0 10px;
 		border-radius: var(--r-chip);
