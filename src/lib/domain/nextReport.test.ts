@@ -17,13 +17,13 @@ describe('nextReportLine', () => {
 	});
 
 	it('leaves out a slot the calendar does not word, and an estimate it does not carry', () => {
-		expect(nextReportLine({ date: '2026-12-02', hour: '' }, TODAY)).toBe('Reports earnings · Dec 02');
+		expect(nextReportLine({ date: '2026-12-02', hour: '' }, TODAY)).toBe('Reports earnings · Dec 2');
 	});
 
 	it('says a projected date is one', () => {
 		expect(
 			nextReportLine({ date: '2026-12-08', hour: '', epsEstimate: 0.2, estimated: true }, TODAY)
-		).toBe('Reports earnings · Dec 08, projected · est. 0.20');
+		).toBe('Reports earnings · Dec 8, projected · est. 0.20');
 	});
 
 	it('prints a negative estimate with a minus sign', () => {
@@ -75,11 +75,11 @@ describe('nextPrintParts', () => {
 
 	it('says a projected date is one, and keeps a slot it cannot word as written', () => {
 		expect(nextPrintParts({ date: '2026-12-08', hour: '', estimated: true }, 22)).toEqual([
-			'Dec 08',
+			'Dec 8',
 			'projected',
 			'in 22 days'
 		]);
-		expect(nextPrintParts({ date: '2026-12-08', hour: 'dmh' }, undefined)).toEqual(['Dec 08', 'dmh']);
+		expect(nextPrintParts({ date: '2026-12-08', hour: 'dmh' }, undefined)).toEqual(['Dec 8', 'dmh']);
 	});
 
 	it('keeps a date that has passed, counted back', () => {

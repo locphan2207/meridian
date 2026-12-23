@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { monthDay } from './format';
 import {
 	curveSpread,
 	feedDateFor,
@@ -6,6 +7,9 @@ import {
 	groupReleases,
 	releaseTime,
 	isSession,
+	macroDayNumbers,
+	macroMonthShort,
+	macroRange,
 	macroSentence,
 	marketHolidays,
 	latestRound,
@@ -444,5 +448,35 @@ describe('the release feed: the day before, on UTC−5', () => {
 		expect(feedStamp('2026-11-11', 'All Day')).toEqual({ date: '2026-11-10', time: 'All Day' });
 		expect(feedStamp('2026-11-11', '')).toEqual({ date: '2026-11-10', time: '' });
 		expect(feedStamp('2026-11-11', '25:00')).toEqual({ date: '2026-11-10', time: '25:00' });
+	});
+});
+
+describe('macro day labels', () => {
+	it('never zero-pads a day', () => {
+		expect(monthDay('2026-04-09')).toBe('Apr 9');
+		expect(macroMonthShort('2026-11-05')).toBe('Nov');
+	});
+
+	it('writes a meeting span with the month once', () => {
+		expect(macroRange('2026-11-05', '2026-11-06')).toBe('Nov 5–6');
+		expect(macroRange('2026-01-29', '2026-01-30')).toBe('Jan 29–30');
+		expect(macroRange('2026-09-15', '2026-09-16')).toBe('Sep 15–16');
+		expect(macroRange('2026-06-11', '2026-06-11')).toBe('Jun 11');
+	});
+
+	it('keeps both months over a month end', () => {
+		expect(macroRange('2026-04-30', '2026-05-01')).toBe('Apr 30–May 1');
+	});
+
+	it('writes the day numbers beside a month column', () => {
+		expect(macroDayNumbers('2026-11-05', '2026-11-06')).toBe('5–6');
+		expect(macroDayNumbers('2026-06-11', '2026-06-11')).toBe('11');
+		expect(macroDayNumbers('2026-01-29', '2026-01-30')).toBe('29–30');
+	});
+
+	it('answers empty for a malformed date rather than guessing', () => {
+		expect(macroMonthShort('')).toBe('');
+		expect(macroDayNumbers('2026-13-01', '2026-13-02')).toBe('');
+		expect(macroRange('', '')).toBe('');
 	});
 });

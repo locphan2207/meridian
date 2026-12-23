@@ -61,7 +61,7 @@ describe('fiveDay', () => {
 			expect(f.xs[s.start]).toBeCloseTo(i / 5);
 			expect(easternOf(Date.parse(f.points[s.start].date))).toEqual({ date: s.date, minutes: 570 });
 		});
-		expect(fiveDayTicks(f).map((t) => t.label)).toEqual(['Oct 27', 'Oct 28', 'Oct 29', 'Oct 30', 'Nov 02']);
+		expect(fiveDayTicks(f).map((t) => t.label)).toEqual(['Oct 27', 'Oct 28', 'Oct 29', 'Oct 30', 'Nov 2']);
 	});
 
 	it('ends every session on its daily close, so 5D agrees with 1M', () => {

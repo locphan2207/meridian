@@ -77,8 +77,8 @@ describe('priceWords', () => {
 
 describe('dayOf', () => {
 	it('is the reader’s day, not UTC’s', () => {
-		const lateEvening = Date.UTC(2027, 2, 10, 3, 0); // 10 Mar 03:00 UTC
-		expect(dayOf(lateEvening, 'America/Los_Angeles')).toBe('Mar 09 2027');
+		const lateEvening = Date.UTC(2027, 2, 10, 3, 0); // 10 Mar 3:00 UTC
+		expect(dayOf(lateEvening, 'America/Los_Angeles')).toBe('Mar 9 2027');
 		expect(dayOf(lateEvening, 'Europe/London')).toBe('Mar 10 2027');
 	});
 });
@@ -91,7 +91,7 @@ describe('planView', () => {
 			name: 'Meridian Plus',
 			line: '$2 a month',
 			billing: 'Monthly',
-			date: { label: 'Renews on', value: 'Jan 09 2027' },
+			date: { label: 'Renews on', value: 'Jan 9 2027' },
 			manage: true,
 			alert: false,
 			included: 'Included'
@@ -120,7 +120,7 @@ describe('planView', () => {
 		expect(v).toMatchObject({
 			cap: 'Plus · free trial',
 			billing: 'Free trial',
-			date: { label: 'Trial ends', value: 'Mar 09 2027' },
+			date: { label: 'Trial ends', value: 'Mar 9 2027' },
 			primary: { label: 'Keep Plus after the trial', to: 'card' }
 		});
 		expect(v.line).toMatch(/^Free for your first 3 months\. Nothing is charged/);
@@ -143,7 +143,7 @@ describe('planView', () => {
 		expect(v).toMatchObject({
 			cap: 'Plus · ending',
 			line: 'You cancelled. Plus stays on until the date below, then the account moves to Free.',
-			date: { label: 'Ends on', value: 'Jan 09 2027' },
+			date: { label: 'Ends on', value: 'Jan 9 2027' },
 			primary: { label: 'Keep Plus', to: 'portal' }
 		});
 	});
@@ -156,7 +156,7 @@ describe('planView', () => {
 
 	it('a cancelled trial ends on the trial’s end', () => {
 		const v = view(sub('trialing', { cancelAtPeriodEnd: true, trialEnd: Date.UTC(2027, 2, 9, 17) }));
-		expect(v).toMatchObject({ state: 'ending', billing: 'Free trial', date: { label: 'Ends on', value: 'Mar 09 2027' } });
+		expect(v).toMatchObject({ state: 'ending', billing: 'Free trial', date: { label: 'Ends on', value: 'Mar 9 2027' } });
 	});
 
 	it('free: See Plus, no manage, and the day Plus ended when there was one', () => {

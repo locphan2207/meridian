@@ -114,8 +114,9 @@ describe('monthDay', () => {
 	 */
 	it('does not shift the day in a western timezone', () => {
 		expect(monthDay('2026-08-27')).toBe('Aug 27');
-		expect(monthDay('2026-01-01')).toBe('Jan 01');
+		expect(monthDay('2026-01-01')).toBe('Jan 1');
 		expect(monthDay('2026-12-31')).toBe('Dec 31');
+		expect(monthDay('2026-04-09')).toBe('Apr 9');
 	});
 
 	it('rejects a malformed date rather than guessing', () => {
@@ -131,7 +132,7 @@ describe('monthDayYear', () => {
 	 */
 	it('carries the year, and does not shift the day', () => {
 		expect(monthDayYear('2026-08-27')).toBe('Aug 27 2026');
-		expect(monthDayYear('2025-01-01')).toBe('Jan 01 2025');
+		expect(monthDayYear('2025-01-01')).toBe('Jan 1 2025');
 		expect(monthDayYear('2023-12-31')).toBe('Dec 31 2023');
 	});
 

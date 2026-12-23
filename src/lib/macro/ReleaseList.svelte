@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ApiRelease } from '$lib/data/api';
 	import { NONE, monthDay } from '$lib/domain/format';
-	import {
+		import {
 		groupReleases,
 		isMarketMoving,
 		releaseMark,
