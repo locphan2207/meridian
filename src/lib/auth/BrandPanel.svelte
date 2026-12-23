@@ -185,7 +185,7 @@
 	</a>
 
 	<div class="pitch">
-		<h1>A terminal that tells you what it thinks.</h1>
+		<h1>A terminal that tells you what it thinks</h1>
 		<p>
 			Every name read on its checks into one sentence, and a map of the whole tape.{#if anyCard}{' '}This
 				is what it is saying right now.{/if}

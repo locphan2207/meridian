@@ -149,9 +149,12 @@
 			{/if}
 		</p>
 		<!--
-			True because Meridian has one tier: the terminal, map, and Signal
-			Read are open signed out (CLAUDE.md, Billing). What an account adds
-			is the watchlist and the view, kept server-side.
+			Meridian has Free and Plus, and Plus is bought, never a reason to
+			sign in. The note promises only what is free signed out (the
+			terminal, map and Signal Read; CLAUDE.md, Billing) and what any
+			account adds: the watchlist and the view, kept server-side. It
+			names no side of the screen: on a phone the brand panel is below
+			the form.
 		-->
 		<p class="aside">
 			The terminal, map, and Signal Read are open without an account. Signing in keeps your
