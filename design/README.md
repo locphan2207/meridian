@@ -263,7 +263,7 @@ violet and amber from 19 December 2026).
 Of the things that can be pressed, only two a screen are drawn in it at
 rest (#446 A2, 23 December 2026): **the selection** — the open watchlist row,
 by its tint alone — and **the primary action**. A chosen nav item or range chip
-is `--surface-active` with body ink; links, icon buttons and outlined buttons
+is `--surface-active` with body ink, an active tab an underline in body ink; links, icon buttons and outlined buttons
 are ink, brightening to body ink on hover; a hovered row is `--surface-hover`.
 Focus rings keep the accent.
 
@@ -1206,7 +1206,8 @@ decision was made is not recoverable from the code.
   (#446 A2; `tokens.css`, `TopBar.svelte`, `BottomTabs.svelte`,
   `Toolbar.svelte`, `WatchlistRow.svelte`, `ListHeader.svelte`,
   `MarketMovers.svelte`, `RatesBlock.svelte`, `IndexFundsBlock.svelte`,
-  `ConvictionMeter.svelte`, `AccountMenu.svelte`). A review counted eight
+  `ConvictionMeter.svelte`, `AccountMenu.svelte`, `Drawer.svelte`,
+  `AuthForm.svelte`). A review counted eight
   things in cyan on the terminal — the active nav item, the open watchlist
   row's bar and tint, the 3M chip, every "Try again", the rail's `+`, "Signal
   Board →" and the outlined "Sign in" — and with eight, nothing stood out. The
@@ -1216,10 +1217,14 @@ decision was made is not recoverable from the code.
   primary action (the rail's empty-state "Add the top eight", a lock's
   upgrade button). The active nav item, top bar and bottom tabs alike, and the
   active range chip are a new surface step, `--surface-active`, a step above
-  `--surface-hover`, in body ink. The rail's `+`, "Signal Board →", the rail's
+  `--surface-hover`, in body ink; the drawer's active tab keeps its underline,
+  in body ink. The rail's `+`, "Signal Board →", the rail's
   "Movers →" and "Macro ↗" and "Sign in" are ink, brightening on hover; the
   rail's row hovers are `--surface-hover` rather than an accent wash, so cyan
-  in the rail means "open". The open rail's toggle is body ink. Focus rings
+  in the rail means "open". The open rail's toggle is body ink. On the sign-in
+  and sign-up form the filled button is the accent and nothing else is: "Back
+  to terminal", "Show", "Forgot password?" and "Create an account" are ink,
+  and the checked box is body ink. Focus rings
   keep the accent; "Try again" is A1's (`ErrorPanel`, `StaleBanner`).
 
 - **2026-12-21 — Buy and sell indicators move to the verdict pair**
