@@ -51,7 +51,7 @@ export const OG_IMAGE = {
 	path: '/og.png',
 	width: 1200,
 	height: 630,
-	alt: 'The Meridian mark and wordmark over the line “A terminal that tells you what it thinks.”'
+	alt: 'The Meridian mark and wordmark over the line “A terminal that tells you what it thinks”'
 } as const;
 
 /** `Screener` → `Screener · Meridian`. */
