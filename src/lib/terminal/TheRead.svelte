@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import ConvictionMeter from './ConvictionMeter.svelte';
+	import { moodForRead } from '$lib/domain/signalAura';
 	import { glueTails, scaleLabel, type Read, type ReadPart } from '$lib/domain/theRead';
 	import { terminal } from '$lib/state/terminal.svelte';
+	import SignalAura from '$lib/ui/SignalAura.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { showSignal } from './drawer/SignalsTab.svelte';
 
@@ -51,6 +53,7 @@
 
 	/* Where the stance's mark sits, 0 to 1 from the bearish end; none without a step. */
 	const at = $derived(read.step === undefined ? undefined : (read.step + 3) / 6);
+	const auraMood = $derived(moodForRead(read, pending));
 
 	/*
 	 * A named check opens the Signal Board at its row: the tab, then the row
@@ -69,6 +72,7 @@
 	with the conviction meter on the right, so it stays its own component.
 -->
 <section class="read island">
+	<SignalAura mood={auraMood} />
 	<div class="copy">
 		<div class="eyebrow-row">
 			<span class="eyebrow">Signal Read</span>
@@ -181,9 +185,13 @@
 			right: 14px;
 		}
 
-		.meter-room.acts {
+		.meter-room {
 			display: block;
 			flex: none;
+			position: relative;
+		}
+
+		.meter-room.acts {
 			padding-top: 40px;
 		}
 	}
@@ -208,6 +216,7 @@
 	}
 
 	.eyebrow {
+		position: relative;
 		font-family: var(--font-num);
 		font-size: var(--text-micro);
 		color: var(--ink-label);
@@ -357,6 +366,7 @@
 	 * From 768 only.
 	 */
 	.scale-row {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 12px;
@@ -431,6 +441,7 @@
 	/* Two placeholder lines in the same two-line box, so the band keeps its
 	   height and the chart below it does not shift when the read arrives. */
 	.sentence.loading {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;

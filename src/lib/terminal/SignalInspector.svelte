@@ -4,10 +4,12 @@
 	import type { SymbolView } from '$lib/data/view';
 	import { nameOf } from '$lib/domain/checkNames';
 	import { boardSections, verdictWord } from '$lib/domain/signalBoard';
+	import { moodForRead } from '$lib/domain/signalAura';
 	import { glueTails, scaleLabel, type Read, type ReadPart } from '$lib/domain/theRead';
 	import { terminal } from '$lib/state/terminal.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 	import CheckMark from '$lib/ui/CheckMark.svelte';
+	import SignalAura from '$lib/ui/SignalAura.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import ConvictionMeter from './ConvictionMeter.svelte';
 	import { showSignal } from './drawer/SignalsTab.svelte';
@@ -74,6 +76,7 @@
 	const sections = $derived(boardSections(read.checks));
 	/* Where the stance's mark sits, 0 to 1 from the bearish end; none without a step. */
 	const at = $derived(read.step === undefined ? undefined : (read.step + 3) / 6);
+	const auraMood = $derived(moodForRead(read, pending));
 
 	function selectTab(next: InspectorTab) {
 		if (next === tab) return;
@@ -158,6 +161,7 @@
 	>
 		{#if tab === 'signals'}
 			<section class="summary" aria-label="Signal Read">
+				<SignalAura mood={auraMood} />
 				{#if pending}
 					<p class="sentence loading">
 						<Skeleton width="94%" height="14px" />
@@ -414,6 +418,9 @@
 
 	/* ---- Signal Read summary -------------------------------------------- */
 	.summary {
+		position: relative;
+		isolation: isolate;
+		overflow: hidden;
 		flex: none;
 		display: flex;
 		flex-direction: column;
@@ -423,6 +430,8 @@
 	}
 
 	.sentence {
+		position: relative;
+		z-index: 1;
 		margin: 0;
 		font-family: var(--font-display);
 		font-size: var(--text-read-card);
@@ -492,6 +501,8 @@
 
 	/* ---- 7-step stance scale -------------------------------------------- */
 	.scale-row {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		align-items: center;
 		gap: 10px;
@@ -567,6 +578,8 @@
 	}
 
 	.meter-wrap {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		flex-direction: column;
 		min-width: 0;

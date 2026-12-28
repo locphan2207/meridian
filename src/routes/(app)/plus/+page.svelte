@@ -3,6 +3,7 @@
 	import PlanCards from '$lib/plus/PlanCards.svelte';
 	import PlanTable from '$lib/plus/PlanTable.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
+	import SignalAura from '$lib/ui/SignalAura.svelte';
 	import ViewScroll from '$lib/ui/ViewScroll.svelte';
 	import {
 		BILLING_OFF_HREF,
@@ -58,16 +59,22 @@
 				onretry={() => plus.retryTerms()}
 			/>
 		{:else if terms?.billable}
+			<div class="hero-band">
+				<SignalAura mood="neutral" />
+				<div class="hero-inner">
+					<section class="lede">
+						<span class="eyebrow">Meridian Plus</span>
+						<h1 class="headline">Read the record behind the price.</h1>
+						<p class="lead">
+							Free keeps the terminal, the map, the screener and Signal Read. Plus opens the filings and
+							ledgers underneath them: how each print traded, who owns the name, what the Fed is scheduled
+							to do, what Congress bought — and a private notebook per stock.
+						</p>
+					</section>
+				</div>
+			</div>
+
 			<div class="page">
-				<section class="lede">
-					<span class="eyebrow">Meridian Plus</span>
-					<h1 class="headline">Read the record behind the price.</h1>
-					<p class="lead">
-						Free keeps the terminal, the map, the screener and Signal Read. Plus opens the filings and
-						ledgers underneath them: how each print traded, who owns the name, what the Fed is scheduled
-						to do, what Congress bought — and a private notebook per stock.
-					</p>
-				</section>
 
 				{#if terms.prices}
 					<div class="period" role="group" aria-label="Billing period">
@@ -145,13 +152,28 @@
 		}
 	}
 
+	.hero-band {
+		position: relative;
+		isolation: isolate;
+		overflow: hidden;
+		border-bottom: 1px solid var(--seam);
+	}
+
+	.hero-inner {
+		position: relative;
+		z-index: 1;
+		max-width: 1040px;
+		margin: 0 auto;
+		padding: 56px 24px 44px;
+	}
+
 	.page {
 		display: flex;
 		flex-direction: column;
 		gap: 48px;
 		max-width: 1040px;
 		margin: 0 auto;
-		padding: 56px 24px 72px;
+		padding: 40px 24px 72px;
 	}
 
 	.lede {
@@ -261,9 +283,13 @@
 	}
 
 	@media (max-width: 767px) {
+		.hero-inner {
+			padding: 32px var(--phone-gutter) 28px;
+		}
+
 		.page {
 			gap: 36px;
-			padding: 32px var(--phone-gutter) 40px;
+			padding: 28px var(--phone-gutter) 40px;
 		}
 
 		.period {
