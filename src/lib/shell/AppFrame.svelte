@@ -22,12 +22,11 @@
 		overflow: hidden;
 		display: flex;
 		flex-direction: column;
-		/* From 768 up the frame is the desk the regions sit on as islands
-		 * (#193): the desk's own colour, `--island-gap` of it round the edge
-		 * and between the bar, the banner and the workspace. It still fills
-		 * the window — a margin, not a card round the product. Below 768 the
-		 * gap is 0 and the views run edge to edge on the panel. */
-		padding: var(--island-gap);
+		/* From 768 up the frame is a flush 1px seam grid (#484): zero outer
+		 * padding, `--island-gap` (1px) between the top bar, banners and
+		 * workspace, showing `--seam`. Below 768 the gap is 0 and views run
+		 * edge to edge on `--panel`. */
+		padding: 0;
 		gap: var(--island-gap);
 		/* Full-frame overlays — the search panel and its scrim — position
 		 * against this rather than the viewport. */
@@ -36,7 +35,7 @@
 
 	@media (min-width: 768px) {
 		.frame {
-			background: var(--desk);
+			background: var(--seam);
 		}
 	}
 </style>

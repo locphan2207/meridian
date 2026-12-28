@@ -9,12 +9,24 @@ import { MediaQuery } from 'svelte/reactivity';
  * component genuinely has to render *different markup*, like collapsing the
  * right rail away.
  */
-const rightRailCollapse = new MediaQuery('(max-width: 1599px)');
+const verticalNav = new MediaQuery('(min-width: 1024px)');
+const inspectorDocked = new MediaQuery('(min-width: 1280px)');
+const rightRailCollapse = new MediaQuery('(max-width: 1279px)');
 const railOverlay = new MediaQuery('(max-width: 1279px)');
 const singleColumn = new MediaQuery('(max-width: 767px)');
 
 class ViewportState {
-	/** Below 1600: the right rail goes, and the market around the name moves under the watchlist (#204). */
+	/** From 1024 up: the 64px vertical navigation rail sits on the workspace's left edge (#484). */
+	get navRail() {
+		return verticalNav.current;
+	}
+
+	/** From 1280 up: the right inspector / rail docks beside the main pane (#484). */
+	get inspectorDock() {
+		return inspectorDocked.current;
+	}
+
+	/** Below 1280: the right rail goes, and the market around the name moves under the watchlist (#204, #484). */
 	get railCollapsed() {
 		return rightRailCollapse.current;
 	}
@@ -24,7 +36,7 @@ class ViewportState {
 		return railOverlay.current;
 	}
 
-	/** Below 768: single column with a bottom tab bar for the four views. */
+	/** Below 768: single column with a bottom tab bar for the five views. */
 	get compact() {
 		return singleColumn.current;
 	}

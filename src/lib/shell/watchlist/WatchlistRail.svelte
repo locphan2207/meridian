@@ -175,26 +175,36 @@
 
 <style>
 	/*
-	 * A column of islands on the desk, scrolled as one (#204): a list of
-	 * twenty scrolls the context and the movers along with it rather than
-	 * squeezing them, and nothing in it scrolls on its own. One width from
-	 * 1280 (#193).
+	 * A recessed `--panel-chrome` column scrolled as one (#204, #484): fills
+	 * cleanly to the bottom even with few symbols, with 1px `--seam` dividers
+	 * between sections instead of floating island gaps.
 	 */
 	.rail {
 		width: var(--rail-w);
 		flex: none;
 		display: flex;
 		flex-direction: column;
-		gap: var(--island-gap);
 		min-height: 0;
 		overflow-y: auto;
+		background: var(--panel-chrome);
 	}
 
-	/* The rows' fills reach the island's padding, not its edge: pills inside
-	   it, as the board draws them. */
+	/* Keep every section inside the left chrome column on `--panel-chrome`. */
+	.rail > :global(.island) {
+		background: var(--panel-chrome);
+	}
+
+	@media (min-width: 768px) {
+		.rail > :global(* + *) {
+			border-top: 1px solid var(--seam);
+		}
+	}
+
+	/* Flush edge-to-edge rows with zero side-pill inset padding (#484). */
 	.list {
 		flex: none;
-		padding: 0 6px 6px;
+		padding: 0;
+		background: var(--panel-chrome);
 	}
 
 	/* On a phone the rail is the watchlist's overlay, which runs under the
@@ -209,7 +219,7 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		margin: 6px 0 0;
+		margin: 6px 8px 8px;
 		padding: 8px 4px 8px 12px;
 		background: var(--raised);
 		border-radius: var(--r-tile);

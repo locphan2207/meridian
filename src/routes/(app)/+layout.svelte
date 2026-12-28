@@ -7,6 +7,7 @@
 
 	import AppFrame from '$lib/shell/AppFrame.svelte';
 	import TopBar from '$lib/shell/TopBar.svelte';
+	import NavRail from '$lib/shell/NavRail.svelte';
 	import StaleBanner from '$lib/shell/StaleBanner.svelte';
 	import AccountNotice from '$lib/shell/AccountNotice.svelte';
 	import BottomTabs from '$lib/shell/BottomTabs.svelte';
@@ -154,6 +155,10 @@
 	<AccountNotice />
 
 	<div class="workspace" class:stale={feed.stale}>
+		{#if viewport.navRail}
+			<NavRail />
+		{/if}
+
 		{#if viewport.watchlistOverlay}
 			{#if viewport.watchlistOpen}
 				<div class="overlay" transition:fly={{ x: -240, duration: motion.duration }}>
@@ -250,23 +255,22 @@
 		min-height: 0;
 	}
 
-	/* The desk behind the rail's islands (#204): it is a column of them now,
-	   the watchlist, the market around the open name and the movers, so the
-	   gaps between them show the desk as they do from 1280. */
+	/* The slide-over watchlist drawer below 1280px. On desktop (>=768px) it sits
+	   over `--seam` with a crisp right seam edge so sections divide cleanly. */
 	.overlay {
 		position: absolute;
 		inset: 0 auto 0 0;
 		z-index: 2;
-		background: var(--desk);
+		background: var(--panel-chrome);
 		box-shadow: var(--drawer-shadow);
 		display: flex;
 	}
 
-	/* From 768 the rail it holds is an island, so the overlay takes its
-	   corners and its shadow follows them. */
 	@media (min-width: 768px) {
 		.overlay {
+			background: var(--seam);
 			border-radius: var(--r-frame);
+			box-shadow: 1px 0 0 var(--seam), var(--drawer-shadow);
 		}
 
 		.scrim {
@@ -387,6 +391,17 @@
 		z-index: 1;
 		background: var(--drawer-scrim);
 		cursor: default;
+	}
+
+	/* 1024–1279: `NavRail` occupies the left 64px plus its 1px seam, so the
+	   slide-over drawer and its scrim start beside it — keeping `NavRail`
+	   unobstructed and clickable while the drawer is open (#484). Placed after
+	   `.scrim` so `left` wins over `.scrim`'s `inset: 0`. */
+	@media (min-width: 1024px) {
+		.overlay,
+		.scrim {
+			left: calc(var(--nav-rail-w) + var(--island-gap));
+		}
 	}
 
 	/*
