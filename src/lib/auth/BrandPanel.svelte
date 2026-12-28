@@ -7,6 +7,7 @@
 	import { readingTime } from '$lib/domain/priceStamp';
 	import { tape } from '$lib/state/tape.svelte';
 	import Logo from '$lib/ui/Logo.svelte';
+	import SignalAura from '$lib/ui/SignalAura.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	/*
@@ -175,6 +176,7 @@
 </script>
 
 <section class="brand" aria-label="What Meridian is saying right now">
+	<SignalAura mood="neutral" />
 	<svg class="orbit" aria-hidden="true" width="560" height="560" viewBox="0 0 560 560" fill="none">
 		<circle cx="280" cy="280" r="279" />
 		<path d="M0 280h560" />
@@ -296,6 +298,7 @@
 <style>
 	.brand {
 		position: relative;
+		isolation: isolate;
 		overflow: clip;
 		display: flex;
 		flex-direction: column;
@@ -342,6 +345,7 @@
 
 	.logo {
 		position: relative;
+		z-index: 1;
 		align-self: flex-start;
 		display: inline-flex;
 		align-items: center;
@@ -357,6 +361,7 @@
 
 	.editorial {
 		position: relative;
+		z-index: 1;
 		margin: auto 0;
 		padding: 36px 0;
 		display: flex;
@@ -580,6 +585,7 @@
 
 	.proof {
 		position: relative;
+		z-index: 1;
 		margin: 0;
 		padding-top: 24px;
 		border-top: 1px solid var(--seam);

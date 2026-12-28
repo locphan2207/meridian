@@ -305,6 +305,21 @@
 	 * though it shares the hover's strength. */
 	--accent-band: rgb(var(--accent-rgb) / 0.09);
 
+	/* ---- Signal-Mood ambient aura (#502) ---------------------------------
+	 * Theme-calibrated radial glow colours and peak alpha for
+	 * `SignalAura.svelte`. Bullish mixes `--up` + `--accent`; neutral pairs
+	 * `--accent` with cool slate; bearish mixes `--down` + warm muted amber.
+	 * Peak alpha (0.14) keeps every text token (including `--ink-label` at
+	 * 62%) >= 4.82:1 WCAG AA even under worst-case two-lobe overlap on
+	 * `--panel-chrome`, `--panel`, and `--raised`. */
+	--aura-alpha: 0.14;
+	--aura-bull-a: var(--up);
+	--aura-bull-b: var(--accent);
+	--aura-neutral-a: var(--accent);
+	--aura-neutral-b: #64748b;
+	--aura-bear-a: var(--down);
+	--aura-bear-b: #d99b52;
+
 	/* ---- Meridian Plus (#359) ----------------------------------------------
 	 * The PLUS chip beside a locked nav item or drawer tab, and the phone
 	 * bar's dot. Chrome, so the accent: it marks where a feature lives, never
@@ -948,4 +963,16 @@
 	--showcase-chip-edge: rgb(var(--accent-rgb) / 0.34);
 	--scrollbar-thumb: rgb(var(--ink) / 0.22);
 	--scrollbar-thumb-hover: rgb(var(--ink) / 0.38);
+
+	/* Signal-Mood ambient aura calibrated for warm cotton paper (#502):
+	 * softer peak alpha (0.10) keeps `--ink-label` (67% ink) and verdict inks
+	 * >= 4.98:1 WCAG AA even under worst-case two-lobe overlap on
+	 * `--panel-chrome` (#f1ebe0). */
+	--aura-alpha: 0.1;
+	--aura-bull-a: var(--up);
+	--aura-bull-b: var(--accent);
+	--aura-neutral-a: var(--accent);
+	--aura-neutral-b: #6b7280;
+	--aura-bear-a: var(--down);
+	--aura-bear-b: #b4691e;
 }
