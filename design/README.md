@@ -892,122 +892,96 @@ account control says "Sign in". `check:ui` measures the press itself, not the
 box (`underTarget()`), at 1440, 820 and 390, and anything deliberately smaller
 carries `data-target-exempt` with its reason beside it.
 
-**The top bar** is one row at every width, left to right: the lockup, the five
-views, then from 1280 the index-fund strip, the session word and its dot, the
-search field and the account control (#203). The strip is SPY, QQQ, DIA and
-IWM, each its symbol and its day move — outside the session the last close's,
-with no date — linking to its terminal, and it takes the bar's remaining
-width, right-aligned. Its figures are the right rail's own state
-(`state/indexFunds.svelte.ts`, the price store's snapshot), so the two cannot
-disagree. A fund that does not fit
-is dropped whole from the end, never clipped or ellipsised; pending is a
-skeleton per fund and a fund with no move draws a dash beside its symbol.
-Search is 190px with its ⌘K hint, between the session and the account from
-768 up (150px without the hint from 1024 to 1279, the magnifier from 768 to
-1023); the phone keeps it beside the lockup. The views keep their labels, the
-map's being "Map" at every width. `topBarFits` in `check:ui` holds the row at
-768, 820, 1024, 1280, 1440, 1660 and 1920, signed out and in.
+**The top bar** is one row at every width, left to right: the watchlist toggle,
+the lockup, then from 768 the index-fund strip, the inspector toggle on the
+terminal from 1024, the session word and its dot, the theme toggle, the search
+field and the account control (#203, #484, #523). Primary view navigation never
+sits in the top bar: below 768 it lives in `BottomTabs` and from 768 up in the
+left `NavRail`, keeping the bar dedicated to branding, live market tape,
+search, and account controls. The strip is SPY, QQQ, DIA and IWM, each its
+symbol and its day move — outside the session the last close's, with no date —
+linking to its terminal, and it takes the bar's remaining width, right-aligned.
+Its figures are the shared `state/indexFunds.svelte.ts` snapshot, so the bar
+and inspector cannot disagree. A fund that does not fit is dropped whole from
+the end, never clipped or ellipsised; pending is a skeleton per fund and a fund
+with no move draws a dash beside its symbol. Search is 190px with its ⌘K hint
+from 1280 up, 164px from 1024 to 1279, and the magnifier from 768 to 1023,
+sitting between the session and the account from 768 up; the phone keeps it
+beside the lockup. `topBarFits` in `check:ui` holds the row at 768, 820, 1024,
+1280, 1440, 1660 and 1920, signed out and in.
 
-**The Liquid Glass navigation docks** pair a vertical left rail from 1024 up
-(`NavRail.svelte`, #484, #515) with its horizontal floating twin at the foot of
-phone screens below 768 (`BottomTabs.svelte`, #521), while the tablet top bar
-carries the same five destinations (`src/lib/shell/destinations.ts`) in
-between. On desktop, a recessed `--canvas` gutter holds the vertical smoked-glass
-capsule and a circular theme utility anchor at its foot so the active
-destination never collides with the watchlist's selected row across the seam. On
-phones, the matching centered horizontal pill capsule floats above a
-`pointer-events: none` bottom fade skirt that dissolves scrolled rows smoothly
+**The Liquid Glass navigation docks** use only two consistent capsule layouts
+across the entire breakpoint ladder (`src/lib/shell/destinations.ts`): a
+vertical left rail from 768 up (`NavRail.svelte`, #484, #515, #523) paired with
+its horizontal floating twin at the foot of phone screens below 768
+(`BottomTabs.svelte`, #521). From 768 up, a recessed `--canvas` gutter holds the
+vertical smoked-glass capsule and a circular theme utility anchor at its foot so
+the active destination never collides with the watchlist's selected row across
+the seam. On phones, the matching centered horizontal pill capsule floats above
+a `pointer-events: none` bottom fade skirt that dissolves scrolled rows smoothly
 into `--panel` so card text never peeks beneath the rounded corners. Both docks
 house the five circular icon targets over a single spring-sliding active glass
 lens in body ink — never the accent (#446 A2) — hiding on non-destination pages
 such as Plans or Account and snapping instantaneously under reduced motion, with
 accent shoulder dots and ", Plus" accessible labels on locked Plus destinations.
-Desktop hover and keyboard focus reveal floating pill tooltips unclipped over
-the adjacent watchlist or drawer; where `backdrop-filter` is unavailable or
+Hover and keyboard focus on `NavRail` reveal floating pill tooltips unclipped
+over the adjacent watchlist or drawer; where `backdrop-filter` is unavailable or
 reduced transparency is active, capsules, active lenses, utility anchors, and
 tooltips fall back to opaque raised surfaces.
 
-The layout changes, not just the spacing:
+The layout changes across four tiers, not just the spacing:
 
-- **The quote header from 1024** (#202) — an anchor, then the grid. The
-  symbol in Newsreader with
-  its exchange in the small label style, the name and the industry tag
-  under it; the price at `--text-price` (46px) with its move as a pill, the
-  percentage in `--up-pill` / `--down-pill` and the points after it; the
-  extended print and the as-of line under the price. Then Open, High, Low,
-  Prev close; Volume, Mkt cap, 52-wk range, Earnings, four by two, label
-  over value, filling the row — the range a bar with the price's place on
-  it. The centre column is 1,008 to 1,168px across the desk widths and the
-  anchor can be 700 of it, so the price never gives way, the grid keeps
-  380px, and the identity takes the rest, its tag dropping under the name
-  where one line does not fit. No logo: it is Overview's profile block's
-  alone (History, 2026-11-18).
-- **≥1600** — full three-column terminal, with the type a tenth larger (see
-  Type). Rails and grids keep their widths; only the screener's name column
-  and the Ownership tab's dates grow. The right rail is the
-  market around the open name, which no drawer tab shows, in three islands:
-  the four index funds (SPY, QQQ, DIA, IWM) with the session's line over a
-  dashed previous close and the price over the move, the name's move against
-  its Select Sector SPDR and SPY with one sentence under the bars, and the
-  10- and 2-year yields with the curve's date and the next Fed decision,
-  which opens Macro. The watchlist rail holds the list and the movers.
-- **1280–1599** — no right rail, and its three islands continue under the
-  watchlist instead, in the same order, before the movers (#204, owner, 14
-  November 2026): the rail is one scroller — the list first, then the index
-  funds, the name against its market, rates, then the movers — so a list of
-  twenty scrolls the context along rather than squeezing it. Each block is one
-  component (`terminal/rail/`) that either column mounts, so the two cannot
-  differ; the index funds' figures are `state/indexFunds.svelte.ts`, which the
-  top bar's strip reads too (#203). No read is added: the blocks are the right
-  rail's reads, made while they are drawn. Fear & greed stays on Signals. The
-  drawer gains no tab and the tab order is the same at every width. The
-  watchlist keeps its 248px (one width from 1280 up since #193; it was 184
-  here and 232 from 1600). Its rows are 50px: the symbol at 14px semibold
-  over the mini meter, the price over the move against the right edge (so
-  BRK.A's six figures fit), the slow-tier time beside the symbol; pills inside
-  the island rather than ruled lines, the open name's in the accent tint with
-  a 2px bar inset at its left edge.
-- **<1280** — watchlist becomes an overlay from a toggle before the top bar's
-  logo, down to a phone. The overlay holds the same column as 1280–1599, the
-  list, the three blocks and the movers, on the desk; below 768 they run
-  edge to edge with a rule under each.
-- **768–1023** — the desk's layout on the phone's type: the ladder carries the
-  same touch lift (see Type), so every type-driven fix the phone needed applies
-  here too, and only the single column, the bottom bar and the phone's dropped
-  cells stay below 768. The top bar keeps its five views, search as its
-  magnifier before the account, and the full lockup, mark and wordmark, with the
-  bar's gap at 8px and the status cluster down to the avatar. Before the lift the bar
-  had run 62px past the right edge with "Market map" in full, unseen, because
-  the frame clips rather than scrolls. The quote header
-  is two rows — the identity (symbol, name and industry) beside the
-  price, then the four-by-two grid across the full width — with the company
-  name truncating rather than taking a second line (#202). The
-  screener keeps eight of its twelve columns (it drops Sector from 1099 down,
-  and RSI and Yield below 1024), the option chain's expiries are one
-  row — as many as fit, the rest behind an "N later" menu, the chosen one
-  always drawn — over a card of four readings, and the drawer's hint is what
-  truncates when the tabs need the room.
-- **<768** — single column, bottom bar, 44px targets as from 1023 down
-  (see Targets, below), and the type
-  ladder lifted as it is up to 1023 (see Type), so nothing reads under
-  11px, with the drawer's panels 2px over that. Order: quote →
-  read → range → chart → signals → news. Search becomes a full-screen sheet
-  on `--desk` rather than a centred palette (#248): Clear and a Cancel button
-  in the input row, 56px rows, no key hints, and the result count under the
-  list. The top bar keeps the full lockup,
-  because the site has to be named somewhere on a phone: the room for the
-  wordmark's 95px at its 14px floor comes from the 8px gap, and since November
-  2026 from the status chip and countdown being gone from the bar altogether.
-  The quote header is the phone board's (#202): the
-  symbol and its exchange, one line of name and industry ending in an
-  ellipsis, the price and its pill, then the extended print and the
-  freshness line under the price, each on a line of its own. The grid is not
-  drawn; its cells are Overview's Session block, Key statistics and the
-  Earnings tab. Its spacing is tighter than the board's so the drawer's tabs
-  still start above y=645 with the extended print showing (634 against 627
-  before). The price stays at the touch size of `--text-price` (34px), where
-  the board drew 46, for the same reason.
-  320 is not supported.
+- **The quote header from 1024** (#202, #491) — an anchor, then the compact
+  single-row telemetry strip. The symbol in Newsreader with its exchange in the
+  small label style, the name and the industry tag under it; the price at
+  `--text-price` (46px) with its move as a pill, the percentage in `--up-pill`
+  / `--down-pill` and the points after it; the extended print and the as-of
+  line under the price. Below 1024 the telemetry strip folds to a 4×2 grid; below
+  768 it is omitted because Overview owns those cells. No logo: it is Overview's
+  profile block's alone (History, 2026-11-18).
+- **≥1280 (Desktop)** — full four-column workstation: left `NavRail`, docked
+  collapsible `WatchlistRail`, centre workspace, and docked collapsible
+  `SignalInspector` (`320px`). From 1600 the type steps up a tenth (see Type)
+  while rails keep their widths. `SignalInspector` holds Signal Read beside the
+  chart plus the three market-context blocks on its Market tab; the watchlist
+  rail holds the list and the movers.
+- **1024–1279 (Medium / Laptop)** — three-column workstation (#523): left
+  `NavRail`, centre workspace, and docked collapsible `SignalInspector` at a
+  trimmer width so the centre chart keeps ample room, while the watchlist
+  becomes a slide-over overlay drawer opened from the top bar (starting beside
+  `NavRail` so navigation stays clickable while the drawer is open). Market
+  context stays in `SignalInspector` rather than duplicating under the
+  watchlist.
+- **768–1023 (Tablet / Narrow)** — left `NavRail`, no horizontal nav links in
+  the top bar, slide-over watchlist overlay starting beside `NavRail`, and
+  stacked `TheRead` in the centre column (#523). The ladder carries the phone's
+  touch lift and 44px touch targets (see Type and Targets), and because
+  `SignalInspector` is not docked here, the three market-context blocks continue
+  under the watchlist in the overlay before the movers. The top bar keeps the
+  full lockup, `IndexStrip`, search as its magnifier before the account, and
+  the status cluster on one row. The quote header is two rows — identity beside
+  price, then the 4×2 telemetry grid. The screener drops columns via container
+  queries as width narrows, the option chain's expiries stay one row behind an
+  "N later" menu, and the drawer's hint truncates when the tabs need the room.
+- **<768 (Mobile)** — single column, bottom bar (`BottomTabs`), watchlist
+  overlay drawer, stacked `TheRead`, 44px targets as from 1023 down (see Targets),
+  and the type ladder lifted as it is up to 1023 (see Type), so nothing reads
+  under 11px, with the drawer's panels 2px over that. Order: quote → read →
+  range → chart → signals → news. Search becomes a full-screen sheet on
+  `--desk` rather than a centred palette (#248): Clear and a Cancel button in
+  the input row, 56px rows, no key hints, and the result count under the list.
+  The top bar keeps the full lockup, because the site has to be named somewhere
+  on a phone: the room for the wordmark's 95px at its 14px floor comes from the
+  8px gap, and since November 2026 from the status chip and countdown being
+  gone from the bar altogether. The quote header is the phone board's (#202):
+  the symbol and its exchange, one line of name and industry ending in an
+  ellipsis, the price and its pill, then the extended print and the freshness
+  line under the price, each on a line of its own. The grid is not drawn; its
+  cells are Overview's Session block, Key statistics and the Earnings tab. Its
+  spacing is tighter than the board's so the drawer's tabs still start above
+  y=645 with the extended print showing (634 against 627 before). The price stays
+  at the touch size of `--text-price` (34px), where the board drew 46, for the
+  same reason. 320 is not supported.
 
   **Signal Read is a compact card.** At 206px it was a quarter of an iPhone 14
   and left three rows of the drawer above the bottom bar; it was 109 with a
@@ -1276,6 +1250,41 @@ decision was made is not recoverable from the code.
   `--canvas` with a `--seam` hairline floor, keeping the phone top bar clear.
   Under `prefers-reduced-motion`, the marquee stops, the duplicate cycle hides,
   and the single track scrolls smoothly sideways without a visible scrollbar.
+- **2026-12-28 — Simplified 4-tier responsive shell: left NavRail from 768px and docked SignalInspector from 1024px**
+  (#523; `viewport.svelte.ts`, `TopBar.svelte`, `SignalInspector.svelte`,
+  `(app)/+layout.svelte`). Drops the awkward third `768–1023px` horizontal nav
+  row from `TopBar` by lowering `NavRail` to `768px` (offsetting the slide-over
+  watchlist overlay and scrim beside it from `768px` up), so primary navigation
+  uses only two consistent Liquid Glass capsule layouts (`BottomTabs` below
+  `768px`, left `NavRail` from `768px` up) and `TopBar` stays dedicated to
+  branding, the live index strip, search, and account controls. Lowers the
+  docked right `SignalInspector` (and matching `railCollapsed` threshold) from
+  `1280px` to `1024px` at a trimmer medium width before expanding at `1280px`,
+  keeping Signal Read beside the chart on medium laptop screens where the
+  watchlist is already an overlay drawer while preserving collapse/restore via
+  the top bar and inspector header.
+- **2026-12-28 — Terminal layout and data-density polish** (#518;
+  `CondensedBar.svelte`, `Drawer.svelte`, `ChainGrid.svelte`, `PriceChart.svelte`,
+  `domain/chart.ts`, `MarketMovers.svelte`, `StatGrid.svelte`, `Crowd.svelte`,
+  `Coverage.svelte`, `domain/checks.ts`, `domain/sentiment.ts`). Six regressions
+  observed across the terminal pane and watchlist rail are resolved: the sticky
+  condensed bar now sits flush on opaque `--panel-chrome` with a 1px `--seam`
+  bottom divider and elevated stacking above scrolled chart and panel chrome so
+  nothing bleeds through; from 1024px up, drawer tab subtitles and desktop Share
+  actions move into a dedicated secondary strip beneath the tab row so neither
+  tabs nor subtitles clip when both sidebars are open; the Option Chain spot
+  divider spans the full `Calls + Strike + Puts` grid symmetrically with a
+  centred spot readout at every breakpoint; `PriceChart` calibrates Y-axis steps
+  against both measured plot height and the current price tag's clearance
+  (`calibratedPriceTicks`) so desktop and mobile charts consistently hold 3–4
+  readable price labels instead of collapsing to one; `MarketMovers` switches to
+  a segmented `Gainers | Losers` toggle inside the narrow watchlist rail so
+  symbols and percentages never collide; and `Overview` / `Signals` rebalance
+  `Key statistics` to 5×2 / 2×5 (no orphaned bottom card), refine Stocktwits'
+  split readout and hourly histogram floor so short samples never stretch into
+  grey skeleton-like slabs, align the 12-month target `avg` label accurately
+  beneath its tick mark with edge clamping, and capitalise Finviz in user-facing
+  provenance copy.
 - **2026-12-28 — Sign-in and sign-up auth craft refined for Obsidian Seam**
   (#520; `BrandPanel.svelte`, `AuthForm.svelte`, `Field.svelte`). The editorial
   brand panel drops the clipped background orbit watermark and corner

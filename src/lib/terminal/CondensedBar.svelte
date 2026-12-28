@@ -105,41 +105,34 @@
 		left: 0;
 		right: 0;
 		bottom: 100%;
-		z-index: 1;
+		z-index: 2;
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
+		background: var(--panel-chrome);
 	}
 
 	/*
-	 * The row itself. Below 768 it is the bar, flat on the panel with a rule
-	 * under it. From 768 up it is an island of its own (#193), `--island-gap`
-	 * above the drawer's: the bar's box is the pane and the gap under it, on
-	 * the desk, so the panel's rows that pass beneath the stuck tab bar are
-	 * not seen between the two islands or round the pane's corners.
+	 * Opaque chrome strip sitting flush atop the stuck drawer tab bar (#518):
+	 * solid `--panel-chrome` backing with a 1px `--seam` bottom divider at both
+	 * desk and phone widths so underlying chart lines or drawer rows never bleed
+	 * through when scrolling into the drawer.
 	 */
 	.pane {
 		flex: none;
-		height: var(--condensed-h);
-		margin-bottom: var(--island-gap);
+		height: 100%;
 		display: flex;
 		align-items: center;
 		gap: 14px;
 		padding: 0 8px 0 14px;
-		background: var(--panel);
-		border-bottom: 1px solid var(--ink-line);
+		background: var(--panel-chrome);
+		border-bottom: 1px solid var(--seam);
 		overflow: hidden;
 	}
 
 	@media (min-width: 768px) {
-		.bar {
-			background: var(--desk);
-		}
-
 		.pane {
-			border-bottom: none;
 			border-radius: var(--r-frame);
-			box-shadow: var(--island-ring);
 		}
 	}
 

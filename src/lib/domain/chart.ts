@@ -613,6 +613,130 @@ export function priceTicks(lo: number, hi: number, target = 4): number[] {
 	return out;
 }
 
+export interface CalibratedPriceAxis {
+	/** Grid line price levels inside `[lo, hi]`, ascending. */
+	ticks: number[];
+	/** Subset of `ticks` whose labels clear `tagY` (when given) and respect vertical spacing. */
+	labels: number[];
+}
+
+export interface CalibratedAxisOptions {
+	/** Usable vertical plot height in pixels (`plotBottom - TOP`). */
+	plotHeight: number;
+	/** Top pixel offset (`TOP`) of the plot area, default `0`. */
+	top?: number;
+	/** Minimum vertical pixel spacing between adjacent tick labels, default `28`. */
+	minGap?: number;
+	/** Desired minimum visible label count, default `3`. */
+	minLabels?: number;
+	/** Desired maximum visible label count, default `4`. */
+	maxLabels?: number;
+	/** Optional pixel y-position of the current price tag on the axis. */
+	tagY?: number;
+	/** Minimum vertical pixel clearance between a label and `tagY`, default `18`. */
+	tagClearance?: number;
+}
+
+const NICE_MULTIPLIERS = [1, 1.5, 2, 2.5, 5] as const;
+
+/**
+ * Calibrated price ticks and visible labels for a chart of known pixel height.
+ *
+ * `priceTicks` alone rounds its step strictly upward from `(hi - lo) / target`,
+ * which can pick a step so coarse (e.g. `50` across a `120`-point span) that
+ * only two grid lines land in view and clearing the current price tag leaves a
+ * single label. Evaluating candidate nice steps (`1, 1.5, 2, 2.5, 5 × 10^k`,
+ * preferring `1, 2, 2.5, 5` whenever they yield 3–4 labels) against both the
+ * usable pixel height and the tag's clearance reliably keeps 3–4 readable,
+ * evenly-spaced labels across desktop and phone charts alike.
+ */
+export function calibratedPriceTicks(
+	lo: number,
+	hi: number,
+	opts: CalibratedAxisOptions
+): CalibratedPriceAxis {
+	const { plotHeight } = opts;
+	if (!(hi > lo) || !Number.isFinite(lo) || !Number.isFinite(hi) || !(plotHeight > 0)) {
+		return { ticks: [], labels: [] };
+	}
+
+	const span = hi - lo;
+	const top = opts.top ?? 0;
+	const minGap = opts.minGap ?? 28;
+	const minLabels = opts.minLabels ?? 3;
+	const maxLabels = opts.maxLabels ?? 4;
+	const tagClearance = opts.tagClearance ?? 18;
+	const tagY = opts.tagY;
+	const targetCount = plotHeight >= 150 ? maxLabels : minLabels;
+
+	const yOf = (v: number) => top + ((hi - v) / span) * plotHeight;
+	const baseExp = Math.floor(Math.log10(span));
+
+	let best: { ticks: number[]; labels: number[]; score: number } | undefined;
+
+	for (let exp = baseExp - 2; exp <= baseExp + 1; exp++) {
+		const power = 10 ** exp;
+		for (const mult of NICE_MULTIPLIERS) {
+			const step = mult * power;
+			const intervals = span / step;
+			if (intervals < 1 || intervals > 12) continue;
+
+			// Avoid 3-decimal steps like 0.025 when the axis formats two decimals
+			// (e.g. $0.91–$1.04), unless the span itself is sub-dime.
+			if (step >= 0.01 && span >= 0.05 && Math.abs(step * 100 - Math.round(step * 100)) > 1e-6) {
+				continue;
+			}
+
+			const decimals = Math.max(0, 2 - Math.floor(Math.log10(step)));
+			const ticks: number[] = [];
+			for (let k = Math.ceil(lo / step - 1e-9); k * step <= hi + step * 1e-9; k++) {
+				const v = Number((k * step).toFixed(decimals));
+				if (v >= lo - step * 1e-9 && v <= hi + step * 1e-9) ticks.push(v);
+			}
+			if (!ticks.length) continue;
+
+			const stepPx = (step / span) * plotHeight;
+			const labels =
+				tagY === undefined
+					? ticks
+					: ticks.filter((t) => Math.abs(yOf(t) - tagY) >= tagClearance);
+
+			const count = labels.length;
+			let score = 0;
+
+			// Never allow labels to physically overlap (`< 16px`), and prefer
+			// `minGap` spacing while ensuring we do not collapse to 0–1 labels
+			// when a slightly tighter well-separated step (>= 18px) holds 3–4.
+			if (stepPx < 16) {
+				score += 2000 + (16 - stepPx) * 40;
+			} else if (stepPx < minGap) {
+				score += 240 + (minGap - stepPx) * 30;
+			}
+
+			if (count <= 1) {
+				score += 800 + (1 - count) * 200;
+			} else if (count < minLabels) {
+				score += (minLabels - count) * 200;
+			} else if (count > maxLabels) {
+				score += (count - maxLabels) * 40;
+			}
+
+			if (ticks.length > maxLabels + 2) {
+				score += (ticks.length - (maxLabels + 2)) * 12;
+			}
+
+			score += Math.abs(count - targetCount) * 5;
+			score += mult === 1.5 ? 8 : mult === 2.5 ? 2 : mult === 2 ? 1 : 0;
+
+			if (!best || score < best.score) {
+				best = { ticks, labels, score };
+			}
+		}
+	}
+
+	return best ? { ticks: best.ticks, labels: best.labels } : { ticks: [], labels: [] };
+}
+
 export interface TimeTick {
 	/** 0–1 across the chart, as `positions` measures it. */
 	x: number;

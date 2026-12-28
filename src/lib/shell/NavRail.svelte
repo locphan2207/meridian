@@ -26,7 +26,7 @@
 
 <!--
 	The Liquid Glass floating vertical capsule dock on the left edge of the
-	workspace from 1024px up (#484, redesigned in #515).
+	workspace from 768px up (#484, redesigned in #515, lowered in #523).
 
 	Sits inside a recessed `--canvas` gutter separated from `WatchlistRail` by
 	the 1px `--seam` gap so the active destination never visually collides with
@@ -94,7 +94,7 @@
 <style>
 	.nav-rail {
 		position: relative;
-		/* Above WatchlistRail, the 1024–1279 drawer overlay (2) and scrim (1),
+		/* Above WatchlistRail, the 768–1279 drawer overlay (2) and scrim (1),
 		 * and main.view; below AccountMenu (10), SearchOverlay (20) and toast (30). */
 		z-index: 4;
 		width: var(--nav-rail-w);

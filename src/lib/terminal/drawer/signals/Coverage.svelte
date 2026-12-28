@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { NONE, numOr, pctOr } from '$lib/domain/format';
-	import { firmCount, type Sentiment } from '$lib/domain/sentiment';
+	import { clampedLabelLeft, firmCount, type Sentiment } from '$lib/domain/sentiment';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	interface Props {
@@ -34,6 +34,14 @@
 	 */
 	const covered = $derived(s.ratingCount !== undefined && s.ratingCount > 0);
 	const hasTarget = $derived(s.ptAvg !== undefined);
+
+	let scaleW = $state(0);
+	let avgW = $state(0);
+	const avgLeft = $derived(
+		s.avgPct !== undefined && scaleW > 0 && avgW > 0
+			? clampedLabelLeft(s.avgPct, scaleW, avgW)
+			: undefined
+	);
 
 	/*
 	 * The evidence behind the board's Analyst consensus check, and the one
@@ -83,27 +91,37 @@
 	{/if}
 
 	<!-- The target as a scale: the ends are the range, the bar the average,
-	     the dot the price now — upside is the gap you can see, and the legend
-	     states it as a figure. -->
+	     the dot the price now — upside is the gap you can see, and the callout
+	     sits directly beneath the average tick mark (edge-clamped so it never
+	     overflows either end of the track, #518). -->
 	<span class="section-label target-label">12-month target</span>
 
 	{#if pending}
 		<Skeleton width="100%" height="18px" radius="3px" />
 		<Skeleton width="118px" height="10px" />
 	{:else if hasTarget}
-		<div class="scale">
-			<span class="track"></span>
-			{#if s.avgPct !== undefined}<span class="avg" style:left="{s.avgPct}%"></span>{/if}
-			{#if s.nowPct !== undefined}<span class="now" style:left="{s.nowPct}%"></span>{/if}
-		</div>
+		<div class="target-scale">
+			<div class="scale" bind:clientWidth={scaleW}>
+				<span class="track"></span>
+				{#if s.avgPct !== undefined}<span class="avg" style:left="{s.avgPct}%"></span>{/if}
+				{#if s.nowPct !== undefined}<span class="now" style:left="{s.nowPct}%"></span>{/if}
+			</div>
 
-		<div class="scale-legend">
-			<span>{numOr(s.ptLo, 0)}</span>
-			<span class="avg-text">
-				avg {numOr(s.ptAvg, 0)}
-				{#if s.upside !== undefined} · {pctOr(s.upside, 1)} upside{/if}
-			</span>
-			<span>{numOr(s.ptHi, 0)}</span>
+			<div class="avg-row">
+				<span
+					class="avg-text"
+					class:positioned={avgLeft !== undefined}
+					style:left={avgLeft !== undefined ? `${avgLeft}px` : undefined}
+					bind:clientWidth={avgW}
+				>
+					avg {numOr(s.ptAvg, 0)}{#if s.upside !== undefined} · {pctOr(s.upside, 1)} upside{/if}
+				</span>
+			</div>
+
+			<div class="scale-legend">
+				<span>{numOr(s.ptLo, 0)}</span>
+				<span>{numOr(s.ptHi, 0)}</span>
+			</div>
 		</div>
 	{:else if s.ptWithheld}
 		<!-- Published, but not shown in shares we can vouch for: absent, a dash. -->
@@ -191,6 +209,12 @@
 		margin-top: 6px;
 	}
 
+	.target-scale {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+
 	.scale {
 		position: relative;
 		height: 16px;
@@ -212,6 +236,7 @@
 		width: 2px;
 		height: 16px;
 		background: var(--ink-body);
+		transform: translateX(-50%);
 		display: block;
 	}
 
@@ -227,15 +252,30 @@
 		box-shadow: 0 0 0 3px var(--panel);
 	}
 
-	.scale-legend {
-		display: flex;
-		justify-content: space-between;
+	.avg-row {
+		position: relative;
+		min-height: 16px;
+		font-family: var(--font-num);
 		font-size: var(--text-label);
-		color: var(--ink-label);
 	}
 
 	.avg-text {
+		display: inline-block;
+		white-space: nowrap;
 		color: var(--ink-tertiary);
+	}
+
+	.avg-text.positioned {
+		position: absolute;
+		top: 0;
+	}
+
+	.scale-legend {
+		display: flex;
+		justify-content: space-between;
+		font-family: var(--font-num);
+		font-size: var(--text-label);
+		color: var(--ink-label);
 	}
 
 	/* An absence, stated. Same weight as a value so it reads as an answer rather

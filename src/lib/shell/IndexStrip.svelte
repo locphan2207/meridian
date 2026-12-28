@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
 	import { pctOr } from '$lib/domain/format';
 	import { macroTapeItems, tapeLayout } from '$lib/domain/marketTape';
 	import { indexFunds } from '$lib/state/indexFunds.svelte';
@@ -7,10 +8,10 @@
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
 	/*
-	 * Unified Market Tape (#203, #484, #525): carries all core market reads
-	 * in one continuous bar — the four index funds (SPY, QQQ, DIA, IWM) plus
-	 * a hairline divider and the three core macro reads (10Y, 2Y Treasury par
-	 * yields and the next FOMC decision date).
+	 * Unified Market Tape (#203, #484, #523, #525): carries all core market
+	 * reads in one continuous bar — the four index funds (SPY, QQQ, DIA, IWM)
+	 * plus a hairline divider and the three core macro reads (10Y, 2Y Treasury
+	 * par yields and the next FOMC decision date).
 	 *
 	 * Index funds read `state/indexFunds.svelte.ts` (shared with the inspector
 	 * and open terminal, so figures never disagree) and macro reads
@@ -23,21 +24,24 @@
 	 * Layout adapts to available width (`domain/marketTape.ts`):
 	 *   - Fits (wide desktop): calmly stationary on one line, right-aligned in
 	 *     `TopBar`, with zero duplicate markup and zero unnecessary motion.
-	 *   - Overflows (narrow desktop or the `< 768px` mobile ribbon): seamless
-	 *     Nasdaq-style CSS marquee (`translate3d(0) → translate3d(-50%)`) with
-	 *     an `aria-hidden="true"` / `tabindex="-1"` duplicate cycle, soft alpha
-	 *     edge masks, and smooth pause on `:hover` and `:focus-within`.
+	 *   - Overflows (narrow desktop/tablet or the `< 768px` mobile ribbon):
+	 *     seamless Nasdaq-style CSS marquee (`translate3d(0) → translate3d(-50%)`)
+	 *     with an `aria-hidden="true"` / `tabindex="-1"` duplicate cycle, soft
+	 *     alpha edge masks, and smooth pause on `:hover` and `:focus-within`.
 	 *   - `prefers-reduced-motion: reduce`: disables the marquee, hides the
 	 *     duplicate cycle, and falls back to clean horizontal scroll/swipe.
 	 *
-	 * In `variant="ribbon"` (mounted directly beneath `TopBar` below 768px),
-	 * the strip is intentionally 28px tall rather than 44px so mobile gets the
-	 * live market floor read without pushing Signal Read and the drawer tabs
-	 * off the first screen — hence `data-target-exempt` on the ribbon.
+	 * Touch-width target exemption (`< 1024px`): on phones (`variant="ribbon"`,
+	 * 28px tall) and tablets (`768–1023px`, 24px tall inside the 38px TopBar),
+	 * a clipped single-line ticker tape cannot expand to 44px without doubling
+	 * top chrome and pushing Signal Read / drawer tabs off the first screen —
+	 * hence `data-target-exempt` below 1024px while desktop (`>= 1024px`) stays
+	 * verified against the 24px floor.
 	 */
 
 	let { variant = 'bar' }: { variant?: 'bar' | 'ribbon' } = $props();
 
+	const touchTargetFloor = new MediaQuery('(max-width: 1023px)');
 	const owner = $derived(variant === 'ribbon' ? 'mobile-tape' : 'top-bar');
 
 	$effect(() => {
@@ -140,7 +144,7 @@
 	role="group"
 	aria-label="Market tape"
 	data-sideways={layout.overflow ? '' : undefined}
-	data-target-exempt={variant === 'ribbon' ? '' : undefined}
+	data-target-exempt={variant === 'ribbon' || touchTargetFloor.current ? '' : undefined}
 >
 	<div class="track" style:--tape-duration={`${layout.durationSec}s`}>
 		<div class="cycle">
