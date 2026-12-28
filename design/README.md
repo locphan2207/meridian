@@ -1270,6 +1270,20 @@ decision was made is not recoverable from the code.
   themes; and the primary action button replaces its flat bright cyan fill with
   a calibrated `--raised` surface, top specular rim, and accent hairline border
   holding WCAG AA contrast in both Obsidian Night and Daylight Broadsheet.
+- **2026-12-28 — Custom hairline scrollbars bypass Windows thin fallback**
+  (#522; `global.css`, `tokens.css`, `AccountNav.svelte`). The previous global
+  rule set `scrollbar-width: thin` and `scrollbar-color` inside
+  `@supports (scrollbar-color: auto)`, which caused Chrome 121+ and Edge on
+  Windows to disable `::-webkit-scrollbar` pseudo-elements completely and draw
+  Windows' native thin scrollbar chrome down every independent workspace pane.
+  Standard `scrollbar-width` and `scrollbar-color` are now scoped strictly to
+  Firefox (`@supports (-moz-appearance: none)`), allowing Chromium, Edge, and
+  Safari to render custom rounded hairline thumbs with transparent tracks and
+  zero arrow buttons. Thumbs stay invisible at rest, reveal in a calibrated
+  slate derived from `--seam` and `--ink` when hovering a scrollable pane, and
+  brighten with a subtle `--accent` tint on thumb hover or drag across both
+  Obsidian Night and Daylight Broadsheet. Chrome-only horizontal strips stay
+  scrollbar-free across both engines.
 - **2026-12-28 — Cross-view polish across Map, Screener, Macro, and Congress**
   (#519; `MarketMap.svelte`, `HeatTile.svelte`, `domain/format.ts`,
   `domain/heat.ts`, `PreviewDrawer.svelte`, `screener/+page.svelte`,
