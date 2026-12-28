@@ -15,6 +15,7 @@ import {
 	latestRound,
 	macroSources,
 	releaseMark,
+	releaseSurprise,
 	nextMeeting,
 	offeredYears,
 	openingYear,
@@ -478,5 +479,179 @@ describe('macro day labels', () => {
 		expect(macroMonthShort('')).toBe('');
 		expect(macroDayNumbers('2026-13-01', '2026-13-02')).toBe('');
 		expect(macroRange('', '')).toBe('');
+	});
+});
+
+describe('releaseSurprise', () => {
+	it('reports percentage deltas in percentage points with Unicode minus', () => {
+		expect(releaseSurprise('3.1%', '3.2%')).toEqual({
+			label: '\u22120.1pp',
+			delta: -0.1,
+			kind: 'below'
+		});
+		expect(releaseSurprise('3.4%', '3.2%')).toEqual({
+			label: '+0.2pp',
+			delta: 0.2,
+			kind: 'above'
+		});
+	});
+
+	it('avoids floating-point noise and respects the finer decimal precision', () => {
+		// 0.3 - 0.1 === 0.19999999999999998 in IEEE-754.
+		expect(releaseSurprise('0.3%', '0.1%')).toEqual({
+			label: '+0.2pp',
+			delta: 0.2,
+			kind: 'above'
+		});
+		expect(releaseSurprise('2.6%', '2.7%')).toEqual({
+			label: '\u22120.1pp',
+			delta: -0.1,
+			kind: 'below'
+		});
+		expect(releaseSurprise('0.25%', '0.2%')).toEqual({
+			label: '+0.05pp',
+			delta: 0.05,
+			kind: 'above'
+		});
+	});
+
+	it('parses suffixed counts (K, M, B, T) and normalises suffix case', () => {
+		expect(releaseSurprise('223K', '210K')).toEqual({
+			label: '+13K',
+			delta: 13,
+			kind: 'above'
+		});
+		expect(releaseSurprise('7.80M', '7.74M')).toEqual({
+			label: '+0.06M',
+			delta: 0.06,
+			kind: 'above'
+		});
+		expect(releaseSurprise('1.2B', '1.5B')).toEqual({
+			label: '\u22120.3B',
+			delta: -0.3,
+			kind: 'below'
+		});
+		expect(releaseSurprise('2.10T', '2.00T')).toEqual({
+			label: '+0.10T',
+			delta: 0.1,
+			kind: 'above'
+		});
+		expect(releaseSurprise('223k', '210k')).toEqual({
+			label: '+13K',
+			delta: 13,
+			kind: 'above'
+		});
+	});
+
+	it('parses currency prints with positive and negative signs', () => {
+		expect(releaseSurprise('$1.25B', '$1.20B')).toEqual({
+			label: '+$0.05B',
+			delta: 0.05,
+			kind: 'above'
+		});
+		expect(releaseSurprise('-$50.2B', '-$48.0B')).toEqual({
+			label: '\u2212$2.2B',
+			delta: -2.2,
+			kind: 'below'
+		});
+		expect(releaseSurprise('$-1.20B', '$-1.25B')).toEqual({
+			label: '+$0.05B',
+			delta: 0.05,
+			kind: 'above'
+		});
+		expect(releaseSurprise('\u2212$1.20B', '\u2212$1.25B')).toEqual({
+			label: '+$0.05B',
+			delta: 0.05,
+			kind: 'above'
+		});
+	});
+
+	it('parses plain index numbers and comma-grouped counts', () => {
+		expect(releaseSurprise('52.4', '51.8')).toEqual({
+			label: '+0.6',
+			delta: 0.6,
+			kind: 'above'
+		});
+		expect(releaseSurprise('70.1', '71.0')).toEqual({
+			label: '\u22120.9',
+			delta: -0.9,
+			kind: 'below'
+		});
+		expect(releaseSurprise('2,450', '1,200')).toEqual({
+			label: '+1,250',
+			delta: 1250,
+			kind: 'above'
+		});
+	});
+
+	it('handles negative readings and zero crossings cleanly', () => {
+		expect(releaseSurprise('-0.4%', '-0.1%')).toEqual({
+			label: '\u22120.3pp',
+			delta: -0.3,
+			kind: 'below'
+		});
+		expect(releaseSurprise('-0.1%', '-0.4%')).toEqual({
+			label: '+0.3pp',
+			delta: 0.3,
+			kind: 'above'
+		});
+		expect(releaseSurprise('0.1%', '-0.2%')).toEqual({
+			label: '+0.3pp',
+			delta: 0.3,
+			kind: 'above'
+		});
+		expect(releaseSurprise('-0.2%', '0.1%')).toEqual({
+			label: '\u22120.3pp',
+			delta: -0.3,
+			kind: 'below'
+		});
+	});
+
+	it('marks exact matches as In line with zero delta', () => {
+		expect(releaseSurprise('0.2%', '0.2%')).toEqual({
+			label: 'In line',
+			delta: 0,
+			kind: 'inline'
+		});
+		expect(releaseSurprise('0.20%', '0.2%')).toEqual({
+			label: 'In line',
+			delta: 0,
+			kind: 'inline'
+		});
+		expect(releaseSurprise('210K', '210K')).toEqual({
+			label: 'In line',
+			delta: 0,
+			kind: 'inline'
+		});
+		expect(releaseSurprise('-0.0%', '0.0%')).toEqual({
+			label: 'In line',
+			delta: 0,
+			kind: 'inline'
+		});
+	});
+
+	it('returns undefined when either reading is absent or empty', () => {
+		expect(releaseSurprise(undefined, '0.2%')).toBeUndefined();
+		expect(releaseSurprise('0.2%', undefined)).toBeUndefined();
+		expect(releaseSurprise(undefined, undefined)).toBeUndefined();
+		expect(releaseSurprise('', '0.2%')).toBeUndefined();
+		expect(releaseSurprise('   ', '0.2%')).toBeUndefined();
+		expect(releaseSurprise('—', '0.2%')).toBeUndefined();
+		expect(releaseSurprise('0.2%', 'N/A')).toBeUndefined();
+	});
+
+	it('returns undefined when units or currency mismatch rather than guessing', () => {
+		expect(releaseSurprise('3.1%', '210K')).toBeUndefined();
+		expect(releaseSurprise('210K', '0.2M')).toBeUndefined();
+		expect(releaseSurprise('$1.25B', '1.25B')).toBeUndefined();
+		expect(releaseSurprise('3.1%', '3.1')).toBeUndefined();
+	});
+
+	it('returns undefined for unparseable or malformed strings', () => {
+		expect(releaseSurprise('3.1% YoY', '3.0% YoY')).toBeUndefined();
+		expect(releaseSurprise('$3.1%', '$3.0%')).toBeUndefined();
+		expect(releaseSurprise('--5', '5')).toBeUndefined();
+		expect(releaseSurprise('+$ -5', '$5')).toBeUndefined();
+		expect(releaseSurprise('TBD', '50.0')).toBeUndefined();
 	});
 });

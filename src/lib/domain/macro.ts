@@ -1,4 +1,4 @@
-import { NONE, monthDay, readerClock } from './format';
+import { MINUS, NONE, monthDay, num, readerClock } from './format';
 import { easternInstant, easternOf } from './intraday';
 
 /**
@@ -569,6 +569,107 @@ export function groupReleases<T extends ReleaseReading & { date: string; time: s
 		}
 	}
 	return out;
+}
+
+/* ---- Release surprises --------------------------------------------------- */
+
+export type SurpriseKind = 'above' | 'below' | 'inline';
+
+/**
+ * The difference between what a macro release printed and what was forecast.
+ *
+ * `kind` names only arithmetic direction (`above` / `below` / `inline`) — never
+ * market sentiment. A hotter CPI or stronger payrolls print is neither inherently
+ * "up" nor "down" for equities, so the UI renders surprises in neutral ink.
+ */
+export interface ReleaseSurprise {
+	/** Formatted signed delta (`+13K`, `−0.1pp`, `+$0.05B`, `+0.6`) or `In line`. */
+	label: string;
+	/** Exact difference (`actual − forecast`) in the figure's own unit. */
+	delta: number;
+	kind: SurpriseKind;
+}
+
+interface ParsedFigure {
+	value: number;
+	currency: '' | '$';
+	unit: '' | '%' | 'K' | 'M' | 'B' | 'T';
+	decimals: number;
+}
+
+const FIGURE_RE =
+	/^([+\-\u2212])?\s*(\$)?\s*([+\-\u2212])?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(%|[KMBT])?$/i;
+
+function parseReleaseFigure(raw: string | undefined): ParsedFigure | undefined {
+	if (typeof raw !== 'string') return undefined;
+	const trimmed = raw.trim();
+	if (!trimmed) return undefined;
+
+	const m = FIGURE_RE.exec(trimmed);
+	if (!m) return undefined;
+
+	const [, signBefore, currencyRaw, signAfter, intPart, fracPart, unitRaw] = m;
+	// Two signs (e.g. `+$ -5` or `--5`) is malformed.
+	if (signBefore && signAfter) return undefined;
+
+	const currency = currencyRaw === '$' ? '$' : '';
+	const unit = (unitRaw ? unitRaw.toUpperCase() : '') as ParsedFigure['unit'];
+	// Currency paired with percent (e.g. `$3.1%`) is malformed.
+	if (currency && unit === '%') return undefined;
+
+	const sign = signBefore || signAfter;
+	const negative = sign === '-' || sign === MINUS;
+	const digits = intPart.replace(/,/g, '') + (fracPart ? `.${fracPart}` : '');
+	const magnitude = Number(digits);
+	if (!Number.isFinite(magnitude)) return undefined;
+
+	return {
+		value: negative ? -magnitude : magnitude,
+		currency,
+		unit,
+		decimals: fracPart ? fracPart.length : 0
+	};
+}
+
+/**
+ * Actual minus forecast for one macro release reading, or `undefined` when
+ * either figure is absent, unparseable, or carries a different unit.
+ *
+ * Percentages are reported in percentage points (`pp`) so a 0.1 percentage-point
+ * gap is never mistaken for a 0.1% relative change. Negative deltas use a real
+ * minus sign (`\u2212`) to align with tabular digits. Absent means absent:
+ * mismatched units (`%` vs `K`) or missing prints return `undefined`, never `0`.
+ */
+export function releaseSurprise(
+	actual?: string,
+	forecast?: string
+): ReleaseSurprise | undefined {
+	const a = parseReleaseFigure(actual);
+	const f = parseReleaseFigure(forecast);
+	if (!a || !f) return undefined;
+	if (a.currency !== f.currency || a.unit !== f.unit) return undefined;
+
+	const decimals = Math.max(a.decimals, f.decimals);
+	const scale = 10 ** decimals;
+	const diffScaled = Math.round((a.value - f.value) * scale);
+	if (!Number.isFinite(diffScaled)) return undefined;
+
+	if (diffScaled === 0) {
+		return { label: 'In line', delta: 0, kind: 'inline' };
+	}
+
+	const delta = diffScaled / scale;
+	const kind: SurpriseKind = diffScaled > 0 ? 'above' : 'below';
+	const sign = diffScaled > 0 ? '+' : MINUS;
+	const absVal = Math.abs(delta);
+	const mag = absVal >= 1000 ? num(absVal, decimals) : absVal.toFixed(decimals);
+	const suffix = a.unit === '%' ? 'pp' : a.unit;
+
+	return {
+		label: `${sign}${a.currency}${mag}${suffix}`,
+		delta,
+		kind
+	};
 }
 
 /* ---- The curve ----------------------------------------------------------- */

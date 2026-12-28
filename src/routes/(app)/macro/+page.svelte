@@ -85,18 +85,16 @@
 			<PlusShowcase surface="macro" />
 		</div>
 	{:else}
-	<div class="island head">
-		<ViewHeader eyebrow="Macro" {sentence} />
-		<!-- A screenshot names no publisher: its figures are nobody's. -->
-		{#if !sample}
-			<p class="sources">
-				{#each sources as s, i (s.key)}{#if i > 0}{' · '}{/if}<span class:down={!s.ok}>{s.words}</span
-					>{/each}
-			</p>
-		{/if}
-	</div>
-
 	{#if failedAll}
+		<div class="island head">
+			<ViewHeader eyebrow="Macro" {sentence} />
+			{#if !sample}
+				<p class="sources">
+					{#each sources as s, i (s.key)}{#if i > 0}{' · '}{/if}<span class:down={!s.ok}>{s.words}</span
+						>{/each}
+				</p>
+			{/if}
+		</div>
 		<ErrorPanel
 			title="The policy view is unavailable"
 			detail={macro.error ?? 'No upstream answered.'}
@@ -104,15 +102,33 @@
 		/>
 	{:else}
 		<div class="workspace">
-			<!-- Three islands in a row that wraps (#241); two-up on a phone. -->
-			<div class="top">
-				<PolicyPanel rates={view?.rates} next={view?.next} sessions={view?.sessions} {pending} />
-				<MedianPath
-					projections={view?.projections ?? []}
-					low={view?.rates?.targetLow}
-					high={view?.rates?.targetHigh}
-				/>
-			</div>
+			<!--
+				Unified Policy Masthead Strip (#493): thesis + provenance above one
+				horizontal command band (Target range | Next decision | Median path)
+				divided by 1px `--seam` hairlines from 1280 up, wrapping to 2-up over
+				the path below 1280.
+			-->
+			<section class="masthead island" aria-label="Policy masthead">
+				<div class="masthead-lead">
+					<ViewHeader eyebrow="Macro" {sentence} />
+					<!-- A screenshot names no publisher: its figures are nobody's. -->
+					{#if !sample}
+						<p class="sources">
+							{#each sources as s, i (s.key)}{#if i > 0}{' · '}{/if}<span class:down={!s.ok}
+									>{s.words}</span
+								>{/each}
+						</p>
+					{/if}
+				</div>
+				<div class="masthead-band">
+					<PolicyPanel rates={view?.rates} next={view?.next} sessions={view?.sessions} {pending} />
+					<MedianPath
+						projections={view?.projections ?? []}
+						low={view?.rates?.targetLow}
+						high={view?.rates?.targetHigh}
+					/>
+				</div>
+			</section>
 
 			<div class="middle">
 				<MeetingList
@@ -145,7 +161,7 @@
 
 	.sources {
 		margin: 0;
-		padding: 0 16px 14px;
+		padding: 0 16px 12px;
 		max-width: 96ch;
 		font-size: var(--text-caption);
 		line-height: 1.5;
@@ -173,13 +189,28 @@
 		overflow-y: auto;
 	}
 
-	/* Target range, Next decision and the median path, each an island and
-	   each its own flex basis (in its component); the row wraps. */
-	.top {
+	/*
+	 * Unified Policy Masthead Strip (#493): thesis + sources over one
+	 * horizontal command band separated by 1px `--seam` hairlines on desktop,
+	 * degrading to a 2-up policy row above the median path below 1280.
+	 */
+	.masthead {
 		flex: none;
 		display: flex;
-		flex-wrap: wrap;
+		flex-direction: column;
 		gap: var(--island-gap);
+		background: var(--seam);
+	}
+
+	.masthead-lead {
+		background: var(--panel);
+	}
+
+	.masthead-band {
+		display: grid;
+		grid-template-columns: minmax(220px, 1fr) minmax(220px, 1fr) minmax(0, 1.9fr);
+		gap: var(--island-gap);
+		background: var(--seam);
 	}
 
 	/*
@@ -228,6 +259,12 @@
 		}
 	}
 
+	@media (max-width: 1279px) {
+		.masthead-band {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
 	@media (max-width: 1179px) {
 		/*
 		 * Stacked, each panel is exactly as tall as it needs and the workspace
@@ -249,10 +286,13 @@
 			padding: 0 16px 12px;
 		}
 
-		/* Target range and Next decision two-up, the median path under them. */
-		.top {
-			display: grid;
-			grid-template-columns: repeat(2, minmax(0, 1fr));
+		.masthead,
+		.masthead-band {
+			background: var(--panel);
+		}
+
+		.masthead-lead {
+			box-shadow: inset 0 -1px 0 var(--ink-line);
 		}
 
 		/* The view scrolls as one (`ViewScroll`); this is its content. */

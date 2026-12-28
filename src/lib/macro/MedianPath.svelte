@@ -39,10 +39,10 @@
 
 	let width = $state(0);
 
-	const H = 150;
-	const TOP = 30;
-	const BOTTOM = 112;
-	const PAD = 30;
+	const H = 132;
+	const TOP = 26;
+	const BOTTOM = 98;
+	const PAD = 28;
 
 	/** Domain padded to a quarter point either side, so a flat path is not a line on the axis. */
 	const bounds = $derived.by(() => {
@@ -70,7 +70,7 @@
 	const reported = $derived(projections.some((p) => p.reported));
 </script>
 
-<section class="panel island" aria-labelledby="macro-median">
+<section class="panel" aria-labelledby="macro-median">
 	<header>
 		<h2 class="heading" id="macro-median">The Committee’s median path</h2>
 		<span class="caption">
@@ -130,13 +130,14 @@
 </section>
 
 <style>
-	/* A flex item of the page's top row, which wraps (`+page.svelte`). */
+	/* The right cell of the Policy Masthead Strip (`+page.svelte`), spanning
+	   full width under the two-up policy blocks below 1280. */
 	.panel {
-		flex: 2.2 1 480px;
 		display: flex;
 		flex-direction: column;
-		padding: 18px 20px;
+		padding: 16px 20px;
 		min-width: 0;
+		background: var(--panel);
 	}
 
 	header {
@@ -161,17 +162,16 @@
 	.plot {
 		flex: 1;
 		min-width: 0;
-		max-width: 620px;
-		margin-top: 6px;
+		margin-top: 4px;
 	}
 
 	.disclosure {
 		margin: 0;
-		padding-top: 10px;
+		padding-top: 8px;
 		font-size: var(--text-caption);
 		line-height: 1.5;
 		color: var(--ink-secondary);
-		max-width: 64ch;
+		max-width: 68ch;
 		text-wrap: pretty;
 	}
 
@@ -260,11 +260,21 @@
 		}
 	}
 
-	/* The phone: the path takes the full width under the two-up pair. */
-	@media (max-width: 767px) {
+	/* Below 1280 the path takes the full width under the two-up policy pair. */
+	@media (max-width: 1279px) {
 		.panel {
 			grid-column: 1 / -1;
+		}
+
+		.plot {
+			max-width: 680px;
+		}
+	}
+
+	@media (max-width: 767px) {
+		.panel {
 			padding: 16px;
+			box-shadow: inset 0 -1px 0 var(--ink-line);
 		}
 
 		.plot {
