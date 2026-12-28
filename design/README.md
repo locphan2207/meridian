@@ -908,21 +908,24 @@ Search is 190px with its ⌘K hint, between the session and the account from
 map's being "Map" at every width. `topBarFits` in `check:ui` holds the row at
 768, 820, 1024, 1280, 1440, 1660 and 1920, signed out and in.
 
-**The desktop navigation dock** sits on the left edge of the workspace across a
-seam from the watchlist rail, while the tablet bar and phone bottom bar carry
-the same five destinations (`src/lib/shell/destinations.ts`) on narrower
-screens (#484, #515). Instead of a flush chrome column whose chosen row ran up
-against the watchlist's selected row across the seam, the rail is a recessed
-`--canvas` gutter holding a floating smoked-glass vertical capsule of circular
-icon controls and a matching circular theme utility anchor at its foot. A
-single active glass lens glides behind the chosen destination in body ink —
-never the accent (#446 A2) — and hides on non-destination pages such as Plans
-or Account; locked Plus destinations keep their accent shoulder dot. Full
-labels stay out of the narrow gutter and surface on pointer hover or keyboard
-focus as floating high-contrast pill tooltips extending cleanly over the
-adjacent watchlist or drawer without clipping. Where `backdrop-filter` is
-unavailable or reduced transparency is active, the capsule, active lens,
-utility anchor, and tooltips fall back to opaque raised surfaces.
+**The Liquid Glass navigation docks** pair a vertical left rail from 1024 up
+(`NavRail.svelte`, #484, #515) with its horizontal floating twin at the foot of
+phone screens below 768 (`BottomTabs.svelte`, #521), while the tablet top bar
+carries the same five destinations (`src/lib/shell/destinations.ts`) in
+between. On desktop, a recessed `--canvas` gutter holds the vertical smoked-glass
+capsule and a circular theme utility anchor at its foot so the active
+destination never collides with the watchlist's selected row across the seam. On
+phones, the matching centered horizontal pill capsule floats above a
+`pointer-events: none` bottom fade skirt that dissolves scrolled rows smoothly
+into `--panel` so card text never peeks beneath the rounded corners. Both docks
+house the five circular icon targets over a single spring-sliding active glass
+lens in body ink — never the accent (#446 A2) — hiding on non-destination pages
+such as Plans or Account and snapping instantaneously under reduced motion, with
+accent shoulder dots and ", Plus" accessible labels on locked Plus destinations.
+Desktop hover and keyboard focus reveal floating pill tooltips unclipped over
+the adjacent watchlist or drawer; where `backdrop-filter` is unavailable or
+reduced transparency is active, capsules, active lenses, utility anchors, and
+tooltips fall back to opaque raised surfaces.
 
 The layout changes, not just the spacing:
 
@@ -1253,6 +1256,22 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-28 — Mobile bottom dock becomes the horizontal Liquid Glass twin of NavRail with bottom fade skirt and edge-masked drawer tabs**
+  (#521; `BottomTabs.svelte`, `domain/navRail.ts`, `Drawer.svelte`,
+  `tokens.css`). Below 768, the full-width labeled bottom bar becomes a centered
+  floating horizontal smoked-glass pill capsule sharing the desktop rail's
+  Liquid Glass surface, specular hairline shadow, five circular icon targets
+  (44×44 touch floor with `aria-label` and Plus shoulder dots), and
+  spring-sliding active glass lens (translating horizontally, hiding on
+  non-destination pages, and snapping under `prefers-reduced-motion`). A
+  `pointer-events: none` bottom fade skirt behind the capsule dissolves scrolled
+  rows smoothly into `--panel` across both Obsidian Night and Daylight
+  Broadsheet so card content never peeks harshly beneath the pill corners, while
+  `prefers-reduced-transparency` falls back to opaque `--raised` and
+  `--surface-active`. In the terminal drawer below 1024, tab-strip overflow now
+  measures synchronously on mount, animation frame, font load, tab change, and
+  resize, pairing `-webkit-mask-image` and `mask-image` eased alpha stops so
+  partially off-screen tabs cue horizontal scroll instead of cutting mid-word.
 - **2026-12-28 — Desktop navigation rail becomes a Liquid Glass floating capsule dock**
   (#515; `NavRail.svelte`, `domain/navRail.ts`, `tokens.css`). The desktop left
   navigation rail moves from a flush chrome strip with inline micro labels to a
