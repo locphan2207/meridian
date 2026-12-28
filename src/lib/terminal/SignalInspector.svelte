@@ -51,7 +51,6 @@
 	let { symbol, view, read, pending = false, action }: Props = $props();
 
 	let tab = $state<InspectorTab>('signals');
-	let tabButtons: Partial<Record<InspectorTab, HTMLButtonElement>> = {};
 
 	/*
 	 * Bidirectional cross-highlight across all three Signal Read surfaces:
@@ -94,7 +93,7 @@
 		e.preventDefault();
 		const target = TABS[next].id;
 		selectTab(target);
-		tabButtons[target]?.focus();
+		document.getElementById(`inspector-tab-${target}`)?.focus();
 	}
 
 	/** Jump to the full evidence row for a check in the drawer's Signals tab. */
@@ -125,7 +124,6 @@
 					aria-controls="inspector-panel"
 					tabindex={tab === item.id ? 0 : -1}
 					data-label={item.label}
-					bind:this={tabButtons[item.id]}
 					onclick={() => selectTab(item.id)}
 					onkeydown={(e) => onTabKeydown(e, i)}
 				>
