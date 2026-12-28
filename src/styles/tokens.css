@@ -62,22 +62,38 @@
 	--glass-shadow: 0 0 0 1px rgb(var(--ink) / 0.14), 0 18px 44px rgb(0 0 0 / 0.55);
 	--r-glass: 12px;
 
-	/* The phone's tab bar (#209): the one piece of chrome that floats over
-	 * content. `--dock-inset` from the left, right and bottom edges, 64px
-	 * tall, `--r-dock` round. Its glass is the raised surface at 72% and a
-	 * stronger blur than the hover card's, because what passes under it is a
-	 * view's rows on their way off the screen, not something to be read
-	 * through it; where the blur is missing or transparency is reduced the
-	 * fill is `--raised` itself (`BottomTabs.svelte`). `--dock-clear` is the
-	 * room a view's scroller leaves at its end so the last row can be
-	 * scrolled clear of the bar, the home indicator's inset included. */
-	--dock-h: 64px;
-	--dock-inset: 10px;
-	--r-dock: 22px;
-	--dock-fill: color-mix(in srgb, var(--raised) 72%, transparent);
-	--dock-blur: blur(22px) saturate(1.5);
-	--dock-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.1), 0 10px 30px rgb(0 0 0 / 0.5);
+	/* The phone's floating navigation dock (#209, redesigned in #521): the
+	 * horizontal twin of the desktop Liquid Glass capsule (`NavRail.svelte`).
+	 * Centred horizontally, `--dock-inset` off the bottom edge, holding five
+	 * circular 44×44 touch targets inside a smoked-glass pill over a sliding
+	 * active glass lens (`--nav-lens-fill` / `--nav-lens-shadow`). A soft
+	 * bottom fade skirt (`--dock-skirt-*`) sits behind the capsule so scrolled
+	 * rows dissolve cleanly into `--panel` instead of peeking below the pill's
+	 * corners. Where `backdrop-filter` is absent or transparency is reduced,
+	 * the capsule and lens fall back to opaque `--raised` and `--surface-active`.
+	 * `--dock-clear` is the room every scroller leaves at its end so its last
+	 * row clears the capsule and safe-area home indicator. */
+	--dock-capsule-pad: 5px;
+	--dock-item-size: 44px;
+	--dock-item-gap: 6px;
+	--dock-h: calc(var(--dock-item-size) + 2 * var(--dock-capsule-pad));
+	--dock-inset: 12px;
+	--r-dock: var(--r-round);
+	--dock-fill: var(--nav-capsule-fill);
+	--dock-blur: blur(18px) saturate(1.45);
+	--dock-shadow: var(--nav-capsule-shadow);
 	--dock-clear: calc(var(--dock-h) + 2 * var(--dock-inset) + env(safe-area-inset-bottom));
+	--dock-skirt-h: calc(var(--dock-clear) + 6px);
+	--dock-skirt-fill: linear-gradient(
+		to top,
+		var(--panel) 0,
+		var(--panel) calc(var(--dock-inset) + 6px + env(safe-area-inset-bottom)),
+		color-mix(in srgb, var(--panel) 80%, transparent)
+			calc(var(--dock-inset) + var(--dock-h) * 0.55 + env(safe-area-inset-bottom)),
+		color-mix(in srgb, var(--panel) 26%, transparent)
+			calc(var(--dock-inset) + var(--dock-h) + env(safe-area-inset-bottom)),
+		transparent 100%
+	);
 
 	/* The desktop left navigation capsule dock (#515): a floating smoked-glass
 	 * vertical pill and bottom theme utility anchor inside a recessed `--canvas`
@@ -897,8 +913,8 @@
 	/* Glass overlays calibrated for crisp editorial paper (AA over richest heat tiles) */
 	--glass: rgb(255 255 255 / 0.92);
 	--glass-shadow: 0 0 0 1px rgb(var(--ink) / 0.14), 0 14px 36px rgb(15 23 42 / 0.14);
-	--dock-fill: color-mix(in srgb, var(--panel) 86%, transparent);
-	--dock-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.12), 0 10px 26px rgb(15 23 42 / 0.14);
+	--dock-fill: var(--nav-capsule-fill);
+	--dock-shadow: var(--nav-capsule-shadow);
 	--nav-capsule-fill: color-mix(in srgb, var(--panel) 86%, transparent);
 	--nav-capsule-hover-fill: color-mix(in srgb, var(--surface-hover) 92%, transparent);
 	--nav-capsule-shadow:
