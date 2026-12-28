@@ -1,10 +1,11 @@
 <script lang="ts">
 	import type { ApiRelease } from '$lib/data/api';
 	import { NONE, monthDay } from '$lib/domain/format';
-		import {
+	import {
 		groupReleases,
 		isMarketMoving,
 		releaseMark,
+		releaseSurprise,
 		releaseTime,
 		sessionsUntil,
 		tierOf
@@ -72,12 +73,20 @@
 	 * release's own date. See `releaseTime`.
 	 */
 	const tiered = $derived(
-		groupReleases(releases).map((r) => ({
-			...r,
-			tier: tierOf(r.eventName),
-			mark: releaseMark(r.eventName),
-			at: releaseTime(r.date, r.time)
-		}))
+		groupReleases(releases).map((r) => {
+			const readings = r.readings.map((g) => ({
+				...g,
+				surprise: releaseSurprise(g.actual, g.consensus)
+			}));
+			return {
+				...r,
+				readings,
+				hasSurprise: readings.some((g) => g.surprise !== undefined),
+				tier: tierOf(r.eventName),
+				mark: releaseMark(r.eventName),
+				at: releaseTime(r.date, r.time)
+			};
+		})
 	);
 	const shown = $derived(showAll ? tiered : tiered.filter((r) => isMarketMoving(r.tier)));
 	const hidden = $derived(tiered.length - tiered.filter((r) => isMarketMoving(r.tier)).length);
@@ -150,6 +159,7 @@
 			<span class="head actual">Actual</span>
 			<span class="head forecast">Forecast</span>
 			<span class="head prev">Previous</span>
+			<span class="head surprise">Surprise</span>
 		</div>
 	{/if}
 
@@ -201,6 +211,18 @@
 								><span class="tag">previous</span>{#each r.readings as g, k (k)}<span class="reading"
 										>{g.previous ?? NONE}</span
 									>{/each}</span
+							>
+							<span class="figure surprise" class:absent={!r.hasSurprise}
+								><span class="tag">surprise</span>{#each r.readings as g, k (k)}<span
+									class="reading"
+									class:none={!g.surprise}
+									>{#if g.surprise}<span
+											class="delta"
+											class:delta-badge={g.surprise.kind !== 'inline'}
+											class:delta-inline={g.surprise.kind === 'inline'}
+											data-surprise={g.surprise.kind}>{g.surprise.label}</span
+										>{:else}{NONE}{/if}</span
+								>{/each}</span
 							>
 						</div>
 					{/each}
@@ -287,15 +309,16 @@
 	}
 
 	/*
-	 * One grid for the heads and every row: time, name, then three equal
-	 * right-aligned columns (#241). The heads share the rows' stable scrollbar
-	 * gutter so a classic scrollbar cannot push the figures out from under them.
+	 * One grid for the heads and every row: time, name, then three figure
+	 * columns plus the neutral Actual-vs-Forecast surprise delta (#241, #493).
+	 * The heads share the rows' stable scrollbar gutter so a classic scrollbar
+	 * cannot push the figures out from under them.
 	 */
 	.heads,
 	.row {
 		display: grid;
-		grid-template-columns: 52px minmax(0, 1fr) repeat(3, 76px);
-		gap: 0 12px;
+		grid-template-columns: 52px minmax(0, 1fr) repeat(3, 68px) 84px;
+		gap: 0 10px;
 		padding: 0 12px;
 	}
 
@@ -428,8 +451,37 @@
 		color: var(--ink-body);
 	}
 
-	.figure.actual .reading.none {
+	.figure.actual .reading.none,
+	.figure.surprise .reading.none {
 		font-weight: 400;
+		color: var(--ink-label);
+	}
+
+	/*
+	 * Neutral surprise indicators (#493): never `--up`/`--down` green or red —
+	 * a hotter CPI or payrolls print is neither inherently up nor down for
+	 * equities. Non-zero surprises sit in a restrained `--raised` badge edged
+	 * in `--ink-line`; exact matches read quietly as `In line`.
+	 */
+	.delta {
+		display: inline-flex;
+		align-items: center;
+		font-family: var(--font-num);
+		font-size: var(--text-tag);
+		line-height: 1.45;
+		white-space: nowrap;
+	}
+
+	.delta-badge {
+		padding: 1px 6px;
+		border-radius: var(--r-tag);
+		background: var(--raised);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
+		color: var(--ink-body);
+		font-weight: 500;
+	}
+
+	.delta-inline {
 		color: var(--ink-label);
 	}
 
@@ -441,6 +493,7 @@
 	/* One reading a line, so a line across the row is one of the feed's rows. */
 	.reading {
 		display: block;
+		line-height: 20px;
 	}
 
 	.reading + .reading {
@@ -588,7 +641,8 @@
 
 		.time,
 		.figure.forecast,
-		.figure.prev {
+		.figure.prev,
+		.figure.surprise {
 			order: 4;
 			font-family: var(--font-num);
 			font-size: var(--text-caption);
@@ -606,7 +660,8 @@
 		}
 
 		.figure.forecast::before,
-		.figure.prev::before {
+		.figure.prev::before,
+		.figure.surprise::before {
 			content: '·';
 			margin: 0 0.6ch;
 		}
@@ -618,6 +673,7 @@
 
 		.reading {
 			white-space: nowrap;
+			line-height: inherit;
 		}
 
 		.reading,
@@ -635,8 +691,10 @@
 			color: var(--ink-label);
 		}
 
+		.figure.surprise.absent,
 		.row.speech .figure.forecast,
-		.row.speech .figure.prev {
+		.row.speech .figure.prev,
+		.row.speech .figure.surprise {
 			display: none;
 		}
 

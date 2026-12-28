@@ -40,11 +40,12 @@
 </script>
 
 <!--
-	Two islands, not one panel split by a rule (#241): the target range and the
-	next decision are separate facts from separate publishers. Both are flex
-	items of the page's top row, which wraps; on a phone they sit two-up.
+	Two masthead cells inside the unified Policy Masthead Strip (#493):
+	target range and next decision stay semantically separate sections from
+	separate publishers, separated by a 1px `--seam` hairline on desktop/tablet
+	and an inner `--ink-line` rule two-up on a phone.
 -->
-<section class="block island" aria-labelledby="macro-target">
+<section class="block" aria-labelledby="macro-target">
 	<h2 class="heading" id="macro-target">Target range</h2>
 	{#if pending && !band}
 		<div class="hero-loading"><Skeleton height="32px" width="72%" /></div>
@@ -67,7 +68,7 @@
 	</dl>
 </section>
 
-<section class="block island" aria-labelledby="macro-next">
+<section class="block" aria-labelledby="macro-next">
 	<h2 class="heading" id="macro-next">Next decision</h2>
 	{#if pending && !next}
 		<div class="hero-loading"><Skeleton height="32px" width="80%" /></div>
@@ -98,13 +99,13 @@
 </section>
 
 <style>
-	/* A flex item of the page's top row, which wraps (`+page.svelte`). */
+	/* A cell of the Policy Masthead Strip's horizontal band (`+page.svelte`). */
 	.block {
-		flex: 1 1 250px;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		padding: 18px 20px;
+		padding: 16px 18px;
+		background: var(--panel);
 	}
 
 	.heading {
@@ -115,17 +116,17 @@
 	}
 
 	.hero {
-		margin: 10px 0 0;
+		margin: 8px 0 0;
 		font-family: var(--font-display);
-		font-size: var(--text-price);
+		font-size: calc(38px * var(--type-scale) + var(--type-lift));
 		font-weight: 500;
-		line-height: 1;
-		letter-spacing: -0.01em;
+		line-height: 1.04;
+		letter-spacing: -0.012em;
 		white-space: nowrap;
 	}
 
 	.hero-loading {
-		padding: 10px 0 4px;
+		padding: 8px 0 4px;
 	}
 
 	.unit {
@@ -134,7 +135,7 @@
 	}
 
 	.caption {
-		margin: 8px 0 0;
+		margin: 6px 0 0;
 		font-size: var(--text-caption);
 		color: var(--ink-label);
 	}
@@ -144,11 +145,11 @@
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 12px;
 		margin: auto 0 0;
-		padding-top: 22px;
+		padding-top: 16px;
 	}
 
 	.rates dd {
-		margin: 4px 0 0;
+		margin: 3px 0 0;
 	}
 
 	.mini {
@@ -166,9 +167,9 @@
 	.marks {
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: 6px;
 		margin: auto 0 0;
-		padding: 22px 0 0;
+		padding: 16px 0 0;
 		list-style: none;
 		font-size: var(--text-ui);
 	}
@@ -183,15 +184,28 @@
 		color: var(--ink-secondary);
 	}
 
+	/* At 1280–1439 the 3-column command band sits beside both left rails, so
+	   the hero figure steps to `--text-member-name` (34px) to keep wide spans
+	   like "Apr 30–May 1" and "3.50–3.75%" unclipped. */
+	@media (min-width: 1280px) and (max-width: 1439px) {
+		.block {
+			padding: 14px 16px;
+		}
+
+		.hero {
+			font-size: var(--text-member-name);
+		}
+	}
+
 	/*
-	 * The phone: two-up (#241). Islands run edge to edge below 768, so the
-	 * page's grid puts these two side by side and the left one draws the rule
-	 * between them. A 46px serif in a half-width block would wrap, so the hero
-	 * steps down to the symbol's size.
+	 * The phone: two-up (#241). Regions run edge to edge below 768, so the
+	 * page's grid puts these two side by side and draws the inner hairlines
+	 * between them and along their foot.
 	 */
 	@media (max-width: 767px) {
 		.block {
 			padding: 14px;
+			box-shadow: inset 0 -1px 0 var(--ink-line);
 		}
 
 		.block:first-child {
