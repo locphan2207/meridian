@@ -124,7 +124,7 @@
 	 * text clear of AA — `check:ui`'s contrast suite measures it. */
 	.card {
 		position: absolute;
-		z-index: 1;
+		z-index: 2;
 		box-sizing: border-box;
 		width: calc(268px * var(--type-scale));
 		padding: 12px 0 6px;
