@@ -2036,8 +2036,10 @@ async function phoneTabs(page, where, log) {
 			continue;
 		}
 
-		// `force`, because a tab beyond the fifth is off the end of the tab bar's
-		// own scroller until it is scrolled to — which is the bar working.
+		// Bring the tab bar clear of the floating bottom dock (especially at
+		// 360×780 under the 28px mobile market tape ribbon, #525) and centre it
+		// horizontally; keep `force` for tabs at the far end of the scroller.
+		await button.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
 		await button.click({ force: true });
 		await sleep(2500);
 
