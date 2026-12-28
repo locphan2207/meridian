@@ -2,13 +2,11 @@
 	import Note from 'phosphor-svelte/lib/Note';
 	import X from 'phosphor-svelte/lib/X';
 	import type { SymbolView } from '$lib/data/view';
-	import type { MeterRead } from '$lib/domain/signalRead';
-	import { direction, NONE, numOr, pctOr, slowPriceTime } from '$lib/domain/format';
+	import { direction, numOr, pctOr, slowPriceTime } from '$lib/domain/format';
 	import { priceStamp } from '$lib/domain/priceStamp';
 	import type { Tick } from '$lib/state/live.svelte';
 	import { notes } from '$lib/state/notes.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
-	import RowMeter from './RowMeter.svelte';
 
 	interface Props {
 		quote: SymbolView;
@@ -30,13 +28,6 @@
 		 * name differently from each other.
 		 */
 		tick?: Tick;
-		/** The name's read as a meter — see `signalReads.get`. */
-		signals?: MeterRead;
-		signalsPending?: boolean;
-		/** This row's read is the one on the wire — see `signalReads.reading`. */
-		signalsReading?: boolean;
-		/** Why the read did not answer, in the route's words. */
-		signalsFailure?: string;
 		/** Callback props replace createEventDispatcher in Svelte 5. */
 		onselect: (symbol: string) => void;
 		onremove: (symbol: string) => void;
@@ -47,10 +38,6 @@
 		selected,
 		pending = false,
 		tick,
-		signals,
-		signalsPending = false,
-		signalsReading = false,
-		signalsFailure,
 		onselect,
 		onremove
 	}: Props = $props();
@@ -98,13 +85,6 @@
 				{#if hasNotes}<Note class="notes" size={11} aria-hidden="true" /><span class="sr">, has notes</span>{/if}
 				{#if pricedTime}<span class="priced">{pricedTime}</span>{/if}
 			</span>
-			<RowMeter
-				symbol={quote.symbol}
-				read={signals}
-				pending={signalsPending}
-				reading={signalsReading}
-				failure={signalsFailure}
-			/>
 		</span>
 
 		<span class="figures">
@@ -135,7 +115,8 @@
 
 <style>
 	/*
-	 * 50px flush hairline-divided rows (#204, #484): square edges, hairline
+	 * High-density flush hairline-divided rows (#204, #484, #490): 40px on
+	 * desktop (44px touch target below 1024px), square edges, hairline
 	 * dividers, hover on `--surface-hover`, and selected row with
 	 * `--accent-selected` fill plus a 2px cyan left selection bar.
 	 */
@@ -164,7 +145,7 @@
 		align-items: center;
 		gap: 8px;
 		width: 100%;
-		height: 50px;
+		height: 40px;
 		padding: 0 12px;
 		text-align: left;
 		border-radius: 0;
@@ -173,8 +154,7 @@
 	.ident {
 		flex: 1;
 		display: flex;
-		flex-direction: column;
-		gap: 8px;
+		align-items: center;
 		min-width: 0;
 	}
 
@@ -219,7 +199,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
-		gap: 6px;
+		gap: 4px;
 		font-family: var(--font-num);
 		line-height: 1;
 		white-space: nowrap;
@@ -297,13 +277,17 @@
 	}
 
 	/*
-	 * Touch: there is no hover to reveal it, so it stays drawn, and its 44px
-	 * is a box of its own at the row's right edge, centred on the row's 50px,
-	 * rather than an area round the glyph, which would hang past the island
-	 * and over the figures. The reserved column widens to match: with the
-	 * row's 10px of padding and the 8px gap, 26px keeps the figures clear.
+	 * Touch: there is no hover to reveal it, so it stays drawn, and both the
+	 * row and its remove box meet `--target` (44px) cleanly with no overhang
+	 * past the rail or over the figures. The reserved column widens to match:
+	 * with the row's padding and gap, `calc(var(--target) - 20px)` keeps the
+	 * figures clear.
 	 */
 	@media (max-width: 1023px) {
+		.hit {
+			height: var(--target);
+		}
+
 		.remove {
 			right: 0;
 			width: var(--target);

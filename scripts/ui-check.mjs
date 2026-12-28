@@ -565,22 +565,12 @@ async function suitePending(browser) {
 	// held 9s here. A fixed sleep sized for one hop failed that row for being a
 	// second hop, not for never resolving, which is what this check is for.
 	//
-	// The watchlist rail's signal meters are a chain of their own: the rail asks
-	// for one row's read at a time, so each row waits out the hold behind the
-	// row before it (`state/signalReads.svelte.ts`), and a real read is several
-	// held round trips, not one. The rows are also not drawn yet when a first
-	// count would be taken (the list is behind a held read), so a bound sized
-	// from that count came out a hold or two long and failed a chain that was
-	// still moving.
-	//
 	// The page has no settled flag and the product grows none for a script, so
 	// the wait is on progress, to two bounds that both still fail a skeleton
 	// that never clears:
 	//   - STALL: no skeleton has cleared for this long. Two held hops plus a
 	//     real read fit under it; a stuck placeholder does not.
-	//   - CEILING: the whole wait, from the live row count each poll (so a rail
-	//     that fills in late lengthens it): 60s for the other panels' hops plus
-	//     25s a row — a hold, a cold read and slack.
+	//   - CEILING: the whole wait, bounding every panel's held hops plus slack.
 	const STALL_MS = 45000;
 	const started = Date.now();
 	let last = await skeletons(page);
@@ -590,8 +580,7 @@ async function suitePending(browser) {
 		const now = await skeletons(page);
 		if (now < last) lastChange = Date.now();
 		last = now;
-		const rows = await page.locator('aside.rail .rows .row').count();
-		if (Date.now() - lastChange > STALL_MS || Date.now() > started + 60000 + rows * 25000) break;
+		if (Date.now() - lastChange > STALL_MS || Date.now() > started + 90000) break;
 	}
 	const after = await skeletons(page);
 	check('skeletons clear once settled', after === 0, { remaining: after });
@@ -3852,6 +3841,12 @@ async function suiteInteractions(browser) {
 		check('watchlist offers an add control', false, 'no add toggle found');
 	}
 
+	// #490: watchlist rows render no mini signal meters and never poll `/api/read/*`.
+	const railMeters = await page.locator('aside.rail .row-meter, aside.rail .meter, aside.rail svg.mini').count();
+	check('watchlist rail renders no mini signal meters', railMeters === 0, { railMeters });
+	const readReqs = [...log.documents, log.apiCounts].reduce((n, doc) => n + (doc.get('/api/read') ?? 0), 0);
+	check('watchlist edits fire zero background /api/read/* requests', readReqs === 0, { readReqs });
+
 	/*
 	 * The right SignalInspector (#485): Signal Read tab first (fluid tally
 	 * wrapping without right-edge clipping, bidirectional cross-highlight from
@@ -5603,6 +5598,8 @@ async function suiteRailContext(browser) {
 		const left = await order(page);
 		const inspector = page.locator('aside.inspector');
 		check(`${width}px: the watchlist rail holds the list and the movers only`, left === 'list movers', { left });
+		const meters = await page.locator('aside.rail .row-meter, aside.rail .meter, aside.rail svg.mini').count();
+		check(`${width}px: the watchlist rail renders no mini signal meters`, meters === 0, { meters });
 		check(`${width}px: SignalInspector is docked on the right`, (await inspector.count()) === 1);
 		await inspector.locator('#inspector-tab-market').click();
 		await sleep(300);

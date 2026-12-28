@@ -1204,6 +1204,18 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-28 — Watchlist rows drop mini signal meters and background polling**
+  (#490; `WatchlistRow.svelte`, `ViewingRow.svelte`, `WatchlistRail.svelte`,
+  `signalReads.svelte.ts`). With the persistent right-hand Signal Inspector now
+  keeping the full eleven-bar meter and grouped check breakdown visible beside
+  the chart, repeating miniature meters down every watchlist row added visual
+  noise without carrying new decision weight and fired serial background signal
+  reads for unselected names in the sidebar. Watchlist rows now show only the
+  ticker, optional notes mark, slow-tier timestamp when relevant, last price
+  with tick flash, day move, and hover or touch remove control in a tighter
+  high-density rhythm on desktop while preserving full touch targets below
+  desktop. The rail stops polling `/api/read` altogether, keeping Signal Read
+  reads strictly on the open name in the terminal.
 - **2026-12-28 — Obsidian Seam Workstation and right-hand Signal Inspector**
   (`tokens.css`, `ViewScroll.svelte`, `NavRail.svelte`, `TopBar.svelte`,
   `SignalInspector.svelte`). The desktop shell replaces floating rounded
