@@ -18,7 +18,7 @@ export const THEME_STORAGE_KEY = 'meridian:theme';
  */
 export const THEME_COLOR: Record<ThemeMode, string> = {
 	dark: '#05070a',
-	light: '#e6dfd2'
+	light: '#edf1f6'
 };
 
 /** Coerce a persisted storage value to a valid theme, defaulting to dark. */
