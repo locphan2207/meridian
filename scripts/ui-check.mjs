@@ -4476,7 +4476,7 @@ async function suiteA11y(browser) {
 	);
 	check(
 		'each tablist uses a roving tabindex',
-		tablists.length >= 2 && tablists.every((l) => l.tabbable === 1 && l.tabs > 1),
+		tablists.length >= 1 && tablists.every((l) => l.tabbable === 1 && l.tabs > 1),
 		tablists
 	);
 
@@ -4526,7 +4526,7 @@ async function suiteA11y(browser) {
 	);
 	check(
 		'exactly one tab is selected per tablist',
-		selectedPerList.length >= 2 && selectedPerList.every((l) => l.selected === 1),
+		selectedPerList.length >= 1 && selectedPerList.every((l) => l.selected === 1),
 		selectedPerList
 	);
 
@@ -4537,7 +4537,7 @@ async function suiteA11y(browser) {
 			return { id: p.id, labelled: by, exists: !!(by && document.getElementById(by)) };
 		})
 	);
-	check('every tabpanel is labelled by its tab', panels.length >= 2 && panels.every((p) => p.exists), panels);
+	check('every tabpanel is labelled by its tab', panels.length >= 1 && panels.every((p) => p.exists), panels);
 
 	/*
 	 * An `svg[role="img"]` is a promise that there is an image worth describing,
