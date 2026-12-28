@@ -8,6 +8,7 @@
 	import { outcome } from '$lib/domain/failure';
 	import { direction, NONE, numOr, pctOr, shares, yieldPct } from '$lib/domain/format';
 	import { BAND_COMPACT, gapAfter } from '$lib/domain/meterCell';
+	import { exchangeLabel } from '$lib/domain/quote';
 	import { formatCap, type ScreenerName } from '$lib/domain/screenerQuery';
 	import {
 		formatWeek52Range,
@@ -73,7 +74,7 @@
 
 	const price = $derived(liveQuote?.px ?? row?.px);
 	const movePct = $derived(liveQuote?.pct ?? row?.pct);
-	const exchange = $derived(comp?.exchange ?? row?.exchange);
+	const exchange = $derived(exchangeLabel(comp?.exchange ?? row?.exchange));
 	const inList = $derived(sym ? watchlist.has(sym) : false);
 	const listName = $derived(
 		watchlist.active.name === 'Watchlist' ? 'the watchlist' : watchlist.active.name
@@ -99,13 +100,13 @@
 	/* ---- 3M Price Sparkline --------------------------------------------- */
 
 	const SPARK_W = 280;
-	const SPARK_H = 68;
+	const SPARK_H = 52;
 	const bars3M = $derived(sym ? bars.get(sym, '3M') : undefined);
 	const barsFailure = $derived(sym ? bars.failure(sym, '3M') : undefined);
 	const barsPending = $derived(
 		!!sym && (bars.pending(sym, '3M') || (!bars.settled(sym, '3M') && !bars3M))
 	);
-	const spark = $derived(sparklineGeometry(bars3M, SPARK_W, SPARK_H, 6));
+	const spark = $derived(sparklineGeometry(bars3M, SPARK_W, SPARK_H, 5));
 	const barsState = $derived(outcome(!!spark, barsPending, barsFailure));
 	const gradId = $derived(`screener-spark-${sym.replace(/[^A-Z0-9]/gi, '_')}`);
 
@@ -356,7 +357,7 @@
 				</div>
 
 				{#if barsState === 'pending'}
-					<Skeleton width="100%" height="68px" radius="var(--r-control)" />
+					<Skeleton width="100%" height="52px" radius="var(--r-control)" />
 				{:else if barsState === 'failed' && barsFailure}
 					<div class="err-wrap">
 						<ErrorPanel
@@ -509,7 +510,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-		height: 38px;
+		height: 34px;
 		padding: 0 8px 0 14px;
 		border-bottom: 1px solid var(--seam);
 		background: var(--panel-chrome);
@@ -595,8 +596,8 @@
 		flex: none;
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
-		padding: 12px 14px;
+		gap: 6px;
+		padding: 9px 14px;
 		border-bottom: 1px solid var(--seam);
 	}
 
@@ -629,7 +630,7 @@
 	/* ---- Identity & price ----------------------------------------------- */
 
 	.identity {
-		gap: 4px;
+		gap: 2px;
 	}
 
 	.id-top {
@@ -667,7 +668,7 @@
 	.company-name {
 		margin: 0;
 		font-size: var(--text-ui);
-		line-height: 1.3;
+		line-height: 1.25;
 		color: var(--ink-secondary);
 		white-space: nowrap;
 		overflow: hidden;
@@ -687,7 +688,7 @@
 		display: flex;
 		align-items: baseline;
 		gap: 8px;
-		margin-top: 6px;
+		margin-top: 4px;
 	}
 
 	.price {
@@ -949,13 +950,13 @@
 	.spark-box {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 4px;
 	}
 
 	.spark-svg {
 		display: block;
 		width: 100%;
-		height: 68px;
+		height: 52px;
 		overflow: visible;
 	}
 
@@ -1009,23 +1010,24 @@
 		margin: 0;
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 6px;
+		gap: 5px;
 	}
 
 	.metric {
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
-		padding: 8px 10px;
+		gap: 2px;
+		padding: 6px 9px;
 		border-radius: var(--r-chip);
 		background: var(--raised);
 		box-shadow: inset 0 0 0 1px var(--ink-line-faint);
 		min-width: 0;
 	}
 
-	.metric.span-2 {
+	.metric.span-2,
+	.metric:last-child:nth-child(odd) {
 		grid-column: span 2;
-		gap: 7px;
+		gap: 5px;
 	}
 
 	.metric dt {
@@ -1044,7 +1046,7 @@
 		text-overflow: ellipsis;
 		display: flex;
 		align-items: center;
-		min-height: 18px;
+		min-height: 17px;
 	}
 
 	.metric dd.word {
@@ -1086,11 +1088,13 @@
 
 	.foot {
 		flex: none;
-		padding: 12px 14px;
+		padding: 10px 14px;
 		border-top: 1px solid var(--seam);
 		background: var(--panel-chrome);
 	}
 
+	/* Obsidian Seam primary CTA (#519): restrained `--raised` surface with an
+	   `--accent` hairline border and crisp accent ink in both dark and light themes. */
 	.open-cta {
 		display: flex;
 		align-items: center;
@@ -1099,17 +1103,23 @@
 		width: 100%;
 		min-height: 36px;
 		padding: 0 14px;
+		border: 1px solid var(--accent);
 		border-radius: var(--r-control);
-		background: var(--accent);
-		color: var(--desk);
+		background: var(--raised);
+		color: var(--accent-text);
 		font-size: var(--text-ui);
 		font-weight: 600;
 		text-decoration: none;
-		transition: background var(--dur-hover) var(--ease);
+		transition:
+			background var(--dur-hover) var(--ease),
+			border-color var(--dur-hover) var(--ease),
+			color var(--dur-hover) var(--ease);
 	}
 
 	.open-cta:hover {
-		background: var(--accent-text);
+		background: var(--surface-hover);
+		border-color: var(--accent-text);
+		color: var(--ink-body);
 	}
 
 	.open-cta:focus-visible {

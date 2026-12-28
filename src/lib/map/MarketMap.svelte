@@ -1,14 +1,10 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
 	import HeatTile from './HeatTile.svelte';
-	import HeatCard from './HeatCard.svelte';
 	import { mapLayout, type HeatSector } from '$lib/domain/heat';
+	import { moveTone } from '$lib/domain/mapBreadth';
 	import type { Rect } from '$lib/domain/treemap';
 	import { pctOr } from '$lib/domain/format';
-
-	/* Flat is neither colour, and a sector with no established move is a dash. */
-	const tone = (move: number | undefined) =>
-		move === undefined ? undefined : move > 0 ? 'up' : move < 0 ? 'down' : undefined;
 
 	interface Props {
 		sectors: HeatSector[];
@@ -45,22 +41,9 @@
 	const boxes = $derived(mapLayout(sectors, frame, headPx));
 
 	/*
-	 * The hover card, for pointers that can hover.
-	 *
-	 * On a phone a tap goes straight to the terminal, and a card there would be
-	 * raised by the tap's focus and gone with the navigation. The query is read
-	 * here rather than in `state/viewport` because it is a capability of the
-	 * pointer, not a breakpoint: a touch laptop at desk width has none, a
-	 * tablet with a trackpad has one.
-	 */
-	const canHover = new MediaQuery('(hover: hover)');
-
-	/*
-	 * Only the symbol is state, set from the tile's own pointer and focus
-	 * events. The tile, its industry and its sector are looked up from the
-	 * current layout, so a poll that re-prices the market while the pointer
-	 * rests re-prices the card with it, and a resize moves the card with the
-	 * tile.
+	 * Hover and focus track the active symbol for the docked `TileReadoutBar`
+	 * above the map rather than raising a floating card over neighbouring
+	 * sectors (#519).
 	 */
 	let active = $state<string | undefined>();
 
@@ -69,17 +52,6 @@
 		else if (active === symbol) active = undefined;
 		oninspect?.(active);
 	}
-
-	const hovered = $derived.by(() => {
-		if (!active || !canHover.current) return undefined;
-		for (const sector of boxes) {
-			for (const group of sector.industries) {
-				const box = group.tiles.find((t) => t.tile.sym === active);
-				if (box) return { box, industry: group.industry, sector: sector.sector };
-			}
-		}
-		return undefined;
-	});
 </script>
 
 <!--
@@ -142,7 +114,7 @@
 			>
 				<span class="sector-name">{box.sector.name}</span>
 				{#if box.header.move}
-					<span class="sector-move" data-tone={tone(box.sector.pct)}>{pctOr(box.sector.pct)}</span>
+					<span class="sector-move" data-tone={moveTone(box.sector.pct)}>{pctOr(box.sector.pct)}</span>
 				{/if}
 			</div>
 		{/if}
@@ -162,11 +134,6 @@
 		{/each}
 	</div>
 {/each}
-
-<!-- Outside the sector blocks, which clip, so it can sit over a neighbour. -->
-{#if hovered}
-	<HeatCard {...hovered} {frame} />
-{/if}
 
 <style>
 	.sector,

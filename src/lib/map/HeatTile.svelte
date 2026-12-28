@@ -87,7 +87,7 @@
 		 * across a row of forty tiles and leave the last one a pixel short. */
 		border: 1px solid var(--raised);
 		border-radius: var(--r-tile-heat);
-		padding: 0;
+		padding: 0 1px;
 		display: flex;
 		flex-direction: column;
 		align-items: center;

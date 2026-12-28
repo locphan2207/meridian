@@ -14,6 +14,7 @@ import {
 	marketHolidays,
 	latestRound,
 	macroSources,
+	meetingDetail,
 	releaseMark,
 	releaseSurprise,
 	nextMeeting,
@@ -653,5 +654,27 @@ describe('releaseSurprise', () => {
 		expect(releaseSurprise('--5', '5')).toBeUndefined();
 		expect(releaseSurprise('+$ -5', '$5')).toBeUndefined();
 		expect(releaseSurprise('TBD', '50.0')).toBeUndefined();
+	});
+});
+
+describe('meetingDetail', () => {
+	it('uses a single Rate decision phrase for the next meeting without repeating decision', () => {
+		expect(meetingDetail({ start: '2027-01-26', end: '2027-01-27', projections: false }, 'next')).toBe(
+			'Rate decision Jan 27'
+		);
+		expect(meetingDetail({ start: '2027-03-16', end: '2027-03-17', projections: true }, 'next')).toBe(
+			'Rate decision Mar 17 · projections and press conference'
+		);
+	});
+
+	it('prefers the Board note when present and labels projections for other rows', () => {
+		expect(
+			meetingDetail({ start: '2026-01-27', end: '2026-01-28', projections: false, note: 'notation vote' }, 'next')
+		).toBe('notation vote');
+		expect(meetingDetail({ start: '2026-03-17', end: '2026-03-18', projections: true }, 'scheduled')).toBe(
+			'Projections'
+		);
+		expect(meetingDetail({ start: '2026-04-28', end: '2026-04-29', projections: false }, 'scheduled')).toBe('');
+		expect(meetingDetail({ start: '2026-01-27', end: '2026-01-28', projections: false }, 'past')).toBe('');
 	});
 });
