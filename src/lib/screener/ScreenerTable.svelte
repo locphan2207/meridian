@@ -5,8 +5,17 @@
 	import { screener } from '$lib/state/screener.svelte';
 	import type { ScreenColumn } from '$lib/data/api';
 	import { mobileActiveColumns, SECTOR_LABEL, SECTOR_NOTE, TODAY_NOTE } from '$lib/domain/marketScreen';
+	import type { ScreenerName } from '$lib/domain/screenerQuery';
 
-	let { onopen }: { onopen: (symbol: string) => void } = $props();
+	let {
+		selectedSymbol,
+		onselect,
+		onopen
+	}: {
+		selectedSymbol?: string;
+		onselect?: (row: ScreenerName) => void;
+		onopen: (symbol: string) => void;
+	} = $props();
 
 	const mobileColumns = $derived(mobileActiveColumns(screener.query));
 
@@ -82,6 +91,8 @@
 			index={(screener.result ? (screener.result.page - 1) * screener.result.pageSize : 0) + i + 2}
 			tick={live.tick(row.sym)}
 			{mobileColumns}
+			selected={selectedSymbol === row.sym}
+			{onselect}
 			{onopen}
 		/>
 	{/each}
@@ -94,6 +105,17 @@
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
+	}
+
+	/* Container queries drive desktop/tablet column drops so toggling the 320px
+	 * Quick-Preview Drawer reclaims or drops columns smoothly without overflow
+	 * (#492). Scoped to `min-width: 768px` so phone sticky headers inside
+	 * `ViewScroll` stay unaffected. */
+	@media (min-width: 768px) {
+		.table {
+			container-type: inline-size;
+			container-name: screener-table;
+		}
 	}
 
 	.header {
@@ -185,28 +207,21 @@
 	 * `ScreenerRow` carries the same template.
 	 */
 	@media (min-width: 1600px) {
-		.header {
-			grid-template-columns: minmax(180px, 1.35fr) minmax(124px, 1fr) 80px 72px 72px 58px 62px 72px 96px 84px 36px;
+		@container screener-table (min-width: 1120px) {
+			.header {
+				grid-template-columns: minmax(180px, 1.35fr) minmax(124px, 1fr) 80px 72px 72px 58px 62px 72px 96px 84px 36px;
+			}
 		}
 	}
 
 	/*
-	 * Below 1100 the table drops columns rather than running off the edge.
-	 * `ScreenerRow` carries the same templates and hides the same cells.
-	 *
-	 * Twelve fixed columns and their gaps came to 1,108px, and nothing answered
-	 * for the widths between the phone and 1100: at 768 `.rows` scrolled 326px
-	 * sideways, at 1000 94px and at 1024 70px, while the header — `flex: none`,
-	 * not part of that scroller — had the right-hand labels off the edge with no
-	 * way to reach them (RSI to the last column at 768, the last alone at 1024), so the
-	 * labels over the right-hand cells were the wrong ones. The frame clips
-	 * rather than scrolls, so nothing showed it.
-	 *
-	 * What goes is what the row is not asking. Sector goes first, from 1099: it
-	 * is a filter above the table, the phone drops it too, and its 128px is all
-	 * 1024 was short of.
+	 * Container-responsive column drops (`ScreenerRow` carries the identical
+	 * templates and hides the identical cells). Measuring `.table` rather than
+	 * the window lets the table fit cleanly beside the 320px Quick-Preview
+	 * Drawer at 1280/1440/1660 and expand back to all eleven columns when the
+	 * drawer is collapsed (#492).
 	 */
-	@media (max-width: 1099px) {
+	@container screener-table (max-width: 1079px) {
 		.header {
 			grid-template-columns: minmax(140px, 1fr) 80px 72px 72px 58px 62px 72px 96px 84px 36px;
 		}
@@ -216,23 +231,24 @@
 		}
 	}
 
-	/*
-	 * 768–1023 keeps eight of the eleven: the name, the last, the move, market
-	 * cap, P/E, consensus, Today and the watch toggle.
-	 *
-	 * RSI is one of the inputs the Today column already reduces, and the
-	 * drawer's Signals tab shows it in full one tap away; Yield is the
-	 * least-read fundamental beside P/E. (An IV rank column went with implied
-	 * vol in November 2026.) The name takes what is
-	 * left, as on the phone.
-	 */
-	@media (max-width: 1023px) {
+	@container screener-table (max-width: 909px) {
 		.header {
 			grid-template-columns: minmax(0, 1fr) 80px 72px 72px 58px 96px 84px 36px;
 		}
 
 		.head:nth-child(2),
 		.head:nth-child(n + 7):nth-child(-n + 8) {
+			display: none;
+		}
+	}
+
+	@container screener-table (max-width: 759px) {
+		.header {
+			grid-template-columns: minmax(0, 1fr) 76px 70px 68px 54px 76px 36px;
+		}
+
+		.head:nth-child(2),
+		.head:nth-child(n + 7):nth-child(-n + 9) {
 			display: none;
 		}
 	}
