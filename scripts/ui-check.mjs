@@ -4939,7 +4939,7 @@ async function suiteAuth(browser) {
 
 	await page.getByLabel('Password').fill(password);
 	await page.getByRole('button', { name: /^Sign in$/i }).first().click();
-	await sleep(2500);
+	await page.waitForURL(/\/terminal/, { timeout: 15000 }).catch(() => {});
 	check('signing in opens the terminal', /\/terminal/.test(page.url()), { url: page.url() });
 
 	/*
