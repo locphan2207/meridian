@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ApiFomcMeeting } from '$lib/data/api';
 	import { NONE, monthDay } from '$lib/domain/format';
-	import { macroDayNumbers, macroMonthShort } from '$lib/domain/macro';
+	import { macroDayNumbers, macroMonthShort, meetingDetail } from '$lib/domain/macro';
 	import { nextMeeting, offeredYears, openingYear, statusOf } from '$lib/domain/macro';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import Diamond from './Diamond.svelte';
@@ -80,23 +80,19 @@
 		{:else}
 			{#each shown as m (m.end)}
 				{@const status = statusOf(m, today, meetings)}
+				{@const detail = meetingDetail(m, status)}
 				<div class="row" class:past={status === 'past'} class:next={status === 'next'}>
-					<span class="month">
-						{#if status === 'next'}Next{:else}{macroMonthShort(m.start)}{/if}
-					</span>
+					<span class="month">{macroMonthShort(m.start)}</span>
 					<span class="days">{macroDayNumbers(m.start, m.end)}</span>
 					<span class="detail">
-						{#if m.note}
-							{m.note}
-						{:else if status === 'next'}
-							{#if m.projections}<Diamond tone="ink" />{/if}
-							<span
-								>Decision {monthDay(m.end)} · {m.projections
-									? 'projections and press conference'
-									: 'decision only'}</span
-							>
-						{:else if m.projections}
-							<Diamond />Projections
+						{#if status === 'next'}
+							<span class="next-tag">Next</span>
+						{/if}
+						{#if !m.note && m.projections}
+							<Diamond tone={status === 'next' ? 'ink' : 'muted'} />
+						{/if}
+						{#if detail}
+							<span>{detail}</span>
 						{/if}
 					</span>
 					<span class="minutes">
@@ -244,6 +240,19 @@
 
 	.row.next .detail {
 		color: var(--ink-body);
+	}
+
+	.next-tag {
+		flex: none;
+		padding: 1px 6px;
+		border-radius: var(--r-tag);
+		background: var(--raised);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
+		font-family: var(--font-num);
+		font-size: var(--text-label);
+		font-weight: 500;
+		color: var(--ink-body);
+		line-height: 1.4;
 	}
 
 	.minutes {
