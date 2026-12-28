@@ -59,6 +59,17 @@ export function readFor(view: SymbolView | undefined, inputs: ReadInputs): Read 
 	return read(checks, view);
 }
 
+/**
+ * How many cells a meter has, for a skeleton drawn before any read is in hand.
+ * Counted off `readFor` itself over no inputs, so a twelfth check adds a cell.
+ */
+export const CHECK_COUNT = readFor(undefined, {
+	daily: undefined,
+	crowd: undefined,
+	ownership: undefined,
+	earnings: undefined
+}).meter.length;
+
 /** A read reduced to the meter and counts, without the sentence or wire metadata. */
 export type MeterRead = Omit<ApiSignalRead, 'symbol' | 'partial' | 'at'>;
 

@@ -10,8 +10,7 @@ import type {
 } from '$lib/data/api';
 import { emptyView, withCompany, withSnapshot, type SymbolView } from '$lib/data/view';
 import { checksFor } from './checks';
-import { CHECK_COUNT } from './checkNames';
-import { meterOf, readFor, type ReadInputs } from './signalRead';
+import { CHECK_COUNT, meterOf, readFor, type ReadInputs } from './signalRead';
 import { read } from './theRead';
 
 /**
@@ -190,5 +189,11 @@ describe('meterOf — the meter projection for /api/read', () => {
 	it('copies the meter rather than sharing it', () => {
 		const r = readFor(emptyView('NVDA'), FULL);
 		expect(meterOf(r).meter).not.toBe(r.meter);
+	});
+});
+
+describe('CHECK_COUNT', () => {
+	it('is the number of checks the band draws', () => {
+		expect(CHECK_COUNT).toBe(11);
 	});
 });
