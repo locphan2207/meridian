@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { viewTitle } from '$lib/domain/pageHead';
+	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 	import type { ApiChamber, ApiParty, ApiPoliticiansWindow } from '$lib/data/api';
 	import { WINDOW_DAYS, emptySentence, feedSentence, isSale, longDate, matchesMember } from '$lib/domain/congressFeed';
 	import { isRefusal } from '$lib/domain/failure';
@@ -179,13 +180,6 @@
 
 <svelte:head>{#if !sample}<title>{viewTitle('politicians')}</title>{/if}</svelte:head>
 
-{#snippet search()}
-	<label class="search">
-		<span class="search-label">Member</span>
-		<input type="search" placeholder="Name, state or district" bind:value={politicians.query} autocomplete="off" />
-	</label>
-{/snippet}
-
 <!-- The House's standing, over the feed. -->
 {#snippet houseNotice()}
 	{#if house?.state === 'failed'}
@@ -204,13 +198,14 @@
 
 {#snippet notCollected()}
 	<div class="state">
-		<p class="state-line">Nothing collected yet.</p>
+		<p class="state-line">No congressional disclosures available yet.</p>
 		<p class="state-note">
 			{#if view?.durable}
-				The House’s periodic transaction reports are read twice a day; the first collection has not run.
+				House periodic transaction reports sync twice daily. Recent filings will appear here after the next
+				scheduled sync.
 			{:else}
-				This build keeps filings in memory, not in a database, so the feed fills only once a collection has
-				run in this process — and empties when it stops.
+				Recent House periodic transaction reports have not been synced yet. Disclosures will appear here once
+				the feed populates on its next sync.
 			{/if}
 		</p>
 	</div>
@@ -236,10 +231,10 @@
 			<PlusShowcase surface="politicians" />
 		</div>
 	{:else}
-	<!-- The headline island: the eyebrow, the sentence and the member search.
-	     The filters sit on the table they filter, in the feed's island (#246). -->
+	<!-- The headline island: the eyebrow and sentence, aligned cleanly with other views.
+	     All filters including the inline member search sit together in the feed toolbar (#519). -->
 	<section class="island query" aria-label="Congress">
-		<ViewHeader eyebrow="Congress · last {span}" {sentence} action={search} />
+		<ViewHeader eyebrow="Congress · last {span}" {sentence} />
 	</section>
 
 	<div class="workspace">
@@ -255,6 +250,16 @@
 			<div class="body">
 				<section class="feed island" aria-label="Disclosed trades">
 					<div class="filters">
+						<label class="member-search">
+							<MagnifyingGlass size={14} class="search-icon" aria-hidden="true" />
+							<input
+								type="search"
+								placeholder="Filter member or state"
+								aria-label="Filter by member, state, or district"
+								bind:value={politicians.query}
+								autocomplete="off"
+							/>
+						</label>
 						<div class="chamber-party" id="chamber-party" class:open={chamberMenu}>
 							<Segmented label="Chamber" options={chamberOptions} value={chamber} onpick={(v) => (politicians.chamber = v)} />
 							<Segmented label="Party" options={partyOptions} value={party} onpick={(v) => (politicians.party = v)} />
@@ -323,56 +328,66 @@
 
 
 <style>
-	/* Never narrower than its placeholder: at 820 the sentence took all but
-	 * a hundred pixels of the row. */
-	.search {
-		flex: 0 1 300px;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		min-width: 260px;
-	}
-
-	.search-label {
-		font-size: var(--text-caption);
-		color: var(--ink-label);
-	}
-
-	.search input {
-		height: 40px;
-		padding: 0 12px;
-		background: var(--raised);
-		border: 0;
-		box-shadow: inset 0 0 0 1px var(--ink-line);
-		border-radius: var(--r-field);
-		font-size: var(--text-control);
-		color: var(--ink-body);
-		min-width: 0;
-	}
-
-	.search input::placeholder {
-		color: var(--ink-label);
-	}
-
 	.query {
 		flex: none;
-		padding: 8px 8px 10px;
 	}
 
-	/* At the top of the table's island: chamber, party, trade, window, and
-	 * the order at the right. The row wraps. */
+	/* Inline member search inside the filter bar (#519), matching the 32px height
+	   of the adjacent Segmented tracks at desktop and the 44px touch floor on phone. */
+	.member-search {
+		flex: 0 1 186px;
+		min-width: 156px;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 32px;
+		padding: 0 10px;
+		background: var(--raised);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
+		border-radius: var(--r-field);
+		color: var(--ink-label);
+		transition: box-shadow var(--dur-hover) var(--ease);
+	}
+
+	.member-search:focus-within {
+		box-shadow: inset 0 0 0 1px var(--accent);
+		color: var(--ink-secondary);
+	}
+
+	.member-search :global(.search-icon) {
+		flex: none;
+	}
+
+	.member-search input {
+		flex: 1;
+		min-width: 0;
+		height: 100%;
+		padding: 0;
+		background: transparent;
+		border: 0;
+		outline: none;
+		font-size: var(--text-small);
+		color: var(--ink-body);
+	}
+
+	.member-search input::placeholder {
+		color: var(--ink-label);
+	}
+
+	/* At the top of the table's island: inline member search, chamber, party,
+	 * trade, window, and the order at the right. The row wraps cleanly. */
 	.filters {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px;
+		gap: 6px;
 		padding: 0 6px 12px;
 	}
 
 	.chamber-party {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 8px;
+		gap: 6px;
 	}
 
 	.menu {
@@ -383,16 +398,20 @@
 		margin-left: auto;
 		font-size: var(--text-small);
 		color: var(--ink-label);
+		white-space: nowrap;
 	}
 
 	.workspace {
 		flex: 1;
 		min-height: 0;
+		display: flex;
+		flex-direction: column;
 		overflow-y: auto;
-		background: var(--panel);
+		background: var(--seam);
 	}
 
 	.body {
+		flex: 1 0 auto;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: stretch;
@@ -404,11 +423,14 @@
 		flex: 999 1 720px;
 		min-width: 0;
 		padding: 12px 10px 16px;
+		background: var(--panel);
 	}
 
 	.aside {
 		flex: 1 1 260px;
 		min-width: 0;
+		display: flex;
+		flex-direction: column;
 		background: var(--panel);
 	}
 
@@ -491,36 +513,19 @@
 	 * Below 768 the table is the phone board's list of three-line rows; the
 	 * side column drops under it. Window and trade stay segmented; chamber
 	 * and party fold into one menu button, open under the row when pressed.
-	 * Every control is 44px or taller, and the search field 48px.
+	 * Every control is 44px or taller, and the inline member search field sits
+	 * full-width at the head of the filter bar.
 	 */
 	@media (max-width: 767px) {
-		.query {
-			padding: 6px 0 8px;
-		}
-
-		.search {
-			flex: 1 0 100%;
-			min-width: 0;
-		}
-
-		.search-label {
-			font-size: var(--text-ui);
-		}
-
-		.search input {
-			height: 48px;
-			padding: 0 14px;
-			border-radius: var(--r-field);
-			font-size: var(--text-input);
-		}
-
 		/* The view scrolls as one (`ViewScroll`); this is its content. */
 		.workspace {
 			flex: 1 0 auto;
 			overflow: visible;
+			background: var(--panel);
 		}
 
 		.body {
+			flex: none;
 			background: var(--panel);
 		}
 
@@ -530,6 +535,18 @@
 
 		.filters {
 			padding: 0 4px 12px;
+		}
+
+		.member-search {
+			order: 0;
+			flex: 1 0 100%;
+			min-width: 0;
+			height: 44px;
+			padding: 0 12px;
+		}
+
+		.member-search input {
+			font-size: var(--text-input);
 		}
 
 		.window-filter {

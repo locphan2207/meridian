@@ -745,6 +745,23 @@ export function macroRange(start: string, end: string): string {
 	return start.slice(5, 7) === end.slice(5, 7) ? `${first}–${last.slice(4)}` : `${first}–${last}`;
 }
 
+/**
+ * Row detail text for an FOMC meeting in the schedule table.
+ *
+ * Uses a single "Rate decision" phrase for the next upcoming meeting rather than
+ * repeating "Decision … · decision only", while keeping month labels consistent
+ * in their own column.
+ */
+export function meetingDetail(meeting: FomcMeeting, status: MeetingStatus): string {
+	if (meeting.note) return meeting.note;
+	if (status === 'next') {
+		const day = monthDay(meeting.end);
+		const lead = day === NONE ? 'Rate decision' : `Rate decision ${day}`;
+		return meeting.projections ? `${lead} · projections and press conference` : lead;
+	}
+	return meeting.projections ? 'Projections' : '';
+}
+
 function monthOf(date: string): string {
 	return MONTHS[Number(date.slice(5, 7)) - 1] ?? '';
 }

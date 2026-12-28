@@ -82,11 +82,11 @@
 	/* Two islands of their own beside the feed's (#246), on the board's
 	 * surfaces: a plain heading, 44px rows, the delay's figure in the mono. */
 	.side {
+		flex: 1;
 		display: flex;
 		flex-direction: column;
 		gap: var(--island-gap);
 		background: var(--seam);
-		padding-bottom: var(--island-gap);
 	}
 
 	.card {
@@ -94,6 +94,10 @@
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
+	}
+
+	.card:last-child {
+		flex: 1;
 	}
 
 	.head {
@@ -200,11 +204,16 @@
 	 * feed's width, so the cards keep the view's gutter. */
 	@media (max-width: 767px) {
 		.side {
+			flex: none;
 			background: var(--panel);
 		}
 
 		.card {
 			padding: 14px 16px 16px;
+		}
+
+		.card:last-child {
+			flex: none;
 		}
 	}
 </style>

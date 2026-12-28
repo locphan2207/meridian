@@ -192,13 +192,14 @@
 				{#if nothing}
 					<div class="island pad">
 						<div class="state">
-							<p class="state-line">Nothing collected yet.</p>
+							<p class="state-line">No disclosures available yet.</p>
 							<p class="state-note">
 								{#if view?.durable}
-									The House’s reports are read twice a day; the first collection has not run.
+									House financial disclosure reports sync twice daily. This member’s record will appear
+									here after the next scheduled sync.
 								{:else}
-									This build keeps filings in memory, not in a database, so a member’s record fills only once a
-									collection has run in this process.
+									House financial disclosure reports have not been synced yet. This member’s record will
+									appear here once the feed populates on its next sync.
 								{/if}
 							</p>
 						</div>
