@@ -586,6 +586,7 @@
 			tick={live.tick(symbol)}
 			afterTick={record.extendedTick}
 			afterPollMs={company.extendedPollMs}
+			scrubPrice={hoverBar?.bar.close}
 			action={viewport.inspectorDock && viewport.inspectorCollapsed ? cornerAction : undefined}
 		/>
 		{#if !viewport.inspectorDock}

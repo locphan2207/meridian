@@ -8,8 +8,9 @@
 	import type { QuoteView } from '$lib/domain/quote';
 	import type { SymbolView } from '$lib/data/view';
 	import type { Tick } from '$lib/state/live.svelte';
+	import NumberFlow from '$lib/ui/NumberFlow.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
-	import { NONE } from '$lib/domain/format';
+	import { NONE, numOr } from '$lib/domain/format';
 
 	interface Props {
 		symbol: string;
@@ -40,6 +41,12 @@
 		/** How often the page asks for the extended print again, ms (`company.extendedPollMs`). */
 		afterPollMs?: number;
 		/**
+		 * Close price of the bar under `PriceChart`'s crosshair pointer (#500).
+		 * Rolls the headline price smoothly to the scrubbed bar without faking a
+		 * live tick flash, and rolls back to spot on pointer leave.
+		 */
+		scrubPrice?: number;
+		/**
 		 * Corner actions (Notes + Share), surfaced here on desktop only when the
 		 * reader collapses `SignalInspector` so they remain reachable (#491).
 		 */
@@ -55,8 +62,12 @@
 		tick,
 		afterTick,
 		afterPollMs,
+		scrubPrice,
 		action
 	}: Props = $props();
+
+	const scrubbing = $derived(scrubPrice !== undefined && Number.isFinite(scrubPrice));
+	const displayPrice = $derived(scrubbing ? numOr(scrubPrice) : q.last);
 
 	/*
 	 * The after-hours line only exists when there is an after-hours print.
@@ -190,13 +201,18 @@
 					<Skeleton width="160px" height="calc(var(--text-price) * 0.8)" radius="3px" />
 					<Skeleton width="104px" height="18px" />
 				{:else}
-					<!-- Keyed on the tick's sequence so the flash replays on every
-					     change, including two the same way running. See `.tick-flash`
-					     in `global.css` for why the animation, and not a timer, owns
-					     how long it lasts. -->
-					{#key tick?.seq}
-						<span class="last tick-flash" data-tick={tick?.dir}>{q.last}</span>
-					{/key}
+					<!-- Keeps `NumberFlow` mounted across live ticks so odometer digit
+					     reels roll smoothly without resetting; alternating keyframe names
+					     via `data-tick-phase` replay the directional flash on consecutive
+					     same-direction ticks without remounting or JS timers (#500). -->
+					<span
+						class="last"
+						data-tick={tick?.dir}
+						data-tick-phase={tick ? tick.seq % 2 : undefined}
+						data-scrubbing={scrubbing ? '' : undefined}
+					>
+						<NumberFlow value={displayPrice} />
+					</span>
 					<!-- The percentage leads, in the pill; the points follow it
 					     (31 October 2026). One unit, so a narrow line never splits
 					     them. -->
@@ -389,12 +405,73 @@
 		white-space: nowrap;
 	}
 
+	/*
+	 * Two identical keyframes toggled by `data-tick-phase` (even/odd `tick.seq`)
+	 * so consecutive ticks in the same direction replay the directional wash and
+	 * ink tint without unmounting `NumberFlow`'s rolling digit reels (#500).
+	 * Kept active under `prefers-reduced-motion` (colour only, zero motion) while
+	 * `NumberFlow` disables its vertical reel transition for instant swaps.
+	 */
+	@keyframes headline-tick-a {
+		from {
+			background-color: var(--tick-wash);
+			color: var(--tick-ink);
+			text-shadow: 0 0 18px var(--tick-wash);
+		}
+
+		to {
+			background-color: transparent;
+			color: var(--ink-body);
+			text-shadow: 0 0 0 transparent;
+		}
+	}
+
+	@keyframes headline-tick-b {
+		from {
+			background-color: var(--tick-wash);
+			color: var(--tick-ink);
+			text-shadow: 0 0 18px var(--tick-wash);
+		}
+
+		to {
+			background-color: transparent;
+			color: var(--ink-body);
+			text-shadow: 0 0 0 transparent;
+		}
+	}
+
 	.last {
+		display: inline-flex;
+		align-items: baseline;
 		font-family: var(--font-display);
 		font-size: var(--text-price);
 		font-weight: 500;
 		line-height: 1;
 		letter-spacing: -0.01em;
+		color: var(--ink-body);
+		border-radius: var(--r-tag);
+		/* Layout-neutral padding matching `.tick-flash` so directional wash
+		   reaches past the digits without shifting neighbouring elements. */
+		padding: 2px 4px;
+		margin: -2px -4px;
+	}
+
+	.last[data-tick='up'] {
+		--tick-wash: var(--up-wash);
+		--tick-ink: var(--up-text);
+	}
+
+	.last[data-tick='down'] {
+		--tick-wash: var(--down-wash);
+		--tick-ink: var(--down-text);
+	}
+
+	.last[data-tick][data-tick-phase='0'] {
+		animation: headline-tick-a var(--dur-tick) var(--ease);
+	}
+
+	.last[data-tick][data-tick-phase='1'] {
+		animation: headline-tick-b var(--dur-tick) var(--ease);
 	}
 
 	/* The pill and the points are one unit: never parted across a line. */

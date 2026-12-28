@@ -593,15 +593,21 @@ tile too small for that draws no label.
 Durations and easing live in tokens. What does not, and cannot, is the list of
 things that must **never** animate:
 
-- Price digits — the tick flash animates background only; digits never move or
-  resize.
+- Row and table price digits (watchlist rows, screener rows, overview cells,
+  extended prints) — the tick flash animates background only; digits never move
+  or resize. The terminal quote header's headline price is the single
+  intentional exception (#500): its tabular odometer digit reels roll vertically
+  in place on live ticks, symbol switches, and chart crosshair scrub without
+  moving or resizing surrounding layout, and snap instantaneously under
+  `prefers-reduced-motion` while keeping the directional tick flash.
 - Table rows on sort.
 - Watchlist reordering.
 
 The principle underneath: motion is for changes the reader chose. Data moving on
 its own must not also move the layout, or reading a number becomes a chase.
 Nothing bounces. Under `prefers-reduced-motion`, keep the tick flash and drop
-shimmer, pulse, the meters' blink and chop, and the rise.
+shimmer, pulse, the headline price reels' roll (digits swap instantaneously),
+the meters' blink and chop, and the rise.
 
 ### The two things that may move
 
@@ -1227,6 +1233,24 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-28 — Terminal headline price adopts odometer digit reels** (#500;
+  `NumberFlow.svelte`, `numberFlow.ts`, `QuoteHeader.svelte`,
+  `terminal/[[symbol]]/+page.svelte`). The terminal's headline price moves from
+  abrupt static digit swaps to eased vertical odometer reels so live quote
+  ticks, symbol switches, and chart crosshair scrub readouts transition smoothly
+  in place without horizontal layout jitter. Place values stay independently
+  keyed from the decimal point outward so magnitude crossings never shift
+  neighbouring columns, punctuation stays anchored, and alpha edge masking
+  blends cleanly across both Obsidian Night and Daylight Broadsheet surfaces.
+  Live ticks pair the roll with a restrained directional wash and ink tint using
+  semantic price tokens that settles back to body ink without remounting the
+  reels; scrubbing the price chart rolls the headline to the hovered bar's close
+  without faking a live tick flash and returns smoothly to spot on pointer
+  leave. Absent prices stay an em dash and pending loads keep their skeleton —
+  digits never roll up from zero. Under `prefers-reduced-motion`, reel
+  transitions disable completely for instant swaps while keeping the directional
+  tick flash, and screen readers receive one coherent price string rather than
+  individual columns. Tabular row prices elsewhere in the app stay static.
 - **2026-12-28 — Price chart curve morphing and honest live-session comet endpoint**
   (#501; `domain/chartMorph.ts`, `terminal/chart/PriceChart.svelte`). Switching
   timeframes or symbols now resamples outgoing and incoming regular-session
