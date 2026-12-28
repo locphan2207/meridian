@@ -396,32 +396,49 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0 18px;
-		padding: 0 2px;
+		gap: 6px;
+		padding: 0;
 	}
 
 	.try {
 		font-family: var(--font-num);
 		font-size: var(--text-micro);
 		color: var(--ink-label);
+		margin-right: 4px;
+		white-space: nowrap;
 	}
 
-	/* Text, not chips: 28px tall on a desk, which clears the 24px target
-	   (#189); the touch floor below 1024. */
+	/* Quick-access preset pills on the flush seam grid (#492): `--raised`
+	   surface, `--r-chip` micro-radius, `--target` hit floor (26px desk,
+	   44px touch), and `--surface-active` + `--accent-text` when pressed. */
 	.preset {
-		min-height: max(28px, var(--target));
-		font-size: var(--text-ui);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: max(26px, var(--target));
+		padding: 0 10px;
+		border-radius: var(--r-chip);
+		background: var(--raised);
+		box-shadow: inset 0 0 0 1px var(--ink-line-faint);
+		font-size: var(--text-small);
 		color: var(--ink-secondary);
 		white-space: nowrap;
-		transition: color var(--dur-hover) var(--ease);
+		transition:
+			background var(--dur-hover) var(--ease),
+			color var(--dur-hover) var(--ease),
+			box-shadow var(--dur-hover) var(--ease);
 	}
 
 	.preset:hover {
+		background: var(--surface-hover);
 		color: var(--ink-body);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
 	}
 
 	.preset[aria-pressed='true'] {
+		background: var(--surface-active);
 		color: var(--accent-text);
+		box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.45);
 		font-weight: 500;
 	}
 
