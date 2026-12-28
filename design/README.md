@@ -1272,6 +1272,22 @@ decision was made is not recoverable from the code.
   measures synchronously on mount, animation frame, font load, tab change, and
   resize, pairing `-webkit-mask-image` and `mask-image` eased alpha stops so
   partially off-screen tabs cue horizontal scroll instead of cutting mid-word.
+- **2026-12-28 — Daylight Broadsheet recalibrated to crisp editorial newsprint**
+  (#517; `tokens.css`, `SignalAura.svelte`, `domain/signalAura.ts`,
+  `domain/theme.ts`, `app.html`). The light theme moves off its dim warm-beige
+  parchment ladder onto a crisp neutral-cool editorial paper hierarchy: pure
+  white primary content panels, cool alabaster chrome shared cleanly across the
+  top bar, watchlist rail, and signal inspector, a recessed cool slate gutter
+  for the floating navigation dock, crisp slate hairlines, and cool slate
+  shadows in place of warm-brown ink tints. Deepened slate metadata inks keep
+  every muted label, axis tick, and figure well above WCAG AA across all
+  surfaces and selection washes; price moves sharpen to crisp emerald and
+  crimson; `StaleBanner`'s notice wash becomes opaque over panel paper so the
+  frame seam never bleeds through; and a light-theme stale opacity preserves
+  workspace legibility instead of collapsing the panes below the top bar when a
+  feed stalls. `SignalAura` shifts to luminous mid-tone editorial hues with a
+  higher peak alpha and fuller light-mode radial mid-stop so the conviction glow
+  reads clearly on white paper without reducing Newsreader verdict contrast.
 - **2026-12-28 — Desktop navigation rail becomes a Liquid Glass floating capsule dock**
   (#515; `NavRail.svelte`, `domain/navRail.ts`, `tokens.css`). The desktop left
   navigation rail moves from a flush chrome strip with inline micro labels to a
