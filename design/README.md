@@ -616,7 +616,11 @@ answer is no, and "it feels flat otherwise" is not an argument — a terminal is
 read, not watched.
 
 **1. A change the reader chose.** The route change, and only the route change:
-fade and rise 220ms as the workspace is replaced. It is deliberately the smaller
+fade and rise 220ms as the workspace is replaced. On desktop, the same chosen
+route change glides the left navigation dock's active glass lens along its
+vertical capsule to the incoming destination on a restrained spring ease,
+hiding cleanly on non-destination pages and snapping instantaneously under
+reduced motion (#515). It is deliberately the smaller
 of the two categories. A terminal is not a site you are being walked through, and
 a product that acknowledged every click would spend its motion budget on things
 the reader already knows they did.
@@ -903,6 +907,22 @@ Search is 190px with its ⌘K hint, between the session and the account from
 1023); the phone keeps it beside the lockup. The views keep their labels, the
 map's being "Map" at every width. `topBarFits` in `check:ui` holds the row at
 768, 820, 1024, 1280, 1440, 1660 and 1920, signed out and in.
+
+**The desktop navigation dock** sits on the left edge of the workspace across a
+seam from the watchlist rail, while the tablet bar and phone bottom bar carry
+the same five destinations (`src/lib/shell/destinations.ts`) on narrower
+screens (#484, #515). Instead of a flush chrome column whose chosen row ran up
+against the watchlist's selected row across the seam, the rail is a recessed
+`--canvas` gutter holding a floating smoked-glass vertical capsule of circular
+icon controls and a matching circular theme utility anchor at its foot. A
+single active glass lens glides behind the chosen destination in body ink —
+never the accent (#446 A2) — and hides on non-destination pages such as Plans
+or Account; locked Plus destinations keep their accent shoulder dot. Full
+labels stay out of the narrow gutter and surface on pointer hover or keyboard
+focus as floating high-contrast pill tooltips extending cleanly over the
+adjacent watchlist or drawer without clipping. Where `backdrop-filter` is
+unavailable or reduced transparency is active, the capsule, active lens,
+utility anchor, and tooltips fall back to opaque raised surfaces.
 
 The layout changes, not just the spacing:
 
@@ -1233,6 +1253,22 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-28 — Desktop navigation rail becomes a Liquid Glass floating capsule dock**
+  (#515; `NavRail.svelte`, `domain/navRail.ts`, `tokens.css`). The desktop left
+  navigation rail moves from a flush chrome strip with inline micro labels to a
+  floating smoked-glass vertical capsule and bottom theme utility anchor
+  suspended inside a recessed `--canvas` gutter. Setting the capsule back from
+  the vertical seam eliminates the edge-to-edge collision where an active
+  navigation item met the watchlist's selected row, while replacing cramped
+  micro labels with circular icon targets keeps the gutter calm and balanced.
+  Route changes glide a single active glass lens between destinations on a
+  restrained spring curve (hiding cleanly on non-destination pages such as Plans
+  or Account and snapping instantaneously under `prefers-reduced-motion`), while
+  pointer hover and keyboard focus reveal floating pill tooltips unclipped over
+  the adjacent watchlist or slide-over drawer, appending the Plus suffix
+  alongside the shoulder dot when a view is locked. Calibrated across both
+  Obsidian Night and Daylight Broadsheet with opaque `--raised` and
+  `--surface-active` fallbacks under `prefers-reduced-transparency`.
 - **2026-12-28 — Terminal headline price adopts odometer digit reels** (#500;
   `NumberFlow.svelte`, `numberFlow.ts`, `QuoteHeader.svelte`,
   `terminal/[[symbol]]/+page.svelte`). The terminal's headline price moves from

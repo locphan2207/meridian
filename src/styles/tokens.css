@@ -12,7 +12,8 @@
 	 * Obsidian Seam (#483): calibrated dark-slate ladder separated by 1px
 	 * hairline seams instead of floating islands on a warm charcoal desk. */
 	--desk: #05070a; /* page background behind the app frame */
-	--panel-chrome: #080b10; /* top bar and navigation rail chrome */
+	--canvas: #05070a; /* recessed workspace gutter behind floating chrome (#515) */
+	--panel-chrome: #080b10; /* top bar and watchlist rail chrome */
 	--panel: #0b0f16; /* app frame, drawers, tab bodies */
 	--raised: #121822; /* inputs, search field, stat tiles, segmented tracks */
 	--hairline: #273244; /* 1px outline of a floating surface (the search overlay, the auth card) */
@@ -77,6 +78,34 @@
 	--dock-blur: blur(22px) saturate(1.5);
 	--dock-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.1), 0 10px 30px rgb(0 0 0 / 0.5);
 	--dock-clear: calc(var(--dock-h) + 2 * var(--dock-inset) + env(safe-area-inset-bottom));
+
+	/* The desktop left navigation capsule dock (#515): a floating smoked-glass
+	 * vertical pill and bottom theme utility anchor inside a recessed `--canvas`
+	 * gutter, keeping active navigation clear of the watchlist's selected row
+	 * across the 1px seam. Falls back to solid `--raised` / `--surface-active`
+	 * when `backdrop-filter` is absent or transparency is reduced. */
+	--nav-rail-pad-y: 12px;
+	--nav-rail-pad-y-short: 6px;
+	--nav-rail-pad-x: 10px;
+	--nav-capsule-pad: 4px;
+	--nav-item-size: 40px;
+	--nav-item-gap: 4px;
+	--nav-tooltip-gap: 16px;
+	--nav-glass-blur: blur(16px) saturate(1.4);
+	--nav-capsule-fill: color-mix(in srgb, var(--raised) 76%, transparent);
+	--nav-capsule-hover-fill: color-mix(in srgb, var(--surface-hover) 86%, transparent);
+	--nav-capsule-shadow:
+		inset 0 1px 0 rgb(var(--ink) / 0.16), inset 0 0 0 1px rgb(var(--ink) / 0.1),
+		0 10px 26px -4px rgb(0 0 0 / 0.62);
+	--nav-item-hover: rgb(var(--ink) / 0.08);
+	--nav-lens-fill: color-mix(in srgb, var(--surface-active) 92%, transparent);
+	--nav-lens-shadow:
+		inset 0 1px 0 rgb(var(--ink) / 0.22), inset 0 0 0 1px rgb(var(--ink) / 0.14),
+		0 4px 12px rgb(0 0 0 / 0.42);
+	--nav-tooltip-fill: color-mix(in srgb, var(--raised) 94%, transparent);
+	--nav-tooltip-shadow:
+		inset 0 1px 0 rgb(var(--ink) / 0.16), 0 0 0 1px rgb(var(--ink) / 0.14),
+		0 12px 28px -4px rgb(0 0 0 / 0.58);
 	/* The search panel at desk width (#248): glass, because it floats and
 	 * nothing is read through it. The raised surface at 78%, a 24px blur, an
 	 * inner hairline at 16% ink and a soft shadow, over a scrim with a slight
@@ -468,7 +497,7 @@
 	 * mock rather than anything on screen; the widths that do decide layout are
 	 * the breakpoints and the chrome rails below. */
 	--topbar-h: 38px;
-	--nav-rail-w: 64px;
+	--nav-rail-w: 68px;
 	--rail-w: 232px;
 	--inspector-w: 320px;
 	--right-rail-w: 300px;
@@ -486,8 +515,10 @@
 	/* ---- Motion ----------------------------------------------------------
 	 * Nothing bounces. Entrances use the ease below; loops are linear. */
 	--ease: cubic-bezier(0.2, 0, 0, 1);
+	--ease-nav-spring: cubic-bezier(0.22, 1.18, 0.36, 1);
 	--dur-hover: 120ms;
 	--dur-view: 220ms;
+	--dur-nav-lens: 340ms;
 	--dur-tick: 380ms;
 	--dur-meter: 420ms;
 	--dur-loop: 1400ms;
@@ -845,6 +876,7 @@
 
 	/* Surfaces */
 	--desk: #e6dfd2;
+	--canvas: #e6dfd2;
 	--seam: #c8bfb0;
 	--panel-chrome: #f1ebe0;
 	--panel: #faf6ee;
@@ -867,6 +899,20 @@
 	--glass-shadow: 0 0 0 1px rgb(var(--ink) / 0.16), 0 14px 36px rgb(23 21 19 / 0.16);
 	--dock-fill: color-mix(in srgb, var(--raised) 84%, transparent);
 	--dock-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.14), 0 10px 26px rgb(23 21 19 / 0.16);
+	--nav-capsule-fill: color-mix(in srgb, var(--raised) 84%, transparent);
+	--nav-capsule-hover-fill: color-mix(in srgb, var(--surface-hover) 90%, transparent);
+	--nav-capsule-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 0 0 1px rgb(var(--ink) / 0.13),
+		0 8px 22px -4px rgb(23 21 19 / 0.16);
+	--nav-item-hover: rgb(var(--ink) / 0.06);
+	--nav-lens-fill: color-mix(in srgb, var(--surface-active) 92%, transparent);
+	--nav-lens-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.72), inset 0 0 0 1px rgb(var(--ink) / 0.14),
+		0 2px 6px rgb(23 21 19 / 0.1);
+	--nav-tooltip-fill: color-mix(in srgb, var(--raised) 95%, transparent);
+	--nav-tooltip-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.85), 0 0 0 1px rgb(var(--ink) / 0.15),
+		0 10px 24px -4px rgb(23 21 19 / 0.16);
 	--search-fill: color-mix(in srgb, var(--raised) 90%, transparent);
 	--search-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.18), 0 20px 60px rgb(23 21 19 / 0.2);
 	--search-scrim: rgb(23 21 19 / 0.32);
