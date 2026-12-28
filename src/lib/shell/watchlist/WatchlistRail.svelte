@@ -11,10 +11,6 @@
 	import { selection } from '$lib/state/selection.svelte';
 	import { session } from '$lib/state/session.svelte';
 	import { notes } from '$lib/state/notes.svelte';
-	import { emptyView } from '$lib/data/view';
-	import AgainstMarketBlock from '$lib/terminal/rail/AgainstMarketBlock.svelte';
-	import IndexFundsBlock from '$lib/terminal/rail/IndexFundsBlock.svelte';
-	import RatesBlock from '$lib/terminal/rail/RatesBlock.svelte';
 	import Logo from '$lib/ui/Logo.svelte';
 	import ListHeader from './ListHeader.svelte';
 	import MarketMovers from './MarketMovers.svelte';
@@ -38,17 +34,6 @@
 	$effect(() => {
 		if (session.signedIn) notes.loadIndex();
 	});
-
-	/*
-	 * Below 1600 there is no right rail, so the market around the open name —
-	 * the index funds, the name against its sector and SPY, rates — continues
-	 * under the watchlist instead (#204), the same three components the right
-	 * rail mounts. From 1600 they are the right rail's and not drawn here. The
-	 * open name is the selection, which the rail keeps on every route.
-	 */
-	const context = $derived(viewport.railCollapsed);
-	const subject = $derived(selection.symbol);
-	const subjectView = $derived(subject ? quoteOf(subject) : emptyView(''));
 
 	const onTerminal = $derived(page.url.pathname.startsWith('/terminal'));
 
@@ -86,9 +71,8 @@
 </script>
 
 <!--
-	One scroller, the watchlist first (#204): its island, then below 1600 the
-	market around the open name in three islands, then the movers. Below 1280
-	the overlay holds this same column.
+	One scroller across every breakpoint (#204, #524): the watchlist island
+	followed by MarketMovers. Below 1280 the overlay holds this same column.
 -->
 <aside class="rail" aria-label="Watchlist and markets">
 	<section class="list island" aria-label={watchlist.switchable ? watchlist.active.name : 'Watchlist'}>
@@ -144,12 +128,6 @@
 			</div>
 		{/if}
 	</section>
-
-	{#if context}
-		<IndexFundsBlock onopen={onselect} />
-		<AgainstMarketBlock symbol={subject} view={subjectView} />
-		<RatesBlock />
-	{/if}
 
 	<MarketMovers {onselect} />
 </aside>

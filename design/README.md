@@ -901,14 +901,13 @@ left `NavRail`, keeping the bar dedicated to branding, live market tape,
 search, and account controls. The strip is SPY, QQQ, DIA and IWM, each its
 symbol and its day move — outside the session the last close's, with no date —
 linking to its terminal, and it takes the bar's remaining width, right-aligned.
-Its figures are the shared `state/indexFunds.svelte.ts` snapshot, so the bar
-and inspector cannot disagree. A fund that does not fit is dropped whole from
-the end, never clipped or ellipsised; pending is a skeleton per fund and a fund
-with no move draws a dash beside its symbol. Search is 190px with its ⌘K hint
-from 1280 up, 164px from 1024 to 1279, and the magnifier from 768 to 1023,
-sitting between the session and the account from 768 up; the phone keeps it
-beside the lockup. `topBarFits` in `check:ui` holds the row at 768, 820, 1024,
-1280, 1440, 1660 and 1920, signed out and in.
+Its figures are the shared `state/indexFunds.svelte.ts` snapshot. A fund that
+does not fit is dropped whole from the end, never clipped or ellipsised; pending
+is a skeleton per fund and a fund with no move draws a dash beside its symbol.
+Search is 190px with its ⌘K hint from 1280 up, 164px from 1024 to 1279, and the
+magnifier from 768 to 1023, sitting between the session and the account from 768
+up; the phone keeps it beside the lockup. `topBarFits` in `check:ui` holds the
+row at 768, 820, 1024, 1280, 1440, 1660 and 1920, signed out and in.
 
 **The Liquid Glass navigation docks** use only two consistent capsule layouts
 across the entire breakpoint ladder (`src/lib/shell/destinations.ts`): a
@@ -931,38 +930,40 @@ tooltips fall back to opaque raised surfaces.
 
 The layout changes across four tiers, not just the spacing:
 
-- **The quote header from 1024** (#202, #491) — an anchor, then the compact
-  single-row telemetry strip. The symbol in Newsreader with its exchange in the
-  small label style, the name and the industry tag under it; the price at
-  `--text-price` (46px) with its move as a pill, the percentage in `--up-pill`
-  / `--down-pill` and the points after it; the extended print and the as-of
-  line under the price. Below 1024 the telemetry strip folds to a 4×2 grid; below
-  768 it is omitted because Overview owns those cells. No logo: it is Overview's
-  profile block's alone (History, 2026-11-18).
+- **The quote header** (#202, #491, #524) — an anchor, then the compact
+  single-row telemetry strip from 1024. The symbol in Newsreader with its
+  exchange in the small label style, the name and the industry tag under it; the
+  price at `--text-price` (46px) with its move as a pill, the percentage in
+  `--up-pill` / `--down-pill` and the points after it; the extended print and the
+  as-of line under the price; and stock-level `Notes` + `Share` actions
+  permanently anchored in the header at every viewport size (right-aligned from
+  768 up, and beside the ticker in a two-column header grid on phones). Below
+  1024 the telemetry strip folds to a 4×2 grid; below 768 it is omitted because
+  Overview owns those cells. No logo: it is Overview's profile block's alone
+  (History, 2026-11-18).
 - **≥1280 (Desktop)** — full four-column workstation: left `NavRail`, docked
   collapsible `WatchlistRail`, centre workspace, and docked collapsible
   `SignalInspector` (`320px`). From 1600 the type steps up a tenth (see Type)
-  while rails keep their widths. `SignalInspector` holds Signal Read beside the
-  chart plus the three market-context blocks on its Market tab; the watchlist
-  rail holds the list and the movers.
-- **1024–1279 (Medium / Laptop)** — three-column workstation (#523): left
-  `NavRail`, centre workspace, and docked collapsible `SignalInspector` at a
-  trimmer width so the centre chart keeps ample room, while the watchlist
-  becomes a slide-over overlay drawer opened from the top bar (starting beside
-  `NavRail` so navigation stays clickable while the drawer is open). Market
-  context stays in `SignalInspector` rather than duplicating under the
-  watchlist.
+  while rails keep their widths. `SignalInspector` is a pure, tabless Signal
+  Read pane (top bar carrying only the `Signal Read` title and collapse toggle);
+  the watchlist rail holds the list and the movers.
+- **1024–1279 (Medium / Laptop)** — three-column workstation (#523, #524): left
+  `NavRail`, centre workspace, and docked collapsible pure `SignalInspector` at
+  a trimmer width (`296px`) so the centre chart keeps ample room, while the
+  watchlist becomes a slide-over overlay drawer opened from the top bar
+  (starting beside `NavRail` so navigation stays clickable while the drawer is
+  open) holding strictly the list and movers.
 - **768–1023 (Tablet / Narrow)** — left `NavRail`, no horizontal nav links in
-  the top bar, slide-over watchlist overlay starting beside `NavRail`, and
-  stacked `TheRead` in the centre column (#523). The ladder carries the phone's
-  touch lift and 44px touch targets (see Type and Targets), and because
-  `SignalInspector` is not docked here, the three market-context blocks continue
-  under the watchlist in the overlay before the movers. The top bar keeps the
-  full lockup, `IndexStrip`, search as its magnifier before the account, and
-  the status cluster on one row. The quote header is two rows — identity beside
-  price, then the 4×2 telemetry grid. The screener drops columns via container
-  queries as width narrows, the option chain's expiries stay one row behind an
-  "N later" menu, and the drawer's hint truncates when the tabs need the room.
+  the top bar, slide-over watchlist overlay starting beside `NavRail` (holding
+  strictly the list and movers), and stacked `TheRead` in the centre column
+  (#523, #524). The ladder carries the phone's touch lift and 44px touch targets
+  (see Type and Targets). The top bar keeps the full lockup, `IndexStrip`,
+  search as its magnifier before the account, and the status cluster on one row.
+  The quote header is two rows — identity beside price with `Notes` + `Share`
+  right-aligned, then the 4×2 telemetry grid. The screener drops columns via
+  container queries as width narrows, the option chain's expiries stay one row
+  behind an "N later" menu, and the drawer's hint truncates when the tabs need
+  the room.
 - **<768 (Mobile)** — single column, bottom bar (`BottomTabs`), watchlist
   overlay drawer, stacked `TheRead`, 44px targets as from 1023 down (see Targets),
   and the type ladder lifted as it is up to 1023 (see Type), so nothing reads
@@ -1230,6 +1231,22 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-28 — Pure tabless Signal Inspector and permanent QuoteHeader actions**
+  (#524; `SignalInspector.svelte`, `QuoteHeader.svelte`, `TheRead.svelte`,
+  `WatchlistRail.svelte`, `terminal/[[symbol]]/+page.svelte`). The right-hand
+  Signal Inspector drops its `Signal Read | Market` tab bar and the redundant
+  `Market` panel (`IndexFundsBlock`, `AgainstMarketBlock`, `RatesBlock`) to
+  become a pure, tabless Signal Read column whose top bar carries only the
+  `Signal Read` title and collapse toggle. Removing those blocks from both
+  `SignalInspector` and `WatchlistRail` keeps the left rail focused strictly on
+  the Watchlist and `MarketMovers` across every breakpoint, deletes the dead
+  rail components, and stops unused background `1D` sparkline polling for index
+  funds while preserving the live quote poll used by the top bar's index strip.
+  Stock-level `Notes` and `Share` actions now live permanently in `QuoteHeader`
+  at every viewport size (anchored beside the ticker on phones in a two-column
+  header grid so they never collide with price or session lines, and right-aligned
+  on tablet and desktop) rather than jumping between `TheRead`, `SignalInspector`,
+  and `QuoteHeader` on resize or inspector collapse.
 - **2026-12-28 — TopBar Market Tape carries Treasury yields & FOMC with a Nasdaq-style scrolling ticker**
   (#525; `IndexStrip.svelte`, `domain/marketTape.ts`, `(app)/+layout.svelte`).
   The top bar's market strip expands from the four index funds alone to a

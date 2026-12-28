@@ -527,8 +527,7 @@ async function suitePending(browser) {
 
 	/*
 	 * From 1280 up the right column is `SignalInspector` (`aside.inspector`),
-	 * whose Signal Read tab holds the sentence, meter and 11-check skeletons
-	 * while loading (#485).
+	 * holding the sentence, meter and 11-check skeletons while loading (#485, #524).
 	 */
 	await region('toolbar', page.locator('.toolbar').first());
 	await region(
@@ -542,7 +541,7 @@ async function suitePending(browser) {
 
 	// Every drawer tab, since each is a separate set of panels and most of them
 	// had no pending handling at all before this pass. Scoped to the drawer's
-	// tablist and panel so `SignalInspector`'s tablist cannot collide.
+	// tablist and panel.
 	const drawerTabs = page.locator('[role="tablist"][aria-label="Drawer panels"]');
 	for (const tab of ['Overview', 'Signals', 'News', 'Earnings']) {
 		const button = drawerTabs.getByRole('tab', { name: new RegExp(`^${tab}`, 'i') }).first();
@@ -2355,7 +2354,7 @@ async function suitePhone(browser) {
 	await phoneTabs(page, 'phone', log);
 
 	/*
-	 * The share panel (#269): Signal Read's Share chip opens it, and on a
+	 * The share panel (#269, #524): QuoteHeader's Share button opens it, and on a
 	 * phone it is a sheet across the screen above the tab bar, its preview the
 	 * card itself. The same three checks as a tab, and it has to fit: inside
 	 * the screen, clear of the bar, and closed again by Escape.
@@ -2363,7 +2362,14 @@ async function suitePhone(browser) {
 	{
 		await page.evaluate(() => document.querySelector('.centre')?.scrollTo({ top: 0 }));
 		await sleep(400);
-		await page.locator('section.read button[aria-haspopup="dialog"]').click();
+		check(
+			'phone: Notes and Share live in QuoteHeader, not TheRead',
+			(await page.locator('header.quote button[aria-label^="Notes on"]').count()) === 1 &&
+				(await page.locator('header.quote button[aria-haspopup="dialog"][aria-label^="Share"]').count()) === 1 &&
+				(await page.locator('section.read button[aria-label^="Notes on"], section.read button[aria-haspopup="dialog"][aria-label^="Share"]').count()) === 0,
+			{}
+		);
+		await page.locator('header.quote button[aria-haspopup="dialog"][aria-label^="Share"]').click();
 		await page
 			.waitForSelector('[role="dialog"] svg[data-share-card]', { timeout: 10000 })
 			.catch(() => {});
@@ -4059,13 +4065,13 @@ async function suiteInteractions(browser) {
 	check('watchlist edits fire zero background /api/read/* requests', readReqs === 0, { readReqs });
 
 	/*
-	 * The right SignalInspector (#485): Signal Read tab first (fluid tally
-	 * wrapping without right-edge clipping, bidirectional cross-highlight from
-	 * a breakdown row to the sentence + meter crest, and clicking a check row
-	 * to jump to the drawer's Signals tab), then the Market tab (an index fund
-	 * opens in the terminal, the comparison speaks once its reads land, and
-	 * the rates block opens Macro). Collapsing below 1280 and 1024 must keep
-	 * the open name priced.
+	 * The right SignalInspector (#485, #524): pure tabless Signal Read (no
+	 * Market tab, header holds only the Signal Read title + collapse toggle,
+	 * Notes + Share live permanently in QuoteHeader), fluid tally wrapping
+	 * without right-edge clipping, bidirectional cross-highlight from a
+	 * breakdown row to the sentence + meter crest, and clicking a check row to
+	 * jump to the drawer's Signals tab. Collapsing below 1280 and 1024 keeps
+	 * the open name priced and keeps WatchlistRail free of market-context blocks.
 	 */
 	const inspector = page.locator('aside.inspector').first();
 	if (await inspector.count()) {
@@ -4075,6 +4081,37 @@ async function suiteInteractions(browser) {
 			})
 			.catch(() => {});
 		await sleep(300);
+
+		const headerShape = await page.evaluate(() => {
+			const aside = document.querySelector('aside.inspector');
+			const head = aside?.querySelector('header.head');
+			const quote = document.querySelector('header.quote');
+			return {
+				tablist: aside?.querySelectorAll('[role="tablist"]').length ?? 0,
+				marketTab: aside?.querySelectorAll('#inspector-tab-market').length ?? 0,
+				title: head?.querySelector('.head-title')?.textContent?.trim(),
+				collapse: head?.querySelectorAll('button.collapse').length ?? 0,
+				headButtons: head?.querySelectorAll('button').length ?? 0,
+				inspectorActions: aside?.querySelectorAll('button[aria-label^="Notes on"], button[aria-haspopup="dialog"][aria-label^="Share"]').length ?? 0,
+				quoteNotes: quote?.querySelectorAll('button[aria-label^="Notes on"]').length ?? 0,
+				quoteShare: quote?.querySelectorAll('button[aria-haspopup="dialog"][aria-label^="Share"]').length ?? 0
+			};
+		});
+		check(
+			'SignalInspector is pure Signal Read with only title and collapse in its header',
+			headerShape.tablist === 0 &&
+				headerShape.marketTab === 0 &&
+				headerShape.title === 'Signal Read' &&
+				headerShape.collapse === 1 &&
+				headerShape.headButtons === 1 &&
+				headerShape.inspectorActions === 0,
+			headerShape
+		);
+		check(
+			'Notes and Share live permanently in QuoteHeader on desktop',
+			headerShape.quoteNotes === 1 && headerShape.quoteShare === 1,
+			headerShape
+		);
 
 		const tally = await page.evaluate(() => {
 			const box = document.querySelector('aside.inspector')?.getBoundingClientRect();
@@ -4129,91 +4166,59 @@ async function suiteInteractions(browser) {
 			check('inspector sentence names a clickable check', false, 'no button.check[data-check] found');
 		}
 
-		await inspector.locator('#inspector-tab-market').click();
+		const openSym = new URL(page.url()).pathname.split('/').filter(Boolean).at(-1)?.toUpperCase() || 'AAPL';
+		const hasOpen = new RegExp(`[=,]${openSym}(,|$)`);
+
+		await page.setViewportSize({ width: 1023, height: 1010 });
 		await sleep(400);
-		const qqq = inspector.locator('button.fund', { hasText: 'QQQ' }).first();
-		if (await qqq.count()) {
-			await qqq.click();
-			const toFund = await page
-				.waitForURL((url) => url.pathname === '/terminal/QQQ', { timeout: 10000 })
-				.then(() => true)
-				.catch(() => false);
-			check('an inspector index fund opens in the terminal', toFund, { url: page.url() });
+		check('the inspector is gone below 1024', (await inspector.count()) === 0);
+		const belowActions = await page.evaluate(() => ({
+			quoteNotes: document.querySelectorAll('header.quote button[aria-label^="Notes on"]').length,
+			quoteShare: document.querySelectorAll('header.quote button[aria-haspopup="dialog"][aria-label^="Share"]').length,
+			readActions: document.querySelectorAll('section.read button[aria-label^="Notes on"], section.read button[aria-haspopup="dialog"][aria-label^="Share"]').length
+		}));
+		check(
+			'below 1024 Notes and Share stay in QuoteHeader, not TheRead',
+			belowActions.quoteNotes === 1 && belowActions.quoteShare === 1 && belowActions.readActions === 0,
+			belowActions
+		);
+		const polled = await page
+			.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
+			.then((r) => decodeURIComponent(r.url()))
+			.catch(() => '');
+		// From 768 the top bar's strip holds the four funds under its own owner
+		// (#203, #484, #523), so collapsing the inspector below 1024 leaves DIA on the poll.
+		check(
+			'collapsing the inspector keeps the open name, and the bar\'s funds, on the poll',
+			hasOpen.test(polled) && /[=,]DIA(,|$)/.test(polled),
+			{ openSym, polled }
+		);
 
-			const sentence = inspector.locator('p.sentence:not(.loading)');
-			const said = await sentence
-				.waitFor({ timeout: 15000 })
-				.then(() => sentence.innerText())
-				.catch(() => '');
-			/*
-			 * Outside the session an index fund has no last-session move: the dated
-			 * join covers stocks, and the batch quote states no previous close for
-			 * an ETF, so the price store answers a close without `pct`
-			 * (`/api/snapshots`). The rail then says "QQQ has no move to compare.",
-			 * which is the honest answer, not a failure. So the comparison is
-			 * required whenever the open name has a move, and the absence is
-			 * accepted only when the feed itself carries none.
-			 */
-			const qqqMove = await page.request
-				.get(`${BASE}/api/snapshots?symbols=QQQ`)
-				.then((r) => r.json())
-				.then((rows) => rows?.[0]?.pct)
-				.catch(() => undefined);
-			const compared = /^QQQ /.test(said) && /S&P 500/.test(said);
-			const honest = qqqMove === undefined && said === 'QQQ has no move to compare.';
-			check('the inspector Market tab compares the open name with its market', compared || honest, { said, qqqMove });
+		// Below 1024 the watchlist overlay holds only Watchlist + MarketMovers (#524).
+		await page.locator('button[aria-label="Open watchlist"]').first().click();
+		await sleep(400);
+		const railContextBlocks = await page.locator('aside.rail .index-funds, aside.rail .against-market, aside.rail .rates-block').count();
+		check('below 1024 the watchlist overlay renders no market context blocks', railContextBlocks === 0, { railContextBlocks });
+		await page.locator('button[aria-label="Close watchlist"]').first().click();
+		await sleep(300);
 
-			await page.setViewportSize({ width: 1023, height: 1010 });
-			await sleep(400);
-			check('the inspector is gone below 1024', (await inspector.count()) === 0);
-			const polled = await page
-				.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
-				.then((r) => decodeURIComponent(r.url()))
-				.catch(() => '');
-			// From 768 the top bar's strip holds the four funds under its own owner
-			// (#203, #484, #523), so collapsing the inspector below 1024 leaves DIA on the poll.
-			check(
-				'collapsing the inspector keeps the open name, and the bar\'s funds, on the poll',
-				/[=,]QQQ(,|$)/.test(polled) && /[=,]DIA(,|$)/.test(polled),
-				{ polled }
-			);
+		// Below 768 the mobile market tape ribbon (`<IndexStrip variant="ribbon" />`, #525)
+		// sits beneath TopBar and holds the four index funds under `'mobile-tape'`, so
+		// DIA stays on the poll beside the open name even while the overlay is shut.
+		await page.setViewportSize({ width: 767, height: 1010 });
+		await sleep(400);
+		const narrow = await page
+			.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
+			.then((r) => decodeURIComponent(r.url()))
+			.catch(() => '');
+		check(
+			'below 768 the mobile market tape ribbon keeps the index funds on the poll beside the open name',
+			hasOpen.test(narrow) && /[=,]DIA(,|$)/.test(narrow),
+			{ openSym, polled: narrow }
+		);
 
-			// Below 1024 the three blocks live under the watchlist in the overlay (#204, #484, #523).
-			await page.locator('button[aria-label="Open watchlist"]').first().click();
-			await sleep(400);
-			const under = page.locator('aside.rail .index-funds');
-			check('below 1024 the index funds are under the watchlist', (await under.count()) === 1);
-			await page.locator('button[aria-label="Close watchlist"]').first().click();
-			await sleep(300);
-
-			// Below 768 the mobile market tape ribbon (`<IndexStrip variant="ribbon" />`, #525)
-			// sits beneath TopBar and holds the four index funds under `'mobile-tape'`, so
-			// DIA stays on the poll beside the open name even while the overlay is shut.
-			await page.setViewportSize({ width: 767, height: 1010 });
-			await sleep(400);
-			const narrow = await page
-				.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
-				.then((r) => decodeURIComponent(r.url()))
-				.catch(() => '');
-			check(
-				'below 768 the mobile market tape ribbon keeps the index funds on the poll beside the open name',
-				/[=,]QQQ(,|$)/.test(narrow) && /[=,]DIA(,|$)/.test(narrow),
-				{ polled: narrow }
-			);
-
-			await page.setViewportSize({ width: 1660, height: 1010 });
-			await sleep(600);
-			await inspector.locator('#inspector-tab-market').click();
-			await sleep(400);
-			await inspector.locator('a.rates').click();
-			const toMacro = await page
-				.waitForURL((url) => url.pathname === '/macro', { timeout: 10000 })
-				.then(() => true)
-				.catch(() => false);
-			check('the inspector rates block opens Macro', toMacro, { url: page.url() });
-		} else {
-			check('the inspector Market tab draws its index funds', false, 'no QQQ row found');
-		}
+		await page.setViewportSize({ width: 1660, height: 1010 });
+		await sleep(400);
 	} else {
 		check('the right inspector is docked at 1660', false, 'no aside.inspector found');
 	}
@@ -4548,7 +4553,7 @@ async function suiteA11y(browser) {
 	);
 	check(
 		'each tablist uses a roving tabindex',
-		tablists.length >= 2 && tablists.every((l) => l.tabbable === 1 && l.tabs > 1),
+		tablists.length >= 1 && tablists.every((l) => l.tabbable === 1 && l.tabs > 1),
 		tablists
 	);
 
@@ -4598,7 +4603,7 @@ async function suiteA11y(browser) {
 	);
 	check(
 		'exactly one tab is selected per tablist',
-		selectedPerList.length >= 2 && selectedPerList.every((l) => l.selected === 1),
+		selectedPerList.length >= 1 && selectedPerList.every((l) => l.selected === 1),
 		selectedPerList
 	);
 
@@ -4609,7 +4614,7 @@ async function suiteA11y(browser) {
 			return { id: p.id, labelled: by, exists: !!(by && document.getElementById(by)) };
 		})
 	);
-	check('every tabpanel is labelled by its tab', panels.length >= 2 && panels.every((p) => p.exists), panels);
+	check('every tabpanel is labelled by its tab', panels.length >= 1 && panels.every((p) => p.exists), panels);
 
 	/*
 	 * An `svg[role="img"]` is a promise that there is an image worth describing,
@@ -5638,23 +5643,16 @@ async function suiteTopBar(browser) {
 			);
 
 			if (width === 1660) {
-				await page.locator('#inspector-tab-market').click();
-				await page.locator('aside.inspector .index-funds .fund').first().waitFor({ timeout: 5000 }).catch(() => {});
-				const same = await page.evaluate(() => {
-					const bar = [...document.querySelectorAll('.topbar .strip .cycle:not(.clone) .fund')].map(
+				const strip = await page.evaluate(() =>
+					[...document.querySelectorAll('.topbar .strip .cycle:not(.clone) .fund')].map(
 						(f) => `${f.querySelector('.symbol').textContent.trim()} ${f.querySelector('.move')?.textContent.trim()}`
-					);
-					const inspector = [...document.querySelectorAll('aside.inspector .index-funds .fund')].map(
-						(f) => `${f.querySelector('.symbol').textContent.trim()} ${f.querySelector('.pct')?.textContent.trim()}`
-					);
-					return { bar, inspector };
-				});
-				check(
-					`1660 ${signed}: the strip's figures are the inspector's`,
-					same.bar.length === 4 && same.bar.join() === same.inspector.join() && same.bar.every((t) => /%$/.test(t)),
-					same
+					)
 				);
-				await page.locator('#inspector-tab-signals').click();
+				check(
+					`1660 ${signed}: the strip draws all four index funds`,
+					strip.length === 4 && strip.every((t) => /%$/.test(t)),
+					strip
+				);
 			}
 			if ([1920, 1660, 1440, 1280, 1024].includes(width)) await shot(page, `topbar-${width}-${signed.replace(' ', '-')}`);
 		}
@@ -5786,16 +5784,16 @@ async function suiteTopBar(browser) {
 /* ---- Run --------------------------------------------------------------- */
 
 /**
- * The rail's context (#204, #484, #485, #523): below 1024 the three market
- * blocks — the index funds, the open name against its market, rates — continue
- * under the watchlist in the overlay, in that order, before the movers; from
- * 1024 up they live in `SignalInspector`'s Market tab (`296px` at 1024–1279,
- * `320px` from 1280 up) and are not drawn under the watchlist. A list of twenty
- * scrolls cleanly as one scroller, and the open name's row, fifteenth, is
- * reached by Tab.
+ * Rail & inspector ownership (#204, #484, #485, #523, #524): WatchlistRail
+ * holds strictly the Watchlist and MarketMovers at every breakpoint (no
+ * IndexFundsBlock, AgainstMarketBlock, or RatesBlock), SignalInspector is a
+ * pure tabless Signal Read pane from 1024 up (`296px` at 1024–1279, `320px`
+ * from 1280 up), and Notes + Share live permanently in QuoteHeader. A list of
+ * twenty scrolls cleanly as one scroller, and the open name's row, fifteenth,
+ * is reached by Tab.
  */
 async function suiteRailContext(browser) {
-	section('Rail context · inspector from 1024, market under watchlist below 1024');
+	section('Rail & inspector ownership · pure SignalInspector from 1024, Watchlist + Movers only');
 	const BLOCKS = ['.index-funds', '.against-market', '.rates-block'];
 	const order = (page) =>
 		page.evaluate((blocks) => {
@@ -5816,13 +5814,25 @@ async function suiteRailContext(browser) {
 		const wantW = width < 1280 ? 296 : 320;
 		const inspW = await inspector.first().evaluate((el) => Math.round(el.getBoundingClientRect().width));
 		check(`${width}px: SignalInspector is docked on the right at ${wantW}px`, (await inspector.count()) === 1 && inspW === wantW, { inspW, wantW });
-		await inspector.locator('#inspector-tab-market').click();
-		await sleep(300);
+		const marketTabs = await inspector.locator('[role="tablist"], #inspector-tab-market').count();
 		const inInspector = await Promise.all(BLOCKS.map((b) => inspector.locator(b).count()));
-		check(`${width}px: SignalInspector Market tab holds the three blocks`, inInspector.every((n) => n === 1), { inInspector });
+		check(`${width}px: SignalInspector is pure Signal Read with no Market tab`, marketTabs === 0 && inInspector.every((n) => n === 0), {
+			marketTabs,
+			inInspector
+		});
+		const actions = await page.evaluate(() => ({
+			quoteNotes: document.querySelectorAll('header.quote button[aria-label^="Notes on"]').length,
+			quoteShare: document.querySelectorAll('header.quote button[aria-haspopup="dialog"][aria-label^="Share"]').length,
+			inspectorActions: document.querySelectorAll('aside.inspector button[aria-label^="Notes on"], aside.inspector button[aria-haspopup="dialog"][aria-label^="Share"]').length
+		}));
+		check(
+			`${width}px: Notes and Share live in QuoteHeader, not SignalInspector`,
+			actions.quoteNotes === 1 && actions.quoteShare === 1 && actions.inspectorActions === 0,
+			actions
+		);
 
 		if (width < 1280) {
-			// 1024–1279: Watchlist is an overlay (without duplicate context blocks) and inspector is collapsible.
+			// 1024–1279: Watchlist is an overlay (list + movers only) and inspector is collapsible.
 			await page.locator('button[aria-label="Open watchlist"]').first().click();
 			await page.locator('aside.rail .list').first().waitFor({ timeout: 15000 });
 			await sleep(300);
@@ -5847,7 +5857,7 @@ async function suiteRailContext(browser) {
 		await page.close();
 	}
 
-	/* Twenty names, the open one fifteenth: docked at 1440 (list + movers) and overlay at 820 (list + context + movers). */
+	/* Twenty names, the open one fifteenth: docked at 1440 and overlay at 820 (list + movers in one scroller). */
 	const twenty = ['NVDA', 'MSFT', 'TSLA', 'AMD', 'JPM', 'XOM', 'SPY', 'GOOGL', 'AMZN', 'META', 'AVGO', 'KO', 'COST', 'WMT', 'AAPL', 'NFLX', 'LLY', 'V', 'MA', 'BRK.B'];
 	const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 	await ctx.addInitScript((l) => {
@@ -5896,7 +5906,7 @@ async function suiteRailContext(browser) {
 	await page.evaluate(() => document.querySelector('aside.rail')?.scrollTo(0, 1e6));
 	await shot(page, 'rail-context-twenty');
 
-	// At 820 (below 1024), the overlay holds the 20-name list with the three context blocks below it in one scroller.
+	// At 820 (below 1024), the overlay holds the 20-name list with movers below it in one scroller.
 	await page.setViewportSize({ width: 820, height: 900 });
 	await sleep(400);
 	await page.locator('button[aria-label="Open watchlist"]').first().click();
@@ -5905,11 +5915,11 @@ async function suiteRailContext(browser) {
 	const overlayGeo = await page.evaluate(() => {
 		const rail = document.querySelector('aside.rail');
 		const rows = rail.querySelectorAll('.rows .row');
-		const funds = rail.querySelector('.index-funds');
+		const movers = rail.querySelector('.movers');
 		return {
 			rows: rows.length,
 			scrolls: rail.scrollHeight > rail.clientHeight + 1,
-			below: funds ? funds.getBoundingClientRect().top >= rows[rows.length - 1].getBoundingClientRect().bottom : false,
+			below: movers ? movers.getBoundingClientRect().top >= rows[rows.length - 1].getBoundingClientRect().bottom : false,
 			nested: [...rail.querySelectorAll('*')].filter((el) => {
 				const o = getComputedStyle(el).overflowY;
 				return (o === 'auto' || o === 'scroll') && el.scrollHeight > el.clientHeight + 1;
@@ -5917,13 +5927,13 @@ async function suiteRailContext(browser) {
 		};
 	});
 	check(
-		'twenty names at 820: the overlay rail is one scroller with the context below the list',
+		'twenty names at 820: the overlay rail is one scroller with movers below the list',
 		overlayGeo.rows === 20 && overlayGeo.scrolls && overlayGeo.below && overlayGeo.nested === 0,
 		overlayGeo
 	);
 	await ctx.close();
 
-	/* Below 1024 the overlay holds the watchlist, the three blocks and the movers, with no inspector. */
+	/* Below 1024 the overlay holds strictly Watchlist + MarketMovers, with no inspector. */
 	for (const [width, height] of [
 		[820, 1180],
 		[768, 1024]
@@ -5932,12 +5942,22 @@ async function suiteRailContext(browser) {
 		await open(narrow, '/terminal/AAPL');
 		await narrow.locator('button[aria-controls], button[aria-expanded]').first().waitFor({ timeout: 45000 });
 		check(`${width}px: there is no SignalInspector`, (await narrow.locator('aside.inspector').count()) === 0);
+		const actions = await narrow.evaluate(() => ({
+			quoteNotes: document.querySelectorAll('header.quote button[aria-label^="Notes on"]').length,
+			quoteShare: document.querySelectorAll('header.quote button[aria-haspopup="dialog"][aria-label^="Share"]').length,
+			readActions: document.querySelectorAll('section.read button[aria-label^="Notes on"], section.read button[aria-haspopup="dialog"][aria-label^="Share"]').length
+		}));
+		check(
+			`${width}px: Notes and Share live in QuoteHeader, not TheRead`,
+			actions.quoteNotes === 1 && actions.quoteShare === 1 && actions.readActions === 0,
+			actions
+		);
 		const toggle = narrow.locator('button[aria-label*="atchlist"]').first();
 		if (await toggle.count()) {
 			await toggle.click();
 			await sleep(800);
 			const left = await order(narrow);
-			check(`${width}px: the overlay holds the watchlist, the three blocks and the movers`, left === `list ${BLOCKS.join(' ')} movers`, { left });
+			check(`${width}px: the overlay holds the watchlist and the movers only`, left === 'list movers', { left });
 			await shot(narrow, `rail-context-overlay-${width}`);
 		} else {
 			check(`${width}px: the watchlist toggle is present`, false, 'no toggle');
@@ -6228,7 +6248,7 @@ const SHARE_CARDS = [
 	{
 		name: 'company',
 		path: '/terminal/AAPL',
-		open: (page) => page.locator(':is(section.read, aside.inspector) button[aria-haspopup="dialog"][aria-label^="Share"]').click()
+		open: (page) => page.locator('header.quote button[aria-haspopup="dialog"][aria-label^="Share"]').click()
 	},
 	{
 		// The same card on the toolbar's 1D: the session, under "Today" (2026-11-23).
@@ -6236,7 +6256,7 @@ const SHARE_CARDS = [
 		path: '/terminal/AAPL',
 		open: async (page) => {
 			await page.locator('button', { hasText: /^1D$/ }).first().click();
-			await page.locator(':is(section.read, aside.inspector) button[aria-haspopup="dialog"][aria-label^="Share"]').click();
+			await page.locator('header.quote button[aria-haspopup="dialog"][aria-label^="Share"]').click();
 		}
 	},
 	{

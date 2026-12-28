@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { tick, type Snippet } from 'svelte';
+	import { tick } from 'svelte';
 	import SidebarSimple from 'phosphor-svelte/lib/SidebarSimple';
-	import type { SymbolView } from '$lib/data/view';
 	import { nameOf } from '$lib/domain/checkNames';
 	import { boardSections, verdictWord } from '$lib/domain/signalBoard';
 	import { moodForRead } from '$lib/domain/signalAura';
@@ -13,18 +12,13 @@
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import ConvictionMeter from './ConvictionMeter.svelte';
 	import { showSignal } from './drawer/SignalsTab.svelte';
-	import AgainstMarketBlock from './rail/AgainstMarketBlock.svelte';
-	import IndexFundsBlock from './rail/IndexFundsBlock.svelte';
-	import RatesBlock from './rail/RatesBlock.svelte';
 
 	/*
-	 * The always-on right inspector pane from 1024px up (#485, #523).
+	 * The always-on right Signal Read inspector pane from 1024px up (#485, #523, #524).
 	 *
 	 * Promotes Signal Read out of the centre stack so QuoteHeader, PriceChart
 	 * and the top of the Drawer sit above the fold on desktop while all eleven
 	 * checks stay visible beside the chart without opening a buried drawer tab.
-	 * A second tab ("Market") holds the three market-context blocks that used
-	 * to occupy RightRail (IndexFundsBlock, AgainstMarketBlock, RatesBlock).
 	 *
 	 * Hovering or focusing a check in the thesis sentence, on the fluid
 	 * ConvictionMeter, or in the grouped 11-check breakdown highlights all
@@ -32,29 +26,14 @@
 	 * evidence row in the drawer's Signals tab.
 	 */
 
-	type InspectorTab = 'signals' | 'market';
-
-	const TABS: readonly { id: InspectorTab; label: string }[] = [
-		{ id: 'signals', label: 'Signal Read' },
-		{ id: 'market', label: 'Market' }
-	];
-
 	interface Props {
 		symbol: string;
-		view: SymbolView | undefined;
 		read: Read;
 		/** The checks are still waiting on their inputs — see the terminal page. */
 		pending?: boolean;
-		/**
-		 * Corner actions (Notes + Share), composed by the terminal route so
-		 * `lib/terminal/` never imports `lib/share/`.
-		 */
-		action?: Snippet;
 	}
 
-	let { symbol, view, read, pending = false, action }: Props = $props();
-
-	let tab = $state<InspectorTab>('signals');
+	let { symbol, read, pending = false }: Props = $props();
 
 	/*
 	 * Bidirectional cross-highlight across all three Signal Read surfaces:
@@ -78,29 +57,6 @@
 	const at = $derived(read.step === undefined ? undefined : (read.step + 3) / 6);
 	const auraMood = $derived(moodForRead(read, pending));
 
-	function selectTab(next: InspectorTab) {
-		if (next === tab) return;
-		tab = next;
-		sentenceHover = undefined;
-		sentenceFocus = undefined;
-		rowHover = undefined;
-		rowFocus = undefined;
-		meterHover = undefined;
-	}
-
-	function onTabKeydown(e: KeyboardEvent, index: number) {
-		let next: number | undefined;
-		if (e.key === 'ArrowRight') next = (index + 1) % TABS.length;
-		else if (e.key === 'ArrowLeft') next = (index - 1 + TABS.length) % TABS.length;
-		else if (e.key === 'Home') next = 0;
-		else if (e.key === 'End') next = TABS.length - 1;
-		if (next === undefined) return;
-		e.preventDefault();
-		const target = TABS[next].id;
-		selectTab(target);
-		document.getElementById(`inspector-tab-${target}`)?.focus();
-	}
-
 	/** Jump to the full evidence row for a check in the drawer's Signals tab. */
 	async function openCheck(name: string) {
 		terminal.selectTab('signals');
@@ -109,60 +65,26 @@
 	}
 </script>
 
-<aside
-	class="inspector"
-	aria-label="Signal Read and market context for {symbol || 'the open name'}"
->
+<aside class="inspector" aria-label="Signal Read for {symbol || 'the open name'}">
 	<!-- Pinned outside `.body` so scrolling the 11-check list never hides the
-	     tab switch, and so SharePanel (420px wide, right-aligned) floats freely
-	     over `.centre` without being clipped by the 320px scroller. -->
+	     header or the collapse toggle. -->
 	<header class="head">
-		<div class="tabs" role="tablist" aria-label="Inspector view">
-			{#each TABS as item, i (item.id)}
-				<button
-					type="button"
-					class="tab"
-					class:active={tab === item.id}
-					id="inspector-tab-{item.id}"
-					role="tab"
-					aria-selected={tab === item.id}
-					aria-controls="inspector-panel"
-					tabindex={tab === item.id ? 0 : -1}
-					data-label={item.label}
-					onclick={() => selectTab(item.id)}
-					onkeydown={(e) => onTabKeydown(e, i)}
-				>
-					{item.label}
-				</button>
-			{/each}
-		</div>
-
-		<div class="head-actions">
-			{#if action}
-				<div class="action">{@render action()}</div>
-			{/if}
-			<button
-				type="button"
-				class="collapse target"
-				aria-label="Collapse signal inspector"
-				title="Hide signal inspector"
-				onclick={() => viewport.toggleInspectorCollapsed()}
-			>
-				<SidebarSimple size={15} aria-hidden="true" />
-			</button>
-		</div>
+		<span class="head-title">Signal Read</span>
+		<button
+			type="button"
+			class="collapse target"
+			aria-label="Collapse signal inspector"
+			title="Hide signal inspector"
+			onclick={() => viewport.toggleInspectorCollapsed()}
+		>
+			<SidebarSimple size={15} aria-hidden="true" />
+		</button>
 	</header>
 
-	<div
-		class="body"
-		id="inspector-panel"
-		role="tabpanel"
-		aria-labelledby="inspector-tab-{tab}"
-	>
-		{#if tab === 'signals'}
-			<section class="summary" aria-label="Signal Read">
-				<SignalAura mood={auraMood} />
-				{#if pending}
+	<div class="body">
+		<section class="summary" aria-label="Signal Read">
+			<SignalAura mood={auraMood} />
+			{#if pending}
 					<p class="sentence loading">
 						<Skeleton width="94%" height="14px" />
 						<Skeleton width="82%" height="14px" />
@@ -297,13 +219,6 @@
 					</section>
 				{/each}
 			</div>
-		{:else}
-			<div class="market-panel">
-				<IndexFundsBlock />
-				<AgainstMarketBlock {symbol} {view} />
-				<RatesBlock />
-			</div>
-		{/if}
 	</div>
 </aside>
 
@@ -331,7 +246,7 @@
 		z-index: 3;
 		flex: none;
 		display: flex;
-		align-items: stretch;
+		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
 		height: 38px;
@@ -340,59 +255,11 @@
 		background: var(--panel-chrome);
 	}
 
-	.tabs {
-		display: flex;
-		align-items: stretch;
-		gap: 14px;
-		min-width: 0;
-	}
-
-	.tab {
-		display: inline-flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		min-height: var(--target);
-		padding: 0 2px;
-		border-bottom: 2px solid transparent;
+	.head-title {
 		font-size: var(--text-ui);
-		color: var(--ink-secondary);
+		font-weight: 600;
+		color: var(--ink-body);
 		white-space: nowrap;
-		transition:
-			color var(--dur-hover) var(--ease),
-			border-color var(--dur-hover) var(--ease);
-	}
-
-	/* Reserve bold width so switching tabs never shifts the neighbour. */
-	.tab::after {
-		content: attr(data-label);
-		font-weight: 600;
-		height: 0;
-		visibility: hidden;
-		overflow: hidden;
-	}
-
-	.tab:hover {
-		color: var(--ink-body);
-	}
-
-	.tab.active {
-		color: var(--ink-body);
-		font-weight: 600;
-		border-bottom-color: var(--accent);
-	}
-
-	.head-actions {
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		flex: none;
-	}
-
-	.action {
-		display: flex;
-		align-items: center;
-		flex: none;
 	}
 
 	.collapse {
@@ -717,22 +584,5 @@
 
 	.cell-verdict[data-verdict='NEUTRAL'] {
 		color: var(--ink-secondary);
-	}
-
-	/* ---- Market tab ----------------------------------------------------- */
-	.market-panel {
-		display: flex;
-		flex-direction: column;
-	}
-
-	/* Recessed on `--panel-chrome` with crisp 1px `--seam` dividers, matching
-	   `WatchlistRail` so no `--panel` island box clashes against the chrome pane. */
-	.market-panel > :global(.island) {
-		background: var(--panel-chrome);
-		box-shadow: none;
-	}
-
-	.market-panel > :global(* + *) {
-		border-top: 1px solid var(--seam);
 	}
 </style>
