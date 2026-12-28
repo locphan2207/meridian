@@ -176,6 +176,11 @@
 		overflow-x: auto;
 	}
 
+	.table {
+		min-width: 100%;
+		width: max-content;
+	}
+
 	.head,
 	.row {
 		display: grid;
@@ -291,14 +296,17 @@
 	}
 
 	.spot {
+		width: 100%;
 		display: flex;
 		align-items: center;
-		height: 22px;
+		justify-content: center;
+		height: 24px;
 		padding: 0 8px;
 		background: linear-gradient(
 			90deg,
-			rgb(var(--accent-rgb) / 0.16),
-			rgb(var(--accent-rgb) / 0.02)
+			rgb(var(--accent-rgb) / 0.1),
+			rgb(var(--accent-rgb) / 0.16) 50%,
+			rgb(var(--accent-rgb) / 0.1)
 		);
 		border-top: 1px dashed var(--accent);
 		border-bottom: 1px dashed var(--accent);
@@ -307,7 +315,9 @@
 	.spot-label {
 		font-family: var(--font-num);
 		font-size: var(--text-label);
-		color: var(--ink-label);
+		font-weight: 500;
+		color: var(--accent-text);
+		white-space: nowrap;
 	}
 
 	.foot {
@@ -347,6 +357,10 @@
 		 */
 		.grid-wrap {
 			overflow-x: visible;
+		}
+
+		.table {
+			width: 100%;
 		}
 
 		.sides,
@@ -409,9 +423,12 @@
 			overflow-x: visible;
 		}
 
+		.table {
+			width: 100%;
+		}
+
 		.head,
-		.row,
-		.spot {
+		.row {
 			min-width: 0;
 			grid-template-columns: repeat(2, minmax(0, 1fr)) 68px repeat(2, minmax(0, 1fr));
 		}
@@ -435,6 +452,7 @@
 		}
 
 		.spot {
+			min-width: 0;
 			height: 32px;
 		}
 

@@ -1256,6 +1256,28 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-28 — Terminal layout and data-density polish** (#518;
+  `CondensedBar.svelte`, `Drawer.svelte`, `ChainGrid.svelte`, `PriceChart.svelte`,
+  `domain/chart.ts`, `MarketMovers.svelte`, `StatGrid.svelte`, `Crowd.svelte`,
+  `Coverage.svelte`, `domain/checks.ts`, `domain/sentiment.ts`). Six regressions
+  observed across the terminal pane and watchlist rail are resolved: the sticky
+  condensed bar now sits flush on opaque `--panel-chrome` with a 1px `--seam`
+  bottom divider and elevated stacking above scrolled chart and panel chrome so
+  nothing bleeds through; from 1024px up, drawer tab subtitles and desktop Share
+  actions move into a dedicated secondary strip beneath the tab row so neither
+  tabs nor subtitles clip when both sidebars are open; the Option Chain spot
+  divider spans the full `Calls + Strike + Puts` grid symmetrically with a
+  centred spot readout at every breakpoint; `PriceChart` calibrates Y-axis steps
+  against both measured plot height and the current price tag's clearance
+  (`calibratedPriceTicks`) so desktop and mobile charts consistently hold 3–4
+  readable price labels instead of collapsing to one; `MarketMovers` switches to
+  a segmented `Gainers | Losers` toggle inside the narrow watchlist rail so
+  symbols and percentages never collide; and `Overview` / `Signals` rebalance
+  `Key statistics` to 5×2 / 2×5 (no orphaned bottom card), refine Stocktwits'
+  split readout and hourly histogram floor so short samples never stretch into
+  grey skeleton-like slabs, align the 12-month target `avg` label accurately
+  beneath its tick mark with edge clamping, and capitalise Finviz in user-facing
+  provenance copy.
 - **2026-12-28 — Sign-in and sign-up auth craft refined for Obsidian Seam**
   (#520; `BrandPanel.svelte`, `AuthForm.svelte`, `Field.svelte`). The editorial
   brand panel drops the clipped background orbit watermark and corner

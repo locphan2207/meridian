@@ -39,20 +39,20 @@
 	const sampled = $derived(hasSplit || s.buzz.length > 0);
 
 	/*
-	 * The narrowest share that still carries its own label inside the bar —
-	 * "59% bear" needs about a quarter of the narrowest column. A thinner
-	 * segment is drawn without one, and the label beside it already implies
-	 * it; a 0% side is not drawn at all. Without this, MINT's 100% bull drew a
-	 * zero-width "0% bear" whose text spilled past the pill and was clipped.
+	 * Require at least four hourly buckets to draw a histogram shape: a high-volume
+	 * name whose 90-message sample spans minutes across one hour boundary yields
+	 * only two buckets, which stretched across the card as two giant grey blocks
+	 * resembling stuck skeletons (#518). Fewer than four hours is stated honestly
+	 * in the caption instead.
 	 */
-	const LABEL_MIN = 25;
+	const HISTOGRAM_MIN_BARS = 4;
 
 	/*
 	 * Every hour in the histogram empty: the sample reaches back further than
 	 * the bars do, and nobody has posted in the hours they cover. A row of
 	 * zero-height bars reads as a chart that failed to draw, so say it.
 	 */
-	const quiet = $derived(s.buzz.length >= 2 && s.buzz.every((bar) => bar.height === 0));
+	const quiet = $derived(s.buzz.length >= HISTOGRAM_MIN_BARS && s.buzz.every((bar) => bar.height === 0));
 
 	/*
 	 * What the sample *is*. 90% bullish over nine tagged messages and over nine
@@ -107,17 +107,17 @@
 		</div>
 		<Skeleton width="80%" height="9px" />
 	{:else if stocktwits === 'data'}
-		{#if hasSplit}
-			<div class="split">
-				{#if s.bull}
-					<span class="bull" style:width="{s.bull}%">
-						{#if s.bull >= LABEL_MIN}{s.bull.toFixed(0)}% bull{/if}
-					</span>
+		{#if hasSplit && s.bull !== undefined && s.bear !== undefined}
+			<div class="split-head">
+				<span class="split-bull">{s.bull.toFixed(0)}% bull</span>
+				<span class="split-bear">{s.bear.toFixed(0)}% bear</span>
+			</div>
+			<div class="split" role="img" aria-label="{s.bull.toFixed(0)}% bullish, {s.bear.toFixed(0)}% bearish">
+				{#if s.bull > 0}
+					<span class="bull" style:width="{s.bull}%"></span>
 				{/if}
-				{#if s.bear}
-					<span class="bear" style:width="{s.bear}%">
-						{#if s.bear >= LABEL_MIN}{s.bear.toFixed(0)}% bear{/if}
-					</span>
+				{#if s.bear > 0}
+					<span class="bear" style:width="{s.bear}%"></span>
 				{/if}
 			</div>
 		{:else}
@@ -129,14 +129,10 @@
 		     whatever window was actually sampled rather than asserting one. -->
 		{#if quiet}
 			<p class="none">No messages in the last {s.buzz.length} hours.</p>
-		{:else if s.buzz.length >= 2}
-			<!-- Two bars or more, as with Reddit's ticks: one bar is not a shape.
-			     A sample that fits inside the current hour (SPY, where ninety
-			     messages span minutes) drew a single full-width block; the caption
-			     says what that sample covered instead. -->
+		{:else if s.buzz.length >= HISTOGRAM_MIN_BARS}
 			<div class="buzz" aria-hidden="true">
 				{#each s.buzz as bar, i (i)}
-					<span class="bar" class:recent={bar.recent} style:height="{bar.height}%"></span>
+					<span class="bar" class:recent={bar.recent} style:height="{Math.max(bar.height, 4)}%"></span>
 				{/each}
 			</div>
 			<!-- An hour per bar, ending at the hour of the read. The left end is
@@ -250,24 +246,38 @@
 		color: var(--ink-tertiary);
 	}
 
+	.split-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 8px;
+		font-family: var(--font-num);
+		font-size: var(--text-small);
+		font-weight: 600;
+	}
+
+	.split-bull {
+		color: var(--verdict-bull-text);
+	}
+
+	.split-bear {
+		color: var(--verdict-bear-text);
+	}
+
 	.split {
 		display: flex;
-		height: 22px;
-		border-radius: var(--r-tag);
+		gap: 2px;
+		height: 8px;
+		border-radius: var(--r-bar);
 		overflow: hidden;
+		background: rgb(var(--ink) / 0.1);
 	}
 
 	.bull,
 	.bear {
-		font-family: var(--font-num);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		white-space: nowrap;
-		overflow: hidden;
-		font-size: var(--text-caption);
-		font-weight: 600;
-		color: var(--panel);
+		display: block;
+		height: 100%;
+		border-radius: 2px;
 	}
 
 	.bull {
@@ -282,11 +292,14 @@
 		display: flex;
 		align-items: flex-end;
 		gap: 3px;
-		height: 64px;
+		height: 52px;
+		padding-bottom: 3px;
+		border-bottom: 1px solid var(--ink-line-faint);
 	}
 
 	.bar {
 		flex: 1;
+		max-width: 20px;
 		border-radius: 2px;
 		display: block;
 		background: var(--ink-line-strong);
@@ -341,6 +354,7 @@
 
 	.tick {
 		flex: 1;
+		max-width: 20px;
 		border-radius: 1px;
 		background: var(--ink-line-strong);
 		min-height: 1px;

@@ -499,15 +499,26 @@ function positioningOf(view: SymbolView | undefined) {
 	};
 }
 
-/** Who the short interest is from and the day it was read: `finviz, Nov 06`. */
+/**
+ * Pixel left offset for a label centred beneath a percentage tick on a scale
+ * track, clamped so the label never overflows either edge of the track.
+ */
+export function clampedLabelLeft(pct: number, trackWidth: number, labelWidth: number): number {
+	if (!(trackWidth > 0) || !Number.isFinite(pct) || labelWidth >= trackWidth) return 0;
+	const ideal = (pct / 100) * trackWidth - labelWidth / 2;
+	return clamp(ideal, 0, trackWidth - labelWidth);
+}
+
+/** Who the short interest is from and the day it was read: `Finviz, Nov 06`. */
 export function shortSource(si: { source: string; asOf: string }): string {
-	return `${si.source}, ${monthDay(si.asOf)}`;
+	const name = si.source.toLowerCase() === 'finviz' ? 'Finviz' : si.source;
+	return `${name}, ${monthDay(si.asOf)}`;
 }
 
 /**
- * The tile's note: days to cover when finviz printed them, the settlement
+ * The tile's note: days to cover when Finviz printed them, the settlement
  * date when Nasdaq's report is the same one, then the source and its day —
- * `6.5 days to cover · settled Oct 15 · finviz, Nov 06`. Nothing without a
+ * `6.5 days to cover · settled Oct 15 · Finviz, Nov 06`. Nothing without a
  * short interest.
  */
 export function shortNote(s: Sentiment): string | undefined {

@@ -432,35 +432,35 @@ describe('short interest', () => {
 		expect(shortOf(company({ percentOfFloat: 3 })).verdict).toBe('NEUTRAL');
 	});
 
-	it('names the float, the change and finviz with its day', () => {
+	it('names the float, the change and Finviz with its day', () => {
 		const c = shortOf(company({ shares: 164.1e6, percentOfFloat: 17.26, changePct: -2.9, settlementDate: '2026-10-15' }));
 		expect(c.verdict).toBe('BEARISH');
-		expect(c.detail).toBe('164.1M shares short, 17.3% of float, down 2.9% since the last report · finviz, Nov 6');
+		expect(c.detail).toBe('164.1M shares short, 17.3% of float, down 2.9% since the last report · Finviz, Nov 6');
 		expect(c.value).toBe('164.1M');
 		expect(shortOf(company({ shares: 164.1e6, percentOfFloat: 6, changePct: 14 })).detail).toMatch(
 			/^164\.1M shares short, 6\.0% of float, up 14\.0% since/
 		);
 		expect(shortOf(company({ shares: 5e6, percentOfFloat: 1.3, changePct: 0.2 })).detail).toBe(
-			'5.0M shares short, 1.3% of float, unchanged since the last report · finviz, Nov 6'
+			'5.0M shares short, 1.3% of float, unchanged since the last report · Finviz, Nov 6'
 		);
-		expect(shortOf(company({ shares: 5e6, percentOfFloat: 1.3 })).detail).toBe('5.0M shares short, 1.3% of float · finviz, Nov 6');
+		expect(shortOf(company({ shares: 5e6, percentOfFloat: 1.3 })).detail).toBe('5.0M shares short, 1.3% of float · Finviz, Nov 6');
 	});
 
-	it('is ABSENT with no finviz row, whatever Nasdaq did', () => {
-		expect(shortOf(company()).detail).toBe('Not reported by finviz');
+	it('is ABSENT with no Finviz row, whatever Nasdaq did', () => {
+		expect(shortOf(company()).detail).toBe('Not reported by Finviz');
 		expect(shortOf(company(undefined, { partial: ['short-interest'] })).verdict).toBe('ABSENT');
 	});
 
 	it('is ABSENT for a fund', () => {
 		const fund = shortOf(company({ percentOfFloat: 10.5, changePct: 7 }, { assetClass: 'etf' }));
 		expect(fund.verdict).toBe('ABSENT');
-		expect(fund.detail).toBe("A fund's short interest is hedging, not a call · finviz, Nov 6");
+		expect(fund.detail).toBe("A fund's short interest is hedging, not a call · Finviz, Nov 6");
 	});
 
 	it('takes no reading without a Short Float — never a guess — and says so', () => {
 		const none = shortOf(company({ shares: 5e6, changePct: -40 }));
 		expect(none.verdict).toBe('ABSENT');
-		expect(none.detail).toBe('5.0M shares short, no Short Float printed · finviz, Nov 6');
+		expect(none.detail).toBe('5.0M shares short, no Short Float printed · Finviz, Nov 6');
 	});
 });
 

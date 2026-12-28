@@ -4,6 +4,7 @@ import type { ApiBar } from '$lib/data/api';
 import type { FiveDay } from './fiveDay';
 import {
 	baselineOf,
+	calibratedPriceTicks,
 	closeBefore,
 	closeOn,
 	barReadout,
@@ -241,6 +242,103 @@ describe('priceTicks', () => {
 	it('returns nothing for a span it cannot divide', () => {
 		expect(priceTicks(5, 5)).toEqual([]);
 		expect(priceTicks(6, 5)).toEqual([]);
+	});
+});
+
+describe('calibratedPriceTicks', () => {
+	const yOf = (lo: number, hi: number, plotHeight: number, top = 14) => (v: number) =>
+		top + ((hi - v) / (hi - lo)) * plotHeight;
+
+	it('avoids collapsing to a single tick above the current price badge (NVDA-like 120pt span)', () => {
+		const lo = 130;
+		const hi = 248;
+		const plotHeight = 176;
+		const tagY = yOf(lo, hi, plotHeight)(140.05);
+		const axis = calibratedPriceTicks(lo, hi, { plotHeight, top: 14, tagY, tagClearance: 18 });
+		expect(axis.ticks).toEqual([150, 175, 200, 225]);
+		expect(axis.labels).toEqual([175, 200, 225]);
+		expect(axis.labels.length).toBeGreaterThanOrEqual(3);
+	});
+
+	it('keeps 3 readable labels on mobile 124px plot for wide NVDA-like spans', () => {
+		const lo = 108;
+		const hi = 253;
+		const plotHeight = 124;
+		const tagY = yOf(lo, hi, plotHeight)(141.83);
+		const axis = calibratedPriceTicks(lo, hi, {
+			plotHeight,
+			top: 14,
+			minGap: 20,
+			tagY,
+			tagClearance: 18
+		});
+		expect(axis.labels.length).toBeGreaterThanOrEqual(3);
+		expect(axis.labels.length).toBeLessThanOrEqual(4);
+		for (const t of axis.labels) {
+			expect(Math.abs(yOf(lo, hi, plotHeight)(t) - tagY)).toBeGreaterThanOrEqual(18 - 1e-6);
+		}
+	});
+
+	it('keeps 3-4 readable labels on desktop and mobile across diverse spans and tag heights', () => {
+		const spans: [number, number][] = [
+			[166.5, 211.5],
+			[104, 148],
+			[130, 250],
+			[108, 253],
+			[188.2, 243.7],
+			[213.4, 218.9],
+			[12.4, 19.8],
+			[490, 620],
+			[5200, 6100]
+		];
+
+		for (const [lo, hi] of spans) {
+			for (const frac of [0.1, 0.35, 0.5, 0.72, 0.9]) {
+				const tagPrice = lo + (hi - lo) * frac;
+				const deskH = 176;
+				const deskY = yOf(lo, hi, deskH);
+				const desk = calibratedPriceTicks(lo, hi, {
+					plotHeight: deskH,
+					top: 14,
+					minGap: 26,
+					tagY: deskY(tagPrice),
+					tagClearance: 18
+				});
+				expect(desk.labels.length).toBeGreaterThanOrEqual(3);
+				expect(desk.labels.length).toBeLessThanOrEqual(5);
+				for (const t of desk.labels) {
+					expect(Math.abs(deskY(t) - deskY(tagPrice))).toBeGreaterThanOrEqual(18 - 1e-6);
+				}
+
+				const mobH = 124;
+				const mobY = yOf(lo, hi, mobH);
+				const mob = calibratedPriceTicks(lo, hi, {
+					plotHeight: mobH,
+					top: 14,
+					minGap: 20,
+					tagY: mobY(tagPrice),
+					tagClearance: 18
+				});
+				expect(mob.labels.length).toBeGreaterThanOrEqual(2);
+				expect(mob.labels.length).toBeLessThanOrEqual(5);
+				for (const t of mob.labels) {
+					expect(Math.abs(mobY(t) - mobY(tagPrice))).toBeGreaterThanOrEqual(18 - 1e-6);
+				}
+			}
+		}
+	});
+
+	it('keeps every tick label when there is no price tag (1D / 5D)', () => {
+		const axis = calibratedPriceTicks(188.2, 243.7, { plotHeight: 176, top: 14 });
+		expect(axis.labels).toEqual(axis.ticks);
+		expect(axis.labels.length).toBeGreaterThanOrEqual(3);
+		expect(axis.labels.length).toBeLessThanOrEqual(4);
+	});
+
+	it('returns empty arrays for invalid bounds or non-positive height', () => {
+		expect(calibratedPriceTicks(100, 100, { plotHeight: 176 })).toEqual({ ticks: [], labels: [] });
+		expect(calibratedPriceTicks(120, 100, { plotHeight: 176 })).toEqual({ ticks: [], labels: [] });
+		expect(calibratedPriceTicks(100, 120, { plotHeight: 0 })).toEqual({ ticks: [], labels: [] });
 	});
 });
 
