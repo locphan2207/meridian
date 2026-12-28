@@ -1004,45 +1004,118 @@ async function topBarFits(page, name) {
 	}
 
 	/*
-	 * The index-fund strip (#203, #484, #523): absent below 768; from 768 up
-	 * primary nav lives in `NavRail` so each fund is drawn whole inside the
-	 * strip or not at all — hidden from sight and the keyboard — and any
-	 * dropped funds are the last.
+	 * The unified market tape (#203, #484, #523, #525): four index funds (SPY,
+	 * QQQ, DIA, IWM) plus a divider and core macro reads (10Y, 2Y, FOMC).
+	 *
+	 * - Below 768: mounted directly beneath `.topbar` as a slim 28px ribbon
+	 *   (`.strip.ribbon`), running the Nasdaq marquee with an `aria-hidden`
+	 *   duplicate cycle whose links carry `tabindex="-1"`.
+	 * - From 768 up: primary nav lives in `NavRail`, so the tape sits inside
+	 *   `.topbar` (`.topbar .strip`), calmly stationary when all 7 reads fit
+	 *   whole, and switching to the seamless marquee with an `aria-hidden` /
+	 *   `tabindex="-1"` duplicate cycle when narrower than the track.
 	 */
 	const strip = await page.evaluate(() => {
-		const el = document.querySelector('.topbar .strip');
-		if (!el) return { drawn: false, width: innerWidth };
-		const box = el.getBoundingClientRect();
-		const funds = [...el.querySelectorAll('.fund')].map((f) => {
-			const r = f.getBoundingClientRect();
+		const barEl = document.querySelector('.topbar .strip');
+		const ribbonEl = document.querySelector('.strip.ribbon');
+		const inspect = (el) => {
+			if (!el) return null;
+			const box = el.getBoundingClientRect();
+			const scrolling = el.classList.contains('scrolling');
+			const primary = el.querySelector('.cycle:not(.clone)');
+			const clone = el.querySelector('.cycle.clone');
+			const track = el.querySelector('.track');
+			const measureItems = (selector) =>
+				[...(primary?.querySelectorAll(selector) ?? [])].map((item) => {
+					const r = item.getBoundingClientRect();
+					return {
+						label: item.querySelector('.symbol, .label')?.textContent.trim(),
+						whole:
+							r.left >= box.left - 0.5 &&
+							r.right <= box.right + 0.5 &&
+							r.top >= box.top - 0.5 &&
+							r.bottom <= box.bottom + 0.5,
+						tall: Math.round(r.height)
+					};
+				});
+			const cloneLinks = [...(clone?.querySelectorAll('a') ?? [])];
 			return {
-				symbol: f.querySelector('.symbol')?.textContent.trim(),
-				shown: getComputedStyle(f).visibility === 'visible',
-				whole:
-					r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5,
-				tall: Math.round(r.height)
+				height: Math.round(box.height),
+				scrolling,
+				divider: !!primary?.querySelector('.divider'),
+				funds: measureItems('.fund'),
+				macro: measureItems('.macro-item'),
+				hasClone: !!clone,
+				cloneHidden: clone?.getAttribute('aria-hidden') === 'true',
+				cloneTabExcluded: cloneLinks.length === 7 && cloneLinks.every((a) => a.getAttribute('tabindex') === '-1'),
+				animName: track ? getComputedStyle(track).animationName : 'none'
 			};
-		});
-		return { drawn: true, width: innerWidth, funds };
+		};
+		const topbarRect = document.querySelector('.topbar')?.getBoundingClientRect();
+		const ribbonRect = ribbonEl?.getBoundingClientRect();
+		return {
+			width: innerWidth,
+			drawn: !!barEl,
+			bar: inspect(barEl),
+			ribbon: inspect(ribbonEl),
+			ribbonUnderBar:
+				topbarRect && ribbonRect ? Math.abs(ribbonRect.top - topbarRect.bottom) <= 1.5 : false
+		};
 	});
+
 	if (strip.width < 768) {
-		check(`${name}: no index-fund strip below 768`, !strip.drawn, strip);
+		check(`${name}: no desktop market tape inside top bar below 768`, !strip.drawn, strip);
+		check(
+			`${name}: mobile mounts a 28px market tape ribbon directly beneath the top bar`,
+			!!strip.ribbon &&
+				strip.ribbon.height === 28 &&
+				strip.ribbonUnderBar &&
+				strip.ribbon.funds.length === 4 &&
+				strip.ribbon.divider &&
+				strip.ribbon.macro.length === 3,
+			strip
+		);
+		if (strip.ribbon?.scrolling) {
+			check(
+				`${name}: scrolling mobile ribbon duplicates items with aria-hidden and tabindex=-1`,
+				strip.ribbon.hasClone &&
+					strip.ribbon.cloneHidden &&
+					strip.ribbon.cloneTabExcluded &&
+					strip.ribbon.animName !== 'none',
+				strip.ribbon
+			);
+		}
 		return strip;
 	}
-	check(`${name}: the top bar draws the index-fund strip`, strip.drawn && strip.funds.length === 4, strip);
-	if (!strip.drawn) return strip;
-	const shown = strip.funds.filter((f) => f.shown);
 	check(
-		`${name}: every fund shown is whole, every fund not whole is hidden`,
-		strip.funds.every((f) => f.shown === f.whole),
-		strip.funds
+		`${name}: the top bar draws the market tape (4 funds + divider + 3 macro reads)`,
+		strip.drawn &&
+			!!strip.bar &&
+			strip.bar.funds.length === 4 &&
+			strip.bar.divider &&
+			strip.bar.macro.length === 3 &&
+			!strip.ribbon,
+		strip
 	);
-	check(
-		`${name}: funds are dropped from the end`,
-		strip.funds.every((f, i) => f.shown === i < shown.length),
-		strip.funds
-	);
-	check(`${name}: each fund is a 24px target`, shown.every((f) => f.tall >= 24), shown);
+	if (!strip.bar) return strip;
+	const allItems = [...strip.bar.funds, ...strip.bar.macro];
+	if (strip.bar.scrolling) {
+		check(
+			`${name}: overflowing market tape scrolls with aria-hidden clone and tabindex=-1 links`,
+			strip.bar.hasClone &&
+				strip.bar.cloneHidden &&
+				strip.bar.cloneTabExcluded &&
+				strip.bar.animName !== 'none',
+			strip.bar
+		);
+	} else {
+		check(
+			`${name}: stationary market tape fits every read whole with no duplicate track`,
+			!strip.bar.hasClone && allItems.every((i) => i.whole),
+			strip.bar
+		);
+	}
+	check(`${name}: each market tape item is a 24px target`, allItems.every((i) => i.tall >= 24), allItems);
 	return strip;
 }
 
@@ -1965,8 +2038,10 @@ async function phoneTabs(page, where, log) {
 			continue;
 		}
 
-		// `force`, because a tab beyond the fifth is off the end of the tab bar's
-		// own scroller until it is scrolled to — which is the bar working.
+		// Bring the tab bar clear of the floating bottom dock (especially at
+		// 360×780 under the 28px mobile market tape ribbon, #525) and centre it
+		// horizontally; keep `force` for tabs at the far end of the scroller.
+		await button.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
 		await button.click({ force: true });
 		await sleep(2500);
 
@@ -2243,9 +2318,9 @@ async function suitePhone(browser) {
 	 * than clamping at three lines (#462) so Meridian's signature editorial
 	 * read is never truncated mid-word. A fourth line adds ~25px over the
 	 * three-line 640px figure (665 out-of-session with extended print; 647 in
-	 * regular session), so the drawer's tabs still start well above the
-	 * bottom bar (y=770) on the first screen. Check that tabs stay above
-	 * y=675 and that the sentence is never clipped at 390 here and 360 below.
+	 * regular session), and the 28px mobile market tape ribbon directly beneath
+	 * TopBar (#525) adds 28px (<= 693px out-of-session), leaving the drawer's
+	 * tabs comfortably above the bottom bar (y=770) on the first screen.
 	 */
 	const band = await page.evaluate(() => {
 		const tabs = document.querySelector('[role="tablist"]')?.getBoundingClientRect().top;
@@ -2262,7 +2337,7 @@ async function suitePhone(browser) {
 			unclipped
 		};
 	});
-	check("phone: the drawer's tabs start above y=675", band.tabs < 675, band);
+	check("phone: the drawer's tabs start above y=705", band.tabs < 705, band);
 	check('phone: the Signal Read sentence is unclipped at 390', band.unclipped, band);
 
 	/* The drawer's tabs are 46px tall on a phone (#209). */
@@ -4111,8 +4186,9 @@ async function suiteInteractions(browser) {
 			await page.locator('button[aria-label="Close watchlist"]').first().click();
 			await sleep(300);
 
-			// Below 768 neither the inspector nor the top-bar strip draws the funds
-			// while the watchlist overlay is shut, and only the open name stays.
+			// Below 768 the mobile market tape ribbon (`<IndexStrip variant="ribbon" />`, #525)
+			// sits beneath TopBar and holds the four index funds under `'mobile-tape'`, so
+			// DIA stays on the poll beside the open name even while the overlay is shut.
 			await page.setViewportSize({ width: 767, height: 1010 });
 			await sleep(400);
 			const narrow = await page
@@ -4120,8 +4196,8 @@ async function suiteInteractions(browser) {
 				.then((r) => decodeURIComponent(r.url()))
 				.catch(() => '');
 			check(
-				'with neither the inspector nor the strip, the funds leave the poll and the open name stays',
-				/[=,]QQQ(,|$)/.test(narrow) && !/[=,]DIA(,|$)/.test(narrow),
+				'below 768 the mobile market tape ribbon keeps the index funds on the poll beside the open name',
+				/[=,]QQQ(,|$)/.test(narrow) && /[=,]DIA(,|$)/.test(narrow),
 				{ polled: narrow }
 			);
 
@@ -5565,7 +5641,7 @@ async function suiteTopBar(browser) {
 				await page.locator('#inspector-tab-market').click();
 				await page.locator('aside.inspector .index-funds .fund').first().waitFor({ timeout: 5000 }).catch(() => {});
 				const same = await page.evaluate(() => {
-					const bar = [...document.querySelectorAll('.topbar .strip .fund')].map(
+					const bar = [...document.querySelectorAll('.topbar .strip .cycle:not(.clone) .fund')].map(
 						(f) => `${f.querySelector('.symbol').textContent.trim()} ${f.querySelector('.move')?.textContent.trim()}`
 					);
 					const inspector = [...document.querySelectorAll('aside.inspector .index-funds .fund')].map(
@@ -5630,8 +5706,9 @@ async function suiteTopBar(browser) {
 		await context.close();
 	}
 
-	// Wide moves: narrowing 1920 to 1024 keeps every fund whole and monotonic,
-	// with NavRail freeing the bar so all 4 funds fit down to 1024px (#484).
+	// Wide moves: narrowing 1920 to 1024 keeps the market tape stationary on
+	// wide desktops and switches cleanly to the Nasdaq marquee once narrower
+	// than the track (#525).
 	{
 		const context = await browser.newContext();
 		await answerSnapshots(context, barFixture(true));
@@ -5639,7 +5716,7 @@ async function suiteTopBar(browser) {
 		await page.setViewportSize({ width: 1920, height: 900 });
 		await open(page, '/macro');
 		await sleep(2500);
-		const counts = [];
+		const states = [];
 		const widths = [];
 		for (let width = 1920; width >= 1040; width -= 40) widths.push(width);
 		widths.push(1024);
@@ -5647,14 +5724,14 @@ async function suiteTopBar(browser) {
 			await page.setViewportSize({ width, height: 900 });
 			await sleep(250);
 			const strip = await topBarFits(page, `${width} wide moves`);
-			counts.push([width, strip.funds?.filter((f) => f.shown).length]);
+			states.push([width, !!strip.bar?.scrolling]);
 		}
 		check(
-			'narrowing 1920 to 1024, the funds shown never grow in number and all 4 fit at 1280',
-			counts.every(([, n], i) => i === 0 || n <= counts[i - 1][1]) &&
-				counts.find(([w]) => w === 1280)?.[1] === 4 &&
-				counts.at(-1)[1] >= 1,
-			counts
+			'narrowing 1920 to 1024, market tape is stationary at 1920/1440 and scrolls cleanly at 1024',
+			states.find(([w]) => w === 1920)?.[1] === false &&
+				states.find(([w]) => w === 1440)?.[1] === false &&
+				states.at(-1)?.[1] === true,
+			states
 		);
 		await page.close();
 		await context.close();
@@ -5670,7 +5747,7 @@ async function suiteTopBar(browser) {
 		await page.waitForSelector('.topbar .strip', { timeout: 15000 }).catch(() => {});
 		await sleep(800);
 		const pending = await page.evaluate(() =>
-			[...document.querySelectorAll('.topbar .strip .fund')].map((f) => ({
+			[...document.querySelectorAll('.topbar .strip .cycle:not(.clone) .fund')].map((f) => ({
 				skeleton: f.querySelectorAll('.move .skeleton, .move [class*="skeleton"]').length > 0,
 				text: f.textContent.trim()
 			}))
@@ -5695,7 +5772,10 @@ async function suiteTopBar(browser) {
 		await open(page, '/macro');
 		await sleep(2500);
 		const iwm = await page.evaluate(
-			() => [...document.querySelectorAll('.topbar .strip .fund')].find((f) => f.textContent.includes('IWM'))?.textContent.trim() ?? ''
+			() =>
+				[...document.querySelectorAll('.topbar .strip .cycle:not(.clone) .fund')]
+					.find((f) => f.textContent.includes('IWM'))
+					?.textContent.trim() ?? ''
 		);
 		check('a fund with no move is drawn without one, never 0.00%', /^IWM/.test(iwm) && !/\d/.test(iwm.slice(3)), { iwm });
 		await page.close();
