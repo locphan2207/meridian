@@ -9,7 +9,8 @@
 	import { watchlist } from '$lib/state/watchlist.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 	import { selection } from '$lib/state/selection.svelte';
-	import { signalReads } from '$lib/state/signalReads.svelte';
+	import { session } from '$lib/state/session.svelte';
+	import { notes } from '$lib/state/notes.svelte';
 	import { emptyView } from '$lib/data/view';
 	import AgainstMarketBlock from '$lib/terminal/rail/AgainstMarketBlock.svelte';
 	import IndexFundsBlock from '$lib/terminal/rail/IndexFundsBlock.svelte';
@@ -32,26 +33,10 @@
 		watchlist.has(selection.symbol) ? undefined : quoteOf(selection.symbol)
 	);
 
-	/*
-	 * Kicking off fetches — the second of the two jobs an effect has. The
-	 * loader is TTL-gated and queues its requests one at a time, the open name
-	 * first (`state/signalReads.svelte.ts`), so this reruns freely on every
-	 * add, remove and selection.
-	 *
-	 * The timer is what refreshes a list left open. It asks every minute and
-	 * the TTL decides — fifteen minutes, or one for a read with a failed input —
-	 * and it asks nothing while the tab is hidden. The rail is mounted only
-	 * where it is drawn, so an overlay that is closed asks for nothing either.
-	 */
+	// The rail's rows draw a Note icon from the notes index; ask for it when
+	// signed in (TTL-gated, and a no-op signed out).
 	$effect(() => {
-		signalReads.want(watchlist.symbols, selection.symbol);
-	});
-
-	$effect(() => {
-		const timer = setInterval(() => {
-			if (!document.hidden) signalReads.want(watchlist.symbols, selection.symbol);
-		}, 60_000);
-		return () => clearInterval(timer);
+		if (session.signedIn) notes.loadIndex();
 	});
 
 	/*
@@ -127,10 +112,6 @@
 					selected={quote.symbol === selection.symbol}
 					pending={live.pending(quote.symbol)}
 					tick={live.tick(quote.symbol)}
-					signals={signalReads.get(quote.symbol, selection.symbol)}
-					signalsPending={signalReads.pending(quote.symbol)}
-					signalsReading={signalReads.reading(quote.symbol)}
-					signalsFailure={signalReads.failure(quote.symbol)?.message}
 					{onselect}
 					{onremove}
 				/>

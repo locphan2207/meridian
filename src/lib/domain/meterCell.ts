@@ -9,9 +9,8 @@
  * at the rail's size that difference was a few pixels of hue.
  *
  * Every meter draws from this file: the band's (`ConvictionMeter.svelte`), the
- * rail's mini meter (`ui/MiniMeter.svelte`, drawn by
- * `shell/watchlist/RowMeter.svelte`) and the condensed bar's
- * (`CondensedBar.svelte`), and the sign-in card's (`auth/BrandPanel.svelte`). The place comes from `placeOf`; the box from
+ * condensed bar's mini meter (`ui/MiniMeter.svelte`, drawn by
+ * `CondensedBar.svelte`), and the sign-in card's (`auth/BrandPanel.svelte`). The place comes from `placeOf`; the box from
  * `cellBox` at the meter's `MeterScale`. So the four places cannot be drawn
  * two ways, and a bar above the line in the band is a bar above the middle in
  * the rail.

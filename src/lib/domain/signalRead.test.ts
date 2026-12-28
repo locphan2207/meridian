@@ -10,7 +10,8 @@ import type {
 } from '$lib/data/api';
 import { emptyView, withCompany, withSnapshot, type SymbolView } from '$lib/data/view';
 import { checksFor } from './checks';
-import { CHECK_COUNT, meterOf, readFor, tallyOf, type ReadInputs } from './signalRead';
+import { CHECK_COUNT } from './checkNames';
+import { meterOf, readFor, type ReadInputs } from './signalRead';
 import { read } from './theRead';
 
 /**
@@ -166,7 +167,7 @@ describe('readFor', () => {
 	});
 });
 
-describe('meterOf — what the rail receives', () => {
+describe('meterOf — the meter projection for /api/read', () => {
 	it.each(CASES)("is read()'s meter and counts, unchanged · %s", (_, view, inputs) => {
 		const r = readFor(view, inputs);
 		const m = meterOf(r);
@@ -189,27 +190,5 @@ describe('meterOf — what the rail receives', () => {
 	it('copies the meter rather than sharing it', () => {
 		const r = readFor(emptyView('NVDA'), FULL);
 		expect(meterOf(r).meter).not.toBe(r.meter);
-	});
-});
-
-describe('CHECK_COUNT', () => {
-	it('is the number of checks the band draws', () => {
-		expect(CHECK_COUNT).toBe(11);
-	});
-});
-
-describe('tallyOf', () => {
-	it("says the band's tally, naming no data only when there is some", () => {
-		const base = { meter: [], stance: '', bullish: 7, bearish: 2, neutral: 2, absent: 0 };
-		expect(tallyOf('NVDA', base)).toBe('NVDA signals: 7 bullish, 2 bearish, 2 neutral');
-		expect(tallyOf('NVDA', { ...base, neutral: 0, absent: 2 })).toBe(
-			'NVDA signals: 7 bullish, 2 bearish, 0 neutral, 2 no data'
-		);
-	});
-
-	it('counts only the absence when nothing answered', () => {
-		expect(
-			tallyOf('XYZ', { meter: [], stance: '', bullish: 0, bearish: 0, neutral: 0, absent: 11 })
-		).toBe('XYZ signals: 11 no data');
 	});
 });

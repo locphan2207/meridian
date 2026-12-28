@@ -25,9 +25,9 @@
 	 * and a rect is drawn at them where a box would be rounded to the device's
 	 * pixel and the two halves of the meter would differ by one.
 	 *
-	 * Not animated on arrival; see `RowMeter`. Keyed by index, so a refresh
-	 * updates each cell in place: a flipped verdict moves to its side at once
-	 * and crosses over in colour.
+	 * Not animated on arrival. Keyed by index, so a refresh updates each cell
+	 * in place: a flipped verdict moves to its side at once and crosses over in
+	 * colour.
 	 */
 	const width = $derived(meterWidth(MINI, meter.length) ?? 0);
 	const cell = MINI.cell ?? 0;

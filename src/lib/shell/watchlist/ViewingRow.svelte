@@ -2,7 +2,7 @@
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import X from 'phosphor-svelte/lib/X';
 	import type { SymbolView } from '$lib/data/view';
-	import { direction, NONE, numOr, pctOr } from '$lib/domain/format';
+	import { direction, numOr, pctOr } from '$lib/domain/format';
 	import type { Tick } from '$lib/state/live.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
@@ -146,7 +146,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
-		gap: 6px;
+		gap: 4px;
 		font-family: var(--font-num);
 		line-height: 1;
 		white-space: nowrap;
