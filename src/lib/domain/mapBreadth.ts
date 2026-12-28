@@ -38,6 +38,8 @@ export interface SectorBreadthItem {
 	declining: number;
 	/** Constituents with `pct === 0`. */
 	unchanged: number;
+	/** Constituents with a known move (`advancing + declining + unchanged`). */
+	priced: number;
 	/** Total constituents in the sector. */
 	count: number;
 	tone: MoveTone;
@@ -101,6 +103,7 @@ function toSectorItem(sector: ApiSectorHeat): SectorBreadthItem {
 		advancing,
 		declining,
 		unchanged,
+		priced: advancing + declining + unchanged,
 		count: sector.names.length,
 		tone: moveTone(pct)
 	};

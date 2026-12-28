@@ -101,9 +101,9 @@
 					aria-pressed={active}
 					data-sector={sector.name}
 					data-fund={sector.fund}
-					title="{sector.name} ({sector.fund}) · {sector.advancing} up / {sector.declining} down · {pctOr(
-						sector.pct
-					)}"
+					title={sector.priced > 0
+						? `${sector.name} (${sector.fund}) · ${sector.advancing} up / ${sector.declining} down · ${pctOr(sector.pct)}`
+						: `${sector.name} (${sector.fund}) · ${pctOr(sector.pct)}`}
 					aria-label="{sector.name} ({sector.fund}), {sector.pct === undefined
 						? 'no move'
 						: pct(sector.pct)}"
@@ -121,8 +121,8 @@
 	.ribbon {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		padding: 5px 16px;
+		gap: 8px;
+		padding: 5px 14px;
 		min-width: 0;
 		background: var(--panel-chrome);
 	}
@@ -211,7 +211,7 @@
 		gap: 4px;
 		min-width: var(--target);
 		min-height: var(--target);
-		padding: 0 7px;
+		padding: 0 5px;
 		border-radius: var(--r-chip);
 		border: 1px solid transparent;
 		background: transparent;
@@ -295,6 +295,7 @@
 			align-items: stretch;
 			gap: 0;
 			padding: 0;
+			border-bottom: 1px solid var(--seam);
 		}
 
 		.breadth {

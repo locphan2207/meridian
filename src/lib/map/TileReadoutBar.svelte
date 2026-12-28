@@ -59,11 +59,16 @@
 			<span class="sym sector-tag">{focusedSector.fund}</span>
 			<span class="dot" aria-hidden="true">·</span>
 			<span class="industry">{focusedSector.name}</span>
-			<span class="dot hint-sep" aria-hidden="true">·</span>
-			<span class="sector hint">
-				{focusedSector.advancing.toLocaleString('en-US')} up / {focusedSector.declining.toLocaleString('en-US')} down
-				{#if !compact} · Esc to clear{/if}
-			</span>
+			{#if focusedSector.priced > 0 || !compact}
+				<span class="dot hint-sep" aria-hidden="true">·</span>
+				<span class="sector hint">
+					{#if focusedSector.priced > 0}
+						{focusedSector.advancing.toLocaleString('en-US')} up / {focusedSector.declining.toLocaleString('en-US')} down{#if !compact}{' · Esc to clear'}{/if}
+					{:else}
+						Esc to clear
+					{/if}
+				</span>
+			{/if}
 		</div>
 
 		<div class="metrics">

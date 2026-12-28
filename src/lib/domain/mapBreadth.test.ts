@@ -121,6 +121,7 @@ describe('sectorBreadthItems', () => {
 			advancing: 2,
 			declining: 0,
 			unchanged: 1,
+			priced: 3,
 			count: 3,
 			tone: 'up'
 		});
@@ -131,19 +132,18 @@ describe('sectorBreadthItems', () => {
 			advancing: 1,
 			declining: 1,
 			unchanged: 0,
+			priced: 2,
 			count: 2,
 			tone: 'down'
 		});
 	});
 
-	it('keeps absent sector pct as undefined rather than zero', () => {
-		const unpriced: ApiOverview = {
-			...OVERVIEW,
-			sectors: [{ ...OVERVIEW.sectors[0], pct: undefined }]
-		};
+	it('keeps absent sector pct as undefined rather than zero and reports priced = 0', () => {
+		const unpriced = overlayMoves(OVERVIEW, () => undefined);
 		const [item] = sectorBreadthItems(unpriced);
 		expect(item.pct).toBeUndefined();
 		expect(item.tone).toBeUndefined();
+		expect(item.priced).toBe(0);
 	});
 });
 
