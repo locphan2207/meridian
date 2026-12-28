@@ -207,14 +207,14 @@
 
 	.trades {
 		width: 100%;
-		min-width: 760px;
+		min-width: 820px;
 		table-layout: fixed;
 		border-collapse: collapse;
 		font-size: var(--text-row);
 	}
 
 	.trades[data-member='hidden'] {
-		min-width: 600px;
+		min-width: 648px;
 	}
 
 	.c-member {
@@ -230,11 +230,11 @@
 	}
 
 	.c-trade {
-		width: 172px;
+		width: 184px;
 	}
 
 	.c-amount {
-		width: 160px;
+		width: 196px;
 	}
 
 	th {
