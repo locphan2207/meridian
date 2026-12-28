@@ -14,10 +14,14 @@
 		sectors: HeatSector[];
 		/** The box to fill, in the caller's own coordinates. */
 		frame: Rect;
+		/** Optional focused sector name from the breadth ribbon; dims other sectors. */
+		focusedSector?: string;
 		onopen: (symbol: string) => void;
+		/** Fired whenever pointer hover or keyboard focus moves onto or off a tile. */
+		oninspect?: (symbol: string | undefined) => void;
 	}
 
-	let { sectors, frame, onopen }: Props = $props();
+	let { sectors, frame, focusedSector, onopen, oninspect }: Props = $props();
 
 	/*
 	 * The size the sector header is set at — `--text-small`, which the touch
@@ -63,6 +67,7 @@
 	function onhover(symbol: string, on: boolean) {
 		if (on) active = symbol;
 		else if (active === symbol) active = undefined;
+		oninspect?.(active);
 	}
 
 	const hovered = $derived.by(() => {
@@ -116,8 +121,11 @@
 	"data moving on its own" the design rules out.
 -->
 {#each boxes as box, i (box.sector.name)}
+	{@const focus = focusedSector ? (box.sector.name === focusedSector ? 'active' : 'dim') : undefined}
 	<div
 		class="sector"
+		data-sector={box.sector.name}
+		data-focus={focus}
 		style:--i={i}
 		style:left="{box.rect.x}px"
 		style:top="{box.rect.y}px"
@@ -173,6 +181,24 @@
 	.sector {
 		background: var(--raised);
 		border-radius: var(--r-control);
+		transition:
+			opacity var(--dur-hover) var(--ease),
+			box-shadow var(--dur-hover) var(--ease);
+	}
+
+	/* Sector focus (#494): pressing an ETF pill in the breadth ribbon dims the
+	 * rest of the tape and outlines the focused sector in the chrome accent. */
+	.sector[data-focus='dim'] {
+		opacity: 0.28;
+	}
+
+	.sector[data-focus='active'] {
+		box-shadow: 0 0 0 1.5px var(--accent);
+		z-index: 1;
+	}
+
+	.sector[data-focus='active'] .sector-head {
+		color: var(--accent-text);
 	}
 
 	/* Opacity only: the block is already at its final rectangle, and a treemap
@@ -192,6 +218,7 @@
 	@media (prefers-reduced-motion: reduce) {
 		.sector {
 			animation: none;
+			transition: none;
 		}
 	}
 

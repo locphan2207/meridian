@@ -10,7 +10,16 @@
 	import ViewScroll from '$lib/ui/ViewScroll.svelte';
 	import MarketMap from '$lib/map/MarketMap.svelte';
 	import HeatLegend from '$lib/map/HeatLegend.svelte';
+	import SectorBreadthRibbon from '$lib/map/SectorBreadthRibbon.svelte';
+	import TileReadoutBar from '$lib/map/TileReadoutBar.svelte';
 	import { breadthRemainder, heatGroups, mapSentence, overlayMoves } from '$lib/domain/heat';
+	import {
+		breadthSummary,
+		findTileReadout,
+		resolveFocusedSector,
+		sectorBreadthItems,
+		toggleFocusedSector
+	} from '$lib/domain/mapBreadth';
 	import { closeBasis, closeTag } from '$lib/domain/session';
 	import { monthDay } from '$lib/domain/format';
 	import { MAP_UNIVERSE } from '$lib/data/api';
@@ -112,6 +121,39 @@
 	// times in sixteen seconds; paused or scrubbed, it describes the frame (decision 8).
 	const sentence = $derived(frame && replay.playing ? playingSentence(frame.date) : mapSentence(overview));
 
+	/*
+	 * Sector breadth ribbon & docked tile readout (#494). Both derive from
+	 * `overview` (live or replay-overlaid) so replay frames update every pill,
+	 * breadth count, and inspected tile in lockstep with the treemap.
+	 */
+	const breadth = $derived(breadthSummary(overview));
+	const sectorRibbon = $derived(sectorBreadthItems(overview));
+	const ribbonPending = $derived(!overview && !tape.error);
+	const showRibbon = $derived(ribbonPending || sectorRibbon.length > 0);
+
+	let rawFocusedSector = $state<string | undefined>(undefined);
+	const focusedSector = $derived(resolveFocusedSector(rawFocusedSector, sectors));
+	const focusedSectorItem = $derived(
+		focusedSector ? sectorRibbon.find((s) => s.name === focusedSector) : undefined
+	);
+
+	let inspectedSymbol = $state<string | undefined>(undefined);
+	const inspectedReadout = $derived(findTileReadout(overview, inspectedSymbol));
+
+	function onfocussector(sector: string | undefined) {
+		rawFocusedSector = toggleFocusedSector(focusedSector, sector);
+	}
+
+	function oninspect(symbol: string | undefined) {
+		inspectedSymbol = symbol;
+	}
+
+	function onkeydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !focusedSector || shareOpen || event.defaultPrevented) return;
+		if (document.querySelector('[role="dialog"]')) return;
+		rawFocusedSector = undefined;
+	}
+
 	const members = $derived(overview?.sectors.reduce((sum, s) => sum + s.names.length, 0) ?? 0);
 	const advancing = $derived(overview?.advancing ?? 0);
 	const declining = $derived(overview?.declining ?? 0);
@@ -177,6 +219,7 @@
 </script>
 
 <svelte:head><title>{viewTitle('map')}</title></svelte:head>
+<svelte:window {onkeydown} />
 
 <!-- One scroller on a phone, header included — see `ViewScroll`. -->
 <ViewScroll>
@@ -204,7 +247,19 @@
 	</ViewHeader>
 	</div>
 
-	<!-- The map and everything about it — replay, the caption — are one island. -->
+	{#if showRibbon}
+		<div class="island ribbon-band">
+			<SectorBreadthRibbon
+				{breadth}
+				sectors={sectorRibbon}
+				{focusedSector}
+				pending={ribbonPending}
+				{onfocussector}
+			/>
+		</div>
+	{/if}
+
+	<!-- The map and everything about it — replay, readout, caption — are one island. -->
 	<section class="island body" aria-label="S&P 500 by sector">
 
 	{#if replay.open}
@@ -218,6 +273,13 @@
 	{/if}
 
 	{#if sectors.length}
+		<TileReadoutBar
+			readout={inspectedReadout}
+			focusedSector={focusedSectorItem}
+			{breadth}
+			compact={viewport.compact}
+		/>
+
 		<!--
 			One caption, two homes. Pinned under the map at desk width, where the map
 			fills its box and the note is the last line of a static view; inside the
@@ -249,7 +311,13 @@
 		-->
 		<div class="map" bind:clientWidth={width} bind:clientHeight={height}>
 			<div class="canvas" style:height="{canvasHeight}px" data-replay={frame ? '' : undefined}>
-				<MarketMap {sectors} frame={{ x: 0, y: 0, w: width, h: canvasHeight }} {onopen} />
+				<MarketMap
+					{sectors}
+					frame={{ x: 0, y: 0, w: width, h: canvasHeight }}
+					{focusedSector}
+					{onopen}
+					{oninspect}
+				/>
 			</div>
 
 			{#if viewport.compact}{@render caption()}{/if}
@@ -285,8 +353,10 @@
 {/if}
 
 <style>
-	.head {
+	.head,
+	.ribbon-band {
 		flex: none;
+		min-width: 0;
 	}
 
 	.body {
