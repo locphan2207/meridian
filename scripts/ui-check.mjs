@@ -900,26 +900,78 @@ async function topBarFits(page, name) {
 	);
 
 	/*
-	 * The vertical navigation rail (#484): absent below 1024; from 1024 up all
-	 * five destination labels sit un-truncated inside the 64px rail with zero
-	 * ellipsis or horizontal overflow.
+	 * The vertical Liquid Glass navigation capsule dock (#484, #515): absent
+	 * below 1024; from 1024 up all five circular 40×40 destinations sit inside
+	 * a floating capsule inset horizontally from both edges of the recessed
+	 * rail gutter, with accessible labels matching their floating tooltips, a
+	 * sliding active glass lens aligned to the active item, and a balanced
+	 * bottom theme utility pill clear of the capsule.
 	 */
 	const navRail = await page.evaluate(() => {
 		const rail = document.querySelector('nav.nav-rail');
 		if (!rail) return { drawn: false, width: innerWidth };
 		const box = rail.getBoundingClientRect();
-		const items = [...rail.querySelectorAll('a.item')].map((a) => {
-			const label = a.querySelector('.label');
-			const lr = label?.getBoundingClientRect();
-			const cs = label ? getComputedStyle(label) : null;
+		const capsule = rail.querySelector('.capsule');
+		const cr = capsule?.getBoundingClientRect();
+		const lens = capsule?.querySelector('.lens');
+		const lr = lens?.getBoundingClientRect();
+		const lensOpacity = lens ? Number(getComputedStyle(lens).opacity) : 0;
+		const utility = rail.querySelector('button.utility');
+		const ur = utility?.getBoundingClientRect();
+		const utilityAria = utility?.getAttribute('aria-label')?.trim() ?? '';
+		const utilityTip = utility?.querySelector('.tooltip')?.textContent?.trim() ?? '';
+		const items = [...rail.querySelectorAll('.capsule a.item')].map((a) => {
+			const ir = a.getBoundingClientRect();
+			const aria = a.getAttribute('aria-label')?.trim() ?? '';
+			const tip = a.querySelector('.tooltip')?.textContent?.trim() ?? '';
 			return {
-				text: label?.textContent?.trim() ?? '',
-				overflow: label ? Math.round((label.scrollWidth - label.clientWidth) * 10) / 10 : 0,
-				withinRail: lr ? lr.left >= box.left - 0.5 && lr.right <= box.right + 0.5 : false,
-				truncated: cs ? cs.textOverflow === 'ellipsis' && label.scrollWidth > label.clientWidth + 0.5 : false
+				aria,
+				tip,
+				active: a.getAttribute('aria-current') === 'page',
+				w: Math.round(ir.width),
+				h: Math.round(ir.height),
+				top: ir.top,
+				left: ir.left,
+				inCapsule: cr
+					? ir.left >= cr.left - 0.5 &&
+						ir.right <= cr.right + 0.5 &&
+						ir.top >= cr.top - 0.5 &&
+						ir.bottom <= cr.bottom + 0.5
+					: false
 			};
 		});
-		return { drawn: true, width: innerWidth, railWidth: Math.round(box.width), items };
+		const activeItem = items.find((i) => i.active);
+		const lensAligned =
+			!lens || !lr
+				? false
+				: activeItem
+					? lensOpacity > 0 &&
+						Math.round(lr.width) === 40 &&
+						Math.round(lr.height) === 40 &&
+						Math.abs(lr.top - activeItem.top) <= 0.75 &&
+						Math.abs(lr.left - activeItem.left) <= 0.75
+					: lensOpacity === 0;
+		return {
+			drawn: true,
+			width: innerWidth,
+			railWidth: Math.round(box.width),
+			capsuleInset: cr ? cr.left > box.left + 4 && cr.right < box.right - 4 : false,
+			lensAligned,
+			utilityOk: !!(
+				utility &&
+				ur &&
+				cr &&
+				Math.round(ur.width) === 40 &&
+				Math.round(ur.height) === 40 &&
+				ur.left > box.left + 4 &&
+				ur.right < box.right - 4 &&
+				ur.bottom <= box.bottom + 0.5 &&
+				ur.top >= cr.bottom + 4 &&
+				utilityAria.length > 0 &&
+				utilityTip === utilityAria
+			),
+			items
+		};
 	});
 	if (navRail.width < 1024) {
 		check(`${name}: no NavRail below 1024`, !navRail.drawn, navRail);
@@ -927,9 +979,19 @@ async function topBarFits(page, name) {
 		check(`${name}: NavRail is drawn with all 5 destinations`, navRail.drawn && navRail.items.length === 5, navRail);
 		if (navRail.drawn) {
 			check(
-				`${name}: every NavRail label fits with zero truncation`,
-				navRail.items.every((i) => i.text.length > 0 && i.overflow <= 0.5 && i.withinRail && !i.truncated),
-				navRail.items
+				`${name}: NavRail capsule is recessed, items are 40×40 with matching tooltips, lens aligns, and utility pill clears capsule`,
+				navRail.capsuleInset &&
+					navRail.lensAligned &&
+					navRail.utilityOk &&
+					navRail.items.every(
+						(i) =>
+							i.w === 40 &&
+							i.h === 40 &&
+							i.inCapsule &&
+							i.aria.length > 0 &&
+							i.tip === i.aria.replace(', Plus', ' (Plus)')
+					),
+				navRail
 			);
 		}
 	}
