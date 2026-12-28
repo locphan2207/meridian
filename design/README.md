@@ -910,22 +910,24 @@ sitting between the session and the account from 768 up; the phone keeps it
 beside the lockup. `topBarFits` in `check:ui` holds the row at 768, 820, 1024,
 1280, 1440, 1660 and 1920, signed out and in.
 
-**The navigation dock** uses only two consistent Liquid Glass capsule layouts
-across the entire breakpoint ladder (`src/lib/shell/destinations.ts`): the
-floating horizontal `BottomTabs` dock below 768 and the vertical `NavRail` on
-the workspace's left edge from 768 up (#484, #515, #523). Instead of a flush
-chrome column whose chosen row ran up against the watchlist's selected row
-across the seam, `NavRail` is a recessed `--canvas` gutter holding a floating
-smoked-glass vertical capsule of circular icon controls and a matching circular
-theme utility anchor at its foot. A single active glass lens glides behind the
-chosen destination in body ink — never the accent (#446 A2) — and hides on
-non-destination pages such as Plans or Account; locked Plus destinations keep
-their accent shoulder dot. Full labels stay out of the narrow gutter and
-surface on pointer hover or keyboard focus as floating high-contrast pill
-tooltips extending cleanly over the adjacent watchlist or drawer without
-clipping. Where `backdrop-filter` is unavailable or reduced transparency is
-active, the capsule, active lens, utility anchor, and tooltips fall back to
-opaque raised surfaces.
+**The Liquid Glass navigation docks** use only two consistent capsule layouts
+across the entire breakpoint ladder (`src/lib/shell/destinations.ts`): a
+vertical left rail from 768 up (`NavRail.svelte`, #484, #515, #523) paired with
+its horizontal floating twin at the foot of phone screens below 768
+(`BottomTabs.svelte`, #521). From 768 up, a recessed `--canvas` gutter holds the
+vertical smoked-glass capsule and a circular theme utility anchor at its foot so
+the active destination never collides with the watchlist's selected row across
+the seam. On phones, the matching centered horizontal pill capsule floats above
+a `pointer-events: none` bottom fade skirt that dissolves scrolled rows smoothly
+into `--panel` so card text never peeks beneath the rounded corners. Both docks
+house the five circular icon targets over a single spring-sliding active glass
+lens in body ink — never the accent (#446 A2) — hiding on non-destination pages
+such as Plans or Account and snapping instantaneously under reduced motion, with
+accent shoulder dots and ", Plus" accessible labels on locked Plus destinations.
+Hover and keyboard focus on `NavRail` reveal floating pill tooltips unclipped
+over the adjacent watchlist or drawer; where `backdrop-filter` is unavailable or
+reduced transparency is active, capsules, active lenses, utility anchors, and
+tooltips fall back to opaque raised surfaces.
 
 The layout changes across four tiers, not just the spacing:
 
@@ -1241,6 +1243,76 @@ decision was made is not recoverable from the code.
   keeping Signal Read beside the chart on medium laptop screens where the
   watchlist is already an overlay drawer while preserving collapse/restore via
   the top bar and inspector header.
+- **2026-12-28 — Custom hairline scrollbars bypass Windows thin fallback**
+  (#522; `global.css`, `tokens.css`, `AccountNav.svelte`). The previous global
+  rule set `scrollbar-width: thin` and `scrollbar-color` inside
+  `@supports (scrollbar-color: auto)`, which caused Chrome 121+ and Edge on
+  Windows to disable `::-webkit-scrollbar` pseudo-elements completely and draw
+  Windows' native thin scrollbar chrome down every independent workspace pane.
+  Standard `scrollbar-width` and `scrollbar-color` are now scoped strictly to
+  Firefox (`@supports (-moz-appearance: none)`), allowing Chromium, Edge, and
+  Safari to render custom rounded hairline thumbs with transparent tracks and
+  zero arrow buttons. Thumbs stay invisible at rest, reveal in a calibrated
+  slate derived from `--seam` and `--ink` when hovering a scrollable pane, and
+  brighten with a subtle `--accent` tint on thumb hover or drag across both
+  Obsidian Night and Daylight Broadsheet. Chrome-only horizontal strips stay
+  scrollbar-free across both engines.
+- **2026-12-28 — Cross-view polish across Map, Screener, Macro, and Congress**
+  (#519; `MarketMap.svelte`, `HeatTile.svelte`, `domain/format.ts`,
+  `domain/heat.ts`, `PreviewDrawer.svelte`, `screener/+page.svelte`,
+  `PolicyPanel.svelte`, `MedianPath.svelte`, `MeetingList.svelte`,
+  `ReleaseList.svelte`, `politicians/+page.svelte`, `SidePanel.svelte`).
+  Retires the oversized floating `HeatCard` popover on `/map` now that the
+  docked `TileReadoutBar` pins the active tile's full identity and metrics
+  without occluding neighbouring sectors; normalizes negative zero (`-0` and
+  sub-rounding negatives) in `domain/format.ts` so `−0.00%` never renders,
+  gives round wide capitals (`G`, `O`, `Q`) honest advance in `tileLabel` so
+  narrow tiles never clip tickers at their right border, and standardizes US
+  spelling (`color`) in map copy. Tightens vertical spacing above `Key metrics`
+  in `/screener`'s quick-preview drawer with an odd-tile span safeguard,
+  normalizes exchange badges through `exchangeLabel` (`NASDAQ-GS` → `NASDAQ`),
+  replaces the solid cyan `Open in Terminal` fill with a restrained Obsidian
+  Seam button (`--raised` surface, `--accent` hairline, `--accent-text` ink),
+  and removes stray period punctuation before lowercase baseline header notes.
+  Compacts `/macro`'s top policy cards and `MedianPath` height to eliminate
+  dead vertical void inside `Target range` and `Next decision`, keeps
+  consistent month labels with a single `Rate decision` phrase on the next FOMC
+  row, and adds clean scroll-end breathing room in `ReleaseList`. Replaces
+  internal in-memory wording on `/politicians` and member pages with clear
+  user-facing sync copy, moves the `Member` search field inline into the filter
+  bar across desktop and 390px mobile, and aligns the feed/aside hairline seams.
+- **2026-12-28 — Mobile bottom dock becomes the horizontal Liquid Glass twin of NavRail with bottom fade skirt and edge-masked drawer tabs**
+  (#521; `BottomTabs.svelte`, `domain/navRail.ts`, `Drawer.svelte`,
+  `tokens.css`). Below 768, the full-width labeled bottom bar becomes a centered
+  floating horizontal smoked-glass pill capsule sharing the desktop rail's
+  Liquid Glass surface, specular hairline shadow, five circular icon targets
+  (44×44 touch floor with `aria-label` and Plus shoulder dots), and
+  spring-sliding active glass lens (translating horizontally, hiding on
+  non-destination pages, and snapping under `prefers-reduced-motion`). A
+  `pointer-events: none` bottom fade skirt behind the capsule dissolves scrolled
+  rows smoothly into `--panel` across both Obsidian Night and Daylight
+  Broadsheet so card content never peeks harshly beneath the pill corners, while
+  `prefers-reduced-transparency` falls back to opaque `--raised` and
+  `--surface-active`. In the terminal drawer below 1024, tab-strip overflow now
+  measures synchronously on mount, animation frame, font load, tab change, and
+  resize, pairing `-webkit-mask-image` and `mask-image` eased alpha stops so
+  partially off-screen tabs cue horizontal scroll instead of cutting mid-word.
+- **2026-12-28 — Daylight Broadsheet recalibrated to crisp editorial newsprint**
+  (#517; `tokens.css`, `SignalAura.svelte`, `domain/signalAura.ts`,
+  `domain/theme.ts`, `app.html`). The light theme moves off its dim warm-beige
+  parchment ladder onto a crisp neutral-cool editorial paper hierarchy: pure
+  white primary content panels, cool alabaster chrome shared cleanly across the
+  top bar, watchlist rail, and signal inspector, a recessed cool slate gutter
+  for the floating navigation dock, crisp slate hairlines, and cool slate
+  shadows in place of warm-brown ink tints. Deepened slate metadata inks keep
+  every muted label, axis tick, and figure well above WCAG AA across all
+  surfaces and selection washes; price moves sharpen to crisp emerald and
+  crimson; `StaleBanner`'s notice wash becomes opaque over panel paper so the
+  frame seam never bleeds through; and a light-theme stale opacity preserves
+  workspace legibility instead of collapsing the panes below the top bar when a
+  feed stalls. `SignalAura` shifts to luminous mid-tone editorial hues with a
+  higher peak alpha and fuller light-mode radial mid-stop so the conviction glow
+  reads clearly on white paper without reducing Newsreader verdict contrast.
 - **2026-12-28 — Desktop navigation rail becomes a Liquid Glass floating capsule dock**
   (#515; `NavRail.svelte`, `domain/navRail.ts`, `tokens.css`). The desktop left
   navigation rail moves from a flush chrome strip with inline micro labels to a

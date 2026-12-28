@@ -11,7 +11,7 @@
 	import PreviewDrawer from '$lib/screener/PreviewDrawer.svelte';
 	import NoMatches from '$lib/screener/NoMatches.svelte';
 	import { COLUMNS, usesLegacySpelling } from '$lib/domain/marketScreen';
-	import type { ScreenerName } from '$lib/domain/screenerQuery';
+	import { screenerHeaderCopy, type ScreenerName } from '$lib/domain/screenerQuery';
 	import { sessionDay } from '$lib/domain/session';
 	import { screener } from '$lib/state/screener.svelte';
 	import { selection } from '$lib/state/selection.svelte';
@@ -49,30 +49,27 @@
 	const n = (x: number) => x.toLocaleString('en-US');
 
 	/*
-	 * The count, over every listing (#208): "14 names match your filters.",
-	 * with the universe beside it in label type, or the universe alone with
-	 * no filter. What a filter could not check is on its token ("· 4,402
-	 * unchecked"); a sort over a column only some matches have says so in
-	 * the note.
+	 * The count, over every listing (#208, #519): sentence and baseline note
+	 * composed cleanly without stray punctuation before lowercase clauses.
 	 */
-	const sentence = $derived.by(() => {
+	const headerCopy = $derived.by(() => {
 		const r = screener.result;
-		if (!r) return screener.invalid ? 'This link’s screen does not parse.' : 'Searching every listing…';
-		if (!r.filters.length) return `All ${n(r.universe)} US common-stock listings.`;
-		const yours = r.filters.length === 1 ? 'your filter' : 'your filters';
-		return `${n(r.total)} ${r.total === 1 ? 'name matches' : 'names match'} ${yours}.`;
+		if (!r) {
+			return {
+				sentence: screener.invalid ? 'This link’s screen does not parse.' : 'Searching every listing…',
+				note: undefined
+			};
+		}
+		return screenerHeaderCopy({
+			universe: r.universe,
+			total: r.total,
+			filterCount: r.filters.length,
+			sortLabel: COLUMNS[r.sort].label,
+			sortedOver: r.sortedOver
+		});
 	});
-
-	const note = $derived.by(() => {
-		const r = screener.result;
-		if (!r) return undefined;
-		const of = r.filters.length ? `of ${n(r.universe)} US common-stock listings` : '';
-		const sorted =
-			r.sortedOver !== undefined
-				? `sorted by ${COLUMNS[r.sort].label} across the ${n(r.sortedOver)} that have one`
-				: '';
-		return [of, sorted].filter(Boolean).join(' · ') || undefined;
-	});
+	const sentence = $derived(headerCopy.sentence);
+	const note = $derived(headerCopy.note);
 
 	/*
 	 * Outside the session the prices are the last regular close and its move,

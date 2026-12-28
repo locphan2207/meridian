@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ApiScreenRow } from '$lib/data/api';
 import { NONE } from './format';
-import { formatMobileMetric, toRow } from './screenerQuery';
+import { formatMobileMetric, screenerHeaderCopy, toRow } from './screenerQuery';
 
 const wire = (over: Partial<ApiScreenRow> = {}): ApiScreenRow => ({
 	symbol: 'AAA',
@@ -141,5 +141,63 @@ describe('formatMobileMetric (#458)', () => {
 			expect(m.absent).toBe(true);
 			expect(m.value).toBe(NONE);
 		}
+	});
+});
+
+describe('screenerHeaderCopy', () => {
+	it('omits the trailing period before a baseline sort note on unfiltered listings', () => {
+		expect(
+			screenerHeaderCopy({
+				universe: 5273,
+				total: 5273,
+				filterCount: 0,
+				sortLabel: 'Market cap',
+				sortedOver: 5200
+			})
+		).toEqual({
+			sentence: 'All 5,273 US common-stock listings',
+			note: '· sorted by Market cap across the 5,200 that have one'
+		});
+	});
+
+	it('keeps the trailing period when no note follows', () => {
+		expect(
+			screenerHeaderCopy({
+				universe: 5273,
+				total: 5273,
+				filterCount: 0,
+				sortLabel: 'Market cap'
+			})
+		).toEqual({
+			sentence: 'All 5,273 US common-stock listings.',
+			note: undefined
+		});
+	});
+
+	it('joins filtered counts cleanly with universe and optional sort note', () => {
+		expect(
+			screenerHeaderCopy({
+				universe: 5273,
+				total: 1,
+				filterCount: 1,
+				sortLabel: 'P/E',
+				sortedOver: 1
+			})
+		).toEqual({
+			sentence: '1 name matches your filter',
+			note: 'of 5,273 US common-stock listings · sorted by P/E across the 1 that have one'
+		});
+
+		expect(
+			screenerHeaderCopy({
+				universe: 5273,
+				total: 42,
+				filterCount: 2,
+				sortLabel: 'Market cap'
+			})
+		).toEqual({
+			sentence: '42 names match your filters',
+			note: 'of 5,273 US common-stock listings'
+		});
 	});
 });
