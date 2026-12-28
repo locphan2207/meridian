@@ -526,9 +526,9 @@ async function suitePending(browser) {
 	};
 
 	/*
-	 * Both rails are `<aside class="rail">`, and below 1600 the watchlist's
-	 * holds the index funds too (#204), so the right rail is told apart by its
-	 * own class.
+	 * From 1280 up the right column is `SignalInspector` (`aside.inspector`),
+	 * whose Signal Read tab holds the sentence, meter and 11-check skeletons
+	 * while loading (#485).
 	 */
 	await region('toolbar', page.locator('.toolbar').first());
 	await region(
@@ -536,21 +536,23 @@ async function suitePending(browser) {
 		page.locator('aside.rail').filter({ hasText: /Watchlist/ }).first()
 	);
 	await region(
-		'right rail',
-		page.locator('aside.right-rail').first()
+		'signal inspector',
+		page.locator('aside.inspector').first()
 	);
 
 	// Every drawer tab, since each is a separate set of panels and most of them
-	// had no pending handling at all before this pass.
+	// had no pending handling at all before this pass. Scoped to the drawer's
+	// tablist and panel so `SignalInspector`'s tablist cannot collide.
+	const drawerTabs = page.locator('[role="tablist"][aria-label="Drawer panels"]');
 	for (const tab of ['Overview', 'Signals', 'News', 'Earnings']) {
-		const button = page.getByRole('tab', { name: new RegExp(`^${tab}`, 'i') }).first();
+		const button = drawerTabs.getByRole('tab', { name: new RegExp(`^${tab}`, 'i') }).first();
 		if (!(await button.count())) {
 			check(`drawer tab ${tab}: present`, false, 'tab not found');
 			continue;
 		}
 		await button.click();
 		await sleep(250);
-		await region(`drawer · ${tab}`, page.locator('[role="tabpanel"]').first());
+		await region(`drawer · ${tab}`, page.locator('#drawer-panel').first());
 		await shot(page, `pending-tab-${tab.toLowerCase()}`);
 	}
 
@@ -909,9 +911,45 @@ async function topBarFits(page, name) {
 	);
 
 	/*
-	 * The index-fund strip (#203): absent below 1280; from 1280 each fund is
-	 * drawn whole inside the strip or not at all — hidden from sight and the
-	 * keyboard — and the ones dropped are the last.
+	 * The vertical navigation rail (#484): absent below 1024; from 1024 up all
+	 * five destination labels sit un-truncated inside the 64px rail with zero
+	 * ellipsis or horizontal overflow.
+	 */
+	const navRail = await page.evaluate(() => {
+		const rail = document.querySelector('nav.nav-rail');
+		if (!rail) return { drawn: false, width: innerWidth };
+		const box = rail.getBoundingClientRect();
+		const items = [...rail.querySelectorAll('a.item')].map((a) => {
+			const label = a.querySelector('.label');
+			const lr = label?.getBoundingClientRect();
+			const cs = label ? getComputedStyle(label) : null;
+			return {
+				text: label?.textContent?.trim() ?? '',
+				overflow: label ? Math.round((label.scrollWidth - label.clientWidth) * 10) / 10 : 0,
+				withinRail: lr ? lr.left >= box.left - 0.5 && lr.right <= box.right + 0.5 : false,
+				truncated: cs ? cs.textOverflow === 'ellipsis' && label.scrollWidth > label.clientWidth + 0.5 : false
+			};
+		});
+		return { drawn: true, width: innerWidth, railWidth: Math.round(box.width), items };
+	});
+	if (navRail.width < 1024) {
+		check(`${name}: no NavRail below 1024`, !navRail.drawn, navRail);
+	} else {
+		check(`${name}: NavRail is drawn with all 5 destinations`, navRail.drawn && navRail.items.length === 5, navRail);
+		if (navRail.drawn) {
+			check(
+				`${name}: every NavRail label fits with zero truncation`,
+				navRail.items.every((i) => i.text.length > 0 && i.overflow <= 0.5 && i.withinRail && !i.truncated),
+				navRail.items
+			);
+		}
+	}
+
+	/*
+	 * The index-fund strip (#203, #484): absent below 1024; from 1024 up
+	 * primary nav lives in `NavRail` so each fund is drawn whole inside the
+	 * strip or not at all — hidden from sight and the keyboard — and any
+	 * dropped funds are the last.
 	 */
 	const strip = await page.evaluate(() => {
 		const el = document.querySelector('.topbar .strip');
@@ -929,8 +967,8 @@ async function topBarFits(page, name) {
 		});
 		return { drawn: true, width: innerWidth, funds };
 	});
-	if (strip.width < 1280) {
-		check(`${name}: no index-fund strip below 1280`, !strip.drawn, strip);
+	if (strip.width < 1024) {
+		check(`${name}: no index-fund strip below 1024`, !strip.drawn, strip);
 		return strip;
 	}
 	check(`${name}: the top bar draws the index-fund strip`, strip.drawn && strip.funds.length === 4, strip);
@@ -3207,7 +3245,7 @@ async function suiteTargets(browser) {
  */
 async function sentenceLineStarts(page) {
 	return page.evaluate(() => {
-		const sentence = document.querySelector('section.read .sentence:not(.loading)');
+		const sentence = document.querySelector('section.read .sentence:not(.loading), aside.inspector .sentence:not(.loading)');
 		if (!sentence) return null;
 		const out = [];
 		for (const check of sentence.querySelectorAll('button.check')) {
@@ -3316,9 +3354,13 @@ async function suiteDesk(browser) {
 			const sentencePage = await browser.newPage({ viewport });
 			await open(sentencePage, `/terminal/${name}`);
 			await sentencePage
-				.waitForFunction(() => document.querySelector('section.read .sentence:not(.loading) .check'), null, {
-					timeout: 30000
-				})
+				.waitForFunction(
+					() => document.querySelector('section.read .sentence:not(.loading) .check, aside.inspector .sentence:not(.loading) .check'),
+					null,
+					{
+						timeout: 30000
+					}
+				)
 				.catch(() => {});
 			const offenders = [];
 			let read = 0;
@@ -3811,86 +3853,162 @@ async function suiteInteractions(browser) {
 	}
 
 	/*
-	 * The right rail: an index fund opens in the terminal as a watchlist row
-	 * does, the comparison speaks once its reads land, and the rates block is
-	 * the way to Macro. Collapsing the rail must leave the open name priced.
+	 * The right SignalInspector (#485): Signal Read tab first (fluid tally
+	 * wrapping without right-edge clipping, bidirectional cross-highlight from
+	 * a breakdown row to the sentence + meter crest, and clicking a check row
+	 * to jump to the drawer's Signals tab), then the Market tab (an index fund
+	 * opens in the terminal, the comparison speaks once its reads land, and
+	 * the rates block opens Macro). Collapsing below 1280 and 1024 must keep
+	 * the open name priced.
 	 */
-	const right = page.locator('aside.right-rail').first();
-	const qqq = right.locator('button.fund', { hasText: 'QQQ' }).first();
-	if (await qqq.count()) {
-		await qqq.click();
-		const toFund = await page
-			.waitForURL((url) => url.pathname === '/terminal/QQQ', { timeout: 10000 })
-			.then(() => true)
-			.catch(() => false);
-		check('a rail index fund opens in the terminal', toFund, { url: page.url() });
+	const inspector = page.locator('aside.inspector').first();
+	if (await inspector.count()) {
+		await page
+			.waitForFunction(() => document.querySelector('aside.inspector .sentence:not(.loading) button.check[data-check]'), null, {
+				timeout: 20000
+			})
+			.catch(() => {});
+		await sleep(300);
 
-		const sentence = right.locator('p.sentence:not(.loading)');
-		const said = await sentence
-			.waitFor({ timeout: 15000 })
-			.then(() => sentence.innerText())
-			.catch(() => '');
-		/*
-		 * Outside the session an index fund has no last-session move: the dated
-		 * join covers stocks, and the batch quote states no previous close for
-		 * an ETF, so the price store answers a close without `pct`
-		 * (`/api/snapshots`). The rail then says "QQQ has no move to compare.",
-		 * which is the honest answer, not a failure. So the comparison is
-		 * required whenever the open name has a move, and the absence is
-		 * accepted only when the feed itself carries none.
-		 */
-		const qqqMove = await page.request
-			.get(`${BASE}/api/snapshots?symbols=QQQ`)
-			.then((r) => r.json())
-			.then((rows) => rows?.[0]?.pct)
-			.catch(() => undefined);
-		const compared = /^QQQ /.test(said) && /S&P 500/.test(said);
-		const honest = qqqMove === undefined && said === 'QQQ has no move to compare.';
-		check('the rail compares the open name with its market', compared || honest, { said, qqqMove });
-
-		await page.setViewportSize({ width: 1599, height: 1010 });
-		await sleep(400);
-		check('the right rail is gone below 1600', (await right.count()) === 0);
-		const polled = await page
-			.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
-			.then((r) => decodeURIComponent(r.url()))
-			.catch(() => '');
-		// From 1280 the top bar's strip holds the four funds under its own owner
-		// (#203), so the rail letting go of DIA leaves it on the poll here.
+		const tally = await page.evaluate(() => {
+			const box = document.querySelector('aside.inspector')?.getBoundingClientRect();
+			const counts = document.querySelector('aside.inspector .conviction .counts');
+			if (!box || !counts) return { found: false };
+			const cr = counts.getBoundingClientRect();
+			const clippedChild = [...counts.children].some((el) => el.getBoundingClientRect().right > box.right + 0.5);
+			return {
+				found: true,
+				overflow: Math.round((counts.scrollWidth - counts.clientWidth) * 10) / 10,
+				rightOver: Math.round((cr.right - box.right) * 10) / 10,
+				clippedChild
+			};
+		});
 		check(
-			'collapsing the rail keeps the open name, and the bar\'s funds, on the poll',
-			/[=,]QQQ(,|$)/.test(polled) && /[=,]DIA(,|$)/.test(polled),
-			{ polled }
+			'inspector tally wraps cleanly without right-edge clipping',
+			tally.found && tally.overflow <= 0.5 && tally.rightOver <= 0.5 && !tally.clippedChild,
+			tally
 		);
 
-		// Below 1600 the three blocks are under the watchlist instead (#204).
-		const under = page.locator('aside.rail:not(.right-rail) .index-funds');
-		check('below 1600 the index funds are under the watchlist', (await under.count()) === 1);
+		const namedCheck = await page
+			.locator('aside.inspector .sentence button.check[data-check]')
+			.first()
+			.getAttribute('data-check')
+			.catch(() => null);
+		if (namedCheck) {
+			const row = inspector.locator(`.check-row[data-check="${namedCheck}"]`).first();
+			await row.hover();
+			await sleep(200);
+			const highlighted = await page.evaluate((name) => {
+				const sent = document.querySelector(`aside.inspector .sentence button.check[data-check="${name}"]`);
+				const slot = document.querySelector(`aside.inspector .meter .slot[title="${name}"]`);
+				return {
+					sentenceActive: sent?.hasAttribute('data-active') ?? false,
+					meterCrest: slot?.hasAttribute('data-crest') ?? false
+				};
+			}, namedCheck);
+			check(
+				'hovering an inspector check row cross-highlights the sentence and meter crest',
+				highlighted.sentenceActive && highlighted.meterCrest,
+				{ namedCheck, ...highlighted }
+			);
 
-		// Below 1280 neither column draws the funds while the overlay is shut,
-		// and only the open name stays.
-		await page.setViewportSize({ width: 1279, height: 1010 });
+			await row.click();
+			await sleep(300);
+			const signalsOpen = await page.locator('#drawer-tab-signals').getAttribute('aria-selected').catch(() => null);
+			check('clicking an inspector check row jumps to the drawer Signals tab', signalsOpen === 'true', {
+				namedCheck,
+				signalsOpen
+			});
+		} else {
+			check('inspector sentence names a clickable check', false, 'no button.check[data-check] found');
+		}
+
+		await inspector.locator('#inspector-tab-market').click();
 		await sleep(400);
-		const narrow = await page
-			.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
-			.then((r) => decodeURIComponent(r.url()))
-			.catch(() => '');
-		check(
-			'with neither the rail nor the strip, the funds leave the poll and the open name stays',
-			/[=,]QQQ(,|$)/.test(narrow) && !/[=,]DIA(,|$)/.test(narrow),
-			{ polled: narrow }
-		);
-		await page.setViewportSize({ width: 1660, height: 1010 });
-		await sleep(600);
+		const qqq = inspector.locator('button.fund', { hasText: 'QQQ' }).first();
+		if (await qqq.count()) {
+			await qqq.click();
+			const toFund = await page
+				.waitForURL((url) => url.pathname === '/terminal/QQQ', { timeout: 10000 })
+				.then(() => true)
+				.catch(() => false);
+			check('an inspector index fund opens in the terminal', toFund, { url: page.url() });
 
-		await right.locator('a.rates').click();
-		const toMacro = await page
-			.waitForURL((url) => url.pathname === '/macro', { timeout: 10000 })
-			.then(() => true)
-			.catch(() => false);
-		check('the rail rates block opens Macro', toMacro, { url: page.url() });
+			const sentence = inspector.locator('p.sentence:not(.loading)');
+			const said = await sentence
+				.waitFor({ timeout: 15000 })
+				.then(() => sentence.innerText())
+				.catch(() => '');
+			/*
+			 * Outside the session an index fund has no last-session move: the dated
+			 * join covers stocks, and the batch quote states no previous close for
+			 * an ETF, so the price store answers a close without `pct`
+			 * (`/api/snapshots`). The rail then says "QQQ has no move to compare.",
+			 * which is the honest answer, not a failure. So the comparison is
+			 * required whenever the open name has a move, and the absence is
+			 * accepted only when the feed itself carries none.
+			 */
+			const qqqMove = await page.request
+				.get(`${BASE}/api/snapshots?symbols=QQQ`)
+				.then((r) => r.json())
+				.then((rows) => rows?.[0]?.pct)
+				.catch(() => undefined);
+			const compared = /^QQQ /.test(said) && /S&P 500/.test(said);
+			const honest = qqqMove === undefined && said === 'QQQ has no move to compare.';
+			check('the inspector Market tab compares the open name with its market', compared || honest, { said, qqqMove });
+
+			await page.setViewportSize({ width: 1279, height: 1010 });
+			await sleep(400);
+			check('the inspector is gone below 1280', (await inspector.count()) === 0);
+			const polled = await page
+				.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
+				.then((r) => decodeURIComponent(r.url()))
+				.catch(() => '');
+			// From 1024 the top bar's strip holds the four funds under its own owner
+			// (#203, #484), so collapsing the inspector below 1280 leaves DIA on the poll.
+			check(
+				'collapsing the inspector keeps the open name, and the bar\'s funds, on the poll',
+				/[=,]QQQ(,|$)/.test(polled) && /[=,]DIA(,|$)/.test(polled),
+				{ polled }
+			);
+
+			// Below 1280 the three blocks live under the watchlist in the overlay (#204, #484).
+			await page.locator('button[aria-label="Open watchlist"]').first().click();
+			await sleep(400);
+			const under = page.locator('aside.rail .index-funds');
+			check('below 1280 the index funds are under the watchlist', (await under.count()) === 1);
+			await page.locator('button[aria-label="Close watchlist"]').first().click();
+			await sleep(300);
+
+			// Below 1024 neither the inspector nor the top-bar strip draws the funds
+			// while the watchlist overlay is shut, and only the open name stays.
+			await page.setViewportSize({ width: 1023, height: 1010 });
+			await sleep(400);
+			const narrow = await page
+				.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
+				.then((r) => decodeURIComponent(r.url()))
+				.catch(() => '');
+			check(
+				'with neither the inspector nor the strip, the funds leave the poll and the open name stays',
+				/[=,]QQQ(,|$)/.test(narrow) && !/[=,]DIA(,|$)/.test(narrow),
+				{ polled: narrow }
+			);
+
+			await page.setViewportSize({ width: 1660, height: 1010 });
+			await sleep(600);
+			await inspector.locator('#inspector-tab-market').click();
+			await sleep(400);
+			await inspector.locator('a.rates').click();
+			const toMacro = await page
+				.waitForURL((url) => url.pathname === '/macro', { timeout: 10000 })
+				.then(() => true)
+				.catch(() => false);
+			check('the inspector rates block opens Macro', toMacro, { url: page.url() });
+		} else {
+			check('the inspector Market tab draws its index funds', false, 'no QQQ row found');
+		}
 	} else {
-		check('the right rail draws its index funds', false, 'no QQQ row found');
+		check('the right inspector is docked at 1660', false, 'no aside.inspector found');
 	}
 
 	await assertClean(log, 'interactions', { maxPerEndpoint: 40 });
@@ -4212,10 +4330,20 @@ async function suiteA11y(browser) {
 	await open(page, '/terminal/AAPL');
 	await sleep(3000);
 
-	/* Roving tabindex: exactly one tab in the tab order. */
-	const tabbable = await page.locator('[role="tab"][tabindex="0"]').count();
-	const tabs = await page.locator('[role="tab"]').count();
-	check('tablist uses a roving tabindex', tabbable === 1 && tabs > 1, { tabbable, tabs });
+	/* Roving tabindex: each tablist independently keeps one tab in the tab order. */
+	const tablists = await page.evaluate(() =>
+		[...document.querySelectorAll('[role="tablist"]')].map((list) => ({
+			label: list.getAttribute('aria-label') ?? '',
+			tabs: list.querySelectorAll('[role="tab"]').length,
+			tabbable: list.querySelectorAll('[role="tab"][tabindex="0"]').length,
+			selected: list.querySelectorAll('[role="tab"][aria-selected="true"]').length
+		}))
+	);
+	check(
+		'each tablist uses a roving tabindex',
+		tablists.length >= 2 && tablists.every((l) => l.tabbable === 1 && l.tabs > 1),
+		tablists
+	);
 
 	/* The bar draws the wire's list, in its order. */
 	const drawn = await page
@@ -4234,7 +4362,7 @@ async function suiteA11y(browser) {
 	const current = () =>
 		page.evaluate(() => ({
 			focused: document.activeElement?.id ?? '',
-			selected: document.querySelector('[role="tab"][aria-selected="true"]')?.id ?? ''
+			selected: document.querySelector('[role="tablist"][aria-label="Drawer panels"] [role="tab"][aria-selected="true"]')?.id ?? ''
 		}));
 	const id = (tab) => `drawer-tab-${tab}`;
 	const last = order[order.length - 1];
@@ -4255,16 +4383,26 @@ async function suiteA11y(browser) {
 		check(`${key} lands on ${want}`, at.focused === id(want) && at.selected === id(want), at);
 	}
 
-	const selected = await page.locator('[role="tab"][aria-selected="true"]').count();
-	check('exactly one tab is selected', selected === 1, { selected });
+	const selectedPerList = await page.evaluate(() =>
+		[...document.querySelectorAll('[role="tablist"]')].map((list) => ({
+			label: list.getAttribute('aria-label') ?? '',
+			selected: list.querySelectorAll('[role="tab"][aria-selected="true"]').length
+		}))
+	);
+	check(
+		'exactly one tab is selected per tablist',
+		selectedPerList.length >= 2 && selectedPerList.every((l) => l.selected === 1),
+		selectedPerList
+	);
 
-	/* The panel must be named by its tab. */
-	const labelled = await page
-		.locator('[role="tabpanel"]')
-		.first()
-		.getAttribute('aria-labelledby')
-		.catch(() => null);
-	check('tabpanel is labelled by its tab', !!labelled, { labelled });
+	/* Every tabpanel must be named by its tab. */
+	const panels = await page.evaluate(() =>
+		[...document.querySelectorAll('[role="tabpanel"]')].map((p) => {
+			const by = p.getAttribute('aria-labelledby');
+			return { id: p.id, labelled: by, exists: !!(by && document.getElementById(by)) };
+		})
+	);
+	check('every tabpanel is labelled by its tab', panels.length >= 2 && panels.every((p) => p.exists), panels);
 
 	/*
 	 * An `svg[role="img"]` is a promise that there is an image worth describing,
@@ -4404,7 +4542,13 @@ async function suiteExtended(browser) {
 		// in the body ink, the move green (+0.56 here), the icon still muted.
 		const inks = await page.evaluate(() => {
 			const c = (s) => getComputedStyle(document.querySelector(s)).color;
+			const probe = document.createElement('span');
+			probe.style.color = 'var(--ink-body)';
+			document.body.append(probe);
+			const body = getComputedStyle(probe).color;
+			probe.remove();
 			return {
+				body,
 				last: c('header.quote .after-last'),
 				move: c('header.quote .after-move'),
 				mark: c('header.quote .after-hours .session-mark'),
@@ -4413,7 +4557,7 @@ async function suiteExtended(browser) {
 		});
 		check(
 			`${session}: the print's price is body ink, its up move green, its icon muted`,
-			inks.last === 'rgb(240, 237, 230)' && inks.move !== inks.last && inks.mark !== inks.last,
+			inks.last === inks.body && inks.move !== inks.last && inks.mark !== inks.last,
 			inks
 		);
 		check(`${session}: the print's line carries no stamp`, !/\d:\d{2}|refreshes/.test(printLine), { printLine });
@@ -5287,22 +5431,25 @@ async function suiteTopBar(browser) {
 			);
 
 			if (width === 1660) {
+				await page.locator('#inspector-tab-market').click();
+				await page.locator('aside.inspector .index-funds .fund').first().waitFor({ timeout: 5000 }).catch(() => {});
 				const same = await page.evaluate(() => {
 					const bar = [...document.querySelectorAll('.topbar .strip .fund')].map(
 						(f) => `${f.querySelector('.symbol').textContent.trim()} ${f.querySelector('.move')?.textContent.trim()}`
 					);
-					const rail = [...document.querySelectorAll('.rail .fund')].map(
+					const inspector = [...document.querySelectorAll('aside.inspector .index-funds .fund')].map(
 						(f) => `${f.querySelector('.symbol').textContent.trim()} ${f.querySelector('.pct')?.textContent.trim()}`
 					);
-					return { bar, rail };
+					return { bar, inspector };
 				});
 				check(
-					`1660 ${signed}: the strip's figures are the rail's`,
-					same.bar.length === 4 && same.bar.join() === same.rail.join() && same.bar.every((t) => /%$/.test(t)),
+					`1660 ${signed}: the strip's figures are the inspector's`,
+					same.bar.length === 4 && same.bar.join() === same.inspector.join() && same.bar.every((t) => /%$/.test(t)),
 					same
 				);
+				await page.locator('#inspector-tab-signals').click();
 			}
-			if ([1920, 1660, 1440, 1280].includes(width)) await shot(page, `topbar-${width}-${signed.replace(' ', '-')}`);
+			if ([1920, 1660, 1440, 1280, 1024].includes(width)) await shot(page, `topbar-${width}-${signed.replace(' ', '-')}`);
 		}
 
 		// The walk crosses 1280 twice, where the watchlist rail turns into an
@@ -5352,7 +5499,8 @@ async function suiteTopBar(browser) {
 		await context.close();
 	}
 
-	// Wide moves: funds leave whole, from the end, and never come back narrower.
+	// Wide moves: narrowing 1920 to 1024 keeps every fund whole and monotonic,
+	// with NavRail freeing the bar so all 4 funds fit down to 1024px (#484).
 	{
 		const context = await browser.newContext();
 		await answerSnapshots(context, barFixture(true));
@@ -5361,15 +5509,20 @@ async function suiteTopBar(browser) {
 		await open(page, '/macro');
 		await sleep(2500);
 		const counts = [];
-		for (let width = 1920; width >= 1280; width -= 40) {
+		const widths = [];
+		for (let width = 1920; width >= 1040; width -= 40) widths.push(width);
+		widths.push(1024);
+		for (const width of widths) {
 			await page.setViewportSize({ width, height: 900 });
 			await sleep(250);
 			const strip = await topBarFits(page, `${width} wide moves`);
 			counts.push([width, strip.funds?.filter((f) => f.shown).length]);
 		}
 		check(
-			'narrowing 1920 to 1280, the funds shown never grow in number, and some drop',
-			counts.every(([, n], i) => i === 0 || n <= counts[i - 1][1]) && counts.at(-1)[1] < counts[0][1],
+			'narrowing 1920 to 1024, the funds shown never grow in number and all 4 fit at 1280',
+			counts.every(([, n], i) => i === 0 || n <= counts[i - 1][1]) &&
+				counts.find(([w]) => w === 1280)?.[1] === 4 &&
+				counts.at(-1)[1] >= 1,
 			counts
 		);
 		await page.close();
@@ -5422,19 +5575,19 @@ async function suiteTopBar(browser) {
 /* ---- Run --------------------------------------------------------------- */
 
 /**
- * The rail's context (#204): below 1600 the right rail's three blocks — the
- * index funds, the open name against its market, rates — continue under the
- * watchlist, in that order, before the movers; from 1600 they are the right
- * rail's and not drawn twice. A list of twenty scrolls them along, and the
- * open name's row, fifteenth, is reached by Tab. Below 1280 the overlay holds
- * the same column.
+ * The rail's context (#204, #484, #485): below 1280 the three market blocks —
+ * the index funds, the open name against its market, rates — continue under
+ * the watchlist in the overlay, in that order, before the movers; from 1280 up
+ * they live in `SignalInspector`'s Market tab and are not drawn under the
+ * watchlist. A list of twenty scrolls cleanly as one scroller, and the open
+ * name's row, fifteenth, is reached by Tab.
  */
 async function suiteRailContext(browser) {
-	section('Rail context · the market under the watchlist below 1600');
+	section('Rail context · the market under the watchlist below 1280');
 	const BLOCKS = ['.index-funds', '.against-market', '.rates-block'];
 	const order = (page) =>
 		page.evaluate((blocks) => {
-			const rail = document.querySelector('aside.rail:not(.right-rail)');
+			const rail = document.querySelector('aside.rail');
 			if (!rail) return null;
 			const kids = [...rail.children].map((el) =>
 				el.matches('.list') ? 'list' : el.matches('.movers') ? 'movers' : blocks.find((b) => el.matches(b)) ?? '?'
@@ -5448,20 +5601,18 @@ async function suiteRailContext(browser) {
 		await page.locator('aside.rail .list').first().waitFor({ timeout: 45000 });
 		await sleep(1500);
 		const left = await order(page);
-		const right = await page.locator('aside.right-rail').count();
-		if (width < 1600) {
-			check(`${width}px: the three blocks are under the watchlist, then the movers`, left === `list ${BLOCKS.join(' ')} movers`, { left });
-			check(`${width}px: there is no right rail`, right === 0, { right });
-		} else {
-			check(`${width}px: the watchlist rail holds the list and the movers only`, left === 'list movers', { left });
-			const inRight = await Promise.all(BLOCKS.map((b) => page.locator(`aside.right-rail ${b}`).count()));
-			check(`${width}px: the right rail holds the three blocks`, inRight.every((n) => n === 1), { inRight });
-		}
+		const inspector = page.locator('aside.inspector');
+		check(`${width}px: the watchlist rail holds the list and the movers only`, left === 'list movers', { left });
+		check(`${width}px: SignalInspector is docked on the right`, (await inspector.count()) === 1);
+		await inspector.locator('#inspector-tab-market').click();
+		await sleep(300);
+		const inInspector = await Promise.all(BLOCKS.map((b) => inspector.locator(b).count()));
+		check(`${width}px: SignalInspector Market tab holds the three blocks`, inInspector.every((n) => n === 1), { inInspector });
 		await shot(page, `rail-context-${width}`);
 		await page.close();
 	}
 
-	/* Twenty names, the open one fifteenth. */
+	/* Twenty names, the open one fifteenth: docked at 1440 (list + movers) and overlay at 1024 (list + context + movers). */
 	const twenty = ['NVDA', 'MSFT', 'TSLA', 'AMD', 'JPM', 'XOM', 'SPY', 'GOOGL', 'AMZN', 'META', 'AVGO', 'KO', 'COST', 'WMT', 'AAPL', 'NFLX', 'LLY', 'V', 'MA', 'BRK.B'];
 	const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 	await ctx.addInitScript((l) => {
@@ -5475,21 +5626,21 @@ async function suiteRailContext(browser) {
 	await open(page, '/terminal/AAPL');
 	await page.locator('aside.rail .rows .row').nth(19).waitFor({ timeout: 45000 });
 	const geo = await page.evaluate(() => {
-		const rail = document.querySelector('aside.rail:not(.right-rail)');
+		const rail = document.querySelector('aside.rail');
 		const rows = rail.querySelectorAll('.rows .row');
-		const funds = rail.querySelector('.index-funds');
+		const movers = rail.querySelector('.movers');
 		return {
 			rows: rows.length,
 			scrolls: rail.scrollHeight > rail.clientHeight + 1,
 			overflowY: getComputedStyle(rail).overflowY,
-			below: funds ? funds.getBoundingClientRect().top >= rows[rows.length - 1].getBoundingClientRect().bottom : false,
+			below: movers ? movers.getBoundingClientRect().top >= rows[rows.length - 1].getBoundingClientRect().bottom : false,
 			nested: [...rail.querySelectorAll('*')].filter((el) => {
 				const o = getComputedStyle(el).overflowY;
 				return (o === 'auto' || o === 'scroll') && el.scrollHeight > el.clientHeight + 1;
 			}).length
 		};
 	});
-	check('twenty names: the rail is one scroller with the context below the list', geo.rows === 20 && geo.scrolls && geo.below && geo.nested === 0, geo);
+	check('twenty names at 1440: the rail is one scroller with movers below the list', geo.rows === 20 && geo.scrolls && geo.below && geo.nested === 0, geo);
 
 	// Tab from the list's first row until the open name's row holds focus.
 	await page.locator('aside.rail .rows .row button.hit').first().focus();
@@ -5500,7 +5651,7 @@ async function suiteRailContext(browser) {
 	}
 	const seen = await page.evaluate(() => {
 		const el = document.activeElement;
-		const rail = document.querySelector('aside.rail:not(.right-rail)');
+		const rail = document.querySelector('aside.rail');
 		if (!el || !rail) return false;
 		const a = el.getBoundingClientRect();
 		const r = rail.getBoundingClientRect();
@@ -5509,23 +5660,55 @@ async function suiteRailContext(browser) {
 	check('twenty names: the open name\'s row is reached by Tab and scrolled into view', reached && seen, { reached, seen });
 	await page.evaluate(() => document.querySelector('aside.rail')?.scrollTo(0, 1e6));
 	await shot(page, 'rail-context-twenty');
+
+	// At 1024 (below 1280), the overlay holds the 20-name list with the three context blocks below it in one scroller.
+	await page.setViewportSize({ width: 1024, height: 900 });
+	await sleep(400);
+	await page.locator('button[aria-label="Open watchlist"]').first().click();
+	await page.locator('aside.rail .rows .row').nth(19).waitFor({ timeout: 15000 });
+	await sleep(300);
+	const overlayGeo = await page.evaluate(() => {
+		const rail = document.querySelector('aside.rail');
+		const rows = rail.querySelectorAll('.rows .row');
+		const funds = rail.querySelector('.index-funds');
+		return {
+			rows: rows.length,
+			scrolls: rail.scrollHeight > rail.clientHeight + 1,
+			below: funds ? funds.getBoundingClientRect().top >= rows[rows.length - 1].getBoundingClientRect().bottom : false,
+			nested: [...rail.querySelectorAll('*')].filter((el) => {
+				const o = getComputedStyle(el).overflowY;
+				return (o === 'auto' || o === 'scroll') && el.scrollHeight > el.clientHeight + 1;
+			}).length
+		};
+	});
+	check(
+		'twenty names at 1024: the overlay rail is one scroller with the context below the list',
+		overlayGeo.rows === 20 && overlayGeo.scrolls && overlayGeo.below && overlayGeo.nested === 0,
+		overlayGeo
+	);
 	await ctx.close();
 
-	/* The overlay holds the same column. */
-	const narrow = await browser.newPage({ viewport: { width: 820, height: 1180 } });
-	await open(narrow, '/terminal/AAPL');
-	await narrow.locator('button[aria-controls], button[aria-expanded]').first().waitFor({ timeout: 45000 });
-	const toggle = narrow.locator('button[aria-label*="atchlist"]').first();
-	if (await toggle.count()) {
-		await toggle.click();
-		await sleep(800);
-		const left = await order(narrow);
-		check('820px: the overlay holds the watchlist, the three blocks and the movers', left === `list ${BLOCKS.join(' ')} movers`, { left });
-		await shot(narrow, 'rail-context-overlay-820');
-	} else {
-		check('820px: the watchlist toggle is present', false, 'no toggle');
+	/* Below 1280 the overlay holds the watchlist, the three blocks and the movers, with no inspector. */
+	for (const [width, height] of [
+		[1024, 900],
+		[820, 1180]
+	]) {
+		const narrow = await browser.newPage({ viewport: { width, height } });
+		await open(narrow, '/terminal/AAPL');
+		await narrow.locator('button[aria-controls], button[aria-expanded]').first().waitFor({ timeout: 45000 });
+		check(`${width}px: there is no SignalInspector`, (await narrow.locator('aside.inspector').count()) === 0);
+		const toggle = narrow.locator('button[aria-label*="atchlist"]').first();
+		if (await toggle.count()) {
+			await toggle.click();
+			await sleep(800);
+			const left = await order(narrow);
+			check(`${width}px: the overlay holds the watchlist, the three blocks and the movers`, left === `list ${BLOCKS.join(' ')} movers`, { left });
+			await shot(narrow, `rail-context-overlay-${width}`);
+		} else {
+			check(`${width}px: the watchlist toggle is present`, false, 'no toggle');
+		}
+		await narrow.close();
 	}
-	await narrow.close();
 }
 
 /**
@@ -5727,7 +5910,7 @@ async function suiteChain(browser) {
 	await none.locator('#drawer-tab-overview').waitFor({ timeout: 20000 });
 	await sleep(2500);
 	// Settled with no chain is hidden like a failure (owner, 25 November 2026).
-	const noneTabs = await none.locator('[role="tab"]').count();
+	const noneTabs = await none.locator('[role="tablist"][aria-label="Drawer panels"] [role="tab"]').count();
 	check(
 		'a name with no listed options has no Option Chain tab',
 		(await none.locator('#drawer-tab-chain').count()) === 0 && noneTabs === DRAWER_TABS.length - 1,
@@ -5759,7 +5942,9 @@ async function suiteChain(browser) {
 		await open(refused, '/terminal/AAPL');
 		await refused.locator('#drawer-tab-overview').waitFor({ timeout: 20000 });
 		await sleep(2500);
-		const tabs = await refused.locator('[role="tab"]').evaluateAll((els) => els.map((e) => ({ id: e.id, tabindex: e.tabIndex })));
+		const tabs = await refused
+			.locator('[role="tablist"][aria-label="Drawer panels"] [role="tab"]')
+			.evaluateAll((els) => els.map((e) => ({ id: e.id, tabindex: e.tabIndex })));
 		check(`failed at ${width}: the Option Chain tab is not in the bar`, !tabs.some((t) => t.id === 'drawer-tab-chain'), tabs);
 		check(`failed at ${width}: the other five tabs are`, tabs.length === DRAWER_TABS.length - 1, tabs);
 		check(`failed at ${width}: exactly one tab is in the tab order`, tabs.filter((t) => t.tabindex === 0).length === 1, tabs);
@@ -5808,7 +5993,7 @@ const SHARE_CARDS = [
 	{
 		name: 'company',
 		path: '/terminal/AAPL',
-		open: (page) => page.locator('section.read button[aria-haspopup="dialog"][aria-label^="Share"]').click()
+		open: (page) => page.locator(':is(section.read, aside.inspector) button[aria-haspopup="dialog"][aria-label^="Share"]').click()
 	},
 	{
 		// The same card on the toolbar's 1D: the session, under "Today" (2026-11-23).
@@ -5816,7 +6001,7 @@ const SHARE_CARDS = [
 		path: '/terminal/AAPL',
 		open: async (page) => {
 			await page.locator('button', { hasText: /^1D$/ }).first().click();
-			await page.locator('section.read button[aria-haspopup="dialog"][aria-label^="Share"]').click();
+			await page.locator(':is(section.read, aside.inspector) button[aria-haspopup="dialog"][aria-label^="Share"]').click();
 		}
 	},
 	{
@@ -5968,7 +6153,11 @@ async function suiteNotes(browser) {
 		}
 		await sleep(500);
 
-		const tabs = await page.evaluate(() => [...document.querySelectorAll('[role="tab"]')].map((t) => t.id.replace('drawer-tab-', '')));
+		const tabs = await page.evaluate(() =>
+			[...document.querySelectorAll('[role="tablist"][aria-label="Drawer panels"] [role="tab"]')].map((t) =>
+				t.id.replace('drawer-tab-', '')
+			)
+		);
 		check(`${width}: Notes is the last tab, after Option chain`, tabs.at(-1) === 'notes' && (!tabs.includes('chain') || tabs.at(-2) === 'chain'), tabs);
 		check(
 			`${width}: the Notes tab is selected`,
