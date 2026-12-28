@@ -5,13 +5,17 @@
 	import { page } from '$app/state';
 	import ViewHeader from '$lib/ui/ViewHeader.svelte';
 	import ViewScroll from '$lib/ui/ViewScroll.svelte';
+	import SidebarSimple from 'phosphor-svelte/lib/SidebarSimple';
 	import FilterBar from '$lib/screener/FilterBar.svelte';
 	import ScreenerTable from '$lib/screener/ScreenerTable.svelte';
+	import PreviewDrawer from '$lib/screener/PreviewDrawer.svelte';
 	import NoMatches from '$lib/screener/NoMatches.svelte';
 	import { COLUMNS, usesLegacySpelling } from '$lib/domain/marketScreen';
+	import type { ScreenerName } from '$lib/domain/screenerQuery';
 	import { sessionDay } from '$lib/domain/session';
 	import { screener } from '$lib/state/screener.svelte';
 	import { selection } from '$lib/state/selection.svelte';
+	import { viewport } from '$lib/state/viewport.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
@@ -82,8 +86,27 @@
 	const first = $derived(screener.result ? (screener.result.page - 1) * screener.result.pageSize + 1 : 0);
 	const last = $derived(screener.result ? Math.min(screener.result.total, first + screener.result.rows.length - 1) : 0);
 
-	// Cross-view rule: picking a name here sets the symbol *and* returns to
-	// the terminal.
+	/*
+	 * Desktop Quick-Preview Drawer state (#492): clicking a row at `>= 1280px`
+	 * previews its Signal Read, 3M sparkline, and metrics in place without
+	 * navigating away or disturbing filters, sort, page, or scroll position.
+	 * `activeRow` reads the freshest matching row from `screener.rows` so 20s
+	 * reprices update the preview, falling back to the selected snapshot if
+	 * filters or paging move that symbol off the current page.
+	 */
+	let previewOpen = $state(true);
+	let selectedRow = $state<ScreenerName | null>(null);
+	const activeRow = $derived(
+		selectedRow ? (screener.rows.find((r) => r.sym === selectedRow!.sym) ?? selectedRow) : null
+	);
+
+	function onselect(row: ScreenerName) {
+		selectedRow = row;
+		previewOpen = true;
+	}
+
+	// Cross-view rule: opening a name (double-click, CTA, or narrow viewport tap)
+	// sets the symbol *and* navigates to the terminal.
 	function onopen(symbol: string) {
 		selection.select(symbol);
 		goto(`/terminal/${symbol}`);
@@ -97,31 +120,55 @@
 	the filters scroll away, the table's column heads stay stuck to its top,
 	and the pager and the footnote are the end of the scroll.
 -->
-<ViewScroll>
-	<!-- Two islands (#193): the query — the sentence and the filters that
-	     make it — and the results. -->
-	<section class="island query" aria-label="Query">
-	<ViewHeader eyebrow={tag ? `Screener · ${tag}` : 'Screener'} {sentence} {note} />
+{#snippet previewToggle()}
+	{#if viewport.inspectorDock}
+		<button
+			type="button"
+			class="preview-toggle"
+			aria-pressed={previewOpen}
+			aria-label={previewOpen ? 'Hide quick preview' : 'Show quick preview'}
+			onclick={() => (previewOpen = !previewOpen)}
+		>
+			<SidebarSimple size={15} aria-hidden="true" />
+			<span>{previewOpen ? 'Hide preview' : 'Preview'}</span>
+		</button>
+	{/if}
+{/snippet}
 
-	<FilterBar />
+<ViewScroll>
+	<!-- Query header & filters across the top, then the split body below (#492). -->
+	<section class="island query" aria-label="Query">
+		<ViewHeader
+			eyebrow={tag ? `Screener · ${tag}` : 'Screener'}
+			{sentence}
+			{note}
+			action={viewport.inspectorDock ? previewToggle : undefined}
+		/>
+
+		<FilterBar />
 	</section>
 
-	<section class="island results" aria-label="Results">
+	<div class="body-split">
+		<section class="island results" aria-label="Results">
 
-	{#if screener.invalid}
-		<ErrorPanel title="This screen’s link is malformed" detail={screener.invalid} onretry={() => nav(screener.resetHref())} />
-	{:else if screener.error && !screener.result}
-		<ErrorPanel title="The screener is unavailable" detail={screener.error} onretry={() => screener.load(true)} />
-	{:else if !screener.result}
-		<div class="loading">
-			{#each Array(12) as _, i (i)}
-				<Skeleton height="44px" />
-			{/each}
-		</div>
-	{:else if screener.result.total === 0}
-		<NoMatches />
-	{:else}
-		<ScreenerTable {onopen} />
+		{#if screener.invalid}
+			<ErrorPanel title="This screen’s link is malformed" detail={screener.invalid} onretry={() => nav(screener.resetHref())} />
+		{:else if screener.error && !screener.result}
+			<ErrorPanel title="The screener is unavailable" detail={screener.error} onretry={() => screener.load(true)} />
+		{:else if !screener.result}
+			<div class="loading">
+				{#each Array(12) as _, i (i)}
+					<Skeleton height="44px" />
+				{/each}
+			</div>
+		{:else if screener.result.total === 0}
+			<NoMatches />
+		{:else}
+			<ScreenerTable
+				selectedSymbol={viewport.inspectorDock && previewOpen ? activeRow?.sym : undefined}
+				onselect={viewport.inspectorDock ? onselect : undefined}
+				{onopen}
+			/>
 		<nav class="pager" aria-label="Pages">
 			<button
 				class="step"
@@ -161,7 +208,12 @@
 				>{/if}
 		</p>
 	{/if}
-	</section>
+		</section>
+
+		{#if viewport.inspectorDock && previewOpen}
+			<PreviewDrawer row={activeRow} onclose={() => (previewOpen = false)} />
+		{/if}
+	</div>
 </ViewScroll>
 
 <style>
@@ -169,15 +221,63 @@
 		flex: none;
 	}
 
+	.preview-toggle {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: max(28px, var(--target));
+		padding: 0 10px;
+		border-radius: var(--r-control);
+		background: var(--raised);
+		box-shadow: inset 0 0 0 1px var(--ink-line-faint);
+		font-size: var(--text-small);
+		color: var(--ink-secondary);
+		white-space: nowrap;
+		transition:
+			background var(--dur-hover) var(--ease),
+			color var(--dur-hover) var(--ease),
+			box-shadow var(--dur-hover) var(--ease);
+	}
+
+	.preview-toggle:hover {
+		background: var(--surface-hover);
+		color: var(--ink-body);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
+	}
+
+	.preview-toggle[aria-pressed='true'] {
+		background: var(--surface-active);
+		color: var(--ink-body);
+		box-shadow: inset 0 0 0 1px var(--ink-line);
+	}
+
+	.body-split {
+		flex: 1;
+		display: flex;
+		gap: var(--island-gap);
+		min-width: 0;
+		min-height: 0;
+		background: var(--seam);
+	}
+
 	.results {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
+		min-width: 0;
 		min-height: 0;
 		overflow: clip;
 	}
 
 	@media (max-width: 767px) {
+		.body-split {
+			flex: none;
+			display: block;
+			background: var(--panel);
+			overflow: visible;
+		}
+
 		.results {
 			flex: none;
 			overflow: visible;
