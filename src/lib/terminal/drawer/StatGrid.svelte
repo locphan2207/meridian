@@ -38,28 +38,41 @@
 	let { label, cells, pending = false }: Props = $props();
 </script>
 
-<dl class="tiles" aria-label={label}>
-	{#each cells as cell (cell.k)}
-		<div class="tile">
-			<dt>{cell.k}</dt>
-			{#if pending}
-				<dd class="loading"><Skeleton width="64px" height="14px" /></dd>
-			{:else if cell.failed}
-				<dd class="failed" title={cell.why}>Unavailable</dd>
-			{:else}
-				<dd>
-					{cell.v}{#if cell.aside}<span class="aside" data-dir={cell.aside.dir}>{cell.aside.v}</span>{/if}
-				</dd>
-			{/if}
-		</div>
-	{/each}
-</dl>
+<div class="grid-scope">
+	<dl class="tiles" aria-label={label}>
+		{#each cells as cell (cell.k)}
+			<div class="tile">
+				<dt>{cell.k}</dt>
+				{#if pending}
+					<dd class="loading"><Skeleton width="64px" height="14px" /></dd>
+				{:else if cell.failed}
+					<dd class="failed" title={cell.why}>Unavailable</dd>
+				{:else}
+					<dd>
+						{cell.v}{#if cell.aside}<span class="aside" data-dir={cell.aside.dir}>{cell.aside.v}</span>{/if}
+					</dd>
+				{/if}
+			</div>
+		{/each}
+	</dl>
+</div>
 
 <style>
+	.grid-scope {
+		container-type: inline-size;
+		min-width: 0;
+	}
+
+	/*
+	 * Balanced against Key statistics' ten tiles (#518): five columns (2×5) from
+	 * 750px of container width up (1440 with both sidebars docked is ~785px,
+	 * 1024 and 1600+ are wider) and two columns (5×2) below it, avoiding the
+	 * three-column wrap that orphaned Average volume alone on row 4.
+	 */
 	.tiles {
 		margin: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 8px;
 	}
 
@@ -69,6 +82,24 @@
 		padding: 12px 14px;
 		border-radius: var(--r-tile);
 		background: var(--raised);
+	}
+
+	@container (min-width: 750px) {
+		.tiles {
+			grid-template-columns: repeat(5, minmax(0, 1fr));
+		}
+	}
+
+	@container (min-width: 750px) and (max-width: 919px) {
+		.tile {
+			padding: 11px 12px;
+		}
+
+		.aside {
+			display: block;
+			margin-left: 0;
+			margin-top: 2px;
+		}
 	}
 
 	dt {
@@ -112,13 +143,10 @@
 		color: var(--down-text);
 	}
 
-	/* A phone's two-up (below 768): the column floor drops so two tiles fit
-	   across a 360px screen (a 328px content width is two 148s and a gap), and
-	   the tile tightens to suit. From 768 the floor is 200, as it was. An odd
-	   last tile stays one column wide, never stretched across. */
+	/* A phone's two-up (below 768): tighter padding and figure size so two tiles
+	   fit across a 360px screen with zero clipping. */
 	@media (max-width: 767px) {
 		.tiles {
-			grid-template-columns: repeat(auto-fill, minmax(min(148px, 100%), 1fr));
 			gap: 6px;
 		}
 

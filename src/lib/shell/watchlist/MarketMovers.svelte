@@ -28,36 +28,47 @@
 	const tag = $derived(closeTag(tape.overview?.session, tape.overview?.lastSession));
 	const gainers = $derived(ranked.slice(0, 5));
 	const losers = $derived(ranked.slice(-5).reverse());
+
+	let side = $state<'gainers' | 'losers'>('gainers');
+	const rows = $derived(side === 'gainers' ? gainers : losers);
+	const dir = $derived<'up' | 'down'>(side === 'gainers' ? 'up' : 'down');
 </script>
 
 <section class="movers island" aria-label="{MAP_UNIVERSE} movers">
-	<!-- "Movers" is said by the two columns under it; the room goes to which
-	     index and which session, which are the things that could be wrong. -->
+	<!-- The heading names the index and session; the segmented toggle below
+	     switches between gainers and losers so symbols and percentages never
+	     collide inside the narrow watchlist rail (#518). -->
 	<a class="section-label heading" href="/map">
 		{tag ? `${MAP_UNIVERSE} · ${tag}` : `${MAP_UNIVERSE} movers`}
 		<span class="more" aria-hidden="true">→</span>
 	</a>
 
-	<div class="cols">
-		<div class="col">
-			<span class="col-label" data-dir="up">Gainers</span>
-			{#each gainers as row (row.symbol)}
-				<button class="line" onclick={() => onselect(row.symbol)}>
-					<span>{row.symbol}</span>
-					<span class="pct" data-dir="up">{pctOr(row.pct)}</span>
-				</button>
-			{/each}
-		</div>
+	<div class="toggle" role="group" aria-label="Mover direction">
+		<button
+			type="button"
+			class="seg"
+			aria-pressed={side === 'gainers'}
+			onclick={() => (side = 'gainers')}
+		>
+			Gainers
+		</button>
+		<button
+			type="button"
+			class="seg"
+			aria-pressed={side === 'losers'}
+			onclick={() => (side = 'losers')}
+		>
+			Losers
+		</button>
+	</div>
 
-		<div class="col">
-			<span class="col-label" data-dir="down">Losers</span>
-			{#each losers as row (row.symbol)}
-				<button class="line" onclick={() => onselect(row.symbol)}>
-					<span>{row.symbol}</span>
-					<span class="pct" data-dir="down">{pctOr(row.pct)}</span>
-				</button>
-			{/each}
-		</div>
+	<div class="rows">
+		{#each rows as row (row.symbol)}
+			<button type="button" class="line" onclick={() => onselect(row.symbol)}>
+				<span class="sym">{row.symbol}</span>
+				<span class="pct" data-dir={dir}>{pctOr(row.pct)}</span>
+			</button>
+		{/each}
 	</div>
 </section>
 
@@ -66,6 +77,7 @@
 	.movers {
 		flex: none;
 		background: var(--panel-chrome);
+		padding-bottom: 6px;
 	}
 
 	/* The heading and each line are a target's height and no more (#189):
@@ -93,35 +105,64 @@
 		color: var(--ink-body);
 	}
 
-	.cols {
+	/* Segmented Gainers | Losers switch on the raised track, chosen by surface
+	   and weight (#446 A2, #518). Each button clears `--target` at every width. */
+	.toggle {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 0 8px;
-		padding: 0 12px 10px;
+		gap: 2px;
+		margin: 4px 12px 6px;
+		padding: 2px;
+		border-radius: var(--r-field);
+		background: var(--raised);
 	}
 
-	.col {
+	.seg {
+		min-height: var(--target);
+		padding: 0 8px;
+		border-radius: var(--r-control);
+		font-size: var(--text-small);
+		color: var(--ink-secondary);
+		transition:
+			background var(--dur-hover) var(--ease),
+			color var(--dur-hover) var(--ease);
+	}
+
+	.seg:hover {
+		color: var(--ink-body);
+	}
+
+	.seg[aria-pressed='true'] {
+		background: var(--surface-active);
+		color: var(--ink-body);
+		font-weight: 500;
+	}
+
+	.rows {
 		display: flex;
 		flex-direction: column;
-	}
-
-	.col-label {
-		font-family: var(--font-num);
-		font-size: var(--text-micro);
 	}
 
 	.line {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
+		gap: 12px;
 		min-height: var(--target);
+		padding: 0 12px;
 		font-size: var(--text-small);
 		text-align: left;
 		transition: background var(--dur-hover) var(--ease);
 	}
 
+	.sym {
+		font-weight: 500;
+		color: var(--ink-body);
+	}
+
 	.pct {
 		font-family: var(--font-num);
+		white-space: nowrap;
 	}
 
 	.line:hover {

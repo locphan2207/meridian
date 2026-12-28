@@ -8,12 +8,12 @@
 		type HoverBar,
 		REGULAR_WINDOW,
 		baselineOf,
+		calibratedPriceTicks,
 		chartWindow,
 		intradayDay,
 		moveBasis,
 		pointLabel,
 		positions,
-		priceTicks,
 		timeTicks
 	} from '$lib/domain/chart';
 	import {
@@ -31,8 +31,7 @@
 		pointNote,
 		priceDomain,
 		stackLabel,
-		stackPins,
-		ticksClearOfTag
+		stackPins
 	} from '$lib/domain/chartOverlays';
 	import {
 		DEFAULT_MORPH_SAMPLES,
@@ -450,25 +449,29 @@
 	);
 	const hasPost = $derived(coords.length > sessionEnd);
 
-	/* About one price label per 44px of plot, so the shorter chart does not
-	   stack labels into each other: four at both heights it is drawn at. */
-	const yTicks = $derived(
-		priceTicks(bounds.lo, bounds.hi, Math.max(2, Math.floor((plotBottom - TOP) / 44)))
-	);
-
-	/* ---- The evidence (#205) -------------------------------------------- */
+	/* ---- The evidence (#205) & calibrated price axis (#518) ------------- */
 
 	/** The last price's tag on the axis: where it sits. Daily ranges only. */
 	const tagY = $derived(overlays && last ? yAt(last.close) : undefined);
 	/**
-	 * The tick labels drawn: all of them, less any the tag would touch — half
-	 * the tag (`TAG_HALF`) and half a label apart. Every grid line stays.
+	 * Calibrated price ticks and visible labels: evaluates nice steps against
+	 * the plot's measured height and the current price tag's clearance so the
+	 * vertical axis consistently keeps 3–4 readable labels without colliding
+	 * with the tag (`domain/chart.ts`). Every tick's grid line stays.
 	 */
 	const TAG_HALF = 11;
 	const LABEL_HALF_HEIGHT = 7;
-	const tickLabels = $derived(
-		tagY === undefined ? yTicks : ticksClearOfTag(yTicks, yAt, tagY, TAG_HALF + LABEL_HALF_HEIGHT)
+	const yAxis = $derived(
+		calibratedPriceTicks(bounds.lo, bounds.hi, {
+			plotHeight: plotBottom - TOP,
+			top: TOP,
+			minGap: plotBottom - TOP < 150 ? 20 : 26,
+			tagY,
+			tagClearance: TAG_HALF + LABEL_HALF_HEIGHT
+		})
 	);
+	const yTicks = $derived(yAxis.ticks);
+	const tickLabels = $derived(yAxis.labels);
 
 	/** A mean as a path, broken where it has no value rather than bridged. */
 	const meanPath = (values: (number | undefined)[]) => {
