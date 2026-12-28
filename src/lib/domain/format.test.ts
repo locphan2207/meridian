@@ -61,6 +61,25 @@ describe('absent-safe wrappers', () => {
 		expect(signedOr(-4.28)).toBe('−4.28');
 		expect(pctOr(2.36)).toBe('+2.36%');
 	});
+
+	it('normalizes negative zero and tiny negatives that round to zero', () => {
+		expect(pctOr(-0)).toBe('+0.00%');
+		expect(pctOr(-0.001)).toBe('+0.00%');
+		expect(pctOr(-0.004)).toBe('+0.00%');
+		expect(pctOr(-0.04, 1)).toBe('+0.0%');
+		expect(pctOr(-0.01)).toBe('−0.01%');
+
+		expect(signedOr(-0)).toBe('+0.00');
+		expect(signedOr(-0.004)).toBe('+0.00');
+		expect(signedOr(-0.01)).toBe('−0.01');
+
+		expect(numOr(-0)).toBe('0.00');
+		expect(numOr(-0.004)).toBe('0.00');
+		expect(numOr(-0.4, 0)).toBe('0');
+
+		expect(usd(-0)).toBe('$0');
+		expect(usd(-0.4)).toBe('$0');
+	});
 });
 
 describe('cap and marketCap take different units', () => {

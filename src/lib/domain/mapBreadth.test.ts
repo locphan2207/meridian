@@ -99,6 +99,8 @@ describe('moveTone', () => {
 		expect(moveTone(-0.01)).toBe('down');
 		expect(moveTone(0)).toBeUndefined();
 		expect(moveTone(-0)).toBeUndefined();
+		expect(moveTone(-0.001)).toBeUndefined();
+		expect(moveTone(0.004)).toBeUndefined();
 		expect(moveTone(undefined)).toBeUndefined();
 		expect(moveTone(Number.NaN)).toBeUndefined();
 	});

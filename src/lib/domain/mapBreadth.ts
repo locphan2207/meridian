@@ -17,9 +17,11 @@ import type { ApiOverview, ApiSectorHeat } from '$lib/data/api';
 
 export type MoveTone = 'up' | 'down' | undefined;
 
-/** Direction tone for a price move: flat (`0`) and absent (`undefined`) carry no colour. */
+/** Direction tone for a price move: flat (`0` or rounding to `0.00%`) and absent carry no color. */
 export function moveTone(pct: number | undefined): MoveTone {
-	if (pct === undefined || !Number.isFinite(pct) || pct === 0) return undefined;
+	if (pct === undefined || !Number.isFinite(pct) || Number(Math.abs(pct).toFixed(2)) === 0) {
+		return undefined;
+	}
 	return pct > 0 ? 'up' : 'down';
 }
 

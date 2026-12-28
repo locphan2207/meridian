@@ -39,9 +39,9 @@
 
 	let width = $state(0);
 
-	const H = 132;
-	const TOP = 26;
-	const BOTTOM = 98;
+	const H = 108;
+	const TOP = 20;
+	const BOTTOM = 76;
 	const PAD = 28;
 
 	/** Domain padded to a quarter point either side, so a flat path is not a line on the axis. */
@@ -135,7 +135,7 @@
 	.panel {
 		display: flex;
 		flex-direction: column;
-		padding: 16px 20px;
+		padding: 14px 18px;
 		min-width: 0;
 		background: var(--panel);
 	}
@@ -160,16 +160,16 @@
 	}
 
 	.plot {
-		flex: 1;
+		flex: none;
 		min-width: 0;
-		margin-top: 4px;
+		margin-top: 2px;
 	}
 
 	.disclosure {
 		margin: 0;
-		padding-top: 8px;
+		padding-top: 6px;
 		font-size: var(--text-caption);
-		line-height: 1.5;
+		line-height: 1.45;
 		color: var(--ink-secondary);
 		max-width: 68ch;
 		text-wrap: pretty;

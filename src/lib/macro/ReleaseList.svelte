@@ -349,6 +349,8 @@
 		flex-direction: column;
 		min-height: 0;
 		overflow-y: auto;
+		padding-bottom: 12px;
+		scroll-padding-bottom: 12px;
 	}
 
 	.day {
@@ -381,7 +383,9 @@
 
 	.row {
 		align-items: center;
-		min-height: 34px;
+		min-height: 36px;
+		padding-top: 4px;
+		padding-bottom: 4px;
 		border-top: 1px solid var(--ink-line-faint);
 		font-size: var(--text-row);
 	}

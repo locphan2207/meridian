@@ -1,16 +1,23 @@
 /**
- * Pure geometry and label derivations for the desktop Liquid Glass navigation
- * capsule dock (`src/lib/shell/NavRail.svelte`, #515).
+ * Pure geometry and label derivations for the Liquid Glass navigation capsule
+ * docks — desktop vertical `NavRail.svelte` (#515) and mobile horizontal
+ * `BottomTabs.svelte` (#521).
  *
  * Kept free of Svelte and DOM imports so route matching, active sliding-lens
  * offsets, and Plus lock tooltip/accessibility copy are unit-tested directly.
  */
 
-/** Circular destination button diameter inside the vertical capsule, in CSS px. */
+/** Circular destination button diameter inside the vertical desktop capsule, in CSS px. */
 export const NAV_ITEM_SIZE_PX = 40;
 
-/** Vertical gap between adjacent circular destination buttons, in CSS px. */
+/** Vertical gap between adjacent circular destination buttons in the desktop capsule, in CSS px. */
 export const NAV_ITEM_GAP_PX = 4;
+
+/** Circular destination touch-target diameter inside the horizontal mobile capsule, in CSS px. */
+export const DOCK_ITEM_SIZE_PX = 44;
+
+/** Horizontal gap between adjacent circular destination buttons in the mobile capsule, in CSS px. */
+export const DOCK_ITEM_GAP_PX = 6;
 
 export interface NavMatchItem {
 	readonly match: string;
@@ -31,9 +38,10 @@ export function activeNavIndex(pathname: string, items: readonly NavMatchItem[])
 }
 
 /**
- * Vertical `translateY` offset in CSS pixels for the sliding active lens inside
- * the capsule. Safely clamps negative or non-finite indices (`-1` when no
- * destination is active) to `0` while CSS hides the lens via opacity.
+ * Axis offset (`translateY` in desktop `NavRail`, `translateX` in mobile
+ * `BottomTabs`) in CSS pixels for the sliding active lens inside the capsule.
+ * Safely clamps negative or non-finite indices (`-1` when no destination is
+ * active) to `0` while CSS hides the lens via opacity.
  */
 export function navLensOffsetPx(
 	index: number,

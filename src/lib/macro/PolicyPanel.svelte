@@ -90,7 +90,7 @@
 			<li><Diamond tone="ink" />Carries projections</li>
 			<li><Diamond tone="ink" />Press conference</li>
 		{:else if next}
-			<li class="plain">Decision only</li>
+			<li class="plain">Rate decision</li>
 		{/if}
 		{#if next?.note}
 			<li class="plain">{next.note}</li>
@@ -104,7 +104,7 @@
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		padding: 16px 18px;
+		padding: 14px 16px;
 		background: var(--panel);
 	}
 
@@ -116,7 +116,7 @@
 	}
 
 	.hero {
-		margin: 8px 0 0;
+		margin: 6px 0 0;
 		font-family: var(--font-display);
 		font-size: calc(38px * var(--type-scale) + var(--type-lift));
 		font-weight: 500;
@@ -126,7 +126,7 @@
 	}
 
 	.hero-loading {
-		padding: 8px 0 4px;
+		padding: 6px 0 4px;
 	}
 
 	.unit {
@@ -135,17 +135,20 @@
 	}
 
 	.caption {
-		margin: 6px 0 0;
+		margin: 5px 0 0;
 		font-size: var(--text-caption);
 		color: var(--ink-label);
 	}
 
+	/* Anchored directly below the caption with a hairline rule rather than
+	   `margin-top: auto` so the card never opens a ~120px void beside MedianPath (#519). */
 	.rates {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 12px;
-		margin: auto 0 0;
-		padding-top: 16px;
+		margin: 14px 0 0;
+		padding-top: 12px;
+		border-top: 1px solid var(--ink-line-faint);
 	}
 
 	.rates dd {
@@ -168,8 +171,9 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
-		margin: auto 0 0;
-		padding: 16px 0 0;
+		margin: 14px 0 0;
+		padding: 12px 0 0;
+		border-top: 1px solid var(--ink-line-faint);
 		list-style: none;
 		font-size: var(--text-ui);
 	}

@@ -218,13 +218,24 @@
 
 	$effect(() => {
 		if (!tabbar) return;
-		const observer = new ResizeObserver(measure);
+		let active = true;
+		const update = () => {
+			if (active) measure();
+		};
+		update();
+		const frame = requestAnimationFrame(update);
+		const observer = new ResizeObserver(update);
 		observer.observe(tabbar);
 		for (const tab of tabs) {
 			const button = tabButtons[tab];
 			if (button) observer.observe(button);
 		}
-		return () => observer.disconnect();
+		void document.fonts?.ready.then(update);
+		return () => {
+			active = false;
+			cancelAnimationFrame(frame);
+			observer.disconnect();
+		};
 	});
 
 	function onTabKeydown(event: KeyboardEvent, index: number) {
@@ -700,21 +711,45 @@
 		}
 
 		.tabbar[data-more-right] {
-			mask-image: linear-gradient(to right, var(--panel) calc(100% - 64px), transparent);
+			--tabbar-mask: linear-gradient(
+				to right,
+				black 0,
+				black calc(100% - 64px),
+				rgb(0 0 0 / 0.55) calc(100% - 36px),
+				rgb(0 0 0 / 0.14) calc(100% - 14px),
+				transparent calc(100% - 2px)
+			);
+			-webkit-mask-image: var(--tabbar-mask);
+			mask-image: var(--tabbar-mask);
 		}
 
 		.tabbar[data-more-left] {
-			mask-image: linear-gradient(to left, var(--panel) calc(100% - 40px), transparent);
+			--tabbar-mask: linear-gradient(
+				to right,
+				transparent 2px,
+				rgb(0 0 0 / 0.14) 12px,
+				rgb(0 0 0 / 0.55) 26px,
+				black 44px,
+				black 100%
+			);
+			-webkit-mask-image: var(--tabbar-mask);
+			mask-image: var(--tabbar-mask);
 		}
 
 		.tabbar[data-more-left][data-more-right] {
-			mask-image: linear-gradient(
+			--tabbar-mask: linear-gradient(
 				to right,
-				transparent,
-				var(--panel) 40px,
-				var(--panel) calc(100% - 64px),
-				transparent
+				transparent 2px,
+				rgb(0 0 0 / 0.14) 12px,
+				rgb(0 0 0 / 0.55) 26px,
+				black 44px,
+				black calc(100% - 64px),
+				rgb(0 0 0 / 0.55) calc(100% - 36px),
+				rgb(0 0 0 / 0.14) calc(100% - 14px),
+				transparent calc(100% - 2px)
 			);
+			-webkit-mask-image: var(--tabbar-mask);
+			mask-image: var(--tabbar-mask);
 		}
 	}
 
