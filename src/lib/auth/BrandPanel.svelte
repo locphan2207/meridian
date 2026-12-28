@@ -174,7 +174,7 @@
 	const anyCard = $derived(tapePending || tapeDrawable || readPending || readDrawable);
 </script>
 
-<section class="brand island" aria-label="What Meridian is saying right now">
+<section class="brand" aria-label="What Meridian is saying right now">
 	<svg class="orbit" aria-hidden="true" width="560" height="560" viewBox="0 0 560 560" fill="none">
 		<circle cx="280" cy="280" r="279" />
 		<path d="M0 280h560" />
@@ -184,16 +184,17 @@
 		<Logo size={24} wordmarkSize={17} />
 	</a>
 
-	<div class="pitch">
-		<h1>A terminal that tells you what it thinks</h1>
-		<p>
-			Every name read on its checks into one sentence, and a map of the whole tape.{#if anyCard}{' '}This
-				is what it is saying right now.{/if}
-		</p>
-	</div>
+	<div class="editorial">
+		<div class="pitch">
+			<h1>A terminal that tells you what it thinks</h1>
+			<p>
+				Every name read on its checks into one sentence, and a map of the whole tape.{#if anyCard}{' '}This
+					is what it is saying right now.{/if}
+			</p>
+		</div>
 
-	{#if anyCard}
-		<div class="cards">
+		{#if anyCard}
+			<div class="cards">
 			{#if tapePending}
 				<div class="card" aria-hidden="true">
 					<Skeleton width="60%" height="11px" />
@@ -258,8 +259,9 @@
 					</div>
 				</a>
 			{/if}
-		</div>
-	{/if}
+			</div>
+		{/if}
+	</div>
 
 	<dl class="proof">
 		{#if listings !== undefined}
@@ -298,7 +300,31 @@
 		display: flex;
 		flex-direction: column;
 		padding: 40px 48px 36px;
+		background: var(--panel);
 		min-width: 0;
+	}
+
+	/* Subtle blueprint corner registration ticks (#496, matching `.chart-island::after`
+	   in `terminal/[[symbol]]/+page.svelte`): 8px × 1px L-shaped hairlines at the
+	   four corners of the desktop editorial pane. Purely decorative and pointer-transparent. */
+	@media (min-width: 1024px) {
+		.brand::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			pointer-events: none;
+			z-index: 1;
+			--tick: rgb(var(--accent-rgb) / 0.35);
+			background:
+				linear-gradient(var(--tick), var(--tick)) 0 0 / 8px 1px no-repeat,
+				linear-gradient(var(--tick), var(--tick)) 0 0 / 1px 8px no-repeat,
+				linear-gradient(var(--tick), var(--tick)) 100% 0 / 8px 1px no-repeat,
+				linear-gradient(var(--tick), var(--tick)) 100% 0 / 1px 8px no-repeat,
+				linear-gradient(var(--tick), var(--tick)) 0 100% / 8px 1px no-repeat,
+				linear-gradient(var(--tick), var(--tick)) 0 100% / 1px 8px no-repeat,
+				linear-gradient(var(--tick), var(--tick)) 100% 100% / 8px 1px no-repeat,
+				linear-gradient(var(--tick), var(--tick)) 100% 100% / 1px 8px no-repeat;
+		}
 	}
 
 	/* The mark's circle and meridian, at the panel's corner. Decoration. */
@@ -329,9 +355,16 @@
 		opacity: 0.82;
 	}
 
+	.editorial {
+		position: relative;
+		margin: auto 0;
+		padding: 36px 0;
+		display: flex;
+		flex-direction: column;
+	}
+
 	.pitch {
 		position: relative;
-		margin-top: 64px;
 		max-width: 640px;
 	}
 
@@ -359,7 +392,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 12px;
-		margin-top: 40px;
+		margin-top: 32px;
 	}
 
 	.card {
@@ -371,6 +404,7 @@
 		padding: 18px 20px;
 		border-radius: var(--r-tile);
 		background: var(--raised);
+		box-shadow: inset 0 0 0 1px var(--seam);
 	}
 
 	.card-link {
@@ -546,8 +580,9 @@
 
 	.proof {
 		position: relative;
-		margin: auto 0 0;
-		padding-top: 36px;
+		margin: 0;
+		padding-top: 24px;
+		border-top: 1px solid var(--seam);
 		display: flex;
 		flex-wrap: wrap;
 		gap: 16px 48px;
@@ -585,23 +620,27 @@
 			display: none;
 		}
 
-		.pitch {
-			margin-top: 40px;
+		.editorial {
+			margin: 32px 0 0;
+			padding: 0;
+		}
+
+		.proof {
+			margin-top: 32px;
 		}
 	}
 
 	@media (max-width: 767px) {
 		.brand {
-			padding: 28px 16px 32px;
+			padding: 28px var(--phone-gutter) 32px;
 		}
 
-
-		.pitch {
-			margin-top: 28px;
+		.editorial {
+			margin-top: 24px;
 		}
 
 		.cards {
-			margin-top: 28px;
+			margin-top: 24px;
 		}
 
 		.card {
@@ -609,7 +648,8 @@
 		}
 
 		.proof {
-			padding-top: 28px;
+			margin-top: 24px;
+			padding-top: 20px;
 			gap: 16px 32px;
 		}
 	}

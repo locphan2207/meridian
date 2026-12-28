@@ -164,12 +164,13 @@
 </form>
 
 <style>
-	/* The launch offer's box: a hairline, the icon in the words' ink, no fill (#426). */
+	/* The launch offer's box: a hairline on `--panel`, the icon in the words' ink, no accent fill (#426). */
 	.offer {
 		display: flex;
 		gap: 12px;
 		padding: 14px;
 		border-radius: var(--r-control);
+		background: var(--panel);
 		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
 		color: var(--ink-secondary);
 	}
@@ -257,8 +258,8 @@
 
 	.notice {
 		border-color: var(--ink-line-strong);
-		background: rgb(var(--ink) / 0.05);
-		color: var(--ink-label);
+		background: var(--panel);
+		color: var(--ink-secondary);
 	}
 
 	/* The page's accent is its primary button (#446 A2): the links beside it
@@ -298,6 +299,7 @@
 		width: 18px;
 		height: 18px;
 		border-radius: var(--r-tag);
+		background: var(--raised);
 		border: 1px solid var(--ink-line-strong);
 		display: grid;
 		place-items: center;
@@ -321,7 +323,7 @@
 	.primary {
 		height: 48px;
 		margin-top: 4px;
-		border-radius: var(--r-tile);
+		border-radius: var(--r-control);
 		background: var(--accent);
 		color: var(--desk);
 		font-size: var(--text-control);
@@ -359,7 +361,7 @@
 	.aside {
 		margin: 8px 0 0;
 		padding-top: 20px;
-		border-top: 1px solid var(--ink-line);
+		border-top: 1px solid var(--seam);
 		font-size: var(--text-small);
 		line-height: 1.5;
 		color: var(--ink-label);

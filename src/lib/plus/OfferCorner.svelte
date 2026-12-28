@@ -88,6 +88,7 @@
 	}
 
 	.eyebrow {
+		font-family: var(--font-num);
 		color: var(--ink-label);
 		font-size: var(--text-label);
 		font-weight: 600;
