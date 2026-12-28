@@ -71,6 +71,7 @@
 	}
 
 	.cap {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
 		font-weight: 600;
 		color: var(--ink-label);

@@ -123,11 +123,13 @@
 		gap: 20px;
 		padding: 28px;
 		border-radius: var(--r-tile);
-		background: var(--raised);
+		background: var(--panel-chrome);
+		box-shadow: inset 0 0 0 1px var(--seam);
 		min-width: 0;
 	}
 
 	.card.plus {
+		background: var(--raised);
 		box-shadow: inset 0 0 0 1px var(--plus-chip-edge);
 	}
 
@@ -143,6 +145,7 @@
 		flex-wrap: wrap;
 		gap: 10px;
 		margin: 0;
+		font-family: var(--font-num);
 		font-size: var(--text-label);
 		font-weight: 600;
 		color: var(--ink-secondary);
@@ -152,7 +155,9 @@
 		padding: 2px 6px;
 		border-radius: var(--r-tag);
 		background: var(--accent-chip);
+		box-shadow: inset 0 0 0 1px var(--showcase-chip-edge);
 		color: var(--ink-secondary);
+		font-family: var(--font-num);
 		font-size: var(--text-tag);
 	}
 
@@ -186,6 +191,7 @@
 		margin: 6px 0 0;
 		padding: 10px 12px;
 		border-radius: var(--r-control);
+		background: var(--panel);
 		box-shadow: inset 0 0 0 1px var(--plus-chip-edge);
 		font-size: var(--text-control);
 		line-height: 1.5;
@@ -275,6 +281,7 @@
 	}
 
 	a.btn.secondary:hover {
+		background: var(--surface-hover);
 		box-shadow: inset 0 0 0 1px var(--ink-secondary);
 	}
 

@@ -602,7 +602,6 @@ things that must **never** animate:
   `prefers-reduced-motion` while keeping the directional tick flash.
 - Table rows on sort.
 - Watchlist reordering.
-- The chart on a range change.
 
 The principle underneath: motion is for changes the reader chose. Data moving on
 its own must not also move the layout, or reading a number becomes a chase.
@@ -764,6 +763,28 @@ moves on a data refresh — prices and verdicts change inside it in place. Under
 `prefers-reduced-motion` it snaps. This is not a precedent for tabs, panels or
 controls; they stay under rule 1 as written.
 
+### The price chart morphs on range or symbol change, and marks a live session — dated
+
+**2026-12-28.** Switching timeframe or symbol on the terminal price chart (#501)
+morphs the regular-session price line and its area wash smoothly from the
+outgoing curve to the incoming one on a cubic ease-out without bounce, while
+stroke and wash tokens crossfade between `--up` and `--down`. It qualifies under
+rule 1 because the reader explicitly chose the timeframe or name, and keeping
+the curve continuous preserves spatial orientation across horizons without
+shifting layout. Rapid switches cancel any in-flight frame immediately and
+retarget from the curve's current position; overlay toggles, viewport resizes,
+and steady-state live ticks still update in place so reference lines, earnings
+markers, and note pins never drift from the series.
+
+During an open regular New York market session only — gated strictly on the
+authoritative session state (`isRegularSession`) and never simulated during
+pre-market, after-hours, overnight, weekends, closed sessions, or historical
+scrubbing — the rightmost regular-session point carries a soft radar-pulse ring
+and halo in the line's directional token (`--up` or `--down`). Outside the
+regular session it rests as a calm static dot. Under `prefers-reduced-motion`,
+the curve snaps immediately with no animation loop and the live endpoint stays a
+calm static dot with no pulse.
+
 ### Turned down, and worth staying turned down
 
 Four gestures were built against rule 1, reviewed, and removed. None of them was
@@ -798,7 +819,9 @@ Two things are kept: the price tick flash, which moves nothing and is the only
 signal a number changed, and the map tile's hover hairline, which is a pointer
 position rather than an animation. The map's replay snaps its tile colours
 under it but still steps frames when played: the frames are the content the
-reader asked for, not decoration (History, 2026-11-06).
+reader asked for, not decoration (History, 2026-11-06). The price chart's curve
+morph snaps without running an animation loop, and its live-session endpoint
+drops its radar pulse to stay a calm static dot.
 
 ## States
 
@@ -1228,6 +1251,22 @@ decision was made is not recoverable from the code.
   transitions disable completely for instant swaps while keeping the directional
   tick flash, and screen readers receive one coherent price string rather than
   individual columns. Tabular row prices elsewhere in the app stay static.
+- **2026-12-28 — Price chart curve morphing and honest live-session comet endpoint**
+  (#501; `domain/chartMorph.ts`, `terminal/chart/PriceChart.svelte`). Switching
+  timeframes or symbols now resamples outgoing and incoming regular-session
+  series onto a shared uniform vertex count and morphs both the price line and
+  its area wash over a cancellable cubic ease-out gesture while crossfading
+  stroke and wash tokens between `--up` and `--down`. Any rapid switch cancels
+  the active frame immediately and continues smoothly from the in-flight curve
+  so stale frames never overwrite the current view, while overlay toggles,
+  resizes, and steady-state ticks stay snapped in place so moving averages,
+  baselines, earnings marks, and note pins remain exact. When the authoritative
+  New York regular session is genuinely open (`isRegularSession`) and the chart
+  ends on a live regular-session point, the tip displays a subtle directional
+  halo and radar-pulse ring calibrated for both Obsidian Night and Daylight
+  Broadsheet; pre-market, after-hours, overnight, closed sessions, and
+  historical scrubbing keep a static dot, and `prefers-reduced-motion` disables
+  both the morph loop and the radar pulse.
 - **2026-12-28 — Watchlist rows drop mini signal meters and background polling**
   (#490; `WatchlistRow.svelte`, `ViewingRow.svelte`, `WatchlistRail.svelte`,
   `signalReads.svelte.ts`). With the persistent right-hand Signal Inspector now

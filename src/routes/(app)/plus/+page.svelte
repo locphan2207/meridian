@@ -162,6 +162,7 @@
 	}
 
 	.eyebrow {
+		font-family: var(--font-num);
 		color: var(--ink-label);
 		font-size: var(--text-label);
 		font-weight: 600;
@@ -195,18 +196,21 @@
 		display: inline-flex;
 		gap: 2px;
 		padding: 3px;
-		border-radius: var(--r-field);
+		border-radius: var(--r-control);
 		background: var(--raised);
+		box-shadow: inset 0 0 0 1px var(--seam);
 	}
 
 	.segment {
 		min-height: max(36px, var(--target));
 		padding: 0 16px;
-		border-radius: var(--r-control);
+		border-radius: var(--r-chip);
 		font-size: var(--text-ui);
 		font-weight: 500;
 		color: var(--ink-tertiary);
-		transition: color var(--dur-hover) var(--ease);
+		transition:
+			background var(--dur-hover) var(--ease),
+			color var(--dur-hover) var(--ease);
 	}
 
 	.segment:hover {
@@ -215,8 +219,7 @@
 
 	.segment.on {
 		color: var(--ink-body);
-		background: var(--panel);
-		box-shadow: inset 0 0 0 1px var(--ink-line);
+		background: var(--surface-active);
 	}
 
 	.segment:focus-visible {
@@ -225,6 +228,7 @@
 	}
 
 	.currency {
+		font-family: var(--font-num);
 		font-size: var(--text-caption);
 		color: var(--ink-label);
 	}
@@ -233,6 +237,8 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
 		gap: 32px 48px;
+		padding-top: 32px;
+		border-top: 1px solid var(--seam);
 	}
 
 	.qa {

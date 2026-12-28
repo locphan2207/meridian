@@ -37,11 +37,12 @@
 	}
 
 	a {
-		color: var(--accent);
+		color: var(--accent-text);
 		text-decoration: none;
 	}
 
 	a:hover {
-		color: var(--accent-text);
+		color: var(--accent);
+		text-decoration: underline;
 	}
 </style>

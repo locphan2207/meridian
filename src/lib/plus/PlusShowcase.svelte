@@ -191,6 +191,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
+		font-family: var(--font-num);
 		color: var(--ink-label);
 		font-size: var(--text-label);
 		font-weight: 600;
@@ -242,7 +243,8 @@
 		margin-top: -3px;
 		border-radius: var(--r-control);
 		background: var(--showcase-point-fill);
-		color: var(--ink-secondary);
+		box-shadow: inset 0 0 0 1px var(--ink-line-faint);
+		color: var(--ink-body);
 	}
 
 	.act {
@@ -325,9 +327,9 @@
 		max-width: 560px;
 		justify-self: center;
 		margin: 0;
-		border-radius: var(--r-frame);
+		border-radius: var(--r-tile);
 		background: var(--showcase-stage);
-		box-shadow: var(--showcase-stage-edge);
+		box-shadow: inset 0 0 0 1px var(--seam);
 		overflow: hidden;
 	}
 
@@ -335,7 +337,7 @@
 	.window {
 		width: 80cqw;
 		margin: 7cqw 7cqw 15cqw;
-		border-radius: var(--r-window);
+		border-radius: var(--r-tile);
 		background: var(--panel);
 		box-shadow: var(--showcase-shadow);
 		overflow: hidden;
@@ -348,6 +350,7 @@
 		height: 22px;
 		padding: 0 8px;
 		background: var(--showcase-window-bar);
+		border-bottom: 1px solid var(--ink-line-faint);
 	}
 
 	.dots {
@@ -371,6 +374,7 @@
 		border-radius: var(--r-tag);
 		background: var(--showcase-window-address);
 		color: var(--ink-label);
+		font-family: var(--font-num);
 		font-size: var(--text-tag);
 		line-height: 15px;
 		overflow: hidden;
@@ -412,10 +416,11 @@
 		left: 7cqw;
 		bottom: 4.5cqw;
 		padding: 3px 10px;
-		border-radius: var(--r-round);
+		border-radius: var(--r-chip);
 		background: var(--showcase-chip-fill);
 		box-shadow: inset 0 0 0 1px var(--showcase-chip-edge);
 		color: var(--ink-secondary);
+		font-family: var(--font-num);
 		font-size: var(--text-tag);
 		font-weight: 500;
 		line-height: 16px;
