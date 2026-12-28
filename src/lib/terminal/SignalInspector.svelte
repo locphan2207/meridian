@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
+	import SidebarSimple from 'phosphor-svelte/lib/SidebarSimple';
 	import type { SymbolView } from '$lib/data/view';
 	import { nameOf } from '$lib/domain/checkNames';
 	import { boardSections, verdictWord } from '$lib/domain/signalBoard';
 	import { glueTails, scaleLabel, type Read, type ReadPart } from '$lib/domain/theRead';
 	import { terminal } from '$lib/state/terminal.svelte';
+	import { viewport } from '$lib/state/viewport.svelte';
 	import CheckMark from '$lib/ui/CheckMark.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import ConvictionMeter from './ConvictionMeter.svelte';
@@ -132,9 +134,20 @@
 			{/each}
 		</div>
 
-		{#if action}
-			<div class="action">{@render action()}</div>
-		{/if}
+		<div class="head-actions">
+			{#if action}
+				<div class="action">{@render action()}</div>
+			{/if}
+			<button
+				type="button"
+				class="collapse target"
+				aria-label="Collapse signal inspector"
+				title="Hide signal inspector"
+				onclick={() => viewport.toggleInspectorCollapsed()}
+			>
+				<SidebarSimple size={15} aria-hidden="true" />
+			</button>
+		</div>
 	</header>
 
 	<div
@@ -356,10 +369,39 @@
 		border-bottom-color: var(--accent);
 	}
 
+	.head-actions {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		flex: none;
+	}
+
 	.action {
 		display: flex;
 		align-items: center;
 		flex: none;
+	}
+
+	.collapse {
+		display: grid;
+		place-items: center;
+		width: var(--target);
+		height: var(--target);
+		border-radius: var(--r-control);
+		color: var(--ink-tertiary);
+		flex: none;
+		transition:
+			background var(--dur-hover) var(--ease),
+			color var(--dur-hover) var(--ease);
+	}
+
+	.collapse:hover {
+		background: var(--surface-hover);
+		color: var(--ink-body);
+	}
+
+	.collapse :global(svg) {
+		transform: scaleX(-1);
 	}
 
 	.body {

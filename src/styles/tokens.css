@@ -36,7 +36,7 @@
 	 * the card's surface, not by a rule under each. */
 	--phone-gutter: 16px;
 	--phone-gap: 8px;
-	--logo-plate: rgb(var(--ink) / 0.94); /* the light tile a company's logo sits on: Commons marks are drawn for a white page */
+	--logo-plate: rgb(var(--ink) / 0.84); /* softened light-slate tile for company marks: keeps black Commons SVGs crisp without stark white glare on #0b0f16 (#491) */
 
 	/* The account menu: a lighter panel than the frame, so it reads as
 	 * floating above it rather than as another region of it. (Search had it

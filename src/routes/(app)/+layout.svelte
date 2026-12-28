@@ -170,7 +170,7 @@
 					onclick={() => viewport.toggleWatchlist()}
 				></button>
 			{/if}
-		{:else}
+		{:else if !viewport.watchlistCollapsed}
 			<WatchlistRail />
 		{/if}
 
