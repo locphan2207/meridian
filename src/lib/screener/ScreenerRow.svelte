@@ -28,10 +28,18 @@
 		tick?: Tick;
 		/** Hidden mobile columns currently in play from active filters/sort (#458). */
 		mobileColumns?: readonly ScreenColumn[];
+		/** Whether this row is currently inspected in the desktop quick-preview drawer (#492). */
+		selected?: boolean;
+		/**
+		 * Desktop-only in-place selection handler (#492). When supplied, an
+		 * unmodified primary click previews the match without leaving `/screener`;
+		 * double-click and modifier/middle clicks still navigate to `/terminal/[symbol]`.
+		 */
+		onselect?: (row: ScreenerName) => void;
 		onopen: (symbol: string) => void;
 	}
 
-	let { row, index, tick, mobileColumns = [], onopen }: Props = $props();
+	let { row, index, tick, mobileColumns = [], selected = false, onselect, onopen }: Props = $props();
 
 	const inList = $derived(watchlist.has(row.sym));
 	// The + adds to the list on show in the rail (#317), and says which.
@@ -42,20 +50,27 @@
 	const mobileMetrics = $derived(mobileColumns.map((col) => formatMobileMetric(row, col)));
 
 	/*
-	 * Every row opens. The symbol is the row's link — a real one, so it can be
-	 * opened in a new tab and is the keyboard's way in — and a click anywhere
-	 * else on the row does what the link does. The row itself is a table
-	 * `row` (#208), which cannot also be a `button`; it was one, with
-	 * `tabindex`, before the table had semantics.
+	 * Every row opens or previews. The symbol is the row's real `<a href="/terminal/...">`
+	 * link so middle-click and Cmd/Ctrl/Shift-click keep native new-tab semantics
+	 * and keyboard users have one focusable entry per row. On desktop (`>= 1280px`),
+	 * primary unmodified clicks select the row in the quick-preview drawer without
+	 * leaving `/screener`; double-clicking navigates straight to `/terminal/[symbol]`.
 	 */
 	function follow(event: MouseEvent) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
 		event.preventDefault();
-		onopen(row.sym);
+		if (onselect) onselect(row);
+		else onopen(row.sym);
 	}
 
 	function rowClick(event: MouseEvent) {
 		if ((event.target as Element).closest('a, button')) return;
+		if (onselect) onselect(row);
+		else onopen(row.sym);
+	}
+
+	function rowDblClick(event: MouseEvent) {
+		if ((event.target as Element).closest('button')) return;
 		onopen(row.sym);
 	}
 
@@ -87,13 +102,21 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
 <div
 	class="row clickable"
+	class:selected
 	class:has-mobile-metrics={mobileMetrics.length > 0}
+	data-selected={selected || undefined}
 	role="row"
 	aria-rowindex={index}
 	onclick={rowClick}
+	ondblclick={rowDblClick}
 >
 	<div class="ident" role="cell">
-		<a class="open" href="/terminal/{row.sym}" onclick={follow}>
+		<a
+			class="open"
+			href="/terminal/{row.sym}"
+			aria-current={selected ? 'true' : undefined}
+			onclick={follow}
+		>
 			<span class="sym">{row.sym}</span>
 			<span class="name">{row.name}</span>
 			{#if mobileMetrics.length}
@@ -194,18 +217,23 @@
 		gap: 0 10px;
 		/* 44px (#208); a row is a target, and below 1024 the touch floor (#189). */
 		height: max(44px, var(--target));
-		padding: 0 16px;
+		padding: 0 16px 0 18px;
 		border-bottom: 1px solid var(--ink-line-faint);
-		border-left: 2px solid transparent;
 		font-size: var(--text-ui);
+		transition: background var(--dur-hover) var(--ease);
 	}
 
 	.clickable {
 		cursor: pointer;
 	}
 
-	.row:hover {
-		background: rgb(var(--ink) / 0.05);
+	.row:hover:not(.selected) {
+		background: var(--surface-hover);
+	}
+
+	.row.selected {
+		background: var(--accent-selected);
+		box-shadow: inset 2px 0 0 var(--accent);
 	}
 
 	.ident {
@@ -421,17 +449,19 @@
 		color: var(--accent);
 	}
 
-	/* The wide-desk name column; see `ScreenerTable`. */
+	/* The wide-desk name column when the table itself has room; see `ScreenerTable`. */
 	@media (min-width: 1600px) {
-		.row {
-			grid-template-columns: minmax(180px, 1.35fr) minmax(124px, 1fr) 80px 72px 72px 58px 62px 72px 96px 84px 36px;
+		@container screener-table (min-width: 1120px) {
+			.row {
+				grid-template-columns: minmax(180px, 1.35fr) minmax(124px, 1fr) 80px 72px 72px 58px 62px 72px 96px 84px 36px;
+			}
 		}
 	}
 
-	/* Below 1100, ten columns, and from 768 to 1023 eight. `ScreenerTable`'s
-	 * header carries the identical templates and hides the identical cells, and
-	 * says why these go. */
-	@media (max-width: 1099px) {
+	/* Container-responsive column drops (`ScreenerTable` holds the identical
+	 * templates and hides the identical header cells) so the table adapts both
+	 * to narrow viewports and to toggling the 320px Quick-Preview Drawer (#492). */
+	@container screener-table (max-width: 1079px) {
 		.row {
 			grid-template-columns: minmax(140px, 1fr) 80px 72px 72px 58px 62px 72px 96px 84px 36px;
 		}
@@ -441,13 +471,24 @@
 		}
 	}
 
-	@media (max-width: 1023px) {
+	@container screener-table (max-width: 909px) {
 		.row {
 			grid-template-columns: minmax(0, 1fr) 80px 72px 72px 58px 96px 84px 36px;
 		}
 
 		.row > :nth-child(2),
 		.row > :nth-child(n + 7):nth-child(-n + 8) {
+			display: none;
+		}
+	}
+
+	@container screener-table (max-width: 759px) {
+		.row {
+			grid-template-columns: minmax(0, 1fr) 76px 70px 68px 54px 76px 36px;
+		}
+
+		.row > :nth-child(2),
+		.row > :nth-child(n + 7):nth-child(-n + 9) {
 			display: none;
 		}
 	}
