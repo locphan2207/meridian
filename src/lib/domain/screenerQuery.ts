@@ -81,6 +81,44 @@ export function formatCap(units: number | undefined): string {
 	return formatUnits(units);
 }
 
+export interface ScreenerHeaderCopy {
+	sentence: string;
+	note?: string;
+}
+
+/**
+ * Header sentence and baseline note for `/screener`.
+ *
+ * Omits the trailing period on `sentence` whenever `note` follows on the same
+ * baseline so the header never reads `"All 5,273 US common-stock listings. sorted by..."`.
+ */
+export function screenerHeaderCopy(input: {
+	universe: number;
+	total: number;
+	filterCount: number;
+	sortLabel: string;
+	sortedOver?: number;
+}): ScreenerHeaderCopy {
+	const fmt = (x: number) => x.toLocaleString('en-US');
+	const of = input.filterCount > 0 ? `of ${fmt(input.universe)} US common-stock listings` : '';
+	const sorted =
+		input.sortedOver !== undefined
+			? `sorted by ${input.sortLabel} across the ${fmt(input.sortedOver)} that have one`
+			: '';
+	const note =
+		[of, sorted].filter(Boolean).join(' · ') || undefined;
+
+	const lead =
+		input.filterCount === 0
+			? `All ${fmt(input.universe)} US common-stock listings`
+			: `${fmt(input.total)} ${input.total === 1 ? 'name matches' : 'names match'} ${input.filterCount === 1 ? 'your filter' : 'your filters'}`;
+
+	return {
+		sentence: note ? lead : `${lead}.`,
+		note: note ? (of ? note : `· ${note}`) : undefined
+	};
+}
+
 /** One active hidden metric formatted for a mobile screener row's sub-line (#458). */
 export interface MobileMetric {
 	column: ScreenColumn;

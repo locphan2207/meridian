@@ -220,8 +220,11 @@ describe('quoteView grid', () => {
 describe('exchangeLabel', () => {
 	it('drops Nasdaq\'s market tier and keeps every other word as printed', () => {
 		expect(exchangeLabel('NASDAQ-GS')).toBe('NASDAQ');
+		expect(exchangeLabel('NASDAQ-GM')).toBe('NASDAQ');
 		expect(exchangeLabel('nasdaq-cm')).toBe('NASDAQ');
+		expect(exchangeLabel('Nasdaq')).toBe('NASDAQ');
 		expect(exchangeLabel('NYSE')).toBe('NYSE');
+		expect(exchangeLabel('NYSE American')).toBe('NYSE AMERICAN');
 		expect(exchangeLabel('NYSE Arca')).toBe('NYSE ARCA');
 		expect(exchangeLabel('PSE')).toBe('NYSE ARCA');
 	});

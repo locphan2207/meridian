@@ -1253,6 +1253,30 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-28 — Cross-view polish across Map, Screener, Macro, and Congress**
+  (#519; `MarketMap.svelte`, `HeatTile.svelte`, `domain/format.ts`,
+  `domain/heat.ts`, `PreviewDrawer.svelte`, `screener/+page.svelte`,
+  `PolicyPanel.svelte`, `MedianPath.svelte`, `MeetingList.svelte`,
+  `ReleaseList.svelte`, `politicians/+page.svelte`, `SidePanel.svelte`).
+  Retires the oversized floating `HeatCard` popover on `/map` now that the
+  docked `TileReadoutBar` pins the active tile's full identity and metrics
+  without occluding neighbouring sectors; normalizes negative zero (`-0` and
+  sub-rounding negatives) in `domain/format.ts` so `−0.00%` never renders,
+  gives round wide capitals (`G`, `O`, `Q`) honest advance in `tileLabel` so
+  narrow tiles never clip tickers at their right border, and standardizes US
+  spelling (`color`) in map copy. Tightens vertical spacing above `Key metrics`
+  in `/screener`'s quick-preview drawer with an odd-tile span safeguard,
+  normalizes exchange badges through `exchangeLabel` (`NASDAQ-GS` → `NASDAQ`),
+  replaces the solid cyan `Open in Terminal` fill with a restrained Obsidian
+  Seam button (`--raised` surface, `--accent` hairline, `--accent-text` ink),
+  and removes stray period punctuation before lowercase baseline header notes.
+  Compacts `/macro`'s top policy cards and `MedianPath` height to eliminate
+  dead vertical void inside `Target range` and `Next decision`, keeps
+  consistent month labels with a single `Rate decision` phrase on the next FOMC
+  row, and adds clean scroll-end breathing room in `ReleaseList`. Replaces
+  internal in-memory wording on `/politicians` and member pages with clear
+  user-facing sync copy, moves the `Member` search field inline into the filter
+  bar across desktop and 390px mobile, and aligns the feed/aside hairline seams.
 - **2026-12-28 — Desktop navigation rail becomes a Liquid Glass floating capsule dock**
   (#515; `NavRail.svelte`, `domain/navRail.ts`, `tokens.css`). The desktop left
   navigation rail moves from a flush chrome strip with inline micro labels to a

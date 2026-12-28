@@ -296,11 +296,11 @@
 				{MAP_UNIVERSE}, {tileCount < members ? `largest ${tileCount} of ${members}` : `${members}`} names
 				· {sectors.length} sectors · breadth {advancing.toLocaleString(
 					'en-US'
-				)} up / {declining.toLocaleString('en-US')} down{#each remainder as clause (clause)}{' '}· <span title={remainderNames}>{clause}</span>{/each} · area by index weight, colour by {frame
+				)} up / {declining.toLocaleString('en-US')} down{#each remainder as clause (clause)}{' '}· <span title={remainderNames}>{clause}</span>{/each} · area by index weight, color by {frame
 					? `${replayBasis(replay.entry?.previous)} · today's members and weights`
 					: basis} · members and sectors from State Street's SPDR
 				holdings{overview?.membersAsOf ? ` of ${monthDay(overview.membersAsOf)}` : ''}, industries as
-				Nasdaq files them{viewport.compact ? '' : ', on hover'} · {viewport.compact ? 'tap' : 'click'} a tile to load it
+				Nasdaq files them{viewport.compact ? '' : ' on hover'} · {viewport.compact ? 'tap' : 'click'} a tile to load it
 			</p>
 		{/snippet}
 

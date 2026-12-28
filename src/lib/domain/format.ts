@@ -8,9 +8,15 @@
 
 export const MINUS = '−';
 
+/** True when `value` rounds to zero at `decimals` places (e.g. `-0`, `-0.004` at 2dp). */
+function roundsToZero(value: number, decimals: number): boolean {
+	return Number(Math.abs(value).toFixed(decimals)) === 0;
+}
+
 /** Fixed-decimal number with thousands separators. 1234.5 -> "1,234.50" */
 export function num(value: number, decimals = 2): string {
-	return value.toLocaleString('en-US', {
+	const safe = roundsToZero(value, decimals) ? 0 : value;
+	return safe.toLocaleString('en-US', {
 		minimumFractionDigits: decimals,
 		maximumFractionDigits: decimals
 	});
@@ -18,12 +24,16 @@ export function num(value: number, decimals = 2): string {
 
 /** Signed percentage, always with an explicit sign. 2.36 -> "+2.36%" */
 export function pct(value: number, decimals = 2): string {
-	return `${value >= 0 ? '+' : MINUS}${Math.abs(value).toFixed(decimals)}%`;
+	const mag = Math.abs(value).toFixed(decimals);
+	const zero = Number(mag) === 0;
+	return `${zero || value >= 0 ? '+' : MINUS}${mag}%`;
 }
 
 /** Signed absolute change. -4.28 -> "−4.28" */
 export function signed(value: number, decimals = 2): string {
-	return `${value >= 0 ? '+' : MINUS}${num(Math.abs(value), decimals)}`;
+	const abs = Math.abs(value);
+	const zero = roundsToZero(abs, decimals);
+	return `${zero || value >= 0 ? '+' : MINUS}${num(zero ? 0 : abs, decimals)}`;
 }
 
 export function direction(value: number): 'up' | 'down' {
@@ -251,8 +261,8 @@ export function cap(units: number | undefined | null): string {
  */
 export function usd(value: number | undefined | null): string {
 	if (value === undefined || value === null || !Number.isFinite(value)) return NONE;
-	const sign = value < 0 ? MINUS : '';
 	const a = Math.abs(value);
+	const sign = value < 0 && !roundsToZero(a, 0) ? MINUS : '';
 	if (a >= 1e12) return `${sign}$${(a / 1e12).toFixed(2)}T`;
 	if (a >= 1e9) return `${sign}$${(a / 1e9).toFixed(1)}B`;
 	if (a >= 1e6) return `${sign}$${Math.round(a / 1e6)}M`;
