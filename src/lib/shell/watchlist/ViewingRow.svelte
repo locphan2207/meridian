@@ -69,13 +69,14 @@
 
 <style>
 	.viewing {
-		margin-bottom: 4px;
+		margin-bottom: 0;
 		/* 10px above and none under the eyebrow, not 6 and 4: the rail's scroller
 		   clips the dismiss's 24px hit area, so its centre needs 12px of room
 		   above it. The row's height is the same. */
-		padding: 10px 10px 8px;
+		padding: 10px 12px 8px;
 		/* Dashed, not solid: the selected-row rail is a commitment, this isn't. */
 		border-left: 2px dashed var(--accent);
+		border-bottom: 1px solid var(--ink-line-faint);
 		background: rgb(var(--accent-rgb) / 0.05);
 	}
 

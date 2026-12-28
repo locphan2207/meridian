@@ -62,9 +62,10 @@
 </section>
 
 <style>
-	/* An island of its own, last in the rail's column (#204). */
+	/* Recessed chrome section, last in the rail's column (#204, #484). */
 	.movers {
 		flex: none;
+		background: var(--panel-chrome);
 	}
 
 	/* The heading and each line are a target's height and no more (#189):
@@ -75,7 +76,7 @@
 		justify-content: space-between;
 		align-items: center;
 		min-height: var(--target);
-		padding: 3px 10px 0;
+		padding: 4px 12px 2px;
 		text-decoration: none;
 		transition: background var(--dur-hover) var(--ease);
 	}
@@ -96,7 +97,7 @@
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 0 8px;
-		padding: 0 10px 8px;
+		padding: 0 12px 10px;
 	}
 
 	.col {

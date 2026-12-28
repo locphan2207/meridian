@@ -40,30 +40,32 @@
 		{@render searchButton()}
 	{/if}
 
-	{#if !viewport.compact}
-		<nav>
+	{#if !viewport.compact && !viewport.navRail}
+		<nav aria-label="Primary">
 			{#each nav as item (item.href)}
+				{@const active = pathname.startsWith(item.match)}
 				{@const locked = plus.locked(item.feature)}
 				<a
 					href={item.href}
 					class="nav-item target"
-					class:active={pathname.startsWith(item.match)}
+					class:active
+					aria-current={active ? 'page' : undefined}
 					aria-label={locked ? `${item.label}, Plus` : item.label}
 				>
 					<item.icon size="1.2em" aria-hidden="true" />
-					<span class="long">{item.label}</span>
 					<span class="short">{item.short}</span>
-					{#if locked}<span class="plus-chip"><PlusChip /></span><span class="plus-dot"><PlusChip form="dot" /></span>{/if}
+					{#if locked}<span class="plus-dot"><PlusChip form="dot" /></span>{/if}
 				</a>
 			{/each}
 		</nav>
 	{/if}
 
-	<!-- From 1280 the index funds take the room the spacer held (#203). -->
-	{#if viewport.watchlistOverlay}
-		<div class="spacer"></div>
-	{:else}
+	<!-- From 1024 up, primary navigation lives in `NavRail`, freeing this strip
+	     for the live index funds at every desktop width (#484). -->
+	{#if viewport.navRail}
 		<IndexStrip />
+	{:else}
+		<div class="spacer"></div>
 	{/if}
 
 	<StatusCluster search={viewport.compact ? undefined : searchButton} />
@@ -85,15 +87,16 @@
 		flex: none;
 		display: flex;
 		align-items: center;
-		gap: 16px;
+		gap: 14px;
 		padding: 0 14px;
+		background: var(--panel-chrome);
 	}
 
 	.search {
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		height: 28px;
+		height: 26px;
 		width: 190px;
 		padding: 0 8px 0 10px;
 		background: var(--raised);
@@ -129,19 +132,19 @@
 
 	nav {
 		display: flex;
-		gap: 2px;
-		margin-left: 4px;
+		gap: 0;
+		margin-left: 0;
 	}
 
-	/* The bottom bar's icons, beside the label rather than over it. Sized in em
-	 * so they track `--text-ui`, including its step up from 1600. */
+	/* Tablet 768–1023 compact horizontal nav: below 1024 there is no `NavRail`,
+	 * so the bar keeps the five views inline with their icons and short labels. */
 	.nav-item {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 4px;
 		font-size: var(--text-ui);
 		white-space: nowrap;
-		padding: 4px 10px;
+		padding: 4px 4px;
 		border-radius: var(--r-control);
 		color: var(--ink-tertiary);
 		text-decoration: none;
@@ -160,17 +163,10 @@
 		color: var(--ink-body);
 	}
 
-	/* A Plus view the reader lacks (#359): the PLUS chip after the word from
-	   1280. Below that the bar has no room to give — measured, it had none at
-	   1024 or 768 before the chips, and they ran it 117px and 73px past its
-	   edge — so the mark is the phone bar's dot, placed over the item's
-	   corner where it takes no width from the row. */
-	.plus-chip {
-		display: inline-flex;
-	}
-
+	/* A Plus view the reader lacks (#359): on the tablet bar (768–1023) the
+	   dot sits at the item's corner where it takes no width from the row. */
 	.plus-dot {
-		display: none;
+		display: block;
 		position: absolute;
 		top: 3px;
 		right: 2px;
@@ -183,70 +179,45 @@
 	.rail-toggle {
 		display: grid;
 		place-items: center;
+		width: 24px;
+		height: 24px;
+		border-radius: var(--r-control);
 		color: var(--ink-tertiary);
 		flex: none;
+		transition:
+			background var(--dur-hover) var(--ease),
+			color var(--dur-hover) var(--ease);
 	}
 
 	.rail-toggle:hover {
+		background: var(--surface-hover);
 		color: var(--ink-body);
 	}
 
 	.rail-toggle[aria-expanded='true'] {
+		background: var(--surface-active);
 		color: var(--ink-body);
 	}
 
-	.short {
-		display: none;
-	}
-
-	/* The search field is the first thing to go when width gets tight — the
-	   hint chip goes first, since ⌘K still works without it. */
+	/* 1024–1279: horizontal nav is in `NavRail`, so `Search ⌘K` stays whole
+	   with a slightly trimmer width that leaves ample room for `IndexStrip`. */
 	@media (max-width: 1279px) {
 		.search {
-			width: 150px;
-		}
-
-		/* Five views since Congress: the items give up 2px a side. */
-		.nav-item {
-			padding: 4px 8px;
-		}
-
-		.plus-chip {
-			display: none;
-		}
-
-		.plus-dot {
-			display: block;
-		}
-
-		.hotkey {
-			display: none;
+			width: 164px;
 		}
 	}
 
 	/*
 	 * 768–1023: the bar has the logo, search, five views and the status cluster
-	 * to fit, and it did not — "Market map" broke onto two lines and the cluster
-	 * ran 62px past the right edge at 768, unseen because the frame clips rather
-	 * than scrolls. So below 1024 the map takes the bottom bar's one word, and
-	 * search becomes the magnifier it already is on a phone. ⌘K still opens it.
-	 * The icons stay: they are what the bottom bar leads with below 768, so a
-	 * view keeps its picture at every width. The room they need comes out of
-	 * the items' padding and the bar's gaps rather than out of the glyphs.
+	 * to fit, so search becomes the magnifier it already is on a phone. ⌘K
+	 * still opens it. The icons stay: they are what the bottom bar leads with
+	 * below 768, so a view keeps its picture at every width.
 	 */
 	@media (max-width: 1023px) {
 		/*
 		 * The lockup keeps its wordmark at every width: the owner overruled the
 		 * mark-only bar #67 and #68 shipped below 1024, because on a phone the
-		 * site was no longer named anywhere on screen. The 95px it needs at
-		 * 14px, the brand's floor, comes out of chrome rather than out of the
-		 * navigation: this gap (12px before). The status chip and the refresh
-		 * countdown that once shared the cluster are gone (November 2026 — how
-		 * current a price is now sits beside the price, see `StatusCluster`).
-		 * What the cluster keeps beside the avatar at every width is the
-		 * session word and, outside the session, the market's close, stacked
-		 * on two lines of `--text-micro` below 1280 so they fit beside the
-		 * lockup and the magnifier at 360px (owner, 6 November 2026).
+		 * site was no longer named anywhere on screen.
 		 */
 		.topbar {
 			gap: 8px;
@@ -255,9 +226,7 @@
 		/*
 		 * The watchlist toggle's box is 36px, the magnifier's, with 10px of it
 		 * given back each side, so it holds the glyph's 16px of the row and
-		 * nothing moves (#189). The press is the box's centre plus `.target`:
-		 * centred on the 16px glyph alone, its 44px ran past the top bar's
-		 * island at its left edge, onto the desk (#193).
+		 * nothing moves (#189). The press is the box's centre plus `.target`.
 		 */
 		.rail-toggle {
 			width: 36px;
@@ -268,62 +237,22 @@
 			z-index: 1;
 		}
 
-		nav {
-			gap: 0;
-			margin-left: 0;
-		}
-
-		.nav-item {
-			gap: 4px;
-			padding: 4px 4px;
-		}
-
-		.long {
-			display: none;
-		}
-
-		.short {
-			display: inline;
-		}
-
 		.search {
 			width: 36px;
+			height: 28px;
 			justify-content: center;
 			padding: 0;
+			flex: none;
 		}
 
 		.placeholder,
 		.hotkey {
 			display: none;
 		}
-
-		/* `flex: none`, or the bar's shortfall comes out of the target: it was
-		 * being squeezed to 16px wide whenever the cluster ran long. */
-		.search {
-			flex: none;
-		}
-
-	}
-
-	/*
-	 * 768–1023, with "After-Hours" in the cluster: still 6px past the bar after
-	 * the session word and "Sign in" went to the micro size, so the items give
-	 * back 1px of padding each side. The words keep their 5px gap to the icon.
-	 */
-	@media (min-width: 768px) and (max-width: 1023px) {
-		.nav-item {
-			padding-inline: 4px;
-		}
 	}
 
 	/*
 	 * Below 768 the field collapses to its magnifier rather than disappearing.
-	 *
-	 * It used to be `display: none`, which took search off the product entirely
-	 * on a phone: the placeholder and the ⌘K chip are the parts that need room,
-	 * but the hotkey they advertise is not reachable without a keyboard, so
-	 * hiding the whole control left no way in. The button keeps its 36px target
-	 * and its label; only the words go.
 	 */
 	@media (max-width: 767px) {
 		/*
@@ -334,6 +263,7 @@
 		 * them, since each box carries its own room round its glyph.
 		 */
 		.topbar {
+			gap: 6px;
 			padding: 0 4px;
 			/* The watchlist glyph on the page's left edge: its 16px sits
 			   centred in the 44px box, so the box starts that much short. */
@@ -341,11 +271,9 @@
 		}
 
 		/*
-		 * A bare glyph, as the watchlist toggle beside it is: the field's
-		 * `--raised` fill and outline drew a 44px box here, the only bordered
-		 * control on the bar, butting the wordmark and the bar's rule. The
-		 * glyph is the toggle's 16px and ink; the box's own room round it is
-		 * the space from the lockup.
+		 * A bare glyph, as the watchlist toggle beside it is: the glyph is the
+		 * toggle's 16px and ink; the box's own room round it is the space from
+		 * the lockup.
 		 */
 		.search {
 			width: var(--target);
@@ -375,21 +303,11 @@
 			width: var(--target);
 			height: var(--target);
 			margin-inline: 0;
+			background: none;
 		}
 
 		.topbar :global(.lockup) {
 			height: var(--target);
-		}
-
-		/*
-		 * Room for the session and the market's close beside the avatar
-		 * (`StatusCluster`, two stacked lines): at 360 the bar was ~19px short
-		 * with them. The spacer cost two gaps for nothing — the cluster holds
-		 * the right edge with `margin-left: auto` — and the gaps close to 6px,
-		 * which the 36px targets' own padding still reads as space.
-		 */
-		.topbar {
-			gap: 6px;
 		}
 
 		.spacer {

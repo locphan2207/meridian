@@ -465,7 +465,8 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-		padding: 0 4px 0 6px;
+		padding: 0 8px 0 12px;
+		border-bottom: 1px solid var(--ink-line-faint);
 	}
 
 	.switch {

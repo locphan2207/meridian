@@ -135,20 +135,19 @@
 
 <style>
 	/*
-	 * 50px (#204, the board's row): the symbol at 14px semibold over the mini
-	 * meter, the price over the move against the right edge, so a six-figure
-	 * price (BRK.A) and a five-digit move ("−10.71%") each have the row's
-	 * width rather than a 62px and a 52px column. Rows are pills inside the
-	 * island, not ruled lines. The open name takes the accent tint, and only
-	 * the tint (#446 A2): it is the selection, one of the two things on a
-	 * screen in the accent, and a tint across the whole pill reads at a
-	 * glance where a 2px bar bent round its rounded corner is a sliver.
-	 * Hover is the ink surface step, so the accent means "open" alone.
+	 * 50px flush hairline-divided rows (#204, #484): square edges, hairline
+	 * dividers, hover on `--surface-hover`, and selected row with
+	 * `--accent-selected` fill plus a 2px cyan left selection bar.
 	 */
 	.row {
 		position: relative;
-		border-radius: var(--r-field);
+		border-radius: 0;
+		border-bottom: 1px solid var(--ink-line-faint);
 		transition: background var(--dur-hover) var(--ease);
+	}
+
+	.row:last-child {
+		border-bottom: 0;
 	}
 
 	.row:hover {
@@ -157,6 +156,7 @@
 
 	.row.selected {
 		background: var(--accent-selected);
+		box-shadow: inset 2px 0 0 var(--accent);
 	}
 
 	.hit {
@@ -165,9 +165,9 @@
 		gap: 8px;
 		width: 100%;
 		height: 50px;
-		padding: 0 10px;
+		padding: 0 12px;
 		text-align: left;
-		border-radius: inherit;
+		border-radius: 0;
 	}
 
 	.ident {
@@ -259,7 +259,7 @@
 	.remove {
 		position: absolute;
 		top: 50%;
-		right: 10px;
+		right: 12px;
 		width: 14px;
 		height: 16px;
 		margin-top: -8px;
@@ -312,7 +312,7 @@
 		}
 
 		.reserve {
-			width: calc(var(--target) - 18px);
+			width: calc(var(--target) - 20px);
 		}
 	}
 </style>
