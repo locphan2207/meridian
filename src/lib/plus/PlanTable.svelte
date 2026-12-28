@@ -74,6 +74,7 @@
 	thead th {
 		padding: 10px 12px 10px 0;
 		text-align: left;
+		font-family: var(--font-num);
 		font-size: var(--text-label);
 		font-weight: 600;
 		color: var(--ink-label);
@@ -88,11 +89,11 @@
 	}
 
 	tbody tr {
-		border-top: 1px solid var(--ink-line);
+		border-top: 1px solid var(--seam);
 	}
 
 	tbody tr:last-child {
-		border-bottom: 1px solid var(--ink-line);
+		border-bottom: 1px solid var(--seam);
 	}
 
 	tbody th,
@@ -104,7 +105,7 @@
 	}
 
 	td.muted {
-		color: var(--ink-secondary);
+		color: var(--ink-label);
 	}
 
 	td.num {
