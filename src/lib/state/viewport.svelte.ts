@@ -15,6 +15,28 @@ const rightRailCollapse = new MediaQuery('(max-width: 1279px)');
 const railOverlay = new MediaQuery('(max-width: 1279px)');
 const singleColumn = new MediaQuery('(max-width: 767px)');
 
+const WATCHLIST_COLLAPSED_KEY = 'meridian:watchlist-collapsed';
+const INSPECTOR_COLLAPSED_KEY = 'meridian:inspector-collapsed';
+
+function readFlag(key: string): boolean {
+	if (typeof localStorage === 'undefined') return false;
+	try {
+		return localStorage.getItem(key) === '1';
+	} catch {
+		return false;
+	}
+}
+
+function writeFlag(key: string, value: boolean): void {
+	if (typeof localStorage === 'undefined') return;
+	try {
+		if (value) localStorage.setItem(key, '1');
+		else localStorage.removeItem(key);
+	} catch {
+		/* private browsing or storage disabled */
+	}
+}
+
 class ViewportState {
 	/** From 1024 up: the 64px vertical navigation rail sits on the workspace's left edge (#484). */
 	get navRail() {
@@ -44,8 +66,24 @@ class ViewportState {
 	/** Overlay open/closed, only meaningful when `watchlistOverlay` is true. */
 	watchlistOpen = $state(false);
 
+	/** Desktop (`>= 1280px`) watchlist rail collapsed by the reader, persisted in `localStorage` (#491). */
+	watchlistCollapsed = $state(readFlag(WATCHLIST_COLLAPSED_KEY));
+
+	/** Desktop (`>= 1280px`) right SignalInspector collapsed by the reader, persisted in `localStorage` (#491). */
+	inspectorCollapsed = $state(readFlag(INSPECTOR_COLLAPSED_KEY));
+
 	toggleWatchlist(): void {
 		this.watchlistOpen = !this.watchlistOpen;
+	}
+
+	toggleWatchlistCollapsed(): void {
+		this.watchlistCollapsed = !this.watchlistCollapsed;
+		writeFlag(WATCHLIST_COLLAPSED_KEY, this.watchlistCollapsed);
+	}
+
+	toggleInspectorCollapsed(): void {
+		this.inspectorCollapsed = !this.inspectorCollapsed;
+		writeFlag(INSPECTOR_COLLAPSED_KEY, this.inspectorCollapsed);
 	}
 }
 

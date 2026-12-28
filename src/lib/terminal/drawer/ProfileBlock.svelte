@@ -283,10 +283,12 @@
 		flex: none;
 		width: 48px;
 		height: 48px;
-		padding: 10px;
+		padding: 9px;
 		box-sizing: border-box;
+		border: 1px solid var(--ink-line);
 		border-radius: var(--r-tile);
 		background: var(--logo-plate);
+		background-clip: padding-box;
 		display: grid;
 		place-items: center;
 	}

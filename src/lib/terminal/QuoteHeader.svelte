@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Moon from 'phosphor-svelte/lib/Moon';
 	import Sparkle from 'phosphor-svelte/lib/Sparkle';
 	import SunHorizon from 'phosphor-svelte/lib/SunHorizon';
@@ -38,6 +39,11 @@
 		afterTick?: Tick;
 		/** How often the page asks for the extended print again, ms (`company.extendedPollMs`). */
 		afterPollMs?: number;
+		/**
+		 * Corner actions (Notes + Share), surfaced here on desktop only when the
+		 * reader collapses `SignalInspector` so they remain reachable (#491).
+		 */
+		action?: Snippet;
 	}
 
 	// Formatted upstream by the page rather than derived here, so the header has
@@ -48,7 +54,8 @@
 		companyPending = false,
 		tick,
 		afterTick,
-		afterPollMs
+		afterPollMs,
+		action
 	}: Props = $props();
 
 	/*
@@ -150,88 +157,94 @@
 {/snippet}
 
 <header class="quote island">
-	<!-- Identity: the symbol over its name (#202). The logo is Overview's
-	     profile block's alone (owner, 18 November 2026). No symbol is
-	     the terminal waiting to learn which one to open; the tag would
-	     otherwise print a dash there, for a name nobody has asked about. A
-	     name with no industry and no sector draws no tag at all. -->
-	<div class="ident">
-		<div class="titles">
-			<div class="line">
-				{#if q.symbol}
-					<span class="symbol">{q.symbol}</span>
-					{#if q.exchange}<span class="exchange">{q.exchange}</span>{/if}
-				{:else}
-					<Skeleton width="96px" height="var(--text-symbol)" radius="3px" />
-				{/if}
-			</div>
-			{#if q.symbol}
-				<div class="sub">
-					<span class="name" title={q.name}>{q.name}</span>
-					{#if q.tag}
-						<span class="tag" title={q.tag}>{q.tag}</span>
+	<div class="top">
+		<!-- Identity: the symbol over its name (#202). The logo is Overview's
+		     profile block's alone (owner, 18 November 2026). No symbol is
+		     the terminal waiting to learn which one to open; the tag would
+		     otherwise print a dash there, for a name nobody has asked about. A
+		     name with no industry and no sector draws no tag at all. -->
+		<div class="ident">
+			<div class="titles">
+				<div class="line">
+					{#if q.symbol}
+						<span class="symbol">{q.symbol}</span>
+						{#if q.exchange}<span class="exchange">{q.exchange}</span>{/if}
+					{:else}
+						<Skeleton width="96px" height="var(--text-symbol)" radius="3px" />
 					{/if}
 				</div>
-			{/if}
-		</div>
-	</div>
-
-	<div class="price">
-		<div class="price-line">
-			{#if pending}
-				<Skeleton width="160px" height="calc(var(--text-price) * 0.8)" radius="3px" />
-				<Skeleton width="104px" height="18px" />
-			{:else}
-				<!-- Keyed on the tick's sequence so the flash replays on every
-				     change, including two the same way running. See `.tick-flash`
-				     in `global.css` for why the animation, and not a timer, owns
-				     how long it lasts. -->
-				{#key tick?.seq}
-					<span class="last tick-flash" data-tick={tick?.dir}>{q.last}</span>
-				{/key}
-				<!-- The percentage leads, in the pill; the points follow it
-				     (31 October 2026). One unit, so a narrow line never splits
-				     them. -->
-				<span class="change" data-dir={q.dir}><span class="pill">{q.changePct}</span> <span class="abs">{q.change}</span></span>
-			{/if}
+				{#if q.symbol}
+					<div class="sub">
+						<span class="name" title={q.name}>{q.name}</span>
+						{#if q.tag}
+							<span class="tag" title={q.tag}>{q.tag}</span>
+						{/if}
+					</div>
+				{/if}
+			</div>
 		</div>
 
-		<!-- The extended print takes a line of its own under the price at
-		     every width, so the anchor is as wide as its price and not its
-		     price and its print, and the grid keeps the row beside it. -->
-		{#if after}
-			<!-- The print flashes as the headline does when an answer moves
-			     it — the same `.tick-flash`, keyed the same way. -->
-			<!-- The mark runs straight into the price, as it runs into the
-			     time on the as-of line: a space here as well as its margin
-			     set the price further from its moon than the time from its. -->
-			<span class="after-hours">
-				{@render sessionMark(after.session)}{#key afterTick?.seq}<span class="after-last tick-flash" data-tick={afterTick?.dir}>{after.last}</span>{/key}
-				<span class="after-move" data-dir={after.dir}>({after.changePct})</span>
-			</span>
-		{/if}
+		<div class="price">
+			<div class="price-line">
+				{#if pending}
+					<Skeleton width="160px" height="calc(var(--text-price) * 0.8)" radius="3px" />
+					<Skeleton width="104px" height="18px" />
+				{:else}
+					<!-- Keyed on the tick's sequence so the flash replays on every
+					     change, including two the same way running. See `.tick-flash`
+					     in `global.css` for why the animation, and not a timer, owns
+					     how long it lasts. -->
+					{#key tick?.seq}
+						<span class="last tick-flash" data-tick={tick?.dir}>{q.last}</span>
+					{/key}
+					<!-- The percentage leads, in the pill; the points follow it
+					     (31 October 2026). One unit, so a narrow line never splits
+					     them. -->
+					<span class="change" data-dir={q.dir}><span class="pill">{q.changePct}</span> <span class="abs">{q.change}</span></span>
+				{/if}
+			</div>
 
-		<!-- The market's own last close is the top bar's to say, beside the
-		     session word, at every width (`StatusCluster`); the header names a
-		     close only when it is another session's. -->
-		{#if (stamp && !stamp.market) || afterStamp}
-			<span class="as-of">
-				{#if stamp && !stamp.market}<span title={stamp.title}>{@render stampText(stamp)}</span>{/if}
-				{#if stamp && !stamp.market && afterStamp}{' · '}{/if}
-				{#if afterStamp}<span class="after-stamp" title={afterStamp.title}>{@render sessionMark(afterStamp.session)}{@render stampText(afterStamp)}</span>{/if}
-			</span>
+			<!-- The extended print takes a line of its own under the price at
+			     every width, so the anchor is as wide as its price and not its
+			     price and its print. -->
+			{#if after}
+				<!-- The print flashes as the headline does when an answer moves
+				     it — the same `.tick-flash`, keyed the same way. -->
+				<!-- The mark runs straight into the price, as it runs into the
+				     time on the as-of line: a space here as well as its margin
+				     set the price further from its moon than the time from its. -->
+				<span class="after-hours">
+					{@render sessionMark(after.session)}{#key afterTick?.seq}<span class="after-last tick-flash" data-tick={afterTick?.dir}>{after.last}</span>{/key}
+					<span class="after-move" data-dir={after.dir}>({after.changePct})</span>
+				</span>
+			{/if}
+
+			<!-- The market's own last close is the top bar's to say, beside the
+			     session word, at every width (`StatusCluster`); the header names a
+			     close only when it is another session's. -->
+			{#if (stamp && !stamp.market) || afterStamp}
+				<span class="as-of">
+					{#if stamp && !stamp.market}<span title={stamp.title}>{@render stampText(stamp)}</span>{/if}
+					{#if stamp && !stamp.market && afterStamp}{' · '}{/if}
+					{#if afterStamp}<span class="after-stamp" title={afterStamp.title}>{@render sessionMark(afterStamp.session)}{@render stampText(afterStamp)}</span>{/if}
+				</span>
+			{/if}
+		</div>
+
+		{#if action}
+			<div class="header-action">{@render action()}</div>
 		{/if}
 	</div>
 
-	<!-- Four by two, filling the rest of the row: label above, value under.
-	     The 52-week cell is a bar, the price's place between the year's low
-	     and high; with either end absent it is a dash and no bar. -->
+	<!-- Compact single-row telemetry strip on desktop (`>= 1024px`), folded to a
+	     4×2 grid on tablet (`768–1023px`) and hidden on phone (`< 768px`) where
+	     Overview's Session block owns the figures (#491). -->
 	<dl class="strip">
 		{#each q.strip as stat (stat.k)}
-			<div class="stat">
+			<div class="stat" class:is-range={!!stat.range}>
 				<dt class="k">{stat.k}</dt>
 				{#if cellPending(stat.from)}
-					<dd class="v"><Skeleton width="56px" height="12px" /></dd>
+					<dd class="v"><Skeleton width="48px" height="12px" /></dd>
 				{:else if stat.range}
 					<dd class="v range">
 						<span>{stat.range.low}</span>
@@ -261,39 +274,34 @@
 
 <style>
 	/*
-	 * The header as the canvas draws it (#202, approved 14 November 2026):
-	 * an anchor of identity and price at the left, then a four-by-two grid
-	 * that fills the rest of the row, where eight stats used to float with
-	 * about 480px of empty panel beside them at 1440.
-	 *
-	 * From 1024 the centre column is 1,008px (1024, 1280), 1,080 (1660, with
-	 * the right rail) or 1,168 (1440), and the anchor at its widest — a long
-	 * name, its industry, an after-hours stamp — is about 700 of that. So the
-	 * three share the row by priority: the price never gives way; the grid
-	 * keeps 380, the least its four columns hold a label like PREV CLOSE and
-	 * the range bar in; the identity takes what is left up to its whole
-	 * width, three parts of any spare to the grid's one. Where the identity
-	 * is narrower than its one line, the industry tag drops under the name
-	 * (`.sub` wraps), which the price block's three lines already make room
-	 * for, so the header is no taller. The row still wraps, so a width where
-	 * even that fails puts the grid under the anchor rather than crushing
-	 * its cells.
+	 * Compressed two-band header on desktop (#491): headline identity + price on
+	 * the top row, followed by a single-row 8-stat inline telemetry strip divided
+	 * by faint hairlines. Folding the old 4×2 grid into one row reclaims ~50px
+	 * above the fold at 1440×900 so PriceChart and Drawer sit higher without
+	 * dropping a single datum or crushing long company names.
 	 */
 	.quote {
 		flex: none;
-		padding: 18px 22px;
+		padding: 11px 18px 10px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.top {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 16px 24px;
+		gap: 8px 20px;
+		min-width: 0;
 	}
 
 	.ident {
-		flex: 3 1 240px;
+		flex: 1 1 200px;
 		max-width: max-content;
 		display: flex;
 		align-items: center;
-		gap: 14px;
+		gap: 12px;
 		min-width: 0;
 	}
 
@@ -324,9 +332,9 @@
 	}
 
 	.sub {
-		margin-top: 8px;
+		margin-top: 4px;
 		display: flex;
-		flex-wrap: wrap;
+		flex-wrap: nowrap;
 		align-items: center;
 		gap: 4px 8px;
 		font-size: var(--text-ui);
@@ -336,8 +344,8 @@
 	}
 
 	.name {
-		flex: 0 1 auto;
-		min-width: 0;
+		flex: 0 2 auto;
+		min-width: 4ch;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
@@ -363,8 +371,15 @@
 		flex: none;
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
+		gap: 3px;
 		min-width: 0;
+	}
+
+	.header-action {
+		margin-left: auto;
+		flex: none;
+		display: flex;
+		align-items: center;
 	}
 
 	.price-line {
@@ -466,17 +481,36 @@
 	}
 
 	.strip {
-		flex: 1 1 380px;
-		min-width: 0;
 		margin: 0;
-		display: grid;
-		/* The third column is the range bar's, the fourth holds a projected date and its "est." (#403). */
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.3fr);
-		gap: 12px 16px;
+		padding-top: 8px;
+		border-top: 1px solid var(--ink-line-faint);
+		display: flex;
+		align-items: stretch;
+		flex-wrap: nowrap;
+		min-width: 0;
 	}
 
 	.stat {
+		flex: 1 1 auto;
 		min-width: 0;
+		padding-inline: 10px;
+	}
+
+	.stat:first-child {
+		padding-left: 0;
+	}
+
+	.stat:last-child {
+		padding-right: 0;
+	}
+
+	.stat + .stat {
+		border-left: 1px solid var(--ink-line-faint);
+	}
+
+	.stat.is-range {
+		flex: 1.6 1 104px;
+		max-width: 220px;
 	}
 
 	.k,
@@ -485,10 +519,15 @@
 		white-space: nowrap;
 	}
 
+	.k {
+		line-height: 1.2;
+	}
+
 	.v {
-		margin: 3px 0 0;
+		margin: 2px 0 0;
 		font-family: var(--font-num);
-		font-size: var(--text-control);
+		font-size: var(--text-small);
+		line-height: 1.3;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
@@ -536,9 +575,9 @@
 	.range {
 		display: flex;
 		align-items: center;
-		gap: 6px;
-		font-size: var(--text-row);
-		line-height: 19px;
+		gap: 5px;
+		font-size: var(--text-small);
+		line-height: 1.3;
 	}
 
 	.track {
@@ -560,27 +599,35 @@
 		background: var(--ink-body);
 	}
 
+	/* Tighten cell gutters at 1280px where both rails leave ~660px for the centre pane. */
+	@media (max-width: 1360px) {
+		.stat {
+			padding-inline: 7px;
+		}
+
+		.stat:first-child {
+			padding-left: 0;
+		}
+
+		.stat:last-child {
+			padding-right: 0;
+		}
+	}
+
 	/*
-	 * 768–1023: two rows. Identity and price share the first, the identity
-	 * giving way first — the name ends in an ellipsis, then the tag — and the
-	 * grid takes the second at the full width, its two rows of four each on
-	 * one line. Nothing is dropped: unlike the phone, this width has room for
-	 * every cell once they stop sharing a row with the price.
+	 * 768–1023: identity and price share the top row, the identity giving way
+	 * first — the name ends in an ellipsis, then the tag — and the strip folds
+	 * into a full-width 4×2 grid under a hairline. Nothing is dropped.
 	 */
 	@media (max-width: 1023px) {
 		.quote {
-			padding: 14px 16px;
-			gap: 14px 24px;
+			padding: 12px 16px;
+			gap: 10px;
 		}
 
 		.ident {
 			flex: 1 1 0;
-		}
-
-		/* One line here: the name gives way first, to an ellipsis with a few
-		   letters kept, and the tag second. */
-		.sub {
-			flex-wrap: nowrap;
+			max-width: none;
 		}
 
 		.name {
@@ -589,7 +636,25 @@
 		}
 
 		.strip {
-			flex-basis: 100%;
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.3fr);
+			gap: 10px 16px;
+			padding-top: 10px;
+		}
+
+		.stat,
+		.stat.is-range {
+			padding-inline: 0;
+			max-width: none;
+		}
+
+		.stat + .stat {
+			border-left: none;
+		}
+
+		.v,
+		.range {
+			font-size: var(--text-row);
 		}
 	}
 
@@ -610,6 +675,10 @@
 			   an extended print and its stamp. */
 			padding: var(--phone-gap) var(--phone-gutter);
 			box-shadow: none;
+			gap: 0;
+		}
+
+		.top {
 			flex-direction: column;
 			align-items: stretch;
 			flex-wrap: nowrap;

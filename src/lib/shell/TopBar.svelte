@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
+	import SidebarSimple from 'phosphor-svelte/lib/SidebarSimple';
 	import Logo from '$lib/ui/Logo.svelte';
 	import IndexStrip from './IndexStrip.svelte';
 	import StatusCluster from './StatusCluster.svelte';
@@ -16,19 +17,33 @@
 	// `page` from `$app/state` is a rune-backed object — reading `page.url`
 	// inside `$derived` re-runs this on every navigation, no subscription needed.
 	const pathname = $derived(page.url.pathname);
+	const onTerminal = $derived(pathname.startsWith('/terminal'));
 </script>
 
 <header class="topbar island">
 	<!-- Below 1280 the rail becomes an overlay opened from here — on a phone
-	     too, so the list stays on the left where it is at every other width. -->
+	     too, so the list stays on the left where it is at every other width.
+	     From 1280 up the same slot collapses or restores the docked rail (#491). -->
 	{#if viewport.watchlistOverlay}
 		<button
+			type="button"
 			class="rail-toggle target"
 			aria-label="Open watchlist"
 			aria-expanded={viewport.watchlistOpen}
 			onclick={() => viewport.toggleWatchlist()}
 		>
-			<WATCHLIST_ICON size={16} />
+			<WATCHLIST_ICON size={16} aria-hidden="true" />
+		</button>
+	{:else}
+		<button
+			type="button"
+			class="rail-toggle target"
+			aria-label={viewport.watchlistCollapsed ? 'Show watchlist' : 'Hide watchlist'}
+			aria-expanded={!viewport.watchlistCollapsed}
+			title={viewport.watchlistCollapsed ? 'Show watchlist' : 'Hide watchlist'}
+			onclick={() => viewport.toggleWatchlistCollapsed()}
+		>
+			<SidebarSimple size={16} aria-hidden="true" />
 		</button>
 	{/if}
 
@@ -66,6 +81,19 @@
 		<IndexStrip />
 	{:else}
 		<div class="spacer"></div>
+	{/if}
+
+	{#if viewport.inspectorDock && onTerminal}
+		<button
+			type="button"
+			class="rail-toggle inspector-toggle target"
+			aria-label={viewport.inspectorCollapsed ? 'Show signal inspector' : 'Hide signal inspector'}
+			aria-expanded={!viewport.inspectorCollapsed}
+			title={viewport.inspectorCollapsed ? 'Show signal inspector' : 'Hide signal inspector'}
+			onclick={() => viewport.toggleInspectorCollapsed()}
+		>
+			<SidebarSimple size={16} aria-hidden="true" />
+		</button>
 	{/if}
 
 	<StatusCluster search={viewport.compact ? undefined : searchButton} />
@@ -197,6 +225,11 @@
 	.rail-toggle[aria-expanded='true'] {
 		background: var(--surface-active);
 		color: var(--ink-body);
+	}
+
+	/* Mirror the sidebar glyph so its dock bar sits on the right, matching SignalInspector. */
+	.inspector-toggle :global(svg) {
+		transform: scaleX(-1);
 	}
 
 	/* 1024–1279: horizontal nav is in `NavRail`, so `Search ⌘K` stays whole
