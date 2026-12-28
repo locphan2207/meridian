@@ -388,6 +388,13 @@ describe('tileLabel', () => {
 		expect(panw.size * (0.72 * 3 + 0.93)).toBeLessThanOrEqual(58 + 1e-6);
 	});
 
+	it('gives G, O and Q wider advance so "GOOG" does not clip at narrow tile edges', () => {
+		const goog = tileLabel(box(50, 40), tile('GOOG'))!;
+		const aapl = tileLabel(box(50, 40), tile('AAPL'))!;
+		expect(goog.size).toBeLessThan(aapl.size);
+		expect(goog.size * (0.78 * 4)).toBeLessThanOrEqual(48 + 1e-6);
+	});
+
 	it('makes room for a wider move on a name that has one', () => {
 		const calm = tileLabel(box(62, 90), tile('AMD', -1.2))!;
 		const wild = tileLabel(box(62, 90), tile('AMD', -13.03))!;
