@@ -42,7 +42,7 @@
 	import TradingViewChart from '$lib/terminal/chart/TradingViewChart.svelte';
 	import { tradingViewChart } from '$lib/terminal/chart/source';
 	import Drawer from '$lib/terminal/drawer/Drawer.svelte';
-	import RightRail from '$lib/terminal/RightRail.svelte';
+	import SignalInspector from '$lib/terminal/SignalInspector.svelte';
 	import NotesButton from '$lib/terminal/NotesButton.svelte';
 	import { ShareButton } from '$lib/share';
 	import CompanyCard from '$lib/share/CompanyCard.svelte';
@@ -544,6 +544,38 @@
 
 <svelte:window onresize={onscroll} />
 
+{#snippet cornerAction()}
+	{#if symbol}
+		<span class="corner">
+			<NotesButton {symbol} onopen={openNotes} />
+			<ShareButton
+				title="Share {symbol}"
+				link={terminalUrl(symbol)}
+				ready={!readPending && !q.pricePending && record.settled && shareBars !== undefined && (shareRange !== '1D' || daily !== undefined)}
+				bind:open={shareOpen}
+			>
+				{#snippet card()}
+					<CompanyCard
+						{symbol}
+						{view}
+						quote={q}
+						read={theRead}
+						logo={!!profile.get(symbol)?.logo}
+						range={shareRange}
+						bars={shareBars}
+						{daily}
+						means={shareMeans}
+						prints={chartPrints(earningsHistory.answer(symbol))}
+						history={meanBars}
+						hour={view?.company?.earnings?.hour}
+						url={terminalUrl(symbol)}
+					/>
+				{/snippet}
+			</ShareButton>
+		</span>
+	{/if}
+{/snippet}
+
 <div class="terminal">
 	<div class="centre" bind:this={centre} {onscroll}>
 		<QuoteHeader
@@ -555,39 +587,9 @@
 			afterTick={record.extendedTick}
 			afterPollMs={company.extendedPollMs}
 		/>
-		<TheRead read={theRead} pending={readPending}>
-			{#snippet action()}
-				{#if symbol}
-					<span class="corner">
-					<NotesButton {symbol} onopen={openNotes} />
-					<ShareButton
-						title="Share {symbol}"
-						link={terminalUrl(symbol)}
-						ready={!readPending && !q.pricePending && record.settled && shareBars !== undefined && (shareRange !== '1D' || daily !== undefined)}
-						bind:open={shareOpen}
-					>
-						{#snippet card()}
-							<CompanyCard
-								{symbol}
-								{view}
-								quote={q}
-								read={theRead}
-								logo={!!profile.get(symbol)?.logo}
-								range={shareRange}
-								bars={shareBars}
-								{daily}
-								means={shareMeans}
-								prints={chartPrints(earningsHistory.answer(symbol))}
-								history={meanBars}
-								hour={view?.company?.earnings?.hour}
-								url={terminalUrl(symbol)}
-							/>
-						{/snippet}
-					</ShareButton>
-					</span>
-				{/if}
-			{/snippet}
-		</TheRead>
+		{#if !viewport.inspectorDock}
+			<TheRead read={theRead} pending={readPending} action={cornerAction} />
+		{/if}
 		<!-- The range chips, the readout and the chart are one island: the
 		     chips choose what the line draws. -->
 		<section class="chart-island island" aria-label="Price chart">
@@ -690,8 +692,8 @@
 		</Drawer>
 	</div>
 
-	{#if !viewport.railCollapsed}
-		<RightRail {symbol} {view} />
+	{#if viewport.inspectorDock}
+		<SignalInspector {symbol} {view} read={theRead} pending={readPending} action={cornerAction} />
 	{/if}
 </div>
 
@@ -716,30 +718,37 @@
 		gap: var(--island-gap);
 		min-height: 0;
 		min-width: 0;
+		background: var(--panel);
 	}
 
 	/*
 	 * The column is one scroller at every width, desk and phone alike.
 	 *
 	 * The terminal is one column in the design's stated order — quote -> read
-	 * -> range chips -> chart -> drawer — and the drawer takes the height its
+	 * (below 1280; promoted to SignalInspector on the right from 1280) ->
+	 * range chips -> chart -> drawer — and the drawer takes the height its
 	 * content needs, never less than the column minus the condensed bar
 	 * (`.drawer` in `Drawer.svelte`). Scrolling down reaches the drawer, the
-	 * header folds into the bar, and the panel has the screen. Before the
-	 * column scrolled, it was `visible` inside a frame that clips: a phone held
-	 * sideways gave the drawer one pixel and its panel none, with nothing to
-	 * scroll to reach them.
+	 * header folds into the bar, and the panel has the screen.
 	 */
 	.centre {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		/* Four islands on the desk from 768 up — the quote, Signal Read, the
-		 * chart and the drawer (#193) — and one column of regions below it. */
+		/* Islands on the desk from 768 up divided by 1px seams (#484, #485),
+		 * and one column of regions below 768. */
 		gap: var(--island-gap);
 		min-width: 0;
 		min-height: 0;
 		overflow-y: auto;
+		background: var(--panel);
+	}
+
+	@media (min-width: 768px) {
+		.terminal,
+		.centre {
+			background: var(--seam);
+		}
 	}
 
 	/* The floating tab bar's room, so the drawer's last row scrolls clear of
@@ -755,5 +764,32 @@
 		flex: none;
 		display: flex;
 		flex-direction: column;
+	}
+
+	@media (min-width: 768px) {
+		.chart-island {
+			position: relative;
+		}
+
+		/* Subtle cyan blueprint corner registration ticks (#485): 8px × 1px
+		   L-shaped hairlines at the four corners of the chart pane. Purely
+		   decorative and pointer-transparent so chart interactions stay untouched. */
+		.chart-island::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			pointer-events: none;
+			z-index: 1;
+			--tick: rgb(var(--accent-rgb) / 0.35);
+			background:
+				linear-gradient(var(--tick), var(--tick)) 0 0 / 8px 1px no-repeat,
+				linear-gradient(var(--tick), var(--tick)) 0 0 / 1px 8px no-repeat,
+				linear-gradient(var(--tick), var(--tick)) 100% 0 / 8px 1px no-repeat,
+				linear-gradient(var(--tick), var(--tick)) 100% 0 / 1px 8px no-repeat,
+				linear-gradient(var(--tick), var(--tick)) 0 100% / 8px 1px no-repeat,
+				linear-gradient(var(--tick), var(--tick)) 0 100% / 1px 8px no-repeat,
+				linear-gradient(var(--tick), var(--tick)) 100% 100% / 8px 1px no-repeat,
+				linear-gradient(var(--tick), var(--tick)) 100% 100% / 1px 8px no-repeat;
+		}
 	}
 </style>
