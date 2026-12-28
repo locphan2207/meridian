@@ -9,9 +9,9 @@ import { MediaQuery } from 'svelte/reactivity';
  * component genuinely has to render *different markup*, like collapsing the
  * right rail away.
  */
-const verticalNav = new MediaQuery('(min-width: 1024px)');
-const inspectorDocked = new MediaQuery('(min-width: 1280px)');
-const rightRailCollapse = new MediaQuery('(max-width: 1279px)');
+const verticalNav = new MediaQuery('(min-width: 768px)');
+const inspectorDocked = new MediaQuery('(min-width: 1024px)');
+const rightRailCollapse = new MediaQuery('(max-width: 1023px)');
 const railOverlay = new MediaQuery('(max-width: 1279px)');
 const singleColumn = new MediaQuery('(max-width: 767px)');
 
@@ -38,17 +38,17 @@ function writeFlag(key: string, value: boolean): void {
 }
 
 class ViewportState {
-	/** From 1024 up: the 64px vertical navigation rail sits on the workspace's left edge (#484). */
+	/** From 768 up: the vertical navigation rail sits on the workspace's left edge (#484, #523). */
 	get navRail() {
 		return verticalNav.current;
 	}
 
-	/** From 1280 up: the right inspector / rail docks beside the main pane (#484). */
+	/** From 1024 up: the right inspector docks beside the main pane (#484, #523). */
 	get inspectorDock() {
 		return inspectorDocked.current;
 	}
 
-	/** Below 1280: the right rail goes, and the market around the name moves under the watchlist (#204, #484). */
+	/** Below 1024: the right inspector goes, and the market around the name moves under the watchlist (#204, #484, #523). */
 	get railCollapsed() {
 		return rightRailCollapse.current;
 	}
@@ -69,7 +69,7 @@ class ViewportState {
 	/** Desktop (`>= 1280px`) watchlist rail collapsed by the reader, persisted in `localStorage` (#491). */
 	watchlistCollapsed = $state(readFlag(WATCHLIST_COLLAPSED_KEY));
 
-	/** Desktop (`>= 1280px`) right SignalInspector collapsed by the reader, persisted in `localStorage` (#491). */
+	/** Medium & desktop (`>= 1024px`) right SignalInspector collapsed by the reader, persisted in `localStorage` (#491, #523). */
 	inspectorCollapsed = $state(readFlag(INSPECTOR_COLLAPSED_KEY));
 
 	toggleWatchlist(): void {

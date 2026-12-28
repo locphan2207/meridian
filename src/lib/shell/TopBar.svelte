@@ -6,13 +6,8 @@
 	import IndexStrip from './IndexStrip.svelte';
 	import StatusCluster from './StatusCluster.svelte';
 	import { search } from '$lib/state/search.svelte';
-	import { selection } from '$lib/state/selection.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
-	import { plus } from '$lib/state/plus.svelte';
-	import PlusChip from '$lib/ui/PlusChip.svelte';
-	import { WATCHLIST_ICON, destinations } from './destinations';
-
-	const nav = $derived(destinations(selection.symbol));
+	import { WATCHLIST_ICON } from './destinations';
 
 	// `page` from `$app/state` is a rune-backed object — reading `page.url`
 	// inside `$derived` re-runs this on every navigation, no subscription needed.
@@ -55,28 +50,8 @@
 		{@render searchButton()}
 	{/if}
 
-	{#if !viewport.compact && !viewport.navRail}
-		<nav aria-label="Primary">
-			{#each nav as item (item.href)}
-				{@const active = pathname.startsWith(item.match)}
-				{@const locked = plus.locked(item.feature)}
-				<a
-					href={item.href}
-					class="nav-item target"
-					class:active
-					aria-current={active ? 'page' : undefined}
-					aria-label={locked ? `${item.label}, Plus` : item.label}
-				>
-					<item.icon size="1.2em" aria-hidden="true" />
-					<span class="short">{item.short}</span>
-					{#if locked}<span class="plus-dot"><PlusChip form="dot" /></span>{/if}
-				</a>
-			{/each}
-		</nav>
-	{/if}
-
-	<!-- From 1024 up, primary navigation lives in `NavRail`, freeing this strip
-	     for the live index funds at every desktop width (#484). -->
+	<!-- From 768 up, primary navigation lives in `NavRail`, freeing this strip
+	     for the live index funds (#484, #523). -->
 	{#if viewport.navRail}
 		<IndexStrip />
 	{:else}
@@ -158,48 +133,6 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	nav {
-		display: flex;
-		gap: 0;
-		margin-left: 0;
-	}
-
-	/* Tablet 768–1023 compact horizontal nav: below 1024 there is no `NavRail`,
-	 * so the bar keeps the five views inline with their icons and short labels. */
-	.nav-item {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		font-size: var(--text-ui);
-		white-space: nowrap;
-		padding: 4px 4px;
-		border-radius: var(--r-control);
-		color: var(--ink-tertiary);
-		text-decoration: none;
-		transition:
-			background var(--dur-hover) var(--ease),
-			color var(--dur-hover) var(--ease);
-	}
-
-	.nav-item:hover {
-		background: var(--surface-hover);
-	}
-
-	/* Ink on a surface step, not the accent (#446 A2). */
-	.nav-item.active {
-		background: var(--surface-active);
-		color: var(--ink-body);
-	}
-
-	/* A Plus view the reader lacks (#359): on the tablet bar (768–1023) the
-	   dot sits at the item's corner where it takes no width from the row. */
-	.plus-dot {
-		display: block;
-		position: absolute;
-		top: 3px;
-		right: 2px;
-	}
-
 	.spacer {
 		flex: 1;
 	}
@@ -241,10 +174,8 @@
 	}
 
 	/*
-	 * 768–1023: the bar has the logo, search, five views and the status cluster
-	 * to fit, so search becomes the magnifier it already is on a phone. ⌘K
-	 * still opens it. The icons stay: they are what the bottom bar leads with
-	 * below 768, so a view keeps its picture at every width.
+	 * 768–1023: primary nav lives in `NavRail`, leaving the bar for the lockup,
+	 * `IndexStrip`, search magnifier (⌘K still opens it), and status cluster.
 	 */
 	@media (max-width: 1023px) {
 		/*
@@ -254,6 +185,14 @@
 		 */
 		.topbar {
 			gap: 8px;
+		}
+
+		/* `IndexStrip` mounts from 768 up (#523); let the strip and its links
+		 * span the 38px bar so touch presses clear 44px at the top edge instead
+		 * of being clipped to 24px by the strip's own overflow. */
+		.topbar :global(.strip),
+		.topbar :global(.strip .fund) {
+			height: var(--topbar-h);
 		}
 
 		/*

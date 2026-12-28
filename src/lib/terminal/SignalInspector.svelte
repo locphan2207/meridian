@@ -18,7 +18,7 @@
 	import RatesBlock from './rail/RatesBlock.svelte';
 
 	/*
-	 * The always-on right inspector pane from 1280px up (#485).
+	 * The always-on right inspector pane from 1024px up (#485, #523).
 	 *
 	 * Promotes Signal Read out of the centre stack so QuoteHeader, PriceChart
 	 * and the top of the Drawer sit above the fold on desktop while all eleven
@@ -315,6 +315,15 @@
 		flex-direction: column;
 		min-height: 0;
 		background: var(--panel-chrome);
+	}
+
+	/* Trimmer docked width on 1024–1279px so the centre chart keeps 660–915px
+	   while Watchlist stays an overlay drawer; expands to `--inspector-w` (320px)
+	   at >= 1280px (#523). */
+	@media (max-width: 1279px) {
+		.inspector {
+			width: 296px;
+		}
 	}
 
 	.head {

@@ -900,12 +900,19 @@ async function topBarFits(page, name) {
 	);
 
 	/*
-	 * The vertical Liquid Glass navigation capsule dock (#484, #515): absent
-	 * below 1024; from 1024 up all five circular 40×40 destinations sit inside
-	 * a floating capsule inset horizontally from both edges of the recessed
-	 * rail gutter, with accessible labels matching their floating tooltips, a
-	 * sliding active glass lens aligned to the active item, and a balanced
-	 * bottom theme utility pill clear of the capsule.
+	 * Zero horizontal nav links inside TopBar (#523): navigation uses only
+	 * BottomTabs below 768 and left NavRail from 768 up.
+	 */
+	const topBarNavs = await page.evaluate(() => document.querySelectorAll('.topbar nav').length);
+	check(`${name}: TopBar renders zero horizontal nav links`, topBarNavs === 0, { topBarNavs });
+
+	/*
+	 * The vertical Liquid Glass navigation capsule dock (#484, #515, #523):
+	 * absent below 768; from 768 up all five circular 40×40 destinations sit
+	 * inside a floating capsule inset horizontally from both edges of the
+	 * recessed rail gutter, with accessible labels matching their floating
+	 * tooltips, a sliding active glass lens aligned to the active item, and a
+	 * balanced bottom theme utility pill clear of the capsule.
 	 */
 	const navRail = await page.evaluate(() => {
 		const rail = document.querySelector('nav.nav-rail');
@@ -973,8 +980,8 @@ async function topBarFits(page, name) {
 			items
 		};
 	});
-	if (navRail.width < 1024) {
-		check(`${name}: no NavRail below 1024`, !navRail.drawn, navRail);
+	if (navRail.width < 768) {
+		check(`${name}: no NavRail below 768`, !navRail.drawn, navRail);
 	} else {
 		check(`${name}: NavRail is drawn with all 5 destinations`, navRail.drawn && navRail.items.length === 5, navRail);
 		if (navRail.drawn) {
@@ -997,7 +1004,7 @@ async function topBarFits(page, name) {
 	}
 
 	/*
-	 * The index-fund strip (#203, #484): absent below 1024; from 1024 up
+	 * The index-fund strip (#203, #484, #523): absent below 768; from 768 up
 	 * primary nav lives in `NavRail` so each fund is drawn whole inside the
 	 * strip or not at all — hidden from sight and the keyboard — and any
 	 * dropped funds are the last.
@@ -1018,8 +1025,8 @@ async function topBarFits(page, name) {
 		});
 		return { drawn: true, width: innerWidth, funds };
 	});
-	if (strip.width < 1024) {
-		check(`${name}: no index-fund strip below 1024`, !strip.drawn, strip);
+	if (strip.width < 768) {
+		check(`${name}: no index-fund strip below 768`, !strip.drawn, strip);
 		return strip;
 	}
 	check(`${name}: the top bar draws the index-fund strip`, strip.drawn && strip.funds.length === 4, strip);
@@ -4014,32 +4021,32 @@ async function suiteInteractions(browser) {
 			const honest = qqqMove === undefined && said === 'QQQ has no move to compare.';
 			check('the inspector Market tab compares the open name with its market', compared || honest, { said, qqqMove });
 
-			await page.setViewportSize({ width: 1279, height: 1010 });
+			await page.setViewportSize({ width: 1023, height: 1010 });
 			await sleep(400);
-			check('the inspector is gone below 1280', (await inspector.count()) === 0);
+			check('the inspector is gone below 1024', (await inspector.count()) === 0);
 			const polled = await page
 				.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
 				.then((r) => decodeURIComponent(r.url()))
 				.catch(() => '');
-			// From 1024 the top bar's strip holds the four funds under its own owner
-			// (#203, #484), so collapsing the inspector below 1280 leaves DIA on the poll.
+			// From 768 the top bar's strip holds the four funds under its own owner
+			// (#203, #484, #523), so collapsing the inspector below 1024 leaves DIA on the poll.
 			check(
 				'collapsing the inspector keeps the open name, and the bar\'s funds, on the poll',
 				/[=,]QQQ(,|$)/.test(polled) && /[=,]DIA(,|$)/.test(polled),
 				{ polled }
 			);
 
-			// Below 1280 the three blocks live under the watchlist in the overlay (#204, #484).
+			// Below 1024 the three blocks live under the watchlist in the overlay (#204, #484, #523).
 			await page.locator('button[aria-label="Open watchlist"]').first().click();
 			await sleep(400);
 			const under = page.locator('aside.rail .index-funds');
-			check('below 1280 the index funds are under the watchlist', (await under.count()) === 1);
+			check('below 1024 the index funds are under the watchlist', (await under.count()) === 1);
 			await page.locator('button[aria-label="Close watchlist"]').first().click();
 			await sleep(300);
 
-			// Below 1024 neither the inspector nor the top-bar strip draws the funds
+			// Below 768 neither the inspector nor the top-bar strip draws the funds
 			// while the watchlist overlay is shut, and only the open name stays.
-			await page.setViewportSize({ width: 1023, height: 1010 });
+			await page.setViewportSize({ width: 767, height: 1010 });
 			await sleep(400);
 			const narrow = await page
 				.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
@@ -5632,15 +5639,16 @@ async function suiteTopBar(browser) {
 /* ---- Run --------------------------------------------------------------- */
 
 /**
- * The rail's context (#204, #484, #485): below 1280 the three market blocks —
- * the index funds, the open name against its market, rates — continue under
- * the watchlist in the overlay, in that order, before the movers; from 1280 up
- * they live in `SignalInspector`'s Market tab and are not drawn under the
- * watchlist. A list of twenty scrolls cleanly as one scroller, and the open
- * name's row, fifteenth, is reached by Tab.
+ * The rail's context (#204, #484, #485, #523): below 1024 the three market
+ * blocks — the index funds, the open name against its market, rates — continue
+ * under the watchlist in the overlay, in that order, before the movers; from
+ * 1024 up they live in `SignalInspector`'s Market tab (`296px` at 1024–1279,
+ * `320px` from 1280 up) and are not drawn under the watchlist. A list of twenty
+ * scrolls cleanly as one scroller, and the open name's row, fifteenth, is
+ * reached by Tab.
  */
 async function suiteRailContext(browser) {
-	section('Rail context · the market under the watchlist below 1280');
+	section('Rail context · inspector from 1024, market under watchlist below 1024');
 	const BLOCKS = ['.index-funds', '.against-market', '.rates-block'];
 	const order = (page) =>
 		page.evaluate((blocks) => {
@@ -5652,26 +5660,47 @@ async function suiteRailContext(browser) {
 			return kids.join(' ');
 		}, BLOCKS);
 
-	for (const width of [1280, 1440, 1600, 1920]) {
+	for (const width of [1024, 1280, 1440, 1600, 1920]) {
 		const page = await browser.newPage({ viewport: { width, height: 900 } });
 		await open(page, '/terminal/AAPL');
-		await page.locator('aside.rail .list').first().waitFor({ timeout: 45000 });
-		await sleep(1500);
-		const left = await order(page);
 		const inspector = page.locator('aside.inspector');
-		check(`${width}px: the watchlist rail holds the list and the movers only`, left === 'list movers', { left });
-		const meters = await page.locator('aside.rail .row-meter, aside.rail .meter, aside.rail svg.mini').count();
-		check(`${width}px: the watchlist rail renders no mini signal meters`, meters === 0, { meters });
-		check(`${width}px: SignalInspector is docked on the right`, (await inspector.count()) === 1);
+		await inspector.first().waitFor({ timeout: 45000 });
+		await sleep(1500);
+		const wantW = width < 1280 ? 296 : 320;
+		const inspW = await inspector.first().evaluate((el) => Math.round(el.getBoundingClientRect().width));
+		check(`${width}px: SignalInspector is docked on the right at ${wantW}px`, (await inspector.count()) === 1 && inspW === wantW, { inspW, wantW });
 		await inspector.locator('#inspector-tab-market').click();
 		await sleep(300);
 		const inInspector = await Promise.all(BLOCKS.map((b) => inspector.locator(b).count()));
 		check(`${width}px: SignalInspector Market tab holds the three blocks`, inInspector.every((n) => n === 1), { inInspector });
+
+		if (width < 1280) {
+			// 1024–1279: Watchlist is an overlay (without duplicate context blocks) and inspector is collapsible.
+			await page.locator('button[aria-label="Open watchlist"]').first().click();
+			await page.locator('aside.rail .list').first().waitFor({ timeout: 15000 });
+			await sleep(300);
+			const left = await order(page);
+			check(`${width}px: the watchlist overlay holds the list and the movers only`, left === 'list movers', { left });
+			await page.locator('button[aria-label="Close watchlist"]').first().click();
+			await sleep(250);
+			await page.locator('button[aria-label="Hide signal inspector"]').first().click();
+			await sleep(250);
+			check(`${width}px: SignalInspector collapses via TopBar toggle`, (await inspector.count()) === 0);
+			await page.locator('button[aria-label="Show signal inspector"]').first().click();
+			await sleep(250);
+			check(`${width}px: SignalInspector restores via TopBar toggle`, (await inspector.count()) === 1);
+		} else {
+			await page.locator('aside.rail .list').first().waitFor({ timeout: 45000 });
+			const left = await order(page);
+			check(`${width}px: the watchlist rail holds the list and the movers only`, left === 'list movers', { left });
+			const meters = await page.locator('aside.rail .row-meter, aside.rail .meter, aside.rail svg.mini').count();
+			check(`${width}px: the watchlist rail renders no mini signal meters`, meters === 0, { meters });
+		}
 		await shot(page, `rail-context-${width}`);
 		await page.close();
 	}
 
-	/* Twenty names, the open one fifteenth: docked at 1440 (list + movers) and overlay at 1024 (list + context + movers). */
+	/* Twenty names, the open one fifteenth: docked at 1440 (list + movers) and overlay at 820 (list + context + movers). */
 	const twenty = ['NVDA', 'MSFT', 'TSLA', 'AMD', 'JPM', 'XOM', 'SPY', 'GOOGL', 'AMZN', 'META', 'AVGO', 'KO', 'COST', 'WMT', 'AAPL', 'NFLX', 'LLY', 'V', 'MA', 'BRK.B'];
 	const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 	await ctx.addInitScript((l) => {
@@ -5720,8 +5749,8 @@ async function suiteRailContext(browser) {
 	await page.evaluate(() => document.querySelector('aside.rail')?.scrollTo(0, 1e6));
 	await shot(page, 'rail-context-twenty');
 
-	// At 1024 (below 1280), the overlay holds the 20-name list with the three context blocks below it in one scroller.
-	await page.setViewportSize({ width: 1024, height: 900 });
+	// At 820 (below 1024), the overlay holds the 20-name list with the three context blocks below it in one scroller.
+	await page.setViewportSize({ width: 820, height: 900 });
 	await sleep(400);
 	await page.locator('button[aria-label="Open watchlist"]').first().click();
 	await page.locator('aside.rail .rows .row').nth(19).waitFor({ timeout: 15000 });
@@ -5741,16 +5770,16 @@ async function suiteRailContext(browser) {
 		};
 	});
 	check(
-		'twenty names at 1024: the overlay rail is one scroller with the context below the list',
+		'twenty names at 820: the overlay rail is one scroller with the context below the list',
 		overlayGeo.rows === 20 && overlayGeo.scrolls && overlayGeo.below && overlayGeo.nested === 0,
 		overlayGeo
 	);
 	await ctx.close();
 
-	/* Below 1280 the overlay holds the watchlist, the three blocks and the movers, with no inspector. */
+	/* Below 1024 the overlay holds the watchlist, the three blocks and the movers, with no inspector. */
 	for (const [width, height] of [
-		[1024, 900],
-		[820, 1180]
+		[820, 1180],
+		[768, 1024]
 	]) {
 		const narrow = await browser.newPage({ viewport: { width, height } });
 		await open(narrow, '/terminal/AAPL');
