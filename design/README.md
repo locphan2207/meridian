@@ -1247,6 +1247,26 @@ decision was made is not recoverable from the code.
   header grid so they never collide with price or session lines, and right-aligned
   on tablet and desktop) rather than jumping between `TheRead`, `SignalInspector`,
   and `QuoteHeader` on resize or inspector collapse.
+- **2026-12-28 — TopBar Market Tape carries Treasury yields & FOMC with a Nasdaq-style scrolling ticker**
+  (#525; `IndexStrip.svelte`, `domain/marketTape.ts`, `(app)/+layout.svelte`).
+  The top bar's market strip expands from the four index funds alone to a
+  unified trading-floor read — `SPY`, `QQQ`, `DIA`, `IWM` separated by a subtle
+  hairline divider from `10Y` and `2Y` Treasury par yields and the next FOMC
+  decision date (from `/api/macro`, which carries these figures for both free
+  and Plus readers). Each upstream settles and degrades independently: pending
+  reads render skeletons, missing figures draw an em dash, and a failed feed
+  dims only its own items. Rather than silently dropping overflowing symbols on
+  narrower widths, the strip measures its single primary track against the
+  container: on wide desktop viewports where every read fits, it remains calmly
+  stationary with no duplicate DOM; once narrower than the track, it activates
+  a continuous horizontal marquee (`translate3d(0) → translate3d(-50%)`) framed
+  by soft alpha edge masks, pausing cleanly on hover and focus while keeping
+  the duplicated cycle `aria-hidden="true"` with `tabindex="-1"` links so
+  assistive tech and keyboard navigation read every item once. Below `768px`,
+  a slim running ticker ribbon sits directly beneath the mobile top bar on
+  `--canvas` with a `--seam` hairline floor, keeping the phone top bar clear.
+  Under `prefers-reduced-motion`, the marquee stops, the duplicate cycle hides,
+  and the single track scrolls smoothly sideways without a visible scrollbar.
 - **2026-12-28 — Simplified 4-tier responsive shell: left NavRail from 768px and docked SignalInspector from 1024px**
   (#523; `viewport.svelte.ts`, `TopBar.svelte`, `SignalInspector.svelte`,
   `(app)/+layout.svelte`). Drops the awkward third `768–1023px` horizontal nav
