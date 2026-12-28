@@ -1,7 +1,11 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Moon from 'phosphor-svelte/lib/Moon';
+	import Sun from 'phosphor-svelte/lib/Sun';
 	import { isRegularSession, sessionWord } from '$lib/domain/session';
+	import { themeToggleLabel } from '$lib/domain/theme';
 	import { tape } from '$lib/state/tape.svelte';
+	import { theme } from '$lib/state/theme.svelte';
 	import AccountMenu from './AccountMenu.svelte';
 
 	interface Props {
@@ -42,12 +46,30 @@
 	// the next morning's pre-market (`sessionNow` in `domain/session.ts`).
 	const session = $derived(sessionWord(tape.overview?.status, tape.overview?.sessionNow));
 	const marketOpen = $derived(isRegularSession(tape.overview?.status, tape.overview?.sessionNow));
+	const toggleLabel = $derived(themeToggleLabel(theme.mode));
 </script>
 
 <div class="cluster">
 	{#if session}
-		<span class="session"><span class="dot" class:closed={!marketOpen}></span>{session}</span>
+		<span class="session" title={session} aria-label="Market session: {session}"
+			><span class="dot" class:closed={!marketOpen}></span><span class="session-word">{session}</span></span
+		>
 	{/if}
+
+	<button
+		type="button"
+		class="theme-toggle target"
+		aria-label={toggleLabel}
+		aria-pressed={theme.light}
+		title={toggleLabel}
+		onclick={() => theme.toggle()}
+	>
+		{#if theme.light}
+			<Moon size={15} aria-hidden="true" />
+		{:else}
+			<Sun size={15} aria-hidden="true" />
+		{/if}
+	</button>
 
 	{@render search?.()}
 
@@ -62,7 +84,7 @@
 		margin-left: auto;
 		display: flex;
 		align-items: center;
-		gap: 14px;
+		gap: 12px;
 		font-size: var(--text-row);
 		color: var(--ink-label);
 	}
@@ -88,6 +110,26 @@
 		background: var(--ink-mark);
 	}
 
+	/* Theme toggle (#495): quiet chrome icon button matching TopBar's rail
+	   toggle on desktop (24px) and clearing 44px touch targets below 1024. */
+	.theme-toggle {
+		display: grid;
+		place-items: center;
+		width: 24px;
+		height: 24px;
+		border-radius: var(--r-control);
+		color: var(--ink-tertiary);
+		flex: none;
+		transition:
+			background var(--dur-hover) var(--ease),
+			color var(--dur-hover) var(--ease);
+	}
+
+	.theme-toggle:hover {
+		background: var(--surface-hover);
+		color: var(--ink-body);
+	}
+
 	/* Below 1024 the gaps close up — from 768 since the signed-out control
 	   became the words "Sign in", 22px wider than the circle (#189) — and
 	   below 768 the bar's spacer goes too (`TopBar`). The session word is set
@@ -102,6 +144,22 @@
 		.session {
 			font-size: var(--text-micro);
 		}
+
+		/* Keep the toggle compact (22px) so 768px fits "Overnight" + search +
+		   "Sign in" on one row, and right-align its 44px `.target` hit area so
+		   it reaches left over the non-interactive session label without
+		   overlapping the 36px search magnifier or AccountMenu to its right. */
+		.theme-toggle {
+			width: 22px;
+			height: 28px;
+			z-index: 1;
+		}
+
+		.theme-toggle.target::after {
+			left: auto;
+			right: 0;
+			transform: translateY(-50%);
+		}
 	}
 
 	/* The session word holds a 44px row on a phone, as every control in the
@@ -113,6 +171,18 @@
 
 		.session {
 			min-height: var(--target);
+		}
+
+		.theme-toggle {
+			height: var(--target);
+		}
+	}
+
+	/* Sub-390px phones (e.g. 360px): keep the session status dot and collapse
+	   its word so the theme toggle and "Sign in" sit on one unclipped row. */
+	@media (max-width: 389px) {
+		.session-word {
+			display: none;
 		}
 	}
 </style>

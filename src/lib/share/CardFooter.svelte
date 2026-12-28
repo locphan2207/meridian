@@ -76,10 +76,10 @@
 
 	.mark {
 		fill: none;
-		stroke: var(--accent);
+		stroke: var(--logo-mark);
 	}
 
 	.mark-bar {
-		fill: var(--accent);
+		fill: var(--logo-mark);
 	}
 </style>

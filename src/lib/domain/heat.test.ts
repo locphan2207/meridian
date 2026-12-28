@@ -4,6 +4,7 @@ import type { ApiOverview } from '$lib/data/api';
 import {
 	HEAT_BOUND,
 	HEAT_FLAT,
+	HEAT_FLAT_LIGHT,
 	HEAT_HUE,
 	cardPlacement,
 	cardWindow,
@@ -97,20 +98,22 @@ const srgb = ({ l: L, c: C, h }: Oklch): Rgba => {
 
 const hex = (c: Rgba) => '#' + [c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase();
 
-/** `--ink`, which every tile label is set in at full strength. */
+/** `--ink` on dark and on Daylight Broadsheet, which every tile label is set in at full strength. */
 const INK: Rgba = { r: 240, g: 237, b: 230, a: 1 };
+const INK_LIGHT: Rgba = { r: 23, g: 21, b: 19, a: 1 };
 
 describe('heatColor', () => {
-	it('writes the tone as CSS oklch, to three places', () => {
-		expect(heatColor(-3)).toBe('oklch(0.48 0.15 25)');
-		expect(heatColor(1)).toBe('oklch(0.36 0.07 158)');
-		expect(heatColor(0.5)).toBe('oklch(0.33 0.05 158)');
+	it('writes both light and dark tones as CSS light-dark(oklch(...), oklch(...)) to three places', () => {
+		expect(heatColor(-3)).toBe('light-dark(oklch(0.73 0.14 25), oklch(0.48 0.15 25))');
+		expect(heatColor(1)).toBe('light-dark(oklch(0.843 0.067 158), oklch(0.36 0.07 158))');
+		expect(heatColor(0.5)).toBe('light-dark(oklch(0.872 0.048 158), oklch(0.33 0.05 158))');
 	});
 
 	it('is its own flat colour at exactly zero, either sign of zero', () => {
-		expect(heatColor(0)).toBe('oklch(0.27 0.005 100)');
+		expect(heatColor(0)).toBe('light-dark(oklch(0.88 0.012 85), oklch(0.27 0.005 100))');
 		expect(heatColor(-0)).toBe(heatColor(0));
 		expect(heatTone(0)).toEqual(HEAT_FLAT);
+		expect(heatTone(0, 'light')).toEqual(HEAT_FLAT_LIGHT);
 	});
 
 	it('keeps the smallest move off flat, and on its own side', () => {
@@ -195,6 +198,30 @@ describe('heatColor', () => {
 		expect(ratio(flat, raised)).toBeGreaterThan(1.1);
 		expect(ratio(flat, panel)).toBeGreaterThan(1.1);
 		expect(ratio(raised, panel)).toBeGreaterThan(1.05);
+	});
+
+	it('carries Daylight Broadsheet dark ink at >= 4.5:1 on every step, deepening monotonically with move size', () => {
+		let worst = Infinity;
+		for (let p = -4; p <= 4 + 1e-9; p += 0.01) {
+			worst = Math.min(worst, ratio(INK_LIGHT, srgb(heatTone(p, 'light'))));
+		}
+		expect(worst).toBeGreaterThanOrEqual(7);
+
+		for (const sign of [1, -1]) {
+			let last = 1;
+			for (let p = 0.05; p <= HEAT_BOUND + 1e-9; p += 0.05) {
+				const tone = heatTone(sign * p, 'light');
+				expect(tone.l).toBeLessThan(last);
+				last = tone.l;
+			}
+		}
+
+		// Light flat stone stands apart from light --panel (#faf6ee) and --raised (#fffdf8).
+		const flatLight = srgb(HEAT_FLAT_LIGHT);
+		const panelLight: Rgba = { r: 0xfa, g: 0xf6, b: 0xee, a: 1 };
+		const raisedLight: Rgba = { r: 0xff, g: 0xfd, b: 0xf8, a: 1 };
+		expect(ratio(flatLight, panelLight)).toBeGreaterThan(1.2);
+		expect(ratio(flatLight, raisedLight)).toBeGreaterThan(1.2);
 	});
 });
 

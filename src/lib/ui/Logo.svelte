@@ -15,7 +15,7 @@
 		size = 17,
 		wordmarkSize = 14,
 		wordmark = true,
-		color = 'var(--accent)',
+		color = 'var(--logo-mark)',
 		wordmarkColor = 'var(--ink-body)'
 	}: Props = $props();
 

@@ -31,6 +31,19 @@
 		     because this file cannot read tokens (as favicon.svg copies its
 		     two colours). manifest.webmanifest copies it too. -->
 		<meta name="theme-color" content="#05070a" />
+		<!-- Pre-paint theme bootstrap (#495): applies Daylight Broadsheet before
+		     first paint when persisted, keeping static meta tags intact for SSR/tests. -->
+		<script>
+			try {
+				if (localStorage.getItem('meridian:theme') === 'light') {
+					document.documentElement.dataset.theme = 'light';
+					var cs = document.querySelector('meta[name="color-scheme"]');
+					if (cs) cs.setAttribute('content', 'light');
+					var tc = document.querySelector('meta[name="theme-color"]');
+					if (tc) tc.setAttribute('content', '#e6dfd2');
+				}
+			} catch {}
+		</script>
 		<!-- The favicon's tile at 180px, for Add to Home Screen on iOS; drawn by
 		     scripts/brand-images.mjs with the manifest's icons and og.png. -->
 		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />

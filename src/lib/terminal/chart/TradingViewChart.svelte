@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { BarRange } from '$lib/data/api';
+	import { theme } from '$lib/state/theme.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 
 	interface Props {
@@ -96,7 +97,7 @@
 			save_image: false,
 			watchlist: [],
 			compareSymbols: [],
-			theme: 'dark',
+			theme: theme.mode,
 			// Panel and grid tokens, so the widget sits on the frame rather than
 			// on top of it.
 			backgroundColor,

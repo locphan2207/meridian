@@ -6,6 +6,8 @@
  */
 
 :root {
+	color-scheme: dark;
+
 	/* ---- Surfaces -------------------------------------------------------
 	 * Obsidian Seam (#483): calibrated dark-slate ladder separated by 1px
 	 * hairline seams instead of floating islands on a warm charcoal desk. */
@@ -101,6 +103,7 @@
 	/* ---- Accent --------------------------------------------------------- */
 	--accent: #38bdf8;
 	--accent-text: #7dd3fc; /* text on accent tints */
+	--logo-mark: var(--accent); /* brand mark: cyan on dark, ink on light (design/README.md) */
 
 	/* ---- Price direction -------------------------------------------------
 	 * Semantic only: never use the accent for up/down data, and never use
@@ -814,4 +817,135 @@
 	[data-reading] {
 		--type-lift: 3px;
 	}
+}
+
+/* ---- Daylight Broadsheet (#495) ----------------------------------------
+ * Warm cotton-paper light theme: Newsreader and Geist Mono set in deep warm
+ * ink over archival linen and parchment surfaces, separated by 1px warm-stone
+ * hairline seams. Every text, price, verdict, accent and notice token is
+ * calibrated in-gamut and verified >= 4.5:1 WCAG AA across every surface and
+ * selection wash. */
+[data-theme='light'] {
+	color-scheme: light;
+
+	/* Surfaces */
+	--desk: #e6dfd2;
+	--seam: #c8bfb0;
+	--panel-chrome: #f1ebe0;
+	--panel: #faf6ee;
+	--raised: #fffdf8;
+	--surface-hover: #ece5d7;
+	--surface-active: #e2d9c8;
+	--hairline: #bdb3a3;
+	--logo-plate: var(--raised);
+
+	/* Floating overlays, drawers & stuck chrome */
+	--overlay: #fffdf8;
+	--overlay-shadow: 0 0 0 1px var(--hairline), 0 16px 40px rgb(23 21 19 / 0.14);
+	--drawer-shadow: 8px 0 24px rgb(23 21 19 / 0.14);
+	--drawer-scrim: rgb(23 21 19 / 0.28);
+	--frame-shadow: 0 0 0 1px var(--hairline), 0 12px 32px rgb(23 21 19 / 0.12);
+	--stuck-shadow: 0 6px 14px -6px rgb(23 21 19 / 0.18);
+
+	/* Glass overlays calibrated for cotton paper (AA over richest heat tiles) */
+	--glass: rgb(255 253 248 / 0.9);
+	--glass-shadow: 0 0 0 1px rgb(var(--ink) / 0.16), 0 14px 36px rgb(23 21 19 / 0.16);
+	--dock-fill: color-mix(in srgb, var(--raised) 84%, transparent);
+	--dock-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.14), 0 10px 26px rgb(23 21 19 / 0.16);
+	--search-fill: color-mix(in srgb, var(--raised) 90%, transparent);
+	--search-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.18), 0 20px 60px rgb(23 21 19 / 0.2);
+	--search-scrim: rgb(23 21 19 / 0.32);
+	--search-kbd: rgb(var(--ink) / 0.08);
+
+	/* Ink & lines (warm editorial charcoal; label floor 67% clears >= 4.87:1 AA everywhere) */
+	--ink: 23 21 19;
+	--ink-body: rgb(var(--ink) / 1);
+	--ink-value: rgb(var(--ink) / 0.86);
+	--ink-secondary: rgb(var(--ink) / 0.76);
+	--ink-tertiary: rgb(var(--ink) / 0.71);
+	--ink-label: rgb(var(--ink) / 0.67);
+	--ink-mark: rgb(var(--ink) / 0.56);
+	--ink-mark-faint: rgb(var(--ink) / 0.42);
+	--ink-line-strong: rgb(var(--ink) / 0.24);
+	--ink-line: rgb(var(--ink) / 0.14);
+	--ink-line-faint: rgb(var(--ink) / 0.08);
+	--ink-hover: rgb(var(--ink) / 0.07);
+
+	/* Accent & brand mark (ink on light per design/README.md Brand rules) */
+	--accent: #0f566e;
+	--accent-text: #0c4c62;
+	--accent-rgb: 15 86 110;
+	--logo-mark: var(--ink-body);
+	--accent-hover: rgb(var(--accent-rgb) / 0.08);
+	--accent-selected: rgb(var(--accent-rgb) / 0.11);
+	--accent-chip: rgb(var(--accent-rgb) / 0.12);
+	--accent-chip-active: rgb(var(--accent-rgb) / 0.15);
+	--accent-segment: rgb(var(--accent-rgb) / 0.16);
+	--accent-band: rgb(var(--accent-rgb) / 0.09);
+
+	/* Price direction & chart (deep forest green & editorial crimson, strictly sRGB) */
+	--up: oklch(0.45 0.105 158); /* #01663e */
+	--down: oklch(0.46 0.17 22); /* #a21829 */
+	--up-text: oklch(0.42 0.095 158); /* #085c38 */
+	--down-text: oklch(0.44 0.165 22); /* #991425 */
+	--up-wash: color-mix(in oklab, var(--up) 20%, transparent);
+	--down-wash: color-mix(in oklab, var(--down) 20%, transparent);
+	--up-pill: color-mix(in oklab, var(--up) 12%, transparent);
+	--down-pill: color-mix(in oklab, var(--down) 12%, transparent);
+	--chart-earnings-rule: rgb(var(--ink) / 0.28);
+	--chart-tv-grid: rgb(var(--ink) / 0.09);
+	--chart-tag-ink: #fffdf8;
+
+	/* Verdicts (rich editorial cobalt & deep rust-terracotta, strictly sRGB) */
+	--verdict-bull-strong: oklch(0.46 0.145 264); /* #2d52a8 */
+	--verdict-bear-strong: oklch(0.47 0.135 42); /* #963a0b */
+	--verdict-bull-text: oklch(0.42 0.14 264); /* #244698 */
+	--verdict-bear-text: oklch(0.44 0.132 42); /* #8b3201 */
+	--verdict-bull: oklch(0.47 0.09 264); /* #41598d */
+	--verdict-bear: oklch(0.47 0.09 42); /* #844830 */
+	--verdict-bull-pill: color-mix(in oklab, var(--verdict-bull-strong) 12%, transparent);
+	--verdict-bear-pill: color-mix(in oklab, var(--verdict-bear-strong) 12%, transparent);
+	--verdict-neutral: color-mix(in srgb, rgb(var(--ink)) 42%, var(--panel));
+	--verdict-absent: rgb(var(--ink) / 0.55);
+	--meter-line: rgb(var(--ink) / 0.24);
+
+	/* Income flow ribbons calibrated for light paper */
+	--flow-source: rgb(var(--accent-rgb) / 0.22);
+	--flow-kept: color-mix(in oklab, var(--flow-profit) 22%, transparent);
+	--flow-lost: color-mix(in oklab, var(--flow-loss) 24%, transparent);
+	--flow-cost: color-mix(in oklab, var(--flow-loss) 14%, transparent);
+	--flow-uncovered: color-mix(in oklab, var(--flow-loss) 18%, transparent);
+	--flow-node-cost: color-mix(in oklab, var(--flow-loss) 45%, transparent);
+
+	/* Plus, notice & option chain */
+	--plus-chip-edge: rgb(var(--accent-rgb) / 0.48);
+	--notice: oklch(0.45 0.09 78); /* #704e09 */
+	--notice-edge: color-mix(in srgb, var(--notice) 40%, transparent);
+	--notice-wash: color-mix(in srgb, var(--notice) 10%, transparent);
+	--chain-bar-oi: rgb(var(--accent-rgb) / 0.2);
+	--chain-bar-vol: rgb(var(--accent-rgb) / 0.1);
+	--chain-split-put: rgb(var(--accent-rgb) / 0.42);
+	--chain-bracket: rgb(var(--accent-rgb) / 0.1);
+	--chain-itm: rgb(var(--ink) / 0.05);
+	--chain-track: rgb(var(--ink) / 0.12);
+
+	/* Print-editorial micro-radii */
+	--r-tag: 2px;
+	--r-chip: 2px;
+	--r-control: 2px;
+	--r-field: 3px;
+	--r-tile: 3px;
+
+	/* Showcase & scrollbars */
+	--showcase-window-bar: #ebe4d7;
+	--showcase-window-dot: rgb(var(--ink) / 0.22);
+	--showcase-window-address: rgb(var(--ink) / 0.06);
+	--showcase-device: #23201d;
+	--showcase-shadow:
+		0 0 0 1px rgb(var(--ink) / 0.12), 0 22px 48px -16px rgb(23 21 19 / 0.24),
+		0 8px 18px -6px rgb(23 21 19 / 0.14);
+	--showcase-chip-fill: color-mix(in srgb, var(--raised) 88%, transparent);
+	--showcase-chip-edge: rgb(var(--accent-rgb) / 0.34);
+	--scrollbar-thumb: rgb(var(--ink) / 0.22);
+	--scrollbar-thumb-hover: rgb(var(--ink) / 0.38);
 }
