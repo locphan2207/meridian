@@ -6,8 +6,9 @@
 </script>
 
 <!--
-	The (auth) group has different chrome from (app): two islands on the desk,
-	no top bar and no watchlist — same URL space, a different shell.
+	The (auth) group has different chrome from (app): a flush split canvas
+	divided by a 1px `--seam` — BrandPanel on `--panel` and the form pane on
+	`--panel-chrome`, no top bar and no watchlist.
 
 	The form comes first in the document and the brand panel second (#207), so
 	a keyboard or a screen reader reaches the fields before anything a feed
@@ -17,7 +18,7 @@
 	hold cleanly at 390 under it rather than being dropped (item 9).
 -->
 <div class="desk">
-	<section class="form island" aria-label="Account">
+	<section class="form" aria-label="Account">
 		<div class="inner">
 			{@render children()}
 		</div>
@@ -29,8 +30,8 @@
 <style>
 	.desk {
 		min-height: 100dvh;
-		background: var(--desk);
-		padding: var(--island-gap);
+		background: var(--seam);
+		padding: 0;
 		display: grid;
 		grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
 		gap: var(--island-gap);
@@ -50,6 +51,7 @@
 		justify-content: center;
 		align-items: center;
 		padding: 48px 32px;
+		background: var(--panel-chrome);
 		min-width: 0;
 	}
 
@@ -61,7 +63,7 @@
 	@media (max-width: 1023px) {
 		.desk {
 			grid-template-columns: minmax(0, 1fr);
-			align-content: start;
+			grid-template-rows: auto 1fr;
 		}
 
 		.desk > :global(.brand),
@@ -76,8 +78,13 @@
 	}
 
 	@media (max-width: 767px) {
+		.desk {
+			background: var(--panel);
+		}
+
 		.form {
-			padding: 32px 16px;
+			padding: 32px var(--phone-gutter);
+			box-shadow: inset 0 -1px 0 var(--seam);
 		}
 	}
 </style>

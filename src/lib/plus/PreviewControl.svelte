@@ -171,6 +171,7 @@
 	}
 
 	.eyebrow {
+		font-family: var(--font-num);
 		color: var(--ink-label);
 		font-size: var(--text-label);
 		font-weight: 600;
@@ -260,13 +261,12 @@
 	.field input {
 		min-height: 36px;
 		padding: 0 10px;
-		border: 0;
+		border: 1px solid var(--seam);
 		border-radius: var(--r-control);
 		background: var(--raised);
 		color: var(--ink-body);
 		font: inherit;
 		font-size: var(--text-input);
-		color-scheme: dark;
 	}
 
 	.toggle {

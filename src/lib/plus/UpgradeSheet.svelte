@@ -276,7 +276,7 @@
 		max-height: calc(100dvh - 32px);
 		padding: 0;
 		border: 0;
-		border-radius: var(--r-frame);
+		border-radius: var(--r-tile);
 		background: var(--overlay);
 		color: var(--ink-body);
 		box-shadow: var(--overlay-shadow);
@@ -322,6 +322,7 @@
 	}
 
 	.cap {
+		font-family: var(--font-num);
 		font-size: var(--text-label);
 		font-weight: 600;
 		color: var(--ink-label);
@@ -399,11 +400,12 @@
 		padding: 14px;
 		border-radius: var(--r-tile);
 		background: var(--panel);
-		box-shadow: inset 0 0 0 1px var(--ink-line-strong);
+		box-shadow: inset 0 0 0 1px var(--seam);
 		cursor: pointer;
 	}
 
 	.period[data-on] {
+		background: var(--surface-active);
 		box-shadow: inset 0 0 0 1px var(--accent);
 	}
 
@@ -472,7 +474,7 @@
 		flex-direction: column;
 		gap: 10px;
 		padding-top: 16px;
-		border-top: 1px solid var(--ink-line);
+		border-top: 1px solid var(--seam);
 	}
 
 	.btn {
@@ -555,7 +557,7 @@
 			max-width: 100%;
 			max-height: calc(100dvh - 48px);
 			margin: auto 0 0;
-			border-radius: var(--r-frame) var(--r-frame) 0 0;
+			border-radius: var(--r-tile) var(--r-tile) 0 0;
 			background: var(--raised);
 		}
 
