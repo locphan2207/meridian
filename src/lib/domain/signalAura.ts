@@ -82,6 +82,15 @@ export const LOBE_RADIUS_B = 0.76;
 /** Secondary lobe alpha scale relative to the primary `--aura-alpha`. */
 export const LOBE_B_ALPHA_SCALE = 0.85;
 
+/** Radial gradient mid-stop (45% radius) alpha scale by theme polarity (#517). */
+export const AURA_MID_STOP_DARK = 0.48;
+export const AURA_MID_STOP_LIGHT = 0.56;
+
+/** Return the radial mid-stop alpha multiplier for the active theme polarity. */
+export function auraMidStopScale(mode: 'dark' | 'light'): number {
+	return mode === 'light' ? AURA_MID_STOP_LIGHT : AURA_MID_STOP_DARK;
+}
+
 /** Default safe fallback alpha when CSS tokens are unavailable. */
 export const DEFAULT_AURA_ALPHA = 0.12;
 
@@ -335,8 +344,8 @@ export const FALLBACK_PALETTES: Record<'dark' | 'light', AuraPaletteMap> = {
 		bear: { a: { r: 245, g: 94, b: 108 }, b: { r: 217, g: 155, b: 82 } }
 	},
 	light: {
-		bull: { a: { r: 1, g: 102, b: 62 }, b: { r: 15, g: 86, b: 110 } },
-		neutral: { a: { r: 15, g: 86, b: 110 }, b: { r: 107, g: 114, b: 128 } },
-		bear: { a: { r: 162, g: 24, b: 41 }, b: { r: 180, g: 105, b: 30 } }
+		bull: { a: { r: 16, g: 185, b: 129 }, b: { r: 14, g: 165, b: 233 } },
+		neutral: { a: { r: 14, g: 165, b: 233 }, b: { r: 100, g: 116, b: 139 } },
+		bear: { a: { r: 239, g: 68, b: 68 }, b: { r: 245, g: 158, b: 11 } }
 	}
 };
