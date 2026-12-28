@@ -177,10 +177,6 @@
 
 <section class="brand" aria-label="What Meridian is saying right now">
 	<SignalAura mood="neutral" />
-	<svg class="orbit" aria-hidden="true" width="560" height="560" viewBox="0 0 560 560" fill="none">
-		<circle cx="280" cy="280" r="279" />
-		<path d="M0 280h560" />
-	</svg>
 
 	<a class="logo target" href="/terminal">
 		<Logo size={24} wordmarkSize={17} />
@@ -305,42 +301,6 @@
 		padding: 40px 48px 36px;
 		background: var(--panel);
 		min-width: 0;
-	}
-
-	/* Subtle blueprint corner registration ticks (#496, matching `.chart-island::after`
-	   in `terminal/[[symbol]]/+page.svelte`): 8px × 1px L-shaped hairlines at the
-	   four corners of the desktop editorial pane. Purely decorative and pointer-transparent. */
-	@media (min-width: 1024px) {
-		.brand::after {
-			content: '';
-			position: absolute;
-			inset: 0;
-			pointer-events: none;
-			z-index: 1;
-			--tick: rgb(var(--accent-rgb) / 0.35);
-			background:
-				linear-gradient(var(--tick), var(--tick)) 0 0 / 8px 1px no-repeat,
-				linear-gradient(var(--tick), var(--tick)) 0 0 / 1px 8px no-repeat,
-				linear-gradient(var(--tick), var(--tick)) 100% 0 / 8px 1px no-repeat,
-				linear-gradient(var(--tick), var(--tick)) 100% 0 / 1px 8px no-repeat,
-				linear-gradient(var(--tick), var(--tick)) 0 100% / 8px 1px no-repeat,
-				linear-gradient(var(--tick), var(--tick)) 0 100% / 1px 8px no-repeat,
-				linear-gradient(var(--tick), var(--tick)) 100% 100% / 8px 1px no-repeat,
-				linear-gradient(var(--tick), var(--tick)) 100% 100% / 1px 8px no-repeat;
-		}
-	}
-
-	/* The mark's circle and meridian, at the panel's corner. Decoration. */
-	.orbit {
-		position: absolute;
-		right: -150px;
-		top: -190px;
-		pointer-events: none;
-	}
-
-	.orbit circle,
-	.orbit path {
-		stroke: var(--ink-line);
 	}
 
 	.logo {
@@ -600,10 +560,18 @@
 		gap: 6px;
 	}
 
+	/*
+	 * Display-scale proof figures (#520): Newsreader lining tabular figures keep
+	 * the comma proportional so `5,273` never splits into `5, 273` the way a
+	 * full-width monospace comma does at `--text-symbol`.
+	 */
 	dt {
-		font-family: var(--font-num);
+		font-family: var(--font-display);
 		font-size: var(--text-symbol);
+		font-weight: 500;
+		font-variant-numeric: lining-nums tabular-nums;
 		line-height: 1.1;
+		letter-spacing: -0.015em;
 	}
 
 	dd {
@@ -615,15 +583,6 @@
 	@media (max-width: 1023px) {
 		.brand {
 			padding: 32px 24px;
-		}
-
-		/*
-		 * The circle is the desk's alone. Stacked, its meridian runs through
-		 * the headline at 390, and at 820 it hangs past the panel's edge, which
-		 * the tablet suite reads as clipped content.
-		 */
-		.orbit {
-			display: none;
 		}
 
 		.editorial {

@@ -1256,6 +1256,20 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-28 — Sign-in and sign-up auth craft refined for Obsidian Seam**
+  (#520; `BrandPanel.svelte`, `AuthForm.svelte`, `Field.svelte`). The editorial
+  brand panel drops the clipped background orbit watermark and corner
+  registration ticks so the left pane rests cleanly on the Obsidian surface,
+  typography, and ambient `SignalAura` field, and sets its display-scale proof
+  counts in lining tabular `Newsreader` figures so thousands separators stay
+  proportional instead of opening a monospace comma gap. On the form side, the
+  password `Show`/`Hide` toggle moves off the label row into a trailing inline
+  control inside the input with reserved right inset so typed passwords never
+  collide with it; `Keep me signed in` swaps its bright-white checked fill for
+  a restrained Obsidian checkbox with an accent border and tint across both
+  themes; and the primary action button replaces its flat bright cyan fill with
+  a calibrated `--raised` surface, top specular rim, and accent hairline border
+  holding WCAG AA contrast in both Obsidian Night and Daylight Broadsheet.
 - **2026-12-28 — Custom hairline scrollbars bypass Windows thin fallback**
   (#522; `global.css`, `tokens.css`, `AccountNav.svelte`). The previous global
   rule set `scrollbar-width: thin` and `scrollbar-color` inside
