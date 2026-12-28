@@ -62,22 +62,38 @@
 	--glass-shadow: 0 0 0 1px rgb(var(--ink) / 0.14), 0 18px 44px rgb(0 0 0 / 0.55);
 	--r-glass: 12px;
 
-	/* The phone's tab bar (#209): the one piece of chrome that floats over
-	 * content. `--dock-inset` from the left, right and bottom edges, 64px
-	 * tall, `--r-dock` round. Its glass is the raised surface at 72% and a
-	 * stronger blur than the hover card's, because what passes under it is a
-	 * view's rows on their way off the screen, not something to be read
-	 * through it; where the blur is missing or transparency is reduced the
-	 * fill is `--raised` itself (`BottomTabs.svelte`). `--dock-clear` is the
-	 * room a view's scroller leaves at its end so the last row can be
-	 * scrolled clear of the bar, the home indicator's inset included. */
-	--dock-h: 64px;
-	--dock-inset: 10px;
-	--r-dock: 22px;
-	--dock-fill: color-mix(in srgb, var(--raised) 72%, transparent);
-	--dock-blur: blur(22px) saturate(1.5);
-	--dock-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.1), 0 10px 30px rgb(0 0 0 / 0.5);
+	/* The phone's floating navigation dock (#209, redesigned in #521): the
+	 * horizontal twin of the desktop Liquid Glass capsule (`NavRail.svelte`).
+	 * Centred horizontally, `--dock-inset` off the bottom edge, holding five
+	 * circular 44×44 touch targets inside a smoked-glass pill over a sliding
+	 * active glass lens (`--nav-lens-fill` / `--nav-lens-shadow`). A soft
+	 * bottom fade skirt (`--dock-skirt-*`) sits behind the capsule so scrolled
+	 * rows dissolve cleanly into `--panel` instead of peeking below the pill's
+	 * corners. Where `backdrop-filter` is absent or transparency is reduced,
+	 * the capsule and lens fall back to opaque `--raised` and `--surface-active`.
+	 * `--dock-clear` is the room every scroller leaves at its end so its last
+	 * row clears the capsule and safe-area home indicator. */
+	--dock-capsule-pad: 5px;
+	--dock-item-size: 44px;
+	--dock-item-gap: 6px;
+	--dock-h: calc(var(--dock-item-size) + 2 * var(--dock-capsule-pad));
+	--dock-inset: 12px;
+	--r-dock: var(--r-round);
+	--dock-fill: var(--nav-capsule-fill);
+	--dock-blur: blur(18px) saturate(1.45);
+	--dock-shadow: var(--nav-capsule-shadow);
 	--dock-clear: calc(var(--dock-h) + 2 * var(--dock-inset) + env(safe-area-inset-bottom));
+	--dock-skirt-h: calc(var(--dock-clear) + 6px);
+	--dock-skirt-fill: linear-gradient(
+		to top,
+		var(--panel) 0,
+		var(--panel) calc(var(--dock-inset) + 6px + env(safe-area-inset-bottom)),
+		color-mix(in srgb, var(--panel) 80%, transparent)
+			calc(var(--dock-inset) + var(--dock-h) * 0.55 + env(safe-area-inset-bottom)),
+		color-mix(in srgb, var(--panel) 26%, transparent)
+			calc(var(--dock-inset) + var(--dock-h) + env(safe-area-inset-bottom)),
+		transparent 100%
+	);
 
 	/* The desktop left navigation capsule dock (#515): a floating smoked-glass
 	 * vertical pill and bottom theme utility anchor inside a recessed `--canvas`
@@ -865,129 +881,134 @@
 	}
 }
 
-/* ---- Daylight Broadsheet (#495) ----------------------------------------
- * Warm cotton-paper light theme: Newsreader and Geist Mono set in deep warm
- * ink over archival linen and parchment surfaces, separated by 1px warm-stone
- * hairline seams. Every text, price, verdict, accent and notice token is
- * calibrated in-gamut and verified >= 4.5:1 WCAG AA across every surface and
- * selection wash. */
+/* ---- Daylight Broadsheet (#495, recalibrated in #517) ------------------
+ * Crisp editorial newsprint light theme: Newsreader and Geist Mono set in deep
+ * slate ink over pure white broadsheet panels and cool alabaster chrome,
+ * divided by crisp 1px slate hairline seams. Every text, price, verdict,
+ * accent, and notice token is strictly sRGB and verified >= 4.5:1 WCAG AA
+ * across every surface, wash, and two-lobe SignalAura overlap. */
 [data-theme='light'] {
 	color-scheme: light;
 
-	/* Surfaces */
-	--desk: #e6dfd2;
-	--canvas: #e6dfd2;
-	--seam: #c8bfb0;
-	--panel-chrome: #f1ebe0;
-	--panel: #faf6ee;
-	--raised: #fffdf8;
-	--surface-hover: #ece5d7;
-	--surface-active: #e2d9c8;
-	--hairline: #bdb3a3;
-	--logo-plate: var(--raised);
+	/* Surfaces (neutral-cool editorial paper ladder) */
+	--desk: #edf1f6;
+	--canvas: #edf1f6;
+	--seam: #d5dce6;
+	--panel-chrome: #f3f6fa;
+	--panel: #ffffff;
+	--raised: #f7f9fc;
+	--surface-hover: #eaeff5;
+	--surface-active: #dfe6f0;
+	--hairline: #b6c2d2;
+	--logo-plate: var(--panel);
 
 	/* Floating overlays, drawers & stuck chrome */
-	--overlay: #fffdf8;
-	--overlay-shadow: 0 0 0 1px var(--hairline), 0 16px 40px rgb(23 21 19 / 0.14);
-	--drawer-shadow: 8px 0 24px rgb(23 21 19 / 0.14);
-	--drawer-scrim: rgb(23 21 19 / 0.28);
-	--frame-shadow: 0 0 0 1px var(--hairline), 0 12px 32px rgb(23 21 19 / 0.12);
-	--stuck-shadow: 0 6px 14px -6px rgb(23 21 19 / 0.18);
+	--overlay: #ffffff;
+	--overlay-shadow: 0 0 0 1px var(--hairline), 0 16px 40px rgb(15 23 42 / 0.12);
+	--drawer-shadow: 8px 0 24px rgb(15 23 42 / 0.12);
+	--drawer-scrim: rgb(15 23 42 / 0.24);
+	--frame-shadow: 0 0 0 1px var(--hairline), 0 12px 32px rgb(15 23 42 / 0.1);
+	--stuck-shadow: 0 6px 14px -6px rgb(15 23 42 / 0.14);
 
-	/* Glass overlays calibrated for cotton paper (AA over richest heat tiles) */
-	--glass: rgb(255 253 248 / 0.9);
-	--glass-shadow: 0 0 0 1px rgb(var(--ink) / 0.16), 0 14px 36px rgb(23 21 19 / 0.16);
-	--dock-fill: color-mix(in srgb, var(--raised) 84%, transparent);
-	--dock-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.14), 0 10px 26px rgb(23 21 19 / 0.16);
-	--nav-capsule-fill: color-mix(in srgb, var(--raised) 84%, transparent);
-	--nav-capsule-hover-fill: color-mix(in srgb, var(--surface-hover) 90%, transparent);
+	/* Glass overlays calibrated for crisp editorial paper (AA over richest heat tiles) */
+	--glass: rgb(255 255 255 / 0.92);
+	--glass-shadow: 0 0 0 1px rgb(var(--ink) / 0.14), 0 14px 36px rgb(15 23 42 / 0.14);
+	--dock-fill: var(--nav-capsule-fill);
+	--dock-shadow: var(--nav-capsule-shadow);
+	--nav-capsule-fill: color-mix(in srgb, var(--panel) 86%, transparent);
+	--nav-capsule-hover-fill: color-mix(in srgb, var(--surface-hover) 92%, transparent);
 	--nav-capsule-shadow:
-		inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 0 0 1px rgb(var(--ink) / 0.13),
-		0 8px 22px -4px rgb(23 21 19 / 0.16);
+		inset 0 1px 0 rgb(255 255 255 / 0.95), inset 0 0 0 1px rgb(var(--ink) / 0.12),
+		0 8px 22px -4px rgb(15 23 42 / 0.14);
 	--nav-item-hover: rgb(var(--ink) / 0.06);
-	--nav-lens-fill: color-mix(in srgb, var(--surface-active) 92%, transparent);
+	--nav-lens-fill: color-mix(in srgb, var(--surface-active) 94%, transparent);
 	--nav-lens-shadow:
-		inset 0 1px 0 rgb(255 255 255 / 0.72), inset 0 0 0 1px rgb(var(--ink) / 0.14),
-		0 2px 6px rgb(23 21 19 / 0.1);
-	--nav-tooltip-fill: color-mix(in srgb, var(--raised) 95%, transparent);
+		inset 0 1px 0 rgb(255 255 255 / 0.8), inset 0 0 0 1px rgb(var(--ink) / 0.13),
+		0 2px 6px rgb(15 23 42 / 0.09);
+	--nav-tooltip-fill: color-mix(in srgb, var(--panel) 96%, transparent);
 	--nav-tooltip-shadow:
-		inset 0 1px 0 rgb(255 255 255 / 0.85), 0 0 0 1px rgb(var(--ink) / 0.15),
-		0 10px 24px -4px rgb(23 21 19 / 0.16);
-	--search-fill: color-mix(in srgb, var(--raised) 90%, transparent);
-	--search-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.18), 0 20px 60px rgb(23 21 19 / 0.2);
-	--search-scrim: rgb(23 21 19 / 0.32);
-	--search-kbd: rgb(var(--ink) / 0.08);
+		inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(var(--ink) / 0.14),
+		0 10px 24px -4px rgb(15 23 42 / 0.14);
+	--search-fill: color-mix(in srgb, var(--panel) 92%, transparent);
+	--search-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.16), 0 20px 60px rgb(15 23 42 / 0.18);
+	--search-scrim: rgb(15 23 42 / 0.28);
+	--search-kbd: rgb(var(--ink) / 0.07);
 
-	/* Ink & lines (warm editorial charcoal; label floor 67% clears >= 4.87:1 AA everywhere) */
-	--ink: 23 21 19;
+	/* Ink & lines (deep editorial slate; label floor 72% clears >= 6.21:1 AA everywhere) */
+	--ink: 15 23 42;
 	--ink-body: rgb(var(--ink) / 1);
-	--ink-value: rgb(var(--ink) / 0.86);
-	--ink-secondary: rgb(var(--ink) / 0.76);
-	--ink-tertiary: rgb(var(--ink) / 0.71);
-	--ink-label: rgb(var(--ink) / 0.67);
+	--ink-value: rgb(var(--ink) / 0.9);
+	--ink-secondary: rgb(var(--ink) / 0.8);
+	--ink-tertiary: rgb(var(--ink) / 0.75);
+	--ink-label: rgb(var(--ink) / 0.72);
 	--ink-mark: rgb(var(--ink) / 0.56);
 	--ink-mark-faint: rgb(var(--ink) / 0.42);
 	--ink-line-strong: rgb(var(--ink) / 0.24);
 	--ink-line: rgb(var(--ink) / 0.14);
 	--ink-line-faint: rgb(var(--ink) / 0.08);
-	--ink-hover: rgb(var(--ink) / 0.07);
+	--ink-hover: rgb(var(--ink) / 0.06);
 
 	/* Accent & brand mark (ink on light per design/README.md Brand rules) */
-	--accent: #0f566e;
-	--accent-text: #0c4c62;
-	--accent-rgb: 15 86 110;
+	--accent: #0b5d7a;
+	--accent-text: #084d66;
+	--accent-rgb: 11 93 122;
 	--logo-mark: var(--ink-body);
 	--accent-hover: rgb(var(--accent-rgb) / 0.08);
 	--accent-selected: rgb(var(--accent-rgb) / 0.11);
 	--accent-chip: rgb(var(--accent-rgb) / 0.12);
-	--accent-chip-active: rgb(var(--accent-rgb) / 0.15);
+	--accent-chip-active: rgb(var(--accent-rgb) / 0.16);
 	--accent-segment: rgb(var(--accent-rgb) / 0.16);
 	--accent-band: rgb(var(--accent-rgb) / 0.09);
 
-	/* Price direction & chart (deep forest green & editorial crimson, strictly sRGB) */
-	--up: oklch(0.45 0.105 158); /* #01663e */
-	--down: oklch(0.46 0.17 22); /* #a21829 */
-	--up-text: oklch(0.42 0.095 158); /* #085c38 */
-	--down-text: oklch(0.44 0.165 22); /* #991425 */
-	--up-wash: color-mix(in oklab, var(--up) 20%, transparent);
-	--down-wash: color-mix(in oklab, var(--down) 20%, transparent);
-	--up-pill: color-mix(in oklab, var(--up) 12%, transparent);
-	--down-pill: color-mix(in oklab, var(--down) 12%, transparent);
+	/* Price direction & chart (crisp emerald & crimson on white newsprint, strictly sRGB) */
+	--up: #047857;
+	--down: #b91c1c;
+	--up-text: #065f46;
+	--down-text: #991b1b;
+	--up-wash: color-mix(in oklab, var(--up) 16%, transparent);
+	--down-wash: color-mix(in oklab, var(--down) 16%, transparent);
+	--up-pill: color-mix(in oklab, var(--up) 11%, transparent);
+	--down-pill: color-mix(in oklab, var(--down) 11%, transparent);
 	--chart-earnings-rule: rgb(var(--ink) / 0.28);
-	--chart-tv-grid: rgb(var(--ink) / 0.09);
-	--chart-tag-ink: #fffdf8;
+	--chart-tv-grid: rgb(var(--ink) / 0.08);
+	--chart-tag-ink: #ffffff;
 
-	/* Verdicts (rich editorial cobalt & deep rust-terracotta, strictly sRGB) */
-	--verdict-bull-strong: oklch(0.46 0.145 264); /* #2d52a8 */
-	--verdict-bear-strong: oklch(0.47 0.135 42); /* #963a0b */
-	--verdict-bull-text: oklch(0.42 0.14 264); /* #244698 */
-	--verdict-bear-text: oklch(0.44 0.132 42); /* #8b3201 */
-	--verdict-bull: oklch(0.47 0.09 264); /* #41598d */
-	--verdict-bear: oklch(0.47 0.09 42); /* #844830 */
-	--verdict-bull-pill: color-mix(in oklab, var(--verdict-bull-strong) 12%, transparent);
-	--verdict-bear-pill: color-mix(in oklab, var(--verdict-bear-strong) 12%, transparent);
+	/* Verdicts (rich editorial cobalt & deep terracotta, strictly sRGB) */
+	--verdict-bull-strong: #2450b2;
+	--verdict-bear-strong: #a33b0c;
+	--verdict-bull-text: #1d439c;
+	--verdict-bear-text: #8c3006;
+	--verdict-bull: #3b5898;
+	--verdict-bear: #8a482c;
+	--verdict-bull-pill: color-mix(in oklab, var(--verdict-bull-strong) 11%, transparent);
+	--verdict-bear-pill: color-mix(in oklab, var(--verdict-bear-strong) 11%, transparent);
 	--verdict-neutral: color-mix(in srgb, rgb(var(--ink)) 42%, var(--panel));
 	--verdict-absent: rgb(var(--ink) / 0.55);
 	--meter-line: rgb(var(--ink) / 0.24);
 
-	/* Income flow ribbons calibrated for light paper */
-	--flow-source: rgb(var(--accent-rgb) / 0.22);
-	--flow-kept: color-mix(in oklab, var(--flow-profit) 22%, transparent);
-	--flow-lost: color-mix(in oklab, var(--flow-loss) 24%, transparent);
-	--flow-cost: color-mix(in oklab, var(--flow-loss) 14%, transparent);
-	--flow-uncovered: color-mix(in oklab, var(--flow-loss) 18%, transparent);
-	--flow-node-cost: color-mix(in oklab, var(--flow-loss) 45%, transparent);
+	/* Income flow ribbons calibrated for white editorial paper */
+	--flow-source: rgb(var(--accent-rgb) / 0.2);
+	--flow-kept: color-mix(in oklab, var(--flow-profit) 20%, transparent);
+	--flow-lost: color-mix(in oklab, var(--flow-loss) 22%, transparent);
+	--flow-cost: color-mix(in oklab, var(--flow-loss) 13%, transparent);
+	--flow-uncovered: color-mix(in oklab, var(--flow-loss) 17%, transparent);
+	--flow-node-cost: color-mix(in oklab, var(--flow-loss) 42%, transparent);
 
-	/* Plus, notice & option chain */
+	/* Plus, notice, stale opacity & option chain
+	 * `--notice-wash` mixes over `--panel` (opaque) rather than `transparent`
+	 * so `StaleBanner` never bleeds `--seam` through on desktop, and
+	 * `--opacity-stale` softens a frozen light workspace without collapsing
+	 * pane luminance or text contrast against `TopBar`. */
 	--plus-chip-edge: rgb(var(--accent-rgb) / 0.48);
-	--notice: oklch(0.45 0.09 78); /* #704e09 */
-	--notice-edge: color-mix(in srgb, var(--notice) 40%, transparent);
-	--notice-wash: color-mix(in srgb, var(--notice) 10%, transparent);
+	--notice: #8a4f00;
+	--notice-edge: color-mix(in srgb, var(--notice) 38%, transparent);
+	--notice-wash: color-mix(in srgb, #d97706 11%, var(--panel));
+	--opacity-stale: 0.8;
 	--chain-bar-oi: rgb(var(--accent-rgb) / 0.2);
 	--chain-bar-vol: rgb(var(--accent-rgb) / 0.1);
 	--chain-split-put: rgb(var(--accent-rgb) / 0.42);
 	--chain-bracket: rgb(var(--accent-rgb) / 0.1);
-	--chain-itm: rgb(var(--ink) / 0.05);
+	--chain-itm: rgb(var(--ink) / 0.045);
 	--chain-track: rgb(var(--ink) / 0.12);
 
 	/* Print-editorial micro-radii */
@@ -998,27 +1019,27 @@
 	--r-tile: 3px;
 
 	/* Showcase & scrollbars */
-	--showcase-window-bar: #ebe4d7;
+	--showcase-window-bar: #eaeff5;
 	--showcase-window-dot: rgb(var(--ink) / 0.22);
 	--showcase-window-address: rgb(var(--ink) / 0.06);
-	--showcase-device: #23201d;
+	--showcase-device: #1e293b;
 	--showcase-shadow:
-		0 0 0 1px rgb(var(--ink) / 0.12), 0 22px 48px -16px rgb(23 21 19 / 0.24),
-		0 8px 18px -6px rgb(23 21 19 / 0.14);
-	--showcase-chip-fill: color-mix(in srgb, var(--raised) 88%, transparent);
+		0 0 0 1px rgb(var(--ink) / 0.12), 0 22px 48px -16px rgb(15 23 42 / 0.22),
+		0 8px 18px -6px rgb(15 23 42 / 0.12);
+	--showcase-chip-fill: color-mix(in srgb, var(--panel) 90%, transparent);
 	--showcase-chip-edge: rgb(var(--accent-rgb) / 0.34);
 	--scrollbar-thumb: rgb(var(--ink) / 0.22);
 	--scrollbar-thumb-hover: rgb(var(--ink) / 0.38);
 
-	/* Signal-Mood ambient aura calibrated for warm cotton paper (#502):
-	 * softer peak alpha (0.10) keeps `--ink-label` (67% ink) and verdict inks
-	 * >= 4.98:1 WCAG AA even under worst-case two-lobe overlap on
-	 * `--panel-chrome` (#f1ebe0). */
-	--aura-alpha: 0.1;
-	--aura-bull-a: var(--up);
-	--aura-bull-b: var(--accent);
-	--aura-neutral-a: var(--accent);
-	--aura-neutral-b: #6b7280;
-	--aura-bear-a: var(--down);
-	--aura-bear-b: #b4691e;
+	/* Signal-Mood ambient aura calibrated for crisp editorial newsprint (#502, #517):
+	 * luminous mid-tone hues at 0.18 peak alpha stay visibly atmospheric over
+	 * `#f3f6fa` chrome and `#ffffff` panels while keeping `--ink-label` (72% ink)
+	 * and verdict inks >= 5.06:1 WCAG AA even under worst-case two-lobe overlap. */
+	--aura-alpha: 0.18;
+	--aura-bull-a: #10b981;
+	--aura-bull-b: #0ea5e9;
+	--aura-neutral-a: #0ea5e9;
+	--aura-neutral-b: #64748b;
+	--aura-bear-a: #ef4444;
+	--aura-bear-b: #f59e0b;
 }
