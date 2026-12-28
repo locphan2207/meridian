@@ -9,8 +9,10 @@
 		/** Two-way bound by the caller with bind:value. */
 		value: string;
 		autocomplete?: HTMLInputAttributes['autocomplete'];
-		/** Optional control on the label row, e.g. the Show/Hide link. */
+		/** Optional control on the label row. */
 		action?: Snippet;
+		/** Optional inline control inside the right edge of the input, e.g. Show/Hide. */
+		suffix?: Snippet;
 		hint?: Snippet;
 	}
 
@@ -21,6 +23,7 @@
 		value = $bindable(),
 		autocomplete,
 		action,
+		suffix,
 		hint
 	}: Props = $props();
 
@@ -40,13 +43,20 @@
 		bind:value — Svelte needs to know which binding to generate. The two
 		fixed branches are the standard way around it.
 	-->
-	{#if type === 'password'}
-		<input {id} type="password" {placeholder} {autocomplete} bind:value />
-	{:else if type === 'email'}
-		<input {id} type="email" {placeholder} {autocomplete} bind:value />
-	{:else}
-		<input {id} type="text" {placeholder} {autocomplete} bind:value />
-	{/if}
+	<div class="control" class:has-suffix={!!suffix}>
+		{#if type === 'password'}
+			<input {id} type="password" {placeholder} {autocomplete} bind:value />
+		{:else if type === 'email'}
+			<input {id} type="email" {placeholder} {autocomplete} bind:value />
+		{:else}
+			<input {id} type="text" {placeholder} {autocomplete} bind:value />
+		{/if}
+		{#if suffix}
+			<div class="suffix">
+				{@render suffix()}
+			</div>
+		{/if}
+	</div>
 
 	{#if hint}
 		<span class="hint">{@render hint()}</span>
@@ -72,6 +82,12 @@
 		color: var(--ink-body);
 	}
 
+	.control {
+		position: relative;
+		display: flex;
+		align-items: center;
+	}
+
 	/*
 	 * 48px and 16px type (#207): a press the size of a thumb, and type at the
 	 * size below which iOS Safari zooms the page into a focused field.
@@ -85,6 +101,19 @@
 		font-size: var(--text-input);
 		width: 100%;
 		transition: border-color var(--dur-hover) var(--ease);
+	}
+
+	.control.has-suffix input {
+		padding-right: 76px;
+	}
+
+	.suffix {
+		position: absolute;
+		right: 4px;
+		top: 50%;
+		transform: translateY(-50%);
+		display: flex;
+		align-items: center;
 	}
 
 	input::placeholder {
