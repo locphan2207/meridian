@@ -1665,13 +1665,17 @@ async function suiteResponsive(browser) {
 }
 
 /**
- * The phone's floating tab bar (#209), and every view's last row clear of it.
+ * The phone's floating Liquid Glass navigation dock (#209, redesigned in #521),
+ * and every view's last row clear of it.
  *
- * The bar floats `--dock-inset` off the left, right and bottom edges, 64px
- * tall, on glass — or on the opaque raised surface where the reader asks for
- * reduced transparency (`opaque`). Each view's scroller leaves the bar's
- * room at its end, so scrolled to the bottom its last child ends above the
- * bar's top. A route with no bar (sign-in) passes by having none.
+ * The horizontal twin of desktop `NavRail` (#515): centred horizontally,
+ * `--dock-inset` (12px) off the bottom edge, 54px tall, holding five circular
+ * 44×44 icon targets inside a smoked-glass pill over a sliding active glass
+ * lens (hidden on non-destination routes), backed by a full-width `pointer-events: none`
+ * bottom fade skirt. Under reduced transparency (`opaque`) the capsule falls
+ * back to opaque `--raised`. Each view's scroller leaves `--dock-clear` at its
+ * end so its last child ends above the dock's top. A route with no dock
+ * (sign-in) passes by having none.
  */
 async function dockClear(page, where, { opaque = false } = {}) {
 	const r = await page.evaluate(async () => {
@@ -1679,6 +1683,39 @@ async function dockClear(page, where, { opaque = false } = {}) {
 		if (!bar) return { bar: false };
 		const b = bar.getBoundingClientRect();
 		const cs = getComputedStyle(bar);
+		const skirt = document.querySelector('.dock-skirt');
+		const sr = skirt?.getBoundingClientRect();
+		const scs = skirt ? getComputedStyle(skirt) : null;
+		const lens = bar.querySelector('.lens');
+		const lr = lens?.getBoundingClientRect();
+		const lensOpacity = lens ? Number(getComputedStyle(lens).opacity) : 0;
+		const items = [...bar.querySelectorAll('a.item')].map((a) => {
+			const ir = a.getBoundingClientRect();
+			return {
+				aria: a.getAttribute('aria-label')?.trim() ?? '',
+				active: a.getAttribute('aria-current') === 'page',
+				w: Math.round(ir.width),
+				h: Math.round(ir.height),
+				top: ir.top,
+				left: ir.left,
+				inCapsule:
+					ir.left >= b.left - 0.5 &&
+					ir.right <= b.right + 0.5 &&
+					ir.top >= b.top - 0.5 &&
+					ir.bottom <= b.bottom + 0.5
+			};
+		});
+		const activeItem = items.find((i) => i.active);
+		const lensAligned =
+			!lens || !lr
+				? false
+				: activeItem
+					? lensOpacity > 0 &&
+						Math.round(lr.width) === 44 &&
+						Math.round(lr.height) === 44 &&
+						Math.abs(lr.top - activeItem.top) <= 0.75 &&
+						Math.abs(lr.left - activeItem.left) <= 0.75
+					: lensOpacity === 0;
 		// The view's own scrollers, overflowing or not — one whose rows all
 		// fit still has to end above the bar — and the outermost only: a
 		// table that scrolls sideways inside one is carried by it.
@@ -1716,8 +1753,21 @@ async function dockClear(page, where, { opaque = false } = {}) {
 			right: Math.round(innerWidth - b.right),
 			bottom: Math.round(innerHeight - b.bottom),
 			height: Math.round(b.height),
+			width: Math.round(b.width),
 			blur: /blur/.test(cs.backdropFilter),
 			alpha,
+			items,
+			lensAligned,
+			skirtOk: !!(
+				skirt &&
+				sr &&
+				scs &&
+				scs.pointerEvents === 'none' &&
+				Math.round(sr.left) === 0 &&
+				Math.round(innerWidth - sr.right) === 0 &&
+				Math.round(innerHeight - sr.bottom) === 0 &&
+				sr.height >= b.height
+			),
 			scrollers: scrollers.length,
 			under
 		};
@@ -1727,9 +1777,26 @@ async function dockClear(page, where, { opaque = false } = {}) {
 		return;
 	}
 	check(
-		`${where}: the tab bar floats 10px off the edges, 64px tall`,
-		r.left === 10 && r.right === 10 && r.bottom === 10 && r.height === 64,
-		{ left: r.left, right: r.right, bottom: r.bottom, height: r.height }
+		`${where}: the floating dock capsule is centred, 12px off bottom, 54px tall with 5 44×44 targets, aligned lens, and fade skirt`,
+		Math.abs(r.left - r.right) <= 1 &&
+			r.left > 12 &&
+			r.right > 12 &&
+			r.bottom === 12 &&
+			r.height === 54 &&
+			r.items.length === 5 &&
+			r.items.every((i) => i.w === 44 && i.h === 44 && i.inCapsule && i.aria.length > 0) &&
+			r.lensAligned &&
+			r.skirtOk,
+		{
+			left: r.left,
+			right: r.right,
+			bottom: r.bottom,
+			height: r.height,
+			width: r.width,
+			lensAligned: r.lensAligned,
+			skirtOk: r.skirtOk,
+			items: r.items
+		}
 	);
 	if (opaque) {
 		check(`${where}: with transparency reduced the tab bar is opaque`, !r.blur && r.alpha === 1, {

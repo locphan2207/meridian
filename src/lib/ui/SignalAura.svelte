@@ -3,6 +3,7 @@
 	import {
 		FALLBACK_PALETTES,
 		auraLobes,
+		auraMidStopScale,
 		clampAuraAlpha,
 		clampPointer,
 		createAuraState,
@@ -66,14 +67,21 @@
 		return a > 0 ? { r, g, b } : fallback;
 	}
 
-	function readTokens(el: HTMLElement): { palettes: AuraPaletteMap; alpha: number } {
-		const isLight =
-			typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light';
-		const fb = isLight ? FALLBACK_PALETTES.light : FALLBACK_PALETTES.dark;
+	function readTokens(el: HTMLElement): {
+		mode: 'dark' | 'light';
+		palettes: AuraPaletteMap;
+		alpha: number;
+	} {
+		const mode: 'dark' | 'light' =
+			typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light'
+				? 'light'
+				: 'dark';
+		const fb = mode === 'light' ? FALLBACK_PALETTES.light : FALLBACK_PALETTES.dark;
 		const style = getComputedStyle(el);
 		const get = (name: string) => style.getPropertyValue(name);
 		const parsedAlpha = parseFloat(get('--aura-alpha'));
 		return {
+			mode,
 			alpha: clampAuraAlpha(Number.isFinite(parsedAlpha) ? parsedAlpha : undefined),
 			palettes: {
 				bull: {
@@ -116,7 +124,7 @@
 		if (!ctx) return;
 
 		let currentMood: AuraMood = untrack(() => mood);
-		let { palettes, alpha: peakAlpha } = readTokens(el);
+		let { mode, palettes, alpha: peakAlpha } = readTokens(el);
 		let state: AuraState = createAuraState(palettes[currentMood]);
 
 		const motionQuery =
@@ -141,6 +149,7 @@
 
 			const lobes = auraLobes(state, peakAlpha);
 			const baseRadius = Math.max(cw, ch);
+			const midStop = auraMidStopScale(mode);
 
 			for (const lobe of lobes) {
 				const cx = lobe.x * cw;
@@ -151,7 +160,7 @@
 				const g = Math.round(lobe.color.g);
 				const b = Math.round(lobe.color.b);
 				grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${lobe.alpha.toFixed(4)})`);
-				grad.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, ${(lobe.alpha * 0.48).toFixed(4)})`);
+				grad.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, ${(lobe.alpha * midStop).toFixed(4)})`);
 				grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
 				ctx.fillStyle = grad;
 				ctx.fillRect(0, 0, cw, ch);
@@ -224,6 +233,7 @@
 
 		function refreshTheme() {
 			const next = readTokens(el!);
+			mode = next.mode;
 			palettes = next.palettes;
 			peakAlpha = next.alpha;
 			if (reducedMotion) {
