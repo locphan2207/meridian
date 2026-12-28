@@ -6,25 +6,22 @@
  */
 
 :root {
-	/* ---- Surfaces ------------------------------------------------------- */
-	--desk: #0c0c0b; /* page background behind the app frame */
-	--panel: #151513; /* app frame, drawers, tab bodies */
-	--raised: #1e1e1b; /* inputs, search field, stat tiles, segmented tracks */
-	--hairline: #2e2e29; /* 1px outline of a floating surface (the search overlay, the auth card) */
+	/* ---- Surfaces -------------------------------------------------------
+	 * Obsidian Seam (#483): calibrated dark-slate ladder separated by 1px
+	 * hairline seams instead of floating islands on a warm charcoal desk. */
+	--desk: #05070a; /* page background behind the app frame */
+	--panel-chrome: #080b10; /* top bar and navigation rail chrome */
+	--panel: #0b0f16; /* app frame, drawers, tab bodies */
+	--raised: #121822; /* inputs, search field, stat tiles, segmented tracks */
+	--hairline: #273244; /* 1px outline of a floating surface (the search overlay, the auth card) */
+	--seam: #1e2633; /* 1px hairline seam between adjacent chrome and panes */
 
-	/* Islands (#193). From 768 up the frame is the desk, and the top bar, the
-	 * rail and each region of a view are panes on it: `--panel`, rounded at
-	 * `--r-frame`, outlined by an inner hairline of ink rather than a border,
-	 * so a pane's edge is its surface and not a 1px rule, and `--island-gap`
-	 * of desk between any two of them. Inside an island a group of related
-	 * content is a card — `--raised`, `--r-tile`, no outline.
-	 *
-	 * The gap is 0 below 768, where the views run edge to edge and only cards
-	 * are rounded, so a layout that spaces its islands by it needs no rule of
-	 * its own for the phone. The terminal's condensing header reads it too:
-	 * the bar is an island of its own, the gap above the drawer's tab bar. */
-	--island-gap: 8px;
-	--island-ring: inset 0 0 0 1px rgb(var(--ink) / 0.06);
+	/* Panes sit edge to edge across 1px seams from 768 up (replacing #193's
+	 * 8px floating islands): `--island-gap` drops to 1px and `--island-ring`
+	 * is `none`, so adjacent panes divide cleanly by the seam rather than
+	 * rounding off with inner shadows. Below 768 the gap is 0. */
+	--island-gap: 1px;
+	--island-ring: none;
 
 	/* The phone's page geometry (below 768, where the regions run edge to
 	 * edge). `--phone-gutter` is the one left edge: bare text (the quote, the
@@ -42,7 +39,7 @@
 	/* The account menu: a lighter panel than the frame, so it reads as
 	 * floating above it rather than as another region of it. (Search had it
 	 * too until #248 put it on `--search-fill`.) */
-	--overlay: #1a1a17;
+	--overlay: #0f141e;
 	--overlay-shadow: 0 0 0 1px var(--hairline), 0 24px 60px rgb(0 0 0 / 0.6);
 
 	/* The rail's overlay drawer below the wide layout, and the scrim behind it
@@ -54,10 +51,10 @@
 
 	/* Glass (#185, first used by the map's hover card in #206): a floating
 	 * element that sits over content rather than over a panel, so what is under
-	 * it shows through blurred. The board's values. The fill is `--raised`'s
-	 * family at 86%, opaque enough that the card's text holds AA over the
-	 * brightest heat step under it. */
-	--glass: rgb(28 28 25 / 0.86);
+	 * it shows through blurred. The fill is `--raised`'s dark-slate family at
+	 * 86%, opaque enough that the card's text holds AA over the brightest heat
+	 * step under it. */
+	--glass: rgb(18 24 34 / 0.86);
 	--glass-blur: blur(18px) saturate(1.3);
 	--glass-shadow: 0 0 0 1px rgb(var(--ink) / 0.14), 0 18px 44px rgb(0 0 0 / 0.55);
 	--r-glass: 12px;
@@ -102,23 +99,23 @@
 	--drawer-tab-h: 46px;
 
 	/* ---- Accent --------------------------------------------------------- */
-	--accent: #4fd6e8;
-	--accent-text: #9fe9f4; /* text on accent tints */
+	--accent: #38bdf8;
+	--accent-text: #7dd3fc; /* text on accent tints */
 
 	/* ---- Price direction -------------------------------------------------
 	 * Semantic only: never use the accent for up/down data, and never use
-	 * these for anything that isn't a price move. */
-	--up: oklch(0.76 0.15 158);
-	--down: oklch(0.66 0.2 25);
+	 * these for anything that isn't a price move. Calibrated emerald and rose
+	 * for the dark-slate ladder (#483), staying strictly in sRGB gamut and
+	 * clearing WCAG AA (>= 4.5:1) across every surface and selection wash. */
+	--up: oklch(0.76 0.155 160); /* #39ce8e */
+	--down: oklch(0.68 0.185 18); /* #f55e6c */
 
 	/* The same two as text: a figure, a word, a pill's label. Lighter than the
-	 * fills, because `--down` as text measured 4.30:1 on the selected row's
-	 * wash (#187). `--up` / `--down` stay for what is drawn — lines, bars,
-	 * fills, borders and the tick flash's wash — so a bar and its figure are
-	 * one hue at two lightnesses. On `--panel`: up 10.5:1, down 6.9:1 (5.5:1
-	 * on the selected wash). */
-	--up-text: oklch(0.8 0.15 158);
-	--down-text: oklch(0.72 0.17 25);
+	 * fills so a bar and its figure stay one hue at two lightnesses. On
+	 * `--panel`: up-text 11.25:1, down-text 8.07:1 (6.31:1 on `--surface-active`,
+	 * 6.06:1 on `--accent-selected` over `--raised`). */
+	--up-text: oklch(0.81 0.145 160); /* #5cdda0 */
+	--down-text: oklch(0.75 0.15 18); /* #fe838a */
 
 	/* The tick flash's wash — the background a price takes for `--dur-tick`
 	 * when it changes. A tint of the same two colours rather than the colours
@@ -131,7 +128,7 @@
 	/* The quote header's change pill (#202): the move's colour at 14% as the
 	 * fill, `--up-text` / `--down-text` as its ink. Fainter than the tick
 	 * flash's wash, because the pill sits behind its figure all the time,
-	 * not for a beat. Its ink measures 8.2:1 (up) and 5.9:1 (down) through it
+	 * not for a beat. Its ink measures 8.91:1 (up) and 6.91:1 (down) through it
 	 * on `--panel`. */
 	--up-pill: color-mix(in oklab, var(--up) 14%, transparent);
 	--down-pill: color-mix(in oklab, var(--down) 14%, transparent);
@@ -156,20 +153,21 @@
 	--chart-tv-grid: rgb(var(--ink) / 0.11);
 
 	/* The ink on the price tag, which is filled in the line's own colour.
-	 * Measured: 9.8:1 on `--up`, 5.8:1 on `--down` (AA wants 4.5);
+	 * Measured: 9.98:1 on `--up`, 6.43:1 on `--down` (AA wants 4.5);
 	 * `check:ui`'s contrast pass reads the tag itself, which is HTML for that. */
-	--chart-tag-ink: #0b0b0a;
+	--chart-tag-ink: #05070a;
 
 	/* ---- Verdicts ---------------------------------------------------------
 	 * A check's bullish / bearish / neutral / no-data, wherever it is drawn.
 	 * Bullish is cobalt and bearish is terracotta (owner, 21 December 2026,
 	 * replacing violet and amber from 19 December 2026): a verdict is a claim
 	 * about the signals, not a price move, so it does not share `--up` /
-	 * `--down`. Cobalt and terracotta sit at equal perceptual lightness
-	 * (L=0.72), stay 54° clear of cyan chrome (`--accent`, hue 208°), remain
-	 * distinct under red-green colour blindness (blue vs warm orange-brown),
-	 * and stop reading as SaaS purple plus warning amber. Two pairs, because
-	 * the owner chose two volumes (October 2026):
+	 * `--down`. Cobalt (266°) and terracotta (46°) sit at equal perceptual
+	 * lightness (L=0.73), stay 33° clear of sky-cyan chrome (`--accent`, hue
+	 * 233°) and 28° clear of rose `--down` (18°), remain distinct under
+	 * red-green colour blindness (blue vs warm orange-brown), and stop reading
+	 * as SaaS purple plus warning amber. Two pairs, because the owner chose
+	 * two volumes (October 2026):
 	 *
 	 *   strong  `--verdict-bull-strong` / `--verdict-bear-strong`. The band's
 	 *           main meter and tally, the bullish / bearish pills (the signal
@@ -185,15 +183,15 @@
 	 * strong at 70 and up and below 40, soft for 55–69. Neutral and absent
 	 * have one form.
 	 *
-	 * Measured on `--panel` #151513: bull-strong 7.30:1, bear-strong 7.04:1,
-	 * bull-text 9.74:1, bear-text 9.45:1, soft bull 7.08:1, soft bear 6.94:1. */
-	--verdict-bull-strong: oklch(0.72 0.13 262); /* #77a4f6 */
-	--verdict-bear-strong: oklch(0.72 0.135 48); /* #e88855 */
+	 * Measured on `--panel` #0b0f16: bull-strong 7.95:1, bear-strong 7.69:1,
+	 * bull-text 10.24:1, bear-text 9.94:1, soft bull 7.70:1, soft bear 7.54:1. */
+	--verdict-bull-strong: oklch(0.73 0.13 266); /* #81a5fa */
+	--verdict-bear-strong: oklch(0.73 0.135 46); /* #ec8b5b */
 	/* The strong pair as text (a pill's word, the tally's counts). */
-	--verdict-bull-text: oklch(0.8 0.095 262); /* #9cbefc */
-	--verdict-bear-text: oklch(0.8 0.115 48); /* #faa77b */
-	--verdict-bull: oklch(0.71 0.065 262); /* #8ba2cb */
-	--verdict-bear: oklch(0.71 0.07 48); /* #c6957c */
+	--verdict-bull-text: oklch(0.8 0.09 266); /* #a3bdf9 */
+	--verdict-bear-text: oklch(0.8 0.11 46); /* #f9a781 */
+	--verdict-bull: oklch(0.72 0.065 266); /* #92a4ce */
+	--verdict-bear: oklch(0.72 0.07 46); /* #ca9780 */
 	/* A note's `#bullish` / `#bearish` tag: the strong pair at 14% as the
 	 * fill, the text pair as its ink, as the quote header's change pill is
 	 * drawn from the price colours. A tag is the reader's own verdict, so it
@@ -202,7 +200,7 @@
 	--verdict-bear-pill: color-mix(in oklab, var(--verdict-bear-strong) 14%, transparent);
 	/* A reading that takes no side: a pill on the meter's line, in an opaque
 	 * grey so the line does not show through it (#196). 41% ink mixed into the
-	 * panel, #6F6E6A, the board's value, in place of the 24% ink it was —
+	 * panel (#686c73 on `--panel`), in place of the 24% ink it was —
 	 * translucent, it let the line through and read as a gap in it. And where a
 	 * check had nothing to read, the same pill hollow: the surface it sits on,
 	 * with a 1px outline at 55% ink, never a fill (rule 1). Both meters and the
@@ -243,22 +241,21 @@
 	--flow-outline: var(--flow-loss);
 
 	/* ---- Ink -------------------------------------------------------------
-	 * One colour at varying alpha. Raw channels are exposed so components can
-	 * mix an arbitrary step with rgb(var(--ink) / 0.37); the named steps below
-	 * cover everything the design actually uses. */
-	--ink: 240 237 230;
-	--accent-rgb: 79 214 232;
+	 * One cool off-white colour at varying alpha. Raw channels are exposed so
+	 * components can mix an arbitrary step with rgb(var(--ink) / 0.37); the
+	 * named steps below cover everything the design actually uses. */
+	--ink: 238 242 248;
+	--accent-rgb: 56 189 248;
 
 	--ink-body: rgb(var(--ink) / 1); /* body text */
 	--ink-value: rgb(var(--ink) / 0.8); /* table values */
 	--ink-secondary: rgb(var(--ink) / 0.7);
-	/* The floor is 60% (#187): 6.2:1 on `--panel`, clear of WCAG AA on every
-	 * surface and wash the app draws text on. The three faint steps that were
-	 * 50%, 45% and 42% are one value now; where two labels used to differ by a
-	 * few points of grey they differ by size and weight. Nothing set as text is
-	 * fainter than this — `check:ui`'s `contrast()` holds it. */
-	--ink-tertiary: rgb(var(--ink) / 0.65);
-	--ink-label: rgb(var(--ink) / 0.6); /* every label and caption (#427) */
+	/* The floor is 62% (#483; lifted from 60% in #187): 6.94:1 on `--panel`
+	 * and 6.05:1 on `--surface-active`, clear of WCAG AA on every surface and
+	 * wash the app draws text on. Nothing set as text is fainter than this —
+	 * `check:ui`'s `contrast()` holds it. */
+	--ink-tertiary: rgb(var(--ink) / 0.66);
+	--ink-label: rgb(var(--ink) / 0.62); /* every label and caption (#427) */
 
 	/* Neutral ink for what is drawn rather than read — a sparkline, a share
 	 * bar, a status dot, the 1D chart's extended hours. Not text, so not held
@@ -278,20 +275,21 @@
 
 	--ink-hover: rgb(var(--ink) / 0.1); /* a wash over a surface that is not the panel's */
 
-	/* The hover surface: a row, a ghost button or a nav item under the pointer,
-	 * on an island (#193). Solid rather than a wash of ink, so a hovered row
-	 * reads as a surface lifted toward the reader the way `--raised` does,
-	 * not as a film over the panel; `--ink-hover` stays where the thing
-	 * hovered sits on something other than `--panel`. Text on it holds the
-	 * 60% floor at 5.7:1. */
-	--surface-hover: #232320;
+	/* The hover surface: a row, a ghost button or a nav item under the pointer
+	 * (#193, calibrated for Obsidian Seam in #483). Solid rather than a wash of
+	 * ink, so a hovered row reads as a surface lifted toward the reader the way
+	 * `--raised` does, not as a film over the panel; `--ink-hover` stays where
+	 * the thing hovered sits on something other than `--panel`. Text on it
+	 * holds the 62% floor at 6.51:1. */
+	--surface-hover: #161d29;
 
-	/* The chosen surface (#446 A2): the active nav item, the active range
-	 * chip — a step above the hover, in ink, so what is chosen among a few
-	 * controls is told by surface and weight, never by the accent. The accent
-	 * stays for the selection (the open watchlist row) and the primary
-	 * action. On `--raised`, the segmented track, it is still a step up. */
-	--surface-active: #2c2c28;
+	/* The chosen surface (#446 A2, calibrated in #483): the active nav item,
+	 * the active range chip — a step above the hover, in dark slate, so what is
+	 * chosen among a few controls is told by surface and weight, never by the
+	 * accent. The accent stays for the selection (the open watchlist row) and
+	 * the primary action. On `--raised`, the segmented track, it is still a
+	 * step up. */
+	--surface-active: #1e2736;
 
 	/* ---- Accent tints ---------------------------------------------------- */
 	--accent-hover: rgb(var(--accent-rgb) / 0.09); /* list row hover */
@@ -317,7 +315,7 @@
 	/* A notice: the stale-feed banner and Account › Plan & billing's
 	 * past-due alert (#365). Yellow (19 December 2026), so a notice is never
 	 * mistaken for a bearish verdict, which is terracotta; and never `--down` —
-	 * red there means a price loss, and a failed card is neither. 12.89:1 on
+	 * red there means a price loss, and a failed card is neither. 13.52:1 on
 	 * `--panel`. The edge and wash are its hue at reduced strength. */
 	--notice: oklch(0.88 0.12 105); /* #e3dc7b */
 	--notice-edge: color-mix(in srgb, var(--notice) 45%, transparent);
@@ -330,7 +328,7 @@
 	 * the stats card's call/put split is the accent and the same at 45%. The
 	 * bracket is the strike column's tint inside the expected move, edged in
 	 * `--accent`. In the money is a neutral ink, the same on both sides. Ink
-	 * over the stronger bar measures 7.7:1 on `--panel`, and 6.9:1 over the
+	 * over the stronger bar measures 6.64:1 on `--panel`, and 5.99:1 over the
 	 * in-the-money shading as well. */
 	--chain-bar-oi: rgb(var(--accent-rgb) / 0.3);
 	--chain-bar-vol: rgb(var(--accent-rgb) / 0.14);
@@ -400,15 +398,17 @@
 	 * ladder adds the lift at its call site, as it multiplies by the scale. */
 	--type-lift: 0px;
 
-	/* ---- Geometry -------------------------------------------------------- */
-	--r-tag: 4px; /* a tag or badge: 4px, not a pill (#427; was `--r-pill`) */
+	/* ---- Geometry --------------------------------------------------------
+	 * Tight micro-radii (#483): 0px on frame panes so seams join square, with
+	 * crisp 2–6px steps inside panes. */
+	--r-tag: 3px; /* a tag or badge (#427; tightened in #483) */
 	--r-bar: 3px; /* a meter's bars and pills (#196) */
-	--r-tile-heat: 4px; /* a market-map tile, inside its sector's island at `--r-control` (#206) */
-	--r-chip: 6px;
-	--r-control: 8px;
-	--r-field: 9px;
-	--r-tile: 10px;
-	--r-frame: 14px;
+	--r-tile-heat: 2px; /* a market-map tile, inside its sector block (#206) */
+	--r-chip: 4px;
+	--r-control: 4px;
+	--r-field: 5px;
+	--r-tile: 6px;
+	--r-frame: 0px;
 
 	/* Fully round, whatever the element's height: the one pill. The
 	 * bottom bar's active mark is the first shape here that has to stay a
@@ -424,10 +424,10 @@
 	 * never reads as the page's own content (`plus/PlusShowcase.svelte`). */
 	--showcase-stage: var(--raised);
 	--showcase-stage-edge: inset 0 0 0 1px var(--ink-line);
-	--showcase-window-bar: #232321;
+	--showcase-window-bar: #161d29;
 	--showcase-window-dot: rgb(var(--ink) / 0.24);
 	--showcase-window-address: rgb(var(--ink) / 0.06);
-	--showcase-device: #050505;
+	--showcase-device: #040609;
 	--showcase-shadow:
 		0 0 0 1px rgb(var(--ink) / 0.1), 0 28px 56px -16px rgb(0 0 0 / 0.75), 0 10px 20px -6px rgb(0 0 0 / 0.45);
 	--showcase-chip-fill: color-mix(in srgb, var(--desk) 82%, transparent);
@@ -448,11 +448,11 @@
 	 * app was drawn at, when `AppFrame` was a card of exactly that size centred
 	 * on the desk. The app fills the window now, so the numbers describe the
 	 * mock rather than anything on screen; the widths that do decide layout are
-	 * the breakpoints and the two rails below. */
-	--topbar-h: 46px;
-	/* One width from 1280 up (#193; it was 184 to 1599 and 232 from 1600), and
-	 * the overlay's below that. */
-	--rail-w: 248px;
+	 * the breakpoints and the chrome rails below. */
+	--topbar-h: 38px;
+	--nav-rail-w: 64px;
+	--rail-w: 232px;
+	--inspector-w: 320px;
 	--right-rail-w: 300px;
 
 	/* The terminal's condensed bar: the quote, Signal Read and the chart folded
@@ -623,10 +623,12 @@
 	--stagger: 50ms;
 }
 
-/* Edge to edge below 768: no desk shows between regions (see `--island-gap`). */
+/* Edge to edge below 768: no seam shows between regions, and the top bar
+ * holds 46px to clear 44px touch targets. */
 @media (max-width: 767px) {
 	:root {
 		--island-gap: 0px;
+		--topbar-h: 46px;
 	}
 }
 

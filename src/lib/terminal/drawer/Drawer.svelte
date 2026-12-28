@@ -452,9 +452,7 @@
 		}
 
 		.sticky.stuck {
-			box-shadow:
-				var(--island-ring),
-				var(--stuck-shadow);
+			box-shadow: var(--stuck-shadow);
 		}
 
 		.sticky.stuck::before {
@@ -659,14 +657,11 @@
 		}
 
 		.sticky {
-			box-shadow:
-				var(--island-ring),
-				inset 0 -1px 0 var(--ink-line);
+			box-shadow: inset 0 -1px 0 var(--ink-line);
 		}
 
 		.sticky.stuck {
 			box-shadow:
-				var(--island-ring),
 				inset 0 -1px 0 var(--ink-line),
 				var(--stuck-shadow);
 		}
