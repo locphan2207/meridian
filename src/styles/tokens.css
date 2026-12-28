@@ -503,8 +503,8 @@
 	 * Clear at rest, so a classic scrollbar does not draw a grey bar down every
 	 * pane; faint while the pointer is over its scroller; firmer over the thumb
 	 * itself, where the engine lets a page say so. */
-	--scrollbar-thumb: rgb(var(--ink) / 0.22);
-	--scrollbar-thumb-hover: rgb(var(--ink) / 0.4);
+	--scrollbar-thumb: color-mix(in srgb, var(--seam) 55%, rgb(var(--ink) / 0.34));
+	--scrollbar-thumb-hover: color-mix(in srgb, var(--accent) 36%, rgb(var(--ink) / 0.44));
 
 	/* ---- Layout ----------------------------------------------------------
 	 * `--frame-w: 1660px` / `--frame-h: 1010px` lived here — the design size the
@@ -1028,8 +1028,8 @@
 		0 8px 18px -6px rgb(15 23 42 / 0.12);
 	--showcase-chip-fill: color-mix(in srgb, var(--panel) 90%, transparent);
 	--showcase-chip-edge: rgb(var(--accent-rgb) / 0.34);
-	--scrollbar-thumb: rgb(var(--ink) / 0.22);
-	--scrollbar-thumb-hover: rgb(var(--ink) / 0.38);
+	--scrollbar-thumb: color-mix(in srgb, var(--seam) 30%, rgb(var(--ink) / 0.36));
+	--scrollbar-thumb-hover: color-mix(in srgb, var(--accent) 36%, rgb(var(--ink) / 0.42));
 
 	/* Signal-Mood ambient aura calibrated for crisp editorial newsprint (#502, #517):
 	 * luminous mid-tone hues at 0.18 peak alpha stay visibly atmospheric over
