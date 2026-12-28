@@ -161,13 +161,14 @@
 		color: var(--ink-body);
 	}
 
-	/* The islands on the desk (#193), the gap between them where the rules
-	   between cells were; 0 below 768, where they stack edge to edge. */
+	/* The panes on the desk (#193, #487), the 1px `--seam` between them from
+	   768 up; 0 on `--panel` below 768, where they stack edge to edge. */
 	.workspace {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
 		gap: var(--island-gap);
+		background: var(--seam);
 		min-height: 0;
 		overflow-y: auto;
 	}
@@ -257,6 +258,7 @@
 		/* The view scrolls as one (`ViewScroll`); this is its content. */
 		.workspace {
 			flex: 1 0 auto;
+			background: var(--panel);
 			overflow: visible;
 		}
 	}

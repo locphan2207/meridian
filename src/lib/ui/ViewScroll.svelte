@@ -28,19 +28,21 @@
 </div>
 
 <style>
-	/* A view's islands, `--island-gap` apart from 768 up and touching below
-	   it, where the gap is 0 (#193). */
+	/* A view's panes, `--island-gap` apart over `--seam` from 768 up and
+	   touching on `--panel` below it, where the gap is 0 (#193, #487). */
 	.view-scroll {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
 		gap: var(--island-gap);
+		background: var(--seam);
 		min-width: 0;
 		min-height: 0;
 	}
 
 	@media (max-width: 767px) {
 		.view-scroll {
+			background: var(--panel);
 			overflow-y: auto;
 			overflow-x: hidden;
 			/* The floating tab bar's room, so the last row scrolls clear of it

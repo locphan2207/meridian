@@ -85,6 +85,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--island-gap);
+		background: var(--seam);
+		padding-bottom: var(--island-gap);
 	}
 
 	.card {
@@ -197,6 +199,10 @@
 	/* Below 768 the islands touch (the gap is 0) and the column is the
 	 * feed's width, so the cards keep the view's gutter. */
 	@media (max-width: 767px) {
+		.side {
+			background: var(--panel);
+		}
+
 		.card {
 			padding: 14px 16px 16px;
 		}

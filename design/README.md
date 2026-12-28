@@ -1204,6 +1204,27 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-28 — Obsidian Seam Workstation and right-hand Signal Inspector**
+  (`tokens.css`, `ViewScroll.svelte`, `NavRail.svelte`, `TopBar.svelte`,
+  `SignalInspector.svelte`). The desktop shell replaces floating rounded
+  islands over a warm charcoal desk with a flush hairline-seam workstation
+  grid on a calibrated dark-slate surface hierarchy. Adjacent panes and
+  chrome sit edge to edge across a single `--seam` divider rather than
+  rounding off with inner rings, using three deliberate surface steps:
+  recessed chrome (`--panel-chrome`) for the top strip, left navigation rail,
+  watchlist rail, and right inspector; the primary panel (`--panel`) for the
+  active workspace across Terminal, Map, Screener, Macro, Congress, and
+  Account; and a raised surface (`--raised`) for inner cards, stat tiles,
+  inputs, and segmented controls. Below desktop, views revert to edge-to-edge
+  `--panel` stacks with no seam gap. Primary view navigation moves off the top
+  strip into a dedicated slim vertical rail on the left on desktop, freeing
+  the top strip to hold live index telemetry, session state, search, and the
+  account control on one uncluttered row. On wide desktop screens, Signal Read
+  lifts out of the scrolling terminal column into a persistent right-hand
+  inspector pane alongside the quote, chart, and drawer — carrying the live
+  verdict sentence, eleven-check breakdown, and Market context tab so the
+  thesis stays visible while reading price action and filings, while narrower
+  viewports keep the single-column reading flow.
 - **2026-12-23 — Labels in sentence case, spacing on a 4px scale** (#446 A4,
   A5). The 11px labels — `.section-label` in `global.css` and the eyebrows,
   column heads, tile and group labels of about forty components (the quote
