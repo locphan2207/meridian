@@ -1,4 +1,5 @@
 import type { ApiOverview, ApiSectorHeat } from '$lib/data/api';
+import type { ThemeMode } from './theme';
 import { treemap, type Rect } from './treemap';
 
 /**
@@ -52,8 +53,11 @@ export interface Oklch {
 /** Where the scale saturates, in percent. Also the legend's outer ticks. */
 export const HEAT_BOUND = 3;
 
-/** The colour of a move of exactly zero, and of a figure that is not a number. */
+/** The colour of a move of exactly zero, and of a figure that is not a number (Obsidian Night). */
 export const HEAT_FLAT: Oklch = { l: 0.27, c: 0.005, h: 100 };
+
+/** The flat tile tone on Daylight Broadsheet: warm archival stone distinct from paper panel and raised island. */
+export const HEAT_FLAT_LIGHT: Oklch = { l: 0.88, c: 0.012, h: 85 };
 
 /** The two arms' hues: green for a gain, red for a loss. */
 export const HEAT_HUE = { gain: 158, loss: 25 } as const;
@@ -64,10 +68,23 @@ export const HEAT_HUE = { gain: 158, loss: 25 } as const;
  * Only `NaN` falls back to flat — an infinity still clamps to its own end,
  * because it at least carries a direction, and colouring it "flat" would state
  * something about the name that is not true.
+ *
+ * On Obsidian Night (`mode = 'dark'`), lightness rises 0.30 → 0.48 so light
+ * `--ink` clears >= 4.5:1 on every step. On Daylight Broadsheet (`mode =
+ * 'light'`), lightness deepens 0.90 → 0.73 as chroma rises 0.03 → 0.14 so
+ * dark `--ink` (`#171513`) clears >= 7.1:1 on every step while keeping every
+ * colour strictly inside the sRGB gamut.
  */
-export function heatTone(pct: number): Oklch {
-	if (Number.isNaN(pct) || pct === 0) return HEAT_FLAT;
+export function heatTone(pct: number, mode: ThemeMode = 'dark'): Oklch {
+	if (Number.isNaN(pct) || pct === 0) return mode === 'light' ? HEAT_FLAT_LIGHT : HEAT_FLAT;
 	const t = Math.min(Math.abs(pct), HEAT_BOUND) / HEAT_BOUND;
+	if (mode === 'light') {
+		return {
+			l: round3(0.9 - 0.17 * t),
+			c: round3(0.03 + 0.11 * t),
+			h: pct > 0 ? HEAT_HUE.gain : HEAT_HUE.loss
+		};
+	}
 	return {
 		l: round3(0.3 + 0.18 * t),
 		c: round3(0.03 + 0.12 * t),
@@ -75,10 +92,17 @@ export function heatTone(pct: number): Oklch {
 	};
 }
 
-/** `heatTone` as CSS: `oklch(L C h)`. */
+const formatOklch = ({ l, c, h }: Oklch) => `oklch(${l} ${c} ${h})`;
+
+/**
+ * `heatTone` as theme-reactive CSS: `light-dark(oklch(…), oklch(…))`.
+ *
+ * Driven by CSS `color-scheme` (`:root` dark, `[data-theme='light']` light)
+ * so heatmap tiles, hover-card swatches, the legend and share-card SVGs switch
+ * themes without recomputing layout or touching the map components.
+ */
 export function heatColor(pct: number): string {
-	const { l, c, h } = heatTone(pct);
-	return `oklch(${l} ${c} ${h})`;
+	return `light-dark(${formatOklch(heatTone(pct, 'light'))}, ${formatOklch(heatTone(pct, 'dark'))})`;
 }
 
 /* Three places is finer than a screen resolves, and keeps 0.30000000000000004
