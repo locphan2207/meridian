@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+	DOCK_ITEM_GAP_PX,
+	DOCK_ITEM_SIZE_PX,
 	NAV_ITEM_GAP_PX,
 	NAV_ITEM_SIZE_PX,
 	activeNavIndex,
@@ -16,7 +18,7 @@ const ITEMS = [
 	{ match: '/politicians' }
 ] as const;
 
-describe('navRail domain helpers (#515)', () => {
+describe('navRail domain helpers (#515, #521)', () => {
 	describe('activeNavIndex', () => {
 		it('matches each of the five primary destinations and nested sub-routes', () => {
 			expect(activeNavIndex('/terminal', ITEMS)).toBe(0);
@@ -45,7 +47,7 @@ describe('navRail domain helpers (#515)', () => {
 	});
 
 	describe('navLensOffsetPx', () => {
-		it('computes vertical pixel offsets across all five capsule slots', () => {
+		it('computes vertical pixel offsets across all five desktop capsule slots', () => {
 			expect(NAV_ITEM_SIZE_PX).toBe(40);
 			expect(NAV_ITEM_GAP_PX).toBe(4);
 			expect(navLensOffsetPx(0, 40, 4)).toBe(0);
@@ -54,6 +56,17 @@ describe('navRail domain helpers (#515)', () => {
 			expect(navLensOffsetPx(3, 40, 4)).toBe(132);
 			expect(navLensOffsetPx(4, 40, 4)).toBe(176);
 			expect(navLensOffsetPx(3)).toBe(132);
+		});
+
+		it('computes horizontal pixel offsets across all five mobile dock capsule slots (#521)', () => {
+			expect(DOCK_ITEM_SIZE_PX).toBe(44);
+			expect(DOCK_ITEM_GAP_PX).toBe(6);
+			expect(navLensOffsetPx(0, DOCK_ITEM_SIZE_PX, DOCK_ITEM_GAP_PX)).toBe(0);
+			expect(navLensOffsetPx(1, DOCK_ITEM_SIZE_PX, DOCK_ITEM_GAP_PX)).toBe(50);
+			expect(navLensOffsetPx(2, DOCK_ITEM_SIZE_PX, DOCK_ITEM_GAP_PX)).toBe(100);
+			expect(navLensOffsetPx(3, DOCK_ITEM_SIZE_PX, DOCK_ITEM_GAP_PX)).toBe(150);
+			expect(navLensOffsetPx(4, DOCK_ITEM_SIZE_PX, DOCK_ITEM_GAP_PX)).toBe(200);
+			expect(navLensOffsetPx(-1, DOCK_ITEM_SIZE_PX, DOCK_ITEM_GAP_PX)).toBe(0);
 		});
 
 		it('clamps negative or non-finite indices and dimensions safely to 0', () => {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ApiChain, ApiCompany, ApiSymbolSocial, ApiTargets } from '$lib/data/api';
 import type { SymbolView } from '$lib/data/view';
 import { chainView } from './options';
-import { fgToneOf, putCallBand, putCallNote, sentiment, shortNote } from './sentiment';
+import { clampedLabelLeft, fgToneOf, putCallBand, putCallNote, sentiment, shortNote } from './sentiment';
 
 /**
  * The Reddit half of the Sentiment tab's view model.
@@ -269,12 +269,12 @@ describe("short interest is finviz's: shares, percent of float, days to cover", 
 		const s = of({ percentOfFloat: 17.26, floatShares: 950.54e6, daysToCover: 6.53, settlementDate: '2026-10-15' });
 		expect(s.shortShares).toBe('164.1M');
 		expect(s.shortFloat).toBe('17.26% of float');
-		expect(shortNote(s)).toBe('6.5 days to cover · settled Oct 15 · finviz, Nov 6');
+		expect(shortNote(s)).toBe('6.5 days to cover · settled Oct 15 · Finviz, Nov 6');
 	});
 
 	it('leaves the settlement out when no Nasdaq report matched, and days to cover when finviz printed none', () => {
-		expect(shortNote(of({ percentOfFloat: 17.26, daysToCover: 6.53 }))).toBe('6.5 days to cover · finviz, Nov 6');
-		expect(shortNote(of({}))).toBe('finviz, Nov 6');
+		expect(shortNote(of({ percentOfFloat: 17.26, daysToCover: 6.53 }))).toBe('6.5 days to cover · Finviz, Nov 6');
+		expect(shortNote(of({}))).toBe('Finviz, Nov 6');
 	});
 
 	it('is a dash and no note with no finviz row', () => {
@@ -282,6 +282,23 @@ describe("short interest is finviz's: shares, percent of float, days to cover", 
 		expect(shortNote(s)).toBeUndefined();
 		expect(s.shortShares).toBeUndefined();
 		expect(s.shortFloat).toBeUndefined();
+	});
+});
+
+describe('clampedLabelLeft', () => {
+	it('centres the label directly beneath its tick when inside the track', () => {
+		expect(clampedLabelLeft(40, 300, 100)).toBe(70);
+		expect(clampedLabelLeft(50, 300, 100)).toBe(100);
+	});
+
+	it('clamps to either edge so the label never overflows the track', () => {
+		expect(clampedLabelLeft(5, 300, 100)).toBe(0);
+		expect(clampedLabelLeft(95, 300, 100)).toBe(200);
+	});
+
+	it('returns 0 when the track is unmeasured or narrower than the label', () => {
+		expect(clampedLabelLeft(50, 0, 100)).toBe(0);
+		expect(clampedLabelLeft(50, 80, 100)).toBe(0);
 	});
 });
 

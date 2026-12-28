@@ -554,7 +554,7 @@ function shortInterestCheck(view: SymbolView | undefined): Check {
 	const name = 'Short interest';
 	const company = view?.company;
 	const si = company?.shortInterest;
-	if (!si) return absent(name, 'Not reported by finviz');
+	if (!si) return absent(name, 'Not reported by Finviz');
 
 	const from = shortSource(si);
 	if (company?.assetClass?.toLowerCase() === 'etf') {

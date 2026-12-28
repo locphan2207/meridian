@@ -455,10 +455,24 @@ const GLYPH_EM = 0.72;
  */
 const WIDE_GLYPH_EM = 0.94;
 
+/**
+ * Round capitals (`G`, `O`, `Q`) run wider than the `0.72em` average in Onest
+ * 600 — `GOOG` has no narrow letters to offset them, so sizing it at `0.72em`
+ * clipped the trailing `G` against narrow tile borders.
+ */
+const ROUND_GLYPH_EM = 0.78;
+
 /** How wide a ticker sets, in em. Never under two characters' worth. */
 const tickerWidth = (sym: string): number => {
 	let em = 0;
-	for (const ch of sym) em += ch === 'W' || ch === 'M' ? WIDE_GLYPH_EM : GLYPH_EM;
+	for (const ch of sym) {
+		em +=
+			ch === 'W' || ch === 'M'
+				? WIDE_GLYPH_EM
+				: ch === 'G' || ch === 'O' || ch === 'Q'
+					? ROUND_GLYPH_EM
+					: GLYPH_EM;
+	}
 	return Math.max(2 * GLYPH_EM, em);
 };
 
@@ -623,7 +637,7 @@ export function mapSentence(overview: ApiOverview | undefined): string {
 	const members = overview.sectors.reduce((sum, s) => sum + s.names.length, 0);
 	if (!members) return 'No sector data on the tape right now.';
 	if (overview.unpriced > members / 2) {
-		return `The last session's move could not be established for ${overview.unpriced.toLocaleString('en-US')} of ${members.toLocaleString('en-US')} names, so most of the map is uncoloured.`;
+		return `The last session's move could not be established for ${overview.unpriced.toLocaleString('en-US')} of ${members.toLocaleString('en-US')} names, so most of the map is uncolored.`;
 	}
 
 	const ranked = overview.sectors

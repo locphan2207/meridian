@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { over, ratio, type Rgba } from './contrast';
 import {
+	AURA_MID_STOP_DARK,
+	AURA_MID_STOP_LIGHT,
 	DEFAULT_AURA_ALPHA,
 	FALLBACK_PALETTES,
 	LOBE_B_ALPHA_SCALE,
@@ -8,6 +11,7 @@ import {
 	REST_POS_A,
 	REST_POS_B,
 	auraLobes,
+	auraMidStopScale,
 	clampAuraAlpha,
 	clampPointer,
 	createAuraState,
@@ -163,9 +167,24 @@ describe('signalAura — pointer clamping, drift, and steady-state convergence',
 		expect(lobes[0].alpha).toBeCloseTo(0.14, 6);
 		expect(lobes[1].alpha).toBeCloseTo(0.14 * LOBE_B_ALPHA_SCALE, 6);
 	});
+
+	it('holds a fuller radial mid-stop in light mode than dark mode while staying bounded', () => {
+		expect(auraMidStopScale('dark')).toBe(AURA_MID_STOP_DARK);
+		expect(auraMidStopScale('light')).toBe(AURA_MID_STOP_LIGHT);
+		expect(auraMidStopScale('light')).toBeGreaterThan(auraMidStopScale('dark'));
+		expect(auraMidStopScale('light')).toBeLessThan(1);
+	});
 });
 
 describe('signalAura — WCAG AA peak-blended contrast budget', () => {
+	const tokensCss = readFileSync(new URL('../../styles/tokens.css', import.meta.url), 'utf8');
+	const lightBlock = tokensCss.slice(tokensCss.indexOf("[data-theme='light']"));
+	const tokenHex = (block: string, name: string): string => {
+		const m = block.match(new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, 'i'));
+		if (!m) throw new Error(`${name} not found in tokens.css`);
+		return m[1];
+	};
+
 	const hex = (h: string): Rgba => ({
 		r: parseInt(h.slice(1, 3), 16),
 		g: parseInt(h.slice(3, 5), 16),
@@ -174,6 +193,18 @@ describe('signalAura — WCAG AA peak-blended contrast budget', () => {
 	});
 
 	const MOODS: AuraMood[] = ['bull', 'neutral', 'bear'];
+
+	it('keeps FALLBACK_PALETTES.light aligned with the light aura tokens in tokens.css', () => {
+		const pairs: [AuraMood, string, string][] = [
+			['bull', '--aura-bull-a', '--aura-bull-b'],
+			['neutral', '--aura-neutral-a', '--aura-neutral-b'],
+			['bear', '--aura-bear-a', '--aura-bear-b']
+		];
+		for (const [mood, tokA, tokB] of pairs) {
+			expect(FALLBACK_PALETTES.light[mood].a).toEqual(parseRgbChannels(tokenHex(lightBlock, tokA)));
+			expect(FALLBACK_PALETTES.light[mood].b).toEqual(parseRgbChannels(tokenHex(lightBlock, tokB)));
+		}
+	});
 
 	it('keeps every dark-theme text token >= 4.5:1 even under worst-case two-lobe peak overlap', () => {
 		const alpha = 0.14;
@@ -201,15 +232,18 @@ describe('signalAura — WCAG AA peak-blended contrast budget', () => {
 	});
 
 	it('keeps every light-theme text token >= 4.5:1 even under worst-case two-lobe peak overlap', () => {
-		const alpha = 0.1;
-		const surfaces = [hex('#f1ebe0'), hex('#faf6ee'), hex('#fffdf8')];
+		const alpha = parseFloat(lightBlock.match(/--aura-alpha:\s*([\d.]+)/)?.[1] ?? '');
+		expect(alpha).toBeCloseTo(0.18, 4);
+		const surfaces = [hex('#f3f6fa'), hex('#ffffff'), hex('#f7f9fc')];
 		const texts: Rgba[] = [
-			{ r: 23, g: 21, b: 19, a: 1 }, // --ink-body
-			{ r: 23, g: 21, b: 19, a: 0.76 }, // --ink-secondary
-			{ r: 23, g: 21, b: 19, a: 0.67 }, // --ink-label
-			hex('#244698'), // --verdict-bull-text
-			hex('#8b3201'), // --verdict-bear-text
-			hex('#0c4c62') // --accent-text
+			{ r: 15, g: 23, b: 42, a: 1 }, // --ink-body
+			{ r: 15, g: 23, b: 42, a: 0.8 }, // --ink-secondary
+			{ r: 15, g: 23, b: 42, a: 0.72 }, // --ink-label
+			hex('#1d439c'), // --verdict-bull-text
+			hex('#8c3006'), // --verdict-bear-text
+			hex('#084d66'), // --accent-text
+			hex('#065f46'), // --up-text
+			hex('#991b1b') // --down-text
 		];
 
 		for (const mood of MOODS) {

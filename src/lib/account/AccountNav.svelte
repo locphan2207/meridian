@@ -39,6 +39,10 @@
 		padding: 6px 8px;
 	}
 
+	.nav::-webkit-scrollbar {
+		display: none;
+	}
+
 	.item {
 		flex: none;
 		display: flex;

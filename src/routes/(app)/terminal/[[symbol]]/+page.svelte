@@ -727,7 +727,7 @@
 	 * The column is one scroller at every width, desk and phone alike.
 	 *
 	 * The terminal is one column in the design's stated order — quote -> read
-	 * (below 1280; promoted to SignalInspector on the right from 1280) ->
+	 * (below 1024; promoted to SignalInspector on the right from 1024) ->
 	 * range chips -> chart -> drawer — and the drawer takes the height its
 	 * content needs, never less than the column minus the condensed bar
 	 * (`.drawer` in `Drawer.svelte`). Scrolling down reaches the drawer, the
