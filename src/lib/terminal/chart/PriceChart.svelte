@@ -34,10 +34,24 @@
 		stackPins,
 		ticksClearOfTag
 	} from '$lib/domain/chartOverlays';
+	import {
+		DEFAULT_MORPH_SAMPLES,
+		MORPH_DURATION_MS,
+		type MorphPoint,
+		buildAreaPath,
+		buildLinePath,
+		clamp01,
+		easeOutCubic,
+		lerpPoints,
+		normalizeSeriesPair,
+		seriesEqual
+	} from '$lib/domain/chartMorph';
 	import { fiveDayTicks, sessionArea, sessionPath, type FiveDay } from '$lib/domain/fiveDay';
 	import type { OvernightClose, OvernightDay } from '$lib/domain/overnightDay';
 	import { num, signed } from '$lib/domain/format';
 	import { notesHref } from '$lib/domain/notesLink';
+	import { isRegularSession } from '$lib/domain/session';
+	import { tape } from '$lib/state/tape.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import ChartComposer from './ChartComposer.svelte';
@@ -167,10 +181,18 @@
 	 * far the axis widens for them, is `intradayDay`'s decision; a day with none
 	 * is drawn exactly as before.
 	 *
-	 * Nothing animates. The design forbids animating the chart on a range
-	 * change, and a price that moves every 20 seconds moves the end of the line
-	 * in place. Nor does anything animate on an overlay toggle: the line
-	 * appears, or goes, and the axis takes its new span at once.
+	 * Switching timeframe or symbol morphs the regular price line and its area
+	 * wash smoothly over ~500ms cubic ease-out (`domain/chartMorph.ts`) via a
+	 * cancellable `requestAnimationFrame` loop, while stroke and wash tokens
+	 * crossfade between `--up` and `--down`. Overlay toggles, viewport resizes
+	 * and live 20-second ticks update in place so reference lines, pins and
+	 * markers never drift from the price curve. Under `prefers-reduced-motion`
+	 * every curve change snaps with zero rAF loop.
+	 *
+	 * During an open regular NY session (`isRegularSession`), the rightmost
+	 * regular-session price point carries a soft radar-pulse comet ring; outside
+	 * the regular session (pre-market, after-hours, overnight, weekends, closed)
+	 * or under reduced motion it renders as a calm static dot.
 	 *
 	 * ## The evidence (#205)
 	 *
@@ -313,6 +335,110 @@
 				: ''
 	);
 
+	/* ---- Curve morph & live comet (#501) -------------------------------- */
+
+	const scope = $derived(`${symbol}|${range}`);
+	const reducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)');
+	/** Authoritative regular-session open check, identical to `StatusCluster`. */
+	const marketOpen = $derived(isRegularSession(tape.overview?.status, tape.overview?.sessionNow));
+
+	const targetPoints: MorphPoint[] = $derived(
+		width > 0 && H > 0 ? sessionPts.map(([x, y]) => ({ x, y })) : []
+	);
+	let morphPoints = $state<MorphPoint[] | null>(null);
+
+	// Non-reactive animation bookkeeping: reading or mutating these inside the
+	// `$effect` never schedules a reactive feedback loop.
+	let committedScope = '';
+	let committedDims = { width: 0, height: 0 };
+	let lastVisualPoints: MorphPoint[] = [];
+	let morphInFlight = false;
+
+	$effect(() => {
+		const next = targetPoints;
+		const nextScope = scope;
+		const nextW = width;
+		const nextH = H;
+		const reduce = reducedMotion.current;
+
+		if (!next.length || nextW <= 0 || nextH <= 0) {
+			morphPoints = null;
+			morphInFlight = false;
+			return;
+		}
+
+		const scopeChanged = committedScope !== '' && committedScope !== nextScope;
+		const dimsChanged = committedDims.width !== nextW || committedDims.height !== nextH;
+		// Morph on a reader-chosen range/symbol change (or continue an in-flight
+		// morph if late extended/intraday bars refine the same scope). Snap on
+		// viewport resize, overlay toggle, steady-state ticks, or reduced motion.
+		const canMorph =
+			!reduce &&
+			lastVisualPoints.length > 0 &&
+			(scopeChanged || (morphInFlight && !dimsChanged)) &&
+			!seriesEqual(lastVisualPoints, next);
+
+		committedScope = nextScope;
+		committedDims = { width: nextW, height: nextH };
+
+		if (!canMorph) {
+			morphPoints = null;
+			morphInFlight = false;
+			lastVisualPoints = next;
+			return;
+		}
+
+		const { from, to } = normalizeSeriesPair(lastVisualPoints, next, DEFAULT_MORPH_SAMPLES);
+		if (!from.length || !to.length) {
+			morphPoints = null;
+			morphInFlight = false;
+			lastVisualPoints = next;
+			return;
+		}
+
+		let raf = 0;
+		let cancelled = false;
+		const start = performance.now();
+		morphInFlight = true;
+		morphPoints = from;
+		lastVisualPoints = from;
+
+		const tick = (now: number) => {
+			if (cancelled) return;
+			const progress = clamp01((now - start) / MORPH_DURATION_MS);
+			if (progress >= 1) {
+				morphPoints = null;
+				morphInFlight = false;
+				lastVisualPoints = next;
+				return;
+			}
+			const frame = lerpPoints(from, to, easeOutCubic(progress));
+			morphPoints = frame;
+			lastVisualPoints = frame;
+			raf = requestAnimationFrame(tick);
+		};
+
+		raf = requestAnimationFrame(tick);
+
+		return () => {
+			cancelled = true;
+			cancelAnimationFrame(raf);
+		};
+	});
+
+	const renderedLine = $derived(morphPoints ? buildLinePath(morphPoints) : line);
+	const renderedArea = $derived(morphPoints ? buildAreaPath(morphPoints, plotBottom) : area);
+
+	/** Endpoint coordinate, tracking the moving tip of a morphing regular curve. */
+	const endCoord = $derived.by(() => {
+		if (!last) return undefined;
+		if (morphPoints?.length && last.session === undefined) {
+			const tip = morphPoints[morphPoints.length - 1];
+			return { x: tip.x, y: tip.y };
+		}
+		return { x: xAt(xs[xs.length - 1]), y: yAt(last.close) };
+	});
+
 	/*
 	 * The grey line. The after-hours path starts from the session's last point
 	 * so the line is continuous through 16:00; the pre-market one is only ever
@@ -421,7 +547,6 @@
 		| { kind: 'card'; scope: string; id: string; sheet: boolean }
 		| { kind: 'list'; scope: string; key: string; sheet: boolean };
 	let open = $state<Open | null>(null);
-	const scope = $derived(`${symbol}|${range}`);
 	const phone = new MediaQuery('max-width: 767px');
 
 	const compose = $derived(
@@ -539,6 +664,21 @@
 		return { bar: points[best], x: xAt(xs[best]), y: yAt(points[best].close) };
 	});
 
+	/**
+	 * True only when the regular NY session is genuinely open and the rightmost
+	 * point is a live regular-session endpoint (never pre-market, after-hours,
+	 * overnight, closed, or while scrubbing).
+	 */
+	const liveComet = $derived(
+		marketOpen &&
+			last !== undefined &&
+			!hovered &&
+			last.session === undefined &&
+			!night &&
+			!closeOnly &&
+			sessionPts.length > 0
+	);
+
 	function track(e: PointerEvent) {
 		const box = (e.currentTarget as Element).getBoundingClientRect();
 		pointer = e.clientX - box.left + LEFT;
@@ -654,8 +794,8 @@
 					</text>
 				{/if}
 
-				{#if area}
-					<path d={area} fill="url(#{gradient})" />
+				{#if renderedArea}
+					<path d={renderedArea} fill="url(#{gradient})" />
 				{/if}
 				{#each meanLines as mean (mean.id)}
 					<path d={meanPath(mean.values)} class="mean-line" data-mean={mean.id} />
@@ -663,19 +803,32 @@
 				{#if preCount}
 					<path d={preLine} class="line extended" data-session="pre" />
 				{/if}
-				{#if line}
-					<path d={line} class="line" class:up class:down={!up} />
+				{#if renderedLine}
+					<path d={renderedLine} class="line" class:up class:down={!up} />
 				{/if}
 				{#if hasPost}
 					<path d={postLine} class="line extended" data-session="post" />
 				{/if}
 
-				{#if last && !hovered}
+				{#if endCoord && last && !hovered}
+					{#if liveComet && !reducedMotion.current}
+						<circle cx={endCoord.x} cy={endCoord.y} r="6.5" class="comet-halo" class:up class:down={!up} />
+						<circle
+							cx={endCoord.x}
+							cy={endCoord.y}
+							r="3.5"
+							class="comet-pulse"
+							class:up
+							class:down={!up}
+							data-live-comet="true"
+						/>
+					{/if}
 					<circle
-						cx={xAt(xs[xs.length - 1])}
-						cy={yAt(last.close)}
+						cx={endCoord.x}
+						cy={endCoord.y}
 						r="3.5"
 						class="dot"
+						class:live={liveComet}
 						class:extended={last.session !== undefined}
 						class:up={last.session === undefined && up}
 						class:down={last.session === undefined && !up}
@@ -945,6 +1098,7 @@
 		stroke-width: 2;
 		stroke-linejoin: round;
 		stroke-linecap: round;
+		transition: stroke var(--dur-tick) var(--ease);
 	}
 
 	.line.up,
@@ -970,6 +1124,80 @@
 	.dot {
 		fill: var(--panel);
 		stroke-width: 2;
+		pointer-events: none;
+		transition:
+			stroke var(--dur-tick) var(--ease),
+			fill var(--dur-tick) var(--ease);
+	}
+
+	/* Live regular-session endpoint core: solid directional fill framed by the panel surface. */
+	.dot.live.up {
+		fill: var(--up);
+		stroke: var(--panel);
+		stroke-width: 1.5;
+	}
+
+	.dot.live.down {
+		fill: var(--down);
+		stroke: var(--panel);
+		stroke-width: 1.5;
+	}
+
+	/* Soft ambient glow & radar pulse ring around the live regular-session endpoint (#501). */
+	.comet-halo {
+		pointer-events: none;
+		opacity: 0.22;
+		transition: fill var(--dur-tick) var(--ease);
+	}
+
+	:global([data-theme='light']) .comet-halo {
+		opacity: 0.18;
+	}
+
+	.comet-halo.up {
+		fill: var(--up);
+	}
+
+	.comet-halo.down {
+		fill: var(--down);
+	}
+
+	.comet-pulse {
+		fill: none;
+		stroke-width: 1.5;
+		pointer-events: none;
+		transform-box: fill-box;
+		transform-origin: center;
+		transition: stroke var(--dur-tick) var(--ease);
+		animation: comet-radar calc(var(--dur-pulse) * 1.25) var(--ease) infinite;
+	}
+
+	.comet-pulse.up {
+		stroke: var(--up);
+	}
+
+	.comet-pulse.down {
+		stroke: var(--down);
+	}
+
+	@keyframes comet-radar {
+		0% {
+			transform: scale(1);
+			opacity: 0.72;
+		}
+		70% {
+			transform: scale(3.2);
+			opacity: 0;
+		}
+		100% {
+			transform: scale(3.2);
+			opacity: 0;
+		}
+	}
+
+	.wash-top,
+	.wash-bottom {
+		transition: stop-color var(--dur-tick) var(--ease);
 	}
 
 	.wash-top.up {
@@ -1221,6 +1449,7 @@
 		color: var(--chart-tag-ink);
 		pointer-events: none;
 		white-space: nowrap;
+		transition: background-color var(--dur-tick) var(--ease);
 	}
 
 	.price-tag.up {
@@ -1229,6 +1458,24 @@
 
 	.price-tag.down {
 		background: var(--down);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.line,
+		.dot,
+		.wash-top,
+		.wash-bottom,
+		.price-tag,
+		.comet-halo,
+		.comet-pulse {
+			transition: none;
+		}
+
+		.comet-halo,
+		.comet-pulse {
+			display: none;
+			animation: none;
+		}
 	}
 
 	.earnings-rule {
