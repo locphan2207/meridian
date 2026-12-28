@@ -51,7 +51,9 @@
 
 <div class="cluster">
 	{#if session}
-		<span class="session"><span class="dot" class:closed={!marketOpen}></span>{session}</span>
+		<span class="session" title={session} aria-label="Market session: {session}"
+			><span class="dot" class:closed={!marketOpen}></span><span class="session-word">{session}</span></span
+		>
 	{/if}
 
 	<button
@@ -173,6 +175,14 @@
 
 		.theme-toggle {
 			height: var(--target);
+		}
+	}
+
+	/* Sub-390px phones (e.g. 360px): keep the session status dot and collapse
+	   its word so the theme toggle and "Sign in" sit on one unclipped row. */
+	@media (max-width: 389px) {
+		.session-word {
+			display: none;
 		}
 	}
 </style>
