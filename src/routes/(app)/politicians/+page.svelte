@@ -253,7 +253,7 @@
 			</div>
 		{:else}
 			<div class="body">
-				<main class="feed island">
+				<section class="feed island" aria-label="Disclosed trades">
 					<div class="filters">
 						<div class="chamber-party" id="chamber-party" class:open={chamberMenu}>
 							<Segmented label="Chamber" options={chamberOptions} value={chamber} onpick={(v) => (politicians.chamber = v)} />
@@ -305,7 +305,7 @@
 
 					<!-- A screenshot cites no Clerk: its filings are nobody's. -->
 					{#if !sample}{@render disclosure()}{/if}
-				</main>
+				</section>
 
 				<!-- A House that could not be read leaves nothing to summarise: the
 				     panel would draw two em dashes, which say "none", not "failed". -->
@@ -389,13 +389,15 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
+		background: var(--panel);
 	}
 
 	.body {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: flex-start;
+		align-items: stretch;
 		gap: var(--island-gap);
+		background: var(--seam);
 	}
 
 	.feed {
@@ -407,6 +409,7 @@
 	.aside {
 		flex: 1 1 260px;
 		min-width: 0;
+		background: var(--panel);
 	}
 
 	.notices {
@@ -515,6 +518,10 @@
 		.workspace {
 			flex: 1 0 auto;
 			overflow: visible;
+		}
+
+		.body {
+			background: var(--panel);
 		}
 
 		.feed {
