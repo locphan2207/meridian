@@ -44,21 +44,26 @@ input {
 }
 
 /*
- * Scrollbars. Every view scrolls inside itself, so the browser's own scrollbar
- * is drawn down every pane on a desktop that shows classic ones. It is not
- * hidden: a panel that scrolls must say so (a table whose right-hand columns
- * are off the edge with no sign they exist is the bug this repository has
- * shipped before). It is thin, clear at rest and faint under the pointer.
+ * Scrollbars (#522). Every view scrolls inside itself, so the browser's own
+ * scrollbar is drawn down every pane on desktops that show classic ones. It is
+ * not hidden: a panel that scrolls must say so (a table whose right-hand
+ * columns are off the edge with no sign they exist is the bug this repository
+ * has shipped before). It is a hairline, clear at rest and faint under the
+ * pointer.
  *
- * Two paths, because an engine that understands `scrollbar-color` (Firefox,
- * Chrome 121+) ignores the `::-webkit-scrollbar` pseudo-elements once either
- * standard property is set. The standard path cannot style the thumb's own
- * hover; the WebKit path (Safari, older Chromium) can. Neither changes the
- * track's width, so nothing moves when a thumb appears. The deliberate
- * `scrollbar-width: none` spots (tab bars, chip rows) set only the width and
- * keep winning; `ReleaseList`'s `scrollbar-gutter` is untouched.
+ * Two browser-scoped paths: in Chrome 121+ and Edge, setting either standard
+ * `scrollbar-width` or `scrollbar-color` disables `::-webkit-scrollbar`
+ * pseudo-elements completely and falls back to Windows' native thin scrollbar
+ * chrome (square thumbs, visible gutters, arrow artifacts). Scoping the
+ * standard properties to Firefox via `@supports (-moz-appearance: none)` lets
+ * Chromium, Edge, Brave, Arc, and Safari use our custom `5px` hairline WebKit
+ * rules while Firefox keeps clean thin themed scrollbars. Neither path changes
+ * the track's width on hover, so nothing shifts when a thumb appears. Chrome-
+ * only strips (`scrollbar-width: none` + `::-webkit-scrollbar { display: none }`)
+ * keep scrollbars completely hidden; `ReleaseList`'s `scrollbar-gutter` is
+ * untouched.
  */
-@supports (scrollbar-color: auto) {
+@supports (-moz-appearance: none) {
 	* {
 		scrollbar-width: thin;
 		scrollbar-color: transparent transparent;
@@ -69,32 +74,36 @@ input {
 	}
 }
 
-@supports not (scrollbar-color: auto) {
-	::-webkit-scrollbar {
-		width: 8px;
-		height: 8px;
-		background: transparent;
-	}
+::-webkit-scrollbar {
+	width: 5px;
+	height: 5px;
+	background: transparent;
+}
 
-	::-webkit-scrollbar-track,
-	::-webkit-scrollbar-corner {
-		background: transparent;
-	}
+::-webkit-scrollbar-button {
+	display: none;
+	width: 0;
+	height: 0;
+}
 
-	::-webkit-scrollbar-thumb {
-		background: transparent;
-		border-radius: var(--r-round);
-		border: 2px solid transparent;
-		background-clip: content-box;
-	}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+	background: transparent;
+}
 
-	*:hover::-webkit-scrollbar-thumb {
-		background-color: var(--scrollbar-thumb);
-	}
+::-webkit-scrollbar-thumb {
+	background-color: transparent;
+	border-radius: var(--r-round);
+}
 
-	::-webkit-scrollbar-thumb:hover {
-		background-color: var(--scrollbar-thumb-hover);
-	}
+*:hover::-webkit-scrollbar-thumb {
+	background-color: var(--scrollbar-thumb);
+}
+
+*:hover::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+	background-color: var(--scrollbar-thumb-hover);
 }
 
 :focus-visible {
