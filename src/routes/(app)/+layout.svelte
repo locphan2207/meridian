@@ -278,16 +278,6 @@
 		}
 	}
 
-	/* 1024–1279: `NavRail` occupies the left 64px plus its 1px seam, so the
-	   slide-over drawer and its scrim start beside it — keeping `NavRail`
-	   unobstructed and clickable while the drawer is open (#484). */
-	@media (min-width: 1024px) {
-		.overlay,
-		.scrim {
-			left: calc(var(--nav-rail-w) + var(--island-gap));
-		}
-	}
-
 	/*
 	 * On a phone the overlay is the view, not a panel beside it.
 	 *
@@ -401,6 +391,17 @@
 		z-index: 1;
 		background: var(--drawer-scrim);
 		cursor: default;
+	}
+
+	/* 1024–1279: `NavRail` occupies the left 64px plus its 1px seam, so the
+	   slide-over drawer and its scrim start beside it — keeping `NavRail`
+	   unobstructed and clickable while the drawer is open (#484). Placed after
+	   `.scrim` so `left` wins over `.scrim`'s `inset: 0`. */
+	@media (min-width: 1024px) {
+		.overlay,
+		.scrim {
+			left: calc(var(--nav-rail-w) + var(--island-gap));
+		}
 	}
 
 	/*
