@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, type Snippet } from 'svelte';
+	import { tick } from 'svelte';
 	import ConvictionMeter from './ConvictionMeter.svelte';
 	import { moodForRead } from '$lib/domain/signalAura';
 	import { glueTails, scaleLabel, type Read, type ReadPart } from '$lib/domain/theRead';
@@ -12,15 +12,9 @@
 		read: Read;
 		/** The checks are still waiting on their inputs — see the terminal page. */
 		pending?: boolean;
-		/**
-		 * A control for the band's top-right corner — the page's Share button
-		 * (#269). A slot rather than an import, so the terminal's components
-		 * know nothing of `lib/share/`: the route composes the two.
-		 */
-		action?: Snippet;
 	}
 
-	let { read, pending = false, action }: Props = $props();
+	let { read, pending = false }: Props = $props();
 
 	/*
 	 * The check the reader is on in the sentence, by full name: under the
@@ -74,12 +68,7 @@
 <section class="read island">
 	<SignalAura mood={auraMood} />
 	<div class="copy">
-		<div class="eyebrow-row">
-			<span class="eyebrow">Signal Read</span>
-			{#if action}
-				<div class="action">{@render action()}</div>
-			{/if}
-		</div>
+		<span class="eyebrow">Signal Read</span>
 		{#if pending}
 			<!--
 				The settled sentence for an unanswered read is "X has nothing to read
@@ -142,7 +131,7 @@
 		</div>
 	</div>
 
-	<div class="meter-room" class:acts={!!action}>
+	<div class="meter-room">
 		<ConvictionMeter {read} {pending} raised={pending ? undefined : active} />
 	</div>
 </section>
@@ -158,49 +147,15 @@
 		font-size: var(--text-read);
 	}
 
-	/*
-	 * The corner control (#269). From 768 it is the band's top-right corner,
-	 * the board's 14px in, and the meter starts under it (the board's room
-	 * above the meter), so the two never share a pixel. Below 768 the card's
-	 * top-right corner is the meter's "Signal Board →", so the control sits in
-	 * the eyebrow's row instead, beside "Signal Read", without making the row
-	 * taller — and over the card's press, so a tap on it is its own. Above
-	 * the drawer's stuck tab bar (2) too, which the open panel overlaps.
-	 */
-	.eyebrow-row {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-	}
-
 	.meter-room {
 		display: contents;
 	}
 
 	@media (min-width: 768px) {
-		.action {
-			position: absolute;
-			z-index: 3;
-			top: 14px;
-			right: 14px;
-		}
-
 		.meter-room {
 			display: block;
 			flex: none;
 			position: relative;
-		}
-
-		.meter-room.acts {
-			padding-top: 40px;
-		}
-	}
-
-	@media (max-width: 767px) {
-		.action {
-			position: relative;
-			z-index: 3;
-			margin: -6px 0;
 		}
 	}
 

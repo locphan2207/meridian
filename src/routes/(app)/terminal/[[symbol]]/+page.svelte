@@ -587,10 +587,10 @@
 			afterTick={record.extendedTick}
 			afterPollMs={company.extendedPollMs}
 			scrubPrice={hoverBar?.bar.close}
-			action={viewport.inspectorDock && viewport.inspectorCollapsed ? cornerAction : undefined}
+			action={cornerAction}
 		/>
 		{#if !viewport.inspectorDock}
-			<TheRead read={theRead} pending={readPending} action={cornerAction} />
+			<TheRead read={theRead} pending={readPending} />
 		{/if}
 		<!-- The range chips, the readout and the chart are one island: the
 		     chips choose what the line draws. -->
@@ -695,7 +695,7 @@
 	</div>
 
 	{#if viewport.inspectorDock && !viewport.inspectorCollapsed}
-		<SignalInspector {symbol} {view} read={theRead} pending={readPending} action={cornerAction} />
+		<SignalInspector {symbol} read={theRead} pending={readPending} />
 	{/if}
 </div>
 

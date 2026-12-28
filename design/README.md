@@ -1253,6 +1253,22 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-28 — Pure tabless Signal Inspector and permanent QuoteHeader actions**
+  (#524; `SignalInspector.svelte`, `QuoteHeader.svelte`, `TheRead.svelte`,
+  `WatchlistRail.svelte`, `terminal/[[symbol]]/+page.svelte`). The right-hand
+  Signal Inspector drops its `Signal Read | Market` tab bar and the redundant
+  `Market` panel (`IndexFundsBlock`, `AgainstMarketBlock`, `RatesBlock`) to
+  become a pure, tabless Signal Read column whose top bar carries only the
+  `Signal Read` title and collapse toggle. Removing those blocks from both
+  `SignalInspector` and `WatchlistRail` keeps the left rail focused strictly on
+  the Watchlist and `MarketMovers` across every breakpoint, deletes the dead
+  rail components, and stops unused background `1D` sparkline polling for index
+  funds while preserving the live quote poll used by the top bar's index strip.
+  Stock-level `Notes` and `Share` actions now live permanently in `QuoteHeader`
+  at every viewport size (anchored beside the ticker on phones in a two-column
+  header grid so they never collide with price or session lines, and right-aligned
+  on tablet and desktop) rather than jumping between `TheRead`, `SignalInspector`,
+  and `QuoteHeader` on resize or inspector collapse.
 - **2026-12-28 — Desktop navigation rail becomes a Liquid Glass floating capsule dock**
   (#515; `NavRail.svelte`, `domain/navRail.ts`, `tokens.css`). The desktop left
   navigation rail moves from a flush chrome strip with inline micro labels to a

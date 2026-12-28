@@ -47,8 +47,8 @@
 		 */
 		scrubPrice?: number;
 		/**
-		 * Corner actions (Notes + Share), surfaced here on desktop only when the
-		 * reader collapses `SignalInspector` so they remain reachable (#491).
+		 * Corner actions (Notes + Share), permanently anchored in the quote
+		 * header across all viewports (#524).
 		 */
 		action?: Snippet;
 	}
@@ -756,25 +756,36 @@
 		}
 
 		.top {
-			flex-direction: column;
-			align-items: stretch;
-			flex-wrap: nowrap;
-			gap: 6px;
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: center;
+			gap: 6px 12px;
+		}
+
+		.ident {
+			grid-column: 1;
+			grid-row: 1;
+			flex: none;
+			max-width: none;
+			gap: 12px;
+		}
+
+		.header-action {
+			grid-column: 2;
+			grid-row: 1;
+			margin-left: 0;
+			align-self: center;
 		}
 
 		.price {
+			grid-column: 1 / -1;
+			grid-row: 2;
 			gap: 2px;
 		}
 
 		.after-hours,
 		.as-of {
 			line-height: 1.2;
-		}
-
-		.ident {
-			flex: none;
-			max-width: none;
-			gap: 12px;
 		}
 
 		.line {
