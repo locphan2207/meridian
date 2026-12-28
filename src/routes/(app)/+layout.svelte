@@ -7,6 +7,7 @@
 
 	import AppFrame from '$lib/shell/AppFrame.svelte';
 	import TopBar from '$lib/shell/TopBar.svelte';
+	import IndexStrip from '$lib/shell/IndexStrip.svelte';
 	import NavRail from '$lib/shell/NavRail.svelte';
 	import StaleBanner from '$lib/shell/StaleBanner.svelte';
 	import AccountNotice from '$lib/shell/AccountNotice.svelte';
@@ -151,6 +152,9 @@
 -->
 <AppFrame>
 	<TopBar />
+	{#if viewport.compact}
+		<IndexStrip variant="ribbon" />
+	{/if}
 	<StaleBanner />
 	<AccountNotice />
 
