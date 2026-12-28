@@ -22,12 +22,32 @@
 		pending?: boolean;
 		/**
 		 * A check to raise as the hover wave's crest, by full name: the one the
-		 * sentence's pointer or focus is on (#200, `TheRead.svelte`).
+		 * sentence's pointer or focus is on (#200, `TheRead.svelte`), or the
+		 * hovered/focused row in `SignalInspector` (#485).
 		 */
 		raised?: string;
+		/**
+		 * Stretch to fill a narrow container (320px `SignalInspector`, #485)
+		 * rather than the horizontal band's fixed widths: matches hollow pills
+		 * and the crest tip to `--panel-chrome`, drops the empty group row, and
+		 * wraps the tally cleanly without clipping.
+		 */
+		fluid?: boolean;
+		/**
+		 * Draw the four group labels under the bars. Defaults to `!fluid`: in
+		 * `SignalInspector` the groups headline the live 11-check breakdown right
+		 * beneath the meter, so hiding the empty row avoids dead space.
+		 */
+		showGroups?: boolean;
+		/**
+		 * Called as the pointer's crest moves across the bars (`near >= NAME_AT`)
+		 * and with `undefined` when the pointer leaves or drops below `NAME_AT`.
+		 */
+		onhover?: (name: string | undefined) => void;
 	}
 
-	let { read, pending = false, raised }: Props = $props();
+	let { read, pending = false, raised, fluid = false, showGroups, onhover }: Props = $props();
+	const groupsShown = $derived(showGroups ?? !fluid);
 
 	/*
 	 * The meter a newcomer can read.
@@ -194,6 +214,14 @@
 	const PLATEAU = 6;
 	let box: { centres: number[]; core: Span; zone: Span } | undefined;
 	const lifts: number[] = [];
+	let pointerActive = false;
+	let hoveredName: string | undefined;
+
+	function notifyHover(next: string | undefined) {
+		if (next === hoveredName) return;
+		hoveredName = next;
+		onhover?.(next);
+	}
 
 	function measure() {
 		const centres = Array.from(meter.children, (cell) => {
@@ -212,11 +240,13 @@
 
 	function paint() {
 		queued = 0;
+		if (!meter) return;
 		box ??= measure();
 		const slots = meter.children as HTMLCollectionOf<HTMLElement>;
 		const crest = crestAt(x, box.centres);
 		const near = nearness(y, box.core, box.zone, PLATEAU);
 		write(slots, crest, near);
+		notifyHover(!pending && near >= NAME_AT ? read.checks[crest]?.name : undefined);
 	}
 
 	function write(slots: HTMLCollectionOf<HTMLElement>, crest: number, near: number) {
@@ -233,6 +263,7 @@
 
 	function track(e: PointerEvent) {
 		if (e.pointerType === 'touch') return;
+		pointerActive = true;
 		x = e.clientX;
 		y = e.clientY;
 		if (!queued) queued = requestAnimationFrame(paint);
@@ -241,8 +272,18 @@
 	function settle() {
 		cancelAnimationFrame(queued);
 		queued = 0;
+		pointerActive = false;
 		box = undefined;
-		write(meter.children as HTMLCollectionOf<HTMLElement>, 0, 0);
+		const prevHover = hoveredName;
+		notifyHover(undefined);
+		if (!meter) return;
+		const slots = meter.children as HTMLCollectionOf<HTMLElement>;
+		if (!pending && raised && raised !== prevHover && read.meter.length) {
+			const i = read.checks.findIndex((c) => c.name === raised);
+			write(slots, Math.max(0, i), i < 0 ? 0 : 1);
+		} else {
+			write(slots, 0, 0);
+		}
 	}
 
 	function forget() {
@@ -251,17 +292,21 @@
 
 	/*
 	 * The crest raised from outside the meter: a check named in the sentence,
-	 * under the pointer or the keyboard's focus there (#200). The same write
-	 * the hover makes, at full height on that one cell with its shoulders, so a
-	 * reader sees which bar "MACD" is. An effect because it drives the DOM the
-	 * handler drives, outside Svelte's render (an outside system, by the
-	 * rules). It moves nothing a refresh could replay: a verdict landing under
-	 * a raised crest is re-written at the same scale.
+	 * under the pointer or the keyboard's focus there (#200), or a check row
+	 * in `SignalInspector` (#485). The same write the hover makes, at full
+	 * height on that one cell with its shoulders, so a reader sees which bar
+	 * "MACD" is. Skipped while the pointer is actively driving the wave inside
+	 * the meter zone, so the parent echoing `meterHover` back through `raised`
+	 * never snaps the vertical nearness ramp.
 	 */
 	$effect(() => {
 		const name = raised;
 		const verdicts = read.meter;
-		if (pending || !meter || !verdicts.length) return;
+		if (pending) {
+			notifyHover(undefined);
+			return;
+		}
+		if (pointerActive || !meter || !verdicts.length) return;
 		const slots = meter.children as HTMLCollectionOf<HTMLElement>;
 		const i = name ? read.checks.findIndex((c) => c.name === name) : -1;
 		write(slots, Math.max(0, i), i < 0 ? 0 : 1);
@@ -298,6 +343,7 @@
 -->
 <span
 	class="zone"
+	class:fluid
 	role="presentation"
 	bind:this={zone}
 	onpointermove={track}
@@ -392,11 +438,13 @@
 		too: the slots are drawn straight away, and which group each belongs
 		to is known before any check answers.
 	-->
-	<span class="groups" aria-hidden="true">
-		{#each words as w (w.id)}
-			<span class="group" style={w.style}>{w.label}</span>
-		{/each}
-	</span>
+	{#if groupsShown}
+		<span class="groups" aria-hidden="true">
+			{#each words as w (w.id)}
+				<span class="group" style={w.style}>{w.label}</span>
+			{/each}
+		</span>
+	{/if}
 
 	<span class="foot">
 		<span class="counts">
@@ -738,7 +786,7 @@
 			translate: -50% 0;
 			padding: 1px 4px;
 			border-radius: var(--r-tag);
-			background: var(--panel);
+			background: var(--meter-surface);
 			color: var(--ink-body);
 			font-size: 1em;
 			line-height: 1.2;
@@ -858,6 +906,44 @@
 
 	.conviction:hover .more {
 		color: var(--ink-body);
+	}
+
+	/*
+	 * Fluid mode for `SignalInspector` (#485): stretches cleanly to the 320px
+	 * pane's content width with zero right-edge overflow, matches hollow pills
+	 * and crest tips to `--panel-chrome`, and lets the tally wrap across lines
+	 * when all five segments (including `no data` and `on N of 11`) are shown.
+	 */
+	.zone.fluid {
+		width: 100%;
+		min-width: 0;
+	}
+
+	.zone.fluid .conviction {
+		width: auto;
+		min-width: 0;
+	}
+
+	.zone.fluid .meter {
+		--meter-surface: var(--panel-chrome);
+	}
+
+	.zone.fluid .foot {
+		min-height: 0;
+		gap: 4px 10px;
+	}
+
+	.zone.fluid .counts {
+		flex-wrap: wrap;
+		white-space: normal;
+		row-gap: 2px;
+		column-gap: 5px;
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.zone.fluid .counts > span {
+		white-space: nowrap;
 	}
 
 	/*
