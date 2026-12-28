@@ -586,6 +586,7 @@
 			tick={live.tick(symbol)}
 			afterTick={record.extendedTick}
 			afterPollMs={company.extendedPollMs}
+			action={viewport.inspectorDock && viewport.inspectorCollapsed ? cornerAction : undefined}
 		/>
 		{#if !viewport.inspectorDock}
 			<TheRead read={theRead} pending={readPending} action={cornerAction} />
@@ -692,7 +693,7 @@
 		</Drawer>
 	</div>
 
-	{#if viewport.inspectorDock}
+	{#if viewport.inspectorDock && !viewport.inspectorCollapsed}
 		<SignalInspector {symbol} {view} read={theRead} pending={readPending} action={cornerAction} />
 	{/if}
 </div>
