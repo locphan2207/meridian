@@ -310,12 +310,14 @@
 		{/each}
 
 		<div class="spacer"></div>
-		<span class="hint">{hint(shown)}</span>
-		{#if earningsAction && shown === 'earnings' && !viewport.compact}
-			<div class="action">{@render earningsAction()}</div>
-		{:else if signalsAction && shown === 'signals' && !viewport.compact}
-			<div class="action">{@render signalsAction()}</div>
-		{/if}
+		<div class="subbar">
+			<span class="hint">{hint(shown)}</span>
+			{#if earningsAction && shown === 'earnings' && !viewport.compact}
+				<div class="action">{@render earningsAction()}</div>
+			{:else if signalsAction && shown === 'signals' && !viewport.compact}
+				<div class="action">{@render signalsAction()}</div>
+			{/if}
+		</div>
 	</div>
 	</div>
 
@@ -397,7 +399,10 @@
 	 */
 	.drawer {
 		--drawer-tabbar-h: 45px;
-		--drawer-sticky-top: calc(var(--condensed-h) + var(--island-gap) + var(--drawer-tabbar-h));
+		--drawer-subbar-h: 0px;
+		--drawer-sticky-top: calc(
+			var(--condensed-h) + var(--island-gap) + var(--drawer-tabbar-h) + var(--drawer-subbar-h)
+		);
 		flex: none;
 		display: flex;
 		flex-direction: column;
@@ -415,7 +420,7 @@
 	.sticky {
 		position: sticky;
 		top: calc(var(--condensed-h) + var(--island-gap));
-		z-index: 2;
+		z-index: 10;
 		background: var(--panel);
 		/* The drawer's top rule, drawn inside the block rather than as a
 		   border, so the block's top is the drawer's top (the floor above
@@ -431,10 +436,10 @@
 	}
 
 	/*
-	 * Mask the condensed bar's space and a 2px overscan past the scroller's top
-	 * edge (clipped by `.centre`), so scrolled panel rows never bleed above the
-	 * top seam of the condensed bar during its slide transition or under
-	 * subpixel rounding.
+	 * Mask the condensed bar's space and a 4px overscan past the scroller's top
+	 * edge (clipped by `.centre`) in solid `--panel-chrome`, so scrolled panel
+	 * rows or chart borders never bleed behind or above the condensed bar during
+	 * its slide transition or under subpixel rounding (#518).
 	 */
 	.sticky.stuck::before {
 		content: '';
@@ -442,8 +447,9 @@
 		left: 0;
 		right: 0;
 		bottom: 100%;
-		height: calc(var(--condensed-h) + var(--island-gap) + 2px);
-		background: var(--panel);
+		z-index: 0;
+		height: calc(var(--condensed-h) + var(--island-gap) + 4px);
+		background: var(--panel-chrome);
 		pointer-events: none;
 	}
 
@@ -467,7 +473,7 @@
 		}
 
 		.sticky.stuck::before {
-			background: var(--desk);
+			background: var(--panel-chrome);
 		}
 
 		.tabbar {
@@ -560,6 +566,13 @@
 		flex: 1;
 	}
 
+	/* Below 1024 the wrapper is layout-transparent so the single-row scrolling
+	   tab bar and its edge masks behave unchanged; from 1024 up it becomes a
+	   dedicated secondary strip beneath the tabs (#518). */
+	.subbar {
+		display: contents;
+	}
+
 	.hint {
 		align-self: center;
 		font-size: var(--text-caption);
@@ -579,6 +592,64 @@
 		align-self: center;
 		display: flex;
 		margin-right: 3px;
+	}
+
+	/*
+	 * From 1024 up, place the active tab's subtitle and desktop Share action on
+	 * a dedicated secondary strip under the tab row so neither tabs nor
+	 * subtitles ever truncate mid-word when both sidebars are open (#518).
+	 */
+	@media (min-width: 1024px) {
+		.drawer {
+			--drawer-subbar-h: 32px;
+		}
+
+		.tabbar {
+			height: auto;
+			flex-wrap: wrap;
+			align-items: stretch;
+			padding: 0;
+			border-bottom: none;
+		}
+
+		.tab {
+			height: var(--drawer-tabbar-h);
+		}
+
+		.tab:first-child {
+			margin-left: 8px;
+		}
+
+		.spacer {
+			display: none;
+		}
+
+		.subbar {
+			flex: 1 0 100%;
+			height: var(--drawer-subbar-h);
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 12px;
+			padding: 0 16px;
+			border-top: 1px solid var(--ink-line);
+			border-bottom: 1px solid var(--ink-line-faint);
+			background: var(--panel);
+		}
+
+		.hint {
+			padding-right: 0;
+		}
+
+		.action {
+			margin-right: -4px;
+		}
+	}
+
+	@media (min-width: 1024px) and (max-width: 1399px) {
+		.tab {
+			padding: 0 10px;
+		}
 	}
 
 	/* On a phone the tab bar has no caption to sit beside, so Share heads the

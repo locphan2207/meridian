@@ -1243,6 +1243,42 @@ decision was made is not recoverable from the code.
   keeping Signal Read beside the chart on medium laptop screens where the
   watchlist is already an overlay drawer while preserving collapse/restore via
   the top bar and inspector header.
+- **2026-12-28 — Terminal layout and data-density polish** (#518;
+  `CondensedBar.svelte`, `Drawer.svelte`, `ChainGrid.svelte`, `PriceChart.svelte`,
+  `domain/chart.ts`, `MarketMovers.svelte`, `StatGrid.svelte`, `Crowd.svelte`,
+  `Coverage.svelte`, `domain/checks.ts`, `domain/sentiment.ts`). Six regressions
+  observed across the terminal pane and watchlist rail are resolved: the sticky
+  condensed bar now sits flush on opaque `--panel-chrome` with a 1px `--seam`
+  bottom divider and elevated stacking above scrolled chart and panel chrome so
+  nothing bleeds through; from 1024px up, drawer tab subtitles and desktop Share
+  actions move into a dedicated secondary strip beneath the tab row so neither
+  tabs nor subtitles clip when both sidebars are open; the Option Chain spot
+  divider spans the full `Calls + Strike + Puts` grid symmetrically with a
+  centred spot readout at every breakpoint; `PriceChart` calibrates Y-axis steps
+  against both measured plot height and the current price tag's clearance
+  (`calibratedPriceTicks`) so desktop and mobile charts consistently hold 3–4
+  readable price labels instead of collapsing to one; `MarketMovers` switches to
+  a segmented `Gainers | Losers` toggle inside the narrow watchlist rail so
+  symbols and percentages never collide; and `Overview` / `Signals` rebalance
+  `Key statistics` to 5×2 / 2×5 (no orphaned bottom card), refine Stocktwits'
+  split readout and hourly histogram floor so short samples never stretch into
+  grey skeleton-like slabs, align the 12-month target `avg` label accurately
+  beneath its tick mark with edge clamping, and capitalise Finviz in user-facing
+  provenance copy.
+- **2026-12-28 — Sign-in and sign-up auth craft refined for Obsidian Seam**
+  (#520; `BrandPanel.svelte`, `AuthForm.svelte`, `Field.svelte`). The editorial
+  brand panel drops the clipped background orbit watermark and corner
+  registration ticks so the left pane rests cleanly on the Obsidian surface,
+  typography, and ambient `SignalAura` field, and sets its display-scale proof
+  counts in lining tabular `Newsreader` figures so thousands separators stay
+  proportional instead of opening a monospace comma gap. On the form side, the
+  password `Show`/`Hide` toggle moves off the label row into a trailing inline
+  control inside the input with reserved right inset so typed passwords never
+  collide with it; `Keep me signed in` swaps its bright-white checked fill for
+  a restrained Obsidian checkbox with an accent border and tint across both
+  themes; and the primary action button replaces its flat bright cyan fill with
+  a calibrated `--raised` surface, top specular rim, and accent hairline border
+  holding WCAG AA contrast in both Obsidian Night and Daylight Broadsheet.
 - **2026-12-28 — Custom hairline scrollbars bypass Windows thin fallback**
   (#522; `global.css`, `tokens.css`, `AccountNav.svelte`). The previous global
   rule set `scrollbar-width: thin` and `scrollbar-color` inside

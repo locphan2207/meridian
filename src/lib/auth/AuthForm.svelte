@@ -105,8 +105,14 @@
 		autocomplete={isSignup || isReset ? 'new-password' : 'current-password'}
 		bind:value={auth.password}
 	>
-		{#snippet action()}
-			<button type="button" class="link target" onclick={() => (auth.passwordShown = !auth.passwordShown)}>
+		{#snippet suffix()}
+			<button
+				type="button"
+				class="reveal"
+				aria-label={auth.passwordShown ? 'Hide characters' : 'Show characters'}
+				aria-pressed={auth.passwordShown}
+				onclick={() => (auth.passwordShown = !auth.passwordShown)}
+			>
 				{auth.passwordShown ? 'Hide' : 'Show'}
 			</button>
 		{/snippet}
@@ -123,7 +129,7 @@
 			<label class="checkbox">
 				<input type="checkbox" bind:checked={auth.remember} />
 				<span class="box" aria-hidden="true">
-					{#if auth.remember}<Check size={11} weight="bold" />{/if}
+					{#if auth.remember}<Check size={12} weight="bold" />{/if}
 				</span>
 				Keep me signed in
 			</label>
@@ -262,8 +268,8 @@
 		color: var(--ink-secondary);
 	}
 
-	/* The page's accent is its primary button (#446 A2): the links beside it
-	   are ink, brightening under the pointer. */
+	/* The page's accent stays restrained on the primary action and checked box (#520);
+	   secondary links stay ink, brightening under the pointer. */
 	.link {
 		font-size: var(--text-row);
 		color: var(--ink-secondary);
@@ -271,6 +277,34 @@
 
 	.link:hover {
 		color: var(--ink-body);
+	}
+
+	/* Inline password visibility toggle inside Field's trailing `.suffix` slot (#520). */
+	.reveal {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: var(--target);
+		min-height: var(--target);
+		height: 36px;
+		padding: 0 10px;
+		border-radius: var(--r-control);
+		font-size: var(--text-row);
+		font-weight: 500;
+		color: var(--ink-secondary);
+		transition:
+			color var(--dur-hover) var(--ease),
+			background-color var(--dur-hover) var(--ease);
+	}
+
+	.reveal:hover {
+		color: var(--ink-body);
+		background-color: var(--surface-hover);
+	}
+
+	.reveal:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
 	}
 
 	.row {
@@ -281,18 +315,26 @@
 	}
 
 	.checkbox {
-		display: flex;
+		position: relative;
+		display: inline-flex;
 		align-items: center;
-		gap: 8px;
+		gap: 10px;
+		min-height: var(--target);
 		font-size: var(--text-control);
+		color: var(--ink-body);
 		cursor: pointer;
+		user-select: none;
 	}
 
 	.checkbox input {
 		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		margin: 0;
 		opacity: 0;
-		width: 0;
-		height: 0;
+		appearance: none;
+		cursor: pointer;
 	}
 
 	.box {
@@ -300,19 +342,31 @@
 		height: 18px;
 		border-radius: var(--r-tag);
 		background: var(--raised);
-		border: 1px solid var(--ink-line-strong);
+		border: 1px solid var(--hairline);
+		box-shadow: inset 0 1px 0 rgb(var(--ink) / 0.05);
 		display: grid;
 		place-items: center;
-		color: var(--desk);
+		color: var(--accent-text);
 		flex: none;
 		transition:
-			background var(--dur-hover) var(--ease),
-			border-color var(--dur-hover) var(--ease);
+			background-color var(--dur-hover) var(--ease),
+			border-color var(--dur-hover) var(--ease),
+			box-shadow var(--dur-hover) var(--ease);
+	}
+
+	.checkbox:hover .box {
+		background: var(--surface-hover);
+		border-color: var(--ink-line-strong);
 	}
 
 	.checkbox input:checked + .box {
-		background: var(--ink-body);
-		border-color: var(--ink-body);
+		background: color-mix(in srgb, var(--accent) 16%, var(--raised));
+		border-color: var(--accent);
+		box-shadow: inset 0 1px 0 rgb(var(--accent-rgb) / 0.28);
+	}
+
+	.checkbox:hover input:checked + .box {
+		background: color-mix(in srgb, var(--accent) 22%, var(--raised));
 	}
 
 	.checkbox input:focus-visible + .box {
@@ -320,19 +374,53 @@
 		outline-offset: 2px;
 	}
 
+	/*
+	 * Obsidian primary CTA (#520): restrained `--raised` slate plate with a
+	 * subtle accent sheen, top specular rim, and crisp `--accent` hairline
+	 * border in place of a flat bright cyan fill. Explicit `background-color`
+	 * stays set alongside the gradient so WCAG contrast audits resolve cleanly
+	 * in both Obsidian Night and Daylight Broadsheet.
+	 */
 	.primary {
 		height: 48px;
 		margin-top: 4px;
 		border-radius: var(--r-control);
-		background: var(--accent);
-		color: var(--desk);
+		background-color: var(--raised);
+		background-image: linear-gradient(
+			180deg,
+			rgb(var(--accent-rgb) / 0.16) 0%,
+			rgb(var(--accent-rgb) / 0.06) 100%
+		);
+		border: 1px solid rgb(var(--accent-rgb) / 0.72);
+		box-shadow:
+			inset 0 1px 0 rgb(var(--accent-rgb) / 0.34),
+			inset 0 -1px 0 rgb(var(--ink) / 0.05);
+		color: var(--ink-body);
 		font-size: var(--text-control);
 		font-weight: 600;
-		transition: background var(--dur-hover) var(--ease);
+		letter-spacing: 0.005em;
+		transition:
+			background-color var(--dur-hover) var(--ease),
+			border-color var(--dur-hover) var(--ease),
+			box-shadow var(--dur-hover) var(--ease);
 	}
 
-	.primary:hover {
-		background: var(--accent-text);
+	.primary:hover:not(:disabled) {
+		background-color: var(--surface-hover);
+		background-image: linear-gradient(
+			180deg,
+			rgb(var(--accent-rgb) / 0.24) 0%,
+			rgb(var(--accent-rgb) / 0.12) 100%
+		);
+		border-color: var(--accent);
+		box-shadow:
+			inset 0 1px 0 rgb(var(--accent-rgb) / 0.45),
+			0 0 0 1px rgb(var(--accent-rgb) / 0.2);
+	}
+
+	.primary:active:not(:disabled) {
+		background-color: var(--surface-active);
+		box-shadow: inset 0 1px 2px rgb(var(--ink) / 0.08);
 	}
 
 	.primary:disabled,
