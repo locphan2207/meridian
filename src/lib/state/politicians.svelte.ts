@@ -1,6 +1,7 @@
 import type { ApiChamber, ApiParty, ApiPolitician, ApiPoliticians, ApiPoliticiansWindow } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
 import type { Failure } from '$lib/domain/failure';
+import { metrics } from './metrics.svelte';
 import { Resource } from './resource.svelte';
 
 /**
@@ -23,6 +24,7 @@ import { Resource } from './resource.svelte';
  */
 
 const TTL_MS = 5 * 60_000;
+const FILTER_QUERY_DEBOUNCE_MS = 350;
 
 const feeds = new Resource<ApiPoliticians>(
 	(window, signal) => {
@@ -51,6 +53,70 @@ class PoliticiansState {
 	query = $state('');
 	/** The member page's Transactions / Holdings switch; kept across members, as the filters are. */
 	record = $state<'transactions' | 'holdings'>('transactions');
+
+	#queryTimer: ReturnType<typeof setTimeout> | null = null;
+	#lastTrackedQuery = '';
+
+	setWindow(window: ApiPoliticiansWindow): void {
+		if (window === this.window) return;
+		this.window = window;
+		metrics.track('congress.window_change');
+	}
+
+	setChamber(chamber: ApiChamber | 'all'): void {
+		if (chamber === this.chamber) return;
+		this.chamber = chamber;
+		metrics.track('congress.filter');
+	}
+
+	setParty(party: ApiParty | 'all'): void {
+		if (party === this.party) return;
+		this.party = party;
+		metrics.track('congress.filter');
+	}
+
+	setSide(side: SideFilter): void {
+		if (side === this.side) return;
+		this.side = side;
+		metrics.track('congress.filter');
+	}
+
+	setQuery(q: string): void {
+		this.query = q;
+		if (this.#queryTimer) {
+			clearTimeout(this.#queryTimer);
+			this.#queryTimer = null;
+		}
+		const key = q.trim().toLowerCase();
+		if (!key) {
+			this.#lastTrackedQuery = '';
+			return;
+		}
+		this.#queryTimer = setTimeout(() => {
+			this.#queryTimer = null;
+			if (key === this.#lastTrackedQuery) return;
+			this.#lastTrackedQuery = key;
+			metrics.track('congress.filter');
+		}, FILTER_QUERY_DEBOUNCE_MS);
+	}
+
+	clearFilters(): void {
+		const hadFilter =
+			this.chamber !== 'all' ||
+			this.party !== 'all' ||
+			this.side !== 'all' ||
+			this.query.trim() !== '';
+		if (this.#queryTimer) {
+			clearTimeout(this.#queryTimer);
+			this.#queryTimer = null;
+		}
+		this.#lastTrackedQuery = '';
+		this.chamber = 'all';
+		this.party = 'all';
+		this.side = 'all';
+		this.query = '';
+		if (hadFilter) metrics.track('congress.filter');
+	}
 
 	/** The feed known for this window right now. Never starts a request. */
 	get(window: ApiPoliticiansWindow): ApiPoliticians | undefined {

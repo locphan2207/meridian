@@ -26,6 +26,7 @@
 	import { ownership } from '$lib/state/ownership.svelte';
 	import { social } from '$lib/state/social.svelte';
 	import { live, quoteOf } from '$lib/state/live.svelte';
+	import { metrics } from '$lib/state/metrics.svelte';
 	import { notes } from '$lib/state/notes.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { session } from '$lib/state/session.svelte';
@@ -83,6 +84,14 @@
 	const symbol = $derived(
 		page.params.symbol || selection.chosen || session.settled ? selection.symbol : ''
 	);
+
+	// Bare `/terminal` has no URL symbol until `/api/me` settles; emit its
+	// `view.terminal` once resolved (deduplicated against `/terminal/<sym>`).
+	$effect(() => {
+		if (!page.params.symbol && symbol) {
+			metrics.trackPageView('/terminal', symbol);
+		}
+	});
 
 	/*
 	 * The page is where fetching is kicked off, and the only place it is.
@@ -527,6 +536,7 @@
 	 * under the condensed bar's place. Instant, like every click-driven move.
 	 */
 	async function openNotes() {
+		metrics.track('notes.open');
 		terminal.selectTab('notes');
 		await tick();
 		revealDrawer();

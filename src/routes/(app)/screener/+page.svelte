@@ -13,6 +13,7 @@
 	import { COLUMNS, usesLegacySpelling } from '$lib/domain/marketScreen';
 	import { screenerHeaderCopy, type ScreenerName } from '$lib/domain/screenerQuery';
 	import { sessionDay } from '$lib/domain/session';
+	import { metrics } from '$lib/state/metrics.svelte';
 	import { screener } from '$lib/state/screener.svelte';
 	import { selection } from '$lib/state/selection.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
@@ -98,8 +99,16 @@
 	);
 
 	function onselect(row: ScreenerName) {
+		if (!previewOpen || selectedRow?.sym !== row.sym) {
+			metrics.track('screener.preview_open');
+		}
 		selectedRow = row;
 		previewOpen = true;
+	}
+
+	function togglePreview() {
+		if (!previewOpen) metrics.track('screener.preview_open');
+		previewOpen = !previewOpen;
 	}
 
 	// Cross-view rule: opening a name (double-click, CTA, or narrow viewport tap)
@@ -124,7 +133,7 @@
 			class="preview-toggle"
 			aria-pressed={previewOpen}
 			aria-label={previewOpen ? 'Hide quick preview' : 'Show quick preview'}
-			onclick={() => (previewOpen = !previewOpen)}
+			onclick={togglePreview}
 		>
 			<SidebarSimple size={15} aria-hidden="true" />
 			<span>{previewOpen ? 'Hide preview' : 'Preview'}</span>

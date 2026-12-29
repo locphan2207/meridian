@@ -75,8 +75,7 @@
 	const isOn = (id: MeanId) => (id === 'mean20' ? terminal.showMean20 : terminal.showMean200);
 
 	function toggle(id: MeanId) {
-		if (id === 'mean20') terminal.showMean20 = !terminal.showMean20;
-		else terminal.showMean200 = !terminal.showMean200;
+		terminal.toggleMean(id);
 	}
 
 	// The range chips used to come from `domain/series.ts`, which generated the
@@ -106,7 +105,7 @@
 		aria-pressed={terminal.showNotes}
 		aria-label="Notes {count}"
 		title="{terminal.showNotes ? 'Hide' : 'Show'} your notes on the chart"
-		onclick={() => (terminal.showNotes = !terminal.showNotes)}
+		onclick={() => terminal.toggleNotes()}
 	>
 		<NoteIcon size="14" aria-hidden="true" />
 		<span class="notes-word">Notes</span>
@@ -120,7 +119,7 @@
 			<button
 				class="segment target"
 				class:active={terminal.range === range}
-				onclick={() => (terminal.range = range)}
+				onclick={() => terminal.selectRange(range)}
 			>
 				{range}
 			</button>

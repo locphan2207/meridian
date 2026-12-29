@@ -2,6 +2,7 @@ import type { Headline, SymbolMatch } from '$lib/data/provider';
 import { provider } from '$lib/data/provider';
 import { universeMatches } from '$lib/domain/search';
 import { live } from './live.svelte';
+import { metrics } from './metrics.svelte';
 import { universe } from './universe.svelte';
 
 /**
@@ -47,6 +48,7 @@ class LookupState {
 	error = $state<string | undefined>(undefined);
 
 	#timer: ReturnType<typeof setTimeout> | null = null;
+	#trackTimer: ReturnType<typeof setTimeout> | null = null;
 	#abort: AbortController | null = null;
 	/**
 	 * The query the newest request belongs to. Responses don't come back in the
@@ -54,6 +56,7 @@ class LookupState {
 	 * otherwise overwrite the right answer with an older one.
 	 */
 	#latest = '';
+	#lastTracked = '';
 	#cache = new Map<string, SymbolMatch[]>();
 	#wire: Promise<void> | null = null;
 	#wireAt = 0;
@@ -72,10 +75,14 @@ class LookupState {
 		this.#latest = key;
 
 		if (this.#timer) clearTimeout(this.#timer);
+		if (this.#trackTimer) clearTimeout(this.#trackTimer);
+		this.#timer = null;
+		this.#trackTimer = null;
 		this.#abort?.abort();
 		this.#abort = null;
 
 		if (!key) {
+			this.#lastTracked = '';
 			this.#settle('', []);
 			return;
 		}
@@ -84,8 +91,13 @@ class LookupState {
 		if (cached) {
 			// A backspace usually lands on a query already answered. Showing it
 			// immediately is the difference between search feeling local and
-			// feeling like a network.
+			// feeling like a network. Debounce the metric so cached prefixes
+			// typed on the way to a longer word are never counted per keystroke.
 			this.#settle(key, cached);
+			this.#trackTimer = setTimeout(() => {
+				this.#trackTimer = null;
+				this.#noteQueryResolved(key);
+			}, DEBOUNCE_MS);
 			return;
 		}
 
@@ -122,10 +134,13 @@ class LookupState {
 	/** Drops in-flight work when the overlay closes. Caches survive. */
 	reset(): void {
 		if (this.#timer) clearTimeout(this.#timer);
+		if (this.#trackTimer) clearTimeout(this.#trackTimer);
 		this.#timer = null;
+		this.#trackTimer = null;
 		this.#abort?.abort();
 		this.#abort = null;
 		this.#latest = '';
+		this.#lastTracked = '';
 		this.#settle('', []);
 	}
 
@@ -134,6 +149,7 @@ class LookupState {
 		// this settles before the early return: typing NFLX should quote NFLX.
 		if (!this.available || key.length < MIN_QUERY) {
 			this.#settle(key, []);
+			this.#noteQueryResolved(key);
 			return;
 		}
 
@@ -146,12 +162,20 @@ class LookupState {
 
 			this.#cache.set(key, hits);
 			this.#settle(key, hits);
+			this.#noteQueryResolved(key);
 		} catch (e) {
 			// An abort is this module superseding itself, not a failure.
 			if (controller.signal.aborted || key !== this.#latest) return;
 			this.#settle(key, []);
 			this.error = e instanceof Error ? e.message : String(e);
+			this.#noteQueryResolved(key);
 		}
+	}
+
+	#noteQueryResolved(key: string): void {
+		if (!key || key !== this.#latest || key === this.#lastTracked) return;
+		this.#lastTracked = key;
+		metrics.track('search.query');
 	}
 
 	/**

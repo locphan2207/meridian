@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { metrics } from '$lib/state/metrics.svelte';
 	import { canCopyImages, copyImage, copyText, type CopyOutcome } from './clipboard';
 	import { CARD_HEIGHT, CARD_WIDTH, cardPng } from './raster';
 
@@ -59,6 +60,7 @@
 	async function onImage() {
 		const svg = preview?.querySelector<SVGSVGElement>('svg[data-share-card]');
 		if (!svg || image === 'copying') return;
+		metrics.track('share.copy_image');
 		clearTimeout(imageTimer);
 		image = 'copying';
 		// Called inside the click, and handed over as a promise: see `clipboard.ts`.
@@ -70,6 +72,7 @@
 	}
 
 	async function onLink() {
+		metrics.track('share.copy_link');
 		clearTimeout(linkTimer);
 		linked = await copyText(link);
 		if (linked === 'copied') linkTimer = setTimeout(() => (linked = undefined), DONE_MS);

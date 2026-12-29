@@ -14,6 +14,6 @@ import { terminal } from '$lib/state/terminal.svelte';
  * #364) still reaches the terminal with its marker.
  */
 export function load({ params, url }) {
-	terminal.selectTab('earnings');
+	terminal.selectTab('earnings', { track: false });
 	redirect(307, `/terminal/${encodeURIComponent(params.symbol.toUpperCase())}${url.search}`);
 }

@@ -1,6 +1,7 @@
 import type { ApiMapReplay, ApiMapSessions } from '$lib/data/api';
 import { provider } from '$lib/data/provider';
 import { FRAME_MS, formatAt, frameIndex, isSessionDate, parseAt, stampMinute } from '$lib/domain/mapReplay';
+import { metrics } from './metrics.svelte';
 import { Resource } from './resource.svelte';
 
 /**
@@ -140,6 +141,7 @@ class ReplayState {
 		if (!this.frames.length || this.playing) return;
 		if (this.last) this.seek(0);
 		this.playing = true;
+		metrics.track('map.replay_play');
 		this.#timer = setInterval(() => {
 			if (this.index >= this.frames.length - 1) return this.pause();
 			this.seek(this.index + 1);
