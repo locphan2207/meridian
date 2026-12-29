@@ -1231,6 +1231,17 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-29 — Terminal headline price pinned to spot with rolling-only live updates**
+  (`QuoteHeader.svelte`, `NumberFlow.svelte`, `terminal/[[symbol]]/+page.svelte`).
+  The terminal's big headline price in `QuoteHeader` now reflects only the
+  current spot price (`q.last`) and no longer switches to the hovered bar's
+  close when scrubbing `PriceChart` — the chart's own `Toolbar` readout carries
+  the hovered OHLC values so spot price and historical inspection cannot be
+  confused. Live spot updates on the headline price animate exclusively via
+  `NumberFlow`'s rolling odometer digit reels, dropping the competing red/green
+  directional background-blink keyframes (`headline-tick-a`/`headline-tick-b`)
+  that overlapped the roll; static non-rolling prices (`after-last`,
+  `WatchlistRow`, `ViewingRow`, `ScreenerRow`) retain `.tick-flash`.
 - **2026-12-28 — Pure tabless Signal Inspector and permanent QuoteHeader actions**
   (#524; `SignalInspector.svelte`, `QuoteHeader.svelte`, `TheRead.svelte`,
   `WatchlistRail.svelte`, `terminal/[[symbol]]/+page.svelte`). The right-hand

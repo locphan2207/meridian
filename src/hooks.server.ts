@@ -37,7 +37,8 @@ import { start as startPriceStore } from '$lib/server/prices';
 import { start as startColumnWarmer } from '$lib/server/screen';
 import { loadTargets, start as startScrapeSchedule } from '$lib/server/scrape';
 import { start as loadShortFloat } from '$lib/server/shortFloat';
-import { startMetrics } from '$lib/server/metrics';
+import { recordActiveSession, startMetrics } from '$lib/server/metrics';
+import { startDigestSchedule } from '$lib/server/metrics/digest';
 
 /**
  * Once at boot: the price store's sweeps (`$lib/server/prices.ts`), the
@@ -46,7 +47,8 @@ import { startMetrics } from '$lib/server/metrics';
  * validated whole, which throws on a malformed file so a bad list fails the
  * release rather than a target silently going unread — the first load of
  * the last finviz run into memory (`$lib/server/shortFloat.ts`), and the
- * daily product metrics flush loop (`$lib/server/metrics`).
+ * daily product metrics flush loop and 08:00 PT email digest schedule
+ * (`$lib/server/metrics`).
  */
 export const init: ServerInit = async () => {
 	keepUpOnUnhandledRejection();
@@ -61,6 +63,7 @@ export const init: ServerInit = async () => {
 	startScrapeSchedule();
 	loadShortFloat();
 	startMetrics();
+	startDigestSchedule();
 };
 
 /**
@@ -145,6 +148,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.session =
 			event.locals.preview.view.as === 'visitor' ? null : { ...event.locals.session, preview: event.locals.preview.view };
 	}
+
+	recordActiveSession(event.locals);
 
 	// Direct hits to `/plus` when billing is off (#456). Because `+layout.ts`
 	// sets `ssr = false`, SvelteKit does not run `+page.server.ts` on the initial

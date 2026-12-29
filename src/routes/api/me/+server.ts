@@ -26,6 +26,7 @@ import {
 	readBody
 } from '$lib/server/accounts';
 import { billingFailure, stopBillingForDeletion } from '$lib/server/billing';
+import { recordServerEvent } from '$lib/server/metrics';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
@@ -60,6 +61,7 @@ export const DELETE: RequestHandler = async (event) => {
 	try {
 		await stopBillingForDeletion(event.locals.session);
 		await deleteAccount(callerOf(event), event.locals.session);
+		recordServerEvent(event.locals, 'auth.account_deleted');
 		return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store, private' } });
 	} catch (e) {
 		return billingFailure(e);

@@ -15,6 +15,7 @@ current the prices are, and what to check when something looks wrong.
 | **The pages in `scrape/targets.json`** — finviz's quote page for every listing, scraped daily | no | no | free, the targets' own terms | no setup: the server schedules it in production; `SCRAPE_SCHEDULE=off` stops it |
 | **TradingView** — the old chart widget, behind `PUBLIC_TRADINGVIEW_CHART` | no | no | free embed | **optional** |
 | **Cloudflare Web Analytics** — page views, behind `CF_BEACON_TOKEN` | yes | site token | free | **optional**, production only |
+| **Gmail SMTP** — 08:00 PT daily product metrics email digest, behind `METRICS_SMTP_USER` / `METRICS_SMTP_PASS` | yes | App Password | free | **optional**: unset, metrics still collect and email stays off |
 | **Stripe** — Meridian Plus: two prices, Checkout, the Customer Portal, one webhook | yes | yes | per charge | **optional**: unset, nothing is gated; [steps below](#meridian-plus--stripe) |
 
 Meridian has two tiers, Free and Plus, $2 a month or $20 a year. Leave the
@@ -157,6 +158,32 @@ checked-in file that is every finviz page: for a trial, point a temporary
 targets file at a few symbols. Nothing reads a run back yet. The scraper says who it is, obeys
 robots.txt, only connects to public addresses, and stores a page that blocks
 it as blocked — see [CLAUDE.md](CLAUDE.md#the-daily-scrape).
+
+### Daily product metrics & email digest
+
+Every morning at **08:00 `America/Los_Angeles`**, the server formats yesterday's
+`metricsDaily/{YYYY-MM-DD}` document with day-over-day (`vs yesterday`) and
+7-day average (`vs 7d avg`) deltas plus the Top 10 viewed tickers, emails a
+multipart plain-text + HTML digest via Gmail SMTP over TLS (`smtp.gmail.com:465`),
+and stamps `emailedAt` for idempotency. If the process restarts at or after
+08:00 PT, startup catch-up sends yesterday's report once if it was missed.
+
+Email delivery is **optional**: without `METRICS_SMTP_USER` and
+`METRICS_SMTP_PASS` (a 16-character Gmail App Password), metrics collection
+stays active and the digest scheduler stays off. `METRICS_EMAIL_TO` overrides
+the recipient (defaults to `METRICS_SMTP_USER`), `METRICS_DIGEST_SCHEDULE=on|off`
+overrides the production-only default, and `METRICS_EXCLUDE_EMAILS` excludes
+owner/internal addresses (defaults to `PLUS_PREVIEW`). To preview or trigger a
+digest by hand (dry-run works even without SMTP credentials):
+
+```bash
+# Local dev (no INGEST_TOKEN required)
+curl -X POST "http://localhost:5173/api/ingest/metrics-digest?dryRun=1"
+
+# Production (requires x-ingest-token)
+curl -X POST -H "x-ingest-token: $INGEST_TOKEN" \
+  "https://meridianstock.app/api/ingest/metrics-digest?dryRun=1&date=2026-05-10"
+```
 
 ### Costs worth knowing
 

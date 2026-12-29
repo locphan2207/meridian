@@ -593,10 +593,8 @@
 			{view}
 			quote={q}
 			companyPending={!record.settled}
-			tick={live.tick(symbol)}
 			afterTick={record.extendedTick}
 			afterPollMs={company.extendedPollMs}
-			scrubPrice={hoverBar?.bar.close}
 			action={cornerAction}
 		/>
 		{#if !viewport.inspectorDock}

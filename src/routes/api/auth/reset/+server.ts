@@ -12,6 +12,7 @@
  */
 
 import { accountFailure, callerOf, readBody, requestPasswordReset } from '$lib/server/accounts';
+import { recordServerEvent } from '$lib/server/metrics';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
@@ -20,6 +21,8 @@ export const POST: RequestHandler = async (event) => {
 	try {
 		const body = await readBody<{ email?: unknown }>(event.request);
 		await requestPasswordReset(body, callerOf(event));
+		const email = typeof body.email === 'string' ? body.email : undefined;
+		recordServerEvent(event.locals, 'auth.password_reset', email);
 		return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store, private' } });
 	} catch (e) {
 		return accountFailure(e);

@@ -184,6 +184,11 @@ MANAGED=(
 	PRICE_STORE_SLOW_MS
 	PRICE_STORE_OUTSIDE_MS
 	PRICE_STORE_GATE_SHARE
+	METRICS_SMTP_USER
+	METRICS_SMTP_PASS
+	METRICS_EMAIL_TO
+	METRICS_DIGEST_SCHEDULE
+	METRICS_EXCLUDE_EMAILS
 )
 
 # What each variable will be after this release: `EFF_<NAME>`. Plain variables
@@ -245,6 +250,28 @@ elif [ "$STRIPE_SET" -lt 4 ]; then
 	  STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PLUS_MONTHLY and
 	  STRIPE_PRICE_PLUS_YEARLY are all required together — see .env.example.
 	  Set the missing ones, or export all four empty to turn Plus off.
+
+	EOF
+	exit 1
+fi
+
+# Both SMTP credentials, or neither. A user without an app password (or the
+# reverse) would fail every morning's digest; with neither set, metrics
+# collection still runs and the email digest stays cleanly off.
+METRICS_SMTP_SET=0
+for var in METRICS_SMTP_USER METRICS_SMTP_PASS; do
+	[ -n "$(effective "$var")" ] && METRICS_SMTP_SET=$((METRICS_SMTP_SET + 1))
+done
+
+if [ "$METRICS_SMTP_SET" -eq 0 ]; then
+	info "No metrics SMTP configuration. Daily metrics collection is active; email digest is off."
+elif [ "$METRICS_SMTP_SET" -lt 2 ]; then
+	cat >&2 <<-EOF
+
+	  Metrics SMTP is partly configured, and daily digest delivery would fail.
+
+	  METRICS_SMTP_USER and METRICS_SMTP_PASS are required together — see .env.example.
+	  Set the missing one, or export both empty to leave the email digest off.
 
 	EOF
 	exit 1
