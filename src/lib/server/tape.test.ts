@@ -42,7 +42,7 @@ type Quoted = import('$lib/domain/priceStore').Quoted;
 
 function storeOver(quotes: Record<string, Quoted>, deps: Partial<StoreDeps> = {}) {
 	const store = new PriceStore(
-		{ fastMs: 20_000, slowMs: 300_000, outsideMs: 0, share: 1 },
+		{ hotMs: 4_000, fastMs: 25_000, slowMs: 300_000, outsideMs: 0, share: 1 },
 		{
 			roster: async () => ['NVDA', 'AAPL', 'BRK/B', 'JPM'],
 			members: async () => ['AAPL', 'NVDA', 'BRK/B', 'JPM'],

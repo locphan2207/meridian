@@ -3895,6 +3895,10 @@ async function suiteInteractions(browser) {
 
 	const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
 	const log = instrument(page);
+	let latestStream = '';
+	page.on('request', (r) => {
+		if (r.url().includes('/api/stream')) latestStream = decodeURIComponent(r.url());
+	});
 	await open(page, '/terminal/AAPL');
 	await sleep(2500);
 
@@ -4167,7 +4171,24 @@ async function suiteInteractions(browser) {
 		}
 
 		const openSym = new URL(page.url()).pathname.split('/').filter(Boolean).at(-1)?.toUpperCase() || 'AAPL';
-		const hasOpen = new RegExp(`[=,]${openSym}(,|$)`);
+		const liveFeedSymbols = async () => {
+			// While SSE `/api/stream` is open, `LiveFeed` intentionally stops its 20 s
+			// `/api/snapshots` poll; inspect the active stream subscription directly,
+			// falling back to the REST poll only if no stream was opened.
+			if (latestStream) {
+				const params = new URL(latestStream).searchParams;
+				const syms = (params.get('symbols') ?? '').split(',').filter(Boolean);
+				return { via: 'stream', url: latestStream, syms };
+			}
+			const polled = await page
+				.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
+				.then((r) => decodeURIComponent(r.url()))
+				.catch(() => '');
+			const syms = polled
+				? (new URL(polled).searchParams.get('symbols') ?? '').split(',').filter(Boolean)
+				: [];
+			return { via: 'poll', url: polled, syms };
+		};
 
 		await page.setViewportSize({ width: 1023, height: 1010 });
 		await sleep(400);
@@ -4182,16 +4203,13 @@ async function suiteInteractions(browser) {
 			belowActions.quoteNotes === 1 && belowActions.quoteShare === 1 && belowActions.readActions === 0,
 			belowActions
 		);
-		const polled = await page
-			.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
-			.then((r) => decodeURIComponent(r.url()))
-			.catch(() => '');
+		const belowFeed = await liveFeedSymbols();
 		// From 768 the top bar's strip holds the four funds under its own owner
-		// (#203, #484, #523), so collapsing the inspector below 1024 leaves DIA on the poll.
+		// (#203, #484, #523), so collapsing the inspector below 1024 leaves DIA on the live feed.
 		check(
 			'collapsing the inspector keeps the open name, and the bar\'s funds, on the poll',
-			hasOpen.test(polled) && /[=,]DIA(,|$)/.test(polled),
-			{ openSym, polled }
+			belowFeed.syms.includes(openSym) && belowFeed.syms.includes('DIA'),
+			{ openSym, ...belowFeed }
 		);
 
 		// Below 1024 the watchlist overlay holds only Watchlist + MarketMovers (#524).
@@ -4204,17 +4222,14 @@ async function suiteInteractions(browser) {
 
 		// Below 768 the mobile market tape ribbon (`<IndexStrip variant="ribbon" />`, #525)
 		// sits beneath TopBar and holds the four index funds under `'mobile-tape'`, so
-		// DIA stays on the poll beside the open name even while the overlay is shut.
+		// DIA stays on the live feed beside the open name even while the overlay is shut.
 		await page.setViewportSize({ width: 767, height: 1010 });
 		await sleep(400);
-		const narrow = await page
-			.waitForRequest((r) => r.url().includes('/api/snapshot'), { timeout: 25000 })
-			.then((r) => decodeURIComponent(r.url()))
-			.catch(() => '');
+		const narrowFeed = await liveFeedSymbols();
 		check(
 			'below 768 the mobile market tape ribbon keeps the index funds on the poll beside the open name',
-			hasOpen.test(narrow) && /[=,]DIA(,|$)/.test(narrow),
-			{ openSym, polled: narrow }
+			narrowFeed.syms.includes(openSym) && narrowFeed.syms.includes('DIA'),
+			{ openSym, ...narrowFeed }
 		);
 
 		await page.setViewportSize({ width: 1660, height: 1010 });

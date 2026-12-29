@@ -168,11 +168,13 @@ SEC_USER_AGENT="Meridian ops@…" ./deploy/release.sh  # the SEC's fair-access c
 PRICE_STORE_SLOW_MS=600000 ./deploy/release.sh       # the price store's slow tier, every 10 min
 ```
 
-The price store always runs and logs one line a sweep (`[prices] fast sweep:
-…`), which is where production's real Nasdaq budget shows. `PRICE_STORE_FAST_MS`,
-`PRICE_STORE_SLOW_MS`, `PRICE_STORE_OUTSIDE_MS` and `PRICE_STORE_GATE_SHARE`
-tune it (see `.env.example`); a value that does not parse is logged at startup
-(`[prices] PRICE_STORE_FAST_MS must be …; using 20000`) and its default used.
+The price store always runs and logs one line a fast/slow sweep (`[prices] fast
+sweep: …`), which is where production's real Nasdaq budget shows.
+`PRICE_STORE_HOT_MS` (4 s default, regular session only when SSE hot symbols are
+connected), `PRICE_STORE_FAST_MS` (25 s default), `PRICE_STORE_SLOW_MS`,
+`PRICE_STORE_OUTSIDE_MS` and `PRICE_STORE_GATE_SHARE` tune it (see
+`.env.example`); a value that does not parse is logged at startup (`[prices]
+PRICE_STORE_FAST_MS must be …; using 25000`) and its default used.
 
 `SEC_USER_AGENT` is the `User-Agent` the Flow view's SEC reads carry. The SEC
 asks for a contact address in it; without one the server sends the site's
