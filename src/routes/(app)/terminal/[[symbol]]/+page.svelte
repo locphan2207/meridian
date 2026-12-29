@@ -583,6 +583,7 @@
 			{view}
 			quote={q}
 			companyPending={!record.settled}
+			tick={live.tick(symbol)}
 			afterTick={record.extendedTick}
 			afterPollMs={company.extendedPollMs}
 			action={cornerAction}
