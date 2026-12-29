@@ -145,6 +145,37 @@ export interface ApiSnapshot {
 	closeDate?: string;
 }
 
+/**
+ * One price update pushed on `GET /api/stream` (SSE `event: tick`, framed as
+ * an `ApiPriceTick[]` batch).
+ *
+ * Carries `pct`, `prevClose`, `basis`, `closeDate`, and `refreshMs` rather than
+ * `{ symbol, px, at }` alone so session boundaries stay exact without extra
+ * HTTP round trips: a tab opened at 09:28 ET holds yesterday's close and
+ * `prevClose`, so recomputing `(px - prev.prevClose) / prev.prevClose` on the
+ * client at 09:30 ET would measure today's live price against two days ago and
+ * leave `basis` stuck on `'close'`. Sending `PriceStore`'s authoritative fields
+ * keeps both the 09:30 ET open and the 16:00 ET close exact.
+ */
+export interface ApiPriceTick {
+	symbol: string;
+	px: number;
+	/** Regular-session move in percent; absent when it cannot be established. */
+	pct?: number;
+	/** Regular close prior to the session `px` belongs to. */
+	prevClose?: number;
+	/** Shares traded in the session; absent outside regular hours or when unknown. */
+	volume?: number;
+	/** `live` during the regular session; `close` for the last regular close outside it. */
+	basis: 'live' | 'close';
+	/** For `close`, the session date (`YYYY-MM-DD`, New York) the close belongs to, where known. */
+	closeDate?: string;
+	/** Effective server cadence in ms (4 s when hot, rotated above `HOT_MAX`, or tier cadence). */
+	refreshMs?: number;
+	/** Epoch ms when the upstream sweep priced it. */
+	at: number;
+}
+
 /* ---- Extended hours ----------------------------------------------------- */
 
 /**
@@ -2538,6 +2569,9 @@ const list = (symbols: string[]) => symbols.map((s) => s.toUpperCase()).join(','
  */
 export const API = {
 	snapshots: (symbols: string[]) => `/api/snapshots?symbols=${encodeURIComponent(list(symbols))}`,
+	stream: (symbols: string[], hot?: string[]) =>
+		`/api/stream?symbols=${encodeURIComponent(list(symbols))}` +
+		(hot && hot.length > 0 ? `&hot=${encodeURIComponent(list(hot))}` : ''),
 	extended: (symbol: string) => `/api/extended/${encodeURIComponent(symbol.toUpperCase())}`,
 	company: (symbol: string) => `/api/company/${encodeURIComponent(symbol.toUpperCase())}`,
 	earnings: (symbol: string) => `/api/earnings/${encodeURIComponent(symbol.toUpperCase())}`,

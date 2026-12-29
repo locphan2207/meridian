@@ -15,6 +15,7 @@ import type {
 	ApiPoliticiansWindow,
 	ApiOverview,
 	ApiOwnershipAnswer,
+	ApiPriceTick,
 	ApiProfile,
 	ApiSignalRead,
 	ApiSymbolSocial,
@@ -64,8 +65,14 @@ export interface Snapshot {
 	at: number;
 }
 
-/** A single print off the stream. Price only; the day move is derived. */
-export interface Trade {
+/**
+ * A single print or price update off the stream.
+ *
+ * Carries `symbol`, `px`, and `at` at minimum, plus optional authoritative
+ * session and move fields matching `ApiPriceTick` so both bare prints and full
+ * SSE ticks satisfy `Trade`.
+ */
+export interface Trade extends Partial<ApiPriceTick> {
 	symbol: string;
 	px: number;
 	at: number;
@@ -189,6 +196,11 @@ export interface EarningsEvent {
 
 export type StreamStatus = 'open' | 'closed' | 'error';
 
+export interface StreamOptions {
+	/** Subset of `symbols` eligible for the server's fast hot lane. */
+	hot?: string[];
+}
+
 export interface MarketDataProvider {
 	readonly name: string;
 
@@ -199,16 +211,19 @@ export interface MarketDataProvider {
 	snapshot(symbols: string[]): Promise<Snapshot[]>;
 
 	/**
-	 * Subscribes to live prints. Returns an unsubscribe function.
+	 * Subscribes to live price ticks. Returns an unsubscribe function.
 	 *
-	 * Optional, and absent today: no feed Meridian can show the public streams
-	 * for free. Callers must handle its absence by polling `snapshot` instead.
-	 * Kept as the seam a licensed feed, relayed through our server, would fill.
+	 * Optional: callers must handle its absence (or a dropped connection) by
+	 * polling `snapshot` instead. `options.hot` names the subset of `symbols`
+	 * (the open terminal symbol and TopBar index funds) eligible for the
+	 * server's fast hot lane; non-hot symbols still push whenever their tier
+	 * sweep changes them.
 	 */
 	stream?(
 		symbols: string[],
 		onTrade: (trades: Trade[]) => void,
-		onStatus: (status: StreamStatus) => void
+		onStatus: (status: StreamStatus) => void,
+		options?: StreamOptions
 	): () => void;
 
 	/**
@@ -433,6 +448,7 @@ export type {
 	ApiNews,
 	ApiOverview,
 	ApiPositioning,
+	ApiPriceTick,
 	ApiReturns,
 	ApiSectorHeat,
 	ApiShortInterest,
