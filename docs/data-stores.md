@@ -411,4 +411,38 @@ reader's decision: `domain/finvizShort.ts` reads a figure that does not parse
 as absent, never 0. No body is logged; a target logs a
 line every 500 pages and one at its end (ok, blocked, failed, parts, ms).
 
+### Daily product metrics
+
+First-party product telemetry stored in one compact document per Pacific Time
+day (`metricsDaily/{YYYY-MM-DD}`, `America/Los_Angeles`), buffered in memory and
+flushed every five minutes (`METRICS_FLUSH_MS`) and on process shutdown
+(`src/lib/server/metrics/index.ts`).
+
+**Strictly separated from `lib/server/accounts/`.** `lib/server/metrics/` never
+imports anything from `lib/server/accounts/`. Only closed allow-listed event
+names (`CLIENT_METRIC_EVENTS` / `SERVER_METRIC_EVENTS`), validated ticker
+symbols on `view.terminal`, and capped daily-salted 12-hex-char HMAC hashes
+(`MAX_DAILY_HASHES`, rotated automatically at midnight PT) are stored. No raw
+IPs, user agents, emails, UIDs, search queries, or note contents ever cross the
+boundary. Owner, X poster, and `METRICS_EXCLUDE_EMAILS` (defaulting to
+`PLUS_PREVIEW`) traffic is excluded before counting. Memory is allowed in
+production when `GOOGLE_CLOUD_PROJECT` is unset (the digest footer reports
+`firestore` vs `memory`).
+
+**In-process 08:00 PT email digest with startup catch-up.**
+`src/lib/server/metrics/digest.ts`, started from `hooks.server.ts` `init` right
+after `startMetrics()`, formats yesterday's Pacific Time document alongside DoD
+(`vs yesterday`) and 7-day average (`vs 7d avg`) deltas (`domain/metricsDigest.ts`;
+absent history or zero baselines render `—`) plus Top 10 viewed tickers, sends a
+multipart plain-text + HTML email over Gmail SMTP TLS (`mail.ts`, port 465), and
+stamps `emailedAt` on `metricsDaily/{YYYY-MM-DD}` for idempotency. Unlike the
+daily scrape, a restart at or after 08:00 PT runs a single-flight catch-up so a
+reboot or release across 08:00 PT never drops a day's report. When
+`METRICS_SMTP_USER` and `METRICS_SMTP_PASS` are unset, collection runs normally
+and the digest stays cleanly disabled. `POST /api/ingest/metrics-digest`
+(authenticated with `x-ingest-token: $INGEST_TOKEN`) triggers a manual run or
+preview (`?date=YYYY-MM-DD`, `?dryRun=1`, `?force=1`; invalid dates return
+`404`).
+
+
 

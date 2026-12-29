@@ -630,6 +630,35 @@ the release: it is on whenever `NODE_ENV=production`, as the container sets.
 while one runs). It writes the `scrapeRuns` collection, a few documents a run,
 overwritten in place, with no TTL policy.
 
+### The daily product metrics digest
+
+Not a scheduler job: the app buffers daily product metrics into
+`metricsDaily/{YYYY-MM-DD}` (Pacific Time) and schedules its own 08:00
+`America/Los_Angeles` email digest (`src/lib/server/metrics/digest.ts`), with
+startup catch-up when the VM restarts after 08:00 PT and idempotency via
+`emailedAt`.
+
+`release.sh` manages `METRICS_SMTP_USER`, `METRICS_SMTP_PASS`,
+`METRICS_EMAIL_TO`, `METRICS_DIGEST_SCHEDULE`, and `METRICS_EXCLUDE_EMAILS`
+(and `release-agent.sh` clears them before releasing so stray agent env vars
+never reach production). Set both `METRICS_SMTP_USER` and `METRICS_SMTP_PASS`
+(a 16-character Gmail App Password over TLS 465; GCE blocks port 25) or leave
+both unset: `release.sh` refuses partial SMTP configuration and deploys cleanly
+when both are unset, keeping metrics collection active with email delivery off.
+
+```bash
+# Enable daily digest emails on the VM
+METRICS_SMTP_USER=you@gmail.com METRICS_SMTP_PASS='xxxx xxxx xxxx xxxx' ./deploy/release.sh
+
+# Dry-run yesterday's (or a specific day's) digest without sending email (works even without SMTP)
+curl -X POST -H "x-ingest-token: $INGEST_TOKEN" \
+  "https://meridianstock.app/api/ingest/metrics-digest?dryRun=1&date=2026-05-10"
+
+# Send immediately (add &force=1 to re-send a day already stamped with emailedAt)
+curl -X POST -H "x-ingest-token: $INGEST_TOKEN" \
+  "https://meridianstock.app/api/ingest/metrics-digest?date=2026-05-10"
+```
+
 ## Moving a Cloud Run deployment
 
 For a project that was deployed before the move. A fresh one skips this.
