@@ -6,8 +6,8 @@
 	 *
 	 * Each digit column renders a vertical 0–9 strip inside a clipped slot with
 	 * alpha edge masking (`mask-image`), so it blends seamlessly over both
-	 * Obsidian Night and Daylight Broadsheet panels and during tick-flash washes
-	 * without hard-coded background colours.
+	 * Obsidian Night and Daylight Broadsheet panels without hard-coded
+	 * background colours.
 	 *
 	 * Place-value keys come from `domain/numberFlow.ts`: when a number changes
 	 * magnitude (e.g. `99.95` → `100.05`), shared columns keep their identity
