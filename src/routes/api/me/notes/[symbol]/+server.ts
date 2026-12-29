@@ -14,6 +14,7 @@
 
 import type { ApiNote, ApiSymbolNotes } from '$lib/data/api';
 import { accountFailure, createNote, deleteSymbolNotes, privateJson, readBody, readSymbolNotes } from '$lib/server/accounts';
+import { recordServerEvent } from '$lib/server/metrics';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
@@ -31,6 +32,7 @@ export const POST: RequestHandler = async (event) => {
 	try {
 		const body = await readBody<unknown>(event.request);
 		const note = await createNote(event.locals.session, event.params.symbol, body);
+		recordServerEvent(event.locals, 'notes.create');
 		return privateJson(note satisfies ApiNote, 201);
 	} catch (e) {
 		return accountFailure(e);
@@ -40,6 +42,7 @@ export const POST: RequestHandler = async (event) => {
 export const DELETE: RequestHandler = async (event) => {
 	try {
 		await deleteSymbolNotes(event.locals.session, event.params.symbol);
+		recordServerEvent(event.locals, 'notes.delete');
 		return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store, private' } });
 	} catch (e) {
 		return accountFailure(e);

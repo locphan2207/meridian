@@ -8,8 +8,10 @@ import {
 	metricsConfig,
 	metricsDriver,
 	metricsStore,
+	recordActiveSession,
 	recordActiveUser,
 	recordEvent,
+	recordServerEvent,
 	recordVisitor,
 	resetMetrics,
 	resetMetricsConfig,
@@ -307,5 +309,52 @@ describe('isExcludedRequest', () => {
 
 	it('exposes metricsStore() lazily', () => {
 		expect(metricsStore().name).toBe('memory');
+	});
+
+	it('recordServerEvent and recordActiveSession skip excluded callers and swallow config errors', async () => {
+		const store = memoryMetricsStore();
+		setMetricsStore(store);
+		process.env.METRICS_EXCLUDE_EMAILS = 'owner@meridian.app';
+		resetMetricsConfig();
+
+		const normalLocals: App.Locals = {
+			session: { uid: 'u-normal', email: 'reader@meridian.app', authAt: 1 },
+			poster: false,
+			preview: null
+		};
+		const ownerLocals: App.Locals = {
+			session: { uid: 'u-owner', email: 'owner@meridian.app', authAt: 1 },
+			poster: false,
+			preview: null
+		};
+
+		recordServerEvent(normalLocals, 'notes.create');
+		recordServerEvent(ownerLocals, 'notes.create');
+		recordServerEvent({ session: null, poster: false, preview: null }, 'auth.signup', 'owner@meridian.app');
+		recordActiveSession(normalLocals);
+		recordActiveSession(ownerLocals);
+		recordActiveSession({ session: null, poster: false, preview: null });
+
+		await flushMetrics();
+		const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(
+			new Date()
+		);
+		const doc = await store.getDay(today);
+		expect(doc?.counts).toEqual({ 'notes.create': 1 });
+		expect(doc?.uniqueUsers).toBe(1);
+
+		// Misconfigured driver throws in metricsConfig(); both helpers must swallow it.
+		process.env.METRICS_DRIVER = 'firestore';
+		delete process.env.GOOGLE_CLOUD_PROJECT;
+		delete process.env.GCLOUD_PROJECT;
+		resetMetricsConfig();
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			expect(() => recordServerEvent(normalLocals, 'notes.edit')).not.toThrow();
+			expect(() => recordActiveSession(normalLocals)).not.toThrow();
+			expect(warn).toHaveBeenCalledTimes(2);
+		} finally {
+			warn.mockRestore();
+		}
 	});
 });
